@@ -7,7 +7,9 @@
 # (rune-kernel) where they are built; and runedoc, the
 # documentation generator, and runeopt, the native code generator, when they
 # are built (bin/runedoc.rbc, and for runeopt, bin/runeopt.rbc or
-# bin/runeopt-NAME with --host), runeopt with the runtime it links a program with (lib/rune/runtime).
+# bin/runeopt-NAME with --host), runeopt with the runtime it links a program
+# with (lib/rune/runtime); and beside that, where it is built (make
+# native-runtime: Linux on x86-64), what rune links a native executable with.
 #
 # Usage: scripts/install.sh [--prefix DIR] [--destdir DIR] [--host NAME] [--uninstall]
 #
@@ -160,11 +162,23 @@ fi
 copy "$root/bin/runevm-stack" "$bindir/runevm-stack" 755
 copy "$root/bin/runevm" "$bindir/runevm" 755
 
+# What `rune --native -o PROG` links an executable with (docs/native.md,
+# Native executables), where it is built: the register VM as an archive and
+# the table of its imports, all that a link reads. The wrapper names the
+# directory, for there is no build directory beside the installed library.
+native=""
+if [ -e "$root/build/librunevm.a" ] && [ -e "$root/build/native-link.txt" ]; then
+  mkdir -p "$libdir/runtime"
+  copy "$root/build/librunevm.a" "$libdir/runtime/librunevm.a" 644
+  copy "$root/build/native-link.txt" "$libdir/runtime/native-link.txt" 644
+  native='--runtime "$d/../lib/rune/runtime" '
+fi
+
 # The wrapper finds the library beside itself, so the tree can be moved.
 if [ -z "$host" ]; then
   copy "$root/bin/rune.rbc" "$libdir/rune.rbc" 644
-  printf '#!/bin/sh\nd=$(dirname "$0")\n'"$rune_i"'exec "$d/runevm" --heap-size %s "$d/../lib/rune/rune.rbc" --lib "$d/../lib/rune" "$@"\n' \
-    "$heap" > "$bindir/rune"
+  printf '#!/bin/sh\nd=$(dirname "$0")\n'"$rune_i"'exec "$d/runevm" --heap-size %s "$d/../lib/rune/rune.rbc" --lib "$d/../lib/rune" %s"$@"\n' \
+    "$heap" "$native" > "$bindir/rune"
   chmod 755 "$bindir/rune"
   installed=rune
 else
@@ -173,15 +187,15 @@ else
       for h in "$root"/bin/rune-"$host".heap.*; do
         copy "$h" "$libdir/${h##*/}" 644
       done
-      printf '#!/bin/sh\nd=$(dirname "$0")\n'"$rune_i"'exec "%s" @SMLload="$d/../lib/rune/rune-%s.heap" --lib "$d/../lib/rune" "$@"\n' \
-        "$(sml_for_host "$host")" "$host" > "$bindir/rune-$host"
+      printf '#!/bin/sh\nd=$(dirname "$0")\n'"$rune_i"'exec "%s" @SMLload="$d/../lib/rune/rune-%s.heap" --lib "$d/../lib/rune" %s"$@"\n' \
+        "$(sml_for_host "$host")" "$host" "$native" > "$bindir/rune-$host"
       ;;
     *)
       copy "$root/bin/rune-$host.bin" "$libdir/rune-$host.bin" 755
       # Poly/ML's heap starts at 1 GB, as bin/rune-polyml's does (Makefile, POLYML_HEAP)
       rts=""; [ "$host" = polyml ] && rts="-H 1024 "
-      printf '#!/bin/sh\nd=$(dirname "$0")\n'"$rune_i"'exec "$d/../lib/rune/rune-%s.bin" %s--lib "$d/../lib/rune" "$@"\n' \
-        "$host" "$rts" > "$bindir/rune-$host"
+      printf '#!/bin/sh\nd=$(dirname "$0")\n'"$rune_i"'exec "$d/../lib/rune/rune-%s.bin" %s--lib "$d/../lib/rune" %s"$@"\n' \
+        "$host" "$rts" "$native" > "$bindir/rune-$host"
       ;;
   esac
   chmod 755 "$bindir/rune-$host"

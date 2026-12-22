@@ -756,6 +756,7 @@
 - `ptDynamic` (val): [BINFMT_ELF](../binfmt/sig/BINFMT_ELF.md#val-ptdynamic) (`binfmt`)
 - `PText` (con): [RNG_AST](../relaxng/sig/RNG_AST.md#con-ptext) (`relaxng`)
 - `ptGnuEhFrame` (val): [BINFMT_ELF](../binfmt/sig/BINFMT_ELF.md#val-ptgnuehframe) (`binfmt`)
+- `ptGnuProperty` (val): [BINFMT_ELF](../binfmt/sig/BINFMT_ELF.md#val-ptgnuproperty) (`binfmt`)
 - `ptGnuRelro` (val): [BINFMT_ELF](../binfmt/sig/BINFMT_ELF.md#val-ptgnurelro) (`binfmt`)
 - `ptGnuStack` (val): [BINFMT_ELF](../binfmt/sig/BINFMT_ELF.md#val-ptgnustack) (`binfmt`)
 - `ptInterp` (val): [BINFMT_ELF](../binfmt/sig/BINFMT_ELF.md#val-ptinterp) (`binfmt`)

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BINFMT_ELF`](../sig/BINFMT_ELF.md) |
 | Status | required |
-| Members | 124 |
+| Members | 127 |
 | Tests | not listed |
 | Source | [lib/binfmt/binfmt\_elf.sml](../../../../lib/binfmt/binfmt_elf.sml) |
 
@@ -60,6 +60,7 @@ What each means is on [`BINFMT_ELF`](../sig/BINFMT_ELF.md); the types are this s
 | val | [`dtFiniArraysz`](../sig/BINFMT_ELF.md#val-dtfiniarraysz) | `IntInf.int` |
 | val | [`dtFlags`](../sig/BINFMT_ELF.md#val-dtflags) | `IntInf.int` |
 | val | [`dtFlags1`](../sig/BINFMT_ELF.md#val-dtflags1) | `IntInf.int` |
+| val | [`dtGnuHash`](../sig/BINFMT_ELF.md#val-dtgnuhash) | `IntInf.int` |
 | val | [`dtHash`](../sig/BINFMT_ELF.md#val-dthash) | `IntInf.int` |
 | val | [`dtInit`](../sig/BINFMT_ELF.md#val-dtinit) | `IntInf.int` |
 | val | [`dtInitArray`](../sig/BINFMT_ELF.md#val-dtinitarray) | `IntInf.int` |
@@ -69,6 +70,7 @@ What each means is on [`BINFMT_ELF`](../sig/BINFMT_ELF.md); the types are this s
 | val | [`dtPreinitArray`](../sig/BINFMT_ELF.md#val-dtpreinitarray) | `IntInf.int` |
 | val | [`dtPreinitArraysz`](../sig/BINFMT_ELF.md#val-dtpreinitarraysz) | `IntInf.int` |
 | val | [`dtRela`](../sig/BINFMT_ELF.md#val-dtrela) | `IntInf.int` |
+| val | [`dtRelacount`](../sig/BINFMT_ELF.md#val-dtrelacount) | `IntInf.int` |
 | val | [`dtRelaent`](../sig/BINFMT_ELF.md#val-dtrelaent) | `IntInf.int` |
 | val | [`dtRelasz`](../sig/BINFMT_ELF.md#val-dtrelasz) | `IntInf.int` |
 | val | [`dtSoname`](../sig/BINFMT_ELF.md#val-dtsoname) | `IntInf.int` |
@@ -102,6 +104,7 @@ What each means is on [`BINFMT_ELF`](../sig/BINFMT_ELF.md); the types are this s
 | val | [`pfX`](../sig/BINFMT_ELF.md#val-pfx) | `Word32.word` |
 | val | [`ptDynamic`](../sig/BINFMT_ELF.md#val-ptdynamic) | `Word32.word` |
 | val | [`ptGnuEhFrame`](../sig/BINFMT_ELF.md#val-ptgnuehframe) | `Word32.word` |
+| val | [`ptGnuProperty`](../sig/BINFMT_ELF.md#val-ptgnuproperty) | `Word32.word` |
 | val | [`ptGnuRelro`](../sig/BINFMT_ELF.md#val-ptgnurelro) | `Word32.word` |
 | val | [`ptGnuStack`](../sig/BINFMT_ELF.md#val-ptgnustack) | `Word32.word` |
 | val | [`ptInterp`](../sig/BINFMT_ELF.md#val-ptinterp) | `Word32.word` |

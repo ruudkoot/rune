@@ -613,6 +613,13 @@
     },
     {
      "kind": "val",
+     "name": "ptGnuProperty",
+     "spec": "val ptGnuProperty : Word32.word",
+     "doc": "`PT_GNU_PROPERTY` program properties segment type (`0x6474E553`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-ptgnuproperty"
+    },
+    {
+     "kind": "val",
      "name": "pfX",
      "spec": "val pfX : Word32.word",
      "doc": "`PF_X` executable segment permission flag (`1`).\n\n",
@@ -781,6 +788,13 @@
     },
     {
      "kind": "val",
+     "name": "dtGnuHash",
+     "spec": "val dtGnuHash : IntInf.int",
+     "doc": "`DT_GNU_HASH` GNU hash table address tag (`0x6FFFFEF5`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtgnuhash"
+    },
+    {
+     "kind": "val",
      "name": "dtVersym",
      "spec": "val dtVersym : IntInf.int",
      "doc": "`DT_VERSYM` `.gnu.version` address tag (`0x6FFFFFF0`).\n\n",
@@ -788,9 +802,16 @@
     },
     {
      "kind": "val",
+     "name": "dtRelacount",
+     "spec": "val dtRelacount : IntInf.int",
+     "doc": "`DT_RELACOUNT` number of relative relocations tag (`0x6FFFFFF9`), which come first in the table.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtrelacount"
+    },
+    {
+     "kind": "val",
      "name": "dtFlags1",
      "spec": "val dtFlags1 : IntInf.int",
-     "doc": "`DT_FLAGS_1` more flags tag (`0x6FFFFFFB`); `DF_1_NOW` is `1`.\n\n",
+     "doc": "`DT_FLAGS_1` more flags tag (`0x6FFFFFFB`); `DF_1_NOW` is `1`, `DF_1_PIE` `0x08000000`.\n\n",
      "page": "sig/BINFMT_ELF.md#val-dtflags1"
     },
     {

@@ -1,8 +1,8 @@
-(* The linker of the native back end: x86-64 ELF objects, archives and
-   shared objects into a dynamically linked executable
-   (docs/plans/performance/ir-and-optimization.md, M12, D32 B). The compiler
-   links it: it builds with MLton and Poly/ML and assumes no more than a
-   31-bit int (R40, R41). *)
+(* The linker of the native back end: x86-64 ELF objects and archives, with
+   a table of what they import, into a dynamically linked executable
+   (docs/plans/performance/ir-and-optimization.md, M12, M16, D32 C). The
+   compiler links it: it builds with MLton and Poly/ML and assumes no more
+   than a 31-bit int (R40, R41). *)
 requires binary collections binfmt end
 exports (signature ELF_LINK, structure ElfLink)
 annotate "demand" in

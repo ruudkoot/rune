@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 124 of 124 entries documented |
+| Documentation | 127 of 127 entries documented |
 | Tests | not listed |
 | Source | [lib/binfmt/binfmt\_elf\_sig.sml](../../../../lib/binfmt/binfmt_elf_sig.sml) |
 
@@ -167,6 +167,7 @@ sig
   val <a href="#val-ptgnuehframe">ptGnuEhFrame</a> : Word32.word
   val <a href="#val-ptgnustack">ptGnuStack</a> : Word32.word
   val <a href="#val-ptgnurelro">ptGnuRelro</a> : Word32.word
+  val <a href="#val-ptgnuproperty">ptGnuProperty</a> : Word32.word
   val <a href="#val-pfx">pfX</a> : Word32.word
   val <a href="#val-pfw">pfW</a> : Word32.word
   val <a href="#val-pfr">pfR</a> : Word32.word
@@ -191,7 +192,9 @@ sig
   val <a href="#val-dtflags">dtFlags</a> : IntInf.int
   val <a href="#val-dtpreinitarray">dtPreinitArray</a> : IntInf.int
   val <a href="#val-dtpreinitarraysz">dtPreinitArraysz</a> : IntInf.int
+  val <a href="#val-dtgnuhash">dtGnuHash</a> : IntInf.int
   val <a href="#val-dtversym">dtVersym</a> : IntInf.int
+  val <a href="#val-dtrelacount">dtRelacount</a> : IntInf.int
   val <a href="#val-dtflags1">dtFlags1</a> : IntInf.int
   val <a href="#val-dtverneed">dtVerneed</a> : IntInf.int
   val <a href="#val-dtverneednum">dtVerneednum</a> : IntInf.int
@@ -949,6 +952,14 @@ val ptGnuRelro : Word32.word
 
 `PT_GNU_RELRO` read-only after relocation segment type (`0x6474E552`).
 
+### <a name="val-ptgnuproperty"></a>`ptGnuProperty`
+
+```sml
+val ptGnuProperty : Word32.word
+```
+
+`PT_GNU_PROPERTY` program properties segment type (`0x6474E553`).
+
 ### <a name="val-pfx"></a>`pfX`
 
 ```sml
@@ -1141,6 +1152,14 @@ val dtPreinitArraysz : IntInf.int
 
 `DT_PREINIT_ARRAYSZ` pre-initialiser array size tag (`33`).
 
+### <a name="val-dtgnuhash"></a>`dtGnuHash`
+
+```sml
+val dtGnuHash : IntInf.int
+```
+
+`DT_GNU_HASH` GNU hash table address tag (`0x6FFFFEF5`).
+
 ### <a name="val-dtversym"></a>`dtVersym`
 
 ```sml
@@ -1149,13 +1168,21 @@ val dtVersym : IntInf.int
 
 `DT_VERSYM` `.gnu.version` address tag (`0x6FFFFFF0`).
 
+### <a name="val-dtrelacount"></a>`dtRelacount`
+
+```sml
+val dtRelacount : IntInf.int
+```
+
+`DT_RELACOUNT` number of relative relocations tag (`0x6FFFFFF9`), which come first in the table.
+
 ### <a name="val-dtflags1"></a>`dtFlags1`
 
 ```sml
 val dtFlags1 : IntInf.int
 ```
 
-`DT_FLAGS_1` more flags tag (`0x6FFFFFFB`); `DF_1_NOW` is `1`.
+`DT_FLAGS_1` more flags tag (`0x6FFFFFFB`); `DF_1_NOW` is `1`, `DF_1_PIE` `0x08000000`.
 
 ### <a name="val-dtverneed"></a>`dtVerneed`
 

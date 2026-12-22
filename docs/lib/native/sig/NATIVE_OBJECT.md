@@ -34,7 +34,8 @@ start-up (runtime/register/jit/aot.c); `.bss.rune.jit`, the JIT's
 region, which is so within a jump's reach of the code; and `.rodata`,
 the program's bytecode, the image's table without its code, and the
 symbol [`symbol`](#val-symbol), which the runtime's main reads (`LinkedProgram`,
-runtime/vm.h).
+runtime/vm.h). Its `.note.gnu.property` says that the code keeps to the
+shadow stack.
 
 ## Interface
 

@@ -682,8 +682,11 @@ struct
 
   (* the executable alone: hello made, its headers read by readelf and
      llvm-readobj with neither a warning nor an error, the libraries it
-     needs the system's alone (no librune, nothing of the checkout), and
-     run copied into an empty directory, with nothing beside it to load *)
+     needs the system's alone (no librune, nothing of the checkout), the
+     hardening the distributions' compilers give (runtime/register/README.md,
+     Native executables; M16) and no word in the read-only parts for the
+     loader to write, and run copied into an empty directory, with nothing
+     beside it to load *)
   fun exeAlone () =
     let
       val dir = run ^ "/exe/@alone"
@@ -710,6 +713,35 @@ struct
                                 (String.isSubstring "rune" l orelse String.isSubstring "/" l)
                              then fail ("needs " ^ l) else ())
                     (lines (read (f "readelf.out")));
+           let
+             val ls = lines (read (f "readelf.out"))
+             (* a line with these words, spaces apart *)
+             fun has ws = List.exists (fn l => let val ts = String.tokens Char.isSpace l
+                                               in List.all (fn w => List.exists (fn t => t = w) ts) ws end) ls
+             fun want (what, ws) = if has ws then () else fail ("is not " ^ what ^ " (" ^ String.concatWith " " ws ^ ")")
+           in
+             want ("position-independent", ["Type:", "DYN", "(Position-Independent", "Executable"]);
+             want ("bound at load", ["(FLAGS)", "BIND_NOW"]);
+             want ("marked so", ["(FLAGS_1)", "NOW", "PIE"]);
+             want ("read-only once relocated", ["GNU_RELRO", "R"]);
+             want ("without an executable stack", ["GNU_STACK", "RW"]);
+             (* where every member of the runtime's archive says so: a static GMP's assembly does not *)
+             if exec {cmd = ["readelf", "-n", "-W", "build/librunevm.a"], dir = NONE, stdin = "", stdout = f "archive.out",
+                      stderr = f "archive.err", timeout = 120} <> 0 then fail "readelf of build/librunevm.a"
+             else
+               let
+                 val all = lines (read (f "archive.out"))
+                 fun count p = List.length (List.filter p all)
+               in
+                 if count (String.isPrefix "File: ") = count (String.isSubstring "SHSTK") then
+                   want ("marked for the shadow stack", ["x86", "feature:", "SHSTK"])
+                 else ()
+               end;
+             want ("given the search table of its frames", ["GNU_EH_FRAME"]);
+             want ("given a build-id", ["NT_GNU_BUILD_ID"]);
+             if has ["LOAD", "RWE"] orelse has ["(TEXTREL)"] then fail "has a segment writable and executable, or text relocations" else ();
+             if List.exists (String.isSubstring "R_X86_64_COPY") ls then fail "copies a library's data" else ()
+           end;
            mkdirs alone;
            ignore (exec {cmd = ["cp", exePath dir, alone ^ "/hello"], dir = NONE, stdin = "", stdout = "", stderr = "", timeout = 60});
            let
@@ -788,7 +820,9 @@ struct
     end
 
   (* --runtime: the runtime of another directory, a copy, makes the same
-     executable; where there is none, rune says so and leaves no file *)
+     executable, and names no file elsewhere but the dynamic loader, which
+     an executable needs where it runs; where there is none, rune says so
+     and leaves no file *)
   fun exeRuntime () =
     let
       val dir = run ^ "/exe/@runtime"
@@ -801,6 +835,10 @@ struct
       fun copy x = exec {cmd = ["cp", "build/" ^ x, f "copy"], dir = NONE, stdin = "", stdout = "", stderr = "", timeout = 60} = 0
     in
       if not (copy "librunevm.a" andalso copy "native-link.txt") then fail "no runtime to copy"
+      else if List.exists (fn l => String.isSubstring "/" l andalso not (String.isPrefix "#" l)
+                                   andalso l <> "interp /lib64/ld-linux-x86-64.so.2")
+                          (lines (read (f "copy/native-link.txt")))
+      then fail "the runtime's table names a file"
       else if make ([], "here") <> 0 then fail ("rune --native: " ^ firstNonEmpty (f "here.err"))
       else if make (["--runtime", f "copy"], "there") <> 0 then fail ("--runtime of a copy: " ^ firstNonEmpty (f "there.err"))
       else if not (same (f "here", f "there")) then fail "--runtime of a copy makes another executable"

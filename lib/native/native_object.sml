@@ -19,6 +19,20 @@ struct
   val R_X86_64_PC32 = 2
   val R_X86_64_PC64 = 24
 
+  (* What the code keeps to (.note.gnu.property, the psABI's
+     GNU_PROPERTY_X86_FEATURE_1_AND): the shadow stack (2), since its calls
+     and returns are paired -- of helpers and of its own two stubs; SML's
+     are jumps, whose return words lie in the VM's stack -- and not tracked
+     indirect branches (1), since a landing does not begin with endbr64. *)
+  val property =
+    let val b = ByteBuf.new 32
+    in
+      List.app (fn w => ByteBuf.pushU32LE (b, w)) [0w4, 0w16, 0w5];
+      ByteBuf.pushString (b, "GNU\000");
+      List.app (fn w => ByteBuf.pushU32LE (b, w)) [0wxC0000002, 0w4, 0w2, 0w0];
+      ByteBuf.toVector b
+    end
+
   fun object {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector} =
     let
       val code = #code image
@@ -61,7 +75,8 @@ struct
                      section (".bss", E.shtNobits, IntInf.orb (E.shfAlloc, E.shfWrite), 8,
                               E.NoBits (IntInf.fromInt (ncode - slotBase))),
                      section (".bss.rune.jit", E.shtNobits, IntInf.orb (E.shfAlloc, E.shfWrite), page,
-                              E.NoBits (IntInf.fromInt regionSize))],
+                              E.NoBits (IntInf.fromInt regionSize)),
+                     section (".note.gnu.property", E.shtNote, E.shfAlloc, 8, E.Bytes property)],
          symbols = [{name = symbol, bind = E.StbGlobal, symType = E.SttObject, visibility = E.StvDefault,
                      place = E.InSection rodataIx, value = zero, size = IntInf.fromInt descSize}],
          relocations =

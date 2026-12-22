@@ -1126,7 +1126,7 @@ has the configuration `rune:native`. A program that writes an image, or
 reads the count of instructions (native code keeps none, D31 B), is left
 out.
 
-## Native executables (ir-and-optimization M15)
+## Native executables (ir-and-optimization M15, M16)
 
 `rune --native -o PROG`, where `PROG` is not a `P.rbc`, writes an
 executable for Linux on x86-64 in place of the image, and runs no
@@ -1138,15 +1138,52 @@ and real constants; `.bss.rune.jit` the JIT's region, 64 MB of it;
 `rune_program`, the `LinkedProgram` of `runtime/vm.h` that says where the
 rest is, each place as its distance from its own word, so that nothing of
 it is relocated at load -- and `lib/link` links it, in the compiler,
-against this VM built for executables: `build/librunevm.a` (`make
-native-runtime`, part of `make` on Linux on x86-64; the runtime of
-`bin/runevm` and `runtime/main.c` built with `RUNE_EMBEDDED`), the C start
-files, libc and the VM's libraries, as `build/native-link.txt` lists them
-(`scripts/native-link.sh`, which asks `cc` where they are once, when the
-runtime is built). `rune --runtime DIR` names another directory with the
-two (by default the library's `../build`). The result is a non-PIE
-executable, dynamically linked against libc, libm, libgmp, libffi and
-libdl alone: the VM is in it, and it reads no other file to start.
+against this VM built for executables, which is two files (`make
+native-runtime`, part of `make` on Linux on x86-64) and all that a link
+reads: no start file, shared library or linker script of a C compiler's.
+`rune --runtime DIR` names another directory with the two (by default the
+library's `../build`; the wrapper of an installed `rune` names its own).
+
+* `build/librunevm.a` is the runtime of `bin/runevm` as an archive, compiled
+  for this linker: `runtime/main.c` built with `RUNE_EMBEDDED`; what a C
+  compiler's own files would give it, in `runtime/native/start.c` (the entry
+  point, `atexit`, `__popcountdi2`); and the members of the libraries that
+  the VM links as archives (a static GMP or libffi). It is
+  position-independent and reaches everything not of its own object through
+  the global offset table, functions included (`-fPIC -fno-plt`), which
+  `lib/link` takes away again for what turns out to be the archive's
+  (`GOTPCRELX`: a load of the address is a `lea`, a call through the slot a
+  call), so that no call goes through a stub and nothing of a shared
+  library's is copied into the executable; and its names are hidden, so that
+  the compiler may call and inline within a file as in the VMs.
+* `build/native-link.txt` is the table of its imports
+  (`scripts/native-link.sh`): the dynamic loader, the shared libraries, and
+  each function and datum taken from them with its version -- what the
+  machine's own linker bound when it linked the archive with an empty
+  program, without start files, once, when the runtime is built. A symbol
+  that no shared library has stops that build, not a user's link. An
+  executable needs the versions of glibc that this machine's headers and
+  libraries ask for, as `bin/runevm` does.
+
+The result is a position-independent executable, dynamically linked against
+libc, libm, libgmp and libffi alone (those of them that are shared): the VM
+is in it, and it reads no other file to start. It is hardened as the
+distributions' compilers make theirs: its imports are bound when it is
+loaded and everything the loader writes is read-only from then on (full
+RELRO), no segment is writable and executable, the stack is not executable,
+and `.note.gnu.property` says that it keeps to the shadow stack of CET. It
+does: SML's calls and returns are jumps, whose return words lie in the VM's
+stack, and the calls the native code and the JIT make -- of C, and of their
+own stubs -- return where they were made (`--jit-returns=call`, which would
+not, is refused with native code). It does not say that indirect branches
+are tracked, since a landing does not begin with `endbr64`; so the archive
+is compiled without them too (`-fcf-protection=return`). The note is what
+every input says, so that it is left out where one says nothing, as the
+assembly of a GMP linked as an archive does. It carries the
+search table of the frame descriptions (`.eh_frame_hdr`), by which a
+debugger or an unwinder finds a function's, and a build-id of eight bytes, a
+hash of the program's object, the archive's digest and the file's headers,
+so that the same program linked with the same runtime has the same.
 
 Its `main` takes the VM's options from `RUNEVM_OPTIONS` and the program's
 name from `RUNEVM_NAME` (`runevm --name`), as a program of `runeopt` does
@@ -1172,8 +1209,10 @@ that `Runtime.restore` brings into the process, of whatever program, which
 may be saved and forked as under `runevm`. The oracle `exe` of `tests/runner/oracles.sml` (the tag
 `test-register-native`) holds `examples/hello.sml`, `tests/perf` and
 `tests/aot` made so to the output, exit status and messages they have
-under `runevm`, the executable's headers to `readelf` and `llvm-readobj`,
-and the link to running with no `as`, `ld` or `cc` on the path.
+under `runevm`, the executable's headers to `readelf` and `llvm-readobj`
+and to the hardening above, and the link to running with no `as`, `ld` or
+`cc` on the path; `tests/lib/link` the linker by itself; and `make
+test-install` an installed `rune` to making one.
 
 ## The targets: what a machine must provide (M12)
 

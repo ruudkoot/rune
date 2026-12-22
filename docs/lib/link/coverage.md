@@ -6,8 +6,8 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`ELF_LINK`](sig/ELF_LINK.md) | 3 | 3 | 100% | 1 | 1 |
-| **all** | 3 | 3 | 100% | 1 | 1 |
+| [`ELF_LINK`](sig/ELF_LINK.md) | 7 | 7 | 100% | 2 | 2 |
+| **all** | 7 | 7 | 100% | 2 | 2 |
 
 ## Members a signature describes
 
@@ -16,7 +16,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-1 structures have a page, with 3 members, of which 3 (100%) are described by a signature.
+1 structures have a page, with 7 members, of which 7 (100%) are described by a signature.
+
+## Examples that are run
+
+Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 1 of them, in [`ELF_LINK`](sig/ELF_LINK.md) (1).
 
 ---
 

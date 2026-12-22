@@ -11,7 +11,8 @@
    region, which is so within a jump's reach of the code; and `.rodata`,
    the program's bytecode, the image's table without its code, and the
    symbol `symbol`, which the runtime's main reads (`LinkedProgram`,
-   runtime/vm.h). *)
+   runtime/vm.h). Its `.note.gnu.property` says that the code keeps to the
+   shadow stack. *)
 signature NATIVE_OBJECT =
 sig
   (* `symbol` is the name of the object's description of its program.
