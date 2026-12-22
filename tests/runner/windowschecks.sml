@@ -120,7 +120,15 @@ struct
     in need (status=0,"rune: " ^ firstNonEmpty (dir ^ "/stderr")) end
   fun runs path=Posix.FileSys.chmod (path,Posix.FileSys.S.flags [Posix.FileSys.S.irwxu]) handle OS.SysErr _ => ()
   fun exeStage name =
-    let val stage=directory () ^ "/exe/" ^ name in rmTree stage;mkdirs stage;stage end
+    let val stage=directory () ^ "/exe/" ^ name in rmTree stage;mkdirs (stage ^ "/tests/out");stage end
+  (* The language's programs that native code runs there: not one that
+     writes an image of its run, which it refuses -- a fork is one on
+     Windows -- nor one that prints the count of instructions, which it does
+     not keep (Oracles.nativeRuns). *)
+  fun exeRuns name =
+    let val base=fromRoot ("tests/lang/" ^ name)
+    in not (exists (base ^ ".restore")) andalso not (List.exists (fn word => word="--emulate-fork") (words (base ^ ".vmargs")))
+       andalso name<>"basis.runtime" andalso not (String.isSubstring "fork" (read (base ^ ".sml"))) andalso not (isSome (skipped name)) end
   fun exeOne mixed source () =
     let val name=basename source
         val base=fromRoot (String.substring (source,0,size source-4))

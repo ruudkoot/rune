@@ -75,6 +75,7 @@ struct
         val executables=Test.describe "exe"
           (List.map (fn source => exeJob (basename source) ["windows-exe","--mixed",source]) ("examples/hello.sml" :: sources "tests/aot")
            @ List.map (fn source => exeJob (basename source) ["windows-exe",source]) (List.filter (fn f => exists (String.substring (fromRoot f,0,size (fromRoot f)-4) ^ ".expected")) (sources "tests/perf"))
+           @ List.map (fn name => exeJob ("lang." ^ name) ["windows-exe","tests/lang/" ^ name ^ ".sml"]) (List.filter WindowsChecks.exeRuns names)
            @ [Test.requires ["llvm-readobj"] (exeJob "@headers" ["windows-exe-headers"]),
               exeJob "@unwind" ["windows-exe-unwind"],exeJob "@bootstrap" ["windows-exe-bootstrap"]])
         val tree=Test.describe "windows" (job "prepare" ["windows-prepare"] [] :: compile :: List.map one families
