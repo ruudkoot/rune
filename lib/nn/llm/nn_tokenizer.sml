@@ -1392,7 +1392,9 @@ struct
       val nToks = List.length tokens
       val nMerges = List.length mergesList
       val () =
-        if nToks > #maxTokens lim then
+        if nToks <= 0 then
+          NnError.formatError (opName, "empty tokenizer vocabulary")
+        else if nToks > #maxTokens lim then
           NnError.limitError (opName,
             "vocabulary size " ^ Int.toString nToks ^ " exceeds maxTokens " ^ Int.toString (#maxTokens lim))
         else if nMerges > #maxMerges lim then
@@ -1947,7 +1949,7 @@ struct
         end
       val totalSize = maxId + 1
       val () =
-        if totalSize < 0 then NnError.formatError (opName, "empty tokenizer vocabulary")
+        if totalSize <= 0 then NnError.formatError (opName, "empty tokenizer vocabulary")
         else if totalSize > #maxTokens lim then
           NnError.limitError (opName,
             "vocabulary size " ^ Int.toString totalSize ^ " exceeds maxTokens "

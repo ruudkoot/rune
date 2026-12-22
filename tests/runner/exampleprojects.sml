@@ -202,7 +202,13 @@ struct
      {build="examples/gis/cog_dem_terrain_and_hydrology.build",libraries=["gis","gis/raster","tiff","image"],sources=["examples/gis/cog_dem_terrain_and_hydrology.sml"],gate=RuneOnly},
      {build="examples/gis/cartography_dashboard_and_globe.build",libraries=["color","font","image","png","svg","svg/draw","draw","viz","plot","graph","graphviz","gis","gis/raster","gis/viz"],sources=["examples/gis/cartography_dashboard_and_globe.sml"],gate=RuneOnly},
      {build="examples/gis/geoip_mmdb_build_and_lookup.build",libraries=["net/addr","gis","gis/geoip"],sources=["examples/gis/geoip_mmdb_build_and_lookup.sml"],gate=RuneOnly},
-     {build="examples/gis/osm_routing_isochrone_and_mapmatch.build",libraries=["color","font","image","png","svg","svg/draw","draw","viz","gis","gis/io","gis/network","gis/viz"],sources=["examples/gis/osm_routing_isochrone_and_mapmatch.sml"],gate=RuneOnly}]
+     {build="examples/gis/osm_routing_isochrone_and_mapmatch.build",libraries=["color","font","image","png","svg","svg/draw","draw","viz","gis","gis/io","gis/network","gis/viz"],sources=["examples/gis/osm_routing_isochrone_and_mapmatch.sml"],gate=RuneOnly},
+     {build="examples/nn/autograd_pinn_hessian.build",libraries=["random","tensor","autograd","nn"],sources=["examples/nn/autograd_pinn_hessian.sml"],gate=RuneOnly},
+     {build="examples/nn/cnn_onnx_roundtrip.build",libraries=["random","tensor","autograd","nn","nn/onnx"],sources=["examples/nn/cnn_onnx_roundtrip.sml"],gate=RuneOnly},
+     {build="examples/nn/ctc_sequence_rnn.build",libraries=["random","tensor","autograd","nn"],sources=["examples/nn/ctc_sequence_rnn.sml"],gate=RuneOnly},
+     {build="examples/nn/llm_gguf_safetensors.build",libraries=["random","json","tensor","tensor/io","nn","nn/llm"],sources=["examples/nn/llm_gguf_safetensors.sml"],gate=RuneOnly},
+     {build="examples/nn/quantization_ptq_qat.build",libraries=["random","tensor","autograd","nn","nn/llm"],sources=["examples/nn/quantization_ptq_qat.sml"],gate=RuneOnly},
+     {build="examples/nn/transformer_lora_muon.build",libraries=["random","json","tensor","autograd","nn","nn/llm"],sources=["examples/nn/transformer_lora_muon.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

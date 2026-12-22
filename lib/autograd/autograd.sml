@@ -678,15 +678,17 @@ struct
                             NONE => ()
                           | SOME gOut =>
                               let
-                                val gk = if kdims then gOut else Const (restoreReducedTensor (saG, axesOpt, false, primal gOut))
+                                val gk =
+                                  if kdims then gOut
+                                  else reshapeGraph (gOut, restoreReducedShape (saG, axesOpt, false))
                               in
-                                accumGraphGradWith add gt (gv, Const (Tensor.broadcastTo (primal gk, saG)))
+                                accumGraphGradWith add gt (gv, broadcastGraph (gk, saG))
                               end
                         val () = pushEntry (gt, {tensorBackward = tBwd, graphBackward = gBwd})
                       in
                         yV
                       end
-              fun reshapeGraph (gv : 'a var, tgt : int list) : 'a var =
+              and reshapeGraph (gv : 'a var, tgt : int list) : 'a var =
                 if not (!gradEnabled) then Const (Tensor.reshape (primal gv, tgt))
                 else
                   case tapeOfVar gv of
@@ -711,40 +713,62 @@ struct
                       in
                         yV
                       end
+              and broadcastGraph (gv : 'a var, tgt : int list) : 'a var =
+                if not (!gradEnabled) then Const (Tensor.broadcastTo (primal gv, tgt))
+                else
+                  case tapeOfVar gv of
+                    NONE => Const (Tensor.broadcastTo (primal gv, tgt))
+                  | SOME gt =>
+                      let
+                        val saG = shape gv
+                        val yOutOpt =
+                          if #createGraph gt then SOME (broadcastGraph (outerOrSelf gt gv, tgt))
+                          else NONE
+                        val yP = case yOutOpt of SOME yo => primal yo | NONE => Tensor.broadcastTo (primal gv, tgt)
+                        val yV = allocVar (gt, yP, yOutOpt)
+                        fun tBwd () =
+                          case readTensorGrad gt yV of
+                            NONE => ()
+                          | SOME gOut => accumTensorGrad gt (gv, unbroadcastTensor (gOut, saG))
+                        fun gBwd () =
+                          case readGraphGrad gt yV of
+                            NONE => ()
+                          | SOME gOut => accumGraphGradWith add gt (gv, unbVar (gOut, saG))
+                        val () = pushEntry (gt, {tensorBackward = tBwd, graphBackward = gBwd})
+                      in
+                        yV
+                      end
+              and unbVar (gv : 'a var, tgt : int list) : 'a var =
+                if shape gv = tgt then gv
+                else if null tgt then sumAxesGraph (NONE, false, gv)
+                else
+                  let
+                    val gs = shape gv
+                    val rg = List.length gs
+                    val rt = List.length tgt
+                    val lead = rg - rt
+                    val gv1 =
+                      if lead = 0 then gv
+                      else sumAxesGraph (SOME (List.tabulate (lead, fn i => i)), false, gv)
+                    val gv1s = shape gv1
+                    fun collect (_, [], [], acc) = List.rev acc
+                      | collect (i, d0 :: ds0, d1 :: ds1, acc) =
+                          collect (i + 1, ds0, ds1, if d0 = 1 andalso d1 <> 1 then i :: acc else acc)
+                      | collect _ = []
+                    val uax = collect (0, tgt, gv1s, [])
+                    val gv2 =
+                      if null uax then gv1
+                      else sumAxesGraph (SOME uax, true, gv1)
+                  in
+                    if shape gv2 = tgt then gv2
+                    else reshapeGraph (gv2, tgt)
+                  end
               fun graphBwd () =
                 case readGraphGrad t yVar of
                   NONE => ()
                 | SOME gY =>
-                    let
-                      fun unbVar (gv, tgt) =
-                        if shape gv = tgt then gv
-                        else if null tgt then sumAxesGraph (NONE, false, gv)
-                        else
-                          let
-                            val gs = shape gv
-                            val rg = List.length gs
-                            val rt = List.length tgt
-                            val lead = rg - rt
-                            val gv1 =
-                              if lead = 0 then gv
-                              else sumAxesGraph (SOME (List.tabulate (lead, fn i => i)), false, gv)
-                            val gv1s = shape gv1
-                            fun collect (_, [], [], acc) = List.rev acc
-                              | collect (i, d0 :: ds0, d1 :: ds1, acc) =
-                                  collect (i + 1, ds0, ds1, if d0 = 1 andalso d1 <> 1 then i :: acc else acc)
-                              | collect _ = []
-                            val uax = collect (0, tgt, gv1s, [])
-                            val gv2 =
-                              if null uax then gv1
-                              else sumAxesGraph (SOME uax, true, gv1)
-                          in
-                            if shape gv2 = tgt then gv2
-                            else reshapeGraph (gv2, tgt)
-                          end
-                    in
-                      if isOnTape t a then accumGraphGradWith add t (a, unbVar (gY, sa)) else ();
-                      if isOnTape t b then accumGraphGradWith add t (b, unbVar (gY, sb)) else ()
-                    end
+                    (if isOnTape t a then accumGraphGradWith add t (a, unbVar (gY, sa)) else ();
+                     if isOnTape t b then accumGraphGradWith add t (b, unbVar (gY, sb)) else ())
               val () = pushEntry (t, {tensorBackward = tensorBwd, graphBackward = graphBwd})
             in
               yVar
@@ -1943,28 +1967,23 @@ struct
             (y, fn g =>
               let
                 val gk = broadcastTo (if keepdims then g else reshape (g, restoreReducedShape (sa, axes, false)), sa)
+                fun tieAbsMaskVar () =
+                  let
+                    val eqM = Tensor.eq (Tensor.abs pa, primal yk)
+                    val mF = Tensor.where' (eqM, ones, z)
+                    val cnt = Tensor.broadcastTo (Tensor.sum {axes = axes, keepdims = true} mF, sa)
+                  in
+                    [divOp (mul (mul (gk, Const (Tensor.sign pa)), Const mF), Const cnt)]
+                  end
               in
                 case kind of
                   Tensor.NormL1 => [mul (gk, Const (Tensor.sign pa))]
-                | Tensor.NormInf =>
-                    let
-                      val eqM = Tensor.eq (Tensor.abs pa, primal yk)
-                      val mF = Tensor.where' (eqM, ones, z)
-                      val cnt = Tensor.broadcastTo (Tensor.sum {axes = axes, keepdims = true} mF, sa)
-                    in
-                      [divOp (mul (mul (gk, Const (Tensor.sign pa)), Const mF), Const cnt)]
-                    end
-                | Tensor.NormNegInf =>
-                    let
-                      val eqM = Tensor.eq (Tensor.abs pa, primal yk)
-                      val mF = Tensor.where' (eqM, ones, z)
-                      val cnt = Tensor.broadcastTo (Tensor.sum {axes = axes, keepdims = true} mF, sa)
-                    in
-                      [divOp (mul (mul (gk, Const (Tensor.sign pa)), Const mF), Const cnt)]
-                    end
+                | Tensor.NormInf => tieAbsMaskVar ()
+                | Tensor.NormNegInf => tieAbsMaskVar ()
                 | Tensor.NormLp p =>
                     if Real.== (p, 0.0) then [Const z]
                     else if Real.== (p, 1.0) then [mul (gk, Const (Tensor.sign pa))]
+                    else if not (Real.isFinite p) then tieAbsMaskVar ()
                     else
                       let
                         val pM1 = Const (realScalarLike (pa, p - 1.0))
@@ -2246,6 +2265,12 @@ struct
   fun padConstant {widths, value} (a : 'a var) : 'a var =
     let
       val sa = shape a
+      val () =
+        if List.length widths <> List.length sa then
+          AutogradError.fail (AutogradError.ShapeMismatch,
+            "padConstant: widths length " ^ Int.toString (List.length widths)
+            ^ " does not match tensor rank " ^ Int.toString (List.length sa))
+        else ()
       val sliceItems =
         ListPair.map (fn (d, (lo, _)) =>
           Tensor.Range {start = SOME lo, stop = SOME (lo + d), step = NONE}) (sa, widths)
@@ -2391,7 +2416,13 @@ struct
   fun im2col1d (params as {kernel, stride, padding, dilation}) (a : 'a var) : 'a var =
     let
       val sa = shape a
-      val outLen = List.nth (sa, List.length sa - 1)
+      val rk = List.length sa
+      val () =
+        if rk <> 2 andalso rk <> 3 then
+          AutogradError.fail (AutogradError.ShapeMismatch,
+            "im2col1d expects 2-D [C,L] or 3-D [N,C,L], got rank " ^ Int.toString rk)
+        else ()
+      val outLen = List.nth (sa, rk - 1)
     in
       customVjpHigherOrder {
         forward = (fn [pa] =>
@@ -2408,7 +2439,14 @@ struct
     end
 
   and col2im1d (params as {outputLen, kernel, stride, padding, dilation}) (col : 'a var) : 'a var =
-    let val _ = outputLen
+    let
+      val _ = outputLen
+      val rk = rank col
+      val () =
+        if rk <> 2 andalso rk <> 3 then
+          AutogradError.fail (AutogradError.ShapeMismatch,
+            "col2im1d expects rank 2 or 3, got rank " ^ Int.toString rk)
+        else ()
     in
       customVjpHigherOrder {
         forward = (fn [pCol] =>
@@ -2428,6 +2466,11 @@ struct
     let
       val sa = shape a
       val rk = List.length sa
+      val () =
+        if rk <> 3 andalso rk <> 4 then
+          AutogradError.fail (AutogradError.ShapeMismatch,
+            "im2col expects 3-D [C,H,W] or 4-D [N,C,H,W], got rank " ^ Int.toString rk)
+        else ()
       val outH = List.nth (sa, rk - 2)
       val outW = List.nth (sa, rk - 1)
     in
@@ -2446,7 +2489,14 @@ struct
     end
 
   and col2im (params as {outputSize, kernel, stride, padding, dilation}) (col : 'a var) : 'a var =
-    let val _ = outputSize
+    let
+      val _ = outputSize
+      val rk = rank col
+      val () =
+        if rk <> 2 andalso rk <> 3 then
+          AutogradError.fail (AutogradError.ShapeMismatch,
+            "col2im expects rank 2 or 3, got rank " ^ Int.toString rk)
+        else ()
     in
       customVjpHigherOrder {
         forward = (fn [pCol] =>
@@ -2466,6 +2516,11 @@ struct
     let
       val sa = shape a
       val rk = List.length sa
+      val () =
+        if rk <> 4 andalso rk <> 5 then
+          AutogradError.fail (AutogradError.ShapeMismatch,
+            "im2col3d expects 4-D [C,D,H,W] or 5-D [N,C,D,H,W], got rank " ^ Int.toString rk)
+        else ()
       val outD = List.nth (sa, rk - 3)
       val outH = List.nth (sa, rk - 2)
       val outW = List.nth (sa, rk - 1)
@@ -2485,7 +2540,14 @@ struct
     end
 
   and col2im3d (params as {outputSize, kernel, stride, padding, dilation}) (col : 'a var) : 'a var =
-    let val _ = outputSize
+    let
+      val _ = outputSize
+      val rk = rank col
+      val () =
+        if rk <> 2 andalso rk <> 3 then
+          AutogradError.fail (AutogradError.ShapeMismatch,
+            "col2im3d expects rank 2 or 3, got rank " ^ Int.toString rk)
+        else ()
     in
       customVjpHigherOrder {
         forward = (fn [pCol] =>

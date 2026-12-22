@@ -380,6 +380,12 @@ struct
         else NnError.shapeError (opName, "qparams scale/zeroPoint shape mismatch with tensor")
       val (qmin, qmax, _) = qBounds (#qdtype qp, #symmetric qp)
       val sVec = toF64Vec (#scale qp)
+      val () =
+        RealVector.app
+          (fn sc =>
+            if Real.isFinite sc andalso sc > 0.0 then ()
+            else NnError.argError (opName, "quantization scale must be finite and > 0.0"))
+          sVec
       val zpVec = Tensor.toVector (Tensor.contiguous (#zeroPoint qp))
       val () =
         if RealVector.length sVec <> nSlices then
@@ -442,6 +448,12 @@ struct
         else NnError.shapeError (opName, "qparams shape mismatch")
       val (qmin, qmax, _) = qBounds (#qdtype qp, #symmetric qp)
       val sVec = toF64Vec (#scale qp)
+      val () =
+        RealVector.app
+          (fn sc =>
+            if Real.isFinite sc andalso sc > 0.0 then ()
+            else NnError.argError (opName, "quantization scale must be finite and > 0.0"))
+          sVec
       val zpVec = Tensor.toVector (Tensor.contiguous (#zeroPoint qp))
       val _ = nSlices
     in

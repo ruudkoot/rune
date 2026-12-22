@@ -1,0 +1,36 @@
+- = = - marked: :reload! comes back here
+- loaded lib/collections, lib/random, lib/unicode, lib/pretty, lib/binary, lib/rational, lib/io, lib/tensor, lib/math, lib/autograd
+- already loaded autograd
+- val d = dual(primal=2, tangent=1) : Dual.t
+- val it = dual(primal=0.909297, tangent=~0.416147) : Dual.t
+- val it = (2.71828182846, 5.43656365692) : real * real
+- val h = hyper(primal=1.5, d1=1, d2=1, d12=0) : Dual.hyper
+- val it = hyper(primal=2.25, d1=3, d2=3, d12=2) : Dual.hyper
+- val it = (8.0, 12.0, 12.0) : real * real * real
+- = = val td = tensor_dual(primal=tensor([1.0000, 2.0000], shape=[2], dtype=float64),
+           tangent=tensor([ 0.5000, -1.0000], shape=[2], dtype=float64))
+  : real TensorDual.t
+- = = = val it = (tensor(25.0000, shape=[], dtype=float64),
+          tensor(22.0000, shape=[], dtype=float64))
+  : real Tensor.t * real Tensor.t
+- val v = var(tracked=false, tensor([1.0000, 2.0000], shape=[2], dtype=float64))
+  : real Autograd.var
+- val tape = ? : Autograd.tape
+- val vt = var(tracked=true, tensor([3.0000, 4.0000], shape=[2], dtype=float64))
+  : real Autograd.var
+- - = = val it = (tensor(25.0000, shape=[], dtype=float64),
+          tensor([ 6.0000, -8.0000], shape=[2], dtype=float64))
+  : real Tensor.t * real Tensor.t
+- val it = PrettyBlock (0, false, [], [PrettyString "dual(primal=2, tangent=1)"])
+  : Compiler.pretty
+- val it = PrettyBlock
+           (0,
+            false,
+            [ContextProperty ("role", "repl.ui")],
+            [PrettyString "..."]) : Compiler.pretty
+- val it = () : unit
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: Dual.make
+- loaded lib/collections, lib/random, lib/unicode, lib/pretty, lib/binary, lib/rational, lib/io, lib/tensor, lib/math, lib/autograd
+- val it = 6.0 : real
+- 

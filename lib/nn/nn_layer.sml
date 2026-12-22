@@ -376,29 +376,29 @@ struct
   fun sequential (ms : ('a, unit) module list) : ('a, unit) module = {
     init = (fn dt => fn g0 =>
       let
-        fun go ([], _, accTree, g) = (accTree, (), g)
-          | go (m :: rest, idx, accTree, g) =
-              let
-                val (pt, (), g') = #init m dt g
-                val pfxPt = ParamTree.prefix (Int.toString idx) pt
-              in
-                go (rest, idx + 1, ParamTree.merge (accTree, pfxPt), g')
-              end
+        val (_, accTree, gEnd) =
+          List.foldl (fn (m, (idx, acc, g)) =>
+            let
+              val (pt, (), g') = #init m dt g
+              val pfxPt = ParamTree.prefix (Int.toString idx) pt
+            in
+              (idx + 1, ParamTree.merge (acc, pfxPt), g')
+            end) (0, ParamTree.empty, g0) ms
       in
-        go (ms, 0, ParamTree.empty, g0)
+        (accTree, (), gEnd)
       end),
     apply = (fn (vt, (), ctx0, x0) =>
       let
-        fun go ([], _, ctx, x) = (x, (), ctx)
-          | go (m :: rest, idx, ctx, x) =
-              let
-                val subVt = ParamTree.subVarTree (Int.toString idx) vt
-                val (y, (), ctx') = #apply m (subVt, (), ctx, x)
-              in
-                go (rest, idx + 1, ctx', y)
-              end
+        val (_, ctxEnd, yEnd) =
+          List.foldl (fn (m, (idx, ctx, x)) =>
+            let
+              val subVt = ParamTree.subVarTree (Int.toString idx) vt
+              val (y, (), ctx') = #apply m (subVt, (), ctx, x)
+            in
+              (idx + 1, ctx', y)
+            end) (0, ctx0, x0) ms
       in
-        go (ms, 0, ctx0, x0)
+        (yEnd, (), ctxEnd)
       end)
   }
 
@@ -434,16 +434,16 @@ struct
   fun sequentialState (ms : ('a, 'a ParamTree.t) module list) : ('a, 'a ParamTree.t list) module = {
     init = (fn dt => fn g0 =>
       let
-        fun go ([], _, accTree, accSt, g) = (accTree, List.rev accSt, g)
-          | go (m :: rest, idx, accTree, accSt, g) =
-              let
-                val (pt, st, g') = #init m dt g
-                val pfxPt = ParamTree.prefix (Int.toString idx) pt
-              in
-                go (rest, idx + 1, ParamTree.merge (accTree, pfxPt), st :: accSt, g')
-              end
+        val (_, accTree, revSt, gEnd) =
+          List.foldl (fn (m, (idx, acc, sts, g)) =>
+            let
+              val (pt, st, g') = #init m dt g
+              val pfxPt = ParamTree.prefix (Int.toString idx) pt
+            in
+              (idx + 1, ParamTree.merge (acc, pfxPt), st :: sts, g')
+            end) (0, ParamTree.empty, [], g0) ms
       in
-        go (ms, 0, ParamTree.empty, [], g0)
+        (accTree, List.rev revSt, gEnd)
       end),
     apply = (fn (vt, sts0, ctx0, x0) =>
       let
@@ -454,17 +454,16 @@ struct
               "state list length " ^ Int.toString (List.length sts0)
               ^ " does not match module count " ^ Int.toString (List.length ms))
           else ()
-        fun go ([], [], _, ctx, x, accSt) = (x, List.rev accSt, ctx)
-          | go (m :: mRest, st :: stRest, idx, ctx, x, accSt) =
-              let
-                val subVt = ParamTree.subVarTree (Int.toString idx) vt
-                val (y, st', ctx') = #apply m (subVt, st, ctx, x)
-              in
-                go (mRest, stRest, idx + 1, ctx', y, st' :: accSt)
-              end
-          | go _ = NnError.argError (opName, "state list mismatch")
+        val (_, ctxEnd, xEnd, revSt) =
+          ListPair.foldl (fn (m, st, (idx, ctx, x, accSt)) =>
+            let
+              val subVt = ParamTree.subVarTree (Int.toString idx) vt
+              val (y, st', ctx') = #apply m (subVt, st, ctx, x)
+            in
+              (idx + 1, ctx', y, st' :: accSt)
+            end) (0, ctx0, x0, []) (ms, sts0)
       in
-        go (ms, sts0, 0, ctx0, x0, [])
+        (xEnd, List.rev revSt, ctxEnd)
       end)
   }
 

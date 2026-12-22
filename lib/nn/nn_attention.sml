@@ -755,7 +755,24 @@ struct
             in
               A.add (scoresMasked, A.const m4)
             end
-      val probs = A.softmax {axis = ~1} scoresFinal
+      val pScores = A.primal scoresFinal
+      val rowHasValid =
+        Tensor.any {axes = SOME [~1], keepdims = true}
+          (Tensor.gt (pScores, Tensor.fullLike (pScores, scalarOf (dt, Real.negInf))))
+      val allRowsValid =
+        Tensor.item (Tensor.all {axes = NONE, keepdims = false} rowHasValid)
+      val probs =
+        if allRowsValid then
+          A.softmax {axis = ~1} scoresFinal
+        else
+          let
+            val rowValidMask = Tensor.broadcastTo (rowHasValid, Tensor.shape pScores)
+            val zerosScores = A.const (Tensor.zerosLike pScores)
+            val safeScores = A.whereOp (rowValidMask, scoresFinal, zerosScores)
+            val probsRaw = A.softmax {axis = ~1} safeScores
+          in
+            A.whereOp (rowValidMask, probsRaw, zerosScores)
+          end
       val out4 = A.matmul (probs, v4)
     in
       A.reshape (out4, outShp)

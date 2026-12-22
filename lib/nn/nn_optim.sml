@@ -166,13 +166,12 @@ struct
               if List.length xs = List.length txs then xs
               else NnError.argError ("NnOptim.chain", "state length mismatch")
           | _ => NnError.argError ("NnOptim.chain", "invalid chain state")
-        fun go ([], [], g, accSt) = (g, ListState (List.rev accSt))
-          | go (tx :: txRest, s :: sRest, g, accSt) =
-              let val (g', s') = #update tx (g, params, s)
-              in go (txRest, sRest, g', s' :: accSt) end
-          | go _ = NnError.argError ("NnOptim.chain", "state length mismatch")
+        val (gFinal, revSt) =
+          ListPair.foldl (fn (tx, s, (g, accSt)) =>
+            let val (g', s') = #update tx (g, params, s)
+            in (g', s' :: accSt) end) (grads0, []) (txs, sts)
       in
-        go (txs, sts, grads0, [])
+        (gFinal, ListState (List.rev revSt))
       end)
   }
 

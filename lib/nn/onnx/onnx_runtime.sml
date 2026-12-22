@@ -1039,10 +1039,13 @@ struct
 
   (* ---- Spatial Resize & GridSample ---- *)
 
-  fun evalResize (attrs : Onnx.attribute list, ins : DynTensor.t list) : DynTensor.t =
+  fun evalResize (attrs : Onnx.attribute list, ins : DynTensor.t option list) : DynTensor.t =
     let
       val opName = "OnnxRuntime.Resize"
-      val xDyn = List.nth (ins, 0)
+      val xDyn =
+        case ins of
+          SOME d :: _ => d
+        | _ => E.argError (opName, "Resize requires input X")
       val (xVals, xShp, did) = dynToReals (opName, xDyn)
       val rk = List.length xShp
       val mode = getAttrString (attrs, "mode", "nearest")
@@ -1050,12 +1053,20 @@ struct
       val nearestMode = getAttrString (attrs, "nearest_mode", "round_prefer_floor")
 
       val scalesOpt =
-        if List.length ins >= 3 andalso DynTensor.size (List.nth (ins, 2)) = rk then
-          SOME (#1 (dynToReals (opName, List.nth (ins, 2))))
+        if List.length ins >= 3 then
+          case List.nth (ins, 2) of
+            SOME d =>
+              if DynTensor.size d = rk then SOME (#1 (dynToReals (opName, d)))
+              else NONE
+          | NONE => NONE
         else NONE
       val sizesOpt =
-        if List.length ins >= 4 andalso DynTensor.size (List.nth (ins, 3)) = rk then
-          SOME (dynToInts (opName, List.nth (ins, 3)))
+        if List.length ins >= 4 then
+          case List.nth (ins, 3) of
+            SOME d =>
+              if DynTensor.size d = rk then SOME (dynToInts (opName, d))
+              else NONE
+          | NONE => NONE
         else NONE
 
       val outShp =
@@ -1373,13 +1384,27 @@ struct
     if x >= 0.0 then 1.0 / (1.0 + Math.exp (~x))
     else let val ex = Math.exp x in ex / (1.0 + ex) end
 
-  fun evalRecurrent (kind : string, attrs : Onnx.attribute list, ins : DynTensor.t list)
+  fun evalRecurrent (kind : string, attrs : Onnx.attribute list, ins : DynTensor.t option list)
     : DynTensor.t list =
     let
       val opName = "OnnxRuntime." ^ kind
-      val x0 = List.nth (ins, 0)
-      val w0 = List.nth (ins, 1)
-      val r0 = List.nth (ins, 2)
+      fun reqAt idx =
+        if idx < List.length ins then
+          case List.nth (ins, idx) of
+            SOME d => d
+          | NONE => E.argError (opName, "missing required input #" ^ Int.toString idx)
+        else E.argError (opName, "missing required input #" ^ Int.toString idx)
+      fun optNonEmpty idx =
+        if idx < List.length ins then
+          case List.nth (ins, idx) of
+            SOME d => if DynTensor.size d = 0 then NONE else SOME d
+          | NONE => NONE
+        else NONE
+      fun optF64 idx = Option.map (fn d => dynToF64 (opName, d)) (optNonEmpty idx)
+
+      val x0 = reqAt 0
+      val w0 = reqAt 1
+      val r0 = reqAt 2
       val did = DynTensor.dtypeId x0
       val layout = getAttrInt (attrs, "layout", 0)
       val direction = getAttrString (attrs, "direction", "forward")
@@ -1394,15 +1419,25 @@ struct
         case Tensor.shape wf of [nd, gh, _] => (nd, gh, 0) | _ => E.shapeError (opName, "expected 3-D W")
       val hSize = getAttrInt (attrs, "hidden_size", gateHidden div (if kind = "LSTM" then 4 else if kind = "GRU" then 3 else 1))
 
-      fun optIn idx =
-        if idx < List.length ins then
-          let val d = List.nth (ins, idx)
-          in if DynTensor.size d = 0 then NONE else SOME (dynToF64 (opName, d)) end
-        else NONE
-
-      val bOpt = optIn 3
-      val hInitOpt = Option.map (fn h => if layout = 1 then Tensor.permute (h, [1, 0, 2]) else h) (optIn 5)
-      val cInitOpt = Option.map (fn c => if layout = 1 then Tensor.permute (c, [1, 0, 2]) else c) (optIn 6)
+      val bOpt = optF64 3
+      val seqLensOpt =
+        case optNonEmpty 4 of
+          NONE => NONE
+        | SOME slDyn =>
+            let
+              val () =
+                if Tensor.shape (dynToI64 (opName, slDyn)) = [nB] then ()
+                else E.shapeError (opName, "sequence_lens must have shape [batch_size]")
+              val sl = dynToInts (opName, slDyn)
+              val () =
+                if List.exists (fn l => l < 0 orelse l > tLen) sl then
+                  E.argError (opName, "sequence_lens entries must be in [0, seq_length]")
+                else ()
+            in
+              SOME sl
+            end
+      val hInitOpt = Option.map (fn h => if layout = 1 then Tensor.permute (h, [1, 0, 2]) else h) (optF64 5)
+      val cInitOpt = Option.map (fn c => if layout = 1 then Tensor.permute (c, [1, 0, 2]) else c) (optF64 6)
 
       fun dirSlice3 (t : Tensor.f64, dirIdx : int) : Tensor.f64 =
         Tensor.slice (t, [Tensor.Idx dirIdx, Tensor.Ellipsis])
@@ -1429,88 +1464,176 @@ struct
             case cInitOpt of
               SOME c => dirSlice3 (c, dirIdx)
             | NONE => Tensor.zeros D.f64 [nB, hSize]
-          val stepIdxs =
-            if reverse then List.tabulate (tLen, fn t => tLen - 1 - t)
-            else List.tabulate (tLen, fn t => t)
 
           fun addBias (t : Tensor.f64, bo : Tensor.f64 option) =
             case bo of NONE => t | SOME b => Tensor.add (t, b)
 
-          fun loop ([], hCur, cCur, accOut) =
+          fun cellStep (xt : Tensor.f64, hCur : Tensor.f64, cCur : Tensor.f64) : Tensor.f64 * Tensor.f64 =
+            let
+              val xw = addBias (Blas.gemm {transA = Blas.NoTrans, transB = Blas.Trans, alpha = 1.0, a = xt, b = wD, beta = 0.0, c = NONE}, wbOpt)
+              val hr = Blas.gemm {transA = Blas.NoTrans, transB = Blas.Trans, alpha = 1.0, a = hCur, b = rD, beta = 0.0, c = NONE}
+            in
+              if kind = "RNN" then
                 let
-                  val orderedOut = if reverse then accOut else List.rev accOut
-                  val yDir =
-                    if tLen = 0 then Tensor.zeros D.f64 [0, nB, hSize]
-                    else Tensor.stack {axis = 0} orderedOut
+                  val pre = Tensor.add (xw, addBias (hr, rbOpt))
+                  val hy = Tensor.tanh pre
                 in
-                  (yDir, hCur, if kind = "LSTM" then SOME cCur else NONE)
+                  (hy, cCur)
                 end
-            | loop (t :: rest, hCur, cCur, accOut) =
+              else if kind = "LSTM" then
                 let
-                  val xt = Tensor.slice (xf, [Tensor.Idx t, Tensor.All, Tensor.All])
-                  val xw = addBias (Blas.gemm {transA = Blas.NoTrans, transB = Blas.Trans, alpha = 1.0, a = xt, b = wD, beta = 0.0, c = NONE}, wbOpt)
-                  val hr = Blas.gemm {transA = Blas.NoTrans, transB = Blas.Trans, alpha = 1.0, a = hCur, b = rD, beta = 0.0, c = NONE}
+                  (* ONNX LSTM gate order: i, o, f, c *)
+                  val gates = Tensor.add (xw, addBias (hr, rbOpt))
                 in
-                  if kind = "RNN" then
-                    let
-                      val pre = Tensor.add (xw, addBias (hr, rbOpt))
-                      val hy = Tensor.tanh pre
-                    in
-                      loop (rest, hy, cCur, hy :: accOut)
-                    end
-                  else if kind = "LSTM" then
-                    let
-                      (* ONNX LSTM gate order: i, o, f, c *)
-                      val gates = Tensor.add (xw, addBias (hr, rbOpt))
-                    in
-                      case Tensor.split {axis = 1, sizes = [hSize, hSize, hSize, hSize]} gates of
-                        [iG, oG, fG, cG] =>
-                          let
-                            val i = Tensor.map D.f64 sigmoidR iG
-                            val oGate = Tensor.map D.f64 sigmoidR oG
-                            val f = Tensor.map D.f64 sigmoidR fG
-                            val g = Tensor.tanh cG
-                            val cy = Tensor.add (Tensor.mul (f, cCur), Tensor.mul (i, g))
-                            val hy = Tensor.mul (oGate, Tensor.tanh cy)
-                          in
-                            loop (rest, hy, cy, hy :: accOut)
-                          end
-                      | _ => E.shapeError (opName, "LSTM gate split mismatch")
-                    end
+                  case Tensor.split {axis = 1, sizes = [hSize, hSize, hSize, hSize]} gates of
+                    [iG, oG, fG, cG] =>
+                      let
+                        val i = Tensor.map D.f64 sigmoidR iG
+                        val oGate = Tensor.map D.f64 sigmoidR oG
+                        val f = Tensor.map D.f64 sigmoidR fG
+                        val g = Tensor.tanh cG
+                        val cy = Tensor.add (Tensor.mul (f, cCur), Tensor.mul (i, g))
+                        val hy = Tensor.mul (oGate, Tensor.tanh cy)
+                      in
+                        (hy, cy)
+                      end
+                  | _ => E.shapeError (opName, "LSTM gate split mismatch")
+                end
+              else
+                (* ONNX GRU gate order: z, r, h *)
+                let
+                  val (zi, ri, hi) =
+                    case Tensor.split {axis = 1, sizes = [hSize, hSize, hSize]} xw of
+                      [a, b, c] => (a, b, c) | _ => E.shapeError (opName, "GRU xw split")
+                  val (zr, rr, hrPart) =
+                    case Tensor.split {axis = 1, sizes = [hSize, hSize, hSize]} hr of
+                      [a, b, c] => (a, b, c) | _ => E.shapeError (opName, "GRU hr split")
+                  val (zb, rb, hb) =
+                    case rbOpt of
+                      NONE => (Tensor.zeros D.f64 [1, hSize], Tensor.zeros D.f64 [1, hSize], Tensor.zeros D.f64 [1, hSize])
+                    | SOME rbAll =>
+                        case Tensor.split {axis = 1, sizes = [hSize, hSize, hSize]} rbAll of
+                          [a, b, c] => (a, b, c) | _ => E.shapeError (opName, "GRU rb split")
+                  val z = Tensor.map D.f64 sigmoidR (Tensor.add (Tensor.add (zi, zr), zb))
+                  val r = Tensor.map D.f64 sigmoidR (Tensor.add (Tensor.add (ri, rr), rb))
+                  val hGate =
+                    if linearBeforeReset then
+                      Tensor.tanh (Tensor.add (hi, Tensor.mul (r, Tensor.add (hrPart, hb))))
+                    else
+                      let
+                        val rW = Tensor.slice (rD, [Tensor.Range {start = SOME (2 * hSize), stop = SOME (3 * hSize), step = SOME 1}, Tensor.All])
+                        val rh = Tensor.add (Blas.gemm {transA = Blas.NoTrans, transB = Blas.Trans, alpha = 1.0, a = Tensor.mul (r, hCur), b = rW, beta = 0.0, c = NONE}, hb)
+                      in
+                        Tensor.tanh (Tensor.add (hi, rh))
+                      end
+                  val hy = Tensor.add (Tensor.mul (Tensor.sub (Tensor.onesLike z, z), hGate), Tensor.mul (z, hCur))
+                in
+                  (hy, cCur)
+                end
+            end
+        in
+          case seqLensOpt of
+            NONE =>
+              let
+                val stepIdxs =
+                  if reverse then List.tabulate (tLen, fn t => tLen - 1 - t)
+                  else List.tabulate (tLen, fn t => t)
+                fun loop ([], hCur, cCur, accOut) =
+                      let
+                        val orderedOut = if reverse then accOut else List.rev accOut
+                        val yDir =
+                          if tLen = 0 then Tensor.zeros D.f64 [0, nB, hSize]
+                          else Tensor.stack {axis = 0} orderedOut
+                      in
+                        (yDir, hCur, if kind = "LSTM" then SOME cCur else NONE)
+                      end
+                  | loop (t :: rest, hCur, cCur, accOut) =
+                      let
+                        val xt = Tensor.slice (xf, [Tensor.Idx t, Tensor.All, Tensor.All])
+                        val (hy, cy) = cellStep (xt, hCur, cCur)
+                      in
+                        loop (rest, hy, cy, hy :: accOut)
+                      end
+              in
+                loop (stepIdxs, h0, c0, [])
+              end
+          | SOME slList =>
+              let
+                val slVec = Vector.fromList slList
+                val xfVec = Tensor.toVector (Tensor.contiguous xf)
+                val yArr = RealArray.array (tLen * nB * hSize, 0.0)
+
+                fun runSteps (s, hCur, cCur) =
+                  if s >= tLen then (hCur, cCur)
+                  else if not (Vector.exists (fn l => s < l) slVec) then (hCur, cCur)
                   else
-                    (* ONNX GRU gate order: z, r, h *)
                     let
-                      val (zi, ri, hi) =
-                        case Tensor.split {axis = 1, sizes = [hSize, hSize, hSize]} xw of
-                          [a, b, c] => (a, b, c) | _ => E.shapeError (opName, "GRU xw split")
-                      val (zr, rr, hrPart) =
-                        case Tensor.split {axis = 1, sizes = [hSize, hSize, hSize]} hr of
-                          [a, b, c] => (a, b, c) | _ => E.shapeError (opName, "GRU hr split")
-                      val (zb, rb, hb) =
-                        case rbOpt of
-                          NONE => (Tensor.zeros D.f64 [1, hSize], Tensor.zeros D.f64 [1, hSize], Tensor.zeros D.f64 [1, hSize])
-                        | SOME rbAll =>
-                            case Tensor.split {axis = 1, sizes = [hSize, hSize, hSize]} rbAll of
-                              [a, b, c] => (a, b, c) | _ => E.shapeError (opName, "GRU rb split")
-                      val z = Tensor.map D.f64 sigmoidR (Tensor.add (Tensor.add (zi, zr), zb))
-                      val r = Tensor.map D.f64 sigmoidR (Tensor.add (Tensor.add (ri, rr), rb))
-                      val hGate =
-                        if linearBeforeReset then
-                          Tensor.tanh (Tensor.add (hi, Tensor.mul (r, Tensor.add (hrPart, hb))))
+                      val activeMask =
+                        Tensor.fromList D.bool ([nB, 1],
+                          List.tabulate (nB, fn b => s < Vector.sub (slVec, b)))
+                      val xt =
+                        if not reverse then
+                          Tensor.slice (xf, [Tensor.Idx s, Tensor.All, Tensor.All])
                         else
                           let
-                            val rW = Tensor.slice (rD, [Tensor.Range {start = SOME (2 * hSize), stop = SOME (3 * hSize), step = SOME 1}, Tensor.All])
-                            val rh = Tensor.add (Blas.gemm {transA = Blas.NoTrans, transB = Blas.Trans, alpha = 1.0, a = Tensor.mul (r, hCur), b = rW, beta = 0.0, c = NONE}, hb)
+                            val xStepArr = RealArray.array (nB * dIn, 0.0)
+                            fun copyB b =
+                              if b >= nB then ()
+                              else
+                                let
+                                  val slB = Vector.sub (slVec, b)
+                                in
+                                  if s < slB then
+                                    let
+                                      val tSrc = slB - 1 - s
+                                      val srcBase = (tSrc * nB + b) * dIn
+                                      val dstBase = b * dIn
+                                      fun copyD j =
+                                        if j >= dIn then ()
+                                        else (RealArray.update (xStepArr, dstBase + j, Vector.sub (xfVec, srcBase + j)); copyD (j + 1))
+                                    in copyD 0 end
+                                  else ();
+                                  copyB (b + 1)
+                                end
+                            val () = copyB 0
                           in
-                            Tensor.tanh (Tensor.add (hi, rh))
+                            Tensor.fromRealVector ([nB, dIn], RealArray.vector xStepArr)
                           end
-                      val hy = Tensor.add (Tensor.mul (Tensor.sub (Tensor.onesLike z, z), hGate), Tensor.mul (z, hCur))
+                      val (hyCand, cyCand) = cellStep (xt, hCur, cCur)
+                      val hyVec = Tensor.toVector (Tensor.contiguous hyCand)
+                      val () =
+                        let
+                          fun writeB b =
+                            if b >= nB then ()
+                            else
+                              let
+                                val slB = Vector.sub (slVec, b)
+                              in
+                                if s < slB then
+                                  let
+                                    val tOut = if reverse then slB - 1 - s else s
+                                    val srcBase = b * hSize
+                                    val dstBase = (tOut * nB + b) * hSize
+                                    fun copyH j =
+                                      if j >= hSize then ()
+                                      else (RealArray.update (yArr, dstBase + j, Vector.sub (hyVec, srcBase + j)); copyH (j + 1))
+                                  in copyH 0 end
+                                else ();
+                                writeB (b + 1)
+                              end
+                        in writeB 0 end
+                      val hNext = Tensor.where' (activeMask, hyCand, hCur)
+                      val cNext =
+                        if kind = "LSTM" then Tensor.where' (activeMask, cyCand, cCur)
+                        else cCur
                     in
-                      loop (rest, hy, cCur, hy :: accOut)
+                      runSteps (s + 1, hNext, cNext)
                     end
-                end
-        in
-          loop (stepIdxs, h0, c0, [])
+                val (hFinal, cFinal) = runSteps (0, h0, c0)
+                val yDir = Tensor.fromRealVector ([tLen, nB, hSize], RealArray.vector yArr)
+              in
+                (yDir, hFinal, if kind = "LSTM" then SOME cFinal else NONE)
+              end
         end
 
       val dirs =
@@ -1552,8 +1675,34 @@ struct
           SOME d => d
         | NONE => E.paramError (opName, "missing tensor value '" ^ nm ^ "'")
 
-      fun lookupOpt (nm : string) : DynTensor.t option =
-        if nm = "" then NONE else StringMap.find (!env, nm)
+      fun emptyScanOutputFromValueInfo (vi : Onnx.value_info, scanAxis : int) : DynTensor.t =
+        let
+          val (did, elemDims) =
+            case #typeProto vi of
+              SOME {kind = Onnx.TypeTensor {elemType, shape}, ...} =>
+                let
+                  val dtId =
+                    if elemType = Onnx.DT_UNDEFINED then D.F32
+                    else onnxDtToDtypeId elemType
+                  val dims =
+                    case shape of
+                      NONE => []
+                    | SOME ds =>
+                        List.map (fn Onnx.DimValue v =>
+                            let val i = IntInf.toInt v handle Overflow => 0
+                            in if i < 0 then 0 else i end
+                          | _ => 0) ds
+                in
+                  (dtId, dims)
+                end
+            | _ => (D.F32, [])
+          val rkOut = List.length elemDims + 1
+          val ax = if scanAxis < 0 then scanAxis + rkOut else scanAxis
+          val axClamped = if ax < 0 orelse ax >= rkOut then 0 else ax
+          val outShp = List.take (elemDims, axClamped) @ [0] @ List.drop (elemDims, axClamped)
+        in
+          DynTensor.cast did (DynTensor.F64 (Tensor.zeros D.f64 outShp))
+        end
 
       fun evalNode (nd : Onnx.node) : unit =
         let
@@ -1566,6 +1715,10 @@ struct
             List.mapPartial (fn nm =>
               if nm = "" then NONE else SOME (lookupVal (opName, nm))) (#input nd)
 
+          fun optInputs () : DynTensor.t option list =
+            List.map (fn nm =>
+              if nm = "" then NONE else SOME (lookupVal (opName, nm))) (#input nd)
+
           fun reqIn i =
             if i < List.length (#input nd) then
               let val nm = List.nth (#input nd, i)
@@ -1574,7 +1727,10 @@ struct
             else E.argError (opName, "missing required input #" ^ Int.toString i)
 
           fun optIn i =
-            if i < List.length (#input nd) then lookupOpt (List.nth (#input nd, i)) else NONE
+            if i < List.length (#input nd) then
+              let val nm = List.nth (#input nd, i)
+              in if nm = "" then NONE else SOME (lookupVal (opName, nm)) end
+            else NONE
 
           fun bindOutputs outs =
             let
@@ -1608,12 +1764,12 @@ struct
           val outs =
             case outsOpt of
               SOME ys => ys
-            | NONE => evalBuiltin (opName, opT, dom, attrs, nd, reqIn, optIn, inList)
+            | NONE => evalBuiltin (opName, opT, dom, attrs, nd, reqIn, optIn, inList, optInputs)
         in
           bindOutputs outs
         end
 
-      and evalBuiltin (opName, opT, dom, attrs, nd, reqIn, optIn, inList) : DynTensor.t list =
+      and evalBuiltin (opName, opT, dom, attrs, nd, reqIn, optIn, inList, optInputs) : DynTensor.t list =
         wrapTensorErr opName (fn () =>
         case opT of
           (* ---- Linear / Contraction ---- *)
@@ -1721,7 +1877,7 @@ struct
             in
               [fromF64ToId (did, Tensor.max {axes = SOME axes, keepdims = true} xf)]
             end
-        | "Resize" => [evalResize (attrs, inList ())]
+        | "Resize" => [evalResize (attrs, optInputs ())]
         | "GridSample" => [evalGridSample (attrs, reqIn 0, reqIn 1)]
         | "SpaceToDepth" =>
             let
@@ -2035,7 +2191,23 @@ struct
         | "Floor" => [runF64Unary (opName, Tensor.floor, reqIn 0)]
         | "Ceil" => [runF64Unary (opName, Tensor.ceil, reqIn 0)]
         | "Round" => [runF64Unary (opName, Tensor.round, reqIn 0)]
-        | "Clip" => [dynClip (opName, reqIn 0, optIn 1, optIn 2)]
+        | "Clip" =>
+            let
+              val minOpt =
+                case optIn 1 of
+                  SOME d => SOME d
+                | NONE =>
+                    (case findAttr (attrs, "min") of
+                       SOME (Onnx.AttrFloat r) => SOME (DynTensor.F64 (Tensor.scalar D.f64 r))
+                     | _ => NONE)
+              val maxOpt =
+                case optIn 2 of
+                  SOME d => SOME d
+                | NONE =>
+                    (case findAttr (attrs, "max") of
+                       SOME (Onnx.AttrFloat r) => SOME (DynTensor.F64 (Tensor.scalar D.f64 r))
+                     | _ => NONE)
+            in [dynClip (opName, reqIn 0, minOpt, maxOpt)] end
         | "Min" =>
             let val xs = inList ()
             in [List.foldl (fn (d, acc) => dynMinimum (opName, acc, d)) (List.hd xs) (List.tl xs)] end
@@ -2656,9 +2828,9 @@ struct
         | "ReduceSumSquare" => evalReduce ("sumsq", attrs, reqIn 0, optIn 1)
 
           (* ---- Sequence & Attention ---- *)
-        | "RNN" => evalRecurrent ("RNN", attrs, inList ())
-        | "LSTM" => evalRecurrent ("LSTM", attrs, inList ())
-        | "GRU" => evalRecurrent ("GRU", attrs, inList ())
+        | "RNN" => evalRecurrent ("RNN", attrs, optInputs ())
+        | "LSTM" => evalRecurrent ("LSTM", attrs, optInputs ())
+        | "GRU" => evalRecurrent ("GRU", attrs, optInputs ())
         | "Attention" =>
             let
               (* Multi-head self-attention: input [B, S, D], weight [D, 3*D], bias [3*D] *)
@@ -2807,22 +2979,34 @@ struct
                   SOME d => Int.min (#maxNodes lim, List.hd (dynToInts (opName, d)))
                 | NONE => #maxNodes lim
               val cond0 = case optIn 1 of SOME d => List.hd (dynToBools (opName, d)) | NONE => true
-              val vInits = List.drop (inList (), Int.min (2, List.length (#input nd)))
+              val optIns = optInputs ()
+              val vInits =
+                List.map (fn SOME d => d | NONE => E.argError (opName, "Loop state variable cannot be omitted"))
+                  (List.drop (optIns, Int.min (2, List.length optIns)))
               val body =
                 case findAttr (attrs, "body") of
                   SOME (Onnx.AttrGraph g') => g'
                 | _ => E.argError (opName, "missing 'body' subgraph")
               val bodyInNames = List.map #name (#input body)
-              val bodyOutNames = List.map #name (#output body)
+              val bodyOuts = #output body
+              val bodyOutNames = List.map #name bodyOuts
               val baseInit = StringMap.unionWith #2 (!env, decodeInitializers (lim, body))
               val nCarried = List.length vInits
               fun loopIter (iter : int, cond : bool, curVars : DynTensor.t list, scanAcc : DynTensor.t list list) =
                 if iter >= maxTrips orelse not cond then
                   let
+                    val numScanOut = Int.max (0, List.length bodyOutNames - 1 - nCarried)
                     val scanOuts =
                       if List.null scanAcc then
-                        List.tabulate (List.length bodyOutNames - 1 - nCarried, fn _ =>
-                          DynTensor.F32 (Tensor.zeros D.f32 [0]))
+                        List.tabulate (numScanOut, fn k =>
+                          let
+                            val viIdx = 1 + nCarried + k
+                            val vi =
+                              if viIdx < List.length bodyOuts then List.nth (bodyOuts, viIdx)
+                              else {name = "", typeProto = NONE, docString = ""}
+                          in
+                            emptyScanOutputFromValueInfo (vi, 0)
+                          end)
                       else
                         let
                           val revRows = List.rev scanAcc
@@ -2862,14 +3046,17 @@ struct
                   SOME (Onnx.AttrGraph g') => g'
                 | _ => E.argError (opName, "missing 'body' subgraph")
               val nScanIn = getAttrInt (attrs, "num_scan_inputs", 1)
-              val allIns = inList ()
+              val allIns =
+                List.map (fn SOME d => d | NONE => E.argError (opName, "Scan input cannot be omitted"))
+                  (optInputs ())
               val nState = List.length allIns - nScanIn
               val initStates = List.take (allIns, nState)
               val scanIns = List.drop (allIns, nState)
               val scanAxes = Option.getOpt (getAttrInts (attrs, "scan_input_axes"), List.tabulate (nScanIn, fn _ => 0))
               val scanOutAxes = Option.getOpt (getAttrInts (attrs, "scan_output_axes"), [])
               val bodyInNames = List.map #name (#input body)
-              val bodyOutNames = List.map #name (#output body)
+              val bodyOuts = #output body
+              val bodyOutNames = List.map #name bodyOuts
               val nScanOut = List.length bodyOutNames - nState
               val seqLen =
                 if List.null scanIns then 0
@@ -2900,20 +3087,31 @@ struct
                   let
                     val revRows = List.rev scanAcc
                     val scanOuts =
-                      List.tabulate (nScanOut, fn k =>
-                        let
-                          val outAx = if k < List.length scanOutAxes then List.nth (scanOutAxes, k) else 0
-                          val col = List.map (fn row => List.nth (row, k)) revRows
-                          val colU = List.map (fn d =>
-                            let
-                              val s = DynTensor.shape d
-                              val ax = normAxis (opName, List.length s + 1, outAx)
-                            in DynTensor.reshape (d, List.take (s, ax) @ [1] @ List.drop (s, ax)) end) col
-                          val ax0 = if List.null colU then 0 else normAxis (opName, DynTensor.rank (List.hd colU), outAx)
-                        in
-                          if List.null colU then DynTensor.F32 (Tensor.zeros D.f32 [0])
-                          else dynConcat (ax0, colU)
-                        end)
+                      if List.null revRows then
+                        List.tabulate (nScanOut, fn k =>
+                          let
+                            val outAx = if k < List.length scanOutAxes then List.nth (scanOutAxes, k) else 0
+                            val viIdx = nState + k
+                            val vi =
+                              if viIdx < List.length bodyOuts then List.nth (bodyOuts, viIdx)
+                              else {name = "", typeProto = NONE, docString = ""}
+                          in
+                            emptyScanOutputFromValueInfo (vi, outAx)
+                          end)
+                      else
+                        List.tabulate (nScanOut, fn k =>
+                          let
+                            val outAx = if k < List.length scanOutAxes then List.nth (scanOutAxes, k) else 0
+                            val col = List.map (fn row => List.nth (row, k)) revRows
+                            val colU = List.map (fn d =>
+                              let
+                                val s = DynTensor.shape d
+                                val ax = normAxis (opName, List.length s + 1, outAx)
+                              in DynTensor.reshape (d, List.take (s, ax) @ [1] @ List.drop (s, ax)) end) col
+                            val ax0 = normAxis (opName, DynTensor.rank (List.hd colU), outAx)
+                          in
+                            dynConcat (ax0, colU)
+                          end)
                   in curSt @ scanOuts end
                 else
                   let

@@ -1,0 +1,33 @@
+(* lib/autograd REPL session: :mark, :load autograd, idempotent :load,
+   Dual / TensorDual / Autograd.valueAndGrad, AutogradRepl pretty-printing,
+   and :reload! *);
+:mark
+:load autograd
+:load autograd
+val d = Dual.make (2.0, 1.0);
+Dual.sin d;
+Dual.valueAndDeriv (fn x => Dual.mul (x, Dual.exp x)) 1.0;
+val h = Dual.hyperMake {primal = 1.5, d1 = 1.0, d2 = 1.0, d12 = 0.0};
+Dual.hyperMul (h, h);
+Dual.deriv2 (fn x => Dual.hyperPowReal (x, 3.0)) 2.0;
+val td = TensorDual.make
+  (Tensor.fromList TensorDtype.f64 ([2], [1.0, 2.0]),
+   Tensor.fromList TensorDtype.f64 ([2], [0.5, ~1.0]));
+TensorDual.jvp
+  (fn x => TensorDual.sum {axes = NONE, keepdims = false} (TensorDual.mul (x, x)))
+  (Tensor.fromList TensorDtype.f64 ([2], [3.0, 4.0]),
+   Tensor.fromList TensorDtype.f64 ([2], [1.0, 2.0]));
+val v = Autograd.const (Tensor.fromList TensorDtype.f64 ([2], [1.0, 2.0]));
+val tape = Autograd.newTape ();
+val vt = Autograd.variable tape (Tensor.fromList TensorDtype.f64 ([2], [3.0, 4.0]));
+val () = Autograd.closeTape tape;
+Autograd.valueAndGrad
+  (fn x => Autograd.sum {axes = NONE, keepdims = false} (Autograd.mul (x, x)))
+  (Tensor.fromList TensorDtype.f64 ([2], [3.0, ~4.0]));
+AutogradRepl.prettyDual 1 () d;
+AutogradRepl.prettyDual 0 () d;
+AutogradRepl.installPrinters ();
+:reload!
+Dual.make (1.0, 0.0);
+:load autograd
+Dual.deriv (fn x => Dual.mul (x, x)) 3.0;

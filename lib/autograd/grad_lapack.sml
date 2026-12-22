@@ -22,6 +22,38 @@ struct
         opName ^ ": dtype mismatch (" ^ TensorDtype.name (Tensor.dtype a)
         ^ " vs " ^ TensorDtype.name (Tensor.dtype b) ^ ")")
 
+  fun checkMatrixRank (opName : string, x : 'a Tensor.t, minRank : int) : unit =
+    let
+      val rk = Tensor.rank x
+    in
+      if rk < minRank then
+        AutogradError.fail (AutogradError.ShapeMismatch,
+          opName ^ ": expected tensor of rank >= " ^ Int.toString minRank
+          ^ ", got rank " ^ Int.toString rk)
+      else ()
+    end
+
+  fun checkSquare (opName : string, x : 'a Tensor.t) : unit =
+    let
+      val shp = Tensor.shape x
+      val rk = List.length shp
+    in
+      if rk < 2 then
+        AutogradError.fail (AutogradError.ShapeMismatch,
+          opName ^ ": expected matrix/batch of rank >= 2, got rank " ^ Int.toString rk)
+      else
+        let
+          val m = List.nth (shp, rk - 2)
+          val n = List.nth (shp, rk - 1)
+        in
+          if m <> n then
+            AutogradError.fail (AutogradError.ShapeMismatch,
+              opName ^ ": expected square matrix in last two dims, got "
+              ^ Int.toString m ^ "x" ^ Int.toString n)
+          else ()
+        end
+    end
+
   fun mapTensorError (opName : string, ex : exn) : 'a =
     case ex of
       TensorError.TensorError {code, message} =>
@@ -114,7 +146,8 @@ struct
       val rb = List.length sb
       val n = if ra >= 2 then List.nth (sa, ra - 1) else 0
     in
-      if rb = 1 then true
+      if ra < 2 orelse rb < 1 then false
+      else if rb = 1 then true
       else if rb = ra - 1 andalso List.nth (sb, rb - 1) = n
               andalso (rb < 2 orelse List.nth (sb, rb - 2) <> n) then true
       else false
@@ -178,6 +211,8 @@ struct
       val pb = A.primal b
       val () = checkLapackFloat ("solve", pa)
       val () = checkSameDtype ("solve", pa, pb)
+      val () = checkSquare ("solve", pa)
+      val () = checkMatrixRank ("solve rhs", pb, 1)
       val sa = Tensor.shape pa
       val sb = Tensor.shape pb
       val vecMode = isVecRhs (sa, sb)
@@ -230,6 +265,7 @@ struct
     let
       val pa = A.primal a
       val () = checkLapackFloat ("inv", pa)
+      val () = checkSquare ("inv", pa)
     in
       A.customVjpHigherOrder {
         forward = (fn [xa] =>
@@ -263,6 +299,7 @@ struct
     let
       val pa = A.primal a
       val () = checkLapackFloat ("slogdet", pa)
+      val () = checkSquare ("slogdet", pa)
       val dt = Tensor.dtype pa
       val {sign = sgn, logabsdet = _} = wrapLapack "slogdet" (fn () => Lapack.slogdet pa)
       val ladVar =
@@ -334,10 +371,12 @@ struct
     let
       val pa = A.primal a
       val () = checkLapackFloat ("det", pa)
+      val () = checkSquare ("det", pa)
     in
       A.customVjpHigherOrder {
         forward = (fn [xa] =>
           let
+            val () = checkSquare ("det", xa)
             val dt = Tensor.dtype xa
             val shp = Tensor.shape xa
             val rk = List.length shp
@@ -405,6 +444,7 @@ struct
     let
       val pa = A.primal a
       val () = checkLapackFloat ("cholesky", pa)
+      val () = checkSquare ("cholesky", pa)
     in
       A.customVjpHigherOrder {
         forward = (fn [xa] =>
@@ -463,6 +503,8 @@ struct
       val pb = A.primal b
       val () = checkLapackFloat ("solveTriangular", pa)
       val () = checkSameDtype ("solveTriangular", pa, pb)
+      val () = checkSquare ("solveTriangular", pa)
+      val () = checkMatrixRank ("solveTriangular rhs", pb, 1)
       val sa = Tensor.shape pa
       val sb = Tensor.shape pb
       val vecMode = isVecRhs (sa, sb)
@@ -532,6 +574,7 @@ struct
     let
       val pa = A.primal a
       val () = checkLapackFloat ("eigh", pa)
+      val () = checkSquare ("eigh", pa)
       val dt = Tensor.dtype pa
       fun buildF (w : 'a Tensor.t) : 'a Tensor.t =
         let
@@ -603,6 +646,7 @@ struct
     let
       val pa = A.primal a
       val () = checkLapackFloat ("svd", pa)
+      val () = checkMatrixRank ("svd", pa, 2)
       val dt = Tensor.dtype pa
       val mode = if fullMatrices then Lapack.SvdFull else Lapack.SvdReduced
       fun safeSInvTensor (s : 'a Tensor.t) : 'a Tensor.t =
@@ -636,6 +680,7 @@ struct
       case A.customVjpMultiHigherOrder {
         forward = (fn [xa] =>
           let
+            val () = checkMatrixRank ("svd", xa, 2)
             val shp = Tensor.shape xa
             val rk = List.length shp
             val m = List.nth (shp, rk - 2)
@@ -692,6 +737,7 @@ struct
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "svd: internal arity")),
         forwardVar = SOME (fn [va] =>
           let
+            val () = checkMatrixRank ("svd", A.primal va, 2)
             val shp = A.shape va
             val rk = List.length shp
             val m = List.nth (shp, rk - 2)

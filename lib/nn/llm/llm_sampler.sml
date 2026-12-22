@@ -69,20 +69,25 @@ struct
     | [1, v] => v
     | _ => NnError.shapeError (opName, "expected 1-D [vocabSize] or [1, vocabSize] logits")
 
-  fun softmaxPairs (pairs : (int * real) list) : (int * real) list =
+  fun softmaxWithTemp (pairs : (int * real) list, temp : real) : (int * real) list =
     case pairs of
       [] => []
     | (_, l0) :: rest =>
         let
-          val maxL = List.foldl (fn ((_, l), mx) => Real.max (l, mx)) l0 rest
-          val exps = List.map (fn (id, l) => (id, Math.exp (l - maxL))) pairs
-          val sumE = List.foldl (fn ((_, e), acc) => acc + e) 0.0 exps
+          val posInfs = List.filter (fn (_, l) => Real.== (l, Real.posInf)) pairs
         in
-          if sumE <= 0.0 orelse not (Real.isFinite sumE) then
-            let val u = 1.0 / Real.fromInt (List.length pairs)
-            in List.map (fn (id, _) => (id, u)) pairs end
-          else
-            List.map (fn (id, e) => (id, e / sumE)) exps
+          case posInfs of
+            _ :: _ =>
+              let val u = 1.0 / Real.fromInt (List.length posInfs)
+              in List.map (fn (id, _) => (id, u)) posInfs end
+          | [] =>
+              let
+                val maxL = List.foldl (fn ((_, l), mx) => Real.max (l, mx)) l0 rest
+                val exps = List.map (fn (id, l) => (id, Math.exp ((l - maxL) / temp))) pairs
+                val sumE = List.foldl (fn ((_, e), acc) => acc + e) 0.0 exps
+              in
+                List.map (fn (id, e) => (id, e / sumE)) exps
+              end
         end
 
   fun renormalize (ps : (int * real) list) : (int * real) list =
@@ -238,10 +243,8 @@ struct
               List.take (sorted, #topK cfg)
             else sorted
 
-          (* Temperature scaling + softmax *)
-          val invT = 1.0 / #temperature cfg
-          val scaled = List.map (fn (id, v) => (id, v * invT)) afterTopK
-          val probs0 = softmaxPairs scaled
+          (* Temperature scaling + overflow-safe softmax *)
+          val probs0 = softmaxWithTemp (afterTopK, #temperature cfg)
 
           (* Min-P filtering *)
           val probsMinP =
@@ -273,7 +276,9 @@ struct
               in
                 case probsMinP of
                   [] => []
-                | first :: rest => renormalize (takeNucleus (rest, #2 first, [first]))
+                | first :: rest =>
+                    if #2 first >= cutoff then renormalize [first]
+                    else renormalize (takeNucleus (rest, #2 first, [first]))
               end
 
           (* Typical-P filtering *)
@@ -303,7 +308,9 @@ struct
               in
                 case sortedTyp of
                   [] => probsTopP
-                | (firstPair, _) :: rest => renormalize (takeTyp (rest, #2 firstPair, [firstPair]))
+                | (firstPair, _) :: rest =>
+                    if #2 firstPair >= cutoff then renormalize [firstPair]
+                    else renormalize (takeTyp (rest, #2 firstPair, [firstPair]))
               end
         in
           case #mirostatV2 cfg of

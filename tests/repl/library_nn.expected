@@ -1,0 +1,107 @@
+- = = - marked: :reload! comes back here
+- loaded lib/binary, lib/collections, lib/unicode, lib/random, lib/pretty, lib/io, lib/rational, lib/tensor, lib/math, lib/autograd, lib/nn
+- already loaded nn
+- = = val pt = bias : float64 [2] (2)
+         weight : float64 [2, 3] (6)
+         Total params: 8, bytes: 64 : real ParamTree.t
+- val it = 8 : IntInf.int
+- = val lin = {apply = fn, init = fn}
+  : {apply : real ParamTree.var_tree * unit * NnContext.t * real Autograd.var -> real Autograd.var * unit * NnContext.t, init : real TensorDtype.dtype -> Random.gen -> real ParamTree.t * unit * Random.gen}
+- val params = bias : float64 [2] (2)
+             weight : float64 [2, 3] (6)
+             Total params: 8, bytes: 64 : real ParamTree.t
+val rng = F1BBCDCBFA53E0D2:9E3779B97F4A7C15 : Random.gen
+- val it = bias : float64 [2] (2)
+         weight : float64 [2, 3] (6)
+         Total params: 8, bytes: 64 : real ParamTree.t
+- = = val ctx = nn_context(mode=Train, amp=F16, scale=65536) : NnContext.t
+- val ctxEval = nn_context(mode=Eval, amp=F16, scale=65536) : NnContext.t
+- val x = tensor([[ 1.0000, -1.0000,  0.5000]], shape=[1, 3], dtype=float64)
+  : real Tensor.t
+- = = = = val grads = bias : float64 [2] (2)
+            weight : float64 [2, 3] (6)
+            Total params: 8, bytes: 64 : real ParamTree.t
+val loss = tensor(1.1319, shape=[], dtype=float64) : real Tensor.t
+- = = val qp = {qdtype = ?,
+          scale = tensor([0.0472], shape=[1], dtype=float64),
+          scheme = ?,
+          symmetric = true,
+          zeroPoint = tensor([0], shape=[1], dtype=int64)}
+  : {qdtype : NnQuant.qdtype, scale : real Tensor.t, scheme : NnQuant.qscheme, symmetric : bool, zeroPoint : Int64.int Tensor.t}
+- val qt = {data =
+            tensor([[ 21,  42,  64],
+                    [ 85, 106, 127]],
+            shape=[2, 3], dtype=int64),
+          params =
+            {qdtype = ?,
+             scale = tensor([0.0472], shape=[1], dtype=float64),
+             scheme = ?,
+             symmetric = true,
+             zeroPoint = tensor([0], shape=[1], dtype=int64)},
+          shape = [2, 3]}
+  : {data : Int64.int Tensor.t, params : {qdtype : NnQuant.qdtype, scale : real Tensor.t, scheme : NnQuant.qscheme, symmetric : bool, zeroPoint : Int64.int Tensor.t}, shape : int list}
+- val it = tensor([[0.9921, 1.9843, 3.0236],
+                 [4.0157, 5.0079, 6.0000]],
+         shape=[2, 3], dtype=float64) : real Tensor.t
+- = val qlin = {bias = SOME (tensor([0.0000, 0.0000], shape=[2], dtype=float64)),
+            qweight =
+              {data =
+                 tensor([[ 21,  42,  64],
+                         [ 85, 106, 127]],
+                 shape=[2, 3], dtype=int64),
+               params =
+                 {qdtype = ?,
+                  scale = tensor([0.0472], shape=[1], dtype=float64),
+                  scheme = ?,
+                  symmetric = true,
+                  zeroPoint = tensor([0], shape=[1], dtype=int64)},
+               shape = [2, 3]}}
+  : {bias : real Tensor.t option, qweight : {data : Int64.int Tensor.t, params : {qdtype : NnQuant.qdtype, scale : real Tensor.t, scheme : NnQuant.qscheme, symmetric : bool, zeroPoint : Int64.int Tensor.t}, shape : int list}}
+- val it = tensor([[0.5197, 2.0079]], shape=[1, 2], dtype=float64) : real Tensor.t
+- = val err = {code = ?, message = "bad shape", opName = "linear"}
+  : {code : NnError.error_code, message : string, opName : string}
+- val it = PrettyBlock
+           (0, false, [], [PrettyString "qparams(QInt8, sym, PerTensor)"])
+  : Compiler.pretty
+- val it = PrettyBlock
+           (0,
+            false,
+            [],
+            [PrettyString "nn_error([ShapeMismatch] linear: bad shape)"])
+  : Compiler.pretty
+- val it = () : unit
+- loaded lib/nn/onnx
+- already loaded nn/onnx
+- val it = "FLOAT" : string
+- = = = = = = = = = val m = {docString = "",
+         domain = "",
+         graph =
+           SOME
+             {docString = "",
+              initializer = [],
+              input = [],
+              name = "",
+              node = [],
+              output = [],
+              valueInfo = []},
+         irVersion = 9,
+         metadataProps = [],
+         modelVersion = 1,
+         opsetImport = [{domain = "", version = 17}],
+         producerName = "rune-repl-test",
+         producerVersion = "1.0"}
+  : {docString : string, domain : string, graph : {docString : string, initializer : {dataLocation : Onnx.data_location, dataType : Onnx.data_type, dims : IntInf.int list, docString : string, doubleData : real list, externalData : (string * string) list, floatData : real list, int32Data : int list, int64Data : IntInf.int list, name : string, rawData : Word8Vector.vector option, stringData : Word8Vector.vector list, uint64Data : IntInf.int list} list, input : {docString : string, name : string, typeProto : {denotation : string, kind : Onnx.type_kind} option} list, name : string, node : {attribute : {docString : string, name : string, value : Onnx.attr_value} list, docString : string, domain : string, input : string list, name : string, opType : string, output : string list} list, output : {docString : string, name : string, typeProto : {denotation : string, kind : Onnx.type_kind} option} list, valueInfo : {docString : string, name : string, typeProto : {denotation : string, kind : Onnx.type_kind} option} list} option, irVersion : IntInf.int, metadataProps : (string * string) list, modelVersion : IntInf.int, opsetImport : {domain : string, version : IntInf.int} list, producerName : string, producerVersion : string}
+- val it = () : unit
+- stdIn:1:1: error: unbound variable or constructor: NnProtoWire.decode
+- loaded lib/source, lib/json, lib/encoding, lib/digest, lib/checksum, lib/calendar, lib/compress, lib/archive, lib/crypto, lib/zip, lib/color, lib/icc, lib/image, lib/audio, lib/regex, lib/idna, lib/net/addr, lib/uri, lib/sqlite, lib/csv, lib/relation, lib/realinf, lib/tensor/io, lib/nn/llm
+- already loaded nn/llm
+- val it = "llama" : string
+- val it = SOME ? : LlmConfig.arch option
+- val it = "STRING" : string
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: ParamTree.empty
+- stdIn:1:1: error: unbound variable or constructor: Onnx.emptyModel
+- stdIn:1:1: error: unbound variable or constructor: LlmConfig.Llama
+- loaded lib/binary, lib/collections, lib/unicode, lib/random, lib/pretty, lib/io, lib/rational, lib/tensor, lib/math, lib/autograd, lib/nn
+- val it = nn_context(mode=Eval, amp=none, scale=none) : NnContext.t
+- 
