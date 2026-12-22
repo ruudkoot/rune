@@ -134,7 +134,7 @@ struct
   (* a number from 0 to below lim, at a place *)
   fun num (what, n, lim, at) : w =
     if n >= 0 andalso n < lim then Word32.fromInt n << at else bad (what ^ " " ^ Int.toString n ^ " out of range")
-  fun sf X = 0wx80000000 : w
+  fun sf X = 0wx80000000 : Word32.word
     | sf W = 0w0
   fun ty D = 0wx00400000 : w
     | ty S = 0w0
@@ -298,7 +298,7 @@ struct
     end
 
   (* an access: its bits, and the logarithm of its width *)
-  fun accessCode a : w * int =
+  fun accessCode a : Word32.word * int =
     case a of
       LDRB => (0wx00400000, 0) | LDRH => (0wx40400000, 1) | LDRW => (0wx80400000, 2) | LDRX => (0wxC0400000, 3)
     | LDRSBX => (0wx00800000, 0) | LDRSHX => (0wx40800000, 1) | LDRSW => (0wx80800000, 2)
@@ -337,7 +337,7 @@ struct
 
   fun pair (p, t, t2, at) =
     let
-      val (code : w, width) = case p of LDPW => (0wx00400000, 4) | LDPX => (0wx80400000, 8) | LDPD => (0wx44400000, 8)
+      val (code : Word32.word, width) = case p of LDPW => (0wx00400000, 4) | LDPX => (0wx80400000, 8) | LDPD => (0wx44400000, 8)
                                       | LDPQ => (0wx84400000, 16) | STPW => (0w0, 4) | STPX => (0wx80000000, 8)
                                       | STPD => (0wx44000000, 8) | STPQ => (0wx84000000, 16)
       fun w (mode : w, b, k) =

@@ -97,7 +97,7 @@ struct
   val R_TPOFF32 = 23 val R_PC64 = 24 val R_GOTPCRELX = 41 val R_REX_GOTPCRELX = 42
   val R_32 = 10 val R_DTPOFF64 = 17 val R_DTPOFF32 = 21   (* in debug sections alone: an offset, a thread-local variable's *)
   val x86_64 : machine =
-    {arch = A.X86_64, number = 62, page = 0x1000, stub = 8, feature = 0wxC0000002, unwind = E.shtX86_64Unwind,
+    {arch = A.X86_64, number = 62, page = 0x1000, stub = 8, feature = 0wxC0000002 : Word32.word, unwind = E.shtX86_64Unwind,
      use = fn t => if t = R_PC32 orelse t = R_PC64 then SOME Direct
                    else if t = R_PLT32 then SOME Branch
                    else if t = R_GOTPCREL orelse t = R_GOTPCRELX orelse t = R_REX_GOTPCRELX then SOME Slot
@@ -110,7 +110,7 @@ struct
   (* AArch64's, whose fields A64.relocate fills. A page may have 64 KB there. *)
   val R_AARCH64_TLS_DTPREL64 = 1029
   val aarch64 : machine =
-    {arch = A.AArch64, number = 183, page = 0x10000, stub = 16, feature = 0wxC0000000, unwind = E.shtProgbits,
+    {arch = A.AArch64, number = 183, page = 0x10000, stub = 16, feature = 0wxC0000000 : Word32.word, unwind = E.shtProgbits,
      use = fn t => (case A64.fixkindOfCode t of
                       SOME A64.CALL26 => SOME Branch
                     | SOME A64.JUMP26 => SOME Branch
