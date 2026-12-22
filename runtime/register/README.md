@@ -1190,7 +1190,7 @@ reals. The VM's layout is one on both.
   word of a call by the VM's protocol in `x14`; `x0`, `x9`, `x16`, `x17`,
   `v0`, `v1` and `v31` any item's scratch. The scan gives out nineteen
   others, those C keeps first (`x20`, `x24` to `x28`), and twenty-nine for
-  reals. A known call's arguments go in `x1` to `x6`, its results in `x0` and
+  reals. A known call's arguments go in `x1` to `x8`, its results in `x0` and
   `x1` to `x4`, which the return barrier keeps (`as_result`).
 * **A landing** is at an instruction's address, which is even, so that a
   frame's return word is that and one (`JIT_RET_BIAS`), and a return takes
