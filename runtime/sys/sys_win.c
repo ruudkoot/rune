@@ -512,6 +512,14 @@ const char *sys_getenv(const char *name) {
         return value;
     }
 }
+/* both the process's, which its children have, and the C library's copy */
+void sys_unsetenv(const char *name) {
+    WCHAR *key = text16(name, strlen(name), NULL);
+    if (!key) return;
+    SetEnvironmentVariableW(key, NULL);
+    _wputenv_s(key, L"");
+    free(key);
+}
 
 /* ---------------------------------------------------------------- paths */
 /* Paths returned to SML retain Windows drive/UNC syntax and separators.
@@ -4654,8 +4662,9 @@ FILE *sys_fork_start(void) {
     if (!ok) { free(self); win_failed(NULL); CloseHandle(wr); return NULL; }
     char token[32];
     snprintf(token, sizeof token, "%llu", (unsigned long long)(uintptr_t)inherited);
-    char resume[] = "--resume";
-    char *argv[] = { self, resume, token, NULL };
+    /* (started as runevm, which a native executable knows its own child by: runtime/main.c) */
+    char name[] = "runevm", resume[] = "--resume";
+    char *argv[] = { name, resume, token, NULL };
     int fds[3] = { -1, -1, -1 };
     int64_t pid = spawn(self, argv, NULL, 0, fds, NULL, NULL, inherited, NULL, 0, NULL);
     free(self);

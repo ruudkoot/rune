@@ -2110,8 +2110,10 @@ void ms_emit_barrier(Asm *a, int win, MsHelper helper) {
        between its own functions (lib/native, D29 B; as_result), kept on the
        machine stack: no collection comes between */
     for (int k = 0; k < AS_NRESULTS; k++) as_push(&m.a, as_result(k));
+    as_call_room(&m.a, win, 1);
     as_mov_rr(&m.a, ms_arg(&m, 1), BASER);      /* the frame that returns */
     ms_call(&m, helper);
+    as_call_room(&m.a, win, 0);
     as_mov_rr(&m.a, R_S6, R_S0);
     for (int k = AS_NRESULTS; k-- > 0; ) as_pop(&m.a, as_result(k));
     as_ld64(&m.a, R_S0, VMR, OFF(ret_value));

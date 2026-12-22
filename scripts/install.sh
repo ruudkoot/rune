@@ -9,7 +9,8 @@
 # are built (bin/runedoc.rbc, and for runeopt, bin/runeopt.rbc or
 # bin/runeopt-NAME with --host), runeopt with the runtime it links a program
 # with (lib/rune/runtime); and beside that, where it is built (make
-# native-runtime: Linux on x86-64), what rune links a native executable with.
+# native-runtime: Linux on x86-64; make native-runtime-windows), what rune
+# links a native executable with.
 #
 # Usage: scripts/install.sh [--prefix DIR] [--destdir DIR] [--host NAME] [--uninstall]
 #
@@ -173,6 +174,15 @@ if [ -e "$root/build/librunevm.a" ] && [ -e "$root/build/native-link.txt" ]; the
   copy "$root/build/native-link.txt" "$libdir/runtime/native-link.txt" 644
   native='--runtime "$d/../lib/rune/runtime" '
 fi
+# and for the other targets (rune --native=TARGET), each in a directory of its name
+for t in x86_64-windows aarch64-linux; do
+  if [ -e "$root/build/$t/librunevm.a" ] && [ -e "$root/build/$t/native-link.txt" ]; then
+    mkdir -p "$libdir/runtime/$t"
+    copy "$root/build/$t/librunevm.a" "$libdir/runtime/$t/librunevm.a" 644
+    copy "$root/build/$t/native-link.txt" "$libdir/runtime/$t/native-link.txt" 644
+    native='--runtime "$d/../lib/rune/runtime" '
+  fi
+done
 
 # The wrapper finds the library beside itself, so the tree can be moved.
 if [ -z "$host" ]; then

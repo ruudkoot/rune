@@ -1440,8 +1440,8 @@ What differs:
 
 ## Native code made ahead of time
 
-`rune --native` writes beside a whole program's `.rbc` x86-64 code of its
-functions (`P.nat`, `lib/native`), and `runevm --native` runs it: an engine
+`rune --native` writes beside a whole program's `.rbc` machine code of its
+functions, x86-64's or AArch64's (`P.nat`, `lib/native`), and `runevm --native` runs it: an engine
 beside the interpreter and the JIT's two tiers, at tier 3, on the same
 runtime -- the heap, the collector, the value stack, the frames and their
 header, the handlers, the primitives -- so that everything on this page
@@ -1456,9 +1456,11 @@ for another (`runtime/register/README.md`, *Native code made ahead of
 time*, which says how it calls, returns, polls and is checked).
 
 `rune --native -o PROG`, where `PROG` is not a `P.rbc`, makes of the two an
-executable for Linux on x86-64 instead, the register VM linked into it with
+executable instead, the register VM linked into it with
 the program and its native code (`runtime/register/README.md`, *Native
-executables*). It runs as `runevm --native PROG.rbc` would, but for its
+executables*): for the machine and the system the compiler runs on, or for
+`--native=TARGET`, one of `x86_64-linux`, `x86_64-windows` and
+`aarch64-linux`. It runs as `runevm --native PROG.rbc` would, but for its
 command line: every argument is the program's, the VM's options come from
 the environment variable `RUNEVM_OPTIONS` and `CommandLine.name ()` from
 `RUNEVM_NAME` (else the command's name), as for a program of `runeopt`, and
@@ -1472,6 +1474,10 @@ source (`break queens.sml:5`) or at a function by its name and its number
 and show the runtime's C below it; `perf`, `addr2line` and `nm` name SML
 functions so too. A backtrace shows
 the innermost SML function alone, whose callers are in the VM's value stack.
+An executable for Windows has the same symbols and DWARF, which gdb and lldb
+read there too, and the unwind entries by which Windows itself, and a
+debugger of its own, walks from the runtime's C through SML code to `main`;
+it has no CodeView, so that Visual Studio names nothing in it.
 
 ## Owned pseudo-terminals
 

@@ -583,6 +583,35 @@ struct
         end
     in List.app level levels end
 
+  (* native code for Windows (--native=x86_64-windows; ir-and-optimization
+     M20), as far as it goes with neither its runtime nor Windows: of each
+     program of tests/aot the code is made and checked (the runner's lint
+     level) and its object with it, before the runtime is asked for, which is
+     in no such directory; and an image of it is refused by the VM here,
+     whose calls into C are others. Run, it is the runner's windows/exe
+     (tests/runner/windowschecks.sml) *)
+  fun aotWindows () =
+    let
+      val dir = run ^ "/aot/@windows"
+      val () = (rmTree dir; mkdirs dir)
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL aot.@windows: " ^ why ^ "\n")
+      fun make (args, err) = exec {cmd = ["bin/rune", "--native=x86_64-windows"] @ args, dir = NONE, stdin = "", stdout = "", stderr = f err, timeout = 0}
+      fun object src =
+        let val n = name src
+        in
+          if make (["--runtime", f "none"] @ sib (base src, ".cargs") @ [src, "-o", f "prog.exe"], n ^ ".err") = 0 then fail (n ^ ": an executable without a runtime")
+          else if not (String.isSubstring "no runtime for native executables in" (read (f (n ^ ".err")))) then fail (n ^ ": " ^ firstNonEmpty (f (n ^ ".err")))
+          else if exists (f "prog.exe") then fail (n ^ ": no runtime, and a file left") else ()
+        end
+    in
+      List.app object aotSrcs;
+      if make (["examples/hello.sml", "-o", f "hello.rbc"], "hello.err") <> 0 then fail ("hello: " ^ firstNonEmpty (f "hello.err"))
+      else if exec {cmd = ["bin/runevm", "--native", "hello.rbc"], dir = SOME dir, stdin = "", stdout = f "hello.out", stderr = f "hello.said", timeout = 60} <> 2
+              orelse not (String.isSubstring "made for Windows" (read (f "hello.said")))
+      then fail ("an image for Windows is not refused: " ^ firstNonEmpty (f "hello.said")) else ()
+    end
+
   (* ---- exe: a native executable (`rune --native -o PROG`: lib/native's
      NativeObject linked by lib/link against build/librunevm.a,
      ir-and-optimization M15) prints what the register bytecode prints on
@@ -1743,6 +1772,7 @@ struct
     | ["aot-one", "--levels", src] => SOME (fn () => aotOne (forHere, src, aotLevels))
     | ["aot-one", "--aarch64", src] => SOME (fn () => aotOne (forA64, src, [("O1", [])]))
     | ["aot-one", "--aarch64", "--levels", src] => SOME (fn () => aotOne (forA64, src, aotLevels))
+    | ["aot-windows"] => SOME aotWindows
     | ["exe-one", src] => SOME (fn () => exeOne (forHere, src, false))
     | ["exe-one", "--mixed", src] => SOME (fn () => exeOne (forHere, src, true))
     | ["exe-one", "--aarch64", src] => SOME (fn () => exeOne (forA64, src, false))
@@ -1912,7 +1942,8 @@ struct
           in
             Test.describe "aot"
               (List.map (Test.tag "check") (aot (aotSrcs @ ["tests/register/dead-roots.sml"], name, ["--levels"])
-                                            @ aot (glob ("tests/perf", ".sml"), name, []))
+                                            @ aot (glob ("tests/perf", ".sml"), name, [])
+                                            @ [job ("@windows", ["aot-windows"], [], 1, 600, 3600)])
                @ List.map (Test.tag "campaign-only" o Test.tag "nightly")
                           (aot (List.filter nativeRuns (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src, [])))
           end),

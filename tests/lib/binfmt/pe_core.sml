@@ -1,0 +1,100 @@
+(* libraries: test/unit binary collections unicode digest binfmt *)
+(* Unit tests of what lib/link and lib/native write PE/COFF by
+   (docs/plans/performance/ir-and-optimization.md, M20): objects by index,
+   the records of an image, and what a linker reads of an object. *)
+structure BinfmtPeCoreTests =
+struct
+  structure P = BinfmtPe
+  fun bytes l = Word8Vector.fromList (List.map Word8.fromInt l)
+  val I = IntInf.fromInt
+  val code = Word32.orb (P.scnCntCode, Word32.orb (P.scnMemExecute, P.scnMemRead))
+  val zeros = Word32.orb (P.scnCntUninitializedData, Word32.orb (P.scnMemRead, P.scnMemWrite))
+  val parse = P.parse BinfmtLimits.strict
+
+  fun testObject () =
+    let
+      val v = P.encodeObject
+                {arch = BinfmtArch.X86_64, file = "a_name_of_more_than_18_bytes.sml",
+                 sections = [{name = ".text", characteristics = code, align = 32, contents = P.Bytes (bytes (List.tabulate (16, fn k => k)))},
+                             {name = ".a_long_section_name", characteristics = zeros, align = 8192, contents = P.NoBits 100000}],
+                 symbols = [{name = "f", place = P.InSection 0, value = 4, function = true, external = true},
+                            {name = "a_long_symbol_name", place = P.Undefined, value = 0, function = false, external = true},
+                            {name = "k", place = P.Absolute, value = 7, function = false, external = false}],
+                 relocations = [(0, [{offset = 0, rawType = 4, target = P.ToSymbol 1, addend = I ~2},
+                                     {offset = 8, rawType = 1, target = P.ToSection 1, addend = I 4096}])]}
+      val p = parse v
+      val (text, zero) = case #sections p of [a, b] => (a, b) | _ => raise Fail "not two sections"
+      fun sym name = valOf (List.find (fn s : P.symbol => #name s = name) (#symbols p))
+      val (r, q) = case #relocations p of [a, b] => (a, b) | _ => raise Fail "not two relocations"
+    in
+      Expect.that ("its sections", P.isCoff v andalso #name zero = ".a_long_section_name" andalso #sizeOfRawData zero = 100000
+                                   andalso Word8Vector.length (#data zero) = 0 andalso Word8Vector.length (#data text) = 16);
+      Expect.that ("their alignments", P.sectionAlign (#characteristics text) = 32 andalso P.sectionAlign (#characteristics zero) = 8192);
+      Expect.that ("the addends where the fields are",
+                   Binary.getI32LE (#data text, 0) = ~2 andalso Binary.getU64LE (#data text, 8) = I 4096 andalso Word8Vector.sub (#data text, 4) = 0w4);
+      Expect.that ("the relocations name the symbols",
+                   #symbolName r = "a_long_symbol_name" andalso #rawType r = 4 andalso #symbolName q = ".a_long_section_name" andalso #virtualAddress q = 0w8);
+      Expect.that ("the symbols", #sectionNumber (sym "f") = 1 andalso #value (sym "f") = 0w4 andalso #storageClass (sym "f") = 2
+                                  andalso #symType (sym "f") = 0x20 andalso #sectionNumber (sym "a_long_symbol_name") = 0
+                                  andalso #sectionNumber (sym "k") = ~1 andalso #storageClass (sym "k") = 3);
+      Expect.that ("the file's name in its auxiliary records",
+                   String.isPrefix "a_name_of_more_than_18_bytes.sml\000" (Byte.bytesToString (#aux (sym ".file"))))
+    end
+
+  (* a count of relocations past 16 bits *)
+  fun testManyRelocations () =
+    let
+      fun back n =
+        let val p = parse (P.encodeObject {arch = BinfmtArch.X86_64, file = "", symbols = [],
+                                           sections = [{name = ".text", characteristics = code, align = 16, contents = P.Bytes (Word8Vector.tabulate (4 * n, fn _ => 0w0))}],
+                                           relocations = [(0, List.tabulate (n, fn k => {offset = 4 * k, rawType = 4, target = P.ToSection 0, addend = I 0}))]})
+            val rs = #relocations p
+        in List.length rs = n andalso #virtualAddress (hd rs) = 0w0 andalso #virtualAddress (List.last rs) = Word32.fromInt (4 * (n - 1))
+           andalso List.all (fn r : P.relocation => #rawType r = 4) rs end
+    in
+      Expect.that ("65,534, which fits", back 65534);
+      Expect.that ("65,535, which does not", back 65535);
+      Expect.that ("70,000", back 70000)
+    end
+
+  fun testImage () =
+    let
+      val sections = [{name = ".text", virtualSize = 5000, rva = 4096, rawSize = 5120, rawOffset = 512, characteristics = code},
+                      {name = ".bss", virtualSize = 9000, rva = 12288, rawSize = 0, rawOffset = 0, characteristics = zeros}]
+      val v = P.encodeImageHeaders
+                {arch = BinfmtArch.X86_64, characteristics = 0x22, dllCharacteristics = 0x8160,
+                 imageBase = IntInf.* (I 5, IntInf.pow (I 2, 30)), entryRva = 4100, subsystem = 3, stack = (2097152, 4096), heap = (1048576, 4096),
+                 directories = [(5, 12288, 12)], symbols = (0, 0), sections = sections}
+      val p = parse v
+      val opt = valOf (#optional p)
+    in
+      Expect.that ("their size", Word8Vector.length v = 512 andalso P.imageHeadersSize 2 = 512 andalso P.imageHeadersSize 5 = 1024);
+      Expect.that ("read back", P.isPe v andalso #kind (#coff p) = P.Pe32Plus andalso #entryPointRva opt = 0w4100
+                                andalso #imageBase opt = IntInf.* (I 5, IntInf.pow (I 2, 30)) andalso #sizeOfHeaders opt = 512
+                                andalso #dllCharacteristics opt = 0x8160 andalso Vector.sub (#dataDirectories opt, 5) = (0w12288, 0w12));
+      Expect.that ("the image's end, a unit of memory past its last section", #sizeOfImage opt = 24576);
+      Expect.that ("the program for DOS", String.isSubstring "This program cannot be run in DOS mode." (Byte.bytesToString v))
+    end
+
+  fun testBaseRelocations () =
+    (Expect.that ("a block a page, each a multiple of four bytes",
+                  P.encodeBaseRelocations [0x1008, 0x1010, 0x1FF8, 0x3000]
+                  = bytes [0, 0x10, 0, 0, 16, 0, 0, 0, 8, 0xA0, 0x10, 0xA0, 0xF8, 0xAF, 0, 0,
+                           0, 0x30, 0, 0, 12, 0, 0, 0, 0, 0xA0, 0, 0]);
+     Expect.that ("none", P.encodeBaseRelocations [] = bytes []))
+
+  (* what GNU as makes of the same prologue's .seh_ directives, but the
+     places in it: push rbp; push r12; sub rsp, 232; movups [rsp+64], xmm6 *)
+  fun testUnwind () =
+    Expect.that ("the last step first, padded to a multiple of four",
+                 P.encodeUnwindInfo [P.Push 5, P.Push 12, P.Allocate 232, P.SaveXmm (6, 64)]
+                 = bytes [1, 0, 6, 0,  0, 0x68, 4, 0,  0, 0x01, 29, 0,  0, 0xC0,  0, 0x50])
+
+  val tests =
+    Test.describe "binfmt/pe_core"
+      [Test.it "object" testObject, Test.it "many-relocations" testManyRelocations, Test.it "image" testImage,
+       Test.it "base-relocations" testBaseRelocations, Test.it "unwind" testUnwind]
+end
+
+structure BinfmtPeCoreMain = Main (struct val name = "binfmt/pe_core" val tests = BinfmtPeCoreTests.tests end)
+val () = BinfmtPeCoreMain.main ()

@@ -248,6 +248,7 @@ void as_setcc(Asm *a, int rd, int cc) {
 }
 void as_push(Asm *a, int r) { emit(a, "push %s", r64(a, r)); emit(a, "sub $8, %%rsp"); }
 void as_pop(Asm *a, int r) { emit(a, "add $8, %%rsp"); emit(a, "pop %s", r64(a, r)); }
+void as_call_room(Asm *a, int win, int make) { (void)win; (void)make; fail(a, "a call's room"); }
 
 void as_fld(Asm *a, int f, int base, int32_t disp) { emit(a, "movsd %s, %s", mem(a, base, disp), xmm(f)); }
 void as_fst(Asm *a, int base, int32_t disp, int f) { emit(a, "movsd %s, %s", xmm(f), mem(a, base, disp)); }

@@ -172,6 +172,7 @@ void as_trap(Asm *a) { emit(a, "N.trap a"); }
 void as_setcc(Asm *a, int rd, int cc) { emit(a, "N.setcc (a, %s, N.%s)", reg(a, rd), cond(a, cc)); }
 void as_push(Asm *a, int r) { (void)r; NO("a push"); }
 void as_pop(Asm *a, int r) { (void)r; NO("a pop"); }
+void as_call_room(Asm *a, int win, int make) { (void)win; (void)make; NO("a call's room"); }
 
 void as_fld(Asm *a, int f, int base, int32_t disp) { emit(a, "N.fld (a, %s, %s, %d)", freg(a, f), reg(a, base), (int)disp); }
 void as_fst(Asm *a, int base, int32_t disp, int f) { emit(a, "N.fst (a, %s, %d, %s)", reg(a, base), (int)disp, freg(a, f)); }

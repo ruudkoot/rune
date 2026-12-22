@@ -213,16 +213,17 @@ struct
     \                    Suspensions); the code is what it is without it elsewhere\n\
     \  --target=T        the bytecode to make: registers (runevm's, the default,\n\
     \                    from -O1) or stack (runevm-stack's)\n\
-    \  --native          also make x86-64 code of the program's functions, in a\n\
+    \  --native          also make native code of the program's functions, in a\n\
     \                    file beside it (P.nat for P.rbc), which runevm --native\n\
     \                    runs; of a whole program's register bytecode alone;\n\
-    \                    with -o PROG, not P.rbc, an executable for Linux on\n\
-    \                    x86-64 of both, linked with the register VM\n\
-    \  --native=TARGET   the same for the machine TARGET, x86_64-linux or\n\
-    \                    aarch64-linux; without it for this one\n\
+    \                    with -o PROG, not P.rbc, an executable of both,\n\
+    \                    linked with the register VM\n\
+    \  --native=TARGET   the same for another machine than this one: TARGET is\n\
+    \                    x86_64-linux, x86_64-windows or aarch64-linux\n\
     \  --runtime DIR     the runtime such an executable is linked with\n\
     \                    (librunevm.a, native-link.txt: make native-runtime),\n\
-    \                    for another TARGET than x86_64-linux in DIR/TARGET;\n\
+    \                    for another TARGET than x86_64-linux in DIR/TARGET\n\
+    \                    (make native-runtime-windows, native-runtime-aarch64);\n\
     \                    LIB/../build by default\n\
     \  --version         print the version and exit\n\
     \  --help            print this message\n"

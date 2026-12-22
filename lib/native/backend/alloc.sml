@@ -18,7 +18,7 @@ struct
      slots a frame may have; and the code of a spill: a slot loaded into the
      register of a vreg, one stored from it (a real decoded, or encoded and
      boxed: D27 A), a slot copied into another. *)
-  type 'env target = {gPool : int list, fPool : int list, maxFrame : int,
+  type 'env target = {gPool : int list, fPool : unit -> int list, maxFrame : int,
                       load : {slot : int, into : int} -> 'env -> unit, store : {from : int, slot : int} -> 'env -> unit,
                       copy : {from : int, slot : int} -> 'env -> unit}
 
@@ -539,7 +539,7 @@ struct
                        end)
             in List.app one order end
           val () = scan (G, gPool)
-          val () = scan (F, fPool)
+          val () = scan (F, fPool ())
         in
           if not (List.null (!more)) then
             (List.app spill (!more);

@@ -285,6 +285,11 @@ void as_count(Asm *a, uint64_t *counter);   /* *counter += 1; every register and
 #endif
 void as_push(Asm *a, int r);
 void as_pop(Asm *a, int r);
+/* The room Windows's convention gives a callee above its return address,
+   made (1) and given back (0) around a call of C between as_push and
+   as_pop; elsewhere the enter stub's frame has it. Nothing by the other
+   conventions. */
+void as_call_room(Asm *a, int win, int make);
 
 void as_fld(Asm *a, int f, int base, int32_t disp);         /* a double */
 void as_fst(Asm *a, int base, int32_t disp, int f);

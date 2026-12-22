@@ -20,9 +20,10 @@ sig
 
   (* ---- the registers and their roles ---- *)
   (* those the scan gives out, of each class, in the order it prefers,
-     every number below 32 *)
+     every number below 32 (the reals' by the target's convention of the
+     calls into C) *)
   val gPool : int list
-  val fPool : int list
+  val fPool : unit -> int list
   (* the scratch registers of every item, none in the pools: s0, C's result
      and a native function's first, and s1; two for reals; and one more, for
      a cycle of moves *)
@@ -41,7 +42,7 @@ sig
   val argRegs : N.reg list
   val resultRegs : N.reg list
   val maxResultRegs : int
-  (* the arguments of a call into C from its second, 1, on: the VM is its first *)
+  (* the arguments of a call into C, the VM its first, 0 *)
   val cArg : int -> N.reg
 
   (* ---- the limits of a frame and of a sync's word, fid << syncTopBits | top ---- *)
@@ -72,8 +73,9 @@ sig
   (* the call, the VM made its first argument, the others set *)
   val callC : (N.instr -> unit) * place -> unit
   (* the registers of the pools it may change; the reals of them kept on
-     the machine stack, whose pointer keepReals moves by the bytes it gives,
-     and taken back; and the stack given those bytes back alone *)
+     the machine stack, whose pointer keepReals moves by the bytes it gives
+     (none where the frame has room), and taken back; and the stack given
+     those bytes back alone *)
   val callerSaved : N.reg -> bool
   val callerSavedReal : N.freg -> bool
   val keepReals : (N.instr -> unit) * N.freg list -> int

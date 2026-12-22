@@ -28,7 +28,8 @@ struct
   fun e (a, i) = N.emit (a, i)
 
   val gPool = [rbx, r12, rsi, rdi, r10, r9, r8, rcx, rdx]
-  val fPool = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+  fun fPool () = if !NativeTarget.windows then [6, 7, 8, 9, 10, 11, 12, 13, 14, 2, 3, 4, 5]
+                 else [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
   val s0 = rax
   val s1 = r11
   val f0 = 0
@@ -39,7 +40,18 @@ struct
   val argRegs = [rdi, rsi, rdx, rcx, r8, r9]
   val resultRegs = [rax, rdx, rcx, r8, r9]
   val maxResultRegs = 4
-  fun cArg k = case k of 1 => rsi | 2 => rdx | 3 => rcx | _ => raise Encode "an argument past C's fourth"
+  (* The calls into C are by Windows's convention or the System V one
+     (NativeTarget.windows), as the JIT's code follows either
+     (runtime/register/jit/asm_x64.c). By Windows's C keeps rsi, rdi and xmm6
+     to xmm15, which the scan of the reals then prefers, and writes in the 32
+     bytes above its return address: the frame that the code runs in
+     (as_stub_enter) has those at its bottom and room for four more registers
+     above them (keptAt), where a slow path keeps the reals live across a
+     call, so that the code never moves rsp. By the other they are kept below
+     rsp, which the slow path moves. *)
+  fun cArg k = List.nth (if !NativeTarget.windows then [rcx, rdx, r8, r9] else [rdi, rsi, rdx, rcx], k)
+               handle Subscript => raise Encode "an argument past C's fourth"
+  val keptAt = 32
 
   (* past 63 the collector takes each slot of a frame as a root, which a
      value in the slot allows (D27 A); a sync's word (fid << 12 | sp, in
@@ -100,22 +112,20 @@ struct
            ins X.Ret))]
 
 
-  fun callC (ins, helper) = (ins (X.Mov (X.Q, X.R VM, X.R rdi)); ins (X.Call (X.Ind helper)))
-  val changedByC = [rsi, rdi, r10, r9, r8, rcx, rdx]
-  fun callerSaved r = List.exists (fn c => c = r) changedByC
-  fun callerSavedReal _ = true
+  fun callC (ins, helper) = (ins (X.Mov (X.Q, X.R VM, X.R (cArg 0))); ins (X.Call (X.Ind helper)))
+  fun callerSaved r = List.exists (fn c => c = r) [r10, r9, r8, rcx, rdx]
+                      orelse (not (!NativeTarget.windows) andalso (r = rsi orelse r = rdi))
+  fun callerSavedReal x = not (!NativeTarget.windows) orelse x < 6
   fun dropStack (ins, size) = if size > 0 then ins (X.Alu (X.ADD, X.Q, imm size, X.R rsp)) else ()
+  fun kept (fl, one) = ignore (List.foldl (fn (x, j) => (one (x, mb (rsp, (if !NativeTarget.windows then keptAt else 0) + 8 * j)); j + 1)) 0 fl)
   fun keepReals (ins, fl) =
-    let val size = 16 * ((List.length fl + 1) div 2)
+    let val size = if !NativeTarget.windows then 0 else 16 * ((List.length fl + 1) div 2)
     in
-      if size > 0 then
-        (ins (X.Alu (X.SUB, X.Q, imm size, X.R rsp));
-         ignore (List.foldl (fn (x, j) => (ins (X.MovSd (X.X x, mb (rsp, 8 * j))); j + 1)) 0 fl))
-      else ();
+      if size > 0 then ins (X.Alu (X.SUB, X.Q, imm size, X.R rsp)) else ();
+      kept (fl, fn (x, m) => ins (X.MovSd (X.X x, m)));
       size
     end
-  fun takeReals (ins, fl, size) =
-    (ignore (List.foldl (fn (x, j) => (ins (X.MovSd (mb (rsp, 8 * j), X.X x)); j + 1)) 0 fl); dropStack (ins, size))
+  fun takeReals (ins, fl, size) = (kept (fl, fn (x, m) => ins (X.MovSd (m, X.X x))); dropStack (ins, size))
 
   fun place s = X.M (X.Rip (sym s))
   fun function g = sym ("F" ^ Int.toString g)
@@ -172,27 +182,30 @@ struct
     (e (a, X.Xchg (X.Q, X.R rcx, X.R rax));
      e (a, X.Shift (if left then X.SHL else X.SHR, X.Q, X.CL, X.R r11));
      e (a, X.Xchg (X.Q, X.R rcx, X.R rax)))
-  (* by idiv, rdx kept on the machine stack across it *)
+  (* by idiv, which takes rdx: kept across it, pushed, or on Windows in the
+     bytes of the frame that are C's to write in, no C running *)
+  fun keepRdx ins = ins (if !NativeTarget.windows then X.Mov (X.Q, X.R rdx, mb (rsp, 0)) else X.Push (X.R rdx))
+  fun giveRdx ins = ins (if !NativeTarget.windows then X.Mov (X.Q, mb (rsp, 0), X.R rdx) else X.Pop (X.R rdx))
   fun divFloor (a, ins, quotient) =
     let val ok = N.label a
     in
-      ins (X.Push (X.R rdx)); ins X.Cqo; ins (X.Un (X.IDIV, X.Q, X.R r11));
+      keepRdx ins; ins X.Cqo; ins (X.Un (X.IDIV, X.Q, X.R r11));
       N.testRR (a, rdx, rdx); N.jcc (a, N.Equal, ok);
       if quotient then
         (N.xorRR (a, rdx, r11); N.jcc (a, N.NoSign, ok); N.subRI (a, rax, 1);
-         N.bind (a, ok); ins (X.Pop (X.R rdx)))
+         N.bind (a, ok); giveRdx ins)
       else
         (N.movRR (a, rax, rdx); N.xorRR (a, rax, r11); N.jcc (a, N.NoSign, ok); N.addRR (a, rdx, r11);
-         N.bind (a, ok); N.movRR (a, rax, rdx); ins (X.Pop (X.R rdx)))
+         N.bind (a, ok); N.movRR (a, rax, rdx); giveRdx ins)
     end
   fun divTrunc (a, ins, quotient) =
-    (ins (X.Push (X.R rdx)); ins X.Cqo; ins (X.Un (X.IDIV, X.Q, X.R r11));
+    (keepRdx ins; ins X.Cqo; ins (X.Un (X.IDIV, X.Q, X.R r11));
      if quotient then () else N.movRR (a, rax, rdx);
-     ins (X.Pop (X.R rdx)))
+     giveRdx ins)
   fun divUnsigned (a, ins, quotient) =
-    (ins (X.Push (X.R rdx)); zero (a, rdx); ins (X.Un (X.DIV, X.Q, X.R r11));
+    (keepRdx ins; zero (a, rdx); ins (X.Un (X.DIV, X.Q, X.R r11));
      if quotient then () else N.movRR (a, rax, rdx);
-     ins (X.Pop (X.R rdx)))
+     giveRdx ins)
 
   datatype relation = Greater | GreaterEq | Equal
   (* (ucomisd says of a NaN what it says of equal, and parity) *)
