@@ -1030,8 +1030,10 @@ top level too (the compiler's 10,243 of 10,243) -- and writes it beside the
 A compile in units (`rune --units`) makes none: its code is no whole
 program's.
 `runevm --native` (or `--native=FILE`) loads it when the driver first
-makes the program's tables (`jit_program`; `runtime/register/jit/aot.c`,
-included by `jit.c` on x86-64 alone): into the JIT's region, the slots of
+makes the program's tables (`jit_make`; `runtime/register/jit/aot.c`,
+included by `jit.c` on x86-64 alone), before the JIT compiles a function,
+whose code jumps straight into its callees' (`--jit=all` compiles the
+rest there): into the JIT's region, the slots of
 its helpers and its real constants filled, every function it has given
 its code as a code object of tier 3, which the interpreter and tier 2
 enter as they enter tier 2's. A function the back end refused stays with
@@ -1058,7 +1060,11 @@ code of the position its Low came from, a landing's its own, so that a
 trace names the lines the bytecode's would. What it does not keep: the
 count (`--count` counts the interpreter's instructions alone, D31), and
 the bytecode's frames: an image of the run (`Runtime.save`, the emulated
-fork) is refused, `EBUSY` (`runtime/image.c`).
+fork) is refused, `EBUSY` (`runtime/image.c`), and there is no debugger
+(`dbg_get`), whose debug mode has every frame return into the
+interpreter. The code of `Runtime.restore` leaves for the driver where
+the world became another (`PRIM_NEW_WORLD`), and `Runtime.link` has the
+JIT's tables grow and goes on (`nat_h_link`).
 
 * **Calls** to a function the image has pass the arguments in registers
   (D29 B: `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`; more, in the callee's
@@ -1121,6 +1127,55 @@ runs them natively too (its way `native`), and the Basis Library suite
 has the configuration `rune:native`. A program that writes an image, or
 reads the count of instructions (native code keeps none, D31 B), is left
 out.
+
+## Native executables (ir-and-optimization M15)
+
+`rune --native -o PROG`, where `PROG` is not a `P.rbc`, writes an
+executable for Linux on x86-64 in place of the image, and runs no
+assembler, linker or C compiler to do so. `NativeObject` (`lib/native`)
+writes the image's code, its table and the program's `.rbc` as an ELF
+relocatable object -- `.text` the code; `.bss` the slots of its helpers
+and real constants; `.bss.rune.jit` the JIT's region, 64 MB of it;
+`.rodata` the bytecode, the table (the image's file without its code) and
+`rune_program`, the `LinkedProgram` of `runtime/vm.h` that says where the
+rest is, each place as its distance from its own word, so that nothing of
+it is relocated at load -- and `lib/link` links it, in the compiler,
+against this VM built for executables: `build/librunevm.a` (`make
+native-runtime`, part of `make` on Linux on x86-64; the runtime of
+`bin/runevm` and `runtime/main.c` built with `RUNE_EMBEDDED`), the C start
+files, libc and the VM's libraries, as `build/native-link.txt` lists them
+(`scripts/native-link.sh`, which asks `cc` where they are once, when the
+runtime is built). `rune --runtime DIR` names another directory with the
+two (by default the library's `../build`). The result is a non-PIE
+executable, dynamically linked against libc, libm, libgmp, libffi and
+libdl alone: the VM is in it, and it reads no other file to start.
+
+Its `main` takes the VM's options from `RUNEVM_OPTIONS` and the program's
+name from `RUNEVM_NAME` (`runevm --name`), as a program of `runeopt` does
+(`docs/native.md`, *The command line and the environment*), and takes both
+out of the environment the program sees; every argument is the program's,
+and `RUNEVM_JIT` and `RUNEVM_JIT_TIER` are not read. It loads the bytecode
+it carries (`load_program_mem`), and where the driver first makes the
+program's tables `nat_load` reads the table it carries in place of an
+image's file (`VM.linked`): the code runs where it was linked, nothing
+copied, and the slots are filled in the executable's bss; the program's
+hash is not checked, the two having been linked together. The JIT's region
+is the executable's own (`jit_region_init`), within a direct jump's reach
+of the native code -- a region the system gives is anywhere in the
+address space -- so that tier 2's code calls native code as it does under
+`runevm --native`. Everything else of `runevm --native` holds of it: not
+with `--jit=off` or `--jit-stress`, an image of the run refused
+(`EBUSY`), `--count` the interpreter's alone. A world it is started with
+(`RUNEVM_OPTIONS=--restore`) keeps the native code where it is of the same
+program (`linked_same`, as `runeopt`'s `same_program`) and that code gives
+no results in registers (the table's flag 1, which `runevm --native`
+refuses there). Otherwise it runs without the native code, as does a world
+that `Runtime.restore` brings into the process, of whatever program, which
+may be saved and forked as under `runevm`. The oracle `exe` of `tests/runner/oracles.sml` (the tag
+`test-register-native`) holds `examples/hello.sml`, `tests/perf` and
+`tests/aot` made so to the output, exit status and messages they have
+under `runevm`, the executable's headers to `readelf` and `llvm-readobj`,
+and the link to running with no `as`, `ld` or `cc` on the path.
 
 ## The targets: what a machine must provide (M12)
 

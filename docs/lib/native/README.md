@@ -17,7 +17,13 @@ to the layout changes the back end with it; `make check-templates` refuses a
 stale file. [`NativeImage`](str/NativeImage.md) encodes and decodes the image: the code, its
 functions with their frames and landings, and the slots of the helpers and
 real constants the loader fills, named by the hash of the program's file and
-the key of the layout it was made for.
+the key of the layout it was made for. [`NativeObject`](str/NativeObject.md) writes an image and its
+program's bytecode as an ELF relocatable object (on `lib/binfmt`), which the
+compiler links with `lib/link` into an executable for Linux on x86-64
+(`rune --native -o PROG`, M15; `runtime/register/README.md` says how one
+starts and runs): the code in `.text`, the slots in `.bss`, the bytecode and
+the image's table in `.rodata`, and the symbol `rune_program` that tells the
+runtime where they are.
 
 The back end itself, from Low to the image, is the compiler's
 (`backend/backend.build`, which `rune.build` uses, M14): selection over virtual
@@ -37,6 +43,7 @@ of the compiler compiled whole at -O1 is within the roadmap's budget (D24).
 | [`NATIVE_ASM`](sig/NATIVE_ASM.md) | The neutral level of the native back end: the operations of the JIT's portable assembler (runtime/register/jit/asm.h), in SML, over a code buffer, which the generated sequences ([`NativeSequences`](str/NativeSequences.md)) and the items of the back end are written in (docs/plans/performance/ir-and-optimization.md, M13, D24). What an operation promises is asm.h's: add, sub, cmp, test and neg set the flags a following `jcc` or `setcc` reads, the others leave them undefined; a displacement is 32 bits; an immediate of the arithmetic is 32 bits, signed, and of `movRI` 64\. Registers are the target's numbers; `vm`, `heap` and `base` are those the code keeps. Area: Compiler and languages |
 | [`NATIVE_IMAGE`](sig/NATIVE_IMAGE.md) | An image of native code (docs/plans/performance/ir-and-optimization.md, M13, delivery (a)): the code the back end made of a program's functions, which the register VM places in its JIT's region beside the program (runtime/register/jit/aot.c, `runevm --native`). |
 | [`NATIVE_LAYOUT`](sig/NATIVE_LAYOUT.md) | The register VM's layout as the native back end's code names it: the offsets of the VM's fields, the sizes and the numbers of the kinds, and the key an image carries, which the runtime's loader compares with its own (docs/plans/performance/ir-and-optimization.md, M13). |
+| [`NATIVE_OBJECT`](sig/NATIVE_OBJECT.md) | A native executable's object (docs/plans/performance/ ir-and-optimization.md, M15, R42): the code of an image (NATIVE\_IMAGE), its table and the program's bytecode, as an ELF relocatable object of x86-64 that lib/link links against the register VM built for executables (`build/librunevm.a`; `rune --native -o PROG`, runtime/register/README.md, Native executables). |
 | [`NATIVE_SEQUENCES`](sig/NATIVE_SEQUENCES.md) | The runtime's sequences the native back end's items are made of, each what the JIT's macro-assembler emits for it, over the neutral level ([`NativeAsm`](str/NativeAsm.md)), its registers parameters (docs/plans/performance/ir-and-optimization.md, M13, R32). A register an operation reads, writes or clobbers is one of its parameters: the item that uses it gives it a register of the allocation, or a temporary for one it clobbers. |
 
 ---

@@ -157,6 +157,14 @@ static void jit_make(VM *vm, JitProgram *jit) {
     jit->work_threshold = vm->jit.work ? vm->jit.work : DEFAULT_WORK;
     jit->stress = vm->jit.stress;
     jit->deopt_stress = vm->jit.deopt_stress;
+    /* the native code made ahead of time (jit/aot.c: runevm --native, a
+       native executable's): once, into the program it was made of, and
+       before the JIT compiles a function, whose code jumps straight into a
+       callee's as it then is; and the ranges of the code are in the order
+       of their places (jit_landing_info), an executable's text below the
+       region in its bss */
+    static int native_loaded;
+    if (!native_loaded) { native_loaded = 1; nat_load(vm, jit); }
     if (vm->jit.mode == JIT_ALL) {
         /* --jit-only=LO-HI compiles functions LO to HI alone: for finding,
            by halving, a function whose code is wrong; =odd or =even
@@ -366,12 +374,12 @@ JitProgram *jit_program(VM *vm) {
     if (vm->jit.mode == JIT_DEFAULT) vm->jit.mode = JIT_DEFAULT_MODE;
     if (vm->jit.mode == JIT_OFF) {
         /* native code (runevm --native) is placed among the JIT's */
-        if (vm->jit.native) { fprintf(stderr, "runevm: --native: not with --jit=off\n"); exit(2); }
+        if (vm->jit.native || vm->linked) { fprintf(stderr, "runevm: --native: not with --jit=off\n"); exit(2); }
         return NULL;
     }
     /* native code is never taken back: its frames are not the bytecode's,
        which the interpreter would take them up as (jit_invalidate) */
-    if (vm->jit.native && vm->jit.stress) { fprintf(stderr, "runevm: --native: not with --jit-stress\n"); exit(2); }
+    if ((vm->jit.native || vm->linked) && vm->jit.stress) { fprintf(stderr, "runevm: --native: not with --jit-stress\n"); exit(2); }
     if (!the_program) {
         the_program = calloc(1, sizeof(JitProgram));
         if (!the_program) { fprintf(stderr, "runevm: out of memory (JIT)\n"); exit(2); }
@@ -394,10 +402,6 @@ JitProgram *jit_program(VM *vm) {
              || the_program->nfuncs != vm->prog.nfuncs) {
         jit_make(vm, the_program);
         the_program->epoch = vm->prog_epoch;
-        /* the native code made ahead of time (jit/aot.c, runevm --native):
-           once, into the program it was made of */
-        static int native_loaded;
-        if (!native_loaded) { native_loaded = 1; nat_load(vm, the_program); }
     }
     return the_program;
 }
@@ -536,6 +540,6 @@ int jit_check(void) {
 #else
 void nat_load(VM *vm, JitProgram *jit) {
     (void)jit;
-    if (vm->jit.native) { fprintf(stderr, "runevm: --native: no native code on this machine\n"); exit(2); }
+    if (vm->jit.native || vm->linked) { fprintf(stderr, "runevm: --native: no native code on this machine\n"); exit(2); }
 }
 #endif

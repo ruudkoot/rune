@@ -209,6 +209,23 @@ typedef struct JitOptions {
     const char *native_rbc;  /* the program's file, which the image is checked against */
 } JitOptions;
 
+/* The program a native executable carries (rune --native -o PROG: lib/native's
+   NativeObject, linked by lib/link; runtime/register/README.md, Native
+   executables), which its main (runtime/main.c built with RUNE_EMBEDDED)
+   runs: its .rbc; the table of its native code, an image's (jit/aot.c)
+   without the code; the code, in the executable's text; the slots of the
+   helpers and the real constants the code reads, in its bss, which the
+   loader fills at start-up, an image's offset slot_base the first of them;
+   and the JIT's region (jit_region_init), in its bss too, so that the JIT's
+   code and the native code reach each other by a direct jump. A place is
+   the distance from the field that holds it, so that nothing of it is
+   relocated when the program is loaded; a size is in bytes. */
+typedef struct LinkedProgram {
+    int64_t rbc, table, code, slots, region;
+    uint64_t rbc_size, table_size, slot_base, region_size;
+} LinkedProgram;
+#define LINKED_AT(lp, field) ((const uint8_t *)&(lp)->field + (lp)->field)
+
 #define NUM_BUILTIN_EXNS 8
 /* the most arguments a call through a closure hands the general path's
    shared cases in compiled code (VM.apply_args; item 24) */
@@ -687,6 +704,10 @@ typedef struct VM {
        a primitive). One VM's: a worker's own when there are workers.
        Last, so that no field before moves. */
     Value rets[VM_RETS];
+    /* A native executable's own program (LinkedProgram, above), which jit/aot.c
+       places in place of an image; NULL for none. Last, so that no field
+       before moves. */
+    const LinkedProgram *linked;
 } VM;
 
 /* Whether p points into the room objects are made in (alloc). Young and

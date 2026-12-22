@@ -264,17 +264,54 @@ library x64 lib/x64
   unit x64:x64_buffer_sig.sml lib/x64/x64_buffer_sig.sml ascii demand
   unit x64:x64_buffer.sml lib/x64/x64_buffer.sml ascii demand
 end
+library binfmt lib/binfmt
+  form header
+  requires binary
+  requires unicode
+  requires digest
+  export signature BINFMT_AR
+  export signature BINFMT_ARCH
+  export signature BINFMT_ELF
+  export signature BINFMT_ERROR
+  export signature BINFMT_LIMITS
+  export signature BINFMT_MACHO
+  export signature BINFMT_PE
+  export structure BinfmtAr
+  export structure BinfmtArch
+  export structure BinfmtElf
+  export structure BinfmtError
+  export structure BinfmtLimits
+  export structure BinfmtMacho
+  export structure BinfmtPe
+  unit binfmt:binfmt_error_sig.sml lib/binfmt/binfmt_error_sig.sml ascii demand
+  unit binfmt:binfmt_error.sml lib/binfmt/binfmt_error.sml ascii demand
+  unit binfmt:binfmt_limits_sig.sml lib/binfmt/binfmt_limits_sig.sml ascii demand
+  unit binfmt:binfmt_limits.sml lib/binfmt/binfmt_limits.sml ascii demand
+  unit binfmt:binfmt_arch_sig.sml lib/binfmt/binfmt_arch_sig.sml ascii demand
+  unit binfmt:binfmt_arch.sml lib/binfmt/binfmt_arch.sml ascii demand
+  unit binfmt:binfmt_elf_sig.sml lib/binfmt/binfmt_elf_sig.sml ascii demand
+  unit binfmt:binfmt_elf.sml lib/binfmt/binfmt_elf.sml ascii demand
+  unit binfmt:binfmt_pe_sig.sml lib/binfmt/binfmt_pe_sig.sml ascii demand
+  unit binfmt:binfmt_pe.sml lib/binfmt/binfmt_pe.sml ascii demand
+  unit binfmt:binfmt_macho_sig.sml lib/binfmt/binfmt_macho_sig.sml ascii demand
+  unit binfmt:binfmt_macho.sml lib/binfmt/binfmt_macho.sml ascii demand
+  unit binfmt:binfmt_ar_sig.sml lib/binfmt/binfmt_ar_sig.sml ascii demand
+  unit binfmt:binfmt_ar.sml lib/binfmt/binfmt_ar.sml ascii demand
+end
 library native lib/native
   form header
   requires binary
   requires x64
+  requires binfmt
   export signature NATIVE_ASM
   export signature NATIVE_IMAGE
   export signature NATIVE_LAYOUT
+  export signature NATIVE_OBJECT
   export signature NATIVE_SEQUENCES
   export structure NativeAsm
   export structure NativeImage
   export structure NativeLayout
+  export structure NativeObject
   export structure NativeSequences
   friend ../../rune.build
   unit native:native_asm_sig.sml lib/native/native_asm_sig.sml ascii demand
@@ -284,6 +321,18 @@ library native lib/native
   unit native:native_layout.sml lib/native/native_layout.sml ascii demand
   unit native:native_image_sig.sml lib/native/native_image_sig.sml ascii demand
   unit native:native_image.sml lib/native/native_image.sml ascii demand
+  unit native:native_object_sig.sml lib/native/native_object_sig.sml ascii demand
+  unit native:native_object.sml lib/native/native_object.sml ascii demand
+end
+library link lib/link
+  form header
+  requires binary
+  requires collections
+  requires binfmt
+  export signature ELF_LINK
+  export structure ElfLink
+  unit link:elf_link_sig.sml lib/link/elf_link_sig.sml ascii demand
+  unit link:elf_link.sml lib/link/elf_link.sml ascii demand
 end
 program
   requires collections
@@ -291,7 +340,9 @@ program
   requires digest
   requires binary
   requires x64
+  requires binfmt
   requires native
+  requires link
   unit build/config.sml build/config.sml ascii
   use lib/compiler/internal.build
     use lib/compiler/frontend.build
@@ -414,7 +465,7 @@ program
   unit src/main/rune-main.sml src/main/rune-main.sml ascii
 end
 provenance
-  input rune.build 14959cb7cc72f90e3f8ac9a197285dffda6e6fe74a11f32049040ea2f7db1050
+  input rune.build c84e0b9bf9abc51cbbaf0c6d364fe597db933da5b943d442919ba3a912e39dbf
   input lib/compiler/internal.build e210e1580040535ecf4ed5a26bccc7affe2794db4cf64b4ca5d1744e2a8e48c1
   input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
   input lib/compiler/mid.build 1b9933094072ff8c207d3942b13999423054a532d3408321dccf886b7cac860b
@@ -425,5 +476,7 @@ provenance
   input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
   input lib/x64/library.build 5b45fa30408d832dfce80eef4319f9ac48f5cbc833c36a250128e98d3b051cbb
-  input lib/native/library.build 10e47e6154d6e170122bf34af0f3df2d978470e3f4ec178c4c9c453a1489c61a
+  input lib/binfmt/library.build ceae7168aff8f4f15622473a58bcd3eb1940a2c41d3b865faa60230f1fcbda79
+  input lib/native/library.build fe4db039a2024fb4998e7e5444f0b2322672c8d91a68017ce8c0a8ab3fe213c3
+  input lib/link/library.build 9cb9206717078533496d350b52b44ceb1747ce61bf4121ac1d77a98b6c9da383
 end

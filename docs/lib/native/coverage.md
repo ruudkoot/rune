@@ -9,8 +9,9 @@ documented when a comment describes it, alone or together with the entry before 
 | [`NATIVE_ASM`](sig/NATIVE_ASM.md) | 78 | 78 | 100% | 70 | 70 |
 | [`NATIVE_IMAGE`](sig/NATIVE_IMAGE.md) | 7 | 7 | 100% | 3 | 3 |
 | [`NATIVE_LAYOUT`](sig/NATIVE_LAYOUT.md) | 100 | 100 | 100% | 0 | 0 |
+| [`NATIVE_OBJECT`](sig/NATIVE_OBJECT.md) | 2 | 2 | 100% | 1 | 1 |
 | [`NATIVE_SEQUENCES`](sig/NATIVE_SEQUENCES.md) | 33 | 33 | 100% | 33 | 33 |
-| **all** | 218 | 218 | 100% | 106 | 106 |
+| **all** | 220 | 220 | 100% | 107 | 107 |
 
 ## Members a signature describes
 
@@ -19,12 +20,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-4 structures have a page, with 218 members, of which 218 (100%) are described by a signature.
+5 structures have a page, with 220 members, of which 220 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 1 of them, in [`NATIVE_IMAGE`](sig/NATIVE_IMAGE.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 2 of them, in [`NATIVE_IMAGE`](sig/NATIVE_IMAGE.md) (1), [`NATIVE_OBJECT`](sig/NATIVE_OBJECT.md) (1).
 
 ---
 

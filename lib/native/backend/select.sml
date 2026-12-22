@@ -257,12 +257,27 @@ struct
                    post = fn fsz =>
                      let
                        (* a raise or a result neither value nor raise: in a
-                          block the function's primitives share *)
-                       val gone = #shared e ("prim " ^ Int.toString fsz, fn () =>
+                          block the function's primitives share; and in one of
+                          its own Runtime.restore's third (PRIM_NEW_WORLD): the
+                          VM is the other world, whose frames the interpreter
+                          takes up *)
+                       val world = p = "rt_restore"
+                       val gone = #shared e ((if world then "world " else "prim ") ^ Int.toString fsz, fn () =>
                                     let val raised = #lab e ()
                                     in
                                       ins (X.Alu (X.CMP, X.L, imm 1, X.R rax));
                                       #jcc e (X.Equal, raised);
+                                      if world then
+                                        let val neither = #lab e ()
+                                        in
+                                          ins (X.Alu (X.CMP, X.L, imm 2, X.R rax));
+                                          #jcc e (X.NotEqual, neither);
+                                          if fsz > 0 then ins (X.Alu (X.ADD, X.Q, imm fsz, X.R T.rsp)) else ();
+                                          ins (X.Mov (X.L, imm 1, X.R rax));
+                                          ins (X.Jmp (X.Ind (#helperOp e "leave")));
+                                          #bind e neither
+                                        end
+                                      else ();
                                       fatalCode (env, 5);
                                       #bind e raised;
                                       (* the handler vm_raise popped: its entry is still there *)

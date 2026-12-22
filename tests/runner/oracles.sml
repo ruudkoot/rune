@@ -572,6 +572,265 @@ struct
         end
     in List.app level levels end
 
+  (* ---- exe: a native executable (`rune --native -o PROG`: lib/native's
+     NativeObject linked by lib/link against build/librunevm.a,
+     ir-and-optimization M15) prints what the register bytecode prints on
+     runevm, exits as it does and errs as it does, traces included: the
+     VM's options of a .vmargs from RUNEVM_OPTIONS, and the name the
+     messages and CommandLine.name give from RUNEVM_NAME, the .rbc's. Not a
+     program that writes an image nor one that prints the count, as aot.
+     Mixed, it does so again with every other function left out of its
+     native code and compiled at tier 2 before it starts, whose code and the
+     native code then call each other, from the region of the JIT in the
+     executable's bss *)
+  fun exePath dir = dir ^ "/prog"
+  fun exeBuild (src, dir, envf) =
+    let fun f x = dir ^ "/" ^ x
+    in
+      if execEnv (setEnv ("RUNEVM_INTINF", "sml") o envf) {cmd = ["bin/rune", "--native"] @ sib (base src, ".cargs") @ [src, "-o", exePath dir], dir = NONE,
+                       stdin = "", stdout = "", stderr = f "cerr.native", timeout = 0} <> 0
+      then SOME ("rune --native: " ^ firstNonEmpty (f "cerr.native"))
+      else if exists (f "prog.nat") then SOME "rune --native -o prog wrote an image, not an executable"
+      else if not (OS.FileSys.access (exePath dir, [OS.FileSys.A_EXEC]) handle OS.SysErr _ => false)
+      then SOME "rune --native -o prog wrote no executable"
+      else NONE
+    end
+  fun exeRun (b, dir, way, cmd, envf) =
+    execEnv (setEnv ("RUNEVM_INTINF", "sml") o envf)
+            {cmd = cmd, dir = SOME dir, stdin = stdinOf b, stdout = dir ^ "/stdout." ^ way, stderr = dir ^ "/stderr." ^ way,
+             timeout = 600}
+  fun exeOne (src, mixed) =
+    let
+      val b = base src and n = name src
+      val dir = run ^ "/exe/" ^ n
+      val () = scratch dir
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL exe." ^ n ^ ": " ^ why ^ "\n")
+    in
+      if exec {cmd = ["bin/rune"] @ sib (b, ".cargs") @ [src, "-o", f "prog.rbc"], dir = NONE, stdin = "", stdout = "",
+               stderr = f "cerr", timeout = 0} <> 0
+      then fail ("rune: " ^ firstNonEmpty (f "cerr"))
+      else
+        let
+          val vm = exeRun (b, dir, "vm", ["bin/runevm"] @ sib (b, ".vmargs") @ ["prog.rbc"] @ sib (b, ".args"), fn e => e)
+          fun way (w, envf, options) =
+            case exeBuild (src, dir, envf) of
+              SOME why => fail (w ^ ": " ^ why)
+            | NONE =>
+                let
+                  val out = f ("stdout." ^ w) and err = f ("stderr." ^ w)
+                  val nat = exeRun (b, dir, w, [exePath dir] @ sib (b, ".args"),
+                                    setEnv ("RUNEVM_OPTIONS", String.concatWith " " (sib (b, ".vmargs") @ options))
+                                    o setEnv ("RUNEVM_NAME", "prog.rbc") o unsetEnv ["RUNEVM_JIT", "RUNEVM_JIT_TIER"])
+                in
+                  if nat = 126 orelse nat = 127 then fail (w ^ ": the executable did not run")
+                  else if exists (b ^ ".expected") andalso read (b ^ ".expected") <> read out then
+                    fail (w ^ ": prints other than " ^ b ^ ".expected: " ^ difference (b ^ ".expected", out))
+                  else if not (same (f "stdout.vm", out)) then fail (w ^ ": prints differently: " ^ difference (f "stdout.vm", out))
+                  else if vm <> nat then fail (w ^ ": exits " ^ Int.toString nat ^ ", not " ^ Int.toString vm ^ ": " ^ firstNonEmpty err)
+                  else if not (same (f "stderr.vm", err)) then
+                    fail (w ^ ": standard error differs: " ^ difference (f "stderr.vm", err))
+                  else ()
+                end
+        in
+          way ("exe", unsetEnv ["RUNE_NATIVE_ONLY"], []);
+          if mixed then List.app (fn half => way (half, setEnv ("RUNE_NATIVE_ONLY", half), ["--jit=all", "--jit-tier=2"])) ["odd", "even"]
+          else ()
+        end
+    end
+
+  (* images and an executable (runeopt's test of them, NativeChecks.images,
+     as far as native code of the register VM goes): one the VM wrote is
+     carried on by the executable of its program, in native code where the
+     program's allows it, and by that of another program, which has no code
+     for it, as the VM carries it on; one of its own run is refused, EBUSY
+     (runtime/image.c), and none is written *)
+  fun exeImages () =
+    let
+      val dir = run ^ "/exe/@images"
+      val () = (rmTree dir; scratch dir)
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL exe.@images: " ^ why ^ "\n")
+      val image = "tests/out/rt.save_first.img"
+      fun go (way, cmd, options) =
+        execEnv (setEnv ("RUNEVM_OPTIONS", options))
+                {cmd = cmd, dir = SOME dir, stdin = "", stdout = f (way ^ ".out"), stderr = f (way ^ ".err"), timeout = 120}
+      fun compiled (src, out) =
+        exec {cmd = ["bin/rune"] @ (if String.isSuffix ".rbc" out then [] else ["--native"]) @ [src, "-o", f out], dir = NONE,
+              stdin = "", stdout = "", stderr = f "cerr", timeout = 0} = 0
+      fun restored (way, cmd, options) =
+        let val code = go (way, cmd, options)
+        in
+          if code <> 0 then fail (way ^ ": exits " ^ Int.toString code ^ ": " ^ firstNonEmpty (f (way ^ ".err")))
+          else if not (same ("tests/lang/rt.save_first.restore", f (way ^ ".out"))) then
+            fail (way ^ ": " ^ difference ("tests/lang/rt.save_first.restore", f (way ^ ".out")))
+          else if read (f (way ^ ".err")) <> "" then fail (way ^ ": says " ^ firstNonEmpty (f (way ^ ".err")))
+          else ()
+        end
+    in
+      if not (compiled ("tests/lang/rt.save_first.sml", "first.rbc") andalso compiled ("tests/lang/rt.save_first.sml", "first")
+              andalso compiled ("tests/opt/foreign.sml", "foreign")) then fail ("rune: " ^ firstNonEmpty (f "cerr"))
+      else if go ("save-exe", [f "first"], "") = 0 orelse exists (f image) then fail "an executable's run was saved"
+      else if not (String.isPrefix "runevm: uncaught exception SysErr" (read (f "save-exe.err"))) then
+        fail ("an image refused: " ^ firstNonEmpty (f "save-exe.err"))
+      else if go ("save-vm", [fromRoot "bin/runevm", "first.rbc"], "") <> 0 orelse not (exists (f image)) then
+        fail ("the VM wrote no image: " ^ firstNonEmpty (f "save-vm.err"))
+      else
+        (restored ("restored", [f "first"], "--restore " ^ image);
+         restored ("foreign", [f "foreign"], ""))
+    end
+
+  (* the executable alone: hello made, its headers read by readelf and
+     llvm-readobj with neither a warning nor an error, the libraries it
+     needs the system's alone (no librune, nothing of the checkout), and
+     run copied into an empty directory, with nothing beside it to load *)
+  fun exeAlone () =
+    let
+      val dir = run ^ "/exe/@alone"
+      val () = (rmTree dir; mkdirs dir)
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL exe.@alone: " ^ why ^ "\n")
+      fun tool (name, cmd) =
+        let val code = exec {cmd = cmd @ [exePath dir], dir = NONE, stdin = "", stdout = f (name ^ ".out"),
+                             stderr = f (name ^ ".err"), timeout = 120}
+        in
+          (* both write their warnings and errors to the standard error *)
+          if code <> 0 then fail (name ^ " exits " ^ Int.toString code ^ ": " ^ firstNonEmpty (f (name ^ ".err")))
+          else if read (f (name ^ ".err")) <> "" then fail (name ^ " says: " ^ firstNonEmpty (f (name ^ ".err")))
+          else ()
+        end
+      val alone = dir ^ "/alone"
+    in
+      case exeBuild ("examples/hello.sml", dir, fn e => e) of
+        SOME why => fail why
+      | NONE =>
+          (tool ("readelf", ["readelf", "-a", "-W"]);
+           tool ("llvm-readobj", ["llvm-readobj", "--all"]);
+           List.app (fn l => if String.isSubstring "(NEEDED)" l andalso
+                                (String.isSubstring "rune" l orelse String.isSubstring "/" l)
+                             then fail ("needs " ^ l) else ())
+                    (lines (read (f "readelf.out")));
+           mkdirs alone;
+           ignore (exec {cmd = ["cp", exePath dir, alone ^ "/hello"], dir = NONE, stdin = "", stdout = "", stderr = "", timeout = 60});
+           let
+             val code = execEnv (unsetEnv ["LD_LIBRARY_PATH", "RUNEVM_OPTIONS", "RUNEVM_NAME"])
+                          {cmd = [alone ^ "/hello"], dir = SOME alone, stdin = "", stdout = f "stdout", stderr = f "stderr",
+                           timeout = 60}
+           in
+             if code <> 0 then fail ("hello alone exits " ^ Int.toString code ^ ": " ^ firstNonEmpty (f "stderr"))
+             else if read (f "stdout") <> "Hello, world!\n" then fail ("hello alone prints " ^ firstNonEmpty (f "stdout"))
+             else if entries alone <> ["hello"] then fail "hello alone wrote beside itself"
+             else ()
+           end)
+    end
+
+  (* the link made in the compiler: rune --native -o PROG with no
+     assembler, linker or C compiler to be had -- a PATH of a directory that
+     holds sh and dirname, which the wrapper of bin/rune runs, and as, ld,
+     cc, gcc, clang, collect2 and ld.bfd that mark that they ran and fail --
+     makes the executable, which runs *)
+  fun exeToolless () =
+    let
+      val dir = run ^ "/exe/@toolless"
+      val () = (rmTree dir; mkdirs dir)
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL exe.@toolless: " ^ why ^ "\n")
+      val bin = f "path"
+      val () = mkdirs bin
+      val marker = f "ran"
+      val fake = "#!/bin/sh\necho \"$0\" >> " ^ quote marker ^ "\nexit 1\n"
+      val () = List.app (fn t => (write (bin ^ "/" ^ t, fake);
+                                  Posix.FileSys.chmod (bin ^ "/" ^ t, Posix.FileSys.S.flags [Posix.FileSys.S.irwxu])))
+                        ["as", "ld", "cc", "gcc", "clang", "collect2", "ld.bfd", "ld.gold", "ld.lld", "c99", "x86_64-linux-gnu-gcc"]
+      fun link t = case List.find (fn d => exists (d ^ "/" ^ t)) ["/bin", "/usr/bin"] of
+                     SOME d => Posix.FileSys.symlink {old = d ^ "/" ^ t, new = bin ^ "/" ^ t}
+                   | NONE => ()
+      val () = List.app link ["sh", "dirname"]
+      val code = execEnv (setEnv ("PATH", bin) o setEnv ("RUNEVM_INTINF", "sml"))
+                   {cmd = [fromRoot "bin/rune", "--native", "examples/hello.sml", "-o", exePath dir], dir = NONE, stdin = "",
+                    stdout = "", stderr = f "cerr.native", timeout = 0}
+    in
+      if code <> 0 then fail ("rune --native: " ^ firstNonEmpty (f "cerr.native"))
+      else if exists marker then fail ("ran " ^ firstNonEmpty marker)
+      else if exec {cmd = [exePath dir], dir = SOME dir, stdin = "", stdout = f "stdout", stderr = f "stderr", timeout = 60} <> 0
+      then fail ("the executable fails: " ^ firstNonEmpty (f "stderr"))
+      else if read (f "stdout") = "" then fail "the executable prints nothing"
+      else ()
+    end
+
+  (* units loaded into an executable (Runtime.load, docs/units.md): the
+     program tests/units/load.sml, in native code, links and runs the units
+     of tests/units/across as it does on the VM *)
+  fun exeLoad () =
+    let
+      val dir = run ^ "/exe/@load"
+      val () = (rmTree dir; mkdirs dir)
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL exe.@load: " ^ why ^ "\n")
+      fun make args = exec {cmd = ["bin/rune"] @ args, dir = NONE, stdin = "", stdout = "", stderr = f "cerr", timeout = 0} = 0
+      val sources = List.map (fn s => "tests/units/across/" ^ s) (words "tests/units/across/files")
+      fun go (way, cmd) = exec {cmd = cmd @ List.map fromRoot (lines (read (f "files/units"))), dir = SOME dir, stdin = "",
+                                stdout = f (way ^ ".out"), stderr = f (way ^ ".err"), timeout = 120}
+    in
+      if not (make (["--units", "--cache-dir", f "cache", "--emit-units", f "files"] @ sources @ ["-o", f "across.rbc"])
+              andalso make ["tests/units/load.sml", "-o", f "load.rbc"]
+              andalso make ["--native", "tests/units/load.sml", "-o", f "load"]) then fail ("rune: " ^ firstNonEmpty (f "cerr"))
+      else
+        let val vm = go ("vm", [fromRoot "bin/runevm", f "load.rbc"]) val exe = go ("exe", [f "load"])
+        in
+          (* (the units end with an exception nothing handles, exit 1) *)
+          if read (f "vm.out") = "" then fail ("the VM loads nothing: " ^ firstNonEmpty (f "vm.err"))
+          else if exe <> vm then fail ("exits " ^ Int.toString exe ^ ": " ^ firstNonEmpty (f "exe.err"))
+          else if not (same (f "vm.out", f "exe.out")) then fail ("prints differently: " ^ difference (f "vm.out", f "exe.out"))
+          else if not (same (f "vm.err", f "exe.err")) then fail ("standard error differs: " ^ difference (f "vm.err", f "exe.err"))
+          else ()
+        end
+    end
+
+  (* --runtime: the runtime of another directory, a copy, makes the same
+     executable; where there is none, rune says so and leaves no file *)
+  fun exeRuntime () =
+    let
+      val dir = run ^ "/exe/@runtime"
+      val () = (rmTree dir; mkdirs (dir ^ "/copy"))
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL exe.@runtime: " ^ why ^ "\n")
+      fun make (from, out) =
+        exec {cmd = ["bin/rune", "--native"] @ from @ ["examples/hello.sml", "-o", f out], dir = NONE, stdin = "", stdout = "",
+              stderr = f (out ^ ".err"), timeout = 0}
+      fun copy x = exec {cmd = ["cp", "build/" ^ x, f "copy"], dir = NONE, stdin = "", stdout = "", stderr = "", timeout = 60} = 0
+    in
+      if not (copy "librunevm.a" andalso copy "native-link.txt") then fail "no runtime to copy"
+      else if make ([], "here") <> 0 then fail ("rune --native: " ^ firstNonEmpty (f "here.err"))
+      else if make (["--runtime", f "copy"], "there") <> 0 then fail ("--runtime of a copy: " ^ firstNonEmpty (f "there.err"))
+      else if not (same (f "here", f "there")) then fail "--runtime of a copy makes another executable"
+      else if make (["--runtime", f "none"], "nowhere") = 0 then fail "--runtime of no directory made an executable"
+      else if not (String.isSubstring "no runtime for native executables" (read (f "nowhere.err"))) then
+        fail ("--runtime of no directory: " ^ firstNonEmpty (f "nowhere.err"))
+      else if exists (f "nowhere") then fail "--runtime of no directory left a file"
+      else ()
+    end
+
+  (* the compiler as a native executable compiles itself to the bytes the
+     bytecode's build makes (bin/rune.rbc, make bootstrap) *)
+  fun exeBootstrap () =
+    let
+      val dir = run ^ "/exe/@bootstrap"
+      val () = (rmTree dir; mkdirs dir)
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL exe.@bootstrap: " ^ why ^ "\n")
+    in
+      if exec {cmd = ["bin/rune", "--native", "--build", "rune.build", "--whole", "--no-cache", "-o", f "rune"], dir = NONE,
+               stdin = "", stdout = f "cerr.native", stderr = f "cerr.native", timeout = 0} <> 0
+      then fail ("rune --native: " ^ firstNonEmpty (f "cerr.native"))
+      else if execEnv (setEnv ("RUNEVM_OPTIONS", "--heap-size 67108864") o setEnv ("RUNEVM_INTINF", "sml") o setEnv ("RUNE_CACHE", ""))
+                      {cmd = [f "rune", "--lib", "bin/../lib", "--build", "rune.build", "--whole", "--no-cache", "-o", f "rune.rbc"],
+                       dir = NONE, stdin = "", stdout = f "boot.err", stderr = f "boot.err", timeout = 0} <> 0
+      then fail ("the native compiler did not compile itself: " ^ firstNonEmpty (f "boot.err"))
+      else if same ("bin/rune.rbc", f "rune.rbc") then ()
+      else fail "the native compiler makes other bytes than bin/rune.rbc"
+    end
+
   (* the probe: one program, run as each of the others is, interpreted and
      at tier 2, prints what it is expected to, and the VM is one that can be
      run, so that runs that compare equal because nothing ran pass nothing
@@ -1432,6 +1691,14 @@ struct
     | ["jit-probe"] => SOME jitProbe
     | ["aot-one", src] => SOME (fn () => aotOne (src, [("O1", [])]))
     | ["aot-one", "--levels", src] => SOME (fn () => aotOne (src, aotLevels))
+    | ["exe-one", src] => SOME (fn () => exeOne (src, false))
+    | ["exe-one", "--mixed", src] => SOME (fn () => exeOne (src, true))
+    | ["exe-images"] => SOME exeImages
+    | ["exe-load"] => SOME exeLoad
+    | ["exe-runtime"] => SOME exeRuntime
+    | ["exe-alone"] => SOME exeAlone
+    | ["exe-toolless"] => SOME exeToolless
+    | ["exe-bootstrap"] => SOME exeBootstrap
     | ["jit-every-opcode"] => SOME jitEveryOpcode
     | ["jit-fatal", which] => SOME (fn () => jitFatal which)
     | ["jit-every-instruction"] => SOME jitEveryInstruction
@@ -1470,7 +1737,9 @@ struct
                            @ ["bin/rune.stack.rbc", "bin/runedoc.stack.rbc", "bin/runeopt.stack.rbc"] @ stack
         | ["thunks-one", _] => ["bin/runevm-gcbits", "bin/runevm-census"] @ stack
                                @ (if Lang.native then ["bin/runevm-native"] else [])
-        | c :: _ => if starts ["positions", "register", "jit", "rbccheck", "regverify", "units", "call-index"] c then stack
+        | ["exe-bootstrap"] => ["bin/rune.rbc", "build/librunevm.a", "build/native-link.txt"]
+        | c :: _ => if starts ["exe"] c then ["build/librunevm.a", "build/native-link.txt"]
+                    else if starts ["positions", "register", "jit", "rbccheck", "regverify", "units", "call-index"] c then stack
                     else if starts ["bootstrap", "units-bootstrap", "repro", "compiler-stress"] c
                     then ["bin/rune-boot", "bin/rune.rbc", "bin/rune.stack.rbc"] @ stack
                     else []
@@ -1588,6 +1857,30 @@ struct
                @ List.map (Test.tag "campaign-only" o Test.tag "nightly")
                           (aot (List.filter nativeRuns (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src, [])))
           end),
+       (* native executables (M15): for Linux on x86-64, tests/aot (mixed with tier 2 too), tests/perf, the
+          examples runeopt's tests run and the primitives' program; the executable alone, made with no toolchain
+          on the path, given images and units; and in the campaign tests/lang and the compiler as one compiling
+          itself *)
+       tagged ["test-register", "test-register-native", "component:runtime/register", "component:runtime/jit", "component:compiler"]
+         (Test.requires ["native-host"]
+           (let
+              fun exeWay ways (srcs, name) =
+                List.map (fn src => jobIn (Lang.tz, name src, ["exe-one"] @ ways @ [src], [], 1, 1000, 3600)) srcs
+              val exe = exeWay []
+            in
+              Test.describe "exe"
+                (List.map (Test.tag "check")
+                   (exeWay ["--mixed"] (List.filter nativeRuns aotSrcs, fn src => "aot." ^ name src)
+                    @ exe (glob ("tests/perf", ".sml"), name)
+                    @ exe (["examples/hello.sml", "examples/fib.sml", "examples/nqueens.sml", "tests/opt/prims.sml"],
+                           fn src => "example." ^ basename src)
+                    @ [Test.requires ["readelf", "llvm-readobj"] (job ("@alone", ["exe-alone"], [], 1, 1000, 600)),
+                       job ("@toolless", ["exe-toolless"], [], 1, 1000, 600), job ("@images", ["exe-images"], [], 1, 1000, 600),
+                       job ("@load", ["exe-load"], [], 1, 1000, 600), job ("@runtime", ["exe-runtime"], [], 1, 1000, 600)])
+                 @ List.map (Test.tag "campaign-only" o Test.tag "nightly")
+                            (exe (List.filter nativeRuns (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src)
+                             @ [job ("@bootstrap", ["exe-bootstrap"], [], 1, 3000, 3600)]))
+            end)),
        tagged ["check", "test-opt", "component:opt-native", "component:compiler"]
          (Test.describe "stack"
             (List.map (fn k => job ("@rbccheck-" ^ k, ["rbccheck-one", k], [], 1, 500, 600))

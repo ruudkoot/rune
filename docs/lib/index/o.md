@@ -25,7 +25,7 @@
 - `ObjCsr` (con): [PKI](../pki/sig/PKI.md#con-objcsr) (`pki`)
 - `Object` (con): [BINFMT_OBJ](../binfmt-obj/sig/BINFMT_OBJ.md#con-object) (`binfmt/obj`), [JSON](../json/sig/JSON.md#con-object) (`json`)
 - `object` (type): [WIN32_TYPES](../ffi/win32/common/sig/WIN32_TYPES.md#type-object) (`ffi/win32/common`)
-- `object` (val): [FOREIGN_JSON](../ffi/model/sig/FOREIGN_JSON.md#val-object) (`ffi/model`), [JSON_BUILD](../json/sig/JSON_BUILD.md#val-object) (`json`)
+- `object` (val): [FOREIGN_JSON](../ffi/model/sig/FOREIGN_JSON.md#val-object) (`ffi/model`), [JSON_BUILD](../json/sig/JSON_BUILD.md#val-object) (`json`), [NATIVE_OBJECT](../native/sig/NATIVE_OBJECT.md#val-object) (`native`)
 - `object_entry` (type): [ASN1_SCHEMA](../asn1/sig/ASN1_SCHEMA.md#type-object_entry) (`asn1`)
 - `object_spec` (type): [BINFMT_OBJ](../binfmt-obj/sig/BINFMT_OBJ.md#type-object_spec) (`binfmt/obj`)
 - `ObjectAssign` (con): [ASN1_SCHEMA](../asn1/sig/ASN1_SCHEMA.md#con-objectassign) (`asn1`)

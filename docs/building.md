@@ -73,6 +73,10 @@ and no nails. Explicit unsupported requests fail clearly. Switching the mode
 relinks the VM; it does not change bytecode primitive identities. The stack
 VM and `build/librune.a` remain GMP-free. `bin/runevm-sml` is a GMP-free
 register VM useful for checking the same bytecode on both builds.
+`build/librunevm.a`, the register VM as the archive that native executables
+are linked with (`rune --native -o PROG`; `make native-runtime`, part of
+`make` on Linux on x86-64), has the backend `bin/runevm` has, and
+`build/native-link.txt` names the GMP library with the others of the link.
 
 CI and release builds use the pinned recipe rather than the system package:
 

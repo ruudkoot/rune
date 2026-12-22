@@ -18,7 +18,11 @@ register allocation and verifier), and `runevm --native` runs it as an
 engine beside the interpreter and the JIT, on the register VM's runtime and
 frames ([runtime.md](runtime.md), *Native code made ahead of time*;
 `runtime/register/README.md`). It shares with `runeopt` the layout, which
-both take from the JIT's macro-assembler.
+both take from the JIT's macro-assembler; and `rune --native -o PROG` links
+a program, its native code and the register VM into an executable with
+`lib/link`, with no assembler, linker or C compiler, which takes its
+options from the environment as a program of `runeopt` does
+(`runtime/register/README.md`, *Native executables*).
 
 The runtime directory's `foreign-libs` metadata supplies the archive's foreign
 link dependencies. A flag beginning `@RUNTIME@/` resolves inside that directory

@@ -17,7 +17,11 @@
    the results past the first too, where every caller is its own (the
    image's flag 1; the return barrier keeps them, masm.c). A
    function the image lacks -- one the back end refused -- stays with the
-   JIT. Included by jit.c on x86-64 alone. */
+   JIT. A native executable (rune --native -o PROG) carries the same table
+   linked into it (VM.linked, LinkedProgram): its code is where it was
+   linked, in the executable's text, and the slots its code reads are
+   in its bss, filled here; nothing is copied. Included by jit.c on x86-64
+   alone. */
 #include "register/jit/compile.h"
 #include "register/jit/native_layout.h"
 #include "register/live.h"
@@ -127,6 +131,17 @@ static const void *nat_h_poll(VM *vm, int64_t entry) {
     return r ? r : JIT_LEAVE;
 }
 
+/* Runtime.link's primitive: where the program grew (PRIM_NEW_WORLD, the
+   result pushed) the JIT's tables are made to hold the new functions, as
+   the loop has them made (NEW_PROGRAM), and the code goes on with the
+   result */
+static int nat_h_link(VM *vm) {
+    int r = prim_table[PRIM_rt_link](vm);
+    if (r != PRIM_NEW_WORLD) return r;
+    jit_program(vm);
+    return 0;
+}
+
 static uint32_t rd32(const uint8_t *p) { return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24; }
 static uint64_t rd64(const uint8_t *p) { return (uint64_t)rd32(p) | (uint64_t)rd32(p + 4) << 32; }
 static void wr64(uint8_t *p, uint64_t v) { for (int i = 0; i < 8; i++) p[i] = (uint8_t)(v >> (8 * i)); }
@@ -163,6 +178,7 @@ static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
         char *end;
         long k = strtol(name + 1, &end, 10);
         if (*end || k < 0 || k >= PRIM__COUNT) return 0;
+        if (k == PRIM_rt_link) { int (*f)(VM *) = nat_h_link; FN(f); }
         memcpy(&at, &prim_table[k], 8);
         return at;
     }
@@ -207,10 +223,11 @@ static void nat_refuse(const char *path, const char *why) {
 enum { NAT_VERSION = 2, NAT_HEADER = 44 };
 
 void nat_load(VM *vm, JitProgram *jit) {
-    const char *path = vm->jit.native;
+    const LinkedProgram *lp = vm->linked;
+    const char *path = lp ? (vm->progname ? vm->progname : "the executable") : vm->jit.native;
     if (!path) return;
     char derived[4096];
-    if (!*path) {
+    if (!lp && !*path) {
         /* beside the program: P.nat for P.rbc, else the program's name and .nat */
         const char *rbc = vm->jit.native_rbc ? vm->jit.native_rbc : "";
         size_t n = strlen(rbc);
@@ -221,13 +238,17 @@ void nat_load(VM *vm, JitProgram *jit) {
         path = derived;
     }
     size_t len = 0, rlen = 0;
-    uint8_t *f = nat_read(path, &len);
+    /* an executable's table, linked with its program, or the image's file */
+    const uint8_t *f = lp ? LINKED_AT(lp, table) : nat_read(path, &len);
+    if (lp) len = (size_t)lp->table_size;
     if (!f) nat_refuse(path, "cannot read it");
     if (len < NAT_HEADER || memcmp(f, "RNAT", 4) || rd32(f + 4) != NAT_VERSION) nat_refuse(path, "not an image of native code of this version");
     if (rd32(f + 8) != native_layout_key()) nat_refuse(path, "made for another build of the VM (its layout's key)");
-    uint8_t *rbc = vm->jit.native_rbc ? nat_read(vm->jit.native_rbc, &rlen) : NULL;
-    if (!rbc || rd32(f + 16) != (uint32_t)rlen || rd32(f + 12) != nat_hash(rbc, rlen)) nat_refuse(path, "made of another program");
-    free(rbc);
+    if (!lp) {
+        uint8_t *rbc = vm->jit.native_rbc ? nat_read(vm->jit.native_rbc, &rlen) : NULL;
+        if (!rbc || rd32(f + 16) != (uint32_t)rlen || rd32(f + 12) != nat_hash(rbc, rlen)) nat_refuse(path, "made of another program");
+        free(rbc);
+    }
     uint32_t nprog = rd32(f + 20), nnat = rd32(f + 24), ncode = rd32(f + 28), nhelp = rd32(f + 32), nreal = rd32(f + 36);
     uint32_t flags = rd32(f + 40);
     /* the loader appends its apply functions after the program's own */
@@ -242,35 +263,44 @@ void nat_load(VM *vm, JitProgram *jit) {
     const uint8_t *funcs = p;
     for (uint32_t i = 0; i < nnat; i++) { if (p + 28 > end) nat_refuse(path, "cut short"); p += 28 + 16 * (size_t)rd32(p + 24); }
     const uint8_t *code = p;
-    if (code > end || (size_t)(end - code) != ncode) nat_refuse(path, "its sizes do not add up");
+    /* the code after the table in an image; in an executable, linked */
+    if (code > end || (size_t)(end - code) != (lp ? 0 : ncode)) nat_refuse(path, "its sizes do not add up");
     size_t size = ((size_t)ncode + 15) & ~(size_t)15;
-    if (jit->code_used + size + ((size_t)1 << 20) > jit->code_top) nat_refuse(path, "no room in the code region");
-    uint8_t *at = jit->code_mem + jit->code_used;
+    if (!lp && jit->code_used + size + ((size_t)1 << 20) > jit->code_top) nat_refuse(path, "no room in the code region");
+    uint8_t *at = lp ? (uint8_t *)(uintptr_t)LINKED_AT(lp, code) : jit->code_mem + jit->code_used;
+    /* a slot of the code: in the image's code, or the executable's bss */
+    uint8_t *slots = lp ? (uint8_t *)(uintptr_t)LINKED_AT(lp, slots) : NULL;
+    size_t slot_base = lp ? (size_t)lp->slot_base : 0;
+    if (slot_base > ncode) nat_refuse(path, "its sizes do not add up");
+#define SLOT(off) (lp ? slots + ((off) - slot_base) : at + (off))
     size_t page = sys_code_page();
     size_t lo = jit->code_used & ~(page - 1), hi = (jit->code_used + size + page - 1) & ~(page - 1);
-    if (!sys_code_protect(jit->code_mem + lo, hi - lo, 0)) nat_refuse(path, "cannot write the code region");
-    memcpy(at, code, ncode);
+    if (!lp && !sys_code_protect(jit->code_mem + lo, hi - lo, 0)) nat_refuse(path, "cannot write the code region");
+    if (!lp) memcpy(at, code, ncode);
     p = helpers;
     for (uint32_t i = 0; i < nhelp; i++) {
         uint32_t off = rd32(p), n = rd32(p + 4);
         char name[64];
-        if (n >= sizeof name || off + 8 > ncode) nat_refuse(path, "a helper out of range");
+        if (n >= sizeof name || off + 8 > ncode || off < slot_base) nat_refuse(path, "a helper out of range");
         memcpy(name, p + 8, n); name[n] = 0;
         uint64_t v = helper_of(vm, jit, name);
         if (!v) { fprintf(stderr, "runevm: --native: %s: no helper %s\n", path, name); exit(2); }
-        wr64(at + off, v);
+        wr64(SLOT(off), v);
         p += 8 + n;
     }
     for (uint32_t i = 0; i < nreal; i++) {
         uint32_t off = rd32(reals + 8 * i), ix = rd32(reals + 8 * i + 4);
-        if (ix >= vm->prog.nconsts || off + 8 > ncode) nat_refuse(path, "a real constant out of range");
+        if (ix >= vm->prog.nconsts || off + 8 > ncode || off < slot_base) nat_refuse(path, "a real constant out of range");
         double d = val_real(vm->prog.consts[ix]);
         uint64_t bits; memcpy(&bits, &d, 8);
-        wr64(at + off, bits);
+        wr64(SLOT(off), bits);
     }
-    sys_code_protect(jit->code_mem + lo, hi - lo, 1);
-    sys_code_flush(at, ncode);
-    jit->code_used += size;
+#undef SLOT
+    if (!lp) {
+        sys_code_protect(jit->code_mem + lo, hi - lo, 1);
+        sys_code_flush(at, ncode);
+        jit->code_used += size;
+    }
     p = funcs;
     uint32_t skipped = 0;
     for (uint32_t i = 0; i < nnat; i++) {
@@ -352,7 +382,7 @@ void nat_load(VM *vm, JitProgram *jit) {
        began would not read: refused where the program has begun */
     if (skipped && (flags & 1)) nat_refuse(path, "results in registers, and the program begun");
     if (getenv("RUNE_NATIVE_STATS"))
-        fprintf(stderr, "runevm: %s: %u functions, %u bytes of code%s\n", path, nnat - skipped, ncode,
-                skipped ? " (not the top level: begun)" : "");
-    free(f);
+        fprintf(stderr, "runevm: %s: %u functions, %u bytes of code%s%s\n", path, nnat - skipped, ncode,
+                lp ? ", linked" : "", skipped ? " (not the top level: begun)" : "");
+    if (!lp) free((uint8_t *)(uintptr_t)f);
 }

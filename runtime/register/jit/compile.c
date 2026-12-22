@@ -1193,7 +1193,11 @@ int jit_region_init(VM *vm, JitProgram *jit) {
 #if JIT_TARGET
     if (jit->code_mem) return 1;
     size_t cap = (size_t)64 << 20;
-    uint8_t *mem = sys_code_alloc(cap);
+    /* a native executable's own, in its bss, where its native code and
+       the JIT's reach each other (LinkedProgram); else the system's */
+    const LinkedProgram *lp = vm->linked;
+    uint8_t *mem = lp && lp->region_size >= cap && (uintptr_t)LINKED_AT(lp, region) % sys_code_page() == 0
+                 ? (uint8_t *)(uintptr_t)LINKED_AT(lp, region) : sys_code_alloc(cap);
     if (!mem) return 0;
     Asm a; as_init(&a);
     size_t enter_at = 0;

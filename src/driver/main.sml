@@ -1872,8 +1872,9 @@ struct
     in
       Pass.stage {name = "emit", showIn = NONE, show = fn _ => "", check = fn _ => (), size = fn () => Code.size prog}
                  Emit.writeFileAs (fingerprint, out, prog);
-      (* the native code --native made of it, beside it *)
-      !Pipeline.nativeWrite out;
+      (* the native code --native made of it, beside it, or the
+         executable made of both (rune --native -o PROG) *)
+      !Pipeline.nativeWrite out handle Fail msg => raise Steps.Refused msg;
       OS.Process.success
     end
 

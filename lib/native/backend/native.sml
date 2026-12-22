@@ -261,8 +261,13 @@ struct
       List.map (fn (m, out, _) => (m, out)) (msort (fn ((a, _, _), (b, _, _)) => rank a < rank b) (attempt ([], mades)))
     end
 
+  (* what the stage makes: the image, and where its slots begin and each
+     reference to one, which an executable's object relocates
+     (NativeObject) *)
+  type native = {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list}
+
   (* the image of a program, all but the hash and size of its file *)
-  fun image (low : L.program, code : Code.program) : NativeImage.image option =
+  fun image (low : L.program, code : Code.program) : native option =
     let
       val level = statsLevel ()
       val funcs = #funcs code
@@ -326,7 +331,8 @@ struct
                                   NativeVerify.func {name = #name (valOf (IntMap.find (byId, #fid m))), items = #items (#alloc m),
                                                      nslots = #nslots (#alloc m), handlers = #handlers m, nparams = #nparams m,
                                                      codeRange = #codeRange info (#fid m), out = out})) outs)
-          val {code = bytes, placed, helpers, reals} = phase (5, fn () => NativeEmit.layout (List.map #2 outs))
+          val {code = bytes, placed, helpers, reals, slotBase, slotRefs} =
+            phase (5, fn () => NativeEmit.layout (List.map #2 outs))
           val fs = List.map (fn (start, {fid, code = c, regEntry, frame, need, lands, ...} : NativeEmit.fnOut) =>
                                {id = fid, start = start, size = Word8Vector.length c, regEntry = regEntry, frame = frame,
                                 need = need, landings = lands}) placed
@@ -357,21 +363,21 @@ struct
                        code = bytes, helpers = helpers, reals = reals, flags = if inRegs then 1 else 0}
         in
           Pass.checkAt ("nativeverify", 2) NativeVerify.image image;
-          SOME image
+          SOME {image = image, slotBase = slotBase, slotRefs = slotRefs}
         end
     end
 
   (* the image made, until the program's file is written *)
-  val pending : NativeImage.image option ref = ref NONE
+  val pending : native option ref = ref NONE
   val () = CompilerState.cellRoot ("NativeBackend.pending", pending)
 
   (* the stage's dump: the functions made, by the bytecode's names, and the
      helpers their code calls, a primitive's (P<index>) by its name *)
   (* the dump after the stage, its last line without its newline (Pass.stage adds one) *)
-  fun show (program : Code.program) (i : NativeImage.image option) =
+  fun show (program : Code.program) (i : native option) =
     case i of
       NONE => "no image: the program is not one whole"
-    | SOME {funcs, code, helpers, reals, nprog, ...} =>
+    | SOME {image = {funcs, code, helpers, reals, nprog, ...}, ...} =>
         let
           fun hex k = IntInf.fmt StringCvt.HEX k
           val names = List.foldl (fn (f : Code.func, m) => IntMap.insert (m, #id f, #name f)) IntMap.empty (#funcs program)
@@ -401,26 +407,139 @@ struct
   fun make (low : L.program, code : Code.program) : unit =
     pending :=
       Pass.stage {name = "native", showIn = NONE, show = show code, check = fn _ => (),
-                  size = fn i => case i of SOME (i : NativeImage.image) => List.length (#funcs i) | NONE => 0}
+                  size = fn i => case i of SOME (n : native) => List.length (#funcs (#image n)) | NONE => 0}
                  image (low, code)
 
-  (* P.nat beside P.rbc; FILE.nat beside a FILE of another name *)
-  fun nativePath (out : string) : string =
-    if String.isSuffix ".rbc" out then String.substring (out, 0, size out - 4) ^ ".nat" else out ^ ".nat"
+  (* P.nat beside P.rbc *)
+  fun nativePath (out : string) : string = String.substring (out, 0, size out - 4) ^ ".nat"
 
+  fun readFile (path : string) : Word8Vector.vector =
+    let val ins = BinIO.openIn path
+    in BinIO.inputAll ins before BinIO.closeIn ins end
+
+  (* The runtime an executable is linked with (Makefile, native-runtime):
+     --runtime's directory, else the build directory beside the library's
+     (LIB/../build, as in the tree), whose native-link.txt says what to link
+     (scripts/native-link.sh): the dynamic loader, the directories -lNAME
+     is looked for in and the inputs in order, @PROGRAM@ the program's
+     object and @RUNTIME@ the directory. *)
+  fun runtimeDir () : string =
+    case !CompilerSettings.runtimeDir of
+      SOME d => d
+    | NONE =>
+        case !CompilerSettings.libDir of
+          SOME lib => OS.Path.mkCanonical (OS.Path.concat (lib, OS.Path.concat (OS.Path.parentArc, "build")))
+        | NONE => "build"
+
+  val programInput = "@PROGRAM@"
+
+  fun linkPlan (dir : string) =
+    let
+      val file = OS.Path.concat (dir, "native-link.txt")
+      val text = Byte.bytesToString (readFile file)
+                 handle IO.Io _ => raise Fail ("no runtime for native executables in " ^ dir
+                                               ^ " (make native-runtime, or name one with --runtime)")
+      fun subst w = if String.isPrefix "@RUNTIME@" w then dir ^ String.extract (w, 9, NONE) else w
+      fun line (l, (interp, dirs, inputs)) =
+        case String.tokens Char.isSpace l of
+          ["interp", p] => (SOME p, dirs, inputs)
+        | ["dir", d] => (interp, d :: dirs, inputs)
+        | ["input", i] => (interp, dirs, subst i :: inputs)
+        | [] => (interp, dirs, inputs)
+        | w :: _ => if String.isPrefix "#" w then (interp, dirs, inputs)
+                    else raise Fail (file ^ ": a line not understood: " ^ l)
+      val (interp, dirs, inputs) = List.foldl line (NONE, [], []) (String.fields (fn c => c = #"\n") text)
+    in
+      case interp of
+        NONE => raise Fail (file ^ ": no dynamic loader (interp)")
+      | SOME i => {interp = i, libDirs = List.rev dirs, inputs = List.rev inputs}
+    end
+
+  (* The file may be run by whom it may be read by, as a linker makes one:
+     it was made as any other, less what the umask takes away. *)
+  fun runnable (path : string) : unit =
+    let
+      val mode = Posix.FileSys.ST.mode (Posix.FileSys.stat path)
+      (* a flag of one bit: anySet says what allSet does, whose arguments
+         MLton takes the other way round (tests/basis/deviations.txt) *)
+      fun run (r, x) = if Posix.FileSys.S.anySet (r, mode) then SOME x else NONE
+    in
+      Posix.FileSys.chmod (path, Posix.FileSys.S.flags (mode :: List.mapPartial run
+        [(Posix.FileSys.S.irusr, Posix.FileSys.S.ixusr), (Posix.FileSys.S.irgrp, Posix.FileSys.S.ixgrp),
+         (Posix.FileSys.S.iroth, Posix.FileSys.S.ixoth)]))
+    end
+
+  (* the executable of the program in out, written over it: its object
+     (NativeObject) linked with the runtime by lib/link; no assembler,
+     linker or C compiler is run *)
+  fun writeExecutable (out : string, n : native) : unit =
+    let
+      (* RUNE_NATIVE_STATS: each step's instructions, where the runtime
+         counts them, and its time *)
+      val stats = statsLevel () >= 1
+      fun step (what, th) =
+        if not stats then th ()
+        else
+          let
+            val i0 = !Pass.instructions ()
+            val t0 = Time.now ()
+            val r = th ()
+            val i = !Pass.instructions () - i0
+            val ms = Time.toMilliseconds (Time.- (Time.now (), t0))
+          in
+            TextIO.output (TextIO.stdErr, "native: executable: " ^ what ^ " " ^ LargeInt.toString ms ^ " ms"
+                                          ^ (if i0 >= 0 then ", " ^ Int.toString i ^ " instructions" else "") ^ "\n");
+            r
+          end
+      val program = readFile out
+      val obj = step ("object", fn () =>
+                  NativeObject.object {image = #image n, slotBase = #slotBase n, slotRefs = #slotRefs n, program = program})
+      val {interp, libDirs, inputs} = linkPlan (runtimeDir ())
+      fun read p = if p = programInput then obj else readFile p
+      fun exists p = p = programInput orelse OS.FileSys.access (p, [OS.FileSys.A_READ])
+      val (exe, ls) = step ("link", fn () =>
+                        ElfLink.link {inputs = inputs, libDirs = libDirs, interp = interp, entry = "_start",
+                                      read = read, exists = exists}
+                        handle ElfLink.Error why => raise Fail ("linking the executable: " ^ why))
+      val () = step ("write", fn () =>
+                 let val os = BinIO.openOut out
+                 in BinIO.output (os, exe); BinIO.closeOut os end)
+      val () = if stats then
+                 TextIO.output (TextIO.stdErr, "native: executable: " ^ Int.toString (Word8Vector.length obj) ^ " bytes of object, "
+                                               ^ Int.toString (#outputBytes ls) ^ " bytes, " ^ Int.toString (#objects ls)
+                                               ^ " objects (" ^ Int.toString (#members ls) ^ " members), "
+                                               ^ Int.toString (#sharedObjects ls) ^ " shared objects, "
+                                               ^ Int.toString (#copies ls) ^ " copies\n")
+               else ()
+    in
+      runnable out
+    end
+
+  (* An executable where the program's file is not P.rbc (rune --native -o
+     PROG), else P.nat beside it. Where no executable can be made, the
+     program's file is taken away and Fail says why. *)
   fun write (out : string) : unit =
+    let
+      fun refuse e = ((OS.FileSys.remove out handle OS.SysErr _ => ()); raise e)
+    in
     case !pending of
-      NONE => ()
-    | SOME (i : NativeImage.image) =>
-        let
-          val () = pending := NONE
-          val ins = BinIO.openIn out
-          val bytes = BinIO.inputAll ins before BinIO.closeIn ins
-          val i' = {layoutKey = #layoutKey i, programHash = NativeImage.hash bytes, programSize = Word8Vector.length bytes,
-                    nprog = #nprog i, funcs = #funcs i, code = #code i, helpers = #helpers i, reals = #reals i,
-                    flags = #flags i}
-          val os = BinIO.openOut (nativePath out)
-        in BinIO.output (os, NativeImage.encode i'); BinIO.closeOut os end
+      NONE => if String.isSuffix ".rbc" out then ()
+              else refuse (Fail "--native: no native code was made of the program (not one whole), so no executable")
+    | SOME (n : native) =>
+        let val () = pending := NONE
+        in
+          if not (String.isSuffix ".rbc" out) then writeExecutable (out, n) handle e => refuse e
+          else
+            let
+              val i = #image n
+              val bytes = readFile out
+              val i' = {layoutKey = #layoutKey i, programHash = NativeImage.hash bytes, programSize = Word8Vector.length bytes,
+                        nprog = #nprog i, funcs = #funcs i, code = #code i, helpers = #helpers i, reals = #reals i,
+                        flags = #flags i}
+              val os = BinIO.openOut (nativePath out)
+            in BinIO.output (os, NativeImage.encode i'); BinIO.closeOut os end
+        end
+    end
 
   val () = MidPipeline.nativeHook := make
   val () = MidPipeline.nativeWrite := write
