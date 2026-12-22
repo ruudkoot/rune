@@ -93,23 +93,33 @@ struct
     end
   (* what nat_h_poll (aot.c) said: 2 on, 1 the interpreter, else a
      handler's code -- those two in a block the function's polls share *)
+  fun pollGone (env as Env e, fsz) =
+    #shared e ("poll " ^ Int.toString fsz, fn () =>
+      let val ins = #ins e val hand = #lab e ()
+      in
+        ins (X.Alu (X.CMP, X.Q, imm 1, X.R rax));
+        #jcc e (X.NotEqual, hand);
+        if fsz > 0 then ins (X.Alu (X.ADD, X.Q, imm fsz, X.R T.rsp)) else ();
+        ins (X.Jmp (X.Ind (#helperOp e "leave")));
+        #bind e hand;
+        toHandler (env, fsz)
+      end)
   fun afterPoll (env as Env e, fsz) =
-    let
-      val ins = #ins e
-      val gone = #shared e ("poll " ^ Int.toString fsz, fn () =>
-                   let val hand = #lab e ()
-                   in
-                     ins (X.Alu (X.CMP, X.Q, imm 1, X.R rax));
-                     #jcc e (X.NotEqual, hand);
-                     if fsz > 0 then ins (X.Alu (X.ADD, X.Q, imm fsz, X.R T.rsp)) else ();
-                     ins (X.Jmp (X.Ind (#helperOp e "leave")));
-                     #bind e hand;
-                     toHandler (env, fsz)
-                   end)
-    in
-      ins (X.Alu (X.CMP, X.Q, imm 2, X.R rax));
-      #jcc e (X.NotEqual, gone)
-    end
+    let val gone = pollGone (env, fsz)
+    in #ins e (X.Alu (X.CMP, X.Q, imm 2, X.R rax)); #jcc e (X.NotEqual, gone) end
+  (* the same of twice what it said, with the word's lowest bit besides,
+     which nat_h_applyp gives in place of its answer *)
+  fun pollGoneTwice (env as Env e, fsz) =
+    #shared e ("poll twice " ^ Int.toString fsz, fn () =>
+      let val gone = pollGone (env, fsz)
+      in #ins e (X.Shift (X.SHR, X.Q, X.Count 1, X.R rax)); #jmp e gone end)
+  (* a room check's slow path where a frame is made for the VM's protocol:
+     the room claimed up to the address in register at, then the call's
+     poll (nat_h_growp, aot.c); the code goes on past the check, the
+     registers live across it and also's kept *)
+  fun claimRoom (env as Env e, at, also) =
+    #safe e {pre = fn _ => movRR (#ins e, at, rsi), pushed = 0, helper = "growp", sync = true, also = also,
+             post = fn fsz => afterPoll (env, fsz)}
 
   fun selectFunc (info : progInfo, f : L.func)
       : {items : item vector, positions : L.pos option vector, handlers : int list, nblocks : int} =
@@ -1254,18 +1264,15 @@ struct
               else if not (null extras) then unsup "a call by the VM's protocol of a function whose results go in registers"
               else
                 let
-                  val top = #lab e ()
-                  val grow = #slow e (fn () =>
-                               (#safe e {pre = fn _ => movRR (ins, r11, rsi), pushed = 0, helper = "grow", sync = true,
-                                         also = fvs args, post = fn _ => ()};
-                                #jmp e top))
+                  val back = #lab e ()
+                  val grow = #slow e (fn () => (claimRoom (env, r11, fvs args); #jmp e back))
                 in
-                  #bind e top;
                   ins (X.Mov (X.Q, vmf NL.VM_JIT_CALLS, X.R rax));
                   ins (X.Mov (X.Q, mb (rax, 16 * g + 8), X.R r11));
                   ins (X.Lea (X.Q, X.Base {base = SOME BASE, index = SOME (r11, vsize), disp = int (cb - vsize * NL.ROOM_SLACK)}, r11));
                   ins (X.Alu (X.CMP, X.Q, vmf NL.VM_STACK_ROOM, X.R r11));
                   #jcc e (X.Above, grow);
+                  #bind e back;
                   argsToSlots (env, args, cb);
                   fillUnit (env, cb, n, SOME g, r11);
                   ins (X.Mov (X.Q, imm 1, mb (BASE, cb - 2 * vsize)));
@@ -1301,12 +1308,13 @@ struct
             let
               val ins = #ins e val fr = #frame e val cb = if tail then 0 else vsize * (fr + header)
               val cbG = vsize * (fr + header)
-              val land = #lab e () val top = #lab e () val afterLand = #lab e () val papv = #lab e ()
+              val land = #lab e () val back = #lab e () val afterLand = #lab e () val papv = #lab e ()
               val tr = #d e t val cr = #r e fv
               (* the general path (a partial application, a closure of another
                  arity): the closure and the arguments above the frame, where a
                  call's callee has its frame, and nat_h_apply to sort them out;
-                 it gives the function's word to enter by, or 0 with a partial
+                 it polls first, as a call's room check does (nat_h_applyp), then
+                 gives the function's word to enter by, odd, or 0 with a partial
                  application made where the first argument was. In a tail call
                  it moves the callee's frame down onto this one, its return word
                  kept, once it has allocated what it allocates: a loop through it
@@ -1318,8 +1326,14 @@ struct
                      #safe e {pre = fn k => (if k > 0 then raise Unsupported "a register kept across a call's general path" else ();
                                              ins (X.Mov (X.L, imm (cbG div vsize), X.R rsi));
                                              ins (X.Mov (X.L, imm (2 * n + (if tail then 1 else 0)), X.R rdx))),
-                              pushed = 0, helper = "apply", sync = true, also = [], post = fn _ => ()};
-                     ins (X.Test (X.Q, X.R rax, X.R rax)); #jcc e (X.Equal, papv);
+                              pushed = 0, helper = "applyp", sync = true, also = [],
+                              post = fn fsz =>
+                                let val gone = pollGoneTwice (env, fsz)
+                                in
+                                  if fsz > 0 then raise Unsupported "a real kept across a call's general path" else ();
+                                  ins (X.Test (X.Q, X.R rax, X.R rax)); #jcc e (X.Equal, papv);
+                                  ins (X.Test (X.B, imm 1, X.R rax)); #jcc e (X.Equal, gone)
+                                end};
                      movRR (ins, rax, r11);
                      if tail then ()
                      else (ins (X.Lea (X.Q, X.Rip (X.Lab {label = land, add = 0}), tr));
@@ -1331,14 +1345,18 @@ struct
                      #bind e papv;
                      ins (X.Mov (X.Q, mb (BASE, cbG), X.R rax));
                      if tail then ins (X.Jmp (X.Ind (mb (BASE, ~vsize)))) else #jmp e afterLand))
+              (* the function's word into r11: field 0, where n is not 1 made of CLOSURE_NARY's *)
+              fun field0 () = ins (X.Mov (X.Q, mb (cr, NL.OBJ_FIELDS), X.R r11))
+              fun ofNary () = (ins (X.Shift (X.SAR, X.Q, X.Count 1, X.R r11));
+                               ins (X.Un (X.NEG, X.Q, X.R r11));
+                               ins (X.Alu (X.ADD, X.Q, imm NL.CLOSURE_NARY0, X.R r11)))
               val grow = #slow e (fn () =>
-                           (#safe e {pre = fn _ => movRR (ins, tr, rsi), pushed = 0, helper = "grow", sync = true,
-                                     also = fv :: fvs args, post = fn _ => ()};
-                            #jmp e top))
+                           (claimRoom (env, tr, fv :: fvs args);
+                            field0 (); if n = 1 then () else (ofNary (); retag (ins, r11, r11));
+                            #jmp e back))
             in
-              #bind e top;
               if n = 1 then
-                (ins (X.Mov (X.Q, mb (cr, NL.OBJ_FIELDS), X.R r11));
+                (field0 ();
                  ins (X.Mov (X.L, vmf NL.VM_NFUNCS, X.R rax));
                  retag (ins, rax, rax);
                  ins (X.Alu (X.CMP, X.Q, X.R rax, X.R r11));
@@ -1346,12 +1364,10 @@ struct
               else
                 (ins (X.Alu (X.CMP, X.W, imm n, mb (cr, NL.OBJ_CONTAG)));
                  #jcc e (X.NotEqual, bad);
-                 ins (X.Mov (X.Q, mb (cr, NL.OBJ_FIELDS), X.R r11));
+                 field0 ();
                  ins (X.Alu (X.CMP, X.Q, imm (2 * NL.CLOSURE_NARY0 + 1), X.R r11));
                  #jcc e (X.Greater, bad);
-                 ins (X.Shift (X.SAR, X.Q, X.Count 1, X.R r11));
-                 ins (X.Un (X.NEG, X.Q, X.R r11));
-                 ins (X.Alu (X.ADD, X.Q, imm NL.CLOSURE_NARY0, X.R r11));
+                 ofNary ();
                  ins (X.Mov (X.L, vmf NL.VM_NFUNCS, X.R rax));
                  ins (X.Alu (X.CMP, X.Q, X.R rax, X.R r11));
                  #jcc e (X.AboveEq, bad);
@@ -1361,6 +1377,7 @@ struct
               ins (X.Lea (X.Q, X.Base {base = SOME BASE, index = SOME (tr, vsize), disp = int (cb - vsize * NL.ROOM_SLACK)}, tr));
               ins (X.Alu (X.CMP, X.Q, vmf NL.VM_STACK_ROOM, X.R tr));
               #jcc e (X.Above, grow);
+              #bind e back;
               argsToSlots (env, args, cb);
               ins (X.Mov (X.Q, X.R cr, mb (BASE, cb - 2 * vsize)));
               movRR (ins, r11, rax); ins (X.Shift (X.SHR, X.Q, X.Count 1, X.R rax));
@@ -1565,18 +1582,15 @@ struct
                else if #resultRegs info g > 0 then unsup "a tail call by the VM's protocol of a function whose results go in registers"
                else
                  let
-                   val top = #lab e ()
-                   val grow = #slow e (fn () =>
-                                (#safe e {pre = fn _ => movRR (ins, r11, rsi), pushed = 0, helper = "grow", sync = true,
-                                          also = fvs args, post = fn _ => ()};
-                                 #jmp e top))
+                   val back = #lab e ()
+                   val grow = #slow e (fn () => (claimRoom (env, r11, fvs args); #jmp e back))
                  in
-                   #bind e top;
                    ins (X.Mov (X.Q, vmf NL.VM_JIT_CALLS, X.R rax));
                    ins (X.Mov (X.Q, mb (rax, 16 * g + 8), X.R r11));
                    ins (X.Lea (X.Q, X.Base {base = SOME BASE, index = SOME (r11, vsize), disp = int (~vsize * NL.ROOM_SLACK)}, r11));
                    ins (X.Alu (X.CMP, X.Q, vmf NL.VM_STACK_ROOM, X.R r11));
                    #jcc e (X.Above, grow);
+                   #bind e back;
                    argsToSlots (env, args, 0);
                    fillUnit (env, 0, n, SOME g, r11);
                    ins (X.Mov (X.Q, imm 1, mb (BASE, ~2 * vsize)));
@@ -1755,39 +1769,29 @@ struct
             val regs = if inRegs then List.take (argRegs, n) else []
             val back = #lab e ()
             val grow = #slow e (fn () =>
-                         let val ok = #lab e ()
-                         in
-                           ignore (List.foldl (fn (r, k) => (ins (X.Mov (X.Q, X.R r, slotOp k)); k + 1)) 0 regs);
-                           (* the room claimed: the base itself where the check compares the base *)
-                           ins (X.Lea (X.Q, memb (BASE, vsize * Int.max (0, #need e - NL.ROOM_SLACK)), rsi));
-                           #sync e n;
-                           ins (X.Mov (X.Q, X.R VMR, X.R rdi));
-                           ins (X.Call (X.Ind (#helperOp e "grow")));
-                           (* a call's poll: the room's limit is what the interrupt sets (D30 A) *)
-                           ins (X.Alu (X.CMP, X.L, imm 0, vmf NL.VM_INTERRUPT));
-                           #jcc e (X.Equal, ok);
-                           ins (X.Mov (X.L, imm 1, X.R rsi));
-                           ins (X.Mov (X.Q, X.R VMR, X.R rdi));
-                           ins (X.Call (X.Ind (#helperOp e "poll")));
-                           #reload e ();
-                           afterPoll (env, 0);
-                           #bind e ok;
-                           #reload e ();
-                           ignore (List.foldl (fn (r, k) => (ins (X.Mov (X.Q, slotOp k, X.R r)); k + 1)) 0 regs);
-                           #jmp e back
-                         end)
+                         (ignore (List.foldl (fn (r, k) => (ins (X.Mov (X.Q, X.R r, slotOp k)); k + 1)) 0 regs);
+                          (* the room claimed: the base itself where the check compares the base; and a call's
+                             poll: the room's limit is what the interrupt sets (D30 A) *)
+                          ins (X.Lea (X.Q, memb (BASE, vsize * Int.max (0, #need e - NL.ROOM_SLACK)), rsi));
+                          #sync e n;
+                          ins (X.Mov (X.Q, X.R VMR, X.R rdi));
+                          ins (X.Call (X.Ind (#helperOp e "growp")));
+                          #reload e ();
+                          afterPoll (env, 0);
+                          ignore (List.foldl (fn (r, k) => (ins (X.Mov (X.Q, slotOp k, X.R r)); k + 1)) 0 regs);
+                          #jmp e back))
           in
             (* the VM's entry, then the native one (of up to six parameters:
                more come in the frame's slots) *)
             ignore (List.foldl (fn (r, k) => (ins (X.Mov (X.Q, slotOp k, X.R r)); k + 1)) 0 regs);
             if inRegs then #bind e ~2 else ();
-            #bind e back;
             (* the frame's base against the room's limit, where the frame wants
                no more than the slack *)
             if #need e <= NL.ROOM_SLACK then ins (X.Alu (X.CMP, X.Q, vmf NL.VM_STACK_ROOM, X.R BASE))
             else (ins (X.Lea (X.Q, memb (BASE, vsize * (#need e - NL.ROOM_SLACK)), r11));
                   ins (X.Alu (X.CMP, X.Q, vmf NL.VM_STACK_ROOM, X.R r11)));
             #jcc e (X.Above, grow);
+            #bind e back;
             if inRegs then parMoves (ListPair.zip (List.map (#d e) entryGs, regs), fn (s, d) => movRR (ins, s, d), rax)
             else ()
           end))

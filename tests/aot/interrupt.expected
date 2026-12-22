@@ -1,3 +1,5 @@
 caught: true
 interrupted
 interrupted in the loop
+interrupted in the loop that calls a closure
+interrupted in the loop of tail calls

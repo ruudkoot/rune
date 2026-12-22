@@ -124,6 +124,7 @@ static size_t stack_capacity(VM *vm, size_t cap, size_t first, size_t need, size
     return ncap;
 }
 
+static void clean_written(VM *vm);
 void vm_grow_stack(VM *vm, size_t need) {
     if (need <= vm->stack_cap) return;
     size_t ncap = stack_capacity(vm, vm->stack_cap, 1024, need, sizeof(Value));
@@ -131,7 +132,7 @@ void vm_grow_stack(VM *vm, size_t need) {
     if (!ns) { fprintf(stderr, "runevm: out of memory (stack)\n"); exit(2); }
     vm->stack = ns;
     vm->stack_cap = ncap;
-    if (vm->stack_room) vm->stack_room = vm_room(vm, vm->stack_clean);   /* where the clean part ends now */
+    if (vm->stack_room) { vm->stack_room = vm_room(vm, vm->stack_clean); clean_written(vm); }   /* where the clean part ends now */
 }
 
 void vm_grow_frames(VM *vm) {
@@ -235,7 +236,7 @@ static void stack_give_back(VM *vm) {
         || values * sizeof(Value) + frames * sizeof(Frame) + handlers * sizeof(Handler) > limit) return;
     vm->stack = stack_shrunk(vm->stack, &vm->stack_cap, values, 1024, sizeof(Value));
     if (vm->stack_clean > vm->stack_cap) vm->stack_clean = vm->stack_cap;
-    if (vm->stack_room) vm->stack_room = vm_room(vm, vm->stack_clean);   /* the stack may have moved */
+    if (vm->stack_room) { vm->stack_room = vm_room(vm, vm->stack_clean); clean_written(vm); }   /* the stack may have moved */
     if (vm->frames_cap) vm->frames = stack_shrunk(vm->frames, &vm->frames_cap, frames, 256, sizeof(Frame));
     if (vm->handlers_cap) vm->handlers = stack_shrunk(vm->handlers, &vm->handlers_cap, handlers, 64, sizeof(Handler));
     vm->stack_lent = stack_bytes(vm) > limit;   /* (an array realloc would not shrink) */

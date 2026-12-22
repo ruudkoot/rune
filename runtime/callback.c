@@ -53,6 +53,7 @@ int vm_callback_apply(VM *vm, size_t handle, const char *input, size_t length,
     vm->callback_scope = scope.parent;
     vm->callback_depth--;
     vm->interrupt_mask--;
+    if (vm->interrupt) vm_poll_soon(vm);   /* one that waited for the mask: the calls' polls see it */
     vm->top_live = old_live;
     vm_safepoints_restore(vm, &saved);
     return ok ? 0 : -1;

@@ -1082,10 +1082,14 @@ fork) is refused, `EBUSY` (`runtime/image.c`).
   (`tests/aot/tail.sml`).
 * **Polls** (D30 A): at a jump back -- a branch's to an earlier block
   too -- and a self tail call a test of `VM.interrupt`; at a call's entry
-  the room check, whose limit an interrupt sets to 0. A poll that finds the flag set calls `nat_h_poll`,
-  which raises the interrupt as `vm_interrupt` does (a limit the program
-  catches first, at an entry), into the handler's native code or the
-  interpreter (`tests/aot/interrupt.sml`).
+  the room check, whose limit an interrupt sets to 0, or the check before
+  the call where the VM's protocol makes the callee's frame. Its slow path
+  claims the room and polls (`nat_h_growp`; `nat_h_applyp` before the
+  general path of a call), and the code goes on past the check: the room's
+  limit stays 0 while an interrupt waits that the poll leaves. A poll that
+  finds the flag set calls `nat_h_poll`, which raises the interrupt as
+  `vm_interrupt` does (a limit the program catches first, at a call), into
+  the handler's native code or the interpreter (`tests/aot/interrupt.sml`).
 * **Raises** are tier 2's in line where the handler has native code,
   `jit_h_raise` where it has not; a handler is pushed in line, with its
   block's address, or by `jit_h_push_handler` where the array is full,
