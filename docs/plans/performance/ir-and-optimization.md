@@ -73,29 +73,30 @@ moved while it was written (libraries, PR #106; rlisp, PR #107, `fa612dab0e`); n
 Decided by the owner on 2026-12-20: every decision as recommended (D36 by the answer of 2026-12-18, R1), with four
 rulings of that day: the levels' rules and budgets (D23, R38), `Runtime.same` (R39), the compilers that must build Rune
 (R40) and a 31-bit `int` (R41) (*Decisions*). The implementation began on 2026-12-20 on this branch, each milestone an
-agent's branch merged after `make check`; during it the owner reused `lib/binfmt` for the object formats (R42). Each
-finished milestone ends with a **Done** paragraph: what landed, the variants picked, what was not met.
+agent's branch merged after `make check`; during it the owner reused `lib/binfmt` for the object formats (R42) and ruled
+on the levels, the nursery and the native compile budget (R43 to R51, Appendix C). Each finished milestone ends with
+a **Done** paragraph: what landed, the variants picked, what was not met.
 
 | Milestone | Decisions | State |
 |---|---|---|
-| M1. The census's fixes | D12, D15, D21 | done 2026-12-21; psdes-random's pair open |
-| M2. The levels | D23, D12, D7 | under way |
-| M3. Calls made known | D2, D13 | not started |
-| M4. Effects and redundancy | D5, D10, D21, D3 | not started |
+| M1. The census's fixes | D12, D15, D21 | done 2026-12-21 |
+| M2. The levels | D23, D12, D7 | done 2026-12-21; -O3 to be tuned |
+| M3. Calls made known | D2, D13 | done 2026-12-21 |
+| M4. Effects and redundancy | D5, D10, D21, D3 | under way |
 | M5. Loop facts | D3, D11 | not started |
 | M6. Basis rules | D19, D5 | not started |
 | M7. Handlers | D6 | done 2026-12-21 |
-| M8. Representation | D16, D4 | not started |
+| M8. Representation | D16, D4 | done 2026-12-22; two follow-ups under way |
 | M9. Whole programs and units | D8 | not started |
-| M10. Outside the IR | D40 | done 2026-12-21 |
+| M10. Outside the IR | D40 | done 2026-12-21; the nursery mended 2026-12-22 |
 | M11. rhc | D7, D20 | done 2026-12-21 |
 | M12. The toolchain libraries | D32 | done 2026-12-21 (R42) |
-| M13. The native slice made a back end | D24-D27, D29-D31, D35 | under way |
-| M14. The x86-64 back end | D24-D31 | not started |
-| M15. Native executables | D32, D24, D34 | not started |
+| M13. The native slice made a back end | D24-D27, D29-D31, D35 | done 2026-12-21 |
+| M14. The x86-64 back end | D24-D31 | done 2026-12-21 |
+| M15. Native executables | D32, D24, D34 | under way |
 | M16. A runtime built for Rune's linker | D32 | not started |
 | M17. Debug and unwind information | D33 | not started |
-| M18. Native tuning | D27, D28, D29, D30, D3, D23 | not started |
+| M18. Native tuning | D27, D28, D29, D30, D3, D23 | under way |
 | M19. runeopt retired | D34 | not started |
 | M20. Windows x64, PE/COFF | D36, D32, D33 | not started |
 | M21. AArch64 | D36, D26, D35 | not started |
@@ -10940,6 +10941,12 @@ times -O1's compile time and 2 times its code, -O3 up to 16 and 4 times; and pas
 the budgets this roadmap recommended (-O1 within 1.6 times -O0's compile and 1.15 times its code, -O2 within 1.25
 and 1.2 times -O1's, -O3 within 3 and 2 times, and no program slower by over 1%); the table below is the owner's.
 
+**Read further (the owner, 2026-12-21 and 2026-12-22):** "as a set" means first the set of optimisations: a pass is
+judged by what it adds to its level's, which together should gain almost everywhere; the set of all programs is the
+second reading (R47). Programs whose run is mostly the JIT compiling decide neither a size nor a level (R46). -O3's
+inline size is the one at which it gains over -O2, or -O2's (R43). `reworkers` stays at -O2 (R48), and so does
+`resimplify` (R49).
+
 **The rules and budgets** (the owner's, R38), each judged on tier 2 where the count and tier 2 disagree (R22). Yield is
 run instructions saved on the bootstrap per compile instruction added (1 / break-even):
 
@@ -11008,7 +11015,8 @@ Lands in M2.
 - **C. Medium: ahead-of-time compilation of register bytecode** (tier 2 run before the program instead of during it, or
   runeopt's model on the register VM).
 
-**Decided (the owner, 2026-12-20):** A, as recommended.
+**Decided (the owner, 2026-12-20):** A, as recommended. On the compiler MLton builds, the budget of 8,700 VM
+instructions per Low operation is 39,030 machine instructions (the owner, 2026-12-22, R51).
 
 C or LLVM output is excluded by the brief.
 
@@ -11675,6 +11683,10 @@ front end. Which does this roadmap take, and which does it hand on?
 
 **Decided (the owner, 2026-12-20):** B, as recommended.
 
+**Amended (the owner, 2026-12-22, R50):** beside the nursery's 4 MiB, the throughput collector keeps two rules: the heap
+is at least what lives plus twice the nursery's minimum, and a full nursery is collected in full where the last minor
+collection promoted more than the last full one left live. `--gc low-pause` keeps its 1 MiB.
+
 The items, ranked by what three experiments measured [counted unless marked]:
 
 | Item | Where measured | What it costs | B takes it? |
@@ -11811,7 +11823,7 @@ M12-M15 (the brief's third deliverable), M22.
   at tier 2: -15.55% in sum, -2.71% in geometric mean (-1.62% without psdes-random); smith-normal-form +0.22% and
   mlyacc +0.09% lose. The bootstrap's compile costs 4.31% more at tier 2 (the passes +5.70%, the compiler's better
   code -1.31%). **Not met:** psdes-random's pair is still allocated: once its round function is inlined the pair is the
-  loop's carried tuple, which only flattening loop-carried tuples removes (open; M8 or a follow-on).
+  loop's carried tuple, which only flattening loop-carried tuples removes (M8's `reworkers` removes it at -O2).
 
 ### M2. The levels (D23 B, D12 B, D7; size, about 300 lines [estimate]; after M1)
 
@@ -11851,6 +11863,20 @@ M12-M15 (the brief's third deliverable), M22.
 * **Touches:** `lib/compiler/settings.sml`, `lib/compiler/core/simplify.sml`, `lib/compiler/util/pass.sml`,
   `lib/compiler/driver/midpipeline.sml`, `lib/compiler/backend/results.sml`, `src/rhc/simplify.sml`, `docs/ir.md`,
   `Makefile` (`check-levels`), `tests/perf/*.budget`.
+* **Done** (2026-12-21, `ioi-m2` 8f7cd36f7d): the limits of Simplify are parameters of the level, each with a flag. -O0
+  runs `trees` and `shake`; -O1 `equality` and two rounds at 12 nodes, without `once` and `results`; -O2 those two, a
+  third round and 16 nodes. -O3 and -O4 are -O2 for now (R43): no inline size from 18 to 48 gained over it on MLton's
+  programs, `tests/perf` and the compiler at once. No second Simplify at -O1 (R49). rhc's -O1 runs `core-simplify` and
+  `core-specialise`, and its units link runs them too, so that the link makes the whole compile's bytes.
+  - **Equality** (R44): the functions made for a type that recurses have a budget of 2^20 steps, past which `=` is the
+    runtime's walk with its limits and interrupts; no cost at tier 2 (the MLton set 1.0002).
+  - **The sizes measured again** with M3's passes, judged as R47 says, the programs that are mostly the JIT compiling
+    apart (R46): -O1 stays at 12, -O2 at 16. -O2 against -O1 at tier 2: the MLton set 0.963, `tests/perf` 0.959;
+    knuth-bendix and tensor lose 2.5% and 3.8% (gains since M8).
+  - **Not met:** -O0 compiles ten MLton programs dearer than -O1 (1.7% at most). The compiler loses by -O2: compiled at
+    it, it runs 7.1% more instructions than at -O1, a loss M2 traced to the collector marking what inlining keeps live.
+    With an inline size of 18, hamlet's compile takes 8.1 times its compile at 16 (`resimplify` and register
+    allocation): for whoever tunes -O3.
 
 ### M3. Calls made known (D2 A, D13; size, about 700 lines [estimate]; after M2)
 
@@ -11886,6 +11912,15 @@ M12-M15 (the brief's third deliverable), M22.
   - MidLint at level 2 on every copy; the bootstrap's fixpoint.
 * **Touches:** `lib/compiler/core/mono.sml` (new), `simplify.sml`, `lib/compiler/driver/midpipeline.sml`,
   `lib/compiler/mid.build`, `lib/compiler/settings.sml`, `tests/ir`.
+* **Done** (2026-12-21, `ioi-m3` 3e12f86d74): `mono` (E8's `eqho`: copies at the closed types of an equality or a
+  function parameter, at most 150% of a definition's uses, `--copy-budget`) and `fspec` at -O1; `valfun` and one more
+  run of Simplify, `resimplify`, at -O2, each placed by R38's rule. `fspec` makes no copy that its own chain of copies
+  holds at other types, without which polymorphic mutual recursion was copied for ever.
+  - At tier 2 the MLton set runs 3.98% fewer instructions at -O1 (compile +0.66%, code +3.05%) and 3.49% fewer at -O2
+    (+2.91%, +4.23%); the compiler's compile of itself costs 1.039 and 1.134 times as much, its run falls 0.6%.
+  - Against the pin's -O2: zebra -44.4% (-39.0% at -O1), life -66.0% (-57.5%), md5 -40.2% at both.
+  - **Not met:** zebra at -O1, by 2.9 points of E8's figure. pidigits (+5.5%) and tensor (+1.7%) lose at -O2, by
+    `fspec`, in short runs.
 
 ### M4. Effects and redundancy (D5 A, D10 B, D21 B, D3 A; size, about 1,800 lines [estimate]; after M3)
 
@@ -12028,6 +12063,18 @@ M12-M15 (the brief's third deliverable), M22.
   - MidLint level 2 clean on the bootstrap; the changes are whole-program only, so units' output is unchanged.
 * **Touches:** `lib/compiler/util/inttable.sml`, `lib/compiler/backend/results.sml`, `lib/compiler/backend/lower.sml`;
   for `flat`, `lib/compiler/core/workers.sml` and `lib/compiler/driver/midpipeline.sml`; `tests/ir`.
+* **Done** (2026-12-22, `ioi-m8` 80dba09e38): `StampTable`'s buckets (the pin's `IntTable`) are one object an entry (the
+  bootstrap -1.75% at tier 2); NEST with its guard and UQ with REBUILD, at -O2 with `results`, both thresholds kept at a
+  quarter; and the variant `flat` as the pass `reworkers` (Workers again after the second Lift, at most 16 parameters),
+  at -O2 (R48).
+  - NEST takes 36.72% of `wc-input1`'s bytes, and no MLton program allocates or counts more.
+  - `reworkers` takes the MLton set 1.33% further down at tier 2 (compile +1.22%, code +0.67%): knuth-bendix -32.8%,
+    tensor -12.4%. nucleic +20.1%, raytrace +7.7%, barnes-hut +5.6%, vliw +2.2% and mlyacc +1.1% lose, not by the JIT's
+    64 registers; the cause is looked for. The bootstrap at -O2: +0.87%. It removes psdes-random's pair, M1's open item.
+  - -O2 against -O1 on the MLton set is 5.84% fewer instructions at tier 2 with it, 4.57% without.
+  - **Not met:** UQ with REBUILD saves 0.50% of the bootstrap's bytes for E11's 2.72%: at -O2 the function that gained,
+    `StampTable.find`, is inlined. The tuple in a tuple of fxp's `getByte` is not built: nested alone, its allocation
+    moves to the caller.
 
 ### M9. Whole programs and units (D8 A; size, about 500 lines [estimate]; after M3, M4)
 
@@ -12101,6 +12148,12 @@ M12-M15 (the brief's third deliverable), M22.
   fraction of the heap lost on small heaps and on large ones); `--gc low-pause` keeps its fixed 1 MiB. PackWord's words
   are three primitives; `Vector.tabulate` freezes its array in place (its closure call per element stays: D13, D14). The
   MLton set and `tests/perf` at tier 2: -8.5% in sum, -3.1% in geometric mean; the bootstrap -1.5%.
+* **The nursery mended** (2026-12-22, `ioi-m10` 124e9b8e35, R50): the heap's size counts its nursery and grew only to
+  twice what lives, so 4 MiB never fitted the starting heap of 4 MiB and most of the MLton set made full collections
+  alone (model-elimination 11,233 of them, half its run again). Now the heap is at least what lives plus twice the
+  nursery's minimum, and a full nursery is collected in full where the last minor collection promoted more than the last
+  full one left live. At tier 2 against 4 MiB without the rules: the MLton set 0.946, nofib 0.977, the bootstrap 1.000;
+  against 1 MiB: 0.969, 0.869 and 1.015. No program of either set loses 1% against 1 MiB.
 
 ### M11. rhc (D7 A, D20 A; size, about 2,200 lines changed [estimate]; after none)
 
@@ -12233,6 +12286,12 @@ M12-M15 (the brief's third deliverable), M22.
 * **Touches:** `lib/native` (new), `lib/compiler/driver/midpipeline.sml` (the hook), `runtime/register/jit/aot.c` (new),
   `runtime/register/jit/templates.c` (the SML-item backend), `runtime/register/jit.c`, `runtime/register/live.c`,
   `runtime/gc/`, `Makefile`, `tests/runner`.
+* **Done** (2026-12-21, `ioi-m13` 7b2dd53802): `lib/native` with its target, selection, linear scan and emission behind
+  a hook after `Regs`; `--native` writes P.nat beside P.rbc, which `aot.c` loads. The runtime's sequences are generated
+  from `masm.c` into SML (`asm_sml.c`). E13's seventeen programs are within 5% of its figures or better, but checksum
+  (0.828 of tier 2's for 0.642), where tier 2 had become 34% faster. 9,307 of the bootstrap's 9,384 functions compile
+  (99.18%), at 7,231 VM instructions per Low operation. Compiled natively, the compiler makes its own bytes in 1.017 of
+  tier 2's instructions. MLton's and Poly/ML's builds make the same `.rbc` and `.nat`.
 
 ### M14. The x86-64 back end (D24-D31; size, about 3,000 lines [estimate]; after M13)
 
@@ -12256,7 +12315,7 @@ M12-M15 (the brief's third deliverable), M22.
 * **Variants to build and tune:**
   - the -O0 allocator: the linear scan, or the fast local allocator (D25 C). Picked by compile cost per Low operation
     at -O0; on a tie, the linear scan (one allocator).
-  - the result registers: `rax`, `rdx`, then the next argument registers; or results through the frame's slots as
+  - the result registers: `rax`, `rdx`, then the next argument registers; or results through the VM's return area as
     tier 2. Picked by tier-2-relative instructions on the MLton set; on a tie, registers.
   - barnes-hut's 1.31x (E13): its cause found and fixed, or named.
 * **Starts from:** M13.
@@ -12270,6 +12329,17 @@ M12-M15 (the brief's third deliverable), M22.
   - `make check` green with the native engine in `levels` and the oracles.
 * **Touches:** `lib/native`, `runtime/register/jit/aot.c`, `runtime/register/jit/templates.c`,
   `tests/runner/oracles.sml`, `Makefile`, `docs/runtime.md` (native code's place in the engines), `docs/native.md`.
+* **Done** (2026-12-21, `ioi-m14` 62759f07a8): every function compiles, the top level too; fast paths for reals and
+  libm, words, `Int64`, small `IntInf`, real arrays and string compares; polls at back edges and entries (D30 A); a
+  check of the allocation at lint 2; native code is an engine of the levels, `tests/aot` and the Basis suite.
+  - On the MLton set at -O1 native code runs 0.716 of tier 2's instructions (geometric mean) and never more: merge is
+    the nearest, at 0.974. barnes-hut's 1.31 is 0.731: its reals were boxed again across C calls that had not changed
+    them. The compiler compiles itself in 30.18G instructions for tier 2's 34.70G, to the same bytes.
+  - The compile costs 8,162 VM instructions per Low operation (D24: 8,700), and 34,430 machine instructions on the
+    compiler MLton builds (R51: 39,030).
+  - **Variants:** linear scan at -O0 too (9,778 per Low operation for D25 C's 9,838); results in registers (0.99909 of
+    the return area, through which tier 2 returns).
+  - **Open:** an image cannot be saved under `--native`; `--units` alone gets no native code; `--jit-stress` is refused.
 
 ### M15. Native executables (D32 B, D24 A, D34 A; size, about 1,000 lines [estimate]; after M12, M14)
 
@@ -13159,8 +13229,8 @@ E2's `hol/hol4-overloading-declaration.patch` is not a Rune prototype: it is the
 ## Appendix C: rulings made while drafting
 
 While the experiments ran, the drafting recorded what each result settled, so that later experiments and parts followed
-it. The parts cite these rulings as R1 to R33 and R38 to R42; the ones cited are below, each with the evidence it came
-from. R1, R16 and R38 to R42 are the owner's; the rest were the drafting's, and the decisions above restate them as the
+it. The parts cite these rulings as R1 to R33 and R38 to R51; the ones cited are below, each with the evidence it came
+from. R1, R16 and R38 to R51 are the owner's; the rest were the drafting's, and the decisions above restate them as the
 owner took them.
 
 | Ruling | What it settled | From |
@@ -13197,3 +13267,12 @@ owner took them.
 | R40 | Rune (the compiler and the libraries it needs) must build with Poly/ML and MLton; SML/NJ and MLKit are no longer required, being too buggy, and their builds stay until they break or newer releases bring them back; nothing else (rhc, a library Rune does not need) need ever be built by a compiler other than Rune (*Constraints*, D32) | the owner, 2026-12-20 |
 | R41 | Rune's code stays portable to a 31-bit `int`: 32-bit Rune will move to one (*Constraints*, D32) | the owner, 2026-12-20 |
 | R42 | `lib/binfmt`, on master since the pin, is reused and refactored for the object formats and archives in place of `lib/elf`, `lib/coff`, `lib/ar` and `lib/dwarf`; its core, which the compiler links, builds with Poly/ML and MLton (D32, M12) | the owner, 2026-12-20, during the implementation |
+| R43 | -O3's inline size is the one at which -O3 gains over -O2, or -O2's where none does; tuned again later (D23, M2) | the owner, 2026-12-21 |
+| R44 | `equality` stays at -O1 with a budget of steps, past which `=` is the runtime's walk (M2) | the owner, 2026-12-21 |
+| R45 | The level milestone's budget is 12,000 s of CPU, for 11,500 | the owner, 2026-12-21 |
+| R46 | Programs whose tier-2 run is mostly the JIT compiling do not decide an inline size or a level; they are reported apart (D23) | the owner, 2026-12-21 |
+| R47 | "Judged as a set" means first the set of optimisations, since most gain much on many programs and lose a little on others, and the programs differ; the set of all benchmark programs is the second reading (D23) | the owner, 2026-12-21 |
+| R48 | `reworkers` stays at -O2, nucleic's loss looked into (M8) | the owner, 2026-12-22 |
+| R49 | `resimplify` stays at -O2: it passes R47, but at -O1 it costs the compiler's compile 6.4% for 1.2% of the MLton set's run; looked at again in the last tuning (M3) | the owner, 2026-12-22 |
+| R50 | The 4 MiB nursery with two rules, for the heap's floor and for a full collection (D40, M10) | the owner, 2026-12-22 |
+| R51 | D24's budget on the compiler MLton builds: 39,030 machine instructions per Low operation (M14) | the owner, 2026-12-22 |
