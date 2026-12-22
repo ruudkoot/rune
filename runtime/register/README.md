@@ -968,7 +968,13 @@ which of them live in a machine register:
   the call's own, which loads the homes needed after the call in line.
 * **Windows.** The convention there has C keep `xmm6` to `xmm15`, which
   the homes use, so the enter stub saves them and the leave stub restores
-  them (160 bytes below its pushes).
+  them; and it gives C 32 bytes above its return address to write in,
+  which the enter stub's frame has at its bottom, so that no code moves
+  the stack's pointer to call C. From `rsp`: those 32 bytes, 32 where
+  native code keeps `xmm2` to `xmm5` across a slow path's call, the ten
+  registers, 8 to align and the eight registers pushed. Only the return
+  barrier and `--jit-profile`'s count of a call keep registers on the
+  stack across a call, and make its room themselves (`as_call_room`).
 
 Tier 2 also **trusts the section for the shape of a value** (M10): a
 register the section says holds a pointer holds a pointer to an object
@@ -1362,13 +1368,12 @@ What the implementation gives:
 * **The conventions**: the enter stub's saving of what C keeps and its
   taking of the VM and the address to go to (`as_stub_enter`), the
   leave stub (`as_stub_leave`), the register of the i-th argument of
-  a call into C (`as_arg`) and the call (`as_call_c`: through `rax`
-  with the Windows shadow space, or `blr x16`); the trampoline
+  a call into C (`as_arg`) and the call (`as_call_c`: through `rax`,
+  or `blr x16`); the trampoline
   (`as_trampoline`: the VM moved into argument 0, then a jump through
-  the helper's address beside it, or on Windows the shadow space made
-  and the call), which compiled code calls directly (`as_call_to`: a
-  `call rel32`, five bytes, or a `bl`), where the long way was fifteen
-  bytes, twenty-three on Windows, and five or six instructions on
+  the helper's address beside it), which compiled code calls directly
+  (`as_call_to`: a `call rel32`, five bytes, or a `bl`), where the long
+  way is fifteen bytes, and five or six instructions on
   aarch64. On aarch64 every general home is a callee-saved register,
   so a call into C keeps it: the code writes it back where a sync
   wants the slot exact, and does not load it again (`as_keeps_g`).
@@ -1405,10 +1410,10 @@ FFI):
 3. **The call:** a direct call of the helper's trampoline at the start
    of the region, which puts the VM in argument 0 and goes on through
    the helper's absolute address (the code and the runtime may be
-   anywhere in the address space; Windows puts them far apart), the
-   shadow space of the Windows convention reserved around the call; a
+   anywhere in the address space; Windows puts them far apart); a
    helper without one, the same in line (`as_call_c`). The machine
-   stack is aligned by the enter stub and holds nothing else.
+   stack is aligned by the enter stub, whose frame has the room that
+   Windows's convention gives a callee, and holds nothing else.
 4. **What C may do:** allocate and so collect (every register of the
    frame that runs is a root, since every value is in its slot), grow the value stack (which moves
    it), push and pop frames, raise (which pops frames and handlers and
