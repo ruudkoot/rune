@@ -335,6 +335,11 @@ struct
       val frame = Vector.tabulate (400, fn i => Array.sub (y, 100 + i))
       val {coeffs, gain} = SF.lpc {order = 4} frame
       val fmts = SF.formants {sampleRate = 10000, order = 4} frame
+      val silentFrame = Vector.tabulate (400, fn _ => 0.0)
+      val {coeffs = silCoeffs, gain = silGain} = SF.lpc {order = 10} silentFrame
+      val silFmts = SF.formants {sampleRate = 16000, order = 10} silentFrame
+      val nearZeroFrame = Vector.tabulate (400, fn i => if i mod 2 = 0 then 1.0e~12 else ~1.0e~12)
+      val nearZeroFmts = SF.formants {sampleRate = 16000, order = 10} nearZeroFrame
     in
       check ("lpc gain > 0", gain > 0.0);
       check ("lpc coeffs length 4", Vector.length coeffs = 4);
@@ -342,7 +347,12 @@ struct
       check ("formant F1 near 500 Hz",
         case fmts of f1 :: _ => Real.abs (#freqHz f1 - 500.0) < 25.0 | _ => false);
       check ("formant F2 near 1500 Hz",
-        case fmts of _ :: f2 :: _ => Real.abs (#freqHz f2 - 1500.0) < 25.0 | _ => false)
+        case fmts of _ :: f2 :: _ => Real.abs (#freqHz f2 - 1500.0) < 25.0 | _ => false);
+      check ("lpc silent frame gain = 0", Real.== (silGain, 0.0));
+      check ("lpc silent frame coeffs all zero",
+        Vector.foldl (fn (c, acc) => acc andalso Real.== (c, 0.0)) true silCoeffs);
+      check ("formants silent frame returns empty", null silFmts);
+      check ("formants near-zero frame returns empty", null nearZeroFmts)
     end
 
   fun testVad () =

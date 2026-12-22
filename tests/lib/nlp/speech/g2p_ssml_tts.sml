@@ -84,6 +84,11 @@ struct
 
       val norm1 = SG.normalizeSpoken "Dr. Lee paid $12.50 at 9:05 on the 21st in 1984."
       val norm2 = SG.normalizeSpoken "Pi is 3.14 or 50% of 1,200."
+      val q2e15 = valOf (IntInf.fromString "2000000000000000")
+      val s1e21 = valOf (IntInf.fromString "1000000000000000000000")
+      val huge40 = valOf (IntInf.fromString "10000000000000000000000000000000000000000")
+      val normHuge = SG.normalizeSpoken "Value 2000000000000000 and 1000000000000000000000 and 2000000000000001st and 10000000000000000000000000000000000000000."
+      val normBadTime = SG.normalizeSpoken "At 99999999999999999999:05"
       val sentPs = SG.textToPhonemes merged "Hello, world! Dr. Lee won 1st prize."
       val hasSil = List.exists (fn p => #manner (#features p) = SP.Silence) sentPs
     in
@@ -99,12 +104,31 @@ struct
       check ("inflectional cats -> K AE1 T S", cats = ["K", "AE1", "T", "S"]);
       check ("numberToWords 1984",
         SG.numberToWords 1984 = "one thousand nine hundred eighty four");
+      check ("numberToWords 2e15 quadrillion",
+        SG.numberToWords q2e15 = "two quadrillion");
+      check ("numberToWords 1e21 sextillion",
+        SG.numberToWords s1e21 = "one sextillion");
+      check ("numberToWords >= 1e36 digit fallback",
+        String.isPrefix "one zero zero zero" (SG.numberToWords huge40));
       check ("ordinalToWords 21",
         SG.ordinalToWords 21 = "twenty first");
+      check ("ordinalToWords 2e15",
+        SG.ordinalToWords q2e15 = "two quadrillionth");
+      check ("ordinalToWords 2e15+21",
+        SG.ordinalToWords (IntInf.+ (q2e15, 21)) = "two quadrillion twenty first");
+      check ("ordinalToWords >= 1e36 digit fallback",
+        String.isSuffix "zeroth" (SG.ordinalToWords huge40));
       check ("normalizeSpoken currency/time/ordinal/year/abbrev",
         norm1 = "doctor Lee paid twelve dollars and fifty cents at nine oh five on the twenty first in nineteen eighty four.");
       check ("normalizeSpoken decimal/percent/comma-number",
         norm2 = "Pi is three point one four or fifty percent of one thousand two hundred.");
+      check ("normalizeSpoken large numbers >= 10^15 & >= 10^21",
+        String.isSubstring "two quadrillion" normHuge
+        andalso String.isSubstring "one sextillion" normHuge
+        andalso String.isSubstring "two quadrillion first" normHuge
+        andalso not (String.isSubstring "ten hundred trillion" normHuge));
+      check ("normalizeSpoken oversized time string safe",
+        String.size normBadTime > 0);
       check ("textToPhonemes emits sentence phones and silence",
         List.length sentPs > 15 andalso hasSil)
     end
@@ -290,6 +314,42 @@ struct
           (ST.synthesizeText ST.defaultVoice "intercept me",
            ST.synthesizeText ST.defaultVoice "normal text"))
       val afterRestore = ST.synthesizeText ST.defaultVoice "intercept me"
+
+      val nanVal = 0.0 / 0.0
+      val infVal = 1.0 / 0.0
+      val negInfVal = ~1.0 / 0.0
+      fun withPitch x = {
+        sampleRate = 16000, basePitchHz = x, speakingRate = 1.0,
+        pitchRange = 1.0, breathiness = 0.04, roughness = 0.02
+      }
+      fun withRate x = {
+        sampleRate = 16000, basePitchHz = 125.0, speakingRate = x,
+        pitchRange = 1.0, breathiness = 0.04, roughness = 0.02
+      }
+      fun withRange x = {
+        sampleRate = 16000, basePitchHz = 125.0, speakingRate = 1.0,
+        pitchRange = x, breathiness = 0.04, roughness = 0.02
+      }
+      fun withBreath x = {
+        sampleRate = 16000, basePitchHz = 125.0, speakingRate = 1.0,
+        pitchRange = 1.0, breathiness = x, roughness = 0.02
+      }
+      fun withRough x = {
+        sampleRate = 16000, basePitchHz = 125.0, speakingRate = 1.0,
+        pitchRange = 1.0, breathiness = 0.04, roughness = x
+      }
+      val badVoices = [
+        ("basePitchHz NaN", withPitch nanVal),
+        ("basePitchHz +inf", withPitch infVal),
+        ("speakingRate NaN", withRate nanVal),
+        ("speakingRate -inf", withRate negInfVal),
+        ("pitchRange NaN", withRange nanVal),
+        ("breathiness NaN", withBreath nanVal),
+        ("roughness NaN", withRough nanVal),
+        ("roughness +inf", withRough infVal)
+      ]
+      val aPhon = SP.parseIpa "a"
+      val ssmlDoc = SS.parse "<speak>a</speak>"
     in
       check ("psola lo/hi non-silent", Audio.peakAmplitude aLo > 0.02 andalso Audio.peakAmplitude aHi > 0.02);
       check ("psola pitch scaling preserves duration",
@@ -307,7 +367,13 @@ struct
       check ("withBackend falls back when NONE",
         Audio.sampleRate fellBack = 16000 andalso Audio.peakAmplitude fellBack > 0.05);
       check ("withBackend restores previous registry",
-        Audio.sampleRate afterRestore = 16000 andalso Audio.peakAmplitude afterRestore > 0.05)
+        Audio.sampleRate afterRestore = 16000 andalso Audio.peakAmplitude afterRestore > 0.05);
+      List.app (fn (label, v) =>
+        (raises ("klatt rejects " ^ label, isCat SE.AudioFormat, fn () => ST.synthesizeKlattPhonemes v aPhon);
+         raises ("text rejects " ^ label, isCat SE.AudioFormat, fn () => ST.synthesizeText v "hi");
+         raises ("ssml rejects " ^ label, isCat SE.AudioFormat, fn () => ST.synthesizeSsml v ssmlDoc);
+         raises ("psola rejects " ^ label, isCat SE.AudioFormat, fn () => ST.synthesizePsolaDiphones bank v aPhon)))
+        badVoices
     end
 
   val tests =

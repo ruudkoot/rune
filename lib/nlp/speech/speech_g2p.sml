@@ -461,7 +461,7 @@ struct
   ]
 
   fun under1000 (n : int) : string list =
-    if n = 0 then []
+    if n <= 0 orelse n >= 1000 then []
     else if n < 20 then [Vector.sub (onesWords, n)]
     else if n < 100 then
       let
@@ -478,37 +478,78 @@ struct
         h :: "hundred" :: under1000 r
       end
 
+  fun allDigits (s : string) : bool =
+    s <> "" andalso CharVector.all Char.isDigit s
+
+  fun digitsAsWords (s : string) : string =
+    String.concatWith " " (List.map (fn c =>
+      let val d = Char.ord c - Char.ord #"0"
+      in
+        if d >= 0 andalso d <= 9 then Vector.sub (onesWords, d)
+        else "zero"
+      end) (String.explode s))
+
+  val shortScaleNames : string vector = Vector.fromList [
+    "", "thousand", "million", "billion", "trillion",
+    "quadrillion", "quintillion", "sextillion", "septillion",
+    "octillion", "nonillion", "decillion"
+  ]
+
+  val maxNamedNumber : IntInf.int =
+    let
+      val k = Vector.length shortScaleNames
+      fun pow1000 (0, acc) = acc
+        | pow1000 (m, acc) = pow1000 (m - 1, IntInf.* (acc, 1000))
+    in
+      pow1000 (k, 1)
+    end
+
   fun numberToWords (n : IntInf.int) : string =
     if n = 0 then "zero"
     else if n < 0 then "minus " ^ numberToWords (IntInf.~ n)
+    else if n >= maxNamedNumber then
+      digitsAsWords (IntInf.toString n)
     else
       let
-        val scales = [
-          (1000000000000 : IntInf.int, "trillion"),
-          (1000000000 : IntInf.int, "billion"),
-          (1000000 : IntInf.int, "million"),
-          (1000 : IntInf.int, "thousand")
-        ]
-        fun loop (rem : IntInf.int, sc : (IntInf.int * string) list, acc : string list) : string list =
-          case sc of
-            [] => acc @ under1000 (IntInf.toInt rem)
-          | (unitVal, unitName) :: rest =>
-              if rem >= unitVal then
-                let
-                  val chunk = IntInf.toInt (IntInf.div (rem, unitVal))
-                  val rem' = IntInf.mod (rem, unitVal)
-                in
-                  loop (rem', rest, acc @ under1000 chunk @ [unitName])
-                end
-              else
-                loop (rem, rest, acc)
+        fun splitChunks (rem : IntInf.int, idx : int, acc : string list) : string list =
+          if rem = 0 then acc
+          else
+            let
+              val chunk = IntInf.toInt (IntInf.mod (rem, 1000))
+              val rem' = IntInf.div (rem, 1000)
+              val acc' =
+                if chunk = 0 then acc
+                else
+                  let
+                    val words = under1000 chunk
+                    val scaleName = Vector.sub (shortScaleNames, idx)
+                    val part = if scaleName = "" then words else words @ [scaleName]
+                  in
+                    part @ acc
+                  end
+            in
+              splitChunks (rem', idx + 1, acc')
+            end
       in
-        String.concatWith " " (loop (n, scales, []))
+        String.concatWith " " (splitChunks (n, 0, []))
       end
 
   fun ordinalToWords (n : IntInf.int) : string =
     if n = 0 then "zeroth"
     else if n < 0 then "minus " ^ ordinalToWords (IntInf.~ n)
+    else if n >= maxNamedNumber then
+      let
+        val s = IntInf.toString n
+        val len = String.size s
+        val prefixDigits = String.substring (s, 0, len - 1)
+        val lastDigit = Char.ord (String.sub (s, len - 1)) - Char.ord #"0"
+        val lastOrd =
+          if lastDigit >= 0 andalso lastDigit <= 9 then Vector.sub (ordOnesWords, lastDigit)
+          else "zeroth"
+      in
+        if prefixDigits = "" then lastOrd
+        else digitsAsWords prefixDigits ^ " " ^ lastOrd
+      end
     else
       let
         val rem100 = IntInf.toInt (IntInf.mod (n, 100))
@@ -524,14 +565,8 @@ struct
         else numberToWords prefix ^ " " ^ String.concatWith " " tailWords
       end
 
-  fun allDigits (s : string) : bool =
-    s <> "" andalso CharVector.all Char.isDigit s
-
   fun parseUnsignedIntInf (s : string) : IntInf.int option =
     if allDigits s then IntInf.fromString s else NONE
-
-  fun digitsAsWords (s : string) : string =
-    String.concatWith " " (List.map (fn c => Vector.sub (onesWords, Char.ord c - Char.ord #"0")) (String.explode s))
 
   fun yearToWords (n : int) : string =
     if n = 2000 then "two thousand"
@@ -624,7 +659,9 @@ struct
   fun expandTime (core : string) : string option =
     case String.fields (fn c => c = #":") core of
       [hStr, mStr] =>
-        if allDigits hStr andalso String.size mStr = 2 andalso allDigits mStr then
+        if String.size hStr >= 1 andalso String.size hStr <= 2 andalso allDigits hStr
+           andalso String.size mStr = 2 andalso allDigits mStr
+        then
           let
             val h = valOf (Int.fromString hStr)
             val m = valOf (Int.fromString mStr)

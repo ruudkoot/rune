@@ -1729,6 +1729,17 @@ struct
       List.foldl insert [] xs
     end
 
+  fun trimTrailingZeros (coeffs : real vector) : real vector =
+    let
+      fun findLast i =
+        if i < 0 then 0
+        else if Real.abs (Vector.sub (coeffs, i)) > 1.0e~18 then i + 1
+        else findLast (i - 1)
+      val len = findLast (Vector.length coeffs - 1)
+    in
+      Vector.tabulate (len, fn i => Vector.sub (coeffs, i))
+    end
+
   fun formants {sampleRate : int, order : int} (frame : real vector) : {freqHz : real, bandwidthHz : real} list =
     let
       val () =
@@ -1737,24 +1748,31 @@ struct
       val () =
         if order < 2 then failAudio "formants: order must be >= 2"
         else ()
-      val {coeffs, ...} = lpc {order = order} frame
-      val roots = polyRootsAberth coeffs
-      val srR = Real.fromInt sampleRate
-      val nyq = srR * 0.5
-      fun keep (z : Complex.t, acc) =
-        if #im z <= 1.0e~6 then acc
-        else
-          let
-            val r = Complex.abs z
-            val ang = Complex.arg z
-            val freq = ang * srR / twoPi
-            val bw = if r > 1.0e~12 then ~(Math.ln r) * srR / Math.pi else ~1.0
-          in
-            if freq > 50.0 andalso freq < nyq - 50.0 andalso bw > 0.0 then
-              {freqHz = freq, bandwidthHz = bw} :: acc
-            else acc
-          end
+      val {coeffs, gain} = lpc {order = order} frame
+      val trimmed = trimTrailingZeros coeffs
     in
-      sortFormants (List.foldl keep [] roots)
+      if gain <= 1.0e~18 orelse Vector.length trimmed < 2 then
+        []
+      else
+        let
+          val roots = polyRootsAberth trimmed
+          val srR = Real.fromInt sampleRate
+          val nyq = srR * 0.5
+          fun keep (z : Complex.t, acc) =
+            if #im z <= 1.0e~6 then acc
+            else
+              let
+                val r = Complex.abs z
+                val ang = Complex.arg z
+                val freq = ang * srR / twoPi
+                val bw = if r > 1.0e~12 then ~(Math.ln r) * srR / Math.pi else ~1.0
+              in
+                if freq > 50.0 andalso freq < nyq - 50.0 andalso bw > 0.0 then
+                  {freqHz = freq, bandwidthHz = bw} :: acc
+                else acc
+              end
+        in
+          sortFormants (List.foldl keep [] roots)
+        end
     end
 end

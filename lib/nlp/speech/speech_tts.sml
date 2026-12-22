@@ -45,6 +45,11 @@ struct
 
   fun failAudio msg = SpeechError.fail (SpeechError.AudioFormat, msg)
 
+  fun checkFiniteRange (name : string, x : real, lo : real, hi : real) : unit =
+    if not (Real.isFinite x) orelse x < lo orelse x > hi then
+      failAudio (name ^ " must be finite and lie in [" ^ Real.toString lo ^ ", " ^ Real.toString hi ^ "]")
+    else ()
+
   fun validateVoice (v : voice_params) : unit =
     let
       val sr = #sampleRate v
@@ -52,17 +57,11 @@ struct
         if sr < 8000 then failAudio ("sampleRate must be >= 8000, got " ^ Int.toString sr)
         else SpeechError.checkCap ("sampleRate", #maxSampleRate SpeechError.defaults, sr)
     in
-      if #basePitchHz v < 40.0 orelse #basePitchHz v > 500.0 then
-        failAudio "basePitchHz must lie in [40.0, 500.0]"
-      else if #speakingRate v < 0.1 orelse #speakingRate v > 10.0 then
-        failAudio "speakingRate must lie in [0.1, 10.0]"
-      else if #pitchRange v < 0.0 orelse #pitchRange v > 5.0 then
-        failAudio "pitchRange must lie in [0.0, 5.0]"
-      else if #breathiness v < 0.0 orelse #breathiness v > 1.0 then
-        failAudio "breathiness must lie in [0.0, 1.0]"
-      else if #roughness v < 0.0 orelse #roughness v > 1.0 then
-        failAudio "roughness must lie in [0.0, 1.0]"
-      else ()
+      checkFiniteRange ("basePitchHz", #basePitchHz v, 40.0, 500.0);
+      checkFiniteRange ("speakingRate", #speakingRate v, 0.1, 10.0);
+      checkFiniteRange ("pitchRange", #pitchRange v, 0.0, 5.0);
+      checkFiniteRange ("breathiness", #breathiness v, 0.0, 1.0);
+      checkFiniteRange ("roughness", #roughness v, 0.0, 1.0)
     end
 
   (* ---- Backend Registry ---- *)
