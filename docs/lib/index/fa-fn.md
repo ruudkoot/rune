@@ -218,6 +218,7 @@
 - `file_id` (type): [OS_FILE_SYS](../basis/sig/OS_FILE_SYS.md#type-file_id) (`basis`)
 - `FILE_IO` (sig): [`io`](../io/sig/FILE_IO.md)
 - `file_type` (type): [ARJ_FORMAT](../arj/sig/ARJ_FORMAT.md#type-file_type) (`arj`), [BINFMT_MACHO](../binfmt/sig/BINFMT_MACHO.md#type-file_type) (`binfmt`)
+- `fileAlignment` (val): [BINFMT_PE](../binfmt/sig/BINFMT_PE.md#val-filealignment) (`binfmt`)
 - `fileAuthor` (val): [CL_PATHNAME](../language/lisp/sig/CL_PATHNAME.md#val-fileauthor) (`language/lisp`)
 - `fileDesc` (val): [SYSTEM_ARB](../test/property-basis/sig/SYSTEM_ARB.md#val-filedesc) (`test/property/basis`)
 - `fileExists` (val): [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#val-fileexists) (`sqlite`)

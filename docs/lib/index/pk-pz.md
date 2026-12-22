@@ -799,7 +799,7 @@
 - `PureBinaryResolution` (con): [FOL](../logic/sig/FOL.md#con-purebinaryresolution) (`logic`)
 - `pureFunction` (val): [ARB](../test/property/sig/ARB.md#val-purefunction) (`test/property`)
 - `pureOf` (val): [GEN](../test/property/sig/GEN.md#val-pureof) (`test/property`)
-- `Push` (con): [X64](../x64/sig/X64.md#con-push) (`x64`)
+- `Push` (con): [BINFMT_PE](../binfmt/sig/BINFMT_PE.md#con-push) (`binfmt`), [X64](../x64/sig/X64.md#con-push) (`x64`)
 - `push` (val): [DYN_ARRAY](../collections/sig/DYN_ARRAY.md#val-push) (`collections`), [PRIORITY_QUEUE](../collections/sig/PRIORITY_QUEUE.md#val-push) (`collections`)
 - `push_decoder` (type): [ASN1_STREAM](../asn1/sig/ASN1_STREAM.md#type-push_decoder) (`asn1`), [CSS_STREAM](../css/sig/CSS_STREAM.md#type-push_decoder) (`css`), [HTML_STREAM](../html/sig/HTML_STREAM.md#type-push_decoder) (`html`), [INI_STREAM](../ini/sig/INI_STREAM.md#type-push_decoder) (`ini`), [JSON_STREAM](../json/sig/JSON_STREAM.md#type-push_decoder) (`json`), [MD_STREAM](../markdown/sig/MD_STREAM.md#type-push_decoder) (`markdown`), [SGML_STREAM](../sgml/sig/SGML_STREAM.md#type-push_decoder) (`sgml`), [TOML_STREAM](../toml/sig/TOML_STREAM.md#type-push_decoder) (`toml`), [XML_STREAM](../xml/sig/XML_STREAM.md#type-push_decoder) (`xml`), [YAML_STREAM](../yaml/sig/YAML_STREAM.md#type-push_decoder) (`yaml`)
 - `push_op` (type): [REL_PLAN](../relation/sig/REL_PLAN.md#type-push_op) (`relation`)

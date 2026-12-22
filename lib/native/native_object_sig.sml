@@ -2,7 +2,7 @@
    ir-and-optimization.md, M15, M20, R42): the code of an image (NATIVE_IMAGE),
    its table and the program's bytecode, as a relocatable object of x86-64,
    ELF for Linux and COFF for Windows, that lib/link links against the
-   register VM built for executables (`librunevm.a`; `rune --native -o PROG`,
+   register VM built for executables (`build/librunevm.a`; `rune --native -o PROG`,
    runtime/register/README.md, Native executables).
 
    The object holds `.text`, the image's code but its slots; `.bss`, the

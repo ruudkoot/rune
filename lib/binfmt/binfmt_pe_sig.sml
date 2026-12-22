@@ -244,7 +244,11 @@ sig
   (* What a relocation of `encodeObject` names: a symbol by its index in the list given, or a section's own symbol by the section's index. *)
   datatype reloc_target = ToSymbol of int | ToSection of int
 
-  (* Relocation specification for `encodeObject`: `rawType` is the machine's `IMAGE_REL_*` number; the addend is written over the field, of eight bytes for `IMAGE_REL_AMD64_ADDR64`, two for `IMAGE_REL_AMD64_SECTION` and four for the others. *)
+  (* Relocation specification for `encodeObject`: `rawType` is the machine's `IMAGE_REL_*` number.
+
+     The addend is written over the field, of eight bytes for
+     `IMAGE_REL_AMD64_ADDR64`, two for `IMAGE_REL_AMD64_SECTION` and four for
+     the others. *)
   type object_reloc = {offset : int, rawType : int, target : reloc_target, addend : IntInf.int}
 
   (* `encodeObject {arch, file, sections, symbols, relocations}` builds a COFF object whose symbols and relocations name each other by index.
@@ -312,7 +316,10 @@ sig
   (* A symbol's name as a record has it: itself, or its offset in the string table. *)
   datatype symbol_name = Short of string | Long of int
 
-  (* `encodeSymbol {name, value, section, function, storageClass}` returns the 18-byte symbol record; `name` is the name, of at most eight characters, or its offset in the string table. *)
+  (* `encodeSymbol {name, value, section, function, storageClass}` returns the 18-byte symbol record.
+
+     A name of more than eight characters is given by its offset in the
+     string table. *)
   val encodeSymbol : {name : symbol_name, value : Word32.word, section : int, function : bool, storageClass : int} -> Word8Vector.vector
 
   (* `encodeBaseRelocations rvas` returns the `.reloc` section of the 64-bit words at `rvas`, which rise. *)

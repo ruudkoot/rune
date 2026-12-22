@@ -850,7 +850,7 @@
 - `RelNumbering` (con): [OOXML_NS](../ooxml/sig/OOXML_NS.md#con-relnumbering) (`ooxml`)
 - `reload` (val): [DYNAMIC](../basis/sig/DYNAMIC.md#val-reload) (`basis`)
 - `reloc_kind` (type): [BINFMT_ARCH](../binfmt/sig/BINFMT_ARCH.md#type-reloc_kind) (`binfmt`)
-- `reloc_target` (type): [BINFMT_ELF](../binfmt/sig/BINFMT_ELF.md#type-reloc_target) (`binfmt`)
+- `reloc_target` (type): [BINFMT_ELF](../binfmt/sig/BINFMT_ELF.md#type-reloc_target) (`binfmt`), [BINFMT_PE](../binfmt/sig/BINFMT_PE.md#type-reloc_target) (`binfmt`)
 - `relocation` (type): [BINFMT_ELF](../binfmt/sig/BINFMT_ELF.md#type-relocation) (`binfmt`), [BINFMT_MACHO](../binfmt/sig/BINFMT_MACHO.md#type-relocation) (`binfmt`), [BINFMT_OBJ](../binfmt-obj/sig/BINFMT_OBJ.md#type-relocation) (`binfmt/obj`), [BINFMT_PE](../binfmt/sig/BINFMT_PE.md#type-relocation) (`binfmt`)
 - `RelocationOverflow` (con): [BINFMT_ERROR](../binfmt/sig/BINFMT_ERROR.md#con-relocationoverflow) (`binfmt`)
 - `relocKindFromCoff` (val): [BINFMT_PE](../binfmt/sig/BINFMT_PE.md#val-relockindfromcoff) (`binfmt`)

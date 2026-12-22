@@ -1,3 +1,5 @@
 name	kind	signature	realisations	status	origin	source
 ELF_LINK	signature			required	declared	lib/link/elf_link_sig.sml
+PE_LINK	signature			required	declared	lib/link/pe_link_sig.sml
 ElfLink	structure	ELF_LINK		required	claimed	lib/link/elf_link.sml
+PeLink	structure	PE_LINK		required	claimed	lib/link/pe_link.sml
