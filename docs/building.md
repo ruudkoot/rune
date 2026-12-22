@@ -380,7 +380,7 @@ answers `ENOSYS` for what it does not do. Returned paths use native drive
 and UNC syntax, such as `C:\Users\...`; `OS.Path` recognizes both Windows
 separators and the volume. `OS.FileSys.getDir` and `fullPath` return
 canonical paths including the volume. `/dev/null` is `NUL` and `/dev/tty`
-the console. The standard streams are put in binary mode before
+the console, each to read or to write. The standard streams are put in binary mode before
 `main` runs, since a Rune string is bytes and a `\n` must stay one.
 
 Paths, arguments, environment variables and the text of the `Windows`

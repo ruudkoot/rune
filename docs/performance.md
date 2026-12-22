@@ -542,6 +542,12 @@ runs. For workloads with a scaling check, the runner’s summary
 gives the counts for the input listed here. The budget files record
 the inputs and parameters for each workload.
 
+A compile's count depends on whether it finds the library's index
+([build.md](build.md), *A library's index*) or makes it, some 86 million
+instructions. The budgets are of a compile that finds it: `budgets/indexes`,
+and `bin/rune-budget` run by hand, makes the indexes they read before the
+first is measured, whatever `lib/cache` holds.
+
 | Workload | Engine | Bytecode instructions | Bytes allocated | Objects |
 | --- | ---: | ---: | ---: | ---: |
 | Bootstrap | Register | 2,679,050,400 | 3,200,358,624 | 121,045,419 |

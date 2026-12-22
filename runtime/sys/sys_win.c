@@ -1691,6 +1691,19 @@ static int access_of(HANDLE h) {
     return r && w ? 2 : w ? 1 : 0;
 }
 
+/* Whether a path is a device's: NUL, CON or a serial port, by whatever name
+   (nul, a directory's NUL, \\.\NUL). Windows makes \\.\NAME of it, and so
+   of a file of a drive given that way, \\.\C:\x, which is none. The
+   errors of what was asked before are kept. */
+static int is_device(const char *path) {
+    int kept = last;
+    DWORD e = GetLastError();
+    WCHAR *w = path16(path), *full = w ? full_path16(w) : NULL;
+    int device = full && wcsncmp(full, L"\\\\.\\", 4) == 0 && full[4] && !(full[5] == L':' && full[6] == L'\\');
+    free(w); free(full);
+    last = kept; SetLastError(e);
+    return device;
+}
 /* open, with the flags of Linux (sys_const): the file is opened with
    CreateFile, shared for removal (open_existing), and given to msvcrt as a
    descriptor, in binary mode, because a stream of the library counts bytes.
@@ -1710,9 +1723,14 @@ static int open_fd(const char *path, int flags, int mode, int crt_append) {
     } else {
         DWORD want = access == 0 ? GENERIC_READ : access == 1 ? GENERIC_WRITE : GENERIC_READ | GENERIC_WRITE;
         DWORD disposition, attributes = FILE_ATTRIBUTE_NORMAL;
-        if (a != INVALID_FILE_ATTRIBUTES) {
+        /* a device is there, though \\.\NUL has no attributes, and has
+           nothing to truncate, which Windows refuses, and no end to append
+           at, which msvcrt seeks on the console in vain */
+        int device = (a == INVALID_FILE_ATTRIBUTES || truncate || append) && is_device(path);
+        if (device) append = crt_append = 0;
+        if (device || a != INVALID_FILE_ATTRIBUTES) {
             if (create && exclusive) { last = EEXIST; return -1; }
-            disposition = truncate ? TRUNCATE_EXISTING : OPEN_EXISTING;
+            disposition = truncate && !device ? TRUNCATE_EXISTING : OPEN_EXISTING;
         } else {
             if (!create) return win_failed(path);
             disposition = CREATE_NEW;
