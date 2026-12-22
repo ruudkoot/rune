@@ -531,13 +531,24 @@ struct
      nor one that prints the count of instructions (nativeRuns).
      tests/aot's at every level and in units (whole of their Mid), each
      build's runs compared; the others at the default level, whose other
-     levels the oracle levels runs natively *)
+     levels the oracle levels runs natively. For AArch64 (M21, the suites
+     aot-aarch64 and exe-aarch64) the native run is under qemu, as is the
+     executable's below, but where this machine is such a one (CI's,
+     .github/workflows/aarch64.yml), and held to what this machine's VM
+     prints *)
+  type nativeFor = {suite : string, option : string, vm : string, by : string list}
+  val forHere : nativeFor = {suite = "", option = "--native", vm = "bin/runevm", by = []}
+  val onA64 = List.exists (fn x => x = ("machine", "aarch64")) (Posix.ProcEnv.uname ())
+  val forA64 : nativeFor =
+    if onA64 then {suite = "-aarch64", option = "--native=aarch64-linux", vm = "bin/runevm", by = []}
+    else {suite = "-aarch64", option = "--native=aarch64-linux", vm = "bin/runevm-aarch64",
+          by = ["qemu-aarch64", "-L", Sh.env ("A64ROOT", "/usr/aarch64-linux-gnu")]}
   val aotSrcs = glob ("tests/aot", ".sml")
   val aotLevels = [("O1", []), ("O0", ["-O0"]), ("O2", ["-O2"]), ("O3", ["-O3"]), ("U1", ["--units", "--whole", "--no-cache"])]
-  fun aotOne (src, levels) =
+  fun aotOne ({suite, option, vm = nativeVm, ...} : nativeFor, src, levels) =
     let
       val b = base src and n0 = name src
-      val dir = run ^ "/aot/" ^ n0
+      val dir = run ^ "/aot" ^ suite ^ "/" ^ n0
       val () = scratch dir
       fun f x = dir ^ "/" ^ x
       fun level (k, flags) =
@@ -545,19 +556,19 @@ struct
           val n = if k = "O1" then n0 else n0 ^ "@" ^ k
           val () = OS.FileSys.remove (f "prog.nat") handle OS.SysErr _ => ()
         in
-          if exec {cmd = ["bin/rune", "--native"] @ flags @ sib (b, ".cargs") @ [src, "-o", f "prog.rbc"], dir = NONE, stdin = "",
+          if exec {cmd = ["bin/rune", option] @ flags @ sib (b, ".cargs") @ [src, "-o", f "prog.rbc"], dir = NONE, stdin = "",
                    stdout = "", stderr = f "cerr", timeout = 0} <> 0
           then say ("FAIL aot." ^ n ^ ": rune --native: " ^ firstNonEmpty (f "cerr") ^ "\n")
           else if not (exists (f "prog.nat")) then say ("FAIL aot." ^ n ^ ": rune --native wrote no prog.nat\n")
           else
             let
-              fun go (way, opts) =
-                exec {cmd = ["bin/runevm"] @ opts @ sib (b, ".vmargs") @ ["prog.rbc"] @ sib (b, ".args"), dir = SOME dir,
+              fun go (way, vm, opts) =
+                exec {cmd = [vm] @ opts @ sib (b, ".vmargs") @ ["prog.rbc"] @ sib (b, ".args"), dir = SOME dir,
                       stdin = stdinOf b, stdout = f ("stdout." ^ way), stderr = f ("stderr." ^ way), timeout = 600}
-              val vm = go ("vm", [])
-              val nat = go ("native", ["--native"])
+              val vm = go ("vm", "bin/runevm", [])
+              val nat = go ("native", nativeVm, ["--native"])
             in
-              if nat = 126 orelse nat = 127 then say ("FAIL aot." ^ n ^ ": runevm --native did not run\n")
+              if nat = 126 orelse nat = 127 then say ("FAIL aot." ^ n ^ ": " ^ nativeVm ^ " --native did not run\n")
               else if exists (b ^ ".expected") andalso read (b ^ ".expected") <> read (f "stdout.native") then
                 say ("FAIL aot." ^ n ^ ": prints other than " ^ b ^ ".expected: " ^ difference (b ^ ".expected", f "stdout.native") ^ "\n")
               else if not (same (f "stdout.vm", f "stdout.native")) then
@@ -584,10 +595,10 @@ struct
      native code then call each other, from the region of the JIT in the
      executable's bss *)
   fun exePath dir = dir ^ "/prog"
-  fun exeBuild (src, dir, envf) =
+  fun exeBuildFor option (src, dir, envf) =
     let fun f x = dir ^ "/" ^ x
     in
-      if execEnv (setEnv ("RUNEVM_INTINF", "sml") o envf) {cmd = ["bin/rune", "--native"] @ sib (base src, ".cargs") @ [src, "-o", exePath dir], dir = NONE,
+      if execEnv (setEnv ("RUNEVM_INTINF", "sml") o envf) {cmd = ["bin/rune", option] @ sib (base src, ".cargs") @ [src, "-o", exePath dir], dir = NONE,
                        stdin = "", stdout = "", stderr = f "cerr.native", timeout = 0} <> 0
       then SOME ("rune --native: " ^ firstNonEmpty (f "cerr.native"))
       else if exists (f "prog.nat") then SOME "rune --native -o prog wrote an image, not an executable"
@@ -595,14 +606,15 @@ struct
       then SOME "rune --native -o prog wrote no executable"
       else NONE
     end
+  val exeBuild = exeBuildFor "--native"
   fun exeRun (b, dir, way, cmd, envf) =
     execEnv (setEnv ("RUNEVM_INTINF", "sml") o envf)
             {cmd = cmd, dir = SOME dir, stdin = stdinOf b, stdout = dir ^ "/stdout." ^ way, stderr = dir ^ "/stderr." ^ way,
              timeout = 600}
-  fun exeOne (src, mixed) =
+  fun exeOne ({suite, option, by, ...} : nativeFor, src, mixed) =
     let
       val b = base src and n = name src
-      val dir = run ^ "/exe/" ^ n
+      val dir = run ^ "/exe" ^ suite ^ "/" ^ n
       val () = scratch dir
       fun f x = dir ^ "/" ^ x
       fun fail why = say ("FAIL exe." ^ n ^ ": " ^ why ^ "\n")
@@ -614,12 +626,12 @@ struct
         let
           val vm = exeRun (b, dir, "vm", ["bin/runevm"] @ sib (b, ".vmargs") @ ["prog.rbc"] @ sib (b, ".args"), fn e => e)
           fun way (w, envf, options) =
-            case exeBuild (src, dir, envf) of
+            case exeBuildFor option (src, dir, envf) of
               SOME why => fail (w ^ ": " ^ why)
             | NONE =>
                 let
                   val out = f ("stdout." ^ w) and err = f ("stderr." ^ w)
-                  val nat = exeRun (b, dir, w, [exePath dir] @ sib (b, ".args"),
+                  val nat = exeRun (b, dir, w, by @ [exePath dir] @ sib (b, ".args"),
                                     setEnv ("RUNEVM_OPTIONS", String.concatWith " " (sib (b, ".vmargs") @ options))
                                     o setEnv ("RUNEVM_NAME", "prog.rbc") o unsetEnv ["RUNEVM_JIT", "RUNEVM_JIT_TIER"])
                 in
@@ -851,18 +863,18 @@ struct
 
   (* the compiler as a native executable compiles itself to the bytes the
      bytecode's build makes (bin/rune.rbc, make bootstrap) *)
-  fun exeBootstrap () =
+  fun exeBootstrap ({suite, option, by, ...} : nativeFor) =
     let
-      val dir = run ^ "/exe/@bootstrap"
+      val dir = run ^ "/exe" ^ suite ^ "/@bootstrap"
       val () = (rmTree dir; mkdirs dir)
       fun f x = dir ^ "/" ^ x
       fun fail why = say ("FAIL exe.@bootstrap: " ^ why ^ "\n")
     in
-      if exec {cmd = ["bin/rune", "--native", "--build", "rune.build", "--whole", "--no-cache", "-o", f "rune"], dir = NONE,
+      if exec {cmd = ["bin/rune", option, "--build", "rune.build", "--whole", "--no-cache", "-o", f "rune"], dir = NONE,
                stdin = "", stdout = f "cerr.native", stderr = f "cerr.native", timeout = 0} <> 0
       then fail ("rune --native: " ^ firstNonEmpty (f "cerr.native"))
       else if execEnv (setEnv ("RUNEVM_OPTIONS", "--heap-size 67108864") o setEnv ("RUNEVM_INTINF", "sml") o setEnv ("RUNE_CACHE", ""))
-                      {cmd = [f "rune", "--lib", "bin/../lib", "--build", "rune.build", "--whole", "--no-cache", "-o", f "rune.rbc"],
+                      {cmd = by @ [f "rune", "--lib", "bin/../lib", "--build", "rune.build", "--whole", "--no-cache", "-o", f "rune.rbc"],
                        dir = NONE, stdin = "", stdout = f "boot.err", stderr = f "boot.err", timeout = 0} <> 0
       then fail ("the native compiler did not compile itself: " ^ firstNonEmpty (f "boot.err"))
       else if same ("bin/rune.rbc", f "rune.rbc") then ()
@@ -1727,16 +1739,21 @@ struct
     | ["jit-one-with", compiler, b, src] => SOME (fn () => jitOneWith (compiler, b, src))
     | ["jit-one-output", compiler, b, src] => SOME (fn () => jitOneOf false (compiler, b, src))
     | ["jit-probe"] => SOME jitProbe
-    | ["aot-one", src] => SOME (fn () => aotOne (src, [("O1", [])]))
-    | ["aot-one", "--levels", src] => SOME (fn () => aotOne (src, aotLevels))
-    | ["exe-one", src] => SOME (fn () => exeOne (src, false))
-    | ["exe-one", "--mixed", src] => SOME (fn () => exeOne (src, true))
+    | ["aot-one", src] => SOME (fn () => aotOne (forHere, src, [("O1", [])]))
+    | ["aot-one", "--levels", src] => SOME (fn () => aotOne (forHere, src, aotLevels))
+    | ["aot-one", "--aarch64", src] => SOME (fn () => aotOne (forA64, src, [("O1", [])]))
+    | ["aot-one", "--aarch64", "--levels", src] => SOME (fn () => aotOne (forA64, src, aotLevels))
+    | ["exe-one", src] => SOME (fn () => exeOne (forHere, src, false))
+    | ["exe-one", "--mixed", src] => SOME (fn () => exeOne (forHere, src, true))
+    | ["exe-one", "--aarch64", src] => SOME (fn () => exeOne (forA64, src, false))
+    | ["exe-one", "--aarch64", "--mixed", src] => SOME (fn () => exeOne (forA64, src, true))
     | ["exe-images"] => SOME exeImages
     | ["exe-load"] => SOME exeLoad
     | ["exe-runtime"] => SOME exeRuntime
     | ["exe-alone"] => SOME exeAlone
     | ["exe-toolless"] => SOME exeToolless
-    | ["exe-bootstrap"] => SOME exeBootstrap
+    | ["exe-bootstrap"] => SOME (fn () => exeBootstrap forHere)
+    | ["exe-bootstrap", "--aarch64"] => SOME (fn () => exeBootstrap forA64)
     | ["jit-every-opcode"] => SOME jitEveryOpcode
     | ["jit-fatal", which] => SOME (fn () => jitFatal which)
     | ["jit-every-instruction"] => SOME jitEveryInstruction
@@ -1776,6 +1793,9 @@ struct
         | ["thunks-one", _] => ["bin/runevm-gcbits", "bin/runevm-census"] @ stack
                                @ (if Lang.native then ["bin/runevm-native"] else [])
         | ["exe-bootstrap"] => ["bin/rune.rbc", "build/librunevm.a", "build/native-link.txt"]
+        | ["exe-bootstrap", _] => ["bin/rune.rbc", "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]
+        | "aot-one" :: "--aarch64" :: _ => [#vm forA64]
+        | "exe-one" :: "--aarch64" :: _ => ["build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]
         | c :: _ => if starts ["exe"] c then ["build/librunevm.a", "build/native-link.txt"]
                     else if starts ["positions", "register", "jit", "rbccheck", "regverify", "units", "call-index"] c then stack
                     else if starts ["bootstrap", "units-bootstrap", "repro", "compiler-stress"] c
@@ -1919,6 +1939,27 @@ struct
                  @ List.map (Test.tag "campaign-only" o Test.tag "nightly")
                             (exe (List.filter nativeRuns (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src)
                              @ [job ("@bootstrap", ["exe-bootstrap"], [], 1, 3000, 3600)]))
+            end)),
+       (* the same for AArch64 (M21), under qemu or on such a machine: images of tests/aot at every level and of
+          tests/perf, executables of both and of the examples, as images tests/lang, and the compiler as one compiling
+          itself; the campaign's, as the other machines' tests are *)
+       Test.requires (if onA64 then [] else ["qemu"])
+         (tagged ["nightly", "test-portability", "portability", "component:runtime/jit", "component:compiler"]
+           (let
+              fun one (way, options) (srcs, name) =
+                List.map (fn src => jobIn (Lang.tz, name src, [way, "--aarch64"] @ options @ [src], [], 1, 1000, 3600)) srcs
+              val natively = List.filter nativeRuns
+            in
+              Test.describe ""
+                [Test.describe "aot-aarch64"
+                   (one ("aot-one", ["--levels"]) (aotSrcs, name) @ one ("aot-one", []) (glob ("tests/perf", ".sml"), name)
+                    @ one ("aot-one", []) (natively (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src)),
+                 Test.describe "exe-aarch64"
+                   (one ("exe-one", ["--mixed"]) (natively aotSrcs, fn src => "aot." ^ name src)
+                    @ one ("exe-one", []) (glob ("tests/perf", ".sml"), name)
+                    @ one ("exe-one", []) (["examples/hello.sml", "examples/fib.sml", "examples/nqueens.sml", "tests/opt/prims.sml"],
+                                           fn src => "example." ^ basename src)
+                    @ [job ("@bootstrap", ["exe-bootstrap", "--aarch64"], [], 1, 3000, 14400)])]
             end)),
        tagged ["check", "test-opt", "component:opt-native", "component:compiler"]
          (Test.describe "stack"
