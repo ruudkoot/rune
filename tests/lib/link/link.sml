@@ -321,8 +321,8 @@ struct
 
   val tests =
     Test.describe "link/link"
-      [Test.it "link" testLink, Test.it "hardening" testHardening, Test.it "features" testFeatures,
-       Test.it "relax" testRelax, Test.it "imports" testImports, Test.it "weak" testWeak, Test.it "tls" testTls, Test.it "build-id" testBuildId,
+      [Test.it "link" testLink, Test.it "tls" testTls, Test.it "hardening" testHardening, Test.it "features" testFeatures,
+       Test.it "relax" testRelax, Test.it "imports" testImports, Test.it "weak" testWeak, Test.it "build-id" testBuildId,
        Test.it "refused" testRefused, Test.it "table" testTable, Test.it "archive" testArchive]
 end
 
