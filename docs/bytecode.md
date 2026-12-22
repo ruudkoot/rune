@@ -280,8 +280,11 @@ source      varint len, bytes   the hash of its source, by which the
                                 given (CompilerApi.readUnit, readMid)
 mode        varint len, bytes   how the source was read: ascii, unicode or
                                 unicode=latin1 (units.md, Source modes)
+offsets     varint n, n × varint   where in its source, and in the others
+                                their positions name, the functions copied
+                                into the units that name them begin
 magic       3 bytes   "RBI"
-version     varint    26 (UnitBasis.version)
+version     varint    30 (UnitBasis.version)
 probe       varint len, bytes   the probe of the compiler's hash
                                 (Pickle.probe): a basis made by a
                                 compiler whose hash gives other values
@@ -307,12 +310,25 @@ size        varint    the bytes of the static layer
                 flags, each functor's global and each overloading's
                 targets; then each functor's function's Mid and hash where
                 it is marked to be inlined, its functions copied into the
-                units that name them (each its global, its Mid and its
-                hash), the schemes of the globals those name that nothing
+                units that name them (each its global and its Mid) and the
+                hash of each, the schemes of the globals those name that nothing
                 else types, and the tables of its own names and type names.
                 A name of a kind is written as built in, the unit's own (a
                 number), or another unit's (its place in imports) ...
 ```
+
+Version 30 (ir-and-optimization M9) keeps the hashes of the functions copied
+into the units that name them after all of those functions, and the offsets of
+a function's positions from the first of them in each source, that first offset
+going before the basis with the hash of the source, in no identity: text put
+before such a function moves none of the basis's bytes, and where it moves
+lines, the function's hash alone. And there are more of them:
+the functions copied into the units that name them are those a library marks,
+those that only apply a primitive, and the small polymorphic ones that take a
+function or test equality (*A unit's basis* of [units.md](units.md), *The
+export basis*), and a body names an earlier unit's function where it has a
+copy of it. Version 29 (its M4) writes, beside a function's being known by
+name, what a call of it does.
 
 Version 23 (the build-system roadmap's M4) writes a reference's stamps that
 an earlier reference of the unit has as a byte 2 and that one's place among
@@ -350,7 +366,8 @@ written, and no reader needs it, so the header holds the hash.
 
 Version 17 (the build-system roadmap's M4) keeps of a body a later unit
 copies its Mid, a marked functor's parameter's open datatypes and one hash,
-the one the usages `inl` and `inlv` compare: what the copies take of the
+the one the usages `inl` and `inlv` compared (since version 30 a value's
+fingerprint in place of `inlv`): what the copies take of the
 globals the body names, and its lines, went only into that hash, and no
 reader kept them. So a basis written again from what loading it left is the
 same bytes (`UnitBasis.exportAgain`), which every unit compiled at lint level

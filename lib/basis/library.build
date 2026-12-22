@@ -47,10 +47,11 @@ end
    they are called, as a whole program has them (docs/build.md, Inline
    functions; M10 of docs/plans/functors-units.md): those that a profile of
    MLton's benchmarks built in units found called across units on their hot
-   paths. A function that only applies a primitive needs no mark: a unit
-   after it calls the primitive. *)
+   paths. A function that only applies a primitive needs no mark, nor does a
+   small polymorphic one that takes a function or tests equality -- `app`,
+   `foldl`, `o` --: every unit's basis keeps those (Expand.keepValues). *)
 inline val
-  not o valOf app foldl foldr
+  not valOf
   Word32.+ "Word32.>>" Word32.andb Word32.fromLarge
   Word8Array.sub PackWord32Little.subArr PackWord32Big.subArr
 end

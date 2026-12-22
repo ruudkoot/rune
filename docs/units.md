@@ -22,9 +22,11 @@ and the order of the build is the order of the program.
 `rune --units FILE...` compiles every unit in turn and links them into one
 `.rbc`, which runs as the program compiled whole does: it prints the same,
 exits the same, and an uncaught exception's trace shows the same frames
-(`make check-units`, below). It is a different program all the same: no
-function of one unit is inlined into another, nothing is shaken out, and so
-its `--count` differs.
+(`make check-units`, below). It is a different program all the same: of
+another unit's functions only small ones are copied into a unit (*Compiling a
+unit*, below), what a unit declares stays whether the program uses it or not,
+some passes of a level do not run (*What a build in units goes without*), and
+so its `--count` differs.
 
 ## Compiling a unit
 
@@ -46,19 +48,76 @@ compiles whole and not with `--units`.
 
 The unit's declarations alone are then translated, and the passes run on
 them with `Pass.whole` false: every top-level binding of a unit may be named
-by a unit after it, so `Shake` does not run, `Workers` keeps every wrapper
-and `Simplify` does not put in place a function that is called once, since
-it is called once here only. Inlining within the unit, specialisation and
-the rest are as in a whole program.
+by a unit after it, so `Workers` keeps every wrapper and `Simplify` does not
+put in place a function that is called once, since it is called once here
+only. Inlining within the unit, specialisation and the rest are as in a whole
+program. What no unit after it can name -- a copy of an earlier unit's
+function, a function `Lift` or `Workers` made, a copy of `Mono`'s or of
+`Simplify`'s (`Pass.laterNames`, which `Expand` says) -- goes where nothing
+uses it any more: `Shake`'s second run takes those alone in a unit. By
+itself that made the compiler built in units 19% smaller, compiled 5%
+cheaper (ir-and-optimization M9; counted).
 
 `Lower` knows the functions of the top level of the units before, and a
 call of one is a known call (`CALLK`) as in a whole program: such a function
 gets an id after the unit's own functions, and so does the next unit's top
 level, which this unit's top level calls last, in tail position. Globals,
 constants, labels, files and the frames of inlined functions are numbered
-from 0 in each unit, in the order the unit first names them. No function of
-a unit before is inlined into this one, nor specialised for it: what the
-units after a unit see of it is its basis (below), which holds no code.
+from 0 in each unit, in the order the unit first names them.
+
+What the units after a unit see of it is its basis (below), which holds no
+code but the Mid of some of its functions: those the library or the program
+marks, those that only apply a primitive, and every small polymorphic
+function that takes a function or tests equality at a type variable
+(`Expand.keepValues`; [ir.md](ir.md), *Functors compiled once*). A unit that
+names one has a copy of it, which the unit's passes specialise for the types
+it is used at and the function it is given, and inline where it is small, as
+in a whole program: `List.map` of a known function is a loop that calls it
+directly, whichever unit `List` is in. Every other function of another unit
+is called.
+
+### What a build in units goes without
+
+Each optimisation level ([ir.md](ir.md), *The optimisation levels*) runs the
+same passes on a unit as on a whole program, but these
+(`MidPipeline.wholePasses`; `rune --help` lists them), each of which asks
+whether anything else names a function of the top level, which a unit does not
+know of the units after it:
+
+| From | What a build in units goes without | What it does for a whole program |
+|---|---|---|
+| `-O0` | `shake`, but of what the unit made for itself, from `-O1` | what nothing reaches is not compiled |
+| `-O1` | `loopify` | a loop called from one place is put there |
+| `-O2` | `once` | a function called once is put where it is called, whatever its size |
+| `-O2` | `reworkers` | a tuple a loop carries is taken apart |
+| `-O2` | `results` | a tuple a function returns goes in globals |
+
+And of another unit it copies no function but those above, where a whole
+program inlines any small one, and it calls a function whose argument is a
+tuple, or that takes its arguments one at a time, by the function itself and
+not its worker. `--units --whole` makes the whole program of the units' Mid,
+with every pass of its level.
+
+What that costs a program's run, in instructions at tier 2 against the same
+program compiled whole at the same level (ir-and-optimization M9; the VM as it
+runs by default, under `perf stat -e instructions:u`; geometric means; before
+M9 in brackets):
+
+| Level | MLton's 49 benchmarks | `tests/perf`'s 16, each run 20 to 40 times over | The compiler, compiling itself |
+|---|---:|---:|---:|
+| `-O1` | 1.084 (1.191) | 1.067 (1.121) | 1.074 (1.141) |
+| `-O2` | 1.133 (1.249) | 1.117 (1.176) | -- |
+
+The furthest at `-O1` are `vector32-concat` (1.89), `net_echo` (1.53),
+`psdes-random` (1.45) and `md5-s` (1.42), whose loops call small first-order
+functions of other units (`Int32.+`, `Word32`'s); `mandelbrot` (1.57), for
+`loopify`; and `tensor` (1.30) and `matrix-multiply` (1.29), which give a
+function to one that is not polymorphic. `string-concat`, the furthest before,
+ran 3.95 times the instructions, and now 1.00. A program in units also holds
+every function of the units it takes, which the VM reads and checks: one that
+prints a line with `TextIO` runs in 19.2 million instructions where the same
+compiled whole runs in 2.2, which is most of what `pidigits` (1.70) and
+`intinf_fact` (1.33), runs of 25 and 15 million, lose.
 
 ## Source modes
 
@@ -130,14 +189,26 @@ nothing but that, and a unit that expands it depends on it (the usage
 `inl F`), by the hash kept beside it: of the Mid, of what the copies take
 of the globals it names, and of its lines, of which the basis keeps only
 the hash, so that a basis written again from what it loads as is the same
-bytes. A function marked to be inlined ([build.md](build.md), *Inline
-functions*), and every function that only applies a primitive to its
-parameter, has its Mid written too, as the expansion leaves it, with the
-functions of the unit it calls while the group is under 400 Mid nodes,
-the schemes of the unit's globals it names that nothing else types (a
-copy's own), and its positions in another unit's source by that unit's
-name; a later unit that names it copies it (functors-units' M10), and
-depends on it by the usage `inlv NAME`. The tables give each instance of a body's datatype the layout
+bytes. Some functions have their Mid written too, as the expansion leaves
+it, for a later unit that names one to copy (`Expand.keepValues`;
+functors-units' M10):
+
+* one marked to be inlined ([build.md](build.md), *Inline functions*), with
+  the functions of the unit it calls while the group is under 400 Mid nodes;
+* every function that only applies a primitive to its parameter;
+* every polymorphic function of no more than 64 Mid nodes (Simplify's
+  `specialiseSize` at the level) that takes a function -- its parameter, a
+  field of it, or a later argument of a curried one -- or that tests equality
+  at one of its type variables, with those of the unit's functions it calls
+  that are such themselves or of no more than 12 nodes (`inlineSize`)
+  (ir-and-optimization's M9, D8 A).
+
+With them go the schemes of the unit's globals they name that nothing else
+types (a copy's own), and their positions in another unit's source by that
+unit's name. In a body, a function that is this unit's copy of an earlier
+unit's is that unit's, which a later unit copies in its turn. A unit that
+names such a function depends on its body, whose hash is in the fingerprint
+of the value (*Fingerprints*, below). The tables give each instance of a body's datatype the layout
 the body fixed (`Ty.pinned`), unless the unit expanded the application
 that named it (an application of a functor the unit declares or marks,
 *The expansion* in [ir.md](ir.md)), whose instance is laid out from its
@@ -176,9 +247,9 @@ gives it beside the bytes, `UnitBasis.load` reads it beside them in the
 order the basis meets them, and a comment that moves a span moves no
 identity. A batch compile records none, so its sidecar is empty. The one
 position a basis keeps is that of a body kept for a later unit to copy,
-whose line table the copy's code holds: its hash is in the usages `inl` and
-`inlv` (*The cache*), so a comment above a marked function is a rebuild of
-what copied it. Analysis freezes query data before replacing a unit's
+whose line table the copy's code holds: its hash is in the usage `inl` and in
+the value's fingerprint (*The cache*), so a line more above such a function is
+a rebuild of what copied it. Analysis freezes query data before replacing a unit's
 mutable annotations; replay restores origins together with its checked
 basis. The batch driver and analysis share build-scope visibility through
 `CompilerBuildContext`.
@@ -285,7 +356,8 @@ in the layers the description marks the field in and no other, and the
 sameness say another where the description has it compare the field and the
 same where it leaves it out. Each fact a fingerprint reads of the tables by
 hand is changed alone too -- a value's primitive, its being known by name,
-what a call of it does, the global it is, its primitive function -- which must
+what a call of it does, the global it is, its primitive function, the body a
+client copies -- which must
 move the full fingerprint
 and not the static one, and of a type name the unit declares its equality,
 its constructors and its realisation. `FILE` gets a line for each check, and
@@ -579,14 +651,23 @@ than compiling it again where nothing it depends on changed (`UnitCache`,
   applied a functor elaborated a copy of its body, and used the units of
   the names the body looked up and of the functors it applied in turn
   (the usage `funat IDENTITY`);
-* a function marked to be inlined, or that only applies a primitive, is
-  copied into a unit that names it, which uses its Mid too (`inlv NAME`,
-  by the name the unit used, held by the hash of the Mid and of the lines
-  and columns of its positions, which a copy's line table takes from the
-  source of the unit that declares it): an edit of its body compiles the
-  units that copied it again, and so does one that moves it a line, and an
-  edit beside it does not (S78, S83); which functions the libraries mark is in the cache's
-  configuration, as which functors they do;
+* a function whose Mid its unit's basis keeps (*The export basis*, above) is
+  copied into a unit that names it, which so uses its Mid too: the value's
+  fingerprint holds the hash of the Mid and of the lines and columns of its
+  positions, which a copy's line table takes from the source of the unit that
+  declares it. An edit of its body compiles the units that name it again,
+  and the units that name a function whose own kept body calls it, and so
+  does one that moves it a line; an edit beside it does not (S78, S83,
+  S132, `fact-body`). A unit that opens a structure, or makes another of it,
+  uses all of it, its kept bodies among the rest. A global that a kept body
+  names and no path reaches (what a signature hides) has its place in the
+  functions that name it for a path, as has a type name so hidden, by which
+  the code and the basis of a unit with a copy are loaded against the declaring
+  unit as it is now (S133). Until
+  ir-and-optimization's M9 the hash was a usage's of its own, `inlv NAME`, which a unit that named
+  the function after an `open`, or by another structure's name, did not make:
+  such a unit kept the old copy. Which functions the libraries mark is in the
+  cache's configuration, as which functors they do;
 * in the REPL, what a declaration of a file used echoes is compiled with
   it: two usages more say what that was compiled by, `echo on` whether it
   echoed at all (the print depth was above 0) and `p KEY` whether a printer
@@ -669,7 +750,7 @@ header gives them, so a unit is one entry whatever else a program loads.
 **Fingerprints** (GHC's rule; the incremental roadmap's M6, the third
 part). A usage keeps, beside the unit that bound the name, the
 fingerprint of what the name named: the hash of an entry -- a value's
-scheme and where it is from, a type's definition with its constructors and
+scheme, where it is from and what a client reads of it, a type's definition with its constructors and
 realisation, a structure's entries, a signature, an identifier's fixity --
 with every name in it written by its unit's logical name and the path that
 reaches it there (`a.sml:A.shape`, `a.sml:sig:SHAPE.area`), so that a change
