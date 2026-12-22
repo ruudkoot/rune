@@ -50,7 +50,9 @@ that waits for a call are roots as far as they are live there
 (`VM.frame_live`, which `vm_loop` sets to `reg_frame_live` of `live.c`):
 the collector asks with the frame's function and the pc its callee returns
 to, gets the registers live at that instruction joined with what the
-function's handlers need, and writes unit into a dead register that holds
+innermost handler of the function's installed at the call needs (one the
+callee may raise into; none of the function's others, `inner_handlers` of
+`live.c`), and writes unit into a dead register that holds
 a pointer, so that the frame, running again with all its registers roots,
 has nothing that points into the space left behind. The answer for a
 function is made from its code when first asked for -- the pcs its calls

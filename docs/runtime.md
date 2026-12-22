@@ -556,9 +556,18 @@ expects:
   the top level of a program is one function and usually does (the
   compiler's has 1,081), so a temporary of the top level may be kept until
   the program ends.
-* **What any handler of a function needs is kept at every call of the
-  function,** in the handler's range or not, since a callee may raise into
-  a handler.
+* **What a handler needs is kept at every call in its scope,** whether the
+  callee raises or not. On the register VM it is kept there alone: a call
+  outside every handler of its function keeps what its return needs, and
+  one inside several what the innermost needs, with what the outer ones
+  need as far as the innermost may raise again (`runtime/register/live.c`,
+  `inner_handlers`). Until the ir-and-optimization roadmap's M8 every call
+  of a function kept what any handler of the function needed: at `-O2`,
+  which inlines the basis library's functions with their handlers into
+  their callers, a program that read a file in pieces held all it had
+  read, by a register that a handler popped long before had used for
+  another value.
+  Code that `lib/native` made keeps it so still (`NativeAlloc.liveness`).
 * **A global is a root for the whole run** in a program without
   suspensions (all of SML's but lazy ML's). What is bound at the top level
   and used by a function is a global, whether or not anything will use it
@@ -883,8 +892,8 @@ D11):
   instruction, as `RAISE` raises one (`vm_interrupt`): the handlers, the
   frames and `Runtime.trace` are what they would be, and the code of a
   handler finds what it needs where `RAISE` leaves it -- a jump back is a
-  point where every handler of its function may be entered, as a call is
-  (`runtime/register/live.c`);
+  point where the innermost handler of its function installed there may be
+  entered, as a call is (`runtime/register/live.c`);
 * a read from a terminal that the interrupt cuts short -- the REPL's
   prompt -- raises it too, in the primitive: a terminal is read through
   `poll` first, which a signal ends whatever `SA_RESTART` says, and the
