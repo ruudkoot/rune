@@ -8,10 +8,20 @@ end
 exports (
   signature SPEECH_ERROR,   structure SpeechError,
   signature SPEECH_FEATURE, structure SpeechFeature,
-  signature SPEECH_VAD,     structure SpeechVad
+  signature SPEECH_VAD,     structure SpeechVad,
+  signature SPEECH_PHONEME, structure SpeechPhoneme,
+  signature SPEECH_G2P,     structure SpeechG2p,
+  signature SPEECH_SSML,    structure SpeechSsml,
+  signature SPEECH_TTS,     structure SpeechTts
 )
 annotate "demand" in
   speech_error_sig.sml   speech_error.sml
   speech_feature_sig.sml speech_feature.sml
   speech_vad_sig.sml     speech_vad.sml
+  speech_phoneme_sig.sml speech_phoneme.sml
+  speech_g2p_data.sml
+  speech_g2p_sig.sml     speech_g2p.sml
+  speech_ssml_sig.sml    speech_ssml.sml
+  speech_klatt_data.sml
+  speech_tts_sig.sml     speech_tts.sml
 end
