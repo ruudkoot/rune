@@ -151,18 +151,18 @@ struct
           in if status <> 0 orelse check then result status else if not (exists output) orelse OS.FileSys.fileSize output = 0 then missing "bytecode"
              else
                let val () = write (work ^ "/prog.key", key)
-                   val runDirectory = case #target config of MatrixModel.Windows _ =>
+                   val (runDirectory, vm, start) = case #target config of MatrixModel.Windows _ =>
                      let val windows = WindowsDir.directory () handle WindowsDir.Unavailable why => raise Failed why
                          val dir = windows ^ "/matrix/" ^ OS.Path.file run ^ "/" ^ OS.Path.file (#directory ctx) ^ "/" ^ OS.Path.file work
                          val () = remove dir
                          val () = mkdirs dir
                          val () = copy (output, dir ^ "/prog.rbc")
                          val () = stage dir (#data ctx)
-                     in dir end
-                   | _ => work
+                     in (dir, WindowsDir.program windows (#vm config), WindowsDir.reached (OS.Path.file work) (stdout, log)) end
+                   | _ => (work, #vm config, fn start => start ())
                    val prior = read log
-                   val status = execute ctx runDirectory {args = [#vm config, "prog.rbc"], input = #input ctx,
-                                            output = stdout, errors = log, timeout = limit}
+                   val status = start (fn () => execute ctx runDirectory {args = [vm, "prog.rbc"], input = #input ctx,
+                                            output = stdout, errors = log, timeout = limit})
                    val () = write (log, prior ^ read log)
                in result status end
           end

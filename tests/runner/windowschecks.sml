@@ -48,27 +48,10 @@ struct
         val required=List.filter (not o present) ["TZ","RUNEVM_INTINF","RUNEVM_JIT"]
         val wslenv=String.concatWith ":" (required @ List.filter (fn field => field<>"") existing)
     in setEnv ("TZ","NST3:30NDT,M3.2.0,M11.1.0") (setEnv ("WSLENV",wslenv) (unsetEnv ["FORCE_COLOR","CLICOLOR_FORCE"] values)) end
-  (* WSL's own failure to reach the Windows program it was to start: under
-     load its wait for the program's connection ends (accept4, ETIMEDOUT),
-     and it says so on the standard error in the program's place and ends
-     with 1. No program of Rune's writes that line, so such a run, and no
-     other, is made again, three times at most; each is a line of
-     windows/wsl-retries of the run. *)
-  fun unreached (status,stdout,stderr)=
-    status=1 andalso stdout="" andalso String.isPrefix "<3>WSL (" stderr andalso String.isSubstring "UtilAcceptVsock" stderr
-  fun reached name (stdout,stderr) start =
-    let fun go n=
-          let val status=start ()
-          in if n<3 andalso unreached (status,read stdout,read stderr) then
-               (let val log=TextIO.openAppend (run ^ "/windows/wsl-retries")
-                in TextIO.output (log,name ^ ": " ^ LangChecks.firstLine (read stderr) ^ "\n");TextIO.closeOut log end;
-                OS.Process.sleep (Time.fromSeconds (IntInf.fromInt (5*n)));go (n+1))
-             else status end
-    in go 1 end
   fun execute name working input args =
     let val dir=logs name
         val ()=mkdirs dir
-        val status=reached name (dir ^ "/stdout",dir ^ "/stderr") (fn () =>
+        val status=WindowsDir.reached name (dir ^ "/stdout",dir ^ "/stderr") (fn () =>
           Children.exec {addressSpace=NONE,cpuTime=NONE,fileSize=SOME (64*1024*1024),core=SOME 0} environment
            {cmd=args,dir=SOME working,stdin=input,stdout=dir ^ "/stdout",stderr=dir ^ "/stderr",timeout=900})
     in (status,dir) end
@@ -83,7 +66,7 @@ struct
        need (exists output,"Windows compiler produced no bytecode") end
   fun runCase familyName vm name () =
     let val f=family familyName
-        val vm=fromRoot vm
+        val vm=WindowsDir.program (directory ()) (fromRoot vm)
         val directory=directory () ^ "/" ^ familyName ^ "/" ^ OS.Path.file vm ^ "/" ^ name
         val ()=(rmTree directory;mkdirs (directory ^ "/tests/out"))
         val ()=MatrixLoad.copy (rbc (#compilerID f) name,directory ^ "/" ^ name ^ ".rbc")
@@ -95,7 +78,7 @@ struct
         val ()=if not (exists (base ^ ".restore")) orelse not (exists image) then () else
           let val restored=dir ^ "/restore"
               val ()=mkdirs restored
-              val status=reached (name ^ ", restored") (dir ^ "/restored",dir ^ "/restored.err") (fn () =>
+              val status=WindowsDir.reached (name ^ ", restored") (dir ^ "/restored",dir ^ "/restored.err") (fn () =>
                 Children.exec {addressSpace=NONE,cpuTime=NONE,fileSize=SOME (64*1024*1024),core=SOME 0} environment
                   {cmd=vm :: #options f @ words (base ^ ".restorevmargs") @ ["--restore","tests/out/" ^ name ^ ".img"]
                        @ (if exists (base ^ ".restoreargs") then "--" :: words (base ^ ".restoreargs") else []),
@@ -105,7 +88,7 @@ struct
     in wanted (LangChecks.runJudge (false,"tests/lang/" ^ name)) status (dir ^ "/stdout") (dir ^ "/stderr") end
   val layoutCases=["rt.gc_stress","rt.deeprec_stack","rt.closure_capture","rt.equality_structural"]
   fun endpoint f vm suffix scope : VMOracles.endpoint =
-    {name=OS.Path.file vm ^ suffix,program=fromRoot vm,directory=directory () ^ "/oracle/" ^ #name (f : family) ^ "/" ^ scope ^ "/" ^ OS.Path.file vm ^ suffix,
+    {name=OS.Path.file vm ^ suffix,program=WindowsDir.program (directory ()) (fromRoot vm),directory=directory () ^ "/oracle/" ^ #name (f : family) ^ "/" ^ scope ^ "/" ^ OS.Path.file vm ^ suffix,
      windows=String.isSuffix ".exe" vm,options= #options f,environment=environment}
   fun count familyName vm name () =
     let val f=family familyName
@@ -120,7 +103,7 @@ struct
                   endpoint f vm "-windows-image" ("image/" ^ OS.Path.file vm)] end
   fun refusals familyName vm () =
     let val f=family familyName
-    in VMChecks.run {vm=vm,defs= #defs f,directory=directory () ^ "/refusals/" ^ familyName ^ "/" ^ OS.Path.file vm,
+    in VMChecks.run {vm=WindowsDir.program (directory ()) (fromRoot vm),defs= #defs f,directory=directory () ^ "/refusals/" ^ familyName ^ "/" ^ OS.Path.file vm,
                      logs=logs ("refusals/" ^ familyName ^ "/" ^ OS.Path.file vm)} end
   (* The wide-API C helper remains an independent oracle. SML owns its
      build/staging, VM matrix, deadlines and verdicts. *)

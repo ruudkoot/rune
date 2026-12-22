@@ -22,9 +22,10 @@ struct
     let val ()=(mkdirs logs;mkdirs (#directory endpoint))
         val stdout=logs ^ "/" ^ safe label ^ ".out"
         val stderr=logs ^ "/" ^ safe label ^ ".err"
-        val status=Children.exec {addressSpace=NONE,cpuTime=NONE,fileSize=SOME (64*1024*1024),core=SOME 0}
+        fun start ()=Children.exec {addressSpace=NONE,cpuTime=NONE,fileSize=SOME (64*1024*1024),core=SOME 0}
              (#environment endpoint o setEnv ("RUNEVM_INTINF","sml") o unsetEnv ["FORCE_COLOR","CLICOLOR_FORCE"])
              {cmd= #program endpoint :: #options endpoint @ args,dir=SOME (#directory endpoint),stdin="",stdout=stdout,stderr=stderr,timeout=900}
+        val status=if #windows endpoint then WindowsDir.reached label (stdout,stderr) start else start ()
     in need (status=0,"VM oracle command failed: " ^ label ^ ": " ^ read stderr);
        (normalized endpoint (read stdout),normalized endpoint (read stderr)) end
   fun countWith staging logs bytecode options endpoints =
