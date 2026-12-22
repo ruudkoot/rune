@@ -93,33 +93,30 @@ keep these invariants:
   of the compiler's tables is written by hand (`valFacts`, `definition`): a
   fact added there gets its change in `UnitBasis.fpOracle` too, which the
   scenario `fp-oracle` holds to the fingerprint.
-* **Native code** (`runeopt`, `docs/native.md`): an instruction has,
-  beside its description and body in `src/isa/stack.sml` (from which the
-  interpreter's case and its stack effect are generated), a template in
-  `src/opt/x64.sml`, which MLton's build of `runeopt` refuses to go
-  without, and where it calls into C a helper in `runtime/native/native.c`, the shared
-  `op_<NAME>` of `runtime/stack/ops.h` where its body is shared; a change to what an
-  instruction does changes all of them, and a new one goes into
-  `tests/opt/every-opcode.rasm`, which runs every instruction. The `.rbc` format is read by `src/opt/rbc.sml` as well, with
-  the loader's messages. A field of the VM that the code touches is named in
-  the table of `runtime/native/native_offsets.h`, never written as a number. Whatever
-  the templates do to a value or an object -- a tag test, a field, a
-  header, an allocation -- they do through `src/opt/x64_layout.sml`, which
-  is generated from the JIT's macro-assembler (`runtime/register/jit/masm.c`, run
-  against the text backend of its assembler by `bin/runeopt-templates`):
-  never write a layout fact into `x64.sml`; after a change to `masm.c` run
-  `make templates`, since `check-templates` (in `make test-native`) refuses
-  a stale file. (The JIT's allocation with its pointer in a register,
-  `Masm.alloc_reg`, is the JIT's alone: the templates keep `alloc.used`.) `make test-native` runs the suites as native code and wants
-  `--count` to agree with `runevm-stack`. The primitives whose common case the
-  code does itself (`runeopt --inlined`, `fastPrim` in `src/opt/x64.sml`)
-  change with their C code in `runtime/prims.c`: `tests/opt/prims.sml` runs
-  each on its edge cases, natively and on `runevm-stack`, and must use every one
-  of them. The templates also copy the push and pop of a frame
-  (`vm_push_frame`, `native_call`, `native_ret`): a change to it changes
-  them too. An instruction in the list `reads` of `x64.sml` must never
-  write its top operand in place, since a LOCAL may have left it in its
-  local (`docs/native.md`).
+* **Native code** (`rune --native`, `docs/native.md`, *Keeping it in step*) is
+  made from `Low` by `lib/native/backend`, for x86-64 on Linux and on Windows
+  and for AArch64 (what a machine gives it is `machine_sig.sml`), and run by
+  `runevm`; `rhc`,
+  `rprolog`, `rscheme` and `rlisp` use the same hook. A field of the VM that
+  the code touches is named in the tables of `runtime/native/native_offsets.h`
+  and `runtime/register/jit/native_layout.h`, never written as a number.
+  Whatever the code does to a value or an object -- a tag test, a field, a
+  header, an allocation -- it does through
+  `lib/native/native_sequences.sml` (`native_sequences_a64.sml` for AArch64),
+  which is generated from the JIT's macro-assembler (`runtime/register/jit/masm.c`, run against an assembler
+  that prints SML by `bin/runenative-templates`): never write a layout fact
+  into the back end; after a change to `masm.c`, to `runtime/value.h` or to
+  those tables run `make templates`, since `check-templates` refuses a stale
+  file. A primitive the code does in line changes with its C code in
+  `runtime/prims.c`; `tests/opt/prims.sml` runs each on its edge cases. A rule
+  of the frames that tier 2 keeps, native code keeps. `make
+  test-register-native` holds it to what `runevm` prints.
+* **The stack bytecode** has a reader and a check of its own in the compiler
+  (`src/isa/rbc.sml`, with the loader's messages, and `src/isa/rbccheck.sml`,
+  `docs/bytecode.md`, *What the stack target promises*): a change to the
+  `.rbc` format or to what an instruction does to the stack changes them, and
+  a new instruction of the stack set goes into `tests/opt/every-opcode.rasm`,
+  which runs every instruction, and its `.expected`.
 * **A pass of the compiler** (docs/ir.md) runs through `Pass.stage`, with the
   printer and the size of what it makes and the lint of its representation;
   a pass that rewrites asks `Pass.spend` before each rewrite, and one that
@@ -153,8 +150,8 @@ keep these invariants:
   two instruction sets share), with the collector in `gc/`; `sys/` is the
   system layer; `stack/` is
   `runevm-stack`'s loop and instruction set and `register/` is `runevm`'s,
-  with its JIT in `register/jit/`; `native/` is what a program of `runeopt`
-  links; `census/` is the instrumented build. A file names a header of
+  with its JIT in `register/jit/`; `native/` is what native
+  code needs of its own (`rune --native`); `census/` is the instrumented build. A file names a header of
   another folder by its path from `runtime/` (`sys/sys.h`,
   `register/jit.h`), which the one include path `-Iruntime` finds, so a
   dependency across folders shows in the include. The shared files include
@@ -171,8 +168,8 @@ keep these invariants:
   written in the loop's words (`PUSH`, `POP`, `TOP`, `LOCALV`, `JUMP_TO`,
   and `SYNC()` before anything that reads the VM's stack pointer or pc --
   the collector, a raise, a primitive, a frame pushed -- with `RELOAD()`
-  after what may change them); a shared one (runtime/stack/ops.h, which runeopt's code
-  calls) is written against the VM. A push does not check: the loader works
+  after what may change them); a shared one (runtime/stack/ops.h) is written against
+  the VM. A push does not check: the loader works
   out each function's deepest stack (`runtime/stack/isa_stack.c`), so an instruction's
   `pops`/`pushes` must say what it does.
 * **runtime/register** (`runtime/register/`, `bin/runevm`; `runtime/register/README.md` is the
@@ -245,8 +242,7 @@ keep these invariants:
   `VM.fp_low` changes in C through the walk's functions alone
   (`vm_frames_mark_low`, and in `isa_regs.c` the return barrier that
   keeps it, native-frames.md M5: a reader of a frame's return word sees
-  through the barrier's; runeopt's code, which runs on the stack VM,
-  writes the field itself). Compiled code keeps the allocation pointer in
+  through the barrier's). Compiled code keeps the allocation pointer in
   `rbp` and writes `alloc.used` and `bytes_allocated` back at its syncs
   (native-frames.md, M8), so C that changes `alloc.from` or `alloc.size`
   ends with `vm_alloc_limit`, the limit the code compares with, and C
@@ -292,8 +288,7 @@ keep these invariants:
 * Compiler sources are listed in `rune.build` (ordered, after the libraries
   it names, through `lib/compiler/internal.build`, which the compiler's
   library names it a friend to use, and in its `files ... end` block;
-  docs/build.md), those of the native code generator `runeopt` in
-  `runeopt.build`, those of `runeisa` in `runeisa.build` and those of
+  docs/build.md), those of `runeisa` in `runeisa.build` and those of
   `runeffi` in `runeffi.build`; the MLton, SML/NJ, Poly/ML and MLKit build
   files are generated from the plans committed beside them (`rune.plan`, ...) —
   never edit `build/`, nor a plan by hand. Those of the documentation
@@ -389,15 +384,15 @@ keep these invariants:
   into a file of expectations as a `HOST-FLAKY` line (`docs/testing.md`,
   *Flaky tests*). `bin/rune` is the self-hosted compiler, so it is what
   every test uses by default, and no test of the levels needs another
-  host: `runeopt`, `runeisa` and `runedoc` are Rune's builds too. For
+  host: `runeisa` and `runedoc` are Rune's builds too. For
   VM changes also run the suite with the
   sanitizer build, `make vm-asan && bin/rune-suite --vm bin/runevm-stack-asan`,
   and with a collection at (nearly) every allocation, `make test-stress`.
   A read of an object's kind is `obj_kind` in C and `kind_is` in the
   macro-assembler, and a store into an object that exists is `obj_set_field`
   (which takes the VM) in C and `ms_set_field` or `ms_set_element` in
-  compiled code, the store and the barrier together, which `runeopt`'s
-  templates are made from (a fill of a fresh
+  compiled code, the store and the barrier together, which native code's
+  sequences are made from (a fill of a fresh
   object is `obj_fill_field` and `ms_store_field`): the header's first byte
   holds four bits of the collector's beside the kind, zero in every build
   but the one that tests them, and the barrier marks the card of an old
@@ -442,7 +437,7 @@ keep these invariants:
   size and forwarding is a function there, and the rest of `runtime/` is
   written over those names) and `runtime/register/jit/masm.c` (the same operations
   as machine code, its numbers asserted against `value.h` at compile
-  time), from which runeopt's templates are generated. A new `.tag`,
+  time), from which native code's sequences are generated. A new `.tag`,
   `->kind`, `->len` or `OBJ_FIELDS` outside `value.h` is a mistake, and
   so is an offset or a size in an emitter (heap-layout M3). It needs a 32-bit libc, clang, a powerpc64 sysroot and
   qemu, which `make doctor --scope portability` reports. Two bugs it found
