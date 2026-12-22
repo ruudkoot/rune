@@ -16,7 +16,10 @@
 #   outside oracles (the other Prologs and Schemes, the Python, image, font
 #   and SVG libraries), each test run once more when it fails
 #   (docs/testing.md, Flaky tests); their failure fails none of the jobs
-#   rune;
+#   rune. MLton and Poly/ML must build Rune: a failure of their builds of
+#   the compiler is a defect to fix. SML/NJ's and MLKit's jobs, and cross's
+#   use of them, stay while their builds work and go when one breaks (the
+#   owner's rule, 2026-12-20; docs/building.md);
 # - compiler-mutants: the mutants of the compiler and of the cache, in
 #   four shards;
 # - sdl: headless SDL and the shared Win32 behaviour;
@@ -326,7 +329,9 @@ jobs:
   # install is an error, not a skip. The job makes what its tests need that
   # the build did not: the host's own builds, which make check-tools leaves
   # out since the testing-time roadmap's M6. MLKit's, the longest, first.
-  # Its failure fails none of the jobs rune: report lists it apart.
+  # Its failure fails none of the jobs rune: report lists it apart. Of the
+  # hosts only MLton and Poly/ML must build Rune (docs/building.md); the
+  # others' entries stay while their builds work.
   hosts:
     needs: [build, archives]
     runs-on: ubuntu-24.04
@@ -715,14 +720,16 @@ jobs:
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
             libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 zstd \
             swi-prolog-nox gprolog guile-3.0 racket chezscheme chibi-scheme \
+            sbcl clisp ecl \
             python3-pil python3-numpy python3-scipy python3-matplotlib liblcms2-2 imagemagick libgs-common \
             python3-fonttools libfreetype6 libharfbuzz0b fonts-dejavu fonts-liberation fonts-urw-base35 \
             libbatik-java default-jdk librsvg2-2 libcairo2 libxml2-utils
-          # the other Prologs and Schemes of the host suites pl/iso, pl/ext and
-          # scm/*/differential* (host:swipl, host:guile, ...), ImageMagick of
+          # the other Prologs, Schemes and Common Lisps of the host suites
+          # pl/iso, pl/ext, scm/*/differential* and cl/oracles/*
+          # (host:swipl, host:guile, host:sbcl, ...), ImageMagick of
           # lib/jpeg/diff_oracles (host:imagemagick), Batik and xmllint of
           # lib/svg/diff_oracles
-          for p in swipl gprolog guile plt-r5rs plt-r6rs chezscheme chibi-scheme convert identify java javac xmllint; do command -v "$p"; done
+          for p in swipl gprolog guile plt-r5rs plt-r6rs chezscheme chibi-scheme sbcl clisp ecl convert identify java javac xmllint; do command -v "$p"; done
           # Batik's oracle wants Java 19 or later (the capability batik): the
           # runner's /usr/bin/java and javac are its Temurin 17, which apt's
           # OpenJDK 21 leaves the default.

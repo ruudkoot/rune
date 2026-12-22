@@ -1,0 +1,174 @@
+{
+ "signatures": {
+  "ASTRO_IMAGE": {
+   "doc": "Scientific FITS-to-`Image.t` intensity intervals, non-linear astronomical\nstretches, colormap rendering, and Lupton et al. (2004) RGB composites.\n\nSupports `ZScale`, percentile, and min-max intervals alongside `Asinh`,\n`Log`, `Sqrt`, `Squared`, `Sinh`, `Power`, and histogram-equalized\nstretches.\n\n",
+   "page": "sig/ASTRO_IMAGE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "interval",
+     "spec": "datatype interval =\n    MinMax\n  | Percentile of real\n  | AsymmetricPercentile of {lowPct : real, highPct : real}\n  | ZScale of {contrast : real, nSamples : int}\n  | Manual of {vmin : real, vmax : real}",
+     "doc": "Intensity display interval `[vmin, vmax]` estimator.\n\n",
+     "page": "sig/ASTRO_IMAGE.md#type-interval"
+    },
+    {
+     "kind": "datatype",
+     "name": "stretch",
+     "spec": "datatype stretch =\n    Linear\n  | Sqrt\n  | Squared\n  | Log of {a : real}\n  | Asinh of {a : real}\n  | Sinh of {a : real}\n  | Power of {exponent : real}\n  | HistEq of {bins : int}",
+     "doc": "Non-linear intensity transfer function mapping normalized `[0, 1]` \\-\\> `[0, 1]`.\n\n",
+     "page": "sig/ASTRO_IMAGE.md#type-stretch"
+    },
+    {
+     "kind": "type",
+     "name": "render_config",
+     "spec": "type render_config = {\n  interval : interval,\n  stretch : stretch,\n  palette : (real * Color.t) list,\n  invertPalette : bool,\n  nanColor : Color.t,\n  flipY : bool\n}",
+     "doc": "Configuration for single-band FITS 2D array -\\> `Image.t` rendering.\n\n",
+     "page": "sig/ASTRO_IMAGE.md#type-render_config"
+    },
+    {
+     "kind": "type",
+     "name": "lupton_config",
+     "spec": "type lupton_config = {\n  minimum : real * real * real,\n  stretch : real,\n  q : real,\n  flipY : bool\n}",
+     "doc": "Configuration for Lupton et al. (2004) RGB 3-band color compositing.\n\n",
+     "page": "sig/ASTRO_IMAGE.md#type-lupton_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultRenderConfig",
+     "spec": "val defaultRenderConfig : render_config",
+     "doc": "Default grayscale/asinh/ZScale rendering config using `ColorPalette.magma`.\n\n",
+     "page": "sig/ASTRO_IMAGE.md#val-defaultrenderconfig"
+    },
+    {
+     "kind": "val",
+     "name": "grayscalePalette",
+     "spec": "val grayscalePalette : (real * Color.t) list",
+     "doc": "Simple linear `[black -> white]` grayscale colormap stops.\n\n",
+     "page": "sig/ASTRO_IMAGE.md#val-grayscalepalette"
+    },
+    {
+     "kind": "val",
+     "name": "computeInterval",
+     "spec": "val computeInterval : interval * FitsArray.t -> {vmin : real, vmax : real}",
+     "doc": "`computeInterval (iv, arr)` computes intensity bounds `{vmin, vmax}` for 2D `FitsArray.t` `arr`.\n\n",
+     "page": "sig/ASTRO_IMAGE.md#val-computeinterval"
+    },
+    {
+     "kind": "val",
+     "name": "toImage",
+     "spec": "val toImage : render_config -> FitsArray.t -> Image.t",
+     "doc": "`toImage cfg arr` renders a 2D `FitsArray.t` into an `Rgb8` `Image.t` applying `#interval cfg`, `#stretch cfg`, and `#palette cfg`.\n\n",
+     "page": "sig/ASTRO_IMAGE.md#val-toimage"
+    },
+    {
+     "kind": "val",
+     "name": "luptonRgb",
+     "spec": "val luptonRgb : lupton_config -> {\n  red : FitsArray.t,\n  green : FitsArray.t,\n  blue : FitsArray.t\n} -> Image.t",
+     "doc": "`luptonRgb cfg {red, green, blue}` combines three co-aligned 2D FITS arrays into a hue-preserving Lupton (2004) `Rgb8` `Image.t`.\n\n",
+     "page": "sig/ASTRO_IMAGE.md#val-luptonrgb"
+    }
+   ]
+  },
+  "ASTRO_PLOT": {
+   "doc": "Publication-grade astronomical vector graphics and plotting bridge over\n`lib/astro`, `lib/draw`, `lib/viz`, and `lib/plot`.\n\nProvides WCS-annotated sky images and finder charts with graticules,\napertures, and regions, all-sky HEALPix and MOC projections, and\nastrophysical HR, SED, lightcurve, C\\_l, and visibility charts.\n\n",
+   "page": "sig/ASTRO_PLOT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "wcs_panel_config",
+     "spec": "type wcs_panel_config = {\n  sizePt : real * real,\n  title : string option,\n  imageConfig : AstroImage.render_config,\n  gridFrameOpt : AstroFrame.frame option,\n  showGraticule : bool,\n  graticuleColor : Color.t,\n  showCompass : bool,\n  scaleBarArcsec : real option,\n  apertures : AstroPhot.aperture list,\n  regions : AstroVo.region list,\n  matchedStars : AstroSolve.star_match list\n}",
+     "doc": "Configuration for rendering a 2D FITS image with curved celestial WCS graticules and overlays.\n\n",
+     "page": "sig/ASTRO_PLOT.md#type-wcs_panel_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWcsPanelConfig",
+     "spec": "val defaultWcsPanelConfig : wcs_panel_config",
+     "doc": "Default WCS finder-chart panel config (`420 x 360 pt`, graticule + N/E compass enabled).\n\n",
+     "page": "sig/ASTRO_PLOT.md#val-defaultwcspanelconfig"
+    },
+    {
+     "kind": "val",
+     "name": "wcsImagePanel",
+     "spec": "val wcsImagePanel : wcs_panel_config -> {\n  image : FitsArray.t,\n  wcs : Wcs.t,\n  obsCtx : AstroFrame.obs_context\n} -> VizFigure.panel",
+     "doc": "`wcsImagePanel cfg {image, wcs, obsCtx}` builds a `VizFigure.panel` for a WCS-annotated 2D astronomical image.\n\nCombines the stretched raster image, curved RA/Dec graticules, HMS/DMS\nborder ticks, N/E compass, apertures, regions, and matched stars.\n\n",
+     "page": "sig/ASTRO_PLOT.md#val-wcsimagepanel"
+    },
+    {
+     "kind": "datatype",
+     "name": "sky_projection",
+     "spec": "datatype sky_projection =\n    SkyMollweide\n  | SkyAitoff\n  | SkyHammer\n  | SkyOrthographic of {centerLonDeg : real, centerLatDeg : real}\n  | SkyGnomonic of {centerLonDeg : real, centerLatDeg : real, fovDeg : real}",
+     "doc": "All-sky or zenithal celestial map projection.\n\n",
+     "page": "sig/ASTRO_PLOT.md#type-sky_projection"
+    },
+    {
+     "kind": "type",
+     "name": "allsky_config",
+     "spec": "type allsky_config = {\n  sizePt : real * real,\n  title : string option,\n  projection : sky_projection,\n  palette : (real * Color.t) list,\n  stretch : AstroImage.stretch,\n  vminOpt : real option,\n  vmaxOpt : real option,\n  showGraticule : bool,\n  showColorbar : bool,\n  unitLabel : string option\n}",
+     "doc": "Configuration for rendering an all-sky HEALPix map, IVOA MOC, or catalog scatter projection.\n\n",
+     "page": "sig/ASTRO_PLOT.md#type-allsky_config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultAllSkyConfig",
+     "spec": "val defaultAllSkyConfig : allsky_config",
+     "doc": "Default Mollweide all-sky map config (`480 x 260 pt`, `ColorPalette.viridis`, graticule + colorbar).\n\n",
+     "page": "sig/ASTRO_PLOT.md#val-defaultallskyconfig"
+    },
+    {
+     "kind": "val",
+     "name": "healpixPanel",
+     "spec": "val healpixPanel : allsky_config -> {\n  ordering : Healpix.ordering,\n  nside : Int64.int,\n  values : real vector,\n  mocOverlays : (AstroMoc.smoc * Color.t) list,\n  scatterPoints : (AstroFrame.sky_coord * Color.t) list\n} -> VizFigure.panel",
+     "doc": "`healpixPanel cfg {ordering, nside, values, mocOverlays, scatterPoints}` builds a `VizFigure.panel` rendering a HEALPix map.\n\nSupports all-sky and zenithal projections, optional IVOA SMOC outlines,\ncatalog scatter markers, and a colorbar legend.\n\n",
+     "page": "sig/ASTRO_PLOT.md#val-healpixpanel"
+    },
+    {
+     "kind": "val",
+     "name": "mocPanel",
+     "spec": "val mocPanel : allsky_config -> (string * AstroMoc.smoc * Color.t) list -> VizFigure.panel",
+     "doc": "`mocPanel cfg mocs` builds an all-sky `VizFigure.panel` plotting one or more labeled `(name, smoc, color)` footprints.\n\n",
+     "page": "sig/ASTRO_PLOT.md#val-mocpanel"
+    },
+    {
+     "kind": "val",
+     "name": "hrDiagram",
+     "spec": "val hrDiagram : {\n  colorIndex : real vector,\n  absMag : real vector,\n  title : string,\n  xLabel : string,\n  yLabel : string\n} -> Plot.plot2d",
+     "doc": "`hrDiagram {colorIndex, absMag, title, xLabel, yLabel}` builds a Hertzsprung-Russell color-magnitude diagram with inverted magnitude Y-axis.\n\n",
+     "page": "sig/ASTRO_PLOT.md#val-hrdiagram"
+    },
+    {
+     "kind": "val",
+     "name": "sedPlot",
+     "spec": "val sedPlot : {\n  wavelengthAngstrom : real vector,\n  flux : real vector,\n  fluxErrOpt : real vector option,\n  title : string\n} -> Plot.plot2d",
+     "doc": "`sedPlot {wavelengthAngstrom, flux, fluxErrOpt, title}` builds a log-log Spectral Energy Distribution plot.\n\n",
+     "page": "sig/ASTRO_PLOT.md#val-sedplot"
+    },
+    {
+     "kind": "val",
+     "name": "lightCurvePlot",
+     "spec": "val lightCurvePlot : {\n  mjd : real vector,\n  mag : real vector,\n  magErrOpt : real vector option,\n  invertMag : bool,\n  title : string\n} -> Plot.plot2d",
+     "doc": "`lightCurvePlot {mjd, mag, magErrOpt, invertMag, title}` builds an astronomical time-series lightcurve plot (with optional inverted magnitude axis).\n\n",
+     "page": "sig/ASTRO_PLOT.md#val-lightcurveplot"
+    },
+    {
+     "kind": "val",
+     "name": "powerSpectrumPlot",
+     "spec": "val powerSpectrumPlot : {\n  cl : real vector,\n  scaleDl : bool,\n  title : string\n} -> Plot.plot2d",
+     "doc": "`powerSpectrumPlot {cl, scaleDl, title}` plots a HEALPix angular power spectrum `C_l` (or `D_l = l*(l+1)*C_l / (2*pi)` when `scaleDl = true`).\n\n",
+     "page": "sig/ASTRO_PLOT.md#val-powerspectrumplot"
+    },
+    {
+     "kind": "val",
+     "name": "skyVisibilityPlot",
+     "spec": "val skyVisibilityPlot : {\n  obsCtx : AstroFrame.obs_context,\n  targets : (string * AstroFrame.sky_coord) list,\n  start : AstroTime.t,\n  stop : AstroTime.t,\n  samples : int\n} -> Plot.plot2d",
+     "doc": "`skyVisibilityPlot {obsCtx, targets, start, stop, samples}` plots target altitude (degrees) vs. UTC hours over an observing night.\n\nRenders civil, nautical, and astronomical twilight shading bands from the\ncomputed solar altitude curve.\n\n",
+     "page": "sig/ASTRO_PLOT.md#val-skyvisibilityplot"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "AstroImage": "ASTRO_IMAGE",
+  "AstroPlot": "ASTRO_PLOT"
+ }
+}

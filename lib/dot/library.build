@@ -1,0 +1,40 @@
+(* Graphviz DOT format library: lexer, iterative parser, AST, HTML-like labels,
+   typed attribute catalog with X11 and ColorBrewer palettes, xdot drawing ops,
+   Pretty formatter, lossless CST editor, and bidirectional Graph bridge
+   (docs/plans/lib/graphviz.md, M11). *)
+requires collections unicode entities source pretty color graph end
+exports (signature DOT_ERROR, structure DotError,
+         signature DOT_LIMITS, structure DotLimits,
+         signature DOT_AST, structure DotAst,
+         signature DOT_LEX, structure DotLex,
+         signature DOT_HTML, structure DotHtml,
+         signature DOT_PARSE, structure DotParse,
+         signature DOT_ATTR, structure DotAttr,
+         signature DOT_XDOT, structure DotXdot,
+         signature DOT_PRINT, structure DotPrint,
+         signature DOT_DOC, structure DotDoc,
+         signature DOT_GRAPH, structure DotGraph)
+annotate "demand" in
+  dot_error_sig.sml
+  dot_error.sml
+  dot_limits_sig.sml
+  dot_limits.sml
+  dot_ast_sig.sml
+  dot_ast.sml
+  dot_lex_sig.sml
+  dot_lex.sml
+  dot_html_sig.sml
+  dot_html.sml
+  dot_parse_sig.sml
+  dot_parse.sml
+  dot_attr_sig.sml
+  dot_attr.sml
+  dot_xdot_sig.sml
+  dot_xdot.sml
+  dot_print_sig.sml
+  dot_print.sml
+  dot_doc_sig.sml
+  dot_doc.sml
+  dot_graph_sig.sml
+  dot_graph.sml
+end

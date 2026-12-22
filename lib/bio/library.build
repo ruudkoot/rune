@@ -1,0 +1,71 @@
+(* Pure Standard ML '97 bioinformatics, genomics, alignment, and phylogenetics
+   library (docs/plans/lib/bio.md). Rune-only (AGENTS.md). *)
+requires binary collections unicode checksum digest compress io math/float math/stats random pretty json xml end
+exports (signature BIO_ERROR, structure BioError,
+         signature BIO_LIMITS, structure BioLimits,
+         signature BIO_COORD, structure BioCoord,
+         signature BIO_SEQ, structure BioSeq,
+         signature BIO_BGZF, structure BioBgzf,
+         signature BIO_INDEX, structure BioIndex,
+         signature BIO_FASTA, structure BioFasta,
+         signature BIO_FASTQ, structure BioFastq,
+         signature BIO_INTERVAL, structure BioInterval,
+         signature BIO_BED, structure BioBed,
+         signature BIO_GFF, structure BioGff,
+         signature BIO_BIGWIG, structure BioBigWig,
+         signature BIO_GENBANK, structure BioGenBank,
+         signature BIO_SAM, structure BioSam,
+         signature BIO_BAM, structure BioBam,
+         signature BIO_CRAM, structure BioCram,
+         signature BIO_VCF, structure BioVcf,
+         signature BIO_BCF, structure BioBcf,
+         signature BIO_PAF, structure BioPaf,
+         signature BIO_GFA, structure BioGfa,
+         signature BIO_MSA, structure BioMsa,
+         signature BIO_ALIGN, structure BioAlign,
+         signature BIO_FM_INDEX, structure BioFmIndex,
+         signature BIO_HMM, structure BioHmm,
+         signature BIO_PILEUP, structure BioPileup,
+         signature BIO_POPGEN, structure BioPopGen,
+         signature BIO_PHYLO, structure BioPhylo,
+         signature BIO_PHYLO_XML, structure BioPhyloXml,
+         signature BIO_PHYLO_INFER, structure BioPhyloInfer,
+         signature BIO_PRETTY, structure BioPretty)
+annotate "demand" in
+  bio_error_sig.sml       bio_error.sml
+  bio_limits_sig.sml      bio_limits.sml
+  bio_coord_sig.sml       bio_coord.sml
+  bio_seq_sig.sml         bio_seq.sml
+  bio_bgzf_sig.sml        bio_bgzf.sml
+  bio_index_sig.sml       bio_index.sml
+  bio_fasta_sig.sml       bio_fasta.sml
+  bio_fastq_sig.sml       bio_fastq.sml
+  bio_interval_sig.sml    bio_interval.sml
+  bio_bed_sig.sml         bio_bed.sml
+  bio_gff_sig.sml         bio_gff.sml
+  bio_bigwig_sig.sml      bio_bigwig.sml
+  bio_genbank_sig.sml     bio_genbank.sml
+  bio_sam_sig.sml         bio_sam.sml
+  bio_bam_sig.sml         bio_bam.sml
+  cram_varint.sml
+  cram_rans4x8.sml
+  cram_rans16.sml
+  cram_arith.sml
+  cram_fqzcomp.sml
+  cram_tok3.sml
+  bio_cram_sig.sml        bio_cram.sml
+  bio_vcf_sig.sml         bio_vcf.sml
+  bio_bcf_sig.sml         bio_bcf.sml
+  bio_paf_sig.sml         bio_paf.sml
+  bio_gfa_sig.sml         bio_gfa.sml
+  bio_msa_sig.sml         bio_msa.sml
+  bio_align_sig.sml       bio_align.sml
+  bio_fm_index_sig.sml    bio_fm_index.sml
+  bio_hmm_sig.sml         bio_hmm.sml
+  bio_pileup_sig.sml      bio_pileup.sml
+  bio_popgen_sig.sml      bio_popgen.sml
+  bio_phylo_sig.sml       bio_phylo.sml
+  bio_phylo_xml_sig.sml   bio_phylo_xml.sml
+  bio_phylo_infer_sig.sml bio_phylo_infer.sml
+  bio_pretty_sig.sml      bio_pretty.sml
+end

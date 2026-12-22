@@ -273,7 +273,7 @@
    ]
   },
   "LIN_ALG": {
-   "doc": "Dense small-to-medium real linear algebra: LU, Cholesky, Householder QR,\n2x2 SVD, general symmetric Jacobi eigensolver, PSD factor, and Thomas\ntridiagonal solver.\n\n",
+   "doc": "Dense small-to-medium real linear algebra: LU, Cholesky, Householder QR,\n2x2/3x3 SVD and 3x3 determinant, general symmetric Jacobi eigensolver,\nPSD factor, and Thomas tridiagonal solver.\n\n",
    "page": "sig/LIN_ALG.md",
    "members": [
     {
@@ -390,6 +390,20 @@
     },
     {
      "kind": "val",
+     "name": "det3x3",
+     "spec": "val det3x3 : (real * real * real) * (real * real * real) * (real * real * real) -> real",
+     "doc": "`det3x3 (r0, r1, r2)` returns the determinant of the 3x3 row-major matrix with rows `r0`, `r1`, and `r2`.\n\n**Example** `Real.abs (det3x3 ((1.0, 0.0, 0.0), (0.0, 2.0, 0.0), (0.0, 0.0, ~3.0)) + 6.0) < 1.0e~14`\n\n",
+     "page": "sig/LIN_ALG.md#val-det3x3"
+    },
+    {
+     "kind": "val",
+     "name": "svd3x3",
+     "spec": "val svd3x3 : mat -> {u : mat, s : real * real * real, vt : mat}",
+     "doc": "`svd3x3 m` computes the singular value decomposition `U * diag(s1, s2, s3) * V^T` of a 3x3 matrix `m` with `s1 >= s2 >= s3 >= 0`.\n\nReturns orthogonal 3x3 matrices `u` and `vt` and descending singular values `s = (s1, s2, s3)`.\n\n**Raises** `DimensionMismatch` if `rows m <> 3` or `cols m <> 3`.\n\n**Raises** `SingularMatrix` if `m` contains non-finite entries.\n\n**Example** `let val {s = (s1, s2, s3), ...} = svd3x3 (fromRows (Vector.fromList [Vector.fromList [3.0, 0.0, 0.0], Vector.fromList [0.0, ~2.0, 0.0], Vector.fromList [0.0, 0.0, 1.0]])) in Real.abs (s1 - 3.0) < 1.0e~14 andalso Real.abs (s2 - 2.0) < 1.0e~14 andalso Real.abs (s3 - 1.0) < 1.0e~14 end`\n\n",
+     "page": "sig/LIN_ALG.md#val-svd3x3"
+    },
+    {
+     "kind": "val",
      "name": "choleskyFactor",
      "spec": "val choleskyFactor : mat -> mat",
      "doc": "`choleskyFactor a` computes lower-triangular `L` with `a = L * L^T` for symmetric positive-definite `a`.\n\n**Raises** `DimensionMismatch` if `a` is not square.\n\n**Raises** `SingularMatrix` if `a` is not symmetric, contains non-finite entries, or is not positive definite.\n\n",
@@ -422,6 +436,20 @@
      "spec": "val symEigen : mat -> {values : real vector, vectors : mat}",
      "doc": "`symEigen m` computes ascending eigenvalues and orthonormal column eigenvectors of any real symmetric `n`\\-by-`n` matrix `m`.\n\n**Raises** `DimensionMismatch` if `m` is not square.\n\n**Raises** `SingularMatrix` if `m` is not symmetric or contains non-finite entries.\n\n",
      "page": "sig/LIN_ALG.md#val-symeigen"
+    },
+    {
+     "kind": "val",
+     "name": "toTensor",
+     "spec": "val toTensor : mat -> Tensor.f64",
+     "doc": "`toTensor m` returns the underlying rank-2 unboxed `Tensor.f64` view of `m` in O(1).\n\nExternal equivalents: NumPy numpy.asarray, Julia `Matrix`.\n\n",
+     "page": "sig/LIN_ALG.md#val-totensor"
+    },
+    {
+     "kind": "val",
+     "name": "fromTensor",
+     "spec": "val fromTensor : Tensor.f64 -> mat",
+     "doc": "`fromTensor t` validates that `t` has rank 2 and wraps it as a `mat` in O(1).\n\n**Raises** `DimensionMismatch` if `Tensor.rank t <> 2`.\n\nExternal equivalents: NumPy numpy.atleast\\_2d / rank-2 assertion.\n\n",
+     "page": "sig/LIN_ALG.md#val-fromtensor"
     }
    ]
   },
@@ -474,7 +502,7 @@
    ]
   },
   "OPTIMIZE": {
-   "doc": "1D root-finding and unconstrained nonlinear optimization: Brent, Levenberg-Marquardt, and Nelder-Mead.\n\n",
+   "doc": "1D root-finding and unconstrained nonlinear optimization: Brent, Levenberg-Marquardt,\nNelder-Mead, L-BFGS, and Polak-Ribiere+ conjugate gradient.\n\n",
    "page": "sig/OPTIMIZE.md",
    "members": [
     {
@@ -518,6 +546,173 @@
      "spec": "val nelderMead : {\n  objective : real vector -> real,\n  initial : real vector,\n  step : real vector,\n  tol : real,\n  maxIter : int\n} -> opt_result",
      "doc": "`nelderMead spec` minimizes scalar `objective` via derivative-free Nelder-Mead simplex search.\n\n**Raises** `OptimizationError` on empty initial vector or non-finite objective evaluations.\n\n",
      "page": "sig/OPTIMIZE.md#val-neldermead"
+    },
+    {
+     "kind": "val",
+     "name": "lbfgs",
+     "spec": "val lbfgs : {\n  objective : real vector -> real,\n  grad : real vector -> real vector,\n  initial : real vector,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`lbfgs spec` minimizes `objective` via limited-memory BFGS with analytic gradients and strong Wolfe line search.\n\nUses Nocedal-Wright two-loop recursion with `historySize` curvature pairs and stops when `||g||_inf <= gradTol` or `||s||_inf <= stepTol`.\n\n**Raises** `OptimizationError` on invalid parameters, empty initial vector, or non-finite objective/gradient values.\n\n**Example** `#converged (Optimize.lbfgs {objective = fn v => let val x = Vector.sub (v, 0) - 2.0 in x * x end, grad = fn v => Vector.fromList [2.0 * (Vector.sub (v, 0) - 2.0)], initial = Vector.fromList [0.0], historySize = 5, gradTol = 1.0e~10, stepTol = 1.0e~12, maxIter = 50})`\n\n",
+     "page": "sig/OPTIMIZE.md#val-lbfgs"
+    },
+    {
+     "kind": "val",
+     "name": "conjugateGradient",
+     "spec": "val conjugateGradient : {\n  objective : real vector -> real,\n  grad : real vector -> real vector,\n  initial : real vector,\n  gradTol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`conjugateGradient spec` minimizes `objective` via Polak-Ribiere+ conjugate gradients and strong Wolfe line search.\n\nApplies automatic Powell orthogonality restarts and stops when `||g||_inf <= gradTol`.\n\n**Raises** `OptimizationError` on invalid parameters, empty initial vector, or non-finite objective/gradient values.\n\n**Example** `#converged (Optimize.conjugateGradient {objective = fn v => let val x = Vector.sub (v, 0) + 1.0 in x * x end, grad = fn v => Vector.fromList [2.0 * (Vector.sub (v, 0) + 1.0)], initial = Vector.fromList [3.0], gradTol = 1.0e~10, maxIter = 50})`\n\n",
+     "page": "sig/OPTIMIZE.md#val-conjugategradient"
+    }
+   ]
+  },
+  "SPARSE_LIN_ALG": {
+   "doc": "Sparse CSR matrices, iterative preconditioned Conjugate Gradient, direct sparse\nLDL^T solver with RCM fill reduction, and Lanczos / power iteration eigensolvers.\n\n",
+   "page": "sig/SPARSE_LIN_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "csr_mat",
+     "spec": "type csr_mat",
+     "doc": "An immutable compressed sparse row (CSR) real matrix.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#type-csr_mat"
+    },
+    {
+     "kind": "datatype",
+     "name": "precond",
+     "spec": "datatype precond =\n    PrecondNone\n  | PrecondJacobi\n  | PrecondSsor of real\n  | PrecondIc0",
+     "doc": "Preconditioning strategy for Conjugate Gradient (`solveCg`).\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#type-precond"
+    },
+    {
+     "kind": "type",
+     "name": "cg_options",
+     "spec": "type cg_options = {\n  tol : real,\n  maxIter : int,\n  precond : precond\n}",
+     "doc": "Configuration for preconditioned Conjugate Gradient (`solveCg`).\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#type-cg_options"
+    },
+    {
+     "kind": "type",
+     "name": "cg_result",
+     "spec": "type cg_result = {\n  solution : real vector,\n  residualNorm : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Solution record returned by `solveCg`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#type-cg_result"
+    },
+    {
+     "kind": "type",
+     "name": "eigen_options",
+     "spec": "type eigen_options = {\n  k : int,\n  tol : real,\n  maxIter : int,\n  seed : Word64.word\n}",
+     "doc": "Configuration for Lanczos symmetric eigensolvers (`symEigenSmallest`, `symEigenLargest`).\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#type-eigen_options"
+    },
+    {
+     "kind": "type",
+     "name": "eigen_result",
+     "spec": "type eigen_result = {\n  values : real vector,\n  vectors : real vector vector,\n  converged : bool\n}",
+     "doc": "Eigenpairs returned by `symEigenSmallest` and `symEigenLargest`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#type-eigen_result"
+    },
+    {
+     "kind": "val",
+     "name": "fromTriplets",
+     "spec": "val fromTriplets : {rows : int, cols : int, entries : (int * int * real) list} -> csr_mat",
+     "doc": "`fromTriplets {rows, cols, entries}` builds a CSR matrix by sorting `(row, col)` triplets and summing duplicates.\n\n**Raises** `LinAlg.DimensionMismatch` if `rows < 0`, `cols < 0`, or any `(r, c, _)` index is out of bounds.\n\n**Raises** `Domain` if any entry value is non-finite.\n\n**Example** `nnz (fromTriplets {rows = 2, cols = 2, entries = [(0, 0, 1.0), (0, 0, 2.0), (1, 1, 4.0)]}) = 2`\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-fromtriplets"
+    },
+    {
+     "kind": "val",
+     "name": "fromCsr",
+     "spec": "val fromCsr : {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : real vector} -> csr_mat",
+     "doc": "`fromCsr {rows, cols, rowPtr, colIdx, values}` builds a CSR matrix from validated raw CSR arrays.\n\n**Raises** `LinAlg.DimensionMismatch` if dimensions or CSR pointer bounds are inconsistent.\n\n**Raises** `Domain` if any entry in `values` is non-finite.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-fromcsr"
+    },
+    {
+     "kind": "val",
+     "name": "rows",
+     "spec": "val rows : csr_mat -> int",
+     "doc": "`rows a` returns the number of rows of `a`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-rows"
+    },
+    {
+     "kind": "val",
+     "name": "cols",
+     "spec": "val cols : csr_mat -> int",
+     "doc": "`cols a` returns the number of columns of `a`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-cols"
+    },
+    {
+     "kind": "val",
+     "name": "nnz",
+     "spec": "val nnz : csr_mat -> int",
+     "doc": "`nnz a` returns the number of stored non-zero slots in `a`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-nnz"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : csr_mat -> csr_mat",
+     "doc": "`transpose a` returns the sparse transpose `a^T`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "matVec",
+     "spec": "val matVec : csr_mat * real vector -> real vector",
+     "doc": "`matVec (a, x)` computes the sparse matrix-vector product `a * x`.\n\n**Raises** `LinAlg.DimensionMismatch` if `Vector.length x <> cols a`.\n\n**Example** `Real.abs (Vector.sub (matVec (fromTriplets {rows = 2, cols = 2, entries = [(0, 1, 3.0), (1, 0, 2.0)]}, Vector.fromList [5.0, 7.0]), 0) - 21.0) < 1.0e~14`\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-matvec"
+    },
+    {
+     "kind": "val",
+     "name": "matVecT",
+     "spec": "val matVecT : csr_mat * real vector -> real vector",
+     "doc": "`matVecT (a, y)` computes the transposed matrix-vector product `a^T * y`.\n\n**Raises** `LinAlg.DimensionMismatch` if `Vector.length y <> rows a`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-matvect"
+    },
+    {
+     "kind": "val",
+     "name": "diag",
+     "spec": "val diag : csr_mat -> real vector",
+     "doc": "`diag a` returns the main diagonal of `a` with length `min (rows a, cols a)`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-diag"
+    },
+    {
+     "kind": "val",
+     "name": "rcmOrder",
+     "spec": "val rcmOrder : csr_mat -> int vector",
+     "doc": "`rcmOrder a` computes a Reverse Cuthill-McKee fill-reducing vertex permutation of `0 .. rows a - 1`.\n\n**Raises** `LinAlg.DimensionMismatch` if `a` is not square.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-rcmorder"
+    },
+    {
+     "kind": "val",
+     "name": "solveCg",
+     "spec": "val solveCg : cg_options -> csr_mat * real vector * real vector option -> cg_result",
+     "doc": "`solveCg opts (a, b, x0)` solves symmetric positive-definite `a * x = b` via preconditioned Conjugate Gradient.\n\n**Raises** `LinAlg.DimensionMismatch` if `a` is not square or `b`/`x0` lengths do not match `rows a`.\n\n**Raises** `LinAlg.SingularMatrix` if `a` is not symmetric.\n\n**Raises** `Domain` if `tol <= 0.0`, `maxIter < 0`, `omega` in `PrecondSsor` is outside `(0, 2)`, or inputs are non-finite.\n\n**Example** `Real.abs (Vector.sub (#solution (solveCg {tol = 1.0e~12, maxIter = 50, precond = PrecondJacobi} (fromTriplets {rows = 2, cols = 2, entries = [(0, 0, 4.0), (0, 1, 1.0), (1, 0, 1.0), (1, 1, 3.0)]}, Vector.fromList [1.0, 2.0], NONE)), 0) - (1.0 / 11.0)) < 1.0e~10`\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-solvecg"
+    },
+    {
+     "kind": "val",
+     "name": "solveSparseSym",
+     "spec": "val solveSparseSym : csr_mat * real vector -> real vector",
+     "doc": "`solveSparseSym (a, b)` solves symmetric positive-definite `a * x = b` via RCM ordering and sparse LDL^T factorization.\n\n**Raises** `LinAlg.DimensionMismatch` if `a` is not square or `Vector.length b <> rows a`.\n\n**Raises** `LinAlg.SingularMatrix` if `a` is not symmetric or encounters a zero or non-positive pivot.\n\n**Raises** `Domain` if `b` contains non-finite values.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-solvesparsesym"
+    },
+    {
+     "kind": "val",
+     "name": "symEigenSmallest",
+     "spec": "val symEigenSmallest : eigen_options -> csr_mat -> eigen_result",
+     "doc": "`symEigenSmallest opts a` computes the `min (k, rows a)` smallest eigenpairs of symmetric `a` via reorthogonalized Lanczos.\n\n**Raises** `LinAlg.DimensionMismatch` if `a` is not square.\n\n**Raises** `LinAlg.SingularMatrix` if `a` is not symmetric.\n\n**Raises** `Domain` if `k < 0`, `maxIter < 0`, or `tol <= 0.0` or non-finite.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-symeigensmallest"
+    },
+    {
+     "kind": "val",
+     "name": "symEigenLargest",
+     "spec": "val symEigenLargest : eigen_options -> csr_mat -> eigen_result",
+     "doc": "`symEigenLargest opts a` computes the `min (k, rows a)` largest eigenpairs of symmetric `a` via reorthogonalized Lanczos.\n\n**Raises** `LinAlg.DimensionMismatch` if `a` is not square.\n\n**Raises** `LinAlg.SingularMatrix` if `a` is not symmetric.\n\n**Raises** `Domain` if `k < 0`, `maxIter < 0`, or `tol <= 0.0` or non-finite.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-symeigenlargest"
+    },
+    {
+     "kind": "val",
+     "name": "powerIteration",
+     "spec": "val powerIteration : {tol : real, maxIter : int, seed : Word64.word} -> (real vector -> real vector) * int -> {\n  value : real,\n  vector : real vector,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "`powerIteration opts (matvec, n)` estimates the dominant eigenpair of linear operator `matvec` on `R^n`.\n\n**Raises** `LinAlg.DimensionMismatch` if `n < 0` or `matvec` returns a vector of wrong length.\n\n**Raises** `Domain` if `tol <= 0.0` or non-finite, `maxIter < 0`, or `matvec` produces non-finite values.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-poweriteration"
     }
    ]
   },
@@ -742,6 +937,7 @@
   "LinAlg": "LIN_ALG",
   "Ode": "ODE",
   "Optimize": "OPTIMIZE",
+  "SparseLinAlg": "SPARSE_LIN_ALG",
   "Special": "SPECIAL",
   "Spline": "SPLINE"
  }

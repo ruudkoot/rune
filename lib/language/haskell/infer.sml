@@ -13,13 +13,24 @@ struct
     if null nodes then []
     else
       let
-        val pos =
-          #2 (List.foldl (fn (k, (i, m)) => if M.member (m, k) then (i + 1, m) else (i + 1, M.insert (m, k, i)))
-                (0, M.empty) nodes)
-        fun rank k = case M.find (pos, k) of SOME i => i | NONE => ~1
-        fun cmp (a, b) = case Int.compare (rank a, rank b) of EQUAL => String.compare (a, b) | r => r
+        val (uniqRev, pos) =
+          List.foldl (fn (k, (acc, m)) =>
+                        if M.member (m, k) then (acc, m)
+                        else (k :: acc, M.insert (m, k, M.size m)))
+                     ([], M.empty) nodes
+        val vec = Vector.fromList (List.rev uniqRev)
+        val n = Vector.length vec
+        val (numComp, compOf) =
+          DigraphOrder.sccInt (n, fn i => List.mapPartial (fn w => M.find (pos, w)) (edges (Vector.sub (vec, i))))
+        val buckets = Array.array (numComp, [])
+        fun fill i =
+          if i < 0 then ()
+          else
+            let val c = Array.sub (compOf, i)
+            in Array.update (buckets, c, Vector.sub (vec, i) :: Array.sub (buckets, c)); fill (i - 1) end
+        val () = fill (n - 1)
       in
-        Graph.sccs cmp (nodes, edges)
+        List.tabulate (numComp, fn c => Array.sub (buckets, c))
       end
 
   fun foldPrefix f init (m, p) =

@@ -63,10 +63,10 @@ struct
         | Md.MathRole => "doc.code"
         | Md.FrontmatterRole => "faint"
     in
-      ReplFront.renderAs roleOf (Md.toDoc (Md.parse markdown))
+      RuneReplFront.renderAs roleOf (Md.toDoc (Md.parse markdown))
     end
 
-  fun paint role s = ReplFront.paint role s
+  fun paint role s = RuneReplFront.paint role s
 
   (* a specification, coloured as SML is where it is typed *)
   fun spec' (s : string) : string = ReplHighlight.paint (!ReplSession.env, s, ReplHighlight.code)

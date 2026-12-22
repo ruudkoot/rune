@@ -1,0 +1,2946 @@
+{
+ "signatures": {
+  "GRAPHVIZ_LIMITS": {
+   "doc": "Resource caps and numerical tolerances for `lib/graphviz` layout,\nrouting, overlap-removal, and rendering engines.\n\n",
+   "page": "sig/GRAPHVIZ_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxNodes : int,\n  maxEdges : int,\n  maxDummyNodes : int,\n  maxQuadtreeDepth : int,\n  maxCrossings : int,\n  maxIterations : int,\n  minSoftening : real\n}",
+     "doc": "Resource limits and numerical tolerances enforced across graph layout engines.\n\n",
+     "page": "sig/GRAPHVIZ_LIMITS.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default resource limits permitting large layouts while preventing unbounded work.\n\n**Example** `#maxQuadtreeDepth defaultLimits = 32 andalso Real.== (#minSoftening defaultLimits, 1.0e~4)`\n\n",
+     "page": "sig/GRAPHVIZ_LIMITS.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : limits -> unit",
+     "doc": "`validate lim` checks that all integer limits are non-negative and `minSoftening` is finite and positive.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any limit or tolerance is invalid.\n\n**Example** `(validate defaultLimits; true)`\n\n",
+     "page": "sig/GRAPHVIZ_LIMITS.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "checkNodes",
+     "spec": "val checkNodes : limits * int -> unit",
+     "doc": "`checkNodes (lim, n)` verifies `0 <= n <= #maxNodes lim`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `n < 0` or `LimitExceeded` if `n > #maxNodes lim`.\n\n**Example** `(checkNodes (defaultLimits, 10); true)`\n\n",
+     "page": "sig/GRAPHVIZ_LIMITS.md#val-checknodes"
+    },
+    {
+     "kind": "val",
+     "name": "checkEdges",
+     "spec": "val checkEdges : limits * int -> unit",
+     "doc": "`checkEdges (lim, m)` verifies `0 <= m <= #maxEdges lim`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `m < 0` or `LimitExceeded` if `m > #maxEdges lim`.\n\n**Example** `(checkEdges (defaultLimits, 20); true)`\n\n",
+     "page": "sig/GRAPHVIZ_LIMITS.md#val-checkedges"
+    },
+    {
+     "kind": "val",
+     "name": "checkDummyNodes",
+     "spec": "val checkDummyNodes : limits * int -> unit",
+     "doc": "`checkDummyNodes (lim, d)` verifies `0 <= d <= #maxDummyNodes lim`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `d < 0` or `LimitExceeded` if `d > #maxDummyNodes lim`.\n\n**Example** `(checkDummyNodes (defaultLimits, 5); true)`\n\n",
+     "page": "sig/GRAPHVIZ_LIMITS.md#val-checkdummynodes"
+    }
+   ]
+  },
+  "GRAPH_ANIM": {
+   "doc": "Pure layout animation, easing curves, arc-length-resampled edge curve\nmorphing, GraphDynamic temporal interpolation, Oklab style blending,\nand dirty-rect computation for DrawRaster.clipRectPx.\n\n",
+   "page": "sig/GRAPH_ANIM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "easing",
+     "spec": "datatype easing =\n    EaseLinear\n  | EaseInOutQuad\n  | EaseInOutCubic\n  | EaseOutCubic\n  | EaseInOutSine\n  | EaseCustom of real -> real",
+     "doc": "Easing curve mapping normalized progress `t in [0, 1]` to `[0, 1]`.\n\n",
+     "page": "sig/GRAPH_ANIM.md#type-easing"
+    },
+    {
+     "kind": "type",
+     "name": "morph_options",
+     "spec": "type morph_options = {\n  easing : easing,\n  colorSpace : ColorPalette.interp_space,\n  edgeSamples : int,\n  enterExitScale : real\n}",
+     "doc": "Options controlling layout morphing, perceptual color blending, and curve resampling.\n\n",
+     "page": "sig/GRAPH_ANIM.md#type-morph_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMorph",
+     "spec": "val defaultMorph : morph_options",
+     "doc": "Default morph options (`EaseInOutCubic`, `InterpOklab`, `edgeSamples = 24`, `enterExitScale = 0.25`).\n\n**Example** `#edgeSamples defaultMorph = 24 andalso Real.== (#enterExitScale defaultMorph, 0.25)`\n\n",
+     "page": "sig/GRAPH_ANIM.md#val-defaultmorph"
+    },
+    {
+     "kind": "val",
+     "name": "evalEasing",
+     "spec": "val evalEasing : easing -> real -> real",
+     "doc": "`evalEasing e t` evaluates easing curve `e` on clamped progress `t in [0.0, 1.0]`.\n\n**Example** `Real.== (evalEasing EaseInOutCubic 0.0, 0.0) andalso Real.== (evalEasing EaseInOutCubic 1.0, 1.0)`\n\n",
+     "page": "sig/GRAPH_ANIM.md#val-evaleasing"
+    },
+    {
+     "kind": "val",
+     "name": "interpolateColor",
+     "spec": "val interpolateColor : ColorPalette.interp_space -> real -> Color.t * Color.t -> Color.t",
+     "doc": "`interpolateColor space t (c0, c1)` blends colors `c0` and `c1` at `t in [0, 1]` in `space`.\n\n**Example** `Color.approxEqual 1.0e~6 (interpolateColor ColorPalette.InterpOklab 0.0 (Color.black, Color.white), Color.black)`\n\n",
+     "page": "sig/GRAPH_ANIM.md#val-interpolatecolor"
+    },
+    {
+     "kind": "val",
+     "name": "interpolateLayout",
+     "spec": "val interpolateLayout : morph_options -> real -> GraphGeom.layout * GraphGeom.layout -> GraphGeom.layout",
+     "doc": "`interpolateLayout opts t (l0, l1)` morphs node boxes, ports, clusters, labels, and arc-length-resampled edges at `t in [0, 1]`.\n\nReturns `l0` identically when `t <= 0.0` and `l1` identically when `t >= 1.0`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `t` or options are invalid.\n\n",
+     "page": "sig/GRAPH_ANIM.md#val-interpolatelayout"
+    },
+    {
+     "kind": "val",
+     "name": "interpolateDynamic",
+     "spec": "val interpolateDynamic : morph_options -> real -> ('n, 'e) GraphDynamic.t * (real -> GraphGeom.layout) -> GraphGeom.layout",
+     "doc": "`interpolateDynamic opts t (dyn, layoutAt)` interpolates a temporal `GraphDynamic.t` layout smoothly at time `t`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `t` is non-finite or `opts` is invalid.\n\n**Example** `let val dyn = GraphDynamic.fromEvents (GraphCsr.Directed, [GraphDynamic.AddNode {time = 0.0, id = 0, data = ()}, GraphDynamic.AddNode {time = 10.0, id = 1, data = ()}]) fun layAt t = let val g = GraphDynamic.snapshotAt t dyn val ns = Vector.fromList (List.map (fn (u, _) => {node = u, box = {minX = Real.fromInt u * 20.0, minY = 0.0, maxX = Real.fromInt u * 20.0 + 10.0, maxY = 10.0}, center = Geom2d.pt (Real.fromInt u * 20.0 + 5.0, 5.0), shape = GraphShape.Box}) (Graph.nodes g)) in GraphGeom.makeLayout {nodes = ns, ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []} end val mid = interpolateDynamic defaultMorph 5.0 (dyn, layAt) in Vector.length (#nodes mid) = 2 end`\n\n",
+     "page": "sig/GRAPH_ANIM.md#val-interpolatedynamic"
+    },
+    {
+     "kind": "val",
+     "name": "layoutDiff",
+     "spec": "val layoutDiff : GraphGeom.layout * GraphGeom.layout -> Geom2d.bbox",
+     "doc": "`layoutDiff (l0, l1)` returns the tight 2D bounding box of all elements that changed between `l0` and `l1`.\n\n**Example** `case layoutDiff (GraphGeom.emptyLayout, GraphGeom.emptyLayout) of Geom2d.EmptyBox => true | Geom2d.Box _ => false`\n\n",
+     "page": "sig/GRAPH_ANIM.md#val-layoutdiff"
+    },
+    {
+     "kind": "val",
+     "name": "dirtyRectPx",
+     "spec": "val dirtyRectPx : {\n  dpi : real,\n  padPt : real,\n  widthPt : real,\n  heightPt : real\n} -> GraphGeom.layout * GraphGeom.layout -> DrawRaster.rect_px option",
+     "doc": "`dirtyRectPx cfg (l0, l1)` converts `layoutDiff (l0, l1)` padded by `#padPt cfg` into a `DrawRaster.rect_px` scissor box.\n\n**Example** `not (Option.isSome (dirtyRectPx {dpi = 72.0, padPt = 2.0, widthPt = 100.0, heightPt = 100.0} (GraphGeom.emptyLayout, GraphGeom.emptyLayout)))`\n\n",
+     "page": "sig/GRAPH_ANIM.md#val-dirtyrectpx"
+    },
+    {
+     "kind": "val",
+     "name": "renderMorphFrames",
+     "spec": "val renderMorphFrames : {\n  frames : int,\n  morph : morph_options,\n  book : FontBook.t,\n  theme : GraphTheme.t,\n  sizePt : (real * real) option,\n  from : GraphGeom.layout,\n  to : GraphGeom.layout\n} -> Draw.scene vector",
+     "doc": "`renderMorphFrames cfg` generates `Draw.scene` frames morphing from `#from cfg` to `#to cfg` with Oklab fade on enter/exit elements.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `#frames cfg < 1` or options are invalid.\n\n**Example** `let val n0 = {node = 0, box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, center = Geom2d.pt (10.0, 10.0), shape = GraphShape.Box} val l0 = GraphGeom.makeLayout {nodes = Vector.fromList [n0], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []} val l1 = GraphGeom.translateLayout (30.0, 10.0) l0 val fs = renderMorphFrames {frames = 5, morph = defaultMorph, book = FontBook.default (), theme = GraphTheme.publication, sizePt = NONE, from = l0, to = l1} in Vector.length fs = 5 end`\n\n",
+     "page": "sig/GRAPH_ANIM.md#val-rendermorphframes"
+    },
+    {
+     "kind": "val",
+     "name": "renderMorphFramesWith",
+     "spec": "val renderMorphFramesWith : {\n  frames : int,\n  morph : morph_options,\n  render : real * GraphGeom.layout -> Draw.scene,\n  from : GraphGeom.layout,\n  to : GraphGeom.layout\n} -> Draw.scene vector",
+     "doc": "`renderMorphFramesWith cfg` samples interpolated layouts and invokes `#render cfg (t, layout)` for each frame.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `#frames cfg < 1` or options are invalid.\n\n**Example** `let val fs = renderMorphFramesWith {frames = 3, morph = defaultMorph, render = fn (_, lay) => {widthPt = Real.max (10.0, #widthPt lay), heightPt = Real.max (10.0, #heightPt lay), background = SOME Color.white, root = Draw.Empty}, from = GraphGeom.emptyLayout, to = GraphGeom.emptyLayout} in Vector.length fs = 3 end`\n\n",
+     "page": "sig/GRAPH_ANIM.md#val-rendermorphframeswith"
+    }
+   ]
+  },
+  "GRAPH_CIRCULAR": {
+   "doc": "Circular graph layout engine: Baur-Brandes and circular-sifting crossing\nminimization for single cycles, plus circo-style biconnected block-cut\nring placement.\n\n",
+   "page": "sig/GRAPH_CIRCULAR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "circular_mode",
+     "spec": "datatype circular_mode =\n    SingleCycle\n  | BiconnectedCirco\n  | Auto",
+     "doc": "Circular layout mode selection.\n\n",
+     "page": "sig/GRAPH_CIRCULAR.md#type-circular_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "order_method",
+     "spec": "datatype order_method =\n    OrderBaurBrandesSifting\n  | OrderBaurBrandes\n  | OrderSifting\n  | OrderRcm\n  | OrderDegree\n  | OrderBfs\n  | OrderInput",
+     "doc": "Vertex ordering heuristic around each circular ring.\n\n",
+     "page": "sig/GRAPH_CIRCULAR.md#type-order_method"
+    },
+    {
+     "kind": "datatype",
+     "name": "edge_routing",
+     "spec": "datatype edge_routing =\n    RouteStraight\n  | RouteCurvedArc\n  | RouteRadialBundle",
+     "doc": "Edge routing style across circular chords and inter-block links.\n\n",
+     "page": "sig/GRAPH_CIRCULAR.md#type-edge_routing"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  mode : circular_mode,\n  orderMethod : order_method,\n  edgeRouting : edge_routing,\n  root : Graph.node_id option,\n  nodeSepPt : real,\n  blockSepPt : real,\n  componentGapPt : real,\n  minRadiusPt : real,\n  startAngleDeg : real,\n  clockwise : bool,\n  siftRounds : int,\n  defaultNodeSize : Geom2d.size,\n  defaultNodeShape : GraphShape.t,\n  nodeSize : Graph.node_id -> Geom2d.size,\n  nodeShape : Graph.node_id -> GraphShape.t,\n  limits : GraphVizLimits.limits\n}",
+     "doc": "Configuration record controlling circular layout mode, ordering, and ring spacing.\n\n",
+     "page": "sig/GRAPH_CIRCULAR.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "result",
+     "spec": "type result = {\n  layout : GraphGeom.layout,\n  rings : Graph.node_id list list,\n  blockCount : int,\n  componentCount : int,\n  crossings : int\n}",
+     "doc": "Detailed circular layout result including per-ring vertex orders, block count, and crossings.\n\n",
+     "page": "sig/GRAPH_CIRCULAR.md#type-result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default circular options (`Auto`, `OrderBaurBrandesSifting`, `RouteStraight`).\n\n**Example** `#mode defaultOptions = Auto andalso #orderMethod defaultOptions = OrderBaurBrandesSifting`\n\n",
+     "page": "sig/GRAPH_CIRCULAR.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSingleCycleOptions",
+     "spec": "val defaultSingleCycleOptions : options",
+     "doc": "Default single-cycle options enforcing `SingleCycle` with `OrderBaurBrandesSifting`.\n\n**Example** `#mode defaultSingleCycleOptions = SingleCycle`\n\n",
+     "page": "sig/GRAPH_CIRCULAR.md#val-defaultsinglecycleoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCircoOptions",
+     "spec": "val defaultCircoOptions : options",
+     "doc": "Default `circo`\\-style biconnected ring options using `BiconnectedCirco`.\n\n**Example** `#mode defaultCircoOptions = BiconnectedCirco`\n\n",
+     "page": "sig/GRAPH_CIRCULAR.md#val-defaultcircooptions"
+    },
+    {
+     "kind": "val",
+     "name": "layout",
+     "spec": "val layout : options -> ('n, 'e) Graph.t -> GraphGeom.layout",
+     "doc": "`layout opts g` computes a 2D circular or biconnected ring layout for `g`.\n\n**Raises** `GraphError.GraphError` on invalid options, missing `root`, or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1, 2, 3], edges = [(0, 1, ()), (1, 2, ()), (2, 3, ()), (3, 0, ())]} val lay = layout defaultOptions g in Vector.length (#nodes lay) = 4 andalso Vector.length (#edges lay) = 4 end`\n\n",
+     "page": "sig/GRAPH_CIRCULAR.md#val-layout"
+    },
+    {
+     "kind": "val",
+     "name": "layoutWithResult",
+     "spec": "val layoutWithResult : options -> ('n, 'e) Graph.t -> result",
+     "doc": "`layoutWithResult opts g` computes the 2D circular layout plus ring vertex orders, block count, and crossings.\n\n**Raises** `GraphError.GraphError` on invalid options, missing `root`, or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1, 2, 3], edges = [(0, 1, ()), (1, 2, ()), (2, 3, ()), (3, 0, ())]} val r = layoutWithResult defaultSingleCycleOptions g in #crossings r = 0 andalso List.length (#rings r) = 1 end`\n\n",
+     "page": "sig/GRAPH_CIRCULAR.md#val-layoutwithresult"
+    },
+    {
+     "kind": "val",
+     "name": "circularCrossings",
+     "spec": "val circularCrossings : Graph.node_id list * (Graph.node_id * Graph.node_id) list -> int",
+     "doc": "`circularCrossings (order, edges)` counts exact pairwise chord crossings for vertex order `order`.\n\n**Example** `circularCrossings ([0, 1, 2, 3], [(0, 2), (1, 3)]) = 1 andalso circularCrossings ([0, 2, 1, 3], [(0, 2), (1, 3)]) = 0`\n\n",
+     "page": "sig/GRAPH_CIRCULAR.md#val-circularcrossings"
+    }
+   ]
+  },
+  "GRAPH_FORCE": {
+   "doc": "Force-directed, stress majorization, spectral, constrained, and multilevel\n2D graph layout engines with steppable incremental state, warm-starting,\nand pinned nodes.\n\n",
+   "page": "sig/GRAPH_FORCE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "algorithm",
+     "spec": "datatype algorithm =\n    KamadaKawai\n  | StressMajorization\n  | PivotMds\n  | IpsepCola\n  | SpectralHall\n  | FruchtermanReingold\n  | YifanHuSfdp\n  | Fmmm\n  | ForceAtlas2\n  | OpenOrd\n  | ClusterOrganic",
+     "doc": "Force-directed, stress, spectral, and multilevel layout algorithms.\n\n",
+     "page": "sig/GRAPH_FORCE.md#type-algorithm"
+    },
+    {
+     "kind": "datatype",
+     "name": "linear_solver",
+     "spec": "datatype linear_solver =\n    SolveCg\n  | SolveSparseSym",
+     "doc": "Sparse linear solver backend for stress majorization.\n\n",
+     "page": "sig/GRAPH_FORCE.md#type-linear_solver"
+    },
+    {
+     "kind": "datatype",
+     "name": "constraint",
+     "spec": "datatype constraint =\n    SepX of {left : Graph.node_id, right : Graph.node_id, gap : real}\n  | SepY of {top : Graph.node_id, bottom : Graph.node_id, gap : real}\n  | AlignX of Graph.node_id list\n  | AlignY of Graph.node_id list",
+     "doc": "Declarative placement constraint for IPSep-CoLa (`IpsepCola`).\n\n",
+     "page": "sig/GRAPH_FORCE.md#type-constraint"
+    },
+    {
+     "kind": "datatype",
+     "name": "openord_stage",
+     "spec": "datatype openord_stage =\n    StageLiquid\n  | StageExpansion\n  | StageCooldown\n  | StageCrunch\n  | StageSimmer\n  | StageDone",
+     "doc": "Simulated-annealing phase in OpenOrd (`OpenOrd`).\n\n",
+     "page": "sig/GRAPH_FORCE.md#type-openord_stage"
+    },
+    {
+     "kind": "type",
+     "name": "stress_options",
+     "spec": "type stress_options = {\n  edgeLengthPt : real,\n  weightAlpha : real,\n  linearSolver : linear_solver,\n  solverTol : real,\n  disconnectedGapPt : real\n}",
+     "doc": "Configuration for Kamada-Kawai and Stress Majorization (`KamadaKawai`, `StressMajorization`).\n\n",
+     "page": "sig/GRAPH_FORCE.md#type-stress_options"
+    },
+    {
+     "kind": "type",
+     "name": "pivot_mds_options",
+     "spec": "type pivot_mds_options = {\n  pivots : int,\n  edgeLengthPt : real,\n  refineIterations : int\n}",
+     "doc": "Configuration for Brandes-Pich PivotMDS (`PivotMds`).\n\n",
+     "page": "sig/GRAPH_FORCE.md#type-pivot_mds_options"
+    },
+    {
+     "kind": "type",
+     "name": "cola_options",
+     "spec": "type cola_options = {\n  edgeLengthPt : real,\n  constraints : constraint list,\n  preventOverlap : bool,\n  nodePaddingPt : real,\n  clusterPaddingPt : real,\n  linearSolver : linear_solver\n}",
+     "doc": "Configuration for IPSep-CoLa constrained stress majorization (`IpsepCola`).\n\n",
+     "page": "sig/GRAPH_FORCE.md#type-cola_options"
+    },
+    {
+     "kind": "type",
+     "name": "spectral_options",
+     "spec": "type spectral_options = {\n  normalized : bool,\n  scalePt : real,\n  eigenTol : real,\n  eigenMaxIter : int\n}",
+     "doc": "Configuration for Hall spectral layout (`SpectralHall`).\n\n",
+     "page": "sig/GRAPH_FORCE.md#type-spectral_options"
+    },
+    {
+     "kind": "type",
+     "name": "fr_options",
+     "spec": "type fr_options = {\n  idealLengthPt : real,\n  initialTempPt : real,\n  coolingRate : real,\n  barnesHut : bool,\n  theta : real,\n  gravity : real\n}",
+     "doc": "Configuration for Fruchterman-Reingold (`FruchtermanReingold`).\n\n",
+     "page": "sig/GRAPH_FORCE.md#type-fr_options"
+    },
+    {
+     "kind": "type",
+     "name": "sfdp_options",
+     "spec": "type sfdp_options = {\n  idealLengthPt : real,\n  coarsenTargetNodes : int,\n  coarsenMaxLevels : int,\n  barnesHutTheta : real,\n  repulsionExponent : real,\n  adaptiveStep : real,\n  stepFactor : real\n}",
+     "doc": "Configuration for Yifan Hu / sfdp multilevel layout (`YifanHuSfdp`).\n\n",
+     "page": "sig/GRAPH_FORCE.md#type-sfdp_options"
+    },
+    {
+     "kind": "type",
+     "name": "fmmm_options",
+     "spec": "type fmmm_options = {\n  idealLengthPt : real,\n  coarsenTargetNodes : int,\n  coarsenMaxLevels : int,\n  barnesHutTheta : real,\n  useQuadrupole : bool,\n  springStrength : real,\n  repulsionStrength : real\n}",
+     "doc": "Configuration for OGDF Fast Multipole Multilevel Method (`Fmmm`).\n\n",
+     "page": "sig/GRAPH_FORCE.md#type-fmmm_options"
+    },
+    {
+     "kind": "type",
+     "name": "force_atlas2_options",
+     "spec": "type force_atlas2_options = {\n  scalingRatio : real,\n  gravity : real,\n  strongGravity : bool,\n  linLog : bool,\n  dissuadeHubs : bool,\n  edgeWeightInfluence : real,\n  preventOverlap : bool,\n  nodePaddingPt : real,\n  barnesHut : bool,\n  barnesHutTheta : real,\n  jitterTolerance : real,\n  speedRatio : real\n}",
+     "doc": "Configuration for Gephi ForceAtlas2 (`ForceAtlas2`).\n\n",
+     "page": "sig/GRAPH_FORCE.md#type-force_atlas2_options"
+    },
+    {
+     "kind": "type",
+     "name": "openord_options",
+     "spec": "type openord_options = {\n  idealLengthPt : real,\n  edgeCut : real,\n  liquidFrac : real,\n  expansionFrac : real,\n  cooldownFrac : real,\n  crunchFrac : real,\n  simmerFrac : real\n}",
+     "doc": "Configuration for OpenOrd simulated annealing (`OpenOrd`).\n\n",
+     "page": "sig/GRAPH_FORCE.md#type-openord_options"
+    },
+    {
+     "kind": "type",
+     "name": "cluster_organic_options",
+     "spec": "type cluster_organic_options = {\n  idealLengthPt : real,\n  intraClusterScale : real,\n  interClusterScale : real,\n  clusterGravity : real,\n  clusterRepulsion : real,\n  clusterPaddingPt : real,\n  barnesHut : bool,\n  barnesHutTheta : real\n}",
+     "doc": "Configuration for cluster-aware organic layout (`ClusterOrganic`).\n\n",
+     "page": "sig/GRAPH_FORCE.md#type-cluster_organic_options"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  algorithm : algorithm,\n  maxIterations : int,\n  tol : real,\n  seed : Word64.word,\n  edgeWeight : Graph.edge_id -> real option,\n  defaultNodeSize : Geom2d.size,\n  defaultNodeShape : GraphShape.t,\n  nodeSize : Graph.node_id -> Geom2d.size,\n  nodeShape : Graph.node_id -> GraphShape.t,\n  initialPositions : (Graph.node_id * Geom2d.point) list option,\n  warmStart : GraphGeom.layout option,\n  pinned : Graph.node_id -> bool,\n  pinnedPositions : (Graph.node_id * Geom2d.point) list,\n  hierarchy : GraphHierarchy.t option,\n  limits : GraphVizLimits.limits,\n  stress : stress_options,\n  pivotMds : pivot_mds_options,\n  cola : cola_options,\n  spectral : spectral_options,\n  fr : fr_options,\n  sfdp : sfdp_options,\n  fmmm : fmmm_options,\n  forceAtlas2 : force_atlas2_options,\n  openOrd : openord_options,\n  clusterOrganic : cluster_organic_options\n}",
+     "doc": "Complete configuration record for force-directed, stress, and multilevel layout.\n\n",
+     "page": "sig/GRAPH_FORCE.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "state",
+     "spec": "type state",
+     "doc": "Opaque immutable steppable state for any `GraphForce` solver.\n\n",
+     "page": "sig/GRAPH_FORCE.md#type-state"
+    },
+    {
+     "kind": "type",
+     "name": "result",
+     "spec": "type result = {\n  layout : GraphGeom.layout,\n  iterations : int,\n  energy : real,\n  converged : bool,\n  openOrdStage : openord_stage option\n}",
+     "doc": "Detailed layout result including final geometry, iteration count, and energy.\n\n",
+     "page": "sig/GRAPH_FORCE.md#type-result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultStress",
+     "spec": "val defaultStress : stress_options",
+     "doc": "Default stress and Kamada-Kawai options using `SolveCg` and `edgeLengthPt = 50.0`.\n\n**Example** `Real.== (#edgeLengthPt defaultStress, 50.0) andalso #linearSolver defaultStress = SolveCg`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-defaultstress"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPivotMds",
+     "spec": "val defaultPivotMds : pivot_mds_options",
+     "doc": "Default PivotMDS options using 50 landmarks and `edgeLengthPt = 50.0`.\n\n**Example** `#pivots defaultPivotMds = 50 andalso #refineIterations defaultPivotMds = 0`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-defaultpivotmds"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCola",
+     "spec": "val defaultCola : cola_options",
+     "doc": "Default IPSep-CoLa options with overlap prevention enabled and `edgeLengthPt = 50.0`.\n\n**Example** `#preventOverlap defaultCola andalso List.null (#constraints defaultCola)`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-defaultcola"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSpectral",
+     "spec": "val defaultSpectral : spectral_options",
+     "doc": "Default Hall spectral layout options using normalized Laplacian eigenvectors.\n\n**Example** `#normalized defaultSpectral andalso Real.== (#scalePt defaultSpectral, 200.0)`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-defaultspectral"
+    },
+    {
+     "kind": "val",
+     "name": "defaultFr",
+     "spec": "val defaultFr : fr_options",
+     "doc": "Default Fruchterman-Reingold options with `idealLengthPt = 45.0` and Barnes-Hut enabled.\n\n**Example** `#barnesHut defaultFr andalso Real.== (#idealLengthPt defaultFr, 45.0)`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-defaultfr"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSfdp",
+     "spec": "val defaultSfdp : sfdp_options",
+     "doc": "Default Yifan Hu / sfdp multilevel options with adaptive step cooling.\n\n**Example** `#coarsenTargetNodes defaultSfdp = 20 andalso Real.== (#idealLengthPt defaultSfdp, 45.0)`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-defaultsfdp"
+    },
+    {
+     "kind": "val",
+     "name": "defaultFmmm",
+     "spec": "val defaultFmmm : fmmm_options",
+     "doc": "Default OGDF FMMM options with quadrupole multipole expansion enabled.\n\n**Example** `#useQuadrupole defaultFmmm andalso #coarsenTargetNodes defaultFmmm = 20`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-defaultfmmm"
+    },
+    {
+     "kind": "val",
+     "name": "defaultForceAtlas2",
+     "spec": "val defaultForceAtlas2 : force_atlas2_options",
+     "doc": "Default Gephi ForceAtlas2 options with Barnes-Hut and adaptive swing speed.\n\n**Example** `#barnesHut defaultForceAtlas2 andalso not (#linLog defaultForceAtlas2)`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-defaultforceatlas2"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOpenOrd",
+     "spec": "val defaultOpenOrd : openord_options",
+     "doc": "Default 5-stage OpenOrd simulated-annealing options with `edgeCut = 0.8`.\n\n**Example** `Real.== (#edgeCut defaultOpenOrd, 0.8) andalso Real.== (#idealLengthPt defaultOpenOrd, 45.0)`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-defaultopenord"
+    },
+    {
+     "kind": "val",
+     "name": "defaultClusterOrganic",
+     "spec": "val defaultClusterOrganic : cluster_organic_options",
+     "doc": "Default cluster-aware organic options respecting `GraphHierarchy.t`.\n\n**Example** `#barnesHut defaultClusterOrganic andalso #intraClusterScale defaultClusterOrganic < #interClusterScale defaultClusterOrganic`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-defaultclusterorganic"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default `GraphForce` options selecting `StressMajorization` and `maxIterations = 200`.\n\n**Example** `#algorithm defaultOptions = StressMajorization andalso #maxIterations defaultOptions = 200`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "withAlgorithm",
+     "spec": "val withAlgorithm : algorithm -> options -> options",
+     "doc": "`withAlgorithm alg opts` returns `opts` with `#algorithm` set to `alg`.\n\n**Example** `#algorithm (withAlgorithm YifanHuSfdp defaultOptions) = YifanHuSfdp`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-withalgorithm"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : options -> ('n, 'e) Graph.t -> state",
+     "doc": "`init opts g` validates `opts` and `g` and creates the initial solver `state`.\n\n**Raises** `GraphError.GraphError` on invalid options, negative sizes, infeasible constraints, or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} val st = init defaultOptions g in iteration st = 0 end`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "step",
+     "spec": "val step : state -> state",
+     "doc": "`step st` advances solver state `st` by one deterministic iteration (no-op if converged).\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} val st = step (init defaultOptions g) in iteration st <= 1 end`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-step"
+    },
+    {
+     "kind": "val",
+     "name": "stepN",
+     "spec": "val stepN : state * int -> state",
+     "doc": "`stepN (st, k)` advances solver state `st` by up to `k` iterations, stopping when converged.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `k < 0`.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1, 2], edges = [(0, 1, ()), (1, 2, ())]} val st = stepN (init defaultOptions g, 5) in Vector.length (positions st) = 3 end`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-stepn"
+    },
+    {
+     "kind": "val",
+     "name": "energy",
+     "spec": "val energy : state -> real",
+     "doc": "`energy st` returns the current non-negative layout energy or stress objective of `st`.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} in energy (init defaultOptions g) >= 0.0 end`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-energy"
+    },
+    {
+     "kind": "val",
+     "name": "converged",
+     "spec": "val converged : state -> bool",
+     "doc": "`converged st` returns `true` iff `st` has reached convergence or its iteration budget.\n\n**Example** `converged (init defaultOptions (Graph.empty Graph.Undirected))`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-converged"
+    },
+    {
+     "kind": "val",
+     "name": "iteration",
+     "spec": "val iteration : state -> int",
+     "doc": "`iteration st` returns the number of steps completed so far by `st`.\n\n**Example** `iteration (init defaultOptions (Graph.empty Graph.Undirected)) = 0`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-iteration"
+    },
+    {
+     "kind": "val",
+     "name": "positions",
+     "spec": "val positions : state -> (Graph.node_id * Geom2d.point) vector",
+     "doc": "`positions st` returns the current `(node_id, center)` positions for all vertices in `st`.\n\n**Example** `Vector.length (positions (init defaultOptions (Graph.empty Graph.Undirected))) = 0`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-positions"
+    },
+    {
+     "kind": "val",
+     "name": "snapshot",
+     "spec": "val snapshot : state -> GraphGeom.layout",
+     "doc": "`snapshot st` materializes the current solver state `st` as a resolved `GraphGeom.layout`.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} val lay = snapshot (init defaultOptions g) in Vector.length (#nodes lay) = 2 end`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-snapshot"
+    },
+    {
+     "kind": "val",
+     "name": "resultOfState",
+     "spec": "val resultOfState : state -> result",
+     "doc": "`resultOfState st` extracts the full `result` summary for solver state `st`.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} val r = resultOfState (init defaultOptions g) in #iterations r = 0 end`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-resultofstate"
+    },
+    {
+     "kind": "val",
+     "name": "layout",
+     "spec": "val layout : options -> ('n, 'e) Graph.t -> GraphGeom.layout",
+     "doc": "`layout opts g` runs the configured solver to convergence and returns a resolved `GraphGeom.layout`.\n\n**Raises** `GraphError.GraphError` on invalid options, negative sizes, infeasible constraints, or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1, 2], edges = [(0, 1, ()), (1, 2, ())]} val lay = layout defaultOptions g in Vector.length (#nodes lay) = 3 andalso Vector.length (#edges lay) = 2 end`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-layout"
+    },
+    {
+     "kind": "val",
+     "name": "layoutWithResult",
+     "spec": "val layoutWithResult : options -> ('n, 'e) Graph.t -> result",
+     "doc": "`layoutWithResult opts g` runs the configured solver to convergence and returns `result`.\n\n**Raises** `GraphError.GraphError` on invalid options, negative sizes, infeasible constraints, or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1, 2], edges = [(0, 1, ()), (1, 2, ())]} val r = layoutWithResult defaultOptions g in #iterations r >= 0 andalso Vector.length (#nodes (#layout r)) = 3 end`\n\n",
+     "page": "sig/GRAPH_FORCE.md#val-layoutwithresult"
+    }
+   ]
+  },
+  "GRAPH_GEOM": {
+   "doc": "Pure immutable 2D and 3D resolved graph layout geometry, coordinate\ntransforms, bounding boxes, and incremental layout diffing.\n\n",
+   "page": "sig/GRAPH_GEOM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "node_geom",
+     "spec": "type node_geom = {\n  node : Graph.node_id,\n  box : Geom2d.box,\n  center : Geom2d.point,\n  shape : GraphShape.t\n}",
+     "doc": "Resolved 2D geometry for a single node.\n\n",
+     "page": "sig/GRAPH_GEOM.md#type-node_geom"
+    },
+    {
+     "kind": "type",
+     "name": "port_geom",
+     "spec": "type port_geom = {\n  node : Graph.node_id,\n  port : GraphPort.port_id,\n  side : GraphPort.port_side,\n  pos : Geom2d.point\n}",
+     "doc": "Resolved 2D attachment geometry for a single node port.\n\n",
+     "page": "sig/GRAPH_GEOM.md#type-port_geom"
+    },
+    {
+     "kind": "type",
+     "name": "cluster_geom",
+     "spec": "type cluster_geom = {\n  cluster : GraphHierarchy.cluster_id,\n  box : Geom2d.box,\n  labelPos : Geom2d.point option\n}",
+     "doc": "Resolved 2D container geometry for a compound cluster.\n\n",
+     "page": "sig/GRAPH_GEOM.md#type-cluster_geom"
+    },
+    {
+     "kind": "type",
+     "name": "edge_geom",
+     "spec": "type edge_geom = {\n  edge : Graph.edge_id,\n  segments : Geom2d.segment list,\n  bendPoints : Geom2d.point list,\n  junctionPoints : Geom2d.point list,\n  srcPort : GraphPort.port_id option,\n  dstPort : GraphPort.port_id option\n}",
+     "doc": "Resolved 2D routed geometry for a single edge.\n\n",
+     "page": "sig/GRAPH_GEOM.md#type-edge_geom"
+    },
+    {
+     "kind": "datatype",
+     "name": "label_owner",
+     "spec": "datatype label_owner =\n    LabelNode of Graph.node_id\n  | LabelEdge of Graph.edge_id\n  | LabelPort of Graph.node_id * GraphPort.port_id\n  | LabelCluster of GraphHierarchy.cluster_id",
+     "doc": "Graph element owning a placed label.\n\n",
+     "page": "sig/GRAPH_GEOM.md#type-label_owner"
+    },
+    {
+     "kind": "type",
+     "name": "label_geom",
+     "spec": "type label_geom = {\n  owner : label_owner,\n  text : string,\n  box : Geom2d.box,\n  anchor : Geom2d.point,\n  angleRad : real,\n  followPath : Geom2d.segment list option\n}",
+     "doc": "Resolved 2D geometry for a placed node, edge, port, or cluster label.\n\n",
+     "page": "sig/GRAPH_GEOM.md#type-label_geom"
+    },
+    {
+     "kind": "type",
+     "name": "layout",
+     "spec": "type layout = {\n  widthPt : real,\n  heightPt : real,\n  nodes : node_geom vector,\n  ports : port_geom vector,\n  clusters : cluster_geom vector,\n  edges : edge_geom vector,\n  labels : label_geom vector,\n  bounds : Geom2d.bbox\n}",
+     "doc": "Complete immutable 2D resolved graph layout.\n\n",
+     "page": "sig/GRAPH_GEOM.md#type-layout"
+    },
+    {
+     "kind": "type",
+     "name": "node_geom3d",
+     "spec": "type node_geom3d = {\n  node : Graph.node_id,\n  pos : Geom3d.point3,\n  radius : real,\n  shape : GraphShape.t\n}",
+     "doc": "Resolved 3D geometry for a single node.\n\n",
+     "page": "sig/GRAPH_GEOM.md#type-node_geom3d"
+    },
+    {
+     "kind": "type",
+     "name": "edge_geom3d",
+     "spec": "type edge_geom3d = {\n  edge : Graph.edge_id,\n  points : Geom3d.point3 list\n}",
+     "doc": "Resolved 3D polyline geometry for a single edge.\n\n",
+     "page": "sig/GRAPH_GEOM.md#type-edge_geom3d"
+    },
+    {
+     "kind": "type",
+     "name": "label_geom3d",
+     "spec": "type label_geom3d = {\n  owner : label_owner,\n  text : string,\n  pos : Geom3d.point3\n}",
+     "doc": "Resolved 3D anchor geometry for a placed label.\n\n",
+     "page": "sig/GRAPH_GEOM.md#type-label_geom3d"
+    },
+    {
+     "kind": "type",
+     "name": "layout3d",
+     "spec": "type layout3d = {\n  nodes : node_geom3d vector,\n  edges : edge_geom3d vector,\n  labels : label_geom3d vector,\n  bounds : Geom3d.bbox3\n}",
+     "doc": "Complete immutable 3D resolved graph layout.\n\n",
+     "page": "sig/GRAPH_GEOM.md#type-layout3d"
+    },
+    {
+     "kind": "val",
+     "name": "emptyLayout",
+     "spec": "val emptyLayout : layout",
+     "doc": "Empty 2D layout with zero dimensions and `Geom2d.EmptyBox` bounds.\n\n**Example** `Vector.length (#nodes emptyLayout) = 0 andalso (case #bounds emptyLayout of Geom2d.EmptyBox => true | _ => false)`\n\n",
+     "page": "sig/GRAPH_GEOM.md#val-emptylayout"
+    },
+    {
+     "kind": "val",
+     "name": "emptyLayout3d",
+     "spec": "val emptyLayout3d : layout3d",
+     "doc": "Empty 3D layout with `Geom3d.EmptyBox3` bounds.\n\n**Example** `Vector.length (#nodes emptyLayout3d) = 0 andalso (case #bounds emptyLayout3d of Geom3d.EmptyBox3 => true | _ => false)`\n\n",
+     "page": "sig/GRAPH_GEOM.md#val-emptylayout3d"
+    },
+    {
+     "kind": "val",
+     "name": "makeLayout",
+     "spec": "val makeLayout : {\n  nodes : node_geom vector,\n  ports : port_geom vector,\n  clusters : cluster_geom vector,\n  edges : edge_geom vector,\n  labels : label_geom vector\n} -> layout",
+     "doc": "`makeLayout spec` builds a 2D `layout` and computes its tight `bounds`, `widthPt`, and `heightPt`.\n\n**Example** `let val ng = {node = 0, box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 10.0}, center = Geom2d.pt (10.0, 5.0), shape = GraphShape.Box} val l = makeLayout {nodes = Vector.fromList [ng], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []} in Real.== (#widthPt l, 20.0) andalso Real.== (#heightPt l, 10.0) end`\n\n",
+     "page": "sig/GRAPH_GEOM.md#val-makelayout"
+    },
+    {
+     "kind": "val",
+     "name": "makeLayout3d",
+     "spec": "val makeLayout3d : {\n  nodes : node_geom3d vector,\n  edges : edge_geom3d vector,\n  labels : label_geom3d vector\n} -> layout3d",
+     "doc": "`makeLayout3d spec` builds a 3D `layout3d` and computes its tight 3D bounding box.\n\n**Example** `let val ng = {node = 0, pos = Geom3d.pt3 (1.0, 2.0, 3.0), radius = 0.5, shape = GraphShape.Circle} val l = makeLayout3d {nodes = Vector.fromList [ng], edges = Vector.fromList [], labels = Vector.fromList []} in case #bounds l of Geom3d.Box3 _ => true | Geom3d.EmptyBox3 => false end`\n\n",
+     "page": "sig/GRAPH_GEOM.md#val-makelayout3d"
+    },
+    {
+     "kind": "val",
+     "name": "computeBounds",
+     "spec": "val computeBounds : layout -> Geom2d.bbox",
+     "doc": "`computeBounds lay` computes the tight 2D bounding box across all nodes, ports, clusters, edges, and labels.\n\n**Example** `case computeBounds emptyLayout of Geom2d.EmptyBox => true | _ => false`\n\n",
+     "page": "sig/GRAPH_GEOM.md#val-computebounds"
+    },
+    {
+     "kind": "val",
+     "name": "computeBounds3d",
+     "spec": "val computeBounds3d : layout3d -> Geom3d.bbox3",
+     "doc": "`computeBounds3d lay` computes the tight 3D bounding box across all nodes, edges, and labels.\n\n**Example** `case computeBounds3d emptyLayout3d of Geom3d.EmptyBox3 => true | _ => false`\n\n",
+     "page": "sig/GRAPH_GEOM.md#val-computebounds3d"
+    },
+    {
+     "kind": "val",
+     "name": "transformLayout",
+     "spec": "val transformLayout : Geom2d.matrix -> layout -> layout",
+     "doc": "`transformLayout m lay` applies 2D affine matrix `m` to every geometric element in `lay`.\n\n**Example** `let val ng = {node = 0, box = {minX = 0.0, minY = 0.0, maxX = 10.0, maxY = 10.0}, center = Geom2d.pt (5.0, 5.0), shape = GraphShape.Box} val l = transformLayout (Geom2d.translate (10.0, 20.0)) (makeLayout {nodes = Vector.fromList [ng], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []}) in case findNode (l, 0) of SOME n => Real.== (#x (#center n), 15.0) | NONE => false end`\n\n",
+     "page": "sig/GRAPH_GEOM.md#val-transformlayout"
+    },
+    {
+     "kind": "val",
+     "name": "translateLayout",
+     "spec": "val translateLayout : real * real -> layout -> layout",
+     "doc": "`translateLayout (dx, dy) lay` translates every element in `lay` by `(dx, dy)`.\n\n**Example** `let val ng = {node = 0, box = {minX = 0.0, minY = 0.0, maxX = 10.0, maxY = 10.0}, center = Geom2d.pt (5.0, 5.0), shape = GraphShape.Box} val l = translateLayout (3.0, 4.0) (makeLayout {nodes = Vector.fromList [ng], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []}) in case findNode (l, 0) of SOME n => Real.== (#y (#center n), 9.0) | NONE => false end`\n\n",
+     "page": "sig/GRAPH_GEOM.md#val-translatelayout"
+    },
+    {
+     "kind": "val",
+     "name": "fitToBox",
+     "spec": "val fitToBox : Geom2d.box * {marginPt : real, preserveAspect : bool} -> layout -> layout",
+     "doc": "`fitToBox (targetBox, opts) lay` scales and centers `lay` to fit inside `targetBox` with `#marginPt opts`.\n\n**Example** `let val ng = {node = 0, box = {minX = 0.0, minY = 0.0, maxX = 100.0, maxY = 50.0}, center = Geom2d.pt (50.0, 25.0), shape = GraphShape.Box} val l = fitToBox ({minX = 0.0, minY = 0.0, maxX = 200.0, maxY = 200.0}, {marginPt = 0.0, preserveAspect = true}) (makeLayout {nodes = Vector.fromList [ng], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []}) in Real.abs (#widthPt l - 200.0) < 1.0e~9 end`\n\n",
+     "page": "sig/GRAPH_GEOM.md#val-fittobox"
+    },
+    {
+     "kind": "val",
+     "name": "transformLayout3d",
+     "spec": "val transformLayout3d : Geom3d.mat4 -> layout3d -> layout3d",
+     "doc": "`transformLayout3d m lay` applies 4x4 homogeneous transform `m` to every node, edge, and label in `lay`.\n\n**Example** `let val ng = {node = 0, pos = Geom3d.origin3, radius = 1.0, shape = GraphShape.Circle} val l = transformLayout3d (Geom3d.translate4 (1.0, 2.0, 3.0)) (makeLayout3d {nodes = Vector.fromList [ng], edges = Vector.fromList [], labels = Vector.fromList []}) in Real.== (#z (#pos (Vector.sub (#nodes l, 0))), 3.0) end`\n\n",
+     "page": "sig/GRAPH_GEOM.md#val-transformlayout3d"
+    },
+    {
+     "kind": "val",
+     "name": "findNode",
+     "spec": "val findNode : layout * Graph.node_id -> node_geom option",
+     "doc": "`findNode (lay, u)` returns the `node_geom` for vertex `u`, or `NONE` if absent.\n\n**Example** `not (Option.isSome (findNode (emptyLayout, 0)))`\n\n",
+     "page": "sig/GRAPH_GEOM.md#val-findnode"
+    },
+    {
+     "kind": "val",
+     "name": "findEdge",
+     "spec": "val findEdge : layout * Graph.edge_id -> edge_geom option",
+     "doc": "`findEdge (lay, e)` returns the `edge_geom` for edge `e`, or `NONE` if absent.\n\n**Example** `not (Option.isSome (findEdge (emptyLayout, 0)))`\n\n",
+     "page": "sig/GRAPH_GEOM.md#val-findedge"
+    },
+    {
+     "kind": "val",
+     "name": "findCluster",
+     "spec": "val findCluster : layout * GraphHierarchy.cluster_id -> cluster_geom option",
+     "doc": "`findCluster (lay, c)` returns the `cluster_geom` for cluster `c`, or `NONE` if absent.\n\n**Example** `not (Option.isSome (findCluster (emptyLayout, 0)))`\n\n",
+     "page": "sig/GRAPH_GEOM.md#val-findcluster"
+    },
+    {
+     "kind": "val",
+     "name": "findPort",
+     "spec": "val findPort : layout * Graph.node_id * GraphPort.port_id -> port_geom option",
+     "doc": "`findPort (lay, u, pid)` returns the `port_geom` for `(u, pid)`, or `NONE` if absent.\n\n**Example** `not (Option.isSome (findPort (emptyLayout, 0, \"p\")))`\n\n",
+     "page": "sig/GRAPH_GEOM.md#val-findport"
+    },
+    {
+     "kind": "val",
+     "name": "layoutDiff",
+     "spec": "val layoutDiff : layout * layout -> Geom2d.bbox",
+     "doc": "`layoutDiff (l1, l2)` computes the tight bounding box enclosing all elements that moved, resized, appeared, or disappeared between `l1` and `l2`.\n\n**Example** `case layoutDiff (emptyLayout, emptyLayout) of Geom2d.EmptyBox => true | _ => false`\n\n",
+     "page": "sig/GRAPH_GEOM.md#val-layoutdiff"
+    }
+   ]
+  },
+  "GRAPH_HIERARCHY_LAYOUT": {
+   "doc": "Space-filling and hierarchical packing layouts: squarified/strip/slice-and-dice\ntreemaps (patchwork), radial sunburst, linear icicle, Wang-Collins circle\npacking, osage clustered arrays, and elk.disco component rectangle packing.\n\n",
+   "page": "sig/GRAPH_HIERARCHY_LAYOUT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "hierarchy_mode",
+     "spec": "datatype hierarchy_mode =\n    TreemapSquarified\n  | TreemapStrip\n  | TreemapSliceAndDice\n  | PartitionSunburst\n  | PartitionIcicle\n  | CirclePack\n  | OsageCluster\n  | DiscoPacking",
+     "doc": "Space-filling or hierarchical packing algorithm.\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#type-hierarchy_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "icicle_orientation",
+     "spec": "datatype icicle_orientation =\n    TopDown\n  | BottomUp\n  | LeftRight\n  | RightLeft",
+     "doc": "Growth direction for `PartitionIcicle` layouts.\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#type-icicle_orientation"
+    },
+    {
+     "kind": "datatype",
+     "name": "pack_strategy",
+     "spec": "datatype pack_strategy =\n    PackSkyline\n  | PackGuillotine\n  | PackAspectOptimal",
+     "doc": "Rectangle bin-packing heuristic for `DiscoPacking` and `packRects`.\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#type-pack_strategy"
+    },
+    {
+     "kind": "type",
+     "name": "sector_geom",
+     "spec": "type sector_geom = {\n  cluster : GraphHierarchy.cluster_id option,\n  node : Graph.node_id option,\n  center : Geom2d.point,\n  innerRadius : real,\n  outerRadius : real,\n  startAngleRad : real,\n  endAngleRad : real,\n  depth : int\n}",
+     "doc": "Radial sector geometry emitted for `PartitionSunburst` nodes and clusters.\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#type-sector_geom"
+    },
+    {
+     "kind": "type",
+     "name": "circle_geom",
+     "spec": "type circle_geom = {\n  cluster : GraphHierarchy.cluster_id option,\n  node : Graph.node_id option,\n  center : Geom2d.point,\n  radius : real,\n  depth : int\n}",
+     "doc": "Circle geometry emitted for `CirclePack` nodes and clusters.\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#type-circle_geom"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  mode : hierarchy_mode,\n  orientation : icicle_orientation,\n  packStrategy : pack_strategy,\n  bounds : Geom2d.box,\n  paddingPt : real,\n  gapPt : real,\n  innerRadiusPt : real,\n  ringWidthPt : real,\n  startAngleDeg : real,\n  sweepDeg : real,\n  targetAspect : real,\n  clusterWeight : (GraphHierarchy.cluster_id -> real) option,\n  nodeWeight : Graph.node_id -> real,\n  defaultNodeSize : Geom2d.size,\n  nodeSize : Graph.node_id -> Geom2d.size,\n  limits : GraphVizLimits.limits\n}",
+     "doc": "Configuration record controlling space-filling, partition, and packing layouts.\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "result",
+     "spec": "type result = {\n  layout : GraphGeom.layout,\n  sectors : sector_geom list,\n  circles : circle_geom list,\n  maxDepth : int\n}",
+     "doc": "Detailed hierarchy layout result including radial sectors and packed circles.\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#type-result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default squarified treemap options inside a 400 x 300 pt canvas.\n\n**Example** `#mode defaultOptions = TreemapSquarified`\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSunburstOptions",
+     "spec": "val defaultSunburstOptions : options",
+     "doc": "Default sunburst radial partition options with 360-degree sweep.\n\n**Example** `#mode defaultSunburstOptions = PartitionSunburst`\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#val-defaultsunburstoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultIcicleOptions",
+     "spec": "val defaultIcicleOptions : options",
+     "doc": "Default linear icicle partition options in `TopDown` orientation.\n\n**Example** `#mode defaultIcicleOptions = PartitionIcicle`\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#val-defaulticicleoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCirclePackOptions",
+     "spec": "val defaultCirclePackOptions : options",
+     "doc": "Default Wang-Collins circle packing options.\n\n**Example** `#mode defaultCirclePackOptions = CirclePack`\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#val-defaultcirclepackoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOsageOptions",
+     "spec": "val defaultOsageOptions : options",
+     "doc": "Default `osage` clustered array packing options.\n\n**Example** `#mode defaultOsageOptions = OsageCluster`\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#val-defaultosageoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDiscoOptions",
+     "spec": "val defaultDiscoOptions : options",
+     "doc": "Default elk.disco connected-component rectangle packing options.\n\n**Example** `#mode defaultDiscoOptions = DiscoPacking`\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#val-defaultdiscooptions"
+    },
+    {
+     "kind": "val",
+     "name": "layoutHierarchy",
+     "spec": "val layoutHierarchy : options -> GraphHierarchy.t -> GraphGeom.layout",
+     "doc": "`layoutHierarchy opts h` lays out hierarchy `h` without graph edges.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val h = GraphHierarchy.flat 4 val lay = layoutHierarchy defaultOptions h in Vector.length (#nodes lay) = 4 end`\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#val-layouthierarchy"
+    },
+    {
+     "kind": "val",
+     "name": "layoutHierarchyWithResult",
+     "spec": "val layoutHierarchyWithResult : options -> GraphHierarchy.t -> result",
+     "doc": "`layoutHierarchyWithResult opts h` lays out `h` and returns sectors, circles, and max depth.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val h = GraphHierarchy.flat 3 val r = layoutHierarchyWithResult defaultCirclePackOptions h in List.length (#circles r) >= 3 end`\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#val-layouthierarchywithresult"
+    },
+    {
+     "kind": "val",
+     "name": "layoutWithHierarchy",
+     "spec": "val layoutWithHierarchy : options -> ('n, 'e) Graph.t * GraphHierarchy.t -> GraphGeom.layout",
+     "doc": "`layoutWithHierarchy opts (g, h)` lays out graph `g` using cluster tree `h` and routes all edges of `g`.\n\n**Raises** `GraphError.GraphError` on invalid options, node mismatch, or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1, 2], edges = [(0, 1, ()), (1, 2, ())]} val h = GraphHierarchy.flat 3 val lay = layoutWithHierarchy defaultOptions (g, h) in Vector.length (#edges lay) = 2 end`\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#val-layoutwithhierarchy"
+    },
+    {
+     "kind": "val",
+     "name": "layout",
+     "spec": "val layout : options -> ('n, 'e) Graph.t -> GraphGeom.layout",
+     "doc": "`layout opts g` derives a cluster/community hierarchy from `g` automatically and computes the layout.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1, 2, 3], edges = [(0, 1, ()), (2, 3, ())]} val lay = layout defaultDiscoOptions g in Vector.length (#nodes lay) = 4 end`\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#val-layout"
+    },
+    {
+     "kind": "val",
+     "name": "layoutWithResult",
+     "spec": "val layoutWithResult : options -> ('n, 'e) Graph.t -> result",
+     "doc": "`layoutWithResult opts g` derives a hierarchy from `g` and returns the detailed `result`.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1, 2], edges = [(0, 1, ()), (1, 2, ())]} val r = layoutWithResult defaultSunburstOptions g in not (List.null (#sectors r)) end`\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#val-layoutwithresult"
+    },
+    {
+     "kind": "val",
+     "name": "packRects",
+     "spec": "val packRects : pack_strategy -> {gapPt : real, targetAspect : real} -> (int * Geom2d.size) list -> (int * Geom2d.box) list * Geom2d.size",
+     "doc": "`packRects strategy cfg rects` packs `(id, size)` rectangles with zero overlap and returns placed boxes and total size.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` on negative sizes, negative `gapPt`, or non-positive `targetAspect`.\n\n**Example** `let val (placed, tot) = packRects PackSkyline {gapPt = 4.0, targetAspect = 1.0} [(0, {width = 30.0, height = 20.0}), (1, {width = 25.0, height = 20.0})] in List.length placed = 2 andalso #width tot >= 30.0 end`\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#val-packrects"
+    },
+    {
+     "kind": "val",
+     "name": "packLayouts",
+     "spec": "val packLayouts : pack_strategy -> {gapPt : real, targetAspect : real} -> GraphGeom.layout list -> GraphGeom.layout",
+     "doc": "`packLayouts strategy cfg lays` translates and packs a list of component `GraphGeom.layout`s into one combined layout.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` on negative `gapPt` or non-positive `targetAspect`.\n\n**Example** `let val l0 = GraphGeom.makeLayout {nodes = Vector.fromList [{node = 0, box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, center = Geom2d.pt (10.0, 10.0), shape = GraphShape.Box}], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []} val l1 = GraphGeom.makeLayout {nodes = Vector.fromList [{node = 1, box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, center = Geom2d.pt (10.0, 10.0), shape = GraphShape.Box}], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []} val comb = packLayouts PackAspectOptimal {gapPt = 6.0, targetAspect = 1.0} [l0, l1] in Vector.length (#nodes comb) = 2 end`\n\n",
+     "page": "sig/GRAPH_HIERARCHY_LAYOUT.md#val-packlayouts"
+    }
+   ]
+  },
+  "GRAPH_LABEL": {
+   "doc": "Conflict-free label placement for internal/external node labels (including\nLaTeX math and DrawTable records), port labels, edge midpoint/head/tail/curved\nlabels, and greedy/LabelAdjust/annealing overlap elimination.\n\n",
+   "page": "sig/GRAPH_LABEL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "node_label_mode",
+     "spec": "datatype node_label_mode =\n    NodeLabelInternal\n  | NodeLabelExternal of GraphPort.compass option",
+     "doc": "Placement preference for external node labels around a node boundary.\n\n",
+     "page": "sig/GRAPH_LABEL.md#type-node_label_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "edge_label_pos",
+     "spec": "datatype edge_label_pos =\n    EdgeLabelMidpoint\n  | EdgeLabelHead\n  | EdgeLabelTail\n  | EdgeLabelExternal\n  | EdgeLabelCurved",
+     "doc": "Anchor strategy along an edge for edge labels.\n\n",
+     "page": "sig/GRAPH_LABEL.md#type-edge_label_pos"
+    },
+    {
+     "kind": "datatype",
+     "name": "solver",
+     "spec": "datatype solver =\n    LabelGreedyProfit\n  | LabelAdjust\n  | LabelAnnealing",
+     "doc": "Conflict-resolution algorithm eliminating label-label and label-node overlaps.\n\n",
+     "page": "sig/GRAPH_LABEL.md#type-solver"
+    },
+    {
+     "kind": "type",
+     "name": "node_label_spec",
+     "spec": "type node_label_spec = {\n  text : string,\n  mode : node_label_mode\n}",
+     "doc": "Node label text and internal/external placement specification.\n\n",
+     "page": "sig/GRAPH_LABEL.md#type-node_label_spec"
+    },
+    {
+     "kind": "type",
+     "name": "edge_label_spec",
+     "spec": "type edge_label_spec = {\n  text : string,\n  pos : edge_label_pos\n}",
+     "doc": "Edge label text and anchor/curve placement specification.\n\n",
+     "page": "sig/GRAPH_LABEL.md#type-edge_label_spec"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  solver : solver,\n  book : FontBook.t,\n  typeface : FontBook.typeface_pair,\n  nodeFontSizePt : real,\n  edgeFontSizePt : real,\n  portFontSizePt : real,\n  clusterFontSizePt : real,\n  paddingPt : real,\n  edgeOffsetPt : real,\n  portOffsetPt : real,\n  maxWidthPt : real option,\n  seed : Word64.word,\n  maxIterations : int,\n  nodeLabel : Graph.node_id -> node_label_spec option,\n  edgeLabel : Graph.edge_id -> edge_label_spec option,\n  portLabel : Graph.node_id * GraphPort.port_id -> string option,\n  clusterLabel : GraphHierarchy.cluster_id -> string option,\n  limits : GraphVizLimits.limits\n}",
+     "doc": "Complete configuration record for `GraphLabel` placement and overlap elimination.\n\n",
+     "page": "sig/GRAPH_LABEL.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "result",
+     "spec": "type result = {\n  layout : GraphGeom.layout,\n  placedCount : int,\n  overlapCount : int,\n  movedCount : int\n}",
+     "doc": "Detailed label placement result reporting counts and residual overlaps.\n\n",
+     "page": "sig/GRAPH_LABEL.md#type-result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : FontBook.t -> options",
+     "doc": "`defaultOptions book` constructs default `GraphLabel` options using `LabelGreedyProfit` and `book`.\n\n**Example** `#solver (defaultOptions (FontBook.default ())) = LabelGreedyProfit`\n\n",
+     "page": "sig/GRAPH_LABEL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "withSolver",
+     "spec": "val withSolver : solver -> options -> options",
+     "doc": "`withSolver s opts` returns `opts` with `#solver` set to `s`.\n\n**Example** `#solver (withSolver LabelAdjust (defaultOptions (FontBook.default ()))) = LabelAdjust`\n\n",
+     "page": "sig/GRAPH_LABEL.md#val-withsolver"
+    },
+    {
+     "kind": "val",
+     "name": "measureText",
+     "spec": "val measureText : {\n  book : FontBook.t,\n  typeface : FontBook.typeface_pair,\n  fontSizePt : real,\n  maxWidthPt : real option\n} -> string -> Geom2d.size",
+     "doc": "`measureText cfg text` measures prose and inline LaTeX `$...$` `text` via `FontLayout.layoutMixedMath`.\n\n**Example** `let val sz = measureText {book = FontBook.default (), typeface = FontBook.latinModernPair, fontSizePt = 10.0, maxWidthPt = NONE} \"$x^2 + y$\" in #width sz > 0.0 andalso #height sz > 0.0 end`\n\n",
+     "page": "sig/GRAPH_LABEL.md#val-measuretext"
+    },
+    {
+     "kind": "val",
+     "name": "placeLabels",
+     "spec": "val placeLabels : options -> ('n, 'e) Graph.t * GraphGeom.layout -> GraphGeom.layout",
+     "doc": "`placeLabels opts (g, lay)` places node, port, cluster, and edge labels onto `lay` without modifying nodes or edges.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val book = FontBook.default () val g = Graph.fromEdges Graph.Directed {nodes = [0, 1], edges = [(0, 1, ())]} val lay0 = GraphGeom.makeLayout {nodes = Vector.fromList [{node = 0, box = {minX = 0.0, minY = 0.0, maxX = 40.0, maxY = 20.0}, center = Geom2d.pt (20.0, 10.0), shape = GraphShape.Box}, {node = 1, box = {minX = 120.0, minY = 0.0, maxX = 160.0, maxY = 20.0}, center = Geom2d.pt (140.0, 10.0), shape = GraphShape.Box}], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [{edge = 0, segments = [Geom2d.SegLine (Geom2d.pt (40.0, 10.0), Geom2d.pt (120.0, 10.0))], bendPoints = [], junctionPoints = [], srcPort = NONE, dstPort = NONE}], labels = Vector.fromList []} val opts = {solver = #solver (defaultOptions book), book = book, typeface = #typeface (defaultOptions book), nodeFontSizePt = 10.0, edgeFontSizePt = 9.0, portFontSizePt = 8.0, clusterFontSizePt = 10.0, paddingPt = 3.0, edgeOffsetPt = 6.0, portOffsetPt = 4.0, maxWidthPt = NONE, seed = 0w1, maxIterations = 80, nodeLabel = fn u => SOME {text = Int.toString u, mode = NodeLabelInternal}, edgeLabel = fn _ => SOME {text = \"e0\", pos = EdgeLabelMidpoint}, portLabel = fn _ => NONE, clusterLabel = fn _ => NONE, limits = GraphVizLimits.defaultLimits} val lay1 = placeLabels opts (g, lay0) in Vector.length (#labels lay1) = 3 andalso LayoutMetrics.labelOverlaps lay1 = 0 end`\n\n",
+     "page": "sig/GRAPH_LABEL.md#val-placelabels"
+    },
+    {
+     "kind": "val",
+     "name": "placeLabelsWithResult",
+     "spec": "val placeLabelsWithResult : options -> ('n, 'e) Graph.t * GraphGeom.layout -> result",
+     "doc": "`placeLabelsWithResult opts (g, lay)` places labels and reports placed, overlap, and moved label counts.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val book = FontBook.default () val g = Graph.fromEdges Graph.Undirected {nodes = [0], edges = []} val lay0 = GraphGeom.makeLayout {nodes = Vector.fromList [{node = 0, box = {minX = 0.0, minY = 0.0, maxX = 30.0, maxY = 20.0}, center = Geom2d.pt (15.0, 10.0), shape = GraphShape.Box}], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []} val r = placeLabelsWithResult (defaultOptions book) (g, lay0) in #overlapCount r = 0 end`\n\n",
+     "page": "sig/GRAPH_LABEL.md#val-placelabelswithresult"
+    },
+    {
+     "kind": "val",
+     "name": "resolveOverlaps",
+     "spec": "val resolveOverlaps : options -> GraphGeom.layout -> GraphGeom.layout",
+     "doc": "`resolveOverlaps opts lay` runs the configured overlap elimination solver on existing `#labels lay`.\n\n**Raises** `GraphError.GraphError` on invalid options.\n\n**Example** `let val book = FontBook.default () val l0 : GraphGeom.label_geom = {owner = GraphGeom.LabelEdge 0, text = \"a\", box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 12.0}, anchor = Geom2d.pt (10.0, 6.0), angleRad = 0.0, followPath = NONE} val l1 : GraphGeom.label_geom = {owner = GraphGeom.LabelEdge 1, text = \"b\", box = {minX = 4.0, minY = 2.0, maxX = 24.0, maxY = 14.0}, anchor = Geom2d.pt (14.0, 8.0), angleRad = 0.0, followPath = NONE} val lay0 = GraphGeom.makeLayout {nodes = Vector.fromList [], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList [l0, l1]} val lay1 = resolveOverlaps (withSolver LabelAdjust (defaultOptions book)) lay0 in LayoutMetrics.labelOverlaps lay1 = 0 end`\n\n",
+     "page": "sig/GRAPH_LABEL.md#val-resolveoverlaps"
+    },
+    {
+     "kind": "val",
+     "name": "renderLabel",
+     "spec": "val renderLabel : {\n  book : FontBook.t,\n  typeface : FontBook.typeface_pair,\n  fontSizePt : real,\n  paint : Draw.paint,\n  haloColor : Color.t option,\n  haloWidthPt : real,\n  label : GraphGeom.label_geom\n} -> Draw.node",
+     "doc": "`renderLabel cfg` renders a `GraphGeom.label_geom` to a `Draw.node`, using `DrawTextPath` when `followPath` is set and optional `Draw.labelHalo`.\n\n**Example** `let val book = FontBook.default () val lg : GraphGeom.label_geom = {owner = GraphGeom.LabelNode 0, text = \"$x_0$\", box = {minX = 0.0, minY = 0.0, maxX = 24.0, maxY = 12.0}, anchor = Geom2d.pt (12.0, 6.0), angleRad = 0.0, followPath = NONE} val nd = renderLabel {book = book, typeface = FontBook.latinModernPair, fontSizePt = 10.0, paint = Draw.Solid Color.black, haloColor = SOME Color.white, haloWidthPt = 1.5, label = lg} in case Draw.bounds nd of Geom2d.Box _ => true | Geom2d.EmptyBox => false end`\n\n",
+     "page": "sig/GRAPH_LABEL.md#val-renderlabel"
+    }
+   ]
+  },
+  "GRAPH_LAYERED": {
+   "doc": "Modular 5-phase Sugiyama hierarchical and layered layout engine with\nNetwork Simplex ranking, Brandes-Kopf coordinate assignment, ELK ports,\ncompound hierarchies, hyperedges, and swimlanes.\n\n",
+   "page": "sig/GRAPH_LAYERED.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "rankdir",
+     "spec": "datatype rankdir =\n    RankTB\n  | RankBT\n  | RankLR\n  | RankRL",
+     "doc": "Primary rank flow direction for layered graph layout.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-rankdir"
+    },
+    {
+     "kind": "datatype",
+     "name": "cycle_breaker",
+     "spec": "datatype cycle_breaker =\n    CycleGreedyFas\n  | CycleDfs\n  | CycleUserReversed of Graph.edge_id list",
+     "doc": "Phase 1 cycle-breaking strategy producing an acyclic orientation.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-cycle_breaker"
+    },
+    {
+     "kind": "datatype",
+     "name": "rank_assigner",
+     "spec": "datatype rank_assigner =\n    RankNetworkSimplex\n  | RankCoffmanGraham of {maxWidth : int}\n  | RankLongestPath",
+     "doc": "Phase 2 rank/layer assignment strategy.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-rank_assigner"
+    },
+    {
+     "kind": "datatype",
+     "name": "crossing_minimizer",
+     "spec": "datatype crossing_minimizer =\n    CrossBarycenter\n  | CrossMedian\n  | CrossSifting\n  | CrossTranspose",
+     "doc": "Phase 3 layer crossing-minimization heuristic.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-crossing_minimizer"
+    },
+    {
+     "kind": "datatype",
+     "name": "coord_assigner",
+     "spec": "datatype coord_assigner =\n    CoordBrandesKopf\n  | CoordNetworkSimplex",
+     "doc": "Phase 4 horizontal coordinate assignment strategy.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-coord_assigner"
+    },
+    {
+     "kind": "datatype",
+     "name": "edge_router",
+     "spec": "datatype edge_router =\n    RoutePolyline\n  | RouteSpline\n  | RouteOrthogonal",
+     "doc": "Phase 5 edge routing style across layered ranks and dummy chains.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-edge_router"
+    },
+    {
+     "kind": "datatype",
+     "name": "rank_constraint",
+     "spec": "datatype rank_constraint =\n    RankSame of Graph.node_id list\n  | RankMin of Graph.node_id list\n  | RankMax of Graph.node_id list\n  | RankSource of Graph.node_id list\n  | RankSink of Graph.node_id list",
+     "doc": "Explicit Graphviz-style node rank constraint.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-rank_constraint"
+    },
+    {
+     "kind": "datatype",
+     "name": "swimlane_orientation",
+     "spec": "datatype swimlane_orientation =\n    LaneNone\n  | LaneHorizontal\n  | LaneVertical",
+     "doc": "Orientation of yFiles-style contiguous swimlane bands.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-swimlane_orientation"
+    },
+    {
+     "kind": "type",
+     "name": "swimlane_spec",
+     "spec": "type swimlane_spec = {\n  id : int,\n  label : string,\n  order : int,\n  nodes : Graph.node_id list,\n  minSizePt : real\n}",
+     "doc": "single swimlane band partitioning nodes into a contiguous ordered region.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-swimlane_spec"
+    },
+    {
+     "kind": "type",
+     "name": "hyperedge_spec",
+     "spec": "type hyperedge_spec = {\n  id : int,\n  sources : Graph.node_id list,\n  targets : Graph.node_id list\n}",
+     "doc": "Multi-terminal hyperedge routed through a shared orthogonal bus junction.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-hyperedge_spec"
+    },
+    {
+     "kind": "type",
+     "name": "node_port_config",
+     "spec": "type node_port_config = {\n  constraint : GraphPort.port_constraint,\n  ports : GraphPort.port_spec list\n}",
+     "doc": "Per-node ELK port constraint mode and declared port specifications.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-node_port_config"
+    },
+    {
+     "kind": "type",
+     "name": "edge_port_config",
+     "spec": "type edge_port_config = {\n  srcPort : GraphPort.port_id option,\n  dstPort : GraphPort.port_id option,\n  weight : real,\n  minLen : int\n}",
+     "doc": "Per-edge port attachments, rank weight, and minimum rank span.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-edge_port_config"
+    },
+    {
+     "kind": "type",
+     "name": "topo_edge",
+     "spec": "type topo_edge = {\n  edge : Graph.edge_id,\n  src : Graph.node_id,\n  dst : Graph.node_id,\n  directed : bool,\n  minLen : int,\n  weight : real\n}",
+     "doc": "Normalized directed edge record passed between modular Sugiyama phases.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-topo_edge"
+    },
+    {
+     "kind": "type",
+     "name": "topo_graph",
+     "spec": "type topo_graph = {\n  nodes : Graph.node_id list,\n  edges : topo_edge list\n}",
+     "doc": "Normalized topology graph input for modular phase functions and hooks.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-topo_graph"
+    },
+    {
+     "kind": "type",
+     "name": "cycle_result",
+     "spec": "type cycle_result = {\n  reversedEdges : Graph.edge_id list,\n  dagEdges : topo_edge list\n}",
+     "doc": "Phase 1 output recording reversed edge ids and acyclic DAG edges.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-cycle_result"
+    },
+    {
+     "kind": "type",
+     "name": "rank_result",
+     "spec": "type rank_result = {\n  ranks : (Graph.node_id * int) list,\n  maxRank : int\n}",
+     "doc": "Phase 2 output mapping each vertex to its non-negative integer rank.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-rank_result"
+    },
+    {
+     "kind": "type",
+     "name": "dummy_node",
+     "spec": "type dummy_node = {\n  dummyId : int,\n  edge : Graph.edge_id,\n  rank : int,\n  widthPt : real,\n  heightPt : real\n}",
+     "doc": "Intermediate dummy vertex splitting a multi-rank edge segment.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-dummy_node"
+    },
+    {
+     "kind": "datatype",
+     "name": "layer_item",
+     "spec": "datatype layer_item =\n    RealNode of Graph.node_id\n  | DummyNode of int",
+     "doc": "Entry inside a layer ordered left-to-right in canonical orientation.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-layer_item"
+    },
+    {
+     "kind": "type",
+     "name": "order_result",
+     "spec": "type order_result = {\n  layers : layer_item list vector,\n  dummies : dummy_node vector,\n  crossings : int\n}",
+     "doc": "Phase 3 output containing ordered layer lists, dummy nodes, and crossing count.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-order_result"
+    },
+    {
+     "kind": "type",
+     "name": "coord_result",
+     "spec": "type coord_result = {\n  nodes : GraphGeom.node_geom vector,\n  ports : GraphGeom.port_geom vector,\n  clusters : GraphGeom.cluster_geom vector,\n  dummyPositions : (int * Geom2d.point) list\n}",
+     "doc": "Phase 4 output containing resolved node, port, cluster, and dummy coordinates.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-coord_result"
+    },
+    {
+     "kind": "type",
+     "name": "phase_hooks",
+     "spec": "type phase_hooks = {\n  onCycleBreak : (topo_graph -> cycle_result) option,\n  onRankAssign : (topo_graph * cycle_result -> rank_result) option,\n  onCrossingMin : (topo_graph * cycle_result * rank_result -> order_result) option,\n  onCoordAssign : (topo_graph * cycle_result * rank_result * order_result -> coord_result) option,\n  onEdgeRoute : (topo_graph * cycle_result * order_result * coord_result -> GraphGeom.edge_geom vector) option\n}",
+     "doc": "Swappable OGDF/TikZ-style phase overrides; `NONE` invokes the built-in phase.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-phase_hooks"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  rankdir : rankdir,\n  cycleBreaker : cycle_breaker,\n  rankAssigner : rank_assigner,\n  crossingMinimizer : crossing_minimizer,\n  coordAssigner : coord_assigner,\n  edgeRouter : edge_router,\n  nodesepPt : real,\n  ranksepPt : real,\n  clusterPaddingPt : real,\n  defaultNodeSize : Geom2d.size,\n  defaultNodeShape : GraphShape.t,\n  nodeSize : Graph.node_id -> Geom2d.size,\n  nodeShape : Graph.node_id -> GraphShape.t,\n  nodePorts : Graph.node_id -> node_port_config option,\n  edgePorts : Graph.edge_id -> edge_port_config option,\n  rankConstraints : rank_constraint list,\n  hierarchy : GraphHierarchy.t option,\n  hyperedges : hyperedge_spec list,\n  swimlaneOrientation : swimlane_orientation,\n  swimlanes : swimlane_spec list,\n  limits : GraphVizLimits.limits,\n  crossingPasses : int,\n  phaseHooks : phase_hooks\n}",
+     "doc": "Complete configuration record for hierarchical and layered layout.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "result",
+     "spec": "type result = {\n  layout : GraphGeom.layout,\n  reversedEdges : Graph.edge_id list,\n  nodeRanks : (Graph.node_id * int) list,\n  layerOrder : layer_item list vector,\n  dummyCount : int,\n  crossingCount : int,\n  swimlaneBounds : (int * Geom2d.box) list\n}",
+     "doc": "Detailed layered layout result including intermediate structural metadata.\n\n",
+     "page": "sig/GRAPH_LAYERED.md#type-result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultHooks",
+     "spec": "val defaultHooks : phase_hooks",
+     "doc": "Empty `phase_hooks` selecting all built-in Sugiyama phases.\n\n**Example** `not (Option.isSome (#onCycleBreak defaultHooks))`\n\n",
+     "page": "sig/GRAPH_LAYERED.md#val-defaulthooks"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default options: `RankTB`, `CycleGreedyFas`, `RankNetworkSimplex`, `CrossBarycenter`, `CoordBrandesKopf`, and `RouteSpline`.\n\n**Example** `#rankdir defaultOptions = RankTB andalso Real.== (#nodesepPt defaultOptions, 24.0)`\n\n",
+     "page": "sig/GRAPH_LAYERED.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "layout",
+     "spec": "val layout : options -> ('n, 'e) Graph.t -> GraphGeom.layout",
+     "doc": "`layout opts g` computes a complete 2D layered layout for graph `g`.\n\n**Raises** `GraphError.GraphError` on invalid options, negative sizes, or exceeded limits (`maxNodes`, `maxEdges`, `maxDummyNodes`).\n\n**Example** `let val g = Graph.fromEdges Graph.Directed {nodes = [0, 1, 2], edges = [(0, 1, ()), (1, 2, ())]} val lay = layout defaultOptions g in Vector.length (#nodes lay) = 3 andalso Vector.length (#edges lay) = 2 end`\n\n",
+     "page": "sig/GRAPH_LAYERED.md#val-layout"
+    },
+    {
+     "kind": "val",
+     "name": "layoutWithResult",
+     "spec": "val layoutWithResult : options -> ('n, 'e) Graph.t -> result",
+     "doc": "`layoutWithResult opts g` computes the 2D layered layout plus reversed edges, ranks, layer orders, dummy counts, crossings, and swimlane bounds.\n\n**Raises** `GraphError.GraphError` on invalid options, negative sizes, or exceeded limits (`maxNodes`, `maxEdges`, `maxDummyNodes`).\n\n**Example** `let val g = Graph.fromEdges Graph.Directed {nodes = [0, 1, 2], edges = [(0, 1, ()), (1, 2, ()), (2, 0, ())]} val r = layoutWithResult defaultOptions g in List.length (#reversedEdges r) >= 1 andalso Vector.length (#nodes (#layout r)) = 3 end`\n\n",
+     "page": "sig/GRAPH_LAYERED.md#val-layoutwithresult"
+    },
+    {
+     "kind": "val",
+     "name": "toTopoGraph",
+     "spec": "val toTopoGraph : options -> ('n, 'e) Graph.t -> topo_graph",
+     "doc": "`toTopoGraph opts g` extracts a normalized topology graph from `g` using edge weights and minimum lengths from `opts`.\n\n**Example** `let val g = Graph.fromEdges Graph.Directed {nodes = [0, 1], edges = [(0, 1, ())]} val tg = toTopoGraph defaultOptions g in List.length (#nodes tg) = 2 andalso List.length (#edges tg) = 1 end`\n\n",
+     "page": "sig/GRAPH_LAYERED.md#val-totopograph"
+    },
+    {
+     "kind": "val",
+     "name": "breakCycles",
+     "spec": "val breakCycles : cycle_breaker -> topo_graph -> cycle_result",
+     "doc": "`breakCycles strategy tg` executes Sugiyama Phase 1 to produce an acyclic `dagEdges` orientation.\n\n**Example** `let val tg = {nodes = [0, 1, 2], edges = [{edge = 0, src = 0, dst = 1, directed = true, minLen = 1, weight = 1.0}, {edge = 1, src = 1, dst = 2, directed = true, minLen = 1, weight = 1.0}, {edge = 2, src = 2, dst = 0, directed = true, minLen = 1, weight = 1.0}]} in List.length (#reversedEdges (breakCycles CycleGreedyFas tg)) = 1 end`\n\n",
+     "page": "sig/GRAPH_LAYERED.md#val-breakcycles"
+    },
+    {
+     "kind": "val",
+     "name": "assignRanks",
+     "spec": "val assignRanks : rank_assigner -> rank_constraint list -> topo_graph * cycle_result -> rank_result",
+     "doc": "`assignRanks strategy constraints (tg, cyc)` executes Sugiyama Phase 2 to assign non-negative integer node ranks.\n\n**Example** `let val tg = {nodes = [0, 1, 2], edges = [{edge = 0, src = 0, dst = 1, directed = true, minLen = 1, weight = 1.0}, {edge = 1, src = 1, dst = 2, directed = true, minLen = 1, weight = 1.0}]} val cyc = breakCycles CycleGreedyFas tg val rr = assignRanks RankNetworkSimplex [] (tg, cyc) in #maxRank rr = 2 end`\n\n",
+     "page": "sig/GRAPH_LAYERED.md#val-assignranks"
+    },
+    {
+     "kind": "val",
+     "name": "minimizeCrossings",
+     "spec": "val minimizeCrossings : crossing_minimizer -> GraphVizLimits.limits -> topo_graph * cycle_result * rank_result -> order_result",
+     "doc": "`minimizeCrossings strategy lim (tg, cyc, rr)` inserts dummy chains up to `#maxDummyNodes lim` and minimizes layer crossings.\n\n**Raises** `GraphError.GraphError` with `LimitExceeded` if dummy count exceeds `#maxDummyNodes lim`.\n\n**Example** `let val tg = {nodes = [0, 1, 2], edges = [{edge = 0, src = 0, dst = 1, directed = true, minLen = 1, weight = 1.0}, {edge = 1, src = 1, dst = 2, directed = true, minLen = 1, weight = 1.0}, {edge = 2, src = 0, dst = 2, directed = true, minLen = 1, weight = 1.0}]} val cyc = breakCycles CycleGreedyFas tg val rr = assignRanks RankNetworkSimplex [] (tg, cyc) val ord = minimizeCrossings CrossBarycenter GraphVizLimits.defaultLimits (tg, cyc, rr) in Vector.length (#dummies ord) >= 1 end`\n\n",
+     "page": "sig/GRAPH_LAYERED.md#val-minimizecrossings"
+    },
+    {
+     "kind": "val",
+     "name": "assignCoords",
+     "spec": "val assignCoords : coord_assigner -> options -> topo_graph * cycle_result * rank_result * order_result -> coord_result",
+     "doc": "`assignCoords strategy opts (tg, cyc, rr, ord)` executes Sugiyama Phase 4 to compute 2D node, port, cluster, and dummy coordinates.\n\n**Example** `let val tg = {nodes = [0, 1], edges = [{edge = 0, src = 0, dst = 1, directed = true, minLen = 1, weight = 1.0}]} val cyc = breakCycles CycleGreedyFas tg val rr = assignRanks RankNetworkSimplex [] (tg, cyc) val ord = minimizeCrossings CrossBarycenter GraphVizLimits.defaultLimits (tg, cyc, rr) val cr = assignCoords CoordBrandesKopf defaultOptions (tg, cyc, rr, ord) in Vector.length (#nodes cr) = 2 end`\n\n",
+     "page": "sig/GRAPH_LAYERED.md#val-assigncoords"
+    },
+    {
+     "kind": "val",
+     "name": "routeEdges",
+     "spec": "val routeEdges : edge_router -> options -> topo_graph * cycle_result * order_result * coord_result -> GraphGeom.edge_geom vector",
+     "doc": "`routeEdges strategy opts (tg, cyc, ord, cr)` executes Sugiyama Phase 5 to route polyline, spline, or orthogonal edges and ports.\n\n**Example** `let val tg = {nodes = [0, 1], edges = [{edge = 0, src = 0, dst = 1, directed = true, minLen = 1, weight = 1.0}]} val cyc = breakCycles CycleGreedyFas tg val rr = assignRanks RankNetworkSimplex [] (tg, cyc) val ord = minimizeCrossings CrossBarycenter GraphVizLimits.defaultLimits (tg, cyc, rr) val cr = assignCoords CoordBrandesKopf defaultOptions (tg, cyc, rr, ord) val es = routeEdges RouteSpline defaultOptions (tg, cyc, ord, cr) in Vector.length es = 1 end`\n\n",
+     "page": "sig/GRAPH_LAYERED.md#val-routeedges"
+    }
+   ]
+  },
+  "GRAPH_ORTHO": {
+   "doc": "Orthogonal, planar straight-line, upward planar, visibility, series-parallel,\nand octilinear metro-map graph layout engines.\n\n",
+   "page": "sig/GRAPH_ORTHO.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "algorithm",
+     "spec": "datatype algorithm =\n    OrthoTamassia\n  | OrthoKandinsky\n  | StraightSchnyder\n  | StraightFpp\n  | StraightTutte\n  | UpwardPlanar\n  | VisibilityRep\n  | SeriesParallel\n  | OctilinearMetro",
+     "doc": "Orthogonal, planar straight-line, visibility, series-parallel, or metro algorithm.\n\n",
+     "page": "sig/GRAPH_ORTHO.md#type-algorithm"
+    },
+    {
+     "kind": "datatype",
+     "name": "compactor",
+     "spec": "datatype compactor =\n    CompactFlow\n  | CompactVpsc",
+     "doc": "Compaction solver applied after orthogonalization.\n\n",
+     "page": "sig/GRAPH_ORTHO.md#type-compactor"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  algorithm : algorithm,\n  compactor : compactor,\n  gridStepPt : real,\n  nodesepPt : real,\n  ranksepPt : real,\n  defaultNodeSize : Geom2d.size,\n  defaultNodeShape : GraphShape.t,\n  nodeSize : Graph.node_id -> Geom2d.size,\n  nodeShape : Graph.node_id -> GraphShape.t,\n  initialPos : (Graph.node_id -> Geom2d.point) option,\n  limits : GraphVizLimits.limits\n}",
+     "doc": "Configuration record for orthogonal, planar, and schematic graph layout.\n\n",
+     "page": "sig/GRAPH_ORTHO.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "result",
+     "spec": "type result = {\n  layout : GraphGeom.layout,\n  crossingDummyNodes : Graph.node_id list,\n  crossingPoints : Geom2d.point list,\n  crossingCount : int,\n  bendCount : int,\n  componentCount : int,\n  usedPlanar : bool\n}",
+     "doc": "Detailed layout result reporting planarization crossings, bends, and components.\n\n",
+     "page": "sig/GRAPH_ORTHO.md#type-result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default options using `OrthoTamassia` and `CompactFlow`.\n\n**Example** `#algorithm defaultOptions = OrthoTamassia andalso #compactor defaultOptions = CompactFlow`\n\n",
+     "page": "sig/GRAPH_ORTHO.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "withAlgorithm",
+     "spec": "val withAlgorithm : algorithm -> options -> options",
+     "doc": "`withAlgorithm alg opts` returns `opts` with `#algorithm` set to `alg`.\n\n**Example** `#algorithm (withAlgorithm OctilinearMetro defaultOptions) = OctilinearMetro`\n\n",
+     "page": "sig/GRAPH_ORTHO.md#val-withalgorithm"
+    },
+    {
+     "kind": "val",
+     "name": "withCompactor",
+     "spec": "val withCompactor : compactor -> options -> options",
+     "doc": "`withCompactor cmp opts` returns `opts` with `#compactor` set to `cmp`.\n\n**Example** `#compactor (withCompactor CompactVpsc defaultOptions) = CompactVpsc`\n\n",
+     "page": "sig/GRAPH_ORTHO.md#val-withcompactor"
+    },
+    {
+     "kind": "val",
+     "name": "layout",
+     "spec": "val layout : options -> ('n, 'e) Graph.t -> GraphGeom.layout",
+     "doc": "`layout opts g` computes a 2D orthogonal, planar, visibility, or metro layout for `g`.\n\n**Raises** `GraphError.GraphError` on invalid options, `NotDag` for cyclic input under `UpwardPlanar`, or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1, 2, 3], edges = [(0, 1, ()), (1, 2, ()), (2, 3, ()), (3, 0, ())]} val lay = layout defaultOptions g in Vector.length (#nodes lay) = 4 andalso isStrictlyOrthogonal lay end`\n\n",
+     "page": "sig/GRAPH_ORTHO.md#val-layout"
+    },
+    {
+     "kind": "val",
+     "name": "layoutWithResult",
+     "spec": "val layoutWithResult : options -> ('n, 'e) Graph.t -> result",
+     "doc": "`layoutWithResult opts g` computes the 2D layout and reports crossings, bends, and component count.\n\n**Raises** `GraphError.GraphError` on invalid options, `NotDag` for cyclic input under `UpwardPlanar`, or exceeded limits.\n\n**Example** `let val k5 = Graph.fromEdges Graph.Undirected {nodes = [0, 1, 2, 3, 4], edges = [(0, 1, ()), (0, 2, ()), (0, 3, ()), (0, 4, ()), (1, 2, ()), (1, 3, ()), (1, 4, ()), (2, 3, ()), (2, 4, ()), (3, 4, ())]} val r = layoutWithResult defaultOptions k5 in #crossingCount r = 1 andalso isStrictlyOrthogonal (#layout r) end`\n\n",
+     "page": "sig/GRAPH_ORTHO.md#val-layoutwithresult"
+    },
+    {
+     "kind": "val",
+     "name": "isStrictlyOrthogonal",
+     "spec": "val isStrictlyOrthogonal : GraphGeom.layout -> bool",
+     "doc": "`isStrictlyOrthogonal lay` returns `true` iff every edge segment in `lay` is strictly horizontal or vertical.\n\n**Example** `isStrictlyOrthogonal GraphGeom.emptyLayout`\n\n",
+     "page": "sig/GRAPH_ORTHO.md#val-isstrictlyorthogonal"
+    },
+    {
+     "kind": "val",
+     "name": "isStrictlyOctilinear",
+     "spec": "val isStrictlyOctilinear : GraphGeom.layout -> bool",
+     "doc": "`isStrictlyOctilinear lay` returns `true` iff every edge segment in `lay` lies on a 45-degree multiple.\n\n**Example** `isStrictlyOctilinear GraphGeom.emptyLayout`\n\n",
+     "page": "sig/GRAPH_ORTHO.md#val-isstrictlyoctilinear"
+    }
+   ]
+  },
+  "GRAPH_OVERLAP": {
+   "doc": "Node overlap removal and topology-preserving compaction: VPSC, FTA,\nGraphviz PRISM over Delaunay/SparseLinAlg, Gephi Noverlap, and Spore compaction.\n\n",
+   "page": "sig/GRAPH_OVERLAP.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "algorithm",
+     "spec": "datatype algorithm =\n    OverlapVpsc\n  | OverlapFta\n  | OverlapPrism\n  | OverlapNoverlap\n  | CompactionSpore",
+     "doc": "Node overlap removal and compaction algorithm.\n\n",
+     "page": "sig/GRAPH_OVERLAP.md#type-algorithm"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  algorithm : algorithm,\n  paddingPt : real,\n  maxIterations : int,\n  preserveOrder : bool,\n  stepScale : real,\n  limits : GraphVizLimits.limits\n}",
+     "doc": "Configuration record for overlap removal and compaction.\n\n",
+     "page": "sig/GRAPH_OVERLAP.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "result",
+     "spec": "type result = {\n  layout : GraphGeom.layout,\n  iterations : int,\n  initialOverlapArea : real,\n  finalOverlapArea : real,\n  areaRatio : real\n}",
+     "doc": "Detailed overlap removal and compaction summary.\n\n",
+     "page": "sig/GRAPH_OVERLAP.md#type-result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default overlap-removal options selecting `OverlapVpsc` with `6.0` pt padding.\n\n**Example** `#algorithm defaultOptions = OverlapVpsc andalso Real.== (#paddingPt defaultOptions, 6.0)`\n\n",
+     "page": "sig/GRAPH_OVERLAP.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "withAlgorithm",
+     "spec": "val withAlgorithm : algorithm -> options -> options",
+     "doc": "`withAlgorithm alg opts` returns `opts` with `#algorithm` set to `alg`.\n\n**Example** `#algorithm (withAlgorithm OverlapPrism defaultOptions) = OverlapPrism`\n\n",
+     "page": "sig/GRAPH_OVERLAP.md#val-withalgorithm"
+    },
+    {
+     "kind": "val",
+     "name": "removeOverlaps",
+     "spec": "val removeOverlaps : options -> GraphGeom.layout -> GraphGeom.layout",
+     "doc": "`removeOverlaps opts lay` resolves node overlaps (or compacts under `CompactionSpore`) in `lay`.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val n0 : GraphGeom.node_geom = {node = 0, box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, center = Geom2d.pt (10.0, 10.0), shape = GraphShape.Box} val n1 : GraphGeom.node_geom = {node = 1, box = {minX = 5.0, minY = 5.0, maxX = 25.0, maxY = 25.0}, center = Geom2d.pt (15.0, 15.0), shape = GraphShape.Box} val lay0 = GraphGeom.makeLayout {nodes = Vector.fromList [n0, n1], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []} val lay1 = removeOverlaps defaultOptions lay0 in Real.== (LayoutMetrics.nodeOverlapArea lay1, 0.0) end`\n\n",
+     "page": "sig/GRAPH_OVERLAP.md#val-removeoverlaps"
+    },
+    {
+     "kind": "val",
+     "name": "removeOverlapsWithResult",
+     "spec": "val removeOverlapsWithResult : options -> GraphGeom.layout -> result",
+     "doc": "`removeOverlapsWithResult opts lay` removes node overlaps and reports iteration count and overlap/area metrics.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val n0 : GraphGeom.node_geom = {node = 0, box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, center = Geom2d.pt (10.0, 10.0), shape = GraphShape.Box} val n1 : GraphGeom.node_geom = {node = 1, box = {minX = 4.0, minY = 4.0, maxX = 24.0, maxY = 24.0}, center = Geom2d.pt (14.0, 14.0), shape = GraphShape.Box} val lay0 = GraphGeom.makeLayout {nodes = Vector.fromList [n0, n1], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []} val r = removeOverlapsWithResult (withAlgorithm OverlapPrism defaultOptions) lay0 in Real.== (#finalOverlapArea r, 0.0) end`\n\n",
+     "page": "sig/GRAPH_OVERLAP.md#val-removeoverlapswithresult"
+    }
+   ]
+  },
+  "GRAPH_PORT": {
+   "doc": "First-class port model supporting ELK/yFiles port sides, ordering and\nratio constraints, border offsets, and Graphviz compass point resolution.\n\n",
+   "page": "sig/GRAPH_PORT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "port_id",
+     "spec": "type port_id = string",
+     "doc": "Unique port identifier within a node.\n\n",
+     "page": "sig/GRAPH_PORT.md#type-port_id"
+    },
+    {
+     "kind": "datatype",
+     "name": "port_side",
+     "spec": "datatype port_side =\n    PortNorth\n  | PortSouth\n  | PortEast\n  | PortWest\n  | PortFree",
+     "doc": "Side of a node boundary to which a port is attached.\n\n",
+     "page": "sig/GRAPH_PORT.md#type-port_side"
+    },
+    {
+     "kind": "datatype",
+     "name": "port_constraint",
+     "spec": "datatype port_constraint =\n    PortsFree\n  | PortsFixedSide\n  | PortsFixedOrder\n  | PortsFixedRatio\n  | PortsFixedPos",
+     "doc": "Degree of port placement constraint enforced by layout engines.\n\n",
+     "page": "sig/GRAPH_PORT.md#type-port_constraint"
+    },
+    {
+     "kind": "datatype",
+     "name": "compass",
+     "spec": "datatype compass =\n    CompassN\n  | CompassNE\n  | CompassE\n  | CompassSE\n  | CompassS\n  | CompassSW\n  | CompassW\n  | CompassNW\n  | CompassC",
+     "doc": "Graphviz 9-way compass attachment point on a node boundary or center.\n\n",
+     "page": "sig/GRAPH_PORT.md#type-compass"
+    },
+    {
+     "kind": "type",
+     "name": "port_spec",
+     "spec": "type port_spec = {\n  id : port_id,\n  side : port_side,\n  order : int,\n  ratio : real option,\n  borderOffsetPt : real,\n  localOffset : Geom2d.vec option,\n  size : Geom2d.size\n}",
+     "doc": "Declarative port specification with side, order, ratio, border offset, and dimensions.\n\n",
+     "page": "sig/GRAPH_PORT.md#type-port_spec"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSpec",
+     "spec": "val defaultSpec : port_id -> port_spec",
+     "doc": "`defaultSpec id` constructs a free port named `id` with zero border offset and zero size.\n\n**Example** `#id (defaultSpec \"p0\") = \"p0\" andalso #side (defaultSpec \"p0\") = PortFree`\n\n",
+     "page": "sig/GRAPH_PORT.md#val-defaultspec"
+    },
+    {
+     "kind": "val",
+     "name": "parseCompass",
+     "spec": "val parseCompass : string -> compass option",
+     "doc": "`parseCompass s` parses a Graphviz compass name (`n`, `ne`, `e`, `se`, `s`, `sw`, `w`, `nw`, `c`, `_`).\n\n**Example** `parseCompass \"nw\" = SOME CompassNW andalso parseCompass \"bad\" = NONE`\n\n",
+     "page": "sig/GRAPH_PORT.md#val-parsecompass"
+    },
+    {
+     "kind": "val",
+     "name": "compassToString",
+     "spec": "val compassToString : compass -> string",
+     "doc": "`compassToString c` formats `c` as its lowercase Graphviz compass token.\n\n**Example** `compassToString CompassSE = \"se\"`\n\n",
+     "page": "sig/GRAPH_PORT.md#val-compasstostring"
+    },
+    {
+     "kind": "val",
+     "name": "compassSide",
+     "spec": "val compassSide : compass -> port_side",
+     "doc": "`compassSide c` maps compass point `c` to its primary `port_side`.\n\n**Example** `compassSide CompassN = PortNorth andalso compassSide CompassC = PortFree`\n\n",
+     "page": "sig/GRAPH_PORT.md#val-compassside"
+    },
+    {
+     "kind": "val",
+     "name": "compassDir",
+     "spec": "val compassDir : compass -> Geom2d.vec",
+     "doc": "`compassDir c` returns the outward direction vector for `c` in top-down 2D coordinates.\n\n**Example** `Real.== (#dy (compassDir CompassN), ~1.0)`\n\n",
+     "page": "sig/GRAPH_PORT.md#val-compassdir"
+    },
+    {
+     "kind": "val",
+     "name": "sideNormal",
+     "spec": "val sideNormal : port_side -> Geom2d.vec",
+     "doc": "`sideNormal side` returns the unit outward normal vector of `side`, or `Geom2d.zeroVec` for `PortFree`.\n\n**Example** `Real.== (#dx (sideNormal PortEast), 1.0)`\n\n",
+     "page": "sig/GRAPH_PORT.md#val-sidenormal"
+    },
+    {
+     "kind": "val",
+     "name": "resolveCompassBox",
+     "spec": "val resolveCompassBox : Geom2d.box * compass -> Geom2d.point",
+     "doc": "`resolveCompassBox (box, c)` resolves compass point `c` on axis-aligned `box`.\n\n**Example** `let val p = resolveCompassBox ({minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 10.0}, CompassSE) in Real.== (#x p, 20.0) andalso Real.== (#y p, 10.0) end`\n\n",
+     "page": "sig/GRAPH_PORT.md#val-resolvecompassbox"
+    },
+    {
+     "kind": "val",
+     "name": "resolveCompassShape",
+     "spec": "val resolveCompassShape : GraphShape.t * Geom2d.box * compass -> Geom2d.point",
+     "doc": "`resolveCompassShape (shape, box, c)` resolves compass point `c` on the boundary of `shape` fitted to `box`.\n\n**Example** `let val p = resolveCompassShape (GraphShape.Diamond, {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, CompassE) in Real.abs (#x p - 20.0) < 1.0e~9 andalso Real.abs (#y p - 10.0) < 1.0e~9 end`\n\n",
+     "page": "sig/GRAPH_PORT.md#val-resolvecompassshape"
+    },
+    {
+     "kind": "val",
+     "name": "resolvePortBox",
+     "spec": "val resolvePortBox : Geom2d.box * port_spec -> Geom2d.point",
+     "doc": "`resolvePortBox (box, spec)` computes the resolved 2D port position on `box` honoring `localOffset`, `ratio`, and `borderOffsetPt`.\n\n**Example** `let val sp = {id = \"in\", side = PortWest, order = 0, ratio = SOME 0.5, borderOffsetPt = 3.0, localOffset = NONE, size = {width = 4.0, height = 4.0}} val p = resolvePortBox ({minX = 10.0, minY = 0.0, maxX = 50.0, maxY = 20.0}, sp) in Real.== (#x p, 7.0) andalso Real.== (#y p, 10.0) end`\n\n",
+     "page": "sig/GRAPH_PORT.md#val-resolveportbox"
+    },
+    {
+     "kind": "val",
+     "name": "resolvePortShape",
+     "spec": "val resolvePortShape : GraphShape.t * Geom2d.box * port_spec -> Geom2d.point",
+     "doc": "`resolvePortShape (shape, box, spec)` resolves `spec` onto the true boundary of `shape` plus `borderOffsetPt`.\n\n**Example** `let val sp = {id = \"e\", side = PortEast, order = 0, ratio = SOME 0.5, borderOffsetPt = 0.0, localOffset = NONE, size = {width = 0.0, height = 0.0}} val p = resolvePortShape (GraphShape.Diamond, {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, sp) in Real.abs (#x p - 20.0) < 1.0e~9 end`\n\n",
+     "page": "sig/GRAPH_PORT.md#val-resolveportshape"
+    },
+    {
+     "kind": "val",
+     "name": "distributeSidePorts",
+     "spec": "val distributeSidePorts : Geom2d.box * port_side * port_spec list -> (port_id * Geom2d.point) list",
+     "doc": "`distributeSidePorts (box, side, specs)` orders `specs` by `#order`, assigns missing ratios evenly along `side`, and resolves positions on `box`.\n\n**Example** `let val ps = distributeSidePorts ({minX = 0.0, minY = 0.0, maxX = 30.0, maxY = 10.0}, PortNorth, [defaultSpec \"b\", defaultSpec \"a\"]) in List.length ps = 2 end`\n\n",
+     "page": "sig/GRAPH_PORT.md#val-distributesideports"
+    },
+    {
+     "kind": "val",
+     "name": "distributeSidePortsShape",
+     "spec": "val distributeSidePortsShape : GraphShape.t * Geom2d.box * port_side * port_spec list -> (port_id * Geom2d.point) list",
+     "doc": "`distributeSidePortsShape (shape, box, side, specs)` orders `specs` by `#order` and resolves positions onto `shape`.\n\n**Example** `let val ps = distributeSidePortsShape (GraphShape.Ellipse, {minX = 0.0, minY = 0.0, maxX = 40.0, maxY = 20.0}, PortSouth, [defaultSpec \"p\"]) in List.length ps = 1 end`\n\n",
+     "page": "sig/GRAPH_PORT.md#val-distributesideportsshape"
+    }
+   ]
+  },
+  "GRAPH_RELATIONAL": {
+   "doc": "Statistical relational graph layouts (ggraph): arc/linear diagrams, weighted\nchord diagrams with ribbon Bezier arcs, hive plots, seriated adjacency\nmatrices, and focus/ego/centrality concentric rings.\n\n",
+   "page": "sig/GRAPH_RELATIONAL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "relational_mode",
+     "spec": "datatype relational_mode =\n    ArcLinear\n  | ChordDiagram\n  | HivePlot\n  | AdjMatrix\n  | FocusConcentric",
+     "doc": "Relational diagram layout family.\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#type-relational_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "node_order",
+     "spec": "datatype node_order =\n    OrderInput\n  | OrderDegree\n  | OrderCommunity\n  | OrderRcm\n  | OrderSpectral\n  | OrderCustom of Graph.node_id -> real",
+     "doc": "Vertex ordering and seriation strategy.\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#type-node_order"
+    },
+    {
+     "kind": "datatype",
+     "name": "linear_axis",
+     "spec": "datatype linear_axis =\n    LinearHorizontal\n  | LinearVertical",
+     "doc": "Axis direction for `ArcLinear` node placement.\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#type-linear_axis"
+    },
+    {
+     "kind": "datatype",
+     "name": "arc_side",
+     "spec": "datatype arc_side =\n    ArcAbove\n  | ArcBelow\n  | ArcAlternate\n  | ArcByDirection",
+     "doc": "Side on which `ArcLinear` curves bulge relative to the linear axis.\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#type-arc_side"
+    },
+    {
+     "kind": "datatype",
+     "name": "hive_partition",
+     "spec": "datatype hive_partition =\n    HiveByDegreeRole\n  | HiveByCommunity\n  | HiveCustom of Graph.node_id -> int",
+     "doc": "Partition rule assigning nodes to radial axes in `HivePlot`.\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#type-hive_partition"
+    },
+    {
+     "kind": "datatype",
+     "name": "focus_mode",
+     "spec": "datatype focus_mode =\n    FocusEgo of Graph.node_id\n  | FocusPageRank\n  | FocusDegree\n  | FocusBetweenness",
+     "doc": "Ring assignment rule for `FocusConcentric`.\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#type-focus_mode"
+    },
+    {
+     "kind": "type",
+     "name": "chord_sector",
+     "spec": "type chord_sector = {\n  node : Graph.node_id,\n  center : Geom2d.point,\n  innerRadius : real,\n  outerRadius : real,\n  startAngleRad : real,\n  endAngleRad : real,\n  totalWeight : real\n}",
+     "doc": "Outer arc sector geometry for `ChordDiagram` nodes.\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#type-chord_sector"
+    },
+    {
+     "kind": "type",
+     "name": "chord_ribbon",
+     "spec": "type chord_ribbon = {\n  edge : Graph.edge_id,\n  src : Graph.node_id,\n  dst : Graph.node_id,\n  weight : real,\n  contours : Geom2d.segment list list\n}",
+     "doc": "Weighted Bezier ribbon connecting two sector sub-arcs in `ChordDiagram`.\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#type-chord_ribbon"
+    },
+    {
+     "kind": "type",
+     "name": "matrix_cell",
+     "spec": "type matrix_cell = {\n  rowNode : Graph.node_id,\n  colNode : Graph.node_id,\n  edge : Graph.edge_id,\n  weight : real,\n  box : Geom2d.box\n}",
+     "doc": "Single occupied cell in an `AdjMatrix` layout.\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#type-matrix_cell"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  mode : relational_mode,\n  nodeOrder : node_order,\n  linearAxis : linear_axis,\n  arcSide : arc_side,\n  hivePartition : hive_partition,\n  focusMode : focus_mode,\n  edgeWeight : Graph.edge_id -> real,\n  nodeMetric : (Graph.node_id -> real) option,\n  nodeSepPt : real,\n  ringSepPt : real,\n  innerRadiusPt : real,\n  outerRadiusPt : real,\n  chordRadiusPt : real,\n  chordThicknessPt : real,\n  chordGapDeg : real,\n  proportionalSectors : bool,\n  arcHeightRatio : real,\n  cellSizePt : real,\n  axisAnglesDeg : real list,\n  focusRings : int,\n  defaultNodeSize : Geom2d.size,\n  nodeSize : Graph.node_id -> Geom2d.size,\n  limits : GraphVizLimits.limits\n}",
+     "doc": "Configuration record for statistical relational graph layouts.\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "result",
+     "spec": "type result = {\n  layout : GraphGeom.layout,\n  order : Graph.node_id list,\n  chordSectors : chord_sector list,\n  chordRibbons : chord_ribbon list,\n  matrixCells : matrix_cell list,\n  ringAssignments : (Graph.node_id * int) list\n}",
+     "doc": "Detailed relational layout result including node order, chord geometry, and matrix cells.\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#type-result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultArcOptions",
+     "spec": "val defaultArcOptions : options",
+     "doc": "Default `ArcLinear` options with `OrderCommunity` and `ArcByDirection`.\n\n**Example** `#mode defaultArcOptions = ArcLinear andalso (case #nodeOrder defaultArcOptions of OrderCommunity => true | _ => false)`\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#val-defaultarcoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultChordOptions",
+     "spec": "val defaultChordOptions : options",
+     "doc": "Default `ChordDiagram` options with degree-ordered proportional sectors and Bezier ribbons.\n\n**Example** `#mode defaultChordOptions = ChordDiagram andalso #proportionalSectors defaultChordOptions`\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#val-defaultchordoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultHiveOptions",
+     "spec": "val defaultHiveOptions : options",
+     "doc": "Default 3-axis `HivePlot` options partitioned by structural degree role.\n\n**Example** `#mode defaultHiveOptions = HivePlot andalso List.length (#axisAnglesDeg defaultHiveOptions) = 3`\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#val-defaulthiveoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMatrixOptions",
+     "spec": "val defaultMatrixOptions : options",
+     "doc": "Default `AdjMatrix` options using `OrderRcm` Reverse Cuthill-McKee seriation.\n\n**Example** `#mode defaultMatrixOptions = AdjMatrix andalso (case #nodeOrder defaultMatrixOptions of OrderRcm => true | _ => false)`\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#val-defaultmatrixoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultFocusOptions",
+     "spec": "val defaultFocusOptions : options",
+     "doc": "Default `FocusConcentric` options ordered by descending PageRank centrality.\n\n**Example** `#mode defaultFocusOptions = FocusConcentric andalso #focusMode defaultFocusOptions = FocusPageRank`\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#val-defaultfocusoptions"
+    },
+    {
+     "kind": "val",
+     "name": "layout",
+     "spec": "val layout : options -> ('n, 'e) Graph.t -> GraphGeom.layout",
+     "doc": "`layout opts g` computes a 2D relational layout for `g`.\n\n**Raises** `GraphError.GraphError` on invalid options, missing focus node, or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1, 2], edges = [(0, 1, ()), (1, 2, ())]} val lay = layout defaultArcOptions g in Vector.length (#nodes lay) = 3 andalso Vector.length (#edges lay) = 2 end`\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#val-layout"
+    },
+    {
+     "kind": "val",
+     "name": "layoutWithResult",
+     "spec": "val layoutWithResult : options -> ('n, 'e) Graph.t -> result",
+     "doc": "`layoutWithResult opts g` computes the 2D relational layout together with seriation order, chord ribbons, matrix cells, and ring indices.\n\n**Raises** `GraphError.GraphError` on invalid options, missing focus node, or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1, 2], edges = [(0, 1, ()), (1, 2, ()), (0, 2, ())]} val r = layoutWithResult defaultChordOptions g in List.length (#chordSectors r) = 3 andalso List.length (#chordRibbons r) = 3 end`\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#val-layoutwithresult"
+    },
+    {
+     "kind": "val",
+     "name": "seriate",
+     "spec": "val seriate : node_order -> ('n, 'e) Graph.t -> Graph.node_id list",
+     "doc": "`seriate ord g` computes the vertex seriation order for `g` under strategy `ord`.\n\n**Raises** `GraphError.GraphError` if `g` exceeds limits or weights are invalid.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1, 2, 3], edges = [(0, 1, ()), (1, 2, ()), (2, 3, ())]} in List.length (seriate OrderRcm g) = 4 end`\n\n",
+     "page": "sig/GRAPH_RELATIONAL.md#val-seriate"
+    }
+   ]
+  },
+  "GRAPH_ROUTE": {
+   "doc": "Edge routing, self-loop, parallel-fan, visibility polyline, funnel spline,\northogonal channel/bus, octilinear routing, and Holten/FDEB edge bundling.\n\n",
+   "page": "sig/GRAPH_ROUTE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "mode",
+     "spec": "datatype mode =\n    RouteStraight\n  | RouteCurved\n  | RouteParallelFan\n  | RouteSelfLoop\n  | RouteVisibility\n  | RouteFunnelSpline\n  | RouteOrthoChannel\n  | RouteOrthoBus\n  | RouteOctilinear",
+     "doc": "Edge routing algorithm family.\n\n",
+     "page": "sig/GRAPH_ROUTE.md#type-mode"
+    },
+    {
+     "kind": "type",
+     "name": "curved_options",
+     "spec": "type curved_options = {\n  inAngleDeg : real option,\n  outAngleDeg : real option,\n  bendLeftDeg : real option,\n  bendRightDeg : real option,\n  looseness : real\n}",
+     "doc": "TikZ-style cubic Bezier bending parameters for `RouteCurved` or per-edge overrides.\n\n",
+     "page": "sig/GRAPH_ROUTE.md#type-curved_options"
+    },
+    {
+     "kind": "type",
+     "name": "self_loop_options",
+     "spec": "type self_loop_options = {\n  compass : GraphPort.compass option,\n  angleDeg : real option,\n  radiusPt : real,\n  spreadDeg : real\n}",
+     "doc": "Self-loop placement parameters for loops `(u, u)`.\n\n",
+     "page": "sig/GRAPH_ROUTE.md#type-self_loop_options"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  mode : mode,\n  curved : curved_options,\n  edgeCurve : Graph.edge_id -> curved_options option,\n  selfLoop : self_loop_options,\n  edgeSelfLoop : Graph.edge_id -> self_loop_options option,\n  fanSpacingPt : real,\n  obstaclePaddingPt : real,\n  portStubPt : real,\n  bendPenaltyPt : real,\n  crossingPenaltyPt : real,\n  splineTension : real,\n  clipEndpoints : bool,\n  edgePorts : Graph.edge_id -> (GraphPort.port_id option * GraphPort.port_id option) option,\n  limits : GraphVizLimits.limits\n}",
+     "doc": "Complete configuration record for `GraphRoute` edge routing.\n\n",
+     "page": "sig/GRAPH_ROUTE.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "holten_options",
+     "spec": "type holten_options = {\n  beta : real,\n  samples : int,\n  clusterCenterOverride : (GraphHierarchy.cluster_id * Geom2d.point) list\n}",
+     "doc": "Holten (2006) hierarchical edge bundling parameters over `GraphHierarchy.t`.\n\n",
+     "page": "sig/GRAPH_ROUTE.md#type-holten_options"
+    },
+    {
+     "kind": "type",
+     "name": "fdeb_options",
+     "spec": "type fdeb_options = {\n  cycles : int,\n  initialSteps : int,\n  stepSize : real,\n  compatibilityThreshold : real,\n  springConstant : real,\n  initialSubdivisions : int\n}",
+     "doc": "FDEB (Holten &amp; van Wijk 2009) force-directed edge bundling parameters.\n\n",
+     "page": "sig/GRAPH_ROUTE.md#type-fdeb_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCurved",
+     "spec": "val defaultCurved : curved_options",
+     "doc": "Default TikZ curve parameters (`bendLeftDeg = SOME 20.0`, `looseness = 1.0`).\n\n**Example** `Real.== (#looseness defaultCurved, 1.0)`\n\n",
+     "page": "sig/GRAPH_ROUTE.md#val-defaultcurved"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSelfLoop",
+     "spec": "val defaultSelfLoop : self_loop_options",
+     "doc": "Default self-loop parameters (`CompassNE`, `radiusPt = 24.0`, `spreadDeg = 42.0`).\n\n**Example** `Real.== (#radiusPt defaultSelfLoop, 24.0)`\n\n",
+     "page": "sig/GRAPH_ROUTE.md#val-defaultselfloop"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default `GraphRoute` options selecting `RouteFunnelSpline` and exact boundary clipping.\n\n**Example** `#mode defaultOptions = RouteFunnelSpline andalso #clipEndpoints defaultOptions`\n\n",
+     "page": "sig/GRAPH_ROUTE.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "withMode",
+     "spec": "val withMode : mode -> options -> options",
+     "doc": "`withMode m opts` returns `opts` with `#mode` set to `m`.\n\n**Example** `#mode (withMode RouteOrthoBus defaultOptions) = RouteOrthoBus`\n\n",
+     "page": "sig/GRAPH_ROUTE.md#val-withmode"
+    },
+    {
+     "kind": "val",
+     "name": "defaultHolten",
+     "spec": "val defaultHolten : holten_options",
+     "doc": "Default Holten hierarchical edge bundling options (`beta = 0.85`, `samples = 24`).\n\n**Example** `Real.== (#beta defaultHolten, 0.85)`\n\n",
+     "page": "sig/GRAPH_ROUTE.md#val-defaultholten"
+    },
+    {
+     "kind": "val",
+     "name": "defaultFdeb",
+     "spec": "val defaultFdeb : fdeb_options",
+     "doc": "Default FDEB force-directed edge bundling options (`cycles = 5`, `compatibilityThreshold = 0.6`).\n\n**Example** `#cycles defaultFdeb = 5`\n\n",
+     "page": "sig/GRAPH_ROUTE.md#val-defaultfdeb"
+    },
+    {
+     "kind": "val",
+     "name": "routeEdges",
+     "spec": "val routeEdges : options -> ('n, 'e) Graph.t * GraphGeom.layout -> GraphGeom.layout",
+     "doc": "`routeEdges opts (g, lay)` routes all edges of `g` against the node, port, and cluster geometry in `lay`.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Directed {nodes = [0, 1], edges = [(0, 1, ())]} val lay0 = GraphGeom.makeLayout {nodes = Vector.fromList [{node = 0, box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, center = Geom2d.pt (10.0, 10.0), shape = GraphShape.Box}, {node = 1, box = {minX = 60.0, minY = 0.0, maxX = 80.0, maxY = 20.0}, center = Geom2d.pt (70.0, 10.0), shape = GraphShape.Box}], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []} val lay = routeEdges (withMode RouteStraight defaultOptions) (g, lay0) in Vector.length (#edges lay) = 1 end`\n\n",
+     "page": "sig/GRAPH_ROUTE.md#val-routeedges"
+    },
+    {
+     "kind": "val",
+     "name": "routeEdgeList",
+     "spec": "val routeEdgeList : options -> ('n, 'e) Graph.t * GraphGeom.layout -> GraphGeom.edge_geom vector",
+     "doc": "`routeEdgeList opts (g, lay)` computes routed `GraphGeom.edge_geom` records for all edges of `g`.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Directed {nodes = [0], edges = [(0, 0, ())]} val lay0 = GraphGeom.makeLayout {nodes = Vector.fromList [{node = 0, box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, center = Geom2d.pt (10.0, 10.0), shape = GraphShape.Circle}], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []} val es = routeEdgeList defaultOptions (g, lay0) in Vector.length es = 1 andalso not (List.null (#segments (Vector.sub (es, 0)))) end`\n\n",
+     "page": "sig/GRAPH_ROUTE.md#val-routeedgelist"
+    },
+    {
+     "kind": "val",
+     "name": "routeSelfLoop",
+     "spec": "val routeSelfLoop : {\n  edge : Graph.edge_id,\n  node : GraphGeom.node_geom,\n  portPos : Geom2d.point option,\n  portId : GraphPort.port_id option,\n  slotIndex : int,\n  slotCount : int,\n  loopOpts : self_loop_options\n} -> GraphGeom.edge_geom",
+     "doc": "`routeSelfLoop cfg` creates a smooth self-loop `edge_geom` anchored on the node boundary or port.\n\n**Example** `let val ng : GraphGeom.node_geom = {node = 0, box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, center = Geom2d.pt (10.0, 10.0), shape = GraphShape.Box} val eg = routeSelfLoop {edge = 0, node = ng, portPos = NONE, portId = NONE, slotIndex = 0, slotCount = 1, loopOpts = defaultSelfLoop} in List.length (#segments eg) >= 2 end`\n\n",
+     "page": "sig/GRAPH_ROUTE.md#val-routeselfloop"
+    },
+    {
+     "kind": "val",
+     "name": "clipEdgeEndpoints",
+     "spec": "val clipEdgeEndpoints : {\n  src : GraphGeom.node_geom,\n  dst : GraphGeom.node_geom,\n  srcPort : Geom2d.point option,\n  dstPort : Geom2d.point option,\n  segments : Geom2d.segment list\n} -> Geom2d.segment list",
+     "doc": "`clipEdgeEndpoints {src, dst, srcPort, dstPort, segments}` clips the first and last segment endpoints to `src` and `dst` boundaries.\n\n**Example** `let val s = {node = 0, box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, center = Geom2d.pt (10.0, 10.0), shape = GraphShape.Box} val d = {node = 1, box = {minX = 40.0, minY = 0.0, maxX = 60.0, maxY = 20.0}, center = Geom2d.pt (50.0, 10.0), shape = GraphShape.Box} val segs = clipEdgeEndpoints {src = s, dst = d, srcPort = NONE, dstPort = NONE, segments = [Geom2d.SegLine (Geom2d.pt (10.0, 10.0), Geom2d.pt (50.0, 10.0))]} in Real.abs (#x (Geom2d.segmentStart (List.hd segs)) - 20.0) < 1.0e~9 end`\n\n",
+     "page": "sig/GRAPH_ROUTE.md#val-clipedgeendpoints"
+    },
+    {
+     "kind": "val",
+     "name": "bundleHierarchical",
+     "spec": "val bundleHierarchical : holten_options -> ('n, 'e) Graph.t * GraphHierarchy.t * GraphGeom.layout -> GraphGeom.layout",
+     "doc": "`bundleHierarchical opts (g, h, lay)` routes edges using Holten hierarchical edge bundling over `h`.\n\n**Raises** `GraphError.GraphError` on invalid options (`beta` outside `[0, 1]`, `samples < 2`) or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Directed {nodes = [0, 1], edges = [(0, 1, ())]} val h = GraphHierarchy.flat 2 val lay0 = GraphGeom.makeLayout {nodes = Vector.fromList [{node = 0, box = {minX = 0.0, minY = 0.0, maxX = 10.0, maxY = 10.0}, center = Geom2d.pt (5.0, 5.0), shape = GraphShape.Circle}, {node = 1, box = {minX = 40.0, minY = 0.0, maxX = 50.0, maxY = 10.0}, center = Geom2d.pt (45.0, 5.0), shape = GraphShape.Circle}], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []} val lay = bundleHierarchical defaultHolten (g, h, lay0) in Vector.length (#edges lay) = 1 end`\n\n",
+     "page": "sig/GRAPH_ROUTE.md#val-bundlehierarchical"
+    },
+    {
+     "kind": "val",
+     "name": "bundleForceDirected",
+     "spec": "val bundleForceDirected : fdeb_options -> ('n, 'e) Graph.t * GraphGeom.layout -> GraphGeom.layout",
+     "doc": "`bundleForceDirected opts (g, lay)` routes edges using FDEB force-directed edge bundling over `lay`.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1, 2, 3], edges = [(0, 1, ()), (2, 3, ())]} val lay0 = GraphGeom.makeLayout {nodes = Vector.fromList [{node = 0, box = {minX = 0.0, minY = 0.0, maxX = 10.0, maxY = 10.0}, center = Geom2d.pt (5.0, 5.0), shape = GraphShape.Circle}, {node = 1, box = {minX = 80.0, minY = 0.0, maxX = 90.0, maxY = 10.0}, center = Geom2d.pt (85.0, 5.0), shape = GraphShape.Circle}, {node = 2, box = {minX = 0.0, minY = 16.0, maxX = 10.0, maxY = 26.0}, center = Geom2d.pt (5.0, 21.0), shape = GraphShape.Circle}, {node = 3, box = {minX = 80.0, minY = 16.0, maxX = 90.0, maxY = 26.0}, center = Geom2d.pt (85.0, 21.0), shape = GraphShape.Circle}], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [], labels = Vector.fromList []} val lay = bundleForceDirected defaultFdeb (g, lay0) in Vector.length (#edges lay) = 2 end`\n\n",
+     "page": "sig/GRAPH_ROUTE.md#val-bundleforcedirected"
+    }
+   ]
+  },
+  "GRAPH_SHAPE": {
+   "doc": "Complete vector node-shape catalog supporting Graphviz polygons,\nsynthetic-biology glyphs, flowchart and UML symbols, `DrawTable`\\-backed\nrecords, custom `DrawPath`/`Draw.node` shapes, and exact ray clipping.\n\n",
+   "page": "sig/GRAPH_SHAPE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "t",
+     "spec": "datatype t =\n    Box\n  | Ellipse\n  | Circle\n  | Diamond\n  | Triangle\n  | Pentagon\n  | Hexagon\n  | Septagon\n  | Octagon\n  | Parallelogram\n  | Trapezium\n  | House\n  | InvHouse\n  | InvTriangle\n  | Star\n  | DoubleCircle\n  | DoubleOctagon\n  | TripleOctagon\n  | MDiamond\n  | MSquare\n  | MCircle\n  | Plaintext\n  | Plain\n  | Point\n  | Egg\n  | Cylinder\n  | Note\n  | Tab\n  | Folder\n  | Box3d\n  | Component\n  | Promoter\n  | Cds\n  | Terminator\n  | Utr\n  | PrimerSite\n  | RestrictionSite\n  | FivePOverhang\n  | ThreePOverhang\n  | NOverhang\n  | Assembly\n  | Signature\n  | Insulator\n  | RiboSite\n  | RnaStab\n  | ProteaseSite\n  | ProteinStab\n  | RPromoter\n  | RArrow\n  | LArrow\n  | LPromoter\n  | Record\n  | MRecord\n  | UmlClass\n  | FlowchartProcess\n  | FlowchartDecision\n  | FlowchartIo\n  | FlowchartDb\n  | RoundedBox\n  | Stadium\n  | Pill\n  | Polygon of {\n      sides : int,\n      skew : real,\n      distortion : real,\n      orientationDeg : real,\n      peripheries : int\n    }\n  | CustomContours of Geom2d.segment list list\n  | CustomDraw of {\n      bounds : Geom2d.box,\n      node : Draw.node,\n      contours : Geom2d.segment list list\n    }",
+     "doc": "Node shape specification covering Graphviz, TikZ, yFiles, UML, SBOL, and custom geometry.\n\n",
+     "page": "sig/GRAPH_SHAPE.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "allNamedShapes",
+     "spec": "val allNamedShapes : (string * t) list",
+     "doc": "Canonical `(name, shape)` catalog for all named shapes.\n\n**Example** `List.length allNamedShapes >= 58`\n\n",
+     "page": "sig/GRAPH_SHAPE.md#val-allnamedshapes"
+    },
+    {
+     "kind": "val",
+     "name": "fromName",
+     "spec": "val fromName : string -> t option",
+     "doc": "`fromName s` parses a Graphviz, UML, SBOL, or flowchart shape name into `t`.\n\nAccepts canonical names as well as standard aliases (`rect`, `rectangle`, `square`, `oval`, `none`).\n\n**Example** `(case fromName \"Mdiamond\" of SOME MDiamond => true | _ => false) andalso not (Option.isSome (fromName \"unknown_shape\"))`\n\n",
+     "page": "sig/GRAPH_SHAPE.md#val-fromname"
+    },
+    {
+     "kind": "val",
+     "name": "toName",
+     "spec": "val toName : t -> string",
+     "doc": "`toName s` returns the canonical string name of shape `s`.\n\n**Example** `toName FlowchartDecision = \"flowchartDecision\"`\n\n",
+     "page": "sig/GRAPH_SHAPE.md#val-toname"
+    },
+    {
+     "kind": "val",
+     "name": "customPath",
+     "spec": "val customPath : Geom2d.segment list list -> t",
+     "doc": "`customPath contours` constructs a scalable vector shape from `DrawPath` contours.\n\n**Example** `toName (customPath (DrawPath.rect {minX = 0.0, minY = 0.0, maxX = 10.0, maxY = 10.0})) = \"custom\"`\n\n",
+     "page": "sig/GRAPH_SHAPE.md#val-custompath"
+    },
+    {
+     "kind": "val",
+     "name": "customNode",
+     "spec": "val customNode : {node : Draw.node, contours : Geom2d.segment list list} -> t",
+     "doc": "`customNode {node, contours}` constructs a custom `Draw.node` shape with explicit boundary `contours`.\n\n**Example** `let val c = DrawPath.rect {minX = 0.0, minY = 0.0, maxX = 10.0, maxY = 10.0} val s = customNode {node = Draw.Fill {contours = c, rule = Draw.NonZero, paint = Draw.Solid Color.black}, contours = c} in toName s = \"custom\" end`\n\n",
+     "page": "sig/GRAPH_SHAPE.md#val-customnode"
+    },
+    {
+     "kind": "val",
+     "name": "outerContours",
+     "spec": "val outerContours : t * Geom2d.box -> Geom2d.segment list list",
+     "doc": "`outerContours (shape, box)` extracts the outer closed boundary contours fitted inside `box`.\n\n**Example** `not (List.null (outerContours (Diamond, {minX = 0.0, minY = 0.0, maxX = 40.0, maxY = 20.0})))`\n\n",
+     "page": "sig/GRAPH_SHAPE.md#val-outercontours"
+    },
+    {
+     "kind": "val",
+     "name": "detailContours",
+     "spec": "val detailContours : t * Geom2d.box -> Geom2d.segment list list",
+     "doc": "`detailContours (shape, box)` extracts secondary interior stroke contours such as double rings or 3D creases.\n\n**Example** `not (List.null (detailContours (DoubleCircle, {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0})))`\n\n",
+     "page": "sig/GRAPH_SHAPE.md#val-detailcontours"
+    },
+    {
+     "kind": "val",
+     "name": "allContours",
+     "spec": "val allContours : t * Geom2d.box -> Geom2d.segment list list",
+     "doc": "`allContours (shape, box)` returns `outerContours (shape, box) @ detailContours (shape, box)`.\n\n**Example** `List.length (allContours (Box, {minX = 0.0, minY = 0.0, maxX = 10.0, maxY = 10.0})) = 1`\n\n",
+     "page": "sig/GRAPH_SHAPE.md#val-allcontours"
+    },
+    {
+     "kind": "val",
+     "name": "render",
+     "spec": "val render : {\n  shape : t,\n  box : Geom2d.box,\n  fill : Draw.paint option,\n  stroke : Draw.paint option,\n  strokeStyle : DrawPath.stroke_style\n} -> Draw.node",
+     "doc": "`render cfg` lowers `shape` inside `#box cfg` to a `Draw.node` with optional fill and stroke paints.\n\n**Example** `case Draw.bounds (render {shape = Hexagon, box = {minX = 0.0, minY = 0.0, maxX = 30.0, maxY = 20.0}, fill = SOME (Draw.Solid Color.white), stroke = SOME (Draw.Solid Color.black), strokeStyle = DrawPath.defaultStroke}) of Geom2d.Box _ => true | Geom2d.EmptyBox => false`\n\n",
+     "page": "sig/GRAPH_SHAPE.md#val-render"
+    },
+    {
+     "kind": "val",
+     "name": "layoutTableShape",
+     "spec": "val layoutTableShape : {\n  shape : t,\n  book : FontBook.t,\n  typeface : FontBook.typeface_pair,\n  fontSizePt : real,\n  label : string,\n  fill : Color.t option,\n  stroke : Color.t,\n  strokeWidthPt : real,\n  textColor : Color.t\n} -> {\n  node : Draw.node,\n  size : Geom2d.size,\n  contours : Geom2d.segment list list,\n  ports : (string * Geom2d.box) list\n}",
+     "doc": "`layoutTableShape cfg` builds and lays out `Record`, `MRecord`, or `UmlClass` nodes via `DrawTable`.\n\nReturns the rendered `Draw.node`, overall dimensions, outer box contours, and named cell port bounds.\n\n**Example** `let val r = layoutTableShape {shape = Record, book = FontBook.default (), typeface = FontBook.latinModernPair, fontSizePt = 10.0, label = \"{a|<p>b|c}\", fill = SOME Color.white, stroke = Color.black, strokeWidthPt = 1.0, textColor = Color.black} in List.length (#ports r) = 1 andalso #width (#size r) > 0.0 end`\n\n",
+     "page": "sig/GRAPH_SHAPE.md#val-layouttableshape"
+    },
+    {
+     "kind": "val",
+     "name": "clipRay",
+     "spec": "val clipRay : {\n  shape : t,\n  box : Geom2d.box,\n  origin : Geom2d.point,\n  dir : Geom2d.vec\n} -> Geom2d.point option",
+     "doc": "`clipRay {shape, box, origin, dir}` intersects ray `(origin, dir)` with `shape` fitted to `box` via `Geom2dMesh.rayIntersectShape`.\n\n**Example** `case clipRay {shape = Diamond, box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, origin = Geom2d.pt (10.0, 10.0), dir = Geom2d.vec (1.0, 0.0)} of SOME p => Real.abs (#x p - 20.0) < 1.0e~9 | NONE => false`\n\n",
+     "page": "sig/GRAPH_SHAPE.md#val-clipray"
+    },
+    {
+     "kind": "val",
+     "name": "clipEdge",
+     "spec": "val clipEdge : {\n  srcShape : t,\n  srcBox : Geom2d.box,\n  dstShape : t,\n  dstBox : Geom2d.box\n} -> Geom2d.point * Geom2d.point",
+     "doc": "`clipEdge {srcShape, srcBox, dstShape, dstBox}` clips the centerline segment between source and destination node shapes.\n\n**Example** `let val (p, q) = clipEdge {srcShape = Box, srcBox = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, dstShape = Box, dstBox = {minX = 40.0, minY = 0.0, maxX = 60.0, maxY = 20.0}} in Real.abs (#x p - 20.0) < 1.0e~9 andalso Real.abs (#x q - 40.0) < 1.0e~9 end`\n\n",
+     "page": "sig/GRAPH_SHAPE.md#val-clipedge"
+    },
+    {
+     "kind": "val",
+     "name": "clipSegmentToShape",
+     "spec": "val clipSegmentToShape : {\n  shape : t,\n  box : Geom2d.box,\n  insidePt : Geom2d.point,\n  outsidePt : Geom2d.point\n} -> Geom2d.point",
+     "doc": "`clipSegmentToShape {shape, box, insidePt, outsidePt}` clips a segment leaving `insidePt` toward `outsidePt` at the boundary of `shape`.\n\n**Example** `let val p = clipSegmentToShape {shape = Circle, box = {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, insidePt = Geom2d.pt (10.0, 10.0), outsidePt = Geom2d.pt (40.0, 10.0)} in Real.abs (#x p - 20.0) < 1.0e~6 end`\n\n",
+     "page": "sig/GRAPH_SHAPE.md#val-clipsegmenttoshape"
+    },
+    {
+     "kind": "val",
+     "name": "containsPoint",
+     "spec": "val containsPoint : t * Geom2d.box * Geom2d.point -> bool",
+     "doc": "`containsPoint (shape, box, pt)` returns `true` iff `pt` lies inside or on the boundary of `shape` in `box`.\n\n**Example** `containsPoint (Diamond, {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, Geom2d.pt (10.0, 10.0)) andalso not (containsPoint (Diamond, {minX = 0.0, minY = 0.0, maxX = 20.0, maxY = 20.0}, Geom2d.pt (1.0, 1.0)))`\n\n",
+     "page": "sig/GRAPH_SHAPE.md#val-containspoint"
+    }
+   ]
+  },
+  "GRAPH_THEME": {
+   "doc": "Visual themes for graph diagrams extending `VizTheme.t` with node, edge,\ncluster, port, and label styling defaults across nine curated presets.\n\n",
+   "page": "sig/GRAPH_THEME.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  base : VizTheme.t,\n  nodeFill : Color.t,\n  nodeStroke : Color.t,\n  nodeStrokeWidthPt : real,\n  nodeShape : GraphShape.t,\n  nodePaddingPt : real,\n  nodeCornerRadiusPt : real,\n  nodeShadow : bool,\n  edgeStroke : Color.t,\n  edgeWidthPt : real,\n  edgeDash : real list,\n  arrowSizePt : real,\n  clusterFill : Color.t,\n  clusterStroke : Color.t,\n  clusterStrokeWidthPt : real,\n  clusterDash : real list,\n  clusterCornerRadiusPt : real,\n  portFill : Color.t,\n  portStroke : Color.t,\n  portSizePt : real,\n  labelColor : Color.t,\n  labelSizePt : real,\n  edgeLabelColor : Color.t,\n  edgeLabelSizePt : real,\n  labelHaloColor : Color.t option\n}",
+     "doc": "Graph visual theme extending `VizTheme.t` with diagram element defaults.\n\n",
+     "page": "sig/GRAPH_THEME.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "publication",
+     "spec": "val publication : t",
+     "doc": "Clean journal-ready graph theme backed by `VizTheme.publication`.\n\n**Example** `#name (#base publication) = \"publication\" andalso Color.contrastRatio (#nodeFill publication, #labelColor publication) >= 7.0`\n\n",
+     "page": "sig/GRAPH_THEME.md#val-publication"
+    },
+    {
+     "kind": "val",
+     "name": "classic",
+     "spec": "val classic : t",
+     "doc": "Traditional high-contrast theme backed by `VizTheme.classic`.\n\n**Example** `#name (#base classic) = \"classic\" andalso Color.contrastRatio (#nodeFill classic, #labelColor classic) >= 7.0`\n\n",
+     "page": "sig/GRAPH_THEME.md#val-classic"
+    },
+    {
+     "kind": "val",
+     "name": "minimal",
+     "spec": "val minimal : t",
+     "doc": "Low-clutter light theme backed by `VizTheme.minimal`.\n\n**Example** `#name (#base minimal) = \"minimal\"`\n\n",
+     "page": "sig/GRAPH_THEME.md#val-minimal"
+    },
+    {
+     "kind": "val",
+     "name": "dark",
+     "spec": "val dark : t",
+     "doc": "High-contrast dark-background theme backed by `VizTheme.dark`.\n\n**Example** `#name (#base dark) = \"dark\" andalso Color.luminance (#background (#base dark)) < 0.1`\n\n",
+     "page": "sig/GRAPH_THEME.md#val-dark"
+    },
+    {
+     "kind": "val",
+     "name": "tufte",
+     "spec": "val tufte : t",
+     "doc": "Edward Tufte high data-ink ratio theme backed by `VizTheme.tufte`.\n\n**Example** `#name (#base tufte) = \"tufte\"`\n\n",
+     "page": "sig/GRAPH_THEME.md#val-tufte"
+    },
+    {
+     "kind": "val",
+     "name": "tikz",
+     "spec": "val tikz : t",
+     "doc": "Crisp LaTeX/TikZ-inspired diagram theme backed by `VizTheme.tikz`.\n\n**Example** `#name (#base tikz) = \"tikz\"`\n\n",
+     "page": "sig/GRAPH_THEME.md#val-tikz"
+    },
+    {
+     "kind": "val",
+     "name": "graphviz",
+     "spec": "val graphviz : t",
+     "doc": "Classic Graphviz `dot`/`neato` ellipse-and-black-ink diagram theme.\n\n**Example** `GraphShape.toName (#nodeShape graphviz) = \"ellipse\"`\n\n",
+     "page": "sig/GRAPH_THEME.md#val-graphviz"
+    },
+    {
+     "kind": "val",
+     "name": "gephi",
+     "spec": "val gephi : t",
+     "doc": "Gephi network-exploration theme with circular nodes and subtle edges.\n\n**Example** `GraphShape.toName (#nodeShape gephi) = \"circle\"`\n\n",
+     "page": "sig/GRAPH_THEME.md#val-gephi"
+    },
+    {
+     "kind": "val",
+     "name": "elk",
+     "spec": "val elk : t",
+     "doc": "Eclipse Layout Kernel technical schematic theme with rounded boxes and port squares.\n\n**Example** `GraphShape.toName (#nodeShape elk) = \"roundedBox\"`\n\n",
+     "page": "sig/GRAPH_THEME.md#val-elk"
+    },
+    {
+     "kind": "val",
+     "name": "withBase",
+     "spec": "val withBase : VizTheme.t -> t -> t",
+     "doc": "`withBase base theme` returns `theme` re-anchored onto `base`, adapting fill, stroke, and label contrast.\n\n**Example** `#name (#base (withBase VizTheme.dark publication)) = \"dark\"`\n\n",
+     "page": "sig/GRAPH_THEME.md#val-withbase"
+    }
+   ]
+  },
+  "GRAPH_TREE": {
+   "doc": "Iterative O(n) tree, dendrogram, radial (twopi), phylogenetic, balloon,\nand cactus layouts handling forests and cyclic graphs via spanning-tree\nextraction without call-stack recursion.\n\n",
+   "page": "sig/GRAPH_TREE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "tree_mode",
+     "spec": "datatype tree_mode =\n    TidyReingoldTilford\n  | Dendrogram\n  | RadialTwopi\n  | RadialTidy\n  | PhylogramRectangular\n  | PhylogramCircular\n  | Balloon\n  | CactusGroup",
+     "doc": "Tree layout family covering tidy trees, dendrograms, radial, phylograms, balloon, and cactus.\n\n",
+     "page": "sig/GRAPH_TREE.md#type-tree_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "orientation",
+     "spec": "datatype orientation =\n    TopDown\n  | BottomUp\n  | LeftRight\n  | RightLeft",
+     "doc": "Primary growth direction for rectangular tree and dendrogram layouts.\n\n",
+     "page": "sig/GRAPH_TREE.md#type-orientation"
+    },
+    {
+     "kind": "datatype",
+     "name": "edge_routing",
+     "spec": "datatype edge_routing =\n    RouteStraight\n  | RouteOrthogonalElbow\n  | RouteCurved\n  | RouteRadialArc",
+     "doc": "Edge geometry style emitted for tree and non-tree edges.\n\n",
+     "page": "sig/GRAPH_TREE.md#type-edge_routing"
+    },
+    {
+     "kind": "datatype",
+     "name": "non_tree_policy",
+     "spec": "datatype non_tree_policy =\n    SpanningBfs\n  | SpanningDfs\n  | StrictTree",
+     "doc": "Policy when the input graph contains cycles or multi-parent DAG edges.\n\n",
+     "page": "sig/GRAPH_TREE.md#type-non_tree_policy"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  mode : tree_mode,\n  orientation : orientation,\n  edgeRouting : edge_routing,\n  nonTreePolicy : non_tree_policy,\n  root : Graph.node_id option,\n  compact : bool,\n  alignLeaves : bool,\n  siblingSepPt : real,\n  subtreeSepPt : real,\n  levelSepPt : real,\n  ringSepPt : real,\n  componentGapPt : real,\n  startAngleDeg : real,\n  sweepDeg : real,\n  defaultNodeSize : Geom2d.size,\n  defaultNodeShape : GraphShape.t,\n  nodeSize : Graph.node_id -> Geom2d.size,\n  nodeShape : Graph.node_id -> GraphShape.t,\n  edgeLength : Graph.edge_id -> real,\n  nodeHeight : Graph.node_id -> real option,\n  limits : GraphVizLimits.limits\n}",
+     "doc": "Configuration record controlling tree layout algorithm, spacing, and sizing.\n\n",
+     "page": "sig/GRAPH_TREE.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "result",
+     "spec": "type result = {\n  layout : GraphGeom.layout,\n  roots : Graph.node_id list,\n  treeEdges : Graph.edge_id list,\n  nonTreeEdges : Graph.edge_id list,\n  maxDepth : int,\n  componentCount : int\n}",
+     "doc": "Detailed tree layout result including selected roots, spanning edges, and depth.\n\n",
+     "page": "sig/GRAPH_TREE.md#type-result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default tidy tree options: `TidyReingoldTilford`, `TopDown`, `SpanningBfs`.\n\n**Example** `#mode defaultOptions = TidyReingoldTilford andalso #orientation defaultOptions = TopDown`\n\n",
+     "page": "sig/GRAPH_TREE.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDendrogramOptions",
+     "spec": "val defaultDendrogramOptions : options",
+     "doc": "Default dendrogram options with `Dendrogram`, `RouteOrthogonalElbow`, and `alignLeaves = true`.\n\n**Example** `#mode defaultDendrogramOptions = Dendrogram andalso #alignLeaves defaultDendrogramOptions`\n\n",
+     "page": "sig/GRAPH_TREE.md#val-defaultdendrogramoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultRadialOptions",
+     "spec": "val defaultRadialOptions : options",
+     "doc": "Default radial `twopi` options with full 360-degree sweep and concentric shells.\n\n**Example** `#mode defaultRadialOptions = RadialTwopi andalso Real.== (#sweepDeg defaultRadialOptions, 360.0)`\n\n",
+     "page": "sig/GRAPH_TREE.md#val-defaultradialoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBalloonOptions",
+     "spec": "val defaultBalloonOptions : options",
+     "doc": "Default balloon tree options with circular nodes and straight clipped branches.\n\n**Example** `#mode defaultBalloonOptions = Balloon`\n\n",
+     "page": "sig/GRAPH_TREE.md#val-defaultballoonoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCactusOptions",
+     "spec": "val defaultCactusOptions : options",
+     "doc": "Default cactus group tree options with non-overlapping tangent circular subtrees.\n\n**Example** `#mode defaultCactusOptions = CactusGroup`\n\n",
+     "page": "sig/GRAPH_TREE.md#val-defaultcactusoptions"
+    },
+    {
+     "kind": "val",
+     "name": "layout",
+     "spec": "val layout : options -> ('n, 'e) Graph.t -> GraphGeom.layout",
+     "doc": "`layout opts g` computes a 2D tree or forest layout for `g`.\n\n**Raises** `GraphError.GraphError` on invalid options, missing `root`, exceeded limits, or cycles under `StrictTree`.\n\n**Example** `let val g = Graph.fromEdges Graph.Directed {nodes = [0, 1, 2], edges = [(0, 1, ()), (0, 2, ())]} val lay = layout defaultOptions g in Vector.length (#nodes lay) = 3 andalso Vector.length (#edges lay) = 2 end`\n\n",
+     "page": "sig/GRAPH_TREE.md#val-layout"
+    },
+    {
+     "kind": "val",
+     "name": "layoutWithResult",
+     "spec": "val layoutWithResult : options -> ('n, 'e) Graph.t -> result",
+     "doc": "`layoutWithResult opts g` computes a 2D tree layout together with roots, spanning edges, and depth.\n\n**Raises** `GraphError.GraphError` on invalid options, missing `root`, exceeded limits, or cycles under `StrictTree`.\n\n**Example** `let val g = Graph.fromEdges Graph.Directed {nodes = [0, 1, 2, 3], edges = [(0, 1, ()), (2, 3, ())]} val r = layoutWithResult defaultOptions g in #componentCount r = 2 andalso List.length (#roots r) = 2 end`\n\n",
+     "page": "sig/GRAPH_TREE.md#val-layoutwithresult"
+    },
+    {
+     "kind": "val",
+     "name": "layoutHierarchy",
+     "spec": "val layoutHierarchy : options -> GraphHierarchy.t -> GraphGeom.layout",
+     "doc": "`layoutHierarchy opts h` lays out a `GraphHierarchy.t` cluster or dendrogram tree directly.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val h = GraphHierarchy.fromDendrogram {leafCount = 3, merges = [{left = 0, right = 1, height = 1.0}, {left = 3, right = 2, height = 2.0}]} val lay = layoutHierarchy defaultDendrogramOptions h in Vector.length (#nodes lay) = 5 end`\n\n",
+     "page": "sig/GRAPH_TREE.md#val-layouthierarchy"
+    },
+    {
+     "kind": "val",
+     "name": "layoutHierarchyWithResult",
+     "spec": "val layoutHierarchyWithResult : options -> GraphHierarchy.t -> result",
+     "doc": "`layoutHierarchyWithResult opts h` lays out `h` and returns structural root, edge, and depth metadata.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val h = GraphHierarchy.flat 3 val r = layoutHierarchyWithResult defaultOptions h in #componentCount r = 1 andalso #maxDepth r = 1 end`\n\n",
+     "page": "sig/GRAPH_TREE.md#val-layouthierarchywithresult"
+    }
+   ]
+  },
+  "GRAPH_VIZ": {
+   "doc": "Tier-1 fluent graph visualization builder over `Graph.t`, TikZ-inspired\ntopology combinators, cluster collapse, warm-start/pinned layout hooks,\ninteractive `compile` / `hitTestGraph` / `regionQuery`, and `VizFigure.panel` bridge.\n\n",
+   "page": "sig/GRAPH_VIZ.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "layout_engine",
+     "spec": "datatype layout_engine =\n    LayoutAuto\n  | LayoutLayered of GraphLayered.options\n  | LayoutOrtho of GraphOrtho.options\n  | LayoutForce of GraphForce.options\n  | LayoutTree of GraphTree.options\n  | LayoutCircular of GraphCircular.options\n  | LayoutHierarchy of GraphHierarchyLayout.options\n  | LayoutRelational of GraphRelational.options\n  | LayoutFixed of GraphGeom.layout",
+     "doc": "Layout engine selector unifying all 2D `lib/graphviz` layout families.\n\n",
+     "page": "sig/GRAPH_VIZ.md#type-layout_engine"
+    },
+    {
+     "kind": "datatype",
+     "name": "legend_pos",
+     "spec": "datatype legend_pos =\n    LegendAuto\n  | LegendTopRight\n  | LegendTopLeft\n  | LegendBottomRight\n  | LegendBottomLeft\n  | LegendOutsideRight\n  | LegendNone",
+     "doc": "Legend placement relative to the graph viewport.\n\n",
+     "page": "sig/GRAPH_VIZ.md#type-legend_pos"
+    },
+    {
+     "kind": "datatype",
+     "name": "tikz_tree",
+     "spec": "datatype 'n tikz_tree =\n    Leaf of 'n\n  | Branch of 'n * 'n tikz_tree list",
+     "doc": "Recursive tree specification for the TikZ-inspired `tree` combinator.\n\n",
+     "page": "sig/GRAPH_VIZ.md#type-tikz_tree"
+    },
+    {
+     "kind": "datatype",
+     "name": "hit_target",
+     "spec": "datatype hit_target =\n    HitNode of Graph.node_id\n  | HitEdge of Graph.edge_id\n  | HitPort of {node : Graph.node_id, port : GraphPort.port_id}\n  | HitCluster of GraphHierarchy.cluster_id\n  | HitNodeLabel of Graph.node_id\n  | HitEdgeLabel of Graph.edge_id\n  | HitLegendItem of string",
+     "doc": "Semantic picking target returned by `hitTestGraph` and `regionQuery`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#type-hit_target"
+    },
+    {
+     "kind": "type",
+     "name": "graph_view",
+     "spec": "type graph_view = {\n  screenRectPt : Geom2d.box,\n  worldBox : Geom2d.box,\n  worldToScreen : Geom2d.point -> Geom2d.point,\n  screenToWorld : Geom2d.point -> Geom2d.point\n}",
+     "doc": "Invertible affine coordinate mapping between layout world coordinates and screen points.\n\n",
+     "page": "sig/GRAPH_VIZ.md#type-graph_view"
+    },
+    {
+     "kind": "type",
+     "name": "compiled_graph",
+     "spec": "type compiled_graph = {\n  scene : Draw.scene,\n  layout : GraphGeom.layout,\n  metrics : LayoutMetrics.t,\n  view : graph_view,\n  hits : (int * hit_target) vector,\n  spatialIndex : Geom2dSpatial.rtree\n}",
+     "doc": "Interaction-ready compiled graph diagram with scene, layout, metrics, hits, and R-tree index.\n\n",
+     "page": "sig/GRAPH_VIZ.md#type-compiled_graph"
+    },
+    {
+     "kind": "type",
+     "name": "diagram",
+     "spec": "type ('n, 'e) diagram",
+     "doc": "Immutable fluent diagram builder over `('n, 'e) Graph.t`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#type-diagram"
+    },
+    {
+     "kind": "val",
+     "name": "diagram",
+     "spec": "val diagram : ('n, 'e) Graph.t -> ('n, 'e) diagram",
+     "doc": "`diagram g` wraps immutable graph `g` in a default `GraphViz` diagram builder.\n\n**Example** `Graph.nodeCount (graphOf (diagram (Graph.empty Graph.Directed))) = 0`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-diagram"
+    },
+    {
+     "kind": "val",
+     "name": "fromEdges",
+     "spec": "val fromEdges : Graph.direction -> {nodes : 'n list, edges : (int * int * 'e) list} -> ('n, 'e) diagram",
+     "doc": "`fromEdges dir spec` constructs a graph via `Graph.fromEdges` and wraps it in a diagram.\n\n**Raises** `GraphError.GraphError` on invalid node indices or exceeded limits.\n\n**Example** `Graph.edgeCount (graphOf (fromEdges Graph.Directed {nodes = [\"a\", \"b\"], edges = [(0, 1, ())]})) = 1`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-fromedges"
+    },
+    {
+     "kind": "val",
+     "name": "chain",
+     "spec": "val chain : 'e -> 'n list -> ('n, 'e) diagram",
+     "doc": "`chain edgeData nodes` builds a directed linear chain `n0 -> n1 -> ... -> nk`.\n\n**Example** `Graph.edgeCount (graphOf (chain () [\"A\", \"B\", \"C\"])) = 2`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-chain"
+    },
+    {
+     "kind": "val",
+     "name": "cycle",
+     "spec": "val cycle : 'e -> 'n list -> ('n, 'e) diagram",
+     "doc": "`cycle edgeData nodes` builds an undirected cycle `n0 - n1 - ... - nk - n0`.\n\n**Example** `Graph.edgeCount (graphOf (cycle () [0, 1, 2, 3])) = 4`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-cycle"
+    },
+    {
+     "kind": "val",
+     "name": "tree",
+     "spec": "val tree : 'e -> 'n tikz_tree -> ('n, 'e) diagram",
+     "doc": "`tree edgeData t` builds a directed tree diagram from recursive specification `t`.\n\n**Example** `Graph.nodeCount (graphOf (tree () (Branch (\"r\", [Leaf \"a\", Leaf \"b\"])))) = 3`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-tree"
+    },
+    {
+     "kind": "val",
+     "name": "grid",
+     "spec": "val grid : {rows : int, cols : int, edgeData : 'e} -> (int * int -> 'n) -> ('n, 'e) diagram",
+     "doc": "`grid cfg mkNode` builds an undirected `rows x cols` 4-connected lattice diagram.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `rows < 0` or `cols < 0`, or `LimitExceeded`.\n\n**Example** `Graph.nodeCount (graphOf (grid {rows = 2, cols = 3, edgeData = ()} (fn (r, c) => (r, c)))) = 6`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-grid"
+    },
+    {
+     "kind": "val",
+     "name": "cluster",
+     "spec": "val cluster : string -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`cluster name d` wraps all nodes of `d` in a named compound cluster hierarchy.\n\n**Example** `let val sc = toDraw (FontBook.default ()) (cluster \"Group\" (chain () [\"a\", \"b\"])) in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-cluster"
+    },
+    {
+     "kind": "val",
+     "name": "connect",
+     "spec": "val connect : ('n, 'e) diagram * ('n, 'e) diagram -> (Graph.node_id * Graph.node_id * 'e) list -> ('n, 'e) diagram",
+     "doc": "`connect (d1, d2) bridges` forms the disjoint union of `d1` and `d2` plus `(uInD1, vInD2, data)` bridge edges.\n\n**Raises** `GraphError.GraphError` with `InvalidNode` if any bridge endpoint does not exist in its diagram.\n\n**Example** `Graph.edgeCount (graphOf (connect (chain () [0, 1], chain () [2, 3]) [(1, 0, ())])) = 3`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-connect"
+    },
+    {
+     "kind": "val",
+     "name": "withLayout",
+     "spec": "val withLayout : layout_engine -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withLayout eng d` selects layout engine `eng` for diagram `d`.\n\n**Example** `case layoutEngineOf (withLayout (LayoutCircular GraphCircular.defaultOptions) (chain () [0, 1])) of LayoutCircular _ => true | _ => false`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withlayout"
+    },
+    {
+     "kind": "val",
+     "name": "withRouting",
+     "spec": "val withRouting : GraphRoute.options -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withRouting opts d` enables explicit edge routing pass `GraphRoute.routeEdges opts` after layout.\n\n**Example** `let val cg = compile (FontBook.default ()) (withRouting (GraphRoute.withMode GraphRoute.RouteCurved GraphRoute.defaultOptions) (chain () [0, 1])) in Vector.length (#edges (#layout cg)) = 1 end`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withrouting"
+    },
+    {
+     "kind": "val",
+     "name": "withBundling",
+     "spec": "val withBundling : GraphRoute.holten_options -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withBundling opts d` enables Holten hierarchical edge bundling over the diagram's `GraphHierarchy.t`.\n\n**Example** `let val cg = compile (FontBook.default ()) (withBundling GraphRoute.defaultHolten (cluster \"C\" (chain () [0, 1]))) in Vector.length (#edges (#layout cg)) = 1 end`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withbundling"
+    },
+    {
+     "kind": "val",
+     "name": "withOverlap",
+     "spec": "val withOverlap : GraphOverlap.options -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withOverlap opts d` applies node overlap removal or compaction `GraphOverlap.removeOverlaps opts` after layout.\n\n**Example** `let val cg = compile (FontBook.default ()) (withOverlap GraphOverlap.defaultOptions (cycle () [0, 1, 2])) in Real.== (LayoutMetrics.nodeOverlapArea (#layout cg), 0.0) end`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withoverlap"
+    },
+    {
+     "kind": "val",
+     "name": "withLabels",
+     "spec": "val withLabels : GraphLabel.options -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withLabels opts d` configures `GraphLabel.options` for label placement and overlap elimination.\n\n**Example** `let val opts = GraphLabel.defaultOptions (FontBook.default ()) val cg = compile (FontBook.default ()) (withLabels opts (chain () [0, 1])) in Vector.length (#nodes (#layout cg)) = 2 end`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withlabels"
+    },
+    {
+     "kind": "val",
+     "name": "withTheme",
+     "spec": "val withTheme : GraphTheme.t -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withTheme th d` applies `GraphTheme.t` `th` for colors, shapes, typography, and shadows.\n\n**Example** `#name (#base (themeOf (withTheme GraphTheme.dark (chain () [0])))) = \"dark\"`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withtheme"
+    },
+    {
+     "kind": "val",
+     "name": "withTitle",
+     "spec": "val withTitle : string -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withTitle title d` sets the diagram header title rendered with inline LaTeX math support.\n\n**Example** `let val sc = toDraw (FontBook.default ()) (withTitle \"Graph $G$\" (chain () [0, 1])) in #heightPt sc > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withtitle"
+    },
+    {
+     "kind": "val",
+     "name": "withSubtitle",
+     "spec": "val withSubtitle : string -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withSubtitle sub d` sets an optional secondary subtitle below the diagram title.\n\n**Example** `let val sc = toDraw (FontBook.default ()) (withSubtitle \"Sub\" (withTitle \"Top\" (chain () [0, 1]))) in #heightPt sc > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withsubtitle"
+    },
+    {
+     "kind": "val",
+     "name": "withLegend",
+     "spec": "val withLegend : VizLegend.entry list -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withLegend entries d` attaches discrete `VizLegend` swatch/shape/line entries to `d`.\n\n**Example** `let val cg = compile (FontBook.default ()) (withLegend [{label = \"A\", color = Color.black, dash = [], isPatch = true, marker = VizLegend.MarkerNone, tagId = 0}] (chain () [0, 1])) in List.length (hitTestGraph (cg, Geom2d.pt (0.0, 0.0), 1.0)) >= 0 end`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withlegend"
+    },
+    {
+     "kind": "val",
+     "name": "withColorbar",
+     "spec": "val withColorbar : VizLegend.colorbar_spec -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withColorbar spec d` attaches a continuous perceptual Oklab colorbar legend to `d`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withcolorbar"
+    },
+    {
+     "kind": "val",
+     "name": "withSizeLegend",
+     "spec": "val withSizeLegend : VizLegend.size_legend_spec -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withSizeLegend spec d` attaches a nested bubble/node-size legend to `d`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withsizelegend"
+    },
+    {
+     "kind": "val",
+     "name": "withLegendPosition",
+     "spec": "val withLegendPosition : legend_pos -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withLegendPosition pos d` sets legend placement `pos` on `d`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withlegendposition"
+    },
+    {
+     "kind": "val",
+     "name": "withSizePt",
+     "spec": "val withSizePt : real * real -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withSizePt (w, h) d` sets explicit output scene dimensions `(w, h)` in points.\n\n**Example** `let val sc = toDraw (FontBook.default ()) (withSizePt (240.0, 160.0) (chain () [0, 1])) in Real.== (#widthPt sc, 240.0) andalso Real.== (#heightPt sc, 160.0) end`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withsizept"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : GraphVizLimits.limits -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withLimits lim d` enforces `GraphVizLimits.limits` across layout, routing, and label stages.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "withPorts",
+     "spec": "val withPorts : {\n  nodePorts : Graph.node_id -> GraphLayered.node_port_config option,\n  edgePorts : Graph.edge_id -> GraphLayered.edge_port_config option\n} -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withPorts cfg d` attaches per-node and per-edge ELK/Graphviz port specifications to `d`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withports"
+    },
+    {
+     "kind": "val",
+     "name": "withClusters",
+     "spec": "val withClusters : GraphHierarchy.t -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withClusters h d` attaches nested compound cluster hierarchy `h` to `d`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withclusters"
+    },
+    {
+     "kind": "val",
+     "name": "withSwimlanes",
+     "spec": "val withSwimlanes : GraphLayered.swimlane_orientation * GraphLayered.swimlane_spec list -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withSwimlanes (orient, lanes) d` partitions nodes into contiguous yFiles-style swimlanes.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withswimlanes"
+    },
+    {
+     "kind": "val",
+     "name": "withConstraints",
+     "spec": "val withConstraints : {\n  rankConstraints : GraphLayered.rank_constraint list,\n  forceConstraints : GraphForce.constraint list\n} -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withConstraints cfg d` attaches layered rank constraints and IPSep-CoLa force constraints to `d`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withconstraints"
+    },
+    {
+     "kind": "val",
+     "name": "withCollapsedClusters",
+     "spec": "val withCollapsedClusters : GraphHierarchy.cluster_id list -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withCollapsedClusters cids d` collapses each listed cluster in `d`'s hierarchy into a proxy super-node.\n\n**Example** `let val h = GraphHierarchy.fromTree {root = 0, children = fn 0 => [1, 2] | _ => [], nodeCluster = fn u => if u < 2 then 1 else 2, clusterCount = 3, nodeCount = 4} val d = withCollapsedClusters [1] (withClusters h (chain () [0, 1, 2, 3])) val cg = compile (FontBook.default ()) d in Vector.length (#nodes (#layout cg)) = 3 end`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withcollapsedclusters"
+    },
+    {
+     "kind": "val",
+     "name": "withWarmStart",
+     "spec": "val withWarmStart : GraphGeom.layout -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withWarmStart lay d` seeds iterative force/stress or ortho layouts from prior `GraphGeom.layout` `lay`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withwarmstart"
+    },
+    {
+     "kind": "val",
+     "name": "withPinned",
+     "spec": "val withPinned : (Graph.node_id * Geom2d.point) list -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withPinned pins d` fixes the listed `(node_id, point)` positions during force/stress layout.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withpinned"
+    },
+    {
+     "kind": "val",
+     "name": "withNodeShape",
+     "spec": "val withNodeShape : (Graph.node_id * 'n -> GraphShape.t) -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withNodeShape f d` sets node shape callback `f (nodeId, nodeData)`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withnodeshape"
+    },
+    {
+     "kind": "val",
+     "name": "withNodeSize",
+     "spec": "val withNodeSize : (Graph.node_id * 'n -> Geom2d.size) -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withNodeSize f d` sets node size callback `f (nodeId, nodeData)`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withnodesize"
+    },
+    {
+     "kind": "val",
+     "name": "withNodeFill",
+     "spec": "val withNodeFill : (Graph.node_id * 'n -> Color.t) -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withNodeFill f d` sets node fill color callback `f (nodeId, nodeData)`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withnodefill"
+    },
+    {
+     "kind": "val",
+     "name": "withNodeStroke",
+     "spec": "val withNodeStroke : (Graph.node_id * 'n -> Color.t) -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withNodeStroke f d` sets node border stroke color callback `f (nodeId, nodeData)`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withnodestroke"
+    },
+    {
+     "kind": "val",
+     "name": "withNodeLabel",
+     "spec": "val withNodeLabel : (Graph.node_id * 'n -> string option) -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withNodeLabel f d` sets node label callback `f (nodeId, nodeData)`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withnodelabel"
+    },
+    {
+     "kind": "val",
+     "name": "withNodeLabelMode",
+     "spec": "val withNodeLabelMode : (Graph.node_id * 'n -> GraphLabel.node_label_mode) -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withNodeLabelMode f d` sets internal/external placement mode per node.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withnodelabelmode"
+    },
+    {
+     "kind": "val",
+     "name": "withEdgeColor",
+     "spec": "val withEdgeColor : (Graph.edge_id * 'e -> Color.t) -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withEdgeColor f d` sets edge stroke color callback `f (edgeId, edgeData)`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withedgecolor"
+    },
+    {
+     "kind": "val",
+     "name": "withEdgeWidth",
+     "spec": "val withEdgeWidth : (Graph.edge_id * 'e -> real) -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withEdgeWidth f d` sets edge stroke width callback `f (edgeId, edgeData)` in points.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withedgewidth"
+    },
+    {
+     "kind": "val",
+     "name": "withEdgeDash",
+     "spec": "val withEdgeDash : (Graph.edge_id * 'e -> real list) -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withEdgeDash f d` sets edge dash pattern callback `f (edgeId, edgeData)`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withedgedash"
+    },
+    {
+     "kind": "val",
+     "name": "withEdgeLabel",
+     "spec": "val withEdgeLabel : (Graph.edge_id * 'e -> string option) -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withEdgeLabel f d` sets edge label callback `f (edgeId, edgeData)`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withedgelabel"
+    },
+    {
+     "kind": "val",
+     "name": "withEdgeLabelPos",
+     "spec": "val withEdgeLabelPos : (Graph.edge_id * 'e -> GraphLabel.edge_label_pos) -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withEdgeLabelPos f d` sets edge label anchor position mode per edge.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withedgelabelpos"
+    },
+    {
+     "kind": "val",
+     "name": "withArrowHead",
+     "spec": "val withArrowHead : (Graph.edge_id * 'e -> DrawArrow.spec) -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withArrowHead f d` sets arrowhead specification callback `f (edgeId, edgeData)`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-witharrowhead"
+    },
+    {
+     "kind": "val",
+     "name": "withArrowTail",
+     "spec": "val withArrowTail : (Graph.edge_id * 'e -> DrawArrow.spec) -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withArrowTail f d` sets arrowtail specification callback `f (edgeId, edgeData)`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-witharrowtail"
+    },
+    {
+     "kind": "val",
+     "name": "withClusterLabel",
+     "spec": "val withClusterLabel : (GraphHierarchy.cluster_id -> string option) -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withClusterLabel f d` sets cluster title callback `f clusterId`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withclusterlabel"
+    },
+    {
+     "kind": "val",
+     "name": "withClusterFill",
+     "spec": "val withClusterFill : (GraphHierarchy.cluster_id -> Color.t) -> ('n, 'e) diagram -> ('n, 'e) diagram",
+     "doc": "`withClusterFill f d` sets cluster background fill callback `f clusterId`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-withclusterfill"
+    },
+    {
+     "kind": "val",
+     "name": "graphOf",
+     "spec": "val graphOf : ('n, 'e) diagram -> ('n, 'e) Graph.t",
+     "doc": "`graphOf d` returns the underlying `Graph.t` stored in diagram `d`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-graphof"
+    },
+    {
+     "kind": "val",
+     "name": "themeOf",
+     "spec": "val themeOf : ('n, 'e) diagram -> GraphTheme.t",
+     "doc": "`themeOf d` returns the `GraphTheme.t` currently configured on `d`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-themeof"
+    },
+    {
+     "kind": "val",
+     "name": "layoutEngineOf",
+     "spec": "val layoutEngineOf : ('n, 'e) diagram -> layout_engine",
+     "doc": "`layoutEngineOf d` returns the `layout_engine` currently configured on `d`.\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-layoutengineof"
+    },
+    {
+     "kind": "val",
+     "name": "compile",
+     "spec": "val compile : FontBook.t -> ('n, 'e) diagram -> compiled_graph",
+     "doc": "`compile book d` lays out, routes, places labels, builds the `Draw.scene`, and populates hit/R-tree indices.\n\n**Raises** `GraphError.GraphError` on invalid options, invalid collapsed clusters, or exceeded limits.\n\n**Example** `let val cg = compile (FontBook.default ()) (withNodeLabel (fn (u, _) => SOME (Int.toString u)) (chain () [0, 1, 2])) val ng = valOf (GraphGeom.findNode (#layout cg, 0)) in case hitTestGraph (cg, #center ng, 2.0) of HitNode 0 :: _ => true | HitNodeLabel 0 :: _ => true | _ => false end`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-compile"
+    },
+    {
+     "kind": "val",
+     "name": "hitTestGraph",
+     "spec": "val hitTestGraph : compiled_graph * Geom2d.point * real -> hit_target list",
+     "doc": "`hitTestGraph (cg, pt, tolPt)` returns semantic `hit_target`s under screen point `pt` within `tolPt`, topmost first.\n\n**Example** `let val cg = compile (FontBook.default ()) (chain () [0, 1]) in List.length (hitTestGraph (cg, Geom2d.pt (~999.0, ~999.0), 1.0)) = 0 end`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-hittestgraph"
+    },
+    {
+     "kind": "val",
+     "name": "regionQuery",
+     "spec": "val regionQuery : compiled_graph * Geom2d.box -> hit_target list",
+     "doc": "`regionQuery (cg, box)` returns all semantic `hit_target`s whose screen boxes intersect `box` via `Geom2dSpatial`.\n\n**Example** `let val cg = compile (FontBook.default ()) (chain () [0, 1]) in List.length (regionQuery (cg, #screenRectPt (#view cg))) >= 2 end`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-regionquery"
+    },
+    {
+     "kind": "val",
+     "name": "toPanel",
+     "spec": "val toPanel : ('n, 'e) diagram -> VizFigure.panel",
+     "doc": "`toPanel d` wraps diagram `d` as a heterogeneous `VizFigure.panel` carrying a shifted `compiled_graph` payload.\n\n**Example** `let val fig = VizFigure.single (toPanel (chain () [0, 1])) val comp = VizFigure.compile (FontBook.default ()) fig in Vector.length (#panels comp) = 1 end`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-topanel"
+    },
+    {
+     "kind": "val",
+     "name": "extractPanels",
+     "spec": "val extractPanels : VizFigure.compiled -> compiled_graph list",
+     "doc": "`extractPanels comp` extracts all `GraphViz` `compiled_graph`s from a `VizFigure.compiled`, shifted to final panel coordinates.\n\n**Example** `let val fig = VizFigure.row 10.0 [VizFigure.single (toPanel (chain () [0, 1])), VizFigure.single (toPanel (cycle () [0, 1, 2]))] val comp = VizFigure.compile (FontBook.default ()) fig in List.length (extractPanels comp) = 2 end`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-extractpanels"
+    },
+    {
+     "kind": "val",
+     "name": "toDraw",
+     "spec": "val toDraw : FontBook.t -> ('n, 'e) diagram -> Draw.scene",
+     "doc": "`toDraw book d` compiles `d` and returns its pure `Draw.scene`.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val sc = toDraw (FontBook.default ()) (chain () [0, 1]) in #widthPt sc > 0.0 andalso #heightPt sc > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-todraw"
+    },
+    {
+     "kind": "val",
+     "name": "toImage",
+     "spec": "val toImage : FontBook.t * {dpi : real} -> ('n, 'e) diagram -> Image.t",
+     "doc": "`toImage (book, cfg) d` compiles `d` and rasterizes it at `#dpi cfg` into an `Image.t`.\n\n**Raises** `GraphError.GraphError` on invalid options or `DrawRaster.RasterLimitError` on invalid dimensions/DPI.\n\n**Example** `let val img = toImage (FontBook.default (), {dpi = 72.0}) (withSizePt (80.0, 60.0) (chain () [0, 1])) in Image.width img = 80 andalso Image.height img = 60 end`\n\n",
+     "page": "sig/GRAPH_VIZ.md#val-toimage"
+    }
+   ]
+  },
+  "GRAPH_VIZ_3D": {
+   "doc": "3D graph visualization supporting 3D Fruchterman-Reingold, 3D Stress\nMajorization, 3D Multilevel, and Spherical layouts lowered to Draw3d.scene3d\nwith BspExactVector / DepthSortPainter / rasterizeZBuffer, Billboard3d\nlabels, Tagged3d picking, and VizFigure.panel bridging.\n\n",
+   "page": "sig/GRAPH_VIZ_3D.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "algorithm",
+     "spec": "datatype algorithm =\n    ForceFr3d\n  | StressMajorization3d\n  | Multilevel3d\n  | Spherical3d",
+     "doc": "3D graph layout algorithm.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#type-algorithm"
+    },
+    {
+     "kind": "type",
+     "name": "camera_config",
+     "spec": "type camera_config = {\n  azimuthDeg : real,\n  elevationDeg : real,\n  distance : real,\n  fovYDeg : real\n}",
+     "doc": "Orbit camera configuration in spherical coordinates around the graph centroid.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#type-camera_config"
+    },
+    {
+     "kind": "datatype",
+     "name": "hit_target3d",
+     "spec": "datatype hit_target3d =\n    HitNode3d of Graph.node_id\n  | HitEdge3d of Graph.edge_id",
+     "doc": "Semantic picking target propagated from `Draw3d.Tagged3d` to 2D `Draw.hitTest`.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#type-hit_target3d"
+    },
+    {
+     "kind": "type",
+     "name": "compiled3d",
+     "spec": "type compiled3d = {\n  scene3d : Draw3d.scene3d,\n  scene : Draw.scene,\n  layout : GraphGeom.layout3d,\n  viewBoxPt : Geom2d.box,\n  hits : (int * hit_target3d) vector\n}",
+     "doc": "Compiled 3D graph containing both `Draw3d.scene3d` and projected 2D `Draw.scene`.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#type-compiled3d"
+    },
+    {
+     "kind": "type",
+     "name": "diagram3d",
+     "spec": "type ('n, 'e) diagram3d",
+     "doc": "Immutable fluent 3D graph diagram builder.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#type-diagram3d"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCamera",
+     "spec": "val defaultCamera : camera_config",
+     "doc": "Default 3D orbit camera (`azimuthDeg = 38.0`, `elevationDeg = 24.0`, `distance = 4.2`, `fovYDeg = 42.0`).\n\n**Example** `Real.== (#distance defaultCamera, 4.2)`\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-defaultcamera"
+    },
+    {
+     "kind": "val",
+     "name": "diagram3d",
+     "spec": "val diagram3d : ('n, 'e) Graph.t -> ('n, 'e) diagram3d",
+     "doc": "`diagram3d g` wraps immutable graph `g` in a default 3D graph diagram builder.\n\n**Example** `Vector.length (#nodes (layout3d (diagram3d (Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]})))) = 2`\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-diagram3d"
+    },
+    {
+     "kind": "val",
+     "name": "withAlgorithm",
+     "spec": "val withAlgorithm : algorithm -> ('n, 'e) diagram3d -> ('n, 'e) diagram3d",
+     "doc": "`withAlgorithm alg d` selects 3D layout algorithm `alg`.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-withalgorithm"
+    },
+    {
+     "kind": "val",
+     "name": "withHsr",
+     "spec": "val withHsr : Draw3d.hsr_mode -> ('n, 'e) diagram3d -> ('n, 'e) diagram3d",
+     "doc": "`withHsr mode d` selects `Draw3d.hsr_mode` (`BspExactVector` or `DepthSortPainter`).\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-withhsr"
+    },
+    {
+     "kind": "val",
+     "name": "withCamera",
+     "spec": "val withCamera : camera_config -> ('n, 'e) diagram3d -> ('n, 'e) diagram3d",
+     "doc": "`withCamera cam d` sets orbit camera configuration `cam`.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-withcamera"
+    },
+    {
+     "kind": "val",
+     "name": "withTheme",
+     "spec": "val withTheme : GraphTheme.t -> ('n, 'e) diagram3d -> ('n, 'e) diagram3d",
+     "doc": "`withTheme th d` applies `GraphTheme.t` `th` for colors and typography.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-withtheme"
+    },
+    {
+     "kind": "val",
+     "name": "withTitle",
+     "spec": "val withTitle : string -> ('n, 'e) diagram3d -> ('n, 'e) diagram3d",
+     "doc": "`withTitle title d` sets an optional centered diagram title.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-withtitle"
+    },
+    {
+     "kind": "val",
+     "name": "withSizePt",
+     "spec": "val withSizePt : real * real -> ('n, 'e) diagram3d -> ('n, 'e) diagram3d",
+     "doc": "`withSizePt (w, h) d` sets the viewport dimensions `(w, h)` in points.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-withsizept"
+    },
+    {
+     "kind": "val",
+     "name": "withNodeColor",
+     "spec": "val withNodeColor : (Graph.node_id * 'n -> Color.t) -> ('n, 'e) diagram3d -> ('n, 'e) diagram3d",
+     "doc": "`withNodeColor f d` sets node color callback `f (nodeId, nodeData)`.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-withnodecolor"
+    },
+    {
+     "kind": "val",
+     "name": "withNodeRadius",
+     "spec": "val withNodeRadius : (Graph.node_id * 'n -> real) -> ('n, 'e) diagram3d -> ('n, 'e) diagram3d",
+     "doc": "`withNodeRadius f d` sets node marker radius callback `f (nodeId, nodeData)` in points.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-withnoderadius"
+    },
+    {
+     "kind": "val",
+     "name": "withNodeLabel",
+     "spec": "val withNodeLabel : (Graph.node_id * 'n -> string option) -> ('n, 'e) diagram3d -> ('n, 'e) diagram3d",
+     "doc": "`withNodeLabel f d` sets optional `Billboard3d` label callback `f (nodeId, nodeData)`.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-withnodelabel"
+    },
+    {
+     "kind": "val",
+     "name": "withEdgeColor",
+     "spec": "val withEdgeColor : (Graph.edge_id * 'e -> Color.t) -> ('n, 'e) diagram3d -> ('n, 'e) diagram3d",
+     "doc": "`withEdgeColor f d` sets 3D edge color callback `f (edgeId, edgeData)`.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-withedgecolor"
+    },
+    {
+     "kind": "val",
+     "name": "withEdgeWidth",
+     "spec": "val withEdgeWidth : (Graph.edge_id * 'e -> real) -> ('n, 'e) diagram3d -> ('n, 'e) diagram3d",
+     "doc": "`withEdgeWidth f d` sets 3D edge stroke width callback `f (edgeId, edgeData)` in points.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-withedgewidth"
+    },
+    {
+     "kind": "val",
+     "name": "withSeed",
+     "spec": "val withSeed : Word64.word -> ('n, 'e) diagram3d -> ('n, 'e) diagram3d",
+     "doc": "`withSeed s d` sets the deterministic PRNG seed for 3D layout initialization.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-withseed"
+    },
+    {
+     "kind": "val",
+     "name": "withIterations",
+     "spec": "val withIterations : int -> ('n, 'e) diagram3d -> ('n, 'e) diagram3d",
+     "doc": "`withIterations k d` sets the maximum solver iteration count `k`.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-withiterations"
+    },
+    {
+     "kind": "val",
+     "name": "withLimits",
+     "spec": "val withLimits : GraphVizLimits.limits -> ('n, 'e) diagram3d -> ('n, 'e) diagram3d",
+     "doc": "`withLimits lim d` attaches `GraphVizLimits.limits` `lim` to `d`.\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-withlimits"
+    },
+    {
+     "kind": "val",
+     "name": "layout3d",
+     "spec": "val layout3d : ('n, 'e) diagram3d -> GraphGeom.layout3d",
+     "doc": "`layout3d d` computes the resolved `GraphGeom.layout3d` for `d`.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1, 2], edges = [(0, 1, ()), (1, 2, ())]} val l = layout3d (withAlgorithm StressMajorization3d (diagram3d g)) in Vector.length (#nodes l) = 3 andalso Vector.length (#edges l) = 2 end`\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-layout3d"
+    },
+    {
+     "kind": "val",
+     "name": "toScene3d",
+     "spec": "val toScene3d : FontBook.t -> ('n, 'e) diagram3d -> Draw3d.scene3d",
+     "doc": "`toScene3d book d` lowers `d` into a `Draw3d.scene3d` with `Tagged3d` and `Billboard3d` nodes.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} val sc = toScene3d (FontBook.default ()) (diagram3d g) in Real.== (#widthPt sc, 360.0) end`\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-toscene3d"
+    },
+    {
+     "kind": "val",
+     "name": "compile",
+     "spec": "val compile : FontBook.t -> ('n, 'e) diagram3d -> compiled3d",
+     "doc": "`compile book d` lays out, projects via `Draw3d.projectTo2d`, and indexes semantic 3D hit targets.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} val c = compile (FontBook.default ()) (diagram3d g) in Vector.length (#hits c) >= 2 end`\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-compile"
+    },
+    {
+     "kind": "val",
+     "name": "hitTest3d",
+     "spec": "val hitTest3d : compiled3d * Geom2d.point * real -> hit_target3d list",
+     "doc": "`hitTest3d (comp, pt, tolPt)` returns semantic 3D targets hit at screen point `pt` within `tolPt`.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} val c = compile (FontBook.default ()) (diagram3d g) in List.length (hitTest3d (c, Geom2d.pt (~999.0, ~999.0), 1.0)) = 0 end`\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-hittest3d"
+    },
+    {
+     "kind": "val",
+     "name": "toPanel3d",
+     "spec": "val toPanel3d : ('n, 'e) diagram3d -> VizFigure.panel",
+     "doc": "`toPanel3d d` wraps 3D diagram `d` as a `VizFigure.panel` composable with 2D plots and graphs.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} val comp = VizFigure.compile (FontBook.default ()) (VizFigure.single (toPanel3d (diagram3d g))) in Vector.length (#panels comp) = 1 end`\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-topanel3d"
+    },
+    {
+     "kind": "val",
+     "name": "extractPanels3d",
+     "spec": "val extractPanels3d : VizFigure.compiled -> compiled3d list",
+     "doc": "`extractPanels3d comp` extracts all `GraphViz3d` `compiled3d` payloads from a `VizFigure.compiled`.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} val comp = VizFigure.compile (FontBook.default ()) (VizFigure.single (toPanel3d (diagram3d g))) in List.length (extractPanels3d comp) = 1 end`\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-extractpanels3d"
+    },
+    {
+     "kind": "val",
+     "name": "toDraw",
+     "spec": "val toDraw : FontBook.t -> ('n, 'e) diagram3d -> Draw.scene",
+     "doc": "`toDraw book d` projects `d` to a 2D `Draw.scene` via `Draw3d.projectTo2d`.\n\n**Raises** `GraphError.GraphError` on invalid options or exceeded limits.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} val sc = toDraw (FontBook.default ()) (diagram3d g) in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-todraw"
+    },
+    {
+     "kind": "val",
+     "name": "toImage",
+     "spec": "val toImage : FontBook.t * {dpi : real, supersample : int} -> ('n, 'e) diagram3d -> Image.t",
+     "doc": "`toImage (book, cfg) d` renders `d` directly into an `Image.t` via `Draw3d.rasterizeZBuffer`.\n\n**Raises** `GraphError.GraphError` on invalid limits or `DrawRaster.RasterLimitError` on invalid dimensions/DPI.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} val img = toImage (FontBook.default (), {dpi = 72.0, supersample = 1}) (withSizePt (40.0, 40.0) (diagram3d g)) in Image.width img = 40 andalso Image.height img = 40 end`\n\n",
+     "page": "sig/GRAPH_VIZ_3D.md#val-toimage"
+    }
+   ]
+  },
+  "GRAPH_VIZ_STAT": {
+   "doc": "Tier-2 polymorphic typed ggraph and Gephi aesthetic projection layer over\nVizScale, VizLegend, VizFigure, and lib/graph analytics (community\ndetection, centrality sizing, and small-multiple node/edge faceting).\n\n",
+   "page": "sig/GRAPH_VIZ_STAT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "edge_geom_kind",
+     "spec": "datatype edge_geom_kind =\n    EdgeLink\n  | EdgeArc\n  | EdgeFan\n  | EdgeBend\n  | EdgeDiagonal\n  | EdgeElbow\n  | EdgeBundle\n  | EdgeLoop",
+     "doc": "Aesthetic edge geometry family mirroring `ggraph` edge geoms.\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#type-edge_geom_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "community_method",
+     "spec": "datatype community_method =\n    CommLouvain\n  | CommLeiden\n  | CommLabelProp",
+     "doc": "Community detection backend for `colorByCommunity`.\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#type-community_method"
+    },
+    {
+     "kind": "datatype",
+     "name": "centrality_method",
+     "spec": "datatype centrality_method =\n    CentDegree\n  | CentPageRank\n  | CentBetweenness\n  | CentCloseness\n  | CentEigenvector",
+     "doc": "Centrality measure backend for `sizeByCentrality`.\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#type-centrality_method"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type ('n, 'e) t",
+     "doc": "Polymorphic typed statistical graph visualization specification.\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "fromGraph",
+     "spec": "val fromGraph : ('n, 'e) Graph.t -> ('n, 'e) t",
+     "doc": "`fromGraph g` lifts `Graph.t` into a statistical aesthetic specification.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, 1.0)]} val sc = toDraw (FontBook.default ()) (fromGraph g) in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-fromgraph"
+    },
+    {
+     "kind": "val",
+     "name": "fromDiagram",
+     "spec": "val fromDiagram : ('n, 'e) GraphViz.diagram -> ('n, 'e) t",
+     "doc": "`fromDiagram d` lifts a configured `GraphViz.diagram` into a statistical specification.\n\n**Example** `let val sc = toDraw (FontBook.default ()) (fromDiagram (GraphViz.chain () [0, 1])) in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-fromdiagram"
+    },
+    {
+     "kind": "val",
+     "name": "visualizeBy",
+     "spec": "val visualizeBy : {\n  nodeColor : ('n -> string) option,\n  nodeSize : ('n -> real) option,\n  nodeShape : ('n -> string) option,\n  nodeLabel : ('n -> string) option,\n  edgeColor : ('e -> string) option,\n  edgeWidth : ('e -> real) option,\n  edgeDash : ('e -> string) option,\n  edgeGeom : edge_geom_kind option\n} -> ('n, 'e) GraphViz.diagram -> ('n, 'e) t",
+     "doc": "`visualizeBy aes d` applies a record of typed node and edge aesthetic projections onto diagram `d`.\n\n**Example** `let val d = GraphViz.chain 2.0 [(\"a\", 1.0), (\"b\", 3.0)] val st = visualizeBy {nodeColor = SOME #1, nodeSize = SOME #2, nodeShape = NONE, nodeLabel = SOME #1, edgeColor = NONE, edgeWidth = SOME (fn w => w), edgeDash = NONE, edgeGeom = SOME EdgeArc} d val sc = toDraw (FontBook.default ()) st in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-visualizeby"
+    },
+    {
+     "kind": "val",
+     "name": "nodeColorBy",
+     "spec": "val nodeColorBy : ('n -> string) -> ('n, 'e) t -> ('n, 'e) t",
+     "doc": "`nodeColorBy f st` maps node attribute `f` categorically onto the theme palette with a discrete legend.\n\n**Example** `let val st = nodeColorBy (fn s => s) (fromDiagram (GraphViz.chain () [\"A\", \"B\"])) in #widthPt (toDraw (FontBook.default ()) st) > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-nodecolorby"
+    },
+    {
+     "kind": "val",
+     "name": "nodeColorContinuous",
+     "spec": "val nodeColorContinuous : {\n  colormap : (real * Color.t) list,\n  label : string option,\n  value : 'n -> real\n} -> ('n, 'e) t -> ('n, 'e) t",
+     "doc": "`nodeColorContinuous cfg st` maps numeric node attribute `#value cfg` via perceptual `Oklab` colormap and colorbar.\n\n**Example** `let val st = nodeColorContinuous {colormap = ColorPalette.viridis, label = SOME \"Score\", value = fn x => x} (fromDiagram (GraphViz.chain () [1.0, 2.0])) in #widthPt (toDraw (FontBook.default ()) st) > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-nodecolorcontinuous"
+    },
+    {
+     "kind": "val",
+     "name": "nodeSizeBy",
+     "spec": "val nodeSizeBy : ('n -> real) -> ('n, 'e) t -> ('n, 'e) t",
+     "doc": "`nodeSizeBy f st` maps numeric node attribute `f` onto node radii via `VizScale.AreaLinear` with a size legend.\n\n**Example** `let val st = nodeSizeBy (fn x => x) (fromDiagram (GraphViz.chain () [10.0, 40.0])) in #widthPt (toDraw (FontBook.default ()) st) > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-nodesizeby"
+    },
+    {
+     "kind": "val",
+     "name": "nodeShapeBy",
+     "spec": "val nodeShapeBy : ('n -> string) -> ('n, 'e) t -> ('n, 'e) t",
+     "doc": "`nodeShapeBy f st` maps categorical node attribute `f` onto distinct `GraphShape.t` symbols.\n\n**Example** `let val st = nodeShapeBy (fn s => s) (fromDiagram (GraphViz.chain () [\"in\", \"out\"])) in #widthPt (toDraw (FontBook.default ()) st) > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-nodeshapeby"
+    },
+    {
+     "kind": "val",
+     "name": "nodeLabelBy",
+     "spec": "val nodeLabelBy : ('n -> string) -> ('n, 'e) t -> ('n, 'e) t",
+     "doc": "`nodeLabelBy f st` maps node attribute `f` to node label strings.\n\n**Example** `let val st = nodeLabelBy (fn s => s) (fromDiagram (GraphViz.chain () [\"x\", \"y\"])) in #widthPt (toDraw (FontBook.default ()) st) > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-nodelabelby"
+    },
+    {
+     "kind": "val",
+     "name": "edgeColorBy",
+     "spec": "val edgeColorBy : ('e -> string) -> ('n, 'e) t -> ('n, 'e) t",
+     "doc": "`edgeColorBy f st` maps categorical edge attribute `f` onto the theme palette.\n\n**Example** `let val st = edgeColorBy (fn s => s) (fromDiagram (GraphViz.chain \"rel\" [0, 1])) in #widthPt (toDraw (FontBook.default ()) st) > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-edgecolorby"
+    },
+    {
+     "kind": "val",
+     "name": "edgeColorContinuous",
+     "spec": "val edgeColorContinuous : {\n  colormap : (real * Color.t) list,\n  value : 'e -> real\n} -> ('n, 'e) t -> ('n, 'e) t",
+     "doc": "`edgeColorContinuous cfg st` maps numeric edge attribute `#value cfg` across `#colormap cfg`.\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-edgecolorcontinuous"
+    },
+    {
+     "kind": "val",
+     "name": "edgeWidthBy",
+     "spec": "val edgeWidthBy : ('e -> real) -> ('n, 'e) t -> ('n, 'e) t",
+     "doc": "`edgeWidthBy f st` scales numeric edge attribute `f` to stroke widths in points.\n\n**Example** `let val st = edgeWidthBy (fn w => w) (fromDiagram (GraphViz.chain 3.0 [0, 1])) in #widthPt (toDraw (FontBook.default ()) st) > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-edgewidthby"
+    },
+    {
+     "kind": "val",
+     "name": "edgeDashBy",
+     "spec": "val edgeDashBy : ('e -> string) -> ('n, 'e) t -> ('n, 'e) t",
+     "doc": "`edgeDashBy f st` maps categorical edge attribute `f` to distinct dash patterns.\n\n**Example** `let val st = edgeDashBy (fn s => s) (fromDiagram (GraphViz.chain \"dashed\" [0, 1])) in #widthPt (toDraw (FontBook.default ()) st) > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-edgedashby"
+    },
+    {
+     "kind": "val",
+     "name": "edgeGeom",
+     "spec": "val edgeGeom : edge_geom_kind -> ('n, 'e) t -> ('n, 'e) t",
+     "doc": "`edgeGeom kind st` selects edge geometry `kind` (`EdgeLink`, `EdgeArc`, `EdgeFan`, `EdgeElbow`, `EdgeBundle`, etc.).\n\n**Example** `let val st = edgeGeom EdgeArc (fromDiagram (GraphViz.chain () [0, 1])) in #widthPt (toDraw (FontBook.default ()) st) > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-edgegeom"
+    },
+    {
+     "kind": "val",
+     "name": "colorByCommunity",
+     "spec": "val colorByCommunity : community_method -> ('n, 'e) t -> ('n, 'e) t",
+     "doc": "`colorByCommunity method st` partitions the graph via `GraphCommunity` and colors nodes with a discrete legend.\n\n**Example** `let val st = colorByCommunity CommLouvain (fromDiagram (GraphViz.cycle () [0, 1, 2, 3])) in #widthPt (toDraw (FontBook.default ()) st) > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-colorbycommunity"
+    },
+    {
+     "kind": "val",
+     "name": "sizeByCentrality",
+     "spec": "val sizeByCentrality : centrality_method -> ('n, 'e) t -> ('n, 'e) t",
+     "doc": "`sizeByCentrality method st` scores vertices via `GraphCentrality` and area-scales nodes with a size legend.\n\n**Example** `let val st = sizeByCentrality CentDegree (fromDiagram (GraphViz.cycle () [0, 1, 2])) in #widthPt (toDraw (FontBook.default ()) st) > 0.0 end`\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-sizebycentrality"
+    },
+    {
+     "kind": "val",
+     "name": "facetNodes",
+     "spec": "val facetNodes : {\n  by : 'n -> string,\n  cols : int,\n  sharedLayout : bool\n} -> ('n, 'e) t -> VizFigure.t",
+     "doc": "`facetNodes cfg st` splits nodes by `#by cfg` into a multi-panel `VizFigure.t` grid, optionally sharing one global layout.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [\"A\", \"B\"], edges = [(0, 1, ())]} val comp = VizFigure.compile (FontBook.default ()) (facetNodes {by = fn s => s, cols = 2, sharedLayout = false} (fromGraph g)) in Vector.length (#panels comp) = 2 end`\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-facetnodes"
+    },
+    {
+     "kind": "val",
+     "name": "facetEdges",
+     "spec": "val facetEdges : {\n  by : 'e -> string,\n  cols : int,\n  sharedLayout : bool\n} -> ('n, 'e) t -> VizFigure.t",
+     "doc": "`facetEdges cfg st` splits edges by `#by cfg` into a multi-panel `VizFigure.t` grid, optionally sharing one global layout.\n\n**Example** `let val g = Graph.fromEdges Graph.Directed {nodes = [0, 1, 2], edges = [(0, 1, \"a\"), (1, 2, \"b\")]} val comp = VizFigure.compile (FontBook.default ()) (facetEdges {by = fn s => s, cols = 2, sharedLayout = true} (fromGraph g)) in Vector.length (#panels comp) = 2 end`\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-facetedges"
+    },
+    {
+     "kind": "val",
+     "name": "toDiagram",
+     "spec": "val toDiagram : ('n, 'e) t -> ('n, 'e) GraphViz.diagram",
+     "doc": "`toDiagram st` materializes all aesthetic scales, legends, and analytics into a `GraphViz.diagram`.\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-todiagram"
+    },
+    {
+     "kind": "val",
+     "name": "toPanel",
+     "spec": "val toPanel : ('n, 'e) t -> VizFigure.panel",
+     "doc": "`toPanel st` lowers `st` into a `VizFigure.panel` composable inside heterogeneous `VizFigure` layouts.\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-topanel"
+    },
+    {
+     "kind": "val",
+     "name": "toFigure",
+     "spec": "val toFigure : ('n, 'e) t -> VizFigure.t",
+     "doc": "`toFigure st` wraps `st` as a single-panel `VizFigure.t`.\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-tofigure"
+    },
+    {
+     "kind": "val",
+     "name": "toDraw",
+     "spec": "val toDraw : FontBook.t -> ('n, 'e) t -> Draw.scene",
+     "doc": "`toDraw book st` compiles and renders `st` to a `Draw.scene`.\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-todraw"
+    },
+    {
+     "kind": "val",
+     "name": "toImage",
+     "spec": "val toImage : FontBook.t * {dpi : real} -> ('n, 'e) t -> Image.t",
+     "doc": "`toImage (book, cfg) st` compiles and rasterizes `st` at `#dpi cfg` into an `Image.t`.\n\n",
+     "page": "sig/GRAPH_VIZ_STAT.md#val-toimage"
+    }
+   ]
+  },
+  "LAYOUT_METRICS": {
+   "doc": "Quantitative aesthetic quality evaluator over resolved `GraphGeom.layout`\ninstances: crossings, overlaps, edge length stats, stress, bends, angular\nresolution, area, aspect ratio, and symmetry.\n\n",
+   "page": "sig/LAYOUT_METRICS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  crossings : int,\n  edgeNodeOverlaps : int,\n  nodeOverlapArea : real,\n  labelOverlaps : int,\n  totalEdgeLength : real,\n  meanEdgeLength : real,\n  edgeLengthVariance : real,\n  edgeLengthCv : real,\n  normalizedStress : real,\n  bendCount : int,\n  minAngularResolutionDeg : real,\n  bboxArea : real,\n  aspectRatio : real,\n  symmetryScore : real\n}",
+     "doc": "Quantitative aesthetic summary for a resolved 2D graph layout.\n\n",
+     "page": "sig/LAYOUT_METRICS.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "evaluate",
+     "spec": "val evaluate : ('n, 'e) Graph.t * GraphGeom.layout -> t",
+     "doc": "`evaluate (g, lay)` computes all quantitative aesthetic metrics for `lay` with topology from `g`.\n\n**Example** `let val g = Graph.fromEdges Graph.Undirected {nodes = [0, 1], edges = [(0, 1, ())]} val n0 = {node = 0, box = {minX = 0.0, minY = 0.0, maxX = 10.0, maxY = 10.0}, center = Geom2d.pt (5.0, 5.0), shape = GraphShape.Box} val n1 = {node = 1, box = {minX = 30.0, minY = 0.0, maxX = 40.0, maxY = 10.0}, center = Geom2d.pt (35.0, 5.0), shape = GraphShape.Box} val e0 = {edge = 0, segments = [Geom2d.SegLine (Geom2d.pt (10.0, 5.0), Geom2d.pt (30.0, 5.0))], bendPoints = [], junctionPoints = [], srcPort = NONE, dstPort = NONE} val lay = GraphGeom.makeLayout {nodes = Vector.fromList [n0, n1], ports = Vector.fromList [], clusters = Vector.fromList [], edges = Vector.fromList [e0], labels = Vector.fromList []} val m = evaluate (g, lay) in #crossings m = 0 andalso Real.abs (#totalEdgeLength m - 20.0) < 1.0e~9 end`\n\n",
+     "page": "sig/LAYOUT_METRICS.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "evaluateLayout",
+     "spec": "val evaluateLayout : GraphGeom.layout -> t",
+     "doc": "`evaluateLayout lay` computes purely geometric metrics over `lay` without graph topology (`normalizedStress = 0.0`).\n\n**Example** `#crossings (evaluateLayout GraphGeom.emptyLayout) = 0 andalso Real.== (#symmetryScore (evaluateLayout GraphGeom.emptyLayout), 1.0)`\n\n",
+     "page": "sig/LAYOUT_METRICS.md#val-evaluatelayout"
+    },
+    {
+     "kind": "val",
+     "name": "crossings",
+     "spec": "val crossings : GraphGeom.layout -> int",
+     "doc": "`crossings lay` counts pairwise edge-edge intersections across all routed edges in `lay`.\n\n**Example** `crossings GraphGeom.emptyLayout = 0`\n\n",
+     "page": "sig/LAYOUT_METRICS.md#val-crossings"
+    },
+    {
+     "kind": "val",
+     "name": "edgeNodeOverlaps",
+     "spec": "val edgeNodeOverlaps : ('n, 'e) Graph.t * GraphGeom.layout -> int",
+     "doc": "`edgeNodeOverlaps (g, lay)` counts `(edge, non-incident node)` pairs where an edge enters a node box interior.\n\n**Example** `edgeNodeOverlaps (Graph.empty Graph.Undirected, GraphGeom.emptyLayout) = 0`\n\n",
+     "page": "sig/LAYOUT_METRICS.md#val-edgenodeoverlaps"
+    },
+    {
+     "kind": "val",
+     "name": "nodeOverlapArea",
+     "spec": "val nodeOverlapArea : GraphGeom.layout -> real",
+     "doc": "`nodeOverlapArea lay` computes total pairwise overlap area across all node boxes in `lay`.\n\n**Example** `Real.== (nodeOverlapArea GraphGeom.emptyLayout, 0.0)`\n\n",
+     "page": "sig/LAYOUT_METRICS.md#val-nodeoverlaparea"
+    },
+    {
+     "kind": "val",
+     "name": "labelOverlaps",
+     "spec": "val labelOverlaps : GraphGeom.layout -> int",
+     "doc": "`labelOverlaps lay` counts pairwise overlapping label bounding boxes in `lay`.\n\n**Example** `labelOverlaps GraphGeom.emptyLayout = 0`\n\n",
+     "page": "sig/LAYOUT_METRICS.md#val-labeloverlaps"
+    },
+    {
+     "kind": "val",
+     "name": "normalizedStress",
+     "spec": "val normalizedStress : ('n, 'e) Graph.t * GraphGeom.layout -> real",
+     "doc": "`normalizedStress (g, lay)` computes scale-normalized Kruskal stress energy between `g` and `lay`.\n\n**Example** `Real.== (normalizedStress (Graph.empty Graph.Undirected, GraphGeom.emptyLayout), 0.0)`\n\n",
+     "page": "sig/LAYOUT_METRICS.md#val-normalizedstress"
+    },
+    {
+     "kind": "val",
+     "name": "minAngularResolutionDeg",
+     "spec": "val minAngularResolutionDeg : ('n, 'e) Graph.t * GraphGeom.layout -> real",
+     "doc": "`minAngularResolutionDeg (g, lay)` returns the smallest angle in degrees between adjacent incident edges at any node.\n\n**Example** `Real.== (minAngularResolutionDeg (Graph.empty Graph.Undirected, GraphGeom.emptyLayout), 180.0)`\n\n",
+     "page": "sig/LAYOUT_METRICS.md#val-minangularresolutiondeg"
+    },
+    {
+     "kind": "val",
+     "name": "symmetryScore",
+     "spec": "val symmetryScore : GraphGeom.layout -> real",
+     "doc": "`symmetryScore lay` estimates reflective and central point symmetry of node centers in `[0.0, 1.0]`.\n\n**Example** `Real.== (symmetryScore GraphGeom.emptyLayout, 1.0)`\n\n",
+     "page": "sig/LAYOUT_METRICS.md#val-symmetryscore"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "GraphAnim": "GRAPH_ANIM",
+  "GraphCircular": "GRAPH_CIRCULAR",
+  "GraphForce": "GRAPH_FORCE",
+  "GraphGeom": "GRAPH_GEOM",
+  "GraphHierarchyLayout": "GRAPH_HIERARCHY_LAYOUT",
+  "GraphLabel": "GRAPH_LABEL",
+  "GraphLayered": "GRAPH_LAYERED",
+  "GraphOrtho": "GRAPH_ORTHO",
+  "GraphOverlap": "GRAPH_OVERLAP",
+  "GraphPort": "GRAPH_PORT",
+  "GraphRelational": "GRAPH_RELATIONAL",
+  "GraphRoute": "GRAPH_ROUTE",
+  "GraphShape": "GRAPH_SHAPE",
+  "GraphTheme": "GRAPH_THEME",
+  "GraphTree": "GRAPH_TREE",
+  "GraphViz": "GRAPH_VIZ",
+  "GraphViz3d": "GRAPH_VIZ_3D",
+  "GraphVizLimits": "GRAPHVIZ_LIMITS",
+  "GraphVizStat": "GRAPH_VIZ_STAT",
+  "LayoutMetrics": "LAYOUT_METRICS"
+ }
+}

@@ -2,171 +2,103 @@
 
 [Scheme front end, core IR, hygienic expander, and runtime support](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 157 requirements between the 58 files become 79 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 157 requirements across 58 files become 29 nodes and 40 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Compiler and languages<br>(58)"]
+  a0["Compiler and languages<br>(29)"]
 ```
 
 ## Compiler and languages
 
 ```mermaid
 flowchart TD
-  n0(["SCM_SOURCE"])
-  n1["ScmSource"]
-  n2(["SCM_DIALECT"])
-  n3["ScmDialect"]
-  n4(["SCM_DATUM"])
-  n5["ScmDatum"]
-  n6(["SCM_LEXER"])
-  n7["ScmLexer"]
-  n8(["SCM_READER"])
-  n9["ScmReader"]
-  n10(["SCM_PRINT"])
-  n11["ScmPrint"]
-  n12(["SCM_CORE"])
-  n13["ScmCore"]
-  n14(["SCM_LETREC"])
-  n15["ScmLetrec"]
-  n16(["SCM_ASSIGN_CONV"])
-  n17["ScmAssignConv"]
-  n18(["SCM_CORE_TEXT"])
-  n19["ScmCoreText"]
-  n20(["SCM_CORE_LINT"])
-  n21["ScmCoreLint"]
-  n22(["SCM_INTERP"])
-  n23["ScmInterp"]
-  n24(["SCM_SCOPES"])
-  n25["ScmScopes"]
-  n26(["SCM_SYNTAX_OBJ"])
-  n27["ScmSyntaxObj"]
-  n28(["SCM_EXPAND"])
-  n29["ScmExpand"]
-  n30(["SCM_EXPAND_LINT"])
-  n31["ScmExpandLint"]
-  n32(["SCM_VAL"])
-  n33["ScmVal"]
-  n34(["SCM_NUM"])
-  n35["ScmNum"]
-  n36(["SCM_EQUAL"])
-  n37["ScmEqual"]
-  n38(["SCM_CONTROL"])
-  n39["ScmControl"]
-  n40(["SCM_RECORDS"])
-  n41["ScmRecords"]
-  n42(["SCM_PORTS"])
-  n43["ScmPorts"]
-  n44(["SCM_BYTEVEC"])
-  n45["ScmBytevec"]
-  n46(["SCM_HASHTAB"])
-  n47["ScmHashtab"]
-  n48(["SCM_ENUMS"])
-  n49["ScmEnums"]
-  n50(["SCM_PRIMS"])
-  n51["ScmPrims"]
-  n52(["SCM_SUPPORT"])
-  n53["ScmSupport"]
-  n54(["SCM_LIBRARY"])
-  n55(["SCM_R6RS_LIB"])
-  n56["ScmR6rsLib"]
-  n57["ScmLibrary"]
-  n1 --> n0
-  n3 --> n2
-  n4 --> n1
-  n5 --> n4
-  n6 --> n3
-  n6 --> n1
+  n0["ScmSource : SCM_SOURCE"]
+  n1["ScmDialect : SCM_DIALECT"]
+  n2["ScmDatum : SCM_DATUM"]
+  n3["ScmLexer : SCM_LEXER"]
+  n4["ScmReader : SCM_READER"]
+  n5["ScmPrint : SCM_PRINT"]
+  n6["ScmCore : SCM_CORE"]
+  n7["ScmLetrec : SCM_LETREC"]
+  n8["ScmAssignConv : SCM_ASSIGN_CONV"]
+  n9["ScmCoreText : SCM_CORE_TEXT"]
+  n10["ScmCoreLint : SCM_CORE_LINT"]
+  n11["ScmInterp : SCM_INTERP"]
+  n12["ScmScopes : SCM_SCOPES"]
+  n13["ScmSyntaxObj : SCM_SYNTAX_OBJ"]
+  n14["ScmExpand : SCM_EXPAND"]
+  n15["ScmExpandLint : SCM_EXPAND_LINT"]
+  n16["ScmVal : SCM_VAL"]
+  n17["ScmNum : SCM_NUM"]
+  n18["ScmEqual : SCM_EQUAL"]
+  n19["ScmControl : SCM_CONTROL"]
+  n20["ScmRecords : SCM_RECORDS"]
+  n21["ScmPorts : SCM_PORTS"]
+  n22["ScmBytevec : SCM_BYTEVEC"]
+  n23["ScmHashtab : SCM_HASHTAB"]
+  n24["ScmEnums : SCM_ENUMS"]
+  n25["ScmPrims : SCM_PRIMS"]
+  n26["ScmSupport : SCM_SUPPORT"]
+  n27["ScmLibrary : SCM_LIBRARY"]
+  n28["ScmR6rsLib : SCM_R6RS_LIB"]
+  n2 --> n0
+  n3 --> n1
+  n3 --> n0
+  n4 --> n2
+  n4 --> n3
+  n5 --> n2
+  n5 --> n3
   n7 --> n6
-  n8 --> n5
-  n8 --> n3
-  n9 --> n8
-  n9 --> n7
-  n10 --> n5
-  n10 --> n3
-  n11 --> n10
-  n11 --> n7
+  n8 --> n6
+  n9 --> n6
+  n10 --> n6
+  n11 --> n6
+  n13 --> n5
   n13 --> n12
+  n14 --> n10
+  n14 --> n11
+  n14 --> n7
+  n14 --> n4
   n14 --> n13
   n15 --> n14
-  n16 --> n13
   n17 --> n16
-  n18 --> n13
-  n19 --> n18
-  n20 --> n13
+  n18 --> n16
+  n19 --> n16
+  n20 --> n19
+  n21 --> n17
   n21 --> n20
-  n22 --> n13
-  n23 --> n22
+  n22 --> n16
+  n23 --> n19
+  n23 --> n17
+  n24 --> n16
+  n25 --> n22
   n25 --> n24
-  n26 --> n5
+  n25 --> n18
+  n25 --> n23
+  n25 --> n21
   n26 --> n25
-  n27 --> n26
-  n27 --> n11
-  n28 --> n13
-  n28 --> n27
-  n29 --> n28
-  n29 --> n21
-  n29 --> n23
-  n29 --> n15
-  n29 --> n9
-  n30 --> n29
-  n31 --> n30
-  n33 --> n32
-  n34 --> n33
-  n35 --> n34
-  n36 --> n33
-  n37 --> n36
-  n38 --> n33
-  n39 --> n38
-  n40 --> n33
-  n41 --> n40
-  n41 --> n39
-  n42 --> n33
-  n43 --> n42
-  n43 --> n35
-  n43 --> n41
-  n44 --> n33
-  n45 --> n44
-  n46 --> n33
-  n47 --> n46
-  n47 --> n39
-  n47 --> n35
-  n48 --> n33
-  n49 --> n48
-  n50 --> n33
-  n51 --> n50
-  n51 --> n45
-  n51 --> n49
-  n51 --> n37
-  n51 --> n47
-  n51 --> n43
-  n52 --> n33
-  n53 --> n52
-  n53 --> n51
-  n54 --> n29
-  n55 --> n29
-  n56 --> n55
-  n57 --> n54
-  n57 --> n19
-  n57 --> n31
-  n57 --> n56
+  n27 --> n9
+  n27 --> n15
+  n27 --> n28
+  n28 --> n14
 ```
 
 ---

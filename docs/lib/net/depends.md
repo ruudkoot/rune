@@ -2,103 +2,68 @@
 
 [Networking](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 86 requirements between the 30 files become 39 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 86 requirements across 30 files become 15 nodes and 19 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Networking and protocols<br>(30)"]
+  a0["Networking and protocols<br>(15)"]
 ```
 
 ## Networking and protocols
 
 ```mermaid
 flowchart TD
-  n0(["NET_ERROR"])
-  n1["NetError"]
-  n2(["NET_DEADLINE"])
-  n3["NetDeadline"]
-  n4(["NET_DRIVER"])
-  n5["NetDriver"]
-  n6(["SOCK_OPT"])
-  n7["SockOpt"]
-  n8(["NET_BUFFER"])
-  n9["NetBuffer"]
-  n10(["NET_RESOLVER"])
-  n11["NetResolver"]
-  n12(["NET_INTERFACE"])
-  n13["NetInterface"]
-  n14(["NET_STREAM"])
-  n15["NetStream"]
-  n16(["NET_CONN"])
-  n17["NetConn"]
-  n18(["TCP"])
-  n19["Tcp"]
-  n20(["UDP"])
-  n21["Udp"]
-  n22(["UNIX_SOCKET"])
-  n23["UnixSocket"]
-  n24(["NET_LOOP"])
-  n25["NetLoop"]
-  n26(["NET_COMPAT"])
-  n27["NetCompat"]
-  n28(["ICMP"])
-  n29["Icmp"]
-  n1 --> n0
+  n0["NetError : NET_ERROR"]
+  n1["NetDeadline : NET_DEADLINE"]
+  n2["NetDriver : NET_DRIVER"]
+  n3["SockOpt : SOCK_OPT"]
+  n4["NetBuffer : NET_BUFFER"]
+  n5["NetResolver : NET_RESOLVER"]
+  n6["NetInterface : NET_INTERFACE"]
+  n7["NetStream : NET_STREAM"]
+  n8["NetConn : NET_CONN"]
+  n9["Tcp : TCP"]
+  n10["Udp : UDP"]
+  n11["UnixSocket : UNIX_SOCKET"]
+  n12["NetLoop : NET_LOOP"]
+  n13["NetCompat : NET_COMPAT"]
+  n14["Icmp : ICMP"]
+  n2 --> n1
+  n2 --> n0
   n3 --> n2
-  n4 --> n3
-  n5 --> n4
-  n5 --> n1
-  n6 --> n5
-  n7 --> n6
+  n5 --> n2
+  n6 --> n2
+  n7 --> n1
+  n7 --> n0
+  n8 --> n7
+  n8 --> n3
   n9 --> n8
+  n9 --> n5
   n10 --> n3
+  n11 --> n9
   n11 --> n10
-  n11 --> n5
-  n13 --> n12
-  n13 --> n5
+  n12 --> n9
+  n12 --> n10
+  n13 --> n8
+  n13 --> n10
   n14 --> n3
-  n15 --> n14
-  n15 --> n1
-  n16 --> n15
-  n16 --> n7
-  n17 --> n16
-  n18 --> n17
-  n18 --> n11
-  n19 --> n18
-  n20 --> n7
-  n21 --> n20
-  n22 --> n17
-  n23 --> n19
-  n23 --> n22
-  n23 --> n21
-  n24 --> n17
-  n24 --> n11
-  n24 --> n21
-  n25 --> n24
-  n25 --> n19
-  n26 --> n17
-  n26 --> n21
-  n27 --> n26
-  n28 --> n3
-  n29 --> n28
-  n29 --> n7
 ```
 
 ---

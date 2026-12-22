@@ -1,0 +1,18 @@
+{
+  "type": "Topology",
+  "transform": {"scale": [0.001, 0.001], "translate": [0.0, 0.0]},
+  "objects": {
+    "parcels": {
+      "type": "GeometryCollection",
+      "geometries": [
+        {"type": "Polygon", "id": "left", "arcs": [[0, 1]]},
+        {"type": "Polygon", "id": "right", "arcs": [[2, -1]]}
+      ]
+    }
+  },
+  "arcs": [
+    [[1000, 0], [0, 1000]],
+    [[1000, 1000], [-1000, 0], [0, -1000], [1000, 0]],
+    [[1000, 0], [1000, 0], [0, 1000], [-1000, 0]]
+  ]
+}

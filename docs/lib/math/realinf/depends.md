@@ -2,105 +2,67 @@
 
 [Arbitrary-precision real and complex numbers](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 141 requirements between the 32 files become 39 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 141 requirements across 32 files become 16 nodes and 17 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Mathematics, time, and finance<br>(32)"]
+  a0["Mathematics, time, and finance<br>(16)"]
 ```
 
 ## Mathematics, time, and finance
 
 ```mermaid
 flowchart TD
-  n0(["MAG"])
-  n1["Mag"]
-  n2(["BIG_FLOAT"])
-  n3["BigFloat"]
-  n4(["REAL_BALL"])
-  n5["RealBall"]
-  n6(["COMPLEX_BALL"])
-  n7["ComplexBall"]
-  n8(["REAL_CONST"])
-  n9["RealConst"]
-  n10(["REAL_ELEM"])
-  n11["RealElem"]
-  n12(["COMPLEX_ELEM"])
-  n13["ComplexElem"]
-  n14(["BALL_SERIES"])
-  n15["BallSeries"]
-  n16(["SPECIAL_BALL"])
-  n17["SpecialBall"]
-  n18(["BALL_LINALG"])
-  n19["BallLinAlg"]
-  n20(["BALL_CALC"])
-  n21["BallCalc"]
-  n22(["BALL_ANALYSIS"])
-  n23["BallAnalysis"]
-  n24(["L_SERIES"])
-  n25["LSeries"]
-  n26(["REAL_INF"])
-  n27["RealInf"]
-  n28(["COMPLEX_INF"])
-  n29["ComplexInf"]
-  n30(["REAL_INF_REPL"])
-  n31["RealInfRepl"]
+  n0["Mag : MAG"]
+  n1["BigFloat : BIG_FLOAT"]
+  n2["RealBall : REAL_BALL"]
+  n3["ComplexBall : COMPLEX_BALL"]
+  n4["RealConst : REAL_CONST"]
+  n5["RealElem : REAL_ELEM"]
+  n6["ComplexElem : COMPLEX_ELEM"]
+  n7["BallSeries : BALL_SERIES"]
+  n8["SpecialBall : SPECIAL_BALL"]
+  n9["BallLinAlg : BALL_LINALG"]
+  n10["BallCalc : BALL_CALC"]
+  n11["BallAnalysis : BALL_ANALYSIS"]
+  n12["LSeries : L_SERIES"]
+  n13["RealInf : REAL_INF"]
+  n14["ComplexInf : COMPLEX_INF"]
+  n15["RealInfRepl : REAL_INF_REPL"]
   n1 --> n0
   n2 --> n1
   n3 --> n2
-  n4 --> n3
+  n4 --> n2
   n5 --> n4
+  n6 --> n3
   n6 --> n5
   n7 --> n6
-  n8 --> n5
-  n9 --> n8
-  n10 --> n5
+  n8 --> n7
+  n9 --> n7
+  n10 --> n8
   n11 --> n10
   n11 --> n9
-  n12 --> n7
-  n13 --> n12
-  n13 --> n11
-  n14 --> n7
+  n12 --> n11
+  n13 --> n10
+  n14 --> n13
   n15 --> n14
-  n15 --> n13
-  n16 --> n7
-  n17 --> n15
-  n17 --> n16
-  n18 --> n15
-  n19 --> n18
-  n20 --> n15
-  n21 --> n20
-  n21 --> n17
-  n22 --> n7
-  n23 --> n22
-  n23 --> n21
-  n23 --> n19
-  n24 --> n23
-  n25 --> n24
-  n26 --> n7
-  n27 --> n21
-  n27 --> n26
-  n28 --> n27
-  n29 --> n28
-  n30 --> n29
-  n31 --> n30
 ```
 
 ---

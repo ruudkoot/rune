@@ -7,4 +7,6 @@
 # A test that is flaky and known to be is tagged `flaky` in the inventory
 # instead: it runs once more when it fails. The hosts' tests are tagged so,
 # all of them, and a host's failure that is known goes here with its end
-# date, never as a new HOST-FLAKY line. The list is empty.
+# date, never as a new HOST-FLAKY line.
+
+rune-test | lib-hosts/smlnj-legacy/csv.props | QUARANTINE | until 2027-03-20: SML/NJ 110.99.9 64-bit GC bogus overflow fault (docs/bugreport/smlnj/GC/bogus-overflow-fault), Ruud Koot

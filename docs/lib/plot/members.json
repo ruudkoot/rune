@@ -35,8 +35,8 @@
     {
      "kind": "type",
      "name": "figure",
-     "spec": "type figure",
-     "doc": "Composable single-panel or multi-panel figure layout.\n\n",
+     "spec": "type figure = VizFigure.t",
+     "doc": "Composable single-panel or multi-panel figure layout unified with `VizFigure.t`.\n\n",
      "page": "sig/PLOT.md#type-figure"
     },
     {
@@ -546,28 +546,28 @@
     {
      "kind": "val",
      "name": "withXScale",
-     "spec": "val withXScale : PlotScale.continuous -> plot2d -> plot2d",
+     "spec": "val withXScale : VizScale.continuous -> plot2d -> plot2d",
      "doc": "`withXScale sc p` sets the continuous horizontal axis scale of `p`.\n\n",
      "page": "sig/PLOT.md#val-withxscale"
     },
     {
      "kind": "val",
      "name": "withYScale",
-     "spec": "val withYScale : PlotScale.continuous -> plot2d -> plot2d",
+     "spec": "val withYScale : VizScale.continuous -> plot2d -> plot2d",
      "doc": "`withYScale sc p` sets the continuous vertical axis scale of `p`.\n\n",
      "page": "sig/PLOT.md#val-withyscale"
     },
     {
      "kind": "val",
      "name": "withXTicks",
-     "spec": "val withXTicks : PlotScale.tick list option -> plot2d -> plot2d",
+     "spec": "val withXTicks : VizScale.tick list option -> plot2d -> plot2d",
      "doc": "`withXTicks ticksOpt p` overrides the horizontal axis ticks of `p` with `ticks` when `SOME ticks`, or restores automatic ticks when `NONE`.\n\n",
      "page": "sig/PLOT.md#val-withxticks"
     },
     {
      "kind": "val",
      "name": "withYTicks",
-     "spec": "val withYTicks : PlotScale.tick list option -> plot2d -> plot2d",
+     "spec": "val withYTicks : VizScale.tick list option -> plot2d -> plot2d",
      "doc": "`withYTicks ticksOpt p` overrides the vertical axis ticks of `p` with `ticks` when `SOME ticks`, or restores automatic ticks when `NONE`.\n\n",
      "page": "sig/PLOT.md#val-withyticks"
     },
@@ -678,6 +678,20 @@
     },
     {
      "kind": "val",
+     "name": "toPanel",
+     "spec": "val toPanel : plot2d -> VizFigure.panel",
+     "doc": "`toPanel p` wraps 2D plot `p` as a `VizFigure.panel` for heterogeneous multi-panel composition.\n\n",
+     "page": "sig/PLOT.md#val-topanel"
+    },
+    {
+     "kind": "val",
+     "name": "toPanel3d",
+     "spec": "val toPanel3d : plot3d -> VizFigure.panel",
+     "doc": "`toPanel3d p` wraps 3D plot `p` as a `VizFigure.panel` for heterogeneous multi-panel composition.\n\n",
+     "page": "sig/PLOT.md#val-topanel3d"
+    },
+    {
+     "kind": "val",
      "name": "single",
      "spec": "val single : plot2d -> figure",
      "doc": "`single p` lifts a single 2D plot into a `figure`.\n\n",
@@ -728,7 +742,7 @@
     {
      "kind": "type",
      "name": "panel2d_view",
-     "spec": "type panel2d_view = {\n  panelId : int,\n  screenRectPt : Geom2d.box,\n  xScale : PlotScale.continuous,\n  yScale : PlotScale.continuous,\n  xLim : real * real,\n  yLim : real * real,\n  dataToScreen : real * real -> Geom2d.point,\n  screenToData : Geom2d.point -> (real * real) option\n}",
+     "spec": "type panel2d_view = {\n  panelId : int,\n  screenRectPt : Geom2d.box,\n  xScale : VizScale.continuous,\n  yScale : VizScale.continuous,\n  xLim : real * real,\n  yLim : real * real,\n  dataToScreen : real * real -> Geom2d.point,\n  screenToData : Geom2d.point -> (real * real) option\n}",
      "doc": "Resolved 2D panel viewport and invertible data/screen coordinate mappings.\n\n",
      "page": "sig/PLOT.md#type-panel2d_view"
     },
@@ -957,61 +971,6 @@
     }
    ]
   },
-  "PLOT_SCALE": {
-   "doc": "Continuous, logarithmic, symlog, categorical, and perceptual colormap scales\nwith Talbot-Lin-Hanrahan (2010) Extended Wilkinson tick placement.\n\n",
-   "page": "sig/PLOT_SCALE.md",
-   "members": [
-    {
-     "kind": "datatype",
-     "name": "continuous",
-     "spec": "datatype continuous =\n    Linear\n  | Log10\n  | LogBase of real\n  | Symlog of {linThresh : real}\n  | Sqrt\n  | Reverse of continuous",
-     "doc": "Continuous 1D coordinate transformation mapping data values to linear axis coordinates.\n\n",
-     "page": "sig/PLOT_SCALE.md#type-continuous"
-    },
-    {
-     "kind": "datatype",
-     "name": "color_scale",
-     "spec": "datatype color_scale =\n    Sequential of (real * Color.t) list\n  | Diverging of {cmap : (real * Color.t) list, pivot : real}\n  | Categorical of Color.t vector",
-     "doc": "Mapping from scalar data values or category indices to colors.\n\n",
-     "page": "sig/PLOT_SCALE.md#type-color_scale"
-    },
-    {
-     "kind": "type",
-     "name": "tick",
-     "spec": "type tick = {\n  value : real,\n  label : string,\n  major : bool\n}",
-     "doc": "Single axis tick mark with data value, formatted label, and major/minor flag.\n\n",
-     "page": "sig/PLOT_SCALE.md#type-tick"
-    },
-    {
-     "kind": "val",
-     "name": "forward",
-     "spec": "val forward : continuous -> real -> real",
-     "doc": "`forward scale x` maps data coordinate `x` into transformed axis space under `scale`.\n\nReturns `NaN` when `x` lies outside the domain of `scale` (such as `x <= 0` for `Log10`).\n\n**Example** `Real.abs (forward Log10 1000.0 - 3.0) < 1.0e~12`\n\n",
-     "page": "sig/PLOT_SCALE.md#val-forward"
-    },
-    {
-     "kind": "val",
-     "name": "inverse",
-     "spec": "val inverse : continuous -> real -> real",
-     "doc": "`inverse scale u` maps transformed coordinate `u` back into data space under `scale`.\n\nExact inverse of `forward scale` across valid domain values.\n\n**Example** `Real.abs (inverse (Symlog {linThresh = 1.0}) (forward (Symlog {linThresh = 1.0}) ~25.0) + 25.0) < 1.0e~11`\n\n",
-     "page": "sig/PLOT_SCALE.md#val-inverse"
-    },
-    {
-     "kind": "val",
-     "name": "ticks",
-     "spec": "val ticks : {\n  scale : continuous,\n  minVal : real,\n  maxVal : real,\n  targetCount : int,\n  availablePt : real,\n  labelSizePt : real\n} -> tick list",
-     "doc": "`ticks cfg` computes nice major and optional minor ticks spanning `[#minVal cfg, #maxVal cfg]`.\n\nUses Talbot-Lin-Hanrahan (2010) Extended Wilkinson scoring for linear scales, decade\nformatting (`$10^{k}$`) for `Log10`, and ASCII `-` signs on all negative labels.\n\n**Example** `not (List.null (ticks {scale = Linear, minVal = 0.0, maxVal = 10.0, targetCount = 5, availablePt = 300.0, labelSizePt = 8.5}))`\n\n",
-     "page": "sig/PLOT_SCALE.md#val-ticks"
-    },
-    {
-     "kind": "val",
-     "name": "sampleColor",
-     "spec": "val sampleColor : color_scale * (real * real) -> real -> Color.t",
-     "doc": "`sampleColor (cs, (lo, hi)) v` evaluates color scale `cs` at `v` over domain `[lo, hi]`.\n\nSequential and diverging scales interpolate in perceptual Oklab space; categorical scales\nwrap cyclically over the palette vector.\n\n**Example** `Color.approxEqual 1e~6 (sampleColor (Sequential ColorPalette.viridis, (0.0, 1.0)) 0.0, ColorPalette.ramp ColorPalette.InterpOklab ColorPalette.viridis 0.0)`\n\n",
-     "page": "sig/PLOT_SCALE.md#val-samplecolor"
-    }
-   ]
-  },
   "PLOT_STAT": {
    "doc": "Polymorphic typed-record Grammar-of-Graphics aesthetics and small-multiple\nfaceting over arbitrary SML row datasets with zero stringly-typed column\nlookups.\n\n",
    "page": "sig/PLOT_STAT.md",
@@ -1103,57 +1062,64 @@
    ]
   },
   "PLOT_THEME": {
-   "doc": "Publication and scientific plot visual themes controlling typography,\ncolorblind-safe series cycles, spines, gridlines, and layout margins.\n\n",
+   "doc": "Publication and scientific plot visual themes extending `VizTheme.t` with\nCartesian gridlines, spines, panel surfaces, and axis typography.\n\n",
    "page": "sig/PLOT_THEME.md",
    "members": [
     {
      "kind": "type",
      "name": "t",
-     "spec": "type t = {\n  name : string,\n  widthPt : real,\n  heightPt : real,\n  background : Color.t,\n  panelBackground : Color.t,\n  foreground : Color.t,\n  gridColor : Color.t,\n  minorGridColor : Color.t option,\n  showMajorGrid : bool,\n  showMinorGrid : bool,\n  showTopRightSpines : bool,\n  typeface : FontBook.typeface_pair,\n  titleSizePt : real,\n  axisLabelSizePt : real,\n  tickLabelSizePt : real,\n  legendSizePt : real,\n  lineWidthPt : real,\n  palette : Color.t vector,\n  colormap : (real * Color.t) list\n}",
-     "doc": "Visual theme record specifying dimensions, colors, gridlines, spines, typography, and palettes.\n\n",
+     "spec": "type t = {\n  base : VizTheme.t,\n  widthPt : real,\n  heightPt : real,\n  panelBackground : Color.t,\n  gridColor : Color.t,\n  minorGridColor : Color.t option,\n  showMajorGrid : bool,\n  showMinorGrid : bool,\n  showTopRightSpines : bool,\n  axisLabelSizePt : real,\n  tickLabelSizePt : real,\n  legendSizePt : real,\n  lineWidthPt : real\n}",
+     "doc": "Plot visual theme record embedding base `VizTheme.t` alongside Cartesian panel, grid, spine, and line settings.\n\n",
      "page": "sig/PLOT_THEME.md#type-t"
     },
     {
      "kind": "val",
      "name": "publication",
      "spec": "val publication : t",
-     "doc": "Clean journal-ready theme using `FontBook.latinModernPair`, Okabe-Ito series colors, and Viridis colormap.\n\n**Example** `#name publication = \"publication\" andalso not (#showTopRightSpines publication)`\n\n",
+     "doc": "Clean journal-ready theme using `VizTheme.publication` (`FontBook.latinModernPair`, Okabe-Ito, Viridis).\n\n**Example** `#name (#base publication) = \"publication\" andalso not (#showTopRightSpines publication)`\n\n",
      "page": "sig/PLOT_THEME.md#val-publication"
     },
     {
      "kind": "val",
      "name": "classic",
      "spec": "val classic : t",
-     "doc": "Traditional four-spine scientific plot theme with major and minor gridlines.\n\n**Example** `#name classic = \"classic\" andalso #showTopRightSpines classic`\n\n",
+     "doc": "Traditional four-spine scientific plot theme with major and minor gridlines.\n\n**Example** `#name (#base classic) = \"classic\" andalso #showTopRightSpines classic`\n\n",
      "page": "sig/PLOT_THEME.md#val-classic"
     },
     {
      "kind": "val",
      "name": "minimal",
      "spec": "val minimal : t",
-     "doc": "Low-clutter light theme with subtle gridlines, Tableau-10 palette, and Cividis colormap.\n\n**Example** `#name minimal = \"minimal\" andalso #showMajorGrid minimal`\n\n",
+     "doc": "Low-clutter light theme with subtle gridlines, Tableau-10 palette, and Cividis colormap.\n\n**Example** `#name (#base minimal) = \"minimal\" andalso #showMajorGrid minimal`\n\n",
      "page": "sig/PLOT_THEME.md#val-minimal"
     },
     {
      "kind": "val",
      "name": "ggplotGray",
      "spec": "val ggplotGray : t",
-     "doc": "Grammar-of-Graphics gray panel theme with crisp white major and minor gridlines.\n\n**Example** `#name ggplotGray = \"ggplotGray\" andalso #showMinorGrid ggplotGray`\n\n",
+     "doc": "Grammar-of-Graphics gray panel theme with crisp white major and minor gridlines.\n\n**Example** `#name (#base ggplotGray) = \"ggplotGray\" andalso #showMinorGrid ggplotGray`\n\n",
      "page": "sig/PLOT_THEME.md#val-ggplotgray"
     },
     {
      "kind": "val",
      "name": "dark",
      "spec": "val dark : t",
-     "doc": "High-contrast dark-background scientific theme with bright colorblind-safe series palette and Plasma colormap.\n\n**Example** `#name dark = \"dark\" andalso Color.luminance (#background dark) < 0.1`\n\n",
+     "doc": "High-contrast dark-background scientific theme with bright colorblind-safe series palette and Plasma colormap.\n\n**Example** `#name (#base dark) = \"dark\" andalso Color.luminance (#background (#base dark)) < 0.1`\n\n",
      "page": "sig/PLOT_THEME.md#val-dark"
     },
     {
      "kind": "val",
      "name": "tufte",
      "spec": "val tufte : t",
-     "doc": "Edward Tufte high data-ink ratio theme without background grids or top/right spines.\n\n**Example** `#name tufte = \"tufte\" andalso not (#showMajorGrid tufte)`\n\n",
+     "doc": "Edward Tufte high data-ink ratio theme without background grids or top/right spines.\n\n**Example** `#name (#base tufte) = \"tufte\" andalso not (#showMajorGrid tufte)`\n\n",
      "page": "sig/PLOT_THEME.md#val-tufte"
+    },
+    {
+     "kind": "val",
+     "name": "withBase",
+     "spec": "val withBase : VizTheme.t -> t -> t",
+     "doc": "`withBase base theme` returns `theme` with its underlying `VizTheme.t` replaced by `base`.\n\nUpdates `panelBackground` to `#surface base` and adapts gridline contrast when switching between light and dark surfaces.\n\n**Example** `#name (#base (withBase VizTheme.dark publication)) = \"dark\"`\n\n",
+     "page": "sig/PLOT_THEME.md#val-withbase"
     }
    ]
   }
@@ -1161,7 +1127,6 @@
  "structures": {
   "Plot": "PLOT",
   "PlotCalendar": "PLOT_CALENDAR",
-  "PlotScale": "PLOT_SCALE",
   "PlotStat": "PLOT_STAT",
   "PlotTheme": "PLOT_THEME"
  }

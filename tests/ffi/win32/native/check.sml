@@ -61,7 +61,7 @@ struct
         val ()=nativeCompiler bits shim object
         val ()=ignore(run "link-repl-adapters" (mingw bits @ ["-shared","-Wl,--kill-at",object,"-o",adapters]))
         val dependencies=run "repl-library-dependencies"
-          [env("RUNE","bin/rune"),"--library","ffi/win32/native","--basis-deps",
+          [env("RUNE","bin/rune"),"--library","ffi/marshal","--library","ffi/runtime","--library","ffi/win32/native","--basis-deps",
            "--build","tests/ffi/win32/native/repl.build","--path","WIN32_GENERATED=" ^ fromRoot generated]
         (* --basis-deps prints bare filenames for the built-in Basis already
            present in the REPL image, and paths for additional libraries. *)
@@ -127,7 +127,7 @@ struct
         val shared=(if inherited="" then "" else inherited ^ ":") ^ "RUNE_WIN32_ADAPTER_LIBRARY/w"
         val environment=fn values=>setEnv("WSLENV",shared)(setEnv("RUNE_WIN32_ADAPTER_LIBRARY",adapterPath)values)
         fun compile target source code=ignore(run("compile-" ^ target ^ "-" ^ OS.Path.file code)
-          ([env("RUNE","bin/rune"),"--library","ffi/win32/native"] @
+          ([env("RUNE","bin/rune"),"--library","ffi/marshal","--library","ffi/runtime","--library","ffi/win32/native"] @
            (if source="tests/ffi/win32/native/contract.build" then ["--library","ffi/win32/common","--library","test/unit"] else []) @
            ["--target=" ^ target,"--build",source,"--path","WIN32_GENERATED=" ^ fromRoot generated,"-o",code]))
         fun execute name vm options code marker=

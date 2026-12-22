@@ -1,0 +1,2 @@
+libraries astro astro/plot color font draw svg svg/draw pdf pdf/draw viz plot end
+files cosmology_and_spectroscopy.sml end

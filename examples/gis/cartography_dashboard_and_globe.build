@@ -1,0 +1,2 @@
+libraries color font image png svg svg/draw draw viz plot graph graphviz gis gis/raster gis/viz end
+files cartography_dashboard_and_globe.sml end

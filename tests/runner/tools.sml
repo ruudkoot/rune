@@ -183,6 +183,7 @@ struct
       val () = optional (".types", fn () => read (site ^ "/types.md"))
       val () = optional (".structures", fn () => read (site ^ "/structures.md"))
       val () = optional (".claims", fn () => read (site ^ "/claims.tsv"))
+      val () = optional (".depends", fn () => read (site ^ "/depends.md"))
       fun programs (ext, flag) =
         if exists (t ext) then
           let val d = out ^ "/" ^ n ^ ext
@@ -225,6 +226,20 @@ struct
           fail ("doc: overview: runedoc failed: " ^ firstLine err)
         else ()
       val () = sameDoc ("overview.md", out ^ "/README.md", "tests/doc/overview.md")
+      val () =
+        if exists (out ^ "/depends.md")
+           andalso contains (out ^ "/depends.md", "# What depends on what")
+           andalso contains (out ^ "/depends.md", "[Libraries](README.md)")
+           andalso contains (out ^ "/depends.md", "## The areas")
+           andalso contains (out ^ "/depends.md", "flowchart LR")
+           andalso contains (out ^ "/depends.md", "a0[\"Colour<br>(1)\"]")
+           andalso contains (out ^ "/depends.md", "a1[\"Other<br>(1)\"]")
+           andalso contains (out ^ "/depends.md", "## Colour")
+           andalso contains (out ^ "/depends.md", "n0[\"red\"]")
+           andalso contains (out ^ "/depends.md", "## Other")
+           andalso contains (out ^ "/depends.md", "n1[\"blue\"]")
+        then ()
+        else fail ("doc: overview: depends.md missing expected sections or nodes")
       val indexFiles = sort (entries (out ^ "/index"))
       val () =
         if indexFiles = ["b.md", "g.md", "r.md", "x.md", "y.md"] then ()
@@ -240,6 +255,21 @@ struct
         if code2 <> 0 orelse size (read err) > 0 then
           fail ("doc: overview: --check failed: " ^ firstLine err)
         else ()
+      (* Missing or out-of-date depends.md is rejected by --check, and regenerated cleanly. *)
+      val () = rmTree (out ^ "/depends.md")
+      val codeMissingDep = exec {cmd = args @ ["--check"], dir = NONE, stdin = "", stdout = "", stderr = err, timeout = 0}
+      val () =
+        if codeMissingDep <> 0 andalso contains (err, "depends.md is missing") then ()
+        else fail ("doc: overview: --check did not reject missing depends.md")
+      val () = write (out ^ "/depends.md", "stale\n")
+      val codeStaleDep = exec {cmd = args @ ["--check"], dir = NONE, stdin = "", stdout = "", stderr = err, timeout = 0}
+      val () =
+        if codeStaleDep <> 0 andalso contains (err, "depends.md is out of date") then ()
+        else fail ("doc: overview: --check did not reject stale depends.md")
+      val codeRestoreDep = exec {cmd = args, dir = NONE, stdin = "", stdout = "", stderr = err, timeout = 0}
+      val () =
+        if codeRestoreDep = 0 andalso exists (out ^ "/depends.md") then ()
+        else fail ("doc: overview: write mode did not restore depends.md")
       (* Stale cleanup inside index/ leaves sibling library directories untouched. *)
       val () = mkdirs (out ^ "/red")
       val () = write (out ^ "/red/keep.md", "keep\n")
@@ -250,8 +280,71 @@ struct
         else fail ("doc: overview: --check did not reject stale index file")
       val codeClean = exec {cmd = args, dir = NONE, stdin = "", stdout = "", stderr = err, timeout = 0}
       val () =
-        if codeClean = 0 andalso not (exists (out ^ "/index/stale.md")) andalso exists (out ^ "/red/keep.md") then ()
-        else fail ("doc: overview: stale index pruning failed or touched sibling dir")
+        if codeClean = 0 andalso not (exists (out ^ "/index/stale.md")) andalso exists (out ^ "/red/keep.md")
+           andalso exec {cmd = args @ ["--check"], dir = NONE, stdin = "", stdout = "", stderr = err, timeout = 0} = 0
+        then ()
+        else fail ("doc: overview: stale index pruning failed, touched sibling dir, or --check failed after clean")
+      (* Multi-area synthetic overview with basis, zero-dependency libraries, and
+         global transitive reduction across areas and libraries. *)
+      val depsRoot = docOut ^ "/overview-deps-lib"
+      val depsOut = docOut ^ "/overview-deps-out"
+      val depsErr = docOut ^ "/overview-deps.err"
+      val () = (rmTree depsRoot; rmTree depsOut;
+                List.app (fn d => mkdirs (depsRoot ^ "/" ^ d)) ["basis", "alpha", "beta", "gamma", "delta"])
+      val () = write (depsRoot ^ "/basis/README.md", "# The Basis Library\n\n<!-- Area: The Basis Library -->\n\nCore basis.\n")
+      val () = write (depsRoot ^ "/basis/library.build", "basis.sml\n")
+      val () = write (depsRoot ^ "/basis/basis.sml", "(* Basis sig. *)\nsignature BASIS_ITEM =\nsig\n  (* Value. *)\n  val b : int\nend\n")
+      val () = write (depsRoot ^ "/alpha/README.md", "# Alpha\n\n<!-- Area: Core -->\n\nAlpha library.\n")
+      val () = write (depsRoot ^ "/alpha/library.build", "alpha.sml\n")
+      val () = write (depsRoot ^ "/alpha/alpha.sml", "(* Alpha sig. *)\nsignature ALPHA =\nsig\n  (* Value. *)\n  val a : int\nend\n")
+      val () = write (depsRoot ^ "/beta/README.md", "# Beta\n\n<!-- Area: Core -->\n\nBeta library.\n")
+      val () = write (depsRoot ^ "/beta/library.build", "requires alpha end\nexports (signature BETA)\nbeta.sml\n")
+      val () = write (depsRoot ^ "/beta/beta.sml", "(* Beta sig. *)\nsignature BETA =\nsig\n  (* Value. *)\n  val b : int\nend\n")
+      val () = write (depsRoot ^ "/gamma/README.md", "# Gamma\n\n<!-- Area: Extra -->\n\nGamma library.\n")
+      val () = write (depsRoot ^ "/gamma/library.build", "requires alpha beta end\nexports (signature GAMMA)\ngamma.sml\n")
+      val () = write (depsRoot ^ "/gamma/gamma.sml", "(* Gamma sig. *)\nsignature GAMMA =\nsig\n  (* Value. *)\n  val g : int\nend\n")
+      val () = write (depsRoot ^ "/delta/README.md", "# Delta\n\n<!-- Area: Extra -->\n\nDelta library.\n")
+      val () = write (depsRoot ^ "/delta/library.build", "delta.sml\n")
+      val () = write (depsRoot ^ "/delta/delta.sml", "(* Delta sig. *)\nsignature DELTA =\nsig\n  (* Value. *)\n  val d : int\nend\n")
+      val depsArgs = ["bin/runedoc", "--lib", depsRoot, "--overview", depsOut,
+                      "--library-page", "basis", "basis",
+                      "--library-page", "alpha", "alpha",
+                      "--library-page", "beta", "beta",
+                      "--library-page", "gamma", "gamma",
+                      "--library-page", "delta", "delta"]
+      val depsCode = exec {cmd = depsArgs, dir = NONE, stdin = "", stdout = "", stderr = depsErr, timeout = 0}
+      val () =
+        if depsCode = 0 andalso size (read depsErr) = 0 then ()
+        else fail ("doc: overview-deps: runedoc failed: " ^ firstLine depsErr)
+      val depsMd = depsOut ^ "/depends.md"
+      val () =
+        if contains (depsOut ^ "/README.md", "[What depends on what](depends.md)\n\nIndex:")
+           andalso contains (depsMd, "[Libraries](README.md)")
+           andalso contains (depsMd, "7 requirements between the 5 libraries become 4 arrows")
+           andalso contains (depsMd, "a0[\"The Basis Library<br>(1)\"]")
+           andalso contains (depsMd, "a1[\"Core<br>(2)\"]")
+           andalso contains (depsMd, "a2[\"Extra<br>(2)\"]")
+           andalso contains (depsMd, "a1 -- 1 --> a0")
+           andalso contains (depsMd, "a2 -- 1 --> a1")
+           andalso contains (depsMd, "a2 -- 1 --> a0")
+           andalso contains (depsMd, "n1[\"alpha\"]")
+           andalso contains (depsMd, "n2[\"beta\"]")
+           andalso contains (depsMd, "n0([\"basis\"])")
+           andalso contains (depsMd, "n2 --> n1")
+           andalso contains (depsMd, "n1 -.-> n0")
+           andalso not (contains (depsMd, "n2 -.-> n0"))
+           andalso contains (depsMd, "n3[\"gamma\"]")
+           andalso contains (depsMd, "n4[\"delta\"]")
+           andalso contains (depsMd, "n3 -.-> n2")
+           andalso contains (depsMd, "n4 -.-> n0")
+           andalso not (contains (depsMd, "n3 -.-> n1"))
+           andalso not (contains (depsMd, "n3 -.-> n0"))
+        then ()
+        else fail ("doc: overview-deps: generated depends.md did not match expected areas, counts, or transitive reduction")
+      val depsCheck = exec {cmd = depsArgs @ ["--check"], dir = NONE, stdin = "", stdout = "", stderr = depsErr, timeout = 0}
+      val () =
+        if depsCheck = 0 andalso size (read depsErr) = 0 then ()
+        else fail ("doc: overview-deps: --check failed: " ^ firstLine depsErr)
       (* Modules (signatures, nested structures, aliases, functors), collisions,
          inline substructure members, constructors, and symbolic identifiers. *)
       val richRoot = docOut ^ "/overview-rich-lib"
@@ -835,7 +928,7 @@ struct
     ("lib-html-bomb-bound", "html", false, ["html"], "tests/runner/html-bomb-bound.sml"),
     ("lib-image-bomb-bound", "image", false, ["icc", "exif", "image", "png", "jpeg"], "tests/runner/image-bomb-bound.sml"),
     ("lib-pdf-bomb-bound", "pdf", false, ["unicode", "encoding", "digest", "compress", "pretty", "xml", "color", "geom2d", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "pdf"], "tests/runner/pdf-bomb-bound.sml"),
-    ("lib-plot-bomb-bound", "plot", false, ["unicode", "color", "geom2d", "geom3d", "math/float", "math/stats", "opentype", "image", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "plot"], "tests/runner/plot-bomb-bound.sml"),
+    ("lib-plot-bomb-bound", "plot", false, ["unicode", "color", "geom2d", "geom3d", "math/float", "math/stats", "opentype", "image", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "viz", "plot"], "tests/runner/plot-bomb-bound.sml"),
     ("lib-calendar-bomb-bound", "calendar", false, ["rational", "calendar"], "tests/runner/calendar-bomb-bound.sml"),
     ("lib-binary-bomb-bound", "binary", false, ["collections", "binary"], "tests/runner/binary-bomb-bound.sml"),
     ("lib-io-bomb-bound", "io", false, ["binary", "io"], "tests/runner/io-bomb-bound.sml"),
@@ -845,6 +938,7 @@ struct
     ("lib-relation-bomb-bound", "relation", false, ["collections", "sqlite", "csv", "relation"], "tests/runner/relation-bomb-bound.sml"),
     ("lib-cube-bomb-bound", "cube", false, ["collections", "unicode", "pretty", "digest", "json", "xml", "calendar", "math/float", "math/stats", "rational", "sqlite", "csv", "relation", "formula", "cube"], "tests/runner/cube-bomb-bound.sml"),
     ("lib-realinf-bomb-bound", "math/realinf", false, ["rational", "collections", "math/algebra", "math/realinf"], "tests/runner/realinf-bomb-bound.sml"),
+    ("lib-tensor-bomb-bound", "tensor", false, ["binary", "collections", "io", "zip", "json", "rational", "tensor", "tensor/io"], "tests/runner/tensor-bomb-bound.sml"),
     ("lib-yaml-bomb-bound", "yaml", false, ["yaml"], "tests/runner/yaml-bomb-bound.sml"),
     ("lib-yaml-stream-bound", "yaml", true, ["yaml"], "tests/runner/yaml-stream-bound.sml"),
     ("lib-toml-bomb-bound", "toml", false, ["toml"], "tests/runner/toml-bomb-bound.sml"),
@@ -880,7 +974,19 @@ struct
     ("lib-binfmt-bomb-bound", "binfmt", false, ["binary", "unicode", "digest", "compress", "pretty", "json", "binfmt"], "tests/runner/binfmt-bomb-bound.sml"),
     ("lib-lisp-bomb-bound", "language/lisp", false, ["collections", "binary", "sexpr", "language/lisp"], "tests/runner/lisp-bomb-bound.sml"),
     ("lib-simplex-bomb-bound", "simplex", false, ["collections", "rational", "simplex"], "tests/runner/simplex-bomb-bound.sml"),
-    ("lib-math-bomb-bound", "math", false, ["collections", "rational", "random", "color", "geom2d", "opentype", "image", "png", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "plot", "math/algebra", "math/float", "math/stats", "math/realinf", "math/nt", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun", "compat/pari", "compat/pari/plot"], "tests/runner/math-bomb-bound.sml")
+    ("lib-math-bomb-bound", "math", false, ["collections", "rational", "random", "color", "geom2d", "opentype", "image", "png", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "viz", "plot", "math/algebra", "math/float", "math/stats", "math/realinf", "math/nt", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun", "compat/pari", "compat/pari/plot"], "tests/runner/math-bomb-bound.sml"),
+    ("lib-graph-bomb-bound", "graph", false, ["collections", "random", "math/float", "simplex", "fd", "graph"], "tests/runner/graph-bomb-bound.sml"),
+    ("lib-dot-bomb-bound", "dot", false, ["collections", "unicode", "entities", "source", "pretty", "color", "graph", "dot"], "tests/runner/dot-bomb-bound.sml"),
+    ("lib-graphio-bomb-bound", "graphio", false, ["collections", "unicode", "source", "io", "xml", "json", "csv", "pretty", "graph", "graphio"], "tests/runner/graphio-bomb-bound.sml"),
+    ("lib-graphviz-bomb-bound", "graphviz", false, ["collections", "random", "color", "geom2d", "geom3d", "math/float", "font", "image", "draw", "viz", "graph", "graphviz"], "tests/runner/graphviz-bomb-bound.sml"),
+    ("lib-astro-bomb-bound", "astro", false, ["collections", "binary", "unicode", "io", "compress", "checksum", "pretty", "json", "xml", "calendar", "math/float", "random", "astro"], "tests/runner/astro-bomb-bound.sml"),
+    ("lib-bio-bomb-bound", "bio", false, ["binary", "collections", "unicode", "checksum", "digest", "compress", "io", "math/float", "math/stats", "random", "pretty", "json", "xml", "bio"], "tests/runner/bio-bomb-bound.sml"),
+    ("lib-chem-bomb-bound", "chem", false, ["collections", "binary", "io", "compress", "geom3d", "chem"], "tests/runner/chem-bomb-bound.sml"),
+    ("lib-gis-bomb-bound", "gis", false, ["gis"], "tests/runner/gis-bomb-bound.sml"),
+    ("lib-gis-io-bomb-bound", "gis/io", false, ["binary", "compress", "zip", "xml", "json", "gis", "gis/io"], "tests/runner/gis-io-bomb-bound.sml"),
+    ("lib-gis-raster-bomb-bound", "gis/raster", false, ["binary", "tiff", "gis", "gis/raster"], "tests/runner/gis-raster-bomb-bound.sml"),
+    ("lib-gis-sqlite-bomb-bound", "gis/sqlite", false, ["sqlite", "gis", "gis/sqlite"], "tests/runner/gis-sqlite-bomb-bound.sml"),
+    ("lib-gis-geoip-bomb-bound", "gis/geoip", false, ["binary", "net/addr", "gis", "gis/geoip"], "tests/runner/gis-geoip-bomb-bound.sml")
   ]
 
   fun runBound (key, lib, isStream, libs, src) =
@@ -2367,7 +2473,8 @@ struct
      library and those it uses, 2 to 45 s each to compile and run under that
      load. In two parts, sgml's, svg's and pdf's heaviest files fell in one,
      61 to 68 s *)
-  val examplesParts = [("svg", 3), ("pdf", 4), ("sgml", 3), ("finance", 2), ("font", 2)]
+  val examplesParts = [("svg", 3), ("pdf", 4), ("sgml", 3), ("finance", 2), ("font", 2), ("chem", 4), ("chem/draw", 2),
+                       ("gis", 2), ("gis/io", 2), ("gis/sqlite", 2), ("gis/raster", 2), ("gis/viz", 2), ("gis/network", 2)]
 
   (* what of the libraries it requires a library's examples use, which a
      header does not show a client: the client names them (docs/build.md, A
@@ -2403,7 +2510,7 @@ struct
     | "math/lfun" => ["rational", "math/algebra", "math/nt", "math/poly", "math/linalg", "math/realinf", "math/nf", "math/curve", "math/modform"]
     | "compat/pari" => ["rational", "random", "math/algebra", "math/realinf", "math/nt", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun"]
     | "compat/pari/plot" => ["collections", "color", "geom2d", "opentype", "font", "draw", "plot", "svg", "svg/draw", "png", "pdf/draw", "math/algebra", "math/realinf", "compat/pari"]
-    | "math/float" => ["collections"]
+    | "math/float" => ["collections", "tensor"]
     | "math/stats" => ["collections", "math/float"]
     | "css" => ["collections", "unicode", "pretty", "color", "source", "io"]
     | "svg" => ["collections", "unicode", "uri", "pretty", "compress", "xml", "xlink", "color", "geom2d", "css", "io"]
@@ -2417,9 +2524,16 @@ struct
     | "draw" => ["collections", "color", "geom2d", "geom3d", "opentype", "font", "image"]
     | "pdf" => ["binary", "collections", "unicode", "encoding", "digest", "compress", "xml", "color", "geom2d", "icc", "image", "jpeg", "tiff", "opentype", "pretty", "io"]
     | "calendar" => ["unicode", "rational", "binary", "collections", "io"]
-    | "plot" => ["collections", "random", "color", "geom2d", "geom3d", "math/float", "math/stats", "font", "image", "draw", "calendar"]
+    | "viz" => ["collections", "color", "geom2d", "font", "image", "draw"]
+    | "plot" => ["collections", "random", "color", "geom2d", "geom3d", "math/float", "math/stats", "font", "image", "draw", "viz", "calendar"]
+    | "graphviz" => ["collections", "random", "color", "geom2d", "geom3d", "math/float", "font", "image", "draw", "viz", "graph"]
     | "finance" => ["unicode", "random", "binary", "digest", "checksum", "collections", "math/float", "math/stats", "calendar"]
     | "logic" => ["collections", "binary", "unicode", "pretty", "digest", "rational", "bdd"]
+    | "graph" => ["collections", "random", "math/float", "simplex", "fd"]
+    | "dot" => ["collections", "unicode", "entities", "source", "pretty", "color", "graph"]
+    | "dot/viz" => ["collections", "dot", "graphviz", "graph", "draw", "font", "color", "geom2d", "viz"]
+    | "graphio" => ["collections", "unicode", "source", "io", "xml", "json", "csv", "pretty", "graph"]
+    | "graphio/viz" => ["collections", "graphio", "graphviz", "graph", "draw", "font", "color", "geom2d", "pretty"]
     | "jupyter" => ["zmtp", "json", "binary", "digest", "crypto", "unicode"]
     | "bdd" => ["collections"]
     | "fd" => ["collections"]
@@ -2452,7 +2566,13 @@ struct
     | "csv" => ["collections", "source", "io", "unicode"]
     | "relation" => ["collections", "pretty", "random", "json", "calendar", "rational", "sqlite", "csv"]
     | "cube" => ["collections", "unicode", "pretty", "checksum", "json", "xml", "calendar", "math/float", "math/stats", "rational", "sqlite", "csv", "relation"]
+    | "bio" => ["binary", "collections", "unicode", "checksum", "digest", "compress", "io", "math/float", "math/stats", "random", "pretty", "json", "xml"]
+    | "bio/viz" => ["collections", "color", "geom2d", "font", "draw", "svg", "viz", "plot", "bio"]
+    | "bio/graph" => ["collections", "graph", "bio"]
+    | "bio/rel" => ["collections", "relation", "bio"]
     | "math/realinf" => ["rational", "collections", "math/algebra"]
+    | "tensor" => ["binary", "collections", "rational", "random", "pretty", "io"]
+    | "tensor/io" => ["binary", "io", "zip", "json", "image", "audio", "relation", "math/realinf", "tensor"]
     | "yaml" => ["collections", "binary", "unicode", "encoding", "json", "pretty", "calendar", "source", "io"]
     | "toml" => ["collections", "unicode", "json", "pretty", "calendar", "source", "io"]
     | "ini" => ["collections", "unicode", "encoding", "pretty", "json", "source", "io"]
@@ -2500,11 +2620,23 @@ struct
     | "binfmt" => ["binary", "unicode", "digest", "compress", "pretty", "json"]
     | "net" => ["net/addr", "collections"]
     | "net/sim" => ["net/addr", "net", "random"]
+    | "gis" => ["binary", "collections", "unicode", "pretty", "geom2d", "math/float"]
+    | "gis/io" => ["gis", "binary", "collections", "unicode", "encoding", "compress", "checksum", "json", "xml", "zip", "calendar", "io"]
+    | "gis/sqlite" => ["gis", "binary", "collections", "unicode", "json", "sqlite"]
+    | "gis/raster" => ["gis", "binary", "collections", "unicode", "image", "tiff", "io"]
+    | "gis/viz" => ["gis", "collections", "random", "color", "geom2d", "font", "image", "draw", "viz"]
+    | "gis/geoip" => ["gis", "binary", "collections", "net/addr", "io"]
+    | "gis/network" => ["gis", "gis/io", "graph", "collections", "geom2d"]
     | "html" => ["collections", "unicode", "encoding", "entities", "pretty", "xml", "uri", "css", "source", "io"]
+    | "chem" => ["collections", "unicode", "binary", "checksum", "digest", "random", "rational", "math/float", "graph", "geom2d", "geom3d", "pretty", "source", "io", "compress", "json", "xml"]
+    | "chem/draw" => ["collections", "color", "geom2d", "geom3d", "font", "image", "draw", "svg", "svg/draw", "viz", "chem"]
     | "test/property" => ["random"]
     | "test/property/basis" => ["random", "test/property"]
     | "test/unit" => ["collections", "test/property"]
     | "test/runner" => ["collections", "json", "test/unit", "terminal", "io"]
+    | "astro" => ["binary", "collections", "unicode", "io", "compress", "checksum", "pretty", "json", "xml", "calendar", "math/float", "random"]
+    | "astro/plot" => ["collections", "color", "geom2d", "image", "font", "draw", "viz", "plot", "astro"]
+    | "astro/relation" => ["collections", "calendar", "relation", "astro"]
     | _ => []
   (* the libraries' tests that took over a minute of CPU under make check's
      load (2026-12-12) and are not in parts: nightly, and the campaign's
@@ -2534,7 +2666,7 @@ struct
         Test.describe (lib ^ "/@examples")
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
-  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "color", "geom2d", "geom3d", "math/float", "math/stats", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "plot", "finance", "logic", "sqlite", "csv", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "math/algebra", "math/nt", "math/realinf", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun", "compat/pari", "compat/pari/plot", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html"]
+  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "color", "geom2d", "geom3d", "math/float", "math/stats", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "graphviz", "finance", "logic", "graph", "dot", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "math/algebra", "math/nt", "math/realinf", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun", "compat/pari", "compat/pari/plot", "tensor", "tensor/io", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html", "astro", "astro/plot", "astro/relation", "bio", "bio/viz", "bio/graph", "bio/rel", "chem", "chem/draw", "gis", "gis/io", "gis/sqlite", "gis/raster", "gis/viz", "gis/geoip", "gis/network"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which

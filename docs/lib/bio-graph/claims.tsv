@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+BIO_GRAPH_DEBRUIJN	signature			required	declared	lib/bio/graph/bio_graph_debruijn_sig.sml
+BIO_GRAPH_GFA	signature			required	declared	lib/bio/graph/bio_graph_gfa_sig.sml
+BioGraphDebruijn	structure	BIO_GRAPH_DEBRUIJN		required	claimed	lib/bio/graph/bio_graph_debruijn.sml
+BioGraphGfa	structure	BIO_GRAPH_GFA		required	claimed	lib/bio/graph/bio_graph_gfa.sml

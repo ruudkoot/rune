@@ -21,8 +21,8 @@ sig
   (* Configured single 3D coordinate panel with orbit camera and hidden-surface mode. *)
   type plot3d
 
-  (* Composable single-panel or multi-panel figure layout. *)
-  type figure
+  (* Composable single-panel or multi-panel figure layout unified with `VizFigure.t`. *)
+  type figure = VizFigure.t
 
   (* Point marker glyph rendered on scatter, bubble, line, error-bar, and Q-Q layers. *)
   datatype marker =
@@ -1153,16 +1153,16 @@ sig
   val withYLim : real * real -> plot2d -> plot2d
 
   (* `withXScale sc p` sets the continuous horizontal axis scale of `p`. *)
-  val withXScale : PlotScale.continuous -> plot2d -> plot2d
+  val withXScale : VizScale.continuous -> plot2d -> plot2d
 
   (* `withYScale sc p` sets the continuous vertical axis scale of `p`. *)
-  val withYScale : PlotScale.continuous -> plot2d -> plot2d
+  val withYScale : VizScale.continuous -> plot2d -> plot2d
 
   (* `withXTicks ticksOpt p` overrides the horizontal axis ticks of `p` with `ticks` when `SOME ticks`, or restores automatic ticks when `NONE`. *)
-  val withXTicks : PlotScale.tick list option -> plot2d -> plot2d
+  val withXTicks : VizScale.tick list option -> plot2d -> plot2d
 
   (* `withYTicks ticksOpt p` overrides the vertical axis ticks of `p` with `ticks` when `SOME ticks`, or restores automatic ticks when `NONE`. *)
-  val withYTicks : PlotScale.tick list option -> plot2d -> plot2d
+  val withYTicks : VizScale.tick list option -> plot2d -> plot2d
 
   (* `withAspectEqual flag p` enforces equal data-unit aspect ratio along X and Y when `flag` is `true`. *)
   val withAspectEqual : bool -> plot2d -> plot2d
@@ -1208,6 +1208,12 @@ sig
 
   (* `withSizePt3d (w, h) p` sets the canvas size of 3D plot `p` in typographic points. *)
   val withSizePt3d : real * real -> plot3d -> plot3d
+
+  (* `toPanel p` wraps 2D plot `p` as a `VizFigure.panel` for heterogeneous multi-panel composition. *)
+  val toPanel : plot2d -> VizFigure.panel
+
+  (* `toPanel3d p` wraps 3D plot `p` as a `VizFigure.panel` for heterogeneous multi-panel composition. *)
+  val toPanel3d : plot3d -> VizFigure.panel
 
   (* `single p` lifts a single 2D plot into a `figure`. *)
   val single : plot2d -> figure
@@ -1291,8 +1297,8 @@ sig
   type panel2d_view = {
     panelId : int,
     screenRectPt : Geom2d.box,
-    xScale : PlotScale.continuous,
-    yScale : PlotScale.continuous,
+    xScale : VizScale.continuous,
+    yScale : VizScale.continuous,
     xLim : real * real,
     yLim : real * real,
     dataToScreen : real * real -> Geom2d.point,

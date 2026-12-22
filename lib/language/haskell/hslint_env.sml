@@ -685,7 +685,7 @@ struct
       val index = Vector.foldli (fn (i, d, m) => M.insert (m, T.idKey (tdeclId d), i)) M.empty ds
       fun succs i =
         List.mapPartial (fn q => M.find (index, T.idKey q)) (tdeclNames (Vector.sub (ds, i)))
-      val groups = Graph.sccs Int.compare (List.tabulate (n, fn i => i), succs)
+      val groups = DigraphOrder.sccs Int.compare (List.tabulate (n, fn i => i), succs)
       fun group members =
         let
           val vars = List.map (fn i => (i, K.fresh ())) members
@@ -903,7 +903,7 @@ struct
               case Vector.sub (syns, hd group) of
                 TSyn {span, ...} => refuse (span, "type synonyms defined by one another (dec.type.rec.mutual)")
               | _ => ())
-        (Graph.sccs Int.compare (List.tabulate (n, fn i => i), succs))
+        (DigraphOrder.sccs Int.compare (List.tabulate (n, fn i => i), succs))
     end
 
   (* ---- data types and newtypes: constructors and fields (4.2.1, 4.2.3) ---- *)

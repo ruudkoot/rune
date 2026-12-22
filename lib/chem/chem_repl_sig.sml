@@ -1,0 +1,56 @@
+(* Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`
+   hooks for `ChemMol.t`, `ChemReaction.reaction`, `ChemBio.structure_bio`,
+   `ChemCrystal.crystal`, and `ChemQuantum.qc_result` activated upon
+   `rune-repl --library chem` or `:load chem`.
+
+   Area: Science and engineering
+
+   See also: `CHEM_FORMAT`, `CHEM_MOL`, `CHEM_REACTION`, `CHEM_BIO`, `CHEM_CRYSTAL`, `CHEM_QUANTUM`, `Pretty`, `Compiler` *)
+signature CHEM_REPL =
+sig
+  (* Maximum atoms or crystal sites displayed in REPL pretty output (default `24`). *)
+  val maxAtoms : int ref
+
+  (* When `true`, render 7-bit ASCII formatting instead of UTF-8 symbols (default `false`). *)
+  val ascii : bool ref
+
+  (* When `true`, display molecular formulas and molecular weights in REPL molecule summaries (default `true`). *)
+  val showFormula : bool ref
+
+  (* When `true`, display molecule metadata properties and descriptor summaries in REPL molecule output (default `true`). *)
+  val showProperties : bool ref
+
+  (* `prettyMol mol` formats `mol` as a `unit Pretty.doc` using the current REPL display refs.
+
+     Example: `String.isSubstring "C2H6O" (Pretty.render 80 (prettyMol (ChemSmiles.parse "CCO")))` *)
+  val prettyMol : ChemMol.t -> unit Pretty.doc
+
+  (* `prettyReaction rxn` formats `rxn` as a `unit Pretty.doc` using `!ascii` and `!maxAtoms`.
+
+     Example: `String.isSubstring "Reaction" (Pretty.render 80 (prettyReaction (ChemReaction.parseSmirks "C.O>>CO")))` *)
+  val prettyReaction : ChemReaction.reaction -> unit Pretty.doc
+
+  (* `prettyBio st` formats macromolecular structure `st` as a `unit Pretty.doc`.
+
+     Example: `String.isSubstring "Structure" (Pretty.render 80 (prettyBio (ChemBio.parsePdb "HEADER    DEMO\nEND\n")))` *)
+  val prettyBio : ChemBio.structure_bio -> unit Pretty.doc
+
+  (* `prettyCrystal cryst` formats periodic crystal `cryst` as a `unit Pretty.doc` using `!ascii` and `!maxAtoms`.
+
+     Example: `String.isSubstring "Crystal" (Pretty.render 80 (prettyCrystal (ChemCrystal.parsePoscar "Cu\n1.0\n3.6 0 0\n0 3.6 0\n0 0 3.6\nCu\n1\nDirect\n0 0 0\n")))` *)
+  val prettyCrystal : ChemCrystal.crystal -> unit Pretty.doc
+
+  (* `prettyQc qc` formats quantum chemistry summary `qc` as a `unit Pretty.doc` using `!ascii`.
+
+     Example: `String.isSubstring "ORCA" (Pretty.render 80 (prettyQc (ChemQuantum.parseOrcaLog "O   R   C   A\nFINAL SINGLE POINT ENERGY     -1.0\nORCA TERMINATED NORMALLY\n")))` *)
+  val prettyQc : ChemQuantum.qc_result -> unit Pretty.doc
+
+  (* `installPrinters ()` registers `Compiler.addPrettyPrinter` hooks for chemistry types.
+
+     Installs printers for `ChemMol.t`, `ChemReaction.reaction`, `ChemBio.structure_bio`,
+     `ChemCrystal.crystal`, and `ChemQuantum.qc_result`.
+     In batch programs compiled by `rune` without a REPL, this is a zero-cost no-op.
+
+     Example: `(installPrinters (); true)` *)
+  val installPrinters : unit -> unit
+end

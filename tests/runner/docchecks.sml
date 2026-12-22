@@ -358,8 +358,15 @@ struct
 
   fun svgFilesIn dir = sort (List.filter (String.isSuffix ".svg") (entries dir))
 
-  fun verifyLibraryFigures {cacheDir : string, workDir : string, libName : string, committedDir : string} : int =
+  fun verifyLibraryFigures {cacheDir : string, workDir : string, committedRel : string, committedDir : string} : int =
     let
+      val libName =
+        case committedRel of
+          "gis-viz" => "gis/viz"
+        | s => s
+      fun docDirOf dep =
+        if isDir (fromRoot ("docs/lib/" ^ dep)) then dep
+        else String.translate (fn #"/" => "-" | c => str c) dep
       val progDir = workDir ^ "/prog"
       val outDir = workDir ^ "/out"
       val siteDir = workDir ^ "/site"
@@ -367,9 +374,9 @@ struct
       val smlFile = progDir ^ "/render.sml"
       val buildFile = progDir ^ "/render.build"
       val rbcFile = progDir ^ "/render.rbc"
-      val depth = length (String.fields (fn c => c = #"/") libName)
+      val depth = length (String.fields (fn c => c = #"/") committedRel)
       val up = String.concat (List.tabulate (depth, fn _ => "../"))
-      val depFlags = List.concat (List.map (fn dep => ["--library-docs", dep, up ^ dep]) (libraryRequires libName))
+      val depFlags = List.concat (List.map (fn dep => ["--library-docs", dep, up ^ docDirOf dep]) (libraryRequires libName))
       val docFlags =
         if libName = "basis" then
           ["--lib", "lib", "--library", "basis", "--tests", "tests/basis",
@@ -389,14 +396,14 @@ struct
       val () = execute workDir "site"
         ([fromRoot "bin/runedoc"] @ docFlags @ ["--artifacts-dir", outDir])
       val () = require (same (siteDir ^ "/artifacts.tsv", committedDir ^ "/artifacts.tsv"),
-                        "artifacts.tsv differs from committed docs/lib/" ^ libName ^ "/artifacts.tsv")
+                        "artifacts.tsv differs from committed docs/lib/" ^ committedRel ^ "/artifacts.tsv")
       val renderedSvgs = svgFilesIn (siteDir ^ "/fig")
       val committedSvgs = svgFilesIn (committedDir ^ "/fig")
       val () = require (renderedSvgs = committedSvgs,
-                        "SVG file list mismatch for docs/lib/" ^ libName ^ "/fig")
+                        "SVG file list mismatch for docs/lib/" ^ committedRel ^ "/fig")
       val () = List.app (fn f =>
         require (same (siteDir ^ "/fig/" ^ f, committedDir ^ "/fig/" ^ f),
-                 "rendered SVG differs byte-for-byte from docs/lib/" ^ libName ^ "/fig/" ^ f))
+                 "rendered SVG differs byte-for-byte from docs/lib/" ^ committedRel ^ "/fig/" ^ f))
         committedSvgs
     in
       length committedSvgs
@@ -460,7 +467,7 @@ struct
             val safeName = String.translate (fn #"/" => "_" | c => str c) name
             val workDir = baseDir ^ "/lib-" ^ safeName
           in
-            (name, verifyLibraryFigures {cacheDir = cacheDir, workDir = workDir, libName = name, committedDir = dir})
+            (name, verifyLibraryFigures {cacheDir = cacheDir, workDir = workDir, committedRel = name, committedDir = dir})
           end)
           manifests
       val fixtureCount = verifyTestFiguresFixture (baseDir, cacheDir)
@@ -535,6 +542,6 @@ struct
       ["check", "docs", "docs-consistency", "component:doc", "component:basis"]
   val figuresTree = List.foldl (fn (tag, tree) => Test.tag tag tree)
       (Test.describe "docs" [job ("figures", ["docs-figures"], [])])
-      ["check", "docs", "docs-consistency", "component:doc", "component:plot", "component:draw", "component:svg", "component:font"]
+      ["check", "docs", "docs-consistency", "component:doc", "component:viz", "component:plot", "component:graphviz", "component:draw", "component:svg", "component:font", "component:gis", "component:gis/viz"]
   val tree = Test.describe "" [documentationTree, figuresTree]
 end

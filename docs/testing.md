@@ -29,8 +29,10 @@ A test written in Standard ML is a suite on `lib/test/unit`
 `SUMMARY` line, and fails when a test failed. `--list` lists the tests
 without running them, `--filter` selects (`lib/* & !tag:slow`), `--after`
 goes on after a test, and `--events FILE` writes a JSON line as each test
-starts and ends. The library builds on every host compiler, so the same
-suite runs in `make test-lib` and `make test-lib-hosts`. The Rune-only solver
+starts and ends. The library builds on every host compiler today, so the same
+suite runs in `make test-lib` and `make test-lib-hosts`, though only Rune
+has to build it: nothing but the compiler and the libraries it needs has
+to build with another compiler (the owner's rule, 2026-12-20; *Hosts*). The Rune-only solver
 libraries `lib/rational`, `lib/bdd`, `lib/simplex`, and `lib/fd` (alongside
 `lib/language/prolog`) are the exception ([plans/language/prolog.md](plans/language/prolog.md),
 D17): their `lib/test/unit` and `lib/test/property` suites under
@@ -889,6 +891,16 @@ suite*: it requires the system and is tagged `host:NAME` for it, and
 `runner/check-requirements` fails a test of `check` that needs a host, and
 a test outside the hosts' suites that has a host's build made.
 
+Which hosts must pass (the owner's rule, 2026-12-20): MLton and Poly/ML
+must build the compiler and the libraries it needs, and their suites run
+at a campaign's close (`make check-hosts HOSTS='mlton polyml'`). SML/NJ's
+and MLKit's suites, and `cross/*`, which needs all six hosts, run each
+night while their builds work; a build of theirs that breaks is dropped,
+not worked around, until a newer release brings it back. What a host's
+suite runs of anything else (`lib-hosts/*` of a library the compiler does
+not need, the FFI model's host builds) is informational: a failure there is
+a `HOST-BUG` deviation, never a change to the library.
+
 `make check-hosts` runs them, with `--strict`, so that a missing host is an
 error and not a skip: by default (or `HOSTS=all`) every host's test, the
 level nightly less the campaign and `measure` (`--level nightly
@@ -921,7 +933,8 @@ both its configurations at `-j 4`, made the same records in 546 s as in
 collect, 788 s. They run each night in CI (`.github/workflows/nightly.yml`:
 a job for each host, which installs it and the release with `make hosts
 HOSTS="rune NAME"`, one for `cross/*`, with every host, and one for the
-outside oracles, with their packages) and at a campaign's close. The suites (tests of the level
+outside oracles, with their packages) and, MLton's and Poly/ML's, at a
+campaign's close. The suites (tests of the level
 nightly, 2026-12-13):
 
 | Suite | Tests | What |

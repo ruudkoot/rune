@@ -2,128 +2,82 @@
 
 [Public Key Infrastructure](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 191 requirements between the 38 files become 56 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 191 requirements across 38 files become 19 nodes and 29 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Cryptography and digests<br>(38)"]
+  a0["Cryptography and digests<br>(19)"]
 ```
 
 ## Cryptography and digests
 
 ```mermaid
 flowchart TD
-  n0(["PKI_CONFIG"])
-  n1["PkiConfig"]
-  n2(["PKI_OID"])
-  n3["PkiOid"]
-  n4(["PKI_NAME"])
-  n5["PkiName"]
-  n6(["PKI_ALG"])
-  n7["PkiAlg"]
-  n8(["PKI_KEY"])
-  n9["PkiKey"]
-  n10(["X509_EXT"])
-  n11["X509Ext"]
-  n12(["X509"])
-  n13(["X509"])
-  n14(["X509_CSR"])
-  n15["X509Csr"]
-  n16(["PKI_HOST"])
-  n17["PkiHost"]
-  n18(["PKI_TRUST_STORE"])
-  n19["PkiTrustStore"]
-  n20(["X509_CRL"])
-  n21["X509Crl"]
-  n22(["X509_OCSP"])
-  n23["X509Ocsp"]
-  n24(["PKI_CT"])
-  n25["PkiCt"]
-  n26(["PKI_VERIFY"])
-  n27["PkiVerify"]
-  n28(["X509_BUILDER"])
-  n29["X509Builder"]
-  n30(["PKI_PKCS12"])
-  n31["PkiPkcs12"]
-  n32(["PKI_CMS"])
-  n33["PkiCms"]
-  n34(["PKI_TSA"])
-  n35["PkiTsa"]
-  n36(["PKI"])
-  n37["Pki"]
-  n1 --> n0
-  n3 --> n2
-  n5 --> n4
-  n5 --> n1
-  n5 --> n3
-  n6 --> n1
-  n7 --> n6
-  n7 --> n3
-  n8 --> n7
-  n9 --> n8
+  n0["PkiConfig : PKI_CONFIG"]
+  n1["PkiOid : PKI_OID"]
+  n2["PkiName : PKI_NAME"]
+  n3["PkiAlg : PKI_ALG"]
+  n4["PkiKey : PKI_KEY"]
+  n5["X509Ext : X509_EXT"]
+  n6["X509"]
+  n7["X509Csr : X509_CSR"]
+  n8["PkiHost : PKI_HOST"]
+  n9["PkiTrustStore : PKI_TRUST_STORE"]
+  n10["X509Crl : X509_CRL"]
+  n11["X509Ocsp : X509_OCSP"]
+  n12["PkiCt : PKI_CT"]
+  n13["PkiVerify : PKI_VERIFY"]
+  n14["X509Builder : X509_BUILDER"]
+  n15["PkiPkcs12 : PKI_PKCS12"]
+  n16["PkiCms : PKI_CMS"]
+  n17["PkiTsa : PKI_TSA"]
+  n18["Pki : PKI"]
+  n2 --> n0
+  n2 --> n1
+  n3 --> n0
+  n3 --> n1
+  n4 --> n3
+  n5 --> n2
+  n6 --> n4
+  n6 --> n5
+  n7 --> n4
+  n7 --> n5
+  n8 --> n6
+  n9 --> n6
+  n10 --> n4
   n10 --> n5
+  n11 --> n6
   n11 --> n10
-  n12 --> n9
-  n12 --> n11
+  n12 --> n6
+  n13 --> n12
+  n13 --> n8
   n13 --> n9
   n13 --> n11
-  n14 --> n9
-  n14 --> n11
-  n15 --> n14
-  n16 --> n13
-  n16 --> n12
+  n14 --> n6
+  n14 --> n7
+  n15 --> n6
+  n16 --> n6
   n17 --> n16
+  n18 --> n15
   n18 --> n13
-  n18 --> n12
-  n19 --> n18
-  n20 --> n9
-  n20 --> n11
-  n21 --> n20
-  n22 --> n13
-  n22 --> n12
-  n22 --> n21
-  n23 --> n22
-  n24 --> n13
-  n24 --> n12
-  n25 --> n24
-  n26 --> n25
-  n26 --> n17
-  n26 --> n19
-  n26 --> n23
-  n27 --> n26
-  n28 --> n13
-  n28 --> n12
-  n28 --> n15
-  n29 --> n28
-  n30 --> n13
-  n30 --> n12
-  n31 --> n30
-  n32 --> n13
-  n32 --> n12
-  n33 --> n32
-  n34 --> n33
-  n35 --> n34
-  n36 --> n27
-  n36 --> n15
-  n37 --> n36
-  n37 --> n31
+  n18 --> n7
 ```
 
 ---

@@ -1,0 +1,46 @@
+(* N-dimensional strided unboxed and exact/boxed tensors, NumPy Array API core,
+   Einsum contraction optimizer, pure-SML BLAS Levels 1-3 and full LAPACK with
+   pluggable backend hooks, exact field and IntInf HNF/SNF linear algebra,
+   NumPy .npy v1-v3 codec, and REPL pretty-printing (docs/plans/lib/tensor.md). *)
+requires binary collections rational random pretty io end
+exports (signature TENSOR_ERROR, structure TensorError,
+         signature TENSOR_DTYPE, structure TensorDtype,
+         signature TENSOR, structure Tensor,
+         signature DYN_TENSOR, structure DynTensor,
+         signature BLAS, structure Blas,
+         signature EINSUM, structure Einsum,
+         signature LAPACK, structure Lapack,
+         signature EXACT_LIN_ALG, structure ExactLinAlg,
+         signature TENSOR_NPY, structure TensorNpy,
+         signature TENSOR_PRETTY, structure TensorPretty,
+         signature TENSOR_REPL, structure TensorRepl)
+annotate "demand" in
+  tensor_error_sig.sml
+  tensor_error.sml
+  tensor_float16.sml
+  tensor_dtype_sig.sml
+  tensor_dtype.sml
+  tensor_storage.sml
+  tensor_sig.sml
+  tensor.sml
+  dyn_tensor_sig.sml
+  dyn_tensor.sml
+  blas_sig.sml
+  blas.sml
+  einsum_sig.sml
+  einsum.sml
+  lapack_core.sml
+  lapack_spectral.sml
+  lapack_qz.sml
+  lapack_func.sml
+  lapack_sig.sml
+  lapack.sml
+  exact_linalg_sig.sml
+  exact_linalg.sml
+  tensor_npy_sig.sml
+  tensor_npy.sml
+  tensor_pretty_sig.sml
+  tensor_pretty.sml
+  tensor_repl_sig.sml
+  tensor_repl.sml
+end

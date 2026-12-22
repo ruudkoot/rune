@@ -1,0 +1,11 @@
+digraph BinaryTree {
+  node [shape=circle];
+  r -> a;
+  r -> b;
+  a -> c;
+  a -> d;
+  b -> e;
+  b -> f;
+  e -> g;
+  e -> h;
+}

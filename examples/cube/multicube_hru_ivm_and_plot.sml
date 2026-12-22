@@ -170,6 +170,11 @@ struct
             Draw.Mask {mode = mode, mask = walk mask, child = walk child}
         | Draw.Opacity (a, c) => Draw.Opacity (a, walk c)
         | Draw.Blend (bm, c) => Draw.Blend (bm, walk c)
+        | Draw.DropShadow {dxPt, dyPt, blurRadiusPt, color, child} =>
+            Draw.DropShadow {
+              dxPt = dxPt, dyPt = dyPt, blurRadiusPt = blurRadiusPt,
+              color = color, child = walk child
+            }
         | leaf => leaf
     in
       {

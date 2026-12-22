@@ -584,7 +584,7 @@ struct
 
   fun renderDoc (d : string Pretty.doc) : string =
     let
-      val w = ReplFront.width ()
+      val w = ReplFront.width 80
       val stack : string list ref = ref []
     in
       if ReplFront.isBasic () then Pretty.render w d

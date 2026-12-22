@@ -589,12 +589,12 @@ struct
              end)
           (if library then [] else roots)
 
-      (* Strongly connected groups via Graph.sccs, dependencies first *)
+      (* Strongly connected groups via DigraphOrder.sccs, dependencies first *)
       val orderRev = List.rev (!order)
       val posMap = #2 (List.foldl (fn (id, (i, m)) => (i + 1, M.insert (m, id, i))) (0, M.empty) orderRev)
       fun rank id = case M.find (posMap, id) of SOME i => i | NONE => ~1
       fun cmpId (a, b) = case Int.compare (rank a, rank b) of EQUAL => String.compare (a, b) | r => r
-      val sccIds = Graph.sccs cmpId (orderRev, fn v => #imports (valOf (M.find (!founds, v))))
+      val sccIds = DigraphOrder.sccs cmpId (orderRev, fn v => #imports (valOf (M.find (!founds, v))))
       val groups = List.map (List.map (fn id => valOf (M.find (!founds, id)))) sccIds
       (* the library's groups first, in their own order, then the program's *)
       val (ofLibrary, ofProgram) = List.partition (fn g => List.all #library g) groups

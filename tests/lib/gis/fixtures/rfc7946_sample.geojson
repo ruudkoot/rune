@@ -1,0 +1,20 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "city-1",
+      "properties": {"name": "Amsterdam", "pop": 900000},
+      "geometry": {"type": "Point", "coordinates": [4.9041, 52.3676]}
+    },
+    {
+      "type": "Feature",
+      "id": "zone-1",
+      "properties": {"name": "Centrum"},
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[[4.88, 52.36], [4.92, 52.36], [4.92, 52.38], [4.88, 52.38], [4.88, 52.36]]]
+      }
+    }
+  ]
+}

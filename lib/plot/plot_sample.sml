@@ -42,11 +42,11 @@ struct
   val rangeProbs : real vector = Vector.fromList [0.0, 0.05, 0.25, 0.75, 0.95, 1.0]
 
   (* Robust auto Y-range estimation that resists pole explosions like tan(x), 1/x. *)
-  fun estimateFunYRange (xScale : PlotScale.continuous, xMin : real, xMax : real,
+  fun estimateFunYRange (xScale : VizScale.continuous, xMin : real, xMax : real,
                          f : real -> real) : (real * real) option =
     let
-      val uMin = PlotScale.forward xScale xMin
-      val uMax = PlotScale.forward xScale xMax
+      val uMin = VizScale.forward xScale xMin
+      val uMax = VizScale.forward xScale xMax
     in
       if not (Real.isFinite uMin) orelse not (Real.isFinite uMax) then NONE
       else
@@ -62,7 +62,7 @@ struct
                   else if i = n then 1.0
                   else (Real.fromInt i - 0.35 + 0.70 * u) / Real.fromInt n
                 val ux = uMin + frac * (uMax - uMin)
-                val x = PlotScale.inverse xScale ux
+                val x = VizScale.inverse xScale ux
                 val y = safeEval1 f x
               in
                 if Real.isFinite y then collect (i + 1, st', y :: acc)
@@ -135,8 +135,8 @@ struct
 
   (* Adaptive 1D sampler returning split polylines in data space `(x, y)`. *)
   fun sampleFun2d {
-        xScale : PlotScale.continuous,
-        yScale : PlotScale.continuous,
+        xScale : VizScale.continuous,
+        yScale : VizScale.continuous,
         xMin : real,
         xMax : real,
         yMin : real,
@@ -146,10 +146,10 @@ struct
         f : real -> real
       } : (real * real) list list =
     let
-      val sx0 = PlotScale.forward xScale xMin
-      val sx1 = PlotScale.forward xScale xMax
-      val sy0 = PlotScale.forward yScale yMin
-      val sy1 = PlotScale.forward yScale yMax
+      val sx0 = VizScale.forward xScale xMin
+      val sx1 = VizScale.forward xScale xMax
+      val sy0 = VizScale.forward yScale yMin
+      val sy1 = VizScale.forward yScale yMax
     in
       if not (Real.isFinite sx0) orelse not (Real.isFinite sx1)
          orelse not (Real.isFinite sy0) orelse not (Real.isFinite sy1)
@@ -164,9 +164,9 @@ struct
 
           fun evalAtU (ux : real) : sample_pt =
             let
-              val x = PlotScale.inverse xScale ux
+              val x = VizScale.inverse xScale ux
               val y = safeEval1 f x
-              val uy = PlotScale.forward yScale y
+              val uy = VizScale.forward yScale y
             in
               if Real.isFinite x andalso Real.isFinite y andalso Real.isFinite uy then
                 let
@@ -363,7 +363,7 @@ struct
                       val ux = sx0 + ((#u a + t * (#u b - #u a)) / wPt) * xSpanU
                       val uy = sy0 + (1.0 - (va + t * dv) / hPt) * ySpanU
                     in
-                      (PlotScale.inverse xScale ux, PlotScale.inverse yScale uy)
+                      (VizScale.inverse xScale ux, VizScale.inverse yScale uy)
                     end
                   val t0 =
                     if va < vLo then (vLo - va) / dv

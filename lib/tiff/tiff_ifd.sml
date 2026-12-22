@@ -1374,7 +1374,17 @@ struct
         {tag = tag, fieldType = 16, count = n, bytes = Word8Array.vector arr}
       end
     else
-      makeLongTag (order, tag, List.map IntInf.toInt vals)
+      let
+        val n = List.length vals
+        val arr = Word8Array.array (n * 4, 0w0)
+        fun go (_, []) = ()
+          | go (k, x :: xs) =
+              (writeU32w (order, arr, k * 4, Word32.fromLargeInt x);
+               go (k + 1, xs))
+      in
+        go (0, vals);
+        {tag = tag, fieldType = 4, count = n, bytes = Word8Array.vector arr}
+      end
 
   fun makeIfdPtrInfTag (order : byte_order, bigTiff : bool, tag : int, off : IntInf.int) : raw_tag =
     if bigTiff then
@@ -1384,7 +1394,34 @@ struct
         {tag = tag, fieldType = 18, count = 1, bytes = Word8Array.vector arr}
       end
     else
-      makeLongTag (order, tag, [IntInf.toInt off])
+      let val arr = Word8Array.array (4, 0w0)
+      in
+        writeU32w (order, arr, 0, Word32.fromLargeInt off);
+        {tag = tag, fieldType = 4, count = 1, bytes = Word8Array.vector arr}
+      end
+
+  fun locateIfdTagPayloads (bigTiff : bool, baseOff : IntInf.int, sorted : raw_tag list)
+      : (int * IntInf.int) list =
+    let
+      val n = List.length sorted
+      val (entriesStart, entrySize, inlineCap, valOffDelta, dataStart) =
+        if bigTiff then (8, 20, 8, 12, 16 + n * 20)
+        else (2, 12, 4, 8, 6 + n * 12)
+      fun walk ([], _, _, acc) = List.rev acc
+        | walk (({tag, bytes, ...} : raw_tag) :: rest, eOff, cursor, acc) =
+            let
+              val bl = Word8Vector.length bytes
+            in
+              if bl <= inlineCap then
+                walk (rest, eOff + entrySize, cursor,
+                      (tag, baseOff + IntInf.fromInt (eOff + valOffDelta)) :: acc)
+              else
+                walk (rest, eOff + entrySize, cursor + align2 bl,
+                      (tag, baseOff + IntInf.fromInt cursor) :: acc)
+            end
+    in
+      walk (sorted, entriesStart, dataStart, [])
+    end
 
   fun writeStandaloneIfdBlockInf (order : byte_order, bigTiff : bool,
                                   baseOff : IntInf.int, tags : raw_tag list,

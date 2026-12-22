@@ -1,0 +1,11 @@
+# Official bit-exact Google S2CellId tokens across faces 0..5 and levels 0..30.
+# name	kind	arg1	arg2	expectedToken	expectedFace	expectedLevel
+face0	token	1	0	1	0	0
+face1	token	3	0	3	1	0
+face2	token	5	0	5	2	0
+face3	token	7	0	7	3	0
+face4	token	9	0	9	4	0
+face5	token	b	0	b	5	0
+face0_ij0	faceij	0	0,0	0000000000000001	0	30
+eq_origin_lvl1	lonlat_lvl1	0.0	0.0	14	0	1
+sf_leaf	lonlat_leaf	-122.4194	37.7749	8085809e8e8d8c61	4	30

@@ -1,0 +1,2 @@
+libraries color geom2d geom3d image png font draw svg chem chem/draw end
+files conformer_etkdg_uff_mmff94.sml end

@@ -265,6 +265,292 @@ struct
           end))
     end
 
+  (* Law 7: segmentIntersections (Bentley-Ottmann sweep) matches O(n^2) brute-force oracle 100%,
+     including vertical/horizontal, collinear overlaps, and shared vertices on an integer grid. *)
+  fun lawSegmentIntersectionsVsOracle () =
+    let
+      val genGridPt =
+        Gen.map2 (fn (ix, iy) => Geom2d.pt (Real.fromInt ix, Real.fromInt iy))
+          (Gen.intRange (~4, 4), Gen.intRange (~4, 4))
+      val genSegVec =
+        Gen.map Vector.fromList (Gen.listOf (Gen.intRange (0, 12)) (Gen.pair (genGridPt, genGridPt)))
+      fun showPair (a, b) =
+        "nA=" ^ Int.toString (Vector.length a) ^ " nB=" ^ Int.toString (Vector.length b)
+
+      fun bruteOracle (segsA : Geom2dMesh.segment vector, segsB : Geom2dMesh.segment vector) =
+        let
+          fun sameP (a : Geom2d.point, b : Geom2d.point) = Real.== (#x a, #x b) andalso Real.== (#y a, #y b)
+          fun onSeg (p, a, b) =
+            if sameP (p, a) orelse sameP (p, b) then true
+            else #x p >= Real.min (#x a, #x b) andalso #x p <= Real.max (#x a, #x b)
+                 andalso #y p >= Real.min (#y a, #y b) andalso #y p <= Real.max (#y a, #y b)
+                 andalso Real.== (Geom2dMesh.orient2d (a, b, p), 0.0)
+          fun lexCmp (a : Geom2d.point, b : Geom2d.point) =
+            case Real.compare (#x a, #x b) of EQUAL => Real.compare (#y a, #y b) | o1 => o1
+          fun pair (ia, (a0, a1), ib, (b0, b1)) =
+            if Real.max (#x a0, #x a1) < Real.min (#x b0, #x b1)
+               orelse Real.max (#x b0, #x b1) < Real.min (#x a0, #x a1)
+               orelse Real.max (#y a0, #y a1) < Real.min (#y b0, #y b1)
+               orelse Real.max (#y b0, #y b1) < Real.min (#y a0, #y a1) then []
+            else if sameP (a0, a1) andalso sameP (b0, b1) then
+              if sameP (a0, b0) then [{point = a0, segA = ia, segB = ib, proper = false}] else []
+            else if sameP (a0, a1) then
+              if onSeg (a0, b0, b1) then [{point = a0, segA = ia, segB = ib, proper = false}] else []
+            else if sameP (b0, b1) then
+              if onSeg (b0, a0, a1) then [{point = b0, segA = ia, segB = ib, proper = false}] else []
+            else
+              let
+                val o1 = Geom2dMesh.orient2d (a0, a1, b0)
+                val o2 = Geom2dMesh.orient2d (a0, a1, b1)
+                val o3 = Geom2dMesh.orient2d (b0, b1, a0)
+                val o4 = Geom2dMesh.orient2d (b0, b1, a1)
+              in
+                if ((o1 > 0.0 andalso o2 < 0.0) orelse (o1 < 0.0 andalso o2 > 0.0))
+                   andalso ((o3 > 0.0 andalso o4 < 0.0) orelse (o3 < 0.0 andalso o4 > 0.0)) then
+                  let
+                    val dxA = #x a1 - #x a0
+                    val dyA = #y a1 - #y a0
+                    val dxB = #x b1 - #x b0
+                    val dyB = #y b1 - #y b0
+                    val t = ((#x b0 - #x a0) * dyB - (#y b0 - #y a0) * dxB) / (dxA * dyB - dyA * dxB)
+                    val px = Real.max (Real.max (Real.min (#x a0, #x a1), Real.min (#x b0, #x b1)),
+                               Real.min (Real.min (Real.max (#x a0, #x a1), Real.max (#x b0, #x b1)), #x a0 + t * dxA))
+                    val py = Real.max (Real.max (Real.min (#y a0, #y a1), Real.min (#y b0, #y b1)),
+                               Real.min (Real.min (Real.max (#y a0, #y a1), Real.max (#y b0, #y b1)), #y a0 + t * dyA))
+                  in
+                    [{point = Geom2d.pt (px, py), segA = ia, segB = ib, proper = true}]
+                  end
+                else if Real.== (o1, 0.0) andalso Real.== (o2, 0.0)
+                        andalso Real.== (o3, 0.0) andalso Real.== (o4, 0.0) then
+                  let
+                    val (al, ar) = if lexCmp (a0, a1) <> GREATER then (a0, a1) else (a1, a0)
+                    val (bl, br) = if lexCmp (b0, b1) <> GREATER then (b0, b1) else (b1, b0)
+                    val lo = if lexCmp (al, bl) = GREATER then al else bl
+                    val hi = if lexCmp (ar, br) = LESS then ar else br
+                  in
+                    case lexCmp (lo, hi) of
+                      GREATER => []
+                    | EQUAL => [{point = lo, segA = ia, segB = ib, proper = false}]
+                    | LESS => [
+                        {point = lo, segA = ia, segB = ib, proper = false},
+                        {point = hi, segA = ia, segB = ib, proper = false}
+                      ]
+                  end
+                else
+                  let
+                    fun addT (cond, p, acc) =
+                      if cond andalso not (List.exists (fn q => sameP (p, q)) acc) then p :: acc else acc
+                    val pts =
+                      addT (Real.== (o4, 0.0) andalso onSeg (a1, b0, b1), a1,
+                        addT (Real.== (o3, 0.0) andalso onSeg (a0, b0, b1), a0,
+                          addT (Real.== (o2, 0.0) andalso onSeg (b1, a0, a1), b1,
+                            addT (Real.== (o1, 0.0) andalso onSeg (b0, a0, a1), b0, []))))
+                  in
+                    List.map (fn p => {point = p, segA = ia, segB = ib, proper = false}) pts
+                  end
+              end
+          val acc = ref ([] : Geom2dMesh.seg_intersection list)
+          val () = Vector.appi (fn (ia, sa) =>
+            Vector.appi (fn (ib, sb) =>
+              acc := pair (ia, sa, ib, sb) @ !acc) segsB) segsA
+          fun cmp (x : Geom2dMesh.seg_intersection, y : Geom2dMesh.seg_intersection) =
+            case Int.compare (#segA x, #segA y) of
+              EQUAL => (case Int.compare (#segB x, #segB y) of
+                          EQUAL => lexCmp (#point x, #point y)
+                        | o2 => o2)
+            | o1 => o1
+          fun sort [] = []
+            | sort [x] = [x]
+            | sort xs =
+                let
+                  val n = List.length xs
+                  val l = sort (List.take (xs, n div 2))
+                  val r = sort (List.drop (xs, n div 2))
+                  fun m ([], b) = b | m (a, []) = a
+                    | m (a :: as', b :: bs) = if cmp (a, b) = GREATER then b :: m (a :: as', bs) else a :: m (as', b :: bs)
+                in
+                  m (l, r)
+                end
+        in
+          sort (!acc)
+        end
+    in
+      runProp ("segment-intersections-vs-brute-oracle", 0w707, 250,
+        Prop.forAllGen (Gen.pair (genSegVec, genSegVec), showPair) (fn (a, b) =>
+          let
+            val got = Geom2dMesh.segmentIntersections (a, b)
+            val exp = bruteOracle (a, b)
+            val ok =
+              List.length got = List.length exp
+              andalso ListPair.all (fn (x, y) =>
+                #segA x = #segA y andalso #segB x = #segB y andalso #proper x = #proper y
+                andalso approxPt (1.0e~12, #point x, #point y)) (got, exp)
+          in
+            Prop.holds ok
+          end))
+    end
+
+  (* Law 8: Planar polygon booleans satisfy area identities, commutativity, and valid winding. *)
+  fun lawPolygonBooleanAlgebra () =
+    let
+      val genBoxPoly : Geom2dMesh.polygon_with_holes Gen.gen =
+        Gen.bind (Gen.intRange (~4, 2)) (fn x =>
+        Gen.bind (Gen.intRange (~4, 2)) (fn y =>
+        Gen.bind (Gen.intRange (1, 5)) (fn w =>
+        Gen.bind (Gen.intRange (1, 5)) (fn h =>
+        Gen.map (fn cw =>
+          let
+            val rx = Real.fromInt x
+            val ry = Real.fromInt y
+            val rw = Real.fromInt w
+            val rh = Real.fromInt h
+            val ring = [
+              Geom2d.pt (rx, ry), Geom2d.pt (rx + rw, ry),
+              Geom2d.pt (rx + rw, ry + rh), Geom2d.pt (rx, ry + rh)
+            ]
+          in
+            {exterior = Vector.fromList (if cw then List.rev ring else ring),
+             holes = Vector.fromList []}
+          end) Gen.bool))))
+      val genPolyList = Gen.listOf (Gen.intRange (1, 3)) genBoxPoly
+      fun ringSignedArea (pts : Geom2d.point vector) =
+        let val n = Vector.length pts
+        in
+          if n < 3 then 0.0
+          else
+            let
+              fun loop (i, acc) =
+                if i >= n then 0.5 * acc
+                else
+                  let val a = Vector.sub (pts, i) val b = Vector.sub (pts, (i + 1) mod n)
+                  in loop (i + 1, acc + (#x a * #y b - #x b * #y a)) end
+            in loop (0, 0.0) end
+        end
+      fun areaOf ps =
+        List.foldl (fn ({exterior, holes}, acc) =>
+          acc + Real.abs (ringSignedArea exterior)
+          - Vector.foldl (fn (h, ha) => ha + Real.abs (ringSignedArea h)) 0.0 holes) 0.0 ps
+      fun validWinding ps =
+        List.all (fn {exterior, holes} =>
+          Vector.length exterior >= 3 andalso ringSignedArea exterior > 0.0
+          andalso Vector.foldl (fn (h, ok) =>
+            ok andalso Vector.length h >= 3 andalso ringSignedArea h < 0.0) true holes) ps
+      fun show (a, b) = "|A|=" ^ Int.toString (List.length a) ^ " |B|=" ^ Int.toString (List.length b)
+    in
+      runProp ("polygon-boolean-area-and-winding-laws", 0w808, 120,
+        Prop.forAllGen (Gen.pair (genPolyList, genPolyList), show) (fn (a, b) =>
+          let
+            val ua = Geom2dMesh.polygonUnion (a, [])
+            val ub = Geom2dMesh.polygonUnion (b, [])
+            val uab = Geom2dMesh.polygonUnion (a, b)
+            val uba = Geom2dMesh.polygonUnion (b, a)
+            val iab = Geom2dMesh.polygonIntersect (a, b)
+            val iba = Geom2dMesh.polygonIntersect (b, a)
+            val dab = Geom2dMesh.polygonDiff (a, b)
+            val xab = Geom2dMesh.polygonXor (a, b)
+            val aA = areaOf ua
+            val aB = areaOf ub
+            val aU = areaOf uab
+            val aI = areaOf iab
+            val aD = areaOf dab
+            val aX = areaOf xab
+            val eps = 1.0e~8
+          in
+            Prop.holds (
+              validWinding uab andalso validWinding iab andalso validWinding dab andalso validWinding xab
+              andalso Real.abs ((aU + aI) - (aA + aB)) <= eps
+              andalso Real.abs (aD - (aA - aI)) <= eps
+              andalso Real.abs (aX - (aU - aI)) <= eps
+              andalso Real.abs (aU - areaOf uba) <= eps
+              andalso Real.abs (aI - areaOf iba) <= eps)
+          end))
+    end
+
+  (* Law 9: minBoundingCircle and minOrientedBox strictly enclose all points and preserve OBB optimality. *)
+  fun lawBoundingCircleAndObb () =
+    let
+      val genCloud = Gen.map Vector.fromList (Gen.listOf (Gen.intRange (1, 18)) (genPoint (~10.0, 10.0)))
+      fun show pts = "n=" ^ Int.toString (Vector.length pts)
+    in
+      runProp ("min-bounding-circle-and-obb", 0w909, 150,
+        Prop.forAllGen (genCloud, show) (fn pts =>
+          let
+            val mbcOk =
+              case Geom2dMesh.minBoundingCircle pts of
+                NONE => false
+              | SOME {center, radius} =>
+                  Vector.foldl (fn (p, ok) =>
+                    ok andalso Geom2d.dist (p, center) <= radius + 1.0e~12) true pts
+            val obbOk =
+              case Geom2dMesh.minOrientedBox pts of
+                NONE => false
+              | SOME {corners, width, height, area, ...} =>
+                  let
+                    val hull = Geom2dMesh.convexHull pts
+                    val cOk = Vector.length corners = 4
+                    val aOk = Real.abs (area - width * height) <= 1.0e~9
+                    (* Compare against brute force over all convex hull edges *)
+                    val m = Vector.length hull
+                    val minBruteArea =
+                      if m < 3 then 0.0
+                      else
+                        let
+                          fun edgeArea i =
+                            let
+                              val p0 = Vector.sub (hull, i)
+                              val p1 = Vector.sub (hull, (i + 1) mod m)
+                              val dx = #x p1 - #x p0
+                              val dy = #y p1 - #y p0
+                              val len = Math.sqrt (dx * dx + dy * dy)
+                              val ux = dx / len
+                              val uy = dy / len
+                              val vx = ~uy
+                              val vy = ux
+                              fun ext (j, minU, maxU, minV, maxV) =
+                                if j >= m then (maxU - minU) * (maxV - minV)
+                                else
+                                  let
+                                    val p = Vector.sub (hull, j)
+                                    val pu = #x p * ux + #y p * uy
+                                    val pv = #x p * vx + #y p * vy
+                                  in
+                                    ext (j + 1, Real.min (minU, pu), Real.max (maxU, pu),
+                                                Real.min (minV, pv), Real.max (maxV, pv))
+                                  end
+                            in
+                              ext (0, 1.0e30, ~1.0e30, 1.0e30, ~1.0e30)
+                            end
+                          fun minLoop (i, best) =
+                            if i >= m then best else minLoop (i + 1, Real.min (best, edgeArea i))
+                        in
+                          minLoop (0, 1.0e30)
+                        end
+                    val allInsideCorners =
+                      if m < 3 then true
+                      else
+                        Vector.foldl (fn (p, ok) =>
+                          ok andalso
+                          let
+                            fun sideLoop i =
+                              if i >= 4 then true
+                              else
+                                let
+                                  val a = Vector.sub (corners, i)
+                                  val b = Vector.sub (corners, (i + 1) mod 4)
+                                in
+                                  Geom2dMesh.orient2d (a, b, p) >= ~1.0e~9 andalso sideLoop (i + 1)
+                                end
+                          in
+                            sideLoop 0
+                          end) true pts
+                  in
+                    cOk andalso aOk andalso allInsideCorners andalso Real.abs (area - minBruteArea) <= 1.0e~8
+                  end
+          in
+            Prop.holds (mbcOk andalso obbOk)
+          end))
+    end
+
   val tests =
     Test.describe "geom2d/props"
       [Test.it "matrix-inverse-roundtrip" lawMatrixInverse,
@@ -272,7 +558,10 @@ struct
        Test.it "arc-to-cubics-ellipse-error" lawArcToCubics,
        Test.it "segment-bounds-vs-2000-samples" lawSegmentBounds,
        Test.it "split-segment-trace-and-length" lawSplitArcLength,
-       Test.it "transform-segment-pointwise" lawTransformSegment]
+       Test.it "transform-segment-pointwise" lawTransformSegment,
+       Test.it "segment-intersections-vs-brute-oracle" lawSegmentIntersectionsVsOracle,
+       Test.it "polygon-boolean-area-and-winding-laws" lawPolygonBooleanAlgebra,
+       Test.it "min-bounding-circle-and-obb" lawBoundingCircleAndObb]
 end
 
 structure Geom2dPropsTestsMain = Main (struct val name = "geom2d/props" val tests = Geom2dPropsTests.tests end)

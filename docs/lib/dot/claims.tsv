@@ -1,0 +1,23 @@
+name	kind	signature	realisations	status	origin	source
+DOT_AST	signature			required	declared	lib/dot/dot_ast_sig.sml
+DOT_ATTR	signature			required	declared	lib/dot/dot_attr_sig.sml
+DOT_DOC	signature			required	declared	lib/dot/dot_doc_sig.sml
+DOT_ERROR	signature			required	declared	lib/dot/dot_error_sig.sml
+DOT_GRAPH	signature			required	declared	lib/dot/dot_graph_sig.sml
+DOT_HTML	signature			required	declared	lib/dot/dot_html_sig.sml
+DOT_LEX	signature			required	declared	lib/dot/dot_lex_sig.sml
+DOT_LIMITS	signature			required	declared	lib/dot/dot_limits_sig.sml
+DOT_PARSE	signature			required	declared	lib/dot/dot_parse_sig.sml
+DOT_PRINT	signature			required	declared	lib/dot/dot_print_sig.sml
+DOT_XDOT	signature			required	declared	lib/dot/dot_xdot_sig.sml
+DotAst	structure	DOT_AST		required	claimed	lib/dot/dot_ast.sml
+DotAttr	structure	DOT_ATTR		required	claimed	lib/dot/dot_attr.sml
+DotDoc	structure	DOT_DOC		required	claimed	lib/dot/dot_doc.sml
+DotError	structure	DOT_ERROR		required	claimed	lib/dot/dot_error.sml
+DotGraph	structure	DOT_GRAPH		required	claimed	lib/dot/dot_graph.sml
+DotHtml	structure	DOT_HTML		required	claimed	lib/dot/dot_html.sml
+DotLex	structure	DOT_LEX		required	claimed	lib/dot/dot_lex.sml
+DotLimits	structure	DOT_LIMITS		required	claimed	lib/dot/dot_limits.sml
+DotParse	structure	DOT_PARSE		required	claimed	lib/dot/dot_parse.sml
+DotPrint	structure	DOT_PRINT		required	claimed	lib/dot/dot_print.sml
+DotXdot	structure	DOT_XDOT		required	claimed	lib/dot/dot_xdot.sml

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 7 of 7 entries documented |
+| Documentation | 8 of 8 entries documented |
 | Tests | not listed |
 | Source | [lib/plot/plot\_theme\_sig.sml](../../../../lib/plot/plot_theme_sig.sml) |
 
@@ -21,8 +21,8 @@ structure PlotTheme :> PLOT_THEME
 | --- | --- | --- |
 | [`PlotTheme`](../str/PlotTheme.md) |  | [lib/plot/plot\_theme.sml](../../../../lib/plot/plot_theme.sml) |
 
-Publication and scientific plot visual themes controlling typography,
-colorblind-safe series cycles, spines, gridlines, and layout margins.
+Publication and scientific plot visual themes extending [`VizTheme.t`](../../viz/sig/VIZ_THEME.md#type-t) with
+Cartesian gridlines, spines, panel surfaces, and axis typography.
 
 ## Contents
 
@@ -35,25 +35,19 @@ colorblind-safe series cycles, spines, gridlines, and layout margins.
 signature PLOT_THEME =
 sig
   type <a href="#type-t">t</a> = {
-    <a href="#fld-t.name">name</a> : string,
+    <a href="#fld-t.base">base</a> : VizTheme.t,
     <a href="#fld-t.widthpt">widthPt</a> : real,
     <a href="#fld-t.heightpt">heightPt</a> : real,
-    <a href="#fld-t.background">background</a> : Color.t,
     <a href="#fld-t.panelbackground">panelBackground</a> : Color.t,
-    <a href="#fld-t.foreground">foreground</a> : Color.t,
     <a href="#fld-t.gridcolor">gridColor</a> : Color.t,
     <a href="#fld-t.minorgridcolor">minorGridColor</a> : Color.t option,
     <a href="#fld-t.showmajorgrid">showMajorGrid</a> : bool,
     <a href="#fld-t.showminorgrid">showMinorGrid</a> : bool,
     <a href="#fld-t.showtoprightspines">showTopRightSpines</a> : bool,
-    <a href="#fld-t.typeface">typeface</a> : FontBook.typeface_pair,
-    <a href="#fld-t.titlesizept">titleSizePt</a> : real,
     <a href="#fld-t.axislabelsizept">axisLabelSizePt</a> : real,
     <a href="#fld-t.ticklabelsizept">tickLabelSizePt</a> : real,
     <a href="#fld-t.legendsizept">legendSizePt</a> : real,
-    <a href="#fld-t.linewidthpt">lineWidthPt</a> : real,
-    <a href="#fld-t.palette">palette</a> : Color.t vector,
-    <a href="#fld-t.colormap">colormap</a> : (real * Color.t) list
+    <a href="#fld-t.linewidthpt">lineWidthPt</a> : real
   }
   val <a href="#val-publication">publication</a> : t
   val <a href="#val-classic">classic</a> : t
@@ -61,6 +55,7 @@ sig
   val <a href="#val-ggplotgray">ggplotGray</a> : t
   val <a href="#val-dark">dark</a> : t
   val <a href="#val-tufte">tufte</a> : t
+  val <a href="#val-withbase">withBase</a> : VizTheme.t -&gt; t -&gt; t
 end
 </pre>
 
@@ -70,51 +65,39 @@ end
 
 ```sml
 type t = {
-  name : string,
+  base : VizTheme.t,
   widthPt : real,
   heightPt : real,
-  background : Color.t,
   panelBackground : Color.t,
-  foreground : Color.t,
   gridColor : Color.t,
   minorGridColor : Color.t option,
   showMajorGrid : bool,
   showMinorGrid : bool,
   showTopRightSpines : bool,
-  typeface : FontBook.typeface_pair,
-  titleSizePt : real,
   axisLabelSizePt : real,
   tickLabelSizePt : real,
   legendSizePt : real,
-  lineWidthPt : real,
-  palette : Color.t vector,
-  colormap : (real * Color.t) list
+  lineWidthPt : real
 }
 ```
 
-Visual theme record specifying dimensions, colors, gridlines, spines, typography, and palettes.
+Plot visual theme record embedding base [`VizTheme.t`](../../viz/sig/VIZ_THEME.md#type-t) alongside Cartesian panel, grid, spine, and line settings.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-t.name"></a>`name` | `string` |  |
+| <a name="fld-t.base"></a>`base` | `VizTheme.t` |  |
 | <a name="fld-t.widthpt"></a>`widthPt` | `real` |  |
 | <a name="fld-t.heightpt"></a>`heightPt` | `real` |  |
-| <a name="fld-t.background"></a>`background` | `Color.t` |  |
 | <a name="fld-t.panelbackground"></a>`panelBackground` | `Color.t` |  |
-| <a name="fld-t.foreground"></a>`foreground` | `Color.t` |  |
 | <a name="fld-t.gridcolor"></a>`gridColor` | `Color.t` |  |
 | <a name="fld-t.minorgridcolor"></a>`minorGridColor` | `Color.t option` |  |
 | <a name="fld-t.showmajorgrid"></a>`showMajorGrid` | `bool` |  |
 | <a name="fld-t.showminorgrid"></a>`showMinorGrid` | `bool` |  |
 | <a name="fld-t.showtoprightspines"></a>`showTopRightSpines` | `bool` |  |
-| <a name="fld-t.typeface"></a>`typeface` | `FontBook.typeface_pair` |  |
-| <a name="fld-t.titlesizept"></a>`titleSizePt` | `real` |  |
 | <a name="fld-t.axislabelsizept"></a>`axisLabelSizePt` | `real` |  |
 | <a name="fld-t.ticklabelsizept"></a>`tickLabelSizePt` | `real` |  |
 | <a name="fld-t.legendsizept"></a>`legendSizePt` | `real` |  |
 | <a name="fld-t.linewidthpt"></a>`lineWidthPt` | `real` |  |
-| <a name="fld-t.palette"></a>`palette` | `Color.t vector` |  |
-| <a name="fld-t.colormap"></a>`colormap` | `(real * Color.t) list` |  |
 
 ## Curated scientific themes
 
@@ -124,7 +107,7 @@ Visual theme record specifying dimensions, colors, gridlines, spines, typography
 val publication : t
 ```
 
-Clean journal-ready theme using [`FontBook.latinModernPair`](../../font/sig/FONT_BOOK.md#val-latinmodernpair), Okabe-Ito series colors, and Viridis colormap.
+Clean journal-ready theme using [`VizTheme.publication`](../../viz/sig/VIZ_THEME.md#val-publication) ([`FontBook.latinModernPair`](../../font/sig/FONT_BOOK.md#val-latinmodernpair), Okabe-Ito, Viridis).
 
 ![Two-series damped wave comparison rendered with the publication theme.](../fig/PLOT_THEME-val-publication.svg)
 
@@ -149,7 +132,7 @@ Plot.toDraw (FontBook.default ())
 
 </details>
 
-**Example** `#name publication = "publication" andalso not (#showTopRightSpines publication)`
+**Example** `#name (#base publication) = "publication" andalso not (#showTopRightSpines publication)`
 
 ### <a name="val-classic"></a>`classic`
 
@@ -182,7 +165,7 @@ Plot.toDraw (FontBook.default ())
 
 </details>
 
-**Example** `#name classic = "classic" andalso #showTopRightSpines classic`
+**Example** `#name (#base classic) = "classic" andalso #showTopRightSpines classic`
 
 ### <a name="val-minimal"></a>`minimal`
 
@@ -215,7 +198,7 @@ Plot.toDraw (FontBook.default ())
 
 </details>
 
-**Example** `#name minimal = "minimal" andalso #showMajorGrid minimal`
+**Example** `#name (#base minimal) = "minimal" andalso #showMajorGrid minimal`
 
 ### <a name="val-ggplotgray"></a>`ggplotGray`
 
@@ -248,7 +231,7 @@ Plot.toDraw (FontBook.default ())
 
 </details>
 
-**Example** `#name ggplotGray = "ggplotGray" andalso #showMinorGrid ggplotGray`
+**Example** `#name (#base ggplotGray) = "ggplotGray" andalso #showMinorGrid ggplotGray`
 
 ### <a name="val-dark"></a>`dark`
 
@@ -281,7 +264,7 @@ Plot.toDraw (FontBook.default ())
 
 </details>
 
-**Example** `#name dark = "dark" andalso Color.luminance (#background dark) < 0.1`
+**Example** `#name (#base dark) = "dark" andalso Color.luminance (#background (#base dark)) < 0.1`
 
 ### <a name="val-tufte"></a>`tufte`
 
@@ -314,7 +297,19 @@ Plot.toDraw (FontBook.default ())
 
 </details>
 
-**Example** `#name tufte = "tufte" andalso not (#showMajorGrid tufte)`
+**Example** `#name (#base tufte) = "tufte" andalso not (#showMajorGrid tufte)`
+
+### <a name="val-withbase"></a>`withBase`
+
+```sml
+val withBase : VizTheme.t -> t -> t
+```
+
+`withBase base theme` returns `theme` with its underlying [`VizTheme.t`](../../viz/sig/VIZ_THEME.md#type-t) replaced by `base`.
+
+Updates `panelBackground` to `#surface base` and adapts gridline contrast when switching between light and dark surfaces.
+
+**Example** `#name (#base (withBase VizTheme.dark publication)) = "dark"`
 
 ---
 

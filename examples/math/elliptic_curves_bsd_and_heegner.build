@@ -1,2 +1,2 @@
-libraries rational math/algebra math/realinf math/nt math/poly math/padic math/linalg math/nf math/curve math/modform math/stats color geom2d opentype image png svg svg/draw pdf pdf/draw font draw plot end
+libraries rational math/algebra math/realinf math/nt math/poly math/padic math/linalg math/nf math/curve math/modform math/stats color geom2d opentype image png svg svg/draw pdf pdf/draw font draw viz plot end
 files elliptic_curves_bsd_and_heegner.sml end

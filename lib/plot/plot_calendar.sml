@@ -11,7 +11,7 @@ struct
     last : CivilDate.t,
     xMin : real,
     xMax : real,
-    ticks : PlotScale.tick list
+    ticks : VizScale.tick list
   }
 
   type instant_axis = {
@@ -21,7 +21,7 @@ struct
     stop : DateTime.instant,
     xMin : real,
     xMax : real,
-    ticks : PlotScale.tick list
+    ticks : VizScale.tick list
   }
 
   type business_day_axis = {
@@ -32,7 +32,7 @@ struct
     last : CivilDate.t,
     xMin : real,
     xMax : real,
-    ticks : PlotScale.tick list
+    ticks : VizScale.tick list
   }
 
   type ohlc_bar = {

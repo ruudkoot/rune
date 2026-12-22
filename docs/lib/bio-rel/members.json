@@ -1,0 +1,167 @@
+{
+ "signatures": {
+  "BIO_REL": {
+   "doc": "Bidirectional columnar DataFrame bridges between `lib/bio` genomic formats\nand Rune's `lib/relation` (`Rel.t`), exposing unboxed `Int64` genomic\ncoordinates, typed `RelCol` schemas, relational joins, grouping/rollup,\nand SQLite pushdown over VCF/BCF, GFF3/GTF, BED, SAM/BAM/CRAM, PAF,\npileup, and population-genetics datasets.\n\n",
+   "page": "sig/BIO_REL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "colChrom",
+     "spec": "val colChrom : string RelCol.col",
+     "doc": "Contig or chromosome name column witness (`\"chrom\"`).\n\n",
+     "page": "sig/BIO_REL.md#val-colchrom"
+    },
+    {
+     "kind": "val",
+     "name": "colStart",
+     "spec": "val colStart : Int64.int RelCol.col",
+     "doc": "0-based inclusive start coordinate column witness (`\"start\"`).\n\n",
+     "page": "sig/BIO_REL.md#val-colstart"
+    },
+    {
+     "kind": "val",
+     "name": "colStop",
+     "spec": "val colStop : Int64.int RelCol.col",
+     "doc": "0-based exclusive stop coordinate column witness (`\"stop\"`).\n\n",
+     "page": "sig/BIO_REL.md#val-colstop"
+    },
+    {
+     "kind": "val",
+     "name": "colStrand",
+     "spec": "val colStrand : string RelCol.col",
+     "doc": "Genomic strand column witness (`\"strand\"`, values `\"+\"`, `\"-\"`, or `\".\"`).\n\n",
+     "page": "sig/BIO_REL.md#val-colstrand"
+    },
+    {
+     "kind": "val",
+     "name": "colPos",
+     "spec": "val colPos : Int64.int RelCol.col",
+     "doc": "0-based variant or locus position column witness (`\"pos\"`).\n\n",
+     "page": "sig/BIO_REL.md#val-colpos"
+    },
+    {
+     "kind": "val",
+     "name": "colRef",
+     "spec": "val colRef : string RelCol.col",
+     "doc": "Reference allele column witness (`\"ref\"`).\n\n",
+     "page": "sig/BIO_REL.md#val-colref"
+    },
+    {
+     "kind": "val",
+     "name": "colAlt",
+     "spec": "val colAlt : string RelCol.col",
+     "doc": "Alternate allele column witness (`\"alt\"`).\n\n",
+     "page": "sig/BIO_REL.md#val-colalt"
+    },
+    {
+     "kind": "val",
+     "name": "colQual",
+     "spec": "val colQual : real RelCol.col",
+     "doc": "Quality score column witness (`\"qual\"`).\n\n",
+     "page": "sig/BIO_REL.md#val-colqual"
+    },
+    {
+     "kind": "val",
+     "name": "colName",
+     "spec": "val colName : string RelCol.col",
+     "doc": "Feature or record name column witness (`\"name\"`).\n\n",
+     "page": "sig/BIO_REL.md#val-colname"
+    },
+    {
+     "kind": "val",
+     "name": "colScore",
+     "spec": "val colScore : real RelCol.col",
+     "doc": "Numeric feature score column witness (`\"score\"`).\n\n",
+     "page": "sig/BIO_REL.md#val-colscore"
+    },
+    {
+     "kind": "val",
+     "name": "bedToRel",
+     "spec": "val bedToRel : BioBed.record list -> Rel.t",
+     "doc": "`bedToRel recs` converts BED3-12 records into a columnar `Rel.t` (`chrom, start, stop, strand, name, score`).\n\n",
+     "page": "sig/BIO_REL.md#val-bedtorel"
+    },
+    {
+     "kind": "val",
+     "name": "bedGraphToRel",
+     "spec": "val bedGraphToRel : BioBed.bedgraph_record list -> Rel.t",
+     "doc": "`bedGraphToRel recs` converts bedGraph intervals into a `Rel.t` (`chrom, start, stop, value`).\n\n",
+     "page": "sig/BIO_REL.md#val-bedgraphtorel"
+    },
+    {
+     "kind": "val",
+     "name": "gffToRel",
+     "spec": "val gffToRel : BioGff.record list -> Rel.t",
+     "doc": "`gffToRel recs` converts GFF3/GTF records into a `Rel.t` (`chrom, start, stop, strand, source, feature_type, score, phase, id, parent`).\n\n",
+     "page": "sig/BIO_REL.md#val-gfftorel"
+    },
+    {
+     "kind": "val",
+     "name": "vcfToRel",
+     "spec": "val vcfToRel : BioVcf.record list -> Rel.t",
+     "doc": "`vcfToRel recs` converts VCF/BCF variant sites into a `Rel.t` (`chrom, pos, id, ref, alt, qual, filter, kind`).\n\n",
+     "page": "sig/BIO_REL.md#val-vcftorel"
+    },
+    {
+     "kind": "val",
+     "name": "vcfGenotypesToRel",
+     "spec": "val vcfGenotypesToRel : BioVcf.header * BioVcf.record list -> Rel.t",
+     "doc": "`vcfGenotypesToRel (hdr, recs)` explodes per-sample VCF genotypes into a tidy long-form `Rel.t` (`chrom, pos, sample, gt, dosage`).\n\n",
+     "page": "sig/BIO_REL.md#val-vcfgenotypestorel"
+    },
+    {
+     "kind": "val",
+     "name": "samToRel",
+     "spec": "val samToRel : BioSam.header * BioSam.record list -> Rel.t",
+     "doc": "`samToRel (hdr, recs)` converts SAM/BAM/CRAM alignment records into a `Rel.t` (`qname, flag, chrom, start, stop, strand, mapq, cigar, tlen`).\n\n",
+     "page": "sig/BIO_REL.md#val-samtorel"
+    },
+    {
+     "kind": "val",
+     "name": "pafToRel",
+     "spec": "val pafToRel : BioPaf.record list -> Rel.t",
+     "doc": "`pafToRel recs` converts minimap2 PAF alignments into a `Rel.t` (`query, qstart, qstop, strand, target, tstart, tstop, matches, block_len, mapq, identity`).\n\n",
+     "page": "sig/BIO_REL.md#val-paftorel"
+    },
+    {
+     "kind": "val",
+     "name": "pileupToRel",
+     "spec": "val pileupToRel : BioPileup.column list -> Rel.t",
+     "doc": "`pileupToRel cols` converts pileup columns into a `Rel.t` (`chrom, pos, ref_base, depth`).\n\n",
+     "page": "sig/BIO_REL.md#val-pileuptorel"
+    },
+    {
+     "kind": "val",
+     "name": "popGenDiversityToRel",
+     "spec": "val popGenDiversityToRel : BioPopGen.diversity_stats list -> Rel.t",
+     "doc": "`popGenDiversityToRel stats` converts sliding-window diversity stats into a `Rel.t` (`chrom, start, stop, sites, pi, pi_per_site, watterson_theta, tajimas_d`).\n\n",
+     "page": "sig/BIO_REL.md#val-popgendiversitytorel"
+    },
+    {
+     "kind": "val",
+     "name": "gwasHitsToRel",
+     "spec": "val gwasHitsToRel : BioPopGen.gwas_hit list -> Rel.t",
+     "doc": "`gwasHitsToRel hits` converts GWAS association hits into a `Rel.t` (`chrom, pos, id, beta, se, stat, p_value, neg_log10_p, maf, n_samples`).\n\n",
+     "page": "sig/BIO_REL.md#val-gwashitstorel"
+    },
+    {
+     "kind": "val",
+     "name": "relToBed",
+     "spec": "val relToBed : Rel.t -> BioBed.record list",
+     "doc": "`relToBed rel` extracts BED records from a relation containing at least `chrom`, `start`, and `stop` columns.\n\n**Raises** `BioError.BioError` with `Format` or `Coordinate` on missing columns or invalid intervals.\n\n",
+     "page": "sig/BIO_REL.md#val-reltobed"
+    },
+    {
+     "kind": "val",
+     "name": "relToIntervals",
+     "spec": "val relToIntervals : Rel.t -> BioCoord.region list",
+     "doc": "`relToIntervals rel` projects a relation containing `chrom`, `start`, `stop` (and optional `strand`) into `BioCoord.region list`.\n\n",
+     "page": "sig/BIO_REL.md#val-reltointervals"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "BioRel": "BIO_REL"
+ }
+}

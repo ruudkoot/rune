@@ -1,14 +1,19 @@
 # 2D geometry
 
 Pure 2D points, vectors, monoidal bounding boxes, 3x3 affine matrices, SVG
-viewBox transforms, Bezier curves, and W3C SVG elliptical arcs.
+viewBox transforms, Bezier curves, W3C SVG elliptical arcs, spatial indices, and
+2D computational geometry meshes.
 
 Provides exact endpoint-to-center arc conversion (W3C SVG 1.1 Appendix F.6),
 Maisonobe cubic Bezier splitting ([`Geom2d.arcToCubics`](sig/GEOM2D.md#val-arctocubics)), analytical tight
 bounding boxes for lines, quadratics, cubics and arcs, Gauss-Legendre
 arc-length quadrature, adaptive flattening, affine curve transformation,
-point-to-segment distance, exact winding numbers, and [`Geom2dRaster`](str/Geom2dRaster.md) analytical
-signed-trapezoid scanline rasterization (`NonZero` and `EvenOdd`).
+point-to-segment distance, exact winding numbers, [`Geom2dRaster`](str/Geom2dRaster.md) analytical
+signed-trapezoid scanline rasterization (`NonZero` and `EvenOdd`),
+[`Geom2dSpatial`](str/Geom2dSpatial.md) (Barnes-Hut 2D quadtree, STR/dynamic 2D R-tree, uniform spatial
+hash), and [`Geom2dMesh`](str/Geom2dMesh.md) (adaptive-exact `orient2d`/`incircle`, convex hull,
+Delaunay triangulation, Voronoi dual, polygon clipping/offsetting, ray-shape
+intersection, visibility graphs, funnel shortest paths, and VPSC solving).
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
@@ -17,7 +22,9 @@ signed-trapezoid scanline rasterization (`NonZero` and `EvenOdd`).
 | Signature |  |
 | --- | --- |
 | [`GEOM2D`](sig/GEOM2D.md) | 2D affine and curve geometry: points, vectors, monoidal bounding boxes, 3x3 affine matrices, SVG viewBox mapping, Bezier curves, and elliptical arcs. |
+| [`GEOM2D_MESH`](sig/GEOM2D_MESH.md) | 2D computational geometry meshes, predicates, clipping, visibility, and VPSC. |
 | [`GEOM2D_RASTER`](sig/GEOM2D_RASTER.md) | Analytical signed-trapezoid scanline rasterizer shared by `lib/font` and `lib/draw`. |
+| [`GEOM2D_SPATIAL`](sig/GEOM2D_SPATIAL.md) | 2D spatial indexing structures: Barnes-Hut quadtree, STR/dynamic 2D R-tree, and 31-bit-safe uniform spatial hash grid. |
 
 ---
 

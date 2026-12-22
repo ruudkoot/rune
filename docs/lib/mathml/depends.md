@@ -2,84 +2,58 @@
 
 [Mathematical Markup Language](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 50 requirements between the 22 files become 28 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 50 requirements across 22 files become 11 nodes and 13 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["XML and Web<br>(22)"]
+  a0["XML and Web<br>(11)"]
 ```
 
 ## XML and Web
 
 ```mermaid
 flowchart TD
-  n0(["MATHML_ERROR"])
-  n1["MathmlError"]
-  n2(["MATHML_LIMITS"])
-  n3["MathmlLimits"]
-  n4(["MATHML_OP_DICT"])
-  n5["MathmlOpDict"]
-  n6(["MATHML_TYPES"])
-  n7["MathmlTypes"]
-  n8(["MATHML_INTENT"])
-  n9["MathmlIntent"]
-  n10(["MATHML_XML"])
-  n11["MathmlXml"]
-  n12(["MATHML_BUILD"])
-  n13["MathmlBuild"]
-  n14(["MATHML_CONTENT"])
-  n15["MathmlContent"]
-  n16(["MATHML_VALIDATE"])
-  n17["MathmlValidate"]
-  n18(["MATHML_LATEX"])
-  n19["MathmlLatex"]
-  n20(["MATHML_CSS"])
-  n21["MathmlCss"]
-  n1 --> n0
+  n0["MathmlError : MATHML_ERROR"]
+  n1["MathmlLimits : MATHML_LIMITS"]
+  n2["MathmlOpDict : MATHML_OP_DICT"]
+  n3["MathmlTypes : MATHML_TYPES"]
+  n4["MathmlIntent : MATHML_INTENT"]
+  n5["MathmlXml : MATHML_XML"]
+  n6["MathmlBuild : MATHML_BUILD"]
+  n7["MathmlContent : MATHML_CONTENT"]
+  n8["MathmlValidate : MATHML_VALIDATE"]
+  n9["MathmlLatex : MATHML_LATEX"]
+  n10["MathmlCss : MATHML_CSS"]
   n3 --> n2
-  n5 --> n4
-  n6 --> n5
+  n4 --> n0
+  n4 --> n1
+  n4 --> n3
+  n5 --> n0
+  n5 --> n1
+  n5 --> n3
+  n6 --> n3
   n7 --> n6
-  n8 --> n3
+  n7 --> n5
   n8 --> n7
-  n9 --> n8
-  n9 --> n1
-  n10 --> n3
-  n10 --> n7
-  n11 --> n10
-  n11 --> n1
-  n12 --> n7
-  n13 --> n12
-  n14 --> n3
-  n14 --> n7
-  n15 --> n14
-  n15 --> n13
-  n15 --> n11
-  n16 --> n7
-  n17 --> n16
-  n17 --> n15
-  n17 --> n9
-  n18 --> n7
-  n19 --> n18
-  n19 --> n15
-  n21 --> n20
+  n8 --> n4
+  n9 --> n7
 ```
 
 ---

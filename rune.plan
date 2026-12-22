@@ -10,9 +10,9 @@ library collections lib/collections
   export signature ARRAY_SORT
   export signature BINARY_SEARCH
   export signature CHAR_BUF
+  export signature DIGRAPH_ORDER
   export signature DYN_ARRAY
   export signature GLOB
-  export signature GRAPH
   export signature HASH
   export signature HASH_KEY
   export signature HASH_TABLE
@@ -28,9 +28,9 @@ library collections lib/collections
   export structure ArraySort
   export structure BinarySearch
   export structure CharBuf
+  export structure DigraphOrder
   export structure DynArray
   export structure Glob
-  export structure Graph
   export structure Hash
   export structure IntMap
   export structure IntSet
@@ -75,8 +75,8 @@ library collections lib/collections
   unit collections:vector_sort.sml lib/collections/vector_sort.sml ascii demand
   unit collections:binary_search_sig.sml lib/collections/binary_search_sig.sml ascii demand
   unit collections:binary_search.sml lib/collections/binary_search.sml ascii demand
-  unit collections:graph_sig.sml lib/collections/graph_sig.sml ascii demand
-  unit collections:graph.sml lib/collections/graph.sml ascii demand
+  unit collections:digraph_order_sig.sml lib/collections/digraph_order_sig.sml ascii demand
+  unit collections:digraph_order.sml lib/collections/digraph_order.sml ascii demand
 end
 library unicode lib/unicode
   form header
@@ -374,7 +374,7 @@ provenance
   input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
-  input lib/collections/library.build a1ba6281f8d6bb16991fddfa6f12a6175703157d22ebc392db05fd41b4273368
+  input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
   input lib/unicode/library.build cf085ad28da3535d51ac3196342e9b5b8d7828e5fee6021e392619e660af7ff5
   input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa

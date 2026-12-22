@@ -42,7 +42,7 @@
     {
      "kind": "datatype",
      "name": "node",
-     "spec": "datatype node =\n    Empty\n  | Fill of {\n      contours : Geom2d.segment list list,\n      rule : fill_rule,\n      paint : paint\n    }\n  | Stroke of {\n      contours : Geom2d.segment list list,\n      style : DrawPath.stroke_style,\n      paint : paint\n    }\n  | FillAndStroke of {\n      contours : Geom2d.segment list list,\n      rule : fill_rule,\n      fill : paint,\n      style : DrawPath.stroke_style,\n      stroke : paint\n    }\n  | GlyphRun of {\n      origin : Geom2d.point,\n      glyphs : FontShape.shaped_glyph list,\n      paint : paint\n    }\n  | Paragraph of {\n      origin : Geom2d.point,\n      paragraph : FontLayout.paragraph,\n      paint : paint\n    }\n  | Math of {\n      origin : Geom2d.point,\n      mathBox : FontMath.math_box,\n      paint : paint\n    }\n  | Raster of {\n      image : Image.t,\n      dest : Geom2d.box,\n      bilinear : bool\n    }\n  | Tagged of {id : int, role : string, child : node}\n  | Group of node list\n  | Transform of Geom2d.matrix * node\n  | Clip of {contours : Geom2d.segment list list, rule : fill_rule, child : node}\n  | Mask of {mode : mask_mode, mask : node, child : node}\n  | Opacity of real * node\n  | Blend of blend_mode * node",
+     "spec": "datatype node =\n    Empty\n  | Fill of {\n      contours : Geom2d.segment list list,\n      rule : fill_rule,\n      paint : paint\n    }\n  | Stroke of {\n      contours : Geom2d.segment list list,\n      style : DrawPath.stroke_style,\n      paint : paint\n    }\n  | FillAndStroke of {\n      contours : Geom2d.segment list list,\n      rule : fill_rule,\n      fill : paint,\n      style : DrawPath.stroke_style,\n      stroke : paint\n    }\n  | GlyphRun of {\n      origin : Geom2d.point,\n      glyphs : FontShape.shaped_glyph list,\n      paint : paint\n    }\n  | Paragraph of {\n      origin : Geom2d.point,\n      paragraph : FontLayout.paragraph,\n      paint : paint\n    }\n  | Math of {\n      origin : Geom2d.point,\n      mathBox : FontMath.math_box,\n      paint : paint\n    }\n  | Raster of {\n      image : Image.t,\n      dest : Geom2d.box,\n      bilinear : bool\n    }\n  | Tagged of {id : int, role : string, child : node}\n  | Group of node list\n  | Transform of Geom2d.matrix * node\n  | Clip of {contours : Geom2d.segment list list, rule : fill_rule, child : node}\n  | Mask of {mode : mask_mode, mask : node, child : node}\n  | Opacity of real * node\n  | Blend of blend_mode * node\n  | DropShadow of {\n      dxPt : real,\n      dyPt : real,\n      blurRadiusPt : real,\n      color : Color.t,\n      child : node\n    }",
      "doc": "Algebraic 2D scene graph node in top-down point coordinates.\n\n",
      "page": "sig/DRAW.md#type-node"
     },
@@ -101,6 +101,13 @@
      "spec": "val sortGradientStops : gradient_stop list -> (real * Color.t) list",
      "doc": "`sortGradientStops stops` filters non-finite offsets, clamps offsets to `[0.0, 1.0]`, and stably sorts `stops` by offset.\n\n**Example** `List.length (sortGradientStops [{offset = 1.5, color = Color.white}, {offset = 0.0 / 0.0, color = Color.transparent}, {offset = ~0.2, color = Color.black}]) = 2`\n\n",
      "page": "sig/DRAW.md#val-sortgradientstops"
+    },
+    {
+     "kind": "val",
+     "name": "labelHalo",
+     "spec": "val labelHalo : {haloColor : Color.t, haloWidthPt : real, node : node} -> node",
+     "doc": "`labelHalo {haloColor, haloWidthPt, node}` wraps `node` with a soft background outline halo for legibility over edges.\n\nExtracts geometry and glyph outlines from `node` and strokes a `2.0 * haloWidthPt` rounded halo in `haloColor` behind `node`.\n\n**Example** `case labelHalo {haloColor = Color.white, haloWidthPt = 1.5, node = Fill {contours = DrawPath.rect {minX = 0.0, minY = 0.0, maxX = 4.0, maxY = 4.0}, rule = NonZero, paint = Solid Color.black}} of Group _ => true | _ => false`\n\n",
+     "page": "sig/DRAW.md#val-labelhalo"
     }
    ]
   },
@@ -156,6 +163,61 @@
      "spec": "val rasterizeZBuffer : {dpi : real, supersample : int} -> scene3d -> Image.t",
      "doc": "`rasterizeZBuffer cfg sc` renders `sc` directly into an `Image.t` using a supersampled Z-buffer.\n\nPerforms 4D homogeneous frustum clipping, perspective-correct interpolation, depth-biased wireframes, and 2D billboard overlays.\n\n**Raises** `DrawRaster.RasterLimitError` if `dpi` or canvas dimensions violate raster safety limits.\n\n**Example** `let val cam = Geom3d.orbitCamera {target = Geom3d.origin3, distance = 5.0, azimuthDeg = 0.0, elevationDeg = 0.0, projection = Geom3d.Isometric {scale = 2.0, aspect = 1.0, near = 0.5, far = 20.0}} val sc = {widthPt = 16.0, heightPt = 16.0, background = SOME Color.white, camera = cam, lightDir = Geom3d.unitZ, ambient = 0.3, root = Empty3d} val img = rasterizeZBuffer {dpi = 72.0, supersample = 1} sc in Image.width img = 16 andalso Image.height img = 16 end`\n\n",
      "page": "sig/DRAW3D.md#val-rasterizezbuffer"
+    }
+   ]
+  },
+  "DRAW_ARROW": {
+   "doc": "Catalog of Graphviz, TikZ, UML, and Entity-Relationship arrowheads,\ncompound Graphviz arrowhead specification parsing, and geometric tip placement\nwith exact shaft trim distances.\n\n",
+   "page": "sig/DRAW_ARROW.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "primitive",
+     "spec": "datatype primitive =\n    ArrowNormal\n  | ArrowInv\n  | ArrowDot\n  | ArrowBox\n  | ArrowCrow\n  | ArrowDiamond\n  | ArrowTee\n  | ArrowVee\n  | ArrowCurve\n  | ArrowIcurve\n  | ArrowNone\n  | TikzStealth\n  | TikzLatex\n  | TikzBarbed\n  | TikzTo\n  | UmlGeneralization\n  | UmlComposition\n  | UmlAggregation\n  | ErOne\n  | ErMany\n  | ErZeroOrOne\n  | ErZeroOrMany",
+     "doc": "Supported arrowhead shapes covering Graphviz, TikZ, UML, and ER notations.\n\n",
+     "page": "sig/DRAW_ARROW.md#type-primitive"
+    },
+    {
+     "kind": "datatype",
+     "name": "side",
+     "spec": "datatype side =\n    SideBoth\n  | SideLeft\n  | SideRight",
+     "doc": "Half-plane clipping modifier matching Graphviz `l` and `r` arrow prefixes.\n\n",
+     "page": "sig/DRAW_ARROW.md#type-side"
+    },
+    {
+     "kind": "datatype",
+     "name": "fill_mode",
+     "spec": "datatype fill_mode =\n    Filled\n  | Open",
+     "doc": "Interior fill modifier matching Graphviz `o` open prefix.\n\n",
+     "page": "sig/DRAW_ARROW.md#type-fill_mode"
+    },
+    {
+     "kind": "type",
+     "name": "head_part",
+     "spec": "type head_part = {\n  prim : primitive,\n  side : side,\n  fill : fill_mode\n}",
+     "doc": "One arrowhead component combining primitive shape, side clipping, and fill mode.\n\n",
+     "page": "sig/DRAW_ARROW.md#type-head_part"
+    },
+    {
+     "kind": "type",
+     "name": "spec",
+     "spec": "type spec = head_part list",
+     "doc": "Compound arrowhead specification stacked tip-to-tail (up to 4 parts).\n\n",
+     "page": "sig/DRAW_ARROW.md#type-spec"
+    },
+    {
+     "kind": "val",
+     "name": "parseGraphvizSpec",
+     "spec": "val parseGraphvizSpec : string -> spec",
+     "doc": "`parseGraphvizSpec s` parses a Graphviz `arrowhead` grammar string `s` into up to 4 stacked `head_part` items.\n\nSupports `[o][l|r]` modifiers (and `[l|r][o]`), all 11 Graphviz primitives, and `empty`/`invempty`/`open` aliases.\n\n**Example** `parseGraphvizSpec \"odiamondnormal\" = [{prim = ArrowDiamond, side = SideBoth, fill = Open}, {prim = ArrowNormal, side = SideBoth, fill = Filled}]`\n\n",
+     "page": "sig/DRAW_ARROW.md#val-parsegraphvizspec"
+    },
+    {
+     "kind": "val",
+     "name": "placeArrow",
+     "spec": "val placeArrow : {\n  spec : spec,\n  tip : Geom2d.point,\n  tangentAngleRad : real,\n  sizePt : real,\n  strokeWidthPt : real,\n  color : Color.t\n} -> {\n  node : Draw.node,\n  trimDistPt : real\n}",
+     "doc": "`placeArrow cfg` renders arrowhead `spec` anchored at `tip` pointing along `tangentAngleRad` in radians.\n\nReturns the positioned `Draw.node` and `trimDistPt` by which the incoming edge shaft should be shortened before `tip`.\n\n**Example** `let val r = placeArrow {spec = [{prim = ArrowNormal, side = SideBoth, fill = Filled}], tip = Geom2d.pt (50.0, 20.0), tangentAngleRad = 0.0, sizePt = 10.0, strokeWidthPt = 1.5, color = Color.black} in #trimDistPt r > 0.0 end`\n\n",
+     "page": "sig/DRAW_ARROW.md#val-placearrow"
     }
    ]
   },
@@ -373,12 +435,118 @@
      "page": "sig/DRAW_RASTER.md#val-rasterizewithcache"
     }
    ]
+  },
+  "DRAW_TABLE": {
+   "doc": "Constraint-solved grid and table layout engine supporting colspan, rowspan,\nalignment, padding, spacing, per-side borders, rounded corners, port\nbounding boxes, inline LaTeX math, and Graphviz record parsing.\n\n",
+   "page": "sig/DRAW_TABLE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "h_align",
+     "spec": "datatype h_align = Left | Center | Right",
+     "doc": "Horizontal alignment of cell text within its padded inner rectangle.\n\n",
+     "page": "sig/DRAW_TABLE.md#type-h_align"
+    },
+    {
+     "kind": "datatype",
+     "name": "v_align",
+     "spec": "datatype v_align = Top | Middle | Bottom",
+     "doc": "Vertical alignment of cell text within its padded inner rectangle.\n\n",
+     "page": "sig/DRAW_TABLE.md#type-v_align"
+    },
+    {
+     "kind": "type",
+     "name": "sides",
+     "spec": "type sides = {\n  left : bool,\n  right : bool,\n  top : bool,\n  bottom : bool\n}",
+     "doc": "Per-side border visibility flags for tables and individual cells.\n\n",
+     "page": "sig/DRAW_TABLE.md#type-sides"
+    },
+    {
+     "kind": "type",
+     "name": "cell",
+     "spec": "type cell = {\n  row : int,\n  col : int,\n  rowspan : int,\n  colspan : int,\n  text : string,\n  fontSizePt : real option,\n  textColor : Color.t option,\n  fill : Color.t option,\n  borderWidthPt : real option,\n  borderColor : Color.t option,\n  sides : sides option,\n  cornerRadiusPt : real,\n  paddingPt : real option,\n  hAlign : h_align,\n  vAlign : v_align,\n  minWidthPt : real,\n  minHeightPt : real,\n  port : string option\n}",
+     "doc": "Single grid cell with position, spans, text/math content, styling, and optional port name.\n\n",
+     "page": "sig/DRAW_TABLE.md#type-cell"
+    },
+    {
+     "kind": "type",
+     "name": "table",
+     "spec": "type table = {\n  cells : cell list,\n  cellSpacingPt : real,\n  paddingPt : real,\n  borderWidthPt : real,\n  borderColor : Color.t,\n  fill : Color.t option,\n  cornerRadiusPt : real,\n  sides : sides,\n  defaultTextColor : Color.t,\n  maxCellWidthPt : real option\n}",
+     "doc": "Grid table specification with spacing, outer border, background, and defaults.\n\n",
+     "page": "sig/DRAW_TABLE.md#type-table"
+    },
+    {
+     "kind": "val",
+     "name": "allSides",
+     "spec": "val allSides : sides",
+     "doc": "Border visibility record with all four sides enabled.\n\n**Example** `#left allSides andalso #bottom allSides`\n\n",
+     "page": "sig/DRAW_TABLE.md#val-allsides"
+    },
+    {
+     "kind": "val",
+     "name": "noSides",
+     "spec": "val noSides : sides",
+     "doc": "Border visibility record with all four sides disabled.\n\n**Example** `not (#top noSides) andalso not (#right noSides)`\n\n",
+     "page": "sig/DRAW_TABLE.md#val-nosides"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCell",
+     "spec": "val defaultCell : {row : int, col : int, text : string} -> cell",
+     "doc": "`defaultCell {row, col, text}` builds a 1x1 centered cell at `(row, col)` with inherited table styling.\n\n**Example** `#rowspan (defaultCell {row = 1, col = 2, text = \"x\"}) = 1 andalso #colspan (defaultCell {row = 1, col = 2, text = \"x\"}) = 1`\n\n",
+     "page": "sig/DRAW_TABLE.md#val-defaultcell"
+    },
+    {
+     "kind": "val",
+     "name": "emptyTable",
+     "spec": "val emptyTable : table",
+     "doc": "Empty table template with 0 pt cell spacing, 6 pt padding, 1 pt black border, and no cells.\n\n**Example** `List.null (#cells emptyTable) andalso Real.== (#paddingPt emptyTable, 6.0)`\n\n",
+     "page": "sig/DRAW_TABLE.md#val-emptytable"
+    },
+    {
+     "kind": "val",
+     "name": "layout",
+     "spec": "val layout : {\n  book : FontBook.t,\n  typeface : FontBook.typeface_pair,\n  defaultSizePt : real,\n  table : table\n} -> {\n  node : Draw.node,\n  bounds : Geom2d.box,\n  ports : (string * Geom2d.box) list\n}",
+     "doc": "`layout cfg` solves grid column widths and row heights and renders `table` to a `Draw.node`.\n\nTypesets cell text including inline LaTeX `$...$` via `FontLayout.layoutMixedMath` and returns overall `bounds` and named `ports`.\n\n**Example** `let val b = FontBook.default () val tbl = {cells = [defaultCell {row = 0, col = 0, text = \"A\"}, defaultCell {row = 0, col = 1, text = \"$x^2$\"}], cellSpacingPt = 0.0, paddingPt = 4.0, borderWidthPt = 1.0, borderColor = Color.black, fill = NONE, cornerRadiusPt = 0.0, sides = allSides, defaultTextColor = Color.black, maxCellWidthPt = NONE} val r = layout {book = b, typeface = FontBook.latinModernPair, defaultSizePt = 10.0, table = tbl} in #maxX (#bounds r) > 0.0 andalso #maxY (#bounds r) > 0.0 end`\n\n",
+     "page": "sig/DRAW_TABLE.md#val-layout"
+    },
+    {
+     "kind": "val",
+     "name": "parseRecord",
+     "spec": "val parseRecord : string -> table",
+     "doc": "`parseRecord spec` parses a Graphviz `record`/`Mrecord` label string into a grid `table`.\n\nSupports alternating `{...}` horizontal/vertical groups, `|` dividers, `<port>` tags, and `\\n`/`\\l`/`\\r` line breaks.\n\n**Example** `let val t = parseRecord \"{a|<p>b|{c|d}}\" in List.length (#cells t) = 4 end`\n\n",
+     "page": "sig/DRAW_TABLE.md#val-parserecord"
+    }
+   ]
+  },
+  "DRAW_TEXT_PATH": {
+   "doc": "Curved text placement along arbitrary Geom2d paths and splines, supporting\nsingle-line shaped glyph runs, multi-line/mixed-math paragraphs, normal\noffsets, alignment, and automatic upright readability flipping.\n\n",
+   "page": "sig/DRAW_TEXT_PATH.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "placeGlyphsAlongPath",
+     "spec": "val placeGlyphsAlongPath : {\n  path : Geom2d.segment list,\n  glyphs : FontShape.shaped_glyph list,\n  paint : Draw.paint,\n  startOffsetPt : real,\n  normalOffsetPt : real,\n  upright : bool\n} -> Draw.node",
+     "doc": "`placeGlyphsAlongPath cfg` places `glyphs` sequentially along `path` starting at `startOffsetPt`.\n\nShifts baselines along the path's left-up normal by `normalOffsetPt` and reverses right-to-left paths when `upright` is `true`.\n\n**Example** `let val b = FontBook.default () val gs = FontShape.shapeRun (b, FontBook.defaultQuery, FontShape.defaultOptions 10.0, \"Hi\") val n = placeGlyphsAlongPath {path = [Geom2d.SegLine (Geom2d.pt (0.0, 20.0), Geom2d.pt (80.0, 20.0))], glyphs = gs, paint = Draw.Solid Color.black, startOffsetPt = 4.0, normalOffsetPt = 2.0, upright = true} in case Draw.bounds n of Geom2d.Box _ => true | Geom2d.EmptyBox => false end`\n\n",
+     "page": "sig/DRAW_TEXT_PATH.md#val-placeglyphsalongpath"
+    },
+    {
+     "kind": "val",
+     "name": "placeParagraphAlongPath",
+     "spec": "val placeParagraphAlongPath : {\n  path : Geom2d.segment list,\n  paragraph : FontLayout.paragraph,\n  paint : Draw.paint,\n  align : FontLayout.align,\n  normalOffsetPt : real,\n  upright : bool\n} -> Draw.node",
+     "doc": "`placeParagraphAlongPath cfg` places laid-out prose and inline math `paragraph` along `path`.\n\nAligns each line along `path` according to `align`, offsets by `normalOffsetPt`, and reverses right-to-left paths when `upright` is `true`.\n\n**Example** `let val b = FontBook.default () val p = FontLayout.layoutParagraph {book = b, typeface = FontBook.latinModernPair, sizePt = 10.0, maxWidthPt = NONE, lineHeightFactor = 1.2, baseDir = FontBidi.DirLtr, wrap = FontLayout.NoWrap, align = FontLayout.AlignLeft, tabularNums = true} \"Edge\" val n = placeParagraphAlongPath {path = [Geom2d.SegLine (Geom2d.pt (0.0, 30.0), Geom2d.pt (100.0, 30.0))], paragraph = p, paint = Draw.Solid Color.black, align = FontLayout.AlignCenter, normalOffsetPt = 0.0, upright = true} in case Draw.bounds n of Geom2d.Box _ => true | Geom2d.EmptyBox => false end`\n\n",
+     "page": "sig/DRAW_TEXT_PATH.md#val-placeparagraphalongpath"
+    }
+   ]
   }
  },
  "structures": {
   "Draw": "DRAW",
   "Draw3d": "DRAW3D",
+  "DrawArrow": "DRAW_ARROW",
   "DrawPath": "DRAW_PATH",
-  "DrawRaster": "DRAW_RASTER"
+  "DrawRaster": "DRAW_RASTER",
+  "DrawTable": "DRAW_TABLE",
+  "DrawTextPath": "DRAW_TEXT_PATH"
  }
 }

@@ -190,6 +190,7 @@ struct
             | walk (Draw.Blend (_, n)) = walk n
             | walk (Draw.Clip {child, ...}) = walk child
             | walk (Draw.Mask {child, ...}) = walk child
+            | walk (Draw.DropShadow {child, ...}) = walk child
             | walk _ = false
         in walk (#root sc) end
     in

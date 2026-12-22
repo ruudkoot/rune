@@ -574,8 +574,8 @@ struct
                     "Hyndman-Fan R1..R9 (63 checks), KDE, OLS + 95% CI, LOESS, Pearson/Spearman/Cov match NumPy/SciPy")
 
                   (* 2g. Plot algorithms vs Matplotlib: ticks, histogram, boxplot, ECDF/QQ, Marching Squares *)
-                  val rTicks = List.filter #major (PlotScale.ticks {
-                    scale = PlotScale.Linear, minVal = ~3.7, maxVal = 8.4,
+                  val rTicks = List.filter #major (VizScale.ticks {
+                    scale = VizScale.Linear, minVal = ~3.7, maxVal = 8.4,
                     targetCount = 6, availablePt = 320.0, labelSizePt = 8.5
                   })
                   val mplNTicks = Real.round (getRef "mpl_lin_nticks")
@@ -585,10 +585,10 @@ struct
                     andalso #value (List.last rTicks) >= 8.0
                     andalso Int.abs (List.length rTicks - mplNTicks) <= 4
                     andalso List.all (fn (sc, x) =>
-                      approxAbs (1.0e~10, PlotScale.inverse sc (PlotScale.forward sc x), x)) [
-                        (PlotScale.Linear, ~4.25), (PlotScale.Log10, 250.0),
-                        (PlotScale.Symlog {linThresh = 1.0}, ~18.5), (PlotScale.Sqrt, 14.4),
-                        (PlotScale.Reverse PlotScale.Linear, 3.75)
+                      approxAbs (1.0e~10, VizScale.inverse sc (VizScale.forward sc x), x)) [
+                        (VizScale.Linear, ~4.25), (VizScale.Log10, 250.0),
+                        (VizScale.Symlog {linThresh = 1.0}, ~18.5), (VizScale.Sqrt, 14.4),
+                        (VizScale.Reverse VizScale.Linear, 3.75)
                       ]
                   val () = recordBool (c, "plot/talbot-ticks-and-scales", ticksOk,
                     "Talbot-Lin-Hanrahan ticks (" ^ Int.toString (List.length rTicks) ^ " vs Matplotlib "
@@ -762,7 +762,7 @@ struct
 
         (* Also verify log10 & symlog panel coordinate round-trips *)
         val cfLog = Plot.compile book (Plot.single (
-          Plot.withXScale PlotScale.Log10 (Plot.withYScale (PlotScale.Symlog {linThresh = 1.0}) (
+          Plot.withXScale VizScale.Log10 (Plot.withYScale (VizScale.Symlog {linThresh = 1.0}) (
             Plot.withXLim (1.0, 1000.0) (Plot.withYLim (~100.0, 100.0) (
               Plot.plot2d [Plot.fun2dRange ((1.0, 1000.0), fn x => x * 0.05)]))))))
         val pvLog = Vector.sub (#panels2d cfLog, 0)

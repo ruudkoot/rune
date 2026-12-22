@@ -57,6 +57,7 @@ struct
     | Draw.Transform (_, c) => countTitleTags c
     | Draw.Clip {child, ...} => countTitleTags child
     | Draw.Opacity (_, c) => countTitleTags c
+    | Draw.DropShadow {child, ...} => countTitleTags child
     | _ => 0
 
   fun testGroupedAesthetics () =

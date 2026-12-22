@@ -9,9 +9,9 @@ documented when a comment describes it, alone or together with the entry before 
 | [`ARRAY_SORT`](sig/ARRAY_SORT.md) | 5 | 5 | 100% | 5 | 5 |
 | [`BINARY_SEARCH`](sig/BINARY_SEARCH.md) | 7 | 7 | 100% | 7 | 7 |
 | [`CHAR_BUF`](sig/CHAR_BUF.md) | 15 | 15 | 100% | 13 | 13 |
+| [`DIGRAPH_ORDER`](sig/DIGRAPH_ORDER.md) | 5 | 5 | 100% | 4 | 4 |
 | [`DYN_ARRAY`](sig/DYN_ARRAY.md) | 21 | 21 | 100% | 20 | 20 |
 | [`GLOB`](sig/GLOB.md) | 6 | 6 | 100% | 5 | 5 |
-| [`GRAPH`](sig/GRAPH.md) | 5 | 5 | 100% | 4 | 4 |
 | [`HASH`](sig/HASH.md) | 12 | 12 | 100% | 11 | 11 |
 | [`HASH_KEY`](sig/HASH_KEY.md) | 3 | 3 | 100% | 2 | 2 |
 | [`HASH_TABLE`](sig/HASH_TABLE.md) | 14 | 14 | 100% | 11 | 11 |
@@ -38,7 +38,7 @@ is one a program can name and nothing explains: it is a name beyond the signatur
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 23 of them, in [`ARRAY_SORT`](sig/ARRAY_SORT.md) (1), [`BINARY_SEARCH`](sig/BINARY_SEARCH.md) (2), [`CHAR_BUF`](sig/CHAR_BUF.md) (1), [`DYN_ARRAY`](sig/DYN_ARRAY.md) (1), [`GLOB`](sig/GLOB.md) (2), [`GRAPH`](sig/GRAPH.md) (1), [`HASH`](sig/HASH.md) (2), [`HASH_TABLE`](sig/HASH_TABLE.md) (1), [`INTERN_TABLE`](sig/INTERN_TABLE.md) (1), [`LIST_SORT`](sig/LIST_SORT.md) (2), [`ORD_MAP`](sig/ORD_MAP.md) (3), [`ORD_SET`](sig/ORD_SET.md) (2), [`PRIORITY_QUEUE`](sig/PRIORITY_QUEUE.md) (1), [`QUEUE`](sig/QUEUE.md) (2), [`VECTOR_SORT`](sig/VECTOR_SORT.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 23 of them, in [`ARRAY_SORT`](sig/ARRAY_SORT.md) (1), [`BINARY_SEARCH`](sig/BINARY_SEARCH.md) (2), [`CHAR_BUF`](sig/CHAR_BUF.md) (1), [`DIGRAPH_ORDER`](sig/DIGRAPH_ORDER.md) (1), [`DYN_ARRAY`](sig/DYN_ARRAY.md) (1), [`GLOB`](sig/GLOB.md) (2), [`HASH`](sig/HASH.md) (2), [`HASH_TABLE`](sig/HASH_TABLE.md) (1), [`INTERN_TABLE`](sig/INTERN_TABLE.md) (1), [`LIST_SORT`](sig/LIST_SORT.md) (2), [`ORD_MAP`](sig/ORD_MAP.md) (3), [`ORD_SET`](sig/ORD_SET.md) (2), [`PRIORITY_QUEUE`](sig/PRIORITY_QUEUE.md) (1), [`QUEUE`](sig/QUEUE.md) (2), [`VECTOR_SORT`](sig/VECTOR_SORT.md) (1).
 
 ---
 

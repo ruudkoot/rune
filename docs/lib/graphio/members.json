@@ -1,0 +1,1329 @@
+{
+ "signatures": {
+  "ELK_IO": {
+   "doc": "Eclipse Layout Kernel (ELK) JSON and ELKT text DSL parser, emitter, and\ncompound hierarchy `Graph.t` converter.\n\n",
+   "page": "sig/ELK_IO.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "ext_json",
+     "spec": "datatype ext_json =\n    JsonNull\n  | JsonBool of bool\n  | JsonNumber of string\n  | JsonString of string\n  | JsonArray of ext_json list\n  | JsonObject of (string * ext_json) list",
+     "doc": "ELK-native JSON extension AST (isolated from `lib/json`).\n\n",
+     "page": "sig/ELK_IO.md#type-ext_json"
+    },
+    {
+     "kind": "type",
+     "name": "point",
+     "spec": "type point = {x : real, y : real}",
+     "doc": "2D point in ELK coordinates.\n\n",
+     "page": "sig/ELK_IO.md#type-point"
+    },
+    {
+     "kind": "type",
+     "name": "edge_section",
+     "spec": "type edge_section = {\n  id : string option,\n  startPoint : point,\n  endPoint : point,\n  bendPoints : point list,\n  incomingShape : string option,\n  outgoingShape : string option,\n  incomingSections : string list,\n  outgoingSections : string list\n}",
+     "doc": "Routed ELK edge section geometry (`startPoint`, `endPoint`, `bendPoints`).\n\n",
+     "page": "sig/ELK_IO.md#type-edge_section"
+    },
+    {
+     "kind": "type",
+     "name": "elk_label",
+     "spec": "type elk_label = {\n  id : string option,\n  text : string,\n  x : real option,\n  y : real option,\n  width : real option,\n  height : real option,\n  layoutOptions : (string * string) list\n}",
+     "doc": "ELK label attached to a node, port, or edge.\n\n",
+     "page": "sig/ELK_IO.md#type-elk_label"
+    },
+    {
+     "kind": "type",
+     "name": "elk_port",
+     "spec": "type elk_port = {\n  id : string,\n  x : real option,\n  y : real option,\n  width : real option,\n  height : real option,\n  labels : elk_label list,\n  layoutOptions : (string * string) list,\n  properties : (string * ext_json) list\n}",
+     "doc": "ELK port attached to a node.\n\n",
+     "page": "sig/ELK_IO.md#type-elk_port"
+    },
+    {
+     "kind": "type",
+     "name": "elk_edge",
+     "spec": "type elk_edge = {\n  id : string,\n  sources : string list,\n  targets : string list,\n  labels : elk_label list,\n  sections : edge_section list,\n  junctionPoints : point list,\n  layoutOptions : (string * string) list,\n  properties : (string * ext_json) list\n}",
+     "doc": "ELK edge (supports hyperedges via `sources`/`targets`, sections, and junction points).\n\n",
+     "page": "sig/ELK_IO.md#type-elk_edge"
+    },
+    {
+     "kind": "datatype",
+     "name": "elk_node",
+     "spec": "datatype elk_node = ElkNode of {\n  id : string,\n  x : real option,\n  y : real option,\n  width : real option,\n  height : real option,\n  labels : elk_label list,\n  ports : elk_port list,\n  children : elk_node list,\n  edges : elk_edge list,\n  layoutOptions : (string * string) list,\n  properties : (string * ext_json) list\n}",
+     "doc": "Recursive ELK compound node containing `ports`, `children`, `edges`, and `layoutOptions`.\n\n",
+     "page": "sig/ELK_IO.md#type-elk_node"
+    },
+    {
+     "kind": "val",
+     "name": "decodeJson",
+     "spec": "val decodeJson : string -> elk_node",
+     "doc": "`decodeJson text` parses an ELK JSON graph string using `GraphIoLimits.defaultLimits`.\n\n**Raises** `GraphIoError.GraphIoError` on malformed JSON/ELK or limit violations.\n\n**Example** `let val ElkNode r = decodeJson \"{\\\"id\\\":\\\"root\\\",\\\"children\\\":[{\\\"id\\\":\\\"a\\\"}]}\" in length (#children r) = 1 end`\n\n",
+     "page": "sig/ELK_IO.md#val-decodejson"
+    },
+    {
+     "kind": "val",
+     "name": "decodeJsonWith",
+     "spec": "val decodeJsonWith : GraphIoLimits.limits -> string -> elk_node",
+     "doc": "`decodeJsonWith lim text` parses an ELK JSON graph string enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on malformed JSON/ELK or limit violations.\n\n",
+     "page": "sig/ELK_IO.md#val-decodejsonwith"
+    },
+    {
+     "kind": "val",
+     "name": "decodeJsonFile",
+     "spec": "val decodeJsonFile : GraphIoLimits.limits -> string -> elk_node",
+     "doc": "`decodeJsonFile lim path` reads and parses an ELK JSON file from `path` enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on I/O, syntax, or limit errors.\n\n",
+     "page": "sig/ELK_IO.md#val-decodejsonfile"
+    },
+    {
+     "kind": "val",
+     "name": "encodeJson",
+     "spec": "val encodeJson : elk_node -> string",
+     "doc": "`encodeJson node` serializes `node` as compact ELK JSON.\n\n",
+     "page": "sig/ELK_IO.md#val-encodejson"
+    },
+    {
+     "kind": "val",
+     "name": "encodeJsonPretty",
+     "spec": "val encodeJsonPretty : int -> elk_node -> string",
+     "doc": "`encodeJsonPretty width node` serializes `node` as pretty-printed ELK JSON at width `width`.\n\n",
+     "page": "sig/ELK_IO.md#val-encodejsonpretty"
+    },
+    {
+     "kind": "val",
+     "name": "decodeElkt",
+     "spec": "val decodeElkt : string -> elk_node",
+     "doc": "`decodeElkt text` parses an ELKT text DSL graph using `GraphIoLimits.defaultLimits`.\n\n**Raises** `GraphIoError.GraphIoError` on syntax errors or limit violations.\n\n**Example** `let val ElkNode r = decodeElkt \"node n1\\nnode n2\\nedge n1 -> n2\" in length (#children r) = 2 andalso length (#edges r) = 1 end`\n\n",
+     "page": "sig/ELK_IO.md#val-decodeelkt"
+    },
+    {
+     "kind": "val",
+     "name": "decodeElktWith",
+     "spec": "val decodeElktWith : GraphIoLimits.limits -> string -> elk_node",
+     "doc": "`decodeElktWith lim text` parses an ELKT text DSL graph enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on syntax errors or limit violations.\n\n",
+     "page": "sig/ELK_IO.md#val-decodeelktwith"
+    },
+    {
+     "kind": "val",
+     "name": "decodeElktFile",
+     "spec": "val decodeElktFile : GraphIoLimits.limits -> string -> elk_node",
+     "doc": "`decodeElktFile lim path` reads and parses an ELKT file from `path` enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on I/O, syntax, or limit errors.\n\n",
+     "page": "sig/ELK_IO.md#val-decodeelktfile"
+    },
+    {
+     "kind": "val",
+     "name": "encodeElkt",
+     "spec": "val encodeElkt : elk_node -> string",
+     "doc": "`encodeElkt node` serializes `node` in ELKT text DSL format.\n\n",
+     "page": "sig/ELK_IO.md#val-encodeelkt"
+    },
+    {
+     "kind": "val",
+     "name": "toGraph",
+     "spec": "val toGraph : elk_node -> {\n  graph : (elk_node, elk_edge) Graph.t,\n  hierarchy : GraphHierarchy.t,\n  nodeIds : (string * Graph.node_id) list,\n  portOwners : (string * string) list\n}",
+     "doc": "`toGraph root` flattens `root`'s compound children and edges into a `Graph.t` and `GraphHierarchy.t`.\n\n**Raises** `GraphIoError.GraphIoError` on missing endpoints, duplicate ids, or limit overflow.\n\n",
+     "page": "sig/ELK_IO.md#val-tograph"
+    },
+    {
+     "kind": "val",
+     "name": "toGraphWithLimits",
+     "spec": "val toGraphWithLimits : GraphIoLimits.limits -> elk_node -> {\n  graph : (elk_node, elk_edge) Graph.t,\n  hierarchy : GraphHierarchy.t,\n  nodeIds : (string * Graph.node_id) list,\n  portOwners : (string * string) list\n}",
+     "doc": "`toGraphWithLimits lim root` converts `root` into `Graph.t` and `GraphHierarchy.t` enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on invalid references or limit overflow.\n\n",
+     "page": "sig/ELK_IO.md#val-tographwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromGraph",
+     "spec": "val fromGraph : {\n  rootId : string,\n  layoutOptions : (string * string) list,\n  graph : ('n, 'e) Graph.t,\n  hierarchy : GraphHierarchy.t option,\n  nodeInfo : Graph.node_id * 'n -> {\n    id : string,\n    label : string option,\n    x : real option,\n    y : real option,\n    width : real option,\n    height : real option,\n    ports : elk_port list,\n    layoutOptions : (string * string) list\n  },\n  edgeInfo : Graph.edge_id * 'e -> {\n    id : string,\n    label : string option,\n    srcPort : string option,\n    dstPort : string option,\n    sections : edge_section list,\n    junctionPoints : point list,\n    layoutOptions : (string * string) list\n  }\n} -> elk_node",
+     "doc": "`fromGraph spec` constructs an `elk_node` tree from a `Graph.t` and optional `GraphHierarchy.t`.\n\n",
+     "page": "sig/ELK_IO.md#val-fromgraph"
+    }
+   ]
+  },
+  "GEXF": {
+   "doc": "Gephi GEXF 1.2/1.3 reader, writer, dynamic temporal interval extractor,\ncompound hierarchy builder, and `viz:*` extension preservation.\n\n",
+   "page": "sig/GEXF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "ext_attr",
+     "spec": "type ext_attr = {\n  uri : string option,\n  prefix : string option,\n  localName : string,\n  value : string\n}",
+     "doc": "Attribute inside a preserved GEXF-native XML extension element.\n\n",
+     "page": "sig/GEXF.md#type-ext_attr"
+    },
+    {
+     "kind": "datatype",
+     "name": "ext_node",
+     "spec": "datatype ext_node =\n    ExtElem of {\n      uri : string option,\n      prefix : string option,\n      localName : string,\n      attrs : ext_attr list,\n      children : ext_node list\n    }\n  | ExtText of string",
+     "doc": "GEXF-native XML extension node preserving `<viz:*>` and custom foreign elements.\n\n",
+     "page": "sig/GEXF.md#type-ext_node"
+    },
+    {
+     "kind": "type",
+     "name": "ext_elem",
+     "spec": "type ext_elem = {\n  uri : string option,\n  prefix : string option,\n  localName : string,\n  attrs : ext_attr list,\n  children : ext_node list\n}",
+     "doc": "Record representation of a preserved GEXF-native extension element.\n\n",
+     "page": "sig/GEXF.md#type-ext_elem"
+    },
+    {
+     "kind": "datatype",
+     "name": "mode",
+     "spec": "datatype mode =\n    ModeStatic\n  | ModeDynamic",
+     "doc": "GEXF `<graph mode=\"...\">` and `<attributes mode=\"...\">` temporal mode.\n\n",
+     "page": "sig/GEXF.md#type-mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "default_edge_type",
+     "spec": "datatype default_edge_type =\n    Directed\n  | Undirected\n  | Mutual",
+     "doc": "GEXF edge directionality.\n\n",
+     "page": "sig/GEXF.md#type-default_edge_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "time_format",
+     "spec": "datatype time_format =\n    TimeInteger\n  | TimeDouble\n  | TimeFloat\n  | TimeDate\n  | TimeDateTime",
+     "doc": "GEXF `timeformat` coordinate encoding.\n\n",
+     "page": "sig/GEXF.md#type-time_format"
+    },
+    {
+     "kind": "datatype",
+     "name": "time_repr",
+     "spec": "datatype time_repr =\n    ReprInterval\n  | ReprTimestamp",
+     "doc": "GEXF 1.3 `timerepresentation` mode.\n\n",
+     "page": "sig/GEXF.md#type-time_repr"
+    },
+    {
+     "kind": "datatype",
+     "name": "attr_class",
+     "spec": "datatype attr_class =\n    ClassNode\n  | ClassEdge",
+     "doc": "Target class for a GEXF `<attributes>` block.\n\n",
+     "page": "sig/GEXF.md#type-attr_class"
+    },
+    {
+     "kind": "datatype",
+     "name": "attr_type",
+     "spec": "datatype attr_type =\n    AttrInteger\n  | AttrLong\n  | AttrDouble\n  | AttrFloat\n  | AttrBoolean\n  | AttrString\n  | AttrListString\n  | AttrAnyUri",
+     "doc": "GEXF `<attribute type=\"...\">` scalar type.\n\n",
+     "page": "sig/GEXF.md#type-attr_type"
+    },
+    {
+     "kind": "type",
+     "name": "spell",
+     "spec": "type spell = {\n  startTime : string option,\n  endTime : string option,\n  timestamp : string option,\n  startOpen : bool,\n  endOpen : bool\n}",
+     "doc": "GEXF `<spell>` temporal validity interval or timestamp.\n\n",
+     "page": "sig/GEXF.md#type-spell"
+    },
+    {
+     "kind": "type",
+     "name": "att_value",
+     "spec": "type att_value = {\n  attrFor : string,\n  value : string,\n  startTime : string option,\n  endTime : string option,\n  timestamp : string option\n}",
+     "doc": "GEXF `<attvalue>` entry, optionally scoped to a temporal interval or timestamp.\n\n",
+     "page": "sig/GEXF.md#type-att_value"
+    },
+    {
+     "kind": "type",
+     "name": "attr_def",
+     "spec": "type attr_def = {\n  id : string,\n  title : string,\n  attrType : attr_type,\n  defaultVal : string option,\n  options : string option\n}",
+     "doc": "GEXF `<attribute>` schema definition.\n\n",
+     "page": "sig/GEXF.md#type-attr_def"
+    },
+    {
+     "kind": "type",
+     "name": "attr_set",
+     "spec": "type attr_set = {\n  attrClass : attr_class,\n  mode : mode,\n  attrs : attr_def list\n}",
+     "doc": "GEXF `<attributes>` schema group.\n\n",
+     "page": "sig/GEXF.md#type-attr_set"
+    },
+    {
+     "kind": "type",
+     "name": "meta",
+     "spec": "type meta = {\n  creator : string option,\n  description : string option,\n  keywords : string option,\n  lastModifiedDate : string option\n}",
+     "doc": "GEXF `<meta>` header block.\n\n",
+     "page": "sig/GEXF.md#type-meta"
+    },
+    {
+     "kind": "type",
+     "name": "edge_def",
+     "spec": "type edge_def = {\n  id : string option,\n  source : string,\n  target : string,\n  edgeType : default_edge_type option,\n  label : string option,\n  weight : real option,\n  startTime : string option,\n  endTime : string option,\n  timestamp : string option,\n  spells : spell list,\n  attvalues : att_value list,\n  extensions : ext_elem list\n}",
+     "doc": "GEXF `<edge>` element with optional temporal spells and preserved extensions.\n\n",
+     "page": "sig/GEXF.md#type-edge_def"
+    },
+    {
+     "kind": "datatype",
+     "name": "node_def",
+     "spec": "datatype node_def = GexfNode of {\n  id : string,\n  label : string option,\n  pid : string option,\n  parents : string list,\n  startTime : string option,\n  endTime : string option,\n  timestamp : string option,\n  spells : spell list,\n  attvalues : att_value list,\n  children : node_def list,\n  edges : edge_def list,\n  extensions : ext_elem list\n}",
+     "doc": "GEXF `<node>` element supporting nested child `<nodes>`, `<parents>`, spells, and extensions.\n\n",
+     "page": "sig/GEXF.md#type-node_def"
+    },
+    {
+     "kind": "type",
+     "name": "graph_def",
+     "spec": "type graph_def = {\n  mode : mode,\n  defaultEdgeType : default_edge_type,\n  timeFormat : time_format,\n  timeRepr : time_repr,\n  startTime : string option,\n  endTime : string option,\n  attributeSets : attr_set list,\n  nodes : node_def list,\n  edges : edge_def list\n}",
+     "doc": "GEXF `<graph>` body.\n\n",
+     "page": "sig/GEXF.md#type-graph_def"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = {\n  version : string,\n  meta : meta option,\n  graph : graph_def\n}",
+     "doc": "Parsed GEXF document.\n\n",
+     "page": "sig/GEXF.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "node_payload",
+     "spec": "type node_payload = {\n  gexfId : string,\n  label : string option,\n  attvalues : att_value list,\n  extensions : ext_elem list\n}",
+     "doc": "Node payload extracted by `toGraph` and `toDynamic`.\n\n",
+     "page": "sig/GEXF.md#type-node_payload"
+    },
+    {
+     "kind": "type",
+     "name": "edge_payload",
+     "spec": "type edge_payload = {\n  gexfId : string option,\n  label : string option,\n  weight : real,\n  attvalues : att_value list,\n  extensions : ext_elem list\n}",
+     "doc": "Edge payload extracted by `toGraph` and `toDynamic`.\n\n",
+     "page": "sig/GEXF.md#type-edge_payload"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : string -> document",
+     "doc": "`decode text` parses a GEXF 1.2/1.3 XML string using `GraphIoLimits.defaultLimits`.\n\n**Raises** `GraphIoError.GraphIoError` on malformed XML/GEXF or resource limit violations.\n\n**Example** `length (#nodes (#graph (decode \"<gexf version=\\\"1.3\\\"><graph><nodes><node id=\\\"0\\\" label=\\\"a\\\"/></nodes></graph></gexf>\"))) = 1`\n\n",
+     "page": "sig/GEXF.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWith",
+     "spec": "val decodeWith : GraphIoLimits.limits -> string -> document",
+     "doc": "`decodeWith lim text` parses a GEXF XML string enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on malformed XML/GEXF or limit violations.\n\n",
+     "page": "sig/GEXF.md#val-decodewith"
+    },
+    {
+     "kind": "val",
+     "name": "decodeFile",
+     "spec": "val decodeFile : GraphIoLimits.limits -> string -> document",
+     "doc": "`decodeFile lim path` reads and parses a GEXF file from `path` enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on I/O, syntax, validation, or limit errors.\n\n",
+     "page": "sig/GEXF.md#val-decodefile"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : document -> string",
+     "doc": "`encode doc` serializes `doc` as compact GEXF 1.3 XML.\n\n",
+     "page": "sig/GEXF.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodePretty",
+     "spec": "val encodePretty : int -> document -> string",
+     "doc": "`encodePretty width doc` serializes `doc` as pretty-printed GEXF 1.3 XML at width `width`.\n\n",
+     "page": "sig/GEXF.md#val-encodepretty"
+    },
+    {
+     "kind": "val",
+     "name": "encodeFile",
+     "spec": "val encodeFile : string -> document -> unit",
+     "doc": "`encodeFile path doc` atomically writes `encode doc` to `path`.\n\n**Raises** `GraphIoError.GraphIoError` on I/O failure.\n\n",
+     "page": "sig/GEXF.md#val-encodefile"
+    },
+    {
+     "kind": "val",
+     "name": "parseTime",
+     "spec": "val parseTime : time_format -> string -> real",
+     "doc": "`parseTime fmt s` converts a GEXF time literal `s` under `fmt` to a monotonic finite real timestamp.\n\n**Raises** `GraphIoError.GraphIoError` with `ValidationError` if `s` is malformed under `fmt`.\n\n**Example** `Real.== (parseTime TimeDouble \"12.5\", 12.5)`\n\n",
+     "page": "sig/GEXF.md#val-parsetime"
+    },
+    {
+     "kind": "val",
+     "name": "attvaluesAt",
+     "spec": "val attvaluesAt : time_format -> real -> att_value list -> att_value list",
+     "doc": "`attvaluesAt fmt t vals` returns the `att_value` entries active at instant `t`.\n\n",
+     "page": "sig/GEXF.md#val-attvaluesat"
+    },
+    {
+     "kind": "val",
+     "name": "toGraph",
+     "spec": "val toGraph : document -> {\n  graph : (node_payload, edge_payload) Graph.t,\n  hierarchy : GraphHierarchy.t,\n  nodeIds : (string * Graph.node_id) list\n}",
+     "doc": "`toGraph doc` extracts the static topology, hierarchy, and node-id mapping from `doc`.\n\n**Raises** `GraphIoError.GraphIoError` on missing node references, duplicate ids, or limit overflow.\n\n",
+     "page": "sig/GEXF.md#val-tograph"
+    },
+    {
+     "kind": "val",
+     "name": "toGraphWithLimits",
+     "spec": "val toGraphWithLimits : GraphIoLimits.limits -> document -> {\n  graph : (node_payload, edge_payload) Graph.t,\n  hierarchy : GraphHierarchy.t,\n  nodeIds : (string * Graph.node_id) list\n}",
+     "doc": "`toGraphWithLimits lim doc` extracts the static topology and hierarchy enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on invalid references or limit overflow.\n\n",
+     "page": "sig/GEXF.md#val-tographwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "toDynamic",
+     "spec": "val toDynamic : document -> (node_payload, edge_payload) GraphDynamic.t",
+     "doc": "`toDynamic doc` converts a GEXF document (spells, timestamps, and dynamic attributes) into `GraphDynamic.t`.\n\n**Raises** `GraphIoError.GraphIoError` on malformed time literals, missing endpoints, or limit overflow.\n\n",
+     "page": "sig/GEXF.md#val-todynamic"
+    },
+    {
+     "kind": "val",
+     "name": "toDynamicWithLimits",
+     "spec": "val toDynamicWithLimits : GraphIoLimits.limits -> document -> (node_payload, edge_payload) GraphDynamic.t",
+     "doc": "`toDynamicWithLimits lim doc` converts `doc` into `GraphDynamic.t` enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on malformed time literals, missing endpoints, or limit overflow.\n\n",
+     "page": "sig/GEXF.md#val-todynamicwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromGraph",
+     "spec": "val fromGraph : {\n  meta : meta option,\n  attributeSets : attr_set list,\n  graph : (node_payload, edge_payload) Graph.t,\n  hierarchy : GraphHierarchy.t option\n} -> document",
+     "doc": "`fromGraph spec` constructs a static GEXF 1.3 `document` from a `Graph.t` and optional `GraphHierarchy.t`.\n\n",
+     "page": "sig/GEXF.md#val-fromgraph"
+    },
+    {
+     "kind": "val",
+     "name": "fromDynamic",
+     "spec": "val fromDynamic : {\n  meta : meta option,\n  attributeSets : attr_set list,\n  dynamic : (node_payload, edge_payload) GraphDynamic.t\n} -> document",
+     "doc": "`fromDynamic spec` constructs a dynamic GEXF 1.3 `document` from a `GraphDynamic.t`.\n\n",
+     "page": "sig/GEXF.md#val-fromdynamic"
+    }
+   ]
+  },
+  "GML": {
+   "doc": "GML (Graph Modeling Language) iterative depth-capped lexer, parser, AST,\n`lib/pretty` serializer, and `Graph.t` converter.\n\n",
+   "page": "sig/GML.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "value",
+     "spec": "datatype value =\n    GmlInt of IntInf.int\n  | GmlReal of real\n  | GmlString of string\n  | GmlList of (string * value) list",
+     "doc": "A GML AST value.\n\n",
+     "page": "sig/GML.md#type-value"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = (string * value) list",
+     "doc": "Top-level GML document as an ordered list of key-value pairs.\n\n",
+     "page": "sig/GML.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "node_payload",
+     "spec": "type node_payload = {\n  gmlId : IntInf.int,\n  label : string option,\n  attrs : (string * value) list\n}",
+     "doc": "Node payload extracted by `toGraph` preserving `id`, `label`, and extra attributes such as `graphics`.\n\n",
+     "page": "sig/GML.md#type-node_payload"
+    },
+    {
+     "kind": "type",
+     "name": "edge_payload",
+     "spec": "type edge_payload = {\n  label : string option,\n  attrs : (string * value) list\n}",
+     "doc": "Edge payload extracted by `toGraph` preserving `label` and extra attributes such as `graphics`.\n\n",
+     "page": "sig/GML.md#type-edge_payload"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : string -> document",
+     "doc": "`decode text` parses a GML document using `GraphIoLimits.defaultLimits`.\n\n**Raises** `GraphIoError.GraphIoError` on syntax errors or limit violations.\n\n**Example** `length (decode \"graph [ node [ id 1 ] ]\") = 1`\n\n",
+     "page": "sig/GML.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWith",
+     "spec": "val decodeWith : GraphIoLimits.limits -> string -> document",
+     "doc": "`decodeWith lim text` parses a GML document enforcing `lim` (iterative, bounded by `#maxDepth lim`).\n\n**Raises** `GraphIoError.GraphIoError` on syntax errors or limit violations.\n\n",
+     "page": "sig/GML.md#val-decodewith"
+    },
+    {
+     "kind": "val",
+     "name": "decodeFile",
+     "spec": "val decodeFile : GraphIoLimits.limits -> string -> document",
+     "doc": "`decodeFile lim path` reads and parses a GML file from `path` enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on I/O, syntax, or limit errors.\n\n",
+     "page": "sig/GML.md#val-decodefile"
+    },
+    {
+     "kind": "val",
+     "name": "toDoc",
+     "spec": "val toDoc : document -> unit Pretty.doc",
+     "doc": "`toDoc doc` renders `doc` as a `Pretty.doc`.\n\n",
+     "page": "sig/GML.md#val-todoc"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : document -> string",
+     "doc": "`encode doc` serializes `doc` formatted at 80 columns.\n\n",
+     "page": "sig/GML.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodePretty",
+     "spec": "val encodePretty : int -> document -> string",
+     "doc": "`encodePretty width doc` serializes `doc` formatted at `width` columns via `lib/pretty`.\n\n",
+     "page": "sig/GML.md#val-encodepretty"
+    },
+    {
+     "kind": "val",
+     "name": "encodeFile",
+     "spec": "val encodeFile : string -> document -> unit",
+     "doc": "`encodeFile path doc` atomically writes `encode doc` to `path`.\n\n**Raises** `GraphIoError.GraphIoError` on I/O failure.\n\n",
+     "page": "sig/GML.md#val-encodefile"
+    },
+    {
+     "kind": "val",
+     "name": "findAttr",
+     "spec": "val findAttr : string * (string * value) list -> value option",
+     "doc": "`findAttr (key, kvs)` returns the first value bound to `key` in `kvs`, or `NONE`.\n\n",
+     "page": "sig/GML.md#val-findattr"
+    },
+    {
+     "kind": "val",
+     "name": "findInt",
+     "spec": "val findInt : string * (string * value) list -> IntInf.int option",
+     "doc": "`findInt (key, kvs)` returns the integer bound to `key`, or `NONE`.\n\n",
+     "page": "sig/GML.md#val-findint"
+    },
+    {
+     "kind": "val",
+     "name": "findReal",
+     "spec": "val findReal : string * (string * value) list -> real option",
+     "doc": "`findReal (key, kvs)` returns the real (or widened integer) bound to `key`, or `NONE`.\n\n",
+     "page": "sig/GML.md#val-findreal"
+    },
+    {
+     "kind": "val",
+     "name": "findString",
+     "spec": "val findString : string * (string * value) list -> string option",
+     "doc": "`findString (key, kvs)` returns the string bound to `key`, or `NONE`.\n\n",
+     "page": "sig/GML.md#val-findstring"
+    },
+    {
+     "kind": "val",
+     "name": "findList",
+     "spec": "val findList : string * (string * value) list -> (string * value) list option",
+     "doc": "`findList (key, kvs)` returns the nested key-value list bound to `key`, or `NONE`.\n\n",
+     "page": "sig/GML.md#val-findlist"
+    },
+    {
+     "kind": "val",
+     "name": "toGraph",
+     "spec": "val toGraph : document -> {\n  graph : (node_payload, edge_payload) Graph.t,\n  nodeIds : (IntInf.int * Graph.node_id) list,\n  graphAttrs : (string * value) list\n}",
+     "doc": "`toGraph doc` converts the `graph [...]` block of `doc` into a `Graph.t` and GML-id mapping.\n\n**Raises** `GraphIoError.GraphIoError` on missing graph/ids, unknown endpoints, or limit overflow.\n\n",
+     "page": "sig/GML.md#val-tograph"
+    },
+    {
+     "kind": "val",
+     "name": "toGraphWithLimits",
+     "spec": "val toGraphWithLimits : GraphIoLimits.limits -> document -> {\n  graph : (node_payload, edge_payload) Graph.t,\n  nodeIds : (IntInf.int * Graph.node_id) list,\n  graphAttrs : (string * value) list\n}",
+     "doc": "`toGraphWithLimits lim doc` converts `doc` to `Graph.t` enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on invalid structure or limit overflow.\n\n",
+     "page": "sig/GML.md#val-tographwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromGraph",
+     "spec": "val fromGraph : {\n  graph : (node_payload, edge_payload) Graph.t,\n  graphAttrs : (string * value) list\n} -> document",
+     "doc": "`fromGraph spec` constructs a GML `document` from a `Graph.t`.\n\n",
+     "page": "sig/GML.md#val-fromgraph"
+    }
+   ]
+  },
+  "GRAPH6": {
+   "doc": "McKay Graph6, Sparse6, and Digraph6 single-graph and streaming multi-graph\ncodecs with strict header validation prior to allocation.\n\n",
+   "page": "sig/GRAPH6.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "format",
+     "spec": "datatype format =\n    FormatGraph6\n  | FormatSparse6\n  | FormatDigraph6",
+     "doc": "McKay ASCII-packed graph encoding format.\n\n",
+     "page": "sig/GRAPH6.md#type-format"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "Constant-memory streaming multi-graph reader (one graph per line).\n\n",
+     "page": "sig/GRAPH6.md#type-reader"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "Streaming multi-graph writer.\n\n",
+     "page": "sig/GRAPH6.md#type-writer"
+    },
+    {
+     "kind": "val",
+     "name": "decodeGraph6",
+     "spec": "val decodeGraph6 : string -> (unit, unit) Graph.t",
+     "doc": "`decodeGraph6 text` parses a single Graph6 line using `GraphIoLimits.defaultLimits`.\n\n**Raises** `GraphIoError.GraphIoError` on malformed headers, length mismatch, or limit violations.\n\n**Example** `Graph.nodeCount (decodeGraph6 \"Bw\") = 3 andalso Graph.edgeCount (decodeGraph6 \"Bw\") = 3`\n\n",
+     "page": "sig/GRAPH6.md#val-decodegraph6"
+    },
+    {
+     "kind": "val",
+     "name": "decodeGraph6With",
+     "spec": "val decodeGraph6With : GraphIoLimits.limits -> string -> (unit, unit) Graph.t",
+     "doc": "`decodeGraph6With lim text` parses a single Graph6 line validating `n` and payload length against `lim` before allocation.\n\n**Raises** `GraphIoError.GraphIoError` on invalid input or limit overflow.\n\n",
+     "page": "sig/GRAPH6.md#val-decodegraph6with"
+    },
+    {
+     "kind": "val",
+     "name": "decodeSparse6",
+     "spec": "val decodeSparse6 : string -> (unit, unit) Graph.t",
+     "doc": "`decodeSparse6 text` parses a single Sparse6 line using `GraphIoLimits.defaultLimits`.\n\n**Raises** `GraphIoError.GraphIoError` on malformed headers or limit violations.\n\n**Example** `Graph.nodeCount (decodeSparse6 \":Fa@x^\") = 7`\n\n",
+     "page": "sig/GRAPH6.md#val-decodesparse6"
+    },
+    {
+     "kind": "val",
+     "name": "decodeSparse6With",
+     "spec": "val decodeSparse6With : GraphIoLimits.limits -> string -> (unit, unit) Graph.t",
+     "doc": "`decodeSparse6With lim text` parses a single Sparse6 line validating `n` against `lim` before allocation.\n\n**Raises** `GraphIoError.GraphIoError` on invalid input or limit overflow.\n\n",
+     "page": "sig/GRAPH6.md#val-decodesparse6with"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDigraph6",
+     "spec": "val decodeDigraph6 : string -> (unit, unit) Graph.t",
+     "doc": "`decodeDigraph6 text` parses a single Digraph6 line using `GraphIoLimits.defaultLimits`.\n\n**Raises** `GraphIoError.GraphIoError` on malformed headers, length mismatch, or limit violations.\n\n**Example** `Graph.direction (decodeDigraph6 \"&AO\") = GraphCsr.Directed`\n\n",
+     "page": "sig/GRAPH6.md#val-decodedigraph6"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDigraph6With",
+     "spec": "val decodeDigraph6With : GraphIoLimits.limits -> string -> (unit, unit) Graph.t",
+     "doc": "`decodeDigraph6With lim text` parses a single Digraph6 line validating `n` and payload length against `lim` before allocation.\n\n**Raises** `GraphIoError.GraphIoError` on invalid input or limit overflow.\n\n",
+     "page": "sig/GRAPH6.md#val-decodedigraph6with"
+    },
+    {
+     "kind": "val",
+     "name": "decodeAuto",
+     "spec": "val decodeAuto : string -> (unit, unit) Graph.t",
+     "doc": "`decodeAuto text` detects `FormatGraph6`, `FormatSparse6`, or `FormatDigraph6` and decodes `text`.\n\n**Raises** `GraphIoError.GraphIoError` on malformed input or limit overflow.\n\n",
+     "page": "sig/GRAPH6.md#val-decodeauto"
+    },
+    {
+     "kind": "val",
+     "name": "decodeAutoWith",
+     "spec": "val decodeAutoWith : GraphIoLimits.limits -> string -> (unit, unit) Graph.t",
+     "doc": "`decodeAutoWith lim text` detects the format and decodes `text` enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on malformed input or limit overflow.\n\n",
+     "page": "sig/GRAPH6.md#val-decodeautowith"
+    },
+    {
+     "kind": "val",
+     "name": "encodeGraph6",
+     "spec": "val encodeGraph6 : ('n, 'e) Graph.t -> string",
+     "doc": "`encodeGraph6 g` encodes simple undirected graph `g` as a Graph6 string.\n\n**Raises** `GraphIoError.GraphIoError` with `ValidationError` if `g` is directed, has self-loops, or has parallel edges.\n\n**Example** `encodeGraph6 (Graph.fromEdges GraphCsr.Undirected {nodes = [0, 1, 2], edges = [(0, 1, ()), (1, 2, ()), (0, 2, ())]}) = \"Bw\"`\n\n",
+     "page": "sig/GRAPH6.md#val-encodegraph6"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSparse6",
+     "spec": "val encodeSparse6 : ('n, 'e) Graph.t -> string",
+     "doc": "`encodeSparse6 g` encodes undirected graph `g` (including multiedges and self-loops) as a Sparse6 string.\n\n**Raises** `GraphIoError.GraphIoError` with `ValidationError` if `g` is not `Undirected`.\n\n",
+     "page": "sig/GRAPH6.md#val-encodesparse6"
+    },
+    {
+     "kind": "val",
+     "name": "encodeDigraph6",
+     "spec": "val encodeDigraph6 : ('n, 'e) Graph.t -> string",
+     "doc": "`encodeDigraph6 g` encodes directed graph `g` as a Digraph6 string.\n\n**Raises** `GraphIoError.GraphIoError` with `ValidationError` if `g` is `Undirected`.\n\n",
+     "page": "sig/GRAPH6.md#val-encodedigraph6"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : format * ('n, 'e) Graph.t -> string",
+     "doc": "`encode (fmt, g)` encodes `g` using `fmt`.\n\n**Raises** `GraphIoError.GraphIoError` on incompatible graph direction or properties.\n\n",
+     "page": "sig/GRAPH6.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "readerFromSource",
+     "spec": "val readerFromSource : GraphIoLimits.limits -> ByteSource.source -> reader",
+     "doc": "`readerFromSource lim src` creates a streaming multi-graph reader over `src` enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` if `lim` is invalid.\n\n",
+     "page": "sig/GRAPH6.md#val-readerfromsource"
+    },
+    {
+     "kind": "val",
+     "name": "readerFromString",
+     "spec": "val readerFromString : GraphIoLimits.limits -> string -> reader",
+     "doc": "`readerFromString lim text` creates a streaming multi-graph reader over `text` enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` if `lim` is invalid.\n\n",
+     "page": "sig/GRAPH6.md#val-readerfromstring"
+    },
+    {
+     "kind": "val",
+     "name": "readerFromFile",
+     "spec": "val readerFromFile : GraphIoLimits.limits -> string -> reader",
+     "doc": "`readerFromFile lim path` opens `path` for constant-memory streaming multi-graph decoding.\n\n**Raises** `GraphIoError.GraphIoError` on invalid limits or file open failure.\n\n",
+     "page": "sig/GRAPH6.md#val-readerfromfile"
+    },
+    {
+     "kind": "val",
+     "name": "next",
+     "spec": "val next : reader -> (unit, unit) Graph.t option",
+     "doc": "`next r` decodes the next graph line from `r`, or `NONE` at EOF.\n\n**Raises** `GraphIoError.GraphIoError` on syntax or limit errors.\n\n",
+     "page": "sig/GRAPH6.md#val-next"
+    },
+    {
+     "kind": "val",
+     "name": "fold",
+     "spec": "val fold : ((unit, unit) Graph.t * 'a -> 'a) -> 'a -> reader -> 'a",
+     "doc": "`fold f init r` folds all remaining graphs from `r` in constant memory.\n\n",
+     "page": "sig/GRAPH6.md#val-fold"
+    },
+    {
+     "kind": "val",
+     "name": "closeReader",
+     "spec": "val closeReader : reader -> unit",
+     "doc": "`closeReader r` releases any underlying stream held by `r`.\n\n",
+     "page": "sig/GRAPH6.md#val-closereader"
+    },
+    {
+     "kind": "val",
+     "name": "writerToSink",
+     "spec": "val writerToSink : {format : format, writeHeader : bool} -> ByteSink.sink -> writer",
+     "doc": "`writerToSink {format, writeHeader} sink` creates a streaming multi-graph writer over `sink`.\n\n",
+     "page": "sig/GRAPH6.md#val-writertosink"
+    },
+    {
+     "kind": "val",
+     "name": "writeGraph",
+     "spec": "val writeGraph : writer * ('n, 'e) Graph.t -> unit",
+     "doc": "`writeGraph (w, g)` encodes and writes `g` followed by a newline to `w`.\n\n**Raises** `GraphIoError.GraphIoError` if `g` is incompatible with the writer's format.\n\n",
+     "page": "sig/GRAPH6.md#val-writegraph"
+    },
+    {
+     "kind": "val",
+     "name": "finishWriter",
+     "spec": "val finishWriter : writer -> unit",
+     "doc": "`finishWriter w` flushes `w`.\n\n",
+     "page": "sig/GRAPH6.md#val-finishwriter"
+    }
+   ]
+  },
+  "GRAPH_IO_ERROR": {
+   "doc": "Structured error codes, positions, and exceptions for `lib/graphio`.\n\n",
+   "page": "sig/GRAPH_IO_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    SyntaxError\n  | ValidationError\n  | LimitExceeded\n  | UnsupportedFeature\n  | IoError",
+     "doc": "Machine-readable classification of graph format I/O errors.\n\n",
+     "page": "sig/GRAPH_IO_ERROR.md#type-error_code"
+    },
+    {
+     "kind": "type",
+     "name": "error_info",
+     "spec": "type error_info = {\n  code : error_code,\n  format : string,\n  message : string,\n  pos : SourcePos.pos option\n}",
+     "doc": "Structured error payload carrying code, format name, message, and optional position.\n\n",
+     "page": "sig/GRAPH_IO_ERROR.md#type-error_info"
+    },
+    {
+     "kind": "exception",
+     "name": "GraphIoError",
+     "spec": "exception GraphIoError of error_info",
+     "doc": "Raised on decoding, encoding, validation, or resource-limit failures in `lib/graphio`.\n\n",
+     "page": "sig/GRAPH_IO_ERROR.md#exn-graphioerror"
+    },
+    {
+     "kind": "val",
+     "name": "codeToString",
+     "spec": "val codeToString : error_code -> string",
+     "doc": "`codeToString c` formats `c` as its canonical constructor name.\n\n**Example** `codeToString LimitExceeded = \"LimitExceeded\"`\n\n",
+     "page": "sig/GRAPH_IO_ERROR.md#val-codetostring"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : error_info -> string",
+     "doc": "`formatError info` formats `info` as a single human-readable diagnostic string.\n\n**Example** `formatError {code = SyntaxError, format = \"GML\", message = \"bad key\", pos = NONE} = \"[GML/SyntaxError] bad key\"`\n\n",
+     "page": "sig/GRAPH_IO_ERROR.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : error_code * string * string -> 'a",
+     "doc": "`fail (code, format, msg)` raises `GraphIoError` with `pos = NONE`.\n\n**Raises** `GraphIoError` always.\n\n",
+     "page": "sig/GRAPH_IO_ERROR.md#val-fail"
+    },
+    {
+     "kind": "val",
+     "name": "failAt",
+     "spec": "val failAt : error_code * string * string * SourcePos.pos -> 'a",
+     "doc": "`failAt (code, format, msg, p)` raises `GraphIoError` with `pos = SOME p`.\n\n**Raises** `GraphIoError` always.\n\n",
+     "page": "sig/GRAPH_IO_ERROR.md#val-failat"
+    }
+   ]
+  },
+  "GRAPH_IO_LIMITS": {
+   "doc": "Shared pre-allocation resource caps and parser limits for `lib/graphio`.\n\n",
+   "page": "sig/GRAPH_IO_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxNodes : int,\n  maxEdges : int,\n  maxDepth : int,\n  maxXmlBytes : int,\n  maxAttrCount : int\n}",
+     "doc": "Shared pre-allocation and nesting caps enforced by all graph format decoders.\n\n",
+     "page": "sig/GRAPH_IO_LIMITS.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default resource caps allowing large graphs while blocking resource bombs.\n\n**Example** `#maxNodes defaultLimits > 0 andalso #maxDepth defaultLimits > 0`\n\n",
+     "page": "sig/GRAPH_IO_LIMITS.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "strictLimits",
+     "spec": "val strictLimits : limits",
+     "doc": "Strict resource caps suitable for untrusted network or user inputs.\n\n**Example** `#maxNodes strictLimits <= #maxNodes defaultLimits`\n\n",
+     "page": "sig/GRAPH_IO_LIMITS.md#val-strictlimits"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : limits -> unit",
+     "doc": "`validate lim` verifies that every cap in `lim` is non-negative.\n\n**Raises** `GraphIoError.GraphIoError` with `ValidationError` if any field is negative.\n\n",
+     "page": "sig/GRAPH_IO_LIMITS.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "checkNodes",
+     "spec": "val checkNodes : limits * int -> unit",
+     "doc": "`checkNodes (lim, n)` verifies `0 <= n <= #maxNodes lim`.\n\n**Raises** `GraphIoError.GraphIoError` on negative or overflowing node counts.\n\n",
+     "page": "sig/GRAPH_IO_LIMITS.md#val-checknodes"
+    },
+    {
+     "kind": "val",
+     "name": "checkNodesInf",
+     "spec": "val checkNodesInf : limits * IntInf.int -> unit",
+     "doc": "`checkNodesInf (lim, n)` verifies `0 <= n <= #maxNodes lim` using arbitrary-precision integers.\n\n**Raises** `GraphIoError.GraphIoError` on negative or overflowing node counts.\n\n",
+     "page": "sig/GRAPH_IO_LIMITS.md#val-checknodesinf"
+    },
+    {
+     "kind": "val",
+     "name": "checkEdges",
+     "spec": "val checkEdges : limits * int -> unit",
+     "doc": "`checkEdges (lim, m)` verifies `0 <= m <= #maxEdges lim`.\n\n**Raises** `GraphIoError.GraphIoError` on negative or overflowing edge counts.\n\n",
+     "page": "sig/GRAPH_IO_LIMITS.md#val-checkedges"
+    },
+    {
+     "kind": "val",
+     "name": "checkEdgesInf",
+     "spec": "val checkEdgesInf : limits * IntInf.int -> unit",
+     "doc": "`checkEdgesInf (lim, m)` verifies `0 <= m <= #maxEdges lim` using arbitrary-precision integers.\n\n**Raises** `GraphIoError.GraphIoError` on negative or overflowing edge counts.\n\n",
+     "page": "sig/GRAPH_IO_LIMITS.md#val-checkedgesinf"
+    },
+    {
+     "kind": "val",
+     "name": "checkDepth",
+     "spec": "val checkDepth : limits * int -> unit",
+     "doc": "`checkDepth (lim, d)` verifies `0 <= d <= #maxDepth lim`.\n\n**Raises** `GraphIoError.GraphIoError` on negative or excessive nesting depth.\n\n",
+     "page": "sig/GRAPH_IO_LIMITS.md#val-checkdepth"
+    },
+    {
+     "kind": "val",
+     "name": "checkBytes",
+     "spec": "val checkBytes : limits * int -> unit",
+     "doc": "`checkBytes (lim, n)` verifies `0 <= n <= #maxXmlBytes lim`.\n\n**Raises** `GraphIoError.GraphIoError` on negative or excessive byte counts.\n\n",
+     "page": "sig/GRAPH_IO_LIMITS.md#val-checkbytes"
+    },
+    {
+     "kind": "val",
+     "name": "checkAttrs",
+     "spec": "val checkAttrs : limits * int -> unit",
+     "doc": "`checkAttrs (lim, n)` verifies `0 <= n <= #maxAttrCount lim`.\n\n**Raises** `GraphIoError.GraphIoError` on negative or excessive attribute counts.\n\n",
+     "page": "sig/GRAPH_IO_LIMITS.md#val-checkattrs"
+    },
+    {
+     "kind": "val",
+     "name": "toGraphLimits",
+     "spec": "val toGraphLimits : limits -> GraphLimits.limits",
+     "doc": "`toGraphLimits lim` translates `lim` into a `GraphLimits.limits` record.\n\n",
+     "page": "sig/GRAPH_IO_LIMITS.md#val-tographlimits"
+    },
+    {
+     "kind": "val",
+     "name": "toXmlConfig",
+     "spec": "val toXmlConfig : limits -> XmlConfig.config",
+     "doc": "`toXmlConfig lim` builds a strict XXE-safe `XmlConfig.config` bounded by `lim`.\n\n",
+     "page": "sig/GRAPH_IO_LIMITS.md#val-toxmlconfig"
+    },
+    {
+     "kind": "val",
+     "name": "toJsonConfig",
+     "spec": "val toJsonConfig : limits -> JsonConfig.config",
+     "doc": "`toJsonConfig lim` builds a strict `JsonConfig.config` bounded by `lim`.\n\n",
+     "page": "sig/GRAPH_IO_LIMITS.md#val-tojsonconfig"
+    }
+   ]
+  },
+  "GRAPH_ML": {
+   "doc": "W3C GraphML 1.0/1.1 reader, writer, typed key resolver, compound hierarchy\nextractor, and lossless extension preservation (e.g. yFiles).\n\n",
+   "page": "sig/GRAPH_ML.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "ext_attr",
+     "spec": "type ext_attr = {\n  uri : string option,\n  prefix : string option,\n  localName : string,\n  value : string\n}",
+     "doc": "Attribute inside a preserved GraphML-native XML extension element.\n\n",
+     "page": "sig/GRAPH_ML.md#type-ext_attr"
+    },
+    {
+     "kind": "datatype",
+     "name": "ext_node",
+     "spec": "datatype ext_node =\n    ExtElem of {\n      uri : string option,\n      prefix : string option,\n      localName : string,\n      attrs : ext_attr list,\n      children : ext_node list\n    }\n  | ExtText of string",
+     "doc": "GraphML-native XML extension node preserving non-GraphML `<data>` payloads.\n\n",
+     "page": "sig/GRAPH_ML.md#type-ext_node"
+    },
+    {
+     "kind": "type",
+     "name": "ext_elem",
+     "spec": "type ext_elem = {\n  uri : string option,\n  prefix : string option,\n  localName : string,\n  attrs : ext_attr list,\n  children : ext_node list\n}",
+     "doc": "Record representation of a preserved GraphML-native XML extension element.\n\n",
+     "page": "sig/GRAPH_ML.md#type-ext_elem"
+    },
+    {
+     "kind": "datatype",
+     "name": "key_domain",
+     "spec": "datatype key_domain =\n    ForAll\n  | ForGraphMl\n  | ForGraph\n  | ForNode\n  | ForEdge\n  | ForHyperedge\n  | ForPort\n  | ForEndpoint",
+     "doc": "GraphML `<key for=\"...\">` target domain.\n\n",
+     "page": "sig/GRAPH_ML.md#type-key_domain"
+    },
+    {
+     "kind": "datatype",
+     "name": "attr_type",
+     "spec": "datatype attr_type =\n    AttrBoolean\n  | AttrInt\n  | AttrLong\n  | AttrFloat\n  | AttrDouble\n  | AttrString",
+     "doc": "GraphML `<key attr.type=\"...\">` scalar type.\n\n",
+     "page": "sig/GRAPH_ML.md#type-attr_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "data_value",
+     "spec": "datatype data_value =\n    DataText of string\n  | DataXml of ext_node list",
+     "doc": "Payload inside a `<data>` or `<default>` element.\n\n",
+     "page": "sig/GRAPH_ML.md#type-data_value"
+    },
+    {
+     "kind": "type",
+     "name": "key_def",
+     "spec": "type key_def = {\n  id : string,\n  domain : key_domain,\n  attrName : string,\n  attrType : attr_type,\n  defaultVal : data_value option,\n  yfilesType : string option\n}",
+     "doc": "GraphML `<key>` schema declaration.\n\n",
+     "page": "sig/GRAPH_ML.md#type-key_def"
+    },
+    {
+     "kind": "type",
+     "name": "data_entry",
+     "spec": "type data_entry = {\n  key : string,\n  value : data_value\n}",
+     "doc": "GraphML `<data key=\"...\">` entry.\n\n",
+     "page": "sig/GRAPH_ML.md#type-data_entry"
+    },
+    {
+     "kind": "type",
+     "name": "port_def",
+     "spec": "type port_def = {\n  name : string,\n  desc : string option,\n  data : data_entry list\n}",
+     "doc": "GraphML `<port>` declaration on a node.\n\n",
+     "page": "sig/GRAPH_ML.md#type-port_def"
+    },
+    {
+     "kind": "type",
+     "name": "endpoint_def",
+     "spec": "type endpoint_def = {\n  id : string option,\n  node : string,\n  port : string option,\n  epType : string option,\n  desc : string option\n}",
+     "doc": "GraphML `<endpoint>` inside a `<hyperedge>`.\n\n",
+     "page": "sig/GRAPH_ML.md#type-endpoint_def"
+    },
+    {
+     "kind": "datatype",
+     "name": "edge_dir",
+     "spec": "datatype edge_dir =\n    DefaultDir\n  | Directed\n  | Undirected",
+     "doc": "GraphML edge directionality override or graph default.\n\n",
+     "page": "sig/GRAPH_ML.md#type-edge_dir"
+    },
+    {
+     "kind": "type",
+     "name": "edge_def",
+     "spec": "type edge_def = {\n  id : string option,\n  source : string,\n  target : string,\n  sourcePort : string option,\n  targetPort : string option,\n  directed : bool option,\n  desc : string option,\n  data : data_entry list\n}",
+     "doc": "GraphML `<edge>` declaration.\n\n",
+     "page": "sig/GRAPH_ML.md#type-edge_def"
+    },
+    {
+     "kind": "type",
+     "name": "hyperedge_def",
+     "spec": "type hyperedge_def = {\n  id : string option,\n  desc : string option,\n  endpoints : endpoint_def list,\n  data : data_entry list\n}",
+     "doc": "GraphML `<hyperedge>` declaration.\n\n",
+     "page": "sig/GRAPH_ML.md#type-hyperedge_def"
+    },
+    {
+     "kind": "datatype",
+     "name": "graph_def",
+     "spec": "datatype graph_def = GraphDef of {\n  id : string option,\n  edgeDefault : edge_dir,\n  desc : string option,\n  data : data_entry list,\n  nodes : node_def list,\n  edges : edge_def list,\n  hyperedges : hyperedge_def list\n}",
+     "doc": "GraphML `<graph>` block, mutually recursive with nested compound `<node>`s.\n\n",
+     "page": "sig/GRAPH_ML.md#type-graph_def"
+    },
+    {
+     "kind": "datatype",
+     "name": "node_def",
+     "spec": "datatype node_def = NodeDef of {\n  id : string,\n  desc : string option,\n  data : data_entry list,\n  ports : port_def list,\n  subgraph : graph_def option\n}",
+     "doc": "GraphML `<node>` declaration, optionally containing a nested `<graph>`.\n\n",
+     "page": "sig/GRAPH_ML.md#type-node_def"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = {\n  keys : key_def list,\n  data : data_entry list,\n  desc : string option,\n  graphs : graph_def list\n}",
+     "doc": "Parsed GraphML document.\n\n",
+     "page": "sig/GRAPH_ML.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "node_payload",
+     "spec": "type node_payload = {\n  mlId : string,\n  desc : string option,\n  data : data_entry list,\n  ports : port_def list\n}",
+     "doc": "Node payload produced by `toGraph`.\n\n",
+     "page": "sig/GRAPH_ML.md#type-node_payload"
+    },
+    {
+     "kind": "type",
+     "name": "edge_payload",
+     "spec": "type edge_payload = {\n  mlId : string option,\n  desc : string option,\n  srcPort : string option,\n  dstPort : string option,\n  data : data_entry list\n}",
+     "doc": "Edge payload produced by `toGraph`.\n\n",
+     "page": "sig/GRAPH_ML.md#type-edge_payload"
+    },
+    {
+     "kind": "type",
+     "name": "hyperedge_payload",
+     "spec": "type hyperedge_payload = {\n  mlId : string option,\n  desc : string option,\n  endpoints : endpoint_def list,\n  data : data_entry list\n}",
+     "doc": "Hyperedge payload produced by `toHypergraph`.\n\n",
+     "page": "sig/GRAPH_ML.md#type-hyperedge_payload"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : string -> document",
+     "doc": "`decode text` parses a GraphML document string using `GraphIoLimits.defaultLimits`.\n\n**Raises** `GraphIoError.GraphIoError` on malformed XML/GraphML or resource limit violations.\n\n**Example** `length (#graphs (decode \"<graphml><graph edgedefault=\\\"directed\\\"><node id=\\\"a\\\"/></graph></graphml>\")) = 1`\n\n",
+     "page": "sig/GRAPH_ML.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWith",
+     "spec": "val decodeWith : GraphIoLimits.limits -> string -> document",
+     "doc": "`decodeWith lim text` parses a GraphML document string enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on malformed XML/GraphML or limit violations.\n\n",
+     "page": "sig/GRAPH_ML.md#val-decodewith"
+    },
+    {
+     "kind": "val",
+     "name": "decodeFile",
+     "spec": "val decodeFile : GraphIoLimits.limits -> string -> document",
+     "doc": "`decodeFile lim path` reads and parses a GraphML file from `path` enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on I/O, syntax, validation, or limit errors.\n\n",
+     "page": "sig/GRAPH_ML.md#val-decodefile"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : document -> string",
+     "doc": "`encode doc` serializes `doc` as compact W3C GraphML 1.1 XML.\n\n",
+     "page": "sig/GRAPH_ML.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodePretty",
+     "spec": "val encodePretty : int -> document -> string",
+     "doc": "`encodePretty width doc` serializes `doc` as pretty-printed W3C GraphML 1.1 XML at width `width`.\n\n",
+     "page": "sig/GRAPH_ML.md#val-encodepretty"
+    },
+    {
+     "kind": "val",
+     "name": "encodeFile",
+     "spec": "val encodeFile : string -> document -> unit",
+     "doc": "`encodeFile path doc` atomically writes `encode doc` to `path`.\n\n**Raises** `GraphIoError.GraphIoError` on I/O failure.\n\n",
+     "page": "sig/GRAPH_ML.md#val-encodefile"
+    },
+    {
+     "kind": "val",
+     "name": "resolveData",
+     "spec": "val resolveData : key_def list -> data_entry list -> string -> data_value option",
+     "doc": "`resolveData keys entries keyId` returns the explicit value for `keyId` in `entries`, or its key default if declared.\n\n",
+     "page": "sig/GRAPH_ML.md#val-resolvedata"
+    },
+    {
+     "kind": "val",
+     "name": "getString",
+     "spec": "val getString : key_def list -> data_entry list -> string -> string option",
+     "doc": "`getString keys entries keyId` resolves `keyId` as a plain string if present and textual.\n\n",
+     "page": "sig/GRAPH_ML.md#val-getstring"
+    },
+    {
+     "kind": "val",
+     "name": "getInt",
+     "spec": "val getInt : key_def list -> data_entry list -> string -> int option",
+     "doc": "`getInt keys entries keyId` resolves `keyId` as an integer if valid.\n\n",
+     "page": "sig/GRAPH_ML.md#val-getint"
+    },
+    {
+     "kind": "val",
+     "name": "getReal",
+     "spec": "val getReal : key_def list -> data_entry list -> string -> real option",
+     "doc": "`getReal keys entries keyId` resolves `keyId` as a finite real if valid.\n\n",
+     "page": "sig/GRAPH_ML.md#val-getreal"
+    },
+    {
+     "kind": "val",
+     "name": "getBool",
+     "spec": "val getBool : key_def list -> data_entry list -> string -> bool option",
+     "doc": "`getBool keys entries keyId` resolves `keyId` as a boolean (`true`/`false`/`1`/`0`) if valid.\n\n",
+     "page": "sig/GRAPH_ML.md#val-getbool"
+    },
+    {
+     "kind": "val",
+     "name": "toGraph",
+     "spec": "val toGraph : document -> {\n  graph : (node_payload, edge_payload) Graph.t,\n  hierarchy : GraphHierarchy.t,\n  clusterMap : (GraphHierarchy.cluster_id * string option) list,\n  hyperedges : hyperedge_def list,\n  keys : key_def list\n}",
+     "doc": "`toGraph doc` converts `doc` into a `Graph.t`, compound `GraphHierarchy.t`, cluster map, and hyperedges.\n\n**Raises** `GraphIoError.GraphIoError` on missing endpoints, duplicate node ids, or limit overflow.\n\n",
+     "page": "sig/GRAPH_ML.md#val-tograph"
+    },
+    {
+     "kind": "val",
+     "name": "toGraphWithLimits",
+     "spec": "val toGraphWithLimits : GraphIoLimits.limits -> document -> {\n  graph : (node_payload, edge_payload) Graph.t,\n  hierarchy : GraphHierarchy.t,\n  clusterMap : (GraphHierarchy.cluster_id * string option) list,\n  hyperedges : hyperedge_def list,\n  keys : key_def list\n}",
+     "doc": "`toGraphWithLimits lim doc` converts `doc` to a graph and hierarchy enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on invalid references or limit overflow.\n\n",
+     "page": "sig/GRAPH_ML.md#val-tographwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "toHypergraph",
+     "spec": "val toHypergraph : document -> (node_payload, hyperedge_payload) GraphHyper.t",
+     "doc": "`toHypergraph doc` extracts all nodes and hyperedges of `doc` into a `GraphHyper.t`.\n\n**Raises** `GraphIoError.GraphIoError` on missing endpoint references or limit overflow.\n\n",
+     "page": "sig/GRAPH_ML.md#val-tohypergraph"
+    },
+    {
+     "kind": "val",
+     "name": "fromGraph",
+     "spec": "val fromGraph : {\n  id : string option,\n  keys : key_def list,\n  graph : (node_payload, edge_payload) Graph.t,\n  hierarchy : GraphHierarchy.t option\n} -> document",
+     "doc": "`fromGraph spec` builds a GraphML `document` from a `Graph.t` and optional compound `GraphHierarchy.t`.\n\n",
+     "page": "sig/GRAPH_ML.md#val-fromgraph"
+    }
+   ]
+  },
+  "GRAPH_STREAM_IO": {
+   "doc": "Constant-memory streaming parsers and writers over `lib/io` and `lib/csv`\nfor Matrix Market (.mtx), DIMACS (.gr, .max, .col), Pajek (.net), and\nCSV/TSV/EdgeList/AdjacencyList.\n\n",
+   "page": "sig/GRAPH_STREAM_IO.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "mtx_format",
+     "spec": "datatype mtx_format = MtxCoordinate | MtxArray",
+     "doc": "Matrix Market coordinate or dense array representation.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#type-mtx_format"
+    },
+    {
+     "kind": "datatype",
+     "name": "mtx_field",
+     "spec": "datatype mtx_field = MtxReal | MtxInteger | MtxComplex | MtxPattern",
+     "doc": "Matrix Market scalar field type.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#type-mtx_field"
+    },
+    {
+     "kind": "datatype",
+     "name": "mtx_symmetry",
+     "spec": "datatype mtx_symmetry = MtxGeneral | MtxSymmetric | MtxSkewSymmetric | MtxHermitian",
+     "doc": "Matrix Market structural symmetry.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#type-mtx_symmetry"
+    },
+    {
+     "kind": "type",
+     "name": "mtx_header",
+     "spec": "type mtx_header = {\n  format : mtx_format,\n  field : mtx_field,\n  symmetry : mtx_symmetry,\n  rows : int,\n  cols : int,\n  nnz : int\n}",
+     "doc": "Parsed `%%MatrixMarket` header banner and dimensions.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#type-mtx_header"
+    },
+    {
+     "kind": "datatype",
+     "name": "dimacs_kind",
+     "spec": "datatype dimacs_kind =\n    DimacsShortestPath\n  | DimacsMaxFlow\n  | DimacsColoring",
+     "doc": "DIMACS problem classification.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#type-dimacs_kind"
+    },
+    {
+     "kind": "type",
+     "name": "pajek_node",
+     "spec": "type pajek_node = {\n  pajekId : int,\n  label : string option,\n  coords : (real * real * real) option\n}",
+     "doc": "Pajek vertex metadata (`*Vertices`).\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#type-pajek_node"
+    },
+    {
+     "kind": "type",
+     "name": "csv_options",
+     "spec": "type csv_options = {\n  delim : char,\n  hasHeader : bool,\n  srcCol : int,\n  dstCol : int,\n  weightCol : int option,\n  directed : bool\n}",
+     "doc": "Options for streaming CSV/TSV edge-list ingestion and emission.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#type-csv_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCsvOptions",
+     "spec": "val defaultCsvOptions : csv_options",
+     "doc": "Default comma-separated edge-list options (`srcCol = 0`, `dstCol = 1`, `weightCol = SOME 2`).\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-defaultcsvoptions"
+    },
+    {
+     "kind": "val",
+     "name": "tsvEdgeOptions",
+     "spec": "val tsvEdgeOptions : csv_options",
+     "doc": "Tab-separated edge-list options (`delim = #\"\\t\"`).\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-tsvedgeoptions"
+    },
+    {
+     "kind": "val",
+     "name": "foldMatrixMarket",
+     "spec": "val foldMatrixMarket : GraphIoLimits.limits -> ByteSource.source -> (mtx_header -> 'a) -> (int * int * real * 'a -> 'a) -> 'a",
+     "doc": "`foldMatrixMarket lim src onHeader onEntry` streams `.mtx` entries in constant memory, validating dimensions against `lim` before calling `onHeader`.\n\n**Raises** `GraphIoError.GraphIoError` on malformed headers, entries, or limit violations.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-foldmatrixmarket"
+    },
+    {
+     "kind": "val",
+     "name": "readMatrixMarket",
+     "spec": "val readMatrixMarket : ByteSource.source -> {header : mtx_header, graph : (unit, real) Graph.t}",
+     "doc": "`readMatrixMarket src` reads a Matrix Market `.mtx` stream into a `Graph.t` using `GraphIoLimits.defaultLimits`.\n\n**Raises** `GraphIoError.GraphIoError` on syntax errors or limit violations.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-readmatrixmarket"
+    },
+    {
+     "kind": "val",
+     "name": "readMatrixMarketWith",
+     "spec": "val readMatrixMarketWith : GraphIoLimits.limits -> ByteSource.source -> {header : mtx_header, graph : (unit, real) Graph.t}",
+     "doc": "`readMatrixMarketWith lim src` reads a Matrix Market `.mtx` stream enforcing `lim` prior to allocation.\n\n**Raises** `GraphIoError.GraphIoError` on syntax errors or limit violations.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-readmatrixmarketwith"
+    },
+    {
+     "kind": "val",
+     "name": "writeMatrixMarket",
+     "spec": "val writeMatrixMarket : ByteSink.sink * mtx_header * ('n, real) Graph.t -> unit",
+     "doc": "`writeMatrixMarket (sink, hdr, g)` writes `g` as a Matrix Market `.mtx` stream to `sink`.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-writematrixmarket"
+    },
+    {
+     "kind": "val",
+     "name": "foldDimacs",
+     "spec": "val foldDimacs : GraphIoLimits.limits -> ByteSource.source ->\n  (dimacs_kind * int * int -> 'a) ->\n  (int * string * 'a -> 'a) ->\n  (int * int * real * 'a -> 'a) -> 'a",
+     "doc": "`foldDimacs lim src onProblem onNodeRole onArc` streams DIMACS records in constant memory, checking `n` and `m` against `lim` on the `p` line.\n\n**Raises** `GraphIoError.GraphIoError` on malformed records or limit violations.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-folddimacs"
+    },
+    {
+     "kind": "val",
+     "name": "readDimacs",
+     "spec": "val readDimacs : ByteSource.source -> {\n  kind : dimacs_kind,\n  graph : (unit, real) Graph.t,\n  sourceNode : int option,\n  sinkNode : int option\n}",
+     "doc": "`readDimacs src` reads a DIMACS `.gr`, `.max`, or `.col` stream using `GraphIoLimits.defaultLimits`.\n\n**Raises** `GraphIoError.GraphIoError` on syntax errors or limit violations.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-readdimacs"
+    },
+    {
+     "kind": "val",
+     "name": "readDimacsWith",
+     "spec": "val readDimacsWith : GraphIoLimits.limits -> ByteSource.source -> {\n  kind : dimacs_kind,\n  graph : (unit, real) Graph.t,\n  sourceNode : int option,\n  sinkNode : int option\n}",
+     "doc": "`readDimacsWith lim src` reads a DIMACS stream enforcing `lim` prior to allocation.\n\n**Raises** `GraphIoError.GraphIoError` on syntax errors or limit violations.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-readdimacswith"
+    },
+    {
+     "kind": "val",
+     "name": "writeDimacs",
+     "spec": "val writeDimacs : ByteSink.sink * dimacs_kind * {\n  sourceNode : int option,\n  sinkNode : int option,\n  graph : ('n, real) Graph.t\n} -> unit",
+     "doc": "`writeDimacs (sink, kind, spec)` writes a DIMACS `.gr`, `.max`, or `.col` graph to `sink`.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-writedimacs"
+    },
+    {
+     "kind": "val",
+     "name": "foldPajek",
+     "spec": "val foldPajek : GraphIoLimits.limits -> ByteSource.source ->\n  (int * 'a -> 'a) ->\n  (pajek_node * 'a -> 'a) ->\n  (int * int * real * bool * 'a -> 'a) ->\n  'a -> 'a",
+     "doc": "`foldPajek lim src onVerts onNode onEdge init` streams a Pajek `.net` file in constant memory.\n\n**Raises** `GraphIoError.GraphIoError` on malformed records or limit violations.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-foldpajek"
+    },
+    {
+     "kind": "val",
+     "name": "readPajek",
+     "spec": "val readPajek : ByteSource.source -> (pajek_node, real) Graph.t",
+     "doc": "`readPajek src` reads a Pajek `.net` stream using `GraphIoLimits.defaultLimits`.\n\n**Raises** `GraphIoError.GraphIoError` on syntax errors or limit violations.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-readpajek"
+    },
+    {
+     "kind": "val",
+     "name": "readPajekWith",
+     "spec": "val readPajekWith : GraphIoLimits.limits -> ByteSource.source -> (pajek_node, real) Graph.t",
+     "doc": "`readPajekWith lim src` reads a Pajek `.net` stream enforcing `lim` prior to allocation.\n\n**Raises** `GraphIoError.GraphIoError` on syntax errors or limit violations.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-readpajekwith"
+    },
+    {
+     "kind": "val",
+     "name": "writePajek",
+     "spec": "val writePajek : ByteSink.sink * (pajek_node, real) Graph.t -> unit",
+     "doc": "`writePajek (sink, g)` writes `g` in Pajek `.net` format to `sink`.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-writepajek"
+    },
+    {
+     "kind": "val",
+     "name": "foldCsvEdges",
+     "spec": "val foldCsvEdges : GraphIoLimits.limits -> csv_options -> ByteSource.source -> (string * string * real * 'a -> 'a) -> 'a -> 'a",
+     "doc": "`foldCsvEdges lim opts src f init` streams edge rows over `CsvStream` in constant memory.\n\n**Raises** `GraphIoError.GraphIoError` on malformed CSV rows, missing columns, or limit violations.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-foldcsvedges"
+    },
+    {
+     "kind": "val",
+     "name": "readCsvEdges",
+     "spec": "val readCsvEdges : GraphIoLimits.limits -> csv_options -> ByteSource.source -> (string, real) Graph.t",
+     "doc": "`readCsvEdges lim opts src` reads a CSV/TSV edge list into a `Graph.t` enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on syntax errors or limit violations.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-readcsvedges"
+    },
+    {
+     "kind": "val",
+     "name": "writeCsvEdges",
+     "spec": "val writeCsvEdges : csv_options -> ByteSink.sink * (string, real) Graph.t -> unit",
+     "doc": "`writeCsvEdges opts (sink, g)` writes `g` as an RFC 4180 CSV/TSV edge list via `CsvStream`.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-writecsvedges"
+    },
+    {
+     "kind": "val",
+     "name": "foldEdgeList",
+     "spec": "val foldEdgeList : GraphIoLimits.limits -> ByteSource.source -> (string * string * real * 'a -> 'a) -> 'a -> 'a",
+     "doc": "`foldEdgeList lim src f init` streams whitespace/tab/comma-delimited `src dst [weight]` lines in constant memory.\n\n**Raises** `GraphIoError.GraphIoError` on malformed lines or limit violations.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-foldedgelist"
+    },
+    {
+     "kind": "val",
+     "name": "readEdgeList",
+     "spec": "val readEdgeList : GraphIoLimits.limits -> GraphCsr.direction -> ByteSource.source -> (string, real) Graph.t",
+     "doc": "`readEdgeList lim dir src` reads an edge-list stream into a `Graph.t` enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on syntax errors or limit violations.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-readedgelist"
+    },
+    {
+     "kind": "val",
+     "name": "writeEdgeList",
+     "spec": "val writeEdgeList : ByteSink.sink * ('n -> string) * ('e -> real option) * ('n, 'e) Graph.t -> unit",
+     "doc": "`writeEdgeList (sink, nodeLabel, edgeWeight, g)` writes `g` as a plain edge list to `sink`.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-writeedgelist"
+    },
+    {
+     "kind": "val",
+     "name": "foldAdjList",
+     "spec": "val foldAdjList : GraphIoLimits.limits -> ByteSource.source -> (string * string list * 'a -> 'a) -> 'a -> 'a",
+     "doc": "`foldAdjList lim src f init` streams `node: nbr1 nbr2 ...` or `node nbr1 nbr2 ...` lines in constant memory.\n\n**Raises** `GraphIoError.GraphIoError` on malformed lines or limit violations.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-foldadjlist"
+    },
+    {
+     "kind": "val",
+     "name": "readAdjList",
+     "spec": "val readAdjList : GraphIoLimits.limits -> GraphCsr.direction -> ByteSource.source -> (string, unit) Graph.t",
+     "doc": "`readAdjList lim dir src` reads an adjacency-list stream into a `Graph.t` enforcing `lim`.\n\n**Raises** `GraphIoError.GraphIoError` on syntax errors or limit violations.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-readadjlist"
+    },
+    {
+     "kind": "val",
+     "name": "writeAdjList",
+     "spec": "val writeAdjList : ByteSink.sink * ('n -> string) * ('n, 'e) Graph.t -> unit",
+     "doc": "`writeAdjList (sink, nodeLabel, g)` writes `g` in `node: nbr1 nbr2` adjacency-list format to `sink`.\n\n",
+     "page": "sig/GRAPH_STREAM_IO.md#val-writeadjlist"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "ElkIo": "ELK_IO",
+  "Gexf": "GEXF",
+  "Gml": "GML",
+  "Graph6": "GRAPH6",
+  "GraphIoError": "GRAPH_IO_ERROR",
+  "GraphIoLimits": "GRAPH_IO_LIMITS",
+  "GraphMl": "GRAPH_ML",
+  "GraphStreamIo": "GRAPH_STREAM_IO"
+ }
+}

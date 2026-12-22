@@ -1,24 +1,24 @@
 # Mathematical and statistical plotting
 
 Pure native Standard ML 2D and 3D mathematical function plotting, statistical
-graphics, and typed Grammar-of-Graphics faceting over `lib/math/float`, `lib/math/stats`, `lib/font`,
-and `lib/draw`.
+graphics, and typed Grammar-of-Graphics faceting over `lib/math/float`, `lib/math/stats`,
+`lib/font`, `lib/draw`, and `lib/viz`.
 
-Provides [`PlotScale`](str/PlotScale.md) for continuous, logarithmic, symlog, square-root, and
-perceptual colormap scales with Talbot-Lin-Hanrahan (2010) Extended Wilkinson
-tick placement; [`PlotTheme`](str/PlotTheme.md) for publication and scientific visual themes backed
-by `FontBook.latinModernPair` optical typography and inline LaTeX math; [`Plot`](str/Plot.md)
-for delayed adaptive SML closure sampling with automatic pole and jump
-discontinuity splitting, asymptotic-decider Marching Squares contours,
+Uses `VizScale` from `lib/viz` for continuous, logarithmic, symlog, square-root,
+and perceptual colormap scales with Talbot-Lin-Hanrahan (2010) Extended Wilkinson
+tick placement; [`PlotTheme`](str/PlotTheme.md) extending `VizTheme.t` for publication and scientific
+visual themes backed by `FontBook.latinModernPair` optical typography and inline
+LaTeX math; [`Plot`](str/Plot.md) for delayed adaptive SML closure sampling with automatic pole
+and jump discontinuity splitting, asymptotic-decider Marching Squares contours,
 Jobard-Lefer streamlines, ODE phase portraits, `Oklch` complex domain coloring,
-3D surfaces and attractors, R and ggplot2 statistical layers, multi-panel grids,
-and interaction-ready [`Plot.compile`](sig/PLOT.md#val-compile) with inverse transforms and geometric
-`hitTestFigure`; [`PlotStat`](str/PlotStat.md) for polymorphic record-projected aesthetics and
-`facetWrap`/`facetGrid` small multiples; and demand-loaded [`PlotCalendar`](str/PlotCalendar.md) over
-`lib/calendar` for civil-date, instant, and gap-compressed business-day axes,
-recession bands, step-hold series, and OHLC candlesticks. Pure native with zero
-external file format dependencies and Rune-only (see `docs/plans/lib/plot.md`,
-decisions D2, D3, D6-D9, and D11).
+3D surfaces and attractors, R and ggplot2 statistical layers, multi-panel
+heterogeneous figures unified with `VizFigure.t`, and interaction-ready
+[`Plot.compile`](sig/PLOT.md#val-compile) with inverse transforms and geometric `hitTestFigure`; [`PlotStat`](str/PlotStat.md)
+for polymorphic record-projected aesthetics and `facetWrap`/`facetGrid` small
+multiples; and demand-loaded [`PlotCalendar`](str/PlotCalendar.md) over `lib/calendar` for civil-date,
+instant, and gap-compressed business-day axes, recession bands, step-hold series,
+and OHLC candlesticks. Pure native with zero external file format dependencies
+and Rune-only (see `docs/plans/lib/plot.md`, decisions D2, D3, D6-D9, and D11).
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
@@ -28,9 +28,8 @@ decisions D2, D3, D6-D9, and D11).
 | --- | --- |
 | [`PLOT`](sig/PLOT.md) | State-of-the-art functional mathematical and statistical 2D/3D plotting library with delayed adaptive SML closure sampling, pole splitting, Marching Squares contours, Jobard-Lefer streamlines, ODE phase portraits, Oklch complex domain coloring, R statistical layers, multi-panel grids, and pure native Draw.scene / Image.t output. |
 | [`PLOT_CALENDAR`](sig/PLOT_CALENDAR.md) | Demand-loaded economic and financial time-series plotting bridge over `lib/calendar` and `lib/plot`: multi-scale hierarchical calendar axes, business-day gap-compressed axes, step-hold policy-rate curves, OHLC candlesticks, and NBER-style recession/event shading bands. |
-| [`PLOT_SCALE`](sig/PLOT_SCALE.md) | Continuous, logarithmic, symlog, categorical, and perceptual colormap scales with Talbot-Lin-Hanrahan (2010) Extended Wilkinson tick placement. |
 | [`PLOT_STAT`](sig/PLOT_STAT.md) | Polymorphic typed-record Grammar-of-Graphics aesthetics and small-multiple faceting over arbitrary SML row datasets with zero stringly-typed column lookups. |
-| [`PLOT_THEME`](sig/PLOT_THEME.md) | Publication and scientific plot visual themes controlling typography, colorblind-safe series cycles, spines, gridlines, and layout margins. |
+| [`PLOT_THEME`](sig/PLOT_THEME.md) | Publication and scientific plot visual themes extending `VizTheme.t` with Cartesian gridlines, spines, panel surfaces, and axis typography. |
 
 ---
 

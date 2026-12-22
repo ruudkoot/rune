@@ -301,6 +301,7 @@ struct
         | hasNoStroke (Draw.Mask {mask, child, ...}) = hasNoStroke mask andalso hasNoStroke child
         | hasNoStroke (Draw.Opacity (_, c)) = hasNoStroke c
         | hasNoStroke (Draw.Blend (_, c)) = hasNoStroke c
+        | hasNoStroke (Draw.DropShadow {child, ...}) = hasNoStroke child
         | hasNoStroke _ = true
     in
       check ("Stroke bounds expand by halfWidth=2pt -> [-2,22] x [-2,12]",

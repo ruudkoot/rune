@@ -2,102 +2,73 @@
 
 [Logic, universal algebra, term rewriting, unification, and Groebner bases](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 114 requirements between the 30 files become 38 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 114 requirements across 30 files become 16 nodes and 23 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Logic and solvers<br>(30)"]
+  a0["Logic and solvers<br>(16)"]
 ```
 
 ## Logic and solvers
 
 ```mermaid
 flowchart TD
-  n0(["SIGNATURE"])
-  n1["Signature"]
-  n2(["TERM"])
-  n3["Term"]
-  n4(["HO_TERM"])
-  n5["HoTerm"]
-  n6(["MIXFIX"])
-  n7["Mixfix"]
-  n8(["UNIVERSAL_ALGEBRA"])
-  n9["UniversalAlgebra"]
-  n10(["TERM_ORDER"])
-  n11["TermOrder"]
-  n12(["UNIFY"])
-  n13["Unify"]
-  n14(["REWRITE"])
-  n15["Rewrite"]
-  n16(["COMPLETION"])
-  n17["Completion"]
-  n18(["SAT"])
-  n19["Sat"]
-  n20(["FOL"])
-  n21["Fol"]
-  n22(["MODAL"])
-  n23["Modal"]
-  n24(["COEFF_FIELD<br>GROEBNER"])
-  n25["RatField<br>Gf2Field<br>PrimeFieldFn<br>GroebnerFn<br>RatGroebner<br>Gf2Groebner"]
-  n26(["THEORIES"])
-  n27["Theories"]
-  n28(["PROOF_EXPORT"])
-  n29["ProofExport"]
+  n0["Signature : SIGNATURE"]
+  n1["Term : TERM"]
+  n2["HoTerm : HO_TERM"]
+  n3["Mixfix : MIXFIX"]
+  n4["UniversalAlgebra : UNIVERSAL_ALGEBRA"]
+  n5["TermOrder : TERM_ORDER"]
+  n6["Unify : UNIFY"]
+  n7["Rewrite : REWRITE"]
+  n8["Completion : COMPLETION"]
+  n9["Sat : SAT"]
+  n10["Fol : FOL"]
+  n11["Modal : MODAL"]
+  n12(["COEFF_FIELD<br>GROEBNER"])
+  n13["RatField<br>Gf2Field<br>PrimeFieldFn<br>GroebnerFn<br>RatGroebner<br>Gf2Groebner"]
+  n14["Theories : THEORIES"]
+  n15["ProofExport : PROOF_EXPORT"]
   n1 --> n0
   n2 --> n1
   n3 --> n2
-  n4 --> n3
-  n5 --> n4
-  n6 --> n5
+  n4 --> n1
+  n5 --> n1
+  n6 --> n2
+  n7 --> n5
   n7 --> n6
-  n8 --> n3
-  n9 --> n8
-  n10 --> n3
+  n8 --> n7
+  n9 --> n1
+  n10 --> n5
+  n10 --> n6
   n11 --> n10
-  n12 --> n5
+  n12 --> n1
   n13 --> n12
   n14 --> n11
-  n14 --> n13
-  n15 --> n14
-  n16 --> n15
-  n17 --> n16
-  n18 --> n3
-  n19 --> n18
-  n20 --> n5
-  n20 --> n11
-  n21 --> n20
-  n21 --> n13
-  n22 --> n21
-  n23 --> n22
-  n24 --> n3
-  n25 --> n24
-  n26 --> n23
-  n26 --> n19
-  n26 --> n9
-  n27 --> n26
-  n28 --> n17
-  n28 --> n23
-  n28 --> n19
-  n28 --> n9
-  n29 --> n7
-  n29 --> n28
+  n14 --> n9
+  n14 --> n4
+  n15 --> n8
+  n15 --> n3
+  n15 --> n11
+  n15 --> n9
+  n15 --> n4
 ```
 
 ---

@@ -88,6 +88,13 @@ struct
     | Mask of {mode : mask_mode, mask : node, child : node}
     | Opacity of real * node
     | Blend of blend_mode * node
+    | DropShadow of {
+        dxPt : real,
+        dyPt : real,
+        blurRadiusPt : real,
+        color : Color.t,
+        child : node
+      }
 
   type scene = {
     widthPt : real,
@@ -270,6 +277,21 @@ struct
           intersectBBox (boundsAt (depth + 1, m, mask), boundsAt (depth + 1, m, child))
       | Opacity (_, child) => boundsAt (depth + 1, m, child)
       | Blend (_, child) => boundsAt (depth + 1, m, child)
+      | DropShadow {dxPt, dyPt, blurRadiusPt, child, ...} =>
+          let
+            val childWorld = boundsAt (depth + 1, m, child)
+          in
+            if Real.isFinite dxPt andalso Real.isFinite dyPt andalso Real.isFinite blurRadiusPt then
+              let
+                val pad = 3.0 * Real.max (0.0, blurRadiusPt)
+                val childLocal = boundsAt (depth + 1, G.identity, child)
+                val shadowLocal = G.padBBox pad (G.applyBBox (G.translate (dxPt, dyPt), childLocal))
+                val shadowWorld = G.applyBBox (m, shadowLocal)
+              in
+                G.unionBBox (childWorld, shadowWorld)
+              end
+            else childWorld
+          end
 
   fun bounds (n : node) : G.bbox = boundsAt (0, G.identity, n)
 
@@ -451,6 +473,7 @@ struct
             | Mask {child, ...} => walk (depth + 1, m, child)
             | Opacity (_, child) => walk (depth + 1, m, child)
             | Blend (_, child) => walk (depth + 1, m, child)
+            | DropShadow {child, ...} => walk (depth + 1, m, child)
 
         val (_, rawIds) = walk (0, G.identity, #root sc)
       in
@@ -500,6 +523,14 @@ struct
           }
       | Opacity (a, child) => Opacity (a, flattenNode (depth + 1, child))
       | Blend (bm, child) => Blend (bm, flattenNode (depth + 1, child))
+      | DropShadow {dxPt, dyPt, blurRadiusPt, color, child} =>
+          DropShadow {
+            dxPt = dxPt,
+            dyPt = dyPt,
+            blurRadiusPt = blurRadiusPt,
+            color = color,
+            child = flattenNode (depth + 1, child)
+          }
 
   fun flattenStrokes (sc : scene) : scene = {
     widthPt = #widthPt sc,
@@ -522,4 +553,138 @@ struct
     in
       ListSort.sort (fn ((ox, _), (oy, _)) => Real.compare (ox, oy)) pairs
     end
+
+  fun labelHalo ({haloColor, haloWidthPt, node = n}
+                 : {haloColor : Color.t, haloWidthPt : real, node : node}) : node =
+    if not (Real.isFinite haloWidthPt) orelse haloWidthPt <= 0.0
+       orelse Color.alpha haloColor <= 1.0e~9 then
+      n
+    else
+      let
+        val haloStyle : DrawPath.stroke_style = {
+          widthPt = 2.0 * haloWidthPt,
+          cap = DrawPath.CapRound,
+          join = DrawPath.JoinRound,
+          dash = [],
+          dashOffset = 0.0
+        }
+        fun glyphOutlines (font : OpenType.font, gid : int, sizePt : real, gx : real, gy : real)
+            : G.segment list list =
+          let
+            val fm = OpenType.metrics font
+            val upm = Real.fromInt (Int.max (1, #unitsPerEm fm))
+            val s = sizePt / upm
+            val out = OpenTypeOutline.glyphOutline (font, gid)
+            val mat = G.mul (G.translate (gx, gy), G.scale (s, ~s))
+          in
+            transformContours (mat, #contours out)
+          end
+          handle OpenType.OpenTypeError _ => []
+
+        fun collectContours (depth : int, m : G.matrix, nd : node) : G.segment list list =
+          if depth > maxSceneDepth orelse not (isFiniteMat m) then []
+          else
+            case nd of
+              Empty => []
+            | Fill {contours, ...} => transformContours (m, contours)
+            | Stroke {contours, style, ...} =>
+                if not (Real.isFinite (#widthPt style)) orelse #widthPt style <= 0.0 then []
+                else transformContours (m, DrawPath.strokeToFill style contours)
+            | FillAndStroke {contours, style, ...} =>
+                let
+                  val f = transformContours (m, contours)
+                  val s =
+                    if not (Real.isFinite (#widthPt style)) orelse #widthPt style <= 0.0 then []
+                    else transformContours (m, DrawPath.strokeToFill style contours)
+                in
+                  f @ s
+                end
+            | GlyphRun {origin, glyphs, ...} =>
+                if not (K.isFinitePt origin) then []
+                else
+                  let
+                    fun step ([], _, _, acc) = acc
+                      | step ((g : FontShape.shaped_glyph) :: rest, px, py, acc) =
+                          let
+                            val cs = glyphOutlines (#font g, #glyphId g, #sizePt g,
+                                                    px + #xOffsetPt g, py - #yOffsetPt g)
+                          in
+                            step (rest, px + #xAdvancePt g, py - #yAdvancePt g, acc @ cs)
+                          end
+                  in
+                    transformContours (m, step (glyphs, #x origin, #y origin, []))
+                  end
+            | Paragraph {origin, paragraph, ...} =>
+                if not (K.isFinitePt origin) then []
+                else
+                  let
+                    val ox = #x origin
+                    val oy = #y origin
+                    fun lineCs (ln : FontLayout.line) =
+                      let
+                        val baseY = oy + #baselineYPt ln
+                        val gCs =
+                          List.concat (List.map (fn (g : FontLayout.positioned_glyph) =>
+                            glyphOutlines (#font g, #glyphId g, #sizePt g,
+                                           ox + #xPt g, baseY - #yPt g)) (#glyphs ln))
+                        val rCs =
+                          List.concat (List.map (fn (r : FontLayout.rule_box) =>
+                            if #widthPt r <= 0.0 orelse #heightPt r <= 0.0 then []
+                            else
+                              let val x0 = ox + #xPt r; val y1 = baseY - #yPt r
+                              in DrawPath.rect {minX = x0, minY = y1 - #heightPt r, maxX = x0 + #widthPt r, maxY = y1} end)
+                            (#rules ln))
+                      in
+                        gCs @ rCs
+                      end
+                  in
+                    transformContours (m, List.concat (List.map lineCs (#lines paragraph)))
+                  end
+            | Math {origin, mathBox, ...} =>
+                if not (K.isFinitePt origin) then []
+                else
+                  let
+                    val toDown = G.mul (G.translate (#x origin, #y origin), G.scale (1.0, ~1.0))
+                  in
+                    transformContours (G.mul (m, toDown), FontMath.toOutlinesPt mathBox)
+                  end
+            | Raster {dest, ...} =>
+                if isFiniteBox dest then transformContours (m, DrawPath.rect (normBox dest))
+                else []
+            | Tagged {child, ...} => collectContours (depth + 1, m, child)
+            | Group ns => List.concat (List.map (fn c => collectContours (depth + 1, m, c)) ns)
+            | Transform (tm, child) =>
+                if isFiniteMat tm then collectContours (depth + 1, G.mul (m, tm), child) else []
+            | Clip {child, ...} => collectContours (depth + 1, m, child)
+            | Mask {child, ...} => collectContours (depth + 1, m, child)
+            | Opacity (_, child) => collectContours (depth + 1, m, child)
+            | Blend (_, child) => collectContours (depth + 1, m, child)
+            | DropShadow {child, ...} => collectContours (depth + 1, m, child)
+
+        fun buildWithTag (Tagged {id, role, child}) =
+              Tagged {id = id, role = role, child = buildWithTag child}
+          | buildWithTag inner =
+              let
+                val cs = collectContours (0, G.identity, inner)
+              in
+                if List.null cs then inner
+                else
+                  let
+                    val a = Color.alpha haloColor
+                    val haloLeaf =
+                      if a >= 1.0 - 1.0e~6 then
+                        Stroke {contours = cs, style = haloStyle, paint = Solid haloColor}
+                      else
+                        Opacity (a, Stroke {
+                          contours = cs,
+                          style = haloStyle,
+                          paint = Solid (Color.withAlpha 1.0 haloColor)
+                        })
+                  in
+                    Group [haloLeaf, inner]
+                  end
+              end
+      in
+        buildWithTag n
+      end
 end

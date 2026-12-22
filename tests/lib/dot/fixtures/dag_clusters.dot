@@ -1,0 +1,15 @@
+digraph Pipeline {
+  rankdir=LR;
+  node [shape=box, style=filled, fillcolor="#EEF4FB"];
+  subgraph cluster_fe {
+    label="Frontend";
+    color="#336699";
+    lex [label="Lex"];
+    parse [shape=record, label="{<in>in|Parse|<out>out}"];
+    lex -> parse:in [label="tokens"];
+  }
+  ir [shape=plaintext, label=<<TABLE BORDER="0" CELLBORDER="1" CELLSPACING="0"><TR><TD PORT="in">IR</TD><TD>Opt</TD></TR></TABLE>>];
+  emit [shape=ellipse, label="Emit"];
+  parse:out -> ir:in [arrowhead=vee, color="#1A73E8"];
+  ir -> emit [label="rbc"];
+}

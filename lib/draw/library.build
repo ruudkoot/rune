@@ -4,6 +4,9 @@
 requires collections color geom2d geom3d opentype font image end
 exports (structure DrawPath, signature DRAW_PATH,
          structure Draw, signature DRAW,
+         structure DrawArrow, signature DRAW_ARROW,
+         structure DrawTextPath, signature DRAW_TEXT_PATH,
+         structure DrawTable, signature DRAW_TABLE,
          structure DrawRaster, signature DRAW_RASTER,
          structure Draw3d, signature DRAW3D)
 annotate "demand" in
@@ -12,6 +15,12 @@ annotate "demand" in
   draw_path.sml
   draw_sig.sml
   draw.sml
+  draw_arrow_sig.sml
+  draw_arrow.sml
+  draw_text_path_sig.sml
+  draw_text_path.sml
+  draw_table_sig.sml
+  draw_table.sml
   draw_scanline.sml
   draw_raster_sig.sml
   draw_raster.sml

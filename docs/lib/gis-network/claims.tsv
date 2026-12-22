@@ -1,0 +1,9 @@
+name	kind	signature	realisations	status	origin	source
+GEO_ISOCHRONE	signature			required	declared	lib/gis/network/geo_isochrone_sig.sml
+GEO_MAP_MATCH	signature			required	declared	lib/gis/network/geo_map_match_sig.sml
+GEO_NETWORK	signature			required	declared	lib/gis/network/geo_network_sig.sml
+GEO_ROUTE	signature			required	declared	lib/gis/network/geo_route_sig.sml
+GeoIsochrone	structure	GEO_ISOCHRONE		required	claimed	lib/gis/network/geo_isochrone.sml
+GeoMapMatch	structure	GEO_MAP_MATCH		required	claimed	lib/gis/network/geo_map_match.sml
+GeoNetwork	structure	GEO_NETWORK		required	claimed	lib/gis/network/geo_network.sml
+GeoRoute	structure	GEO_ROUTE		required	claimed	lib/gis/network/geo_route.sml

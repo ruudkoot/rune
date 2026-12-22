@@ -1,0 +1,25 @@
+name	kind	signature	realisations	status	origin	source
+DBF	signature			required	declared	lib/gis/io/dbf_sig.sml
+FLAT_GEOBUF	signature			required	declared	lib/gis/io/flatgeobuf_sig.sml
+GEO_GML	signature			required	declared	lib/gis/io/geo_gml_sig.sml
+GEO_JSON	signature			required	declared	lib/gis/io/geojson_sig.sml
+GPX	signature			required	declared	lib/gis/io/gpx_sig.sml
+KML	signature			required	declared	lib/gis/io/kml_sig.sml
+MVT	signature			required	declared	lib/gis/io/mvt_sig.sml
+OSM	signature			required	declared	lib/gis/io/osm_sig.sml
+PM_TILES	signature			required	declared	lib/gis/io/pmtiles_sig.sml
+PROJ_JSON	signature			required	declared	lib/gis/io/projjson_sig.sml
+SHAPEFILE	signature			required	declared	lib/gis/io/shapefile_sig.sml
+TOPO_JSON	signature			required	declared	lib/gis/io/topojson_sig.sml
+Dbf	structure	DBF		required	claimed	lib/gis/io/dbf.sml
+FlatGeobuf	structure	FLAT_GEOBUF		required	claimed	lib/gis/io/flatgeobuf.sml
+GeoGml	structure	GEO_GML		required	claimed	lib/gis/io/geo_gml.sml
+GeoJson	structure	GEO_JSON		required	claimed	lib/gis/io/geojson.sml
+Gpx	structure	GPX		required	claimed	lib/gis/io/gpx.sml
+Kml	structure	KML		required	claimed	lib/gis/io/kml.sml
+Mvt	structure	MVT		required	claimed	lib/gis/io/mvt.sml
+Osm	structure	OSM		required	claimed	lib/gis/io/osm.sml
+PmTiles	structure	PM_TILES		required	claimed	lib/gis/io/pmtiles.sml
+ProjJson	structure	PROJ_JSON		required	claimed	lib/gis/io/projjson.sml
+Shapefile	structure	SHAPEFILE		required	claimed	lib/gis/io/shapefile.sml
+TopoJson	structure	TOPO_JSON		required	claimed	lib/gis/io/topojson.sml

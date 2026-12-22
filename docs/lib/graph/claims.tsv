@@ -1,0 +1,41 @@
+name	kind	signature	realisations	status	origin	source
+GRAPH	signature			required	declared	lib/graph/graph_sig.sml
+GRAPH_BUILDER	signature			required	declared	lib/graph/graph_builder_sig.sml
+GRAPH_CENTRALITY	signature			required	declared	lib/graph/graph_centrality_sig.sml
+GRAPH_COMMUNITY	signature			required	declared	lib/graph/graph_community_sig.sml
+GRAPH_CSR	signature			required	declared	lib/graph/graph_csr_sig.sml
+GRAPH_DYNAMIC	signature			required	declared	lib/graph/graph_dynamic_sig.sml
+GRAPH_EMBED	signature			required	declared	lib/graph/graph_embed_sig.sml
+GRAPH_ERROR	signature			required	declared	lib/graph/graph_error_sig.sml
+GRAPH_EXACT	signature			required	declared	lib/graph/graph_exact_sig.sml
+GRAPH_FLOW	signature			required	declared	lib/graph/graph_flow_sig.sml
+GRAPH_GEN	signature			required	declared	lib/graph/graph_gen_sig.sml
+GRAPH_HIERARCHY	signature			required	declared	lib/graph/graph_hierarchy_sig.sml
+GRAPH_HYPER	signature			required	declared	lib/graph/graph_hyper_sig.sml
+GRAPH_ISO	signature			required	declared	lib/graph/graph_iso_sig.sml
+GRAPH_LIMITS	signature			required	declared	lib/graph/graph_limits_sig.sml
+GRAPH_MATCH	signature			required	declared	lib/graph/graph_match_sig.sml
+GRAPH_PATH	signature			required	declared	lib/graph/graph_path_sig.sml
+GRAPH_PLANAR	signature			required	declared	lib/graph/graph_planar_sig.sml
+GRAPH_STRUCT	signature			required	declared	lib/graph/graph_struct_sig.sml
+GRAPH_TRAVERSE	signature			required	declared	lib/graph/graph_traverse_sig.sml
+Graph	structure	GRAPH		required	claimed	lib/graph/graph.sml
+GraphBuilder	structure	GRAPH_BUILDER		required	claimed	lib/graph/graph_builder.sml
+GraphCentrality	structure	GRAPH_CENTRALITY		required	claimed	lib/graph/graph_centrality.sml
+GraphCommunity	structure	GRAPH_COMMUNITY		required	claimed	lib/graph/graph_community.sml
+GraphCsr	structure	GRAPH_CSR		required	claimed	lib/graph/graph_csr.sml
+GraphDynamic	structure	GRAPH_DYNAMIC		required	claimed	lib/graph/graph_dynamic.sml
+GraphEmbed	structure	GRAPH_EMBED		required	claimed	lib/graph/graph_embed.sml
+GraphError	structure	GRAPH_ERROR		required	claimed	lib/graph/graph_error.sml
+GraphExact	structure	GRAPH_EXACT		required	claimed	lib/graph/graph_exact.sml
+GraphFlow	structure	GRAPH_FLOW		required	claimed	lib/graph/graph_flow.sml
+GraphGen	structure	GRAPH_GEN		required	claimed	lib/graph/graph_gen.sml
+GraphHierarchy	structure	GRAPH_HIERARCHY		required	claimed	lib/graph/graph_hierarchy.sml
+GraphHyper	structure	GRAPH_HYPER		required	claimed	lib/graph/graph_hyper.sml
+GraphIso	structure	GRAPH_ISO		required	claimed	lib/graph/graph_iso.sml
+GraphLimits	structure	GRAPH_LIMITS		required	claimed	lib/graph/graph_limits.sml
+GraphMatch	structure	GRAPH_MATCH		required	claimed	lib/graph/graph_match.sml
+GraphPath	structure	GRAPH_PATH		required	claimed	lib/graph/graph_path.sml
+GraphPlanar	structure	GRAPH_PLANAR		required	claimed	lib/graph/graph_planar.sml
+GraphStruct	structure	GRAPH_STRUCT		required	claimed	lib/graph/graph_struct.sml
+GraphTraverse	structure	GRAPH_TRAVERSE		required	claimed	lib/graph/graph_traverse.sml

@@ -2,92 +2,65 @@
 
 [SQLite 3 database engine](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 77 requirements between the 26 files become 32 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 77 requirements across 26 files become 13 nodes and 18 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Databases<br>(26)"]
+  a0["Databases<br>(13)"]
 ```
 
 ## Databases
 
 ```mermaid
 flowchart TD
-  n0(["SQLITE_VALUE"])
-  n1["SqliteValue"]
-  n2(["SQLITE_FORMAT"])
-  n3["SqliteFormat"]
-  n4(["SQLITE_VFS"])
-  n5["SqliteVfs"]
-  n6(["SQLITE_PAGER"])
-  n7["SqlitePager"]
-  n8(["SQLITE_BTREE"])
-  n9["SqliteBtree"]
-  n10(["SQLITE_SQL"])
-  n11["SqliteSql"]
-  n12(["SQLITE_SCHEMA"])
-  n13["SqliteSchema"]
-  n14(["SQLITE_VTAB"])
-  n15["SqliteVtab"]
-  n16(["SQLITE_PLAN"])
-  n17["SqlitePlan"]
-  n18(["SQLITE_FTS5"])
-  n19["SqliteFts5"]
-  n20(["SQLITE_RTREE"])
-  n21["SqliteRtree"]
-  n22(["SQLITE_BACKUP"])
-  n23["SqliteBackup"]
-  n24(["SQLITE"])
-  n25["Sqlite"]
+  n0["SqliteValue : SQLITE_VALUE"]
+  n1["SqliteFormat : SQLITE_FORMAT"]
+  n2["SqliteVfs : SQLITE_VFS"]
+  n3["SqlitePager : SQLITE_PAGER"]
+  n4["SqliteBtree : SQLITE_BTREE"]
+  n5["SqliteSql : SQLITE_SQL"]
+  n6["SqliteSchema : SQLITE_SCHEMA"]
+  n7["SqliteVtab : SQLITE_VTAB"]
+  n8["SqlitePlan : SQLITE_PLAN"]
+  n9["SqliteFts5 : SQLITE_FTS5"]
+  n10["SqliteRtree : SQLITE_RTREE"]
+  n11["SqliteBackup : SQLITE_BACKUP"]
+  n12["Sqlite : SQLITE"]
   n1 --> n0
-  n2 --> n1
+  n3 --> n1
   n3 --> n2
-  n5 --> n4
-  n6 --> n3
+  n4 --> n3
+  n5 --> n0
+  n6 --> n4
   n6 --> n5
-  n7 --> n6
+  n7 --> n0
+  n8 --> n6
   n8 --> n7
-  n9 --> n8
-  n10 --> n1
-  n11 --> n10
-  n12 --> n9
+  n9 --> n1
+  n9 --> n7
+  n10 --> n7
+  n11 --> n3
   n12 --> n11
-  n13 --> n12
-  n14 --> n1
-  n15 --> n14
-  n16 --> n1
-  n17 --> n16
-  n17 --> n13
-  n17 --> n15
-  n18 --> n15
-  n19 --> n18
-  n19 --> n3
-  n20 --> n15
-  n21 --> n20
-  n22 --> n7
-  n23 --> n22
-  n24 --> n19
-  n24 --> n17
-  n24 --> n21
-  n25 --> n24
-  n25 --> n23
+  n12 --> n8
+  n12 --> n9
+  n12 --> n10
 ```
 
 ---

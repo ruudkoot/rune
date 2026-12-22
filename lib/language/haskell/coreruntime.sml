@@ -828,78 +828,38 @@ struct
           | go (i, m, acc) = go (i - 1, m div 64, Char.chr (48 + m mod 64) :: acc)
     in String.implode (go (k, n, [])) end
 
-  val unicodeTop = 0x10FFFF
-
   fun latin1Table () =
     String.implode (List.tabulate (256, fn c => Char.chr (48 + catCode (CodePoint.category c))))
 
   (* the ranges of categories that reach past 255: first, last, category *)
   fun categories () =
     let
-      fun flush (NONE, acc) = acc
-        | flush (SOME (lo, hi, g), acc) =
-            (digits (4, lo) ^ digits (4, hi) ^ digits (1, g)) :: acc
-      fun go (c, cur, acc) =
-        if c > unicodeTop then String.concat (List.rev (flush (cur, acc)))
-        else
-          let val g = catCode (CodePoint.category c)
-          in
-            if g = 29 then go (c + 1, NONE, flush (cur, acc))
-            else
-              case cur of
-                SOME (lo, hi, g0) =>
-                  if g = g0 andalso c = hi + 1 then go (c + 1, SOME (lo, c, g0), acc)
-                  else go (c + 1, SOME (c, c, g), flush (cur, acc))
-              | NONE => go (c + 1, SOME (c, c, g), acc)
-          end
+      fun go ([], acc) = String.concat (List.rev acc)
+        | go ((lo, hi, g) :: rest, acc) =
+            go (rest, if hi < 256 then acc else (digits (4, lo) ^ digits (4, hi) ^ digits (1, catCode g)) :: acc)
     in
-      go (256, NONE, [])
+      go (CodePoint.categoryRanges (), [])
     end
 
   (* the runs of a case mapping: first, last, step, distance plus 2^23 *)
-  fun runs (f : int -> int) =
+  fun runs (rs : (int * int * int * int) list) =
     let
-      fun flush (NONE, acc) = acc
-        | flush (SOME (lo, hi, step, d), acc) =
-            (digits (4, lo) ^ digits (4, hi) ^ digits (1, step) ^ digits (4, d + 8388608)) :: acc
-      fun go (c, cur, acc) =
-        if c > unicodeTop then String.concat (List.rev (flush (cur, acc)))
-        else
-          let val m = f c
-          in
-            if m = c then go (c + 1, cur, acc)
-            else
-              case cur of
-                SOME (lo, hi, step, d) =>
-                  if m - c = d andalso (c - hi = step orelse (lo = hi andalso c - hi = 2)) then
-                    go (c + 1, SOME (lo, c, c - hi, d), acc)
-                  else
-                    go (c + 1, SOME (c, c, 1, m - c), flush (cur, acc))
-              | NONE => go (c + 1, SOME (c, c, 1, m - c), acc)
-          end
+      fun go ([], acc) = String.concat (List.rev acc)
+        | go ((lo, hi, step, d) :: rest, acc) =
+            go (rest, (digits (4, lo) ^ digits (4, hi) ^ digits (1, step) ^ digits (4, d + 8388608)) :: acc)
     in
-      go (0x80, NONE, [])
+      go (rs, [])
     end
 
   (* the ranges of White_Space, for the 2010 library's isSpace: first,
      last, and 1 (rtSearch's answer inside a range) *)
   fun whiteSpaces () =
     let
-      fun flush (NONE, acc) = acc
-        | flush (SOME (lo, hi), acc) =
-            (digits (4, lo) ^ digits (4, hi) ^ digits (1, 1)) :: acc
-      fun go (c, cur, acc) =
-        if c > unicodeTop then String.concat (List.rev (flush (cur, acc)))
-        else if CodePoint.isWhiteSpace c then
-          case cur of
-            SOME (lo, hi) =>
-              if c = hi + 1 then go (c + 1, SOME (lo, c), acc)
-              else go (c + 1, SOME (c, c), flush (cur, acc))
-          | NONE => go (c + 1, SOME (c, c), acc)
-        else
-          go (c + 1, NONE, flush (cur, acc))
+      fun go ([], acc) = String.concat (List.rev acc)
+        | go ((lo, hi) :: rest, acc) =
+            go (rest, (digits (4, lo) ^ digits (4, hi) ^ digits (1, 1)) :: acc)
     in
-      go (0, NONE, [])
+      go (CodePoint.whiteSpaceRanges (), [])
     end
 
   fun table (name, s) = Val (name, TCon "Str", Atom (Lit (LStr s)))
@@ -912,8 +872,8 @@ struct
         let
           val ts =
             [table ("rtLatin1", latin1Table ()), table ("rtCategories", categories ()),
-             table ("rtUpper", runs CodePoint.toUpper), table ("rtLower", runs CodePoint.toLower),
-             table ("rtTitle", runs CodePoint.toTitle), table ("rtWhite", whiteSpaces ())]
+             table ("rtUpper", runs (CodePoint.upperRuns ())), table ("rtLower", runs (CodePoint.lowerRuns ())),
+             table ("rtTitle", runs (CodePoint.titleRuns ())), table ("rtWhite", whiteSpaces ())]
         in
           unicodeTables := SOME ts;
           ts

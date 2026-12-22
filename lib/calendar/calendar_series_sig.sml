@@ -22,7 +22,7 @@ sig
     count : int
   }
 
-  (* Axis tick emitted for plotting libraries (structurally compatible with PlotScale.tick). *)
+  (* Axis tick emitted for plotting libraries (structurally compatible with VizScale.tick). *)
   type axis_tick = {
     value : real,
     label : string,

@@ -1,4 +1,4 @@
-libraries ffi/win32/native end
+libraries ffi/marshal ffi/runtime ffi/win32/native end
 use "$(WIN32_GENERATED)/current.build"
 native-config.sml
 implements Win32 = native-export.sml end

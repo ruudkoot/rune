@@ -1460,30 +1460,7 @@ struct
       String.concat (List.rev (!lines))
     end
 
-  (* ---- Graphviz DOT Escaping & Helpers ---- *)
-
-  fun escapeDot (s : string) : string =
-    let
-      val n = String.size s
-      fun loop (i : int, revAcc : string list) : string =
-        if i >= n then String.concat (List.rev revAcc)
-        else
-          let
-            val c = String.sub (s, i)
-            val piece =
-              case c of
-                #"\"" => "\\\""
-              | #"\\" => "\\\\"
-              | #"\n" => "\\n"
-              | #"\r" => "\\r"
-              | #"\t" => "\\t"
-              | _ => String.str c
-          in
-            loop (i + 1, piece :: revAcc)
-          end
-    in
-      loop (0, [])
-    end
+  (* ---- Graphviz DOT Helpers via lib/dot ---- *)
 
   fun safePrintTerm (sigPrimary : Signature.t, sigFallback : Signature.t, tm : Term.t) : string =
     Mixfix.printTerm Mixfix.defaultPrintOptions (sigPrimary, tm)
@@ -1547,54 +1524,83 @@ struct
             "EqFactor(" ^ Int.toString l1 ^ "," ^ Int.toString l2 ^ ")"
         | Fol.JDemodulate (_, _, pos, _) => "Demod@" ^ formatPos pos
 
-      val out : string list ref = ref ([] : string list)
-      fun emit s = out := s :: !out
+      fun mkEdge (src : string, dst : string, lbl : string, dashed : bool) : DotAst.stmt =
+        let
+          val attrs =
+            DotAst.attr ("label", DotPrint.quotedText lbl)
+            :: (if dashed then [DotAst.attr ("style", DotAst.Ident "dashed")] else [])
+        in
+          DotAst.EdgeStmt {
+            head = DotAst.NodeEndpoint (DotAst.simpleNode src),
+            rest = [(DotAst.DirectedOp, DotAst.NodeEndpoint (DotAst.simpleNode dst))],
+            attrs = [attrs]
+          }
+        end
 
-      val () = emit "digraph fol_refutation {\n"
-      val () = emit "  rankdir=TB;\n"
-      val () = emit "  node [fontname=\"monospace\", fontsize=10];\n"
-
-      fun emitStep (i : int) : unit =
-        if i >= nSteps then ()
+      fun collectSteps (i : int, revStmts : DotAst.stmt list) : DotAst.stmt list =
+        if i >= nSteps then List.rev revStmts
         else
           let
             val {clause = {id, literals}, why} = Vector.sub (steps, i)
             val nid = nodeId id
             val clStr = fmtClause literals
             val wStr = whyLabel why
-            val labelText = escapeDot ("C" ^ Int.toString id ^ ": " ^ clStr ^ "\n[" ^ wStr ^ "]")
-            val styleAttr =
+            val labelText = "C" ^ Int.toString id ^ ": " ^ clStr ^ "\n[" ^ wStr ^ "]"
+            val (shapeName, fillHex) =
               case (why, literals) of
-                (_, []) => "shape=doubleoctagon, style=filled, fillcolor=\"#fde8e8\""
-              | (Fol.JInput _, _) => "shape=box, style=filled, fillcolor=\"#e8f4fd\""
-              | _ => "shape=ellipse, style=filled, fillcolor=\"#f4f4f4\""
-            val () = emit ("  " ^ nid ^ " [label=\"" ^ labelText ^ "\", " ^ styleAttr ^ "];\n")
-            val () =
+                (_, []) => ("doubleoctagon", "#fde8e8")
+              | (Fol.JInput _, _) => ("box", "#e8f4fd")
+              | _ => ("ellipse", "#f4f4f4")
+            val nodeSt =
+              DotAst.NodeStmt {
+                node = DotAst.simpleNode nid,
+                attrs = [[
+                  DotAst.attr ("label", DotPrint.quotedText labelText),
+                  DotAst.attr ("shape", DotAst.Ident shapeName),
+                  DotAst.attr ("style", DotAst.Ident "filled"),
+                  DotAst.attr ("fillcolor", DotAst.Quoted fillHex)
+                ]]
+              }
+            val edgeSts =
               case why of
-                Fol.JInput _ => ()
+                Fol.JInput _ => []
               | Fol.JResolution (p1, p2, _, _, _) =>
-                  (emit ("  " ^ nodeId p1 ^ " -> " ^ nid ^ " [label=\"Res\"];\n");
-                   emit ("  " ^ nodeId p2 ^ " -> " ^ nid ^ " [label=\"Res\"];\n"))
+                  [mkEdge (nodeId p1, nid, "Res", false),
+                   mkEdge (nodeId p2, nid, "Res", false)]
               | Fol.JFactor (p, _, _, _) =>
-                  emit ("  " ^ nodeId p ^ " -> " ^ nid ^ " [label=\"Factor\"];\n")
+                  [mkEdge (nodeId p, nid, "Factor", false)]
               | Fol.JSuperposition {fromId, intoId, ...} =>
-                  (emit ("  " ^ nodeId fromId ^ " -> " ^ nid ^ " [label=\"Sup(from)\"];\n");
-                   emit ("  " ^ nodeId intoId ^ " -> " ^ nid ^ " [label=\"Sup(into)\"];\n"))
+                  [mkEdge (nodeId fromId, nid, "Sup(from)", false),
+                   mkEdge (nodeId intoId, nid, "Sup(into)", false)]
               | Fol.JEqResolution (p, _, _) =>
-                  emit ("  " ^ nodeId p ^ " -> " ^ nid ^ " [label=\"EqRes\"];\n")
+                  [mkEdge (nodeId p, nid, "EqRes", false)]
               | Fol.JEqFactor (p, _, _, _) =>
-                  emit ("  " ^ nodeId p ^ " -> " ^ nid ^ " [label=\"EqFactor\"];\n")
+                  [mkEdge (nodeId p, nid, "EqFactor", false)]
               | Fol.JDemodulate (p, eqId, _, _) =>
-                  (emit ("  " ^ nodeId p ^ " -> " ^ nid ^ " [label=\"Demod\"];\n");
-                   emit ("  " ^ nodeId eqId ^ " -> " ^ nid ^ " [label=\"Demod(eq)\", style=dashed];\n"))
+                  [mkEdge (nodeId p, nid, "Demod", false),
+                   mkEdge (nodeId eqId, nid, "Demod(eq)", true)]
           in
-            emitStep (i + 1)
+            collectSteps (i + 1, List.revAppend (nodeSt :: edgeSts, revStmts))
           end
 
-      val () = emitStep 0
-      val () = emit "}\n"
+      val headerStmts = [
+        DotAst.GraphAttr (DotAst.attr ("rankdir", DotAst.Ident "TB")),
+        DotAst.AttrStmt {
+          target = DotAst.NodeTarget,
+          attrs = [[
+            DotAst.attr ("fontname", DotAst.Quoted "monospace"),
+            DotAst.attr ("fontsize", DotAst.Numeral "10")
+          ]]
+        }
+      ]
+      val g : DotAst.graph = {
+        strict = false,
+        kind = DotAst.DigraphKind,
+        id = SOME (DotAst.Ident "fol_refutation"),
+        stmts = headerStmts @ collectSteps (0, [])
+      }
     in
-      String.concat (List.rev (!out))
+      DotPrint.toString g
     end
 
   (* ---- 7. kripkeModelToDot ---- *)
@@ -1606,15 +1612,19 @@ struct
       fun wNodeId (w : int) : string =
         if w < 0 then "wn" ^ Int.toString (~w) else "w" ^ Int.toString w
 
-      val out : string list ref = ref ([] : string list)
-      fun emit s = out := s :: !out
+      val headerStmts = [
+        DotAst.GraphAttr (DotAst.attr ("rankdir", DotAst.Ident "LR")),
+        DotAst.AttrStmt {
+          target = DotAst.NodeTarget,
+          attrs = [[
+            DotAst.attr ("fontname", DotAst.Quoted "monospace"),
+            DotAst.attr ("fontsize", DotAst.Numeral "10")
+          ]]
+        }
+      ]
 
-      val () = emit "digraph kripke_model {\n"
-      val () = emit "  rankdir=LR;\n"
-      val () = emit "  node [fontname=\"monospace\", fontsize=10];\n"
-
-      val () =
-        List.app
+      val nodeStmts =
+        List.map
           (fn w =>
              let
                val atoms =
@@ -1622,30 +1632,44 @@ struct
                    SOME xs => xs
                  | NONE => []
                val atomsStr = "{" ^ String.concatWith ", " atoms ^ "}"
-               val lbl = escapeDot ("w" ^ intToStr w ^ "\n" ^ atomsStr)
-               val attrs =
+               val lbl = "w" ^ intToStr w ^ "\n" ^ atomsStr
+               val shapeAttrs =
                  if w = rootWorld then
-                   "shape=doublecircle, style=filled, fillcolor=\"#fff3cd\""
+                   [DotAst.attr ("shape", DotAst.Ident "doublecircle"),
+                    DotAst.attr ("style", DotAst.Ident "filled"),
+                    DotAst.attr ("fillcolor", DotAst.Quoted "#fff3cd")]
                  else
-                   "shape=circle"
+                   [DotAst.attr ("shape", DotAst.Ident "circle")]
              in
-               emit ("  " ^ wNodeId w ^ " [label=\"" ^ lbl ^ "\", " ^ attrs ^ "];\n")
+               DotAst.NodeStmt {
+                 node = DotAst.simpleNode (wNodeId w),
+                 attrs = [DotAst.attr ("label", DotPrint.quotedText lbl) :: shapeAttrs]
+               }
              end)
           worlds
 
-      val () =
-        List.app
+      val edgeStmts =
+        List.map
           (fn (ag, u, v) =>
              let
-               val eLbl = escapeDot (if ag = "" then "R" else ag)
+               val eLbl = if ag = "" then "R" else ag
              in
-               emit ("  " ^ wNodeId u ^ " -> " ^ wNodeId v ^ " [label=\"" ^ eLbl ^ "\"];\n")
+               DotAst.EdgeStmt {
+                 head = DotAst.NodeEndpoint (DotAst.simpleNode (wNodeId u)),
+                 rest = [(DotAst.DirectedOp, DotAst.NodeEndpoint (DotAst.simpleNode (wNodeId v)))],
+                 attrs = [[DotAst.attr ("label", DotPrint.quotedText eLbl)]]
+               }
              end)
           relations
 
-      val () = emit "}\n"
+      val g : DotAst.graph = {
+        strict = false,
+        kind = DotAst.DigraphKind,
+        id = SOME (DotAst.Ident "kripke_model"),
+        stmts = headerStmts @ nodeStmts @ edgeStmts
+      }
     in
-      String.concat (List.rev (!out))
+      DotPrint.toString g
     end
 
   (* ---- 8. bddToDot ---- *)
@@ -1666,11 +1690,11 @@ struct
 
       val seen : int BddNodeTable.table = BddNodeTable.new 32
       val nextId : int ref = ref 2
-      val out : string list ref = ref ([] : string list)
+      val revStmts : DotAst.stmt list ref = ref ([] : DotAst.stmt list)
       val emittedFalse : bool ref = ref false
       val emittedTrue : bool ref = ref false
 
-      fun emit s = out := s :: !out
+      fun emit st = revStmts := st :: !revStmts
 
       fun visit (n : Bdd.node) : int =
         case Bdd.inspect (mgr, n) of
@@ -1678,13 +1702,29 @@ struct
             if n = fTerm then
               (if not (!emittedFalse) then
                  (emittedFalse := true;
-                  emit "  n0 [label=\"0\", shape=box, style=filled, fillcolor=\"#fde8e8\"];\n")
+                  emit (DotAst.NodeStmt {
+                    node = DotAst.simpleNode "n0",
+                    attrs = [[
+                      DotAst.attr ("label", DotAst.Quoted "0"),
+                      DotAst.attr ("shape", DotAst.Ident "box"),
+                      DotAst.attr ("style", DotAst.Ident "filled"),
+                      DotAst.attr ("fillcolor", DotAst.Quoted "#fde8e8")
+                    ]]
+                  }))
                else ();
                0)
             else
               (if not (!emittedTrue) then
                  (emittedTrue := true;
-                  emit "  n1 [label=\"1\", shape=box, style=filled, fillcolor=\"#e8fde8\"];\n")
+                  emit (DotAst.NodeStmt {
+                    node = DotAst.simpleNode "n1",
+                    attrs = [[
+                      DotAst.attr ("label", DotAst.Quoted "1"),
+                      DotAst.attr ("shape", DotAst.Ident "box"),
+                      DotAst.attr ("style", DotAst.Ident "filled"),
+                      DotAst.attr ("fillcolor", DotAst.Quoted "#e8fde8")
+                    ]]
+                  }))
                else ();
                1)
         | SOME (topVar, lo, hi) =>
@@ -1699,19 +1739,46 @@ struct
                    val hiId = visit hi
                    val idStr = "n" ^ Int.toString myId
                  in
-                   emit ("  " ^ idStr ^ " [label=\"" ^ escapeDot (varLabel topVar) ^ "\", shape=circle];\n");
-                   emit ("  " ^ idStr ^ " -> n" ^ Int.toString hiId ^ " [label=\"1\", style=solid];\n");
-                   emit ("  " ^ idStr ^ " -> n" ^ Int.toString loId ^ " [label=\"0\", style=dashed];\n");
+                   emit (DotAst.NodeStmt {
+                     node = DotAst.simpleNode idStr,
+                     attrs = [[
+                       DotAst.attr ("label", DotPrint.quotedText (varLabel topVar)),
+                       DotAst.attr ("shape", DotAst.Ident "circle")
+                     ]]
+                   });
+                   emit (DotAst.EdgeStmt {
+                     head = DotAst.NodeEndpoint (DotAst.simpleNode idStr),
+                     rest = [(DotAst.DirectedOp, DotAst.NodeEndpoint (DotAst.simpleNode ("n" ^ Int.toString hiId)))],
+                     attrs = [[DotAst.attr ("label", DotAst.Quoted "1"), DotAst.attr ("style", DotAst.Ident "solid")]]
+                   });
+                   emit (DotAst.EdgeStmt {
+                     head = DotAst.NodeEndpoint (DotAst.simpleNode idStr),
+                     rest = [(DotAst.DirectedOp, DotAst.NodeEndpoint (DotAst.simpleNode ("n" ^ Int.toString loId)))],
+                     attrs = [[DotAst.attr ("label", DotAst.Quoted "0"), DotAst.attr ("style", DotAst.Ident "dashed")]]
+                   });
                    myId
                  end)
 
-      val () = emit "digraph robdd {\n"
-      val () = emit "  rankdir=TB;\n"
-      val () = emit "  node [fontname=\"monospace\", fontsize=10];\n"
       val _ = visit root
-      val () = emit "}\n"
+
+      val headerStmts = [
+        DotAst.GraphAttr (DotAst.attr ("rankdir", DotAst.Ident "TB")),
+        DotAst.AttrStmt {
+          target = DotAst.NodeTarget,
+          attrs = [[
+            DotAst.attr ("fontname", DotAst.Quoted "monospace"),
+            DotAst.attr ("fontsize", DotAst.Numeral "10")
+          ]]
+        }
+      ]
+      val g : DotAst.graph = {
+        strict = false,
+        kind = DotAst.DigraphKind,
+        id = SOME (DotAst.Ident "robdd"),
+        stmts = headerStmts @ List.rev (!revStmts)
+      }
     in
-      String.concat (List.rev (!out))
+      DotPrint.toString g
     end
 
   (* ---- 9. rewriteProofToDot ---- *)
@@ -1722,40 +1789,66 @@ struct
       val () = Term.validate (sig0, finish)
       val totalSteps = List.length steps
 
-      val out : string list ref = ref ([] : string list)
-      fun emit s = out := s :: !out
-
-      val () = emit "digraph rewrite_proof {\n"
-      val () = emit "  rankdir=TB;\n"
-      val () = emit "  node [fontname=\"monospace\", fontsize=10, shape=box];\n"
-
       val startColor = if totalSteps = 0 then "#e8fde8" else "#e8f4fd"
-      val startLbl = escapeDot (Mixfix.printTerm Mixfix.defaultPrintOptions (sig0, start))
-      val () = emit ("  t0 [label=\"" ^ startLbl ^ "\", style=filled, fillcolor=\"" ^ startColor ^ "\"];\n")
+      val startLbl = Mixfix.printTerm Mixfix.defaultPrintOptions (sig0, start)
+      val startStmt =
+        DotAst.NodeStmt {
+          node = DotAst.simpleNode "t0",
+          attrs = [[
+            DotAst.attr ("label", DotPrint.quotedText startLbl),
+            DotAst.attr ("style", DotAst.Ident "filled"),
+            DotAst.attr ("fillcolor", DotAst.Quoted startColor)
+          ]]
+        }
 
-      fun loop ([], _) = ()
-        | loop ({ruleName, pos, moduloAc, result, ...} :: rest, idx) =
+      fun loop ([], _, revAcc) = List.rev revAcc
+        | loop ({ruleName, pos, moduloAc, result, ...} :: rest, idx, revAcc) =
             let
               val () = Term.validate (sig0, result)
-              val resLbl = escapeDot (Mixfix.printTerm Mixfix.defaultPrintOptions (sig0, result))
+              val resLbl = Mixfix.printTerm Mixfix.defaultPrintOptions (sig0, result)
               val isLast = List.null rest
-              val nodeAttrs =
-                if isLast then "style=filled, fillcolor=\"#e8fde8\""
-                else "style=filled, fillcolor=\"#f4f4f4\""
+              val fillColor = if isLast then "#e8fde8" else "#f4f4f4"
               val edgeLbl =
-                escapeDot
-                  (ruleName ^ " @ " ^ formatPos pos ^ (if moduloAc then " [AC]" else ""))
+                ruleName ^ " @ " ^ formatPos pos ^ (if moduloAc then " [AC]" else "")
               val prevNode = "t" ^ Int.toString (idx - 1)
               val curNode = "t" ^ Int.toString idx
+              val nodeSt =
+                DotAst.NodeStmt {
+                  node = DotAst.simpleNode curNode,
+                  attrs = [[
+                    DotAst.attr ("label", DotPrint.quotedText resLbl),
+                    DotAst.attr ("style", DotAst.Ident "filled"),
+                    DotAst.attr ("fillcolor", DotAst.Quoted fillColor)
+                  ]]
+                }
+              val edgeSt =
+                DotAst.EdgeStmt {
+                  head = DotAst.NodeEndpoint (DotAst.simpleNode prevNode),
+                  rest = [(DotAst.DirectedOp, DotAst.NodeEndpoint (DotAst.simpleNode curNode))],
+                  attrs = [[DotAst.attr ("label", DotPrint.quotedText edgeLbl)]]
+                }
             in
-              emit ("  " ^ curNode ^ " [label=\"" ^ resLbl ^ "\", " ^ nodeAttrs ^ "];\n");
-              emit ("  " ^ prevNode ^ " -> " ^ curNode ^ " [label=\"" ^ edgeLbl ^ "\"];\n");
-              loop (rest, idx + 1)
+              loop (rest, idx + 1, edgeSt :: nodeSt :: revAcc)
             end
 
-      val () = loop (steps, 1)
-      val () = emit "}\n"
+      val headerStmts = [
+        DotAst.GraphAttr (DotAst.attr ("rankdir", DotAst.Ident "TB")),
+        DotAst.AttrStmt {
+          target = DotAst.NodeTarget,
+          attrs = [[
+            DotAst.attr ("fontname", DotAst.Quoted "monospace"),
+            DotAst.attr ("fontsize", DotAst.Numeral "10"),
+            DotAst.attr ("shape", DotAst.Ident "box")
+          ]]
+        }
+      ]
+      val g : DotAst.graph = {
+        strict = false,
+        kind = DotAst.DigraphKind,
+        id = SOME (DotAst.Ident "rewrite_proof"),
+        stmts = headerStmts @ (startStmt :: loop (steps, 1, []))
+      }
     in
-      String.concat (List.rev (!out))
+      DotPrint.toString g
     end
 end

@@ -232,6 +232,11 @@ struct
             Draw.Mask {mode = mode, mask = walk mask, child = walk child}
         | Draw.Opacity (a, c) => Draw.Opacity (a, walk c)
         | Draw.Blend (bm, c) => Draw.Blend (bm, walk c)
+        | Draw.DropShadow {dxPt, dyPt, blurRadiusPt, color, child} =>
+            Draw.DropShadow {
+              dxPt = dxPt, dyPt = dyPt, blurRadiusPt = blurRadiusPt,
+              color = color, child = walk child
+            }
         | leaf => leaf
     in
       {
@@ -428,47 +433,52 @@ struct
       val cVerm = Vector.sub (ColorPalette.okabeIto, 5)
       val cSlate = Color.fromRgb8 (71, 85, 105)
       val baseTheme = PlotTheme.publication
+      val base0 = #base baseTheme
+      fun mkCustomBase (tSz : real) : VizTheme.t = {
+        name = #name base0,
+        background = #background base0,
+        surface = #surface base0,
+        foreground = #foreground base0,
+        mutedForeground = #mutedForeground base0,
+        borderColor = #borderColor base0,
+        typeface = #typeface base0,
+        titleSizePt = tSz,
+        subtitleSizePt = #subtitleSizePt base0,
+        labelSizePt = #labelSizePt base0,
+        smallSizePt = #smallSizePt base0,
+        palette = #palette base0,
+        colormap = #colormap base0,
+        divergingColormap = #divergingColormap base0
+      }
       val topTheme : PlotTheme.t = {
-        name = #name baseTheme,
+        base = mkCustomBase 10.0,
         widthPt = 500.0,
         heightPt = 210.0,
-        background = #background baseTheme,
         panelBackground = #panelBackground baseTheme,
-        foreground = #foreground baseTheme,
         gridColor = #gridColor baseTheme,
         minorGridColor = #minorGridColor baseTheme,
         showMajorGrid = true,
         showMinorGrid = false,
         showTopRightSpines = false,
-        typeface = #typeface baseTheme,
-        titleSizePt = 10.0,
         axisLabelSizePt = 8.4,
         tickLabelSizePt = 7.4,
         legendSizePt = 7.4,
-        lineWidthPt = 1.4,
-        palette = #palette baseTheme,
-        colormap = #colormap baseTheme
+        lineWidthPt = 1.4
       }
       val subTheme : PlotTheme.t = {
-        name = #name baseTheme,
+        base = mkCustomBase 9.8,
         widthPt = 232.0,
         heightPt = 220.0,
-        background = #background baseTheme,
         panelBackground = #panelBackground baseTheme,
-        foreground = #foreground baseTheme,
         gridColor = #gridColor baseTheme,
         minorGridColor = #minorGridColor baseTheme,
         showMajorGrid = true,
         showMinorGrid = false,
         showTopRightSpines = false,
-        typeface = #typeface baseTheme,
-        titleSizePt = 9.8,
         axisLabelSizePt = 8.4,
         tickLabelSizePt = 7.4,
         legendSizePt = 7.4,
-        lineWidthPt = 1.4,
-        palette = #palette baseTheme,
-        colormap = #colormap baseTheme
+        lineWidthPt = 1.4
       }
 
       (* Precompute Hardy Z(t) curve cleanly across [10, 52] *)

@@ -24,8 +24,8 @@ What each means is on [`PLOT_STAT`](../sig/PLOT_STAT.md); the types are this str
 | --- | --- | --- |
 | type | [`dataset`](../sig/PLOT_STAT.md#type-dataset) | `'a vector` |
 | val | [`boxplotBy`](../sig/PLOT_STAT.md#val-boxplotby) | `{group : 'a -> string, notched : bool, y : 'a -> real} -> 'a vector -> Plot.layer2d` |
-| val | [`facetGrid`](../sig/PLOT_STAT.md#val-facetgrid) | `{colBy : 'a -> string, freeScales : bool, rowBy : 'a -> string} -> (string * string * 'a vector -> Plot.plot2d) -> 'a vector -> Plot.figure` |
-| val | [`facetWrap`](../sig/PLOT_STAT.md#val-facetwrap) | `{by : 'a -> string, cols : int, freeScales : bool} -> (string * 'a vector -> Plot.plot2d) -> 'a vector -> Plot.figure` |
+| val | [`facetGrid`](../sig/PLOT_STAT.md#val-facetgrid) | `{colBy : 'a -> string, freeScales : bool, rowBy : 'a -> string} -> (string * string * 'a vector -> Plot.plot2d) -> 'a vector -> VizFigure.t` |
+| val | [`facetWrap`](../sig/PLOT_STAT.md#val-facetwrap) | `{by : 'a -> string, cols : int, freeScales : bool} -> (string * 'a vector -> Plot.plot2d) -> 'a vector -> VizFigure.t` |
 | val | [`histogramBy`](../sig/PLOT_STAT.md#val-histogramby) | `{bins : Stats.bin_rule, density : bool, groupBy : ('a -> string) option, x : 'a -> real} -> 'a vector -> Plot.layer2d list` |
 | val | [`kdeBy`](../sig/PLOT_STAT.md#val-kdeby) | `{bandwidth : Stats.bw_rule, filled : bool, groupBy : ('a -> string) option, x : 'a -> real} -> 'a vector -> Plot.layer2d list` |
 | val | [`lineBy`](../sig/PLOT_STAT.md#val-lineby) | `{groupBy : ('a -> string) option, x : 'a -> real, y : 'a -> real} -> 'a vector -> Plot.layer2d list` |

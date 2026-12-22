@@ -455,4 +455,48 @@ sig
 
      Example: `let val r = splitSegmentByPlane ({normal = unitX, d = 0.0}, 1.0e~7) (pt3 (~2.0, 0.0, 0.0), pt3 (2.0, 0.0, 0.0)) in isSome (#front r) andalso isSome (#back r) end` *)
   val splitSegmentByPlane : plane3 * real -> point3 * point3 -> {front : (point3 * point3) option, back : (point3 * point3) option}
+
+  (* ---- Angles, rotations, and Kabsch alignment ---- *)
+
+  (* `angle3 (u, v)` is the unsigned angle in `[0, pi]` between `u` and `v`.
+
+     Computed stably via `atan2(|u x v|, u . v)` after normalization; returns `0.0` if either vector is zero.
+
+     Example: `Real.abs (angle3 (unitX, unitY) - Math.pi / 2.0) < 1.0e~12` *)
+  val angle3 : vec3 * vec3 -> real
+
+  (* `dihedral3 (p0, p1, p2, p3)` is the IUPAC signed torsion angle in `(~pi, pi]` around `p1 -> p2`.
+
+     Returns `0.0` if any consecutive bond vector is zero or collinear.
+
+     Example: `Real.abs (dihedral3 (pt3 (0.0, 1.0, 0.0), origin3, pt3 (0.0, 0.0, 1.0), pt3 (0.0, ~1.0, 1.0)) - Math.pi) < 1.0e~12` *)
+  val dihedral3 : point3 * point3 * point3 * point3 -> real
+
+  (* `rodriguesRotate3 {pivot, axis, angleRad} p` rotates `p` about the line through `pivot` along `axis` by `angleRad`.
+
+     Returns `p` unchanged when `axis` has zero length.
+
+     Example: `let val p = rodriguesRotate3 {pivot = origin3, axis = unitZ, angleRad = Math.pi / 2.0} (pt3 (1.0, 0.0, 0.0)) in Real.abs (#x p) < 1.0e~12 andalso Real.abs (#y p - 1.0) < 1.0e~12 end` *)
+  val rodriguesRotate3 : {pivot : point3, axis : vec3, angleRad : real} -> point3 -> point3
+
+  (* `centroid3 pts` is the arithmetic mean of `pts`, or `origin3` when `pts` is empty.
+
+     Example: `Real.== (#x (centroid3 (Vector.fromList [pt3 (0.0, 0.0, 0.0), pt3 (4.0, 0.0, 0.0)])), 2.0)` *)
+  val centroid3 : point3 vector -> point3
+
+  (* `kabschAlign (mobile, target)` finds the optimal proper rotation and translation aligning `mobile` onto `target`.
+
+     Solves Horn's 4x4 symmetric quaternion eigensystem by cyclic Jacobi iteration so `det rotation = +1` and
+     `transformPoint4 (mul4 (translate4 (#dx translation, #dy translation, #dz translation), rotation), mobile[i])` aligns onto `target`.
+     Returns `{rotation = identity4, quat = quatIdentity, translation = zeroVec3, rmsd = 0.0}` when both vectors are empty.
+
+     Raises: `Domain` when `mobile` and `target` differ in length or contain non-finite coordinates.
+
+     Example: `let val pts = Vector.fromList [pt3 (1.0, 0.0, 0.0), pt3 (0.0, 1.0, 0.0), pt3 (0.0, 0.0, 1.0)] val r = kabschAlign (pts, pts) in Real.abs (#rmsd r) < 1.0e~12 end` *)
+  val kabschAlign : point3 vector * point3 vector -> {
+    rotation : mat4,
+    quat : quat,
+    translation : vec3,
+    rmsd : real
+  }
 end

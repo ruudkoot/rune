@@ -1009,11 +1009,13 @@ struct
       "Compression and archives",
       "Audio and MIDI",
       "Graphics",
+      "Geospatial and GIS",
       "Databases",
       "Mathematics, time, and finance",
       "Logic and solvers",
       "Compiler and languages",
-      "Foreign interfaces"
+      "Foreign interfaces",
+      "Science and engineering"
     ]
 
     fun extractAreaComment (text : string) : string option =
@@ -1326,7 +1328,7 @@ struct
         else ()
       end
 
-    (* Guard 5: 0 unsealed/legacy/stray library.build, 0 cross-lib collisions, canonical 16-area Area: enforcement. *)
+    (* Guard 5: 0 unsealed/legacy/stray library.build, 0 cross-lib collisions, canonical Area: enforcement. *)
     fun hygieneLibraryHygiene () =
       let
         val errors = ref 0
@@ -1370,7 +1372,7 @@ struct
           end
         val () = List.app checkBuild builds
 
-        (* Enforce canonical 16 areas in docs/lib/README.md *)
+        (* Enforce canonical areas in docs/lib/README.md *)
         val docPath = "docs/lib/README.md"
         val () =
           if not (exists (fromRoot docPath)) then fail ("missing " ^ docPath)
@@ -1385,11 +1387,12 @@ struct
                 else fail (docPath ^ " has non-canonical area heading \"## " ^ h ^ "\"")) headings
               val () =
                 if length headings <> length canonicalAreas then
-                  fail (docPath ^ " has " ^ Int.toString (length headings) ^ " area headings (expected 16)")
+                  fail (docPath ^ " has " ^ Int.toString (length headings) ^ " area headings (expected "
+                        ^ Int.toString (length canonicalAreas) ^ ")")
                 else ()
             in () end
 
-        (* Enforce canonical 16 areas in non-basis library source Area: headers *)
+        (* Enforce canonical areas in non-basis library source Area: headers *)
         val libSources = hygieneWalk ("lib", isSmlOrSig)
         val () = List.app (fn path =>
           if String.isPrefix "lib/basis/" path orelse isGeneratedFfiBuild path then ()
@@ -1401,7 +1404,8 @@ struct
                 else fail (path ^ " has non-canonical Area: \"" ^ area ^ "\"")) libSources
       in
         if !errors = 0 then
-          say ("hygiene-library-hygiene: OK (" ^ Int.toString (length builds) ^ " libraries, 16 canonical areas)\n")
+          say ("hygiene-library-hygiene: OK (" ^ Int.toString (length builds) ^ " libraries, "
+               ^ Int.toString (length canonicalAreas) ^ " canonical areas)\n")
         else ()
       end
   end

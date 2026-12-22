@@ -576,9 +576,9 @@ struct
                    outer (u + 1))
             in outer 0 end
         in
-          case Graph.topoSortInt (n, fn u => Array.sub (adj, u)) of
-            Graph.TopoOrder ord => List.map (fn i => Vector.sub (itemVec, i)) ord
-          | Graph.TopoCycle cyc =>
+          case DigraphOrder.topoSortInt (n, fn u => Array.sub (adj, u)) of
+            DigraphOrder.TopoOrder ord => List.map (fn i => Vector.sub (itemVec, i)) ord
+          | DigraphOrder.TopoCycle cyc =>
               let val stuck = List.map (fn i => itemName (Vector.sub (itemVec, i))) cyc
               in
                 fail ("XS0001", "Cyclic dependency detected in pipeline involving: " ^

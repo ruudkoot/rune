@@ -10,9 +10,9 @@ library collections lib/collections
   export signature ARRAY_SORT
   export signature BINARY_SEARCH
   export signature CHAR_BUF
+  export signature DIGRAPH_ORDER
   export signature DYN_ARRAY
   export signature GLOB
-  export signature GRAPH
   export signature HASH
   export signature HASH_KEY
   export signature HASH_TABLE
@@ -28,9 +28,9 @@ library collections lib/collections
   export structure ArraySort
   export structure BinarySearch
   export structure CharBuf
+  export structure DigraphOrder
   export structure DynArray
   export structure Glob
-  export structure Graph
   export structure Hash
   export structure IntMap
   export structure IntSet
@@ -75,8 +75,8 @@ library collections lib/collections
   unit collections:vector_sort.sml lib/collections/vector_sort.sml ascii demand
   unit collections:binary_search_sig.sml lib/collections/binary_search_sig.sml ascii demand
   unit collections:binary_search.sml lib/collections/binary_search.sml ascii demand
-  unit collections:graph_sig.sml lib/collections/graph_sig.sml ascii demand
-  unit collections:graph.sml lib/collections/graph.sml ascii demand
+  unit collections:digraph_order_sig.sml lib/collections/digraph_order_sig.sml ascii demand
+  unit collections:digraph_order.sml lib/collections/digraph_order.sml ascii demand
 end
 program
   requires collections
@@ -101,5 +101,5 @@ program
 end
 provenance
   input runeopt.build 0b3bb816519a780f84f4570e3e5cd1c2d1cb980d7d973430487efc3600599e57
-  input lib/collections/library.build a1ba6281f8d6bb16991fddfa6f12a6175703157d22ebc392db05fd41b4273368
+  input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
 end

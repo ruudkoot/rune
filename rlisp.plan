@@ -10,9 +10,9 @@ library collections lib/collections
   export signature ARRAY_SORT
   export signature BINARY_SEARCH
   export signature CHAR_BUF
+  export signature DIGRAPH_ORDER
   export signature DYN_ARRAY
   export signature GLOB
-  export signature GRAPH
   export signature HASH
   export signature HASH_KEY
   export signature HASH_TABLE
@@ -28,9 +28,9 @@ library collections lib/collections
   export structure ArraySort
   export structure BinarySearch
   export structure CharBuf
+  export structure DigraphOrder
   export structure DynArray
   export structure Glob
-  export structure Graph
   export structure Hash
   export structure IntMap
   export structure IntSet
@@ -75,8 +75,8 @@ library collections lib/collections
   unit collections:vector_sort.sml lib/collections/vector_sort.sml ascii demand
   unit collections:binary_search_sig.sml lib/collections/binary_search_sig.sml ascii demand
   unit collections:binary_search.sml lib/collections/binary_search.sml ascii demand
-  unit collections:graph_sig.sml lib/collections/graph_sig.sml ascii demand
-  unit collections:graph.sml lib/collections/graph.sml ascii demand
+  unit collections:digraph_order_sig.sml lib/collections/digraph_order_sig.sml ascii demand
+  unit collections:digraph_order.sml lib/collections/digraph_order.sml ascii demand
 end
 library binary lib/binary
   form header
@@ -195,49 +195,20 @@ library rational lib/rational
   unit rational:rational_sig.sml lib/rational/rational_sig.sml ascii demand
   unit rational:rational.sml lib/rational/rational.sml ascii demand
 end
-library math/float lib/math/float
-  form header
-  requires collections
-  export signature COMPLEX
-  export signature LIN_ALG
-  export signature ODE
-  export signature OPTIMIZE
-  export signature SPECIAL
-  export signature SPLINE
-  export structure Complex
-  export structure LinAlg
-  export structure Ode
-  export structure Optimize
-  export structure Special
-  export structure Spline
-  unit math/float:math_internal.sml lib/math/float/math_internal.sml ascii demand
-  unit math/float:complex_sig.sml lib/math/float/complex_sig.sml ascii demand
-  unit math/float:complex.sml lib/math/float/complex.sml ascii demand
-  unit math/float:special_sig.sml lib/math/float/special_sig.sml ascii demand
-  unit math/float:special.sml lib/math/float/special.sml ascii demand
-  unit math/float:linalg_sig.sml lib/math/float/linalg_sig.sml ascii demand
-  unit math/float:linalg.sml lib/math/float/linalg.sml ascii demand
-  unit math/float:optimize_sig.sml lib/math/float/optimize_sig.sml ascii demand
-  unit math/float:optimize.sml lib/math/float/optimize.sml ascii demand
-  unit math/float:spline_sig.sml lib/math/float/spline_sig.sml ascii demand
-  unit math/float:spline.sml lib/math/float/spline.sml ascii demand
-  unit math/float:ode_sig.sml lib/math/float/ode_sig.sml ascii demand
-  unit math/float:ode.sml lib/math/float/ode.sml ascii demand
-end
-library bdd lib/bdd
-  form header
-  requires collections
-  export signature BDD
-  export structure Bdd
-  unit bdd:bdd_sig.sml lib/bdd/bdd_sig.sml ascii demand
-  unit bdd:bdd.sml lib/bdd/bdd.sml ascii demand
-end
 library random lib/random
   form header
   export signature RANDOM
   export structure Random
   unit random:random_sig.sml lib/random/random_sig.sml ascii demand
   unit random:random.sml lib/random/random.sml ascii demand
+end
+library pretty lib/pretty
+  form header
+  requires unicode
+  export signature PRETTY
+  export structure Pretty
+  unit pretty:pretty_sig.sml lib/pretty/pretty_sig.sml ascii demand
+  unit pretty:pretty.sml lib/pretty/pretty.sml ascii demand
 end
 library io lib/io
   form header
@@ -259,6 +230,107 @@ library io lib/io
   unit io:pull_buf_sig.sml lib/io/pull_buf_sig.sml ascii demand
   unit io:pull_buf.sml lib/io/pull_buf.sml ascii demand
 end
+library tensor lib/tensor
+  form header
+  requires binary
+  requires collections
+  requires rational
+  requires random
+  requires pretty
+  requires io
+  export signature BLAS
+  export signature DYN_TENSOR
+  export signature EINSUM
+  export signature EXACT_LIN_ALG
+  export signature LAPACK
+  export signature TENSOR
+  export signature TENSOR_DTYPE
+  export signature TENSOR_ERROR
+  export signature TENSOR_NPY
+  export signature TENSOR_PRETTY
+  export signature TENSOR_REPL
+  export structure Blas
+  export structure DynTensor
+  export structure Einsum
+  export structure ExactLinAlg
+  export structure Lapack
+  export structure Tensor
+  export structure TensorDtype
+  export structure TensorError
+  export structure TensorNpy
+  export structure TensorPretty
+  export structure TensorRepl
+  unit tensor:tensor_error_sig.sml lib/tensor/tensor_error_sig.sml ascii demand
+  unit tensor:tensor_error.sml lib/tensor/tensor_error.sml ascii demand
+  unit tensor:tensor_float16.sml lib/tensor/tensor_float16.sml ascii demand
+  unit tensor:tensor_dtype_sig.sml lib/tensor/tensor_dtype_sig.sml ascii demand
+  unit tensor:tensor_dtype.sml lib/tensor/tensor_dtype.sml ascii demand
+  unit tensor:tensor_storage.sml lib/tensor/tensor_storage.sml ascii demand
+  unit tensor:tensor_sig.sml lib/tensor/tensor_sig.sml ascii demand
+  unit tensor:tensor.sml lib/tensor/tensor.sml ascii demand
+  unit tensor:dyn_tensor_sig.sml lib/tensor/dyn_tensor_sig.sml ascii demand
+  unit tensor:dyn_tensor.sml lib/tensor/dyn_tensor.sml ascii demand
+  unit tensor:blas_sig.sml lib/tensor/blas_sig.sml ascii demand
+  unit tensor:blas.sml lib/tensor/blas.sml ascii demand
+  unit tensor:einsum_sig.sml lib/tensor/einsum_sig.sml ascii demand
+  unit tensor:einsum.sml lib/tensor/einsum.sml ascii demand
+  unit tensor:lapack_core.sml lib/tensor/lapack_core.sml ascii demand
+  unit tensor:lapack_spectral.sml lib/tensor/lapack_spectral.sml ascii demand
+  unit tensor:lapack_qz.sml lib/tensor/lapack_qz.sml ascii demand
+  unit tensor:lapack_func.sml lib/tensor/lapack_func.sml ascii demand
+  unit tensor:lapack_sig.sml lib/tensor/lapack_sig.sml ascii demand
+  unit tensor:lapack.sml lib/tensor/lapack.sml ascii demand
+  unit tensor:exact_linalg_sig.sml lib/tensor/exact_linalg_sig.sml ascii demand
+  unit tensor:exact_linalg.sml lib/tensor/exact_linalg.sml ascii demand
+  unit tensor:tensor_npy_sig.sml lib/tensor/tensor_npy_sig.sml ascii demand
+  unit tensor:tensor_npy.sml lib/tensor/tensor_npy.sml ascii demand
+  unit tensor:tensor_pretty_sig.sml lib/tensor/tensor_pretty_sig.sml ascii demand
+  unit tensor:tensor_pretty.sml lib/tensor/tensor_pretty.sml ascii demand
+  unit tensor:tensor_repl_sig.sml lib/tensor/tensor_repl_sig.sml ascii demand
+  unit tensor:tensor_repl.sml lib/tensor/tensor_repl.sml ascii demand
+end
+library math/float lib/math/float
+  form header
+  requires collections
+  requires tensor
+  export signature COMPLEX
+  export signature LIN_ALG
+  export signature ODE
+  export signature OPTIMIZE
+  export signature SPARSE_LIN_ALG
+  export signature SPECIAL
+  export signature SPLINE
+  export structure Complex
+  export structure LinAlg
+  export structure Ode
+  export structure Optimize
+  export structure SparseLinAlg
+  export structure Special
+  export structure Spline
+  unit math/float:math_internal.sml lib/math/float/math_internal.sml ascii demand
+  unit math/float:complex_sig.sml lib/math/float/complex_sig.sml ascii demand
+  unit math/float:complex.sml lib/math/float/complex.sml ascii demand
+  unit math/float:special_sig.sml lib/math/float/special_sig.sml ascii demand
+  unit math/float:special.sml lib/math/float/special.sml ascii demand
+  unit math/float:linalg_sig.sml lib/math/float/linalg_sig.sml ascii demand
+  unit math/float:linalg.sml lib/math/float/linalg.sml ascii demand
+  unit math/float:sparse_linalg_sig.sml lib/math/float/sparse_linalg_sig.sml ascii demand
+  unit math/float:sparse_linalg.sml lib/math/float/sparse_linalg.sml ascii demand
+  unit math/float:optimize_sig.sml lib/math/float/optimize_sig.sml ascii demand
+  unit math/float:optimize.sml lib/math/float/optimize.sml ascii demand
+  unit math/float:spline_sig.sml lib/math/float/spline_sig.sml ascii demand
+  unit math/float:spline.sml lib/math/float/spline.sml ascii demand
+  unit math/float:ode_sig.sml lib/math/float/ode_sig.sml ascii demand
+  unit math/float:ode.sml lib/math/float/ode.sml ascii demand
+end
+library bdd lib/bdd
+  form header
+  requires collections
+  export signature BDD
+  export structure Bdd
+  unit bdd:bdd_sig.sml lib/bdd/bdd_sig.sml ascii demand
+  unit bdd:bdd.sml lib/bdd/bdd.sml ascii demand
+end
 library source lib/source
   form header
   requires unicode
@@ -270,14 +342,6 @@ library source lib/source
   unit source:source_pos.sml lib/source/source_pos.sml ascii demand
   unit source:line_table_sig.sml lib/source/line_table_sig.sml ascii demand
   unit source:line_table.sml lib/source/line_table.sml ascii demand
-end
-library pretty lib/pretty
-  form header
-  requires unicode
-  export signature PRETTY
-  export structure Pretty
-  unit pretty:pretty_sig.sml lib/pretty/pretty_sig.sml ascii demand
-  unit pretty:pretty.sml lib/pretty/pretty.sml ascii demand
 end
 library sexpr lib/sexpr
   form header
@@ -562,7 +626,6 @@ program
   unit src/rlisp/iface.sml src/rlisp/iface.sml ascii
   unit src/rlisp/store.sml src/rlisp/store.sml ascii
   unit src/rlisp/units.sml src/rlisp/units.sml ascii
-  unit src/rlisp/repl/repl_front.sml src/rlisp/repl/repl_front.sml ascii
   unit src/rlisp/repl/repl_scan.sml src/rlisp/repl/repl_scan.sml ascii
   unit src/rlisp/repl/repl_session.sml src/rlisp/repl/repl_session.sml ascii
   unit src/rlisp/repl/repl_highlight.sml src/rlisp/repl/repl_highlight.sml ascii
@@ -577,22 +640,23 @@ program
   unit src/main/rlisp-main.sml src/main/rlisp-main.sml ascii
 end
 provenance
-  input rlisp.build 18663ea3d31a6dbff0a9810182af4c853c506226a3a807ce2338541b5fceaf3b
+  input rlisp.build a30d928d35dc72063c08ad3aa7f299c8924f0f4020e4210df791f8e209cda8a7
   input lib/compiler/mid_lang.build a370ce15529f6cffe246ebc21fd056ecdea714b4e9d50bd9a44c9aa411235f26
   input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
   input lib/language/lisp/lower/lower.build 1ff2edf11f8febfe83c4dc6e467ce678e473f0ad9a6949a94d7c6a859551e0f9
   input src/repl/common/repl_common.build 37ea2f4be74fd0a714f07892d951994abc51710280a7b8845036dcd9e8705742
-  input lib/collections/library.build a1ba6281f8d6bb16991fddfa6f12a6175703157d22ebc392db05fd41b4273368
+  input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
   input lib/unicode/library.build cf085ad28da3535d51ac3196342e9b5b8d7828e5fee6021e392619e660af7ff5
   input lib/rational/library.build 678821a56e025375c702be22ee465802cd422c889365f6f57e61c13598b65b26
-  input lib/math/float/library.build 9f0d79f64cf1403392ed5ddd61b6d552cd771d54322d563dbe05d8326111d5c5
-  input lib/bdd/library.build 47f18a06aac7bb899a54c7333388fd3882009367df3147b1dd8a2d5b080cf212
   input lib/random/library.build 92cf996dfaafe247bcedee5544bd0974211cfef6de8e4f7a0c015d2a52184307
-  input lib/io/library.build b8cb8f28168d68142cbc2a14feef88f7e1ff160eb369e6f105f488fc2a6d3cef
-  input lib/source/library.build e94a0f1d0a7c3309920ece9121d869e79d09cf46f99d61f7256cfab4e240b6a1
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
+  input lib/io/library.build b8cb8f28168d68142cbc2a14feef88f7e1ff160eb369e6f105f488fc2a6d3cef
+  input lib/tensor/library.build cf7c5c165d2d1a426375dd7f593b5b1133d8a241c4c85979b6e870be0ee3f587
+  input lib/math/float/library.build cd8514f7405fcc28bd888bf812159c7b0e376b91cb14e427108439e4b881c6c3
+  input lib/bdd/library.build 47f18a06aac7bb899a54c7333388fd3882009367df3147b1dd8a2d5b080cf212
+  input lib/source/library.build e94a0f1d0a7c3309920ece9121d869e79d09cf46f99d61f7256cfab4e240b6a1
   input lib/sexpr/library.build a310c7ef1de23a4cf54759bdb497245aff419f51a94aa064c0f877394fdeea09
   input lib/language/lisp/library.build 011978d3ac253dad397f1e810bea6196a7aa2789bdd213f66e24578d6c2b8e12
   input lib/language/lisp/pkg/pkg.build 3b3ab5f0eb15012deff37fbe186fba9f7348f09026f2be703b6fa5a25ebf2a6d

@@ -16,8 +16,11 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- |
 | [`Draw`](str/Draw.md) | :> | [`DRAW`](sig/DRAW.md) |  |  | [lib/draw/draw.sml](../../../lib/draw/draw.sml) |
 | [`Draw3d`](str/Draw3d.md) | :> | [`DRAW3D`](sig/DRAW3D.md) |  |  | [lib/draw/draw3d.sml](../../../lib/draw/draw3d.sml) |
+| [`DrawArrow`](str/DrawArrow.md) | :> | [`DRAW_ARROW`](sig/DRAW_ARROW.md) |  |  | [lib/draw/draw\_arrow.sml](../../../lib/draw/draw_arrow.sml) |
 | [`DrawPath`](str/DrawPath.md) | :> | [`DRAW_PATH`](sig/DRAW_PATH.md) |  |  | [lib/draw/draw\_path.sml](../../../lib/draw/draw_path.sml) |
 | [`DrawRaster`](str/DrawRaster.md) | :> | [`DRAW_RASTER`](sig/DRAW_RASTER.md) |  |  | [lib/draw/draw\_raster.sml](../../../lib/draw/draw_raster.sml) |
+| [`DrawTable`](str/DrawTable.md) | :> | [`DRAW_TABLE`](sig/DRAW_TABLE.md) |  |  | [lib/draw/draw\_table.sml](../../../lib/draw/draw_table.sml) |
+| [`DrawTextPath`](str/DrawTextPath.md) | :> | [`DRAW_TEXT_PATH`](sig/DRAW_TEXT_PATH.md) |  |  | [lib/draw/draw\_text\_path.sml](../../../lib/draw/draw_text_path.sml) |
 
 ---
 

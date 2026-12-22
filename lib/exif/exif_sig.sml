@@ -200,6 +200,36 @@ sig
      Example: `software (set (empty, {ifd = Ifd0, tag = 0x0131, value = Ascii "Rune 1.0"})) = SOME "Rune 1.0"` *)
   val software : t -> string option
 
+  (* ---- GPS WGS84 coordinate helpers ---- *)
+
+  (* WGS84 geographic coordinates decoded from or encoded into `GpsIfd`. *)
+  type gps_coord = {
+    latDeg : real,              (* Latitude in decimal degrees `[-90.0, 90.0]` (`N >= 0`, `S < 0`). *)
+    lonDeg : real,              (* Longitude in decimal degrees `[-180.0, 180.0]` (`E >= 0`, `W < 0`). *)
+    altMeters : real option     (* Optional altitude in meters (`>= 0` above sea level, `< 0` below). *)
+  }
+
+  (* `gpsCoord exif` decodes WGS84 latitude, longitude, and optional altitude
+     from `GpsIfd` tags `0x0001`..`0x0006`.
+
+     Returns `NONE` if latitude or longitude tags are absent, malformed,
+     have zero denominators, or fall outside `[-90, 90]` / `[-180, 180]`. If
+     altitude tags are absent or malformed, `altMeters` is `NONE`.
+
+     Example: `case gpsCoord (setGpsCoord (empty, {latDeg = 52.37, lonDeg = 4.89, altMeters = SOME 12.5})) of SOME c => Real.abs (#latDeg c - 52.37) < 1.0e~6 andalso Real.abs (#lonDeg c - 4.89) < 1.0e~6 | NONE => false` *)
+  val gpsCoord : t -> gps_coord option
+
+  (* `setGpsCoord (exif, coord)` writes WGS84 DMS latitude, longitude, and
+     optional altitude into `GpsIfd` tags `0x0001`..`0x0006`.
+
+     Removes `0x0005` and `0x0006` when `altMeters` is `NONE`.
+
+     Raises: `ExifError` if `latDeg` is outside `[-90.0, 90.0]`, `lonDeg` is
+     outside `[-180.0, 180.0]`, or any coordinate or altitude is non-finite.
+
+     Example: `lookup (setGpsCoord (empty, {latDeg = ~33.86, lonDeg = 151.21, altMeters = NONE}), GpsIfd, 0x0001) = SOME (Ascii "S")` *)
+  val setGpsCoord : t * gps_coord -> t
+
   (* ---- Shared TIFF 6.0 Field Codecs (used by `lib/tiff`) ---- *)
 
   (* `fieldTypeSize fieldType` returns the byte width of one element of TIFF field type `fieldType` (`1..10`, `13`), or `NONE` if unknown.

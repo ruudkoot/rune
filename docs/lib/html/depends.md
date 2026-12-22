@@ -2,28 +2,28 @@
 
 [HTML](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 36 requirements between the 19 files become 19 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 36 requirements across 19 files become 10 nodes and 10 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["XML and Web<br>(18)"]
+  a0["XML and Web<br>(9)"]
   a1["Not in an area<br>(1)"]
   a1 -- 1 --> a0
 ```
@@ -32,49 +32,31 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-  n0(["HTML_POS"])
-  n1["HtmlPos"]
-  n2(["HTML_CONFIG"])
-  n3["HtmlConfig"]
-  n4(["HTML_STREAM"])
-  n5["HtmlStream"]
-  n6(["HTML"])
-  n7["Html"]
-  n8(["HTML_BUILD"])
-  n9["HtmlBuild"]
-  n10(["HTML_CURSOR"])
-  n11["HtmlCursor"]
-  n12(["HTML_DOC"])
-  n13["HtmlDoc"]
-  n15(["HTML_VALIDATE"])
-  n16["HtmlValidate"]
-  n17(["HTML_SANITIZE"])
-  n18["HtmlSanitize"]
-  n1 --> n0
-  n3 --> n2
+  n0["HtmlPos : HTML_POS"]
+  n1["HtmlConfig : HTML_CONFIG"]
+  n2["HtmlStream : HTML_STREAM"]
+  n3["Html : HTML"]
+  n4["HtmlBuild : HTML_BUILD"]
+  n5["HtmlCursor : HTML_CURSOR"]
+  n6["HtmlDoc : HTML_DOC"]
+  n8["HtmlValidate : HTML_VALIDATE"]
+  n9["HtmlSanitize : HTML_SANITIZE"]
+  n2 --> n0
+  n2 --> n1
+  n3 --> n1
+  n3 --> n0
   n4 --> n3
-  n4 --> n1
-  n5 --> n4
+  n5 --> n3
   n6 --> n3
-  n6 --> n1
-  n7 --> n6
-  n8 --> n7
-  n9 --> n8
-  n10 --> n7
-  n11 --> n10
-  n12 --> n7
-  n13 --> n12
-  n15 --> n7
-  n16 --> n15
-  n17 --> n7
-  n18 --> n17
+  n8 --> n3
+  n9 --> n3
 ```
 
 ## Not in an area
 
 ```mermaid
 flowchart TD
-  n14["HtmlSelect<br>HtmlCascade"]
+  n7["HtmlSelect<br>HtmlCascade"]
 ```
 
 It also needs XML and Web (1).

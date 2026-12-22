@@ -1,0 +1,398 @@
+{
+ "signatures": {
+  "VIZ_FIGURE": {
+   "doc": "Heterogeneous multi-panel figure layout composing any renderable panels\ninto grids, rows, columns, insets, and titled compositions with shared\ncoordinate viewports and extensible payloads.\n\n",
+   "page": "sig/VIZ_FIGURE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "panel_payload",
+     "spec": "type panel_payload = exn",
+     "doc": "Extensible SML '97 payload type carried by compiled panels for domain-specific picking and coordinate views.\n\n",
+     "page": "sig/VIZ_FIGURE.md#type-panel_payload"
+    },
+    {
+     "kind": "type",
+     "name": "panel",
+     "spec": "type panel",
+     "doc": "Renderable rectangular panel producing a `Draw.scene` and optional `panel_payload`.\n\n",
+     "page": "sig/VIZ_FIGURE.md#type-panel"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Composable single-panel or multi-panel figure layout tree.\n\n",
+     "page": "sig/VIZ_FIGURE.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "compiled_panel",
+     "spec": "type compiled_panel = {\n  panelId : int,\n  screenRectPt : Geom2d.box,\n  payload : panel_payload option\n}",
+     "doc": "Resolved screen rectangle and optional domain payload of one compiled panel.\n\n",
+     "page": "sig/VIZ_FIGURE.md#type-compiled_panel"
+    },
+    {
+     "kind": "type",
+     "name": "compiled",
+     "spec": "type compiled = {\n  scene : Draw.scene,\n  panels : compiled_panel vector\n}",
+     "doc": "Compiled figure pairing the combined `Draw.scene` with all resolved panel records.\n\n",
+     "page": "sig/VIZ_FIGURE.md#type-compiled"
+    },
+    {
+     "kind": "val",
+     "name": "makePanel",
+     "spec": "val makePanel : {\n  sizePt : real * real,\n  render : FontBook.t -> {\n    panelId : int,\n    nextTag : int,\n    overrideSizePt : (real * real) option\n  } -> {\n    scene : Draw.scene,\n    nextTag : int,\n    payload : panel_payload option\n  }\n} -> panel",
+     "doc": "`makePanel cfg` constructs a `panel` from nominal `#sizePt cfg` and stateful `#render cfg` callback.\n\n**Example** `let val p = makePanel {sizePt = (100.0, 80.0), render = fn _ => fn {nextTag, ...} => {scene = {widthPt = 100.0, heightPt = 80.0, background = SOME Color.white, root = Draw.Empty}, nextTag = nextTag, payload = NONE}} val c = compile (FontBook.default ()) (single p) in Vector.length (#panels c) = 1 end`\n\n",
+     "page": "sig/VIZ_FIGURE.md#val-makepanel"
+    },
+    {
+     "kind": "val",
+     "name": "fromScene",
+     "spec": "val fromScene : Draw.scene -> panel",
+     "doc": "`fromScene sc` lifts a static `Draw.scene` into a `panel`, scaling proportionally if resized by an inset.\n\n**Example** `let val p = fromScene {widthPt = 120.0, heightPt = 80.0, background = SOME Color.white, root = Draw.Empty} val sc = toDraw (FontBook.default ()) (single p) in Real.== (#widthPt sc, 120.0) end`\n\n",
+     "page": "sig/VIZ_FIGURE.md#val-fromscene"
+    },
+    {
+     "kind": "val",
+     "name": "single",
+     "spec": "val single : panel -> t",
+     "doc": "`single p` lifts panel `p` into a single-panel figure.\n\n",
+     "page": "sig/VIZ_FIGURE.md#val-single"
+    },
+    {
+     "kind": "val",
+     "name": "grid",
+     "spec": "val grid : {rows : int, cols : int, gapPt : real} -> t list -> t",
+     "doc": "`grid cfg figs` arranges `figs` row-major in a `#rows cfg` by `#cols cfg` grid separated by `#gapPt cfg`.\n\n",
+     "page": "sig/VIZ_FIGURE.md#val-grid"
+    },
+    {
+     "kind": "val",
+     "name": "row",
+     "spec": "val row : real -> t list -> t",
+     "doc": "`row gapPt figs` arranges `figs` horizontally in a single row separated by `gapPt`.\n\n",
+     "page": "sig/VIZ_FIGURE.md#val-row"
+    },
+    {
+     "kind": "val",
+     "name": "col",
+     "spec": "val col : real -> t list -> t",
+     "doc": "`col gapPt figs` arranges `figs` vertically in a single column separated by `gapPt`.\n\n",
+     "page": "sig/VIZ_FIGURE.md#val-col"
+    },
+    {
+     "kind": "val",
+     "name": "inset",
+     "spec": "val inset : {parent : t, overlay : panel, rectFrac : Geom2d.box} -> t",
+     "doc": "`inset cfg` overlays `#overlay cfg` onto `#parent cfg` inside normalized fraction rectangle `#rectFrac cfg` in `[0, 1]^2`.\n\n",
+     "page": "sig/VIZ_FIGURE.md#val-inset"
+    },
+    {
+     "kind": "val",
+     "name": "withTitle",
+     "spec": "val withTitle : string -> t -> t",
+     "doc": "`withTitle title fig` places centered prose or LaTeX math header `title` above `fig`.\n\n",
+     "page": "sig/VIZ_FIGURE.md#val-withtitle"
+    },
+    {
+     "kind": "val",
+     "name": "withTheme",
+     "spec": "val withTheme : VizTheme.t -> t -> t",
+     "doc": "`withTheme th fig` sets base theme `th` for title typography and container background of `fig`.\n\n",
+     "page": "sig/VIZ_FIGURE.md#val-withtheme"
+    },
+    {
+     "kind": "val",
+     "name": "compile",
+     "spec": "val compile : FontBook.t -> t -> compiled",
+     "doc": "`compile book fig` lays out `fig`, invokes all panel renderers, and returns the combined scene and panel bounds.\n\n**Example** `let val p = fromScene {widthPt = 80.0, heightPt = 60.0, background = SOME Color.white, root = Draw.Empty} val c = compile (FontBook.default ()) (row 8.0 [single p, single p]) in Vector.length (#panels c) = 2 andalso Real.== (#widthPt (#scene c), 168.0) end`\n\n",
+     "page": "sig/VIZ_FIGURE.md#val-compile"
+    },
+    {
+     "kind": "val",
+     "name": "toDraw",
+     "spec": "val toDraw : FontBook.t -> t -> Draw.scene",
+     "doc": "`toDraw book fig` compiles `fig` and returns its combined `Draw.scene`.\n\n",
+     "page": "sig/VIZ_FIGURE.md#val-todraw"
+    },
+    {
+     "kind": "val",
+     "name": "toImage",
+     "spec": "val toImage : FontBook.t * {dpi : real} -> t -> Image.t",
+     "doc": "`toImage (book, cfg) fig` compiles `fig` and rasterizes it at `#dpi cfg` into a pure native `Image.t`.\n\n",
+     "page": "sig/VIZ_FIGURE.md#val-toimage"
+    }
+   ]
+  },
+  "VIZ_LEGEND": {
+   "doc": "Shared discrete swatch/shape/line legends, continuous Oklab colorbars,\nand nested bubble/node-size legends with interactive picking tags.\n\n",
+   "page": "sig/VIZ_LEGEND.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "marker_shape",
+     "spec": "datatype marker_shape =\n    MarkerCircle\n  | MarkerSquare\n  | MarkerTriangle\n  | MarkerDiamond\n  | MarkerPlus\n  | MarkerCross\n  | MarkerNone",
+     "doc": "Glyph shape drawn inside discrete legend entries.\n\n",
+     "page": "sig/VIZ_LEGEND.md#type-marker_shape"
+    },
+    {
+     "kind": "type",
+     "name": "entry",
+     "spec": "type entry = {\n  label : string,\n  color : Color.t,\n  dash : real list,\n  isPatch : bool,\n  marker : marker_shape,\n  tagId : int\n}",
+     "doc": "Single discrete legend item describing label, color, dash pattern, patch vs. line swatch, marker, and optional picking tag ID.\n\n",
+     "page": "sig/VIZ_LEGEND.md#type-entry"
+    },
+    {
+     "kind": "type",
+     "name": "measured",
+     "spec": "type measured = {\n  widthPt : real,\n  heightPt : real,\n  items : (entry * FontLayout.paragraph) list\n}",
+     "doc": "Pre-measured discrete legend card geometry and laid-out entry labels.\n\n",
+     "page": "sig/VIZ_LEGEND.md#type-measured"
+    },
+    {
+     "kind": "datatype",
+     "name": "orientation",
+     "spec": "datatype orientation =\n    Vertical\n  | Horizontal",
+     "doc": "Axis orientation for continuous gradient colorbars.\n\n",
+     "page": "sig/VIZ_LEGEND.md#type-orientation"
+    },
+    {
+     "kind": "type",
+     "name": "colorbar_spec",
+     "spec": "type colorbar_spec = {\n  colorScale : VizScale.color_scale,\n  minVal : real,\n  maxVal : real,\n  label : string option,\n  orientation : orientation\n}",
+     "doc": "Specification for a continuous perceptual Oklab colorbar.\n\n",
+     "page": "sig/VIZ_LEGEND.md#type-colorbar_spec"
+    },
+    {
+     "kind": "type",
+     "name": "size_legend_spec",
+     "spec": "type size_legend_spec = {\n  sizeScale : VizScale.size_scale,\n  domain : real * real,\n  radiusRangePt : real * real,\n  values : real list,\n  title : string option,\n  fillColor : Color.t,\n  strokeColor : Color.t\n}",
+     "doc": "Specification for a nested bubble or node-size legend.\n\n",
+     "page": "sig/VIZ_LEGEND.md#type-size_legend_spec"
+    },
+    {
+     "kind": "type",
+     "name": "binned_legend_spec",
+     "spec": "type binned_legend_spec = {\n  breaks : real vector,\n  colors : Color.t vector,\n  title : string option,\n  noDataColor : Color.t option,\n  noDataLabel : string option,\n  precision : int option\n}",
+     "doc": "Specification for a discrete-bin choropleth swatch legend.\n\n",
+     "page": "sig/VIZ_LEGEND.md#type-binned_legend_spec"
+    },
+    {
+     "kind": "val",
+     "name": "markerNode",
+     "spec": "val markerNode : marker_shape * Geom2d.point * real * Color.t * Color.t * real -> Draw.node",
+     "doc": "`markerNode (shape, pt, radiusPt, fillCol, strokeCol, strokeW)` builds a `Draw.node` for `shape` centered at `pt`.\n\n",
+     "page": "sig/VIZ_LEGEND.md#val-markernode"
+    },
+    {
+     "kind": "val",
+     "name": "measure",
+     "spec": "val measure : {\n  book : FontBook.t,\n  theme : VizTheme.t,\n  fontSizePt : real,\n  entries : entry list\n} -> measured",
+     "doc": "`measure cfg` shapes all legend labels and computes the discrete legend card dimensions.\n\n**Example** `let val m = measure {book = FontBook.default (), theme = VizTheme.publication, fontSizePt = 8.5, entries = [{label = \"A\", color = Color.black, dash = [], isPatch = false, marker = MarkerCircle, tagId = 1}]} in #widthPt m > 20.0 andalso #heightPt m > 15.0 end`\n\n",
+     "page": "sig/VIZ_LEGEND.md#val-measure"
+    },
+    {
+     "kind": "val",
+     "name": "build",
+     "spec": "val build : {\n  theme : VizTheme.t,\n  origin : Geom2d.point,\n  fontSizePt : real,\n  measured : measured\n} -> Draw.node",
+     "doc": "`build cfg` renders a measured discrete legend card at `#origin cfg` with `Draw.Tagged` picking boxes when `#tagId >= 0`.\n\n",
+     "page": "sig/VIZ_LEGEND.md#val-build"
+    },
+    {
+     "kind": "val",
+     "name": "buildColorbar",
+     "spec": "val buildColorbar : {\n  book : FontBook.t,\n  theme : VizTheme.t,\n  rect : Geom2d.box,\n  fontSizePt : real,\n  spec : colorbar_spec\n} -> Draw.node",
+     "doc": "`buildColorbar cfg` renders a vertical or horizontal perceptual Oklab colorbar inside `#rect cfg` with Talbot-Lin-Hanrahan ticks.\n\n**Example** `let val n = buildColorbar {book = FontBook.default (), theme = VizTheme.publication, rect = {minX = 0.0, minY = 0.0, maxX = 14.0, maxY = 100.0}, fontSizePt = 8.0, spec = {colorScale = VizScale.Sequential ColorPalette.viridis, minVal = 0.0, maxVal = 10.0, label = NONE, orientation = Vertical}} in case Draw.bounds n of Geom2d.Box _ => true | Geom2d.EmptyBox => false end`\n\n",
+     "page": "sig/VIZ_LEGEND.md#val-buildcolorbar"
+    },
+    {
+     "kind": "val",
+     "name": "buildSizeLegend",
+     "spec": "val buildSizeLegend : {\n  book : FontBook.t,\n  theme : VizTheme.t,\n  origin : Geom2d.point,\n  fontSizePt : real,\n  spec : size_legend_spec\n} -> {node : Draw.node, widthPt : real, heightPt : real}",
+     "doc": "`buildSizeLegend cfg` renders a nested bubble or node-size legend card at `#origin cfg`, returning its node and measured bounds.\n\n**Example** `let val res = buildSizeLegend {book = FontBook.default (), theme = VizTheme.publication, origin = Geom2d.pt (0.0, 0.0), fontSizePt = 8.0, spec = {sizeScale = VizScale.AreaLinear, domain = (1.0, 100.0), radiusRangePt = (3.0, 15.0), values = [1.0, 25.0, 100.0], title = SOME \"Size\", fillColor = Color.fromRgb8 (140, 140, 140), strokeColor = Color.black}} in #widthPt res > 20.0 andalso #heightPt res > 20.0 end`\n\n",
+     "page": "sig/VIZ_LEGEND.md#val-buildsizelegend"
+    },
+    {
+     "kind": "val",
+     "name": "buildBinnedLegend",
+     "spec": "val buildBinnedLegend : {\n  book : FontBook.t,\n  theme : VizTheme.t,\n  origin : Geom2d.point,\n  fontSizePt : real,\n  spec : binned_legend_spec\n} -> {node : Draw.node, widthPt : real, heightPt : real}",
+     "doc": "`buildBinnedLegend cfg` renders a classified interval-range swatch card at `#origin cfg`, returning its node and bounds.\n\nFormats interior bins as `[lo, hi)` and the top bin as `[lo, hi]`, with an optional NoData swatch when `#noDataColor` is set.\n\n**Example** `let val res = buildBinnedLegend {book = FontBook.default (), theme = VizTheme.publication, origin = Geom2d.pt (0.0, 0.0), fontSizePt = 8.0, spec = {breaks = Vector.fromList [0.0, 5.0, 10.0], colors = Vector.fromList [Color.fromRgb8 (0, 0, 255), Color.fromRgb8 (255, 0, 0)], title = SOME \"Class\", noDataColor = SOME (Color.fromRgb8 (128, 128, 128)), noDataLabel = SOME \"Missing\", precision = SOME 1}} in #widthPt res > 30.0 andalso #heightPt res > 30.0 end`\n\n",
+     "page": "sig/VIZ_LEGEND.md#val-buildbinnedlegend"
+    }
+   ]
+  },
+  "VIZ_SCALE": {
+   "doc": "Continuous, logarithmic, symlog, square-root, perceptual colormap, and\nsize scales with Talbot-Lin-Hanrahan (2010) Extended Wilkinson ticks.\n\n",
+   "page": "sig/VIZ_SCALE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "continuous",
+     "spec": "datatype continuous =\n    Linear\n  | Log10\n  | LogBase of real\n  | Symlog of {linThresh : real}\n  | Sqrt\n  | Reverse of continuous",
+     "doc": "Continuous 1D coordinate transformation mapping data values to linear axis coordinates.\n\n",
+     "page": "sig/VIZ_SCALE.md#type-continuous"
+    },
+    {
+     "kind": "datatype",
+     "name": "color_scale",
+     "spec": "datatype color_scale =\n    Sequential of (real * Color.t) list\n  | Diverging of {cmap : (real * Color.t) list, pivot : real}\n  | Categorical of Color.t vector\n  | Binned of {breaks : real vector, colors : Color.t vector}",
+     "doc": "Mapping from scalar data values or category indices to colors.\n\n",
+     "page": "sig/VIZ_SCALE.md#type-color_scale"
+    },
+    {
+     "kind": "datatype",
+     "name": "size_scale",
+     "spec": "datatype size_scale =\n    AreaLinear\n  | RadiusLinear\n  | LogSize",
+     "doc": "Mapping from scalar magnitudes to marker or node radii in typographic points.\n\n",
+     "page": "sig/VIZ_SCALE.md#type-size_scale"
+    },
+    {
+     "kind": "type",
+     "name": "tick",
+     "spec": "type tick = {\n  value : real,\n  label : string,\n  major : bool\n}",
+     "doc": "Single axis tick mark with data value, formatted label, and major/minor flag.\n\n",
+     "page": "sig/VIZ_SCALE.md#type-tick"
+    },
+    {
+     "kind": "val",
+     "name": "forward",
+     "spec": "val forward : continuous -> real -> real",
+     "doc": "`forward scale x` maps data coordinate `x` into transformed axis space under `scale`.\n\nReturns `NaN` when `x` lies outside the domain of `scale` (such as `x <= 0` for `Log10`).\n\n**Example** `Real.abs (forward Log10 1000.0 - 3.0) < 1.0e~12`\n\n",
+     "page": "sig/VIZ_SCALE.md#val-forward"
+    },
+    {
+     "kind": "val",
+     "name": "inverse",
+     "spec": "val inverse : continuous -> real -> real",
+     "doc": "`inverse scale u` maps transformed coordinate `u` back into data space under `scale`.\n\nExact inverse of `forward scale` across valid domain values.\n\n**Example** `Real.abs (inverse (Symlog {linThresh = 1.0}) (forward (Symlog {linThresh = 1.0}) ~25.0) + 25.0) < 1.0e~11`\n\n",
+     "page": "sig/VIZ_SCALE.md#val-inverse"
+    },
+    {
+     "kind": "val",
+     "name": "ticks",
+     "spec": "val ticks : {\n  scale : continuous,\n  minVal : real,\n  maxVal : real,\n  targetCount : int,\n  availablePt : real,\n  labelSizePt : real\n} -> tick list",
+     "doc": "`ticks cfg` computes nice major and optional minor ticks spanning `[#minVal cfg, #maxVal cfg]`.\n\nUses Talbot-Lin-Hanrahan (2010) Extended Wilkinson scoring for linear scales, decade\nformatting (`$10^{k}$`) for `Log10`, and ASCII `-` signs on all negative labels.\n\n**Example** `not (List.null (ticks {scale = Linear, minVal = 0.0, maxVal = 10.0, targetCount = 5, availablePt = 300.0, labelSizePt = 8.5}))`\n\n",
+     "page": "sig/VIZ_SCALE.md#val-ticks"
+    },
+    {
+     "kind": "val",
+     "name": "sampleColor",
+     "spec": "val sampleColor : color_scale * (real * real) -> real -> Color.t",
+     "doc": "`sampleColor (cs, (lo, hi)) v` evaluates color scale `cs` at `v` over domain `[lo, hi]`.\n\nSequential and diverging scales interpolate in perceptual Oklab space; categorical scales\nwrap cyclically over the palette vector.\n\n**Example** `Color.approxEqual 1e~6 (sampleColor (Sequential ColorPalette.viridis, (0.0, 1.0)) 0.0, ColorPalette.ramp ColorPalette.InterpOklab ColorPalette.viridis 0.0)`\n\n",
+     "page": "sig/VIZ_SCALE.md#val-samplecolor"
+    },
+    {
+     "kind": "val",
+     "name": "sampleSize",
+     "spec": "val sampleSize : size_scale * (real * real) * (real * real) -> real -> real",
+     "doc": "`sampleSize (ss, (dLo, dHi), (rLo, rHi)) v` maps scalar `v` in `[dLo, dHi]` to radius in `[rLo, rHi]` under `ss`.\n\nClamps `v` to `[dLo, dHi]` and returns finite positive radii without `NaN` on degenerate inputs.\n\n**Example** `Real.abs (sampleSize (AreaLinear, (0.0, 100.0), (0.0, 10.0)) 25.0 - 5.0) < 1.0e~9`\n\n",
+     "page": "sig/VIZ_SCALE.md#val-samplesize"
+    },
+    {
+     "kind": "val",
+     "name": "classifyEqual",
+     "spec": "val classifyEqual : real vector * int -> real vector",
+     "doc": "`classifyEqual (values, k)` computes `k + 1` equal-width bin edges spanning finite `values`.\n\nClamps `k < 1` to `1` and returns `#[0.0, 0.0]` when no finite values are present.\n\n**Example** `Vector.length (classifyEqual (Vector.fromList [0.0, 10.0], 4)) = 5`\n\n",
+     "page": "sig/VIZ_SCALE.md#val-classifyequal"
+    },
+    {
+     "kind": "val",
+     "name": "classifyQuantile",
+     "spec": "val classifyQuantile : real vector * int -> real vector",
+     "doc": "`classifyQuantile (values, k)` computes `k + 1` equal-count quantile edges over finite `values`.\n\nClamps `k < 1` to `1` and returns `#[0.0, 0.0]` when no finite values are present.\n\n**Example** `Real.abs (Vector.sub (classifyQuantile (Vector.fromList [1.0, 2.0, 3.0, 4.0, 5.0], 2), 1) - 3.0) < 1.0e~9`\n\n",
+     "page": "sig/VIZ_SCALE.md#val-classifyquantile"
+    },
+    {
+     "kind": "val",
+     "name": "classifyJenks",
+     "spec": "val classifyJenks : real vector * int -> real vector",
+     "doc": "`classifyJenks (values, k)` computes `k + 1` exact Fisher-Jenks natural-break edges minimizing within-class SSD.\n\nClamps `k < 1` to `1` and returns `#[0.0, 0.0]` when no finite values are present.\n\n**Example** `let val bs = classifyJenks (Vector.fromList [1.0, 2.0, 10.0, 11.0], 2) in Vector.length bs = 3 andalso Vector.sub (bs, 1) > 2.0 andalso Vector.sub (bs, 1) <= 10.0 end`\n\n",
+     "page": "sig/VIZ_SCALE.md#val-classifyjenks"
+    },
+    {
+     "kind": "val",
+     "name": "classifyStdDev",
+     "spec": "val classifyStdDev : real vector * int -> real vector",
+     "doc": "`classifyStdDev (values, k)` computes `k + 1` standard-deviation edges centered at the sample mean.\n\nClamps `k < 1` to `1`, clamps interior breaks to `[min, max]`, and returns `#[0.0, 0.0]` if empty.\n\n**Example** `Vector.length (classifyStdDev (Vector.fromList [1.0, 2.0, 3.0, 4.0, 5.0], 3)) = 4`\n\n",
+     "page": "sig/VIZ_SCALE.md#val-classifystddev"
+    },
+    {
+     "kind": "val",
+     "name": "classifyHeadTail",
+     "spec": "val classifyHeadTail : real vector * int -> real vector",
+     "doc": "`classifyHeadTail (values, maxK)` computes Jiang (2013) recursive mean splits up to `maxK` bins.\n\nStops early when the upper tail exceeds 40% of elements, returning `2 .. maxK + 1` monotone edges.\n\n**Example** `let val bs = classifyHeadTail (Vector.fromList [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 10.0, 100.0], 4) in Vector.length bs >= 3 end`\n\n",
+     "page": "sig/VIZ_SCALE.md#val-classifyheadtail"
+    }
+   ]
+  },
+  "VIZ_THEME": {
+   "doc": "Shared base visual themes controlling typography, surface/foreground\ncolors, colorblind-safe categorical palettes, and perceptual colormaps.\n\n",
+   "page": "sig/VIZ_THEME.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  name : string,\n  background : Color.t,\n  surface : Color.t,\n  foreground : Color.t,\n  mutedForeground : Color.t,\n  borderColor : Color.t,\n  typeface : FontBook.typeface_pair,\n  titleSizePt : real,\n  subtitleSizePt : real,\n  labelSizePt : real,\n  smallSizePt : real,\n  palette : Color.t vector,\n  colormap : (real * Color.t) list,\n  divergingColormap : (real * Color.t) list\n}",
+     "doc": "Shared base visual theme record specifying colors, typography, and palettes.\n\n",
+     "page": "sig/VIZ_THEME.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "publication",
+     "spec": "val publication : t",
+     "doc": "Clean journal-ready theme using `FontBook.latinModernPair`, Okabe-Ito palette, and Viridis colormap.\n\n**Example** `#name publication = \"publication\" andalso Color.contrastRatio (#surface publication, #foreground publication) >= 7.0`\n\n",
+     "page": "sig/VIZ_THEME.md#val-publication"
+    },
+    {
+     "kind": "val",
+     "name": "classic",
+     "spec": "val classic : t",
+     "doc": "Traditional high-contrast black-on-white theme with Okabe-Ito palette and Viridis colormap.\n\n**Example** `#name classic = \"classic\" andalso Color.contrastRatio (#surface classic, #foreground classic) >= 7.0`\n\n",
+     "page": "sig/VIZ_THEME.md#val-classic"
+    },
+    {
+     "kind": "val",
+     "name": "minimal",
+     "spec": "val minimal : t",
+     "doc": "Low-clutter light theme with subtle borders, Tableau-10 palette, and Cividis colormap.\n\n**Example** `#name minimal = \"minimal\" andalso Vector.length (#palette minimal) = 10`\n\n",
+     "page": "sig/VIZ_THEME.md#val-minimal"
+    },
+    {
+     "kind": "val",
+     "name": "ggplotGray",
+     "spec": "val ggplotGray : t",
+     "doc": "Grammar-of-Graphics gray panel surface theme with Okabe-Ito palette and Viridis colormap.\n\n**Example** `#name ggplotGray = \"ggplotGray\" andalso Color.luminance (#surface ggplotGray) < Color.luminance (#background ggplotGray)`\n\n",
+     "page": "sig/VIZ_THEME.md#val-ggplotgray"
+    },
+    {
+     "kind": "val",
+     "name": "dark",
+     "spec": "val dark : t",
+     "doc": "High-contrast dark-background theme with bright colorblind-safe palette and Plasma colormap.\n\n**Example** `#name dark = \"dark\" andalso Color.luminance (#background dark) < 0.1`\n\n",
+     "page": "sig/VIZ_THEME.md#val-dark"
+    },
+    {
+     "kind": "val",
+     "name": "tufte",
+     "spec": "val tufte : t",
+     "doc": "Edward Tufte high data-ink ratio theme with crisp dark ink and Magma colormap.\n\n**Example** `#name tufte = \"tufte\" andalso Color.contrastRatio (#surface tufte, #foreground tufte) >= 7.0`\n\n",
+     "page": "sig/VIZ_THEME.md#val-tufte"
+    },
+    {
+     "kind": "val",
+     "name": "tikz",
+     "spec": "val tikz : t",
+     "doc": "LaTeX/PGF-inspired crisp monochrome-framed theme using `FontBook.latinModernPair` and Viridis colormap.\n\n**Example** `#name tikz = \"tikz\" andalso #mathFamily (#typeface tikz) = \"Latin Modern Math\"`\n\n",
+     "page": "sig/VIZ_THEME.md#val-tikz"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "VizFigure": "VIZ_FIGURE",
+  "VizLegend": "VIZ_LEGEND",
+  "VizScale": "VIZ_SCALE",
+  "VizTheme": "VIZ_THEME"
+ }
+}

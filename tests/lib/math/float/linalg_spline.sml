@@ -1,4 +1,4 @@
-(* libraries: test/unit unicode *)
+(* libraries: test/unit unicode tensor *)
 (* Unit tests for LinAlg (LU, Cholesky, Householder QR, 2x2 SVD, general
    symmetric Jacobi eigensolver, PSD lower factor, Thomas tridiagonal solver)
    and Spline (NaturalCubic, ClampedCubic, NotAKnotCubic, MonotonePchip, Akima). *)
@@ -354,13 +354,207 @@ struct
         fn () => Spline.sample (sPchip, 0))
     end
 
+  fun linalgTensorInteropAndContracts () =
+    let
+      val m = LinAlg.fromRows (Vector.fromList [
+        Vector.fromList [1.5, ~2.5, 3.0],
+        Vector.fromList [4.0, 5.5, ~6.5]
+      ])
+      val t = LinAlg.toTensor m
+      val rv = Tensor.toRealVector t
+      val mBack = LinAlg.fromTensor t
+
+      (* Strided non-contiguous rank-2 tensor via transpose/slice *)
+      val tTrans = Tensor.transpose2d t
+      val mTrans = LinAlg.fromTensor tTrans
+      val mEmpty = LinAlg.identity 0
+      val tEmpty = LinAlg.toTensor mEmpty
+      val mEmptyBack = LinAlg.fromTensor tEmpty
+
+      val scalarT = Tensor.scalar TensorDtype.f64 42.0
+      val vecT = Tensor.fromList TensorDtype.f64 ([3], [1.0, 2.0, 3.0])
+      val cubeT = Tensor.zeros TensorDtype.f64 [2, 2, 2]
+
+      (* Explicit 0x0 LU solve success and 1e-15*normA singularity check *)
+      val xEmpty = LinAlg.solveLu (LinAlg.identity 0, Vector.fromList [])
+      val nearSing = LinAlg.fromRows (Vector.fromList [
+        Vector.fromList [1.0, 2.0],
+        Vector.fromList [2.0, 4.0 + 1.0e~16]
+      ])
+
+      (* Asymmetric matrices where lower/upper triangle alone would look SPD/symmetric *)
+      val asymChol = LinAlg.fromRows (Vector.fromList [
+        Vector.fromList [4.0, 1.0],
+        Vector.fromList [0.0, 4.0]
+      ])
+      val asymEig = LinAlg.fromRows (Vector.fromList [
+        Vector.fromList [2.0, 1.0e~7],
+        Vector.fromList [0.0, 3.0]
+      ])
+      val nanMat = LinAlg.fromRows (Vector.fromList [
+        Vector.fromList [0.0 / 0.0, 0.0],
+        Vector.fromList [0.0, 1.0]
+      ])
+    in
+      check ("toTensor rank is 2", Tensor.rank t = 2);
+      check ("toTensor shape is [2, 3]", Tensor.shape t = [2, 3]);
+      check ("toTensor dtypeId is F64", Tensor.dtypeId t = TensorDtype.F64);
+      check ("toTensor unboxed RealVector length", RealVector.length rv = 6);
+      check ("toTensor unboxed RealVector values",
+        approx (0.0, RealVector.sub (rv, 0), 1.5)
+        andalso approx (0.0, RealVector.sub (rv, 5), ~6.5));
+      check ("fromTensor round-trip", matApprox (0.0, mBack, m));
+      check ("fromTensor strided transpose round-trip",
+        matApprox (0.0, mTrans, LinAlg.transpose m));
+      check ("fromTensor 0x0 round-trip",
+        LinAlg.rows mEmptyBack = 0 andalso LinAlg.cols mEmptyBack = 0);
+      Expect.raises ("fromTensor 0-D raises DimensionMismatch",
+        fn LinAlg.DimensionMismatch _ => true | _ => false,
+        fn () => LinAlg.fromTensor scalarT);
+      Expect.raises ("fromTensor 1-D raises DimensionMismatch",
+        fn LinAlg.DimensionMismatch _ => true | _ => false,
+        fn () => LinAlg.fromTensor vecT);
+      Expect.raises ("fromTensor 3-D raises DimensionMismatch",
+        fn LinAlg.DimensionMismatch _ => true | _ => false,
+        fn () => LinAlg.fromTensor cubeT);
+      Expect.raises ("sub negative row raises Subscript",
+        fn Subscript => true | _ => false,
+        fn () => LinAlg.sub (m, ~1, 0));
+      Expect.raises ("sub negative col raises Subscript",
+        fn Subscript => true | _ => false,
+        fn () => LinAlg.sub (m, 0, ~1));
+      Expect.raises ("sub out-of-bounds raises Subscript",
+        fn Subscript => true | _ => false,
+        fn () => LinAlg.sub (m, 2, 0));
+      check ("solveLu 0x0 succeeds", Vector.length xEmpty = 0);
+      Expect.raises ("solveLu near-singular 1e-15*normA raises SingularMatrix",
+        fn LinAlg.SingularMatrix _ => true | _ => false,
+        fn () => LinAlg.solveLu (nearSing, Vector.fromList [1.0, 2.0]));
+      Expect.raises ("solveLu NaN raises SingularMatrix",
+        fn LinAlg.SingularMatrix _ => true | _ => false,
+        fn () => LinAlg.solveLu (nanMat, Vector.fromList [1.0, 1.0]));
+      Expect.raises ("choleskyFactor asymmetric raises SingularMatrix",
+        fn LinAlg.SingularMatrix _ => true | _ => false,
+        fn () => LinAlg.choleskyFactor asymChol);
+      Expect.raises ("solveCholesky asymmetric raises SingularMatrix",
+        fn LinAlg.SingularMatrix _ => true | _ => false,
+        fn () => LinAlg.solveCholesky (asymChol, Vector.fromList [1.0, 1.0]));
+      Expect.raises ("symEigen asymmetric raises SingularMatrix",
+        fn LinAlg.SingularMatrix _ => true | _ => false,
+        fn () => LinAlg.symEigen asymEig);
+      Expect.raises ("psdLowerFactor asymmetric raises SingularMatrix",
+        fn LinAlg.SingularMatrix _ => true | _ => false,
+        fn () => LinAlg.psdLowerFactor asymEig)
+    end
+
+  fun linalgDetAndSvd3x3 () =
+    let
+      fun mat3 (r0, r1, r2) =
+        LinAlg.fromRows (Vector.fromList [
+          Vector.fromList r0, Vector.fromList r1, Vector.fromList r2
+        ])
+
+      fun checkSvd3 (label : string, a : LinAlg.mat) =
+        let
+          val {u, s = (s1, s2, s3), vt} = LinAlg.svd3x3 a
+          val sMat = LinAlg.fromRows (Vector.fromList [
+            Vector.fromList [s1, 0.0, 0.0],
+            Vector.fromList [0.0, s2, 0.0],
+            Vector.fromList [0.0, 0.0, s3]
+          ])
+          val recon = LinAlg.matMul (LinAlg.matMul (u, sMat), vt)
+          fun maxAbsEntry (m : LinAlg.mat) =
+            List.foldl (fn (i, mx) =>
+              List.foldl (fn (j, mxx) => Real.max (mxx, Real.abs (LinAlg.sub (m, i, j)))) mx [0, 1, 2])
+              0.0 [0, 1, 2]
+          val scale = Real.max (1.0, maxAbsEntry a)
+        in
+          check (label ^ " s1 >= s2 >= s3 >= 0",
+            s1 >= s2 andalso s2 >= s3 andalso s3 >= 0.0);
+          check (label ^ " U^T U = I",
+            matApprox (1.0e~12, LinAlg.matMul (LinAlg.transpose u, u), LinAlg.identity 3));
+          check (label ^ " V^T V = I",
+            matApprox (1.0e~12, LinAlg.matMul (vt, LinAlg.transpose vt), LinAlg.identity 3));
+          check (label ^ " U S Vt = A",
+            matApprox (1.0e~12 * scale, recon, a))
+        end
+
+      val aGen = mat3 ([3.0, 1.0, ~2.0], [~1.0, 4.0, 2.5], [2.0, ~3.0, 5.0])
+      val aDiag = mat3 ([0.5, 0.0, 0.0], [0.0, ~4.0, 0.0], [0.0, 0.0, 2.0])
+      val aZero = mat3 ([0.0, 0.0, 0.0], [0.0, 0.0, 0.0], [0.0, 0.0, 0.0])
+      val aRank2 = mat3 ([1.0, 2.0, 3.0], [0.0, 1.0, ~1.0], [1.0, 4.0, 1.0])
+      val aRank1 = mat3 ([2.0, ~4.0, 6.0], [~1.0, 2.0, ~3.0], [3.0, ~6.0, 9.0])
+      val aHuge = mat3 ([1.0e100, ~2.0e100, 0.5e100], [3.0e100, 1.0e100, ~1.0e100], [0.0, 4.0e100, 2.0e100])
+      val aTiny = mat3 ([1.0e~100, ~2.0e~100, 0.5e~100], [3.0e~100, 1.0e~100, ~1.0e~100], [0.0, 4.0e~100, 2.0e~100])
+
+      (* Orthogonal matrix for repeated singular values test *)
+      val qMat = #q (LinAlg.qrFactor (mat3 ([1.0, 2.0, ~1.0], [~1.0, 1.0, 3.0], [2.0, 0.0, 1.0])))
+      val aMult = LinAlg.matMul (qMat,
+        LinAlg.matMul (mat3 ([5.0, 0.0, 0.0], [0.0, 5.0, 0.0], [0.0, 0.0, 1.0]), LinAlg.transpose qMat))
+
+      val svdDiag = LinAlg.svd3x3 aDiag
+      val svdRank2 = LinAlg.svd3x3 aRank2
+      val svdRank1 = LinAlg.svd3x3 aRank1
+      val svdMult = LinAlg.svd3x3 aMult
+      val svdTiny = LinAlg.svd3x3 aTiny
+
+      (* det3x3 tests *)
+      val dId = LinAlg.det3x3 ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0))
+      val dPerm = LinAlg.det3x3 ((0.0, 1.0, 0.0), (1.0, 0.0, 0.0), (0.0, 0.0, 1.0))
+      val dGen = LinAlg.det3x3 ((6.0, 1.0, 1.0), (4.0, ~2.0, 5.0), (2.0, 8.0, 7.0))
+      val dRank2 = LinAlg.det3x3 ((1.0, 2.0, 3.0), (0.0, 1.0, ~1.0), (1.0, 4.0, 1.0))
+      val dDiag = LinAlg.det3x3 ((0.5, 0.0, 0.0), (0.0, ~4.0, 0.0), (0.0, 0.0, 2.0))
+    in
+      check ("det3x3 identity = 1", approx (1.0e~14, dId, 1.0));
+      check ("det3x3 swap = -1", approx (1.0e~14, dPerm, ~1.0));
+      check ("det3x3 general = -306", approx (1.0e~11, dGen, ~306.0));
+      check ("det3x3 rank2 = 0", approx (1.0e~14, dRank2, 0.0));
+      check ("det3x3 diag = -4", approx (1.0e~14, dDiag, ~4.0));
+
+      checkSvd3 ("svd3x3 general", aGen);
+      checkSvd3 ("svd3x3 diag", aDiag);
+      checkSvd3 ("svd3x3 zero", aZero);
+      checkSvd3 ("svd3x3 rank2", aRank2);
+      checkSvd3 ("svd3x3 rank1", aRank1);
+      checkSvd3 ("svd3x3 repeated", aMult);
+      checkSvd3 ("svd3x3 huge", aHuge);
+      checkSvd3 ("svd3x3 tiny", aTiny);
+
+      check ("svd3x3 diag values [4, 2, 0.5]",
+        approx (1.0e~13, #1 (#s svdDiag), 4.0)
+        andalso approx (1.0e~13, #2 (#s svdDiag), 2.0)
+        andalso approx (1.0e~13, #3 (#s svdDiag), 0.5));
+      check ("svd3x3 rank2 has zero s3",
+        #1 (#s svdRank2) > 1.0 andalso #2 (#s svdRank2) > 0.1 andalso #3 (#s svdRank2) < 1.0e~12);
+      check ("svd3x3 rank1 has zero s2, s3",
+        approx (1.0e~12, #1 (#s svdRank1), Math.sqrt (14.0 * 14.0))
+        andalso #2 (#s svdRank1) < 1.0e~12 andalso #3 (#s svdRank1) < 1.0e~12);
+      check ("svd3x3 repeated [5, 5, 1]",
+        approx (1.0e~12, #1 (#s svdMult), 5.0)
+        andalso approx (1.0e~12, #2 (#s svdMult), 5.0)
+        andalso approx (1.0e~12, #3 (#s svdMult), 1.0));
+      check ("svd3x3 tiny positive s1", #1 (#s svdTiny) > 1.0e~100);
+
+      Expect.raises ("svd3x3 2x3 raises DimensionMismatch",
+        fn LinAlg.DimensionMismatch _ => true | _ => false,
+        fn () => LinAlg.svd3x3 (LinAlg.tabulate (2, 3, fn _ => 1.0)));
+      Expect.raises ("svd3x3 4x4 raises DimensionMismatch",
+        fn LinAlg.DimensionMismatch _ => true | _ => false,
+        fn () => LinAlg.svd3x3 (LinAlg.identity 4));
+      Expect.raises ("svd3x3 NaN raises SingularMatrix",
+        fn LinAlg.SingularMatrix _ => true | _ => false,
+        fn () => LinAlg.svd3x3 (mat3 ([1.0, 0.0, 0.0], [0.0, 0.0 / 0.0, 0.0], [0.0, 0.0, 1.0])))
+    end
+
   val tests =
     Test.describe "math/float/linalg_spline"
       [Test.it "linalg-lu-cholesky" linalgLuAndCholesky,
        Test.it "linalg-qr-svd-eigen" linalgQrSvdEigen,
        Test.it "linalg-new-factors-solvers" linalgNewFactorsAndSolvers,
+       Test.it "linalg-det-svd3x3" linalgDetAndSvd3x3,
        Test.it "spline-cubic-exactness" splineCubicExactness,
-       Test.it "spline-pchip-akima" splinePchipAndAkima]
+       Test.it "spline-pchip-akima" splinePchipAndAkima,
+       Test.it "linalg-tensor-interop" linalgTensorInteropAndContracts]
 end
 
 structure MathLinAlgSplineTestsMain =

@@ -19,7 +19,6 @@ files
   src/rlisp/iface.sml
   src/rlisp/store.sml
   src/rlisp/units.sml
-  src/rlisp/repl/repl_front.sml
   src/rlisp/repl/repl_scan.sml
   src/rlisp/repl/repl_session.sml
   src/rlisp/repl/repl_highlight.sml

@@ -1,0 +1,41 @@
+name	kind	signature	realisations	status	origin	source
+CRS	signature			required	declared	lib/gis/crs_sig.sml
+GEODESY	signature			required	declared	lib/gis/geodesy_sig.sml
+GEOHASH	signature			required	declared	lib/gis/geohash_sig.sml
+GEO_BUFFER	signature			required	declared	lib/gis/geo_buffer_sig.sml
+GEO_GEOM	signature			required	declared	lib/gis/geo_geom_sig.sml
+GEO_INDEX	signature			required	declared	lib/gis/geo_index_sig.sml
+GEO_OVERLAY	signature			required	declared	lib/gis/geo_overlay_sig.sml
+GEO_PREPARED	signature			required	declared	lib/gis/geo_prepared_sig.sml
+GEO_SPHERE	signature			required	declared	lib/gis/geo_sphere_sig.sml
+GEO_TOPO	signature			required	declared	lib/gis/geo_topo_sig.sml
+GEO_VALID	signature			required	declared	lib/gis/geo_valid_sig.sml
+GIS_ERROR	signature			required	declared	lib/gis/gis_error_sig.sml
+GIS_LIMITS	signature			required	declared	lib/gis/gis_limits_sig.sml
+H3	signature			required	declared	lib/gis/h3_sig.sml
+POLYLINE	signature			required	declared	lib/gis/polyline_sig.sml
+PROJ	signature			required	declared	lib/gis/proj_sig.sml
+S2_CELL	signature			required	declared	lib/gis/s2_cell_sig.sml
+TILE_GRID	signature			required	declared	lib/gis/tile_grid_sig.sml
+WKB	signature			required	declared	lib/gis/wkb_sig.sml
+WKT	signature			required	declared	lib/gis/wkt_sig.sml
+Crs	structure	CRS		required	claimed	lib/gis/crs.sml
+GeoBuffer	structure	GEO_BUFFER		required	claimed	lib/gis/geo_buffer.sml
+GeoGeom	structure	GEO_GEOM		required	claimed	lib/gis/geo_geom.sml
+GeoIndex	structure	GEO_INDEX		required	claimed	lib/gis/geo_index.sml
+GeoOverlay	structure	GEO_OVERLAY		required	claimed	lib/gis/geo_overlay.sml
+GeoPrepared	structure	GEO_PREPARED		required	claimed	lib/gis/geo_prepared.sml
+GeoSphere	structure	GEO_SPHERE		required	claimed	lib/gis/geo_sphere.sml
+GeoTopo	structure	GEO_TOPO		required	claimed	lib/gis/geo_topo.sml
+GeoValid	structure	GEO_VALID		required	claimed	lib/gis/geo_valid.sml
+Geodesy	structure	GEODESY		required	claimed	lib/gis/geodesy.sml
+Geohash	structure	GEOHASH		required	claimed	lib/gis/geohash.sml
+GisError	structure	GIS_ERROR		required	claimed	lib/gis/gis_error.sml
+GisLimits	structure	GIS_LIMITS		required	claimed	lib/gis/gis_limits.sml
+H3	structure	H3		required	claimed	lib/gis/h3.sml
+Polyline	structure	POLYLINE		required	claimed	lib/gis/polyline.sml
+Proj	structure	PROJ		required	claimed	lib/gis/proj.sml
+S2Cell	structure	S2_CELL		required	claimed	lib/gis/s2_cell.sml
+TileGrid	structure	TILE_GRID		required	claimed	lib/gis/tile_grid.sml
+Wkb	structure	WKB		required	claimed	lib/gis/wkb.sml
+Wkt	structure	WKT		required	claimed	lib/gis/wkt.sml

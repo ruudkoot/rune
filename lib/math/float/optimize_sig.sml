@@ -1,4 +1,5 @@
-(* 1D root-finding and unconstrained nonlinear optimization: Brent, Levenberg-Marquardt, and Nelder-Mead.
+(* 1D root-finding and unconstrained nonlinear optimization: Brent, Levenberg-Marquardt,
+   Nelder-Mead, L-BFGS, and Polak-Ribiere+ conjugate gradient.
 
    Area: Mathematics, time, and finance *)
 signature OPTIMIZE =
@@ -53,6 +54,38 @@ sig
     initial : real vector,
     step : real vector,
     tol : real,
+    maxIter : int
+  } -> opt_result
+
+  (* `lbfgs spec` minimizes `objective` via limited-memory BFGS with analytic gradients and strong Wolfe line search.
+
+     Uses Nocedal-Wright two-loop recursion with `historySize` curvature pairs and stops when `||g||_inf <= gradTol` or `||s||_inf <= stepTol`.
+
+     Raises: `OptimizationError` on invalid parameters, empty initial vector, or non-finite objective/gradient values.
+
+     Example: `#converged (Optimize.lbfgs {objective = fn v => let val x = Vector.sub (v, 0) - 2.0 in x * x end, grad = fn v => Vector.fromList [2.0 * (Vector.sub (v, 0) - 2.0)], initial = Vector.fromList [0.0], historySize = 5, gradTol = 1.0e~10, stepTol = 1.0e~12, maxIter = 50})` *)
+  val lbfgs : {
+    objective : real vector -> real,
+    grad : real vector -> real vector,
+    initial : real vector,
+    historySize : int,
+    gradTol : real,
+    stepTol : real,
+    maxIter : int
+  } -> opt_result
+
+  (* `conjugateGradient spec` minimizes `objective` via Polak-Ribiere+ conjugate gradients and strong Wolfe line search.
+
+     Applies automatic Powell orthogonality restarts and stops when `||g||_inf <= gradTol`.
+
+     Raises: `OptimizationError` on invalid parameters, empty initial vector, or non-finite objective/gradient values.
+
+     Example: `#converged (Optimize.conjugateGradient {objective = fn v => let val x = Vector.sub (v, 0) + 1.0 in x * x end, grad = fn v => Vector.fromList [2.0 * (Vector.sub (v, 0) + 1.0)], initial = Vector.fromList [3.0], gradTol = 1.0e~10, maxIter = 50})` *)
+  val conjugateGradient : {
+    objective : real vector -> real,
+    grad : real vector -> real vector,
+    initial : real vector,
+    gradTol : real,
     maxIter : int
   } -> opt_result
 end

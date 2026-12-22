@@ -32,6 +32,34 @@ struct
     orientation : int option
   }
 
+  datatype band_data =
+      BandU8 of Word8Vector.vector
+    | BandS8 of int vector
+    | BandU16 of int vector
+    | BandS16 of int vector
+    | BandU32 of Word32.word vector
+    | BandS32 of Int32.int vector
+    | BandF32 of real vector
+    | BandF64 of real vector
+
+  datatype band_arr =
+      ArrU8 of Word8Array.array
+    | ArrS8 of int array
+    | ArrU16 of int array
+    | ArrS16 of int array
+    | ArrU32 of Word32.word array
+    | ArrS32 of Int32.int array
+    | ArrF32 of real array
+    | ArrF64 of real array
+
+  type raw_bands = {
+    width : int,
+    height : int,
+    samplesPerPixel : int,
+    planar : bool,
+    bands : band_data vector
+  }
+
   (* ---- Compression and predictor code mapping ---- *)
 
   fun compressionFromCode (c : int) : compression =
@@ -873,7 +901,7 @@ struct
         Word32.toInt (Word32.>> (wu, 0w16))
       end
 
-  fun unpackGenericChunk {
+  fun unpackGenericSubChunk {
         buf : Image.Buffer.buffer,
         layout : Image.pixel_layout,
         paletteOpt : Word8Vector.vector option,
@@ -885,8 +913,10 @@ struct
         planeIdx : int,
         sampleOrder : TiffIfd.byte_order,
         raw : Word8Vector.vector,
-        x0 : int,
-        y0 : int,
+        srcOffX : int,
+        srcOffY : int,
+        dstOffX : int,
+        dstOffY : int,
         chunkW : int,
         copyW : int,
         copyH : int
@@ -935,20 +965,22 @@ struct
             if dy >= copyH then ()
             else
               let
-                val sRow = dy * srcRowBytes
-                val dRow = (y0 + dy) * pitch + x0 * bpp
+                val sRow = (srcOffY + dy) * srcRowBytes
+                val dRow = (dstOffY + dy) * pitch + dstOffX * bpp
                 fun col dx =
                   if dx >= copyW then ()
                   else
-                    let val dPix = dRow + dx * bpp
+                    let
+                      val sx = srcOffX + dx
+                      val dPix = dRow + dx * bpp
                     in
                       if planar then
-                        writeFloatVal (dPix, planeIdx, sRow + dx * elemBytes)
+                        writeFloatVal (dPix, planeIdx, sRow + sx * elemBytes)
                       else
                         let
                           fun chLoop c =
                             if c >= spp then ()
-                            else (writeFloatVal (dPix, c, sRow + (dx * spp + c) * elemBytes);
+                            else (writeFloatVal (dPix, c, sRow + (sx * spp + c) * elemBytes);
                                   chLoop (c + 1))
                         in chLoop 0 end;
                       col (dx + 1)
@@ -990,23 +1022,25 @@ struct
             if dy >= copyH then ()
             else
               let
-                val sRow = dy * srcRowBytes
-                val dRow = (y0 + dy) * pitch + x0 * bpp
+                val sRow = (srcOffY + dy) * srcRowBytes
+                val dRow = (dstOffY + dy) * pitch + dstOffX * bpp
                 fun col dx =
                   if dx >= copyW then ()
                   else
-                    let val dPix = dRow + dx * 16
+                    let
+                      val sx = srcOffX + dx
+                      val dPix = dRow + dx * 16
                     in
                       if planar then
                         if planeIdx < 4 then
-                          writeF32Le (dstArr, dPix + planeIdx * 4, labChanVal (planeIdx, sRow, dx))
+                          writeF32Le (dstArr, dPix + planeIdx * 4, labChanVal (planeIdx, sRow, sx))
                         else ()
                       else
                         let
                           val nC = Int.min (spp, 4)
                           fun chLoop c =
                             if c >= nC then ()
-                            else (writeF32Le (dstArr, dPix + c * 4, labChanVal (c, sRow, dx * spp + c));
+                            else (writeF32Le (dstArr, dPix + c * 4, labChanVal (c, sRow, sx * spp + c));
                                   chLoop (c + 1))
                         in chLoop 0 end;
                       col (dx + 1)
@@ -1036,26 +1070,28 @@ struct
             if dy >= copyH then ()
             else
               let
-                val sRow = dy * srcRowBytes
-                val dRow = (y0 + dy) * pitch + x0 * 4
+                val sRow = (srcOffY + dy) * srcRowBytes
+                val dRow = (dstOffY + dy) * pitch + dstOffX * 4
                 fun col dx =
                   if dx >= copyW then ()
                   else
-                    let val dPix = dRow + dx * 4
+                    let
+                      val sx = srcOffX + dx
+                      val dPix = dRow + dx * 4
                     in
                       if planar then
                         if planeIdx = 0 then
-                          writeIdxRgb (dPix, readSampleUInt (sampleOrder, raw, sRow, dx, bpc))
+                          writeIdxRgb (dPix, readSampleUInt (sampleOrder, raw, sRow, sx, bpc))
                         else if planeIdx = 1 then
                           let val a = scaleSubByteTo8 (bpc, sampleFormat,
-                                                       readSampleUInt (sampleOrder, raw, sRow, dx, bpc), false)
+                                                       readSampleUInt (sampleOrder, raw, sRow, sx, bpc), false)
                           in Word8Array.update (dstArr, dPix + 3, Word8.fromInt a) end
                         else ()
                       else
                         let
-                          val idx = readSampleUInt (sampleOrder, raw, sRow, dx * spp, bpc)
+                          val idx = readSampleUInt (sampleOrder, raw, sRow, sx * spp, bpc)
                           val a = scaleSubByteTo8 (bpc, sampleFormat,
-                                                   readSampleUInt (sampleOrder, raw, sRow, dx * spp + 1, bpc), false)
+                                                   readSampleUInt (sampleOrder, raw, sRow, sx * spp + 1, bpc), false)
                         in
                           writeIdxRgb (dPix, idx);
                           Word8Array.update (dstArr, dPix + 3, Word8.fromInt a)
@@ -1079,17 +1115,19 @@ struct
             if dy >= copyH then ()
             else
               let
-                val sRow = dy * srcRowBytes
-                val dRow = (y0 + dy) * pitch + x0 * bpp
+                val sRow = (srcOffY + dy) * srcRowBytes
+                val dRow = (dstOffY + dy) * pitch + dstOffX * bpp
                 fun col dx =
                   if dx >= copyW then ()
                   else
-                    let val dPix = dRow + dx * bpp
+                    let
+                      val sx = srcOffX + dx
+                      val dPix = dRow + dx * bpp
                     in
                       if planar then
                         if planeIdx < dstChans then
                           let
-                            val rawV = readSampleUInt (sampleOrder, raw, sRow, dx, bpc)
+                            val rawV = readSampleUInt (sampleOrder, raw, sRow, sx, bpc)
                             val v0 = scaleSubByteTo8 (bpc, sampleFormat, rawV, isPalIdx)
                             val v = if isWhite0 andalso planeIdx = 0 then 255 - v0 else v0
                           in
@@ -1103,7 +1141,7 @@ struct
                             if c >= nC then ()
                             else
                               let
-                                val rawV = readSampleUInt (sampleOrder, raw, sRow, dx * spp + c, bpc)
+                                val rawV = readSampleUInt (sampleOrder, raw, sRow, sx * spp + c, bpc)
                                 val v0 = scaleSubByteTo8 (bpc, sampleFormat, rawV, isPalIdx)
                                 val v = if isWhite0 andalso c = 0 then 255 - v0 else v0
                               in
@@ -1129,17 +1167,19 @@ struct
             if dy >= copyH then ()
             else
               let
-                val sRow = dy * srcRowBytes
-                val dRow = (y0 + dy) * pitch + x0 * bpp
+                val sRow = (srcOffY + dy) * srcRowBytes
+                val dRow = (dstOffY + dy) * pitch + dstOffX * bpp
                 fun col dx =
                   if dx >= copyW then ()
                   else
-                    let val dPix = dRow + dx * bpp
+                    let
+                      val sx = srcOffX + dx
+                      val dPix = dRow + dx * bpp
                     in
                       if planar then
                         if planeIdx < dstChans then
                           let
-                            val v0 = readSampleTo16 (sampleOrder, raw, sRow, dx, bpc, sampleFormat)
+                            val v0 = readSampleTo16 (sampleOrder, raw, sRow, sx, bpc, sampleFormat)
                             val v = if isWhite0 andalso planeIdx = 0 then 65535 - v0 else v0
                           in
                             writeU16Le (dstArr, dPix + planeIdx * 2, v)
@@ -1152,7 +1192,7 @@ struct
                             if c >= nC then ()
                             else
                               let
-                                val v0 = readSampleTo16 (sampleOrder, raw, sRow, dx * spp + c, bpc, sampleFormat)
+                                val v0 = readSampleTo16 (sampleOrder, raw, sRow, sx * spp + c, bpc, sampleFormat)
                                 val v = if isWhite0 andalso c = 0 then 65535 - v0 else v0
                               in
                                 writeU16Le (dstArr, dPix + c * 2, v);
@@ -1170,6 +1210,33 @@ struct
         end
     end
 
+  fun unpackGenericChunk {
+        buf : Image.Buffer.buffer,
+        layout : Image.pixel_layout,
+        paletteOpt : Word8Vector.vector option,
+        photometric : int,
+        spp : int,
+        bpc : int,
+        sampleFormat : int,
+        planar : bool,
+        planeIdx : int,
+        sampleOrder : TiffIfd.byte_order,
+        raw : Word8Vector.vector,
+        x0 : int,
+        y0 : int,
+        chunkW : int,
+        copyW : int,
+        copyH : int
+      } : unit =
+    unpackGenericSubChunk {
+      buf = buf, layout = layout, paletteOpt = paletteOpt,
+      photometric = photometric, spp = spp, bpc = bpc,
+      sampleFormat = sampleFormat, planar = planar, planeIdx = planeIdx,
+      sampleOrder = sampleOrder, raw = raw,
+      srcOffX = 0, srcOffY = 0, dstOffX = x0, dstOffY = y0,
+      chunkW = chunkW, copyW = copyW, copyH = copyH
+    }
+
   (* ---- Non-JPEG YCbCr (Photometric = 6) Unpacking (TIFF 6.0 section 21) ---- *)
 
   fun ycbcrToRgb (lr : real, lg : real, lb : real, yv : int, cb : int, cr : int)
@@ -1185,6 +1252,56 @@ struct
       (clampByte (Real.round rf), clampByte (Real.round gf), clampByte (Real.round bf))
     end
 
+  fun unpackYCbCrChunkySub {
+        buf : Image.Buffer.buffer,
+        raw : Word8Vector.vector,
+        srcOffX : int, srcOffY : int,
+        dstOffX : int, dstOffY : int,
+        chunkW : int, chunkH : int,
+        copyW : int, copyH : int,
+        sh : int, sv : int,
+        lr : real, lg : real, lb : real
+      } : unit =
+    let
+      val {bytes = dstArr, offset = _, pitch} = Image.Buffer.rawArray buf
+      val blocksX = (chunkW + sh - 1) div sh
+      val blockSize = sh * sv + 2
+      val _ = chunkH
+      fun row dy =
+        if dy >= copyH then ()
+        else
+          let
+            val sy = srcOffY + dy
+            val by = sy div sv
+            val ssy = sy mod sv
+            val dRow = (dstOffY + dy) * pitch + dstOffX * 3
+            fun col dx =
+              if dx >= copyW then ()
+              else
+                let
+                  val sx = srcOffX + dx
+                  val bx = sx div sh
+                  val ssx = sx mod sh
+                  val base = (by * blocksX + bx) * blockSize
+                  val yv = Word8.toInt (Word8Vector.sub (raw, base + ssy * sh + ssx))
+                  val cb = Word8.toInt (Word8Vector.sub (raw, base + sh * sv))
+                  val cr = Word8.toInt (Word8Vector.sub (raw, base + sh * sv + 1))
+                  val (r, g, b) = ycbcrToRgb (lr, lg, lb, yv, cb, cr)
+                  val dPix = dRow + dx * 3
+                in
+                  Word8Array.update (dstArr, dPix, r);
+                  Word8Array.update (dstArr, dPix + 1, g);
+                  Word8Array.update (dstArr, dPix + 2, b);
+                  col (dx + 1)
+                end
+          in
+            col 0;
+            row (dy + 1)
+          end
+    in
+      row 0
+    end
+
   fun unpackYCbCrChunky {
         buf : Image.Buffer.buffer,
         raw : Word8Vector.vector,
@@ -1194,73 +1311,20 @@ struct
         sh : int, sv : int,
         lr : real, lg : real, lb : real
       } : unit =
-    let
-      val {bytes = dstArr, offset = _, pitch} = Image.Buffer.rawArray buf
-      val blocksX = (chunkW + sh - 1) div sh
-      val blocksY = (chunkH + sv - 1) div sv
-      val blockSize = sh * sv + 2
-      fun blockRow by =
-        if by >= blocksY then ()
-        else
-          let
-            fun blockCol bx =
-              if bx >= blocksX then ()
-              else
-                let
-                  val base = (by * blocksX + bx) * blockSize
-                  val cb = Word8.toInt (Word8Vector.sub (raw, base + sh * sv))
-                  val cr = Word8.toInt (Word8Vector.sub (raw, base + sh * sv + 1))
-                  fun subY sy =
-                    if sy >= sv then ()
-                    else
-                      let
-                        val dy = by * sv + sy
-                      in
-                        if dy < copyH then
-                          let
-                            val dRow = (y0 + dy) * pitch + x0 * 3
-                            fun subX sx =
-                              if sx >= sh then ()
-                              else
-                                let val dx = bx * sh + sx
-                                in
-                                  if dx < copyW then
-                                    let
-                                      val yv = Word8.toInt (Word8Vector.sub (raw, base + sy * sh + sx))
-                                      val (r, g, b) = ycbcrToRgb (lr, lg, lb, yv, cb, cr)
-                                      val dPix = dRow + dx * 3
-                                    in
-                                      Word8Array.update (dstArr, dPix, r);
-                                      Word8Array.update (dstArr, dPix + 1, g);
-                                      Word8Array.update (dstArr, dPix + 2, b)
-                                    end
-                                  else ();
-                                  subX (sx + 1)
-                                end
-                          in
-                            subX 0
-                          end
-                        else ();
-                        subY (sy + 1)
-                      end
-                in
-                  subY 0;
-                  blockCol (bx + 1)
-                end
-          in
-            blockCol 0;
-            blockRow (by + 1)
-          end
-    in
-      blockRow 0
-    end
+    unpackYCbCrChunkySub {
+      buf = buf, raw = raw,
+      srcOffX = 0, srcOffY = 0, dstOffX = x0, dstOffY = y0,
+      chunkW = chunkW, chunkH = chunkH, copyW = copyW, copyH = copyH,
+      sh = sh, sv = sv, lr = lr, lg = lg, lb = lb
+    }
 
-  fun unpackYCbCrPlanar {
+  fun unpackYCbCrPlanarSub {
         buf : Image.Buffer.buffer,
         yPlane : Word8Vector.vector,
         cbPlane : Word8Vector.vector,
         crPlane : Word8Vector.vector,
-        x0 : int, y0 : int,
+        srcOffX : int, srcOffY : int,
+        dstOffX : int, dstOffY : int,
         chunkW : int,
         copyW : int, copyH : int,
         sh : int, sv : int,
@@ -1273,14 +1337,16 @@ struct
         if dy >= copyH then ()
         else
           let
-            val cy = dy div sv
-            val dRow = (y0 + dy) * pitch + x0 * 3
+            val sy = srcOffY + dy
+            val cy = sy div sv
+            val dRow = (dstOffY + dy) * pitch + dstOffX * 3
             fun col dx =
               if dx >= copyW then ()
               else
                 let
-                  val yv = Word8.toInt (Word8Vector.sub (yPlane, dy * chunkW + dx))
-                  val cx = dx div sh
+                  val sx = srcOffX + dx
+                  val yv = Word8.toInt (Word8Vector.sub (yPlane, sy * chunkW + sx))
+                  val cx = sx div sh
                   val cb = Word8.toInt (Word8Vector.sub (cbPlane, cy * cw + cx))
                   val cr = Word8.toInt (Word8Vector.sub (crPlane, cy * cw + cx))
                   val (r, g, b) = ycbcrToRgb (lr, lg, lb, yv, cb, cr)
@@ -1299,23 +1365,42 @@ struct
       row 0
     end
 
+  fun unpackYCbCrPlanar {
+        buf : Image.Buffer.buffer,
+        yPlane : Word8Vector.vector,
+        cbPlane : Word8Vector.vector,
+        crPlane : Word8Vector.vector,
+        x0 : int, y0 : int,
+        chunkW : int,
+        copyW : int, copyH : int,
+        sh : int, sv : int,
+        lr : real, lg : real, lb : real
+      } : unit =
+    unpackYCbCrPlanarSub {
+      buf = buf, yPlane = yPlane, cbPlane = cbPlane, crPlane = crPlane,
+      srcOffX = 0, srcOffY = 0, dstOffX = x0, dstOffY = y0,
+      chunkW = chunkW, copyW = copyW, copyH = copyH,
+      sh = sh, sv = sv, lr = lr, lg = lg, lb = lb
+    }
+
   (* ---- Blitting decoded JPEG-in-TIFF chunks into Image.Buffer ---- *)
 
-  fun blitJpegChunk {
+  fun blitJpegSubChunk {
         buf : Image.Buffer.buffer,
         dstLayout : Image.pixel_layout,
         photometric : int,
         planar : bool,
         planeIdx : int,
         jImg : Image.t,
-        x0 : int, y0 : int,
+        srcOffX : int, srcOffY : int,
+        dstOffX : int, dstOffY : int,
         copyW : int, copyH : int
       } : unit =
     let
       val jw = Image.width jImg
       val jh = Image.height jImg
       val () =
-        if jw < copyW orelse jh < copyH then
+        if jw < srcOffX + copyW orelse jh < srcOffY + copyH then
           TiffIfd.fail (TiffIfd.EDecompressionFailed, NONE,
                         "decoded JPEG strip/tile smaller than expected region")
         else ()
@@ -1331,8 +1416,8 @@ struct
             if dy >= copyH then ()
             else
               let
-                val sRow = sOff + dy * sPitch
-                val dRow = (y0 + dy) * dPitch + x0 * dBpp
+                val sRow = sOff + (srcOffY + dy) * sPitch + srcOffX * sBpp
+                val dRow = (dstOffY + dy) * dPitch + dstOffX * dBpp
                 fun col dx =
                   if dx >= copyW then ()
                   else
@@ -1357,9 +1442,11 @@ struct
             if dy >= copyH then ()
             else
               let
-                val sl = Word8VectorSlice.slice (srcVec, sOff + dy * sPitch, SOME rowLen)
+                val sl = Word8VectorSlice.slice (
+                  srcVec, sOff + (srcOffY + dy) * sPitch + srcOffX * dBpp, SOME rowLen)
               in
-                Word8ArraySlice.copyVec {src = sl, dst = dstArr, di = (y0 + dy) * dPitch + x0 * dBpp};
+                Word8ArraySlice.copyVec {
+                  src = sl, dst = dstArr, di = (dstOffY + dy) * dPitch + dstOffX * dBpp};
                 row (dy + 1)
               end
         in row 0 end
@@ -1369,8 +1456,8 @@ struct
             if dy >= copyH then ()
             else
               let
-                val sRow = sOff + dy * sPitch
-                val dRow = (y0 + dy) * dPitch + x0
+                val sRow = sOff + (srcOffY + dy) * sPitch + srcOffX
+                val dRow = (dstOffY + dy) * dPitch + dstOffX
                 fun col dx =
                   if dx >= copyW then ()
                   else
@@ -1395,14 +1482,14 @@ struct
                   if dx >= copyW then ()
                   else
                     let
-                      val (r, g, b, a) = Image.getRgba8 (jImg, dx, dy)
+                      val (r, g, b, a) = Image.getRgba8 (jImg, srcOffX + dx, srcOffY + dy)
                       val rgba =
                         if photometric = 0 then
                           let val inv = Word8.fromInt (255 - Word8.toInt r)
                           in (inv, inv, inv, a) end
                         else (r, g, b, a)
                     in
-                      Image.Buffer.setRgba8 (buf, x0 + dx, y0 + dy, rgba);
+                      Image.Buffer.setRgba8 (buf, dstOffX + dx, dstOffY + dy, rgba);
                       col (dx + 1)
                     end
               in
@@ -1410,6 +1497,505 @@ struct
                 row (dy + 1)
               end
         in row 0 end
+    end
+
+  fun blitJpegChunk {
+        buf : Image.Buffer.buffer,
+        dstLayout : Image.pixel_layout,
+        photometric : int,
+        planar : bool,
+        planeIdx : int,
+        jImg : Image.t,
+        x0 : int, y0 : int,
+        copyW : int, copyH : int
+      } : unit =
+    blitJpegSubChunk {
+      buf = buf, dstLayout = dstLayout, photometric = photometric,
+      planar = planar, planeIdx = planeIdx, jImg = jImg,
+      srcOffX = 0, srcOffY = 0, dstOffX = x0, dstOffY = y0,
+      copyW = copyW, copyH = copyH
+    }
+
+  (* ---- Raw N-band sample decoding and encoding ---- *)
+
+  fun validateBandSpec (bpc : int, sampleFormat : int) : unit =
+    if sampleFormat = 1 then
+      if bpc <> 1 andalso bpc <> 2 andalso bpc <> 4
+         andalso bpc <> 8 andalso bpc <> 16 andalso bpc <> 32 then
+        TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                      "unsupported unsigned BitsPerSample " ^ Int.toString bpc)
+      else ()
+    else if sampleFormat = 2 then
+      if bpc <> 8 andalso bpc <> 16 andalso bpc <> 32 then
+        TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                      "unsupported signed BitsPerSample " ^ Int.toString bpc)
+      else ()
+    else if sampleFormat = 3 then
+      if bpc <> 32 andalso bpc <> 64 then
+        TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                      "unsupported floating-point BitsPerSample " ^ Int.toString bpc)
+      else ()
+    else
+      TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                    "unsupported TIFF SampleFormat " ^ Int.toString sampleFormat)
+
+  fun allocBandArrays (spp : int, bpc : int, sampleFormat : int, nPixels : int) : band_arr vector =
+    let
+      val () = validateBandSpec (bpc, sampleFormat)
+      fun one _ =
+        if sampleFormat = 1 then
+          if bpc <= 8 then ArrU8 (Word8Array.array (nPixels, 0w0))
+          else if bpc = 16 then ArrU16 (Array.array (nPixels, 0))
+          else ArrU32 (Array.array (nPixels, 0w0))
+        else if sampleFormat = 2 then
+          if bpc = 8 then ArrS8 (Array.array (nPixels, 0))
+          else if bpc = 16 then ArrS16 (Array.array (nPixels, 0))
+          else ArrS32 (Array.array (nPixels, Int32.fromInt 0))
+        else
+          if bpc = 32 then ArrF32 (Array.array (nPixels, 0.0))
+          else ArrF64 (Array.array (nPixels, 0.0))
+    in
+      Vector.tabulate (spp, one)
+    end
+
+  fun freezeBandArrays (arrs : band_arr vector) : band_data vector =
+    Vector.map (fn a =>
+      case a of
+        ArrU8 arr => BandU8 (Word8Array.vector arr)
+      | ArrS8 arr => BandS8 (Array.vector arr)
+      | ArrU16 arr => BandU16 (Array.vector arr)
+      | ArrS16 arr => BandS16 (Array.vector arr)
+      | ArrU32 arr => BandU32 (Array.vector arr)
+      | ArrS32 arr => BandS32 (Array.vector arr)
+      | ArrF32 arr => BandF32 (Array.vector arr)
+      | ArrF64 arr => BandF64 (Array.vector arr)) arrs
+
+  fun unpackBandsSubChunk {
+        dstBands : band_arr vector,
+        dstW : int,
+        spp : int,
+        bpc : int,
+        sampleFormat : int,
+        planar : bool,
+        planeIdx : int,
+        sampleOrder : TiffIfd.byte_order,
+        raw : Word8Vector.vector,
+        srcOffX : int,
+        srcOffY : int,
+        dstOffX : int,
+        dstOffY : int,
+        chunkW : int,
+        copyW : int,
+        copyH : int
+      } : unit =
+    let
+      val chunkColors = if planar then 1 else spp
+      val srcRowBytes = rowBytesChecked (chunkW, chunkColors, bpc)
+      fun writeOne (band : band_arr, dIdx : int, sRow : int, sIdx : int) : unit =
+        case band of
+          ArrU8 arr =>
+            let val v = readSampleUInt (sampleOrder, raw, sRow, sIdx, bpc)
+            in Word8Array.update (arr, dIdx, Word8.fromInt v) end
+        | ArrS8 arr =>
+            let
+              val u = Word8.toInt (Word8Vector.sub (raw, sRow + sIdx))
+              val v = if u >= 128 then u - 256 else u
+            in Array.update (arr, dIdx, v) end
+        | ArrU16 arr =>
+            Array.update (arr, dIdx, TiffIfd.u16 (sampleOrder, raw, sRow + sIdx * 2))
+        | ArrS16 arr =>
+            Array.update (arr, dIdx, TiffIfd.i16 (sampleOrder, raw, sRow + sIdx * 2))
+        | ArrU32 arr =>
+            Array.update (arr, dIdx, TiffIfd.u32w (sampleOrder, raw, sRow + sIdx * 4))
+        | ArrS32 arr =>
+            Array.update (arr, dIdx, TiffIfd.word32ToInt32 (TiffIfd.u32w (sampleOrder, raw, sRow + sIdx * 4)))
+        | ArrF32 arr =>
+            Array.update (arr, dIdx, readF32 (sampleOrder, raw, sRow + sIdx * 4))
+        | ArrF64 arr =>
+            Array.update (arr, dIdx, readF64 (sampleOrder, raw, sRow + sIdx * 8))
+
+      fun row dy =
+        if dy >= copyH then ()
+        else
+          let
+            val sRow = (srcOffY + dy) * srcRowBytes
+            val dRow = (dstOffY + dy) * dstW + dstOffX
+            fun col dx =
+              if dx >= copyW then ()
+              else
+                let
+                  val sx = srcOffX + dx
+                  val dIdx = dRow + dx
+                in
+                  if planar then
+                    writeOne (Vector.sub (dstBands, planeIdx), dIdx, sRow, sx)
+                  else
+                    let
+                      fun chLoop c =
+                        if c >= spp then ()
+                        else (writeOne (Vector.sub (dstBands, c), dIdx, sRow, sx * spp + c);
+                              chLoop (c + 1))
+                    in chLoop 0 end;
+                  col (dx + 1)
+                end
+          in
+            col 0;
+            row (dy + 1)
+          end
+    in
+      row 0
+    end
+
+  fun blitJpegBandsSubChunk {
+        dstBands : band_arr vector,
+        dstW : int,
+        spp : int,
+        planar : bool,
+        planeIdx : int,
+        jImg : Image.t,
+        srcOffX : int, srcOffY : int,
+        dstOffX : int, dstOffY : int,
+        copyW : int, copyH : int
+      } : unit =
+    let
+      val jw = Image.width jImg
+      val jh = Image.height jImg
+      val () =
+        if jw < srcOffX + copyW orelse jh < srcOffY + copyH then
+          TiffIfd.fail (TiffIfd.EDecompressionFailed, NONE,
+                        "decoded JPEG strip/tile smaller than expected region")
+        else ()
+      val jLay = Image.layout jImg
+      val {bytes = srcVec, offset = sOff, pitch = sPitch} = Image.rawBytes jImg
+      val sBpp = Image.bytesPerPixel jLay
+      fun row dy =
+        if dy >= copyH then ()
+        else
+          let
+            val sRow = sOff + (srcOffY + dy) * sPitch + srcOffX * sBpp
+            val dRow = (dstOffY + dy) * dstW + dstOffX
+            fun col dx =
+              if dx >= copyW then ()
+              else
+                let val dIdx = dRow + dx
+                in
+                  if planar then
+                    (case Vector.sub (dstBands, planeIdx) of
+                       ArrU8 arr =>
+                         Word8Array.update (arr, dIdx, Word8Vector.sub (srcVec, sRow + dx * sBpp))
+                     | _ => ())
+                  else
+                    let
+                      val nC = Int.min (spp, sBpp)
+                      fun chLoop c =
+                        if c >= nC then ()
+                        else
+                          (case Vector.sub (dstBands, c) of
+                             ArrU8 arr =>
+                               Word8Array.update (arr, dIdx, Word8Vector.sub (srcVec, sRow + dx * sBpp + c))
+                           | _ => ();
+                           chLoop (c + 1))
+                    in chLoop 0 end;
+                  col (dx + 1)
+                end
+          in
+            col 0;
+            row (dy + 1)
+          end
+    in
+      row 0
+    end
+
+  fun unpackYCbCrChunkyBandsSub {
+        dstBands : band_arr vector,
+        dstW : int,
+        raw : Word8Vector.vector,
+        srcOffX : int, srcOffY : int,
+        dstOffX : int, dstOffY : int,
+        chunkW : int,
+        copyW : int, copyH : int,
+        sh : int, sv : int,
+        lr : real, lg : real, lb : real
+      } : unit =
+    let
+      val blocksX = (chunkW + sh - 1) div sh
+      val blockSize = sh * sv + 2
+      val arrR = case Vector.sub (dstBands, 0) of ArrU8 a => a | _ => Word8Array.array (0, 0w0)
+      val arrG = case Vector.sub (dstBands, 1) of ArrU8 a => a | _ => Word8Array.array (0, 0w0)
+      val arrB = case Vector.sub (dstBands, 2) of ArrU8 a => a | _ => Word8Array.array (0, 0w0)
+      fun row dy =
+        if dy >= copyH then ()
+        else
+          let
+            val sy = srcOffY + dy
+            val by = sy div sv
+            val ssy = sy mod sv
+            val dRow = (dstOffY + dy) * dstW + dstOffX
+            fun col dx =
+              if dx >= copyW then ()
+              else
+                let
+                  val sx = srcOffX + dx
+                  val bx = sx div sh
+                  val ssx = sx mod sh
+                  val base = (by * blocksX + bx) * blockSize
+                  val yv = Word8.toInt (Word8Vector.sub (raw, base + ssy * sh + ssx))
+                  val cb = Word8.toInt (Word8Vector.sub (raw, base + sh * sv))
+                  val cr = Word8.toInt (Word8Vector.sub (raw, base + sh * sv + 1))
+                  val (r, g, b) = ycbcrToRgb (lr, lg, lb, yv, cb, cr)
+                  val dIdx = dRow + dx
+                in
+                  Word8Array.update (arrR, dIdx, r);
+                  Word8Array.update (arrG, dIdx, g);
+                  Word8Array.update (arrB, dIdx, b);
+                  col (dx + 1)
+                end
+          in
+            col 0;
+            row (dy + 1)
+          end
+    in
+      row 0
+    end
+
+  fun unpackYCbCrPlanarBandsSub {
+        dstBands : band_arr vector,
+        dstW : int,
+        yPlane : Word8Vector.vector,
+        cbPlane : Word8Vector.vector,
+        crPlane : Word8Vector.vector,
+        srcOffX : int, srcOffY : int,
+        dstOffX : int, dstOffY : int,
+        chunkW : int,
+        copyW : int, copyH : int,
+        sh : int, sv : int,
+        lr : real, lg : real, lb : real
+      } : unit =
+    let
+      val cw = (chunkW + sh - 1) div sh
+      val arrR = case Vector.sub (dstBands, 0) of ArrU8 a => a | _ => Word8Array.array (0, 0w0)
+      val arrG = case Vector.sub (dstBands, 1) of ArrU8 a => a | _ => Word8Array.array (0, 0w0)
+      val arrB = case Vector.sub (dstBands, 2) of ArrU8 a => a | _ => Word8Array.array (0, 0w0)
+      fun row dy =
+        if dy >= copyH then ()
+        else
+          let
+            val sy = srcOffY + dy
+            val cy = sy div sv
+            val dRow = (dstOffY + dy) * dstW + dstOffX
+            fun col dx =
+              if dx >= copyW then ()
+              else
+                let
+                  val sx = srcOffX + dx
+                  val yv = Word8.toInt (Word8Vector.sub (yPlane, sy * chunkW + sx))
+                  val cx = sx div sh
+                  val cb = Word8.toInt (Word8Vector.sub (cbPlane, cy * cw + cx))
+                  val cr = Word8.toInt (Word8Vector.sub (crPlane, cy * cw + cx))
+                  val (r, g, b) = ycbcrToRgb (lr, lg, lb, yv, cb, cr)
+                  val dIdx = dRow + dx
+                in
+                  Word8Array.update (arrR, dIdx, r);
+                  Word8Array.update (arrG, dIdx, g);
+                  Word8Array.update (arrB, dIdx, b);
+                  col (dx + 1)
+                end
+          in
+            col 0;
+            row (dy + 1)
+          end
+    in
+      row 0
+    end
+
+  fun packAndCompressTile {
+        order : TiffIfd.byte_order,
+        compression : compression,
+        predictor : predictor,
+        planar : bool,
+        tileW : int,
+        tileH : int,
+        spp : int,
+        bpc : int,
+        sampleFormat : int,
+        srcW : int,
+        srcH : int,
+        bands : band_data vector
+      } : Word8Vector.vector list =
+    let
+      val () = validateBandSpec (bpc, sampleFormat)
+      val () =
+        case predictor of
+          PredNone => ()
+        | PredHorizontal =>
+            if sampleFormat = 3 then
+              TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                            "PredHorizontal is only valid for integer samples")
+            else ()
+        | PredFloatingPoint =>
+            if sampleFormat <> 3 then
+              TiffIfd.fail (TiffIfd.EUnsupportedBitDepth, NONE,
+                            "PredFloatingPoint requires 32-bit or 64-bit float samples")
+            else ()
+      val () =
+        case compression of
+          Uncompressed => ()
+        | PackBits => ()
+        | Lzw => ()
+        | Deflate => ()
+        | _ =>
+            TiffIfd.fail (TiffIfd.EUnsupportedCompression, NONE,
+                          "tiled raw-band writer supports Uncompressed, PackBits, Lzw, and Deflate")
+      val packOrder =
+        case predictor of
+          PredFloatingPoint => TiffIfd.BigEndian
+        | PredHorizontal => if bpc >= 16 then TiffIfd.BigEndian else order
+        | PredNone => order
+      val expectedLen = srcW * srcH
+      val () =
+        if Vector.length bands <> spp then
+          TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
+                        "raw_bands length does not match page samplesPerPixel")
+        else
+          Vector.app (fn bd =>
+            let
+              val (okType, len) =
+                case (sampleFormat, bpc, bd) of
+                  (1, 1, BandU8 v) => (true, Word8Vector.length v)
+                | (1, 2, BandU8 v) => (true, Word8Vector.length v)
+                | (1, 4, BandU8 v) => (true, Word8Vector.length v)
+                | (1, 8, BandU8 v) => (true, Word8Vector.length v)
+                | (2, 8, BandS8 v) => (true, Vector.length v)
+                | (1, 16, BandU16 v) => (true, Vector.length v)
+                | (2, 16, BandS16 v) => (true, Vector.length v)
+                | (1, 32, BandU32 v) => (true, Vector.length v)
+                | (2, 32, BandS32 v) => (true, Vector.length v)
+                | (3, 32, BandF32 v) => (true, Vector.length v)
+                | (3, 64, BandF64 v) => (true, Vector.length v)
+                | _ => (false, 0)
+            in
+              if not okType then
+                TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
+                              "band_data constructor does not match page BitsPerSample/SampleFormat")
+              else if len <> expectedLen then
+                TiffIfd.fail (TiffIfd.EInvalidIfd, NONE,
+                              "band_data length does not match width * height")
+              else ()
+            end) bands
+
+      fun writeSample (arr : Word8Array.array, rowOff : int, sIdx : int, bd : band_data, pIdx : int) : unit =
+        case bd of
+          BandU8 v =>
+            let val x = Word8.toInt (Word8Vector.sub (v, pIdx))
+            in
+              case bpc of
+                8 => Word8Array.update (arr, rowOff + sIdx, Word8.fromInt x)
+              | 1 =>
+                  let
+                    val bOff = rowOff + (sIdx div 8)
+                    val cur = Word8.toInt (Word8Array.sub (arr, bOff))
+                    val shift = Word.fromInt (7 - (sIdx mod 8))
+                    val bit = Word.<< (Word.fromInt (x mod 2), shift)
+                  in
+                    Word8Array.update (arr, bOff, Word8.fromInt (Word.toInt (Word.orb (Word.fromInt cur, bit))))
+                  end
+              | 2 =>
+                  let
+                    val bOff = rowOff + (sIdx div 4)
+                    val cur = Word8.toInt (Word8Array.sub (arr, bOff))
+                    val shift = Word.fromInt (6 - (sIdx mod 4) * 2)
+                    val bits = Word.<< (Word.fromInt (x mod 4), shift)
+                  in
+                    Word8Array.update (arr, bOff, Word8.fromInt (Word.toInt (Word.orb (Word.fromInt cur, bits))))
+                  end
+              | 4 =>
+                  let
+                    val bOff = rowOff + (sIdx div 2)
+                    val cur = Word8.toInt (Word8Array.sub (arr, bOff))
+                    val nib = if sIdx mod 2 = 0 then (x mod 16) * 16 else x mod 16
+                  in
+                    Word8Array.update (arr, bOff, Word8.fromInt (cur + nib))
+                  end
+              | _ => ()
+            end
+        | BandS8 v => Binary.setI8 (arr, rowOff + sIdx, Vector.sub (v, pIdx))
+        | BandU16 v => Binary.setU16 packOrder (arr, rowOff + sIdx * 2, Vector.sub (v, pIdx))
+        | BandS16 v => Binary.setI16 packOrder (arr, rowOff + sIdx * 2, Vector.sub (v, pIdx))
+        | BandU32 v => Binary.setU32 packOrder (arr, rowOff + sIdx * 4, Vector.sub (v, pIdx))
+        | BandS32 v => Binary.setI32 packOrder (arr, rowOff + sIdx * 4, Vector.sub (v, pIdx))
+        | BandF32 v => BinaryFloat.setF32 packOrder (arr, rowOff + sIdx * 4, Vector.sub (v, pIdx))
+        | BandF64 v => BinaryFloat.setF64 packOrder (arr, rowOff + sIdx * 8, Vector.sub (v, pIdx))
+
+      fun encodeOneChunk (chunkColors : int, planeOpt : int option) : Word8Vector.vector =
+        let
+          val rb = rowBytesChecked (tileW, chunkColors, bpc)
+          val arr = Word8Array.array (rb * tileH, 0w0)
+          fun row dy =
+            if dy >= srcH then ()
+            else
+              let
+                val dRow = dy * rb
+                val sRow = dy * srcW
+                fun col dx =
+                  if dx >= srcW then ()
+                  else
+                    let val pIdx = sRow + dx
+                    in
+                      case planeOpt of
+                        SOME p => writeSample (arr, dRow, dx, Vector.sub (bands, p), pIdx)
+                      | NONE =>
+                          let
+                            fun chLoop c =
+                              if c >= spp then ()
+                              else (writeSample (arr, dRow, dx * spp + c, Vector.sub (bands, c), pIdx);
+                                    chLoop (c + 1))
+                          in chLoop 0 end;
+                      col (dx + 1)
+                    end
+              in
+                col 0;
+                row (dy + 1)
+              end
+          val () = row 0
+          val raw = Word8Array.vector arr
+          val pred =
+            case predictor of
+              PredNone => raw
+            | PredHorizontal =>
+                let
+                  val p = wrapCompress (fn () =>
+                    Predictor.apply {
+                      kind = Predictor.TiffHorizontal,
+                      columns = tileW,
+                      colors = chunkColors,
+                      bitsPerComponent = bpc
+                    } raw)
+                in
+                  if order = TiffIfd.LittleEndian andalso bpc = 16 then swap16 p
+                  else if order = TiffIfd.LittleEndian andalso bpc = 32 then swap32 p
+                  else p
+                end
+            | PredFloatingPoint =>
+                wrapCompress (fn () =>
+                  Predictor.apply {
+                    kind = Predictor.TiffFloat,
+                    columns = tileW,
+                    colors = chunkColors,
+                    bitsPerComponent = bpc
+                  } raw)
+        in
+          case compression of
+            Uncompressed => pred
+          | PackBits => PackBits.compress pred
+          | Lzw => Lzw.compress {earlyChange = true} pred
+          | Deflate => Zlib.compress Deflate.Default pred
+          | _ => pred
+        end
+    in
+      if planar then
+        List.tabulate (spp, fn p => encodeOneChunk (1, SOME p))
+      else
+        [encodeOneChunk (spp, NONE)]
     end
 
   (* ---- Encoding Page Pixels into Compressed Chunks ---- *)

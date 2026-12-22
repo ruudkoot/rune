@@ -1,0 +1,2 @@
+libraries rational tensor tensor/io audio math/float color geom2d opentype image png svg svg/draw pdf pdf/draw font draw viz plot end
+files audio_image_plot_pipeline.sml end

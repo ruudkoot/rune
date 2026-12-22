@@ -2,83 +2,59 @@
 
 [Transport Layer Security](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 56 requirements between the 22 files become 27 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 56 requirements across 22 files become 11 nodes and 14 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Networking and protocols<br>(22)"]
+  a0["Networking and protocols<br>(11)"]
 ```
 
 ## Networking and protocols
 
 ```mermaid
 flowchart TD
-  n0(["TLS_ERROR"])
-  n1["TlsError"]
-  n2(["TLS_TYPES"])
-  n3["TlsTypes"]
-  n4(["TLS_SESSION"])
-  n5["TlsSession"]
-  n6(["TLS_CONFIG"])
-  n7["TlsConfig"]
-  n8(["TLS_WIRE"])
-  n9["TlsWire"]
-  n10(["TLS_RECORD"])
-  n11["TlsRecord"]
-  n12(["TLS_KEY_SCHEDULE"])
-  n13["TlsKeySchedule"]
-  n14(["TLS_ENGINE"])
-  n15["TlsEngine"]
-  n16(["TLS_QUIC"])
-  n17["TlsQuic"]
-  n18(["TLS"])
-  n19["Tls"]
-  n20(["TLS_LOOP"])
-  n21["TlsLoop"]
-  n1 --> n0
+  n0["TlsError : TLS_ERROR"]
+  n1["TlsTypes : TLS_TYPES"]
+  n2["TlsSession : TLS_SESSION"]
+  n3["TlsConfig : TLS_CONFIG"]
+  n4["TlsWire : TLS_WIRE"]
+  n5["TlsRecord : TLS_RECORD"]
+  n6["TlsKeySchedule : TLS_KEY_SCHEDULE"]
+  n7["TlsEngine : TLS_ENGINE"]
+  n8["TlsQuic : TLS_QUIC"]
+  n9["Tls : TLS"]
+  n10["TlsLoop : TLS_LOOP"]
+  n2 --> n0
+  n2 --> n1
   n3 --> n2
-  n4 --> n3
+  n4 --> n0
   n5 --> n4
-  n5 --> n1
-  n6 --> n5
+  n6 --> n1
+  n7 --> n3
   n7 --> n6
-  n8 --> n1
-  n9 --> n8
-  n10 --> n9
-  n11 --> n10
-  n12 --> n3
-  n13 --> n12
-  n14 --> n7
-  n15 --> n14
-  n15 --> n13
-  n15 --> n11
-  n16 --> n7
-  n17 --> n16
-  n17 --> n13
-  n17 --> n9
-  n18 --> n7
-  n19 --> n18
-  n19 --> n15
-  n20 --> n7
-  n21 --> n20
-  n21 --> n15
+  n7 --> n5
+  n8 --> n3
+  n8 --> n6
+  n8 --> n4
+  n9 --> n7
+  n10 --> n7
 ```
 
 ---

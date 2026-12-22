@@ -1,0 +1,14 @@
+# JTS overlay area identities, buffer areas, and makeValid repair vectors.
+# kind: overlay | buffer | valid
+# overlay: name	overlay	wktA	wktB	areaU	areaI	areaDab	areaSym
+# buffer:  name	buffer	cap	dist	wkt	expArea	tol
+# valid:   name	valid	expReason	wkt	expArea	tol
+sq_overlap	overlay	POLYGON ((0 0, 4 0, 4 4, 0 4, 0 0))	POLYGON ((2 0, 6 0, 6 4, 2 4, 2 0))	24.0	8.0	8.0	16.0
+sq_hole_overlap	overlay	POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0), (2 2, 2 8, 8 8, 8 2, 2 2))	POLYGON ((0 0, 5 0, 5 10, 0 10, 0 0))	82.0	32.0	32.0	50.0
+touch_edge	overlay	POLYGON ((0 0, 2 0, 2 2, 0 2, 0 0))	POLYGON ((2 0, 4 0, 4 2, 2 2, 2 0))	8.0	0.0	4.0	8.0
+buf_line_flat	buffer	flat	1.0	LINESTRING (0 0, 3 0)	6.0	1.0e-6
+buf_line_square	buffer	square	1.0	LINESTRING (0 0, 3 0)	10.0	1.0e-6
+buf_poly_erode	buffer	round	-1.0	POLYGON ((0 0, 6 0, 6 6, 0 6, 0 0))	16.0	1.0e-6
+bowtie_repair	valid	RingSelfIntersection	POLYGON ((0 0, 2 2, 2 0, 0 2, 0 0))	2.0	1.0e-6
+hole_cross_repair	valid	SelfIntersection	POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0), (5 5, 15 5, 15 8, 5 8, 5 5))	85.0	1.0e-6
+mp_overlap_repair	valid	SelfIntersection	MULTIPOLYGON (((0 0, 4 0, 4 4, 0 4, 0 0)), ((2 0, 6 0, 6 4, 2 4, 2 0)))	24.0	1.0e-6

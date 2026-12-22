@@ -194,6 +194,11 @@ struct
             Draw.Mask {mode = mode, mask = walk mask, child = walk child}
         | Draw.Opacity (a, c) => Draw.Opacity (a, walk c)
         | Draw.Blend (bm, c) => Draw.Blend (bm, walk c)
+        | Draw.DropShadow {dxPt, dyPt, blurRadiusPt, color, child} =>
+            Draw.DropShadow {
+              dxPt = dxPt, dyPt = dyPt, blurRadiusPt = blurRadiusPt,
+              color = color, child = walk child
+            }
         | leaf => leaf
     in
       {
@@ -778,7 +783,7 @@ struct
              " sma5=" ^ Int.toString (Vector.length sma5Series) ^
              " asOfJoined=" ^ Int.toString (Vector.length joinedBench) ^
              " span=" ^ CalendarFormat.toIsoDate firstTradeDay ^ ".." ^ CalendarFormat.toIsoDate lastTradeDay ^ "\n");
-      print ("  compiled: theme=" ^ #name theme ^
+      print ("  compiled: theme=" ^ #name (#base theme) ^
              " latinModernLoaded=" ^ Bool.toString hasLm ^
              " panels2d=" ^ Int.toString (Vector.length (#panels2d cf)) ^
              " scene=" ^ fmt2 (#widthPt drawScene) ^ "x" ^ fmt2 (#heightPt drawScene) ^ "pt" ^

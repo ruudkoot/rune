@@ -52,7 +52,7 @@ struct
     let
       val para = FontLayout.layoutMixedMath {
         book = book,
-        typeface = #typeface theme,
+        typeface = #typeface (#base theme),
         sizePt = sizePt,
         maxWidthPt = NONE,
         lineHeightFactor = 1.15,
@@ -91,7 +91,7 @@ struct
       val frontY = ~backY
       val frontZ = ~backZ
 
-      val fg = #foreground theme
+      val fg = #foreground (#base theme)
       val gridCol = #gridColor theme
       val wallCol =
         if Color.luminance (#panelBackground theme) < 0.2 then
@@ -134,16 +134,16 @@ struct
       fun seg3 (a, b, col, w) =
         Draw3d.Polyline3d {points = Vector.fromList [a, b], color = col, widthPt = w, dash = []}
 
-      val xTicks = List.filter #major (PlotScale.ticks {
-        scale = PlotScale.Linear, minVal = #minX dataBox, maxVal = #maxX dataBox,
+      val xTicks = List.filter #major (VizScale.ticks {
+        scale = VizScale.Linear, minVal = #minX dataBox, maxVal = #maxX dataBox,
         targetCount = 5, availablePt = 180.0, labelSizePt = #tickLabelSizePt theme
       })
-      val yTicks = List.filter #major (PlotScale.ticks {
-        scale = PlotScale.Linear, minVal = #minY dataBox, maxVal = #maxY dataBox,
+      val yTicks = List.filter #major (VizScale.ticks {
+        scale = VizScale.Linear, minVal = #minY dataBox, maxVal = #maxY dataBox,
         targetCount = 5, availablePt = 180.0, labelSizePt = #tickLabelSizePt theme
       })
-      val zTicks = List.filter #major (PlotScale.ticks {
-        scale = PlotScale.Linear, minVal = #minZ dataBox, maxVal = #maxZ dataBox,
+      val zTicks = List.filter #major (VizScale.ticks {
+        scale = VizScale.Linear, minVal = #minZ dataBox, maxVal = #maxZ dataBox,
         targetCount = 5, availablePt = 160.0, labelSizePt = #tickLabelSizePt theme
       })
 
@@ -291,7 +291,7 @@ struct
       val dy = (y1 - y0) / Real.fromInt ny
       val zLo = #minZ dataBox
       val zHi = #maxZ dataBox
-      val cs = PlotScale.Sequential cmap
+      val cs = VizScale.Sequential cmap
 
       val verts = Vector.tabulate (stride * (ny + 1), fn idx =>
         let
@@ -311,7 +311,7 @@ struct
           val i = idx mod stride
           val z = PlotContour.gridSub (g, i, j)
         in
-          PlotScale.sampleColor (cs, (zLo, zHi)) z
+          VizScale.sampleColor (cs, (zLo, zHi)) z
         end)
 
       val normals = computeGridNormals (nx, ny, verts)
@@ -371,7 +371,7 @@ struct
             List.concat (List.tabulate (nLvls, fn k =>
               let
                 val lvl = zLo + (Real.fromInt (k + 1) / Real.fromInt (nLvls + 1)) * (zHi - zLo)
-                val col = PlotScale.sampleColor (cs, (zLo, zHi)) lvl
+                val col = VizScale.sampleColor (cs, (zLo, zHi)) lvl
                 val lines = PlotContour.contourLines (g, lvl)
               in
                 List.map (fn pts =>
@@ -419,14 +419,14 @@ struct
         in
           if isFinitePt3 p then SOME p else NONE
         end)
-      val cs = PlotScale.Sequential cmap
+      val cs = VizScale.Sequential cmap
       val zLo = #minZ dataBox
       val zHi = #maxZ dataBox
       val verts = Vector.map (fn
           SOME p => normPt dataBox p
         | NONE => G3.origin3) rawPts
       val cols = Vector.map (fn
-          SOME p => PlotScale.sampleColor (cs, (zLo, zHi)) (#z p)
+          SOME p => VizScale.sampleColor (cs, (zLo, zHi)) (#z p)
         | NONE => Color.black) rawPts
       val normals = computeGridNormals (nu, nv, verts)
       fun buildTris (j, acc) =

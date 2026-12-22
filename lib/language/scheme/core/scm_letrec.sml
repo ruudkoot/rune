@@ -310,7 +310,7 @@ struct
                           dataDeps @ ordDeps
                         end
 
-                    val (_, compOf) = Graph.sccInt (n, neighbors)
+                    val (_, compOf) = DigraphOrder.sccInt (n, neighbors)
                     val compCounts = Array.array (n, 0)
                     val () =
                       let
@@ -485,8 +485,8 @@ struct
             ) IntSet.empty (Vector.sub (fvAll, i))
         )
 
-        (* SCCs over Lambda bindings alone; Graph.sccs returns reverse topological order
-           (if u -> v crosses components, v comes BEFORE u? Wait: Graph.sccs says:
+        (* SCCs over Lambda bindings alone; DigraphOrder.sccs returns reverse topological order
+           (if u -> v crosses components, v comes BEFORE u? Wait: DigraphOrder.sccs says:
            "strongly connected components in reverse topological order" i.e. sinks first!
            Let's verify: if u calls v, u depends on v, u -> v, sinks (callees) come first!). *)
         val lamSccs : int list list =
@@ -500,7 +500,7 @@ struct
                   | NONE => acc
                 ) [] (Vector.sub (fvAll, i))
             in
-              Graph.sccs Int.compare (lamIndices, lamNeighbors)
+              DigraphOrder.sccs Int.compare (lamIndices, lamNeighbors)
             end
 
         (* Each Lambda SCC waits until all Simple indices in its transitive deps are bound *)

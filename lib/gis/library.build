@@ -1,0 +1,67 @@
+(* Pure Standard ML '97 Geospatial and GIS library (docs/plans/lib/gis.md).
+   Rune-only (AGENTS.md). *)
+requires binary collections unicode pretty geom2d math/float end
+exports (signature GIS_ERROR, structure GisError,
+         signature GIS_LIMITS, structure GisLimits,
+         signature GEO_GEOM, structure GeoGeom,
+         signature WKT, structure Wkt,
+         signature WKB, structure Wkb,
+         signature POLYLINE, structure Polyline,
+         signature GEO_TOPO, structure GeoTopo,
+         signature GEO_PREPARED, structure GeoPrepared,
+         signature GEO_OVERLAY, structure GeoOverlay,
+         signature GEO_BUFFER, structure GeoBuffer,
+         signature GEO_VALID, structure GeoValid,
+         signature GEO_SPHERE, structure GeoSphere,
+         signature GEODESY, structure Geodesy,
+         signature CRS, structure Crs,
+         signature PROJ, structure Proj,
+         signature GEOHASH, structure Geohash,
+         signature TILE_GRID, structure TileGrid,
+         signature S2_CELL, structure S2Cell,
+         signature H3, structure H3,
+         signature GEO_INDEX, structure GeoIndex)
+annotate "demand" in
+  gis_error_sig.sml
+  gis_error.sml
+  gis_limits_sig.sml
+  gis_limits.sml
+  geo_geom_sig.sml
+  geo_geom.sml
+  wkt_sig.sml
+  wkt.sml
+  wkb_sig.sml
+  wkb.sml
+  polyline_sig.sml
+  polyline.sml
+  geo_topo_sig.sml
+  geo_topo.sml
+  geo_prepared_sig.sml
+  geo_prepared.sml
+  geo_overlay_sig.sml
+  geo_overlay.sml
+  geo_buffer_sig.sml
+  geo_buffer.sml
+  geo_valid_sig.sml
+  geo_valid.sml
+  geo_sphere_sig.sml
+  geo_sphere.sml
+  geodesy_sig.sml
+  geodesy.sml
+  crs_epsg.sml
+  crs_sig.sml
+  crs.sml
+  proj_sig.sml
+  proj.sml
+  geohash_sig.sml
+  geohash.sml
+  tile_grid_sig.sml
+  tile_grid.sml
+  s2_cell_sig.sml
+  s2_cell.sml
+  h3_tables.sml
+  h3_sig.sml
+  h3.sml
+  geo_index_sig.sml
+  geo_index.sml
+end

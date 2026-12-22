@@ -1,0 +1,965 @@
+{
+ "signatures": {
+  "GEO_PACKAGE": {
+   "doc": "OGC GeoPackage 1.3/1.4 vector, spatial index, and tile pyramid container\nbuilt over `lib/sqlite` and `lib/gis`.\n\n**See also** `WKB`, `CRS`, `MB_TILES`, `SPATIA_LITE`\n\n",
+   "page": "sig/GEO_PACKAGE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "An open OGC GeoPackage database handle.\n\n",
+     "page": "sig/GEO_PACKAGE.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "col_type",
+     "spec": "datatype col_type =\n    ColText\n  | ColInteger\n  | ColReal\n  | ColBlob\n  | ColBoolean",
+     "doc": "Column types supported for user-defined GeoPackage feature attributes.\n\n",
+     "page": "sig/GEO_PACKAGE.md#type-col_type"
+    },
+    {
+     "kind": "type",
+     "name": "column_def",
+     "spec": "type column_def = {\n  name : string,\n  colType : col_type,\n  notNull : bool\n}",
+     "doc": "Definition of a non-geometry attribute column on a feature table.\n\n",
+     "page": "sig/GEO_PACKAGE.md#type-column_def"
+    },
+    {
+     "kind": "datatype",
+     "name": "property_value",
+     "spec": "datatype property_value =\n    PropNull\n  | PropText of string\n  | PropInt of Int64.int\n  | PropReal of real\n  | PropBlob of Word8Vector.vector\n  | PropBool of bool",
+     "doc": "Typed attribute value stored in or read from a GeoPackage feature row.\n\n",
+     "page": "sig/GEO_PACKAGE.md#type-property_value"
+    },
+    {
+     "kind": "type",
+     "name": "srs_entry",
+     "spec": "type srs_entry = {\n  srsName : string,\n  srsId : int,\n  organization : string,\n  organizationCoordsysId : int,\n  definition : string,\n  description : string option,\n  definition12063 : string option\n}",
+     "doc": "Entry in the `gpkg_spatial_ref_sys` catalog table.\n\n",
+     "page": "sig/GEO_PACKAGE.md#type-srs_entry"
+    },
+    {
+     "kind": "type",
+     "name": "content_entry",
+     "spec": "type content_entry = {\n  tableName : string,\n  dataType : string,\n  identifier : string option,\n  description : string,\n  lastChange : string,\n  bounds : GeoGeom.bbox option,\n  srsId : int option\n}",
+     "doc": "Entry in the `gpkg_contents` metadata table.\n\n",
+     "page": "sig/GEO_PACKAGE.md#type-content_entry"
+    },
+    {
+     "kind": "type",
+     "name": "geometry_column",
+     "spec": "type geometry_column = {\n  tableName : string,\n  columnName : string,\n  geometryTypeName : string,\n  srsId : int,\n  hasZ : bool,\n  hasM : bool\n}",
+     "doc": "Entry in the `gpkg_geometry_columns` catalog table.\n\n",
+     "page": "sig/GEO_PACKAGE.md#type-geometry_column"
+    },
+    {
+     "kind": "type",
+     "name": "feature",
+     "spec": "type feature = {\n  fid : Int64.int,\n  geometry : GeoGeom.t option,\n  properties : (string * property_value) list\n}",
+     "doc": "Feature row decoded from a GeoPackage vector feature table.\n\n",
+     "page": "sig/GEO_PACKAGE.md#type-feature"
+    },
+    {
+     "kind": "type",
+     "name": "feature_table_spec",
+     "spec": "type feature_table_spec = {\n  tableName : string,\n  fidColumn : string,\n  geomColumn : string,\n  geometryType : string,\n  srsId : int,\n  hasZ : bool,\n  hasM : bool,\n  columns : column_def list,\n  spatialIndex : bool\n}",
+     "doc": "Specification for creating a GeoPackage vector feature table.\n\n",
+     "page": "sig/GEO_PACKAGE.md#type-feature_table_spec"
+    },
+    {
+     "kind": "type",
+     "name": "tile_matrix_set",
+     "spec": "type tile_matrix_set = {\n  tableName : string,\n  srsId : int,\n  bounds : GeoGeom.bbox\n}",
+     "doc": "Entry in `gpkg_tile_matrix_set` describing a tile pyramid extent.\n\n",
+     "page": "sig/GEO_PACKAGE.md#type-tile_matrix_set"
+    },
+    {
+     "kind": "type",
+     "name": "tile_matrix",
+     "spec": "type tile_matrix = {\n  tableName : string,\n  zoomLevel : int,\n  matrixWidth : int,\n  matrixHeight : int,\n  tileWidth : int,\n  tileHeight : int,\n  pixelXSize : real,\n  pixelYSize : real\n}",
+     "doc": "Entry in `gpkg_tile_matrix` describing a single zoom level grid.\n\n",
+     "page": "sig/GEO_PACKAGE.md#type-tile_matrix"
+    },
+    {
+     "kind": "val",
+     "name": "applicationId",
+     "spec": "val applicationId : int",
+     "doc": "SQLite `application_id` for OGC GeoPackage 1.2+ (`0x47504B47`, `\"GPKG\"`).\n\n**Example** `GeoPackage.applicationId = 0x47504B47`\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-applicationid"
+    },
+    {
+     "kind": "val",
+     "name": "userVersion14",
+     "spec": "val userVersion14 : int",
+     "doc": "SQLite `user_version` for OGC GeoPackage 1.4 (`10400`).\n\n**Example** `GeoPackage.userVersion14 = 10400`\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-userversion14"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create : string -> t",
+     "doc": "`create path` creates a GeoPackage 1.4 database at `path` with core tables and OGC scalar functions.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on I/O or schema errors.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "createWithLimits",
+     "spec": "val createWithLimits : GisLimits.limits -> string -> t",
+     "doc": "`createWithLimits lim path` creates a GeoPackage 1.4 database at `path` enforcing `lim`.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on invalid limits or I/O errors.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-createwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : string -> t",
+     "doc": "`openFile path` opens an existing GeoPackage database at `path` for reading and writing.\n\nRegisters the five OGC R-tree trigger functions (`ST_MinX`, `ST_MaxX`, `ST_MinY`, `ST_MaxY`, `ST_IsEmpty`).\n\n**Raises** `GisError.GisError` on invalid GeoPackage headers or missing catalog tables; `Sqlite.SqliteError` on open errors.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "openFileReadOnly",
+     "spec": "val openFileReadOnly : string -> t",
+     "doc": "`openFileReadOnly path` opens an existing GeoPackage database at `path` in read-only mode.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on open or format errors.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-openfilereadonly"
+    },
+    {
+     "kind": "val",
+     "name": "openWithLimits",
+     "spec": "val openWithLimits : GisLimits.limits -> {path : string, readOnly : bool} -> t",
+     "doc": "`openWithLimits lim {path, readOnly}` opens an existing GeoPackage under explicit `lim`.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on invalid headers, limits, or I/O errors.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-openwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "openMemory",
+     "spec": "val openMemory : unit -> t",
+     "doc": "`openMemory ()` creates an in-memory GeoPackage 1.4 database with core tables and OGC scalar functions.\n\n**Example** `let val g = GeoPackage.openMemory () val ok = isSome (GeoPackage.getSrs (g, 4326)) in GeoPackage.close g; ok end`\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-openmemory"
+    },
+    {
+     "kind": "val",
+     "name": "fromDb",
+     "spec": "val fromDb : Sqlite.db -> t",
+     "doc": "`fromDb conn` wraps an open `Sqlite.db` handle as a GeoPackage and registers the OGC scalar functions.\n\n**Raises** `GisError.GisError` if `conn` carries a non-GeoPackage non-zero `application_id`.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-fromdb"
+    },
+    {
+     "kind": "val",
+     "name": "fromDbWithLimits",
+     "spec": "val fromDbWithLimits : GisLimits.limits -> Sqlite.db -> t",
+     "doc": "`fromDbWithLimits lim conn` wraps `conn` as a GeoPackage under explicit `lim`.\n\n**Raises** `GisError.GisError` on invalid limits or non-GeoPackage `application_id`.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-fromdbwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "db",
+     "spec": "val db : t -> Sqlite.db",
+     "doc": "`db gpkg` returns the underlying `Sqlite.db` connection.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-db"
+    },
+    {
+     "kind": "val",
+     "name": "limits",
+     "spec": "val limits : t -> GisLimits.limits",
+     "doc": "`limits gpkg` returns the `GisLimits.limits` configured on `gpkg`.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-limits"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : t -> unit",
+     "doc": "`close gpkg` closes the underlying SQLite connection.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "withFile",
+     "spec": "val withFile : string -> (t -> 'a) -> 'a",
+     "doc": "`withFile path f` opens `path`, runs `f gpkg`, and closes `gpkg` on return or raise.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-withfile"
+    },
+    {
+     "kind": "val",
+     "name": "withMemory",
+     "spec": "val withMemory : (t -> 'a) -> 'a",
+     "doc": "`withMemory f` creates an in-memory GeoPackage, runs `f gpkg`, and closes it on exit.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-withmemory"
+    },
+    {
+     "kind": "val",
+     "name": "registerOgcFunctions",
+     "spec": "val registerOgcFunctions : GisLimits.limits -> Sqlite.db -> unit",
+     "doc": "`registerOgcFunctions lim conn` registers `ST_MinX`, `ST_MaxX`, `ST_MinY`, `ST_MaxY`, and `ST_IsEmpty` on `conn`.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-registerogcfunctions"
+    },
+    {
+     "kind": "val",
+     "name": "getSrs",
+     "spec": "val getSrs : t * int -> srs_entry option",
+     "doc": "`getSrs (gpkg, srsId)` looks up `srsId` in `gpkg_spatial_ref_sys`.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-getsrs"
+    },
+    {
+     "kind": "val",
+     "name": "upsertSrs",
+     "spec": "val upsertSrs : t * srs_entry -> unit",
+     "doc": "`upsertSrs (gpkg, entry)` inserts or updates `entry` in `gpkg_spatial_ref_sys`.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on constraint or write errors.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-upsertsrs"
+    },
+    {
+     "kind": "val",
+     "name": "ensureCrs",
+     "spec": "val ensureCrs : t * Crs.t -> int",
+     "doc": "`ensureCrs (gpkg, crs)` ensures `crs` is recorded in `gpkg_spatial_ref_sys` and returns its `srs_id`.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on database write errors.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-ensurecrs"
+    },
+    {
+     "kind": "val",
+     "name": "listContents",
+     "spec": "val listContents : t -> content_entry list",
+     "doc": "`listContents gpkg` returns all rows from `gpkg_contents`.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-listcontents"
+    },
+    {
+     "kind": "val",
+     "name": "getContent",
+     "spec": "val getContent : t * string -> content_entry option",
+     "doc": "`getContent (gpkg, tableName)` returns the `gpkg_contents` entry for `tableName`, if present.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-getcontent"
+    },
+    {
+     "kind": "val",
+     "name": "listGeometryColumns",
+     "spec": "val listGeometryColumns : t -> geometry_column list",
+     "doc": "`listGeometryColumns gpkg` returns all rows from `gpkg_geometry_columns`.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-listgeometrycolumns"
+    },
+    {
+     "kind": "val",
+     "name": "hasSpatialIndex",
+     "spec": "val hasSpatialIndex : t * string * string -> bool",
+     "doc": "`hasSpatialIndex (gpkg, tableName, geomCol)` returns `true` iff an `rtree_<table>_<geom>` index is registered.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-hasspatialindex"
+    },
+    {
+     "kind": "val",
+     "name": "createFeatureTable",
+     "spec": "val createFeatureTable : t * feature_table_spec -> unit",
+     "doc": "`createFeatureTable (gpkg, spec)` creates a feature table, registers metadata, and optionally creates an R-tree index.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on invalid identifiers or schema conflicts.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-createfeaturetable"
+    },
+    {
+     "kind": "val",
+     "name": "createSpatialIndex",
+     "spec": "val createSpatialIndex : t * string * string -> unit",
+     "doc": "`createSpatialIndex (gpkg, tableName, geomCol)` creates OGC 1.4 R-tree virtual table and triggers for `tableName`.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` if the table or column is missing.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-createspatialindex"
+    },
+    {
+     "kind": "val",
+     "name": "insertFeature",
+     "spec": "val insertFeature : t * string * {\n  geometry : GeoGeom.t option,\n  properties : (string * property_value) list\n} -> Int64.int",
+     "doc": "`insertFeature (gpkg, tableName, feat)` inserts one feature and returns its assigned `fid`.\n\n**Raises** `GisError.GisError` on SRID mismatch or invalid data; `Sqlite.SqliteError` on SQL errors.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-insertfeature"
+    },
+    {
+     "kind": "val",
+     "name": "insertFeatures",
+     "spec": "val insertFeatures : t * string * {\n  geometry : GeoGeom.t option,\n  properties : (string * property_value) list\n} list -> Int64.int list",
+     "doc": "`insertFeatures (gpkg, tableName, feats)` inserts `feats` inside a transaction and returns assigned `fid`s.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on SRID mismatch or SQL errors.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-insertfeatures"
+    },
+    {
+     "kind": "val",
+     "name": "updateFeature",
+     "spec": "val updateFeature : t * string * Int64.int * {\n  geometry : GeoGeom.t option,\n  properties : (string * property_value) list\n} -> unit",
+     "doc": "`updateFeature (gpkg, tableName, fid, feat)` updates geometry and properties for `fid`.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on SRID mismatch, missing row, or SQL errors.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-updatefeature"
+    },
+    {
+     "kind": "val",
+     "name": "deleteFeature",
+     "spec": "val deleteFeature : t * string * Int64.int -> unit",
+     "doc": "`deleteFeature (gpkg, tableName, fid)` deletes feature `fid` from `tableName`.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on missing table or SQL errors.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-deletefeature"
+    },
+    {
+     "kind": "val",
+     "name": "getFeature",
+     "spec": "val getFeature : t * string * Int64.int -> feature option",
+     "doc": "`getFeature (gpkg, tableName, fid)` retrieves a single feature by `fid`.\n\n**Raises** `GisError.GisError` on corrupt geometry blobs or exceeded limits.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-getfeature"
+    },
+    {
+     "kind": "val",
+     "name": "featureCount",
+     "spec": "val featureCount : t * string -> int",
+     "doc": "`featureCount (gpkg, tableName)` returns the number of rows in `tableName`.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` if `tableName` is not a registered feature table.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-featurecount"
+    },
+    {
+     "kind": "val",
+     "name": "queryAll",
+     "spec": "val queryAll : t * string -> feature list",
+     "doc": "`queryAll (gpkg, tableName)` decodes and returns all features from `tableName`.\n\n**Raises** `GisError.GisError` on corrupt geometry blobs or exceeded limits.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-queryall"
+    },
+    {
+     "kind": "val",
+     "name": "queryBbox",
+     "spec": "val queryBbox : t * string * GeoGeom.bbox -> feature list",
+     "doc": "`queryBbox (gpkg, tableName, bbox)` returns features intersecting `bbox`, using `rtree_*` when present.\n\n**Raises** `GisError.GisError` on corrupt geometry blobs or exceeded limits.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-querybbox"
+    },
+    {
+     "kind": "val",
+     "name": "foldFeatures",
+     "spec": "val foldFeatures : t * string * (feature * 'a -> 'a) * 'a -> 'a",
+     "doc": "`foldFeatures (gpkg, tableName, f, init)` folds over all features in `tableName` in `O(1)` memory.\n\n**Raises** `GisError.GisError` on corrupt geometry blobs or exceeded limits.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-foldfeatures"
+    },
+    {
+     "kind": "val",
+     "name": "createTilePyramid",
+     "spec": "val createTilePyramid : t * {\n  tableName : string,\n  srsId : int,\n  bounds : GeoGeom.bbox,\n  tileWidth : int,\n  tileHeight : int,\n  matrices : {\n    zoomLevel : int,\n    matrixWidth : int,\n    matrixHeight : int,\n    pixelXSize : real,\n    pixelYSize : real\n  } list\n} -> unit",
+     "doc": "`createTilePyramid (gpkg, spec)` creates a GeoPackage tile pyramid table and matrix metadata.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on invalid spec or schema conflicts.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-createtilepyramid"
+    },
+    {
+     "kind": "val",
+     "name": "getTileMatrixSet",
+     "spec": "val getTileMatrixSet : t * string -> tile_matrix_set option",
+     "doc": "`getTileMatrixSet (gpkg, tableName)` returns the `gpkg_tile_matrix_set` entry for `tableName`.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-gettilematrixset"
+    },
+    {
+     "kind": "val",
+     "name": "listTileMatrices",
+     "spec": "val listTileMatrices : t * string -> tile_matrix list",
+     "doc": "`listTileMatrices (gpkg, tableName)` returns all `gpkg_tile_matrix` entries for `tableName` ordered by zoom.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-listtilematrices"
+    },
+    {
+     "kind": "val",
+     "name": "listZoomLevels",
+     "spec": "val listZoomLevels : t * string -> int list",
+     "doc": "`listZoomLevels (gpkg, tableName)` returns sorted zoom levels configured for tile pyramid `tableName`.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-listzoomlevels"
+    },
+    {
+     "kind": "val",
+     "name": "putTile",
+     "spec": "val putTile : t * string * {zoom : int, col : int, row : int, data : Word8Vector.vector} -> unit",
+     "doc": "`putTile (gpkg, tableName, tile)` inserts or replaces tile bytes at `(zoom, col, row)`.\n\n**Raises** `GisError.GisError` if tile bytes exceed `limits`; `Sqlite.SqliteError` on SQL errors.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-puttile"
+    },
+    {
+     "kind": "val",
+     "name": "getTile",
+     "spec": "val getTile : t * string * {zoom : int, col : int, row : int} -> Word8Vector.vector option",
+     "doc": "`getTile (gpkg, tableName, {zoom, col, row})` fetches tile bytes at `(zoom, col, row)`, if present.\n\n**Raises** `GisError.GisError` if decoded tile exceeds `limits`.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-gettile"
+    },
+    {
+     "kind": "val",
+     "name": "deleteTile",
+     "spec": "val deleteTile : t * string * {zoom : int, col : int, row : int} -> unit",
+     "doc": "`deleteTile (gpkg, tableName, {zoom, col, row})` deletes the tile at `(zoom, col, row)`.\n\n",
+     "page": "sig/GEO_PACKAGE.md#val-deletetile"
+    }
+   ]
+  },
+  "MB_TILES": {
+   "doc": "MBTiles 1.3 SQLite tile archive reader and writer supporting vector (`pbf`)\nand raster (`png`/`jpg`/`webp`) tiles, TMS row-flipping, and TileJSON metadata.\n\n**See also** `TILE_GRID`, `GEO_PACKAGE`, `GIS_LIMITS`\n\n",
+   "page": "sig/MB_TILES.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "An open MBTiles 1.3 database handle.\n\n",
+     "page": "sig/MB_TILES.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "tile_format",
+     "spec": "datatype tile_format =\n    FormatPbf\n  | FormatPng\n  | FormatJpg\n  | FormatWebp\n  | FormatOther of string",
+     "doc": "Standard MBTiles 1.3 tile payload formats.\n\n",
+     "page": "sig/MB_TILES.md#type-tile_format"
+    },
+    {
+     "kind": "datatype",
+     "name": "layer_type",
+     "spec": "datatype layer_type =\n    LayerOverlay\n  | LayerBaselayer",
+     "doc": "Standard MBTiles 1.3 layer display role.\n\n",
+     "page": "sig/MB_TILES.md#type-layer_type"
+    },
+    {
+     "kind": "type",
+     "name": "center",
+     "spec": "type center = {\n  lon : real,\n  lat : real,\n  zoom : int\n}",
+     "doc": "Default map viewport `{lon, lat, zoom}` in WGS 84 degrees.\n\n",
+     "page": "sig/MB_TILES.md#type-center"
+    },
+    {
+     "kind": "type",
+     "name": "metadata",
+     "spec": "type metadata = {\n  name : string option,\n  format : tile_format option,\n  bounds : GeoGeom.bbox option,\n  center : center option,\n  minzoom : int option,\n  maxzoom : int option,\n  attribution : string option,\n  description : string option,\n  layerType : layer_type option,\n  version : string option,\n  tileJson : Json.value option,\n  extra : (string * string) list\n}",
+     "doc": "Typed view of the MBTiles 1.3 `metadata` table.\n\n",
+     "page": "sig/MB_TILES.md#type-metadata"
+    },
+    {
+     "kind": "val",
+     "name": "applicationId",
+     "spec": "val applicationId : int",
+     "doc": "SQLite `application_id` for MBTiles (`0x4D504258`, `\"MPBX\"`).\n\n**Example** `MbTiles.applicationId = 0x4D504258`\n\n",
+     "page": "sig/MB_TILES.md#val-applicationid"
+    },
+    {
+     "kind": "val",
+     "name": "emptyMetadata",
+     "spec": "val emptyMetadata : metadata",
+     "doc": "Empty metadata record with all fields unset.\n\n**Example** `not (isSome (#name MbTiles.emptyMetadata))`\n\n",
+     "page": "sig/MB_TILES.md#val-emptymetadata"
+    },
+    {
+     "kind": "val",
+     "name": "formatToString",
+     "spec": "val formatToString : tile_format -> string",
+     "doc": "`formatToString fmt` converts `fmt` to its MBTiles metadata string (e.g. `\"pbf\"`, `\"png\"`).\n\n**Example** `MbTiles.formatToString MbTiles.FormatPbf = \"pbf\"`\n\n",
+     "page": "sig/MB_TILES.md#val-formattostring"
+    },
+    {
+     "kind": "val",
+     "name": "formatFromString",
+     "spec": "val formatFromString : string -> tile_format",
+     "doc": "`formatFromString s` parses an MBTiles format string into `tile_format`.\n\n**Example** `MbTiles.formatFromString \"webp\" = MbTiles.FormatWebp`\n\n",
+     "page": "sig/MB_TILES.md#val-formatfromstring"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create : string -> t",
+     "doc": "`create path` creates a new MBTiles 1.3 database at `path`.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on I/O or schema errors.\n\n",
+     "page": "sig/MB_TILES.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "createWithLimits",
+     "spec": "val createWithLimits : GisLimits.limits -> string -> t",
+     "doc": "`createWithLimits lim path` creates a new MBTiles 1.3 database at `path` enforcing `lim`.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on invalid limits or I/O errors.\n\n",
+     "page": "sig/MB_TILES.md#val-createwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : string -> t",
+     "doc": "`openFile path` opens an existing MBTiles database at `path` for reading and writing.\n\n**Raises** `GisError.GisError` on invalid schema or header; `Sqlite.SqliteError` on open errors.\n\n",
+     "page": "sig/MB_TILES.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "openFileReadOnly",
+     "spec": "val openFileReadOnly : string -> t",
+     "doc": "`openFileReadOnly path` opens an existing MBTiles database at `path` in read-only mode.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on open or schema errors.\n\n",
+     "page": "sig/MB_TILES.md#val-openfilereadonly"
+    },
+    {
+     "kind": "val",
+     "name": "openWithLimits",
+     "spec": "val openWithLimits : GisLimits.limits -> {path : string, readOnly : bool} -> t",
+     "doc": "`openWithLimits lim {path, readOnly}` opens an existing MBTiles database under explicit `lim`.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on invalid limits, schema, or I/O errors.\n\n",
+     "page": "sig/MB_TILES.md#val-openwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "openMemory",
+     "spec": "val openMemory : unit -> t",
+     "doc": "`openMemory ()` creates an in-memory MBTiles 1.3 database.\n\n**Example** `let val m = MbTiles.openMemory () val n = MbTiles.tileCount m in MbTiles.close m; n = 0 end`\n\n",
+     "page": "sig/MB_TILES.md#val-openmemory"
+    },
+    {
+     "kind": "val",
+     "name": "fromDb",
+     "spec": "val fromDb : Sqlite.db -> t",
+     "doc": "`fromDb conn` wraps an open `Sqlite.db` connection as an MBTiles handle.\n\n",
+     "page": "sig/MB_TILES.md#val-fromdb"
+    },
+    {
+     "kind": "val",
+     "name": "fromDbWithLimits",
+     "spec": "val fromDbWithLimits : GisLimits.limits -> Sqlite.db -> t",
+     "doc": "`fromDbWithLimits lim conn` wraps `conn` as an MBTiles handle under explicit `lim`.\n\n**Raises** `GisError.GisError` on invalid limits.\n\n",
+     "page": "sig/MB_TILES.md#val-fromdbwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "db",
+     "spec": "val db : t -> Sqlite.db",
+     "doc": "`db mbt` returns the underlying `Sqlite.db` connection.\n\n",
+     "page": "sig/MB_TILES.md#val-db"
+    },
+    {
+     "kind": "val",
+     "name": "limits",
+     "spec": "val limits : t -> GisLimits.limits",
+     "doc": "`limits mbt` returns the `GisLimits.limits` configured on `mbt`.\n\n",
+     "page": "sig/MB_TILES.md#val-limits"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : t -> unit",
+     "doc": "`close mbt` closes the underlying SQLite connection if owned by this handle.\n\n",
+     "page": "sig/MB_TILES.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "withFile",
+     "spec": "val withFile : string -> (t -> 'a) -> 'a",
+     "doc": "`withFile path f` opens `path`, runs `f mbt`, and closes `mbt` on exit.\n\n",
+     "page": "sig/MB_TILES.md#val-withfile"
+    },
+    {
+     "kind": "val",
+     "name": "withMemory",
+     "spec": "val withMemory : (t -> 'a) -> 'a",
+     "doc": "`withMemory f` creates an in-memory MBTiles database, runs `f mbt`, and closes it on exit.\n\n",
+     "page": "sig/MB_TILES.md#val-withmemory"
+    },
+    {
+     "kind": "val",
+     "name": "setMetadata",
+     "spec": "val setMetadata : t * metadata -> unit",
+     "doc": "`setMetadata (mbt, meta)` writes all present fields of `meta` into the `metadata` table.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on invalid values or SQL errors.\n\n",
+     "page": "sig/MB_TILES.md#val-setmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "getMetadata",
+     "spec": "val getMetadata : t -> metadata",
+     "doc": "`getMetadata mbt` reads and parses the `metadata` table into a typed `metadata` record.\n\n**Raises** `GisError.GisError` with `FormatError` on malformed `bounds`, `center`, zoom, or `json` fields.\n\n",
+     "page": "sig/MB_TILES.md#val-getmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "setMetadataValue",
+     "spec": "val setMetadataValue : t * string * string -> unit",
+     "doc": "`setMetadataValue (mbt, key, value)` inserts or updates a single `(key, value)` row in `metadata`.\n\n",
+     "page": "sig/MB_TILES.md#val-setmetadatavalue"
+    },
+    {
+     "kind": "val",
+     "name": "getMetadataValue",
+     "spec": "val getMetadataValue : t * string -> string option",
+     "doc": "`getMetadataValue (mbt, key)` looks up `key` in the `metadata` table.\n\n",
+     "page": "sig/MB_TILES.md#val-getmetadatavalue"
+    },
+    {
+     "kind": "val",
+     "name": "allMetadata",
+     "spec": "val allMetadata : t -> (string * string) list",
+     "doc": "`allMetadata mbt` returns all `(name, value)` pairs from `metadata` ordered by name.\n\n",
+     "page": "sig/MB_TILES.md#val-allmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "putTile",
+     "spec": "val putTile : t * TileGrid.tile * Word8Vector.vector -> unit",
+     "doc": "`putTile (mbt, tile, data)` stores tile `data` at native MBTiles TMS coordinate `tile`.\n\n**Raises** `GisError.GisError` on invalid `tile` coordinates or oversized `data`.\n\n",
+     "page": "sig/MB_TILES.md#val-puttile"
+    },
+    {
+     "kind": "val",
+     "name": "getTile",
+     "spec": "val getTile : t * TileGrid.tile -> Word8Vector.vector option",
+     "doc": "`getTile (mbt, tile)` reads tile bytes at native MBTiles TMS coordinate `tile`, if present.\n\n**Raises** `GisError.GisError` on invalid `tile` coordinates or oversized blob.\n\n",
+     "page": "sig/MB_TILES.md#val-gettile"
+    },
+    {
+     "kind": "val",
+     "name": "putTileXyz",
+     "spec": "val putTileXyz : t * TileGrid.tile * Word8Vector.vector -> unit",
+     "doc": "`putTileXyz (mbt, tile, data)` flips XYZ `tile` to TMS row order and stores `data`.\n\n**Raises** `GisError.GisError` on invalid `tile` coordinates or oversized `data`.\n\n",
+     "page": "sig/MB_TILES.md#val-puttilexyz"
+    },
+    {
+     "kind": "val",
+     "name": "getTileXyz",
+     "spec": "val getTileXyz : t * TileGrid.tile -> Word8Vector.vector option",
+     "doc": "`getTileXyz (mbt, tile)` flips XYZ `tile` to TMS row order and reads tile bytes, if present.\n\n**Raises** `GisError.GisError` on invalid `tile` coordinates or oversized blob.\n\n",
+     "page": "sig/MB_TILES.md#val-gettilexyz"
+    },
+    {
+     "kind": "val",
+     "name": "deleteTile",
+     "spec": "val deleteTile : t * TileGrid.tile -> unit",
+     "doc": "`deleteTile (mbt, tile)` deletes the tile at native TMS coordinate `tile`.\n\n",
+     "page": "sig/MB_TILES.md#val-deletetile"
+    },
+    {
+     "kind": "val",
+     "name": "deleteTileXyz",
+     "spec": "val deleteTileXyz : t * TileGrid.tile -> unit",
+     "doc": "`deleteTileXyz (mbt, tile)` deletes the tile at XYZ coordinate `tile` (via TMS flip).\n\n",
+     "page": "sig/MB_TILES.md#val-deletetilexyz"
+    },
+    {
+     "kind": "val",
+     "name": "tileCount",
+     "spec": "val tileCount : t -> int",
+     "doc": "`tileCount mbt` returns the total number of tiles in the `tiles` table.\n\n",
+     "page": "sig/MB_TILES.md#val-tilecount"
+    },
+    {
+     "kind": "val",
+     "name": "zoomLevels",
+     "spec": "val zoomLevels : t -> int list",
+     "doc": "`zoomLevels mbt` returns all distinct `zoom_level` values present in `tiles` in ascending order.\n\n",
+     "page": "sig/MB_TILES.md#val-zoomlevels"
+    },
+    {
+     "kind": "val",
+     "name": "foldTiles",
+     "spec": "val foldTiles : t * ({tile : TileGrid.tile, data : Word8Vector.vector} * 'a -> 'a) * 'a -> 'a",
+     "doc": "`foldTiles (mbt, f, init)` streams all tiles (in TMS coordinates) through `f` in `O(1)` memory.\n\n**Raises** `GisError.GisError` on invalid tile coordinates or oversized tile payloads.\n\n",
+     "page": "sig/MB_TILES.md#val-foldtiles"
+    },
+    {
+     "kind": "val",
+     "name": "foldTilesXyz",
+     "spec": "val foldTilesXyz : t * ({tile : TileGrid.tile, data : Word8Vector.vector} * 'a -> 'a) * 'a -> 'a",
+     "doc": "`foldTilesXyz (mbt, f, init)` streams all tiles converted to XYZ coordinates through `f`.\n\n**Raises** `GisError.GisError` on invalid tile coordinates or oversized tile payloads.\n\n",
+     "page": "sig/MB_TILES.md#val-foldtilesxyz"
+    }
+   ]
+  },
+  "PROJ_DB": {
+   "doc": "Read-only query interface over standard PROJ proj.db SQLite catalogs,\nloading EPSG/ESRI/IAU CRSs into `Crs.t` and `Crs.registry`.\n\n**See also** `CRS`, `PROJ`, `GEODESY`\n\n",
+   "page": "sig/PROJ_DB.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "An open read-only PROJ proj.db catalog handle.\n\n",
+     "page": "sig/PROJ_DB.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "authority_summary",
+     "spec": "type authority_summary = {\n  authority : string,\n  crsCount : int\n}",
+     "doc": "Summary count of non-deprecated CRSs grouped by authority namespace.\n\n",
+     "page": "sig/PROJ_DB.md#type-authority_summary"
+    },
+    {
+     "kind": "type",
+     "name": "crs_record",
+     "spec": "type crs_record = {\n  authority : string,\n  code : int,\n  name : string,\n  crsType : string,\n  deprecated : bool\n}",
+     "doc": "Lightweight catalog entry returned by `searchByName` and `listCrs`.\n\n",
+     "page": "sig/PROJ_DB.md#type-crs_record"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : string -> t",
+     "doc": "`openFile path` opens an existing PROJ proj.db SQLite file at `path` in read-only mode.\n\n**Raises** `GisError.GisError` if `path` lacks core PROJ tables; `Sqlite.SqliteError` on open errors.\n\n",
+     "page": "sig/PROJ_DB.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "openWithLimits",
+     "spec": "val openWithLimits : GisLimits.limits -> string -> t",
+     "doc": "`openWithLimits lim path` opens a PROJ proj.db file at `path` enforcing resource limits `lim`.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on invalid limits, missing tables, or I/O errors.\n\n",
+     "page": "sig/PROJ_DB.md#val-openwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromDb",
+     "spec": "val fromDb : Sqlite.db -> t",
+     "doc": "`fromDb conn` wraps an already-open `Sqlite.db` containing a PROJ proj.db schema.\n\n**Raises** `GisError.GisError` if required PROJ tables (`ellipsoid`, `geodetic_datum`, `geodetic_crs`, `projected_crs`) are absent.\n\n",
+     "page": "sig/PROJ_DB.md#val-fromdb"
+    },
+    {
+     "kind": "val",
+     "name": "fromDbWithLimits",
+     "spec": "val fromDbWithLimits : GisLimits.limits -> Sqlite.db -> t",
+     "doc": "`fromDbWithLimits lim conn` wraps `conn` as a `ProjDb` handle under explicit `lim`.\n\n**Raises** `GisError.GisError` on invalid limits or missing PROJ schema tables.\n\n",
+     "page": "sig/PROJ_DB.md#val-fromdbwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "db",
+     "spec": "val db : t -> Sqlite.db",
+     "doc": "`db pdb` returns the underlying `Sqlite.db` connection.\n\n",
+     "page": "sig/PROJ_DB.md#val-db"
+    },
+    {
+     "kind": "val",
+     "name": "limits",
+     "spec": "val limits : t -> GisLimits.limits",
+     "doc": "`limits pdb` returns the `GisLimits.limits` configured on `pdb`.\n\n",
+     "page": "sig/PROJ_DB.md#val-limits"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : t -> unit",
+     "doc": "`close pdb` closes the underlying SQLite connection if owned by this handle.\n\n",
+     "page": "sig/PROJ_DB.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "withFile",
+     "spec": "val withFile : string -> (t -> 'a) -> 'a",
+     "doc": "`withFile path f` opens `path` read-only, runs `f pdb`, and closes `pdb` on exit.\n\n",
+     "page": "sig/PROJ_DB.md#val-withfile"
+    },
+    {
+     "kind": "val",
+     "name": "loadCrs",
+     "spec": "val loadCrs : t * string * int -> Crs.t option",
+     "doc": "`loadCrs (pdb, authority, code)` resolves `(authority, code)` (e.g. `(\"EPSG\", 4326)`) into a `Crs.t`.\n\n**Raises** `GisError.GisError` on malformed PROJ metadata; `Sqlite.SqliteError` on SQL errors.\n\n",
+     "page": "sig/PROJ_DB.md#val-loadcrs"
+    },
+    {
+     "kind": "val",
+     "name": "loadEpsg",
+     "spec": "val loadEpsg : t * int -> Crs.t option",
+     "doc": "`loadEpsg (pdb, code)` is `loadCrs (pdb, \"EPSG\", code)`.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on malformed metadata or SQL errors.\n\n",
+     "page": "sig/PROJ_DB.md#val-loadepsg"
+    },
+    {
+     "kind": "val",
+     "name": "loadAllIntoRegistry",
+     "spec": "val loadAllIntoRegistry : t * Crs.registry -> Crs.registry",
+     "doc": "`loadAllIntoRegistry (pdb, reg)` loads all non-deprecated CRSs from `pdb` and registers them in `reg`.\n\n**Raises** `GisError.GisError` on exceeded limits or malformed metadata; `Sqlite.SqliteError` on SQL errors.\n\n",
+     "page": "sig/PROJ_DB.md#val-loadallintoregistry"
+    },
+    {
+     "kind": "val",
+     "name": "loadAllWithOptions",
+     "spec": "val loadAllWithOptions : {\n  includeDeprecated : bool,\n  authorities : string list option\n} -> t * Crs.registry -> Crs.registry",
+     "doc": "`loadAllWithOptions opts (pdb, reg)` loads matching CRSs from `pdb` into `reg` under `opts`.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on exceeded limits, malformed metadata, or SQL errors.\n\n",
+     "page": "sig/PROJ_DB.md#val-loadallwithoptions"
+    },
+    {
+     "kind": "val",
+     "name": "listAuthorities",
+     "spec": "val listAuthorities : t -> authority_summary list",
+     "doc": "`listAuthorities pdb` returns distinct authority names and CRS counts from `pdb`.\n\n",
+     "page": "sig/PROJ_DB.md#val-listauthorities"
+    },
+    {
+     "kind": "val",
+     "name": "searchByName",
+     "spec": "val searchByName : t * string -> crs_record list",
+     "doc": "`searchByName (pdb, substring)` performs a case-insensitive substring search over CRS names in `pdb`.\n\n",
+     "page": "sig/PROJ_DB.md#val-searchbyname"
+    },
+    {
+     "kind": "val",
+     "name": "listCrs",
+     "spec": "val listCrs : t * {\n  authority : string option,\n  includeDeprecated : bool,\n  limit : int option\n} -> crs_record list",
+     "doc": "`listCrs (pdb, opts)` lists CRS catalog summaries filtered by authority and deprecation flag.\n\n",
+     "page": "sig/PROJ_DB.md#val-listcrs"
+    }
+   ]
+  },
+  "SPATIA_LITE": {
+   "doc": "SpatiaLite binary geometry BLOB codec and `idx_*` `SqliteRtree` spatial\nquery interop built over `lib/sqlite` and `lib/gis`.\n\n**See also** `GEO_PACKAGE`, `WKB`, `GEO_GEOM`\n\n",
+   "page": "sig/SPATIA_LITE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "An open SpatiaLite-compatible SQLite connection handle.\n\n",
+     "page": "sig/SPATIA_LITE.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "decoded_blob",
+     "spec": "type decoded_blob = {\n  srid : int,\n  mbr : GeoGeom.bbox,\n  compressed : bool,\n  geom : GeoGeom.t\n}",
+     "doc": "Decoded SpatiaLite binary geometry BLOB with header MBR and SRID metadata.\n\n",
+     "page": "sig/SPATIA_LITE.md#type-decoded_blob"
+    },
+    {
+     "kind": "type",
+     "name": "geometry_column",
+     "spec": "type geometry_column = {\n  tableName : string,\n  columnName : string,\n  geometryType : int,\n  coordDim : GeoGeom.dim,\n  srid : int,\n  spatialIndexEnabled : int\n}",
+     "doc": "Entry from the SpatiaLite `geometry_columns` metadata table.\n\n",
+     "page": "sig/SPATIA_LITE.md#type-geometry_column"
+    },
+    {
+     "kind": "type",
+     "name": "row",
+     "spec": "type row = {\n  pkid : Int64.int,\n  geometry : GeoGeom.t option,\n  properties : (string * SqliteValue.value) list\n}",
+     "doc": "Feature row decoded from a SpatiaLite spatial table.\n\n",
+     "page": "sig/SPATIA_LITE.md#type-row"
+    },
+    {
+     "kind": "val",
+     "name": "isSpatiaLiteBlob",
+     "spec": "val isSpatiaLiteBlob : Word8Vector.vector -> bool",
+     "doc": "`isSpatiaLiteBlob bytes` returns `true` iff `bytes` carries SpatiaLite's `0x00`/`0x7C`/`0xFE` framing.\n\n**Example** `SpatiaLite.isSpatiaLiteBlob (SpatiaLite.encodeBlob Binary.LittleEndian (GeoGeom.point (GeoGeom.xy (1.0, 2.0))))`\n\n",
+     "page": "sig/SPATIA_LITE.md#val-isspatialiteblob"
+    },
+    {
+     "kind": "val",
+     "name": "isCompressedBlob",
+     "spec": "val isCompressedBlob : Word8Vector.vector -> bool",
+     "doc": "`isCompressedBlob bytes` returns `true` if `bytes` has a SpatiaLite header whose geometry type has the compressed flag set.\n\n**Example** `not (SpatiaLite.isCompressedBlob (SpatiaLite.encodeBlob Binary.LittleEndian (GeoGeom.point (GeoGeom.xy (1.0, 2.0)))))`\n\n",
+     "page": "sig/SPATIA_LITE.md#val-iscompressedblob"
+    },
+    {
+     "kind": "val",
+     "name": "decodeBlob",
+     "spec": "val decodeBlob : Word8Vector.vector -> GeoGeom.t",
+     "doc": "`decodeBlob bytes` decodes an uncompressed SpatiaLite binary geometry BLOB using `GisLimits.defaults`.\n\n**Raises** `GisError.GisError` on malformed framing, compressed blobs, truncation, or exceeded limits.\n\n**Example** `GeoGeom.geomTypeName (SpatiaLite.decodeBlob (SpatiaLite.encodeBlob Binary.LittleEndian (GeoGeom.point (GeoGeom.xy (3.0, 4.0))))) = \"Point\"`\n\n",
+     "page": "sig/SPATIA_LITE.md#val-decodeblob"
+    },
+    {
+     "kind": "val",
+     "name": "decodeBlobWith",
+     "spec": "val decodeBlobWith : GisLimits.limits -> Word8Vector.vector -> decoded_blob",
+     "doc": "`decodeBlobWith lim bytes` decodes a SpatiaLite binary geometry BLOB under explicit resource limits `lim`.\n\n**Raises** `GisError.GisError` on malformed framing, compressed blobs, truncation, or exceeded limits.\n\n",
+     "page": "sig/SPATIA_LITE.md#val-decodeblobwith"
+    },
+    {
+     "kind": "val",
+     "name": "encodeBlob",
+     "spec": "val encodeBlob : Binary.order -> GeoGeom.t -> Word8Vector.vector",
+     "doc": "`encodeBlob order g` encodes `g` as an uncompressed SpatiaLite binary geometry BLOB in byte order `order`.\n\n**Example** `Word8Vector.sub (SpatiaLite.encodeBlob Binary.LittleEndian (GeoGeom.point (GeoGeom.xy (1.0, 2.0))), 0) = 0wx00`\n\n",
+     "page": "sig/SPATIA_LITE.md#val-encodeblob"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : string -> t",
+     "doc": "`openFile path` opens an existing SpatiaLite SQLite database at `path` for reading and writing.\n\n**Raises** `Sqlite.SqliteError` on open errors.\n\n",
+     "page": "sig/SPATIA_LITE.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "openFileReadOnly",
+     "spec": "val openFileReadOnly : string -> t",
+     "doc": "`openFileReadOnly path` opens an existing SpatiaLite SQLite database at `path` in read-only mode.\n\n**Raises** `Sqlite.SqliteError` on open errors.\n\n",
+     "page": "sig/SPATIA_LITE.md#val-openfilereadonly"
+    },
+    {
+     "kind": "val",
+     "name": "openWithLimits",
+     "spec": "val openWithLimits : GisLimits.limits -> {path : string, readOnly : bool} -> t",
+     "doc": "`openWithLimits lim {path, readOnly}` opens an existing SpatiaLite database under explicit `lim`.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on invalid limits or open errors.\n\n",
+     "page": "sig/SPATIA_LITE.md#val-openwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "openMemory",
+     "spec": "val openMemory : unit -> t",
+     "doc": "`openMemory ()` creates an in-memory SpatiaLite-compatible database with `spatial_ref_sys` and `geometry_columns`.\n\n**Example** `let val s = SpatiaLite.openMemory () val cols = SpatiaLite.listGeometryColumns s in SpatiaLite.close s; null cols end`\n\n",
+     "page": "sig/SPATIA_LITE.md#val-openmemory"
+    },
+    {
+     "kind": "val",
+     "name": "fromDb",
+     "spec": "val fromDb : Sqlite.db -> t",
+     "doc": "`fromDb conn` wraps an existing `Sqlite.db` handle as a SpatiaLite handle.\n\n",
+     "page": "sig/SPATIA_LITE.md#val-fromdb"
+    },
+    {
+     "kind": "val",
+     "name": "fromDbWithLimits",
+     "spec": "val fromDbWithLimits : GisLimits.limits -> Sqlite.db -> t",
+     "doc": "`fromDbWithLimits lim conn` wraps `conn` as a SpatiaLite handle under explicit `lim`.\n\n**Raises** `GisError.GisError` on invalid limits.\n\n",
+     "page": "sig/SPATIA_LITE.md#val-fromdbwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "db",
+     "spec": "val db : t -> Sqlite.db",
+     "doc": "`db sp` returns the underlying `Sqlite.db` handle.\n\n",
+     "page": "sig/SPATIA_LITE.md#val-db"
+    },
+    {
+     "kind": "val",
+     "name": "limits",
+     "spec": "val limits : t -> GisLimits.limits",
+     "doc": "`limits sp` returns the `GisLimits.limits` configured on `sp`.\n\n",
+     "page": "sig/SPATIA_LITE.md#val-limits"
+    },
+    {
+     "kind": "val",
+     "name": "close",
+     "spec": "val close : t -> unit",
+     "doc": "`close sp` closes the underlying SQLite connection if owned by this handle.\n\n",
+     "page": "sig/SPATIA_LITE.md#val-close"
+    },
+    {
+     "kind": "val",
+     "name": "withFile",
+     "spec": "val withFile : string -> (t -> 'a) -> 'a",
+     "doc": "`withFile path f` opens `path`, runs `f sp`, and closes `sp` on exit.\n\n",
+     "page": "sig/SPATIA_LITE.md#val-withfile"
+    },
+    {
+     "kind": "val",
+     "name": "initMetadata",
+     "spec": "val initMetadata : t -> unit",
+     "doc": "`initMetadata sp` ensures `spatial_ref_sys` and `geometry_columns` metadata tables exist on `sp`.\n\n",
+     "page": "sig/SPATIA_LITE.md#val-initmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "registerGeometryColumn",
+     "spec": "val registerGeometryColumn : t * {\n  tableName : string,\n  columnName : string,\n  geometryType : int,\n  coordDim : GeoGeom.dim,\n  srid : int,\n  createRtree : bool\n} -> unit",
+     "doc": "`registerGeometryColumn (sp, spec)` registers a geometry column and optionally creates its `idx_*` R-tree table.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on invalid identifiers or SQL errors.\n\n",
+     "page": "sig/SPATIA_LITE.md#val-registergeometrycolumn"
+    },
+    {
+     "kind": "val",
+     "name": "listGeometryColumns",
+     "spec": "val listGeometryColumns : t -> geometry_column list",
+     "doc": "`listGeometryColumns sp` returns all registered geometry columns from `geometry_columns`.\n\n",
+     "page": "sig/SPATIA_LITE.md#val-listgeometrycolumns"
+    },
+    {
+     "kind": "val",
+     "name": "hasSpatialIndex",
+     "spec": "val hasSpatialIndex : t * string * string -> bool",
+     "doc": "`hasSpatialIndex (sp, tableName, geomColumn)` returns `true` iff `idx_<table>_<geom>` exists.\n\n",
+     "page": "sig/SPATIA_LITE.md#val-hasspatialindex"
+    },
+    {
+     "kind": "val",
+     "name": "rebuildSpatialIndex",
+     "spec": "val rebuildSpatialIndex : t * {\n  tableName : string,\n  pkColumn : string,\n  geomColumn : string\n} -> unit",
+     "doc": "`rebuildSpatialIndex (sp, spec)` creates/repopulates the `idx_<table>_<geom>` `SqliteRtree` from table rows.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on invalid blobs or SQL errors.\n\n",
+     "page": "sig/SPATIA_LITE.md#val-rebuildspatialindex"
+    },
+    {
+     "kind": "val",
+     "name": "queryBbox",
+     "spec": "val queryBbox : t * {\n  tableName : string,\n  pkColumn : string,\n  geomColumn : string,\n  bbox : GeoGeom.bbox\n} -> row list",
+     "doc": "`queryBbox (sp, spec)` queries rows intersecting `bbox`, accelerating via `idx_<table>_<geom>` when present.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on invalid blobs, limits, or SQL errors.\n\n",
+     "page": "sig/SPATIA_LITE.md#val-querybbox"
+    },
+    {
+     "kind": "val",
+     "name": "queryAll",
+     "spec": "val queryAll : t * {\n  tableName : string,\n  pkColumn : string,\n  geomColumn : string\n} -> row list",
+     "doc": "`queryAll (sp, spec)` reads and decodes all rows from `tableName`.\n\n**Raises** `GisError.GisError` or `Sqlite.SqliteError` on invalid blobs, limits, or SQL errors.\n\n",
+     "page": "sig/SPATIA_LITE.md#val-queryall"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "GeoPackage": "GEO_PACKAGE",
+  "MbTiles": "MB_TILES",
+  "ProjDb": "PROJ_DB",
+  "SpatiaLite": "SPATIA_LITE"
+ }
+}

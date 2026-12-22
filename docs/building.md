@@ -1,16 +1,19 @@
 # Building Rune
 
 Rune consists of the compiler `rune` (written in portable Standard ML) and the
-virtual machine `runevm` (C17, and C99 with a switch). The compiler builds unchanged with **MLton**,
-**SML/NJ** 110.99.9 (for 64 and for 32 bits), **SML/NJ** 2026.2, **Poly/ML** and **MLKit**; all these
-builds produce byte-identical bytecode (`cross/*`, a suite of `make
-check-hosts`, verifies this).
+virtual machine `runevm` (C17, and C99 with a switch). The compiler builds unchanged with **MLton**
+and **Poly/ML**, as it must (the owner's rule, 2026-12-20), and, while they work, with **SML/NJ**
+110.99.9 (for 64 and for 32 bits), **SML/NJ** 2026.2 and **MLKit**, which are no longer required:
+a build of theirs that breaks is dropped, not worked around. All these builds produce byte-identical
+bytecode (`cross/*`, a suite of `make check-hosts`, verifies this). Nothing but the compiler and the
+libraries it needs has to build with a compiler other than Rune (*Portability rules for compiler
+sources*).
 
 The compiler Rune ships is the one it compiled itself: **`bin/rune`** is
 `bin/rune.rbc` running on `runevm`. The host builds `bin/rune-mlton`,
 `bin/rune-smlnj-legacy`, `bin/rune-smlnj32`, `bin/rune-smlnj-dev`, `bin/rune-polyml` and `bin/rune-mlkit` have two jobs — to
 bootstrap that one, and to check it: they are the hosts' suites (`make
-check-hosts`), which run each night and at a campaign's close, never in
+check-hosts`), which run each night, and MLton's and Poly/ML's at a campaign's close, never in
 `make check` ([testing.md](testing.md), *Hosts*). Everything that runs,
 tests or measures the compiler goes through `bin/rune`, and building and
 testing it needs no host but the Rune release that stage 0 starts from.
@@ -925,17 +928,24 @@ module-system acceptance test of the bootstrap.
 
 ## Portability rules for compiler sources
 
-The SML systems differ in ways that matter; the code base follows these
-rules so that one source tree builds everywhere and emits identical output:
+The SML systems differ in ways that matter; the compiler's sources, and
+those of the libraries it needs (`collections`, `unicode`, `digest`,
+`binary` and `lib/compiler`), follow these rules so that one source tree
+builds with Rune, MLton and Poly/ML and emits identical output. SML/NJ and
+MLKit build it too while their builds work, but are no longer required
+(the owner's rule, 2026-12-20), and nothing else has to build with a
+compiler other than Rune:
 
 1. Only the part of the SML Basis Library (2004 revision) that Rune's own
    basis provides is used—no SML/NJ library, no compiler-specific structures
    outside `src/main/`.
 2. Every file contains only top-level `structure`, `signature` and `functor`
-   declarations (required by SML/NJ's CM).
-3. Never depend on the width of `Int`: it is 31-bit on the 32-bit SML/NJ,
-   63-bit on the 64-bit one and on MLKit, 32-bit on MLton and arbitrary on
-   Poly/ML. Source literals are kept as
+   declarations (required by SML/NJ's CM: kept while the SML/NJ builds
+   are, no longer a requirement).
+3. Never depend on `Int` being wider than 31 bits: 32-bit Rune will move
+   to a 31-bit `int` (the owner, 2026-12-20), and `Int` is 32-bit on MLton,
+   arbitrary on Poly/ML, 63-bit on 64-bit Rune and on MLKit, and 31-bit on
+   the 32-bit SML/NJ. Source literals are kept as
    `IntInf.int`; bytecode immediates are limited to ±2^30; 64-bit values are
    serialized from `IntInf` with `quot`/`rem` (with explicit `IntInf`
    operations, see rule 6).

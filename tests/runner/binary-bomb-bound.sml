@@ -18,7 +18,7 @@
         integer-overflow reserve and giant pushString/pushSubstring bombs
         rejected atomically with CharBuf.CapacityExceeded.
      6. graph-deep-chain-bombs: 50,000-node linear chain and 50,000-node cycle
-        in Graph.sccInt and Graph.topoSortInt run strictly iteratively without
+        in DigraphOrder.sccInt and DigraphOrder.topoSortInt run strictly iteratively without
         stack overflow or OOM under 16 MiB fixed heap. *)
 structure BinaryBombBound =
 struct
@@ -215,17 +215,17 @@ struct
     let
       val n = 50000
       fun chainNext i = if i + 1 < n then [i + 1] else []
-      val (numComp, compOf) = Graph.sccInt (n, chainNext)
+      val (numComp, compOf) = DigraphOrder.sccInt (n, chainNext)
       val topoOk =
-        case Graph.topoSortInt (n, chainNext) of
-          Graph.TopoOrder ord => length ord = n andalso hd ord = 0
-        | Graph.TopoCycle _ => false
+        case DigraphOrder.topoSortInt (n, chainNext) of
+          DigraphOrder.TopoOrder ord => length ord = n andalso hd ord = 0
+        | DigraphOrder.TopoCycle _ => false
       fun cycleNext i = [(i + 1) mod n]
-      val (cycNum, cycComp) = Graph.sccInt (n, cycleNext)
+      val (cycNum, cycComp) = DigraphOrder.sccInt (n, cycleNext)
       val cycOk =
         cycNum = 1 andalso Array.length cycComp = n
         andalso Array.sub (cycComp, 0) = 0 andalso Array.sub (cycComp, n - 1) = 0
-        andalso (case Graph.topoSortInt (n, cycleNext) of Graph.TopoCycle c => length c = n | Graph.TopoOrder _ => false)
+        andalso (case DigraphOrder.topoSortInt (n, cycleNext) of DigraphOrder.TopoCycle c => length c = n | DigraphOrder.TopoOrder _ => false)
     in
       numComp = n andalso Array.length compOf = n andalso topoOk andalso cycOk
     end

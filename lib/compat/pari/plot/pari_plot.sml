@@ -1307,6 +1307,7 @@ struct
                 emitNode (depth + 1, child)
               else ()
           | Draw.Blend (_, child) => emitNode (depth + 1, child)
+          | Draw.DropShadow {child, ...} => emitNode (depth + 1, child)
       val () = emitNode (0, #root sc)
       val () = CharBuf.pushString (buf, "grestore\nshowpage\n%%EOF\n")
     in
@@ -1550,25 +1551,19 @@ struct
       val sameTicks = hasFlag (flags, flagSameTicks)
       val baseTheme = PlotTheme.classic
       val theme : PlotTheme.t = {
-        name = #name baseTheme,
+        base = #base baseTheme,
         widthPt = Real.fromInt (#width sz),
         heightPt = Real.fromInt (#height sz),
-        background = #background baseTheme,
         panelBackground = #panelBackground baseTheme,
-        foreground = #foreground baseTheme,
         gridColor = #gridColor baseTheme,
         minorGridColor = #minorGridColor baseTheme,
         showMajorGrid = if noFrame then false else #showMajorGrid baseTheme,
         showMinorGrid = if noFrame then false else #showMinorGrid baseTheme,
         showTopRightSpines = not noFrame,
-        typeface = #typeface baseTheme,
-        titleSizePt = #titleSizePt baseTheme,
         axisLabelSizePt = #axisLabelSizePt baseTheme,
         tickLabelSizePt = #tickLabelSizePt baseTheme,
         legendSizePt = #legendSizePt baseTheme,
-        lineWidthPt = #lineWidthPt baseTheme,
-        palette = #palette baseTheme,
-        colormap = #colormap baseTheme
+        lineWidthPt = #lineWidthPt baseTheme
       }
       val p1 = Plot.withTheme theme basePlot
       val p2 = Plot.withSizePt (Real.fromInt (#width sz), Real.fromInt (#height sz)) p1

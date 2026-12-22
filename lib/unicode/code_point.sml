@@ -167,4 +167,42 @@ struct
     end
 
   fun isWhiteSpace c = within (D.whiteSpace ()) c
+
+  fun categoryRanges () =
+    let
+      val v = D.category ()
+      val cats = categories ()
+      fun go (i, acc) =
+        if i + 2 >= Vector.length v then List.rev acc
+        else
+          go (i + 3,
+              (Vector.sub (v, i), Vector.sub (v, i + 1), Vector.sub (cats, Vector.sub (v, i + 2))) :: acc)
+    in
+      go (0, [])
+    end
+
+  fun unpackRuns (v : int vector) =
+    let
+      fun go (i, acc) =
+        if i + 3 >= Vector.length v then List.rev acc
+        else
+          go (i + 4,
+              (Vector.sub (v, i), Vector.sub (v, i + 1), Vector.sub (v, i + 2), Vector.sub (v, i + 3)) :: acc)
+    in
+      go (0, [])
+    end
+
+  fun upperRuns () = unpackRuns (D.upper ())
+  fun lowerRuns () = unpackRuns (D.lower ())
+  fun titleRuns () = unpackRuns (D.title ())
+
+  fun whiteSpaceRanges () =
+    let
+      val v = D.whiteSpace ()
+      fun go (i, acc) =
+        if i + 1 >= Vector.length v then List.rev acc
+        else go (i + 2, (Vector.sub (v, i), Vector.sub (v, i + 1)) :: acc)
+    in
+      go (0, [])
+    end
 end

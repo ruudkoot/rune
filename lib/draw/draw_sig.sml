@@ -95,6 +95,13 @@ sig
     | Mask of {mode : mask_mode, mask : node, child : node} (* Child node modulated by rendered `mask` subtree under `mode`. *)
     | Opacity of real * node (* Isolated group opacity multiplier in `[0.0, 1.0]` applied to `child`. *)
     | Blend of blend_mode * node (* Isolated group composited onto backdrop with `blend_mode`. *)
+    | DropShadow of {
+        dxPt : real,
+        dyPt : real,
+        blurRadiusPt : real,
+        color : Color.t,
+        child : node
+      } (* Gaussian drop shadow rendered behind `child` offset by `(dxPt, dyPt)` with `blurRadiusPt`. *)
 
   (* Root 2D vector drawing canvas with point dimensions and optional background fill. *)
   type scene = {
@@ -144,4 +151,11 @@ sig
 
      Example: `List.length (sortGradientStops [{offset = 1.5, color = Color.white}, {offset = 0.0 / 0.0, color = Color.transparent}, {offset = ~0.2, color = Color.black}]) = 2` *)
   val sortGradientStops : gradient_stop list -> (real * Color.t) list
+
+  (* `labelHalo {haloColor, haloWidthPt, node}` wraps `node` with a soft background outline halo for legibility over edges.
+
+     Extracts geometry and glyph outlines from `node` and strokes a `2.0 * haloWidthPt` rounded halo in `haloColor` behind `node`.
+
+     Example: `case labelHalo {haloColor = Color.white, haloWidthPt = 1.5, node = Fill {contours = DrawPath.rect {minX = 0.0, minY = 0.0, maxX = 4.0, maxY = 4.0}, rule = NonZero, paint = Solid Color.black}} of Group _ => true | _ => false` *)
+  val labelHalo : {haloColor : Color.t, haloWidthPt : real, node : node} -> node
 end

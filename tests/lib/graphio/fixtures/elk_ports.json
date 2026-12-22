@@ -1,0 +1,43 @@
+{
+  "id": "root",
+  "layoutOptions": {
+    "elk.algorithm": "layered",
+    "elk.direction": "RIGHT"
+  },
+  "children": [
+    {
+      "id": "a",
+      "x": 12,
+      "y": 16,
+      "width": 50,
+      "height": 30,
+      "labels": [{"text": "Alpha"}],
+      "ports": [{"id": "a.out", "x": 50, "y": 15}]
+    },
+    {
+      "id": "b",
+      "x": 110,
+      "y": 16,
+      "width": 50,
+      "height": 30,
+      "labels": [{"text": "Beta"}],
+      "ports": [{"id": "b.in", "x": 0, "y": 15}]
+    }
+  ],
+  "edges": [
+    {
+      "id": "e0",
+      "sources": ["a.out"],
+      "targets": ["b.in"],
+      "sections": [
+        {
+          "id": "s0",
+          "startPoint": {"x": 62, "y": 31},
+          "bendPoints": [{"x": 86, "y": 31}],
+          "endPoint": {"x": 110, "y": 31}
+        }
+      ],
+      "junctionPoints": [{"x": 86, "y": 31}]
+    }
+  ]
+}

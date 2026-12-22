@@ -1487,7 +1487,7 @@
      "kind": "val",
      "name": "hasCycles",
      "spec": "val hasCycles : document -> bool",
-     "doc": "`hasCycles doc` is `true` iff alias references in `doc` form a cycle\n(detected via `lib/collections`'s `Graph`).\n\n",
+     "doc": "`hasCycles doc` is `true` iff alias references in `doc` form a cycle\n(detected via `lib/collections`'s `DigraphOrder`).\n\n",
      "page": "sig/YAML_NODE.md#val-hascycles"
     }
    ]

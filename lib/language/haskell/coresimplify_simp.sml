@@ -186,7 +186,28 @@ struct
   (* the strongly connected groups of nodes, by Tarjan: each group after
      every group it reaches *)
   fun sccs (nodes : string list, edges : string -> string list) : string list list =
-    Graph.sccs String.compare (nodes, edges)
+    if null nodes then []
+    else
+      let
+        val (uniqRev, pos) =
+          List.foldl (fn (k, (acc, m)) =>
+                        if StringMap.member (m, k) then (acc, m)
+                        else (k :: acc, StringMap.insert (m, k, StringMap.size m)))
+                     ([], StringMap.empty) nodes
+        val vec = Vector.fromList (List.rev uniqRev)
+        val n = Vector.length vec
+        val (numComp, compOf) =
+          DigraphOrder.sccInt (n, fn i => List.mapPartial (fn w => StringMap.find (pos, w)) (edges (Vector.sub (vec, i))))
+        val buckets = Array.array (numComp, [])
+        fun fill i =
+          if i < 0 then ()
+          else
+            let val c = Array.sub (compOf, i)
+            in Array.update (buckets, c, Vector.sub (vec, i) :: Array.sub (buckets, c)); fill (i - 1) end
+        val () = fill (n - 1)
+      in
+        List.tabulate (numComp, fn c => Array.sub (buckets, c))
+      end
 
   (* the round's tables of p: its globals, with a loop breaker wherever a
      group of values of the top level reach each other, a dictionary

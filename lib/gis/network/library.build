@@ -1,0 +1,18 @@
+(* Pure Standard ML '97 geospatial network routing, isochrones, and HMM
+   GPS map-matching over `lib/graph` (docs/plans/lib/gis.md, M16).
+   Rune-only (AGENTS.md). *)
+requires gis gis/io graph collections geom2d end
+exports (signature GEO_NETWORK, structure GeoNetwork,
+         signature GEO_ROUTE, structure GeoRoute,
+         signature GEO_ISOCHRONE, structure GeoIsochrone,
+         signature GEO_MAP_MATCH, structure GeoMapMatch)
+annotate "demand" in
+  geo_network_sig.sml
+  geo_network.sml
+  geo_route_sig.sml
+  geo_route.sml
+  geo_isochrone_sig.sml
+  geo_isochrone.sml
+  geo_map_match_sig.sml
+  geo_map_match.sml
+end

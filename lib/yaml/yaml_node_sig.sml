@@ -124,6 +124,6 @@ sig
   val anchorsOf : document -> (string * node) list
 
   (* `hasCycles doc` is `true` iff alias references in `doc` form a cycle
-     (detected via `lib/collections`'s `Graph`). *)
+     (detected via `lib/collections`'s `DigraphOrder`). *)
   val hasCycles : document -> bool
 end

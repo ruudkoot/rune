@@ -307,7 +307,7 @@ struct
 
   fun excerpt (file : string, line : int) : string =
     case sourceLine (file, line) of
-      SOME l => ReplFront.paint "diag.gutter" (StringCvt.padLeft #" " 5 (Int.toString line) ^ " |") ^ " "
+      SOME l => RuneReplFront.paint "diag.gutter" (StringCvt.padLeft #" " 5 (Int.toString line) ^ " |") ^ " "
                 ^ ReplHighlight.paint (!ReplSession.env, l, ReplHighlight.code) ^ "\n"
     | NONE => ""
 
@@ -321,12 +321,12 @@ struct
             | 5 => "a raise of " ^ General.exnMessage (RuneRuntime.debugExn ()) ^ ", which nothing of the program's handles"
             | e => eventName e
         in
-          ReplFront.paint "repl.ui" ("stopped at " ^ what ^ ": in " ^ whereOf fr) ^ "\n" ^ excerpt (file, line)
+          RuneReplFront.paint "repl.ui" ("stopped at " ^ what ^ ": in " ^ whereOf fr) ^ "\n" ^ excerpt (file, line)
         end
     | _ => ""
 
   fun terminal (event : int) : unit =
-    (ReplFront.freshLine ();
+    (RuneReplFront.freshLine ();
      print (describe ());
      ReplLoop.nested ("debug> ", fn () => isSome (!resume)))
 

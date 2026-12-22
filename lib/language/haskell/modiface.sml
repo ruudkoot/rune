@@ -187,7 +187,7 @@ struct
       fun local_ k = M.find (owner, k)
       fun edges (i : item) = List.mapPartial local_ (#mentions i)
       (* Tarjan's algorithm over the items, a group complete once its root is *)
-      val ordered = Graph.sccs String.compare (List.map #key its, fn k => edges (valOf (M.find (byKey, k))))
+      val ordered = DigraphOrder.sccs String.compare (List.map #key its, fn k => edges (valOf (M.find (byKey, k))))
       val fps : string M.map ref = ref M.empty
       fun groupFp members =
         let

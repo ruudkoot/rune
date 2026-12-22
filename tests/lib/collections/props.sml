@@ -310,7 +310,7 @@ struct
               bfs [src]
             end
 
-          val (numComp, compOf) = Graph.sccInt (n, neighbors)
+          val (numComp, compOf) = DigraphOrder.sccInt (n, neighbors)
           val sccOk =
             List.all (fn u =>
               let
@@ -330,13 +330,13 @@ struct
           val nodesAsc = List.tabulate (n, fn i => i)
           val nodesDesc = List.rev nodesAsc
           val sccsPermOk =
-            Graph.sccs Int.compare (nodesAsc, neighbors)
-            = Graph.sccs Int.compare (nodesDesc, fn u => List.rev (neighbors u))
+            DigraphOrder.sccs Int.compare (nodesAsc, neighbors)
+            = DigraphOrder.sccs Int.compare (nodesDesc, fn u => List.rev (neighbors u))
 
           (* topoSortInt: valid TopoOrder or valid simple directed TopoCycle *)
           val topoOk =
-            case Graph.topoSortInt (n, neighbors) of
-              Graph.TopoOrder ord =>
+            case DigraphOrder.topoSortInt (n, neighbors) of
+              DigraphOrder.TopoOrder ord =>
                 let
                   val pos = Array.array (n, ~1)
                   fun fill ([], _) = ()
@@ -347,7 +347,7 @@ struct
                   andalso List.all (fn u => Array.sub (pos, u) >= 0) nodesAsc
                   andalso List.all (fn (u, v) => Array.sub (pos, u) < Array.sub (pos, v)) edges
                 end
-            | Graph.TopoCycle cyc =>
+            | DigraphOrder.TopoCycle cyc =>
                 let
                   val k = List.length cyc
                   val vCyc = Vector.fromList cyc

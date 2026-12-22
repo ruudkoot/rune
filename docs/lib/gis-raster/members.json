@@ -1,0 +1,1231 @@
+{
+ "signatures": {
+  "ASCII_GRID": {
+   "doc": "ESRI ASCII Grid (.asc), ESRI World files (.tfw/.pgw/.jgw/.wld), and NASA\nSRTM .hgt digital elevation tile readers and writers for `lib/gis/raster`.\n\n**See also** `GEO_RASTER`, `GEO_TIFF`\n\n",
+   "page": "sig/ASCII_GRID.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "srtm1Size",
+     "spec": "val srtm1Size : int",
+     "doc": "Standard grid side length for 1-arcsecond NASA SRTM tiles (`3601`).\n\n**Example** `srtm1Size = 3601`\n\n",
+     "page": "sig/ASCII_GRID.md#val-srtm1size"
+    },
+    {
+     "kind": "val",
+     "name": "srtm3Size",
+     "spec": "val srtm3Size : int",
+     "doc": "Standard grid side length for 3-arcsecond NASA SRTM tiles (`1201`).\n\n**Example** `srtm3Size = 1201`\n\n",
+     "page": "sig/ASCII_GRID.md#val-srtm3size"
+    },
+    {
+     "kind": "val",
+     "name": "srtmVoidValue",
+     "spec": "val srtmVoidValue : real",
+     "doc": "Standard void elevation sentinel (`~32768.0`) in NASA SRTM `.hgt` files.\n\n**Example** `Real.== (srtmVoidValue, ~32768.0)`\n\n",
+     "page": "sig/ASCII_GRID.md#val-srtmvoidvalue"
+    },
+    {
+     "kind": "val",
+     "name": "readAsc",
+     "spec": "val readAsc : string -> GeoRaster.t",
+     "doc": "`readAsc text` parses an ESRI ASCII Grid string using `GeoRaster.defaultLimits`.\n\nSupports both `CELLSIZE` and `DX`/`DY`, `XLLCORNER`/`XLLCENTER`, `YLLCORNER`/`YLLCENTER`, and `NODATA_VALUE`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded` on malformed or oversized input.\n\n**Example** `let val asc = \"NCOLS 2\\nNROWS 2\\nXLLCORNER 10.0\\nYLLCORNER 20.0\\nCELLSIZE 5.0\\nNODATA_VALUE -9999\\n1 2\\n3 -9999\\n\" val r = readAsc asc in GeoRaster.width r = 2 andalso GeoRaster.height r = 2 andalso Real.== (GeoRaster.getSample (r, 0, 1, 0), 2.0) andalso GeoRaster.isNoData (r, 0, 1, 1) end`\n\n",
+     "page": "sig/ASCII_GRID.md#val-readasc"
+    },
+    {
+     "kind": "val",
+     "name": "readAscWithLimits",
+     "spec": "val readAscWithLimits : GeoRaster.limits -> string -> GeoRaster.t",
+     "doc": "`readAscWithLimits lim text` parses an ESRI ASCII Grid string under pre-allocation limits `lim`.\n\n**Raises** `GisError.GisError` with `LimitExceeded` or `FormatError` when limits or syntax fail.\n\n",
+     "page": "sig/ASCII_GRID.md#val-readascwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "readAscFile",
+     "spec": "val readAscFile : string -> GeoRaster.t",
+     "doc": "`readAscFile path` reads and parses an ESRI ASCII Grid `.asc` file using `GeoRaster.defaultLimits`.\n\n",
+     "page": "sig/ASCII_GRID.md#val-readascfile"
+    },
+    {
+     "kind": "val",
+     "name": "readAscFileWithLimits",
+     "spec": "val readAscFileWithLimits : GeoRaster.limits -> string -> GeoRaster.t",
+     "doc": "`readAscFileWithLimits lim path` reads and parses an ESRI ASCII Grid `.asc` file under `lim`.\n\n",
+     "page": "sig/ASCII_GRID.md#val-readascfilewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "writeAsc",
+     "spec": "val writeAsc : GeoRaster.t -> string",
+     "doc": "`writeAsc raster` formats band 0 of `raster` as an ESRI ASCII Grid string.\n\n**Raises** `GisError.GisError` with `FormatError` if `raster` is rotated.\n\n",
+     "page": "sig/ASCII_GRID.md#val-writeasc"
+    },
+    {
+     "kind": "val",
+     "name": "writeAscWith",
+     "spec": "val writeAscWith : {band : int, useCenter : bool, precision : int} -> GeoRaster.t -> string",
+     "doc": "`writeAscWith opts raster` formats `band` of `raster` as `.asc` with configurable center/corner and precision.\n\n**Raises** `GisError.GisError` if `band` is out of range or `raster` is rotated.\n\n",
+     "page": "sig/ASCII_GRID.md#val-writeascwith"
+    },
+    {
+     "kind": "val",
+     "name": "writeAscFile",
+     "spec": "val writeAscFile : string * GeoRaster.t -> unit",
+     "doc": "`writeAscFile (path, raster)` writes band 0 of `raster` as an ESRI ASCII Grid file to `path`.\n\n",
+     "page": "sig/ASCII_GRID.md#val-writeascfile"
+    },
+    {
+     "kind": "val",
+     "name": "parseWorldFile",
+     "spec": "val parseWorldFile : string -> GeoRaster.geotransform",
+     "doc": "`parseWorldFile text` parses a 6-line ESRI World file into a corner-origin `GeoRaster.geotransform`.\n\nConverts the upper-left pixel-center world coordinates `(C, F)` to upper-left pixel-corner `(originX, originY)`.\n\n**Raises** `GisError.GisError` with `FormatError` if fewer/more than 6 finite values are present.\n\n**Example** `let val gt = parseWorldFile \"10.0\\n0.0\\n0.0\\n-10.0\\n105.0\\n195.0\\n\" in Real.== (#originX gt, 100.0) andalso Real.== (#originY gt, 200.0) end`\n\n",
+     "page": "sig/ASCII_GRID.md#val-parseworldfile"
+    },
+    {
+     "kind": "val",
+     "name": "formatWorldFile",
+     "spec": "val formatWorldFile : GeoRaster.geotransform -> string",
+     "doc": "`formatWorldFile gt` formats a `GeoRaster.geotransform` as a 6-line ESRI World file string.\n\nApplies the exact half-pixel offset from upper-left pixel corner to upper-left pixel center.\n\n**Example** `let val gt = GeoRaster.northUpGeotransform {originX = 100.0, originY = 200.0, pixelWidth = 10.0, pixelHeightAbs = 10.0} val gt2 = parseWorldFile (formatWorldFile gt) in Real.abs (#originX gt2 - 100.0) < 1.0e~12 andalso Real.abs (#originY gt2 - 200.0) < 1.0e~12 end`\n\n",
+     "page": "sig/ASCII_GRID.md#val-formatworldfile"
+    },
+    {
+     "kind": "val",
+     "name": "readWorldFile",
+     "spec": "val readWorldFile : string -> GeoRaster.geotransform",
+     "doc": "`readWorldFile path` reads and parses an ESRI World file from `path`.\n\n",
+     "page": "sig/ASCII_GRID.md#val-readworldfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeWorldFile",
+     "spec": "val writeWorldFile : string * GeoRaster.geotransform -> unit",
+     "doc": "`writeWorldFile (path, gt)` writes `gt` as an ESRI World file to `path`.\n\n",
+     "page": "sig/ASCII_GRID.md#val-writeworldfile"
+    },
+    {
+     "kind": "val",
+     "name": "worldFileExtension",
+     "spec": "val worldFileExtension : string -> string",
+     "doc": "`worldFileExtension imagePath` returns the standard World file extension (`\".tfw\"`, `\".pgw\"`, `\".jgw\"`, or `\".wld\"`).\n\n**Example** `worldFileExtension \"scene.tif\" = \".tfw\" andalso worldFileExtension \"map.png\" = \".pgw\"`\n\n",
+     "page": "sig/ASCII_GRID.md#val-worldfileextension"
+    },
+    {
+     "kind": "val",
+     "name": "companionWorldFile",
+     "spec": "val companionWorldFile : string -> string",
+     "doc": "`companionWorldFile imagePath` returns the sibling World file path corresponding to `imagePath`.\n\n**Example** `companionWorldFile \"/data/orthophoto.tif\" = \"/data/orthophoto.tfw\"`\n\n",
+     "page": "sig/ASCII_GRID.md#val-companionworldfile"
+    },
+    {
+     "kind": "val",
+     "name": "parseHgtTileName",
+     "spec": "val parseHgtTileName : string -> {latDeg : int, lonDeg : int} option",
+     "doc": "`parseHgtTileName path` extracts `(latDeg, lonDeg)` from an SRTM filename like `\"N37W122.hgt\"`.\n\n**Example** `parseHgtTileName \"/srtm/N37W122.hgt\" = SOME {latDeg = 37, lonDeg = ~122}`\n\n",
+     "page": "sig/ASCII_GRID.md#val-parsehgttilename"
+    },
+    {
+     "kind": "val",
+     "name": "readHgt",
+     "spec": "val readHgt : {\n  bytes : Word8Vector.vector,\n  swLatDeg : real,\n  swLonDeg : real\n} -> GeoRaster.t",
+     "doc": "`readHgt spec` decodes a standard 1-arcsec (`3601x3601`) or 3-arcsec (`1201x1201`) `.hgt` buffer.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded` on unexpected size or limits.\n\n",
+     "page": "sig/ASCII_GRID.md#val-readhgt"
+    },
+    {
+     "kind": "val",
+     "name": "readHgtWith",
+     "spec": "val readHgtWith : {\n  limits : GeoRaster.limits,\n  swLatDeg : real,\n  swLonDeg : real,\n  size : int option\n} -> Word8Vector.vector -> GeoRaster.t",
+     "doc": "`readHgtWith spec bytes` decodes a `.hgt` buffer with explicit limits and optional custom square `size`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded` if byte length or limits fail.\n\n",
+     "page": "sig/ASCII_GRID.md#val-readhgtwith"
+    },
+    {
+     "kind": "val",
+     "name": "readHgtFromSource",
+     "spec": "val readHgtFromSource : {\n  limits : GeoRaster.limits,\n  swLatDeg : real,\n  swLonDeg : real,\n  size : int option\n} -> ByteSource.source -> GeoRaster.t",
+     "doc": "`readHgtFromSource spec src` decodes a `.hgt` tile from random-access `ByteSource.source` `src`.\n\n",
+     "page": "sig/ASCII_GRID.md#val-readhgtfromsource"
+    },
+    {
+     "kind": "val",
+     "name": "readHgtFile",
+     "spec": "val readHgtFile : string -> GeoRaster.t",
+     "doc": "`readHgtFile path` reads an SRTM `.hgt` file, inferring SW corner coordinates from its filename.\n\n**Raises** `GisError.GisError` if filename coordinates cannot be parsed or tile bytes are invalid.\n\n",
+     "page": "sig/ASCII_GRID.md#val-readhgtfile"
+    },
+    {
+     "kind": "val",
+     "name": "readHgtFileAt",
+     "spec": "val readHgtFileAt : {\n  path : string,\n  swLatDeg : real,\n  swLonDeg : real\n} -> GeoRaster.t",
+     "doc": "`readHgtFileAt spec` reads an SRTM `.hgt` file at explicit SW corner coordinates `(swLatDeg, swLonDeg)`.\n\n",
+     "page": "sig/ASCII_GRID.md#val-readhgtfileat"
+    },
+    {
+     "kind": "val",
+     "name": "writeHgt",
+     "spec": "val writeHgt : GeoRaster.t -> Word8Vector.vector",
+     "doc": "`writeHgt raster` serializes band 0 of a square raster as big-endian `Int16` SRTM `.hgt` bytes.\n\nMaps `NoData` and non-finite samples to `~32768`.\n\n**Raises** `GisError.GisError` if `raster` is not square or has fewer than 2 cells per side.\n\n",
+     "page": "sig/ASCII_GRID.md#val-writehgt"
+    },
+    {
+     "kind": "val",
+     "name": "writeHgtFile",
+     "spec": "val writeHgtFile : string * GeoRaster.t -> unit",
+     "doc": "`writeHgtFile (path, raster)` writes band 0 of `raster` as an SRTM `.hgt` file to `path`.\n\n",
+     "page": "sig/ASCII_GRID.md#val-writehgtfile"
+    }
+   ]
+  },
+  "GEO_RASTER": {
+   "doc": "Multi-band georeferenced raster data model, affine geotransforms,\nNoData metadata, overview pyramids, and lossless `Image.t` bridges for\n`lib/gis/raster`.\n\n**See also** `GEO_TIFF`, `ASCII_GRID`, `TIFF`, `IMAGE`, `CRS`\n\n",
+   "page": "sig/GEO_RASTER.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "band_type",
+     "spec": "datatype band_type =\n    U8\n  | S8\n  | U16\n  | S16\n  | U32\n  | S32\n  | F32\n  | F64",
+     "doc": "Sample storage element type across 8/16/32-bit integers and 32/64-bit floats.\n\n",
+     "page": "sig/GEO_RASTER.md#type-band_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "band_data",
+     "spec": "datatype band_data = datatype Tiff.band_data",
+     "doc": "Typed single-band sample vector shared directly with `Tiff.band_data`.\n\n",
+     "page": "sig/GEO_RASTER.md#type-band_data"
+    },
+    {
+     "kind": "type",
+     "name": "geotransform",
+     "spec": "type geotransform = {\n  originX : real,\n  pixelWidth : real,\n  rotX : real,\n  originY : real,\n  rotY : real,\n  pixelHeight : real\n}",
+     "doc": "Six-parameter GDAL affine geotransform mapping pixel `(col, row)` to world `(x, y)`.\n\n",
+     "page": "sig/GEO_RASTER.md#type-geotransform"
+    },
+    {
+     "kind": "type",
+     "name": "band_meta",
+     "spec": "type band_meta = {\n  name : string option,\n  noData : real option,\n  scale : real,\n  offset : real,\n  unit : string option\n}",
+     "doc": "Per-band semantic metadata including NoData sentinel and linear calibration.\n\n",
+     "page": "sig/GEO_RASTER.md#type-band_meta"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxWidth : int,\n  maxHeight : int,\n  maxPixels : int,\n  maxBands : int,\n  maxTotalSamples : int,\n  maxInputBytes : int\n}",
+     "doc": "Pre-allocation resource bounds enforced before raster buffer allocation.\n\n",
+     "page": "sig/GEO_RASTER.md#type-limits"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable multi-band georeferenced raster grid with optional CRS and overviews.\n\n",
+     "page": "sig/GEO_RASTER.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default resource bounds (`65535x65535`, 16M pixels, 256 bands, 16M samples, 64 MiB input).\n\n**Example** `#maxBands defaultLimits = 256 andalso #maxPixels defaultLimits > 0`\n\n",
+     "page": "sig/GEO_RASTER.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "strictLimits",
+     "spec": "val strictLimits : limits",
+     "doc": "Strict resource bounds suitable for untrusted inputs inside a 16 MiB VM heap.\n\n**Example** `#maxPixels strictLimits < #maxPixels defaultLimits`\n\n",
+     "page": "sig/GEO_RASTER.md#val-strictlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromTiffLimits",
+     "spec": "val fromTiffLimits : Tiff.limits -> limits",
+     "doc": "`fromTiffLimits lim` derives raster limits bounded by `Tiff.limits`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-fromtifflimits"
+    },
+    {
+     "kind": "val",
+     "name": "toTiffLimits",
+     "spec": "val toTiffLimits : limits -> Tiff.limits",
+     "doc": "`toTiffLimits lim` converts raster limits into `Tiff.limits`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-totifflimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromGisLimits",
+     "spec": "val fromGisLimits : GisLimits.limits -> limits",
+     "doc": "`fromGisLimits lim` derives raster limits bounded by `GisLimits.limits`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-fromgislimits"
+    },
+    {
+     "kind": "val",
+     "name": "checkDimensions",
+     "spec": "val checkDimensions : limits * int * int * int -> unit",
+     "doc": "`checkDimensions (lim, w, h, bands)` validates positive dimensions and prevents overflow/OOM.\n\n**Raises** `GisError.GisError` with `LimitExceeded` or `InvalidGeometry` when invalid.\n\n",
+     "page": "sig/GEO_RASTER.md#val-checkdimensions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBandMeta",
+     "spec": "val defaultBandMeta : band_meta",
+     "doc": "Default band metadata (`scale = 1.0`, `offset = 0.0`, `noData = NONE`).\n\n**Example** `Real.== (#scale defaultBandMeta, 1.0) andalso Real.== (#offset defaultBandMeta, 0.0)`\n\n",
+     "page": "sig/GEO_RASTER.md#val-defaultbandmeta"
+    },
+    {
+     "kind": "val",
+     "name": "identityGeotransform",
+     "spec": "val identityGeotransform : geotransform",
+     "doc": "Identity north-up geotransform with origin `(0, 0)` and unit pixel size `(1, ~1)`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-identitygeotransform"
+    },
+    {
+     "kind": "val",
+     "name": "northUpGeotransform",
+     "spec": "val northUpGeotransform : {\n  originX : real,\n  originY : real,\n  pixelWidth : real,\n  pixelHeightAbs : real\n} -> geotransform",
+     "doc": "`northUpGeotransform spec` constructs an unrotated north-up geotransform.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if spacings are non-positive or non-finite.\n\n**Example** `Real.== (#pixelHeight (northUpGeotransform {originX = 10.0, originY = 20.0, pixelWidth = 2.0, pixelHeightAbs = 5.0}), ~5.0)`\n\n",
+     "page": "sig/GEO_RASTER.md#val-northupgeotransform"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : {\n  width : int,\n  height : int,\n  geotransform : geotransform,\n  crs : Crs.t option,\n  bands : band_data vector,\n  meta : band_meta vector option,\n  overviews : t list\n} -> t",
+     "doc": "`make spec` constructs and validates a multi-band raster using `defaultLimits`.\n\n**Raises** `GisError.GisError` if dimensions, band lengths, geotransform, or limits are invalid.\n\n",
+     "page": "sig/GEO_RASTER.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "makeWithLimits",
+     "spec": "val makeWithLimits : limits -> {\n  width : int,\n  height : int,\n  geotransform : geotransform,\n  crs : Crs.t option,\n  bands : band_data vector,\n  meta : band_meta vector option,\n  overviews : t list\n} -> t",
+     "doc": "`makeWithLimits lim spec` constructs and validates a multi-band raster under `lim`.\n\n**Raises** `GisError.GisError` with `LimitExceeded` or `InvalidGeometry` on invalid inputs.\n\n",
+     "page": "sig/GEO_RASTER.md#val-makewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "tabulate",
+     "spec": "val tabulate : {\n  width : int,\n  height : int,\n  bandCount : int,\n  bandType : band_type,\n  geotransform : geotransform,\n  crs : Crs.t option,\n  noData : real option\n} -> (int * int * int -> real) -> t",
+     "doc": "`tabulate spec f` builds a raster by evaluating `f (bandIdx, col, row)` under `defaultLimits`.\n\n**Raises** `GisError.GisError` with `LimitExceeded` or `InvalidGeometry` on invalid dimensions.\n\n**Example** `let val r = tabulate {width = 3, height = 2, bandCount = 1, bandType = F32, geotransform = identityGeotransform, crs = NONE, noData = NONE} (fn (_, x, y) => Real.fromInt (x + y * 10)) in Real.== (getSample (r, 0, 2, 1), 12.0) end`\n\n",
+     "page": "sig/GEO_RASTER.md#val-tabulate"
+    },
+    {
+     "kind": "val",
+     "name": "tabulateWithLimits",
+     "spec": "val tabulateWithLimits : limits -> {\n  width : int,\n  height : int,\n  bandCount : int,\n  bandType : band_type,\n  geotransform : geotransform,\n  crs : Crs.t option,\n  noData : real option\n} -> (int * int * int -> real) -> t",
+     "doc": "`tabulateWithLimits lim spec f` builds a raster by evaluating `f (bandIdx, col, row)` under `lim`.\n\n**Raises** `GisError.GisError` with `LimitExceeded` or `InvalidGeometry` on invalid dimensions.\n\n",
+     "page": "sig/GEO_RASTER.md#val-tabulatewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "constant",
+     "spec": "val constant : {\n  width : int,\n  height : int,\n  bandCount : int,\n  bandType : band_type,\n  geotransform : geotransform,\n  crs : Crs.t option,\n  noData : real option,\n  value : real\n} -> t",
+     "doc": "`constant spec` creates a uniform raster filled with `value`.\n\n**Raises** `GisError.GisError` with `LimitExceeded` or `InvalidGeometry` on invalid dimensions.\n\n**Example** `let val r = constant {width = 2, height = 2, bandCount = 1, bandType = U8, geotransform = identityGeotransform, crs = NONE, noData = NONE, value = 42.0} in Real.== (getSample (r, 0, 1, 1), 42.0) end`\n\n",
+     "page": "sig/GEO_RASTER.md#val-constant"
+    },
+    {
+     "kind": "val",
+     "name": "fromRawBands",
+     "spec": "val fromRawBands : {\n  raw : Tiff.raw_bands,\n  geotransform : geotransform,\n  crs : Crs.t option,\n  noData : real option vector option\n} -> t",
+     "doc": "`fromRawBands spec` wraps `Tiff.raw_bands` with geotransform, CRS, and optional NoData values.\n\n**Raises** `GisError.GisError` on invalid dimensions, mismatched band lengths, or limit violations.\n\n",
+     "page": "sig/GEO_RASTER.md#val-fromrawbands"
+    },
+    {
+     "kind": "val",
+     "name": "toRawBands",
+     "spec": "val toRawBands : t -> Tiff.raw_bands",
+     "doc": "`toRawBands r` exports the bands of `r` as `Tiff.raw_bands`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-torawbands"
+    },
+    {
+     "kind": "val",
+     "name": "width",
+     "spec": "val width : t -> int",
+     "doc": "`width r` returns the number of columns in `r`.\n\n**Example** `width (constant {width = 4, height = 3, bandCount = 1, bandType = U8, geotransform = identityGeotransform, crs = NONE, noData = NONE, value = 0.0}) = 4`\n\n",
+     "page": "sig/GEO_RASTER.md#val-width"
+    },
+    {
+     "kind": "val",
+     "name": "height",
+     "spec": "val height : t -> int",
+     "doc": "`height r` returns the number of rows in `r`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-height"
+    },
+    {
+     "kind": "val",
+     "name": "bandCount",
+     "spec": "val bandCount : t -> int",
+     "doc": "`bandCount r` returns the number of bands in `r`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-bandcount"
+    },
+    {
+     "kind": "val",
+     "name": "bandType",
+     "spec": "val bandType : band_data -> band_type",
+     "doc": "`bandType bd` returns the `band_type` tag of `bd`.\n\n**Example** `bandType (BandF32 (Vector.fromList [1.0])) = F32`\n\n",
+     "page": "sig/GEO_RASTER.md#val-bandtype"
+    },
+    {
+     "kind": "val",
+     "name": "bandTypes",
+     "spec": "val bandTypes : t -> band_type vector",
+     "doc": "`bandTypes r` returns the vector of `band_type` tags across all bands of `r`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-bandtypes"
+    },
+    {
+     "kind": "val",
+     "name": "bandLength",
+     "spec": "val bandLength : band_data -> int",
+     "doc": "`bandLength bd` returns the number of samples in `bd`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-bandlength"
+    },
+    {
+     "kind": "val",
+     "name": "bandTypeName",
+     "spec": "val bandTypeName : band_type -> string",
+     "doc": "`bandTypeName bt` returns a short canonical name (`\"U8\"`, `\"F32\"`, etc.) for `bt`.\n\n**Example** `bandTypeName S16 = \"S16\"`\n\n",
+     "page": "sig/GEO_RASTER.md#val-bandtypename"
+    },
+    {
+     "kind": "val",
+     "name": "geotransform",
+     "spec": "val geotransform : t -> geotransform",
+     "doc": "`geotransform r` returns the 6-parameter affine geotransform of `r`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-geotransform"
+    },
+    {
+     "kind": "val",
+     "name": "withGeotransform",
+     "spec": "val withGeotransform : geotransform -> t -> t",
+     "doc": "`withGeotransform gt r` returns `r` with its geotransform replaced by `gt`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-withgeotransform"
+    },
+    {
+     "kind": "val",
+     "name": "crs",
+     "spec": "val crs : t -> Crs.t option",
+     "doc": "`crs r` returns the optional CRS attached to `r`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-crs"
+    },
+    {
+     "kind": "val",
+     "name": "withCrs",
+     "spec": "val withCrs : Crs.t option -> t -> t",
+     "doc": "`withCrs c r` returns `r` with its CRS replaced by `c`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-withcrs"
+    },
+    {
+     "kind": "val",
+     "name": "bands",
+     "spec": "val bands : t -> band_data vector",
+     "doc": "`bands r` returns all sample band vectors of `r`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-bands"
+    },
+    {
+     "kind": "val",
+     "name": "band",
+     "spec": "val band : t * int -> band_data",
+     "doc": "`band (r, idx)` returns band `idx` of `r`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `idx` is out of range.\n\n",
+     "page": "sig/GEO_RASTER.md#val-band"
+    },
+    {
+     "kind": "val",
+     "name": "withBands",
+     "spec": "val withBands : band_data vector -> t -> t",
+     "doc": "`withBands bs r` returns `r` with its sample bands replaced by `bs`.\n\n**Raises** `GisError.GisError` if band count or sample counts do not match `r`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-withbands"
+    },
+    {
+     "kind": "val",
+     "name": "bandMeta",
+     "spec": "val bandMeta : t * int -> band_meta",
+     "doc": "`bandMeta (r, idx)` returns the `band_meta` of band `idx`.\n\n**Raises** `GisError.GisError` if `idx` is out of range.\n\n",
+     "page": "sig/GEO_RASTER.md#val-bandmeta"
+    },
+    {
+     "kind": "val",
+     "name": "withBandMeta",
+     "spec": "val withBandMeta : int * band_meta -> t -> t",
+     "doc": "`withBandMeta (idx, m) r` replaces the metadata of band `idx`.\n\n**Raises** `GisError.GisError` if `idx` is out of range.\n\n",
+     "page": "sig/GEO_RASTER.md#val-withbandmeta"
+    },
+    {
+     "kind": "val",
+     "name": "noData",
+     "spec": "val noData : t * int -> real option",
+     "doc": "`noData (r, idx)` returns the optional NoData sentinel of band `idx`.\n\n**Raises** `GisError.GisError` if `idx` is out of range.\n\n",
+     "page": "sig/GEO_RASTER.md#val-nodata"
+    },
+    {
+     "kind": "val",
+     "name": "withNoData",
+     "spec": "val withNoData : int * real option -> t -> t",
+     "doc": "`withNoData (idx, nd) r` replaces the NoData sentinel of band `idx`.\n\n**Raises** `GisError.GisError` if `idx` is out of range.\n\n",
+     "page": "sig/GEO_RASTER.md#val-withnodata"
+    },
+    {
+     "kind": "val",
+     "name": "overviews",
+     "spec": "val overviews : t -> t list",
+     "doc": "`overviews r` returns the list of overview rasters attached to `r`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-overviews"
+    },
+    {
+     "kind": "val",
+     "name": "withOverviews",
+     "spec": "val withOverviews : t list -> t -> t",
+     "doc": "`withOverviews ovs r` attaches overview list `ovs` to `r`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-withoverviews"
+    },
+    {
+     "kind": "val",
+     "name": "buildOverviews",
+     "spec": "val buildOverviews : t * int list -> t",
+     "doc": "`buildOverviews (r, factors)` generates 2x2-averaged overview rasters for positive integer factors `>= 2`.\n\nIgnores NoData cells when averaging and falls back to NoData if an entire block is NoData.\n\n**Raises** `GisError.GisError` if any factor is `< 2`.\n\n",
+     "page": "sig/GEO_RASTER.md#val-buildoverviews"
+    },
+    {
+     "kind": "val",
+     "name": "getSample",
+     "spec": "val getSample : t * int * int * int -> real",
+     "doc": "`getSample (r, bandIdx, col, row)` reads the sample at `(col, row)` in `bandIdx` as `real`.\n\n**Raises** `GisError.GisError` if `bandIdx`, `col`, or `row` is out of range.\n\n",
+     "page": "sig/GEO_RASTER.md#val-getsample"
+    },
+    {
+     "kind": "val",
+     "name": "getScaled",
+     "spec": "val getScaled : t * int * int * int -> real option",
+     "doc": "`getScaled (r, bandIdx, col, row)` returns `NONE` at NoData cells or `SOME (sample * scale + offset)`.\n\n**Raises** `GisError.GisError` if `bandIdx`, `col`, or `row` is out of range.\n\n",
+     "page": "sig/GEO_RASTER.md#val-getscaled"
+    },
+    {
+     "kind": "val",
+     "name": "isNoDataValue",
+     "spec": "val isNoDataValue : real option * real -> bool",
+     "doc": "`isNoDataValue (ndOpt, v)` tests whether sample `v` matches `ndOpt` (handling `NaN`).\n\n**Example** `isNoDataValue (SOME ~9999.0, ~9999.0) andalso not (isNoDataValue (SOME ~9999.0, 1.0))`\n\n",
+     "page": "sig/GEO_RASTER.md#val-isnodatavalue"
+    },
+    {
+     "kind": "val",
+     "name": "isNoData",
+     "spec": "val isNoData : t * int * int * int -> bool",
+     "doc": "`isNoData (r, bandIdx, col, row)` returns `true` iff pixel `(col, row)` in `bandIdx` is NoData.\n\n**Raises** `GisError.GisError` if `bandIdx`, `col`, or `row` is out of range.\n\n",
+     "page": "sig/GEO_RASTER.md#val-isnodata"
+    },
+    {
+     "kind": "val",
+     "name": "setSample",
+     "spec": "val setSample : t * int * int * int * real -> t",
+     "doc": "`setSample (r, bandIdx, col, row, v)` returns a raster with sample `(col, row)` of `bandIdx` set to `v`.\n\n**Raises** `GisError.GisError` if indices are out of range.\n\n",
+     "page": "sig/GEO_RASTER.md#val-setsample"
+    },
+    {
+     "kind": "val",
+     "name": "mapBand",
+     "spec": "val mapBand : int * (int * int * real -> real) -> t -> t",
+     "doc": "`mapBand (bandIdx, f) r` transforms every pixel `(col, row, v)` of `bandIdx` via `f`.\n\n**Raises** `GisError.GisError` if `bandIdx` is out of range.\n\n",
+     "page": "sig/GEO_RASTER.md#val-mapband"
+    },
+    {
+     "kind": "val",
+     "name": "getBandReals",
+     "spec": "val getBandReals : t * int -> real vector",
+     "doc": "`getBandReals (r, bandIdx)` extracts all samples of `bandIdx` as a row-major `real vector`.\n\n**Raises** `GisError.GisError` if `bandIdx` is out of range.\n\n",
+     "page": "sig/GEO_RASTER.md#val-getbandreals"
+    },
+    {
+     "kind": "val",
+     "name": "pixelToWorld",
+     "spec": "val pixelToWorld : geotransform -> real * real -> real * real",
+     "doc": "`pixelToWorld gt (col, row)` transforms continuous pixel coordinates `(col, row)` to world `(x, y)`.\n\nPixel `(0.0, 0.0)` is the upper-left corner of pixel `(0, 0)`, and `(0.5, 0.5)` is its center.\n\n**Example** `let val gt = northUpGeotransform {originX = 100.0, originY = 200.0, pixelWidth = 10.0, pixelHeightAbs = 10.0} val (wx, wy) = pixelToWorld gt (2.0, 3.0) in Real.== (wx, 120.0) andalso Real.== (wy, 170.0) end`\n\n",
+     "page": "sig/GEO_RASTER.md#val-pixeltoworld"
+    },
+    {
+     "kind": "val",
+     "name": "pixelCenterToWorld",
+     "spec": "val pixelCenterToWorld : geotransform -> int * int -> real * real",
+     "doc": "`pixelCenterToWorld gt (col, row)` transforms integer pixel index `(col, row)` via center `(col + 0.5, row + 0.5)`.\n\n**Example** `let val gt = northUpGeotransform {originX = 100.0, originY = 200.0, pixelWidth = 10.0, pixelHeightAbs = 10.0} val (wx, wy) = pixelCenterToWorld gt (0, 0) in Real.== (wx, 105.0) andalso Real.== (wy, 195.0) end`\n\n",
+     "page": "sig/GEO_RASTER.md#val-pixelcentertoworld"
+    },
+    {
+     "kind": "val",
+     "name": "worldToPixel",
+     "spec": "val worldToPixel : geotransform -> real * real -> real * real",
+     "doc": "`worldToPixel gt (x, y)` applies the inverse affine transform to map world `(x, y)` to `(col, row)`.\n\n**Raises** `GisError.GisError` with `TopologyError` if the affine matrix is singular or non-finite.\n\n**Example** `let val gt = northUpGeotransform {originX = 100.0, originY = 200.0, pixelWidth = 10.0, pixelHeightAbs = 10.0} val (c, r) = worldToPixel gt (125.0, 165.0) in Real.abs (c - 2.5) < 1.0e~12 andalso Real.abs (r - 3.5) < 1.0e~12 end`\n\n",
+     "page": "sig/GEO_RASTER.md#val-worldtopixel"
+    },
+    {
+     "kind": "val",
+     "name": "bounds",
+     "spec": "val bounds : t -> GeoGeom.bbox",
+     "doc": "`bounds r` returns the tight world-coordinate bounding box covering all four raster corners.\n\n**Example** `let val r = constant {width = 4, height = 3, bandCount = 1, bandType = U8, geotransform = northUpGeotransform {originX = 10.0, originY = 30.0, pixelWidth = 2.0, pixelHeightAbs = 5.0}, crs = NONE, noData = NONE, value = 1.0} val b = bounds r in Real.== (#minX b, 10.0) andalso Real.== (#maxX b, 18.0) andalso Real.== (#minY b, 15.0) andalso Real.== (#maxY b, 30.0) end`\n\n",
+     "page": "sig/GEO_RASTER.md#val-bounds"
+    },
+    {
+     "kind": "val",
+     "name": "toImage",
+     "spec": "val toImage : t -> Image.t",
+     "doc": "`toImage r` converts a 1..4-band raster `r` into an `Image.t`.\n\nMaps `U8` to `Gray8`/`GrayAlpha8`/`Rgb8`/`Rgba8`, `U16` to `Gray16`..`Rgba16`,\n`S8`/`S16`/`F32` to `Float32x4`, and `U32`/`S32`/`F64` to `Float64x4`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `bandCount r > 4`.\n\n**Example** `let val r = constant {width = 2, height = 2, bandCount = 3, bandType = U8, geotransform = identityGeotransform, crs = NONE, noData = NONE, value = 200.0} val img = toImage r in Image.width img = 2 andalso #1 (Image.getRgba8 (img, 0, 0)) = 0w200 end`\n\n",
+     "page": "sig/GEO_RASTER.md#val-toimage"
+    },
+    {
+     "kind": "val",
+     "name": "fromImage",
+     "spec": "val fromImage : {\n  image : Image.t,\n  geotransform : geotransform,\n  crs : Crs.t option,\n  noData : real option\n} -> t",
+     "doc": "`fromImage spec` wraps an `Image.t` into a georeferenced `GeoRaster.t`.\n\nPreserves exact pixel values for 8-bit, 16-bit, `Float32x4`, and `Float64x4` images.\n\n",
+     "page": "sig/GEO_RASTER.md#val-fromimage"
+    }
+   ]
+  },
+  "GEO_TIFF": {
+   "doc": "OGC GeoTIFF 1.1 (19-008r4) and Cloud-Optimized GeoTIFF (COG) codec,\nGeoKey/CRS mapper, O(1) spatial-bbox tile reader, and PROJ shift-grid\nloader for `lib/gis/raster`.\n\n**See also** `GEO_RASTER`, `CRS`, `PROJ`, `TIFF_STREAM`\n\n",
+   "page": "sig/GEO_TIFF.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "raster_type",
+     "spec": "datatype raster_type =\n    PixelIsArea\n  | PixelIsPoint",
+     "doc": "Pixel-to-space tiepoint alignment convention (`GTRasterTypeGeoKey = 1025`).\n\n",
+     "page": "sig/GEO_TIFF.md#type-raster_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "geokey_value",
+     "spec": "datatype geokey_value =\n    GkShort of int\n  | GkDoubles of real list\n  | GkAscii of string",
+     "doc": "Typed payload value stored in a GeoTIFF GeoKey entry.\n\n",
+     "page": "sig/GEO_TIFF.md#type-geokey_value"
+    },
+    {
+     "kind": "type",
+     "name": "geokey",
+     "spec": "type geokey = {\n  keyId : int,\n  value : geokey_value\n}",
+     "doc": "A single GeoTIFF 1.1 GeoKey entry pairing its numeric key ID with its typed value.\n\n",
+     "page": "sig/GEO_TIFF.md#type-geokey"
+    },
+    {
+     "kind": "type",
+     "name": "rpc_model",
+     "spec": "type rpc_model = {\n  errBias : real,\n  errRand : real,\n  lineOffset : real,\n  sampleOffset : real,\n  latOffset : real,\n  lonOffset : real,\n  heightOffset : real,\n  lineScale : real,\n  sampleScale : real,\n  latScale : real,\n  lonScale : real,\n  heightScale : real,\n  lineNumCoeff : real vector,\n  lineDenCoeff : real vector,\n  sampleNumCoeff : real vector,\n  sampleDenCoeff : real vector\n}",
+     "doc": "Rational Polynomial Coefficients (RPC, tag `50844`) sensor model parameters.\n\n",
+     "page": "sig/GEO_TIFF.md#type-rpc_model"
+    },
+    {
+     "kind": "type",
+     "name": "metadata",
+     "spec": "type metadata = {\n  width : int,\n  height : int,\n  bandCount : int,\n  bandTypes : GeoRaster.band_type vector,\n  geotransform : GeoRaster.geotransform,\n  crs : Crs.t option,\n  rasterType : raster_type,\n  noData : real option,\n  gdalMetadata : string option,\n  rpc : rpc_model option,\n  overviewCount : int\n}",
+     "doc": "Parsed GeoTIFF metadata summary exposed by streaming readers.\n\n",
+     "page": "sig/GEO_TIFF.md#type-metadata"
+    },
+    {
+     "kind": "type",
+     "name": "cog_report",
+     "spec": "type cog_report = {\n  isValid : bool,\n  pageCount : int,\n  isTiled : bool,\n  hasOverviews : bool,\n  ifdsBeforeData : bool,\n  issues : string list\n}",
+     "doc": "Structural Cloud-Optimized GeoTIFF (COG) compliance report from `validateCog`.\n\n",
+     "page": "sig/GEO_TIFF.md#type-cog_report"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  byteOrder : Tiff.byte_order,\n  bigTiff : bool,\n  compression : Tiff.compression,\n  predictor : Tiff.predictor,\n  tileWidth : int,\n  tileHeight : int,\n  rasterType : raster_type,\n  overviewFactors : int list,\n  gdalMetadata : string option,\n  rpc : rpc_model option\n}",
+     "doc": "Configurable options for `writeWith`, `writeCogWith`, and `writeCogToSink`.\n\n",
+     "page": "sig/GEO_TIFF.md#type-write_options"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "O(1) random-access multi-IFD GeoTIFF/COG reader.\n\n",
+     "page": "sig/GEO_TIFF.md#type-reader"
+    },
+    {
+     "kind": "val",
+     "name": "tagModelPixelScale",
+     "spec": "val tagModelPixelScale : int",
+     "doc": "GeoTIFF `ModelPixelScaleTag` (`33550`).\n\n",
+     "page": "sig/GEO_TIFF.md#val-tagmodelpixelscale"
+    },
+    {
+     "kind": "val",
+     "name": "tagModelTiepoint",
+     "spec": "val tagModelTiepoint : int",
+     "doc": "GeoTIFF `ModelTiepointTag` (`33922`).\n\n",
+     "page": "sig/GEO_TIFF.md#val-tagmodeltiepoint"
+    },
+    {
+     "kind": "val",
+     "name": "tagModelTransformation",
+     "spec": "val tagModelTransformation : int",
+     "doc": "GeoTIFF `ModelTransformationTag` (`34264`).\n\n",
+     "page": "sig/GEO_TIFF.md#val-tagmodeltransformation"
+    },
+    {
+     "kind": "val",
+     "name": "tagGeoKeyDirectory",
+     "spec": "val tagGeoKeyDirectory : int",
+     "doc": "GeoTIFF `GeoKeyDirectoryTag` (`34735`).\n\n",
+     "page": "sig/GEO_TIFF.md#val-taggeokeydirectory"
+    },
+    {
+     "kind": "val",
+     "name": "tagGeoDoubleParams",
+     "spec": "val tagGeoDoubleParams : int",
+     "doc": "GeoTIFF `GeoDoubleParamsTag` (`34736`).\n\n",
+     "page": "sig/GEO_TIFF.md#val-taggeodoubleparams"
+    },
+    {
+     "kind": "val",
+     "name": "tagGeoAsciiParams",
+     "spec": "val tagGeoAsciiParams : int",
+     "doc": "GeoTIFF `GeoAsciiParamsTag` (`34737`).\n\n",
+     "page": "sig/GEO_TIFF.md#val-taggeoasciiparams"
+    },
+    {
+     "kind": "val",
+     "name": "tagGdalMetadata",
+     "spec": "val tagGdalMetadata : int",
+     "doc": "GDAL `GDAL_METADATA` XML tag (`42112`).\n\n",
+     "page": "sig/GEO_TIFF.md#val-taggdalmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "tagGdalNodata",
+     "spec": "val tagGdalNodata : int",
+     "doc": "GDAL `GDAL_NODATA` ASCII sentinel tag (`42113`).\n\n",
+     "page": "sig/GEO_TIFF.md#val-taggdalnodata"
+    },
+    {
+     "kind": "val",
+     "name": "tagRpcCoefficient",
+     "spec": "val tagRpcCoefficient : int",
+     "doc": "GeoTIFF `RPCCoefficientTag` (`50844`).\n\n",
+     "page": "sig/GEO_TIFF.md#val-tagrpccoefficient"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default tiled COG write options (LittleEndian, Deflate, 256x256 tiles, overviews `[2, 4]`).\n\n**Example** `#tileWidth defaultWriteOptions = 256 andalso #rasterType defaultWriteOptions = PixelIsArea`\n\n",
+     "page": "sig/GEO_TIFF.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "decodeGeoKeys",
+     "spec": "val decodeGeoKeys : Tiff.byte_order * Tiff.raw_tag list -> geokey list",
+     "doc": "`decodeGeoKeys (order, tags)` extracts and validates GeoKey entries from raw TIFF tags.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded` if GeoKeyDirectory or param tags are malformed.\n\n",
+     "page": "sig/GEO_TIFF.md#val-decodegeokeys"
+    },
+    {
+     "kind": "val",
+     "name": "encodeGeoKeys",
+     "spec": "val encodeGeoKeys : Tiff.byte_order * geokey list -> Tiff.raw_tag list",
+     "doc": "`encodeGeoKeys (order, keys)` serializes GeoKeys into tags `34735`, `34736`, and `34737`.\n\n",
+     "page": "sig/GEO_TIFF.md#val-encodegeokeys"
+    },
+    {
+     "kind": "val",
+     "name": "crsToGeoKeys",
+     "spec": "val crsToGeoKeys : Crs.t * raster_type -> geokey list",
+     "doc": "`crsToGeoKeys (crs, rtype)` translates a `Crs.t` and `raster_type` into OGC GeoTIFF 1.1 GeoKeys.\n\n",
+     "page": "sig/GEO_TIFF.md#val-crstogeokeys"
+    },
+    {
+     "kind": "val",
+     "name": "geoKeysToCrs",
+     "spec": "val geoKeysToCrs : geokey list -> Crs.t option",
+     "doc": "`geoKeysToCrs keys` resolves a `Crs.t` from GeoTIFF 1.1 GeoKeys when present.\n\n**Raises** `GisError.GisError` with `InvalidCrs` if GeoKeys define an invalid CRS.\n\n",
+     "page": "sig/GEO_TIFF.md#val-geokeystocrs"
+    },
+    {
+     "kind": "val",
+     "name": "read",
+     "spec": "val read : Word8Vector.vector -> GeoRaster.t",
+     "doc": "`read bytes` decodes a GeoTIFF or COG byte vector into a `GeoRaster.t` using `GeoRaster.defaultLimits`.\n\n**Raises** `GisError.GisError` on malformed TIFF/GeoTIFF data or limit violations.\n\n**Example** `let val r = GeoRaster.constant {width = 8, height = 8, bandCount = 1, bandType = GeoRaster.F32, geotransform = GeoRaster.northUpGeotransform {originX = 500000.0, originY = 4000000.0, pixelWidth = 10.0, pixelHeightAbs = 10.0}, crs = SOME (Crs.fromEpsg 32631), noData = SOME ~9999.0, value = 123.5} val r2 = read (write r) in GeoRaster.width r2 = 8 andalso Real.abs (GeoRaster.getSample (r2, 0, 3, 4) - 123.5) < 1.0e~5 end`\n\n",
+     "page": "sig/GEO_TIFF.md#val-read"
+    },
+    {
+     "kind": "val",
+     "name": "readWithLimits",
+     "spec": "val readWithLimits : GeoRaster.limits -> Word8Vector.vector -> GeoRaster.t",
+     "doc": "`readWithLimits lim bytes` decodes a GeoTIFF byte vector under explicit `lim`.\n\n**Raises** `GisError.GisError` with `LimitExceeded` or `FormatError` on limit or parse failure.\n\n",
+     "page": "sig/GEO_TIFF.md#val-readwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : string -> GeoRaster.t",
+     "doc": "`readFile path` reads and decodes a GeoTIFF file using `GeoRaster.defaultLimits`.\n\n**Raises** `GisError.GisError` or `IO.Io` on read or decode errors.\n\n",
+     "page": "sig/GEO_TIFF.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "readFileWithLimits",
+     "spec": "val readFileWithLimits : GeoRaster.limits -> string -> GeoRaster.t",
+     "doc": "`readFileWithLimits lim path` reads and decodes a GeoTIFF file under explicit `lim`.\n\n",
+     "page": "sig/GEO_TIFF.md#val-readfilewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "readFromSource",
+     "spec": "val readFromSource : GeoRaster.limits -> ByteSource.source -> GeoRaster.t",
+     "doc": "`readFromSource lim src` decodes a GeoTIFF from random-access `ByteSource.source` `src` under `lim`.\n\n",
+     "page": "sig/GEO_TIFF.md#val-readfromsource"
+    },
+    {
+     "kind": "val",
+     "name": "write",
+     "spec": "val write : GeoRaster.t -> Word8Vector.vector",
+     "doc": "`write raster` encodes `raster` as a tiled GeoTIFF using `defaultWriteOptions`.\n\n**Raises** `GisError.GisError` if encoding fails.\n\n",
+     "page": "sig/GEO_TIFF.md#val-write"
+    },
+    {
+     "kind": "val",
+     "name": "writeWith",
+     "spec": "val writeWith : write_options -> GeoRaster.t -> Word8Vector.vector",
+     "doc": "`writeWith opts raster` encodes `raster` as a tiled GeoTIFF according to `opts`.\n\n**Raises** `GisError.GisError` if options or bands are invalid.\n\n",
+     "page": "sig/GEO_TIFF.md#val-writewith"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string * GeoRaster.t -> unit",
+     "doc": "`writeFile (path, raster)` encodes `raster` as a tiled GeoTIFF and writes it to `path`.\n\n",
+     "page": "sig/GEO_TIFF.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "writeCog",
+     "spec": "val writeCog : GeoRaster.t -> Word8Vector.vector",
+     "doc": "`writeCog raster` encodes `raster` as a Cloud-Optimized GeoTIFF with IFD-before-data pyramid layout.\n\n**Example** `let val r = GeoRaster.constant {width = 32, height = 32, bandCount = 1, bandType = GeoRaster.U8, geotransform = GeoRaster.identityGeotransform, crs = SOME Crs.wgs84, noData = NONE, value = 7.0} val cog = writeCog r val rep = validateCog cog in #isValid rep andalso #ifdsBeforeData rep andalso #isTiled rep andalso #hasOverviews rep end`\n\n",
+     "page": "sig/GEO_TIFF.md#val-writecog"
+    },
+    {
+     "kind": "val",
+     "name": "writeCogWith",
+     "spec": "val writeCogWith : write_options -> GeoRaster.t -> Word8Vector.vector",
+     "doc": "`writeCogWith opts raster` encodes `raster` as a Cloud-Optimized GeoTIFF according to `opts`.\n\n",
+     "page": "sig/GEO_TIFF.md#val-writecogwith"
+    },
+    {
+     "kind": "val",
+     "name": "writeCogFile",
+     "spec": "val writeCogFile : string * GeoRaster.t -> unit",
+     "doc": "`writeCogFile (path, raster)` writes a Cloud-Optimized GeoTIFF to `path`.\n\n",
+     "page": "sig/GEO_TIFF.md#val-writecogfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeCogToSink",
+     "spec": "val writeCogToSink : write_options -> ByteSink.sink -> GeoRaster.t -> unit",
+     "doc": "`writeCogToSink opts sink raster` streams a Cloud-Optimized GeoTIFF to seekable `ByteSink.sink` `sink`.\n\n**Raises** `GisError.GisError` if `sink` is not seekable or options are invalid.\n\n",
+     "page": "sig/GEO_TIFF.md#val-writecogtosink"
+    },
+    {
+     "kind": "val",
+     "name": "validateCog",
+     "spec": "val validateCog : Word8Vector.vector -> cog_report",
+     "doc": "`validateCog bytes` inspects a GeoTIFF byte vector for COG compliance.\n\nVerifies tiled IFDs, IFD-before-tile-data byte ordering, and descending overview resolutions.\n\n",
+     "page": "sig/GEO_TIFF.md#val-validatecog"
+    },
+    {
+     "kind": "val",
+     "name": "validateCogSource",
+     "spec": "val validateCogSource : ByteSource.source -> cog_report",
+     "doc": "`validateCogSource src` inspects `src` in O(IFDs) I/O for COG compliance.\n\n",
+     "page": "sig/GEO_TIFF.md#val-validatecogsource"
+    },
+    {
+     "kind": "val",
+     "name": "validateCogFile",
+     "spec": "val validateCogFile : string -> cog_report",
+     "doc": "`validateCogFile path` inspects a GeoTIFF file in O(IFDs) I/O for COG compliance.\n\n",
+     "page": "sig/GEO_TIFF.md#val-validatecogfile"
+    },
+    {
+     "kind": "val",
+     "name": "openReader",
+     "spec": "val openReader : string -> reader",
+     "doc": "`openReader path` opens a GeoTIFF/COG file lazily without decoding pixel payloads.\n\n**Raises** `GisError.GisError` on malformed headers or limit violations.\n\n",
+     "page": "sig/GEO_TIFF.md#val-openreader"
+    },
+    {
+     "kind": "val",
+     "name": "openReaderWithLimits",
+     "spec": "val openReaderWithLimits : GeoRaster.limits -> string -> reader",
+     "doc": "`openReaderWithLimits lim path` opens a GeoTIFF/COG file lazily under `lim`.\n\n",
+     "page": "sig/GEO_TIFF.md#val-openreaderwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "openReaderFromSource",
+     "spec": "val openReaderFromSource : GeoRaster.limits -> ByteSource.source -> reader",
+     "doc": "`openReaderFromSource lim src` opens a GeoTIFF/COG `ByteSource.source` lazily in O(IFDs) I/O.\n\n",
+     "page": "sig/GEO_TIFF.md#val-openreaderfromsource"
+    },
+    {
+     "kind": "val",
+     "name": "readerMetadata",
+     "spec": "val readerMetadata : reader -> metadata",
+     "doc": "`readerMetadata r` returns the parsed geospatial metadata and overview count of `r`.\n\n",
+     "page": "sig/GEO_TIFF.md#val-readermetadata"
+    },
+    {
+     "kind": "val",
+     "name": "closeReader",
+     "spec": "val closeReader : reader -> unit",
+     "doc": "`closeReader r` releases the underlying `ByteSource.source` handle (idempotent).\n\n",
+     "page": "sig/GEO_TIFF.md#val-closereader"
+    },
+    {
+     "kind": "val",
+     "name": "readWindowBbox",
+     "spec": "val readWindowBbox : reader * GeoGeom.bbox -> GeoRaster.t",
+     "doc": "`readWindowBbox (r, bbox)` reads only the full-resolution tiles intersecting `bbox`.\n\n**Raises** `GisError.GisError` if `bbox` does not overlap the raster extent or `r` is closed.\n\n",
+     "page": "sig/GEO_TIFF.md#val-readwindowbbox"
+    },
+    {
+     "kind": "val",
+     "name": "readWindowBboxAtResolution",
+     "spec": "val readWindowBboxAtResolution :\n  reader * GeoGeom.bbox * {targetPixelWidth : real, targetPixelHeight : real} option -> GeoRaster.t",
+     "doc": "`readWindowBboxAtResolution (r, bbox, targetRes)` selects the matching overview and decodes only intersecting tiles.\n\nWhen `targetRes` is `SOME {targetPixelWidth, targetPixelHeight}`, selects the coarsest overview at or finer than `targetRes`.\n\n**Raises** `GisError.GisError` if `bbox` does not overlap the raster extent or `r` is closed.\n\n",
+     "page": "sig/GEO_TIFF.md#val-readwindowbboxatresolution"
+    },
+    {
+     "kind": "val",
+     "name": "readWindowPixels",
+     "spec": "val readWindowPixels : reader * int * Image.rect -> GeoRaster.t",
+     "doc": "`readWindowPixels (r, pageIdx, rect)` reads pixel rectangle `rect` from IFD `pageIdx` via O(tiles in window) I/O.\n\n**Raises** `GisError.GisError` if `pageIdx` or `rect` is out of range or `r` is closed.\n\n",
+     "page": "sig/GEO_TIFF.md#val-readwindowpixels"
+    },
+    {
+     "kind": "val",
+     "name": "loadShiftGrid",
+     "spec": "val loadShiftGrid : Word8Vector.vector -> Proj.shift_grid",
+     "doc": "`loadShiftGrid bytes` extracts east/north arcsecond shift bands from a GeoTIFF into `Proj.shift_grid`.\n\nReads band 0 (eastward shift) and band 1 (northward shift) in arcseconds unless\n`GDAL_METADATA` specifies `latitude_offset`/`longitude_offset` ordering or degree units.\n\n**Raises** `GisError.GisError` if the GeoTIFF has fewer than 2 bands or invalid dimensions.\n\n",
+     "page": "sig/GEO_TIFF.md#val-loadshiftgrid"
+    },
+    {
+     "kind": "val",
+     "name": "loadShiftGridWithLimits",
+     "spec": "val loadShiftGridWithLimits : GeoRaster.limits -> Word8Vector.vector -> Proj.shift_grid",
+     "doc": "`loadShiftGridWithLimits lim bytes` loads a PROJ shift grid from a GeoTIFF under `lim`.\n\n",
+     "page": "sig/GEO_TIFF.md#val-loadshiftgridwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "loadShiftGridFromSource",
+     "spec": "val loadShiftGridFromSource : GeoRaster.limits -> ByteSource.source -> Proj.shift_grid",
+     "doc": "`loadShiftGridFromSource lim src` loads a PROJ shift grid from `src` under `lim`.\n\n",
+     "page": "sig/GEO_TIFF.md#val-loadshiftgridfromsource"
+    },
+    {
+     "kind": "val",
+     "name": "loadShiftGridFile",
+     "spec": "val loadShiftGridFile : string -> Proj.shift_grid",
+     "doc": "`loadShiftGridFile path` loads a PROJ shift grid from a GeoTIFF file.\n\n",
+     "page": "sig/GEO_TIFF.md#val-loadshiftgridfile"
+    }
+   ]
+  },
+  "RASTER_DEM": {
+   "doc": "Digital Elevation Model (DEM) terrain derivatives, Marching Squares\nelevation contours and filled contour bands, line-of-sight viewshed, and\nD8 hydrological modeling for `lib/gis/raster`.\n\n**See also** `GEO_RASTER`, `RASTER_OPS`, `GEO_GEOM`\n\n",
+   "page": "sig/RASTER_DEM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "slope_method",
+     "spec": "datatype slope_method =\n    Horn\n  | ZevenbergenThorne",
+     "doc": "Finite-difference gradient method for slope and aspect.\n\n",
+     "page": "sig/RASTER_DEM.md#type-slope_method"
+    },
+    {
+     "kind": "datatype",
+     "name": "slope_unit",
+     "spec": "datatype slope_unit =\n    Degrees\n  | Radians\n  | Percent",
+     "doc": "Output angular or rise/run unit for `slope`.\n\n",
+     "page": "sig/RASTER_DEM.md#type-slope_unit"
+    },
+    {
+     "kind": "type",
+     "name": "contour_band",
+     "spec": "type contour_band = {\n  low : real,\n  high : real,\n  geom : GeoGeom.t\n}",
+     "doc": "A filled elevation contour band `[low, high]` and its polygon geometry.\n\n",
+     "page": "sig/RASTER_DEM.md#type-contour_band"
+    },
+    {
+     "kind": "val",
+     "name": "slope",
+     "spec": "val slope : {\n  dem : GeoRaster.t,\n  band : int,\n  method : slope_method,\n  unit : slope_unit,\n  zFactor : real\n} -> GeoRaster.t",
+     "doc": "`slope {dem, band, method, unit, zFactor}` computes terrain slope from elevation `band`.\n\n**Raises** `GisError.GisError` if `band` is out of range or `zFactor <= 0.0`.\n\n**Example** `let val gt = GeoRaster.northUpGeotransform {originX = 0.0, originY = 3.0, pixelWidth = 10.0, pixelHeightAbs = 10.0} val dem = GeoRaster.tabulate {width = 3, height = 3, bandCount = 1, bandType = GeoRaster.F32, geotransform = gt, crs = NONE, noData = NONE} (fn (_, x, _) => Real.fromInt x * 10.0) val s = RasterDem.slope {dem = dem, band = 0, method = RasterDem.Horn, unit = RasterDem.Degrees, zFactor = 1.0} in Real.abs (GeoRaster.getSample (s, 0, 1, 1) - 45.0) < 1.0e~4 end`\n\n",
+     "page": "sig/RASTER_DEM.md#val-slope"
+    },
+    {
+     "kind": "val",
+     "name": "aspect",
+     "spec": "val aspect : {\n  dem : GeoRaster.t,\n  band : int,\n  method : slope_method,\n  zFactor : real\n} -> GeoRaster.t",
+     "doc": "`aspect {dem, band, method, zFactor}` computes steepest-descent azimuth in degrees `[0, 360)`.\n\nReturns `~1.0` for flat cells and preserves NoData cells.\n\n**Raises** `GisError.GisError` if `band` is out of range or `zFactor <= 0.0`.\n\n**Example** `let val gt = GeoRaster.northUpGeotransform {originX = 0.0, originY = 3.0, pixelWidth = 10.0, pixelHeightAbs = 10.0} val dem = GeoRaster.tabulate {width = 3, height = 3, bandCount = 1, bandType = GeoRaster.F32, geotransform = gt, crs = NONE, noData = NONE} (fn (_, x, _) => Real.fromInt (2 - x) * 10.0) val a = RasterDem.aspect {dem = dem, band = 0, method = RasterDem.Horn, zFactor = 1.0} in Real.abs (GeoRaster.getSample (a, 0, 1, 1) - 90.0) < 1.0e~4 end`\n\n",
+     "page": "sig/RASTER_DEM.md#val-aspect"
+    },
+    {
+     "kind": "val",
+     "name": "hillshade",
+     "spec": "val hillshade : {\n  dem : GeoRaster.t,\n  band : int,\n  azimuthDeg : real,\n  altitudeDeg : real,\n  zFactor : real,\n  scale : real\n} -> GeoRaster.t",
+     "doc": "`hillshade spec` computes single-light-source shaded relief in `[0.0, 255.0]`.\n\n**Raises** `GisError.GisError` if `band` is out of range or `zFactor`/`scale` are non-positive.\n\n",
+     "page": "sig/RASTER_DEM.md#val-hillshade"
+    },
+    {
+     "kind": "val",
+     "name": "hillshadeMulti",
+     "spec": "val hillshadeMulti : {\n  dem : GeoRaster.t,\n  band : int,\n  altitudeDeg : real,\n  zFactor : real,\n  scale : real\n} -> GeoRaster.t",
+     "doc": "`hillshadeMulti spec` computes multi-directional weighted hillshade in `[0.0, 255.0]`.\n\n**Raises** `GisError.GisError` if `band` is out of range or `zFactor`/`scale` are non-positive.\n\n",
+     "page": "sig/RASTER_DEM.md#val-hillshademulti"
+    },
+    {
+     "kind": "val",
+     "name": "tri",
+     "spec": "val tri : {\n  dem : GeoRaster.t,\n  band : int\n} -> GeoRaster.t",
+     "doc": "`tri {dem, band}` computes Riley's Terrain Ruggedness Index over each 3x3 window.\n\n**Raises** `GisError.GisError` if `band` is out of range.\n\n",
+     "page": "sig/RASTER_DEM.md#val-tri"
+    },
+    {
+     "kind": "val",
+     "name": "tpi",
+     "spec": "val tpi : {\n  dem : GeoRaster.t,\n  band : int\n} -> GeoRaster.t",
+     "doc": "`tpi {dem, band}` computes the Topographic Position Index (`center - mean(neighbors)`).\n\n**Raises** `GisError.GisError` if `band` is out of range.\n\n",
+     "page": "sig/RASTER_DEM.md#val-tpi"
+    },
+    {
+     "kind": "val",
+     "name": "roughness",
+     "spec": "val roughness : {\n  dem : GeoRaster.t,\n  band : int\n} -> GeoRaster.t",
+     "doc": "`roughness {dem, band}` computes local elevation range `max(3x3) - min(3x3)`.\n\n**Raises** `GisError.GisError` if `band` is out of range.\n\n",
+     "page": "sig/RASTER_DEM.md#val-roughness"
+    },
+    {
+     "kind": "val",
+     "name": "contours",
+     "spec": "val contours : {\n  dem : GeoRaster.t,\n  band : int,\n  interval : real,\n  base : real\n} -> (real * GeoGeom.t) list",
+     "doc": "`contours {dem, band, interval, base}` extracts Marching Squares isolines at `base + k * interval`.\n\nProduces non-crossing chains closing cleanly on DEM boundaries or interior loops.\n\n**Raises** `GisError.GisError` if `band` is out of range or `interval <= 0.0`.\n\n",
+     "page": "sig/RASTER_DEM.md#val-contours"
+    },
+    {
+     "kind": "val",
+     "name": "contourBands",
+     "spec": "val contourBands : {\n  dem : GeoRaster.t,\n  band : int,\n  levels : real vector\n} -> contour_band list",
+     "doc": "`contourBands {dem, band, levels}` extracts filled polygon bands between consecutive thresholds.\n\n**Raises** `GisError.GisError` if `band` is out of range or `levels` has fewer than 2 sorted thresholds.\n\n",
+     "page": "sig/RASTER_DEM.md#val-contourbands"
+    },
+    {
+     "kind": "val",
+     "name": "viewshed",
+     "spec": "val viewshed : {\n  dem : GeoRaster.t,\n  band : int,\n  observerX : real,\n  observerY : real,\n  observerHeight : real,\n  targetHeight : real,\n  maxRadius : real option,\n  earthCurvature : bool,\n  refractionCoeff : real\n} -> GeoRaster.t",
+     "doc": "`viewshed spec` computes a binary `U8` visibility mask (`1` visible, `0` hidden, `255` NoData).\n\nAccounts for observer/target heights, optional `maxRadius`, and Earth curvature/refraction.\n\n**Raises** `GisError.GisError` if `band` is out of range or observer coordinates are outside `dem`.\n\n",
+     "page": "sig/RASTER_DEM.md#val-viewshed"
+    },
+    {
+     "kind": "val",
+     "name": "fillSinks",
+     "spec": "val fillSinks : {\n  dem : GeoRaster.t,\n  band : int\n} -> GeoRaster.t",
+     "doc": "`fillSinks {dem, band}` fills topographic depressions via Barnes et al. (2014) Priority-Flood.\n\n**Raises** `GisError.GisError` if `band` is out of range.\n\n**Example** `let val dem = GeoRaster.tabulate {width = 3, height = 3, bandCount = 1, bandType = GeoRaster.F64, geotransform = GeoRaster.identityGeotransform, crs = NONE, noData = NONE} (fn (_, x, y) => if x = 1 andalso y = 1 then 1.0 else 5.0) val f = RasterDem.fillSinks {dem = dem, band = 0} in Real.>= (GeoRaster.getSample (f, 0, 1, 1), 5.0) end`\n\n",
+     "page": "sig/RASTER_DEM.md#val-fillsinks"
+    },
+    {
+     "kind": "val",
+     "name": "flowDirection",
+     "spec": "val flowDirection : {\n  dem : GeoRaster.t,\n  band : int\n} -> GeoRaster.t",
+     "doc": "`flowDirection {dem, band}` computes D8 flow directions (`1,2,4,8,16,32,64,128`, `0` pit/outlet, `255` NoData).\n\nResolves flat plateaus toward their outlets to yield an acyclic drainage network.\n\n**Raises** `GisError.GisError` if `band` is out of range.\n\n",
+     "page": "sig/RASTER_DEM.md#val-flowdirection"
+    },
+    {
+     "kind": "val",
+     "name": "flowAccumulation",
+     "spec": "val flowAccumulation : {\n  flowDir : GeoRaster.t\n} -> GeoRaster.t",
+     "doc": "`flowAccumulation {flowDir}` computes contributing cell counts (including self, `>= 1.0`) via Kahn sort.\n\n**Raises** `GisError.GisError` if `flowDir` contains invalid D8 direction codes or cycles.\n\n",
+     "page": "sig/RASTER_DEM.md#val-flowaccumulation"
+    },
+    {
+     "kind": "val",
+     "name": "extractStreams",
+     "spec": "val extractStreams : {\n  flowAccum : GeoRaster.t,\n  flowDir : GeoRaster.t,\n  threshold : real\n} -> GeoGeom.t",
+     "doc": "`extractStreams {flowAccum, flowDir, threshold}` extracts connected stream `LineString` reaches.\n\nTraces D8 paths for all cells with `flowAccum >= threshold`.\n\n**Raises** `GisError.GisError` if raster dimensions differ or `threshold <= 0.0`.\n\n",
+     "page": "sig/RASTER_DEM.md#val-extractstreams"
+    },
+    {
+     "kind": "val",
+     "name": "watersheds",
+     "spec": "val watersheds : {\n  flowDir : GeoRaster.t,\n  pourPoints : (int * GeoGeom.coord) list\n} -> GeoRaster.t",
+     "doc": "`watersheds {flowDir, pourPoints}` delineates contributing `S32` basin IDs draining to `pourPoints`.\n\nUnassigned or NoData cells carry NoData `~1`.\n\n**Raises** `GisError.GisError` on invalid `flowDir` codes.\n\n",
+     "page": "sig/RASTER_DEM.md#val-watersheds"
+    }
+   ]
+  },
+  "RASTER_OPS": {
+   "doc": "Vector-to-raster and raster-to-vector bridges, zonal statistics, point and\ntransect sampling, band math, focal filters, and NoData interpolation for\n`lib/gis/raster`.\n\n**See also** `GEO_RASTER`, `GEO_GEOM`, `GEO_TOPO`, `GEO_VALID`\n\n",
+   "page": "sig/RASTER_OPS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "zonal_stat",
+     "spec": "type zonal_stat = {\n  count : int,\n  sum : real,\n  min : real,\n  max : real,\n  mean : real,\n  stdDev : real,\n  median : real,\n  p25 : real,\n  p75 : real\n}",
+     "doc": "Descriptive statistics returned per zone by `zonalStats`.\n\n",
+     "page": "sig/RASTER_OPS.md#type-zonal_stat"
+    },
+    {
+     "kind": "type",
+     "name": "profile_sample",
+     "spec": "type profile_sample = {\n  dist : real,\n  coord : GeoGeom.coord,\n  value : real option\n}",
+     "doc": "Single sample along a linear transect returned by `sampleProfile`.\n\n",
+     "page": "sig/RASTER_OPS.md#type-profile_sample"
+    },
+    {
+     "kind": "val",
+     "name": "rasterize",
+     "spec": "val rasterize : {\n  geoms : (GeoGeom.t * real) list,\n  width : int,\n  height : int,\n  geotransform : GeoRaster.geotransform,\n  crs : Crs.t option,\n  burnDefault : real,\n  noData : real option,\n  allTouched : bool\n} -> GeoRaster.t",
+     "doc": "`rasterize spec` burns vector `(geom, value)` pairs into a new `F64` raster grid.\n\nSupports Points, LineStrings, Polygons with holes, and Multi/Collection geometries.\n\n**Raises** `GisError.GisError` on invalid dimensions, geotransform, or limit violations.\n\n**Example** `let val gt = GeoRaster.northUpGeotransform {originX = 0.0, originY = 4.0, pixelWidth = 1.0, pixelHeightAbs = 1.0} val poly = GeoGeom.polygon {exterior = Vector.fromList [GeoGeom.xy (1.0, 1.0), GeoGeom.xy (3.0, 1.0), GeoGeom.xy (3.0, 3.0), GeoGeom.xy (1.0, 3.0), GeoGeom.xy (1.0, 1.0)], holes = Vector.fromList []} val r = RasterOps.rasterize {geoms = [(poly, 7.0)], width = 4, height = 4, geotransform = gt, crs = NONE, burnDefault = 0.0, noData = NONE, allTouched = false} in Real.== (GeoRaster.getSample (r, 0, 1, 1), 7.0) andalso Real.== (GeoRaster.getSample (r, 0, 0, 0), 0.0) end`\n\n",
+     "page": "sig/RASTER_OPS.md#val-rasterize"
+    },
+    {
+     "kind": "val",
+     "name": "polygonize",
+     "spec": "val polygonize : {\n  raster : GeoRaster.t,\n  band : int,\n  eightConnected : bool,\n  maskNoData : bool\n} -> (real * GeoGeom.t) list",
+     "doc": "`polygonize spec` extracts 4- or 8-connected equal-value regions into valid `GeoGeom.t` polygons.\n\nPreserves exact pixel-region topology, hole nesting, and total area.\n\n**Raises** `GisError.GisError` if `band` is out of range or geotransform is singular.\n\n**Example** `let val r = GeoRaster.constant {width = 2, height = 2, bandCount = 1, bandType = GeoRaster.U8, geotransform = GeoRaster.identityGeotransform, crs = NONE, noData = NONE, value = 4.0} val polys = RasterOps.polygonize {raster = r, band = 0, eightConnected = false, maskNoData = true} in List.length polys = 1 andalso Real.abs (GeoTopo.area (#2 (hd polys)) - 4.0) < 1.0e~9 end`\n\n",
+     "page": "sig/RASTER_OPS.md#val-polygonize"
+    },
+    {
+     "kind": "val",
+     "name": "zonalStats",
+     "spec": "val zonalStats : {\n  raster : GeoRaster.t,\n  band : int,\n  zones : (int * GeoGeom.t) list\n} -> (int * zonal_stat) list",
+     "doc": "`zonalStats {raster, band, zones}` computes summary statistics over valid pixels inside each zone.\n\nEmpty zones return `count = 0` and zeroed summary metrics; NoData cells are ignored.\n\n**Raises** `GisError.GisError` if `band` is out of range.\n\n**Example** `let val gt = GeoRaster.northUpGeotransform {originX = 0.0, originY = 2.0, pixelWidth = 1.0, pixelHeightAbs = 1.0} val r = GeoRaster.tabulate {width = 2, height = 2, bandCount = 1, bandType = GeoRaster.F32, geotransform = gt, crs = NONE, noData = NONE} (fn (_, x, y) => Real.fromInt (x + y * 2 + 1)) val z = GeoGeom.polygon {exterior = Vector.fromList [GeoGeom.xy (0.0, 0.0), GeoGeom.xy (2.0, 0.0), GeoGeom.xy (2.0, 2.0), GeoGeom.xy (0.0, 2.0), GeoGeom.xy (0.0, 0.0)], holes = Vector.fromList []} val res = RasterOps.zonalStats {raster = r, band = 0, zones = [(1, z)]} in case res of [(_, st)] => #count st = 4 andalso Real.abs (#mean st - 2.5) < 1.0e~6 | _ => false end`\n\n",
+     "page": "sig/RASTER_OPS.md#val-zonalstats"
+    },
+    {
+     "kind": "val",
+     "name": "samplePoints",
+     "spec": "val samplePoints : {\n  raster : GeoRaster.t,\n  band : int,\n  pts : GeoGeom.coord vector,\n  bilinear : bool\n} -> real option vector",
+     "doc": "`samplePoints {raster, band, pts, bilinear}` samples `raster` at world coordinates `pts`.\n\nReturns `NONE` for out-of-bounds or NoData locations.\n\n**Raises** `GisError.GisError` if `band` is out of range.\n\n",
+     "page": "sig/RASTER_OPS.md#val-samplepoints"
+    },
+    {
+     "kind": "val",
+     "name": "sampleProfile",
+     "spec": "val sampleProfile : {\n  raster : GeoRaster.t,\n  band : int,\n  line : GeoGeom.t,\n  stepDist : real,\n  bilinear : bool\n} -> profile_sample vector",
+     "doc": "`sampleProfile {raster, band, line, stepDist, bilinear}` samples along `line` at `stepDist` intervals.\n\n**Raises** `GisError.GisError` if `band` is out of range, `stepDist <= 0.0`, or `line` is not linear.\n\n",
+     "page": "sig/RASTER_OPS.md#val-sampleprofile"
+    },
+    {
+     "kind": "val",
+     "name": "mapBands",
+     "spec": "val mapBands : {\n  rasters : GeoRaster.t list,\n  bandIndices : int list,\n  outBandType : GeoRaster.band_type,\n  noData : real option,\n  f : real vector -> real\n} -> GeoRaster.t",
+     "doc": "`mapBands spec` evaluates pointwise function `f` across aligned input raster bands.\n\nPropagates NoData when any input sample at a pixel is NoData or non-finite.\n\n**Raises** `GisError.GisError` on mismatched dimensions, empty input, or invalid band indices.\n\n**Example** `let val r = GeoRaster.constant {width = 2, height = 2, bandCount = 2, bandType = GeoRaster.F32, geotransform = GeoRaster.identityGeotransform, crs = NONE, noData = NONE, value = 3.0} val m = RasterOps.mapBands {rasters = [r, r], bandIndices = [0, 1], outBandType = GeoRaster.F32, noData = NONE, f = fn v => Vector.sub (v, 0) + Vector.sub (v, 1)} in Real.== (GeoRaster.getSample (m, 0, 0, 0), 6.0) end`\n\n",
+     "page": "sig/RASTER_OPS.md#val-mapbands"
+    },
+    {
+     "kind": "val",
+     "name": "ndvi",
+     "spec": "val ndvi : {\n  red : GeoRaster.t,\n  redBand : int,\n  nir : GeoRaster.t,\n  nirBand : int\n} -> GeoRaster.t",
+     "doc": "`ndvi {red, redBand, nir, nirBand}` computes `(nir - red) / (nir + red)` as an `F32` raster.\n\n**Raises** `GisError.GisError` on mismatched dimensions or invalid band indices.\n\n**Example** `let val red = GeoRaster.constant {width = 2, height = 2, bandCount = 1, bandType = GeoRaster.F32, geotransform = GeoRaster.identityGeotransform, crs = NONE, noData = NONE, value = 0.2} val nir = GeoRaster.constant {width = 2, height = 2, bandCount = 1, bandType = GeoRaster.F32, geotransform = GeoRaster.identityGeotransform, crs = NONE, noData = NONE, value = 0.6} val v = RasterOps.ndvi {red = red, redBand = 0, nir = nir, nirBand = 0} in Real.abs (GeoRaster.getSample (v, 0, 0, 0) - 0.5) < 1.0e~6 end`\n\n",
+     "page": "sig/RASTER_OPS.md#val-ndvi"
+    },
+    {
+     "kind": "val",
+     "name": "ndwi",
+     "spec": "val ndwi : {\n  green : GeoRaster.t,\n  greenBand : int,\n  nir : GeoRaster.t,\n  nirBand : int\n} -> GeoRaster.t",
+     "doc": "`ndwi {green, greenBand, nir, nirBand}` computes `(green - nir) / (green + nir)` as an `F32` raster.\n\n**Raises** `GisError.GisError` on mismatched dimensions or invalid band indices.\n\n",
+     "page": "sig/RASTER_OPS.md#val-ndwi"
+    },
+    {
+     "kind": "val",
+     "name": "focalKernel",
+     "spec": "val focalKernel : {\n  raster : GeoRaster.t,\n  band : int,\n  kernel : real vector vector,\n  normalize : bool\n} -> GeoRaster.t",
+     "doc": "`focalKernel {raster, band, kernel, normalize}` applies a 2D convolution kernel over `band`.\n\nIgnores NoData neighbors; when `normalize = true`, rescales by valid kernel weight sum.\n\n**Raises** `GisError.GisError` if `band` is out of range or `kernel` is empty/non-rectangular.\n\n",
+     "page": "sig/RASTER_OPS.md#val-focalkernel"
+    },
+    {
+     "kind": "val",
+     "name": "fillNoData",
+     "spec": "val fillNoData : {\n  raster : GeoRaster.t,\n  band : int,\n  maxSearchDist : real,\n  smoothingPasses : int\n} -> GeoRaster.t",
+     "doc": "`fillNoData {raster, band, maxSearchDist, smoothingPasses}` fills NoData holes by IDW interpolation.\n\nSearches valid neighbors within `maxSearchDist` pixels and runs `smoothingPasses` 3x3 passes.\n\n**Raises** `GisError.GisError` if `band` is out of range or parameters are negative.\n\n",
+     "page": "sig/RASTER_OPS.md#val-fillnodata"
+    }
+   ]
+  },
+  "RASTER_WARP": {
+   "doc": "Raster reprojection, resampling, cropping, mosaicking, and overview\npyramid generation for `lib/gis/raster`.\n\n**See also** `GEO_RASTER`, `GEO_TIFF`, `PROJ`, `CRS`\n\n",
+   "page": "sig/RASTER_WARP.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "resample",
+     "spec": "datatype resample =\n    Nearest\n  | Bilinear\n  | Bicubic\n  | Lanczos3\n  | Average\n  | Mode\n  | Min\n  | Max",
+     "doc": "Pixel resampling and aggregation kernel.\n\n",
+     "page": "sig/RASTER_WARP.md#type-resample"
+    },
+    {
+     "kind": "type",
+     "name": "target_grid",
+     "spec": "type target_grid = {\n  width : int,\n  height : int,\n  geotransform : GeoRaster.geotransform,\n  crs : Crs.t option\n}",
+     "doc": "Target grid geometry specification for `warpToGrid`.\n\n",
+     "page": "sig/RASTER_WARP.md#type-target_grid"
+    },
+    {
+     "kind": "val",
+     "name": "warpToGrid",
+     "spec": "val warpToGrid : {\n  src : GeoRaster.t,\n  dstGrid : target_grid,\n  resample : resample,\n  dstBandType : GeoRaster.band_type option,\n  dstNoData : real option,\n  gridProvider : Proj.grid_provider option\n} -> GeoRaster.t",
+     "doc": "`warpToGrid spec` resamples `src` onto `dstGrid` using inverse CRS projection.\n\nPropagates NoData across out-of-bounds areas and respects `dstBandType` and `dstNoData`.\n\n**Raises** `GisError.GisError` on invalid dimensions, projection failure, or limit violations.\n\n**Example** `let val r = GeoRaster.constant {width = 4, height = 4, bandCount = 1, bandType = GeoRaster.F32, geotransform = GeoRaster.identityGeotransform, crs = SOME Crs.wgs84, noData = NONE, value = 5.0} val w = RasterWarp.warpToGrid {src = r, dstGrid = {width = 2, height = 2, geotransform = GeoRaster.identityGeotransform, crs = SOME Crs.wgs84}, resample = RasterWarp.Bilinear, dstBandType = NONE, dstNoData = NONE, gridProvider = NONE} in GeoRaster.width w = 2 andalso Real.abs (GeoRaster.getSample (w, 0, 0, 0) - 5.0) < 1.0e~6 end`\n\n",
+     "page": "sig/RASTER_WARP.md#val-warptogrid"
+    },
+    {
+     "kind": "val",
+     "name": "warpToGridWithLimits",
+     "spec": "val warpToGridWithLimits : GeoRaster.limits -> {\n  src : GeoRaster.t,\n  dstGrid : target_grid,\n  resample : resample,\n  dstBandType : GeoRaster.band_type option,\n  dstNoData : real option,\n  gridProvider : Proj.grid_provider option\n} -> GeoRaster.t",
+     "doc": "`warpToGridWithLimits lim spec` resamples `src` onto `dstGrid` under explicit `lim`.\n\n**Raises** `GisError.GisError` with `LimitExceeded` or `ProjectionDomain` on failure.\n\n",
+     "page": "sig/RASTER_WARP.md#val-warptogridwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "warpToCrs",
+     "spec": "val warpToCrs : {\n  src : GeoRaster.t,\n  dstCrs : Crs.t,\n  targetRes : (real * real) option,\n  resample : resample,\n  dstBandType : GeoRaster.band_type option,\n  gridProvider : Proj.grid_provider option\n} -> GeoRaster.t",
+     "doc": "`warpToCrs spec` reprojects `src` into `dstCrs`, computing bounds and resolution automatically.\n\nWhen `targetRes` is `NONE`, estimates output pixel spacing from projected source bounds.\n\n**Raises** `GisError.GisError` on missing source CRS, projection failure, or limit violations.\n\n**Example** `let val gt = GeoRaster.northUpGeotransform {originX = 0.0, originY = 2.0, pixelWidth = 0.5, pixelHeightAbs = 0.5} val r = GeoRaster.constant {width = 4, height = 4, bandCount = 1, bandType = GeoRaster.F32, geotransform = gt, crs = SOME Crs.wgs84, noData = SOME ~9999.0, value = 10.0} val w = RasterWarp.warpToCrs {src = r, dstCrs = Crs.webMercator, targetRes = NONE, resample = RasterWarp.Nearest, dstBandType = NONE, gridProvider = NONE} in GeoRaster.width w > 0 andalso GeoRaster.height w > 0 end`\n\n",
+     "page": "sig/RASTER_WARP.md#val-warptocrs"
+    },
+    {
+     "kind": "val",
+     "name": "crop",
+     "spec": "val crop : {\n  src : GeoRaster.t,\n  bbox : GeoGeom.bbox\n} -> GeoRaster.t",
+     "doc": "`crop {src, bbox}` clips `src` to the pixel window intersecting `bbox`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `bbox` is invalid or disjoint from `src`.\n\n**Example** `let val gt = GeoRaster.northUpGeotransform {originX = 0.0, originY = 10.0, pixelWidth = 1.0, pixelHeightAbs = 1.0} val r = GeoRaster.constant {width = 10, height = 10, bandCount = 1, bandType = GeoRaster.U8, geotransform = gt, crs = NONE, noData = NONE, value = 3.0} val c = RasterWarp.crop {src = r, bbox = {minX = 2.0, minY = 3.0, maxX = 6.0, maxY = 8.0}} in GeoRaster.width c = 4 andalso GeoRaster.height c = 5 end`\n\n",
+     "page": "sig/RASTER_WARP.md#val-crop"
+    },
+    {
+     "kind": "val",
+     "name": "cropToGeom",
+     "spec": "val cropToGeom : {\n  src : GeoRaster.t,\n  geom : GeoGeom.t,\n  maskOutside : bool\n} -> GeoRaster.t",
+     "doc": "`cropToGeom {src, geom, maskOutside}` clips `src` to `geom`'s envelope and optionally masks exterior pixels.\n\n**Raises** `GisError.GisError` if `geom` is empty or disjoint from `src`.\n\n",
+     "page": "sig/RASTER_WARP.md#val-croptogeom"
+    },
+    {
+     "kind": "val",
+     "name": "maskByGeom",
+     "spec": "val maskByGeom : {\n  src : GeoRaster.t,\n  geom : GeoGeom.t,\n  invert : bool,\n  noData : real option\n} -> GeoRaster.t",
+     "doc": "`maskByGeom {src, geom, invert, noData}` masks pixels outside (or inside if `invert`) `geom` to NoData.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `geom` is empty.\n\n",
+     "page": "sig/RASTER_WARP.md#val-maskbygeom"
+    },
+    {
+     "kind": "val",
+     "name": "mosaic",
+     "spec": "val mosaic : {\n  rasters : GeoRaster.t list,\n  resample : resample,\n  crs : Crs.t option\n} -> GeoRaster.t",
+     "doc": "`mosaic {rasters, resample, crs}` composites multiple rasters onto a unified grid.\n\nValid pixels from later rasters overwrite earlier ones; NoData gaps fall through.\n\n**Raises** `GisError.GisError` if `rasters` is empty, band counts differ, or bounds exceed limits.\n\n",
+     "page": "sig/RASTER_WARP.md#val-mosaic"
+    },
+    {
+     "kind": "val",
+     "name": "buildOverviews",
+     "spec": "val buildOverviews : {\n  src : GeoRaster.t,\n  factors : int list,\n  resample : resample\n} -> GeoRaster.t",
+     "doc": "`buildOverviews {src, factors, resample}` generates reduced-resolution overview layers for `src`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if any factor is `< 2`.\n\n**Example** `let val r = GeoRaster.constant {width = 8, height = 8, bandCount = 1, bandType = GeoRaster.U8, geotransform = GeoRaster.identityGeotransform, crs = NONE, noData = NONE, value = 9.0} val r2 = RasterWarp.buildOverviews {src = r, factors = [2, 4], resample = RasterWarp.Average} in List.length (GeoRaster.overviews r2) = 2 end`\n\n",
+     "page": "sig/RASTER_WARP.md#val-buildoverviews"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "AsciiGrid": "ASCII_GRID",
+  "GeoRaster": "GEO_RASTER",
+  "GeoTiff": "GEO_TIFF",
+  "RasterDem": "RASTER_DEM",
+  "RasterOps": "RASTER_OPS",
+  "RasterWarp": "RASTER_WARP"
+ }
+}

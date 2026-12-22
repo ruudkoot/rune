@@ -1,0 +1,12 @@
+id	kind	page	anchor	source_hash	path	content_hash	bytes
+VIZ_FIGURE-val-grid	draw-svg	sig/VIZ_FIGURE.md	val-grid	376f5cd6f682892e164fb632fb55d389	fig/VIZ_FIGURE-val-grid.svg	2470c62a2b357052643df6ed035a44cf	18655
+VIZ_FIGURE-val-single	draw-svg	sig/VIZ_FIGURE.md	val-single	17bf4db1e35e37151e6cfe8c3da6c522	fig/VIZ_FIGURE-val-single.svg	319d32b8ac2b408f764cce258e35a41f	8165
+VIZ_LEGEND-val-build	draw-svg	sig/VIZ_LEGEND.md	val-build	225e576769acd5be397551ddfb90d42f	fig/VIZ_LEGEND-val-build.svg	420659c276d1713059fe68ac26aecf54	17506
+VIZ_LEGEND-val-buildbinnedlegend	draw-svg	sig/VIZ_LEGEND.md	val-buildbinnedlegend	060a2d9fc28fcb8f25557f554d8bee06	fig/VIZ_LEGEND-val-buildbinnedlegend.svg	24b8f6ed33b2c3cf1fa21c3550063bc6	22572
+VIZ_LEGEND-val-buildcolorbar	draw-svg	sig/VIZ_LEGEND.md	val-buildcolorbar	5b4b7bce0b73fa235f0e2e87a15687e3	fig/VIZ_LEGEND-val-buildcolorbar.svg	0c31cff0f6d6823063a4e918ef4db9d9	16520
+VIZ_SCALE-type-color_scale	draw-svg	sig/VIZ_SCALE.md	type-color_scale	14b547d1ed3f9adb3054293678a85183	fig/VIZ_SCALE-type-color_scale.svg	08c3b2c0bf78be0e14fd70207ce096cf	2040
+VIZ_SCALE-type-continuous	draw-svg	sig/VIZ_SCALE.md	type-continuous	58cdc87c435d851d1b3cb9dc3776edbc	fig/VIZ_SCALE-type-continuous.svg	791b094af65559b02ad07175c730d60b	1712
+VIZ_SCALE-type-size_scale	draw-svg	sig/VIZ_SCALE.md	type-size_scale	3e621b293af6fd6d5c87c02627480397	fig/VIZ_SCALE-type-size_scale.svg	378c5d4f3e15c41034e12ec84f46aed6	8324
+VIZ_SCALE-val-classifyheadtail	draw-svg	sig/VIZ_SCALE.md	val-classifyheadtail	5e6a181414c17e0d48bc54532f2e7351	fig/VIZ_SCALE-val-classifyheadtail.svg	56133a35d96b763532ca4a0ad47b2cfc	5251
+VIZ_SCALE-val-classifyjenks	draw-svg	sig/VIZ_SCALE.md	val-classifyjenks	10e43cc8fca58d9854ecadaee02df41a	fig/VIZ_SCALE-val-classifyjenks.svg	348272fe415f6bfa0e8cf75e32d358c6	9787
+VIZ_THEME-type-t	draw-svg	sig/VIZ_THEME.md	type-t	04c1a5f94e8c38786523aac3e2f5eb88	fig/VIZ_THEME-type-t.svg	3a3660e53a086b4d085ab983a985f717	14085

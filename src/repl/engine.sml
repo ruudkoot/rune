@@ -68,7 +68,7 @@ struct
   fun release (hs : int list) : unit =
     List.app (fn h => if IntMap.member (!handles, h) then handles := IntMap.remove (!handles, h) else ()) hs
 
-  fun shown (p : RuneCompiler.pretty) : string = Pretty.render (!width) (ReplFront.toDoc p)
+  fun shown (p : RuneCompiler.pretty) : string = Pretty.render (!width) (RuneReplFront.toDoc p)
 
   (* the parts of a document a front opens it into: a block's items but
      its breaks and its punctuation; a field of a record by its label; a
@@ -150,8 +150,8 @@ struct
       val roles = ref []
       fun bound (n, p, t) =
         let
-          val d = ReplFront.echoDoc (n, p, t)
-          val (h, used) = ReplFront.html d
+          val d = RuneReplFront.echoDoc (n, p, t)
+          val (h, used) = RuneReplFront.html d
         in
           roles := used @ !roles;
           bindings := {name = n, ty = t, shown = shown p, line = Pretty.render (!width) d, html = h, id = hold p}

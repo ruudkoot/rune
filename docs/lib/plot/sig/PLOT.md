@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 111 of 111 entries documented |
+| Documentation | 113 of 113 entries documented |
 | Tests | not listed |
 | Source | [lib/plot/plot\_sig.sml](../../../../lib/plot/plot_sig.sml) |
 
@@ -46,7 +46,7 @@ sig
   type <a href="#type-layer3d">layer3d</a>
   type <a href="#type-plot2d">plot2d</a>
   type <a href="#type-plot3d">plot3d</a>
-  type <a href="#type-figure">figure</a>
+  type <a href="#type-figure">figure</a> = VizFigure.t
   datatype <a href="#type-marker">marker</a> =
       <a href="#con-markercircle">MarkerCircle</a>
     | <a href="#con-markersquare">MarkerSquare</a>
@@ -187,10 +187,10 @@ sig
   val <a href="#val-withylabel">withYLabel</a> : string -&gt; plot2d -&gt; plot2d
   val <a href="#val-withxlim">withXLim</a> : real * real -&gt; plot2d -&gt; plot2d
   val <a href="#val-withylim">withYLim</a> : real * real -&gt; plot2d -&gt; plot2d
-  val <a href="#val-withxscale">withXScale</a> : PlotScale.continuous -&gt; plot2d -&gt; plot2d
-  val <a href="#val-withyscale">withYScale</a> : PlotScale.continuous -&gt; plot2d -&gt; plot2d
-  val <a href="#val-withxticks">withXTicks</a> : PlotScale.tick list option -&gt; plot2d -&gt; plot2d
-  val <a href="#val-withyticks">withYTicks</a> : PlotScale.tick list option -&gt; plot2d -&gt; plot2d
+  val <a href="#val-withxscale">withXScale</a> : VizScale.continuous -&gt; plot2d -&gt; plot2d
+  val <a href="#val-withyscale">withYScale</a> : VizScale.continuous -&gt; plot2d -&gt; plot2d
+  val <a href="#val-withxticks">withXTicks</a> : VizScale.tick list option -&gt; plot2d -&gt; plot2d
+  val <a href="#val-withyticks">withYTicks</a> : VizScale.tick list option -&gt; plot2d -&gt; plot2d
   val <a href="#val-withaspectequal">withAspectEqual</a> : bool -&gt; plot2d -&gt; plot2d
   val <a href="#val-withlegend">withLegend</a> : legend_pos -&gt; plot2d -&gt; plot2d
   val <a href="#val-withtheme">withTheme</a> : PlotTheme.t -&gt; plot2d -&gt; plot2d
@@ -206,6 +206,8 @@ sig
   val <a href="#val-withlegend3d">withLegend3d</a> : legend_pos -&gt; plot3d -&gt; plot3d
   val <a href="#val-withtheme3d">withTheme3d</a> : PlotTheme.t -&gt; plot3d -&gt; plot3d
   val <a href="#val-withsizept3d">withSizePt3d</a> : real * real -&gt; plot3d -&gt; plot3d
+  val <a href="#val-topanel">toPanel</a> : plot2d -&gt; VizFigure.panel
+  val <a href="#val-topanel3d">toPanel3d</a> : plot3d -&gt; VizFigure.panel
   val <a href="#val-single">single</a> : plot2d -&gt; figure
   val <a href="#val-single3d">single3d</a> : plot3d -&gt; figure
   val <a href="#val-grid">grid</a> : {<a href="#fld-grid.rows">rows</a> : int, <a href="#fld-grid.cols">cols</a> : int, <a href="#fld-grid.gappt">gapPt</a> : real} -&gt; figure list -&gt; figure
@@ -216,8 +218,8 @@ sig
   type <a href="#type-panel2d_view">panel2d_view</a> = {
     <a href="#fld-panel2d_view.panelid">panelId</a> : int,
     <a href="#fld-panel2d_view.screenrectpt">screenRectPt</a> : Geom2d.box,
-    <a href="#fld-panel2d_view.xscale">xScale</a> : PlotScale.continuous,
-    <a href="#fld-panel2d_view.yscale">yScale</a> : PlotScale.continuous,
+    <a href="#fld-panel2d_view.xscale">xScale</a> : VizScale.continuous,
+    <a href="#fld-panel2d_view.yscale">yScale</a> : VizScale.continuous,
     <a href="#fld-panel2d_view.xlim">xLim</a> : real * real,
     <a href="#fld-panel2d_view.ylim">yLim</a> : real * real,
     <a href="#fld-panel2d_view.datatoscreen">dataToScreen</a> : real * real -&gt; Geom2d.point,
@@ -287,10 +289,10 @@ Configured single 3D coordinate panel with orbit camera and hidden-surface mode.
 ### <a name="type-figure"></a>`figure`
 
 ```sml
-type figure
+type figure = VizFigure.t
 ```
 
-Composable single-panel or multi-panel figure layout.
+Composable single-panel or multi-panel figure layout unified with [`VizFigure.t`](../../viz/sig/VIZ_FIGURE.md#type-t).
 
 ### <a name="type-marker"></a>`marker`
 
@@ -2278,7 +2280,7 @@ val withYLim : real * real -> plot2d -> plot2d
 ### <a name="val-withxscale"></a>`withXScale`
 
 ```sml
-val withXScale : PlotScale.continuous -> plot2d -> plot2d
+val withXScale : VizScale.continuous -> plot2d -> plot2d
 ```
 
 `withXScale sc p` sets the continuous horizontal axis scale of `p`.
@@ -2286,7 +2288,7 @@ val withXScale : PlotScale.continuous -> plot2d -> plot2d
 ### <a name="val-withyscale"></a>`withYScale`
 
 ```sml
-val withYScale : PlotScale.continuous -> plot2d -> plot2d
+val withYScale : VizScale.continuous -> plot2d -> plot2d
 ```
 
 `withYScale sc p` sets the continuous vertical axis scale of `p`.
@@ -2294,7 +2296,7 @@ val withYScale : PlotScale.continuous -> plot2d -> plot2d
 ### <a name="val-withxticks"></a>`withXTicks`
 
 ```sml
-val withXTicks : PlotScale.tick list option -> plot2d -> plot2d
+val withXTicks : VizScale.tick list option -> plot2d -> plot2d
 ```
 
 `withXTicks ticksOpt p` overrides the horizontal axis ticks of `p` with `ticks` when `SOME ticks`, or restores automatic ticks when `NONE`.
@@ -2302,7 +2304,7 @@ val withXTicks : PlotScale.tick list option -> plot2d -> plot2d
 ### <a name="val-withyticks"></a>`withYTicks`
 
 ```sml
-val withYTicks : PlotScale.tick list option -> plot2d -> plot2d
+val withYTicks : VizScale.tick list option -> plot2d -> plot2d
 ```
 
 `withYTicks ticksOpt p` overrides the vertical axis ticks of `p` with `ticks` when `SOME ticks`, or restores automatic ticks when `NONE`.
@@ -2432,6 +2434,22 @@ val withSizePt3d : real * real -> plot3d -> plot3d
 ```
 
 `withSizePt3d (w, h) p` sets the canvas size of 3D plot `p` in typographic points.
+
+### <a name="val-topanel"></a>`toPanel`
+
+```sml
+val toPanel : plot2d -> VizFigure.panel
+```
+
+`toPanel p` wraps 2D plot `p` as a [`VizFigure.panel`](../../viz/sig/VIZ_FIGURE.md#type-panel) for heterogeneous multi-panel composition.
+
+### <a name="val-topanel3d"></a>`toPanel3d`
+
+```sml
+val toPanel3d : plot3d -> VizFigure.panel
+```
+
+`toPanel3d p` wraps 3D plot `p` as a [`VizFigure.panel`](../../viz/sig/VIZ_FIGURE.md#type-panel) for heterogeneous multi-panel composition.
 
 ### <a name="val-single"></a>`single`
 
@@ -2588,8 +2606,8 @@ end
 type panel2d_view = {
   panelId : int,
   screenRectPt : Geom2d.box,
-  xScale : PlotScale.continuous,
-  yScale : PlotScale.continuous,
+  xScale : VizScale.continuous,
+  yScale : VizScale.continuous,
   xLim : real * real,
   yLim : real * real,
   dataToScreen : real * real -> Geom2d.point,
@@ -2603,8 +2621,8 @@ Resolved 2D panel viewport and invertible data/screen coordinate mappings.
 | --- | --- | --- |
 | <a name="fld-panel2d_view.panelid"></a>`panelId` | `int` |  |
 | <a name="fld-panel2d_view.screenrectpt"></a>`screenRectPt` | `Geom2d.box` |  |
-| <a name="fld-panel2d_view.xscale"></a>`xScale` | `PlotScale.continuous` |  |
-| <a name="fld-panel2d_view.yscale"></a>`yScale` | `PlotScale.continuous` |  |
+| <a name="fld-panel2d_view.xscale"></a>`xScale` | `VizScale.continuous` |  |
+| <a name="fld-panel2d_view.yscale"></a>`yScale` | `VizScale.continuous` |  |
 | <a name="fld-panel2d_view.xlim"></a>`xLim` | `real * real` |  |
 | <a name="fld-panel2d_view.ylim"></a>`yLim` | `real * real` |  |
 | <a name="fld-panel2d_view.datatoscreen"></a>`dataToScreen` | `real * real -> Geom2d.point` |  |

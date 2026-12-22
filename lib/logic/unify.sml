@@ -1908,9 +1908,9 @@ struct
                 NONE => []
               | SOME rhs => List.filter (fn u => not (eqVar (u, v))) (Term.vars rhs)
           in
-            case Graph.topoSort Term.compareVar (allDom, depsOf) of
-              Graph.TopoCycle _ => NONE
-            | Graph.TopoOrder dependentsFirst =>
+            case DigraphOrder.topoSort Term.compareVar (allDom, depsOf) of
+              DigraphOrder.TopoCycle _ => NONE
+            | DigraphOrder.TopoOrder dependentsFirst =>
                 let
                   (* Compose in topological order (dependencies first, dependents after) *)
                   val order = List.rev dependentsFirst

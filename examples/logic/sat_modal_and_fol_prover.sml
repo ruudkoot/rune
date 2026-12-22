@@ -224,6 +224,11 @@ struct
             Draw.Mask {mode = mode, mask = walk mask, child = walk child}
         | Draw.Opacity (a, c) => Draw.Opacity (a, walk c)
         | Draw.Blend (bm, c) => Draw.Blend (bm, walk c)
+        | Draw.DropShadow {dxPt, dyPt, blurRadiusPt, color, child} =>
+            Draw.DropShadow {
+              dxPt = dxPt, dyPt = dyPt, blurRadiusPt = blurRadiusPt,
+              color = color, child = walk child
+            }
         | leaf => leaf
     in
       {
@@ -1083,32 +1088,43 @@ struct
       val panelH = 252.0
       val gapPt = 16.0
       val baseTheme = PlotTheme.publication
+      val base0 = #base baseTheme
+      val customBase : VizTheme.t = {
+        name = #name base0,
+        background = #background base0,
+        surface = #surface base0,
+        foreground = #foreground base0,
+        mutedForeground = #mutedForeground base0,
+        borderColor = #borderColor base0,
+        typeface = #typeface base0,
+        titleSizePt = 10.0,
+        subtitleSizePt = #subtitleSizePt base0,
+        labelSizePt = #labelSizePt base0,
+        smallSizePt = #smallSizePt base0,
+        palette = crispPalette,
+        colormap = #colormap base0,
+        divergingColormap = #divergingColormap base0
+      }
       val theme : PlotTheme.t = {
-        name = #name baseTheme,
+        base = customBase,
         widthPt = panelW,
         heightPt = panelH,
-        background = #background baseTheme,
         panelBackground = #panelBackground baseTheme,
-        foreground = #foreground baseTheme,
         gridColor = #gridColor baseTheme,
         minorGridColor = #minorGridColor baseTheme,
         showMajorGrid = true,
         showMinorGrid = false,
         showTopRightSpines = false,
-        typeface = #typeface baseTheme,
-        titleSizePt = 10.0,
         axisLabelSizePt = 8.4,
         tickLabelSizePt = 7.4,
         legendSizePt = 7.2,
-        lineWidthPt = 1.5,
-        palette = crispPalette,
-        colormap = #colormap baseTheme
+        lineWidthPt = 1.5
       }
 
       (* Panel 1 (top-left): Native lib/draw Kripke Countermodel Diagram *)
       val panel1Scene =
         buildKripkePanel
-          (book, #typeface theme, panelW, panelH,
+          (book, #typeface (#base theme), panelW, panelH,
            "Kripke Countermodel (S4 Refutes Axiom 5)",
            "Formula: <>p -> []<>p  |  verifyFrame(S4)=true, eval(w0)=false",
            s4Countermodel)

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`DRAW`](../sig/DRAW.md) |
 | Status | required |
-| Members | 14 |
+| Members | 15 |
 | Tests | not listed |
 | Source | [lib/draw/draw.sml](../../../../lib/draw/draw.sml) |
 
@@ -26,12 +26,13 @@ What each means is on [`DRAW`](../sig/DRAW.md); the types are this structure's o
 | datatype | [`fill_rule`](../sig/DRAW.md#type-fill_rule) | `NonZero` &#124; `EvenOdd` |
 | type | [`gradient_stop`](../sig/DRAW.md#type-gradient_stop) | `{color : Color.t, offset : real}` |
 | datatype | [`mask_mode`](../sig/DRAW.md#type-mask_mode) | `MaskAlpha` &#124; `MaskLuminance` |
-| datatype | [`node`](../sig/DRAW.md#type-node) | `Empty` &#124; `Fill` &#124; `Stroke` &#124; `FillAndStroke` &#124; `GlyphRun` &#124; `Paragraph` &#124; `Math` &#124; `Raster` &#124; `Tagged` &#124; `Group` &#124; `Transform` &#124; `Clip` &#124; `Mask` &#124; `Opacity` &#124; `Blend` |
+| datatype | [`node`](../sig/DRAW.md#type-node) | `Empty` &#124; `Fill` &#124; `Stroke` &#124; `FillAndStroke` &#124; `GlyphRun` &#124; `Paragraph` &#124; `Math` &#124; `Raster` &#124; `Tagged` &#124; `Group` &#124; `Transform` &#124; `Clip` &#124; `Mask` &#124; `Opacity` &#124; `Blend` &#124; `DropShadow` |
 | datatype | [`paint`](../sig/DRAW.md#type-paint) | `Solid` &#124; `LinearGradient` &#124; `RadialGradient` &#124; `ImagePattern` |
 | type | [`scene`](../sig/DRAW.md#type-scene) | `{background : Color.t option, heightPt : real, root : node, widthPt : real}` |
 | val | [`bounds`](../sig/DRAW.md#val-bounds) | `node -> Geom2d.bbox` |
 | val | [`flattenStrokes`](../sig/DRAW.md#val-flattenstrokes) | `scene -> scene` |
 | val | [`hitTest`](../sig/DRAW.md#val-hittest) | `scene * {x : real, y : real} * real -> int list` |
+| val | [`labelHalo`](../sig/DRAW.md#val-labelhalo) | `{haloColor : Color.t, haloWidthPt : real, node : node} -> node` |
 | val | [`rotateDeg`](../sig/DRAW.md#val-rotatedeg) | `real -> node -> node` |
 | val | [`scale`](../sig/DRAW.md#val-scale) | `real * real -> node -> node` |
 | val | [`sortGradientStops`](../sig/DRAW.md#val-sortgradientstops) | `gradient_stop list -> (real * Color.t) list` |

@@ -1,0 +1,2 @@
+libraries rational tensor tensor/io color geom2d opentype image png svg svg/draw pdf pdf/draw font draw viz plot end
+files svd_pca_compression.sml end

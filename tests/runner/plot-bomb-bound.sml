@@ -453,8 +453,8 @@ struct
 
       (* 5d. Non-positive Log10 data & all-NaN/Inf series *)
       val figLogNan = Plot.single (
-        Plot.withXScale PlotScale.Log10 (
-          Plot.withYScale PlotScale.Log10 (
+        Plot.withXScale VizScale.Log10 (
+          Plot.withYScale VizScale.Log10 (
             Plot.plot2d [
               Plot.scatter (Vector.fromList [(~10.0, ~5.0), (0.0, 0.0), (nan, posInf)]),
               Plot.fun2d (fn x => ~x)

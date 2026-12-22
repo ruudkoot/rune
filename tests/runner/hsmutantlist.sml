@@ -191,10 +191,12 @@ struct
      one ("HU02", "units", "H2: an instance looked up is no read: one absent, then present two imports away, moves no default (4.3.4)",
           "classes.sml", "(HsUsage.read (HsUsage.Instance {cls = cls, tycon = tycon}); M.find (instances, instanceId (cls, tycon)))",
           "(M.find (instances, instanceId (cls, tycon)))", [holes ^ "h2-default", holes ^ "h5-context"]),
-     rhc ("HU03", "units", "H3: what a unit sees taken from its entry: a usage stands whatever the units before give now",
-          "store.sml", "case List.find (fn (k, v) => current (k, v) <> v) usages of",
-          "case List.find (fn (k, v) => false) usages of",
-          [holes ^ "h1-name", holes ^ "h2-default"]),
+     {id = "HU03", stage = "units",
+      note = "H3: what a unit sees taken from its entry: a usage stands whatever the units before give now",
+      edits = [{file = "lib/compiler/driver/sectionedstore.sml",
+                old = "case List.find (fn (k, v) => current (k, v) <> v) usages of",
+                new = "case List.find (fn (k, v) => false) usages of"}],
+      caughtBy = [holes ^ "h1-name", holes ^ "h2-default"]},
      rhc ("HU04", "units", "H4: a unit's key without its members' texts, the default declaration's among them",
           "driver.sml", "(memberId f, #hash f)", "(memberId f, \"\")", [holes ^ "h2-default"]),
      one ("HU05", "units", "H5: an instance's fingerprint without its context: a context moved from one variable to another, " ^
@@ -265,14 +267,25 @@ struct
                    "are: an instance given or taken on the way moves no default",
           "driver.sml", "| SOME r => answerIn installed r", "| SOME r => v",
           [holes ^ "instance-chain", holes ^ "h2-default"]),
-     rhc ("HU22", "units", "B: the digest of the units before asked before the lint's level: an entry checked at level 0 " ^
-                   "taken by a compile at level 2",
-          "store.sml",
-          "if l < want then S.Refused (\"it was checked at a lower level of the lint (\" ^ Int.toString l ^ \")\")\n" ^
-          "    else if b <> \"\" andalso prior () = SOME b then S.Stands",
-          "if b <> \"\" andalso prior () = SOME b then S.Stands\n" ^
-          "    else if l < want then S.Refused (\"it was checked at a lower level of the lint (\" ^ Int.toString l ^ \")\")",
-          ["hs/units/configs", "hs/units/store"]),
+     {id = "HU22", stage = "units",
+      note = "B: the digest of the units before asked before the lint's level: an entry checked at level 0 " ^
+             "taken by a compile at level 2",
+      edits = [{file = "lib/compiler/driver/sectionedstore.sml",
+                old = "    if l < want then\n" ^
+                      "      S.Refused (\"checked at a lower lint level (\" ^ Int.toString l ^ \")\")\n" ^
+                      "    else\n" ^
+                      "      let\n" ^
+                      "        val relevantUsages =\n" ^
+                      "          if b <> \"\" andalso prior () = SOME b then\n" ^
+                      "            List.filter (fn (k, _) => not (String.isPrefix \"dep \" k)) usages\n" ^
+                      "          else usages",
+                new = "    if b <> \"\" andalso prior () = SOME b then S.Stands\n" ^
+                      "    else if l < want then\n" ^
+                      "      S.Refused (\"checked at a lower lint level (\" ^ Int.toString l ^ \")\")\n" ^
+                      "    else\n" ^
+                      "      let\n" ^
+                      "        val relevantUsages = usages"}],
+      caughtBy = ["hs/units/configs", "hs/units/store"]},
      rhc ("HU23", "units",
           "equivalent: the digest of the units before by their names and keys alone, not their entries. Not seen by any " ^
           "program: an entry of a key is what its compile makes of the texts its key holds after the units before it, whose " ^
@@ -281,11 +294,18 @@ struct
           "reads",
           "driver.sml", "SOME (RhcStore.priorNext (p, (#name u, #key u, s)))",
           "SOME (RhcStore.priorNext (p, (#name u, #key u, \"\")))", []),
-     rhc ("HU24", "units", "B: a unit before that this compile made, and has not kept, counted as the entry it was: an " ^
-                   "import's exports moved, the unit after it taken",
-          "store.sml", "else if b <> \"\" andalso prior () = SOME b then S.Stands",
-          "else if b <> \"\" andalso (case prior () of SOME x => x = b | NONE => true) then S.Stands",
-          [holes ^ "a-exports", holes ^ "h1-name"]),
+     {id = "HU24", stage = "units",
+      note = "B: a unit before that this compile made, and has not kept, counted as the entry it was: an " ^
+             "import's exports moved, the unit after it taken",
+      edits = [{file = "lib/compiler/driver/sectionedstore.sml",
+                old = "        val relevantUsages =\n" ^
+                      "          if b <> \"\" andalso prior () = SOME b then\n" ^
+                      "            List.filter (fn (k, _) => not (String.isPrefix \"dep \" k)) usages\n" ^
+                      "          else usages",
+                new = "        val relevantUsages =\n" ^
+                      "          if b <> \"\" andalso (case prior () of SOME x => x = b | NONE => true) then []\n" ^
+                      "          else usages"}],
+      caughtBy = [holes ^ "a-exports", holes ^ "h1-name"]},
      one ("HU26", "units", "a value's type in its unit's interface as the checker numbered its variables, not named by " ^
                    "place: a unit that imports it, taken after the unit grew a value before it, is other Core than compiling " ^
                    "it gives (issue 40)",

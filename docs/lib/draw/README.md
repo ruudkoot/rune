@@ -8,14 +8,17 @@ Provides [`DrawPath`](str/DrawPath.md) for fluent 2D path construction, standard
 centripetal Catmull-Rom splines, arclength dashing, and Kurbo parallel Bezier
 stroke-to-fill expansion; [`Draw`](str/Draw.md) for immutable algebraic 2D scene graphs with
 gradients, image patterns, W3C blend modes, clipping, alpha and luminance
-masking, shaped text and LaTeX math nodes, exact analytical bounds, and
-`Tagged` geometric `hitTest`; [`DrawRaster`](str/DrawRaster.md) for exact analytical
-signed-trapezoid scanline rasterization in premultiplied linear sRGB with
-dirty-rectangle `clipRectPx` rendering and persistent `FontRaster.cache` reuse;
-and [`Draw3d`](str/Draw3d.md) for 3D scenes with 6-plane homogeneous frustum clipping, normal
-shading, `BspExactVector` overlap-free 3D-to-2D projection, and supersampled
-`rasterizeZBuffer`. Pure native with zero external file-format dependencies and
-Rune-only (see `docs/plans/lib/plot.md`, decisions D2 and D9).
+masking, drop shadows and label halos, shaped text and LaTeX math nodes, exact
+analytical bounds, and `Tagged` geometric `hitTest`; [`DrawArrow`](str/DrawArrow.md) for Graphviz,
+TikZ, UML, and ER arrowheads with shaft trim distances; [`DrawTextPath`](str/DrawTextPath.md) for
+curved glyph and paragraph placement along paths; [`DrawTable`](str/DrawTable.md) for constraint-solved
+grid boxes and Graphviz records with inline LaTeX math; [`DrawRaster`](str/DrawRaster.md) for exact
+analytical signed-trapezoid scanline rasterization in premultiplied linear sRGB
+with dirty-rectangle `clipRectPx` rendering and persistent `FontRaster.cache`
+reuse; and [`Draw3d`](str/Draw3d.md) for 3D scenes with 6-plane homogeneous frustum clipping,
+normal shading, `BspExactVector` overlap-free 3D-to-2D projection, and
+supersampled `rasterizeZBuffer`. Pure native with zero external file-format
+dependencies and Rune-only (see `docs/plans/lib/plot.md`, decisions D2 and D9).
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
@@ -25,8 +28,11 @@ Rune-only (see `docs/plans/lib/plot.md`, decisions D2 and D9).
 | --- | --- |
 | [`DRAW`](sig/DRAW.md) | Immutable algebraic 2D scalable vector scene DAG with paint shaders, Porter-Duff / W3C SVG blend modes, clipping, masking, and rich text/math. |
 | [`DRAW3D`](sig/DRAW3D.md) | Native 3D vector scene DAG with 6-plane frustum clipping, normal lighting, BSP exact vector 3D-to-2D projection, and float32 Z-buffer rasterization. |
+| [`DRAW_ARROW`](sig/DRAW_ARROW.md) | Catalog of Graphviz, TikZ, UML, and Entity-Relationship arrowheads, compound Graphviz arrowhead specification parsing, and geometric tip placement with exact shaft trim distances. |
 | [`DRAW_PATH`](sig/DRAW_PATH.md) | 2D vector path builder, arclength dasher, and Kurbo / Tiller-Hanson parallel Bezier stroke-to-fill expansion over Geom2d contours. |
 | [`DRAW_RASTER`](sig/DRAW_RASTER.md) | Pure-SML 2D analytical area-coverage scanline software rasterizer to lib/image with linear-sRGB blending, Oklab/LinearRGB gradients, dirty-rect clipping, persistent glyph caching, and bounds. |
+| [`DRAW_TABLE`](sig/DRAW_TABLE.md) | Constraint-solved grid and table layout engine supporting colspan, rowspan, alignment, padding, spacing, per-side borders, rounded corners, port bounding boxes, inline LaTeX math, and Graphviz record parsing. |
+| [`DRAW_TEXT_PATH`](sig/DRAW_TEXT_PATH.md) | Curved text placement along arbitrary Geom2d paths and splines, supporting single-line shaped glyph runs, multi-line/mixed-math paragraphs, normal offsets, alignment, and automatic upright readability flipping. |
 
 ---
 

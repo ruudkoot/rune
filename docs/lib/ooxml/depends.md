@@ -2,91 +2,62 @@
 
 [Office Open XML](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 76 requirements between the 26 files become 31 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 76 requirements across 26 files become 13 nodes and 15 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Data formats<br>(26)"]
+  a0["Data formats<br>(13)"]
 ```
 
 ## Data formats
 
 ```mermaid
 flowchart TD
-  n0(["OOXML_NS"])
-  n1["OoxmlNs"]
-  n2(["OOXML_UNIT"])
-  n3["OoxmlUnit"]
-  n4(["OOXML_COLOR"])
-  n5["OoxmlColor"]
-  n6(["OOXML_DRAWING"])
-  n7["OoxmlDrawing"]
-  n8(["OOXML_MATH"])
-  n9["OoxmlMath"]
-  n10(["OOXML_CHART"])
-  n11["OoxmlChart"]
-  n12(["OOXML_NUM_FMT"])
-  n13["OoxmlNumFmt"]
-  n14(["OOXML_DOCX"])
-  n15["OoxmlDocx"]
-  n16(["OOXML_XLSX"])
-  n17["OoxmlXlsx"]
-  n18(["OOXML_XLSX_STREAM"])
-  n19["OoxmlXlsxStream"]
-  n20(["OOXML_PPTX"])
-  n21["OoxmlPptx"]
-  n22(["OOXML_VALIDATE"])
-  n23["OoxmlValidate"]
-  n24(["OOXML"])
-  n25["Ooxml"]
+  n0["OoxmlNs : OOXML_NS"]
+  n1["OoxmlUnit : OOXML_UNIT"]
+  n2["OoxmlColor : OOXML_COLOR"]
+  n3["OoxmlDrawing : OOXML_DRAWING"]
+  n4["OoxmlMath : OOXML_MATH"]
+  n5["OoxmlChart : OOXML_CHART"]
+  n6["OoxmlNumFmt : OOXML_NUM_FMT"]
+  n7["OoxmlDocx : OOXML_DOCX"]
+  n8["OoxmlXlsx : OOXML_XLSX"]
+  n9["OoxmlXlsxStream : OOXML_XLSX_STREAM"]
+  n10["OoxmlPptx : OOXML_PPTX"]
+  n11["OoxmlValidate : OOXML_VALIDATE"]
+  n12["Ooxml : OOXML"]
   n1 --> n0
   n2 --> n1
   n3 --> n2
-  n4 --> n1
-  n5 --> n4
+  n4 --> n0
   n5 --> n3
-  n6 --> n5
-  n7 --> n6
-  n8 --> n1
+  n7 --> n5
+  n7 --> n4
+  n8 --> n5
+  n8 --> n6
   n9 --> n8
-  n10 --> n1
+  n10 --> n3
   n11 --> n10
-  n11 --> n7
-  n13 --> n12
-  n14 --> n11
-  n14 --> n9
-  n15 --> n14
-  n16 --> n11
-  n16 --> n13
-  n17 --> n16
-  n18 --> n17
-  n19 --> n18
-  n20 --> n7
-  n21 --> n20
-  n23 --> n22
-  n23 --> n21
-  n23 --> n17
-  n24 --> n1
-  n25 --> n24
-  n25 --> n15
-  n25 --> n23
+  n11 --> n8
+  n12 --> n7
+  n12 --> n11
 ```
 
 ---

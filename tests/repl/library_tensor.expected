@@ -1,0 +1,20 @@
+- = = - marked: :reload! comes back here
+- loaded lib/binary, lib/collections, lib/rational, lib/random, lib/unicode, lib/pretty, lib/io, lib/tensor
+- already loaded tensor
+- val t = tensor([[ 1.0000, -2.5000],
+                [ 3.2500,  4.0000]],
+        shape=[2, 2], dtype=float64) : real Tensor.t
+- val m = mut_tensor([1, 2, 3], shape=[3], dtype=int64) : Int64.int Tensor.Mut.t
+- val it = tensor([[ 1.0000, -2.5000],
+                 [ 3.2500,  4.0000]],
+         shape=[2, 2], dtype=float64) : DynTensor.t
+- val it = 1.5 : TensorDtype.Float16.t
+- val it = ~2.25 : TensorDtype.BFloat16.t
+- val it = () : unit
+- val it = tensor([0, 1, ..., 8, 9], shape=[10], dtype=int64) : Int64.int Tensor.t
+- stdIn:1:1: error: unbound variable or constructor: TensorInternal.shape
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: Tensor.zeros
+- loaded lib/binary, lib/collections, lib/rational, lib/random, lib/unicode, lib/pretty, lib/io, lib/tensor
+- val it = tensor([1, 1], shape=[2], dtype=int64) : Int64.int Tensor.t
+- 

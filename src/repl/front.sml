@@ -21,7 +21,7 @@
    Everywhere else -- a pipe, a file, TERM=dumb, Emacs's comint,
    RUNE_BASIC_REPL, --basic -- the REPL is in its basic mode, a prompt and a
    line at a time, whose transcript is what it always was (D24). *)
-structure ReplFront =
+structure RuneReplFront =
 struct
   structure Common = ReplFront
   (* ---- the command line (D25) ---- *)

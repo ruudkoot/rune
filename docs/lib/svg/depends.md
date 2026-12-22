@@ -2,72 +2,53 @@
 
 [SVG](README.md)
 
-A node is one file of the library, named by the modules it declares; a family of structures that
-one file declares, such as the five of `Int8`, is one node. An arrow from one node to another
-means that the first needs the second to compile, as the library's index records it. An arrow
-that a path of other arrows already implies is left out, so that what is left is the shape of the
-library and not a wall of lines: the 38 requirements between the 18 files become 20 arrows.
-The order in which the library loads its files makes the graph acyclic: every arrow points at a
-file that is compiled earlier.
+A node is a source file of the library (named by the modules it declares, or a family such as the
+five of `Int8`), with a structure and the sole signature it implements merged into one node
+`Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
+An arrow from one node to another means that the first needs the second to compile, as the
+library's index records it. An arrow that a path of other arrows already implies is left out, so
+that what is left is the shape of the library and not a wall of lines: the 38 requirements across 18 files become 9 nodes and 10 arrows.
+The graph is acyclic.
 
-A rounded node declares signatures, a square one structures. The library writes its structures
-first and the signatures of the specification after them, so an arrow from a signature to a
+A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
+is an unmerged signature-only file. Where a signature remains separate, an arrow from it to a
 structure means that the signature's text names that structure's types, as `STREAM_IO` names
-those of `TextPrimIO`; the structure is bound to the signature later still, in a seal file, which
-is no part of this graph.
+those of `TextPrimIO`; a seal file that binds structures to signatures later is no part of this
+graph.
 
 ## The areas
 
-How the areas of the library rest on each other; the number on an arrow is how many files of the
-one need a file of the other.
+How the areas rest on each other; the number on an arrow is how many nodes of the one need a
+node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Graphics<br>(18)"]
+  a0["Graphics<br>(9)"]
 ```
 
 ## Graphics
 
 ```mermaid
 flowchart TD
-  n0(["SVG_NUM"])
-  n1["SvgNum"]
-  n2(["SVG_PATH"])
-  n3["SvgPath"]
-  n4(["SVG_TRANSFORM"])
-  n5["SvgTransform"]
-  n6(["SVG_STYLE"])
-  n7["SvgStyle"]
-  n8(["SVG"])
-  n9["Svg"]
-  n10(["SVG_CSS"])
-  n11["SvgCss"]
-  n12(["SVG_BUILD"])
-  n13["SvgBuild"]
-  n14(["SVG_EDIT"])
-  n15["SvgEdit"]
-  n16(["SVG_VALIDATE"])
-  n17["SvgValidate"]
+  n0["SvgNum : SVG_NUM"]
+  n1["SvgPath : SVG_PATH"]
+  n2["SvgTransform : SVG_TRANSFORM"]
+  n3["SvgStyle : SVG_STYLE"]
+  n4["Svg : SVG"]
+  n5["SvgCss : SVG_CSS"]
+  n6["SvgBuild : SVG_BUILD"]
+  n7["SvgEdit : SVG_EDIT"]
+  n8["SvgValidate : SVG_VALIDATE"]
   n1 --> n0
-  n3 --> n2
-  n3 --> n1
+  n2 --> n0
+  n3 --> n0
+  n4 --> n1
+  n4 --> n3
+  n4 --> n2
   n5 --> n4
-  n5 --> n1
-  n7 --> n6
-  n7 --> n1
-  n8 --> n3
-  n8 --> n7
-  n8 --> n5
-  n9 --> n8
-  n11 --> n10
-  n11 --> n9
-  n12 --> n9
-  n13 --> n12
-  n14 --> n9
-  n15 --> n14
-  n15 --> n11
-  n16 --> n9
-  n17 --> n16
+  n6 --> n4
+  n7 --> n5
+  n8 --> n4
 ```
 
 ---

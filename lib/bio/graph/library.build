@@ -1,0 +1,9 @@
+(* Bidirectional assembly/pangenome graph bridge between lib/bio and lib/graph
+   (docs/plans/lib/bio.md). Rune-only (AGENTS.md). *)
+requires collections graph bio end
+exports (signature BIO_GRAPH_GFA, structure BioGraphGfa,
+         signature BIO_GRAPH_DEBRUIJN, structure BioGraphDebruijn)
+annotate "demand" in
+  bio_graph_gfa_sig.sml      bio_graph_gfa.sml
+  bio_graph_debruijn_sig.sml bio_graph_debruijn.sml
+end

@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+GEO_IP	signature			required	declared	lib/gis/geoip/geoip_sig.sml
+MMDB	signature			required	declared	lib/gis/geoip/mmdb_sig.sml
+GeoIp	structure	GEO_IP		required	claimed	lib/gis/geoip/geoip.sml
+Mmdb	structure	MMDB		required	claimed	lib/gis/geoip/mmdb.sml

@@ -1,0 +1,42 @@
+(* Pure Standard ML '97 vector, tile, XML, and cloud-native geospatial format
+   codecs (`lib/gis/io`, docs/plans/lib/gis.md). Rune-only (AGENTS.md). *)
+requires gis binary collections unicode encoding compress checksum json xml zip calendar io end
+exports (signature GEO_JSON, structure GeoJson,
+         signature TOPO_JSON, structure TopoJson,
+         signature PROJ_JSON, structure ProjJson,
+         signature DBF, structure Dbf,
+         signature SHAPEFILE, structure Shapefile,
+         signature GPX, structure Gpx,
+         signature KML, structure Kml,
+         signature GEO_GML, structure GeoGml,
+         signature OSM, structure Osm,
+         signature MVT, structure Mvt,
+         signature FLAT_GEOBUF, structure FlatGeobuf,
+         signature PM_TILES, structure PmTiles)
+annotate "demand" in
+  geojson_sig.sml
+  geojson.sml
+  topojson_sig.sml
+  topojson.sml
+  projjson_sig.sml
+  projjson.sml
+  dbf_sig.sml
+  dbf.sml
+  shapefile_sig.sml
+  shapefile.sml
+  gpx_sig.sml
+  gpx.sml
+  kml_sig.sml
+  kml.sml
+  geo_gml_sig.sml
+  geo_gml.sml
+  gis_proto_wire.sml
+  osm_sig.sml
+  osm.sml
+  mvt_sig.sml
+  mvt.sml
+  flatgeobuf_sig.sml
+  flatgeobuf.sml
+  pmtiles_sig.sml
+  pmtiles.sml
+end
