@@ -60,6 +60,12 @@ struct
 
   val maxTotalEntries = 4096
 
+  val tagGpsLatRef = 0x0001
+  val tagGpsLat = 0x0002
+  val tagGpsLonRef = 0x0003
+  val tagGpsLon = 0x0004
+  val tagGpsAltRef = 0x0005
+  val tagGpsAlt = 0x0006
   val tagMake = 0x010F
   val tagModel = 0x0110
   val tagOrientation = 0x0112
@@ -695,4 +701,185 @@ struct
   fun make exif = lookupAscii (exif, Ifd0, tagMake)
   fun model exif = lookupAscii (exif, Ifd0, tagModel)
   fun software exif = lookupAscii (exif, Ifd0, tagSoftware)
+
+  (* ---- GPS WGS84 coordinate helpers ---- *)
+
+  type gps_coord = {
+    latDeg : real,
+    lonDeg : real,
+    altMeters : real option
+  }
+
+  fun decodeDms (v : (Word32.word * Word32.word) vector) : real option =
+    if Vector.length v <> 3 then NONE
+    else
+      let
+        val (dn, dd) = Vector.sub (v, 0)
+        val (mn, md) = Vector.sub (v, 1)
+        val (sn, sd) = Vector.sub (v, 2)
+      in
+        if dd = 0w0 orelse md = 0w0 orelse sd = 0w0 then NONE
+        else
+          let
+            val d = Binary.word32ToReal dn / Binary.word32ToReal dd
+            val m = Binary.word32ToReal mn / Binary.word32ToReal md
+            val s = Binary.word32ToReal sn / Binary.word32ToReal sd
+            val total = d + m / 60.0 + s / 3600.0
+          in
+            if Real.isFinite total then SOME total else NONE
+          end
+      end
+
+  fun gpsCoord exif =
+    let
+      val latSignOpt =
+        case lookupAscii (exif, GpsIfd, tagGpsLatRef) of
+          SOME "N" => SOME 1.0
+        | SOME "S" => SOME ~1.0
+        | _ => NONE
+      val lonSignOpt =
+        case lookupAscii (exif, GpsIfd, tagGpsLonRef) of
+          SOME "E" => SOME 1.0
+        | SOME "W" => SOME ~1.0
+        | _ => NONE
+      val latMagOpt =
+        case lookup (exif, GpsIfd, tagGpsLat) of
+          SOME (Rationals v) => decodeDms v
+        | _ => NONE
+      val lonMagOpt =
+        case lookup (exif, GpsIfd, tagGpsLon) of
+          SOME (Rationals v) => decodeDms v
+        | _ => NONE
+    in
+      case (latSignOpt, latMagOpt, lonSignOpt, lonMagOpt) of
+        (SOME sLat, SOME magLat, SOME sLon, SOME magLon) =>
+          let
+            val latDeg = if sLat < 0.0 andalso magLat > 0.0 then ~magLat else magLat
+            val lonDeg = if sLon < 0.0 andalso magLon > 0.0 then ~magLon else magLon
+          in
+            if latDeg < ~90.0 orelse latDeg > 90.0
+               orelse lonDeg < ~180.0 orelse lonDeg > 180.0 then
+              NONE
+            else
+              let
+                val altMeters =
+                  case lookup (exif, GpsIfd, tagGpsAlt) of
+                    SOME (Rationals av) =>
+                      if Vector.length av >= 1 then
+                        let val (an, ad) = Vector.sub (av, 0)
+                        in
+                          if ad = 0w0 then NONE
+                          else
+                            let val mag = Binary.word32ToReal an / Binary.word32ToReal ad
+                            in
+                              if not (Real.isFinite mag) then NONE
+                              else
+                                case lookup (exif, GpsIfd, tagGpsAltRef) of
+                                  NONE => SOME mag
+                                | SOME (Bytes bv) =>
+                                    if Word8Vector.length bv >= 1 then
+                                      case Word8Vector.sub (bv, 0) of
+                                        0w0 => SOME mag
+                                      | 0w1 => SOME (if Real.== (mag, 0.0) then 0.0 else ~mag)
+                                      | _ => NONE
+                                    else NONE
+                                | SOME _ => NONE
+                            end
+                        end
+                      else NONE
+                  | _ => NONE
+              in
+                SOME {latDeg = latDeg, lonDeg = lonDeg, altMeters = altMeters}
+              end
+          end
+      | _ => NONE
+    end
+
+  fun gcdLarge (a : IntInf.int, b : IntInf.int) : IntInf.int =
+    if b = 0 then a else gcdLarge (b, a mod b)
+
+  fun realToNonNegRational (v : real) : Word32.word * Word32.word =
+    if not (Real.isFinite v) orelse v < 0.0 orelse v > 4294967295.0 then
+      fail (InvalidHeader, NONE, "GPS altitude magnitude out of valid rational range")
+    else if Real.== (v, 0.0) then (0w0, 0w1)
+    else
+      let
+        val scale =
+          if v < 10000.0 then 10000
+          else if v <= 40000000.0 then 100
+          else 1
+        val scaleI = IntInf.fromInt scale
+        val numI = Real.toLargeInt IEEEReal.TO_NEAREST (v * Real.fromInt scale)
+        val g = gcdLarge (numI, scaleI)
+        val rNum = IntInf.quot (numI, g)
+        val rDen = IntInf.quot (scaleI, g)
+        val maxW32 = IntInf.fromLarge (Word32.toLargeInt (Word32.notb 0w0))
+      in
+        if rNum > maxW32 then
+          let val whole = Real.toLargeInt IEEEReal.TO_NEAREST v
+          in
+            if whole > maxW32 then
+              fail (InvalidHeader, NONE, "GPS altitude exceeds 32-bit rational")
+            else (Word32.fromLargeInt whole, 0w1)
+          end
+        else
+          (Word32.fromLargeInt rNum, Word32.fromLargeInt rDen)
+      end
+
+  fun degToDmsRationals (absDeg : real) : (Word32.word * Word32.word) vector =
+    let
+      val deg0 = Real.floor absDeg
+      val remMin = Real.max (0.0, (absDeg - Real.fromInt deg0) * 60.0)
+      val min0 = Int.min (59, Real.floor remMin)
+      val remSec = Real.max (0.0, (remMin - Real.fromInt min0) * 60.0)
+      val secScale = 100000
+      val secScaled0 = Real.round (remSec * Real.fromInt secScale)
+      val (min1, secScaled) =
+        if secScaled0 >= 60 * secScale then (min0 + 1, 0)
+        else (min0, Int.max (0, secScaled0))
+      val (deg1, min2) =
+        if min1 >= 60 then (deg0 + 1, 0)
+        else (deg0, min1)
+      val g = gcd (secScaled, secScale)
+    in
+      Vector.fromList [
+        (Word32.fromInt deg1, 0w1),
+        (Word32.fromInt min2, 0w1),
+        (Word32.fromInt (secScaled div g), Word32.fromInt (secScale div g))
+      ]
+    end
+
+  fun setGpsCoord (exif, {latDeg, lonDeg, altMeters}) =
+    let
+      val () =
+        if not (Real.isFinite latDeg) orelse latDeg < ~90.0 orelse latDeg > 90.0 then
+          fail (InvalidHeader, NONE, "GPS latitude must be finite in [-90.0, 90.0]")
+        else ()
+      val () =
+        if not (Real.isFinite lonDeg) orelse lonDeg < ~180.0 orelse lonDeg > 180.0 then
+          fail (InvalidHeader, NONE, "GPS longitude must be finite in [-180.0, 180.0]")
+        else ()
+      val latRef = if latDeg < 0.0 then "S" else "N"
+      val lonRef = if lonDeg < 0.0 then "W" else "E"
+      val e1 = set (exif, {ifd = GpsIfd, tag = tagGpsLatRef, value = Ascii latRef})
+      val e2 = set (e1, {ifd = GpsIfd, tag = tagGpsLat, value = Rationals (degToDmsRationals (Real.abs latDeg))})
+      val e3 = set (e2, {ifd = GpsIfd, tag = tagGpsLonRef, value = Ascii lonRef})
+      val e4 = set (e3, {ifd = GpsIfd, tag = tagGpsLon, value = Rationals (degToDmsRationals (Real.abs lonDeg))})
+    in
+      case altMeters of
+        NONE =>
+          remove (remove (e4, GpsIfd, tagGpsAltRef), GpsIfd, tagGpsAlt)
+      | SOME alt =>
+          let
+            val () =
+              if not (Real.isFinite alt) then
+                fail (InvalidHeader, NONE, "GPS altitude must be finite")
+              else ()
+            val altRefByte = if alt < 0.0 then 0w1 else 0w0
+            val altRat = realToNonNegRational (Real.abs alt)
+            val e5 = set (e4, {ifd = GpsIfd, tag = tagGpsAltRef, value = Bytes (Word8Vector.fromList [altRefByte])})
+          in
+            set (e5, {ifd = GpsIfd, tag = tagGpsAlt, value = Rationals (Vector.fromList [altRat])})
+          end
+    end
 end

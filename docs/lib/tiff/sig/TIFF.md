@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 38 of 38 entries documented |
+| Documentation | 40 of 40 entries documented |
 | Tests | not listed |
 | Source | [lib/tiff/tiff\_sig.sml](../../../../lib/tiff/tiff_sig.sml) |
 
@@ -63,6 +63,22 @@ sig
   datatype <a href="#type-storage">storage</a> =
       <a href="#con-strips">Strips</a> of int
     | <a href="#con-tiles">Tiles</a> of {<a href="#fld-tiles.tilewidth">tileWidth</a> : int, <a href="#fld-tiles.tileheight">tileHeight</a> : int}
+  datatype <a href="#type-band_data">band_data</a> =
+      <a href="#con-bandu8">BandU8</a> of Word8Vector.vector
+    | <a href="#con-bands8">BandS8</a> of int vector
+    | <a href="#con-bandu16">BandU16</a> of int vector
+    | <a href="#con-bands16">BandS16</a> of int vector
+    | <a href="#con-bandu32">BandU32</a> of Word32.word vector
+    | <a href="#con-bands32">BandS32</a> of Int32.int vector
+    | <a href="#con-bandf32">BandF32</a> of real vector
+    | <a href="#con-bandf64">BandF64</a> of real vector
+  type <a href="#type-raw_bands">raw_bands</a> = {
+    <a href="#fld-raw_bands.width">width</a> : int,
+    <a href="#fld-raw_bands.height">height</a> : int,
+    <a href="#fld-raw_bands.samplesperpixel">samplesPerPixel</a> : int,
+    <a href="#fld-raw_bands.planar">planar</a> : bool,
+    <a href="#fld-raw_bands.bands">bands</a> : band_data vector
+  }
   type <a href="#type-raw_tag">raw_tag</a> = {
     <a href="#fld-raw_tag.tag">tag</a> : int,
     <a href="#fld-raw_tag.fieldtype">fieldType</a> : int,
@@ -234,6 +250,55 @@ Strip or tile storage geometry for encoded TIFF pages.
 | <a name="con-tiles"></a>`Tiles` | `{tileWidth : int, tileHeight : int}` | Rectangular tiles of dimensions tileWidth by tileHeight. |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-tiles.tilewidth"></a>`tileWidth` | `int` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-tiles.tileheight"></a>`tileHeight` | `int` |  |
+
+### <a name="type-band_data"></a>`band_data`
+
+```sml
+datatype band_data =
+    BandU8 of Word8Vector.vector
+  | BandS8 of int vector
+  | BandU16 of int vector
+  | BandS16 of int vector
+  | BandU32 of Word32.word vector
+  | BandS32 of Int32.int vector
+  | BandF32 of real vector
+  | BandF64 of real vector
+```
+
+Typed single-band sample storage covering 1/2/4/8/16/32-bit integers and 32/64-bit floats.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-bandu8"></a>`BandU8` | `Word8Vector.vector` | Unsigned 1/2/4/8-bit integer samples. |
+| <a name="con-bands8"></a>`BandS8` | `int vector` | Signed 8-bit two's-complement integer samples. |
+| <a name="con-bandu16"></a>`BandU16` | `int vector` | Unsigned 16-bit integer samples. |
+| <a name="con-bands16"></a>`BandS16` | `int vector` | Signed 16-bit two's-complement integer samples. |
+| <a name="con-bandu32"></a>`BandU32` | `Word32.word vector` | Unsigned 32-bit integer samples. |
+| <a name="con-bands32"></a>`BandS32` | `Int32.int vector` | Signed 32-bit two's-complement integer samples. |
+| <a name="con-bandf32"></a>`BandF32` | `real vector` | IEEE-754 32-bit floating-point samples. |
+| <a name="con-bandf64"></a>`BandF64` | `real vector` | IEEE-754 64-bit floating-point samples. |
+
+### <a name="type-raw_bands"></a>`raw_bands`
+
+```sml
+type raw_bands = {
+  width : int,
+  height : int,
+  samplesPerPixel : int,
+  planar : bool,
+  bands : band_data vector
+}
+```
+
+Arbitrary N-band raw raster sample container decoupled from 4-channel [`Image.pixel_layout`](../../image/sig/IMAGE.md#type-pixel_layout).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-raw_bands.width"></a>`width` | `int` |  |
+| <a name="fld-raw_bands.height"></a>`height` | `int` |  |
+| <a name="fld-raw_bands.samplesperpixel"></a>`samplesPerPixel` | `int` |  |
+| <a name="fld-raw_bands.planar"></a>`planar` | `bool` |  |
+| <a name="fld-raw_bands.bands"></a>`bands` | `band_data vector` |  |
 
 ### <a name="type-raw_tag"></a>`raw_tag`
 

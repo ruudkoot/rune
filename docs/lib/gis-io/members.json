@@ -1,0 +1,2638 @@
+{
+ "signatures": {
+  "DBF": {
+   "doc": "dBase III/IV/V (`.dbf`) tabular reader, writer, and O(1)-memory row streamer\nwith `.cpg` and LDID character encoding support via `lib/encoding`.\n\n**See also** `SHAPEFILE`, `GIS_LIMITS`, `ENCODING`\n\n",
+   "page": "sig/DBF.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "field_type",
+     "spec": "datatype field_type =\n    CharField\n  | NumericField\n  | FloatField\n  | LogicalField\n  | DateField\n  | MemoField",
+     "doc": "Supported dBase field types.\n\n",
+     "page": "sig/DBF.md#type-field_type"
+    },
+    {
+     "kind": "type",
+     "name": "field_desc",
+     "spec": "type field_desc = {\n  name : string,\n  fieldType : field_type,\n  length : int,\n  decimals : int\n}",
+     "doc": "Schema descriptor for one dBase column.\n\n",
+     "page": "sig/DBF.md#type-field_desc"
+    },
+    {
+     "kind": "datatype",
+     "name": "value",
+     "spec": "datatype value =\n    DbfNull\n  | DbfString of string\n  | DbfInt of IntInf.int\n  | DbfFloat of real\n  | DbfBool of bool\n  | DbfDate of {year : int, month : int, day : int}\n  | DbfMemo of string",
+     "doc": "Typed cell value decoded from or encoded into a dBase record.\n\n",
+     "page": "sig/DBF.md#type-value"
+    },
+    {
+     "kind": "type",
+     "name": "header",
+     "spec": "type header = {\n  version : int,\n  lastUpdate : {year : int, month : int, day : int},\n  recordCount : int,\n  headerBytes : int,\n  recordBytes : int,\n  ldid : Word8.word,\n  encoding : Encoding.scheme,\n  fields : field_desc vector\n}",
+     "doc": "Header metadata of a dBase table.\n\n",
+     "page": "sig/DBF.md#type-header"
+    },
+    {
+     "kind": "type",
+     "name": "row",
+     "spec": "type row = {\n  deleted : bool,\n  values : value vector\n}",
+     "doc": "A single dBase table row with deletion flag and column-aligned values.\n\n",
+     "page": "sig/DBF.md#type-row"
+    },
+    {
+     "kind": "type",
+     "name": "table",
+     "spec": "type table = {\n  header : header,\n  rows : row vector\n}",
+     "doc": "Complete in-memory dBase table.\n\n",
+     "page": "sig/DBF.md#type-table"
+    },
+    {
+     "kind": "type",
+     "name": "read_options",
+     "spec": "type read_options = {\n  limits : GisLimits.limits,\n  cpg : string option,\n  defaultEncoding : Encoding.scheme,\n  includeDeleted : bool,\n  memo : ByteSource.source option\n}",
+     "doc": "Options for reading a `.dbf` file with optional `.cpg` codepage and `.dbt` memo source.\n\n",
+     "page": "sig/DBF.md#type-read_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  encoding : Encoding.scheme,\n  version : int,\n  lastUpdate : {year : int, month : int, day : int} option,\n  memoSink : ByteSink.sink option\n}",
+     "doc": "Options for writing a `.dbf` file.\n\n",
+     "page": "sig/DBF.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultReadOptions",
+     "spec": "val defaultReadOptions : read_options",
+     "doc": "Default read options using `GisLimits.defaults`, `Encoding.Windows1252` fallback, skipping deleted rows.\n\n**Example** `not (#includeDeleted Dbf.defaultReadOptions)`\n\n",
+     "page": "sig/DBF.md#val-defaultreadoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default write options using `Encoding.Utf8` and dBase III version `0x03`.\n\n**Example** `#version Dbf.defaultWriteOptions = 0x03`\n\n",
+     "page": "sig/DBF.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "parseCodepage",
+     "spec": "val parseCodepage : string -> Encoding.scheme option",
+     "doc": "`parseCodepage text` resolves a `.cpg` codepage string (e.g. `\"UTF-8\"`, `\"CP1252\"`, `\"SJIS\"`) to `Encoding.scheme`.\n\n**Example** `Dbf.parseCodepage \"UTF-8\" = SOME Encoding.Utf8 andalso Dbf.parseCodepage \"CP1252\" = SOME Encoding.Windows1252`\n\n",
+     "page": "sig/DBF.md#val-parsecodepage"
+    },
+    {
+     "kind": "val",
+     "name": "codepageName",
+     "spec": "val codepageName : Encoding.scheme -> string",
+     "doc": "`codepageName enc` returns the canonical `.cpg` identifier string for `enc`.\n\n**Example** `Dbf.codepageName Encoding.Utf8 = \"UTF-8\"`\n\n",
+     "page": "sig/DBF.md#val-codepagename"
+    },
+    {
+     "kind": "val",
+     "name": "schemeFromLdid",
+     "spec": "val schemeFromLdid : Word8.word -> Encoding.scheme option",
+     "doc": "`schemeFromLdid b` maps a dBase header LDID byte `b` to an `Encoding.scheme`, or `NONE` if unset/unknown.\n\n**Example** `Dbf.schemeFromLdid 0wx03 = SOME Encoding.Windows1252`\n\n",
+     "page": "sig/DBF.md#val-schemefromldid"
+    },
+    {
+     "kind": "val",
+     "name": "schemeToLdid",
+     "spec": "val schemeToLdid : Encoding.scheme -> Word8.word",
+     "doc": "`schemeToLdid enc` returns the dBase LDID byte for `enc` (`0wx00` when represented via `.cpg` such as UTF-8).\n\n**Example** `Dbf.schemeToLdid Encoding.Windows1252 = 0wx03`\n\n",
+     "page": "sig/DBF.md#val-schemetoldid"
+    },
+    {
+     "kind": "val",
+     "name": "makeField",
+     "spec": "val makeField : string * field_type * int * int -> field_desc",
+     "doc": "`makeField (name, ftype, len, dec)` validates and constructs a `field_desc`.\n\n**Raises** `GisError.GisError` with `FormatError` on invalid field name, length, or decimal count.\n\n**Example** `#length (Dbf.makeField (\"NAME\", Dbf.CharField, 32, 0)) = 32`\n\n",
+     "page": "sig/DBF.md#val-makefield"
+    },
+    {
+     "kind": "val",
+     "name": "rowToAssoc",
+     "spec": "val rowToAssoc : field_desc vector * row -> (string * value) list",
+     "doc": "`rowToAssoc (fields, r)` pairs column names with cell values for row `r`.\n\n",
+     "page": "sig/DBF.md#val-rowtoassoc"
+    },
+    {
+     "kind": "val",
+     "name": "valueToJson",
+     "spec": "val valueToJson : value -> Json.value",
+     "doc": "`valueToJson v` converts a `Dbf.value` to its corresponding `Json.value`.\n\n",
+     "page": "sig/DBF.md#val-valuetojson"
+    },
+    {
+     "kind": "val",
+     "name": "equalValue",
+     "spec": "val equalValue : value * value -> bool",
+     "doc": "`equalValue (a, b)` compares two `Dbf.value` values using `Real.==` for floats.\n\n**Example** `Dbf.equalValue (Dbf.DbfFloat 1.5, Dbf.DbfFloat 1.5)`\n\n",
+     "page": "sig/DBF.md#val-equalvalue"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : Word8Vector.vector -> table",
+     "doc": "`decode bytes` decodes a `.dbf` byte vector using `defaultReadOptions`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n**Example** `let val fs = Vector.fromList [Dbf.makeField (\"ID\", Dbf.NumericField, 5, 0)] val bytes = Dbf.encode (fs, [{deleted = false, values = Vector.fromList [Dbf.DbfInt (IntInf.fromInt 42)]}]) val t = Dbf.decode bytes in Vector.length (#rows t) = 1 end`\n\n",
+     "page": "sig/DBF.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWith",
+     "spec": "val decodeWith : read_options -> Word8Vector.vector -> table",
+     "doc": "`decodeWith opts bytes` decodes a `.dbf` byte vector under explicit `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/DBF.md#val-decodewith"
+    },
+    {
+     "kind": "val",
+     "name": "readSource",
+     "spec": "val readSource : read_options -> ByteSource.source -> table",
+     "doc": "`readSource opts src` reads an entire `.dbf` table from `ByteSource.source` `src`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/DBF.md#val-readsource"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : field_desc vector * row list -> Word8Vector.vector",
+     "doc": "`encode (fields, rows)` encodes `fields` and `rows` into a `.dbf` byte vector using `defaultWriteOptions`.\n\n**Raises** `GisError.GisError` with `FormatError` on schema or value mismatch.\n\n",
+     "page": "sig/DBF.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWith",
+     "spec": "val encodeWith : write_options -> field_desc vector * row list -> Word8Vector.vector",
+     "doc": "`encodeWith opts (fields, rows)` encodes `fields` and `rows` into a `.dbf` byte vector under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` on schema or value mismatch.\n\n",
+     "page": "sig/DBF.md#val-encodewith"
+    },
+    {
+     "kind": "val",
+     "name": "writeToSink",
+     "spec": "val writeToSink : write_options -> ByteSink.sink -> field_desc vector * row list -> unit",
+     "doc": "`writeToSink opts sink (fields, rows)` writes `fields` and `rows` to `sink`.\n\n**Raises** `GisError.GisError` with `FormatError` on schema or value mismatch.\n\n",
+     "page": "sig/DBF.md#val-writetosink"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "Pull-based constant-memory `.dbf` row reader.\n\n",
+     "page": "sig/DBF.md#type-reader"
+    },
+    {
+     "kind": "type",
+     "name": "writer",
+     "spec": "type writer",
+     "doc": "Push-based constant-memory `.dbf` row writer.\n\n",
+     "page": "sig/DBF.md#type-writer"
+    },
+    {
+     "kind": "val",
+     "name": "openReader",
+     "spec": "val openReader : read_options -> ByteSource.source -> reader",
+     "doc": "`openReader opts src` parses the `.dbf` header from `src` and verifies table size bounds before reading rows.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/DBF.md#val-openreader"
+    },
+    {
+     "kind": "val",
+     "name": "readerHeader",
+     "spec": "val readerHeader : reader -> header",
+     "doc": "`readerHeader r` returns the parsed header metadata of `r`.\n\n",
+     "page": "sig/DBF.md#val-readerheader"
+    },
+    {
+     "kind": "val",
+     "name": "nextRow",
+     "spec": "val nextRow : reader -> row option",
+     "doc": "`nextRow r` reads and decodes the next row from `r`, or `NONE` at EOF.\n\n**Raises** `GisError.GisError` with `FormatError` if record bytes are malformed.\n\n",
+     "page": "sig/DBF.md#val-nextrow"
+    },
+    {
+     "kind": "val",
+     "name": "readRowAt",
+     "spec": "val readRowAt : reader * int -> row",
+     "doc": "`readRowAt (r, index)` seeks directly to 0-based record `index` in `r` and decodes it.\n\n**Raises** `GisError.GisError` with `FormatError` if `index` is out of range or `r` is closed.\n\n",
+     "page": "sig/DBF.md#val-readrowat"
+    },
+    {
+     "kind": "val",
+     "name": "foldRows",
+     "spec": "val foldRows : read_options -> ByteSource.source -> (row * 'a -> 'a) -> 'a -> 'a",
+     "doc": "`foldRows opts src f init` folds `f` left-to-right over every row in `src` in O(1) memory.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/DBF.md#val-foldrows"
+    },
+    {
+     "kind": "val",
+     "name": "closeReader",
+     "spec": "val closeReader : reader -> unit",
+     "doc": "`closeReader r` marks `r` closed (idempotent; does not close caller's `ByteSource.source`).\n\n",
+     "page": "sig/DBF.md#val-closereader"
+    },
+    {
+     "kind": "val",
+     "name": "openWriter",
+     "spec": "val openWriter : write_options -> ByteSink.sink -> field_desc vector -> writer",
+     "doc": "`openWriter opts sink fields` writes the `.dbf` header and field descriptors to `sink`.\n\n**Raises** `GisError.GisError` with `FormatError` on invalid schema.\n\n",
+     "page": "sig/DBF.md#val-openwriter"
+    },
+    {
+     "kind": "val",
+     "name": "writeRow",
+     "spec": "val writeRow : writer * row -> unit",
+     "doc": "`writeRow (w, r)` encodes and appends row `r` to `w`.\n\n**Raises** `GisError.GisError` with `FormatError` if `w` is closed or row length mismatches schema.\n\n",
+     "page": "sig/DBF.md#val-writerow"
+    },
+    {
+     "kind": "val",
+     "name": "closeWriter",
+     "spec": "val closeWriter : writer -> unit",
+     "doc": "`closeWriter w` appends the `0x1A` EOF marker, backpatches `recordCount` if `sink` is seekable, and flushes.\n\n",
+     "page": "sig/DBF.md#val-closewriter"
+    }
+   ]
+  },
+  "FLAT_GEOBUF": {
+   "doc": "FlatGeobuf (`.fgb`) v3 streaming reader, writer, and O(log n + k) packed\nHilbert R-tree spatial index query codec for `lib/gis/io`.\n\n**See also** `GEO_GEOM`, `GEO_INDEX`, `CRS`, `GIS_LIMITS`\n\n",
+   "page": "sig/FLAT_GEOBUF.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "geometry_type",
+     "spec": "datatype geometry_type =\n    Unknown\n  | Point\n  | LineString\n  | Polygon\n  | MultiPoint\n  | MultiLineString\n  | MultiPolygon\n  | GeometryCollection\n  | CircularString\n  | CompoundCurve\n  | CurvePolygon\n  | MultiCurve\n  | MultiSurface\n  | Curve\n  | Surface\n  | PolyhedralSurface\n  | TIN\n  | Triangle",
+     "doc": "OGC/FlatGeobuf geometry type discriminator stored in headers and geometries.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#type-geometry_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "column_type",
+     "spec": "datatype column_type =\n    Byte\n  | UByte\n  | Bool\n  | Short\n  | UShort\n  | Int\n  | UInt\n  | Long\n  | ULong\n  | Float\n  | Double\n  | String\n  | Json\n  | DateTime\n  | Binary",
+     "doc": "FlatGeobuf column attribute data types (header.fbs ColumnType).\n\n",
+     "page": "sig/FLAT_GEOBUF.md#type-column_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "prop_value",
+     "spec": "datatype prop_value =\n    PropNull\n  | PropByte of int\n  | PropUByte of int\n  | PropBool of bool\n  | PropShort of int\n  | PropUShort of int\n  | PropInt of Int32.int\n  | PropUInt of Word32.word\n  | PropLong of IntInf.int\n  | PropULong of IntInf.int\n  | PropFloat of real\n  | PropDouble of real\n  | PropString of string\n  | PropJson of string\n  | PropDateTime of string\n  | PropBinary of Word8Vector.vector",
+     "doc": "Typed attribute value decoded from or encoded into a FlatGeobuf feature.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#type-prop_value"
+    },
+    {
+     "kind": "type",
+     "name": "column",
+     "spec": "type column = {\n  name : string,\n  colType : column_type,\n  title : string option,\n  description : string option,\n  width : int,\n  precision : int,\n  scale : int,\n  nullable : bool,\n  unique : bool,\n  primaryKey : bool,\n  metadata : string option\n}",
+     "doc": "Schema descriptor for a single attribute column in a FlatGeobuf header.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#type-column"
+    },
+    {
+     "kind": "type",
+     "name": "crs_info",
+     "spec": "type crs_info = {\n  org : string option,\n  code : int,\n  name : string option,\n  description : string option,\n  wkt : string option,\n  codeString : string option\n}",
+     "doc": "Spatial reference metadata embedded in a FlatGeobuf header.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#type-crs_info"
+    },
+    {
+     "kind": "type",
+     "name": "header",
+     "spec": "type header = {\n  name : string option,\n  envelope : GeoGeom.bbox option,\n  geometryType : geometry_type,\n  hasZ : bool,\n  hasM : bool,\n  hasT : bool,\n  hasTm : bool,\n  columns : column vector,\n  featuresCount : IntInf.int,\n  indexNodeSize : int,\n  crs : crs_info option,\n  title : string option,\n  description : string option,\n  metadata : string option\n}",
+     "doc": "FlatGeobuf file/stream header metadata.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#type-header"
+    },
+    {
+     "kind": "type",
+     "name": "feature",
+     "spec": "type feature = {\n  geometry : GeoGeom.t option,\n  properties : (string * prop_value) list\n}",
+     "doc": "A FlatGeobuf feature pairing optional `GeoGeom.t` with typed column properties.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#type-feature"
+    },
+    {
+     "kind": "type",
+     "name": "read_options",
+     "spec": "type read_options = {\n  limits : GisLimits.limits\n}",
+     "doc": "Options controlling FlatGeobuf decoding and resource caps.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#type-read_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  name : string option,\n  geometryType : geometry_type option,\n  indexNodeSize : int,\n  crs : Crs.t option,\n  title : string option,\n  description : string option,\n  metadata : string option,\n  columns : column vector option\n}",
+     "doc": "Options controlling FlatGeobuf encoding, spatial index node size, and schema.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultReadOptions",
+     "spec": "val defaultReadOptions : read_options",
+     "doc": "Default reader options enforcing `GisLimits.defaults`.\n\n**Example** `#maxNestingDepth (#limits FlatGeobuf.defaultReadOptions) = 64`\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-defaultreadoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default writer options enabling packed Hilbert R-tree indexing with `indexNodeSize = 16`.\n\n**Example** `#indexNodeSize FlatGeobuf.defaultWriteOptions = 16`\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "makeColumn",
+     "spec": "val makeColumn : string * column_type -> column",
+     "doc": "`makeColumn (name, colType)` constructs a nullable `column` descriptor with default widths.\n\n**Example** `#name (FlatGeobuf.makeColumn (\"city\", FlatGeobuf.String)) = \"city\"`\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-makecolumn"
+    },
+    {
+     "kind": "val",
+     "name": "propValueEqual",
+     "spec": "val propValueEqual : prop_value * prop_value -> bool",
+     "doc": "`propValueEqual (a, b)` compares two FlatGeobuf property values using `Real.==` for floats.\n\n**Example** `FlatGeobuf.propValueEqual (FlatGeobuf.PropDouble 2.5, FlatGeobuf.PropDouble 2.5)`\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-propvalueequal"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : write_options -> feature list -> Word8Vector.vector",
+     "doc": "`encode opts features` encodes `features` into a complete FlatGeobuf v3 `.fgb` byte vector.\n\nBuilds a packed Hilbert R-tree spatial index when `#indexNodeSize opts > 0`.\n\n**Raises** `GisError.GisError` with `FormatError` or `InvalidGeometry`.\n\n**Example** `let val f : FlatGeobuf.feature = {geometry = SOME (GeoGeom.point (GeoGeom.xy (1.0, 2.0))), properties = [(\"name\", FlatGeobuf.PropString \"A\")]} val bytes = FlatGeobuf.encode FlatGeobuf.defaultWriteOptions [f] val (hdr, fs) = FlatGeobuf.decode bytes in IntInf.toInt (#featuresCount hdr) = 1 andalso length fs = 1 end`\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "writeToSink",
+     "spec": "val writeToSink : write_options -> ByteSink.sink -> feature list -> unit",
+     "doc": "`writeToSink opts sink features` writes a FlatGeobuf v3 stream directly to `ByteSink.sink` `sink`.\n\n**Raises** `GisError.GisError` with `FormatError` or `InvalidGeometry`.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-writetosink"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : write_options -> string -> feature list -> unit",
+     "doc": "`writeFile opts path features` atomically writes a FlatGeobuf v3 file to `path`.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : Word8Vector.vector -> header * feature list",
+     "doc": "`decode bytes` decodes a FlatGeobuf v3 `.fgb` byte vector using `defaultReadOptions`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWith",
+     "spec": "val decodeWith : read_options -> Word8Vector.vector -> header * feature list",
+     "doc": "`decodeWith opts bytes` decodes a FlatGeobuf v3 `.fgb` byte vector enforcing `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-decodewith"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : string -> header * feature list",
+     "doc": "`readFile path` reads and decodes a FlatGeobuf file from `path` using `defaultReadOptions`.\n\n**Raises** `GisError.GisError` on malformed input or limit overflow, or `IO.Io` on file error.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "readFileWith",
+     "spec": "val readFileWith : read_options -> string -> header * feature list",
+     "doc": "`readFileWith opts path` reads and decodes `path` enforcing `opts`.\n\n**Raises** `GisError.GisError` on malformed input or limit overflow, or `IO.Io` on file error.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-readfilewith"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "Random-access FlatGeobuf reader over `ByteSource.source`.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#type-reader"
+    },
+    {
+     "kind": "val",
+     "name": "openReader",
+     "spec": "val openReader : read_options -> ByteSource.source -> reader",
+     "doc": "`openReader opts src` parses only the FlatGeobuf magic and Header from `src`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-openreader"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : read_options -> string -> reader",
+     "doc": "`openFile opts path` opens a `.fgb` file for O(log n + k) spatial queries and streaming.\n\n**Raises** `GisError.GisError` or `IO.Io`.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "readerHeader",
+     "spec": "val readerHeader : reader -> header",
+     "doc": "`readerHeader r` returns the decoded FlatGeobuf header of `r`.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-readerheader"
+    },
+    {
+     "kind": "val",
+     "name": "nextFeature",
+     "spec": "val nextFeature : reader -> feature option",
+     "doc": "`nextFeature r` sequentially reads the next feature from `r`, or `NONE` at EOF.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-nextfeature"
+    },
+    {
+     "kind": "val",
+     "name": "readAllFeatures",
+     "spec": "val readAllFeatures : reader -> feature list",
+     "doc": "`readAllFeatures r` reads all remaining features from `r`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-readallfeatures"
+    },
+    {
+     "kind": "val",
+     "name": "queryBbox",
+     "spec": "val queryBbox : reader -> GeoGeom.bbox -> feature list",
+     "doc": "`queryBbox r bbox` returns all features intersecting `bbox` using O(log n + k) Hilbert R-tree range reads.\n\nReads only intersecting index nodes and feature byte ranges over `ByteSource.source`.\n\n**Raises** `GisError.GisError` with `FormatError`, `InvalidGeometry`, or `LimitExceeded`.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-querybbox"
+    },
+    {
+     "kind": "val",
+     "name": "foldBbox",
+     "spec": "val foldBbox : reader -> GeoGeom.bbox -> (feature * 'a -> 'a) -> 'a -> 'a",
+     "doc": "`foldBbox r bbox f init` folds `f` over all features intersecting `bbox` without reading non-matching ranges.\n\n**Raises** `GisError.GisError` with `FormatError`, `InvalidGeometry`, or `LimitExceeded`.\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-foldbbox"
+    },
+    {
+     "kind": "val",
+     "name": "closeReader",
+     "spec": "val closeReader : reader -> unit",
+     "doc": "`closeReader r` closes `r` and releases its underlying `ByteSource.source` (idempotent).\n\n",
+     "page": "sig/FLAT_GEOBUF.md#val-closereader"
+    }
+   ]
+  },
+  "GEO_GML": {
+   "doc": "OGC GML 3.2 Simple Features Profile (Level 0/1) XML geometry and\n`FeatureCollection` reader/writer for `lib/gis/io`.\n\nNamed `GeoGml` to avoid colliding with `lib/graphio`'s `Gml`.\n\n**See also** `GEO_GEOM`, `CRS`, `GPX`, `KML`\n\n",
+   "page": "sig/GEO_GML.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "axis_order_mode",
+     "spec": "datatype axis_order_mode =\n    AuthorityOrder\n  | ForceLonLat",
+     "doc": "Axis ordering policy when mapping GML coordinates to `GeoGeom` `(x, y)` order.\n\n",
+     "page": "sig/GEO_GML.md#type-axis_order_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "srs_format",
+     "spec": "datatype srs_format =\n    UrnOgc\n  | HttpOgc\n  | ShortEpsg",
+     "doc": "Canonical `srsName` formatting style used when serializing SRIDs.\n\n",
+     "page": "sig/GEO_GML.md#type-srs_format"
+    },
+    {
+     "kind": "type",
+     "name": "srs_info",
+     "spec": "type srs_info = {\n  crs : Crs.t option,\n  srid : int option,\n  swapAxes : bool\n}",
+     "doc": "Decoded `srsName` metadata pairing optional `Crs.t`, numeric SRID, and axis-swap flag.\n\n",
+     "page": "sig/GEO_GML.md#type-srs_info"
+    },
+    {
+     "kind": "type",
+     "name": "parse_options",
+     "spec": "type parse_options = {\n  limits : GisLimits.limits,\n  axisOrder : axis_order_mode,\n  arcSegments : int,\n  arcTolerance : real option\n}",
+     "doc": "Options controlling GML XML parsing, axis order, curve linearization, and resource bounds.\n\n",
+     "page": "sig/GEO_GML.md#type-parse_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  pretty : bool,\n  writeXmlDecl : bool,\n  axisOrder : axis_order_mode,\n  srsFormat : srs_format,\n  emitBoundedBy : bool,\n  idPrefix : string\n}",
+     "doc": "Options controlling GML 3.2 serialization.\n\n",
+     "page": "sig/GEO_GML.md#type-write_options"
+    },
+    {
+     "kind": "type",
+     "name": "feature_collection",
+     "spec": "type feature_collection = {\n  id : string option,\n  srid : int option,\n  bounds : GeoGeom.bbox option,\n  features : GeoGeom.feature list\n}",
+     "doc": "GML `FeatureCollection` container with optional identifier, CRS, envelope, and features.\n\n",
+     "page": "sig/GEO_GML.md#type-feature_collection"
+    },
+    {
+     "kind": "val",
+     "name": "defaultParseOptions",
+     "spec": "val defaultParseOptions : parse_options",
+     "doc": "Default parser options (`GisLimits.defaults`, `AuthorityOrder`, `16` arc segments per quadrant).\n\n**Example** `#axisOrder defaultParseOptions = AuthorityOrder`\n\n",
+     "page": "sig/GEO_GML.md#val-defaultparseoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default writer options (compact XML, `AuthorityOrder`, `UrnOgc` `srsName`).\n\n**Example** `#srsFormat defaultWriteOptions = UrnOgc`\n\n",
+     "page": "sig/GEO_GML.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "parseSrsName",
+     "spec": "val parseSrsName : string -> srs_info",
+     "doc": "`parseSrsName srs` resolves an EPSG/URN/HTTP/CRS84 `srsName` string to `{crs, srid, swapAxes}`.\n\n**Example** `#srid (parseSrsName \"urn:ogc:def:crs:EPSG::4326\") = SOME 4326 andalso #swapAxes (parseSrsName \"urn:ogc:def:crs:EPSG::4326\")`\n\n",
+     "page": "sig/GEO_GML.md#val-parsesrsname"
+    },
+    {
+     "kind": "val",
+     "name": "formatSrsName",
+     "spec": "val formatSrsName : srs_format -> int -> string",
+     "doc": "`formatSrsName fmt srid` formats `srid` using `fmt`.\n\n**Example** `formatSrsName UrnOgc 4326 = \"urn:ogc:def:crs:EPSG::4326\"`\n\n",
+     "page": "sig/GEO_GML.md#val-formatsrsname"
+    },
+    {
+     "kind": "val",
+     "name": "parseGeom",
+     "spec": "val parseGeom : string -> GeoGeom.t",
+     "doc": "`parseGeom xml` parses a GML 3.2/3.1 geometry element using `defaultParseOptions`.\n\n**Raises** `GisError.GisError` with `FormatError`, `InvalidCrs`, or `LimitExceeded`.\n\n**Example** `GeoGeom.geomTypeName (parseGeom \"<gml:Point xmlns:gml=\\\"http://www.opengis.net/gml/3.2\\\" srsName=\\\"CRS:84\\\"><gml:pos>10 20</gml:pos></gml:Point>\") = \"Point\"`\n\n",
+     "page": "sig/GEO_GML.md#val-parsegeom"
+    },
+    {
+     "kind": "val",
+     "name": "parseGeomWith",
+     "spec": "val parseGeomWith : parse_options -> string -> GeoGeom.t",
+     "doc": "`parseGeomWith opts xml` parses a GML geometry element under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError`, `InvalidCrs`, or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_GML.md#val-parsegeomwith"
+    },
+    {
+     "kind": "val",
+     "name": "geomFromXmlElem",
+     "spec": "val geomFromXmlElem : parse_options -> Xml.element -> GeoGeom.t",
+     "doc": "`geomFromXmlElem opts elem` decodes a GML geometry from a parsed `Xml.element`.\n\n**Raises** `GisError.GisError` with `FormatError`, `InvalidCrs`, or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_GML.md#val-geomfromxmlelem"
+    },
+    {
+     "kind": "val",
+     "name": "toGeomXmlElem",
+     "spec": "val toGeomXmlElem : write_options -> GeoGeom.t -> Xml.element",
+     "doc": "`toGeomXmlElem opts geom` serializes `geom` to a GML 3.2 `Xml.element`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` or `FormatError`.\n\n",
+     "page": "sig/GEO_GML.md#val-togeomxmlelem"
+    },
+    {
+     "kind": "val",
+     "name": "toGeomString",
+     "spec": "val toGeomString : GeoGeom.t -> string",
+     "doc": "`toGeomString geom` serializes `geom` to a standalone GML 3.2 XML string using `defaultWriteOptions`.\n\n**Example** `String.isSubstring \"gml:Point\" (toGeomString (GeoGeom.point (GeoGeom.xy (1.0, 2.0))))`\n\n",
+     "page": "sig/GEO_GML.md#val-togeomstring"
+    },
+    {
+     "kind": "val",
+     "name": "toGeomStringWith",
+     "spec": "val toGeomStringWith : write_options -> GeoGeom.t -> string",
+     "doc": "`toGeomStringWith opts geom` serializes `geom` to a GML 3.2 XML string according to `opts`.\n\n",
+     "page": "sig/GEO_GML.md#val-togeomstringwith"
+    },
+    {
+     "kind": "val",
+     "name": "parseFeatureCollection",
+     "spec": "val parseFeatureCollection : string -> feature_collection",
+     "doc": "`parseFeatureCollection xml` parses a GML 3.2/3.1 `FeatureCollection` XML string using `defaultParseOptions`.\n\n**Raises** `GisError.GisError` with `FormatError`, `InvalidCrs`, or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_GML.md#val-parsefeaturecollection"
+    },
+    {
+     "kind": "val",
+     "name": "parseFeatureCollectionWith",
+     "spec": "val parseFeatureCollectionWith : parse_options -> string -> feature_collection",
+     "doc": "`parseFeatureCollectionWith opts xml` parses a GML `FeatureCollection` XML string under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError`, `InvalidCrs`, or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_GML.md#val-parsefeaturecollectionwith"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : string -> feature_collection",
+     "doc": "`parseFile path` reads and parses a GML `FeatureCollection` file from `path` under `defaultParseOptions`.\n\n**Raises** `GisError.GisError` on malformed XML/GML or exceeded limits, or `IO.Io` on file error.\n\n",
+     "page": "sig/GEO_GML.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "parseFileWith",
+     "spec": "val parseFileWith : parse_options -> string -> feature_collection",
+     "doc": "`parseFileWith opts path` reads and parses a GML `FeatureCollection` file from `path` under `opts`.\n\n**Raises** `GisError.GisError` on malformed XML/GML or exceeded limits, or `IO.Io` on file error.\n\n",
+     "page": "sig/GEO_GML.md#val-parsefilewith"
+    },
+    {
+     "kind": "val",
+     "name": "toFeatureCollectionXmlDoc",
+     "spec": "val toFeatureCollectionXmlDoc : write_options -> feature_collection -> Xml.document",
+     "doc": "`toFeatureCollectionXmlDoc opts fc` serializes `fc` into a GML 3.2 `Xml.document`.\n\n",
+     "page": "sig/GEO_GML.md#val-tofeaturecollectionxmldoc"
+    },
+    {
+     "kind": "val",
+     "name": "toFeatureCollectionString",
+     "spec": "val toFeatureCollectionString : feature_collection -> string",
+     "doc": "`toFeatureCollectionString fc` serializes `fc` to a GML 3.2 XML string using `defaultWriteOptions`.\n\n**Example** `String.isSubstring \"FeatureCollection\" (toFeatureCollectionString {id = NONE, srid = SOME 4326, bounds = NONE, features = []})`\n\n",
+     "page": "sig/GEO_GML.md#val-tofeaturecollectionstring"
+    },
+    {
+     "kind": "val",
+     "name": "toFeatureCollectionStringWith",
+     "spec": "val toFeatureCollectionStringWith : write_options -> feature_collection -> string",
+     "doc": "`toFeatureCollectionStringWith opts fc` serializes `fc` to a GML 3.2 XML string according to `opts`.\n\n",
+     "page": "sig/GEO_GML.md#val-tofeaturecollectionstringwith"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string -> feature_collection -> unit",
+     "doc": "`writeFile path fc` atomically writes `toFeatureCollectionString fc` to `path`.\n\n",
+     "page": "sig/GEO_GML.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFileWith",
+     "spec": "val writeFileWith : write_options -> string -> feature_collection -> unit",
+     "doc": "`writeFileWith opts path fc` atomically writes `toFeatureCollectionStringWith opts fc` to `path`.\n\n",
+     "page": "sig/GEO_GML.md#val-writefilewith"
+    }
+   ]
+  },
+  "GEO_JSON": {
+   "doc": "RFC 7946 GeoJSON and RFC 8142 GeoJSON Text Sequences / NDJSON streaming codec.\n\n**See also** `GEO_GEOM`, `GEO_OVERLAY`, `GIS_LIMITS`\n\n",
+   "page": "sig/GEO_JSON.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "feature_id",
+     "spec": "datatype feature_id =\n    StringId of string\n  | NumberId of string",
+     "doc": "Feature identifier allowed by RFC 7946 (string or JSON number).\n\n",
+     "page": "sig/GEO_JSON.md#type-feature_id"
+    },
+    {
+     "kind": "type",
+     "name": "feature",
+     "spec": "type feature = {\n  id : feature_id option,\n  geometry : GeoGeom.t option,\n  properties : (string * Json.value) list,\n  bbox : GeoGeom.bbox option,\n  foreign : (string * Json.value) list\n}",
+     "doc": "A GeoJSON Feature with optional identifier, geometry, properties, bbox, and foreign members.\n\n",
+     "page": "sig/GEO_JSON.md#type-feature"
+    },
+    {
+     "kind": "type",
+     "name": "feature_collection",
+     "spec": "type feature_collection = {\n  features : feature list,\n  bbox : GeoGeom.bbox option,\n  foreign : (string * Json.value) list\n}",
+     "doc": "A GeoJSON FeatureCollection with optional bbox and foreign members.\n\n",
+     "page": "sig/GEO_JSON.md#type-feature_collection"
+    },
+    {
+     "kind": "datatype",
+     "name": "object",
+     "spec": "datatype object =\n    GeomObject of {\n      geometry : GeoGeom.t,\n      bbox : GeoGeom.bbox option,\n      foreign : (string * Json.value) list\n    }\n  | FeatureObject of feature\n  | FeatureCollectionObject of feature_collection",
+     "doc": "Top-level GeoJSON object: Geometry, Feature, or FeatureCollection.\n\n",
+     "page": "sig/GEO_JSON.md#type-object"
+    },
+    {
+     "kind": "datatype",
+     "name": "seq_format",
+     "spec": "datatype seq_format =\n    GeoJsonSeq\n  | Ndjson",
+     "doc": "Streaming line/record framing mode for GeoJSON feature sequences.\n\n",
+     "page": "sig/GEO_JSON.md#type-seq_format"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  limits : GisLimits.limits,\n  normalizeWinding : bool,\n  splitAntimeridian : bool,\n  emitBbox : bool,\n  precision : int option\n}",
+     "doc": "Options controlling coordinate limits, RFC 7946 winding/antimeridian normalization, and emission.\n\n",
+     "page": "sig/GEO_JSON.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default options using `GisLimits.defaults` without mutating ring winding or antimeridian geometry.\n\n**Example** `not (#normalizeWinding GeoJson.defaultOptions)`\n\n",
+     "page": "sig/GEO_JSON.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "strictRfc7946Options",
+     "spec": "val strictRfc7946Options : options",
+     "doc": "Strict RFC 7946 preset enabling right-hand-rule ring winding and antimeridian splitting.\n\n**Example** `#normalizeWinding GeoJson.strictRfc7946Options andalso #splitAntimeridian GeoJson.strictRfc7946Options`\n\n",
+     "page": "sig/GEO_JSON.md#val-strictrfc7946options"
+    },
+    {
+     "kind": "val",
+     "name": "makeFeature",
+     "spec": "val makeFeature : GeoGeom.t option * (string * Json.value) list -> feature",
+     "doc": "`makeFeature (geomOpt, props)` constructs a `feature` with no id, bbox, or foreign members.\n\n**Example** `length (#properties (GeoJson.makeFeature (NONE, [(\"k\", Json.String \"v\")]))) = 1`\n\n",
+     "page": "sig/GEO_JSON.md#val-makefeature"
+    },
+    {
+     "kind": "val",
+     "name": "makeFeatureCollection",
+     "spec": "val makeFeatureCollection : feature list -> feature_collection",
+     "doc": "`makeFeatureCollection features` constructs a `feature_collection` with no bbox or foreign members.\n\n",
+     "page": "sig/GEO_JSON.md#val-makefeaturecollection"
+    },
+    {
+     "kind": "val",
+     "name": "toGeoGeomFeature",
+     "spec": "val toGeoGeomFeature : feature -> GeoGeom.feature",
+     "doc": "`toGeoGeomFeature f` converts a GeoJSON `feature` into a string-property `GeoGeom.feature`.\n\n",
+     "page": "sig/GEO_JSON.md#val-togeogeomfeature"
+    },
+    {
+     "kind": "val",
+     "name": "fromGeoGeomFeature",
+     "spec": "val fromGeoGeomFeature : GeoGeom.feature -> feature",
+     "doc": "`fromGeoGeomFeature f` converts a `GeoGeom.feature` into a GeoJSON `feature`.\n\n",
+     "page": "sig/GEO_JSON.md#val-fromgeogeomfeature"
+    },
+    {
+     "kind": "val",
+     "name": "fromJson",
+     "spec": "val fromJson : options -> Json.value -> object",
+     "doc": "`fromJson opts v` decodes a `Json.value` into a GeoJSON `object` under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_JSON.md#val-fromjson"
+    },
+    {
+     "kind": "val",
+     "name": "toJson",
+     "spec": "val toJson : options -> object -> Json.value",
+     "doc": "`toJson opts obj` encodes a GeoJSON `object` into a `Json.value` under `opts`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` or `FormatError` on non-finite coordinates.\n\n",
+     "page": "sig/GEO_JSON.md#val-tojson"
+    },
+    {
+     "kind": "val",
+     "name": "geomFromJson",
+     "spec": "val geomFromJson : options -> Json.value -> GeoGeom.t",
+     "doc": "`geomFromJson opts v` decodes a GeoJSON geometry `Json.value` into `GeoGeom.t`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_JSON.md#val-geomfromjson"
+    },
+    {
+     "kind": "val",
+     "name": "geomToJson",
+     "spec": "val geomToJson : options -> GeoGeom.t -> Json.value",
+     "doc": "`geomToJson opts g` encodes a `GeoGeom.t` into a GeoJSON geometry `Json.value`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` on non-finite coordinates.\n\n",
+     "page": "sig/GEO_JSON.md#val-geomtojson"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : string -> object",
+     "doc": "`decode s` parses RFC 7946 GeoJSON text `s` using `defaultOptions`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n**Example** `case GeoJson.decode \"{\\\"type\\\":\\\"Point\\\",\\\"coordinates\\\":[1,2]}\" of GeoJson.GeomObject {geometry, ...} => GeoGeom.geomTypeName geometry = \"Point\" | _ => false`\n\n",
+     "page": "sig/GEO_JSON.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWith",
+     "spec": "val decodeWith : options -> string -> object",
+     "doc": "`decodeWith opts s` parses GeoJSON text `s` under explicit `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_JSON.md#val-decodewith"
+    },
+    {
+     "kind": "val",
+     "name": "decodeGeom",
+     "spec": "val decodeGeom : string -> GeoGeom.t",
+     "doc": "`decodeGeom s` parses any GeoJSON geometry, feature, or collection into a single `GeoGeom.t`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n**Example** `GeoGeom.geomTypeName (GeoJson.decodeGeom \"{\\\"type\\\":\\\"Point\\\",\\\"coordinates\\\":[3,4]}\") = \"Point\"`\n\n",
+     "page": "sig/GEO_JSON.md#val-decodegeom"
+    },
+    {
+     "kind": "val",
+     "name": "decodeGeomWith",
+     "spec": "val decodeGeomWith : options -> string -> GeoGeom.t",
+     "doc": "`decodeGeomWith opts s` parses GeoJSON `s` into `GeoGeom.t` under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_JSON.md#val-decodegeomwith"
+    },
+    {
+     "kind": "val",
+     "name": "decodeFeatures",
+     "spec": "val decodeFeatures : string -> feature list",
+     "doc": "`decodeFeatures s` parses a Feature, FeatureCollection, or Geometry into a `feature list`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_JSON.md#val-decodefeatures"
+    },
+    {
+     "kind": "val",
+     "name": "decodeFeaturesWith",
+     "spec": "val decodeFeaturesWith : options -> string -> feature list",
+     "doc": "`decodeFeaturesWith opts s` parses features from `s` under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_JSON.md#val-decodefeatureswith"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : object -> string",
+     "doc": "`encode obj` serializes `obj` as compact GeoJSON text using `defaultOptions`.\n\n**Example** `String.isSubstring \"\\\"Point\\\"\" (GeoJson.encode (GeoJson.GeomObject {geometry = GeoGeom.point (GeoGeom.xy (1.0, 2.0)), bbox = NONE, foreign = []}))`\n\n",
+     "page": "sig/GEO_JSON.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWith",
+     "spec": "val encodeWith : options -> object -> string",
+     "doc": "`encodeWith opts obj` serializes `obj` as compact GeoJSON text under `opts`.\n\n",
+     "page": "sig/GEO_JSON.md#val-encodewith"
+    },
+    {
+     "kind": "val",
+     "name": "encodePretty",
+     "spec": "val encodePretty : int -> object -> string",
+     "doc": "`encodePretty indent obj` serializes `obj` as indented GeoJSON text with `indent` spaces per level.\n\n",
+     "page": "sig/GEO_JSON.md#val-encodepretty"
+    },
+    {
+     "kind": "val",
+     "name": "encodeGeom",
+     "spec": "val encodeGeom : GeoGeom.t -> string",
+     "doc": "`encodeGeom g` serializes `g` as compact GeoJSON geometry text using `defaultOptions`.\n\n**Example** `GeoGeom.equalsExact 1.0e~12 (GeoJson.decodeGeom (GeoJson.encodeGeom (GeoGeom.point (GeoGeom.xy (1.0, 2.0)))), GeoGeom.point (GeoGeom.xy (1.0, 2.0)))`\n\n",
+     "page": "sig/GEO_JSON.md#val-encodegeom"
+    },
+    {
+     "kind": "val",
+     "name": "encodeGeomWith",
+     "spec": "val encodeGeomWith : options -> GeoGeom.t -> string",
+     "doc": "`encodeGeomWith opts g` serializes `g` as compact GeoJSON geometry text under `opts`.\n\n",
+     "page": "sig/GEO_JSON.md#val-encodegeomwith"
+    },
+    {
+     "kind": "val",
+     "name": "encodeFeatures",
+     "spec": "val encodeFeatures : feature list -> string",
+     "doc": "`encodeFeatures fs` serializes `fs` as a compact GeoJSON FeatureCollection.\n\n",
+     "page": "sig/GEO_JSON.md#val-encodefeatures"
+    },
+    {
+     "kind": "val",
+     "name": "encodeFeaturesWith",
+     "spec": "val encodeFeaturesWith : options -> feature list -> string",
+     "doc": "`encodeFeaturesWith opts fs` serializes `fs` as a compact GeoJSON FeatureCollection under `opts`.\n\n",
+     "page": "sig/GEO_JSON.md#val-encodefeatureswith"
+    },
+    {
+     "kind": "val",
+     "name": "decodeSeq",
+     "spec": "val decodeSeq : string -> feature list",
+     "doc": "`decodeSeq s` parses an RFC 8142 `0x1E`\\-delimited GeoJSON Text Sequence string.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_JSON.md#val-decodeseq"
+    },
+    {
+     "kind": "val",
+     "name": "decodeSeqWith",
+     "spec": "val decodeSeqWith : options -> string -> feature list",
+     "doc": "`decodeSeqWith opts s` parses an RFC 8142 GeoJSON Text Sequence under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_JSON.md#val-decodeseqwith"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSeq",
+     "spec": "val encodeSeq : feature list -> string",
+     "doc": "`encodeSeq fs` encodes features `fs` as an RFC 8142 `0x1E` GeoJSON Text Sequence.\n\n**Example** `length (GeoJson.decodeSeq (GeoJson.encodeSeq [GeoJson.makeFeature (SOME (GeoGeom.point (GeoGeom.xy (1.0, 2.0))), [])])) = 1`\n\n",
+     "page": "sig/GEO_JSON.md#val-encodeseq"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSeqWith",
+     "spec": "val encodeSeqWith : options -> feature list -> string",
+     "doc": "`encodeSeqWith opts fs` encodes `fs` as an RFC 8142 GeoJSON Text Sequence under `opts`.\n\n",
+     "page": "sig/GEO_JSON.md#val-encodeseqwith"
+    },
+    {
+     "kind": "val",
+     "name": "decodeNdjson",
+     "spec": "val decodeNdjson : string -> feature list",
+     "doc": "`decodeNdjson s` parses newline-delimited GeoJSON lines into a `feature list`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_JSON.md#val-decodendjson"
+    },
+    {
+     "kind": "val",
+     "name": "decodeNdjsonWith",
+     "spec": "val decodeNdjsonWith : options -> string -> feature list",
+     "doc": "`decodeNdjsonWith opts s` parses NDJSON GeoJSON lines under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_JSON.md#val-decodendjsonwith"
+    },
+    {
+     "kind": "val",
+     "name": "encodeNdjson",
+     "spec": "val encodeNdjson : feature list -> string",
+     "doc": "`encodeNdjson fs` encodes features `fs` as newline-delimited NDJSON.\n\n**Example** `length (GeoJson.decodeNdjson (GeoJson.encodeNdjson [GeoJson.makeFeature (SOME (GeoGeom.point (GeoGeom.xy (1.0, 2.0))), [])])) = 1`\n\n",
+     "page": "sig/GEO_JSON.md#val-encodendjson"
+    },
+    {
+     "kind": "val",
+     "name": "encodeNdjsonWith",
+     "spec": "val encodeNdjsonWith : options -> feature list -> string",
+     "doc": "`encodeNdjsonWith opts fs` encodes `fs` as NDJSON under `opts`.\n\n",
+     "page": "sig/GEO_JSON.md#val-encodendjsonwith"
+    },
+    {
+     "kind": "type",
+     "name": "stream_reader",
+     "spec": "type stream_reader",
+     "doc": "Pull-based constant-memory GeoJSON feature stream reader.\n\n",
+     "page": "sig/GEO_JSON.md#type-stream_reader"
+    },
+    {
+     "kind": "type",
+     "name": "stream_writer",
+     "spec": "type stream_writer",
+     "doc": "Push-based constant-memory GeoJSON feature sequence writer.\n\n",
+     "page": "sig/GEO_JSON.md#type-stream_writer"
+    },
+    {
+     "kind": "val",
+     "name": "openStreamReader",
+     "spec": "val openStreamReader : {format : seq_format, options : options} -> ByteSource.source -> stream_reader",
+     "doc": "`openStreamReader {format, options} src` opens an O(1)-memory streaming reader over `GeoJsonSeq` or `Ndjson`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_JSON.md#val-openstreamreader"
+    },
+    {
+     "kind": "val",
+     "name": "openFeatureCollectionReader",
+     "spec": "val openFeatureCollectionReader : options -> ByteSource.source -> stream_reader",
+     "doc": "`openFeatureCollectionReader opts src` streams features one-by-one from a GeoJSON FeatureCollection in O(1) memory.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_JSON.md#val-openfeaturecollectionreader"
+    },
+    {
+     "kind": "val",
+     "name": "nextFeature",
+     "spec": "val nextFeature : stream_reader -> feature option",
+     "doc": "`nextFeature r` pulls and decodes the next `feature` from `r`, or `NONE` at EOF.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_JSON.md#val-nextfeature"
+    },
+    {
+     "kind": "val",
+     "name": "foldStreamFeatures",
+     "spec": "val foldStreamFeatures : {format : seq_format, options : options} -> ByteSource.source -> (feature * 'a -> 'a) -> 'a -> 'a",
+     "doc": "`foldStreamFeatures spec src f init` folds `f` left-to-right over every streamed feature in `src`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_JSON.md#val-foldstreamfeatures"
+    },
+    {
+     "kind": "val",
+     "name": "appStreamFeatures",
+     "spec": "val appStreamFeatures : {format : seq_format, options : options} -> ByteSource.source -> (feature -> unit) -> unit",
+     "doc": "`appStreamFeatures spec src f` applies `f` to every streamed feature in `src`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GEO_JSON.md#val-appstreamfeatures"
+    },
+    {
+     "kind": "val",
+     "name": "closeStreamReader",
+     "spec": "val closeStreamReader : stream_reader -> unit",
+     "doc": "`closeStreamReader r` marks `r` closed and releases underlying state (idempotent).\n\n",
+     "page": "sig/GEO_JSON.md#val-closestreamreader"
+    },
+    {
+     "kind": "val",
+     "name": "openStreamWriter",
+     "spec": "val openStreamWriter : {format : seq_format, options : options} -> ByteSink.sink -> stream_writer",
+     "doc": "`openStreamWriter {format, options} sink` opens an O(1)-memory streaming writer targeting `sink`.\n\n",
+     "page": "sig/GEO_JSON.md#val-openstreamwriter"
+    },
+    {
+     "kind": "val",
+     "name": "writeFeature",
+     "spec": "val writeFeature : stream_writer * feature -> unit",
+     "doc": "`writeFeature (w, feat)` encodes and writes a single feature record to `w`.\n\n**Raises** `GisError.GisError` if `w` is already closed or `feat` contains non-finite coordinates.\n\n",
+     "page": "sig/GEO_JSON.md#val-writefeature"
+    },
+    {
+     "kind": "val",
+     "name": "closeStreamWriter",
+     "spec": "val closeStreamWriter : stream_writer -> unit",
+     "doc": "`closeStreamWriter w` flushes and closes `w` without closing the caller's underlying sink.\n\n",
+     "page": "sig/GEO_JSON.md#val-closestreamwriter"
+    }
+   ]
+  },
+  "GPX": {
+   "doc": "GPX 1.0 and 1.1 reader, writer, and `GeoGeom` converter for `lib/gis/io`.\n\n**See also** `GEO_GEOM`, `KML`, `GEO_GML`, `GIS_LIMITS`\n\n",
+   "page": "sig/GPX.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "version",
+     "spec": "datatype version =\n    V1_0\n  | V1_1",
+     "doc": "GPX schema version (`1.0` or `1.1`).\n\n",
+     "page": "sig/GPX.md#type-version"
+    },
+    {
+     "kind": "type",
+     "name": "bounds",
+     "spec": "type bounds = {\n  minLat : real,\n  minLon : real,\n  maxLat : real,\n  maxLon : real\n}",
+     "doc": "Geographic bounding box in WGS 84 degrees.\n\n",
+     "page": "sig/GPX.md#type-bounds"
+    },
+    {
+     "kind": "type",
+     "name": "link",
+     "spec": "type link = {\n  href : string,\n  text : string option,\n  linkType : string option\n}",
+     "doc": "External hyperlink attached to GPX metadata, waypoints, routes, or tracks.\n\n",
+     "page": "sig/GPX.md#type-link"
+    },
+    {
+     "kind": "type",
+     "name": "person",
+     "spec": "type person = {\n  name : string option,\n  email : string option,\n  link : link option\n}",
+     "doc": "Author or contact person metadata.\n\n",
+     "page": "sig/GPX.md#type-person"
+    },
+    {
+     "kind": "type",
+     "name": "copyright",
+     "spec": "type copyright = {\n  author : string,\n  year : int option,\n  license : string option\n}",
+     "doc": "Copyright attribution metadata.\n\n",
+     "page": "sig/GPX.md#type-copyright"
+    },
+    {
+     "kind": "type",
+     "name": "metadata",
+     "spec": "type metadata = {\n  name : string option,\n  desc : string option,\n  author : person option,\n  copyright : copyright option,\n  links : link list,\n  time : DateTime.instant option,\n  keywords : string option,\n  bounds : bounds option,\n  extensions : Xml.element list\n}",
+     "doc": "Document-level GPX metadata.\n\n",
+     "page": "sig/GPX.md#type-metadata"
+    },
+    {
+     "kind": "type",
+     "name": "waypoint",
+     "spec": "type waypoint = {\n  lat : real,\n  lon : real,\n  ele : real option,\n  time : DateTime.instant option,\n  magVar : real option,\n  geoidHeight : real option,\n  name : string option,\n  cmt : string option,\n  desc : string option,\n  src : string option,\n  links : link list,\n  sym : string option,\n  wptType : string option,\n  fix : string option,\n  sat : int option,\n  hdop : real option,\n  vdop : real option,\n  pdop : real option,\n  ageOfDgpsData : real option,\n  dgpsId : int option,\n  extensions : Xml.element list\n}",
+     "doc": "Waypoint, route point, or track point (`wpt`, `rtept`, `trkpt`).\n\n",
+     "page": "sig/GPX.md#type-waypoint"
+    },
+    {
+     "kind": "type",
+     "name": "route",
+     "spec": "type route = {\n  name : string option,\n  cmt : string option,\n  desc : string option,\n  src : string option,\n  links : link list,\n  number : int option,\n  rteType : string option,\n  extensions : Xml.element list,\n  points : waypoint list\n}",
+     "doc": "Ordered sequence of route waypoints (`rte`).\n\n",
+     "page": "sig/GPX.md#type-route"
+    },
+    {
+     "kind": "type",
+     "name": "track_segment",
+     "spec": "type track_segment = {\n  points : waypoint list,\n  extensions : Xml.element list\n}",
+     "doc": "Continuous track segment (`trkseg`).\n\n",
+     "page": "sig/GPX.md#type-track_segment"
+    },
+    {
+     "kind": "type",
+     "name": "track",
+     "spec": "type track = {\n  name : string option,\n  cmt : string option,\n  desc : string option,\n  src : string option,\n  links : link list,\n  number : int option,\n  trkType : string option,\n  extensions : Xml.element list,\n  segments : track_segment list\n}",
+     "doc": "Track composed of ordered track segments (`trk`).\n\n",
+     "page": "sig/GPX.md#type-track"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  version : version,\n  creator : string,\n  metadata : metadata option,\n  waypoints : waypoint list,\n  routes : route list,\n  tracks : track list,\n  extensions : Xml.element list\n}",
+     "doc": "Complete parsed GPX document.\n\n",
+     "page": "sig/GPX.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "parse_options",
+     "spec": "type parse_options = {\n  limits : GisLimits.limits\n}",
+     "doc": "Options controlling GPX XML parsing and resource bounds.\n\n",
+     "page": "sig/GPX.md#type-parse_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  pretty : bool,\n  writeXmlDecl : bool\n}",
+     "doc": "Options controlling GPX XML serialization.\n\n",
+     "page": "sig/GPX.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultParseOptions",
+     "spec": "val defaultParseOptions : parse_options",
+     "doc": "Default parser options enforcing `GisLimits.defaults`.\n\n**Example** `#maxNestingDepth (#limits defaultParseOptions) = 64`\n\n",
+     "page": "sig/GPX.md#val-defaultparseoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default writer options emitting compact XML with an XML declaration.\n\n**Example** `#writeXmlDecl defaultWriteOptions`\n\n",
+     "page": "sig/GPX.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "makeWaypoint",
+     "spec": "val makeWaypoint : real * real -> waypoint",
+     "doc": "`makeWaypoint (lat, lon)` constructs a minimal waypoint at `(lat, lon)`.\n\n**Example** `Real.== (#lat (makeWaypoint (37.77, ~122.41)), 37.77)`\n\n",
+     "page": "sig/GPX.md#val-makewaypoint"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : string -> t",
+     "doc": "`empty creator` constructs an empty GPX 1.1 document with the given `creator` string.\n\n**Example** `length (#waypoints (empty \"rune\")) = 0`\n\n",
+     "page": "sig/GPX.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> t",
+     "doc": "`parse xml` parses a GPX 1.0 or 1.1 XML string using `defaultParseOptions`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n**Example** `#creator (parse \"<gpx version=\\\"1.1\\\" creator=\\\"test\\\"/>\") = \"test\"`\n\n",
+     "page": "sig/GPX.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : parse_options -> string -> t",
+     "doc": "`parseWith opts xml` parses a GPX 1.0 or 1.1 XML string under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GPX.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : string -> t",
+     "doc": "`parseFile path` reads and parses a GPX file from `path` under `defaultParseOptions`.\n\n**Raises** `GisError.GisError` on malformed XML or exceeded limits, or `IO.Io` on file error.\n\n",
+     "page": "sig/GPX.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "parseFileWith",
+     "spec": "val parseFileWith : parse_options -> string -> t",
+     "doc": "`parseFileWith opts path` reads and parses a GPX file from `path` under `opts`.\n\n**Raises** `GisError.GisError` on malformed XML or exceeded limits, or `IO.Io` on file error.\n\n",
+     "page": "sig/GPX.md#val-parsefilewith"
+    },
+    {
+     "kind": "val",
+     "name": "fromXmlDoc",
+     "spec": "val fromXmlDoc : parse_options -> Xml.document -> t",
+     "doc": "`fromXmlDoc opts doc` decodes a GPX document from a parsed `Xml.document`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/GPX.md#val-fromxmldoc"
+    },
+    {
+     "kind": "val",
+     "name": "toXmlDoc",
+     "spec": "val toXmlDoc : write_options -> t -> Xml.document",
+     "doc": "`toXmlDoc opts gpx` serializes `gpx` into an `Xml.document`.\n\n**Raises** `GisError.GisError` with `FormatError` on invalid coordinates.\n\n",
+     "page": "sig/GPX.md#val-toxmldoc"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString gpx` serializes `gpx` to XML text using `defaultWriteOptions`.\n\n**Example** `String.isSubstring \"<gpx\" (toString (empty \"rune\"))`\n\n",
+     "page": "sig/GPX.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toStringWith",
+     "spec": "val toStringWith : write_options -> t -> string",
+     "doc": "`toStringWith opts gpx` serializes `gpx` to XML text according to `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` on invalid coordinates.\n\n",
+     "page": "sig/GPX.md#val-tostringwith"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string -> t -> unit",
+     "doc": "`writeFile path gpx` atomically writes `toString gpx` to `path`.\n\n",
+     "page": "sig/GPX.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFileWith",
+     "spec": "val writeFileWith : write_options -> string -> t -> unit",
+     "doc": "`writeFileWith opts path gpx` atomically writes `toStringWith opts gpx` to `path`.\n\n",
+     "page": "sig/GPX.md#val-writefilewith"
+    },
+    {
+     "kind": "val",
+     "name": "waypointToCoord",
+     "spec": "val waypointToCoord : waypoint -> GeoGeom.coord",
+     "doc": "`waypointToCoord wpt` converts `wpt` to a `GeoGeom.coord` (`x = lon`, `y = lat`, `z = ele`, `m = epochSec`).\n\n",
+     "page": "sig/GPX.md#val-waypointtocoord"
+    },
+    {
+     "kind": "val",
+     "name": "waypointToGeom",
+     "spec": "val waypointToGeom : waypoint -> GeoGeom.t",
+     "doc": "`waypointToGeom wpt` converts `wpt` to a `GeoGeom.Point` with `srid = SOME 4326`.\n\n**Example** `#srid (waypointToGeom (makeWaypoint (10.0, 20.0))) = SOME 4326`\n\n",
+     "page": "sig/GPX.md#val-waypointtogeom"
+    },
+    {
+     "kind": "val",
+     "name": "routeToGeom",
+     "spec": "val routeToGeom : route -> GeoGeom.t",
+     "doc": "`routeToGeom rte` converts `rte` to a `GeoGeom.LineString` with `srid = SOME 4326`.\n\n",
+     "page": "sig/GPX.md#val-routetogeom"
+    },
+    {
+     "kind": "val",
+     "name": "trackToGeom",
+     "spec": "val trackToGeom : track -> GeoGeom.t",
+     "doc": "`trackToGeom trk` converts `trk` to a `GeoGeom.LineString` (1 segment) or `GeoGeom.MultiLineString` with `srid = SOME 4326`.\n\n",
+     "page": "sig/GPX.md#val-tracktogeom"
+    },
+    {
+     "kind": "val",
+     "name": "toGeoGeom",
+     "spec": "val toGeoGeom : t -> GeoGeom.t",
+     "doc": "`toGeoGeom gpx` converts all waypoints, routes, and tracks of `gpx` into a single `GeoGeom.t` (`srid = SOME 4326`).\n\n",
+     "page": "sig/GPX.md#val-togeogeom"
+    },
+    {
+     "kind": "val",
+     "name": "fromGeoGeom",
+     "spec": "val fromGeoGeom : {creator : string, name : string option} -> GeoGeom.t -> t",
+     "doc": "`fromGeoGeom {creator, name} geom` converts a `GeoGeom.t` into a GPX 1.1 document of waypoints and tracks.\n\n**Raises** `GisError.GisError` with `FormatError` on non-finite or out-of-range WGS 84 coordinates.\n\n",
+     "page": "sig/GPX.md#val-fromgeogeom"
+    },
+    {
+     "kind": "val",
+     "name": "toFeatures",
+     "spec": "val toFeatures : t -> GeoGeom.feature list",
+     "doc": "`toFeatures gpx` extracts waypoints, routes, and tracks as `GeoGeom.feature list` with `srid = SOME 4326`.\n\n",
+     "page": "sig/GPX.md#val-tofeatures"
+    },
+    {
+     "kind": "val",
+     "name": "fromFeatures",
+     "spec": "val fromFeatures : {creator : string} -> GeoGeom.feature list -> t",
+     "doc": "`fromFeatures {creator} fs` builds a GPX 1.1 document from `GeoGeom.feature list`.\n\n**Raises** `GisError.GisError` with `FormatError` on invalid coordinates.\n\n",
+     "page": "sig/GPX.md#val-fromfeatures"
+    }
+   ]
+  },
+  "KML": {
+   "doc": "OGC KML 2.2 and compressed KMZ reader, writer, and `GeoGeom` converter for `lib/gis/io`.\n\n**See also** `GEO_GEOM`, `GPX`, `GEO_GML`, `GIS_LIMITS`\n\n",
+   "page": "sig/KML.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "style_line",
+     "spec": "type style_line = {\n  color : string option,\n  width : real option\n}",
+     "doc": "KML stroke style for linear geometries and polygon outlines.\n\n",
+     "page": "sig/KML.md#type-style_line"
+    },
+    {
+     "kind": "type",
+     "name": "style_poly",
+     "spec": "type style_poly = {\n  color : string option,\n  fill : bool option,\n  outline : bool option\n}",
+     "doc": "KML fill and outline style for polygon geometries.\n\n",
+     "page": "sig/KML.md#type-style_poly"
+    },
+    {
+     "kind": "type",
+     "name": "style_icon",
+     "spec": "type style_icon = {\n  color : string option,\n  scale : real option,\n  href : string option\n}",
+     "doc": "KML icon style for point placemarks.\n\n",
+     "page": "sig/KML.md#type-style_icon"
+    },
+    {
+     "kind": "type",
+     "name": "style",
+     "spec": "type style = {\n  id : string option,\n  lineStyle : style_line option,\n  polyStyle : style_poly option,\n  iconStyle : style_icon option\n}",
+     "doc": "Named or inline KML style definition.\n\n",
+     "page": "sig/KML.md#type-style"
+    },
+    {
+     "kind": "type",
+     "name": "style_map",
+     "spec": "type style_map = {\n  id : string option,\n  normalUrl : string option,\n  highlightUrl : string option\n}",
+     "doc": "StyleMap mapping normal and highlight states to style URLs.\n\n",
+     "page": "sig/KML.md#type-style_map"
+    },
+    {
+     "kind": "datatype",
+     "name": "altitude_mode",
+     "spec": "datatype altitude_mode =\n    ClampToGround\n  | RelativeToGround\n  | Absolute\n  | ClampToSeaFloor\n  | RelativeToSeaFloor",
+     "doc": "KML altitude interpretation mode.\n\n",
+     "page": "sig/KML.md#type-altitude_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "kml_geom",
+     "spec": "datatype kml_geom =\n    KmlPoint of {\n      coord : GeoGeom.coord,\n      extrude : bool,\n      altitudeMode : altitude_mode option\n    }\n  | KmlLineString of {\n      coords : GeoGeom.coord vector,\n      extrude : bool,\n      tessellate : bool,\n      altitudeMode : altitude_mode option\n    }\n  | KmlPolygon of {\n      outer : GeoGeom.coord vector,\n      inner : GeoGeom.coord vector vector,\n      extrude : bool,\n      tessellate : bool,\n      altitudeMode : altitude_mode option\n    }\n  | KmlMultiGeometry of kml_geom list",
+     "doc": "KML geometry node (`Point`, `LineString`, `Polygon`, or `MultiGeometry`).\n\n",
+     "page": "sig/KML.md#type-kml_geom"
+    },
+    {
+     "kind": "type",
+     "name": "simple_data",
+     "spec": "type simple_data = {\n  name : string,\n  value : string\n}",
+     "doc": "Typed `SimpleData` entry inside a KML `SchemaData` block.\n\n",
+     "page": "sig/KML.md#type-simple_data"
+    },
+    {
+     "kind": "type",
+     "name": "data_entry",
+     "spec": "type data_entry = {\n  name : string,\n  displayName : string option,\n  value : string\n}",
+     "doc": "Untyped `Data` entry inside a KML `ExtendedData` block.\n\n",
+     "page": "sig/KML.md#type-data_entry"
+    },
+    {
+     "kind": "type",
+     "name": "extended_data",
+     "spec": "type extended_data = {\n  data : data_entry list,\n  schemaData : (string * simple_data list) list\n}",
+     "doc": "Structured `ExtendedData` attribute payload on a KML placemark.\n\n",
+     "page": "sig/KML.md#type-extended_data"
+    },
+    {
+     "kind": "type",
+     "name": "placemark",
+     "spec": "type placemark = {\n  id : string option,\n  name : string option,\n  description : string option,\n  visibility : bool option,\n  styleUrl : string option,\n  inlineStyle : style option,\n  extendedData : extended_data option,\n  geometry : kml_geom option\n}",
+     "doc": "A KML `Placemark` feature with optional geometry, style, and attributes.\n\n",
+     "page": "sig/KML.md#type-placemark"
+    },
+    {
+     "kind": "datatype",
+     "name": "feature",
+     "spec": "datatype feature =\n    Placemark of placemark\n  | Folder of {\n      id : string option,\n      name : string option,\n      description : string option,\n      visibility : bool option,\n      openFolder : bool option,\n      styles : style list,\n      styleMaps : style_map list,\n      features : feature list\n    }\n  | Document of {\n      id : string option,\n      name : string option,\n      description : string option,\n      styles : style list,\n      styleMaps : style_map list,\n      features : feature list\n    }",
+     "doc": "Hierarchical KML feature container or leaf placemark.\n\n",
+     "page": "sig/KML.md#type-feature"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  styles : style list,\n  styleMaps : style_map list,\n  features : feature list\n}",
+     "doc": "Complete parsed KML document.\n\n",
+     "page": "sig/KML.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "parse_options",
+     "spec": "type parse_options = {\n  limits : GisLimits.limits\n}",
+     "doc": "Options controlling KML/KMZ parsing and resource limits.\n\n",
+     "page": "sig/KML.md#type-parse_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  pretty : bool,\n  writeXmlDecl : bool\n}",
+     "doc": "Options controlling KML XML serialization.\n\n",
+     "page": "sig/KML.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultParseOptions",
+     "spec": "val defaultParseOptions : parse_options",
+     "doc": "Default parser options enforcing `GisLimits.defaults`.\n\n**Example** `#maxNestingDepth (#limits defaultParseOptions) = 64`\n\n",
+     "page": "sig/KML.md#val-defaultparseoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default writer options emitting compact XML with an XML declaration.\n\n**Example** `#writeXmlDecl defaultWriteOptions`\n\n",
+     "page": "sig/KML.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : t",
+     "doc": "Empty KML document.\n\n**Example** `length (#features empty) = 0`\n\n",
+     "page": "sig/KML.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> t",
+     "doc": "`parse xml` parses an OGC KML 2.2 XML string using `defaultParseOptions`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n**Example** `length (#features (parse \"<kml xmlns=\\\"http://www.opengis.net/kml/2.2\\\"><Document/></kml>\")) = 1`\n\n",
+     "page": "sig/KML.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWith",
+     "spec": "val parseWith : parse_options -> string -> t",
+     "doc": "`parseWith opts xml` parses a KML XML string under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/KML.md#val-parsewith"
+    },
+    {
+     "kind": "val",
+     "name": "parseFile",
+     "spec": "val parseFile : string -> t",
+     "doc": "`parseFile path` reads and parses a `.kml` file from `path` under `defaultParseOptions`.\n\n**Raises** `GisError.GisError` on malformed XML or exceeded limits, or `IO.Io` on file error.\n\n",
+     "page": "sig/KML.md#val-parsefile"
+    },
+    {
+     "kind": "val",
+     "name": "parseFileWith",
+     "spec": "val parseFileWith : parse_options -> string -> t",
+     "doc": "`parseFileWith opts path` reads and parses a `.kml` file from `path` under `opts`.\n\n**Raises** `GisError.GisError` on malformed XML or exceeded limits, or `IO.Io` on file error.\n\n",
+     "page": "sig/KML.md#val-parsefilewith"
+    },
+    {
+     "kind": "val",
+     "name": "fromXmlDoc",
+     "spec": "val fromXmlDoc : parse_options -> Xml.document -> t",
+     "doc": "`fromXmlDoc opts doc` decodes a KML document from a parsed `Xml.document`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/KML.md#val-fromxmldoc"
+    },
+    {
+     "kind": "val",
+     "name": "toXmlDoc",
+     "spec": "val toXmlDoc : write_options -> t -> Xml.document",
+     "doc": "`toXmlDoc opts kml` serializes `kml` into an `Xml.document`.\n\n**Raises** `GisError.GisError` with `FormatError` on invalid coordinates.\n\n",
+     "page": "sig/KML.md#val-toxmldoc"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : t -> string",
+     "doc": "`toString kml` serializes `kml` to KML 2.2 XML text using `defaultWriteOptions`.\n\n**Example** `String.isSubstring \"<kml\" (toString empty)`\n\n",
+     "page": "sig/KML.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toStringWith",
+     "spec": "val toStringWith : write_options -> t -> string",
+     "doc": "`toStringWith opts kml` serializes `kml` to KML 2.2 XML text according to `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` on invalid coordinates.\n\n",
+     "page": "sig/KML.md#val-tostringwith"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string -> t -> unit",
+     "doc": "`writeFile path kml` atomically writes `toString kml` to `path`.\n\n",
+     "page": "sig/KML.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFileWith",
+     "spec": "val writeFileWith : write_options -> string -> t -> unit",
+     "doc": "`writeFileWith opts path kml` atomically writes `toStringWith opts kml` to `path`.\n\n",
+     "page": "sig/KML.md#val-writefilewith"
+    },
+    {
+     "kind": "val",
+     "name": "fromKmzBytes",
+     "spec": "val fromKmzBytes : Word8Vector.vector -> t",
+     "doc": "`fromKmzBytes bytes` extracts the root `.kml` entry from a compressed `.kmz` archive under `defaultParseOptions`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded` on invalid KMZ or zip bombs.\n\n",
+     "page": "sig/KML.md#val-fromkmzbytes"
+    },
+    {
+     "kind": "val",
+     "name": "fromKmzBytesWith",
+     "spec": "val fromKmzBytesWith : parse_options -> Word8Vector.vector -> t",
+     "doc": "`fromKmzBytesWith opts bytes` extracts and parses the root `.kml` entry from `.kmz` bytes under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/KML.md#val-fromkmzbyteswith"
+    },
+    {
+     "kind": "val",
+     "name": "fromKmzFile",
+     "spec": "val fromKmzFile : string -> t",
+     "doc": "`fromKmzFile path` reads and parses a `.kmz` archive from `path` under `defaultParseOptions`.\n\n**Raises** `GisError.GisError` on invalid KMZ/KML or exceeded limits, or `IO.Io` on file error.\n\n",
+     "page": "sig/KML.md#val-fromkmzfile"
+    },
+    {
+     "kind": "val",
+     "name": "fromKmzFileWith",
+     "spec": "val fromKmzFileWith : parse_options -> string -> t",
+     "doc": "`fromKmzFileWith opts path` reads and parses a `.kmz` archive from `path` under `opts`.\n\n**Raises** `GisError.GisError` on invalid KMZ/KML or exceeded limits, or `IO.Io` on file error.\n\n",
+     "page": "sig/KML.md#val-fromkmzfilewith"
+    },
+    {
+     "kind": "val",
+     "name": "toKmzBytes",
+     "spec": "val toKmzBytes : t -> Word8Vector.vector",
+     "doc": "`toKmzBytes kml` packages `kml` as \"doc.kml\" inside a compressed `.kmz` ZIP archive.\n\n**Example** `length (#features (fromKmzBytes (toKmzBytes (fromGeoGeom {name = SOME \"p\"} (GeoGeom.point (GeoGeom.xy (1.0, 2.0))))))) = 1`\n\n",
+     "page": "sig/KML.md#val-tokmzbytes"
+    },
+    {
+     "kind": "val",
+     "name": "toKmzFile",
+     "spec": "val toKmzFile : string -> t -> unit",
+     "doc": "`toKmzFile path kml` atomically writes `toKmzBytes kml` to `path`.\n\n",
+     "page": "sig/KML.md#val-tokmzfile"
+    },
+    {
+     "kind": "val",
+     "name": "kmlGeomToGeoGeom",
+     "spec": "val kmlGeomToGeoGeom : kml_geom -> GeoGeom.t",
+     "doc": "`kmlGeomToGeoGeom kg` converts a KML geometry node to `GeoGeom.t` with `srid = SOME 4326`.\n\n",
+     "page": "sig/KML.md#val-kmlgeomtogeogeom"
+    },
+    {
+     "kind": "val",
+     "name": "geoGeomToKmlGeom",
+     "spec": "val geoGeomToKmlGeom : GeoGeom.t -> kml_geom",
+     "doc": "`geoGeomToKmlGeom g` converts a `GeoGeom.t` to a `kml_geom` node.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` or `FormatError` on empty or non-finite geometries.\n\n",
+     "page": "sig/KML.md#val-geogeomtokmlgeom"
+    },
+    {
+     "kind": "val",
+     "name": "toGeoGeom",
+     "spec": "val toGeoGeom : t -> GeoGeom.t",
+     "doc": "`toGeoGeom kml` flattens all placemark geometries in `kml` into a `GeoGeom.t` (`srid = SOME 4326`).\n\n",
+     "page": "sig/KML.md#val-togeogeom"
+    },
+    {
+     "kind": "val",
+     "name": "fromGeoGeom",
+     "spec": "val fromGeoGeom : {name : string option} -> GeoGeom.t -> t",
+     "doc": "`fromGeoGeom {name} g` wraps `g` into a single-placemark KML document.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` or `FormatError` on empty or invalid coordinates.\n\n",
+     "page": "sig/KML.md#val-fromgeogeom"
+    },
+    {
+     "kind": "val",
+     "name": "toFeatures",
+     "spec": "val toFeatures : t -> GeoGeom.feature list",
+     "doc": "`toFeatures kml` flattens all placemarks in `kml` into `GeoGeom.feature list` (`srid = SOME 4326`).\n\n",
+     "page": "sig/KML.md#val-tofeatures"
+    },
+    {
+     "kind": "val",
+     "name": "fromFeatures",
+     "spec": "val fromFeatures : {name : string option} -> GeoGeom.feature list -> t",
+     "doc": "`fromFeatures {name} fs` builds a KML `Document` containing placemarks for each feature in `fs`.\n\n**Raises** `GisError.GisError` with `FormatError` on invalid coordinates.\n\n",
+     "page": "sig/KML.md#val-fromfeatures"
+    }
+   ]
+  },
+  "MVT": {
+   "doc": "Mapbox Vector Tiles (MVT) v2.1 encoder, decoder, and tile feature clipper\nfor `lib/gis/io`.\n\n**See also** `TILE_GRID`, `GEO_GEOM`, `GEO_OVERLAY`, `GEO_VALID`, `GIS_LIMITS`\n\n",
+   "page": "sig/MVT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "prop_value",
+     "spec": "datatype prop_value =\n    StringVal of string\n  | FloatVal of real\n  | DoubleVal of real\n  | IntVal of IntInf.int\n  | UintVal of IntInf.int\n  | SintVal of IntInf.int\n  | BoolVal of bool",
+     "doc": "Typed attribute value stored in an MVT layer's deduplicated value table.\n\n",
+     "page": "sig/MVT.md#type-prop_value"
+    },
+    {
+     "kind": "datatype",
+     "name": "geom_type",
+     "spec": "datatype geom_type =\n    UnknownGeom\n  | PointGeom\n  | LineStringGeom\n  | PolygonGeom",
+     "doc": "MVT feature geometry classification (vector\\_tile.proto GeomType).\n\n",
+     "page": "sig/MVT.md#type-geom_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "geometry",
+     "spec": "datatype geometry =\n    UnknownData of (int * int) vector\n  | Points of (int * int) vector\n  | Lines of (int * int) vector vector\n  | Polygons of {exterior : (int * int) vector, holes : (int * int) vector vector} vector",
+     "doc": "Decoded MVT integer tile-grid geometry payload.\n\nPolygon exterior rings have positive shoelace area (CW in Y-down tile space)\nand interior holes have negative shoelace area (CCW in Y-down tile space).\n\n",
+     "page": "sig/MVT.md#type-geometry"
+    },
+    {
+     "kind": "type",
+     "name": "feature",
+     "spec": "type feature = {\n  id : IntInf.int option,\n  tags : (string * prop_value) list,\n  geomType : geom_type,\n  geometry : geometry\n}",
+     "doc": "A single feature inside an MVT layer with optional numeric ID and typed tags.\n\n",
+     "page": "sig/MVT.md#type-feature"
+    },
+    {
+     "kind": "type",
+     "name": "layer",
+     "spec": "type layer = {\n  version : int,\n  name : string,\n  extent : int,\n  features : feature list\n}",
+     "doc": "Named MVT layer with version (v2.1 = `2`), coordinate extent (default `4096`), and features.\n\n",
+     "page": "sig/MVT.md#type-layer"
+    },
+    {
+     "kind": "type",
+     "name": "tile",
+     "spec": "type tile = {\n  layers : layer list\n}",
+     "doc": "Complete Mapbox Vector Tile consisting of zero or more named layers.\n\n",
+     "page": "sig/MVT.md#type-tile"
+    },
+    {
+     "kind": "type",
+     "name": "decode_options",
+     "spec": "type decode_options = {\n  limits : GisLimits.limits\n}",
+     "doc": "Options controlling MVT Protobuf decoding and resource caps.\n\n",
+     "page": "sig/MVT.md#type-decode_options"
+    },
+    {
+     "kind": "type",
+     "name": "encode_options",
+     "spec": "type encode_options = {\n  extent : int,\n  buffer : int,\n  simplifyTolerance : real option,\n  version : int\n}",
+     "doc": "Options controlling vector feature clipping, simplification, and quantization into MVT layers.\n\n",
+     "page": "sig/MVT.md#type-encode_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDecodeOptions",
+     "spec": "val defaultDecodeOptions : decode_options",
+     "doc": "Default decoder options enforcing `GisLimits.defaults`.\n\n**Example** `#maxNestingDepth (#limits Mvt.defaultDecodeOptions) = 64`\n\n",
+     "page": "sig/MVT.md#val-defaultdecodeoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEncodeOptions",
+     "spec": "val defaultEncodeOptions : encode_options",
+     "doc": "Default MVT v2.1 encoder options (`extent = 4096`, `buffer = 64`, `simplifyTolerance = SOME 0.5`, `version = 2`).\n\n**Example** `#extent Mvt.defaultEncodeOptions = 4096 andalso #version Mvt.defaultEncodeOptions = 2`\n\n",
+     "page": "sig/MVT.md#val-defaultencodeoptions"
+    },
+    {
+     "kind": "val",
+     "name": "emptyTile",
+     "spec": "val emptyTile : tile",
+     "doc": "Empty MVT tile with no layers.\n\n**Example** `length (#layers Mvt.emptyTile) = 0`\n\n",
+     "page": "sig/MVT.md#val-emptytile"
+    },
+    {
+     "kind": "val",
+     "name": "propValueEqual",
+     "spec": "val propValueEqual : prop_value * prop_value -> bool",
+     "doc": "`propValueEqual (a, b)` tests equality of two MVT property values using `Real.==` for floats.\n\n**Example** `Mvt.propValueEqual (Mvt.DoubleVal 1.5, Mvt.DoubleVal 1.5)`\n\n",
+     "page": "sig/MVT.md#val-propvalueequal"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : Word8Vector.vector -> tile",
+     "doc": "`decode bytes` decodes raw MVT Protobuf bytes using `defaultDecodeOptions`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n**Example** `let val l : Mvt.layer = {version = 2, name = \"pts\", extent = 4096, features = [{id = SOME (IntInf.fromInt 1), tags = [(\"name\", Mvt.StringVal \"A\")], geomType = Mvt.PointGeom, geometry = Mvt.Points (Vector.fromList [(100, 200)])}]} val t = Mvt.decode (Mvt.encode {layers = [l]}) in length (#layers t) = 1 end`\n\n",
+     "page": "sig/MVT.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWith",
+     "spec": "val decodeWith : decode_options -> Word8Vector.vector -> tile",
+     "doc": "`decodeWith opts bytes` decodes raw MVT Protobuf bytes enforcing `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/MVT.md#val-decodewith"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : tile -> Word8Vector.vector",
+     "doc": "`encode tile` encodes `tile` to MVT v2.1 Protobuf bytes with deduplicated key/value tables.\n\n**Raises** `GisError.GisError` with `FormatError` on invalid extents, negative tag values, or non-finite floats.\n\n",
+     "page": "sig/MVT.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "fromFeatures",
+     "spec": "val fromFeatures : encode_options -> TileGrid.tile -> (string * GeoGeom.feature list) list -> tile",
+     "doc": "`fromFeatures opts xyz layers` clips, simplifies, and quantizes `GeoGeom.feature` lists onto tile `xyz`.\n\nAccepts WGS 84 (`NONE` / `SOME 4326`) or Web Mercator (`SOME 3857`) geometries.\n\n**Raises** `GisError.GisError` with `InvalidGridCell`, `InvalidCrs`, or `FormatError`.\n\n**Example** `let val f : GeoGeom.feature = {id = SOME \"1\", geometry = SOME (GeoGeom.point (GeoGeom.xy (0.0, 0.0))), props = [(\"k\", \"v\")]} val t = Mvt.fromFeatures Mvt.defaultEncodeOptions {z = 0, x = 0, y = 0} [(\"world\", [f])] in length (#layers t) = 1 end`\n\n",
+     "page": "sig/MVT.md#val-fromfeatures"
+    },
+    {
+     "kind": "val",
+     "name": "toFeatures",
+     "spec": "val toFeatures : TileGrid.tile -> layer -> GeoGeom.feature list",
+     "doc": "`toFeatures xyz layer` unprojects an MVT `layer` at tile `xyz` into WGS 84 (`srid = SOME 4326`) `GeoGeom.feature list`.\n\n**Raises** `GisError.GisError` with `InvalidGridCell` or `FormatError`.\n\n",
+     "page": "sig/MVT.md#val-tofeatures"
+    },
+    {
+     "kind": "val",
+     "name": "toFeaturesInCrs",
+     "spec": "val toFeaturesInCrs : int -> TileGrid.tile -> layer -> GeoGeom.feature list",
+     "doc": "`toFeaturesInCrs srid xyz layer` unprojects an MVT `layer` into `GeoGeom.feature list` in EPSG `4326` or `3857`.\n\n**Raises** `GisError.GisError` with `InvalidGridCell`, `InvalidCrs`, or `FormatError`.\n\n",
+     "page": "sig/MVT.md#val-tofeaturesincrs"
+    }
+   ]
+  },
+  "OSM": {
+   "doc": "OpenStreetMap `.osm.pbf` and `.osm` XML streaming reader, writer, and geometry\nassembler for `lib/gis/io`.\n\n**See also** `GEO_GEOM`, `GPX`, `GIS_LIMITS`\n\n",
+   "page": "sig/OSM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "format",
+     "spec": "datatype format =\n    Pbf\n  | OsmXml",
+     "doc": "Wire format selector for OSM streams and files.\n\n",
+     "page": "sig/OSM.md#type-format"
+    },
+    {
+     "kind": "datatype",
+     "name": "compression",
+     "spec": "datatype compression =\n    Raw\n  | Zlib\n  | Lz4\n  | Zstd",
+     "doc": "Payload compression codec used inside `.osm.pbf` Blob blocks.\n\n",
+     "page": "sig/OSM.md#type-compression"
+    },
+    {
+     "kind": "datatype",
+     "name": "member_type",
+     "spec": "datatype member_type =\n    NodeMember\n  | WayMember\n  | RelationMember",
+     "doc": "Target element kind referenced by an OSM relation member.\n\n",
+     "page": "sig/OSM.md#type-member_type"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {\n  version : int option,\n  timestamp : DateTime.instant option,\n  changeset : IntInf.int option,\n  uid : int option,\n  user : string option,\n  visible : bool option\n}",
+     "doc": "Optional OSM changeset and attribution metadata attached to primitives.\n\n",
+     "page": "sig/OSM.md#type-info"
+    },
+    {
+     "kind": "type",
+     "name": "node",
+     "spec": "type node = {\n  id : IntInf.int,\n  lat : real,\n  lon : real,\n  tags : (string * string) list,\n  info : info option\n}",
+     "doc": "OSM point primitive (`node`) with WGS 84 latitude and longitude in degrees.\n\n",
+     "page": "sig/OSM.md#type-node"
+    },
+    {
+     "kind": "type",
+     "name": "way",
+     "spec": "type way = {\n  id : IntInf.int,\n  refs : IntInf.int vector,\n  tags : (string * string) list,\n  info : info option\n}",
+     "doc": "OSM ordered polyline/area primitive (`way`) referencing node IDs.\n\n",
+     "page": "sig/OSM.md#type-way"
+    },
+    {
+     "kind": "type",
+     "name": "relation_member",
+     "spec": "type relation_member = {\n  memberType : member_type,\n  refId : IntInf.int,\n  role : string\n}",
+     "doc": "Single member reference inside an OSM relation.\n\n",
+     "page": "sig/OSM.md#type-relation_member"
+    },
+    {
+     "kind": "type",
+     "name": "relation",
+     "spec": "type relation = {\n  id : IntInf.int,\n  members : relation_member list,\n  tags : (string * string) list,\n  info : info option\n}",
+     "doc": "OSM grouping primitive (`relation`) linking ordered typed members.\n\n",
+     "page": "sig/OSM.md#type-relation"
+    },
+    {
+     "kind": "type",
+     "name": "changeset",
+     "spec": "type changeset = {\n  id : IntInf.int,\n  uid : int option,\n  user : string option,\n  createdAt : DateTime.instant option,\n  closedAt : DateTime.instant option,\n  openFlag : bool option,\n  minLat : real option,\n  minLon : real option,\n  maxLat : real option,\n  maxLon : real option,\n  numChanges : int option,\n  commentsCount : int option,\n  tags : (string * string) list\n}",
+     "doc": "OSM changeset primitive summarizing an edit transaction.\n\n",
+     "page": "sig/OSM.md#type-changeset"
+    },
+    {
+     "kind": "type",
+     "name": "header_bbox",
+     "spec": "type header_bbox = {\n  left : real,\n  right : real,\n  top : real,\n  bottom : real\n}",
+     "doc": "Geographic bounding box in WGS 84 degrees declared in an OSM header.\n\n",
+     "page": "sig/OSM.md#type-header_bbox"
+    },
+    {
+     "kind": "type",
+     "name": "header",
+     "spec": "type header = {\n  bbox : header_bbox option,\n  requiredFeatures : string list,\n  optionalFeatures : string list,\n  writingProgram : string option,\n  source : string option,\n  osmosisReplicationTimestamp : IntInf.int option,\n  osmosisReplicationSeqNum : IntInf.int option,\n  osmosisReplicationBaseUrl : string option\n}",
+     "doc": "File/stream header metadata from `OSMHeader` or `<osm>` attributes.\n\n",
+     "page": "sig/OSM.md#type-header"
+    },
+    {
+     "kind": "datatype",
+     "name": "element",
+     "spec": "datatype element =\n    NodeElem of node\n  | WayElem of way\n  | RelationElem of relation\n  | ChangesetElem of changeset",
+     "doc": "Sum type yielded by streaming OSM element readers.\n\n",
+     "page": "sig/OSM.md#type-element"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = {\n  header : header option,\n  nodes : node list,\n  ways : way list,\n  relations : relation list,\n  changesets : changeset list\n}",
+     "doc": "Complete in-memory OSM document with optional header and collected primitives.\n\n",
+     "page": "sig/OSM.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "read_options",
+     "spec": "type read_options = {\n  limits : GisLimits.limits,\n  includeInfo : bool\n}",
+     "doc": "Options controlling OSM PBF/XML parsing limits and metadata extraction.\n\n",
+     "page": "sig/OSM.md#type-read_options"
+    },
+    {
+     "kind": "type",
+     "name": "pbf_write_options",
+     "spec": "type pbf_write_options = {\n  compression : compression,\n  useDenseNodes : bool,\n  granularity : int,\n  dateGranularity : int,\n  blockSize : int\n}",
+     "doc": "Options controlling `.osm.pbf` encoding, compression, and block sizing.\n\n",
+     "page": "sig/OSM.md#type-pbf_write_options"
+    },
+    {
+     "kind": "type",
+     "name": "xml_write_options",
+     "spec": "type xml_write_options = {\n  pretty : bool,\n  writeXmlDecl : bool,\n  generator : string\n}",
+     "doc": "Options controlling `.osm` XML serialization.\n\n",
+     "page": "sig/OSM.md#type-xml_write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultReadOptions",
+     "spec": "val defaultReadOptions : read_options",
+     "doc": "Default reader options using `GisLimits.defaults` and `includeInfo = true`.\n\n**Example** `#includeInfo Osm.defaultReadOptions`\n\n",
+     "page": "sig/OSM.md#val-defaultreadoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultPbfWriteOptions",
+     "spec": "val defaultPbfWriteOptions : pbf_write_options",
+     "doc": "Default PBF writer options using `Zlib`, `DenseNodes`, and 8000-element blocks.\n\n**Example** `#compression Osm.defaultPbfWriteOptions = Osm.Zlib`\n\n",
+     "page": "sig/OSM.md#val-defaultpbfwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultXmlWriteOptions",
+     "spec": "val defaultXmlWriteOptions : xml_write_options",
+     "doc": "Default XML writer options emitting compact XML with an XML declaration.\n\n**Example** `#writeXmlDecl Osm.defaultXmlWriteOptions`\n\n",
+     "page": "sig/OSM.md#val-defaultxmlwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : document",
+     "doc": "Empty OSM document with no header or primitives.\n\n**Example** `length (#nodes Osm.empty) = 0`\n\n",
+     "page": "sig/OSM.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "decodePbf",
+     "spec": "val decodePbf : Word8Vector.vector -> document",
+     "doc": "`decodePbf bytes` decodes an `.osm.pbf` buffer using `defaultReadOptions`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n**Example** `let val n : Osm.node = {id = IntInf.fromInt 1, lat = 52.0, lon = 4.0, tags = [(\"name\", \"A\")], info = NONE} val d = {header = NONE, nodes = [n], ways = [], relations = [], changesets = []} in length (#nodes (Osm.decodePbf (Osm.encodePbf d))) = 1 end`\n\n",
+     "page": "sig/OSM.md#val-decodepbf"
+    },
+    {
+     "kind": "val",
+     "name": "decodePbfWith",
+     "spec": "val decodePbfWith : read_options -> Word8Vector.vector -> document",
+     "doc": "`decodePbfWith opts bytes` decodes an `.osm.pbf` buffer enforcing `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/OSM.md#val-decodepbfwith"
+    },
+    {
+     "kind": "val",
+     "name": "encodePbf",
+     "spec": "val encodePbf : document -> Word8Vector.vector",
+     "doc": "`encodePbf doc` encodes `doc` as `.osm.pbf` bytes using `defaultPbfWriteOptions`.\n\n",
+     "page": "sig/OSM.md#val-encodepbf"
+    },
+    {
+     "kind": "val",
+     "name": "encodePbfWith",
+     "spec": "val encodePbfWith : pbf_write_options -> document -> Word8Vector.vector",
+     "doc": "`encodePbfWith opts doc` encodes `doc` as `.osm.pbf` bytes according to `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` on invalid coordinates or block parameters.\n\n",
+     "page": "sig/OSM.md#val-encodepbfwith"
+    },
+    {
+     "kind": "val",
+     "name": "decodeXml",
+     "spec": "val decodeXml : string -> document",
+     "doc": "`decodeXml xml` decodes an `.osm` XML 0.6 document using `defaultReadOptions`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n**Example** `length (#nodes (Osm.decodeXml \"<osm version=\\\"0.6\\\"><node id=\\\"1\\\" lat=\\\"10.0\\\" lon=\\\"20.0\\\"/></osm>\")) = 1`\n\n",
+     "page": "sig/OSM.md#val-decodexml"
+    },
+    {
+     "kind": "val",
+     "name": "decodeXmlWith",
+     "spec": "val decodeXmlWith : read_options -> string -> document",
+     "doc": "`decodeXmlWith opts xml` decodes an `.osm` XML document enforcing `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/OSM.md#val-decodexmlwith"
+    },
+    {
+     "kind": "val",
+     "name": "encodeXml",
+     "spec": "val encodeXml : document -> string",
+     "doc": "`encodeXml doc` serializes `doc` to `.osm` XML 0.6 text using `defaultXmlWriteOptions`.\n\n**Example** `String.isSubstring \"<osm\" (Osm.encodeXml Osm.empty)`\n\n",
+     "page": "sig/OSM.md#val-encodexml"
+    },
+    {
+     "kind": "val",
+     "name": "encodeXmlWith",
+     "spec": "val encodeXmlWith : xml_write_options -> document -> string",
+     "doc": "`encodeXmlWith opts doc` serializes `doc` to `.osm` XML text according to `opts`.\n\n",
+     "page": "sig/OSM.md#val-encodexmlwith"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : format -> string -> document",
+     "doc": "`readFile fmt path` reads and decodes an `.osm.pbf` or `.osm` file from `path`.\n\n**Raises** `GisError.GisError` on malformed input or limit overflow, or `IO.Io` on file error.\n\n",
+     "page": "sig/OSM.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "readFileWith",
+     "spec": "val readFileWith : format * read_options -> string -> document",
+     "doc": "`readFileWith (fmt, opts) path` reads and decodes `path` under explicit `opts`.\n\n**Raises** `GisError.GisError` on malformed input or limit overflow, or `IO.Io` on file error.\n\n",
+     "page": "sig/OSM.md#val-readfilewith"
+    },
+    {
+     "kind": "val",
+     "name": "writePbfFile",
+     "spec": "val writePbfFile : pbf_write_options -> string -> document -> unit",
+     "doc": "`writePbfFile opts path doc` atomically writes `.osm.pbf` bytes of `doc` to `path`.\n\n",
+     "page": "sig/OSM.md#val-writepbffile"
+    },
+    {
+     "kind": "val",
+     "name": "writeXmlFile",
+     "spec": "val writeXmlFile : xml_write_options -> string -> document -> unit",
+     "doc": "`writeXmlFile opts path doc` atomically writes `.osm` XML text of `doc` to `path`.\n\n",
+     "page": "sig/OSM.md#val-writexmlfile"
+    },
+    {
+     "kind": "type",
+     "name": "stream_reader",
+     "spec": "type stream_reader",
+     "doc": "Pull-based streaming reader over `.osm.pbf` or `.osm` XML sources.\n\n",
+     "page": "sig/OSM.md#type-stream_reader"
+    },
+    {
+     "kind": "type",
+     "name": "stream_writer",
+     "spec": "type stream_writer",
+     "doc": "Push-based streaming writer targeting `.osm.pbf` or `.osm` XML sinks.\n\n",
+     "page": "sig/OSM.md#type-stream_writer"
+    },
+    {
+     "kind": "val",
+     "name": "openReader",
+     "spec": "val openReader : {format : format, options : read_options} -> ByteSource.source -> stream_reader",
+     "doc": "`openReader {format, options} src` opens a streaming OSM reader over `ByteSource.source` `src`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/OSM.md#val-openreader"
+    },
+    {
+     "kind": "val",
+     "name": "readerHeader",
+     "spec": "val readerHeader : stream_reader -> header option",
+     "doc": "`readerHeader r` returns the parsed OSM header metadata of `r`, if present.\n\n",
+     "page": "sig/OSM.md#val-readerheader"
+    },
+    {
+     "kind": "val",
+     "name": "nextElement",
+     "spec": "val nextElement : stream_reader -> element option",
+     "doc": "`nextElement r` pulls the next `element` from `r`, or `NONE` at EOF.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/OSM.md#val-nextelement"
+    },
+    {
+     "kind": "val",
+     "name": "foldElements",
+     "spec": "val foldElements : {format : format, options : read_options} -> ByteSource.source -> (element * 'a -> 'a) -> 'a -> 'a",
+     "doc": "`foldElements spec src f init` folds `f` left-to-right over every element in `src`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/OSM.md#val-foldelements"
+    },
+    {
+     "kind": "val",
+     "name": "appElements",
+     "spec": "val appElements : {format : format, options : read_options} -> ByteSource.source -> (element -> unit) -> unit",
+     "doc": "`appElements spec src f` applies `f` to every element in `src`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/OSM.md#val-appelements"
+    },
+    {
+     "kind": "val",
+     "name": "closeReader",
+     "spec": "val closeReader : stream_reader -> unit",
+     "doc": "`closeReader r` marks `r` closed and releases buffered state (idempotent).\n\n",
+     "page": "sig/OSM.md#val-closereader"
+    },
+    {
+     "kind": "val",
+     "name": "openPbfWriter",
+     "spec": "val openPbfWriter : pbf_write_options -> header option -> ByteSink.sink -> stream_writer",
+     "doc": "`openPbfWriter opts hdrOpt sink` opens a streaming `.osm.pbf` writer targeting `sink`.\n\n",
+     "page": "sig/OSM.md#val-openpbfwriter"
+    },
+    {
+     "kind": "val",
+     "name": "openXmlWriter",
+     "spec": "val openXmlWriter : xml_write_options -> header option -> ByteSink.sink -> stream_writer",
+     "doc": "`openXmlWriter opts hdrOpt sink` opens a streaming `.osm` XML writer targeting `sink`.\n\n",
+     "page": "sig/OSM.md#val-openxmlwriter"
+    },
+    {
+     "kind": "val",
+     "name": "writeElement",
+     "spec": "val writeElement : stream_writer * element -> unit",
+     "doc": "`writeElement (w, elem)` encodes and writes `elem` to `w`.\n\n**Raises** `GisError.GisError` if `w` is closed or `elem` is invalid.\n\n",
+     "page": "sig/OSM.md#val-writeelement"
+    },
+    {
+     "kind": "val",
+     "name": "closeWriter",
+     "spec": "val closeWriter : stream_writer -> unit",
+     "doc": "`closeWriter w` flushes any buffered block/closing tag and seals `w` without closing `sink`.\n\n",
+     "page": "sig/OSM.md#val-closewriter"
+    },
+    {
+     "kind": "val",
+     "name": "wayToLineString",
+     "spec": "val wayToLineString : (IntInf.int -> (real * real) option) -> way -> GeoGeom.t option",
+     "doc": "`wayToLineString lookupNode way` resolves `way` node IDs into a WGS 84 `GeoGeom.LineString`.\n\n",
+     "page": "sig/OSM.md#val-waytolinestring"
+    },
+    {
+     "kind": "val",
+     "name": "wayToPolygon",
+     "spec": "val wayToPolygon : (IntInf.int -> (real * real) option) -> way -> GeoGeom.t option",
+     "doc": "`wayToPolygon lookupNode way` resolves a closed `way` into a WGS 84 `GeoGeom.Polygon`.\n\n",
+     "page": "sig/OSM.md#val-waytopolygon"
+    },
+    {
+     "kind": "val",
+     "name": "relationToMultiPolygon",
+     "spec": "val relationToMultiPolygon :\n  (IntInf.int -> (real * real) option) * (IntInf.int -> way option) -> relation -> GeoGeom.t option",
+     "doc": "`relationToMultiPolygon (lookupNode, lookupWay) rel` stitches outer and inner rings into a WGS 84 polygon or multipolygon.\n\n",
+     "page": "sig/OSM.md#val-relationtomultipolygon"
+    },
+    {
+     "kind": "val",
+     "name": "assembleFeatures",
+     "spec": "val assembleFeatures : document -> GeoGeom.feature list",
+     "doc": "`assembleFeatures doc` resolves tagged nodes, ways, and multipolygon relations in `doc` into `GeoGeom.feature list`.\n\n**Example** `let val n : Osm.node = {id = IntInf.fromInt 7, lat = 51.5, lon = ~0.1, tags = [(\"amenity\", \"cafe\")], info = NONE} in length (Osm.assembleFeatures {header = NONE, nodes = [n], ways = [], relations = [], changesets = []}) = 1 end`\n\n",
+     "page": "sig/OSM.md#val-assemblefeatures"
+    }
+   ]
+  },
+  "PM_TILES": {
+   "doc": "PMTiles v3 single-file cloud-native Hilbert-indexed tile archive reader and\nwriter for `lib/gis/io`.\n\n**See also** `TILE_GRID`, `GEO_INDEX`, `MVT`, `GIS_LIMITS`\n\n",
+   "page": "sig/PM_TILES.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "compression",
+     "spec": "datatype compression =\n    UnknownCompression\n  | None\n  | Gzip\n  | Brotli\n  | Zstd",
+     "doc": "Compression algorithm used for PMTiles internal metadata/directories or tile payloads.\n\n",
+     "page": "sig/PM_TILES.md#type-compression"
+    },
+    {
+     "kind": "datatype",
+     "name": "tile_type",
+     "spec": "datatype tile_type =\n    UnknownType\n  | Mvt\n  | Png\n  | Jpeg\n  | Webp\n  | Avif",
+     "doc": "Tile payload media type declared in the PMTiles v3 header.\n\n",
+     "page": "sig/PM_TILES.md#type-tile_type"
+    },
+    {
+     "kind": "type",
+     "name": "header",
+     "spec": "type header = {\n  specVersion : int,\n  rootDirOffset : IntInf.int,\n  rootDirBytes : IntInf.int,\n  jsonMetadataOffset : IntInf.int,\n  jsonMetadataBytes : IntInf.int,\n  leafDirsOffset : IntInf.int,\n  leafDirsBytes : IntInf.int,\n  tileDataOffset : IntInf.int,\n  tileDataBytes : IntInf.int,\n  addressedTilesCount : IntInf.int,\n  tileEntriesCount : IntInf.int,\n  tileContentsCount : IntInf.int,\n  clustered : bool,\n  internalCompression : compression,\n  tileCompression : compression,\n  tileType : tile_type,\n  minZoom : int,\n  maxZoom : int,\n  minLonDeg : real,\n  minLatDeg : real,\n  maxLonDeg : real,\n  maxLatDeg : real,\n  centerZoom : int,\n  centerLonDeg : real,\n  centerLatDeg : real\n}",
+     "doc": "Parsed 127-byte PMTiles v3 archive header.\n\n",
+     "page": "sig/PM_TILES.md#type-header"
+    },
+    {
+     "kind": "type",
+     "name": "dir_entry",
+     "spec": "type dir_entry = {\n  tileId : Word64.word,\n  offset : IntInf.int,\n  length : IntInf.int,\n  runLength : IntInf.int\n}",
+     "doc": "Single run-length encoded directory entry (`runLength = 0` denotes a leaf directory).\n\n",
+     "page": "sig/PM_TILES.md#type-dir_entry"
+    },
+    {
+     "kind": "type",
+     "name": "read_options",
+     "spec": "type read_options = {\n  limits : GisLimits.limits\n}",
+     "doc": "Options controlling PMTiles reading and bomb-resistance limits.\n\n",
+     "page": "sig/PM_TILES.md#type-read_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  internalCompression : compression,\n  tileCompression : compression,\n  tileType : tile_type,\n  metadataJson : string,\n  clustered : bool,\n  maxRootDirBytes : int,\n  minZoom : int option,\n  maxZoom : int option,\n  bounds : GeoGeom.bbox option,\n  center : {zoom : int, lonDeg : real, latDeg : real} option\n}",
+     "doc": "Options controlling PMTiles v3 archive creation and compression.\n\n",
+     "page": "sig/PM_TILES.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultReadOptions",
+     "spec": "val defaultReadOptions : read_options",
+     "doc": "Default reader options enforcing `GisLimits.defaults`.\n\n**Example** `#maxInputBytes (#limits PmTiles.defaultReadOptions) = 4194304`\n\n",
+     "page": "sig/PM_TILES.md#val-defaultreadoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default writer options using `Gzip` internal and tile compression for `Mvt` tiles.\n\n**Example** `#tileCompression PmTiles.defaultWriteOptions = PmTiles.Gzip`\n\n",
+     "page": "sig/PM_TILES.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "zxyToTileId",
+     "spec": "val zxyToTileId : TileGrid.tile -> Word64.word",
+     "doc": "`zxyToTileId tile` maps Web Mercator `{z, x, y}` (`0 <= z <= 29`) to its 64-bit Hilbert PMTiles v3 TileID.\n\n**Raises** `GisError.GisError` with `InvalidGridCell` if `tile` is out of range.\n\n**Example** `PmTiles.zxyToTileId {z = 0, x = 0, y = 0} = 0w0 andalso PmTiles.zxyToTileId {z = 1, x = 0, y = 0} = 0w1`\n\n",
+     "page": "sig/PM_TILES.md#val-zxytotileid"
+    },
+    {
+     "kind": "val",
+     "name": "tileIdToZxy",
+     "spec": "val tileIdToZxy : Word64.word -> TileGrid.tile",
+     "doc": "`tileIdToZxy tileId` decodes a PMTiles v3 TileID back to `{z, x, y}`.\n\n**Raises** `GisError.GisError` with `InvalidGridCell` if `tileId` exceeds zoom 29.\n\n**Example** `PmTiles.tileIdToZxy (PmTiles.zxyToTileId {z = 5, x = 17, y = 11}) = {z = 5, x = 17, y = 11}`\n\n",
+     "page": "sig/PM_TILES.md#val-tileidtozxy"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : write_options -> (TileGrid.tile * Word8Vector.vector) list -> Word8Vector.vector",
+     "doc": "`encode opts tiles` writes a complete PMTiles v3 archive into a `Word8Vector.vector`.\n\nDeduplicates identical tile payloads and run-length encodes contiguous runs.\n\n**Raises** `GisError.GisError` with `InvalidGridCell` or `FormatError`.\n\n**Example** `let val data = PmTiles.encode PmTiles.defaultWriteOptions [({z = 0, x = 0, y = 0}, Byte.stringToBytes \"mvt\")] val r = PmTiles.openReader PmTiles.defaultReadOptions (ByteSource.fromBytes data) in PmTiles.getTile (r, {z = 0, x = 0, y = 0}) = SOME (Byte.stringToBytes \"mvt\") end`\n\n",
+     "page": "sig/PM_TILES.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "writeToSink",
+     "spec": "val writeToSink : write_options -> ByteSink.sink -> (TileGrid.tile * Word8Vector.vector) list -> unit",
+     "doc": "`writeToSink opts sink tiles` writes a PMTiles v3 archive directly to `ByteSink.sink` `sink`.\n\n**Raises** `GisError.GisError` with `InvalidGridCell` or `FormatError`.\n\n",
+     "page": "sig/PM_TILES.md#val-writetosink"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : write_options -> string -> (TileGrid.tile * Word8Vector.vector) list -> unit",
+     "doc": "`writeFile opts path tiles` atomically writes a PMTiles v3 archive to `path`.\n\n",
+     "page": "sig/PM_TILES.md#val-writefile"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "Random-access PMTiles v3 archive reader over `ByteSource.source`.\n\n",
+     "page": "sig/PM_TILES.md#type-reader"
+    },
+    {
+     "kind": "val",
+     "name": "openReader",
+     "spec": "val openReader : read_options -> ByteSource.source -> reader",
+     "doc": "`openReader opts src` reads and validates the 127-byte header and root directory from `src`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/PM_TILES.md#val-openreader"
+    },
+    {
+     "kind": "val",
+     "name": "openFile",
+     "spec": "val openFile : read_options -> string -> reader",
+     "doc": "`openFile opts path` opens a `.pmtiles` file for O(log n) tile lookups.\n\n**Raises** `GisError.GisError` or `IO.Io`.\n\n",
+     "page": "sig/PM_TILES.md#val-openfile"
+    },
+    {
+     "kind": "val",
+     "name": "readerHeader",
+     "spec": "val readerHeader : reader -> header",
+     "doc": "`readerHeader r` returns the parsed 127-byte PMTiles v3 header of `r`.\n\n",
+     "page": "sig/PM_TILES.md#val-readerheader"
+    },
+    {
+     "kind": "val",
+     "name": "readMetadata",
+     "spec": "val readMetadata : reader -> string",
+     "doc": "`readMetadata r` reads and decompresses the JSON metadata string from `r`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/PM_TILES.md#val-readmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "getTile",
+     "spec": "val getTile : reader * TileGrid.tile -> Word8Vector.vector option",
+     "doc": "`getTile (r, xyz)` fetches and decompresses tile `xyz` via O(log n) directory/range reads, or `NONE` if absent.\n\n**Raises** `GisError.GisError` with `InvalidGridCell`, `FormatError`, or `LimitExceeded`.\n\n",
+     "page": "sig/PM_TILES.md#val-gettile"
+    },
+    {
+     "kind": "val",
+     "name": "getTileFromSource",
+     "spec": "val getTileFromSource : read_options -> ByteSource.source -> TileGrid.tile -> Word8Vector.vector option",
+     "doc": "`getTileFromSource opts src xyz` performs a one-shot O(log n) tile lookup directly over `ByteSource.source` `src`.\n\n**Raises** `GisError.GisError` with `InvalidGridCell`, `FormatError`, or `LimitExceeded`.\n\n",
+     "page": "sig/PM_TILES.md#val-gettilefromsource"
+    },
+    {
+     "kind": "val",
+     "name": "foldTiles",
+     "spec": "val foldTiles : reader -> ((TileGrid.tile * Word8Vector.vector) * 'a -> 'a) -> 'a -> 'a",
+     "doc": "`foldTiles r f init` folds `f ((xyz, bytes), acc)` over all addressed tiles in `r`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/PM_TILES.md#val-foldtiles"
+    },
+    {
+     "kind": "val",
+     "name": "closeReader",
+     "spec": "val closeReader : reader -> unit",
+     "doc": "`closeReader r` closes `r` and releases any file-backed `ByteSource.source` (idempotent).\n\n",
+     "page": "sig/PM_TILES.md#val-closereader"
+    }
+   ]
+  },
+  "PROJ_JSON": {
+   "doc": "OGC PROJJSON 0.7 bidirectional codec (`Json.value <-> Crs.t`).\n\n**See also** `CRS`, `PROJ`, `GEO_JSON`\n\n",
+   "page": "sig/PROJ_JSON.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "fromJson",
+     "spec": "val fromJson : GisLimits.limits -> Json.value -> Crs.t",
+     "doc": "`fromJson lim v` decodes a PROJJSON 0.7 `Json.value` into `Crs.t` under limits `lim`.\n\nSupports `GeographicCRS`, `GeodeticCRS`, `ProjectedCRS`, `VerticalCRS`,\n`EngineeringCRS`, `CompoundCRS`, and `BoundCRS` (Helmert 3/7/14 and grid shifts).\n\n**Raises** `GisError.GisError` with `InvalidCrs`, `FormatError`, or `LimitExceeded`.\n\n",
+     "page": "sig/PROJ_JSON.md#val-fromjson"
+    },
+    {
+     "kind": "val",
+     "name": "toJson",
+     "spec": "val toJson : Crs.t -> Json.value",
+     "doc": "`toJson crs` encodes `crs` as an OGC PROJJSON 0.7 `Json.value`.\n\n**Example** `Json.member (\"type\", ProjJson.toJson Crs.wgs84) = SOME (Json.String \"GeographicCRS\")`\n\n",
+     "page": "sig/PROJ_JSON.md#val-tojson"
+    },
+    {
+     "kind": "val",
+     "name": "fromString",
+     "spec": "val fromString : string -> Crs.t",
+     "doc": "`fromString s` parses PROJJSON 0.7 text `s` into `Crs.t` using `GisLimits.defaults`.\n\n**Raises** `GisError.GisError` with `InvalidCrs`, `FormatError`, or `LimitExceeded`.\n\n**Example** `Crs.epsgCode (ProjJson.fromString (ProjJson.toString Crs.wgs84)) = SOME 4326`\n\n",
+     "page": "sig/PROJ_JSON.md#val-fromstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromStringWith",
+     "spec": "val fromStringWith : GisLimits.limits -> string -> Crs.t",
+     "doc": "`fromStringWith lim s` parses PROJJSON 0.7 text `s` under explicit resource limits `lim`.\n\n**Raises** `GisError.GisError` with `InvalidCrs`, `FormatError`, or `LimitExceeded`.\n\n",
+     "page": "sig/PROJ_JSON.md#val-fromstringwith"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : Crs.t -> string",
+     "doc": "`toString crs` encodes `crs` as compact PROJJSON 0.7 text.\n\n**Example** `String.isSubstring \"\\\"ProjectedCRS\\\"\" (ProjJson.toString Crs.webMercator)`\n\n",
+     "page": "sig/PROJ_JSON.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toPretty",
+     "spec": "val toPretty : int -> Crs.t -> string",
+     "doc": "`toPretty indent crs` encodes `crs` as indented PROJJSON 0.7 text with `indent` spaces per level.\n\n",
+     "page": "sig/PROJ_JSON.md#val-topretty"
+    }
+   ]
+  },
+  "SHAPEFILE": {
+   "doc": "ESRI Shapefile (`.shp`, `.shx`, `.dbf`, `.prj`, `.cpg`, and `.shp.zip`)\nreader, O(1)-memory streaming iterator, and writer.\n\n**See also** `DBF`, `GEO_GEOM`, `CRS`, `GIS_LIMITS`\n\n",
+   "page": "sig/SHAPEFILE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "shape_type",
+     "spec": "datatype shape_type =\n    NullShape\n  | PointShape\n  | PolyLineShape\n  | PolygonShape\n  | MultiPointShape\n  | PointZShape\n  | PolyLineZShape\n  | PolygonZShape\n  | MultiPointZShape\n  | PointMShape\n  | PolyLineMShape\n  | PolygonMShape\n  | MultiPointMShape\n  | MultiPatchShape",
+     "doc": "ESRI Shapefile shape type identifier.\n\n",
+     "page": "sig/SHAPEFILE.md#type-shape_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "multipatch_part_type",
+     "spec": "datatype multipatch_part_type =\n    TriangleStrip\n  | TriangleFan\n  | OuterRing\n  | InnerRing\n  | FirstRing\n  | Ring",
+     "doc": "MultiPatch surface part type (`shape_type = MultiPatchShape`).\n\n",
+     "page": "sig/SHAPEFILE.md#type-multipatch_part_type"
+    },
+    {
+     "kind": "type",
+     "name": "multipatch_part",
+     "spec": "type multipatch_part = {\n  partType : multipatch_part_type,\n  coords : GeoGeom.coord vector\n}",
+     "doc": "One typed vertex-sequence part of a `MultiPatchShape` record.\n\n",
+     "page": "sig/SHAPEFILE.md#type-multipatch_part"
+    },
+    {
+     "kind": "type",
+     "name": "shp_bounds",
+     "spec": "type shp_bounds = {\n  minX : real,\n  minY : real,\n  maxX : real,\n  maxY : real,\n  minZ : real option,\n  maxZ : real option,\n  minM : real option,\n  maxM : real option\n}",
+     "doc": "Bounding box header extracted from a `.shp` main file header.\n\n",
+     "page": "sig/SHAPEFILE.md#type-shp_bounds"
+    },
+    {
+     "kind": "type",
+     "name": "header",
+     "spec": "type header = {\n  shapeType : shape_type,\n  fileLengthBytes : IntInf.int,\n  bounds : shp_bounds,\n  crs : Crs.t option,\n  fields : Dbf.field_desc vector,\n  encoding : Encoding.scheme,\n  recordCount : int option\n}",
+     "doc": "Header metadata of an open or decoded Shapefile dataset.\n\n",
+     "page": "sig/SHAPEFILE.md#type-header"
+    },
+    {
+     "kind": "type",
+     "name": "feature",
+     "spec": "type feature = {\n  fid : int,\n  geometry : GeoGeom.t option,\n  multiPatch : multipatch_part vector option,\n  attributes : (string * Dbf.value) list\n}",
+     "doc": "One decoded Shapefile feature combining geometry, optional MultiPatch parts, and DBF attributes.\n\n",
+     "page": "sig/SHAPEFILE.md#type-feature"
+    },
+    {
+     "kind": "type",
+     "name": "dataset",
+     "spec": "type dataset = {\n  header : header,\n  features : feature list\n}",
+     "doc": "Complete in-memory Shapefile dataset.\n\n",
+     "page": "sig/SHAPEFILE.md#type-dataset"
+    },
+    {
+     "kind": "type",
+     "name": "read_sources",
+     "spec": "type read_sources = {\n  shp : ByteSource.source,\n  shx : ByteSource.source option,\n  dbf : ByteSource.source option,\n  prj : string option,\n  cpg : string option,\n  dbt : ByteSource.source option\n}",
+     "doc": "Input sources for reading a multi-file Shapefile dataset.\n\n",
+     "page": "sig/SHAPEFILE.md#type-read_sources"
+    },
+    {
+     "kind": "type",
+     "name": "read_options",
+     "spec": "type read_options = {\n  limits : GisLimits.limits,\n  defaultEncoding : Encoding.scheme,\n  includeDeleted : bool\n}",
+     "doc": "Options for reading Shapefiles and `.shp.zip` archives.\n\n",
+     "page": "sig/SHAPEFILE.md#type-read_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  shapeType : shape_type option,\n  crs : Crs.t option,\n  encoding : Encoding.scheme,\n  fields : Dbf.field_desc vector option,\n  layerName : string\n}",
+     "doc": "Options for writing Shapefiles and `.shp.zip` archives.\n\n",
+     "page": "sig/SHAPEFILE.md#type-write_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_sinks",
+     "spec": "type write_sinks = {\n  shp : ByteSink.sink,\n  shx : ByteSink.sink option,\n  dbf : ByteSink.sink option,\n  prj : (string -> unit) option,\n  cpg : (string -> unit) option,\n  dbt : ByteSink.sink option\n}",
+     "doc": "Output sinks for writing a multi-file Shapefile dataset.\n\n",
+     "page": "sig/SHAPEFILE.md#type-write_sinks"
+    },
+    {
+     "kind": "val",
+     "name": "defaultReadOptions",
+     "spec": "val defaultReadOptions : read_options",
+     "doc": "Default read options using `GisLimits.defaults` and `Encoding.Windows1252` fallback.\n\n**Example** `not (#includeDeleted Shapefile.defaultReadOptions)`\n\n",
+     "page": "sig/SHAPEFILE.md#val-defaultreadoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default write options inferring `shapeType` and `fields`, using `Encoding.Utf8`.\n\n**Example** `#layerName Shapefile.defaultWriteOptions = \"layer\"`\n\n",
+     "page": "sig/SHAPEFILE.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "shapeTypeCode",
+     "spec": "val shapeTypeCode : shape_type -> int",
+     "doc": "`shapeTypeCode st` returns the ESRI numeric integer code (`0`, `1`, `3`, `5`, `8`, `11`, ..., `31`).\n\n**Example** `Shapefile.shapeTypeCode Shapefile.PolygonShape = 5`\n\n",
+     "page": "sig/SHAPEFILE.md#val-shapetypecode"
+    },
+    {
+     "kind": "val",
+     "name": "shapeTypeFromCode",
+     "spec": "val shapeTypeFromCode : int -> shape_type option",
+     "doc": "`shapeTypeFromCode code` parses an ESRI numeric shape type code, or `NONE` if unknown.\n\n**Example** `Shapefile.shapeTypeFromCode 31 = SOME Shapefile.MultiPatchShape`\n\n",
+     "page": "sig/SHAPEFILE.md#val-shapetypefromcode"
+    },
+    {
+     "kind": "val",
+     "name": "multiPatchToGeoGeom",
+     "spec": "val multiPatchToGeoGeom : multipatch_part vector -> GeoGeom.t",
+     "doc": "`multiPatchToGeoGeom parts` converts MultiPatch parts into a `GeoGeom.t`.\n\n",
+     "page": "sig/SHAPEFILE.md#val-multipatchtogeogeom"
+    },
+    {
+     "kind": "val",
+     "name": "readSources",
+     "spec": "val readSources : read_options -> read_sources -> dataset",
+     "doc": "`readSources opts srcs` reads an entire Shapefile dataset from `srcs` under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError`, `LimitExceeded`, or `InvalidCrs`.\n\n",
+     "page": "sig/SHAPEFILE.md#val-readsources"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : string -> dataset",
+     "doc": "`readFile path` reads a Shapefile dataset from disk (`path` with or without `.shp` extension).\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/SHAPEFILE.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "readFileWith",
+     "spec": "val readFileWith : read_options -> string -> dataset",
+     "doc": "`readFileWith opts path` reads a Shapefile dataset from disk under explicit `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/SHAPEFILE.md#val-readfilewith"
+    },
+    {
+     "kind": "val",
+     "name": "readZipBytes",
+     "spec": "val readZipBytes : Word8Vector.vector -> dataset",
+     "doc": "`readZipBytes bytes` reads a `.shp.zip` archive from memory using `defaultReadOptions`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n**Example** `let val f = {fid = 1, geometry = SOME (GeoGeom.point (GeoGeom.xy (10.0, 20.0))), multiPatch = NONE, attributes = [(\"NAME\", Dbf.DbfString \"A\")]} val z = Shapefile.writeZipBytes Shapefile.defaultWriteOptions [f] val ds = Shapefile.readZipBytes z in length (#features ds) = 1 end`\n\n",
+     "page": "sig/SHAPEFILE.md#val-readzipbytes"
+    },
+    {
+     "kind": "val",
+     "name": "readZipBytesWith",
+     "spec": "val readZipBytesWith : read_options -> Word8Vector.vector -> dataset",
+     "doc": "`readZipBytesWith opts bytes` reads a `.shp.zip` archive from memory under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/SHAPEFILE.md#val-readzipbyteswith"
+    },
+    {
+     "kind": "val",
+     "name": "readZipSource",
+     "spec": "val readZipSource : read_options -> ByteSource.source -> dataset",
+     "doc": "`readZipSource opts src` reads a `.shp.zip` archive from `ByteSource.source` `src` under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/SHAPEFILE.md#val-readzipsource"
+    },
+    {
+     "kind": "val",
+     "name": "writeSinks",
+     "spec": "val writeSinks : write_options -> write_sinks -> feature list -> unit",
+     "doc": "`writeSinks opts sinks features` writes `features` across the configured output sinks.\n\n**Raises** `GisError.GisError` with `FormatError` or `InvalidGeometry`.\n\n",
+     "page": "sig/SHAPEFILE.md#val-writesinks"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : write_options -> string -> feature list -> unit",
+     "doc": "`writeFile opts path features` writes `.shp`, `.shx`, `.dbf`, and optional `.prj`/`.cpg` files to disk.\n\n**Raises** `GisError.GisError` with `FormatError` or `InvalidGeometry`.\n\n",
+     "page": "sig/SHAPEFILE.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "writeZipBytes",
+     "spec": "val writeZipBytes : write_options -> feature list -> Word8Vector.vector",
+     "doc": "`writeZipBytes opts features` creates an in-memory `.shp.zip` archive containing `.shp`, `.shx`, `.dbf`, and `.prj`/`.cpg`.\n\n**Raises** `GisError.GisError` with `FormatError` or `InvalidGeometry`.\n\n",
+     "page": "sig/SHAPEFILE.md#val-writezipbytes"
+    },
+    {
+     "kind": "val",
+     "name": "writeZipSink",
+     "spec": "val writeZipSink : write_options -> ByteSink.sink -> feature list -> unit",
+     "doc": "`writeZipSink opts sink features` writes a `.shp.zip` archive directly to `ByteSink.sink` `sink`.\n\n**Raises** `GisError.GisError` with `FormatError` or `InvalidGeometry`.\n\n",
+     "page": "sig/SHAPEFILE.md#val-writezipsink"
+    },
+    {
+     "kind": "type",
+     "name": "reader",
+     "spec": "type reader",
+     "doc": "Pull-based constant-memory Shapefile feature reader.\n\n",
+     "page": "sig/SHAPEFILE.md#type-reader"
+    },
+    {
+     "kind": "val",
+     "name": "openReader",
+     "spec": "val openReader : read_options -> read_sources -> reader",
+     "doc": "`openReader opts srcs` validates `.shp` (and optional `.shx`/`.dbf`/`.prj`/`.cpg`) headers for streaming.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/SHAPEFILE.md#val-openreader"
+    },
+    {
+     "kind": "val",
+     "name": "readerHeader",
+     "spec": "val readerHeader : reader -> header",
+     "doc": "`readerHeader r` returns the parsed Shapefile header metadata of `r`.\n\n",
+     "page": "sig/SHAPEFILE.md#val-readerheader"
+    },
+    {
+     "kind": "val",
+     "name": "nextFeature",
+     "spec": "val nextFeature : reader -> feature option",
+     "doc": "`nextFeature r` reads and decodes the next feature from `r`, or `NONE` at EOF.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/SHAPEFILE.md#val-nextfeature"
+    },
+    {
+     "kind": "val",
+     "name": "readFeatureAt",
+     "spec": "val readFeatureAt : reader * int -> feature",
+     "doc": "`readFeatureAt (r, index)` uses `.shx` to seek directly to 0-based record `index` and decode it.\n\n**Raises** `GisError.GisError` with `FormatError` if `.shx` is absent, `index` is out of range, or `r` is closed.\n\n",
+     "page": "sig/SHAPEFILE.md#val-readfeatureat"
+    },
+    {
+     "kind": "val",
+     "name": "foldFeatures",
+     "spec": "val foldFeatures : read_options -> read_sources -> (feature * 'a -> 'a) -> 'a -> 'a",
+     "doc": "`foldFeatures opts srcs f init` folds `f` left-to-right over every feature in `srcs` in O(1) memory.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/SHAPEFILE.md#val-foldfeatures"
+    },
+    {
+     "kind": "val",
+     "name": "closeReader",
+     "spec": "val closeReader : reader -> unit",
+     "doc": "`closeReader r` marks `r` closed (idempotent).\n\n",
+     "page": "sig/SHAPEFILE.md#val-closereader"
+    }
+   ]
+  },
+  "TOPO_JSON": {
+   "doc": "TopoJSON v1 parser, serializer, quantizer, shared-arc topology builder,\nand client topology operations (`neighbors`, `merge`, `mesh`).\n\n**See also** `GEO_JSON`, `GEO_GEOM`, `GIS_LIMITS`\n\n",
+   "page": "sig/TOPO_JSON.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "transform",
+     "spec": "type transform = {\n  scale : real * real,\n  translate : real * real\n}",
+     "doc": "Affine quantization transform mapping integer grid coordinates to world coordinates.\n\n",
+     "page": "sig/TOPO_JSON.md#type-transform"
+    },
+    {
+     "kind": "datatype",
+     "name": "geom_data",
+     "spec": "datatype geom_data =\n    NullGeom\n  | Point of GeoGeom.coord\n  | MultiPoint of GeoGeom.coord vector\n  | LineString of int list\n  | MultiLineString of int list list\n  | Polygon of int list list\n  | MultiPolygon of int list list list\n  | GeometryCollection of geom_obj list",
+     "doc": "Geometry payload of a TopoJSON object referencing shared arcs.\n\n",
+     "page": "sig/TOPO_JSON.md#type-geom_data"
+    },
+    {
+     "kind": "datatype",
+     "name": "geom_obj",
+     "spec": "datatype geom_obj = GeomObj of {\n  id : GeoJson.feature_id option,\n  properties : (string * Json.value) list,\n  bbox : GeoGeom.bbox option,\n  foreign : (string * Json.value) list,\n  geom : geom_data\n}",
+     "doc": "A named or nested TopoJSON geometry object with optional metadata and foreign members.\n\n",
+     "page": "sig/TOPO_JSON.md#type-geom_obj"
+    },
+    {
+     "kind": "type",
+     "name": "topology",
+     "spec": "type topology = {\n  transform : transform option,\n  arcs : GeoGeom.coord vector vector,\n  objects : (string * geom_obj) list,\n  bbox : GeoGeom.bbox option,\n  foreign : (string * Json.value) list\n}",
+     "doc": "Complete TopoJSON v1 Topology container.\n\n",
+     "page": "sig/TOPO_JSON.md#type-topology"
+    },
+    {
+     "kind": "type",
+     "name": "build_options",
+     "spec": "type build_options = {\n  quantize : int option,\n  limits : GisLimits.limits\n}",
+     "doc": "Options for constructing a TopoJSON topology from GeoJSON or features.\n\n",
+     "page": "sig/TOPO_JSON.md#type-build_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBuildOptions",
+     "spec": "val defaultBuildOptions : build_options",
+     "doc": "Default topology builder options with `quantize = SOME 10000` and `GisLimits.defaults`.\n\n**Example** `#quantize TopoJson.defaultBuildOptions = SOME 10000`\n\n",
+     "page": "sig/TOPO_JSON.md#val-defaultbuildoptions"
+    },
+    {
+     "kind": "val",
+     "name": "unquantizedBuildOptions",
+     "spec": "val unquantizedBuildOptions : build_options",
+     "doc": "Topology builder options preserving exact floating-point coordinates (`quantize = NONE`).\n\n**Example** `#quantize TopoJson.unquantizedBuildOptions = NONE`\n\n",
+     "page": "sig/TOPO_JSON.md#val-unquantizedbuildoptions"
+    },
+    {
+     "kind": "val",
+     "name": "fromJson",
+     "spec": "val fromJson : GisLimits.limits -> Json.value -> topology",
+     "doc": "`fromJson lim v` decodes a TopoJSON `Json.value` under resource limits `lim`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/TOPO_JSON.md#val-fromjson"
+    },
+    {
+     "kind": "val",
+     "name": "toJson",
+     "spec": "val toJson : topology -> Json.value",
+     "doc": "`toJson topo` encodes `topo` into a TopoJSON v1 `Json.value` (delta-quantized if `transform` is `SOME _`).\n\n**Raises** `GisError.GisError` with `FormatError` or `InvalidGeometry` on invalid arcs or coordinates.\n\n",
+     "page": "sig/TOPO_JSON.md#val-tojson"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : string -> topology",
+     "doc": "`decode s` parses TopoJSON v1 text `s` using `GisLimits.defaults`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n**Example** `length (#objects (TopoJson.decode \"{\\\"type\\\":\\\"Topology\\\",\\\"objects\\\":{\\\"p\\\":{\\\"type\\\":\\\"Point\\\",\\\"coordinates\\\":[1,2]}},\\\"arcs\\\":[]}\")) = 1`\n\n",
+     "page": "sig/TOPO_JSON.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeWith",
+     "spec": "val decodeWith : GisLimits.limits -> string -> topology",
+     "doc": "`decodeWith lim s` parses TopoJSON v1 text `s` under explicit resource limits `lim`.\n\n**Raises** `GisError.GisError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/TOPO_JSON.md#val-decodewith"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : topology -> string",
+     "doc": "`encode topo` serializes `topo` as compact TopoJSON v1 text.\n\n**Example** `String.isSubstring \"\\\"Topology\\\"\" (TopoJson.encode (TopoJson.fromGeoJson [(\"p\", GeoJson.GeomObject {geometry = GeoGeom.point (GeoGeom.xy (1.0, 2.0)), bbox = NONE, foreign = []})]))`\n\n",
+     "page": "sig/TOPO_JSON.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodePretty",
+     "spec": "val encodePretty : int -> topology -> string",
+     "doc": "`encodePretty indent topo` serializes `topo` as indented TopoJSON v1 text with `indent` spaces per level.\n\n",
+     "page": "sig/TOPO_JSON.md#val-encodepretty"
+    },
+    {
+     "kind": "val",
+     "name": "fromGeoJsonWith",
+     "spec": "val fromGeoJsonWith : build_options -> (string * GeoJson.object) list -> topology",
+     "doc": "`fromGeoJsonWith opts namedObjs` builds a shared-arc `topology` from named GeoJSON objects under `opts`.\n\n**Raises** `GisError.GisError` with `FormatError`, `InvalidGeometry`, or `LimitExceeded`.\n\n",
+     "page": "sig/TOPO_JSON.md#val-fromgeojsonwith"
+    },
+    {
+     "kind": "val",
+     "name": "fromGeoJson",
+     "spec": "val fromGeoJson : (string * GeoJson.object) list -> topology",
+     "doc": "`fromGeoJson namedObjs` builds a quantized shared-arc `topology` using `defaultBuildOptions`.\n\n**Example** `Vector.length (#arcs (TopoJson.fromGeoJson [(\"fc\", GeoJson.FeatureCollectionObject (GeoJson.makeFeatureCollection [GeoJson.makeFeature (SOME (GeoGeom.polygon {exterior = Vector.fromList [GeoGeom.xy (0.0, 0.0), GeoGeom.xy (1.0, 0.0), GeoGeom.xy (1.0, 1.0), GeoGeom.xy (0.0, 1.0), GeoGeom.xy (0.0, 0.0)], holes = Vector.fromList []}), []), GeoJson.makeFeature (SOME (GeoGeom.polygon {exterior = Vector.fromList [GeoGeom.xy (1.0, 0.0), GeoGeom.xy (2.0, 0.0), GeoGeom.xy (2.0, 1.0), GeoGeom.xy (1.0, 1.0), GeoGeom.xy (1.0, 0.0)], holes = Vector.fromList []}), [])]))])) = 3`\n\n",
+     "page": "sig/TOPO_JSON.md#val-fromgeojson"
+    },
+    {
+     "kind": "val",
+     "name": "fromFeaturesWith",
+     "spec": "val fromFeaturesWith : build_options -> string -> GeoJson.feature list -> topology",
+     "doc": "`fromFeaturesWith opts name feats` builds a shared-arc `topology` with object `name` from GeoJSON features.\n\n**Raises** `GisError.GisError` with `FormatError`, `InvalidGeometry`, or `LimitExceeded`.\n\n",
+     "page": "sig/TOPO_JSON.md#val-fromfeatureswith"
+    },
+    {
+     "kind": "val",
+     "name": "fromFeatures",
+     "spec": "val fromFeatures : string -> GeoJson.feature list -> topology",
+     "doc": "`fromFeatures name feats` builds a quantized `topology` with object `name` from GeoJSON features.\n\n",
+     "page": "sig/TOPO_JSON.md#val-fromfeatures"
+    },
+    {
+     "kind": "val",
+     "name": "toGeoJson",
+     "spec": "val toGeoJson : topology * string -> GeoJson.object",
+     "doc": "`toGeoJson (topo, objectName)` converts named object `objectName` in `topo` to a `GeoJson.object`.\n\n**Raises** `GisError.GisError` with `FormatError` if `objectName` is absent or arc indices are invalid.\n\n**Example** `case TopoJson.toGeoJson (TopoJson.fromGeoJson [(\"p\", GeoJson.GeomObject {geometry = GeoGeom.point (GeoGeom.xy (3.0, 4.0)), bbox = NONE, foreign = []})], \"p\") of GeoJson.GeomObject {geometry, ...} => GeoGeom.geomTypeName geometry = \"Point\" | _ => false`\n\n",
+     "page": "sig/TOPO_JSON.md#val-togeojson"
+    },
+    {
+     "kind": "val",
+     "name": "objectToGeoGeom",
+     "spec": "val objectToGeoGeom : topology * geom_obj -> GeoGeom.t",
+     "doc": "`objectToGeoGeom (topo, obj)` extracts `obj` in `topo` as a planar `GeoGeom.t`.\n\n**Raises** `GisError.GisError` with `FormatError` if an arc index is out of bounds.\n\n",
+     "page": "sig/TOPO_JSON.md#val-objecttogeogeom"
+    },
+    {
+     "kind": "val",
+     "name": "neighbors",
+     "spec": "val neighbors : topology * geom_obj list -> int list list",
+     "doc": "`neighbors (topo, objs)` returns for each object `i` in `objs` the sorted indices of other objects sharing an arc.\n\n**Example** `let val t = TopoJson.fromFeatures \"s\" [GeoJson.makeFeature (SOME (GeoGeom.polygon {exterior = Vector.fromList [GeoGeom.xy (0.0, 0.0), GeoGeom.xy (1.0, 0.0), GeoGeom.xy (1.0, 1.0), GeoGeom.xy (0.0, 1.0), GeoGeom.xy (0.0, 0.0)], holes = Vector.fromList []}), []), GeoJson.makeFeature (SOME (GeoGeom.polygon {exterior = Vector.fromList [GeoGeom.xy (1.0, 0.0), GeoGeom.xy (2.0, 0.0), GeoGeom.xy (2.0, 1.0), GeoGeom.xy (1.0, 1.0), GeoGeom.xy (1.0, 0.0)], holes = Vector.fromList []}), [])] in case List.find (fn (k, _) => k = \"s\") (#objects t) of SOME (_, TopoJson.GeomObj {geom = TopoJson.GeometryCollection gs, ...}) => TopoJson.neighbors (t, gs) = [[1], [0]] | _ => false end`\n\n",
+     "page": "sig/TOPO_JSON.md#val-neighbors"
+    },
+    {
+     "kind": "val",
+     "name": "merge",
+     "spec": "val merge : topology * geom_obj list -> GeoGeom.t",
+     "doc": "`merge (topo, objs)` merges polygon objects `objs` by canceling shared internal arcs and stitching outer rings.\n\n**Raises** `GisError.GisError` with `FormatError` if an arc index is out of bounds.\n\n**Example** `let val t = TopoJson.fromFeatures \"s\" [GeoJson.makeFeature (SOME (GeoGeom.polygon {exterior = Vector.fromList [GeoGeom.xy (0.0, 0.0), GeoGeom.xy (1.0, 0.0), GeoGeom.xy (1.0, 1.0), GeoGeom.xy (0.0, 1.0), GeoGeom.xy (0.0, 0.0)], holes = Vector.fromList []}), []), GeoJson.makeFeature (SOME (GeoGeom.polygon {exterior = Vector.fromList [GeoGeom.xy (1.0, 0.0), GeoGeom.xy (2.0, 0.0), GeoGeom.xy (2.0, 1.0), GeoGeom.xy (1.0, 1.0), GeoGeom.xy (1.0, 0.0)], holes = Vector.fromList []}), [])] in case List.find (fn (k, _) => k = \"s\") (#objects t) of SOME (_, TopoJson.GeomObj {geom = TopoJson.GeometryCollection gs, ...}) => Real.abs (GeoTopo.area (TopoJson.merge (t, gs)) - 2.0) < 1.0e~3 | _ => false end`\n\n",
+     "page": "sig/TOPO_JSON.md#val-merge"
+    },
+    {
+     "kind": "val",
+     "name": "mesh",
+     "spec": "val mesh : topology * geom_obj -> GeoGeom.t",
+     "doc": "`mesh (topo, obj)` extracts all unique arcs referenced by `obj` as a `GeoGeom.MultiLineString`.\n\n**Raises** `GisError.GisError` with `FormatError` if an arc index is out of bounds.\n\n",
+     "page": "sig/TOPO_JSON.md#val-mesh"
+    },
+    {
+     "kind": "val",
+     "name": "meshInterior",
+     "spec": "val meshInterior : topology * geom_obj -> GeoGeom.t",
+     "doc": "`meshInterior (topo, obj)` extracts only arcs shared between distinct geometry objects inside `obj`.\n\n**Raises** `GisError.GisError` with `FormatError` if an arc index is out of bounds.\n\n",
+     "page": "sig/TOPO_JSON.md#val-meshinterior"
+    },
+    {
+     "kind": "val",
+     "name": "meshExterior",
+     "spec": "val meshExterior : topology * geom_obj -> GeoGeom.t",
+     "doc": "`meshExterior (topo, obj)` extracts only unshared exterior boundary arcs inside `obj`.\n\n**Raises** `GisError.GisError` with `FormatError` if an arc index is out of bounds.\n\n",
+     "page": "sig/TOPO_JSON.md#val-meshexterior"
+    },
+    {
+     "kind": "val",
+     "name": "meshFilter",
+     "spec": "val meshFilter : ({same : bool, a : geom_obj, b : geom_obj} -> bool) -> topology * geom_obj -> GeoGeom.t",
+     "doc": "`meshFilter pred (topo, obj)` extracts arcs inside `obj` satisfying `pred {same, a, b}`.\n\n**Raises** `GisError.GisError` with `FormatError` if an arc index is out of bounds.\n\n",
+     "page": "sig/TOPO_JSON.md#val-meshfilter"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Dbf": "DBF",
+  "FlatGeobuf": "FLAT_GEOBUF",
+  "GeoGml": "GEO_GML",
+  "GeoJson": "GEO_JSON",
+  "Gpx": "GPX",
+  "Kml": "KML",
+  "Mvt": "MVT",
+  "Osm": "OSM",
+  "PmTiles": "PM_TILES",
+  "ProjJson": "PROJ_JSON",
+  "Shapefile": "SHAPEFILE",
+  "TopoJson": "TOPO_JSON"
+ }
+}

@@ -1,0 +1,11 @@
+(* Pure Standard ML '97 MaxMind DB v2 reader/writer and GeoIP2 codecs
+   (docs/plans/lib/gis.md, M15). Rune-only (AGENTS.md). *)
+requires gis binary collections net/addr io end
+exports (signature MMDB, structure Mmdb,
+         signature GEO_IP, structure GeoIp)
+annotate "demand" in
+  mmdb_sig.sml
+  mmdb.sml
+  geoip_sig.sml
+  geoip.sml
+end

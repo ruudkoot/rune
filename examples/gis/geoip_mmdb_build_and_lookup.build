@@ -1,0 +1,2 @@
+libraries net/addr gis gis/geoip end
+files geoip_mmdb_build_and_lookup.sml end

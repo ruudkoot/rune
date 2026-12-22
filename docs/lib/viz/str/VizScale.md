@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`VIZ_SCALE`](../sig/VIZ_SCALE.md) |
 | Status | required |
-| Members | 9 |
+| Members | 14 |
 | Tests | not listed |
 | Source | [lib/viz/viz\_scale.sml](../../../../lib/viz/viz_scale.sml) |
 
@@ -22,10 +22,15 @@ What each means is on [`VIZ_SCALE`](../sig/VIZ_SCALE.md); the types are this str
 
 |  | Member | Is |
 | --- | --- | --- |
-| datatype | [`color_scale`](../sig/VIZ_SCALE.md#type-color_scale) | `Sequential` &#124; `Diverging` &#124; `Categorical` |
+| datatype | [`color_scale`](../sig/VIZ_SCALE.md#type-color_scale) | `Sequential` &#124; `Diverging` &#124; `Categorical` &#124; `Binned` |
 | datatype | [`continuous`](../sig/VIZ_SCALE.md#type-continuous) | `Linear` &#124; `Log10` &#124; `LogBase` &#124; `Symlog` &#124; `Sqrt` &#124; `Reverse` |
 | datatype | [`size_scale`](../sig/VIZ_SCALE.md#type-size_scale) | `AreaLinear` &#124; `RadiusLinear` &#124; `LogSize` |
 | type | [`tick`](../sig/VIZ_SCALE.md#type-tick) | `{label : string, major : bool, value : real}` |
+| val | [`classifyEqual`](../sig/VIZ_SCALE.md#val-classifyequal) | `real vector * int -> real vector` |
+| val | [`classifyHeadTail`](../sig/VIZ_SCALE.md#val-classifyheadtail) | `real vector * int -> real vector` |
+| val | [`classifyJenks`](../sig/VIZ_SCALE.md#val-classifyjenks) | `real vector * int -> real vector` |
+| val | [`classifyQuantile`](../sig/VIZ_SCALE.md#val-classifyquantile) | `real vector * int -> real vector` |
+| val | [`classifyStdDev`](../sig/VIZ_SCALE.md#val-classifystddev) | `real vector * int -> real vector` |
 | val | [`forward`](../sig/VIZ_SCALE.md#val-forward) | `continuous -> real -> real` |
 | val | [`inverse`](../sig/VIZ_SCALE.md#val-inverse) | `continuous -> real -> real` |
 | val | [`sampleColor`](../sig/VIZ_SCALE.md#val-samplecolor) | `color_scale * (real * real) -> real -> Color.t` |

@@ -365,10 +365,10 @@ all: vm boot runedoc runeopt runeffi basis-cache
 # file: every compile derives it from the library's build file and its
 # sources, and keeps it in its store (LibraryIndex; docs/build.md).
 # the libraries of docs/plans/repl.md (The libraries)
-REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt color geom2d geom3d math css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot graphviz finance logic rational realinf tensor tensor/io bdd simplex fd graph dot dot/viz graphio graphio/viz sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html astro astro/plot astro/relation bio bio/viz bio/graph bio/rel chem chem/draw
-DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval dot/viz graphio/viz tensor/io astro/plot astro/relation bio/viz bio/graph bio/rel chem/draw
+REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt color geom2d geom3d math css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot graphviz finance logic rational realinf tensor tensor/io bdd simplex fd graph dot dot/viz graphio graphio/viz sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html astro astro/plot astro/relation bio bio/viz bio/graph bio/rel chem chem/draw gis gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network
+DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval dot/viz graphio/viz tensor/io astro/plot astro/relation bio/viz bio/graph bio/rel chem/draw gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network
 DOC_LIBS := $(filter-out $(DOCS_DEDICATED_LIBS),$(REPL_LIBS)) compiler
-ARTIFACT_LIBS := viz plot graphviz
+ARTIFACT_LIBS := viz plot graphviz gis/viz
 
 # A compile in build mode (--build) leaves its output as it was, and so its
 # time, when nothing it rests on changed (UnitMemo, up to date) or it writes
@@ -2008,6 +2008,12 @@ check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_BIO_GRAPH) --check
 	$(RUNEDOC) $(DOCS_BIO_REL) --check
 	$(RUNEDOC) $(DOCS_CHEM_DRAW) --check
+	$(RUNEDOC) $(DOCS_GIS_IO) --check
+	$(RUNEDOC) $(DOCS_GIS_SQLITE) --check
+	$(RUNEDOC) $(DOCS_GIS_RASTER) --check
+	$(RUNEDOC) $(DOCS_GIS_VIZ) $(if $(wildcard docs/lib/gis-viz/artifacts.tsv),--artifacts-dir docs/lib/gis-viz,) --check
+	$(RUNEDOC) $(DOCS_GIS_GEOIP) --check
+	$(RUNEDOC) $(DOCS_GIS_NETWORK) --check
 	$(foreach l,$(DOC_LIBS),$(RUNEDOC) $(call docs_lib,$(l)) $(if $(and $(filter $(l),$(ARTIFACT_LIBS)),$(wildcard docs/lib/$(l)/artifacts.tsv)),--artifacts-dir docs/lib/$(l),) --check &&) true
 	$(RUNEDOC) $(DOCS_OVERVIEW) --check
 	$(RUNEDOC) --palette docs/lib/palette --check
@@ -2115,6 +2121,24 @@ DOCS_BIO_REL := --lib lib --library bio/rel --out docs/lib/bio-rel --basis-docs 
 DOCS_CHEM_DRAW := --lib lib --library chem/draw --out docs/lib/chem-draw --basis-docs ../basis \
                   --library-docs collections ../collections --library-docs color ../color --library-docs geom2d ../geom2d --library-docs geom3d ../geom3d --library-docs font ../font --library-docs image ../image --library-docs draw ../draw --library-docs svg ../svg --library-docs svg/draw ../svg-draw --library-docs viz ../viz --library-docs chem ../chem \
                   --conventions ../conventions.md
+DOCS_GIS_IO := --lib lib --library gis/io --out docs/lib/gis-io --basis-docs ../basis \
+               --library-docs gis ../gis --library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs compress ../compress --library-docs checksum ../checksum --library-docs json ../json --library-docs xml ../xml --library-docs zip ../zip --library-docs calendar ../calendar --library-docs io ../io \
+               --conventions ../conventions.md
+DOCS_GIS_SQLITE := --lib lib --library gis/sqlite --out docs/lib/gis-sqlite --basis-docs ../basis \
+                   --library-docs gis ../gis --library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs json ../json --library-docs sqlite ../sqlite \
+                   --conventions ../conventions.md
+DOCS_GIS_RASTER := --lib lib --library gis/raster --out docs/lib/gis-raster --basis-docs ../basis \
+                   --library-docs gis ../gis --library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs image ../image --library-docs tiff ../tiff --library-docs io ../io \
+                   --conventions ../conventions.md
+DOCS_GIS_VIZ := --lib lib --library gis/viz --out docs/lib/gis-viz --basis-docs ../basis \
+                --library-docs gis ../gis --library-docs collections ../collections --library-docs random ../random --library-docs color ../color --library-docs geom2d ../geom2d --library-docs font ../font --library-docs image ../image --library-docs draw ../draw --library-docs viz ../viz \
+                --conventions ../conventions.md
+DOCS_GIS_GEOIP := --lib lib --library gis/geoip --out docs/lib/gis-geoip --basis-docs ../basis \
+                  --library-docs gis ../gis --library-docs binary ../binary --library-docs collections ../collections --library-docs net/addr ../net-addr --library-docs io ../io \
+                  --conventions ../conventions.md
+DOCS_GIS_NETWORK := --lib lib --library gis/network --out docs/lib/gis-network --basis-docs ../basis \
+                    --library-docs gis ../gis --library-docs gis/io ../gis-io --library-docs graph ../graph --library-docs collections ../collections --library-docs geom2d ../geom2d \
+                    --conventions ../conventions.md
 DOCS_WIN32_MODEL := --lib lib --library ffi/win32/model --out docs/lib/ffi/win32/model --basis-docs ../../../basis \
                     --library-docs ffi/win32/common ../common --library-docs unicode ../../../unicode \
                     --conventions ../../../conventions.md
@@ -2271,16 +2295,20 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter jupyter,$(1)),--library-docs zmtp ../zmtp --library-docs json ../json --library-docs binary ../binary --library-docs digest ../digest --library-docs crypto ../crypto --library-docs unicode ../unicode) \
            $(if $(filter bio,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs checksum ../checksum --library-docs digest ../digest --library-docs compress ../compress --library-docs io ../io --library-docs math ../math --library-docs random ../random --library-docs pretty ../pretty --library-docs json ../json --library-docs xml ../xml) \
            $(if $(filter chem,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs binary ../binary --library-docs checksum ../checksum --library-docs digest ../digest --library-docs random ../random --library-docs rational ../rational --library-docs math ../math --library-docs graph ../graph --library-docs geom2d ../geom2d --library-docs geom3d ../geom3d --library-docs pretty ../pretty --library-docs source ../source --library-docs io ../io --library-docs compress ../compress --library-docs json ../json --library-docs xml ../xml) \
+           $(if $(filter gis,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs pretty ../pretty --library-docs geom2d ../geom2d --library-docs math ../math) \
            --conventions ../conventions.md
 
+doc_slug = $(subst /,-,$(1))
+doc_flags = $(if $(filter gis/viz,$(1)),$(DOCS_GIS_VIZ),$(call docs_lib,$(1)))
+
 define docs_with_artifacts
-	$(RUNEDOC) $(call docs_lib,$(1)) --artifacts-program build/doc-artifacts/$(1)/render.sml $(if $(wildcard docs/lib/$(1)/artifacts.tsv),--existing-manifest docs/lib/$(1)/artifacts.tsv,) && \
-	if [ -f build/doc-artifacts/$(1)/render.build ]; then \
-	  $(RUNE) --lib lib --units --cache-dir build/cache --build build/doc-artifacts/$(1)/render.build -o build/doc-artifacts/$(1)/render.rbc && \
-	  $(RUNEVM_REGISTER) --heap-size 134217728 build/doc-artifacts/$(1)/render.rbc --out build/doc-artifacts/$(1)/out $(if $(wildcard docs/lib/$(1)/artifacts.tsv),--existing-manifest docs/lib/$(1)/artifacts.tsv,) && \
-	  $(RUNEDOC) $(call docs_lib,$(1)) --artifacts-dir build/doc-artifacts/$(1)/out; \
+	$(RUNEDOC) $(call doc_flags,$(1)) --artifacts-program build/doc-artifacts/$(call doc_slug,$(1))/render.sml $(if $(wildcard docs/lib/$(call doc_slug,$(1))/artifacts.tsv),--existing-manifest docs/lib/$(call doc_slug,$(1))/artifacts.tsv,) && \
+	if [ -f build/doc-artifacts/$(call doc_slug,$(1))/render.build ]; then \
+	  $(RUNE) --lib lib --units --cache-dir build/cache --build build/doc-artifacts/$(call doc_slug,$(1))/render.build -o build/doc-artifacts/$(call doc_slug,$(1))/render.rbc && \
+	  $(RUNEVM_REGISTER) --heap-size 134217728 build/doc-artifacts/$(call doc_slug,$(1))/render.rbc --out build/doc-artifacts/$(call doc_slug,$(1))/out $(if $(wildcard docs/lib/$(call doc_slug,$(1))/artifacts.tsv),--existing-manifest docs/lib/$(call doc_slug,$(1))/artifacts.tsv,) && \
+	  $(RUNEDOC) $(call doc_flags,$(1)) --artifacts-dir build/doc-artifacts/$(call doc_slug,$(1))/out; \
 	else \
-	  $(RUNEDOC) $(call docs_lib,$(1)) $(if $(wildcard docs/lib/$(1)/artifacts.tsv),--artifacts-dir docs/lib/$(1),); \
+	  $(RUNEDOC) $(call doc_flags,$(1)) $(if $(wildcard docs/lib/$(call doc_slug,$(1))/artifacts.tsv),--artifacts-dir docs/lib/$(call doc_slug,$(1)),); \
 	fi
 endef
 # docs/lib/README.md, the overview of every library above, grouped by the
@@ -2397,6 +2425,13 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page dot/viz dot-viz \
 	--library-page graphio/viz graphio-viz \
 	--library-page chem/draw chem-draw \
+	--library-page gis \
+	--library-page gis/io gis-io \
+	--library-page gis/sqlite gis-sqlite \
+	--library-page gis/raster gis-raster \
+	--library-page gis/viz gis-viz \
+	--library-page gis/geoip gis-geoip \
+	--library-page gis/network gis-network \
 	--library-page sqlite \
 	--library-page rdf/sqlite rdf-sqlite \
 	--library-page relation \
@@ -2490,6 +2525,11 @@ docs: $(RUNEDOC) $(RUNE) $(RUNEVM_REGISTER) FORCE
 	$(RUNEDOC) $(DOCS_BIO_GRAPH)
 	$(RUNEDOC) $(DOCS_BIO_REL)
 	$(RUNEDOC) $(DOCS_CHEM_DRAW)
+	$(RUNEDOC) $(DOCS_GIS_IO)
+	$(RUNEDOC) $(DOCS_GIS_SQLITE)
+	$(RUNEDOC) $(DOCS_GIS_RASTER)
+	$(RUNEDOC) $(DOCS_GIS_GEOIP)
+	$(RUNEDOC) $(DOCS_GIS_NETWORK)
 	$(foreach l,$(filter-out $(ARTIFACT_LIBS),$(DOC_LIBS)),$(RUNEDOC) $(call docs_lib,$(l)) &&) true
 	$(foreach l,$(ARTIFACT_LIBS),$(call docs_with_artifacts,$(l)) &&) true
 	$(RUNEDOC) $(DOCS_OVERVIEW)
@@ -3370,9 +3410,9 @@ test-bio: $(RUNE) $(RUNEDOC) vm FORCE bin/rune-test
 bioconf: bin/rune-external
 	bin/rune-external bioconf
 
-EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/confharness_sig.sml tests/runner/confharness.sml tests/runner/xmlconf.sml tests/runner/xincludeconf.sml tests/runner/xsdconf.sml tests/runner/qt3conf.sml tests/runner/xqutsconf.sml tests/runner/xqfttsconf.sml tests/runner/xslt30conf.sml tests/runner/xproc30conf.sml tests/runner/svgconf.sml tests/runner/pngconf.sml tests/runner/jpegconf.sml tests/runner/iccconf.sml tests/runner/tiffconf.sml tests/runner/otfconf.sml tests/runner/pdfconf.sml tests/runner/fontconf.sml tests/runner/drawconf.sml tests/runner/plotconf.sml tests/runner/calendarconf.sml tests/runner/financeconf.sml tests/runner/logicconf.sml tests/runner/realinfconf.sml tests/runner/tensorconf.sml tests/runner/plconf.sml tests/runner/sqliteconf.sml tests/runner/relconf.sml tests/runner/cubeconf.sml tests/runner/scmconf.sml tests/runner/clconf.sml tests/runner/yamlconf.sml tests/runner/tomlconf.sml tests/runner/mdconf.sml tests/runner/jsonconf.sml tests/runner/asn1conf.sml tests/runner/iniconf.sml tests/runner/sgmlconf.sml tests/runner/idnaconf.sml tests/runner/zipconf.sml tests/runner/arjconf.sml tests/runner/lhaconf.sml tests/runner/sevenzipconf.sml tests/runner/tarconf.sml tests/runner/ooxmlconf.sml tests/runner/rngconf.sml tests/runner/odfconf.sml tests/runner/pkiconf.sml tests/runner/tlsconf.sml tests/runner/quicconf.sml tests/runner/httpconf.sml tests/runner/mathmlconf.sml tests/runner/rdfconf.sml tests/runner/midiconf.sml tests/runner/wavconf.sml tests/runner/flacconf.sml tests/runner/binfmtconf.sml tests/runner/html5libconf.sml tests/runner/graphconf.sml tests/runner/graphvizconf.sml tests/runner/astroconf.sml tests/runner/bioconf.sml tests/runner/chemconf.sml tests/runner/external-main.sml
+EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/confharness_sig.sml tests/runner/confharness.sml tests/runner/xmlconf.sml tests/runner/xincludeconf.sml tests/runner/xsdconf.sml tests/runner/qt3conf.sml tests/runner/xqutsconf.sml tests/runner/xqfttsconf.sml tests/runner/xslt30conf.sml tests/runner/xproc30conf.sml tests/runner/svgconf.sml tests/runner/pngconf.sml tests/runner/jpegconf.sml tests/runner/iccconf.sml tests/runner/tiffconf.sml tests/runner/otfconf.sml tests/runner/pdfconf.sml tests/runner/fontconf.sml tests/runner/drawconf.sml tests/runner/plotconf.sml tests/runner/calendarconf.sml tests/runner/financeconf.sml tests/runner/logicconf.sml tests/runner/realinfconf.sml tests/runner/tensorconf.sml tests/runner/plconf.sml tests/runner/sqliteconf.sml tests/runner/relconf.sml tests/runner/cubeconf.sml tests/runner/scmconf.sml tests/runner/clconf.sml tests/runner/yamlconf.sml tests/runner/tomlconf.sml tests/runner/mdconf.sml tests/runner/jsonconf.sml tests/runner/asn1conf.sml tests/runner/iniconf.sml tests/runner/sgmlconf.sml tests/runner/idnaconf.sml tests/runner/zipconf.sml tests/runner/arjconf.sml tests/runner/lhaconf.sml tests/runner/sevenzipconf.sml tests/runner/tarconf.sml tests/runner/ooxmlconf.sml tests/runner/rngconf.sml tests/runner/odfconf.sml tests/runner/pkiconf.sml tests/runner/tlsconf.sml tests/runner/quicconf.sml tests/runner/httpconf.sml tests/runner/mathmlconf.sml tests/runner/rdfconf.sml tests/runner/midiconf.sml tests/runner/wavconf.sml tests/runner/flacconf.sml tests/runner/binfmtconf.sml tests/runner/html5libconf.sml tests/runner/graphconf.sml tests/runner/graphvizconf.sml tests/runner/astroconf.sml tests/runner/bioconf.sml tests/runner/chemconf.sml tests/runner/gisconf.sml tests/runner/external-main.sml
 bin/rune-external.rbc: $(RUNE) $(EXTERNAL_SRCS) FORCE
-	$(RUNE) --library test/runner --library json --library json/path --library test/unit --library collections --library binary --library source --library io --library unicode --library random --library digest --library checksum --library crypto --library encoding --library idna --library uri --library entities --library pretty --library xml --library regex --library xinclude --library xdm --library xpath --library xsd --library relaxng --library xquery --library xslt --library xproc --library compress --library archive --library zip --library arj --library lha --library 7z --library tar --library color --library geom2d --library geom3d --library math --library css --library icc --library exif --library image --library png --library jpeg --library tiff --library opentype --library font --library draw --library svg --library svg/draw --library pdf --library pdf/draw --library pdf/xmp --library calendar --library viz --library plot --library finance --library rational --library bdd --library simplex --library fd --library logic --library realinf --library tensor --library tensor/io --library graph --library dot --library graphviz --library dot/viz --library graphio --library graphio/viz --library sqlite --library csv --library relation --library cube --library yaml --library toml --library markdown --library markdown/frontmatter --library asn1 --library asn1/xer --library asn1/jer --library ini --library sgml --library net/addr --library net --library net/sim --library pki --library tls --library quic --library http --library xmldsig --library formula --library opc --library ooxml --library odf/package --library odf --library mathml --library mathml/draw --library mathml/eval --library rdf --library rdf/http --library rdf/sqlite --library riff --library ogg --library midi --library midi/net --library audio --library wav --library flac --library binfmt --library astro --library astro/plot --library astro/relation --library bio --library html --library chem --library chem/draw $(EXTERNAL_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library json/path --library test/unit --library collections --library binary --library source --library io --library unicode --library random --library digest --library checksum --library crypto --library encoding --library idna --library uri --library entities --library pretty --library xml --library regex --library xinclude --library xdm --library xpath --library xsd --library relaxng --library xquery --library xslt --library xproc --library compress --library archive --library zip --library arj --library lha --library 7z --library tar --library color --library geom2d --library geom3d --library math --library css --library icc --library exif --library image --library png --library jpeg --library tiff --library opentype --library font --library draw --library svg --library svg/draw --library pdf --library pdf/draw --library pdf/xmp --library calendar --library viz --library plot --library finance --library rational --library bdd --library simplex --library fd --library logic --library realinf --library tensor --library tensor/io --library graph --library dot --library graphviz --library dot/viz --library graphio --library graphio/viz --library sqlite --library csv --library relation --library cube --library yaml --library toml --library markdown --library markdown/frontmatter --library asn1 --library asn1/xer --library asn1/jer --library ini --library sgml --library net/addr --library net --library net/sim --library pki --library tls --library quic --library http --library xmldsig --library formula --library opc --library ooxml --library odf/package --library odf --library mathml --library mathml/draw --library mathml/eval --library rdf --library rdf/http --library rdf/sqlite --library riff --library ogg --library midi --library midi/net --library audio --library wav --library flac --library binfmt --library astro --library astro/plot --library astro/relation --library bio --library html --library chem --library chem/draw --library gis --library gis/io --library gis/sqlite --library gis/raster --library gis/viz --library gis/geoip --library gis/network $(EXTERNAL_SRCS) -o $@
 bin/rune-external: bin/rune-external.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-external.rbc" "$$@"\n' > $@
 	chmod +x $@

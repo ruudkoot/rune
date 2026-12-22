@@ -1,0 +1,25 @@
+(* Pure Standard ML '97 Raster GIS, GeoTIFF 1.1 / COG, ASCII Grid, World
+   Files, SRTM .hgt, Warping, Map Algebra, and DEM Terrain/Hydrology library
+   (docs/plans/lib/gis.md, M13-M14).
+   Rune-only (AGENTS.md). *)
+requires gis binary collections unicode image tiff io end
+exports (signature GEO_RASTER, structure GeoRaster,
+         signature GEO_TIFF, structure GeoTiff,
+         signature ASCII_GRID, structure AsciiGrid,
+         signature RASTER_WARP, structure RasterWarp,
+         signature RASTER_OPS, structure RasterOps,
+         signature RASTER_DEM, structure RasterDem)
+annotate "demand" in
+  geo_raster_sig.sml
+  geo_raster.sml
+  geotiff_sig.sml
+  geotiff.sml
+  ascii_grid_sig.sml
+  ascii_grid.sml
+  raster_warp_sig.sml
+  raster_warp.sml
+  raster_ops_sig.sml
+  raster_ops.sml
+  raster_dem_sig.sml
+  raster_dem.sml
+end

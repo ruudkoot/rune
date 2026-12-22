@@ -1,0 +1,143 @@
+# signature POLYLINE
+
+[Geospatial and GIS](../README.md) &rsaquo; Geospatial and GIS &rsaquo; **POLYLINE**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 9 of 9 entries documented |
+| Tests | not listed |
+| Source | [lib/gis/polyline\_sig.sml](../../../../lib/gis/polyline_sig.sml) |
+
+## Synopsis
+
+```sml
+signature POLYLINE
+structure Polyline :> POLYLINE
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`Polyline`](../str/Polyline.md) | Google Encoded Polyline (precision 5) and Valhalla/OSRM Polyline6 codec (docs/plans/lib/gis.md, M3). | [lib/gis/polyline.sml](../../../../lib/gis/polyline.sml) |
+
+Google Encoded Polyline (precision 5) and Valhalla/OSRM Polyline6 (precision 6)
+coordinate sequence codec for `lib/gis`.
+
+Coordinates use `(x = longitude, y = latitude)` in [`GeoGeom.coord`](../sig/GEO_GEOM.md#type-coord), encoded
+on the wire in `(latitude, longitude)` order per the Google Polyline algorithm.
+
+## Interface
+
+<pre>
+signature POLYLINE =
+sig
+  val <a href="#val-encode">encode</a> : GeoGeom.coord vector -&gt; string
+  val <a href="#val-decode">decode</a> : string -&gt; GeoGeom.coord vector
+  val <a href="#val-encodewithprecision">encodeWithPrecision</a> : int -&gt; GeoGeom.coord vector -&gt; string
+  val <a href="#val-decodewithprecision">decodeWithPrecision</a> : int -&gt; string -&gt; GeoGeom.coord vector
+  val <a href="#val-decodewith">decodeWith</a> : GisLimits.limits -&gt; int -&gt; string -&gt; GeoGeom.coord vector
+  val <a href="#val-encode6">encode6</a> : GeoGeom.coord vector -&gt; string
+  val <a href="#val-decode6">decode6</a> : string -&gt; GeoGeom.coord vector
+  val <a href="#val-encodegeom">encodeGeom</a> : int -&gt; GeoGeom.t -&gt; string
+  val <a href="#val-decodetogeom">decodeToGeom</a> : int -&gt; string -&gt; GeoGeom.t
+end
+</pre>
+
+### <a name="val-encode"></a>`encode`
+
+```sml
+val encode : GeoGeom.coord vector -> string
+```
+
+`encode coords` encodes `coords` using Google Encoded Polyline precision `5`.
+
+**Raises** [`GisError.GisError`](../sig/GIS_ERROR.md#exn-giserror) if any coordinate is non-finite.
+
+**Example** `Polyline.encode (Vector.fromList [GeoGeom.xy (~120.2, 38.5), GeoGeom.xy (~120.95, 40.7), GeoGeom.xy (~126.453, 43.252)]) = "_p~iF~ps|U_ulLnnqC_mqNvxq\096@"`
+
+### <a name="val-decode"></a>`decode`
+
+```sml
+val decode : string -> GeoGeom.coord vector
+```
+
+`decode s` decodes a Google Encoded Polyline (precision `5`) string into coordinates.
+
+**Raises** [`GisError.GisError`](../sig/GIS_ERROR.md#exn-giserror) on malformed characters, truncated deltas, or exceeded limits.
+
+**Example** `Vector.length (Polyline.decode "_p~iF~ps|U_ulLnnqC_mqNvxq\096@") = 3`
+
+### <a name="val-encodewithprecision"></a>`encodeWithPrecision`
+
+```sml
+val encodeWithPrecision : int -> GeoGeom.coord vector -> string
+```
+
+`encodeWithPrecision p coords` encodes `coords` at decimal precision `p` (`0 <= p <= 8`).
+
+**Raises** [`GisError.GisError`](../sig/GIS_ERROR.md#exn-giserror) if `p` is outside `[0, 8]` or any coordinate is non-finite.
+
+**Example** `Polyline.encodeWithPrecision 6 (Vector.fromList [GeoGeom.xy (~120.2, 38.5)]) = "_izlhA~rlgdF"`
+
+### <a name="val-decodewithprecision"></a>`decodeWithPrecision`
+
+```sml
+val decodeWithPrecision : int -> string -> GeoGeom.coord vector
+```
+
+`decodeWithPrecision p s` decodes a polyline string `s` encoded at precision `p` (`0 <= p <= 8`).
+
+**Raises** [`GisError.GisError`](../sig/GIS_ERROR.md#exn-giserror) on invalid precision, malformed bytes, truncation, or exceeded limits.
+
+### <a name="val-decodewith"></a>`decodeWith`
+
+```sml
+val decodeWith : GisLimits.limits -> int -> string -> GeoGeom.coord vector
+```
+
+`decodeWith limits p s` decodes polyline `s` at precision `p` enforcing explicit `limits`.
+
+**Raises** [`GisError.GisError`](../sig/GIS_ERROR.md#exn-giserror) with `LimitExceeded` or `FormatError` on invalid input.
+
+### <a name="val-encode6"></a>`encode6`
+
+```sml
+val encode6 : GeoGeom.coord vector -> string
+```
+
+`encode6 coords` encodes `coords` in Valhalla/OSRM Polyline6 format (precision `6`).
+
+### <a name="val-decode6"></a>`decode6`
+
+```sml
+val decode6 : string -> GeoGeom.coord vector
+```
+
+`decode6 s` decodes a Valhalla/OSRM Polyline6 string (precision `6`).
+
+### <a name="val-encodegeom"></a>`encodeGeom`
+
+```sml
+val encodeGeom : int -> GeoGeom.t -> string
+```
+
+`encodeGeom p g` encodes a [`GeoGeom.LineString`](../sig/GEO_GEOM.md#con-linestring) geometry at precision `p`.
+
+**Raises** [`GisError.GisError`](../sig/GIS_ERROR.md#exn-giserror) if `g` is not a `LineString` or contains non-finite coordinates.
+
+### <a name="val-decodetogeom"></a>`decodeToGeom`
+
+```sml
+val decodeToGeom : int -> string -> GeoGeom.t
+```
+
+`decodeToGeom p s` decodes polyline string `s` at precision `p` into a [`GeoGeom.LineString`](../sig/GEO_GEOM.md#con-linestring).
+
+## See also
+
+[`GEO_GEOM`](../sig/GEO_GEOM.md), [`GIS_LIMITS`](../sig/GIS_LIMITS.md)
+
+---
+
+<sub>Generated by runedoc from lib/gis/polyline\_sig.sml; do not edit.</sub>

@@ -8,6 +8,9 @@ struct
   datatype compression = datatype TiffSample.compression
   datatype predictor = datatype TiffSample.predictor
   datatype storage = datatype TiffSample.storage
+  datatype band_data = datatype TiffSample.band_data
+
+  type raw_bands = TiffSample.raw_bands
 
   type raw_tag = TiffIfd.raw_tag
   type page_info = TiffSample.page_info
@@ -489,21 +492,29 @@ struct
                             val rb = TiffSample.rowBytesChecked (cw, chunkColors, bpc)
                             val expBytes = TiffSample.mulChecked (rb, ch, "chunk byte size overflow")
                             val cIdx = p * chunksPerPlane + s
-                            val (raw, sampleOrder) = TiffSample.decompressChunk {
-                              compression = comp, order = order, predictor = pred,
-                              bpc = bpc, chunkW = cw, chunkH = ch, chunkColors = chunkColors,
-                              fillOrder = fillOrder, t4Options = t4Options, t6Options = t6Options,
-                              expectedBytes = expBytes, rawChunk = getChunkBytes cIdx
-                            }
+                            val isSparse = tiled andalso Vector.sub (cntsVec, cIdx) = 0
+                                           andalso Vector.sub (offsVec, cIdx) = 0
                           in
-                            TiffSample.unpackGenericChunk {
-                              buf = buf, layout = layout, paletteOpt = paletteOpt,
-                              photometric = photo, spp = spp, bpc = bpc, sampleFormat = sf,
-                              planar = planar, planeIdx = p, sampleOrder = sampleOrder,
-                              raw = raw, x0 = x0, y0 = y0, chunkW = cw,
-                              copyW = copyW, copyH = copyH
-                            };
-                            loopS (s + 1)
+                            if isSparse then
+                              loopS (s + 1)
+                            else
+                              let
+                                val (raw, sampleOrder) = TiffSample.decompressChunk {
+                                  compression = comp, order = order, predictor = pred,
+                                  bpc = bpc, chunkW = cw, chunkH = ch, chunkColors = chunkColors,
+                                  fillOrder = fillOrder, t4Options = t4Options, t6Options = t6Options,
+                                  expectedBytes = expBytes, rawChunk = getChunkBytes cIdx
+                                }
+                              in
+                                TiffSample.unpackGenericChunk {
+                                  buf = buf, layout = layout, paletteOpt = paletteOpt,
+                                  photometric = photo, spp = spp, bpc = bpc, sampleFormat = sf,
+                                  planar = planar, planeIdx = p, sampleOrder = sampleOrder,
+                                  raw = raw, x0 = x0, y0 = y0, chunkW = cw,
+                                  copyW = copyW, copyH = copyH
+                                };
+                                loopS (s + 1)
+                              end
                           end
                     in
                       loopS 0;
