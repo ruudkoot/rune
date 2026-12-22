@@ -122,6 +122,7 @@ Site *jit_site(Jit *j, int kind, uint32_t pc);
 /* the primitives' helpers are given where in the code their operands are,
    not their address: a unit loaded may move the code (jit.c, jit_grow) */
 int jit_h_prim(VM *vm, int prim, int32_t d, uint32_t at);
+int jit_prim_double(int32_t p, int k);   /* whether the code in line of p takes argument k, or gives its result (k < 0), as a double (emit.c) */
 Obj *jit_h_alloc(VM *vm, int kind, int contag, uint32_t n);
 void jit_h_setenv(VM *vm, int32_t c, int32_t e, int32_t v);
 void jit_h_blackhole(VM *vm);

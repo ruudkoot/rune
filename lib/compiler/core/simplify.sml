@@ -36,7 +36,13 @@
      (M10) -- its positions then name it as a frame inlined where it was
      called (Mid.pos);
    * a function that only calls another with its parameter is the other
-     (eta), where it abstracts over no type variables.
+     (eta), where it abstracts over no type variables;
+   * what follows a call of a function that never returns (Effects) is
+     cut, the call left as it was, for its frame in a trace (the part
+     noreturn, from -O1; ir-and-optimization M4, D5 A);
+   * a step whose value a step before it made is that step's variable, and
+     a call nothing uses of a function that changes nothing goes (Cse; the
+     part cse, from -O1; M4, D10 B).
    Every rewrite asks Pass.spend first, so that --fuel can find one that
    breaks a program. The types are kept: what is put in a variable's place
    has its type, and a function put in place is at the types it is called
@@ -1094,6 +1100,15 @@ struct
   val inHandler = ref 0
   val () = CompilerState.cellRoot ("Simplify.inHandler", inHandler)
 
+  (* the type of what the code being simplified returns: its function's
+     result, or its definition's value's, for the cut after a call that
+     never returns, whose unreachable gives it *)
+  val resultTy : Ty.ty ref = ref Ty.unit
+  val () = CompilerState.cellRoot ("Simplify.resultTy", resultTy)
+  (* whether the cut is made: the part noreturn *)
+  val cutting = ref false
+  val () = CompilerState.cellRoot ("Simplify.cutting", cutting)
+
   fun nameOf (f : fundef) : string = getOpt (#label f, "fn")
 
   (* A call of g at ts with args, which may be inlined: g's body, copied,
@@ -2081,7 +2096,13 @@ struct
     | JoinRec (j, ps, jbody, scope) =>
         if not (jumpsTo (j, scope)) andalso spend () then simp (c, env, scope)
         else if not (jumpsTo (j, jbody)) andalso spend () then simp (c, env, Join (j, ps, jbody, scope))
-        else JoinRec (j, ps, simp (c, env, jbody), simp (c, env, scope))
+        else
+          let
+            val m = Cse.after [jbody, scope]
+            val jbody' = simp (c, env, jbody)
+          in
+            Cse.leave m; JoinRec (j, ps, jbody', simp (c, env, scope))
+          end
     | Jump (j, xs) => Jump (j, List.map (fn a => substAtom (env, a)) xs)
     | If (cond, t, f) =>
         (case substAtom (env, cond) of
@@ -2178,9 +2199,11 @@ struct
         else
           let
             val () = inHandler := !inHandler + 1
-            val a = simp (c, env, a)
+            val a' = simp (c, env, a)
             val () = inHandler := !inHandler - 1
-          in Handle (a, x, simp (c, env, h)) end
+            val m = Cse.after [a]
+            val h' = simp (c, env, h)
+          in Cse.leave m; Handle (a', x, h') end
     | Raise a => Raise (substAtom (env, a))
     | Return r =>
         (case specialised (known (env, substRhs (env, r))) of
@@ -2189,9 +2212,9 @@ struct
                 SOME (g, ts) =>
                   (case inlined (g, ts, args, NONE) of
                      SOME b => simp (census b, env, b)
-                   | NONE => Return r)
-              | NONE => Return r)
-         | r => Return r)
+                   | NONE => returned r)
+              | NONE => returned r)
+         | r => returned r)
     | Mark (sp, a) =>
         let
           val saved = !here
@@ -2215,7 +2238,9 @@ struct
             | _ => false)
            andalso null tvs andalso uses (c, x) = 1 andalso spend ()
         then Return r
-        else if uses (c, x) = 0 andalso removable r andalso spend () then simp (c, env, body)
+        else if uses (c, x) = 0 andalso (removable r orelse Cse.dead r) andalso spend () then simp (c, env, body)
+        else if cutAfter (c, r, body) andalso spend () then
+          Let (x, s, r, Return (Prim ("unreachable", Ty.arrow (Ty.unit, !resultTy), [])))
         else
           (case r of
              Tuple xs => StampTable.insert (#known env, x, Fields (Vector.fromList xs))
@@ -2224,7 +2249,48 @@ struct
            | NewExn _ => StampTable.insert (#known env, x, Made r)
            | BuiltinExn _ => StampTable.insert (#known env, x, Made r)
            | _ => ();
-           Let (x, s, r, simp (c, env, body)))
+           shared (c, env, x, s, r, body))
+
+  (* A step kept, unless a step before it made its value (Cse), whose
+     variable is then its own *)
+  and shared (c : census, env : env, x, s as (tvs, _), r, body) =
+    if not (!Cse.on) then Let (x, s, r, simp (c, env, body))
+    else
+      case (if null tvs then Cse.step (r, x) else Cse.unkeyed r) of
+        Cse.Found y =>
+          if spend () then
+            (StampTable.insert (#subst env, x, Var (y, []));
+             StampTable.update (#vars c, y, fn n => getOpt (n, 0) + uses (c, x));
+             simp (c, env, body))
+          else Let (x, s, r, simp (c, env, body))
+      | m =>
+          let val body' = simp (c, env, body)
+          in Cse.leave m; Let (x, s, r, body') end
+
+  (* the value of an expression: a step's whose value a step before it made
+     is that step's variable *)
+  and returned (r : rhs) : exp =
+    if not (!Cse.on) then Return r
+    else
+      case Cse.step (r, ~1) of
+        Cse.Found y => if spend () then Return (Atom (Var (y, []))) else Return r
+      | _ => Return r
+
+  (* whether what follows a call is cut: the callee never returns, and
+     what follows is more than unreachable is (Lower's raise of Match, three
+     steps): not a return of an atom, nor a raise, nor a jump to a join
+     point that another jump keeps -- nor cut already *)
+  and cutAfter (c : census, r : rhs, body : exp) : bool =
+    !cutting andalso
+    (case body of
+       Return (Atom _) => false
+     | Return (Prim ("unreachable", _, _)) => false
+     | Raise _ => false
+     | Jump (j, _) => jumps (c, j) = 1
+     | _ => true) andalso
+    (case r of
+       App (f, _) => Effects.nret (Effects.ofCallee f)
+     | _ => false)
 
   and simpJoin (c, env, j, ps, jbody, scope) =
         if jumps (c, j) = 0 andalso spend () then simp (c, env, scope)
@@ -2233,8 +2299,17 @@ struct
             SOME e => simp (c, env, e)
           | NONE =>
               (case (if jumps (c, j) = 1 then placeJump (j, ps, jbody, scope) else NONE) of
-                 SOME e => if spend () then simp (c, env, e) else Join (j, ps, simp (c, env, jbody), simp (c, env, scope))
-               | NONE => Join (j, ps, simp (c, env, jbody), simp (c, env, scope)))
+                 SOME e => if spend () then simp (c, env, e) else joined (c, env, j, ps, jbody, scope)
+               | NONE => joined (c, env, j, ps, jbody, scope))
+
+  (* a join point kept: its body after what its scope may write *)
+  and joined (c, env, j, ps, jbody, scope) =
+    let
+      val m = Cse.after [scope]
+      val jbody' = simp (c, env, jbody)
+    in
+      Cse.leave m; Join (j, ps, jbody', simp (c, env, scope))
+    end
 
   and keepFun (c, env, fs, body) =
     let
@@ -2243,16 +2318,19 @@ struct
          its own, which Lower lowers alone, so a Decon in it keeps the test
          before it in that function (the shapes lint) -- a copy of it
          specialised elsewhere too *)
-      fun inside b =
+      fun inside (b, result) =
         let val saved = !inHandler
             val facts = !tagFacts
+            val ty = !resultTy
         in
-          inHandler := 0; tagFacts := IntMap.empty;
-          let val b = simp (c, env, b) in inHandler := saved; tagFacts := facts; b end
+          inHandler := 0; tagFacts := IntMap.empty; resultTy := result;
+          Cse.inFunction ();
+          let val b = simp (c, env, b)
+          in Cse.outFunction (); inHandler := saved; tagFacts := facts; resultTy := ty; b end
         end
       val fs =
         List.map (fn {name, label, tyvars, params, result, body = b} =>
-                    {name = name, label = label, tyvars = tyvars, params = params, result = result, body = inside b}) fs
+                    {name = name, label = label, tyvars = tyvars, params = params, result = result, body = inside (b, result)}) fs
       (* one alone in its group, which a copy may be specialised on *)
       val () =
         case fs of
@@ -2736,12 +2814,19 @@ struct
 
   (* The rounds over an expression of the top level: as many as the level
      says at most (MidOptions.limits; --rounds), and none after one that
-     rewrote nothing. *)
+     rewrote nothing; the cse part in the first alone (firstRound, the
+     level's rounds), since the rounds after it found a little more for
+     as much again of the compile (M4: docs/ir.md, Levels). *)
+  val cseOn = ref false
+  val () = CompilerState.cellRoot ("Simplify.cseOn", cseOn)
+  val firstRound = ref 0
+  val () = CompilerState.cellRoot ("Simplify.firstRound", firstRound)
   fun rounds (n : int, e : exp) : exp =
     if n = 0 then e
     else
       let
         val c = census e
+        val () = Cse.on := (!cseOn andalso n = !firstRound)
         val () = (changed := false; roundInput := e; roundTypes := NONE)
         val e' = simp (c, {subst = StampTable.table 64, known = StampTable.table 64}, e)
       in
@@ -2964,14 +3049,20 @@ struct
      are the level's sizes, growth, rounds and flattenJoin
      (MidOptions.limits). *)
   type options = {inline : bool, specialise : bool, equality : bool, once : bool, fspec : bool,
-                  loopify : MidOptions.loopify, limits : MidOptions.limits}
+                  noreturn : bool, cse : bool, loopify : MidOptions.loopify, limits : MidOptions.limits}
 
-  fun program ({inline, specialise, equality, once = onceOn, fspec, loopify, limits} : options) (p : program) : program =
+  fun program ({inline, specialise, equality, once = onceOn, fspec, noreturn, cse, loopify, limits} : options)
+              (p : program) : program =
     let
+      (* the summaries of p's functions, for the cut and the CSE; what
+         Simplify makes of a function is never less pure than it was, so
+         they hold through its rounds (MidLint checks, at level 2) *)
+      val () = if noreturn orelse cse then Effects.make p else Effects.clear ()
+      val () = (cutting := noreturn; Cse.reset (); Cse.on := cse; cseOn := cse)
       val () = inlining := inline
       val () = fspecOn := (specialise andalso fspec)
       val {inlineSize = size0, specialiseSize = size1, growth, rounds = roundsN, flattenJoin = flatten, ...} = limits
-      val () = (inlineSize := size0; specialiseSize := size1; flattening := flatten)
+      val () = (inlineSize := size0; specialiseSize := size1; flattening := flatten; firstRound := roundsN)
       (* what a definition of n nodes may grow by inlining: growth percent
          of n, and 32 more, without a product a 31-bit int could not hold *)
       fun budgetOf n = (n div 100) * growth + ((n mod 100) * growth) div 100 + 32
@@ -3088,8 +3179,9 @@ struct
          returned: a call in its tail is none, and a function put there keeps
          the frame of the code around it, as at -O0 (a copy's declarations
          are definitions; check-levels) *)
-      fun simplifyDef e =
-        (roundParams := []; budget := budgetOf (size e); here := (Source.noSpan, []); inHandler := 1; rounds (roundsN, e))
+      fun simplifyDef (e, t) =
+        (roundParams := []; budget := budgetOf (size e); here := (Source.noSpan, []); inHandler := 1; resultTy := t;
+         rounds (roundsN, e))
       (* a function is put where it is called as it is simplified, where it
          still may be, and specialised as it is, where it may be *)
       fun fundef ({name, label, tyvars, params, result, body} : fundef) =
@@ -3097,7 +3189,7 @@ struct
           val () = roundParams := params
           val () = currentDepth := (case StampTable.find (!closureDepth, name) of SOME d => d | NONE => 0)
           val () = currentChain := getOpt (StampTable.find (!fspecChain, name), [])
-          val () = currentFun := name
+          val () = (currentFun := name; resultTy := result)
           val f' = {name = name, label = label, tyvars = tyvars, params = params, result = result, body = simplify body}
           val () = currentFun := ~1
           val () = currentDepth := 0
@@ -3180,8 +3272,8 @@ struct
         | _ => NONE
       fun simplified d =
         withCopies (case d of
-                      Val (g, s as (tvs, _), e) =>
-                        let val e' = simplifyDef e
+                      Val (g, s as (tvs, t), e) =>
+                        let val e' = simplifyDef (e, t)
                         in
                           case (tvs, constantOf e') of
                             ([], SOME a) => if spend () then StampTable.insert (!constants, g, a) else ()
@@ -3189,7 +3281,13 @@ struct
                           Val (g, s, e')
                         end
                     | Funs fs => Funs (List.map fundef fs)
-                    | Do (gs, e) => Do (gs, simplifyDef e))
+                    | Do (gs, e) =>
+                        (* a call in a Do may come before a global its
+                           callee reads is set: none is shared *)
+                        let
+                          val () = Cse.calls := false
+                          val e' = simplifyDef (e, Ty.unit)
+                        in Cse.calls := true; Do (gs, e') end)
       val p' = List.concat (List.map simplified p)
       val () =
         if loopifying andalso !loopStats then

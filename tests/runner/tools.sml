@@ -1389,7 +1389,9 @@ struct
                       andalso same (f "plain.rbc", f "roundtrip.rbc"))
       (* --pass-stats counts each check at every depth, a line `check KEY: N
          runs, T s` (and its instructions on Rune's own build), the stages of
-         a unit, and their checks, running inside unit-passes *)
+         a unit, and their checks, running inside unit-passes: of two units
+         here, each checked once, and what results in globals keep after
+         lower and again after gvn *)
       fun checkLine l =
         case String.tokens (fn c => c = #" " orelse c = #":" orelse c = #",") l of
           "check" :: key :: runs :: _ => Option.map (fn n => (key, n)) (Int.fromString runs)
@@ -1399,8 +1401,8 @@ struct
                           "a.sml", "b.sml"], NONE) = 0
                       andalso
                       let val checked = List.mapPartial checkLine (lines (read (f "err")))
-                      in List.all (fn k => List.exists (fn (k', n) => k' = k andalso n = 2) checked)
-                                  ["translate", "mid", "mid-roundtrip", "lower", "results"]
+                      in List.all (fn (k, runs) => List.exists (fn (k', n) => k' = k andalso n = runs) checked)
+                                  [("translate", 2), ("mid", 2), ("mid-roundtrip", 2), ("lower", 2), ("gvn", 2), ("results", 4)]
                       end)
       (* --pass-stats accounts for the whole compile (docs/plans/performance.md, M1):
          a line `pass NAME: N nodes, T s` per stage, then
@@ -1533,10 +1535,10 @@ struct
       fun rune (n, flags) =
         exec {cmd = ["bin/rune", "--no-prelude"] @ flags @ ["-o", f (n ^ ".rbc"), "tests/ir/mid.sml"], dir = NONE, stdin = "",
               stdout = f (n ^ ".out"), stderr = f (n ^ ".err"), timeout = 300}
-      val optional = "expand, shake, lift, mono, workers, simplify, valfun, resimplify, refs, uncurry, trees, inline, specialise, "
-                     ^ "equality, once, fspec, results"
+      val optional = "expand, shake, lift, mono, workers, simplify, reworkers, valfun, resimplify, refs, uncurry, trees, inline, "
+                     ^ "specialise, equality, once, fspec, noreturn, cse, results, gvn"
       val stages = "lex, select, parse, elaborate, translate, mid, midcanon, expand, shake, lift, mono, workers, simplify, "
-                   ^ "valfun, resimplify, refs, uncurry, lower, stack, registers, native, emit, all"
+                   ^ "reworkers, valfun, resimplify, refs, uncurry, lower, gvn, stack, registers, native, emit, all"
       val refused =
         [("passes", ["--passes=shake,nosuchpass"], "rune: --passes=P,... requires an optional pass of " ^ optional ^ ", not nosuchpass"),
          ("passes-stage", ["--passes=lower"], "rune: --passes=P,... requires an optional pass of " ^ optional ^ ", not lower"),
@@ -1575,10 +1577,10 @@ struct
         exec {cmd = ["bin/rune", "--build", "tests/compiler/" ^ b ^ ".build", "-o", f (b ^ ".rbc")], dir = NONE, stdin = "",
               stdout = f (b ^ ".cerr"), stderr = f (b ^ ".cerr"), timeout = 600}
       val lists =
-        [("none", "shake lift mono workers simplify lift valfun resimplify refs uncurry shake", []),
-         ("remove", "shake lift mono simplify lift valfun resimplify uncurry shake", []),
-         ("insert", "shake lift client mono workers simplify lift valfun resimplify refs uncurry shake", ["client saw 2 functions"]),
-         ("replace", "shake lift mono workers simplify lift valfun resimplify refs uncurry shake", [])]
+        [("none", "shake lift mono workers simplify lift reworkers valfun resimplify refs uncurry shake", []),
+         ("remove", "shake lift mono simplify lift reworkers valfun resimplify uncurry shake", []),
+         ("insert", "shake lift client mono workers simplify lift reworkers valfun resimplify refs uncurry shake", ["client saw 2 functions"]),
+         ("replace", "shake lift mono workers simplify lift reworkers valfun resimplify refs uncurry shake", [])]
       fun client (b, e) =
         exec {cmd = ["/usr/bin/env", "RUNE_LINT=3", "bin/runevm", f (b ^ ".rbc"), e, f (b ^ "-" ^ e ^ ".rbc")], dir = NONE,
               stdin = "", stdout = f (b ^ "-" ^ e ^ ".out"), stderr = f (b ^ "-" ^ e ^ ".err"), timeout = 300}
@@ -1750,19 +1752,25 @@ struct
      default): an image keeps the cap it was saved with, a restore takes the
      smaller of that and its own, and an image saved with none has none, so
      that = of a shared value of 2^22 - 1 pairs as a tree, four times the
-     million that was once the default, answers. An image of format 16,
-     which wrote a million where no cap was given, is refused with a message
-     saying so. --stack-size is kept the same way, 0 for the default.
-     --count is not kept: a restore prints the counts where it is given it. *)
+     million that was once the default, answers. The programs of = are
+     compiled at -O0, where = is the runtime's walk, whose steps the cap
+     counts: from -O1 it is a function of its own for its first 2^20 steps,
+     which no cap counts (docs/ir.md, equality; ir-and-optimization M2). An
+     image of format 16, which wrote a million where no cap was given, is
+     refused with a message saying so. --stack-size is kept the same way, 0
+     for the default. --count is not kept: a restore prints the counts where
+     it is given it. *)
   fun limits (rune, vm) =
     let
       val dir = run ^ "/limits/" ^ String.translate (fn #"/" => "_" | c => str c) vm
       val () = (rmTree dir; mkdirs dir)
       fun f x = dir ^ "/" ^ x
       fun vmRun args = exec {cmd = [vm] @ args, dir = SOME dir, stdin = "", stdout = f "out", stderr = f "err", timeout = 60}
-      fun compile src = (write (f "limits.sml", src);
-                         exec {cmd = [fromRoot rune, "-o", f "limits.rbc", f "limits.sml"], dir = SOME dir, stdin = "",
-                               stdout = f "cerr", stderr = f "cerr", timeout = 60} = 0)
+      fun compileAt flags src =
+        (write (f "limits.sml", src);
+         exec {cmd = [fromRoot rune] @ flags @ ["-o", f "limits.rbc", f "limits.sml"], dir = SOME dir, stdin = "",
+               stdout = f "cerr", stderr = f "cerr", timeout = 60} = 0)
+      val compile = compileAt []
       fun check (what, ok) = if ok then () else fail ("limits." ^ what ^ ": " ^ firstLine (f "err"))
       val img = f "limits.img"
       (* a value shared n deep, Node (t, t): 2^(n+1) - 1 steps for = *)
@@ -1777,7 +1785,7 @@ struct
       fun stopped () = String.isPrefix "runevm: equality work limit exceeded\n" (read (f "err"))
       fun saved args = vmRun (args @ [f "limits.rbc"]) = 0 andalso read (f "out") = "saved\n"
     in
-      if not (compile (shared 4)) then fail ("limits: does not compile: " ^ firstLine (f "cerr"))
+      if not (compileAt ["-O0"] (shared 4)) then fail ("limits: does not compile: " ^ firstLine (f "cerr"))
       else
         List.app (fn (budget, status) =>
                     (check ("save at " ^ Int.toString budget, saved ["--equality-work", Int.toString budget]);
@@ -1788,7 +1796,7 @@ struct
                              check ("restore, stricter", vmRun ["--equality-work", "1", "--restore", img] = 2 andalso stopped ()))
                      end))
                  [(10, 2), (1000, 0)];
-      if not (compile (shared 21)) then fail ("limits: the shared value of 2^22 steps does not compile: " ^ firstLine (f "cerr"))
+      if not (compileAt ["-O0"] (shared 21)) then fail ("limits: the shared value of 2^22 steps does not compile: " ^ firstLine (f "cerr"))
       else
         (check ("save with no cap", saved []);
          check ("restore with no cap", vmRun ["--restore", img] = 0 andalso read (f "out") = "true\n");
@@ -1856,7 +1864,9 @@ struct
      collection make, on which union-find ends. Each is run by vm in each of
      the modes: the register VM's are the JIT oracle's (Oracles.jitModes),
      every one of which must print what it should and count as the others
-     do. *)
+     do. Compiled at -O0: from -O1 = of a datatype is a function of its own
+     for its first 2^20 steps (docs/ir.md, equality; ir-and-optimization
+     M2), which end the first of them before the walk begins. *)
   fun equality (rune, vm, modes) =
     let
       val dir = run ^ "/equality/" ^ String.translate (fn #"/" => "_" | c => str c) vm
@@ -1905,7 +1915,7 @@ struct
       fun one (name, flags, expected, src) =
         let
           val () = write (f (name ^ ".sml"), String.concatWith "\n" src ^ "\n")
-          val compiled = exec {cmd = [fromRoot rune, "-O1"] @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir,
+          val compiled = exec {cmd = [fromRoot rune, "-O0"] @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir,
                                stdin = "", stdout = f "cerr", stderr = f "cerr", timeout = 120} = 0
           fun runIn (mode, args) =
             let

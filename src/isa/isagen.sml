@@ -508,6 +508,30 @@ struct
                        ps
             @ ["         repsAt i)",
                "  fun repsOf name = case find name of SOME (i, _) => repsAt i | NONE => NONE",
+               "  (* what each primitive may do, by its number (effectsAt) or its",
+               "     name: its effects as bits (Isa.effectBits: 1 raises, 2 reads, 4",
+               "     writes, 8 allocates, 16 allocates a mutable object, 32 reads the",
+               "     rounding mode, 64 anything), and the kinds of mutable object it",
+               "     may read and write (Isa.readKinds, Isa.writeKinds: 1 a ref, 2 an",
+               "     array, 4 a bytearray, 8 a realarray, 16 the rest, 32 the rounding",
+               "     mode); made when first asked, by the compiler's Effects *)",
+               "  val effects : (int * int * int) vector option ref = ref NONE",
+               "  val () = CompilerState.cellRoot (\"Prims.effects\", effects)",
+               "  fun effectsAt i =",
+               "    case !effects of",
+               "      SOME v => if i >= 0 andalso i < Vector.length v then SOME (Vector.sub (v, i)) else NONE",
+               "    | NONE =>",
+               "        (effects := SOME (Vector.fromList"]
+            @ List.map (fn (k, p : primitive) =>
+                          let val (params, _) = primType p
+                          in
+                            (if k = 0 then "           [" else "            ") ^ "(* " ^ #name p ^ " *) ("
+                            ^ commaList (List.map Int.toString [effectBits p, readKinds (params, p), writeKinds (params, p)])
+                            ^ ")" ^ (if k < n - 1 then "," else "]);")
+                          end)
+                       ps
+            @ ["         effectsAt i)",
+               "  fun effectsOf name = case find name of SOME (i, _) => effectsAt i | NONE => NONE",
                "end",
                "",
                "(* The primitives' types, as runeisa reads the type each one's",

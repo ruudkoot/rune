@@ -115,13 +115,48 @@ void heap_init(VM *vm, size_t size) {
    after a full collection where the heap's size would be passed; any other
    in the nursery, after a minor collection where it is full -- or a full
    one, where what the nursery holds could take the old space past its
-   size -- and wherever --gc-stress asks for one. */
+   size or where it is the cheaper (full_cheaper) -- and wherever
+   --gc-stress asks for one. */
 /* (may_fail: a request's, vm_try_alloc: NULL where the full collection
    leaves no room under --heap-limit, or the large object's chunk cannot be
    had, nothing changed but what the collection did) */
 static int full_for(VM *vm, size_t needed, int may_fail) {
     if (may_fail) return vm_gc_try(vm, needed);
     vm_gc(vm, needed);
+    return 1;
+}
+/* The throughput collector's nursery filled is collected by a full
+   collection, not a minor one, where the full one costs less: while the
+   last minor one promoted more than the last full one left live and took
+   of the stack. A minor collection copies what it promotes; a full one
+   marks what lives, at the same cost for a byte, and takes every root of
+   the stack, where a minor one takes those above the watermark alone. A
+   root counts as a word: at tier 2 it cost what 2 bytes marked do where it
+   held an int, and 11 where it held a pointer. A lazy program's thunks,
+   promoted and then updated, keep alive in a minor collection's eyes what
+   of the nursery they point to, dead or not, where a full collection finds
+   it dead: nofib's imaginary_exp3_8 at tier 2 promoted 1.6 MB a minor
+   collection where a full one left 88 KB live, and ran in 2.1 times the
+   instructions of full collections alone.
+   What a minor collection would promote now, only one tells. So one is
+   tried again once the full ones chosen since the last have cost what
+   marking eight nurseries of live data does, of which the trial, which
+   promotes a nursery at most, costs an eighth at most: a program that makes
+   its data, keeps it, and then makes garbage alone would mark the data at
+   every nursery for ever (the ir-and-optimization roadmap's M10).
+   Before the first full collection nothing is known of what lives, and
+   the nursery is collected by minor collections. The low-pause collector,
+   whose full collections are its long pauses, never chooses one.
+   Out of line: in line, it made every allocation that comes to C dearer,
+   up to 0.13% of a program's instructions at tier 2 (vliw). */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static int full_cheaper(VM *vm) {
+    size_t full = vm->live_last + vm->gc.stack_root_bytes;
+    if (vm->gc.old_kind == OLD_SEGFIT || !vm->gc.fulls || vm->gc.promoted_last <= full) return 0;
+    if ((uint64_t)vm->gc.fulls_chosen * full >= 8 * (uint64_t)vm->gc.nursery_size) return 0;
+    vm->gc.fulls_chosen++;
     return 1;
 }
 static Obj *alloc_young(VM *vm, size_t size, int stress, int *large, uint8_t kind, int may_fail) {
@@ -141,7 +176,7 @@ static Obj *alloc_young(VM *vm, size_t size, int stress, int *large, uint8_t kin
         /* a slice point of the low-pause collector's cycle, where the object
            fits the nursery: a slice of the cycle's marking (cycle.c) */
         if (!minor && !stress && vm->alloc.size < vm->gc.nursery_size && size <= vm->gc.nursery_size - vm->alloc.used) cycle_slice(vm);
-        else if (USED_STOCK(vm) > vm->gc.size || (stress && vm->gc.stress_full)) {
+        else if (USED_STOCK(vm) > vm->gc.size || (stress && vm->gc.stress_full) || (!stress && !minor && full_cheaper(vm))) {
             if (!full_for(vm, 0, may_fail)) return NULL;
         }
         else collect_minor(vm);

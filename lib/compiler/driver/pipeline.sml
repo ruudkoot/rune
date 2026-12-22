@@ -138,7 +138,8 @@ struct
 
   (* A unit, elaborated, made into its code and what the linker needs of it
      (Link.sessionCode), with Pass.whole false; the units after it may call
-     its functions by name (Lower.knownBefore). *)
+     its functions by name (Lower.knownBefore), knowing what each does
+     (Effects.imported). *)
   fun unitOf (decs : Ast.dec list) : Link.sessionCode =
     let
       val lam = Pass.stage {name = "translate", showIn = NONE, show = Lambda.show, check = Pass.checkAt ("translate", 1) LambdaLint.check,
@@ -156,6 +157,11 @@ struct
     in
       Lower.knownBefore := IntMap.foldli (fn (s, _, m) => IntMap.insert (m, s, ())) (!Lower.knownBefore)
                                          (!Lower.globalFids);
+      (* and what a call of each does, where Simplify worked it out *)
+      Effects.imported := IntMap.foldli (fn (s, _, m) => case StampTable.find (!Effects.table, s) of
+                                                           SOME e => IntMap.insert (m, s, e)
+                                                         | NONE => m)
+                                        (!Effects.imported) (!Lower.globalFids);
       u
     end
 

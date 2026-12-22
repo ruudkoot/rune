@@ -2824,12 +2824,18 @@ static int p_rt_debug_hook(VM *vm) {
 }
 
 static int dbg_flags(const Debugger *d) {
-    return (d->on ? 1 : 0) | (d->raise_mode == 1 ? 2 : 0) | (d->raise_mode == 2 ? 4 : 0) | (d->pauses ? 8 : 0);
+    return (d->on ? 1 : 0) | (d->raise_mode == 1 ? 2 : 0) | (d->raise_mode == 2 ? 4 : 0) | (d->pauses ? 8 : 0)
+           | (d->pending ? 16 : 0);
 }
 
 /* rt_debug_mode m: debug mode (1), a stop at every raise (2) or at a raise
-   the REPL's handler takes (4) -- which only the debug loop makes --, and
-   the user's interrupt a pause (8); the mode it replaces */
+   the REPL's handler takes (4) -- which only the debug loop makes --, the
+   user's interrupt a pause (8), and, with 8 and while the hook does not
+   run, a pause asked for (16): the program stops at the first instruction
+   of a line of the user's files that it runs, and a mode without 16
+   withdraws a pause so asked for that it has not made -- the REPL's, for
+   an interrupt that waited for the code it runs (src/repl/debug.sml,
+   pauseAhead); the mode it replaces */
 static int p_rt_debug_mode(VM *vm) {
     INT1("rt_debug_mode");
     if (vm->callback_depth) return ret(vm, 1, mk_int(-1));
@@ -2838,9 +2844,12 @@ static int p_rt_debug_mode(VM *vm) {
     int was = dbg_flags(d);
     d->raise_mode = (x & 2) ? 1 : (x & 4) ? 2 : 0;
     d->pauses = (x & 8) != 0;
-    int on = (x & 1) || d->raise_mode;
+    int pause = (x & 16) && d->pauses && !d->in_hook;
+    int on = (x & 1) || d->raise_mode || pause;
     int began = on && !d->on;
     if (on != d->on) dbg_set_on(vm, on);
+    if (pause) d->pending = 2;
+    else if (d->pending == 2) d->pending = 0;
     dbg_update(d);
     ret(vm, 1, mk_int(was));
     /* debug mode put on: the loop gives the program to the driver (PRIMPUSH) */
@@ -3055,8 +3064,12 @@ static int p_rt_debug_return(VM *vm) {
     d->event = 0;
     d->resume = DBG_GO;
     dbg_update(d);
-    if (resume == DBG_ABORT && vm->interrupt_exn) exn = mk_ptr(vm->interrupt_exn);
-    else if (event != DBG_RAISE && event != DBG_UNCAUGHT) return 1;
+    if (resume == DBG_ABORT && vm->interrupt_exn) {
+        exn = mk_ptr(vm->interrupt_exn);
+        /* raised in the instruction it stopped at, which a trace reads as
+           a raise's, before the pc (p_rt_raise_trace) */
+        if (event != DBG_RAISE && event != DBG_UNCAUGHT) vm->pc = at + 1;
+    } else if (event != DBG_RAISE && event != DBG_UNCAUGHT) return 1;
     d->skip_raise = 1;
     vm_raise(vm, exn);
     d->skip_raise = 0;

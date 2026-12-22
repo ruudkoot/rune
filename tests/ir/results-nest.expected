@@ -1,0 +1,51 @@
+(* after lower *)
+function f0 <toplevel> (v1, 0 captured)
+  b0:
+    v2 = const 0
+    v3 = const 10
+    v4 = const 0
+    v5 = callk f2 v2 v3 v4
+    v6 = setglobal g1 v5
+    v7 = ()
+    return v7
+  reps v2:int v3:int v4:int
+function f1 next (v1 v2, 0 captured)
+  b0:
+    goto b1 v1 v2
+  b1(v3 v4):
+    v5 = prim int_ge v3 v4
+    if v5 b2 b3
+  b2:
+    v6 = con0 0
+    return v6
+  b3:
+    v7 = const 3
+    v8 = prim int_mod v3 v7
+    v9 = const 0
+    v10 = prim imm_eq v8 v9
+    if v10 b4 b5
+  b4:
+    v11 = const 1
+    v12 = prim int_add v3 v11
+    goto b1 v12 v4
+  b5:
+    v13 = prim int_mul v3 v3
+    v14 = const 1
+    v15 = prim int_add v3 v14
+    v16 = con0 1
+    returnn v16 v13 v15
+  reps v1:int v2:int v3:int v4:int v5:con0 v6:con v7:int v8:int v9:int v10:con0 v11:int v12:int v13:int v14:int v15:int v16:con0
+function f2 sum (v1 v2 v3, 0 captured)
+  b0:
+    goto b1 v1 v2 v3
+  b1(v4 v5 v6):
+    v7 = callk f1 v4 v5
+    v8 = extra 1
+    v9 = extra 2
+    iftag v7 0 b2 b3
+  b2:
+    return v6
+  b3:
+    v10 = prim int_add v6 v8
+    goto b1 v9 v5 v10
+  reps v1:int v2:int v3:int v4:int v5:int v6:int v7:con0 v10:int

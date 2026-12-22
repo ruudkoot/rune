@@ -1,0 +1,112 @@
+(* after lower *)
+function f0 <toplevel> (v1, 0 captured)
+  b0:
+    v2 = const 1
+    v3 = const 10
+    v4 = const 2
+    v5 = const 20
+    v6 = const 3
+    v7 = const 30
+    v8 = tuple v6 v7
+    v9 = con0 0
+    v10 = con 1 v8 v9
+    v11 = tuple v4 v5
+    v12 = con 1 v11 v10
+    v13 = tuple v2 v3
+    v14 = con 1 v13 v12
+    v15 = setglobal g1 v14
+    v16 = closure f2 
+    v17 = setglobal g2 v16
+    v18 = const 1
+    v19 = callk f2 v18
+    v20 = const 0
+    v21 = con 1 v20
+    v22 = const 4
+    v23 = callk f3 v22 v21
+    v24 = tuple v19 v23
+    v25 = setglobal g3 v24
+    v26 = ()
+    return v26
+  reps v2:int v3:int v4:int v5:int v6:int v7:int v9:con v10:con v12:con v14:con v18:int v19:int v20:int v21:con v22:int v23:con v24:ptr
+function f1 find (v1 v2, 0 captured)
+  b0:
+    goto b1 v1 v2
+  b1(v3 v4):
+    iftag v4 0 b2 b3
+  b2:
+    v5 = con0 0
+    return v5
+  b3:
+    v6 = field 1 0 v4
+    v7 = select 0 v6
+    v8 = select 1 v6
+    v9 = field 1 1 v4
+    v10 = prim imm_eq v3 v7
+    if v10 b4 b5
+  b4:
+    v11 = con0 1
+    returnn v11 v8
+  b5:
+    goto b1 v3 v9
+  reps v1:int v2:con v3:int v4:con v5:con v6:ptr v7:int v8:int v9:con v10:con0 v11:con0
+function f2 three (v1, 0 captured)
+  b0:
+    v2 = global g1
+    v3 = callk f1 v1 v2
+    v4 = extra 1
+    iftag v3 0 b2 b3
+  b2:
+    v5 = const 0
+    goto b1 v5
+  b3:
+    goto b1 v4
+  b1(v6):
+    v7 = const 1
+    v8 = prim int_add v1 v7
+    v9 = global g1
+    v10 = callk f1 v8 v9
+    v11 = extra 1
+    iftag v10 0 b5 b6
+  b5:
+    v12 = const 0
+    goto b4 v12
+  b6:
+    goto b4 v11
+  b4(v13):
+    v14 = prim int_add v6 v13
+    v15 = const 2
+    v16 = prim int_add v1 v15
+    v17 = global g1
+    v18 = callk f1 v16 v17
+    v19 = extra 1
+    iftag v18 0 b8 b9
+  b8:
+    v20 = const 0
+    goto b7 v20
+  b9:
+    goto b7 v19
+  b7(v21):
+    v22 = prim int_add v14 v21
+    return v22
+  reps v1:int v3:con0 v5:int v6:int v7:int v8:int v10:con0 v12:int v13:int v14:int v15:int v16:int v18:con0 v20:int v21:int v22:int
+function f3 pick (v1 v2, 0 captured)
+  b0:
+    v3 = const 0
+    v4 = prim int_lt v1 v3
+    if v4 b1 b2
+  b1:
+    return v2
+  b2:
+    v5 = global g1
+    v6 = callk f1 v1 v5
+    v7 = extra 1
+    iftag v6 0 b4 b5
+  b4:
+    v8 = con0 0
+    goto b3 v8
+  b5:
+    v9 = con 1 v7
+    goto b3 v9
+  b3(v10):
+    return v10
+  reps v1:int v2:con v3:int v4:con0 v6:con0 v8:con v9:con v10:con

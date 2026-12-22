@@ -102,14 +102,27 @@ struct
               val a=start args directory
               val ()=active:=SOME a
               val _=ask a "initialize" (object [("adapterID",string "rune")])
-              val _=ask a "launch" (object [("program",string "tests/dap/loop.sml")])
+              val prog="tests/dap/loop.sml"
+              val _=ask a "launch" (object [("program",string prog)])
               val _=ask a "configurationDone" (object [])
-              val ()=OS.Process.sleep (Time.fromSeconds 1)
-              val ()=need (yes (ask a "pause" (object [("threadId",number 1)])),"DAP pause")
+              (* a pause before the program runs -- the engine is still
+                 starting -- waits for it, and stops it at its first line,
+                 or wherever it is by then *)
+              val ()=need (yes (ask a "pause" (object [("threadId",number 1)])),"DAP pause before the program runs")
               val e=event a "stopped"
               val fs=frames a
-              val ()=need (get (body e) "reason"=string "pause" andalso get (hd fs) "name"=string "loop","DAP paused in loop")
-              val ()=need (List.exists (fn (name,_) => name="n") (variables a 0),"DAP loop variable")
+              fun inProg frame=case Json.member ("source",frame) of SOME source => Json.member ("path",source)=SOME (string prog) | NONE => false
+              val ()=need (get (body e) "reason"=string "pause" andalso List.exists inProg fs,"DAP paused before it ran")
+              val ()=need (yes (ask a "continue" (object [("threadId",number 1)])),"DAP continue after the pause")
+              (* the sign that it runs in loop, in compiled code: what loop
+                 prints every ten million of its steps, after the continue *)
+              fun looping value=Json.member ("event",value)=SOME (string "output") andalso String.isSubstring "looping" (text (get (body value) "output"))
+              val _=until a looping
+              val ()=need (yes (ask a "pause" (object [("threadId",number 1)])),"DAP pause")
+              val e=event a "stopped"
+              val inLoop=List.find (fn frame => get frame "name"=string "loop") (frames a)
+              val ()=need (get (body e) "reason"=string "pause" andalso isSome inLoop,"DAP paused in loop")
+              val ()=need (List.exists (fn (name,_) => name="n") (variables a (integer (get (valOf inLoop) "id"))),"DAP loop variable")
               val ()=finish a
           in active:=NONE;say "PASS DAP frame, exception, column, output and pause sessions\n" end
     in run () handle e => (case !active of NONE => () | SOME a =>

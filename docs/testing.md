@@ -1078,6 +1078,14 @@ runner gives three ways to find one and two to live with it:
   until the date, and fails again after it, so that a quarantine is never
   forgotten.
 
+A Windows program that WSL does not reach is not a test's failure: under
+load WSL's wait for the program's connection ends, and it writes
+`<3>WSL (...) ERROR: UtilAcceptVsock` in the program's place and exits
+with 1. The runner starts such a program again, three times at most, and
+writes each such start to `windows/wsl-retries` of the run's directory
+(`WindowsChecks.reached`); a program that wrote anything, or failed in
+any other way, is not started again.
+
 The hosts' tests (*Levels*: a host's test) are `flaky`, all of them, as
 the runner tags them (`Levels.tag`), and nothing else is: the nine faults
 of a host in the testing-time roadmap's catalogue were all SML/NJ's,

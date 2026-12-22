@@ -548,6 +548,8 @@ program
       unit compiler:core/lambda.sml lib/compiler/core/lambda.sml ascii
       unit compiler:core/irrules.sml lib/compiler/core/irrules.sml ascii
       unit compiler:core/mid.sml lib/compiler/core/mid.sml ascii
+      unit compiler:core/effects.sml lib/compiler/core/effects.sml ascii
+      unit compiler:core/cse.sml lib/compiler/core/cse.sml ascii
       unit compiler:core/midlint.sml lib/compiler/core/midlint.sml ascii
       unit compiler:core/midtext.sml lib/compiler/core/midtext.sml ascii
       unit compiler:core/midcodec.sml lib/compiler/core/midcodec.sml ascii
@@ -567,6 +569,7 @@ program
       unit compiler:backend/results.sml lib/compiler/backend/results.sml ascii
       unit compiler:backend/lower.sml lib/compiler/backend/lower.sml ascii
       unit compiler:backend/lowshapes.sml lib/compiler/backend/lowshapes.sml ascii
+      unit compiler:backend/gvn.sml lib/compiler/backend/gvn.sml ascii
       unit compiler:backend/fault.sml lib/compiler/backend/fault.sml ascii
       unit compiler:backend/stack.sml lib/compiler/backend/stack.sml ascii
       unit compiler:backend/regcodes.sml lib/compiler/backend/regcodes.sml ascii
@@ -608,7 +611,7 @@ end
 provenance
   input rhc.build 096fbe45e94a3ff68bde009ee6ff1f2eb22d32d2f0c8d3fcbc7bccf82e01739e
   input lib/compiler/mid_lang.build a370ce15529f6cffe246ebc21fd056ecdea714b4e9d50bd9a44c9aa411235f26
-  input lib/compiler/mid.build 1b9933094072ff8c207d3942b13999423054a532d3408321dccf886b7cac860b
+  input lib/compiler/mid.build fcded93532eefef4fd7a4f39bc00d2ad26a10aff8faa210e2c869756745533b9
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
   input lib/language/haskell/coretomid.build 1ac8295ab4667b50fbb8a7d73b43e8a477e0691b76347eec1f18f5b3034b9760
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959

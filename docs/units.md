@@ -189,7 +189,7 @@ own bytes, read side by side:
 | Layer | Holds | Read by |
 |---|---|---|
 | static | fixity, names, schemes, type names, constructors and how they lie, a primitive's name, signatures, a functor's parameter and summary, an overloading's operators | a compile, an analysis |
-| ABI | a value's and an exception's stamp and flags, a reference's stamps and flags, a functor's global, bodies to copy and their hashes, an overloading's targets, and by name the type a value has in the IRs, primitives, globals that are others, functions known by name, a datatype's table, a realisation, a layout a body fixed | a compile |
+| ABI | a value's and an exception's stamp and flags, a reference's stamps and flags, a functor's global, bodies to copy and their hashes, an overloading's targets, and by name the type a value has in the IRs, primitives, globals that are others, functions known by name and what a call of each does (`Effects.imported`, ir-and-optimization M4), a datatype's table, a realisation, a layout a body fixed | a compile |
 
 The static layer is written whole before the rest of the ABI layer, and
 nothing in it depends on the other: an own name is numbered as the static
@@ -284,8 +284,9 @@ is bound, each field is changed alone (`perturbVal`, `perturbTy`,
 in the layers the description marks the field in and no other, and the
 sameness say another where the description has it compare the field and the
 same where it leaves it out. Each fact a fingerprint reads of the tables by
-hand is changed alone too -- a value's primitive, its being known by name, the
-global it is, its primitive function -- which must move the full fingerprint
+hand is changed alone too -- a value's primitive, its being known by name,
+what a call of it does, the global it is, its primitive function -- which must
+move the full fingerprint
 and not the static one, and of a type name the unit declares its equality,
 its constructors and its realisation. `FILE` gets a line for each check, and
 the scenario `fp-oracle` of `make test-incremental` wants every check to hold
@@ -1167,14 +1168,18 @@ and starts in 3,850 instructions against 1,403
 programs use `--link=whole`, the roadmap's C: a unit's entry keeps its Core
 and its interface, not code; the link joins the units' Core
 (`CoreUnits.join`), keeps what `main` reaches (`CoreUnits.reach`) and
-compiles that whole, Shake and all, so a program's size and start-up are a
-whole program's and its bytes are a whole compile's of the same Core. What
+compiles that whole, the Core simplifier's passes of the level
+(`RhcSimplify.run`, from `-O1`), Shake and all, so a program's size and
+start-up are a whole program's and its bytes are a whole compile's of the
+same Core at every level. What
 the units save is the front end, a module's reading, checking and
 desugaring, which is most of a compile (hello whole is 142M VM
 instructions, hello's own unit's back end about 4.3M); the back end runs
 over what the program reaches at each link that changes it. The link memo
-is an entry keyed by the hash of the units' Core, which is all the back
-end reads, holding the program's bytecode. No change to Rune's Link
+is an entry keyed by the hash of the units' Core and the Core simplifier's
+options that the configuration does not hold (`--eta`,
+`--no-cheap-eagerness`, `--strictness`), which is all the link reads,
+holding the program's bytecode. No change to Rune's Link
 is needed for it, where a Shake over linked bytecode would be one.
 
 **A program of Haskell.** `rhc --units FILE.hs` (`src/rhc/driver.sml`),

@@ -468,7 +468,9 @@ debug> :next
   exp) values` would be, where the session names their types; anything else
   is an entry as at the prompt. Nothing stops while it runs.
 * **Pause.** With `:set pause on`, Ctrl-C stops the program where it is
-  rather than interrupting it; `:abort` then interrupts it there.
+  rather than interrupting it, and one while the REPL compiles a
+  declaration stops the program at the first line it runs from there;
+  `:abort` then interrupts it there.
 
 The engine has the same as requests (`debug/*`,
 [repl-protocol.md](repl-protocol.md), *The debugger*), which the Debug
