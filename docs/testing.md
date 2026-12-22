@@ -634,7 +634,10 @@ they inspect. `bin/runevm-native` is a thin entrypoint to the SML translation
 and cache policy in `tests/runner/nativevm.sml`. DWARF, binutils, gdb and lldb
 requirements are recorded separately. The debug information of the compiler's
 own native executables (`rune --native -o PROG`) is held by `native/exe/*`,
-in the same file. Stack, register, JIT and native stress
+in the same file. Those for Windows (`--native=x86_64-windows`) are
+`windows/exe/*` (`tests/runner/windowschecks.sml`, in the tier `test-windows`):
+`tests/aot` and `tests/perf` against the VM here, the headers, Windows' own
+walk of the stack (`tests/windows/unwind.c`) and the compiler compiling itself. Stack, register, JIT and native stress
 and sanitizer runs use the language suite's way model; select them with
 `--tier test-stress`, `test-register-asan`, `test-native-stress` or
 `test-native-asan`. The Basis stress selections use the SML matrix controller.

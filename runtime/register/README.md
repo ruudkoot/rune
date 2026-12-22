@@ -1305,6 +1305,65 @@ and gdb and lldb to stopping at a line, at a function's name and in the
 runtime's C with `main` below, gdb at each instruction of a function that
 moves the machine stack's pointer.
 
+**For Windows** (M20): `rune --native=x86_64-windows -o PROG.exe` makes the
+same of a program for Windows on x86-64, on Linux as on Windows, where it is
+what `--native` alone makes. The runtime it is linked with is in the
+directory `x86_64-windows` of `--runtime`'s (`build/x86_64-windows`; `make
+native-runtime-windows`, by mingw-w64).
+
+* **The code** differs in its calls into C alone (`NativeTarget.windows`):
+  the convention's registers for the arguments, `rsi`, `rdi` and `xmm6` to
+  `xmm15` not kept across a slow path's call, since C keeps them, and the
+  machine stack's pointer never moved: the enter stub's frame has the room
+  a callee is given and that of the registers kept (*Tier 2*, Windows). An
+  image (`P.nat`) says by its flag 2 which convention it follows, and
+  `runevm --native` refuses the other's. The VM's layout is one on both.
+* **The object** is COFF: `.text`; `.rdata`, `.rodata`'s bytes; `.bss` the
+  slots; `.jit` the JIT's region; and the unwind data below.
+* **`lib/link`'s `PeLink`** links it, as `ElfLink` does for Linux, from two
+  files. `librunevm.a` is `bin/runevm.exe`'s runtime with the main of a
+  program linked in, and what mingw-w64's compiler adds to a program: the
+  start file and the members of `libmingw32`, `libmingwex`, `libmsvcrt` and
+  `libgcc` that the runtime needs, without their debug information.
+  `native-link.txt` is the table of its imports, each function with its DLL
+  and the DLL's name for it, as mingw's linker bound them when the runtime
+  was built (`scripts/native-link-windows.sh`): a link reads no import
+  library and no linker script.
+* **The result** is a PE32+ console program that imports from Windows' own
+  DLLs alone. It may be loaded anywhere (`DYNAMIC_BASE`,
+  `HIGH_ENTROPY_VA`), no section is writable and executable, its import
+  slots are read-only once it is loaded, and it has no time or checksum, so
+  that the same program makes the same bytes. The JIT makes its region
+  executable as it does under `bin/runevm.exe`.
+* **Unwinding.** `.pdata` has one `RUNTIME_FUNCTION` for the code of all
+  the functions, and one for the JIT's region, both with the enter stub's
+  frame as their `UNWIND_INFO` (`.xdata`): eight registers pushed, 232
+  bytes, `xmm6` to `xmm15` from 64 bytes up. No prologue is described, for
+  the code is entered with the frame made. The two stubs that syncs and
+  reloads call have no entry, which is how Windows is told that a
+  function's caller is where `rsp` points. So Windows' unwinder, and a
+  debugger that uses it, walks from the runtime's C through the SML code it
+  was called from to `jit_run`, `main` and the start code; as on Linux it
+  shows the innermost SML function alone. An exception raised in C inside
+  such a call (an access violation, `RaiseException`) is dispatched by the
+  same walk: it finds no handler in SML code, whose entries name none, and
+  goes on to the C runtime's in the start code, which ends the process as
+  it ends `runevm.exe`'s. SML's own exceptions never take that way. It is
+  wrong at three places: within the enter and leave stubs; in the C that
+  the return barrier calls, with registers on the stack; and, if the
+  program is stopped at just that instruction, at a jump through a slot (`jmp
+  *slot`), which the unwinder takes for the end of a function that has
+  taken its frame down.
+* **DWARF** is in the executable's `.debug_*` sections, as gdb and lldb
+  read it in mingw's programs, and the symbols in COFF's table. There is no
+  CodeView (F9): Visual Studio sees the unwind data and no names.
+
+`tests/runner/windowschecks.sml` (`windows/exe`, in the tier
+`test-windows`) holds `tests/aot` and `tests/perf` made so to what the VM
+prints here, the headers to `llvm-readobj`, the walk to Windows' own
+(`tests/windows/unwind.c`), and the compiler made so to compiling itself to
+the bytes of `bin/rune.rbc`.
+
 ## The targets: what a machine must provide (M12)
 
 The emitters, the macro-assembler and the compiler are written over the
