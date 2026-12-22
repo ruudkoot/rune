@@ -605,7 +605,18 @@ static int liveness(Jit *j, const Scan *sc) {
    outweigh the calls it is live across, twice over for a word and six
    times for a raw one (HOME_CALL, HOME_CALL_RAW, in tenths of a use;
    measured: docs/plans/performance-64bit.md), a call in a loop counting
-   for eight as a use does.
+   for eight as a use does. What leaves the function from within a loop's
+   code counts once, being run once (run_leaves).
+
+   A real's home is worth its conversions, not its uses (real_gain): the
+   home holds the double and the slot the word, and only arithmetic makes
+   and reads the double, where a field taken or stored, an argument, a
+   result is the word. So a home saves a conversion where the double is
+   made or read, and costs one where the word is. A real only passed on,
+   from a tuple to a call, went through two in a home where in its slot it
+   is loaded and stored: nucleic, whose transforms of twelve reals
+   reworkers passes as twelve arguments, ran 14% fewer instructions with
+   those in their slots (ir-and-optimization M8).
 
    Two registers have one home where they are never live together: each
    register is given the first home that none of those it interferes with
@@ -618,6 +629,50 @@ static int liveness(Jit *j, const Scan *sc) {
    into C in the middle of an instruction, those live at its entry and
    the one it defines, are all different (masm.c, ms_reload). */
 enum { HOME_CALL = 20, HOME_CALL_RAW = 60 };
+/* the instructions x86-64 runs to put the double of a register in its slot
+   as a word, and to take it from there, where it is no box (masm.c,
+   encode_real, decode_real) */
+enum { REAL_TO_SLOT = 7, REAL_FROM_SLOT = 8 };
+/* What a home would save at the instruction at pc, for each register were it
+   a real's, less what it would cost, times times, added to gain: with one, a
+   double made or read is a move and a word made or wanted a conversion;
+   without, the double is the conversion and the word a load or a store. */
+static void real_gain(const Program *p, uint32_t pc, uint32_t n, int times, int64_t *gain) {
+    const uint8_t *code = p->code;
+    uint8_t op = code[pc];
+    uint64_t uses, def;
+    reg_uses_defs(p, pc, &uses, &def);
+    int32_t prim = op == ROP_PRIM ? read_i32(code + pc + 1) : -1;
+    int made = 2 - REAL_FROM_SLOT;   /* the word, which is in a machine's register already */
+    if (op == ROP_MOVE || op == ROP_CONST) { made = 1; uses = 0; }   /* converted neither way */
+    if (prim >= 0) {
+        if (jit_prim_double(prim, -1)) made = REAL_TO_SLOT - 1;
+        const uint8_t *L = code + pc + 1 + 4 * rop_nfixed[op];
+        for (int k = 0; k < prim_arity[prim]; k++) {
+            int32_t r = read_i32(L + 4 * k);
+            if (r >= 0 && (uint32_t)r < n) gain[r] += times * (jit_prim_double(prim, k) ? REAL_FROM_SLOT - 1 : -REAL_TO_SLOT);
+        }
+        uses = 0;
+    }
+    for (uint32_t r = 0; r < n; r++) {
+        if ((def >> r) & 1) gain[r] += times * made;
+        if ((uses >> r) & 1) gain[r] -= times * REAL_TO_SLOT;
+    }
+}
+/* Whether the instructions from pc on, to the next that jumps, end by
+   leaving the function -- a return, a tail call, a raise: they are run once,
+   whatever loop their place in the code is in. *past: the pc after them. */
+static int run_leaves(const uint8_t *code, uint32_t pc, uint32_t to, uint32_t *past) {
+    int flow = FLOW_NEXT;
+    while (pc < to && (flow == FLOW_NEXT || flow == FLOW_CALL)) {
+        flow = rop_flow[code[pc]];
+        uint32_t l = rop_length(code + pc);
+        if (flow == FLOW_SWITCH) l += 5 * (uint32_t)read_i32(code + pc + 5);
+        pc += l;
+    }
+    *past = pc;
+    return flow == FLOW_RETURN || flow == FLOW_TAILCALL || flow == FLOW_RAISE || flow == FLOW_HALT;
+}
 static int choose_homes(Jit *j) {
     const Program *p = &j->vm->prog;
     const Function *fn = &p->funcs[j->f];
@@ -629,9 +684,13 @@ static int choose_homes(Jit *j) {
     uint32_t *calls = calloc(n, sizeof *calls);   /* the calls each is live across, weighted as the uses are */
     Home *homes = calloc(n, sizeof *homes);
     uint64_t *meets = calloc(n, sizeof *meets);   /* the registers each interferes with */
+    int64_t *gain = calloc(n, sizeof *gain);   /* what a home would save of each, were it a real's */
     /* each loop: from its head to the last jump back to it */
     uint32_t *last = calloc(fn->nloops ? fn->nloops : 1, sizeof *last);
-    if (!weight || !calls || !homes || !meets || !last) { free(weight); free(calls); free(homes); free(meets); free(last); return 0; }
+    if (!weight || !calls || !homes || !meets || !gain || !last) {
+        free(weight); free(calls); free(homes); free(meets); free(gain); free(last);
+        return 0;
+    }
     for (uint32_t k = 0; k < fn->nloops; k++) last[k] = fn->loops[k];
     for (uint32_t q = j->from; q < j->to; ) {
         uint32_t l = rop_length(code + q);
@@ -641,16 +700,22 @@ static int choose_homes(Jit *j) {
         if (rop_flow[code[q]] == FLOW_SWITCH) l += 5 * (uint32_t)read_i32(code + q + 5);
         q += l;
     }
+    for (uint32_t r = 0; r < fn->arity && r < n; r++) gain[r] = -REAL_FROM_SLOT;   /* a parameter's, loaded at the entry */
+    int reals = memchr(fn->reps, REP_REAL, n) != NULL;
+    uint32_t past = j->from;
+    int leaves = 0;
     for (uint32_t pc = j->from; pc < j->to; ) {
         uint8_t op = code[pc];
         uint32_t l = rop_length(code + pc);
         int in_loop = 0;
-        for (uint32_t k = 0; k < fn->nloops; k++)
+        if (fn->nloops && pc >= past) leaves = run_leaves(code, pc, j->to, &past);
+        for (uint32_t k = 0; k < fn->nloops && !leaves; k++)
             if (pc >= fn->loops[k] && pc <= last[k]) in_loop = 1;
         uint64_t uses, def;
         reg_uses_defs(p, pc, &uses, &def);
         for (uint32_t r = 0; r < n; r++)
             if (((uses | def) >> r) & 1) weight[r] += in_loop ? 8 : 1;
+        if (reals) real_gain(p, pc, n, in_loop ? 8 : 1, gain);
         uint64_t in = j->live_in[pc - j->from];
         for (uint32_t r = 0; r < n; r++) {
             if ((in >> r) & 1) meets[r] |= in | def;
@@ -659,7 +724,10 @@ static int choose_homes(Jit *j) {
         if (rop_flow[op] == FLOW_CALL && pc + l < j->to) {
             uint64_t after = j->live_in[pc + l - j->from];   /* at the RESULT the call returns to */
             for (uint32_t r = 0; r < n; r++)
-                if ((after >> r) & 1) calls[r] += in_loop ? 8 : 1;
+                if ((after >> r) & 1) {   /* written back, and loaded again */
+                    calls[r] += in_loop ? 8 : 1;
+                    gain[r] -= (in_loop ? 8 : 1) * (REAL_TO_SLOT + REAL_FROM_SLOT);
+                }
         }
         if (rop_flow[op] == FLOW_SWITCH) l += 5 * (uint32_t)read_i32(code + pc + 5);
         pc += l;
@@ -679,7 +747,7 @@ static int choose_homes(Jit *j) {
                       || rep == REP_PTR || rep == REP_CON || rep == REP_ANY;   /* a word of any kind (M7) */
             int xmm = MS_REAL_HOMES && rep == REP_REAL;   /* a real is a word in its slot until masm.h gives it a home */
             if (!gpr && !xmm) { seen |= (uint64_t)1 << r; continue; }
-            if ((uint64_t)weight[r] * 10 <= (uint64_t)calls[r] * (raw || xmm ? HOME_CALL_RAW : HOME_CALL)) { seen |= (uint64_t)1 << r; continue; }
+            if (xmm ? gain[r] <= 0 : (uint64_t)weight[r] * 10 <= (uint64_t)calls[r] * (raw ? HOME_CALL_RAW : HOME_CALL)) { seen |= (uint64_t)1 << r; continue; }
             uint64_t w = (uint64_t)weight[r] * (raw ? 4 : 1);
             if (best == UINT32_MAX || w > best_weight) { best = r; best_weight = w; }
         }
@@ -719,7 +787,7 @@ static int choose_homes(Jit *j) {
                                      : rep == REP_CON0 ? T_CON0 : T_PTR);   /* T_PTR: any word, a pointer's too (masm.h) */
         }
     }
-    free(weight); free(calls); free(meets);
+    free(weight); free(calls); free(meets); free(gain);
     if (!given) { free(homes); return 0; }
     j->homes = homes;
     return 1;

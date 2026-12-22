@@ -462,6 +462,25 @@ static void mark_selector(Jit *j, int32_t d, int32_t x, int32_t y, int32_t z, As
     ms_set(M, d, T_UNIT, 0);
     as_label_free(&done);
 }
+/* Whether the code in line of primitive p, below, takes its argument k, a
+   real, as the double (two_real, ms_load_real), and, for k < 0, whether it
+   gives its result as one: what tier 2 asks before it gives a real a home
+   (compile.c, real_gain). Anything else wants the real's word: a primitive
+   called in C, or one that holds any value, a ref's or an array's. A
+   primitive of reals added below is added here. */
+int jit_prim_double(int32_t p, int k) {
+    switch (p) {
+    case PRIM_real_add: case PRIM_real_sub: case PRIM_real_mul: case PRIM_real_div: case PRIM_real_neg: case PRIM_real_sqrt:
+    case PRIM_real_abs: case PRIM_real_exp: case PRIM_real_ln: case PRIM_real_sin: case PRIM_real_cos: case PRIM_real_tan:
+    case PRIM_real_atan: case PRIM_real_sinh: case PRIM_real_cosh: case PRIM_real_tanh:
+    case PRIM_real_atan2: case PRIM_real_pow: return 1;
+    case PRIM_real_lt: case PRIM_real_le: case PRIM_real_gt: case PRIM_real_ge: case PRIM_real_eq:
+    case PRIM_real_trunc: case PRIM_real_floor: case PRIM_real_ceil: return k >= 0;
+    case PRIM_int_to_real: case PRIM_reals_sub: return k < 0;
+    case PRIM_reals_update: return k == 2;
+    default: return 0;
+    }
+}
 static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t n) {
     if (n == 0 || n > 3) return 0;
     int32_t x = read_i32(L), y = n > 1 ? read_i32(L + 4) : x, z = n > 2 ? read_i32(L + 8) : x;
