@@ -632,7 +632,9 @@ Native generator checks are individual `native/opt/*` and `native/code/*`
 cases (`tests/runner/nativechecks.sml`), with producer edges for the programs
 they inspect. `bin/runevm-native` is a thin entrypoint to the SML translation
 and cache policy in `tests/runner/nativevm.sml`. DWARF, binutils, gdb and lldb
-requirements are recorded separately. Stack, register, JIT and native stress
+requirements are recorded separately. The debug information of the compiler's
+own native executables (`rune --native -o PROG`) is held by `native/exe/*`,
+in the same file. Stack, register, JIT and native stress
 and sanitizer runs use the language suite's way model; select them with
 `--tier test-stress`, `test-register-asan`, `test-native-stress` or
 `test-native-asan`. The Basis stress selections use the SML matrix controller.

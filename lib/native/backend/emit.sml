@@ -6,7 +6,10 @@
    reloads through two stubs every function shares. A jump to the next
    item's label is left out only where it is the last instruction an item
    emits. Then the image: the functions, the stubs, the helpers' slots and
-   the real constants' slots, the references between them patched. *)
+   the real constants' slots, the references between them patched. Beside
+   the code, for an executable's debug information (NativeObject, M17):
+   where the source's position changes and where the machine stack's
+   pointer moves, both told by the labels put there as the code is made. *)
 structure NativeEmit =
 struct
   structure X = X64
@@ -21,8 +24,12 @@ struct
      the item's call; at a sync, before the item; at the entry's (Entry),
      the parameters that the frame's grow keeps in their slots *)
   datatype told = Landing | Sync | Entry
+  (* rows: from where in the code it is of which position, by offset;
+     depths: from where the code has how many bytes on the machine stack
+     below what it was entered with (none at its start) *)
   type fnOut = {fid : int, code : Word8Vector.vector, fixups : B.fixup list, regEntry : int, frame : int, need : int,
-                lands : NativeImage.landing list, told : (int * told * IntInf.int) list}
+                lands : NativeImage.landing list, told : (int * told * IntInf.int) list,
+                rows : (int * Low.pos option) list, depths : (int * int) list}
 
   (* the stubs every function's syncs and reloads call (eax the function
      and the top's slot, fid << 12 | sp; r11 the live mask; the pc written
@@ -95,19 +102,57 @@ struct
                     SOME p => p
                   | NONE => (beyond := !beyond + 1; !beyond)
         in taken := IntMap.insert (!taken, p, ()); p end
+      (* the line table's rows: a label where the position is another than
+         the row's before, the last first *)
+      val rows : (int * Low.pos option) list ref = ref []
+      fun samePlace (NONE : Low.pos option, NONE : Low.pos option) = true
+        | samePlace (SOME ({start = a, file = f, ...}, _), SOME ({start = b, file = g, ...}, _)) = a = b andalso f = g
+        | samePlace _ = false
+      fun position p =
+        case !rows of
+          (_, q) :: _ => if samePlace (p, q) then () else rows := (B.here b, p) :: !rows
+        | [] => rows := [(B.here b, p)]
+      (* The bytes the code has on the machine stack: what is pushed or
+         taken off by the instructions emitted, told at a label a jump goes
+         to by the jump, and nothing known (and nothing told) between a jump
+         and the next label, where no code runs. Where the code leaves the
+         function there is none: what it left would stay there. depths: a
+         label where it changes, the last first. *)
+      val depth = ref 0
+      val dead = ref false
+      val depthAt : int IntMap.map ref = ref IntMap.empty
+      val depths : (int * int) list ref = ref []
+      fun setDepth d = if d = !depth then () else (depth := d; depths := (B.here b, d) :: !depths)
+      fun jumped l = if !depth = 0 orelse !dead then () else depthAt := IntMap.insert (!depthAt, l, !depth)
+      (* at a label just bound *)
+      fun reached l =
+        case IntMap.find (!depthAt, l) of
+          SOME d => (dead := false; setDepth d)
+        | NONE => if !dead then (dead := false; setDepth 0) else ()
       (* a jump not yet emitted: left out where the next item is its label *)
       val pending : int option ref = ref NONE
       fun flush () = case !pending of
                        SOME l => (pending := NONE; B.jump (b, NONE, X.Lab {label = l, add = 0}))
                      | NONE => ()
+      (* an instruction; what it pushes or takes off told after it *)
+      fun moved k = if !dead then () else setDepth (!depth + k)
       fun ins (X.Mov (X.Q, X.I (X.Int k), X.R d)) =
             (flush ();
              if IntInf.>= (k, 0) andalso IntInf.<= (k, 2147483647) then B.emit (b, X.Mov (X.L, X.I (X.Int k), X.R d))
              else B.emit (b, X.Mov (X.Q, X.I (X.Int k), X.R d)))
+        | ins (i as X.Alu (oper, _, X.I (X.Int k), X.R 4 (* rsp *))) =
+            (flush (); B.emit (b, i);
+             case oper of X.SUB => moved (IntInf.toInt k) | X.ADD => moved (~ (IntInf.toInt k)) | _ => unsup "the stack's pointer changed otherwise")
+        | ins (i as X.Push _) = (flush (); B.emit (b, i); moved 8)
+        | ins (i as X.Pop _) = (flush (); B.emit (b, i); moved ~8)
+        | ins (i as X.Jmp _) =
+            (flush (); B.emit (b, i);
+             if !dead orelse !depth = 0 then dead := true
+             else raise Error.Bug ("native: function " ^ Int.toString fid ^ " leaves " ^ Int.toString (!depth) ^ " bytes on the machine stack"))
         | ins i = (flush (); B.emit (b, i))
-      fun jcc (c, l) = (flush (); B.jump (b, SOME c, X.Lab {label = l, add = 0}))
-      fun jmp l = (flush (); pending := SOME l)
-      fun bind l = (flush (); if l = ~2 then regEntry := SOME (B.here b) else B.bind (b, l))
+      fun jcc (c, l) = (flush (); jumped l; B.jump (b, SOME c, X.Lab {label = l, add = 0}))
+      fun jmp l = (flush (); jumped l; dead := true; pending := SOME l)
+      fun bind l = (flush (); if l = ~2 then regEntry := SOME (B.here b) else (B.bind (b, l); reached l))
       fun lab () = B.newLabel b
       fun seq () = (flush (); b)
       fun helperOp name = (note (helpers, name); T.rip ("H" ^ name))
@@ -138,7 +183,8 @@ struct
         in take (); active := List.filter (fn v => Array.sub (stop, v) >= 2 * i) (!active) end
       (* what item i (the selection's item orig) emits, a refusal saying which *)
       fun at (i, orig, th) =
-        th () handle Unsupported s => raise Unsupported (s ^ ", in item " ^ Int.toString i ^ " (selected as " ^ Int.toString orig ^ ")")
+        (position (if orig >= 0 andalso orig < Vector.length positions then Vector.sub (positions, orig) else NONE); th ())
+        handle Unsupported s => raise Unsupported (s ^ ", in item " ^ Int.toString i ^ " (selected as " ^ Int.toString orig ^ ")")
       fun envFor (i, orig, usub, dsub, defs, temps, none) =
         let
           (* the slow paths run after the last item: what is live across them is
@@ -190,14 +236,15 @@ struct
           fun landing l =
             (flush ();
              B.align (b, 2, B.Nops); B.emit (b, X.Nop);
-             B.bind (b, l);
+             B.bind (b, l); dead := false; setDepth 0;
              let val mask = maskAt (orig, true)
              in lands := (l, landPc orig, mask) :: !lands; told := (i, Landing, mask) :: !told end)
           fun slow th = let val l = B.newLabel b in slows := (l, fn () => at (i, orig, th)) :: !slows; l end
           fun shared (key, th) =
             case List.find (fn (k, _) => k = key) (!shares) of
               SOME (_, l) => l
-            | NONE => let val l = B.newLabel b in shares := (key, l) :: !shares; slows := (l, th) :: !slows; l end
+            | NONE => let val l = B.newLabel b
+                      in shares := (key, l) :: !shares; slows := (l, fn () => (position NONE; th ())) :: !slows; l end
           fun sync nargs =
             let val mask = IntInf.- (IntInf.<< (1, Word.fromInt (Int.min (nargs, 64))), 1)
             in told := (i, Entry, mask) :: !told; syncCode (frame, mask, pcAt orig) end
@@ -221,7 +268,7 @@ struct
       fun drain () =
         case !slows of
           [] => ()
-        | ss => (slows := []; List.app (fn (l, th) => (B.bind (b, l); th (); flush ())) (List.rev ss); drain ())
+        | ss => (slows := []; List.app (fn (l, th) => (dead := true; B.bind (b, l); reached l; th (); flush ())) (List.rev ss); drain ())
       val () = drain ()
       val {code, fixups, labelOffset, ...} = B.finish (b, fn _ => true)
       val () = List.app (fn {referent = X.ToLabel _, ...} => unsup "a jump to a label never bound" | _ => ()) fixups
@@ -231,16 +278,22 @@ struct
                                            in if off mod 2 = 1 then {offset = off, pc = pc, mask = mask}
                                               else unsup "a landing at an even offset"
                                            end) (!lands))
+      (* by offset, the last of those at one place alone: the others are of
+         no code *)
+      fun placed xs =
+        List.foldl (fn ((l, x), acc) => let val at = offsetOf l
+                                        in case acc of (at', _) :: _ => if at' = at then acc else (at, x) :: acc | [] => [(at, x)] end) [] xs
     in
       {fid = fid, code = code, fixups = fixups, regEntry = case !regEntry of SOME l => offsetOf l | NONE => 0,
-       frame = frame, need = need, lands = landings, told = List.rev (!told)}
+       frame = frame, need = need, lands = landings, told = List.rev (!told), rows = placed (!rows), depths = placed (!depths)}
     end
 
   (* the image's code: each function at a multiple of 16, the stubs, the
      helpers' slots and the reals', the references patched; and where the
      slots begin and each reference to one (its offset and the slot's, its
      addend added), which an executable's object relocates, its slots
-     being apart from its code (NativeObject) *)
+     being apart from its code (NativeObject), and where each stub is and
+     its size *)
   fun layout (outs : fnOut list) =
     let
       fun align16 k = (k + 15) div 16 * 16
@@ -298,7 +351,7 @@ struct
                  placed
       val () = List.app (fn (_, a, c) => put (a, c)) stubAt
     in
-      {code = Word8Array.vector out, placed = placed,
+      {code = Word8Array.vector out, placed = placed, stubs = List.map (fn (name, a, c) => (name, a, Word8Vector.length c)) (List.rev stubAt),
        helpers = List.map (fn (h, a) => (a, h)) helperAt, reals = List.map (fn (r, a) => (a, r)) realAt,
        slotBase = slotBase, slotRefs = List.rev (!slotRefs)}
     end

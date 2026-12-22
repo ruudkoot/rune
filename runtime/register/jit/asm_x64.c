@@ -166,6 +166,9 @@ void as_fmov_fr(Asm *a, int f, int r) { x64_movq_xr(a, f, r); }
 /* the Windows convention has C keep xmm6 to xmm15, which the homes use:
    saved by the enter stub below its pushes (160 bytes) */
 #define WIN_XMM_SAVE 160
+/* (the frame it leaves on Linux, 64 bytes from C's to rsp, is told
+   to debuggers for the code a native executable runs in it: lib/native,
+   native_object.sml, whose .eh_frame a change here changes too) */
 void as_stub_enter(Asm *a, int win) {
     x64_push_r(a, RBP); x64_push_r(a, RBX); x64_push_r(a, R12);
     x64_push_r(a, R13); x64_push_r(a, R14); x64_push_r(a, R15);

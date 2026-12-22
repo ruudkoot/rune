@@ -33,8 +33,8 @@ struct
       | SOME o' =>
           let
             val (exe, {objects, members, sharedObjects, relocations, pltEntries, gotSlots, copies, dynamicRelocations,
-                       outputBytes, textBytes, relocationTypes}) =
-              ElfLink.link {inputs = ins, libDirs = dirs, interp = interp, entry = entry, read = readFile,
+                       outputBytes, textBytes, relocationTypes, ...}) =
+              ElfLink.link {inputs = ins, libDirs = dirs, interp = interp, entry = entry, debug = true, read = readFile,
                             exists = exists}
               handle ElfLink.Error msg => fail msg
             val f = BinIO.openOut o'

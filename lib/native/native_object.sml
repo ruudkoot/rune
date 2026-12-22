@@ -1,9 +1,11 @@
 (* A native executable's object (NATIVE_OBJECT), written by
-   BinfmtElf.encodeRelocatable; its description of the program is
-   runtime/vm.h's LinkedProgram, word for word. *)
+   BinfmtElf.encodeRelocatable, its debug sections by BinfmtDwarf; its
+   description of the program is runtime/vm.h's LinkedProgram, word for
+   word. *)
 structure NativeObject :> NATIVE_OBJECT =
 struct
   structure E = BinfmtElf
+  structure D = BinfmtDwarf
 
   val symbol = "rune_program"
 
@@ -16,10 +18,47 @@ struct
   val page = 4096
   fun align16 k = (k + 15) div 16 * 16
 
+  val R_X86_64_64 = 1
   val R_X86_64_PC32 = 2
+  val R_X86_64_32 = 10
   val R_X86_64_PC64 = 24
 
-  fun object {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector} =
+  datatype stack = Entered of (int * int) list | Called
+  type piece = {symbol : string, name : string, start : int, entry : int, size : int, stack : stack}
+  type source = {unit : string, directory : string, files : string list,
+                 lines : {at : int, file : int, line : int, column : int} list}
+
+  (* How a debugger finds the caller (DWARF's register numbers: rbx 3, rbp
+     6, rsp 7, r12 to r15 their own, the return address 16). The code of a
+     function runs in the frame of the stub that C entered it by
+     (runtime/register/jit/asm_x64.c, as_stub_enter: rbp, rbx, r12, r13,
+     r14 and r15 pushed below the return address, and eight bytes more), as
+     runeopt's does (src/opt/x64.sml, cfiFrame), so that the frame of its C
+     caller begins 64 bytes above rsp; the frames of the SML functions are
+     the VM's, in its value stack, and not told of here (docs/native.md,
+     Debug information). A stub the code calls has the call's return
+     address on the stack, and its caller is the function. The JIT's
+     region holds code of the same kind, tier 2's and the runtime's stubs,
+     and has one entry that says so of all of it, though it is not so
+     within the stubs that enter and leave it and where the return
+     barrier's has registers on the stack (runtime/register/jit/compile.c,
+     jit_region_init), whose places the runtime alone knows. *)
+  val entryFrame = 64
+  val rules =
+    [[D.CfaDefCfa (7, entryFrame), D.CfaOffset (16, ~8), D.CfaOffset (6, ~16), D.CfaOffset (3, ~24), D.CfaOffset (12, ~32),
+      D.CfaOffset (13, ~40), D.CfaOffset (14, ~48), D.CfaOffset (15, ~56)],
+     [D.CfaDefCfa (7, 8), D.CfaOffset (16, ~8)]]
+  fun frameOf ({start, size, stack, ...} : piece) =
+    case stack of
+      Called => {rule = 1, start = start, size = size, ops = []}
+    | Entered depths =>
+        {rule = 0, start = start, size = size,
+         ops = List.rev (#2 (List.foldl (fn ((at, depth), (from, ops)) =>
+                                           (at, D.CfaDefCfaOffset (entryFrame + depth) :: D.CfaAdvanceLoc (at - from) :: ops))
+                                        (0, []) depths))}
+
+  fun object {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector,
+              pieces : piece list, source : source option} =
     let
       val code = #code image
       val ncode = Word8Vector.length code
@@ -29,6 +68,9 @@ struct
                               field's distance to the instruction's end off *)
                            if site < 0 orelse site + 4 > slotBase orelse slot < slotBase - 16 orelse slot > ncode
                            then raise Fail "native object: a slot's reference outside the code" else ()) slotRefs
+      val () = List.app (fn {start, entry, size, ...} : piece =>
+                           if start < 0 orelse entry < 0 orelse size < entry orelse start + size > slotBase
+                           then raise Fail "native object: a function outside the code" else ()) pieces
       (* the table: the image's file without its code, which the executable
          holds in .text and .bss; its header still says the code's size *)
       val file = NativeImage.encode image
@@ -53,6 +95,44 @@ struct
       val rodataIx = 1
       val bssIx = 2
       val regionIx = 3
+      val framesIx = 4
+      val regionFramesIx = 5
+      val linesIx = 6
+      val abbrevIx = 7
+      val infoIx = 8
+      (* the places a debug section leaves to the linker: an address of the
+         code -- the section given -- by the relocation given, or an offset
+         of 32 bits *)
+      fun placed (codeIx, addressType, places) =
+        List.map (fn (at, p) =>
+                    case p of
+                      D.InCode k => {offset = IntInf.fromInt at, rawType = addressType, target = E.ToSection codeIx, addend = IntInf.fromInt k}
+                    | D.InLines => {offset = IntInf.fromInt at, rawType = R_X86_64_32, target = E.ToSection linesIx, addend = zero}
+                    | D.InAbbrevs => {offset = IntInf.fromInt at, rawType = R_X86_64_32, target = E.ToSection abbrevIx, addend = zero})
+                 places
+      val frames = D.objectFramesX64 {rules = rules, functions = List.map frameOf pieces}
+      val regionFrames = D.objectFramesX64 {rules = rules, functions = [{rule = 0, start = 0, size = regionSize, ops = []}]}
+      val order = Binary.LittleEndian
+      val (debugSections, debugRelocations) =
+        case source of
+          NONE => ([], [])
+        | SOME {unit, directory, files, lines} =>
+            let
+              val ls = D.objectLines {order = order, addressSize = 8, directories = [], files = List.map (fn f => (f, 0)) files,
+                                      rows = lines, size = slotBase}
+              val {debugInfo, debugAbbrev} =
+                D.objectUnit {order = order, addressSize = 8, producer = "Rune", name = unit, compDir = directory, size = slotBase,
+                              functions = List.map (fn {name, start, entry, size, ...} : piece => {name = name, start = start + entry, size = size - entry})
+                                                   pieces}
+              fun debugSection (name, bytes) = section (name, E.shtProgbits, zero, 1, E.Bytes bytes)
+            in
+              ([debugSection (".debug_line", #bytes ls), debugSection (".debug_abbrev", debugAbbrev),
+                debugSection (".debug_info", #bytes debugInfo)],
+               [(linesIx, placed (textIx, R_X86_64_64, #places ls)), (infoIx, placed (textIx, R_X86_64_64, #places debugInfo))])
+            end
+      fun symbolOf (name, bind, symType, place, value, size) : E.rel_symbol =
+        {name = name, bind = bind, symType = symType, visibility = E.StvDefault, place = place, value = IntInf.fromInt value,
+         size = IntInf.fromInt size}
     in
       E.encodeRelocatable
         {target = BinfmtArch.linuxX86_64,
@@ -61,15 +141,22 @@ struct
                      section (".bss", E.shtNobits, IntInf.orb (E.shfAlloc, E.shfWrite), 8,
                               E.NoBits (IntInf.fromInt (ncode - slotBase))),
                      section (".bss.rune.jit", E.shtNobits, IntInf.orb (E.shfAlloc, E.shfWrite), page,
-                              E.NoBits (IntInf.fromInt regionSize))],
-         symbols = [{name = symbol, bind = E.StbGlobal, symType = E.SttObject, visibility = E.StvDefault,
-                     place = E.InSection rodataIx, value = zero, size = IntInf.fromInt descSize}],
+                              E.NoBits (IntInf.fromInt regionSize)),
+                     section (".eh_frame", E.shtX86_64Unwind, E.shfAlloc, 8, E.Bytes (#bytes frames)),
+                     section (".eh_frame", E.shtX86_64Unwind, E.shfAlloc, 8, E.Bytes (#bytes regionFrames))] @ debugSections,
+         symbols = symbolOf (symbol, E.StbGlobal, E.SttObject, E.InSection rodataIx, 0, descSize)
+                   (* the file the local symbols after it are of, then theirs *)
+                   :: symbolOf (case source of SOME {unit, ...} => unit | NONE => "rune", E.StbLocal, E.SttFile, E.Absolute, 0, 0)
+                   :: List.map (fn {symbol, start, size, ...} : piece =>
+                                  symbolOf (symbol, E.StbLocal, E.SttFunc, E.InSection textIx, start, size)) pieces,
          relocations =
            [(textIx, List.map (fn (site, slot) => {offset = IntInf.fromInt site, rawType = R_X86_64_PC32,
                                                    target = E.ToSection bssIx, addend = IntInf.fromInt (slot - slotBase)})
                               slotRefs),
             (rodataIx, [{offset = IntInf.fromInt 16, rawType = R_X86_64_PC64, target = E.ToSection textIx, addend = zero},
                         {offset = IntInf.fromInt 24, rawType = R_X86_64_PC64, target = E.ToSection bssIx, addend = zero},
-                        {offset = IntInf.fromInt 32, rawType = R_X86_64_PC64, target = E.ToSection regionIx, addend = zero}])]}
+                        {offset = IntInf.fromInt 32, rawType = R_X86_64_PC64, target = E.ToSection regionIx, addend = zero}]),
+            (framesIx, placed (textIx, R_X86_64_PC32, #places frames)),
+            (regionFramesIx, placed (regionIx, R_X86_64_PC32, #places regionFrames))] @ debugRelocations}
     end
 end

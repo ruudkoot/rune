@@ -1,8 +1,9 @@
 (* Pure Standard ML '97 object file formats: ELF32/64, PE32/PE32+/COFF,
-   Mach-O 32/64 & Fat, and GNU/BSD/COFF ar archives, read and written
+   Mach-O 32/64 & Fat, and GNU/BSD/COFF ar archives, and DWARF's line
+   tables, compilation units and call frame information, read and written
    (docs/plans/lib/binfmt.md). The part the compiler links: it builds with
    MLton and Poly/ML and assumes no more than a 31-bit int
-   (docs/plans/performance/ir-and-optimization.md, M12, R40-R42). DWARF,
+   (docs/plans/performance/ir-and-optimization.md, M12 and M17, R40-R42).
    WebAssembly, compressed sections, BinfmtObj and its pretty dumps are
    lib/binfmt/obj's, Rune-only (D4). *)
 requires binary unicode digest end
@@ -12,7 +13,8 @@ exports (signature BINFMT_ERROR, structure BinfmtError,
          signature BINFMT_ELF, structure BinfmtElf,
          signature BINFMT_PE, structure BinfmtPe,
          signature BINFMT_MACHO, structure BinfmtMacho,
-         signature BINFMT_AR, structure BinfmtAr)
+         signature BINFMT_AR, structure BinfmtAr,
+         signature BINFMT_DWARF, structure BinfmtDwarf)
 annotate "demand" in
   binfmt_error_sig.sml
   binfmt_error.sml
@@ -28,4 +30,6 @@ annotate "demand" in
   binfmt_macho.sml
   binfmt_ar_sig.sml
   binfmt_ar.sml
+  binfmt_dwarf_sig.sml
+  binfmt_dwarf.sml
 end

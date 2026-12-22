@@ -1408,6 +1408,14 @@ the environment variable `RUNEVM_OPTIONS` and `CommandLine.name ()` from
 `RUNEVM_NAME` (else the command's name), as for a program of `runeopt`, and
 both are taken out of the environment the program sees.
 
+Such an executable carries its symbols, its line table as DWARF and call
+frame information (`runtime/register/README.md`, *What a debugger, a
+profiler and an unwinder read*): gdb and lldb stop at a line of an SML
+source (`break queens.sml:5`) or at a function by its name, name the SML
+function that runs and show the runtime's C below it; `perf` names SML
+functions, `List.go#13`, as `addr2line` and `nm` do. A backtrace shows
+the innermost SML function alone, whose callers are in the VM's value stack.
+
 ## Owned pseudo-terminals
 
 Pty (signature PTY, lib/basis/pty_sig.sml) starts a child on a fresh terminal

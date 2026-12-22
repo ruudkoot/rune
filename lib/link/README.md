@@ -13,9 +13,11 @@ members for the strong symbols still undefined, binds what is left to the
 shared objects named (following GNU ld scripts and symbol versions), and lays
 out four segments (R, RX, R, RW) at 0x400000 with `.interp`, `.dynamic`,
 `.hash`, `.dynsym`, versions, a GOT bound at load and PLT stubs, `COPY`
-relocations and local-exec TLS. It is pure: the caller reads the inputs and
-writes the file. It links glibc's C runtime, `build/librune.a` and the
+relocations and local-exec TLS. After the segments come the inputs' symbols
+(`.symtab`) and, where asked, their debug sections, joined by name and
+relocated (M17); the inputs' `.eh_frame` are joined without a gap or an end
+between them. It is pure: the caller reads the inputs and writes the file. It links glibc's C runtime, `build/librune.a` and the
 objects `lib/gas` makes from runeopt's assembly into programs that run.
 
-It does not make PIE, RELRO, CET notes, `.eh_frame_hdr` or a symbol table,
-merge `SHF_MERGE` sections, relax GOT loads or link statically.
+It does not make PIE, RELRO, CET notes or `.eh_frame_hdr`, merge `SHF_MERGE`
+sections, relax GOT loads or link statically.

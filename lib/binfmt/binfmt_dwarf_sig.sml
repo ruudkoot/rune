@@ -132,4 +132,61 @@ sig
     sectionVaddr : IntInf.int,
     fdes : {pcBegin : IntInf.int, pcRange : IntInf.int, ops : cfi_op list} list
   } -> Word8Vector.vector
+
+  (* ---- Sections of a Relocatable Object ---- *)
+
+  (* What a field of an object's debug section names, which a linker puts there.
+
+     A place in the code's section, by its offset in it; the start of the
+     object's `.debug_line`; or of its `.debug_abbrev`. *)
+  datatype place = InCode of int | InLines | InAbbrevs
+
+  (* A section of a relocatable object: its bytes, and the fields that name a place, by their offsets, which hold zeros. *)
+  type object_section = {bytes : Word8Vector.vector, places : (int * place) list}
+
+  (* `objectLines {order, addressSize, directories, files, rows, size}` is the DWARF v4 `.debug_line` of an object's code of `size` bytes, one sequence.
+
+     Each row holds from the offset `at` in the code to the next row's, so
+     the rows go by `at`; `file` counts from 1 in `files`, whose elements
+     are as `encodeLineProgramV4`'s, and a line of 0 says that the code is
+     of no line. Its one place is an address, of `addressSize` bytes.
+
+     Raises `BinfmtError.Error` where the rows are not by `at` or pass `size`. *)
+  val objectLines : {
+    order : Binary.order,
+    addressSize : int,
+    directories : string list,
+    files : (string * int) list,
+    rows : {at : int, file : int, line : int, column : int} list,
+    size : int
+  } -> object_section
+
+  (* `objectUnit {order, addressSize, producer, name, compDir, size, functions}` is the DWARF v4 compilation unit of an object's code of `size` bytes, with a `DW_TAG_subprogram` for each function, and its abbreviations.
+
+     A function's `start` is its offset in the code. The places are the
+     addresses, of `addressSize` bytes, and the offsets of the
+     abbreviations and of the line program, of 4. *)
+  val objectUnit : {
+    order : Binary.order,
+    addressSize : int,
+    producer : string,
+    name : string,
+    compDir : string,
+    size : int,
+    functions : {name : string, start : int, size : int} list
+  } -> {debugInfo : object_section, debugAbbrev : Word8Vector.vector}
+
+  (* `objectFramesX64 {rules, functions}` is the x86-64 `.eh_frame` of an object's code, without the zeros that end the section, which a linker puts after every object's.
+
+     It has a CIE for each element of `rules`, its instructions that element,
+     and an FDE for each function, of the CIE that `rule` counts to from 0,
+     its own instructions `ops`. The places are the functions' starts, each
+     in 32 bits the distance from its own field. Every record is a multiple
+     of 8 bytes.
+
+     Raises `BinfmtError.Error` where a `rule` is of no CIE. *)
+  val objectFramesX64 : {
+    rules : cfi_op list list,
+    functions : {rule : int, start : int, size : int, ops : cfi_op list} list
+  } -> object_section
 end

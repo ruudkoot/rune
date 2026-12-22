@@ -73,6 +73,7 @@ struct
        cap = 0, cpus = 1, memory = 4000, pools = ["lang", "matrix"], exclusive = false, after = [], judge = failLines}) end
   fun command ["native-extra-disassembly"] = SOME extras
     | command ["native-launcher-faults"] = SOME NativeFaults.one
+    | command ["native-exe-faults"] = SOME (NativeChecks.protect "exe-faults" NativeFaults.exe)
     | command ["native-prepare-asan"] = SOME (NativeChecks.protect "prepare-asan" (fn () => prepareAsan false))
     | command ["native-prepare-native-asan"] = SOME (NativeChecks.protect "prepare-native-asan" (fn () => prepareAsan true))
     | command ["native-basis-stress", "stack"] = SOME (NativeChecks.protect "basis-stress" (fn () => stressBasis false))
@@ -102,6 +103,33 @@ struct
                         job ("example-nqueens", [command ^ "-example"], [])]
       @ List.map (fn name => job (name, [command, "tests/out/" ^ name ^ ".rbc"],
                                       ["compile/stack/" ^ name])) Lang.langPrograms) end
+  (* the debug information of the compiler's own native executables (rune
+     --native -o PROG; NativeChecks.exeDebug and exeDebugger), whose runs
+     are the oracle exe's (tests/runner/oracles.sml) *)
+  val exeMade = ["bin/rune-native-check", "bin/rune", "bin/runevm", "build/librunevm.a", "build/native-link.txt"]
+  fun exeJob (name, args, memory) =
+    (Test.requires ["native-host"] o Test.needs exeMade) (Test.it name {program = "/bin/sh",
+      args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-native-check " ^ String.concatWith " " (List.map quote args)],
+      env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 1800,
+      cap = 0, cpus = 1, memory = memory, pools = [], exclusive = false, after = [],
+      judge = failLines}) : Run.command Test.tree
+  fun exeDebug (name, src, memory) = Test.requires ["readelf", "nm", "addr2line", "llvm-dwarfdump"]
+                                                   (exeJob (name, ["native-exe-debug", src], memory))
+  val exe =
+    let
+      fun named prefix src = (prefix ^ OS.Path.base (OS.Path.file src), src, 1000)
+    in
+      Test.describe "exe"
+        [Test.tag "check" (Test.describe "debug"
+           (List.map (exeDebug o named "example.") ["examples/hello.sml", "examples/nqueens.sml", "tests/opt/prims.sml"]
+            @ List.map (exeDebug o named "aot.") (glob ("tests/aot", ".sml")))),
+         (Test.tag "campaign-only" o Test.tag "nightly") (Test.describe "debug"
+           (exeDebug ("@compiler", "rune.build", 3000) :: List.map (exeDebug o named "lang.") (glob ("tests/lang", ".sml")))),
+         Test.tag "check" (Test.describe "debuggers"
+           (List.map (fn name => Test.requires [name] (exeJob (name, ["native-exe-debugger", name], 1000))) ["gdb", "lldb"])),
+         (Test.tag "check" o Test.requires ["native-host", "readelf", "nm", "addr2line", "llvm-dwarfdump", "gdb"] o Test.needs exeMade)
+           (LibHosts.job ("faults", ["native-exe-faults"], [], 1000))]
+    end
   val capabilities =
     [{name = "native-host", probe = "test \"$(uname -s) $(uname -m)\" = 'Linux x86_64'",
       hint = "runeopt makes programs for Linux on x86-64"},
@@ -128,6 +156,7 @@ struct
           Test.describe "debuggers" (List.map (fn name => Test.requires [name]
             (job (name, ["native-debugger", name], []))) ["gdb", "lldb"]),
           Test.tag "check-templates" (job ("templates", ["native-templates"], []))]),
+     tagged ["test-register", "test-register-native", "component:native", "component:compiler"] exe,
      tagged ("check" :: "quick" :: components)
        (Test.describe "launcher" [Test.requires ["native-host", "readelf", "nm"]
          (LibHosts.job ("faults", ["native-launcher-faults"], ["compile/stack/dec.val_simple"], 200))]),

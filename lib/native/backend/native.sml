@@ -263,8 +263,69 @@ struct
 
   (* what the stage makes: the image, and where its slots begin and each
      reference to one, which an executable's object relocates
-     (NativeObject) *)
-  type native = {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list}
+     (NativeObject), its functions and stubs with their names, and the
+     lines of its code, worked out where they are asked for *)
+  type native = {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list,
+                 pieces : NativeObject.piece list, source : unit -> NativeObject.source}
+
+  (* The functions' names for the tools that read symbols, as runeopt's
+     (X64.symbol): the name with no white space, which those tools end a
+     symbol at (a functor's function is named "functor F"), and the
+     function's index, since names repeat; for a debugger the name alone. *)
+  fun plainName name = String.translate (fn c => if Char.isSpace c then "_" else String.str c) name
+  fun piecesOf (code : Code.program, placed : (int * NativeEmit.fnOut) list, stubs) : NativeObject.piece list =
+    let
+      val names = List.foldl (fn (f : Code.func, m) => IntMap.insert (m, #id f, plainName (#name f))) IntMap.empty (#funcs code)
+      fun stub name = "rune_native_" ^ String.extract (name, 1, NONE)   (* Ssync, Sreload *)
+    in
+      List.map (fn (start, {fid, code = c, regEntry, depths, ...} : NativeEmit.fnOut) =>
+                  let val name = case IntMap.find (names, fid) of SOME n => n | NONE => "?"
+                  in {symbol = name ^ "#" ^ Int.toString fid, name = name, start = start, entry = regEntry, size = Word8Vector.length c,
+                      stack = NativeObject.Entered depths} end) placed
+      @ List.map (fn (name, start, size) => {symbol = stub name, name = stub name, start = start, entry = 0, size = size,
+                                             stack = NativeObject.Called}) stubs
+    end
+
+  (* the lines of the code, from its functions' rows (NativeEmit): the file,
+     line and column its position starts at, an inlined function's in its
+     own source, and line 0 for code of no position, and for what a
+     function does before the place every call of it passes
+     (NativeObject.piece), where its first line begins; the files as the
+     compiler was given them, relative to the directory it runs in, and the
+     unit named after the last of them that is no library's: the program's
+     files run in their order in its top level, function 0 *)
+  fun sourceOf (placed : (int * NativeEmit.fnOut) list, stubs : (string * int * int) list) () : NativeObject.source =
+    let
+      val files : string list ref = ref []
+      val index = ref StringMap.empty
+      fun fileOf name =
+        case StringMap.find (!index, name) of
+          SOME k => k
+        | NONE => (files := name :: !files; index := StringMap.insert (!index, name, List.length (!files)); List.length (!files))
+      fun place (NONE : L.pos option) = (1, 0, 0)
+        | place (SOME (sp, _)) =
+            case Source.lineColOf sp of
+              SOME (name, line, col) => (fileOf name, line, col)
+            | NONE => (1, 0, 0)
+      (* the last first; a place that is the row's before left out *)
+      fun row (at, p, acc) =
+        case acc of
+          {file, line, column, ...} :: _ => if (file, line, column) = p then acc
+                                            else {at = at, file = #1 p, line = #2 p, column = #3 p} :: acc
+        | [] => [{at = at, file = #1 p, line = #2 p, column = #3 p}]
+      val rows = List.foldl (fn ((start, {rows, regEntry, ...} : NativeEmit.fnOut), acc) =>
+                               List.foldl (fn ((at, p), acc) => row (start + Int.max (at, regEntry), place p, acc))
+                                          (if regEntry > 0 then row (start, (1, 0, 0), acc) else acc) rows) [] placed
+      val rows = List.foldl (fn ((_, start, _), acc) => row (start, (1, 0, 0), acc)) rows stubs
+      fun ofLibrary f = case !CompilerSettings.libDir of SOME d => String.isPrefix d f | NONE => false
+      val unit = case List.find (not o ofLibrary) (!files) of
+                   SOME f => f
+                 | NONE => (case !files of f :: _ => f | [] => "rune")
+      val files = case !files of [] => [unit] | fs => List.rev fs   (* (a row names one) *)
+    in
+      {unit = unit, directory = OS.FileSys.getDir (),
+       files = files, lines = List.rev rows}
+    end
 
   (* the image of a program, all but the hash and size of its file *)
   fun image (low : L.program, code : Code.program) : native option =
@@ -331,7 +392,7 @@ struct
                                   NativeVerify.func {name = #name (valOf (IntMap.find (byId, #fid m))), items = #items (#alloc m),
                                                      nslots = #nslots (#alloc m), handlers = #handlers m, nparams = #nparams m,
                                                      codeRange = #codeRange info (#fid m), out = out})) outs)
-          val {code = bytes, placed, helpers, reals, slotBase, slotRefs} =
+          val {code = bytes, placed, stubs, helpers, reals, slotBase, slotRefs} =
             phase (5, fn () => NativeEmit.layout (List.map #2 outs))
           val fs = List.map (fn (start, {fid, code = c, regEntry, frame, need, lands, ...} : NativeEmit.fnOut) =>
                                {id = fid, start = start, size = Word8Vector.length c, regEntry = regEntry, frame = frame,
@@ -363,7 +424,8 @@ struct
                        code = bytes, helpers = helpers, reals = reals, flags = if inRegs then 1 else 0}
         in
           Pass.checkAt ("nativeverify", 2) NativeVerify.image image;
-          SOME {image = image, slotBase = slotBase, slotRefs = slotRefs}
+          SOME {image = image, slotBase = slotBase, slotRefs = slotRefs, pieces = piecesOf (code, placed, stubs),
+                source = sourceOf (placed, stubs)}
         end
     end
 
@@ -492,13 +554,18 @@ struct
             r
           end
       val program = readFile out
+      (* what the executable says of its source: nothing where a debugger's
+         sections are not wanted *)
+      val debug = !CompilerSettings.nativeDebug
+      val source = if debug then SOME (step ("source lines", #source n)) else NONE
       val obj = step ("object", fn () =>
-                  NativeObject.object {image = #image n, slotBase = #slotBase n, slotRefs = #slotRefs n, program = program})
+                  NativeObject.object {image = #image n, slotBase = #slotBase n, slotRefs = #slotRefs n, program = program,
+                                       pieces = #pieces n, source = source})
       val {interp, libDirs, inputs} = linkPlan (runtimeDir ())
       fun read p = if p = programInput then obj else readFile p
       fun exists p = p = programInput orelse OS.FileSys.access (p, [OS.FileSys.A_READ])
       val (exe, ls) = step ("link", fn () =>
-                        ElfLink.link {inputs = inputs, libDirs = libDirs, interp = interp, entry = "_start",
+                        ElfLink.link {inputs = inputs, libDirs = libDirs, interp = interp, entry = "_start", debug = debug,
                                       read = read, exists = exists}
                         handle ElfLink.Error why => raise Fail ("linking the executable: " ^ why))
       val () = step ("write", fn () =>
@@ -509,7 +576,8 @@ struct
                                                ^ Int.toString (#outputBytes ls) ^ " bytes, " ^ Int.toString (#objects ls)
                                                ^ " objects (" ^ Int.toString (#members ls) ^ " members), "
                                                ^ Int.toString (#sharedObjects ls) ^ " shared objects, "
-                                               ^ Int.toString (#copies ls) ^ " copies\n")
+                                               ^ Int.toString (#copies ls) ^ " copies, " ^ Int.toString (#symbols ls)
+                                               ^ " symbols, " ^ Int.toString (#debugBytes ls) ^ " bytes of debug sections\n")
                else ()
     in
       runnable out

@@ -7,8 +7,9 @@
    stubs (`jmp *slot(%rip)`, bound at load: no lazy binding), `COPY`
    relocations for the data a program reaches PC-relatively in a shared
    object, symbol versions and local-exec TLS; and lays the sections out in
-   four segments (R, RX, R, RW). It does not make PIE, RELRO, `.eh_frame_hdr`
-   or a symbol table, merge `SHF_MERGE` sections, or relax GOT loads.
+   four segments (R, RX, R, RW), with the inputs' symbols (`.symtab`) and,
+   where asked, their debug sections after them. It does not make PIE, RELRO
+   or `.eh_frame_hdr`, merge `SHF_MERGE` sections, or relax GOT loads.
 
    It is pure: the caller reads the inputs and writes the result. It builds
    with MLton and Poly/ML and assumes no more than a 31-bit int (R40, R41):
@@ -27,19 +28,22 @@ sig
 
      The objects linked and of them the archive members, the shared objects
      needed, the relocations applied, the PLT stubs, GOT slots, copies and
-     dynamic relocations made, the size of the file and of `.text`, and the
-     count of each relocation type. *)
+     dynamic relocations made, the size of the file and of `.text`, the
+     symbols of `.symtab`, the size of the debug sections, and the count of
+     each relocation type. *)
   type stats = {objects : int, members : int, sharedObjects : int, relocations : int, pltEntries : int,
                 gotSlots : int, copies : int, dynamicRelocations : int, outputBytes : int,
-                textBytes : int, relocationTypes : (string * int) list}
+                textBytes : int, symbols : int, debugBytes : int, relocationTypes : (string * int) list}
 
-  (* `link {inputs, libDirs, interp, entry, read, exists}` links the inputs in order and returns the executable's bytes.
+  (* `link {inputs, libDirs, interp, entry, debug, read, exists}` links the inputs in order and returns the executable's bytes.
 
      An input is a path or
      `-lNAME` (the file libNAME.so, else libNAME.a, in the first of `libDirs` that
      has one); `read` gives a path's bytes and `exists` tells whether it can
      be read. `interp` is the dynamic loader's path and `entry` the symbol
-     the program starts at. *)
-  val link : {inputs : string list, libDirs : string list, interp : string, entry : string,
+     the program starts at. With `debug`, the executable has the inputs'
+     debug sections (`.debug_*`), each those of its name in the inputs'
+     order, relocated; an object that has them compressed goes without. *)
+  val link : {inputs : string list, libDirs : string list, interp : string, entry : string, debug : bool,
               read : string -> Word8Vector.vector, exists : string -> bool} -> Word8Vector.vector * stats
 end

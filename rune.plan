@@ -271,6 +271,7 @@ library binfmt lib/binfmt
   requires digest
   export signature BINFMT_AR
   export signature BINFMT_ARCH
+  export signature BINFMT_DWARF
   export signature BINFMT_ELF
   export signature BINFMT_ERROR
   export signature BINFMT_LIMITS
@@ -278,6 +279,7 @@ library binfmt lib/binfmt
   export signature BINFMT_PE
   export structure BinfmtAr
   export structure BinfmtArch
+  export structure BinfmtDwarf
   export structure BinfmtElf
   export structure BinfmtError
   export structure BinfmtLimits
@@ -297,6 +299,8 @@ library binfmt lib/binfmt
   unit binfmt:binfmt_macho.sml lib/binfmt/binfmt_macho.sml ascii demand
   unit binfmt:binfmt_ar_sig.sml lib/binfmt/binfmt_ar_sig.sml ascii demand
   unit binfmt:binfmt_ar.sml lib/binfmt/binfmt_ar.sml ascii demand
+  unit binfmt:binfmt_dwarf_sig.sml lib/binfmt/binfmt_dwarf_sig.sml ascii demand
+  unit binfmt:binfmt_dwarf.sml lib/binfmt/binfmt_dwarf.sml ascii demand
 end
 library native lib/native
   form header
@@ -476,7 +480,7 @@ provenance
   input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
   input lib/x64/library.build 5b45fa30408d832dfce80eef4319f9ac48f5cbc833c36a250128e98d3b051cbb
-  input lib/binfmt/library.build ceae7168aff8f4f15622473a58bcd3eb1940a2c41d3b865faa60230f1fcbda79
+  input lib/binfmt/library.build 082b392c31a8f8e7b97de1b6149173e25568d22d2dd51170354fa2297a727dd4
   input lib/native/library.build fe4db039a2024fb4998e7e5444f0b2322672c8d91a68017ce8c0a8ab3fe213c3
   input lib/link/library.build 9cb9206717078533496d350b52b44ceb1747ce61bf4121ac1d77a98b6c9da383
 end

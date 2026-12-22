@@ -1,10 +1,12 @@
 (* libraries: test/unit binary unicode digest x64 binfmt native *)
 (* Unit tests of lib/native's NativeObject (docs/plans/performance/
-   ir-and-optimization.md, M15): the object an image and its program make,
-   read back by BinfmtElf -- its sections, the symbol the runtime reads and
-   the description it points at, and the relocations of the code's slots
-   and of the description's places -- and its refusals. Linked and run, it
-   is the oracle exe's (tests/runner/oracles.sml). *)
+   ir-and-optimization.md, M15 and M17): the object an image and its
+   program make, read back by BinfmtElf -- its sections, the symbol the
+   runtime reads and the description it points at, and the relocations of
+   the code's slots and of the description's places; its functions'
+   symbols, frames and debug sections, by BinfmtDwarf -- and its refusals.
+   Linked and run, it is the oracle exe's (tests/runner/oracles.sml), and
+   read by other tools NativeChecks.exeDebug's (tests/runner/nativechecks.sml). *)
 structure NativeObjectTests =
 struct
   structure E = BinfmtElf
@@ -22,9 +24,21 @@ struct
      code = Word8Vector.tabulate (32, fn i => if i < 16 then 0wx90 else 0w0),
      helpers = [(16, "grow")], reals = [(24, 0)], flags = 0}
   val program = bytes [1, 2, 3, 4, 5]
-  fun make () = NativeObject.object {image = image, slotBase = 16, slotRefs = [(3, 12), (9, 24)], program = program}
+  (* a function of the first eight bytes, which every call enters at its
+     second or passes there, and which has 16 bytes on the stack from its
+     third byte to its fifth, and a stub *)
+  val pieces : NativeObject.piece list =
+    [{symbol = "f#0", name = "f", start = 0, entry = 1, size = 8, stack = NativeObject.Entered [(2, 16), (5, 0)]},
+     {symbol = "stub", name = "stub", start = 8, entry = 0, size = 7, stack = NativeObject.Called}]
+  val source : NativeObject.source =
+    {unit = "m.sml", directory = "/work", files = ["m.sml", "lib/list.sml"],
+     lines = [{at = 0, file = 1, line = 3, column = 5}, {at = 4, file = 2, line = 40, column = 1}, {at = 8, file = 1, line = 0, column = 0}]}
+  fun makeOf (slotBase, slotRefs, pieces, source) =
+    NativeObject.object {image = image, slotBase = slotBase, slotRefs = slotRefs, program = program, pieces = pieces, source = source}
+  fun make () = makeOf (16, [(3, 12), (9, 24)], pieces, SOME source)
   fun elf () = E.parse BinfmtLimits.defaults (make ())
-  fun section name = case E.findSection (name, elf ()) of SOME s => s | NONE => raise Fail ("no section " ^ name)
+  fun sectionOf (elf, name) = case E.findSection (name, elf) of SOME s => s | NONE => raise Fail ("no section " ^ name)
+  fun section name = sectionOf (elf (), name)
   fun u64 (v, at) = int (Binary.getU64LE (v, at))
 
   fun testSections () =
@@ -80,17 +94,109 @@ struct
       Expect.that ("no addend in them", List.all (fn (r : E.relocation) => int (#addend r) = 0) (of' ".rodata"))
     end
 
+  (* a section with its relocations applied as a linker applies them, .text
+     at 0x1000 and what is not loaded at 0: what a place is given is its
+     type's number and what it is of *)
+  fun linked name = let val e = elf () in linkedOf (e, sectionOf (e, name)) end
+  and linkedOf (e, s : E.section) =
+    let
+      val a = Word8Array.array (int (#size s), 0w0)
+      val () = Word8Array.copyVec {src = #data s, dst = a, di = 0}
+      fun put (at, n, v) = if n = 0 then ()
+                           else (Word8Array.update (a, at, Word8.fromInt (int (IntInf.mod (v, 256)))); put (at + 1, n - 1, IntInf.div (v, 256)))
+      val vaddr = 0x2000
+    in
+      List.app (fn (r : E.relocation) =>
+                  if #targetSectionIndex r <> #index s then ()
+                  else
+                    let
+                      val sym = valOf (List.find (fn (x : E.symbol) => #index x = #symIndex r) (#symbols e))
+                      val base = if #shndx sym = #index (sectionOf (e, ".text")) then 0x1000
+                                 else if #shndx sym = #index (sectionOf (e, ".bss.rune.jit")) then 0x100000 else 0
+                      val v = IntInf.+ (IntInf.fromInt base, #addend r)
+                      val at = int (#offset r)
+                    in
+                      case #rawType r of
+                        1 => put (at, 8, v)
+                      | 2 => put (at, 4, IntInf.- (v, IntInf.fromInt (vaddr + at)))
+                      | 10 => put (at, 4, v)
+                      | k => raise Fail ("relocation " ^ Int.toString k ^ " in " ^ #name s)
+                    end) (#relocations e);
+      Word8Array.vector a
+    end
+  val order = Binary.LittleEndian
+
+  fun testSymbols () =
+    eqStr ("a local function symbol for each piece, after its file's, by its section",
+           "m.sml file; f#0 .text 0 8; stub .text 8 7",
+           fn () => String.concatWith "; " (List.mapPartial (fn (s : E.symbol) =>
+                      case (#bind s, #symType s) of
+                        (E.StbLocal, E.SttFile) => SOME (#name s ^ " file")
+                      | (E.StbLocal, E.SttFunc) => SOME (#name s ^ (if #shndx s = #index (section ".text") then " .text " else " ? ")
+                                                         ^ Int.toString (int (#value s)) ^ " " ^ Int.toString (int (#size s)))
+                      | _ => NONE) (#symbols (elf ()))))
+
+  (* the frames: 64 bytes and what the code has on the stack; a stub's own *)
+  fun testFrames () =
+    let
+      val {cies, fdes} = BinfmtDwarf.decodeEhFrame {order = order, addressSize = 8, sectionVaddr = 0x2000} (linked ".eh_frame")
+      fun row pc =
+        case List.find (fn (f : BinfmtDwarf.fde) => IntInf.<= (#pcBegin f, pc) andalso IntInf.< (pc, IntInf.+ (#pcBegin f, #pcRange f))) fdes of
+          NONE => "none"
+        | SOME f =>
+            let val cie = valOf (List.find (fn (c : BinfmtDwarf.cie) => #offset c = #cieOffset f) cies)
+                val {cfaReg, cfaOffset, savedRegs, ...} = BinfmtDwarf.evaluateUnwind (cie, f, pc)
+            in Int.toString cfaReg ^ "+" ^ Int.toString cfaOffset ^ " " ^ Int.toString (List.length savedRegs) end
+    in
+      eqStr ("where the caller's frame is, from rsp, and how many registers are kept there",
+             "7+64 7; 7+64 7; 7+80 7; 7+80 7; 7+64 7; 7+8 1; 7+8 1; none",
+             fn () => String.concatWith "; " (List.map (fn k => row (IntInf.fromInt (0x1000 + k))) [0, 1, 2, 4, 5, 8, 14, 15]));
+      (* the JIT's region, of a section of its own *)
+      eqStr ("the region's: all of it", "1048576 67108864", fn () =>
+             let
+               val e = elf ()
+               val s = List.last (List.filter (fn (s : E.section) => #name s = ".eh_frame") (#sections e))
+             in
+               String.concatWith "; " (List.map (fn (f : BinfmtDwarf.fde) => IntInf.toString (#pcBegin f) ^ " " ^ IntInf.toString (#pcRange f))
+                                                (#fdes (BinfmtDwarf.decodeEhFrame {order = order, addressSize = 8, sectionVaddr = 0x2000} (linkedOf (e, s)))))
+             end)
+    end
+
+  fun testDebug () =
+    let
+      val none = E.parse BinfmtLimits.defaults (makeOf (16, [], pieces, NONE))
+    in
+      eqStr ("the lines", "4096 m.sml 3 5; 4100 lib/list.sml 40 1; 4104 m.sml 0 0; 4112 end", fn () =>
+             String.concatWith "; " (List.concat (List.map (fn (p : BinfmtDwarf.line_program) =>
+               List.map (fn (r : BinfmtDwarf.line_row) =>
+                           IntInf.toString (#address r) ^ (if #endSequence r then " end" else " " ^ #file r ^ " " ^ Int.toString (#line r)
+                                                                                              ^ " " ^ Int.toString (#column r))) (#rows p))
+               (BinfmtDwarf.decodeLineProgram {order = order, addressSize = 8} (linked ".debug_line")))));
+      eqStr ("the unit and its functions", "Rune m.sml /work 4096 4112: f 4097 4104, stub 4104 4111", fn () =>
+             String.concatWith "; " (List.map (fn (u : BinfmtDwarf.compile_unit) =>
+               String.concatWith " " [#producer u, #name u, #compDir u, IntInf.toString (#lowPc u), IntInf.toString (#highPc u)] ^ ": "
+               ^ String.concatWith ", " (List.map (fn {name, lowPc, highPc} => name ^ " " ^ IntInf.toString lowPc ^ " " ^ IntInf.toString highPc)
+                                                  (#subprograms u)))
+               (BinfmtDwarf.decodeCompileUnits {order = order, debugInfo = linked ".debug_info", debugAbbrev = #data (section ".debug_abbrev"),
+                                                debugStr = Word8Vector.fromList []})));
+      Expect.that ("without a source no debug section, and the frames still",
+                   List.all (fn n => not (isSome (E.findSection (n, none)))) [".debug_line", ".debug_info", ".debug_abbrev"]
+                   andalso isSome (E.findSection (".eh_frame", none)))
+    end
+
   fun testRefusals () =
     let fun refused (what, f) = Expect.raises (what, fn Fail _ => true | _ => false, f)
     in
-      refused ("slots past the code", fn () => NativeObject.object {image = image, slotBase = 33, slotRefs = [], program = program});
-      refused ("a reference in the slots", fn () => NativeObject.object {image = image, slotBase = 16, slotRefs = [(14, 16)], program = program});
-      refused ("a reference past the code", fn () => NativeObject.object {image = image, slotBase = 16, slotRefs = [(3, 40)], program = program})
+      refused ("slots past the code", fn () => makeOf (33, [], [], NONE));
+      refused ("a reference in the slots", fn () => makeOf (16, [(14, 16)], [], NONE));
+      refused ("a reference past the code", fn () => makeOf (16, [(3, 40)], [], NONE));
+      refused ("a function in the slots", fn () => makeOf (16, [], [{symbol = "g", name = "g", start = 8, entry = 0, size = 9, stack = NativeObject.Called}], NONE))
     end
 
   val tests =
     Test.describe "native/object"
       [Test.it "sections" testSections, Test.it "description" testDescription, Test.it "relocations" testRelocations,
+       Test.it "symbols" testSymbols, Test.it "frames" testFrames, Test.it "debug" testDebug,
        Test.it "refusals" testRefusals]
 end
 

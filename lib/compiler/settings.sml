@@ -29,6 +29,11 @@ struct
      (librunevm.a and native-link.txt), NONE for LIB/../build *)
   val runtimeDir : string option ref = ref NONE
   val () = CompilerState.cellRoot ("CompilerSettings.runtimeDir", runtimeDir)
+  (* whether a native executable has DWARF's sections, its lines and its
+     functions' names for a debugger (NativeBackend.writeExecutable); its
+     symbols and .eh_frame it has always *)
+  val nativeDebug = ref true
+  val () = CompilerState.cellRoot ("CompilerSettings.nativeDebug", nativeDebug)
 end
 
 (* The settings of the optional optimisations from Mid down (docs/ir.md,
