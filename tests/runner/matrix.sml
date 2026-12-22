@@ -153,7 +153,7 @@ struct
             | _ => raise Failed ("missing matrix timing record: " ^ #id c ^ " " ^ test)
         val timingRows = ref [] : string list ref
         fun timing (c : MatrixModel.config) =
-          let val samples = List.map (fn test => (test,duration c test)) tests
+          let val samples = List.map (fn test => (test,duration c test)) (MatrixModel.testsOf (#spec c,tests))
               val total = List.foldl (fn ((_,(total,_)),acc) => total+acc) 0.0 samples
               val fallback = List.foldl (fn ((_,(_,fallback)),acc) => fallback+acc) 0.0 samples
               val () = timingRows := List.map (fn (test,(total,_)) => #id c ^ "\t" ^ test ^ "\t" ^ Real.fmt (StringCvt.FIX (SOME 3)) total) samples @ !timingRows
