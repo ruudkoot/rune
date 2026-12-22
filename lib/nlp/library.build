@@ -5,16 +5,31 @@ requires
   regex json pretty source io compress
 end
 exports (
-  signature NLP_ERROR,  structure NlpError,
-  signature NLP_LIMITS, structure NlpLimits,
-  signature NLP_SPAN,   structure NlpSpan,
-  signature NLP_DOC,    structure NlpDoc,
-  signature NLP_TRIE,   structure NlpTrie
+  signature NLP_ERROR,      structure NlpError,
+  signature NLP_LIMITS,     structure NlpLimits,
+  signature NLP_SPAN,       structure NlpSpan,
+  signature NLP_DOC,        structure NlpDoc,
+  signature NLP_TRIE,       structure NlpTrie,
+  signature NLP_SEGMENT,    structure NlpSegment,
+  signature NLP_STATS,      structure NlpStats,
+  signature BPE_TOKENIZER,  structure BpeTokenizer,
+  signature TOKENIZER,      structure Tokenizer,
+  signature NLP_SIMILARITY, structure NlpSimilarity,
+  signature HUNSPELL,       structure Hunspell,
+  signature SPELLCHECK,     structure Spellcheck
 )
 annotate "demand" in
-  nlp_error_sig.sml   nlp_error.sml
-  nlp_limits_sig.sml  nlp_limits.sml
-  nlp_span_sig.sml    nlp_span.sml
-  nlp_doc_sig.sml     nlp_doc.sml
-  nlp_trie_sig.sml    nlp_trie.sml
+  nlp_error_sig.sml      nlp_error.sml
+  nlp_limits_sig.sml     nlp_limits.sml
+  nlp_span_sig.sml       nlp_span.sml
+  nlp_doc_sig.sml        nlp_doc.sml
+  nlp_trie_sig.sml       nlp_trie.sml
+  nlp_stopwords_data.sml
+  nlp_segment_sig.sml    nlp_segment.sml
+  nlp_stats_sig.sml      nlp_stats.sml
+  bpe_tokenizer_sig.sml  bpe_tokenizer.sml
+  tokenizer_sig.sml      tokenizer.sml
+  nlp_similarity_sig.sml nlp_similarity.sml
+  hunspell_sig.sml       hunspell.sml
+  spellcheck_sig.sml     spellcheck.sml
 end
