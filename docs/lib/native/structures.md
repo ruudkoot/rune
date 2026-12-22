@@ -17,6 +17,7 @@ the signature names and no others.
 | [`NativeAsm`](str/NativeAsm.md) | :> | [`NATIVE_ASM`](sig/NATIVE_ASM.md) | `where type t = X64Buffer.t` |  | [lib/native/native\_asm.sml](../../../lib/native/native_asm.sml) |
 | [`NativeImage`](str/NativeImage.md) | :> | [`NATIVE_IMAGE`](sig/NATIVE_IMAGE.md) |  |  | [lib/native/native\_image.sml](../../../lib/native/native_image.sml) |
 | [`NativeLayout`](str/NativeLayout.md) | : | [`NATIVE_LAYOUT`](sig/NATIVE_LAYOUT.md) |  |  | [lib/native/native\_layout.sml](../../../lib/native/native_layout.sml) |
+| [`NativeObject`](str/NativeObject.md) | :> | [`NATIVE_OBJECT`](sig/NATIVE_OBJECT.md) |  |  | [lib/native/native\_object.sml](../../../lib/native/native_object.sml) |
 | [`NativeSequences`](str/NativeSequences.md) | : | [`NATIVE_SEQUENCES`](sig/NATIVE_SEQUENCES.md) |  |  | [lib/native/native\_sequences.sml](../../../lib/native/native_sequences.sml) |
 
 ---

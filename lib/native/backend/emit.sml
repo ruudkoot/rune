@@ -237,7 +237,10 @@ struct
     end
 
   (* the image's code: each function at a multiple of 16, the stubs, the
-     helpers' slots and the reals', the references patched *)
+     helpers' slots and the reals', the references patched; and where the
+     slots begin and each reference to one (its offset and the slot's, its
+     addend added), which an executable's object relocates, its slots
+     being apart from its code (NativeObject) *)
   fun layout (outs : fnOut list) =
     let
       fun align16 k = (k + 15) div 16 * 16
@@ -276,18 +279,27 @@ struct
         in List.app (fn k => Word8Array.update (out, at + k, Word8.fromInt (Word32.toInt (Word32.andb (Word32.>> (w, Word.fromInt (8 * k)), 0wxFF)))))
                     [0, 1, 2, 3]
         end
+      val slotRefs = ref []
+      fun patch (site, s, addend) =
+        let val t = target s + IntInf.toInt addend
+        in
+          (* a helper's slot (H) or a real's (R) *)
+          if String.sub (s, 0) = #"H" orelse String.sub (s, 0) = #"R" then slotRefs := (site, t) :: !slotRefs else ();
+          put32 (site, t - site)
+        end
       val () =
         List.app (fn (at, f : fnOut) =>
                     (put (at, #code f);
                      List.app (fn {offset, kind, referent, addend, ...} =>
                                  case (kind, referent) of
-                                   (X.PC32, X.ToSymbol s) => put32 (at + offset, target s + IntInf.toInt addend - (at + offset))
-                                 | (X.PLT32, X.ToSymbol s) => put32 (at + offset, target s + IntInf.toInt addend - (at + offset))
+                                   (X.PC32, X.ToSymbol s) => patch (at + offset, s, addend)
+                                 | (X.PLT32, X.ToSymbol s) => patch (at + offset, s, addend)
                                  | _ => unsup "a fixup not PC-relative to a symbol") (#fixups f)))
                  placed
       val () = List.app (fn (_, a, c) => put (a, c)) stubAt
     in
       {code = Word8Array.vector out, placed = placed,
-       helpers = List.map (fn (h, a) => (a, h)) helperAt, reals = List.map (fn (r, a) => (a, r)) realAt}
+       helpers = List.map (fn (h, a) => (a, h)) helperAt, reals = List.map (fn (r, a) => (a, r)) realAt,
+       slotBase = slotBase, slotRefs = List.rev (!slotRefs)}
     end
 end

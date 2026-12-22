@@ -19,7 +19,13 @@ to the layout changes the back end with it; `make check-templates` refuses a
 stale file. `NativeImage` encodes and decodes the image: the code, its
 functions with their frames and landings, and the slots of the helpers and
 real constants the loader fills, named by the hash of the program's file and
-the key of the layout it was made for.
+the key of the layout it was made for. `NativeObject` writes an image and its
+program's bytecode as an ELF relocatable object (on `lib/binfmt`), which the
+compiler links with `lib/link` into an executable for Linux on x86-64
+(`rune --native -o PROG`, M15; `runtime/register/README.md` says how one
+starts and runs): the code in `.text`, the slots in `.bss`, the bytecode and
+the image's table in `.rodata`, and the symbol `rune_program` that tells the
+runtime where they are.
 
 The back end itself, from Low to the image, is the compiler's
 (`backend/backend.build`, which `rune.build` uses, M14): selection over virtual

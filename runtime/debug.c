@@ -17,6 +17,10 @@
 
 Debugger *dbg_get(VM *vm) {
     if (vm->dbg) return vm->dbg;
+    /* none in a run with native code made ahead of time (runevm --native, a
+       native executable): debug mode has every frame return into the
+       interpreter, which cannot take up that code's (runtime/image.c) */
+    if (vm->jit.native || vm->linked) return NULL;
     Debugger *d = calloc(1, sizeof *d);
     if (!d) return NULL;
     d->func = UINT32_MAX;

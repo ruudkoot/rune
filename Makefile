@@ -1287,6 +1287,33 @@ bin/runevm: $(NEW_LOOP) $(GMP_DIR)/intinf.o build/gmp/selected build/librune.a $
 bin/runevm-sml: $(NEW_LOOP) build/librune.a $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) | build/.doctor-vm
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(RT_INC) -o $@ $(NEW_LOOP) build/librune.a $(VM_LIBS)
 
+# What a native executable is linked with (rune --native -o PROG; lib/native,
+# docs/native.md, Native executables; ir-and-optimization M15): bin/runevm as
+# an archive, build/librunevm.a -- runtime/main.c built as the main of a
+# program linked in (RUNE_EMBEDDED), the register VM's loop and JIT, GMP's
+# arithmetic, and the runtime of build/librune.a but the stack's instruction
+# set and the arithmetic without GMP -- and build/native-link.txt, the start
+# files, libraries and directories the C compiler would link it with
+# (scripts/native-link.sh), so that the compiler links an executable with
+# lib/link and runs no C compiler, assembler or linker. For Linux on x86-64.
+EXE_SRCS := runtime/register/interp.c runtime/register/debug_loop.c runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS)
+EXE_OBJS := build/librunevm/main.o $(patsubst runtime/%.c,build/librunevm/%.o,$(EXE_SRCS)) \
+            $(filter-out build/librune/stack/isa_stack.o build/librune/intinf.o,$(RT_OBJS)) $(GMP_DIR)/intinf.o
+build/librunevm/main.o: runtime/main.c $(VM_HDRS) | build/.doctor-vm
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) -DRUNE_EMBEDDED=1 $(RT_INC) -c -o $@ $<
+build/librunevm/%.o: runtime/%.c $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) | build/.doctor-vm
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(RT_INC) -c -o $@ $<
+build/librunevm.a: $(EXE_OBJS)
+	rm -f $@
+	$(AR) rcs $@ $(EXE_OBJS)
+build/native-link.txt: scripts/native-link.sh build/foreign-selected build/gmp/selected $(GMP_DIR)/config.mk Makefile
+	sh scripts/native-link.sh '$(CC)' $(GMP_LDLIBS) $(VM_LIBS) > $@.tmp
+	mv $@.tmp $@
+.PHONY: native-runtime
+native-runtime: build/librunevm.a build/native-link.txt
+
 vm-asan: bin/runevm-stack-asan bin/runevm-asan
 
 # The language suite on runtime/register built with the sanitizers (not part of make
@@ -2590,6 +2617,10 @@ bin/runevm-native: bin/runevm-native.rbc bin/runevm Makefile
 	chmod +x $@
 
 ifeq ($(NATIVE_HOST),yes)
+# what `rune --native -o PROG` links an executable with (docs/native.md,
+# Native executables)
+all: native-runtime
+
 # test-native-steps reads the stack compiler's bytecode of every program of
 # tests/lang in tests/out, which the runner's tier makes first.
 test-native: bin/runevm-native bin/runeopt bin/runeopt-templates bin/rune-native-check build/librune.a $(RUNE) vm bin/rune.stack.rbc bin/rune-test | build/.doctor-native

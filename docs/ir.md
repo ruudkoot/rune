@@ -2211,7 +2211,9 @@ ir-and-optimization, M13) has `lib/native/backend` make x86-64 code of
 the program's `Low`, after `Regs.program` (`MidPipeline.nativeHook`), and
 write it beside the `.rbc` once that is written (`MidPipeline.nativeWrite`;
 `runtime/register/README.md`, *Native code made ahead of time*, for how
-`runevm --native` runs it). Of the register bytecode it reads the tables
+`runevm --native` runs it; with `-o PROG`, not a `P.rbc`, it links both
+into an executable instead, `NativeObject` and `lib/link`, *Native
+executables* there). Of the register bytecode it reads the tables
 alone -- the constants', the globals', each function's frame and the line
 table, whose pcs it gives its frames -- never its code, and numbers its
 own slots. A function, in turn:

@@ -25,6 +25,10 @@ struct
      file beside it (MidPipeline.nativeHook) *)
   val native = ref false
   val () = CompilerState.cellRoot ("CompilerSettings.native", native)
+  (* --runtime: where the runtime a native executable is linked with is
+     (librunevm.a and native-link.txt), NONE for LIB/../build *)
+  val runtimeDir : string option ref = ref NONE
+  val () = CompilerState.cellRoot ("CompilerSettings.runtimeDir", runtimeDir)
 end
 
 (* The settings of the optional optimisations from Mid down (docs/ir.md,

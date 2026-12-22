@@ -1124,7 +1124,7 @@
 - `sym_vis` (type): [BINFMT_ELF](../binfmt/sig/BINFMT_ELF.md#type-sym_vis) (`binfmt`)
 - `Symbol` (con): [CODE_POINT](../unicode/sig/CODE_POINT.md#con-symbol) (`unicode`), [HS_CHAR](../language/haskell/sig/HS_CHAR.md#con-symbol) (`language/haskell`), [PDF_FONT](../pdf/sig/PDF_FONT.md#con-symbol) (`pdf`), [SVG](../svg/sig/SVG.md#con-symbol) (`svg`)
 - `symbol` (type): [BINFMT_ELF](../binfmt/sig/BINFMT_ELF.md#type-symbol) (`binfmt`), [BINFMT_MACHO](../binfmt/sig/BINFMT_MACHO.md#type-symbol) (`binfmt`), [BINFMT_OBJ](../binfmt-obj/sig/BINFMT_OBJ.md#type-symbol) (`binfmt/obj`), [BINFMT_PE](../binfmt/sig/BINFMT_PE.md#type-symbol) (`binfmt`)
-- `symbol` (val): [SVG_BUILD](../svg/sig/SVG_BUILD.md#val-symbol) (`svg`)
+- `symbol` (val): [NATIVE_OBJECT](../native/sig/NATIVE_OBJECT.md#val-symbol) (`native`), [SVG_BUILD](../svg/sig/SVG_BUILD.md#val-symbol) (`svg`)
 - `symbol_entry` (type): [BINFMT_AR](../binfmt/sig/BINFMT_AR.md#type-symbol_entry) (`binfmt`)
 - `symbol_id` (type): [SIGNATURE](../logic/sig/SIGNATURE.md#type-symbol_id) (`logic`)
 - `symbol_info` (type): [SIGNATURE](../logic/sig/SIGNATURE.md#type-symbol_info) (`logic`)

@@ -176,6 +176,7 @@ struct
      apart ("RUNE_", "the prefix of every variable an up-to-date compile's record is kept under (UnitMemo)"), apart ("RUNE_VERIFY_UNIT", cacheItself), apart ("RUNE_VERIFY_MASK", cacheItself),
      apart ("RUNE_PARALLEL_DEBUG", "says what -j did"),
      apart ("--native", "makes native code of a whole program, which --units, what the cache is of, refuses"),
+     apart ("--runtime", "names what a native executable is linked with once its program is written, which no unit's compile reads"),
      apart ("RUNE_NATIVE_STATS", "says what the native back end made of the program, not what it made"),
      apart ("RUNE_NATIVE_ONLY", "leaves functions out of the native code of a whole program, which --units, what the cache is of, refuses"),
      apart ("RUNE_LAYER_DUMP", "says what each unit's exports hash to"),

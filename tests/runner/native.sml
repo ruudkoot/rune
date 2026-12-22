@@ -109,6 +109,8 @@ struct
       hint = "install LLVM tools for DWARF file, line and column checks"}]
     @ List.map (fn name => {name = name, probe = "command -v " ^ name,
                            hint = "install " ^ name ^ " for native debug checks"}) ["readelf", "nm", "addr2line", "gdb", "lldb"]
+    @ [{name = "llvm-readobj", probe = "command -v llvm-readobj",
+        hint = "install LLVM tools to read a native executable's headers (rune --native -o PROG)"}]
   val tree = Test.describe "native"
     [tagged ("check" :: "test-opt" :: components)
       (Test.describe "opt"

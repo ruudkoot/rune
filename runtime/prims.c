@@ -2802,7 +2802,7 @@ static int p_rt_raise_trace(VM *vm) {
    time -- a function more in the program, which PRIM_NEW_WORLD, after the
    result is pushed, makes the loop and the JIT take again, as rt_link's
    does; false where the VM has none (runevm-stack, a program of native
-   code) */
+   code: runeopt's, and dbg_get's) */
 static int p_rt_debug_hook(VM *vm) {
     Debugger *d = vm->native ? NULL : dbg_get(vm);
     if (!d) return ret(vm, 1, mk_bool(0));

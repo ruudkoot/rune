@@ -2,18 +2,20 @@
    (docs/plans/performance/ir-and-optimization.md, M13, D24 A, R32): the
    neutral level over lib/x64 (NativeAsm), the runtime's sequences and the
    register VM's layout generated from the JIT's macro-assembler
-   (NativeSequences, NativeLayout; `make templates`), and the image the
-   register VM loads (NativeImage). The back end from Low is
+   (NativeSequences, NativeLayout; `make templates`), the image the
+   register VM loads (NativeImage) and the object a native executable is
+   linked of (NativeObject, M15, on lib/binfmt). The back end from Low is
    backend/backend.build, which rune.build, a friend, uses after the
    compiler's files.
    The compiler links it: it builds with MLton and Poly/ML and assumes no
    more than a 31-bit int (R40, R41). *)
-requires binary x64 end
+requires binary x64 binfmt end
 friends ../../rune.build end
 exports (signature NATIVE_ASM, structure NativeAsm,
          signature NATIVE_SEQUENCES, structure NativeSequences,
          signature NATIVE_LAYOUT, structure NativeLayout,
-         signature NATIVE_IMAGE, structure NativeImage)
+         signature NATIVE_IMAGE, structure NativeImage,
+         signature NATIVE_OBJECT, structure NativeObject)
 annotate "demand" in
   native_asm_sig.sml
   native_asm.sml
@@ -22,4 +24,6 @@ annotate "demand" in
   native_layout.sml
   native_image_sig.sml
   native_image.sml
+  native_object_sig.sml
+  native_object.sml
 end

@@ -1035,6 +1035,10 @@ debug loop is a loop of its own.
   `rt_debug_local` and `rt_debug_env` a register of the frame and a slot of
   its closure, at any type, which the REPL reads at the type the compiler
   gave the variable. `rt_debug_exn` is the exception of a stop at a raise.
+* **Not with native code.** A run with native code made ahead of time
+  (`runevm --native`, a native executable, a program of `runeopt`) has no
+  debugger: debug mode has every frame return into the interpreter, which
+  cannot take up that code's.
 * **Not in an image.** The debugger is a process's: an image keeps none of
   it, and `runevm-stack`, which has no debug loop, refuses the hook.
 
@@ -1394,6 +1398,15 @@ fork) is refused with `EBUSY`, since its frames are not the bytecode's; and
 the image belongs to one build of the VM and one program, and is refused
 for another (`runtime/register/README.md`, *Native code made ahead of
 time*, which says how it calls, returns, polls and is checked).
+
+`rune --native -o PROG`, where `PROG` is not a `P.rbc`, makes of the two an
+executable for Linux on x86-64 instead, the register VM linked into it with
+the program and its native code (`runtime/register/README.md`, *Native
+executables*). It runs as `runevm --native PROG.rbc` would, but for its
+command line: every argument is the program's, the VM's options come from
+the environment variable `RUNEVM_OPTIONS` and `CommandLine.name ()` from
+`RUNEVM_NAME` (else the command's name), as for a program of `runeopt`, and
+both are taken out of the environment the program sees.
 
 ## Owned pseudo-terminals
 

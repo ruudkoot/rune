@@ -1313,6 +1313,26 @@
     }
    ]
   },
+  "NATIVE_OBJECT": {
+   "doc": "A native executable's object (docs/plans/performance/\nir-and-optimization.md, M15, R42): the code of an image (NATIVE\\_IMAGE),\nits table and the program's bytecode, as an ELF relocatable object of\nx86-64 that lib/link links against the register VM built for\nexecutables (`build/librunevm.a`; `rune --native -o PROG`,\nruntime/register/README.md, Native executables).\n\nThe object holds `.text`, the image's code but its slots; `.bss`, the\nslots of the helpers and the real constants, which the loader fills at\nstart-up (runtime/register/jit/aot.c); `.bss.rune.jit`, the JIT's\nregion, which is so within a jump's reach of the code; and `.rodata`,\nthe program's bytecode, the image's table without its code, and the\nsymbol `symbol`, which the runtime's main reads (`LinkedProgram`,\nruntime/vm.h).\n\n",
+   "page": "sig/NATIVE_OBJECT.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "symbol",
+     "spec": "val symbol : string",
+     "doc": "`symbol` is the name of the object's description of its program.\n\nNine 64-bit words: where the bytecode, the table, the code, the slots\nand the JIT's region are, each as its distance from the word that\nholds it, so that nothing of it is relocated where the executable is\nloaded; then the bytecode's size, the table's, the offset in the\nimage's code of its first slot and the region's size.\n\n**Example** `NativeObject.symbol = \"rune_program\"`\n\n",
+     "page": "sig/NATIVE_OBJECT.md#val-symbol"
+    },
+    {
+     "kind": "val",
+     "name": "object",
+     "spec": "val object : {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector}\n             -> Word8Vector.vector",
+     "doc": "`object {image, slotBase, slotRefs, program}` is the object of the image `image`, made of the bytecode `program`.\n\nIts code's slots begin at `slotBase`, the offset in the image's\ncode of the first; each reference to one is `(site, slot)`, the\noffset of a 32-bit field that holds the distance from itself (as\n`R_X86_64_PC32` does), and the offset in the image's code of what it\nnames, its addend added (the back end's layout). The image's hash and\nsize of its program are not checked where it is linked with it.\n\nRaises `Fail` where a slot's reference or `slotBase` is outside the\ncode.\n\n",
+     "page": "sig/NATIVE_OBJECT.md#val-object"
+    }
+   ]
+  },
   "NATIVE_SEQUENCES": {
    "doc": "The runtime's sequences the native back end's items are made of, each\nwhat the JIT's macro-assembler emits for it, over the neutral level\n(`NativeAsm`), its registers parameters (docs/plans/performance/ir-and-optimization.md,\nM13, R32). A register an operation reads, writes or clobbers is one of\nits parameters: the item that uses it gives it a register of the\nallocation, or a temporary for one it clobbers.\n\n",
    "page": "sig/NATIVE_SEQUENCES.md",
@@ -1555,6 +1575,7 @@
   "NativeAsm": "NATIVE_ASM",
   "NativeImage": "NATIVE_IMAGE",
   "NativeLayout": "NATIVE_LAYOUT",
+  "NativeObject": "NATIVE_OBJECT",
   "NativeSequences": "NATIVE_SEQUENCES"
  }
 }
