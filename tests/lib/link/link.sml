@@ -1,82 +1,291 @@
 (* libraries: test/unit binary collections unicode digest binfmt link *)
 (* Unit tests of ElfLink on every host (docs/plans/performance/ir-and-optimization.md,
-   M12, R40-R42): objects made by BinfmtElf.encodeRelocatable, an archive by
+   M12, M16, R40-R42): objects made by BinfmtElf.encodeRelocatable, an archive by
    BinfmtAr.encode, linked in memory and read back by BinfmtElf.parse. *)
 structure LinkTests =
 struct
   structure E = BinfmtElf
   fun I n = IntInf.fromInt n
   fun bytes l = Word8Vector.fromList (List.map Word8.fromInt l)
-  val text = IntInf.+ (E.shfAlloc, E.shfExecInstr)
+  val exec = IntInf.+ (E.shfAlloc, E.shfExecInstr)
   val data = IntInf.+ (E.shfAlloc, E.shfWrite)
   fun sec (name, flags, al, v) =
     {name = name, shType = E.shtProgbits, flags = flags, addrAlign = I al, entSize = I 0, contents = E.Bytes v}
   fun sym (name, bind, ty, place, value) =
     {name = name, bind = bind, symType = ty, visibility = E.StvDefault, place = place, value = I value, size = I 0}
+  fun undefined name = sym (name, E.StbGlobal, E.SttNotype, E.Undefined, 0)
+  fun object (sections, symbols, relocations) =
+    E.encodeRelocatable {target = BinfmtArch.linuxX86_64, sections = sections, symbols = symbols, relocations = relocations}
+  fun rel (offset, typ, sym, addend) = {offset = I offset, rawType = typ, target = E.ToSymbol sym, addend = I addend}
+  val (R_64, R_PC32, R_PLT32, R_GOTPCREL, R_32) = (1, 2, 4, 9, 10)
+  val (R_GOTPCRELX, R_REX_GOTPCRELX) = (41, 42)
 
-  (* _start: call helper; lea msg(%rip), %rax; ret *)
+  (* .note.gnu.property of features f (1 tracked indirect branches, 2 the shadow stack) *)
+  fun property f =
+    sec (".note.gnu.property", E.shfAlloc, 8,
+         bytes [4, 0, 0, 0, 16, 0, 0, 0, 5, 0, 0, 0, 0x47, 0x4E, 0x55, 0, 2, 0, 0, 0xC0, 4, 0, 0, 0, f, 0, 0, 0, 0, 0, 0, 0])
+  (* .eh_frame of one function, `size` bytes long, in section 0: a CIE of gcc's, an FDE at 24 whose beginning is relocated *)
+  fun frame (aug, enc, size) =
+    sec (".eh_frame", E.shfAlloc, 8,
+         bytes [20, 0, 0, 0, 0, 0, 0, 0, 1, 0x7A, aug, 0, 1, 0x78, 16, 1, enc, 12, 7, 8, 0x90, 1, 0, 0,
+                20, 0, 0, 0, 28, 0, 0, 0, 0, 0, 0, 0, size, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+  fun framed ix = (ix, [{offset = I 32, rawType = R_PC32, target = E.ToSection 0, addend = I 0}])
+  val gccFrame = frame (0x52, 0x1B, 16)
+
+  (* _start: call helper; lea msg(%rip), %rax; ret; and msg, a word that holds its own address *)
   val main =
-    E.encodeRelocatable
-      {target = BinfmtArch.linuxX86_64,
-       sections = [sec (".text", text, 16, bytes [0xE8, 0, 0, 0, 0, 0x48, 0x8D, 0x05, 0, 0, 0, 0, 0xC3]),
-                   sec (".data", data, 8, bytes [1, 2, 3, 4, 5, 6, 7, 8])],
-       symbols = [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0),
-                  sym ("msg", E.StbLocal, E.SttObject, E.InSection 1, 0),
-                  sym ("helper", E.StbGlobal, E.SttNotype, E.Undefined, 0)],
-       relocations = [(0, [{offset = I 1, rawType = 4, target = E.ToSymbol 2, addend = I ~4},
-                           {offset = I 8, rawType = 2, target = E.ToSymbol 1, addend = I ~4}])]}
+    object ([sec (".text", exec, 16, bytes [0xE8, 0, 0, 0, 0, 0x48, 0x8D, 0x05, 0, 0, 0, 0, 0xC3]),
+             sec (".data", data, 8, bytes [1, 2, 3, 4, 5, 6, 7, 8]), property 3, gccFrame],
+            [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0),
+             sym ("msg", E.StbLocal, E.SttObject, E.InSection 1, 0), undefined "helper"],
+            [(0, [rel (1, R_PLT32, 2, ~4), rel (8, R_PC32, 1, ~4)]), (1, [rel (0, R_64, 1, 0)]), framed 3])
   (* helper: ret *)
   val helper =
-    E.encodeRelocatable
-      {target = BinfmtArch.linuxX86_64, sections = [sec (".text", text, 16, bytes [0xC3])],
-       symbols = [sym ("helper", E.StbGlobal, E.SttFunc, E.InSection 0, 0)], relocations = []}
+    object ([sec (".text", exec, 16, bytes [0xC3]), property 2, gccFrame],
+            [sym ("helper", E.StbGlobal, E.SttFunc, E.InSection 0, 0)], [framed 2])
   val archive = BinfmtAr.encode {variant = BinfmtAr.GnuSysV, members = [("helper.o", helper)]}
+  fun archiveOf ms = BinfmtAr.encode {variant = BinfmtAr.GnuSysV, members = ms}
 
-  fun files name =
-    case name of
-      "main.o" => main
-    | "./libh.a" => archive
-    | "helper.o" => helper
-    | _ => raise IO.Io {name = name, function = "read", cause = Fail "no such file"}
+  val table = "# a comment\n\ninterp /lib64/ld-linux-x86-64.so.2\nneeded libm.so.6\nneeded libc.so.6\n"
+              ^ "func exit libc.so.6 GLIBC_2.2.5\nfunc fmod libm.so.6 GLIBC_2.2.5\ndata stderr libc.so.6 GLIBC_2.2.5\n"
+              ^ "func plain\ndigest 12-34\n"
+  fun input (name, v) = {name = name, bytes = v, digest = NONE}
+  fun linkOf inputs = ElfLink.link {inputs = List.map input inputs, table = ElfLink.table table, entry = "_start"}
+  fun linked inputs =
+    let val (exe, st) = linkOf inputs handle ElfLink.Error m => raise Fail ("ElfLink.Error " ^ m)
+    in (exe, E.parse BinfmtLimits.strict exe, st) end
+  fun refused (label, why, inputs) =
+    Expect.that (label, (ignore (linkOf inputs); false) handle ElfLink.Error m => String.isSubstring why m orelse raise Fail m)
 
-  fun linkOf inputs =
-    ElfLink.link {inputs = inputs, libDirs = ["."], interp = "/lib64/ld-linux-x86-64.so.2", entry = "_start",
-                  read = files, exists = fn p => p = "./libh.a"}
-
-  fun le32 (v, off) = Binary.getU32LE (v, off)
+  fun le32 (v, off) = Word32.toLargeIntX (Binary.getU32LE (v, off))
+  fun le64 (v, off) = Binary.getU64LE (v, off)
+  fun section (name, p) = case E.findSection (name, p) of SOME s => s | NONE => raise Fail ("no " ^ name)
+  fun missing (name, p) = not (isSome (E.findSection (name, p)))
+  fun segments (p : E.elf, t) = List.filter (fn h => #pType h = t) (#phdrs p)
+  fun segment (p, t) = case segments (p, t) of [h] => h | _ => raise Fail "not one such segment"
+  fun dynamic (p, tag) =
+    let val v = #data (section (".dynamic", p))
+        fun go i = if i >= Word8Vector.length v then NONE else if le64 (v, i) = tag then SOME (le64 (v, i + 8)) else go (i + 16)
+    in go 0 end
+  fun relocations p =
+    if missing (".rela.dyn", p) then []
+    else
+      let val v = #data (section (".rela.dyn", p))
+      in List.tabulate (Word8Vector.length v div 24, fn i =>
+           (le64 (v, 24 * i), IntInf.toInt (le32 (v, 24 * i + 8)), IntInf.toInt (le32 (v, 24 * i + 12)), le64 (v, 24 * i + 16)))
+      end
 
   fun testLink () =
     let
-      val (exe, st) = linkOf ["main.o", "-lh"] handle ElfLink.Error m => raise Fail ("ElfLink.Error " ^ m)
-      val p = E.parse BinfmtLimits.strict exe
-      val t = valOf (E.findSection (".text", p))
-      val d = valOf (E.findSection (".data", p))
+      val (_, p, st) = linked [("main.o", main), ("libh.a", archive)]
+      val t = section (".text", p)
+      val d = section (".data", p)
       val code = #data t
-      val tAddr = #addr t
     in
-      Expect.that ("an executable that starts at _start",
-                   #elfType (#header p) = E.EtExec andalso #entry (#header p) = tAddr);
-      Expect.that ("two objects, one from the archive, no shared object",
-                   #objects st = 2 andalso #members st = 1 andalso #sharedObjects st = 0 andalso #relocations st = 2);
-      Expect.that ("the call reaches helper, 16 bytes on", le32 (code, 1) = Word32.fromInt 11
-                                                         andalso Word8Vector.sub (code, 16) = 0wxC3);
-      Expect.that ("the lea reaches msg",
-                   Word32.toLargeInt (le32 (code, 8)) = IntInf.- (#addr d, IntInf.+ (tAddr, I 12)));
-      Expect.that ("at 0x400000 and up", IntInf.> (tAddr, I 0x400000));
-      Expect.that ("PT_INTERP names the loader", #interp p = SOME "/lib64/ld-linux-x86-64.so.2")
+      Expect.that ("position-independent, from _start on",
+                   #elfType (#header p) = E.EtDyn andalso #entry (#header p) = #addr t);
+      Expect.that ("two objects, one from the archive", #objects st = 2 andalso #members st = 1 andalso #imports st = 0);
+      Expect.that ("the call reaches helper, 16 bytes on", le32 (code, 1) = I 11 andalso Word8Vector.sub (code, 16) = 0wxC3);
+      Expect.that ("the lea reaches msg", le32 (code, 8) = IntInf.- (#addr d, IntInf.+ (#addr t, I 12)));
+      Expect.that ("PT_INTERP names the loader", #interp p = SOME "/lib64/ld-linux-x86-64.so.2");
+      Expect.that ("msg's address the loader's to complete",
+                   relocations p = [(#addr d, 8, 0, #addr d)] andalso le64 (#data d, 0) = #addr d
+                   andalso dynamic (p, E.dtRelacount) = SOME (I 1));
+      Expect.that ("bound at load", dynamic (p, E.dtFlags) = SOME (I 8)
+                                    andalso dynamic (p, E.dtFlags1) = SOME (Word32.toLargeInt 0wx08000001))
     end
 
-  fun testUndefined () =
-    Expect.that ("helper undefined without the archive",
-                 (ignore (linkOf ["main.o"]); false) handle ElfLink.Error _ => true)
+  fun testHardening () =
+    let
+      val (_, p, st) = linked [("main.o", main), ("libh.a", archive)]
+      val d = section (".data", p)
+      val relro = segment (p, E.ptGnuRelro)
+      val rw = List.last (segments (p, E.ptLoad))
+      val stop = IntInf.+ (#vaddr relro, #memsz relro)
+      val hdr = section (".eh_frame_hdr", p) and eh = section (".eh_frame", p) and text = section (".text", p)
+      val h = #data hdr
+      fun word i = IntInf.+ (#addr hdr, le32 (h, i))
+    in
+      Expect.that ("RELRO begins with the writable segment and ends on the page .data begins on",
+                   #vaddr relro = #vaddr rw andalso stop = #addr d andalso IntInf.mod (stop, I 4096) = I 0
+                   andalso IntInf.< (#addr (section (".dynamic", p)), stop));
+      Expect.that ("no segment writable and executable",
+                   List.all (fn h : E.phdr => Word32.andb (#flags h, 0w3) <> 0w3) (#phdrs p));
+      Expect.that ("the stack not executable", #flags (segment (p, E.ptGnuStack)) = 0w6);
+      Expect.that ("the features both have: the shadow stack",
+                   le32 (#data (section (".note.gnu.property", p)), 24) = I 2
+                   andalso #vaddr (segment (p, E.ptGnuProperty)) = #addr (section (".note.gnu.property", p)));
+      Expect.that ("the search table's header: its encodings, .eh_frame, two descriptions",
+                   #frames st = 2 andalso #vaddr (segment (p, E.ptGnuEhFrame)) = #addr hdr
+                   andalso Binary.getU32LE (h, 0) = 0wx3B031B01
+                   andalso IntInf.+ (word 4, I 4) = #addr eh andalso le32 (h, 8) = I 2);
+      Expect.that ("in order: _start's and helper's, each with its place",
+                   word 12 = #addr text andalso word 16 = IntInf.+ (#addr eh, I 24)
+                   andalso word 20 = IntInf.+ (#addr text, I 16) andalso word 24 = IntInf.+ (#addr eh, I 72));
+      Expect.that ("a build-id of eight bytes",
+                   case E.buildId p of SOME v => Word8Vector.length v = 8 | NONE => false)
+    end
 
-  fun testTwice () =
-    Expect.that ("helper defined twice",
-                 (ignore (linkOf ["main.o", "helper.o", "helper.o"]); false) handle ElfLink.Error _ => true)
+  fun testFeatures () =
+    let
+      fun features f = let val (_, p, _) = linked [("main.o", main), ("helper.o", f)]
+                       in if missing (".note.gnu.property", p) then NONE
+                          else SOME (le32 (#data (section (".note.gnu.property", p)), 24)) end
+      fun other props = object (sec (".text", exec, 16, bytes [0xC3]) :: props,
+                                [sym ("helper", E.StbGlobal, E.SttFunc, E.InSection 0, 0)], [])
+    in
+      Expect.that ("both features where both have them", features (other [property 3]) = SOME (I 3));
+      Expect.that ("none where an object says nothing", features (other []) = NONE);
+      Expect.that ("none where the objects have none in common",
+                   let val (_, p, _) = linked [("main.o", main), ("a.o", other [property 2]),
+                                               ("b.o", object ([property 1], [], []))]
+                   in missing (".note.gnu.property", p) andalso List.null (segments (p, E.ptGnuProperty)) end)
+    end
+
+  (* _start: mov, call and jmp by the slot of `f`, and an add of it; f, defined or not, by the caller *)
+  fun bySlot (f, others) =
+    object ([sec (".text", exec, 16,
+                  bytes [0x48, 0x8B, 0x05, 0, 0, 0, 0,  0x8B, 0x0D, 0, 0, 0, 0,  0xFF, 0x15, 0, 0, 0, 0,
+                         0xFF, 0x25, 0, 0, 0, 0,  0x48, 0x03, 0x05, 0, 0, 0, 0])],
+            sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0) :: undefined f :: others,
+            [(0, [rel (3, R_REX_GOTPCRELX, 1, ~4), rel (9, R_GOTPCRELX, 1, ~4), rel (15, R_GOTPCRELX, 1, ~4),
+                  rel (21, R_GOTPCRELX, 1, ~4), rel (28, R_REX_GOTPCRELX, 1, ~4)])])
+
+  fun testRelax () =
+    let
+      val (_, p, st) = linked [("main.o", bySlot ("helper", [])), ("libh.a", archive)]
+      val t = section (".text", p)
+      val c = #data t
+      fun opc i = Word8.toInt (Word8Vector.sub (c, i))
+      fun to at = IntInf.+ (I (at + 4), le32 (c, at))     (* a field's place in .text, that it ends an instruction *)
+      val got = section (".got", p)
+    in
+      Expect.that ("four of five done without the slot", #relocations st = 6 andalso #relaxed st = 4 andalso #gotSlots st = 1);
+      Expect.that ("mov is lea", opc 1 = 0x8D andalso to 3 = I 32 andalso opc 7 = 0x8D andalso opc 8 = 0x0D andalso to 9 = I 32);
+      Expect.that ("call is addr32 call", opc 13 = 0x67 andalso opc 14 = 0xE8 andalso to 15 = I 32);
+      Expect.that ("jmp is jmp and nop", opc 19 = 0xE9 andalso to 20 = I 32 andalso opc 24 = 0x90);
+      Expect.that ("add reads the slot, which holds helper's address",
+                   opc 26 = 0x03 andalso IntInf.+ (#addr t, to 28) = #addr got
+                   andalso le64 (#data got, 0) = IntInf.+ (#addr t, I 32)
+                   andalso relocations p = [(#addr got, 8, 0, IntInf.+ (#addr t, I 32))])
+    end
+
+  fun testImports () =
+    let
+      (* exit by a slot, fmod@GLIBC_2.2.5 by a call of another compiler's, a word of stderr's address *)
+      val o1 = object ([sec (".text", exec, 16, bytes [0xFF, 0x15, 0, 0, 0, 0, 0xE8, 0, 0, 0, 0, 0xE8, 0, 0, 0, 0]),
+                        sec (".data", data, 8, bytes [0, 0, 0, 0, 0, 0, 0, 0])],
+                       [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0), undefined "exit",
+                        undefined "fmod@GLIBC_2.2.5", undefined "stderr", undefined "plain",
+                        sym ("absent", E.StbWeak, E.SttNotype, E.Undefined, 0)],
+                       [(0, [rel (2, R_GOTPCRELX, 1, ~4), rel (7, R_PLT32, 2, ~4), rel (12, R_PLT32, 4, ~4)]),
+                        (1, [rel (0, R_64, 3, 8)])])
+      val (_, p, st) = linked [("main.o", o1)]
+      val t = section (".text", p) and plt = section (".plt", p) and got = section (".got", p)
+      val syms = Vector.fromList (#dynSymbols p)
+      fun name i = #name (Vector.sub (syms, i))
+      val at = #addr got
+    in
+      Expect.that ("four imports, two stubs, three slots",
+                   #imports st = 4 andalso #pltEntries st = 2 andalso #gotSlots st = 3 andalso #relaxed st = 0);
+      Expect.that ("undefined and named", Vector.length syms = 5
+                                          andalso List.map name [1, 2, 3, 4] = ["exit", "fmod", "plain", "stderr"]
+                                          andalso #symType (Vector.sub (syms, 1)) = E.SttFunc
+                                          andalso #symType (Vector.sub (syms, 4)) = E.SttObject);
+      Expect.that ("the loader's: a slot each, and the word",
+                   List.map (fn (a, t, s, add) => (a, t, name s, add)) (relocations p)
+                   = [(at, 6, "exit", I 0), (IntInf.+ (at, I 8), 6, "fmod", I 0), (IntInf.+ (at, I 16), 6, "plain", I 0),
+                      (#addr (section (".data", p)), 1, "stderr", I 8)]);
+      Expect.that ("the call of fmod reaches its stub, which jumps by its slot",
+                   IntInf.+ (IntInf.+ (#addr t, I 11), le32 (#data t, 7)) = #addr plt
+                   andalso IntInf.+ (IntInf.+ (#addr plt, I 6), le32 (#data plt, 2)) = IntInf.+ (at, I 8));
+      Expect.that ("the versions, of the libraries that have them",
+                   E.symbolVersions p = Vector.fromList [0, 2, 3, 1, 2] andalso dynamic (p, E.dtVerneednum) = SOME (I 2));
+      Expect.that ("the libraries in order", E.neededLibs p = ["libm.so.6", "libc.so.6"])
+    end
+
+  (* a weak symbol that is nowhere is 0, whatever else has a slot, and the loader has nothing to do with it *)
+  fun testWeak () =
+    let
+      val o1 = object ([sec (".text", exec, 16, bytes [0x48, 0x8B, 0x05, 0, 0, 0, 0, 0x48, 0x8B, 0x05, 0, 0, 0, 0])],
+                       [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0),
+                        sym ("absent", E.StbWeak, E.SttNotype, E.Undefined, 0), undefined "_GLOBAL_OFFSET_TABLE_"],
+                       [(0, [rel (3, R_REX_GOTPCRELX, 2, ~4), rel (10, R_REX_GOTPCRELX, 1, ~4)])])
+      val (_, p, st) = linked [("main.o", o1)]
+      val got = section (".got", p)
+    in
+      Expect.that ("two slots, neither relaxed", #gotSlots st = 2 andalso #relaxed st = 0);
+      Expect.that ("the table's address and 0", le64 (#data got, 0) = #addr got andalso le64 (#data got, 8) = I 0);
+      Expect.that ("the first the loader's to complete", relocations p = [(#addr got, 8, 0, #addr got)])
+    end
+
+  fun testBuildId () =
+    let
+      fun id inputs = E.buildId (E.parse BinfmtLimits.strict
+                                         (#1 (ElfLink.link {inputs = inputs, table = ElfLink.table table, entry = "_start"})))
+      val m = input ("main.o", main) and h = input ("helper.o", helper)
+      val h' = object ([sec (".text", exec, 16, bytes [0xCC]), property 2, gccFrame],
+                       [sym ("helper", E.StbGlobal, E.SttFunc, E.InSection 0, 0)], [framed 2])
+      fun digested d = {name = "helper.o", bytes = helper, digest = SOME d}
+    in
+      Expect.that ("the same of the same inputs, whatever their names",
+                   id [m, h] = id [input ("another.o", main), h]);
+      Expect.that ("another of another input", id [m, h] <> id [m, input ("helper.o", h')]);
+      Expect.that ("an input known by its digest", id [m, digested "1"] = id [m, digested "1"]
+                                                   andalso id [m, digested "1"] <> id [m, digested "2"])
+    end
+
+  fun testRefused () =
+    let
+      fun one (code, name, typ) =
+        object ([sec (".text", exec, 16, bytes code)],
+                [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0), undefined name], [(0, [rel (1, typ, 1, ~4)])])
+      val lea = [0, 0, 0, 0, 0]
+      fun plus s = object ([s], [], [])
+    in
+      refused ("helper undefined without the archive", "undefined symbol helper", [("main.o", main)]);
+      refused ("helper defined twice", "defined in", [("main.o", main), ("a.o", helper), ("b.o", helper)]);
+      refused ("a library's data reached directly", "-fPIC", [("m.o", one (lea, "stderr", R_PC32))]);
+      refused ("a 32-bit address", "R_X86_64_32 is not supported",
+               [("m.o", one (lea, "helper", R_32)), ("helper.o", helper)]);
+      refused ("an address in the code", "cannot be written",
+               [("m.o", one ([0, 0, 0, 0, 0, 0, 0, 0, 0], "helper", R_64)), ("helper.o", helper)]);
+      refused ("another version than the table's", "is imported as GLIBC_2.2.5", [("m.o", one (lea, "exit@GLIBC_2.34", R_PLT32))]);
+      refused (".init", "a section .init", [("main.o", main), ("helper.o", helper), ("crti.o", plus (sec (".init", exec, 4, bytes [0xC3])))]);
+      refused ("frame descriptions of another encoding", ".eh_frame",
+               [("main.o", main), ("helper.o", helper), ("x.o", plus (frame (0x52, 0x03, 16)))]);
+      refused ("no entry", "undefined symbol _start", [("helper.o", helper)]);
+      refused ("a shared object", "not a relocatable object", [("main.o", main), ("libh.so", #1 (linked [("main.o", main), ("h.o", helper)]))])
+    end
+
+  fun testTable () =
+    let
+      val t = ElfLink.table table
+      fun bad s = (ignore (ElfLink.table s); false) handle ElfLink.Error _ => true
+    in
+      Expect.that ("read", #interp t = "/lib64/ld-linux-x86-64.so.2" andalso #needed t = ["libm.so.6", "libc.so.6"]
+                           andalso #digest t = SOME "12-34"
+                           andalso #imports t = [{name = "exit", function = true, version = SOME ("libc.so.6", "GLIBC_2.2.5")},
+                                                 {name = "fmod", function = true, version = SOME ("libm.so.6", "GLIBC_2.2.5")},
+                                                 {name = "stderr", function = false, version = SOME ("libc.so.6", "GLIBC_2.2.5")},
+                                                 {name = "plain", function = true, version = NONE}]);
+      Expect.that ("no loader", bad "needed libc.so.6\n");
+      Expect.that ("an unknown line", bad "interp /ld.so\ninput -lc\n");
+      Expect.that ("an import cut short", bad "interp /ld.so\nfunc exit libc.so.6\n")
+    end
+
+  (* the archive's members that nothing asks for stay out of it *)
+  fun testArchive () =
+    let
+      val other = object ([sec (".text", exec, 16, bytes [0xCC])], [sym ("other", E.StbGlobal, E.SttFunc, E.InSection 0, 0)], [])
+      val (_, _, st) = linked [("main.o", main), ("libh.a", archiveOf [("other.o", other), ("helper.o", helper)])]
+    in Expect.that ("one member of two", #members st = 1 andalso #objects st = 2) end
 
   val tests =
     Test.describe "link/link"
-      [Test.it "link" testLink, Test.it "undefined" testUndefined, Test.it "twice" testTwice]
+      [Test.it "link" testLink, Test.it "hardening" testHardening, Test.it "features" testFeatures,
+       Test.it "relax" testRelax, Test.it "imports" testImports, Test.it "weak" testWeak, Test.it "build-id" testBuildId,
+       Test.it "refused" testRefused, Test.it "table" testTable, Test.it "archive" testArchive]
 end
 
 structure LinkMain = Main (struct val name = "link/link" val tests = LinkTests.tests end)

@@ -75,14 +75,16 @@ VM and `build/librune.a` remain GMP-free. `bin/runevm-sml` is a GMP-free
 register VM useful for checking the same bytecode on both builds.
 `build/librunevm.a`, the register VM as the archive that native executables
 are linked with (`rune --native -o PROG`; `make native-runtime`, part of
-`make` on Linux on x86-64), has the backend `bin/runevm` has, and
-`build/native-link.txt` names the GMP library with the others of the link.
+`make` on Linux on x86-64), has the backend `bin/runevm` has:
+`build/native-link.txt`, the table of its imports, names the GMP library with
+the others the executables need, and a GMP that is an archive
+(`GMP_PREFIX`), as a libffi that is one, goes into `librunevm.a`.
 
 CI and release builds use the pinned recipe rather than the system package:
 
 ```
 make bin/rune-build
-bin/rune-build build-gmp --enable-fat --jobs 4
+bin/rune-build build-gmp --enable-fat --with-pic --jobs 4
 make GMP=yes GMP_PREFIX=build/deps/gmp/native
 ```
 
@@ -140,9 +142,10 @@ disable those dependency builds or their upstream tests. Their prefixes are
 The native prefix remains `GMP_PREFIX`. Explicit `GMP=yes` fails if the requested
 ABI's dependency cannot be checked; `auto` can use the SML fallback.
 
-The x86 packages use fat builds. Packages linked into a PIE VM (the
-archive's native build, Linux32, AArch64 and PowerPC) use `--with-pic`,
-avoiding text relocations. PowerPC defaults to
+The x86 packages use fat builds. Packages linked into a PIE VM (the native
+builds, Linux32, AArch64 and PowerPC) use `--with-pic`, avoiding text
+relocations; and `make native-runtime` refuses a native one that is not
+position-independent, which `lib/link` could not link. PowerPC defaults to
 `GMP_PPC64_FLAGS=--disable-assembly`: the clang 18 optimized build failed an
 upstream division check. The portable build passes the full upstream suite
 and the [retained minimal case](bugreport/gmp/ppc64-division/BUGREPORT.md).
@@ -257,7 +260,7 @@ name the tools to check.
 | `make test-serve` | the compiler as a service, a prototype: `rune --serve` driven over its standard streams -- the diagnostics of a buffer with errors and without, the type of a function and of a variable at an offset, an unknown method, shutdown -- and what a request takes (`serve/*` of `tests/runner/protocols.sml`; the incremental roadmap's M12) |
 | `make check-reproducible` | the compiler built from `rune.build` the same bytes in units and whole, without the cache, through a cold cache and warm, by one process and with `-j`, and from a copy of its sources elsewhere; the whole builds `bin/rune.rbc` (the oracle `reproducible` of `tests/runner/oracles.sml`; [units.md](units.md), *Parallel builds*) |
 | `make test-build` | build files: a list, a library's exports, the words the language no longer has refused, a build file used twice and elaborated once, the plan of every build file read back as it is printed, the committed plans as the compiler prints them and as a host reads them, the compiler's identity over its closure, an edit of `lib/unicode` through `libraries` giving another and compiler B taking none of A's entries, one per compiler (a second, on a toy, with its own), a stale plan refused, an annotation, a path variable, a virtual module with either implementation and the other's units from the cache, a library's index after six edits that a stale `MANIFEST` once hid, whole, in units and with `--no-cache` through the store that held it, and a damaged record of it, and the errors (`bin/rune-scenarios buildfile`; [build.md](build.md), *A library's index*) |
-| `make test-install` | `make install` staged with `DESTDIR` under another prefix, for the bytecode compiler and for the MLton and SML/NJ host builds: every build file and source of each library is installed, and a Basis Library is or the install refuses, the man pages carry the version, the installed `rune`, `runevm`, `runevm-stack`, `runeopt`, `runedoc`, `rune-repl` (with `--dap`) and `rune-kernel --install` work from where they landed without naming the tree, and `make uninstall` with the same options leaves no file (`bin/rune-scenarios install`) |
+| `make test-install` | `make install` staged with `DESTDIR` under another prefix, for the bytecode compiler and for the MLton and SML/NJ host builds: every build file and source of each library is installed, and a Basis Library is or the install refuses, the man pages carry the version, the installed `rune`, `runevm`, `runevm-stack`, `runeopt`, `runedoc`, `rune-repl` (with `--dap`) and `rune-kernel --install` work from where they landed without naming the tree, `rune --native` makes an executable from the runtime installed with it, and `make uninstall` with the same options leaves no file (`bin/rune-scenarios install`) |
 | `make test-layers` | a compile and an analysis of `rune.build`, of `examples/virtual/table`'s programs and of `tests/layers/sharing` (a functor's parameter whose datatype two specifications give, MLton's codegen in small) the same static layer, by its hash and each export's, with and without the ABI layer loaded, and five edits that keep the static layer and move the ABI layer each rebuilding the client (`bin/rune-incremental layers`; [units.md](units.md), *The export basis*). `RUNE_LAYER_TREES` adds builds that are not in the tree, MLton's and HOL4's, each a test of its own, run alone (`bin/rune-incremental layers-tree BUILD`) |
 | `make test-incremental` | the cache's scenarios: a project edited, reverted, broken, built at two levels, its cache damaged or shared by two compiles, each build holding to what it must compile again (`tests/incremental/SCENARIOS.md`), and a project edited mechanically, each warm build the bytes of compiling everything (`bin/rune-incremental mutate`), and the independent checks of the cache ([testing.md](testing.md), *The checks of the cache*) |
 | `make test-cache-random` | the random edits at length, every warm build verified: what a change to a key runs |
@@ -556,7 +559,7 @@ this system in the same way.
 `/usr/local` when the effective user is root and to `~/.local` otherwise:
 
 ```
-$PREFIX/bin/rune                     wrapper: runevm + rune.rbc + --lib
+$PREFIX/bin/rune                     wrapper: runevm + rune.rbc + --lib + --runtime
 $PREFIX/bin/rhc                      wrapper: runevm + rhc.rbc + --share + --snapshot (when built)
 $PREFIX/bin/runedoc                  wrapper: runevm + runedoc.rbc + --lib
 $PREFIX/bin/runeopt                  wrapper: runevm + runeopt.rbc + --runtime
@@ -573,7 +576,9 @@ $PREFIX/lib/rune/runedoc.rbc         the documentation generator
 $PREFIX/lib/rune/runeopt.rbc         the native code generator
 $PREFIX/lib/rune/rune-repl.img        the REPL, saved once started (docs/repl.md)
 $PREFIX/lib/rune/runtime/            librune.a and rune-offsets.s, what
-                                     runeopt links a program with
+                                     runeopt links a program with; and
+                                     librunevm.a and native-link.txt, what
+                                     `rune --native -o PROG` does
 $PREFIX/lib/rune/basis/              library.build and the basis library sources,
                                      README.md, the overview runedoc reads
 $PREFIX/share/man/man1/              rune.1, runevm.1, runevm-stack.1, runedoc.1, runeopt.1
@@ -589,7 +594,9 @@ on top of the installed Basis Library (`man runedoc`), and `runedoc --library
 basis --out DIR` writes the pages of the Basis Library, without the test
 inventory, which needs the suite of the sources. `runeopt` is installed the
 same way, with the runtime it links a program with; it needs a C compiler
-where it runs (`man runeopt`). So is the REPL, `rune-repl`, which `rune -i`
+where it runs (`man runeopt`), which `rune --native -o PROG` does not: that
+links with the two files beside it alone, and is there where they are built,
+on Linux on x86-64. So is the REPL, `rune-repl`, which `rune -i`
 starts ([repl.md](repl.md)).
 
 * As a normal user `make install` builds whatever is missing first.

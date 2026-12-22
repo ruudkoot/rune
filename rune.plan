@@ -481,5 +481,5 @@ provenance
   input lib/x64/library.build 5b45fa30408d832dfce80eef4319f9ac48f5cbc833c36a250128e98d3b051cbb
   input lib/binfmt/library.build ceae7168aff8f4f15622473a58bcd3eb1940a2c41d3b865faa60230f1fcbda79
   input lib/native/library.build fe4db039a2024fb4998e7e5444f0b2322672c8d91a68017ce8c0a8ab3fe213c3
-  input lib/link/library.build 9cb9206717078533496d350b52b44ceb1747ce61bf4121ac1d77a98b6c9da383
+  input lib/link/library.build 291900cf3fce4095435c37d7c78739fb0cee98d7c86c59c8a9a87732b7675e14
 end

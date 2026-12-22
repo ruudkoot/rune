@@ -202,6 +202,8 @@ sig
   val ptGnuStack : Word32.word
   (* `PT_GNU_RELRO` read-only after relocation segment type (`0x6474E552`). *)
   val ptGnuRelro : Word32.word
+  (* `PT_GNU_PROPERTY` program properties segment type (`0x6474E553`). *)
+  val ptGnuProperty : Word32.word
 
   (* `PF_X` executable segment permission flag (`1`). *)
   val pfX : Word32.word
@@ -252,9 +254,13 @@ sig
   val dtPreinitArray : IntInf.int
   (* `DT_PREINIT_ARRAYSZ` pre-initialiser array size tag (`33`). *)
   val dtPreinitArraysz : IntInf.int
+  (* `DT_GNU_HASH` GNU hash table address tag (`0x6FFFFEF5`). *)
+  val dtGnuHash : IntInf.int
   (* `DT_VERSYM` `.gnu.version` address tag (`0x6FFFFFF0`). *)
   val dtVersym : IntInf.int
-  (* `DT_FLAGS_1` more flags tag (`0x6FFFFFFB`); `DF_1_NOW` is `1`. *)
+  (* `DT_RELACOUNT` number of relative relocations tag (`0x6FFFFFF9`), which come first in the table. *)
+  val dtRelacount : IntInf.int
+  (* `DT_FLAGS_1` more flags tag (`0x6FFFFFFB`); `DF_1_NOW` is `1`, `DF_1_PIE` `0x08000000`. *)
   val dtFlags1 : IntInf.int
   (* `DT_VERNEED` `.gnu.version_r` address tag (`0x6FFFFFFE`). *)
   val dtVerneed : IntInf.int

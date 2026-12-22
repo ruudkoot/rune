@@ -1,10 +1,10 @@
 (* The linker (elf_link_sig.sml), from E14's prototype, on BinfmtElf and
    BinfmtAr: inputs read, symbols resolved (objects first, archives until
-   nothing more is pulled, then shared objects in order), relocations
-   scanned for what they need (GOT slots, PLT stubs, copies, dynamic
-   relocations, TLS), the sections laid out in four segments (R: headers
-   and dynamic tables; RX: .init .plt .text .fini; R: .rodata .eh_frame; RW:
-   .tdata .tbss arrays .data.rel.ro .dynamic .got .data .bss), the
+   nothing more is pulled, then the imports), relocations scanned for what
+   they need (GOT slots, PLT stubs, dynamic relocations, TLS), the sections
+   laid out in segments (R: headers, notes and dynamic tables; RX: .plt
+   .text; R: .rodata .eh_frame_hdr .eh_frame; RW, read-only once relocated:
+   .tdata .tbss arrays .data.rel.ro .dynamic .got; RW: .data .bss), the
    relocations applied and the file made, its records by BinfmtElf's
    encoders. Offsets in the file are ints (it is one array); addresses,
    values and addends are IntInf.int.
@@ -18,8 +18,13 @@ struct
   exception Error of string
   fun err s = raise Error s
 
-  type stats = {objects : int, members : int, sharedObjects : int, relocations : int, pltEntries : int,
-                gotSlots : int, copies : int, dynamicRelocations : int, outputBytes : int,
+  type input = {name : string, bytes : Word8Vector.vector, digest : string option}
+  type import = {name : string, function : bool, version : (string * string) option}
+
+  type table = {interp : string, needed : string list, imports : import list, digest : string option}
+
+  type stats = {objects : int, members : int, relocations : int, relaxed : int, imports : int, pltEntries : int,
+                gotSlots : int, dynamicRelocations : int, relativeRelocations : int, frames : int, outputBytes : int,
                 textBytes : int, relocationTypes : (string * int) list}
 
   val lim = BinfmtLimits.defaults
@@ -45,6 +50,7 @@ struct
      Array.update (!arr, !n, x); n := !n + 1; !n - 1)
   fun dynSub ((arr, _), i) = Array.sub (!arr, i)
   fun dynLen (_, n) = !n
+  fun dynApp f d = let fun go i = if i < dynLen d then (f (i, dynSub (d, i)); go (i + 1)) else () in go 0 end
 
   (* ---- numbers into bytes, little-endian ---- *)
   fun putInt (a, off, n : int, count) =
@@ -65,65 +71,181 @@ struct
 
   type rel = {si : int, offset : int, typ : int, sym : int, addend : IntInf.int}
   type obj = {name : string, secs : E.section vector, syms : E.symbol vector, rels : E.relocation list}
-  type dso = {path : string, soname : string, syms : E.symbol vector, versym : int vector, vernames : string vector,
-              byName : int list StringTable.table, used : bool ref}
 
-  datatype gsym = GObj of int * int | GUndef of bool | GShared of int * int | GLinker
+  (* a name: defined in an object (its symbol), undefined (and only weakly),
+     imported, or the global offset table's *)
+  datatype gsym = GObj of int * int | GUndef of bool | GImport of int | GGot
+  val gotSymbol = "_GLOBAL_OFFSET_TABLE_"
 
-  (* the symbols the linker defines when they are asked for *)
-  val linkerSyms = ["_GLOBAL_OFFSET_TABLE_", "__dso_handle", "_DYNAMIC", "__ehdr_start", "__executable_start",
-                    "_end", "_edata", "__bss_start", "__init_array_start", "__init_array_end", "__fini_array_start",
-                    "__fini_array_end", "__preinit_array_start", "__preinit_array_end", "data_start", "__data_start"]
-
-  (* the output sections in their order, with their segment (0 R, 1 RX, 2 R, 3 RW) *)
+  (* the output sections in their order, with their segment (0 R, 1 RX, 2 R,
+     3 RW and read-only once relocated, 4 RW) *)
   val layout =
-    [(".interp", 0), (".hash", 0), (".dynsym", 0), (".dynstr", 0), (".gnu.version", 0), (".gnu.version_r", 0),
-     (".rela.dyn", 0),
-     (".init", 1), (".plt", 1), (".text", 1), (".fini", 1),
-     (".rodata", 2), (".eh_frame", 2),
-     (".tdata", 3), (".tbss", 3), (".preinit_array", 3), (".init_array", 3), (".fini_array", 3),
-     (".data.rel.ro", 3), (".dynamic", 3), (".got", 3), (".data", 3), (".bss", 3)]
+    [(".interp", 0), (".note.gnu.property", 0), (".note.gnu.build-id", 0), (".gnu.hash", 0), (".dynsym", 0),
+     (".dynstr", 0), (".gnu.version", 0), (".gnu.version_r", 0), (".rela.dyn", 0),
+     (".plt", 1), (".text", 1),
+     (".rodata", 2), (".eh_frame_hdr", 2), (".eh_frame", 2),
+     (".tdata", 3), (".tbss", 3), (".init_array", 3), (".fini_array", 3), (".data.rel.ro", 3), (".dynamic", 3),
+     (".got", 3),
+     (".data", 4), (".bss", 4)]
 
   val shfWrite = 0x1 val shfAlloc = 0x2 val shfExec = 0x4
 
   fun outName (name, flags, shType) =
-    if not (has (flags, shfAlloc)) then NONE
-    else if String.isPrefix ".note" name then NONE
-    else if name = ".init" orelse name = ".fini" then SOME name
-    else if String.isPrefix ".text" name then SOME ".text"
-    else if String.isPrefix ".rodata" name then SOME ".rodata"
-    else if name = ".eh_frame" then SOME ".eh_frame"
-    else if String.isPrefix ".tdata" name then SOME ".tdata"
-    else if String.isPrefix ".tbss" name then SOME ".tbss"
-    else if String.isPrefix ".preinit_array" name then SOME ".preinit_array"
-    else if String.isPrefix ".init_array" name then SOME ".init_array"
-    else if String.isPrefix ".fini_array" name then SOME ".fini_array"
-    else if String.isPrefix ".data.rel.ro" name then SOME ".data.rel.ro"
-    else if String.isPrefix ".data" name then SOME ".data"
-    else if String.isPrefix ".bss" name then SOME ".bss"
-    else if shType = E.shtNobits then SOME ".bss"
-    else if has (flags, shfExec) then SOME ".text"
-    else if has (flags, shfWrite) then SOME ".data"
-    else SOME ".rodata"
+    let fun of' p = String.isPrefix p name
+    in
+      if not (has (flags, shfAlloc)) orelse of' ".note" then NONE
+      else if List.exists (fn n => n = name) [".init", ".fini", ".preinit_array", ".ctors", ".dtors"] then
+        err ("a section " ^ name ^ ", which a link without the C start files has no use for")
+      else if name = ".eh_frame" then SOME name
+      else if of' ".text" then SOME ".text"
+      else if of' ".rodata" then SOME ".rodata"
+      else if of' ".tdata" then SOME ".tdata"
+      else if of' ".tbss" then SOME ".tbss"
+      else if of' ".init_array" then SOME ".init_array"
+      else if of' ".fini_array" then SOME ".fini_array"
+      else if of' ".data.rel.ro" then SOME ".data.rel.ro"
+      else if of' ".data" then SOME ".data"
+      else if shType = E.shtNobits then SOME ".bss"
+      else if has (flags, shfExec) then SOME ".text"
+      else if has (flags, shfWrite) then SOME ".data"
+      else SOME ".rodata"
+    end
 
   (* x86-64 relocation types *)
-  val R_64 = 1 val R_PC32 = 2 val R_PLT32 = 4 val R_COPY = 5 val R_GLOB_DAT = 6 val R_GOTPCREL = 9
-  val R_32 = 10 val R_32S = 11 val R_GOTTPOFF = 22 val R_TPOFF32 = 23 val R_PC64 = 24
-  val R_GOTPCRELX = 41 val R_REX_GOTPCRELX = 42
-  fun isGot t = t = R_GOTPCREL orelse t = R_GOTPCRELX orelse t = R_REX_GOTPCRELX orelse t = R_GOTTPOFF
+  val R_64 = 1 val R_PC32 = 2 val R_PLT32 = 4 val R_GLOB_DAT = 6 val R_RELATIVE = 8 val R_GOTPCREL = 9
+  val R_TPOFF32 = 23 val R_PC64 = 24 val R_GOTPCRELX = 41 val R_REX_GOTPCRELX = 42
+  fun isGot t = t = R_GOTPCREL orelse t = R_GOTPCRELX orelse t = R_REX_GOTPCRELX
   fun relocName t = E.relocTypeName (A.X86_64, t)
 
-  (* a version index with the hidden bit *)
-  val hidden = 32768
-
-  fun link {inputs, libDirs, interp, entry, read, exists} : Word8Vector.vector * stats =
+  (* The build-id's hash: two polynomials modulo 2^32 over the bytes, four
+     at a time and then those left with the length, begun from the hash of
+     what came before. Sums, products and shifts to the left alone, so that a
+     word wider than 32 bits gives the same. *)
+  fun hash (v, (h, g)) =
     let
-      fun readIn p = read p handle IO.Io _ => err ("cannot read " ^ p)
+      val s = Byte.bytesToString v
+      val n = size s
+      fun b i = Word.fromInt (Char.ord (String.sub (s, i)))
+      fun go (i, h, g) =
+        let
+          val (w, next) =
+            if i + 4 <= n then (b i + Word.<< (b (i + 1), 0w8) + Word.<< (b (i + 2), 0w16) + Word.<< (b (i + 3), 0w24), i + 4)
+            else if i < n then (b i, i + 1)
+            else (Word.fromInt n, n + 1)
+          val h = h * 0wx01000193 + w and g = g * 0wx5BD1E995 + w
+        in if next > n then (h, g) else go (next, h, g) end
+    in go (0, h, g) end
+
+  (* ---- the bytes of notes and unwind tables ---- *)
+  fun u32 (v, off) = Binary.getU32LE (v, off)
+  fun u32Int (what, v, off) = toInt (what, Word32.toLargeInt (u32 (v, off)))
+
+  (* The features of an object's .note.gnu.property (the psABI's
+     GNU_PROPERTY_X86_FEATURE_1_AND: 1 tracked indirect branches, 2 the
+     shadow stack), which an executable has where every object has them. *)
+  val ntGnuProperty = 5
+  val featureAnd = 0wxC0000002 : Word32.word
+  fun features (secs : E.section vector) =
+    case Vector.find (fn s : E.section => #name s = ".note.gnu.property") secs of
+      NONE => 0w0 : Word32.word
+    | SOME {data, ...} =>
+        let
+          val n = Word8Vector.length data
+          (* a note: its name's size, its description's, its type, "GNU\0", the properties, each at a multiple of 8 *)
+          fun properties (at, stop) =
+            if at + 8 > stop then 0w0
+            else
+              let val size = u32Int ("a property's size", data, at + 4)
+              in if u32 (data, at) = featureAnd andalso size = 4 andalso at + 12 <= stop then u32 (data, at + 8)
+                 else properties (at + 8 + alignUp (size, 8), stop)
+              end
+          fun notes at =
+            if at + 16 > n then 0w0
+            else
+              let val size = u32Int ("a note's size", data, at + 4)
+              in if u32 (data, at) = 0w4 andalso u32 (data, at + 8) = Word32.fromInt ntGnuProperty
+                    andalso at + 16 + size <= n
+                 then properties (at + 16, at + 16 + size)
+                 else notes (at + 12 + alignUp (u32Int ("a note's name", data, at), 4) + alignUp (size, 8))
+              end
+        in notes 0 end
+
+  (* The frame descriptions of an object's .eh_frame, each one's offset. The
+     search table needs where each begins, which is read as gcc writes it:
+     relative to its place, in 32 bits (DW_EH_PE_pcrel | sdata4). *)
+  val pcrelSdata4 = 0wx1B : Word8.word
+  fun frameOffsets (name, v) =
+    let
+      val n = Word8Vector.length v
+      fun bad why = err (name ^ ": .eh_frame: " ^ why)
+      fun byte i = if i < n then Word8Vector.sub (v, i) else bad "cut short"
+      fun leb i = if Word8.>= (byte i, 0w128) then leb (i + 1) else i + 1     (* the place after one *)
+      fun string i = if byte i = 0w0 then i else string (i + 1)
+      (* a common record: its augmentation names what its data hold, in order *)
+      fun common at =
+        let
+          val z = string (at + 9)
+          val aug = Byte.bytesToString (Word8VectorSlice.vector (Word8VectorSlice.slice (v, at + 9, SOME (z - at - 9))))
+          val ra = leb (leb (z + 1))
+          val data = leb (if byte (at + 8) = 0w1 then ra + 1 else leb ra)
+        in
+          if (String.isPrefix "zR" aug orelse String.isPrefix "zSR" aug) andalso byte data = pcrelSdata4 then ()
+          else bad ("a description of another form (augmentation " ^ aug ^ ")")
+        end
+      fun go (at, acc) =
+        if at + 4 > n then acc
+        else
+          let val size = u32 (v, at)
+          in
+            if size = 0w0 then bad "a terminator, which would end those of the inputs after it"
+            else if size = Word32.notb 0w0 then bad "a record of 64 bits"
+            else
+              let val next = at + 4 + u32Int ("a record's size", v, at)
+              in
+                if next > n orelse next < at + 8 then bad "cut short"
+                else if u32 (v, at + 4) = 0w0 then (common at; go (next, acc))
+                else go (next, at :: acc)
+              end
+          end
+    in List.rev (go (0, [])) end
+
+  fun table text : table =
+    let
+      fun bad l = err ("a line not understood: " ^ l)
+      fun line (l, r as {interp, needed, imports, digest}) =
+        case String.tokens Char.isSpace l of
+          [] => r
+        | ["interp", p] => {interp = SOME p, needed = needed, imports = imports, digest = digest}
+        | ["needed", n] => {interp = interp, needed = n :: needed, imports = imports, digest = digest}
+        | ["digest", d] => {interp = interp, needed = needed, imports = imports, digest = SOME d}
+        | w :: ws =>
+            let
+              fun import (name, version) =
+                {interp = interp, needed = needed, digest = digest,
+                 imports = {name = name, function = w = "func", version = version} :: imports}
+            in
+              if String.isPrefix "#" w then r
+              else if w = "func" orelse w = "data" then
+                (case ws of
+                   [name] => import (name, NONE)
+                 | [name, library, version] => import (name, SOME (library, version))
+                 | _ => bad l)
+              else bad l
+            end
+      val {interp, needed, imports, digest} =
+        List.foldl line {interp = NONE, needed = [], imports = [], digest = NONE} (String.fields (fn c => c = #"\n") text)
+    in
+      case interp of
+        NONE => err "no dynamic loader (interp)"
+      | SOME i => {interp = i, needed = List.rev needed, imports = List.rev imports, digest = digest}
+    end
+
+  fun link {inputs, table = {interp, needed, imports, ...} : table, entry} : Word8Vector.vector * stats =
+    let
       fun parseElf (name, v) = E.parse lim v handle BinfmtError.Error d => err (name ^ ": " ^ BinfmtError.toString d)
 
       (* ------------------------------------------------------------ inputs *)
       val objs = dyn ()
-      val dsos = dyn ()
       val archives : (string * BinfmtAr.member vector * (string * int) list * bool array) list ref = ref []
       val gt : gsym StringTable.table = StringTable.new 8192
       val names = dyn ()
@@ -136,10 +258,10 @@ struct
 
       fun addObject (name, elf : E.elf) =
         let
+          val () = if #elfType (#header elf) = E.EtRel then () else err (name ^ ": not a relocatable object")
           val secs = Vector.fromList (#sections elf)
           val () = Vector.appi (fn (i, s : E.section) =>
                                   if #index s = i then () else err (name ^ ": sections out of order")) secs
-          (* crtn.o has no symbol table *)
           val syms = Vector.fromList (#symbols elf)
           val oi = dynPush (objs, {name = name, secs = secs, syms = syms, rels = #relocations elf})
         in
@@ -157,87 +279,32 @@ struct
                    else if #shndx s = E.shnCommon then err (name ^ ": COMMON symbol " ^ nm)
                    else
                      (case StringTable.find (gt, nm) of
-                        NONE => setG (nm, GObj (oi, j))
-                      | SOME (GUndef _) => setG (nm, GObj (oi, j))
-                      | SOME (GShared _) => setG (nm, GObj (oi, j))
-                      | SOME (GObj (oi', j')) =>
+                        SOME (GObj (oi', j')) =>
                           if weak then ()
                           else if #bind (symOf (oi', j')) = E.StbWeak then setG (nm, GObj (oi, j))
                           else err ("symbol " ^ nm ^ " defined in " ^ #name (obj oi') ^ " and " ^ name)
-                      | SOME GLinker => ())
+                      | _ => setG (nm, GObj (oi, j)))
                  end)
             syms
         end
 
-      fun loadDso (path, elf : E.elf) =
-        let
-          val syms = Vector.fromList (#dynSymbols elf)
-          val () = if Vector.length syms = 0 then err (path ^ ": no .dynsym") else ()
-          val versym = E.symbolVersions elf
-          val defs = E.versionDefinitions elf
-          val maxNdx = List.foldl (fn ({index, ...}, m) => Int.max (index, m)) 1 defs
-          val vernames = Vector.tabulate (maxNdx + 1, fn i =>
-                           case List.find (fn {index, ...} => index = i) defs of SOME {name, ...} => name | NONE => "")
-          val soname = case E.soname elf of SOME s => s | NONE => OS.Path.file path
-          val byName : int list StringTable.table = StringTable.new 4096
-          val () = Vector.appi (fn (i, s : E.symbol) =>
-                                  if i = 0 orelse #shndx s = E.shnUndef orelse #bind s = E.StbLocal then ()
-                                  else StringTable.insert (byName, #name s,
-                                                           i :: (case StringTable.find (byName, #name s) of
-                                                                   SOME l => l | NONE => []))) syms
-        in
-          ignore (dynPush (dsos, {path = path, soname = soname, syms = syms, versym = versym, vernames = vernames,
-                                  byName = byName, used = ref false}))
-        end
-
-      (* a GNU ld script: the paths of GROUP ( ... AS_NEEDED ( ... ) ) and INPUT ( ... ) *)
-      fun script text =
-        let
-          val toks = String.tokens (fn c => Char.isSpace c orelse c = #"(" orelse c = #")") text
-          fun strip ts = case ts of
-                           [] => []
-                         | t :: r => if String.isPrefix "/*" t then skip r else t :: strip r
-          and skip ts = case ts of [] => [] | t :: r => if String.isSuffix "*/" t then strip r else skip r
-        in
-          List.filter (fn t => String.isPrefix "/" t) (strip toks)
-        end
-
-      fun addInput path =
-        if String.isPrefix "-l" path then
-          let
-            val nm = String.extract (path, 2, NONE)
-            val cands = List.concat (List.map (fn d => [d ^ "/lib" ^ nm ^ ".so", d ^ "/lib" ^ nm ^ ".a"]) libDirs)
-          in
-            case List.find exists cands of
-              SOME p => addInput p
-            | NONE => err ("cannot find -l" ^ nm)
-          end
-        else
-          let val v = readIn path
-          in
-            if BinfmtAr.isArchive v then
-              let
-                val a = BinfmtAr.parse lim v
-                        handle BinfmtError.Error d => err (path ^ ": " ^ BinfmtError.toString d)
-                val members = Vector.fromList (#members a)
-              in
-                archives := !archives @ [(path, members,
-                                          List.map (fn {symbolName, memberIndex} => (symbolName, memberIndex))
-                                                   (#symbols a),
-                                          Array.array (Vector.length members, false))]
-              end
-            else if E.isElf v then
-              let val elf = parseElf (path, v)
-              in
-                case #elfType (#header elf) of
-                  E.EtRel => addObject (path, elf)
-                | E.EtDyn => loadDso (path, elf)
-                | _ => err (path ^ ": not an object or a shared object")
-              end
-            else List.app addInput (script (Byte.bytesToString v))
-          end
-
-      val () = List.app addInput inputs
+      val () = setG (entry, GUndef false)
+      val () =
+        List.app
+          (fn {name = path, bytes = v, ...} : input =>
+             if BinfmtAr.isArchive v then
+               let
+                 val a = BinfmtAr.parse lim v
+                         handle BinfmtError.Error d => err (path ^ ": " ^ BinfmtError.toString d)
+                 val members = Vector.fromList (#members a)
+               in
+                 archives := !archives @ [(path, members,
+                                           List.map (fn {symbolName, memberIndex} => (symbolName, memberIndex))
+                                                    (#symbols a),
+                                           Array.array (Vector.length members, false))]
+               end
+             else addObject (path, parseElf (path, v)))
+          inputs
 
       (* archives: pull a member for each strong undefined symbol it defines, until none is pulled *)
       fun pull () =
@@ -262,46 +329,44 @@ struct
       fun pullAll () = if pull () then pullAll () else ()
       val () = pullAll ()
 
-      (* the linker's own symbols, then shared objects *)
+      (* the imports: a name that is left undefined is one of them, NAME@VERSION
+         (an assembler's .symver) one of that version *)
+      val imports : import vector = Vector.fromList imports
+      val importIx : int StringTable.table = StringTable.new 1024
+      val () = Vector.appi (fn (k, {name, ...} : import) =>
+                              case StringTable.find (importIx, name) of
+                                NONE => StringTable.insert (importIx, name, k)
+                              | SOME _ => err ("imported twice: " ^ name)) imports
       fun splitVersion nm =
         case String.fields (fn c => c = #"@") nm of
-          [b] => (b, NONE)
-        | [b, v] => (b, SOME v)
+          [b, v] => (b, SOME v)
         | [b, "", v] => (b, SOME v)
         | _ => (nm, NONE)
-      fun dsoFind (d : dso, base, ver) =
-        case StringTable.find (#byName d, base) of
-          NONE => NONE
-        | SOME ixs =>
-            List.find (fn i =>
-                         let val vs = if i < Vector.length (#versym d) then Vector.sub (#versym d, i) else 1
-                             val idx = vs mod hidden
-                         in case ver of
-                              NONE => vs < hidden
-                            | SOME v => idx < Vector.length (#vernames d) andalso Vector.sub (#vernames d, idx) = v
-                         end) (List.rev ixs)
       val () =
-        List.app
-          (fn nm =>
+        dynApp
+          (fn (_, nm) =>
              case StringTable.find (gt, nm) of
                SOME (GUndef weak) =>
-                 if List.exists (fn l => l = nm) linkerSyms then setG (nm, GLinker)
+                 if nm = gotSymbol then setG (nm, GGot)
                  else
-                   let
-                     val (base, ver) = splitVersion nm
-                     fun go i = if i >= dynLen dsos then NONE
-                                else case dsoFind (dynSub (dsos, i), base, ver) of
-                                       SOME k => SOME (i, k)
-                                     | NONE => go (i + 1)
+                   let val (base, ver) = splitVersion nm
                    in
-                     case go 0 of
-                       SOME (i, k) => setG (nm, GShared (i, k))
+                     case StringTable.find (importIx, base) of
+                       SOME k =>
+                         (case (ver, #version (Vector.sub (imports, k))) of
+                            (SOME v, SOME (_, v')) => if v = v' then () else err (nm ^ " is imported as " ^ v')
+                          | (SOME _, NONE) => err (nm ^ " is imported without a version")
+                          | _ => ();
+                          setG (nm, GImport k))
                      | NONE => if weak then () else err ("undefined symbol " ^ nm)
                    end
              | _ => ())
-          (List.tabulate (dynLen names, fn i => dynSub (names, i)))
+          names
 
       val nobjs = dynLen objs
+      val feature1 =
+        let fun go (i, f) = if i = nobjs then f else go (i + 1, Word32.andb (f, features (#secs (obj i))))
+        in if nobjs = 0 then 0w0 else go (0, Word32.notb 0w0) end
 
       (* -------------------------------------------------- output sections *)
       val outs = Vector.fromList (List.map #1 layout)
@@ -311,24 +376,32 @@ struct
       fun segOf i = Vector.sub (segs, i)
       val osize = Array.array (nout, 0)
       val oalign = Array.array (nout, 1)
-      val ooff = Array.array (nout, 0)       (* the offset in the file and from the base address *)
+      val ooff = Array.array (nout, 0)       (* the offset in the file, and the address *)
       val parts : (int * int * int) list array = Array.array (nout, [])   (* obj, section, offset, newest first *)
+      val ehIx = outIndex ".eh_frame"
+      val frames = dyn ()                    (* each frame description's offset in .eh_frame *)
       (* each input section's place: output section and offset *)
       val places =
         Vector.tabulate (nobjs, fn oi =>
           Vector.map
-            (fn {name, shType, flags, size, addrAlign, index, ...} : E.section =>
-               case outName (name, flags, shType) of
+            (fn {name, shType, flags, size, addrAlign, index, data, ...} : E.section =>
+               case outName (name, flags, shType) handle Error m => err (#name (obj oi) ^ ": " ^ m) of
                  NONE => NONE
                | SOME on =>
                    let
                      val k = outIndex on
-                     val al = Int.max (toInt ("an alignment", addrAlign), 1)
+                     val size = toInt ("a section size", size)
+                     (* .eh_frame's records follow each other with nothing between, which would end them *)
+                     val al = if k = ehIx then 4 else Int.max (toInt ("an alignment", addrAlign), 1)
                      val off = alignUp (Array.sub (osize, k), al)
                    in
-                     Array.update (osize, k, off + toInt ("a section size", size));
+                     Array.update (osize, k, off + size);
                      Array.update (oalign, k, Int.max (Array.sub (oalign, k), al));
                      Array.update (parts, k, (oi, index, off) :: Array.sub (parts, k));
+                     if k = ehIx then
+                       (if size mod 4 = 0 then () else err (#name (obj oi) ^ ": .eh_frame of an odd size");
+                        List.app (fn at => ignore (dynPush (frames, off + at))) (frameOffsets (#name (obj oi), data)))
+                     else ();
                      SOME (k, off)
                    end)
             (#secs (obj oi)))
@@ -336,13 +409,9 @@ struct
         if si <= 0 orelse si >= 0xff00 orelse si >= Vector.length (Vector.sub (places, oi)) then NONE
         else Vector.sub (Vector.sub (places, oi), si)
 
-      (* .eh_frame ends with a zero terminator; __dso_handle is a word of .data *)
-      val ehIx = outIndex ".eh_frame"
+      (* .eh_frame ends with a zero terminator; its search table: a header of
+         twelve bytes, then each description's beginning and place *)
       val () = if Array.sub (osize, ehIx) > 0 then Array.update (osize, ehIx, Array.sub (osize, ehIx) + 4) else ()
-      val dataIx = outIndex ".data"
-      val dsoHandleOff = alignUp (Array.sub (osize, dataIx), 8)
-      val () = (Array.update (osize, dataIx, dsoHandleOff + 8);
-                Array.update (oalign, dataIx, Int.max (8, Array.sub (oalign, dataIx))))
 
       (* each object's relocations of the sections it keeps *)
       val relas : rel vector vector =
@@ -358,143 +427,116 @@ struct
       fun appRelas f = Vector.appi (fn (oi, rv) => Vector.app (fn r => f (oi, r)) rv) relas
 
       (* ---------------------------------------- what the relocations need *)
-      datatype tgt = TDef of int * int | TShared of int * int * string | TZero | TLink of string
-      fun targetOf (oi, j) =
-        let val s = symOf (oi, j)
-        in
-          if #bind s = E.StbLocal then TDef (oi, j)
-          else
-            case StringTable.find (gt, #name s) of
-              SOME (GObj (o', j')) => TDef (o', j')
-            | SOME (GShared (d, k)) => TShared (d, k, #name s)
-            | SOME (GUndef _) => TZero
-            | SOME GLinker => TLink (#name s)
-            | NONE => err ("lost symbol " ^ #name s)
-        end
-      fun keyOf (oi, j, t) =
+      datatype tgt = TDef of int * int | TImport of int | TZero | TGot
+      val targets =
+        Vector.tabulate (nobjs, fn oi =>
+          Vector.mapi
+            (fn (j, s : E.symbol) =>
+               if #bind s = E.StbLocal then TDef (oi, j)
+               else
+                 case StringTable.find (gt, #name s) of
+                   SOME (GObj (o', j')) => TDef (o', j')
+                 | SOME (GImport k) => TImport k
+                 | SOME (GUndef _) => TZero
+                 | SOME GGot => TGot
+                 | NONE => err ("lost symbol " ^ #name s))
+            (#syms (obj oi)))
+      fun targetOf (oi, j) = Vector.sub (Vector.sub (targets, oi), j)
+
+      (* A load of the address of what the link itself places, through a slot
+         the compiler could not do without, done directly instead (the
+         psABI's relaxations of GOTPCRELX): mov *slot, %r is lea what, %r;
+         call *slot is addr32 call what; jmp *slot is jmp what; nop. *)
+      datatype got = Slot | Lea | Call | Jmp
+      fun gotWay (oi, {si, offset, typ, addend, ...} : rel, t) =
         case t of
-          TDef (o', j') => "d" ^ Int.toString o' ^ ":" ^ Int.toString j'
-        | TShared (_, _, nm) => "s" ^ nm
-        | TZero => "z" ^ #name (symOf (oi, j))
-        | TLink nm => "l" ^ nm
-
-      val gotIx : int StringTable.table = StringTable.new 1024
-      val gotSlots = dyn ()            (* (key, target) *)
-      val pltIx : int StringTable.table = StringTable.new 1024
-      val pltEntries = dyn ()          (* the GOT slot of each *)
-      (* dynamic symbols: (name, dso, index in dso, offset in the copy area or ~1) *)
-      val dynIx : int StringTable.table = StringTable.new 1024
-      val dynSyms = dyn ()
-      val copyAt : int StringTable.table = StringTable.new 64     (* dso:value -> offset in the copy area *)
-      val copies = dyn ()              (* (dynsym index, offset, size) *)
-      val copyArea = ref 0
-      val typeCounts : (string * int) list ref = ref []
-      val nrel = ref 0
-      fun count t =
-        let val nm = relocName t
-        in typeCounts := (case List.partition (fn (k, _) => k = nm) (!typeCounts) of
-                            ([(_, c)], rest) => (nm, c + 1) :: rest
-                          | (_, rest) => (nm, 1) :: rest)
-        end
-
-      fun dynSym (nm, d, k) =
-        case StringTable.find (dynIx, nm) of
-          SOME i => i
-        | NONE =>
-            let val base = #name (Vector.sub (#syms (dynSub (dsos, d)), k))
-                val i = dynPush (dynSyms, (base, d, k, ref ~1)) + 1
-            in StringTable.insert (dynIx, nm, i); #used (dynSub (dsos, d)) := true; i end
-      fun got (key, t) =
-        case StringTable.find (gotIx, key) of
-          SOME i => i
-        | NONE =>
-            let val i = dynPush (gotSlots, (key, t))
-            in StringTable.insert (gotIx, key, i);
-               (case t of TShared (d, k, nm) => ignore (dynSym (nm, d, k)) | _ => ());
-               i
-            end
-      fun plt (key, t) =
-        case StringTable.find (pltIx, key) of
-          SOME i => i
-        | NONE => let val g = got (key, t) val i = dynPush (pltEntries, g) in StringTable.insert (pltIx, key, i); i end
-      fun copyKey (d, s : E.symbol) = Int.toString d ^ ":" ^ IntInf.toString (#value s)
-      fun copy (d, k, nm) =
-        let
-          val dd : dso = dynSub (dsos, d)
-          val s = Vector.sub (#syms dd, k)
-          val key = copyKey (d, s)
-        in
-          case StringTable.find (copyAt, key) of
-            SOME _ => ignore (dynSym (nm, d, k))
-          | NONE =>
+          TDef (o', j') =>
+            if (typ = R_GOTPCRELX orelse typ = R_REX_GOTPCRELX) andalso offset >= 2 andalso addend = I ~4
+               andalso #shndx (symOf (o', j')) <> E.shnAbs
+            then
               let
-                val size = toInt ("a copied symbol's size", #size s)
-                val al = if size >= 16 then 16 else 8
-                val off = alignUp (!copyArea, al)
-                val () = copyArea := off + size
-                val () = StringTable.insert (copyAt, key, off)
-                val i = dynSym (nm, d, k)
-                (* the aliases (other names at the address) are exported with it *)
-                val () = Vector.appi (fn (k', s' : E.symbol) =>
-                                        if k' <> k andalso #value s' = #value s andalso #shndx s' = #shndx s
-                                           andalso #shndx s' <> E.shnUndef
-                                           andalso k' < Vector.length (#versym dd)
-                                           andalso Vector.sub (#versym dd, k') < hidden
-                                           andalso #bind s' <> E.StbLocal
-                                        then #4 (dynSub (dynSyms, dynSym (#name s', d, k') - 1)) := off
-                                        else ()) (#syms dd)
+                val code = #data (Vector.sub (#secs (obj oi), si))
+                val opc = Word8Vector.sub (code, offset - 2) and modrm = Word8Vector.sub (code, offset - 1)
               in
-                #4 (dynSub (dynSyms, i - 1)) := off;
-                ignore (dynPush (copies, (i, off, size)))
+                if opc = 0wx8B andalso Word8.andb (modrm, 0wxC7) = 0wx05 then Lea
+                else if opc = 0wxFF andalso modrm = 0wx15 then Call
+                else if opc = 0wxFF andalso modrm = 0wx25 then Jmp
+                else Slot
               end
-        end
+            else Slot
+        | _ => Slot
+
+      val gotSlots = dyn ()                                      (* what each slot holds *)
+      val gotOfDef : int StringTable.table = StringTable.new 64  (* a definition's slot, the table's own, or that of what is nowhere *)
+      val nimports = Vector.length imports
+      val gotOfImport = Array.array (nimports, ~1)
+      val pltOfImport = Array.array (nimports, ~1)
+      val pltEntries = dyn ()                                    (* the slot each stub jumps by *)
+      val dynOfImport = Array.array (nimports, ~1)
+      val dynSyms = dyn ()                                       (* the imports used; dynamic symbol 0 is none *)
+      fun dynSym k =
+        (if Array.sub (dynOfImport, k) >= 0 then () else Array.update (dynOfImport, k, dynPush (dynSyms, k) + 1);
+         Array.sub (dynOfImport, k))
+      fun defKey t = case t of TDef (o', j') => Int.toString o' ^ ":" ^ Int.toString j' | TGot => "table" | _ => "none"
+      fun got t =
+        case t of
+          TImport k =>
+            (if Array.sub (gotOfImport, k) >= 0 then ()
+             else (ignore (dynSym k); Array.update (gotOfImport, k, dynPush (gotSlots, t)));
+             Array.sub (gotOfImport, k))
+        | _ =>
+            case StringTable.find (gotOfDef, defKey t) of
+              SOME i => i
+            | NONE => let val i = dynPush (gotSlots, t) in StringTable.insert (gotOfDef, defKey t, i); i end
+      fun plt k =
+        if Array.sub (pltOfImport, k) >= 0 then ()
+        else Array.update (pltOfImport, k, dynPush (pltEntries, got (TImport k)))
+      val typeCounts = Array.array (R_REX_GOTPCRELX + 1, 0)      (* by the type's number: the largest of those applied *)
+      val nrel = ref 0
+      val nrelaxed = ref 0
+      val nabs = ref 0                                           (* words of the image that hold an address *)
+      fun fixed t = case t of TZero => true | TDef (o', j') => #shndx (symOf (o', j')) = E.shnAbs | _ => false
 
       val hasTls = Array.sub (osize, outIndex ".tdata") + Array.sub (osize, outIndex ".tbss") > 0
 
       val () =
         appRelas
-          (fn (oi, {typ, sym = j, ...} : rel) =>
-             let val t = targetOf (oi, j)
+          (fn (oi, r as {si, typ, sym = j, ...} : rel) =>
+             let
+               val t = targetOf (oi, j)
+               fun refuse why = err (#name (obj oi) ^ ": relocation " ^ relocName typ ^ " " ^ why ^ " " ^ #name (symOf (oi, j)))
              in
-               count typ; nrel := !nrel + 1;
-               if isGot typ then ignore (got (keyOf (oi, j, t), t))
-               else if typ = R_PLT32 then
-                 (case t of TShared _ => ignore (plt (keyOf (oi, j, t), t)) | _ => ())
-               else if typ = R_PC32 orelse typ = R_32 orelse typ = R_32S orelse typ = R_PC64 then
-                 (case t of
-                    TShared (d, k, nm) =>
-                      let val s = Vector.sub (#syms (dynSub (dsos, d)), k)
-                      in if #symType s = E.SttFunc then ignore (plt (keyOf (oi, j, t), t)) else copy (d, k, nm)
-                      end
-                  | _ => ())
+               nrel := !nrel + 1;
+               if isGot typ then
+                 (case gotWay (oi, r, t) of Slot => ignore (got t) | _ => nrelaxed := !nrelaxed + 1)
+               else if typ = R_PLT32 then (case t of TImport k => plt k | _ => ())
+               else if typ = R_PC32 orelse typ = R_PC64 then
+                 (case t of TImport _ => refuse "reaches what is a shared library's directly (compile it with -fPIC):" | _ => ())
                else if typ = R_64 then
-                 (case t of TShared (d, k, nm) => ignore (dynSym (nm, d, k)) | _ => ())
-               else if typ = R_TPOFF32 then (if hasTls then () else err "TPOFF32 without TLS")
-               else err (#name (obj oi) ^ ": relocation " ^ relocName typ ^ " is not supported")
+                 (case t of TImport k => ignore (dynSym k) | _ => ();
+                  if fixed t then ()
+                  else if segOf (#1 (valOf (placeOf (oi, si)))) >= 3 then nabs := !nabs + 1
+                  else refuse "of a word that cannot be written, to")
+               else if typ = R_TPOFF32 then (if hasTls then () else refuse "without thread-local storage, to")
+               else refuse "is not supported, to";
+               Array.update (typeCounts, typ, Array.sub (typeCounts, typ) + 1)
              end)
 
       (* ---------------------------------------- the dynamic tables' sizes *)
-      val usedDsos = List.filter (fn i => !(#used (dynSub (dsos, i)))) (List.tabulate (dynLen dsos, fn i => i))
       val ndyn = dynLen dynSyms + 1
-      (* versions needed: (dso, name) -> index from 2 *)
+      (* the versions needed: (library, version) -> index from 2 *)
       val verIx : int StringTable.table = StringTable.new 64
-      val verList = dyn ()   (* (dso, name) *)
-      fun versionOf (d, k) =
-        let val dd : dso = dynSub (dsos, d)
-            val idx = (if k < Vector.length (#versym dd) then Vector.sub (#versym dd, k) else 1) mod hidden
-        in
-          if idx <= 1 orelse idx >= Vector.length (#vernames dd) then 1
-          else
-            let val nm = Vector.sub (#vernames dd, idx)
-                val key = Int.toString d ^ ":" ^ nm
+      val verList = dyn ()
+      fun versionOf k =
+        case #version (Vector.sub (imports, k) : import) of
+          NONE => 1
+        | SOME (lib, v) =>
+            let val key = lib ^ ":" ^ v
             in case StringTable.find (verIx, key) of
                  SOME i => i
-               | NONE => let val i = dynPush (verList, (d, nm)) + 2 in StringTable.insert (verIx, key, i); i end
+               | NONE => let val i = dynPush (verList, (lib, v)) + 2 in StringTable.insert (verIx, key, i); i end
             end
-        end
-      val versyms = Vector.tabulate (ndyn, fn i => if i = 0 then 0
-                                                   else let val (_, d, k, _) = dynSub (dynSyms, i - 1)
-                                                        in versionOf (d, k) end)
+      val versyms = Vector.tabulate (ndyn, fn i => if i = 0 then 0 else versionOf (dynSub (dynSyms, i - 1)))
       (* .dynstr *)
       val dynstr = ByteBuf.new 4096
       val () = ByteBuf.pushByte (dynstr, 0w0)
@@ -504,65 +546,78 @@ struct
           SOME i => i
         | NONE => let val i = ByteBuf.length dynstr
                   in ByteBuf.pushString (dynstr, s); ByteBuf.pushByte (dynstr, 0w0); StringTable.insert (strIx, s, i); i end
-      val dynNames = Vector.tabulate (ndyn, fn i => if i = 0 then 0 else dstr (#1 (dynSub (dynSyms, i - 1))))
-      val neededStr = List.map (fn d => dstr (#soname (dynSub (dsos, d)))) usedDsos
+      val dynNames = Vector.tabulate (ndyn, fn i => if i = 0 then 0
+                                                    else dstr (#name (Vector.sub (imports, dynSub (dynSyms, i - 1)))))
+      val neededStr = List.map dstr needed
       val verAll = List.tabulate (dynLen verList, fn i => i)
-      val verDsos = List.filter (fn d => List.exists (fn i => #1 (dynSub (verList, i)) = d) verAll) usedDsos
-      val verNameStr = Vector.tabulate (dynLen verList, fn i => dstr (#2 (dynSub (verList, i))))
+      val verLibs = List.filter (fn l => List.exists (fn i => #1 (dynSub (verList, i)) = l) verAll) needed
+      val () = List.app (fn i => let val (l, v) = dynSub (verList, i)
+                                 in if List.exists (fn l' => l' = l) needed then ()
+                                    else err ("version " ^ v ^ " of a library that is not needed: " ^ l) end) verAll
       val verNeeds =
-        List.map (fn d =>
-                    {fileOff = dstr (#soname (dynSub (dsos, d))),
+        List.map (fn l =>
+                    {fileOff = dstr l,
                      versions = List.mapPartial
-                                  (fn i => let val (d', nm) = dynSub (verList, i)
-                                           in if d' = d then SOME {index = i + 2, flags = 0,
-                                                                   nameOff = Vector.sub (verNameStr, i),
-                                                                   hash = E.elfHash nm}
+                                  (fn i => let val (l', v) = dynSub (verList, i)
+                                           in if l' = l then SOME {index = i + 2, flags = 0, nameOff = dstr v, hash = E.elfHash v}
                                               else NONE
-                                           end) verAll}) verDsos
-      val nbucket = Int.max (1, ndyn div 2 + 1)
+                                           end) verAll}) verLibs
       val ngot = dynLen gotSlots
       val nplt = dynLen pltEntries
-      val ncopy = dynLen copies
-      val nglob = List.length (List.filter (fn i => case #2 (dynSub (gotSlots, i)) of TShared _ => true | _ => false)
-                                           (List.tabulate (ngot, fn i => i)))
-      val nabs = ref 0
-      val () = appRelas (fn (oi, {typ, sym = j, ...} : rel) =>
-                 if typ = R_64 then (case targetOf (oi, j) of TShared _ => nabs := !nabs + 1 | _ => ()) else ())
-      val nrela = nglob + ncopy + !nabs
-      val hasInit = case StringTable.find (gt, "_init") of SOME (GObj _) => true | _ => false
-      val hasFini = case StringTable.find (gt, "_fini") of SOME (GObj _) => true | _ => false
+      (* the relocations the loader applies: of the slots, and of the words *)
+      val nslots =
+        let val n = ref 0
+        in dynApp (fn (_, t) => case t of
+                                  TImport _ => n := !n + 1
+                                | _ => if not (fixed t) then n := !n + 1 else ()) gotSlots;
+           !n
+        end
+      val nrela = nslots + !nabs
+      val nframes = dynLen frames
       fun sz nm = Array.sub (osize, outIndex nm)
-      val ndynamic = List.length usedDsos + 10 + 3 (* version *) + (if hasInit then 1 else 0) + (if hasFini then 1 else 0)
-                     + (if sz ".init_array" > 0 then 2 else 0) + (if sz ".fini_array" > 0 then 2 else 0)
-                     + (if sz ".preinit_array" > 0 then 2 else 0) + 1
       fun setSize (nm, n, al) = (Array.update (osize, outIndex nm, n); Array.update (oalign, outIndex nm, al))
+      val propertySize = if feature1 = 0w0 then 0 else 32
+      val buildIdSize = 8
       val () = setSize (".interp", String.size interp + 1, 1)
-      val () = setSize (".hash", 4 * (2 + nbucket + ndyn), 8)
+      val () = setSize (".note.gnu.property", propertySize, 8)
+      val () = setSize (".note.gnu.build-id", 16 + buildIdSize, 4)
+      val () = setSize (".gnu.hash", 28, 8)
       val () = setSize (".dynsym", 24 * ndyn, 8)
       val () = setSize (".dynstr", ByteBuf.length dynstr, 1)
       val () = setSize (".gnu.version", 2 * ndyn, 2)
-      val () = setSize (".gnu.version_r", 16 * List.length verDsos + 16 * dynLen verList, 8)
+      val () = setSize (".gnu.version_r", 16 * List.length verLibs + 16 * dynLen verList, 8)
       val () = setSize (".rela.dyn", 24 * nrela, 8)
       val () = setSize (".plt", 8 * nplt, 16)
       val () = setSize (".got", 8 * ngot, 8)
-      val () = setSize (".dynamic", 16 * ndynamic, 8)
-      val bssIx = outIndex ".bss"
-      val copyBase = alignUp (Array.sub (osize, bssIx), 16)
-      val () = if ncopy > 0 then (Array.update (osize, bssIx, copyBase + !copyArea);
-                                  Array.update (oalign, bssIx, Int.max (16, Array.sub (oalign, bssIx)))) else ()
+      val () = setSize (".eh_frame_hdr", if nframes = 0 then 0 else 12 + 8 * nframes, 4)
+      fun entries (tag, tagsz, nm) = if sz nm > 0 then [(tag, SOME nm, 0), (tagsz, NONE, sz nm)] else []
+      (* .dynamic: a tag with a section's address or a number *)
+      val dynEntries =
+        List.map (fn s => (E.dtNeeded, NONE, s)) neededStr
+        @ [(E.dtGnuHash, SOME ".gnu.hash", 0), (E.dtStrtab, SOME ".dynstr", 0), (E.dtSymtab, SOME ".dynsym", 0),
+           (E.dtStrsz, NONE, ByteBuf.length dynstr), (E.dtSyment, NONE, 24)]
+        @ (if nrela = 0 then [] else [(E.dtRela, SOME ".rela.dyn", 0), (E.dtRelasz, NONE, 24 * nrela), (E.dtRelaent, NONE, 24)])
+        @ [(E.dtDebug, NONE, 0),
+           (E.dtFlags, NONE, 8),                                              (* DF_BIND_NOW *)
+           (E.dtFlags1, NONE, 0x8000001)]                                     (* DF_1_NOW, DF_1_PIE *)
+        @ (if List.null verLibs then []
+           else [(E.dtVersym, SOME ".gnu.version", 0), (E.dtVerneed, SOME ".gnu.version_r", 0),
+                 (E.dtVerneednum, NONE, List.length verLibs)])
+        @ entries (E.dtInitArray, E.dtInitArraysz, ".init_array")
+        @ entries (E.dtFiniArray, E.dtFiniArraysz, ".fini_array")
+      (* (the count of relative relocations, which come first, once they are counted; and the end) *)
+      val () = setSize (".dynamic", 16 * (List.length dynEntries + 2), 8)
 
       (* ----------------------------------------------------------- layout *)
-      val present = Vector.tabulate (nout, fn i => Array.sub (osize, i) > 0
-                                                  orelse Vector.sub (outs, i) = ".dynamic"
-                                                  orelse Vector.sub (outs, i) = ".dynsym")
-      val nph = 8 + (if hasTls then 1 else 0)
-      val base = 0x400000
-      val baseI = I base
+      val present = Vector.tabulate (nout, fn i => Array.sub (osize, i) > 0)
+      fun presentName nm = Vector.sub (present, outIndex nm)
+      val nph = 10 + (if propertySize > 0 then 2 else 0) + (if nframes > 0 then 1 else 0) + (if hasTls then 1 else 0)
       val page = 0x1000
       val headerEnd = 64 + 56 * nph
-      val segStart = Array.array (4, 0)
-      val segEnd = Array.array (4, 0)      (* file end *)
-      val segMemEnd = Array.array (4, 0)
+      val nseg = 5
+      val segStart = Array.array (nseg, 0)
+      val segEnd = Array.array (nseg, 0)      (* file end *)
+      val segMemEnd = Array.array (nseg, 0)
       val off = ref headerEnd
       val tlsStart = ref 0
       val tlsFileEnd = ref 0
@@ -600,10 +655,11 @@ struct
                Array.update (segEnd, seg, !off);
                Array.update (segMemEnd, seg, !memOff)
              end)
-          [0, 1, 2, 3]
+          [0, 1, 2, 3, 4]
       val fileEnd = !off
       fun out nm = Array.sub (ooff, outIndex nm)
-      fun addrAt o' = IntInf.+ (baseI, I o')
+      (* the addresses are the offsets: the loader picks where the file goes *)
+      fun addrAt o' = I o'
       fun addrOfOut nm = addrAt (out nm)
       val tlsSize = alignUp (!tlsMemEnd - !tlsStart, !tlsAlign)
       (* the section header index of each output section: the present ones from 1 *)
@@ -622,42 +678,15 @@ struct
           else if #symType s = E.SttSection then secAddr (oi, #shndx s)
           else IntInf.+ (secAddr (oi, #shndx s), #value s)
         end
-      val gotAddr = addrOfOut ".got"
-      val pltAddr = addrOfOut ".plt"
-      fun linkValue nm =
-        case nm of
-          "_GLOBAL_OFFSET_TABLE_" => gotAddr
-        | "__dso_handle" => addrAt (out ".data" + dsoHandleOff)
-        | "_DYNAMIC" => addrOfOut ".dynamic"
-        | "__ehdr_start" => baseI
-        | "__executable_start" => baseI
-        | "_end" => addrAt (Array.sub (segMemEnd, 3))
-        | "_edata" => addrAt (Array.sub (segEnd, 3))
-        | "__bss_start" => addrAt (Array.sub (segEnd, 3))
-        | "__init_array_start" => addrOfOut ".init_array"
-        | "__init_array_end" => addrAt (out ".init_array" + sz ".init_array")
-        | "__fini_array_start" => addrOfOut ".fini_array"
-        | "__fini_array_end" => addrAt (out ".fini_array" + sz ".fini_array")
-        | "__preinit_array_start" => addrOfOut ".preinit_array"
-        | "__preinit_array_end" => addrAt (out ".preinit_array" + sz ".preinit_array")
-        | _ => addrOfOut ".data"
-      fun copyAddr (d, k) =
-        let val s = Vector.sub (#syms (dynSub (dsos, d)), k)
-        in case StringTable.find (copyAt, copyKey (d, s)) of
-             SOME o' => SOME (addrAt (out ".bss" + copyBase + o'))
-           | NONE => NONE
-        end
-      fun valueOf (oi, j, t) =
+      val gotAddr = if ngot > 0 then addrOfOut ".got" else addrAt (Array.sub (segEnd, 3))
+      val pltAddr = if nplt > 0 then addrOfOut ".plt" else zero
+      fun valueOf t =
         case t of
-          TDef (o', j') => defValue (o', j')
+          TDef d => defValue d
         | TZero => zero
-        | TLink nm => linkValue nm
-        | TShared (d, k, _) =>
-            (case copyAddr (d, k) of
-               SOME a => a
-             | NONE => (case StringTable.find (pltIx, keyOf (oi, j, t)) of
-                          SOME p => IntInf.+ (pltAddr, I (8 * p))
-                        | NONE => zero))
+        | TGot => gotAddr
+        | TImport k => if Array.sub (pltOfImport, k) >= 0 then IntInf.+ (pltAddr, I (8 * Array.sub (pltOfImport, k)))
+                       else zero
 
       (* ------------------------------------- section headers' names *)
       val shstr = ByteBuf.new 512
@@ -686,186 +715,193 @@ struct
                              else putVec (image, Array.sub (ooff, k) + o', #data s)
                            end) ps)
           parts
-      (* __dso_handle holds its own address *)
-      val () = put (image, out ".data" + dsoHandleOff, addrAt (out ".data" + dsoHandleOff), 8)
 
-      val rela = ref []    (* (address, type, dynsym, addend), newest first *)
-      fun dynRel (at, typ, sym, add) = rela := (at, typ, sym, add) :: !rela
+      (* what the loader adds the base to (address, value), and what it looks
+         up (address, type, dynamic symbol, addend), newest first *)
+      val relative = ref []
+      val looked = ref []
+      fun addressAt (at, t, v) =
+        (if not (fixed t) then relative := (addrAt at, v) :: !relative else (); put (image, at, v, 8))
 
-      (* the GOT: a definition's address, or a GLOB_DAT *)
+      (* the slots *)
       val () =
-        List.app
-          (fn i =>
-             let val (_, t) = dynSub (gotSlots, i)
-                 val at = IntInf.+ (gotAddr, I (8 * i))
-                 val v = case t of
-                           TDef (o', j') => defValue (o', j')
-                         | TLink nm => linkValue nm
-                         | TZero => zero
-                         | TShared (_, _, nm) =>
-                             (dynRel (at, R_GLOB_DAT, valOf (StringTable.find (dynIx, nm)), zero); zero)
-             in put (image, out ".got" + 8 * i, v, 8) end)
-          (List.tabulate (ngot, fn i => i))
+        dynApp
+          (fn (i, t) =>
+             let val at = out ".got" + 8 * i
+             in case t of
+                  TImport k => looked := (addrAt at, R_GLOB_DAT, dynSym k, zero) :: !looked
+                | _ => addressAt (at, t, valueOf t)
+             end)
+          gotSlots
       (* the stubs: jmp *slot(%rip); xchg %ax,%ax *)
       val () =
-        List.app
-          (fn p =>
-             let val g = dynSub (pltEntries, p)
-                 val at = out ".plt" + 8 * p
+        dynApp
+          (fn (p, g) =>
+             let val at = out ".plt" + 8 * p
                  val disp = IntInf.- (IntInf.+ (gotAddr, I (8 * g)), IntInf.+ (pltAddr, I (8 * p + 6)))
              in
                putInt (image, at, 0xff, 1); putInt (image, at + 1, 0x25, 1); put (image, at + 2, disp, 4);
                putInt (image, at + 6, 0x66, 1); putInt (image, at + 7, 0x90, 1)
              end)
-          (List.tabulate (nplt, fn i => i))
-      (* the copies *)
-      val () = List.app (fn c => let val (i, o', _) = dynSub (copies, c)
-                                 in dynRel (addrAt (out ".bss" + copyBase + o'), R_COPY, i, zero) end)
-                        (List.tabulate (ncopy, fn i => i))
+          pltEntries
 
       (* the relocations *)
       val min32 = IntInf.~ (IntInf.pow (I 2, 31))
       val max32 = IntInf.- (IntInf.pow (I 2, 31), I 1)
-      val maxU32 = IntInf.- (IntInf.pow (I 2, 32), I 1)
-      fun apply (oi, {si, offset, typ, sym = j, addend} : rel) =
+      fun apply (oi, r as {si, offset, typ, sym = j, addend} : rel) =
         let
           val (k, o') = valOf (placeOf (oi, si))
           val at = Array.sub (ooff, k) + o' + offset
-          val p = addrAt at
           val t = targetOf (oi, j)
-          val s = valueOf (oi, j, t)
-          fun w32 (v, signed) =
-            if (signed andalso (IntInf.< (v, min32) orelse IntInf.> (v, max32)))
-               orelse (not signed andalso (IntInf.< (v, zero) orelse IntInf.> (v, maxU32)))
-            then err (#name (obj oi) ^ ": " ^ relocName typ ^ " out of range at " ^ IntInf.toString p)
+          fun w32 (at, v) =
+            if IntInf.< (v, min32) orelse IntInf.> (v, max32) then
+              err (#name (obj oi) ^ ": " ^ relocName typ ^ " out of range at " ^ IntInf.toString (addrAt at))
             else put (image, at, v, 4)
-          val sa = IntInf.+ (s, addend)
+          (* the distance of a place, with the addend added, from a field at an offset of the file *)
+          fun from (at, v) = w32 (at, IntInf.- (IntInf.+ (v, addend), addrAt at))
         in
-          if typ = R_64 then
-            (case t of
-               TShared (_, _, nm) =>
-                 (dynRel (p, R_64, valOf (StringTable.find (dynIx, nm)), addend); put (image, at, zero, 8))
-             | _ => put (image, at, sa, 8))
-          else if typ = R_PC32 orelse typ = R_PLT32 then w32 (IntInf.- (sa, p), true)
-          else if typ = R_32 then w32 (sa, false)
-          else if typ = R_32S then w32 (sa, true)
-          else if typ = R_PC64 then put (image, at, IntInf.- (sa, p), 8)
+          if typ = R_PC32 orelse typ = R_PLT32 then from (at, valueOf t)
           else if isGot typ then
-            let val g = valOf (StringTable.find (gotIx, keyOf (oi, j, t)))
-            in w32 (IntInf.- (IntInf.+ (IntInf.+ (gotAddr, I (8 * g)), addend), p), true) end
-          else if typ = R_TPOFF32 then
-            w32 (IntInf.+ (IntInf.- (IntInf.- (s, addrAt (!tlsStart)), I tlsSize), addend), true)
-          else err ("relocation " ^ relocName typ)
+            (case gotWay (oi, r, t) of
+               Slot => from (at, IntInf.+ (gotAddr, I (8 * got t)))
+             | Lea => (putInt (image, at - 2, 0x8D, 1); from (at, valueOf t))
+             | Call => (putInt (image, at - 2, 0x67, 1); putInt (image, at - 1, 0xE8, 1); from (at, valueOf t))
+             | Jmp => (putInt (image, at - 2, 0xE9, 1); from (at - 1, valueOf t); putInt (image, at + 3, 0x90, 1)))
+          else if typ = R_64 then
+            (case t of
+               TImport k => looked := (addrAt at, R_64, dynSym k, addend) :: !looked
+             | _ => addressAt (at, t, IntInf.+ (valueOf t, addend)))
+          else if typ = R_PC64 then put (image, at, IntInf.- (IntInf.+ (valueOf t, addend), addrAt at), 8)
+          else (* R_TPOFF32 *)
+            w32 (at, IntInf.+ (IntInf.- (IntInf.- (valueOf t, addrAt (!tlsStart)), I tlsSize), addend))
         end
       val () = appRelas apply
-      (* the GOT slots of TLS: a static offset *)
-      val () =
-        appRelas (fn (oi, {typ, sym = j, ...} : rel) =>
-          if typ = R_GOTTPOFF then
-            let val t = targetOf (oi, j)
-                val g = valOf (StringTable.find (gotIx, keyOf (oi, j, t)))
-            in put (image, out ".got" + 8 * g, IntInf.- (IntInf.- (valueOf (oi, j, t), addrAt (!tlsStart)), I tlsSize), 8)
-            end
-          else ())
 
       (* .interp *)
       val () = putVec (image, out ".interp", Byte.stringToBytes interp)
-      (* .dynsym: imports, undefined; a copy defined in .bss *)
+      (* .note.gnu.property: what every object of the link keeps to *)
       val () =
-        List.app
-          (fn i =>
-             let
-               val (_, d, k, copyOff) = dynSub (dynSyms, i - 1)
-               val s = Vector.sub (#syms (dynSub (dsos, d)), k)
-               val (shndx, value, size) =
-                 if !copyOff >= 0 then (Vector.sub (shIndex, bssIx), addrAt (out ".bss" + copyBase + !copyOff), #size s)
-                 else (0, zero, zero)
-             in
-               putVec (image, out ".dynsym" + 24 * i,
-                       E.encodeSymbol (width, order)
-                         {nameOff = Vector.sub (dynNames, i),
-                          bind = if #bind s = E.StbWeak then E.StbWeak else E.StbGlobal,
-                          symType = #symType s, visibility = E.StvDefault, shndx = shndx, value = value, size = size})
-             end)
-          (List.tabulate (ndyn - 1, fn i => i + 1))
-      (* .dynstr, .gnu.version, .gnu.version_r, .hash *)
+        if propertySize = 0 then ()
+        else
+          let val b = ByteBuf.new 32
+          in
+            List.app (fn w => ByteBuf.pushU32LE (b, w)) [0w4, 0w16, Word32.fromInt ntGnuProperty];
+            ByteBuf.pushString (b, "GNU\000");
+            List.app (fn w => ByteBuf.pushU32LE (b, w)) [featureAnd, 0w4, feature1, 0w0];
+            putVec (image, out ".note.gnu.property", ByteBuf.toVector b)
+          end
+      (* .gnu.hash, of what the executable gives the libraries: nothing *)
+      val () =
+        let val b = ByteBuf.new 28
+        in
+          (* a bucket, the first symbol that is found by it, a word of the filter and its shift; the word; the bucket *)
+          List.app (fn n => ByteBuf.pushU32LE (b, Word32.fromInt n)) [1, ndyn, 1, 0, 0, 0, 0];
+          putVec (image, out ".gnu.hash", ByteBuf.toVector b)
+        end
+      (* .dynsym: the imports, undefined *)
+      val () =
+        dynApp
+          (fn (i, k) =>
+             putVec (image, out ".dynsym" + 24 * (i + 1),
+                     E.encodeSymbol (width, order)
+                       {nameOff = Vector.sub (dynNames, i + 1), bind = E.StbGlobal,
+                        symType = if #function (Vector.sub (imports, k)) then E.SttFunc else E.SttObject,
+                        visibility = E.StvDefault, shndx = 0, value = zero, size = zero}))
+          dynSyms
+      (* .dynstr, .gnu.version, .gnu.version_r *)
       val () = putVec (image, out ".dynstr", ByteBuf.toVector dynstr)
       val () = putVec (image, out ".gnu.version", E.encodeVersionSymbols order versyms)
-      val () = putVec (image, out ".gnu.version_r", E.encodeVersionNeeds order verNeeds)
-      val () = putVec (image, out ".hash",
-                       E.encodeHashTable order
-                         {nbucket = nbucket,
-                          names = Vector.tabulate (ndyn, fn i => if i = 0 then "" else #1 (dynSub (dynSyms, i - 1)))})
-      (* .rela.dyn: GLOB_DAT, COPY and 64 *)
-      val _ = List.foldl (fn ((at, typ, sym, add), o') =>
-                             (putVec (image, o', E.encodeRela (width, order)
-                                                   {offset = at, symIndex = sym, rawType = typ, addend = add});
-                              o' + 24)) (out ".rela.dyn") (List.rev (!rela))
+      val () = if List.null verLibs then () else putVec (image, out ".gnu.version_r", E.encodeVersionNeeds order verNeeds)
+      (* .rela.dyn: the relative ones first, then those looked up *)
+      val nrelative = List.length (!relative)
+      val () = if nrelative + List.length (!looked) = nrela then () else err "relocations miscounted"
+      fun rela ((at, typ, sym, add), o') =
+        (putVec (image, o', E.encodeRela (width, order) {offset = at, symIndex = sym, rawType = typ, addend = add}); o' + 24)
+      val _ = List.foldl rela
+                (List.foldl (fn ((at, v), o') => rela ((at, R_RELATIVE, 0, v), o')) (if nrela > 0 then out ".rela.dyn" else 0)
+                            (List.rev (!relative)))
+                (List.rev (!looked))
       (* .dynamic *)
-      fun dynamicOf (tag, v) = {tag = tag, value = v}
-      fun initOf nm = defValue (case StringTable.find (gt, nm) of SOME (GObj x) => x | _ => err nm)
-      val dynEntries =
-        List.map (fn s => dynamicOf (E.dtNeeded, I s)) neededStr
-        @ List.map dynamicOf
-            [(E.dtHash, addrOfOut ".hash"), (E.dtStrtab, addrOfOut ".dynstr"), (E.dtSymtab, addrOfOut ".dynsym"),
-             (E.dtStrsz, I (ByteBuf.length dynstr)), (E.dtSyment, I 24), (E.dtRela, addrOfOut ".rela.dyn"),
-             (E.dtRelasz, I (24 * nrela)), (E.dtRelaent, I 24), (E.dtDebug, zero), (E.dtFlags, I 8),
-             (E.dtVersym, addrOfOut ".gnu.version"), (E.dtVerneed, addrOfOut ".gnu.version_r"),
-             (E.dtVerneednum, I (List.length verDsos))]
-        @ (if hasInit then [dynamicOf (E.dtInit, initOf "_init")] else [])
-        @ (if hasFini then [dynamicOf (E.dtFini, initOf "_fini")] else [])
-        @ (if sz ".preinit_array" > 0 then
-             [dynamicOf (E.dtPreinitArray, addrOfOut ".preinit_array"), dynamicOf (E.dtPreinitArraysz, I (sz ".preinit_array"))]
-           else [])
-        @ (if sz ".init_array" > 0 then
-             [dynamicOf (E.dtInitArray, addrOfOut ".init_array"), dynamicOf (E.dtInitArraysz, I (sz ".init_array"))]
-           else [])
-        @ (if sz ".fini_array" > 0 then
-             [dynamicOf (E.dtFiniArray, addrOfOut ".fini_array"), dynamicOf (E.dtFiniArraysz, I (sz ".fini_array"))]
-           else [])
-        @ [dynamicOf (E.dtNull, zero)]
-      val _ = List.foldl (fn (e, o') => (putVec (image, o', E.encodeDynamicEntry (width, order) e); o' + 16))
-                          (out ".dynamic") dynEntries
-      (* .eh_frame's terminator is already zero *)
+      val _ = List.foldl (fn ((tag, sec, n), o') =>
+                             (putVec (image, o', E.encodeDynamicEntry (width, order)
+                                                   {tag = tag, value = case sec of SOME nm => addrOfOut nm | NONE => I n});
+                              o' + 16))
+                         (out ".dynamic") (dynEntries @ [(E.dtRelacount, NONE, nrelative), (E.dtNull, NONE, 0)])
+      (* .eh_frame_hdr: .eh_frame's place and the count of descriptions, then
+         where each begins and its place, by where it begins, as distances
+         from the table (.eh_frame's terminator is already zero) *)
+      val () =
+        if nframes = 0 then ()
+        else
+          let
+            val hdr = out ".eh_frame_hdr" and eh = out ".eh_frame"
+            fun s32 at = IntInf.toInt (Word32.toLargeIntX
+                           (Binary.getU32LE (Word8ArraySlice.vector (Word8ArraySlice.slice (image, at, SOME 4)), 0)))
+            fun begins at = at + 8 + s32 (at + 8)
+            val table = ListSort.sort (fn ((a, _), (b, _)) => Int.compare (a, b))
+                          (List.tabulate (nframes, fn i => let val at = eh + dynSub (frames, i) in (begins at, at) end))
+          in
+            putInt (image, hdr, 1, 1);
+            putInt (image, hdr + 1, 0x1B, 1); putInt (image, hdr + 2, 0x03, 1); putInt (image, hdr + 3, 0x3B, 1);
+            putInt (image, hdr + 4, eh - (hdr + 4), 4);
+            putInt (image, hdr + 8, nframes, 4);
+            ignore (List.foldl (fn ((b, at), o') => (putInt (image, o', b - hdr, 4); putInt (image, o' + 4, at - hdr, 4); o' + 8))
+                               (hdr + 12) table)
+          end
 
       (* ------------------------------------------- headers and the file *)
       val entryAddr =
         case StringTable.find (gt, entry) of
           SOME (GObj x) => defValue x
         | _ => err ("no entry symbol " ^ entry)
-      fun phdr (n, pType, flags, offset, vaddr, filesz, memsz, align) =
-        putVec (image, 64 + 56 * n,
-                E.encodeProgramHeader (width, order)
-                  {pType = pType, flags = flags, offset = I offset, vaddr = vaddr, paddr = vaddr, filesz = I filesz,
-                   memsz = I memsz, align = I align})
-      val () = phdr (0, E.ptPhdr, E.pfR, 64, addrAt 64, 56 * nph, 56 * nph, 8)
-      val () = phdr (1, E.ptInterp, E.pfR, out ".interp", addrOfOut ".interp", String.size interp + 1,
-                     String.size interp + 1, 1)
-      val () = List.app (fn seg =>
-                           phdr (2 + seg, E.ptLoad,
-                                 (case seg of 0 => E.pfR | 1 => Word32.orb (E.pfR, E.pfX) | 2 => E.pfR
-                                            | _ => Word32.orb (E.pfR, E.pfW)),
-                                 Array.sub (segStart, seg), addrAt (Array.sub (segStart, seg)),
-                                 Array.sub (segEnd, seg) - Array.sub (segStart, seg),
-                                 Array.sub (segMemEnd, seg) - Array.sub (segStart, seg), page)) [0, 1, 2, 3]
-      val () = phdr (6, E.ptDynamic, Word32.orb (E.pfR, E.pfW), out ".dynamic", addrOfOut ".dynamic", sz ".dynamic",
-                     sz ".dynamic", 8)
-      val () = phdr (7, E.ptGnuStack, Word32.orb (E.pfR, E.pfW), 0, zero, 0, 0, 16)
-      val () = if hasTls then phdr (8, E.ptTls, E.pfR, !tlsStart, addrAt (!tlsStart), !tlsFileEnd - !tlsStart,
-                                    !tlsMemEnd - !tlsStart, !tlsAlign) else ()
+      val rw = Word32.orb (E.pfR, E.pfW)
+      val phs = ref 0
+      fun phdr (pType, flags, offset, filesz, memsz, align) =
+        (putVec (image, 64 + 56 * !phs,
+                 E.encodeProgramHeader (width, order)
+                   {pType = pType, flags = flags, offset = I offset, vaddr = addrAt offset, paddr = addrAt offset,
+                    filesz = I filesz, memsz = I memsz, align = I align});
+         phs := !phs + 1)
+      fun phOut (pType, flags, nm, align) = phdr (pType, flags, out nm, sz nm, sz nm, align)
+      val () = phdr (E.ptPhdr, E.pfR, 64, 56 * nph, 56 * nph, 8)
+      val () = phOut (E.ptInterp, E.pfR, ".interp", 1)
+      (* a segment from one segment's start to another's end *)
+      fun load (pType, flags, a, b, align) =
+        let val s = Array.sub (segStart, a)
+        in phdr (pType, flags, s, Array.sub (segEnd, b) - s, Array.sub (segMemEnd, b) - s, align) end
+      val () = load (E.ptLoad, E.pfR, 0, 0, page)
+      val () = load (E.ptLoad, Word32.orb (E.pfR, E.pfX), 1, 1, page)
+      val () = load (E.ptLoad, E.pfR, 2, 2, page)
+      val () = load (E.ptLoad, rw, 3, 4, page)
+      val () = phOut (E.ptDynamic, rw, ".dynamic", 8)
+      val () = if propertySize = 0 then ()
+               else (phOut (E.ptNote, E.pfR, ".note.gnu.property", 8); phOut (E.ptGnuProperty, E.pfR, ".note.gnu.property", 8))
+      val () = phOut (E.ptNote, E.pfR, ".note.gnu.build-id", 4)
+      val () = if nframes > 0 then phOut (E.ptGnuEhFrame, E.pfR, ".eh_frame_hdr", 4) else ()
+      val () = putVec (image, 64 + 56 * !phs,
+                       E.encodeProgramHeader (width, order)
+                         {pType = E.ptGnuStack, flags = rw, offset = zero, vaddr = zero, paddr = zero, filesz = zero,
+                          memsz = zero, align = I 16})
+      val () = phs := !phs + 1
+      (* read-only once relocated: to the page the data begin on *)
+      val () = let val s = Array.sub (segStart, 3) val n = Array.sub (segStart, 4) - s
+               in phdr (E.ptGnuRelro, E.pfR, s, n, n, 1) end
+      val () = if hasTls then phdr (E.ptTls, E.pfR, !tlsStart, !tlsFileEnd - !tlsStart, !tlsMemEnd - !tlsStart, !tlsAlign)
+               else ()
+      val () = if !phs = nph then () else err "program headers miscounted"
       (* section headers, after the image: the present sections, .shstrtab *)
       val () = putVec (image, shstrOff, ByteBuf.toVector shstr)
       fun shTyp nm =
         case nm of
-          ".hash" => E.shtHash | ".dynsym" => E.shtDynsym | ".dynstr" => E.shtStrtab
+          ".gnu.hash" => E.shtGnuHash | ".dynsym" => E.shtDynsym | ".dynstr" => E.shtStrtab
         | ".gnu.version" => E.shtGnuVersym | ".gnu.version_r" => E.shtGnuVerneed | ".rela.dyn" => E.shtRela
         | ".dynamic" => E.shtDynamic | ".bss" => E.shtNobits | ".tbss" => E.shtNobits
         | ".init_array" => E.shtInitArray | ".fini_array" => E.shtFiniArray
-        | ".preinit_array" => E.shtPreinitArray | ".eh_frame" => E.shtX86_64Unwind
-        | _ => E.shtProgbits
+        | ".eh_frame" => E.shtX86_64Unwind
+        | _ => if String.isPrefix ".note" nm then E.shtNote else E.shtProgbits
       fun shFlags (nm, seg) =
         IntInf.+ (IntInf.+ (IntInf.+ (E.shfAlloc, if seg = 1 then E.shfExecInstr else zero),
-                            if seg = 3 then E.shfWrite else zero),
+                            if seg >= 3 then E.shfWrite else zero),
                   if nm = ".tdata" orelse nm = ".tbss" then E.shfTls else zero)
       val dynstrSh = Vector.sub (shIndex, outIndex ".dynstr")
       val dynsymSh = Vector.sub (shIndex, outIndex ".dynsym")
@@ -876,8 +912,8 @@ struct
              let val name = Vector.sub (outs, k)
                  val (link, info, ent) =
                    case name of
-                     ".hash" => (dynsymSh, 0, 4) | ".dynsym" => (dynstrSh, 1, 24) | ".gnu.version" => (dynsymSh, 0, 2)
-                   | ".gnu.version_r" => (dynstrSh, List.length verDsos, 0) | ".rela.dyn" => (dynsymSh, 0, 24)
+                     ".gnu.hash" => (dynsymSh, 0, 0) | ".dynsym" => (dynstrSh, 1, 24) | ".gnu.version" => (dynsymSh, 0, 2)
+                   | ".gnu.version_r" => (dynstrSh, List.length verLibs, 0) | ".rela.dyn" => (dynsymSh, 0, 24)
                    | ".dynamic" => (dynstrSh, 0, 16) | ".got" => (0, 0, 8) | _ => (0, 0, 0)
              in
                sh (Vector.sub (shIndex, k),
@@ -891,13 +927,29 @@ struct
                              size = I (ByteBuf.length shstr), link = 0, info = 0, addrAlign = I 1, entSize = zero})
       (* the ELF header *)
       val () = putVec (image, 0,
-                       E.encodeHeader {width = width, endian = order, osAbi = 0, abiVersion = 0, elfType = E.EtExec,
+                       E.encodeHeader {width = width, endian = order, osAbi = 0, abiVersion = 0,
+                                       elfType = E.EtDyn,
                                        arch = A.X86_64, machine = 62, entry = entryAddr, phoff = I 64, shoff = I shoff,
                                        flags = 0w0, phnum = nph, shnum = nsh, shstrndx = nsh - 1})
+      (* .note.gnu.build-id: a hash of what the file is made of, the inputs
+         (one that comes with its digest by that), and of its headers, which
+         say how. Not of the file, whose larger part is the runtime's, the
+         same in every executable. *)
+      val () =
+        let
+          fun table (off, len) = Word8ArraySlice.vector (Word8ArraySlice.slice (image, off, SOME len))
+          val hg = List.foldl (fn ({bytes, digest, ...} : input, hg) =>
+                                 hash (case digest of SOME d => Byte.stringToBytes d | NONE => bytes, hg)) (0w0, 0w0) inputs
+          val (h, g) = hash (table (shoff, 64 * nsh), hash (table (0, headerEnd), hg))
+          val b = ByteBuf.new buildIdSize
+        in
+          List.app (fn w => ByteBuf.pushU32LE (b, Word32.fromLarge (Word.toLarge w))) [h, g];
+          putVec (image, out ".note.gnu.build-id", E.encodeNote {name = "GNU", noteType = 0w3, desc = ByteBuf.toVector b})
+        end
     in
       (Word8Array.vector image,
-       {objects = nobjs, members = !nmembers, sharedObjects = List.length usedDsos, relocations = !nrel,
-        pltEntries = nplt, gotSlots = ngot, copies = ncopy, dynamicRelocations = nrela, outputBytes = total,
-        textBytes = sz ".text", relocationTypes = !typeCounts})
+       {objects = nobjs, members = !nmembers, relocations = !nrel, relaxed = !nrelaxed, imports = ndyn - 1,
+        pltEntries = nplt, gotSlots = ngot, dynamicRelocations = nrela, relativeRelocations = nrelative,
+        frames = nframes, outputBytes = total, textBytes = sz ".text", relocationTypes = Array.foldri (fn (t, n, l) => if n = 0 then l else (relocName t, n) :: l) [] typeCounts})
     end
 end

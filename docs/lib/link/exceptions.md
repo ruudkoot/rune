@@ -4,6 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
+- `Error`: [`table`](sig/ELF_LINK.md#val-table) of ELF_LINK
 
 ---
 

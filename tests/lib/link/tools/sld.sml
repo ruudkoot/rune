@@ -1,14 +1,14 @@
-(* sld: lib/link as a command (docs/plans/performance/ir-and-optimization.md, M12).
-     sld [-L DIR]... [-e SYM] [-I INTERP] -o OUT INPUT...
-   links the inputs (objects, archives, shared objects, -lNAME) into the
-   executable OUT and prints what it did on stderr *)
+(* sld: lib/link as a command (docs/plans/performance/ir-and-optimization.md, M12, M16).
+     sld -T TABLE [-e SYM] -o OUT INPUT...
+   links the inputs (objects and archives) with what TABLE says they import
+   (build/native-link.txt) into the executable OUT and prints what it did on
+   stderr *)
 structure Sld =
 struct
   fun say s = TextIO.output (TextIO.stdErr, s)
   fun fail s = (say ("sld: " ^ s ^ "\n"); OS.Process.exit OS.Process.failure)
 
   fun readFile p = let val i = BinIO.openIn p in BinIO.inputAll i before BinIO.closeIn i end
-  fun exists p = OS.FileSys.access (p, [OS.FileSys.A_READ]) handle OS.SysErr _ => false
 
   fun sortByName xs =
     let fun ins (x, []) = [x]
@@ -17,38 +17,36 @@ struct
 
   fun main () =
     let
-      fun parse (args, dirs, entry, interp, out, ins) =
+      fun parse (args, table, entry, out, ins) =
         case args of
-          [] => (List.rev dirs, entry, interp, out, List.rev ins)
-        | "-L" :: d :: r => parse (r, d :: dirs, entry, interp, out, ins)
-        | "-e" :: e :: r => parse (r, dirs, e, interp, out, ins)
-        | "-I" :: i :: r => parse (r, dirs, entry, i, out, ins)
-        | "-o" :: f :: r => parse (r, dirs, entry, interp, SOME f, ins)
-        | f :: r => parse (r, dirs, entry, interp, out, f :: ins)
-      val (dirs, entry, interp, out, ins) =
-        parse (CommandLine.arguments (), [], "_start", "/lib64/ld-linux-x86-64.so.2", NONE, [])
+          [] => (table, entry, out, List.rev ins)
+        | "-T" :: t :: r => parse (r, SOME t, entry, out, ins)
+        | "-e" :: e :: r => parse (r, table, e, out, ins)
+        | "-o" :: f :: r => parse (r, table, entry, SOME f, ins)
+        | f :: r => parse (r, table, entry, out, f :: ins)
     in
-      case out of
-        NONE => fail "usage: sld [-L DIR]... [-e SYM] [-I INTERP] -o OUT INPUT..."
-      | SOME o' =>
+      case parse (CommandLine.arguments (), NONE, "_start", NONE, []) of
+        (SOME t, entry, SOME o', ins) =>
           let
-            val (exe, {objects, members, sharedObjects, relocations, pltEntries, gotSlots, copies, dynamicRelocations,
-                       outputBytes, textBytes, relocationTypes}) =
-              ElfLink.link {inputs = ins, libDirs = dirs, interp = interp, entry = entry, read = readFile,
-                            exists = exists}
+            val (exe, {objects, members, relocations, relaxed, imports, pltEntries, gotSlots, dynamicRelocations,
+                       relativeRelocations, frames, outputBytes, textBytes, relocationTypes}) =
+              ElfLink.link {inputs = List.map (fn p => {name = p, bytes = readFile p, digest = NONE}) ins,
+                            table = ElfLink.table (Byte.bytesToString (readFile t)), entry = entry}
               handle ElfLink.Error msg => fail msg
             val f = BinIO.openOut o'
           in
             BinIO.output (f, exe); BinIO.closeOut f;
             Posix.FileSys.chmod (o', Posix.FileSys.S.fromWord 0w493);
             say ("sld: " ^ Int.toString objects ^ " objects (" ^ Int.toString members ^ " from archives), "
-                 ^ Int.toString sharedObjects ^ " shared objects, " ^ Int.toString relocations ^ " relocations, "
-                 ^ Int.toString pltEntries ^ " stubs, " ^ Int.toString gotSlots ^ " GOT slots, "
-                 ^ Int.toString copies ^ " copies, " ^ Int.toString dynamicRelocations ^ " dynamic relocations, .text "
+                 ^ Int.toString relocations ^ " relocations (" ^ Int.toString relaxed ^ " relaxed), "
+                 ^ Int.toString imports ^ " imports, " ^ Int.toString pltEntries ^ " stubs, "
+                 ^ Int.toString gotSlots ^ " GOT slots, " ^ Int.toString dynamicRelocations ^ " dynamic relocations ("
+                 ^ Int.toString relativeRelocations ^ " relative), " ^ Int.toString frames ^ " frame descriptions, .text "
                  ^ Int.toString textBytes ^ " bytes, file " ^ Int.toString outputBytes ^ " bytes\n");
             say ("sld: " ^ String.concatWith ", " (List.map (fn (n, c) => n ^ " " ^ Int.toString c)
                                                             (sortByName relocationTypes)) ^ "\n")
           end
+      | _ => fail "usage: sld -T TABLE [-e SYM] -o OUT INPUT..."
     end
 end
 val () = Sld.main ()

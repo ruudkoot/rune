@@ -173,6 +173,7 @@ struct
   val ptGnuEhFrame : Word32.word = 0wx6474E550
   val ptGnuStack : Word32.word = 0wx6474E551
   val ptGnuRelro : Word32.word = 0wx6474E552
+  val ptGnuProperty : Word32.word = 0wx6474E553
 
   val pfX : Word32.word = 0w1
   val pfW : Word32.word = 0w2
@@ -199,7 +200,9 @@ struct
   val dtFlags = IntInf.fromInt 30
   val dtPreinitArray = IntInf.fromInt 32
   val dtPreinitArraysz = IntInf.fromInt 33
+  val dtGnuHash = Word32.toLargeInt 0wx6FFFFEF5
   val dtVersym = Word32.toLargeInt 0wx6FFFFFF0
+  val dtRelacount = Word32.toLargeInt 0wx6FFFFFF9
   val dtFlags1 = Word32.toLargeInt 0wx6FFFFFFB
   val dtVerneed = Word32.toLargeInt 0wx6FFFFFFE
   val dtVerneednum = Word32.toLargeInt 0wx6FFFFFFF

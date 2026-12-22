@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ELF_LINK`](../sig/ELF_LINK.md) |
 | Status | required |
-| Members | 3 |
+| Members | 7 |
 | Tests | not listed |
 | Source | [lib/link/elf\_link.sml](../../../../lib/link/elf_link.sml) |
 
@@ -18,11 +18,11 @@ structure ElfLink :> ELF_LINK
 
 The linker (elf\_link\_sig.sml), from E14's prototype, on BinfmtElf and
 BinfmtAr: inputs read, symbols resolved (objects first, archives until
-nothing more is pulled, then shared objects in order), relocations
-scanned for what they need (GOT slots, PLT stubs, copies, dynamic
-relocations, TLS), the sections laid out in four segments (R: headers
-and dynamic tables; RX: .init .plt .text .fini; R: .rodata .eh\_frame; RW:
-.tdata .tbss arrays .data.rel.ro .dynamic .got .data .bss), the
+nothing more is pulled, then the imports), relocations scanned for what
+they need (GOT slots, PLT stubs, dynamic relocations, TLS), the sections
+laid out in segments (R: headers, notes and dynamic tables; RX: .plt
+.text; R: .rodata .eh\_frame\_hdr .eh\_frame; RW, read-only once relocated:
+.tdata .tbss arrays .data.rel.ro .dynamic .got; RW: .data .bss), the
 relocations applied and the file made, its records by BinfmtElf's
 encoders. Offsets in the file are ints (it is one array); addresses,
 values and addends are IntInf.int.
@@ -33,9 +33,13 @@ What each means is on [`ELF_LINK`](../sig/ELF_LINK.md); the types are this struc
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`stats`](../sig/ELF_LINK.md#type-stats) | `{copies : int, dynamicRelocations : int, gotSlots : int, members : int, objects : int, outputBytes : int, pltEntries : int, relocationTypes : (string * int) list, relocations : int, sharedObjects : int, textBytes : int}` |
+| type | [`import`](../sig/ELF_LINK.md#type-import) | `{function : bool, name : string, version : (string * string) option}` |
+| type | [`input`](../sig/ELF_LINK.md#type-input) | `{bytes : Word8Vector.vector, digest : string option, name : string}` |
+| type | [`stats`](../sig/ELF_LINK.md#type-stats) | `{dynamicRelocations : int, frames : int, gotSlots : int, imports : int, members : int, objects : int, outputBytes : int, pltEntries : int, relativeRelocations : int, relaxed : int, relocationTypes : (string * int) list, relocations : int, textBytes : int}` |
+| type | [`table`](../sig/ELF_LINK.md#type-table) | `{digest : string option, imports : import list, interp : string, needed : string list}` |
 | exception | [`Error`](../sig/ELF_LINK.md#exn-error) | `of string` |
-| val | [`link`](../sig/ELF_LINK.md#val-link) | `{entry : string, exists : string -> bool, inputs : string list, interp : string, libDirs : string list, read : string -> Word8Vector.vector} -> Word8Vector.vector * stats` |
+| val | [`link`](../sig/ELF_LINK.md#val-link) | `{entry : string, inputs : input list, table : table} -> Word8Vector.vector * stats` |
+| val | [`table`](../sig/ELF_LINK.md#val-table) | `string -> table` |
 
 ---
 
