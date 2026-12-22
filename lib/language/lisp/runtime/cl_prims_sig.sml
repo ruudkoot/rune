@@ -55,4 +55,74 @@ sig
   (* `parseTypeSpec spec` converts a CL type specifier string (atom or parenthesized
      compound specifier) into its runtime `ClVal.cl_val` representation. *)
   val parseTypeSpec : string -> ClVal.cl_val
+
+  (* Subsystem ID for lazy `setf` expander registration. *)
+  val subsysSetf : int
+
+  (* Subsystem ID for lazy native pathname probing and defaults. *)
+  val subsysPathnames : int
+
+  (* Subsystem ID for lazy CLOS bootstrap and protocol generic functions. *)
+  val subsysClos : int
+
+  (* Subsystem ID for lazy ANSI condition hierarchy and handlers. *)
+  val subsysConditions : int
+
+  (* Subsystem ID for lazy XP pretty-printer dispatch tables. *)
+  val subsysXpPprint : int
+
+  (* Subsystem ID for lazy `FORMAT` directive and parse caches. *)
+  val subsysFormat : int
+
+  (* Subsystem ID for lazy CLOS MOP extension tables and GFs. *)
+  val subsysMop : int
+
+  (* Subsystem ID for lazy Gray streams classes and GFs. *)
+  val subsysGray : int
+
+  (* Subsystem ID for lazy extensible sequences. *)
+  val subsysExtSeq : int
+
+  (* Total number of lazy subsystem slots (`9`). *)
+  val subsysCount : int
+
+  (* `registerSubsys (id, fnVal)` records lazy initializer closure `fnVal` for
+     subsystem `id` (`0 <= id < subsysCount`). *)
+  val registerSubsys : int * ClVal.cl_val -> unit
+
+  (* `resetSubsystems ()` clears registered subsystem thunks, initialization
+     states, and lazy symbol tombstones on runtime reset. *)
+  val resetSubsystems : unit -> unit
+
+  (* `ensureSubsys id` runs subsystem `id` and its dependencies once if
+     registered and still uninitialized. *)
+  val ensureSubsys : int -> unit
+
+  (* `ensureSubsystems mask` initializes all registered subsystems selected by
+     `mask` bits (plus dependencies) in canonical ID order. *)
+  val ensureSubsystems : int -> unit
+
+  (* `ensureAllSubsystems ()` initializes all registered subsystems in canonical
+     ID order. *)
+  val ensureAllSubsystems : unit -> unit
+
+  (* `ensureSubsysForSym s` initializes any registered subsystem owning `s`,
+     returning `true` iff an initialization ran. *)
+  val ensureSubsysForSym : ClSym.sym -> bool
+
+  (* `funGuardRef s` returns the shared validity ref guarding direct calls to
+     non-redefined `defun` target `s`. *)
+  val funGuardRef : ClSym.sym -> bool ref
+
+  (* `setfFunGuardRef s` returns the shared validity ref guarding direct calls to
+     non-redefined `(setf s)` target `s`. *)
+  val setfFunGuardRef : ClSym.sym -> bool ref
+
+  (* `noteFunDefun (isSetf, s)` advances `s`'s `defun` guard state (`true` on
+     first `defun`, `false` once redefined). *)
+  val noteFunDefun : bool * ClSym.sym -> unit
+
+  (* `noteFunMutated (isSetf, s)` marks `s`'s direct-call guard invalid (`false`)
+     after `(setf fdefinition)`, `fmakunbound`, macro, or eval rebinding. *)
+  val noteFunMutated : bool * ClSym.sym -> unit
 end

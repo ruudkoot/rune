@@ -607,6 +607,10 @@ struct
     ("$stream-prin1",                   PrimExact 2,     false, false),
     ("$stream-princ",                   PrimExact 2,     false, false),
     ("$stream-print",                   PrimExact 2,     false, false),
+    ("$stream-col",                     PrimExact 1,     false, false),
+    ("$fast-write-to-string",           PrimExact 2,     false, false),
+    ("$fast-write-object",              PrimExact 3,     false, false),
+    ("$fmt-write-int",                  PrimExact 5,     false, false),
 
     (* CLOS wrappers, instances, and PIC4 (M17/M18) *)
     ("%clos-make-wrapper",              PrimRange (3, 4),false, false),

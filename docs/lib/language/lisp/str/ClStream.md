@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CL_STREAM`](../sig/CL_STREAM.md) |
 | Status | required |
-| Members | 65 |
+| Members | 69 |
 | Tests | not listed |
 | Source | [lib/language/lisp/runtime/cl\_stream.sml](../../../../../lib/language/lisp/runtime/cl_stream.sml) |
 
@@ -26,6 +26,7 @@ What each means is on [`CL_STREAM`](../sig/CL_STREAM.md); the types are this str
 | --- | --- | --- |
 | type | [`gray_read_ops`](../sig/CL_STREAM.md#type-gray_read_ops) | `{peekChar : unit -> int option, readChar : unit -> int option, unreadChar : int -> unit}` |
 | type | [`gray_read_ops_hook`](../sig/CL_STREAM.md#type-gray_read_ops_hook) | `exn -> gray_read_ops option` |
+| datatype | [`raw_char_source`](../sig/CL_STREAM.md#type-raw_char_source) | `RawBytes` &#124; `RawCodeArray` &#124; `RawCallbacks` |
 | type | [`readtable_whitespace_hook`](../sig/CL_STREAM.md#type-readtable_whitespace_hook) | `int -> bool` |
 | val | [`broadcastStreamStreams`](../sig/CL_STREAM.md#val-broadcaststreamstreams) | `ClVal.cl_stream -> ClVal.cl_stream list` |
 | val | [`clearInput`](../sig/CL_STREAM.md#val-clearinput) | `ClVal.cl_stream -> unit` |
@@ -64,6 +65,7 @@ What each means is on [`CL_STREAM`](../sig/CL_STREAM.md); the types are this str
 | val | [`makeTwoWayStream`](../sig/CL_STREAM.md#val-maketwowaystream) | `ClVal.cl_stream * ClVal.cl_stream -> ClVal.cl_stream` |
 | val | [`openFileStream`](../sig/CL_STREAM.md#val-openfilestream) | `string * ClVal.stream_dir * bool * string * string -> ClVal.cl_stream` |
 | val | [`openFileStreamOpts`](../sig/CL_STREAM.md#val-openfilestreamopts) | `{dir : ClVal.stream_dir, elemBits : int, elemCharP : bool, externalFormat : string, ifDoesNotExist : string, ifExists : string, path : string, signedP : bool} -> ClVal.cl_stream option` |
+| val | [`openRawCharSource`](../sig/CL_STREAM.md#val-openrawcharsource) | `ClVal.cl_stream -> raw_char_source` |
 | val | [`openStreamP`](../sig/CL_STREAM.md#val-openstreamp) | `ClVal.cl_stream -> bool` |
 | val | [`outputStreamP`](../sig/CL_STREAM.md#val-outputstreamp) | `ClVal.cl_stream -> bool` |
 | val | [`peekChar`](../sig/CL_STREAM.md#val-peekchar) | `ClVal.cl_val * ClVal.cl_stream -> int option` |
@@ -77,6 +79,7 @@ What each means is on [`CL_STREAM`](../sig/CL_STREAM.md); the types are this str
 | val | [`stdErrStream`](../sig/CL_STREAM.md#val-stderrstream) | `ClVal.cl_stream` |
 | val | [`stdInStream`](../sig/CL_STREAM.md#val-stdinstream) | `ClVal.cl_stream` |
 | val | [`stdOutStream`](../sig/CL_STREAM.md#val-stdoutstream) | `ClVal.cl_stream` |
+| val | [`streamColumn`](../sig/CL_STREAM.md#val-streamcolumn) | `ClVal.cl_stream -> int` |
 | val | [`streamElementType`](../sig/CL_STREAM.md#val-streamelementtype) | `ClVal.cl_stream -> ClVal.cl_val` |
 | val | [`streamExternalFormat`](../sig/CL_STREAM.md#val-streamexternalformat) | `ClVal.cl_stream -> ClVal.cl_val` |
 | val | [`synonymStreamSymbol`](../sig/CL_STREAM.md#val-synonymstreamsymbol) | `ClVal.cl_stream -> ClVal.cl_val` |
@@ -88,6 +91,7 @@ What each means is on [`CL_STREAM`](../sig/CL_STREAM.md); the types are this str
 | val | [`writeByteInt`](../sig/CL_STREAM.md#val-writebyteint) | `IntInf.int * ClVal.cl_stream -> unit` |
 | val | [`writeChar`](../sig/CL_STREAM.md#val-writechar) | `int * ClVal.cl_stream -> unit` |
 | val | [`writeLine`](../sig/CL_STREAM.md#val-writeline) | `string * ClVal.cl_stream -> unit` |
+| val | [`writeObjectFast`](../sig/CL_STREAM.md#val-writeobjectfast) | `{array : bool, base : int, caseMode : string, curPkg : ClPackage.package option, defaultFloat : string, escape : bool, gensym : bool, length : int option, level : int option, obj : ClVal.cl_val, radix : bool, readBase : int, readably : bool} -> string option` |
 | val | [`writeString`](../sig/CL_STREAM.md#val-writestring) | `string * ClVal.cl_stream -> unit` |
 
 ---

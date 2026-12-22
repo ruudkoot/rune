@@ -60,7 +60,7 @@ sig
     | <a href="#con-vcomp">VComp</a> of real_val * real_val
     | <a href="#con-vsym">VSym</a> of {<a href="#fld-vsym.id">id</a> : int, <a href="#fld-vsym.pkg">pkg</a> : string option, <a href="#fld-vsym.name">name</a> : string, <a href="#fld-vsym.uninterned">uninterned</a> : bool}
     | <a href="#con-vstr">VStr</a> of int array * bool
-    | <a href="#con-vcons">VCons</a> of {<a href="#fld-vcons.id">id</a> : int, <a href="#fld-vcons.car">car</a> : value ref, <a href="#fld-vcons.cdr">cdr</a> : value ref}
+    | <a href="#con-vcons">VCons</a> of {<a href="#fld-vcons.id">id</a> : int, <a href="#fld-vcons.car">car</a> : value ref, <a href="#fld-vcons.cdr">cdr</a> : value ref, <a href="#fld-vcons.host">host</a> : exn option ref}
     | <a href="#con-vvec">VVec</a> of {<a href="#fld-vvec.id">id</a> : int, <a href="#fld-vvec.elems">elems</a> : value array}
     | <a href="#con-vbitvec">VBitVec</a> of {<a href="#fld-vbitvec.id">id</a> : int, <a href="#fld-vbitvec.bits">bits</a> : bool array}
     | <a href="#con-varray">VArray</a> of {<a href="#fld-varray.id">id</a> : int, <a href="#fld-varray.dims">dims</a> : int list, <a href="#fld-varray.data">data</a> : value array, <a href="#fld-varray.fillptr">fillPtr</a> : int option ref}
@@ -214,7 +214,7 @@ datatype value =
   | VComp of real_val * real_val
   | VSym of {id : int, pkg : string option, name : string, uninterned : bool}
   | VStr of int array * bool
-  | VCons of {id : int, car : value ref, cdr : value ref}
+  | VCons of {id : int, car : value ref, cdr : value ref, host : exn option ref}
   | VVec of {id : int, elems : value array}
   | VBitVec of {id : int, bits : bool array}
   | VArray of {id : int, dims : int list, data : value array, fillPtr : int option ref}
@@ -243,10 +243,11 @@ Interpreter runtime value.
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-vsym.name"></a>`name` | `string` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-vsym.uninterned"></a>`uninterned` | `bool` |  |
 | <a name="con-vstr"></a>`VStr` | `int array * bool` | mutable or simple Unicode string |
-| <a name="con-vcons"></a>`VCons` | `{id : int, car : value ref, cdr : value ref}` | mutable cons cell |
+| <a name="con-vcons"></a>`VCons` | `{id : int, car : value ref, cdr : value ref, host : exn option ref}` | mutable cons cell |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-vcons.id"></a>`id` | `int` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-vcons.car"></a>`car` | `value ref` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-vcons.cdr"></a>`cdr` | `value ref` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-vcons.host"></a>`host` | `exn option ref` |  |
 | <a name="con-vvec"></a>`VVec` | `{id : int, elems : value array}` | simple general vector |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-vvec.id"></a>`id` | `int` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-vvec.elems"></a>`elems` | `value array` |  |

@@ -54,6 +54,12 @@ sig
   (* `ensureCurrent inst` runs any pending lazy obsolete-instance migration and returns `inst`'s current wrapper. *)
   val ensureCurrent : ClVal.cl_clos_instance -> ClVal.class_wrapper
 
+  (* `ensureCurrentId inst` ensures `inst` is current and returns its wrapper integer id. *)
+  val ensureCurrentId : ClVal.cl_clos_instance -> int
+
+  (* `instanceSlotArray inst` returns the mutable backing slot array of `inst`. *)
+  val instanceSlotArray : ClVal.cl_clos_instance -> ClVal.cl_val array
+
   (* `instanceWrapper inst` returns `inst`'s stored wrapper without triggering migration. *)
   val instanceWrapper : ClVal.cl_clos_instance -> ClVal.class_wrapper
 
@@ -139,4 +145,10 @@ sig
 
   (* `dispatchPic4Id (id, args)` dispatches `args` through the `pic4` registered under `id`. *)
   val dispatchPic4Id : int * ClVal.cl_val vector -> ClVal.cl_val
+
+  (* `dispatchPic4Id1 (id, a0)` dispatches 1-argument call through `pic4` registered under `id`. *)
+  val dispatchPic4Id1 : int * ClVal.cl_val -> ClVal.cl_val
+
+  (* `dispatchPic4Id2 (id, a0, a1)` dispatches 2-argument call through `pic4` registered under `id`. *)
+  val dispatchPic4Id2 : int * ClVal.cl_val * ClVal.cl_val -> ClVal.cl_val
 end

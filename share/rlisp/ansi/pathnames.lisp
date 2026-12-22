@@ -483,6 +483,12 @@
        (%parse-logical-namestring-lisp raw (%lp-host defaults)))
       (t (%parse-physical-namestring-lisp raw)))))
 
+(defvar *%path-initialized* t)
+
+(defun %path-ensure-init ()
+  (unless *%path-initialized*
+    (cl::%ensure-subsys 1)))
+
 ;;; ---- Default Pathname Defaults ----
 
 (defvar *default-pathname-defaults*
@@ -498,6 +504,7 @@
 ;;; ---- Coercion & Validation Helpers ----
 
 (defun %coerce-pn (x &optional (who "pathname"))
+  (%path-ensure-init)
   (if *%path-native-ok*
       (%path-prim-pathname x)
       (cond
@@ -906,11 +913,13 @@
 ;;; ---- Public Chapter 19 API ----
 
 (defun pathnamep (object)
+  (%path-ensure-init)
   (if *%path-native-ok*
       (%path-prim-pathnamep object)
       (or (%lisp-pn-p object) (%path-prim-pathnamep object))))
 
 (defun %logical-pathname-p (object)
+  (%path-ensure-init)
   (if *%path-native-ok*
       (%path-prim-logical-pathname-p object)
       (cond
@@ -930,6 +939,7 @@
                            (version nil version-p)
                            defaults
                            (case :local))
+  (%path-ensure-init)
   (unless (or (eq case :local) (eq case :common))
     (%path-type-error case '(member :local :common)))
   (if *%path-native-ok*
@@ -1006,40 +1016,44 @@
       (%path-prim-pathname-version (%coerce-pn pathspec "pathname-version"))
       (%lp-ver (%coerce-pn pathspec "pathname-version"))))
 
-(defun parse-namestring (thing &optional host (default-pathname *default-pathname-defaults*)
+(defun parse-namestring (thing &optional host (default-pathname nil default-pathname-p)
                                &key (start 0) end junk-allowed)
-  (if *%path-native-ok*
-      (let ((def-pn (%coerce-pn default-pathname "parse-namestring")))
-        (%path-prim-parse-namestring thing host def-pn start end junk-allowed))
-      (let ((def-pn (%coerce-pn default-pathname "parse-namestring"))
-            (host-str (cond
-                        ((null host) nil)
-                        ((stringp host) host)
-                        ((%lisp-pn-p host) (%lp-host host))
-                        ((%path-prim-pathnamep host)
-                         (%lp-host (%parse-namestring-lisp (%path-prim-namestring host) nil nil)))
-                        (t (%path-type-error host '(or string pathname null))))))
-        (cond
-          ((or (%lisp-pn-p thing) (%path-prim-pathnamep thing))
-           (let ((pn (%coerce-pn thing "parse-namestring")))
-             (when (and host-str (not (string-equal host-str (or (%lp-host pn) ""))))
-               (%path-parse-error "Host mismatch"))
-             (values pn start)))
-          ((stringp thing)
-           (let* ((total (length thing))
-                  (e (if end (min end total) total))
-                  (sub (%str-slice thing start e)))
-             (if junk-allowed
-                 (handler-case
-                     (values (%parse-namestring-lisp sub host-str def-pn) e)
-                   (parse-error () (values nil start)))
-                 (values (%parse-namestring-lisp sub host-str def-pn) e))))
-          (t (%path-type-error thing '(or string pathname file-stream)))))))
+  (%path-ensure-init)
+  (let ((default-pathname (if default-pathname-p default-pathname *default-pathname-defaults*)))
+    (if *%path-native-ok*
+        (let ((def-pn (%coerce-pn default-pathname "parse-namestring")))
+          (%path-prim-parse-namestring thing host def-pn start end junk-allowed))
+        (let ((def-pn (%coerce-pn default-pathname "parse-namestring"))
+              (host-str (cond
+                          ((null host) nil)
+                          ((stringp host) host)
+                          ((%lisp-pn-p host) (%lp-host host))
+                          ((%path-prim-pathnamep host)
+                           (%lp-host (%parse-namestring-lisp (%path-prim-namestring host) nil nil)))
+                          (t (%path-type-error host '(or string pathname null))))))
+          (cond
+            ((or (%lisp-pn-p thing) (%path-prim-pathnamep thing))
+             (let ((pn (%coerce-pn thing "parse-namestring")))
+               (when (and host-str (not (string-equal host-str (or (%lp-host pn) ""))))
+                 (%path-parse-error "Host mismatch"))
+               (values pn start)))
+            ((stringp thing)
+             (let* ((total (length thing))
+                    (e (if end (min end total) total))
+                    (sub (%str-slice thing start e)))
+               (if junk-allowed
+                   (handler-case
+                       (values (%parse-namestring-lisp sub host-str def-pn) e)
+                     (parse-error () (values nil start)))
+                   (values (%parse-namestring-lisp sub host-str def-pn) e))))
+            (t (%path-type-error thing '(or string pathname file-stream))))))))
 
-(defun merge-pathnames (pathname &optional (default-pathname *default-pathname-defaults*)
+(defun merge-pathnames (pathname &optional (default-pathname nil default-pathname-p)
                                            (default-version :newest))
-  (let ((p (%coerce-pn pathname "merge-pathnames"))
-        (d (%coerce-pn default-pathname "merge-pathnames")))
+  (%path-ensure-init)
+  (let* ((default-pathname (if default-pathname-p default-pathname *default-pathname-defaults*))
+         (p (%coerce-pn pathname "merge-pathnames"))
+         (d (%coerce-pn default-pathname "merge-pathnames")))
     (if *%path-native-ok*
         (%path-prim-merge-pathnames p d default-version)
         (%merge-pathnames-lisp p d default-version))))
@@ -1081,9 +1095,11 @@
          (go lp)))
     (if ok (values t x) (values nil nil))))
 
-(defun enough-namestring (pathname &optional (defaults *default-pathname-defaults*))
-  (let ((p (%coerce-pn pathname "enough-namestring"))
-        (d (%coerce-pn defaults "enough-namestring")))
+(defun enough-namestring (pathname &optional (defaults nil defaults-p))
+  (%path-ensure-init)
+  (let* ((defaults (if defaults-p defaults *default-pathname-defaults*))
+         (p (%coerce-pn pathname "enough-namestring"))
+         (d (%coerce-pn defaults "enough-namestring")))
     (if *%path-native-ok*
         (%path-prim-enough-namestring p d)
         (cond
@@ -1221,6 +1237,7 @@
           (%path-file-error host "Cannot find logical pathname translations"))))
 
 (defun user-homedir-pathname (&optional host)
+  (%path-ensure-init)
   (if *%path-native-ok*
       (%path-prim-user-homedir-pathname host)
       (%coerce-pn (%path-prim-user-homedir-pathname host) "user-homedir-pathname")))
@@ -1232,12 +1249,14 @@
     (%namestring-lisp phys)))
 
 (defun %merge-with-defaults-lisp (filespec who)
+  (%path-ensure-init)
   (let ((p (%coerce-pn filespec who)))
     (if (wild-pathname-p p)
         (%path-file-error p "Wildcard pathname not allowed")
         (merge-pathnames p *default-pathname-defaults*))))
 
 (defun probe-file (pathspec)
+  (%path-ensure-init)
   (let ((p (merge-pathnames (%coerce-pn pathspec "probe-file") *default-pathname-defaults*)))
     (if *%path-native-ok*
         (%path-prim-probe-file p)
@@ -1251,6 +1270,7 @@
         (%coerce-pn (%path-prim-truename (%phys-namestring-for-interp p)) "truename"))))
 
 (defun directory (pathspec &key &allow-other-keys)
+  (%path-ensure-init)
   (let ((p (merge-pathnames (%coerce-pn pathspec "directory") *default-pathname-defaults*)))
     (if *%path-native-ok*
         (%path-prim-directory p)
@@ -1305,8 +1325,16 @@
 
 ;;; ---- Initialize Native Probe & Register Type Hooks (types.lisp M12 hooks) ----
 
-(%probe-native-paths)
-(%sync-default-pathname-defaults)
+(defun %path-init ()
+  (setq *%path-initialized* t)
+  (%probe-native-paths)
+  (%sync-default-pathname-defaults))
+
+(if (cl::%ctrl-compiled-runtime-p)
+    (progn
+      (setq *%path-initialized* nil)
+      (cl::%register-subsys 1 #'%path-init))
+    (%path-init))
 
 (let ((prev-typep *%typep-ext-hook*)
       (prev-type-of *%type-of-ext-hook*))
@@ -1335,40 +1363,41 @@
 
 ;;; ---- Register Chapter 19 & 20 Functions in *%fdef-alist* ----
 
-(setq *%fdef-alist*
-      (list* (cons 'pathnamep #'pathnamep)
-             (cons 'pathname #'pathname)
-             (cons 'make-pathname #'make-pathname)
-             (cons 'pathname-host #'pathname-host)
-             (cons 'pathname-device #'pathname-device)
-             (cons 'pathname-directory #'pathname-directory)
-             (cons 'pathname-name #'pathname-name)
-             (cons 'pathname-type #'pathname-type)
-             (cons 'pathname-version #'pathname-version)
-             (cons 'parse-namestring #'parse-namestring)
-             (cons 'merge-pathnames #'merge-pathnames)
-             (cons 'namestring #'namestring)
-             (cons 'file-namestring #'file-namestring)
-             (cons 'directory-namestring #'directory-namestring)
-             (cons 'host-namestring #'host-namestring)
-             (cons 'enough-namestring #'enough-namestring)
-             (cons 'wild-pathname-p #'wild-pathname-p)
-             (cons 'pathname-match-p #'pathname-match-p)
-             (cons 'translate-pathname #'translate-pathname)
-             (cons 'logical-pathname #'logical-pathname)
-             (cons 'logical-pathname-translations #'logical-pathname-translations)
-             (cons '(setf logical-pathname-translations) #'(setf logical-pathname-translations))
-             (cons 'translate-logical-pathname #'translate-logical-pathname)
-             (cons 'load-logical-pathname-translations #'load-logical-pathname-translations)
-             (cons 'probe-file #'probe-file)
-             (cons 'truename #'truename)
-             (cons 'directory #'directory)
-             (cons 'ensure-directories-exist #'ensure-directories-exist)
-             (cons 'rename-file #'rename-file)
-             (cons 'delete-file #'delete-file)
-             (cons 'file-author #'file-author)
-             (cons 'file-write-date #'file-write-date)
-             (cons 'user-homedir-pathname #'user-homedir-pathname)
-             *%fdef-alist*))
+(unless (cl::%ctrl-compiled-runtime-p)
+  (setq *%fdef-alist*
+        (list* (cons 'pathnamep #'pathnamep)
+               (cons 'pathname #'pathname)
+               (cons 'make-pathname #'make-pathname)
+               (cons 'pathname-host #'pathname-host)
+               (cons 'pathname-device #'pathname-device)
+               (cons 'pathname-directory #'pathname-directory)
+               (cons 'pathname-name #'pathname-name)
+               (cons 'pathname-type #'pathname-type)
+               (cons 'pathname-version #'pathname-version)
+               (cons 'parse-namestring #'parse-namestring)
+               (cons 'merge-pathnames #'merge-pathnames)
+               (cons 'namestring #'namestring)
+               (cons 'file-namestring #'file-namestring)
+               (cons 'directory-namestring #'directory-namestring)
+               (cons 'host-namestring #'host-namestring)
+               (cons 'enough-namestring #'enough-namestring)
+               (cons 'wild-pathname-p #'wild-pathname-p)
+               (cons 'pathname-match-p #'pathname-match-p)
+               (cons 'translate-pathname #'translate-pathname)
+               (cons 'logical-pathname #'logical-pathname)
+               (cons 'logical-pathname-translations #'logical-pathname-translations)
+               (cons '(setf logical-pathname-translations) #'(setf logical-pathname-translations))
+               (cons 'translate-logical-pathname #'translate-logical-pathname)
+               (cons 'load-logical-pathname-translations #'load-logical-pathname-translations)
+               (cons 'probe-file #'probe-file)
+               (cons 'truename #'truename)
+               (cons 'directory #'directory)
+               (cons 'ensure-directories-exist #'ensure-directories-exist)
+               (cons 'rename-file #'rename-file)
+               (cons 'delete-file #'delete-file)
+               (cons 'file-author #'file-author)
+               (cons 'file-write-date #'file-write-date)
+               (cons 'user-homedir-pathname #'user-homedir-pathname)
+               *%fdef-alist*)))
 
 (in-package "COMMON-LISP-USER")

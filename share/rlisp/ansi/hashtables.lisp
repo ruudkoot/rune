@@ -508,20 +508,21 @@
 
 ;;; ---- Register Chapter 18 Functions in *%fdef-alist* ----
 
-(setq *%fdef-alist*
-      (list* (cons 'make-hash-table #'make-hash-table)
-             (cons 'hash-table-p #'hash-table-p)
-             (cons 'hash-table-test #'hash-table-test)
-             (cons 'hash-table-size #'hash-table-size)
-             (cons 'hash-table-rehash-size #'hash-table-rehash-size)
-             (cons 'hash-table-rehash-threshold #'hash-table-rehash-threshold)
-             (cons 'hash-table-count #'hash-table-count)
-             (cons 'gethash #'gethash)
-             (cons '(setf gethash) #'(setf gethash))
-             (cons 'remhash #'remhash)
-             (cons 'maphash #'maphash)
-             (cons 'clrhash #'clrhash)
-             (cons 'sxhash #'sxhash)
-             *%fdef-alist*))
+(unless (cl::%ctrl-compiled-runtime-p)
+  (setq *%fdef-alist*
+        (list* (cons 'make-hash-table #'make-hash-table)
+               (cons 'hash-table-p #'hash-table-p)
+               (cons 'hash-table-test #'hash-table-test)
+               (cons 'hash-table-size #'hash-table-size)
+               (cons 'hash-table-rehash-size #'hash-table-rehash-size)
+               (cons 'hash-table-rehash-threshold #'hash-table-rehash-threshold)
+               (cons 'hash-table-count #'hash-table-count)
+               (cons 'gethash #'gethash)
+               (cons '(setf gethash) #'(setf gethash))
+               (cons 'remhash #'remhash)
+               (cons 'maphash #'maphash)
+               (cons 'clrhash #'clrhash)
+               (cons 'sxhash #'sxhash)
+               *%fdef-alist*)))
 
 (in-package "COMMON-LISP-USER")

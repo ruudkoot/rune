@@ -7,7 +7,7 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`CL_ARRAY`](sig/CL_ARRAY.md) | 33 | 33 | 100% | 32 | 32 |
-| [`CL_CLOS_RT`](sig/CL_CLOS_RT.md) | 42 | 42 | 100% | 41 | 41 |
+| [`CL_CLOS_RT`](sig/CL_CLOS_RT.md) | 46 | 46 | 100% | 45 | 45 |
 | [`CL_CONTROL`](sig/CL_CONTROL.md) | 69 | 69 | 100% | 40 | 40 |
 | [`CL_CORE`](sig/CL_CORE.md) | 38 | 38 | 100% | 22 | 22 |
 | [`CL_CORE_LINT`](sig/CL_CORE_LINT.md) | 6 | 6 | 100% | 4 | 4 |
@@ -23,18 +23,18 @@ documented when a comment describes it, alone or together with the entry before 
 | [`CL_NUM`](sig/CL_NUM.md) | 108 | 108 | 100% | 105 | 105 |
 | [`CL_PACKAGE`](sig/CL_PACKAGE.md) | 63 | 63 | 100% | 50 | 50 |
 | [`CL_PATHNAME`](sig/CL_PATHNAME.md) | 43 | 43 | 100% | 41 | 41 |
-| [`CL_PRIMS`](sig/CL_PRIMS.md) | 12 | 12 | 100% | 12 | 12 |
+| [`CL_PRIMS`](sig/CL_PRIMS.md) | 32 | 32 | 100% | 22 | 22 |
 | [`CL_PRINT`](sig/CL_PRINT.md) | 12 | 12 | 100% | 9 | 9 |
-| [`CL_READER`](sig/CL_READER.md) | 37 | 37 | 100% | 22 | 22 |
-| [`CL_READTABLE`](sig/CL_READTABLE.md) | 26 | 26 | 100% | 16 | 16 |
+| [`CL_READER`](sig/CL_READER.md) | 39 | 39 | 100% | 23 | 23 |
+| [`CL_READTABLE`](sig/CL_READTABLE.md) | 27 | 27 | 100% | 17 | 17 |
 | [`CL_SOURCE`](sig/CL_SOURCE.md) | 11 | 11 | 100% | 8 | 8 |
 | [`CL_SPECIAL`](sig/CL_SPECIAL.md) | 10 | 10 | 100% | 9 | 9 |
-| [`CL_STREAM`](sig/CL_STREAM.md) | 65 | 65 | 100% | 57 | 57 |
+| [`CL_STREAM`](sig/CL_STREAM.md) | 69 | 69 | 100% | 60 | 60 |
 | [`CL_SUBTYPE`](sig/CL_SUBTYPE.md) | 25 | 25 | 100% | 12 | 12 |
-| [`CL_SUPPORT`](sig/CL_SUPPORT.md) | 90 | 90 | 100% | 78 | 78 |
-| [`CL_SYM`](sig/CL_SYM.md) | 64 | 64 | 100% | 51 | 51 |
+| [`CL_SUPPORT`](sig/CL_SUPPORT.md) | 107 | 107 | 100% | 95 | 95 |
+| [`CL_SYM`](sig/CL_SYM.md) | 66 | 66 | 100% | 53 | 53 |
 | [`CL_VAL`](sig/CL_VAL.md) | 55 | 55 | 100% | 26 | 26 |
-| **all** | 1007 | 1007 | 100% | 778 | 778 |
+| **all** | 1057 | 1057 | 100% | 816 | 816 |
 
 ## Members a signature describes
 
@@ -43,7 +43,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-28 structures have a page, with 1007 members, of which 1007 (100%) are described by a signature.
+28 structures have a page, with 1057 members, of which 1057 (100%) are described by a signature.
 
 ---
 

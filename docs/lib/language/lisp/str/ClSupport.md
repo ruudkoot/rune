@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CL_SUPPORT`](../sig/CL_SUPPORT.md) |
 | Status | required |
-| Members | 90 |
+| Members | 107 |
 | Tests | not listed |
 | Source | [lib/language/lisp/runtime/cl\_support.sml](../../../../../lib/language/lisp/runtime/cl_support.sml) |
 
@@ -39,9 +39,23 @@ What each means is on [`CL_SUPPORT`](../sig/CL_SUPPORT.md); the types are this s
 | val | [`rt_apply`](../sig/CL_SUPPORT.md#val-rt_apply) | `load_hook` |
 | val | [`rt_catch_pop`](../sig/CL_SUPPORT.md#val-rt_catch_pop) | `int -> unit` |
 | val | [`rt_catch_push`](../sig/CL_SUPPORT.md#val-rt_catch_push) | `ClVal.cl_val -> int` |
+| val | [`rt_clos_arg1_ref`](../sig/CL_SUPPORT.md#val-rt_clos_arg1_ref) | `unit -> ClVal.cl_val ref` |
+| val | [`rt_clos_ensure_current`](../sig/CL_SUPPORT.md#val-rt_clos_ensure_current) | `ClVal.cl_val -> int` |
+| val | [`rt_clos_funcallable_fn`](../sig/CL_SUPPORT.md#val-rt_clos_funcallable_fn) | `eval_hook` |
+| val | [`rt_clos_instance_class`](../sig/CL_SUPPORT.md#val-rt_clos_instance_class) | `eval_hook` |
+| val | [`rt_clos_pic4_1`](../sig/CL_SUPPORT.md#val-rt_clos_pic4_1) | `eval_hook` |
+| val | [`rt_clos_pic4_2`](../sig/CL_SUPPORT.md#val-rt_clos_pic4_2) | `eval_hook` |
+| val | [`rt_clos_pic_id_ref`](../sig/CL_SUPPORT.md#val-rt_clos_pic_id_ref) | `unit -> int ref` |
+| val | [`rt_clos_slot_idx_ref`](../sig/CL_SUPPORT.md#val-rt_clos_slot_idx_ref) | `unit -> int ref` |
+| val | [`rt_clos_slot_ref`](../sig/CL_SUPPORT.md#val-rt_clos_slot_ref) | `eval_hook` |
+| val | [`rt_clos_slot_set`](../sig/CL_SUPPORT.md#val-rt_clos_slot_set) | `eval_hook` |
+| val | [`rt_clos_slot_val_ref`](../sig/CL_SUPPORT.md#val-rt_clos_slot_val_ref) | `unit -> ClVal.cl_val ref` |
+| val | [`rt_clos_slots`](../sig/CL_SUPPORT.md#val-rt_clos_slots) | `ClVal.cl_val -> ClVal.cl_val array` |
 | val | [`rt_coerce`](../sig/CL_SUPPORT.md#val-rt_coerce) | `load_hook` |
 | val | [`rt_compile`](../sig/CL_SUPPORT.md#val-rt_compile) | `load_hook` |
 | val | [`rt_compile_file`](../sig/CL_SUPPORT.md#val-rt_compile_file) | `load_hook` |
+| val | [`rt_ensure_all_subsystems`](../sig/CL_SUPPORT.md#val-rt_ensure_all_subsystems) | `unit -> unit` |
+| val | [`rt_ensure_subsystems`](../sig/CL_SUPPORT.md#val-rt_ensure_subsystems) | `int -> unit` |
 | val | [`rt_eq`](../sig/CL_SUPPORT.md#val-rt_eq) | `ClVal.cl_val vector -> bool` |
 | val | [`rt_eql`](../sig/CL_SUPPORT.md#val-rt_eql) | `ClVal.cl_val vector -> bool` |
 | val | [`rt_equal`](../sig/CL_SUPPORT.md#val-rt_equal) | `ClVal.cl_val vector -> bool` |
@@ -56,6 +70,7 @@ What each means is on [`CL_SUPPORT`](../sig/CL_SUPPORT.md); the types are this s
 | val | [`rt_flush_streams`](../sig/CL_SUPPORT.md#val-rt_flush_streams) | `unit -> unit` |
 | val | [`rt_format_val`](../sig/CL_SUPPORT.md#val-rt_format_val) | `ClVal.cl_val -> string` |
 | val | [`rt_fresh_token`](../sig/CL_SUPPORT.md#val-rt_fresh_token) | `unit -> int` |
+| val | [`rt_fun_guard_ref`](../sig/CL_SUPPORT.md#val-rt_fun_guard_ref) | `ClVal.cl_val -> bool ref` |
 | val | [`rt_funcall`](../sig/CL_SUPPORT.md#val-rt_funcall) | `load_hook` |
 | val | [`rt_handler_bind`](../sig/CL_SUPPORT.md#val-rt_handler_bind) | `load_hook` |
 | val | [`rt_init`](../sig/CL_SUPPORT.md#val-rt_init) | `unit -> unit` |
@@ -95,10 +110,12 @@ What each means is on [`CL_SUPPORT`](../sig/CL_SUPPORT.md); the types are this s
 | val | [`rt_raise_expired_exit`](../sig/CL_SUPPORT.md#val-rt_raise_expired_exit) | `string -> ClVal.cl_val` |
 | val | [`rt_read_eval`](../sig/CL_SUPPORT.md#val-rt_read_eval) | `eval_hook` |
 | val | [`rt_real_tag`](../sig/CL_SUPPORT.md#val-rt_real_tag) | `ClVal.cl_real -> int` |
+| val | [`rt_register_subsys`](../sig/CL_SUPPORT.md#val-rt_register_subsys) | `load_hook` |
 | val | [`rt_restart_bind`](../sig/CL_SUPPORT.md#val-rt_restart_bind) | `load_hook` |
 | val | [`rt_set_sym_fun`](../sig/CL_SUPPORT.md#val-rt_set_sym_fun) | `load_hook` |
 | val | [`rt_set_sym_setf_fun`](../sig/CL_SUPPORT.md#val-rt_set_sym_setf_fun) | `load_hook` |
 | val | [`rt_set_sym_val`](../sig/CL_SUPPORT.md#val-rt_set_sym_val) | `load_hook` |
+| val | [`rt_setf_fun_guard_ref`](../sig/CL_SUPPORT.md#val-rt_setf_fun_guard_ref) | `ClVal.cl_val -> bool ref` |
 | val | [`rt_signal`](../sig/CL_SUPPORT.md#val-rt_signal) | `eval_hook` |
 | val | [`rt_spec_mark`](../sig/CL_SUPPORT.md#val-rt_spec_mark) | `unit -> int` |
 | val | [`rt_spec_push`](../sig/CL_SUPPORT.md#val-rt_spec_push) | `load_hook` |

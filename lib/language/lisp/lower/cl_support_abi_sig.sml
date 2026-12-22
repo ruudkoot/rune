@@ -31,6 +31,16 @@ sig
     clTy : Ty.ty
   }
 
+  (* `Mid` `Ty.ty` handles for `ClVal` arrays, data vectors, and helper options. *)
+  type cl_array_types = {
+    arrTy : Ty.ty,
+    arrDataTy : Ty.ty,
+    arrElemTy : Ty.ty,
+    intOptTy : Ty.ty,
+    arrOptTy : Ty.ty,
+    realsTy : Ty.ty
+  }
+
   (* ---- Alphabetical constructor tag constants matching `ClVal` ---- *)
 
   (* `cl_real` constructor tags (`0..4`). *)
@@ -48,6 +58,22 @@ sig
   val tagFun4 : int
   val tagFunN : int
   val tagFunNamed : int
+
+  (* `cl_array_elem_type` constructor tags (`0..5`). *)
+  val tagArrElemBit : int
+  val tagArrElemChar : int
+  val tagArrElemDFloat : int
+  val tagArrElemNil : int
+  val tagArrElemT : int
+  val tagArrElemU8 : int
+
+  (* `cl_array_data` constructor tags (`0..5`). *)
+  val tagArrDataBit : int
+  val tagArrDataChar : int
+  val tagArrDataDFloat : int
+  val tagArrDataNil : int
+  val tagArrDataT : int
+  val tagArrDataU8 : int
 
   (* `cl_val` constructor tags (`0..21`). *)
   val tagValArr : int
@@ -73,9 +99,12 @@ sig
   val tagValSym : int
   val tagValUnbound : int
 
-  (* `registerClTypes ()` registers `cl_opaque`, `cl_real`, `cl_fun`, and
-     `cl_val` in Rune's `Ty` table via `Ty.bindDatatypeDirect`. *)
+  (* `registerClTypes ()` registers `cl_opaque`, `cl_real`, `cl_fun`, `cl_array`,
+     and `cl_val` in Rune's `Ty` table via `Ty.bindDatatypeDirect`. *)
   val registerClTypes : unit -> cl_types
+
+  (* `arrayTypesOf ct` extracts the registered array `Ty.ty` handles from `ct`. *)
+  val arrayTypesOf : cl_types -> cl_array_types
 
   (* ---- Loading and constructing layers ---- *)
 

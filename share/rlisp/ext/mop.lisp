@@ -220,12 +220,18 @@
 
 ;;; ---- MOP State Tables ----
 
-(defvar *%dependents-table* (make-hash-table :test #'eq))
-(defvar *%class-prototypes* (make-hash-table :test #'eq))
-(defvar *%specializer-direct-methods* (make-hash-table :test #'eq))
-(defvar *%mc-metaobj-cache* (make-hash-table :test #'equal))
-(defvar *%legacy-4arg-methods* (make-hash-table :test #'eq))
-(defvar *%gf-discrim-table* (make-hash-table :test #'eq))
+(defvar *%mop-initialized* t)
+
+(defun %mop-ensure-init ()
+  (unless *%mop-initialized*
+    (cl::%ensure-subsys 6)))
+
+(defvar *%dependents-table* (if (cl::%ctrl-compiled-runtime-p) nil (make-hash-table :test #'eq)))
+(defvar *%class-prototypes* (if (cl::%ctrl-compiled-runtime-p) nil (make-hash-table :test #'eq)))
+(defvar *%specializer-direct-methods* (if (cl::%ctrl-compiled-runtime-p) nil (make-hash-table :test #'eq)))
+(defvar *%mc-metaobj-cache* (if (cl::%ctrl-compiled-runtime-p) nil (make-hash-table :test #'equal)))
+(defvar *%legacy-4arg-methods* (if (cl::%ctrl-compiled-runtime-p) nil (make-hash-table :test #'eq)))
+(defvar *%gf-discrim-table* (if (cl::%ctrl-compiled-runtime-p) nil (make-hash-table :test #'eq)))
 
 (defvar *%current-gf* nil)
 (defvar *%current-method* nil)
@@ -312,8 +318,6 @@
                      cls (rlisp-clos::%cls-name cls) inst-names nil))))))
            rlisp-clos::*%class-table*))
 
-(%record-existing-clos-state)
-
 ;;; ---- Fast-path SUBCLASSP & SUBTYPEP Hook for AMOP Classes ----
 
 (let ((orig-subclassp #'rlisp-clos::subclassp))
@@ -330,28 +334,31 @@
           (let ((res (and orig-st-hook (%prim-apply orig-st-hook (list t1 t2 env)))))
             (if (and res (car res))
                 res
-                (let ((c1 (and (symbolp t1) (cl:find-class t1 nil)))
-                      (c2 (and (symbolp t2) (cl:find-class t2 nil))))
-                  (if (and c1 c2)
-                      (cons (if (rlisp-clos::subclassp c1 c2) t nil) t)
-                      res)))))))
+                (if rlisp-clos::*%clos-initialized*
+                    (let ((c1 (and (symbolp t1) (cl:find-class t1 nil)))
+                          (c2 (and (symbolp t2) (cl:find-class t2 nil))))
+                      (if (and c1 c2)
+                          (cons (if (rlisp-clos::subclassp c1 c2) t nil) t)
+                          res))
+                    res))))))
 
 ;;; ---- Define New AMOP Metaobject Classes ----
 
-(defclass forward-referenced-class (class) ())
+(defun %mop-init-classes ()
+  (defclass forward-referenced-class (class) ())
 
-(defclass standard-accessor-method (standard-method)
-  ((slot-definition
-    :initarg :slot-definition
-    :initform nil)))
+  (defclass standard-accessor-method (standard-method)
+    ((slot-definition
+      :initarg :slot-definition
+      :initform nil)))
 
-(defclass standard-reader-method (standard-accessor-method) ())
-(defclass standard-writer-method (standard-accessor-method) ())
+  (defclass standard-reader-method (standard-accessor-method) ())
+  (defclass standard-writer-method (standard-accessor-method) ())
 
-(setq *%forward-referenced-class* (find-class 'forward-referenced-class))
-(setq *%standard-accessor-method-class* (find-class 'standard-accessor-method))
-(setq *%standard-reader-method-class* (find-class 'standard-reader-method))
-(setq *%standard-writer-method-class* (find-class 'standard-writer-method))
+  (setq *%forward-referenced-class* (find-class 'forward-referenced-class))
+  (setq *%standard-accessor-method-class* (find-class 'standard-accessor-method))
+  (setq *%standard-reader-method-class* (find-class 'standard-reader-method))
+  (setq *%standard-writer-method-class* (find-class 'standard-writer-method)))
 
 ;;; ---- Upgrade Method Invocation, Next-Method, and GF Dispatch ----
 
@@ -359,7 +366,8 @@
   (cond
     ((rlisp-clos::%synth-method-p method-obj)
      (%prim-apply (svref method-obj 1) (list gf method-obj args next-methods)))
-    ((gethash method-obj *%legacy-4arg-methods*)
+    ((or (not *%mop-initialized*)
+         (gethash method-obj *%legacy-4arg-methods*))
      (%prim-apply (rlisp-clos::%m-function method-obj) (list gf method-obj args next-methods)))
     (t
      (let ((*%current-gf* gf)
@@ -381,7 +389,7 @@
            (null (rlisp-clos::%m-keywords (cadr em-form))))
       (let* ((m (cadr em-form))
              (fn (rlisp-clos::%m-function m)))
-        (if (gethash m *%legacy-4arg-methods*)
+        (if (or (not *%mop-initialized*) (gethash m *%legacy-4arg-methods*))
             (lambda (&rest call-args)
               (%prim-apply fn (list gf m call-args nil)))
             (lambda (&rest call-args)
@@ -439,10 +447,12 @@
                 (values (%make-fast-em-runner gf applicable em-form) cacheable)))))))
 
 (defun rlisp-clos::%resolve-effective-runner (gf args)
-  (multiple-value-bind (runner cacheable)
-      (%resolve-effective-runner-ex gf args)
-    (declare (ignore cacheable))
-    runner))
+  (if (not *%mop-initialized*)
+      (%prim-apply *%orig-resolve-effective-runner* (list gf args))
+      (multiple-value-bind (runner cacheable)
+          (%resolve-effective-runner-ex gf args)
+        (declare (ignore cacheable))
+        runner)))
 
 (defun %make-standard-df (gf)
   (let ((req (rlisp-clos::%gf-req-count gf)))
@@ -587,13 +597,14 @@
 
 (defun rlisp-clos::%dispatch-gf (gf args)
   (let ((df (if rlisp-clos::*%clos-native-ok*
-                (gethash gf *%gf-discrim-table*)
+                (and *%gf-discrim-table* (gethash gf *%gf-discrim-table*))
                 (and (simple-vector-p gf) (svref gf 4)))))
     (if df
         (%prim-apply df args)
         (%prim-apply *%orig-dispatch-gf* (list gf args)))))
 
 (defun set-funcallable-instance-function (funcallable-instance function)
+  (%mop-ensure-init)
   (unless (rlisp-clos::%rt-instance-p funcallable-instance)
     (rlisp-clos::%err "set-funcallable-instance-function: expected CLOS instance" funcallable-instance))
   (unless (subclassp (cl:class-of funcallable-instance) rlisp-clos::*%funcallable-standard-object-class*)
@@ -813,29 +824,30 @@
 
 ;;; ---- 1. Install Dependent Protocol GFs ----
 
-(defvar *%class-t* rlisp-clos::*%t-class*)
-(defvar *%class-fn* (cl:find-class 'cl:function))
-(defvar *%class-sym* (cl:find-class 'cl:symbol))
-(defvar *%class-null* (cl:find-class 'cl:null))
-(defvar *%class-metaobj* rlisp-clos::*%metaobject-class*)
-(defvar *%class-spec* rlisp-clos::*%specializer-class*)
-(defvar *%class-eql-spec* rlisp-clos::*%eql-specializer-class*)
-(defvar *%class-cls* rlisp-clos::*%class-class*)
-(defvar *%class-std-cls* rlisp-clos::*%standard-class*)
-(defvar *%class-fsc* rlisp-clos::*%funcallable-standard-class*)
-(defvar *%class-std-obj* rlisp-clos::*%standard-object-class*)
-(defvar *%class-fso* rlisp-clos::*%funcallable-standard-object-class*)
-(defvar *%class-sd* rlisp-clos::*%slot-definition-class*)
-(defvar *%class-dsd* rlisp-clos::*%standard-direct-slot-definition-class*)
-(defvar *%class-esd* rlisp-clos::*%standard-effective-slot-definition-class*)
-(defvar *%class-gf* rlisp-clos::*%generic-function-class*)
-(defvar *%class-sgf* rlisp-clos::*%standard-generic-function-class*)
-(defvar *%class-meth* rlisp-clos::*%method-class*)
-(defvar *%class-smeth* rlisp-clos::*%standard-method-class*)
-(defvar *%class-mc* rlisp-clos::*%method-combination-class*)
+(defvar *%class-t* nil)
+(defvar *%class-fn* nil)
+(defvar *%class-sym* nil)
+(defvar *%class-null* nil)
+(defvar *%class-metaobj* nil)
+(defvar *%class-spec* nil)
+(defvar *%class-eql-spec* nil)
+(defvar *%class-cls* nil)
+(defvar *%class-std-cls* nil)
+(defvar *%class-fsc* nil)
+(defvar *%class-std-obj* nil)
+(defvar *%class-fso* nil)
+(defvar *%class-sd* nil)
+(defvar *%class-dsd* nil)
+(defvar *%class-esd* nil)
+(defvar *%class-gf* nil)
+(defvar *%class-sgf* nil)
+(defvar *%class-meth* nil)
+(defvar *%class-smeth* nil)
+(defvar *%class-mc* nil)
 
-(%atomic-install-gf
- 'add-dependent '(metaobject dependent)
+(defun %mop-init-gfs-1 ()
+  (%atomic-install-gf
+   'add-dependent '(metaobject dependent)
  (list
   (%m-spec nil '(metaobject dependent) (list *%class-metaobj* *%class-t*)
            (lambda (args next-methods)
@@ -1167,7 +1179,7 @@
                              ':type merged-type
                              ':documentation doc))
                       (esd-cls (apply #'effective-slot-definition-class class esd-initargs)))
-                 (apply #'cl:make-instance esd-cls esd-initargs)))))))
+                 (apply #'cl:make-instance esd-cls esd-initargs))))))))
 
 (defun %assign-slot-locations (class esds)
   (let ((inst-idx 0)
@@ -1228,8 +1240,9 @@
         (push (compute-effective-slot-definition class (car entry) (cdr entry)) esds))
       (nreverse esds))))
 
-(%atomic-install-gf
- 'compute-slots '(class)
+(defun %mop-init-gfs-2 ()
+  (%atomic-install-gf
+   'compute-slots '(class)
  (list
   (%m-spec nil '(class) (list *%class-cls*)
            (lambda (args next-methods)
@@ -1341,7 +1354,7 @@
                      (when errorp
                        (finalize-inheritance class))
                      (finalize-inheritance class)))
-               class)))))
+               class))))))
 
 (defun %builtin-class-prototype (class)
   (let ((nm (rlisp-clos::%cls-name class)))
@@ -1377,8 +1390,9 @@
       (random-state *random-state*)
       (otherwise (rlisp-clos::%err "No class-prototype for built-in class" nm)))))
 
-(%atomic-install-gf
- 'class-prototype '(class)
+(defun %mop-init-gfs-3 ()
+  (%atomic-install-gf
+   'class-prototype '(class)
  (list
   (%m-spec nil '(class) (list *%class-cls*)
            (lambda (args next-methods)
@@ -1474,7 +1488,7 @@
   (%m-spec nil '(method) (list *%standard-accessor-method-class*)
            (lambda (args nm)
              (declare (ignore nm))
-             (cl:slot-value (car args) 'slot-definition)))))
+             (cl:slot-value (car args) 'slot-definition))))))
 
 (defun %default-svuc (class instance slotd)
   (let ((alloc (rlisp-clos::%sd-alloc slotd))
@@ -1515,8 +1529,9 @@
         (progn (rplacd loc rlisp-clos::*%unbound-sentinel*) instance)
         (progn (rlisp-clos::%rt-slot-makunbound-at instance loc) instance))))
 
-(%atomic-install-gf
- 'slot-value-using-class '(class object slot)
+(defun %mop-init-gfs-4 ()
+  (%atomic-install-gf
+   'slot-value-using-class '(class object slot)
  (list
   (%m-spec nil '(class object slot) (list *%class-std-cls* *%class-std-obj* *%class-esd*)
            (lambda (args nm) (declare (ignore nm)) (%default-svuc (car args) (cadr args) (caddr args))))
@@ -1573,7 +1588,7 @@
   (%m-spec nil '(class &rest initargs) (list *%class-cls*)
            (lambda (args nm)
              (declare (ignore nm))
-             (apply *%orig-make-instance* args)))))
+             (apply *%orig-make-instance* args))))))
 
 (defun %remove-class-accessor-methods (class)
   (dolist (dsd (rlisp-clos::%cls-direct-slots class))
@@ -1626,8 +1641,6 @@
                                                  (funcall #'(setf cl:slot-value) (car args) (cadr args) sname)))))
           (cl:add-method gf wm))))))
 
-(setq rlisp-clos::*%install-accessor-methods-hook* #'%mop-install-accessor-methods)
-
 (defun %configure-class-from-ensure (target supers raw-direct-slots direct-default-initargs documentation name is-redef raw-initargs)
   (dolist (sup supers)
     (unless (validate-superclass target sup)
@@ -1666,8 +1679,9 @@
       (map-dependents target (lambda (dep) (apply #'update-dependent target dep raw-initargs))))
     target))
 
-(%atomic-install-gf
- 'ensure-class-using-class
+(defun %mop-init-gfs-5 ()
+  (%atomic-install-gf
+   'ensure-class-using-class
  '(class name &key direct-superclasses direct-slots metaclass documentation direct-default-initargs &allow-other-keys)
  (list
   (%m-spec nil
@@ -2119,7 +2133,7 @@
              (let ((gf (rlisp-clos::%resolve-gf (car args))))
                (if gf
                    (apply #'cl:find-method gf (cdr args))
-                   (rlisp-clos::%invoke-next-method-dyn args nil nm)))))))
+                   (rlisp-clos::%invoke-next-method-dyn args nil nm))))))))
 
 (defun %configure-gf-from-ensure (target function-name args)
   (let* ((ll-p (not (eq (getf args ':lambda-list '%_absent_) '%_absent_)))
@@ -2187,8 +2201,9 @@
       (rlisp-clos::%install-gf-fdef function-name target))
     target))
 
-(%atomic-install-gf
- 'ensure-generic-function-using-class
+(defun %mop-init-gfs-6 ()
+  (%atomic-install-gf
+   'ensure-generic-function-using-class
  '(generic-function function-name &key argument-precedence-order declarations documentation
                                       generic-function-class lambda-list method-class
                                       method-combination &allow-other-keys)
@@ -2299,19 +2314,26 @@
              (let ((gf (rlisp-clos::%resolve-gf (car args))))
                (if gf
                    (make-method-lambda gf (cadr args) (caddr args) (cadddr args))
-                   (rlisp-clos::%invoke-next-method-dyn args nil nm)))))))
+                   (rlisp-clos::%invoke-next-method-dyn args nil nm))))))))
+
+(defvar *%orig-build-standard-method* #'rlisp-clos::%build-standard-method)
 
 (defun rlisp-clos::%build-standard-method (gf-name quals ord-ll specs keywords aok-p doc runner-fn)
-  (let* ((gf (gethash gf-name rlisp-clos::*%gf-table*))
-         (m-cls (if gf (generic-function-method-class gf) rlisp-clos::*%standard-method-class*)))
-    (cl:make-instance m-cls
-                      :qualifiers quals
-                      :lambda-list ord-ll
-                      :specializers specs
-                      :function runner-fn
-                      :keywords keywords
-                      :allow-other-keys-p aok-p
-                      :documentation doc)))
+  (if (not *%mop-initialized*)
+      (%prim-apply *%orig-build-standard-method*
+                   (list gf-name quals ord-ll specs keywords aok-p doc runner-fn))
+      (let* ((gf (gethash gf-name rlisp-clos::*%gf-table*))
+             (m-cls (if gf (generic-function-method-class gf) rlisp-clos::*%standard-method-class*))
+             (m (cl:make-instance m-cls
+                                  :qualifiers quals
+                                  :lambda-list ord-ll
+                                  :specializers specs
+                                  :function runner-fn
+                                  :keywords keywords
+                                  :allow-other-keys-p aok-p
+                                  :documentation doc)))
+        (setf (gethash m *%legacy-4arg-methods*) t)
+        m)))
 
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (defvar *%mop-compile-time-mml-ready* nil)
@@ -2588,7 +2610,7 @@
 
 ;;; ---- Register Upgraded CL Functions in Function Table ----
 
-(progn
+(unless (cl::%ctrl-compiled-runtime-p)
   (dolist (pair
            (list (cons 'cl:class-name #'cl:class-name)
                  (cons '(setf cl:class-name) #'(setf cl:class-name))
@@ -2603,13 +2625,63 @@
 
 ;;; ---- Upgrade Existing GFs to Fast Nested Hash Discriminating Functions ----
 
-(let ((std-mc (%ensure-mc-metaobj 'standard nil)))
-  (dolist (gf rlisp-clos::*%all-gfs*)
-    (when (equal (rlisp-clos::%gf-mc gf) '(standard))
-      (rlisp-clos::%set-gf-mc gf std-mc))
-    (let ((df (%make-standard-df gf)))
-      (setf (gethash gf *%gf-discrim-table*) df)
-      (rlisp-clos::%rt-set-funcallable-fn gf df))))
+(defun %mop-init ()
+  (cl::%cond-ensure-init)
+  (unless *%dependents-table*
+    (setq *%dependents-table* (make-hash-table :test #'eq)))
+  (unless *%class-prototypes*
+    (setq *%class-prototypes* (make-hash-table :test #'eq)))
+  (unless *%specializer-direct-methods*
+    (setq *%specializer-direct-methods* (make-hash-table :test #'eq)))
+  (unless *%mc-metaobj-cache*
+    (setq *%mc-metaobj-cache* (make-hash-table :test #'equal)))
+  (unless *%legacy-4arg-methods*
+    (setq *%legacy-4arg-methods* (make-hash-table :test #'eq)))
+  (unless *%gf-discrim-table*
+    (setq *%gf-discrim-table* (make-hash-table :test #'eq)))
+  (setq *%class-t* rlisp-clos::*%t-class*)
+  (setq *%class-fn* (cl:find-class 'cl:function))
+  (setq *%class-sym* (cl:find-class 'cl:symbol))
+  (setq *%class-null* (cl:find-class 'cl:null))
+  (setq *%class-metaobj* rlisp-clos::*%metaobject-class*)
+  (setq *%class-spec* rlisp-clos::*%specializer-class*)
+  (setq *%class-eql-spec* rlisp-clos::*%eql-specializer-class*)
+  (setq *%class-cls* rlisp-clos::*%class-class*)
+  (setq *%class-std-cls* rlisp-clos::*%standard-class*)
+  (setq *%class-fsc* rlisp-clos::*%funcallable-standard-class*)
+  (setq *%class-std-obj* rlisp-clos::*%standard-object-class*)
+  (setq *%class-fso* rlisp-clos::*%funcallable-standard-object-class*)
+  (setq *%class-sd* rlisp-clos::*%slot-definition-class*)
+  (setq *%class-dsd* rlisp-clos::*%standard-direct-slot-definition-class*)
+  (setq *%class-esd* rlisp-clos::*%standard-effective-slot-definition-class*)
+  (setq *%class-gf* rlisp-clos::*%generic-function-class*)
+  (setq *%class-sgf* rlisp-clos::*%standard-generic-function-class*)
+  (setq *%class-meth* rlisp-clos::*%method-class*)
+  (setq *%class-smeth* rlisp-clos::*%standard-method-class*)
+  (setq *%class-mc* rlisp-clos::*%method-combination-class*)
+  (setq *%mop-initialized* t)
+  (%record-existing-clos-state)
+  (%mop-init-classes)
+  (%mop-init-gfs-1)
+  (%mop-init-gfs-2)
+  (%mop-init-gfs-3)
+  (%mop-init-gfs-4)
+  (setq rlisp-clos::*%install-accessor-methods-hook* #'%mop-install-accessor-methods)
+  (%mop-init-gfs-5)
+  (%mop-init-gfs-6)
+  (let ((std-mc (%ensure-mc-metaobj 'standard nil)))
+    (dolist (gf rlisp-clos::*%all-gfs*)
+      (when (equal (rlisp-clos::%gf-mc gf) '(standard))
+        (rlisp-clos::%set-gf-mc gf std-mc))
+      (let ((df (%make-standard-df gf)))
+        (setf (gethash gf *%gf-discrim-table*) df)
+        (rlisp-clos::%rt-set-funcallable-fn gf df)))))
+
+(if (cl::%ctrl-compiled-runtime-p)
+    (progn
+      (setq *%mop-initialized* nil)
+      (cl::%register-subsys 6 #'%mop-init))
+    (%mop-init))
 
 (setq *%mop-compile-time-mml-ready* t)
 

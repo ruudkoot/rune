@@ -12,6 +12,12 @@ struct
   structure St = ClSubtype
   structure Strm = ClStream
   structure Pr = ClPrims
+  structure ClosRt = ClClosRt
+
+  val closPicIdRef : int ref = ref 0
+  val closArg1Ref : V.cl_val ref = ref V.Nil
+  val closSlotIdxRef : int ref = ref 0
+  val closSlotValRef : V.cl_val ref = ref V.Nil
 
   type eval_hook = C.eval_hook
   type load_hook = C.load_hook
@@ -29,30 +35,15 @@ struct
 
   (* ---- Lifecycle, tags, and multiple values ---- *)
 
-  fun bindPrimFuns () : unit =
-    let
-      val clPkg = ClPackage.clPackage V.pkgRegistry
-    in
-      List.app (fn nm =>
-        if String.isPrefix "$" nm then ()
-        else
-          let
-            val upper = String.map Char.toUpper nm
-            val (sym, _) = ClPackage.intern (V.pkgRegistry, upper, clPkg)
-          in
-            if ClSym.fboundp (V.symRegistry, sym) then ()
-            else
-              ClSym.setSymbolFunction (V.symRegistry, sym,
-                V.Fun (V.FunN (fn args =>
-                  Pr.callPrim (nm, Vector.foldr op:: [] args))))
-          end) (Pr.primNames ())
-    end
-
   fun rt_init () : unit =
-    (C.reset ();
+    (closPicIdRef := 0;
+     closArg1Ref := V.Nil;
+     closSlotIdxRef := 0;
+     closSlotValRef := V.Nil;
+     C.reset ();
      Sp.reset ();
      Strm.resetStandardStreams ();
-     bindPrimFuns ())
+     Pr.resetSubsystems ())
 
   fun rt_val_tag (v : V.cl_val) : int = V.valTag v
   fun rt_real_tag (r : V.cl_real) : int = V.realTag r
@@ -173,18 +164,29 @@ struct
         val symVal = Vector.sub (vec, 0)
         val fnVal = Vector.sub (vec, 1)
         val cell = symCellOf symVal
+        val sym = ClSym.cellSym cell
       in
-        ClPrims.unregisterRuntimeMacro (ClSym.cellSym cell);
-        ClSym.setSymbolFunction (V.symRegistry, ClSym.cellSym cell, fnVal);
+        ClPrims.unregisterRuntimeMacro sym;
+        Pr.noteFunDefun (false, sym);
+        ClSym.setSymbolFunction (V.symRegistry, sym, fnVal);
         fnVal
       end
 
   fun rt_sym_setf_fun (symVal : V.cl_val) : V.cl_val =
-    let val cell = symCellOf symVal in
-      ClSym.symbolSetfFunction (V.symRegistry, ClSym.cellSym cell)
+    let
+      val cell = symCellOf symVal
+      val sym = ClSym.cellSym cell
+    in
+      ClSym.symbolSetfFunction (V.symRegistry, sym)
       handle ClSym.UndefinedFunction _ =>
-        C.error (C.makeSimpleCondition ("UNDEFINED-FUNCTION", "Undefined (SETF ...) function",
-          [("NAME", V.smlToList [V.internCl "SETF", symVal])]))
+        if Pr.ensureSubsysForSym sym then
+          (ClSym.symbolSetfFunction (V.symRegistry, sym)
+           handle ClSym.UndefinedFunction _ =>
+             C.error (C.makeSimpleCondition ("UNDEFINED-FUNCTION", "Undefined (SETF ...) function",
+               [("NAME", V.smlToList [V.internCl "SETF", symVal])])))
+        else
+          C.error (C.makeSimpleCondition ("UNDEFINED-FUNCTION", "Undefined (SETF ...) function",
+            [("NAME", V.smlToList [V.internCl "SETF", symVal])]))
     end
 
   fun rt_set_sym_setf_fun (vec : V.cl_val vector) : V.cl_val =
@@ -195,10 +197,18 @@ struct
         val symVal = Vector.sub (vec, 0)
         val fnVal = Vector.sub (vec, 1)
         val cell = symCellOf symVal
+        val sym = ClSym.cellSym cell
       in
-        ClSym.setSymbolSetfFunction (V.symRegistry, ClSym.cellSym cell, fnVal);
+        Pr.noteFunDefun (true, sym);
+        ClSym.setSymbolSetfFunction (V.symRegistry, sym, fnVal);
         fnVal
       end
+
+  fun rt_fun_guard_ref (symVal : V.cl_val) : bool ref =
+    Pr.funGuardRef (ClSym.cellSym (symCellOf symVal))
+
+  fun rt_setf_fun_guard_ref (symVal : V.cl_val) : bool ref =
+    Pr.setfFunGuardRef (ClSym.cellSym (symCellOf symVal))
 
   fun rt_spec_mark () : int = Sp.mark ()
 
@@ -306,22 +316,28 @@ struct
     if Vector.length vec <> 2 then
       C.error (C.makeSimpleCondition ("PROGRAM-ERROR", "rt_handler_bind: expected 2 arguments", []))
     else
-      Pr.callPrim ("$handler-bind", [Vector.sub (vec, 0), Vector.sub (vec, 1)])
+      (Pr.ensureSubsys Pr.subsysConditions;
+       Pr.callPrim ("$handler-bind", [Vector.sub (vec, 0), Vector.sub (vec, 1)]))
 
   fun rt_restart_bind (vec : V.cl_val vector) : V.cl_val =
     if Vector.length vec <> 2 then
       C.error (C.makeSimpleCondition ("PROGRAM-ERROR", "rt_restart_bind: expected 2 arguments", []))
     else
-      Pr.callPrim ("$restart-bind", [Vector.sub (vec, 0), Vector.sub (vec, 1)])
+      (Pr.ensureSubsys Pr.subsysConditions;
+       Pr.callPrim ("$restart-bind", [Vector.sub (vec, 0), Vector.sub (vec, 1)]))
 
-  fun rt_signal (condVal : V.cl_val) : V.cl_val = C.signal condVal
-  fun rt_error (condVal : V.cl_val) : V.cl_val = C.error condVal
+  fun rt_signal (condVal : V.cl_val) : V.cl_val =
+    (Pr.ensureSubsys Pr.subsysConditions; C.signal condVal)
+
+  fun rt_error (condVal : V.cl_val) : V.cl_val =
+    (Pr.ensureSubsys Pr.subsysConditions; C.error condVal)
 
   fun rt_invoke_restart (vec : V.cl_val vector) : V.cl_val =
     if Vector.length vec < 1 then
       C.error (C.makeSimpleCondition ("PROGRAM-ERROR", "rt_invoke_restart: expected at least 1 argument", []))
     else
       let
+        val () = Pr.ensureSubsys Pr.subsysConditions
         val d = Vector.sub (vec, 0)
         fun tail (i, acc) =
           if i < 1 then acc else tail (i - 1, Vector.sub (vec, i) :: acc)
@@ -403,7 +419,8 @@ struct
     V.Arr (A.makeBitVector (Vector.foldr op:: [] vec))
 
   fun rt_parse_namestring (s : string) : V.cl_val =
-    V.Pathname (ClPathname.parseNamestring s)
+    (Pr.ensureSubsys Pr.subsysPathnames;
+     V.Pathname (ClPathname.parseNamestring s))
 
   fun rt_eq (vec : V.cl_val vector) : bool =
     Vector.length vec = 2 andalso E.eq (Vector.sub (vec, 0), Vector.sub (vec, 1))
@@ -481,4 +498,88 @@ struct
   fun rt_compile_file vec = !compileFileHook vec
   fun rt_macroexpand vec = !macroexpandHook vec
   fun rt_read_eval form = !readEvalHook form
+
+  fun rt_register_subsys (vec : V.cl_val vector) : V.cl_val =
+    if Vector.length vec <> 2 then
+      C.error (C.makeSimpleCondition ("PROGRAM-ERROR", "rt_register_subsys: expected 2 arguments", []))
+    else
+      case Vector.sub (vec, 0) of
+        V.Fixnum id => (Pr.registerSubsys (id, Vector.sub (vec, 1)); V.Nil)
+      | _ => C.error (C.makeSimpleCondition ("TYPE-ERROR", "rt_register_subsys: expected fixnum subsystem ID", []))
+
+  fun rt_ensure_subsystems (mask : int) : unit = Pr.ensureSubsystems mask
+
+  fun rt_ensure_all_subsystems () : unit = Pr.ensureAllSubsystems ()
+
+  (* ---- Fast CLOS runtime ABI entrypoints (`M6`) ---- *)
+
+  fun rt_clos_pic_id_ref () : int ref = closPicIdRef
+  fun rt_clos_arg1_ref () : V.cl_val ref = closArg1Ref
+
+  fun rt_clos_pic4_1 (a0 : V.cl_val) : V.cl_val =
+    ClosRt.dispatchPic4Id1 (!closPicIdRef, a0)
+
+  fun rt_clos_pic4_2 (a1 : V.cl_val) : V.cl_val =
+    let
+      val id = !closPicIdRef
+      val a0 = !closArg1Ref
+    in
+      closArg1Ref := V.Nil;
+      ClosRt.dispatchPic4Id2 (id, a0, a1)
+    end
+
+  fun rt_clos_slots (v : V.cl_val) : V.cl_val array =
+    case v of
+      V.Clos inst => ClosRt.instanceSlotArray inst
+    | _ => C.error (C.makeSimpleCondition ("TYPE-ERROR", "Expected CLOS instance",
+             [("DATUM", v), ("EXPECTED-TYPE", V.internCl "STANDARD-OBJECT")]))
+
+  fun rt_clos_slot_idx_ref () : int ref = closSlotIdxRef
+  fun rt_clos_slot_val_ref () : V.cl_val ref = closSlotValRef
+
+  fun rt_clos_slot_ref (v : V.cl_val) : V.cl_val =
+    let
+      val idx = !closSlotIdxRef
+      val fb = !closSlotValRef
+    in
+      closSlotValRef := V.Nil;
+      case v of
+        V.Clos inst => ClosRt.instanceSlotAtOr (inst, idx, fb)
+      | _ => C.error (C.makeSimpleCondition ("TYPE-ERROR", "Expected CLOS instance",
+               [("DATUM", v), ("EXPECTED-TYPE", V.internCl "STANDARD-OBJECT")]))
+    end
+
+  fun rt_clos_slot_set (v : V.cl_val) : V.cl_val =
+    let
+      val idx = !closSlotIdxRef
+      val x = !closSlotValRef
+    in
+      closSlotValRef := V.Nil;
+      case v of
+        V.Clos inst => ClosRt.setInstanceSlotAt (inst, idx, x)
+      | _ => C.error (C.makeSimpleCondition ("TYPE-ERROR", "Expected CLOS instance",
+               [("DATUM", v), ("EXPECTED-TYPE", V.internCl "STANDARD-OBJECT")]))
+    end
+
+  fun rt_clos_ensure_current (v : V.cl_val) : int =
+    case v of
+      V.Clos inst => ClosRt.ensureCurrentId inst
+    | _ => C.error (C.makeSimpleCondition ("TYPE-ERROR", "Expected CLOS instance",
+             [("DATUM", v), ("EXPECTED-TYPE", V.internCl "STANDARD-OBJECT")]))
+
+  fun rt_clos_instance_class (v : V.cl_val) : V.cl_val =
+    case v of
+      V.Clos inst => ClosRt.instanceClassObj inst
+    | _ => C.error (C.makeSimpleCondition ("TYPE-ERROR", "Expected CLOS instance",
+             [("DATUM", v), ("EXPECTED-TYPE", V.internCl "STANDARD-OBJECT")]))
+
+  fun rt_clos_funcallable_fn (v : V.cl_val) : V.cl_val =
+    case v of
+      V.Clos inst =>
+        (case ClosRt.funcallableFnOpt inst of
+           SOME f => V.Fun f
+         | NONE => C.error (C.makeSimpleCondition ("TYPE-ERROR", "Not a funcallable instance",
+                     [("DATUM", v), ("EXPECTED-TYPE", V.internCl "FUNCTION")])))
+    | _ => C.error (C.makeSimpleCondition ("TYPE-ERROR", "Expected CLOS funcallable instance",
+             [("DATUM", v), ("EXPECTED-TYPE", V.internCl "FUNCTION")]))
 end

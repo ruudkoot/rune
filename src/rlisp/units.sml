@@ -1041,7 +1041,7 @@ struct
                 fun walk (cur, acc, s) =
                   case cur of
                     I.VNil => "(" ^ String.concatWith " " (List.rev acc) ^ ")"
-                  | I.VCons {id = cid, car, cdr} =>
+                  | I.VCons {id = cid, car, cdr, ...} =>
                       let
                         val aStr = go (!car, s)
                         val next = !cdr
@@ -1128,7 +1128,7 @@ struct
 
       fun scan (v : I.value) : unit =
         case v of
-          I.VCons {id, car, cdr} =>
+          I.VCons {id, car, cdr, ...} =>
             if IntSet.member (!consSeen, id) then markDup (consLabels, id)
             else (consSeen := IntSet.add (!consSeen, id); scan (!car); scan (!cdr))
         | I.VVec {id, elems} =>
@@ -1167,7 +1167,7 @@ struct
             R.Spanned (R.SAtom (R.ASym (internPkgSym (id, pkg, name, uninterned))), S.noSpan)
         | I.VStr (arr, _) =>
             R.Spanned (R.SStr (Utf8.implode (Array.foldr op:: [] arr)), S.noSpan)
-        | I.VCons {id, car, cdr} =>
+        | I.VCons {id, car, cdr, ...} =>
             wrapLabel (IntMap.find (!consLabels, id), fn () => R.SCons (go (!car), go (!cdr)))
         | I.VVec {id, elems} =>
             wrapLabel (IntMap.find (!vecLabels, id), fn () =>
@@ -2608,16 +2608,7 @@ struct
       val evalLayerOpt = if evalNeeded then loadEvalLayerOpt (opts, progName, target, true) else NONE
       val evalSupportOpt = Option.map #1 evalLayerOpt
       val optOpts = clOptOptionsForLevel ()
-      val () =
-        if Pass.asked (Pass.dumpAfter, "clopt") then
-          ignore (Pass.stage {
-            name = "clopt",
-            showIn = NONE,
-            show = fn (r : ClOpt.opt_result) => CT.toString (#program r),
-            check = fn _ => (),
-            size = fn (r : ClOpt.opt_result) => String.size (CT.toString (#program r))
-          } ClOpt.optimize (optOpts, prog))
-        else ()
+      val wholeO2 = #whole opts andalso !Pass.level >= 2
       val entryMode = if isExprEntry then M2M.EntryPrint else M2M.EntryRun
       val toMidOpts : M2M.options = {
         support = SOME support,
@@ -2627,18 +2618,57 @@ struct
         entry = entryMode,
         initRuntime = true
       }
-      val () =
-        if Pass.asked (Pass.dumpAfter, "cltomid") then
-          ignore (Pass.stage {
-            name = "cltomid",
-            showIn = NONE,
-            show = fn (l : M2M.lowered) => MidText.show (#mid l),
-            check = fn _ => (),
-            size = fn (l : M2M.lowered) => Mid.size (#mid l)
-          } M2M.lower (toMidOpts, prog))
-        else ()
-      val {unit, evalReachable, ...} =
-        M2M.compileUnit ({identity = "rlisp:main", lower = toMidOpts}, prog)
+      val emptyStdlib : C.program = {package = NONE, decls = [], init = C.Progn []}
+      val savedWhole = !Pass.whole
+      val () = if wholeO2 then Pass.whole := true else ()
+      val ({unit, evalReachable, ...}) =
+        (let
+           val () =
+             if Pass.asked (Pass.dumpAfter, "clopt") then
+               if wholeO2 then
+                 ignore (Pass.stage {
+                   name = "clopt",
+                   showIn = NONE,
+                   show = fn (r : ClOpt.opt_result) => CT.toString (#program r),
+                   check = fn _ => (),
+                   size = fn (r : ClOpt.opt_result) => String.size (CT.toString (#program r))
+                 } ClOpt.optimizeWhole (optOpts, prog))
+               else
+                 ignore (Pass.stage {
+                   name = "clopt",
+                   showIn = NONE,
+                   show = fn (r : ClOpt.opt_result) => CT.toString (#program r),
+                   check = fn _ => (),
+                   size = fn (r : ClOpt.opt_result) => String.size (CT.toString (#program r))
+                 } ClOpt.optimize (optOpts, prog))
+             else ()
+           val () =
+             if Pass.asked (Pass.dumpAfter, "cltomid") then
+               if wholeO2 then
+                 ignore (Pass.stage {
+                   name = "cltomid",
+                   showIn = NONE,
+                   show = fn (l : M2M.lowered) => MidText.show (#mid l),
+                   check = fn _ => (),
+                   size = fn (l : M2M.lowered) => Mid.size (#mid l)
+                 } M2M.lowerWhole {lower = toMidOpts, stdlib = emptyStdlib, user = prog})
+               else
+                 ignore (Pass.stage {
+                   name = "cltomid",
+                   showIn = NONE,
+                   show = fn (l : M2M.lowered) => MidText.show (#mid l),
+                   check = fn _ => (),
+                   size = fn (l : M2M.lowered) => Mid.size (#mid l)
+                 } M2M.lower (toMidOpts, prog))
+             else ()
+         in
+           if wholeO2 then
+             M2M.compileWholeUnit {identity = "rlisp:main", lower = toMidOpts, stdlib = emptyStdlib, user = prog}
+           else
+             M2M.compileUnit ({identity = "rlisp:main", lower = toMidOpts}, prog)
+         end)
+        before Pass.whole := savedWhole
+        handle ex => (Pass.whole := savedWhole; raise ex)
       val evalUnits =
         if not evalReachable then []
         else
@@ -2656,8 +2686,252 @@ struct
       }
     end
 
+  fun compileWholeO2
+      {opts : O.options, progName : string, isExprEntry : bool, out : string} : unit =
+    let
+      val target = !CompilerSettings.target
+      val () = setTargetOpcodes target
+      val supRoot = findSupportDir (opts, progName)
+      val supDir = pathJoin (supRoot, target)
+      val userChunks = readInputs opts
+      val entryMode = if isExprEntry then M2M.EntryPrint else M2M.EntryRun
+
+      fun sayUnit (name : string, what : string) : unit =
+        if #showUnits opts then eprint ("rlisp: " ^ name ^ ": " ^ what ^ "\n") else ()
+
+      (* Expand stdlib + user inside a dedicated frame so `Ex.env` and `Ex.interpVm`
+         are dead immediately before whole-program optimization and lowering. *)
+      fun expandWholePhase () : {stdChunks : (string * C.program) list, userCore : C.program} =
+        let
+          val stdUnits = loadStdlibUnitDescs (opts, progName)
+          val rCfg = makeReaderConfig opts
+          val env0 = Ex.initialEnvWithReader rCfg
+          val fullCfg = O.libraryConfig opts
+
+          fun stepStd (u : Lib.unit_desc, (curEnv, chunksRev)) =
+            let
+              val unitExts = extsUpToUnit (#exts opts, u)
+              val unitCfg : Lib.config = {dialect = #dialect fullCfg, exts = unitExts}
+              val savedFeats = setReaderFeatures (rCfg, unitCfg)
+              val src = readFile (#absPath u)
+              val res =
+                Ex.expandStdlibSource (curEnv, #absPath u, src)
+                handle e => (ignore (#features rCfg := savedFeats); raise e)
+              val () = #features rCfg := savedFeats
+              val () =
+                if Pass.linting' 0 then EL.checkExpandResult (EL.defaultOptions, res) else ()
+              val stripped = CT.stripSpans (checkCoreProgram (#program res))
+              val () = sayUnit (#id u, "expanded")
+            in
+              (#env res, (#id u, stripped) :: chunksRev)
+            end
+
+          val (stdEnv, stdChunksRev) =
+            List.foldl stepStd (env0, []) stdUnits
+
+          fun stepUser ({file, text} : source_chunk, (curEnv, initsRev, declsRev, lastPkg)) =
+            let
+              val res = Ex.expandCompileFileSource (curEnv, file, text)
+              val () =
+                if Pass.linting' 0 then EL.checkExpandResult (EL.defaultOptions, res) else ()
+              val p = #program res
+              val stripped = CT.stripSpans (checkCoreProgram p)
+            in
+              (#env res, #init stripped :: initsRev, #decls stripped :: declsRev, #package stripped)
+            end
+
+          val (_, userInitsRev, userDeclsRev, lastPkg) =
+            List.foldl stepUser (stdEnv, [], [], SOME "COMMON-LISP-USER") userChunks
+          val userCore : C.program = {
+            package = lastPkg,
+            decls = List.concat (List.rev userDeclsRev),
+            init = wrapProgn (List.rev userInitsRev)
+          }
+          val () = sayUnit ("main", "expanded")
+        in
+          {stdChunks = List.rev stdChunksRev, userCore = userCore}
+        end
+
+      fun mergeChunks (pkgs : C.program list, pkgOpt : string option) : C.program = {
+        package = pkgOpt,
+        decls = List.concat (List.map #decls pkgs),
+        init = wrapProgn (List.map #init pkgs)
+      }
+
+      fun splitBatches (n : int, xs : 'a list) : 'a list list =
+        case xs of
+          [] => []
+        | _ =>
+            if List.length xs <= n then [xs]
+            else List.take (xs, n) :: splitBatches (n, List.drop (xs, n))
+
+      val coresRef : {stdChunks : (string * C.program) list, userCore : C.program} option ref =
+        ref (SOME (expandWholePhase ()))
+
+      fun compileWholePlan () : {
+            lispUnits : Link.unitCode list,
+            useEval : bool
+          } =
+        let
+          val evalNeeded =
+            case !coresRef of
+              SOME {userCore, ...} => ClOpt.isWholeEvalReachable userCore
+            | NONE => raise Error "whole cores already consumed"
+          val optOpts = clOptOptionsForLevel ()
+          val dummyToMidOpts : M2M.options = {
+            support = NONE,
+            evalSupport = NONE,
+            optOptions = optOpts,
+            importedFuns = [],
+            entry = entryMode,
+            initRuntime = true
+          }
+          val savedWhole = !Pass.whole
+        in
+          if not evalNeeded then
+            let
+              val () = Pass.whole := true
+              fun buildLowered () : M2M.lowered =
+                let
+                  val support = Abi.loadDir supDir
+                  val toMidOpts : M2M.options = {
+                    support = SOME support,
+                    evalSupport = NONE,
+                    optOptions = optOpts,
+                    importedFuns = [],
+                    entry = entryMode,
+                    initRuntime = true
+                  }
+                  val {stdChunks, userCore} =
+                    case !coresRef of
+                      SOME cs => cs
+                    | NONE => raise Error "whole cores already consumed"
+                  val stdlibCore = mergeChunks (List.map #2 stdChunks, NONE)
+                  val () = coresRef := NONE
+                  val () =
+                    if Pass.asked (Pass.dumpAfter, "clopt") then
+                      ignore (Pass.stage {
+                        name = "clopt",
+                        showIn = NONE,
+                        show = fn (r : ClOpt.opt_result) => CT.toString (#program r),
+                        check = fn _ => (),
+                        size = fn (r : ClOpt.opt_result) => String.size (CT.toString (#program r))
+                      } ClOpt.optimizeWholeMerged {opts = optOpts, stdlib = stdlibCore, user = userCore})
+                    else ()
+                  val () =
+                    if Pass.asked (Pass.dumpAfter, "cltomid") then
+                      ignore (Pass.stage {
+                        name = "cltomid",
+                        showIn = NONE,
+                        show = fn (l : M2M.lowered) => MidText.show (#mid l),
+                        check = fn _ => (),
+                        size = fn (l : M2M.lowered) => Mid.size (#mid l)
+                      } M2M.lowerWhole {lower = toMidOpts, stdlib = stdlibCore, user = userCore})
+                    else ()
+                in
+                  M2M.lowerWhole {lower = toMidOpts, stdlib = stdlibCore, user = userCore}
+                end
+            in
+              (let
+                 val {unit = wholeUnit, evalReachable = userEvalReach, ...} =
+                   M2M.compileMidUnit {
+                     identity = "rlisp:main",
+                     lower = dummyToMidOpts,
+                     lowered = buildLowered ()
+                   }
+                 val () = M2M.flushMidCaches ()
+               in
+                 Pass.whole := savedWhole;
+                 {lispUnits = [wholeUnit], useEval = userEvalReach}
+               end)
+              handle ex => (Pass.whole := savedWhole; raise ex)
+            end
+          else
+            (* When eval/dynamic symbol lookup makes whole-program shaking impossible,
+               compile stdlib + user in bounded -O2 batches with Pass.whole := false
+               so Regs.program fits cleanly inside the 512 MiB heap limit while keeping
+               all -O2 optimizations and cross-batch importedFuns. *)
+            let
+              val () = Pass.whole := false
+              val {stdChunks, userCore} =
+                case !coresRef of
+                  SOME cs => cs
+                | NONE => raise Error "whole cores already consumed"
+              val () = coresRef := NONE
+              val stdBatches =
+                List.map (fn bs =>
+                  let
+                    val id = String.concatWith "+" (List.map #1 bs)
+                  in
+                    (id, mergeChunks (List.map #2 bs, NONE))
+                  end) (splitBatches (4, stdChunks))
+              val allBatches = stdBatches @ [("rlisp:main", userCore)]
+              val totalBatches = List.length allBatches
+              val support = Abi.loadDir supDir
+              val resolvedEvalLayer = loadEvalLayerOpt (opts, progName, target, true)
+              val evalSupportOpt = Option.map #1 resolvedEvalLayer
+
+              fun stepBatches ([], _, _, _, unitsRev) = List.rev unitsRev
+                | stepBatches ((id, batchProg) :: rest, idx, importedAcc, anyEval, unitsRev) =
+                    let
+                      val isFirst = (idx = 0)
+                      val isLast = (idx + 1 = totalBatches)
+                      val batchOpts : M2M.options = {
+                        support = SOME support,
+                        evalSupport = evalSupportOpt,
+                        optOptions = optOpts,
+                        importedFuns = importedAcc,
+                        entry = if isLast then entryMode else M2M.EntryLibrary,
+                        initRuntime = isFirst
+                      }
+                      val {unit = u, funs, evalReachable = batchEval} =
+                        M2M.compileUnit ({identity = id, lower = batchOpts}, batchProg)
+                      val () = M2M.flushMidCaches ()
+                    in
+                      stepBatches (rest, idx + 1, importedAcc @ funs, anyEval orelse batchEval, u :: unitsRev)
+                    end
+            in
+              (let
+                 val compiledUnits = stepBatches (allBatches, 0, [], true, [])
+               in
+                 Pass.whole := savedWhole;
+                 {lispUnits = compiledUnits, useEval = true}
+               end)
+              handle ex => (Pass.whole := savedWhole; raise ex)
+            end
+        end
+
+      val {lispUnits, useEval} = compileWholePlan ()
+      val support = Abi.loadDir supDir
+      val evalSupportOpt =
+        if not useEval then NONE
+        else Option.map #1 (loadEvalLayerOpt (opts, progName, target, true))
+      val supportUnits = Abi.units support
+      val evalUnits =
+        if not useEval then []
+        else
+          case evalSupportOpt of
+            SOME el => filterDeltaEvalUnits (supportUnits, Abi.units el)
+          | NONE => []
+      val () =
+        Abi.linkWithSupport {
+          supportUnits = supportUnits,
+          evalUnits = evalUnits,
+          stdlibUnits = [],
+          lispUnits = lispUnits,
+          target = target,
+          out = out
+        }
+      val () = sayUnit ("link", "compiled")
+    in
+      ()
+    end
+
   fun compileInputToBytecode
       {opts : O.options, progName : string, isExprEntry : bool, out : string} : unit =
+    if #whole opts andalso !Pass.level >= 2 then
+      compileWholeO2 {opts = opts, progName = progName, isExprEntry = isExprEntry, out = out}
+    else
     let
       val target = !CompilerSettings.target
       val () = setTargetOpcodes target

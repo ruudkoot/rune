@@ -33,7 +33,7 @@ sig
     | VComp of real_val * real_val                                      (* complex `re + im*i` *)
     | VSym of {id : int, pkg : string option, name : string, uninterned : bool} (* symbol value *)
     | VStr of int array * bool                                          (* mutable or simple Unicode string *)
-    | VCons of {id : int, car : value ref, cdr : value ref}             (* mutable cons cell *)
+    | VCons of {id : int, car : value ref, cdr : value ref, host : exn option ref}             (* mutable cons cell *)
     | VVec of {id : int, elems : value array}                           (* simple general vector *)
     | VBitVec of {id : int, bits : bool array}                          (* simple bit-vector *)
     | VArray of {id : int, dims : int list, data : value array, fillPtr : int option ref} (* multi-dim array *)

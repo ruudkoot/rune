@@ -88,85 +88,88 @@
 
 ;;; ---- Allow STANDARD-CLASS / FUNCALLABLE-STANDARD-CLASS to inherit CL:SEQUENCE ----
 
-(let* ((seq-cls (find-class 'cl:sequence))
-       (std-cls (find-class 'standard-class))
-       (fsc-cls (find-class 'rlisp-clos:funcallable-standard-class))
-       (gf-cls (find-class 'generic-function))
-       (vs-fn (fdefinition 'rlisp-clos:validate-superclass)))
-  (if (rlisp-clos:subclassp (class-of vs-fn) gf-cls)
-      (let ((m-cls (rlisp-clos:generic-function-method-class vs-fn))
-            (spec-seq (rlisp-clos:intern-eql-specializer seq-cls)))
-        (dolist (meta-cls (list std-cls fsc-cls))
-          (cl:add-method
-           vs-fn
-           (make-instance
-            m-cls
-            :qualifiers nil
-            :lambda-list '(class superclass)
-            :specializers (list meta-cls spec-seq)
-            :function (lambda (%a %nm)
-                        (declare (ignore %a %nm))
-                        t)))))
-      (let ((prev-vs vs-fn))
-        (defun rlisp-clos:validate-superclass (class superclass)
-          (if (and (eq superclass seq-cls)
-                   (let ((mc (class-of class)))
-                     (or (eq mc std-cls) (eq mc fsc-cls))))
-              t
-              (funcall prev-vs class superclass))))))
+(defvar *%ext-seq-initialized* t)
+(defvar *%cond-type-error-is-standard* nil)
 
-;;; ---- Abstract Base Class EXTENSIBLE-SEQUENCE ----
+(defun %ext-seq-ensure-init ()
+  (unless *%ext-seq-initialized*
+    (cl::%ensure-subsys 8)))
 
-(defclass rlisp-sequence:extensible-sequence (standard-object cl:sequence) ()
-  (:documentation "Abstract base class for user-defined extensible sequences."))
+(defun %ext-seq-init-classes ()
+  (let* ((seq-cls (find-class 'cl:sequence))
+         (std-cls (find-class 'standard-class))
+         (fsc-cls (find-class 'rlisp-clos:funcallable-standard-class))
+         (gf-cls (find-class 'generic-function))
+         (vs-fn (fdefinition 'rlisp-clos:validate-superclass)))
+    (if (rlisp-clos:subclassp (class-of vs-fn) gf-cls)
+        (let ((m-cls (rlisp-clos:generic-function-method-class vs-fn))
+              (spec-seq (rlisp-clos:intern-eql-specializer seq-cls)))
+          (dolist (meta-cls (list std-cls fsc-cls))
+            (cl:add-method
+             vs-fn
+             (make-instance
+              m-cls
+              :qualifiers nil
+              :lambda-list '(class superclass)
+              :specializers (list meta-cls spec-seq)
+              :function (lambda (%a %nm)
+                          (declare (ignore %a %nm))
+                          t)))))
+        (let ((prev-vs vs-fn))
+          (defun rlisp-clos:validate-superclass (class superclass)
+            (if (and (eq superclass seq-cls)
+                     (let ((mc (class-of class)))
+                       (or (eq mc std-cls) (eq mc fsc-cls))))
+                t
+                (funcall prev-vs class superclass))))))
 
-;;; ---- PROTOCOL-UNIMPLEMENTED Condition & Signaler ----
+  (defclass rlisp-sequence:extensible-sequence (standard-object cl:sequence) ()
+    (:documentation "Abstract base class for user-defined extensible sequences."))
 
-(defvar *%cond-type-error-is-standard*
-  (not (eq (class-of (find-class 'cl:type-error))
-           (find-class 'built-in-class))))
+  (setq *%cond-type-error-is-standard*
+        (not (eq (class-of (find-class 'cl:type-error))
+                 (find-class 'built-in-class))))
 
-(if *%cond-type-error-is-standard*
-    (progn
-      (rlisp-clos:ensure-class
-       'rlisp-sequence:protocol-unimplemented
-       :metaclass (class-of (find-class 'cl:type-error))
-       :direct-superclasses '(cl:type-error)
-       :direct-slots
-       (list (list ':name 'operation
-                   ':initargs '(:operation)
-                   ':initform nil
-                   ':initfunction (lambda () nil)
-                   ':readers '(rlisp-sequence:protocol-unimplemented-operation)
-                   ':allocation ':instance)))
-      (let ((r-sym 'rlisp-sequence:protocol-unimplemented-operation))
-        (defun rlisp-sequence:protocol-unimplemented-operation (object)
-          (rlisp-clos::%dispatch-reader r-sym object))
-        (cl::%set-fdef-entry r-sym (function rlisp-sequence:protocol-unimplemented-operation))))
-    (let* ((te-cls (find-class 'cl:type-error))
-           (std-cls (find-class 'standard-class))
-           (gf-cls (find-class 'generic-function))
-           (vs-fn (fdefinition 'rlisp-clos:validate-superclass)))
-      ;; Temporarily allow inheriting built-in TYPE-ERROR when conditions.lisp is absent.
-      (if (rlisp-clos:subclassp (class-of vs-fn) gf-cls)
-          (cl:add-method
-           vs-fn
-           (make-instance
-            (rlisp-clos:generic-function-method-class vs-fn)
-            :qualifiers nil
-            :lambda-list '(class superclass)
-            :specializers (list std-cls (rlisp-clos:intern-eql-specializer te-cls))
-            :function (lambda (%a %nm) (declare (ignore %a %nm)) t)))
-          (let ((prev-vs vs-fn))
-            (defun rlisp-clos:validate-superclass (class superclass)
-              (if (and (eq superclass te-cls) (eq (class-of class) std-cls))
-                  t
-                  (funcall prev-vs class superclass)))))
-      (defclass rlisp-sequence:protocol-unimplemented (standard-object cl:type-error)
-        ((operation :initarg :operation :initform nil
-                    :reader rlisp-sequence:protocol-unimplemented-operation)
-         (datum :initarg :datum :initform nil)
-         (expected-type :initarg :expected-type :initform 'cl:sequence)))))
+  (if *%cond-type-error-is-standard*
+      (progn
+        (rlisp-clos:ensure-class
+         'rlisp-sequence:protocol-unimplemented
+         :metaclass (class-of (find-class 'cl:type-error))
+         :direct-superclasses '(cl:type-error)
+         :direct-slots
+         (list (list ':name 'operation
+                     ':initargs '(:operation)
+                     ':initform nil
+                     ':initfunction (lambda () nil)
+                     ':readers '(rlisp-sequence:protocol-unimplemented-operation)
+                     ':allocation ':instance)))
+        (let ((r-sym 'rlisp-sequence:protocol-unimplemented-operation))
+          (defun rlisp-sequence:protocol-unimplemented-operation (object)
+            (rlisp-clos::%dispatch-reader r-sym object))
+          (cl::%set-fdef-entry r-sym (function rlisp-sequence:protocol-unimplemented-operation))))
+      (let* ((te-cls (find-class 'cl:type-error))
+             (std-cls (find-class 'standard-class))
+             (gf-cls (find-class 'generic-function))
+             (vs-fn (fdefinition 'rlisp-clos:validate-superclass)))
+        (if (rlisp-clos:subclassp (class-of vs-fn) gf-cls)
+            (cl:add-method
+             vs-fn
+             (make-instance
+              (rlisp-clos:generic-function-method-class vs-fn)
+              :qualifiers nil
+              :lambda-list '(class superclass)
+              :specializers (list std-cls (rlisp-clos:intern-eql-specializer te-cls))
+              :function (lambda (%a %nm) (declare (ignore %a %nm)) t)))
+            (let ((prev-vs vs-fn))
+              (defun rlisp-clos:validate-superclass (class superclass)
+                (if (and (eq superclass te-cls) (eq (class-of class) std-cls))
+                    t
+                    (funcall prev-vs class superclass)))))
+        (defclass rlisp-sequence:protocol-unimplemented (standard-object cl:type-error)
+          ((operation :initarg :operation :initform nil
+                      :reader rlisp-sequence:protocol-unimplemented-operation)
+           (datum :initarg :datum :initform nil)
+           (expected-type :initarg :expected-type :initform 'cl:sequence))))))
 
 (defun rlisp-sequence:protocol-unimplemented (operation sequence)
   (if *%cond-type-error-is-standard*
@@ -235,10 +238,10 @@
 
 ;;; ---- Internal Utilities & Prototype Cache ----
 
-(defvar *%seq-class* (find-class 'cl:sequence))
-(defvar *%builtin-class* (find-class 'built-in-class))
-(defvar *%structure-class* (find-class 'structure-class))
-(defvar *%seq-prototypes* (make-hash-table :test #'eq))
+(defvar *%seq-class* (if (cl::%ctrl-compiled-runtime-p) nil (find-class 'cl:sequence)))
+(defvar *%builtin-class* (if (cl::%ctrl-compiled-runtime-p) nil (find-class 'built-in-class)))
+(defvar *%structure-class* (if (cl::%ctrl-compiled-runtime-p) nil (find-class 'structure-class)))
+(defvar *%seq-prototypes* (if (cl::%ctrl-compiled-runtime-p) nil (make-hash-table :test #'eq)))
 
 (defun %clos-instance-p (x)
   (if rlisp-clos::*%clos-native-ok*
@@ -271,7 +274,8 @@
        (or (listp x) (vectorp x))))
 
 (defun %ext-seq-p (x)
-  (and (not (%builtin-seq-p x))
+  (and *%ext-seq-initialized*
+       (not (%builtin-seq-p x))
        (%clos-instance-p x)
        (rlisp-clos:subclassp (class-of x) *%seq-class*)
        t))
@@ -304,25 +308,26 @@
     n))
 
 (defun %ext-seq-class-of-type (type-spec)
-  (let* ((exp (if (and (fboundp 'cl::%expand-deftype)
-                       (or (symbolp type-spec) (consp type-spec)))
-                  (cl::%expand-deftype type-spec)
-                  type-spec))
-         (cls (cond
-                ((rlisp-clos:class-p exp) exp)
-                ((and (symbolp exp)
-                      (not (member exp '(null cons list vector simple-vector
-                                         string simple-string base-string simple-base-string
-                                         bit-vector simple-bit-vector array simple-array
-                                         cl:sequence)
-                                   :test #'eq)))
-                 (find-class exp nil))
-                (t nil))))
-    (when (and cls
-               (not (eq (class-of cls) *%builtin-class*))
-               (not (eq (class-of cls) *%structure-class*))
-               (rlisp-clos:subclassp cls *%seq-class*))
-      cls)))
+  (when *%ext-seq-initialized*
+    (let* ((exp (if (and (fboundp 'cl::%expand-deftype)
+                         (or (symbolp type-spec) (consp type-spec)))
+                    (cl::%expand-deftype type-spec)
+                    type-spec))
+           (cls (cond
+                  ((rlisp-clos:class-p exp) exp)
+                  ((and (symbolp exp)
+                        (not (member exp '(null cons list vector simple-vector
+                                           string simple-string base-string simple-base-string
+                                           bit-vector simple-bit-vector array simple-array
+                                           cl:sequence)
+                                     :test #'eq)))
+                   (find-class exp nil))
+                  (t nil))))
+      (when (and cls
+                 (not (eq (class-of cls) *%builtin-class*))
+                 (not (eq (class-of cls) *%structure-class*))
+                 (rlisp-clos:subclassp cls *%seq-class*))
+        cls))))
 
 (defun %seq-class-prototype (cls)
   (or (gethash cls *%seq-prototypes*)
@@ -569,7 +574,8 @@
 
 ;;; ---- Core GFs: LENGTH, ELT, (SETF ELT), MAKE-SEQUENCE-LIKE, ADJUST-SEQUENCE, EMPTYP ----
 
-(defgeneric rlisp-sequence:length (sequence))
+(defun %ext-seq-init-gfs-1 ()
+  (defgeneric rlisp-sequence:length (sequence))
 (defmethod rlisp-sequence:length ((s list))
   (funcall *%prev-length* s))
 (defmethod rlisp-sequence:length ((s vector))
@@ -611,7 +617,7 @@
         (unless (= cnt len)
           (error "make-sequence-like: :initial-contents length mismatch"))
         (nreverse acc))
-      (make-list len :initial-element initial-element)))
+      (make-list len :initial-element initial-element))))
 
 (defun %alloc-vector-like (et len iep initial-element)
   (if (eq et 'character)
@@ -622,8 +628,9 @@
           (make-array len :element-type et :initial-element initial-element)
           (make-array len :element-type et))))
 
-(defmethod rlisp-sequence:make-sequence-like
-    ((s vector) len &key (initial-element nil iep) (initial-contents nil icp))
+(defun %ext-seq-init-gfs-2 ()
+  (defmethod rlisp-sequence:make-sequence-like
+      ((s vector) len &key (initial-element nil iep) (initial-contents nil icp))
   (when (and iep icp)
     (error "make-sequence-like: cannot supply both :initial-element and :initial-contents"))
   (let ((et (array-element-type s)))
@@ -832,7 +839,7 @@
 
 (defmethod rlisp-sequence:make-sequence-iterator
     ((s cl:sequence) &key from-end (start 0) end)
-  (rlisp-sequence:make-simple-sequence-iterator s :from-end from-end :start start :end end))
+  (rlisp-sequence:make-simple-sequence-iterator s :from-end from-end :start start :end end)))
 
 ;;; ---- Iterator Snapshot & Cursor Helpers ----
 
@@ -912,7 +919,8 @@
 ;;; ---- Sequence Operation Generic Functions & Default Methods ----
 
 ;;; SUBSEQ & COPY-SEQ
-(defgeneric rlisp-sequence:subseq (sequence start &optional end))
+(defun %ext-seq-init-gfs-3 ()
+  (defgeneric rlisp-sequence:subseq (sequence start &optional end))
 (defmethod rlisp-sequence:subseq ((s list) start &optional end)
   (funcall *%prev-subseq* s start end))
 (defmethod rlisp-sequence:subseq ((s vector) start &optional end)
@@ -1126,7 +1134,7 @@
                (setq cnt (1+ cnt))))
            (setq st (funcall step s st fe))
            (go lp))))
-    cnt))
+    cnt)))
 
 ;;; FIND, FIND-IF, FIND-IF-NOT, POSITION, POSITION-IF, POSITION-IF-NOT
 (defun %iter-find-pos (match-fn seq from-end start end)
@@ -1149,7 +1157,8 @@
        done))
     (values hit hit-idx)))
 
-(defgeneric rlisp-sequence:find (item sequence &key from-end test test-not start end key))
+(defun %ext-seq-init-gfs-4 ()
+  (defgeneric rlisp-sequence:find (item sequence &key from-end test test-not start end key))
 (defmethod rlisp-sequence:find
     (item (s list) &key from-end (test #'eql test-p) (test-not nil test-not-p) (start 0) end key)
   (if test-not-p
@@ -1225,7 +1234,7 @@
   (let ((pf (%coerce-fn predicate))
         (kf (when key (%coerce-fn key))))
     (nth-value 1 (%iter-find-pos (lambda (el) (not (funcall pf (if kf (funcall kf el) el))))
-                                 s from-end start end))))
+                                 s from-end start end)))))
 
 ;;; REMOVE*, DELETE*, REMOVE-DUPLICATES, DELETE-DUPLICATES
 (defun %iter-remove-core (match-fn seq start end from-end count-opt destructive-p)
@@ -1270,7 +1279,8 @@
           (rlisp-sequence:adjust-sequence seq (funcall *%prev-length* kept) :initial-contents kept)
           (rlisp-sequence:make-sequence-like seq (funcall *%prev-length* kept) :initial-contents kept)))))
 
-(defgeneric rlisp-sequence:remove (item sequence &key from-end test test-not start end count key))
+(defun %ext-seq-init-gfs-5 ()
+  (defgeneric rlisp-sequence:remove (item sequence &key from-end test test-not start end count key))
 (defmethod rlisp-sequence:remove
     (item (s list) &key from-end (test #'eql test-p) (test-not nil test-not-p) (start 0) end count key)
   (if test-not-p
@@ -1344,7 +1354,7 @@
   (let ((pf (%coerce-fn predicate))
         (kf (when key (%coerce-fn key))))
     (%iter-remove-core (lambda (el) (not (funcall pf (if kf (funcall kf el) el))))
-                       s start end from-end count t)))
+                       s start end from-end count t))))
 
 (defun %iter-remove-duplicates-core (seq from-end test test-p test-not test-not-p start end key destructive-p)
   (multiple-value-bind (kf tf tnf) (%resolve-test-key test test-p test-not test-not-p key)
@@ -1405,7 +1415,8 @@
             (rlisp-sequence:adjust-sequence seq (funcall *%prev-length* kept) :initial-contents kept)
             (rlisp-sequence:make-sequence-like seq (funcall *%prev-length* kept) :initial-contents kept))))))
 
-(defgeneric rlisp-sequence:remove-duplicates (sequence &key from-end test test-not start end key))
+(defun %ext-seq-init-gfs-6 ()
+  (defgeneric rlisp-sequence:remove-duplicates (sequence &key from-end test test-not start end key))
 (defmethod rlisp-sequence:remove-duplicates
     ((s list) &key from-end (test #'eql test-p) (test-not nil test-not-p) (start 0) end key)
   (if test-not-p
@@ -1433,7 +1444,7 @@
       (funcall *%prev-delete-duplicates* s :from-end from-end :test (if test-p test #'eql) :start start :end end :key key)))
 (defmethod rlisp-sequence:delete-duplicates
     ((s cl:sequence) &key from-end (test #'eql test-p) (test-not nil test-not-p) (start 0) end key)
-  (%iter-remove-duplicates-core s from-end test test-p test-not test-not-p start end key t))
+  (%iter-remove-duplicates-core s from-end test test-p test-not test-not-p start end key t)))
 
 ;;; SUBSTITUTE* & NSUBSTITUTE*
 (defun %iter-sub-core (destructive-p newitem match-fn seq start end from-end count-opt)
@@ -1489,7 +1500,8 @@
                (go lp)))
           (rlisp-sequence:make-sequence-like seq len :initial-contents items)))))
 
-(defgeneric rlisp-sequence:substitute
+(defun %ext-seq-init-gfs-7 ()
+  (defgeneric rlisp-sequence:substitute
     (newitem olditem sequence &key from-end test test-not start end count key))
 (defmethod rlisp-sequence:substitute
     (newitem olditem (s list) &key from-end (test #'eql test-p) (test-not nil test-not-p) (start 0) end count key)
@@ -1743,7 +1755,7 @@
                  (setq i (1+ i))
                  (go lp))
              done)
-            (if hit res (if (= len1 len2) nil (+ s1-base n))))))))
+            (if hit res (if (= len1 len2) nil (+ s1-base n)))))))))
 
 ;;; MAP, MAP-INTO, CONCATENATE, MERGE
 (defun %iter-map-collect (fn sequences)
@@ -1773,7 +1785,8 @@
              (go lp))))
       (nreverse acc))))
 
-(defgeneric rlisp-sequence:map (result-prototype function first-sequence &rest more-sequences))
+(defun %ext-seq-init-gfs-8 ()
+  (defgeneric rlisp-sequence:map (result-prototype function first-sequence &rest more-sequences))
 (defmethod rlisp-sequence:map ((proto cl:sequence) function first-sequence &rest more-sequences)
   (let* ((fn (%coerce-fn function))
          (mapped (%iter-map-collect fn (cons first-sequence more-sequences))))
@@ -1847,7 +1860,7 @@
          (l1 (%collect-seq-elements sequence-1))
          (l2 (%collect-seq-elements sequence-2))
          (merged (%merge-sorted-lists l1 l2 pred kf)))
-    (rlisp-sequence:make-sequence-like proto (funcall *%prev-length* merged) :initial-contents merged)))
+    (rlisp-sequence:make-sequence-like proto (funcall *%prev-length* merged) :initial-contents merged))))
 
 ;;; ---- Populate cl::*%sequence-dispatch-hook* ----
 
@@ -2397,7 +2410,30 @@
 
 ;;; ---- Register Updated CL Sequence Entries in *%fdef-alist* ----
 
-(progn
+(defun %ext-seq-init ()
+  (unless *%seq-prototypes*
+    (setq *%seq-prototypes* (make-hash-table :test #'eq)))
+  (setq *%seq-class* (find-class 'cl:sequence))
+  (setq *%builtin-class* (find-class 'built-in-class))
+  (setq *%structure-class* (find-class 'structure-class))
+  (setq *%ext-seq-initialized* t)
+  (%ext-seq-init-classes)
+  (%ext-seq-init-gfs-1)
+  (%ext-seq-init-gfs-2)
+  (%ext-seq-init-gfs-3)
+  (%ext-seq-init-gfs-4)
+  (%ext-seq-init-gfs-5)
+  (%ext-seq-init-gfs-6)
+  (%ext-seq-init-gfs-7)
+  (%ext-seq-init-gfs-8))
+
+(if (cl::%ctrl-compiled-runtime-p)
+    (progn
+      (setq *%ext-seq-initialized* nil)
+      (cl::%register-subsys 8 #'%ext-seq-init))
+    (%ext-seq-init))
+
+(unless (cl::%ctrl-compiled-runtime-p)
   (dolist (pair
            (list (cons 'cl:length #'cl:length)
                  (cons 'cl:elt #'cl:elt)

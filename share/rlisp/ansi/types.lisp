@@ -1930,16 +1930,17 @@
 
 ;;; ---- Register Chapter 4 Functions in *%fdef-alist* ----
 
-(let ((cfp-fn (lambda (x) (compiled-function-p x))))
-  (cl::$set-fdefinition 'compiled-function-p cfp-fn)
-  (setq *%fdef-alist*
-        (list* (cons 'typep #'typep)
-               (cons 'subtypep #'subtypep)
-               (cons 'type-of #'type-of)
-               (cons 'coerce #'coerce)
-               (cons 'compiled-function-p cfp-fn)
-               (cons 'upgraded-array-element-type #'upgraded-array-element-type)
-               (cons 'upgraded-complex-part-type #'upgraded-complex-part-type)
-               *%fdef-alist*)))
+(unless (cl::%ctrl-compiled-runtime-p)
+  (let ((cfp-fn (lambda (x) (compiled-function-p x))))
+    (cl::$set-fdefinition 'compiled-function-p cfp-fn)
+    (setq *%fdef-alist*
+          (list* (cons 'typep #'typep)
+                 (cons 'subtypep #'subtypep)
+                 (cons 'type-of #'type-of)
+                 (cons 'coerce #'coerce)
+                 (cons 'compiled-function-p cfp-fn)
+                 (cons 'upgraded-array-element-type #'upgraded-array-element-type)
+                 (cons 'upgraded-complex-part-type #'upgraded-complex-part-type)
+                 *%fdef-alist*))))
 
 (in-package "COMMON-LISP-USER")

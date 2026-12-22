@@ -24,7 +24,7 @@ struct
     | VComp of real_val * real_val
     | VSym of {id : int, pkg : string option, name : string, uninterned : bool}
     | VStr of int array * bool
-    | VCons of {id : int, car : value ref, cdr : value ref}
+    | VCons of {id : int, car : value ref, cdr : value ref, host : exn option ref}
     | VVec of {id : int, elems : value array}
     | VBitVec of {id : int, bits : bool array}
     | VArray of {id : int, dims : int list, data : value array, fillPtr : int option ref}
@@ -720,6 +720,83 @@ struct
       | _ => NONE
     end
 
+  fun interpBitArrayOpt (v : value) : bool array option =
+    let
+      fun symIs (VSym {name, ...}, target) = name = target
+        | symIs _ = false
+      fun readChunk (VVec {elems, ...}, idx) =
+            if Array.length elems >= 3 andalso symIs (Array.sub (elems, 0), "%CL-CHUNKED") then
+              let
+                val lvl = case Array.sub (elems, 1) of VFix z => IntInf.toInt z | _ => 0
+                fun walk (0, VVec {elems = leaf, ...}, rem) =
+                      if rem >= 0 andalso rem < Array.length leaf then SOME (Array.sub (leaf, rem)) else NONE
+                  | walk (l, VVec {elems = nd, ...}, rem) =
+                      let
+                        fun pow16 (0, acc) = acc | pow16 (k, acc) = pow16 (k - 1, acc * 16)
+                        val step = pow16 (l, 1)
+                        val q = rem div step
+                      in
+                        if q >= 0 andalso q < Array.length nd then
+                          walk (l - 1, Array.sub (nd, q), rem mod step)
+                        else NONE
+                      end
+                  | walk _ = NONE
+              in
+                walk (lvl, Array.sub (elems, 2), idx)
+              end
+            else if idx >= 0 andalso idx < Array.length elems then SOME (Array.sub (elems, idx))
+            else NONE
+        | readChunk (VBitVec {bits, ...}, idx) =
+            if idx >= 0 andalso idx < Array.length bits then SOME (VFix (if Array.sub (bits, idx) then 1 else 0)) else NONE
+        | readChunk _ = NONE
+      fun readBitAt (arrVal, idx) =
+        case arrVal of
+          VBitVec {bits, ...} =>
+            if idx >= 0 andalso idx < Array.length bits then SOME (Array.sub (bits, idx)) else NONE
+        | VVec {elems, ...} =>
+            if Array.length elems = 8 andalso symIs (Array.sub (elems, 0), "%CL-ARRAY") then
+              (case Array.sub (elems, 6) of
+                 VNil =>
+                   (case readChunk (Array.sub (elems, 1), idx) of
+                      SOME (VFix z) => SOME (z <> 0)
+                    | _ => NONE)
+               | disp =>
+                   let val off = case Array.sub (elems, 7) of VFix z => IntInf.toInt z | _ => 0 in
+                     readBitAt (disp, off + idx)
+                   end)
+            else NONE
+        | _ => NONE
+    in
+      case v of
+        VBitVec {bits, ...} => SOME bits
+      | VVec {elems, ...} =>
+          if Array.length elems = 8 andalso symIs (Array.sub (elems, 0), "%CL-ARRAY") then
+            let val et = Array.sub (elems, 3) in
+              if not (symIs (et, "BIT")) then NONE
+              else
+                case Array.sub (elems, 2) of
+                  VCons {car = ref (VFix totalZ), cdr = ref VNil, ...} =>
+                    let
+                      val fpLen =
+                        case Array.sub (elems, 5) of
+                          VCons {car = ref (VFix fpZ), ...} => IntInf.toInt fpZ
+                        | _ => IntInf.toInt totalZ
+                      val n = Int.max (0, fpLen)
+                      fun build (i, acc) =
+                        if i >= n then SOME (Array.fromList (List.rev acc))
+                        else
+                          case readBitAt (v, i) of
+                            SOME b => build (i + 1, b :: acc)
+                          | NONE => NONE
+                    in
+                      build (0, [])
+                    end
+                | _ => NONE
+            end
+          else NONE
+      | _ => NONE
+    end
+
   fun isTaggedClArray (v : value) : bool =
     case v of
       VVec {elems, ...} =>
@@ -1100,7 +1177,7 @@ struct
     end
 
   fun valuesToList (vs : value list) : value =
-    List.foldr (fn (x, acc) => VCons {id = allocUid (), car = ref x, cdr = ref acc}) VNil vs
+    List.foldr (fn (x, acc) => VCons {id = allocUid (), car = ref x, cdr = ref acc, host = ref NONE}) VNil vs
 
   fun roundF32 (r : real) : real =
     BinaryFloat.getF32BE (BinaryFloat.encodeF32 (Binary.BigEndian, r), 0)
@@ -1111,7 +1188,7 @@ struct
         let
           val seen' = IntSet.add (seen, id)
           fun tail (VNil) = ""
-            | tail (VCons {id = cid, car, cdr}) =
+            | tail (VCons {id = cid, car, cdr, ...}) =
                 if IntSet.member (seen', cid) then " . #cycle#"
                 else " " ^ show (IntSet.add (seen', cid), !car) ^ tail (!cdr)
             | tail other = " . " ^ show (seen', other)
@@ -1136,7 +1213,7 @@ struct
         | VSym {pkg = NONE, name, ...} => "#:" ^ name
         | VSym {pkg = SOME p, name, ...} => p ^ "::" ^ name
         | VStr (arr, _) => "\"" ^ strToSml arr ^ "\""
-        | VCons {id, car, cdr} =>
+        | VCons {id, car, cdr, ...} =>
             if IntSet.member (seen, id) then "#cycle#"
             else showPair (seen, id, !car, !cdr)
         | VVec {id, elems} =>
@@ -1256,15 +1333,19 @@ struct
           | (SOME _, NONE) => false
           | (NONE, SOME _) => false
           | (NONE, NONE) =>
-              case (x, y) of
-                (VBitVec b1, VBitVec b2) =>
-                  let val x1 = #bits b1 val x2 = #bits b2 val n = Array.length x1 in
+              case (interpBitArrayOpt x, interpBitArrayOpt y) of
+                (SOME x1, SOME x2) =>
+                  let val n = Array.length x1 in
                     n = Array.length x2 andalso
                     let fun lp i = i >= n orelse (Array.sub (x1, i) = Array.sub (x2, i) andalso lp (i + 1)) in
                       lp 0
                     end
                   end
-              | (VCons c1, VCons c2) =>
+              | (SOME _, NONE) => false
+              | (NONE, SOME _) => false
+              | (NONE, NONE) =>
+                  (case (x, y) of
+                     (VCons c1, VCons c2) =>
                   let val k = (#id c1, #id c2) in
                     if seenPair k then true
                     else (
@@ -1281,7 +1362,7 @@ struct
                   (case (pnVecKey v1, pnVecKey v2) of
                      (SOME k1, SOME k2) => k1 = k2
                    | _ => false)
-              | _ => false
+              | _ => false)
     in
       eq (a, b)
     end
@@ -1323,30 +1404,32 @@ struct
             lp 0
           end
       | _ =>
-          case (a, b) of
-            (VChar x, VChar y) => CaseFold.foldCodePoint x = CaseFold.foldCodePoint y
-      | (VCons c1, VCons c2) =>
-          isEqualp (!(#car c1), !(#car c2)) andalso isEqualp (!(#cdr c1), !(#cdr c2))
-      | (VVec v1, VVec v2) =>
-          let val e1 = #elems v1 val e2 = #elems v2 val n = Array.length e1 in
-            n = Array.length e2 andalso
-            let fun lp i = i >= n orelse (isEqualp (Array.sub (e1, i), Array.sub (e2, i)) andalso lp (i + 1)) in
-              lp 0
-            end
-          end
-      | (VBitVec b1, VBitVec b2) =>
-          let val x1 = #bits b1 val x2 = #bits b2 val n = Array.length x1 in
-            n = Array.length x2 andalso
-            let fun lp i = i >= n orelse (Array.sub (x1, i) = Array.sub (x2, i) andalso lp (i + 1)) in
-              lp 0
-            end
-          end
-      | (VPath a, VPath b) => pnParseKey a = pnParseKey b
-      | (VPath a, v as VVec _) =>
-          (case pnVecKey v of SOME k => pnParseKey a = k | NONE => false)
-      | (v as VVec _, VPath b) =>
-          (case pnVecKey v of SOME k => k = pnParseKey b | NONE => false)
-      | _ => false
+          case (interpBitArrayOpt a, interpBitArrayOpt b) of
+            (SOME x1, SOME x2) =>
+              let val n = Array.length x1 in
+                n = Array.length x2 andalso
+                let fun lp i = i >= n orelse (Array.sub (x1, i) = Array.sub (x2, i) andalso lp (i + 1)) in
+                  lp 0
+                end
+              end
+          | _ =>
+              (case (a, b) of
+                 (VChar x, VChar y) => CaseFold.foldCodePoint x = CaseFold.foldCodePoint y
+               | (VCons c1, VCons c2) =>
+                   isEqualp (!(#car c1), !(#car c2)) andalso isEqualp (!(#cdr c1), !(#cdr c2))
+               | (VVec v1, VVec v2) =>
+                   let val e1 = #elems v1 val e2 = #elems v2 val n = Array.length e1 in
+                     n = Array.length e2 andalso
+                     let fun lp i = i >= n orelse (isEqualp (Array.sub (e1, i), Array.sub (e2, i)) andalso lp (i + 1)) in
+                       lp 0
+                     end
+                   end
+               | (VPath a, VPath b) => pnParseKey a = pnParseKey b
+               | (VPath a, v as VVec _) =>
+                   (case pnVecKey v of SOME k => pnParseKey a = k | NONE => false)
+               | (v as VVec _, VPath b) =>
+                   (case pnVecKey v of SOME k => k = pnParseKey b | NONE => false)
+               | _ => false)
 
   local
     val hashMask : word = 0wx3FFFFFFF
@@ -1438,9 +1521,8 @@ struct
                 case interpCharArrayOpt x of
                   SOME arr => hashCpArr (arr, false)
                 | NONE =>
-                    case x of
-                      VCons {car, cdr, ...} => mixW (eqHash (d + 1, !car), eqHash (d + 1, !cdr))
-                    | VBitVec {bits, ...} =>
+                    case interpBitArrayOpt x of
+                      SOME bits =>
                         let
                           val len = Array.length bits
                           val n = Int.min (len, 32)
@@ -1450,9 +1532,12 @@ struct
                         in
                           lp (0, mixW (0w7919, Word.fromInt len))
                         end
-                    | VPath s => hashStrFold (s, false)
-                    | VSym {name, ...} => hashStrFold (name, false)
-                    | _ => htHash ("eql", x)
+                    | NONE =>
+                        (case x of
+                           VCons {car, cdr, ...} => mixW (eqHash (d + 1, !car), eqHash (d + 1, !cdr))
+                         | VPath s => hashStrFold (s, false)
+                         | VSym {name, ...} => hashStrFold (name, false)
+                         | _ => htHash ("eql", x))
           in
             eqHash (0, v)
           end
@@ -1464,40 +1549,42 @@ struct
                 case interpCharArrayOpt x of
                   SOME arr => hashCpArr (arr, true)
                 | NONE =>
-                    case x of
-                      VChar cp => Word.fromInt (1009 + CaseFold.foldCodePoint cp)
-                    | VFix z =>
-                        let val az = IntInf.abs z in
-                          if az <= 1000000000 then Word.fromInt (IntInf.toInt az * 256)
-                          else hashIntInf az
-                        end
-                    | VRat q => realEqualpHash (Rational.toReal q)
-                    | VSFloat r => realEqualpHash r
-                    | VDFloat r => realEqualpHash r
-                    | VCons {car, cdr, ...} => mixW (epHash (d + 1, !car), epHash (d + 1, !cdr))
-                    | VVec {elems, ...} =>
-                        let
-                          val len = Array.length elems
-                          val n = Int.min (len, 16)
-                          fun lp (i, acc) =
-                            if i >= n then acc
-                            else lp (i + 1, mixW (acc, epHash (d + 1, Array.sub (elems, i))))
-                        in
-                          lp (0, mixW (0w8111, Word.fromInt len))
-                        end
-                    | VBitVec {bits, ...} =>
-                        let
-                          val len = Array.length bits
-                          val n = Int.min (len, 16)
-                          fun lp (i, acc) =
-                            if i >= n then acc
-                            else lp (i + 1, mixW (acc, if Array.sub (bits, i) then 0w1 else 0w0))
-                        in
-                          lp (0, mixW (0w7919, Word.fromInt len))
-                        end
-                    | VPath s => hashStrFold (s, false)
-                    | VSym {name, ...} => hashStrFold (name, false)
-                    | _ => htHash ("eql", x)
+                    (case interpBitArrayOpt x of
+                       SOME bits =>
+                         let
+                           val len = Array.length bits
+                           val n = Int.min (len, 16)
+                           fun lp (i, acc) =
+                             if i >= n then acc
+                             else lp (i + 1, mixW (acc, if Array.sub (bits, i) then 0w1 else 0w0))
+                         in
+                           lp (0, mixW (0w7919, Word.fromInt len))
+                         end
+                     | NONE =>
+                         (case x of
+                            VChar cp => Word.fromInt (1009 + CaseFold.foldCodePoint cp)
+                          | VFix z =>
+                              let val az = IntInf.abs z in
+                                if az <= 1000000000 then Word.fromInt (IntInf.toInt az * 256)
+                                else hashIntInf az
+                              end
+                          | VRat q => realEqualpHash (Rational.toReal q)
+                          | VSFloat r => realEqualpHash r
+                          | VDFloat r => realEqualpHash r
+                          | VCons {car, cdr, ...} => mixW (epHash (d + 1, !car), epHash (d + 1, !cdr))
+                          | VVec {elems, ...} =>
+                              let
+                                val len = Array.length elems
+                                val n = Int.min (len, 16)
+                                fun lp (i, acc) =
+                                  if i >= n then acc
+                                  else lp (i + 1, mixW (acc, epHash (d + 1, Array.sub (elems, i))))
+                              in
+                                lp (0, mixW (0w8111, Word.fromInt len))
+                              end
+                          | VPath s => hashStrFold (s, false)
+                          | VSym {name, ...} => hashStrFold (name, false)
+                          | _ => htHash ("eql", x)))
           in
             epHash (0, v)
           end
@@ -2548,7 +2635,7 @@ struct
     | C.CDFloat r => VDFloat r
     | C.CComp (re, im) => makeComplexVal (constToRealVal re, constToRealVal im)
     | C.CCons (a, b) =>
-        VCons {id = allocUid (), car = ref (constToValue (vm, a)), cdr = ref (constToValue (vm, b))}
+        VCons {id = allocUid (), car = ref (constToValue (vm, a)), cdr = ref (constToValue (vm, b)), host = ref NONE}
     | C.CVec v =>
         VVec {id = allocUid (), elems = Array.tabulate (Vector.length v, fn i => constToValue (vm, Vector.sub (v, i)))}
     | C.CBitVec bv =>
@@ -2560,7 +2647,7 @@ struct
           val shells = Array.tabulate (n, fn i =>
             case Vector.sub (nodes, i) of
               C.GAtom atom => constToValue (vm, atom)
-            | C.GCons _ => VCons {id = allocUid (), car = ref VNil, cdr = ref VNil}
+            | C.GCons _ => VCons {id = allocUid (), car = ref VNil, cdr = ref VNil, host = ref NONE}
             | C.GVec v => VVec {id = allocUid (), elems = Array.array (Vector.length v, VNil)})
           fun patch i =
             if i >= n then ()
@@ -4017,7 +4104,7 @@ fun restartToValue (r : restart_frame) : value = internSym (vm, #name r)
       );
       reg ("$box", fn ({vm, applyVal, execPrim, nm, span}, args) =>
           case args of
-            [v] => [VCons {id = allocUid (), car = ref v, cdr = ref VNil}]
+            [v] => [VCons {id = allocUid (), car = ref v, cdr = ref VNil, host = ref NONE}]
           | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
       );
       reg ("$box-ref", fn ({vm, applyVal, execPrim, nm, span}, args) =>
@@ -4276,7 +4363,7 @@ fun restartToValue (r : restart_frame) : value = internSym (vm, #name r)
       );
       reg ("cons", fn ({vm, applyVal, execPrim, nm, span}, args) =>
           case args of
-            [a, b] => [VCons {id = allocUid (), car = ref a, cdr = ref b}]
+            [a, b] => [VCons {id = allocUid (), car = ref a, cdr = ref b, host = ref NONE}]
           | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
       );
       reg ("car", fn ({vm, applyVal, execPrim, nm, span}, args) =>
@@ -4320,7 +4407,7 @@ fun restartToValue (r : restart_frame) : value = internSym (vm, #name r)
             xs => 
               let
                 fun mk [last] = last
-                  | mk (x :: rest) = VCons {id = allocUid (), car = ref x, cdr = ref (mk rest)}
+                  | mk (x :: rest) = VCons {id = allocUid (), car = ref x, cdr = ref (mk rest), host = ref NONE}
                   | mk [] = VNil
               in
                 [mk xs]
@@ -4361,7 +4448,7 @@ fun restartToValue (r : restart_frame) : value = internSym (vm, #name r)
                   | app (l :: rest) =
                       case listToValues l of
                         SOME elts =>
-                          List.foldr (fn (e, acc) => VCons {id = allocUid (), car = ref e, cdr = ref acc})
+                          List.foldr (fn (e, acc) => VCons {id = allocUid (), car = ref e, cdr = ref acc, host = ref NONE})
                                      (app rest) elts
                       | NONE => err ("TYPE-ERROR", "append: expected proper list")
               in
@@ -4592,7 +4679,7 @@ fun restartToValue (r : restart_frame) : value = internSym (vm, #name r)
         | [lst as VCons _] =>
             let
               fun copy (VCons {car, cdr, ...}) =
-                    VCons {id = allocUid (), car = ref (!car), cdr = ref (copy (!cdr))}
+                    VCons {id = allocUid (), car = ref (!car), cdr = ref (copy (!cdr)), host = ref NONE}
                 | copy tail = tail
             in
               [copy lst]
@@ -6476,7 +6563,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
                 if i >= cap then ()
                 else (
                   List.app (fn (k, v) =>
-                    acc := VCons {id = allocUid (), car = ref k, cdr = ref v} :: !acc)
+                    acc := VCons {id = allocUid (), car = ref k, cdr = ref v, host = ref NONE} :: !acc)
                     (Array.sub (bArr, i));
                   walk (i + 1)
                 )
@@ -7612,7 +7699,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
                   | setProp _ = false
               in
                 if not (setProp (!(#plist c))) then
-                  #plist c := VCons {id = allocUid (), car = ref indVal, cdr = ref (VCons {id = allocUid (), car = ref v, cdr = ref (!(#plist c))})}
+                  #plist c := VCons {id = allocUid (), car = ref indVal, cdr = ref (VCons {id = allocUid (), car = ref v, cdr = ref (!(#plist c)), host = ref NONE}), host = ref NONE}
                 else ();
                 [v]
               end
@@ -7976,7 +8063,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
                   let
                     val car = ref VNil
                     val cdr = ref VNil
-                    val cell = VCons {id = allocUid (), car = car, cdr = cdr}
+                    val cell = VCons {id = allocUid (), car = car, cdr = cdr, host = ref NONE}
                     val () = List.app (fn n => labels := IntMap.insert (!labels, n, cell)) ns
                   in
                     car := go a;
@@ -8011,7 +8098,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
               | R.SCons (a, d) =>
                   let val car = ref VNil val cdr = ref VNil in
                     car := go a; cdr := go d;
-                    VCons {id = allocUid (), car = car, cdr = cdr}
+                    VCons {id = allocUid (), car = car, cdr = cdr, host = ref NONE}
                   end
               | R.SVec vs => VVec {id = allocUid (), elems = Array.tabulate (Vector.length vs, fn i => go (Vector.sub (vs, i)))}
               | R.SBitVec bs => VBitVec {id = allocUid (), bits = Array.tabulate (Vector.length bs, fn i => Vector.sub (bs, i))}
@@ -9158,7 +9245,7 @@ fun fixInt v = case v of VFix z => z | _ => err ("TYPE-ERROR", nm ^ ": expected 
               let val reg = #pkgReg (unVM vm) in
                 P.setPlnEnabled (reg, true);
                 [valuesToList (List.map (fn (nick, tgt) =>
-                   VCons {id = allocUid (), car = ref (makeStr nick), cdr = ref (VOpaque (ExInterpPkg tgt))})
+                   VCons {id = allocUid (), car = ref (makeStr nick), cdr = ref (VOpaque (ExInterpPkg tgt)), host = ref NONE})
                    (P.packageLocalNicknames (reg, p) handle P.PackageError {message, ...} => err ("PACKAGE-ERROR", message)))]
               end
           | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
@@ -10259,10 +10346,10 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
             [sv, eofErrV, eofVal, _] => 
                     let val s = resolveIn sv in
                       case iReadLine (raiseStreamCond, s) of
-                        SOME (line, missP) => [VCons {id = allocUid (), car = ref (makeStr line), cdr = ref (boolVal missP)}]
+                        SOME (line, missP) => [VCons {id = allocUid (), car = ref (makeStr line), cdr = ref (boolVal missP), host = ref NONE}]
                       | NONE =>
                           if isTruthyV eofErrV then raise (raiseStreamCond ("END-OF-FILE", "End of file in read-line", [("STREAM", iStreamVal s)]))
-                          else [VCons {id = allocUid (), car = ref eofVal, cdr = ref VT}]
+                          else [VCons {id = allocUid (), car = ref eofVal, cdr = ref VT, host = ref NONE}]
                     end
           | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
         end
@@ -10847,6 +10934,26 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
           | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
         end
       );
+      reg ("$stream-col", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        case args of
+          [_] => [VNil]
+        | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$fast-write-to-string", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        case args of
+          [_, _] => [VNil]
+        | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$fast-write-object", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        case args of
+          [_, _, _] => [VNil]
+        | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
+      reg ("$fmt-write-int", fn ({vm, applyVal, execPrim, nm, span}, args) =>
+        case args of
+          [_, _, _, _, _] => [VNil]
+        | _ => errPrim (vm, applyVal, span, "PROGRAM-ERROR", "Unsupported or invalid primop call: " ^ nm)
+      );
       tbl
     end
 
@@ -10942,6 +11049,21 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
                   #value cell := SOME sv;
                   [sv]
                 )
+              end
+          | C.SpecBind ([(sr, rhs)], body) =>
+              let
+                val newVal = eval1 (env, blockEnv, tagEnv, rhs)
+                val hooks = #hooks vmRec
+                val savedTrail = #getDynTrail hooks ()
+                val savedFrames = !rawFramesRef
+                val cell = getSymCell (vm, sr)
+                val prev = !(#value cell)
+                val () = #value cell := SOME newVal
+                val () = #setDynTrail hooks ((sr, prev) :: savedTrail)
+              in
+                (eval (env, blockEnv, tagEnv, body)
+                 before (#value cell := prev; #setDynTrail hooks savedTrail))
+                handle ex => (rawFramesRef := savedFrames; #value cell := prev; #setDynTrail hooks savedTrail; raise ex)
               end
           | C.SpecBind (bs, body) =>
               let
@@ -11118,6 +11240,15 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
               in
                 eval (env', blockEnv, tagEnv, body)
               end
+          | C.Let ([(v1, r1), (v2, r2), (v3, r3)], body) =>
+              let
+                val s1 = eval1 (env, blockEnv, tagEnv, r1)
+                val s2 = eval1 (env, blockEnv, tagEnv, r2)
+                val s3 = eval1 (env, blockEnv, tagEnv, r3)
+                val env' = IntMap.insert (IntMap.insert (IntMap.insert (env, v1, ref s1), v2, ref s2), v3, ref s3)
+              in
+                eval (env', blockEnv, tagEnv, body)
+              end
           | C.Let (bs, body) =>
               let
                 val vals = List.map (fn (v, rhs) =>
@@ -11188,58 +11319,90 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
                 val alive = ref true
                 val savedFrames = !rawFramesRef
                 val tagEnv' = IntMap.insert (tagEnv, id, (tok, alive))
-                val segVec = Vector.fromList segments
-                val numSegs = Vector.length segVec
-                fun findSegLinear (i, segId) =
-                  if i >= numSegs then NONE
-                  else if #1 (Vector.sub (segVec, i)) = segId then SOME i
-                  else findSegLinear (i + 1, segId)
-                val segIdxMapOpt =
-                  if numSegs <= 8 then NONE
-                  else
-                    SOME (#2 (Vector.foldl (fn ((sid, _, _), (idx, m)) =>
-                                 (idx + 1, IntMap.insert (m, sid, idx)))
-                               (0, IntMap.empty) segVec))
-                fun lookupSeg segId =
-                  case segIdxMapOpt of
-                    NONE => findSegLinear (0, segId)
-                  | SOME m => IntMap.find (m, segId)
-                datatype tb_step = NextSeg of int option | DoneSeg
-                fun runLoop (curOpt : int option) : value list =
+                fun evalTailForGo (e : C.cl_exp) : int option =
                   let
-                    val step =
-                      (case curOpt of
-                         NONE => (
-                           ignore (eval (env, blockEnv, tagEnv', entry));
-                           if numSegs > 0 then NextSeg (SOME 0) else DoneSeg
-                         )
-                       | SOME idx =>
-                           let val (_, _, segBody) = Vector.sub (segVec, idx) in
-                             ignore (eval (env, blockEnv, tagEnv', segBody));
-                             if idx + 1 < numSegs then NextSeg (SOME (idx + 1)) else DoneSeg
-                           end)
-                      handle ExTagbodyGo {tok = t, segId} =>
-                        if t = tok then
-                          (rawFramesRef := savedFrames;
-                           case lookupSeg segId of
-                            SOME targetIdx => NextSeg (SOME targetIdx)
-                          | NONE => (
-                              alive := false;
-                              ignore (raiseErrorCondition (vm, applyVal,
-                                makeCond (clSym "CONTROL-ERROR",
-                                  "Unknown TAGBODY segment id " ^ Int.toString segId, []),
-                                span));
-                              DoneSeg
-                            ))
-                        else (rawFramesRef := savedFrames; alive := false; raise ExTagbodyGo {tok = t, segId = segId})
-                      | ex => (rawFramesRef := savedFrames; alive := false; raise ex)
+                    val () = stepsRef := !stepsRef + 1
+                    val () = if !stepCheckRef then slowStepTick (e, env, blockEnv, tagEnv') else ()
                   in
-                    case step of
-                      DoneSeg => (alive := false; [VNil])
-                    | NextSeg nxt => runLoop nxt
+                    case e of
+                      C.Go {tagbodyId, segId, ...} =>
+                        if tagbodyId = id then SOME segId
+                        else (ignore (eval1 (env, blockEnv, tagEnv', e)); NONE)
+                    | C.Progn es => evalTailProgn es
+                    | C.If (cExp, tExp, eExp) =>
+                        if isTruthy (eval1 (env, blockEnv, tagEnv', cExp)) then evalTailForGo tExp
+                        else evalTailForGo eExp
+                    | _ => (ignore (eval1 (env, blockEnv, tagEnv', e)); NONE)
                   end
+                and evalTailProgn [] = NONE
+                  | evalTailProgn [e] = evalTailForGo e
+                  | evalTailProgn (e :: rest) = (ignore (eval1 (env, blockEnv, tagEnv', e)); evalTailProgn rest)
               in
-                runLoop NONE
+                case segments of
+                  [] =>
+                    (ignore (eval1 (env, blockEnv, tagEnv', entry))
+                     handle ExTagbodyGo {tok = t, segId} =>
+                       if t = tok then (
+                         rawFramesRef := savedFrames;
+                         alive := false;
+                         ignore (raiseErrorCondition (vm, applyVal,
+                           makeCond (clSym "CONTROL-ERROR",
+                             "Unknown TAGBODY segment id " ^ Int.toString segId, []),
+                           span))
+                       ) else (rawFramesRef := savedFrames; alive := false; raise ExTagbodyGo {tok = t, segId = segId})
+                     | ex => (rawFramesRef := savedFrames; alive := false; raise ex);
+                     alive := false;
+                     [VNil])
+                | _ =>
+                    let
+                      fun makeRun segments =
+                        let
+                          datatype 'a tb_step =
+                              NextTail of 'a list
+                            | JumpSeg of int
+                            | DoneSeg
+                          fun findSegTail (segId, []) = NONE
+                            | findSegTail (segId, segs as ((sid, _, _) :: rest)) =
+                                if sid = segId then SOME segs else findSegTail (segId, rest)
+                          fun runList curOpt : value list =
+                            let
+                              val step =
+                                (case curOpt of
+                                   NONE =>
+                                     (case evalTailForGo entry of
+                                        SOME sid => JumpSeg sid
+                                      | NONE => NextTail segments)
+                                 | SOME ((_, _, segBody) :: rest) =>
+                                     (case evalTailForGo segBody of
+                                        SOME sid => JumpSeg sid
+                                      | NONE => (case rest of [] => DoneSeg | _ => NextTail rest))
+                                 | SOME [] => DoneSeg)
+                                handle ExTagbodyGo {tok = t, segId} =>
+                                  if t = tok then (rawFramesRef := savedFrames; JumpSeg segId)
+                                  else (rawFramesRef := savedFrames; alive := false; raise ExTagbodyGo {tok = t, segId = segId})
+                                | ex => (rawFramesRef := savedFrames; alive := false; raise ex)
+                            in
+                              case step of
+                                DoneSeg => (alive := false; [VNil])
+                              | NextTail nxt => runList (SOME nxt)
+                              | JumpSeg segId =>
+                                  (case findSegTail (segId, segments) of
+                                     SOME targetTail => runList (SOME targetTail)
+                                   | NONE => (
+                                       alive := false;
+                                       ignore (raiseErrorCondition (vm, applyVal,
+                                         makeCond (clSym "CONTROL-ERROR",
+                                           "Unknown TAGBODY segment id " ^ Int.toString segId, []),
+                                         span));
+                                       [VNil]
+                                     ))
+                            end
+                        in
+                          runList NONE
+                        end
+                    in
+                      makeRun segments
+                    end
               end
           | C.Go {tagbodyId, segId, span} =>
               (case IntMap.find (tagEnv, tagbodyId) of
@@ -11426,6 +11589,15 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
               in
                 eval1 (env', blockEnv, tagEnv, body)
               end
+          | C.Let ([(v1, r1), (v2, r2), (v3, r3)], body) =>
+              let
+                val s1 = eval1 (env, blockEnv, tagEnv, r1)
+                val s2 = eval1 (env, blockEnv, tagEnv, r2)
+                val s3 = eval1 (env, blockEnv, tagEnv, r3)
+                val env' = IntMap.insert (IntMap.insert (IntMap.insert (env, v1, ref s1), v2, ref s2), v3, ref s3)
+              in
+                eval1 (env', blockEnv, tagEnv, body)
+              end
           | C.Let (bs, body) =>
               let
                 val vals = List.map (fn (v, rhs) =>
@@ -11434,6 +11606,38 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
               in
                 eval1 (env', blockEnv, tagEnv, body)
               end
+          | C.SpecBind ([(sr, rhs)], body) =>
+              let
+                val newVal = eval1 (env, blockEnv, tagEnv, rhs)
+                val hooks = #hooks vmRec
+                val savedTrail = #getDynTrail hooks ()
+                val savedFrames = !rawFramesRef
+                val cell = getSymCell (vm, sr)
+                val prev = !(#value cell)
+                val () = #value cell := SOME newVal
+                val () = #setDynTrail hooks ((sr, prev) :: savedTrail)
+              in
+                (eval1 (env, blockEnv, tagEnv, body)
+                 before (#value cell := prev; #setDynTrail hooks savedTrail))
+                handle ex => (rawFramesRef := savedFrames; #value cell := prev; #setDynTrail hooks savedTrail; raise ex)
+              end
+          | C.Block {id, body, ...} =>
+              let
+                val tok = allocUid ()
+                val alive = ref true
+                val savedFrames = !rawFramesRef
+                val blockEnv' = IntMap.insert (blockEnv, id, (tok, alive))
+                val res =
+                  (eval1 (env, blockEnv', tagEnv, body)
+                   handle ExBlockExit {tok = t, vals} =>
+                     if t = tok then (rawFramesRef := savedFrames; primaryOf vals)
+                     else (rawFramesRef := savedFrames; alive := false; raise ExBlockExit {tok = t, vals = vals})
+                   | ex => (rawFramesRef := savedFrames; alive := false; raise ex))
+              in
+                alive := false;
+                res
+              end
+          | C.Tagbody _ => (ignore (eval (env, blockEnv, tagEnv, exp)); VNil)
           | C.PrimOp (nm, argExps, span) =>
               eval1Prim (env, blockEnv, tagEnv, nm, argExps, span)
           | _ => primaryOf (eval (env, blockEnv, tagEnv, exp))
@@ -11467,7 +11671,7 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
                      val v1 = eval1 (env, blockEnv, tagEnv, a1)
                      val v2 = eval1 (env, blockEnv, tagEnv, a2)
                    in
-                     VCons {id = allocUid (), car = ref v1, cdr = ref v2}
+                     VCons {id = allocUid (), car = ref v1, cdr = ref v2, host = ref NONE}
                    end
                | ("consp", [a1]) =>
                    (case eval1 (env, blockEnv, tagEnv, a1) of VCons _ => VT | _ => VNil)
@@ -11480,6 +11684,25 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
                      val v2 = eval1 (env, blockEnv, tagEnv, a2)
                    in
                      if isEq (v1, v2) then VT else VNil
+                   end
+               | ("endp", [a1]) =>
+                   (case eval1 (env, blockEnv, tagEnv, a1) of
+                      VNil => VT
+                    | VCons _ => VNil
+                    | v1 => primaryOf (execPrim (nm, [v1], span)))
+               | ("eql", [a1, a2]) =>
+                   let
+                     val v1 = eval1 (env, blockEnv, tagEnv, a1)
+                     val v2 = eval1 (env, blockEnv, tagEnv, a2)
+                   in
+                     case (v1, v2) of
+                       (VFix x, VFix y) => if x = y then VT else VNil
+                     | (VChar c1, VChar c2) => if c1 = c2 then VT else VNil
+                     | (VNil, VNil) => VT
+                     | (VT, VT) => VT
+                     | (VCons {id = id1, ...}, VCons {id = id2, ...}) => if id1 = id2 then VT else VNil
+                     | (VSym {id = id1, ...}, VSym {id = id2, ...}) => if id1 = id2 then VT else VNil
+                     | _ => primaryOf (execPrim (nm, [v1, v2], span))
                    end
                | _ => primaryOf (evalPrimSlow (env, blockEnv, tagEnv, nm, argExps, span)))
           | #"n" =>
@@ -11643,13 +11866,13 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
               (case (nm, argExps) of
                  ("list", []) => VNil
                | ("list", [a1]) =>
-                   VCons {id = allocUid (), car = ref (eval1 (env, blockEnv, tagEnv, a1)), cdr = ref VNil}
+                   VCons {id = allocUid (), car = ref (eval1 (env, blockEnv, tagEnv, a1)), cdr = ref VNil, host = ref NONE}
                | ("list", [a1, a2]) =>
                    let
                      val v1 = eval1 (env, blockEnv, tagEnv, a1)
                      val v2 = eval1 (env, blockEnv, tagEnv, a2)
                    in
-                     VCons {id = allocUid (), car = ref v1, cdr = ref (VCons {id = allocUid (), car = ref v2, cdr = ref VNil})}
+                     VCons {id = allocUid (), car = ref v1, cdr = ref (VCons {id = allocUid (), car = ref v2, cdr = ref VNil, host = ref NONE}), host = ref NONE}
                    end
                | ("list", [a1, a2, a3]) =>
                    let
@@ -11659,8 +11882,13 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
                    in
                      VCons {id = allocUid (), car = ref v1,
                        cdr = ref (VCons {id = allocUid (), car = ref v2,
-                         cdr = ref (VCons {id = allocUid (), car = ref v3, cdr = ref VNil})})}
+                         cdr = ref (VCons {id = allocUid (), car = ref v3, cdr = ref VNil, host = ref NONE}), host = ref NONE}), host = ref NONE}
                    end
+               | ("listp", [a1]) =>
+                   (case eval1 (env, blockEnv, tagEnv, a1) of
+                      VNil => VT
+                    | VCons _ => VT
+                    | _ => VNil)
                | _ => primaryOf (evalPrimSlow (env, blockEnv, tagEnv, nm, argExps, span)))
           | #"1" =>
               (case (nm, argExps) of
@@ -11835,11 +12063,13 @@ fun smallInt v = IntInf.toInt (fixInt v) handle Overflow => err ("TYPE-ERROR", n
                    | _ => NONE)
                 else if String.size nm > 0 andalso String.sub (nm, 0) <> #"$" andalso String.sub (nm, 0) <> #"%" then
                   (case getFun (vm, C.FunSym (clSym upperNm)) of
-                     SOME fv => SOME (fv, args)
+                     SOME (fv as VFun (FPrim p)) => if p = nm then NONE else SOME (fv, args)
+                   | SOME fv => SOME (fv, args)
                    | NONE =>
                        (ignore (tryLoadMissing vm);
                         case getFun (vm, C.FunSym (clSym upperNm)) of
-                          SOME fv => SOME (fv, args)
+                          SOME (fv as VFun (FPrim p)) => if p = nm then NONE else SOME (fv, args)
+                        | SOME fv => SOME (fv, args)
                         | NONE => NONE))
                 else NONE
             in

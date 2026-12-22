@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CL_CLOS_RT`](../sig/CL_CLOS_RT.md) |
 | Status | required |
-| Members | 42 |
+| Members | 46 |
 | Tests | not listed |
 | Source | [lib/language/lisp/runtime/cl\_clos\_rt.sml](../../../../../lib/language/lisp/runtime/cl_clos_rt.sml) |
 
@@ -28,10 +28,14 @@ What each means is on [`CL_CLOS_RT`](../sig/CL_CLOS_RT.md); the types are this s
 | val | [`dispatchPic41`](../sig/CL_CLOS_RT.md#val-dispatchpic41) | `pic4 * ClVal.cl_val -> ClVal.cl_val` |
 | val | [`dispatchPic42`](../sig/CL_CLOS_RT.md#val-dispatchpic42) | `pic4 * ClVal.cl_val * ClVal.cl_val -> ClVal.cl_val` |
 | val | [`dispatchPic4Id`](../sig/CL_CLOS_RT.md#val-dispatchpic4id) | `int * ClVal.cl_val vector -> ClVal.cl_val` |
+| val | [`dispatchPic4Id1`](../sig/CL_CLOS_RT.md#val-dispatchpic4id1) | `int * ClVal.cl_val -> ClVal.cl_val` |
+| val | [`dispatchPic4Id2`](../sig/CL_CLOS_RT.md#val-dispatchpic4id2) | `int * ClVal.cl_val * ClVal.cl_val -> ClVal.cl_val` |
 | val | [`dispatchPic4N`](../sig/CL_CLOS_RT.md#val-dispatchpic4n) | `pic4 * ClVal.cl_val vector -> ClVal.cl_val` |
 | val | [`ensureCurrent`](../sig/CL_CLOS_RT.md#val-ensurecurrent) | `ClVal.cl_clos_instance -> ClVal.class_wrapper` |
+| val | [`ensureCurrentId`](../sig/CL_CLOS_RT.md#val-ensurecurrentid) | `ClVal.cl_clos_instance -> int` |
 | val | [`funcallableFnOpt`](../sig/CL_CLOS_RT.md#val-funcallablefnopt) | `ClVal.cl_clos_instance -> ClVal.cl_fun option` |
 | val | [`instanceClassObj`](../sig/CL_CLOS_RT.md#val-instanceclassobj) | `ClVal.cl_clos_instance -> ClVal.cl_val` |
+| val | [`instanceSlotArray`](../sig/CL_CLOS_RT.md#val-instanceslotarray) | `ClVal.cl_clos_instance -> ClVal.cl_val array` |
 | val | [`instanceSlotAt`](../sig/CL_CLOS_RT.md#val-instanceslotat) | `ClVal.cl_clos_instance * int -> ClVal.cl_val` |
 | val | [`instanceSlotAtOr`](../sig/CL_CLOS_RT.md#val-instanceslotator) | `ClVal.cl_clos_instance * int * ClVal.cl_val -> ClVal.cl_val` |
 | val | [`instanceSlotBoundpAt`](../sig/CL_CLOS_RT.md#val-instanceslotboundpat) | `ClVal.cl_clos_instance * int -> bool` |

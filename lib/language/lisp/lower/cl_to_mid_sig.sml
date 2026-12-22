@@ -61,6 +61,10 @@ sig
   (* Default lowering options (`EntryRun`, `initRuntime = true`, `ClOpt.defaultOptions`). *)
   val defaultOptions : options
 
+  (* Feature toggle enabling `Mid.JoinRec` loop lowering with unboxed accumulators
+     (default `true`). *)
+  val joinRecLoops : bool ref
+
   (* Result of lowering a `ClCore.program` directly to `Mid.program`. *)
   type lowered = {
     mid : Mid.program,
@@ -96,6 +100,18 @@ sig
      unsupported form. *)
   val lower : options * ClCore.program -> lowered
 
+  (* `lowerWhole {lower, stdlib, user}` optimizes merged `stdlib` + `user` via
+     `ClOpt.optimizeWholeMerged` and lowers the unified program while
+     preserving subsystem initialization between `stdlib` and `user`.
+
+     Raises: `LowerError` if `stdlib` or `user` references a missing support
+     symbol or unsupported form. *)
+  val lowerWhole : {
+    lower : options,
+    stdlib : ClCore.program,
+    user : ClCore.program
+  } -> lowered
+
   (* `compileMidUnit {identity, lower, lowered}` compiles an already-lowered
      `Mid.program` through `MidPipeline` for `CompilerSettings.target`,
      returning its `Link.unitCode` and exported function metadata.
@@ -116,6 +132,26 @@ sig
 
      Raises: `LowerError` if lowering fails or `identity` is empty. *)
   val compileUnit : unit_options * ClCore.program -> {
+    unit : Link.unitCode,
+    funs : exported_fun list,
+    evalReachable : bool
+  }
+
+  (* `flushMidCaches ()` clears retained `MidPipeline` pass tables using a
+     trivial dummy unit so whole-program linking does not keep dead IR live. *)
+  val flushMidCaches : unit -> unit
+
+  (* `compileWholeUnit {identity, lower, stdlib, user}` optimizes merged
+     `stdlib` + `user` via `ClOpt.optimizeWholeMerged` and compiles the unified
+     program into a single `.rbu` `Link.unitCode`.
+
+     Raises: `LowerError` if lowering fails or `identity` is empty. *)
+  val compileWholeUnit : {
+    identity : string,
+    lower : options,
+    stdlib : ClCore.program,
+    user : ClCore.program
+  } -> {
     unit : Link.unitCode,
     funs : exported_fun list,
     evalReachable : bool
