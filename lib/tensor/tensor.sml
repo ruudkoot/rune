@@ -1510,6 +1510,369 @@ struct
       TensorError.fail (TensorError.InvalidStride, "im2col/col2im: dilations must be positive")
     else ()
 
+  fun validateConvParams1d (k, s, p, d) : unit =
+    if k <= 0 then
+      TensorError.fail (TensorError.InvalidShape, "im2col1d/col2im1d: kernel must be positive")
+    else if s <= 0 then
+      TensorError.fail (TensorError.InvalidStride, "im2col1d/col2im1d: stride must be positive")
+    else if p < 0 then
+      TensorError.fail (TensorError.InvalidShape, "im2col1d/col2im1d: padding must be non-negative")
+    else if d <= 0 then
+      TensorError.fail (TensorError.InvalidStride, "im2col1d/col2im1d: dilation must be positive")
+    else ()
+
+  fun validateConvParams3d (kd, kh, kw, sd, sh, sw, pd, ph, pw, dd, dh, dw) : unit =
+    if kd <= 0 orelse kh <= 0 orelse kw <= 0 then
+      TensorError.fail (TensorError.InvalidShape, "im2col3d/col2im3d: kernel dimensions must be positive")
+    else if sd <= 0 orelse sh <= 0 orelse sw <= 0 then
+      TensorError.fail (TensorError.InvalidStride, "im2col3d/col2im3d: strides must be positive")
+    else if pd < 0 orelse ph < 0 orelse pw < 0 then
+      TensorError.fail (TensorError.InvalidShape, "im2col3d/col2im3d: padding must be non-negative")
+    else if dd <= 0 orelse dh <= 0 orelse dw <= 0 then
+      TensorError.fail (TensorError.InvalidStride, "im2col3d/col2im3d: dilations must be positive")
+    else ()
+
+  fun im2col1d {kernel = k, stride = s, padding = p, dilation = d} (x : 'a t) : 'a t =
+    let
+      val () = validateConvParams1d (k, s, p, d)
+      val rk = I.rank x
+      val was2d = rk = 2
+      val x3 =
+        if rk = 3 then x
+        else if was2d then I.unsqueeze (x, 0)
+        else TensorError.fail (TensorError.ShapeMismatch,
+               "im2col1d expects 2-D [C,L] or 3-D [N,C,L], got rank " ^ Int.toString rk)
+      val (n, c, l) =
+        case I.shape x3 of
+          [n', c', l'] => (n', c', l')
+        | _ => (0, 0, 0)
+      val effK = d * (k - 1) + 1
+      val lNum = l + 2 * p - effK
+      val () =
+        if lNum < 0 then
+          TensorError.fail (TensorError.InvalidShape, "im2col1d: effective kernel exceeds padded input length")
+        else ()
+      val lOut = lNum div s + 1
+      val cCol = c * k
+      val outShp3 = [n, cCol, lOut]
+      val outSize = I.validateShape outShp3
+      val dt = I.dtype x
+      val x3c = I.contiguous x3
+      val st = I.store x3c
+      val xOff = I.offset x3c
+      val cl = c * l
+      val res3 =
+        if outSize = 0 then I.zeros dt outShp3
+        else
+          let
+            val m = I.mutZeros dt outShp3
+            val ms = I.mutStore m
+            val id = D.id dt
+            fun loopN ni =
+              if ni >= n then ()
+              else
+                let
+                  val xNBase = xOff + ni * cl
+                  val mNBase = ni * cCol * lOut
+                  fun loopC ci =
+                    if ci >= c then ()
+                    else
+                      let
+                        val xCBase = xNBase + ci * l
+                        fun loopKx kx =
+                          if kx >= k then ()
+                          else
+                            let
+                              val rowIdx = ci * k + kx
+                              val mRowBase = mNBase + rowIdx * lOut
+                              val kOff = kx * d - p
+                              val () =
+                                case (id, st, ms) of
+                                  (D.F64, D.SReal64 sv, D.MReal64 ma) =>
+                                    let
+                                      fun loopOx ox =
+                                        if ox >= lOut then ()
+                                        else
+                                          let val ix = ox * s + kOff
+                                          in
+                                            if ix >= 0 andalso ix < l then
+                                              RealArray.update (ma, mRowBase + ox, RealVector.sub (sv, xCBase + ix))
+                                            else ();
+                                            loopOx (ox + 1)
+                                          end
+                                    in loopOx 0 end
+                                | (D.F32, D.SBytes sv, D.MBytes ma) =>
+                                    let
+                                      fun loopOx ox =
+                                        if ox >= lOut then ()
+                                        else
+                                          let val ix = ox * s + kOff
+                                          in
+                                            if ix >= 0 andalso ix < l then
+                                              let val sp = 4 * (xCBase + ix)
+                                                  val dp = 4 * (mRowBase + ox)
+                                              in
+                                                Word8Array.update (ma, dp, Word8Vector.sub (sv, sp));
+                                                Word8Array.update (ma, dp + 1, Word8Vector.sub (sv, sp + 1));
+                                                Word8Array.update (ma, dp + 2, Word8Vector.sub (sv, sp + 2));
+                                                Word8Array.update (ma, dp + 3, Word8Vector.sub (sv, sp + 3))
+                                              end
+                                            else ();
+                                            loopOx (ox + 1)
+                                          end
+                                    in loopOx 0 end
+                                | (D.F16, D.SBytes sv, D.MBytes ma) =>
+                                    let
+                                      fun loopOx ox =
+                                        if ox >= lOut then ()
+                                        else
+                                          let val ix = ox * s + kOff
+                                          in
+                                            if ix >= 0 andalso ix < l then
+                                              let val sp = 2 * (xCBase + ix)
+                                                  val dp = 2 * (mRowBase + ox)
+                                              in
+                                                Word8Array.update (ma, dp, Word8Vector.sub (sv, sp));
+                                                Word8Array.update (ma, dp + 1, Word8Vector.sub (sv, sp + 1))
+                                              end
+                                            else ();
+                                            loopOx (ox + 1)
+                                          end
+                                    in loopOx 0 end
+                                | (D.BF16, D.SBytes sv, D.MBytes ma) =>
+                                    let
+                                      fun loopOx ox =
+                                        if ox >= lOut then ()
+                                        else
+                                          let val ix = ox * s + kOff
+                                          in
+                                            if ix >= 0 andalso ix < l then
+                                              let val sp = 2 * (xCBase + ix)
+                                                  val dp = 2 * (mRowBase + ox)
+                                              in
+                                                Word8Array.update (ma, dp, Word8Vector.sub (sv, sp));
+                                                Word8Array.update (ma, dp + 1, Word8Vector.sub (sv, sp + 1))
+                                              end
+                                            else ();
+                                            loopOx (ox + 1)
+                                          end
+                                    in loopOx 0 end
+                                | _ =>
+                                    let
+                                      fun loopOx ox =
+                                        if ox >= lOut then ()
+                                        else
+                                          let val ix = ox * s + kOff
+                                          in
+                                            if ix >= 0 andalso ix < l then
+                                              D.updateArr dt (ms, mRowBase + ox, D.subVec dt (st, xCBase + ix))
+                                            else ();
+                                            loopOx (ox + 1)
+                                          end
+                                    in loopOx 0 end
+                            in
+                              loopKx (kx + 1)
+                            end
+                      in
+                        loopKx 0;
+                        loopC (ci + 1)
+                      end
+                in
+                  loopC 0;
+                  loopN (ni + 1)
+                end
+            val () = loopN 0
+          in
+            I.mutFreeze m
+          end
+    in
+      if was2d then I.squeeze (res3, SOME [0]) else res3
+    end
+
+  fun col2im1d {outputLen, kernel = k, stride = s, padding = p, dilation = d} (col : 'a t) : 'a t =
+    let
+      val () = validateConvParams1d (k, s, p, d)
+      val () =
+        if outputLen < 0 then
+          TensorError.fail (TensorError.InvalidShape, "col2im1d: negative outputLen")
+        else ()
+      val dt = I.dtype col
+      val addOp =
+        case D.ringOps dt of
+          SOME r => #add r
+        | NONE => TensorError.fail (TensorError.UnsupportedDtype,
+                    "col2im1d: dtype " ^ D.name dt ^ " does not support addition")
+      val rk = I.rank col
+      val was2d = rk = 2
+      val col3 =
+        if rk = 3 then col
+        else if was2d then I.unsqueeze (col, 0)
+        else TensorError.fail (TensorError.ShapeMismatch,
+               "col2im1d expects 2-D [C*k,L] or 3-D [N,C*k,L], got rank " ^ Int.toString rk)
+      val (n, cCol, l) =
+        case I.shape col3 of
+          [n', cc', l'] => (n', cc', l')
+        | _ => (0, 0, 0)
+      val () =
+        if cCol mod k <> 0 then
+          TensorError.fail (TensorError.ShapeMismatch,
+            "col2im1d: channel*kernel dim " ^ Int.toString cCol ^ " not divisible by kernel " ^ Int.toString k)
+        else ()
+      val c = cCol div k
+      val effK = d * (k - 1) + 1
+      val lNum = outputLen + 2 * p - effK
+      val () =
+        if lNum < 0 then
+          TensorError.fail (TensorError.InvalidShape, "col2im1d: effective kernel exceeds padded outputLen")
+        else ()
+      val lOut = lNum div s + 1
+      val () =
+        if l <> lOut then
+          TensorError.fail (TensorError.ShapeMismatch,
+            "col2im1d: L=" ^ Int.toString l ^ " does not match expected lOut=" ^ Int.toString lOut)
+        else ()
+      val outShp3 = [n, c, outputLen]
+      val outSize = I.validateShape outShp3
+      val col3c = I.contiguous col3
+      val st = I.store col3c
+      val cOff = I.offset col3c
+      val cl = c * outputLen
+      val res3 =
+        if outSize = 0 then I.zeros dt outShp3
+        else
+          let
+            val m = I.mutZeros dt outShp3
+            val ms = I.mutStore m
+            val id = D.id dt
+            fun loopN ni =
+              if ni >= n then ()
+              else
+                let
+                  val xNBase = ni * cl
+                  val cNBase = cOff + ni * cCol * lOut
+                  fun loopC ci =
+                    if ci >= c then ()
+                    else
+                      let
+                        val xCBase = xNBase + ci * outputLen
+                        fun loopKx kx =
+                          if kx >= k then ()
+                          else
+                            let
+                              val rowIdx = ci * k + kx
+                              val cRowBase = cNBase + rowIdx * lOut
+                              val kOff = kx * d - p
+                              val () =
+                                case (id, st, ms) of
+                                  (D.F64, D.SReal64 sv, D.MReal64 ma) =>
+                                    let
+                                      fun loopOx ox =
+                                        if ox >= lOut then ()
+                                        else
+                                          let val ix = ox * s + kOff
+                                          in
+                                            if ix >= 0 andalso ix < outputLen then
+                                              let val dp = xCBase + ix
+                                              in RealArray.update (ma, dp, RealArray.sub (ma, dp) + RealVector.sub (sv, cRowBase + ox)) end
+                                            else ();
+                                            loopOx (ox + 1)
+                                          end
+                                    in loopOx 0 end
+                                | (D.F32, D.SBytes sv, D.MBytes ma) =>
+                                    let
+                                      fun loopOx ox =
+                                        if ox >= lOut then ()
+                                        else
+                                          let val ix = ox * s + kOff
+                                          in
+                                            if ix >= 0 andalso ix < outputLen then
+                                              let
+                                                val dp4 = 4 * (xCBase + ix)
+                                                val sp4 = 4 * (cRowBase + ox)
+                                                val cur = Real32.fromLarge IEEEReal.TO_NEAREST (BinaryFloat.getF32LEArr (ma, dp4))
+                                                val addV = Real32.fromLarge IEEEReal.TO_NEAREST (BinaryFloat.getF32LE (sv, sp4))
+                                              in
+                                                BinaryFloat.setF32LE (ma, dp4, Real32.toLarge (Real32.+ (cur, addV)))
+                                              end
+                                            else ();
+                                            loopOx (ox + 1)
+                                          end
+                                    in loopOx 0 end
+                                | (D.F16, D.SBytes sv, D.MBytes ma) =>
+                                    let
+                                      fun loopOx ox =
+                                        if ox >= lOut then ()
+                                        else
+                                          let val ix = ox * s + kOff
+                                          in
+                                            if ix >= 0 andalso ix < outputLen then
+                                              let
+                                                val dp2 = 2 * (xCBase + ix)
+                                                val sp2 = 2 * (cRowBase + ox)
+                                                val cur = TensorDtype.Float16.toReal (TensorDtype.Float16.fromBits (Word16.fromInt (Binary.getU16LEArr (ma, dp2))))
+                                                val addV = TensorDtype.Float16.toReal (TensorDtype.Float16.fromBits (Word16.fromInt (Binary.getU16LE (sv, sp2))))
+                                                val bits = Word16.toInt (TensorDtype.Float16.toBits (TensorDtype.Float16.fromReal (cur + addV)))
+                                              in
+                                                Binary.setU16LE (ma, dp2, bits)
+                                              end
+                                            else ();
+                                            loopOx (ox + 1)
+                                          end
+                                    in loopOx 0 end
+                                | (D.BF16, D.SBytes sv, D.MBytes ma) =>
+                                    let
+                                      fun loopOx ox =
+                                        if ox >= lOut then ()
+                                        else
+                                          let val ix = ox * s + kOff
+                                          in
+                                            if ix >= 0 andalso ix < outputLen then
+                                              let
+                                                val dp2 = 2 * (xCBase + ix)
+                                                val sp2 = 2 * (cRowBase + ox)
+                                                val cur = TensorDtype.BFloat16.toReal (TensorDtype.BFloat16.fromBits (Word16.fromInt (Binary.getU16LEArr (ma, dp2))))
+                                                val addV = TensorDtype.BFloat16.toReal (TensorDtype.BFloat16.fromBits (Word16.fromInt (Binary.getU16LE (sv, sp2))))
+                                                val bits = Word16.toInt (TensorDtype.BFloat16.toBits (TensorDtype.BFloat16.fromReal (cur + addV)))
+                                              in
+                                                Binary.setU16LE (ma, dp2, bits)
+                                              end
+                                            else ();
+                                            loopOx (ox + 1)
+                                          end
+                                    in loopOx 0 end
+                                | _ =>
+                                    let
+                                      fun loopOx ox =
+                                        if ox >= lOut then ()
+                                        else
+                                          let val ix = ox * s + kOff
+                                          in
+                                            if ix >= 0 andalso ix < outputLen then
+                                              let val dp = xCBase + ix
+                                              in D.updateArr dt (ms, dp, addOp (D.subArr dt (ms, dp), D.subVec dt (st, cRowBase + ox))) end
+                                            else ();
+                                            loopOx (ox + 1)
+                                          end
+                                    in loopOx 0 end
+                            in
+                              loopKx (kx + 1)
+                            end
+                      in
+                        loopKx 0;
+                        loopC (ci + 1)
+                      end
+                in
+                  loopC 0;
+                  loopN (ni + 1)
+                end
+            val () = loopN 0
+          in
+            I.mutFreeze m
+          end
+    in
+      if was2d then I.squeeze (res3, SOME [0]) else res3
+    end
+
   fun im2col {kernel = (kh, kw), stride = (sh, sw), padding = (ph, pw), dilation = (dh, dw)}
              (x : 'a t) : 'a t =
     let
@@ -1760,6 +2123,475 @@ struct
           end
     in
       if was2d then I.squeeze (res4, SOME [0]) else res4
+    end
+
+  fun im2col3d {kernel = (kd, kh, kw), stride = (sd, sh, sw),
+                padding = (pd, ph, pw), dilation = (dd, dh, dw)} (x : 'a t) : 'a t =
+    let
+      val () = validateConvParams3d (kd, kh, kw, sd, sh, sw, pd, ph, pw, dd, dh, dw)
+      val rk = I.rank x
+      val was4d = rk = 4
+      val x5 =
+        if rk = 5 then x
+        else if was4d then I.unsqueeze (x, 0)
+        else TensorError.fail (TensorError.ShapeMismatch,
+               "im2col3d expects 4-D [C,D,H,W] or 5-D [N,C,D,H,W], got rank " ^ Int.toString rk)
+      val (n, c, d, h, w) =
+        case I.shape x5 of
+          [n', c', d', h', w'] => (n', c', d', h', w')
+        | _ => (0, 0, 0, 0, 0)
+      val effKd = dd * (kd - 1) + 1
+      val effKh = dh * (kh - 1) + 1
+      val effKw = dw * (kw - 1) + 1
+      val dNum = d + 2 * pd - effKd
+      val hNum = h + 2 * ph - effKh
+      val wNum = w + 2 * pw - effKw
+      val () =
+        if dNum < 0 orelse hNum < 0 orelse wNum < 0 then
+          TensorError.fail (TensorError.InvalidShape, "im2col3d: effective kernel exceeds padded input size")
+        else ()
+      val dOut = dNum div sd + 1
+      val hOut = hNum div sh + 1
+      val wOut = wNum div sw + 1
+      val _ = I.validateShape [kd, kh, kw]
+      val _ = I.validateShape [dOut, hOut, wOut]
+      val hwOut = hOut * wOut
+      val l = dOut * hwOut
+      val cCol = c * kd * kh * kw
+      val outShp3 = [n, cCol, l]
+      val outSize = I.validateShape outShp3
+      val dt = I.dtype x
+      val x5c = I.contiguous x5
+      val st = I.store x5c
+      val xOff = I.offset x5c
+      val hw = h * w
+      val dhw = d * hw
+      val cdhw = c * dhw
+      val res3 =
+        if outSize = 0 then I.zeros dt outShp3
+        else
+          let
+            val m = I.mutZeros dt outShp3
+            val ms = I.mutStore m
+            val id = D.id dt
+            fun loopN ni =
+              if ni >= n then ()
+              else
+                let
+                  val xNBase = xOff + ni * cdhw
+                  val mNBase = ni * cCol * l
+                  fun loopC ci =
+                    if ci >= c then ()
+                    else
+                      let
+                        val xCBase = xNBase + ci * dhw
+                        fun loopKz kz =
+                          if kz >= kd then ()
+                          else
+                            let
+                              fun loopKy ky =
+                                if ky >= kh then ()
+                                else
+                                  let
+                                    fun loopKx kx =
+                                      if kx >= kw then ()
+                                      else
+                                        let
+                                          val rowIdx = ((ci * kd + kz) * kh + ky) * kw + kx
+                                          val mRowBase = mNBase + rowIdx * l
+                                          val zOff = kz * dd - pd
+                                          val yOff = ky * dh - ph
+                                          val xKOff = kx * dw - pw
+                                          fun loopOz oz =
+                                            if oz >= dOut then ()
+                                            else
+                                              let
+                                                val iz = oz * sd + zOff
+                                              in
+                                                if iz >= 0 andalso iz < d then
+                                                  let
+                                                    val xDBase = xCBase + iz * hw
+                                                    val mOzBase = mRowBase + oz * hwOut
+                                                    fun loopOy oy =
+                                                      if oy >= hOut then ()
+                                                      else
+                                                        let
+                                                          val iy = oy * sh + yOff
+                                                        in
+                                                          if iy >= 0 andalso iy < h then
+                                                            let
+                                                              val xRowBase = xDBase + iy * w
+                                                              val mOyBase = mOzBase + oy * wOut
+                                                              val () =
+                                                                case (id, st, ms) of
+                                                                  (D.F64, D.SReal64 sv, D.MReal64 ma) =>
+                                                                    let
+                                                                      fun loopOx ox =
+                                                                        if ox >= wOut then ()
+                                                                        else
+                                                                          let val ix = ox * sw + xKOff
+                                                                          in
+                                                                            if ix >= 0 andalso ix < w then
+                                                                              RealArray.update (ma, mOyBase + ox, RealVector.sub (sv, xRowBase + ix))
+                                                                            else ();
+                                                                            loopOx (ox + 1)
+                                                                          end
+                                                                    in loopOx 0 end
+                                                                | (D.F32, D.SBytes sv, D.MBytes ma) =>
+                                                                    let
+                                                                      fun loopOx ox =
+                                                                        if ox >= wOut then ()
+                                                                        else
+                                                                          let val ix = ox * sw + xKOff
+                                                                          in
+                                                                            if ix >= 0 andalso ix < w then
+                                                                              let val sp = 4 * (xRowBase + ix)
+                                                                                  val dp = 4 * (mOyBase + ox)
+                                                                              in
+                                                                                Word8Array.update (ma, dp, Word8Vector.sub (sv, sp));
+                                                                                Word8Array.update (ma, dp + 1, Word8Vector.sub (sv, sp + 1));
+                                                                                Word8Array.update (ma, dp + 2, Word8Vector.sub (sv, sp + 2));
+                                                                                Word8Array.update (ma, dp + 3, Word8Vector.sub (sv, sp + 3))
+                                                                              end
+                                                                            else ();
+                                                                            loopOx (ox + 1)
+                                                                          end
+                                                                    in loopOx 0 end
+                                                                | (D.F16, D.SBytes sv, D.MBytes ma) =>
+                                                                    let
+                                                                      fun loopOx ox =
+                                                                        if ox >= wOut then ()
+                                                                        else
+                                                                          let val ix = ox * sw + xKOff
+                                                                          in
+                                                                            if ix >= 0 andalso ix < w then
+                                                                              let val sp = 2 * (xRowBase + ix)
+                                                                                  val dp = 2 * (mOyBase + ox)
+                                                                              in
+                                                                                Word8Array.update (ma, dp, Word8Vector.sub (sv, sp));
+                                                                                Word8Array.update (ma, dp + 1, Word8Vector.sub (sv, sp + 1))
+                                                                              end
+                                                                            else ();
+                                                                            loopOx (ox + 1)
+                                                                          end
+                                                                    in loopOx 0 end
+                                                                | (D.BF16, D.SBytes sv, D.MBytes ma) =>
+                                                                    let
+                                                                      fun loopOx ox =
+                                                                        if ox >= wOut then ()
+                                                                        else
+                                                                          let val ix = ox * sw + xKOff
+                                                                          in
+                                                                            if ix >= 0 andalso ix < w then
+                                                                              let val sp = 2 * (xRowBase + ix)
+                                                                                  val dp = 2 * (mOyBase + ox)
+                                                                              in
+                                                                                Word8Array.update (ma, dp, Word8Vector.sub (sv, sp));
+                                                                                Word8Array.update (ma, dp + 1, Word8Vector.sub (sv, sp + 1))
+                                                                              end
+                                                                            else ();
+                                                                            loopOx (ox + 1)
+                                                                          end
+                                                                    in loopOx 0 end
+                                                                | _ =>
+                                                                    let
+                                                                      fun loopOx ox =
+                                                                        if ox >= wOut then ()
+                                                                        else
+                                                                          let val ix = ox * sw + xKOff
+                                                                          in
+                                                                            if ix >= 0 andalso ix < w then
+                                                                              D.updateArr dt (ms, mOyBase + ox, D.subVec dt (st, xRowBase + ix))
+                                                                            else ();
+                                                                            loopOx (ox + 1)
+                                                                          end
+                                                                    in loopOx 0 end
+                                                            in
+                                                              ()
+                                                            end
+                                                          else ();
+                                                          loopOy (oy + 1)
+                                                        end
+                                                  in
+                                                    loopOy 0
+                                                  end
+                                                else ();
+                                                loopOz (oz + 1)
+                                              end
+                                        in
+                                          loopOz 0;
+                                          loopKx (kx + 1)
+                                        end
+                                  in
+                                    loopKx 0;
+                                    loopKy (ky + 1)
+                                  end
+                            in
+                              loopKy 0;
+                              loopKz (kz + 1)
+                            end
+                      in
+                        loopKz 0;
+                        loopC (ci + 1)
+                      end
+                in
+                  loopC 0;
+                  loopN (ni + 1)
+                end
+            val () = loopN 0
+          in
+            I.mutFreeze m
+          end
+    in
+      if was4d then I.squeeze (res3, SOME [0]) else res3
+    end
+
+  fun col2im3d {outputSize = (od, oh, ow), kernel = (kd, kh, kw), stride = (sd, sh, sw),
+                padding = (pd, ph, pw), dilation = (dd, dh, dw)} (col : 'a t) : 'a t =
+    let
+      val () = validateConvParams3d (kd, kh, kw, sd, sh, sw, pd, ph, pw, dd, dh, dw)
+      val () =
+        if od < 0 orelse oh < 0 orelse ow < 0 then
+          TensorError.fail (TensorError.InvalidShape, "col2im3d: negative outputSize")
+        else ()
+      val dt = I.dtype col
+      val addOp =
+        case D.ringOps dt of
+          SOME r => #add r
+        | NONE => TensorError.fail (TensorError.UnsupportedDtype,
+                    "col2im3d: dtype " ^ D.name dt ^ " does not support addition")
+      val rk = I.rank col
+      val was2d = rk = 2
+      val col3 =
+        if rk = 3 then col
+        else if was2d then I.unsqueeze (col, 0)
+        else TensorError.fail (TensorError.ShapeMismatch,
+               "col2im3d expects 2-D [C*kD*kH*kW,L] or 3-D [N,C*kD*kH*kW,L], got rank " ^ Int.toString rk)
+      val (n, cCol, l) =
+        case I.shape col3 of
+          [n', cc', l'] => (n', cc', l')
+        | _ => (0, 0, 0)
+      val _ = I.validateShape [kd, kh, kw]
+      val kVol = kd * kh * kw
+      val () =
+        if cCol mod kVol <> 0 then
+          TensorError.fail (TensorError.ShapeMismatch,
+            "col2im3d: channel*kernel dim " ^ Int.toString cCol ^ " not divisible by kernel volume " ^ Int.toString kVol)
+        else ()
+      val c = cCol div kVol
+      val effKd = dd * (kd - 1) + 1
+      val effKh = dh * (kh - 1) + 1
+      val effKw = dw * (kw - 1) + 1
+      val dNum = od + 2 * pd - effKd
+      val hNum = oh + 2 * ph - effKh
+      val wNum = ow + 2 * pw - effKw
+      val () =
+        if dNum < 0 orelse hNum < 0 orelse wNum < 0 then
+          TensorError.fail (TensorError.InvalidShape, "col2im3d: effective kernel exceeds padded outputSize")
+        else ()
+      val dOut = dNum div sd + 1
+      val hOut = hNum div sh + 1
+      val wOut = wNum div sw + 1
+      val _ = I.validateShape [dOut, hOut, wOut]
+      val hwOut = hOut * wOut
+      val () =
+        if l <> dOut * hwOut then
+          TensorError.fail (TensorError.ShapeMismatch,
+            "col2im3d: L=" ^ Int.toString l ^ " does not match expected dOut*hOut*wOut=" ^ Int.toString (dOut * hwOut))
+        else ()
+      val outShp5 = [n, c, od, oh, ow]
+      val outSize = I.validateShape outShp5
+      val col3c = I.contiguous col3
+      val st = I.store col3c
+      val cOff = I.offset col3c
+      val hw = oh * ow
+      val dhw = od * hw
+      val cdhw = c * dhw
+      val res5 =
+        if outSize = 0 then I.zeros dt outShp5
+        else
+          let
+            val m = I.mutZeros dt outShp5
+            val ms = I.mutStore m
+            val id = D.id dt
+            fun loopN ni =
+              if ni >= n then ()
+              else
+                let
+                  val xNBase = ni * cdhw
+                  val cNBase = cOff + ni * cCol * l
+                  fun loopC ci =
+                    if ci >= c then ()
+                    else
+                      let
+                        val xCBase = xNBase + ci * dhw
+                        fun loopKz kz =
+                          if kz >= kd then ()
+                          else
+                            let
+                              fun loopKy ky =
+                                if ky >= kh then ()
+                                else
+                                  let
+                                    fun loopKx kx =
+                                      if kx >= kw then ()
+                                      else
+                                        let
+                                          val rowIdx = ((ci * kd + kz) * kh + ky) * kw + kx
+                                          val cRowBase = cNBase + rowIdx * l
+                                          val zOff = kz * dd - pd
+                                          val yOff = ky * dh - ph
+                                          val xKOff = kx * dw - pw
+                                          fun loopOz oz =
+                                            if oz >= dOut then ()
+                                            else
+                                              let
+                                                val iz = oz * sd + zOff
+                                              in
+                                                if iz >= 0 andalso iz < od then
+                                                  let
+                                                    val xDBase = xCBase + iz * hw
+                                                    val cOzBase = cRowBase + oz * hwOut
+                                                    fun loopOy oy =
+                                                      if oy >= hOut then ()
+                                                      else
+                                                        let
+                                                          val iy = oy * sh + yOff
+                                                        in
+                                                          if iy >= 0 andalso iy < oh then
+                                                            let
+                                                              val xRowBase = xDBase + iy * ow
+                                                              val cOyBase = cOzBase + oy * wOut
+                                                              val () =
+                                                                case (id, st, ms) of
+                                                                  (D.F64, D.SReal64 sv, D.MReal64 ma) =>
+                                                                    let
+                                                                      fun loopOx ox =
+                                                                        if ox >= wOut then ()
+                                                                        else
+                                                                          let val ix = ox * sw + xKOff
+                                                                          in
+                                                                            if ix >= 0 andalso ix < ow then
+                                                                              let val dp = xRowBase + ix
+                                                                              in RealArray.update (ma, dp, RealArray.sub (ma, dp) + RealVector.sub (sv, cOyBase + ox)) end
+                                                                            else ();
+                                                                            loopOx (ox + 1)
+                                                                          end
+                                                                    in loopOx 0 end
+                                                                | (D.F32, D.SBytes sv, D.MBytes ma) =>
+                                                                    let
+                                                                      fun loopOx ox =
+                                                                        if ox >= wOut then ()
+                                                                        else
+                                                                          let val ix = ox * sw + xKOff
+                                                                          in
+                                                                            if ix >= 0 andalso ix < ow then
+                                                                              let
+                                                                                val dp4 = 4 * (xRowBase + ix)
+                                                                                val sp4 = 4 * (cOyBase + ox)
+                                                                                val cur = Real32.fromLarge IEEEReal.TO_NEAREST (BinaryFloat.getF32LEArr (ma, dp4))
+                                                                                val addV = Real32.fromLarge IEEEReal.TO_NEAREST (BinaryFloat.getF32LE (sv, sp4))
+                                                                              in
+                                                                                BinaryFloat.setF32LE (ma, dp4, Real32.toLarge (Real32.+ (cur, addV)))
+                                                                              end
+                                                                            else ();
+                                                                            loopOx (ox + 1)
+                                                                          end
+                                                                    in loopOx 0 end
+                                                                | (D.F16, D.SBytes sv, D.MBytes ma) =>
+                                                                    let
+                                                                      fun loopOx ox =
+                                                                        if ox >= wOut then ()
+                                                                        else
+                                                                          let val ix = ox * sw + xKOff
+                                                                          in
+                                                                            if ix >= 0 andalso ix < ow then
+                                                                              let
+                                                                                val dp2 = 2 * (xRowBase + ix)
+                                                                                val sp2 = 2 * (cOyBase + ox)
+                                                                                val cur = TensorDtype.Float16.toReal (TensorDtype.Float16.fromBits (Word16.fromInt (Binary.getU16LEArr (ma, dp2))))
+                                                                                val addV = TensorDtype.Float16.toReal (TensorDtype.Float16.fromBits (Word16.fromInt (Binary.getU16LE (sv, sp2))))
+                                                                                val bits = Word16.toInt (TensorDtype.Float16.toBits (TensorDtype.Float16.fromReal (cur + addV)))
+                                                                              in
+                                                                                Binary.setU16LE (ma, dp2, bits)
+                                                                              end
+                                                                            else ();
+                                                                            loopOx (ox + 1)
+                                                                          end
+                                                                    in loopOx 0 end
+                                                                | (D.BF16, D.SBytes sv, D.MBytes ma) =>
+                                                                    let
+                                                                      fun loopOx ox =
+                                                                        if ox >= wOut then ()
+                                                                        else
+                                                                          let val ix = ox * sw + xKOff
+                                                                          in
+                                                                            if ix >= 0 andalso ix < ow then
+                                                                              let
+                                                                                val dp2 = 2 * (xRowBase + ix)
+                                                                                val sp2 = 2 * (cOyBase + ox)
+                                                                                val cur = TensorDtype.BFloat16.toReal (TensorDtype.BFloat16.fromBits (Word16.fromInt (Binary.getU16LEArr (ma, dp2))))
+                                                                                val addV = TensorDtype.BFloat16.toReal (TensorDtype.BFloat16.fromBits (Word16.fromInt (Binary.getU16LE (sv, sp2))))
+                                                                                val bits = Word16.toInt (TensorDtype.BFloat16.toBits (TensorDtype.BFloat16.fromReal (cur + addV)))
+                                                                              in
+                                                                                Binary.setU16LE (ma, dp2, bits)
+                                                                              end
+                                                                            else ();
+                                                                            loopOx (ox + 1)
+                                                                          end
+                                                                    in loopOx 0 end
+                                                                | _ =>
+                                                                    let
+                                                                      fun loopOx ox =
+                                                                        if ox >= wOut then ()
+                                                                        else
+                                                                          let val ix = ox * sw + xKOff
+                                                                          in
+                                                                            if ix >= 0 andalso ix < ow then
+                                                                              let val dp = xRowBase + ix
+                                                                              in D.updateArr dt (ms, dp, addOp (D.subArr dt (ms, dp), D.subVec dt (st, cOyBase + ox))) end
+                                                                            else ();
+                                                                            loopOx (ox + 1)
+                                                                          end
+                                                                    in loopOx 0 end
+                                                            in
+                                                              ()
+                                                            end
+                                                          else ();
+                                                          loopOy (oy + 1)
+                                                        end
+                                                  in
+                                                    loopOy 0
+                                                  end
+                                                else ();
+                                                loopOz (oz + 1)
+                                              end
+                                        in
+                                          loopOz 0;
+                                          loopKx (kx + 1)
+                                        end
+                                  in
+                                    loopKx 0;
+                                    loopKy (ky + 1)
+                                  end
+                            in
+                              loopKy 0;
+                              loopKz (kz + 1)
+                            end
+                      in
+                        loopKz 0;
+                        loopC (ci + 1)
+                      end
+                in
+                  loopC 0;
+                  loopN (ni + 1)
+                end
+            val () = loopN 0
+          in
+            I.mutFreeze m
+          end
+    in
+      if was2d then I.squeeze (res5, SOME [0]) else res5
     end
 
   (* ---- Casting, Higher-Order Maps & Elementwise Ufuncs ---- *)

@@ -1,6 +1,7 @@
-(* Pure-SML BLAS Levels 1-3 across `F64`, `F32`, `C128`, `C64` (plus generic
-   ring BLAS for `IntInf`/`Rational`/boxed rings), cache-blocked GEMM/TRSM
-   micro-kernels, batched 3D+ `matmul`/`bmm`, and pluggable `BLAS_BACKEND` hooks.
+(* Pure-SML BLAS Levels 1-3 across `F64`, `F32`, `F16`, `BF16`, `C128`, `C64`
+   (plus generic ring BLAS for `IntInf`/`Rational`/boxed rings), cache-blocked
+   GEMM/TRSM micro-kernels, batched 3D+ `matmul`/`bmm`, and pluggable
+   `BLAS_BACKEND` hooks.
 
    Implements: BLAS *)
 structure Blas :> BLAS =
@@ -726,6 +727,113 @@ struct
       ([_, c], [s0, s1]) => s1 = 1 andalso s0 >= c
     | _ => false
 
+  fun gemm16Into (toRealBits : Word16.word -> real,
+                  fromRealBits : real -> int,
+                  transA : trans, transB : trans,
+                  m : int, n : int, k : int,
+                  alphaR : real,
+                  aB : Word8Vector.vector, aOff0 : int, sa0 : int, sa1 : int,
+                  bB : Word8Vector.vector, bOff0 : int, sb0 : int, sb1 : int,
+                  betaR : real,
+                  cB : Word8Array.array, cOff0 : int, sc0 : int, sc1 : int,
+                  useBk : bool, dgemmOpt : (f64_gemm_args -> unit) option) : unit =
+    if m = 0 orelse n = 0 then ()
+    else if (k = 0 orelse Real.== (alphaR, 0.0)) andalso Real.== (betaR, 1.0) then ()
+    else
+      let
+        val cReal = RealArray.array (m * n, 0.0)
+        val () =
+          if not (Real.== (betaR, 0.0)) then
+            let
+              fun unpackC i =
+                if i >= m then ()
+                else
+                  let
+                    fun col j =
+                      if j >= n then ()
+                      else
+                        let
+                          val w = Word16.fromInt (Binary.getU16LEArr (cB, 2 * (cOff0 + i * sc0 + j * sc1)))
+                        in
+                          RealArray.update (cReal, i * n + j, toRealBits w);
+                          col (j + 1)
+                        end
+                  in col 0; unpackC (i + 1) end
+            in unpackC 0 end
+          else ()
+        val () =
+          if k = 0 orelse Real.== (alphaR, 0.0) then
+            scaleC64 (cReal, m, n, 0, n, 1, betaR)
+          else
+            let
+              val (rsA, csA) = case transA of NoTrans => (sa0, sa1) | _ => (sa1, sa0)
+              val (rsB, csB) = case transB of NoTrans => (sb0, sb1) | _ => (sb1, sb0)
+              val aReal = RealArray.array (m * k, 0.0)
+              val bReal = RealArray.array (k * n, 0.0)
+              fun unpackA i =
+                if i >= m then ()
+                else
+                  let
+                    fun col p =
+                      if p >= k then ()
+                      else
+                        let
+                          val w = Word16.fromInt (Binary.getU16LE (aB, 2 * (aOff0 + i * rsA + p * csA)))
+                        in
+                          RealArray.update (aReal, i * k + p, toRealBits w);
+                          col (p + 1)
+                        end
+                  in col 0; unpackA (i + 1) end
+              fun unpackB p =
+                if p >= k then ()
+                else
+                  let
+                    fun col j =
+                      if j >= n then ()
+                      else
+                        let
+                          val w = Word16.fromInt (Binary.getU16LE (bB, 2 * (bOff0 + p * rsB + j * csB)))
+                        in
+                          RealArray.update (bReal, p * n + j, toRealBits w);
+                          col (j + 1)
+                        end
+                  in col 0; unpackB (p + 1) end
+              val () = unpackA 0
+              val () = unpackB 0
+            in
+              case (useBk, dgemmOpt) of
+                (true, SOME cb) =>
+                  cb {
+                    transA = NoTrans, transB = NoTrans,
+                    m = m, n = n, k = k,
+                    alpha = alphaR, a = RealArray.vector aReal, aOff = 0, lda = Int.max (1, k),
+                    b = RealArray.vector bReal, bOff = 0, ldb = Int.max (1, n),
+                    beta = betaR, c = cReal, cOff = 0, ldc = Int.max (1, n)
+                  }
+              | _ =>
+                  pureDgemm (NoTrans, NoTrans, m, n, k,
+                    alphaR, RealArray.vector aReal, 0, k, 1,
+                    RealArray.vector bReal, 0, n, 1,
+                    betaR, cReal, 0, n, 1)
+            end
+        fun packC i =
+          if i >= m then ()
+          else
+            let
+              fun col j =
+                if j >= n then ()
+                else
+                  let
+                    val bits = fromRealBits (RealArray.sub (cReal, i * n + j))
+                  in
+                    Binary.setU16LE (cB, 2 * (cOff0 + i * sc0 + j * sc1), bits);
+                    col (j + 1)
+                  end
+            in col 0; packC (i + 1) end
+      in
+        packC 0
+      end
+
   fun gemmInto {transA : trans, transB : trans, alpha : 'a, a : 'a Tensor.t,
                 b : 'a Tensor.t, beta : 'a, c : 'a Tensor.Mut.t} : unit =
     let
@@ -1081,8 +1189,36 @@ struct
                   in col 0; packC (i + 1) end
               in packC 0 end
           end
+      | D.F16 =>
+          let
+            val alphaR = case D.toRealOpt dt of SOME f => f alpha | NONE => 0.0
+            val betaR = case D.toRealOpt dt of SOME f => f beta | NONE => 0.0
+          in
+            gemm16Into (
+              fn w => TensorDtype.Float16.toReal (TensorDtype.Float16.fromBits w),
+              fn r => Word16.toInt (TensorDtype.Float16.toBits (TensorDtype.Float16.fromReal r)),
+              transA, transB, m, n, k, alphaR,
+              getBytesVec a, I.offset a, sa0, sa1,
+              getBytesVec b, I.offset b, sb0, sb1,
+              betaR, getBytesArr c, I.mutOffset c, sc0, sc1,
+              useBk, #dgemm bk)
+          end
+      | D.BF16 =>
+          let
+            val alphaR = case D.toRealOpt dt of SOME f => f alpha | NONE => 0.0
+            val betaR = case D.toRealOpt dt of SOME f => f beta | NONE => 0.0
+          in
+            gemm16Into (
+              fn w => TensorDtype.BFloat16.toReal (TensorDtype.BFloat16.fromBits w),
+              fn r => Word16.toInt (TensorDtype.BFloat16.toBits (TensorDtype.BFloat16.fromReal r)),
+              transA, transB, m, n, k, alphaR,
+              getBytesVec a, I.offset a, sa0, sa1,
+              getBytesVec b, I.offset b, sb0, sb1,
+              betaR, getBytesArr c, I.mutOffset c, sc0, sc1,
+              useBk, #dgemm bk)
+          end
       | _ =>
-          (* Generic ring GEMM (IntInf, Rational, boxed rings, F16, BF16, I64..U8) *)
+          (* Generic ring GEMM (IntInf, Rational, boxed rings, I64..U8) *)
           let
             val rops = getRingOps ("gemmInto", dt)
             val addOp = #add rops
@@ -1310,6 +1446,40 @@ struct
                 if i >= nx then acc
                 else dLoop (i + 1, acc + RealVector.sub (vx, ox + i * stx) * RealVector.sub (vy, oy + i * sty))
               val res = dLoop (0, 0.0)
+            in
+              case D.fromRealOpt dt of SOME f => f res | NONE => #zero rops
+            end
+        | (D.F16, D.SBytes vx, D.SBytes vy) =>
+            let
+              fun fLoop (i, acc) =
+                if i >= nx then acc
+                else
+                  let
+                    val xw = Word16.fromInt (Binary.getU16LE (vx, 2 * (ox + i * stx)))
+                    val yw = Word16.fromInt (Binary.getU16LE (vy, 2 * (oy + i * sty)))
+                    val xr = TensorDtype.Float16.toReal (TensorDtype.Float16.fromBits xw)
+                    val yr = TensorDtype.Float16.toReal (TensorDtype.Float16.fromBits yw)
+                  in
+                    fLoop (i + 1, acc + xr * yr)
+                  end
+              val res = fLoop (0, 0.0)
+            in
+              case D.fromRealOpt dt of SOME f => f res | NONE => #zero rops
+            end
+        | (D.BF16, D.SBytes vx, D.SBytes vy) =>
+            let
+              fun bfLoop (i, acc) =
+                if i >= nx then acc
+                else
+                  let
+                    val xw = Word16.fromInt (Binary.getU16LE (vx, 2 * (ox + i * stx)))
+                    val yw = Word16.fromInt (Binary.getU16LE (vy, 2 * (oy + i * sty)))
+                    val xr = TensorDtype.BFloat16.toReal (TensorDtype.BFloat16.fromBits xw)
+                    val yr = TensorDtype.BFloat16.toReal (TensorDtype.BFloat16.fromBits yw)
+                  in
+                    bfLoop (i + 1, acc + xr * yr)
+                  end
+              val res = bfLoop (0, 0.0)
             in
               case D.fromRealOpt dt of SOME f => f res | NONE => #zero rops
             end
