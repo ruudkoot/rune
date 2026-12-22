@@ -798,6 +798,29 @@ static int p_string_concat(VM *vm) {
     memcpy(obj_bytes(r) + la, obj_bytes(b), lb);
     return ret(vm, 2, mk_ptr(r));
 }
+/* A chain of ^ of k strings, made at once (Simplify's part concat). */
+static int concat_all(VM *vm, int k, const char *name) {
+    uint64_t n = 0;
+    for (int i = k - 1; i >= 0; i--) n += obj_len(check_obj(vm, ARG(i), K_STRING, name));
+    /* by the headers' lengths, as p_string_concat */
+    int escaped = n >= LEN_ESCAPE;
+    if (escaped) {
+        n = 0;
+        for (int i = k - 1; i >= 0; i--) n += obj_length(val_ptr(ARG(i)));
+    }
+    Obj *r = n > MAX_STRING ? NULL : vm_try_alloc(vm, K_STRING, 0, n);
+    if (!r) return raise_with(vm, k, EXN_SIZE);
+    char *to = obj_bytes(r);
+    for (int i = k - 1; i >= 0; i--) {
+        Obj *s = val_ptr(ARG(i));   /* may have moved */
+        uint64_t len = escaped ? obj_length(s) : obj_len(s);
+        memcpy(to, obj_bytes(s), len);
+        to += len;
+    }
+    return ret(vm, k, mk_ptr(r));
+}
+static int p_string_concat3(VM *vm) { return concat_all(vm, 3, "string_concat3"); }
+static int p_string_concat4(VM *vm) { return concat_all(vm, 4, "string_concat4"); }
 static int p_string_extract(VM *vm) {
     Obj *s = check_obj(vm, ARG(2), K_STRING, "string_extract");
     check_tag(vm, ARG(1), T_INT, "string_extract");

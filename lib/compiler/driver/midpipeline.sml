@@ -83,11 +83,14 @@ struct
      numbering on Low, a stage of its own after lower, from -O1 (D10, M4),
      where MLton's programs ran 1.4% fewer instructions at tier 2 with each
      for 0.3% and 0.4% more of their compile, and the compiler compiled
-     itself 4% cheaper with the two, which leave `registers` less to do *)
+     itself 4% cheaper with the two, which leave `registers` less to do;
+     and `concat`, Simplify's joining of a chain of ^, from -O1 (D19, M6),
+     where the compiler ran 0.5% fewer instructions at tier 2 with it for
+     none of its compile *)
   val parts : (string * string * int) list =
     [("simplify", "inline", 1), ("simplify", "specialise", 1), ("simplify", "equality", 1), ("simplify", "once", 2),
-     ("simplify", "fspec", 1), ("simplify", "noreturn", 1), ("simplify", "cse", 1), ("lower", "results", 2),
-     ("lower", "gvn", 1)]
+     ("simplify", "fspec", 1), ("simplify", "noreturn", 1), ("simplify", "cse", 1), ("simplify", "concat", 1),
+     ("lower", "results", 2), ("lower", "gvn", 1)]
   fun partEnabled (name : string) : bool =
     case List.find (fn (_, n, _) => n = name) parts of
       SOME (_, _, from) => Pass.enabled (name, from)
@@ -99,6 +102,7 @@ struct
   fun simplifyOptions () : Simplify.options =
     {inline = partEnabled "inline", specialise = partEnabled "specialise", equality = partEnabled "equality",
      once = partEnabled "once", fspec = partEnabled "fspec", noreturn = partEnabled "noreturn", cse = partEnabled "cse",
+     concat = partEnabled "concat",
      loopify = #loopify (!MidOptions.current), limits = MidOptions.limits (!Pass.level)}
   fun monoOptions () : Mono.options = {budget = #copyBudget (MidOptions.limits (!Pass.level))}
   (* results' values go through the VM's return area on the register

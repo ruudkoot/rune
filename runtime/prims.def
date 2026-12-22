@@ -600,3 +600,7 @@ bytes_update_word 4  bytearray * int * int * Word64.word -> unit   Store the low
 
 # --- vectors made in place (Vector.tabulate; ir-and-optimization M10) ---
 array_freeze     1  'a array -> 'a vector    The array made the vector of its elements in place, without a copy: what Vector.tabulate makes of the array it has filled, which nothing else holds. The array is the vector from here on and is never used as an array again.
+
+# --- strings joined at once (a chain of ^; ir-and-optimization M6) ---
+string_concat3   3  string * string * string -> string   Concatenation of three; raises Size as string_concat does.
+string_concat4   4  string * string * string * string -> string   Concatenation of four; raises Size as string_concat does.

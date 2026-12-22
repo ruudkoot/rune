@@ -1116,7 +1116,13 @@ struct
           filled (M10) *)
        group "vectors made in place (Vector.tabulate; ir-and-optimization M10)"
         [{name = "array_freeze", arity = 1, ty = "'a array -> 'a vector", effects = [WritesHeap],
-          doc = "The array made the vector of its elements in place, without a copy: what Vector.tabulate makes of the array it has filled, which nothing else holds. The array is the vector from here on and is never used as an array again."}]]
+          doc = "The array made the vector of its elements in place, without a copy: what Vector.tabulate makes of the array it has filled, which nothing else holds. The array is the vector from here on and is never used as an array again."}],
+       (* a chain of ^, which Simplify joins at once (its part concat) *)
+       group "strings joined at once (a chain of ^; ir-and-optimization M6)"
+        [{name = "string_concat3", arity = 3, ty = "string * string * string -> string", effects = [Raises, Allocates],
+          doc = "Concatenation of three; raises Size as string_concat does."},
+         {name = "string_concat4", arity = 4, ty = "string * string * string * string -> string", effects = [Raises, Allocates],
+          doc = "Concatenation of four; raises Size as string_concat does."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and
