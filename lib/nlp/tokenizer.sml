@@ -864,23 +864,50 @@ struct
       }
     end
 
-  fun isSafeStarterForNorm (isCompat : bool, cp : int) : bool =
+  fun isSafeStarterForNorm (isComp : bool, isCompat : bool, cp : int) : bool =
     if cp < 0x80 then true
     else if Normalize.combiningClass cp <> 0 then false
     else if cp >= 0x1100 andalso cp <= 0x11FF then false
-    else if cp >= 0xAC00 andalso cp <= 0xD7A3 andalso (cp - 0xAC00) mod 28 = 0 then false
     else
       let
-        val decomp = if isCompat then Normalize.nfkdList [cp] else Normalize.nfdList [cp]
+        fun isQcYes c =
+          if isCompat then Normalize.quickCheckNFKCList [c] = Normalize.Yes
+          else Normalize.quickCheckList [c] = Normalize.Yes
       in
-        case decomp of
-          [] => true
-        | c0 :: _ =>
-            Normalize.combiningClass c0 = 0
-            andalso not (c0 >= 0x1100 andalso c0 <= 0x11FF)
+        if isComp then
+          let
+            val qc =
+              if isCompat then Normalize.quickCheckNFKCList [cp]
+              else Normalize.quickCheckList [cp]
+          in
+            case qc of
+              Normalize.Yes => true
+            | Normalize.Maybe => false
+            | Normalize.No =>
+                let
+                  val decomp = if isCompat then Normalize.nfkdList [cp] else Normalize.nfdList [cp]
+                in
+                  case decomp of
+                    [] => true
+                  | c0 :: _ =>
+                      Normalize.combiningClass c0 = 0
+                      andalso not (c0 >= 0x1100 andalso c0 <= 0x11FF)
+                      andalso isQcYes c0
+                end
+          end
+        else
+          let
+            val decomp = if isCompat then Normalize.nfkdList [cp] else Normalize.nfdList [cp]
+          in
+            case decomp of
+              [] => true
+            | c0 :: _ =>
+                Normalize.combiningClass c0 = 0
+                andalso not (c0 >= 0x1100 andalso c0 <= 0x11FF)
+          end
       end
 
-  fun applyUnicodeNorm (isCompat : bool, normFn : string -> string) (ns : norm_str) : norm_str =
+  fun applyUnicodeNorm (isComp : bool, isCompat : bool, normFn : string -> string) (ns : norm_str) : norm_str =
     let
       val s = #text ns
       val n = String.size s
@@ -900,7 +927,7 @@ struct
           let
             val (cp, w) = Utf8.next (s, i)
           in
-            if i > segStart andalso isSafeStarterForNorm (isCompat, cp) then
+            if i > segStart andalso isSafeStarterForNorm (isComp, isCompat, cp) then
               go (i + w, i, mkSeg (segStart, i) :: acc)
             else
               go (i + w, segStart, acc)
@@ -996,7 +1023,7 @@ struct
 
   fun applyStripAccents (ns : norm_str) : norm_str =
     let
-      val nsNfd = applyUnicodeNorm (false, Normalize.nfd) ns
+      val nsNfd = applyUnicodeNorm (false, false, Normalize.nfd) ns
       val s = #text nsNfd
       val n = String.size s
       fun go (i, acc) =
@@ -1196,10 +1223,10 @@ struct
 
   fun runNormalizer (cn : c_normalizer) (ns : norm_str) : norm_str =
     case cn of
-      CNormNfc => applyUnicodeNorm (false, Normalize.nfc) ns
-    | CNormNfd => applyUnicodeNorm (false, Normalize.nfd) ns
-    | CNormNfkc => applyUnicodeNorm (true, Normalize.nfkc) ns
-    | CNormNfkd => applyUnicodeNorm (true, Normalize.nfkd) ns
+      CNormNfc => applyUnicodeNorm (true, false, Normalize.nfc) ns
+    | CNormNfd => applyUnicodeNorm (false, false, Normalize.nfd) ns
+    | CNormNfkc => applyUnicodeNorm (true, true, Normalize.nfkc) ns
+    | CNormNfkd => applyUnicodeNorm (false, true, Normalize.nfkd) ns
     | CNormLowercase => applyLowercase ns
     | CNormStrip {left, right} => applyStrip (left, right) ns
     | CNormStripAccents => applyStripAccents ns

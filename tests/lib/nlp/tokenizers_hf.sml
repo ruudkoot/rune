@@ -361,6 +361,31 @@ struct
         padding = NONE
       }
       val encPrep = T.encode (tokPrep, T.defaultEncodeOptions) "hi"
+
+      (* 6. Brahmic two-part vowel sign composition: Bengali U+09C7 + U+09BE -> U+09CB *)
+      fun mkBengaliTok norm = T.fromParts L.strict {
+        normalizer = SOME norm,
+        preTokenizer = SOME T.PreWhitespaceSplit,
+        model = T.ModelWordLevel {
+          vocab = [
+            ("x", 0), ("y", 1),
+            ("\224\167\139", 2),
+            ("\224\167\135\224\166\190", 3),
+            ("[UNK]", 4)
+          ],
+          unkToken = "[UNK]"
+        },
+        postProcessor = NONE,
+        decoder = NONE,
+        addedTokens = [],
+        truncation = NONE,
+        padding = NONE
+      }
+      val bengDecomp = "x \224\167\135\224\166\190 y"
+      val encBenNfc = T.encode (mkBengaliTok T.NormNfc, T.defaultEncodeOptions) bengDecomp
+      val encBenNfkc = T.encode (mkBengaliTok T.NormNfkc, T.defaultEncodeOptions) bengDecomp
+      val encBenNfd = T.encode (mkBengaliTok T.NormNfd, T.defaultEncodeOptions) "x \224\167\139 y"
+      val encBenNfkd = T.encode (mkBengaliTok T.NormNfkd, T.defaultEncodeOptions) "x \224\167\139 y"
     in
       check ("Lowercase U+0130 maps to exact [2, 4) original byte span",
         toksLower = ["a", "i\204\135", "b"]
@@ -386,7 +411,33 @@ struct
         ]);
       check ("Prepend keeps exact original span [0, 2)",
         vecToList (T.tokens encPrep) = ["\226\150\129hi"]
-        andalso vecToList (T.offsets encPrep) = [{startByte = 0, endByte = 2}])
+        andalso vecToList (T.offsets encPrep) = [{startByte = 0, endByte = 2}]);
+      check ("NormNfc and NormNfkc compose Bengali U+09C7 + U+09BE -> U+09CB with exact [2, 8) span",
+        vecToList (T.tokens encBenNfc) = ["x", "\224\167\139", "y"]
+        andalso vecToList (T.offsets encBenNfc) = [
+          {startByte = 0, endByte = 1},
+          {startByte = 2, endByte = 8},
+          {startByte = 9, endByte = 10}
+        ]
+        andalso vecToList (T.tokens encBenNfkc) = ["x", "\224\167\139", "y"]
+        andalso vecToList (T.offsets encBenNfkc) = [
+          {startByte = 0, endByte = 1},
+          {startByte = 2, endByte = 8},
+          {startByte = 9, endByte = 10}
+        ]);
+      check ("NormNfd and NormNfkd decompose Bengali U+09CB -> U+09C7 + U+09BE with exact [2, 5) span",
+        vecToList (T.tokens encBenNfd) = ["x", "\224\167\135\224\166\190", "y"]
+        andalso vecToList (T.offsets encBenNfd) = [
+          {startByte = 0, endByte = 1},
+          {startByte = 2, endByte = 5},
+          {startByte = 6, endByte = 7}
+        ]
+        andalso vecToList (T.tokens encBenNfkd) = ["x", "\224\167\135\224\166\190", "y"]
+        andalso vecToList (T.offsets encBenNfkd) = [
+          {startByte = 0, endByte = 1},
+          {startByte = 2, endByte = 5},
+          {startByte = 6, endByte = 7}
+        ])
     end
 
   fun testHfJsonPipelines () =

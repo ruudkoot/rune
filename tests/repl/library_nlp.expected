@@ -1,5 +1,5 @@
 - = = - marked: :reload! comes back here
-- loaded lib/collections, lib/unicode, lib/encoding, lib/binary, lib/checksum, lib/random, lib/regex, lib/pretty, lib/source, lib/io, lib/json, lib/digest, lib/compress, lib/nlp
+- loaded lib/collections, lib/unicode, lib/encoding, lib/binary, lib/random, lib/regex, lib/pretty, lib/source, lib/io, lib/json, lib/digest, lib/checksum, lib/compress, lib/nlp
 - already loaded nlp
 - already loaded pretty
 - val seg = Doc: 6 tokens · 1 sentences · 0 entities

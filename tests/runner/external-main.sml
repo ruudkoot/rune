@@ -163,7 +163,6 @@ struct
     | main ("binfmtconf" :: args) = BinfmtConf.run args
     | main ("astroconf" :: args) = AstroConf.run args
     | main ("bioconf" :: args) = BioConf.run args
-    | main ("chemconf" :: args) = ChemConf.run args
     | main ("gisconf" :: args) = GisConf.run args
     | main ("nlpconf" :: args) = NlpConf.run args
     | main (suite :: args) = if List.exists (fn x => x = suite) ["regression","benchmark","probe"] then options suite args
