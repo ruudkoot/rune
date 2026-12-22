@@ -9,9 +9,10 @@
      them that has an effect, so the order of effects is Low's. Every other
      value has a local, stored where it is made and read where it is used.
    * Locals are shared: every edge of Low goes forward in the order of its
-     blocks -- but the jump back to the head of a loop, across which only
-     the head's parameters live -- so a value lives from where it is made
-     to its last use in that order, and a local freed there is given again
+     blocks -- but the jump back to the head of a loop, past which nothing
+     lives that is read last before it but the head's parameters, as Regs
+     says and LowLint checks -- so a value lives from where it is made to
+     its last use in that order, and a local freed there is given again
      (linear scan). The parameters are locals 0 to n-1, as the VM wants.
    * A call of a known function is its arguments pushed and CALLK, which
      passes no closure (TAILCALLK in tail position).

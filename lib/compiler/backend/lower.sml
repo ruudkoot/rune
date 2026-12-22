@@ -1149,11 +1149,12 @@ struct
      forward to its head, then the head and its body, whose jumps to it go
      back. What the body reads of the function's variables bound before it
      is carried round the loop as parameters of the head after its own, so
-     that only the head's parameters live across a jump back, as Regs and
-     Stack assume of every loop: a variable, as it is (one not made, a tuple
-     some use needs whole, made at each way in), or the parts of one not
-     made (virt), which the body takes as its own. A captured value, a
-     global and the function itself are read again where they are used.
+     that nothing else it reads lives across a jump back, as Regs and
+     Stack assume of every loop (Regs; LowLint, loops): a variable, as it
+     is (one not made, a tuple some use needs whole, made at each way in),
+     or the parts of one not made (virt), which the body takes as its own. A
+     captured value, a global and the function itself are read again where
+     they are used.
      The head's parameters are of their types' representations, as a join
      point's are, and a carried one of what it carries. *)
   and joinRecOf (b, cx, j, ps, jbody, scope) =

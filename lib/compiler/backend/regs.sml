@@ -2,12 +2,16 @@
    register bytecode of runtime/register (src/isa/regs.sml) from Low.
 
    * Every variable has a register, shared by linear scan as the stack
-     target shares locals: every edge of Low goes forward, but the jump back
-     to the head of a loop, across which only the head's parameters live, so
-     a variable lives from where it is made to its last use in the order of
-     the blocks. The parameters are registers 0 to n-1. One more register,
-     the scratch, takes what nothing reads (a call's result, a primitive's)
-     and breaks a cycle of moves.
+     target shares locals: it is the variable's from where it is made to its
+     last use in the order of the blocks, and is then given again. That is
+     as long as the variable lives where every edge of Low goes forward,
+     and past a jump back to the head of a loop only if the loop reads
+     nothing made before it but its head's parameters and what is read at
+     that jump, or after it in that order, too. Lower makes loops so, no
+     pass on Low may break it, and LowLint checks it (loops). The
+     parameters are registers 0 to n-1. One more register, the scratch,
+     takes what nothing reads (a call's result, a primitive's) and breaks a
+     cycle of moves.
    * A call is CALL, or CALLK of a known function, and then RESULT, which
      takes what it returns; a primitive that saves or restores an image is
      PRIMPUSH and RESULT, so that an image resumes at RESULT; a handler's

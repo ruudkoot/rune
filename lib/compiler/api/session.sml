@@ -266,10 +266,7 @@ struct
           (case unit of NONE => true | SOME bytes => Pickle.hash bytes=codeHash) andalso
           (case mid of NONE => true | SOME bytes => Pickle.hash bytes=midHash)
           then () else raise Pickle.Bad "source companion integrity"
-        val header=Pickle.reader basis
-        val _=List.tabulate (3,fn _ => Pickle.rnat header)
-        val expected=Pickle.rstring header
-        val sourceMode=Pickle.rstring header
+        val {source=expected,mode=sourceMode,...}=UnitBasis.preamble (Pickle.reader basis)
         val ()=if expected=Pickle.hash text andalso sourceMode=Source.modeName mode then ()
           else raise Pickle.Bad "source companion does not match its checked basis"
     in {file=file,text=text,mode=mode} end
@@ -278,11 +275,9 @@ struct
      writeBytes (sidecar (file,"rbm"),#mid artifact);writeBytes (sidecar (file,"rbs"),sourceBytes artifact))
   fun sourceFromBasis (config : config,pickle,files) : source =
     let val r=Pickle.reader pickle
-        val _=List.tabulate (3,fn _ => Pickle.rnat r)
-        val expected=Pickle.rstring r
-        val mode=case Source.modeNamed (Pickle.rstring r) of SOME mode => mode | NONE => raise Pickle.Bad "unit source mode"
-        val ()=if Pickle.rbytes (r,3)=UnitBasis.magic andalso Pickle.rnat r=UnitBasis.version then () else raise Pickle.Bad "unit basis version"
-        val ()=if Pickle.rstring r=Pickle.probe () then () else raise Pickle.Bad "unit basis made by a compiler whose hash differs"
+        val {source=expected,mode,...}=UnitBasis.preamble r
+        val mode=case Source.modeNamed mode of SOME mode => mode | NONE => raise Pickle.Bad "unit source mode"
+        val ()=UnitBasis.begins r
         val inferred=Workspace.sourceOf (#lib config,Pickle.rstring r)
         fun read [] = raise Fail "unit source is unavailable; provide its source companion"
           | read (file :: rest) =

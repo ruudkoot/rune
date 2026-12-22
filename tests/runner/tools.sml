@@ -1715,6 +1715,7 @@ struct
            ("nojump", "a jump to no block b999999937"), ("pop", "a pop with no handler"),
            ("push", "a return with a handler pushed"), ("callk", "parameters given"), ("closure", "values, given"),
            ("env", "env 7 of a function that captures"), ("rep", "is ptr where what makes it is int"),
+           ("loop", "is no parameter of its head"),
            ("select", "which is a tuple of")]
     end
   (* the check that refuses a fault where it is not the stage's own: a
