@@ -10,6 +10,12 @@
      head of a loop (Lower), where what reaches the head is defined too, so
      that only its parameters change on the way round; a handler's block
      has one parameter, the exception;
+   * loops, at level 2: a variable made before a loop's head and read
+     between it and a jump back to it, in the order of the blocks, is read
+     by that jump or after it too, so that it lives from where it is made to
+     its last read in that order and no longer, which is how long Regs and
+     Stack keep its register or local; any other the loop carries round, as
+     a parameter of its head;
    * handlers: every way into a block has the same handlers pushed, a pop
      has one to pop, and a function returns, or calls in tail position,
      with none;
@@ -43,7 +49,8 @@ structure LowLint =
 struct
   open Low
 
-  fun check (p : program) : unit =
+  (* loops: whether the rule of loops is checked too *)
+  fun checkWith (loops : bool) (p : program) : unit =
     let
       fun bug msg = Error.bug msg
 
@@ -153,6 +160,12 @@ struct
               val d = Int.min (depthOf a, depthOf b)
             in if a = b then a else same (upTo (a, d), upTo (b, d)) end
           val defSeg = Array.array (Int.max (nvars, 1), ~1)
+          (* where each variable is read last, in the order of the blocks:
+             twice the segment, and one more for its transfer; and the jumps
+             back, each its loop's head and the segment it leaves, the last
+             of a head before its others *)
+          val last = Array.array (if loops then Int.max (nvars, 1) else 0, ~1)
+          val backs : (int * int) list ref = ref []
           fun defineIn (s, x) =
             (define x; Array.update (defSeg, x, s); if Array.sub (defines, s) < 0 then Array.update (defines, s, x) else ())
           (* what enters each block forward: the segments it is entered from,
@@ -178,7 +191,10 @@ struct
                             bug (here ^ ", which has v" ^ Int.toString (Array.sub (defines, a)) ^ ", which the jump has not")
                           else if a = 0 then ()
                           else up (Array.sub (idom, a))
-                      in up (if e > 0 then Array.sub (idom, e) else ~1) end
+                      in
+                        up (if e > 0 then Array.sub (idom, e) else ~1);
+                        backs := (i, seg) :: (case !backs of (j, _) :: rest => if i = j then rest else !backs | [] => [])
+                      end
                 | (NONE, _) => bug (here ^ ", which nothing reached before")
               end
             else
@@ -205,11 +221,12 @@ struct
                     if x >= 0 andalso x < nvars andalso Array.sub (defSeg, x) >= 0 andalso dominates (Array.sub (defSeg, x), seg)
                     then ()
                     else bug (here ^ ": v" ^ Int.toString x ^ " is used where it is not defined on every way")
+                  fun reads (seg, at) x = (needs (seg, x); if loops then Array.update (last, x, 2 * seg + at) else ())
                   val () = List.app (fn x => defineIn (first, x)) params
                   fun step (ins, (seg, depth, pushed)) =
                     case ins of
                       Def (x, oper) =>
-                        (List.app (fn y => needs (seg, y)) (uses oper); defineIn (seg, x);
+                        (List.app (reads (seg, 0)) (uses oper); defineIn (seg, x);
                          case oper of
                            CallK (f, args) => known (here, f, args)
                          | Closure (f, vs) => closure (here, f, vs)
@@ -227,7 +244,7 @@ struct
                     | Pop => if depth = 0 then bug (here ^ ": a pop with no handler") else (seg, depth - 1, pushed)
                     | At _ => (seg, depth, pushed)
                   val (seg, depth, _) = List.foldl step (first, depth, 0) instrs
-                  val () = List.app (fn y => needs (seg, y)) (transferUses transfer)
+                  val () = List.app (reads (seg, 1)) (transferUses transfer)
                   fun goto (l, args) =
                     let val j = blockOf l
                     in
@@ -280,8 +297,18 @@ struct
                                     ^ " where no known call comes just before"))
                 | go (_ :: rest, _) = go (rest, NONE)
             in go (instrs, NONE) end
+          fun loop (i, seg) =
+            let val e = Array.sub (entry, i)
+            in
+              Array.appi (fn (x, at) =>
+                            if at >= 2 * e andalso at <= 2 * seg andalso Array.sub (defSeg, x) < e then
+                              bug (where' ^ ": v" ^ Int.toString x ^ ", made before the loop of b" ^ Int.toString (#label (Vector.sub (bv, i)))
+                                   ^ " and read in it, is no parameter of its head, nor read where the loop jumps back or after")
+                            else ()) last
+            end
         in
           Vector.appi block bv;
+          List.app loop (!backs);
           List.app (fn ({instrs, ...} : block) => List.app env instrs) blocks;
           List.app extras blocks;
           case List.find (fn i => not (Array.sub (read, i))) (List.tabulate (ncaptured, fn i => i)) of
@@ -415,6 +442,7 @@ struct
       List.app representations p;
       Pass.tally ("downcasts", !downcasts)
     end
+  fun check (p : program) : unit = checkWith (Pass.linting' 2) p
 
   (* What Lower keeps of results in globals (performance M8; docs/ir.md,
      Low), checked after every lower, --lint or not: a function of the top

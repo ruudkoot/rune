@@ -16,6 +16,7 @@
              mkexn-copy prim-name const-kind const-range do-drop do-unset
              nary cast functor-cast dynamic-cast open-cast
      Low:    twice undef jump nojump pop push callk closure env rep select
+             loop
    (Low's select, a field past a tuple's, is LowShapes' to refuse, the
    check `shapes` after lower: the roadmap's M6). *)
 structure Fault =
@@ -339,6 +340,30 @@ struct
             fun func (f : W.func) : W.func =
               let
                 val blocks = List.map (block f) (#blocks f)
+                (* loop: a read of a parameter of the head of a loop that the
+                   entry goes to, before a jump back, made one of what the
+                   entry gives it *)
+                fun looped (l, args, rest) =
+                  let
+                    fun back ({transfer, ...} : W.block) = case transfer of W.Goto (m, _) => m = l | _ => false
+                    val params = case List.find (fn b => #label b = l) rest of SOME b => #params b | NONE => []
+                    fun carried x = Option.map #2 (List.find (fn (p, _) => p = x) (ListPair.zip (params, args)))
+                    fun outside (i as W.Def (x, oper)) =
+                          (case List.mapPartial carried (W.uses oper) of
+                             a :: _ => if hit ("v" ^ Int.toString a ^ ", made before a loop, read in it")
+                                       then W.Def (x, W.mapOperation (fn y => getOpt (carried y, y)) oper) else i
+                           | [] => i)
+                      | outside i = i
+                    fun go [] = []
+                      | go (bs as {label, params, instrs, transfer} :: more) =
+                          if List.exists back bs
+                          then {label = label, params = params, instrs = List.map outside instrs, transfer = transfer} :: go more
+                          else bs
+                  in go rest end
+                val blocks =
+                  case (kind, blocks) of
+                    ("loop", (first as {transfer = W.Goto (l, args), ...}) :: rest) => first :: looped (l, args, rest)
+                  | _ => blocks
                 (* rep: a variable an int constant makes given ptr *)
                 val reps =
                   if kind <> "rep" then #reps f
