@@ -25,8 +25,15 @@ struct
      file beside it (MidPipeline.nativeHook) *)
   val native = ref false
   val () = CompilerState.cellRoot ("CompilerSettings.native", native)
+  (* --native=TARGET: the machine and the system native code is made for,
+     one of nativeTargets; NONE where --native names none, for those the
+     compiler runs on (NativeBackend.target) *)
+  val nativeTargets = ["x86_64-linux"]
+  val nativeTarget : string option ref = ref NONE
+  val () = CompilerState.cellRoot ("CompilerSettings.nativeTarget", nativeTarget)
   (* --runtime: where the runtime a native executable is linked with is
-     (librunevm.a and native-link.txt), NONE for LIB/../build *)
+     (librunevm.a and native-link.txt), in its directory of the target's
+     name where that is not Linux on x86-64; NONE for LIB/../build *)
   val runtimeDir : string option ref = ref NONE
   val () = CompilerState.cellRoot ("CompilerSettings.runtimeDir", runtimeDir)
   (* whether a native executable has DWARF's sections, its lines and its

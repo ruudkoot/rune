@@ -466,6 +466,9 @@ struct
              :: List.concat (List.map func funcs))
         end
 
+  (* the machine the code is for: --native=TARGET's, else this one *)
+  fun target () : string = case !CompilerSettings.nativeTarget of SOME t => t | NONE => "x86_64-linux"
+
   fun make (low : L.program, code : Code.program) : unit =
     pending :=
       Pass.stage {name = "native", showIn = NONE, show = show code, check = fn _ => (),
@@ -479,19 +482,20 @@ struct
     let val ins = BinIO.openIn path
     in BinIO.inputAll ins before BinIO.closeIn ins end
 
-  (* The runtime an executable is linked with (Makefile, native-runtime):
+  (* The runtime an executable is linked with (Makefile, native-runtime): in
      --runtime's directory, else the build directory beside the library's
-     (LIB/../build, as in the tree). It holds the register VM as an archive,
+     (LIB/../build, as in the tree); for another target than Linux on x86-64,
+     in the directory of its name there. It holds the register VM as an archive,
      librunevm.a, and native-link.txt (scripts/native-link.sh): the dynamic
      loader, the shared libraries the archive needs and what it imports of
      them. *)
   fun runtimeDir () : string =
-    case !CompilerSettings.runtimeDir of
-      SOME d => d
-    | NONE =>
-        case !CompilerSettings.libDir of
-          SOME lib => OS.Path.mkCanonical (OS.Path.concat (lib, OS.Path.concat (OS.Path.parentArc, "build")))
-        | NONE => "build"
+    let
+      val dir = case (!CompilerSettings.runtimeDir, !CompilerSettings.libDir) of
+                  (SOME d, _) => d
+                | (NONE, SOME lib) => OS.Path.mkCanonical (OS.Path.concat (lib, OS.Path.concat (OS.Path.parentArc, "build")))
+                | (NONE, NONE) => "build"
+    in case target () of "x86_64-linux" => dir | t => OS.Path.concat (dir, t) end
 
   fun runtime (dir : string) : ElfLink.input * ElfLink.table =
     let
