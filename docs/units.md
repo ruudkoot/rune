@@ -103,16 +103,20 @@ pass of its level.
 What that costs a program's run, in instructions at tier 2 against the same
 program compiled whole at the same level (ir-and-optimization M9; the VM as it
 runs by default, under `perf stat -e instructions:u`; geometric means; before
-M9 in brackets):
+M9 in brackets; -O1's first and last with M6 and M15 to M17 merged, the last on
+its larger sources):
 
 | Level | MLton's 49 benchmarks | `tests/perf`'s 16, each run 20 to 40 times over | The compiler, compiling itself |
 |---|---:|---:|---:|
-| `-O1` | 1.037 (1.191) | 1.057 (1.121) | 1.046 (1.141) |
+| `-O1` | 1.037 (1.191) | 1.057 (1.121) | 1.032 (1.141) |
 | `-O2` | 1.072 (1.249) | 1.058 (1.176) | -- |
 
 The furthest at `-O1` are `tensor` (1.27), `net_echo` (1.24) and `fxp` (1.13);
 at `-O2` `peek` (1.58), `tensor` (1.49), `knuth-bendix` (1.41) and
-`count-graphs` (1.36). A program in units also holds every function of the
+`count-graphs` (1.36). (`peek`'s loop is given four functions made where it is
+called; with `once` in a unit that call is not specialised for them, where a
+whole program specialises it in the copy it puts in the caller's own one
+caller.) A program in units also holds every function of the
 units it takes, which the VM reads and checks: one that prints a line with
 `TextIO` runs in 21.6 million instructions where the same compiled whole runs
 in 2.2, which is most of what `pidigits` (1.85) and `intinf_fact` (1.38), runs

@@ -31,11 +31,15 @@ struct
   fun pairs e = "fun g (p : int * int) = if #1 p > 100 then g (#1 p - 1, #2 p) else if #2 p > 100 then g (#1 p, #2 p - 1) else " ^ e
   val long = "if x > 100 then 1 else if x > 90 then 2 else if y > 100 then 3 else if y > 90 then 4 else x + y"
   fun large n = "fun twice f x = let " ^ String.concat (List.tabulate (n, fn _ => "val x = f x ")) ^ "in f x end"
+  (* a function of an int past that size too, that gives e or x less some *)
+  fun longer (name, e) = "fun " ^ name ^ " (x : int) = if x > 100 then x - 50 else if x > 90 then x - 40 else if x > 80 then x - 30 else " ^ e
   fun structA body = "structure A = struct " ^ body ^ " end"
 
   val facts : fact list =
-    [(* a value that is another global (Expand.globalAliases) *)
-     fact ("alias", structA "fun h x = x + 1 fun k x = x + 2 val g = h", structA "fun h x = x + 1 fun k x = x + 2 val g = k",
+    [(* a value that is another global (Expand.globalAliases), of functions
+        whose bodies no client copies, which would say it too *)
+     fact ("alias", structA (longer ("h", "x + 1") ^ " " ^ longer ("k", "x + 2") ^ " val g = h"),
+           structA (longer ("h", "x + 1") ^ " " ^ longer ("k", "x + 2") ^ " val g = k"),
            print', [], Compiles "a.sml b.sml"),
      (* a function known by name (Lower.knownBefore), each way; the first at
         -O0, where no summary of it (Effects.imported) says it too *)
@@ -46,7 +50,8 @@ struct
      (* what a call of a function does (Effects.imported): one that never
         returns, after whose call a client's code is cut, then one that
         returns *)
-     fact ("effects", structA "fun g (x : int) : int = raise Fail \"g\"", structA "fun g (x : int) = x + 1",
+     fact ("effects", structA ("fun g (x : int) : int = if x > 100 then raise Fail \"g\" else if x > 90 then raise Fail \"h\" "
+                               ^ "else if x > 80 then raise Subscript else raise Fail \"i\""), structA (longer ("g", "x + 1")),
            print', [], Compiles "a.sml b.sml"),
      (* a primitive under the name (Translate.primAliases), each way *)
      fact ("prim", structA "val g = Int.abs", structA "fun g (x : int) = x + 1",
@@ -80,10 +85,13 @@ struct
      fact ("constant", structA "val g = 1", structA "val g = 2", "val () = print (Int.toString A.g ^ \"\\n\")", [], Compiles "a.sml b.sml"),
      (* how a function's worker takes its arguments (Workers.across): the
         fields of a tuple, then the tuple, which another use of it keeps
-        whole; two arguments at once, then one and then the other *)
-     fact ("worker", structA (pairs "#1 p + #2 p"), structA (pairs "(if p = (1, 1) then #1 p else #2 p)"),
+        whole; two arguments at once, then one and then the other. What a
+        call of it does is the same (fact-effects) *)
+     fact ("worker", structA (pairs "(if (#1 p, 3) = (1, 1) then #1 p else #2 p)"),
+           structA (pairs "(if p = (1, 1) then #1 p else #2 p)"),
            "val () = print (Int.toString (A.g (1, 2)) ^ \"\\n\")", [], Compiles "a.sml b.sml"),
-     fact ("workerlevels", structA ("fun g x y = " ^ long), structA ("fun g x = let val r = ref x in fn y => (r := !r + y; " ^ long ^ ") end"),
+     fact ("workerlevels", structA ("fun g (x : int) y = " ^ long),
+           structA ("fun g (x : int) = let val z = x > 50 in fn y => if z then 7 else " ^ long ^ " end"),
            "val () = print (Int.toString (A.g 1 2) ^ \"\\n\")", [], Compiles "a.sml b.sml"),
      (* which value a name is (the anchor): the same global as another of
         the type, reached by a structure's other name, so that a remap by

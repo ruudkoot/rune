@@ -411,11 +411,11 @@ struct
           val () = prints s "1"
           (* a library's name leaves room for a version: no @, no : *)
           val () = put s "v@1/library.build" "files u.sml end"
-          val () = put s "v@1/u.sml" "structure Keep = struct val x = 1 end"
-          val () = put s "u3.sml" "val () = print (Int.toString Keep.x ^ \"\\n\")"
+          val () = put s "v@1/u.sml" "structure Keep = struct val x = ref 1 end"
+          val () = put s "u3.sml" "val () = print (Int.toString (!Keep.x) ^ \"\\n\")"
           val () = put s "r.build" "\"v@1/u.sml\" u3.sml"
           val () = buildFile s "r.build" "v@1/u.sml u3.sml"
-          val () = put s "v@1/u.sml" "structure Keep = struct val x = 1 val y = 2 end"
+          val () = put s "v@1/u.sml" "structure Keep = struct val x = ref 1 val y = 2 end"
           val () = buildFile s "r.build" "v@1/u.sml"
         in
           check s "a library's name holds an @" (String.isSubstring "across v_1:u.sml changed" (#errors (!(#result s))))

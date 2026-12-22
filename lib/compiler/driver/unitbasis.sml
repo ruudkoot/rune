@@ -693,8 +693,8 @@ struct
      P.option P.nat (w, effectsOf stamp);
      if !anchorValues then
        (P.option P.nat (w, Option.mapPartial effectsOf (StampTable.find (!Expand.globalAliases, stamp)));
-        workerFact (w, stamp); constantFact (w, stamp);
-        P.option (fn (_, h) => (workerFact (w, h); constantFact (w, h))) (w, StampTable.find (!Expand.globalAliases, stamp));
+        List.app (fn s => (workerFact (w, s); constantFact (w, s)))
+                 [stamp, getOpt (StampTable.find (!Expand.globalAliases, stamp), stamp)];
         P.option P.string (w, Option.mapPartial inlineHash (Expand.inlinedValue stamp)))
      else ())
 
