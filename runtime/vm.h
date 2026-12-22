@@ -324,6 +324,7 @@ typedef struct GcState {
     Obj **queue;
     size_t nqueue, queue_cap;
     uint64_t minors, fulls, promoted, large_objects, large_bytes;
+    size_t promoted_last;   /* the bytes the last minor collection promoted (heap.c, full_cheaper) */
     size_t old_boxes;    /* of box_bytes_live, the old space's (the nursery's die with it) */
     /* The stack's summary (runtime/gc/copy.c, gc_stack_roots): which slots
        the collections' walks of the stack found roots, a bit a slot, below
@@ -747,10 +748,13 @@ static inline void vm_blackhole(VM *vm, Obj *o) {
 void heap_init(VM *vm, size_t size);   /* a heap of that size (runtime/gc/) */
 void heap_nursery(VM *vm, size_t bytes);   /* --nursery: a nursery of bytes before the heap (0: none) */
 /* The nursery's first size and its least where --nursery is not given
-   (main.c, native/native.c): 4 MiB, E3's, which ran nofib's programs in
-   0.88 of the cycles of 1 MiB and the bootstrap in 0.90 (the
-   ir-and-optimization roadmap's M10, D40 B); the low-pause collector's
-   1 MiB, its minor collections' pauses in proportion to it */
+   (main.c, native/native.c): 4 MiB (the ir-and-optimization roadmap's
+   M10, D40 B), in a heap with room for it (copy.c, grown_to) and with
+   full collections where they are the cheaper (heap.c, full_cheaper):
+   at tier 2, MLton's benchmarks ran in 0.969 of the instructions of
+   1 MiB and nofib's in 0.869, the compiler compiling itself in 1.012;
+   the low-pause collector's 1 MiB, its minor collections' pauses in
+   proportion to it */
 #define NURSERY_DEFAULT ((size_t)4 << 20)
 #define NURSERY_LOW_PAUSE ((size_t)1 << 20)
 /* (a length below LEN_ESCAPE, value.h: a longer object is a request's, vm_try_alloc) */
