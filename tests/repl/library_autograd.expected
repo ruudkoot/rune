@@ -1,5 +1,5 @@
 - = = - marked: :reload! comes back here
-- loaded lib/collections, lib/random, lib/unicode, lib/pretty, lib/binary, lib/rational, lib/io, lib/tensor, lib/math, lib/autograd
+- loaded lib/collections, lib/random, lib/unicode, lib/pretty, lib/binary, lib/rational, lib/io, lib/tensor, lib/math/float, lib/autograd
 - already loaded autograd
 - val d = dual(primal=2, tangent=1) : Dual.t
 - val it = dual(primal=0.909297, tangent=~0.416147) : Dual.t
@@ -31,6 +31,6 @@
 - val it = () : unit
 - back to the mark
 - stdIn:1:1: error: unbound variable or constructor: Dual.make
-- loaded lib/collections, lib/random, lib/unicode, lib/pretty, lib/binary, lib/rational, lib/io, lib/tensor, lib/math, lib/autograd
+- loaded lib/collections, lib/random, lib/unicode, lib/pretty, lib/binary, lib/rational, lib/io, lib/tensor, lib/math/float, lib/autograd
 - val it = 6.0 : real
 - 

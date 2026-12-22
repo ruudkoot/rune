@@ -1,5 +1,5 @@
 - = = - marked: :reload! comes back here
-- loaded lib/binary, lib/collections, lib/unicode, lib/random, lib/pretty, lib/io, lib/rational, lib/tensor, lib/math, lib/autograd, lib/nn
+- loaded lib/binary, lib/collections, lib/unicode, lib/random, lib/pretty, lib/io, lib/rational, lib/tensor, lib/math/float, lib/autograd, lib/nn
 - already loaded nn
 - = = val pt = bias : float64 [2] (2)
          weight : float64 [2, 3] (6)
@@ -93,7 +93,7 @@ val loss = tensor(1.1319, shape=[], dtype=float64) : real Tensor.t
   : {docString : string, domain : string, graph : {docString : string, initializer : {dataLocation : Onnx.data_location, dataType : Onnx.data_type, dims : IntInf.int list, docString : string, doubleData : real list, externalData : (string * string) list, floatData : real list, int32Data : int list, int64Data : IntInf.int list, name : string, rawData : Word8Vector.vector option, stringData : Word8Vector.vector list, uint64Data : IntInf.int list} list, input : {docString : string, name : string, typeProto : {denotation : string, kind : Onnx.type_kind} option} list, name : string, node : {attribute : {docString : string, name : string, value : Onnx.attr_value} list, docString : string, domain : string, input : string list, name : string, opType : string, output : string list} list, output : {docString : string, name : string, typeProto : {denotation : string, kind : Onnx.type_kind} option} list, valueInfo : {docString : string, name : string, typeProto : {denotation : string, kind : Onnx.type_kind} option} list} option, irVersion : IntInf.int, metadataProps : (string * string) list, modelVersion : IntInf.int, opsetImport : {domain : string, version : IntInf.int} list, producerName : string, producerVersion : string}
 - val it = () : unit
 - stdIn:1:1: error: unbound variable or constructor: NnProtoWire.decode
-- loaded lib/source, lib/json, lib/encoding, lib/digest, lib/checksum, lib/calendar, lib/compress, lib/archive, lib/crypto, lib/zip, lib/color, lib/icc, lib/image, lib/audio, lib/regex, lib/idna, lib/net/addr, lib/uri, lib/sqlite, lib/csv, lib/relation, lib/realinf, lib/tensor/io, lib/nn/llm
+- loaded lib/source, lib/json, lib/encoding, lib/digest, lib/checksum, lib/calendar, lib/compress, lib/archive, lib/crypto, lib/zip, lib/color, lib/icc, lib/image, lib/audio, lib/regex, lib/idna, lib/net/addr, lib/uri, lib/sqlite, lib/csv, lib/relation, lib/math/algebra, lib/math/realinf, lib/tensor/io, lib/nn/llm
 - already loaded nn/llm
 - val it = "llama" : string
 - val it = SOME ? : LlmConfig.arch option
@@ -102,6 +102,6 @@ val loss = tensor(1.1319, shape=[], dtype=float64) : real Tensor.t
 - stdIn:1:1: error: unbound variable or constructor: ParamTree.empty
 - stdIn:1:1: error: unbound variable or constructor: Onnx.emptyModel
 - stdIn:1:1: error: unbound variable or constructor: LlmConfig.Llama
-- loaded lib/binary, lib/collections, lib/unicode, lib/random, lib/pretty, lib/io, lib/rational, lib/tensor, lib/math, lib/autograd, lib/nn
+- loaded lib/binary, lib/collections, lib/unicode, lib/random, lib/pretty, lib/io, lib/rational, lib/tensor, lib/math/float, lib/autograd, lib/nn
 - val it = nn_context(mode=Eval, amp=none, scale=none) : NnContext.t
 - 
