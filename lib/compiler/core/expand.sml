@@ -1169,9 +1169,13 @@ struct
       (* which test equality, those that do through a copy too *)
       val polymorphic = Mono.polymorphic (Vector.fromList p)
       val equality = Mono.testEquality polymorphic
-      val p = mapAtoms (fn a => case a of
-                                  Global (g, ts) => (case StampTable.find (!copiedFrom, g) of SOME h => Global (h, ts) | NONE => a)
-                                | _ => a) p
+      (* a function kept, with the originals in place of the copies it names *)
+      fun declare (g, f) =
+        case mapAtoms (fn a => case a of
+                                 Global (g, ts) => (case StampTable.find (!copiedFrom, g) of SOME h => Global (h, ts) | NONE => a)
+                               | _ => a) [Funs [f]] of
+          [Funs [f]] => StampTable.insert (!declaredValues, g, f)
+        | _ => bug "a function kept became another definition"
       (* whether the last rule above keeps f *)
       fun specialisable (f : fundef) : bool =
         isSome (StampTable.find (polymorphic, #name f))
@@ -1195,12 +1199,13 @@ struct
                    | NONE => NONE)
       val kept : unit StampTable.table = StampTable.table 16
       val order : int list ref = ref []
-      (* the unit's globals a function's body names *)
+      (* the unit's globals a function's body names, but for copies *)
       fun callees (f : fundef) : int list =
         let
           val found : int list ref = ref []
           fun atom (Global (g, _)) =
-                if isSome (StampTable.find (own, g)) andalso g <> #name f andalso not (List.exists (fn g' => g' = g) (!found))
+                if isSome (StampTable.find (own, g)) andalso g <> #name f andalso not (isCopy g)
+                   andalso not (List.exists (fn g' => g' = g) (!found))
                 then found := g :: !found else ()
             | atom _ = ()
           val _ = mapAtoms (fn a => (atom a; a)) [Funs [f]]
@@ -1239,13 +1244,13 @@ struct
           case group (m, f) of
             SOME members =>
               List.app (fn (g, h) => if isSome (StampTable.find (kept, g)) then ()
-                                     else (StampTable.insert (kept, g, ()); StampTable.insert (!declaredValues, g, h);
+                                     else (StampTable.insert (kept, g, ()); declare (g, h);
                                            order := g :: !order)) members
           | NONE => ()
       fun keepSpecialisable (f : fundef) =
         if isSome (StampTable.find (kept, #name f)) then ()
         else
-          (StampTable.insert (kept, #name f, ()); StampTable.insert (!declaredValues, #name f, f); order := #name f :: !order;
+          (StampTable.insert (kept, #name f, ()); declare (#name f, f); order := #name f :: !order;
            List.app (fn g => case StampTable.find (defs, g) of
                                SOME h => if specialisable h orelse Mid.weightOfExp (#body h) <= calleeSize then keepSpecialisable h
                                          else typedOutside g

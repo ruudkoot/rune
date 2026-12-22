@@ -20,11 +20,16 @@ structure Shake =
 struct
   open Mid
 
-  (* The globals an expression uses, added to acc, and whether it may do
-     more than make its value. *)
+  (* Whether a unit after this one may name a global, which is a root then *)
+  fun later (g : var) : bool =
+    not (!Pass.whole) andalso (case !Pass.laterNames of SOME named => named g | NONE => true)
+
+  (* The globals an expression uses but for those that are roots themselves
+     (later), added to acc, and whether it may do more than make its
+     value. *)
   fun scan (e : exp, acc : unit IntMap.map, effect : bool) : unit IntMap.map * bool =
     let
-      fun atom (a, acc) = case a of Global (g, _) => IntMap.insert (acc, g, ()) | _ => acc
+      fun atom (a, acc) = case a of Global (g, _) => if later g then acc else IntMap.insert (acc, g, ()) | _ => acc
       fun atoms (xs, acc) = List.foldl atom acc xs
       fun rhs (r, (acc, eff)) =
         case r of
@@ -118,12 +123,11 @@ struct
   fun program (p : program) : program =
     let
       val p = if !Pass.whole then aliases p else p
-      (* whether a unit after this one may name g *)
-      val later : var -> bool =
-        if !Pass.whole then (fn _ => false) else case !Pass.laterNames of SOME f => f | NONE => (fn _ => true)
-      (* what each global's definition uses *)
+      (* what each global's definition uses, where nothing else makes it a
+         root *)
       val defs : unit IntMap.map IntMap.map ref = ref IntMap.empty
       fun define (g, used) = defs := IntMap.insert (!defs, g, used)
+      fun uses (used, roots) = IntMap.foldli (fn (k, (), acc) => k :: acc) roots used
       (* the roots, as a list with repeats: a union of sets for each
          definition would be quadratic in them *)
       val roots =
@@ -132,11 +136,12 @@ struct
              case d of
                Val (g, _, e) =>
                  let val (used, eff) = scan (e, IntMap.empty, false)
-                 in define (g, used); if eff orelse later g then g :: IntMap.foldli (fn (k, (), acc) => k :: acc) roots used else roots end
+                 in if eff orelse later g then uses (used, roots) else (define (g, used); roots) end
              | Funs fs =>
-                 (List.app (fn f => define (#name f, #1 (scan (#body f, IntMap.empty, false)))) fs;
-                  List.foldl (fn (f, roots) => if later (#name f) then #name f :: roots else roots) roots fs)
-             | Do (_, e) => IntMap.foldli (fn (k, (), acc) => k :: acc) roots (#1 (scan (e, IntMap.empty, true))))
+                 List.foldl (fn (f, roots) =>
+                               let val (used, _) = scan (#body f, IntMap.empty, false)
+                               in if later (#name f) then uses (used, roots) else (define (#name f, used); roots) end) roots fs
+             | Do (_, e) => uses (#1 (scan (e, IntMap.empty, true)), roots))
           [] p
       (* everything the roots reach *)
       val live : unit StampTable.table = StampTable.table 4096
@@ -147,7 +152,7 @@ struct
               let val used = case IntMap.find (!defs, g) of SOME u => IntMap.keys u | NONE => []
               in StampTable.insert (live, g, ()); reach (used @ rest) end
       val () = reach roots
-      fun keep g = isSome (StampTable.find (live, g))
+      fun keep g = later g orelse isSome (StampTable.find (live, g))
       fun def d =
         case d of
           Val (g, _, e) => if keep g orelse #2 (scan (e, IntMap.empty, false)) then SOME d else NONE
