@@ -16,6 +16,7 @@ exports (
   signature TOKENIZER,      structure Tokenizer,
   signature SENTENCE_PIECE, structure SentencePiece,
   signature TIKTOKEN,       structure Tiktoken,
+  signature LANG_DETECT,    structure LangDetect,
   signature NLP_SIMILARITY, structure NlpSimilarity,
   signature HUNSPELL,       structure Hunspell,
   signature SPELLCHECK,     structure Spellcheck,
@@ -34,6 +35,8 @@ annotate "demand" in
   tokenizer_sig.sml      tokenizer.sml
   sentence_piece_sig.sml sentence_piece.sml
   tiktoken_sig.sml       tiktoken.sml
+  nlp_lang_data.sml
+  lang_detect_sig.sml    lang_detect.sml
   nlp_similarity_sig.sml nlp_similarity.sml
   hunspell_sig.sml       hunspell.sml
   spellcheck_sig.sml     spellcheck.sml
