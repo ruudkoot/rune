@@ -717,7 +717,7 @@ struct
         let
           val w = Pickle.writer ()
           fun n x = Pickle.nat (w, x)
-          val () = MidCodec.write (w, {stamp = n, tycon = n, tvar = n, file = fn _ => (), position = fn _ => ()}) f
+          val () = MidCodec.write (w, {stamp = n, tycon = n, tvar = n, file = fn _ => (), offset = fn n => Pickle.nat (w, n), position = fn _ => ()}) f
           val r = Pickle.reader (Pickle.contents w)
           fun rn () = Pickle.rnat r
         in MidCodec.read (r, {stamp = rn, tycon = rn, tvar = rn, file = fn () => "", local' = fn i => 1000 + i}) end
@@ -900,7 +900,7 @@ struct
         let
           val w = Pickle.writer ()
           fun n x = Pickle.nat (w, x)
-          val () = MidCodec.write (w, {stamp = n, tycon = n, tvar = n, file = fn _ => (), position = fn _ => ()}) f
+          val () = MidCodec.write (w, {stamp = n, tycon = n, tvar = n, file = fn _ => (), offset = fn n => Pickle.nat (w, n), position = fn _ => ()}) f
           val r = Pickle.reader (Pickle.contents w)
           fun rn () = Pickle.rnat r
         in MidCodec.read (r, {stamp = rn, tycon = rn, tvar = rn, file = fn () => "", local' = fn i => 1000 + i}) end
@@ -1254,7 +1254,7 @@ struct
         let
           val w = Pickle.writer ()
           fun n x = Pickle.nat (w, x)
-          val () = MidCodec.write (w, {stamp = n, tycon = n, tvar = n, file = fn _ => (), position = fn _ => ()}) f
+          val () = MidCodec.write (w, {stamp = n, tycon = n, tvar = n, file = fn _ => (), offset = fn n => Pickle.nat (w, n), position = fn _ => ()}) f
           val r = Pickle.reader (Pickle.contents w)
           fun rn () = Pickle.rnat r
         in MidCodec.read (r, {stamp = rn, tycon = rn, tvar = rn, file = fn () => "", local' = fn i => 1000 + i}) end

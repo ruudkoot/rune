@@ -15,19 +15,22 @@ struct
   open Mid
 
   (* position: told of every span written, which the file and the offsets of
-     the bytes do not place on a line without the source *)
+     the bytes do not place on a line without the source; offset: writes
+     each offset of one, or, for a hash, nothing *)
   type namer = {stamp : int -> unit, tycon : int -> unit, tvar : int -> unit, file : string -> unit,
-                position : Source.span -> unit}
+                offset : int -> unit, position : Source.span -> unit}
   type unnamer = {stamp : unit -> int, tycon : unit -> int, tvar : unit -> int, file : unit -> string, local' : int -> int}
 
   exception Bad of string
 
   (* What the codecs write with: the bytes, a hook for each kind of name --
      a name the function binds or names (stamp), its own name where it is
-     a global (global), a type name, a type variable, a source file -- one
+     a global (global), a type name, a type variable, a source file -- and
+     for each offset of a span, one
      told of each span, and the types written, by Ty.id, with how many *)
   type wctx = {w : P.writer, stamp : int -> unit, global : int -> unit, tycon : int -> unit, tvar : int -> unit,
-               file : string -> unit, position : Source.span -> unit, written : int StampTable.table, nwritten : int ref}
+               file : string -> unit, offset : int -> unit, position : Source.span -> unit, written : int StampTable.table,
+               nwritten : int ref}
   (* and read with: the types read, in the order written *)
   type rctx = {r : P.reader, stamp : unit -> int, global : unit -> int, tycon : unit -> int, tvar : unit -> int,
                file : unit -> string, read' : Ty.ty StampTable.table, nread : int ref}
@@ -74,8 +77,8 @@ struct
       {file = file', start = start', stop = stop'} =>
         (#position c v;
          #file c file';
-         P.nat (#w c, start');
-         P.nat (#w c, stop'))
+         #offset c start';
+         #offset c stop')
 
   and frame (c : wctx, v : Mid.frame) : unit =
     case v of
@@ -380,11 +383,16 @@ struct
          bindsExp (t, body'))
   (* ---- end of codecs of Mid ---- *)
 
+  (* a type, its names by the caller's hooks *)
+  fun writeType (w : P.writer, {stamp, tycon, tvar, file, offset, position} : namer) (t : Ty.ty) : unit =
+    ty ({w = w, stamp = stamp, global = stamp, tycon = tycon, tvar = tvar, file = file, offset = offset, position = position,
+         written = StampTable.table 16, nwritten = ref 0}, t)
+
   (* the names f binds *)
   fun binders (f : fundef) : unit StampTable.table =
     let val t : unit StampTable.table = StampTable.table 256 in bindsTopfun (t, f); t end
 
-  fun write (w : P.writer, {stamp = global, tycon, tvar, file, position} : namer) (f : fundef) : unit =
+  fun write (w : P.writer, {stamp = global, tycon, tvar, file, offset, position} : namer) (f : fundef) : unit =
     let
       val own = binders f
       val locals : int StampTable.table = StampTable.table 256
@@ -396,7 +404,7 @@ struct
                        SOME i => i
                      | NONE => let val i = !nlocals in StampTable.insert (locals, x, i); nlocals := i + 1; i end))
         else (P.byte (w, 1); global x)
-      val c : wctx = {w = w, stamp = stamp, global = global, tycon = tycon, tvar = tvar, file = file, position = position,
+      val c : wctx = {w = w, stamp = stamp, global = global, tycon = tycon, tvar = tvar, file = file, offset = offset, position = position,
                       written = StampTable.table 256, nwritten = ref 0}
     in
       (* the function's name is the caller's (a global), its parameters its

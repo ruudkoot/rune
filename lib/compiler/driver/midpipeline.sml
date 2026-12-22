@@ -66,6 +66,23 @@ struct
   fun wholeOnly (name : string, run : Mid.program -> Mid.program) : midPass =
     {name = name, from = 1, gate = fn () => !Pass.whole, run = run}
 
+  (* What a level gives a whole program alone, by the names --passes and
+     the levels go by (loopify by its setting's, --loopify), each with the
+     level it runs from: what a program built in units (--units) goes
+     without, whose code is another program's than the level's (docs/units.md,
+     What a build in units goes without; ir-and-optimization M9). Each
+     asks whether anything else names a function of the top level -- called
+     once, a loop called from one place, one whose calls all take its results
+     in globals or its tuple taken apart --, which a unit cannot know of a
+     unit after it. A program made of its units' Mid (--units --whole) is a
+     whole one. shake is not among them: in a unit it takes what the unit
+     made for itself (Pass.laterNames). *)
+  val wholePasses : (string * int) list = [("loopify", 1), ("once", 2), ("reworkers", 2), ("results", 2)]
+  (* whether one of that name may run on what is being compiled *)
+  fun here (name : string) : bool = !Pass.whole orelse not (List.exists (fn (n, _) => n = name) wholePasses)
+  fun droppedInUnits (level : int) : string list =
+    List.mapPartial (fn (n, from) => if level >= from then SOME n else NONE) wholePasses
+
   (* What a stage from Mid on does inside it, by the names --passes and the
      levels go by, with the level each runs from: no stages of their own
      (docs/ir.md, The pipeline). The levels are the owner's of 2026-12-20
@@ -90,7 +107,7 @@ struct
      ("lower", "gvn", 1)]
   fun partEnabled (name : string) : bool =
     case List.find (fn (_, n, _) => n = name) parts of
-      SOME (_, _, from) => Pass.enabled (name, from)
+      SOME (_, _, from) => Pass.enabled (name, from) andalso here name
     | NONE => Error.bug ("no part " ^ name)
   (* what Simplify and Lower are told to do besides: the parts the levels
      and --passes enable, and the settings of the optional optimisations
@@ -99,18 +116,19 @@ struct
   fun simplifyOptions () : Simplify.options =
     {inline = partEnabled "inline", specialise = partEnabled "specialise", equality = partEnabled "equality",
      once = partEnabled "once", fspec = partEnabled "fspec", noreturn = partEnabled "noreturn", cse = partEnabled "cse",
-     loopify = #loopify (!MidOptions.current), limits = MidOptions.limits (!Pass.level)}
+     loopify = if here "loopify" then #loopify (!MidOptions.current) else MidOptions.Off, limits = MidOptions.limits (!Pass.level)}
   fun monoOptions () : Mono.options = {budget = #copyBudget (MidOptions.limits (!Pass.level))}
   (* results' values go through the VM's return area on the register
      target (Results.areaOn; mid-proposals M6); a setting of MidOptions for
      Lower would come in here *)
   fun lowerOptions () : {results : bool, area : bool} =
-    {results = partEnabled "results" andalso !Pass.whole, area = !CompilerSettings.target = "registers"}
+    {results = partEnabled "results", area = !CompilerSettings.target = "registers"}
 
   (* The passes on Mid that any front end may run, in order, each where it
      is enabled (Pass.enabled, --passes). A client makes its own list with
      the functions below; nothing else names a pass. Shake runs again for
-     what the inliner left of the functions it put in place. *)
+     what the inliner left of the functions it put in place, and there in a
+     unit too, for those no unit after it can name (Pass.laterNames). *)
   val standardPasses : midPass list =
     (* from -O0: what nothing reaches costs Lower and the target more than
        finding it (ir-and-optimization, E4: tests/perf's programs compiled
@@ -139,7 +157,7 @@ struct
      (* Workers again, on what Simplify's specialisation made, with the
         tuples loops carry flattened too (ir-and-optimization M8, D16 B:
         flat), from -O2, for whole programs *)
-     {name = "reworkers", from = 2, run = fn m => Workers.again (targetInfo ()) m, gate = fn () => !Pass.whole},
+     {name = "reworkers", from = 2, run = fn m => Workers.again (targetInfo ()) m, gate = fn () => here "reworkers"},
      (* a global whose value the inliner and Lift made a function of the
         top level is that function where it is used: its calls known, for
         resimplify (M3, D2 A). From -O2: at -O1, where nothing simplifies
@@ -164,7 +182,7 @@ struct
      (* D15 C: calls of n arguments, which every engine tests the arity of (Uncurry) *)
      {name = "uncurry", from = 1, run = Uncurry.program, gate = fn () => true},
      {name = "shake", from = 1, run = Shake.program,
-      gate = fn () => !Pass.whole andalso Pass.enabled ("simplify", 1) andalso partEnabled "inline"}]
+      gate = fn () => (!Pass.whole orelse isSome (!Pass.laterNames)) andalso Pass.enabled ("simplify", 1) andalso partEnabled "inline"}]
   fun passNames (ps : midPass list) : string list = List.map #name ps
   (* every pass of that name gone; the others keep their order *)
   fun removePass (name : string) (ps : midPass list) : midPass list = List.filter (fn p => #name p <> name) ps
@@ -198,6 +216,8 @@ struct
       (* no summary of a program before this one's (Effects): Simplify
          makes them of this one *)
       val () = Effects.clear ()
+      (* nor what the units after an earlier unit may name of it *)
+      val () = Pass.laterNames := NONE
       val mid =
         if !Pass.whole
         then Pass.stage {name = "midcanon", showIn = SOME MidText.show, show = MidText.show,

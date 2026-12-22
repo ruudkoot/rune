@@ -314,6 +314,14 @@ size        varint    the bytes of the static layer
                 number), or another unit's (its place in imports) ...
 ```
 
+Version 30 (ir-and-optimization M9) is version 29's bytes with more in them:
+the functions copied into the units that name them are those a library marks,
+those that only apply a primitive, and the small polymorphic ones that take a
+function or test equality (*A unit's basis* of [units.md](units.md), *The
+export basis*), and a body names an earlier unit's function where it has a
+copy of it. Version 29 (its M4) writes, beside a function's being known by
+name, what a call of it does.
+
 Version 23 (the build-system roadmap's M4) writes a reference's stamps that
 an earlier reference of the unit has as a byte 2 and that one's place among
 the references whose stamps were written, in the order written: MLton's
@@ -350,7 +358,8 @@ written, and no reader needs it, so the header holds the hash.
 
 Version 17 (the build-system roadmap's M4) keeps of a body a later unit
 copies its Mid, a marked functor's parameter's open datatypes and one hash,
-the one the usages `inl` and `inlv` compare: what the copies take of the
+the one the usages `inl` and `inlv` compared (since version 30 a value's
+fingerprint in place of `inlv`): what the copies take of the
 globals the body names, and its lines, went only into that hash, and no
 reader kept them. So a basis written again from what loading it left is the
 same bytes (`UnitBasis.exportAgain`), which every unit compiled at lint level

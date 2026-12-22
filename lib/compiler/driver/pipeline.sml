@@ -104,9 +104,16 @@ struct
      build in units, of the unit's own functors and those marked to be
      inlined), then the passes of any front end (MidPipeline). A client of
      the compiler changes this list before it compiles. *)
+  (* the most nodes of a function whose Mid a unit's basis keeps for the
+     units after it to specialise, Simplify's of a function it copies for
+     the functions it is given; and of one that goes with it because it calls
+     it, Simplify's of a function it puts where it is called *)
+  fun expandOptions () : Expand.options =
+    let val {specialiseSize, inlineSize, ...} = MidOptions.limits (!Pass.level)
+    in {bodySize = specialiseSize, calleeSize = inlineSize} end
   val midPasses : midPass list ref =
     ref (pass ("expand", fn m => (Expand.knownFunction := (fn g => IntMap.member (!Lower.knownBefore, g));
-                                  Expand.program m))
+                                  Expand.program (expandOptions ()) m))
          :: standardPasses)
   val () = CompilerState.cellRoot ("Pipeline.midPasses", midPasses)
   fun passNames () : string list = MidPipeline.passNames (!midPasses)
@@ -158,10 +165,8 @@ struct
       Lower.knownBefore := IntMap.foldli (fn (s, _, m) => IntMap.insert (m, s, ())) (!Lower.knownBefore)
                                          (!Lower.globalFids);
       (* and what a call of each does, where Simplify worked it out *)
-      Effects.imported := IntMap.foldli (fn (s, _, m) => case StampTable.find (!Effects.table, s) of
-                                                           SOME e => IntMap.insert (m, s, e)
-                                                         | NONE => m)
-                                        (!Effects.imported) (!Lower.globalFids);
+      IntMap.appi (fn (s, _) => Option.app (fn e => StampTable.insert (!Effects.imported, s, e)) (StampTable.find (!Effects.table, s)))
+                  (!Lower.globalFids);
       u
     end
 

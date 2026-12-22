@@ -178,7 +178,10 @@ struct
     \                    optimisation levels): -O0 the fastest compile; -O1 the\n\
     \                    passes cheap for their gain; -O2 within 4 times -O1's\n\
     \                    compile time and 2 times its code; -O3 within 16 and 4\n\
-    \                    times; -O4 past -O3's budget, or experimental\n\
+    \                    times; -O4 past -O3's budget, or experimental\n" ^
+    "                    With --units -O1 goes without " ^ String.concatWith ", " (MidPipeline.droppedInUnits 1) ^ ", and -O2 and up\n" ^
+    "                    without " ^ String.concatWith ", " (List.filter (fn n => not (List.exists (fn m => m = n) (MidPipeline.droppedInUnits 1)))
+                                                                         (MidPipeline.droppedInUnits 2)) ^ " too (docs/units.md)\n\
     \  --passes=P,...    run these optional passes, whatever the level\n" ^
     MidOptions.help 20 ^
     "\

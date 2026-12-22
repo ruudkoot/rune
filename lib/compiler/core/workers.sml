@@ -537,10 +537,12 @@ struct
                               | (Funs fs, true) => Funs (List.concat (List.map split fs))
                               | (Do (gs, e), true) => Do (gs, exp e)) touched
           (* a wrapper nothing names now, every call being the worker's, goes;
-             in a unit, a unit after it may name it (Pass.whole) *)
+             in a unit, one that no unit after it may name (Pass.laterNames) *)
           fun times (t, x) = case StampTable.find (t, x) of SOME n => n | NONE => 0
+          val later : var -> bool =
+            if !Pass.whole then (fn _ => false) else case !Pass.laterNames of SOME f => f | NONE => (fn _ => true)
           fun wanted (f : fundef) =
-            not (!Pass.whole) orelse not (IntMap.member (workers, #name f))
+            later (#name f) orelse not (IntMap.member (workers, #name f))
             orelse times (refs, #name f) > times (redirected, #name f)
         in
           List.mapPartial (fn Funs fs => (case List.filter wanted fs of [] => NONE | fs' => SOME (Funs fs'))

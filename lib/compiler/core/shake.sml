@@ -8,7 +8,14 @@
    global set. From those, every global they use is reached, and every one
    the definitions of those use. A function of a group that nothing
    reaches goes alone. Before that, a global that is another's alias is
-   the other wherever it is used (aliases). *)
+   the other wherever it is used (aliases).
+
+   In a unit, what a unit after it may name is a root too, where Expand has
+   said which globals those are (Pass.laterNames): what goes is the copies
+   of earlier units' functions (Expand.withInlined) that Simplify has put
+   where they were called, or specialised, and the functions that passes
+   made and no longer use. Its aliases stay: Expand has followed those of
+   its own, and a unit after it names them. *)
 structure Shake =
 struct
   open Mid
@@ -110,7 +117,10 @@ struct
 
   fun program (p : program) : program =
     let
-      val p = aliases p
+      val p = if !Pass.whole then aliases p else p
+      (* whether a unit after this one may name g *)
+      val later : var -> bool =
+        if !Pass.whole then (fn _ => false) else case !Pass.laterNames of SOME f => f | NONE => (fn _ => true)
       (* what each global's definition uses *)
       val defs : unit IntMap.map IntMap.map ref = ref IntMap.empty
       fun define (g, used) = defs := IntMap.insert (!defs, g, used)
@@ -122,9 +132,10 @@ struct
              case d of
                Val (g, _, e) =>
                  let val (used, eff) = scan (e, IntMap.empty, false)
-                 in define (g, used); if eff then g :: IntMap.foldli (fn (k, (), acc) => k :: acc) roots used else roots end
+                 in define (g, used); if eff orelse later g then g :: IntMap.foldli (fn (k, (), acc) => k :: acc) roots used else roots end
              | Funs fs =>
-                 (List.app (fn f => define (#name f, #1 (scan (#body f, IntMap.empty, false)))) fs; roots)
+                 (List.app (fn f => define (#name f, #1 (scan (#body f, IntMap.empty, false)))) fs;
+                  List.foldl (fn (f, roots) => if later (#name f) then #name f :: roots else roots) roots fs)
              | Do (_, e) => IntMap.foldli (fn (k, (), acc) => k :: acc) roots (#1 (scan (e, IntMap.empty, true))))
           [] p
       (* everything the roots reach *)
