@@ -48,11 +48,29 @@ struct
         val required=List.filter (not o present) ["TZ","RUNEVM_INTINF","RUNEVM_JIT"]
         val wslenv=String.concatWith ":" (required @ List.filter (fn field => field<>"") existing)
     in setEnv ("TZ","NST3:30NDT,M3.2.0,M11.1.0") (setEnv ("WSLENV",wslenv) (unsetEnv ["FORCE_COLOR","CLICOLOR_FORCE"] values)) end
+  (* WSL's own failure to reach the Windows program it was to start: under
+     load its wait for the program's connection ends (accept4, ETIMEDOUT),
+     and it says so on the standard error in the program's place and ends
+     with 1. No program of Rune's writes that line, so such a run, and no
+     other, is made again, three times at most; each is a line of
+     windows/wsl-retries of the run. *)
+  fun unreached (status,stdout,stderr)=
+    status=1 andalso stdout="" andalso String.isPrefix "<3>WSL (" stderr andalso String.isSubstring "UtilAcceptVsock" stderr
+  fun reached name (stdout,stderr) start =
+    let fun go n=
+          let val status=start ()
+          in if n<3 andalso unreached (status,read stdout,read stderr) then
+               (let val log=TextIO.openAppend (run ^ "/windows/wsl-retries")
+                in TextIO.output (log,name ^ ": " ^ LangChecks.firstLine (read stderr) ^ "\n");TextIO.closeOut log end;
+                OS.Process.sleep (Time.fromSeconds (IntInf.fromInt (5*n)));go (n+1))
+             else status end
+    in go 1 end
   fun execute name working input args =
     let val dir=logs name
         val ()=mkdirs dir
-        val status=Children.exec {addressSpace=NONE,cpuTime=NONE,fileSize=SOME (64*1024*1024),core=SOME 0} environment
-           {cmd=args,dir=SOME working,stdin=input,stdout=dir ^ "/stdout",stderr=dir ^ "/stderr",timeout=900}
+        val status=reached name (dir ^ "/stdout",dir ^ "/stderr") (fn () =>
+          Children.exec {addressSpace=NONE,cpuTime=NONE,fileSize=SOME (64*1024*1024),core=SOME 0} environment
+           {cmd=args,dir=SOME working,stdin=input,stdout=dir ^ "/stdout",stderr=dir ^ "/stderr",timeout=900})
     in (status,dir) end
   fun compile id name () =
     let val f=valOf (List.find (fn f : family => #compilerID f=id) (families ()))
@@ -77,10 +95,11 @@ struct
         val ()=if not (exists (base ^ ".restore")) orelse not (exists image) then () else
           let val restored=dir ^ "/restore"
               val ()=mkdirs restored
-              val status=Children.exec {addressSpace=NONE,cpuTime=NONE,fileSize=SOME (64*1024*1024),core=SOME 0} environment
+              val status=reached (name ^ ", restored") (dir ^ "/restored",dir ^ "/restored.err") (fn () =>
+                Children.exec {addressSpace=NONE,cpuTime=NONE,fileSize=SOME (64*1024*1024),core=SOME 0} environment
                   {cmd=vm :: #options f @ words (base ^ ".restorevmargs") @ ["--restore","tests/out/" ^ name ^ ".img"]
                        @ (if exists (base ^ ".restoreargs") then "--" :: words (base ^ ".restoreargs") else []),
-                   dir=SOME directory,stdin="",stdout=dir ^ "/restored",stderr=dir ^ "/restored.err",timeout=900}
+                   dir=SOME directory,stdin="",stdout=dir ^ "/restored",stderr=dir ^ "/restored.err",timeout=900})
               val ()=write (dir ^ "/restored.code",Int.toString status ^ "\n")
           in mkdirs (dir ^ "/tests/out");MatrixLoad.copy (image,dir ^ "/tests/out/" ^ name ^ ".img") end
     in wanted (LangChecks.runJudge (false,"tests/lang/" ^ name)) status (dir ^ "/stdout") (dir ^ "/stderr") end
