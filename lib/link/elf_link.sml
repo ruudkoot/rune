@@ -467,7 +467,7 @@ struct
         | _ => Slot
 
       val gotSlots = dyn ()                                      (* what each slot holds *)
-      val gotOfDef : int StringTable.table = StringTable.new 64  (* a definition's slot, or an undefined symbol's *)
+      val gotOfDef : int StringTable.table = StringTable.new 64  (* a definition's slot, the table's own, or that of what is nowhere *)
       val nimports = Vector.length imports
       val gotOfImport = Array.array (nimports, ~1)
       val pltOfImport = Array.array (nimports, ~1)
@@ -477,7 +477,7 @@ struct
       fun dynSym k =
         (if Array.sub (dynOfImport, k) >= 0 then () else Array.update (dynOfImport, k, dynPush (dynSyms, k) + 1);
          Array.sub (dynOfImport, k))
-      fun defKey t = case t of TDef (o', j') => Int.toString o' ^ ":" ^ Int.toString j' | _ => ""
+      fun defKey t = case t of TDef (o', j') => Int.toString o' ^ ":" ^ Int.toString j' | TGot => "table" | _ => "none"
       fun got t =
         case t of
           TImport k =>

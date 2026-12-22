@@ -204,6 +204,21 @@ struct
       Expect.that ("the libraries in order", E.neededLibs p = ["libm.so.6", "libc.so.6"])
     end
 
+  (* a weak symbol that is nowhere is 0, whatever else has a slot, and the loader has nothing to do with it *)
+  fun testWeak () =
+    let
+      val o1 = object ([sec (".text", exec, 16, bytes [0x48, 0x8B, 0x05, 0, 0, 0, 0, 0x48, 0x8B, 0x05, 0, 0, 0, 0])],
+                       [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0),
+                        sym ("absent", E.StbWeak, E.SttNotype, E.Undefined, 0), undefined "_GLOBAL_OFFSET_TABLE_"],
+                       [(0, [rel (3, R_REX_GOTPCRELX, 2, ~4), rel (10, R_REX_GOTPCRELX, 1, ~4)])])
+      val (_, p, st) = linked [("main.o", o1)]
+      val got = section (".got", p)
+    in
+      Expect.that ("two slots, neither relaxed", #gotSlots st = 2 andalso #relaxed st = 0);
+      Expect.that ("the table's address and 0", le64 (#data got, 0) = #addr got andalso le64 (#data got, 8) = I 0);
+      Expect.that ("the first the loader's to complete", relocations p = [(#addr got, 8, 0, #addr got)])
+    end
+
   fun testBuildId () =
     let
       fun id inputs = E.buildId (E.parse BinfmtLimits.strict
@@ -269,7 +284,7 @@ struct
   val tests =
     Test.describe "link/link"
       [Test.it "link" testLink, Test.it "hardening" testHardening, Test.it "features" testFeatures,
-       Test.it "relax" testRelax, Test.it "imports" testImports, Test.it "build-id" testBuildId,
+       Test.it "relax" testRelax, Test.it "imports" testImports, Test.it "weak" testWeak, Test.it "build-id" testBuildId,
        Test.it "refused" testRefused, Test.it "table" testTable, Test.it "archive" testArchive]
 end
 
