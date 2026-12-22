@@ -16,7 +16,8 @@ exports (
   signature TOKENIZER,      structure Tokenizer,
   signature NLP_SIMILARITY, structure NlpSimilarity,
   signature HUNSPELL,       structure Hunspell,
-  signature SPELLCHECK,     structure Spellcheck
+  signature SPELLCHECK,     structure Spellcheck,
+  signature NLP_TAG,        structure NlpTag
 )
 annotate "demand" in
   nlp_error_sig.sml      nlp_error.sml
@@ -32,4 +33,5 @@ annotate "demand" in
   nlp_similarity_sig.sml nlp_similarity.sml
   hunspell_sig.sml       hunspell.sml
   spellcheck_sig.sml     spellcheck.sml
+  nlp_tag_sig.sml        nlp_tag.sml
 end
