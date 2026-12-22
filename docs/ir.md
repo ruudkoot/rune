@@ -2475,7 +2475,9 @@ makes it says:
   ir-and-optimization M2, `tests/ir/shapes-dead-way.mid`); a captured
   value, or one of the top level, which `Lower` reads again at each use,
   is one value whichever of its reads is tested, as the `=` of one with
-  another value, inlined, has it (`tests/ir/read-again.mid`); a datatype
+  another value, inlined, has it (`tests/ir/read-again.mid`), and what a
+  test says of it is kept by a read whose datatype is known, since one
+  that is an argument has no type (`tests/ir/read-untyped.mid`); a datatype
   whose layout a functor's argument gives is left out.
 
 What it knows of the tags a value may have is a set -- of tags below 30,

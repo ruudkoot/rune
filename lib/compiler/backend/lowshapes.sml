@@ -307,8 +307,10 @@ struct
 
       (* each function's shapes, by variable: its type's, else what makes it,
          which agrees with its type *)
-      (* and what made each of its variables, and of those that read a
-         captured value or a global again, the first that did *)
+      (* and what made each of its variables, and of those that read one
+         captured value or one global, the one that stands for all: the first
+         of a datatype whose tags are known, since Lower gives a read that is
+         an argument no type, and else the first *)
       val shapesOf : (shape vector * operation option array * var IntMap.map) StampTable.table = StampTable.table 256
       fun info (f : func) : shape vector * operation option array * var IntMap.map =
         case StampTable.find (shapesOf, #id f) of
@@ -319,13 +321,16 @@ struct
               val n = Int.max (#nvars f, 1)
               val a = Array.tabulate (n, fn x => case tyOf x of SOME t => ofTy t | NONE => Unknown)
               val makes = Array.array (n, NONE)
-              val again = ref IntMap.empty
-              val captured = ref IntMap.empty
-              val globals = ref IntMap.empty
-              fun reading (seen, i, x) =
-                case IntMap.find (!seen, i) of
-                  SOME y => again := IntMap.insert (!again, x, y)
-                | NONE => seen := IntMap.insert (!seen, i, x)
+              val captured : var list IntMap.map ref = ref IntMap.empty
+              val globals : var list IntMap.map ref = ref IntMap.empty
+              fun reading (seen, i, x) = seen := IntMap.insert (!seen, i, x :: getOpt (IntMap.find (!seen, i), []))
+              fun standing ([_], m) = m
+                | standing (xs, m) =
+                    let
+                      val xs = List.rev xs
+                      fun tagsKnown x = case Array.sub (a, x) of Data st => isSome (universe st) | _ => false
+                      val y = getOpt (List.find tagsKnown xs, hd xs)
+                    in List.foldl (fn (x, m) => if x = y then m else IntMap.insert (m, x, y)) m xs end
               val () =
                 List.app (fn ({label, instrs, ...} : block) =>
                             List.app (fn Def (x, oper) =>
@@ -342,7 +347,7 @@ struct
                                              end
                                        | _ => ()) instrs)
                          (#blocks f)
-              val s = (Array.vector a, makes, !again)
+              val s = (Array.vector a, makes, IntMap.foldl standing (IntMap.foldl standing IntMap.empty (!captured)) (!globals))
             in StampTable.insert (shapesOf, #id f, s); s end
       fun shapes f = #1 (info f)
       fun shapeIn (s : shape vector, x : var) = if x >= 0 andalso x < Vector.length s then Vector.sub (s, x) else Unknown
@@ -411,8 +416,8 @@ struct
           val makesA = #2 (info f)
           fun makesOf x = if x >= 0 andalso x < Array.length makesA then Array.sub (makesA, x) else NONE
           (* the variable that stands for x's value in what is known of tags *)
-          val again = #3 (info f)
-          fun firstOf x = case IntMap.find (again, x) of SOME y => y | NONE => x
+          val standsFor = #3 (info f)
+          fun readOf x = case IntMap.find (standsFor, x) of SOME y => y | NONE => x
           (* here and what are made where a breach is said, as are all the
              words of where it is and of what *)
           fun agreeing (here, x, wanted, what) =
@@ -476,8 +481,8 @@ struct
                       case (makesOf (t), makesOf (k)) of
                         (SOME (ConTag y), SOME (Const (Literal.CInt n))) =>
                           if IntInf.>= (n, IntInf.fromInt 0) andalso IntInf.< (n, IntInf.fromInt 65536)
-                          then SOME (OfTag (firstOf y, IntInf.toInt n)) else NONE
-                      | (SOME (ConTag y), SOME (ConTag z)) => SOME (Same (firstOf y, firstOf z))
+                          then SOME (OfTag (readOf y, IntInf.toInt n)) else NONE
+                      | (SOME (ConTag y), SOME (ConTag z)) => SOME (Same (readOf y, readOf z))
                       | _ => NONE
                   in case parts (a, b) of SOME r => SOME r | NONE => parts (b, a) end
                 else NONE
@@ -492,7 +497,7 @@ struct
             | NONE =>
                 let
                   val a = Array.array (Int.max (#nvars f, 1), ~1)
-                  fun read i x = let val x = firstOf x in if x >= 0 andalso x < Array.length a then Array.update (a, x, i) else () end
+                  fun read i x = let val x = readOf x in if x >= 0 andalso x < Array.length a then Array.update (a, x, i) else () end
                 in
                   Vector.appi (fn (i, {instrs, transfer, ...} : block) =>
                                  (List.app (fn Def (_, oper) => List.app (read i) (uses oper) | _ => ()) instrs;
@@ -566,7 +571,7 @@ struct
                 (case tagsOf st of
                    NONE => ()
                  | SOME _ =>
-                     case known (facts, firstOf x) of
+                     case known (facts, readOf x) of
                        SOME ts =>
                          (case count ts of
                             0 => ()          (* no value has a tag here: a way no value takes *)
@@ -684,7 +689,7 @@ struct
                 | NONE => facts
               val live = Array.sub (reached, i)
               val () = List.app (instr (here, live, facts)) instrs
-              fun argTags xs = SOME (List.map (fn x => known (facts, firstOf x)) xs)
+              fun argTags xs = SOME (List.map (fn x => known (facts, readOf x)) xs)
               fun goto (l, xs, facts') = case blockOf l of SOME j => arrive (i, j, facts', argTags xs) | NONE => ()
               fun edge (l, facts') = case blockOf l of SOME j => arrive (i, j, facts', NONE) | NONE => ()
               (* a way out of a test of y's tag on which y has none left is a
@@ -716,14 +721,14 @@ struct
                    | NONE => (edge (a, facts); edge (b, facts)))
               | IfTag (y, t, a, b) =>
                   (subject (here, fn () => "an IfTag", y, isData);
-                   let val y = firstOf y
+                   let val y = readOf y
                    in
                      tested (a, y, narrow (facts, y, fn ts => just (ts, t)));
                      tested (b, y, narrow (facts, y, fn ts => but (ts, t)))
                    end)
               | Switch (y, cases, d) =>
                   (subject (here, fn () => "a Switch", y, isData);
-                   let val y = firstOf y
+                   let val y = readOf y
                    in
                      List.app (fn (t, l) => tested (l, y, narrow (facts, y, fn ts => just (ts, t)))) cases;
                      tested (d, y, narrow (facts, y, fn ts => without (ts, ofList (List.map #1 cases))))
