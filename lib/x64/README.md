@@ -20,5 +20,4 @@ it in AT&T syntax. Each form matches GNU as 2.42 byte for byte
 `X64Buffer` collects instructions, data and alignments with labels and, at
 `finish`, lays them out: jumps to labels as short as reaches (GNU as's
 relaxation order), NOP or zero fills, label references patched, and the
-remaining fixups returned by offset for an object writer or linker. `lib/gas`
-assembles text through it.
+remaining fixups returned by offset for an object writer or linker.

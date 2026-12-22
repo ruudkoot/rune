@@ -363,7 +363,7 @@ all: vm boot runedoc runeffi basis-cache
 # file: every compile derives it from the library's build file and its
 # sources, and keeps it in its store (LibraryIndex; docs/build.md).
 # the libraries of docs/plans/repl.md (The libraries)
-REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt binfmt/obj x64 aarch64 native link gas color geom2d geom3d math css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot graphviz finance logic rational realinf bdd simplex fd graph dot dot/viz graphio graphio/viz sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html
+REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt binfmt/obj x64 aarch64 native link color geom2d geom3d math css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot graphviz finance logic rational realinf bdd simplex fd graph dot dot/viz graphio graphio/viz sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html
 DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval dot/viz graphio/viz binfmt/obj
 DOC_LIBS := $(filter-out $(DOCS_DEDICATED_LIBS),$(REPL_LIBS)) compiler
 ARTIFACT_LIBS := viz plot graphviz
@@ -2244,7 +2244,6 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter x64,$(1)),--library-docs binary ../binary) \
            $(if $(filter native,$(1)),--library-docs binary ../binary --library-docs x64 ../x64 --library-docs aarch64 ../aarch64) \
            $(if $(filter link,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs aarch64 ../aarch64 --library-docs binfmt ../binfmt) \
-           $(if $(filter gas,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs x64 ../x64 --library-docs binfmt ../binfmt) \
            $(if $(filter exif,$(1)),--library-docs binary ../binary --library-docs collections ../collections) \
            $(if $(filter xml,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs uri ../uri --library-docs entities ../entities --library-docs pretty ../pretty --library-docs source ../source --library-docs io ../io --library-docs css ../css) \
            $(if $(filter xlink,$(1)),--library-docs uri ../uri --library-docs xml ../xml) \
@@ -2437,7 +2436,6 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page aarch64 \
 	--library-page native \
 	--library-page link \
-	--library-page gas \
 	--library-page language/c \
 	--library-page language/cpp \
 	--library-page language/haskell \

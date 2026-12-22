@@ -596,8 +596,6 @@ lib/native/*	native
 tests/lib/native/*	native
 lib/link/*	link
 tests/lib/link/*	link
-lib/gas/*	gas
-tests/lib/gas/*	gas
 lib/toml/*	toml
 tests/lib/toml/*	toml
 examples/toml/*	toml
