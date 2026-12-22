@@ -290,6 +290,80 @@ struct
         andalso H.generate dg ("love", "walking") = ["loving"])
     end
 
+  fun testHunspellCompoundAffixAndBreakRegressions () =
+    let
+      (* Regression 1: inner affixes in compounds require COMPOUNDPERMITFLAG *)
+      val affNoPermit = String.concat [
+        "SET UTF-8\n",
+        "COMPOUNDFLAG C\n",
+        "COMPOUNDMIN 2\n",
+        "PFX P Y 1\nPFX P 0 un .\n",
+        "SFX S Y 1\nSFX S 0 s .\n"
+      ]
+      val dicNoPermit = "2\ncat/CPS\ndog/CPS\n"
+      val dNoPermit = H.loadStrings {limits = L.strict, aff = affNoPermit, dic = dicNoPermit}
+
+      val affPermit = String.concat [
+        "SET UTF-8\n",
+        "COMPOUNDFLAG C\n",
+        "COMPOUNDPERMITFLAG Q\n",
+        "COMPOUNDFORBIDFLAG F\n",
+        "COMPOUNDMIN 2\n",
+        "PFX P Y 1\nPFX P 0 un/Q .\n",
+        "PFX R Y 1\nPFX R 0 re/F .\n",
+        "SFX S Y 1\nSFX S 0 s/Q .\n",
+        "SFX Z Y 1\nSFX Z 0 ed .\n"
+      ]
+      val dicPermit = "2\ncat/CPRS\ndog/CPRS\n"
+      val dPermit = H.loadStrings {limits = L.strict, aff = affPermit, dic = dicPermit}
+
+      (* Regression 2: BREAK must not drop empty segments on repeated break tokens *)
+      val affBreak = "SET UTF-8\nBREAK 2\nBREAK -\nBREAK --\n"
+      val dicBreak = "2\ncat\ndog\n"
+      val dBreak = H.loadStrings {limits = L.strict, aff = affBreak, dic = dicBreak}
+
+      val affBreakAnchored = "SET UTF-8\nBREAK 3\nBREAK -\nBREAK ^-\nBREAK -$\n"
+      val dBreakAnchored = H.loadStrings {limits = L.strict, aff = affBreakAnchored, dic = dicBreak}
+    in
+      check ("compound inner affixes forbidden without COMPOUNDPERMITFLAG",
+        H.check dNoPermit "catdog"
+        andalso H.check dNoPermit "catdogs"
+        andalso H.check dNoPermit "uncatdog"
+        andalso H.check dNoPermit "uncatdogs"
+        andalso not (H.check dNoPermit "catsdog")
+        andalso not (H.check dNoPermit "catsdogs")
+        andalso not (H.check dNoPermit "catundog")
+        andalso not (H.check dNoPermit "uncatundog"));
+      check ("compound inner affixes permitted with COMPOUNDPERMITFLAG and blocked by COMPOUNDFORBIDFLAG",
+        H.check dPermit "catsdog"
+        andalso H.check dPermit "catsdogs"
+        andalso H.check dPermit "catundog"
+        andalso not (H.check dPermit "recatdog")
+        andalso not (H.check (H.loadStrings {
+          limits = L.strict,
+          aff = "SET UTF-8\nCOMPOUNDFLAG C\nCOMPOUNDPERMITFLAG Q\nCOMPOUNDMIN 2\nSFX Z Y 1\nSFX Z 0 ed .\n",
+          dic = "2\ncat/CZ\ndog/CZ\n"
+        }) "cateddog"));
+      check ("BREAK without anchors rejects repeated/leading/trailing breaks",
+        H.check dBreak "cat-dog"
+        andalso H.check dBreak "cat--dog"
+        andalso not (H.check dBreak "cat---dog")
+        andalso not (H.check dBreak "cat----dog")
+        andalso not (H.check dBreak "-cat")
+        andalso not (H.check dBreak "--cat")
+        andalso not (H.check dBreak "cat-")
+        andalso not (H.check dBreak "-")
+        andalso not (H.check dBreak "--"));
+      check ("BREAK with ^- and -$ anchors allows leading/trailing and repeated breaks",
+        H.check dBreakAnchored "cat-dog"
+        andalso H.check dBreakAnchored "cat--dog"
+        andalso H.check dBreakAnchored "cat---dog"
+        andalso H.check dBreakAnchored "-cat"
+        andalso H.check dBreakAnchored "--cat"
+        andalso H.check dBreakAnchored "cat-"
+        andalso H.check dBreakAnchored "-cat-dog-")
+    end
+
   fun testHunspellCharsetsGzipAndBombs () =
     let
       val tmpDir = "/tmp/rune_m9_hunspell_test"
@@ -441,6 +515,7 @@ struct
        Test.it "hunspell-flags" testHunspellFlagModes,
        Test.it "hunspell-features" testHunspellFeatures,
        Test.it "hunspell-compounds" testHunspellCompoundsAndMorph,
+       Test.it "hunspell-compound-affix-and-break" testHunspellCompoundAffixAndBreakRegressions,
        Test.it "hunspell-charsets-gzip-bombs" testHunspellCharsetsGzipAndBombs,
        Test.it "hunspell-en-US" testHunspellLiveEnUs,
        Test.it "spellcheck" testSpellcheck]

@@ -564,26 +564,26 @@ struct
       (byId, byStr)
     end
 
+  fun validateTruncation (NONE : truncation_options option) : unit = ()
+    | validateTruncation (SOME tr) =
+        if #maxLength tr < 0 orelse #stride tr < 0 then
+          NlpError.fail (NlpError.Format, "truncation maxLength and stride must be non-negative")
+        else ()
+
+  fun validatePadding (NONE : padding_options option) : unit = ()
+    | validatePadding (SOME pad) =
+        (case #length pad of
+           SOME L => if L < 0 then NlpError.fail (NlpError.Format, "padding length must be non-negative") else ()
+         | NONE => ();
+         case #padToMultipleOf pad of
+           SOME m => if m <= 0 then NlpError.fail (NlpError.Format, "padToMultipleOf must be positive") else ()
+         | NONE => ())
+
   fun fromParts (limits : NlpLimits.t) parts : t =
     let
       val () = NlpLimits.validate limits
-      val () =
-        case #truncation parts of
-          SOME tr =>
-            if #maxLength tr < 0 orelse #stride tr < 0 then
-              NlpError.fail (NlpError.Format, "truncation maxLength and stride must be non-negative")
-            else ()
-        | NONE => ()
-      val () =
-        case #padding parts of
-          SOME pad =>
-            (case #length pad of
-               SOME L => if L < 0 then NlpError.fail (NlpError.Format, "padding length must be non-negative") else ()
-             | NONE => ();
-             case #padToMultipleOf pad of
-               SOME m => if m <= 0 then NlpError.fail (NlpError.Format, "padToMultipleOf must be positive") else ()
-             | NONE => ())
-        | NONE => ()
+      val () = validateTruncation (#truncation parts)
+      val () = validatePadding (#padding parts)
       val (addedById, addedByStr) = validateAddedTokens limits (#addedTokens parts)
       val cNorm = Option.map (compileNormalizer limits 0) (#normalizer parts)
       val cPre = Option.map (compilePreTokenizer 0) (#preTokenizer parts)
@@ -675,13 +675,7 @@ struct
 
   fun withTruncation (tok : t, trunc : truncation_options option) : t =
     let
-      val () =
-        case trunc of
-          SOME tr =>
-            if #maxLength tr < 0 orelse #stride tr < 0 then
-              NlpError.fail (NlpError.Format, "truncation maxLength and stride must be non-negative")
-            else ()
-        | NONE => ()
+      val () = validateTruncation trunc
     in
       {
         limits = #limits tok,
@@ -706,16 +700,7 @@ struct
 
   fun withPadding (tok : t, pad : padding_options option) : t =
     let
-      val () =
-        case pad of
-          SOME p =>
-            (case #length p of
-               SOME L => if L < 0 then NlpError.fail (NlpError.Format, "padding length must be non-negative") else ()
-             | NONE => ();
-             case #padToMultipleOf p of
-               SOME m => if m <= 0 then NlpError.fail (NlpError.Format, "padToMultipleOf must be positive") else ()
-             | NONE => ())
-        | NONE => ()
+      val () = validatePadding pad
     in
       {
         limits = #limits tok,
@@ -2349,19 +2334,21 @@ struct
 
   fun encodeCommon (tok : t, opts : encode_options) (s1 : string, s2Opt : string option) (applyPadNow : bool) : encoding =
     let
+      val truncOpt = case #truncation opts of SOME x => SOME x | NONE => #truncation tok
+      val padOpt = case #padding opts of SOME x => SOME x | NONE => #padding tok
+      val () = validateTruncation truncOpt
+      val () = validatePadding padOpt
       val itemsA = encodeSingleRaw tok 0 s1
       val pairOpt =
         case s2Opt of
           NONE => NONE
         | SOME s2 => SOME (s2, encodeSingleRaw tok 1 s2)
       val postItems = applyPostProcessor tok (#rawPostProcessor tok) (#addSpecialTokens opts) (s1, itemsA) pairOpt
-      val truncOpt = case #truncation opts of SOME x => SOME x | NONE => #truncation tok
       val (mainItems, ovfItemsList) = applyTruncation (#limits tok) truncOpt postItems
       val () = NlpLimits.checkCap ("tokens", #maxTokens (#limits tok), List.length mainItems)
       val ovfs = List.map (fn ois =>
         itemsToEncoding (ois, List.tabulate (List.length ois, fn _ => 1), [])) ovfItemsList
       val rawEnc = itemsToEncoding (mainItems, List.tabulate (List.length mainItems, fn _ => 1), ovfs)
-      val padOpt = case #padding opts of SOME x => SOME x | NONE => #padding tok
     in
       if not applyPadNow then rawEnc
       else
@@ -2381,8 +2368,11 @@ struct
 
   fun encodeBatchWith (tok, opts) (inputs : (string * string option) list) : encoding list =
     let
-      val encs = List.map (fn inp => encodeCommon (tok, opts) inp false) inputs
+      val truncOpt = case #truncation opts of SOME x => SOME x | NONE => #truncation tok
       val padOpt = case #padding opts of SOME x => SOME x | NONE => #padding tok
+      val () = validateTruncation truncOpt
+      val () = validatePadding padOpt
+      val encs = List.map (fn inp => encodeCommon (tok, opts) inp false) inputs
     in
       case padOpt of
         NONE => encs

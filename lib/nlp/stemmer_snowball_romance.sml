@@ -172,7 +172,6 @@ struct
       ("or", 1, NONE), ("ora", 1, NONE), ("ores", 1, NONE), ("ors", 1, NONE),
       ("os", 1, NONE), ("osa", 1, NONE), ("osament", 1, NONE), ("oses", 1, NONE), ("osos", 1, NONE),
       ("ssions", 1, NONE), ("ssi\195\179", 1, NONE),
-      ("t", 1, NONE), ("ts", 1, NONE),
       ("uda", 1, NONE), ("udes", 1, NONE), ("ura", 1, NONE), ("ures", 1, NONE),
       ("ut", 1, NONE), ("uts", 1, NONE),
       ("a", 1, NONE), ("o", 1, NONE), ("u", 1, NONE),
@@ -1405,18 +1404,15 @@ struct
         (* un_accent *)
         val _ = E.toEnd e
         val _ = ignore (E.doCmdB (e, fn e =>
-          let
-            fun skipCons 0 = true
-              | skipCons n = E.outGroupingB (e, v) andalso skipCons (n - 1)
-          in
-            ignore (E.repeatCmd (e, fn e => E.outGroupingB (e, v)));
-            if E.atLimitB e then false
-            else
-              (E.setKet (e, E.getC e);
-               if E.eqSB (e, "\195\169") orelse E.eqSB (e, "\195\168") then
-                 (E.setBra (e, E.getC e); E.sliceFrom (e, "e"); true)
-               else false)
-          end))
+          if E.outGroupingB (e, v) then
+            (ignore (E.repeatCmd (e, fn e => E.outGroupingB (e, v)));
+             if E.atLimitB e then false
+             else
+               (E.setKet (e, E.getC e);
+                if E.eqSB (e, "\195\169") orelse E.eqSB (e, "\195\168") then
+                  (E.setBra (e, E.getC e); E.sliceFrom (e, "e"); true)
+                else false))
+          else false))
       in
         E.setC (e, 0);
         ignore (E.repeatCmd (e, fn e =>

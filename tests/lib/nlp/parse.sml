@@ -314,6 +314,48 @@ struct
       val ckyEps = P.parseCky L.defaults gNonCnf sentEpsTest
       val earEps = P.parseEarley L.defaults gNonCnf sentEpsTest
 
+      (* Challenger regression: epsilon + unary rules on RHS of nullable binary/ternary rules *)
+      val gEpsUnary = P.pcfgFromRules {
+        start = "S",
+        rules = [
+          {lhs = "S", rhs = ["A", "B"], prob = 1.0},
+          {lhs = "A", rhs = [], prob = 0.4},
+          {lhs = "A", rhs = ["XA"], prob = 0.6},
+          {lhs = "B", rhs = [], prob = 0.5},
+          {lhs = "B", rhs = ["XB"], prob = 0.5}
+        ]
+      }
+      val sEpsU1 = Vector.fromList [("XA", "a")]
+      val sEpsU2 = Vector.fromList [("XB", "b")]
+      val sEpsU3 = Vector.fromList [("XA", "a"), ("XB", "b")]
+      val sEpsU0 = Vector.fromList []
+
+      val gEpsChain = P.pcfgFromRules {
+        start = "TOP",
+        rules = [
+          {lhs = "TOP", rhs = ["S", "D"], prob = 1.0},
+          {lhs = "S", rhs = ["A", "B", "C"], prob = 1.0},
+          {lhs = "A", rhs = [], prob = 0.5},
+          {lhs = "B", rhs = ["U"], prob = 0.8},
+          {lhs = "U", rhs = ["XB"], prob = 0.5},
+          {lhs = "C", rhs = [], prob = 0.25},
+          {lhs = "D", rhs = [], prob = 0.5}
+        ]
+      }
+      val gEpsSand = P.pcfgFromRules {
+        start = "S",
+        rules = [
+          {lhs = "S", rhs = ["E1", "X", "E2", "Y", "E3"], prob = 1.0},
+          {lhs = "E1", rhs = [], prob = 0.5},
+          {lhs = "E2", rhs = [], prob = 0.5},
+          {lhs = "E3", rhs = [], prob = 0.5}
+        ]
+      }
+      fun ckyEarleyAgree (g, sent) =
+        case (P.parseCky L.defaults g sent, P.parseEarley L.defaults g sent) of
+          (SOME (ct, cp), SOME (et, ep)) => ct = et andalso approxEq (cp, ep) andalso cp > 0.0
+        | _ => false
+
       val sentBad = Vector.fromList [("DT", "the"), ("DT", "a")]
       val tinyChartLim : L.t = {
         maxInputBytes = #maxInputBytes L.strict,
@@ -354,6 +396,28 @@ struct
         case (ckyEps, earEps) of
           (SOME (ct, cp), SOME (et, ep)) => ct = et andalso approxEq (cp, ep)
         | _ => false);
+      check ("CKY and Earley agree on epsilon + unary-rule PCFG (Challenger repro)",
+        ckyEarleyAgree (gEpsUnary, sEpsU1)
+        andalso ckyEarleyAgree (gEpsUnary, sEpsU2)
+        andalso ckyEarleyAgree (gEpsUnary, sEpsU3)
+        andalso ckyEarleyAgree (gEpsUnary, sEpsU0)
+        andalso (case P.parseCky L.defaults gEpsUnary sEpsU1 of
+                   SOME (_, p) => approxEq (p, 0.3)
+                 | NONE => false));
+      check ("CKY and Earley agree on chained unary + multi-nullable ternary grammar",
+        ckyEarleyAgree (gEpsChain, Vector.fromList [("XB", "b")])
+        andalso (case P.parseCky L.defaults gEpsChain (Vector.fromList [("XB", "b")]) of
+                   SOME (t, p) =>
+                     approxEq (p, 0.8 * 0.5 * 0.5 * 0.25 * 0.5)
+                     andalso P.treeToSexpr t = "(TOP (S (A) (B (U (XB b))) (C)) (D))"
+                 | NONE => false));
+      check ("CKY and Earley preserve child order with interleaved omitted nullables",
+        ckyEarleyAgree (gEpsSand, Vector.fromList [("X", "x"), ("Y", "y")])
+        andalso (case P.parseCky L.defaults gEpsSand (Vector.fromList [("X", "x"), ("Y", "y")]) of
+                   SOME (t, p) =>
+                     approxEq (p, 0.125)
+                     andalso P.treeToSexpr t = "(S (E1) (X x) (E2) (Y y) (E3))"
+                 | NONE => false));
       check ("ungrammatical sentence returns NONE in CKY and Earley",
         not (Option.isSome (P.parseCky L.defaults gNonCnf sentBad))
         andalso not (Option.isSome (P.parseEarley L.defaults gNonCnf sentBad)));

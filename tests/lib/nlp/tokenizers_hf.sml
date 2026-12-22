@@ -813,7 +813,45 @@ struct
           addSpecialTokens = false,
           truncation = SOME {maxLength = 2, strategy = T.LongestFirst, stride = 2},
           padding = NONE
-        }) "a a a a")
+        }) "a a a a");
+      raises ("encode rejects negative stride in encode_options", isErr E.Format, fn () =>
+        T.encode (smallTok, {
+          addSpecialTokens = false,
+          truncation = SOME {maxLength = 2, strategy = T.LongestFirst, stride = ~1},
+          padding = NONE
+        }) "a a a a");
+      raises ("encodePair rejects negative maxLength in encode_options", isErr E.Format, fn () =>
+        T.encodePair (smallTok, {
+          addSpecialTokens = false,
+          truncation = SOME {maxLength = ~1, strategy = T.LongestFirst, stride = 0},
+          padding = NONE
+        }) ("a", "a"));
+      raises ("encode rejects negative padding length in encode_options", isErr E.Format, fn () =>
+        T.encode (smallTok, {
+          addSpecialTokens = false,
+          truncation = NONE,
+          padding = SOME {
+            direction = T.PadRight,
+            padId = NONE,
+            padTypeId = 0,
+            padToken = NONE,
+            length = SOME ~1,
+            padToMultipleOf = NONE
+          }
+        }) "a");
+      raises ("encodeBatch rejects non-positive padToMultipleOf even on empty batch", isErr E.Format, fn () =>
+        T.encodeBatch (smallTok, {
+          addSpecialTokens = false,
+          truncation = NONE,
+          padding = SOME {
+            direction = T.PadRight,
+            padId = NONE,
+            padTypeId = 0,
+            padToken = NONE,
+            length = NONE,
+            padToMultipleOf = SOME 0
+          }
+        }) [])
     end
 
   val tests =

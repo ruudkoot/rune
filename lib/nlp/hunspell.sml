@@ -1722,10 +1722,7 @@ struct
           end
       val compoundPermitOk =
         if not inCompound then true
-        else if null pfxs andalso null sfxs then
-          not (hasOptFlag (eFlags, #compoundForbidFlag aff))
-        else
-          not (anyRuleFlag (#compoundForbidFlag aff))
+        else not (hasOptFlag (eFlags, #compoundForbidFlag aff))
     in
       (not forbidden) andalso (not keepCaseFail) andalso (not onlyComp)
       andalso circumOk andalso needAffixOk andalso compoundPermitOk
@@ -1884,37 +1881,25 @@ struct
           hasOptFlag (fl, #compoundFlag aff) orelse hasOptFlag (fl, #compoundMiddleFlag aff)
       val permitOk =
         let
-          fun checkAffixPerm [] = true
-            | checkAffixPerm (r :: rs) =
-                (hasOptFlag (#contFlags r, #compoundPermitFlag aff)
-                 orelse (not (hasOptFlag (#contFlags r, #compoundForbidFlag aff))))
-                andalso checkAffixPerm rs
+          fun innerAffixOk [] = true
+            | innerAffixOk rs =
+                case #compoundPermitFlag aff of
+                  NONE => false
+                | SOME pf =>
+                    List.all (fn r =>
+                      hasFlag (#contFlags r, pf)
+                      andalso not (hasOptFlag (#contFlags r, #compoundForbidFlag aff))) rs
+          fun outerPfxOk rs =
+            List.all (fn r => not (hasOptFlag (#contFlags r, #compoundForbidFlag aff))) rs
         in
-          if pos = 0 then
-            (* Prefix is at outer boundary; inner suffix needs permit if compoundPermitFlag set *)
-            (case #sfxs rm of
-               [] => true
-             | ss =>
-                 case #compoundPermitFlag aff of
-                   NONE => not (List.exists (fn r => hasOptFlag (#contFlags r, #compoundForbidFlag aff)) ss)
-                 | SOME pf => List.all (fn r => hasFlag (#contFlags r, pf)) ss)
-            andalso checkAffixPerm (#pfxs rm)
-          else if isLast then
-            (case #pfxs rm of
-               [] => true
-             | ps =>
-                 case #compoundPermitFlag aff of
-                   NONE => not (List.exists (fn r => hasOptFlag (#contFlags r, #compoundForbidFlag aff)) ps)
-                 | SOME pf => List.all (fn r => hasFlag (#contFlags r, pf)) ps)
-            andalso checkAffixPerm (#sfxs rm)
+          if pos = 0 andalso not isLast then
+            outerPfxOk (#pfxs rm) andalso innerAffixOk (#sfxs rm)
+          else if pos > 0 andalso isLast then
+            innerAffixOk (#pfxs rm)
+          else if pos > 0 andalso not isLast then
+            innerAffixOk (#pfxs rm) andalso innerAffixOk (#sfxs rm)
           else
-            (case #compoundPermitFlag aff of
-               NONE =>
-                 not (List.exists (fn r => hasOptFlag (#contFlags r, #compoundForbidFlag aff)) (#pfxs rm))
-                 andalso not (List.exists (fn r => hasOptFlag (#contFlags r, #compoundForbidFlag aff)) (#sfxs rm))
-             | SOME pf =>
-                 List.all (fn r => hasFlag (#contFlags r, pf)) (#pfxs rm)
-                 andalso List.all (fn r => hasFlag (#contFlags r, pf)) (#sfxs rm))
+            outerPfxOk (#pfxs rm)
         end
     in
       required andalso permitOk
@@ -2251,84 +2236,114 @@ struct
         end
     end
 
-  fun splitOnBreaks (aff : aff_config, w : string) : string list option =
-    let
-      val br = #breaks aff
-      val s1 =
-        let
-          fun stripStart s [] = s
-            | stripStart s (p :: ps) =
-                if String.size s > String.size p andalso String.isPrefix p s then
-                  String.extract (s, String.size p, NONE)
-                else stripStart s ps
-        in
-          stripStart w (#startBreaks br)
-        end
-      val s2 =
-        let
-          fun stripEnd s [] = s
-            | stripEnd s (p :: ps) =
-                if String.size s > String.size p andalso String.isSuffix p s then
-                  String.substring (s, 0, String.size s - String.size p)
-                else stripEnd s ps
-        in
-          stripEnd s1 (#endBreaks br)
-        end
-      val mids = #midBreaks br
-    in
-      if null mids then
-        if s2 <> w andalso s2 <> "" then SOME [s2] else NONE
-      else
-        let
-          val len = String.size s2
-          fun matchMid i =
-            let
-              fun go [] = NONE
-                | go (m :: ms) =
-                    let val ml = String.size m
-                    in
-                      if ml > 0 andalso i + ml <= len andalso String.substring (s2, i, ml) = m then
-                        SOME ml
-                      else go ms
-                    end
-            in
-              go mids
-            end
-          fun split (i, start, acc) =
-            if i >= len then
-              let val tailPart = String.substring (s2, start, len - start)
-              in List.rev (if tailPart = "" then acc else tailPart :: acc) end
-            else
-              case matchMid i of
-                SOME ml =>
-                  let val part = String.substring (s2, start, i - start)
-                  in split (i + ml, i + ml, if part = "" then acc else part :: acc) end
-              | NONE => split (i + 1, start, acc)
-          val parts = split (0, 0, [])
-        in
-          if List.length parts >= 2 orelse (s2 <> w andalso not (null parts)) then SOME parts
-          else NONE
-        end
-    end
-
-  fun checkNormalized (d : dict, w : string) : bool =
+  fun checkDirectOrCompound (d : dict, w : string) : bool =
     if w = "" then true
     else if checkSingleWord (d, w, false) then true
     else
       case checkCompoundRule (d, w) of
         SOME _ => true
-      | NONE =>
-          case checkFlagCompound (d, w) of
-            SOME _ => true
-          | NONE =>
-              case splitOnBreaks (#aff d, w) of
-                NONE => false
-              | SOME parts =>
-                  List.length parts <= #maxCompoundDepth (#limits d)
-                  andalso List.all (fn p =>
-                    checkSingleWord (d, p, false)
-                    orelse isSome (checkCompoundRule (d, p))
-                    orelse isSome (checkFlagCompound (d, p))) parts
+      | NONE => isSome (checkFlagCompound (d, w))
+
+  fun splitOnBreaks (d : dict, w : string) : string list option =
+    let
+      val aff = #aff d
+      val br = #breaks aff
+      val starts = #startBreaks br
+      val ends = #endBreaks br
+      val mids = #midBreaks br
+      val maxParts = Int.min (10, #maxCompoundDepth (#limits d))
+      val maxDepth = Int.max (16, maxParts * 2)
+      val failed = StringTable.new 32
+      val steps = ref 0
+      val maxSteps = 512
+
+      fun tryBreaks (cur : string, depth : int) : string list option =
+        if cur = "" orelse depth > maxDepth orelse !steps >= maxSteps then NONE
+        else if StringTable.member (failed, cur) then NONE
+        else if checkDirectOrCompound (d, cur) then SOME [cur]
+        else
+          let
+            val _ = steps := !steps + 1
+            val len = String.size cur
+
+            fun tryStart [] = NONE
+              | tryStart (p :: ps) =
+                  let val plen = String.size p
+                  in
+                    if plen > 0 andalso len > plen andalso String.isPrefix p cur then
+                      case tryBreaks (String.extract (cur, plen, NONE), depth + 1) of
+                        SOME parts => SOME parts
+                      | NONE => tryStart ps
+                    else tryStart ps
+                  end
+
+            fun tryEnd [] = NONE
+              | tryEnd (p :: ps) =
+                  let val plen = String.size p
+                  in
+                    if plen > 0 andalso len > plen andalso String.isSuffix p cur then
+                      case tryBreaks (String.substring (cur, 0, len - plen), depth + 1) of
+                        SOME parts => SOME parts
+                      | NONE => tryEnd ps
+                    else tryEnd ps
+                  end
+
+            fun tryMid [] = NONE
+              | tryMid (m :: ms) =
+                  let
+                    val ml = String.size m
+                    fun scan i =
+                      if ml <= 0 orelse i + ml >= len orelse !steps >= maxSteps then NONE
+                      else if String.substring (cur, i, ml) = m then
+                        let
+                          val left = String.substring (cur, 0, i)
+                          val right = String.extract (cur, i + ml, NONE)
+                        in
+                          case tryBreaks (left, depth + 1) of
+                            NONE => scan (i + 1)
+                          | SOME lParts =>
+                              case tryBreaks (right, depth + 1) of
+                                NONE => scan (i + 1)
+                              | SOME rParts =>
+                                  let val combined = lParts @ rParts
+                                  in
+                                    if List.length combined <= maxParts then SOME combined
+                                    else scan (i + 1)
+                                  end
+                        end
+                      else scan (i + 1)
+                  in
+                    if ml <= 0 orelse len < ml + 2 then tryMid ms
+                    else
+                      case scan 1 of
+                        SOME parts => SOME parts
+                      | NONE => tryMid ms
+                  end
+
+            val res =
+              case tryStart starts of
+                SOME p => SOME p
+              | NONE =>
+                  case tryEnd ends of
+                    SOME p => SOME p
+                  | NONE => tryMid mids
+          in
+            case res of
+              SOME parts =>
+                if List.length parts <= maxParts then SOME parts else NONE
+            | NONE =>
+                (StringTable.insert (failed, cur, ());
+                 NONE)
+          end
+    in
+      if null starts andalso null ends andalso null mids then NONE
+      else tryBreaks (w, 0)
+    end
+
+  fun checkNormalized (d : dict, w : string) : bool =
+    if w = "" then true
+    else if checkDirectOrCompound (d, w) then true
+    else isSome (splitOnBreaks (d, w))
 
   fun normalizeInput (d : dict, rawWord : string) : string =
     stripIgnored (#ignoreChars (#aff d), applyConv (#iconv (#aff d), rawWord))
@@ -2398,16 +2413,14 @@ struct
                       fields = List.map (fn p => ("pa", p)) parts
                     }]
                 | NONE =>
-                    case splitOnBreaks (#aff d, w) of
+                    case splitOnBreaks (d, w) of
                       SOME parts =>
-                        if List.all (fn p => checkSingleWord (d, p, false)) parts then
-                          [{
-                            stem = w,
-                            prefixes = [],
-                            suffixes = [],
-                            fields = List.map (fn p => ("pa", p)) parts
-                          }]
-                        else []
+                        [{
+                          stem = w,
+                          prefixes = [],
+                          suffixes = [],
+                          fields = List.map (fn p => ("pa", p)) parts
+                        }]
                     | NONE => []
         end
     end

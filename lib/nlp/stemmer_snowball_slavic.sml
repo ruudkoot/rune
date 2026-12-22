@@ -452,12 +452,13 @@ struct
       ("ai", 1, NONE), ("ais", 1, NONE), ("am", 1, NONE), ("ame", 1, NONE), ("ams", 1, NONE), ("as", 1, NONE),
       ("au", 1, NONE), ("dami", 1, NONE), ("damos", 1, NONE), ("damas", 1, NONE), ("davau", 1, NONE), ("davo", 1, NONE),
       ("ei", 1, NONE), ("eis", 1, NONE), ("em", 1, NONE), ("eme", 1, NONE), ("ems", 1, NONE), ("es", 1, NONE),
-      ("eti", 1, NONE), ("\196\151ti", 1, NONE), ("\196\151", 1, NONE), ("\196\151s", 1, NONE), ("\196\151je", 1, NONE), ("\196\151ms", 1, NONE),
+      ("eti", 1, NONE), ("\196\151ti", 1, NONE), ("\196\151", 1, NONE), ("\196\151s", 1, NONE),
+      ("\196\151je", 1, NONE), ("\196\151mis", 1, NONE), ("\196\151ms", 1, NONE), ("\196\151se", 1, NONE), ("\196\151m", 1, NONE),
       ("ia", 1, NONE), ("iai", 1, NONE), ("iais", 1, NONE), ("iam", 1, NONE), ("iame", 1, NONE), ("iams", 1, NONE),
       ("ias", 1, NONE), ("iau", 1, NONE), ("iausias", 1, NONE), ("iausia", 1, NONE), ("iausi", 1, NONE),
       ("ie", 1, NONE), ("iem", 1, NONE), ("iems", 1, NONE), ("ies", 1, NONE),
       ("i\197\179", 1, NONE), ("ija", 1, NONE), ("ijai", 1, NONE), ("ijas", 1, NONE), ("ijoms", 1, NONE), ("ijos", 1, NONE),
-      ("im", 1, NONE), ("ime", 1, NONE), ("ims", 1, NONE), ("is", 1, NONE), ("iu", 1, NONE), ("ius", 1, NONE), ("iuose", 1, NONE),
+      ("im", 1, NONE), ("ime", 1, NONE), ("imis", 1, NONE), ("ims", 1, NONE), ("is", 1, NONE), ("iu", 1, NONE), ("ius", 1, NONE), ("iuose", 1, NONE),
       ("k", 1, NONE),
       ("o", 1, NONE), ("oje", 1, NONE), ("omis", 1, NONE), ("oms", 1, NONE), ("os", 1, NONE), ("ose", 1, NONE), ("otis", 1, NONE),
       ("s", 1, NONE), ("si", 1, NONE), ("sime", 1, NONE), ("site", 1, NONE), ("ti", 1, NONE),
@@ -517,7 +518,7 @@ struct
       ("han", 1, NONE), ("hen", 2, NONE), ("hin", 3, NONE), ("hon", 4, NONE),
       ("hun", 5, NONE), ("hyn", 6, NONE), ("h\195\164n", 7, NONE), ("h\195\182n", 8, NONE),
       ("siin", 9, NONE), ("seen", 10, NONE), ("den", 11, NONE), ("tten", 11, NONE),
-      ("n", 12, NONE),
+      ("n", 12, NONE), ("en", 17, NONE),
       ("a", 13, NONE), ("\195\164", 13, NONE),
       ("ta", 16, NONE), ("t\195\164", 16, NONE),
       ("tta", 15, NONE), ("tt\195\164", 15, NONE),
@@ -616,6 +617,11 @@ struct
           | SOME 14 => (E.setLb (e, 0); if E.inGroupingB (e, v) then (E.sliceDel e; E.setBool (e, 0, true); true) else false)
           | SOME 15 => (E.setLb (e, 0); if E.eqSB (e, "e") then (E.sliceDel e; E.setBool (e, 0, true); true) else false)
           | SOME 16 => (E.sliceDel e; E.setBool (e, 0, true); true)
+          | SOME 17 =>
+              if E.eqSB (e, "i") orelse E.eqSB (e, "j") then
+                (E.sliceDel e; E.setBool (e, 0, true); true)
+              else
+                (E.setBra (e, E.getKet e - 1); E.sliceDel e; E.setBool (e, 0, true); true)
           | _ => false))
         (* i_plural / t_plural *)
         val _ = E.toEnd e

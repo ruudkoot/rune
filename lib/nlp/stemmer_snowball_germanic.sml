@@ -177,11 +177,17 @@ struct
          if (E.setBra (e, E.getC e); E.eqS (e, "y")) then
            (E.setKet (e, E.getC e); E.sliceFrom (e, "Y"); E.setBool (e, 0, true); true)
          else false)));
-       E.doCmd (e, fn e => E.repeatCmd (e, fn e =>
-         if E.goTo (e, v) andalso E.inGrouping (e, v) andalso
-            (E.setBra (e, E.getC e); E.eqS (e, "y")) then
-           (E.setKet (e, E.getC e); E.sliceFrom (e, "Y"); E.setBool (e, 0, true); true)
-         else false)))
+       E.doCmd (e, fn e =>
+         let
+           fun loopY i =
+             if i + 1 >= E.getL e then true
+             else if v (E.charAt (e, i)) andalso E.charAt (e, i + 1) = 121 then
+               (E.setBra (e, i + 1); E.setKet (e, i + 2); E.sliceFrom (e, "Y");
+                E.setBool (e, 0, true); loopY (i + 1))
+             else loopY (i + 1)
+         in
+           loopY 0
+         end))
 
     fun markRegions e =
       let
@@ -1184,12 +1190,15 @@ struct
 
     val excTrie = E.compileAmongB [
       ("\215\146\215\144\215\160\215\146\215\162\215\160", 1, NONE), (* gangen -> gey *)
-      ("\215\146\215\178\215\160", 1, NONE) (* geyn -> gey *)
+      ("\215\146\215\178\215\160", 1, NONE), (* geyn -> gey *)
+      ("\215\169\215\152\215\178\215\160", 2, NONE) (* shteyn -> shtey *)
     ]
+
+    val isYidVow = E.inSet [0x5D0, 0x5E2, 0x5D9, 0x5D5, 0x5F0, 0x5F1, 0x5F2]
 
     val sufTrie = E.compileAmongB [
       ("\215\149\215\170", 2, NONE), (* wt -> h *)
-      ("\215\160", 1, NONE), ("\215\162\215\160", 1, NONE),
+      ("\215\160", 1, NONE), ("\215\162\215\160", 7, NONE),
       ("\215\161", 1, NONE), ("\215\162\215\161", 1, NONE),
       ("\215\162\215\168", 3, NONE), ("\215\162", 4, NONE),
       ("\215\152", 1, NONE),
@@ -1249,6 +1258,7 @@ struct
           val didExc =
             case E.amongSliceB (e, excTrie) of
               SOME 1 => (E.sliceFrom (e, "\215\146\215\178"); true)
+            | SOME 2 => (E.sliceFrom (e, "\215\169\215\152\215\178"); true)
             | _ => false
         in
           if not didExc andalso E.getL e > 3 then
@@ -1267,6 +1277,7 @@ struct
                    else false
                | SOME 5 => if E.getC e >= 3 then (E.sliceDel e; true) else false
                | SOME 6 => if E.getC e >= 3 then (E.sliceDel e; true) else false
+               | SOME 7 => if E.getC e >= 2 andalso E.outGroupingB (e, isYidVow) then (E.sliceDel e; true) else false
                | _ => false)))
           else ()
         end;

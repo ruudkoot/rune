@@ -579,6 +579,7 @@ struct
       CkyLeaf of string * string
     | CkyBin of int * int * int
     | CkyUnary of int list * int
+    | CkyUnaryStep of int * (int * tree) list
     | CkyEpsRemoved of cky_bp * (int * tree) list
 
   (* Compute maximum-probability epsilon derivation tree for every nullable symbol. *)
@@ -697,7 +698,7 @@ struct
                             | SOME (epsLp, epsT) =>
                                 let
                                   val skipBranch =
-                                    gen (idx + 1, keptCount, keptRev, (keptCount, epsT) :: omRev, lpAcc + epsLp)
+                                    gen (idx + 1, keptCount, keptRev, (idx, epsT) :: omRev, lpAcc + epsLp)
                                 in
                                   keepBranch @ skipBranch
                                 end
@@ -940,7 +941,6 @@ struct
                 if List.null epsUnaryEdges then ()
                 else
                   let
-                    val changed = ref false
                     fun step () =
                       let
                         val any = ref false
@@ -952,34 +952,31 @@ struct
                               in
                                 if candLp > Array.sub (sc, #lhs u) + 1e~12 then (
                                   setScore (#lhs u, candLp,
-                                    CkyEpsRemoved (CkyUnary ([#lhs u], #rhs u), #omitted u));
-                                  any := true;
-                                  changed := true
+                                    CkyUnaryStep (#rhs u, #omitted u));
+                                  any := true
                                 ) else ()
                               end
                             else ()
                           end) epsUnaryEdges
                         val () =
-                          if !any then
-                            List.app (fn (u : unary_edge) =>
-                              let val rhsLp = Array.sub (sc, #rhs u)
-                              in
-                                if isFiniteNegLp rhsLp then
-                                  let val candLp = rhsLp + #logProb u
-                                  in
-                                    if candLp > Array.sub (sc, #lhs u) + 1e~12 then
-                                      setScore (#lhs u, candLp, CkyUnary ([#lhs u], #rhs u))
-                                    else ()
-                                  end
-                                else ()
-                              end) pureUnaryEdges
-                          else ()
+                          List.app (fn (u : unary_edge) =>
+                            let val rhsLp = Array.sub (sc, #rhs u)
+                            in
+                              if isFiniteNegLp rhsLp then
+                                let val candLp = rhsLp + #logProb u
+                                in
+                                  if candLp > Array.sub (sc, #lhs u) + 1e~12 then (
+                                    setScore (#lhs u, candLp, CkyUnaryStep (#rhs u, []));
+                                    any := true
+                                  ) else ()
+                                end
+                              else ()
+                            end) pureUnaryEdges
                       in
                         if !any then step () else ()
                       end
                   in
-                    step ();
-                    ignore (!changed)
+                    step ()
                   end
               val () = applyEpsUnary ()
 
@@ -1110,6 +1107,11 @@ struct
                     | wrap (s :: rest) = Node (Vector.sub (symNames, s), [wrap rest])
                 in
                   wrap chain
+                end
+            | CkyUnaryStep (rhsSym, omitted) =>
+                let val childTree = buildCell (i, j, rhsSym)
+                in
+                  Node (Vector.sub (symNames, sym), insertOmitted (omitted, [childTree]))
                 end
             | CkyBin (k, lSym, rSym) =>
                 let
