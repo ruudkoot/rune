@@ -1031,7 +1031,8 @@ typedef struct Debugger {
     int check;               /* the debug loop looks at each instruction: armed, or debug mode ended */
     int raise_mode;          /* 0 none, 1 every raise, 2 a raise the REPL's handler takes */
     int pauses;              /* the user's interrupt pauses the program rather than raising */
-    int pending;             /* a pause asked for: stop at the next instruction of the user's */
+    int pending;             /* a pause asked for: at the next instruction of the user's (1, dbg_pause), or
+                                at the next on a line of the user's files (2, rt_debug_mode's 16) */
     int skip_raise;          /* rt_debug_return raising what it stopped for */
     int step;                /* DBG_GO or DBG_STEP_*, and the frame it is of */
     size_t step_fp;

@@ -1017,7 +1017,11 @@ debug loop is a loop of its own.
   library's code goes on as if it had begun there. The user's interrupt
   pauses rather than raises where the mode says so (8): a poll, in any
   loop or in compiled code, leaves for the debug loop, which stops at the
-  instruction. A raise stops in `vm_raise`, before anything unwinds,
+  instruction. Where one waited for the code the REPL runs -- masked while
+  it compiled it -- the REPL takes it and asks for a pause (16), which
+  stops at the first instruction of a line of the user's files that runs
+  from there, and withdraws it at the end of the entry where none did. A
+  raise stops in `vm_raise`, before anything unwinds,
   where the mode says so -- every raise (2), or one the REPL's handler takes
   (4) -- in the debug loop only. A stop is only ever in the user's code: a
   frame above the one the REPL's handler is in (`rt_raise_mark`).

@@ -108,7 +108,7 @@ compiled for it.
 |---|---|---|
 | `debug/setBreakpoints` | `{path, lines: number[]}` | `{breakpoints: [{line, verified}]}`: the file's breakpoints, in place of those it had; `verified` where code begins the line now |
 | `debug/setRaise` | `{mode: "none" \| "uncaught" \| "all"}` | `null`: whether a raise stops the program, and which |
-| `debug/configure` | `{pause?: boolean}` | `null`: with `pause`, the front's `SIGINT` pauses the program rather than interrupting it |
+| `debug/configure` | `{pause?: boolean}` | `null`: with `pause`, the front's `SIGINT` pauses the program rather than interrupting it, and one that comes while the engine compiles a declaration pauses the program at the first line it runs from there (*Interrupts*) |
 | `debug/frames` | `{}` | `[{id, function, file, line, column}]`, innermost first; `column` in UTF-16 units from 1, as a diagnostic's `range` ([diagnostics.md](diagnostics.md), *Columns*) |
 | `debug/variables` | `{frame?}` | `[{name, type, shown, handle, more}]`: the variables of the frame (0 by default) that hold a value, as `eval`'s bindings; `more` where `value/children` opens it |
 | `debug/evaluate` | `{frame?, text}` | an *outcome*: the text evaluated with the frame's variables in scope |
@@ -129,8 +129,15 @@ program is not stopped.
 The engine has no thread: while an `eval` runs, it reads nothing. A front
 interrupts it with `SIGINT` to its process, as Ctrl-C does at the terminal;
 the evaluation ends with the exception `Interrupt`, and the session goes on.
-Idle, an interrupt is dropped. `$/cancelRequest` notifications are read and
-ignored, there being nothing to cancel by the time one is read.
+An interrupt is for the request the engine last said `busy` for: one that
+comes while it compiles waits for the code it compiles, which takes it as
+it begins -- where `debug/configure` says `pause`, as a pause at the first
+line of the request's code that runs from there. Idle -- before that
+`busy`, the request read or not -- an interrupt is dropped, and an engine
+still starting may not catch one yet, which ends it: a front that
+interrupts what a request runs waits for the request's `busy`.
+`$/cancelRequest` notifications are read and ignored, there being nothing
+to cancel by the time one is read.
 
 ## Errors
 
@@ -149,5 +156,6 @@ completion, inspection, the type at a position, a check, a file used, the
 program's output in order with the answers, the program's input, an
 interrupt, the protocol's errors, `Content-Length` framing, and the
 debugger: a breakpoint set before its entry, the stop's frames, variables
-and an expression in a frame, a step, a stop at a raise, and a pause by
-`SIGINT` ended by `abort`.
+and an expression in a frame, a step, a stop at a raise, a pause by
+`SIGINT` ended by `abort`, and an interrupt that waited for a declaration
+of an entry, which pauses the program at that declaration's first line.

@@ -643,7 +643,7 @@ struct
          {name = "rt_debug_hook", arity = 1, ty = "(int -> unit) -> bool", effects = NewWorld :: anything,
           doc = "The REPL's debugger: the function the VM calls where the program stops, with the event (1 a breakpoint, 2 a step, 3 a pause, 4 a raise, 5 a raise the REPL's handler takes), on the frames it stopped in; the frame of <debug> that calls it is made the first time, which grows the program. false where the VM has no debugger."},
          {name = "rt_debug_mode", arity = 1, ty = "int -> int", effects = NewWorld :: anything,
-          doc = "The debugger's mode, set: 1 debug mode (the debug loop, every instruction interpreted), 2 a stop at every raise in the user's code, 4 at a raise the REPL's handler takes, 8 the user's interrupt a pause; the mode it replaces."},
+          doc = "The debugger's mode, set: 1 debug mode (the debug loop, every instruction interpreted), 2 a stop at every raise in the user's code, 4 at a raise the REPL's handler takes, 8 the user's interrupt a pause, 16 with 8 a pause asked for, at the first line of the user's files the program runs (a mode without 16 withdraws one not yet made); the mode it replaces."},
          {name = "rt_debug_user", arity = 1, ty = "unit -> unit", effects = anything,
           doc = "The files the program has now are the library's: a step stops only in the files that come after."},
          {name = "rt_debug_break", arity = 3, ty = "string * int * bool -> int", effects = anything,

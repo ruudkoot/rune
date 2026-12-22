@@ -186,7 +186,9 @@ int dbg_event(VM *vm, uint32_t pc, uint32_t key) {
         if (d->step != DBG_GO) { d->step = DBG_GO; d->step_fp = 0; dbg_update(d); }
         return 0;
     }
-    if (d->pending) return stop(vm, d, DBG_PAUSE, pc, mk_unit());
+    /* a pause asked for: at this instruction (dbg_pause's), or at the first
+       of the user's own lines (rt_debug_mode's, made before the code ran) */
+    if (d->pending == 1 || (d->pending == 2 && user_key(d, key))) return stop(vm, d, DBG_PAUSE, pc, mk_unit());
     /* a step that has left its frame stops in the user's code it returned
        to; one that returned into the library's goes on from there, as if
        it had begun where it is now (a debugger's way with code it has no
