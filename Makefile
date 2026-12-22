@@ -1591,6 +1591,34 @@ bin/runevm32.exe: $(WIN_NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(GMP_CROSS_TOOL) build
 	  --objects build/runevm-x86.o \
 	  --sources $(WIN_NEW_SRCS) --headers $(VM_HDRS) $(NEW_HDRS) Makefile
 
+# What a native executable for Windows is linked with (rune
+# --native=x86_64-windows -o PROG; ir-and-optimization M20), in
+# build/x86_64-windows: librunevm.a, bin/runevm.exe as an archive, with its
+# main that of a program linked in (RUNE_EMBEDDED) and in it the start file
+# and the members of mingw-w64's libraries that it needs; and native-link.txt,
+# what it imports of Windows' DLLs (scripts/native-link-windows.sh), so that
+# the compiler links an executable with lib/link from the two alone, on Linux
+# as on Windows. GMP and libffi as bin/runevm.exe has them.
+WIN_EXE := build/x86_64-windows
+WIN_EXE_OBJS := $(patsubst runtime/%.c,$(WIN_EXE)/librunevm/%.o,$(WIN_NEW_SRCS))
+# (read when a recipe runs, once configure-gmp has written it)
+win_exe_gmp = $(shell sed -n 's/^$(1) := //p' $(WIN_EXE)/gmp/config.mk)
+$(WIN_EXE)/gmp/config.mk: $(GMP_CROSS_TOOL) $(wildcard $(GMP_WIN64_PREFIX)/include/gmp.h $(GMP_WIN64_PREFIX)/lib/libgmp.a $(GMP_WIN64_PREFIX)/rune-gmp.json) | build/.doctor-windows
+	bin/rune-build configure-gmp --mode '$(GMP)' --prefix '$(GMP_WIN64_PREFIX)' --cc '$(WINCC)' --cflags '$(WINCFLAGS)' --out $(WIN_EXE)/gmp
+$(WIN_EXE)/librunevm/main.o: WINCFLAGS += -DRUNE_EMBEDDED=1
+$(WIN_EXE)/librunevm/%.o: runtime/%.c $(RT_HDRS) $(NEW_HDRS) $(JIT_HDRS) build/foreign-win64-selected $(WIN_EXE)/gmp/config.mk | build/.doctor-windows
+	@mkdir -p $(dir $@)
+	$(WINCC) $(WINCFLAGS) -DRUNE_JIT=1 $(RT_INC) $(call win_exe_gmp,GMP_CPPFLAGS) -include $(WIN_EXE)/gmp/config.h $(FFI_WIN64_FLAGS) -c -o $@ $<
+$(WIN_EXE)/librunevm/main.o $(WIN_EXE)/librunevm/prims.o: runtime/version.h
+$(WIN_EXE)/native-link.txt: $(WIN_EXE_OBJS) $(FFI_WIN64_LIBS) scripts/native-link-windows.sh
+	rm -f $(WIN_EXE)/librunevm.a
+	$(patsubst %gcc,%ar,$(WINCC)) rcsD $(WIN_EXE)/librunevm.a $(WIN_EXE_OBJS)
+	sh scripts/native-link-windows.sh '$(WINCC)' $(WIN_EXE)/librunevm.a $(call win_exe_gmp,GMP_LDLIBS) $(WIN_LIBS) $(FFI_WIN64_LIBS) > $@.tmp
+	mv $@.tmp $@
+$(WIN_EXE)/librunevm.a: $(WIN_EXE)/native-link.txt ;
+.PHONY: native-runtime-windows
+native-runtime-windows: $(WIN_EXE)/librunevm.a $(WIN_EXE)/native-link.txt
+
 # The suites on the Windows VMs of both bytecodes: the stack one compiled
 # by bin/rune-stack, the register one by bin/rune, each on its two VMs
 # (bin/rune-windows), then the Basis Library suite on all four; then the

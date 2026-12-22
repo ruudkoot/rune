@@ -79,6 +79,9 @@ are linked with (`rune --native -o PROG`; `make native-runtime`, part of
 `build/native-link.txt`, the table of its imports, names the GMP library with
 the others the executables need, and a GMP that is an archive
 (`GMP_PREFIX`), as a libffi that is one, goes into `librunevm.a`.
+`make native-runtime-windows` makes the two for executables of Windows
+(`rune --native=x86_64-windows`) in `build/x86_64-windows` with
+mingw-w64, GMP and libffi as `bin/runevm.exe` has them (*Windows*, below).
 
 CI and release builds use the pinned recipe rather than the system package:
 
@@ -350,6 +353,16 @@ large-address-aware, which gives it 4 GiB of address space under 64-bit
 Windows. The link is refused if an `.exe` imports a DLL of the toolchain
 rather than of Windows.
 
+`make native-runtime-windows` builds the 64-bit register VM once more, as
+`build/x86_64-windows/librunevm.a`, which `rune --native=x86_64-windows -o
+PROG.exe` links a program's native code with, on Linux as on Windows, and
+beside it `native-link.txt`, the table of what it imports of Windows' DLLs
+(`runtime/register/README.md`, *Native executables*). Such a program needs
+nothing of mingw-w64 to be made nor to run, and no VM. `make test-windows`
+runs `tests/aot` and `tests/perf` made so, and the compiler, which compiles
+itself there to the bytes of `bin/rune.rbc`
+(`bin/rune-test run 'windows/exe/*'`).
+
 The runner starts the VMs in a directory on the Windows side
 (`$RUNE_WINDOWS_DIR`, or one for each tree under `rune-test-windows` in the
 `TEMP` directory of Windows, so that two worktrees can run the tests at
@@ -578,7 +591,8 @@ $PREFIX/lib/rune/rune-repl.img        the REPL, saved once started (docs/repl.md
 $PREFIX/lib/rune/runtime/            librune.a and rune-offsets.s, what
                                      runeopt links a program with; and
                                      librunevm.a and native-link.txt, what
-                                     `rune --native -o PROG` does
+                                     `rune --native -o PROG` does, and in
+                                     x86_64-windows/ what it does for Windows
 $PREFIX/lib/rune/basis/              library.build and the basis library sources,
                                      README.md, the overview runedoc reads
 $PREFIX/share/man/man1/              rune.1, runevm.1, runevm-stack.1, runedoc.1, runeopt.1
@@ -596,7 +610,8 @@ inventory, which needs the suite of the sources. `runeopt` is installed the
 same way, with the runtime it links a program with; it needs a C compiler
 where it runs (`man runeopt`), which `rune --native -o PROG` does not: that
 links with the two files beside it alone, and is there where they are built,
-on Linux on x86-64. So is the REPL, `rune-repl`, which `rune -i`
+on Linux on x86-64; `--native=x86_64-windows` where `make
+native-runtime-windows` was run before the install. So is the REPL, `rune-repl`, which `rune -i`
 starts ([repl.md](repl.md)).
 
 * As a normal user `make install` builds whatever is missing first.

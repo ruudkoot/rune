@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 5 of 5 entries documented |
+| Documentation | 6 of 6 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_object\_sig.sml](../../../../lib/native/native_object_sig.sml) |
 
@@ -19,13 +19,13 @@ structure NativeObject :> NATIVE_OBJECT
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`NativeObject`](../str/NativeObject.md) | A native executable's object (NATIVE\_OBJECT), written by BinfmtElf.encodeRelocatable, its debug sections by BinfmtDwarf; its description of the program is runtime/vm.h's LinkedProgram, word for word. | [lib/native/native\_object.sml](../../../../lib/native/native_object.sml) |
+| [`NativeObject`](../str/NativeObject.md) | A native executable's object (NATIVE\_OBJECT), written by BinfmtElf.encodeRelocatable or BinfmtPe.encodeObject, its debug sections by BinfmtDwarf; its description of the program is runtime/vm.h's LinkedProgram, word for word. | [lib/native/native\_object.sml](../../../../lib/native/native_object.sml) |
 
 A native executable's object (docs/plans/performance/
-ir-and-optimization.md, M15, R42): the code of an image (NATIVE\_IMAGE),
-its table and the program's bytecode, as an ELF relocatable object of
-x86-64 that lib/link links against the register VM built for
-executables (`build/librunevm.a`; `rune --native -o PROG`,
+ir-and-optimization.md, M15, M20, R42): the code of an image (NATIVE\_IMAGE),
+its table and the program's bytecode, as a relocatable object of x86-64,
+ELF for Linux and COFF for Windows, that lib/link links against the
+register VM built for executables (`build/librunevm.a`; `rune --native -o PROG`,
 runtime/register/README.md, Native executables).
 
 The object holds `.text`, the image's code but its slots; `.bss`, the
@@ -35,30 +35,50 @@ region, which is so within a jump's reach of the code; and `.rodata`,
 the program's bytecode, the image's table without its code, and the
 symbol [`symbol`](#val-symbol), which the runtime's main reads (`LinkedProgram`,
 runtime/vm.h). Its `.note.gnu.property` says that the code keeps to the
-shadow stack.
+shadow stack. In COFF the JIT's region is the section `.jit` and the
+read-only bytes `.rdata`, and there is no such note.
 
 For debuggers and profilers (M17, D33 A) it has a local symbol for each
 function of the code; `.eh_frame`, which says how a debugger gets from
 any place in the code, or in the JIT's, to the C that entered it; and,
 where asked, DWARF 4: `.debug_line`, the source line and column of the
 code, and `.debug_info` with `.debug_abbrev`, one compilation unit that
-names the functions.
+names the functions. For Windows `.pdata` and `.xdata` stand in
+`.eh_frame`'s place: one `RUNTIME_FUNCTION` for all of the functions'
+code and one for the JIT's region, each running in the frame that the
+stub it is entered by made, since no code of either moves the stack's
+pointer. A stub the functions call has none, which says that its caller is
+where the stack's pointer points.
 
 ## Interface
 
 <pre>
 signature NATIVE_OBJECT =
 sig
+  datatype <a href="#type-system">system</a> = <a href="#con-linux">Linux</a> | <a href="#con-windows">Windows</a>
   val <a href="#val-symbol">symbol</a> : string
   datatype <a href="#type-stack">stack</a> = <a href="#con-entered">Entered</a> of (int * int) list | <a href="#con-called">Called</a>
   type <a href="#type-piece">piece</a> = {<a href="#fld-piece.name">name</a> : string, <a href="#fld-piece.start">start</a> : int, <a href="#fld-piece.entry">entry</a> : int, <a href="#fld-piece.size">size</a> : int, <a href="#fld-piece.stack">stack</a> : stack}
   type <a href="#type-source">source</a> = {<a href="#fld-source.unit">unit</a> : string, <a href="#fld-source.directory">directory</a> : string, <a href="#fld-source.files">files</a> : string list,
                  <a href="#fld-source.lines">lines</a> : {at : int, file : int, line : int, column : int} list}
-  val <a href="#val-object">object</a> : {<a href="#fld-object.image">image</a> : NativeImage.image, <a href="#fld-object.slotbase">slotBase</a> : int, <a href="#fld-object.slotrefs">slotRefs</a> : (int * int) list, <a href="#fld-object.program">program</a> : Word8Vector.vector,
+  val <a href="#val-object">object</a> : {<a href="#fld-object.system">system</a> : system, <a href="#fld-object.image">image</a> : NativeImage.image, <a href="#fld-object.slotbase">slotBase</a> : int, <a href="#fld-object.slotrefs">slotRefs</a> : (int * int) list, <a href="#fld-object.program">program</a> : Word8Vector.vector,
                 <a href="#fld-object.pieces">pieces</a> : piece list, <a href="#fld-object.source">source</a> : source option}
                -&gt; Word8Vector.vector
 end
 </pre>
+
+### <a name="type-system"></a>`system`
+
+```sml
+datatype system = Linux | Windows
+```
+
+The system an object is for: Linux (ELF) or Windows (COFF).
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-linux"></a>`Linux` |  |  |
+| <a name="con-windows"></a>`Windows` |  |  |
 
 ### <a name="val-symbol"></a>`symbol`
 
@@ -68,7 +88,7 @@ val symbol : string
 
 [`symbol`](#val-symbol) is the name of the object's description of its program.
 
-Nine 64-bit words: where the bytecode, the table, the code, the slots
+Nine 64-bit words, of the first five the lower half what counts (COFF relocates no more): where the bytecode, the table, the code, the slots
 and the JIT's region are, each as its distance from the word that
 holds it, so that nothing of it is relocated where the executable is
 loaded; then the bytecode's size, the table's, the offset in the
@@ -142,12 +162,12 @@ is of, line 0 where it is of none.
 ### <a name="val-object"></a>`object`
 
 ```sml
-val object : {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector,
+val object : {system : system, image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector,
               pieces : piece list, source : source option}
              -> Word8Vector.vector
 ```
 
-`object {image, slotBase, slotRefs, program, pieces, source}` is the object of the image `image`, made of the bytecode `program`.
+`object {system, image, slotBase, slotRefs, program, pieces, source}` is the object for `system` of the image `image`, made of the bytecode `program`.
 
 Its code's slots begin at `slotBase`, the offset in the image's
 code of the first; each reference to one is `(site, slot)`, the
@@ -159,10 +179,12 @@ size of its program are not checked where it is linked with it.
 debug sections are there where there is a `source`.
 
 Raises [`Fail`](../../basis/sig/GENERAL.md#exn-fail) where a slot's reference, `slotBase` or a piece is
-outside the code.
+outside the code, and for Windows where a function's code moves the
+stack's pointer ([`Entered`](#con-entered) of a list that is not empty).
 
 | Field | Type | Description |
 | --- | --- | --- |
+| <a name="fld-object.system"></a>`system` | `system` |  |
 | <a name="fld-object.image"></a>`image` | `NativeImage.image` |  |
 | <a name="fld-object.slotbase"></a>`slotBase` | `int` |  |
 | <a name="fld-object.slotrefs"></a>`slotRefs` | `(int * int) list` |  |

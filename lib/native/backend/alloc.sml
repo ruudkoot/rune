@@ -191,7 +191,7 @@ struct
           let
             val back = #lab e ()
             val sl = #slow e (fn () =>
-                       (#safe e {pre = fn _ => ins (X.MovQ (X.X s, X.R T.rsi)), pushed = 0, helper = "mkreal",
+                       (#safe e {pre = fn _ => ins (X.MovQ (X.X s, X.R (T.cArg 1))), pushed = 0, helper = "mkreal",
                                  sync = true, also = [], post = fn _ => ()};
                         ins (X.Mov (X.Q, X.R T.rax, T.slotOp slot)); #jmp e back))
           in
@@ -490,7 +490,7 @@ struct
                        end)
             in List.app one order end
           val () = scan (G, T.gPool)
-          val () = scan (F, T.fPool)
+          val () = scan (F, T.fPool ())
         in
           if not (List.null (!more)) then
             (List.app spill (!more);

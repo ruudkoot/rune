@@ -1314,14 +1314,21 @@
    ]
   },
   "NATIVE_OBJECT": {
-   "doc": "A native executable's object (docs/plans/performance/\nir-and-optimization.md, M15, R42): the code of an image (NATIVE\\_IMAGE),\nits table and the program's bytecode, as an ELF relocatable object of\nx86-64 that lib/link links against the register VM built for\nexecutables (`build/librunevm.a`; `rune --native -o PROG`,\nruntime/register/README.md, Native executables).\n\nThe object holds `.text`, the image's code but its slots; `.bss`, the\nslots of the helpers and the real constants, which the loader fills at\nstart-up (runtime/register/jit/aot.c); `.bss.rune.jit`, the JIT's\nregion, which is so within a jump's reach of the code; and `.rodata`,\nthe program's bytecode, the image's table without its code, and the\nsymbol `symbol`, which the runtime's main reads (`LinkedProgram`,\nruntime/vm.h). Its `.note.gnu.property` says that the code keeps to the\nshadow stack.\n\nFor debuggers and profilers (M17, D33 A) it has a local symbol for each\nfunction of the code; `.eh_frame`, which says how a debugger gets from\nany place in the code, or in the JIT's, to the C that entered it; and,\nwhere asked, DWARF 4: `.debug_line`, the source line and column of the\ncode, and `.debug_info` with `.debug_abbrev`, one compilation unit that\nnames the functions.\n\n",
+   "doc": "A native executable's object (docs/plans/performance/\nir-and-optimization.md, M15, M20, R42): the code of an image (NATIVE\\_IMAGE),\nits table and the program's bytecode, as a relocatable object of x86-64,\nELF for Linux and COFF for Windows, that lib/link links against the\nregister VM built for executables (`build/librunevm.a`; `rune --native -o PROG`,\nruntime/register/README.md, Native executables).\n\nThe object holds `.text`, the image's code but its slots; `.bss`, the\nslots of the helpers and the real constants, which the loader fills at\nstart-up (runtime/register/jit/aot.c); `.bss.rune.jit`, the JIT's\nregion, which is so within a jump's reach of the code; and `.rodata`,\nthe program's bytecode, the image's table without its code, and the\nsymbol `symbol`, which the runtime's main reads (`LinkedProgram`,\nruntime/vm.h). Its `.note.gnu.property` says that the code keeps to the\nshadow stack. In COFF the JIT's region is the section `.jit` and the\nread-only bytes `.rdata`, and there is no such note.\n\nFor debuggers and profilers (M17, D33 A) it has a local symbol for each\nfunction of the code; `.eh_frame`, which says how a debugger gets from\nany place in the code, or in the JIT's, to the C that entered it; and,\nwhere asked, DWARF 4: `.debug_line`, the source line and column of the\ncode, and `.debug_info` with `.debug_abbrev`, one compilation unit that\nnames the functions. For Windows `.pdata` and `.xdata` stand in\n`.eh_frame`'s place: one `RUNTIME_FUNCTION` for all of the functions'\ncode and one for the JIT's region, each running in the frame that the\nstub it is entered by made, since no code of either moves the stack's\npointer. A stub the functions call has none, which says that its caller is\nwhere the stack's pointer points.\n\n",
    "page": "sig/NATIVE_OBJECT.md",
    "members": [
+    {
+     "kind": "datatype",
+     "name": "system",
+     "spec": "datatype system = Linux | Windows",
+     "doc": "The system an object is for: Linux (ELF) or Windows (COFF).\n\n",
+     "page": "sig/NATIVE_OBJECT.md#type-system"
+    },
     {
      "kind": "val",
      "name": "symbol",
      "spec": "val symbol : string",
-     "doc": "`symbol` is the name of the object's description of its program.\n\nNine 64-bit words: where the bytecode, the table, the code, the slots\nand the JIT's region are, each as its distance from the word that\nholds it, so that nothing of it is relocated where the executable is\nloaded; then the bytecode's size, the table's, the offset in the\nimage's code of its first slot and the region's size.\n\n**Example** `NativeObject.symbol = \"rune_program\"`\n\n",
+     "doc": "`symbol` is the name of the object's description of its program.\n\nNine 64-bit words, of the first five the lower half what counts (COFF relocates no more): where the bytecode, the table, the code, the slots\nand the JIT's region are, each as its distance from the word that\nholds it, so that nothing of it is relocated where the executable is\nloaded; then the bytecode's size, the table's, the offset in the\nimage's code of its first slot and the region's size.\n\n**Example** `NativeObject.symbol = \"rune_program\"`\n\n",
      "page": "sig/NATIVE_OBJECT.md#val-symbol"
     },
     {
@@ -1348,8 +1355,8 @@
     {
      "kind": "val",
      "name": "object",
-     "spec": "val object : {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector,\n              pieces : piece list, source : source option}\n             -> Word8Vector.vector",
-     "doc": "`object {image, slotBase, slotRefs, program, pieces, source}` is the object of the image `image`, made of the bytecode `program`.\n\nIts code's slots begin at `slotBase`, the offset in the image's\ncode of the first; each reference to one is `(site, slot)`, the\noffset of a 32-bit field that holds the distance from itself (as\n`R_X86_64_PC32` does), and the offset in the image's code of what it\nnames, its addend added (the back end's layout). The image's hash and\nsize of its program are not checked where it is linked with it.\n`pieces` is the code's functions and stubs, by their starts, and the\ndebug sections are there where there is a `source`.\n\nRaises `Fail` where a slot's reference, `slotBase` or a piece is\noutside the code.\n\n",
+     "spec": "val object : {system : system, image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector,\n              pieces : piece list, source : source option}\n             -> Word8Vector.vector",
+     "doc": "`object {system, image, slotBase, slotRefs, program, pieces, source}` is the object for `system` of the image `image`, made of the bytecode `program`.\n\nIts code's slots begin at `slotBase`, the offset in the image's\ncode of the first; each reference to one is `(site, slot)`, the\noffset of a 32-bit field that holds the distance from itself (as\n`R_X86_64_PC32` does), and the offset in the image's code of what it\nnames, its addend added (the back end's layout). The image's hash and\nsize of its program are not checked where it is linked with it.\n`pieces` is the code's functions and stubs, by their starts, and the\ndebug sections are there where there is a `source`.\n\nRaises `Fail` where a slot's reference, `slotBase` or a piece is\noutside the code, and for Windows where a function's code moves the\nstack's pointer (`Entered` of a list that is not empty).\n\n",
      "page": "sig/NATIVE_OBJECT.md#val-object"
     }
    ]

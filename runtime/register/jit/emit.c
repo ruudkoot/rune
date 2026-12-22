@@ -1613,10 +1613,12 @@ static void called(Jit *j, uint32_t pc) {
        and across the homes' loading, which decodes through rdx: a push
        keeps the machine stack aligned (asm.h) */
     as_push(A, R_S1); as_push(A, R_S2); as_push(A, R_S6);
+    as_call_room(A, M->win, 1);
     as_mov_ri(A, ms_arg(M, 1), (int64_t)(intptr_t)s);
     as_mov_rr(A, ms_arg(M, 2), R_S6);
     as_shr_ri(A, ms_arg(M, 2), 1);   /* the function's word (2f + 1) its number (M6) */
     ms_call(M, (MsHelper)jit_h_called);
+    as_call_room(A, M->win, 0);
     ms_reload_clobbered(M, pc);   /* written back at the instruction's start (M9) */
     as_pop(A, R_S6); as_pop(A, R_S2); as_pop(A, R_S1);
 }

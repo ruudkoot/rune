@@ -20,7 +20,6 @@ struct
 
   (* the registers allocated, each class's in the order the scan prefers *)
   val gPool = [rbx, r12, rsi, rdi, r10, r9, r8, rcx, rdx]
-  val fPool = [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
   (* a known native call's arguments (D29 B): up to six, in these *)
   val argRegs = [rdi, rsi, rdx, rcx, r8, r9]
   val maxRegArgs = 6
@@ -28,8 +27,24 @@ struct
      the argument registers after it, the rest in the VM's return area *)
   val resultRegs = [rax, rdx, rcx, r8, r9]
   val maxResultRegs = 4
-  (* what a call into C may change of the allocated ones *)
-  val callerSaved = [rsi, rdi, r10, r9, r8, rcx, rdx]
+
+  (* The convention of the calls into C, Windows's or the System V one, as
+     the JIT's code follows either (runtime/register/jit/asm_x64.c): the
+     register of the n-th argument, the VM the 0th; what a call may change of
+     the allocated registers; and where a slow path keeps the xmm registers
+     live across one. By Windows's convention C keeps rsi, rdi and xmm6 to
+     xmm15, which the scan then prefers, and writes in the 32 bytes above its
+     return address: the frame that the code runs in (as_stub_enter) has those
+     at its bottom and room for the other four registers above them, so that the
+     code never moves rsp. By the other the registers are kept below rsp,
+     which the slow path moves. *)
+  val windows = ref false
+  val () = CompilerState.cellRoot ("NativeTarget.windows", windows)
+  fun cArg n = List.nth (if !windows then [rcx, rdx, r8, r9] else [rdi, rsi, rdx, rcx], n)
+  fun callerSaved r = List.exists (fn c => c = r) [r10, r9, r8, rcx, rdx] orelse (not (!windows) andalso (r = rsi orelse r = rdi))
+  fun callerSavedF x = not (!windows) orelse x < 6
+  fun fPool () = if !windows then [6, 7, 8, 9, 10, 11, 12, 13, 14, 2, 3, 4, 5] else [2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+  val keptAt = 32
 
   (* past 63 the collector takes each slot of a frame as a root, which a
      value in the slot allows (D27 A); a sync's word (fid << 12 | sp, in

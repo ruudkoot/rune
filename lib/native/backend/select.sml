@@ -19,7 +19,8 @@ struct
   structure T = NativeTarget
   open NativeItems
 
-  val rax = T.rax val rcx = T.rcx val rdx = T.rdx val rsi = T.rsi val rdi = T.rdi val r11 = T.r11
+  val rax = T.rax val rcx = T.rcx val rdx = T.rdx val r11 = T.r11
+  val cArg = T.cArg
   val VMR = T.vm val BASE = T.base val HP = T.heap
   val imm = T.imm val mb = T.mb val mbi = T.mbi val memb = T.memb val slotOp = T.slotOp val vmf = T.vmf
   val maxRegArgs = T.maxRegArgs
@@ -72,9 +73,13 @@ struct
     | "real_lt" => (b, a, X.Above) | "real_le" => (b, a, X.AboveEq)
     | _ => (a, b, X.Equal)
 
+  (* rdx, which a division takes, kept across it: pushed, or on Windows in
+     the bytes of the frame that are C's to write in, no C running *)
+  fun keepRdx ins = if !T.windows then ins (X.Mov (X.Q, X.R rdx, mb (T.rsp, 0))) else ins (X.Push (X.R rdx))
+  fun giveRdx ins = if !T.windows then ins (X.Mov (X.Q, mb (T.rsp, 0), X.R rdx)) else ins (X.Pop (X.R rdx))
   (* the VM's fatal error code in C (aot.c, nat_h_fatal) *)
   fun fatalCode (Env e, code) =
-    (#ins e (X.Mov (X.L, imm code, X.R rsi)); #ins e (X.Mov (X.Q, X.R VMR, X.R rdi));
+    (#ins e (X.Mov (X.L, imm code, X.R (cArg 1))); #ins e (X.Mov (X.Q, X.R VMR, X.R (cArg 0)));
      #ins e (X.Call (X.Ind (#helperOp e "fatal"))))
   (* after a call into C that may have raised: on in the handler's native
      code (the count reloaded, D9 B), else the interpreter; fsz the bytes
@@ -118,7 +123,7 @@ struct
      poll (nat_h_growp, aot.c); the code goes on past the check, the
      registers live across it and also's kept *)
   fun claimRoom (env as Env e, at, also) =
-    #safe e {pre = fn _ => movRR (#ins e, at, rsi), pushed = 0, helper = "growp", sync = true, also = also,
+    #safe e {pre = fn _ => movRR (#ins e, at, cArg 1), pushed = 0, helper = "growp", sync = true, also = also,
              post = fn fsz => afterPoll (env, fsz)}
 
   fun selectFunc (info : progInfo, f : L.func)
@@ -187,7 +192,7 @@ struct
             val s = #r e fv val d = #d e gv
             val back = #lab e ()
             val sl = #slow e (fn () =>
-                       (#safe e {pre = fn _ => #ins e (X.MovQ (X.X s, X.R rsi)), pushed = 0, helper = "mkreal",
+                       (#safe e {pre = fn _ => #ins e (X.MovQ (X.X s, X.R (cArg 1))), pushed = 0, helper = "mkreal",
                                  sync = true, also = [], post = fn _ => ()};
                         movRR (#ins e, rax, d); #jmp e back))
           in NS.encodeReal (#seq e (), d, s, r11, sl); #bind e back end))
@@ -200,7 +205,7 @@ struct
         let
           val back = #lab e ()
           val sl = #slow e (fn () =>
-                     (#safe e {pre = fn _ => #ins e (X.MovQ (X.X f, X.R rsi)), pushed = 0, helper = "mkreal",
+                     (#safe e {pre = fn _ => #ins e (X.MovQ (X.X f, X.R (cArg 1))), pushed = 0, helper = "mkreal",
                                sync = true, also = also, post = fn _ => ()};
                       movRR (#ins e, rax, d); #jmp e back))
         in NS.encodeReal (#seq e (), d, f, r11, sl); #bind e back end
@@ -357,8 +362,8 @@ struct
                              before it makes the object, as a jump back
                              takes it, and then says where to go on, an odd
                              word, in the object's place *)
-                          #safe e {pre = fn _ => (ins (X.Mov (X.L, imm kind, X.R rsi)); ins (X.Mov (X.L, imm contag, X.R rdx));
-                                                  ins (X.Mov (X.L, imm n, X.R rcx))),
+                          #safe e {pre = fn _ => (ins (X.Mov (X.L, imm kind, X.R (cArg 1))); ins (X.Mov (X.L, imm contag, X.R (cArg 2)));
+                                                  ins (X.Mov (X.L, imm n, X.R (cArg 3)))),
                                    pushed = 0, helper = "allocp", sync = true, also = fvs,
                                    post = fn fsz => let val gone = pollGoneTwice (env, fsz)
                                                     in ins (X.Test (X.B, imm 1, X.R rax)); #jcc e (X.NotEqual, gone) end};
@@ -392,8 +397,8 @@ struct
               val ins = #ins e val ob = #r e oG val v = #r e vG
               val back = #lab e ()
               val sl = #slow e (fn () =>
-                         (#safe e {pre = fn _ => (parMoves ([(rsi, ob), (rcx, v)], fn (s, d) => movRR (ins, s, d), rax);
-                                                  ins (X.Mov (X.Q, imm i, X.R rdx))),
+                         (#safe e {pre = fn _ => (parMoves ([(cArg 1, ob), (cArg 3, v)], fn (s, d) => movRR (ins, s, d), rax);
+                                                  ins (X.Mov (X.Q, imm i, X.R (cArg 2)))),
                                    pushed = 0, helper = "store", sync = false, also = [], post = fn _ => ()};
                           #jmp e back))
             in
@@ -566,8 +571,8 @@ struct
                     #bind e done
                  end)
             end
-          (* SML's div and mod (to minus infinity) by idiv: rdx kept on the
-             machine stack across it; a divisor of 0 (Div) or -1 (Overflow at
+          (* SML's div and mod (to minus infinity) by idiv: rdx kept
+             (keepRdx) across it; a divisor of 0 (Div) or -1 (Overflow at
              the least int) the primitive's *)
           fun idivmod isDiv =
             let val (a, b) = g2 () val d = newG ()
@@ -577,16 +582,16 @@ struct
                     ins (X.Alu (X.CMP, X.Q, imm 0, X.R r11)); #jcc e (X.Equal, sl);
                     ins (X.Alu (X.CMP, X.Q, imm ~1, X.R r11)); #jcc e (X.Equal, sl);
                     movRR (ins, #r e a, rax); ins (X.Shift (X.SAR, X.Q, X.Count 1, X.R rax));
-                    ins (X.Push (X.R rdx)); ins X.Cqo; ins (X.Un (X.IDIV, X.Q, X.R r11));
+                    keepRdx ins; ins X.Cqo; ins (X.Un (X.IDIV, X.Q, X.R r11));
                     ins (X.Test (X.Q, X.R rdx, X.R rdx)); #jcc e (X.Equal, ok);
                     if isDiv then
                       (ins (X.Alu (X.XOR, X.Q, X.R r11, X.R rdx)); #jcc e (X.NoSign, ok);
                        ins (X.Alu (X.SUB, X.Q, imm 1, X.R rax));
-                       #bind e ok; ins (X.Pop (X.R rdx)))
+                       #bind e ok; giveRdx ins)
                     else
                       (ins (X.Mov (X.Q, X.R rdx, X.R rax)); ins (X.Alu (X.XOR, X.Q, X.R r11, X.R rax));
                        #jcc e (X.NoSign, ok); ins (X.Alu (X.ADD, X.Q, X.R r11, X.R rdx));
-                       #bind e ok; ins (X.Mov (X.Q, X.R rdx, X.R rax)); ins (X.Pop (X.R rdx)));
+                       #bind e ok; ins (X.Mov (X.Q, X.R rdx, X.R rax)); giveRdx ins);
                     retag (ins, rax, dr)
                  end);
                setVar (x, d)
@@ -708,9 +713,9 @@ struct
                     ins (X.Alu (X.CMP, X.Q, imm 0, X.R r11)); #jcc e (X.Equal, sl);
                     ins (X.Alu (X.CMP, X.Q, imm ~1, X.R r11)); #jcc e (X.Equal, sl);
                     movRR (ins, #r e a, rax); ins (X.Shift (X.SAR, X.Q, X.Count 1, X.R rax));
-                    ins (X.Push (X.R rdx)); ins X.Cqo; ins (X.Un (X.IDIV, X.Q, X.R r11));
+                    keepRdx ins; ins X.Cqo; ins (X.Un (X.IDIV, X.Q, X.R r11));
                     if isQuot then () else ins (X.Mov (X.Q, X.R rdx, X.R rax));
-                    ins (X.Pop (X.R rdx));
+                    giveRdx ins;
                     retag (ins, rax, dr)
                  end);
                setVar (x, d)
@@ -722,9 +727,9 @@ struct
                  let val ins = #ins e val dr = #d e d
                  in movRR (ins, #r e b, r11); ins (X.Shift (X.SHR, X.Q, X.Count 1, X.R r11)); #jcc e (X.Equal, sl);
                     movRR (ins, #r e a, rax); ins (X.Shift (X.SHR, X.Q, X.Count 1, X.R rax));
-                    ins (X.Push (X.R rdx)); ins (X.Alu (X.XOR, X.L, X.R rdx, X.R rdx)); ins (X.Un (X.DIV, X.Q, X.R r11));
+                    keepRdx ins; ins (X.Alu (X.XOR, X.L, X.R rdx, X.R rdx)); ins (X.Un (X.DIV, X.Q, X.R r11));
                     if isDiv then () else ins (X.Mov (X.Q, X.R rdx, X.R rax));
-                    ins (X.Pop (X.R rdx));
+                    giveRdx ins;
                     retag (ins, rax, dr)
                  end);
                setVar (x, d)
@@ -1179,8 +1184,8 @@ struct
                          val back = #lab e ()
                          val gen = #slow e (fn () => (primCall (env, p, [FV a, FV i, FV v], NONE, []); #jmp e back))
                          val bar = #slow e (fn () =>
-                                     (#safe e {pre = fn _ => (parMoves ([(rsi, ar), (rdx, ir), (rcx, vr)], fn (s, d) => movRR (ins, s, d), rax);
-                                                              ins (X.Shift (X.SAR, X.Q, X.Count 1, X.R rdx))),
+                                     (#safe e {pre = fn _ => (parMoves ([(cArg 1, ar), (cArg 2, ir), (cArg 3, vr)], fn (s, d) => movRR (ins, s, d), rax);
+                                                              ins (X.Shift (X.SAR, X.Q, X.Count 1, X.R (cArg 2)))),
                                                pushed = 0, helper = "store", sync = false, also = [], post = fn _ => ()};
                                       #jmp e back))
                        in
@@ -1358,8 +1363,8 @@ struct
                     (ins (X.Mov (X.Q, X.R cr, mb (BASE, cbG - 2 * vsize)));
                      argsToSlots (env, args, cbG);
                      #safe e {pre = fn k => (if k > 0 then raise Unsupported "a register kept across a call's general path" else ();
-                                             ins (X.Mov (X.L, imm (cbG div vsize), X.R rsi));
-                                             ins (X.Mov (X.L, imm (2 * n + (if tail then 1 else 0)), X.R rdx))),
+                                             ins (X.Mov (X.L, imm (cbG div vsize), X.R (cArg 1)));
+                                             ins (X.Mov (X.L, imm (2 * n + (if tail then 1 else 0)), X.R (cArg 2)))),
                               pushed = 0, helper = "applyp", sync = true, also = [],
                               post = fn fsz =>
                                 let val gone = pollGoneTwice (env, fsz)
@@ -1541,7 +1546,7 @@ struct
         let
           val back = #lab e ()
           val sl = #slow e (fn () =>
-                     (#safe e {pre = fn _ => #ins e (X.Mov (X.L, imm 0, X.R rsi)), pushed = 0, helper = "poll", sync = true,
+                     (#safe e {pre = fn _ => #ins e (X.Mov (X.L, imm 0, X.R (cArg 1))), pushed = 0, helper = "poll", sync = true,
                                also = [], post = fn fsz => afterPoll (env, fsz)};
                       #jmp e back))
         in #ins e (X.Alu (X.CMP, X.L, imm 0, vmf NL.VM_INTERRUPT)); #jcc e (X.NotEqual, sl); #bind e back end
@@ -1790,7 +1795,7 @@ struct
                    ins (X.Jmp (X.Ind (mb (r11, NL.HANDLER_NATIVE))));
                    #bind e sl;
                    #safe e {pre = fn k => (kr := k; ins (X.Mov (X.Q, X.R (#r e g), slotOp (#frame e + k)));
-                                           ins (X.Mov (X.L, imm (#frame e + k), X.R rsi))),
+                                           ins (X.Mov (X.L, imm (#frame e + k), X.R (cArg 1)))),
                             pushed = 1, helper = "raise", sync = true, also = [], post = fn fsz => toHandler (env, fsz)}
                  end)
             end
@@ -1830,9 +1835,9 @@ struct
                          (ignore (List.foldl (fn (r, k) => (ins (X.Mov (X.Q, X.R r, slotOp k)); k + 1)) 0 regs);
                           (* the room claimed: the base itself where the check compares the base; and a call's
                              poll: the room's limit is what the interrupt sets (D30 A) *)
-                          ins (X.Lea (X.Q, memb (BASE, vsize * Int.max (0, #need e - NL.ROOM_SLACK)), rsi));
+                          ins (X.Lea (X.Q, memb (BASE, vsize * Int.max (0, #need e - NL.ROOM_SLACK)), cArg 1));
                           #sync e n;
-                          ins (X.Mov (X.Q, X.R VMR, X.R rdi));
+                          ins (X.Mov (X.Q, X.R VMR, X.R (cArg 0)));
                           ins (X.Call (X.Ind (#helperOp e "growp")));
                           #reload e ();
                           afterPoll (env, 0);
@@ -1913,7 +1918,7 @@ struct
                       the registers kept across it are above: the frame's top
                       put back, where the catch reads the exception *)
                    val full = #slow e (fn () =>
-                                (#safe e {pre = fn _ => (ins (X.Mov (X.L, imm 0, X.R rsi)); hlab rdx),
+                                (#safe e {pre = fn _ => (ins (X.Mov (X.L, imm 0, X.R (cArg 1))); hlab (cArg 2)),
                                           pushed = 0, helper = "pushh", sync = true, also = [],
                                           post = fn _ =>
                                             (ins (X.Mov (X.Q, vmf NL.VM_HP, X.R rax)); ins (X.Alu (X.SUB, X.Q, imm 1, X.R rax));

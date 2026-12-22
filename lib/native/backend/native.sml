@@ -418,10 +418,12 @@ struct
                          (msort (fn ((_, a), (_, b)) => a > b) (!reasons))
               end
             else ()
-          (* flag 1: results in registers, which no frame begun in the interpreter reads *)
+          (* flag 1: results in registers, which no frame begun in the
+             interpreter reads; flag 2: C called by Windows's convention *)
           val inRegs = List.exists (fn (m : made, _) => #resultRegs info (#fid m) > 0) outs
           val image = {layoutKey = NativeLayout.layoutKey, programHash = 0, programSize = 0, nprog = nprog, funcs = fs,
-                       code = bytes, helpers = helpers, reals = reals, flags = if inRegs then 1 else 0}
+                       code = bytes, helpers = helpers, reals = reals,
+                       flags = (if inRegs then 1 else 0) + (if !NativeTarget.windows then 2 else 0)}
         in
           Pass.checkAt ("nativeverify", 2) NativeVerify.image image;
           SOME {image = image, slotBase = slotBase, slotRefs = slotRefs, pieces = piecesOf (code, placed, stubs),
@@ -466,11 +468,17 @@ struct
              :: List.concat (List.map func funcs))
         end
 
+  (* the machine the code is for: --native=TARGET's, else this one *)
+  fun target () = case !CompilerSettings.nativeTarget of
+                    SOME t => t
+                  | NONE => if Color.onWindows () then "x86_64-windows" else "x86_64-linux"
+
   fun make (low : L.program, code : Code.program) : unit =
+    (NativeTarget.windows := (target () = "x86_64-windows");
     pending :=
       Pass.stage {name = "native", showIn = NONE, show = show code, check = fn _ => (),
                   size = fn i => case i of SOME (n : native) => List.length (#funcs (#image n)) | NONE => 0}
-                 image (low, code)
+                 image (low, code))
 
   (* P.nat beside P.rbc *)
   fun nativePath (out : string) : string = String.substring (out, 0, size out - 4) ^ ".nat"
@@ -479,32 +487,37 @@ struct
     let val ins = BinIO.openIn path
     in BinIO.inputAll ins before BinIO.closeIn ins end
 
-  (* The runtime an executable is linked with (Makefile, native-runtime):
-     --runtime's directory, else the build directory beside the library's
-     (LIB/../build, as in the tree). It holds the register VM as an archive,
-     librunevm.a, and native-link.txt (scripts/native-link.sh): the dynamic
-     loader, the shared libraries the archive needs and what it imports of
-     them. *)
+  (* The runtime an executable is linked with (Makefile, native-runtime and
+     native-runtime-windows): in --runtime's directory, else the build
+     directory beside the library's (LIB/../build, as in the tree); for
+     another target than Linux on x86-64, in the directory of its name there.
+     It is the register VM as an archive, librunevm.a, and native-link.txt
+     (scripts/native-link.sh, native-link-windows.sh): what the archive
+     imports of the system's libraries. *)
   fun runtimeDir () : string =
-    case !CompilerSettings.runtimeDir of
-      SOME d => d
-    | NONE =>
-        case !CompilerSettings.libDir of
-          SOME lib => OS.Path.mkCanonical (OS.Path.concat (lib, OS.Path.concat (OS.Path.parentArc, "build")))
-        | NONE => "build"
+    let
+      val dir = case (!CompilerSettings.runtimeDir, !CompilerSettings.libDir) of
+                  (SOME d, _) => d
+                | (NONE, SOME lib) => OS.Path.mkCanonical (OS.Path.concat (lib, OS.Path.concat (OS.Path.parentArc, "build")))
+                | (NONE, NONE) => "build"
+    in case target () of "x86_64-linux" => dir | t => OS.Path.concat (dir, t) end
 
-  fun runtime (dir : string) : ElfLink.input * ElfLink.table =
+  (* the archive, and the table read by the target's linker *)
+  fun runtime (dir : string, table : string -> 'table) : (string * Word8Vector.vector) * 'table =
     let
       fun read name =
         let val file = OS.Path.concat (dir, name)
         in (file, readFile file)
            handle IO.Io _ => raise Fail ("no runtime for native executables in " ^ dir
-                                         ^ " (make native-runtime, or name one with --runtime)")
+                                         ^ (if !NativeTarget.windows then " (make native-runtime-windows" else " (make native-runtime")
+                                         ^ ", or name one with --runtime)")
         end
       val (file, text) = read "native-link.txt"
-      val table = ElfLink.table (Byte.bytesToString text) handle ElfLink.Error why => raise Fail (file ^ ": " ^ why)
+      val table = table (Byte.bytesToString text)
+                  handle ElfLink.Error why => raise Fail (file ^ ": " ^ why)
+                       | PeLink.Error why => raise Fail (file ^ ": " ^ why)
       val (archive, bytes) = read "librunevm.a"
-    in ({name = archive, bytes = bytes, digest = #digest table}, table) end
+    in ((archive, bytes), table) end
 
   (* The file may be run by whom it may be read by, as a linker makes one:
      it was made as any other, less what the umask takes away. *)
@@ -519,6 +532,20 @@ struct
         [(Posix.FileSys.S.irusr, Posix.FileSys.S.ixusr), (Posix.FileSys.S.irgrp, Posix.FileSys.S.ixgrp),
          (Posix.FileSys.S.iroth, Posix.FileSys.S.ixoth)]))
     end
+
+  (* what a link made, for RUNE_NATIVE_STATS *)
+  fun counts cs = String.concatWith ", " (List.map (fn (k, what) => Int.toString k ^ " " ^ what) cs)
+  fun linuxStats (ls : ElfLink.stats) () =
+    counts [(#outputBytes ls, "bytes"), (#objects ls, "objects (" ^ Int.toString (#members ls) ^ " members)"),
+            (#relocations ls, "relocations (" ^ Int.toString (#relaxed ls) ^ " relaxed)"), (#imports ls, "imports"),
+            (#gotSlots ls, "slots"), (#pltEntries ls, "stubs"),
+            (#dynamicRelocations ls, "dynamic relocations (" ^ Int.toString (#relativeRelocations ls) ^ " relative)"),
+            (#frames ls, "frame descriptions"), (#symbols ls, "symbols"), (#debugBytes ls, "bytes of debug sections")]
+  fun windowsStats (ls : PeLink.stats) () =
+    counts [(#outputBytes ls, "bytes"), (#objects ls, "objects (" ^ Int.toString (#members ls) ^ " members)"),
+            (#relocations ls, "relocations"), (#imports ls, "imports of " ^ Int.toString (#dlls ls) ^ " DLLs"), (#stubs ls, "stubs"),
+            (#baseRelocations ls, "base relocations"), (#unwindEntries ls, "unwind entries"), (#symbols ls, "symbols"),
+            (#debugBytes ls, "bytes of debug sections")]
 
   (* the executable of the program in out, written over it: its object
      (NativeObject) linked with the runtime by lib/link; no assembler,
@@ -548,31 +575,33 @@ struct
       val debug = !CompilerSettings.nativeDebug
       val source = if debug then SOME (step ("source lines", #source n)) else NONE
       val obj = step ("object", fn () =>
-                  NativeObject.object {image = #image n, slotBase = #slotBase n, slotRefs = #slotRefs n, program = program,
+                  NativeObject.object {system = if !NativeTarget.windows then NativeObject.Windows else NativeObject.Linux,
+                                       image = #image n, slotBase = #slotBase n, slotRefs = #slotRefs n, program = program,
                                        pieces = #pieces n, source = source})
-      val (exe, ls) = step ("link", fn () =>
-                        let val (archive, table) = runtime (runtimeDir ())
-                        in ElfLink.link {inputs = [{name = "the program", bytes = obj, digest = NONE}, archive],
-                                         table = table, entry = "_start", debug = debug} end
-                        handle ElfLink.Error why => raise Fail ("linking the executable: " ^ why))
+      val (exe, linked) = step ("link", fn () =>
+                        (if !NativeTarget.windows then
+                           let val ((archive, bytes), table) = runtime (runtimeDir (), PeLink.table)
+                               val (exe, ls) = PeLink.link {inputs = [{name = "the program", bytes = obj}, {name = archive, bytes = bytes}],
+                                                            table = table, debug = debug}
+                           in (exe, windowsStats ls) end
+                         else
+                           let val ((archive, bytes), table) = runtime (runtimeDir (), ElfLink.table)
+                               val (exe, ls) = ElfLink.link {inputs = [{name = "the program", bytes = obj, digest = NONE},
+                                                                       {name = archive, bytes = bytes, digest = #digest table}],
+                                                             table = table, entry = "_start", debug = debug}
+                           in (exe, linuxStats ls) end)
+                        handle ElfLink.Error why => raise Fail ("linking the executable: " ^ why)
+                             | PeLink.Error why => raise Fail ("linking the executable: " ^ why))
       val () = step ("write", fn () =>
                  let val os = BinIO.openOut out
                  in BinIO.output (os, exe); BinIO.closeOut os end)
       val () = if stats then
                  TextIO.output (TextIO.stdErr, "native: executable: " ^ Int.toString (Word8Vector.length obj) ^ " bytes of object, "
-                                               ^ Int.toString (#outputBytes ls) ^ " bytes, " ^ Int.toString (#objects ls)
-                                               ^ " objects (" ^ Int.toString (#members ls) ^ " members), "
-                                               ^ Int.toString (#relocations ls) ^ " relocations (" ^ Int.toString (#relaxed ls)
-                                               ^ " relaxed), " ^ Int.toString (#imports ls) ^ " imports, "
-                                               ^ Int.toString (#gotSlots ls) ^ " slots, " ^ Int.toString (#pltEntries ls)
-                                               ^ " stubs, " ^ Int.toString (#dynamicRelocations ls) ^ " dynamic relocations ("
-                                               ^ Int.toString (#relativeRelocations ls) ^ " relative), "
-                                               ^ Int.toString (#frames ls) ^ " frame descriptions, "
-                                               ^ Int.toString (#symbols ls) ^ " symbols, "
-                                               ^ Int.toString (#debugBytes ls) ^ " bytes of debug sections\n")
+                                               ^ linked () ^ "\n")
                else ()
     in
-      runnable out
+      (* (Windows has no such mode, and a file of it none to change) *)
+      if !NativeTarget.windows then runnable out handle OS.SysErr _ => () else runnable out
     end
 
   (* An executable where the program's file is not P.rbc (rune --native -o

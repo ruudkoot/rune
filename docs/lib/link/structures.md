@@ -15,6 +15,7 @@ the signature names and no others.
 | Structure |  | Signature | Realisations |  | Source |
 | --- | --- | --- | --- | --- | --- |
 | [`ElfLink`](str/ElfLink.md) | :> | [`ELF_LINK`](sig/ELF_LINK.md) |  |  | [lib/link/elf\_link.sml](../../../lib/link/elf_link.sml) |
+| [`PeLink`](str/PeLink.md) | :> | [`PE_LINK`](sig/PE_LINK.md) |  |  | [lib/link/pe\_link.sml](../../../lib/link/pe_link.sml) |
 
 ---
 

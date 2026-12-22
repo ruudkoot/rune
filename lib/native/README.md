@@ -23,7 +23,9 @@ the key of the layout it was made for. `NativeObject` writes an image and its
 program's bytecode as an ELF relocatable object (on `lib/binfmt`), which the
 compiler links with `lib/link` into an executable for Linux on x86-64
 (`rune --native -o PROG`, M15; `runtime/register/README.md` says how one
-starts and runs): the code in `.text`, the slots in `.bss`, the bytecode and
+starts and runs), or as a COFF one for Windows on it
+(`--native=x86_64-windows`, M20, whose sections and unwind data that page
+gives): the code in `.text`, the slots in `.bss`, the bytecode and
 the image's table in `.rodata`, the symbol `rune_program` that tells the
 runtime where they are, and the note that the code keeps to the shadow stack;
 and for debuggers and profilers a symbol for each function, `.eh_frame` and

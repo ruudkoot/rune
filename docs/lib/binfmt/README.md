@@ -6,13 +6,16 @@ PE32+ &amp; COFF\*\* (`.exe`/`.dll`/`.obj`), \*\*Mach-O 32/64 &amp; Universal Fa
 Binaries\*\*, and \*\*Unix GNU/BSD &amp; Windows COFF `ar` static archives\*\*
 (`.a`/`.lib`). Its ELF codec also writes relocatable objects by index and the
 records a linker lays out (headers, symbols, `RELA`, `.dynamic`, `.hash`,
-symbol versions), and reads shared objects' versions and `DT_SONAME`: what
+symbol versions), and reads shared objects' versions and `DT_SONAME`, and its
+PE/COFF codec writes COFF objects by index and PE32+'s headers, base
+relocations and unwind data, and reads what COFF leaves to a linker (COMDAT
+sections, weak externals): what
 `lib/gas` and `lib/link`, Rune's native back end, need. Its DWARF codec reads
 v2–v5 and writes v4, for an image by address or for a relocatable object with
 the places an address goes named, which is how the back end makes a native
 executable's debug information. This part builds with MLton and Poly/ML and
 assumes no more than a 31-bit `int`
-(docs/plans/performance/ir-and-optimization.md, M12 and M17).
+(docs/plans/performance/ir-and-optimization.md, M12, M17 and M20).
 
 WebAssembly, compressed ELF sections, the unified reader and mini static
 linker, and the `readelf`/`objdump`\-style `Pretty` and JSON formatters are in
@@ -24,7 +27,7 @@ linker, and the `readelf`/`objdump`\-style `Pretty` and JSON formatters are in
 - [`BinfmtLimits`](str/BinfmtLimits.md) ([`BINFMT_LIMITS`](sig/BINFMT_LIMITS.md)) — Pre-allocation resource caps and strict/lenient parse modes.
 - [`BinfmtArch`](str/BinfmtArch.md) ([`BINFMT_ARCH`](sig/BINFMT_ARCH.md)) — Target architectures, triples, unified relocation kinds, and buffer relocation patcher.
 - [`BinfmtElf`](str/BinfmtElf.md) ([`BINFMT_ELF`](sig/BINFMT_ELF.md)) — ELF32/64 (LE &amp; BE) reader, linkable `ET_REL` &amp; standalone `ET_EXEC` writer, record encoders for linkers, and surgical updates.
-- [`BinfmtPe`](str/BinfmtPe.md) ([`BINFMT_PE`](sig/BINFMT_PE.md)) — Windows COFF `.obj` and PE32/PE32+ `.exe`/`.dll` reader and writer.
+- [`BinfmtPe`](str/BinfmtPe.md) ([`BINFMT_PE`](sig/BINFMT_PE.md)) — Windows COFF `.obj` and PE32/PE32+ `.exe`/`.dll` reader and writer, and record encoders for linkers.
 - [`BinfmtMacho`](str/BinfmtMacho.md) ([`BINFMT_MACHO`](sig/BINFMT_MACHO.md)) — Mach-O 32/64 (LE &amp; BE) and Universal Fat binary reader and writer.
 - [`BinfmtAr`](str/BinfmtAr.md) ([`BINFMT_AR`](sig/BINFMT_AR.md)) — GNU/SysV, BSD/macOS, and Windows COFF static archive (`.a`/`.lib`) reader and writer.
 - [`BinfmtDwarf`](str/BinfmtDwarf.md) ([`BINFMT_DWARF`](sig/BINFMT_DWARF.md)) — DWARF v2–v5 `.debug_line`, `.debug_info`, and `.eh_frame` CFI unwind codec &amp; evaluator.

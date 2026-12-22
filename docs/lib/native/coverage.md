@@ -9,9 +9,9 @@ documented when a comment describes it, alone or together with the entry before 
 | [`NATIVE_ASM`](sig/NATIVE_ASM.md) | 78 | 78 | 100% | 70 | 70 |
 | [`NATIVE_IMAGE`](sig/NATIVE_IMAGE.md) | 7 | 7 | 100% | 3 | 3 |
 | [`NATIVE_LAYOUT`](sig/NATIVE_LAYOUT.md) | 100 | 100 | 100% | 0 | 0 |
-| [`NATIVE_OBJECT`](sig/NATIVE_OBJECT.md) | 5 | 5 | 100% | 1 | 1 |
+| [`NATIVE_OBJECT`](sig/NATIVE_OBJECT.md) | 6 | 6 | 100% | 1 | 1 |
 | [`NATIVE_SEQUENCES`](sig/NATIVE_SEQUENCES.md) | 33 | 33 | 100% | 33 | 33 |
-| **all** | 223 | 223 | 100% | 107 | 107 |
+| **all** | 224 | 224 | 100% | 107 | 107 |
 
 ## Members a signature describes
 
@@ -20,7 +20,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-5 structures have a page, with 223 members, of which 223 (100%) are described by a signature.
+5 structures have a page, with 224 members, of which 224 (100%) are described by a signature.
 
 ## Examples that are run
 

@@ -9,12 +9,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-#if defined(_WIN32)
-#define JIT_WIN 1
-#else
-#define JIT_WIN 0
-#endif
-
 /* ---- the helpers ---- */
 
 static const char *const fatal_text[] = {

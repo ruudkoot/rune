@@ -9,7 +9,8 @@
 # are built (bin/runedoc.rbc, and for runeopt, bin/runeopt.rbc or
 # bin/runeopt-NAME with --host), runeopt with the runtime it links a program
 # with (lib/rune/runtime); and beside that, where it is built (make
-# native-runtime: Linux on x86-64), what rune links a native executable with.
+# native-runtime: Linux on x86-64; make native-runtime-windows), what rune
+# links a native executable with.
 #
 # Usage: scripts/install.sh [--prefix DIR] [--destdir DIR] [--host NAME] [--uninstall]
 #
@@ -171,6 +172,13 @@ if [ -e "$root/build/librunevm.a" ] && [ -e "$root/build/native-link.txt" ]; the
   mkdir -p "$libdir/runtime"
   copy "$root/build/librunevm.a" "$libdir/runtime/librunevm.a" 644
   copy "$root/build/native-link.txt" "$libdir/runtime/native-link.txt" 644
+  native='--runtime "$d/../lib/rune/runtime" '
+fi
+# and for Windows (rune --native=x86_64-windows), in a directory of its name
+if [ -e "$root/build/x86_64-windows/librunevm.a" ] && [ -e "$root/build/x86_64-windows/native-link.txt" ]; then
+  mkdir -p "$libdir/runtime/x86_64-windows"
+  copy "$root/build/x86_64-windows/librunevm.a" "$libdir/runtime/x86_64-windows/librunevm.a" 644
+  copy "$root/build/x86_64-windows/native-link.txt" "$libdir/runtime/x86_64-windows/native-link.txt" 644
   native='--runtime "$d/../lib/rune/runtime" '
 fi
 

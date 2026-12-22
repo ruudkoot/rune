@@ -52,6 +52,7 @@ struct
   val midRoundTrip = CompilerSettings.midRoundTrip (* --mid-roundtrip: check MidText against itself *)
   val target = CompilerSettings.target         (* --target=T: the bytecode made (Target) *)
   val native = CompilerSettings.native         (* --native: native code beside the program (lib/native) *)
+  val nativeTarget = CompilerSettings.nativeTarget (* --native=TARGET: for which machine *)
   val runtimeDir = CompilerSettings.runtimeDir (* --runtime: what a native executable is linked with *)
 
   val usage =
@@ -218,11 +219,14 @@ struct
     \  --native          also make x86-64 code of the program's functions, in a\n\
     \                    file beside it (P.nat for P.rbc), which runevm --native\n\
     \                    runs; of a whole program's register bytecode alone;\n\
-    \                    with -o PROG, not P.rbc, an executable for Linux on\n\
-    \                    x86-64 of both, linked with the register VM\n\
+    \                    with -o PROG, not P.rbc, an executable of both,\n\
+    \                    linked with the register VM\n\
+    \  --native=TARGET   the same for another machine than this one: TARGET is\n\
+    \                    x86_64-linux or x86_64-windows\n\
     \  --runtime DIR     the runtime such an executable is linked with\n\
-    \                    (librunevm.a, native-link.txt: make native-runtime);\n\
-    \                    LIB/../build by default\n\
+    \                    (librunevm.a, native-link.txt: make native-runtime),\n\
+    \                    for another TARGET than x86_64-linux in DIR/TARGET\n\
+    \                    (make native-runtime-windows); LIB/../build by default\n\
     \  --version         print the version and exit\n\
     \  --help            print this message\n"
 
@@ -405,6 +409,9 @@ struct
          | SOME ("--target", v) =>
              if v = "stack" orelse v = "registers" then (target := v; parse rest)
              else raise Usage "--target requires stack or registers"
+         | SOME ("--native", v) =>
+             if List.exists (fn t => t = v) CompilerSettings.nativeTargets then (native := true; nativeTarget := SOME v; parse rest)
+             else raise Usage ("--native=TARGET requires " ^ String.concatWith " or " CompilerSettings.nativeTargets ^ ", not " ^ v)
          | SOME ("--unicode", v) =>
              (case Source.modeNamed ("unicode=" ^ v) of
                 SOME m => (sourceMode := m; parse rest)
