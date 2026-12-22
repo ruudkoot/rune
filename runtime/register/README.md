@@ -926,8 +926,10 @@ which of them live in a machine register:
   happens before it defines anything. The others are not: until the
   ir-and-optimization roadmap's M8 every handler of the function was, and
   a function with many, which inlining makes, wrote back at each call the
-  homes that handlers long popped had needed (the compiler as `-O2`
-  compiles it ran 4% more instructions).
+  homes that handlers long popped had needed (MLton's `boyer` and `wc`
+  run 1.3-1.7% fewer instructions without). What it cost the collector,
+  whose roots are the same liveness, was more: docs/runtime.md, *What is
+  kept that the program no longer needs*.
 * **Safepoints.** `ms_sync` writes the homes live at the instruction's
   entry back to their slots -- a raw one encoded, or boxed by a helper
   where it has no immediate -- before the VM is made exact; `ms_reload` loads again, after the call into C, the homes live

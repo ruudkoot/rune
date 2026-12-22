@@ -566,7 +566,8 @@ expects:
   which inlines the basis library's functions with their handlers into
   their callers, a program that read a file in pieces held all it had
   read, by a register that a handler popped long before had used for
-  another value.
+  another value; and the compiler as `-O2` compiles it held 468 MB live at
+  its most where it holds 387, and ran 4% more instructions, marking them.
   Code that `lib/native` made keeps it so still (`NativeAlloc.liveness`).
 * **A global is a root for the whole run** in a program without
   suspensions (all of SML's but lazy ML's). What is bound at the top level
