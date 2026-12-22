@@ -264,6 +264,17 @@ library x64 lib/x64
   unit x64:x64_buffer_sig.sml lib/x64/x64_buffer_sig.sml ascii demand
   unit x64:x64_buffer.sml lib/x64/x64_buffer.sml ascii demand
 end
+library aarch64 lib/aarch64
+  form header
+  export signature A64
+  export signature A64_BUFFER
+  export structure A64
+  export structure A64Buffer
+  unit aarch64:a64_sig.sml lib/aarch64/a64_sig.sml ascii demand
+  unit aarch64:a64.sml lib/aarch64/a64.sml ascii demand
+  unit aarch64:a64_buffer_sig.sml lib/aarch64/a64_buffer_sig.sml ascii demand
+  unit aarch64:a64_buffer.sml lib/aarch64/a64_buffer.sml ascii demand
+end
 library binfmt lib/binfmt
   form header
   requires binary
@@ -332,6 +343,7 @@ library link lib/link
   form header
   requires binary
   requires collections
+  requires aarch64
   requires binfmt
   export signature ELF_LINK
   export structure ElfLink
@@ -344,6 +356,7 @@ program
   requires digest
   requires binary
   requires x64
+  requires aarch64
   requires binfmt
   requires native
   requires link
@@ -472,7 +485,7 @@ program
   unit src/main/rune-main.sml src/main/rune-main.sml ascii
 end
 provenance
-  input rune.build c84e0b9bf9abc51cbbaf0c6d364fe597db933da5b943d442919ba3a912e39dbf
+  input rune.build 549c31c7a16c1a0adb7a3eb087596ab731835896b0857245719ae8b7b1f1399b
   input lib/compiler/internal.build e210e1580040535ecf4ed5a26bccc7affe2794db4cf64b4ca5d1744e2a8e48c1
   input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
   input lib/compiler/mid.build fcded93532eefef4fd7a4f39bc00d2ad26a10aff8faa210e2c869756745533b9
@@ -483,7 +496,8 @@ provenance
   input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
   input lib/x64/library.build 5b45fa30408d832dfce80eef4319f9ac48f5cbc833c36a250128e98d3b051cbb
+  input lib/aarch64/library.build 04d2e6c61dd04f5d96356c467b4cfdffa4780802af4eed088a5484c63c706c61
   input lib/binfmt/library.build 082b392c31a8f8e7b97de1b6149173e25568d22d2dd51170354fa2297a727dd4
   input lib/native/library.build fe4db039a2024fb4998e7e5444f0b2322672c8d91a68017ce8c0a8ab3fe213c3
-  input lib/link/library.build 291900cf3fce4095435c37d7c78739fb0cee98d7c86c59c8a9a87732b7675e14
+  input lib/link/library.build 2168668b3ec82521ac39f13f06652fbf553c5da7600c782ac7707e030149132b
 end

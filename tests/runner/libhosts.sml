@@ -127,7 +127,7 @@ struct
        ("aarch64.buffer", ["binary", "aarch64"], "aarch64/buffer"),
        ("native.image", ["binary", "unicode", "digest", "x64", "binfmt", "native"], "native/image"),
        ("native.object", ["binary", "unicode", "digest", "x64", "binfmt", "native"], "native/object"),
-       ("link.link", ["binary", "unicode", "digest", "binfmt", "link"], "link/link")]
+       ("link.link", ["binary", "unicode", "digest", "aarch64", "binfmt", "link"], "link/link")]
   fun files libraries =
     let
       fun one "unit" = unit ()

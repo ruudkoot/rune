@@ -1,5 +1,5 @@
 (* The linker (elf_link_sig.sml), from E14's prototype, on BinfmtElf and
-   BinfmtAr: inputs read, symbols resolved (objects first, archives until
+   BinfmtAr, for the machine its inputs are for (machine, below): inputs read, symbols resolved (objects first, archives until
    nothing more is pulled, then the imports), relocations scanned for what
    they need (GOT slots, PLT stubs, dynamic relocations, TLS), the sections
    laid out in segments (R: headers, notes and dynamic tables; RX: .plt
@@ -70,6 +70,23 @@ struct
   fun putVec (a, off, v) = Word8Array.copyVec {src = v, dst = a, di = off}
 
   type rel = {si : int, offset : int, typ : int, sym : int, addend : IntInf.int}
+  (* What the linker knows of a machine beside ELF's own: what each
+     relocation type asks of it, the size of the pages the segments begin
+     on, the stubs a call of an import goes through, and the property note
+     that says what an object's code keeps to. *)
+  datatype use =
+      Direct                     (* an address, or a part of one, by a distance or by itself: the thing is the link's own *)
+    | Branch                     (* the same of a call or a jump, which a stub may take *)
+    | Slot                       (* its slot in the global offset table *)
+    | Word                       (* a word of 64 bits that holds an address *)
+    | Thread                     (* a thread-local variable's offset from the thread's pointer *)
+  (* of the types in the debug sections: an address, one of 32 bits, a
+     variable's place in its thread's block *)
+  datatype debugUse = Address | Offset | BlockPlace of int
+  type machine = {arch : A.arch, number : int, page : int, stub : int, feature : Word32.word, unwind : Word32.word,
+                  use : int -> use option, debug : int -> debugUse option,
+                  types : {word : int, globDat : int, relative : int}}
+
   type obj = {name : string, secs : E.section vector, syms : E.symbol vector, rels : E.relocation list}
 
   (* a name: defined in an object (its symbol), undefined (and only weakly),
@@ -115,8 +132,36 @@ struct
   val R_64 = 1 val R_PC32 = 2 val R_PLT32 = 4 val R_GLOB_DAT = 6 val R_RELATIVE = 8 val R_GOTPCREL = 9
   val R_TPOFF32 = 23 val R_PC64 = 24 val R_GOTPCRELX = 41 val R_REX_GOTPCRELX = 42
   val R_32 = 10 val R_DTPOFF64 = 17 val R_DTPOFF32 = 21   (* in debug sections alone: an offset, a thread-local variable's *)
-  fun isGot t = t = R_GOTPCREL orelse t = R_GOTPCRELX orelse t = R_REX_GOTPCRELX
-  fun relocName t = E.relocTypeName (A.X86_64, t)
+  val x86_64 : machine =
+    {arch = A.X86_64, number = 62, page = 0x1000, stub = 8, feature = 0wxC0000002, unwind = E.shtX86_64Unwind,
+     use = fn t => if t = R_PC32 orelse t = R_PC64 then SOME Direct
+                   else if t = R_PLT32 then SOME Branch
+                   else if t = R_GOTPCREL orelse t = R_GOTPCRELX orelse t = R_REX_GOTPCRELX then SOME Slot
+                   else if t = R_64 then SOME Word
+                   else if t = R_TPOFF32 then SOME Thread
+                   else NONE,
+     debug = fn t => if t = R_64 then SOME Address else if t = R_32 then SOME Offset
+                     else if t = R_DTPOFF64 then SOME (BlockPlace 8) else if t = R_DTPOFF32 then SOME (BlockPlace 4) else NONE,
+     types = {word = R_64, globDat = R_GLOB_DAT, relative = R_RELATIVE}}
+  (* AArch64's, whose fields A64.relocate fills. A page may have 64 KB there. *)
+  val R_AARCH64_TLS_DTPREL64 = 1029
+  val aarch64 : machine =
+    {arch = A.AArch64, number = 183, page = 0x10000, stub = 16, feature = 0wxC0000000, unwind = E.shtProgbits,
+     use = fn t => (case A64.fixkindOfCode t of
+                      SOME A64.CALL26 => SOME Branch
+                    | SOME A64.JUMP26 => SOME Branch
+                    | SOME A64.ADR_GOT_PAGE => SOME Slot
+                    | SOME A64.LD64_GOT_LO12_NC => SOME Slot
+                    | SOME A64.TLSLE_ADD_TPREL_HI12 => SOME Thread
+                    | SOME A64.TLSLE_ADD_TPREL_LO12_NC => SOME Thread
+                    | SOME A64.ABS64 => SOME Word
+                    | SOME A64.ABS32 => NONE
+                    | SOME _ => SOME Direct
+                    | NONE => NONE),
+     debug = fn t => if t = A64.fixkindCode A64.ABS64 then SOME Address
+                     else if t = A64.fixkindCode A64.ABS32 then SOME Offset
+                     else if t = R_AARCH64_TLS_DTPREL64 then SOME (BlockPlace 8) else NONE,
+     types = {word = A64.fixkindCode A64.ABS64, globDat = 1025, relative = 1027}}
 
   (* The build-id's hash: two polynomials modulo 2^32 over the bytes, four
      at a time and then those left with the length, begun from the hash of
@@ -141,12 +186,13 @@ struct
   fun u32 (v, off) = Binary.getU32LE (v, off)
   fun u32Int (what, v, off) = toInt (what, Word32.toLargeInt (u32 (v, off)))
 
-  (* The features of an object's .note.gnu.property (the psABI's
+  (* The features of an object's .note.gnu.property (the psABIs'
      GNU_PROPERTY_X86_FEATURE_1_AND: 1 tracked indirect branches, 2 the
-     shadow stack), which an executable has where every object has them. *)
+     shadow stack; GNU_PROPERTY_AARCH64_FEATURE_1_AND: 1 branch targets
+     marked, 2 signed return addresses), which an executable has where
+     every object has them. *)
   val ntGnuProperty = 5
-  val featureAnd = 0wxC0000002 : Word32.word
-  fun features (secs : E.section vector) =
+  fun features (featureAnd, secs : E.section vector) =
     case Vector.find (fn s : E.section => #name s = ".note.gnu.property") secs of
       NONE => 0w0 : Word32.word
     | SOME {data, ...} =>
@@ -257,9 +303,18 @@ struct
         (case StringTable.find (gt, name) of NONE => ignore (dynPush (names, name)) | SOME _ => ();
          StringTable.insert (gt, name, g))
 
+      (* the machine, the first object's *)
+      val machineOf : machine option ref = ref NONE
       fun addObject (name, elf : E.elf) =
         let
           val () = if #elfType (#header elf) = E.EtRel then () else err (name ^ ": not a relocatable object")
+          val arch = #arch (#header elf)
+          val () =
+            case !machineOf of
+              SOME {arch = a, ...} => if a = arch then () else err (name ^ ": an object for " ^ A.archName arch ^ " among those for " ^ A.archName a)
+            | NONE => (case List.find (fn m : machine => #arch m = arch) [x86_64, aarch64] of
+                         SOME m => machineOf := SOME m
+                       | NONE => err (name ^ ": an object for " ^ A.archName arch ^ ", which this linker does not link for"))
           val secs = Vector.fromList (#sections elf)
           val () = Vector.appi (fn (i, s : E.section) =>
                                   if #index s = i then () else err (name ^ ": sections out of order")) secs
@@ -365,8 +420,12 @@ struct
           names
 
       val nobjs = dynLen objs
+      val {arch, number, page, stub, feature = featureAnd, unwind, use, debug = debugUse, types} : machine =
+        case !machineOf of SOME m => m | NONE => err "nothing to link"
+      fun relocName t = if arch = A.AArch64 then (case A64.fixkindOfCode t of SOME k => A64.fixkindName k | NONE => E.relocTypeName (arch, t))
+                        else E.relocTypeName (arch, t)
       val feature1 =
-        let fun go (i, f) = if i = nobjs then f else go (i + 1, Word32.andb (f, features (#secs (obj i))))
+        let fun go (i, f) = if i = nobjs then f else go (i + 1, Word32.andb (f, features (featureAnd, #secs (obj i))))
         in if nobjs = 0 then 0w0 else go (0, Word32.notb 0w0) end
 
       (* -------------------------------------------------- output sections *)
@@ -496,12 +555,14 @@ struct
       (* A load of the address of what the link itself places, through a slot
          the compiler could not do without, done directly instead (the
          psABI's relaxations of GOTPCRELX): mov *slot, %r is lea what, %r;
-         call *slot is addr32 call what; jmp *slot is jmp what; nop. *)
-      datatype got = Slot | Lea | Call | Jmp
+         call *slot is addr32 call what; jmp *slot is jmp what; nop.
+         (AArch64's pair of a page and a load from it is left: clang and gcc
+         make one for the few of the runtime's own data alone.) *)
+      datatype got = Through | Lea | Call | Jmp
       fun gotWay (oi, {si, offset, typ, addend, ...} : rel, t) =
         case t of
           TDef (o', j') =>
-            if (typ = R_GOTPCRELX orelse typ = R_REX_GOTPCRELX) andalso offset >= 2 andalso addend = I ~4
+            if arch = A.X86_64 andalso (typ = R_GOTPCRELX orelse typ = R_REX_GOTPCRELX) andalso offset >= 2 andalso addend = I ~4
                andalso #shndx (symOf (o', j')) <> E.shnAbs
             then
               let
@@ -511,10 +572,10 @@ struct
                 if opc = 0wx8B andalso Word8.andb (modrm, 0wxC7) = 0wx05 then Lea
                 else if opc = 0wxFF andalso modrm = 0wx15 then Call
                 else if opc = 0wxFF andalso modrm = 0wx25 then Jmp
-                else Slot
+                else Through
               end
-            else Slot
-        | _ => Slot
+            else Through
+        | _ => Through
 
       val gotSlots = dyn ()                                      (* what each slot holds *)
       val gotOfDef : int StringTable.table = StringTable.new 64  (* a definition's slot, the table's own, or that of what is nowhere *)
@@ -541,7 +602,7 @@ struct
       fun plt k =
         if Array.sub (pltOfImport, k) >= 0 then ()
         else Array.update (pltOfImport, k, dynPush (pltEntries, got (TImport k)))
-      val typeCounts = Array.array (R_REX_GOTPCRELX + 1, 0)      (* by the type's number: the largest of those applied *)
+      val typeCounts = Array.array (1100, 0)                     (* by the type's number *)
       val nrel = ref 0
       val nrelaxed = ref 0
       val nabs = ref 0                                           (* words of the image that hold an address *)
@@ -557,18 +618,18 @@ struct
                fun refuse why = err (#name (obj oi) ^ ": relocation " ^ relocName typ ^ " " ^ why ^ " " ^ #name (symOf (oi, j)))
              in
                nrel := !nrel + 1;
-               if isGot typ then
-                 (case gotWay (oi, r, t) of Slot => ignore (got t) | _ => nrelaxed := !nrelaxed + 1)
-               else if typ = R_PLT32 then (case t of TImport k => plt k | _ => ())
-               else if typ = R_PC32 orelse typ = R_PC64 then
-                 (case t of TImport _ => refuse "reaches what is a shared library's directly (compile it with -fPIC):" | _ => ())
-               else if typ = R_64 then
-                 (case t of TImport k => ignore (dynSym k) | _ => ();
-                  if fixed t then ()
-                  else if segOf (#1 (valOf (placeOf (oi, si)))) >= 3 then nabs := !nabs + 1
-                  else refuse "of a word that cannot be written, to")
-               else if typ = R_TPOFF32 then (if hasTls then () else refuse "without thread-local storage, to")
-               else refuse "is not supported, to";
+               case use typ of
+                 SOME Slot => (case gotWay (oi, r, t) of Through => ignore (got t) | _ => nrelaxed := !nrelaxed + 1)
+               | SOME Branch => (case t of TImport k => plt k | _ => ())
+               | SOME Direct =>
+                   (case t of TImport _ => refuse "reaches what is a shared library's directly (compile it with -fPIC):" | _ => ())
+               | SOME Word =>
+                   (case t of TImport k => ignore (dynSym k) | _ => ();
+                    if fixed t then ()
+                    else if segOf (#1 (valOf (placeOf (oi, si)))) >= 3 then nabs := !nabs + 1
+                    else refuse "of a word that cannot be written, to")
+               | SOME Thread => if hasTls then () else refuse "without thread-local storage, to"
+               | NONE => refuse "is not supported, to";
                Array.update (typeCounts, typ, Array.sub (typeCounts, typ) + 1)
              end)
 
@@ -637,7 +698,7 @@ struct
       val () = setSize (".gnu.version", 2 * ndyn, 2)
       val () = setSize (".gnu.version_r", 16 * List.length verLibs + 16 * dynLen verList, 8)
       val () = setSize (".rela.dyn", 24 * nrela, 8)
-      val () = setSize (".plt", 8 * nplt, 16)
+      val () = setSize (".plt", stub * nplt, 16)
       val () = setSize (".got", 8 * ngot, 8)
       val () = setSize (".eh_frame_hdr", if nframes = 0 then 0 else 12 + 8 * nframes, 4)
       fun entries (tag, tagsz, nm) = if sz nm > 0 then [(tag, SOME nm, 0), (tagsz, NONE, sz nm)] else []
@@ -662,7 +723,6 @@ struct
       val present = Vector.tabulate (nout, fn i => Array.sub (osize, i) > 0)
       fun presentName nm = Vector.sub (present, outIndex nm)
       val nph = 10 + (if propertySize > 0 then 2 else 0) + (if nframes > 0 then 1 else 0) + (if hasTls then 1 else 0)
-      val page = 0x1000
       val headerEnd = 64 + 56 * nph
       val nseg = 5
       val segStart = Array.array (nseg, 0)
@@ -711,7 +771,10 @@ struct
       (* the addresses are the offsets: the loader picks where the file goes *)
       fun addrAt o' = I o'
       fun addrOfOut nm = addrAt (out nm)
-      val tlsSize = alignUp (!tlsMemEnd - !tlsStart, !tlsAlign)
+      (* the thread's pointer less where its block begins: at the block's end
+         on x86-64 (variant II of the TLS ABI), 16 bytes before it on AArch64
+         (variant I), rounded to the block's alignment *)
+      val threadBias = if arch = A.AArch64 then ~ (alignUp (16, !tlsAlign)) else alignUp (!tlsMemEnd - !tlsStart, !tlsAlign)
       (* the section header index of each output section: the present ones from 1 *)
       val shIndex = Vector.tabulate (nout, fn i =>
                       1 + List.length (List.filter (fn k => Vector.sub (present, k)) (List.tabulate (i, fn k => k))))
@@ -735,7 +798,7 @@ struct
           TDef d => defValue d
         | TZero => zero
         | TGot => gotAddr
-        | TImport k => if Array.sub (pltOfImport, k) >= 0 then IntInf.+ (pltAddr, I (8 * Array.sub (pltOfImport, k)))
+        | TImport k => if Array.sub (pltOfImport, k) >= 0 then IntInf.+ (pltAddr, I (stub * Array.sub (pltOfImport, k)))
                        else zero
 
       (* ------------------------------------- section headers' names *)
@@ -834,19 +897,32 @@ struct
           (fn (i, t) =>
              let val at = out ".got" + 8 * i
              in case t of
-                  TImport k => looked := (addrAt at, R_GLOB_DAT, dynSym k, zero) :: !looked
+                  TImport k => looked := (addrAt at, #globDat types, dynSym k, zero) :: !looked
                 | _ => addressAt (at, t, valueOf t)
              end)
           gotSlots
-      (* the stubs: jmp *slot(%rip); xchg %ax,%ax *)
+      (* a word of an AArch64 instruction or a datum with a field filled, as
+         the kind of the relocation says: at an offset of the file *)
+      fun fill (at, kind, w, value) = Binary.setU32LE (image, at, A64.relocate (kind, w, addrAt at, value))
+      (* the stubs: jmp *slot(%rip); xchg %ax,%ax; or adrp x16, slot;
+         ldr x17, [x16, #slot]; br x17; nop *)
       val () =
         dynApp
           (fn (p, g) =>
-             let val at = out ".plt" + 8 * p
-                 val disp = IntInf.- (IntInf.+ (gotAddr, I (8 * g)), IntInf.+ (pltAddr, I (8 * p + 6)))
+             let val at = out ".plt" + stub * p
+                 val slot = IntInf.+ (gotAddr, I (8 * g))
              in
-               putInt (image, at, 0xff, 1); putInt (image, at + 1, 0x25, 1); put (image, at + 2, disp, 4);
-               putInt (image, at + 6, 0x66, 1); putInt (image, at + 7, 0x90, 1)
+               if arch = A.AArch64 then
+                 let fun code i = #1 (A64.encode i)
+                 in
+                   fill (at, A64.ADR_PREL_PG_HI21, code (A64.Adrp (16, A64.Int 0)), slot);
+                   fill (at + 4, A64.LDST64_ABS_LO12_NC, code (A64.Mem (A64.LDRX, 17, A64.Off (16, 0))), slot);
+                   Binary.setU32LE (image, at + 8, code (A64.Br 17));
+                   Binary.setU32LE (image, at + 12, code A64.Nop)
+                 end
+               else
+                 (putInt (image, at, 0xff, 1); putInt (image, at + 1, 0x25, 1); put (image, at + 2, IntInf.- (slot, addrAt (at + 6)), 4);
+                  putInt (image, at + 6, 0x66, 1); putInt (image, at + 7, 0x90, 1))
              end)
           pltEntries
 
@@ -864,21 +940,33 @@ struct
             else put (image, at, v, 4)
           (* the distance of a place, with the addend added, from a field at an offset of the file *)
           fun from (at, v) = w32 (at, IntInf.- (IntInf.+ (v, addend), addrAt at))
+          fun slot () = IntInf.+ (gotAddr, I (8 * got t))
+          (* a thread-local variable's offset from the thread's pointer *)
+          fun threadOffset () = IntInf.+ (IntInf.- (IntInf.- (valueOf t, addrAt (!tlsStart)), I threadBias), addend)
+          fun word () =
+            case t of
+              TImport k => looked := (addrAt at, #word types, dynSym k, addend) :: !looked
+            | _ => addressAt (at, t, IntInf.+ (valueOf t, addend))
+          fun distance64 () = put (image, at, IntInf.- (IntInf.+ (valueOf t, addend), addrAt at), 8)
+          fun field v = fill (at, valOf (A64.fixkindOfCode typ), Binary.getU32LEArr (image, at), v)
+                        handle A64.Encode why => err (#name (obj oi) ^ ": to " ^ #name (symOf (oi, j)) ^ ", " ^ why)
         in
-          if typ = R_PC32 orelse typ = R_PLT32 then from (at, valueOf t)
-          else if isGot typ then
+          if arch = A.AArch64 then
+            case use typ of
+              SOME Word => word ()
+            | SOME Slot => field (IntInf.+ (slot (), addend))
+            | SOME Thread => field (threadOffset ())
+            | _ => if typ = A64.fixkindCode A64.PREL64 then distance64 () else field (IntInf.+ (valueOf t, addend))
+          else if typ = R_PC32 orelse typ = R_PLT32 then from (at, valueOf t)
+          else if use typ = SOME Slot then
             (case gotWay (oi, r, t) of
-               Slot => from (at, IntInf.+ (gotAddr, I (8 * got t)))
+               Through => from (at, slot ())
              | Lea => (putInt (image, at - 2, 0x8D, 1); from (at, valueOf t))
              | Call => (putInt (image, at - 2, 0x67, 1); putInt (image, at - 1, 0xE8, 1); from (at, valueOf t))
              | Jmp => (putInt (image, at - 2, 0xE9, 1); from (at - 1, valueOf t); putInt (image, at + 3, 0x90, 1)))
-          else if typ = R_64 then
-            (case t of
-               TImport k => looked := (addrAt at, R_64, dynSym k, addend) :: !looked
-             | _ => addressAt (at, t, IntInf.+ (valueOf t, addend)))
-          else if typ = R_PC64 then put (image, at, IntInf.- (IntInf.+ (valueOf t, addend), addrAt at), 8)
-          else (* R_TPOFF32 *)
-            w32 (at, IntInf.+ (IntInf.- (IntInf.- (valueOf t, addrAt (!tlsStart)), I tlsSize), addend))
+          else if typ = R_64 then word ()
+          else if typ = R_PC64 then distance64 ()
+          else (* R_TPOFF32 *) w32 (at, threadOffset ())
         end
       val () = appRelas apply
       (* those of the debug sections: an address, a place in a debug section
@@ -903,13 +991,13 @@ struct
                val v = case value of SOME s => IntInf.+ (s, addend) | NONE => zero
              in
                Array.update (typeCounts, typ, Array.sub (typeCounts, typ) + 1); nrel := !nrel + 1;
-               if typ = R_64 then put (image, at, v, 8)
-               else if typ = R_32 then
-                 if IntInf.< (v, zero) orelse IntInf.> (v, maxU32) then err (#name (obj oi) ^ ": R_X86_64_32 out of range in a debug section")
-                 else put (image, at, v, 4)
-               else if typ = R_DTPOFF64 orelse typ = R_DTPOFF32 then
-                 put (image, at, if isSome value then IntInf.- (v, addrAt (!tlsStart)) else zero, if typ = R_DTPOFF64 then 8 else 4)
-               else err (#name (obj oi) ^ ": relocation " ^ relocName typ ^ " in a debug section is not supported")
+               case debugUse typ of
+                 SOME Address => put (image, at, v, 8)
+               | SOME Offset =>
+                   if IntInf.< (v, zero) orelse IntInf.> (v, maxU32) then err (#name (obj oi) ^ ": " ^ relocName typ ^ " out of range in a debug section")
+                   else put (image, at, v, 4)
+               | SOME (BlockPlace size) => put (image, at, if isSome value then IntInf.- (v, addrAt (!tlsStart)) else zero, size)
+               | NONE => err (#name (obj oi) ^ ": relocation " ^ relocName typ ^ " in a debug section is not supported")
              end)
 
       (* .interp *)
@@ -953,7 +1041,7 @@ struct
       fun rela ((at, typ, sym, add), o') =
         (putVec (image, o', E.encodeRela (width, order) {offset = at, symIndex = sym, rawType = typ, addend = add}); o' + 24)
       val _ = List.foldl rela
-                (List.foldl (fn ((at, v), o') => rela ((at, R_RELATIVE, 0, v), o')) (if nrela > 0 then out ".rela.dyn" else 0)
+                (List.foldl (fn ((at, v), o') => rela ((at, #relative types, 0, v), o')) (if nrela > 0 then out ".rela.dyn" else 0)
                             (List.rev (!relative)))
                 (List.rev (!looked))
       (* .dynamic *)
@@ -1032,7 +1120,7 @@ struct
         | ".gnu.version" => E.shtGnuVersym | ".gnu.version_r" => E.shtGnuVerneed | ".rela.dyn" => E.shtRela
         | ".dynamic" => E.shtDynamic | ".bss" => E.shtNobits | ".tbss" => E.shtNobits
         | ".init_array" => E.shtInitArray | ".fini_array" => E.shtFiniArray
-        | ".eh_frame" => E.shtX86_64Unwind
+        | ".eh_frame" => unwind
         | _ => if String.isPrefix ".note" nm then E.shtNote else E.shtProgbits
       fun shFlags (nm, seg) =
         IntInf.+ (IntInf.+ (IntInf.+ (E.shfAlloc, if seg = 1 then E.shfExecInstr else zero),
@@ -1074,7 +1162,7 @@ struct
       val () = putVec (image, 0,
                        E.encodeHeader {width = width, endian = order, osAbi = 0, abiVersion = 0,
                                        elfType = E.EtDyn,
-                                       arch = A.X86_64, machine = 62, entry = entryAddr, phoff = I 64, shoff = I shoff,
+                                       arch = arch, machine = number, entry = entryAddr, phoff = I 64, shoff = I shoff,
                                        flags = 0w0, phnum = nph, shnum = nsh, shstrndx = nsh - 1})
       (* .note.gnu.build-id: a hash of what the file is made of, the inputs
          (one that comes with its digest by that), and of its headers, which

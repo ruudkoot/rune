@@ -1,9 +1,9 @@
-(* The linker of the native back end: x86-64 ELF objects and archives, with
+(* The linker of the native back end: x86-64 or AArch64 ELF objects and archives, with
    a table of what they import, into a dynamically linked executable
    (docs/plans/performance/ir-and-optimization.md, M12, M16, D32 C). The
    compiler links it: it builds with MLton and Poly/ML and assumes no more
    than a 31-bit int (R40, R41). *)
-requires binary collections binfmt end
+requires binary collections aarch64 binfmt end
 exports (signature ELF_LINK, structure ElfLink)
 annotate "demand" in
   elf_link_sig.sml

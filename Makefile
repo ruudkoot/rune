@@ -1712,6 +1712,49 @@ bin/runevm-aarch64: bin/runevm-aarch64.bin Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec %s "$$d/runevm-aarch64.bin" "$$@"\n' '$(QEMUA64) -L $(A64ROOT)' > $@
 	chmod +x $@
 
+# What a native executable for AArch64 is linked with (rune
+# --native=aarch64-linux -o PROG; ir-and-optimization M21), as
+# build/librunevm.a and build/native-link.txt are for x86-64, in
+# build/aarch64-linux: on such a machine by its own compiler, elsewhere with
+# the cross toolchain and the GMP of bin/runevm-aarch64 (and as it, without
+# libffi). Its calls of the shared libraries go through lib/link's stubs, not
+# the global offset table (no -fno-plt), and it asks libgcc for nothing
+# (-mno-outline-atomics; runtime/native/start.c has __clear_cache).
+A64EXE := build/aarch64-linux
+A64EXE_FLAGS := -fPIC -fvisibility=hidden -ftls-model=local-exec -mno-outline-atomics
+A64EXE_SRCS := runtime/native/start.c $(NEW_SRCS_A64)
+A64EXE_OBJS := $(patsubst runtime/%.c,$(A64EXE)/librunevm/%.o,$(A64EXE_SRCS))
+ifeq ($(HOST_AARCH64),yes)
+A64EXE_CC = $(CC)
+A64EXE_GMP := $(GMP_DIR)
+A64EXE_DEFS = -DRUNE_JIT=$(RUNE_JIT) $(FFI_FLAGS)
+A64EXE_LIBS = $(VM_LIBS)
+A64EXE_NEEDS := $(GMP_DIR)/config.mk build/gmp/selected build/foreign-selected | build/.doctor-vm
+else
+A64EXE_CC = $(A64CC) -Qunused-arguments $(A64FLAGS)
+A64EXE_GMP := build/gmp/aarch64
+A64EXE_DEFS = -DRUNE_JIT=1
+A64EXE_LIBS = -lm
+A64EXE_NEEDS := | bin/runevm-aarch64.bin
+endif
+# (GMP's configuration is made with the VM: read when a recipe runs)
+a64exe-gmp = $$(sed -n 's/^GMP_$(1) := //p' $(A64EXE_GMP)/config.mk)
+$(A64EXE)/librunevm/main.o: A64EXE_FLAGS += -DRUNE_EMBEDDED=1
+$(A64EXE)/librunevm/main.o $(A64EXE)/librunevm/prims.o: runtime/version.h
+$(A64EXE)/librunevm/%.o: runtime/%.c $(RT_HDRS) $(NEW_HDRS) $(JIT_HDRS) runtime/register/jit/a64.h Makefile $(A64EXE_NEEDS)
+	@mkdir -p $(dir $@)
+	$(A64EXE_CC) $(CFLAGS) $(A64EXE_FLAGS) $(A64EXE_DEFS) $(RT_INC) $(call a64exe-gmp,CPPFLAGS) -include $(A64EXE_GMP)/config.h -c -o $@ $<
+$(A64EXE)/librunevm.a: $(A64EXE_OBJS) scripts/native-link.sh
+	rm -f $@
+	$(AR) rcs $@ $(A64EXE_OBJS)
+	sh scripts/native-link.sh --static '$(A64EXE_CC)' $(call a64exe-gmp,LDLIBS) $(A64EXE_LIBS) | while read -r a; do \
+	  printf 'open %s\naddlib %s\nsave\nend\n' $@ "$$a" | $(AR) -M || exit 1; done
+$(A64EXE)/native-link.txt: $(A64EXE)/librunevm.a scripts/native-link.sh
+	sh scripts/native-link.sh '$(A64EXE_CC)' $< $(call a64exe-gmp,LDLIBS) $(A64EXE_LIBS) > $@.tmp
+	mv $@.tmp $@
+.PHONY: native-runtime-aarch64
+native-runtime-aarch64: $(A64EXE)/librunevm.a $(A64EXE)/native-link.txt
+
 # Explicit FFI acceptance VMs have independent configurations. They always use
 # the pinned target library; ordinary portability and FFI=no builds stay usable
 # without provisioning it. CrossVM hashes both archive and ownership receipt.

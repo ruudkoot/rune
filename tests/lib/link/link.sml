@@ -1,4 +1,4 @@
-(* libraries: test/unit binary collections unicode digest binfmt link *)
+(* libraries: test/unit binary collections unicode digest aarch64 binfmt link *)
 (* Unit tests of ElfLink on every host (docs/plans/performance/ir-and-optimization.md,
    M12, M16, M17, R40-R42): objects made by BinfmtElf.encodeRelocatable, an archive by
    BinfmtAr.encode, linked in memory and read back by BinfmtElf.parse. *)
@@ -343,12 +343,83 @@ struct
              fn () => String.concatWith "; " (List.mapPartial (fn s => if #name s = "" then NONE else SOME (one s)) (#symbols p)))
     end
 
+  (* ---- AArch64 (M21) ---- *)
+  structure A = A64
+  fun a64 (is, more) =
+    let val b = ByteBuf.new 64
+    in List.app (fn i => ByteBuf.pushU32LE (b, #1 (A.encode i))) is; sec (".text", exec, 16, ByteBuf.toVector b) :: more end
+  fun objectA64 (sections, symbols, relocations) =
+    E.encodeRelocatable {target = BinfmtArch.linuxAArch64, sections = sections, symbols = symbols, relocations = relocations}
+  fun relA64 (offset, kind, sym, addend) = rel (offset, A.fixkindCode kind, sym, addend)
+  fun nothing md = A.Sym {sym = "", add = 0, md = md}
+  (* _start: a call of its own and one of a library's; the address of a
+     datum, a datum loaded, a library's datum by its slot; a thread-local
+     variable's place, eight bytes into a block after four of data *)
+  val startA64 =
+    objectA64 (a64 ([A.Bl (nothing A.Plain), A.B (nothing A.Plain),
+                     A.Adrp (0, nothing A.Plain), A.Arith (A.ADD, A.X, 0, 0, A.Low (nothing A.Plain)), A.Mem (A.LDRX, 1, A.At (0, nothing A.Plain)),
+                     A.Adrp (2, nothing A.AtGot), A.Mem (A.LDRX, 2, A.At (2, nothing A.AtGot)),
+                     A.Arith (A.ADD, A.X, 3, 3, A.Low (nothing A.AtTprelHi)), A.Arith (A.ADD, A.X, 3, 3, A.Low (nothing A.AtTprelLo))],
+                    [sec (".data", data, 8, bytes [1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0, 0, 0, 0, 0]),
+                     sec (".tdata", IntInf.+ (data, E.shfTls), 4, bytes [7, 0, 0, 0]),
+                     {name = ".tbss", shType = E.shtNobits, flags = IntInf.+ (data, E.shfTls), addrAlign = I 8, entSize = I 0,
+                      contents = E.NoBits (I 8)}]),
+               [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0), undefined "helper", undefined "exit", undefined "stderr",
+                sym ("datum", E.StbLocal, E.SttObject, E.InSection 1, 8), sym ("mine", E.StbLocal, E.SttTls, E.InSection 3, 0)],
+               [(0, [relA64 (0, A.CALL26, 1, 0), relA64 (4, A.JUMP26, 2, 0),
+                     relA64 (8, A.ADR_PREL_PG_HI21, 4, 0), relA64 (12, A.ADD_ABS_LO12_NC, 4, 0), relA64 (16, A.LDST64_ABS_LO12_NC, 4, ~8),
+                     relA64 (20, A.ADR_GOT_PAGE, 3, 0), relA64 (24, A.LD64_GOT_LO12_NC, 3, 0),
+                     relA64 (28, A.TLSLE_ADD_TPREL_HI12, 5, 0), relA64 (32, A.TLSLE_ADD_TPREL_LO12_NC, 5, 0)]),
+                (1, [relA64 (8, A.ABS64, 0, 4)])])
+  val helperA64 = objectA64 (a64 ([A.Ret 30], []), [sym ("helper", E.StbGlobal, E.SttFunc, E.InSection 0, 0)], [])
+
+  fun testAArch64 () =
+    let
+      val (_, p, st) = linked [("start.o", startA64), ("helper.o", helperA64)]
+      val t = section (".text", p) and d = section (".data", p) and got = section (".got", p) and plt = section (".plt", p)
+      fun code (s : E.section, k) = Binary.getU32LE (#data s, 4 * k)
+      fun is (what, s, k, i) = Expect.eq Word32.toString (what, #1 (A.encode i), fn () => code (s, k))
+      fun int n = IntInf.toInt n
+      fun away (from : E.section, k, to) = int (IntInf.- (to, IntInf.+ (#addr from, I (4 * k))))
+      fun page n = IntInf.div (n, I 4096)
+      fun pages (from : E.section, k, to) = 4096 * int (IntInf.- (page to, page (IntInf.+ (#addr from, I (4 * k)))))
+      fun low n = int (IntInf.mod (n, I 4096))
+      val datum = IntInf.+ (#addr d, I 8)
+    in
+      Expect.that ("for AArch64, position-independent",
+                   #arch (#header p) = BinfmtArch.AArch64 andalso #elfType (#header p) = E.EtDyn);
+      Expect.that ("every segment on a page of 64 KB",
+                   List.all (fn h : E.phdr => IntInf.mod (#vaddr h, I 65536) = I 0 andalso #align h = I 65536) (segments (p, E.ptLoad)));
+      Expect.that ("two imports, a stub, two slots", #imports st = 2 andalso #pltEntries st = 1 andalso #gotSlots st = 2 andalso #relaxed st = 0);
+      is ("the call of helper", t, 0, A.Bl (A.Int (away (t, 0, IntInf.+ (#addr t, I 48)))));
+      is ("the jump to exit, its stub", t, 1, A.B (A.Int (away (t, 1, #addr plt))));
+      is ("the datum's page", t, 2, A.Adrp (0, A.Int (pages (t, 2, datum))));
+      is ("and its place in it", t, 3, A.Arith (A.ADD, A.X, 0, 0, A.Imm (low datum)));
+      is ("the word before it", t, 4, A.Mem (A.LDRX, 1, A.Off (0, low (#addr d))));
+      is ("stderr's slot's page", t, 5, A.Adrp (2, A.Int (pages (t, 5, IntInf.+ (#addr got, I 8)))));
+      is ("the slot", t, 6, A.Mem (A.LDRX, 2, A.Off (2, low (IntInf.+ (#addr got, I 8)))));
+      (* the block 16 bytes past the thread's pointer, the variable 8 into it *)
+      is ("the thread-local variable, high", t, 7, A.Arith (A.ADD, A.X, 3, 3, A.ImmHi 0));
+      is ("and low", t, 8, A.Arith (A.ADD, A.X, 3, 3, A.Imm 24));
+      is ("the stub: the slot's page", plt, 0, A.Adrp (16, A.Int (pages (plt, 0, #addr got))));
+      is ("the slot loaded", plt, 1, A.Mem (A.LDRX, 17, A.Off (16, low (#addr got))));
+      is ("and jumped by", plt, 2, A.Br 17);
+      Expect.that ("the loader's: the word, relative, then the slots",
+                   List.map (fn (a, t, _, add) => (a, t, add)) (relocations p)
+                   = [(datum, 1027, IntInf.+ (#addr t, I 4)), (#addr got, 1025, I 0), (IntInf.+ (#addr got, I 8), 1025, I 0)]);
+      refused ("objects of two machines", "among those for aarch64", [("start.o", startA64), ("helper.o", helper)]);
+      refused ("a call that does not reach", "R_AARCH64_CALL26: a branch of 268369920 bytes does not reach",
+               [("far.o", objectA64 (a64 ([A.Bl (nothing A.Plain)], []),
+                                     [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0), sym ("far", E.StbLocal, E.SttNotype, E.Absolute, 0)],
+                                     [(0, [relA64 (0, A.CALL26, 1, 0x10000000)])]))])
+    end
+
   val tests =
     Test.describe "link/link"
       [Test.it "link" testLink, Test.it "hardening" testHardening, Test.it "features" testFeatures,
        Test.it "relax" testRelax, Test.it "imports" testImports, Test.it "weak" testWeak, Test.it "build-id" testBuildId,
        Test.it "refused" testRefused, Test.it "table" testTable, Test.it "archive" testArchive,
-       Test.it "debug" testDebug, Test.it "symbols" testSymbols]
+       Test.it "debug" testDebug, Test.it "symbols" testSymbols, Test.it "aarch64" testAArch64]
 end
 
 structure LinkMain = Main (struct val name = "link/link" val tests = LinkTests.tests end)
