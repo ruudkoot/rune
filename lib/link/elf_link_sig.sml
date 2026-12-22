@@ -71,10 +71,10 @@ sig
                 gotSlots : int, dynamicRelocations : int, relativeRelocations : int, frames : int, outputBytes : int,
                 textBytes : int, symbols : int, debugBytes : int, relocationTypes : (string * int) list}
 
-  (* `link {inputs, table, entry, debug}` links the inputs in order, with what the table says they import, and returns the executable's bytes; it starts at the symbol `entry`.
+  (* `link {inputs, table, entry, debug}` links the inputs in order, with what the table says they import, and returns the executable's bytes.
 
-     With `debug`, the executable has the inputs' debug sections
-     (`.debug_*`), each those of its name in the inputs' order, relocated;
-     an object that has them compressed goes without. *)
+     It starts at the symbol `entry`. With `debug`, it has the inputs' debug
+     sections (`.debug_*`), each those of its name in the inputs' order,
+     relocated; an object that has them compressed goes without. *)
   val link : {inputs : input list, table : table, entry : string, debug : bool} -> Word8Vector.vector * stats
 end

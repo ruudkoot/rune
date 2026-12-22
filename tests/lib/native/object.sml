@@ -151,6 +151,8 @@ struct
       eqStr ("where the caller's frame is, from rsp, and how many registers are kept there",
              "7+64 7; 7+64 7; 7+80 7; 7+80 7; 7+64 7; 7+8 1; 7+8 1; none",
              fn () => String.concatWith "; " (List.map (fn k => row (IntInf.fromInt (0x1000 + k))) [0, 1, 2, 4, 5, 8, 14, 15]));
+      eqStr ("the entries: what comes before every call's way in, the function from there, the stub", "0 1; 1 7; 8 7", fn () =>
+             String.concatWith "; " (List.map (fn (f : BinfmtDwarf.fde) => IntInf.toString (IntInf.- (#pcBegin f, 0x1000)) ^ " " ^ IntInf.toString (#pcRange f)) fdes));
       (* the JIT's region, of a section of its own *)
       eqStr ("the region's: all of it", "1048576 67108864", fn () =>
              let

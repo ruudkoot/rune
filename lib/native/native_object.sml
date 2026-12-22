@@ -62,14 +62,42 @@ struct
     [[D.CfaDefCfa (7, entryFrame), D.CfaOffset (16, ~8), D.CfaOffset (6, ~16), D.CfaOffset (3, ~24), D.CfaOffset (12, ~32),
       D.CfaOffset (13, ~40), D.CfaOffset (14, ~48), D.CfaOffset (15, ~56)],
      [D.CfaDefCfa (7, 8), D.CfaOffset (16, ~8)]]
-  fun frameOf ({start, size, stack, ...} : piece) =
-    case stack of
-      Called => {rule = 1, start = start, size = size, ops = []}
-    | Entered depths =>
-        {rule = 0, start = start, size = size,
-         ops = List.rev (#2 (List.foldl (fn ((at, depth), (from, ops)) =>
-                                           (at, D.CfaDefCfaOffset (entryFrame + depth) :: D.CfaAdvanceLoc (at - from) :: ops))
-                                        (0, []) depths))}
+  (* The entries of the pieces, by their starts. A function's goes from
+     where every call passes, where .debug_info has it begin, to where the
+     next one's does: lldb counts the places of an entry's rules from the
+     function's beginning, not the entry's. So what a function does before
+     that place is in the entry of the one before, whose last rule is the
+     same, or in one of its own where that is none or a stub. *)
+  fun framesOf (pieces : piece list) =
+    let
+      fun isFunction ({stack = Entered _, ...} : piece) = true
+        | isFunction _ = false
+      fun frame (rule, from, stop, depths) =
+        {rule = rule, start = from, size = stop - from,
+         ops = List.rev (#2 (List.foldl (fn ((at, depth), (last, ops)) =>
+                                           (at, D.CfaDefCfaOffset (entryFrame + depth) :: D.CfaAdvanceLoc (at - last) :: ops))
+                                        (from, []) depths))}
+      fun go (_, []) = []
+        | go (afterFunction, (p as {start, entry, size, stack, ...} : piece) :: rest) =
+            let
+              val stop = case rest of
+                           q :: _ => if isFunction p andalso isFunction q then #start q + #entry q else #start q
+                         | [] => start + size
+            in
+              case stack of
+                Called => frame (1, start, stop, []) :: go (false, rest)
+              | Entered depths =>
+                  let
+                    val depths = List.map (fn (at, depth) => (start + at, depth)) depths
+                    val depths = case depths of
+                                   [] => []
+                                 | _ => if #2 (List.last depths) = 0 then depths else depths @ [(start + size, 0)]
+                  in
+                    (if afterFunction orelse entry = 0 then [] else [frame (0, start, start + entry, [])])
+                    @ frame (0, start + entry, stop, depths) :: go (true, rest)
+                  end
+            end
+    in go (false, pieces) end
 
   fun object {image : NativeImage.image, slotBase : int, slotRefs : (int * int) list, program : Word8Vector.vector,
               pieces : piece list, source : source option} =
@@ -124,7 +152,7 @@ struct
                     | D.InLines => {offset = IntInf.fromInt at, rawType = R_X86_64_32, target = E.ToSection linesIx, addend = zero}
                     | D.InAbbrevs => {offset = IntInf.fromInt at, rawType = R_X86_64_32, target = E.ToSection abbrevIx, addend = zero})
                  places
-      val frames = D.objectFramesX64 {rules = rules, functions = List.map frameOf pieces}
+      val frames = D.objectFramesX64 {rules = rules, functions = framesOf pieces}
       val regionFrames = D.objectFramesX64 {rules = rules, functions = [{rule = 0, start = 0, size = regionSize, ops = []}]}
       val order = Binary.LittleEndian
       val (debugSections, debugRelocations) =

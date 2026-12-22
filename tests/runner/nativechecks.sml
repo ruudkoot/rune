@@ -536,7 +536,8 @@ struct
                  end) (asked, answers)
 
       (* the DWARF is sound, and .eh_frame has the frame of every function,
-         whole: one entry each, not one that hides those after it *)
+         whole: an entry from where every call passes, as .debug_info has
+         it, and one of what comes before *)
       val () = tool ("verify", [valOf (dwarfTool ()), "--verify", exe])
       val () = require (String.isSubstring "No errors." (read (dir ^ "/verify.out")) andalso read (dir ^ "/verify.err") = "",
                         "llvm-dwarfdump --verify: " ^ firstNonEmpty (dir ^ "/verify.err"))
@@ -547,9 +548,11 @@ struct
         else NONE) (lines (read (dir ^ "/frames.out")))))
     in
       List.app (fn (id, name, size, _) =>
-                  let val from = addressOf (id, 0)
-                  in require (floorOf (ranges, from, IntInf.<) = SOME (from, from + IntInf.fromInt size),
-                              ".eh_frame has no entry of function " ^ Int.toString id ^ " (" ^ name ^ ")") end) functions
+                  let
+                    val from = addressOf (id, entryOf id)
+                    val whole = case floorOf (ranges, from, IntInf.<) of SOME (a, b) => a = from andalso b >= addressOf (id, size) | NONE => false
+                    val preamble = case floorOf (ranges, addressOf (id, 0), IntInf.<) of SOME (_, b) => b >= from | NONE => false
+                  in require (whole andalso preamble, ".eh_frame has no entry of function " ^ Int.toString id ^ " (" ^ name ^ ")") end) functions
     end
 
   (* gdb and lldb on an executable: they stop at a source line, in the

@@ -1225,7 +1225,8 @@ the runtime's own:
   stubs `rune_native_sync` and `rune_native_reload`; and every symbol of
   the C it is linked with. `perf`, `nm` and `objdump` name SML functions by
   them.
-* **`.eh_frame`**: an entry for each function, which says that its code
+* **`.eh_frame`**: an entry for each function, from where `.debug_info` has
+  it begin (lldb counts from there), which says that its code
   runs in the frame of the enter stub, where C's registers are kept and
   whose caller's frame begins 64 bytes above `rsp` (`as_stub_enter`,
   `asm_x64.c`; the same as `runeopt`'s), and from where to where it has
