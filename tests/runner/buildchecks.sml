@@ -1414,7 +1414,70 @@ struct
       end
   end
 
+  (* the tools of the Makefile: each bin/NAME.rbc its text has a rule for *)
+  fun makefileTools () =
+    let
+      fun targets line =
+        let val (head,rest)=Substring.splitl (fn c => c <> #":") (Substring.full line)
+        in if String.isPrefix "bin/" line andalso not (Substring.isEmpty rest)
+           then List.filter (String.isSuffix ".rbc") (String.tokens Char.isSpace (Substring.string head)) else [] end
+      fun add (t,ts)=if List.exists (fn u => u=t) ts then ts else t :: ts
+    in List.rev (List.foldl add [] (List.concat (List.map targets (lines (read (fromRoot "Makefile")))))) end
+  (* a tool compiled as its rule in the Makefile says, into the run's
+     directory and at RUNE_LINT=2, whatever made the tree's own: the line of
+     the recipe that writes it (make -n, bin/rune.rbc taken as new, so that
+     every tool's is printed), with another -o *)
+  fun toolLint target =
+    let
+      val name=OS.Path.base (OS.Path.file target)
+      val out=run ^ "/tools/" ^ name
+      val ()=(rmTree out;mkdirs out)
+      fun failed why=say ("FAIL tools/" ^ name ^ ": " ^ why ^ "\n")
+      val flag=" -o " ^ target
+      fun joined (l :: m :: rest)=if String.isSuffix "\\" l then joined (String.substring (l,0,size l-1) ^ m :: rest) else l :: joined (m :: rest)
+        | joined ls=ls
+      fun redirected line=
+        let val (before',found)=Substring.position flag (Substring.full line)
+            val after'=if Substring.isEmpty found then found else Substring.triml (size flag) found
+        in if Substring.isEmpty found orelse not (Substring.isEmpty after' orelse Char.isSpace (Substring.sub (after',0))) then NONE
+           else SOME (Substring.string before' ^ " -o " ^ quote (out ^ "/" ^ name ^ ".rbc") ^ Substring.string after') end
+      val asked=exec {cmd=[env ("MAKE","make"),"-n","--no-print-directory","-W","bin/rune.rbc",target],dir=SOME root,stdin="",
+                      stdout=out ^ "/recipe",stderr=out ^ "/recipe.err",timeout=120}
+    in
+      if asked<>0 then failed ("make -n " ^ target ^ ": " ^ firstNonEmpty (out ^ "/recipe.err"))
+      else case List.mapPartial redirected (joined (lines (read (out ^ "/recipe")))) of
+        [compile] =>
+          let
+            val status=execEnv (setEnv ("RUNE_LINT","2"))
+              {cmd=["/bin/sh","-c",compile],dir=SOME root,stdin="",stdout=out ^ "/out",stderr=out ^ "/err",timeout=1500}
+            val said=lines (read (out ^ "/err"))
+            val error=case List.find (String.isSubstring "error") said of SOME l => l | NONE => firstNonEmpty (out ^ "/err")
+          in if status=0 then () else failed ("does not compile at RUNE_LINT=2: " ^ error ^ "\n  RUNE_LINT=2 " ^ compile) end
+      | found => failed (Int.toString (length found) ^ " lines of its recipe write it with -o, not one: make -n -W bin/rune.rbc " ^ target)
+    end
+  (* tools/NAME, a test of each tool that no other test of the level campaign
+     names (Test.needs), which nothing there would compile, or only as a
+     prerequisite: a tool added to the Makefile has one until a test uses it.
+     They are of the level campaign and not the milestone's; campaign says
+     which of the others are, by what each says of itself. Where the
+     Makefile's text shows no tool at all, tools/@none says so and fails *)
+  fun tools campaign others =
+    let
+      val all=makefileTools ()
+      val unused=List.foldl (fn (t,m) => StringMap.insert (m,t,())) StringMap.empty all
+      fun drop (t,m)=case StringMap.find (m,t) of SOME () => StringMap.remove (m,t) | NONE => m
+      (* a tool's wrapper bin/NAME is made from it *)
+      fun named (t,m)=if String.isPrefix "bin/" t then drop (t,drop (t ^ ".rbc",m)) else m
+      val unused=List.foldl (fn ({meta,...},m) => if campaign meta then List.foldl named m (#needs meta : string list) else m)
+                            unused (Test.leaves others)
+    in
+      tagged ["nightly","campaign-only","component:build","component:compiler"]
+        (Test.describe "tools" (if List.null all then [job "@none" ["build-tool-none"] []]
+                                else List.map (fn t => job (OS.Path.base (OS.Path.file t)) ["build-tool-lint",t] []) (StringMap.keys unused)))
+    end
   fun command ["build-asm-check"]=SOME asmCheck
+    | command ["build-tool-lint",target]=SOME (fn () => toolLint target)
+    | command ["build-tool-none"]=SOME (fn () => say "FAIL tools: no rule of a bin/NAME.rbc in the Makefile's text (BuildChecks.makefileTools)\n")
     | command ["build-asm-faults"]=SOME asmFaults
     | command ["build-jit-compile"]=SOME compile
     | command ["build-jit-deep",name]=SOME (fn () => deep name)
