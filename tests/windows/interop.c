@@ -156,6 +156,44 @@ static void files(void) {
     while (count-- > 0) { check("long-rmdir", sys_rmdir(path) == 0); *strrchr(path, '/') = 0; }
     check("root-rmdir", sys_rmdir(path) == 0);
 }
+/* The null device by its names, opened for writing: Windows refuses to
+   truncate it, and says that \\.\NUL is not there. A file is truncated
+   still, also by a name that begins as a device's. */
+static void devices(void) {
+    static const char *const names[] = {"/dev/null", "NUL", "nul", "\\\\.\\NUL"}, *const modes[] = {"wb", "ab", "w+b"};
+    for (int i = 0; i < 4; i++) {
+        int ok = 1;
+        for (int m = 0; m < 3; m++) {
+            FILE *f = sys_fopen(names[i], modes[m]);
+            ok = ok && f && fwrite("gone", 1, 4, f) == 4 && fflush(f) == 0;
+            if (f && fclose(f) != 0) ok = 0;
+        }
+        static const char *const written[] = {"null-device-write", "null-device-write-NUL", "null-device-write-nul", "null-device-write-path"};
+        check(written[i], ok);
+        FILE *f = sys_fopen(names[i], "rb");
+        ok = f && fgetc(f) == EOF;
+        if (f) fclose(f);
+        f = sys_fopen_rw(names[i]);
+        ok = ok && f && fwrite("gone", 1, 4, f) == 4;
+        if (f) fclose(f);
+        static const char *const read[] = {"null-device-read", "null-device-read-NUL", "null-device-read-nul", "null-device-read-path"};
+        check(read[i], ok);
+    }
+    last = 0;
+    check("null-device-exclusive", sys_openf("/dev/null", 1 | 0100 | 0200, 0666) < 0 && last == EEXIST);
+    FILE *f = sys_fopen("device.txt", "wb");
+    check("file-write", f && fwrite("wide", 1, 4, f) == 4 && fclose(f) == 0 && sys_file_size("device.txt") == 4);
+    const char *real = sys_real_path("device.txt");
+    char path[1800];
+    snprintf(path, sizeof path, "\\\\.\\%s", real ? real : "");
+    f = sys_fopen(path, "wb");
+    check("file-truncated-by-device-path", f && fclose(f) == 0 && sys_file_size("device.txt") == 0);
+    f = sys_fopen("device.txt", "ab");
+    check("file-append", f && fwrite("more", 1, 4, f) == 4 && fclose(f) == 0 && sys_file_size("device.txt") == 4);
+    f = sys_fopen("device.txt", "wb");
+    check("file-truncated", f && fclose(f) == 0 && sys_file_size("device.txt") == 0);
+    check("file-remove", sys_remove("device.txt") == 0);
+}
 static void registry(void) {
     char key[128]; WCHAR native_key[128];
     snprintf(key, sizeof key, "Software\\RuneText-%lu-\xce\xbb", (unsigned long)GetCurrentProcessId());
@@ -278,6 +316,6 @@ int wmain(int argc, WCHAR **argv) {
         free(tail); DeleteFileW(L"\x3bb.sml"); DeleteFileW(L"\x3bb.rbc");
         return failures ? 1 : 0;
     }
-    codec(); environment(); files(); registry(); processes();
+    codec(); environment(); files(); devices(); registry(); processes();
     return failures ? 1 : 0;
 }

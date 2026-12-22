@@ -1,0 +1,24 @@
+the null device
+openOut: written
+it has: 0 to read
+openAppend: written
+it has: 0 to read
+binary openAppend: written
+it has: 0 to read
+binary openOut: written
+it has: 0 to read
+createf, trunc: 5 bytes
+it has: 0 to read
+createf, excl: exist
+a file
+openOut: written
+it has: 5 to read
+openAppend: written
+it has: 10 to read
+binary openAppend: written
+it has: 15 to read
+binary openOut: written
+it has: 5 to read
+createf, trunc: 5 bytes
+it has: 5 to read
+createf, excl: exist
