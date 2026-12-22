@@ -1791,7 +1791,9 @@ says that it returns and changes nothing (*Effects*, above).
   loop that carries it), or to a place whose function the first run's
   rule gives a worker that takes it apart, or be returned whole, which
   the worker makes it again for, once, where the loop ends
-  (`tests/ir/reworkers.sml`); a worker of more than 16 parameters keeps the
+  (`tests/ir/reworkers.sml`), so that a function may allocate that did not:
+  what `simplify` wrote down of the functions' effects is forgotten before it
+  (`tests/ir/reworkers-effects.sml`); a worker of more than 16 parameters keeps the
   first run's rule, and one that passes a tuple to a function given no
   worker (`--fuel`) is given none either. `psdes-random`'s loop carries
   its two words and makes none of its 27 GB of pairs. At `-O2`, against

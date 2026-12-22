@@ -142,8 +142,10 @@ struct
       gate = fn () => Pass.enabled ("simplify", 1) andalso partEnabled "inline"},
      (* Workers again, on what Simplify's specialisation made, with the
         tuples loops carry flattened too (ir-and-optimization M8, D16 B:
-        flat), from -O2, for whole programs *)
-     {name = "reworkers", from = 2, run = fn m => Workers.again (targetInfo ()) m, gate = fn () => !Pass.whole},
+        flat), from -O2, for whole programs. A body may make again a tuple
+        it was given, which allocates: Simplify's summaries of what the
+        functions do, which may say that it does not, are forgotten first *)
+     {name = "reworkers", from = 2, run = fn m => (Effects.clear (); Workers.again (targetInfo ()) m), gate = fn () => !Pass.whole},
      (* a global whose value the inliner and Lift made a function of the
         top level is that function where it is used: its calls known, for
         resimplify (M3, D2 A). From -O2: at -O1, where nothing simplifies
