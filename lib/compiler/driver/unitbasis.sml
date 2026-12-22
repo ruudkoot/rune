@@ -84,8 +84,10 @@ struct
      inlined that a basis keeps (mid-proposals M4, UnitMid's version 7);
      28: a functor summary's realization-only generated type names (`hidden`)
      written in the ABI layer rather than the static layer, keeping the
-     static layer independent of ABI realizations *)
-  val version = 28
+     static layer independent of ABI realizations; 29: what a call of a
+     function does (Effects' summary), beside its being known by name
+     (ir-and-optimization M4) *)
+  val version = 29
   val magic = "RBI"
 
   (* ---- the kinds of names ---- *)
@@ -556,7 +558,10 @@ struct
      table holds it) *)
   fun fpAnchored (w : P.writer, stamp : int) : unit =
     P.string (w, if !anchorValues andalso not (!staticLayer) then anchor (kStamp, stamp) else "")
-  fun valFacts (w : P.writer, stamp : int) : unit =
+  (* what a call of the function of the stamp does (Effects' summary of
+     it), where a unit before gave one *)
+  fun effectsOf (s : int) : int option = Option.map Effects.pack (IntMap.find (!Effects.imported, s))
+  fun tableFacts (w : P.writer, stamp : int) : unit =
     ((case IntMap.find (!Translate.primAliases, stamp) of
         SOME p => (P.byte (w, 1); P.string (w, p))
       | NONE => P.byte (w, 0));
@@ -572,6 +577,13 @@ struct
               P.bool (w, IntMap.member (!Lower.knownBefore, h)))
          | NONE => P.byte (w, 0));
         P.option P.string (w, StampTable.find (!Expand.primGlobals, stamp)))
+     else ())
+  (* and what a call of it does, and of the global it is (ir-and-optimization
+     M4) *)
+  fun valFacts (w : P.writer, stamp : int) : unit =
+    (tableFacts (w, stamp);
+     P.option P.nat (w, effectsOf stamp);
+     if !anchorValues then P.option P.nat (w, Option.mapPartial effectsOf (StampTable.find (!Expand.globalAliases, stamp)))
      else ())
 
   (* of a type: its generic variables numbered by first occurrence (tvs) *)
@@ -903,6 +915,7 @@ struct
       val fromTyStr : unit IntMap.map ref = ref IntMap.empty
       fun isLocal (k : T.tycon) = IntMap.member (cl, #stamp k)
       fun factless (s : int) = not (IntMap.member (!Translate.primAliases, s)) andalso not (IntMap.member (!Lower.knownBefore, s))
+                               andalso not (IntMap.member (!Effects.imported, s))
       fun sameStamp (a : int, b : int) = a = b orelse !staticLayer orelse (bare andalso factless a andalso factless b)
       fun tvPair (tv : (int * int) list ref) (a : int, e1 : bool, b : int, e2 : bool) : unit =
         if e1 <> e2 then raise NoMatch
@@ -1791,15 +1804,15 @@ struct
 
   (* What a unit's compile begins with, which its loading goes back to
      (Main, the REPL): the counters, the environment and fixity, the
-     elaborator's tables, the primitives' aliases and the functions known
-     by name *)
+     elaborator's tables, the primitives' aliases, the functions known
+     by name and what a call of each does *)
   type start = {counters : int vector, env : Env.env, fixity : Fixity.env, snapshot : Elaborate.snapshot,
-                primAliases : string IntMap.map, knownBefore : unit IntMap.map}
+                primAliases : string IntMap.map, knownBefore : unit IntMap.map, effects : Effects.summary IntMap.map}
 
   fun begin (env : Env.env, fixity : Fixity.env) : start =
     (Elaborate.insertedSigs := []; Elaborate.insertedFuns := []; position (env, fixity);
      {counters = counters (), env = env, fixity = fixity, snapshot = Elaborate.snapshot (),
-      primAliases = !Translate.primAliases, knownBefore = !Lower.knownBefore})
+      primAliases = !Translate.primAliases, knownBefore = !Lower.knownBefore, effects = !Effects.imported})
 
   (* the tables back as the unit found them, before its basis is loaded. The
      tables by stamp only grow, and its compile filled them under the
@@ -1818,6 +1831,7 @@ struct
       fun withoutRange m = IntMap.foldRange (fn (stamp, _, kept) => IntMap.remove (kept, stamp)) m (t0, t1) m
     in
       Elaborate.restore (#snapshot s); Translate.primAliases := #primAliases s; Lower.knownBefore := #knownBefore s;
+      Effects.imported := #effects s;
       clearSealed T.sealedInt64; clearSealed T.sealedWord64; clearSealed T.sealedIntInf;
       StampTable.removeRange (Ty.binders, s0, s1);
       StampTable.removeRange (Ty.exnArgs, s0, s1);
@@ -1862,6 +1876,7 @@ struct
       Elaborate.dataCons := IntMap.filteri (fn (s, _) => outside kTycon s) (!Elaborate.dataCons);
       Translate.primAliases := IntMap.filteri (fn (s, _) => outside kStamp s) (!Translate.primAliases);
       Lower.knownBefore := IntMap.filteri (fn (s, _) => outside kStamp s) (!Lower.knownBefore);
+      Effects.imported := IntMap.filteri (fn (s, _) => outside kStamp s) (!Effects.imported);
       setCounters at
     end
 
@@ -2564,6 +2579,7 @@ struct
                 (P.string (t, nameText (e, kStamp, g)); prim g;
                  P.option (fn (_, h) => (P.string (t, nameText (e, kStamp, h)); prim h)) (t, StampTable.find (!Expand.globalAliases, g));
                  P.bool (t, IntMap.member (!Lower.knownBefore, g));
+                 P.option P.nat (t, effectsOf g);
                  P.option P.string (t, inlineHash g)))
              (t, named);
       P.string (t, P.hash (P.contents lines));
@@ -2785,6 +2801,7 @@ struct
            P.option (P.option (fn (_, t) => ty (e, t))) (w, StampTable.find (Ty.exnArgs, v));
            P.option P.string (w, IntMap.find (!Translate.primAliases, v));
            P.bool (w, IntMap.member (!Lower.knownBefore, v));
+           P.option P.nat (w, effectsOf v);
            (* the global it is (Expand.globalAliases) *)
            P.option (fn (_, h) => name (e, kStamp, h)) (w, StampTable.find (!Expand.globalAliases, v));
            P.option P.string (w, StampTable.find (!Expand.primGlobals, v)))
@@ -2826,7 +2843,9 @@ struct
             in
               P.string (w, anchor (kStamp, s)); prim s;
               P.bool (w, IntMap.member (!Lower.knownBefore, s));
-              P.option (fn (_, h) => (P.string (w, anchor (kStamp, h)); prim h; P.bool (w, IntMap.member (!Lower.knownBefore, h))))
+              P.option P.nat (w, effectsOf s);
+              P.option (fn (_, h) => (P.string (w, anchor (kStamp, h)); prim h; P.bool (w, IntMap.member (!Lower.knownBefore, h));
+                                      P.option P.nat (w, effectsOf h)))
                        (w, StampTable.find (!Expand.globalAliases, s));
               (* what a copy of it is: itself a function kept to be copied, or
                  one through the globals that are others *)
@@ -3713,6 +3732,7 @@ struct
                 in
                   one ("primAliases", intMap (Translate.primAliases, stamp, "oracle"));
                   one ("knownBefore", intMap (Lower.knownBefore, stamp, ()));
+                  one ("effects", intMap (Effects.imported, stamp, Effects.top));
                   one ("globalAliases", intTable (!Expand.globalAliases, stamp, stamp + 1));
                   one ("primGlobals", intTable (!Expand.primGlobals, stamp, "oracle"))
                 end
@@ -4325,6 +4345,7 @@ struct
               val exnArg = P.roption (P.roption (fn _ => rty da)) a
               val alias = P.roption P.rstring a
               val known = P.rbool a
+              val effects = P.roption P.rnat a
               val same = P.roption (fn _ => rname (da, kStamp)) a
               val prim = P.roption P.rstring a
             in
@@ -4335,7 +4356,8 @@ struct
                  Option.app (fn t => Ty.bindVar (v, t)) binder;
                  Option.app (fn e => Ty.bindExn (v, e)) exnArg;
                  Option.app (fn p => Translate.primAliases := IntMap.insert (!Translate.primAliases, v, p)) alias;
-                 if known then Lower.knownBefore := IntMap.insert (!Lower.knownBefore, v, ()) else ());
+                 if known then Lower.knownBefore := IntMap.insert (!Lower.knownBefore, v, ()) else ();
+                 Option.app (fn e => Effects.imported := IntMap.insert (!Effects.imported, v, Effects.unpack e)) effects);
               entries ()
             end
         | 2 => (rabi (Vector.sub (base, kTycon) + P.rnat a); entries ())

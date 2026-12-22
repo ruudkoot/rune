@@ -1372,6 +1372,14 @@ and refuses a function whose stored summary says more than its body does
 never returns or never raises, or that it reads or writes fewer kinds).
 `lower` starts each compile with no table.
 
+In units, a unit gives the summaries of its functions of the top level
+to the units after it, in its basis beside their being known by name
+(`Effects.imported`, `UnitBasis`; [units.md](units.md)): a call of one of
+them is no unknown call, so that a client may share it, drop it or cut
+after it, and the fingerprint of the function holds its summary, so that
+a client is compiled again where it changes (`tests/runner/cachefacts.sml`,
+`fact-effects`). A whole program has none.
+
 ### Above Mid: rhc's Core simplifier
 
 rhc optimises its own Core before Core to Mid, at `-O2` (the haskell98
