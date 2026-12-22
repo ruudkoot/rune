@@ -1,0 +1,11 @@
+(* Bidirectional columnar DataFrame bridges between lib/nlp, lib/nlp/speech,
+   and lib/relation (docs/plans/lib/nlp.md). Rune-only (AGENTS.md). *)
+requires
+  collections unicode relation nlp nlp/speech
+end
+exports (
+  signature NLP_REL, structure NlpRel
+)
+annotate "demand" in
+  nlp_rel_sig.sml nlp_rel.sml
+end
