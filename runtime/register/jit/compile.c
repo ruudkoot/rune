@@ -340,7 +340,11 @@ Value jit_h_select(VM *vm, int32_t r) { return vm_selected(vm, vm->stack[vm->fp 
 Value jit_h_selected(VM *vm, Value v) { return vm_selected(vm, v); }
 
 Obj *jit_h_alloc(VM *vm, int kind, int contag, uint32_t n) {
-    return vm_alloc_fields(vm, (uint8_t)kind, (uint16_t)contag, n);
+    Obj *o = vm_alloc_fields(vm, (uint8_t)kind, (uint16_t)contag, n);
+    /* the limit an interrupt made 0 made again once no poll is due: the
+       mask holds the interrupt, or a poll has taken it (D30 B) */
+    if (!vm->alloc_limit) vm_alloc_limit(vm);
+    return o;
 }
 
 /* compiled code's RET into a caller that is not compiled code, through

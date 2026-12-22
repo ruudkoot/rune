@@ -903,13 +903,14 @@ D11):
   loop and the stack loop (`POLL`, in the bodies of `src/isa/regs.sml` and
   `src/isa/stack.sml`), and in the code the JIT makes, a compare and a
   branch to a slow path (`SLOW_INTERRUPT`, `runtime/register/jit/compile.c`);
-  in the code `rune --native` makes (`lib/native`), the same compare at a
-  jump back and at a self tail call, and at a call's entry the room
-  check, whose limit the flag's setter makes 0 (`nat_h_poll`,
-  `runtime/register/jit/aot.c`; `runtime/register/README.md`, *Native
-  code made ahead of time*).
-  Every run that does not end does one or the other without end, so every
-  one is interrupted;
+  in the code `rune --native` makes (`lib/native`), a call's room check and
+  an allocation's limit, both of which the flag's setter makes 0
+  (`sys_interrupt_limit`), and the same compare at a jump back -- a self
+  tail call's too -- that a run could take again and again without a call
+  or an allocation (`nat_h_poll`, `runtime/register/jit/aot.c`;
+  `runtime/register/README.md`, *Native code made ahead of time*).
+  Every run that does not end does one of these without end, so every one
+  is interrupted;
 * a poll that finds the flag set clears it and raises the exception at that
   instruction, as `RAISE` raises one (`vm_interrupt`): the handlers, the
   frames and `Runtime.trace` are what they would be, and the code of a

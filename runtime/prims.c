@@ -3193,7 +3193,7 @@ static int p_rt_linked_units(VM *vm) {
 static int p_rt_interrupt_catch(VM *vm) {
     Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_interrupt_catch");
     vm->interrupt_exn = e;
-    sys_interrupt_limit(&vm->stack_room);   /* the calls' poll (vm.h, M6) */
+    sys_interrupt_limit(&vm->stack_room, &vm->alloc_limit);   /* the calls' poll (vm.h, M6), and native code's allocations' (D30 B) */
     return ret(vm, 1, mk_bool(sys_interrupt_catch(&vm->interrupt) == 0));
 }
 
