@@ -1,0 +1,2526 @@
+{
+ "signatures": {
+  "NN_ACTIVATION": {
+   "doc": "Differentiable neural-network activation functions and gated linear units\n(`SwiGLU`, `GeGLU`) over `'a Autograd.var`.\n\nExternal equivalents: PyTorch torch.nn.functional activations, JAX jax.nn,\nFlax linen activation functions.\n\n",
+   "page": "sig/NN_ACTIVATION.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "relu",
+     "spec": "val relu : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`relu x` applies the rectified linear unit `max(0, x)`.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-relu"
+    },
+    {
+     "kind": "val",
+     "name": "relu6",
+     "spec": "val relu6 : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`relu6 x` clamps activations to `[0, 6]`.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-relu6"
+    },
+    {
+     "kind": "val",
+     "name": "leakyRelu",
+     "spec": "val leakyRelu : {negativeSlope : real} -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`leakyRelu {negativeSlope} x` returns `x` if `x > 0` else `negativeSlope * x`.\n\n**Raises** `NnError` with `InvalidArgument` if `negativeSlope` is non-finite.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-leakyrelu"
+    },
+    {
+     "kind": "val",
+     "name": "prelu",
+     "spec": "val prelu : {weight : 'a Autograd.var, input : 'a Autograd.var} -> 'a Autograd.var",
+     "doc": "`prelu {weight, input}` computes `max(0, x) + weight * min(0, x)` with broadcasting.\n\n**Raises** `NnError` with `ShapeMismatch` if `weight` cannot broadcast to `input`.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-prelu"
+    },
+    {
+     "kind": "val",
+     "name": "elu",
+     "spec": "val elu : {alpha : real} -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`elu {alpha} x` returns `x` if `x > 0` else `alpha * (exp x - 1)`.\n\n**Raises** `NnError` with `InvalidArgument` if `alpha` is non-finite.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-elu"
+    },
+    {
+     "kind": "val",
+     "name": "selu",
+     "spec": "val selu : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`selu x` applies the self-normalizing exponential linear unit.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-selu"
+    },
+    {
+     "kind": "val",
+     "name": "geluExact",
+     "spec": "val geluExact : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`geluExact x` evaluates exact GELU `x * 0.5 * (1 + erf(x / sqrt 2))`.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-geluexact"
+    },
+    {
+     "kind": "val",
+     "name": "geluTanh",
+     "spec": "val geluTanh : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`geluTanh x` evaluates Hendrycks &amp; Gimpel tanh-approximated GELU.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-gelutanh"
+    },
+    {
+     "kind": "val",
+     "name": "gelu",
+     "spec": "val gelu : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`gelu x` evaluates the default exact Gaussian Error Linear Unit (`geluExact`).\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-gelu"
+    },
+    {
+     "kind": "val",
+     "name": "silu",
+     "spec": "val silu : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`silu x` evaluates Swish / Sigmoid Linear Unit `x * sigmoid(x)`.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-silu"
+    },
+    {
+     "kind": "val",
+     "name": "swiglu",
+     "spec": "val swiglu : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`swiglu x` splits the last axis of `x` in two and returns `silu(x1) * x2`.\n\n**Raises** `NnError` with `ShapeMismatch` if rank \\< 1 or last axis is not even.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-swiglu"
+    },
+    {
+     "kind": "val",
+     "name": "geglu",
+     "spec": "val geglu : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`geglu x` splits the last axis of `x` in two and returns `gelu(x1) * x2`.\n\n**Raises** `NnError` with `ShapeMismatch` if rank \\< 1 or last axis is not even.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-geglu"
+    },
+    {
+     "kind": "val",
+     "name": "sigmoid",
+     "spec": "val sigmoid : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`sigmoid x` evaluates the logistic sigmoid `1 / (1 + exp(-x))`.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-sigmoid"
+    },
+    {
+     "kind": "val",
+     "name": "hardsigmoid",
+     "spec": "val hardsigmoid : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`hardsigmoid x` evaluates piecewise-linear `clamp(x / 6 + 0.5, 0, 1)`.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-hardsigmoid"
+    },
+    {
+     "kind": "val",
+     "name": "hardswish",
+     "spec": "val hardswish : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`hardswish x` evaluates `x * hardsigmoid(x)`.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-hardswish"
+    },
+    {
+     "kind": "val",
+     "name": "tanh",
+     "spec": "val tanh : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`tanh x` evaluates the hyperbolic tangent of `x`.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-tanh"
+    },
+    {
+     "kind": "val",
+     "name": "softplus",
+     "spec": "val softplus : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`softplus x` evaluates `ln(1 + exp(x))` without overflow or cancellation.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-softplus"
+    },
+    {
+     "kind": "val",
+     "name": "softplusWith",
+     "spec": "val softplusWith : {beta : real, threshold : real} -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`softplusWith {beta, threshold} x` evaluates `(1 / beta) * ln(1 + exp(beta * x))` safely.\n\n**Raises** `NnError` with `InvalidArgument` if `beta <= 0` or parameters are non-finite.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-softpluswith"
+    },
+    {
+     "kind": "val",
+     "name": "mish",
+     "spec": "val mish : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`mish x` evaluates `x * tanh(softplus(x))`.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-mish"
+    },
+    {
+     "kind": "val",
+     "name": "softmax",
+     "spec": "val softmax : {axis : int} -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`softmax {axis} x` computes normalized probabilities along `axis`.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-softmax"
+    },
+    {
+     "kind": "val",
+     "name": "logSoftmax",
+     "spec": "val logSoftmax : {axis : int} -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`logSoftmax {axis} x` computes `x - logsumexp(x)` along `axis`.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-logsoftmax"
+    },
+    {
+     "kind": "val",
+     "name": "stateless",
+     "spec": "val stateless :\n  ('a Autograd.var -> 'a Autograd.var)\n  -> {init : 'a TensorDtype.dtype -> Random.gen -> 'a ParamTree.t * unit * Random.gen,\n      apply : 'a ParamTree.var_tree * unit * NnContext.t * 'a Autograd.var\n              -> 'a Autograd.var * unit * NnContext.t}",
+     "doc": "`stateless f` wraps functional activation `f` as a stateless module record.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-stateless"
+    },
+    {
+     "kind": "val",
+     "name": "preluModule",
+     "spec": "val preluModule :\n  {numParameters : int, init : real}\n  -> {init : 'a TensorDtype.dtype -> Random.gen -> 'a ParamTree.t * unit * Random.gen,\n      apply : 'a ParamTree.var_tree * unit * NnContext.t * 'a Autograd.var\n              -> 'a Autograd.var * unit * NnContext.t}",
+     "doc": "`preluModule {numParameters, init}` builds a learnable PReLU module record.\n\n**Raises** `NnError` with `InvalidArgument` if `numParameters <= 0` or `init` is non-finite.\n\n",
+     "page": "sig/NN_ACTIVATION.md#val-prelumodule"
+    }
+   ]
+  },
+  "NN_ATTENTION": {
+   "doc": "Scaled dot-product attention (Flash-style tiled online softmax + analytic\ntiled backward), multi-head / grouped-query attention with KV-cache, RoPE\n(standard/PI/NTK/YaRN/Llama3), ALiBi, and positional encodings.\n\nExternal equivalents: PyTorch F.scaled\\_dot\\_product\\_attention / MultiheadAttention,\nFlashAttention (Dao et al. 2022), HuggingFace RoPE / ALiBi.\n\n",
+   "page": "sig/NN_ATTENTION.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "sdpa_opts",
+     "spec": "type sdpa_opts = {\n  scale : real option,\n  causal : bool,\n  slidingWindow : int option,\n  dropoutP : real,\n  blockSizeQ : int option,\n  blockSizeKv : int option\n}",
+     "doc": "Configuration options for Flash-style tiled `sdpa`.\n\n",
+     "page": "sig/NN_ATTENTION.md#type-sdpa_opts"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSdpaOpts",
+     "spec": "val defaultSdpaOpts : sdpa_opts",
+     "doc": "Default SDPA options (`scale = NONE`, `causal = false`, `dropoutP = 0.0`, 64x64 tiles).\n\n",
+     "page": "sig/NN_ATTENTION.md#val-defaultsdpaopts"
+    },
+    {
+     "kind": "val",
+     "name": "sdpa",
+     "spec": "val sdpa :\n  sdpa_opts\n  -> {q : 'a Autograd.var,\n      k : 'a Autograd.var,\n      v : 'a Autograd.var,\n      mask : 'a Tensor.t option}\n  -> 'a Autograd.var",
+     "doc": "`sdpa opts {q, k, v, mask}` computes memory-efficient tiled attention with GQA/MQA.\n\nShapes: `q` is `[..., H_q, N_q, D]`, `k` is `[..., H_kv, N_k, D]`,\n`v` is `[..., H_kv, N_k, D_v]`. Consults `NnBackend` `#sdpaForward` when available.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_ATTENTION.md#val-sdpa"
+    },
+    {
+     "kind": "val",
+     "name": "sdpaWithCtx",
+     "spec": "val sdpaWithCtx :\n  sdpa_opts -> NnContext.t\n  -> {q : 'a Autograd.var,\n      k : 'a Autograd.var,\n      v : 'a Autograd.var,\n      mask : 'a Tensor.t option}\n  -> 'a Autograd.var * NnContext.t",
+     "doc": "`sdpaWithCtx opts ctx args` runs tiled SDPA with context-controlled dropout PRNG.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_ATTENTION.md#val-sdpawithctx"
+    },
+    {
+     "kind": "val",
+     "name": "sdpaNaive",
+     "spec": "val sdpaNaive :\n  {scale : real option, causal : bool, slidingWindow : int option}\n  -> {q : 'a Autograd.var,\n      k : 'a Autograd.var,\n      v : 'a Autograd.var,\n      mask : 'a Tensor.t option}\n  -> 'a Autograd.var",
+     "doc": "`sdpaNaive opts {q, k, v, mask}` evaluates unfused attention via `Autograd` ops.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_ATTENTION.md#val-sdpanaive"
+    },
+    {
+     "kind": "datatype",
+     "name": "rope_layout",
+     "spec": "datatype rope_layout =\n    Interleaved\n  | SplitHalf",
+     "doc": "Pair layout convention for rotary embeddings.\n\n",
+     "page": "sig/NN_ATTENTION.md#type-rope_layout"
+    },
+    {
+     "kind": "datatype",
+     "name": "rope_scaling",
+     "spec": "datatype rope_scaling =\n    Standard\n  | LinearPI of real\n  | NtkAware of real\n  | YaRN of {factor : real, origMaxPos : int, betaFast : real,\n             betaSlow : real, mscale : real}\n  | Llama3 of {factor : real, lowFreqFactor : real, highFreqFactor : real,\n               origMaxPos : int}",
+     "doc": "Context-extension frequency scaling method for RoPE.\n\n",
+     "page": "sig/NN_ATTENTION.md#type-rope_scaling"
+    },
+    {
+     "kind": "type",
+     "name": "rope_cache",
+     "spec": "type rope_cache",
+     "doc": "Precomputed cosine and sine frequency tables for rotary position embeddings.\n\n",
+     "page": "sig/NN_ATTENTION.md#type-rope_cache"
+    },
+    {
+     "kind": "val",
+     "name": "ropeCache",
+     "spec": "val ropeCache :\n  {headDim : int,\n   rotaryDim : int option,\n   maxSeqLen : int,\n   base : real,\n   layout : rope_layout,\n   scaling : rope_scaling}\n  -> rope_cache",
+     "doc": "`ropeCache cfg` precomputes trigonometric tables up to `maxSeqLen`.\n\n**Raises** `NnError` with `InvalidArgument` on invalid dimensions, base, or scaling.\n\n",
+     "page": "sig/NN_ATTENTION.md#val-ropecache"
+    },
+    {
+     "kind": "val",
+     "name": "ropeMscale",
+     "spec": "val ropeMscale : rope_cache -> real",
+     "doc": "`ropeMscale cache` returns the YaRN attention temperature scale factor (`1.0` otherwise).\n\n",
+     "page": "sig/NN_ATTENTION.md#val-ropemscale"
+    },
+    {
+     "kind": "val",
+     "name": "ropeLayout",
+     "spec": "val ropeLayout : rope_cache -> rope_layout",
+     "doc": "`ropeLayout cache` returns the pairing layout (`Interleaved` or `SplitHalf`) of `cache`.\n\n",
+     "page": "sig/NN_ATTENTION.md#val-ropelayout"
+    },
+    {
+     "kind": "val",
+     "name": "applyRope",
+     "spec": "val applyRope :\n  {cache : rope_cache, posOffset : int, seqAxis : int option}\n  -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`applyRope {cache, posOffset, seqAxis} x` rotates `x` with contiguous offsets from `posOffset`.\n\n**Raises** `NnError` with `ShapeMismatch` or `InvalidArgument` if dims or positions exceed `cache`.\n\n",
+     "page": "sig/NN_ATTENTION.md#val-applyrope"
+    },
+    {
+     "kind": "val",
+     "name": "applyRopePositions",
+     "spec": "val applyRopePositions :\n  {cache : rope_cache, positions : Tensor.i64, seqAxis : int option}\n  -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`applyRopePositions {cache, positions, seqAxis} x` rotates `x` at explicit `positions`.\n\n**Raises** `NnError` with `ShapeMismatch` or `InvalidArgument`.\n\n",
+     "page": "sig/NN_ATTENTION.md#val-applyropepositions"
+    },
+    {
+     "kind": "val",
+     "name": "alibiSlopes",
+     "spec": "val alibiSlopes : int -> real vector",
+     "doc": "`alibiSlopes numHeads` computes the Press et al. geometric head slopes.\n\n**Raises** `NnError` with `InvalidArgument` if `numHeads <= 0`.\n\n",
+     "page": "sig/NN_ATTENTION.md#val-alibislopes"
+    },
+    {
+     "kind": "val",
+     "name": "alibiBias",
+     "spec": "val alibiBias :\n  'a TensorDtype.dtype -> {numHeads : int, seqLenQ : int, seqLenK : int} -> 'a Tensor.t",
+     "doc": "`alibiBias dt {numHeads, seqLenQ, seqLenK}` returns `[1, numHeads, seqLenQ, seqLenK]` bias.\n\n**Raises** `NnError` with `InvalidArgument` or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_ATTENTION.md#val-alibibias"
+    },
+    {
+     "kind": "val",
+     "name": "sinusoidalPosEnc",
+     "spec": "val sinusoidalPosEnc : 'a TensorDtype.dtype -> {maxLen : int, dModel : int} -> 'a Tensor.t",
+     "doc": "`sinusoidalPosEnc dt {maxLen, dModel}` builds `[maxLen, dModel]` sinusoidal encodings.\n\n**Raises** `NnError` with `InvalidArgument` or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_ATTENTION.md#val-sinusoidalposenc"
+    },
+    {
+     "kind": "val",
+     "name": "learnedPosEmb",
+     "spec": "val learnedPosEmb :\n  {maxLen : int, dModel : int}\n  -> {init : 'a TensorDtype.dtype -> Random.gen -> 'a ParamTree.t * Random.gen,\n      lookup : 'a ParamTree.var_tree * Tensor.i64 -> 'a Autograd.var}",
+     "doc": "`learnedPosEmb {maxLen, dModel}` builds a learnable positional embedding table.\n\n**Raises** `NnError` with `InvalidArgument` if `maxLen <= 0` or `dModel <= 0`.\n\n",
+     "page": "sig/NN_ATTENTION.md#val-learnedposemb"
+    },
+    {
+     "kind": "type",
+     "name": "mha_config",
+     "spec": "type mha_config = {\n  embedDim : int,\n  numHeads : int,\n  numKvHeads : int,\n  bias : bool,\n  causal : bool,\n  dropoutP : real,\n  slidingWindow : int option,\n  rope : rope_cache option,\n  useAlibi : bool\n}",
+     "doc": "Configuration for multi-head / grouped-query attention layers.\n\n",
+     "page": "sig/NN_ATTENTION.md#type-mha_config"
+    },
+    {
+     "kind": "val",
+     "name": "multiHeadAttention",
+     "spec": "val multiHeadAttention :\n  mha_config\n  -> {init : 'a TensorDtype.dtype -> Random.gen -> 'a ParamTree.t * Random.gen,\n      apply : 'a ParamTree.var_tree\n              * ('a Tensor.t * 'a Tensor.t) option\n              * NnContext.t\n              * {query : 'a Autograd.var,\n                 key : 'a Autograd.var,\n                 value : 'a Autograd.var,\n                 mask : 'a Tensor.t option,\n                 posOffset : int}\n              -> 'a Autograd.var * ('a Tensor.t * 'a Tensor.t) option * NnContext.t}",
+     "doc": "`multiHeadAttention cfg` builds an attention block supporting cross-attention and KV-cache.\n\n**Raises** `NnError` with `InvalidArgument` on invalid head or embedding counts.\n\n",
+     "page": "sig/NN_ATTENTION.md#val-multiheadattention"
+    },
+    {
+     "kind": "val",
+     "name": "selfAttention",
+     "spec": "val selfAttention :\n  mha_config -> ('a, ('a Tensor.t * 'a Tensor.t) option) NnLayer.module",
+     "doc": "`selfAttention cfg` wraps `multiHeadAttention cfg` as a stateful `NnLayer.module` with KV-cache.\n\n**Raises** `NnError` with `InvalidArgument` on invalid head or embedding counts.\n\n",
+     "page": "sig/NN_ATTENTION.md#val-selfattention"
+    }
+   ]
+  },
+  "NN_BACKEND": {
+   "doc": "Pluggable accelerator hook registry for convolutions, Flash attention,\nquantized GEMV/GEMM, and ONNX operator dispatch.\n\nExternal equivalents: Blas.backend / Lapack.backend in `lib/tensor`,\nPyTorch custom C++/CUDA dispatch backends.\n\n",
+   "page": "sig/NN_BACKEND.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "backend",
+     "spec": "type backend = {\n  name : string,\n  conv2dForward :\n    ({input : DynTensor.t,\n      weight : DynTensor.t,\n      bias : DynTensor.t option,\n      stride : int * int,\n      padding : int * int,\n      dilation : int * int,\n      groups : int} -> DynTensor.t option),\n  sdpaForward :\n    ({q : DynTensor.t,\n      k : DynTensor.t,\n      v : DynTensor.t,\n      mask : DynTensor.t option,\n      scale : real,\n      causal : bool} -> (DynTensor.t * DynTensor.t) option),\n  qgemv :\n    ({qtype : string,\n      rows : int,\n      cols : int,\n      qweights : Word8Vector.vector,\n      x : Tensor.f32} -> Tensor.f32 option),\n  qgemm :\n    ({qtype : string,\n      rows : int,\n      cols : int,\n      qweights : Word8Vector.vector,\n      x : Tensor.f32} -> Tensor.f32 option),\n  onnxEvalNode :\n    ({opType : string,\n      domain : string,\n      attrs : (string * string) list,\n      inputs : DynTensor.t list} -> DynTensor.t list option)\n}",
+     "doc": "Pluggable accelerator hook record; hooks returning `NONE` fall back to pure SML.\n\n",
+     "page": "sig/NN_BACKEND.md#type-backend"
+    },
+    {
+     "kind": "val",
+     "name": "pureBackend",
+     "spec": "val pureBackend : backend",
+     "doc": "Built-in pure-SML backend whose hooks decline (`NONE`) in favor of SML kernels.\n\n",
+     "page": "sig/NN_BACKEND.md#val-purebackend"
+    },
+    {
+     "kind": "val",
+     "name": "currentBackend",
+     "spec": "val currentBackend : unit -> backend",
+     "doc": "`currentBackend ()` returns the currently active neural-network backend.\n\n",
+     "page": "sig/NN_BACKEND.md#val-currentbackend"
+    },
+    {
+     "kind": "val",
+     "name": "registerBackend",
+     "spec": "val registerBackend : backend -> unit",
+     "doc": "`registerBackend b` sets the global active neural-network backend to `b`.\n\n",
+     "page": "sig/NN_BACKEND.md#val-registerbackend"
+    },
+    {
+     "kind": "val",
+     "name": "withBackend",
+     "spec": "val withBackend : backend -> (unit -> 'a) -> 'a",
+     "doc": "`withBackend b f` runs `f ()` with backend `b` and restores the prior backend on return or raise.\n\n",
+     "page": "sig/NN_BACKEND.md#val-withbackend"
+    }
+   ]
+  },
+  "NN_CONTEXT": {
+   "doc": "Pure functional training/evaluation execution context carrying mode,\nsplittable PRNG state, AMP dtype policy, and dynamic `GradScaler`.\n\nExternal equivalents: PyTorch torch.cuda.amp.GradScaler and train/eval modes,\nFlax nnx.Rngs, Optax mixed-precision state.\n\n",
+   "page": "sig/NN_CONTEXT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "mode",
+     "spec": "datatype mode =\n    Train\n  | Eval",
+     "doc": "Layer execution mode controlling stochastic layers and normalization statistics.\n\n",
+     "page": "sig/NN_CONTEXT.md#type-mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "amp_dtype",
+     "spec": "datatype amp_dtype =\n    AmpF16\n  | AmpBF16",
+     "doc": "Reduced-precision target dtype for automatic mixed precision (AMP).\n\n",
+     "page": "sig/NN_CONTEXT.md#type-amp_dtype"
+    },
+    {
+     "kind": "type",
+     "name": "grad_scaler",
+     "spec": "type grad_scaler = {\n  scale : real,\n  growthFactor : real,\n  backoffFactor : real,\n  growthInterval : int,\n  growthTracker : int\n}",
+     "doc": "Dynamic loss-scaling state for mixed-precision gradient underflow protection.\n\n",
+     "page": "sig/NN_CONTEXT.md#type-grad_scaler"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable training/evaluation context threading mode, PRNG, AMP, and scaler state.\n\n",
+     "page": "sig/NN_CONTEXT.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : {\n  mode : mode,\n  rng : Random.gen,\n  amp : amp_dtype option,\n  scaler : grad_scaler option\n} -> t",
+     "doc": "`make cfg` constructs a context from explicit mode, PRNG, AMP, and scaler settings.\n\n**Raises** `NnError` with `InvalidArgument` if a provided `grad_scaler` has invalid factors.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "train",
+     "spec": "val train : Random.gen -> t",
+     "doc": "`train rng` creates a `Train`\\-mode context with `rng` and no AMP policy.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-train"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : Random.gen -> t",
+     "doc": "`eval rng` creates an `Eval`\\-mode context with `rng` and no AMP policy.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "withMode",
+     "spec": "val withMode : mode -> t -> t",
+     "doc": "`withMode m ctx` returns `ctx` updated to mode `m`.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-withmode"
+    },
+    {
+     "kind": "val",
+     "name": "mode",
+     "spec": "val mode : t -> mode",
+     "doc": "`mode ctx` returns the execution mode (`Train` or `Eval`) of `ctx`.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-mode"
+    },
+    {
+     "kind": "val",
+     "name": "isTrain",
+     "spec": "val isTrain : t -> bool",
+     "doc": "`isTrain ctx` returns `true` iff `ctx` is in `Train` mode.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-istrain"
+    },
+    {
+     "kind": "val",
+     "name": "rng",
+     "spec": "val rng : t -> Random.gen",
+     "doc": "`rng ctx` returns the current `Random.gen` carried by `ctx`.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-rng"
+    },
+    {
+     "kind": "val",
+     "name": "splitRng",
+     "spec": "val splitRng : t -> Random.gen * t",
+     "doc": "`splitRng ctx` splits `ctx`'s PRNG into `(childRng, nextCtx)`.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-splitrng"
+    },
+    {
+     "kind": "val",
+     "name": "setRng",
+     "spec": "val setRng : Random.gen -> t -> t",
+     "doc": "`setRng g ctx` replaces `ctx`'s PRNG with `g`.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-setrng"
+    },
+    {
+     "kind": "val",
+     "name": "ampDtype",
+     "spec": "val ampDtype : t -> amp_dtype option",
+     "doc": "`ampDtype ctx` returns the configured AMP reduced-precision dtype, if any.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-ampdtype"
+    },
+    {
+     "kind": "val",
+     "name": "withAmp",
+     "spec": "val withAmp : amp_dtype option -> grad_scaler option -> t -> t",
+     "doc": "`withAmp ampOpt scalerOpt ctx` sets the AMP dtype and optional `grad_scaler`.\n\n**Raises** `NnError` with `InvalidArgument` if `scalerOpt` contains invalid parameters.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-withamp"
+    },
+    {
+     "kind": "val",
+     "name": "defaultScaler",
+     "spec": "val defaultScaler : grad_scaler",
+     "doc": "Default `grad_scaler` (`scale = 65536.0`, growth `2.0`, backoff `0.5`, interval `2000`).\n\n",
+     "page": "sig/NN_CONTEXT.md#val-defaultscaler"
+    },
+    {
+     "kind": "val",
+     "name": "makeScaler",
+     "spec": "val makeScaler : {\n  initScale : real,\n  growthFactor : real,\n  backoffFactor : real,\n  growthInterval : int\n} -> grad_scaler",
+     "doc": "`makeScaler cfg` validates and constructs a `grad_scaler` with `growthTracker = 0`.\n\n**Raises** `NnError` with `InvalidArgument` if scale or factors are out of range.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-makescaler"
+    },
+    {
+     "kind": "val",
+     "name": "scaler",
+     "spec": "val scaler : t -> grad_scaler option",
+     "doc": "`scaler ctx` returns the active `grad_scaler` of `ctx`, if any.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-scaler"
+    },
+    {
+     "kind": "val",
+     "name": "setScaler",
+     "spec": "val setScaler : grad_scaler option -> t -> t",
+     "doc": "`setScaler scalerOpt ctx` updates the `grad_scaler` of `ctx`.\n\n**Raises** `NnError` with `InvalidArgument` if `scalerOpt` contains invalid parameters.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-setscaler"
+    },
+    {
+     "kind": "val",
+     "name": "scaleLoss",
+     "spec": "val scaleLoss : t -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`scaleLoss ctx loss` multiplies `loss` by the active scaler factor when enabled.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-scaleloss"
+    },
+    {
+     "kind": "val",
+     "name": "unscaleTree",
+     "spec": "val unscaleTree : t -> 'a ParamTree.t -> 'a ParamTree.t * bool",
+     "doc": "`unscaleTree ctx grads` unscales `grads` by `1 / scale` and checks finiteness.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-unscaletree"
+    },
+    {
+     "kind": "val",
+     "name": "updateScaler",
+     "spec": "val updateScaler : bool -> t -> t",
+     "doc": "`updateScaler isFinite ctx` updates scale and tracker after a finite or overflow step.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-updatescaler"
+    },
+    {
+     "kind": "val",
+     "name": "stepAmp",
+     "spec": "val stepAmp : t -> 'a ParamTree.t -> ('a ParamTree.t -> 'b) -> 'b option * t",
+     "doc": "`stepAmp ctx grads applyFn` unscales `grads`, skips `applyFn` on Inf/NaN, and updates scale.\n\n",
+     "page": "sig/NN_CONTEXT.md#val-stepamp"
+    }
+   ]
+  },
+  "NN_CONV": {
+   "doc": "1-D/2-D/3-D convolutions, transposed convolutions, pooling layers, and 2-D\nspatial upsampling with fused `im2col`/`Blas.gemm` forward and `col2im` adjoints.\n\nExternal equivalents: PyTorch torch.nn.Conv1d/2d/3d / ConvTranspose1d/2d /\nMaxPool / AvgPool / AdaptiveAvgPool / Upsample, JAX flax.linen.Conv.\n\n",
+   "page": "sig/NN_CONV.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "conv1dFn",
+     "spec": "val conv1dFn :\n  {stride : int, padding : int, dilation : int, groups : int}\n  -> {input : 'a Autograd.var, weight : 'a Autograd.var, bias : 'a Autograd.var option}\n  -> 'a Autograd.var",
+     "doc": "`conv1dFn opts {input, weight, bias}` computes 1-D convolution over `[N, C, L]` or `[C, L]`.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_CONV.md#val-conv1dfn"
+    },
+    {
+     "kind": "val",
+     "name": "conv1d",
+     "spec": "val conv1d :\n  {inChannels : int, outChannels : int, kernelSize : int,\n   stride : int, padding : int, dilation : int, groups : int, bias : bool}\n  -> ('a, unit) NnLayer.module",
+     "doc": "`conv1d cfg` constructs a 1-D convolution `('a, unit) NnLayer.module`.\n\n**Raises** `NnError` with `InvalidArgument` or `ShapeMismatch` on invalid hyperparameters.\n\n",
+     "page": "sig/NN_CONV.md#val-conv1d"
+    },
+    {
+     "kind": "val",
+     "name": "conv2dFn",
+     "spec": "val conv2dFn :\n  {stride : int * int, padding : int * int, dilation : int * int, groups : int}\n  -> {input : 'a Autograd.var, weight : 'a Autograd.var, bias : 'a Autograd.var option}\n  -> 'a Autograd.var",
+     "doc": "`conv2dFn opts {input, weight, bias}` computes 2-D convolution over `[N, C, H, W]` or `[C, H, W]`.\n\nConsults `NnBackend.currentBackend ()` `#conv2dForward` when registered.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_CONV.md#val-conv2dfn"
+    },
+    {
+     "kind": "val",
+     "name": "conv2d",
+     "spec": "val conv2d :\n  {inChannels : int, outChannels : int, kernelSize : int * int,\n   stride : int * int, padding : int * int, dilation : int * int,\n   groups : int, bias : bool}\n  -> ('a, unit) NnLayer.module",
+     "doc": "`conv2d cfg` constructs a 2-D convolution `('a, unit) NnLayer.module`.\n\n**Raises** `NnError` with `InvalidArgument` or `ShapeMismatch` on invalid hyperparameters.\n\n",
+     "page": "sig/NN_CONV.md#val-conv2d"
+    },
+    {
+     "kind": "val",
+     "name": "conv3dFn",
+     "spec": "val conv3dFn :\n  {stride : int * int * int, padding : int * int * int,\n   dilation : int * int * int, groups : int}\n  -> {input : 'a Autograd.var, weight : 'a Autograd.var, bias : 'a Autograd.var option}\n  -> 'a Autograd.var",
+     "doc": "`conv3dFn opts {input, weight, bias}` computes 3-D convolution over `[N, C, D, H, W]` or `[C, D, H, W]`.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_CONV.md#val-conv3dfn"
+    },
+    {
+     "kind": "val",
+     "name": "conv3d",
+     "spec": "val conv3d :\n  {inChannels : int, outChannels : int, kernelSize : int * int * int,\n   stride : int * int * int, padding : int * int * int,\n   dilation : int * int * int, groups : int, bias : bool}\n  -> ('a, unit) NnLayer.module",
+     "doc": "`conv3d cfg` constructs a 3-D convolution `('a, unit) NnLayer.module`.\n\n**Raises** `NnError` with `InvalidArgument` or `ShapeMismatch` on invalid hyperparameters.\n\n",
+     "page": "sig/NN_CONV.md#val-conv3d"
+    },
+    {
+     "kind": "val",
+     "name": "convTranspose1dFn",
+     "spec": "val convTranspose1dFn :\n  {stride : int, padding : int, outputPadding : int, dilation : int, groups : int}\n  -> {input : 'a Autograd.var, weight : 'a Autograd.var, bias : 'a Autograd.var option}\n  -> 'a Autograd.var",
+     "doc": "`convTranspose1dFn opts {input, weight, bias}` computes 1-D transposed convolution.\n\nWeight has shape `[inChannels, outChannels div groups, kernelSize]`.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_CONV.md#val-convtranspose1dfn"
+    },
+    {
+     "kind": "val",
+     "name": "convTranspose1d",
+     "spec": "val convTranspose1d :\n  {inChannels : int, outChannels : int, kernelSize : int,\n   stride : int, padding : int, outputPadding : int,\n   dilation : int, groups : int, bias : bool}\n  -> ('a, unit) NnLayer.module",
+     "doc": "`convTranspose1d cfg` constructs a 1-D transposed convolution module.\n\n**Raises** `NnError` with `InvalidArgument` or `ShapeMismatch` on invalid hyperparameters.\n\n",
+     "page": "sig/NN_CONV.md#val-convtranspose1d"
+    },
+    {
+     "kind": "val",
+     "name": "convTranspose2dFn",
+     "spec": "val convTranspose2dFn :\n  {stride : int * int, padding : int * int, outputPadding : int * int,\n   dilation : int * int, groups : int}\n  -> {input : 'a Autograd.var, weight : 'a Autograd.var, bias : 'a Autograd.var option}\n  -> 'a Autograd.var",
+     "doc": "`convTranspose2dFn opts {input, weight, bias}` computes 2-D transposed convolution.\n\nWeight has shape `[inChannels, outChannels div groups, kH, kW]`.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_CONV.md#val-convtranspose2dfn"
+    },
+    {
+     "kind": "val",
+     "name": "convTranspose2d",
+     "spec": "val convTranspose2d :\n  {inChannels : int, outChannels : int, kernelSize : int * int,\n   stride : int * int, padding : int * int, outputPadding : int * int,\n   dilation : int * int, groups : int, bias : bool}\n  -> ('a, unit) NnLayer.module",
+     "doc": "`convTranspose2d cfg` constructs a 2-D transposed convolution module.\n\n**Raises** `NnError` with `InvalidArgument` or `ShapeMismatch` on invalid hyperparameters.\n\n",
+     "page": "sig/NN_CONV.md#val-convtranspose2d"
+    },
+    {
+     "kind": "val",
+     "name": "maxPool1dFn",
+     "spec": "val maxPool1dFn :\n  {kernel : int, stride : int, padding : int, dilation : int, ceilMode : bool}\n  -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`maxPool1dFn opts x` applies 1-D max pooling over `[N, C, L]` or `[C, L]`.\n\n**Raises** `NnError` with `ShapeMismatch` or `InvalidArgument`.\n\n",
+     "page": "sig/NN_CONV.md#val-maxpool1dfn"
+    },
+    {
+     "kind": "val",
+     "name": "maxPool1d",
+     "spec": "val maxPool1d :\n  {kernel : int, stride : int, padding : int, dilation : int, ceilMode : bool}\n  -> ('a, unit) NnLayer.module",
+     "doc": "`maxPool1d opts` wraps `maxPool1dFn opts` as a stateless module.\n\n",
+     "page": "sig/NN_CONV.md#val-maxpool1d"
+    },
+    {
+     "kind": "val",
+     "name": "maxPool2dFn",
+     "spec": "val maxPool2dFn :\n  {kernel : int * int, stride : int * int, padding : int * int,\n   dilation : int * int, ceilMode : bool}\n  -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`maxPool2dFn opts x` applies 2-D max pooling over `[N, C, H, W]` or `[C, H, W]`.\n\n**Raises** `NnError` with `ShapeMismatch` or `InvalidArgument`.\n\n",
+     "page": "sig/NN_CONV.md#val-maxpool2dfn"
+    },
+    {
+     "kind": "val",
+     "name": "maxPool2d",
+     "spec": "val maxPool2d :\n  {kernel : int * int, stride : int * int, padding : int * int,\n   dilation : int * int, ceilMode : bool}\n  -> ('a, unit) NnLayer.module",
+     "doc": "`maxPool2d opts` wraps `maxPool2dFn opts` as a stateless module.\n\n",
+     "page": "sig/NN_CONV.md#val-maxpool2d"
+    },
+    {
+     "kind": "val",
+     "name": "avgPool1dFn",
+     "spec": "val avgPool1dFn :\n  {kernel : int, stride : int, padding : int, ceilMode : bool, countIncludePad : bool}\n  -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`avgPool1dFn opts x` applies 1-D average pooling over `[N, C, L]` or `[C, L]`.\n\n**Raises** `NnError` with `ShapeMismatch` or `InvalidArgument`.\n\n",
+     "page": "sig/NN_CONV.md#val-avgpool1dfn"
+    },
+    {
+     "kind": "val",
+     "name": "avgPool1d",
+     "spec": "val avgPool1d :\n  {kernel : int, stride : int, padding : int, ceilMode : bool, countIncludePad : bool}\n  -> ('a, unit) NnLayer.module",
+     "doc": "`avgPool1d opts` wraps `avgPool1dFn opts` as a stateless module.\n\n",
+     "page": "sig/NN_CONV.md#val-avgpool1d"
+    },
+    {
+     "kind": "val",
+     "name": "avgPool2dFn",
+     "spec": "val avgPool2dFn :\n  {kernel : int * int, stride : int * int, padding : int * int,\n   ceilMode : bool, countIncludePad : bool}\n  -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`avgPool2dFn opts x` applies 2-D average pooling over `[N, C, H, W]` or `[C, H, W]`.\n\n**Raises** `NnError` with `ShapeMismatch` or `InvalidArgument`.\n\n",
+     "page": "sig/NN_CONV.md#val-avgpool2dfn"
+    },
+    {
+     "kind": "val",
+     "name": "avgPool2d",
+     "spec": "val avgPool2d :\n  {kernel : int * int, stride : int * int, padding : int * int,\n   ceilMode : bool, countIncludePad : bool}\n  -> ('a, unit) NnLayer.module",
+     "doc": "`avgPool2d opts` wraps `avgPool2dFn opts` as a stateless module.\n\n",
+     "page": "sig/NN_CONV.md#val-avgpool2d"
+    },
+    {
+     "kind": "val",
+     "name": "adaptiveAvgPool1dFn",
+     "spec": "val adaptiveAvgPool1dFn : {outputLen : int} -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`adaptiveAvgPool1dFn {outputLen} x` pools `[N, C, L]` or `[C, L]` to length `outputLen`.\n\n**Raises** `NnError` with `ShapeMismatch` or `InvalidArgument`.\n\n",
+     "page": "sig/NN_CONV.md#val-adaptiveavgpool1dfn"
+    },
+    {
+     "kind": "val",
+     "name": "adaptiveAvgPool1d",
+     "spec": "val adaptiveAvgPool1d : {outputLen : int} -> ('a, unit) NnLayer.module",
+     "doc": "`adaptiveAvgPool1d opts` wraps `adaptiveAvgPool1dFn opts` as a stateless module.\n\n",
+     "page": "sig/NN_CONV.md#val-adaptiveavgpool1d"
+    },
+    {
+     "kind": "val",
+     "name": "adaptiveAvgPool2dFn",
+     "spec": "val adaptiveAvgPool2dFn : {outputSize : int * int} -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`adaptiveAvgPool2dFn {outputSize} x` pools `[N, C, H, W]` or `[C, H, W]` to `outputSize`.\n\n**Raises** `NnError` with `ShapeMismatch` or `InvalidArgument`.\n\n",
+     "page": "sig/NN_CONV.md#val-adaptiveavgpool2dfn"
+    },
+    {
+     "kind": "val",
+     "name": "adaptiveAvgPool2d",
+     "spec": "val adaptiveAvgPool2d : {outputSize : int * int} -> ('a, unit) NnLayer.module",
+     "doc": "`adaptiveAvgPool2d opts` wraps `adaptiveAvgPool2dFn opts` as a stateless module.\n\n",
+     "page": "sig/NN_CONV.md#val-adaptiveavgpool2d"
+    },
+    {
+     "kind": "val",
+     "name": "upsampleNearest2dFn",
+     "spec": "val upsampleNearest2dFn : {outputSize : int * int} -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`upsampleNearest2dFn {outputSize} x` resizes 2-D spatial maps via nearest-neighbor.\n\n**Raises** `NnError` with `ShapeMismatch` or `InvalidArgument`.\n\n",
+     "page": "sig/NN_CONV.md#val-upsamplenearest2dfn"
+    },
+    {
+     "kind": "val",
+     "name": "upsampleNearest2d",
+     "spec": "val upsampleNearest2d : {outputSize : int * int} -> ('a, unit) NnLayer.module",
+     "doc": "`upsampleNearest2d opts` wraps `upsampleNearest2dFn opts` as a stateless module.\n\n",
+     "page": "sig/NN_CONV.md#val-upsamplenearest2d"
+    },
+    {
+     "kind": "val",
+     "name": "upsampleBilinear2dFn",
+     "spec": "val upsampleBilinear2dFn :\n  {outputSize : int * int, alignCorners : bool} -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`upsampleBilinear2dFn {outputSize, alignCorners} x` resizes 2-D spatial maps bilinearly.\n\n**Raises** `NnError` with `ShapeMismatch` or `InvalidArgument`.\n\n",
+     "page": "sig/NN_CONV.md#val-upsamplebilinear2dfn"
+    },
+    {
+     "kind": "val",
+     "name": "upsampleBilinear2d",
+     "spec": "val upsampleBilinear2d :\n  {outputSize : int * int, alignCorners : bool} -> ('a, unit) NnLayer.module",
+     "doc": "`upsampleBilinear2d opts` wraps `upsampleBilinear2dFn opts` as a stateless module.\n\n",
+     "page": "sig/NN_CONV.md#val-upsamplebilinear2d"
+    }
+   ]
+  },
+  "NN_DATA": {
+   "doc": "Immutable dataset abstractions (`Dataset`) and deterministic batched\niteration (`DataLoader`) using `Random.gen`.\n\nExternal equivalents: PyTorch torch.utils.data.{Dataset, DataLoader},\nTensorFlow tf.data.Dataset.\n\n",
+   "page": "sig/NN_DATA.md",
+   "members": [
+    {
+     "kind": "structure",
+     "name": "Dataset",
+     "spec": "structure Dataset : sig ... end",
+     "doc": "Indexed immutable sequence of training or evaluation examples.\n\n",
+     "page": "sig/NN_DATA.md#str-dataset"
+    },
+    {
+     "kind": "type",
+     "name": "Dataset.t",
+     "spec": "type 'a t",
+     "doc": "Immutable dataset holding items of type `'a`.\n\n",
+     "page": "sig/NN_DATA.md#type-dataset.t"
+    },
+    {
+     "kind": "val",
+     "name": "Dataset.fromList",
+     "spec": "val fromList : 'a list -> 'a t",
+     "doc": "`fromList xs` constructs a dataset from list `xs`.\n\n",
+     "page": "sig/NN_DATA.md#val-dataset.fromlist"
+    },
+    {
+     "kind": "val",
+     "name": "Dataset.fromVector",
+     "spec": "val fromVector : 'a vector -> 'a t",
+     "doc": "`fromVector v` constructs a dataset backed by vector `v`.\n\n",
+     "page": "sig/NN_DATA.md#val-dataset.fromvector"
+    },
+    {
+     "kind": "val",
+     "name": "Dataset.fromFn",
+     "spec": "val fromFn : int * (int -> 'a) -> 'a t",
+     "doc": "`fromFn (len, f)` constructs a lazy/tabulated dataset of length `len`.\n\n**Raises** `NnError` with `InvalidArgument` if `len < 0`.\n\n",
+     "page": "sig/NN_DATA.md#val-dataset.fromfn"
+    },
+    {
+     "kind": "val",
+     "name": "Dataset.length",
+     "spec": "val length : 'a t -> int",
+     "doc": "`length ds` returns the number of items in `ds`.\n\n",
+     "page": "sig/NN_DATA.md#val-dataset.length"
+    },
+    {
+     "kind": "val",
+     "name": "Dataset.get",
+     "spec": "val get : 'a t * int -> 'a",
+     "doc": "`get (ds, idx)` returns item `idx` of `ds`.\n\n**Raises** `NnError` with `InvalidArgument` if `idx` is out of bounds.\n\n",
+     "page": "sig/NN_DATA.md#val-dataset.get"
+    },
+    {
+     "kind": "val",
+     "name": "Dataset.map",
+     "spec": "val map : ('a -> 'b) -> 'a t -> 'b t",
+     "doc": "`map f ds` lazily transforms every element of `ds` with `f`.\n\n",
+     "page": "sig/NN_DATA.md#val-dataset.map"
+    },
+    {
+     "kind": "val",
+     "name": "Dataset.take",
+     "spec": "val take : int * 'a t -> 'a t",
+     "doc": "`take (n, ds)` returns a dataset of the first `min(n, length ds)` items.\n\n**Raises** `NnError` with `InvalidArgument` if `n < 0`.\n\n",
+     "page": "sig/NN_DATA.md#val-dataset.take"
+    },
+    {
+     "kind": "val",
+     "name": "Dataset.slice",
+     "spec": "val slice : {start : int, stop : int} -> 'a t -> 'a t",
+     "doc": "`slice {start, stop} ds` extracts items `[start, stop)` from `ds`.\n\n**Raises** `NnError` with `InvalidArgument` if bounds are invalid.\n\n",
+     "page": "sig/NN_DATA.md#val-dataset.slice"
+    },
+    {
+     "kind": "structure",
+     "name": "DataLoader",
+     "spec": "structure DataLoader : sig ... end",
+     "doc": "Deterministic mini-batch loader supporting shuffling and custom collation.\n\n",
+     "page": "sig/NN_DATA.md#str-dataloader"
+    },
+    {
+     "kind": "type",
+     "name": "DataLoader.t",
+     "spec": "type ('a, 'b) t",
+     "doc": "Configured data loader yielding batches of type `'b` from `'a Dataset.t`.\n\n",
+     "page": "sig/NN_DATA.md#type-dataloader.t"
+    },
+    {
+     "kind": "val",
+     "name": "DataLoader.make",
+     "spec": "val make : {\n  dataset : 'a Dataset.t,\n  batchSize : int,\n  shuffle : bool,\n  dropLast : bool,\n  collate : 'a list -> 'b\n} -> ('a, 'b) t",
+     "doc": "`make cfg` creates a loader over `dataset` with `batchSize`, `shuffle`, `dropLast`, and `collate`.\n\n**Raises** `NnError` with `InvalidArgument` if `batchSize <= 0`.\n\n",
+     "page": "sig/NN_DATA.md#val-dataloader.make"
+    },
+    {
+     "kind": "val",
+     "name": "DataLoader.numBatches",
+     "spec": "val numBatches : ('a, 'b) t -> int",
+     "doc": "`numBatches loader` returns the number of batches yielded per epoch.\n\n",
+     "page": "sig/NN_DATA.md#val-dataloader.numbatches"
+    },
+    {
+     "kind": "val",
+     "name": "DataLoader.foldBatches",
+     "spec": "val foldBatches : ('b * 'acc -> 'acc) -> 'acc -> Random.gen -> ('a, 'b) t -> 'acc * Random.gen",
+     "doc": "`foldBatches f init rng loader` folds `f` over one epoch's batches deterministically.\n\n",
+     "page": "sig/NN_DATA.md#val-dataloader.foldbatches"
+    },
+    {
+     "kind": "val",
+     "name": "DataLoader.toList",
+     "spec": "val toList : Random.gen -> ('a, 'b) t -> 'b list * Random.gen",
+     "doc": "`toList rng loader` materializes one epoch's batches as a list and updated `Random.gen`.\n\n",
+     "page": "sig/NN_DATA.md#val-dataloader.tolist"
+    },
+    {
+     "kind": "val",
+     "name": "DataLoader.collateTensors",
+     "spec": "val collateTensors : 'a Tensor.t list -> 'a Tensor.t",
+     "doc": "`collateTensors xs` stacks equal-shape tensors `xs` along leading batch axis `0`.\n\n",
+     "page": "sig/NN_DATA.md#val-dataloader.collatetensors"
+    },
+    {
+     "kind": "val",
+     "name": "DataLoader.collateTensorPairs",
+     "spec": "val collateTensorPairs : ('a Tensor.t * 'b Tensor.t) list -> 'a Tensor.t * 'b Tensor.t",
+     "doc": "`collateTensorPairs pairs` stacks input and target tensors separately along axis `0`.\n\n",
+     "page": "sig/NN_DATA.md#val-dataloader.collatetensorpairs"
+    }
+   ]
+  },
+  "NN_ERROR": {
+   "doc": "Structured error codes, exception payload, and diagnostic helpers for `lib/nn`.\n\nExternal equivalents: PyTorch RuntimeError / ValueError diagnostics,\nJAX / Flax / ONNX Runtime status codes.\n\n",
+   "page": "sig/NN_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    ShapeMismatch\n  | DtypeMismatch\n  | InvalidArgument\n  | MissingParameter\n  | FormatError\n  | LimitExceeded\n  | UnsupportedOp\n  | NumericalError\n  | IoError",
+     "doc": "Diagnostic error classification for neural networks, codecs, and runtimes.\n\n",
+     "page": "sig/NN_ERROR.md#type-error_code"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {code : error_code, opName : string, message : string}",
+     "doc": "Structured diagnostic payload carried by `NnError`.\n\n",
+     "page": "sig/NN_ERROR.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "NnError",
+     "spec": "exception NnError of info",
+     "doc": "Exception raised on neural-network, codec, and training errors.\n\n",
+     "page": "sig/NN_ERROR.md#exn-nnerror"
+    },
+    {
+     "kind": "val",
+     "name": "codeToString",
+     "spec": "val codeToString : error_code -> string",
+     "doc": "`codeToString code` returns the canonical string name of `code`.\n\n",
+     "page": "sig/NN_ERROR.md#val-codetostring"
+    },
+    {
+     "kind": "val",
+     "name": "opName",
+     "spec": "val opName : info -> string",
+     "doc": "`opName info` returns the operation name field of `info`.\n\n",
+     "page": "sig/NN_ERROR.md#val-opname"
+    },
+    {
+     "kind": "val",
+     "name": "message",
+     "spec": "val message : info -> string",
+     "doc": "`message info` returns the diagnostic message field of `info`.\n\n",
+     "page": "sig/NN_ERROR.md#val-message"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : info -> string",
+     "doc": "`format info` formats `info` as `\"[<code>] <opName>: <message>\"`.\n\n",
+     "page": "sig/NN_ERROR.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : error_code * string * string -> 'a",
+     "doc": "`fail (code, opName, msg)` raises `NnError {code = code, opName = opName, message = msg}`.\n\n**Raises** `NnError` unconditionally.\n\n",
+     "page": "sig/NN_ERROR.md#val-fail"
+    },
+    {
+     "kind": "val",
+     "name": "shapeError",
+     "spec": "val shapeError : string * string -> 'a",
+     "doc": "`shapeError (opName, msg)` raises `NnError` with `ShapeMismatch`.\n\n**Raises** `NnError` unconditionally.\n\n",
+     "page": "sig/NN_ERROR.md#val-shapeerror"
+    },
+    {
+     "kind": "val",
+     "name": "dtypeError",
+     "spec": "val dtypeError : string * string -> 'a",
+     "doc": "`dtypeError (opName, msg)` raises `NnError` with `DtypeMismatch`.\n\n**Raises** `NnError` unconditionally.\n\n",
+     "page": "sig/NN_ERROR.md#val-dtypeerror"
+    },
+    {
+     "kind": "val",
+     "name": "argError",
+     "spec": "val argError : string * string -> 'a",
+     "doc": "`argError (opName, msg)` raises `NnError` with `InvalidArgument`.\n\n**Raises** `NnError` unconditionally.\n\n",
+     "page": "sig/NN_ERROR.md#val-argerror"
+    },
+    {
+     "kind": "val",
+     "name": "paramError",
+     "spec": "val paramError : string * string -> 'a",
+     "doc": "`paramError (opName, msg)` raises `NnError` with `MissingParameter`.\n\n**Raises** `NnError` unconditionally.\n\n",
+     "page": "sig/NN_ERROR.md#val-paramerror"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : string * string -> 'a",
+     "doc": "`formatError (opName, msg)` raises `NnError` with `FormatError`.\n\n**Raises** `NnError` unconditionally.\n\n",
+     "page": "sig/NN_ERROR.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "limitError",
+     "spec": "val limitError : string * string -> 'a",
+     "doc": "`limitError (opName, msg)` raises `NnError` with `LimitExceeded`.\n\n**Raises** `NnError` unconditionally.\n\n",
+     "page": "sig/NN_ERROR.md#val-limiterror"
+    },
+    {
+     "kind": "val",
+     "name": "unsupportedError",
+     "spec": "val unsupportedError : string * string -> 'a",
+     "doc": "`unsupportedError (opName, msg)` raises `NnError` with `UnsupportedOp`.\n\n**Raises** `NnError` unconditionally.\n\n",
+     "page": "sig/NN_ERROR.md#val-unsupportederror"
+    },
+    {
+     "kind": "val",
+     "name": "numericalError",
+     "spec": "val numericalError : string * string -> 'a",
+     "doc": "`numericalError (opName, msg)` raises `NnError` with `NumericalError`.\n\n**Raises** `NnError` unconditionally.\n\n",
+     "page": "sig/NN_ERROR.md#val-numericalerror"
+    },
+    {
+     "kind": "val",
+     "name": "ioError",
+     "spec": "val ioError : string * string -> 'a",
+     "doc": "`ioError (opName, msg)` raises `NnError` with `IoError`.\n\n**Raises** `NnError` unconditionally.\n\n",
+     "page": "sig/NN_ERROR.md#val-ioerror"
+    }
+   ]
+  },
+  "NN_INIT": {
+   "doc": "Deterministic neural-network parameter initializers parameterized by\n`'a TensorDtype.dtype` and splittable `Random.gen`.\n\nExternal equivalents: PyTorch torch.nn.init, JAX jax.nn.initializers,\nFlax linen.initializers.\n\n",
+   "page": "sig/NN_INIT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "fan_mode",
+     "spec": "datatype fan_mode =\n    FanIn\n  | FanOut",
+     "doc": "Fan computation mode for Kaiming (He) variance-scaling initializers.\n\n",
+     "page": "sig/NN_INIT.md#type-fan_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "nonlinearity",
+     "spec": "datatype nonlinearity =\n    Linear\n  | Conv1d\n  | Conv2d\n  | Conv3d\n  | Sigmoid\n  | Tanh\n  | ReLU\n  | LeakyReLU of real\n  | SELU",
+     "doc": "Activation nonlinearity used to compute variance-preserving gain factors.\n\n",
+     "page": "sig/NN_INIT.md#type-nonlinearity"
+    },
+    {
+     "kind": "val",
+     "name": "calculateGain",
+     "spec": "val calculateGain : nonlinearity -> real",
+     "doc": "`calculateGain nl` returns the recommended scaling factor for nonlinearity `nl`.\n\n**Raises** `NnError` with `InvalidArgument` if `LeakyReLU` slope is non-finite.\n\n",
+     "page": "sig/NN_INIT.md#val-calculategain"
+    },
+    {
+     "kind": "val",
+     "name": "calculateFans",
+     "spec": "val calculateFans : int list -> int * int",
+     "doc": "`calculateFans shape` computes `(fanIn, fanOut)` for a weight tensor of rank \\>= 2.\n\n**Raises** `NnError` with `ShapeMismatch` if `List.length shape < 2`.\n\n",
+     "page": "sig/NN_INIT.md#val-calculatefans"
+    },
+    {
+     "kind": "val",
+     "name": "zeros",
+     "spec": "val zeros : 'a TensorDtype.dtype -> int list -> 'a Tensor.t",
+     "doc": "`zeros dt shape` returns a zero-filled tensor of dtype `dt` and shape `shape`.\n\n**Raises** `NnError` with `ShapeMismatch` if any dimension is negative.\n\n",
+     "page": "sig/NN_INIT.md#val-zeros"
+    },
+    {
+     "kind": "val",
+     "name": "ones",
+     "spec": "val ones : 'a TensorDtype.dtype -> int list -> 'a Tensor.t",
+     "doc": "`ones dt shape` returns a one-filled tensor of dtype `dt` and shape `shape`.\n\n**Raises** `NnError` with `ShapeMismatch` if any dimension is negative.\n\n",
+     "page": "sig/NN_INIT.md#val-ones"
+    },
+    {
+     "kind": "val",
+     "name": "constant",
+     "spec": "val constant : 'a TensorDtype.dtype -> int list -> real -> 'a Tensor.t",
+     "doc": "`constant dt shape v` returns a tensor of dtype `dt` and shape `shape` filled with `v`.\n\n**Raises** `NnError` with `ShapeMismatch` or `DtypeMismatch` on invalid shape or dtype.\n\n",
+     "page": "sig/NN_INIT.md#val-constant"
+    },
+    {
+     "kind": "val",
+     "name": "uniform",
+     "spec": "val uniform :\n  {low : real, high : real}\n  -> 'a TensorDtype.dtype -> int list -> Random.gen -> 'a Tensor.t * Random.gen",
+     "doc": "`uniform {low, high} dt shape gen` draws uniform samples in `[low, high)` as dtype `dt`.\n\n**Raises** `NnError` with `DtypeMismatch`, `InvalidArgument`, or `ShapeMismatch`.\n\n",
+     "page": "sig/NN_INIT.md#val-uniform"
+    },
+    {
+     "kind": "val",
+     "name": "normal",
+     "spec": "val normal :\n  {mean : real, std : real}\n  -> 'a TensorDtype.dtype -> int list -> Random.gen -> 'a Tensor.t * Random.gen",
+     "doc": "`normal {mean, std} dt shape gen` draws normal samples with `mean` and `std` as dtype `dt`.\n\n**Raises** `NnError` with `DtypeMismatch`, `InvalidArgument`, or `ShapeMismatch`.\n\n",
+     "page": "sig/NN_INIT.md#val-normal"
+    },
+    {
+     "kind": "val",
+     "name": "truncNormal",
+     "spec": "val truncNormal :\n  {mean : real, std : real, a : real, b : real}\n  -> 'a TensorDtype.dtype -> int list -> Random.gen -> 'a Tensor.t * Random.gen",
+     "doc": "`truncNormal {mean, std, a, b} dt shape gen` draws normal samples truncated to `[a, b]`.\n\n**Raises** `NnError` with `DtypeMismatch`, `InvalidArgument`, or `ShapeMismatch`.\n\n",
+     "page": "sig/NN_INIT.md#val-truncnormal"
+    },
+    {
+     "kind": "val",
+     "name": "xavierUniform",
+     "spec": "val xavierUniform :\n  {gain : real}\n  -> 'a TensorDtype.dtype -> int list -> Random.gen -> 'a Tensor.t * Random.gen",
+     "doc": "`xavierUniform {gain} dt shape gen` draws Glorot uniform weights scaled by `gain`.\n\n**Raises** `NnError` with `DtypeMismatch`, `InvalidArgument`, or `ShapeMismatch`.\n\n",
+     "page": "sig/NN_INIT.md#val-xavieruniform"
+    },
+    {
+     "kind": "val",
+     "name": "xavierNormal",
+     "spec": "val xavierNormal :\n  {gain : real}\n  -> 'a TensorDtype.dtype -> int list -> Random.gen -> 'a Tensor.t * Random.gen",
+     "doc": "`xavierNormal {gain} dt shape gen` draws Glorot normal weights scaled by `gain`.\n\n**Raises** `NnError` with `DtypeMismatch`, `InvalidArgument`, or `ShapeMismatch`.\n\n",
+     "page": "sig/NN_INIT.md#val-xaviernormal"
+    },
+    {
+     "kind": "val",
+     "name": "kaimingUniform",
+     "spec": "val kaimingUniform :\n  {mode : fan_mode, nonlinearity : nonlinearity}\n  -> 'a TensorDtype.dtype -> int list -> Random.gen -> 'a Tensor.t * Random.gen",
+     "doc": "`kaimingUniform {mode, nonlinearity} dt shape gen` draws He uniform weights.\n\n**Raises** `NnError` with `DtypeMismatch`, `InvalidArgument`, or `ShapeMismatch`.\n\n",
+     "page": "sig/NN_INIT.md#val-kaiminguniform"
+    },
+    {
+     "kind": "val",
+     "name": "kaimingNormal",
+     "spec": "val kaimingNormal :\n  {mode : fan_mode, nonlinearity : nonlinearity}\n  -> 'a TensorDtype.dtype -> int list -> Random.gen -> 'a Tensor.t * Random.gen",
+     "doc": "`kaimingNormal {mode, nonlinearity} dt shape gen` draws He normal weights.\n\n**Raises** `NnError` with `DtypeMismatch`, `InvalidArgument`, or `ShapeMismatch`.\n\n",
+     "page": "sig/NN_INIT.md#val-kaimingnormal"
+    },
+    {
+     "kind": "val",
+     "name": "orthogonal",
+     "spec": "val orthogonal :\n  {gain : real}\n  -> 'a TensorDtype.dtype -> int list -> Random.gen -> 'a Tensor.t * Random.gen",
+     "doc": "`orthogonal {gain} dt shape gen` draws a (semi-)orthogonal matrix via `Lapack.qr`.\n\n**Raises** `NnError` with `DtypeMismatch`, `InvalidArgument`, or `ShapeMismatch`.\n\n",
+     "page": "sig/NN_INIT.md#val-orthogonal"
+    },
+    {
+     "kind": "val",
+     "name": "dirac",
+     "spec": "val dirac : {groups : int} -> 'a TensorDtype.dtype -> int list -> 'a Tensor.t",
+     "doc": "`dirac {groups} dt shape` initializes 3-D/4-D/5-D convolution weights as identity kernels.\n\n**Raises** `NnError` with `DtypeMismatch`, `InvalidArgument`, or `ShapeMismatch`.\n\n",
+     "page": "sig/NN_INIT.md#val-dirac"
+    },
+    {
+     "kind": "val",
+     "name": "sparse",
+     "spec": "val sparse :\n  {sparsity : real, std : real}\n  -> 'a TensorDtype.dtype -> int list -> Random.gen -> 'a Tensor.t * Random.gen",
+     "doc": "`sparse {sparsity, std} dt shape gen` initializes a 2-D matrix with per-column sparsity.\n\n**Raises** `NnError` with `DtypeMismatch`, `InvalidArgument`, or `ShapeMismatch`.\n\n",
+     "page": "sig/NN_INIT.md#val-sparse"
+    }
+   ]
+  },
+  "NN_LAYER": {
+   "doc": "Core composable neural-network module abstraction (`('a, 's) module`),\ndense/embedding/dropout/flatten layers, structural combinators, activation\ncheckpointing, and parameter summaries.\n\nExternal equivalents: Equinox Module, Flax nnx.Module, PyTorch nn.Module /\nSequential / Linear / Embedding / Dropout.\n\n",
+   "page": "sig/NN_LAYER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "module",
+     "spec": "type ('a, 's) module = {\n  init : 'a TensorDtype.dtype -> Random.gen -> 'a ParamTree.t * 's * Random.gen,\n  apply : 'a ParamTree.var_tree * 's * NnContext.t * 'a Autograd.var\n          -> 'a Autograd.var * 's * NnContext.t\n}",
+     "doc": "Composable pure-functional layer threading explicit parameters and state.\n\n",
+     "page": "sig/NN_LAYER.md#type-module"
+    },
+    {
+     "kind": "val",
+     "name": "linear",
+     "spec": "val linear : {inFeatures : int, outFeatures : int, bias : bool} -> ('a, unit) module",
+     "doc": "`linear {inFeatures, outFeatures, bias}` builds an affine layer `x W^T + b`.\n\n**Raises** `NnError` with `InvalidArgument` if feature dimensions are \\<= 0.\n\n",
+     "page": "sig/NN_LAYER.md#val-linear"
+    },
+    {
+     "kind": "val",
+     "name": "bilinearApply",
+     "spec": "val bilinearApply :\n  'a ParamTree.var_tree * 'a Autograd.var * 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`bilinearApply (vt, x1, x2)` applies bilinear weights from `vt` to `(x1, x2)`.\n\n**Raises** `NnError` with `MissingParameter` or `ShapeMismatch`.\n\n",
+     "page": "sig/NN_LAYER.md#val-bilinearapply"
+    },
+    {
+     "kind": "val",
+     "name": "bilinear",
+     "spec": "val bilinear :\n  {in1Features : int, in2Features : int, outFeatures : int, bias : bool}\n  -> {init : 'a TensorDtype.dtype -> Random.gen -> 'a ParamTree.t * Random.gen,\n      apply : 'a ParamTree.var_tree * NnContext.t * ('a Autograd.var * 'a Autograd.var)\n              -> 'a Autograd.var * NnContext.t}",
+     "doc": "`bilinear {in1Features, in2Features, outFeatures, bias}` builds a bilinear layer.\n\n**Raises** `NnError` with `InvalidArgument` if feature dimensions are \\<= 0.\n\n",
+     "page": "sig/NN_LAYER.md#val-bilinear"
+    },
+    {
+     "kind": "val",
+     "name": "embeddingLookup",
+     "spec": "val embeddingLookup :\n  {paddingIdx : int option} -> 'a Autograd.var * Tensor.i64 -> 'a Autograd.var",
+     "doc": "`embeddingLookup {paddingIdx} (weight, indices)` gathers rows of `weight` at `indices`.\n\n**Raises** `NnError` with `ShapeMismatch` or `InvalidArgument` on bad indices or shape.\n\n",
+     "page": "sig/NN_LAYER.md#val-embeddinglookup"
+    },
+    {
+     "kind": "val",
+     "name": "embedding",
+     "spec": "val embedding :\n  {numEmbeddings : int, embeddingDim : int, paddingIdx : int option}\n  -> {init : 'a TensorDtype.dtype -> Random.gen -> 'a ParamTree.t * Random.gen,\n      lookup : 'a ParamTree.var_tree * Tensor.i64 -> 'a Autograd.var}",
+     "doc": "`embedding {numEmbeddings, embeddingDim, paddingIdx}` builds a lookup table layer.\n\n**Raises** `NnError` with `InvalidArgument` if dimensions or `paddingIdx` are invalid.\n\n",
+     "page": "sig/NN_LAYER.md#val-embedding"
+    },
+    {
+     "kind": "val",
+     "name": "dropoutFn",
+     "spec": "val dropoutFn : real -> NnContext.t * 'a Autograd.var -> 'a Autograd.var * NnContext.t",
+     "doc": "`dropoutFn p (ctx, x)` applies inverted dropout with drop probability `p` in `Train` mode.\n\n**Raises** `NnError` with `InvalidArgument` if `p` is outside `[0.0, 1.0]`.\n\n",
+     "page": "sig/NN_LAYER.md#val-dropoutfn"
+    },
+    {
+     "kind": "val",
+     "name": "dropout",
+     "spec": "val dropout : real -> ('a, unit) module",
+     "doc": "`dropout p` wraps `dropoutFn p` as a stateless module.\n\n**Raises** `NnError` with `InvalidArgument` if `p` is outside `[0.0, 1.0]`.\n\n",
+     "page": "sig/NN_LAYER.md#val-dropout"
+    },
+    {
+     "kind": "val",
+     "name": "dropout2dFn",
+     "spec": "val dropout2dFn : real -> NnContext.t * 'a Autograd.var -> 'a Autograd.var * NnContext.t",
+     "doc": "`dropout2dFn p (ctx, x)` drops entire 2-D feature channels with probability `p`.\n\n**Raises** `NnError` with `InvalidArgument` or `ShapeMismatch`.\n\n",
+     "page": "sig/NN_LAYER.md#val-dropout2dfn"
+    },
+    {
+     "kind": "val",
+     "name": "dropout2d",
+     "spec": "val dropout2d : real -> ('a, unit) module",
+     "doc": "`dropout2d p` wraps `dropout2dFn p` as a stateless module.\n\n**Raises** `NnError` with `InvalidArgument` if `p` is outside `[0.0, 1.0]`.\n\n",
+     "page": "sig/NN_LAYER.md#val-dropout2d"
+    },
+    {
+     "kind": "val",
+     "name": "flattenFn",
+     "spec": "val flattenFn : {startAxis : int, endAxis : int} -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`flattenFn {startAxis, endAxis} x` collapses axes `startAxis .. endAxis` into one axis.\n\n**Raises** `NnError` with `InvalidArgument` or `ShapeMismatch` if axes are out of range.\n\n",
+     "page": "sig/NN_LAYER.md#val-flattenfn"
+    },
+    {
+     "kind": "val",
+     "name": "flatten",
+     "spec": "val flatten : {startAxis : int, endAxis : int} -> ('a, unit) module",
+     "doc": "`flatten {startAxis, endAxis}` wraps `flattenFn` as a stateless module.\n\n",
+     "page": "sig/NN_LAYER.md#val-flatten"
+    },
+    {
+     "kind": "val",
+     "name": "identity",
+     "spec": "val identity : ('a, unit) module",
+     "doc": "Stateless identity module returning its input unchanged.\n\n",
+     "page": "sig/NN_LAYER.md#val-identity"
+    },
+    {
+     "kind": "val",
+     "name": "lambda",
+     "spec": "val lambda : ('a Autograd.var -> 'a Autograd.var) -> ('a, unit) module",
+     "doc": "`lambda f` wraps an arbitrary `Autograd.var` transformation as a stateless module.\n\n",
+     "page": "sig/NN_LAYER.md#val-lambda"
+    },
+    {
+     "kind": "val",
+     "name": "sequential",
+     "spec": "val sequential : ('a, unit) module list -> ('a, unit) module",
+     "doc": "`sequential ms` composes stateless modules under `\"0\"`, `\"1\"`, ... key prefixes.\n\n",
+     "page": "sig/NN_LAYER.md#val-sequential"
+    },
+    {
+     "kind": "val",
+     "name": "pair",
+     "spec": "val pair : ('a, 's1) module * ('a, 's2) module -> ('a, 's1 * 's2) module",
+     "doc": "`pair (m1, m2)` composes two modules sequentially under `\"0\"` and `\"1\"`, pairing states.\n\n",
+     "page": "sig/NN_LAYER.md#val-pair"
+    },
+    {
+     "kind": "val",
+     "name": "liftUnit",
+     "spec": "val liftUnit : ('a, unit) module -> ('a, 'a ParamTree.t) module",
+     "doc": "`liftUnit m` lifts a stateless module to carry an empty `'a ParamTree.t` state.\n\n",
+     "page": "sig/NN_LAYER.md#val-liftunit"
+    },
+    {
+     "kind": "val",
+     "name": "sequentialState",
+     "spec": "val sequentialState : ('a, 'a ParamTree.t) module list -> ('a, 'a ParamTree.t list) module",
+     "doc": "`sequentialState ms` composes stateful modules under `\"0\"`, `\"1\"`, ... threading state list.\n\n",
+     "page": "sig/NN_LAYER.md#val-sequentialstate"
+    },
+    {
+     "kind": "val",
+     "name": "residual",
+     "spec": "val residual : ('a, 's) module -> ('a, 's) module",
+     "doc": "`residual m` wraps `m` with a skip connection returning `x + m(x)`.\n\n",
+     "page": "sig/NN_LAYER.md#val-residual"
+    },
+    {
+     "kind": "val",
+     "name": "parallelAdd",
+     "spec": "val parallelAdd : ('a, 's1) module * ('a, 's2) module -> ('a, 's1 * 's2) module",
+     "doc": "`parallelAdd (m1, m2)` runs `m1` and `m2` on `x` under `\"0\"`/`\"1\"` and returns `y1 + y2`.\n\n",
+     "page": "sig/NN_LAYER.md#val-paralleladd"
+    },
+    {
+     "kind": "val",
+     "name": "parallelConcat",
+     "spec": "val parallelConcat : int -> ('a, 's1) module * ('a, 's2) module -> ('a, 's1 * 's2) module",
+     "doc": "`parallelConcat axis (m1, m2)` runs `m1` and `m2` on `x` and concatenates along `axis`.\n\n",
+     "page": "sig/NN_LAYER.md#val-parallelconcat"
+    },
+    {
+     "kind": "val",
+     "name": "checkpointed",
+     "spec": "val checkpointed : ('a, unit) module -> ('a, unit) module",
+     "doc": "`checkpointed m` wraps `m` with `Autograd.checkpoint` and deterministic PRNG replay.\n\n",
+     "page": "sig/NN_LAYER.md#val-checkpointed"
+    },
+    {
+     "kind": "val",
+     "name": "summary",
+     "spec": "val summary : 'a ParamTree.t -> unit Pretty.doc",
+     "doc": "`summary tree` renders a pretty-printed table of parameter keys, shapes, dtypes, and totals.\n\n",
+     "page": "sig/NN_LAYER.md#val-summary"
+    }
+   ]
+  },
+  "NN_LIMITS": {
+   "doc": "Pre-allocation resource limits and tensor size validation for `lib/nn`\nand downstream ONNX, GGUF, tokenizer, and LLM runtimes.\n\nExternal equivalents: TensorError.limits, ONNX Runtime / llama.cpp\ndeserialization bounds.\n\n",
+   "page": "sig/NN_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxProtoDepth : int,\n  maxMetadataDepth : int,\n  maxNodes : int,\n  maxTensorBytes : IntInf.int,\n  maxHeaderBytes : int,\n  maxStringBytes : int,\n  maxElements : IntInf.int,\n  maxEntries : int,\n  maxRank : int,\n  maxArrayLen : int,\n  maxTokens : int,\n  maxMerges : int,\n  maxKvSeqLen : int\n}",
+     "doc": "Resource bounds enforced before decoding graphs, weights, or vocabularies.\n\n",
+     "page": "sig/NN_LIMITS.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default resource bounds permitting large models while blocking bomb payloads.\n\n",
+     "page": "sig/NN_LIMITS.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "strictLimits",
+     "spec": "val strictLimits : limits",
+     "doc": "Conservative resource bounds suitable for untrusted inputs and capped heaps.\n\n",
+     "page": "sig/NN_LIMITS.md#val-strictlimits"
+    },
+    {
+     "kind": "val",
+     "name": "toTensorLimits",
+     "spec": "val toTensorLimits : limits -> TensorError.limits",
+     "doc": "`toTensorLimits lim` converts `lim` into a `TensorError.limits` record.\n\n",
+     "page": "sig/NN_LIMITS.md#val-totensorlimits"
+    },
+    {
+     "kind": "val",
+     "name": "validateTensorSize",
+     "spec": "val validateTensorSize : limits -> int list -> int -> unit",
+     "doc": "`validateTensorSize lim shape elemBytes` checks rank, overflow, elements, and bytes.\n\n**Raises** `NnError` with `InvalidArgument` or `ShapeMismatch` on bad inputs,\nor `LimitExceeded` when any bound in `lim` is violated.\n\n",
+     "page": "sig/NN_LIMITS.md#val-validatetensorsize"
+    }
+   ]
+  },
+  "NN_LORA": {
+   "doc": "Parameter-efficient fine-tuning via Low-Rank Adaptation (`LoRA`):\n`loraLinear`, adapter freezing/extraction, and lossless weight merge/unmerge.\n\nExternal equivalents: HuggingFace PEFT `LoraLinear` / `merge_and_unload`,\nHu et al. (2021) LoRA.\n\n",
+   "page": "sig/NN_LORA.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "loraApply",
+     "spec": "val loraApply :\n  {rank : int, alpha : real, dropout : real}\n  -> 'a ParamTree.var_tree * NnContext.t * 'a Autograd.var\n  -> 'a Autograd.var * NnContext.t",
+     "doc": "`loraApply opts (vt, ctx, x)` evaluates `x W^T + b + (alpha/r) * drop(x) A^T B^T`.\n\n**Raises** `NnError` with `MissingParameter`, `ShapeMismatch`, or `InvalidArgument`.\n\n",
+     "page": "sig/NN_LORA.md#val-loraapply"
+    },
+    {
+     "kind": "val",
+     "name": "loraLinear",
+     "spec": "val loraLinear :\n  {inFeatures : int, outFeatures : int, rank : int, alpha : real,\n   dropout : real, bias : bool}\n  -> ('a, unit) NnLayer.module",
+     "doc": "`loraLinear cfg` constructs a LoRA-adapted linear `('a, unit) NnLayer.module`.\n\nInitializes `\"weight\"`, optional `\"bias\"`, `\"lora_A\"`, and zero `\"lora_B\"`.\n\n**Raises** `NnError` with `InvalidArgument` on invalid dimensions, rank, alpha, or dropout.\n\n",
+     "page": "sig/NN_LORA.md#val-loralinear"
+    },
+    {
+     "kind": "val",
+     "name": "isLoraKey",
+     "spec": "val isLoraKey : string -> bool",
+     "doc": "`isLoraKey key` returns `true` iff `key` names a LoRA adapter parameter (`lora_A`/`lora_B`).\n\n",
+     "page": "sig/NN_LORA.md#val-islorakey"
+    },
+    {
+     "kind": "val",
+     "name": "trainableMask",
+     "spec": "val trainableMask : 'a ParamTree.t -> 'a ParamTree.t",
+     "doc": "`trainableMask tree` filters `tree` to retain only LoRA adapter parameters.\n\n",
+     "page": "sig/NN_LORA.md#val-trainablemask"
+    },
+    {
+     "kind": "val",
+     "name": "freezeBase",
+     "spec": "val freezeBase : 'a ParamTree.t -> 'a ParamTree.t",
+     "doc": "`freezeBase grads` zeros all non-LoRA leaves in `grads`, keeping LoRA gradients intact.\n\n",
+     "page": "sig/NN_LORA.md#val-freezebase"
+    },
+    {
+     "kind": "val",
+     "name": "extractAdapter",
+     "spec": "val extractAdapter : 'a ParamTree.t -> 'a ParamTree.t",
+     "doc": "`extractAdapter tree` returns a `ParamTree` containing only LoRA adapter weights.\n\n",
+     "page": "sig/NN_LORA.md#val-extractadapter"
+    },
+    {
+     "kind": "val",
+     "name": "mergeWeights",
+     "spec": "val mergeWeights : {rank : int, alpha : real} -> 'a ParamTree.t -> 'a ParamTree.t",
+     "doc": "`mergeWeights {rank, alpha} tree` folds `(alpha / rank) * B @ A` into each base `\"weight\"`.\n\n**Raises** `NnError` with `MissingParameter`, `ShapeMismatch`, or `InvalidArgument`.\n\n",
+     "page": "sig/NN_LORA.md#val-mergeweights"
+    },
+    {
+     "kind": "val",
+     "name": "unmergeWeights",
+     "spec": "val unmergeWeights : {rank : int, alpha : real} -> 'a ParamTree.t -> 'a ParamTree.t",
+     "doc": "`unmergeWeights {rank, alpha} tree` subtracts `(alpha / rank) * B @ A` from each `\"weight\"`.\n\n**Raises** `NnError` with `MissingParameter`, `ShapeMismatch`, or `InvalidArgument`.\n\n",
+     "page": "sig/NN_LORA.md#val-unmergeweights"
+    }
+   ]
+  },
+  "NN_LOSS": {
+   "doc": "Numerically stable neural-network loss functions (`MSE`, `L1`, `SmoothL1`,\n`Huber`, `BCE`, `BCEWithLogits`, `NLL`, `CrossEntropy`, `KLDiv`,\n`CosineEmbedding`, `TripletMargin`, `Focal`, and log-space `CTC`).\n\nExternal equivalents: PyTorch torch.nn.functional losses / CTCLoss,\nOptax losses, JAX jax.nn.\n\n",
+   "page": "sig/NN_LOSS.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "reduction",
+     "spec": "datatype reduction =\n    Mean\n  | Sum\n  | NoReduction",
+     "doc": "Reduction mode applied to per-element or per-sample losses.\n\n",
+     "page": "sig/NN_LOSS.md#type-reduction"
+    },
+    {
+     "kind": "val",
+     "name": "mse",
+     "spec": "val mse : reduction -> 'a Autograd.var * 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`mse red (pred, target)` computes squared error `(pred - target)^2`.\n\n**Raises** `NnError` with `ShapeMismatch` or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_LOSS.md#val-mse"
+    },
+    {
+     "kind": "val",
+     "name": "l1",
+     "spec": "val l1 : reduction -> 'a Autograd.var * 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`l1 red (pred, target)` computes absolute error `|pred - target|`.\n\n**Raises** `NnError` with `ShapeMismatch` or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_LOSS.md#val-l1"
+    },
+    {
+     "kind": "val",
+     "name": "smoothL1",
+     "spec": "val smoothL1 :\n  {beta : real, reduction : reduction}\n  -> 'a Autograd.var * 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`smoothL1 {beta, reduction} (pred, target)` computes quadratic-to-linear L1 loss.\n\n**Raises** `NnError` with `InvalidArgument`, `ShapeMismatch`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_LOSS.md#val-smoothl1"
+    },
+    {
+     "kind": "val",
+     "name": "huber",
+     "spec": "val huber :\n  {delta : real, reduction : reduction}\n  -> 'a Autograd.var * 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`huber {delta, reduction} (pred, target)` computes Huber robust regression loss.\n\n**Raises** `NnError` with `InvalidArgument`, `ShapeMismatch`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_LOSS.md#val-huber"
+    },
+    {
+     "kind": "val",
+     "name": "bce",
+     "spec": "val bce : reduction -> 'a Autograd.var * 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`bce red (probs, target)` computes binary cross-entropy on probabilities in `[0, 1]`.\n\n**Raises** `NnError` with `ShapeMismatch` or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_LOSS.md#val-bce"
+    },
+    {
+     "kind": "val",
+     "name": "bceWithLogits",
+     "spec": "val bceWithLogits :\n  {posWeight : 'a Tensor.t option, reduction : reduction}\n  -> 'a Autograd.var * 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`bceWithLogits {posWeight, reduction} (logits, target)` computes stable BCE from logits.\n\n**Raises** `NnError` with `ShapeMismatch` or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_LOSS.md#val-bcewithlogits"
+    },
+    {
+     "kind": "val",
+     "name": "nll",
+     "spec": "val nll :\n  {ignoreIndex : int option, weight : 'a Tensor.t option, reduction : reduction}\n  -> 'a Autograd.var * Tensor.i64 -> 'a Autograd.var",
+     "doc": "`nll opts (logProbs, targets)` computes negative log-likelihood over class axis `1` (or `0`).\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_LOSS.md#val-nll"
+    },
+    {
+     "kind": "val",
+     "name": "crossEntropy",
+     "spec": "val crossEntropy :\n  {labelSmoothing : real, ignoreIndex : int option,\n   classWeights : 'a Tensor.t option, reduction : reduction}\n  -> 'a Autograd.var * Tensor.i64 -> 'a Autograd.var",
+     "doc": "`crossEntropy opts (logits, targets)` computes softmax cross-entropy with label smoothing.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_LOSS.md#val-crossentropy"
+    },
+    {
+     "kind": "val",
+     "name": "klDiv",
+     "spec": "val klDiv :\n  {logTarget : bool, reduction : reduction}\n  -> 'a Autograd.var * 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`klDiv {logTarget, reduction} (inputLogProbs, target)` computes KL divergence.\n\n**Raises** `NnError` with `ShapeMismatch` or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_LOSS.md#val-kldiv"
+    },
+    {
+     "kind": "val",
+     "name": "cosineEmbedding",
+     "spec": "val cosineEmbedding :\n  {margin : real, reduction : reduction}\n  -> {x1 : 'a Autograd.var, x2 : 'a Autograd.var, target : 'a Tensor.t}\n  -> 'a Autograd.var",
+     "doc": "`cosineEmbedding {margin, reduction} args` computes cosine similarity embedding loss.\n\n`target` entries must be `1.0` (similar) or `-1.0` (dissimilar).\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_LOSS.md#val-cosineembedding"
+    },
+    {
+     "kind": "val",
+     "name": "tripletMargin",
+     "spec": "val tripletMargin :\n  {margin : real, p : real, eps : real, swap : bool, reduction : reduction}\n  -> {anchor : 'a Autograd.var, positive : 'a Autograd.var, negative : 'a Autograd.var}\n  -> 'a Autograd.var",
+     "doc": "`tripletMargin opts args` computes `max(0, d(a, p) - d(a, n) + margin)`.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_LOSS.md#val-tripletmargin"
+    },
+    {
+     "kind": "val",
+     "name": "focal",
+     "spec": "val focal :\n  {alpha : real option, gamma : real, reduction : reduction}\n  -> 'a Autograd.var * Tensor.i64 -> 'a Autograd.var",
+     "doc": "`focal {alpha, gamma, reduction} (logits, targets)` computes Lin et al. focal loss.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_LOSS.md#val-focal"
+    },
+    {
+     "kind": "val",
+     "name": "ctc",
+     "spec": "val ctc :\n  {blank : int, zeroInfinity : bool, reduction : reduction}\n  -> {logProbs : 'a Autograd.var,\n      targets : int vector list,\n      inputLengths : int vector,\n      targetLengths : int vector}\n  -> 'a Autograd.var",
+     "doc": "`ctc opts args` computes exact log-space Connectionist Temporal Classification loss.\n\n`logProbs` has shape `[T, B, C]`. Runs forward-backward DP in log space\nvia `Autograd.customVjp`.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_LOSS.md#val-ctc"
+    }
+   ]
+  },
+  "NN_NORM": {
+   "doc": "Differentiable normalization layers (`BatchNorm1d`/`2d`, `LayerNorm`,\n`RMSNorm`, `GroupNorm`, `InstanceNorm`) with fused analytic VJPs.\n\nExternal equivalents: PyTorch torch.nn.BatchNorm1d/2d / LayerNorm / RMSNorm /\nGroupNorm / InstanceNorm, JAX flax.linen normalization layers.\n\n",
+   "page": "sig/NN_NORM.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "batchNormFn",
+     "spec": "val batchNormFn :\n  {training : bool, momentum : real, eps : real}\n  -> {input : 'a Autograd.var,\n      runningMean : 'a Tensor.t,\n      runningVar : 'a Tensor.t,\n      weight : 'a Autograd.var option,\n      bias : 'a Autograd.var option}\n  -> 'a Autograd.var * 'a Tensor.t * 'a Tensor.t",
+     "doc": "`batchNormFn opts args` normalizes `[N, C, ...]` returning `(out, nextMean, nextVar)`.\n\nIn `training = true`, updates running statistics with `momentum` and uses\nbatch statistics; otherwise uses stored `runningMean` and `runningVar`.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_NORM.md#val-batchnormfn"
+    },
+    {
+     "kind": "val",
+     "name": "batchNorm1d",
+     "spec": "val batchNorm1d :\n  {numFeatures : int, eps : real, momentum : real, affine : bool}\n  -> ('a, 'a ParamTree.t) NnLayer.module",
+     "doc": "`batchNorm1d cfg` builds a stateful 1-D batch normalization module (`[N, C]` or `[N, C, L]`).\n\nState stores `\"running_mean\"`, `\"running_var\"`, and `\"num_batches_tracked\"`.\n\n**Raises** `NnError` with `InvalidArgument` on invalid feature count, momentum, or eps.\n\n",
+     "page": "sig/NN_NORM.md#val-batchnorm1d"
+    },
+    {
+     "kind": "val",
+     "name": "batchNorm2d",
+     "spec": "val batchNorm2d :\n  {numFeatures : int, eps : real, momentum : real, affine : bool}\n  -> ('a, 'a ParamTree.t) NnLayer.module",
+     "doc": "`batchNorm2d cfg` builds a stateful 2-D batch normalization module (`[N, C, H, W]`).\n\nState stores `\"running_mean\"`, `\"running_var\"`, and `\"num_batches_tracked\"`.\n\n**Raises** `NnError` with `InvalidArgument` on invalid feature count, momentum, or eps.\n\n",
+     "page": "sig/NN_NORM.md#val-batchnorm2d"
+    },
+    {
+     "kind": "val",
+     "name": "layerNormFn",
+     "spec": "val layerNormFn :\n  {normalizedShape : int list, eps : real}\n  -> {input : 'a Autograd.var,\n      weight : 'a Autograd.var option,\n      bias : 'a Autograd.var option}\n  -> 'a Autograd.var",
+     "doc": "`layerNormFn opts args` normalizes over trailing `normalizedShape` with fused analytic VJP.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_NORM.md#val-layernormfn"
+    },
+    {
+     "kind": "val",
+     "name": "layerNorm",
+     "spec": "val layerNorm :\n  {normalizedShape : int list, eps : real, elementwiseAffine : bool}\n  -> ('a, unit) NnLayer.module",
+     "doc": "`layerNorm cfg` constructs a LayerNorm `('a, unit) NnLayer.module`.\n\n**Raises** `NnError` with `InvalidArgument` on invalid `normalizedShape` or `eps`.\n\n",
+     "page": "sig/NN_NORM.md#val-layernorm"
+    },
+    {
+     "kind": "val",
+     "name": "rmsNormFn",
+     "spec": "val rmsNormFn :\n  {normalizedShape : int list, eps : real, offset : real}\n  -> {input : 'a Autograd.var,\n      weight : 'a Autograd.var option}\n  -> 'a Autograd.var",
+     "doc": "`rmsNormFn opts args` normalizes root-mean-square over trailing `normalizedShape`.\n\nScales by `(offset + weight)` when `weight` is provided (supporting `offset = 1.0`).\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_NORM.md#val-rmsnormfn"
+    },
+    {
+     "kind": "val",
+     "name": "rmsNorm",
+     "spec": "val rmsNorm :\n  {normalizedShape : int list, eps : real, elementwiseAffine : bool, offset : real}\n  -> ('a, unit) NnLayer.module",
+     "doc": "`rmsNorm cfg` constructs an RMSNorm `('a, unit) NnLayer.module`.\n\n**Raises** `NnError` with `InvalidArgument` on invalid `normalizedShape`, `eps`, or `offset`.\n\n",
+     "page": "sig/NN_NORM.md#val-rmsnorm"
+    },
+    {
+     "kind": "val",
+     "name": "groupNormFn",
+     "spec": "val groupNormFn :\n  {numGroups : int, eps : real}\n  -> {input : 'a Autograd.var,\n      weight : 'a Autograd.var option,\n      bias : 'a Autograd.var option}\n  -> 'a Autograd.var",
+     "doc": "`groupNormFn opts args` normalizes `numGroups` channel groups over `[N, C, ...]`.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_NORM.md#val-groupnormfn"
+    },
+    {
+     "kind": "val",
+     "name": "groupNorm",
+     "spec": "val groupNorm :\n  {numGroups : int, numChannels : int, eps : real, affine : bool}\n  -> ('a, unit) NnLayer.module",
+     "doc": "`groupNorm cfg` constructs a GroupNorm `('a, unit) NnLayer.module`.\n\n**Raises** `NnError` with `InvalidArgument` if `numChannels` is not divisible by `numGroups`.\n\n",
+     "page": "sig/NN_NORM.md#val-groupnorm"
+    },
+    {
+     "kind": "val",
+     "name": "instanceNormFn",
+     "spec": "val instanceNormFn :\n  {eps : real}\n  -> {input : 'a Autograd.var,\n      weight : 'a Autograd.var option,\n      bias : 'a Autograd.var option}\n  -> 'a Autograd.var",
+     "doc": "`instanceNormFn opts args` normalizes each `(n, c)` spatial map over `[N, C, ...]`.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_NORM.md#val-instancenormfn"
+    },
+    {
+     "kind": "val",
+     "name": "instanceNorm",
+     "spec": "val instanceNorm :\n  {numFeatures : int, eps : real, affine : bool}\n  -> ('a, unit) NnLayer.module",
+     "doc": "`instanceNorm cfg` constructs an InstanceNorm `('a, unit) NnLayer.module`.\n\n**Raises** `NnError` with `InvalidArgument` on invalid feature count or `eps`.\n\n",
+     "page": "sig/NN_NORM.md#val-instancenorm"
+    }
+   ]
+  },
+  "NN_OPTIM": {
+   "doc": "Pure-functional Optax-composable gradient transforms, optimizers (`SGD`,\n`Adam`, `AdamW`, `RMSprop`, `Adagrad`, `Adadelta`, `Lion`, `Muon`, `L-BFGS`),\ngradient accumulation, and `ModelEma`.\n\nExternal equivalents: Optax (`chain`, `multi_transform`, `adamw`, `lion`, `muon`),\nPyTorch torch.optim.{SGD, AdamW, RMSprop, Adagrad, Adadelta, LBFGS}.\n\n",
+   "page": "sig/NN_OPTIM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "transform_state",
+     "spec": "type 'a transform_state",
+     "doc": "Opaque state threaded across optimizer update steps.\n\n",
+     "page": "sig/NN_OPTIM.md#type-transform_state"
+    },
+    {
+     "kind": "type",
+     "name": "gradient_transform",
+     "spec": "type 'a gradient_transform = {\n  init : 'a ParamTree.t -> 'a transform_state,\n  update : 'a ParamTree.t * 'a ParamTree.t * 'a transform_state\n           -> 'a ParamTree.t * 'a transform_state\n}",
+     "doc": "Pure functional Optax-style gradient transformation.\n\n",
+     "page": "sig/NN_OPTIM.md#type-gradient_transform"
+    },
+    {
+     "kind": "type",
+     "name": "lbfgs_state",
+     "spec": "type 'a lbfgs_state",
+     "doc": "Opaque state for limited-memory BFGS closure optimization.\n\n",
+     "page": "sig/NN_OPTIM.md#type-lbfgs_state"
+    },
+    {
+     "kind": "type",
+     "name": "ema_state",
+     "spec": "type 'a ema_state",
+     "doc": "Opaque state for exponential moving average (`ModelEma`) of parameters.\n\n",
+     "page": "sig/NN_OPTIM.md#type-ema_state"
+    },
+    {
+     "kind": "val",
+     "name": "init",
+     "spec": "val init : 'a gradient_transform -> 'a ParamTree.t -> 'a transform_state",
+     "doc": "`init tx params` initializes the optimizer state for `params`.\n\n",
+     "page": "sig/NN_OPTIM.md#val-init"
+    },
+    {
+     "kind": "val",
+     "name": "update",
+     "spec": "val update :\n  'a gradient_transform\n  -> 'a ParamTree.t * 'a ParamTree.t * 'a transform_state\n  -> 'a ParamTree.t * 'a transform_state",
+     "doc": "`update tx (grads, params, state)` transforms `grads` and advances `state`.\n\n",
+     "page": "sig/NN_OPTIM.md#val-update"
+    },
+    {
+     "kind": "val",
+     "name": "applyUpdates",
+     "spec": "val applyUpdates : 'a ParamTree.t * 'a ParamTree.t -> 'a ParamTree.t",
+     "doc": "`applyUpdates (params, updates)` computes elementwise `params + updates`.\n\n",
+     "page": "sig/NN_OPTIM.md#val-applyupdates"
+    },
+    {
+     "kind": "val",
+     "name": "step",
+     "spec": "val step :\n  'a gradient_transform\n  -> 'a ParamTree.t * 'a ParamTree.t * 'a transform_state\n  -> 'a ParamTree.t * 'a transform_state",
+     "doc": "`step tx (grads, params, state)` computes updates and returns `(params', state')`.\n\n",
+     "page": "sig/NN_OPTIM.md#val-step"
+    },
+    {
+     "kind": "val",
+     "name": "identity",
+     "spec": "val identity : 'a gradient_transform",
+     "doc": "Identity transform passing gradients through unchanged.\n\n",
+     "page": "sig/NN_OPTIM.md#val-identity"
+    },
+    {
+     "kind": "val",
+     "name": "chain",
+     "spec": "val chain : 'a gradient_transform list -> 'a gradient_transform",
+     "doc": "`chain txs` composes transforms sequentially from left to right.\n\n",
+     "page": "sig/NN_OPTIM.md#val-chain"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : real -> 'a gradient_transform",
+     "doc": "`scale factor` multiplies every gradient tensor by `factor`.\n\n**Raises** `NnError` with `InvalidArgument` if `factor` is non-finite.\n\n",
+     "page": "sig/NN_OPTIM.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "scaleBySchedule",
+     "spec": "val scaleBySchedule : (int -> real) -> 'a gradient_transform",
+     "doc": "`scaleBySchedule sched` multiplies updates by `sched step` and increments `step`.\n\n",
+     "page": "sig/NN_OPTIM.md#val-scalebyschedule"
+    },
+    {
+     "kind": "val",
+     "name": "clipByGlobalNorm",
+     "spec": "val clipByGlobalNorm : real -> 'a gradient_transform",
+     "doc": "`clipByGlobalNorm maxNorm` rescales gradients if global L2 norm exceeds `maxNorm`.\n\n**Raises** `NnError` with `InvalidArgument` if `maxNorm <= 0` or non-finite.\n\n",
+     "page": "sig/NN_OPTIM.md#val-clipbyglobalnorm"
+    },
+    {
+     "kind": "val",
+     "name": "clipByValue",
+     "spec": "val clipByValue : {min : real, max : real} -> 'a gradient_transform",
+     "doc": "`clipByValue {min, max}` clamps every gradient element to `[min, max]`.\n\n**Raises** `NnError` with `InvalidArgument` if `min > max` or bounds are non-finite.\n\n",
+     "page": "sig/NN_OPTIM.md#val-clipbyvalue"
+    },
+    {
+     "kind": "val",
+     "name": "addDecayedWeights",
+     "spec": "val addDecayedWeights : real -> 'a gradient_transform",
+     "doc": "`addDecayedWeights weightDecay` adds `weightDecay * params` to gradients.\n\n**Raises** `NnError` with `InvalidArgument` if `weightDecay` is negative or non-finite.\n\n",
+     "page": "sig/NN_OPTIM.md#val-adddecayedweights"
+    },
+    {
+     "kind": "val",
+     "name": "zeroNans",
+     "spec": "val zeroNans : 'a gradient_transform",
+     "doc": "Zeroes out any `NaN` entries in gradient tensors.\n\n",
+     "page": "sig/NN_OPTIM.md#val-zeronans"
+    },
+    {
+     "kind": "val",
+     "name": "multiTransform",
+     "spec": "val multiTransform :\n  (string -> string) -> (string * 'a gradient_transform) list -> 'a gradient_transform",
+     "doc": "`multiTransform selector labeledTxs` routes each parameter key to a named transform.\n\n**Raises** `NnError` with `InvalidArgument` if `selector` returns an unknown label.\n\n",
+     "page": "sig/NN_OPTIM.md#val-multitransform"
+    },
+    {
+     "kind": "val",
+     "name": "gradAccum",
+     "spec": "val gradAccum :\n  {everySteps : int, inner : 'a gradient_transform} -> 'a gradient_transform",
+     "doc": "`gradAccum {everySteps, inner}` averages `everySteps` micro-batches before stepping `inner`.\n\n**Raises** `NnError` with `InvalidArgument` if `everySteps <= 0`.\n\n",
+     "page": "sig/NN_OPTIM.md#val-gradaccum"
+    },
+    {
+     "kind": "val",
+     "name": "sgd",
+     "spec": "val sgd :\n  {lr : real, momentum : real, dampening : real, nesterov : bool, weightDecay : real}\n  -> 'a gradient_transform",
+     "doc": "`sgd cfg` builds stochastic gradient descent with optional momentum, Nesterov, and weight decay.\n\n**Raises** `NnError` with `InvalidArgument` on invalid hyperparameters.\n\n",
+     "page": "sig/NN_OPTIM.md#val-sgd"
+    },
+    {
+     "kind": "val",
+     "name": "adam",
+     "spec": "val adam :\n  {lr : real, beta1 : real, beta2 : real, eps : real, weightDecay : real}\n  -> 'a gradient_transform",
+     "doc": "`adam cfg` builds Kingma &amp; Ba Adam with bias-corrected moment estimates.\n\n**Raises** `NnError` with `InvalidArgument` on invalid hyperparameters.\n\n",
+     "page": "sig/NN_OPTIM.md#val-adam"
+    },
+    {
+     "kind": "val",
+     "name": "adamW",
+     "spec": "val adamW :\n  {lr : real, beta1 : real, beta2 : real, eps : real, weightDecay : real}\n  -> 'a gradient_transform",
+     "doc": "`adamW cfg` builds Loshchilov &amp; Hutter decoupled weight-decay AdamW.\n\n**Raises** `NnError` with `InvalidArgument` on invalid hyperparameters.\n\n",
+     "page": "sig/NN_OPTIM.md#val-adamw"
+    },
+    {
+     "kind": "val",
+     "name": "rmsprop",
+     "spec": "val rmsprop :\n  {lr : real, alpha : real, eps : real, momentum : real,\n   weightDecay : real, centered : bool}\n  -> 'a gradient_transform",
+     "doc": "`rmsprop cfg` builds RMSprop with optional centering, momentum, and weight decay.\n\n**Raises** `NnError` with `InvalidArgument` on invalid hyperparameters.\n\n",
+     "page": "sig/NN_OPTIM.md#val-rmsprop"
+    },
+    {
+     "kind": "val",
+     "name": "adagrad",
+     "spec": "val adagrad :\n  {lr : real, lrDecay : real, weightDecay : real, eps : real, initialAccum : real}\n  -> 'a gradient_transform",
+     "doc": "`adagrad cfg` builds Adagrad with optional learning-rate decay and weight decay.\n\n**Raises** `NnError` with `InvalidArgument` on invalid hyperparameters.\n\n",
+     "page": "sig/NN_OPTIM.md#val-adagrad"
+    },
+    {
+     "kind": "val",
+     "name": "adadelta",
+     "spec": "val adadelta :\n  {lr : real, rho : real, eps : real, weightDecay : real}\n  -> 'a gradient_transform",
+     "doc": "`adadelta cfg` builds Adadelta running squared-gradient and squared-delta optimizer.\n\n**Raises** `NnError` with `InvalidArgument` on invalid hyperparameters.\n\n",
+     "page": "sig/NN_OPTIM.md#val-adadelta"
+    },
+    {
+     "kind": "val",
+     "name": "lion",
+     "spec": "val lion :\n  {lr : real, beta1 : real, beta2 : real, weightDecay : real}\n  -> 'a gradient_transform",
+     "doc": "`lion cfg` builds Chen et al. EvoLved Sign Momentum (`Lion`) optimizer.\n\n**Raises** `NnError` with `InvalidArgument` on invalid hyperparameters.\n\n",
+     "page": "sig/NN_OPTIM.md#val-lion"
+    },
+    {
+     "kind": "val",
+     "name": "newtonSchulz5",
+     "spec": "val newtonSchulz5 : int -> 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`newtonSchulz5 steps mat` runs `steps` quintic Newton-Schulz orthogonalization steps on 2-D `mat`.\n\n**Raises** `NnError` with `ShapeMismatch` or `InvalidArgument`.\n\n",
+     "page": "sig/NN_OPTIM.md#val-newtonschulz5"
+    },
+    {
+     "kind": "val",
+     "name": "muon",
+     "spec": "val muon :\n  {lr : real, momentum : real, nesterov : bool, nsSteps : int, weightDecay : real}\n  -> 'a gradient_transform",
+     "doc": "`muon cfg` builds the Muon optimizer (Nesterov momentum + Newton-Schulz on 2-D weights).\n\nFalls back to Nesterov momentum for non-2-D tensors.\n\n**Raises** `NnError` with `InvalidArgument` on invalid hyperparameters.\n\n",
+     "page": "sig/NN_OPTIM.md#val-muon"
+    },
+    {
+     "kind": "val",
+     "name": "lbfgsInit",
+     "spec": "val lbfgsInit :\n  {historySize : int, lr : real, maxLineSearch : int}\n  -> 'a ParamTree.t -> 'a lbfgs_state",
+     "doc": "`lbfgsInit cfg params` initializes two-loop L-BFGS curvature history state.\n\n**Raises** `NnError` with `InvalidArgument` if `historySize <= 0` or `lr <= 0`.\n\n",
+     "page": "sig/NN_OPTIM.md#val-lbfgsinit"
+    },
+    {
+     "kind": "val",
+     "name": "lbfgsStep",
+     "spec": "val lbfgsStep :\n  ('a ParamTree.t -> 'a Tensor.t * 'a ParamTree.t)\n  -> 'a ParamTree.t * 'a lbfgs_state\n  -> 'a Tensor.t * 'a ParamTree.t * 'a lbfgs_state",
+     "doc": "`lbfgsStep valueAndGrad (params, state)` runs one L-BFGS step with Armijo line search.\n\n",
+     "page": "sig/NN_OPTIM.md#val-lbfgsstep"
+    },
+    {
+     "kind": "val",
+     "name": "emaInit",
+     "spec": "val emaInit : {decay : real} -> 'a ParamTree.t -> 'a ema_state",
+     "doc": "`emaInit {decay} params` initializes `ModelEma` from initial `params`.\n\n**Raises** `NnError` with `InvalidArgument` if `decay` is outside `[0.0, 1.0)`.\n\n",
+     "page": "sig/NN_OPTIM.md#val-emainit"
+    },
+    {
+     "kind": "val",
+     "name": "emaUpdate",
+     "spec": "val emaUpdate : 'a ParamTree.t -> 'a ema_state -> 'a ema_state",
+     "doc": "`emaUpdate params ema` updates the shadow parameters using `params`.\n\n",
+     "page": "sig/NN_OPTIM.md#val-emaupdate"
+    },
+    {
+     "kind": "val",
+     "name": "emaParams",
+     "spec": "val emaParams : 'a ema_state -> 'a ParamTree.t",
+     "doc": "`emaParams ema` returns the smoothed shadow `ParamTree`.\n\n",
+     "page": "sig/NN_OPTIM.md#val-emaparams"
+    }
+   ]
+  },
+  "NN_QUANT": {
+   "doc": "Post-training quantization (`PTQ` with MinMax, Percentile, and Entropy/KL\ncalibration) and Quantization-Aware Training (`QAT` Straight-Through Estimator).\n\nExternal equivalents: PyTorch torch.ao.quantization (`FakeQuantize`,\n`HistogramObserver`), TensorRT INT8 entropy calibration, JAX AQT.\n\n",
+   "page": "sig/NN_QUANT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "qdtype",
+     "spec": "datatype qdtype =\n    QInt8\n  | QUInt8\n  | QInt4",
+     "doc": "Quantized integer target precision.\n\n",
+     "page": "sig/NN_QUANT.md#type-qdtype"
+    },
+    {
+     "kind": "datatype",
+     "name": "qscheme",
+     "spec": "datatype qscheme =\n    PerTensor\n  | PerChannel of int\n  | PerGroup of {axis : int, groupSize : int}",
+     "doc": "Granularity of quantization scale and zero-point parameters.\n\n",
+     "page": "sig/NN_QUANT.md#type-qscheme"
+    },
+    {
+     "kind": "type",
+     "name": "qparams",
+     "spec": "type qparams = {\n  qdtype : qdtype,\n  symmetric : bool,\n  scheme : qscheme,\n  scale : Tensor.f64,\n  zeroPoint : Tensor.i64\n}",
+     "doc": "Calibrated affine quantization parameters.\n\n",
+     "page": "sig/NN_QUANT.md#type-qparams"
+    },
+    {
+     "kind": "type",
+     "name": "qtensor",
+     "spec": "type qtensor = {\n  data : Tensor.i64,\n  params : qparams,\n  shape : int list\n}",
+     "doc": "Quantized integer tensor carrying its calibration parameters and logical shape.\n\n",
+     "page": "sig/NN_QUANT.md#type-qtensor"
+    },
+    {
+     "kind": "val",
+     "name": "calibrateMinMax",
+     "spec": "val calibrateMinMax :\n  {qdtype : qdtype, symmetric : bool, scheme : qscheme}\n  -> 'a Tensor.t -> qparams",
+     "doc": "`calibrateMinMax opts x` calibrates scale/zero-point from observed min/max values.\n\n**Raises** `NnError` with `InvalidArgument`, `ShapeMismatch`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_QUANT.md#val-calibrateminmax"
+    },
+    {
+     "kind": "val",
+     "name": "calibratePercentile",
+     "spec": "val calibratePercentile :\n  {qdtype : qdtype, symmetric : bool, scheme : qscheme, percentile : real}\n  -> 'a Tensor.t -> qparams",
+     "doc": "`calibratePercentile opts x` calibrates scale/zero-point using `percentile` in `(0, 100]`.\n\n**Raises** `NnError` with `InvalidArgument`, `ShapeMismatch`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_QUANT.md#val-calibratepercentile"
+    },
+    {
+     "kind": "val",
+     "name": "calibrateEntropy",
+     "spec": "val calibrateEntropy :\n  {qdtype : qdtype, symmetric : bool, scheme : qscheme, numBins : int}\n  -> 'a Tensor.t -> qparams",
+     "doc": "`calibrateEntropy opts x` calibrates scale/zero-point via KL-divergence minimization.\n\n**Raises** `NnError` with `InvalidArgument`, `ShapeMismatch`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_QUANT.md#val-calibrateentropy"
+    },
+    {
+     "kind": "val",
+     "name": "quantize",
+     "spec": "val quantize : qparams -> 'a Tensor.t -> qtensor",
+     "doc": "`quantize qp x` quantizes float tensor `x` under `qp`.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_QUANT.md#val-quantize"
+    },
+    {
+     "kind": "val",
+     "name": "dequantize",
+     "spec": "val dequantize : 'a TensorDtype.dtype -> qtensor -> 'a Tensor.t",
+     "doc": "`dequantize dt qt` reconstructs a float tensor of dtype `dt` from `qt`.\n\n**Raises** `NnError` with `DtypeMismatch` if `dt` is not a floating-point dtype.\n\n",
+     "page": "sig/NN_QUANT.md#val-dequantize"
+    },
+    {
+     "kind": "val",
+     "name": "fakeQuantize",
+     "spec": "val fakeQuantize : qparams -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`fakeQuantize qp x` applies quantize-dequantize with Straight-Through Estimator VJP.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_QUANT.md#val-fakequantize"
+    },
+    {
+     "kind": "val",
+     "name": "quantizeLinearLayer",
+     "spec": "val quantizeLinearLayer :\n  {qdtype : qdtype, symmetric : bool, perChannel : bool}\n  -> 'a ParamTree.t -> {qweight : qtensor, bias : 'a Tensor.t option}",
+     "doc": "`quantizeLinearLayer opts pt` quantizes `\"weight\"` (and preserves `\"bias\"`) of a linear layer.\n\n**Raises** `NnError` with `MissingParameter` or `ShapeMismatch`.\n\n",
+     "page": "sig/NN_QUANT.md#val-quantizelinearlayer"
+    },
+    {
+     "kind": "val",
+     "name": "linearQuantizedForward",
+     "spec": "val linearQuantizedForward :\n  {qweight : qtensor, bias : 'a Tensor.t option} -> 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`linearQuantizedForward layer x` evaluates `x @ dequant(qweight)^T (+ bias)`.\n\n**Raises** `NnError` with `ShapeMismatch` or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_QUANT.md#val-linearquantizedforward"
+    }
+   ]
+  },
+  "NN_REPL": {
+   "doc": "REPL display formatters and automatic `Compiler.addPrettyPrinter` hooks for\n`NnError.info`, `'a ParamTree.t`, `NnContext.t`, and `NnQuant.qparams`.\n\nWhen `lib/nn` is loaded in `rune-repl`, `NnRepl` installs custom\npretty-printers automatically. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\nExternal equivalents: PyTorch Module/state\\_dict repr, Flax NNX pretty printing.\n\n",
+   "page": "sig/NN_REPL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "prettyError",
+     "spec": "val prettyError : int -> unit -> NnError.info -> Compiler.pretty",
+     "doc": "`prettyError depth args info` formats `NnError.info` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/NN_REPL.md#val-prettyerror"
+    },
+    {
+     "kind": "val",
+     "name": "prettyParamTree",
+     "spec": "val prettyParamTree : int -> ('a * int -> Compiler.pretty) -> 'a ParamTree.t -> Compiler.pretty",
+     "doc": "`prettyParamTree depth showElem tree` formats `'a ParamTree.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/NN_REPL.md#val-prettyparamtree"
+    },
+    {
+     "kind": "val",
+     "name": "prettyContext",
+     "spec": "val prettyContext : int -> unit -> NnContext.t -> Compiler.pretty",
+     "doc": "`prettyContext depth args ctx` formats `NnContext.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/NN_REPL.md#val-prettycontext"
+    },
+    {
+     "kind": "val",
+     "name": "prettyQParams",
+     "spec": "val prettyQParams : int -> unit -> NnQuant.qparams -> Compiler.pretty",
+     "doc": "`prettyQParams depth args qp` formats `NnQuant.qparams` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/NN_REPL.md#val-prettyqparams"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` registers all `lib/nn` `Compiler.addPrettyPrinter` hooks.\n\n",
+     "page": "sig/NN_REPL.md#val-installprinters"
+    }
+   ]
+  },
+  "NN_RNN": {
+   "doc": "Differentiable recurrent neural-network cells (`rnnCell`, `lstmCell`,\n`gruCell`) and multi-layer bidirectional sequence layers (`rnn`, `lstm`, `gru`).\n\nExternal equivalents: PyTorch torch.nn.RNN / LSTM / GRU,\nJAX flax.linen.RNN / LSTMCell / GRUCell.\n\n",
+   "page": "sig/NN_RNN.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "rnn_nonlinearity",
+     "spec": "datatype rnn_nonlinearity =\n    RnnTanh\n  | RnnRelu",
+     "doc": "Nonlinearity applied in vanilla Elman RNN cells.\n\n",
+     "page": "sig/NN_RNN.md#type-rnn_nonlinearity"
+    },
+    {
+     "kind": "val",
+     "name": "rnnCell",
+     "spec": "val rnnCell :\n  {nonlinearity : rnn_nonlinearity}\n  -> {input : 'a Autograd.var,\n      hx : 'a Autograd.var,\n      weightIh : 'a Autograd.var,\n      weightHh : 'a Autograd.var,\n      biasIh : 'a Autograd.var option,\n      biasHh : 'a Autograd.var option}\n  -> 'a Autograd.var",
+     "doc": "`rnnCell {nonlinearity} args` applies one vanilla RNN step to `[N, in]` or `[in]`.\n\n**Raises** `NnError` with `ShapeMismatch` or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_RNN.md#val-rnncell"
+    },
+    {
+     "kind": "val",
+     "name": "lstmCell",
+     "spec": "val lstmCell :\n  {input : 'a Autograd.var,\n   hx : 'a Autograd.var,\n   cx : 'a Autograd.var,\n   weightIh : 'a Autograd.var,\n   weightHh : 'a Autograd.var,\n   biasIh : 'a Autograd.var option,\n   biasHh : 'a Autograd.var option}\n  -> 'a Autograd.var * 'a Autograd.var",
+     "doc": "`lstmCell args` applies one LSTM step returning `(hy, cy)`.\n\nGate weights follow `(input, forget, cell, output)` order of size `4 * H`.\n\n**Raises** `NnError` with `ShapeMismatch` or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_RNN.md#val-lstmcell"
+    },
+    {
+     "kind": "val",
+     "name": "gruCell",
+     "spec": "val gruCell :\n  {input : 'a Autograd.var,\n   hx : 'a Autograd.var,\n   weightIh : 'a Autograd.var,\n   weightHh : 'a Autograd.var,\n   biasIh : 'a Autograd.var option,\n   biasHh : 'a Autograd.var option}\n  -> 'a Autograd.var",
+     "doc": "`gruCell args` applies one GRU step returning `hy`.\n\nGate weights follow `(reset, update, new)` order of size `3 * H`.\n\n**Raises** `NnError` with `ShapeMismatch` or `DtypeMismatch`.\n\n",
+     "page": "sig/NN_RNN.md#val-grucell"
+    },
+    {
+     "kind": "val",
+     "name": "rnnForward",
+     "spec": "val rnnForward :\n  {inputSize : int, hiddenSize : int, numLayers : int,\n   nonlinearity : rnn_nonlinearity, bias : bool, bidirectional : bool,\n   dropout : real, batchFirst : bool}\n  -> {params : 'a ParamTree.var_tree,\n      hx : 'a Autograd.var option,\n      ctx : NnContext.t,\n      input : 'a Autograd.var}\n  -> 'a Autograd.var * 'a Autograd.var * NnContext.t",
+     "doc": "`rnnForward cfg args` evaluates a multi-layer (bi-)RNN returning `(out, hn, ctx')`.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `MissingParameter`.\n\n",
+     "page": "sig/NN_RNN.md#val-rnnforward"
+    },
+    {
+     "kind": "val",
+     "name": "rnn",
+     "spec": "val rnn :\n  {inputSize : int, hiddenSize : int, numLayers : int,\n   nonlinearity : rnn_nonlinearity, bias : bool, bidirectional : bool,\n   dropout : real, batchFirst : bool}\n  -> ('a, unit) NnLayer.module",
+     "doc": "`rnn cfg` builds a multi-layer (bi-)RNN `('a, unit) NnLayer.module`.\n\n**Raises** `NnError` with `InvalidArgument` on invalid dimensions or dropout.\n\n",
+     "page": "sig/NN_RNN.md#val-rnn"
+    },
+    {
+     "kind": "val",
+     "name": "lstmForward",
+     "spec": "val lstmForward :\n  {inputSize : int, hiddenSize : int, numLayers : int,\n   bias : bool, bidirectional : bool, dropout : real, batchFirst : bool}\n  -> {params : 'a ParamTree.var_tree,\n      hx : ('a Autograd.var * 'a Autograd.var) option,\n      ctx : NnContext.t,\n      input : 'a Autograd.var}\n  -> 'a Autograd.var * ('a Autograd.var * 'a Autograd.var) * NnContext.t",
+     "doc": "`lstmForward cfg args` evaluates a multi-layer (bi-)LSTM returning `(out, (hn, cn), ctx')`.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `MissingParameter`.\n\n",
+     "page": "sig/NN_RNN.md#val-lstmforward"
+    },
+    {
+     "kind": "val",
+     "name": "lstm",
+     "spec": "val lstm :\n  {inputSize : int, hiddenSize : int, numLayers : int,\n   bias : bool, bidirectional : bool, dropout : real, batchFirst : bool}\n  -> ('a, unit) NnLayer.module",
+     "doc": "`lstm cfg` builds a multi-layer (bi-)LSTM `('a, unit) NnLayer.module`.\n\n**Raises** `NnError` with `InvalidArgument` on invalid dimensions or dropout.\n\n",
+     "page": "sig/NN_RNN.md#val-lstm"
+    },
+    {
+     "kind": "val",
+     "name": "gruForward",
+     "spec": "val gruForward :\n  {inputSize : int, hiddenSize : int, numLayers : int,\n   bias : bool, bidirectional : bool, dropout : real, batchFirst : bool}\n  -> {params : 'a ParamTree.var_tree,\n      hx : 'a Autograd.var option,\n      ctx : NnContext.t,\n      input : 'a Autograd.var}\n  -> 'a Autograd.var * 'a Autograd.var * NnContext.t",
+     "doc": "`gruForward cfg args` evaluates a multi-layer (bi-)GRU returning `(out, hn, ctx')`.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `MissingParameter`.\n\n",
+     "page": "sig/NN_RNN.md#val-gruforward"
+    },
+    {
+     "kind": "val",
+     "name": "gru",
+     "spec": "val gru :\n  {inputSize : int, hiddenSize : int, numLayers : int,\n   bias : bool, bidirectional : bool, dropout : real, batchFirst : bool}\n  -> ('a, unit) NnLayer.module",
+     "doc": "`gru cfg` builds a multi-layer (bi-)GRU `('a, unit) NnLayer.module`.\n\n**Raises** `NnError` with `InvalidArgument` on invalid dimensions or dropout.\n\n",
+     "page": "sig/NN_RNN.md#val-gru"
+    }
+   ]
+  },
+  "NN_SCHED": {
+   "doc": "Pure-functional learning-rate schedules (`int -> real`) and stateful\n`ReduceLROnPlateau` adaptive scheduler.\n\nExternal equivalents: PyTorch torch.optim.lr\\_scheduler,\nOptax schedules (`linear_schedule`, `cosine_decay_schedule`, ...).\n\n",
+   "page": "sig/NN_SCHED.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "plateau_mode",
+     "spec": "datatype plateau_mode =\n    PlateauMin\n  | PlateauMax",
+     "doc": "Metric optimization direction for `ReduceLROnPlateau`.\n\n",
+     "page": "sig/NN_SCHED.md#type-plateau_mode"
+    },
+    {
+     "kind": "type",
+     "name": "plateau_state",
+     "spec": "type plateau_state",
+     "doc": "Immutable state for `ReduceLROnPlateau`.\n\n",
+     "page": "sig/NN_SCHED.md#type-plateau_state"
+    },
+    {
+     "kind": "val",
+     "name": "constant",
+     "spec": "val constant : real -> int -> real",
+     "doc": "`constant lr step` returns constant learning rate `lr`.\n\n",
+     "page": "sig/NN_SCHED.md#val-constant"
+    },
+    {
+     "kind": "val",
+     "name": "linearWarmup",
+     "spec": "val linearWarmup : {warmupSteps : int, baseLr : real, endLr : real} -> int -> real",
+     "doc": "`linearWarmup {warmupSteps, baseLr, endLr} step` ramps linearly from `baseLr` to `endLr`.\n\n**Raises** `NnError` with `InvalidArgument` on invalid step count or non-finite rates.\n\n",
+     "page": "sig/NN_SCHED.md#val-linearwarmup"
+    },
+    {
+     "kind": "val",
+     "name": "stepLr",
+     "spec": "val stepLr : {stepSize : int, gamma : real, baseLr : real} -> int -> real",
+     "doc": "`stepLr {stepSize, gamma, baseLr} step` decays `baseLr` by `gamma` every `stepSize` steps.\n\n**Raises** `NnError` with `InvalidArgument` if `stepSize <= 0` or parameters are non-finite.\n\n",
+     "page": "sig/NN_SCHED.md#val-steplr"
+    },
+    {
+     "kind": "val",
+     "name": "multiStepLr",
+     "spec": "val multiStepLr : {milestones : int list, gamma : real, baseLr : real} -> int -> real",
+     "doc": "`multiStepLr {milestones, gamma, baseLr} step` decays by `gamma` at each milestone passed.\n\n**Raises** `NnError` with `InvalidArgument` if parameters are non-finite.\n\n",
+     "page": "sig/NN_SCHED.md#val-multisteplr"
+    },
+    {
+     "kind": "val",
+     "name": "exponentialLr",
+     "spec": "val exponentialLr : {gamma : real, baseLr : real} -> int -> real",
+     "doc": "`exponentialLr {gamma, baseLr} step` evaluates `baseLr * gamma^step`.\n\n**Raises** `NnError` with `InvalidArgument` if parameters are non-finite or `gamma < 0`.\n\n",
+     "page": "sig/NN_SCHED.md#val-exponentiallr"
+    },
+    {
+     "kind": "val",
+     "name": "cosineAnnealing",
+     "spec": "val cosineAnnealing : {tMax : int, baseLr : real, etaMin : real} -> int -> real",
+     "doc": "`cosineAnnealing {tMax, baseLr, etaMin} step` decays smoothly with cosine annealing.\n\n**Raises** `NnError` with `InvalidArgument` if `tMax <= 0` or rates are non-finite.\n\n",
+     "page": "sig/NN_SCHED.md#val-cosineannealing"
+    },
+    {
+     "kind": "val",
+     "name": "cosineWarmup",
+     "spec": "val cosineWarmup :\n  {warmupSteps : int, totalSteps : int, baseLr : real, minLr : real} -> int -> real",
+     "doc": "`cosineWarmup cfg step` linearly warms up then cosine-decays to `minLr`.\n\n**Raises** `NnError` with `InvalidArgument` on invalid step counts or non-finite rates.\n\n",
+     "page": "sig/NN_SCHED.md#val-cosinewarmup"
+    },
+    {
+     "kind": "val",
+     "name": "oneCycle",
+     "spec": "val oneCycle :\n  {maxLr : real, totalSteps : int, pctStart : real,\n   divFactor : real, finalDivFactor : real}\n  -> int -> real",
+     "doc": "`oneCycle cfg step` implements Smith's 1-cycle learning-rate policy.\n\n**Raises** `NnError` with `InvalidArgument` on invalid counts, factors, or `pctStart`.\n\n",
+     "page": "sig/NN_SCHED.md#val-onecycle"
+    },
+    {
+     "kind": "val",
+     "name": "plateauInit",
+     "spec": "val plateauInit : {\n  mode : plateau_mode,\n  factor : real,\n  patience : int,\n  threshold : real,\n  minLr : real,\n  initLr : real\n} -> plateau_state",
+     "doc": "`plateauInit cfg` initializes a `ReduceLROnPlateau` tracker.\n\n**Raises** `NnError` with `InvalidArgument` on invalid factor, patience, or rates.\n\n",
+     "page": "sig/NN_SCHED.md#val-plateauinit"
+    },
+    {
+     "kind": "val",
+     "name": "plateauStep",
+     "spec": "val plateauStep : real -> plateau_state -> plateau_state",
+     "doc": "`plateauStep metric st` updates `st` with the observed validation `metric`.\n\n",
+     "page": "sig/NN_SCHED.md#val-plateaustep"
+    },
+    {
+     "kind": "val",
+     "name": "plateauLr",
+     "spec": "val plateauLr : plateau_state -> real",
+     "doc": "`plateauLr st` returns the current learning rate of `st`.\n\n",
+     "page": "sig/NN_SCHED.md#val-plateaulr"
+    }
+   ]
+  },
+  "NN_TRAIN": {
+   "doc": "High-level pure-functional training steps, AMP mixed-precision step driver,\nevaluation loops, and epoch trainer with early stopping, EMA, and checkpoints.\n\nExternal equivalents: PyTorch Lightning Trainer, Flax TrainState,\nHuggingFace Trainer.\n\n",
+   "page": "sig/NN_TRAIN.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "epoch_metrics",
+     "spec": "type epoch_metrics = {\n  epoch : int,\n  trainLoss : real,\n  valLoss : real option,\n  steps : int\n}",
+     "doc": "Per-epoch summary metrics emitted by `fit`.\n\n",
+     "page": "sig/NN_TRAIN.md#type-epoch_metrics"
+    },
+    {
+     "kind": "type",
+     "name": "fit_config",
+     "spec": "type ('a, 'batch) fit_config = {\n  epochs : int,\n  optimizer : 'a NnOptim.gradient_transform,\n  lossFn : 'a ParamTree.var_tree * NnContext.t * 'batch -> 'a Autograd.var * NnContext.t,\n  valLossFn : ('a ParamTree.t * NnContext.t * 'batch -> real * NnContext.t) option,\n  emaDecay : real option,\n  patience : int option,\n  checkpointDir : string option,\n  onEpochEnd : (epoch_metrics -> 'a ParamTree.t -> unit) option\n}",
+     "doc": "Configuration record for `fit`.\n\n",
+     "page": "sig/NN_TRAIN.md#type-fit_config"
+    },
+    {
+     "kind": "val",
+     "name": "trainStep",
+     "spec": "val trainStep :\n  'a NnOptim.gradient_transform\n  -> ('a ParamTree.var_tree -> 'a Autograd.var)\n  -> 'a ParamTree.t * 'a NnOptim.transform_state\n  -> 'a Tensor.t * 'a ParamTree.t * 'a NnOptim.transform_state",
+     "doc": "`trainStep optim lossFn (params, optState)` computes one value-and-grad optimizer step.\n\n",
+     "page": "sig/NN_TRAIN.md#val-trainstep"
+    },
+    {
+     "kind": "val",
+     "name": "trainStepAmp",
+     "spec": "val trainStepAmp :\n  {optimizer : 'm NnOptim.gradient_transform,\n   computeDtype : 'c TensorDtype.dtype}\n  -> ('c ParamTree.var_tree -> 'c Autograd.var)\n  -> 'm ParamTree.t * 'm NnOptim.transform_state * NnContext.t\n  -> {loss : real,\n      skipped : bool,\n      masterParams : 'm ParamTree.t,\n      optState : 'm NnOptim.transform_state,\n      ctx : NnContext.t}",
+     "doc": "`trainStepAmp cfg lossFn (masterParams, optState, ctx)` runs one AMP mixed-precision step.\n\nCasts master parameters to `computeDtype`, scales the loss, unscales master\ngradients, skips the update on `Inf`/`NaN`, and updates `GradScaler`.\n\n",
+     "page": "sig/NN_TRAIN.md#val-trainstepamp"
+    },
+    {
+     "kind": "val",
+     "name": "evalLoop",
+     "spec": "val evalLoop :\n  ('a ParamTree.t * NnContext.t * 'batch -> real * NnContext.t)\n  -> 'a ParamTree.t -> NnContext.t -> Random.gen -> ('item, 'batch) NnData.DataLoader.t\n  -> real * NnContext.t * Random.gen",
+     "doc": "`evalLoop evalFn params ctx rng loader` computes mean loss over `loader` in `Eval` mode.\n\n",
+     "page": "sig/NN_TRAIN.md#val-evalloop"
+    },
+    {
+     "kind": "val",
+     "name": "fit",
+     "spec": "val fit :\n  ('a, 'batch) fit_config\n  -> {params : 'a ParamTree.t,\n      ctx : NnContext.t,\n      trainLoader : ('item, 'batch) NnData.DataLoader.t,\n      valLoader : ('item, 'batch) NnData.DataLoader.t option}\n  -> {params : 'a ParamTree.t,\n      optState : 'a NnOptim.transform_state,\n      ema : 'a NnOptim.ema_state option,\n      ctx : NnContext.t,\n      history : epoch_metrics list}",
+     "doc": "`fit cfg {params, ctx, trainLoader, valLoader}` trains across epochs with optional EMA and checkpoints.\n\n**Raises** `NnError` with `InvalidArgument` on invalid epoch counts or config.\n\n",
+     "page": "sig/NN_TRAIN.md#val-fit"
+    }
+   ]
+  },
+  "NN_TRANSFORMER": {
+   "doc": "Transformer encoder/decoder layers and multi-layer stacks with Pre/Post-Norm,\nLayerNorm/RMSNorm, GQA/MQA, RoPE/ALiBi, SwiGLU/GeGLU FFN, and KV-cache.\n\nExternal equivalents: PyTorch torch.nn.TransformerEncoderLayer /\nTransformerDecoderLayer, HuggingFace Llama/Qwen/GPT decoder stacks.\n\n",
+   "page": "sig/NN_TRANSFORMER.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "norm_kind",
+     "spec": "datatype norm_kind =\n    NormLayer\n  | NormRms",
+     "doc": "Normalization kind used at attention and FFN residual boundaries.\n\n",
+     "page": "sig/NN_TRANSFORMER.md#type-norm_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "ffn_activation",
+     "spec": "datatype ffn_activation =\n    FfnRelu\n  | FfnGelu\n  | FfnSilu\n  | FfnSwiglu\n  | FfnGeglu",
+     "doc": "Feedforward hidden activation or gated linear unit variant.\n\n",
+     "page": "sig/NN_TRANSFORMER.md#type-ffn_activation"
+    },
+    {
+     "kind": "type",
+     "name": "layer_config",
+     "spec": "type layer_config = {\n  dModel : int,\n  nHead : int,\n  nKvHead : int,\n  dimFeedforward : int,\n  dropout : real,\n  normKind : norm_kind,\n  activation : ffn_activation,\n  preNorm : bool,\n  bias : bool,\n  eps : real,\n  causal : bool,\n  slidingWindow : int option,\n  rope : NnAttention.rope_cache option,\n  useAlibi : bool\n}",
+     "doc": "Configuration record for a single Transformer encoder or decoder block.\n\n",
+     "page": "sig/NN_TRANSFORMER.md#type-layer_config"
+    },
+    {
+     "kind": "val",
+     "name": "transformerEncoderLayer",
+     "spec": "val transformerEncoderLayer :\n  layer_config\n  -> {init : 'a TensorDtype.dtype -> Random.gen -> 'a ParamTree.t * Random.gen,\n      apply : 'a ParamTree.var_tree\n              * ('a Tensor.t * 'a Tensor.t) option\n              * NnContext.t\n              * {src : 'a Autograd.var, mask : 'a Tensor.t option, posOffset : int}\n              -> 'a Autograd.var * ('a Tensor.t * 'a Tensor.t) option * NnContext.t}",
+     "doc": "`transformerEncoderLayer cfg` builds a Transformer encoder layer with self-attention and FFN.\n\n**Raises** `NnError` with `InvalidArgument` on invalid dimensions or hyperparameters.\n\n",
+     "page": "sig/NN_TRANSFORMER.md#val-transformerencoderlayer"
+    },
+    {
+     "kind": "val",
+     "name": "transformerEncoderLayerModule",
+     "spec": "val transformerEncoderLayerModule :\n  layer_config -> ('a, ('a Tensor.t * 'a Tensor.t) option) NnLayer.module",
+     "doc": "`transformerEncoderLayerModule cfg` wraps `transformerEncoderLayer cfg` as an `NnLayer.module`.\n\n",
+     "page": "sig/NN_TRANSFORMER.md#val-transformerencoderlayermodule"
+    },
+    {
+     "kind": "val",
+     "name": "transformerDecoderLayer",
+     "spec": "val transformerDecoderLayer :\n  layer_config\n  -> {init : 'a TensorDtype.dtype -> Random.gen -> 'a ParamTree.t * Random.gen,\n      apply : 'a ParamTree.var_tree\n              * ('a Tensor.t * 'a Tensor.t) option\n              * NnContext.t\n              * {tgt : 'a Autograd.var,\n                 memory : 'a Autograd.var,\n                 tgtMask : 'a Tensor.t option,\n                 memoryMask : 'a Tensor.t option,\n                 posOffset : int}\n              -> 'a Autograd.var * ('a Tensor.t * 'a Tensor.t) option * NnContext.t}",
+     "doc": "`transformerDecoderLayer cfg` builds a decoder layer with self-attention, cross-attention, and FFN.\n\n**Raises** `NnError` with `InvalidArgument` on invalid dimensions or hyperparameters.\n\n",
+     "page": "sig/NN_TRANSFORMER.md#val-transformerdecoderlayer"
+    },
+    {
+     "kind": "val",
+     "name": "transformerEncoder",
+     "spec": "val transformerEncoder :\n  {numLayers : int, finalNorm : bool, layer : layer_config}\n  -> {init : 'a TensorDtype.dtype -> Random.gen -> 'a ParamTree.t * Random.gen,\n      apply : 'a ParamTree.var_tree\n              * ('a Tensor.t * 'a Tensor.t) option list option\n              * NnContext.t\n              * {src : 'a Autograd.var, mask : 'a Tensor.t option, posOffset : int}\n              -> 'a Autograd.var * ('a Tensor.t * 'a Tensor.t) option list * NnContext.t}",
+     "doc": "`transformerEncoder cfg` stacks `numLayers` encoder layers with optional final norm.\n\n**Raises** `NnError` with `InvalidArgument` if `numLayers <= 0` or layer config is invalid.\n\n",
+     "page": "sig/NN_TRANSFORMER.md#val-transformerencoder"
+    },
+    {
+     "kind": "val",
+     "name": "transformerDecoder",
+     "spec": "val transformerDecoder :\n  {numLayers : int, finalNorm : bool, layer : layer_config}\n  -> {init : 'a TensorDtype.dtype -> Random.gen -> 'a ParamTree.t * Random.gen,\n      apply : 'a ParamTree.var_tree\n              * ('a Tensor.t * 'a Tensor.t) option list option\n              * NnContext.t\n              * {tgt : 'a Autograd.var,\n                 memory : 'a Autograd.var,\n                 tgtMask : 'a Tensor.t option,\n                 memoryMask : 'a Tensor.t option,\n                 posOffset : int}\n              -> 'a Autograd.var * ('a Tensor.t * 'a Tensor.t) option list * NnContext.t}",
+     "doc": "`transformerDecoder cfg` stacks `numLayers` decoder layers with optional final norm.\n\n**Raises** `NnError` with `InvalidArgument` if `numLayers <= 0` or layer config is invalid.\n\n",
+     "page": "sig/NN_TRANSFORMER.md#val-transformerdecoder"
+    }
+   ]
+  },
+  "PARAM_TREE": {
+   "doc": "Immutable hierarchical parameter trees (`'a t`) and traced variable trees\n(`'a var_tree`) with dot-separated PyTorch/Safetensors keys, `Autograd`\ndifferentiation, and `.npy` directory checkpointing.\n\nExternal equivalents: JAX PyTree, Equinox Module trees, PyTorch `state_dict`.\n\n",
+   "page": "sig/PARAM_TREE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "Immutable ordered map from dot-separated parameter paths to `'a Tensor.t` leaves.\n\n",
+     "page": "sig/PARAM_TREE.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "var_tree",
+     "spec": "type 'a var_tree",
+     "doc": "Immutable ordered map from dot-separated parameter paths to `'a Autograd.var` leaves.\n\n",
+     "page": "sig/PARAM_TREE.md#type-var_tree"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : 'a t",
+     "doc": "Empty parameter tree.\n\n",
+     "page": "sig/PARAM_TREE.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : 'a t -> bool",
+     "doc": "`isEmpty tree` returns `true` iff `tree` contains no parameters.\n\n",
+     "page": "sig/PARAM_TREE.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "singleton",
+     "spec": "val singleton : string * 'a Tensor.t -> 'a t",
+     "doc": "`singleton (key, tensor)` builds a single-entry parameter tree.\n\n**Raises** `NnError` with `InvalidArgument` if `key` is invalid.\n\n",
+     "page": "sig/PARAM_TREE.md#val-singleton"
+    },
+    {
+     "kind": "val",
+     "name": "fromList",
+     "spec": "val fromList : (string * 'a Tensor.t) list -> 'a t",
+     "doc": "`fromList kvs` constructs a parameter tree from `(key, tensor)` pairs.\n\n**Raises** `NnError` with `InvalidArgument` if any key is invalid.\n\n",
+     "page": "sig/PARAM_TREE.md#val-fromlist"
+    },
+    {
+     "kind": "val",
+     "name": "toList",
+     "spec": "val toList : 'a t -> (string * 'a Tensor.t) list",
+     "doc": "`toList tree` returns `(key, tensor)` pairs in ascending lexicographic key order.\n\n",
+     "page": "sig/PARAM_TREE.md#val-tolist"
+    },
+    {
+     "kind": "val",
+     "name": "keys",
+     "spec": "val keys : 'a t -> string list",
+     "doc": "`keys tree` returns all parameter keys in ascending lexicographic order.\n\n",
+     "page": "sig/PARAM_TREE.md#val-keys"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : 'a t -> int",
+     "doc": "`size tree` returns the number of parameter leaves in `tree`.\n\n",
+     "page": "sig/PARAM_TREE.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "mem",
+     "spec": "val mem : 'a t * string -> bool",
+     "doc": "`mem (tree, key)` returns `true` iff `key` is present in `tree`.\n\n",
+     "page": "sig/PARAM_TREE.md#val-mem"
+    },
+    {
+     "kind": "val",
+     "name": "find",
+     "spec": "val find : 'a t * string -> 'a Tensor.t option",
+     "doc": "`find (tree, key)` returns `SOME tensor` if `key` is present, else `NONE`.\n\n",
+     "page": "sig/PARAM_TREE.md#val-find"
+    },
+    {
+     "kind": "val",
+     "name": "lookup",
+     "spec": "val lookup : 'a t * string -> 'a Tensor.t",
+     "doc": "`lookup (tree, key)` returns the tensor bound to `key`.\n\n**Raises** `NnError` with `MissingParameter` if `key` is absent.\n\n",
+     "page": "sig/PARAM_TREE.md#val-lookup"
+    },
+    {
+     "kind": "val",
+     "name": "insert",
+     "spec": "val insert : 'a t * string * 'a Tensor.t -> 'a t",
+     "doc": "`insert (tree, key, tensor)` binds `key` to `tensor`, replacing any prior entry.\n\n**Raises** `NnError` with `InvalidArgument` if `key` is invalid.\n\n",
+     "page": "sig/PARAM_TREE.md#val-insert"
+    },
+    {
+     "kind": "val",
+     "name": "remove",
+     "spec": "val remove : 'a t * string -> 'a t",
+     "doc": "`remove (tree, key)` returns `tree` with `key` removed (unchanged if absent).\n\n",
+     "page": "sig/PARAM_TREE.md#val-remove"
+    },
+    {
+     "kind": "val",
+     "name": "prefix",
+     "spec": "val prefix : string -> 'a t -> 'a t",
+     "doc": "`prefix p tree` prepends `\"p.\"` to every key in `tree` (no-op when `p = \"\"`).\n\n**Raises** `NnError` with `InvalidArgument` if `p` is non-empty and invalid.\n\n",
+     "page": "sig/PARAM_TREE.md#val-prefix"
+    },
+    {
+     "kind": "val",
+     "name": "subTree",
+     "spec": "val subTree : string -> 'a t -> 'a t",
+     "doc": "`subTree p tree` extracts keys under `\"p.\"` with the prefix stripped (whole tree if `p = \"\"`).\n\n**Raises** `NnError` with `InvalidArgument` if `p` is non-empty and invalid.\n\n",
+     "page": "sig/PARAM_TREE.md#val-subtree"
+    },
+    {
+     "kind": "val",
+     "name": "merge",
+     "spec": "val merge : 'a t * 'a t -> 'a t",
+     "doc": "`merge (a, b)` combines two parameter trees with disjoint keys.\n\n**Raises** `NnError` with `InvalidArgument` if `a` and `b` share any key.\n\n",
+     "page": "sig/PARAM_TREE.md#val-merge"
+    },
+    {
+     "kind": "val",
+     "name": "mergeWith",
+     "spec": "val mergeWith : ('a Tensor.t * 'a Tensor.t -> 'a Tensor.t) -> 'a t * 'a t -> 'a t",
+     "doc": "`mergeWith f (a, b)` combines `a` and `b`, resolving colliding keys via `f (va, vb)`.\n\n",
+     "page": "sig/PARAM_TREE.md#val-mergewith"
+    },
+    {
+     "kind": "val",
+     "name": "map",
+     "spec": "val map : ('a Tensor.t -> 'b Tensor.t) -> 'a t -> 'b t",
+     "doc": "`map f tree` applies `f` to every tensor leaf in ascending key order.\n\n",
+     "page": "sig/PARAM_TREE.md#val-map"
+    },
+    {
+     "kind": "val",
+     "name": "mapi",
+     "spec": "val mapi : (string * 'a Tensor.t -> 'b Tensor.t) -> 'a t -> 'b t",
+     "doc": "`mapi f tree` applies `f (key, tensor)` to every leaf in ascending key order.\n\n",
+     "page": "sig/PARAM_TREE.md#val-mapi"
+    },
+    {
+     "kind": "val",
+     "name": "map2",
+     "spec": "val map2 : ('a Tensor.t * 'b Tensor.t -> 'c Tensor.t) -> 'a t * 'b t -> 'c t",
+     "doc": "`map2 f (a, b)` combines matching leaves of `a` and `b` using `f`.\n\n**Raises** `NnError` with `MissingParameter` if `a` and `b` have different key sets.\n\n",
+     "page": "sig/PARAM_TREE.md#val-map2"
+    },
+    {
+     "kind": "val",
+     "name": "fold",
+     "spec": "val fold : (string * 'a Tensor.t * 'b -> 'b) -> 'b -> 'a t -> 'b",
+     "doc": "`fold f init tree` folds `f (key, tensor, acc)` in ascending key order.\n\n",
+     "page": "sig/PARAM_TREE.md#val-fold"
+    },
+    {
+     "kind": "val",
+     "name": "filter",
+     "spec": "val filter : (string * 'a Tensor.t -> bool) -> 'a t -> 'a t",
+     "doc": "`filter p tree` retains entries for which `p (key, tensor)` is `true`.\n\n",
+     "page": "sig/PARAM_TREE.md#val-filter"
+    },
+    {
+     "kind": "val",
+     "name": "numParams",
+     "spec": "val numParams : 'a t -> IntInf.int",
+     "doc": "`numParams tree` returns the total scalar element count across all leaves.\n\n",
+     "page": "sig/PARAM_TREE.md#val-numparams"
+    },
+    {
+     "kind": "val",
+     "name": "totalBytes",
+     "spec": "val totalBytes : 'a t -> IntInf.int",
+     "doc": "`totalBytes tree` returns the total unboxed storage byte size across all leaves.\n\n",
+     "page": "sig/PARAM_TREE.md#val-totalbytes"
+    },
+    {
+     "kind": "val",
+     "name": "globalNorm",
+     "spec": "val globalNorm : 'a t -> real",
+     "doc": "`globalNorm tree` computes the overflow-safe Euclidean 2-norm across all leaves.\n\n",
+     "page": "sig/PARAM_TREE.md#val-globalnorm"
+    },
+    {
+     "kind": "val",
+     "name": "cast",
+     "spec": "val cast : 'b TensorDtype.dtype -> 'a t -> 'b t",
+     "doc": "`cast dt tree` casts every tensor leaf in `tree` to target dtype `dt`.\n\n",
+     "page": "sig/PARAM_TREE.md#val-cast"
+    },
+    {
+     "kind": "val",
+     "name": "toDynList",
+     "spec": "val toDynList : 'a t -> (string * DynTensor.t) list",
+     "doc": "`toDynList tree` packs all leaves into `(key, DynTensor.t)` pairs in key order.\n\n",
+     "page": "sig/PARAM_TREE.md#val-todynlist"
+    },
+    {
+     "kind": "val",
+     "name": "fromDynList",
+     "spec": "val fromDynList : 'a TensorDtype.dtype -> (string * DynTensor.t) list -> 'a t",
+     "doc": "`fromDynList dt kvs` unpacks dynamic tensors matching witness `dt` into a `ParamTree`.\n\n**Raises** `NnError` with `DtypeMismatch` or `InvalidArgument` on mismatch or bad keys.\n\n",
+     "page": "sig/PARAM_TREE.md#val-fromdynlist"
+    },
+    {
+     "kind": "val",
+     "name": "toVarTree",
+     "spec": "val toVarTree : Autograd.tape -> 'a t -> 'a var_tree",
+     "doc": "`toVarTree tape tree` registers every leaf of `tree` as a tracked `Autograd.var` on `tape`.\n\n**Raises** `AutogradError` if `tape` is closed or any leaf dtype is non-float.\n\n",
+     "page": "sig/PARAM_TREE.md#val-tovartree"
+    },
+    {
+     "kind": "val",
+     "name": "constVarTree",
+     "spec": "val constVarTree : 'a t -> 'a var_tree",
+     "doc": "`constVarTree tree` wraps every leaf of `tree` as an untracked `Autograd.const`.\n\n",
+     "page": "sig/PARAM_TREE.md#val-constvartree"
+    },
+    {
+     "kind": "val",
+     "name": "fromVarTree",
+     "spec": "val fromVarTree : 'a var_tree -> 'a t",
+     "doc": "`fromVarTree vt` extracts the primal `'a Tensor.t` from every variable in `vt`.\n\n",
+     "page": "sig/PARAM_TREE.md#val-fromvartree"
+    },
+    {
+     "kind": "val",
+     "name": "varKeys",
+     "spec": "val varKeys : 'a var_tree -> string list",
+     "doc": "`varKeys vt` returns all keys in `vt` in ascending lexicographic order.\n\n",
+     "page": "sig/PARAM_TREE.md#val-varkeys"
+    },
+    {
+     "kind": "val",
+     "name": "findVar",
+     "spec": "val findVar : 'a var_tree * string -> 'a Autograd.var option",
+     "doc": "`findVar (vt, key)` returns `SOME var` if `key` is in `vt`, else `NONE`.\n\n",
+     "page": "sig/PARAM_TREE.md#val-findvar"
+    },
+    {
+     "kind": "val",
+     "name": "lookupVar",
+     "spec": "val lookupVar : 'a var_tree * string -> 'a Autograd.var",
+     "doc": "`lookupVar (vt, key)` returns the `Autograd.var` bound to `key` in `vt`.\n\n**Raises** `NnError` with `MissingParameter` if `key` is absent.\n\n",
+     "page": "sig/PARAM_TREE.md#val-lookupvar"
+    },
+    {
+     "kind": "val",
+     "name": "prefixVar",
+     "spec": "val prefixVar : string -> 'a var_tree -> 'a var_tree",
+     "doc": "`prefixVar p vt` prepends `\"p.\"` to every key in `vt` (no-op when `p = \"\"`).\n\n**Raises** `NnError` with `InvalidArgument` if `p` is non-empty and invalid.\n\n",
+     "page": "sig/PARAM_TREE.md#val-prefixvar"
+    },
+    {
+     "kind": "val",
+     "name": "subVarTree",
+     "spec": "val subVarTree : string -> 'a var_tree -> 'a var_tree",
+     "doc": "`subVarTree p vt` extracts variable leaves under `\"p.\"` with the prefix stripped.\n\n**Raises** `NnError` with `InvalidArgument` if `p` is non-empty and invalid.\n\n",
+     "page": "sig/PARAM_TREE.md#val-subvartree"
+    },
+    {
+     "kind": "val",
+     "name": "mergeVar",
+     "spec": "val mergeVar : 'a var_tree * 'a var_tree -> 'a var_tree",
+     "doc": "`mergeVar (a, b)` combines two disjoint `var_tree` maps.\n\n**Raises** `NnError` with `InvalidArgument` if `a` and `b` share any key.\n\n",
+     "page": "sig/PARAM_TREE.md#val-mergevar"
+    },
+    {
+     "kind": "val",
+     "name": "mapVar",
+     "spec": "val mapVar : ('a Autograd.var -> 'b Autograd.var) -> 'a var_tree -> 'b var_tree",
+     "doc": "`mapVar f vt` applies `f` to every variable leaf in `vt`.\n\n",
+     "page": "sig/PARAM_TREE.md#val-mapvar"
+    },
+    {
+     "kind": "val",
+     "name": "valueAndGradTree",
+     "spec": "val valueAndGradTree : ('a var_tree -> 'a Autograd.var) -> 'a t -> 'a Tensor.t * 'a t",
+     "doc": "`valueAndGradTree f params` computes `(loss, gradTree)` by differentiating `f` over `params`.\n\n**Raises** `AutogradError` if `f` does not produce a scalar float loss or `params` is non-float.\n\n",
+     "page": "sig/PARAM_TREE.md#val-valueandgradtree"
+    },
+    {
+     "kind": "val",
+     "name": "gradTree",
+     "spec": "val gradTree : ('a var_tree -> 'a Autograd.var) -> 'a t -> 'a t",
+     "doc": "`gradTree f params` computes the gradient `ParamTree` of scalar-valued `f` at `params`.\n\n**Raises** `AutogradError` if `f` does not produce a scalar float loss or `params` is non-float.\n\n",
+     "page": "sig/PARAM_TREE.md#val-gradtree"
+    },
+    {
+     "kind": "val",
+     "name": "saveNpyDir",
+     "spec": "val saveNpyDir : string -> 'a t -> unit",
+     "doc": "`saveNpyDir dir tree` saves `tree` as `.npy` files plus \"manifest.tsv\" inside `dir`.\n\n**Raises** `NnError` with `IoError` or `UnsupportedOp` if writing fails or a dtype is boxed.\n\n",
+     "page": "sig/PARAM_TREE.md#val-savenpydir"
+    },
+    {
+     "kind": "val",
+     "name": "loadNpyDir",
+     "spec": "val loadNpyDir : 'a TensorDtype.dtype -> string -> 'a t",
+     "doc": "`loadNpyDir dt dir` loads a `.npy` checkpoint directory matching witness `dt`.\n\n**Raises** `NnError` with `IoError`, `FormatError`, `DtypeMismatch`, or `LimitExceeded`.\n\n",
+     "page": "sig/PARAM_TREE.md#val-loadnpydir"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "NnActivation": "NN_ACTIVATION",
+  "NnAttention": "NN_ATTENTION",
+  "NnBackend": "NN_BACKEND",
+  "NnContext": "NN_CONTEXT",
+  "NnConv": "NN_CONV",
+  "NnData": "NN_DATA",
+  "NnError": "NN_ERROR",
+  "NnInit": "NN_INIT",
+  "NnLayer": "NN_LAYER",
+  "NnLimits": "NN_LIMITS",
+  "NnLora": "NN_LORA",
+  "NnLoss": "NN_LOSS",
+  "NnNorm": "NN_NORM",
+  "NnOptim": "NN_OPTIM",
+  "NnQuant": "NN_QUANT",
+  "NnRepl": "NN_REPL",
+  "NnRnn": "NN_RNN",
+  "NnSched": "NN_SCHED",
+  "NnTrain": "NN_TRAIN",
+  "NnTransformer": "NN_TRANSFORMER",
+  "ParamTree": "PARAM_TREE"
+ }
+}

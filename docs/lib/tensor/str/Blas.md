@@ -16,9 +16,10 @@
 structure Blas :> BLAS
 ```
 
-Pure-SML BLAS Levels 1-3 across `F64`, `F32`, `C128`, `C64` (plus generic
-ring BLAS for [`IntInf`](../../basis/str/IntInf.md)/[`Rational`](../../rational/str/Rational.md)/boxed rings), cache-blocked GEMM/TRSM
-micro-kernels, batched 3D+ [`matmul`](../sig/BLAS.md#val-matmul)/[`bmm`](../sig/BLAS.md#val-bmm), and pluggable `BLAS_BACKEND` hooks.
+Pure-SML BLAS Levels 1-3 across `F64`, `F32`, `F16`, `BF16`, `C128`, `C64`
+(plus generic ring BLAS for [`IntInf`](../../basis/str/IntInf.md)/[`Rational`](../../rational/str/Rational.md)/boxed rings), cache-blocked
+GEMM/TRSM micro-kernels, batched 3D+ [`matmul`](../sig/BLAS.md#val-matmul)/[`bmm`](../sig/BLAS.md#val-bmm), and pluggable
+`BLAS_BACKEND` hooks.
 
 ## Members
 

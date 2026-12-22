@@ -216,6 +216,7 @@ Index: [aa-am](index/aa-am.md) [an-az](index/an-az.md) [b](index/b.md) [ca-cl](i
 | [PARI/GP Plotting Compatibility Bridge](compat/pari-plot/README.md) `compat/pari/plot` | Shallow PARI/GP 2.19.1 `graphic` compatibility facade (`PariPlot`) over Rune's `lib/plot`, `lib/draw`, `lib/svg/draw`, `lib/png`, and `lib/pdf/draw`. |
 | [N-dimensional tensors, BLAS/LAPACK, einsum, and exact linear algebra](tensor/README.md) `tensor` | Pure Standard ML N-dimensional strided unboxed and exact/boxed tensors, NumPy-compatible broadcasting and views, Einstein summation contraction with path optimization, pure-SML BLAS Levels 1-3 and LAPACK with pluggable backend hooks, exact field and `IntInf` Hermite/Smith normal forms, NumPy `.npy` codecs, and REPL pretty-printing. |
 | [Tensor I/O &amp; Bridges](tensor-io/README.md) `tensor/io` | Multi-array NumPy `.npz` archives (`TensorNpz`), HuggingFace `.safetensors` serialization (`TensorSafetensors`), and lossless cross-library bridges (`TensorBridge`) connecting `lib/tensor` to `lib/image`, `lib/audio`, `lib/relation` (`RelCol`), and `lib/realinf` (`RealBall`, `ComplexBall`, `BallLinAlg`). |
+| [Automatic Differentiation](autograd/README.md) `autograd` | Pure Standard ML forward-mode dual numbers, witness-typed dynamic reverse-mode tapes, higher-order differentiation, and differentiable linear algebra. |
 | [Dates, times, and calendars](calendar/README.md) `calendar` | Pure Standard ML civil dates, wall-clock times, UTC instants, IANA time zones, discrete and continuous date ranges, twelve calendar systems, business-day calendars, RFC 5545 recurrences, format codecs, and temporal aggregations. |
 | [Financial instruments, derivatives pricing, risk, and XVA](finance/README.md) `finance` | Pure native Standard ML quantitative finance, derivatives pricing, risk, and XVA library built over `lib/unicode`, `lib/random`, `lib/digest`, `lib/checksum`, `lib/collections`, `lib/math/float`, `lib/math/stats`, and `lib/calendar`, with zero graphics dependencies and zero C FFI. |
 
@@ -227,6 +228,14 @@ Index: [aa-am](index/aa-am.md) [an-az](index/an-az.md) [b](index/b.md) [ca-cl](i
 | [Binary decision diagrams](bdd/README.md) `bdd` | Reduced Ordered Binary Decision Diagrams (ROBDDs): canonical representation of boolean functions with hash-consed unique tables, ITE memoization, cardinality constraints, quantification, unit implication, exact model counting, weighted maximization, and Rudell dynamic variable sifting. |
 | [Finite-domain constraint solver](fd/README.md) `fd` | Finite-domain constraint satisfaction and optimization over arbitrary-precision integers (`IntInf.int`), with canonical interval-set domains, trail-reversible backtracking, global propagators, and branch-and-bound search. |
 | [Simplex linear solver](simplex/README.md) `simplex` | Incremental dual and primal Simplex linear constraint solver over ordered fields, with exact rational (`RationalSimplex`) and floating-point (`FloatSimplex`) instantiations. |
+
+## Machine learning and AI
+
+| Library |  |
+| --- | --- |
+| [Neural Networks](nn/README.md) `nn` | Pure Standard ML deep learning foundations: structured diagnostics, resource bounds, accelerator hooks, hierarchical parameter trees, initializers, and contexts. |
+| [ONNX Codec and Graph Optimizer](nn-onnx/README.md) `nn/onnx` | Pure Standard ML '97 ONNX protobuf wire codec, bomb-bounded model reader and writer, static shape inference, and algebraic graph optimization passes. |
+| [Quantized GGUF &amp; LLM Inference](nn-llm/README.md) `nn/llm` | Pure Standard ML GGUF v2/v3 codec and bit-exact GGML, K-Quant, IQ, and TQ quantization and fused matrix multiplication kernels. |
 
 ## Compiler and languages
 

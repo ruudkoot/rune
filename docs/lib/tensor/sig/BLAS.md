@@ -19,12 +19,11 @@ structure Blas :> BLAS
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`Blas`](../str/Blas.md) | Pure-SML BLAS Levels 1-3 across `F64`, `F32`, `C128`, `C64` (plus generic ring BLAS for `IntInf`/`Rational`/boxed rings), cache-blocked GEMM/TRSM micro-kernels, batched 3D+ [`matmul`](#val-matmul)/[`bmm`](#val-bmm), and pluggable `BLAS_BACKEND` hooks. | [lib/tensor/blas.sml](../../../../lib/tensor/blas.sml) |
+| [`Blas`](../str/Blas.md) | Pure-SML BLAS Levels 1-3 across `F64`, `F32`, `F16`, `BF16`, `C128`, `C64` (plus generic ring BLAS for `IntInf`/`Rational`/boxed rings), cache-blocked GEMM/TRSM micro-kernels, batched 3D+ [`matmul`](#val-matmul)/[`bmm`](#val-bmm), and pluggable `BLAS_BACKEND` hooks. | [lib/tensor/blas.sml](../../../../lib/tensor/blas.sml) |
 
-Pure-SML BLAS Levels 1-3 across `F64`, `F32`, `C128`, `C64` (plus generic
-ring BLAS for [`IntInf`](../../basis/str/IntInf.md)/[`Rational`](../../rational/str/Rational.md)/boxed rings), batched 3D+ [`matmul`](#val-matmul)/[`bmm`](#val-bmm),
-in-place `*Into` entry points, and pluggable `BLAS_BACKEND` hooks for future
-native FFI accelerators (OpenBLAS/BLIS/Accelerate/MKL).
+Pure-SML BLAS Levels 1-3 across `F64`, `F32`, `F16`, `BF16`, `C128`, `C64`, and generic rings.
+
+Provides batched 3D+ [`matmul`](#val-matmul)/[`bmm`](#val-bmm), in-place `*Into` entry points, `F16`/`BF16` mixed-precision `F64` accumulation with single-step RNE rounding, and pluggable `BLAS_BACKEND` hooks for future native FFI accelerators (OpenBLAS/BLIS/Accelerate/MKL).
 
 External equivalents: Netlib/OpenBLAS/BLIS CBLAS (`dgemm`, `sgemm`, `zgemm`,
 `cgemm`, `dtrsm`, `dsyrk`, ...), NumPy [`matmul`](#val-matmul)/[`dot`](#val-dot), Julia LinearAlgebra.BLAS.
@@ -389,7 +388,7 @@ val withBackend : backend -> (unit -> 'a) -> 'a
 val matmul : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t
 ```
 
-`matmul (a, b)` computes NumPy-style [`@`](../../basis/sig/LIST.md#val-op-at) matrix multiplication with batch broadcasting.
+`matmul (a, b)` computes NumPy-style [`@`](../../basis/sig/LIST.md#val-op-at) matrix multiplication with batch broadcasting (`F16`/`BF16` accumulated in `F64`).
 
 ### <a name="val-bmm"></a>`bmm`
 
@@ -397,7 +396,7 @@ val matmul : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t
 val bmm : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t
 ```
 
-`bmm (a, b)` multiplies strict 3-D batches `[B, M, K]` and `[B, K, N]` into `[B, M, N]`.
+`bmm (a, b)` multiplies strict 3-D batches `[B, M, K]` and `[B, K, N]` into `[B, M, N]` (`F16`/`BF16` accumulated in `F64`).
 
 ### <a name="val-mv"></a>`mv`
 
@@ -413,7 +412,7 @@ val mv : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t
 val dot : 'a Tensor.t * 'a Tensor.t -> 'a
 ```
 
-`dot (x, y)` computes the unconjugated 1-D inner product `sum_i x_i * y_i`.
+`dot (x, y)` computes the unconjugated 1-D inner product `sum_i x_i * y_i` (`F16`/`BF16` accumulated in `F64`).
 
 ### <a name="val-vdot"></a>`vdot`
 
@@ -696,7 +695,7 @@ val her2 : {uplo : uplo, alpha : 'a, x : 'a Tensor.t, y : 'a Tensor.t, a : 'a Te
 val gemm : {transA : trans, transB : trans, alpha : 'a, a : 'a Tensor.t, b : 'a Tensor.t, beta : 'a, c : 'a Tensor.t option} -> 'a Tensor.t
 ```
 
-`gemm {transA, transB, alpha, a, b, beta, c}` computes `alpha * op(A) * op(B) + beta * C`.
+`gemm {transA, transB, alpha, a, b, beta, c}` computes `alpha * op(A) * op(B) + beta * C` (`F16`/`BF16` accumulated in `F64`).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -714,7 +713,7 @@ val gemm : {transA : trans, transB : trans, alpha : 'a, a : 'a Tensor.t, b : 'a 
 val gemmInto : {transA : trans, transB : trans, alpha : 'a, a : 'a Tensor.t, b : 'a Tensor.t, beta : 'a, c : 'a Tensor.Mut.t} -> unit
 ```
 
-`gemmInto {transA, transB, alpha, a, b, beta, c}` computes `alpha * op(A) * op(B) + beta * C` into `c`.
+`gemmInto {transA, transB, alpha, a, b, beta, c}` writes `alpha * op(A) * op(B) + beta * C` into `c` (`F16`/`BF16` via `F64`).
 
 | Field | Type | Description |
 | --- | --- | --- |

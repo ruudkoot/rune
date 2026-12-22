@@ -31,6 +31,7 @@
 - `YamlStream` (str): [`yaml`](../yaml/str/YamlStream.md)
 - `Yank` (con): [LINE_EDIT](../terminal/sig/LINE_EDIT.md#con-yank) (`terminal`)
 - `YankPop` (con): [LINE_EDIT](../terminal/sig/LINE_EDIT.md#con-yankpop) (`terminal`)
+- `YaRN` (con): [NN_ATTENTION](../nn/sig/NN_ATTENTION.md#con-yarn) (`nn`)
 - `YCbCrBt2020Full` (con): [IMAGE](../image/sig/IMAGE.md#con-ycbcrbt2020full) (`image`)
 - `YCbCrBt601Full` (con): [IMAGE](../image/sig/IMAGE.md#con-ycbcrbt601full) (`image`)
 - `YCbCrBt601Limited` (con): [IMAGE](../image/sig/IMAGE.md#con-ycbcrbt601limited) (`image`)

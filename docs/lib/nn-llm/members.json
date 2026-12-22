@@ -1,0 +1,881 @@
+{
+ "signatures": {
+  "GGUF": {
+   "doc": "Pure Standard ML GGUF v2/v3 binary format codec with O(header) streaming\ninspection, pre-allocation bomb limits, endianness handling, and typed\nmetadata/tensor queries.\n\nExternal equivalents: llama.cpp / `gguf-py` (`GGUFReader`, `GGUFWriter`),\n`candle-core::quantized::gguf_file`.\n\n",
+   "page": "sig/GGUF.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "ggml_type",
+     "spec": "datatype ggml_type = datatype GgufQuant.ggml_type",
+     "doc": "GGML tensor storage and quantization format tag shared with `GgufQuant.ggml_type`.\n\n",
+     "page": "sig/GGUF.md#type-ggml_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "kv_type",
+     "spec": "datatype kv_type =\n    KvTypeUInt8\n  | KvTypeInt8\n  | KvTypeUInt16\n  | KvTypeInt16\n  | KvTypeUInt32\n  | KvTypeInt32\n  | KvTypeFloat32\n  | KvTypeBool\n  | KvTypeString\n  | KvTypeArray\n  | KvTypeUInt64\n  | KvTypeInt64\n  | KvTypeFloat64",
+     "doc": "GGUF metadata value type tag corresponding to enum IDs 0..12.\n\n",
+     "page": "sig/GGUF.md#type-kv_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "kv_value",
+     "spec": "datatype kv_value =\n    KvUInt8 of int\n  | KvInt8 of int\n  | KvUInt16 of int\n  | KvInt16 of int\n  | KvUInt32 of Word32.word\n  | KvInt32 of Int32.int\n  | KvFloat32 of Real32.real\n  | KvBool of bool\n  | KvString of string\n  | KvArray of {elemType : kv_type, items : kv_value list}\n  | KvUInt64 of IntInf.int\n  | KvInt64 of IntInf.int\n  | KvFloat64 of real",
+     "doc": "Typed GGUF metadata value covering all 13 GGUF scalar, string, and array kinds.\n\n",
+     "page": "sig/GGUF.md#type-kv_value"
+    },
+    {
+     "kind": "type",
+     "name": "tensor_info",
+     "spec": "type tensor_info = {\n  name : string,\n  dims : int list,\n  ggmlType : ggml_type,\n  offset : IntInf.int\n}",
+     "doc": "Descriptor for a single tensor in a GGUF file.\n\n",
+     "page": "sig/GGUF.md#type-tensor_info"
+    },
+    {
+     "kind": "type",
+     "name": "header",
+     "spec": "type header = {\n  version : int,\n  order : Binary.order,\n  alignment : int,\n  dataOffset : IntInf.int,\n  metadata : (string * kv_value) list,\n  tensors : tensor_info list\n}",
+     "doc": "Parsed GGUF v2/v3 file header, metadata KV pairs, and tensor table.\n\n",
+     "page": "sig/GGUF.md#type-header"
+    },
+    {
+     "kind": "type",
+     "name": "encode_opts",
+     "spec": "type encode_opts = {\n  version : int,\n  order : Binary.order,\n  alignment : int\n}",
+     "doc": "Serialization options for GGUF encoding and file writing.\n\n",
+     "page": "sig/GGUF.md#type-encode_opts"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEncodeOpts",
+     "spec": "val defaultEncodeOpts : encode_opts",
+     "doc": "Default GGUF encoding options (`{version = 3, order = Binary.LittleEndian, alignment = 32}`).\n\n",
+     "page": "sig/GGUF.md#val-defaultencodeopts"
+    },
+    {
+     "kind": "val",
+     "name": "kvTypeToId",
+     "spec": "val kvTypeToId : kv_type -> int",
+     "doc": "`kvTypeToId t` returns the canonical GGUF metadata type ID (`0..12`).\n\n",
+     "page": "sig/GGUF.md#val-kvtypetoid"
+    },
+    {
+     "kind": "val",
+     "name": "idToKvType",
+     "spec": "val idToKvType : int -> kv_type",
+     "doc": "`idToKvType id` decodes a GGUF metadata type ID (`0..12`) into `kv_type`.\n\n**Raises** `NnError` with `FormatError` if `id` is outside `0..12`.\n\n",
+     "page": "sig/GGUF.md#val-idtokvtype"
+    },
+    {
+     "kind": "val",
+     "name": "kvTypeName",
+     "spec": "val kvTypeName : kv_type -> string",
+     "doc": "`kvTypeName t` returns the canonical GGUF type name of `t`.\n\n",
+     "page": "sig/GGUF.md#val-kvtypename"
+    },
+    {
+     "kind": "val",
+     "name": "kvValueType",
+     "spec": "val kvValueType : kv_value -> kv_type",
+     "doc": "`kvValueType v` returns the `kv_type` tag of metadata value `v`.\n\n",
+     "page": "sig/GGUF.md#val-kvvaluetype"
+    },
+    {
+     "kind": "val",
+     "name": "inspectSource",
+     "spec": "val inspectSource : NnLimits.limits -> ByteSource.source -> header",
+     "doc": "`inspectSource lim src` streams and validates only the GGUF header, metadata, and tensor table from `src`.\n\nRuns in O(header) memory without reading tensor payloads and enforces `lim`\nbefore allocating string, array, entry, or dimension buffers.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, `UnsupportedOp`, or `IoError`.\n\n",
+     "page": "sig/GGUF.md#val-inspectsource"
+    },
+    {
+     "kind": "val",
+     "name": "readHeaderFile",
+     "spec": "val readHeaderFile : NnLimits.limits -> string -> header",
+     "doc": "`readHeaderFile lim path` opens `path`, inspects its GGUF header under `lim`, and closes it.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, `UnsupportedOp`, or `IoError`.\n\n",
+     "page": "sig/GGUF.md#val-readheaderfile"
+    },
+    {
+     "kind": "val",
+     "name": "readTensorBytes",
+     "spec": "val readTensorBytes : NnLimits.limits -> ByteSource.source -> header -> string -> Word8Vector.vector",
+     "doc": "`readTensorBytes lim src hdr name` reads the raw payload bytes of tensor `name` from `src`.\n\nEnforces `lim` (`maxTensorBytes`) and header offset bounds before reading.\n\n**Raises** `NnError` with `MissingParameter`, `LimitExceeded`, `FormatError`, or `IoError`.\n\n",
+     "page": "sig/GGUF.md#val-readtensorbytes"
+    },
+    {
+     "kind": "val",
+     "name": "readTensorBytesFile",
+     "spec": "val readTensorBytesFile : NnLimits.limits -> string -> header -> string -> Word8Vector.vector",
+     "doc": "`readTensorBytesFile lim path hdr name` reads raw bytes of tensor `name` from file `path`.\n\n**Raises** `NnError` with `MissingParameter`, `LimitExceeded`, `FormatError`, or `IoError`.\n\n",
+     "page": "sig/GGUF.md#val-readtensorbytesfile"
+    },
+    {
+     "kind": "val",
+     "name": "decodeTensorQuant",
+     "spec": "val decodeTensorQuant : NnLimits.limits -> ByteSource.source -> header -> string -> GgufQuant.qtensor",
+     "doc": "`decodeTensorQuant lim src hdr name` loads tensor `name` as a `GgufQuant.qtensor` (swapping BE payloads to LE).\n\n**Raises** `NnError` with `MissingParameter`, `LimitExceeded`, `FormatError`, or `IoError`.\n\n",
+     "page": "sig/GGUF.md#val-decodetensorquant"
+    },
+    {
+     "kind": "val",
+     "name": "decodeTensorF32",
+     "spec": "val decodeTensorF32 : NnLimits.limits -> ByteSource.source -> header -> string -> Tensor.f32",
+     "doc": "`decodeTensorF32 lim src hdr name` reads and dequantizes tensor `name` into `Tensor.f32`.\n\n**Raises** `NnError` with `MissingParameter`, `LimitExceeded`, `FormatError`, or `IoError`.\n\n",
+     "page": "sig/GGUF.md#val-decodetensorf32"
+    },
+    {
+     "kind": "val",
+     "name": "decodeTensorF64",
+     "spec": "val decodeTensorF64 : NnLimits.limits -> ByteSource.source -> header -> string -> Tensor.f64",
+     "doc": "`decodeTensorF64 lim src hdr name` reads and dequantizes tensor `name` into `Tensor.f64`.\n\n**Raises** `NnError` with `MissingParameter`, `LimitExceeded`, `FormatError`, or `IoError`.\n\n",
+     "page": "sig/GGUF.md#val-decodetensorf64"
+    },
+    {
+     "kind": "val",
+     "name": "encodeWith",
+     "spec": "val encodeWith : encode_opts -> {\n  metadata : (string * kv_value) list,\n  tensors : (string * GgufQuant.qtensor) list\n} -> Word8Vector.vector",
+     "doc": "`encodeWith opts payload` encodes metadata and quantized tensors into a GGUF byte vector.\n\n**Raises** `NnError` with `InvalidArgument`, `FormatError`, or `ShapeMismatch`.\n\n",
+     "page": "sig/GGUF.md#val-encodewith"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : {\n  metadata : (string * kv_value) list,\n  tensors : (string * GgufQuant.qtensor) list\n} -> Word8Vector.vector",
+     "doc": "`encode payload` encodes metadata and tensors using `defaultEncodeOpts`.\n\n**Raises** `NnError` with `InvalidArgument`, `FormatError`, or `ShapeMismatch`.\n\n",
+     "page": "sig/GGUF.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "writeFileWith",
+     "spec": "val writeFileWith : encode_opts -> string * {\n  metadata : (string * kv_value) list,\n  tensors : (string * GgufQuant.qtensor) list\n} -> unit",
+     "doc": "`writeFileWith opts (path, payload)` streams metadata and tensors to `path` atomically.\n\n**Raises** `NnError` with `InvalidArgument`, `FormatError`, `ShapeMismatch`, or `IoError`.\n\n",
+     "page": "sig/GGUF.md#val-writefilewith"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string * {\n  metadata : (string * kv_value) list,\n  tensors : (string * GgufQuant.qtensor) list\n} -> unit",
+     "doc": "`writeFile (path, payload)` writes a GGUF v3 file atomically using `defaultEncodeOpts`.\n\n**Raises** `NnError` with `InvalidArgument`, `FormatError`, `ShapeMismatch`, or `IoError`.\n\n",
+     "page": "sig/GGUF.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "findMetadata",
+     "spec": "val findMetadata : header -> string -> kv_value option",
+     "doc": "`findMetadata hdr key` looks up metadata entry `key` in `hdr`.\n\n",
+     "page": "sig/GGUF.md#val-findmetadata"
+    },
+    {
+     "kind": "val",
+     "name": "getString",
+     "spec": "val getString : header -> string -> string option",
+     "doc": "`getString hdr key` returns `SOME s` if `key` is bound to `KvString s`, else `NONE`.\n\n",
+     "page": "sig/GGUF.md#val-getstring"
+    },
+    {
+     "kind": "val",
+     "name": "getInt",
+     "spec": "val getInt : header -> string -> int option",
+     "doc": "`getInt hdr key` returns `SOME n` if `key` is an integer KV value fitting in `int`, else `NONE`.\n\n",
+     "page": "sig/GGUF.md#val-getint"
+    },
+    {
+     "kind": "val",
+     "name": "getIntInf",
+     "spec": "val getIntInf : header -> string -> IntInf.int option",
+     "doc": "`getIntInf hdr key` returns `SOME n` if `key` is any integer KV value, else `NONE`.\n\n",
+     "page": "sig/GGUF.md#val-getintinf"
+    },
+    {
+     "kind": "val",
+     "name": "getReal",
+     "spec": "val getReal : header -> string -> real option",
+     "doc": "`getReal hdr key` returns `SOME r` if `key` is a float or integer KV value, else `NONE`.\n\n",
+     "page": "sig/GGUF.md#val-getreal"
+    },
+    {
+     "kind": "val",
+     "name": "getBool",
+     "spec": "val getBool : header -> string -> bool option",
+     "doc": "`getBool hdr key` returns `SOME b` if `key` is bound to `KvBool b`, else `NONE`.\n\n",
+     "page": "sig/GGUF.md#val-getbool"
+    },
+    {
+     "kind": "val",
+     "name": "getStringArray",
+     "spec": "val getStringArray : header -> string -> string list option",
+     "doc": "`getStringArray hdr key` returns `SOME ss` if `key` is a string array, else `NONE`.\n\n",
+     "page": "sig/GGUF.md#val-getstringarray"
+    },
+    {
+     "kind": "val",
+     "name": "getIntArray",
+     "spec": "val getIntArray : header -> string -> int list option",
+     "doc": "`getIntArray hdr key` returns `SOME ns` if `key` is an integer array fitting in `int`, else `NONE`.\n\n",
+     "page": "sig/GGUF.md#val-getintarray"
+    },
+    {
+     "kind": "val",
+     "name": "getRealArray",
+     "spec": "val getRealArray : header -> string -> real list option",
+     "doc": "`getRealArray hdr key` returns `SOME rs` if `key` is a numeric array, else `NONE`.\n\n",
+     "page": "sig/GGUF.md#val-getrealarray"
+    },
+    {
+     "kind": "val",
+     "name": "findTensor",
+     "spec": "val findTensor : header -> string -> tensor_info option",
+     "doc": "`findTensor hdr name` finds the descriptor for tensor `name` in `hdr`.\n\n",
+     "page": "sig/GGUF.md#val-findtensor"
+    }
+   ]
+  },
+  "GGUF_QUANT": {
+   "doc": "Bit-exact GGML, K-Quant, IQ, and TQ block quantization, dequantization, and\nfused integer-activation quantized matrix multiplication kernels.\n\nExternal equivalents: llama.cpp / `ggml` (`ggml-quants.c`, `vec_dot`),\n`candle-core::quantized`.\n\n",
+   "page": "sig/GGUF_QUANT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "ggml_type",
+     "spec": "datatype ggml_type =\n    F32\n  | F16\n  | Q4_0\n  | Q4_1\n  | Q5_0\n  | Q5_1\n  | Q8_0\n  | Q8_1\n  | Q2_K\n  | Q3_K\n  | Q4_K\n  | Q5_K\n  | Q6_K\n  | Q8_K\n  | IQ4_NL\n  | IQ4_XS\n  | TQ1_0\n  | TQ2_0\n  | I8\n  | I16\n  | I32\n  | I64\n  | F64\n  | BF16",
+     "doc": "GGML tensor storage and quantization format tag matching GGUF enum IDs.\n\n",
+     "page": "sig/GGUF_QUANT.md#type-ggml_type"
+    },
+    {
+     "kind": "type",
+     "name": "qtensor",
+     "spec": "type qtensor = {\n  qtype : ggml_type,\n  shape : int list,\n  bytes : Word8Vector.vector\n}",
+     "doc": "Packed quantized weight tensor carrying its `ggml_type`, row-major shape, and raw bytes.\n\n",
+     "page": "sig/GGUF_QUANT.md#type-qtensor"
+    },
+    {
+     "kind": "val",
+     "name": "typeToId",
+     "spec": "val typeToId : ggml_type -> int",
+     "doc": "`typeToId qt` returns the canonical GGML enum integer ID for `qt`.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-typetoid"
+    },
+    {
+     "kind": "val",
+     "name": "idToType",
+     "spec": "val idToType : int -> ggml_type",
+     "doc": "`idToType id` decodes a GGML enum integer ID into `ggml_type`.\n\n**Raises** `NnError` with `UnsupportedOp` if `id` is unknown or unsupported.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-idtotype"
+    },
+    {
+     "kind": "val",
+     "name": "typeName",
+     "spec": "val typeName : ggml_type -> string",
+     "doc": "`typeName qt` returns the canonical uppercase GGML name of `qt`.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-typename"
+    },
+    {
+     "kind": "val",
+     "name": "parseTypeName",
+     "spec": "val parseTypeName : string -> ggml_type option",
+     "doc": "`parseTypeName name` parses a GGML type name (case-insensitive) into `ggml_type`.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-parsetypename"
+    },
+    {
+     "kind": "val",
+     "name": "blockSize",
+     "spec": "val blockSize : ggml_type -> int",
+     "doc": "`blockSize qt` returns the element count per block (`1`, `32`, or `256`) for `qt`.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-blocksize"
+    },
+    {
+     "kind": "val",
+     "name": "blockBytes",
+     "spec": "val blockBytes : ggml_type -> int",
+     "doc": "`blockBytes qt` returns the exact byte size of one block of `qt`.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-blockbytes"
+    },
+    {
+     "kind": "val",
+     "name": "rowBytes",
+     "spec": "val rowBytes : ggml_type -> int -> int",
+     "doc": "`rowBytes qt cols` computes the packed byte size of one row of `cols` elements.\n\n**Raises** `NnError` with `InvalidArgument` or `ShapeMismatch` if `cols < 0` or not a multiple of `blockSize qt`.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-rowbytes"
+    },
+    {
+     "kind": "val",
+     "name": "tensorBytes",
+     "spec": "val tensorBytes : ggml_type -> int list -> IntInf.int",
+     "doc": "`tensorBytes qt shape` computes the exact packed byte size for `shape` under `qt`.\n\n**Raises** `NnError` with `ShapeMismatch` on negative dimensions or non-block-aligned inner dimension.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-tensorbytes"
+    },
+    {
+     "kind": "val",
+     "name": "isQuantized",
+     "spec": "val isQuantized : ggml_type -> bool",
+     "doc": "`isQuantized qt` returns `true` iff `qt` is a block-quantized format (`blockSize qt > 1`).\n\n",
+     "page": "sig/GGUF_QUANT.md#val-isquantized"
+    },
+    {
+     "kind": "val",
+     "name": "quantize",
+     "spec": "val quantize : ggml_type -> Tensor.f32 -> qtensor",
+     "doc": "`quantize qt x` quantizes `Tensor.f32` `x` into a packed `qtensor` of format `qt`.\n\n**Raises** `NnError` with `ShapeMismatch` if the innermost dimension is not a multiple of `blockSize qt`.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-quantize"
+    },
+    {
+     "kind": "val",
+     "name": "quantizeF64",
+     "spec": "val quantizeF64 : ggml_type -> Tensor.f64 -> qtensor",
+     "doc": "`quantizeF64 qt x` quantizes `Tensor.f64` `x` into a packed `qtensor` of format `qt`.\n\n**Raises** `NnError` with `ShapeMismatch` if the innermost dimension is not a multiple of `blockSize qt`.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-quantizef64"
+    },
+    {
+     "kind": "val",
+     "name": "dequantizeF32",
+     "spec": "val dequantizeF32 : qtensor -> Tensor.f32",
+     "doc": "`dequantizeF32 qt` reconstructs a `Tensor.f32` from packed `qt`.\n\n**Raises** `NnError` with `FormatError` or `ShapeMismatch` if `bytes` does not match `shape` and `qtype`.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-dequantizef32"
+    },
+    {
+     "kind": "val",
+     "name": "dequantizeF64",
+     "spec": "val dequantizeF64 : qtensor -> Tensor.f64",
+     "doc": "`dequantizeF64 qt` reconstructs a `Tensor.f64` from packed `qt`.\n\n**Raises** `NnError` with `FormatError` or `ShapeMismatch` if `bytes` does not match `shape` and `qtype`.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-dequantizef64"
+    },
+    {
+     "kind": "val",
+     "name": "dequantizeRowF32",
+     "spec": "val dequantizeRowF32 : ggml_type -> Word8Vector.vector * int * int -> Tensor.f32",
+     "doc": "`dequantizeRowF32 qt (bytes, byteOffset, cols)` decodes one row of `cols` elements into 1-D `Tensor.f32`.\n\n**Raises** `NnError` with `ShapeMismatch` or `FormatError` on invalid `cols` or out-of-bounds `byteOffset`.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-dequantizerowf32"
+    },
+    {
+     "kind": "val",
+     "name": "dequantizeRowF64",
+     "spec": "val dequantizeRowF64 : ggml_type -> Word8Vector.vector * int * int -> Tensor.f64",
+     "doc": "`dequantizeRowF64 qt (bytes, byteOffset, cols)` decodes one row of `cols` elements into 1-D `Tensor.f64`.\n\n**Raises** `NnError` with `ShapeMismatch` or `FormatError` on invalid `cols` or out-of-bounds `byteOffset`.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-dequantizerowf64"
+    },
+    {
+     "kind": "val",
+     "name": "vecDot",
+     "spec": "val vecDot : qtensor * Tensor.f32 -> real",
+     "doc": "`vecDot (w, x)` computes the fused dot product of 1-D `qtensor` `w` and `Tensor.f32` `x`.\n\nQuantizes `x` on the fly to `Q8_0`/`Q8_1`/`Q8_K` for quantized `w` without\nmaterializing float weights.\n\n**Raises** `NnError` with `ShapeMismatch` if `w` and `x` are not 1-D of equal length.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-vecdot"
+    },
+    {
+     "kind": "val",
+     "name": "vecDotQuant",
+     "spec": "val vecDotQuant : qtensor * qtensor -> real",
+     "doc": "`vecDotQuant (w, x)` computes the fused integer dot product of two 1-D `qtensor`s.\n\nUses direct integer block dot products when `x` is `Q8_0`, `Q8_1`, or `Q8_K`.\n\n**Raises** `NnError` with `ShapeMismatch` if `w` and `x` are not 1-D of equal length.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-vecdotquant"
+    },
+    {
+     "kind": "val",
+     "name": "matVec",
+     "spec": "val matVec : qtensor * Tensor.f32 -> Tensor.f32",
+     "doc": "`matVec (w, x)` computes fused quantized GEMV `w * x` for `[rows, cols]` `w` and `[cols]` `x`.\n\nDispatches to `NnBackend.currentBackend ()` `#qgemv` hook when available,\notherwise quantizing `x` once to `Q8_0`/`Q8_1`/`Q8_K`.\n\n**Raises** `NnError` with `ShapeMismatch` on incompatible shapes.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-matvec"
+    },
+    {
+     "kind": "val",
+     "name": "matMul",
+     "spec": "val matMul : qtensor * Tensor.f32 -> Tensor.f32",
+     "doc": "`matMul (w, x)` computes fused quantized GEMM `x * w^T` for `[rows, cols]` `w` and `[..., cols]` `x`.\n\nDispatches to `NnBackend.currentBackend ()` `#qgemm` hook when available,\notherwise quantizing each row of `x` once to `Q8_0`/`Q8_1`/`Q8_K`.\n\n**Raises** `NnError` with `ShapeMismatch` on incompatible shapes.\n\n",
+     "page": "sig/GGUF_QUANT.md#val-matmul"
+    }
+   ]
+  },
+  "LLM_CONFIG": {
+   "doc": "Declarative transformer architecture descriptor for multi-family LLM\ninference, parsed from GGUF metadata or HuggingFace config.json.\n\nExternal equivalents: HuggingFace transformers.PretrainedConfig,\nllama.cpp `llama_hparams`.\n\n",
+   "page": "sig/LLM_CONFIG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "arch",
+     "spec": "datatype arch =\n    Llama\n  | Mistral\n  | Qwen2\n  | Gemma\n  | Gemma2\n  | Phi3\n  | Gpt2\n  | GptNeoX\n  | MixtralMoe\n  | QwenMoe",
+     "doc": "Supported autoregressive transformer and MoE model families.\n\n",
+     "page": "sig/LLM_CONFIG.md#type-arch"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  arch : arch,\n  vocabSize : int,\n  hiddenSize : int,\n  intermediateSize : int,\n  numLayers : int,\n  numHeads : int,\n  numKvHeads : int,\n  headDim : int,\n  maxPositionEmbeddings : int,\n  rmsNormEps : real,\n  ropeTheta : real,\n  ropeLayout : NnAttention.rope_layout,\n  ropeScaling : NnAttention.rope_scaling,\n  partialRotaryFactor : real,\n  slidingWindow : int option,\n  slidingWindowEvery : int option,\n  attnLogitSoftcap : real option,\n  finalLogitSoftcap : real option,\n  embedScale : real,\n  normOffset : real,\n  qkvBias : bool,\n  mlpBias : bool,\n  tieWordEmbeddings : bool,\n  numExperts : int option,\n  numExpertsPerTok : int option,\n  sharedExpertIntermediateSize : int option,\n  normTopkProb : bool,\n  parallelResidual : bool,\n  hasPrePostNorm : bool,\n  bosTokenId : int option,\n  eosTokenIds : int list\n}",
+     "doc": "Unified transformer hyperparameter record covering all supported model families.\n\n",
+     "page": "sig/LLM_CONFIG.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "archName",
+     "spec": "val archName : arch -> string",
+     "doc": "`archName a` returns the canonical lowercase architecture identifier for `a`.\n\n",
+     "page": "sig/LLM_CONFIG.md#val-archname"
+    },
+    {
+     "kind": "val",
+     "name": "parseArch",
+     "spec": "val parseArch : string -> arch option",
+     "doc": "`parseArch name` parses an architecture or HuggingFace `model_type` string into `arch`.\n\n",
+     "page": "sig/LLM_CONFIG.md#val-parsearch"
+    },
+    {
+     "kind": "val",
+     "name": "fromGguf",
+     "spec": "val fromGguf : Gguf.header -> t",
+     "doc": "`fromGguf hdr` extracts transformer hyperparameters from GGUF metadata `hdr`.\n\n**Raises** `NnError` with `MissingParameter`, `FormatError`, or `UnsupportedOp`.\n\n",
+     "page": "sig/LLM_CONFIG.md#val-fromgguf"
+    },
+    {
+     "kind": "val",
+     "name": "fromHfJson",
+     "spec": "val fromHfJson : string -> t",
+     "doc": "`fromHfJson jsonText` parses HuggingFace config.json text into `LlmConfig.t`.\n\n**Raises** `NnError` with `FormatError`, `MissingParameter`, or `UnsupportedOp`.\n\n",
+     "page": "sig/LLM_CONFIG.md#val-fromhfjson"
+    },
+    {
+     "kind": "val",
+     "name": "fromHfFile",
+     "spec": "val fromHfFile : string -> t",
+     "doc": "`fromHfFile path` reads and parses HuggingFace config.json at `path`.\n\n**Raises** `NnError` with `FormatError`, `MissingParameter`, `UnsupportedOp`, or `IoError`.\n\n",
+     "page": "sig/LLM_CONFIG.md#val-fromhffile"
+    }
+   ]
+  },
+  "LLM_KV_CACHE": {
+   "doc": "Per-layer key/value attention cache supporting FP32, FP16, and Q8\\_0\nstorage with copy-on-write prefix rollback and sliding-window eviction.\n\nExternal equivalents: llama.cpp `llama_kv_cache`, HuggingFace `DynamicCache` /\n`QuantizedCache`.\n\n",
+   "page": "sig/LLM_KV_CACHE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "kv_dtype",
+     "spec": "datatype kv_dtype =\n    KvF32\n  | KvF16\n  | KvQ8_0",
+     "doc": "Storage precision for cached key and value tensors.\n\n",
+     "page": "sig/LLM_KV_CACHE.md#type-kv_dtype"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable per-layer KV cache handle with copy-on-write prefix branching.\n\n",
+     "page": "sig/LLM_KV_CACHE.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "create",
+     "spec": "val create : {\n  numLayers : int,\n  numKvHeads : int,\n  headDim : int,\n  maxSeqLen : int,\n  kvDtype : kv_dtype\n} -> t",
+     "doc": "`create opts` allocates an empty KV cache for `numLayers` layers up to `maxSeqLen`.\n\n**Raises** `NnError` with `InvalidArgument` on non-positive dimensions.\n\n",
+     "page": "sig/LLM_KV_CACHE.md#val-create"
+    },
+    {
+     "kind": "val",
+     "name": "seqLen",
+     "spec": "val seqLen : t -> int",
+     "doc": "`seqLen cache` returns the current number of cached token positions.\n\n",
+     "page": "sig/LLM_KV_CACHE.md#val-seqlen"
+    },
+    {
+     "kind": "val",
+     "name": "maxSeqLen",
+     "spec": "val maxSeqLen : t -> int",
+     "doc": "`maxSeqLen cache` returns the maximum capacity in tokens of `cache`.\n\n",
+     "page": "sig/LLM_KV_CACHE.md#val-maxseqlen"
+    },
+    {
+     "kind": "val",
+     "name": "kvDtype",
+     "spec": "val kvDtype : t -> kv_dtype",
+     "doc": "`kvDtype cache` returns the storage dtype of `cache`.\n\n",
+     "page": "sig/LLM_KV_CACHE.md#val-kvdtype"
+    },
+    {
+     "kind": "val",
+     "name": "numLayers",
+     "spec": "val numLayers : t -> int",
+     "doc": "`numLayers cache` returns the number of transformer layers in `cache`.\n\n",
+     "page": "sig/LLM_KV_CACHE.md#val-numlayers"
+    },
+    {
+     "kind": "val",
+     "name": "numKvHeads",
+     "spec": "val numKvHeads : t -> int",
+     "doc": "`numKvHeads cache` returns the number of cached KV heads per layer.\n\n",
+     "page": "sig/LLM_KV_CACHE.md#val-numkvheads"
+    },
+    {
+     "kind": "val",
+     "name": "headDim",
+     "spec": "val headDim : t -> int",
+     "doc": "`headDim cache` returns the head dimension of `cache`.\n\n",
+     "page": "sig/LLM_KV_CACHE.md#val-headdim"
+    },
+    {
+     "kind": "val",
+     "name": "append",
+     "spec": "val append : int -> Tensor.f32 * Tensor.f32 -> t -> t",
+     "doc": "`append layerIdx (k, v) cache` appends `[numKvHeads, newTokens, headDim]` tensors to `layerIdx`.\n\nNote: `seqLen` advances once `layerIdx = numLayers cache - 1` is appended,\nor call `advance newTokens cache` explicitly after updating layers.\n\n**Raises** `NnError` with `InvalidArgument`, `ShapeMismatch`, or `LimitExceeded`.\n\n",
+     "page": "sig/LLM_KV_CACHE.md#val-append"
+    },
+    {
+     "kind": "val",
+     "name": "getLayer",
+     "spec": "val getLayer : int -> t -> Tensor.f32 * Tensor.f32",
+     "doc": "`getLayer layerIdx cache` returns `[numKvHeads, seqLen, headDim]` `(k, v)` tensors for `layerIdx`.\n\n**Raises** `NnError` with `InvalidArgument` if `layerIdx` is out of range.\n\n",
+     "page": "sig/LLM_KV_CACHE.md#val-getlayer"
+    },
+    {
+     "kind": "val",
+     "name": "truncateTo",
+     "spec": "val truncateTo : int -> t -> t",
+     "doc": "`truncateTo newLen cache` rewinds `cache` length to `newLen` for prefix rollback.\n\n**Raises** `NnError` with `InvalidArgument` if `newLen < 0` or `newLen > seqLen cache`.\n\n",
+     "page": "sig/LLM_KV_CACHE.md#val-truncateto"
+    },
+    {
+     "kind": "val",
+     "name": "slideWindow",
+     "spec": "val slideWindow : int -> t -> t",
+     "doc": "`slideWindow keepLen cache` retains only the most recent `keepLen` token positions.\n\n**Raises** `NnError` with `InvalidArgument` if `keepLen < 0`.\n\n",
+     "page": "sig/LLM_KV_CACHE.md#val-slidewindow"
+    },
+    {
+     "kind": "val",
+     "name": "reset",
+     "spec": "val reset : t -> t",
+     "doc": "`reset cache` clears all cached positions back to length `0`.\n\n",
+     "page": "sig/LLM_KV_CACHE.md#val-reset"
+    }
+   ]
+  },
+  "LLM_RUNTIME": {
+   "doc": "Multi-family pure Standard ML autoregressive LLM inference runtime loading\nGGUF and HuggingFace Safetensors models across Llama, Mistral, Qwen2,\nGemma/Gemma2, Phi-3, GPT-2, GPT-NeoX, and Mixtral/Qwen MoE.\n\nExternal equivalents: llama.cpp, HuggingFace `transformers`, `candle-transformers`.\n\n",
+   "page": "sig/LLM_RUNTIME.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "model",
+     "spec": "type model",
+     "doc": "Loaded quantized or float LLM weights, configuration, and optional tokenizer.\n\n",
+     "page": "sig/LLM_RUNTIME.md#type-model"
+    },
+    {
+     "kind": "type",
+     "name": "gen_stats",
+     "spec": "type gen_stats = {\n  promptTokens : int,\n  generatedTokens : int,\n  totalTokens : int\n}",
+     "doc": "Token count summary returned by autoregressive generation routines.\n\n",
+     "page": "sig/LLM_RUNTIME.md#type-gen_stats"
+    },
+    {
+     "kind": "val",
+     "name": "loadGguf",
+     "spec": "val loadGguf : NnLimits.limits -> string -> model",
+     "doc": "`loadGguf lim path` loads a GGUF v2/v3 model at `path` under `lim` keeping weights quantized.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, `MissingParameter`, or `IoError`.\n\n",
+     "page": "sig/LLM_RUNTIME.md#val-loadgguf"
+    },
+    {
+     "kind": "val",
+     "name": "loadSafetensorsDir",
+     "spec": "val loadSafetensorsDir : NnLimits.limits -> string -> model",
+     "doc": "`loadSafetensorsDir lim dir` loads HuggingFace config.json, `.safetensors`, and optional tokenizer.json.\n\nSupports both single model.safetensors and sharded model.safetensors.index.json\nwith path-traversal validation and `NnLimits` bounds.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, `MissingParameter`, or `IoError`.\n\n",
+     "page": "sig/LLM_RUNTIME.md#val-loadsafetensorsdir"
+    },
+    {
+     "kind": "val",
+     "name": "fromWeightMap",
+     "spec": "val fromWeightMap :\n  LlmConfig.t -> NnTokenizer.t option -> (string * GgufQuant.qtensor) list -> model",
+     "doc": "`fromWeightMap cfg tokOpt weights` constructs a `model` directly from named `GgufQuant.qtensor` weights.\n\n**Raises** `NnError` with `InvalidArgument` if duplicate weight names are given.\n\n",
+     "page": "sig/LLM_RUNTIME.md#val-fromweightmap"
+    },
+    {
+     "kind": "val",
+     "name": "config",
+     "spec": "val config : model -> LlmConfig.t",
+     "doc": "`config m` returns the `LlmConfig.t` architecture descriptor of `m`.\n\n",
+     "page": "sig/LLM_RUNTIME.md#val-config"
+    },
+    {
+     "kind": "val",
+     "name": "tokenizer",
+     "spec": "val tokenizer : model -> NnTokenizer.t option",
+     "doc": "`tokenizer m` returns the embedded or loaded `NnTokenizer.t` of `m`, if present.\n\n",
+     "page": "sig/LLM_RUNTIME.md#val-tokenizer"
+    },
+    {
+     "kind": "val",
+     "name": "newKvCache",
+     "spec": "val newKvCache : LlmKvCache.kv_dtype -> int -> model -> LlmKvCache.t",
+     "doc": "`newKvCache kvDtype maxSeqLen m` allocates an empty `LlmKvCache.t` sized for `m`.\n\n**Raises** `NnError` with `InvalidArgument` if `maxSeqLen <= 0`.\n\n",
+     "page": "sig/LLM_RUNTIME.md#val-newkvcache"
+    },
+    {
+     "kind": "val",
+     "name": "forward",
+     "spec": "val forward : model * LlmKvCache.t * int list -> Tensor.f32 * LlmKvCache.t",
+     "doc": "`forward (m, kv, tokenIds)` evaluates transformer layers over `tokenIds`, returning last-token `[vocabSize]` logits and updated `kv`.\n\nSupports both multi-token prefill and single-token autoregressive decode.\n\n**Raises** `NnError` with `InvalidArgument`, `MissingParameter`, `ShapeMismatch`, or `LimitExceeded`.\n\n",
+     "page": "sig/LLM_RUNTIME.md#val-forward"
+    },
+    {
+     "kind": "val",
+     "name": "generate",
+     "spec": "val generate : {\n  model : model,\n  prompt : int list,\n  maxTokens : int,\n  stopTokens : int list,\n  sampler : LlmSampler.config,\n  kvDtype : LlmKvCache.kv_dtype,\n  rng : Random.gen,\n  onToken : (int -> bool) option\n} -> {\n  tokens : int list,\n  stats : gen_stats,\n  rng : Random.gen\n}",
+     "doc": "`generate opts` runs autoregressive token generation from `prompt` with optional `onToken` streaming callback.\n\nStops on `maxTokens`, any token in `stopTokens`, or when `onToken` returns `false`.\n\n**Raises** `NnError` with `InvalidArgument`, `MissingParameter`, `ShapeMismatch`, or `LimitExceeded`.\n\n",
+     "page": "sig/LLM_RUNTIME.md#val-generate"
+    },
+    {
+     "kind": "val",
+     "name": "generateText",
+     "spec": "val generateText : {\n  model : model,\n  tokenizer : NnTokenizer.t option,\n  prompt : string,\n  maxTokens : int,\n  sampler : LlmSampler.config,\n  kvDtype : LlmKvCache.kv_dtype,\n  rng : Random.gen,\n  onText : (string -> bool) option\n} -> {\n  text : string,\n  tokens : int list,\n  stats : gen_stats,\n  rng : Random.gen\n}",
+     "doc": "`generateText opts` tokenizes `prompt`, generates tokens with UTF-8-safe `onText` streaming, and returns decoded text.\n\n**Raises** `NnError` with `MissingParameter` if `model` lacks a tokenizer, or runtime errors.\n\n",
+     "page": "sig/LLM_RUNTIME.md#val-generatetext"
+    }
+   ]
+  },
+  "LLM_SAMPLER": {
+   "doc": "Composable pure-functional token sampling pipeline over deterministic\n`Random.gen`, including greedy, temperature, top-k, top-p, min-p,\ntypical-p, Mirostat v2, penalties, logit bias, and grammar masking.\n\nExternal equivalents: llama.cpp `llama_sampler`, HuggingFace `LogitsProcessorList`.\n\n",
+   "page": "sig/LLM_SAMPLER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config = {\n  greedy : bool,\n  temperature : real,\n  topK : int,\n  topP : real,\n  minP : real,\n  typicalP : real,\n  mirostatV2 : {tau : real, eta : real} option,\n  repetitionPenalty : real,\n  frequencyPenalty : real,\n  presencePenalty : real,\n  penaltyLastN : int,\n  logitBias : (int * real) list\n}",
+     "doc": "Sampling hyperparameters controlling logit filtering, penalties, and randomness.\n\n",
+     "page": "sig/LLM_SAMPLER.md#type-config"
+    },
+    {
+     "kind": "val",
+     "name": "defaultConfig",
+     "spec": "val defaultConfig : config",
+     "doc": "Default balanced stochastic sampling configuration.\n\n",
+     "page": "sig/LLM_SAMPLER.md#val-defaultconfig"
+    },
+    {
+     "kind": "val",
+     "name": "greedyConfig",
+     "spec": "val greedyConfig : config",
+     "doc": "Deterministic greedy argmax sampling configuration.\n\n",
+     "page": "sig/LLM_SAMPLER.md#val-greedyconfig"
+    },
+    {
+     "kind": "val",
+     "name": "sample",
+     "spec": "val sample :\n  config\n  -> {logits : Tensor.f32,\n      history : int vector,\n      mirostatState : real ref option,\n      grammarMask : (int -> bool) option}\n  -> Random.gen -> int * Random.gen",
+     "doc": "`sample cfg args rng` selects the next token ID and advances `rng`.\n\nApplies `logitBias`, optional `grammarMask`, repetition/frequency/presence\npenalties over `history`, and temperature / top-k / min-p / top-p /\ntypical-p / Mirostat v2 filtering.\n\n**Raises** `NnError` with `ShapeMismatch`, `InvalidArgument`, or `NumericalError`.\n\n",
+     "page": "sig/LLM_SAMPLER.md#val-sample"
+    }
+   ]
+  },
+  "NN_CHECKPOINT": {
+   "doc": "Atomic HuggingFace `.safetensors` \\+ JSON training checkpoint persistence\nfor `ParamTree.t` parameters and structured training state.\n\nExternal equivalents: safetensors.torch.save\\_file + JSON training state,\nHuggingFace Trainer checkpoints.\n\n",
+   "page": "sig/NN_CHECKPOINT.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "save",
+     "spec": "val save : {\n  path : string,\n  params : 'a ParamTree.t,\n  metadata : (string * Json.value) list,\n  epoch : int,\n  step : int\n} -> unit",
+     "doc": "`save opts` atomically writes `<path>.safetensors` weights and `<path>.json` metadata.\n\n**Raises** `NnError` with `InvalidArgument`, `UnsupportedOp`, or `IoError`.\n\n",
+     "page": "sig/NN_CHECKPOINT.md#val-save"
+    },
+    {
+     "kind": "val",
+     "name": "load",
+     "spec": "val load :\n  NnLimits.limits -> 'a TensorDtype.dtype -> string\n  -> {params : 'a ParamTree.t,\n      metadata : (string * Json.value) list,\n      epoch : int,\n      step : int}",
+     "doc": "`load lim dt path` loads and validates `<path>.safetensors` and `<path>.json` under `lim`.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, `DtypeMismatch`, or `IoError`.\n\n",
+     "page": "sig/NN_CHECKPOINT.md#val-load"
+    }
+   ]
+  },
+  "NN_TOKENIZER": {
+   "doc": "Pure Standard ML self-contained LLM tokenizer supporting Byte-Level BPE,\nSentencePiece BPE, SentencePiece Unigram Viterbi, and WordPiece, loaded from\nGGUF metadata or HuggingFace tokenizer.json.\n\nExternal equivalents: HuggingFace `tokenizers`, `sentencepiece`, `tiktoken`,\nllama.cpp `llama_vocab`.\n\n",
+   "page": "sig/NN_TOKENIZER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable compiled tokenizer containing vocabulary, merges/scores, and normalization rules.\n\n",
+     "page": "sig/NN_TOKENIZER.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "model_kind",
+     "spec": "datatype model_kind =\n    ByteBpe\n  | SpmBpe\n  | Unigram\n  | WordPiece",
+     "doc": "Tokenization algorithm family.\n\n",
+     "page": "sig/NN_TOKENIZER.md#type-model_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "chat_template",
+     "spec": "datatype chat_template =\n    ChatML\n  | Llama3\n  | Llama2\n  | Gemma\n  | Mistral\n  | Plain",
+     "doc": "Built-in chat conversation prompt formatting template.\n\n",
+     "page": "sig/NN_TOKENIZER.md#type-chat_template"
+    },
+    {
+     "kind": "type",
+     "name": "chat_message",
+     "spec": "type chat_message = {\n  role : string,\n  content : string\n}",
+     "doc": "Single conversation turn passed to `applyChatTemplate`.\n\n",
+     "page": "sig/NN_TOKENIZER.md#type-chat_message"
+    },
+    {
+     "kind": "type",
+     "name": "stream_decoder",
+     "spec": "type stream_decoder",
+     "doc": "Stateful incremental UTF-8-safe streaming decoder.\n\n",
+     "page": "sig/NN_TOKENIZER.md#type-stream_decoder"
+    },
+    {
+     "kind": "val",
+     "name": "fromGguf",
+     "spec": "val fromGguf : NnLimits.limits -> Gguf.header -> t",
+     "doc": "`fromGguf lim hdr` builds a tokenizer from GGUF tokenizer.ggml.\\* metadata under `lim`.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, `MissingParameter`, or `UnsupportedOp`.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-fromgguf"
+    },
+    {
+     "kind": "val",
+     "name": "fromHfJson",
+     "spec": "val fromHfJson : NnLimits.limits -> string -> t",
+     "doc": "`fromHfJson lim jsonText` builds a tokenizer from HuggingFace tokenizer.json text under `lim`.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, or `UnsupportedOp`.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-fromhfjson"
+    },
+    {
+     "kind": "val",
+     "name": "fromHfFile",
+     "spec": "val fromHfFile : NnLimits.limits -> string -> t",
+     "doc": "`fromHfFile lim path` reads and parses HuggingFace tokenizer.json at `path` under `lim`.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, `UnsupportedOp`, or `IoError`.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-fromhffile"
+    },
+    {
+     "kind": "val",
+     "name": "modelKind",
+     "spec": "val modelKind : t -> model_kind",
+     "doc": "`modelKind tok` returns the tokenization algorithm used by `tok`.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-modelkind"
+    },
+    {
+     "kind": "val",
+     "name": "vocabSize",
+     "spec": "val vocabSize : t -> int",
+     "doc": "`vocabSize tok` returns the number of entries in `tok`'s vocabulary.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-vocabsize"
+    },
+    {
+     "kind": "val",
+     "name": "bosId",
+     "spec": "val bosId : t -> int option",
+     "doc": "`bosId tok` returns the beginning-of-sequence token ID if defined.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-bosid"
+    },
+    {
+     "kind": "val",
+     "name": "eosId",
+     "spec": "val eosId : t -> int option",
+     "doc": "`eosId tok` returns the end-of-sequence token ID if defined.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-eosid"
+    },
+    {
+     "kind": "val",
+     "name": "padId",
+     "spec": "val padId : t -> int option",
+     "doc": "`padId tok` returns the padding token ID if defined.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-padid"
+    },
+    {
+     "kind": "val",
+     "name": "unkId",
+     "spec": "val unkId : t -> int option",
+     "doc": "`unkId tok` returns the unknown token ID if defined.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-unkid"
+    },
+    {
+     "kind": "val",
+     "name": "addBosDefault",
+     "spec": "val addBosDefault : t -> bool",
+     "doc": "`addBosDefault tok` returns `true` iff metadata requests prepending BOS by default.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-addbosdefault"
+    },
+    {
+     "kind": "val",
+     "name": "addEosDefault",
+     "spec": "val addEosDefault : t -> bool",
+     "doc": "`addEosDefault tok` returns `true` iff metadata requests appending EOS by default.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-addeosdefault"
+    },
+    {
+     "kind": "val",
+     "name": "chatTemplate",
+     "spec": "val chatTemplate : t -> string option",
+     "doc": "`chatTemplate tok` returns the raw template string from model metadata, if present.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-chattemplate"
+    },
+    {
+     "kind": "val",
+     "name": "idToToken",
+     "spec": "val idToToken : t -> int -> string option",
+     "doc": "`idToToken tok id` returns the vocabulary string for token `id`, or `NONE` if out of range.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-idtotoken"
+    },
+    {
+     "kind": "val",
+     "name": "tokenToId",
+     "spec": "val tokenToId : t -> string -> int option",
+     "doc": "`tokenToId tok s` looks up token ID for vocabulary string `s`, or `NONE` if absent.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-tokentoid"
+    },
+    {
+     "kind": "val",
+     "name": "isSpecialToken",
+     "spec": "val isSpecialToken : t -> int -> bool",
+     "doc": "`isSpecialToken tok id` returns `true` iff `id` is a special/control token.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-isspecialtoken"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : {addBos : bool, addEos : bool} -> t -> string -> int list",
+     "doc": "`encode opts tok text` tokenizes `text` into token IDs, respecting special tokens and `addBos`/`addEos`.\n\n**Raises** `NnError` with `InvalidArgument` or `FormatError` on invalid input state.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : {skipSpecial : bool} -> t -> int list -> string",
+     "doc": "`decode opts tok ids` converts token IDs `ids` back to UTF-8 text, optionally omitting special tokens.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "newStream",
+     "spec": "val newStream : {skipSpecial : bool} -> t -> stream_decoder",
+     "doc": "`newStream opts tok` initializes a streaming decoder buffering incomplete UTF-8 sequences.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-newstream"
+    },
+    {
+     "kind": "val",
+     "name": "feedToken",
+     "spec": "val feedToken : stream_decoder * int -> string * stream_decoder",
+     "doc": "`feedToken (sd, id)` feeds token `id` into `sd`, returning complete UTF-8 text and updated state.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-feedtoken"
+    },
+    {
+     "kind": "val",
+     "name": "flushStream",
+     "spec": "val flushStream : stream_decoder -> string",
+     "doc": "`flushStream sd` flushes any trailing incomplete UTF-8 bytes as U+FFFD replacement text.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-flushstream"
+    },
+    {
+     "kind": "val",
+     "name": "applyChatTemplate",
+     "spec": "val applyChatTemplate : chat_template -> chat_message list -> string",
+     "doc": "`applyChatTemplate tmpl msgs` formats conversation turns `msgs` using `tmpl`.\n\n",
+     "page": "sig/NN_TOKENIZER.md#val-applychattemplate"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Gguf": "GGUF",
+  "GgufQuant": "GGUF_QUANT",
+  "LlmConfig": "LLM_CONFIG",
+  "LlmKvCache": "LLM_KV_CACHE",
+  "LlmRuntime": "LLM_RUNTIME",
+  "LlmSampler": "LLM_SAMPLER",
+  "NnCheckpoint": "NN_CHECKPOINT",
+  "NnTokenizer": "NN_TOKENIZER"
+ }
+}

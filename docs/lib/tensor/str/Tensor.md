@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`TENSOR`](../sig/TENSOR.md) |
 | Status | required |
-| Members | 224 |
+| Members | 228 |
 | Tests | not listed |
 | Source | [lib/tensor/tensor.sml](../../../../lib/tensor/tensor.sml) |
 
@@ -84,6 +84,8 @@ What each means is on [`TENSOR`](../sig/TENSOR.md); the types are this structure
 | val | [`chunk`](../sig/TENSOR.md#val-chunk) | `{axis : int, chunks : int} -> 'a t -> 'a t list` |
 | val | [`clip`](../sig/TENSOR.md#val-clip) | `{max : 'a option, min : 'a option} -> 'a t -> 'a t` |
 | val | [`col2im`](../sig/TENSOR.md#val-col2im) | `{dilation : int * int, kernel : int * int, outputSize : int * int, padding : int * int, stride : int * int} -> 'a t -> 'a t` |
+| val | [`col2im1d`](../sig/TENSOR.md#val-col2im1d) | `{dilation : int, kernel : int, outputLen : int, padding : int, stride : int} -> 'a t -> 'a t` |
+| val | [`col2im3d`](../sig/TENSOR.md#val-col2im3d) | `{dilation : int * int * int, kernel : int * int * int, outputSize : int * int * int, padding : int * int * int, stride : int * int * int} -> 'a t -> 'a t` |
 | val | [`concat`](../sig/TENSOR.md#val-concat) | `{axis : int} -> 'a t list -> 'a t` |
 | val | [`conj`](../sig/TENSOR.md#val-conj) | `'a t -> 'a t` |
 | val | [`contiguous`](../sig/TENSOR.md#val-contiguous) | `'a t -> 'a t` |
@@ -122,6 +124,8 @@ What each means is on [`TENSOR`](../sig/TENSOR.md); the types are this structure
 | val | [`hstack`](../sig/TENSOR.md#val-hstack) | `'a t list -> 'a t` |
 | val | [`identity`](../sig/TENSOR.md#val-identity) | `'a TensorDtype.dtype -> int -> 'a t` |
 | val | [`im2col`](../sig/TENSOR.md#val-im2col) | `{dilation : int * int, kernel : int * int, padding : int * int, stride : int * int} -> 'a t -> 'a t` |
+| val | [`im2col1d`](../sig/TENSOR.md#val-im2col1d) | `{dilation : int, kernel : int, padding : int, stride : int} -> 'a t -> 'a t` |
+| val | [`im2col3d`](../sig/TENSOR.md#val-im2col3d) | `{dilation : int * int * int, kernel : int * int * int, padding : int * int * int, stride : int * int * int} -> 'a t -> 'a t` |
 | val | [`imagPartC128`](../sig/TENSOR.md#val-imagpartc128) | `c128 -> f64` |
 | val | [`imagPartC64`](../sig/TENSOR.md#val-imagpartc64) | `c64 -> f32` |
 | val | [`indexSelect`](../sig/TENSOR.md#val-indexselect) | `{axis : int} -> 'a t * int vector -> 'a t` |

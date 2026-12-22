@@ -8,9 +8,11 @@
 - `Jaccard` (con): [GRAPH_COMMUNITY](../graph/sig/GRAPH_COMMUNITY.md#con-jaccard) (`graph`)
 - `jaccard` (val): [BIO_INTERVAL](../bio/sig/BIO_INTERVAL.md#val-jaccard) (`bio`)
 - `jaccard_stats` (type): [BIO_INTERVAL](../bio/sig/BIO_INTERVAL.md#type-jaccard_stats) (`bio`)
+- `jacfwd` (val): [TENSOR_DUAL](../autograd/sig/TENSOR_DUAL.md#val-jacfwd) (`autograd`)
 - `jacobi` (val): [QUAD_FORM](../math/linalg/sig/QUAD_FORM.md#val-jacobi) (`math/linalg`)
 - `jacobiP` (val): [REAL_INF](../math/realinf/sig/REAL_INF.md#val-jacobip) (`math/realinf`), [SPECIAL_BALL](../math/realinf/sig/SPECIAL_BALL.md#val-jacobip) (`math/realinf`)
 - `jacobiTheta` (val): [COMPLEX_INF](../math/realinf/sig/COMPLEX_INF.md#val-jacobitheta) (`math/realinf`), [SPECIAL_BALL](../math/realinf/sig/SPECIAL_BALL.md#val-jacobitheta) (`math/realinf`)
+- `jacrev` (val): [AUTOGRAD](../autograd/sig/AUTOGRAD.md#val-jacrev) (`autograd`)
 - `JamesClarkXmlTest` (con): [XML](../xml/sig/XML.md#con-jamesclarkxmltest) (`xml`)
 - `Jan` (con): [DATE](../basis/sig/DATE.md#con-jan) (`basis`)
 - `Japanese` (con): [CALENDAR_SYSTEM](../calendar/sig/CALENDAR_SYSTEM.md#con-japanese) (`calendar`)
@@ -150,6 +152,8 @@
 - `Jupyter` (str): [`jupyter`](../jupyter/str/Jupyter.md)
 - `justification` (type): [FOL](../logic/sig/FOL.md#type-justification) (`logic`)
 - `JV` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-jv) (`unicode`)
+- `jvp` (val): [TENSOR_DUAL](../autograd/sig/TENSOR_DUAL.md#val-jvp) (`autograd`)
+- `jvpList` (val): [TENSOR_DUAL](../autograd/sig/TENSOR_DUAL.md#val-jvplist) (`autograd`)
 - `jyToAbMag` (val): [ASTRO_SPEC](../astro/sig/ASTRO_SPEC.md#val-jytoabmag) (`astro`)
 
 ---

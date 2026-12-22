@@ -447,11 +447,23 @@ sig
   (* `argwhere x` returns an `[nnz, rank]` `i64` matrix of non-zero element coordinates. *)
   val argwhere : 'a t -> i64
 
+  (* `im2col1d params x` unfolds 2-D `[C, L]` or 3-D `[N, C, L]` input into `[C*kernel, L_out]` or `[N, C*kernel, L_out]`. *)
+  val im2col1d : {kernel : int, stride : int, padding : int, dilation : int} -> 'a t -> 'a t
+
+  (* `col2im1d params col` folds 1-D patch columns back into `[C, outputLen]` or `[N, C, outputLen]` (exact `im2col1d` adjoint). *)
+  val col2im1d : {outputLen : int, kernel : int, stride : int, padding : int, dilation : int} -> 'a t -> 'a t
+
   (* `im2col {kernel, stride, padding, dilation} x` unfolds 3-D/4-D image patches into columns for GEMM. *)
   val im2col : {kernel : int * int, stride : int * int, padding : int * int, dilation : int * int} -> 'a t -> 'a t
 
   (* `col2im {outputSize, kernel, stride, padding, dilation} col` folds columns back (exact `im2col` adjoint). *)
   val col2im : {outputSize : int * int, kernel : int * int, stride : int * int, padding : int * int, dilation : int * int} -> 'a t -> 'a t
+
+  (* `im2col3d params x` unfolds 4-D `[C, D, H, W]` or 5-D `[N, C, D, H, W]` input into `[C*kD*kH*kW, L_out]` or `[N, C*kD*kH*kW, L_out]`. *)
+  val im2col3d : {kernel : int * int * int, stride : int * int * int, padding : int * int * int, dilation : int * int * int} -> 'a t -> 'a t
+
+  (* `col2im3d params col` folds 3-D patch columns back into `[C, oD, oH, oW]` or `[N, C, oD, oH, oW]` (exact `im2col3d` adjoint). *)
+  val col2im3d : {outputSize : int * int * int, kernel : int * int * int, stride : int * int * int, padding : int * int * int, dilation : int * int * int} -> 'a t -> 'a t
 
   (* ---- Casting & Higher-Order Maps ---- *)
 
