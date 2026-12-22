@@ -3,7 +3,9 @@
    elements or bytes or more takes it, its length in its huge chunk's header, and the output is the same as on
    every other VM. Each kind of object at 2^21 and 2^21 + 1 (the escape's first lengths), made, read, copied,
    sliced and compared, one at a time and with few allocations while it lives: the ways that verify the heap
-   at every forced collection walk all of it each time (rt.gc_huge-chunks). *)
+   at every forced collection walk all of it each time (rt.gc_huge-chunks). Compiled at -O2 (.cargs) for that:
+   -O1, which puts no function called once at its call, makes a pair for each element of two of its folds,
+   4.2 million of them, and a collection at each took over 900 s. *)
 val e = 2097152
 fun h (acc, x) = (acc * 31 + x) mod 1000000007
 fun say s = print (s ^ "\n")
