@@ -1,6 +1,6 @@
 # Index: U
 
-[Overview](../README.md) &middot; [aa-am](aa-am.md) [an-az](an-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [ma-md](ma-md.md) [me-mz](me-mz.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-ss](sf-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) **u** [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [ma-md](ma-md.md) [me-mz](me-mz.md) [n](n.md) [o](o.md) [pa-pl](pa-pl.md) [pm-pz](pm-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sf](sa-sf.md) [sg-ss](sg-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) **u** [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `U16` (con): [DYN_TENSOR](../tensor/sig/DYN_TENSOR.md#con-u16) (`tensor`), [GEO_RASTER](../gis-raster/sig/GEO_RASTER.md#con-u16) (`gis/raster`), [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#con-u16) (`tensor`)
 - `u16` (val): [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#val-u16) (`tensor`)
@@ -56,6 +56,10 @@
 - `ULong` (con): [FLAT_GEOBUF](../gis-io/sig/FLAT_GEOBUF.md#con-ulong) (`gis/io`)
 - `UltraCondensed` (con): [FONT_BOOK](../font/sig/FONT_BOOK.md#con-ultracondensed) (`font`)
 - `UltraExpanded` (con): [FONT_BOOK](../font/sig/FONT_BOOK.md#con-ultraexpanded) (`font`)
+- `umap_config` (type): [ML_DIM_REDUCE](../ml/sig/ML_DIM_REDUCE.md#type-umap_config) (`ml`)
+- `umap_model` (type): [ML_DIM_REDUCE](../ml/sig/ML_DIM_REDUCE.md#type-umap_model) (`ml`)
+- `umapEmbedding` (val): [ML_DIM_REDUCE](../ml/sig/ML_DIM_REDUCE.md#val-umapembedding) (`ml`)
+- `umapInfo` (val): [ML_DIM_REDUCE](../ml/sig/ML_DIM_REDUCE.md#val-umapinfo) (`ml`)
 - `umask` (val): [POSIX_FILE_SYS](../basis/sig/POSIX_FILE_SYS.md#val-umask) (`basis`)
 - `UmlAggregation` (con): [DRAW_ARROW](../draw/sig/DRAW_ARROW.md#con-umlaggregation) (`draw`)
 - `UmlClass` (con): [GRAPH_SHAPE](../graphviz/sig/GRAPH_SHAPE.md#con-umlclass) (`graphviz`)
@@ -165,9 +169,10 @@
 - `UnicodeSecurity` (str): [`unicode`](../unicode/str/UnicodeSecurity.md)
 - `UnicodeSyntax` (con): [HS_LANGUAGE](../language/haskell/sig/HS_LANGUAGE.md#con-unicodesyntax) (`language/haskell`)
 - `Unifiers` (con): [UNIFY](../logic/sig/UNIFY.md#con-unifiers) (`logic`)
-- `Uniform` (con): [DIST](../math/stats/sig/DIST.md#con-uniform) (`math/stats`)
+- `Uniform` (con): [DIST](../math/stats/sig/DIST.md#con-uniform) (`math/stats`), [ML_HPO](../ml/sig/ML_HPO.md#con-uniform) (`ml`)
 - `uniform` (val): [NN_INIT](../nn/sig/NN_INIT.md#val-uniform) (`nn`)
 - `uniformRates` (val): [BIO_PHYLO_INFER](../bio/sig/BIO_PHYLO_INFER.md#val-uniformrates) (`bio`)
+- `UniformWeights` (con): [ML_NEIGHBORS](../ml/sig/ML_NEIGHBORS.md#con-uniformweights) (`ml`)
 - `UNIFY` (sig): [`logic`](../logic/sig/UNIFY.md)
 - `Unify` (str): [`logic`](../logic/str/Unify.md)
 - `unify` (val): [HS_TYPES](../language/haskell/sig/HS_TYPES.md#val-unify) (`language/haskell`), [PL_TERM](../language/prolog/sig/PL_TERM.md#val-unify) (`language/prolog`), [UNIFY](../logic/sig/UNIFY.md#val-unify) (`logic`)
@@ -368,6 +373,7 @@
 - `UnsupportedLegacyJpeg6` (con): [TIFF](../tiff/sig/TIFF.md#con-unsupportedlegacyjpeg6) (`tiff`)
 - `UnsupportedMethod` (con): [ARJ](../arj/sig/ARJ.md#con-unsupportedmethod) (`arj`), [LHA](../lha/sig/LHA.md#con-unsupportedmethod) (`lha`), [SEVEN_ZIP](../7z/sig/SEVEN_ZIP.md#con-unsupportedmethod) (`7z`), [ZIP](../zip/sig/ZIP.md#con-unsupportedmethod) (`zip`)
 - `UnsupportedOp` (con): [NN_ERROR](../nn/sig/NN_ERROR.md#con-unsupportedop) (`nn`)
+- `UnsupportedOperation` (con): [ML_ERROR](../ml/sig/ML_ERROR.md#con-unsupportedoperation) (`ml`)
 - `UnsupportedPhotometric` (con): [TIFF](../tiff/sig/TIFF.md#con-unsupportedphotometric) (`tiff`)
 - `UnsupportedPrecision` (con): [JPEG](../jpeg/sig/JPEG.md#con-unsupportedprecision) (`jpeg`)
 - `UnsupportedTag` (con): [ICC](../icc/sig/ICC.md#con-unsupportedtag) (`icc`)

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 21 of 21 entries documented |
+| Documentation | 34 of 34 entries documented |
 | Tests | not listed |
 | Source | [lib/math/float/sparse\_linalg\_sig.sml](../../../../../lib/math/float/sparse_linalg_sig.sml) |
 
@@ -59,12 +59,25 @@ sig
   }
   val <a href="#val-fromtriplets">fromTriplets</a> : {<a href="#fld-fromtriplets.rows">rows</a> : int, <a href="#fld-fromtriplets.cols">cols</a> : int, <a href="#fld-fromtriplets.entries">entries</a> : (int * int * real) list} -&gt; csr_mat
   val <a href="#val-fromcsr">fromCsr</a> : {<a href="#fld-fromcsr.rows">rows</a> : int, <a href="#fld-fromcsr.cols">cols</a> : int, <a href="#fld-fromcsr.rowptr">rowPtr</a> : int vector, <a href="#fld-fromcsr.colidx">colIdx</a> : int vector, <a href="#fld-fromcsr.values">values</a> : real vector} -&gt; csr_mat
+  val <a href="#val-fromcsrreal">fromCsrReal</a> : {<a href="#fld-fromcsrreal.rows">rows</a> : int, <a href="#fld-fromcsrreal.cols">cols</a> : int, <a href="#fld-fromcsrreal.rowptr">rowPtr</a> : int vector, <a href="#fld-fromcsrreal.colidx">colIdx</a> : int vector, <a href="#fld-fromcsrreal.values">values</a> : RealVector.vector} -&gt; csr_mat
   val <a href="#val-rows">rows</a> : csr_mat -&gt; int
   val <a href="#val-cols">cols</a> : csr_mat -&gt; int
   val <a href="#val-nnz">nnz</a> : csr_mat -&gt; int
+  val <a href="#val-rowptr">rowPtr</a> : csr_mat -&gt; int vector
+  val <a href="#val-colidx">colIdx</a> : csr_mat -&gt; int vector
+  val <a href="#val-valuesreal">valuesReal</a> : csr_mat -&gt; RealVector.vector
+  val <a href="#val-rowentries">rowEntries</a> : csr_mat * int -&gt; (int * real) list
+  val <a href="#val-slicerows">sliceRows</a> : csr_mat * int vector -&gt; csr_mat
+  val <a href="#val-scalerows">scaleRows</a> : csr_mat * Tensor.f64 -&gt; csr_mat
+  val <a href="#val-scalecols">scaleCols</a> : csr_mat * Tensor.f64 -&gt; csr_mat
+  val <a href="#val-colnormssq">colNormsSq</a> : csr_mat -&gt; Tensor.f64
   val <a href="#val-transpose">transpose</a> : csr_mat -&gt; csr_mat
   val <a href="#val-matvec">matVec</a> : csr_mat * real vector -&gt; real vector
   val <a href="#val-matvect">matVecT</a> : csr_mat * real vector -&gt; real vector
+  val <a href="#val-matmuldense">matMulDense</a> : csr_mat * Tensor.f64 -&gt; Tensor.f64
+  val <a href="#val-matmuldenset">matMulDenseT</a> : csr_mat * Tensor.f64 -&gt; Tensor.f64
+  val <a href="#val-totensor">toTensor</a> : csr_mat -&gt; Tensor.f64
+  val <a href="#val-fromtensor">fromTensor</a> : {<a href="#fld-fromtensor.tol">tol</a> : real} -&gt; Tensor.f64 -&gt; csr_mat
   val <a href="#val-diag">diag</a> : csr_mat -&gt; real vector
   val <a href="#val-rcmorder">rcmOrder</a> : csr_mat -&gt; int vector
   val <a href="#val-solvecg">solveCg</a> : cg_options -&gt; csr_mat * real vector * real vector option -&gt; cg_result
@@ -223,6 +236,26 @@ val fromCsr : {rows : int, cols : int, rowPtr : int vector, colIdx : int vector,
 | <a name="fld-fromcsr.colidx"></a>`colIdx` | `int vector` |  |
 | <a name="fld-fromcsr.values"></a>`values` | `real vector` |  |
 
+### <a name="val-fromcsrreal"></a>`fromCsrReal`
+
+```sml
+val fromCsrReal : {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : RealVector.vector} -> csr_mat
+```
+
+`fromCsrReal {rows, cols, rowPtr, colIdx, values}` builds a CSR matrix directly from unboxed [`RealVector.vector`](../../../basis/sig/MONO_VECTOR.md#type-vector) values.
+
+**Raises** [`LinAlg.DimensionMismatch`](../sig/LIN_ALG.md#exn-dimensionmismatch) if dimensions or CSR pointer bounds are inconsistent.
+
+**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if any entry in `values` is non-finite.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-fromcsrreal.rows"></a>`rows` | `int` |  |
+| <a name="fld-fromcsrreal.cols"></a>`cols` | `int` |  |
+| <a name="fld-fromcsrreal.rowptr"></a>`rowPtr` | `int vector` |  |
+| <a name="fld-fromcsrreal.colidx"></a>`colIdx` | `int vector` |  |
+| <a name="fld-fromcsrreal.values"></a>`values` | `RealVector.vector` |  |
+
 ### <a name="val-rows"></a>`rows`
 
 ```sml
@@ -246,6 +279,82 @@ val nnz : csr_mat -> int
 ```
 
 `nnz a` returns the number of stored non-zero slots in `a`.
+
+### <a name="val-rowptr"></a>`rowPtr`
+
+```sml
+val rowPtr : csr_mat -> int vector
+```
+
+`rowPtr a` returns the CSR row-pointer vector of length `rows a + 1`.
+
+### <a name="val-colidx"></a>`colIdx`
+
+```sml
+val colIdx : csr_mat -> int vector
+```
+
+`colIdx a` returns the sorted per-row column-index vector of length `nnz a`.
+
+### <a name="val-valuesreal"></a>`valuesReal`
+
+```sml
+val valuesReal : csr_mat -> RealVector.vector
+```
+
+`valuesReal a` returns the unboxed non-zero values as [`RealVector.vector`](../../../basis/sig/MONO_VECTOR.md#type-vector) in O(1).
+
+### <a name="val-rowentries"></a>`rowEntries`
+
+```sml
+val rowEntries : csr_mat * int -> (int * real) list
+```
+
+`rowEntries (a, r)` returns the `(col, value)` pairs of row `r` in ascending column order.
+
+**Raises** [`Subscript`](../../../basis/sig/GENERAL.md#exn-subscript) if `r < 0` or `r >= rows a`.
+
+### <a name="val-slicerows"></a>`sliceRows`
+
+```sml
+val sliceRows : csr_mat * int vector -> csr_mat
+```
+
+`sliceRows (a, idxs)` extracts rows at `idxs` in order into a new [`csr_mat`](#type-csr_mat).
+
+**Raises** [`Subscript`](../../../basis/sig/GENERAL.md#exn-subscript) if any index in `idxs` is outside `[0, rows a)`.
+
+### <a name="val-scalerows"></a>`scaleRows`
+
+```sml
+val scaleRows : csr_mat * Tensor.f64 -> csr_mat
+```
+
+`scaleRows (a, w)` scales row `r` of `a` by `w[r]` for 1-D [`Tensor.f64`](../../../tensor/sig/TENSOR.md#type-f64) `w` of length `rows a`.
+
+**Raises** [`LinAlg.DimensionMismatch`](../sig/LIN_ALG.md#exn-dimensionmismatch) if `w` is not rank-1 of length `rows a`.
+
+**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `w` or any scaled entry is non-finite.
+
+### <a name="val-scalecols"></a>`scaleCols`
+
+```sml
+val scaleCols : csr_mat * Tensor.f64 -> csr_mat
+```
+
+`scaleCols (a, w)` scales column `c` of `a` by `w[c]` for 1-D [`Tensor.f64`](../../../tensor/sig/TENSOR.md#type-f64) `w` of length `cols a`.
+
+**Raises** [`LinAlg.DimensionMismatch`](../sig/LIN_ALG.md#exn-dimensionmismatch) if `w` is not rank-1 of length `cols a`.
+
+**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `w` or any scaled entry is non-finite.
+
+### <a name="val-colnormssq"></a>`colNormsSq`
+
+```sml
+val colNormsSq : csr_mat -> Tensor.f64
+```
+
+`colNormsSq a` returns a 1-D `[cols a]` [`Tensor.f64`](../../../tensor/sig/TENSOR.md#type-f64) of squared L2 column norms.
 
 ### <a name="val-transpose"></a>`transpose`
 
@@ -276,6 +385,54 @@ val matVecT : csr_mat * real vector -> real vector
 `matVecT (a, y)` computes the transposed matrix-vector product `a^T * y`.
 
 **Raises** [`LinAlg.DimensionMismatch`](../sig/LIN_ALG.md#exn-dimensionmismatch) if `Vector.length y <> rows a`.
+
+### <a name="val-matmuldense"></a>`matMulDense`
+
+```sml
+val matMulDense : csr_mat * Tensor.f64 -> Tensor.f64
+```
+
+`matMulDense (a, x)` computes `a * x` for rank-2 `[cols a, k]` [`Tensor.f64`](../../../tensor/sig/TENSOR.md#type-f64), returning `[rows a, k]`.
+
+**Raises** [`LinAlg.DimensionMismatch`](../sig/LIN_ALG.md#exn-dimensionmismatch) if `x` is not rank-2 with `cols a` rows.
+
+**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `x` contains non-finite entries.
+
+### <a name="val-matmuldenset"></a>`matMulDenseT`
+
+```sml
+val matMulDenseT : csr_mat * Tensor.f64 -> Tensor.f64
+```
+
+`matMulDenseT (a, x)` computes `a^T * x` for rank-2 `[rows a, k]` [`Tensor.f64`](../../../tensor/sig/TENSOR.md#type-f64), returning `[cols a, k]`.
+
+**Raises** [`LinAlg.DimensionMismatch`](../sig/LIN_ALG.md#exn-dimensionmismatch) if `x` is not rank-2 with `rows a` rows.
+
+**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `x` contains non-finite entries.
+
+### <a name="val-totensor"></a>`toTensor`
+
+```sml
+val toTensor : csr_mat -> Tensor.f64
+```
+
+`toTensor a` converts sparse `a` to a dense `[rows a, cols a]` [`Tensor.f64`](../../../tensor/sig/TENSOR.md#type-f64).
+
+### <a name="val-fromtensor"></a>`fromTensor`
+
+```sml
+val fromTensor : {tol : real} -> Tensor.f64 -> csr_mat
+```
+
+`fromTensor {tol} t` builds a CSR matrix from entries of rank-2 [`Tensor.f64`](../../../tensor/sig/TENSOR.md#type-f64) `t` with `|v| > tol`.
+
+**Raises** [`LinAlg.DimensionMismatch`](../sig/LIN_ALG.md#exn-dimensionmismatch) if `t` does not have rank 2.
+
+**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `tol < 0.0`, `tol` is non-finite, or `t` contains non-finite entries.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-fromtensor.tol"></a>`tol` | `real` |  |
 
 ### <a name="val-diag"></a>`diag`
 

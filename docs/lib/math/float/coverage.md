@@ -9,11 +9,11 @@ documented when a comment describes it, alone or together with the entry before 
 | [`COMPLEX`](sig/COMPLEX.md) | 38 | 38 | 100% | 34 | 34 |
 | [`LIN_ALG`](sig/LIN_ALG.md) | 25 | 25 | 100% | 22 | 22 |
 | [`ODE`](sig/ODE.md) | 6 | 6 | 100% | 1 | 1 |
-| [`OPTIMIZE`](sig/OPTIMIZE.md) | 8 | 8 | 100% | 5 | 5 |
-| [`SPARSE_LIN_ALG`](sig/SPARSE_LIN_ALG.md) | 21 | 21 | 100% | 15 | 15 |
+| [`OPTIMIZE`](sig/OPTIMIZE.md) | 15 | 15 | 100% | 11 | 11 |
+| [`SPARSE_LIN_ALG`](sig/SPARSE_LIN_ALG.md) | 34 | 34 | 100% | 28 | 28 |
 | [`SPECIAL`](sig/SPECIAL.md) | 20 | 20 | 100% | 20 | 20 |
 | [`SPLINE`](sig/SPLINE.md) | 9 | 9 | 100% | 6 | 6 |
-| **all** | 127 | 127 | 100% | 103 | 103 |
+| **all** | 147 | 147 | 100% | 122 | 122 |
 
 ## Members a signature describes
 
@@ -22,7 +22,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-7 structures have a page, with 127 members, of which 127 (100%) are described by a signature.
+7 structures have a page, with 147 members, of which 147 (100%) are described by a signature.
 
 ## Examples that are run
 

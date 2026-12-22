@@ -33,6 +33,14 @@ struct
   datatype norm_kind =
       NormL1 | NormL2 | NormInf | NormNegInf | NormFrobenius | NormLp of real
 
+  datatype dist_metric =
+      DistEuclidean
+    | DistSqEuclidean
+    | DistManhattan
+    | DistChebyshev
+    | DistCosine
+    | DistMinkowski of real
+
   type reduce_opts = {axes : int list option, keepdims : bool}
 
   structure Mut =
@@ -384,6 +392,198 @@ struct
       val gEnd = shuffle (n - 1, g0)
     in
       (I.fromVector TensorDtype.i64 ([n], Array.vector arr), gEnd)
+    end
+
+  fun randChoice {n : int, k : int, replace : bool, weights : f64 option} (g0 : Random.gen) : i64 * Random.gen =
+    let
+      val () =
+        if n < 0 orelse k < 0 then
+          TensorError.fail (TensorError.InvalidShape, "randChoice: negative n or k")
+        else if not replace andalso k > n then
+          TensorError.fail (TensorError.InvalidShape, "randChoice: k exceeds n without replacement")
+        else if n = 0 andalso k > 0 then
+          TensorError.fail (TensorError.InvalidShape, "randChoice: cannot draw k > 0 from empty population")
+        else ()
+      val _ = I.validateShape [k]
+    in
+      case weights of
+        NONE =>
+          if k = 0 then (I.zeros TensorDtype.i64 [0], g0)
+          else if replace then
+            let
+              val nw = Word64.fromInt n
+              val arr = Array.array (k, Int64.fromInt 0)
+              fun loop (i, g) =
+                if i >= k then g
+                else
+                  let
+                    val (w, g') = Random.below nw g
+                  in
+                    Array.update (arr, i, Int64.fromLarge (Word64.toLargeInt w));
+                    loop (i + 1, g')
+                  end
+              val gEnd = loop (0, g0)
+            in
+              (I.fromVector TensorDtype.i64 ([k], Array.vector arr), gEnd)
+            end
+          else if k * 4 < n andalso n > 4096 then
+            let
+              val seen = IntTable.new (Int.max (16, k * 2))
+              val out = Array.array (k, Int64.fromInt 0)
+              fun floyd (i, g) =
+                if i >= k then g
+                else
+                  let
+                    val j = n - k + i
+                    val (w, g') = Random.below (Word64.fromInt (j + 1)) g
+                    val t = Word64.toInt w
+                    val picked = if IntTable.member (seen, t) then j else t
+                  in
+                    IntTable.insert (seen, picked, ());
+                    Array.update (out, i, Int64.fromInt picked);
+                    floyd (i + 1, g')
+                  end
+              val g1 = floyd (0, g0)
+              fun shuffle (i, g) =
+                if i <= 0 then g
+                else
+                  let
+                    val (w, g') = Random.below (Word64.fromInt (i + 1)) g
+                    val j = Word64.toInt w
+                    val tmp = Array.sub (out, i)
+                  in
+                    Array.update (out, i, Array.sub (out, j));
+                    Array.update (out, j, tmp);
+                    shuffle (i - 1, g')
+                  end
+              val gEnd = shuffle (k - 1, g1)
+            in
+              (I.fromVector TensorDtype.i64 ([k], Array.vector out), gEnd)
+            end
+          else
+            let
+              val arr = Array.tabulate (n, Int64.fromInt)
+              fun loop (i, g) =
+                if i >= k then g
+                else
+                  let
+                    val (w, g') = Random.below (Word64.fromInt (n - i)) g
+                    val j = i + Word64.toInt w
+                    val tmp = Array.sub (arr, i)
+                  in
+                    Array.update (arr, i, Array.sub (arr, j));
+                    Array.update (arr, j, tmp);
+                    loop (i + 1, g')
+                  end
+              val gEnd = loop (0, g0)
+            in
+              (I.fromVector TensorDtype.i64 ([k], Vector.tabulate (k, fn i => Array.sub (arr, i))), gEnd)
+            end
+      | SOME w =>
+          let
+            val () =
+              if I.shape w <> [n] then
+                TensorError.fail (TensorError.ShapeMismatch,
+                  "randChoice: weights must have shape [" ^ Int.toString n ^ "]")
+              else ()
+            val wVec = I.toRealVector w
+            fun scanWeights (i, posCnt, lastPos, maxW) =
+              if i >= n then (posCnt, lastPos, maxW)
+              else
+                let
+                  val wi = RealVector.sub (wVec, i)
+                in
+                  if not (Real.isFinite wi) then
+                    TensorError.fail (TensorError.NonFiniteInput, "randChoice: non-finite weight")
+                  else if wi < 0.0 then
+                    TensorError.fail (TensorError.InvalidShape, "randChoice: negative weight")
+                  else if wi > 0.0 then
+                    scanWeights (i + 1, posCnt + 1, i, Real.max (maxW, wi))
+                  else
+                    scanWeights (i + 1, posCnt, lastPos, maxW)
+                end
+            val (posCnt, lastPos, maxW) = scanWeights (0, 0, ~1, 0.0)
+            val () =
+              if n > 0 andalso posCnt = 0 then
+                TensorError.fail (TensorError.InvalidShape, "randChoice: weights must have positive sum")
+              else if not replace andalso posCnt < k then
+                TensorError.fail (TensorError.InvalidShape,
+                  "randChoice: fewer positive weights than k without replacement")
+              else ()
+          in
+            if k = 0 then (I.zeros TensorDtype.i64 [0], g0)
+            else if replace then
+              let
+                val cdf = RealArray.array (n, 0.0)
+                fun buildCdf (i, acc) =
+                  if i >= n then acc
+                  else
+                    let
+                      val wi = RealVector.sub (wVec, i) / maxW
+                      val acc' = acc + wi
+                    in
+                      RealArray.update (cdf, i, acc');
+                      buildCdf (i + 1, acc')
+                    end
+                val total = buildCdf (0, 0.0)
+                val out = Array.array (k, Int64.fromInt 0)
+                fun bsearch (target, lo, hi) =
+                  if lo >= hi then lo
+                  else
+                    let
+                      val mid = lo + Int.div (hi - lo, 2)
+                    in
+                      if RealArray.sub (cdf, mid) > target then bsearch (target, lo, mid)
+                      else bsearch (target, mid + 1, hi)
+                    end
+                fun drawLoop (i, g) =
+                  if i >= k then g
+                  else
+                    let
+                      val (u, g') = Random.real g
+                      val idx0 = bsearch (u * total, 0, n)
+                      val idx =
+                        if idx0 >= n orelse RealVector.sub (wVec, idx0) <= 0.0 then lastPos
+                        else idx0
+                    in
+                      Array.update (out, i, Int64.fromInt idx);
+                      drawLoop (i + 1, g')
+                    end
+                val gEnd = drawLoop (0, g0)
+              in
+                (I.fromVector TensorDtype.i64 ([k], Array.vector out), gEnd)
+              end
+            else
+              let
+                val keys = Array.array (posCnt, (0.0, 0))
+                fun fillKeys (i, p, g) =
+                  if i >= n then g
+                  else
+                    let
+                      val wi = RealVector.sub (wVec, i)
+                    in
+                      if wi <= 0.0 then fillKeys (i + 1, p, g)
+                      else
+                        let
+                          val (u, g') = Random.real g
+                          val uPos = Real.max (u, 1.0e~300)
+                          val key = (~ (Math.ln uPos)) / (wi / maxW)
+                        in
+                          Array.update (keys, p, (key, i));
+                          fillKeys (i + 1, p + 1, g')
+                        end
+                    end
+                val gEnd = fillKeys (0, 0, g0)
+                val () =
+                  ArraySort.sort (fn ((k1, i1), (k2, i2)) =>
+                    case Real.compare (k1, k2) of
+                      EQUAL => Int.compare (i1, i2)
+                    | ord => ord) keys
+                val resVec = Vector.tabulate (k, fn i => Int64.fromInt (#2 (Array.sub (keys, i))))
+              in
+                (I.fromVector TensorDtype.i64 ([k], resVec), gEnd)
+              end
+          end
     end
 
   fun xavierUniform {fanIn : int, fanOut : int, gain : real} (shp : int list) (g : Random.gen) =
@@ -4720,5 +4920,548 @@ struct
           in Array.update (counts, idx, Array.sub (counts, idx) + 1) end) v
     in
       I.fromVector TensorDtype.i64 ([outLen], Vector.tabulate (outLen, fn i => Int64.fromInt (Array.sub (counts, i))))
+    end
+
+  (* ---- Pairwise Distances ---- *)
+
+  fun validateDistMetric (metric : dist_metric) : unit =
+    case metric of
+      DistMinkowski p =>
+        if not (Real.isFinite p) then
+          TensorError.fail (TensorError.NonFiniteInput, "dist_metric: Minkowski p must be finite")
+        else if p <= 0.0 then
+          TensorError.fail (TensorError.InvalidShape, "dist_metric: Minkowski p must be > 0")
+        else ()
+    | _ => ()
+
+  fun checkFiniteRealVec (opName : string, v : RealVector.vector, len : int) : unit =
+    let
+      fun loop i =
+        if i >= len then ()
+        else if Real.isFinite (RealVector.sub (v, i)) then loop (i + 1)
+        else TensorError.fail (TensorError.NonFiniteInput,
+               opName ^ ": non-finite input at index " ^ Int.toString i)
+    in
+      loop 0
+    end
+
+  fun directSqDiffRow (xVec : RealVector.vector, xOff : int, yVec : RealVector.vector, yOff : int, d : int) : real =
+    let
+      fun loop (k, acc) =
+        if k >= d then acc
+        else
+          let
+            val diff = RealVector.sub (xVec, xOff + k) - RealVector.sub (yVec, yOff + k)
+          in
+            loop (k + 1, acc + diff * diff)
+          end
+    in
+      loop (0, 0.0)
+    end
+
+  fun directL2DiffRow (xVec : RealVector.vector, xOff : int, yVec : RealVector.vector, yOff : int, d : int) : real =
+    let
+      val sq = directSqDiffRow (xVec, xOff, yVec, yOff, d)
+    in
+      if Real.isFinite sq then Math.sqrt sq
+      else
+        let
+          fun findMax (k, mx) =
+            if k >= d then mx
+            else findMax (k + 1, Real.max (mx, Real.abs (RealVector.sub (xVec, xOff + k) - RealVector.sub (yVec, yOff + k))))
+          val mx = findMax (0, 0.0)
+        in
+          if Real.== (mx, 0.0) then 0.0
+          else if not (Real.isFinite mx) then Real.posInf
+          else
+            let
+              fun sumScaled (k, acc) =
+                if k >= d then acc
+                else
+                  let
+                    val r = (RealVector.sub (xVec, xOff + k) - RealVector.sub (yVec, yOff + k)) / mx
+                  in
+                    sumScaled (k + 1, acc + r * r)
+                  end
+            in
+              mx * Math.sqrt (sumScaled (0, 0.0))
+            end
+        end
+    end
+
+  fun normalizeRowsL2 (src : RealVector.vector, nRows : int, d : int) : RealVector.vector =
+    let
+      val arr = RealArray.array (nRows * d, 0.0)
+      fun doRow i =
+        if i >= nRows then ()
+        else
+          let
+            val rowOff = i * d
+            fun findMax (k, mx) =
+              if k >= d then mx
+              else findMax (k + 1, Real.max (mx, Real.abs (RealVector.sub (src, rowOff + k))))
+            val mx = findMax (0, 0.0)
+          in
+            if Real.== (mx, 0.0) then ()
+            else
+              let
+                fun sumSq (k, acc) =
+                  if k >= d then acc
+                  else
+                    let val r = RealVector.sub (src, rowOff + k) / mx
+                    in sumSq (k + 1, acc + r * r) end
+                val scale = mx * Math.sqrt (sumSq (0, 0.0))
+              in
+                if Real.isFinite scale andalso scale > 0.0 then
+                  let
+                    fun writeK k =
+                      if k >= d then ()
+                      else (RealArray.update (arr, rowOff + k, RealVector.sub (src, rowOff + k) / scale);
+                            writeK (k + 1))
+                  in
+                    writeK 0
+                  end
+                else
+                  let
+                    val s = Math.sqrt (sumSq (0, 0.0))
+                    fun writeK k =
+                      if k >= d then ()
+                      else (RealArray.update (arr, rowOff + k, (RealVector.sub (src, rowOff + k) / mx) / s);
+                            writeK (k + 1))
+                  in
+                    writeK 0
+                  end
+              end;
+            doRow (i + 1)
+          end
+      val () = doRow 0
+    in
+      RealArray.vector arr
+    end
+
+  fun cdistRaw (metric : dist_metric, xVec : RealVector.vector, m : int,
+                yVec : RealVector.vector, n : int, d : int) : RealArray.array =
+    let
+      val out = RealArray.array (m * n, 0.0)
+      fun sqRowNorms (v : RealVector.vector, rows : int) : RealArray.array =
+        let
+          val norms = RealArray.array (rows, 0.0)
+          fun doRow i =
+            if i >= rows then ()
+            else
+              let
+                val off = i * d
+                fun loop (k, acc) =
+                  if k >= d then acc
+                  else
+                    let val xk = RealVector.sub (v, off + k)
+                    in loop (k + 1, acc + xk * xk) end
+              in
+                RealArray.update (norms, i, loop (0, 0.0));
+                doRow (i + 1)
+              end
+          val () = doRow 0
+        in
+          norms
+        end
+    in
+      case metric of
+        DistSqEuclidean =>
+          let
+            val rNorms = sqRowNorms (xVec, m)
+            val sNorms = sqRowNorms (yVec, n)
+            val () = I.dgemm {
+              transA = I.gemmNoTrans, transB = I.gemmTrans,
+              m = m, n = n, k = d,
+              alpha = ~2.0, a = xVec, aOff = 0, lda = d,
+              b = yVec, bOff = 0, ldb = d,
+              beta = 0.0, c = out, cOff = 0, ldc = n
+            }
+            fun fixI i =
+              if i >= m then ()
+              else
+                let
+                  val ri = RealArray.sub (rNorms, i)
+                  val rowBase = i * n
+                  val xOff = i * d
+                  fun fixJ j =
+                    if j >= n then ()
+                    else
+                      let
+                        val sj = RealArray.sub (sNorms, j)
+                        val idx = rowBase + j
+                        val gij = RealArray.sub (out, idx)
+                        val raw = ri + sj + gij
+                        val d2 =
+                          if not (Real.isFinite raw) orelse raw < 1.0e~8 * (ri + sj) then
+                            directSqDiffRow (xVec, xOff, yVec, j * d, d)
+                          else if raw < 0.0 then 0.0
+                          else raw
+                      in
+                        RealArray.update (out, idx, d2);
+                        fixJ (j + 1)
+                      end
+                in
+                  fixJ 0;
+                  fixI (i + 1)
+                end
+            val () = fixI 0
+          in
+            out
+          end
+      | DistEuclidean =>
+          let
+            val rNorms = sqRowNorms (xVec, m)
+            val sNorms = sqRowNorms (yVec, n)
+            val () = I.dgemm {
+              transA = I.gemmNoTrans, transB = I.gemmTrans,
+              m = m, n = n, k = d,
+              alpha = ~2.0, a = xVec, aOff = 0, lda = d,
+              b = yVec, bOff = 0, ldb = d,
+              beta = 0.0, c = out, cOff = 0, ldc = n
+            }
+            fun fixI i =
+              if i >= m then ()
+              else
+                let
+                  val ri = RealArray.sub (rNorms, i)
+                  val rowBase = i * n
+                  val xOff = i * d
+                  fun fixJ j =
+                    if j >= n then ()
+                    else
+                      let
+                        val sj = RealArray.sub (sNorms, j)
+                        val idx = rowBase + j
+                        val gij = RealArray.sub (out, idx)
+                        val raw = ri + sj + gij
+                        val dist =
+                          if not (Real.isFinite raw) orelse raw < 1.0e~8 * (ri + sj) then
+                            directL2DiffRow (xVec, xOff, yVec, j * d, d)
+                          else if raw <= 0.0 then 0.0
+                          else Math.sqrt raw
+                      in
+                        RealArray.update (out, idx, dist);
+                        fixJ (j + 1)
+                      end
+                in
+                  fixJ 0;
+                  fixI (i + 1)
+                end
+            val () = fixI 0
+          in
+            out
+          end
+      | DistCosine =>
+          let
+            val xHat = normalizeRowsL2 (xVec, m, d)
+            val yHat = normalizeRowsL2 (yVec, n, d)
+            val () = I.dgemm {
+              transA = I.gemmNoTrans, transB = I.gemmTrans,
+              m = m, n = n, k = d,
+              alpha = 1.0, a = xHat, aOff = 0, lda = d,
+              b = yHat, bOff = 0, ldb = d,
+              beta = 0.0, c = out, cOff = 0, ldc = n
+            }
+            val total = m * n
+            fun fix idx =
+              if idx >= total then ()
+              else
+                let
+                  val dVal = 1.0 - RealArray.sub (out, idx)
+                  val clamped =
+                    if not (Real.isFinite dVal) then 1.0
+                    else if dVal < 0.0 then 0.0
+                    else if dVal > 2.0 then 2.0
+                    else dVal
+                in
+                  RealArray.update (out, idx, clamped);
+                  fix (idx + 1)
+                end
+            val () = fix 0
+          in
+            out
+          end
+      | DistManhattan =>
+          let
+            fun loopI i =
+              if i >= m then ()
+              else
+                let
+                  val xOff = i * d
+                  val rowBase = i * n
+                  fun loopJ j =
+                    if j >= n then ()
+                    else
+                      let
+                        val yOff = j * d
+                        fun sumK (k, acc) =
+                          if k >= d then acc
+                          else sumK (k + 1, acc + Real.abs (RealVector.sub (xVec, xOff + k) - RealVector.sub (yVec, yOff + k)))
+                      in
+                        RealArray.update (out, rowBase + j, sumK (0, 0.0));
+                        loopJ (j + 1)
+                      end
+                in
+                  loopJ 0;
+                  loopI (i + 1)
+                end
+            val () = loopI 0
+          in
+            out
+          end
+      | DistChebyshev =>
+          let
+            fun loopI i =
+              if i >= m then ()
+              else
+                let
+                  val xOff = i * d
+                  val rowBase = i * n
+                  fun loopJ j =
+                    if j >= n then ()
+                    else
+                      let
+                        val yOff = j * d
+                        fun maxK (k, mx) =
+                          if k >= d then mx
+                          else maxK (k + 1, Real.max (mx, Real.abs (RealVector.sub (xVec, xOff + k) - RealVector.sub (yVec, yOff + k))))
+                      in
+                        RealArray.update (out, rowBase + j, maxK (0, 0.0));
+                        loopJ (j + 1)
+                      end
+                in
+                  loopJ 0;
+                  loopI (i + 1)
+                end
+            val () = loopI 0
+          in
+            out
+          end
+      | DistMinkowski p =>
+          if Real.== (p, 1.0) then cdistRaw (DistManhattan, xVec, m, yVec, n, d)
+          else if Real.== (p, 2.0) then cdistRaw (DistEuclidean, xVec, m, yVec, n, d)
+          else
+            let
+              val invP = 1.0 / p
+              fun loopI i =
+                if i >= m then ()
+                else
+                  let
+                    val xOff = i * d
+                    val rowBase = i * n
+                    fun loopJ j =
+                      if j >= n then ()
+                      else
+                        let
+                          val yOff = j * d
+                          fun maxK (k, mx) =
+                            if k >= d then mx
+                            else maxK (k + 1, Real.max (mx, Real.abs (RealVector.sub (xVec, xOff + k) - RealVector.sub (yVec, yOff + k))))
+                          val mx = maxK (0, 0.0)
+                          val dist =
+                            if Real.== (mx, 0.0) then 0.0
+                            else if not (Real.isFinite mx) then Real.posInf
+                            else
+                              let
+                                fun sumK (k, acc) =
+                                  if k >= d then acc
+                                  else
+                                    let
+                                      val ad = Real.abs (RealVector.sub (xVec, xOff + k) - RealVector.sub (yVec, yOff + k))
+                                    in
+                                      if Real.== (ad, 0.0) then sumK (k + 1, acc)
+                                      else sumK (k + 1, acc + Math.pow (ad / mx, p))
+                                    end
+                              in
+                                mx * Math.pow (sumK (0, 0.0), invP)
+                              end
+                        in
+                          RealArray.update (out, rowBase + j, dist);
+                          loopJ (j + 1)
+                        end
+                  in
+                    loopJ 0;
+                    loopI (i + 1)
+                  end
+              val () = loopI 0
+            in
+              out
+            end
+    end
+
+  fun cdist (metric : dist_metric) (x : f64, y : f64) : f64 =
+    let
+      val () = validateDistMetric metric
+      val (m, dx) =
+        case I.shape x of
+          [r, c] => (r, c)
+        | _ => TensorError.fail (TensorError.ShapeMismatch,
+                 "cdist: expected rank-2 x [m, d], got rank " ^ Int.toString (I.rank x))
+      val (n, dy) =
+        case I.shape y of
+          [r, c] => (r, c)
+        | _ => TensorError.fail (TensorError.ShapeMismatch,
+                 "cdist: expected rank-2 y [n, d], got rank " ^ Int.toString (I.rank y))
+      val () =
+        if dx <> dy then
+          TensorError.fail (TensorError.ShapeMismatch,
+            "cdist: feature dimension mismatch " ^ Int.toString dx ^ " vs " ^ Int.toString dy)
+        else ()
+      val d = dx
+      val _ = I.validateShape [m, n]
+      val xc = I.contiguous x
+      val yc = I.contiguous y
+      val xVec = I.toRealVector xc
+      val yVec = I.toRealVector yc
+      val () = checkFiniteRealVec ("cdist", xVec, m * d)
+      val () = checkFiniteRealVec ("cdist", yVec, n * d)
+    in
+      if m = 0 orelse n = 0 then I.zeros TensorDtype.f64 [m, n]
+      else if d = 0 then
+        (case metric of
+           DistCosine => I.full TensorDtype.f64 ([m, n], 1.0)
+         | _ => I.zeros TensorDtype.f64 [m, n])
+      else
+        I.fromRealVector ([m, n], RealArray.vector (cdistRaw (metric, xVec, m, yVec, n, d)))
+    end
+
+  fun pdist (metric : dist_metric) (x : f64) : f64 =
+    let
+      val () = validateDistMetric metric
+      val (n, d) =
+        case I.shape x of
+          [r, c] => (r, c)
+        | _ => TensorError.fail (TensorError.ShapeMismatch,
+                 "pdist: expected rank-2 x [n, d], got rank " ^ Int.toString (I.rank x))
+      val _ = I.validateShape [n, n]
+      val xc = I.contiguous x
+      val xVec = I.toRealVector xc
+      val () = checkFiniteRealVec ("pdist", xVec, n * d)
+    in
+      if n = 0 then I.zeros TensorDtype.f64 [0, 0]
+      else if n = 1 then I.zeros TensorDtype.f64 [1, 1]
+      else if d = 0 then
+        (case metric of
+           DistCosine =>
+             let
+               val out = RealArray.array (n * n, 1.0)
+               fun diagZero i =
+                 if i >= n then ()
+                 else (RealArray.update (out, i * n + i, 0.0); diagZero (i + 1))
+               val () = diagZero 0
+             in
+               I.fromRealVector ([n, n], RealArray.vector out)
+             end
+         | _ => I.zeros TensorDtype.f64 [n, n])
+      else
+        let
+          val isGramMetric =
+            case metric of
+              DistEuclidean => true
+            | DistSqEuclidean => true
+            | DistCosine => true
+            | DistMinkowski p => Real.== (p, 2.0)
+            | _ => false
+        in
+          if isGramMetric then
+            let
+              val out = cdistRaw (metric, xVec, n, xVec, n, d)
+              fun symDiag i =
+                if i >= n then ()
+                else
+                  let
+                    val () = RealArray.update (out, i * n + i, 0.0)
+                    fun symJ j =
+                      if j >= n then ()
+                      else
+                        let
+                          val v = RealArray.sub (out, i * n + j)
+                        in
+                          RealArray.update (out, j * n + i, v);
+                          symJ (j + 1)
+                        end
+                  in
+                    symJ (i + 1);
+                    symDiag (i + 1)
+                  end
+              val () = symDiag 0
+            in
+              I.fromRealVector ([n, n], RealArray.vector out)
+            end
+          else
+            let
+              val out = RealArray.array (n * n, 0.0)
+              fun pairDist (xOff, yOff) : real =
+                case metric of
+                  DistManhattan =>
+                    let
+                      fun sumK (k, acc) =
+                        if k >= d then acc
+                        else sumK (k + 1, acc + Real.abs (RealVector.sub (xVec, xOff + k) - RealVector.sub (xVec, yOff + k)))
+                    in sumK (0, 0.0) end
+                | DistChebyshev =>
+                    let
+                      fun maxK (k, mx) =
+                        if k >= d then mx
+                        else maxK (k + 1, Real.max (mx, Real.abs (RealVector.sub (xVec, xOff + k) - RealVector.sub (xVec, yOff + k))))
+                    in maxK (0, 0.0) end
+                | DistMinkowski p =>
+                    if Real.== (p, 1.0) then
+                      let
+                        fun sumK (k, acc) =
+                          if k >= d then acc
+                          else sumK (k + 1, acc + Real.abs (RealVector.sub (xVec, xOff + k) - RealVector.sub (xVec, yOff + k)))
+                      in sumK (0, 0.0) end
+                    else
+                      let
+                        fun maxK (k, mx) =
+                          if k >= d then mx
+                          else maxK (k + 1, Real.max (mx, Real.abs (RealVector.sub (xVec, xOff + k) - RealVector.sub (xVec, yOff + k))))
+                        val mx = maxK (0, 0.0)
+                      in
+                        if Real.== (mx, 0.0) then 0.0
+                        else if not (Real.isFinite mx) then Real.posInf
+                        else
+                          let
+                            val invP = 1.0 / p
+                            fun sumK (k, acc) =
+                              if k >= d then acc
+                              else
+                                let
+                                  val ad = Real.abs (RealVector.sub (xVec, xOff + k) - RealVector.sub (xVec, yOff + k))
+                                in
+                                  if Real.== (ad, 0.0) then sumK (k + 1, acc)
+                                  else sumK (k + 1, acc + Math.pow (ad / mx, p))
+                                end
+                          in
+                            mx * Math.pow (sumK (0, 0.0), invP)
+                          end
+                      end
+                | _ => 0.0
+              fun loopI i =
+                if i >= n then ()
+                else
+                  let
+                    val xOff = i * d
+                    fun loopJ j =
+                      if j >= n then ()
+                      else
+                        let
+                          val v = pairDist (xOff, j * d)
+                        in
+                          RealArray.update (out, i * n + j, v);
+                          RealArray.update (out, j * n + i, v);
+                          loopJ (j + 1)
+                        end
+                  in
+                    loopJ (i + 1);
+                    loopI (i + 1)
+                  end
+              val () = loopI 0
+            in
+              I.fromRealVector ([n, n], RealArray.vector out)
+            end
+        end
     end
 end

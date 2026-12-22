@@ -60,6 +60,13 @@ sig
      Raises: `Domain` if any entry in `values` is non-finite. *)
   val fromCsr : {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : real vector} -> csr_mat
 
+  (* `fromCsrReal {rows, cols, rowPtr, colIdx, values}` builds a CSR matrix directly from unboxed `RealVector.vector` values.
+
+     Raises: `LinAlg.DimensionMismatch` if dimensions or CSR pointer bounds are inconsistent.
+
+     Raises: `Domain` if any entry in `values` is non-finite. *)
+  val fromCsrReal : {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : RealVector.vector} -> csr_mat
+
   (* `rows a` returns the number of rows of `a`. *)
   val rows : csr_mat -> int
 
@@ -68,6 +75,42 @@ sig
 
   (* `nnz a` returns the number of stored non-zero slots in `a`. *)
   val nnz : csr_mat -> int
+
+  (* `rowPtr a` returns the CSR row-pointer vector of length `rows a + 1`. *)
+  val rowPtr : csr_mat -> int vector
+
+  (* `colIdx a` returns the sorted per-row column-index vector of length `nnz a`. *)
+  val colIdx : csr_mat -> int vector
+
+  (* `valuesReal a` returns the unboxed non-zero values as `RealVector.vector` in O(1). *)
+  val valuesReal : csr_mat -> RealVector.vector
+
+  (* `rowEntries (a, r)` returns the `(col, value)` pairs of row `r` in ascending column order.
+
+     Raises: `Subscript` if `r < 0` or `r >= rows a`. *)
+  val rowEntries : csr_mat * int -> (int * real) list
+
+  (* `sliceRows (a, idxs)` extracts rows at `idxs` in order into a new `csr_mat`.
+
+     Raises: `Subscript` if any index in `idxs` is outside `[0, rows a)`. *)
+  val sliceRows : csr_mat * int vector -> csr_mat
+
+  (* `scaleRows (a, w)` scales row `r` of `a` by `w[r]` for 1-D `Tensor.f64` `w` of length `rows a`.
+
+     Raises: `LinAlg.DimensionMismatch` if `w` is not rank-1 of length `rows a`.
+
+     Raises: `Domain` if `w` or any scaled entry is non-finite. *)
+  val scaleRows : csr_mat * Tensor.f64 -> csr_mat
+
+  (* `scaleCols (a, w)` scales column `c` of `a` by `w[c]` for 1-D `Tensor.f64` `w` of length `cols a`.
+
+     Raises: `LinAlg.DimensionMismatch` if `w` is not rank-1 of length `cols a`.
+
+     Raises: `Domain` if `w` or any scaled entry is non-finite. *)
+  val scaleCols : csr_mat * Tensor.f64 -> csr_mat
+
+  (* `colNormsSq a` returns a 1-D `[cols a]` `Tensor.f64` of squared L2 column norms. *)
+  val colNormsSq : csr_mat -> Tensor.f64
 
   (* `transpose a` returns the sparse transpose `a^T`. *)
   val transpose : csr_mat -> csr_mat
@@ -83,6 +126,30 @@ sig
 
      Raises: `LinAlg.DimensionMismatch` if `Vector.length y <> rows a`. *)
   val matVecT : csr_mat * real vector -> real vector
+
+  (* `matMulDense (a, x)` computes `a * x` for rank-2 `[cols a, k]` `Tensor.f64`, returning `[rows a, k]`.
+
+     Raises: `LinAlg.DimensionMismatch` if `x` is not rank-2 with `cols a` rows.
+
+     Raises: `Domain` if `x` contains non-finite entries. *)
+  val matMulDense : csr_mat * Tensor.f64 -> Tensor.f64
+
+  (* `matMulDenseT (a, x)` computes `a^T * x` for rank-2 `[rows a, k]` `Tensor.f64`, returning `[cols a, k]`.
+
+     Raises: `LinAlg.DimensionMismatch` if `x` is not rank-2 with `rows a` rows.
+
+     Raises: `Domain` if `x` contains non-finite entries. *)
+  val matMulDenseT : csr_mat * Tensor.f64 -> Tensor.f64
+
+  (* `toTensor a` converts sparse `a` to a dense `[rows a, cols a]` `Tensor.f64`. *)
+  val toTensor : csr_mat -> Tensor.f64
+
+  (* `fromTensor {tol} t` builds a CSR matrix from entries of rank-2 `Tensor.f64` `t` with `|v| > tol`.
+
+     Raises: `LinAlg.DimensionMismatch` if `t` does not have rank 2.
+
+     Raises: `Domain` if `tol < 0.0`, `tol` is non-finite, or `t` contains non-finite entries. *)
+  val fromTensor : {tol : real} -> Tensor.f64 -> csr_mat
 
   (* `diag a` returns the main diagonal of `a` with length `min (rows a, cols a)`. *)
   val diag : csr_mat -> real vector

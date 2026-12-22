@@ -502,7 +502,7 @@
    ]
   },
   "OPTIMIZE": {
-   "doc": "1D root-finding and unconstrained nonlinear optimization: Brent, Levenberg-Marquardt,\nNelder-Mead, L-BFGS, and Polak-Ribiere+ conjugate gradient.\n\n",
+   "doc": "1D root-finding and nonlinear optimization: Brent, Levenberg-Marquardt,\nNelder-Mead, L-BFGS, L-BFGS-B, OWL-QN, conjugate gradient, and Tensor.f64 solvers.\n\n",
    "page": "sig/OPTIMIZE.md",
    "members": [
     {
@@ -525,6 +525,13 @@
      "spec": "type opt_result = {\n  params : real vector,\n  objective : real,\n  iterations : int,\n  converged : bool\n}",
      "doc": "Result of a multivariate optimization solve.\n\n",
      "page": "sig/OPTIMIZE.md#type-opt_result"
+    },
+    {
+     "kind": "type",
+     "name": "tensor_opt_result",
+     "spec": "type tensor_opt_result = {\n  params : Tensor.f64,\n  objective : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Result of a `Tensor.f64` optimization solve.\n\n",
+     "page": "sig/OPTIMIZE.md#type-tensor_opt_result"
     },
     {
      "kind": "val",
@@ -560,6 +567,48 @@
      "spec": "val conjugateGradient : {\n  objective : real vector -> real,\n  grad : real vector -> real vector,\n  initial : real vector,\n  gradTol : real,\n  maxIter : int\n} -> opt_result",
      "doc": "`conjugateGradient spec` minimizes `objective` via Polak-Ribiere+ conjugate gradients and strong Wolfe line search.\n\nApplies automatic Powell orthogonality restarts and stops when `||g||_inf <= gradTol`.\n\n**Raises** `OptimizationError` on invalid parameters, empty initial vector, or non-finite objective/gradient values.\n\n**Example** `#converged (Optimize.conjugateGradient {objective = fn v => let val x = Vector.sub (v, 0) + 1.0 in x * x end, grad = fn v => Vector.fromList [2.0 * (Vector.sub (v, 0) + 1.0)], initial = Vector.fromList [3.0], gradTol = 1.0e~10, maxIter = 50})`\n\n",
      "page": "sig/OPTIMIZE.md#val-conjugategradient"
+    },
+    {
+     "kind": "val",
+     "name": "lbfgsB",
+     "spec": "val lbfgsB : {\n  objective : real vector -> real,\n  grad : real vector -> real vector,\n  initial : real vector,\n  lower : real option vector,\n  upper : real option vector,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`lbfgsB spec` minimizes `objective` subject to box bounds `lower[i] <= x[i] <= upper[i]`.\n\nUses Byrd-Lu-Nocedal-Zhu generalized Cauchy point and compact L-BFGS subspace minimization over the free variables.\n\n**Raises** `OptimizationError` on invalid bounds, empty initial vector, or non-finite values.\n\n",
+     "page": "sig/OPTIMIZE.md#val-lbfgsb"
+    },
+    {
+     "kind": "val",
+     "name": "owlqn",
+     "spec": "val owlqn : {\n  objective : real vector -> real,\n  grad : real vector -> real vector,\n  initial : real vector,\n  l1Weights : real vector,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`owlqn spec` minimizes `objective x + sum_i l1Weights[i] * |x[i]|` via Orthant-Wise L-BFGS.\n\nUses Andrew-Gao (2007) pseudo-gradients and orthant-projected backtracking line search.\n\n**Raises** `OptimizationError` on negative or mismatched `l1Weights`, invalid parameters, or non-finite values.\n\n",
+     "page": "sig/OPTIMIZE.md#val-owlqn"
+    },
+    {
+     "kind": "val",
+     "name": "lbfgsTensor",
+     "spec": "val lbfgsTensor : {\n  objective : Tensor.f64 -> real,\n  grad : Tensor.f64 -> Tensor.f64,\n  initial : Tensor.f64,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> tensor_opt_result",
+     "doc": "`lbfgsTensor spec` minimizes `objective` over unboxed `Tensor.f64` without boxing copies.\n\n**Raises** `OptimizationError` on empty initial tensor, invalid parameters, or non-finite values.\n\n",
+     "page": "sig/OPTIMIZE.md#val-lbfgstensor"
+    },
+    {
+     "kind": "val",
+     "name": "lbfgsBTensor",
+     "spec": "val lbfgsBTensor : {\n  objective : Tensor.f64 -> real,\n  grad : Tensor.f64 -> Tensor.f64,\n  initial : Tensor.f64,\n  lower : Tensor.f64 option,\n  upper : Tensor.f64 option,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> tensor_opt_result",
+     "doc": "`lbfgsBTensor spec` minimizes `objective` over `Tensor.f64` with optional box bounds.\n\nNegative infinity in `lower` and positive infinity in `upper` denote unbounded coordinates.\n\n**Raises** `OptimizationError` on invalid bounds, shape mismatch, or non-finite values.\n\n",
+     "page": "sig/OPTIMIZE.md#val-lbfgsbtensor"
+    },
+    {
+     "kind": "val",
+     "name": "owlqnTensor",
+     "spec": "val owlqnTensor : {\n  objective : Tensor.f64 -> real,\n  grad : Tensor.f64 -> Tensor.f64,\n  initial : Tensor.f64,\n  l1Weights : Tensor.f64,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> tensor_opt_result",
+     "doc": "`owlqnTensor spec` minimizes `objective x + sum_i l1Weights[i] * |x[i]|` over unboxed `Tensor.f64`.\n\n**Raises** `OptimizationError` on negative or mismatched `l1Weights`, invalid parameters, or non-finite values.\n\n",
+     "page": "sig/OPTIMIZE.md#val-owlqntensor"
+    },
+    {
+     "kind": "val",
+     "name": "conjugateGradientTensor",
+     "spec": "val conjugateGradientTensor : {\n  objective : Tensor.f64 -> real,\n  grad : Tensor.f64 -> Tensor.f64,\n  initial : Tensor.f64,\n  gradTol : real,\n  maxIter : int\n} -> tensor_opt_result",
+     "doc": "`conjugateGradientTensor spec` minimizes `objective` via Polak-Ribiere+ CG over unboxed `Tensor.f64`.\n\n**Raises** `OptimizationError` on empty initial tensor, invalid parameters, or non-finite values.\n\n",
+     "page": "sig/OPTIMIZE.md#val-conjugategradienttensor"
     }
    ]
   },
@@ -625,6 +674,13 @@
     },
     {
      "kind": "val",
+     "name": "fromCsrReal",
+     "spec": "val fromCsrReal : {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : RealVector.vector} -> csr_mat",
+     "doc": "`fromCsrReal {rows, cols, rowPtr, colIdx, values}` builds a CSR matrix directly from unboxed `RealVector.vector` values.\n\n**Raises** `LinAlg.DimensionMismatch` if dimensions or CSR pointer bounds are inconsistent.\n\n**Raises** `Domain` if any entry in `values` is non-finite.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-fromcsrreal"
+    },
+    {
+     "kind": "val",
      "name": "rows",
      "spec": "val rows : csr_mat -> int",
      "doc": "`rows a` returns the number of rows of `a`.\n\n",
@@ -646,6 +702,62 @@
     },
     {
      "kind": "val",
+     "name": "rowPtr",
+     "spec": "val rowPtr : csr_mat -> int vector",
+     "doc": "`rowPtr a` returns the CSR row-pointer vector of length `rows a + 1`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-rowptr"
+    },
+    {
+     "kind": "val",
+     "name": "colIdx",
+     "spec": "val colIdx : csr_mat -> int vector",
+     "doc": "`colIdx a` returns the sorted per-row column-index vector of length `nnz a`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-colidx"
+    },
+    {
+     "kind": "val",
+     "name": "valuesReal",
+     "spec": "val valuesReal : csr_mat -> RealVector.vector",
+     "doc": "`valuesReal a` returns the unboxed non-zero values as `RealVector.vector` in O(1).\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-valuesreal"
+    },
+    {
+     "kind": "val",
+     "name": "rowEntries",
+     "spec": "val rowEntries : csr_mat * int -> (int * real) list",
+     "doc": "`rowEntries (a, r)` returns the `(col, value)` pairs of row `r` in ascending column order.\n\n**Raises** `Subscript` if `r < 0` or `r >= rows a`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-rowentries"
+    },
+    {
+     "kind": "val",
+     "name": "sliceRows",
+     "spec": "val sliceRows : csr_mat * int vector -> csr_mat",
+     "doc": "`sliceRows (a, idxs)` extracts rows at `idxs` in order into a new `csr_mat`.\n\n**Raises** `Subscript` if any index in `idxs` is outside `[0, rows a)`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-slicerows"
+    },
+    {
+     "kind": "val",
+     "name": "scaleRows",
+     "spec": "val scaleRows : csr_mat * Tensor.f64 -> csr_mat",
+     "doc": "`scaleRows (a, w)` scales row `r` of `a` by `w[r]` for 1-D `Tensor.f64` `w` of length `rows a`.\n\n**Raises** `LinAlg.DimensionMismatch` if `w` is not rank-1 of length `rows a`.\n\n**Raises** `Domain` if `w` or any scaled entry is non-finite.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-scalerows"
+    },
+    {
+     "kind": "val",
+     "name": "scaleCols",
+     "spec": "val scaleCols : csr_mat * Tensor.f64 -> csr_mat",
+     "doc": "`scaleCols (a, w)` scales column `c` of `a` by `w[c]` for 1-D `Tensor.f64` `w` of length `cols a`.\n\n**Raises** `LinAlg.DimensionMismatch` if `w` is not rank-1 of length `cols a`.\n\n**Raises** `Domain` if `w` or any scaled entry is non-finite.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-scalecols"
+    },
+    {
+     "kind": "val",
+     "name": "colNormsSq",
+     "spec": "val colNormsSq : csr_mat -> Tensor.f64",
+     "doc": "`colNormsSq a` returns a 1-D `[cols a]` `Tensor.f64` of squared L2 column norms.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-colnormssq"
+    },
+    {
+     "kind": "val",
      "name": "transpose",
      "spec": "val transpose : csr_mat -> csr_mat",
      "doc": "`transpose a` returns the sparse transpose `a^T`.\n\n",
@@ -664,6 +776,34 @@
      "spec": "val matVecT : csr_mat * real vector -> real vector",
      "doc": "`matVecT (a, y)` computes the transposed matrix-vector product `a^T * y`.\n\n**Raises** `LinAlg.DimensionMismatch` if `Vector.length y <> rows a`.\n\n",
      "page": "sig/SPARSE_LIN_ALG.md#val-matvect"
+    },
+    {
+     "kind": "val",
+     "name": "matMulDense",
+     "spec": "val matMulDense : csr_mat * Tensor.f64 -> Tensor.f64",
+     "doc": "`matMulDense (a, x)` computes `a * x` for rank-2 `[cols a, k]` `Tensor.f64`, returning `[rows a, k]`.\n\n**Raises** `LinAlg.DimensionMismatch` if `x` is not rank-2 with `cols a` rows.\n\n**Raises** `Domain` if `x` contains non-finite entries.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-matmuldense"
+    },
+    {
+     "kind": "val",
+     "name": "matMulDenseT",
+     "spec": "val matMulDenseT : csr_mat * Tensor.f64 -> Tensor.f64",
+     "doc": "`matMulDenseT (a, x)` computes `a^T * x` for rank-2 `[rows a, k]` `Tensor.f64`, returning `[cols a, k]`.\n\n**Raises** `LinAlg.DimensionMismatch` if `x` is not rank-2 with `rows a` rows.\n\n**Raises** `Domain` if `x` contains non-finite entries.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-matmuldenset"
+    },
+    {
+     "kind": "val",
+     "name": "toTensor",
+     "spec": "val toTensor : csr_mat -> Tensor.f64",
+     "doc": "`toTensor a` converts sparse `a` to a dense `[rows a, cols a]` `Tensor.f64`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-totensor"
+    },
+    {
+     "kind": "val",
+     "name": "fromTensor",
+     "spec": "val fromTensor : {tol : real} -> Tensor.f64 -> csr_mat",
+     "doc": "`fromTensor {tol} t` builds a CSR matrix from entries of rank-2 `Tensor.f64` `t` with `|v| > tol`.\n\n**Raises** `LinAlg.DimensionMismatch` if `t` does not have rank 2.\n\n**Raises** `Domain` if `tol < 0.0`, `tol` is non-finite, or `t` contains non-finite entries.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-fromtensor"
     },
     {
      "kind": "val",

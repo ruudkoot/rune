@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 8 of 8 entries documented |
+| Documentation | 15 of 15 entries documented |
 | Tests | not listed |
 | Source | [lib/math/float/optimize\_sig.sml](../../../../../lib/math/float/optimize_sig.sml) |
 
@@ -21,8 +21,8 @@ structure Optimize :> OPTIMIZE
 | --- | --- | --- |
 | [`Optimize`](../str/Optimize.md) |  | [lib/math/float/optimize.sml](../../../../../lib/math/float/optimize.sml) |
 
-1D root-finding and unconstrained nonlinear optimization: Brent, Levenberg-Marquardt,
-Nelder-Mead, L-BFGS, and Polak-Ribiere+ conjugate gradient.
+1D root-finding and nonlinear optimization: Brent, Levenberg-Marquardt,
+Nelder-Mead, L-BFGS, L-BFGS-B, OWL-QN, conjugate gradient, and Tensor.f64 solvers.
 
 ## Interface
 
@@ -41,6 +41,12 @@ sig
     <a href="#fld-opt_result.objective">objective</a> : real,
     <a href="#fld-opt_result.iterations">iterations</a> : int,
     <a href="#fld-opt_result.converged">converged</a> : bool
+  }
+  type <a href="#type-tensor_opt_result">tensor_opt_result</a> = {
+    <a href="#fld-tensor_opt_result.params">params</a> : Tensor.f64,
+    <a href="#fld-tensor_opt_result.objective">objective</a> : real,
+    <a href="#fld-tensor_opt_result.iterations">iterations</a> : int,
+    <a href="#fld-tensor_opt_result.converged">converged</a> : bool
   }
   val <a href="#val-brent">brent</a> : {
     <a href="#fld-brent.f">f</a> : real -&gt; real,
@@ -78,6 +84,64 @@ sig
     <a href="#fld-conjugategradient.gradtol">gradTol</a> : real,
     <a href="#fld-conjugategradient.maxiter">maxIter</a> : int
   } -&gt; opt_result
+  val <a href="#val-lbfgsb">lbfgsB</a> : {
+    <a href="#fld-lbfgsb.objective">objective</a> : real vector -&gt; real,
+    <a href="#fld-lbfgsb.grad">grad</a> : real vector -&gt; real vector,
+    <a href="#fld-lbfgsb.initial">initial</a> : real vector,
+    <a href="#fld-lbfgsb.lower">lower</a> : real option vector,
+    <a href="#fld-lbfgsb.upper">upper</a> : real option vector,
+    <a href="#fld-lbfgsb.historysize">historySize</a> : int,
+    <a href="#fld-lbfgsb.gradtol">gradTol</a> : real,
+    <a href="#fld-lbfgsb.steptol">stepTol</a> : real,
+    <a href="#fld-lbfgsb.maxiter">maxIter</a> : int
+  } -&gt; opt_result
+  val <a href="#val-owlqn">owlqn</a> : {
+    <a href="#fld-owlqn.objective">objective</a> : real vector -&gt; real,
+    <a href="#fld-owlqn.grad">grad</a> : real vector -&gt; real vector,
+    <a href="#fld-owlqn.initial">initial</a> : real vector,
+    <a href="#fld-owlqn.l1weights">l1Weights</a> : real vector,
+    <a href="#fld-owlqn.historysize">historySize</a> : int,
+    <a href="#fld-owlqn.gradtol">gradTol</a> : real,
+    <a href="#fld-owlqn.steptol">stepTol</a> : real,
+    <a href="#fld-owlqn.maxiter">maxIter</a> : int
+  } -&gt; opt_result
+  val <a href="#val-lbfgstensor">lbfgsTensor</a> : {
+    <a href="#fld-lbfgstensor.objective">objective</a> : Tensor.f64 -&gt; real,
+    <a href="#fld-lbfgstensor.grad">grad</a> : Tensor.f64 -&gt; Tensor.f64,
+    <a href="#fld-lbfgstensor.initial">initial</a> : Tensor.f64,
+    <a href="#fld-lbfgstensor.historysize">historySize</a> : int,
+    <a href="#fld-lbfgstensor.gradtol">gradTol</a> : real,
+    <a href="#fld-lbfgstensor.steptol">stepTol</a> : real,
+    <a href="#fld-lbfgstensor.maxiter">maxIter</a> : int
+  } -&gt; tensor_opt_result
+  val <a href="#val-lbfgsbtensor">lbfgsBTensor</a> : {
+    <a href="#fld-lbfgsbtensor.objective">objective</a> : Tensor.f64 -&gt; real,
+    <a href="#fld-lbfgsbtensor.grad">grad</a> : Tensor.f64 -&gt; Tensor.f64,
+    <a href="#fld-lbfgsbtensor.initial">initial</a> : Tensor.f64,
+    <a href="#fld-lbfgsbtensor.lower">lower</a> : Tensor.f64 option,
+    <a href="#fld-lbfgsbtensor.upper">upper</a> : Tensor.f64 option,
+    <a href="#fld-lbfgsbtensor.historysize">historySize</a> : int,
+    <a href="#fld-lbfgsbtensor.gradtol">gradTol</a> : real,
+    <a href="#fld-lbfgsbtensor.steptol">stepTol</a> : real,
+    <a href="#fld-lbfgsbtensor.maxiter">maxIter</a> : int
+  } -&gt; tensor_opt_result
+  val <a href="#val-owlqntensor">owlqnTensor</a> : {
+    <a href="#fld-owlqntensor.objective">objective</a> : Tensor.f64 -&gt; real,
+    <a href="#fld-owlqntensor.grad">grad</a> : Tensor.f64 -&gt; Tensor.f64,
+    <a href="#fld-owlqntensor.initial">initial</a> : Tensor.f64,
+    <a href="#fld-owlqntensor.l1weights">l1Weights</a> : Tensor.f64,
+    <a href="#fld-owlqntensor.historysize">historySize</a> : int,
+    <a href="#fld-owlqntensor.gradtol">gradTol</a> : real,
+    <a href="#fld-owlqntensor.steptol">stepTol</a> : real,
+    <a href="#fld-owlqntensor.maxiter">maxIter</a> : int
+  } -&gt; tensor_opt_result
+  val <a href="#val-conjugategradienttensor">conjugateGradientTensor</a> : {
+    <a href="#fld-conjugategradienttensor.objective">objective</a> : Tensor.f64 -&gt; real,
+    <a href="#fld-conjugategradienttensor.grad">grad</a> : Tensor.f64 -&gt; Tensor.f64,
+    <a href="#fld-conjugategradienttensor.initial">initial</a> : Tensor.f64,
+    <a href="#fld-conjugategradienttensor.gradtol">gradTol</a> : real,
+    <a href="#fld-conjugategradienttensor.maxiter">maxIter</a> : int
+  } -&gt; tensor_opt_result
 end
 </pre>
 
@@ -128,6 +192,26 @@ Result of a multivariate optimization solve.
 | <a name="fld-opt_result.objective"></a>`objective` | `real` |  |
 | <a name="fld-opt_result.iterations"></a>`iterations` | `int` |  |
 | <a name="fld-opt_result.converged"></a>`converged` | `bool` |  |
+
+### <a name="type-tensor_opt_result"></a>`tensor_opt_result`
+
+```sml
+type tensor_opt_result = {
+  params : Tensor.f64,
+  objective : real,
+  iterations : int,
+  converged : bool
+}
+```
+
+Result of a [`Tensor.f64`](../../../tensor/sig/TENSOR.md#type-f64) optimization solve.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-tensor_opt_result.params"></a>`params` | `Tensor.f64` |  |
+| <a name="fld-tensor_opt_result.objective"></a>`objective` | `real` |  |
+| <a name="fld-tensor_opt_result.iterations"></a>`iterations` | `int` |  |
+| <a name="fld-tensor_opt_result.converged"></a>`converged` | `bool` |  |
 
 ### <a name="val-brent"></a>`brent`
 
@@ -260,6 +344,188 @@ Applies automatic Powell orthogonality restarts and stops when `||g||_inf <= gra
 | <a name="fld-conjugategradient.initial"></a>`initial` | `real vector` |  |
 | <a name="fld-conjugategradient.gradtol"></a>`gradTol` | `real` |  |
 | <a name="fld-conjugategradient.maxiter"></a>`maxIter` | `int` |  |
+
+### <a name="val-lbfgsb"></a>`lbfgsB`
+
+```sml
+val lbfgsB : {
+  objective : real vector -> real,
+  grad : real vector -> real vector,
+  initial : real vector,
+  lower : real option vector,
+  upper : real option vector,
+  historySize : int,
+  gradTol : real,
+  stepTol : real,
+  maxIter : int
+} -> opt_result
+```
+
+`lbfgsB spec` minimizes `objective` subject to box bounds `lower[i] <= x[i] <= upper[i]`.
+
+Uses Byrd-Lu-Nocedal-Zhu generalized Cauchy point and compact L-BFGS subspace minimization over the free variables.
+
+**Raises** [`OptimizationError`](#exn-optimizationerror) on invalid bounds, empty initial vector, or non-finite values.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-lbfgsb.objective"></a>`objective` | `real vector -> real` |  |
+| <a name="fld-lbfgsb.grad"></a>`grad` | `real vector -> real vector` |  |
+| <a name="fld-lbfgsb.initial"></a>`initial` | `real vector` |  |
+| <a name="fld-lbfgsb.lower"></a>`lower` | `real option vector` |  |
+| <a name="fld-lbfgsb.upper"></a>`upper` | `real option vector` |  |
+| <a name="fld-lbfgsb.historysize"></a>`historySize` | `int` |  |
+| <a name="fld-lbfgsb.gradtol"></a>`gradTol` | `real` |  |
+| <a name="fld-lbfgsb.steptol"></a>`stepTol` | `real` |  |
+| <a name="fld-lbfgsb.maxiter"></a>`maxIter` | `int` |  |
+
+### <a name="val-owlqn"></a>`owlqn`
+
+```sml
+val owlqn : {
+  objective : real vector -> real,
+  grad : real vector -> real vector,
+  initial : real vector,
+  l1Weights : real vector,
+  historySize : int,
+  gradTol : real,
+  stepTol : real,
+  maxIter : int
+} -> opt_result
+```
+
+`owlqn spec` minimizes `objective x + sum_i l1Weights[i] * |x[i]|` via Orthant-Wise L-BFGS.
+
+Uses Andrew-Gao (2007) pseudo-gradients and orthant-projected backtracking line search.
+
+**Raises** [`OptimizationError`](#exn-optimizationerror) on negative or mismatched `l1Weights`, invalid parameters, or non-finite values.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-owlqn.objective"></a>`objective` | `real vector -> real` |  |
+| <a name="fld-owlqn.grad"></a>`grad` | `real vector -> real vector` |  |
+| <a name="fld-owlqn.initial"></a>`initial` | `real vector` |  |
+| <a name="fld-owlqn.l1weights"></a>`l1Weights` | `real vector` |  |
+| <a name="fld-owlqn.historysize"></a>`historySize` | `int` |  |
+| <a name="fld-owlqn.gradtol"></a>`gradTol` | `real` |  |
+| <a name="fld-owlqn.steptol"></a>`stepTol` | `real` |  |
+| <a name="fld-owlqn.maxiter"></a>`maxIter` | `int` |  |
+
+### <a name="val-lbfgstensor"></a>`lbfgsTensor`
+
+```sml
+val lbfgsTensor : {
+  objective : Tensor.f64 -> real,
+  grad : Tensor.f64 -> Tensor.f64,
+  initial : Tensor.f64,
+  historySize : int,
+  gradTol : real,
+  stepTol : real,
+  maxIter : int
+} -> tensor_opt_result
+```
+
+`lbfgsTensor spec` minimizes `objective` over unboxed [`Tensor.f64`](../../../tensor/sig/TENSOR.md#type-f64) without boxing copies.
+
+**Raises** [`OptimizationError`](#exn-optimizationerror) on empty initial tensor, invalid parameters, or non-finite values.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-lbfgstensor.objective"></a>`objective` | `Tensor.f64 -> real` |  |
+| <a name="fld-lbfgstensor.grad"></a>`grad` | `Tensor.f64 -> Tensor.f64` |  |
+| <a name="fld-lbfgstensor.initial"></a>`initial` | `Tensor.f64` |  |
+| <a name="fld-lbfgstensor.historysize"></a>`historySize` | `int` |  |
+| <a name="fld-lbfgstensor.gradtol"></a>`gradTol` | `real` |  |
+| <a name="fld-lbfgstensor.steptol"></a>`stepTol` | `real` |  |
+| <a name="fld-lbfgstensor.maxiter"></a>`maxIter` | `int` |  |
+
+### <a name="val-lbfgsbtensor"></a>`lbfgsBTensor`
+
+```sml
+val lbfgsBTensor : {
+  objective : Tensor.f64 -> real,
+  grad : Tensor.f64 -> Tensor.f64,
+  initial : Tensor.f64,
+  lower : Tensor.f64 option,
+  upper : Tensor.f64 option,
+  historySize : int,
+  gradTol : real,
+  stepTol : real,
+  maxIter : int
+} -> tensor_opt_result
+```
+
+`lbfgsBTensor spec` minimizes `objective` over [`Tensor.f64`](../../../tensor/sig/TENSOR.md#type-f64) with optional box bounds.
+
+Negative infinity in `lower` and positive infinity in `upper` denote unbounded coordinates.
+
+**Raises** [`OptimizationError`](#exn-optimizationerror) on invalid bounds, shape mismatch, or non-finite values.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-lbfgsbtensor.objective"></a>`objective` | `Tensor.f64 -> real` |  |
+| <a name="fld-lbfgsbtensor.grad"></a>`grad` | `Tensor.f64 -> Tensor.f64` |  |
+| <a name="fld-lbfgsbtensor.initial"></a>`initial` | `Tensor.f64` |  |
+| <a name="fld-lbfgsbtensor.lower"></a>`lower` | `Tensor.f64 option` |  |
+| <a name="fld-lbfgsbtensor.upper"></a>`upper` | `Tensor.f64 option` |  |
+| <a name="fld-lbfgsbtensor.historysize"></a>`historySize` | `int` |  |
+| <a name="fld-lbfgsbtensor.gradtol"></a>`gradTol` | `real` |  |
+| <a name="fld-lbfgsbtensor.steptol"></a>`stepTol` | `real` |  |
+| <a name="fld-lbfgsbtensor.maxiter"></a>`maxIter` | `int` |  |
+
+### <a name="val-owlqntensor"></a>`owlqnTensor`
+
+```sml
+val owlqnTensor : {
+  objective : Tensor.f64 -> real,
+  grad : Tensor.f64 -> Tensor.f64,
+  initial : Tensor.f64,
+  l1Weights : Tensor.f64,
+  historySize : int,
+  gradTol : real,
+  stepTol : real,
+  maxIter : int
+} -> tensor_opt_result
+```
+
+`owlqnTensor spec` minimizes `objective x + sum_i l1Weights[i] * |x[i]|` over unboxed [`Tensor.f64`](../../../tensor/sig/TENSOR.md#type-f64).
+
+**Raises** [`OptimizationError`](#exn-optimizationerror) on negative or mismatched `l1Weights`, invalid parameters, or non-finite values.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-owlqntensor.objective"></a>`objective` | `Tensor.f64 -> real` |  |
+| <a name="fld-owlqntensor.grad"></a>`grad` | `Tensor.f64 -> Tensor.f64` |  |
+| <a name="fld-owlqntensor.initial"></a>`initial` | `Tensor.f64` |  |
+| <a name="fld-owlqntensor.l1weights"></a>`l1Weights` | `Tensor.f64` |  |
+| <a name="fld-owlqntensor.historysize"></a>`historySize` | `int` |  |
+| <a name="fld-owlqntensor.gradtol"></a>`gradTol` | `real` |  |
+| <a name="fld-owlqntensor.steptol"></a>`stepTol` | `real` |  |
+| <a name="fld-owlqntensor.maxiter"></a>`maxIter` | `int` |  |
+
+### <a name="val-conjugategradienttensor"></a>`conjugateGradientTensor`
+
+```sml
+val conjugateGradientTensor : {
+  objective : Tensor.f64 -> real,
+  grad : Tensor.f64 -> Tensor.f64,
+  initial : Tensor.f64,
+  gradTol : real,
+  maxIter : int
+} -> tensor_opt_result
+```
+
+`conjugateGradientTensor spec` minimizes `objective` via Polak-Ribiere+ CG over unboxed [`Tensor.f64`](../../../tensor/sig/TENSOR.md#type-f64).
+
+**Raises** [`OptimizationError`](#exn-optimizationerror) on empty initial tensor, invalid parameters, or non-finite values.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-conjugategradienttensor.objective"></a>`objective` | `Tensor.f64 -> real` |  |
+| <a name="fld-conjugategradienttensor.grad"></a>`grad` | `Tensor.f64 -> Tensor.f64` |  |
+| <a name="fld-conjugategradienttensor.initial"></a>`initial` | `Tensor.f64` |  |
+| <a name="fld-conjugategradienttensor.gradtol"></a>`gradTol` | `real` |  |
+| <a name="fld-conjugategradienttensor.maxiter"></a>`maxIter` | `int` |  |
 
 ---
 

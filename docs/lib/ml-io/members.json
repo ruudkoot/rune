@@ -1,0 +1,335 @@
+{
+ "signatures": {
+  "ML_LIBSVM": {
+   "doc": "Constant-memory streaming LIBSVM sparse dataset reader/writer and official\n`svm-train` `.model` text codec (`MlSvm.svc_model` and `MlSvm.svr_model`).\n\n1-based strictly ascending positive feature indices in LIBSVM text files\ntranslate to 0-based `SparseLinAlg.csr_mat` column indices on read and back\nto 1-based indices on write.\n\nExternal equivalents: `LIBSVM` (`svm-train`/`svm-predict`), scikit-learn\nsklearn.datasets.load\\_svmlight\\_file / dump\\_svmlight\\_file.\n\n",
+   "page": "sig/ML_LIBSVM.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "readSparseSource",
+     "spec": "val readSparseSource : MlError.limits -> ByteSource.source -> {\n  x : SparseLinAlg.csr_mat,\n  y : Tensor.f64,\n  nFeatures : int\n}",
+     "doc": "`readSparseSource lim src` streams a LIBSVM sparse dataset from `src` in bounded memory.\n\nTranslates 1-based feature indices to 0-based `SparseLinAlg.csr_mat`\ncolumns while enforcing `lim` pre-allocation bounds (`maxBytes`,\n`maxSamples`, `maxFeatures`).\n\n**Raises** `MlError.MlError` on invalid syntax, non-positive or non-increasing indices, exceeded limits, or empty data, or `IO.Io` on read error.\n\n",
+     "page": "sig/ML_LIBSVM.md#val-readsparsesource"
+    },
+    {
+     "kind": "val",
+     "name": "readSparseFile",
+     "spec": "val readSparseFile : MlError.limits -> string -> {\n  x : SparseLinAlg.csr_mat,\n  y : Tensor.f64,\n  nFeatures : int\n}",
+     "doc": "`readSparseFile lim path` streams a LIBSVM sparse dataset from `path` under `lim`.\n\n**Raises** `MlError.MlError` on invalid or oversized data, or `IO.Io` if `path` cannot be opened.\n\n",
+     "page": "sig/ML_LIBSVM.md#val-readsparsefile"
+    },
+    {
+     "kind": "val",
+     "name": "writeSparseFile",
+     "spec": "val writeSparseFile : string * {x : SparseLinAlg.csr_mat, y : Tensor.f64} -> unit",
+     "doc": "`writeSparseFile (path, {x, y})` atomically writes sparse matrix `x` and 1-D targets `y` in LIBSVM text format.\n\n**Raises** `MlError.MlError` on shape mismatch, empty data, or non-finite values, or `IO.Io` if `path` cannot be written.\n\n",
+     "page": "sig/ML_LIBSVM.md#val-writesparsefile"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSvcModel",
+     "spec": "val encodeSvcModel : MlSvm.svc_model -> string",
+     "doc": "`encodeSvcModel model` serializes `model` in official LIBSVM `svm-train` `.model` text format.\n\n**Raises** `MlError.MlError` if `model` cannot be serialized.\n\n",
+     "page": "sig/ML_LIBSVM.md#val-encodesvcmodel"
+    },
+    {
+     "kind": "val",
+     "name": "decodeSvcModel",
+     "spec": "val decodeSvcModel : MlError.limits -> string -> MlSvm.svc_model",
+     "doc": "`decodeSvcModel lim text` parses a LIBSVM `.model` string under `lim` and reconstructs `MlSvm.svc_model`.\n\n**Raises** `MlError.MlError` on malformed header/SV lines, non-increasing indices, exceeded limits, or unsupported `svm_type`.\n\n",
+     "page": "sig/ML_LIBSVM.md#val-decodesvcmodel"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSvrModel",
+     "spec": "val encodeSvrModel : MlSvm.svr_model -> string",
+     "doc": "`encodeSvrModel model` serializes `model` in official LIBSVM `epsilon_svr` `.model` text format.\n\n**Raises** `MlError.MlError` if `model` cannot be serialized.\n\n",
+     "page": "sig/ML_LIBSVM.md#val-encodesvrmodel"
+    },
+    {
+     "kind": "val",
+     "name": "decodeSvrModel",
+     "spec": "val decodeSvrModel : MlError.limits -> string -> MlSvm.svr_model",
+     "doc": "`decodeSvrModel lim text` parses a LIBSVM `epsilon_svr` `.model` string under `lim` and reconstructs `MlSvm.svr_model`.\n\n**Raises** `MlError.MlError` on malformed header/SV lines, non-increasing indices, exceeded limits, or unsupported `svm_type`.\n\n",
+     "page": "sig/ML_LIBSVM.md#val-decodesvrmodel"
+    },
+    {
+     "kind": "val",
+     "name": "readSvcModelFile",
+     "spec": "val readSvcModelFile : MlError.limits -> string -> MlSvm.svc_model",
+     "doc": "`readSvcModelFile lim path` reads and decodes a LIBSVM SVC `.model` file from `path` under `lim`.\n\n**Raises** `MlError.MlError` on invalid or oversized input, or `IO.Io` if `path` cannot be opened.\n\n",
+     "page": "sig/ML_LIBSVM.md#val-readsvcmodelfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeSvcModelFile",
+     "spec": "val writeSvcModelFile : string * MlSvm.svc_model -> unit",
+     "doc": "`writeSvcModelFile (path, model)` atomically encodes and writes `model` in LIBSVM `.model` format to `path`.\n\n**Raises** `MlError.MlError` on serialization failure, or `IO.Io` if `path` cannot be written.\n\n",
+     "page": "sig/ML_LIBSVM.md#val-writesvcmodelfile"
+    },
+    {
+     "kind": "val",
+     "name": "readSvrModelFile",
+     "spec": "val readSvrModelFile : MlError.limits -> string -> MlSvm.svr_model",
+     "doc": "`readSvrModelFile lim path` reads and decodes a LIBSVM SVR `.model` file from `path` under `lim`.\n\n**Raises** `MlError.MlError` on invalid or oversized input, or `IO.Io` if `path` cannot be opened.\n\n",
+     "page": "sig/ML_LIBSVM.md#val-readsvrmodelfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeSvrModelFile",
+     "spec": "val writeSvrModelFile : string * MlSvm.svr_model -> unit",
+     "doc": "`writeSvrModelFile (path, model)` atomically encodes and writes `model` in LIBSVM `.model` format to `path`.\n\n**Raises** `MlError.MlError` on serialization failure, or `IO.Io` if `path` cannot be written.\n\n",
+     "page": "sig/ML_LIBSVM.md#val-writesvrmodelfile"
+    }
+   ]
+  },
+  "ML_PERSIST": {
+   "doc": "Bomb-bounded versioned `.rml` model persistence combining RFC 8785 canonical\nJSON metadata with `.safetensors` binary tensor weights.\n\nExternal equivalents: Python `skops`, `joblib`/`safetensors`, Julia\nMLJ.save.\n\n",
+   "page": "sig/ML_PERSIST.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "model",
+     "spec": "datatype model =\n    LinearRegression of MlLinear.linear_reg_model\n  | Ridge of MlLinear.ridge_model\n  | Lasso of MlLinear.lasso_model\n  | LogisticRegression of MlLinear.logistic_model\n  | RidgeClassifier of MlLinear.ridge_classifier_model\n  | Huber of MlLinear.huber_model\n  | Quantile of MlLinear.quantile_model\n  | SgdClassifier of MlLinear.sgd_classifier_model\n  | SgdRegressor of MlLinear.sgd_regressor_model\n  | Nb of MlLinear.nb_model\n  | StandardScaler of MlPreproc.standard_scaler\n  | MinMaxScaler of MlPreproc.min_max_scaler\n  | RobustScaler of MlPreproc.robust_scaler\n  | MaxAbsScaler of MlPreproc.max_abs_scaler\n  | QuantileTransformer of MlPreproc.quantile_transformer\n  | PowerTransformer of MlPreproc.power_transformer\n  | LabelEncoder of MlPreproc.label_encoder\n  | OneHotEncoder of MlPreproc.one_hot_encoder\n  | OrdinalEncoder of MlPreproc.ordinal_encoder\n  | SimpleImputer of MlPreproc.simple_imputer\n  | DtClassifier of MlTree.dt_classifier\n  | DtRegressor of MlTree.dt_regressor\n  | RfClassifier of MlTree.rf_classifier\n  | RfRegressor of MlTree.rf_regressor\n  | EtClassifier of MlTree.et_classifier\n  | EtRegressor of MlTree.et_regressor\n  | AdaBoostClassifier of MlTree.adaboost_classifier\n  | AdaBoostRegressor of MlTree.adaboost_regressor\n  | HistGbdtClassifier of MlGbdt.classifier_model\n  | HistGbdtRegressor of MlGbdt.regressor_model\n  | Svc of MlSvm.svc_model\n  | Svr of MlSvm.svr_model\n  | LinearSvc of MlSvm.linear_svc_model\n  | LinearSvr of MlSvm.linear_svr_model\n  | Gpr of MlGp.gpr_model\n  | KMeans of MlCluster.kmeans_model\n  | Gmm of MlCluster.gmm_model\n  | IForest of MlAnomaly.iforest_model\n  | EllipticEnvelope of MlAnomaly.elliptic_envelope_model\n  | Pca of MlDimReduce.pca_model\n  | TruncatedSvd of MlDimReduce.truncated_svd_model\n  | Nmf of MlDimReduce.nmf_model\n  | Isotonic of MlCalibrate.isotonic_model\n  | Platt of MlCalibrate.platt_model\n  | Temperature of MlCalibrate.temperature_model",
+     "doc": "Persistable `lib/ml` fitted model, transformer, or calibrator values.\n\n",
+     "page": "sig/ML_PERSIST.md#type-model"
+    },
+    {
+     "kind": "type",
+     "name": "rml_header",
+     "spec": "type rml_header = {\n  version : int,\n  modelType : string,\n  metadata : (string * string) list,\n  tensors : TensorSafetensors.entry_info list\n}",
+     "doc": "Parsed `.rml` container header metadata and tensor directory without payload decoding.\n\n",
+     "page": "sig/ML_PERSIST.md#type-rml_header"
+    },
+    {
+     "kind": "val",
+     "name": "formatVersion",
+     "spec": "val formatVersion : int",
+     "doc": "Current `.rml` binary container format version (`1`).\n\n",
+     "page": "sig/ML_PERSIST.md#val-formatversion"
+    },
+    {
+     "kind": "val",
+     "name": "modelTypeName",
+     "spec": "val modelTypeName : model -> string",
+     "doc": "`modelTypeName m` returns the canonical string identifier for the model variant of `m`.\n\n",
+     "page": "sig/ML_PERSIST.md#val-modeltypename"
+    },
+    {
+     "kind": "val",
+     "name": "inspectHeader",
+     "spec": "val inspectHeader : MlError.limits -> Word8Vector.vector -> rml_header",
+     "doc": "`inspectHeader lim bytes` parses and validates the `.rml` header and tensor directory of `bytes` without decoding payloads.\n\n**Raises** `MlError.MlError` on invalid container header, malformed JSON, or exceeded limits.\n\n",
+     "page": "sig/ML_PERSIST.md#val-inspectheader"
+    },
+    {
+     "kind": "val",
+     "name": "inspectSource",
+     "spec": "val inspectSource : MlError.limits -> ByteSource.source -> rml_header",
+     "doc": "`inspectSource lim src` reads and validates only the `.rml` header and `.safetensors` directory from `src`.\n\n**Raises** `MlError.MlError` on invalid format or exceeded limits, or `IO.Io` on read error.\n\n",
+     "page": "sig/ML_PERSIST.md#val-inspectsource"
+    },
+    {
+     "kind": "val",
+     "name": "inspectFile",
+     "spec": "val inspectFile : MlError.limits -> string -> rml_header",
+     "doc": "`inspectFile lim path` inspects the `.rml` file header at `path` in bounded memory.\n\n**Raises** `MlError.MlError` on invalid format or exceeded limits, or `IO.Io` if `path` cannot be read.\n\n",
+     "page": "sig/ML_PERSIST.md#val-inspectfile"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : model -> Word8Vector.vector",
+     "doc": "`encode m` serializes `m` as a versioned `.rml` byte vector combining canonical JSON and `.safetensors` weights.\n\n**Raises** `MlError.MlError` if `m` cannot be serialized.\n\n",
+     "page": "sig/ML_PERSIST.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : MlError.limits -> Word8Vector.vector -> model",
+     "doc": "`decode lim bytes` validates limits and reconstructs a `model` from `.rml` bytes via `from*Spec`.\n\n**Raises** `MlError.MlError` on invalid format, exceeded limits, non-finite weights, or shape mismatch.\n\n",
+     "page": "sig/ML_PERSIST.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "readSource",
+     "spec": "val readSource : MlError.limits -> ByteSource.source -> model",
+     "doc": "`readSource lim src` validates limits and reconstructs a `model` from random-access `src`.\n\n**Raises** `MlError.MlError` on invalid or oversized payload, or `IO.Io` on truncated input.\n\n",
+     "page": "sig/ML_PERSIST.md#val-readsource"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : MlError.limits -> string -> model",
+     "doc": "`readFile lim path` reads and reconstructs a `model` from `.rml` file `path` under `lim`.\n\n**Raises** `MlError.MlError` on invalid or oversized payload, or `IO.Io` if `path` cannot be opened.\n\n",
+     "page": "sig/ML_PERSIST.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string * model -> unit",
+     "doc": "`writeFile (path, m)` atomically encodes and writes `m` as `.rml` to `path`.\n\n**Raises** `MlError.MlError` on serialization failure, or `IO.Io` if `path` cannot be written.\n\n",
+     "page": "sig/ML_PERSIST.md#val-writefile"
+    }
+   ]
+  },
+  "ML_PMML": {
+   "doc": "Pure-SML DMG PMML 4.4 XML exporter (`xmlns=\"http://www.dmg.org/PMML-4_4\"`,\n`version=\"4.4\"`) built over `lib/xml`.\n\nExternal equivalents: `sklearn2pmml`, R `pmml`, `jpmml`.\n\n",
+   "page": "sig/ML_PMML.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "pmmlNamespace",
+     "spec": "val pmmlNamespace : string",
+     "doc": "DMG PMML 4.4 XML namespace URI (`\"http://www.dmg.org/PMML-4_4\"`).\n\n",
+     "page": "sig/ML_PMML.md#val-pmmlnamespace"
+    },
+    {
+     "kind": "val",
+     "name": "pmmlVersion",
+     "spec": "val pmmlVersion : string",
+     "doc": "DMG PMML schema version string (`\"4.4\"`).\n\n",
+     "page": "sig/ML_PMML.md#val-pmmlversion"
+    },
+    {
+     "kind": "val",
+     "name": "exportLinearRegression",
+     "spec": "val exportLinearRegression : {featureNames : string vector option, targetName : string option}\n                             -> MlLinear.linear_reg_model -> Xml.document",
+     "doc": "`exportLinearRegression spec model` exports `model` as a DMG PMML 4.4 `RegressionModel` document.\n\n**Raises** `MlError.MlError` on feature name length mismatch or non-finite parameters.\n\n",
+     "page": "sig/ML_PMML.md#val-exportlinearregression"
+    },
+    {
+     "kind": "val",
+     "name": "exportLogisticRegression",
+     "spec": "val exportLogisticRegression : {featureNames : string vector option, targetName : string option}\n                               -> MlLinear.logistic_model -> Xml.document",
+     "doc": "`exportLogisticRegression spec model` exports binary or multiclass `model` as a PMML 4.4 `RegressionModel`.\n\n**Raises** `MlError.MlError` on feature name length mismatch or non-finite parameters.\n\n",
+     "page": "sig/ML_PMML.md#val-exportlogisticregression"
+    },
+    {
+     "kind": "val",
+     "name": "exportDecisionTree",
+     "spec": "val exportDecisionTree : {featureNames : string vector option, targetName : string option}\n                         -> MlTree.dt_classifier -> Xml.document",
+     "doc": "`exportDecisionTree spec model` exports `model` as a PMML 4.4 `TreeModel` document.\n\n**Raises** `MlError.MlError` on feature name mismatch or tree depth exceeding `maxPmmlDepth`.\n\n",
+     "page": "sig/ML_PMML.md#val-exportdecisiontree"
+    },
+    {
+     "kind": "val",
+     "name": "exportRandomForest",
+     "spec": "val exportRandomForest : {featureNames : string vector option, targetName : string option}\n                         -> MlTree.rf_classifier -> Xml.document",
+     "doc": "`exportRandomForest spec model` exports `model` as a PMML 4.4 `MiningModel` forest ensemble.\n\n**Raises** `MlError.MlError` on feature name mismatch or tree depth exceeding `maxPmmlDepth`.\n\n",
+     "page": "sig/ML_PMML.md#val-exportrandomforest"
+    },
+    {
+     "kind": "val",
+     "name": "exportGbdt",
+     "spec": "val exportGbdt : {featureNames : string vector option, targetName : string option}\n                 -> MlGbdt.classifier_model -> Xml.document",
+     "doc": "`exportGbdt spec model` exports `model` as a PMML 4.4 `MiningModel` gradient-boosted tree ensemble.\n\n**Raises** `MlError.MlError` on feature name mismatch or tree depth exceeding `maxPmmlDepth`.\n\n",
+     "page": "sig/ML_PMML.md#val-exportgbdt"
+    },
+    {
+     "kind": "val",
+     "name": "exportSvc",
+     "spec": "val exportSvc : {featureNames : string vector option, targetName : string option}\n                -> MlSvm.svc_model -> Xml.document",
+     "doc": "`exportSvc spec model` exports `model` as a PMML 4.4 `SupportVectorMachineModel` document.\n\n**Raises** `MlError.MlError` on `PrecomputedKernel` or feature name mismatch.\n\n",
+     "page": "sig/ML_PMML.md#val-exportsvc"
+    },
+    {
+     "kind": "val",
+     "name": "exportKMeans",
+     "spec": "val exportKMeans : {featureNames : string vector option}\n                   -> MlCluster.kmeans_model -> Xml.document",
+     "doc": "`exportKMeans spec model` exports `model` as a PMML 4.4 `ClusteringModel` document.\n\n**Raises** `MlError.MlError` on feature name mismatch.\n\n",
+     "page": "sig/ML_PMML.md#val-exportkmeans"
+    },
+    {
+     "kind": "val",
+     "name": "exportNaiveBayes",
+     "spec": "val exportNaiveBayes : {featureNames : string vector option, targetName : string option}\n                       -> MlLinear.nb_model -> Xml.document",
+     "doc": "`exportNaiveBayes spec model` exports `model` as a PMML 4.4 `NaiveBayesModel` document.\n\n**Raises** `MlError.MlError` on feature name mismatch.\n\n",
+     "page": "sig/ML_PMML.md#val-exportnaivebayes"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : Xml.document -> string",
+     "doc": "`toString doc` serializes a PMML 4.4 `Xml.document` with an XML declaration.\n\n",
+     "page": "sig/ML_PMML.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string * Xml.document -> unit",
+     "doc": "`writeFile (path, doc)` atomically writes PMML 4.4 XML document `doc` to `path`.\n\n**Raises** `IO.Io` if `path` cannot be written.\n\n",
+     "page": "sig/ML_PMML.md#val-writefile"
+    }
+   ]
+  },
+  "ML_XGBOOST_JSON": {
+   "doc": "Official XGBoost JSON model interchange (`MlGbdt.regressor_model` and\n`MlGbdt.classifier_model`) with pre-allocation `MlError.limits`, nesting depth,\nand tree acyclicity verification.\n\nExternal equivalents: `XGBoost` (Booster.save\\_model / load\\_model JSON\nformat).\n\n",
+   "page": "sig/ML_XGBOOST_JSON.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "encodeRegressor",
+     "spec": "val encodeRegressor : MlGbdt.regressor_model -> string",
+     "doc": "`encodeRegressor model` serializes `model` in official XGBoost JSON format.\n\n**Raises** `MlError.MlError` if `model` uses an unsupported ranking objective or cannot be serialized.\n\n",
+     "page": "sig/ML_XGBOOST_JSON.md#val-encoderegressor"
+    },
+    {
+     "kind": "val",
+     "name": "decodeRegressor",
+     "spec": "val decodeRegressor : MlError.limits -> string -> MlGbdt.regressor_model",
+     "doc": "`decodeRegressor lim json` parses XGBoost JSON `json` under `lim` and reconstructs `MlGbdt.regressor_model`.\n\n**Raises** `MlError.MlError` on malformed JSON, cyclic or oversized trees, exceeded limits, or unsupported objective.\n\n",
+     "page": "sig/ML_XGBOOST_JSON.md#val-decoderegressor"
+    },
+    {
+     "kind": "val",
+     "name": "encodeClassifier",
+     "spec": "val encodeClassifier : MlGbdt.classifier_model -> string",
+     "doc": "`encodeClassifier model` serializes binary or multiclass `model` in official XGBoost JSON format.\n\n**Raises** `MlError.MlError` if `model` cannot be serialized.\n\n",
+     "page": "sig/ML_XGBOOST_JSON.md#val-encodeclassifier"
+    },
+    {
+     "kind": "val",
+     "name": "decodeClassifier",
+     "spec": "val decodeClassifier : MlError.limits -> string -> MlGbdt.classifier_model",
+     "doc": "`decodeClassifier lim json` parses XGBoost JSON `json` under `lim` and reconstructs `MlGbdt.classifier_model`.\n\n**Raises** `MlError.MlError` on malformed JSON, cyclic or oversized trees, exceeded limits, or unsupported objective.\n\n",
+     "page": "sig/ML_XGBOOST_JSON.md#val-decodeclassifier"
+    },
+    {
+     "kind": "val",
+     "name": "readRegressorFile",
+     "spec": "val readRegressorFile : MlError.limits -> string -> MlGbdt.regressor_model",
+     "doc": "`readRegressorFile lim path` reads and decodes an XGBoost JSON regressor from `path` under `lim`.\n\n**Raises** `MlError.MlError` on invalid or oversized input, or `IO.Io` if `path` cannot be opened.\n\n",
+     "page": "sig/ML_XGBOOST_JSON.md#val-readregressorfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeRegressorFile",
+     "spec": "val writeRegressorFile : string * MlGbdt.regressor_model -> unit",
+     "doc": "`writeRegressorFile (path, model)` atomically encodes and writes `model` as XGBoost JSON to `path`.\n\n**Raises** `MlError.MlError` on serialization failure, or `IO.Io` if `path` cannot be written.\n\n",
+     "page": "sig/ML_XGBOOST_JSON.md#val-writeregressorfile"
+    },
+    {
+     "kind": "val",
+     "name": "readClassifierFile",
+     "spec": "val readClassifierFile : MlError.limits -> string -> MlGbdt.classifier_model",
+     "doc": "`readClassifierFile lim path` reads and decodes an XGBoost JSON classifier from `path` under `lim`.\n\n**Raises** `MlError.MlError` on invalid or oversized input, or `IO.Io` if `path` cannot be opened.\n\n",
+     "page": "sig/ML_XGBOOST_JSON.md#val-readclassifierfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeClassifierFile",
+     "spec": "val writeClassifierFile : string * MlGbdt.classifier_model -> unit",
+     "doc": "`writeClassifierFile (path, model)` atomically encodes and writes `model` as XGBoost JSON to `path`.\n\n**Raises** `MlError.MlError` on serialization failure, or `IO.Io` if `path` cannot be written.\n\n",
+     "page": "sig/ML_XGBOOST_JSON.md#val-writeclassifierfile"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MlLibsvm": "ML_LIBSVM",
+  "MlPersist": "ML_PERSIST",
+  "MlPmml": "ML_PMML",
+  "MlXgboostJson": "ML_XGBOOST_JSON"
+ }
+}

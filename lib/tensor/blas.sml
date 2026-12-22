@@ -66,16 +66,50 @@ struct
 
   val activeBackend : backend ref = ref pureBackend
 
+  fun transToInt NoTrans = I.gemmNoTrans
+    | transToInt Trans = I.gemmTrans
+    | transToInt ConjTrans = I.gemmConjTrans
+
+  fun intToTrans 0 = NoTrans
+    | intToTrans 1 = Trans
+    | intToTrans _ = ConjTrans
+
+  fun makeDgemmHook (b : backend) : (I.dgemm_hook_args -> bool) option =
+    case #dgemm b of
+      NONE => NONE
+    | SOME cb =>
+        SOME (fn {transA, transB, m, n, k, alpha, a, aOff, lda, b = bVec, bOff, ldb, beta, c, cOff, ldc} =>
+          let
+            val flops = IntInf.* (IntInf.fromInt 2,
+              IntInf.* (IntInf.fromInt m, IntInf.* (IntInf.fromInt n, IntInf.fromInt k)))
+          in
+            if m > 0 andalso n > 0 andalso k > 0 andalso IntInf.>= (flops, #minFlops b) then
+              (cb {
+                transA = intToTrans transA,
+                transB = intToTrans transB,
+                m = m, n = n, k = k,
+                alpha = alpha, a = a, aOff = aOff, lda = lda,
+                b = bVec, bOff = bOff, ldb = ldb,
+                beta = beta, c = c, cOff = cOff, ldc = ldc
+              }; true)
+            else false
+          end)
+
   fun currentBackend () : backend = !activeBackend
-  fun registerBackend (b : backend) : unit = activeBackend := b
+  fun registerBackend (b : backend) : unit =
+    (activeBackend := b;
+     I.dgemmHook := makeDgemmHook b)
 
   fun withBackend (b : backend) (f : unit -> 'a) : 'a =
     let
       val prev = !activeBackend
+      val prevHook = !I.dgemmHook
       val () = activeBackend := b
-      val res = f () handle ex => (activeBackend := prev; raise ex)
+      val () = I.dgemmHook := makeDgemmHook b
+      val res = f () handle ex => (activeBackend := prev; I.dgemmHook := prevHook; raise ex)
     in
       activeBackend := prev;
+      I.dgemmHook := prevHook;
       res
     end
 
@@ -149,37 +183,11 @@ struct
 
   (* ---- Cache-Blocked Pure-SML GEMM Micro-Kernels ---- *)
 
-  val mcBlock : int = 64
-  val kcBlock : int = 64
-  val ncBlock : int = 64
+  val mcBlock : int = I.mcBlock
+  val kcBlock : int = I.kcBlock
+  val ncBlock : int = I.ncBlock
 
-  (* 1. F64 DGEMM *)
-  fun scaleC64 (cArr : RealArray.array, m : int, n : int, cOff : int, cs0 : int, cs1 : int, beta : real) : unit =
-    if Real.== (beta, 1.0) then ()
-    else if Real.== (beta, 0.0) then
-      let
-        fun row i =
-          if i >= m then ()
-          else
-            let
-              val rb = cOff + i * cs0
-              fun col j = if j >= n then () else (RealArray.update (cArr, rb + j * cs1, 0.0); col (j + 1))
-            in col 0; row (i + 1) end
-      in row 0 end
-    else
-      let
-        fun row i =
-          if i >= m then ()
-          else
-            let
-              val rb = cOff + i * cs0
-              fun col j =
-                if j >= n then ()
-                else let val p = rb + j * cs1
-                     in RealArray.update (cArr, p, beta * RealArray.sub (cArr, p)); col (j + 1) end
-            in col 0; row (i + 1) end
-      in row 0 end
-
+  (* 1. F64 DGEMM (delegated to shared TensorInternal kernel) *)
   fun pureDgemm (transA : trans, transB : trans,
                  m : int, n : int, k : int,
                  alpha : real,
@@ -187,261 +195,8 @@ struct
                  bVec : RealVector.vector, bOff : int, sb0 : int, sb1 : int,
                  beta : real,
                  cArr : RealArray.array, cOff : int, sc0 : int, sc1 : int) : unit =
-    if m = 0 orelse n = 0 then ()
-    else if k = 0 orelse Real.== (alpha, 0.0) then
-      scaleC64 (cArr, m, n, cOff, sc0, sc1, beta)
-    else
-      let
-        val (rsA, csA) = case transA of NoTrans => (sa0, sa1) | _ => (sa1, sa0)
-        val (rsB, csB) = case transB of NoTrans => (sb0, sb1) | _ => (sb1, sb0)
-        val flops = IntInf.* (IntInf.fromInt m, IntInf.* (IntInf.fromInt n, IntInf.fromInt k))
-      in
-        if IntInf.<= (flops, IntInf.fromInt 512) then
-          let
-            val () = scaleC64 (cArr, m, n, cOff, sc0, sc1, beta)
-            fun row i =
-              if i >= m then ()
-              else
-                let
-                  val ab = aOff + i * rsA
-                  val cb = cOff + i * sc0
-                  fun col j =
-                    if j >= n then ()
-                    else
-                      let
-                        val bb = bOff + j * csB
-                        fun dotLoop (p, acc) =
-                          if p >= k then acc
-                          else dotLoop (p + 1, acc + RealVector.sub (aVec, ab + p * csA)
-                                                    * RealVector.sub (bVec, bb + p * rsB))
-                        val cp = cb + j * sc1
-                      in
-                        RealArray.update (cArr, cp, RealArray.sub (cArr, cp) + alpha * dotLoop (0, 0.0));
-                        col (j + 1)
-                      end
-                in col 0; row (i + 1) end
-          in
-            row 0
-          end
-        else
-          let
-            val () = scaleC64 (cArr, m, n, cOff, sc0, sc1, beta)
-            val packA = RealArray.array (mcBlock * kcBlock, 0.0)
-            val packB = RealArray.array (kcBlock * ncBlock, 0.0)
-
-            fun doPackB (pc : int, kb : int, jc : int, nb : int) : unit =
-              let
-                fun strip j0 =
-                  if j0 >= nb then ()
-                  else
-                    let
-                      val base = (j0 div 4) * (kb * 4)
-                      val c0 = jc + j0
-                      val c1 = c0 + 1
-                      val c2 = c0 + 2
-                      val c3 = c0 + 3
-                      val v1 = c1 < jc + nb
-                      val v2 = c2 < jc + nb
-                      val v3 = c3 < jc + nb
-                      fun row p =
-                        if p >= kb then ()
-                        else
-                          let
-                            val rb = bOff + (pc + p) * rsB
-                            val dp = base + p * 4
-                          in
-                            RealArray.update (packB, dp, RealVector.sub (bVec, rb + c0 * csB));
-                            RealArray.update (packB, dp + 1, if v1 then RealVector.sub (bVec, rb + c1 * csB) else 0.0);
-                            RealArray.update (packB, dp + 2, if v2 then RealVector.sub (bVec, rb + c2 * csB) else 0.0);
-                            RealArray.update (packB, dp + 3, if v3 then RealVector.sub (bVec, rb + c3 * csB) else 0.0);
-                            row (p + 1)
-                          end
-                    in
-                      row 0;
-                      strip (j0 + 4)
-                    end
-              in
-                strip 0
-              end
-
-            fun doPackA (ic : int, mb : int, pc : int, kb : int) : unit =
-              let
-                fun strip i0 =
-                  if i0 >= mb then ()
-                  else
-                    let
-                      val base = (i0 div 4) * (kb * 4)
-                      val r0 = ic + i0
-                      val r1 = r0 + 1
-                      val r2 = r0 + 2
-                      val r3 = r0 + 3
-                      val v1 = r1 < ic + mb
-                      val v2 = r2 < ic + mb
-                      val v3 = r3 < ic + mb
-                      fun col p =
-                        if p >= kb then ()
-                        else
-                          let
-                            val cb = aOff + (pc + p) * csA
-                            val dp = base + p * 4
-                          in
-                            RealArray.update (packA, dp, RealVector.sub (aVec, r0 * rsA + cb));
-                            RealArray.update (packA, dp + 1, if v1 then RealVector.sub (aVec, r1 * rsA + cb) else 0.0);
-                            RealArray.update (packA, dp + 2, if v2 then RealVector.sub (aVec, r2 * rsA + cb) else 0.0);
-                            RealArray.update (packA, dp + 3, if v3 then RealVector.sub (aVec, r3 * rsA + cb) else 0.0);
-                            col (p + 1)
-                          end
-                    in
-                      col 0;
-                      strip (i0 + 4)
-                    end
-              in
-                strip 0
-              end
-
-            fun microKernel (kb : int, ap0 : int, bp0 : int, ciBase : int, mr : int, nr : int) : unit =
-              let
-                fun loop (p, ap, bp, c00, c01, c02, c03,
-                                     c10, c11, c12, c13,
-                                     c20, c21, c22, c23,
-                                     c30, c31, c32, c33) =
-                  if p >= kb then
-                    (c00, c01, c02, c03, c10, c11, c12, c13,
-                     c20, c21, c22, c23, c30, c31, c32, c33)
-                  else
-                    let
-                      val a0 = RealArray.sub (packA, ap)
-                      val a1 = RealArray.sub (packA, ap + 1)
-                      val a2 = RealArray.sub (packA, ap + 2)
-                      val a3 = RealArray.sub (packA, ap + 3)
-                      val b0 = RealArray.sub (packB, bp)
-                      val b1 = RealArray.sub (packB, bp + 1)
-                      val b2 = RealArray.sub (packB, bp + 2)
-                      val b3 = RealArray.sub (packB, bp + 3)
-                    in
-                      loop (p + 1, ap + 4, bp + 4,
-                        c00 + a0 * b0, c01 + a0 * b1, c02 + a0 * b2, c03 + a0 * b3,
-                        c10 + a1 * b0, c11 + a1 * b1, c12 + a1 * b2, c13 + a1 * b3,
-                        c20 + a2 * b0, c21 + a2 * b1, c22 + a2 * b2, c23 + a2 * b3,
-                        c30 + a3 * b0, c31 + a3 * b1, c32 + a3 * b2, c33 + a3 * b3)
-                    end
-                val (c00, c01, c02, c03,
-                     c10, c11, c12, c13,
-                     c20, c21, c22, c23,
-                     c30, c31, c32, c33) =
-                  loop (0, ap0, bp0, 0.0, 0.0, 0.0, 0.0,
-                                     0.0, 0.0, 0.0, 0.0,
-                                     0.0, 0.0, 0.0, 0.0,
-                                     0.0, 0.0, 0.0, 0.0)
-                fun upd (ii, jj, v) =
-                  let val pos = ciBase + ii * sc0 + jj * sc1
-                  in RealArray.update (cArr, pos, RealArray.sub (cArr, pos) + alpha * v) end
-              in
-                if mr = 4 andalso nr = 4 andalso sc1 = 1 then
-                  let
-                    val r0 = ciBase
-                    val r1 = ciBase + sc0
-                    val r2 = ciBase + 2 * sc0
-                    val r3 = ciBase + 3 * sc0
-                  in
-                    RealArray.update (cArr, r0, RealArray.sub (cArr, r0) + alpha * c00);
-                    RealArray.update (cArr, r0 + 1, RealArray.sub (cArr, r0 + 1) + alpha * c01);
-                    RealArray.update (cArr, r0 + 2, RealArray.sub (cArr, r0 + 2) + alpha * c02);
-                    RealArray.update (cArr, r0 + 3, RealArray.sub (cArr, r0 + 3) + alpha * c03);
-                    RealArray.update (cArr, r1, RealArray.sub (cArr, r1) + alpha * c10);
-                    RealArray.update (cArr, r1 + 1, RealArray.sub (cArr, r1 + 1) + alpha * c11);
-                    RealArray.update (cArr, r1 + 2, RealArray.sub (cArr, r1 + 2) + alpha * c12);
-                    RealArray.update (cArr, r1 + 3, RealArray.sub (cArr, r1 + 3) + alpha * c13);
-                    RealArray.update (cArr, r2, RealArray.sub (cArr, r2) + alpha * c20);
-                    RealArray.update (cArr, r2 + 1, RealArray.sub (cArr, r2 + 1) + alpha * c21);
-                    RealArray.update (cArr, r2 + 2, RealArray.sub (cArr, r2 + 2) + alpha * c22);
-                    RealArray.update (cArr, r2 + 3, RealArray.sub (cArr, r2 + 3) + alpha * c23);
-                    RealArray.update (cArr, r3, RealArray.sub (cArr, r3) + alpha * c30);
-                    RealArray.update (cArr, r3 + 1, RealArray.sub (cArr, r3 + 1) + alpha * c31);
-                    RealArray.update (cArr, r3 + 2, RealArray.sub (cArr, r3 + 2) + alpha * c32);
-                    RealArray.update (cArr, r3 + 3, RealArray.sub (cArr, r3 + 3) + alpha * c33)
-                  end
-                else
-                  (if mr > 0 then
-                     (if nr > 0 then upd (0, 0, c00) else ();
-                      if nr > 1 then upd (0, 1, c01) else ();
-                      if nr > 2 then upd (0, 2, c02) else ();
-                      if nr > 3 then upd (0, 3, c03) else ())
-                   else ();
-                   if mr > 1 then
-                     (if nr > 0 then upd (1, 0, c10) else ();
-                      if nr > 1 then upd (1, 1, c11) else ();
-                      if nr > 2 then upd (1, 2, c12) else ();
-                      if nr > 3 then upd (1, 3, c13) else ())
-                   else ();
-                   if mr > 2 then
-                     (if nr > 0 then upd (2, 0, c20) else ();
-                      if nr > 1 then upd (2, 1, c21) else ();
-                      if nr > 2 then upd (2, 2, c22) else ();
-                      if nr > 3 then upd (2, 3, c23) else ())
-                   else ();
-                   if mr > 3 then
-                     (if nr > 0 then upd (3, 0, c30) else ();
-                      if nr > 1 then upd (3, 1, c31) else ();
-                      if nr > 2 then upd (3, 2, c32) else ();
-                      if nr > 3 then upd (3, 3, c33) else ())
-                   else ())
-              end
-
-            fun loopJc jc =
-              if jc >= n then ()
-              else
-                let
-                  val nb = Int.min (ncBlock, n - jc)
-                  fun loopPc pc =
-                    if pc >= k then ()
-                    else
-                      let
-                        val kb = Int.min (kcBlock, k - pc)
-                        val () = doPackB (pc, kb, jc, nb)
-                        fun loopIc ic =
-                          if ic >= m then ()
-                          else
-                            let
-                              val mb = Int.min (mcBlock, m - ic)
-                              val () = doPackA (ic, mb, pc, kb)
-                              fun loopJ0 j0 =
-                                if j0 >= nb then ()
-                                else
-                                  let
-                                    val nr = Int.min (4, nb - j0)
-                                    val bp0 = (j0 div 4) * (kb * 4)
-                                    fun loopI0 i0 =
-                                      if i0 >= mb then ()
-                                      else
-                                        let
-                                          val mr = Int.min (4, mb - i0)
-                                          val ap0 = (i0 div 4) * (kb * 4)
-                                          val ciBase = cOff + (ic + i0) * sc0 + (jc + j0) * sc1
-                                        in
-                                          microKernel (kb, ap0, bp0, ciBase, mr, nr);
-                                          loopI0 (i0 + 4)
-                                        end
-                                  in
-                                    loopI0 0;
-                                    loopJ0 (j0 + 4)
-                                  end
-                            in
-                              loopJ0 0;
-                              loopIc (ic + mcBlock)
-                            end
-                      in
-                        loopIc 0;
-                        loopPc (pc + kcBlock)
-                      end
-                in
-                  loopPc 0;
-                  loopJc (jc + ncBlock)
-                end
-          in
-            loopJc 0
-          end
-      end
+    I.pureDgemm (transToInt transA, transToInt transB, m, n, k, alpha,
+      aVec, aOff, sa0, sa1, bVec, bOff, sb0, sb1, beta, cArr, cOff, sc0, sc1)
 
   (* 2. C128 ZGEMM *)
   fun scaleC128 (cArr : RealArray.array, m : int, n : int, cOff : int, sc0 : int, sc1 : int,
@@ -763,7 +518,7 @@ struct
           else ()
         val () =
           if k = 0 orelse Real.== (alphaR, 0.0) then
-            scaleC64 (cReal, m, n, 0, n, 1, betaR)
+            I.scaleC64 (cReal, m, n, 0, n, 1, betaR)
           else
             let
               val (rsA, csA) = case transA of NoTrans => (sa0, sa1) | _ => (sa1, sa0)
