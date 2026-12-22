@@ -341,6 +341,7 @@ typedef struct GcState {
     Obj **queue;
     size_t nqueue, queue_cap;
     uint64_t minors, fulls, promoted, large_objects, large_bytes;
+    size_t promoted_last;   /* the bytes the last minor collection promoted (heap.c, full_cheaper) */
     size_t old_boxes;    /* of box_bytes_live, the old space's (the nursery's die with it) */
     /* The stack's summary (runtime/gc/copy.c, gc_stack_roots): which slots
        the collections' walks of the stack found roots, a bit a slot, below
@@ -363,6 +364,7 @@ typedef struct GcState {
        slot (HEAP_STACK_ALL) -- so that a run whose full collections each
        take a deep stack makes fewer of them, for a larger heap */
     int heap_stack;
+    uint32_t fulls_chosen;   /* the full collections made in place of a minor one since the last minor one (heap.c, full_cheaper) */
     size_t stack_root_bytes;
     HeapSeg *segs;       /* an image read back, until heap_relocate */
     size_t nsegs, segs_cap;
@@ -768,10 +770,12 @@ static inline void vm_blackhole(VM *vm, Obj *o) {
 void heap_init(VM *vm, size_t size);   /* a heap of that size (runtime/gc/) */
 void heap_nursery(VM *vm, size_t bytes);   /* --nursery: a nursery of bytes before the heap (0: none) */
 /* The nursery's first size and its least where --nursery is not given
-   (main.c, native/native.c): 4 MiB, E3's, which ran nofib's programs in
-   0.88 of the cycles of 1 MiB and the bootstrap in 0.90 (the
-   ir-and-optimization roadmap's M10, D40 B); the low-pause collector's
-   1 MiB, its minor collections' pauses in proportion to it */
+   (main.c, native/native.c): 4 MiB (the ir-and-optimization roadmap's
+   M10, D40 B), in a heap with room for it (copy.c, grown_to) and with
+   full collections where they are the cheaper (heap.c, full_cheaper):
+   docs/runtime.md, The heap, says what that gains over 1 MiB; the
+   low-pause collector's 1 MiB, its minor collections' pauses in
+   proportion to it */
 #define NURSERY_DEFAULT ((size_t)4 << 20)
 #define NURSERY_LOW_PAUSE ((size_t)1 << 20)
 /* (a length below LEN_ESCAPE, value.h: a longer object is a request's, vm_try_alloc) */
@@ -1061,7 +1065,8 @@ typedef struct Debugger {
     int check;               /* the debug loop looks at each instruction: armed, or debug mode ended */
     int raise_mode;          /* 0 none, 1 every raise, 2 a raise the REPL's handler takes */
     int pauses;              /* the user's interrupt pauses the program rather than raising */
-    int pending;             /* a pause asked for: stop at the next instruction of the user's */
+    int pending;             /* a pause asked for: at the next instruction of the user's (1, dbg_pause), or
+                                at the next on a line of the user's files (2, rt_debug_mode's 16) */
     int skip_raise;          /* rt_debug_return raising what it stopped for */
     int step;                /* DBG_GO or DBG_STEP_*, and the frame it is of */
     size_t step_fp;

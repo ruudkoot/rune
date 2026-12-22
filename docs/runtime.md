@@ -197,9 +197,12 @@ the program's code are not in the heap.
 * The heap's first size is 4 MiB, and `runevm --heap-size N` sets it (at
   least 4096 bytes).
 * `runevm --nursery N` sets the nursery's first size and its least (at
-  least 4096 bytes, 4 MiB by default: E3's, which ran nofib's programs in
-  0.88 of the cycles of 1 MiB, the default before, and the bootstrap in
-  0.90; the ir-and-optimization roadmap's M10, D40 B), and `--nursery-max
+  least 4096 bytes, 4 MiB by default: with the heap's room for it and
+  the full collections below, at tier 2 MLton's benchmarks ran in 0.969
+  of the instructions of 1 MiB, the default before, none of them more
+  than 1% slower, nofib's in 0.869, and the compiler compiling itself in
+  1.012, a full collection more where the heap's growth fell otherwise;
+  the ir-and-optimization roadmap's M10, D40 B), and `--nursery-max
   N` its most (8 MiB by default): after every full collection the nursery is half of the
   room the heap has left, within the two, so that a program whose
   short-lived data is large has a nursery large enough not to promote it
@@ -216,7 +219,15 @@ the program's code are not in the heap.
 * After a full collection the heap grows until the live data and the
   request are at most half of it. `runevm --heap-fill P` makes that *P*
   percent instead (1 to 100): a quarter makes about half the collections
-  for twice the memory. The two collectors, which collect the old space
+  for twice the memory. The throughput collector's heap also holds, beside
+  them, twice the nursery's least: room for the nursery, which its size
+  counts, and as much again for what the nursery promotes before the next
+  full collection. Without it, a heap twice the live data had no room for
+  the 4 MiB nursery while that was small, and every nursery filled was a
+  full collection: MLton's model-elimination at tier 2 made 9,316 full
+  collections and 513 minor ones, in 1.45 times the instructions of the
+  1 MiB nursery before (the ir-and-optimization roadmap's M10). The two
+  collectors, which collect the old space
   where it lies, grow it to that size by steps of 1 MiB; the copier
   (`--old-space copy`, `--nursery 0`), which copies the heap into a new
   one, grows it by doubling. A heap stops growing at three quarters of
@@ -224,7 +235,9 @@ the program's code are not in the heap.
   run ends with `runevm: out of memory`.
 * The value stack is not in the heap, but a full collection takes it all
   (*The roots*): a run a million frames deep pays for its frames' roots at
-  every full collection, however little its heap holds. `runevm
+  every full collection, however little its heap holds, and the throughput
+  collector counts them where it chooses between a full collection and a
+  minor one (*The garbage collector*). `runevm
   --heap-stack M` counts the stack as live data beside the heap's where the
   heap's size is worked out (not where `--heap-limit` is held to): `roots`,
   the slots the last full collection took as roots, a word each; `all`,
@@ -232,9 +245,10 @@ the program's code are not in the heap.
   sizes so -- the two, the copier, and the low-pause collector at the end
   of its cycle -- and a native program takes it from `RUNEVM_OPTIONS`. A
   deep stack then makes fewer full collections in a larger heap: a
-  recursion 10^6 deep that keeps 48 MB of lists live a while makes 37 full
-  collections in a heap of 48 MB, 26 in 63 MB with `roots`, and 7 in
-  208 MB with `all`. It is a run's setting, which an image does not keep.
+  recursion 10^6 deep at whose bottom two lists of 24 MB at a time are
+  live, forty made in all, makes 14 full collections in a heap of 139 MB,
+  12 in 158 MB with `roots`, and 5 in 277 MB with `all`. It is a run's
+  setting, which an image does not keep.
 * It never shrinks. With the copier the memory a run takes moves in
   doubling steps: the compiler compiling itself keeps 42 MB at most and
   runs in a heap of 134 MB, from the 64 MiB `bin/rune` starts it with
@@ -301,6 +315,33 @@ Both have the same nursery, barrier and large-object space, and:
   nothing marked, and the large objects it did not reach (`mark.c`,
   `los.c`). The throughput collector also moves the objects of its
   sparsest blocks into free ones, as many as the nursery holds (below).
+  It makes one in place of a minor collection too, where that costs less
+  (below).
+
+**A full collection in place of a minor one.** The throughput collector
+collects a full nursery by a full collection while the last minor one
+promoted more bytes than the last full one left live and took of the
+stack, a word for each of its roots (`heap.c`, `full_cheaper`). A lazy
+program's thunks, promoted and then updated, make a minor collection
+promote what of the nursery they point to, dead or not: nofib's
+imaginary_exp3_8 at tier 2 promoted 1.6 MB a minor collection where a full
+one left 88 KB live, in 2.1 times the instructions of full collections
+alone. A byte promoted and a byte marked cost the same (about 8
+instructions, in cells of 24 bytes). A full collection also takes every
+root of the stack, at what 2 bytes marked cost where it is an int and 11
+where it is a pointer; a minor one takes only those above the watermark
+(*The roots*). So a program that passes cells through a short queue at the
+bottom of a recursion 10^6 deep, which leaves 57 KB live and promotes
+263 KB a minor collection, is collected by minor ones: by full ones it
+took 2.5 times the instructions.
+
+What a minor collection would promote now is not known without making one,
+so the choice is not kept for ever: once the full collections chosen since
+the last minor one have cost as much as marking eight nurseries of live
+data, a minor one is tried again. A program that made a list of 3.6 MB,
+kept 2.9 MB of it and then made only garbage marked the list at every
+nursery before this, in 2.7 times the instructions it takes now (the
+ir-and-optimization roadmap's M10).
 
 The low-pause collector makes a full collection only where it must. Where
 the old space has filled half of the room the last collection left, a
@@ -536,9 +577,19 @@ expects:
   the top level of a program is one function and usually does (the
   compiler's has 1,081), so a temporary of the top level may be kept until
   the program ends.
-* **What any handler of a function needs is kept at every call of the
-  function,** in the handler's range or not, since a callee may raise into
-  a handler.
+* **What a handler needs is kept at every call in its scope,** whether the
+  callee raises or not. On the register VM it is kept there alone: a call
+  outside every handler of its function keeps what its return needs, and
+  one inside several what the innermost needs, with what the outer ones
+  need as far as the innermost may raise again (`runtime/register/live.c`,
+  `inner_handlers`). Until the ir-and-optimization roadmap's M8 every call
+  of a function kept what any handler of the function needed: at `-O2`,
+  which inlines the basis library's functions with their handlers into
+  their callers, a program that read a file in pieces held all it had
+  read, by a register that a handler popped long before had used for
+  another value; and the compiler as `-O2` compiles it held 468 MB live at
+  its most where it holds 387, and ran 4% more instructions, marking them.
+  Code that `lib/native` made keeps it so still (`NativeAlloc.liveness`).
 * **A global is a root for the whole run** in a program without
   suspensions (all of SML's but lazy ML's). What is bound at the top level
   and used by a function is a global, whether or not anything will use it
@@ -863,8 +914,8 @@ D11):
   instruction, as `RAISE` raises one (`vm_interrupt`): the handlers, the
   frames and `Runtime.trace` are what they would be, and the code of a
   handler finds what it needs where `RAISE` leaves it -- a jump back is a
-  point where every handler of its function may be entered, as a call is
-  (`runtime/register/live.c`);
+  point where the innermost handler of its function installed there may be
+  entered, as a call is (`runtime/register/live.c`);
 * a read from a terminal that the interrupt cuts short -- the REPL's
   prompt -- raises it too, in the primitive: a terminal is read through
   `poll` first, which a signal ends whatever `SA_RESTART` says, and the
@@ -1024,7 +1075,11 @@ debug loop is a loop of its own.
   library's code goes on as if it had begun there. The user's interrupt
   pauses rather than raises where the mode says so (8): a poll, in any
   loop or in compiled code, leaves for the debug loop, which stops at the
-  instruction. A raise stops in `vm_raise`, before anything unwinds,
+  instruction. Where one waited for the code the REPL runs -- masked while
+  it compiled it -- the REPL takes it and asks for a pause (16), which
+  stops at the first instruction of a line of the user's files that runs
+  from there, and withdraws it at the end of the entry where none did. A
+  raise stops in `vm_raise`, before anything unwinds,
   where the mode says so -- every raise (2), or one the REPL's handler takes
   (4) -- in the debug loop only. A stop is only ever in the user's code: a
   frame above the one the REPL's handler is in (`rt_raise_mark`).

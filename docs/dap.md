@@ -32,7 +32,13 @@ shares with the kernel's debugger in `src/dap/translate.sml`.
   `stepIn` and `stepOut` end it. `evaluate` while nothing is stopped is an
   entry of the session.
 * `pause` is `SIGINT` to the engine, which pauses rather than interrupts
-  (the engine's `debug/configure`). There is one thread.
+  (the engine's `debug/configure`), where the program runs or, where it
+  comes while the engine compiles a declaration, at the first line the
+  program runs after. One asked before the engine has begun the `use` --
+  while it starts, which the signal would end, or reads, which drops it
+  ([repl-protocol.md](repl-protocol.md), *Interrupts*) -- is sent once it
+  has (its `status` busy), and so stops the program at its first line
+  that runs. There is one thread.
 * What the program writes is `output`, on `stdout` and `stderr` as it wrote
   it; the program reads no input (the end of it).
 * `disconnect` and `terminate` end the engine, at a stop too.
@@ -56,10 +62,11 @@ as the adapter of the type `rune`:
 with lib/dap and the shared SML transport: `prog.sml` stopped at a breakpoint, its
 frames, its variables, an expression in its frame and one that does not
 elaborate, a step, a stop at a raise its own handler takes, its output and
-its end; and `loop.sml` paused while it runs, in compiled code, and its
-variable at the pause. `make test-dap` runs it again with the engine on a
-connection (`RUNE_ENGINE_CONNECT`), as on Windows, and `make test-windows`
-on `runevm.exe` (`--windows`).
+its end; and `loop.sml` paused before it runs, then, once it says it runs
+(what it prints every ten million steps), paused again while it runs, in
+compiled code, and its variable at the pause. `make test-dap` runs it
+again with the engine on a connection (`RUNE_ENGINE_CONNECT`), as on
+Windows, and `make test-windows` on `runevm.exe` (`--windows`).
 
 ## Limits
 

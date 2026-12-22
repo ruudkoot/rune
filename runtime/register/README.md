@@ -50,7 +50,9 @@ that waits for a call are roots as far as they are live there
 (`VM.frame_live`, which `vm_loop` sets to `reg_frame_live` of `live.c`):
 the collector asks with the frame's function and the pc its callee returns
 to, gets the registers live at that instruction joined with what the
-function's handlers need, and writes unit into a dead register that holds
+innermost handler of the function's installed at the call needs (one the
+callee may raise into; none of the function's others, `inner_handlers` of
+`live.c`), and writes unit into a dead register that holds
 a pointer, so that the frame, running again with all its registers roots,
 has nothing that points into the space left behind. The answer for a
 function is made from its code when first asked for -- the pcs its calls
@@ -800,7 +802,24 @@ which of them live in a machine register:
   over for a word and six times for a raw one (`HOME_CALL`,
   `HOME_CALL_RAW`), a call in a loop weighing eight as a use there
   does. Measured, not derived: `barnes-hut` ran in 0.83 of the
-  instructions for it, the compiler in 0.998.
+  instructions for it, the compiler in 0.998. Code that leaves the
+  function from within a loop's -- a return, a tail call, a raise, and
+  what runs straight into one -- counts once (`run_leaves`).
+* **A real by its conversions** (`real_gain`; the ir-and-optimization
+  roadmap's M8). The home of a real holds the double and its slot the
+  word, and a use saves something only where it is the double's: where
+  arithmetic reads or makes it (`jit_prim_double`, `emit.c`, beside the
+  code in line it speaks of). A field taken from an object or stored in
+  one, an argument, a result, a primitive called in C want the word, and
+  with a home each is a conversion of seven or eight instructions where a
+  slot has a load or a store. A real gets a home where the first outweigh
+  the second, a call it is live across counting for one each way and a
+  parameter for its loading at the entry. Counted as a use like any
+  other, a real only passed on -- `nucleic`'s transforms, twelve reals
+  from a tuple into a call's arguments -- was decoded and encoded again
+  for nothing: `nucleic` runs 14% fewer instructions for it, `barnes-hut`
+  12%, `raytrace` 8% (`heap/jitdump/real-homes` holds which reals have
+  homes).
 * **What C keeps.** `as_keeps_g` and `as_keeps_f` say which registers
   a call into C leaves as they were, by the machine and its convention
   (Linux on x86-64: `rbx`, `rbp`, `r12` to `r15` and no register of
@@ -901,10 +920,16 @@ which of them live in a machine register:
   representation's), and the slot of a raw home is given its word where
   the word is wanted (`ms_need_word`, a `RET`).
 * **Liveness.** The registers live at the entry of each instruction are
-  computed backwards over the function (`liveness`), the handlers of the
-  function being successors of every instruction that may raise or call
-  -- at the instruction's entry, since a raise happens before it defines
-  anything.
+  computed backwards over the function (`liveness`; `live.c`), the
+  innermost handler of the function's installed at an instruction that
+  may raise or call being a successor of it -- at its entry, since a raise
+  happens before it defines anything. The others are not: until the
+  ir-and-optimization roadmap's M8 every handler of the function was, and
+  a function with many, which inlining makes, wrote back at each call the
+  homes that handlers long popped had needed (MLton's `boyer` and `wc`
+  run 1.3-1.7% fewer instructions without). What it cost the collector,
+  whose roots are the same liveness, was more: docs/runtime.md, *What is
+  kept that the program no longer needs*.
 * **Safepoints.** `ms_sync` writes the homes live at the instruction's
   entry back to their slots -- a raw one encoded, or boxed by a helper
   where it has no immediate -- before the VM is made exact; `ms_reload` loads again, after the call into C, the homes live

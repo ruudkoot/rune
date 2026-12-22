@@ -193,7 +193,10 @@ struct
        raise the REPL's handler takes), false where the VM has no debugger.
        `debugMode m` sets the mode -- 1 debug mode, 2 a stop at every raise
        of the user's code, 4 at a raise the REPL's handler takes, 8 the
-       user's interrupt a pause -- and gives the one it replaces;
+       user's interrupt a pause, and 16 with 8 a pause asked for, at the
+       first line of the user's files the program runs, which a mode
+       without 16 withdraws where it has not been made -- and gives the
+       one it replaces;
        `debugUser ()` makes the files the program has the library's, where
        a step does not stop. `debugBreak (file, line, set)` sets or clears
        a breakpoint, and says how many places of the code begin the line.

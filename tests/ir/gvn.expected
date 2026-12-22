@@ -1,0 +1,41 @@
+(* after gvn *)
+function f0 <toplevel> (v1, 0 captured)
+  b0:
+    v2 = closure f1 
+    v3 = setglobal g1 v2
+    v4 = closure f2 
+    v5 = setglobal g2 v4
+    v6 = const 3
+    v7 = const 4
+    v8 = const 1
+    v9 = const 2
+    v10 = tuple v6 v7
+    v11 = tuple v8 v9 v10
+    v12 = callk f2 v11
+    v13 = setglobal g3 v12
+    v14 = ()
+    return v14
+  reps v6:int v7:int v8:int v9:int
+function f1 h (v1, 0 captured)
+  b0:
+    v2 = const 1
+    v3 = prim int_add v1 v2
+    return v3
+  reps v1:int v2:int v3:int
+function f2 k (v1, 0 captured)
+  b0:
+    v2 = select 0 v1
+    v3 = select 1 v1
+    v4 = select 2 v1
+    v5 = const 1000
+    v6 = prim int_add v2 v5
+    v7 = prim int_add v3 v5
+    v8 = select 0 v4
+    v9 = prim int_add v7 v8
+    v10 = prim int_add v6 v9
+    v11 = prim int_add v10 v8
+    v12 = callk f1 v11
+    v13 = const 1000
+    v14 = prim int_add v12 v13
+    return v14
+  reps v1:ptr v2:int v3:int v4:ptr v5:int v6:int v7:int v8:int v9:int v10:int v11:int v12:int v13:int v14:int

@@ -59,19 +59,34 @@ end
 (* Implements: STAMP_TABLE *)
 structure StampTable :> STAMP_TABLE =
 struct
-  type 'a table = {buckets : (int * 'a ref) list array ref, count : int ref}
-  type 'a storage = (int * 'a ref) list array * int
+  (* A bucket is a list of its own, whose cell holds the key and the
+     binding's cell: one object an entry, since a constructor of a declared
+     tuple is one object of its fields (Rep), where a list of pairs made two,
+     the cons and the pair, and a lookup loaded twice an entry
+     (ir-and-optimization M8, D16: the compiler compiling itself made 2.9%
+     fewer objects and ran 1.75% fewer instructions at tier 2) *)
+  datatype 'a bucket = Nil | Cons of int * 'a ref * 'a bucket
+  type 'a table = {buckets : 'a bucket array ref, count : int ref}
+  type 'a storage = 'a bucket array * int
 
   fun table n =
     let
       fun pow2 s = if s >= n then s else pow2 (2 * s)
     in
-      {buckets = ref (Array.array (pow2 16, [])), count = ref 0}
+      {buckets = ref (Array.array (pow2 16, Nil)), count = ref 0}
     end
 
+  (* each entry of a bucket, in its order *)
+  fun appBucket (f, Nil) = ()
+    | appBucket (f, Cons (k, cell, rest)) = (f (k, cell); appBucket (f, rest))
+
+  (* a bucket of the same keys in the same order, each with a cell of its own *)
+  fun copyBucket Nil = Nil
+    | copyBucket (Cons (k, cell, rest)) = Cons (k, ref (!cell), copyBucket rest)
+
   fun copy ({buckets, count} : 'a table) : 'a table =
-    {buckets = ref (Array.tabulate (Array.length (!buckets), fn i =>
-       List.map (fn (k, cell) => (k, ref (!cell))) (Array.sub (!buckets, i)))), count = ref (!count)}
+    {buckets = ref (Array.tabulate (Array.length (!buckets), fn i => copyBucket (Array.sub (!buckets, i)))),
+     count = ref (!count)}
 
   fun restore ({buckets, count} : 'a table, source : 'a table) =
     let val cloned = copy source
@@ -83,8 +98,8 @@ struct
 
   fun slot (buckets, k) = k mod Array.length buckets
 
-  fun lookup ([], _) = NONE
-    | lookup ((k', r) :: rest, k : int) = if k = k' then SOME r else lookup (rest, k)
+  fun lookup (Nil, _) = NONE
+    | lookup (Cons (k', r, rest), k : int) = if k = k' then SOME r else lookup (rest, k)
 
   fun find ({buckets, ...} : 'a table, k) =
     let val b = !buckets
@@ -100,11 +115,10 @@ struct
     else
       let
         val old = !buckets
-        val new = Array.array (2 * Array.length old, [])
+        val new = Array.array (2 * Array.length old, Nil)
+        fun move (k, cell) = let val i = slot (new, k) in Array.update (new, i, Cons (k, cell, Array.sub (new, i))) end
       in
-        Array.app (List.app (fn e as (k, _) =>
-                               let val i = slot (new, k) in Array.update (new, i, e :: Array.sub (new, i)) end))
-                  old;
+        Array.app (fn bucket => appBucket (move, bucket)) old;
         buckets := new
       end
 
@@ -115,27 +129,30 @@ struct
     in
       case lookup (Array.sub (b, i), k) of
         SOME r => r := v
-      | NONE => (Array.update (b, i, (k, ref v) :: Array.sub (b, i)); count := !count + 1; grow t)
+      | NONE => (Array.update (b, i, Cons (k, ref v, Array.sub (b, i))); count := !count + 1; grow t)
     end
 
   fun remove ({buckets, count} : 'a table, k) =
     let
       val b = !buckets
       val i = slot (b, k)
-      fun drop ([], acc, found) = (List.rev acc, found)
-        | drop ((e as (k', _)) :: rest, acc, found) =
-            if k' = k then drop (rest, acc, true)
-            else drop (rest, e :: acc, found)
-      val (kept, found) = drop (Array.sub (b, i), [], false)
+      (* the bucket without k, the others in their order; NONE where k is
+         not in it (a key is in a table once) *)
+      fun drop Nil = NONE
+        | drop (Cons (k', cell, rest)) =
+            if k' = k then SOME rest
+            else case drop rest of SOME kept => SOME (Cons (k', cell, kept)) | NONE => NONE
     in
-      if found then (Array.update (b, i, kept); count := !count - 1) else ()
+      case drop (Array.sub (b, i)) of
+        SOME kept => (Array.update (b, i, kept); count := !count - 1)
+      | NONE => ()
     end
 
   fun clear ({buckets, count} : 'a table) =
-    (buckets := Array.array (Array.length (!buckets), []); count := 0)
+    (buckets := Array.array (Array.length (!buckets), Nil); count := 0)
 
   fun app f ({buckets, ...} : 'a table) =
-    Array.app (List.app (fn (k, r) => f (k, !r))) (!buckets)
+    Array.app (fn bucket => appBucket (fn (k, r) => f (k, !r), bucket)) (!buckets)
 
   fun update (t as {buckets, count} : 'a table, k, f) =
     let
@@ -144,7 +161,7 @@ struct
     in
       case lookup (Array.sub (b, i), k) of
         SOME r => r := f (SOME (!r))
-      | NONE => (Array.update (b, i, (k, ref (f NONE)) :: Array.sub (b, i)); count := !count + 1; grow t)
+      | NONE => (Array.update (b, i, Cons (k, ref (f NONE), Array.sub (b, i))); count := !count + 1; grow t)
     end
 
   fun bump (t, k) = update (t, k, fn SOME n => n + 1 | NONE => 1)
@@ -153,13 +170,17 @@ struct
   fun removeRange ({buckets, count} : 'a table, lo, hi) =
     let
       val b = !buckets
+      fun inRange k = k >= lo andalso k < hi
+      fun gone Nil = 0
+        | gone (Cons (k, _, rest)) = (if inRange k then 1 else 0) + gone rest
+      fun kept Nil = Nil
+        | kept (Cons (k, cell, rest)) = if inRange k then kept rest else Cons (k, cell, kept rest)
       fun out i =
         let
-          val (gone, kept) = List.partition (fn (k, _) => k >= lo andalso k < hi) (Array.sub (b, i))
+          val bucket = Array.sub (b, i)
+          val n = gone bucket
         in
-          case gone of
-            [] => ()
-          | _ => (Array.update (b, i, kept); count := !count - List.length gone)
+          if n = 0 then () else (Array.update (b, i, kept bucket); count := !count - n)
         end
       fun keys k = if k >= hi then () else (out (slot (b, k)); keys (k + 1))
       fun all i = if i >= Array.length b then () else (out i; all (i + 1))
@@ -172,7 +193,7 @@ struct
     let
       val t = table 16
       val b = !buckets
-      fun bucket i = List.app (fn (k, cell) => if k >= lo andalso k < hi then insert (t, k, !cell) else ()) (Array.sub (b, i))
+      fun bucket i = appBucket (fn (k, cell) => if k >= lo andalso k < hi then insert (t, k, !cell) else (), Array.sub (b, i))
       fun keys k = if k >= hi then () else ((case find (source, k) of SOME v => insert (t, k, v) | NONE => ()); keys (k + 1))
       fun all i = if i >= Array.length b then () else (bucket i; all (i + 1))
     in

@@ -220,7 +220,7 @@ end
 
 structure NativeLayout : NATIVE_LAYOUT =
 struct
-  val layoutKey = 1039425098
+  val layoutKey = 589087874
   val VM_STACK = 40
   val VM_CHECKED = 12
   val VM_SP = 48
@@ -244,19 +244,19 @@ struct
   val VM_BYTES_ALLOCATED = 96
   val VM_OBJECTS_ALLOCATED = 104
   val VM_GC_STRESS = 120
-  val VM_REAL_ZERO = 6600
+  val VM_REAL_ZERO = 6608
   val VM_ALLOC_LIMIT = 88
   val VM_STACK_ROOM = 32
-  val VM_INTERRUPT = 7032
+  val VM_INTERRUPT = 7040
   val VM_TOP_LIVE = 312
   val VM_TOP_FRAME = 320
   val VM_FUNC = 328
   val VM_JIT_CALLS = 304
   val VM_HANDLERS = 416
   val VM_HANDLERS_CAP = 432
-  val VM_DBG = 7616
-  val VM_RAISE_MARK = 7088
-  val VM_RETS = 7808
+  val VM_DBG = 7624
+  val VM_RAISE_MARK = 7096
+  val VM_RETS = 7816
   val VM_NFUNCS = 180
   val VM_FUNCS = 184
   val HANDLER_SIZE = 32

@@ -421,15 +421,18 @@ struct
       val savedWhole = !Pass.whole
       val savedImp = !MidLint.importedScheme
       val savedKnown = !Lower.knownBefore
+      val savedEffects = !Effects.imported
       fun restore () =
         (Pass.whole := savedWhole;
          MidLint.importedScheme := savedImp;
-         Lower.knownBefore := savedKnown)
+         Lower.knownBefore := savedKnown;
+         Effects.imported := savedEffects)
     in
       (let
          val () = Pass.whole := true
          val () = MidLint.importedScheme := (fn _ => NONE)
          val () = Lower.knownBefore := IntMap.empty
+         val () = Effects.imported := IntMap.empty
          val mid = MidPipeline.midStage NONE (fn m => m) midProg
          val low = MidPipeline.lowOfMid MidPipeline.standardPasses mid
          val code = MidPipeline.targetStage low
@@ -459,10 +462,12 @@ struct
       val savedWhole = !Pass.whole
       val savedImp = !MidLint.importedScheme
       val savedKnown = !Lower.knownBefore
+      val savedEffects = !Effects.imported
       fun restore () =
         (Pass.whole := savedWhole;
          MidLint.importedScheme := savedImp;
-         Lower.knownBefore := savedKnown)
+         Lower.knownBefore := savedKnown;
+         Effects.imported := savedEffects)
     in
       (let
          val impSchemes =
@@ -477,6 +482,7 @@ struct
          val () = Pass.whole := false
          val () = MidLint.importedScheme := (fn g => IntMap.find (impSchemes, g))
          val () = Lower.knownBefore := known
+         val () = Effects.imported := IntMap.empty
          val mid1 = MidPipeline.midStage NONE (fn m => m) mid
          val low = MidPipeline.lowOfMid passes mid1
          val code = MidPipeline.targetStage low

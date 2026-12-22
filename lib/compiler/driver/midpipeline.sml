@@ -11,18 +11,17 @@ struct
   (* What Lower made of results in globals, checked after every lower, at
      level 0, always on (LowLint.results; docs/ir.md, Levels): its facts, by
      a function's global, which a known call in Low names by its id *)
-  fun lowered (low : Low.program) : Low.program =
+  fun resultsFacts () : LowLint.results =
     let
       val globals = IntMap.foldli (fn (g, fid, m) => IntMap.insert (m, fid, g)) IntMap.empty (!Lower.globalFids)
-      val facts : LowLint.results =
-        {global = fn f => IntMap.find (globals, f), fields = fn g => IntMap.find (!Lower.slotFuns, g),
-         slots = fn n => getOpt (IntMap.find (!Lower.slotGlobals, n), []), needed = Lower.needed,
-         sum = fn g => Option.map Lower.sumsOf (IntMap.find (!Lower.sumFuns, g)),
-         area = !Lower.areaOn, places = Lower.placesOf}
     in
-      Pass.checkAt ("results", 0) (LowLint.results facts) low;
-      low
+      {global = fn f => IntMap.find (globals, f), fields = fn g => IntMap.find (!Lower.slotFuns, g),
+       slots = fn n => getOpt (IntMap.find (!Lower.slotGlobals, n), []), needed = Lower.needed,
+       sum = fn g => Option.map Lower.sumsOf (IntMap.find (!Lower.sumFuns, g)),
+       area = !Lower.areaOn, places = Lower.placesOf}
     end
+  fun lowered (low : Low.program) : Low.program =
+    (Pass.checkAt ("results", 0) (LowLint.results (resultsFacts ())) low; low)
 
   (* Mid's text read back after a stage that makes Mid, at level 3, after
      every stage (docs/ir.md, Levels) *)
@@ -78,10 +77,17 @@ struct
      that does not call itself) from -O1, where MLton's programs ran 0.8%
      fewer instructions at tier 2 with it in the geometric mean (md5-s
      21.2%, tensor 4.9%) for 0.1% more of their compile, and the compiler
-     compiled itself 1.1% dearer into 3.1% more code (M3) *)
+     compiled itself 1.1% dearer into 3.1% more code (M3); `noreturn`, the
+     cut after a call that never returns, from -O1 (D23); and `cse`,
+     Simplify's sharing of what a step before made, and `gvn`, the value
+     numbering on Low, a stage of its own after lower, from -O1 (D10, M4),
+     where MLton's programs ran 1.4% fewer instructions at tier 2 with each
+     for 0.3% and 0.4% more of their compile, and the compiler compiled
+     itself 4% cheaper with the two, which leave `registers` less to do *)
   val parts : (string * string * int) list =
     [("simplify", "inline", 1), ("simplify", "specialise", 1), ("simplify", "equality", 1), ("simplify", "once", 2),
-     ("simplify", "fspec", 1), ("lower", "results", 2)]
+     ("simplify", "fspec", 1), ("simplify", "noreturn", 1), ("simplify", "cse", 1), ("lower", "results", 2),
+     ("lower", "gvn", 1)]
   fun partEnabled (name : string) : bool =
     case List.find (fn (_, n, _) => n = name) parts of
       SOME (_, _, from) => Pass.enabled (name, from)
@@ -92,7 +98,7 @@ struct
      that no pass reads a global of a front end's *)
   fun simplifyOptions () : Simplify.options =
     {inline = partEnabled "inline", specialise = partEnabled "specialise", equality = partEnabled "equality",
-     once = partEnabled "once", fspec = partEnabled "fspec",
+     once = partEnabled "once", fspec = partEnabled "fspec", noreturn = partEnabled "noreturn", cse = partEnabled "cse",
      loopify = #loopify (!MidOptions.current), limits = MidOptions.limits (!Pass.level)}
   fun monoOptions () : Mono.options = {budget = #copyBudget (MidOptions.limits (!Pass.level))}
   (* results' values go through the VM's return area on the register
@@ -130,6 +136,10 @@ struct
         unknown calls) *)
      {name = "lift", from = 1, run = fn m => Lift.program (targetInfo ()) m,
       gate = fn () => Pass.enabled ("simplify", 1) andalso partEnabled "inline"},
+     (* Workers again, on what Simplify's specialisation made, with the
+        tuples loops carry flattened too (ir-and-optimization M8, D16 B:
+        flat), from -O2, for whole programs *)
+     {name = "reworkers", from = 2, run = fn m => Workers.again (targetInfo ()) m, gate = fn () => !Pass.whole},
      (* a global whose value the inliner and Lift made a function of the
         top level is that function where it is used: its calls known, for
         resimplify (M3, D2 A). From -O2: at -O1, where nothing simplifies
@@ -140,11 +150,15 @@ struct
      (* Simplify again, for what mono's copies, fspec's and valfun's known
         calls left it, from -O2 (M3): at -O1 it ran MLton's programs 1.4%
         fewer instructions at tier 2 in the geometric mean for 1.5% more of
-        their compile, and made the compiler's compile of itself 6.8%
-        dearer for none of its run. Once: to a fixpoint, the six programs
-        it serves most compiled 4.5% dearer for 0.1% fewer instructions,
-        and M3's passes made the compiler's compile of itself 24.2% dearer
-        where with one run they made it 12.1% *)
+        their compile, and made the compiler's compile of itself 6.8% dearer
+        for none of its run; judged again as a part of -O1's set (R47, M2),
+        it gained 15 of 48 programs by over 1% and lost knuth-bendix alone
+        (1.0%), and still cost the compiler 6.4% of its compile and 0.36% of
+        its run, MLton's programs 1.5% of their compile for 1.2% of their
+        run: not cheap for its gain. Once: to a fixpoint, the six programs it
+        serves most compiled 4.5% dearer for 0.1% fewer instructions, and
+        M3's passes made the compiler's compile of itself 24.2% dearer where
+        with one run they made it 12.1% *)
      {name = "resimplify", from = 2, run = fn m => Simplify.program (simplifyOptions ()) m, gate = fn () => true},
      pass ("refs", Refs.program),
      (* D15 C: calls of n arguments, which every engine tests the arity of (Uncurry) *)
@@ -174,13 +188,16 @@ struct
   (* The stages from Mid to the target's code, with ps the passes on Mid,
      by the names Pass.stage gives them *)
   fun stageNames (ps : midPass list) : string list =
-    ["mid", "midcanon"] @ distinct (passNames ps) @ ["lower", "stack", "registers"]
+    ["mid", "midcanon"] @ distinct (passNames ps) @ ["lower", "gvn", "stack", "registers"]
 
   (* Mid to Low: the optional passes of the list, and Lower. Shake runs on a
      whole program only (Pass.whole), which is renumbered canonically first,
      as one made of its units' Mid is (MidCanon) *)
   fun lowOfMid (passes : midPass list) (mid : Mid.program) : Low.program =
     let
+      (* no summary of a program before this one's (Effects): Simplify
+         makes them of this one *)
+      val () = Effects.clear ()
       val mid =
         if !Pass.whole
         then Pass.stage {name = "midcanon", showIn = SOME MidText.show, show = MidText.show,
@@ -206,10 +223,22 @@ struct
       (* what Lower is given, at the boundary, where no pass's lint saw it
          (level 1 alone: every pass's lint at 2 did) *)
       val () = if !passed andalso Pass.lintLevel () = 1 then Pass.checkAt ("prelower", 1) MidLint.check mid else ()
+      val low =
+        Pass.stage {name = "lower", showIn = SOME MidText.show, show = Low.show,
+                    check = fn p => (Pass.checkAt ("lower", 1) LowLint.check p; LowShapes.stage p), size = Low.size}
+                   (fn m => lowered (Fault.low ("lower", Lower.program (lowerOptions ()) m))) mid
     in
-      Pass.stage {name = "lower", showIn = SOME MidText.show, show = Low.show,
-                  check = fn p => (Pass.checkAt ("lower", 1) LowLint.check p; LowShapes.stage p), size = Low.size}
-                 (fn m => lowered (Fault.low ("lower", Lower.program (lowerOptions ()) m))) mid
+      (* the value numbering on Low (Gvn), a stage of its own, from -O1:
+         what it removes and renames keeps what results in globals keep,
+         which is checked again from level 1 *)
+      if partEnabled "gvn" then
+        Pass.stage {name = "gvn", showIn = SOME Low.show, show = Low.show,
+                    check = fn p => (Pass.checkAt ("gvn", 1) LowLint.check p;
+                                     Pass.checkAt ("results", 1) (fn q => LowLint.results (resultsFacts ()) q) p;
+                                     LowShapes.stage p),
+                    size = Low.size}
+                   (fn l => Fault.low ("gvn", Gvn.program l)) low
+      else low
     end
 
   (* The check of a program's stack code (the linting roadmap's D11 and
