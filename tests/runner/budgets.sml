@@ -35,6 +35,22 @@ struct
           {cmd = command, dir = SOME root, stdin = "-", stdout = fromRoot stdout,
            stderr = fromRoot stderr, timeout = 900}
     in need (status = 0, name ^ ": exit " ^ Int.toString status ^ ": " ^ firstLine (fromRoot stderr)) end
+  (* What a compile and a runedoc of these budgets read of that layer: the
+     index of the Basis Library, and for runedoc that of the arbitraries its
+     laws are drawn by. Without them each works them out again, 86 million
+     instructions and more, which no budget has room for; and they are there
+     for the compiler that made them alone. So the budgets make them -- half
+     a second, where lib/cache/indexes, all the libraries' after a layer made
+     anew, takes two minutes -- before any is measured (budgets/indexes), and
+     do not depend on what make last left in lib/cache: another target's
+     lib/cache/made empties it, and leaves no index. *)
+  fun indexes () =
+    (mkdirs (fromRoot (output Registers));
+     List.app (fn library => execute ("the index of " ^ library)
+                               [fromRoot "bin/rune", "--no-warnings", "--cache-dir", "lib/cache", "--basis-index", library]
+                               (output Registers ^ "/index.stdout") (output Registers ^ "/index.stderr"))
+              ["lib/basis", "lib/test/property/basis"])
+  fun readsIndexes name = not (null (args name "compile")) orelse not (null (args name "runedoc"))
   fun expand pattern =
     if not (CharVector.exists (fn c => c = #"*" orelse c = #"?") pattern) then [pattern] else
       let val dir = OS.Path.dir pattern
@@ -179,7 +195,8 @@ struct
      vm = env ("RUNEVM", case mode of Registers => "bin/runevm" | Stack => "bin/runevm-stack")}
   fun names () = List.map (OS.Path.base o OS.Path.file) (glob (fromRoot "tests/perf", ".budget"))
   fun parsedMode "stack" = Stack | parsedMode "register" = Registers | parsedMode _ = raise Failed "unknown budget mode"
-  fun command ["budget-one", way, name] = SOME (protect name (fn () => one (config (parsedMode way)) false name))
+  fun command ["budget-indexes"] = SOME (protect "indexes" indexes)
+    | command ["budget-one", way, name] = SOME (protect name (fn () => one (config (parsedMode way)) false name))
     | command _ = NONE
   fun main argv =
     let
@@ -202,21 +219,29 @@ struct
                       not (mode = Stack andalso value name "nostack" <> "")) (names ())
       val failed = ref false
       fun run name = one c writes name handle Failed message => (failed := true; say ("FAIL " ^ name ^ ": " ^ message ^ "\n"))
+      val () = if List.exists readsIndexes selected then indexes () else ()
       val () = List.app run selected
     in if !failed then Posix.Process.exit 0w1 else say "perf-check: within budget\n" end
+  fun made way =
+    ["bin/rune-budget", "bin/rune", "bin/rune-generate"]
+    @ (if way = "stack" then ["bin/runevm-stack", "bin/rune.stack.rbc", "bin/runedoc.stack.rbc"]
+       else ["bin/runevm", "bin/rune.rbc", "bin/runedoc.rbc"])
+  fun indexesJob () =
+    Test.needs ["bin/rune-budget", "bin/rune"]
+      (Test.it "indexes" {program = "/bin/sh", args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-budget budget-indexes"],
+        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 300,
+        cap = 0, cpus = 1, memory = 1000, pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)
   fun job (way, name) =
     let val vm = if way = "stack" then "${RUNEVM:-bin/runevm-stack}" else "${RUNEVM_REGISTER:-bin/runevm}"
         val needs : string list = []
-        val made = ["bin/rune-budget", "bin/rune", "bin/rune-generate"]
-                   @ (if way = "stack" then ["bin/runevm-stack", "bin/rune.stack.rbc", "bin/runedoc.stack.rbc"]
-                      else ["bin/runevm", "bin/rune.rbc", "bin/runedoc.rbc"])
-    in Test.requires needs (Test.needs made (Test.it name {program = "/bin/sh", args = ["sh", "-c", "RUNEVM=\"" ^ vm
+    in Test.requires needs (Test.needs (made way) (Test.it name {program = "/bin/sh", args = ["sh", "-c", "RUNEVM=\"" ^ vm
           ^ "\" exec \"$RUNE_TEST_ROOT\"/bin/rune-budget budget-one " ^ way ^ " " ^ quote name],
         env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 1800,
-        cap = 0, cpus = 1, memory = 1000, pools = [], exclusive = false, after = [], judge = failLines})) : Run.command Test.tree end
+        cap = 0, cpus = 1, memory = 1000, pools = [], exclusive = false,
+        after = if readsIndexes name then ["budgets/indexes"] else [], judge = failLines})) : Run.command Test.tree end
   fun tree () =
     let val names = names ()
         fun mode (way, names) = Test.describe way (List.map (fn name => job (way, name)) names)
     in Test.tag "check" (Test.tag "perf-check" (Test.tag "component:perf"
-      (Test.describe "budgets" [mode ("register", names), mode ("stack", List.filter (fn name => value name "nostack" = "") names)]))) end
+      (Test.describe "budgets" [indexesJob (), mode ("register", names), mode ("stack", List.filter (fn name => value name "nostack" = "") names)]))) end
 end
