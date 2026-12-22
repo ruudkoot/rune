@@ -22,7 +22,7 @@ nothing more is pulled, then the imports), relocations scanned for what
 they need (GOT slots, PLT stubs, dynamic relocations, TLS), the sections
 laid out in segments (R: headers, notes and dynamic tables; RX: .plt
 .text; R: .rodata .eh\_frame\_hdr .eh\_frame; RW, read-only once relocated:
-.tdata .tbss arrays .data.rel.ro .dynamic .got; RW: .data .bss), the
+.tdata arrays .data.rel.ro .dynamic .got; RW: .data .bss .tbss), the
 relocations applied and the file made, its records by BinfmtElf's
 encoders. Offsets in the file are ints (it is one array); addresses,
 values and addends are IntInf.int.

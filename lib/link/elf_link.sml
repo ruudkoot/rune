@@ -4,7 +4,7 @@
    they need (GOT slots, PLT stubs, dynamic relocations, TLS), the sections
    laid out in segments (R: headers, notes and dynamic tables; RX: .plt
    .text; R: .rodata .eh_frame_hdr .eh_frame; RW, read-only once relocated:
-   .tdata .tbss arrays .data.rel.ro .dynamic .got; RW: .data .bss), the
+   .tdata arrays .data.rel.ro .dynamic .got; RW: .data .bss .tbss), the
    relocations applied and the file made, its records by BinfmtElf's
    encoders. Offsets in the file are ints (it is one array); addresses,
    values and addends are IntInf.int.
@@ -78,15 +78,18 @@ struct
   val gotSymbol = "_GLOBAL_OFFSET_TABLE_"
 
   (* the output sections in their order, with their segment (0 R, 1 RX, 2 R,
-     3 RW and read-only once relocated, 4 RW) *)
-  val layout =
+     3 RW and read-only once relocated, 4 RW). .tbss, which takes no address
+     of its segment's, comes last, but where there is .tdata, which it has to
+     follow: where PT_TLS begins with the writable segment, as GNU ld lays
+     them out, lldb 18 finds none of that segment's addresses in a process. *)
+  fun layout tdata =
     [(".interp", 0), (".note.gnu.property", 0), (".note.gnu.build-id", 0), (".gnu.hash", 0), (".dynsym", 0),
      (".dynstr", 0), (".gnu.version", 0), (".gnu.version_r", 0), (".rela.dyn", 0),
      (".plt", 1), (".text", 1),
      (".rodata", 2), (".eh_frame_hdr", 2), (".eh_frame", 2),
-     (".tdata", 3), (".tbss", 3), (".init_array", 3), (".fini_array", 3), (".data.rel.ro", 3), (".dynamic", 3),
-     (".got", 3),
-     (".data", 4), (".bss", 4)]
+     (".tdata", 3)] @ (if tdata then [(".tbss", 3)] else [])
+    @ [(".init_array", 3), (".fini_array", 3), (".data.rel.ro", 3), (".dynamic", 3), (".got", 3),
+       (".data", 4), (".bss", 4)] @ (if tdata then [] else [(".tbss", 4)])
 
   val shfWrite = 0x1 val shfAlloc = 0x2 val shfExec = 0x4
 
@@ -369,6 +372,10 @@ struct
         in if nobjs = 0 then 0w0 else go (0, Word32.notb 0w0) end
 
       (* -------------------------------------------------- output sections *)
+      val layout =
+        let fun tdata i = i < nobjs andalso (Vector.exists (fn s : E.section => String.isPrefix ".tdata" (#name s)) (#secs (obj i))
+                                             orelse tdata (i + 1))
+        in layout (tdata 0) end
       val outs = Vector.fromList (List.map #1 layout)
       val segs = Vector.fromList (List.map #2 layout)
       val nout = Vector.length outs

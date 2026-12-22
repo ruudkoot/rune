@@ -19,7 +19,7 @@ structure ElfLink :> ELF_LINK
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`ElfLink`](../str/ElfLink.md) | The linker (elf\_link\_sig.sml), from E14's prototype, on BinfmtElf and BinfmtAr: inputs read, symbols resolved (objects first, archives until nothing more is pulled, then the imports), relocations scanned for what they need (GOT slots, PLT stubs, dynamic relocations, TLS), the sections laid out in segments (R: headers, notes and dynamic tables; RX: .plt .text; R: .rodata .eh\_frame\_hdr .eh\_frame; RW, read-only once relocated: .tdata .tbss arrays .data.rel.ro .dynamic .got; RW: .data .bss), the relocations applied and the file made, its records by BinfmtElf's encoders. Offsets in the file are ints (it is one array); addresses, values and addends are IntInf.int. | [lib/link/elf\_link.sml](../../../../lib/link/elf_link.sml) |
+| [`ElfLink`](../str/ElfLink.md) | The linker (elf\_link\_sig.sml), from E14's prototype, on BinfmtElf and BinfmtAr: inputs read, symbols resolved (objects first, archives until nothing more is pulled, then the imports), relocations scanned for what they need (GOT slots, PLT stubs, dynamic relocations, TLS), the sections laid out in segments (R: headers, notes and dynamic tables; RX: .plt .text; R: .rodata .eh\_frame\_hdr .eh\_frame; RW, read-only once relocated: .tdata arrays .data.rel.ro .dynamic .got; RW: .data .bss .tbss), the relocations applied and the file made, its records by BinfmtElf's encoders. Offsets in the file are ints (it is one array); addresses, values and addends are IntInf.int. | [lib/link/elf\_link.sml](../../../../lib/link/elf_link.sml) |
 
 A linker of x86-64 ELF objects into a dynamically linked executable, the
 native back end's (docs/plans/performance/ir-and-optimization.md, M12,
