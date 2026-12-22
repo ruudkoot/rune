@@ -2472,7 +2472,10 @@ makes it says:
   left being a way no value takes, into no block (what Simplify leaves
   of an equality it inlines with a constructor, the constructor's
   `ConTag` folded and the arms of the `Case` of the other value kept;
-  ir-and-optimization M2, `tests/ir/shapes-dead-way.mid`); a datatype
+  ir-and-optimization M2, `tests/ir/shapes-dead-way.mid`); a captured
+  value, or one of the top level, which `Lower` reads again at each use,
+  is one value whichever of its reads is tested, as the `=` of one with
+  another value, inlined, has it (`tests/ir/read-again.mid`); a datatype
   whose layout a functor's argument gives is left out.
 
 What it knows of the tags a value may have is a set -- of tags below 30,
@@ -2613,26 +2616,37 @@ and a dataflow, one pass over each function:
   only in a function closures are made of and no known call calls; a
   primitive's arguments and result are what its type says.
 * **Tags:** a register's constructor, where a constructor made or a tag
-  tested says, and a `FIELD` or `DECON` of another tag is a breach; a tag
-  test whose answer is known leaves the other way untaken. A tag test is
+  tested says, or the constructors it may have, where the ways into a
+  label make it with one or another: a `FIELD` or `DECON` of another tag,
+  or of one of several, is a breach, and a tag test whose answer is known
+  leaves the other way untaken. So a value that is one of two constant
+  constructors, which the program matches against one with an argument, is
+  not taken apart (`tests/ir/regverify-constants.mid`): no value takes
+  that way, whichever level made the code, and `LowShapes` knows it on
+  `Low` by the same sets of tags. A tag test is
   `JUMPIFNOTTAG`, a `SWITCH`, or a `JUMPIF` or `JUMPIFNOT` of an `imm_eq`
-  of a register's tag (`CONTAG`) and a small int (`INT`) or a tag a fact
-  gives, the three made just before it: what an inlined function of `=`
-  (`simplify`'s `equality`) leaves where it is given a constructor, whose
-  arms of other tags take that constructor apart on a way no value takes
-  (ir-and-optimization M2, `tests/ir/shapes-dead-way.mid`). Where it
-  compares the tags of two registers no fact gives, on the way where they
-  are equal neither keeps a fact that it has not some tag, which a meet
-  at a label keeps: what is tested of one's tag on that way holds of the
-  other's, which a function of `=` inlined takes apart at the tag it
-  tested the first for (ir-and-optimization M3, `tests/ir/hs-nest-eq.mid`
-  at `-O3`, once `mono` copied its functions).
+  of a value's tag (`CONTAG`) and a small int (`INT`) or a tag a fact
+  gives: what an inlined function of `=` (`simplify`'s `equality`) leaves
+  where it is given a constructor, whose arms of other tags take that
+  constructor apart on a way no value takes (ir-and-optimization M2,
+  `tests/ir/shapes-dead-way.mid`). The check numbers the values the
+  registers hold, a `MOVE` keeping a value's number, so that the parts of
+  such a test may be made anywhere before it: `gvn` takes a tag from the
+  first place that took it, blocks before the test that compares it again
+  (`tests/ir/regverify-same-tag.mid`). A captured value read again is the
+  same (`ENV`), and a global until a call or a `SETGLOBAL`
+  (`tests/ir/read-again.mid`). Where two tags no fact gives are
+  compared, the two values have one tag on the way where they are equal,
+  and what a test then says of one's holds of the other's, which a
+  function of `=` inlined takes apart at the tag it tested the first for
+  (ir-and-optimization M3, `tests/ir/hs-nest-eq.mid` at `-O3`, once
+  `mono` copied its functions).
 
 It checks `Regs` and `Link`, not that the code is safe for an untrusted
 `.rbc`: that is the VM's ([plans/correctness/vm-verifier.md](plans/correctness/vm-verifier.md)).
 `RUNE_REGVERIFY=1` runs it at every level, `off` too, `0` not at all, and `census`
 prints what it counted; `RUNE_REGVERIFY_INJECT=KIND` corrupts the code
-`Regs` made, before the check, in one of eleven ways, which its tests
+`Regs` made, before the check, in one of twelve ways, which its tests
 (`register/@regverify-*`) hold it to refusing, or in three more what the
 unit expects of its imports, which S80 of `tests/incremental/SCENARIOS.md`
 holds the link to refusing; a unit so made is not stored in the cache.
