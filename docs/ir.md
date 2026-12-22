@@ -2581,17 +2581,20 @@ and a dataflow, one pass over each function:
   tested says, and a `FIELD` or `DECON` of another tag is a breach; a tag
   test whose answer is known leaves the other way untaken. A tag test is
   `JUMPIFNOTTAG`, a `SWITCH`, or a `JUMPIF` or `JUMPIFNOT` of an `imm_eq`
-  of a register's tag (`CONTAG`) and a small int (`INT`) or a tag a fact
-  gives, the three made just before it: what an inlined function of `=`
-  (`simplify`'s `equality`) leaves where it is given a constructor, whose
-  arms of other tags take that constructor apart on a way no value takes
-  (ir-and-optimization M2, `tests/ir/shapes-dead-way.mid`). Where it
-  compares the tags of two registers no fact gives, on the way where they
-  are equal neither keeps a fact that it has not some tag, which a meet
-  at a label keeps: what is tested of one's tag on that way holds of the
-  other's, which a function of `=` inlined takes apart at the tag it
-  tested the first for (ir-and-optimization M3, `tests/ir/hs-nest-eq.mid`
-  at `-O3`, once `mono` copied its functions).
+  of a value's tag (`CONTAG`) and a small int (`INT`) or a tag a fact
+  gives: what an inlined function of `=` (`simplify`'s `equality`) leaves
+  where it is given a constructor, whose arms of other tags take that
+  constructor apart on a way no value takes (ir-and-optimization M2,
+  `tests/ir/shapes-dead-way.mid`). The check numbers the values the
+  registers hold, a `MOVE` keeping a value's number, so that the parts of
+  such a test may be made anywhere before it: `gvn` takes a tag from the
+  first place that took it, blocks before the test that compares it again
+  (`tests/ir/regverify-same-tag.mid`). Where two tags no fact gives are
+  compared, the two values have one tag on the way where they are equal,
+  and what a test then says of one's holds of the other's, which a
+  function of `=` inlined takes apart at the tag it tested the first for
+  (ir-and-optimization M3, `tests/ir/hs-nest-eq.mid` at `-O3`, once
+  `mono` copied its functions).
 
 It checks `Regs` and `Link`, not that the code is safe for an untrusted
 `.rbc`: that is the VM's ([plans/correctness/vm-verifier.md](plans/correctness/vm-verifier.md)).
