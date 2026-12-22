@@ -323,6 +323,8 @@ int sys_win_dde_stop(int info);
 int sys_system(const char *command);            /* the exit status, or -1 */
 /* NULL with sys_errno() cleared when absent, NULL with an error on failure. */
 const char *sys_getenv(const char *name);
+/* a variable taken out of what the program and its children see */
+void sys_unsetenv(const char *name);
 
 /* Executable memory, for the code a JIT makes (runtime/register; docs/plans/jit.md).
    sys_code_alloc gives size bytes, page-aligned, readable and writable, or
