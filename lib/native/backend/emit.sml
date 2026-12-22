@@ -264,15 +264,21 @@ struct
       (* F<g>, a function's entry for a known call; H<name>, a helper's
          slot; R<ix>, a real constant's; and the stubs *)
       fun symAt s =
-        let val tail = String.extract (s, 1, NONE)
+        let
+          fun tail () = String.extract (s, 1, NONE)
+          fun number () = valOf (Int.fromString (tail ()))
         in
-          case (String.sub (s, 0), Int.fromString tail) of
-            (#"F", SOME g) => IntMap.find (funcAt, g)
-          | (#"H", _) => Option.map #2 (List.find (fn (h, _) => h = tail) helperAt)
-          | (#"R", SOME ix) => Option.map #2 (List.find (fn (r, _) => r = ix) realAt)
-          | _ => (case List.find (fn (n, _, _) => n = s) stubAt of SOME (_, a, _) => SOME a | NONE => NONE)
+          case String.sub (s, 0) of
+            #"F" => IntMap.find (funcAt, number ())
+          | #"H" => let val name = tail () in Option.map #2 (List.find (fn (h, _) => h = name) helperAt) end
+          | #"R" => let val ix = number () in Option.map #2 (List.find (fn (r, _) => r = ix) realAt) end
+          | _ => Option.map #2 (List.find (fn (n, _, _) => n = s) stubAt)
         end
-      fun target s = case symAt s of SOME a => a | NONE => unsup ("an unbound symbol " ^ s)
+      (* (a place is often named by two fixups, one after the other) *)
+      val before' = ref ("", 0)
+      fun target s =
+        if s = #1 (!before') then #2 (!before')
+        else case symAt s of SOME a => (before' := (s, a); a) | NONE => unsup ("an unbound symbol " ^ s)
       val slotRefs = ref []
       fun patch (start, fixup) =
         case M.named fixup of

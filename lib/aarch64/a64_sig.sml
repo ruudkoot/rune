@@ -204,6 +204,9 @@ sig
      kinds of 64 bits, `ABS64` and `PREL64`, which are the caller's. *)
   val relocate : fixkind * Word32.word * IntInf.int * IntInf.int -> Word32.word
 
+  (* `fill (kind, w, place, value)` is `relocate` of a place and an address that are offsets in one array, and so ints. *)
+  val fill : fixkind * Word32.word * int * int -> Word32.word
+
   (* `toString i` returns the text of `i`, as GNU `as` and LLVM read it; a label is written `.L` and its number.
 
      Example: `A64.toString (A64.Arith (A64.ADD, A64.X, 0, 1, A64.Imm 8)) = "add x0, x1, #8"` *)

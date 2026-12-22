@@ -71,7 +71,9 @@ struct
       Word8Array.update (a, p + 2, Word8.fromInt high); Word8Array.update (a, p + 3, Word8.fromInt (high div 256))
     end
 
-  fun append (b as {code, len, ...} : t, w) = (room (b, 4); put (!code, !len, w); len := !len + 4)
+  fun append (b as {code, len, ...} : t, w) =
+    let val p = !len
+    in if p + 4 <= Word8Array.length (!code) then () else room (b, 4); put (!code, p, w); len := p + 4 end
 
   fun left (b as {len, references, fixups, ...} : t, w, {kind, referent, addend, ...} : A.fixup) =
     case referent of
@@ -133,9 +135,8 @@ struct
         (* the opposite condition, a bit of the word (b.cond: bit 0; cbz, tbz: bit 24), over a branch *)
         let
           val opposite = Word32.xorb (word, if Word32.andb (word, 0wxFF000000) = 0wx54000000 then 0w1 else 0wx01000000)
-          val zero = IntInf.fromInt 0
         in
-          put (out, at, A.relocate (kind, opposite, zero, IntInf.fromInt 8));
+          put (out, at, A.fill (kind, opposite, 0, 8));
           put (out, at + 4, #1 (A.encode (A.B (A.Int (t - (at + 4))))))
         end
 
@@ -151,7 +152,6 @@ struct
       val slack = List.foldl (fn ({kind, ...}, n) => n + growth kind) 0 mine
       fun anyShort [] = false
         | anyShort ({kind, ...} :: rest) = total + slack > reach kind orelse anyShort rest
-      fun number n = IntInf.fromInt n
       fun kept at =
         List.map (fn {offset, kind, referent, addend} => {offset = at offset, kind = kind, referent = referent, addend = addend})
                  (List.rev (!fixups)
@@ -167,7 +167,7 @@ struct
         let val a = !code
         in
           List.app (fn {pos, kind, word, label, add} =>
-                      put (a, pos, A.relocate (kind, word, number pos, number (Array.sub (labels, label) + add)))) mine;
+                      put (a, pos, A.fill (kind, word, pos, Array.sub (labels, label) + add))) mine;
           {code = Word8ArraySlice.vector (Word8ArraySlice.slice (a, 0, SOME total)), fixups = sorted (kept (fn p => p)),
            labelOffset = fn l => if l >= 0 andalso l < nl andalso bound l then SOME (Array.sub (labels, l)) else NONE,
            grown = 0, passes = 0}
@@ -212,7 +212,7 @@ struct
                              in
                                copy (from, pos, from + Array.sub (before', i));
                                if Array.sub (grew, i) then long (out, at, r, t)
-                               else put (out, at, A.relocate (kind, word, number at, number t));
+                               else put (out, at, A.fill (kind, word, at, t));
                                pos + 4
                              end) 0 refs
         in

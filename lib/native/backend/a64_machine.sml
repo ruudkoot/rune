@@ -69,7 +69,7 @@ struct
      and the top's slot, fid << 12 | sp; x9 the live mask; the pc written
      before the call); they clobber x0 (the sync alone), x9, x16 and x17 *)
   fun sync (ins, {pc, word, live}) =
-    (load (ins, s0, IntInf.fromInt pc);
+    (if pc < 65536 then ins (A.Wide (A.MOVZ, A.X, s0, pc, 0)) else load (ins, s0, IntInf.fromInt pc);
      ins (A.Mem (A.STRW, s0, A.Off (VM, NL.VM_PC)));
      load (ins, s0, word);
      load (ins, s1, live);
@@ -150,7 +150,7 @@ struct
   (* (the image's code is loaded at the beginning of a page, aot.c, so that
      an offset in it tells the page) *)
   fun fill (code, at, {kind, ...} : fixup, t) =
-    Binary.setU32LE (code, at, A.relocate (kind, Binary.getU32LEArr (code, at), IntInf.fromInt at, IntInf.fromInt t))
+    Binary.setU32LE (code, at, A.fill (kind, Binary.getU32LEArr (code, at), at, t))
   fun relocation ({kind, ...} : fixup) = A.fixkindCode kind
 
   (* the flags of the low 32 bits of x against a number below 4096 either way, or against those of y *)

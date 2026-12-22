@@ -258,7 +258,7 @@
 - `Fill` (con): [DRAW](../draw/sig/DRAW.md#con-fill) (`draw`), [PDF_CONTENT](../pdf/sig/PDF_CONTENT.md#con-fill) (`pdf`)
 - `Buffer.fill` (val): [IMAGE](../image/sig/IMAGE.md#val-buffer.fill) (`image`)
 - `fill` (type): [OOXML_DRAWING](../ooxml/sig/OOXML_DRAWING.md#type-fill) (`ooxml`), [X64_BUFFER](../x64/sig/X64_BUFFER.md#type-fill) (`x64`)
-- `fill` (val): [SCM_BYTEVEC](../language/scheme/sig/SCM_BYTEVEC.md#val-fill) (`language/scheme`), [SVG_BUILD](../svg/sig/SVG_BUILD.md#val-fill) (`svg`), [WIN32_GUI_DRIVER](../ffi/win32/common/sig/WIN32_GUI_DRIVER.md#val-fill) (`ffi/win32/common`)
+- `fill` (val): [A64](../aarch64/sig/A64.md#val-fill) (`aarch64`), [SCM_BYTEVEC](../language/scheme/sig/SCM_BYTEVEC.md#val-fill) (`language/scheme`), [SVG_BUILD](../svg/sig/SVG_BUILD.md#val-fill) (`svg`), [WIN32_GUI_DRIVER](../ffi/win32/common/sig/WIN32_GUI_DRIVER.md#val-fill) (`ffi/win32/common`)
 - `fill_mode` (type): [DRAW_ARROW](../draw/sig/DRAW_ARROW.md#type-fill_mode) (`draw`)
 - `fill_rule` (type): [DRAW](../draw/sig/DRAW.md#type-fill_rule) (`draw`), [GEOM2D_RASTER](../geom2d/sig/GEOM2D_RASTER.md#type-fill_rule) (`geom2d`), [SVG_STYLE](../svg/sig/SVG_STYLE.md#type-fill_rule) (`svg`)
 - `FillAndStroke` (con): [DRAW](../draw/sig/DRAW.md#con-fillandstroke) (`draw`)

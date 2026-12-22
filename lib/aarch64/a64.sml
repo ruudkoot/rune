@@ -156,36 +156,44 @@ struct
      2 to 64 bits that is repeated ---- *)
   val ones64 = Word64.notb 0w0
   fun ones n = if n >= 64 then ones64 else Word64.- (Word64.<< (0w1, Word.fromInt n), 0w1)
+  (* the zeros below the lowest one of v, which is not 0 *)
+  fun below v =
+    let fun go (_, n, 0) = n
+          | go (v, n, k) = if Word64.andb (v, ones k) = 0w0 then go (Word64.>> (v, Word.fromInt k), n + k, k div 2) else go (v, n, k div 2)
+    in go (v, 0, 32) end
+  (* where the ones of v (not 0, nor all of them) begin and how many, if they are one run *)
+  fun run v =
+    let
+      val from = below v
+      val v = Word64.>> (v, Word.fromInt from)
+      val n = if v = ones64 then 64 else below (Word64.notb v)
+    in if v = ones n then SOME (from, n) else NONE end
   fun bitmask (size, v : Word64.word) : int option =
     let
       val v = case size of X => v | W => Word64.orb (v, Word64.<< (v, 0w32))
-      val wide = case size of X => 64 | W => 32
-      fun bit (v, i) = Word64.andb (Word64.>> (v, Word.fromInt i), 0w1) = 0w1
       (* the smallest element v repeats *)
       fun element e =
         if e = 1 then 1
         else
           let val h = e div 2
           in if Word64.andb (Word64.xorb (v, Word64.>> (v, Word.fromInt h)), ones h) = 0w0 then element h else e end
-      fun count (_, 0) = 0
-        | count (v, n) = (if bit (v, n - 1) then 1 else 0) + count (v, n - 1)
+      fun form (e, from, n) =
+        let
+          val r = if from = 0 then 0 else e - from
+          val high = case e of 64 => 0x1000 | 32 => 0 | 16 => 0x20 | 8 => 0x30 | 4 => 0x38 | _ => 0x3C
+        in SOME (high + r * 64 + n - 1) end
     in
       if v = 0w0 orelse v = ones64 then NONE
       else
-        let
-          val e = element wide
-          val n = count (v, e)
-          (* where the run begins: a one after a zero, round the element *)
-          fun begins i = if bit (v, i) andalso not (bit (v, (i + e - 1) mod e)) then i else begins (i + 1)
-          val s = begins 0
-          fun rotated i = i >= n orelse (bit (v, (s + i) mod e) andalso rotated (i + 1))
+        let val e = element (case size of X => 64 | W => 32)
         in
-          if not (rotated 0) then NONE
-          else
-            let
-              val r = (e - s) mod e
-              val high = case e of 64 => 0x1000 | 32 => 0 | 16 => 0x20 | 8 => 0x30 | 4 => 0x38 | _ => 0x3C
-            in SOME (high + r * 64 + n - 1) end
+          case run (Word64.andb (v, ones e)) of
+            SOME (from, n) => form (e, from, n)
+          | NONE =>
+              (* the ones run round the element's end where its zeros are one run within it *)
+              (case run (Word64.andb (Word64.notb v, ones e)) of
+                 SOME (from, n) => form (e, from + n, e - n)
+               | NONE => NONE)
         end
     end
   fun ofBitmask (size, k) : Word64.word =
@@ -206,10 +214,10 @@ struct
   fun load (d, n : IntInf.int) : instr list =
     let
       fun small n = if n >= 0 then Wide (MOVZ, X, d, n, 0) else Wide (MOVN, X, d, ~ n - 1, 0)
+      val w = Word64.fromLargeInt n
+      fun half i = Word64.toInt (Word64.andb (Word64.>> (w, Word.fromInt (16 * i)), 0wxFFFF))
       fun large () =
         let
-          val w = Word64.fromLargeInt n
-          fun half i = Word64.toInt (Word64.andb (Word64.>> (w, Word.fromInt (16 * i)), 0wxFFFF))
           val halves = [(0, half 0), (1, half 1), (2, half 2), (3, half 3)]
           fun count k = List.length (List.filter (fn (_, h) => h = k) halves)
           val ones = count 65535 > count 0
@@ -223,7 +231,16 @@ struct
           if count filling >= 3 then moves ()
           else case bitmask (X, w) of SOME k => [Logic (ORR, X, d, zr, Mask k)] | NONE => moves ()
         end
-    in if IntInf.>= (n, ~65536) andalso IntInf.< (n, 65536) then [small (IntInf.toInt n)] else large () end
+      (* of 32 bits, as most are: two moves, but where one of the halves is
+         0 or the ones are one run *)
+      fun of32 () =
+        if half 0 <> 0 andalso Word64.andb (Word64.+ (w, Word64.andb (w, Word64.~ w)), w) <> 0w0
+        then [Wide (MOVZ, X, d, half 0, 0), Wide (MOVK, X, d, half 1, 16)]
+        else large ()
+    in
+      if IntInf.>= (n, ~65536) andalso IntInf.< (n, 65536) then [small (IntInf.toInt n)]
+      else if Word64.>> (w, 0w32) = 0w0 then of32 () else large ()
+    end
 
   (* ---- the instructions ---- *)
   (* the word with a field left to a fixup, of a symbol or a label *)
@@ -431,63 +448,67 @@ struct
   and bit k = if k >= 32 then 0wx80000000 orb num ("a bit", k - 32, 32, 0w19) else num ("a bit", k, 32, 0w19)
 
   (* ---- the relocations ---- *)
+  fun refused (kind, why) = bad (fixkindName kind ^ ": " ^ why)
+  (* the word with a field of its replaced *)
+  fun field (w : w, mask : w, bits) = Word32.andb (w, Word32.notb mask) orb bits
+  (* by a distance, by one in pages, and by an address's low 12 bits, which a load or a store counts in its width *)
+  fun byDistance (kind, w, d) =
+    (case kind of
+       CALL26 => field (w, 0wx03FFFFFF, imm26 d)
+     | JUMP26 => field (w, 0wx03FFFFFF, imm26 d)
+     | TSTBR14 => field (w, 0wx0007FFE0, imm14 d)
+     | ADR_PREL_LO21 => field (w, 0wx60FFFFE0, adr21 d)
+     | _ => field (w, 0wx00FFFFE0, imm19 d))
+    handle Encode why => refused (kind, why)
+  fun byPages (kind, w, d) =
+    if d >= ~0x100000 andalso d < 0x100000 then field (w, 0wx60FFFFE0, imm21 d)
+    else refused (kind, Int.toString d ^ " pages away, which does not reach")
+  fun byLow (kind, w, k) =
+    let val width = case kind of LDST16_ABS_LO12_NC => 2 | LDST32_ABS_LO12_NC => 4 | LDST64_ABS_LO12_NC => 8 | LD64_GOT_LO12_NC => 8
+                               | LDST128_ABS_LO12_NC => 16 | _ => 1
+    in
+      if k mod width <> 0 then refused (kind, "an address that is not a multiple of " ^ Int.toString width)
+      else field (w, 0wx003FFC00, Word32.fromInt (k div width) << 0w10)
+    end
+  datatype way = ByDistance | ByPages | ByLow | ByHigh | Word | Relative | Datum
+  fun way kind =
+    case kind of
+      CALL26 => ByDistance | JUMP26 => ByDistance | CONDBR19 => ByDistance | TSTBR14 => ByDistance | LD_PREL_LO19 => ByDistance
+    | ADR_PREL_LO21 => ByDistance | ADR_PREL_PG_HI21 => ByPages | ADR_GOT_PAGE => ByPages | TLSLE_ADD_TPREL_HI12 => ByHigh
+    | ABS32 => Word | PREL32 => Relative | ABS64 => Datum | PREL64 => Datum | _ => ByLow
+
   val page = IntInf.fromInt 4096
-  val four = IntInf.fromInt 4
   val limit = IntInf.pow (IntInf.fromInt 2, 29)
   val below32 = IntInf.~ (IntInf.pow (IntInf.fromInt 2, 31))
   val above32 = IntInf.pow (IntInf.fromInt 2, 32)
   fun relocate (kind, w, place, value) =
     let
-      fun field (mask : w, bits) = Word32.andb (w, Word32.notb mask) orb bits
       (* a distance, which an int holds where a branch may reach it *)
       fun small d =
         if IntInf.>= (d, IntInf.~ limit) andalso IntInf.< (d, limit) then IntInf.toInt d
-        else bad (IntInf.toString d ^ " bytes away, which does not reach")
-      fun distance () = small (IntInf.- (value, place))
-      fun low12 width =
-        let val k = IntInf.toInt (IntInf.mod (value, page))
-        in
-          if k mod width <> 0 then bad ("an address that is not a multiple of " ^ Int.toString width)
-          else field (0wx003FFC00, Word32.fromInt (k div width) << 0w10)
-        end
-      fun pages () = small (IntInf.- (IntInf.div (value, page), IntInf.div (place, page)))
-      fun page21 () =
-        let val d = pages ()
-        in
-          if d >= ~0x100000 andalso d < 0x100000 then field (0wx60FFFFE0, imm21 d)
-          else bad (Int.toString d ^ " pages away, which does not reach")
-        end
+        else refused (kind, IntInf.toString d ^ " bytes away, which does not reach")
       fun word v =
         if IntInf.>= (v, below32) andalso IntInf.< (v, above32) then Word32.fromLargeInt v
-        else bad "a number past 32 bits"
+        else refused (kind, "a number past 32 bits")
     in
-      case kind of
-        CALL26 => field (0wx03FFFFFF, imm26 (distance ()))
-      | JUMP26 => field (0wx03FFFFFF, imm26 (distance ()))
-      | CONDBR19 => field (0wx00FFFFE0, imm19 (distance ()))
-      | LD_PREL_LO19 => field (0wx00FFFFE0, imm19 (distance ()))
-      | TSTBR14 => field (0wx0007FFE0, imm14 (distance ()))
-      | ADR_PREL_LO21 => field (0wx60FFFFE0, adr21 (distance ()))
-      | ADR_PREL_PG_HI21 => page21 ()
-      | ADR_GOT_PAGE => page21 ()
-      | ADD_ABS_LO12_NC => low12 1
-      | LDST8_ABS_LO12_NC => low12 1
-      | LDST16_ABS_LO12_NC => low12 2
-      | LDST32_ABS_LO12_NC => low12 4
-      | LDST64_ABS_LO12_NC => low12 8
-      | LD64_GOT_LO12_NC => low12 8
-      | LDST128_ABS_LO12_NC => low12 16
-      | TLSLE_ADD_TPREL_LO12_NC => low12 1
-      | TLSLE_ADD_TPREL_HI12 =>
+      case way kind of
+        ByDistance => byDistance (kind, w, small (IntInf.- (value, place)))
+      | ByPages => byPages (kind, w, small (IntInf.- (IntInf.div (value, page), IntInf.div (place, page))))
+      | ByLow => byLow (kind, w, IntInf.toInt (IntInf.mod (value, page)))
+      | ByHigh =>
           let val k = IntInf.div (value, page)
-          in if IntInf.>= (k, IntInf.fromInt 0) andalso IntInf.< (k, page) then field (0wx003FFC00, Word32.fromInt (IntInf.toInt k) << 0w10)
-             else bad (IntInf.toString value ^ " bytes into the thread's block, which does not reach") end
-      | ABS32 => word value
-      | PREL32 => word (IntInf.- (value, place))
-      | ABS64 => bad "a datum of 64 bits"
-      | PREL64 => bad "a datum of 64 bits"
+          in if IntInf.>= (k, IntInf.fromInt 0) andalso IntInf.< (k, page) then field (w, 0wx003FFC00, Word32.fromInt (IntInf.toInt k) << 0w10)
+             else refused (kind, IntInf.toString value ^ " bytes into the thread's block, which does not reach") end
+      | Word => word value
+      | Relative => word (IntInf.- (value, place))
+      | Datum => refused (kind, "a datum of 64 bits")
     end
-    handle Encode why => bad (fixkindName kind ^ ": " ^ why)
+  fun fill (kind, w, place, value) =
+    case way kind of
+      ByDistance => byDistance (kind, w, value - place)
+    | ByPages => byPages (kind, w, value div 4096 - place div 4096)
+    | ByLow => byLow (kind, w, value mod 4096)
+    | _ => relocate (kind, w, IntInf.fromInt place, IntInf.fromInt value)
 
   (* ---- the text ---- *)
   fun lower s = String.map Char.toLower s

@@ -53,7 +53,10 @@ struct
   fun sources (a, d, s) = let val n = source (a, d) in (n, if s = d then n else s) end
 
   fun movRI (a, d, n : IntInf.int) = List.app (fn i => emit (a, i)) (A.load (d, n))
-  fun movInt (a, d, n) = movRI (a, d, IntInf.fromInt n)
+  fun movInt (a, d, n) =
+    if n >= 0 andalso n < 65536 then emit (a, A.Wide (A.MOVZ, A.X, d, n, 0))
+    else if n < 0 andalso n >= ~65536 then emit (a, A.Wide (A.MOVN, A.X, d, ~ n - 1, 0))
+    else movRI (a, d, IntInf.fromInt n)
 
   (* a load or a store at b + k: k in the instruction where it has a form of it, else in x16 *)
   fun mem (a, access, r, b, k, width) =
@@ -116,7 +119,7 @@ struct
   fun cmpRI (a, x, n) = arithI (a, A.SUBS, A.ADDS, A.zr, x, n)
   (* a logical operation with an immediate: the machine's form of it, else through x16 *)
   fun logicI (a, oper, d, s, n) =
-    case A.bitmask (A.X, Word64.fromInt n) of
+    case if n = 1 then SOME 0x1000 else A.bitmask (A.X, Word64.fromInt n) of
       SOME k => emit (a, A.Logic (oper, A.X, d, s, A.Mask k))
     | NONE => (movInt (a, far, n); emit (a, A.Logic (oper, A.X, d, s, A.Reg far)))
   fun andRI (a, d, n) = logicI (a, A.AND, d, source (a, d), n)

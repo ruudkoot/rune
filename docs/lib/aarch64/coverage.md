@@ -6,9 +6,9 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`A64`](sig/A64.md) | 49 | 49 | 100% | 11 | 11 |
+| [`A64`](sig/A64.md) | 50 | 50 | 100% | 12 | 12 |
 | [`A64_BUFFER`](sig/A64_BUFFER.md) | 12 | 12 | 100% | 10 | 10 |
-| **all** | 61 | 61 | 100% | 21 | 21 |
+| **all** | 62 | 62 | 100% | 22 | 22 |
 
 ## Members a signature describes
 
@@ -17,7 +17,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 61 members, of which 61 (100%) are described by a signature.
+2 structures have a page, with 62 members, of which 62 (100%) are described by a signature.
 
 ## Examples that are run
 
