@@ -949,7 +949,8 @@ static void emit_slow(Masm *m, Slow *sp) {
            interpreter, at the callee or at the RESULT */
         ms_sync(m, (uint32_t)s.a, 0);
         ms_call(m, (MsHelper)jit_h_apply);
-        ms_reload(m);
+        /* no reload: the VM may be in the callee's frame, whose slots are
+           not this function's homes, and the code is left */
         ms_handback_rax(m);
     } else if (s.kind == SLOW_CALL_TABLE) {
         /* a known call to function s.a, which had no code when this was
