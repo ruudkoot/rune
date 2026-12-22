@@ -483,11 +483,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
 #ifdef RUNE_EMBEDDED
 extern const LinkedProgram rune_program;   /* the executable's program (lib/native's NativeObject) */
 
-/* A native executable: the options of RUNEVM_OPTIONS, and RUNEVM_NAME's
-   name (runevm --name), as a program of runeopt takes them, both taken out
-   of the environment that the program and its children see; every argument
-   the program's, but for the child of a fork by a second VM (sys_fork_start),
-   which is started as `runevm --resume TOKEN`. */
+/* a variable of the environment, a copy: NULL where there is none */
 static char *option_text(const char *name) {
     const char *s = sys_getenv(name);
     if (!s) return NULL;
@@ -495,6 +491,12 @@ static char *option_text(const char *name) {
     if (!text) { fprintf(stderr, "runevm: out of memory\n"); exit(2); }
     return strcpy(text, s);
 }
+
+/* A native executable: the options of RUNEVM_OPTIONS, and RUNEVM_NAME's
+   name (runevm --name), as a program of runeopt takes them, both taken out
+   of the environment that the program and its children see; every argument
+   the program's, but for the child of a fork by a second VM (sys_fork_start),
+   which is started as `runevm --resume TOKEN`. */
 int main(int argc, char **argv) {
     if (sys_init_args(&argc, &argv) < 0) {
         fprintf(stderr, "runevm: arguments: %s\n", sys_error_msg(sys_errno()));
