@@ -844,8 +844,7 @@ struct
                                   sidecar= #origins side,facts=[],types= #types notes,syntax=NONE,typing=NONE,
                                   uses= #uses notes,printed=[],notes=""}:entry,
                                  identity,ref (SOME {result=result,bindings=if light then noBindings else !UnitBasis.lastBindings,position=here,light=light}),
-                                 List.map canonicalUsage (List.filter (fn (key,_) => not (String.isPrefix "inl " key orelse
-                                   String.isPrefix "inlv " key)) (#usages batch)),ref NONE,ref NONE,
+                                 List.map canonicalUsage (List.filter (fn (key,_) => not (String.isPrefix "inl " key)) (#usages batch)),ref NONE,ref NONE,
                                  if not lazyWorld then [] else if light then #binds side else UnitBasis.bindKeys result,
                                  if not lazyWorld then [] else if light then #paths side else getOpt (UnitBasis.pathsOfUnit identity,[]),
                                  light)) end end

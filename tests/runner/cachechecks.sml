@@ -280,6 +280,7 @@ struct
      "Env.ExnAsVal.ty", "Env.ExnAsVal.info.stamp", "Env.TyStr.fcn.T.TName.c", "Env.TyStr.fcn.T.TAbbrev.ids",
      "Env.TyStr.fcn.T.TAbbrev.t", "Env.TyStr.cons", "Env.Env.vals", "Env.Env.tys", "Env.Env.strs",
      "facts.primAliases", "facts.knownBefore", "facts.effects", "facts.globalAliases", "facts.primGlobals",
+     "facts.inlineHashes",
      "definition.eq", "definition.realisation", "definition.constructors"]
 
   fun fpOracle (s : state) =

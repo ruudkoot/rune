@@ -86,19 +86,55 @@ struct
   fun functorFun ({label, ...} : fundef) : bool =
     case label of SOME n => String.isPrefix "functor " n | NONE => false
 
+  (* the polymorphic definitions of a program's top level, by name *)
+  fun polymorphic (defs : def vector) : poly StampTable.table =
+    let val polys : poly StampTable.table = StampTable.table 256
+    in
+      Vector.appi (fn (i, d) =>
+                     case d of
+                       Funs fs =>
+                         List.app (fn f => if null (#tyvars f) orelse functorFun f then ()
+                                           else StampTable.insert (polys, #name f, PFun (i, f))) fs
+                     | Val (g, sc as (tvs, _), e) => if null tvs then () else StampTable.insert (polys, g, PVal (i, sc, e))
+                     | Do _ => ()) defs;
+      polys
+    end
+
+  (* the equality's among them: those that test it at one of their type
+     variables, and, to a fixpoint, those that use one of those at a type
+     that names one of theirs *)
+  fun testEquality (polys : poly StampTable.table) : unit StampTable.table =
+    let
+      val equal : unit StampTable.table = StampTable.table 64
+      val direct = ref []
+      val callers : int list StampTable.table = StampTable.table 64
+      fun scan (g, pd) =
+        let
+          val vs = tyvarsOf pd
+          fun atom a =
+            case a of
+              Global (h, ts) =>
+                if h <> g andalso isSome (StampTable.find (polys, h)) andalso List.exists (mentions vs) ts
+                then StampTable.insert (callers, h, g :: getOpt (StampTable.find (callers, h), []))
+                else ()
+            | _ => ()
+          fun rhs r =
+            ((case r of
+                Prim ("poly_eq", t, _) => if mentions vs t then direct := g :: !direct else ()
+              | _ => ());
+             appAtomsOfRhs atom r)
+        in appRhs rhs (bodyOf pd) end
+      val () = StampTable.app scan polys
+      fun mark g =
+        if isSome (StampTable.find (equal, g)) then ()
+        else (StampTable.insert (equal, g, ()); List.app mark (getOpt (StampTable.find (callers, g), [])))
+    in List.app mark (!direct); equal end
+
   fun program ({budget} : options) (p : program) : program =
     let
       val defs = Vector.fromList p
       val n = Vector.length defs
-      val polys : poly StampTable.table = StampTable.table 256
-      val () =
-        Vector.appi (fn (i, d) =>
-                       case d of
-                         Funs fs =>
-                           List.app (fn f => if null (#tyvars f) orelse functorFun f then ()
-                                             else StampTable.insert (polys, #name f, PFun (i, f))) fs
-                       | Val (g, sc as (tvs, _), e) => if null tvs then () else StampTable.insert (polys, g, PVal (i, sc, e))
-                       | Do _ => ()) defs
+      val polys = polymorphic defs
       (* the uses of each, in the program as it is given: what its budget
          is made of *)
       val uses : int StampTable.table = StampTable.table 256
@@ -107,35 +143,7 @@ struct
                                                          SOME _ => StampTable.bump (uses, g)
                                                        | NONE => ())
                                   | _ => ())) defs
-      (* the equality's: those that test it at one of their type variables,
-         and, to a fixpoint, those that use one of those at a type that
-         names one of theirs *)
-      val equal : unit StampTable.table = StampTable.table 64
-      val () =
-        let
-          val direct = ref []
-          val callers : int list StampTable.table = StampTable.table 64
-          fun scan (g, pd) =
-            let
-              val vs = tyvarsOf pd
-              fun atom a =
-                case a of
-                  Global (h, ts) =>
-                    if h <> g andalso isSome (StampTable.find (polys, h)) andalso List.exists (mentions vs) ts
-                    then StampTable.insert (callers, h, g :: getOpt (StampTable.find (callers, h), []))
-                    else ()
-                | _ => ()
-              fun rhs r =
-                ((case r of
-                    Prim ("poly_eq", t, _) => if mentions vs t then direct := g :: !direct else ()
-                  | _ => ());
-                 appAtomsOfRhs atom r)
-            in appRhs rhs (bodyOf pd) end
-          val () = StampTable.app scan polys
-          fun mark g =
-            if isSome (StampTable.find (equal, g)) then ()
-            else (StampTable.insert (equal, g, ()); List.app mark (getOpt (StampTable.find (callers, g), [])))
-        in List.app mark (!direct) end
+      val equal = testEquality polys
       (* what is copied: those of equality, and the functions with a
          parameter of a function type (E8's `eqho`; `eq` alone, `ho`
          alone and every polymorphic definition, MLton's, measured

@@ -18,7 +18,7 @@ struct
     E.encodeRelocatable {target = BinfmtArch.linuxX86_64, sections = sections, symbols = symbols, relocations = relocations}
   fun rel (offset, typ, sym, addend) = {offset = I offset, rawType = typ, target = E.ToSymbol sym, addend = I addend}
   val (R_64, R_PC32, R_PLT32, R_GOTPCREL, R_32) = (1, 2, 4, 9, 10)
-  val (R_GOTPCRELX, R_REX_GOTPCRELX) = (41, 42)
+  val (R_GOTPCRELX, R_REX_GOTPCRELX, R_TPOFF32) = (41, 42, 23)
 
   (* .note.gnu.property of features f (1 tracked indirect branches, 2 the shadow stack) *)
   fun property f =
@@ -220,6 +220,44 @@ struct
       Expect.that ("the first the loader's to complete", relocations p = [(#addr got, 8, 0, #addr got)])
     end
 
+  (* Thread-local storage: a zeroed variable of 4 bytes and, after it, one
+     aligned to 64, each reached from the thread's end (R_X86_64_TPOFF32).
+     They lie past the writable segment, whose addresses lldb 18 loses in a
+     process where PT_TLS begins with it (GNU ld lays them out so); but
+     behind the initialised ones where there are any, whose image they
+     complete. *)
+  fun testTls () =
+    let
+      fun zeroed (al, n) = {name = ".tbss", shType = E.shtNobits, flags = IntInf.+ (data, E.shfTls), addrAlign = I al,
+                            entSize = I 0, contents = E.NoBits (I n)}
+      fun tls (name, ix) = sym (name, E.StbGlobal, E.SttTls, E.InSection ix, 0)
+      val o1 = object ([sec (".text", exec, 16, bytes [0, 0, 0, 0, 0, 0, 0, 0]), zeroed (4, 4),
+                        {name = ".bss", shType = E.shtNobits, flags = data, addrAlign = I 32, entSize = I 0, contents = E.NoBits (I 100)}],
+                       [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0), tls ("small", 1), undefined "wide"],
+                       [(0, [rel (0, R_TPOFF32, 1, 0), rel (4, R_TPOFF32, 2, 0)])])
+      val o2 = object ([zeroed (64, 8)], [tls ("wide", 0)], [])
+      val o3 = object ([sec (".tdata", IntInf.+ (data, E.shfTls), 4, bytes [1, 2, 3, 4])], [tls ("set", 0)], [])
+      fun offsets p = let val c = #data (section (".text", p)) in (le32 (c, 0), le32 (c, 4)) end
+      val (_, p, _) = linked [("a.o", o1), ("b.o", o2)]
+      val t = segment (p, E.ptTls) and rw = List.last (segments (p, E.ptLoad)) and bss = section (".bss", p)
+      val stop = IntInf.+ (#vaddr rw, #memsz rw)
+      val (_, q, _) = linked [("a.o", o1), ("b.o", o2), ("c.o", o3)]
+      val u = segment (q, E.ptTls) and rw' = List.last (segments (q, E.ptLoad))
+    in
+      Expect.that ("the zeroed ones: 72 bytes at 64, nothing in the file",
+                   #memsz t = I 72 andalso #filesz t = I 0 andalso #align t = I 64 andalso IntInf.mod (#vaddr t, I 64) = I 0);
+      Expect.that ("past the writable segment, which ends with .bss",
+                   stop = IntInf.+ (#addr bss, I 100) andalso IntInf.>= (#vaddr t, stop)
+                   andalso #addr (section (".tbss", p)) = #vaddr t);
+      Expect.that ("128 and 64 bytes before the thread's end", offsets p = (I ~128, I ~64));
+      Expect.that ("behind the initialised one, whose bytes the file has",
+                   #filesz u = I 4 andalso #memsz u = I 136 andalso #align u = I 64
+                   andalso #addr (section (".tdata", q)) = #vaddr u andalso #vaddr u = #vaddr rw'
+                   andalso #addr (section (".tbss", q)) = IntInf.+ (#vaddr u, I 64)
+                   andalso #data (section (".tdata", q)) = bytes [1, 2, 3, 4]);
+      Expect.that ("the same distances from its end", offsets q = (I ~128, I ~64))
+    end
+
   fun testBuildId () =
     let
       fun id inputs = E.buildId (E.parse BinfmtLimits.strict
@@ -416,7 +454,7 @@ struct
 
   val tests =
     Test.describe "link/link"
-      [Test.it "link" testLink, Test.it "hardening" testHardening, Test.it "features" testFeatures,
+      [Test.it "link" testLink, Test.it "tls" testTls, Test.it "hardening" testHardening, Test.it "features" testFeatures,
        Test.it "relax" testRelax, Test.it "imports" testImports, Test.it "weak" testWeak, Test.it "build-id" testBuildId,
        Test.it "refused" testRefused, Test.it "table" testTable, Test.it "archive" testArchive,
        Test.it "debug" testDebug, Test.it "symbols" testSymbols, Test.it "aarch64" testAArch64]

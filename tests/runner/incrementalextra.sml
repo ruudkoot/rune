@@ -642,6 +642,60 @@ struct
           val () = infixed false
           val () = checkBuild s [] ""
         in prints s "3" end
+    (* The bodies a unit's basis keeps for the units after it to specialise,
+       through a unit between: B.four calls A.twice, and c.sml, which names
+       B.four alone, copies both. An edit of c.sml alone, whose compile takes
+       a.sml's and b.sml's from the cache and has never loaded them; one of
+       A.twice's body, which reaches c.sml through B.four's; one of a function
+       beside it; and a line more above it, which moves the lines a copy's
+       trace shows *)
+    | "S132" =>
+        let
+          val () = own s "a.sml b.sml c.sml d.sml"
+          val () = put s "a.sml" "structure A = struct fun beside x = x\nfun twice f x = f (f x) end"
+          val () = put s "b.sml" "structure B = struct fun four f x = A.twice (A.twice f) x  fun same x y = x = y end"
+          val () = put s "c.sml" "val () = print (Int.toString (B.four (fn x => x + 1) 3) ^ \" \")"
+          val () = put s "d.sml" "val () = print (Bool.toString (B.same (3, \"x\") (3, \"x\")) ^ \"\\n\")"
+          val () = checkBuild s [] "a.sml b.sml c.sml d.sml"
+          val () = prints s "7 true"
+          val () = edit s "c.sml" "x + 1" "x + 2"
+          val () = checkBuild s [] "c.sml"
+          val () = prints s "11 true"
+          val () = edit s "a.sml" "f (f x)" "f (f (f x))"
+          val () = checkBuild s [] "a.sml b.sml c.sml"
+          val () = prints s "21 true"
+          val () = edit s "a.sml" "beside x = x" "beside x = (x; x)"
+          val () = checkBuild s [] "a.sml"
+          val () = edit s "a.sml" "\nfun twice" "\n\nfun twice"
+          val () = checkBuild s [] "a.sml b.sml c.sml"
+        in prints s "21 true" end
+    (* What a copied body names and a signature hides: the client's code names
+       a.sml's `made` through its copy of A.twice, and no path reaches it. An
+       edit that moves a.sml's identity and leaves the function as it was
+       takes b.sml from the cache, its `made` found by its place in the
+       function; one that swaps the counter the function adds to for another
+       of the type, whose Mid is the same, finds that one; and one that
+       changes what another copied function names at its place compiles b.sml *)
+    | "S133" =>
+        let
+          val () = own s "a.sml b.sml"
+          fun a (twice, thrice, more) =
+            put s "a.sml" ("structure A :> sig val twice : ('a -> 'a) -> 'a -> 'a val thrice : ('a -> 'a) -> 'a -> 'a val n : unit -> int\n\
+                           \" ^ (if more then "val more : int" else "") ^ " end =\nstruct\nval m1 = ref 0 val m2 = ref 10\n\
+                           \fun twice f x = (" ^ twice ^ "; f (f x))\nfun thrice f x = (" ^ thrice ^ "; f (f (f x)))\n\
+                           \fun n () = if !m1 > 1000 orelse !m2 > 1000 orelse !m1 = 5 then 0 else !m1 + 100 * !m2 val more = 1 end")
+          val () = put s "b.sml" "val () = print (Int.toString (A.twice (fn x => x + 1) 1 + A.n ()) ^ \"\\n\")"
+          val () = a ("m1 := !m1 + 1", "m2 := !m2 + 1; m1 := 7", false)
+          val () = checkBuild s [] "a.sml b.sml"
+          val () = prints s "1004"
+          val () = a ("m1 := !m1 + 1", "m2 := !m2 + 1; m1 := 7", true)
+          val () = checkBuild s [] "a.sml"
+          val () = a ("m2 := !m2 + 1", "m1 := !m1 + 1; m2 := 7", true)
+          val () = checkBuild s [] "a.sml"
+          val () = prints s "1103"
+          val () = a ("m2 := !m2 + 1", "m2 := !m2 + 1; m1 := 7", true)
+          val () = checkBuild s [] "a.sml b.sml"
+        in prints s "1103" end
     | "S58" => parallel s
     | n => if String.isPrefix CacheFacts.prefix n then CacheFacts.one s
            else if String.isPrefix CacheFlags.prefix n then CacheFlags.one s
@@ -652,7 +706,7 @@ struct
     end
   val cases = ["S1", "S2", "S3", "S5", "S6", "S8", "S17", "S18", "S19", "S29", "S13", "S24", "S31", "S33", "S34", "S36", "S28", "S40",
                "S4", "S7", "S9", "S10", "S11", "S12", "S14", "S15", "S16", "S20", "S21", "S22", "S23", "S25", "S26", "S30", "S32", "S35",
-               "S57", "S56", "S49", "S50", "S51", "S52", "S53", "S54", "S55", "S58", "S59", "S60", "S61", "S62", "S63", "S64", "S65", "S66", "S67", "S68", "S69", "S70", "S71", "S72", "S73", "S74", "S75", "S76", "S77", "S78", "S79", "S80", "S81", "S82", "S83", "S84", "S85", "S86", "S87", "S88", "S89", "S90", "S91", "S92", "S93", "S94", "S95", "S96", "S97", "S121", "S122", "S123", "S124", "S125", "S126", "S127", "S128", "S129", "S130", "S131"] @ CacheFacts.cases @ CacheFlags.cases @ CacheChecks.cases
+               "S57", "S56", "S49", "S50", "S51", "S52", "S53", "S54", "S55", "S58", "S59", "S60", "S61", "S62", "S63", "S64", "S65", "S66", "S67", "S68", "S69", "S70", "S71", "S72", "S73", "S74", "S75", "S76", "S77", "S78", "S79", "S80", "S81", "S82", "S83", "S84", "S85", "S86", "S87", "S88", "S89", "S90", "S91", "S92", "S93", "S94", "S95", "S96", "S97", "S121", "S122", "S123", "S124", "S125", "S126", "S127", "S128", "S129", "S130", "S131", "S132", "S133"] @ CacheFacts.cases @ CacheFlags.cases @ CacheChecks.cases
               @ WarmChecks.cases @ StoreChecks.cases
   fun runCase name compiler =
     let val s = create name compiler

@@ -438,6 +438,8 @@ struct
     else Int.min (Array.maxLen, Vector.maxLen)
   val maxString = rt_max_length 1
   fun string_concat (a, b) = if String.size a > maxString - String.size b then raise Size else a ^ b
+  fun string_concat3 (a, b, c) = string_concat (string_concat (a, b), c)
+  fun string_concat4 (a, b, c, d) = string_concat (string_concat3 (a, b, c), d)
   fun string_extract (s, i, n) = String.substring (s, i, n)
   val string_lt = String.<
   val string_le = String.<=

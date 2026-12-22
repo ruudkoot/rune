@@ -13,7 +13,7 @@ ones still to come, is [plans/middle-end.md](plans/middle-end.md).
 | `mid` | `Lambda` | `Mid` (`lib/compiler/core/mid.sml`, by `ToMid`) | `MidLint` |
 | `midcanon` | `Mid` | `Mid` numbered canonically (`lib/compiler/core/midcanon.sml`), as one made of its units' `Mid` is; a whole program only | its renaming (`MidCanon.checkRenaming`); `MidLint` of the units' `Mid` it concatenates (`midconcat`) |
 | `expand` | `Mid` | `Mid`, functors' applications copied (`lib/compiler/core/expand.sml`; *Functors compiled once* below), from `-O1` | `MidLint` |
-| `shake` | `Mid` | `Mid`, what nothing reaches gone (`lib/compiler/core/shake.sml`), from `-O0` on a whole program, and again after `uncurry` from `-O1` | `MidLint` |
+| `shake` | `Mid` | `Mid`, what nothing reaches gone (`lib/compiler/core/shake.sml`), from `-O0` on a whole program, and again after `uncurry` from `-O1`, in a unit too, of what no unit after it can name | `MidLint` |
 | `lift` | `Mid` | `Mid`, local functions called only in tail position of one body made join points, and those that never escape made functions of the top level (`lib/compiler/core/lift.sml`), from `-O1`, and again after `simplify` | `MidLint` |
 | `mono` | `Mid` | `Mid`, polymorphic functions that test equality or are given functions copied at the closed types they are used at (`lib/compiler/core/mono.sml`), from `-O1` | `MidLint` |
 | `workers` | `Mid` | `Mid`, tupled and curried functions split into workers and wrappers (`lib/compiler/core/workers.sml`), from `-O1` | `MidLint` |
@@ -55,16 +55,17 @@ are `equality`, `fspec`, its specialisation for functions given a
 function that does not call itself, and `once`, its inlining of a
 function called once whatever its size, which runs from `-O2`, and
 `noreturn`, its cut after a call that never returns, and `cse`, its
-sharing of what a step before made, both from `-O1` (*Effects*, below);
+sharing of what a step before made, both from `-O1` (*Effects*, below),
+and `concat`, its joining of a chain of `^`, from `-O1`;
 `results` is what `lower` does of results
-in globals (see *Low*), from `-O2`. These nine are the parts of stages
+in globals (see *Low*), from `-O2`. These ten are the parts of stages
 (`MidPipeline.parts`, `Pipeline.parts`), which have no stage of their
 own. `gvn`, the value numbering on Low, from `-O1`, is a stage after
 `lower`, which `--passes` names as a part of `lower`.
 
 The passes on Mid are a list, which is data: a pass is a record `{name,
 from, gate, run}` -- its name, the level it runs from, what else must hold
-where it runs (`shake` needs a whole program), and the pass -- run in order
+where it runs (`shake`'s first run needs a whole program), and the pass -- run in order
 by `MidPipeline.lowOfMid`, each as a stage of Mid, linted at level 2 and
 read back at level 3. `MidPipeline.standardPasses` are the passes any front
 end may run, from `shake` on; Rune's list, `Pipeline.midPasses`, is
@@ -127,12 +128,17 @@ What each runs (`Pipeline.parts`, `MidPipeline.parts` and
 `standardPasses`, and `MidOptions.atLevel` for `simplify`'s limits and
 `mono`'s);
 `--passes` and the flags of *The optional optimisations' settings* say
-otherwise:
+otherwise. A build in units (`--units`) goes without those that ask what the
+whole program does with a function of the top level
+(`MidPipeline.wholePasses`): `loopify` from `-O1`, and `once`, `reworkers`
+and `results` from `-O2`; `shake` takes there only what the unit made for
+itself, and not at `-O0` ([units.md](units.md), *What a build in units goes
+without*):
 
 | Level | The optional passes and parts | `simplify`'s limits: `inlineSize`, `specialiseSize`, `growth`, `rounds`, `flattenJoin`; `mono`'s `copyBudget` |
 |---|---|---|
 | `-O0` | `trees`, `shake` (a whole program) | -- (no `simplify`, no `mono`) |
-| `-O1` | those, `expand`, `lift` (twice), `mono`, `workers`, `simplify` with `inline`, `specialise`, `equality`, `fspec`, `noreturn` and `cse`, `refs`, `uncurry`, `shake` again, and `gvn` | 12, 64, 100%, 2, on; 150% |
+| `-O1` | those, `expand`, `lift` (twice), `mono`, `workers`, `simplify` with `inline`, `specialise`, `equality`, `fspec`, `noreturn`, `cse` and `concat`, `refs`, `uncurry`, `shake` again, and `gvn` | 12, 64, 100%, 2, on; 150% |
 | `-O2` | those, `once`, `reworkers`, `valfun`, `resimplify` and `results` | 16, 64, 100%, 3, on; 150% |
 | `-O3`, `-O4` | those of `-O2` | those of `-O2`, for now (below) |
 
@@ -421,6 +427,32 @@ counted):
   bytes; and a sparse conditional constant propagation over `Low` (D21,
   B), which gained MLton's programs nothing for 0.7% of their compile and
   the compiler 0.02% for 5.8%.
+
+The part `concat` of ir-and-optimization M6, measured so against each
+level without it, the compiler's run at tier 2 in a heap of 3 GB from the
+start (`--heap-size`), where no collection is a full one: its usual run
+has fourteen, a sixth of its instructions, and a compiler that allocates
+0.2% less has them where more or less of the heap lives, which moved that
+run by up to 1.5% either way.
+
+* `-O1` takes it, since it costs nothing: the compiler compiles itself for
+  the same instructions (1.0000 of them) into 0.27% less code, which runs
+  0.50% fewer at tier 2, for 0.7 million strings not made; at `-O2` 0.24%
+  fewer for 0.06% of the compile. MLton's programs run 0.06% fewer
+  (`mlyacc` 2.4%) and `tests/perf` 0.08%, for no more of their compile, and
+  none of them over 0.3% more.
+* Measured and left out: a `String.concat` of a list in the chain's place,
+  which needs no primitive, 0.24% off the compiler's run for 1.2% of its
+  compile, and `mlyacc` 1.7% worse; chains across steps with no effect and
+  whose `^` are at different places of the source, 40% more strings not
+  made for 0.01% more off the compiler's run; and the rules
+  for lists that D19 named. `map` after `map` as one, where the first
+  function cannot raise, write or loop, found some twenty in the compiler
+  and none in MLton's programs or `tests/perf`, and changed the
+  compiler's run by nothing for 0.7% of its compile. `List.app` after
+  `map`, on the same condition, found no place in any of them; and `length`
+  of a `List.filter`, which where the function raises would show another
+  trace, one place, in the compiler, where it surely does not.
 
 Where a level gains in the VM's count and loses at tier 2, the
 collector is most of the difference: inlining leaves more of the heap
@@ -1021,23 +1053,38 @@ gives one is refused as for any option it does not know.
     unit expands an application of it as it expands its own functors'
     (`Expand.imported`). Such a unit has a usage `inl F`, which holds
     while the body's Mid is the same.
-  - **Functions across units** (functors-units M10). A function marked to
-    be inlined (`inline val` in a build file; docs/build.md), and every
-    function that only applies a primitive to its parameter
-    (`Expand.primOfFunction`, which sees through a variable that only
-    copies another, as a pattern with types leaves), has its Mid kept in
-    its unit's basis as the expansion leaves it (`Expand.keepValues`),
-    with the unit's functions it calls while the group is under 400 Mid
-    nodes and the schemes of the unit's globals it names that nothing
-    else types (`ToMid.importedSchemes`). In a build in units, a unit's
-    expansion first gives the unit a copy of each such function that it
-    names, through the globals that are it (`Expand.withInlined`; a
-    definition that only is another global, `val app = app` in List,
-    keeps naming the first), as a function of its own top level, its
-    names fresh, and each use of the function one of the copy; Simplify
-    then puts a copy where it is called or specialises it by its own
-    rules. A whole compile and `--units --whole` have no copies. The unit
-    has a usage `inlv NAME`, which holds while the Mid is the same.
+  - **Functions across units** (functors-units M10; ir-and-optimization
+    M9, D8 A). A unit's basis keeps the Mid of some of its functions as the
+    expansion leaves it (`Expand.keepValues`), with the schemes of the
+    unit's globals they name that nothing else types
+    (`ToMid.importedSchemes`), for the units after it to copy:
+    - a function marked to be inlined (`inline val` in a build file;
+      docs/build.md), with the unit's functions it calls while the group is
+      under 400 Mid nodes;
+    - every function that only applies a primitive to its parameter
+      (`Expand.primOfFunction`, which sees through a variable that only
+      copies another, as a pattern with types leaves);
+    - every polymorphic function that takes a function -- its parameter, a
+      field of it, or the parameter of a function it gives back
+      (`Expand.takesFunction`) -- or that tests equality at one of its type
+      variables, itself or by a function it calls at such a type
+      (`Mono.testEquality`, which `mono` copies by), of no more nodes than
+      `simplify` specialises (`specialiseSize`, 64), with those of the
+      unit's functions it calls that are such themselves or that
+      `simplify` would put in place (`inlineSize`).
+
+    In a build in units, a unit's expansion first gives the unit a copy of
+    each such function that it names, through the globals that are it
+    (`Expand.withInlined`; a definition that only is another global, `val
+    app = app` in List, keeps naming the first), as a function of its own
+    top level, its names fresh, and each use of the function one of the
+    copy. The passes then do with a copy what they do with a function of the
+    unit's own: `mono` copies it at the types it is used at, `simplify` puts
+    it where it is called or specialises it for the function it is given, and
+    `shake` takes it where nothing is left to use it (`Pass.laterNames`). A
+    body the unit's own basis keeps names the original and not the copy. A
+    whole compile and `--units --whole` have no copies. The unit's usage of
+    the name holds while the Mid is the same (docs/units.md, *The cache*).
   - **What a later unit calls.** A unit's basis says which of its globals
     are another global at the same types (`val andb = Word.andb` in a
     copy: `Expand.globalAliases`), and which are functions that apply a
@@ -1711,7 +1758,11 @@ says that it returns and changes nothing (*Effects*, above).
   alias: `List.foldl f b l` is then a call of the worker, which
   `specialise` copies for `f`. An alias of a function of other than one
   parameter, a twin `uncurry` left as a value, stays: a call through it is
-  a call through a closure (`tests/ir/shake-nary-alias.mid`).
+  a call through a closure (`tests/ir/shake-nary-alias.mid`). In a unit,
+  only the second run, after `uncurry`, takes anything, and what a unit
+  after it may name is a root too: what goes is what the unit made for
+  itself since its names were given, the copies of other units' functions
+  among it (`Pass.laterNames`; ir-and-optimization M9).
 * **`lift`** (lambda lifting): a group of local functions none of which
   escapes -- each is only ever called, by name -- becomes a group of the
   top level. What the group captured it is given instead, as parameters
@@ -1764,7 +1815,9 @@ says that it returns and changes nothing (*Effects*, above).
   loop that carries it), or to a place whose function the first run's
   rule gives a worker that takes it apart, or be returned whole, which
   the worker makes it again for, once, where the loop ends
-  (`tests/ir/reworkers.sml`); a worker of more than 16 parameters keeps the
+  (`tests/ir/reworkers.sml`), so that a function may allocate that did not:
+  what `simplify` wrote down of the functions' effects is forgotten before it
+  (`tests/ir/reworkers-effects.sml`); a worker of more than 16 parameters keeps the
   first run's rule, and one that passes a tuple to a function given no
   worker (`--fuel`) is given none either. `psdes-random`'s loop carries
   its two words and makes none of its 27 GB of pairs. At `-O2`, against
@@ -1928,6 +1981,18 @@ says that it returns and changes nothing (*Effects*, above).
   since it was made, by the time of each kind's last write (`Cse.fresh`).
   A primitive's facts are found once a name (`Effects.primFacts`)
   (`tests/ir/cse.sml`, and what it refuses, `tests/ir/cse-refused.sml`).
+* **`concat`** (in `simplify`, from `-O1`; ir-and-optimization M6, D19 A):
+  a chain of `^` makes its string at once, by the primitives
+  `string_concat3` and `string_concat4` (more than four strings four at a
+  time, from the left), not a string for each `^`: a `string_concat` whose
+  string the step after it uses and nothing else does, that step a
+  `string_concat` too, and at the same place of the source
+  (`Simplify.chain`). So the program sees what it saw: a call or a
+  primitive that stands between two `^` stays between them, whatever it
+  does, and a `Size`, of a string the heap cannot hold, has the trace it
+  had -- but for a program so near its heap's limit that a string not made
+  leaves room for one more (`tests/ir/concat.sml`, and what it leaves,
+  `tests/ir/concat-refused.sml`).
 * **`refs`** ([plans/performance.md](plans/performance.md), M8): a
   parameter of a function of the top level that is a ref the function only
   reads and sets, and gives on as it is to its own calls of itself in tail
