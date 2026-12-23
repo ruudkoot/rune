@@ -9676,6 +9676,13 @@ soundness.
 
 ### Testing
 
+**Corrected (2026-12-23).** The whole-dictionary Cast is sound for a reused instance's methods and not for its
+superclasses: an instance's superclasses are its own type's instances, which the checker records (`E.Instance`'s
+`supers`), and the cast gave the representation's instead, so that a `deriving newtype Ord` compared by `Int`'s `Eq`
+under a hand-written one. A class with superclasses now gets a dictionary of its own, built from the checker's `supers`
+and the methods selected lazily from the cast dictionary (`desugar.sml`; `derive.gnd.superclass`,
+`derive.via.superclass`); a class with none still takes the cast whole.
+
 ### D38. The 2010 conformance table
 
 **Question.** How is conformance to the 2010 Report recorded and held? 98's table is `tests/hs/conformance.tsv`,

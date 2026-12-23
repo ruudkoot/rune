@@ -326,7 +326,7 @@ complete kind signature to decide.
 | <a name="con-foreignfunctioninterface"></a>`ForeignFunctionInterface` |  | `foreign` declarations (2010's chapter 8) |
 | <a name="con-functionaldependencies"></a>`FunctionalDependencies` |  | a class's functional dependencies, `\| a -> b` (M23) |
 | <a name="con-gadtsyntax"></a>`GADTSyntax` |  | `data T a where { C :: t -> T a }`, a constructor by its signature, the Report's |
-| <a name="con-generalizednewtypederiving"></a>`GeneralizedNewtypeDeriving` |  | a newtype's instance that is its field's type's, the dictionary cast whole |
+| <a name="con-generalizednewtypederiving"></a>`GeneralizedNewtypeDeriving` |  | a newtype's instance with the methods of its field's type's |
 | <a name="con-hexfloatliterals"></a>`HexFloatLiterals` |  | `0x1.8p4`, a hexadecimal floating literal, its exponent of 2 |
 | <a name="con-hierarchicalmodules"></a>`HierarchicalModules` |  | a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) |
 | <a name="con-implicitprelude"></a>`ImplicitPrelude` |  | the Prelude's implicit import (2010's 5.6.1); its No form leaves it out |
