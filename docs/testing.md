@@ -2071,7 +2071,10 @@ VM at both (`hs/simplify/run/NAME`), printing `NAME.expected` and ending as
 `NAME.exitcode` says, with `NAME.stdin` as its input; one with a line `--
 fuel:` is compiled at `-O2` with its rewrites stopped after each of several
 counts (`--fuel=N`), every lint holding and the output the same
-(`hs/simplify/fuel/NAME`); one with `-- budget: SIZE1 SIZE2` is a sharing
+(`hs/simplify/fuel/NAME`); one with a line `-- with: PASS`, of a pass that no
+level runs, prints and ends the same at `-O2` with `--with-passes=PASS` and
+makes fewer objects and instructions than without
+(`hs/simplify/with/NAME`); one with `-- budget: SIZE1 SIZE2` is a sharing
 budget, its instructions at the second size given on standard input at
 most 2.2 times those at the first, at `-O0` and `-O2`, so that a thunk
 copied into a lambda or work moved under one by eta shows
@@ -2113,9 +2116,14 @@ at `-O2` without it too (`--no-cheap-eagerness`), on the interpreter and the
 VM, and so does each sharing budget. `cheapnewtype.hs` holds a cheap let of
 a newtype's type a let, which CoreLint finds made a case (a case on a
 newtype).
+`generators.hs`, a comprehension of 24 generators and a derived `Read` of a
+record of eight fields, holds `core-strict` to reading a nest of recursive
+functions a few times, not twice for each function around it, which no
+compile of it at `-O2` would end.
 Over the run programs of `tests/hs/lang` (nightly, held while their rows
 are `Planned`), the VM prints at `-O2` what it prints at `-O0` and ends
-alike (`hs/simplify/lang/NAME`), and so it does over the 188 vendored
+alike (`hs/simplify/lang/NAME`), at `-O2` with every pass that no level runs
+too (`--with-passes=all`), and so it does at the two levels over the 188 vendored
 programs of the corpus and the ready lazy ports, prepared as
 `hs-corpus-run` and `hs-lazy-ports` prepare them
 (`tests/runner/hssimplifyfigures.sml`, `hs/simplify/corpus/ID` and

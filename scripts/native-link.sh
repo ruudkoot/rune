@@ -9,8 +9,11 @@
 # The runtime's ARCHIVE (build/librunevm.a, which has its own entry point,
 # runtime/native/start.c) is linked here with an empty program, the shared
 # libraries among LIBS (GMP's, -lm and libffi's, as the VM is linked: a
-# -lNAME, a file or a -LDIR) and the C library, and nothing else of the C
-# compiler's: no start files, no libc_nonshared.a, no libgcc. What that link
+# -lNAME, a file or a -LDIR), the C library and the dynamic loader, which has
+# a symbol or two of its own (AArch64's __stack_chk_guard, of code that gcc
+# compiles with -fstack-protector-strong, as Ubuntu's does unasked), and
+# nothing else of the C compiler's: no start files, no libc_nonshared.a, no
+# libgcc. What that link
 # bound is the table, a line each (ELF_LINK's table, lib/link):
 #   interp PATH                    the dynamic loader of the machine's Linux
 #                                  with glibc (its psABI's path)
@@ -77,12 +80,20 @@ t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 echo 'const char rune_program[16] = { 0 };' > "$t/program.c"
 $cc -c -o "$t/program.o" "$t/program.c"
+machine=$(readelf -W -h "$t/program.o" | sed -n 's/^ *Machine: *//p')
+case "$machine" in
+  *X86-64) interp=/lib64/ld-linux-x86-64.so.2 ;;
+  AArch64) interp=/lib/ld-linux-aarch64.so.1 ;;
+  *) echo "native-link.sh: native executables are not made for $machine" >&2; exit 1 ;;
+esac
+loader=$($cc "-print-file-name=${interp##*/}")
+case "$loader" in */*) ;; *) loader=; [ ! -e "$interp" ] || loader=$interp ;; esac
 # as lib/link does it: nothing of a shared library's copied into the
 # executable, no word of its code left to the loader. (What the libraries
 # lack of each other is no concern of this link's.)
 # shellcheck disable=SC2086
 $cc -nostdlib -Wl,-e,_start -Wl,--as-needed -Wl,--allow-shlib-undefined -Wl,-z,nocopyreloc -Wl,-z,text \
-  -o "$t/probe" "$t/program.o" "$archive" $dirs $shared "$libc" || {
+  -o "$t/probe" "$t/program.o" "$archive" $dirs $shared "$libc" $loader || {
     echo "native-link.sh: the runtime does not link by itself (a library that is an archive has to be" \
          "position-independent: GMP is with --with-pic)" >&2
     exit 1; }
@@ -91,12 +102,7 @@ readelf -W -V "$t/probe" > "$t/versions"
 readelf -W --dyn-syms "$t/probe" > "$t/symbols"
 
 echo "# what lib/link links a native executable with (scripts/native-link.sh; docs/native.md)"
-machine=$(readelf -W -h "$t/probe" | sed -n 's/^ *Machine: *//p')
-case "$machine" in
-  *X86-64) echo "interp /lib64/ld-linux-x86-64.so.2" ;;
-  AArch64) echo "interp /lib/ld-linux-aarch64.so.1" ;;
-  *) echo "native-link.sh: native executables are not made for $machine" >&2; exit 1 ;;
-esac
+echo "interp $interp"
 sed -n 's/.*(NEEDED).*\[\(.*\)\].*/needed \1/p' "$t/dynamic"
 # .gnu.version_r: "Version: 1  File: libc.so.6  Cnt: 9", and of each version
 # "Name: GLIBC_2.4  Flags: none  Version: 5", whose number a symbol gives

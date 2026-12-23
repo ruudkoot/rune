@@ -1421,11 +1421,17 @@ cross toolchain of `bin/runevm-aarch64`).
   storage by the local-exec model alone, no relocation that copies a shared
   library's datum, the segments on pages of 64 KB. The global offset table
   is left as the objects ask for it, and a program whose calls do not reach
-  (128 MB either way) is refused.
+  (128 MB either way) is refused. It does not mend the erratum 843419 of
+  early Cortex-A53s (an `adrp` in the last two words of a page of 4 KB, and
+  a load or store by its register soon after), which GNU `ld` does where
+  gcc asks it to.
 * **The archive** calls the shared libraries through those stubs (there is no
   `-fno-plt`), and asks libgcc for nothing: its atomics are in line
   (`-mno-outline-atomics`), and `start.c` has the `__clear_cache` that the JIT
-  calls.
+  calls. Where the C compiler guards its frames unasked, as Ubuntu's gcc
+  does (`-fstack-protector-strong`), the guard is a datum of the dynamic
+  loader's, `__stack_chk_guard`: the loader is then among the libraries
+  needed, and the guard read by its slot.
 * **`.eh_frame`** says that the caller's frame begins 160 bytes above `sp`
   (`as_stub_enter`, `asm_a64.c`) and where C's registers are kept below it;
   a stub that the functions call has its return address in `x30`.

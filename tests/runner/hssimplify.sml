@@ -44,13 +44,18 @@
    (hs/simplify/eta/NAME).
    A program with a line `-- also: FLAGS` runs at -O2 with FLAGS too, on
    the interpreter and the VM, as the rest of run/NAME (M24's strictness
-   under GHC's eta rule, which sees through IO to its state token).
+   under GHC's eta rule, which sees through IO to its state token). One with
+   a line `-- with: PASS` is of a pass that no level runs (docs/ir.md,
+   Passes that no level runs): at -O2 with --with-passes=PASS it prints and
+   ends the same, and makes fewer objects and instructions than without,
+   so that the pass is seen to do its work (hs/simplify/with/NAME).
 
    Over the run programs of tests/hs/lang (nightly, held while their rows
    are Planned): what the VM prints at -O2 it printed at -O0, and both end
-   in a value or both in a bottom (hs/simplify/lang/NAME). Each run takes
-   the program's .vmargs on the VM and the depth they give on the
-   interpreter (HsLang.vmargsOf, HsLang.depthOf). *)
+   in a value or both in a bottom (hs/simplify/lang/NAME), and so with every
+   pass that no level runs besides (--with-passes=all). Each run takes the
+   program's .vmargs on the VM and the depth they give on the interpreter
+   (HsLang.vmargsOf, HsLang.depthOf). *)
 structure HsSimplifyJobs =
 struct
   open Sh
@@ -204,6 +209,32 @@ struct
       case List.find (String.isPrefix "runevm: count: ") lines of
         SOME l => ahead (String.tokens (fn c => Char.isSpace c orelse c = #",") l)
       | NONE => NONE
+    end
+
+  (* a pass that no level runs, on a program it is for: at -O2 with it, on
+     the VM, NAME.expected and NAME.exitcode, and fewer objects and
+     instructions than without *)
+  fun withOne (p : Lang.program) () =
+    let
+      val w = workFor ("with", #name p)
+      val what = "hs/simplify/with/" ^ #name p
+      val stdin = stdinOf p
+      val flags = List.map (fn s => "--with-passes=" ^ String.concat (String.tokens Char.isSpace s)) (marked (fromRoot (#src p), "with"))
+      fun built (tag, flags) =
+        case onVm (p, "-O2" :: flags, [], w, tag, stdin) of
+          SOME r => judge (what ^ " (VM, " ^ String.concatWith " " ("-O2" :: flags) ^ ")", p, w, r)
+        | NONE => (fail (what ^ ": rhc does not compile it at " ^ String.concatWith " " ("-O2" :: flags) ^ ": "
+                         ^ firstNonEmpty (w ^ "/" ^ tag ^ ".c.err")); false)
+      fun fewer (of', count) =
+        case (count (w ^ "/without.rbc", w, "without.n", stdin), count (w ^ "/with.rbc", w, "with.n", stdin)) of
+          (SOME a, SOME b) =>
+            b < a orelse (fail (what ^ ": " ^ Int.toString b ^ " " ^ of' ^ " with the pass and " ^ Int.toString a ^ " without: it gained nothing"); false)
+        | _ => (fail (what ^ ": no count (" ^ w ^ ")"); false)
+    in
+      if built ("without", []) andalso built ("with", flags)
+         andalso fewer ("objects", objectsOf) andalso fewer ("instructions", countOf)
+      then rmTree w
+      else ()
     end
 
   (* a file holding the size, a program's standard input *)
@@ -365,24 +396,32 @@ struct
     in if List.all (fn b => b) oks then rmTree w else () end
 
   (* a run program of tests/hs/lang at -O0 and -O2 on the VM: the same
-     output, and both a value or both a bottom. Each way's binary is
-     prog.rbc in a directory of its own, the runner's name (ruling 33), so
-     that getProgName answers the same both ways *)
+     output, and both a value or both a bottom; and so at -O2 with every
+     pass that no level runs. Each way's binary is prog.rbc in a directory of
+     its own, the runner's name (ruling 33), so that getProgName answers the
+     same every way *)
   fun langOne (p : Lang.program) () =
     let
       val w = workFor ("lang", #name p)
       val what = "hs/simplify/lang/" ^ #name p
       fun ends c = if c = 0 then "a value" else "a bottom"
-      val () = (mkdirs (w ^ "/O0"); mkdirs (w ^ "/O2"))
-    in
-      case (onVm (p, ["-O0"], [], w, "O0/prog", stdinOf p), onVm (p, ["-O2"], [], w, "O2/prog", stdinOf p)) of
-        (SOME (a, ca), SOME (b, cb)) =>
-          if a <> b then fail (what ^ ": -O2 prints otherwise than -O0 (" ^ w ^ "/O0/prog.out, O2/prog.out)")
-          else if (ca = 0) <> (cb = 0) then fail (what ^ ": -O0 ends in " ^ ends ca ^ ", -O2 in " ^ ends cb)
-          else rmTree w
-      | (NONE, _) => fail (what ^ ": rhc does not compile it at -O0: " ^ firstNonEmpty (w ^ "/O0/prog.c.err"))
-      | (_, NONE) => fail (what ^ ": rhc does not compile it at -O2: " ^ firstNonEmpty (w ^ "/O2/prog.c.err"))
-    end
+      val () = List.app (fn d => mkdirs (w ^ "/" ^ d)) ["O0", "O2", "with"]
+      fun ran (d, flags) =
+        case onVm (p, flags, [], w, d ^ "/prog", stdinOf p) of
+          NONE => (fail (what ^ ": rhc does not compile it at " ^ String.concatWith " " flags ^ ": " ^ firstNonEmpty (w ^ "/" ^ d ^ "/prog.c.err"));
+                   NONE)
+        | r => r
+      (* the second way's run against the first's *)
+      fun alike ((a, da, SOME (x, cx)), (b, db, SOME (y, cy))) =
+            if x <> y then
+              (fail (what ^ ": " ^ b ^ " prints otherwise than " ^ a ^ " (" ^ w ^ "/" ^ da ^ "/prog.out, " ^ db ^ "/prog.out)"); false)
+            else if (cx = 0) <> (cy = 0) then (fail (what ^ ": " ^ a ^ " ends in " ^ ends cx ^ ", " ^ b ^ " in " ^ ends cy); false)
+            else true
+        | alike _ = false
+      val o0 = ("-O0", "O0", ran ("O0", ["-O0"]))
+      val o2 = ("-O2", "O2", ran ("O2", ["-O2"]))
+      val all = ("-O2 --with-passes=all", "with", ran ("with", ["-O2", "--with-passes=all"]))
+    in if alike (o0, o2) andalso alike (o2, all) then rmTree w else () end
 
   fun programs () = Lang.programsOf (dir, [".hs"], ["Main.hs"])
   fun langPrograms () = Lang.programsOf ("tests/hs/lang", [".hs", ".lhs"], ["Main.hs", "Main.lhs"])
@@ -399,6 +438,7 @@ struct
           | ("budget", SOME p) => budgetOne p ()
           | ("dump", SOME p) => dumpOne p ()
           | ("objects", SOME p) => objectsOne p ()
+          | ("with", SOME p) => withOne p ()
           | ("sestoft", SOME p) => sestoftOne p ()
           | ("eta", SOME p) => etaOne p ()
           | ("lang", SOME p) => langOne p ()
@@ -426,8 +466,8 @@ struct
       List.foldl (fn (c, t) => Test.tag c t)
         (Test.tag "hs" (Test.describe "hs/simplify"
            [family ("run", own), family ("fuel", marking "fuel"), family ("budget", marking "budget"),
-            family ("dump", marking "dump"), family ("objects", marking "objects"), family ("sestoft", marking "sestoft"),
-            family ("eta", probes), lang]))
+            family ("dump", marking "dump"), family ("objects", marking "objects"), family ("with", marking "with"),
+            family ("sestoft", marking "sestoft"), family ("eta", probes), lang]))
         components
     end
 end
