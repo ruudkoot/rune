@@ -124,7 +124,9 @@ harden theirs, and needs no file beside it.
   libraries it needs and what it imports of each. `rune` looks for them in
   `build` beside its library, for a target other than `x86_64-linux` in the
   directory of its name there; `--runtime DIR` names another directory than
-  `build`, which the wrapper of an installed `rune` does.
+  `build`, which the wrapper of an installed `rune` does. A release (`make
+  dist`) carries those of all three targets, with GMP linked in
+  ([building.md](building.md), *Distribution*).
 * **The VM's options** come from the environment variable `RUNEVM_OPTIONS`,
   as `runevm` takes them on its command line (`--heap-size`, `--heap-limit`,
   `--stack-size`, `--gc`, `--stats`, `--gc-stress`, `--gc-log` and the rest),

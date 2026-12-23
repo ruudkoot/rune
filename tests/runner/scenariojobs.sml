@@ -29,6 +29,8 @@ struct
     | command ["scenario-dist-metadata"] = SOME (protect DistChecks.rejectedMetadata)
     | command ["scenario-dist-installer"] = SOME (protect DistChecks.installer)
     | command ["scenario-dist-frozen"] = SOME (protect DistChecks.frozen)
+    | command ["scenario-dist-native"] = SOME (protect DistChecks.native)
+    | command ["scenario-dist-windows-native"] = SOME (protect DistChecks.windowsNative)
     | command ["scenario-dist-binaries"] = SOME (protect DistChecks.binaryHeaders)
     | command ["scenario-dist-windows"] = SOME (protect DistChecks.windows)
     | command ["scenario-vscode-stage"] = SOME (protect VSCodeChecks.stage)
@@ -50,7 +52,10 @@ struct
     ["bin/rune-scenarios", "bin/rune", "bin/runevm", "bin/runevm-stack", "bin/rune-build", "bin/rune.rbc"]
     @ (case args of
          c :: rest =>
-           if String.isPrefix "scenario-dist" c
+           if c = "scenario-dist-native" then ["build/librunevm.a", "build/native-link.txt"]
+           else if c = "scenario-dist-windows-native"
+           then ["bin/runevm.exe", "build/x86_64-windows/librunevm.a", "build/x86_64-windows/native-link.txt"]
+           else if String.isPrefix "scenario-dist" c
            then ["bin/rhc", "bin/rscheme", "bin/rlisp", "bin/rprolog", "bin/rune-repl", "bin/runeffi", "bin/runedoc"]
            else if String.isPrefix "scenario-vscode" c then ["bin/runelsp.rbc", "bin/dist/runevm"]
            else if c = "scenario-install"
@@ -121,11 +126,14 @@ struct
            job "metadata" ["scenario-dist-metadata"] ["scenarios/dist/prepare"] [],
            job "installer" ["scenario-dist-installer"] ["scenarios/dist/archives"] [],
            job "frozen" ["scenario-dist-frozen"] ["scenarios/dist/prepare"] [],
+           Test.requires ["native-host"] (job "native" ["scenario-dist-native"] ["scenarios/dist/prepare"] []),
            job "binaries" ["scenario-dist-binaries"] ["scenarios/dist/prepare"] [],
            job "faults" ["scenario-archive-faults"] [] []]),
            tagged ["test-windows", "nightly", "windows", "vm"]
              (Test.requires ["windows-installer"]
-               (job "windows" ["scenario-dist-windows"] ["scenarios/dist/archives", "scenarios/dist/rhc", "scenarios/dist/rscheme", "scenarios/dist/rlisp"] []))]))
+               (job "windows" ["scenario-dist-windows"] ["scenarios/dist/archives", "scenarios/dist/rhc", "scenarios/dist/rscheme", "scenarios/dist/rlisp"] [])),
+           tagged ["test-windows", "nightly", "windows", "vm"]
+             (Test.requires ["windows-installer"] (job "windows-native" ["scenario-dist-windows-native"] ["scenarios/dist/prepare"] []))]))
         val vscode=tagged ["check","test-vscode","component:build","component:lsp","component:dist"]
           (Test.describe "vscode"
             [job "staging" ["scenario-vscode-stage"] [] [],
