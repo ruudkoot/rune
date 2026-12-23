@@ -449,7 +449,7 @@ struct
      "--library", "collections",
      "--library", "unicode",
      "--library", "rational",
-     "--library", "math",
+     "--library", "math/float",
      "--library", "sexpr",
      "--library", "random",
      "lib/language/scheme/syntax/scm_source_sig.sml",
@@ -493,7 +493,7 @@ struct
      "--library", "collections",
      "--library", "unicode",
      "--library", "rational",
-     "--library", "math",
+     "--library", "math/float",
      "--library", "sexpr",
      "--library", "random",
      "lib/language/scheme/syntax/scm_source_sig.sml",
@@ -543,7 +543,7 @@ struct
                       "--library", "collections",
                       "--library", "unicode",
                       "--library", "rational",
-                      "--library", "math",
+                      "--library", "math/float",
                       "--library", "sexpr",
                       "--library", "random",
                       "lib/language/scheme/core/scm_core_sig.sml",
@@ -568,7 +568,7 @@ struct
                       "--library", "unicode",
                       "--library", "digest",
                       "--library", "rational",
-                      "--library", "math",
+                      "--library", "math/float",
                       "--library", "random",
                       "--library", "test/unit",
                       "--library", "test/property",
@@ -604,7 +604,7 @@ struct
                       "--library", "collections",
                       "--library", "unicode",
                       "--library", "rational",
-                      "--library", "math",
+                      "--library", "math/float",
                       "lib/language/scheme/syntax/scm_source_sig.sml",
                       "lib/language/scheme/syntax/scm_source.sml",
                       "lib/language/scheme/syntax/scm_dialect_sig.sml",
@@ -632,7 +632,7 @@ struct
                       "--library", "unicode",
                       "--library", "digest",
                       "--library", "rational",
-                      "--library", "math",
+                      "--library", "math/float",
                       "--library", "random",
                       "--library", "test/unit"]
                      @ Native.backendLibraries
@@ -748,7 +748,7 @@ struct
                       "--library", "collections",
                       "--library", "unicode",
                       "--library", "rational",
-                      "--library", "math",
+                      "--library", "math/float",
                       "--library", "sexpr",
                       "--library", "random",
                       "lib/language/scheme/syntax/scm_source_sig.sml",
@@ -1292,7 +1292,7 @@ struct
                   "--library", "collections",
                   "--library", "unicode",
                   "--library", "rational",
-                  "--library", "math",
+                  "--library", "math/float",
                   "--library", "random",
                   "tests/scm/r7rs/core/core_libs_test.sml"],
                  300)
@@ -1304,7 +1304,7 @@ struct
      "--library", "collections",
      "--library", "unicode",
      "--library", "rational",
-     "--library", "math",
+     "--library", "math/float",
      "--library", "random",
      "tests/scm/r7rs/libs/libs_test.sml"]
   fun runR7rsLibs () : unit = runRbcSuite ("scm/r7rs/libs", r7rsLibsCompile, 600)
@@ -1714,7 +1714,7 @@ struct
                   "--library", "unicode",
                   "--library", "digest",
                   "--library", "rational",
-                  "--library", "math",
+                  "--library", "math/float",
                   "--library", "random"]
                  @ compilerMidAndLowerSrcs
                  @ ["tests/scm/r6rs/core/core_libs_test.sml"],
@@ -1734,7 +1734,7 @@ struct
                   "--library", "unicode",
                   "--library", "digest",
                   "--library", "rational",
-                  "--library", "math",
+                  "--library", "math/float",
                   "--library", "random",
                   "tests/scm/r6rs/num_bv_uni/r6rs_harness.sml",
                   "tests/scm/r6rs/num_bv_uni/num_bv_uni_test.sml"],
@@ -1753,7 +1753,7 @@ struct
                   "--library", "unicode",
                   "--library", "digest",
                   "--library", "rational",
-                  "--library", "math",
+                  "--library", "math/float",
                   "--library", "random",
                   "tests/scm/r6rs/io/io_test.sml"],
                  480)
@@ -1771,7 +1771,7 @@ struct
                   "--library", "unicode",
                   "--library", "digest",
                   "--library", "rational",
-                  "--library", "math",
+                  "--library", "math/float",
                   "--library", "random",
                   "tests/scm/r6rs/data/data_libs_test.sml"],
                  480)
@@ -1785,7 +1785,7 @@ struct
      "--library", "unicode",
      "--library", "digest",
      "--library", "rational",
-     "--library", "math",
+     "--library", "math/float",
      "--library", "random"]
     @ compilerMidAndLowerSrcs
 
@@ -2409,7 +2409,7 @@ struct
              "--library", "sexpr",
              "--library", "digest",
              "--library", "rational",
-             "--library", "math",
+             "--library", "math/float",
              "--library", "random",
              "--library", "terminal",
              "--library", "pretty",

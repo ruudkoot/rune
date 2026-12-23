@@ -170,34 +170,20 @@ if [ -f "$rhclibdir/rhc.rbc" ]; then
 fi
 if [ -f "$rprologlibdir/rprolog.rbc" ]; then
   printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
-    'if [ -d "$d/../lib/rprolog/rprolog.layer" ] && [ -d "$d/../lib/rprolog/rprolog.support.layer" ]; then' \
-    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" $native--support \"\$d/../lib/rprolog/rprolog.support.layer\" --snapshot \"\$d/../lib/rprolog/rprolog.layer\" \"\$@\"" \
-    'fi' \
-    'if [ -d "$d/../lib/rprolog/rprolog.support.layer" ]; then' \
-    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" $native--support \"\$d/../lib/rprolog/rprolog.support.layer\" \"\$@\"" \
-    'fi' \
+    '[ -d "$d/../lib/rprolog/rprolog.layer" ] && set -- --snapshot "$d/../lib/rprolog/rprolog.layer" "$@"' \
+    '[ -d "$d/../lib/rprolog/rprolog.stdlib.layer" ] && set -- --stdlib "$d/../lib/rprolog/rprolog.stdlib.layer" "$@"' \
+    '[ -d "$d/../lib/rprolog/rprolog.support.layer" ] && set -- --support "$d/../lib/rprolog/rprolog.support.layer" "$@"' \
     "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" $native\"\$@\"" \
     > "$bindir/rprolog"
   chmod 755 "$bindir/rprolog"
 fi
 if [ -f "$rschemelibdir/rscheme.rbc" ]; then
   printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
-    'run_rscheme() {' \
-    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rscheme/rscheme.rbc\" --share \"\$d/../lib/rscheme\" $native\"\$@\"" \
-    '}' \
-    'if [ -d "$d/../lib/rscheme/rscheme.support.layer" ] && [ -d "$d/../lib/rscheme/rscheme.eval.layer" ] && [ -d "$d/../lib/rscheme/rscheme.layer" ]; then' \
-    '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" --eval-support "$d/../lib/rscheme/rscheme.eval.layer" --snapshot "$d/../lib/rscheme/rscheme.layer" "$@"' \
-    'elif [ -d "$d/../lib/rscheme/rscheme.support.layer" ] && [ -d "$d/../lib/rscheme/rscheme.eval.layer" ]; then' \
-    '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" --eval-support "$d/../lib/rscheme/rscheme.eval.layer" "$@"' \
-    'elif [ -d "$d/../lib/rscheme/rscheme.support.layer" ] && [ -d "$d/../lib/rscheme/rscheme.layer" ]; then' \
-    '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" --snapshot "$d/../lib/rscheme/rscheme.layer" "$@"' \
-    'elif [ -d "$d/../lib/rscheme/rscheme.support.layer" ]; then' \
-    '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" "$@"' \
-    'elif [ -d "$d/../lib/rscheme/rscheme.layer" ]; then' \
-    '  run_rscheme --snapshot "$d/../lib/rscheme/rscheme.layer" "$@"' \
-    'else' \
-    '  run_rscheme "$@"' \
-    'fi' \
+    '[ -d "$d/../lib/rscheme/rscheme.layer" ] && set -- --snapshot "$d/../lib/rscheme/rscheme.layer" "$@"' \
+    '[ -d "$d/../lib/rscheme/rscheme.stdlib.layer" ] && set -- --stdlib "$d/../lib/rscheme/rscheme.stdlib.layer" "$@"' \
+    '[ -d "$d/../lib/rscheme/rscheme.eval.layer" ] && set -- --eval-support "$d/../lib/rscheme/rscheme.eval.layer" "$@"' \
+    '[ -d "$d/../lib/rscheme/rscheme.support.layer" ] && set -- --support "$d/../lib/rscheme/rscheme.support.layer" "$@"' \
+    "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rscheme/rscheme.rbc\" --share \"\$d/../lib/rscheme\" $native\"\$@\"" \
     > "$bindir/rscheme"
   chmod 755 "$bindir/rscheme"
 fi

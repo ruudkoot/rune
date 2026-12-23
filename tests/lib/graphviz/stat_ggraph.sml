@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Unit tests for GraphVizStat: polymorphic ggraph/Gephi aesthetics,
    community coloring, centrality sizing, all edge geoms, and facetNodes/facetEdges
    with shared and free layouts over VizFigure. *)

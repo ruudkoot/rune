@@ -1,13 +1,13 @@
 {
  "signatures": {
   "REGEX": {
-   "doc": "Unicode regular expressions for XML Schema 1.1 Appendix G, XPath/XQuery\nFunctions and Operators 3.1 section 7.6, and RFC 9485 I-Regexp.\n\n`Xsd1_1` patterns are implicitly anchored to the entire input string, treat\n`^` and `$` as ordinary characters outside character classes, support nested\ncharacter-class subtraction (`[a-z-[aeiou]]`), XML name classes (`\\i`, `\\c`),\nUnicode general categories (`\\p{L}`, `\\p{Lu}`..`\\p{Cn}`) and Unicode blocks\n(`\\p{IsBasicLatin}`, `\\p{IsGreek}`), and reject reluctant quantifiers and\nbackreferences. `XPath3_1` patterns are unanchored and add `^`/`$` anchors,\nflags (`s`, `m`, `i`, `x`, `q`), reluctant quantifiers, non-capturing groups\n`(?:...)`, capturing groups `(...)` and backreferences `\\1`..`\\99`.\n`IRegexp` (implicitly anchored) and `IRegexpSearch` (unanchored) implement\nRFC 9485 I-Regexp for RFC 9535 JSONPath `match()` and `search()`.\n\nBackreference-free patterns run on a linear-time Thompson/Pike NFA immune to\ncatastrophic backtracking; patterns with backreferences run on a step-bounded\nmemoized backtracking VM.\n\n",
+   "doc": "Unicode regular expressions for XML Schema 1.1 Appendix G, XPath/XQuery\nFunctions and Operators 3.1 section 7.6, RFC 9485 I-Regexp, and PCRE-lite.\n\n`Xsd1_1` patterns are implicitly anchored to the entire input string, treat\n`^` and `$` as ordinary characters outside character classes, support nested\ncharacter-class subtraction (`[a-z-[aeiou]]`), XML name classes (`\\i`, `\\c`),\nUnicode general categories (`\\p{L}`, `\\p{Lu}`..`\\p{Cn}`) and Unicode blocks\n(`\\p{IsBasicLatin}`, `\\p{IsGreek}`), and reject reluctant quantifiers and\nbackreferences. `XPath3_1` patterns are unanchored and add `^`/`$` anchors,\nflags (`s`, `m`, `i`, `x`, `q`), reluctant quantifiers, non-capturing groups\n`(?:...)`, capturing groups `(...)` and backreferences `\\1`..`\\99`.\n`IRegexp` (implicitly anchored) and `IRegexpSearch` (unanchored) implement\nRFC 9485 I-Regexp for RFC 9535 JSONPath `match()` and `search()`.\n`PcreLite` adds unanchored PCRE-style matching with lookarounds, possessive\nquantifiers, atomic groups, scoped inline flags, Unicode word boundaries,\nhex/Unicode escapes, and named capture groups.\n\nBackreference-free, lookaround-free, atomic-free, and possessive-free patterns\nrun on a linear-time Thompson/Pike NFA immune to catastrophic backtracking;\npatterns using those features run on a step-bounded memoized backtracking VM.\n\n",
    "page": "sig/REGEX.md",
    "members": [
     {
      "kind": "datatype",
      "name": "dialect",
-     "spec": "datatype dialect =\n    Xsd1_1\n  | XPath3_1\n  | IRegexp\n  | IRegexpSearch",
+     "spec": "datatype dialect =\n    Xsd1_1\n  | XPath3_1\n  | IRegexp\n  | IRegexpSearch\n  | PcreLite",
      "doc": "The regular expression dialect selecting syntax and anchoring rules.\n\n",
      "page": "sig/REGEX.md#type-dialect"
     },
@@ -15,7 +15,7 @@
      "kind": "type",
      "name": "flags",
      "spec": "type flags = {\n  dotAll : bool,\n  multiLine : bool,\n  caseInsensitive : bool,\n  ignoreWhitespace : bool,\n  literal : bool\n}",
-     "doc": "XPath 3.1 section 7.6.1.1 matching flags (`s`, `m`, `i`, `x`, `q`).\n\n",
+     "doc": "Matching flags (`s`, `m`, `i`, `x`, `q`).\n\n",
      "page": "sig/REGEX.md#type-flags"
     },
     {
@@ -29,7 +29,7 @@
      "kind": "exception",
      "name": "RegexError",
      "spec": "exception RegexError of {\n  code : string,\n  offset : int,\n  message : string\n}",
-     "doc": "Raised on invalid flags, syntax errors, zero-length guards, invalid\nreplacements, or step-budget exhaustion.\n\n`code` carries W3C or RFC error codes (`FORX0001`, `FORX0002`, `FORX0003`,\n`FORX0004`, `XSD-REGEX`, or `IREGEXP`) and `offset` is the 0-based UTF-8\nbyte offset.\n\n",
+     "doc": "Raised on invalid flags, syntax errors, zero-length guards, invalid\nreplacements, invalid offsets, or step-budget exhaustion.\n\n`code` carries W3C, RFC, or PCRE error codes (`FORX0001`, `FORX0002`,\n`FORX0003`, `FORX0004`, `XSD-REGEX`, `IREGEXP`, `PCRE-REGEX`,\n`PCRE-STEPS`, or `PCRE-OFFSET`) and `offset` is the 0-based UTF-8 byte\noffset.\n\n",
      "page": "sig/REGEX.md#exn-regexerror"
     },
     {
@@ -57,8 +57,15 @@
      "kind": "val",
      "name": "compile",
      "spec": "val compile : {dialect : dialect, flags : flags, maxSteps : int option} -> string -> regex",
-     "doc": "`compile {dialect, flags, maxSteps} pattern` compiles `pattern` under\n`dialect` and `flags`.\n\n`maxSteps` bounds backtracking steps for patterns with backreferences\n(default `SOME 1000000` when `NONE` is given); backreference-free patterns\nexecute in linear time on the NFA fast path.\n\n**Raises** `RegexError` with `FORX0001` for unsupported flags or non-positive\n`maxSteps`, `XSD-REGEX` for invalid `Xsd1_1` syntax, `IREGEXP` for invalid\n`IRegexp` or `IRegexpSearch` syntax, or `FORX0002` for invalid `XPath3_1`\nsyntax.\n\n**Example** `isMatch (compile {dialect = Xsd1_1, flags = defaultFlags, maxSteps = NONE} \"[a-z-[aeiou]]+\", \"bcdfg\")`\n\n",
+     "doc": "`compile {dialect, flags, maxSteps} pattern` compiles `pattern` under\n`dialect` and `flags`.\n\n`maxSteps` bounds backtracking steps for patterns that use the backtracking\nVM (default `SOME 1000000` when `NONE` is given); linear-NFA patterns\nexecute in linear time without a step limit.\n\n**Raises** `RegexError` with `FORX0001` for unsupported flags or non-positive\n`maxSteps`, `XSD-REGEX` for invalid `Xsd1_1` syntax, `IREGEXP` for invalid\n`IRegexp` or `IRegexpSearch` syntax, `FORX0002` for invalid `XPath3_1`\nsyntax, or `PCRE-REGEX` for invalid `PcreLite` syntax.\n\n**Example** `isMatch (compile {dialect = Xsd1_1, flags = defaultFlags, maxSteps = NONE} \"[a-z-[aeiou]]+\", \"bcdfg\")`\n\n",
      "page": "sig/REGEX.md#val-compile"
+    },
+    {
+     "kind": "val",
+     "name": "groupNames",
+     "spec": "val groupNames : regex -> (string * int) list",
+     "doc": "`groupNames re` returns the named capturing groups of `re` as `(name, index)` pairs sorted by 1-based group index.\n\n**Example** `groupNames (compile {dialect = PcreLite, flags = defaultFlags, maxSteps = NONE} \"(?<word>\\\\w+)-(?P<num>\\\\d+)\") = [(\"word\", 1), (\"num\", 2)]`\n\n",
+     "page": "sig/REGEX.md#val-groupnames"
     },
     {
      "kind": "val",
@@ -71,35 +78,42 @@
      "kind": "val",
      "name": "isMatch",
      "spec": "val isMatch : regex * string -> bool",
-     "doc": "`isMatch (re, input)` reports whether `re` matches `input`.\n\nIn `Xsd1_1` and `IRegexp` the entire `input` must match; in `XPath3_1` and\n`IRegexpSearch` any substring of `input` suffices unless anchored with `^`\nor `$` (in `XPath3_1`).\n\n**Raises** `RegexError` if a backreference pattern exceeds its step limit.\n\n**Example** `isMatch (compile {dialect = XPath3_1, flags = defaultFlags, maxSteps = NONE} \"([a-z]+)-\\\\1\", \"foo-foo\")`\n\n",
+     "doc": "`isMatch (re, input)` reports whether `re` matches `input`.\n\nIn `Xsd1_1` and `IRegexp` the entire `input` must match; in `XPath3_1`,\n`IRegexpSearch`, and `PcreLite` any substring of `input` suffices unless\nanchored.\n\n**Raises** `RegexError` with `FORX0002` or `PCRE-STEPS` if the backtracking VM\nexceeds its step limit.\n\n**Example** `isMatch (compile {dialect = XPath3_1, flags = defaultFlags, maxSteps = NONE} \"([a-z]+)-\\\\1\", \"foo-foo\")`\n\n",
      "page": "sig/REGEX.md#val-ismatch"
     },
     {
      "kind": "val",
      "name": "findFirst",
      "spec": "val findFirst : regex * string -> match_result option",
-     "doc": "`findFirst (re, input)` returns the leftmost match of `re` in `input`, or\n`NONE` when `re` does not match.\n\n**Raises** `RegexError` if a backreference pattern exceeds its step limit.\n\n**Example** `case findFirst (compile {dialect = XPath3_1, flags = defaultFlags, maxSteps = NONE} \"(\\\\d+)\", \"id=42!\") of SOME m => #whole m = {start = 3, length = 2} | NONE => false`\n\n",
+     "doc": "`findFirst (re, input)` returns the leftmost match of `re` in `input`, or\n`NONE` when `re` does not match.\n\n**Raises** `RegexError` with `FORX0002` or `PCRE-STEPS` if the backtracking VM\nexceeds its step limit.\n\n**Example** `case findFirst (compile {dialect = XPath3_1, flags = defaultFlags, maxSteps = NONE} \"(\\\\d+)\", \"id=42!\") of SOME m => #whole m = {start = 3, length = 2} | NONE => false`\n\n",
      "page": "sig/REGEX.md#val-findfirst"
+    },
+    {
+     "kind": "val",
+     "name": "findFrom",
+     "spec": "val findFrom : regex * string * int -> match_result option",
+     "doc": "`findFrom (re, input, startByte)` returns the leftmost match of `re` in `input` at or after `startByte`, preserving lookbehind context before `startByte`.\n\n**Raises** `Subscript` if `startByte < 0` or `startByte > size input`.\n\n**Raises** `RegexError` with `PCRE-OFFSET` if `startByte` is not on a UTF-8\ncode-point boundary, or with `FORX0002` or `PCRE-STEPS` if the step limit\nis exceeded.\n\n**Example** `case findFrom (compile {dialect = PcreLite, flags = defaultFlags, maxSteps = NONE} \"(?<=a)b+\", \"xabb\", 2) of SOME m => #whole m = {start = 2, length = 2} | NONE => false`\n\n",
+     "page": "sig/REGEX.md#val-findfrom"
     },
     {
      "kind": "val",
      "name": "findAll",
      "spec": "val findAll : regex * string -> match_result list",
-     "doc": "`findAll (re, input)` returns all non-overlapping leftmost matches of `re`\nin `input` in left-to-right order.\n\n**Raises** `RegexError` if a backreference pattern exceeds its step limit.\n\n**Example** `List.length (findAll (compile {dialect = XPath3_1, flags = defaultFlags, maxSteps = NONE} \"\\\\d+\", \"a1b22c333\")) = 3`\n\n",
+     "doc": "`findAll (re, input)` returns all non-overlapping leftmost matches of `re`\nin `input` in left-to-right order.\n\n**Raises** `RegexError` with `FORX0002` or `PCRE-STEPS` if the backtracking VM\nexceeds its step limit.\n\n**Example** `List.length (findAll (compile {dialect = XPath3_1, flags = defaultFlags, maxSteps = NONE} \"\\\\d+\", \"a1b22c333\")) = 3`\n\n",
      "page": "sig/REGEX.md#val-findall"
     },
     {
      "kind": "val",
      "name": "replace",
      "spec": "val replace : regex * string * string -> string",
-     "doc": "`replace (re, input, replacement)` replaces every non-overlapping match of\n`re` in `input` per XPath F&amp;O 3.1 `fn:replace`.\n\nIn normal mode `$0` substitutes the whole match, `$1`..`$99` substitute\ncapturing groups, and `\\\\` / `\\$` escape literal backslashes and dollars.\nWhen compiled with `literal = true` (`q`), `replacement` is inserted\nverbatim.\n\n**Raises** `RegexError` with `FORX0003` if `matchesZeroLength re` is `true`,\n`FORX0004` on invalid `$` or `\\` escapes in `replacement`, or `FORX0002` if\na backreference pattern exceeds its step limit.\n\n**Example** `replace (compile {dialect = XPath3_1, flags = defaultFlags, maxSteps = NONE} \"(\\\\w+)=(\\\\d+)\", \"a=1 b=2\", \"$2:$1\") = \"1:a 2:b\"`\n\n",
+     "doc": "`replace (re, input, replacement)` replaces every non-overlapping match of\n`re` in `input` per XPath F&amp;O 3.1 `fn:replace`.\n\nIn normal mode `$0` substitutes the whole match, `$1`..`$99` substitute\ncapturing groups, and `\\\\` / `\\$` escape literal backslashes and dollars.\nWhen compiled with `literal = true` (`q`), `replacement` is inserted\nverbatim.\n\n**Raises** `RegexError` with `FORX0003` if `matchesZeroLength re` is `true`,\n`FORX0004` on invalid `$` or `\\` escapes in `replacement`, or `FORX0002` /\n`PCRE-STEPS` if the backtracking VM exceeds its step limit.\n\n**Example** `replace (compile {dialect = XPath3_1, flags = defaultFlags, maxSteps = NONE} \"(\\\\w+)=(\\\\d+)\", \"a=1 b=2\", \"$2:$1\") = \"1:a 2:b\"`\n\n",
      "page": "sig/REGEX.md#val-replace"
     },
     {
      "kind": "val",
      "name": "tokenize",
      "spec": "val tokenize : regex * string -> string list",
-     "doc": "`tokenize (re, input)` splits `input` at non-overlapping matches of `re`\nper XPath F&amp;O 3.1 `fn:tokenize`.\n\nReturns `[]` when `input` is `\"\"`.\n\n**Raises** `RegexError` with `FORX0003` if `matchesZeroLength re` is `true`,\nor `FORX0002` if a backreference pattern exceeds its step limit.\n\n**Example** `tokenize (compile {dialect = XPath3_1, flags = defaultFlags, maxSteps = NONE} \",\\\\s*\", \"a, b,c\") = [\"a\", \"b\", \"c\"]`\n\n",
+     "doc": "`tokenize (re, input)` splits `input` at non-overlapping matches of `re`\nper XPath F&amp;O 3.1 `fn:tokenize`.\n\nReturns `[]` when `input` is `\"\"`.\n\n**Raises** `RegexError` with `FORX0003` if `matchesZeroLength re` is `true`,\nor `FORX0002` / `PCRE-STEPS` if the backtracking VM exceeds its step limit.\n\n**Example** `tokenize (compile {dialect = XPath3_1, flags = defaultFlags, maxSteps = NONE} \",\\\\s*\", \"a, b,c\") = [\"a\", \"b\", \"c\"]`\n\n",
      "page": "sig/REGEX.md#val-tokenize"
     },
     {
@@ -113,7 +127,7 @@
      "kind": "val",
      "name": "analyze",
      "spec": "val analyze : regex * string -> analyze_part list",
-     "doc": "`analyze (re, input)` partitions `input` into alternating `NonMatch` and\n`Match` parts per XPath F&amp;O 3.1 `fn:analyze-string`.\n\nReturns `[]` when `input` is `\"\"`.\n\n**Raises** `RegexError` with `FORX0003` if `matchesZeroLength re` is `true`,\nor `FORX0002` if a backreference pattern exceeds its step limit.\n\n**Example** `analyze (compile {dialect = XPath3_1, flags = defaultFlags, maxSteps = NONE} \"(\\\\d+)\", \"x12y\") = [NonMatch \"x\", Match {text = \"12\", groups = [(1, \"12\")]}, NonMatch \"y\"]`\n\n",
+     "doc": "`analyze (re, input)` partitions `input` into alternating `NonMatch` and\n`Match` parts per XPath F&amp;O 3.1 `fn:analyze-string`.\n\nReturns `[]` when `input` is `\"\"`.\n\n**Raises** `RegexError` with `FORX0003` if `matchesZeroLength re` is `true`,\nor `FORX0002` / `PCRE-STEPS` if the backtracking VM exceeds its step limit.\n\n**Example** `analyze (compile {dialect = XPath3_1, flags = defaultFlags, maxSteps = NONE} \"(\\\\d+)\", \"x12y\") = [NonMatch \"x\", Match {text = \"12\", groups = [(1, \"12\")]}, NonMatch \"y\"]`\n\n",
      "page": "sig/REGEX.md#val-analyze"
     }
    ]

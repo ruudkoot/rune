@@ -1,6 +1,6 @@
 (* High-performance pure-SML graph representations and network algorithms
    (docs/plans/lib/graphviz.md, M2-M7). *)
-requires collections random math simplex fd end
+requires collections random math/float simplex fd end
 exports (signature GRAPH_ERROR, structure GraphError,
          signature GRAPH_LIMITS, structure GraphLimits,
          signature GRAPH_CSR, structure GraphCsr,

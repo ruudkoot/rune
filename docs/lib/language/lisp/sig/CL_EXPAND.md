@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 54 of 54 entries documented |
+| Documentation | 57 of 57 entries documented |
 | Tests | not listed |
 | Source | [lib/language/lisp/expand/cl\_expand\_sig.sml](../../../../../lib/language/lisp/expand/cl_expand_sig.sml) |
 
@@ -122,6 +122,9 @@ sig
   val <a href="#val-setexternalopaquestrhook">setExternalOpaqueStrHook</a> : (ClSym.sym -&gt; string option) -&gt; unit
   val <a href="#val-setexternalopaquevalhook">setExternalOpaqueValHook</a> : (ClSym.sym -&gt; ClInterp.value option) -&gt; unit
   val <a href="#val-setglobalinlinekey">setGlobalInlineKey</a> : env * string * inline_status -&gt; unit
+  val <a href="#val-setinlinestatus">setInlineStatus</a> : env * ClCore.fun_name * bool -&gt; unit
+  val <a href="#val-installlazymacro">installLazyMacro</a> : env * ClSym.sym * (unit -&gt; ClInterp.value) -&gt; unit
+  val <a href="#val-setbeforevmhook">setBeforeVmHook</a> : env * (unit -&gt; unit) -&gt; unit
   val <a href="#val-setexternalevalhooks">setExternalEvalHooks</a> : {
     <a href="#fld-setexternalevalhooks.evalexp">evalExp</a> : ClCore.cl_exp -&gt; ClInterp.outcome,
     <a href="#fld-setexternalevalhooks.apply">apply</a> : ClInterp.value * ClInterp.value list -&gt; ClInterp.outcome,
@@ -673,6 +676,37 @@ val setGlobalInlineKey : env * string * inline_status -> unit
 
 `setGlobalInlineKey (e, fnKey, status)` updates the global `inline`/`notinline`
 declaration table of `e` for canonical function key `fnKey`.
+
+### <a name="val-setinlinestatus"></a>`setInlineStatus`
+
+```sml
+val setInlineStatus : env * ClCore.fun_name * bool -> unit
+```
+
+`setInlineStatus (e, fnName, isInline)` sets the global inline status of
+`fnName` in `e` to [`InlineYes`](#con-inlineyes) when `isInline` is `true`, or [`InlineNo`](#con-inlineno)
+when `isInline` is `false`.
+
+### <a name="val-installlazymacro"></a>`installLazyMacro`
+
+```sml
+val installLazyMacro : env * ClSym.sym * (unit -> ClInterp.value) -> unit
+```
+
+`installLazyMacro (e, sym, thunk)` registers a lazy macro expander `thunk`
+for `sym` in `e`.
+
+Marks `sym` as a macro; `thunk ()` is forced at most once on first lookup
+and its resulting [`ClInterp.value`](../sig/CL_INTERP.md#type-value) is cached.
+
+### <a name="val-setbeforevmhook"></a>`setBeforeVmHook`
+
+```sml
+val setBeforeVmHook : env * (unit -> unit) -> unit
+```
+
+`setBeforeVmHook (e, hook)` installs `hook` on `e` to run before entering
+the compile-time [`ClInterp`](../str/ClInterp.md) VM for arbitrary user evaluation.
 
 ### <a name="val-setexternalevalhooks"></a>`setExternalEvalHooks`
 

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 89 of 89 entries documented |
+| Documentation | 95 of 95 entries documented |
 | Tests | not listed |
 | Source | [lib/language/prolog/wam/pl\_term\_sig.sml](../../../../../lib/language/prolog/wam/pl_term_sig.sml) |
 
@@ -34,6 +34,7 @@ attribute list for SWI/hProlog attributed variables.
 ## Contents
 
 [Runtime term representation](#runtime-term-representation) &middot;
+[Immediate fixnum integer helpers](#immediate-fixnum-integer-helpers) &middot;
 [Well-known atom and blob identifiers](#well-known-atom-and-blob-identifiers) &middot;
 [Interned atom and functor tables](#interned-atom-and-functor-tables) &middot;
 [Trail, variable state, and attributed wakeups](#trail-variable-state-and-attributed-wakeups) &middot;
@@ -54,6 +55,7 @@ sig
       <a href="#con-atom">Atom</a> of int
     | <a href="#con-blob">Blob</a> of int * int
     | <a href="#con-dict">Dict</a> of term * (int * term) vector ref
+    | <a href="#con-fix">Fix</a> of int
     | <a href="#con-float">Float</a> of real
     | <a href="#con-int">Int</a> of IntInf.int
     | <a href="#con-list">List</a> of term * term
@@ -64,6 +66,12 @@ sig
     | <a href="#con-str3">Str3</a> of int * term * term * term
     | <a href="#con-string">String</a> of string
     | <a href="#con-var">Var</a> of binding ref
+  val <a href="#val-fixmin">fixMin</a> : IntInf.int
+  val <a href="#val-fixmax">fixMax</a> : IntInf.int
+  val <a href="#val-fitsfixnum">fitsFixnum</a> : IntInf.int -&gt; bool
+  val <a href="#val-fromint">fromInt</a> : int -&gt; term
+  val <a href="#val-fromintinf">fromIntInf</a> : IntInf.int -&gt; term
+  val <a href="#val-tointinf">toIntInf</a> : term -&gt; IntInf.int option
   val <a href="#val-atomnil">atomNil</a> : int
   val <a href="#val-atomcons">atomCons</a> : int
   val <a href="#val-atomcomma">atomComma</a> : int
@@ -198,6 +206,7 @@ datatype term =
     Atom of int
   | Blob of int * int
   | Dict of term * (int * term) vector ref
+  | Fix of int
   | Float of real
   | Int of IntInf.int
   | List of term * term
@@ -218,6 +227,7 @@ cross-unit ABI compatibility.
 | <a name="con-atom"></a>`Atom` | `int` | interned atom identifier |
 | <a name="con-blob"></a>`Blob` | `int * int` | opaque handle: kind tag and handle id |
 | <a name="con-dict"></a>`Dict` | `term * (int * term) vector ref` | SWI-7 dict: tag term and mutable sorted key-value pairs |
+| <a name="con-fix"></a>`Fix` | `int` | immediate 63-bit signed fixnum integer |
 | <a name="con-float"></a>`Float` | `real` | IEEE-754 binary64 floating-point number |
 | <a name="con-int"></a>`Int` | `IntInf.int` | arbitrary-precision integer |
 | <a name="con-list"></a>`List` | `term * term` | specialized cons cell `[H\|T]` |
@@ -228,6 +238,56 @@ cross-unit ABI compatibility.
 | <a name="con-str3"></a>`Str3` | `int * term * term * term` | flat 3-argument compound term `f(A1, A2, A3)` |
 | <a name="con-string"></a>`String` | `string` | SWI-7 atomic string |
 | <a name="con-var"></a>`Var` | `binding ref` | mutable logic variable cell |
+
+## Immediate fixnum integer helpers
+
+### <a name="val-fixmin"></a>`fixMin`
+
+```sml
+val fixMin : IntInf.int
+```
+
+Minimum integer representable as an immediate [`Fix`](#con-fix) term.
+
+### <a name="val-fixmax"></a>`fixMax`
+
+```sml
+val fixMax : IntInf.int
+```
+
+Maximum integer representable as an immediate [`Fix`](#con-fix) term.
+
+### <a name="val-fitsfixnum"></a>`fitsFixnum`
+
+```sml
+val fitsFixnum : IntInf.int -> bool
+```
+
+`fitsFixnum z` returns `true` iff `z` lies in `[fixMin, fixMax]`.
+
+### <a name="val-fromint"></a>`fromInt`
+
+```sml
+val fromInt : int -> term
+```
+
+`fromInt n` constructs a canonical `Fix n` integer term.
+
+### <a name="val-fromintinf"></a>`fromIntInf`
+
+```sml
+val fromIntInf : IntInf.int -> term
+```
+
+`fromIntInf z` constructs `Fix (IntInf.toInt z)` when `fitsFixnum z`, or `Int z` otherwise.
+
+### <a name="val-tointinf"></a>`toIntInf`
+
+```sml
+val toIntInf : term -> IntInf.int option
+```
+
+`toIntInf t` returns `SOME z` when `deref t` is [`Fix`](#con-fix) or [`Int`](#con-int), or `NONE` otherwise.
 
 ## Well-known atom and blob identifiers
 

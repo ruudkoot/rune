@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Unit tests for GraphOrtho planar straight-line drawings (Schnyder, FPP, Tutte),
    upward planar st-DAGs, and Tamassia-Tollis visibility representations. *)
 structure GraphPlanarStraightTests =

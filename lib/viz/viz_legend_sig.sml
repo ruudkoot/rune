@@ -58,6 +58,16 @@ sig
     strokeColor : Color.t
   }
 
+  (* Specification for a discrete-bin choropleth swatch legend. *)
+  type binned_legend_spec = {
+    breaks : real vector,         (* Sorted ascending bin edges of length `k + 1`. *)
+    colors : Color.t vector,      (* Fill colors of length `k` corresponding to each bin. *)
+    title : string option,        (* Optional legend card heading. *)
+    noDataColor : Color.t option, (* Optional swatch color for missing / NoData values. *)
+    noDataLabel : string option, (* Optional label for the NoData swatch (defaults to `"No Data"`). *)
+    precision : int option        (* Optional fixed decimal digits for formatted bin bounds. *)
+  }
+
   (* ---- Discrete legends, colorbars, and size legends ---- *)
 
   (* `markerNode (shape, pt, radiusPt, fillCol, strokeCol, strokeW)` builds a `Draw.node` for `shape` centered at `pt`. *)
@@ -171,5 +181,58 @@ sig
     origin : Geom2d.point,
     fontSizePt : real,
     spec : size_legend_spec
+  } -> {node : Draw.node, widthPt : real, heightPt : real}
+
+  (* `buildBinnedLegend cfg` renders a classified interval-range swatch card at `#origin cfg`, returning its node and bounds.
+
+     Formats interior bins as `[lo, hi)` and the top bin as `[lo, hi]`, with an optional NoData swatch when `#noDataColor` is set.
+
+     Figure: Classified choropleth swatch cards produced by `buildBinnedLegend` with half-open `[lo, hi)` bounds and NoData swatches.
+
+         let
+           val book = FontBook.default ()
+           val th = VizTheme.publication
+           val vir = Vector.tabulate (4, fn i =>
+             ColorPalette.ramp ColorPalette.InterpOklab ColorPalette.viridis (Real.fromInt i / 3.0))
+           val pls = Vector.tabulate (5, fn i =>
+             ColorPalette.ramp ColorPalette.InterpOklab ColorPalette.plasma (Real.fromInt i / 4.0))
+           val l1 = buildBinnedLegend {
+             book = book, theme = th, origin = Geom2d.pt (16.0, 14.0), fontSizePt = 8.0,
+             spec = {
+               breaks = Vector.fromList [0.0, 12.5, 25.0, 50.0, 100.0],
+               colors = vir,
+               title = SOME "GDP / capita ($k)",
+               noDataColor = SOME (Color.fromRgb8 (205, 210, 215)),
+               noDataLabel = NONE,
+               precision = SOME 1
+             }
+           }
+           val l2 = buildBinnedLegend {
+             book = book, theme = th, origin = Geom2d.pt (190.0, 14.0), fontSizePt = 8.0,
+             spec = {
+               breaks = Vector.fromList [0.0, 200.0, 500.0, 1000.0, 2000.0, 3500.0],
+               colors = pls,
+               title = SOME "Elevation (m)",
+               noDataColor = SOME (Color.fromRgb8 (180, 185, 190)),
+               noDataLabel = SOME "Water / Unmapped",
+               precision = SOME 0
+             }
+           }
+         in
+           {
+             widthPt = 368.0,
+             heightPt = 152.0,
+             background = SOME (#background th),
+             root = Draw.Group [#node l1, #node l2]
+           }
+         end
+
+     Example: `let val res = buildBinnedLegend {book = FontBook.default (), theme = VizTheme.publication, origin = Geom2d.pt (0.0, 0.0), fontSizePt = 8.0, spec = {breaks = Vector.fromList [0.0, 5.0, 10.0], colors = Vector.fromList [Color.fromRgb8 (0, 0, 255), Color.fromRgb8 (255, 0, 0)], title = SOME "Class", noDataColor = SOME (Color.fromRgb8 (128, 128, 128)), noDataLabel = SOME "Missing", precision = SOME 1}} in #widthPt res > 30.0 andalso #heightPt res > 30.0 end` *)
+  val buildBinnedLegend : {
+    book : FontBook.t,
+    theme : VizTheme.t,
+    origin : Geom2d.point,
+    fontSizePt : real,
+    spec : binned_legend_spec
   } -> {node : Draw.node, widthPt : real, heightPt : real}
 end

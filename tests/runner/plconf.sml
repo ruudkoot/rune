@@ -306,13 +306,15 @@ struct
       let
         val share = S.fromRoot "share/rprolog"
         val support = S.fromRoot "bin/rprolog.support.layer"
+        val stdlib = S.fromRoot "bin/rprolog.stdlib.layer"
         val snapshot = S.fromRoot "bin/rprolog.layer"
         val base = [S.fromRoot "bin/runevm", "--heap-limit", heapLimit, #rprolog cfg]
         val shareArgs = if S.isDir share then ["--share", share] else []
         val supportArgs = if S.isDir support then ["--support", support] else []
+        val stdArgs = if S.isDir stdlib then ["--stdlib", stdlib] else []
         val snapArgs = if S.isDir snapshot then ["--snapshot", snapshot] else []
       in
-        base @ shareArgs @ supportArgs @ snapArgs @ ["--no-store"] @ extraArgs
+        base @ shareArgs @ supportArgs @ stdArgs @ snapArgs @ ["--no-store"] @ extraArgs
       end
     else
       [#rprolog cfg, "--no-store"] @ extraArgs

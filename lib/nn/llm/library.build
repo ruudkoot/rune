@@ -1,0 +1,30 @@
+(* Pure Standard ML GGUF v2/v3 codec and bit-exact GGML, K-Quant, IQ, and TQ
+   quantization and fused quantized matrix multiplication kernels. This library
+   is Rune-only (docs/plans/lib/nn.md). *)
+requires binary collections unicode random pretty io json tensor tensor/io nn end
+exports (signature GGUF_QUANT, structure GgufQuant,
+         signature GGUF, structure Gguf,
+         signature NN_TOKENIZER, structure NnTokenizer,
+         signature LLM_CONFIG, structure LlmConfig,
+         signature LLM_KV_CACHE, structure LlmKvCache,
+         signature LLM_SAMPLER, structure LlmSampler,
+         signature LLM_RUNTIME, structure LlmRuntime,
+         signature NN_CHECKPOINT, structure NnCheckpoint)
+annotate "demand" in
+  gguf_quant_sig.sml
+  gguf_quant.sml
+  gguf_sig.sml
+  gguf.sml
+  nn_tokenizer_sig.sml
+  nn_tokenizer.sml
+  llm_config_sig.sml
+  llm_config.sml
+  llm_kv_cache_sig.sml
+  llm_kv_cache.sml
+  llm_sampler_sig.sml
+  llm_sampler.sml
+  llm_runtime_sig.sml
+  llm_runtime.sml
+  nn_checkpoint_sig.sml
+  nn_checkpoint.sml
+end

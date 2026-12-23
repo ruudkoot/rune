@@ -1,4 +1,4 @@
-(* libraries: collections binary unicode digest rational math random bdd json io sexpr test/unit *)
+(* libraries: collections binary unicode digest rational math/float random bdd json io sexpr test/unit *)
 (* Unit and multi-backend verification tests for Milestone M8:
    `ClOpt`, 100% direct-style `ClToMid`, and per-unit `.rbu` compilation
    (docs/plans/language/lisp.md, D19-D22, M8). *)
@@ -189,15 +189,9 @@ struct
     analyzeMV = true
   }
 
-  fun verifyAcrossAllBackends (name : string, prog : C.program, expectedOpt : string option) : unit =
+  fun verifyCompiledBackendsWithExpected (name : string, prog : C.program, expected : string) : unit =
     let
       val () = L.check prog
-      val expected = interpOutcomeToStr (name, prog)
-      val () =
-        case expectedOpt of
-          SOME exp => Expect.eq (fn s => s) (name ^ " ClInterp expected", normalizeLines exp, fn () => expected)
-        | NONE => ()
-
       (* Check MidLint & MidText.roundTrip directly on lowered program *)
       val lowered = M2M.lower (M2M.defaultOptions, prog)
       val savedWhole = !Pass.whole
@@ -249,6 +243,18 @@ struct
     end
     handle Error.Bug msg => raise Fail (name ^ " Error.Bug: " ^ msg)
          | M2M.LowerError msg => raise Fail (name ^ " LowerError: " ^ msg)
+
+  fun verifyAcrossAllBackends (name : string, prog : C.program, expectedOpt : string option) : unit =
+    let
+      val () = L.check prog
+      val expected = interpOutcomeToStr (name, prog)
+      val () =
+        case expectedOpt of
+          SOME exp => Expect.eq (fn s => s) (name ^ " ClInterp expected", normalizeLines exp, fn () => expected)
+        | NONE => ()
+    in
+      verifyCompiledBackendsWithExpected (name, prog, expected)
+    end
 
   (* ---- ClOpt unit tests ---- *)
 
@@ -888,6 +894,399 @@ struct
         Expect.eq (fn s => s) ("multi-unit native code", "152", fn () =>
           needCmd ("multi native", "timeout 60 " ^ shellQuote exe)))
     end
+
+  (* ---- M5 Core Codegen Optimization Unit Tests ---- *)
+
+  fun testM5ArraysAndStructLowering () : unit =
+    let
+      val vArrT = freshId ()
+      val vArrDF = freshId ()
+      val vStr = freshId ()
+      val vBv = freshId ()
+      val vU8 = freshId ()
+      val vArr2D = freshId ()
+      val vStruct = freshId ()
+      val vStructFresh = freshId ()
+      val vDisp = freshId ()
+      val vDisp3 = freshId ()
+      val vFp3 = freshId ()
+      val cVar = freshId ()
+      val blk = freshId ()
+      val ptSym = usrSym "POINT"
+      val markerSym = clSym "%__RLISP-STRUCT-INSTANCE__"
+
+      val prog = mkProg (C.Let ([
+        (vArrT, prim ("make-array", [litFix 4, litSym (kwSym "INITIAL-ELEMENT"), litFix 10])),
+        (vArrDF, prim ("make-array", [litFix 3, litSym (kwSym "ELEMENT-TYPE"), litSym (clSym "DOUBLE-FLOAT"),
+                                      litSym (kwSym "INITIAL-ELEMENT"), C.Lit (C.CDFloat 1.5)])),
+        (vStr, prim ("make-string", [litFix 3, litSym (kwSym "INITIAL-ELEMENT"), litChar #"A"])),
+        (vBv, prim ("make-array", [litFix 10, litSym (kwSym "ELEMENT-TYPE"), litSym (clSym "BIT"),
+                                   litSym (kwSym "INITIAL-ELEMENT"), litFix 0])),
+        (vU8, prim ("make-array", [litFix 3, litSym (kwSym "ELEMENT-TYPE"),
+                                   C.Lit (C.CCons (C.CSym (clSym "UNSIGNED-BYTE"),
+                                                   C.CCons (C.CFix (IntInf.fromInt 8), C.CNil))),
+                                   litSym (kwSym "INITIAL-ELEMENT"), litFix 7])),
+        (vArr2D, prim ("make-array", [prim ("list", [litFix 2, litFix 3]),
+                                      litSym (kwSym "ELEMENT-TYPE"), litSym (clSym "DOUBLE-FLOAT"),
+                                      litSym (kwSym "INITIAL-ELEMENT"), C.Lit (C.CDFloat 0.0)])),
+        (vStruct, prim ("vector", [
+          litSym markerSym,
+          litSym ptSym,
+          prim ("vector", [litFix 11, litFix 22])
+        ])),
+        (vStructFresh, prim ("vector", [
+          prim ("intern", [litStr "%__RLISP-STRUCT-INSTANCE__", litStr "COMMON-LISP"]),
+          prim ("intern", [litStr "POINT", litStr "COMMON-LISP-USER"]),
+          prim ("vector", [litFix 33, litFix 44])
+        ]))
+      ],
+        C.Let ([
+          (vDisp, prim ("make-array", [litFix 2, litSym (kwSym "DISPLACED-TO"), C.LexRef vArrT,
+                                       litSym (kwSym "DISPLACED-INDEX-OFFSET"), litFix 1])),
+          (vDisp3, prim ("make-array", [litFix 3, litSym (kwSym "DISPLACED-TO"), C.LexRef vArrT,
+                                        litSym (kwSym "DISPLACED-INDEX-OFFSET"), litFix 1])),
+          (vFp3, prim ("make-array", [litFix 3, litSym (kwSym "INITIAL-ELEMENT"), litFix 1,
+                                      litSym (kwSym "FILL-POINTER"), litFix 3]))
+        ],
+          C.Progn [
+            prim ("set-svref", [C.LexRef vArrT, litFix 2, litFix 77]),
+            C.App (C.FunRef (C.FunSetf (clSym "AREF")), [litFix 99, C.LexRef vArrT, litFix 1], sp),
+            prim ("set-aref", [C.LexRef vArrDF, litFix 1, C.Lit (C.CDFloat 4.25)]),
+            prim ("set-char", [C.LexRef vStr, litFix 1, litChar #"Z"]),
+            prim ("set-bit", [C.LexRef vBv, litFix 9, litFix 1]),
+            prim ("set-aref", [C.LexRef vU8, litFix 2, litFix 200]),
+            prim ("set-aref", [C.LexRef vArr2D, litFix 1, litFix 2, C.Lit (C.CDFloat 9.5)]),
+            prim ("list", [
+              prim ("svref", [C.LexRef vArrT, litFix 2]),
+              prim ("aref", [C.LexRef vArrT, litFix 1]),
+              prim ("aref", [C.LexRef vDisp, litFix 0]),
+              prim ("aref", [C.LexRef vArrDF, litFix 1]),
+              prim ("schar", [C.LexRef vStr, litFix 1]),
+              prim ("sbit", [C.LexRef vBv, litFix 9]),
+              prim ("aref", [C.LexRef vU8, litFix 2]),
+              prim ("aref", [C.LexRef vArr2D, litFix 1, litFix 2]),
+              prim ("row-major-aref", [C.LexRef vArr2D, litFix 5]),
+              prim ("length", [C.LexRef vArrT]),
+              prim ("length", [C.LexRef vDisp3]),
+              prim ("length", [C.LexRef vFp3]),
+              prim ("length", [prim ("list", [litFix 1, litFix 2, litFix 3])]),
+              prim ("$struct-instance-p", [C.LexRef vStruct]),
+              prim ("$struct-instance-p", [C.LexRef vStructFresh]),
+              C.App (C.FunRef (C.FunSym (clSym "%STRUCT-SUBTYPE-P")), [C.LexRef vStructFresh, litSym ptSym], sp),
+              C.App (C.FunRef (C.FunSym (clSym "%STRUCT-SLOT-REF")), [C.LexRef vStructFresh, litSym ptSym, litFix 1], sp),
+              prim ("$struct-instance-p", [C.LexRef vArrDF]),
+              prim ("$raw-svref", [prim ("$raw-svref", [C.LexRef vStruct, litFix 2]), litFix 1]),
+              C.App (C.FunRef (C.FunSym (clSym "EQL")), [C.Lit (C.CDFloat ~0.0), C.Lit (C.CDFloat 0.0)], sp),
+              C.App (C.FunRef (C.FunSym (clSym "EQ")),
+                     [litSym ptSym, prim ("intern", [litStr "POINT", litStr "COMMON-LISP-USER"])], sp),
+              prim ("/", [prim ("+", [prim ("1+", [C.Lit (C.CDFloat 2.5)]), litFix 1]), C.Lit (C.CDFloat 2.0)]),
+              C.Block {id = blk, name = usrSym "B", escapes = true, span = sp,
+                       body = prim ("$handler-bind", [
+                         prim ("list", [prim ("cons", [litSym (clSym "ERROR"),
+                           C.Lam (mkLam (NONE, [cVar], C.ReturnFrom {id = blk, value = litSym (usrSym "ERR"), span = sp}))])]),
+                         C.Lam (mkLam (NONE, [], prim ("aref", [C.LexRef vStruct, litFix 0])))
+                       ])}
+            ])
+          ])))
+      val vArrSimple = freshId ()
+      val vVecSimple = freshId ()
+      val vStructSimple = freshId ()
+      val interpProg = mkProg (C.Let ([
+        (vArrSimple, prim ("make-array", [litFix 4, litSym (kwSym "INITIAL-ELEMENT"), litFix 10])),
+        (vVecSimple, prim ("vector", [litFix 11, litFix 22])),
+        (vStructSimple, prim ("vector", [
+          litSym markerSym,
+          litSym ptSym,
+          prim ("vector", [litFix 11, litFix 22])
+        ]))
+      ],
+        C.Progn [
+          prim ("set-svref", [C.LexRef vArrSimple, litFix 2, litFix 77]),
+          prim ("list", [
+            prim ("svref", [C.LexRef vArrSimple, litFix 2]),
+            prim ("length", [C.LexRef vArrSimple]),
+            prim ("$struct-instance-p", [C.LexRef vStructSimple]),
+            prim ("svref", [C.LexRef vVecSimple, litFix 1])
+          ])
+        ]))
+    in
+      verifyCompiledBackendsWithExpected ("m5_arrays_struct", prog,
+        "(77 99 99 4.25d0 #\\Z 1 200 9.5d0 9.5d0 4 3 3 3 T T T 44 NIL 22 NIL T 2.25d0 ERR)");
+      let
+        val () = L.check interpProg
+        val interpGot = interpOutcomeToStr ("m5_arrays_struct_interp", interpProg)
+        val () = Expect.eq (fn s => s) ("m5_arrays_struct_interp ClInterp", "(77 4 T 22)", fn () => interpGot)
+      in
+        ()
+      end
+    end
+
+  fun testM5FunUnwrapAndClOpt () : unit =
+    let
+      val add4Sym = usrSym "M5-ADD4"
+      val add2Sym = usrSym "M5-ADD2"
+      val helperSym = usrSym "M5-TINY-ACC"
+      val redefSym = usrSym "M5-REDEF"
+      val callRedefSym = usrSym "M5-CALL-REDEF"
+      val (a, b, c, d) = (freshId (), freshId (), freshId (), freshId ())
+      val (x, y) = (freshId (), freshId ())
+      val fEsc = freshId ()
+      val fLoc3 = freshId ()
+      val (p1, p2, p3) = (freshId (), freshId (), freshId ())
+      val (e1, e2) = (freshId (), freshId ())
+      val (ha, hb, hx, hy, hv, hfLoc) = (freshId (), freshId (), freshId (), freshId (), freshId (), freshId ())
+      val (sx, sy, dx) = (freshId (), freshId (), freshId ())
+      val (rx, cx, rNew, rSetf) = (freshId (), freshId (), freshId (), freshId ())
+      val (beforeR, afterDefR, afterSetfR) = (freshId (), freshId (), freshId ())
+      val negZ = C.Lit (C.CDFloat ~0.0)
+      val posZ = C.Lit (C.CDFloat 0.0)
+      val dynRedefSym = prim ("intern", [litStr "M5-REDEF", litStr "COMMON-LISP-USER"])
+      val prog = mkProg (C.Progn [
+        defunExp (add2Sym, [x, y], prim ("+", [C.LexRef x, C.LexRef y])),
+        defunExp (add4Sym, [a, b, c, d],
+          appFun (add2Sym, [
+            prim ("+", [C.LexRef a, C.LexRef b]),
+            prim ("+", [C.LexRef c, C.LexRef d])
+          ])),
+        defunExp (helperSym, [ha, hb], prim ("+", [C.LexRef ha, prim ("*", [C.LexRef hb, litFix 2])])),
+        defunExp (redefSym, [rx], prim ("+", [C.LexRef rx, litFix 1])),
+        defunExp (callRedefSym, [cx], appFun (redefSym, [C.LexRef cx])),
+        C.Let ([
+          (fEsc, C.Lam (mkLam (NONE, [e1, e2], prim ("*", [C.LexRef e1, C.LexRef e2])))),
+          (fLoc3, C.Lam (mkLam (NONE, [p1, p2, p3],
+            prim ("+", [C.LexRef p1, prim ("*", [C.LexRef p2, C.LexRef p3])])))),
+          (hfLoc, C.Lam (mkLam (NONE, [hx, hy], prim ("+", [C.LexRef hx, C.LexRef hy])))),
+          (hv, prim ("cons", [litFix 15, litNil])),
+          (sx, C.Lit (C.CSFloat 1.0)),
+          (sy, C.Lit (C.CSFloat 1E~8)),
+          (dx, C.Lit (C.CDFloat 2.5)),
+          (beforeR, appFun (callRedefSym, [litFix 10])),
+          (afterDefR, C.Progn [
+            prim ("$defun", [dynRedefSym, C.Lam (mkLam (NONE, [rNew], prim ("*", [C.LexRef rNew, litFix 10])))]),
+            appFun (callRedefSym, [litFix 10])
+          ]),
+          (afterSetfR, C.Progn [
+            prim ("$set-fdefinition", [dynRedefSym, C.Lam (mkLam (NONE, [rSetf], prim ("+", [C.LexRef rSetf, litFix 500])))]),
+            appFun (callRedefSym, [litFix 10])
+          ])
+        ],
+          prim ("list", [
+            appFun (add4Sym, [litFix 1, litFix 2, litFix 3, litFix 4]),
+            C.App (C.LexRef fLoc3, [litFix 10, litFix 3, litFix 4], sp),
+            prim ("funcall", [C.LexRef fEsc, litFix 6, litFix 7]),
+            prim ("funcall", [C.FunRef (C.FunSym add4Sym), litFix 2, litFix 3, litFix 4, litFix 5]),
+            appFun (helperSym, [litFix 3, litFix 4]),
+            C.App (C.LexRef hfLoc, [litFix 20, litFix 5], sp),
+            C.If (prim ("consp", [C.LexRef hv]),
+              C.If (prim ("atom", [C.LexRef hv]), litFix 999, prim ("car", [C.LexRef hv])),
+              litFix 888),
+            prim ("/=", [litFix 3, litFix 4]),
+            prim ("=", [prim ("+", [C.Lit (C.CDFloat 1.25), C.Lit (C.CDFloat 2.75)]), C.Lit (C.CDFloat 4.0)]),
+            prim ("=", [prim ("+", [C.LexRef sx, C.LexRef sy]), C.Lit (C.CSFloat 1.0)]),
+            prim ("=", [prim ("/", [prim ("+", [prim ("1+", [C.LexRef dx]), litFix 1]), C.Lit (C.CDFloat 2.0)]),
+                        C.Lit (C.CDFloat 2.25)]),
+            prim ("eql", [negZ, posZ]),
+            prim ("eql", [litFix 42, prim ("+", [litFix 40, litFix 2])]),
+            prim ("eq", [litSym (usrSym "M5-SYM"), litSym (usrSym "M5-SYM")]),
+            C.If (prim ("not", [prim ("consp", [C.LexRef hv])]), litFix 1,
+              C.If (prim ("<", [C.LexRef dx, C.Lit (C.CDFloat 3.0)]),
+                C.If (prim ("oddp", [prim ("car", [C.LexRef hv])]),
+                  C.If (prim ("zerop", [posZ]), litFix 77, litFix 0),
+                  litFix 0),
+                litFix 0)),
+            C.LexRef beforeR,
+            C.LexRef afterDefR,
+            C.LexRef afterSetfR
+          ]))
+      ])
+      val optRes = O.optimize (O.defaultOptions, prog)
+      fun hasAppToVar (target, e) =
+        case e of
+          C.App (C.LexRef u, _, _) => u = target
+        | C.Progn es => List.exists (fn z => hasAppToVar (target, z)) es
+        | C.Let (bs, bd) => List.exists (fn (_, r) => hasAppToVar (target, r)) bs orelse hasAppToVar (target, bd)
+        | C.PrimOp (_, args, _) => List.exists (fn z => hasAppToVar (target, z)) args
+        | C.If (c, t, f) => hasAppToVar (target, c) orelse hasAppToVar (target, t) orelse hasAppToVar (target, f)
+        | _ => false
+      val () = check ("ClOpt inlined local tiny hfLoc", not (hasAppToVar (hfLoc, #init (#program optRes))))
+    in
+      verifyAcrossAllBackends ("m5_fun_unwrap_clopt", prog, SOME "(10 22 42 14 11 25 15 T T T T NIL T T 77 11 100 510)")
+    end
+
+  fun testM5JoinRecUnboxedAndOverflow () : unit =
+    let
+      val (i, sum, rAcc, ovfAcc, ovfI) = (freshId (), freshId (), freshId (), freshId (), freshId ())
+      val (tb1, t1Start, t1End) = (freshId (), freshId (), freshId ())
+      val (tb2, t2Start, t2End) = (freshId (), freshId (), freshId ())
+      val (tb3, t3Loop, blk3) = (freshId (), freshId (), freshId ())
+      val (xBr, tb4, t4Loop) = (freshId (), freshId (), freshId ())
+      val fixMaxVal = MidBuilder.fixMax ()
+      val startOvf = IntInf.- (fixMaxVal, IntInf.fromInt 2)
+      val expectedOvf = IntInf.+ (startOvf, IntInf.fromInt 5)
+
+      (* Loop 1: unboxed integer dotimes-style accumulation sum(0..99) = 4950 *)
+      val intLoop =
+        C.Let ([(i, litFix 0), (sum, litFix 0)],
+          C.Progn [
+            C.Tagbody {
+              id = tb1, escapes = false, span = sp,
+              entry = C.Go {tagbodyId = tb1, segId = t1End, span = sp},
+              segments = [
+                (t1Start, C.TagSym (usrSym "S1"),
+                 C.Progn [
+                   C.LexSet (sum, prim ("+", [C.LexRef sum, C.LexRef i])),
+                   C.LexSet (i, prim ("1+", [C.LexRef i]))
+                 ]),
+                (t1End, C.TagSym (usrSym "E1"),
+                 C.If (prim ("<", [C.LexRef i, litFix 100]),
+                   C.Go {tagbodyId = tb1, segId = t1Start, span = sp},
+                   litNil))
+              ]
+            },
+            C.LexRef sum
+          ])
+
+      (* Loop 2: unboxed DFloat accumulator *)
+      val realLoop =
+        C.Let ([(ovfI, litFix 0), (rAcc, C.Lit (C.CDFloat 0.0))],
+          C.Progn [
+            C.Tagbody {
+              id = tb2, escapes = false, span = sp,
+              entry = C.Go {tagbodyId = tb2, segId = t2End, span = sp},
+              segments = [
+                (t2Start, C.TagSym (usrSym "S2"),
+                 C.Progn [
+                   C.LexSet (rAcc, prim ("+", [C.LexRef rAcc, C.Lit (C.CDFloat 0.5)])),
+                   C.LexSet (ovfI, prim ("1+", [C.LexRef ovfI]))
+                 ]),
+                (t2End, C.TagSym (usrSym "E2"),
+                 C.If (prim ("<", [C.LexRef ovfI, litFix 8]),
+                   C.Go {tagbodyId = tb2, segId = t2Start, span = sp},
+                   litNil))
+              ]
+            },
+            prim ("=", [C.LexRef rAcc, C.Lit (C.CDFloat 4.0)])
+          ])
+
+      (* Loop 3: Fixnum overflow mid-loop transitions cleanly to jSlow bignum *)
+      val ovfI2 = freshId ()
+      val ovfLoop =
+        C.Let ([(ovfI2, litFix 0), (ovfAcc, C.Lit (C.CFix startOvf))],
+          C.Progn [
+            C.Tagbody {
+              id = tb3, escapes = false, span = sp,
+              entry = litNil,
+              segments = [
+                (t3Loop, C.TagSym (usrSym "L3"),
+                 C.If (prim ("<", [C.LexRef ovfI2, litFix 5]),
+                   C.Progn [
+                     C.LexSet (ovfI2, prim ("1+", [C.LexRef ovfI2])),
+                     C.LexSet (ovfAcc, prim ("1+", [C.LexRef ovfAcc])),
+                     C.Go {tagbodyId = tb3, segId = t3Loop, span = sp}
+                   ],
+                   litNil))
+              ]
+            },
+            C.LexRef ovfAcc
+          ])
+
+      (* Loop 4: ReturnFrom from inside JoinRec flushes accumulator to VBCell *)
+      val brLoop =
+        C.Let ([(xBr, litFix 0)],
+          C.Progn [
+            C.Block {
+              id = blk3, name = usrSym "B3", escapes = false, span = sp,
+              body = C.Tagbody {
+                id = tb4, escapes = false, span = sp,
+                entry = litNil,
+                segments = [
+                  (t4Loop, C.TagSym (usrSym "L4"),
+                   C.Progn [
+                     C.LexSet (xBr, prim ("1+", [C.LexRef xBr])),
+                     C.If (prim ("=", [C.LexRef xBr, litFix 4]),
+                       C.ReturnFrom {id = blk3, value = litNil, span = sp},
+                       C.Go {tagbodyId = tb4, segId = t4Loop, span = sp})
+                   ])
+                ]
+              }
+            },
+            C.LexRef xBr
+          ])
+
+      (* Loop 5: nested Tagbody inside outer Tagbody + 2-arg Labels inside Tagbody (Bug 1/2 regression) *)
+      val (remV, accV, xsV, fn2V, pA, pB, tbOut, tOut, tbIn, tIn, blkIn) =
+        (freshId (), freshId (), freshId (), freshId (), freshId (), freshId (),
+         freshId (), freshId (), freshId (), freshId (), freshId ())
+      val nestedAndLabelsLoop =
+        C.Let ([(remV, litFix 3), (accV, litFix 0)],
+          C.Labels ([(fn2V, mkLam (SOME (C.FunSym (usrSym "ADD2")), [pA, pB], prim ("+", [C.LexRef pA, C.LexRef pB])))],
+            C.Progn [
+              C.Tagbody {
+                id = tbOut, escapes = false, span = sp,
+                entry = litNil,
+                segments = [
+                  (tOut, C.TagSym (usrSym "OUT"),
+                   C.If (prim (">", [C.LexRef remV, litFix 0]),
+                     C.Progn [
+                       C.Block {
+                         id = blkIn, name = usrSym "BIN", escapes = false, span = sp,
+                         body = C.Let ([(xsV, C.LexRef remV)],
+                           C.Tagbody {
+                             id = tbIn, escapes = false, span = sp,
+                             entry = litNil,
+                             segments = [
+                               (tIn, C.TagSym (usrSym "IN"),
+                                C.If (prim (">", [C.LexRef xsV, litFix 0]),
+                                  C.Progn [
+                                    C.LexSet (accV, C.App (C.LexRef fn2V, [C.LexRef accV, C.LexRef remV], sp)),
+                                    C.LexSet (xsV, prim ("1-", [C.LexRef xsV])),
+                                    C.Go {tagbodyId = tbIn, segId = tIn, span = sp}
+                                  ],
+                                  C.ReturnFrom {id = blkIn, value = litNil, span = sp}))
+                             ]
+                           })
+                       },
+                       C.LexSet (remV, prim ("1-", [C.LexRef remV])),
+                       C.Go {tagbodyId = tbOut, segId = tOut, span = sp}
+                     ],
+                     litNil))
+                ]
+              },
+              C.LexRef accV
+            ]))
+
+      val prog = mkProg (prim ("list", [intLoop, realLoop, ovfLoop, brLoop, nestedAndLabelsLoop]))
+
+      (* Verify Mid.JoinRec is emitted when joinRecLoops = true *)
+      fun expHasJoinRec (e : Mid.exp) : bool =
+        case e of
+          Mid.JoinRec _ => true
+        | Mid.Join (_, _, b, sc) => expHasJoinRec b orelse expHasJoinRec sc
+        | Mid.Fun (fs, b) => List.exists (fn f => expHasJoinRec (#body f)) fs orelse expHasJoinRec b
+        | Mid.Let (_, _, _, b) => expHasJoinRec b
+        | Mid.If (_, t, f) => expHasJoinRec t orelse expHasJoinRec f
+        | Mid.Case (_, arms, d) =>
+            List.exists (expHasJoinRec o #2) arms orelse (case d of SOME x => expHasJoinRec x | NONE => false)
+        | Mid.Handle (a, _, h) => expHasJoinRec a orelse expHasJoinRec h
+        | Mid.Mark (_, b) => expHasJoinRec b
+        | _ => false
+      val savedJR = !M2M.joinRecLoops
+      val () = M2M.joinRecLoops := true
+      val sup = Abi.loadDir ("bin/rlisp.support.layer/" ^ !CompilerSettings.target)
+      val loweredOn = M2M.lower ({
+        support = SOME sup, evalSupport = NONE, optOptions = O.defaultOptions,
+        importedFuns = [], entry = M2M.EntryPrint, initRuntime = true
+      }, prog)
+      val () = M2M.joinRecLoops := savedJR
+      val hasJR =
+        List.exists (fn Mid.Val (_, _, b) => expHasJoinRec b
+                      | Mid.Funs fs => List.exists (fn f => expHasJoinRec (#body f)) fs
+                      | Mid.Do (_, b) => expHasJoinRec b) (#mid loweredOn)
+      val () = check ("M5 Tagbody emits Mid.JoinRec when enabled", hasJR)
+    in
+      verifyAcrossAllBackends ("m5_joinrec_unboxed_ovf", prog,
+        SOME ("(4950 T " ^ IntInf.toString expectedOvf ^ " 4 14)"))
+    end
 end
 
 structure ClLowerTestMain = Main (struct
@@ -902,7 +1301,10 @@ structure ClLowerTestMain = Main (struct
     Test.it "progv-and-conditions" ClLowerTest.testProgvAndNonUnwindingConditions,
     Test.it "ltv-setf-complex-cycle" ClLowerTest.testLtvSetfComplexLambdaAndCycle,
     Test.it "real-precision" ClLowerTest.testRealPrecision,
-    Test.it "separate-units" ClLowerTest.testSeparateUnits
+    Test.it "separate-units" ClLowerTest.testSeparateUnits,
+    Test.it "m5-arrays-and-struct" ClLowerTest.testM5ArraysAndStructLowering,
+    Test.it "m5-fun-unwrap-clopt" ClLowerTest.testM5FunUnwrapAndClOpt,
+    Test.it "m5-joinrec-unboxed-ovf" ClLowerTest.testM5JoinRecUnboxedAndOverflow
   ]
 end)
 val () = ClLowerTestMain.main ()

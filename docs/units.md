@@ -1472,11 +1472,21 @@ bytecode compilation (`-o OUT.rbc`), `WamToMid` imports these entries via
 `SupportAbi`, and Rune's `Link` verifies every cross-unit call and global read
 against `Code.expects` and `Code.meta`.
 
+**Prebuilt stdlib layer (`bin/rprolog.stdlib.layer`, `RLB1` bases).**
+`make rprolog` runs `rprolog --emit-stdlib bin/rprolog.stdlib.layer` to
+precompile `share/rprolog/{iso,ext}` for both `registers/` and `stack/` into
+per-unit `.rbu` code units, `.pli` metadata files, `manifest.tsv`, and
+prelinked `RLB1` base images (`base_iso.rbl` and `base_swi.rbl`, containing the
+support layer and the ISO/SWI boot closures). `bin/rprolog` passes `--stdlib`
+pointing to this layer (installed under `lib/rprolog/rprolog.stdlib.layer/`) so
+compiles skip re-lowering stdlib units and splice user code onto the matching
+`RLB1` base (`--no-stdlib` disables it).
+
 **The snapshot, overlay store, and link memo.** `make rprolog` precompiles
-`share/rprolog/{iso,ext}` once into a read-only snapshot store,
-`bin/rprolog.layer` (2.22 MB, covering both strict ISO and `--extensions=swi`
-configurations), and runs `rprolog --prune-store` so only the current
-`Config.identity` remains. User builds read first from their writable overlay
+`share/rprolog/{iso,ext}` against `bin/rprolog.stdlib.layer` into a read-only
+snapshot store, `bin/rprolog.layer` (2.22 MB, covering both strict ISO and
+`--extensions=swi` configurations), and runs `rprolog --prune-store` so only the
+current `Config.identity` remains. User builds read first from their writable overlay
 store (`.rprolog` beside the root file, or `--store DIR` / `RPROLOG_STORE`;
 `--no-store` disables it), then any `--layer DIR`, then `--snapshot DIR`.
 Damaged entries in the writable overlay are removed and recompiled; damaged
@@ -1553,11 +1563,24 @@ for normal programs, appending `bin/rscheme.eval.layer` iff `eval`, `load`,
 `environment`, `interaction-environment`, `scheme-report-environment`, or
 `null-environment` is reachable in the expanded `ScmCore` program (D7).
 
+**Prebuilt stdlib layer (`bin/rscheme.stdlib.layer`, `RLB1` bases).**
+`make rscheme` runs `rscheme --emit-stdlib bin/rscheme.stdlib.layer` to
+precompile `share/rscheme/` across R7RS-small, R6RS (explicit and implicit
+phasing), and SRFI configurations into `ifaces/*.sci`, `stdlib.manifest`,
+per-target `registers/*.rbu` and `stack/*.rbu` units with `units` manifests, and
+prelinked `RLB1` base images (`base_support.rbl`, `base_r7rs.rbl`,
+`base_r6rs_exp.rbl`, `base_r6rs_imp.rbl`, plus `base_support_eval.rbl` and
+`base_r7rs_eval.rbl` when `bin/rscheme.eval.layer` is present). `bin/rscheme`
+passes `--stdlib` pointing to this layer (installed under
+`lib/rscheme/rscheme.stdlib.layer/`) so normal compiles load precompiled stdlib
+interfaces and splice user `.rbu`s onto the matching `RLB1` base (`--no-stdlib`
+disables it).
+
 **The snapshot, overlay store, and link memo.** `make rscheme` precompiles
-`share/rscheme/` across R7RS-small, R6RS (explicit and implicit phasing), and
-SRFI configurations into `bin/rscheme.layer` and runs `rscheme --prune-store`
-so only the current `Config.identity` remains. User compilations read from
-their writable overlay store (`.rscheme` beside the root file, or `--store DIR` /
+`share/rscheme/` against `bin/rscheme.stdlib.layer` across R7RS-small, R6RS
+(explicit and implicit phasing), and SRFI configurations into
+`bin/rscheme.layer` and runs `rscheme --prune-store` so only the current
+`Config.identity` remains. User compilations read from their writable overlay store (`.rscheme` beside the root file, or `--store DIR` /
 `RSCHEME_STORE`; `--no-store` disables it), then `--layer DIR`, then
 `--snapshot DIR`. Damaged overlay entries are removed and recompiled; damaged
 read-only layer entries fail naming the layer. At `-o`, linked `.rbc` outputs
@@ -1620,8 +1643,12 @@ User compilations read from their writable overlay store (`.rlisp` beside the
 root file, or `--store DIR` / `RLISP_STORE`; `--no-store` disables it), then
 `--layer DIR`, then `--snapshot DIR`. At `-o`, linked `.rbc` outputs are
 memoized under `codeConfiguration` (adding target, ISA fingerprint, `-O` level,
-passes, and layer manifest digests) and the canonical `ClCore` hash; `--whole`
-bypasses all stores and layers as the reference, and `--verify-store`
+passes, and layer manifest digests) and the canonical `ClCore` hash; at `-O0` and
+`-O1`, `--whole` bypasses all stores and layers while preserving exact per-unit
+boundaries and byte-for-byte agreement with `bin/rlisp.stdlib.layer` +
+`bin/rlisp.layer`, while `--whole -O2` unlocks unified whole-program
+optimization (`ClOpt.optimizeWholeMerged` + `ClToMid.compileWholeUnit`, matching
+`rscheme`'s and `rprolog`'s `--whole -O2` contracts); `--verify-store`
 recompiles fresh to enforce byte-for-byte agreement.
 
 ## The graph

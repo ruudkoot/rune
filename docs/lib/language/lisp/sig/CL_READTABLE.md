@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 26 of 26 entries documented |
+| Documentation | 27 of 27 entries documented |
 | Tests | not listed |
 | Source | [lib/language/lisp/syntax/cl\_readtable\_sig.sml](../../../../../lib/language/lisp/syntax/cl_readtable_sig.sml) |
 
@@ -103,6 +103,7 @@ sig
   val <a href="#val-standardreadtable">standardReadtable</a> : unit -&gt; 'd readtable
   val <a href="#val-copyreadtable">copyReadtable</a> : 'd readtable option -&gt; 'd readtable
   val <a href="#val-copyreadtableinto">copyReadtableInto</a> : 'd readtable option * 'd readtable -&gt; 'd readtable
+  val <a href="#val-isstandard">isStandard</a> : 'd readtable -&gt; bool
   val <a href="#val-readtablecase">readtableCase</a> : 'd readtable -&gt; readtable_case
   val <a href="#val-setreadtablecase">setReadtableCase</a> : 'd readtable * readtable_case -&gt; unit
   val <a href="#val-applycase">applyCase</a> : readtable_case * (int * bool) list -&gt; string
@@ -351,6 +352,15 @@ val copyReadtableInto : 'd readtable option * 'd readtable -> 'd readtable
 
 `copyReadtableInto (fromOpt, toRt)` copies `fromOpt` (or the standard
 readtable when `NONE`) destructively into `toRt` and returns `toRt`.
+
+### <a name="val-isstandard"></a>`isStandard`
+
+```sml
+val isStandard : 'd readtable -> bool
+```
+
+`isStandard rt` returns `true` iff `rt` has unmodified standard readtable
+traits, macros, and `:upcase` case sensitivity.
 
 ## Readtable case
 

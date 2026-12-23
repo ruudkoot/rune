@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 81 of 81 entries documented |
+| Documentation | 86 of 86 entries documented |
 | Tests | not listed |
 | Source | [lib/geom3d/geom3d\_sig.sml](../../../../lib/geom3d/geom3d_sig.sml) |
 
@@ -34,7 +34,8 @@ homogeneous transforms, perspective/orthographic/isometric cameras,
 [Column-major 4x4 homogeneous transforms](#column-major-4x4-homogeneous-transforms) &middot;
 [Cameras and projections](#cameras-and-projections) &middot;
 [Viewport projection, unprojection, and 6-plane frustum clipping](#viewport-projection-unprojection-and-6-plane-frustum-clipping) &middot;
-[3D planes and BSP plane splitting](#3d-planes-and-bsp-plane-splitting)
+[3D planes and BSP plane splitting](#3d-planes-and-bsp-plane-splitting) &middot;
+[Angles, rotations, and Kabsch alignment](#angles-rotations-and-kabsch-alignment)
 
 ## Interface
 
@@ -142,6 +143,16 @@ sig
   val <a href="#val-signedplanedist">signedPlaneDist</a> : plane3 * point3 -&gt; real
   val <a href="#val-splitpolygonbyplane">splitPolygonByPlane</a> : plane3 * real -&gt; point3 list -&gt; split_result
   val <a href="#val-splitsegmentbyplane">splitSegmentByPlane</a> : plane3 * real -&gt; point3 * point3 -&gt; {<a href="#fld-splitsegmentbyplane.front">front</a> : (point3 * point3) option, <a href="#fld-splitsegmentbyplane.back">back</a> : (point3 * point3) option}
+  val <a href="#val-angle3">angle3</a> : vec3 * vec3 -&gt; real
+  val <a href="#val-dihedral3">dihedral3</a> : point3 * point3 * point3 * point3 -&gt; real
+  val <a href="#val-rodriguesrotate3">rodriguesRotate3</a> : {<a href="#fld-rodriguesrotate3.pivot">pivot</a> : point3, <a href="#fld-rodriguesrotate3.axis">axis</a> : vec3, <a href="#fld-rodriguesrotate3.anglerad">angleRad</a> : real} -&gt; point3 -&gt; point3
+  val <a href="#val-centroid3">centroid3</a> : point3 vector -&gt; point3
+  val <a href="#val-kabschalign">kabschAlign</a> : point3 vector * point3 vector -&gt; {
+    <a href="#fld-kabschalign.rotation">rotation</a> : mat4,
+    <a href="#fld-kabschalign.quat">quat</a> : quat,
+    <a href="#fld-kabschalign.translation">translation</a> : vec3,
+    <a href="#fld-kabschalign.rmsd">rmsd</a> : real
+  }
 end
 </pre>
 
@@ -1098,6 +1109,88 @@ Coplanar segments are placed in `front` with `back = NONE` so total segment leng
 | --- | --- | --- |
 | <a name="fld-splitsegmentbyplane.front"></a>`front` | `(point3 * point3) option` |  |
 | <a name="fld-splitsegmentbyplane.back"></a>`back` | `(point3 * point3) option` |  |
+
+## Angles, rotations, and Kabsch alignment
+
+### <a name="val-angle3"></a>`angle3`
+
+```sml
+val angle3 : vec3 * vec3 -> real
+```
+
+`angle3 (u, v)` is the unsigned angle in `[0, pi]` between `u` and `v`.
+
+Computed stably via `atan2(|u x v|, u . v)` after normalization; returns `0.0` if either vector is zero.
+
+**Example** `Real.abs (angle3 (unitX, unitY) - Math.pi / 2.0) < 1.0e~12`
+
+### <a name="val-dihedral3"></a>`dihedral3`
+
+```sml
+val dihedral3 : point3 * point3 * point3 * point3 -> real
+```
+
+`dihedral3 (p0, p1, p2, p3)` is the IUPAC signed torsion angle in `(~pi, pi]` around `p1 -> p2`.
+
+Returns `0.0` if any consecutive bond vector is zero or collinear.
+
+**Example** `Real.abs (dihedral3 (pt3 (0.0, 1.0, 0.0), origin3, pt3 (0.0, 0.0, 1.0), pt3 (0.0, ~1.0, 1.0)) - Math.pi) < 1.0e~12`
+
+### <a name="val-rodriguesrotate3"></a>`rodriguesRotate3`
+
+```sml
+val rodriguesRotate3 : {pivot : point3, axis : vec3, angleRad : real} -> point3 -> point3
+```
+
+`rodriguesRotate3 {pivot, axis, angleRad} p` rotates `p` about the line through `pivot` along `axis` by `angleRad`.
+
+Returns `p` unchanged when `axis` has zero length.
+
+**Example** `let val p = rodriguesRotate3 {pivot = origin3, axis = unitZ, angleRad = Math.pi / 2.0} (pt3 (1.0, 0.0, 0.0)) in Real.abs (#x p) < 1.0e~12 andalso Real.abs (#y p - 1.0) < 1.0e~12 end`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-rodriguesrotate3.pivot"></a>`pivot` | `point3` |  |
+| <a name="fld-rodriguesrotate3.axis"></a>`axis` | `vec3` |  |
+| <a name="fld-rodriguesrotate3.anglerad"></a>`angleRad` | `real` |  |
+
+### <a name="val-centroid3"></a>`centroid3`
+
+```sml
+val centroid3 : point3 vector -> point3
+```
+
+`centroid3 pts` is the arithmetic mean of `pts`, or [`origin3`](#val-origin3) when `pts` is empty.
+
+**Example** `Real.== (#x (centroid3 (Vector.fromList [pt3 (0.0, 0.0, 0.0), pt3 (4.0, 0.0, 0.0)])), 2.0)`
+
+### <a name="val-kabschalign"></a>`kabschAlign`
+
+```sml
+val kabschAlign : point3 vector * point3 vector -> {
+  rotation : mat4,
+  quat : quat,
+  translation : vec3,
+  rmsd : real
+}
+```
+
+`kabschAlign (mobile, target)` finds the optimal proper rotation and translation aligning `mobile` onto `target`.
+
+Solves Horn's 4x4 symmetric quaternion eigensystem by cyclic Jacobi iteration so `det rotation = +1` and
+`transformPoint4 (mul4 (translate4 (#dx translation, #dy translation, #dz translation), rotation), mobile[i])` aligns onto `target`.
+Returns `{rotation = identity4, quat = quatIdentity, translation = zeroVec3, rmsd = 0.0}` when both vectors are empty.
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) when `mobile` and `target` differ in length or contain non-finite coordinates.
+
+**Example** `let val pts = Vector.fromList [pt3 (1.0, 0.0, 0.0), pt3 (0.0, 1.0, 0.0), pt3 (0.0, 0.0, 1.0)] val r = kabschAlign (pts, pts) in Real.abs (#rmsd r) < 1.0e~12 end`
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-kabschalign.rotation"></a>`rotation` | `mat4` |  |
+| <a name="fld-kabschalign.quat"></a>`quat` | `quat` |  |
+| <a name="fld-kabschalign.translation"></a>`translation` | `vec3` |  |
+| <a name="fld-kabschalign.rmsd"></a>`rmsd` | `real` |  |
 
 ---
 

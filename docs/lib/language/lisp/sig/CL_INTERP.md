@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 50 of 50 entries documented |
+| Documentation | 53 of 53 entries documented |
 | Tests | not listed |
 | Source | [lib/language/lisp/core/cl\_interp\_sig.sml](../../../../../lib/language/lisp/core/cl_interp_sig.sml) |
 
@@ -60,7 +60,7 @@ sig
     | <a href="#con-vcomp">VComp</a> of real_val * real_val
     | <a href="#con-vsym">VSym</a> of {<a href="#fld-vsym.id">id</a> : int, <a href="#fld-vsym.pkg">pkg</a> : string option, <a href="#fld-vsym.name">name</a> : string, <a href="#fld-vsym.uninterned">uninterned</a> : bool}
     | <a href="#con-vstr">VStr</a> of int array * bool
-    | <a href="#con-vcons">VCons</a> of {<a href="#fld-vcons.id">id</a> : int, <a href="#fld-vcons.car">car</a> : value ref, <a href="#fld-vcons.cdr">cdr</a> : value ref}
+    | <a href="#con-vcons">VCons</a> of {<a href="#fld-vcons.id">id</a> : int, <a href="#fld-vcons.car">car</a> : value ref, <a href="#fld-vcons.cdr">cdr</a> : value ref, <a href="#fld-vcons.host">host</a> : exn option ref}
     | <a href="#con-vvec">VVec</a> of {<a href="#fld-vvec.id">id</a> : int, <a href="#fld-vvec.elems">elems</a> : value array}
     | <a href="#con-vbitvec">VBitVec</a> of {<a href="#fld-vbitvec.id">id</a> : int, <a href="#fld-vbitvec.bits">bits</a> : bool array}
     | <a href="#con-varray">VArray</a> of {<a href="#fld-varray.id">id</a> : int, <a href="#fld-varray.dims">dims</a> : int list, <a href="#fld-varray.data">data</a> : value array, <a href="#fld-varray.fillptr">fillPtr</a> : int option ref}
@@ -161,6 +161,7 @@ sig
   val <a href="#val-setconditionsubtypehook">setConditionSubtypeHook</a> : vm * (value * ClCore.sym_ref -&gt; bool) option -&gt; unit
   val <a href="#val-settraceoutputhook">setTraceOutputHook</a> : vm * (string -&gt; unit) option -&gt; unit
   val <a href="#val-setopaqueeqhook">setOpaqueEqHook</a> : (exn * exn -&gt; bool) option -&gt; unit
+  val <a href="#val-setmissingsymbolhook">setMissingSymbolHook</a> : vm * (unit -&gt; unit) option -&gt; unit
   val <a href="#val-tracefun">traceFun</a> : vm * ClCore.fun_name -&gt; unit
   val <a href="#val-untracefun">untraceFun</a> : vm * ClCore.fun_name -&gt; unit
   val <a href="#val-tracedfuns">tracedFuns</a> : vm -&gt; ClCore.fun_name list
@@ -170,6 +171,8 @@ sig
   val <a href="#val-activerestarts">activeRestarts</a> : vm -&gt; restart_frame list
   val <a href="#val-hashandlers">hasHandlers</a> : vm -&gt; bool
   val <a href="#val-stepsused">stepsUsed</a> : vm -&gt; int
+  val <a href="#val-getgensymcounter">getGensymCounter</a> : vm -&gt; int
+  val <a href="#val-setgensymcounter">setGensymCounter</a> : vm * int -&gt; unit
   val <a href="#val-consttovalue">constToValue</a> : vm * ClCore.const_datum -&gt; value
   val <a href="#val-valueeq">valueEq</a> : value * value -&gt; bool
   val <a href="#val-valuetostring">valueToString</a> : value -&gt; string
@@ -211,7 +214,7 @@ datatype value =
   | VComp of real_val * real_val
   | VSym of {id : int, pkg : string option, name : string, uninterned : bool}
   | VStr of int array * bool
-  | VCons of {id : int, car : value ref, cdr : value ref}
+  | VCons of {id : int, car : value ref, cdr : value ref, host : exn option ref}
   | VVec of {id : int, elems : value array}
   | VBitVec of {id : int, bits : bool array}
   | VArray of {id : int, dims : int list, data : value array, fillPtr : int option ref}
@@ -240,10 +243,11 @@ Interpreter runtime value.
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-vsym.name"></a>`name` | `string` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-vsym.uninterned"></a>`uninterned` | `bool` |  |
 | <a name="con-vstr"></a>`VStr` | `int array * bool` | mutable or simple Unicode string |
-| <a name="con-vcons"></a>`VCons` | `{id : int, car : value ref, cdr : value ref}` | mutable cons cell |
+| <a name="con-vcons"></a>`VCons` | `{id : int, car : value ref, cdr : value ref, host : exn option ref}` | mutable cons cell |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-vcons.id"></a>`id` | `int` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-vcons.car"></a>`car` | `value ref` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-vcons.cdr"></a>`cdr` | `value ref` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-vcons.host"></a>`host` | `exn option ref` |  |
 | <a name="con-vvec"></a>`VVec` | `{id : int, elems : value array}` | simple general vector |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-vvec.id"></a>`id` | `int` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-vvec.elems"></a>`elems` | `value array` |  |
@@ -461,7 +465,7 @@ type runtime_hooks = {
 ```
 
 Dynamic state adapter linking `CATCH`, `HANDLER-BIND`, `RESTART-BIND`,
-and [`SPECIAL`](../../../math/sig/SPECIAL.md) bindings to an external runtime when embedded (M10).
+and [`SPECIAL`](../../../math/float/sig/SPECIAL.md) bindings to an external runtime when embedded (M10).
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -701,6 +705,15 @@ val setOpaqueEqHook : (exn * exn -> bool) option -> unit
 
 `setOpaqueEqHook predOpt` installs or clears an equality predicate for external [`VOpaque`](#con-vopaque) payloads under `EQ`/`EQL`.
 
+### <a name="val-setmissingsymbolhook"></a>`setMissingSymbolHook`
+
+```sml
+val setMissingSymbolHook : vm * (unit -> unit) option -> unit
+```
+
+`setMissingSymbolHook (vm, hookOpt)` installs or clears a callback invoked
+before failing on an unbound function or variable lookup in `vm`.
+
 ### <a name="val-tracefun"></a>`traceFun`
 
 ```sml
@@ -772,6 +785,22 @@ val stepsUsed : vm -> int
 ```
 
 `stepsUsed vm` returns the step count recorded by the most recent evaluation.
+
+### <a name="val-getgensymcounter"></a>`getGensymCounter`
+
+```sml
+val getGensymCounter : vm -> int
+```
+
+`getGensymCounter vm` returns the current `GENSYM` counter of `vm`.
+
+### <a name="val-setgensymcounter"></a>`setGensymCounter`
+
+```sml
+val setGensymCounter : vm * int -> unit
+```
+
+`setGensymCounter (vm, n)` sets the `GENSYM` counter of `vm` to `n`.
 
 ### <a name="val-consttovalue"></a>`constToValue`
 

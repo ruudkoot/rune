@@ -7,10 +7,10 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`GEOM2D`](sig/GEOM2D.md) | 83 | 83 | 100% | 67 | 67 |
-| [`GEOM2D_MESH`](sig/GEOM2D_MESH.md) | 11 | 11 | 100% | 11 | 11 |
+| [`GEOM2D_MESH`](sig/GEOM2D_MESH.md) | 25 | 25 | 100% | 21 | 21 |
 | [`GEOM2D_RASTER`](sig/GEOM2D_RASTER.md) | 5 | 5 | 100% | 2 | 2 |
 | [`GEOM2D_SPATIAL`](sig/GEOM2D_SPATIAL.md) | 24 | 24 | 100% | 17 | 17 |
-| **all** | 123 | 123 | 100% | 97 | 97 |
+| **all** | 137 | 137 | 100% | 107 | 107 |
 
 ## Members a signature describes
 
@@ -19,12 +19,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-4 structures have a page, with 123 members, of which 123 (100%) are described by a signature.
+4 structures have a page, with 137 members, of which 137 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 88 of them, in [`GEOM2D`](sig/GEOM2D.md) (63), [`GEOM2D_MESH`](sig/GEOM2D_MESH.md) (11), [`GEOM2D_RASTER`](sig/GEOM2D_RASTER.md) (1), [`GEOM2D_SPATIAL`](sig/GEOM2D_SPATIAL.md) (13).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 98 of them, in [`GEOM2D`](sig/GEOM2D.md) (63), [`GEOM2D_MESH`](sig/GEOM2D_MESH.md) (21), [`GEOM2D_RASTER`](sig/GEOM2D_RASTER.md) (1), [`GEOM2D_SPATIAL`](sig/GEOM2D_SPATIAL.md) (13).
 
 ---
 

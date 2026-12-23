@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CL_READER`](../sig/CL_READER.md) |
 | Status | required |
-| Members | 37 |
+| Members | 39 |
 | Tests | not listed |
 | Source | [lib/language/lisp/syntax/cl\_reader.sml](../../../../../lib/language/lisp/syntax/cl_reader.sml) |
 
@@ -32,6 +32,7 @@ What each means is on [`CL_READER`](../sig/CL_READER.md); the types are this str
 | datatype | [`datum`](../sig/CL_READER.md#type-datum) | `DAtom` &#124; `DStr` &#124; `DCons` &#124; `DVec` &#124; `DBitVec` &#124; `DPath` &#124; `DStruct` &#124; `DArray` &#124; `DLabelDef` &#124; `DLabelRef` |
 | datatype | [`err_kind`](../sig/CL_READER.md#type-err_kind) | `ErrEof` &#124; `ErrSyntax` &#124; `ErrPackage` &#124; `ErrReadEval` |
 | datatype | [`float_format`](../sig/CL_READER.md#type-float_format) | `ShortFloat` &#124; `SingleFloat` &#124; `DoubleFloat` &#124; `LongFloat` |
+| datatype | [`input_source`](../sig/CL_READER.md#type-input_source) | `SrcBytes` &#124; `SrcCodeArray` &#124; `SrcCallbacks` |
 | datatype | [`num_lit`](../sig/CL_READER.md#type-num_lit) | `NumInt` &#124; `NumRat` &#124; `NumSFloat` &#124; `NumDFloat` &#124; `NumComp` |
 | datatype | [`spanned`](../sig/CL_READER.md#type-spanned) | `Spanned` |
 | datatype | [`spanned_node`](../sig/CL_READER.md#type-spanned_node) | `SAtom` &#124; `SStr` &#124; `SCons` &#124; `SVec` &#124; `SBitVec` &#124; `SPath` &#124; `SStruct` &#124; `SArray` &#124; `SLabelDef` &#124; `SLabelRef` |
@@ -46,6 +47,7 @@ What each means is on [`CL_READER`](../sig/CL_READER.md); the types are this str
 | val | [`nodeOf`](../sig/CL_READER.md#val-nodeof) | `spanned -> spanned_node` |
 | val | [`numLitEq`](../sig/CL_READER.md#val-numliteq) | `num_lit * num_lit -> bool` |
 | val | [`openInStream`](../sig/CL_READER.md#val-openinstream) | `config * string * TextIO.instream -> stream` |
+| val | [`openInputSource`](../sig/CL_READER.md#val-openinputsource) | `config * string * input_source * bool -> stream` |
 | val | [`openString`](../sig/CL_READER.md#val-openstring) | `config * string * string -> stream` |
 | val | [`quasiquoteSym`](../sig/CL_READER.md#val-quasiquotesym) | `ClSym.sym` |
 | val | [`read`](../sig/CL_READER.md#val-read) | `stream -> spanned option` |

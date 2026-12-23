@@ -116,6 +116,34 @@ struct
                              orelse fileExists (pathJoin (d, "stack/units"))) candidates
         end
 
+  fun findStdlibDir (opts : O.options, progName : string) : string option =
+    if #noStdlib opts then NONE
+    else
+      case #stdlibDir opts of
+        SOME d => SOME d
+      | NONE =>
+          let
+            val baseDir = OS.Path.dir progName
+            val candidates = [
+              "bin/rscheme.stdlib.layer",
+              pathJoin (baseDir, "rscheme.stdlib.layer"),
+              pathJoin (baseDir, "../lib/rscheme/stdlib.layer")
+            ]
+          in
+            List.find (fn d => fileExists (pathJoin (d, "registers/base_support.rbl"))
+                               orelse fileExists (pathJoin (d, "stack/base_support.rbl"))
+                               orelse dirExists (pathJoin (d, "ifaces"))) candidates
+          end
+
+  fun ensureDir (dir : string) : unit =
+    if dir = "" orelse dir = "." orelse dirExists dir then ()
+    else
+      let val parent = OS.Path.dir dir in
+        if parent <> "" andalso parent <> dir then ensureDir parent else ();
+        OS.FileSys.mkDir dir handle OS.SysErr _ =>
+          if dirExists dir then () else raise Error ("cannot create directory: " ^ dir)
+      end
+
   (* ---- Input sources & standard manifest autoloading ---- *)
 
   type source_chunk = {file : string, text : string}
@@ -1564,30 +1592,37 @@ struct
           else ()) (#globals prog)
       end
 
-    fun materializeBootGlobalsForMid (std : D.std, prog : C.program) : C.program =
+    fun materializeBootGlobalsForMidWith
+        (std : D.std, alreadyOwned : StringSet.set, prog : C.program) : C.program =
       let
         val entries = bootEntriesFor std
         fun findEntry (slot : int) : boot_entry option =
           List.find (fn e => #slot e = slot) entries
         val sets =
           List.mapPartial (fn (lib, slot, _) =>
-            if C.libRefEq (lib, bootLib) then
-              case findEntry slot of
-                NONE => NONE
-              | SOME {name, impl = BootPrim ar, ...} =>
-                  SOME (C.SetGlobal (lib, slot, mkPrimWrapper (name, ar)))
-              | SOME {impl = BootCore mkFn, ...} =>
-                  SOME (C.SetGlobal (lib, slot, mkFn ()))
-            else if #libPath lib = ["$boot"] then
-              case findEvalBridge (#name lib) of
-                SOME (_, bridgeSlot, _) =>
-                  SOME (C.SetGlobal (lib, slot, C.App (C.Global (evalBridgeLib, bridgeSlot), [], sp)))
-              | NONE => NONE
-            else NONE) (#globals prog)
+            let val gk = C.libRefToString lib ^ "#" ^ Int.toString slot in
+              if StringSet.member (alreadyOwned, gk) then NONE
+              else if C.libRefEq (lib, bootLib) then
+                case findEntry slot of
+                  NONE => NONE
+                | SOME {name, impl = BootPrim ar, ...} =>
+                    SOME (C.SetGlobal (lib, slot, mkPrimWrapper (name, ar)))
+                | SOME {impl = BootCore mkFn, ...} =>
+                    SOME (C.SetGlobal (lib, slot, mkFn ()))
+              else if #libPath lib = ["$boot"] then
+                case findEvalBridge (#name lib) of
+                  SOME (_, bridgeSlot, _) =>
+                    SOME (C.SetGlobal (lib, slot, C.App (C.Global (evalBridgeLib, bridgeSlot), [], sp)))
+                | NONE => NONE
+              else NONE
+            end) (#globals prog)
       in
         if null sets then prog
         else {globals = #globals prog, init = C.Begin (sets @ [#init prog])}
       end
+
+    fun materializeBootGlobalsForMid (std : D.std, prog : C.program) : C.program =
+      materializeBootGlobalsForMidWith (std, StringSet.empty, prog)
   end
 
   (* ---- Virtual (rscheme ...) hooks & ScmLibrary integration ---- *)
@@ -2010,7 +2045,7 @@ struct
     | (Ex.ExpCore k1, Ex.ExpCore k2) => k1 = k2
     | (Ex.ExpMacro {isVarTrans = v1, transformer = t1, ...},
        Ex.ExpMacro {isVarTrans = v2, transformer = t2, ...}) =>
-        v1 = v2 andalso CT.show (If.stripCoreSpansProg t1) = CT.show (If.stripCoreSpansProg t2)
+        v1 = v2 andalso If.encodeCore t1 = If.encodeCore t2
     | _ => false
 
   fun sameImportedBinding
@@ -2200,8 +2235,13 @@ struct
       List.rev (!namesRev)
     end
 
-  fun initNeededUnitsInEnv
-      (priorUnits : Lib.compiled_unit list,
+  type lazy_compiled_unit = {
+    iface : Lib.lib_iface,
+    getProgram : unit -> C.program
+  }
+
+  fun initNeededUnitsLazy
+      (priorUnits : lazy_compiled_unit list,
        expandDeps : StringSet.set,
        pubBindings : (Ex.exported_binding * int) list,
        depHidden : Ex.exported_binding list,
@@ -2222,7 +2262,7 @@ struct
         val () = List.app (fn (b, _) => addMacroGlobals (#target b)) pubBindings
         val () = List.app (fn b => addMacroGlobals (#target b)) depHidden
         val () =
-          List.app (fn (u : Lib.compiled_unit) =>
+          List.app (fn (u : lazy_compiled_unit) =>
             let val uk = Lib.libNameKey (#name (#iface u)) in
               if StringSet.member (!neededRef, uk) then
                 List.app (fn (depNm, _) =>
@@ -2235,15 +2275,25 @@ struct
         else
           List.foldl (fn (u, e) =>
             if StringSet.member (needed, Lib.libNameKey (#name (#iface u))) then
-              R6.initUnitInExpandEnv (#program u, e)
+              R6.initUnitInExpandEnv (#getProgram u (), e)
             else e) env priorUnits
       end
 
-  fun compileSingleLibraryUnit
+  fun initNeededUnitsInEnv
+      (priorUnits : Lib.compiled_unit list,
+       expandDeps : StringSet.set,
+       pubBindings : (Ex.exported_binding * int) list,
+       depHidden : Ex.exported_binding list,
+       env : Ex.env) : Ex.env =
+    initNeededUnitsLazy (
+      List.map (fn (u : Lib.compiled_unit) => {iface = #iface u, getProgram = fn () => #program u}) priorUnits,
+      expandDeps, pubBindings, depHidden, env)
+
+  fun compileSingleLibraryUnitLazy
       (libOpts : Lib.options,
        hasLib : Lib.lib_name -> bool,
        onInclude : string -> unit,
-       priorUnits : Lib.compiled_unit list,
+       priorUnits : lazy_compiled_unit list,
        resolvedMap : resolved_entry StringMap.map,
        lib : Lib.library_def)
       : Lib.compiled_unit * resolved_entry * If.origin_row list =
@@ -2398,7 +2448,7 @@ struct
       fun importWithShifts (env : Ex.env, bs : (Ex.exported_binding * int) list) : Ex.env =
         List.foldl (fn ((b, sh), e) => Ex.importBindings (e, [b], sh)) env bs
 
-      val env0 = initNeededUnitsInEnv (priorUnits, !expandDepsRef, pubBindings, depHidden, Ex.emptyEnv cfg)
+      val env0 = initNeededUnitsLazy (priorUnits, !expandDepsRef, pubBindings, depHidden, Ex.emptyEnv cfg)
       val env1 = importWithShifts (env0, pubBindings)
       val env2 = Ex.importBindings (env1, depHidden, 0)
 
@@ -2490,6 +2540,7 @@ struct
       val globInfosRev : Lib.exported_global_info list ref = ref []
       val exportedStampsRev : (int * string) list ref = ref []
       val hasMacroExport = ref false
+      val reexportedMacro = ref false
       val rawMacroProgsRev : C.program list ref = ref []
       val seenMacroKeys : StringSet.set ref = ref StringSet.empty
 
@@ -2576,14 +2627,14 @@ struct
                           val _ =
                             case rawTgt of
                               Ex.ExpMacro {transformer, ...} =>
-                                (hasMacroExport := true;
-                                 if isOwnMacro then
-                                   let val mk = Int.toString ph ^ ":" ^ Sc.encode (#scopes b) ^ ":" ^ #name b in
-                                     if StringSet.member (!seenMacroKeys, mk) then ()
-                                     else (seenMacroKeys := StringSet.add (!seenMacroKeys, mk);
-                                           rawMacroProgsRev := transformer :: !rawMacroProgsRev)
-                                   end
-                                 else ())
+                                 (hasMacroExport := true;
+                                  if isOwnMacro then
+                                    let val mk = Int.toString ph ^ ":" ^ Sc.encode (#scopes b) ^ ":" ^ #name b in
+                                      if StringSet.member (!seenMacroKeys, mk) then ()
+                                      else (seenMacroKeys := StringSet.add (!seenMacroKeys, mk);
+                                            rawMacroProgsRev := transformer :: !rawMacroProgsRev)
+                                    end
+                                  else reexportedMacro := true)
                             | _ => ()
                           val og =
                             if isOwnMacro then (#name lib, internal)
@@ -2600,8 +2651,36 @@ struct
                 end
           end) (#exports lib)
 
+      fun containsStxTemplate (e : C.core_exp) : bool =
+        case e of
+          C.Lit _ => false
+        | C.Var _ => false
+        | C.Global _ => false
+        | C.SetVar (_, r) => containsStxTemplate r
+        | C.SetGlobal (_, _, r) => containsStxTemplate r
+        | C.Lam {clauses, ...} => List.exists (fn (_, _, b) => containsStxTemplate b) clauses
+        | C.App (C.Global ({libPath = ["$expand"], ...}, 9), _, _) => true
+        | C.App (f, args, _) => containsStxTemplate f orelse List.exists containsStxTemplate args
+        | C.If (c, t, f) => containsStxTemplate c orelse containsStxTemplate t orelse containsStxTemplate f
+        | C.Begin es => List.exists containsStxTemplate es
+        | C.Let (bs, b) => List.exists (containsStxTemplate o #2) bs orelse containsStxTemplate b
+        | C.LetrecStar (bs, b) => List.exists (containsStxTemplate o #2) bs orelse containsStxTemplate b
+        | C.PrimOp (_, args, _) => List.exists containsStxTemplate args
+        | C.CallCC (f, _) => containsStxTemplate f
+        | C.Values es => List.exists containsStxTemplate es
+        | C.CallWithValues (p, c, _) => containsStxTemplate p orelse containsStxTemplate c
+        | C.DynamicWind (b, t, a, _) => containsStxTemplate b orelse containsStxTemplate t orelse containsStxTemplate a
+        | C.WithExnHandler (h, t, _) => containsStxTemplate h orelse containsStxTemplate t
+        | C.Raise (ex, _) => containsStxTemplate ex
+        | C.RaiseContinuable (ex, _) => containsStxTemplate ex
+
+      val hasBodyStx = containsStxTemplate (#init (#program res))
+      val needsDepHidden = ref (!reexportedMacro)
+
       val () =
-        if !hasMacroExport then
+        if not (!hasMacroExport) andalso not hasBodyStx then
+          ownHiddenRev := []
+        else
           let
             val topDefStamps : unit IntMap.map =
               case #init (#program res) of
@@ -2645,14 +2724,27 @@ struct
                 Option.map #1 (!best)
               end
 
+            val macroRefSyms : StringSet.set ref = ref StringSet.empty
+
+            fun collectDatumSyms (d : C.const_datum) : unit =
+              case d of
+                C.CSym s => macroRefSyms := StringSet.add (!macroRefSyms, s)
+              | C.CPair (a, b) => (collectDatumSyms a; collectDatumSyms b)
+              | C.CVec v => Vector.app collectDatumSyms v
+              | C.CGraph {nodes, ...} =>
+                  Vector.app (fn C.GAtom a => collectDatumSyms a | _ => ()) nodes
+              | _ => ()
+
             fun extractStxRefs (prog : C.program) : (string * Sc.t) list =
               let
                 val refsRev : (string * Sc.t) list ref = ref []
                 fun go (e : C.core_exp) : C.core_exp =
                   (case e of
-                     C.App (C.Global ({libPath = ["$expand"], ...}, 9),
+                     C.Lit d => collectDatumSyms d
+                   | C.App (C.Global ({libPath = ["$expand"], ...}, 9),
                             [C.Lit (C.CSym nm), C.Lit scDatum, _, _, _], _) =>
-                       refsRev := (nm, parseScopeDatum scDatum) :: !refsRev
+                       (macroRefSyms := StringSet.add (!macroRefSyms, nm);
+                        refsRev := (nm, parseScopeDatum scDatum) :: !refsRev)
                    | _ => ();
                    C.mapChildren go e)
                 val _ = go (#init prog)
@@ -2715,19 +2807,27 @@ struct
                     scanMacroWorklist (List.rev (!newProgsRev) @ rest)
                   end
 
-            val () = scanMacroWorklist (List.rev (!rawMacroProgsRev))
+            val startWork =
+              if hasBodyStx then #program res :: List.rev (!rawMacroProgsRev)
+              else List.rev (!rawMacroProgsRev)
+            val () = scanMacroWorklist startWork
+            val refSyms = !macroRefSyms
             val () =
               List.app (fn (b, sh) =>
-                ownHiddenRev := {
-                  name = #name b,
-                  phase = #phase b + sh,
-                  scopes = scLibSet,
-                  target = #target b
-                } :: !ownHiddenRev) pubBindings
+                if StringSet.member (refSyms, #name b) then
+                  (case #target b of
+                     Ex.ExpMacro _ => needsDepHidden := true
+                   | _ => ();
+                   ownHiddenRev := {
+                     name = #name b,
+                     phase = #phase b + sh,
+                     scopes = scLibSet,
+                     target = #target b
+                   } :: !ownHiddenRev)
+                else ()) pubBindings
           in
             ()
           end
-        else ()
 
       val () =
         if isR6 then
@@ -2744,7 +2844,9 @@ struct
       val unitProg = rewriteTopProgram (!promotedMap, #program res)
       val () = CL.checkPhase CL.Raw unitProg
 
-      val allHiddenRaw = List.rev (!ownHiddenRev) @ depHiddenRaw
+      val allHiddenRaw =
+        if not (!hasMacroExport) andalso not hasBodyStx then []
+        else List.rev (!ownHiddenRev) @ (if !needsDepHidden then depHiddenRaw else [])
       val hiddenSeen : StringSet.set ref = ref StringSet.empty
       val allHidden =
         List.filter (fn {name, phase, scopes, ...} =>
@@ -2778,12 +2880,154 @@ struct
       (unit, entry, originRows)
     end
 
-  fun compileProgramWithStore
-      (opts : O.options, progName : string, libOpts : Lib.options,
-       mainFile : string, combinedSrc : string)
+  datatype unit_code_loc =
+      LocFile of string
+    | LocBytes of string
+    | LocStore of {config : string, key : string}
+
+  fun stdlibSubdirFor (tgt : string, optLvl : int) : string =
+    if optLvl >= 2 then tgt ^ "-O2" else tgt
+
+  fun isStdlibCodeSettings {whole : bool} : bool =
+    if whole andalso !Pass.level >= 2 then false
+    else
+      (!Pass.level = 1 orelse !Pass.level = 2)
+      andalso not (Option.isSome (!Pass.fuel))
+      andalso not (Option.isSome (!Pass.only))
+      andalso !Target.intBits = 63
+
+  fun unitCodeDigest (coreHash : string, impDigest : string, meta : If.code_meta) : string =
+    Pickle.hash (coreHash ^ "\000" ^ impDigest ^ "\000" ^ If.encodeCodeMeta meta)
+
+  fun readLayerUnitPaths (dir : string) : string list =
+    let
+      val manifest = pathJoin (dir, "units")
+      val content = readFile manifest
+        handle IO.Io {name, ...} => raise Error ("cannot read support layer manifest " ^ name)
+      val lines =
+        List.mapPartial (fn l =>
+          let val t = Ascii.trimWith Char.isSpace l in
+            if t = "" then NONE else SOME t
+          end) (String.fields (fn c => c = #"\n") content)
+      fun resolve raw =
+        if fileExists raw then raw
+        else
+          let val base = pathJoin (dir, OS.Path.file raw) in
+            if fileExists base then base
+            else
+              let val rel = if OS.Path.isAbsolute raw then raw else pathJoin (dir, raw) in
+                if fileExists rel then rel else base
+              end
+          end
+    in
+      List.map resolve lines
+    end
+
+  fun fastAbiLayerDigest (dir : string) : string =
+    let
+      val paths = readLayerUnitPaths dir
+      fun row p =
+        let
+          val head = Byte.bytesToString (FileIo.readPrefixBytes (256, p))
+          val (fp, self, _) = UnitFile.namedOf head
+          val sz = LargeInt.toString (Position.toLarge (OS.FileSys.fileSize p))
+        in
+          Int.toString fp ^ ":" ^ self ^ ":" ^ sz
+        end
+        handle UnitFile.Bad _ => Pickle.hash (bytesOf p)
+             | Subscript => Pickle.hash (bytesOf p)
+    in
+      Pickle.hash (String.concatWith "\n" (List.map row paths))
+    end
+
+  fun loadAbiLayerFiltered (dir : string, substr : string) : ScmSupportAbi.layer =
+    let
+      val paths = readLayerUnitPaths dir
+      val matched = List.filter (fn p => String.isSubstring substr (OS.Path.file p)) paths
+    in
+      if null matched then ScmSupportAbi.loadDir dir
+      else ScmSupportAbi.loadFiles matched
+    end
+
+  val r6IoClosureNames : Lib.lib_name list = [
+    ["rnrs", "records", "procedural"],
+    ["rnrs", "conditions"],
+    ["rnrs", "exceptions"],
+    ["rnrs", "base"],
+    ["rnrs", "control"],
+    ["rnrs", "syntax-case"],
+    ["rnrs", "arithmetic", "bitwise"],
+    ["rnrs", "bytevectors"],
+    ["rnrs", "unicode"],
+    ["rnrs", "io", "ports"],
+    ["rnrs", "io", "simple"]
+  ]
+
+  fun scmOptOptionsForLevel () : ScmOpt.options =
+    if !Pass.level = 0 then
+      {fixLetrec = true,
+       assignConv = true,
+       foldConstants = false,
+       fuseCallWithValues = false,
+       specializePrims = false,
+       betaReduce = false,
+       analyzeContFree = true,
+       knownGlobals = []}
+    else
+      ScmOpt.defaultOptions
+
+  fun buildEvalImportedProcsFor
+      (evalLayer : ScmSupportAbi.layer, alreadyOwnedBoot : StringSet.set, prog : C.program)
+      : ScmToMid.imported_proc list =
+    let
+      val seen : unit StringMap.map ref = ref StringMap.empty
+      fun step ((lib, slot, _), acc) =
+        if #libPath lib = ["$boot"]
+           andalso not (StringSet.member (alreadyOwnedBoot, C.libRefToString lib ^ "#" ^ Int.toString slot))
+        then
+          case findEvalBridge (#name lib) of
+            NONE => acc
+          | SOME (nm, bridgeSlot, symName) =>
+              if StringMap.member (!seen, nm) then acc
+              else
+                let
+                  val () = seen := StringMap.insert (!seen, nm, ())
+                  val key =
+                    case ScmSupportAbi.find (evalLayer, symName) of
+                      SOME s => #key s
+                    | NONE => raise Error ("eval support layer missing symbol: " ^ symName)
+                  val ip : ScmToMid.imported_proc = {
+                    lib = evalBridgeLib,
+                    slot = bridgeSlot,
+                    cpsKey = key,
+                    directKey = SOME key,
+                    arity = C.Fixed 0,
+                    contFree = true,
+                    total = true
+                  }
+                in
+                  ip :: acc
+                end
+        else acc
+    in
+      List.rev (List.foldl step [] (#globals prog))
+    end
+
+  fun buildEvalImportedProcs (evalLayer : ScmSupportAbi.layer, prog : C.program) : ScmToMid.imported_proc list =
+    buildEvalImportedProcsFor (evalLayer, StringSet.empty, prog)
+
+  fun compileProgramUnitsWithStore
+      {opts : O.options, progName : string, libOpts : Lib.options,
+       mainFile : string, combinedSrc : string,
+       needLinkedCore : bool, needUnitCode : bool}
       : {units : Lib.compiled_unit list,
          mainProgram : C.program,
-         linkedProgram : C.program} =
+         linkedProgram : C.program,
+         unitInfo : (Lib.lib_name * string * string * unit_code_loc) list,
+         allProcs : ScmToMid.exported_proc list,
+         allGlobals : ScmToMid.exported_global list,
+         alreadyOwnedBoot : StringSet.set,
+         anyEvalReachable : bool} =
     let
       val cfg = #dialect libOpts
       val shareRoot = findShareDir (opts, progName)
@@ -2807,9 +3051,107 @@ struct
       val statMemo = Option.map (fn d => UnitStore.memoAt (d, unitConfig)) storeDirOpt
       val showUnits = #showUnits opts
       val verify = #verifyStore opts
+      val useWhole = #whole opts
+      val defaultCode = isStdlibCodeSettings {whole = useWhole}
+      val stdlibDirOpt = if useWhole then NONE else findStdlibDir (opts, progName)
+      val target = !CompilerSettings.target
+      val () = if needUnitCode then StoreCli.setTargetOpcodes target else ()
+      val codeFp = if needUnitCode then MidPipeline.fingerprint () else 0
 
       fun say (unitName : string, status : string) : unit =
         if showUnits then eprint ("rscheme: unit " ^ unitName ^ ": " ^ status ^ "\n") else ()
+
+      fun isShareLibPath (p : string) : bool =
+        shareCanon <> "" andalso String.isPrefix (shareCanon ^ "/") (St.canonDir p)
+
+      fun unitIdentityFor (libName : Lib.lib_name) : string =
+        "scm:" ^ D.stdName (#std cfg) ^ ":" ^ St.phasingString (#phasing cfg) ^ ":" ^ Lib.libNameToString libName
+
+      fun unitStemFor (libName : Lib.lib_name) : string =
+        let
+          fun clean s =
+            String.translate (fn c =>
+              if Char.isAlphaNum c orelse c = #"-" orelse c = #"_" then String.str c
+              else "_") s
+        in
+          clean (D.stdName (#std cfg)) ^ "_" ^ St.phasingString (#phasing cfg) ^ "_" ^
+          String.concatWith "_" (List.map clean libName)
+        end
+
+      fun rbuHeaderMatches (expectedFp : int, expectedId : string, path : string) : bool =
+        let
+          val head = Byte.bytesToString (FileIo.readPrefixBytes (512, path))
+          val (fp, self, _) = UnitFile.namedOf head
+        in
+          fp = expectedFp andalso self = expectedId
+        end
+        handle UnitFile.Bad _ => false | IO.Io _ => false | Subscript => false
+
+      val supRoot = if needUnitCode then findSupportDir (opts, progName) else ""
+      val lazySupport : ScmSupportAbi.layer option ref = ref NONE
+      val lazySupportDigest : string option ref = ref NONE
+      fun getSupportDigest () : string =
+        case !lazySupportDigest of
+          SOME d => d
+        | NONE =>
+            let val d = fastAbiLayerDigest (pathJoin (supRoot, target)) in
+              lazySupportDigest := SOME d;
+              d
+            end
+      fun getSupportLayer () : ScmSupportAbi.layer =
+        case !lazySupport of
+          SOME s => s
+        | NONE =>
+            let val s = loadAbiLayerFiltered (pathJoin (supRoot, target), "scm_support") in
+              lazySupport := SOME s;
+              s
+            end
+
+      val lazyEvalDir : (string option) option ref = ref NONE
+      val lazyEvalDigest : string option ref = ref NONE
+      val lazyEvalLayer : ScmSupportAbi.layer option ref = ref NONE
+      fun resolveEvalDir (required : bool) : string option =
+        case !lazyEvalDir of
+          SOME dOpt =>
+            if required andalso not (Option.isSome dOpt) then
+              raise Error "program references eval/load but eval support layer (bin/rscheme.eval.layer) is not available"
+            else dOpt
+        | NONE =>
+            (case findEvalSupportDir (opts, progName) of
+               SOME evalRoot =>
+                 let val evalDir = pathJoin (evalRoot, target) in
+                   if fileExists (pathJoin (evalDir, "units")) then
+                     (lazyEvalDir := SOME (SOME evalDir); SOME evalDir)
+                   else if required then
+                     raise Error ("program references eval/load but eval support layer not found at " ^ evalDir)
+                   else (lazyEvalDir := SOME NONE; NONE)
+                 end
+             | NONE =>
+                 if required then
+                   raise Error "program references eval/load but eval support layer (bin/rscheme.eval.layer) is not available"
+                 else (lazyEvalDir := SOME NONE; NONE))
+      fun getEvalDigest (required : bool) : string =
+        case !lazyEvalDigest of
+          SOME d => d
+        | NONE =>
+            (case resolveEvalDir required of
+               SOME evalDir =>
+                 let val d = fastAbiLayerDigest evalDir in
+                   lazyEvalDigest := SOME d;
+                   d
+                 end
+             | NONE => (lazyEvalDigest := SOME "none"; "none"))
+      fun getEvalLayer (required : bool) : ScmSupportAbi.layer option =
+        case !lazyEvalLayer of
+          SOME l => SOME l
+        | NONE =>
+            (case resolveEvalDir required of
+               SOME evalDir =>
+                 let val el = loadAbiLayerFiltered (evalDir, "scm_eval_bridge") in
+                   lazyEvalLayer := SOME el;
+                   SOME el
+                 end
+             | NONE => NONE)
 
       val fileHashes : string StringMap.map ref = ref StringMap.empty
 
@@ -2849,7 +3191,7 @@ struct
 
       fun lookupInStore (k : string, holdsFn : St.head -> UnitStore.verdict)
           : (St.head, St.sections) UnitStore.found option =
-        if #whole opts then NONE
+        if useWhole then NONE
         else
           let
             fun tryBaseLayers (res : (St.head, St.sections) UnitStore.found) =
@@ -2965,7 +3307,8 @@ struct
             sourceHashes : (string * string) list,
             libDef : Lib.library_def option ref,
             declUsages : St.usage list,
-            peeked : (St.entry * string * If.t) option
+            peeked : (St.entry * string * If.t) option,
+            peekedStdlib : (string * If.stdlib_meta) option
           }
 
       val nodesRef : lib_node StringMap.map ref = ref StringMap.empty
@@ -3111,7 +3454,7 @@ struct
 
       fun peekCachedDiskEntry (libName : Lib.lib_name, path : string, srcHash : string)
           : (St.entry * string * If.t) option =
-        if #whole opts orelse verify orelse (not (Option.isSome storeDirOpt) andalso null readLayers) then
+        if useWhole orelse verify orelse (not (Option.isSome storeDirOpt) andalso null readLayers) then
           NONE
         else
           let
@@ -3133,6 +3476,41 @@ struct
           in
             tryOne (lookupInStore (k, peekHolds))
           end
+
+      fun peekStdlibDiskEntry (libName : Lib.lib_name, path : string, srcHash : string)
+          : (string * If.stdlib_meta) option =
+        if useWhole orelse verify orelse not (isShareLibPath path) then NONE
+        else
+          case stdlibDirOpt of
+            NONE => NONE
+          | SOME stdDir =>
+              let
+                val cliPath = pathJoin (stdDir, "ifaces/" ^ unitStemFor libName ^ ".cli")
+              in
+                if not (fileExists cliPath) then NONE
+                else
+                  let
+                    val meta = If.decodeStdlibMeta (bytesOf cliPath)
+                    val libIface = #lib (#iface meta)
+                    val us = #usages meta
+                    val srcOk =
+                      case List.find (fn (uk, _) => uk = "src") us of
+                        SOME (_, uv) => uv = srcHash
+                      | NONE => false
+                    val ok =
+                      Lib.libNameEq (#name libIface, libName)
+                      andalso #std libIface = #std cfg
+                      andalso #phasing libIface = #phasing cfg
+                      andalso srcOk
+                      andalso List.all (fn (uk, uv) =>
+                        if uk = "src" then uv = srcHash
+                        else if String.isPrefix "dep " uk then true
+                        else checkPeekUsage path (uk, uv)) us
+                  in
+                    if ok then SOME (cliPath, meta) else NONE
+                  end
+                  handle If.Bad _ => NONE | IO.Io _ => NONE
+              end
 
       val visitedLibs : StringSet.set ref = ref StringSet.empty
       val rootDepNamesRev : Lib.lib_name list ref = ref []
@@ -3175,9 +3553,10 @@ struct
                             val srcHash = hashOfFile path
                             val sHashes = [("src", srcHash)]
                           in
-                            case peekCachedDiskEntry (name, path, srcHash) of
-                              SOME (e, sum, iface) =>
+                            case (if needUnitCode then peekStdlibDiskEntry (name, path, srcHash) else NONE) of
+                              SOME (cliPath, smeta) =>
                                 let
+                                  val iface = #iface smeta
                                   val deps = List.map #1 (#deps (#lib iface))
                                   val node = NodeDisk {
                                     name = name,
@@ -3187,38 +3566,81 @@ struct
                                     sourceHashes = sHashes,
                                     libDef = ref NONE,
                                     declUsages = [],
-                                    peeked = SOME (e, sum, iface)
+                                    peeked = NONE,
+                                    peekedStdlib = SOME (cliPath, smeta)
                                   }
                                 in
                                   nodesRef := StringMap.insert (!nodesRef, k, node);
                                   List.app (fn depNm => loadLib (nextAllowSrfi, sp, depNm)) deps
                                 end
                             | NONE =>
-                                let
-                                  val fileLibs = getFileLibrariesWithSrfi (allowFileSrfi, SOME name, path)
-                                  val lib =
-                                    case List.find (fn (fl : Lib.library_def) => Lib.libNameEq (#name fl, name)) fileLibs of
-                                      SOME fl => fl
-                                    | NONE => raise Lib.LibraryError (sp, "file " ^ path ^ " does not define library " ^ Lib.libNameToString name)
-                                  val declUsages = scanDeclUsagesForPath path
-                                  val deps = List.map (#1 o Lib.importSetTarget) (#imports lib)
-                                  val node = NodeDisk {
-                                    name = name,
-                                    path = path,
-                                    deps = deps,
-                                    version = #version lib,
-                                    sourceHashes = sHashes,
-                                    libDef = ref (SOME lib),
-                                    declUsages = declUsages,
-                                    peeked = NONE
-                                  }
-                                in
-                                  nodesRef := StringMap.insert (!nodesRef, k, node);
-                                  List.app (fn imp =>
-                                    let val (depNm, _, depSp) = Lib.importSetTarget imp in
-                                      loadLib (nextAllowSrfi, depSp, depNm)
-                                    end) (#imports lib)
-                                end
+                                (case peekCachedDiskEntry (name, path, srcHash) of
+                                   SOME (e, sum, iface) =>
+                                     let
+                                       val deps = List.map #1 (#deps (#lib iface))
+                                       val node = NodeDisk {
+                                         name = name,
+                                         path = path,
+                                         deps = deps,
+                                         version = #version (#lib iface),
+                                         sourceHashes = sHashes,
+                                         libDef = ref NONE,
+                                         declUsages = [],
+                                         peeked = SOME (e, sum, iface),
+                                         peekedStdlib = peekStdlibDiskEntry (name, path, srcHash)
+                                       }
+                                     in
+                                       nodesRef := StringMap.insert (!nodesRef, k, node);
+                                       List.app (fn depNm => loadLib (nextAllowSrfi, sp, depNm)) deps
+                                     end
+                                 | NONE =>
+                                     (case peekStdlibDiskEntry (name, path, srcHash) of
+                                        SOME (cliPath, smeta) =>
+                                          let
+                                            val iface = #iface smeta
+                                            val deps = List.map #1 (#deps (#lib iface))
+                                            val node = NodeDisk {
+                                              name = name,
+                                              path = path,
+                                              deps = deps,
+                                              version = #version (#lib iface),
+                                              sourceHashes = sHashes,
+                                              libDef = ref NONE,
+                                              declUsages = [],
+                                              peeked = NONE,
+                                              peekedStdlib = SOME (cliPath, smeta)
+                                            }
+                                          in
+                                            nodesRef := StringMap.insert (!nodesRef, k, node);
+                                            List.app (fn depNm => loadLib (nextAllowSrfi, sp, depNm)) deps
+                                          end
+                                      | NONE =>
+                                          let
+                                            val fileLibs = getFileLibrariesWithSrfi (allowFileSrfi, SOME name, path)
+                                            val lib =
+                                              case List.find (fn (fl : Lib.library_def) => Lib.libNameEq (#name fl, name)) fileLibs of
+                                                SOME fl => fl
+                                              | NONE => raise Lib.LibraryError (sp, "file " ^ path ^ " does not define library " ^ Lib.libNameToString name)
+                                            val declUsages = scanDeclUsagesForPath path
+                                            val deps = List.map (#1 o Lib.importSetTarget) (#imports lib)
+                                            val node = NodeDisk {
+                                              name = name,
+                                              path = path,
+                                              deps = deps,
+                                              version = #version lib,
+                                              sourceHashes = sHashes,
+                                              libDef = ref (SOME lib),
+                                              declUsages = declUsages,
+                                              peeked = NONE,
+                                              peekedStdlib = NONE
+                                            }
+                                          in
+                                            nodesRef := StringMap.insert (!nodesRef, k, node);
+                                            List.app (fn imp =>
+                                              let val (depNm, _, depSp) = Lib.importSetTarget imp in
+                                                loadLib (nextAllowSrfi, depSp, depNm)
+                                              end) (#imports lib)
+                                          end))
                           end
                       | NONE =>
                           case StringMap.find (defaultBuiltinMap, k) of
@@ -3295,6 +3717,42 @@ struct
       val resolvedMap : resolved_entry StringMap.map ref =
         ref (StringMap.foldli (fn (k, v, m) => StringMap.insert (m, k, v)) defaultBuiltinMap explicitBuiltinMap)
       val unitsRev : Lib.compiled_unit list ref = ref []
+      val lazyUnitsRev : lazy_compiled_unit list ref = ref []
+      val unitDepsMap : Lib.lib_name list StringMap.map ref = ref StringMap.empty
+      val unitProcsMap : ScmToMid.exported_proc list StringMap.map ref = ref StringMap.empty
+      val unitGlobalsMap : ScmToMid.exported_global list StringMap.map ref = ref StringMap.empty
+      val bootGlobalsMap : ScmToMid.exported_global StringMap.map ref = ref StringMap.empty
+      val stdHitKeys : StringSet.set ref = ref StringSet.empty
+      val unitInfoRev : (Lib.lib_name * string * string * unit_code_loc) list ref = ref []
+      val anyEvalRef : bool ref = ref false
+      val canWriteStore = StoreCli.memoFits {whole = useWhole} andalso Option.isSome storeDirOpt
+      val canReadStore = not useWhole andalso (Option.isSome storeDirOpt orelse not (null readLayers))
+
+      fun memoCore (decodeFn : unit -> C.program) : unit -> C.program =
+        let val r : C.program option ref = ref NONE in
+          fn () =>
+            case !r of
+              SOME p => p
+            | NONE => let val p = decodeFn () in r := SOME p; p end
+        end
+
+      fun transDepKeysOf (directDeps : Lib.lib_name list) : string list =
+        let
+          val seen : StringSet.set ref = ref StringSet.empty
+          fun visit nm =
+            let val k = Lib.libNameKey nm in
+              if StringSet.member (!seen, k) then ()
+              else (
+                seen := StringSet.add (!seen, k);
+                case StringMap.find (!unitDepsMap, k) of
+                  SOME ds => List.app visit ds
+                | NONE => ()
+              )
+            end
+          val () = List.app visit directDeps
+        in
+          List.filter (fn k => StringSet.member (!seen, k)) sortedKeys
+        end
 
       fun currentUsageVal (srcFile : string) (uk : string, _ : string) : string =
         if String.isPrefix "dep " uk then
@@ -3317,12 +3775,12 @@ struct
         | SOME (NodeBuiltin _) => ()
         | SOME node =>
             let
-              val (libName, srcFile, sHashes, libDefOptRef, baseDeclUsages, peekedOpt) =
+              val (libName, srcFile, sHashes, libDefOptRef, baseDeclUsages, peekedOpt, peekedStdOpt) =
                 case node of
                   NodeInline {lib, sourceHashes, ...} =>
-                    (#name lib, #sourceFile lib, sourceHashes, ref (SOME lib), [], NONE)
-                | NodeDisk {name, path, sourceHashes, libDef, declUsages, peeked, ...} =>
-                    (name, path, sourceHashes, libDef, declUsages, peeked)
+                    (#name lib, #sourceFile lib, sourceHashes, ref (SOME lib), [], NONE, NONE)
+                | NodeDisk {name, path, sourceHashes, libDef, declUsages, peeked, peekedStdlib, ...} =>
+                    (name, path, sourceHashes, libDef, declUsages, peeked, peekedStdlib)
                 | NodeBuiltin _ => raise Error "unreachable builtin node"
 
               val unitLabel = Lib.libNameToString libName
@@ -3344,34 +3802,103 @@ struct
                      | UnitStore.Refused _ => lookupInStore (k, holdsFn))
                 | NONE => lookupInStore (k, holdsFn)
 
-              fun takeCached (e : St.entry, sum : string) : Lib.compiled_unit * resolved_entry * string =
+              fun stdlibCliValid (smeta : If.stdlib_meta) : bool =
                 let
-                  val secs = #sections e
-                  val iface =
-                    If.decode (#iface secs)
-                    handle If.Bad msg => raise Error ("corrupt interface in store for " ^ unitLabel ^ ": " ^ msg)
+                  val libIface = #lib (#iface smeta)
+                  val srcHash =
+                    case List.find (fn (dk, _) => dk = "src") sHashes of
+                      SOME (_, h) => h
+                    | NONE => ""
+                  val us = #usages smeta
+                in
+                  Lib.libNameEq (#name libIface, libName)
+                  andalso #std libIface = #std cfg
+                  andalso #phasing libIface = #phasing cfg
+                  andalso List.all (fn (uk, uv) =>
+                    if uk = "src" then uv = srcHash
+                    else currentUsageVal srcFile (uk, uv) = uv) us
+                end
+
+              fun lookupStdlibCli () : (string * If.stdlib_meta) option =
+                if useWhole orelse verify orelse not (isShareLibPath srcFile) then NONE
+                else
+                  case peekedStdOpt of
+                    SOME (cliPath, smeta) =>
+                      if stdlibCliValid smeta then SOME (cliPath, smeta) else NONE
+                  | NONE =>
+                      (case stdlibDirOpt of
+                         NONE => NONE
+                       | SOME stdDir =>
+                           let val cliPath = pathJoin (stdDir, "ifaces/" ^ unitStemFor libName ^ ".cli") in
+                             if not (fileExists cliPath) then NONE
+                             else
+                               let val smeta = If.decodeStdlibMeta (bytesOf cliPath) in
+                                 if stdlibCliValid smeta then SOME (cliPath, smeta) else NONE
+                               end
+                               handle If.Bad _ => NONE | IO.Io _ => NONE
+                           end)
+
+              fun entryFromIface (iface : If.t) : resolved_entry =
+                let
                   val libIface = #lib iface
-                  val unitProg =
-                    CT.parse (#parts secs St.corePart)
-                    handle CT.ParseError (_, msg) => raise Error ("corrupt ScmCore in store for " ^ unitLabel ^ ": " ^ msg)
-                  val () = if Pass.linting' 2 then CL.checkPhase CL.Raw unitProg else ()
-                  val fp = If.fingerprint iface
                   val origMap =
                     List.foldl (fn ((ok, ov), m) => StringMap.insert (m, ok, ov))
                                StringMap.empty (#origins iface)
-                  val rEntry : resolved_entry = {
+                in
+                  {
                     name = #name libIface,
                     version = #version libIface,
                     exports = #exports libIface,
                     hiddenExports = #hiddenExports libIface,
                     origins = origMap
                   }
-                  val cUnit : Lib.compiled_unit = {iface = libIface, program = unitProg}
+                end
+
+              fun takeCachedStore (e : St.entry, sum : string) : If.t * (unit -> C.program) * string * resolved_entry * string =
+                let
+                  val secs = #sections e
+                  val iface =
+                    If.decode (#iface secs)
+                    handle If.Bad msg => raise Error ("corrupt interface in store for " ^ unitLabel ^ ": " ^ msg)
+                  val coreBytes = #parts secs St.corePart
+                  val coreHash = Pickle.hash coreBytes
+                  val getProg = memoCore (fn () =>
+                    let
+                      val p = If.decodeCore coreBytes
+                        handle If.Bad msg => raise Error ("corrupt ScmCore in store for " ^ unitLabel ^ ": " ^ msg)
+                    in
+                      if Pass.linting' 2 then CL.checkPhase CL.Raw p else ();
+                      p
+                    end)
+                  val fp = If.fingerprint iface
+                  val rEntry = entryFromIface iface
                 in
                   depFps := StringMap.insert (!depFps, libKey, fp);
                   priorRef := Option.map (fn p => St.priorNext (p, (libKey, k, sum))) priorBefore;
-                  say (unitLabel, "cached");
-                  (cUnit, rEntry, sum)
+                  (iface, getProg, coreHash, rEntry, fp)
+                end
+
+              fun takeCachedStdlib (cliPath : string, smeta : If.stdlib_meta) : If.t * (unit -> C.program) * string * resolved_entry * string =
+                let
+                  val iface = #iface smeta
+                  val coreHash = #coreHash smeta
+                  val getProg = memoCore (fn () =>
+                    let
+                      val hdr = If.decodeStdlibHeader (bytesOf cliPath)
+                        handle If.Bad msg => raise Error ("corrupt stdlib .cli " ^ cliPath ^ ": " ^ msg)
+                             | IO.Io _ => raise Error ("missing stdlib .cli " ^ cliPath)
+                      val p = If.decodeCore (#coreBytes hdr)
+                        handle If.Bad msg => raise Error ("corrupt ScmCore in stdlib .cli for " ^ unitLabel ^ ": " ^ msg)
+                    in
+                      if Pass.linting' 2 then CL.checkPhase CL.Raw p else ();
+                      p
+                    end)
+                  val fp = If.fingerprint iface
+                  val rEntry = entryFromIface iface
+                in
+                  depFps := StringMap.insert (!depFps, libKey, fp);
+                  priorRef := Option.map (fn p => St.priorNext (p, (libKey, k, fp))) priorBefore;
+                  (iface, getProg, coreHash, rEntry, fp)
                 end
 
               fun getLibDef () : Lib.library_def =
@@ -3393,8 +3920,8 @@ struct
                       l
                     end
 
-              fun compileFresh (storedOpt : (St.entry * string) option, why : string)
-                  : Lib.compiled_unit * resolved_entry =
+              fun compileFreshUnit (storedOpt : (St.entry * string) option)
+                  : If.t * (unit -> C.program) * string * resolved_entry * string * bool =
                 let
                   val lib = getLibDef ()
                   val extraUsages : St.usage list ref = ref baseDeclUsages
@@ -3411,7 +3938,7 @@ struct
                     end
 
                   val (cUnit, rEntry, originRows) =
-                    compileSingleLibraryUnit (libOpts, hasLibTracked, onInc, List.rev (!unitsRev), !resolvedMap, lib)
+                    compileSingleLibraryUnitLazy (libOpts, hasLibTracked, onInc, List.rev (!lazyUnitsRev), !resolvedMap, lib)
 
                   val libIface = #iface cUnit
                   val depUsageList =
@@ -3436,7 +3963,7 @@ struct
                     exportedGlobals = []
                   }
                   val ifaceBytes = If.encode ifaceRec
-                  val coreBytes = CT.show (If.stripCoreSpansProg (#program cUnit))
+                  val coreBytes = If.encodeCore (#program cUnit)
                   val () =
                     case (verify, storedOpt) of
                       (true, SOME (e, _)) =>
@@ -3453,32 +3980,333 @@ struct
                           else ()
                         end
                     | _ => ()
+                  val () =
+                    if verify andalso isShareLibPath srcFile then
+                      case stdlibDirOpt of
+                        NONE => ()
+                      | SOME stdDir =>
+                          let val cliPath = pathJoin (stdDir, "ifaces/" ^ unitStemFor libName ^ ".cli") in
+                            if fileExists cliPath then
+                              let
+                                val hdrOld =
+                                  If.decodeStdlibHeader (bytesOf cliPath)
+                                  handle If.Bad msg =>
+                                    raise Error ("--verify-store: corrupt stdlib .cli " ^ cliPath ^ ": " ^ msg)
+                                val oldIfNoCode : If.t = {
+                                  lib = #lib (#iface hdrOld),
+                                  evalReachable = #evalReachable (#iface hdrOld),
+                                  depFingerprints = #depFingerprints (#iface hdrOld),
+                                  origins = #origins (#iface hdrOld),
+                                  exportedProcs = [],
+                                  exportedGlobals = []
+                                }
+                              in
+                                if If.encode oldIfNoCode <> ifaceBytes then
+                                  raise Error ("--verify-store: stdlib .cli interface differs for " ^ unitLabel)
+                                else if #coreBytes hdrOld <> coreBytes then
+                                  raise Error ("--verify-store: stdlib .cli ScmCore differs for " ^ unitLabel)
+                                else ()
+                              end
+                            else ()
+                          end
+                    else ()
                   val sum = keepInStore (k, allUsages, getOpt (priorBefore, ""), ifaceBytes, coreBytes)
+                  val coreHash = Pickle.hash coreBytes
                   val fp = If.fingerprint ifaceRec
+                  val prog = #program cUnit
                 in
                   depFps := StringMap.insert (!depFps, libKey, fp);
                   priorRef := Option.map (fn p => St.priorNext (p, (libKey, k, sum))) priorBefore;
-                  say (unitLabel, "compiled" ^ why);
-                  (cUnit, rEntry)
+                  (ifaceRec, fn () => prog, coreHash, rEntry, fp, true)
                 end
 
-              val (cUnit, rEntry) =
+              val (iface, getProg, coreHash, rEntry, fp, wasCompiledUnit, stdHdrOpt) =
                 case foundOpt of
                   SOME (UnitStore.Found (e, sum)) =>
-                    if verify then compileFresh (SOME (e, sum), " (verified)")
-                    else let val (u, r, _) = takeCached (e, sum) in (u, r) end
+                    if verify then
+                      let val (i, g, ch, r, f, c) = compileFreshUnit (SOME (e, sum)) in
+                        (i, g, ch, r, f, c, NONE)
+                      end
+                    else
+                      let val (i, g, ch, r, f) = takeCachedStore (e, sum) in
+                        (i, g, ch, r, f, false, lookupStdlibCli ())
+                      end
                 | SOME (UnitStore.FoundBehind (e, sum)) =>
-                    if verify then compileFresh (SOME (e, sum), " (verified)")
-                    else let val (u, r, _) = takeCached (e, sum) in (u, r) end
-                | SOME (UnitStore.Missed _) => compileFresh (NONE, "")
-                | NONE => compileFresh (NONE, "")
+                    if verify then
+                      let val (i, g, ch, r, f, c) = compileFreshUnit (SOME (e, sum)) in
+                        (i, g, ch, r, f, c, NONE)
+                      end
+                    else
+                      let val (i, g, ch, r, f) = takeCachedStore (e, sum) in
+                        (i, g, ch, r, f, false, lookupStdlibCli ())
+                      end
+                | _ =>
+                    (case lookupStdlibCli () of
+                       SOME hdr =>
+                         let val (i, g, ch, r, f) = takeCachedStdlib hdr in
+                           (i, g, ch, r, f, false, SOME hdr)
+                         end
+                     | NONE =>
+                         let val (i, g, ch, r, f, c) = compileFreshUnit NONE in
+                           (i, g, ch, r, f, c, NONE)
+                         end)
+
+              val directDeps = List.map #1 (#deps (#lib iface))
+              val () = unitDepsMap := StringMap.insert (!unitDepsMap, libKey, directDeps)
+              val () = if #evalReachable iface then anyEvalRef := true else ()
+
+              val statusTag =
+                if not needUnitCode then
+                  if wasCompiledUnit then (if verify then "compiled (verified)" else "compiled")
+                  else "cached"
+                else
+                  let
+                    val unitId = unitIdentityFor libName
+                    val transKeys = transDepKeysOf directDeps
+                    val depProcs =
+                      List.concat (List.map (fn dk => Option.getOpt (StringMap.find (!unitProcsMap, dk), [])) transKeys)
+                    val depGlobals =
+                      List.concat (List.map (fn dk => Option.getOpt (StringMap.find (!unitGlobalsMap, dk), [])) transKeys)
+                    val depGlobalKeySet =
+                      List.foldl (fn (eg : ScmToMid.exported_global, s) =>
+                        StringSet.add (s, C.libRefToString (#lib eg) ^ "#" ^ Int.toString (#slot eg)))
+                        StringSet.empty depGlobals
+                    val extraBootGlobals =
+                      if not (#evalReachable iface) orelse StringMap.isEmpty (!bootGlobalsMap) then []
+                      else
+                        let
+                          val cg = #globals (getProg ())
+                          val seen = ref depGlobalKeySet
+                        in
+                          List.mapPartial (fn (lib, slot, _) =>
+                            if #libPath lib = ["$boot"] then
+                              let val gk = C.libRefToString lib ^ "#" ^ Int.toString slot in
+                                if StringSet.member (!seen, gk) then NONE
+                                else
+                                  case StringMap.find (!bootGlobalsMap, gk) of
+                                    SOME eg => (seen := StringSet.add (!seen, gk); SOME eg)
+                                  | NONE => NONE
+                              end
+                            else NONE) cg
+                        end
+                    val unitImpGlobals = depGlobals @ extraBootGlobals
+                    val alreadyOwned =
+                      List.foldl (fn (eg : ScmToMid.exported_global, s) =>
+                        StringSet.add (s, C.libRefToString (#lib eg) ^ "#" ^ Int.toString (#slot eg)))
+                        StringSet.empty unitImpGlobals
+                    val impDigest =
+                      Pickle.hash (If.encodeExportedProcs depProcs ^ "\000" ^ If.encodeExportedGlobals unitImpGlobals)
+
+                    val evalDigest =
+                      if #evalReachable iface then getEvalDigest true
+                      else "none"
+                    val supDigest = getSupportDigest ()
+                    val codeConfig = St.codeConfiguration (opts, supDigest, evalDigest)
+                    val codeSettings = St.codeSettings (opts, supDigest, evalDigest)
+                    val codeKey = St.key ("code:" ^ libKey, [("iface", fp), ("core", coreHash), ("imp", impDigest)])
+
+                    fun lookupCode () : (If.code_meta * string * string) option =
+                      if not canReadStore then NONE
+                      else
+                        let
+                          val holdsCode = St.holds {level = St.codeLintLevel (), current = fn _ => "?"}
+                          val found =
+                            if verify then St.lookupInVerify {storeDir = storeDirOpt, readLayers = readLayers, config = codeConfig, key = codeKey, holds = holdsCode}
+                            else St.lookupIn {storeDir = storeDirOpt, readLayers = readLayers, config = codeConfig, key = codeKey, holds = holdsCode}
+                          fun decodeFound (sections : St.sections) =
+                            (let val meta = If.decodeCodeMeta (#iface sections) in
+                               SOME (meta, codeConfig, #parts sections St.corePart)
+                             end
+                             handle If.Bad msg =>
+                               if verify then raise Error ("--verify-store: corrupt .rbu metadata in store (" ^ unitLabel ^ "): " ^ msg)
+                               else NONE)
+                        in
+                          case found of
+                            UnitStore.Found ({sections, ...}, _) => decodeFound sections
+                          | UnitStore.FoundBehind ({sections, ...}, _) => decodeFound sections
+                          | UnitStore.Missed why =>
+                              if verify andalso StoreCli.isUnexpectedMiss why then
+                                raise Error ("--verify-store: unit .rbu " ^ unitLabel ^ ": " ^ why)
+                              else NONE
+                        end
+
+                    fun saveCode (meta : If.code_meta, uBytes : string) : unit_code_loc =
+                      if not canWriteStore then LocBytes uBytes
+                      else
+                        case storeDirOpt of
+                          SOME dir =>
+                            (ignore (St.store {
+                               dir = dir,
+                               settings = codeSettings,
+                               config = codeConfig,
+                               key = codeKey,
+                               entry = {
+                                 head = {
+                                   usages = [],
+                                   exports = Pickle.hash uBytes,
+                                   level = St.codeLintLevel (),
+                                   prior = ""
+                                 },
+                                 sections = {
+                                   iface = If.encodeCodeMeta meta,
+                                   parts = fn _ => uBytes,
+                                   count = 1
+                                 }
+                               }
+                             });
+                             LocStore {config = codeConfig, key = codeKey})
+                        | NONE => LocBytes uBytes
+
+                    val tgtSub = stdlibSubdirFor (target, !Pass.level)
+
+                    fun tryStdlibRbu () : (If.code_meta * unit_code_loc) option =
+                      if useWhole orelse not defaultCode orelse not (isShareLibPath srcFile) then NONE
+                      else
+                        case (stdlibDirOpt, stdHdrOpt) of
+                          (SOME stdDir, SOME (_, smeta)) =>
+                            let
+                              val stem = unitStemFor libName
+                              val rbuPath = pathJoin (stdDir, tgtSub ^ "/" ^ stem ^ ".rbu")
+                              val metaPath = pathJoin (stdDir, tgtSub ^ "/" ^ stem ^ ".meta")
+                              val hIf = #iface smeta
+                              val sameDeps =
+                                ListPair.all (fn ((dn, dfp), (_, _)) =>
+                                  let val dk = Lib.libNameKey dn in
+                                    Option.getOpt (StringMap.find (!depFps, dk), "") = dfp
+                                  end) (#depFingerprints hIf, #deps (#lib hIf))
+                                handle UnequalLengths => false
+                              val allDepsStd =
+                                List.all (fn dk =>
+                                  case StringMap.find (allNodes, dk) of
+                                    SOME (NodeBuiltin _) => true
+                                  | _ => StringSet.member (!stdHitKeys, dk)) transKeys
+                            in
+                              if sameDeps
+                                 andalso allDepsStd
+                                 andalso fileExists rbuPath
+                                 andalso fileExists metaPath
+                                 andalso rbuHeaderMatches (codeFp, unitId, rbuPath)
+                              then
+                                (let
+                                   val meta = If.decodeCodeMeta (bytesOf metaPath)
+                                   val hasBootCollision =
+                                     List.exists (fn (eg : ScmToMid.exported_global) =>
+                                       #libPath (#lib eg) = ["$boot"]
+                                       andalso StringMap.member (!bootGlobalsMap, C.libRefToString (#lib eg) ^ "#" ^ Int.toString (#slot eg)))
+                                       (#globals meta)
+                                 in
+                                   if hasBootCollision then NONE
+                                   else (stdHitKeys := StringSet.add (!stdHitKeys, libKey); SOME (meta, LocFile rbuPath))
+                                 end
+                                 handle If.Bad _ => NONE | IO.Io _ => NONE)
+                              else NONE
+                            end
+                        | _ => NONE
+
+                    fun compileCodeFresh () : If.code_meta * string * string =
+                      let
+                        val coreProg = getProg ()
+                        val midProg0 = materializeBootGlobalsForMidWith (#std opts, alreadyOwned, coreProg)
+                        val optOpts = scmOptOptionsForLevel ()
+                        val evalSupportOpt =
+                          if isEvalReachableProg midProg0 then getEvalLayer true
+                          else NONE
+                        val evalProcs =
+                          case evalSupportOpt of
+                            SOME el => buildEvalImportedProcsFor (el, alreadyOwned, midProg0)
+                          | NONE => []
+                        val toMidOpts : ScmToMid.options = {
+                          support = SOME (getSupportLayer ()),
+                          evalSupport = evalSupportOpt,
+                          optOptions = optOpts,
+                          importedProcs = depProcs @ evalProcs,
+                          importedGlobals = unitImpGlobals,
+                          entry = ScmToMid.EntryLibrary,
+                          initRuntime = false
+                        }
+                        val {unit, procs, globals, evalReachable} =
+                          ScmToMid.compileUnit ({identity = unitId, lower = toMidOpts}, midProg0)
+                        val meta : If.code_meta = {
+                          procs = procs,
+                          globals = globals,
+                          evalReachable = evalReachable
+                        }
+                        val uBytes = StoreCli.encodeUnitBytes (codeFp, unit)
+                      in
+                        (meta, uBytes, If.encodeCodeMeta meta)
+                      end
+
+                    val (meta, loc, codeTag) =
+                      case (if verify then NONE else lookupCode ()) of
+                        SOME (m, cfgHit, _) =>
+                          (m, LocStore {config = cfgHit, key = codeKey},
+                           if wasCompiledUnit then "compiled" else "cached")
+                      | NONE =>
+                          (case (if verify then NONE else tryStdlibRbu ()) of
+                             SOME (m, locFile) => (m, locFile, "cached")
+                           | NONE =>
+                               let
+                                 val (m, uBytes, metaBytes) = compileCodeFresh ()
+                                 val () =
+                                   if verify then
+                                     case lookupCode () of
+                                       SOME (_, _, oldBytes) =>
+                                         if uBytes = oldBytes then ()
+                                         else raise Error ("--verify-store: unit .rbu differs from store: " ^ unitLabel)
+                                     | NONE => ()
+                                   else ()
+                                 val () =
+                                   if verify andalso defaultCode andalso isShareLibPath srcFile then
+                                     case stdlibDirOpt of
+                                       NONE => ()
+                                     | SOME stdDir =>
+                                         let
+                                           val stem = unitStemFor libName
+                                           val rbuPath = pathJoin (stdDir, tgtSub ^ "/" ^ stem ^ ".rbu")
+                                           val metaPath = pathJoin (stdDir, tgtSub ^ "/" ^ stem ^ ".meta")
+                                         in
+                                           if fileExists rbuPath then
+                                             if bytesOf rbuPath <> uBytes then
+                                               raise Error ("--verify-store: stdlib .rbu differs from fresh compilation: " ^ unitLabel)
+                                             else if fileExists metaPath andalso bytesOf metaPath <> metaBytes then
+                                               raise Error ("--verify-store: stdlib .meta differs from fresh compilation: " ^ unitLabel)
+                                             else ()
+                                           else ()
+                                         end
+                                   else ()
+                                 val locOut =
+                                   if verify then LocBytes uBytes
+                                   else saveCode (m, uBytes)
+                               in
+                                 (m, locOut,
+                                  if verify then "compiled (verified)"
+                                  else if wasCompiledUnit then "compiled"
+                                  else "cached")
+                               end)
+                    val codeDig = unitCodeDigest (coreHash, impDigest, meta)
+                  in
+                    unitProcsMap := StringMap.insert (!unitProcsMap, libKey, #procs meta);
+                    unitGlobalsMap := StringMap.insert (!unitGlobalsMap, libKey, #globals meta);
+                    List.app (fn (eg : ScmToMid.exported_global) =>
+                      if #libPath (#lib eg) = ["$boot"] then
+                        bootGlobalsMap := StringMap.insert (!bootGlobalsMap, C.libRefToString (#lib eg) ^ "#" ^ Int.toString (#slot eg), eg)
+                      else ()) (#globals meta);
+                    if #evalReachable meta then anyEvalRef := true else ();
+                    unitInfoRev := (libName, fp, codeDig, loc) :: !unitInfoRev;
+                    codeTag
+                  end
             in
+              say (unitLabel, statusTag);
               resolvedMap := StringMap.insert (!resolvedMap, libKey, rEntry);
-              unitsRev := cUnit :: !unitsRev
+              lazyUnitsRev := {iface = #lib iface, getProgram = getProg} :: !lazyUnitsRev;
+              if needLinkedCore then
+                unitsRev := {iface = #lib iface, program = getProg ()} :: !unitsRev
+              else ()
             end
 
       val () = List.app buildOrLoadLibNode sortedKeys
       val units = List.rev (!unitsRev)
+      val lazyUnits = List.rev (!lazyUnitsRev)
       val rMap = !resolvedMap
 
       (* Expand main top-level program against resolvedMap and units *)
@@ -3547,7 +4375,7 @@ struct
       val env0 =
         if #hasExplicitImports progDef then
           let
-            val eInit = initNeededUnitsInEnv (units, !expandDepsRef, pubBindings, depHidden, Ex.emptyEnv cfg)
+            val eInit = initNeededUnitsLazy (lazyUnits, !expandDepsRef, pubBindings, depHidden, Ex.emptyEnv cfg)
             val e1 = List.foldl (fn ((b, sh), e) => Ex.importBindings (e, [b], sh)) eInit pubBindings
           in
             Ex.importBindings (e1, depHidden, 0)
@@ -3598,10 +4426,62 @@ struct
         maxLamId = #maxLamId res
       })
       val mainProg = #program res
-      val linkedProg = Lib.linkUnits (units, mainProg)
+      val linkedProg =
+        if needLinkedCore then Lib.linkUnits (units, mainProg)
+        else mainProg
       val () = Option.app UnitStore.memoWrite statMemo
+
+      val allProcs =
+        if needUnitCode then
+          List.concat (List.map (fn k => Option.getOpt (StringMap.find (!unitProcsMap, k), [])) sortedKeys)
+        else []
+      val allGlobals =
+        if needUnitCode then
+          let
+            val seen = ref StringSet.empty
+            val raw =
+              List.concat (List.map (fn k => Option.getOpt (StringMap.find (!unitGlobalsMap, k), [])) sortedKeys)
+          in
+            List.filter (fn (eg : ScmToMid.exported_global) =>
+              let val gk = C.libRefToString (#lib eg) ^ "#" ^ Int.toString (#slot eg) in
+                if StringSet.member (!seen, gk) then false
+                else (seen := StringSet.add (!seen, gk); true)
+              end) raw
+          end
+        else []
+      val ownedBootSet =
+        StringMap.foldli (fn (gk, _, s) => StringSet.add (s, gk)) StringSet.empty (!bootGlobalsMap)
+      val anyEval = !anyEvalRef orelse isEvalReachableProg mainProg
     in
-      {units = units, mainProgram = mainProg, linkedProgram = linkedProg}
+      {units = units,
+       mainProgram = mainProg,
+       linkedProgram = linkedProg,
+       unitInfo = List.rev (!unitInfoRev),
+       allProcs = allProcs,
+       allGlobals = allGlobals,
+       alreadyOwnedBoot = ownedBootSet,
+       anyEvalReachable = anyEval}
+    end
+
+  fun compileProgramWithStore
+      (opts : O.options, progName : string, libOpts : Lib.options,
+       mainFile : string, combinedSrc : string)
+      : {units : Lib.compiled_unit list,
+         mainProgram : C.program,
+         linkedProgram : C.program} =
+    let
+      val r =
+        compileProgramUnitsWithStore {
+          opts = opts,
+          progName = progName,
+          libOpts = libOpts,
+          mainFile = mainFile,
+          combinedSrc = combinedSrc,
+          needLinkedCore = true,
+          needUnitCode = false
+        }
+    in
+      {units = #units r, mainProgram = #mainProgram r, linkedProgram = #linkedProgram r}
     end
 
   (* ---- Expansion, core lowering & validation ---- *)
@@ -3681,51 +4561,123 @@ struct
 
   (* ---- Bytecode compilation via ScmOpt -> ScmToMid -> MidPipeline -> ScmSupportAbi ---- *)
 
-  fun scmOptOptionsForLevel () : ScmOpt.options =
-    if !Pass.level = 0 then
-      {fixLetrec = true,
-       assignConv = true,
-       foldConstants = false,
-       fuseCallWithValues = false,
-       specializePrims = false,
-       betaReduce = false,
-       analyzeContFree = true,
-       knownGlobals = []}
-    else
-      ScmOpt.defaultOptions
+  fun baseHeaderDigestMatches (path : string, expectedTarget : string, expectedFp : int, expectedDigest : string) : bool =
+    EmitBase.baseHeaderMatches {
+      path = path,
+      expectedTarget = expectedTarget,
+      expectedFingerprint = expectedFp,
+      expectedDigest = expectedDigest
+    }
 
-  fun buildEvalImportedProcs (evalLayer : ScmSupportAbi.layer, prog : C.program) : ScmToMid.imported_proc list =
-    let
-      val seen : unit StringMap.map ref = ref StringMap.empty
-      fun step ((lib, _, _), acc) =
-        if #libPath lib = ["$boot"] then
-          case findEvalBridge (#name lib) of
-            NONE => acc
-          | SOME (nm, bridgeSlot, symName) =>
-              if StringMap.member (!seen, nm) then acc
+  fun writePrelinkedBase
+      {baseDigest : string, target : string, units : Link.unitCode list, outPath : string} : unit =
+    (CompilerSettings.target := target;
+     StoreCli.setTargetOpcodes target;
+     LinkBase.writePrelinkedBase {
+       baseDigest = baseDigest,
+       target = target,
+       units = units,
+       outPath = outPath
+     })
+    handle EmitBase.BaseError msg => raise Error msg
+
+  fun linkWithBase
+      {basePath : string, tailUnits : Link.unitCode list, target : string, out : string} : unit =
+    (CompilerSettings.target := target;
+     StoreCli.setTargetOpcodes target;
+     LinkBase.linkWithBase {
+       basePath = basePath,
+       tailUnits = tailUnits,
+       target = target,
+       out = out
+     })
+    handle EmitBase.BaseError msg => raise Error msg
+
+  fun selectPrelinkedBase
+      {opts : O.options, progName : string, target : string, codeFp : int,
+       std : D.std, phasing : D.phasing, useEval : bool,
+       supportDigest : string, evalDigest : string,
+       unitInfo : (Lib.lib_name * string * string * unit_code_loc) list}
+      : {basePath : string, prefixCount : int} option =
+    if #whole opts orelse not (isStdlibCodeSettings {whole = #whole opts}) then NONE
+    else
+      case findStdlibDir (opts, progName) of
+        NONE => NONE
+      | SOME stdDir =>
+          let
+            val verify = #verifyStore opts
+            val tgtSub = stdlibSubdirFor (target, !Pass.level)
+            fun tryCandidate (baseName : string, prefixCount : int, baseDig : string) =
+              let val p = pathJoin (stdDir, tgtSub ^ "/" ^ baseName) in
+                if not (fileExists p) then NONE
+                else if baseHeaderDigestMatches (p, target, codeFp, baseDig) then
+                  SOME {basePath = p, prefixCount = prefixCount}
+                else if verify then
+                  raise Error ("--verify-store: prelinked base header mismatch: " ^ p)
+                else NONE
+              end
+            val langCands =
+              if not useEval then
+                case (std, unitInfo) of
+                  (D.R7rsSmall, (["scheme", "base"], fp0, cd0, _) :: _) =>
+                    [("base_r7rs.rbl", 1, Pickle.hash (supportDigest ^ "\nnone\nr7rs:" ^ fp0 ^ ":" ^ cd0))]
+                | (D.R6rs, _) =>
+                    let
+                      fun matchR6Io ([], _, accRev) = SOME (List.rev accRev)
+                        | matchR6Io (nm :: nms, (unm, fp, cd, _) :: us, accRev) =
+                            if Lib.libNameEq (nm, unm) then
+                              matchR6Io (nms, us, (fp ^ ":" ^ cd) :: accRev)
+                            else NONE
+                        | matchR6Io (_ :: _, [], _) = NONE
+                      val ioCands =
+                        case matchR6Io (r6IoClosureNames, unitInfo, []) of
+                          SOME fpCds =>
+                            let
+                              val nm = case phasing of D.Explicit => "base_r6rs_io_exp.rbl" | D.Implicit => "base_r6rs_io_imp.rbl"
+                              val dig =
+                                Pickle.hash (supportDigest ^ "\nnone\nr6rs_io:" ^ St.phasingString phasing ^ ":" ^
+                                             String.concatWith "," fpCds)
+                            in
+                              [(nm, List.length r6IoClosureNames, dig)]
+                            end
+                        | NONE => []
+                      val baseCands =
+                        case unitInfo of
+                          (["rnrs", "records", "procedural"], fp0, cd0, _) ::
+                          (["rnrs", "conditions"], fp1, cd1, _) ::
+                          (["rnrs", "exceptions"], fp2, cd2, _) ::
+                          (["rnrs", "base"], fp3, cd3, _) :: _ =>
+                            let
+                              val nm = case phasing of D.Explicit => "base_r6rs_exp.rbl" | D.Implicit => "base_r6rs_imp.rbl"
+                              val dig =
+                                Pickle.hash (supportDigest ^ "\nnone\nr6rs:" ^ St.phasingString phasing ^ ":" ^
+                                             String.concatWith "," [fp0 ^ ":" ^ cd0, fp1 ^ ":" ^ cd1, fp2 ^ ":" ^ cd2, fp3 ^ ":" ^ cd3])
+                            in
+                              [(nm, 4, dig)]
+                            end
+                        | _ => []
+                    in
+                      ioCands @ baseCands
+                    end
+                | _ => []
               else
-                let
-                  val () = seen := StringMap.insert (!seen, nm, ())
-                  val key =
-                    case ScmSupportAbi.find (evalLayer, symName) of
-                      SOME s => #key s
-                    | NONE => raise Error ("eval support layer missing symbol: " ^ symName)
-                  val ip : ScmToMid.imported_proc = {
-                    lib = evalBridgeLib,
-                    slot = bridgeSlot,
-                    cpsKey = key,
-                    directKey = SOME key,
-                    arity = C.Fixed 0,
-                    contFree = true,
-                    total = true
-                  }
-                in
-                  ip :: acc
-                end
-        else acc
-    in
-      List.rev (List.foldl step [] (#globals prog))
-    end
+                case (std, unitInfo) of
+                  (D.R7rsSmall, (["scheme", "base"], fp0, cd0, _) :: _) =>
+                    [("base_r7rs_eval.rbl", 1, Pickle.hash (supportDigest ^ "\n" ^ evalDigest ^ "\nr7rs:" ^ fp0 ^ ":" ^ cd0))]
+                | _ => []
+            val supCand =
+              if useEval then
+                ("base_support_eval.rbl", 0, Pickle.hash (supportDigest ^ "\n" ^ evalDigest ^ "\nsupport"))
+              else
+                ("base_support.rbl", 0, Pickle.hash (supportDigest ^ "\nnone\nsupport"))
+            fun tryList [] = tryCandidate supCand
+              | tryList (c :: cs) =
+                  case tryCandidate c of
+                    SOME hit => SOME hit
+                  | NONE => tryList cs
+          in
+            tryList langCands
+          end
 
   fun compileToBytecode
       {opts : O.options, progName : string, prog : C.program,
@@ -3733,24 +4685,21 @@ struct
     let
       val target = !CompilerSettings.target
       val () = StoreCli.setTargetOpcodes target
+      val codeFp = MidPipeline.fingerprint ()
 
       val supRoot = findSupportDir (opts, progName)
       val supDir = pathJoin (supRoot, target)
-      val support = ScmSupportAbi.loadDir supDir
-      val supportUnits = ScmSupportAbi.units support
-      val supportDigest = Pickle.hash (ScmSupportAbi.formatManifest support)
+      val supportDigest = fastAbiLayerDigest supDir
 
       val evalNeeded = isEvalReachableProg prog
-      val (evalSupportOpt, evalDigest) =
+      val (evalDirOpt, evalDigest) =
         if not evalNeeded then (NONE, "none")
         else
           case findEvalSupportDir (opts, progName) of
             SOME evalRoot =>
               let val evalDir = pathJoin (evalRoot, target) in
                 if fileExists (pathJoin (evalDir, "units")) then
-                  let val el = ScmSupportAbi.loadDir evalDir in
-                    (SOME el, Pickle.hash (ScmSupportAbi.formatManifest el))
-                  end
+                  (SOME evalDir, fastAbiLayerDigest evalDir)
                 else
                   raise Error ("program references eval/load but eval support layer not found at " ^ evalDir)
               end
@@ -3777,11 +4726,9 @@ struct
       val entryTag = if isExprEntry then "print" else "run"
       val linkKey =
         if canMemo orelse #verifyStore opts then
-          let val canonicalCore = CT.show (If.stripCoreSpansProg prog) in
-            St.key ("link", [("std", D.stdName (#std opts)),
-                             ("entry", entryTag),
-                             ("core", Pickle.hash canonicalCore)])
-          end
+          St.key ("link", [("std", D.stdName (#std opts)),
+                           ("entry", entryTag),
+                           ("core", Pickle.hash (If.encodeCore prog))])
         else ""
 
       fun sayLink (what : string) : unit =
@@ -3789,18 +4736,25 @@ struct
 
       fun produce () : unit =
         let
+          val supportAbi = loadAbiLayerFiltered (supDir, "scm_support")
+          val evalSupportOpt =
+            Option.map (fn d => loadAbiLayerFiltered (d, "scm_eval_bridge")) evalDirOpt
           val midProg0 = materializeBootGlobalsForMid (#std opts, prog)
           val optOpts = scmOptOptionsForLevel ()
 
           val () =
             if Pass.asked (Pass.dumpAfter, "scmopt") then
-              ignore (Pass.stage {
-                name = "scmopt",
-                showIn = NONE,
-                show = fn (r : ScmOpt.opt_result) => CT.show (#program r),
-                check = fn _ => (),
-                size = fn (r : ScmOpt.opt_result) => String.size (CT.show (#program r))
-              } ScmOpt.optimize (optOpts, midProg0))
+              let
+                val optFn = if !Pass.level >= 2 then ScmOpt.optimizeWhole else ScmOpt.optimize
+              in
+                ignore (Pass.stage {
+                  name = "scmopt",
+                  showIn = NONE,
+                  show = fn (r : ScmOpt.opt_result) => CT.show (#program r),
+                  check = fn _ => (),
+                  size = fn (r : ScmOpt.opt_result) => String.size (CT.show (#program r))
+                } optFn (optOpts, midProg0))
+              end
             else ()
 
           val evalImportedProcs =
@@ -3813,7 +4767,7 @@ struct
             else ScmToMid.EntryRun
 
           val toMidOpts : ScmToMid.options = {
-            support = SOME support,
+            support = SOME supportAbi,
             evalSupport = evalSupportOpt,
             optOptions = optOpts,
             importedProcs = evalImportedProcs,
@@ -3835,20 +4789,57 @@ struct
 
           val {unit, evalReachable, ...} =
             ScmToMid.compileUnit ({identity = "rscheme:main", lower = toMidOpts}, midProg0)
-          val evalUnits =
-            if not evalReachable then []
-            else
-              case evalSupportOpt of
-                SOME el => StoreCli.filterDeltaEvalUnits (supportUnits, ScmSupportAbi.units el)
-              | NONE => []
+          val baseOpt =
+            selectPrelinkedBase {
+              opts = opts,
+              progName = progName,
+              target = target,
+              codeFp = codeFp,
+              std = #std opts,
+              phasing = #phasing opts,
+              useEval = evalReachable,
+              supportDigest = supportDigest,
+              evalDigest = evalDigest,
+              unitInfo = []
+            }
+          fun runFullLink (targetOut : string) : unit =
+            let
+              val fullSupport = ScmSupportAbi.loadDir supDir
+              val supportUnits = ScmSupportAbi.units fullSupport
+              val evalUnits =
+                if not evalReachable then []
+                else
+                  case evalDirOpt of
+                    SOME ed => StoreCli.filterDeltaEvalUnits (supportUnits, ScmSupportAbi.units (ScmSupportAbi.loadDir ed))
+                  | NONE => []
+            in
+              ScmSupportAbi.linkWithSupport {
+                supportUnits = supportUnits,
+                evalUnits = evalUnits,
+                schemeUnits = [unit],
+                target = target,
+                out = targetOut
+              }
+            end
         in
-          ScmSupportAbi.linkWithSupport {
-            supportUnits = supportUnits,
-            evalUnits = evalUnits,
-            schemeUnits = [unit],
-            target = target,
-            out = out
-          }
+          case baseOpt of
+            SOME {basePath, ...} =>
+              let
+                val () = linkWithBase {basePath = basePath, tailUnits = [unit], target = target, out = out}
+              in
+                if #verifyStore opts then
+                  let
+                    val tmpOut = out ^ ".verify.tmp"
+                    val () = runFullLink tmpOut
+                    val ok = (bytesOf out = bytesOf tmpOut)
+                    val () = OS.FileSys.remove tmpOut handle OS.SysErr _ => ()
+                  in
+                    if ok then ()
+                    else raise Error ("--verify-store: prelinked base differs from full link: " ^ basePath)
+                  end
+                else ()
+              end
+          | NONE => runFullLink out
         end
     in
       StoreCli.withLinkMemo {
@@ -3889,5 +4880,962 @@ struct
         say = sayLink
       };
       MidNative.write (out, Error)
+    end
+
+  fun compileInputToBytecode
+      {opts : O.options, progName : string, isExprEntry : bool, out : string} : unit =
+    let
+      val cfg = O.dialectConfig opts
+      val std = #std opts
+      val userChunks = readInputs opts
+      val useLibraryMode =
+        if std = D.R7rsSmall orelse std = D.R6rs then
+          let
+            val userSpanned =
+              List.concat (List.map (fn {file, text} => R.readSpanned (cfg, file, text)) userChunks)
+          in
+            spannedUsesLibrarySystem userSpanned
+          end
+        else false
+    in
+      if not useLibraryMode orelse (#whole opts andalso !Pass.level >= 2) then
+        let val built = expandInputs (opts, progName) in
+          compileToBytecode {
+            opts = opts,
+            progName = progName,
+            prog = #coreProg built,
+            isExprEntry = isExprEntry,
+            out = out
+          }
+        end
+      else
+        let
+          val target = !CompilerSettings.target
+          val () = StoreCli.setTargetOpcodes target
+          val codeFp = MidPipeline.fingerprint ()
+          val supRoot = findSupportDir (opts, progName)
+          val supDir = pathJoin (supRoot, target)
+          val useWhole = #whole opts
+          val verify = #verifyStore opts
+          val rootFile = case #files opts of f :: _ => f | [] => "."
+          val {storeDir, readLayers} =
+            StoreCli.resolvePaths {
+              storeFor = St.storeFor,
+              store = #store opts,
+              noStore = #noStore opts,
+              layers = #layers opts,
+              snapshot = #snapshot opts,
+              whole = useWhole,
+              root = rootFile
+            }
+          val canMemo =
+            StoreCli.memoFits {whole = useWhole}
+            andalso (Option.isSome storeDir orelse not (null readLayers))
+
+          fun sayLink (what : string) : unit =
+            if #showUnits opts then eprint ("rscheme: link: " ^ what ^ "\n") else ()
+
+          val entryTag = if isExprEntry then "print" else "run"
+          val entryMode = if isExprEntry then ScmToMid.EntryPrint else ScmToMid.EntryRun
+
+          fun preparePhase () =
+            let
+              val (mainFile, combinedSrc) = combineChunksForLibrary userChunks
+              val libOpts = makeLibraryOptions (opts, progName)
+              val res =
+                compileProgramUnitsWithStore {
+                  opts = opts,
+                  progName = progName,
+                  libOpts = libOpts,
+                  mainFile = mainFile,
+                  combinedSrc = combinedSrc,
+                  needLinkedCore = false,
+                  needUnitCode = true
+                }
+              val mainProg = lowerCoreProgram (#mainProgram res)
+              val unitsDigest =
+                if null (#unitInfo res) then "none"
+                else Pickle.hash (String.concatWith "\n"
+                  (List.map (fn (nm, fp, cd, _) => Lib.libNameKey nm ^ ":" ^ fp ^ ":" ^ cd) (#unitInfo res)))
+            in
+              {
+                mainProgram = mainProg,
+                unitInfo = #unitInfo res,
+                allProcs = #allProcs res,
+                allGlobals = #allGlobals res,
+                alreadyOwnedBoot = #alreadyOwnedBoot res,
+                anyEvalReachable = #anyEvalReachable res orelse isEvalReachableProg mainProg,
+                unitsDigest = unitsDigest
+              }
+            end
+
+          val {mainProgram = mainProg, unitInfo, allProcs, allGlobals,
+               alreadyOwnedBoot, anyEvalReachable = anyEval, unitsDigest} = preparePhase ()
+
+          fun loadLocUnit (loc : unit_code_loc) : Link.unitCode =
+            case loc of
+              LocFile path =>
+                let val (fp, uc) = UnitFile.readFile path in
+                  if fp = codeFp then uc
+                  else raise Error ("stdlib .rbu fingerprint mismatch: " ^ path)
+                end
+            | LocBytes b =>
+                (case StoreCli.decodeUnitBytes (codeFp, b) of
+                   SOME uc => uc
+                 | NONE => raise Error "corrupt in-memory .rbu bytes")
+            | LocStore {config, key} =>
+                let val holdsCode = St.holds {level = St.codeLintLevel (), current = fn _ => "?"} in
+                  case St.lookupIn {storeDir = storeDir, readLayers = readLayers, config = config, key = key, holds = holdsCode} of
+                    UnitStore.Found ({sections, ...}, _) =>
+                      (case StoreCli.decodeUnitBytes (codeFp, #parts sections St.corePart) of
+                         SOME uc => uc
+                       | NONE => raise Error ("corrupt .rbu in store for key " ^ key))
+                  | UnitStore.FoundBehind ({sections, ...}, _) =>
+                      (case StoreCli.decodeUnitBytes (codeFp, #parts sections St.corePart) of
+                         SOME uc => uc
+                       | NONE => raise Error ("corrupt .rbu in store for key " ^ key))
+                  | _ => raise Error ("missing .rbu in store for key " ^ key)
+                end
+
+          fun lookupLinkWith (codeConfig : string, linkKey : string) : string option =
+            if not canMemo orelse verify then NONE
+            else
+              St.lookupLink {
+                storeDir = storeDir,
+                readLayers = readLayers,
+                config = codeConfig,
+                key = linkKey,
+                lintLevel = St.codeLintLevel (),
+                verify = false,
+                onVerifyError = Error
+              }
+
+          fun storeLinkWith (codeConfig : string, codeSettings : (string * string) list, linkKey : string, bytes : string) : unit =
+            if not (StoreCli.memoFits {whole = useWhole}) then ()
+            else
+              St.storeLink {
+                storeDir = storeDir,
+                settings = codeSettings,
+                config = codeConfig,
+                key = linkKey,
+                lintLevel = St.codeLintLevel (),
+                bytes = bytes
+              }
+
+          datatype link_plan =
+              PlanCached of string
+            | PlanUseBase of {
+                basePath : string,
+                prefixCount : int,
+                mainUnit : Link.unitCode,
+                codeConfig : string,
+                codeSettings : (string * string) list,
+                linkKey : string,
+                verifyFullOpt : {useEval : bool, evalDirOpt : string option} option
+              }
+            | PlanFullLink of {
+                mainUnit : Link.unitCode,
+                useEval : bool,
+                evalDirOpt : string option,
+                codeConfig : string,
+                codeSettings : (string * string) list,
+                linkKey : string
+              }
+
+          (* Encapsulate `supportAbi`, `evalAbiOpt`, and `mainProg` in a dedicated stack frame
+             so they become dead before `linkWithBase` reads `base_*.rbl`. Also avoid loading
+             all 196 support `.rbu`s unless `PlanFullLink` or `--verify-store` runs. *)
+          fun compilePlanPhase () : link_plan =
+            let
+              val supportDigest = fastAbiLayerDigest supDir
+              val (evalDirOpt, evalDigest) =
+                if not anyEval then (NONE, "none")
+                else
+                  case findEvalSupportDir (opts, progName) of
+                    SOME evalRoot =>
+                      let val evalDir = pathJoin (evalRoot, target) in
+                        if fileExists (pathJoin (evalDir, "units")) then
+                          (SOME evalDir, fastAbiLayerDigest evalDir)
+                        else
+                          raise Error ("program references eval/load but eval support layer not found at " ^ evalDir)
+                      end
+                  | NONE =>
+                      raise Error "program references eval/load but eval support layer (bin/rscheme.eval.layer) is not available"
+              val codeConfig = St.codeConfigurationWithStdlib (opts, supportDigest, evalDigest, unitsDigest)
+              val codeSettings = St.codeSettingsWithStdlib (opts, supportDigest, evalDigest, unitsDigest)
+              val linkKey =
+                if canMemo orelse verify then
+                  St.key ("link", [("std", D.stdName std),
+                                   ("phasing", St.phasingString (#phasing opts)),
+                                   ("entry", entryTag),
+                                   ("units", unitsDigest),
+                                   ("core", Pickle.hash (If.encodeCore (If.stripCoreSpansProg mainProg)))])
+                else ""
+            in
+              case lookupLinkWith (codeConfig, linkKey) of
+                SOME b => PlanCached b
+              | NONE =>
+                  let
+                    val supportAbi = loadAbiLayerFiltered (supDir, "scm_support")
+                    val evalSupportOpt =
+                      Option.map (fn d => loadAbiLayerFiltered (d, "scm_eval_bridge")) evalDirOpt
+                    val midMain0 = materializeBootGlobalsForMidWith (std, alreadyOwnedBoot, mainProg)
+                    val optOpts = scmOptOptionsForLevel ()
+                    val () =
+                      if Pass.asked (Pass.dumpAfter, "scmopt") then
+                        ignore (Pass.stage {
+                          name = "scmopt",
+                          showIn = NONE,
+                          show = fn (r : ScmOpt.opt_result) => CT.show (#program r),
+                          check = fn _ => (),
+                          size = fn (r : ScmOpt.opt_result) => String.size (CT.show (#program r))
+                        } ScmOpt.optimize (optOpts, midMain0))
+                      else ()
+                    val evalProcs =
+                      case evalSupportOpt of
+                        SOME el => buildEvalImportedProcsFor (el, alreadyOwnedBoot, midMain0)
+                      | NONE => []
+                    val toMidOpts : ScmToMid.options = {
+                      support = SOME supportAbi,
+                      evalSupport = evalSupportOpt,
+                      optOptions = optOpts,
+                      importedProcs = allProcs @ evalProcs,
+                      importedGlobals = allGlobals,
+                      entry = entryMode,
+                      initRuntime = null unitInfo
+                    }
+                    val () =
+                      if Pass.asked (Pass.dumpAfter, "scmtomid") then
+                        ignore (Pass.stage {
+                          name = "scmtomid",
+                          showIn = NONE,
+                          show = fn (l : ScmToMid.lowered) => MidText.show (#mid l),
+                          check = fn _ => (),
+                          size = fn (l : ScmToMid.lowered) => Mid.size (#mid l)
+                        } ScmToMid.lower (toMidOpts, midMain0))
+                      else ()
+                    val {unit = mainUnit, evalReachable = mainEval, ...} =
+                      ScmToMid.compileUnit ({identity = "rscheme:main", lower = toMidOpts}, midMain0)
+                    val useEval = anyEval orelse mainEval
+                    val baseOpt =
+                      selectPrelinkedBase {
+                        opts = opts,
+                        progName = progName,
+                        target = target,
+                        codeFp = codeFp,
+                        std = std,
+                        phasing = #phasing opts,
+                        useEval = useEval,
+                        supportDigest = supportDigest,
+                        evalDigest = evalDigest,
+                        unitInfo = unitInfo
+                      }
+                  in
+                    case baseOpt of
+                      SOME {basePath, prefixCount} =>
+                        PlanUseBase {
+                          basePath = basePath,
+                          prefixCount = prefixCount,
+                          mainUnit = mainUnit,
+                          codeConfig = codeConfig,
+                          codeSettings = codeSettings,
+                          linkKey = linkKey,
+                          verifyFullOpt =
+                            if verify then
+                              SOME {useEval = useEval, evalDirOpt = evalDirOpt}
+                            else NONE
+                        }
+                    | NONE =>
+                        PlanFullLink {
+                          mainUnit = mainUnit,
+                          useEval = useEval,
+                          evalDirOpt = evalDirOpt,
+                          codeConfig = codeConfig,
+                          codeSettings = codeSettings,
+                          linkKey = linkKey
+                        }
+                  end
+            end
+
+          val plan = compilePlanPhase ()
+        in
+          case plan of
+            PlanCached b => (writeBytes (out, b); sayLink "cached")
+          | PlanUseBase {basePath, prefixCount, mainUnit, codeConfig, codeSettings, linkKey, verifyFullOpt} =>
+              let
+                val tailInfo = List.drop (unitInfo, prefixCount)
+                val tailSchemeUnits = List.map (fn (_, _, _, loc) => loadLocUnit loc) tailInfo @ [mainUnit]
+                val () =
+                  linkWithBase {
+                    basePath = basePath,
+                    tailUnits = tailSchemeUnits,
+                    target = target,
+                    out = out
+                  }
+                val outBytes = bytesOf out
+                val () =
+                  case verifyFullOpt of
+                    NONE => ()
+                  | SOME {useEval, evalDirOpt} =>
+                      let
+                        val fullSupport = ScmSupportAbi.loadDir supDir
+                        val supportUnits = ScmSupportAbi.units fullSupport
+                        val evalUnits =
+                          if not useEval then []
+                          else
+                            case evalDirOpt of
+                              SOME ed => StoreCli.filterDeltaEvalUnits (supportUnits, ScmSupportAbi.units (ScmSupportAbi.loadDir ed))
+                            | NONE => []
+                        val fullSchemeUnits = List.map (fn (_, _, _, loc) => loadLocUnit loc) unitInfo @ [mainUnit]
+                        val tmpOut = out ^ ".verify.tmp"
+                        val () =
+                          ScmSupportAbi.linkWithSupport {
+                            supportUnits = supportUnits,
+                            evalUnits = evalUnits,
+                            schemeUnits = fullSchemeUnits,
+                            target = target,
+                            out = tmpOut
+                          }
+                        val fullBytes = bytesOf tmpOut
+                        val () = OS.FileSys.remove tmpOut handle OS.SysErr _ => ()
+                      in
+                        if outBytes = fullBytes then ()
+                        else raise Error ("--verify-store: prelinked base differs from full link: " ^ basePath)
+                      end
+                val () =
+                  if verify andalso canMemo then
+                    case St.lookupLink {
+                           storeDir = storeDir,
+                           readLayers = readLayers,
+                           config = codeConfig,
+                           key = linkKey,
+                           lintLevel = St.codeLintLevel (),
+                           verify = true,
+                           onVerifyError = Error
+                         } of
+                      SOME oldB =>
+                        if outBytes = oldB then ()
+                        else raise Error "--verify-store: linked bytecode differs from store entry"
+                    | NONE => storeLinkWith (codeConfig, codeSettings, linkKey, outBytes)
+                  else storeLinkWith (codeConfig, codeSettings, linkKey, outBytes)
+              in
+                sayLink (if verify then "compiled (verified)" else "compiled")
+              end
+          | PlanFullLink {mainUnit, useEval, evalDirOpt, codeConfig, codeSettings, linkKey} =>
+              let
+                val fullSupport = ScmSupportAbi.loadDir supDir
+                val supportUnits = ScmSupportAbi.units fullSupport
+                val evalUnits =
+                  if not useEval then []
+                  else
+                    case evalDirOpt of
+                      SOME ed => StoreCli.filterDeltaEvalUnits (supportUnits, ScmSupportAbi.units (ScmSupportAbi.loadDir ed))
+                    | NONE => []
+                val schemeUnits = List.map (fn (_, _, _, loc) => loadLocUnit loc) unitInfo @ [mainUnit]
+                val () =
+                  ScmSupportAbi.linkWithSupport {
+                    supportUnits = supportUnits,
+                    evalUnits = evalUnits,
+                    schemeUnits = schemeUnits,
+                    target = target,
+                    out = out
+                  }
+                val outBytes = bytesOf out
+                val () =
+                  if verify andalso canMemo then
+                    case St.lookupLink {
+                           storeDir = storeDir,
+                           readLayers = readLayers,
+                           config = codeConfig,
+                           key = linkKey,
+                           lintLevel = St.codeLintLevel (),
+                           verify = true,
+                           onVerifyError = Error
+                         } of
+                      SOME oldB =>
+                        if outBytes = oldB then ()
+                        else raise Error "--verify-store: linked bytecode differs from store entry"
+                    | NONE => storeLinkWith (codeConfig, codeSettings, linkKey, outBytes)
+                  else storeLinkWith (codeConfig, codeSettings, linkKey, outBytes)
+              in
+                sayLink (if verify then "compiled (verified)" else "compiled")
+              end
+        end
+    end
+
+  fun emitStdlib (opts : O.options, progName : string, outDir : string) : unit =
+    let
+      val savedTarget = !CompilerSettings.target
+      val savedLevel = !Pass.level
+      val shareDir = findShareDir (opts, progName)
+      val shareCanon = St.canonDir shareDir
+      val supRoot = findSupportDir (opts, progName)
+      val () = ensureDir outDir
+      val ifacesDir = pathJoin (outDir, "ifaces")
+      val regDir = pathJoin (outDir, "registers")
+      val stackDir = pathJoin (outDir, "stack")
+      val reg2Dir = pathJoin (outDir, "registers-O2")
+      val stack2Dir = pathJoin (outDir, "stack-O2")
+      val () = ensureDir ifacesDir
+      val () = ensureDir regDir
+      val () = ensureDir stackDir
+      val () = ensureDir reg2Dir
+      val () = ensureDir stack2Dir
+
+      val supRegDir = pathJoin (supRoot, "registers")
+      val supStackDir = pathJoin (supRoot, "stack")
+      val supRegAbi = loadAbiLayerFiltered (supRegDir, "scm_support")
+      val supStackAbi = loadAbiLayerFiltered (supStackDir, "scm_support")
+      val supRegDig = fastAbiLayerDigest supRegDir
+      val supStackDig = fastAbiLayerDigest supStackDir
+
+      fun resolveEvalDir (tgt : string) : (string * ScmSupportAbi.layer * string) option =
+        case findEvalSupportDir (opts, progName) of
+          NONE => NONE
+        | SOME evalRoot =>
+            let val evalDir = pathJoin (evalRoot, tgt) in
+              if fileExists (pathJoin (evalDir, "units")) then
+                SOME (evalDir, loadAbiLayerFiltered (evalDir, "scm_eval_bridge"), fastAbiLayerDigest evalDir)
+              else NONE
+            end
+
+      val evalRegInfoOpt = resolveEvalDir "registers"
+      val evalStackInfoOpt = resolveEvalDir "stack"
+      val hasEval = Option.isSome evalRegInfoOpt andalso Option.isSome evalStackInfoOpt
+      val evalRegOpt = Option.map (fn (_, el, d) => (el, d)) evalRegInfoOpt
+      val evalStackOpt = Option.map (fn (_, el, d) => (el, d)) evalStackInfoOpt
+
+      val rbuNamesRev : string list ref = ref []
+      val manifestRowsRev : string list ref = ref []
+
+      fun unitIdentity (cfg : D.config, libName : Lib.lib_name) : string =
+        "scm:" ^ D.stdName (#std cfg) ^ ":" ^ St.phasingString (#phasing cfg) ^ ":" ^ Lib.libNameToString libName
+
+      fun unitStem (cfg : D.config, libName : Lib.lib_name) : string =
+        let
+          fun clean s =
+            String.translate (fn c =>
+              if Char.isAlphaNum c orelse c = #"-" orelse c = #"_" then String.str c
+              else "_") s
+        in
+          clean (D.stdName (#std cfg)) ^ "_" ^ St.phasingString (#phasing cfg) ^ "_" ^
+          String.concatWith "_" (List.map clean libName)
+        end
+
+      type level_code_info = {
+        procs : ScmToMid.exported_proc list,
+        globals : ScmToMid.exported_global list,
+        codeDig : string
+      }
+
+      type emitted_rec = {
+        iface : If.t,
+        rEntry : resolved_entry,
+        program : C.program,
+        fp : string,
+        stem : string,
+        o1 : level_code_info,
+        o2 : level_code_info
+      }
+
+      val emittedByCfgKey : emitted_rec StringMap.map ref = ref StringMap.empty
+
+      fun cfgKey (cfg : D.config, libKey : string) : string =
+        D.stdName (#std cfg) ^ "|" ^ St.phasingString (#phasing cfg) ^ "|" ^ libKey
+
+      fun emitForCfg (cfg : D.config, rootNames : Lib.lib_name list) : unit =
+        let
+          val libOpts : Lib.options = {
+            dialect = cfg,
+            libDirs = [],
+            shareDir = SOME shareCanon,
+            version = Config.version,
+            littleEndian = NONE,
+            isWindows = NONE,
+            builtinLibs = buildRschemeBuiltinLibs (#std cfg),
+            includeBuiltinDefaults = true,
+            defaultEnvWhenNoImport = true
+          }
+          val fileHashes : string StringMap.map ref = ref StringMap.empty
+          fun hashOfFile (p : string) : string =
+            case StringMap.find (!fileHashes, p) of
+              SOME h => h
+            | NONE =>
+                let val h = Pickle.hash (readFile p) in
+                  fileHashes := StringMap.insert (!fileHashes, p, h);
+                  h
+                end
+          fun incUsageKey (libSourceFile : string, incPath : string) : string =
+            let val cp = St.canonDir incPath in
+              if shareCanon <> "" andalso String.isPrefix (shareCanon ^ "/") cp then
+                "$share/" ^ String.extract (cp, String.size shareCanon + 1, NONE)
+              else if libSourceFile <> "" andalso not (String.isPrefix "<" libSourceFile) then
+                let val libDir = St.canonDir (dirOfFile libSourceFile) in
+                  if libDir <> "" andalso String.isPrefix (libDir ^ "/") cp then
+                    "$lib/" ^ String.extract (cp, String.size libDir + 1, NONE)
+                  else cp
+                end
+              else cp
+            end
+          fun hasLib (nm : Lib.lib_name) : bool =
+            Lib.libraryExists (libOpts, [], nm)
+
+          val explicitBuiltins : resolved_entry StringMap.map =
+            List.foldl (fn (b : Lib.builtin_lib, m) =>
+              StringMap.insert (m, Lib.libNameKey (#name b), {
+                name = #name b, version = #version b, exports = #exports b,
+                hiddenExports = [], origins = StringMap.empty
+              })) StringMap.empty (#builtinLibs libOpts)
+          val defaultBuiltins : resolved_entry StringMap.map =
+            List.foldl (fn (b : Lib.builtin_lib, m) =>
+              let val k = Lib.libNameKey (#name b) in
+                if StringMap.member (m, k) then m
+                else StringMap.insert (m, k, {
+                  name = #name b, version = #version b, exports = #exports b,
+                  hiddenExports = [], origins = StringMap.empty
+                })
+              end) explicitBuiltins (defaultBuiltinLibs libOpts)
+
+          val libsMap : Lib.library_def StringMap.map ref = ref StringMap.empty
+          val visited : StringSet.set ref = ref StringSet.empty
+          val parsedCache : Lib.library_def list StringMap.map ref = ref StringMap.empty
+
+          fun getFileLibs (allowSrfi : bool, libNameOpt : Lib.lib_name option, path : string) =
+            let val ck = (if allowSrfi then "1:" else "0:") ^ path in
+              case StringMap.find (!parsedCache, ck) of
+                SOME ls => ls
+              | NONE =>
+                  let
+                    val parseOpts =
+                      if allowSrfi then
+                        withExtraSrfi (libOpts, Option.mapPartial isSrfiLibName libNameOpt)
+                      else libOpts
+                    val ls = Lib.parseFileLibraries (parseOpts, path)
+                  in
+                    parsedCache := StringMap.insert (!parsedCache, ck, ls);
+                    ls
+                  end
+            end
+
+          fun loadRec (allowSrfi : bool, name : Lib.lib_name) : unit =
+            let val k = Lib.libNameKey name in
+              if StringSet.member (!visited, k) then ()
+              else (
+                visited := StringSet.add (!visited, k);
+                if StringMap.member (explicitBuiltins, k) then ()
+                else
+                  case findLibraryFileWithSrfi (libOpts, allowSrfi, name) of
+                    SOME path =>
+                      let
+                        val allowFileSrfi = allowSrfi andalso isShareSrfiPath (libOpts, name, path)
+                        val nextAllowSrfi = isShareSrfiPath (libOpts, name, path)
+                        val ls = getFileLibs (allowFileSrfi, SOME name, path)
+                        val lib =
+                          case List.find (fn (fl : Lib.library_def) => Lib.libNameEq (#name fl, name)) ls of
+                            SOME fl => fl
+                          | NONE => raise Error ("emit-stdlib: file " ^ path ^ " does not define " ^ Lib.libNameToString name)
+                      in
+                        libsMap := StringMap.insert (!libsMap, k, lib);
+                        List.app (fn imp =>
+                          loadRec (nextAllowSrfi, #1 (Lib.importSetTarget imp))) (#imports lib)
+                      end
+                  | NONE =>
+                      if StringMap.member (defaultBuiltins, k) then ()
+                      else raise Error ("emit-stdlib: library not found: " ^ Lib.libNameToString name)
+              )
+            end
+
+          val () = List.app (fn r => loadRec (false, r)) rootNames
+
+          val stateMap : int StringMap.map ref = ref StringMap.empty
+          val sortedKeysRev : string list ref = ref []
+          fun topoVisit (name : Lib.lib_name) : unit =
+            let val k = Lib.libNameKey name in
+              case StringMap.find (!stateMap, k) of
+                SOME 2 => ()
+              | SOME 1 => raise Error ("emit-stdlib: circular dependency at " ^ Lib.libNameToString name)
+              | _ =>
+                  case StringMap.find (!libsMap, k) of
+                    NONE => stateMap := StringMap.insert (!stateMap, k, 2)
+                  | SOME lib =>
+                      (stateMap := StringMap.insert (!stateMap, k, 1);
+                       List.app (fn imp => topoVisit (#1 (Lib.importSetTarget imp))) (#imports lib);
+                       stateMap := StringMap.insert (!stateMap, k, 2);
+                       sortedKeysRev := k :: !sortedKeysRev)
+            end
+          val () = List.app topoVisit rootNames
+          val sortedKeys = List.rev (!sortedKeysRev)
+
+          val resolvedMap : resolved_entry StringMap.map ref = ref defaultBuiltins
+          val lazyUnitsRev : lazy_compiled_unit list ref = ref []
+          val depFps : string StringMap.map ref = ref StringMap.empty
+          val unitDepsMap : Lib.lib_name list StringMap.map ref = ref StringMap.empty
+          val unitProcsMapO1 : ScmToMid.exported_proc list StringMap.map ref = ref StringMap.empty
+          val unitGlobalsMapO1 : ScmToMid.exported_global list StringMap.map ref = ref StringMap.empty
+          val bootGlobalsMapO1 : ScmToMid.exported_global StringMap.map ref = ref StringMap.empty
+          val unitProcsMapO2 : ScmToMid.exported_proc list StringMap.map ref = ref StringMap.empty
+          val unitGlobalsMapO2 : ScmToMid.exported_global list StringMap.map ref = ref StringMap.empty
+          val bootGlobalsMapO2 : ScmToMid.exported_global StringMap.map ref = ref StringMap.empty
+
+          fun transDepKeysOf (directDeps : Lib.lib_name list) : string list =
+            let
+              val seen : StringSet.set ref = ref StringSet.empty
+              fun visit nm =
+                let val k = Lib.libNameKey nm in
+                  if StringSet.member (!seen, k) then ()
+                  else (
+                    seen := StringSet.add (!seen, k);
+                    case StringMap.find (!unitDepsMap, k) of
+                      SOME ds => List.app visit ds
+                    | NONE => ()
+                  )
+                end
+              val () = List.app visit directDeps
+            in
+              List.filter (fn k => StringSet.member (!seen, k)) sortedKeys
+            end
+
+          fun processOne (libKey : string) : unit =
+            case StringMap.find (!libsMap, libKey) of
+              NONE => ()
+            | SOME lib =>
+                let
+                  val ck = cfgKey (cfg, libKey)
+                in
+                  case StringMap.find (!emittedByCfgKey, ck) of
+                    SOME prev =>
+                      let
+                        val iface = #iface prev
+                        val directDeps = List.map #1 (#deps (#lib iface))
+                        val o1 = #o1 prev
+                        val o2 = #o2 prev
+                      in
+                        unitDepsMap := StringMap.insert (!unitDepsMap, libKey, directDeps);
+                        depFps := StringMap.insert (!depFps, libKey, #fp prev);
+                        unitProcsMapO1 := StringMap.insert (!unitProcsMapO1, libKey, #procs o1);
+                        unitGlobalsMapO1 := StringMap.insert (!unitGlobalsMapO1, libKey, #globals o1);
+                        List.app (fn (eg : ScmToMid.exported_global) =>
+                          if #libPath (#lib eg) = ["$boot"] then
+                            bootGlobalsMapO1 := StringMap.insert (!bootGlobalsMapO1, C.libRefToString (#lib eg) ^ "#" ^ Int.toString (#slot eg), eg)
+                          else ()) (#globals o1);
+                        unitProcsMapO2 := StringMap.insert (!unitProcsMapO2, libKey, #procs o2);
+                        unitGlobalsMapO2 := StringMap.insert (!unitGlobalsMapO2, libKey, #globals o2);
+                        List.app (fn (eg : ScmToMid.exported_global) =>
+                          if #libPath (#lib eg) = ["$boot"] then
+                            bootGlobalsMapO2 := StringMap.insert (!bootGlobalsMapO2, C.libRefToString (#lib eg) ^ "#" ^ Int.toString (#slot eg), eg)
+                          else ()) (#globals o2);
+                        resolvedMap := StringMap.insert (!resolvedMap, libKey, #rEntry prev);
+                        lazyUnitsRev := {iface = #lib iface, getProgram = fn () => #program prev} :: !lazyUnitsRev
+                      end
+                  | NONE =>
+                      let
+                        val srcFile = #sourceFile lib
+                        val srcHash = hashOfFile srcFile
+                        val extraUsages : St.usage list ref = ref [("src", srcHash)]
+                        val extraSeen : StringSet.set ref = ref (StringSet.singleton "src")
+                        fun addExtra (uk, uv) =
+                          if StringSet.member (!extraSeen, uk) then ()
+                          else (extraSeen := StringSet.add (!extraSeen, uk); extraUsages := (uk, uv) :: !extraUsages)
+                        fun onInc p = addExtra ("inc " ^ incUsageKey (srcFile, p), hashOfFile p)
+                        fun hasLibTracked nm =
+                          let val ok = hasLib nm in
+                            addExtra ("haslib " ^ Lib.libNameKey nm, if ok then "1" else "0");
+                            ok
+                          end
+
+                        val (cUnit, rEntry, originRows) =
+                          compileSingleLibraryUnitLazy (libOpts, hasLibTracked, onInc, List.rev (!lazyUnitsRev), !resolvedMap, lib)
+
+                        val libIface = #iface cUnit
+                        val coreProg = #program cUnit
+                        val coreHash = Pickle.hash (If.encodeCore coreProg)
+                        val evalReach = isEvalReachableProg coreProg
+                        val directDeps = List.map #1 (#deps libIface)
+                        val () = unitDepsMap := StringMap.insert (!unitDepsMap, libKey, directDeps)
+                        val transKeys = transDepKeysOf directDeps
+                        val unitId = unitIdentity (cfg, #name lib)
+                        val stem = unitStem (cfg, #name lib)
+
+                        fun emitLevel
+                            (optLvl : int,
+                             regOutDir : string,
+                             stackOutDir : string,
+                             procsMap : ScmToMid.exported_proc list StringMap.map ref,
+                             globalsMap : ScmToMid.exported_global list StringMap.map ref,
+                             bootMap : ScmToMid.exported_global StringMap.map ref)
+                            : level_code_info =
+                          let
+                            val depProcs =
+                              List.concat (List.map (fn dk => Option.getOpt (StringMap.find (!procsMap, dk), [])) transKeys)
+                            val depGlobals =
+                              List.concat (List.map (fn dk => Option.getOpt (StringMap.find (!globalsMap, dk), [])) transKeys)
+                            val depGlobalKeySet =
+                              List.foldl (fn (eg : ScmToMid.exported_global, s) =>
+                                StringSet.add (s, C.libRefToString (#lib eg) ^ "#" ^ Int.toString (#slot eg)))
+                                StringSet.empty depGlobals
+                            val extraBootGlobals =
+                              if StringMap.isEmpty (!bootMap) then []
+                              else
+                                let val seen = ref depGlobalKeySet in
+                                  List.mapPartial (fn (lref, slot, _) =>
+                                    if #libPath lref = ["$boot"] then
+                                      let val gk = C.libRefToString lref ^ "#" ^ Int.toString slot in
+                                        if StringSet.member (!seen, gk) then NONE
+                                        else
+                                          case StringMap.find (!bootMap, gk) of
+                                            SOME eg => (seen := StringSet.add (!seen, gk); SOME eg)
+                                          | NONE => NONE
+                                      end
+                                    else NONE) (#globals coreProg)
+                                end
+                            val unitImpGlobals = depGlobals @ extraBootGlobals
+                            val alreadyOwned =
+                              List.foldl (fn (eg : ScmToMid.exported_global, s) =>
+                                StringSet.add (s, C.libRefToString (#lib eg) ^ "#" ^ Int.toString (#slot eg)))
+                                StringSet.empty unitImpGlobals
+                            val impDigest =
+                              Pickle.hash (If.encodeExportedProcs depProcs ^ "\000" ^ If.encodeExportedGlobals unitImpGlobals)
+                            val midProg0 = materializeBootGlobalsForMidWith (#std cfg, alreadyOwned, coreProg)
+                            val () = Pass.level := optLvl
+                            val optOpts = scmOptOptionsForLevel ()
+
+                            fun emitTargetUnit (tgt : string, tgtDir : string, supLayer : ScmSupportAbi.layer, evalOpt : (ScmSupportAbi.layer * string) option) =
+                              let
+                                val () = CompilerSettings.target := tgt
+                                val () = StoreCli.setTargetOpcodes tgt
+                                val fp = MidPipeline.fingerprint ()
+                                val evalSupportOpt =
+                                  if evalReach then Option.map #1 evalOpt else NONE
+                                val evalProcs =
+                                  case evalSupportOpt of
+                                    SOME el => buildEvalImportedProcsFor (el, alreadyOwned, midProg0)
+                                  | NONE => []
+                                val toMidOpts : ScmToMid.options = {
+                                  support = SOME supLayer,
+                                  evalSupport = evalSupportOpt,
+                                  optOptions = optOpts,
+                                  importedProcs = depProcs @ evalProcs,
+                                  importedGlobals = unitImpGlobals,
+                                  entry = ScmToMid.EntryLibrary,
+                                  initRuntime = false
+                                }
+                                val {unit, procs, globals, evalReachable = evalR} =
+                                  ScmToMid.compileUnit ({identity = unitId, lower = toMidOpts}, midProg0)
+                                val meta : If.code_meta = {
+                                  procs = procs,
+                                  globals = globals,
+                                  evalReachable = evalR
+                                }
+                              in
+                                UnitFile.write (pathJoin (tgtDir, stem ^ ".rbu"), fp, unit);
+                                writeBytes (pathJoin (tgtDir, stem ^ ".meta"), If.encodeCodeMeta meta);
+                                meta
+                              end
+
+                            val metaReg = emitTargetUnit ("registers", regOutDir, supRegAbi, evalRegOpt)
+                            val _ = emitTargetUnit ("stack", stackOutDir, supStackAbi, evalStackOpt)
+                            val codeDig = unitCodeDigest (coreHash, impDigest, metaReg)
+                          in
+                            procsMap := StringMap.insert (!procsMap, libKey, #procs metaReg);
+                            globalsMap := StringMap.insert (!globalsMap, libKey, #globals metaReg);
+                            List.app (fn (eg : ScmToMid.exported_global) =>
+                              if #libPath (#lib eg) = ["$boot"] then
+                                bootMap := StringMap.insert (!bootMap, C.libRefToString (#lib eg) ^ "#" ^ Int.toString (#slot eg), eg)
+                              else ()) (#globals metaReg);
+                            {procs = #procs metaReg, globals = #globals metaReg, codeDig = codeDig}
+                          end
+
+                        val o1Info = emitLevel (1, regDir, stackDir, unitProcsMapO1, unitGlobalsMapO1, bootGlobalsMapO1)
+                        val o2Info = emitLevel (2, reg2Dir, stack2Dir, unitProcsMapO2, unitGlobalsMapO2, bootGlobalsMapO2)
+
+                        val depUsageList =
+                          List.map (fn (depNm, _) =>
+                            let val dk = Lib.libNameKey depNm in
+                              ("dep " ^ dk, Option.getOpt (StringMap.find (!depFps, dk), "-"))
+                            end) (#deps libIface)
+                        val depFpRows =
+                          List.map (fn (depNm, _) =>
+                            let val dk = Lib.libNameKey depNm in
+                              (depNm, Option.getOpt (StringMap.find (!depFps, dk), ""))
+                            end) (#deps libIface)
+                        val allUsages =
+                          sortBy (fn ((a, _), (b, _)) => String.compare (a, b)) (depUsageList @ !extraUsages)
+                        val ifaceRec : If.t = {
+                          lib = libIface,
+                          evalReachable = evalReach,
+                          depFingerprints = depFpRows,
+                          origins = sortBy (fn ((a, _), (b, _)) => String.compare (a, b)) originRows,
+                          exportedProcs = [],
+                          exportedGlobals = []
+                        }
+                        val fp = If.fingerprint ifaceRec
+                        val () = writeBytes (pathJoin (ifacesDir, stem ^ ".cli"),
+                                             If.encodeStdlibUnit {iface = ifaceRec, usages = allUsages, core = coreProg})
+                        val recEntry : emitted_rec = {
+                          iface = ifaceRec,
+                          rEntry = rEntry,
+                          program = coreProg,
+                          fp = fp,
+                          stem = stem,
+                          o1 = o1Info,
+                          o2 = o2Info
+                        }
+                      in
+                        rbuNamesRev := (stem ^ ".rbu") :: !rbuNamesRev;
+                        manifestRowsRev := (unitId ^ "\t" ^ stem ^ ".cli\t" ^ stem ^ ".rbu") :: !manifestRowsRev;
+                        emittedByCfgKey := StringMap.insert (!emittedByCfgKey, ck, recEntry);
+                        depFps := StringMap.insert (!depFps, libKey, fp);
+                        resolvedMap := StringMap.insert (!resolvedMap, libKey, rEntry);
+                        lazyUnitsRev := {iface = libIface, getProgram = fn () => coreProg} :: !lazyUnitsRev
+                      end
+                end
+        in
+          List.app processOne sortedKeys
+        end
+
+      val r7rsNoEvalLibs = [
+        ["scheme", "base"], ["scheme", "case-lambda"], ["scheme", "char"],
+        ["scheme", "complex"], ["scheme", "cxr"], ["scheme", "file"],
+        ["scheme", "inexact"], ["scheme", "lazy"], ["scheme", "process-context"],
+        ["scheme", "read"], ["scheme", "time"], ["scheme", "write"]
+      ]
+      val r7rsEvalLibs = [
+        ["scheme", "eval"], ["scheme", "load"], ["scheme", "repl"], ["scheme", "r5rs"]
+      ]
+      val r6rsLibs = [
+        ["rnrs", "base"], ["rnrs", "unicode"], ["rnrs", "bytevectors"],
+        ["rnrs", "lists"], ["rnrs", "sorting"], ["rnrs", "control"],
+        ["rnrs", "records", "procedural"], ["rnrs", "records", "inspection"],
+        ["rnrs", "records", "syntactic"], ["rnrs", "exceptions"],
+        ["rnrs", "conditions"], ["rnrs", "io", "ports"], ["rnrs", "io", "simple"],
+        ["rnrs", "files"], ["rnrs", "programs"],
+        ["rnrs", "arithmetic", "fixnums"], ["rnrs", "arithmetic", "flonums"],
+        ["rnrs", "arithmetic", "bitwise"], ["rnrs", "syntax-case"],
+        ["rnrs", "hashtables"], ["rnrs", "enums"], ["rnrs"],
+        ["rnrs", "eval"], ["rnrs", "mutable-pairs"],
+        ["rnrs", "mutable-strings"], ["rnrs", "r5rs"]
+      ]
+      val srfiLibs = List.map (fn n => ["srfi", Int.toString n]) O.supportedSrfis
+
+      val cfgR7 = {std = D.R7rsSmall, phasing = D.Explicit, exts = D.emptyExts}
+      val cfgR7Srfi = {std = D.R7rsSmall, phasing = D.Explicit, exts = {srfi = O.supportedSrfis, r4rsMacros = false}}
+      val cfgR6Exp = {std = D.R6rs, phasing = D.Explicit, exts = D.emptyExts}
+      val cfgR6ExpSrfi = {std = D.R6rs, phasing = D.Explicit, exts = {srfi = O.supportedSrfis, r4rsMacros = false}}
+      val cfgR6Imp = {std = D.R6rs, phasing = D.Implicit, exts = D.emptyExts}
+      val cfgR6ImpSrfi = {std = D.R6rs, phasing = D.Implicit, exts = {srfi = O.supportedSrfis, r4rsMacros = false}}
+
+      fun lookupEmitted (cfg : D.config, libName : Lib.lib_name) : emitted_rec =
+        case StringMap.find (!emittedByCfgKey, cfgKey (cfg, Lib.libNameKey libName)) of
+          SOME r => r
+        | NONE => raise Error ("emit-stdlib: missing emitted unit " ^ Lib.libNameToString libName)
+
+      fun emitTargetBases (optLvl : int, tgt : string, tgtDir : string, supDir : string, supDig : string,
+                           evalDirOpt : (string * string) option) : unit =
+        let
+          val () = Pass.level := optLvl
+          val supLayer = ScmSupportAbi.loadDir supDir
+          val supUnits = ScmSupportAbi.units supLayer
+          fun readRbu (stem : string) : Link.unitCode =
+            #2 (UnitFile.readFile (pathJoin (tgtDir, stem ^ ".rbu")))
+          fun codeDigOf (r : emitted_rec) : string =
+            if optLvl >= 2 then #codeDig (#o2 r) else #codeDig (#o1 r)
+          fun fpAndCd (r : emitted_rec) : string =
+            #fp r ^ ":" ^ codeDigOf r
+          val r7Base = lookupEmitted (cfgR7, ["scheme", "base"])
+          val r6ExpClosure =
+            List.map (fn nm => lookupEmitted (cfgR6Exp, nm))
+                     [["rnrs", "records", "procedural"], ["rnrs", "conditions"], ["rnrs", "exceptions"], ["rnrs", "base"]]
+          val r6ImpClosure =
+            List.map (fn nm => lookupEmitted (cfgR6Imp, nm))
+                     [["rnrs", "records", "procedural"], ["rnrs", "conditions"], ["rnrs", "exceptions"], ["rnrs", "base"]]
+          val r6ExpIoClosure = List.map (fn nm => lookupEmitted (cfgR6Exp, nm)) r6IoClosureNames
+          val r6ImpIoClosure = List.map (fn nm => lookupEmitted (cfgR6Imp, nm)) r6IoClosureNames
+        in
+          writePrelinkedBase {
+            baseDigest = Pickle.hash (supDig ^ "\nnone\nsupport"),
+            target = tgt,
+            units = supUnits,
+            outPath = pathJoin (tgtDir, "base_support.rbl")
+          };
+          writePrelinkedBase {
+            baseDigest = Pickle.hash (supDig ^ "\nnone\nr7rs:" ^ fpAndCd r7Base),
+            target = tgt,
+            units = supUnits @ [readRbu (#stem r7Base)],
+            outPath = pathJoin (tgtDir, "base_r7rs.rbl")
+          };
+          writePrelinkedBase {
+            baseDigest = Pickle.hash (supDig ^ "\nnone\nr6rs:explicit:" ^ String.concatWith "," (List.map fpAndCd r6ExpClosure)),
+            target = tgt,
+            units = supUnits @ List.map (readRbu o #stem) r6ExpClosure,
+            outPath = pathJoin (tgtDir, "base_r6rs_exp.rbl")
+          };
+          writePrelinkedBase {
+            baseDigest = Pickle.hash (supDig ^ "\nnone\nr6rs:implicit:" ^ String.concatWith "," (List.map fpAndCd r6ImpClosure)),
+            target = tgt,
+            units = supUnits @ List.map (readRbu o #stem) r6ImpClosure,
+            outPath = pathJoin (tgtDir, "base_r6rs_imp.rbl")
+          };
+          writePrelinkedBase {
+            baseDigest = Pickle.hash (supDig ^ "\nnone\nr6rs_io:explicit:" ^ String.concatWith "," (List.map fpAndCd r6ExpIoClosure)),
+            target = tgt,
+            units = supUnits @ List.map (readRbu o #stem) r6ExpIoClosure,
+            outPath = pathJoin (tgtDir, "base_r6rs_io_exp.rbl")
+          };
+          writePrelinkedBase {
+            baseDigest = Pickle.hash (supDig ^ "\nnone\nr6rs_io:implicit:" ^ String.concatWith "," (List.map fpAndCd r6ImpIoClosure)),
+            target = tgt,
+            units = supUnits @ List.map (readRbu o #stem) r6ImpIoClosure,
+            outPath = pathJoin (tgtDir, "base_r6rs_io_imp.rbl")
+          };
+          case evalDirOpt of
+            NONE => ()
+          | SOME (evalDir, evalDig) =>
+              let
+                val evalLayer = ScmSupportAbi.loadDir evalDir
+                val evalUnits = StoreCli.filterDeltaEvalUnits (supUnits, ScmSupportAbi.units evalLayer)
+              in
+                writePrelinkedBase {
+                  baseDigest = Pickle.hash (supDig ^ "\n" ^ evalDig ^ "\nsupport"),
+                  target = tgt,
+                  units = supUnits @ evalUnits,
+                  outPath = pathJoin (tgtDir, "base_support_eval.rbl")
+                };
+                writePrelinkedBase {
+                  baseDigest = Pickle.hash (supDig ^ "\n" ^ evalDig ^ "\nr7rs:" ^ fpAndCd r7Base),
+                  target = tgt,
+                  units = supUnits @ evalUnits @ [readRbu (#stem r7Base)],
+                  outPath = pathJoin (tgtDir, "base_r7rs_eval.rbl")
+                }
+              end
+        end
+    in
+      (emitForCfg (cfgR7, if hasEval then r7rsNoEvalLibs @ r7rsEvalLibs else r7rsNoEvalLibs);
+       emitForCfg (cfgR7Srfi, r7rsNoEvalLibs @ srfiLibs);
+       emitForCfg (cfgR6Exp, r6rsLibs);
+       emitForCfg (cfgR6ExpSrfi, r6rsLibs @ srfiLibs);
+       emitForCfg (cfgR6Imp, r6rsLibs);
+       emitForCfg (cfgR6ImpSrfi, r6rsLibs @ srfiLibs);
+       emitTargetBases (1, "registers", regDir, supRegDir, supRegDig, Option.map (fn (d, _, g) => (d, g)) evalRegInfoOpt);
+       emitTargetBases (1, "stack", stackDir, supStackDir, supStackDig, Option.map (fn (d, _, g) => (d, g)) evalStackInfoOpt);
+       emitTargetBases (2, "registers", reg2Dir, supRegDir, supRegDig, Option.map (fn (d, _, g) => (d, g)) evalRegInfoOpt);
+       emitTargetBases (2, "stack", stack2Dir, supStackDir, supStackDig, Option.map (fn (d, _, g) => (d, g)) evalStackInfoOpt);
+       Pass.level := savedLevel;
+       CompilerSettings.target := savedTarget;
+       StoreCli.setTargetOpcodes savedTarget;
+       let
+         val unitsTxt = String.concat (List.map (fn s => s ^ "\n") (List.rev (!rbuNamesRev)))
+         val manifestTxt = String.concat (List.map (fn s => s ^ "\n") (List.rev (!manifestRowsRev)))
+       in
+         FileIo.writeText (pathJoin (regDir, "units"), unitsTxt);
+         FileIo.writeText (pathJoin (stackDir, "units"), unitsTxt);
+         FileIo.writeText (pathJoin (reg2Dir, "units"), unitsTxt);
+         FileIo.writeText (pathJoin (stack2Dir, "units"), unitsTxt);
+         FileIo.writeText (pathJoin (outDir, "stdlib.manifest"), manifestTxt)
+       end)
+      handle e =>
+        (Pass.level := savedLevel;
+         CompilerSettings.target := savedTarget;
+         StoreCli.setTargetOpcodes savedTarget;
+         raise e)
     end
 end

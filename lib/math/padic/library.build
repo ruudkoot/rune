@@ -1,0 +1,14 @@
+(* Arbitrary-precision p-adic numbers Q_p, Teichmuller lifts, p-adic
+   exp/log/sqrt/sqrtn, Morita p-adic Gamma and Diamond log-gamma, Newton
+   polygons, Hensel root lifting, Montes/Round-4 factorization over Q_p[x],
+   Teichmuller polynomials, and Pauli-Roblot local field enumeration
+   (docs/plans/math/pari.md, M12). *)
+requires rational math/algebra math/nt math/poly end
+exports (signature PADIC, structure Padic,
+         signature PADIC_POLY, structure PadicPoly)
+annotate "demand" in
+  padic_sig.sml
+  padic.sml
+  padic_poly_sig.sml
+  padic_poly.sml
+end

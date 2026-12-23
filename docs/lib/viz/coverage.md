@@ -7,10 +7,10 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`VIZ_FIGURE`](sig/VIZ_FIGURE.md) | 17 | 17 | 100% | 12 | 12 |
-| [`VIZ_LEGEND`](sig/VIZ_LEGEND.md) | 11 | 11 | 100% | 5 | 5 |
-| [`VIZ_SCALE`](sig/VIZ_SCALE.md) | 9 | 9 | 100% | 5 | 5 |
+| [`VIZ_LEGEND`](sig/VIZ_LEGEND.md) | 13 | 13 | 100% | 6 | 6 |
+| [`VIZ_SCALE`](sig/VIZ_SCALE.md) | 14 | 14 | 100% | 10 | 10 |
 | [`VIZ_THEME`](sig/VIZ_THEME.md) | 8 | 8 | 100% | 0 | 0 |
-| **all** | 45 | 45 | 100% | 22 | 22 |
+| **all** | 52 | 52 | 100% | 28 | 28 |
 
 ## Members a signature describes
 
@@ -19,12 +19,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-4 structures have a page, with 45 members, of which 45 (100%) are described by a signature.
+4 structures have a page, with 52 members, of which 52 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 18 of them, in [`VIZ_FIGURE`](sig/VIZ_FIGURE.md) (3), [`VIZ_LEGEND`](sig/VIZ_LEGEND.md) (3), [`VIZ_SCALE`](sig/VIZ_SCALE.md) (5), [`VIZ_THEME`](sig/VIZ_THEME.md) (7).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 24 of them, in [`VIZ_FIGURE`](sig/VIZ_FIGURE.md) (3), [`VIZ_LEGEND`](sig/VIZ_LEGEND.md) (4), [`VIZ_SCALE`](sig/VIZ_SCALE.md) (10), [`VIZ_THEME`](sig/VIZ_THEME.md) (7).
 
 ---
 

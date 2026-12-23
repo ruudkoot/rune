@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Adversarial security and 16 MiB fixed-heap bomb tests for GraphViz,
    GraphVizStat, GraphViz3d, and GraphAnim: limit enforcement, invalid
    dimensions/DPI rejection pre-allocation, deep 10000-node tree stack safety,

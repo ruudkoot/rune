@@ -67,6 +67,19 @@ sig
     vars : string list      (* distinct named free variables of the query *)
   }
 
+  (* Inferred per-parameter usage mode for a compiled procedure. *)
+  datatype arg_mode =
+      ModeIn   (* argument is inspected or matched as an input *)
+    | ModeOut  (* argument receives deterministic/semidet output construction only *)
+    | ModeAny  (* bidirectional, polymorphic, or unknown dataflow *)
+
+  (* Inferred determinism and per-argument mode summary for one procedure. *)
+  type proc_modes = {
+    pi : Wam.pi,            (* procedure indicator *)
+    det : Wam.det,          (* inferred determinism (`Det`, `Semidet`, `Nondet`) *)
+    args : arg_mode list    (* inferred mode per parameter `0..arity-1` *)
+  }
+
   (* ---- Entry points ---- *)
 
   (* `compile (cfg, resolved)` compiles `resolved` into a `WamLint`-valid
@@ -150,4 +163,12 @@ sig
   (* `formatError {span, kind, message}` formats a compilation error diagnostic
      line. *)
   val formatError : {span : PlSource.span, kind : string, message : string} -> string
+
+  (* `inferModes prog` infers per-parameter modes across all procedures in
+     `prog` using whole-program fixpoint analysis. *)
+  val inferModes : Wam.program -> proc_modes list
+
+  (* `optimizeProgram (extraRoots, prog)` optimizes all procedures in `prog`
+     and prunes procedures unreachable from `#init prog` and `extraRoots`. *)
+  val optimizeProgram : Wam.pi list * Wam.program -> Wam.program
 end

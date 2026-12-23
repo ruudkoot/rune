@@ -608,17 +608,49 @@ struct
       fun okTerm t = SOME (BuiltinOk (SOME t))
       fun expectInt (t, opName) =
         case PlTerm.deref t of
-          PlTerm.Int z => SOME z
+          PlTerm.Fix n => SOME (IntInf.fromInt n)
+        | PlTerm.Int z => SOME z
         | other => NONE before ignore (opName, other)
-      fun binInt (a, b, f) =
+      fun binInt (a, b, fInt, fInf) =
         case (PlTerm.deref a, PlTerm.deref b) of
-          (PlTerm.Int x, PlTerm.Int y) => okTerm (PlTerm.Int (f (x, y)))
+          (PlTerm.Fix x, PlTerm.Fix y) =>
+            (okTerm (PlTerm.Fix (fInt (x, y)))
+             handle Overflow => okTerm (PlTerm.fromIntInf (fInf (IntInf.fromInt x, IntInf.fromInt y))))
+        | (PlTerm.Fix x, PlTerm.Int y) => okTerm (PlTerm.fromIntInf (fInf (IntInf.fromInt x, y)))
+        | (PlTerm.Int x, PlTerm.Fix y) => okTerm (PlTerm.fromIntInf (fInf (x, IntInf.fromInt y)))
+        | (PlTerm.Int x, PlTerm.Int y) => okTerm (PlTerm.fromIntInf (fInf (x, y)))
+        | (PlTerm.Fix _, other) => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name)))
         | (PlTerm.Int _, other) => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name)))
         | (other, _) => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name)))
-      fun cmpInt (a, b, pred) =
+      fun cmpInt (a, b, predInt, predInf) =
         case (PlTerm.deref a, PlTerm.deref b) of
-          (PlTerm.Int x, PlTerm.Int y) =>
-            if pred (x, y) then okTerm tTrue else SOME BuiltinFail
+          (PlTerm.Fix x, PlTerm.Fix y) =>
+            if predInt (x, y) then okTerm tTrue else SOME BuiltinFail
+        | (PlTerm.Fix x, PlTerm.Int y) =>
+            if predInf (IntInf.fromInt x, y) then okTerm tTrue else SOME BuiltinFail
+        | (PlTerm.Int x, PlTerm.Fix y) =>
+            if predInf (x, IntInf.fromInt y) then okTerm tTrue else SOME BuiltinFail
+        | (PlTerm.Int x, PlTerm.Int y) =>
+            if predInf (x, y) then okTerm tTrue else SOME BuiltinFail
+        | (PlTerm.Fix _, other) => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name)))
+        | (PlTerm.Int _, other) => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name)))
+        | (other, _) => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name)))
+      fun divInt (a, b, fInt, fInf) =
+        case (PlTerm.deref a, PlTerm.deref b) of
+          (PlTerm.Fix x, PlTerm.Fix y) =>
+            if y = 0 then SOME (BuiltinThrow (makeZeroDivError (vm, name)))
+            else (okTerm (PlTerm.Fix (fInt (x, y)))
+                  handle Overflow => okTerm (PlTerm.fromIntInf (fInf (IntInf.fromInt x, IntInf.fromInt y))))
+        | (PlTerm.Fix x, PlTerm.Int y) =>
+            if y = IntInf.fromInt 0 then SOME (BuiltinThrow (makeZeroDivError (vm, name)))
+            else okTerm (PlTerm.fromIntInf (fInf (IntInf.fromInt x, y)))
+        | (PlTerm.Int x, PlTerm.Fix y) =>
+            if y = 0 then SOME (BuiltinThrow (makeZeroDivError (vm, name)))
+            else okTerm (PlTerm.fromIntInf (fInf (x, IntInf.fromInt y)))
+        | (PlTerm.Int x, PlTerm.Int y) =>
+            if y = IntInf.fromInt 0 then SOME (BuiltinThrow (makeZeroDivError (vm, name)))
+            else okTerm (PlTerm.fromIntInf (fInf (x, y)))
+        | (PlTerm.Fix _, other) => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name)))
         | (PlTerm.Int _, other) => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name)))
         | (other, _) => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name)))
       val _ = expectInt
@@ -666,18 +698,23 @@ struct
       | ("atom", [a]) =>
           (case PlTerm.deref a of PlTerm.Atom _ => okTerm tTrue | _ => SOME BuiltinFail)
       | ("integer", [a]) =>
-          (case PlTerm.deref a of PlTerm.Int _ => okTerm tTrue | _ => SOME BuiltinFail)
+          (case PlTerm.deref a of
+             PlTerm.Fix _ => okTerm tTrue
+           | PlTerm.Int _ => okTerm tTrue
+           | _ => SOME BuiltinFail)
       | ("float", [a]) =>
           (case PlTerm.deref a of PlTerm.Float _ => okTerm tTrue | _ => SOME BuiltinFail)
       | ("number", [a]) =>
           (case PlTerm.deref a of
-             PlTerm.Int _ => okTerm tTrue
+             PlTerm.Fix _ => okTerm tTrue
+           | PlTerm.Int _ => okTerm tTrue
            | PlTerm.Float _ => okTerm tTrue
            | PlTerm.Rat _ => okTerm tTrue
            | _ => SOME BuiltinFail)
       | ("atomic", [a]) =>
           (case PlTerm.deref a of
              PlTerm.Atom _ => okTerm tTrue
+           | PlTerm.Fix _ => okTerm tTrue
            | PlTerm.Int _ => okTerm tTrue
            | PlTerm.Float _ => okTerm tTrue
            | PlTerm.Rat _ => okTerm tTrue
@@ -694,51 +731,33 @@ struct
            | _ => SOME BuiltinFail)
       | ("ground", [a]) => if PlTerm.ground a then okTerm tTrue else SOME BuiltinFail
       | ("acyclic_term", [a]) => if PlTerm.acyclicTerm a then okTerm tTrue else SOME BuiltinFail
-      | ("int_add", [a, b]) => binInt (a, b, IntInf.+)
-      | ("int_sub", [a, b]) => binInt (a, b, IntInf.-)
-      | ("int_mul", [a, b]) => binInt (a, b, IntInf.*)
-      | ("int_div", [a, b]) =>
-          (case (PlTerm.deref a, PlTerm.deref b) of
-             (PlTerm.Int x, PlTerm.Int y) =>
-               if y = IntInf.fromInt 0 then SOME (BuiltinThrow (makeZeroDivError (vm, name)))
-               else okTerm (PlTerm.Int (IntInf.div (x, y)))
-           | (PlTerm.Int _, other) => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name)))
-           | (other, _) => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name))))
-      | ("int_mod", [a, b]) =>
-          (case (PlTerm.deref a, PlTerm.deref b) of
-             (PlTerm.Int x, PlTerm.Int y) =>
-               if y = IntInf.fromInt 0 then SOME (BuiltinThrow (makeZeroDivError (vm, name)))
-               else okTerm (PlTerm.Int (IntInf.mod (x, y)))
-           | (PlTerm.Int _, other) => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name)))
-           | (other, _) => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name))))
-      | ("int_quot", [a, b]) =>
-          (case (PlTerm.deref a, PlTerm.deref b) of
-             (PlTerm.Int x, PlTerm.Int y) =>
-               if y = IntInf.fromInt 0 then SOME (BuiltinThrow (makeZeroDivError (vm, name)))
-               else okTerm (PlTerm.Int (IntInf.quot (x, y)))
-           | (PlTerm.Int _, other) => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name)))
-           | (other, _) => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name))))
-      | ("int_rem", [a, b]) =>
-          (case (PlTerm.deref a, PlTerm.deref b) of
-             (PlTerm.Int x, PlTerm.Int y) =>
-               if y = IntInf.fromInt 0 then SOME (BuiltinThrow (makeZeroDivError (vm, name)))
-               else okTerm (PlTerm.Int (IntInf.rem (x, y)))
-           | (PlTerm.Int _, other) => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name)))
-           | (other, _) => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name))))
+      | ("int_add", [a, b]) => binInt (a, b, Int.+, IntInf.+)
+      | ("int_sub", [a, b]) => binInt (a, b, Int.-, IntInf.-)
+      | ("int_mul", [a, b]) => binInt (a, b, Int.*, IntInf.*)
+      | ("int_div", [a, b]) => divInt (a, b, Int.div, IntInf.div)
+      | ("int_mod", [a, b]) => divInt (a, b, Int.mod, IntInf.mod)
+      | ("int_quot", [a, b]) => divInt (a, b, Int.quot, IntInf.quot)
+      | ("int_rem", [a, b]) => divInt (a, b, Int.rem, IntInf.rem)
       | ("int_neg", [a]) =>
           (case PlTerm.deref a of
-             PlTerm.Int x => okTerm (PlTerm.Int (IntInf.~ x))
+             PlTerm.Fix x =>
+               (okTerm (PlTerm.Fix (~ x))
+                handle Overflow => okTerm (PlTerm.fromIntInf (IntInf.~ (IntInf.fromInt x))))
+           | PlTerm.Int x => okTerm (PlTerm.fromIntInf (IntInf.~ x))
            | other => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name))))
       | ("int_abs", [a]) =>
           (case PlTerm.deref a of
-             PlTerm.Int x => okTerm (PlTerm.Int (IntInf.abs x))
+             PlTerm.Fix x =>
+               (okTerm (PlTerm.Fix (Int.abs x))
+                handle Overflow => okTerm (PlTerm.fromIntInf (IntInf.abs (IntInf.fromInt x))))
+           | PlTerm.Int x => okTerm (PlTerm.fromIntInf (IntInf.abs x))
            | other => SOME (BuiltinThrow (makeTypeError (vm, "integer", other, name))))
-      | ("int_eq", [a, b]) => cmpInt (a, b, fn (x, y) => x = y)
-      | ("int_neq", [a, b]) => cmpInt (a, b, fn (x, y) => x <> y)
-      | ("int_lt", [a, b]) => cmpInt (a, b, IntInf.<)
-      | ("int_le", [a, b]) => cmpInt (a, b, IntInf.<=)
-      | ("int_gt", [a, b]) => cmpInt (a, b, IntInf.>)
-      | ("int_ge", [a, b]) => cmpInt (a, b, IntInf.>=)
+      | ("int_eq", [a, b]) => cmpInt (a, b, op =, op =)
+      | ("int_neq", [a, b]) => cmpInt (a, b, op <>, op <>)
+      | ("int_lt", [a, b]) => cmpInt (a, b, Int.<, IntInf.<)
+      | ("int_le", [a, b]) => cmpInt (a, b, Int.<=, IntInf.<=)
+      | ("int_gt", [a, b]) => cmpInt (a, b, Int.>, IntInf.>)
+      | ("int_ge", [a, b]) => cmpInt (a, b, Int.>=, IntInf.>=)
       | ("copy_term", [a]) => okTerm (PlTerm.copyTerm st a)
       | ("put_attr", [v, m, aval]) =>
           (case PlTerm.deref m of
@@ -1323,8 +1342,11 @@ struct
           | Wam.GetInt (z, r) =>
               (case PlTerm.deref (getR r) of
                  PlTerm.Var cell =>
-                   (PlTerm.bind st (cell, PlTerm.Int z);
+                   (PlTerm.bind st (cell, PlTerm.fromIntInf z);
                     execInstrs (vm, cp, rest, regs, sk, fkCp, b0))
+               | PlTerm.Fix n =>
+                   if IntInf.fromInt n = z then execInstrs (vm, cp, rest, regs, sk, fkCp, b0)
+                   else fail ()
                | PlTerm.Int z' =>
                    if z' = z then execInstrs (vm, cp, rest, regs, sk, fkCp, b0)
                    else fail ()
@@ -1496,7 +1518,7 @@ struct
                execInstrs (vm, cp, rest, regs, sk, fkCp, b0))
 
           | Wam.PutInt (dst, z) =>
-              (setR (dst, PlTerm.Int z);
+              (setR (dst, PlTerm.fromIntInf z);
                execInstrs (vm, cp, rest, regs, sk, fkCp, b0))
 
           | Wam.PutFloat (dst, f) =>
@@ -1558,6 +1580,7 @@ struct
                   case PlTerm.deref (getR arg) of
                     PlTerm.Var _ => jOpt l_var
                   | PlTerm.Atom _ => jOpt l_atom
+                  | PlTerm.Fix _ => jOpt l_int
                   | PlTerm.Int _ => jOpt l_int
                   | PlTerm.Float _ => jOpt l_float
                   | PlTerm.List _ => jOpt l_list
@@ -1582,6 +1605,12 @@ struct
                       (case List.find (fn (k, _) => k = a) atoms of
                          SOME (_, l) => execBlock (vm, cp, l, regs, sk, fkCp', b0)
                        | NONE => jOpt default)
+                  | PlTerm.Fix n =>
+                      let val z = IntInf.fromInt n in
+                        case List.find (fn (k, _) => k = z) ints of
+                          SOME (_, l) => execBlock (vm, cp, l, regs, sk, fkCp', b0)
+                        | NONE => jOpt default
+                      end
                   | PlTerm.Int z =>
                       (case List.find (fn (k, _) => k = z) ints of
                          SOME (_, l) => execBlock (vm, cp, l, regs, sk, fkCp', b0)
@@ -1741,6 +1770,9 @@ struct
                    else if a = #id_false vm orelse a = #id_fail vm then
                      execBlock (vm, cp, lFalse, regs, sk, fkCp, b0)
                    else raise Stuck "BranchBool expected true/false atom"
+               | PlTerm.Fix n =>
+                   if n = 0 then execBlock (vm, cp, lFalse, regs, sk, fkCp, b0)
+                   else execBlock (vm, cp, lTrue, regs, sk, fkCp, b0)
                | PlTerm.Int z =>
                    if z = IntInf.fromInt 0 then
                      execBlock (vm, cp, lFalse, regs, sk, fkCp, b0)
@@ -1836,7 +1868,7 @@ struct
                       let val aRegs = thawRegs savedRegs
                       in
                         Array.update (aRegs, ballReg, PlTerm.freshVar st);
-                        Array.update (aRegs, contReg, PlTerm.Int (IntInf.fromInt 0));
+                        Array.update (aRegs, contReg, PlTerm.Fix 0);
                         execBlock (vm, cp, afterLbl, aRegs, sk, fkEndCp, b0)
                       end
                     fun onShift (ballVal, contVal, fkShiftCp) =

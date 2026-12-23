@@ -691,29 +691,90 @@ struct
 
   type pos_rec = {line : int, col : int, offset : int}
 
+  datatype input_source =
+    SrcBytes of {
+      buf : Word8Vector.vector ref,
+      pos : int ref,
+      unread : int list ref,
+      latin1 : bool,
+      refill : unit -> bool,
+      readSlow : unit -> int option,
+      unreadSlow : int -> unit
+    }
+  | SrcCodeArray of {
+      codes : int array,
+      cursor : int ref,
+      endIdx : int,
+      unread : int list ref
+    }
+  | SrcCallbacks of {
+      readChar : unit -> int option,
+      unreadChar : int -> unit,
+      peekChar : unit -> int option
+    }
+
+  datatype stream_carrier =
+    CarrierString of {
+      src : string,
+      limit : int,
+      offset : int ref,
+      unread : (int * int * int * int) list ref
+    }
+  | CarrierBytes of {
+      buf : Word8Vector.vector ref,
+      pos : int ref,
+      unread : int list ref,
+      latin1 : bool,
+      refill : unit -> bool,
+      readSlow : unit -> int option,
+      unreadSlow : int -> unit
+    }
+  | CarrierCodes of {
+      codes : int array,
+      cursor : int ref,
+      endIdx : int,
+      unread : int list ref
+    }
+  | CarrierCallbacks of {
+      readChar : unit -> int option,
+      unreadChar : int -> unit,
+      peekChar : unit -> int option
+    }
+
   type stream = {
     cfg : config,
     file : string,
-    src : string,
-    limit : int,
-    offset : int ref,
+    carrier : stream_carrier,
+    trackSpans : bool,
     line : int ref,
     col : int ref,
-    lastPos : pos_rec ref,
-    unread : (int * pos_rec) list ref
+    offset : int ref,
+    lastLine : int ref,
+    lastCol : int ref,
+    lastOffset : int ref,
+    rawScratch : Word8Array.array,
+    upScratch : Word8Array.array
   }
 
   fun openStringRange (cfg : config, file : string, src : string, startByte : int, endByte : int) : stream =
     {
       cfg = cfg,
       file = file,
-      src = src,
-      limit = endByte,
-      offset = ref startByte,
+      carrier = CarrierString {
+        src = src,
+        limit = endByte,
+        offset = ref startByte,
+        unread = ref []
+      },
+      trackSpans = true,
       line = ref 1,
       col = ref 1,
-      lastPos = ref {line = 1, col = 1, offset = startByte},
-      unread = ref []
+      offset = ref startByte,
+      lastLine = ref 1,
+      lastCol = ref 1,
+      lastOffset = ref startByte,
+      rawScratch = Word8Array.array (256, 0w0),
+      upScratch = Word8Array.array (256, 0w0)
     }
 
   fun openString (cfg : config, file : string, src : string) : stream =
@@ -722,70 +783,206 @@ struct
   fun openInStream (cfg : config, file : string, ins : TextIO.instream) : stream =
     openString (cfg, file, TextIO.inputAll ins)
 
+  fun openInputSource (cfg : config, file : string, src : input_source, trackSpans : bool) : stream =
+    let
+      val carrier =
+        case src of
+          SrcBytes r => CarrierBytes r
+        | SrcCodeArray r => CarrierCodes r
+        | SrcCallbacks r => CarrierCallbacks r
+    in
+      {
+        cfg = cfg,
+        file = file,
+        carrier = carrier,
+        trackSpans = trackSpans,
+        line = ref 1,
+        col = ref 1,
+        offset = ref 0,
+        lastLine = ref 1,
+        lastCol = ref 1,
+        lastOffset = ref 0,
+        rawScratch = Word8Array.array (256, 0w0),
+        upScratch = Word8Array.array (256, 0w0)
+      }
+    end
+
   fun curPos (st : stream) : pos_rec =
-    case !(#unread st) of
-      (_, p) :: _ => p
-    | [] => {line = !(#line st), col = !(#col st), offset = !(#offset st)}
+    if not (#trackSpans st) then {line = 1, col = 1, offset = 0}
+    else
+      case #carrier st of
+        CarrierString {unread, ...} =>
+          (case !unread of
+             (_, l, c, off) :: _ => {line = l, col = c, offset = off}
+           | [] => {line = !(#line st), col = !(#col st), offset = !(#offset st)})
+      | _ => {line = !(#line st), col = !(#col st), offset = !(#offset st)}
 
   fun streamPos (st : stream) : {line : int, col : int, offset : int} =
     curPos st
 
   fun makeSpan (st : stream, p0 : pos_rec, p1 : pos_rec) : S.span =
-    S.makeSpan {
-      file = #file st,
-      line = #line p0,
-      col = #col p0,
-      endLine = #line p1,
-      endCol = #col p1
-    }
+    if not (#trackSpans st) then S.noSpan
+    else
+      S.makeSpan {
+        file = #file st,
+        line = #line p0,
+        col = #col p0,
+        endLine = #line p1,
+        endCol = #col p1
+      }
 
   fun curSpan (st : stream) : S.span =
-    let val p = curPos st in makeSpan (st, p, p) end
+    if not (#trackSpans st) then S.noSpan
+    else let val p = curPos st in makeSpan (st, p, p) end
 
-  fun advancePos (p : pos_rec, cp : int, width : int) : pos_rec =
-    if cp = 10 then
-      {line = #line p + 1, col = 1, offset = #offset p + width}
+  fun advanceTrack (st : stream, cp : int, width : int) : unit =
+    if not (#trackSpans st) then ()
     else
-      {line = #line p, col = #col p + 1, offset = #offset p + width}
+      let
+        val l = !(#line st)
+        val c = !(#col st)
+        val off = !(#offset st)
+      in
+        #lastLine st := l;
+        #lastCol st := c;
+        #lastOffset st := off;
+        if cp = 10 then (#line st := l + 1; #col st := 1)
+        else #col st := c + 1;
+        #offset st := off + width
+      end
 
   fun peekChar (st : stream) : int option =
-    case !(#unread st) of
-      (cp, _) :: _ => SOME cp
-    | [] =>
-        let val off = !(#offset st) in
-          if off >= #limit st then NONE
-          else
-            let val (cp, _) = Utf8.next (#src st, off) in
-              SOME cp
-            end
-        end
+    case #carrier st of
+      CarrierString {src, limit, offset, unread} =>
+        (case !unread of
+           (cp, _, _, _) :: _ => SOME cp
+         | [] =>
+             let val off = !offset in
+               if off >= limit then NONE
+               else
+                 let val b = Char.ord (String.sub (src, off)) in
+                   if b < 128 then SOME b
+                   else SOME (#1 (Utf8.next (src, off)))
+                 end
+             end)
+    | CarrierBytes {buf, pos, unread, latin1, refill, readSlow, ...} =>
+        (case !unread of
+           cp :: _ => SOME cp
+         | [] =>
+             let
+               val vec = !buf
+               val i = !pos
+             in
+               if i < Word8Vector.length vec then
+                 let val b = Word8.toInt (Word8Vector.sub (vec, i)) in
+                   if b < 128 orelse latin1 then SOME b
+                   else
+                     case readSlow () of
+                       NONE => NONE
+                     | SOME cp => (unread := cp :: (!unread); SOME cp)
+                 end
+               else if refill () then peekChar st
+               else NONE
+             end)
+    | CarrierCodes {codes, cursor, endIdx, unread} =>
+        (case !unread of
+           cp :: _ => SOME cp
+         | [] =>
+             let val i = !cursor in
+               if i < endIdx then SOME (Array.sub (codes, i)) else NONE
+             end)
+    | CarrierCallbacks {peekChar = f, ...} => f ()
 
   fun readChar (st : stream) : int option =
-    case !(#unread st) of
-      (cp, prevP) :: rest =>
-        (#unread st := rest;
-         #lastPos st := prevP;
-         SOME cp)
-    | [] =>
-        let val off = !(#offset st) in
-          if off >= #limit st then NONE
-          else
-            let
-              val (cp, w) = Utf8.next (#src st, off)
-              val nextOff = Int.min (#limit st, off + w)
-              val prevP = {line = !(#line st), col = !(#col st), offset = off}
-              val p' = advancePos (prevP, cp, nextOff - off)
-            in
-              #lastPos st := prevP;
-              #offset st := #offset p';
-              #line st := #line p';
-              #col st := #col p';
-              SOME cp
-            end
-        end
+    case #carrier st of
+      CarrierString {src, limit, offset, unread} =>
+        (case !unread of
+           (cp, prevL, prevC, prevOff) :: rest =>
+             (unread := rest;
+              if #trackSpans st then
+                (#lastLine st := prevL; #lastCol st := prevC; #lastOffset st := prevOff)
+              else ();
+              SOME cp)
+         | [] =>
+             let val off = !offset in
+               if off >= limit then NONE
+               else
+                 let val b = Char.ord (String.sub (src, off)) in
+                   if b < 128 then
+                     (offset := off + 1;
+                      advanceTrack (st, b, 1);
+                      SOME b)
+                   else
+                     let
+                       val (cp, w) = Utf8.next (src, off)
+                       val nextOff = Int.min (limit, off + w)
+                     in
+                       offset := nextOff;
+                       advanceTrack (st, cp, nextOff - off);
+                       SOME cp
+                     end
+                 end
+             end)
+    | CarrierBytes {buf, pos, unread, latin1, refill, readSlow, ...} =>
+        (case !unread of
+           cp :: rest =>
+             (unread := rest;
+              advanceTrack (st, cp, 1);
+              SOME cp)
+         | [] =>
+             let
+               val vec = !buf
+               val i = !pos
+             in
+               if i < Word8Vector.length vec then
+                 let val b = Word8.toInt (Word8Vector.sub (vec, i)) in
+                   if b < 128 orelse latin1 then
+                     (pos := i + 1;
+                      advanceTrack (st, b, 1);
+                      SOME b)
+                   else
+                     case readSlow () of
+                       NONE => NONE
+                     | SOME cp => (advanceTrack (st, cp, 1); SOME cp)
+                 end
+               else if refill () then readChar st
+               else NONE
+             end)
+    | CarrierCodes {codes, cursor, endIdx, unread} =>
+        (case !unread of
+           cp :: rest =>
+             (unread := rest;
+              advanceTrack (st, cp, 1);
+              SOME cp)
+         | [] =>
+             let val i = !cursor in
+               if i >= endIdx then NONE
+               else
+                 let val cp = Array.sub (codes, i) in
+                   cursor := i + 1;
+                   advanceTrack (st, cp, 1);
+                   SOME cp
+                 end
+             end)
+    | CarrierCallbacks {readChar = f, ...} =>
+        (case f () of
+           NONE => NONE
+         | SOME cp => (advanceTrack (st, cp, 1); SOME cp))
 
   fun unreadChar (st : stream, cp : int) : unit =
-    #unread st := (cp, !(#lastPos st)) :: !(#unread st)
+    case #carrier st of
+      CarrierString {unread, ...} =>
+        unread := (cp, !(#lastLine st), !(#lastCol st), !(#lastOffset st)) :: !unread
+    | CarrierBytes {buf, pos, unread, unreadSlow, ...} =>
+        if cp >= 0 andalso cp < 128 andalso null (!unread) andalso !pos > 0
+           andalso Word8.toInt (Word8Vector.sub (!buf, !pos - 1)) = cp then
+          pos := !pos - 1
+        else unreadSlow cp
+    | CarrierCodes {codes, cursor, unread, ...} =>
+        if null (!unread) andalso !cursor > 0 andalso Array.sub (codes, !cursor - 1) = cp then
+          cursor := !cursor - 1
+        else unread := cp :: (!unread)
+    | CarrierCallbacks {unreadChar = f, ...} => f cp
 
   fun failAt (st : stream, p0 : pos_rec, kind : err_kind, msg : string) : 'a =
     raise ReadError {span = makeSpan (st, p0, curPos st), kind = kind, message = msg}
@@ -826,19 +1023,25 @@ struct
     else if ClSym.isT s then Spanned (SAtom AT, sp)
     else Spanned (SAtom (ASym s), sp)
 
-  fun makeListSpanned (xs : spanned list, tail : spanned, fullSp : S.span) : spanned =
-    let
-      val node =
-        List.foldr
-          (fn (elem, acc) =>
-            let val csp = S.join (spanOf elem, spanOf acc) in
-              Spanned (SCons (elem, acc), csp)
-            end)
-          tail
-          xs
-    in
-      Spanned (nodeOf node, fullSp)
-    end
+  fun makeListSpanned (st : stream, xs : spanned list, tail : spanned, fullSp : S.span) : spanned =
+    if not (#trackSpans st) then
+      List.foldr
+        (fn (elem, acc) => Spanned (SCons (elem, acc), S.noSpan))
+        tail
+        xs
+    else
+      let
+        val node =
+          List.foldr
+            (fn (elem, acc) =>
+              let val csp = S.join (spanOf elem, spanOf acc) in
+                Spanned (SCons (elem, acc), csp)
+              end)
+            tail
+            xs
+      in
+        Spanned (nodeOf node, fullSp)
+      end
 
   fun makeAbbrev (sym : ClSym.sym, arg : spanned, p0 : pos_rec, st : stream) : spanned =
     let
@@ -852,7 +1055,23 @@ struct
   fun internCl (reg : P.registry, name : string) : ClSym.sym =
     #1 (P.intern (reg, name, P.clPackage reg))
 
-  fun readExtendedToken (ctx : ctx, st : stream, initChars : (int * bool) list, startPos : pos_rec)
+  (* Standard readtable ASCII byte class:
+     0 = invalid ctrl constituent, 1 = whitespace, 2 = terminating macro,
+     3 = non-terminating macro (#), 4 = single escape (\), 5 = multiple escape (|),
+     6 = plain constituent, 7 = dot (.) or colon (:) *)
+  val stdAsciiClass : Word8Vector.vector =
+    Word8Vector.tabulate (128, fn cp =>
+      case cp of
+        9 => 0w1 | 10 => 0w1 | 12 => 0w1 | 13 => 0w1 | 32 => 0w1
+      | 34 => 0w2 | 39 => 0w2 | 40 => 0w2 | 41 => 0w2 | 44 => 0w2 | 59 => 0w2 | 96 => 0w2
+      | 35 => 0w3
+      | 92 => 0w4
+      | 124 => 0w5
+      | 46 => 0w7 | 58 => 0w7
+      | _ =>
+        if (cp >= 0 andalso cp <= 31) orelse cp = 127 then 0w0 else 0w6)
+
+  fun readExtendedTokenFromRev (ctx : ctx, st : stream, initRev : (int * bool) list, startPos : pos_rec)
     : (int * bool) list * bool * pos_rec =
     let
       val rt = !(#readtable (#cfg ctx))
@@ -908,8 +1127,12 @@ struct
                   (List.rev acc, hadMulti, endPos)
                 end
     in
-      loopNormal (initChars, false)
+      loopNormal (initRev, false)
     end
+
+  fun readExtendedToken (ctx : ctx, st : stream, initChars : (int * bool) list, startPos : pos_rec)
+    : (int * bool) list * bool * pos_rec =
+    readExtendedTokenFromRev (ctx, st, initChars, startPos)
 
   fun interpretSymbolToken (ctx : ctx, st : stream, p0 : pos_rec, endP : pos_rec,
                             chars : (int * bool) list, hadMulti : bool) : spanned =
@@ -1043,6 +1266,343 @@ struct
       span = fn () => curSpan st
     }
 
+  and readStdNonWsByte (st : stream) : int =
+    let
+      val track = #trackSpans st
+      fun trackAscii (b : int) =
+        if not track then ()
+        else
+          let
+            val l = !(#line st)
+            val c = !(#col st)
+            val off = !(#offset st)
+          in
+            #lastLine st := l;
+            #lastCol st := c;
+            #lastOffset st := off;
+            if b = 10 then (#line st := l + 1; #col st := 1)
+            else #col st := c + 1;
+            #offset st := off + 1
+          end
+    in
+      case #carrier st of
+        CarrierBytes {buf, pos, unread, refill, ...} =>
+          if not (null (!unread)) then ~2
+          else
+            let
+              fun lp (vec, len, i) =
+                if i >= len then (
+                  pos := len;
+                  if refill () then lp (!buf, Word8Vector.length (!buf), !pos)
+                  else ~1
+                ) else
+                  let val b = Word8.toInt (Word8Vector.sub (vec, i)) in
+                    if b >= 128 then (pos := i; ~2)
+                    else if Word8Vector.sub (stdAsciiClass, b) = 0w1 then
+                      (trackAscii b; lp (vec, len, i + 1))
+                    else (
+                      pos := i + 1;
+                      trackAscii b;
+                      b
+                    )
+                  end
+            in
+              lp (!buf, Word8Vector.length (!buf), !pos)
+            end
+      | CarrierCodes {codes, cursor, endIdx, unread} =>
+          if not (null (!unread)) then ~2
+          else
+            let
+              fun lp i =
+                if i >= endIdx then (cursor := i; ~1)
+                else
+                  let val cp = Array.sub (codes, i) in
+                    if cp < 0 orelse cp >= 128 then (cursor := i; ~2)
+                    else if Word8Vector.sub (stdAsciiClass, cp) = 0w1 then
+                      (trackAscii cp; lp (i + 1))
+                    else (
+                      cursor := i + 1;
+                      trackAscii cp;
+                      cp
+                    )
+                  end
+            in
+              lp (!cursor)
+            end
+      | CarrierString {src, limit, offset, unread} =>
+          if not (null (!unread)) then ~2
+          else
+            let
+              fun lp i =
+                if i >= limit then (offset := i; ~1)
+                else
+                  let val b = Char.ord (String.sub (src, i)) in
+                    if b >= 128 then (offset := i; ~2)
+                    else if Word8Vector.sub (stdAsciiClass, b) = 0w1 then
+                      (trackAscii b; lp (i + 1))
+                    else (
+                      offset := i + 1;
+                      trackAscii b;
+                      b
+                    )
+                  end
+            in
+              lp (!offset)
+            end
+      | CarrierCallbacks _ => ~2
+    end
+
+  and skipStdLineComment (st : stream) : unit =
+    let
+      val track = #trackSpans st
+      fun lpSlow () =
+        case readChar st of
+          NONE => ()
+        | SOME 10 => ()
+        | SOME _ => lpSlow ()
+    in
+      case #carrier st of
+        CarrierBytes {buf, pos, unread, refill, ...} =>
+          if track orelse not (null (!unread)) then lpSlow ()
+          else
+            let
+              fun lp (vec, len, i) =
+                if i >= len then (
+                  pos := len;
+                  if refill () then lp (!buf, Word8Vector.length (!buf), !pos)
+                  else ()
+                ) else if Word8Vector.sub (vec, i) = 0w10 then
+                  pos := i + 1
+                else lp (vec, len, i + 1)
+            in
+              lp (!buf, Word8Vector.length (!buf), !pos)
+            end
+      | _ => lpSlow ()
+    end
+
+  and scanStdToken (ctx : ctx, st : stream, c0 : int, p0 : pos_rec) : spanned =
+    let
+      val rawBuf = #rawScratch st
+      val upBuf = #upScratch st
+      val track = #trackSpans st
+      val w0 = Word8.fromInt c0
+      val u0 = if w0 >= 0w97 andalso w0 <= 0w122 then w0 - 0w32 else w0
+      val () = Word8Array.update (rawBuf, 0, w0)
+      val () = Word8Array.update (upBuf, 0, u0)
+
+      fun advanceTokenTrack (count : int) =
+        if not track orelse count <= 0 then ()
+        else
+          let
+            val col' = !(#col st) + count
+            val off' = !(#offset st) + count
+          in
+            #lastLine st := !(#line st);
+            #lastCol st := col' - 1;
+            #lastOffset st := off' - 1;
+            #col st := col';
+            #offset st := off'
+          end
+
+      fun advanceWsTrack (wsByte : int) =
+        if not track then ()
+        else
+          let
+            val l = !(#line st)
+            val c = !(#col st)
+            val off = !(#offset st)
+          in
+            #lastLine st := l;
+            #lastCol st := c;
+            #lastOffset st := off;
+            if wsByte = 10 then (#line st := l + 1; #col st := 1)
+            else #col st := c + 1;
+            #offset st := off + 1
+          end
+
+      fun extractRawRev (n : int) : (int * bool) list =
+        let
+          fun lp (i, acc) =
+            if i >= n then acc
+            else lp (i + 1, (Word8.toInt (Word8Array.sub (rawBuf, i)), false) :: acc)
+        in
+          lp (0, [])
+        end
+
+      fun extractRawFwd (n : int) : (int * bool) list =
+        let
+          fun lp (i, acc) =
+            if i < 0 then acc
+            else lp (i - 1, (Word8.toInt (Word8Array.sub (rawBuf, i)), false) :: acc)
+        in
+          lp (n - 1, [])
+        end
+
+      fun finishToken (n : int, endP : pos_rec, bodyAllDigits : bool) : spanned =
+        let
+          val sp = if track then makeSpan (st, p0, endP) else S.noSpan
+          val cfg = #cfg ctx
+          val base = !(#readBase cfg)
+          val startLetterOrStar =
+            (c0 >= 65 andalso c0 <= 90)
+            orelse (c0 >= 97 andalso c0 <= 122)
+            orelse c0 = 42
+        in
+          if startLetterOrStar andalso base <= 10 then
+            let
+              val name = Byte.bytesToString (Word8ArraySlice.vector (Word8ArraySlice.slice (upBuf, 0, SOME n)))
+              val sym =
+                #1 (P.intern (#pkgReg cfg, name, !(#package cfg)))
+                handle P.PackageError {message, ...} => failAt (st, p0, ErrPackage, message)
+            in
+              symDatum (sym, sp)
+            end
+          else if base = 10 andalso n <= 15 andalso bodyAllDigits
+                  andalso ((c0 >= 48 andalso c0 <= 57)
+                           orelse ((c0 = 43 orelse c0 = 45) andalso n >= 2)) then
+            let
+              val (neg, startIdx) =
+                if c0 = 45 then (true, 1)
+                else if c0 = 43 then (false, 1)
+                else (false, 0)
+              fun parseDigits (i, acc) =
+                if i >= n then acc
+                else parseDigits (i + 1, acc * 10 + (Word8.toInt (Word8Array.sub (rawBuf, i)) - 48))
+              val mag = parseDigits (startIdx, 0)
+              val v = if neg then ~mag else mag
+            in
+              Spanned (SAtom (ANum (NumInt (IntInf.fromInt v))), sp)
+            end
+          else
+            interpretToken (ctx, st, p0, endP, extractRawFwd n, false)
+        end
+
+      fun bailSlow (n : int) : spanned =
+        let
+          val () = advanceTokenTrack (n - 1)
+          val (chars, hm, endP) = readExtendedTokenFromRev (ctx, st, extractRawRev n, p0)
+        in
+          interpretToken (ctx, st, p0, endP, chars, hm)
+        end
+
+      fun endTokenTrack (n : int, wsOpt : int option) : pos_rec =
+        if not track then {line = 1, col = 1, offset = 0}
+        else
+          let
+            val () = advanceTokenTrack (n - 1)
+            val ep = curPos st
+            val () = case wsOpt of SOME wb => advanceWsTrack wb | NONE => ()
+          in
+            ep
+          end
+    in
+      case #carrier st of
+        CarrierBytes {buf, pos, refill, ...} =>
+          let
+            fun lp (vec, len, i, n, bodyDig) =
+              if i >= len then (
+                pos := len;
+                if refill () then lp (!buf, Word8Vector.length (!buf), !pos, n, bodyDig)
+                else finishToken (n, endTokenTrack (n, NONE), bodyDig)
+              ) else
+                let val w = Word8Vector.sub (vec, i)
+                    val b = Word8.toInt w
+                in
+                  if b >= 128 then (pos := i; bailSlow n)
+                  else
+                    case Word8Vector.sub (stdAsciiClass, b) of
+                      0w6 =>
+                        if n >= 255 then (pos := i; bailSlow n)
+                        else
+                          let
+                            val uw = if w >= 0w97 andalso w <= 0w122 then w - 0w32 else w
+                            val isDig = (w >= 0w48 andalso w <= 0w57)
+                          in
+                            Word8Array.update (rawBuf, n, w);
+                            Word8Array.update (upBuf, n, uw);
+                            lp (vec, len, i + 1, n + 1, bodyDig andalso isDig)
+                          end
+                    | 0w1 =>
+                        if #preservingWs ctx then
+                          (pos := i; finishToken (n, endTokenTrack (n, NONE), bodyDig))
+                        else
+                          (pos := i + 1; finishToken (n, endTokenTrack (n, SOME b), bodyDig))
+                    | 0w2 =>
+                        (pos := i; finishToken (n, endTokenTrack (n, NONE), bodyDig))
+                    | _ => (pos := i; bailSlow n)
+                end
+          in
+            lp (!buf, Word8Vector.length (!buf), !pos, 1, true)
+          end
+      | CarrierCodes {codes, cursor, endIdx, ...} =>
+          let
+            fun lp (i, n, bodyDig) =
+              if i >= endIdx then (cursor := i; finishToken (n, endTokenTrack (n, NONE), bodyDig))
+              else
+                let val cp = Array.sub (codes, i) in
+                  if cp < 0 orelse cp >= 128 then (cursor := i; bailSlow n)
+                  else
+                    case Word8Vector.sub (stdAsciiClass, cp) of
+                      0w6 =>
+                        if n >= 255 then (cursor := i; bailSlow n)
+                        else
+                          let
+                            val w = Word8.fromInt cp
+                            val uw = if w >= 0w97 andalso w <= 0w122 then w - 0w32 else w
+                            val isDig = (cp >= 48 andalso cp <= 57)
+                          in
+                            Word8Array.update (rawBuf, n, w);
+                            Word8Array.update (upBuf, n, uw);
+                            lp (i + 1, n + 1, bodyDig andalso isDig)
+                          end
+                    | 0w1 =>
+                        if #preservingWs ctx then
+                          (cursor := i; finishToken (n, endTokenTrack (n, NONE), bodyDig))
+                        else
+                          (cursor := i + 1; finishToken (n, endTokenTrack (n, SOME cp), bodyDig))
+                    | 0w2 =>
+                        (cursor := i; finishToken (n, endTokenTrack (n, NONE), bodyDig))
+                    | _ => (cursor := i; bailSlow n)
+                end
+          in
+            lp (!cursor, 1, true)
+          end
+      | CarrierString {src, limit, offset, ...} =>
+          let
+            fun lp (i, n, bodyDig) =
+              if i >= limit then (offset := i; finishToken (n, endTokenTrack (n, NONE), bodyDig))
+              else
+                let val b = Char.ord (String.sub (src, i)) in
+                  if b >= 128 then (offset := i; bailSlow n)
+                  else
+                    case Word8Vector.sub (stdAsciiClass, b) of
+                      0w6 =>
+                        if n >= 255 then (offset := i; bailSlow n)
+                        else
+                          let
+                            val w = Word8.fromInt b
+                            val uw = if w >= 0w97 andalso w <= 0w122 then w - 0w32 else w
+                            val isDig = (b >= 48 andalso b <= 57)
+                          in
+                            Word8Array.update (rawBuf, n, w);
+                            Word8Array.update (upBuf, n, uw);
+                            lp (i + 1, n + 1, bodyDig andalso isDig)
+                          end
+                    | 0w1 =>
+                        if #preservingWs ctx then
+                          (offset := i; finishToken (n, endTokenTrack (n, NONE), bodyDig))
+                        else
+                          (offset := i + 1; finishToken (n, endTokenTrack (n, SOME b), bodyDig))
+                    | 0w2 =>
+                        (offset := i; finishToken (n, endTokenTrack (n, NONE), bodyDig))
+                    | _ => (offset := i; bailSlow n)
+                end
+          in
+            lp (!offset, 1, true)
+          end
+      | CarrierCallbacks _ => bailSlow 1
+    end
+
   and readRequired (ctx : ctx, st : stream) : spanned =
     case readMaybe (ctx, st, false) of
       SOME d => d
@@ -1051,40 +1611,63 @@ struct
   and readMaybe (ctx : ctx, st : stream, allowTopEof : bool) : spanned option =
     let
       val rt = !(#readtable (#cfg ctx))
-      fun loop () =
-        let val p0 = curPos st in
-          case readChar st of
-            NONE =>
+      val stdP = Rt.isStandard rt andalso not (isSuppressed ctx)
+      fun dispatchChar (p0 : pos_rec, cp : int) : spanned option =
+        case Rt.syntaxTrait (rt, cp) of
+          Rt.Whitespace => loop ()
+        | Rt.TerminatingMacro => invokeMacro (ctx, st, p0, cp, loop)
+        | Rt.NonTerminatingMacro => invokeMacro (ctx, st, p0, cp, loop)
+        | Rt.SingleEscape =>
+            (case readChar st of
+               NONE => failAt (st, p0, ErrEof, "unexpected end of input after \\")
+             | SOME c =>
+                 let val (chars, hm, endP) = readExtendedToken (ctx, st, [(c, true)], p0) in
+                   SOME (interpretToken (ctx, st, p0, endP, chars, hm))
+                 end)
+        | Rt.MultipleEscape =>
+            let val (chars, hm, endP) = readMultipleStart (ctx, st, p0) in
+              SOME (interpretToken (ctx, st, p0, endP, chars, hm))
+            end
+        | Rt.Constituent =>
+            (if not (isSuppressed ctx) andalso Rt.isInvalidConstituent cp then
+               failAt (st, p0, ErrSyntax,
+                       "invalid constituent character code " ^ Int.toString cp)
+             else ();
+             let val (chars, hm, endP) = readExtendedToken (ctx, st, [(cp, false)], p0) in
+               SOME (interpretToken (ctx, st, p0, endP, chars, hm))
+             end)
+      and loop () =
+        if stdP then
+          let
+            val c = readStdNonWsByte st
+            val p0 =
+              if not (#trackSpans st) then {line = 1, col = 1, offset = 0}
+              else if c >= 0 then {line = !(#lastLine st), col = !(#lastCol st), offset = !(#lastOffset st)}
+              else curPos st
+          in
+            if c = ~1 then
               if allowTopEof then NONE
               else failAt (st, p0, ErrEof, "unexpected end of input")
-          | SOME cp =>
-              case Rt.syntaxTrait (rt, cp) of
-                Rt.Whitespace => loop ()
-              | Rt.TerminatingMacro => invokeMacro (ctx, st, p0, cp, loop)
-              | Rt.NonTerminatingMacro => invokeMacro (ctx, st, p0, cp, loop)
-              | Rt.SingleEscape =>
-                  (case readChar st of
-                     NONE => failAt (st, p0, ErrEof, "unexpected end of input after \\")
-                   | SOME c =>
-                       let val (chars, hm, endP) = readExtendedToken (ctx, st, [(c, true)], p0) in
-                         SOME (interpretToken (ctx, st, p0, endP, chars, hm))
-                       end)
-              | Rt.MultipleEscape =>
-                  let
-                    val (chars, hm, endP) =
-                      readMultipleStart (ctx, st, p0)
-                  in
-                    SOME (interpretToken (ctx, st, p0, endP, chars, hm))
-                  end
-              | Rt.Constituent =>
-                  (if not (isSuppressed ctx) andalso Rt.isInvalidConstituent cp then
-                     failAt (st, p0, ErrSyntax,
-                             "invalid constituent character code " ^ Int.toString cp)
-                   else ();
-                   let val (chars, hm, endP) = readExtendedToken (ctx, st, [(cp, false)], p0) in
-                     SOME (interpretToken (ctx, st, p0, endP, chars, hm))
-                   end)
-        end
+            else if c = ~2 then
+              (case readChar st of
+                 NONE =>
+                   if allowTopEof then NONE
+                   else failAt (st, p0, ErrEof, "unexpected end of input")
+               | SOME cp => dispatchChar (p0, cp))
+            else if c = 59 then (skipStdLineComment st; loop ())
+            else if Word8Vector.sub (stdAsciiClass, c) = 0w6 then
+              SOME (scanStdToken (ctx, st, c, p0))
+            else if c = 40 then SOME (readParenList (ctx, st, p0))
+            else dispatchChar (p0, c)
+          end
+        else
+          let val p0 = curPos st in
+            case readChar st of
+              NONE =>
+                if allowTopEof then NONE
+                else failAt (st, p0, ErrEof, "unexpected end of input")
+            | SOME cp => dispatchChar (p0, cp)
+          end
     in
       loop ()
     end
@@ -1228,69 +1811,92 @@ struct
   and readListItem (ctx : ctx, st : stream) : list_item =
     let
       val rt = !(#readtable (#cfg ctx))
-      fun loop () =
-        let val p0 = curPos st in
-          case readChar st of
-            NONE => failAt (st, p0, ErrEof, "unterminated list")
-          | SOME cp =>
-              case Rt.syntaxTrait (rt, cp) of
-                Rt.Whitespace => loop ()
-              | Rt.TerminatingMacro =>
-                  (case Rt.getMacroCharacter (rt, cp) of
-                     (SOME (Rt.BuiltinMacro Rt.StdRParen), _) =>
-                       ItemClose (makeSpan (st, p0, curPos st))
-                   | (SOME (Rt.UserMacro f), _) =>
-                       (case f (makeStreamOps (ctx, st), cp) of
-                          Rt.MacroNoValue => loop ()
-                        | Rt.MacroValue d => ItemElem d)
-                   | (SOME (Rt.BuiltinMacro m), _) =>
-                       (case runStdMacro (ctx, st, p0, cp, m) of
-                          Rt.MacroNoValue => loop ()
-                        | Rt.MacroValue d => ItemElem d)
-                   | (NONE, _) => failAt (st, p0, ErrSyntax, "macro character has no handler"))
-              | Rt.NonTerminatingMacro =>
-                  (case Rt.getMacroCharacter (rt, cp) of
-                     (SOME (Rt.UserMacro f), _) =>
-                       (case f (makeStreamOps (ctx, st), cp) of
-                          Rt.MacroNoValue => loop ()
-                        | Rt.MacroValue d => ItemElem d)
-                   | (SOME (Rt.BuiltinMacro m), _) =>
-                       (case runStdMacro (ctx, st, p0, cp, m) of
-                          Rt.MacroNoValue => loop ()
-                        | Rt.MacroValue d => ItemElem d)
-                   | (NONE, _) => failAt (st, p0, ErrSyntax, "macro character has no handler"))
-              | Rt.SingleEscape =>
-                  (case readChar st of
-                     NONE => failAt (st, p0, ErrEof, "unexpected end of input after \\")
-                   | SOME c =>
-                       let val (chars, hm, endP) = readExtendedToken (ctx, st, [(c, true)], p0) in
-                         ItemElem (interpretToken (ctx, st, p0, endP, chars, hm))
-                       end)
-              | Rt.MultipleEscape =>
-                  let val (chars, hm, endP) = readMultipleStart (ctx, st, p0) in
-                    ItemElem (interpretToken (ctx, st, p0, endP, chars, hm))
-                  end
-              | Rt.Constituent =>
-                  (if not (isSuppressed ctx) andalso Rt.isInvalidConstituent cp then
-                     failAt (st, p0, ErrSyntax,
-                             "invalid constituent character code " ^ Int.toString cp)
-                   else ();
-                   let
-                     val (chars, hm, endP) = readExtendedToken (ctx, st, [(cp, false)], p0)
-                     val allUnescapedDots =
-                       not hm andalso not (null chars) andalso List.all (fn (c, esc) => c = 46 andalso not esc) chars
-                   in
-                     if allUnescapedDots then
-                       if List.length chars = 1 then
-                         ItemDot (makeSpan (st, p0, endP))
-                       else if isSuppressed ctx then
-                         ItemElem (Spanned (SAtom ANil, makeSpan (st, p0, endP)))
-                       else
-                         failAt (st, p0, ErrSyntax, "too many dots in token")
-                     else
-                       ItemElem (interpretToken (ctx, st, p0, endP, chars, hm))
-                   end)
-        end
+      val stdP = Rt.isStandard rt andalso not (isSuppressed ctx)
+      fun dispatchChar (p0 : pos_rec, cp : int) : list_item =
+        case Rt.syntaxTrait (rt, cp) of
+          Rt.Whitespace => loop ()
+        | Rt.TerminatingMacro =>
+            (case Rt.getMacroCharacter (rt, cp) of
+               (SOME (Rt.BuiltinMacro Rt.StdRParen), _) =>
+                 ItemClose (makeSpan (st, p0, curPos st))
+             | (SOME (Rt.UserMacro f), _) =>
+                 (case f (makeStreamOps (ctx, st), cp) of
+                    Rt.MacroNoValue => loop ()
+                  | Rt.MacroValue d => ItemElem d)
+             | (SOME (Rt.BuiltinMacro m), _) =>
+                 (case runStdMacro (ctx, st, p0, cp, m) of
+                    Rt.MacroNoValue => loop ()
+                  | Rt.MacroValue d => ItemElem d)
+             | (NONE, _) => failAt (st, p0, ErrSyntax, "macro character has no handler"))
+        | Rt.NonTerminatingMacro =>
+            (case Rt.getMacroCharacter (rt, cp) of
+               (SOME (Rt.UserMacro f), _) =>
+                 (case f (makeStreamOps (ctx, st), cp) of
+                    Rt.MacroNoValue => loop ()
+                  | Rt.MacroValue d => ItemElem d)
+             | (SOME (Rt.BuiltinMacro m), _) =>
+                 (case runStdMacro (ctx, st, p0, cp, m) of
+                    Rt.MacroNoValue => loop ()
+                  | Rt.MacroValue d => ItemElem d)
+             | (NONE, _) => failAt (st, p0, ErrSyntax, "macro character has no handler"))
+        | Rt.SingleEscape =>
+            (case readChar st of
+               NONE => failAt (st, p0, ErrEof, "unexpected end of input after \\")
+             | SOME c =>
+                 let val (chars, hm, endP) = readExtendedToken (ctx, st, [(c, true)], p0) in
+                   ItemElem (interpretToken (ctx, st, p0, endP, chars, hm))
+                 end)
+        | Rt.MultipleEscape =>
+            let val (chars, hm, endP) = readMultipleStart (ctx, st, p0) in
+              ItemElem (interpretToken (ctx, st, p0, endP, chars, hm))
+            end
+        | Rt.Constituent =>
+            (if not (isSuppressed ctx) andalso Rt.isInvalidConstituent cp then
+               failAt (st, p0, ErrSyntax,
+                       "invalid constituent character code " ^ Int.toString cp)
+             else ();
+             let
+               val (chars, hm, endP) = readExtendedToken (ctx, st, [(cp, false)], p0)
+               val allUnescapedDots =
+                 not hm andalso not (null chars) andalso List.all (fn (c, esc) => c = 46 andalso not esc) chars
+             in
+               if allUnescapedDots then
+                 if List.length chars = 1 then
+                   ItemDot (makeSpan (st, p0, endP))
+                 else if isSuppressed ctx then
+                   ItemElem (Spanned (SAtom ANil, makeSpan (st, p0, endP)))
+                 else
+                   failAt (st, p0, ErrSyntax, "too many dots in token")
+               else
+                 ItemElem (interpretToken (ctx, st, p0, endP, chars, hm))
+             end)
+      and loop () =
+        if stdP then
+          let
+            val c = readStdNonWsByte st
+            val p0 =
+              if not (#trackSpans st) then {line = 1, col = 1, offset = 0}
+              else if c >= 0 then {line = !(#lastLine st), col = !(#lastCol st), offset = !(#lastOffset st)}
+              else curPos st
+          in
+            if c = ~1 then failAt (st, p0, ErrEof, "unterminated list")
+            else if c = ~2 then
+              (case readChar st of
+                 NONE => failAt (st, p0, ErrEof, "unterminated list")
+               | SOME cp => dispatchChar (p0, cp))
+            else if c = 41 then ItemClose (if #trackSpans st then makeSpan (st, p0, curPos st) else S.noSpan)
+            else if c = 40 then ItemElem (readParenList (ctx, st, p0))
+            else if c = 59 then (skipStdLineComment st; loop ())
+            else if Word8Vector.sub (stdAsciiClass, c) = 0w6 then
+              ItemElem (scanStdToken (ctx, st, c, p0))
+            else dispatchChar (p0, c)
+          end
+        else
+          let val p0 = curPos st in
+            case readChar st of
+              NONE => failAt (st, p0, ErrEof, "unterminated list")
+            | SOME cp => dispatchChar (p0, cp)
+          end
     in
       loop ()
     end
@@ -1308,9 +1914,9 @@ struct
       fun loop acc =
         case readListItem (elemCtx, st) of
           ItemClose endSp =>
-            let val fullSp = S.join (makeSpan (st, p0, p0), endSp) in
+            let val fullSp = if #trackSpans st then S.join (makeSpan (st, p0, p0), endSp) else S.noSpan in
               if sup then Spanned (SAtom ANil, fullSp)
-              else makeListSpanned (List.rev acc, Spanned (SAtom ANil, fullSp), fullSp)
+              else makeListSpanned (st, List.rev acc, Spanned (SAtom ANil, fullSp), fullSp)
             end
         | ItemDot dotSp =>
             if sup then loop acc
@@ -1322,9 +1928,9 @@ struct
                 fun expectClose () =
                   case readListItem (elemCtx, st) of
                     ItemClose endSp =>
-                      let val fullSp = S.join (makeSpan (st, p0, p0), endSp) in
+                      let val fullSp = if #trackSpans st then S.join (makeSpan (st, p0, p0), endSp) else S.noSpan in
                         if sup then Spanned (SAtom ANil, fullSp)
-                        else makeListSpanned (List.rev acc, tail, fullSp)
+                        else makeListSpanned (st, List.rev acc, tail, fullSp)
                       end
                   | ItemDot sp2 =>
                       if sup then expectClose ()

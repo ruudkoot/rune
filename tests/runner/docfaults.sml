@@ -11,17 +11,18 @@ struct
     let fun parent (dir, []) = dir
           | parent (dir, name :: rest) =
             let val path = dir ^ "/" ^ name
-                val () = if OS.FileSys.isLink path then
+                val () = if (OS.FileSys.isLink path handle OS.SysErr _ => false) then
                   let val original = OS.FileSys.realPath path
                       val names = entries original
                       val () = OS.FileSys.remove path
                       val () = mkdirs path
                   in List.app (fn name => Posix.FileSys.symlink {old = original ^ "/" ^ name, new = path ^ "/" ^ name}) names end
+                  else if not (isDir path) then mkdirs path
                   else ()
             in parent (path, rest) end
         val parts = String.fields (fn c => c = #"/") relative
         val path = parent (dir, List.take (parts, length parts - 1)) ^ "/" ^ List.last parts
-        val () = OS.FileSys.remove path
+        val () = if (OS.FileSys.isLink path handle OS.SysErr _ => false) orelse exists path then OS.FileSys.remove path else ()
     in write (path, text) end
   local
     val width = Word.wordSize
@@ -274,6 +275,22 @@ struct
         val build = read (fromRoot "lib/basis/library.build")
         val () = attempt ("stale-signature-block", "lib/basis/library.build", String.concatWith "\n"
                     (List.filter (fn line => DocChecks.trim line <> "sig_list.sml") (String.fields (fn c => c = #"\n") build)), ["docs-signatures"])
+        val () = attempt ("compat-isolation-requires", "lib/synthetic_compat_test/library.build",
+                    "requires collections compat/pari end\n", ["docs-compat-isolation"])
+        val () = attempt ("compat-isolation-libraries", "lib/synthetic_compat_test/sub.build",
+                    "libraries compat end\n", ["docs-compat-isolation"])
+        val () =
+          let val dir = base ^ "/compat-isolation-ok"
+              val () = copyRoot dir
+              val () = override dir "lib/compat/pari/plot/library.build" "requires compat/pari end\n"
+              val () = override dir "lib/synthetic_ok/library.build" "requires foo/compat end\n"
+              val () = mkdirs (dir ^ "/work")
+              val status = Children.exec {addressSpace = SOME (1024 * 1024 * 1024), cpuTime = SOME 600,
+                                          fileSize = SOME (64 * 1024 * 1024), core = SOME 0}
+                (setEnv ("RUNE_TEST_ROOT", dir) o setEnv ("RUNE_TEST_RUN", dir ^ "/work"))
+                {cmd = fromRoot "bin/runevm" :: payload :: ["docs-compat-isolation"], dir = SOME dir, stdin = "",
+                 stdout = dir ^ "/stdout", stderr = dir ^ "/stderr", timeout = 600}
+          in need ("compat-isolation-allow-compat-and-suffix", status = 0) end
         val () = need ("mutation sample locations", Mutants.sampled 107 2 = [1, 55] andalso Mutants.sampled 0 20 = [])
         val () = need ("surviving mutant", Mutants.classify ["L@S"] "PASS L@S: good\n" = ("SURVIVED", []))
         val () = need ("killed mutant", Mutants.classify ["L@S"] "FAIL L@S: bad\n" = ("KILLED", ["L@S"]))

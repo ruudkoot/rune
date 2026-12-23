@@ -1,0 +1,11 @@
+(* Astronomical FITS image stretches, Lupton RGB composites, WCS finder charts,
+   all-sky HEALPix/MOC projections, and astrophysical plots (docs/plans/lib/astro.md). *)
+requires collections color geom2d image font draw viz plot astro end
+exports (signature ASTRO_IMAGE, structure AstroImage,
+         signature ASTRO_PLOT, structure AstroPlot)
+annotate "demand" in
+  astro_image_sig.sml
+  astro_image.sml
+  astro_plot_sig.sml
+  astro_plot.sml
+end

@@ -10,7 +10,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`PL_AST`](sig/PL_AST.md) | 13 | 13 | 100% | 11 | 11 |
 | [`PL_BUILTINS`](sig/PL_BUILTINS.md) | 27 | 27 | 100% | 24 | 24 |
 | [`PL_CHR`](sig/PL_CHR.md) | 13 | 13 | 100% | 5 | 5 |
-| [`PL_COMPILE`](sig/PL_COMPILE.md) | 19 | 19 | 100% | 10 | 10 |
+| [`PL_COMPILE`](sig/PL_COMPILE.md) | 23 | 23 | 100% | 12 | 12 |
 | [`PL_DB`](sig/PL_DB.md) | 25 | 25 | 100% | 19 | 19 |
 | [`PL_DCG`](sig/PL_DCG.md) | 9 | 9 | 100% | 7 | 7 |
 | [`PL_IO`](sig/PL_IO.md) | 53 | 53 | 100% | 36 | 36 |
@@ -21,16 +21,16 @@ documented when a comment describes it, alone or together with the entry before 
 | [`PL_PRINT`](sig/PL_PRINT.md) | 11 | 11 | 100% | 7 | 7 |
 | [`PL_SOLVERS`](sig/PL_SOLVERS.md) | 74 | 74 | 100% | 68 | 68 |
 | [`PL_SOURCE`](sig/PL_SOURCE.md) | 13 | 13 | 100% | 9 | 9 |
-| [`PL_SUPPORT`](sig/PL_SUPPORT.md) | 40 | 40 | 100% | 40 | 40 |
+| [`PL_SUPPORT`](sig/PL_SUPPORT.md) | 105 | 105 | 100% | 105 | 105 |
 | [`PL_TABLE_EXPAND`](sig/PL_TABLE_EXPAND.md) | 12 | 12 | 100% | 6 | 6 |
 | [`PL_TABLING`](sig/PL_TABLING.md) | 49 | 49 | 100% | 38 | 38 |
-| [`PL_TERM`](sig/PL_TERM.md) | 89 | 89 | 100% | 58 | 58 |
+| [`PL_TERM`](sig/PL_TERM.md) | 95 | 95 | 100% | 62 | 62 |
 | [`PL_TOKEN`](sig/PL_TOKEN.md) | 5 | 5 | 100% | 3 | 3 |
 | [`WAM`](sig/WAM.md) | 16 | 16 | 100% | 8 | 8 |
 | [`WAM_INTERP`](sig/WAM_INTERP.md) | 45 | 45 | 100% | 28 | 28 |
 | [`WAM_LINT`](sig/WAM_LINT.md) | 3 | 3 | 100% | 1 | 1 |
 | [`WAM_TEXT`](sig/WAM_TEXT.md) | 7 | 7 | 100% | 6 | 6 |
-| **all** | 620 | 620 | 100% | 428 | 428 |
+| **all** | 695 | 695 | 100% | 499 | 499 |
 
 ## Members a signature describes
 
@@ -39,7 +39,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-24 structures have a page, with 620 members, of which 620 (100%) are described by a signature.
+24 structures have a page, with 695 members, of which 695 (100%) are described by a signature.
 
 ---
 

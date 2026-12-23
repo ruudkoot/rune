@@ -10,8 +10,6 @@
 
 (defvar *format-error* nil)
 
-(declaim (notinline format))
-
 (defun %fmt-str-cat (&rest parts)
   (let ((total 0))
     (dolist (p parts)
@@ -748,19 +746,21 @@
 
 (defun %fmt-eval-params (param-specs cur)
   ;; Evaluates :v and :sharp specs left-to-right. Returns (values resolved-list xp-done-p).
-  (let ((out nil)
-        (xp-done nil))
-    (dolist (p param-specs)
-      (cond
-        ((eq p :v)
-         (multiple-value-bind (val xd) (%fmt-cur-next cur)
-           (when xd (setq xp-done t))
-           (push val out)))
-        ((eq p :sharp)
-         (push (%fmt-cur-rem-count cur) out))
-        (t
-         (push p out))))
-    (values (nreverse out) xp-done)))
+  (if (null param-specs)
+      (values nil nil)
+      (let ((out nil)
+            (xp-done nil))
+        (dolist (p param-specs)
+          (cond
+            ((eq p :v)
+             (multiple-value-bind (val xd) (%fmt-cur-next cur)
+               (when xd (setq xp-done t))
+               (push val out)))
+            ((eq p :sharp)
+             (push (%fmt-cur-rem-count cur) out))
+            (t
+             (push p out))))
+        (values (nreverse out) xp-done))))
 
 (defun %fmt-param-int (p default who)
   (if (null p)
@@ -831,6 +831,7 @@
   (cond
     ((= n 0) (if ordinal-p "zeroth" "zero"))
     ((< n 0) (%fmt-str-cat "negative " (%fmt-english-int (- n) ordinal-p)))
+    ((< n 100) (%fmt-under-100 n ordinal-p))
     (t
      (let ((groups nil)
            (cur n))
@@ -934,17 +935,20 @@
                        (*print-base* radix))
                    (princ-to-string arg))))
           (write-string s stream))
-        (let* ((neg (< arg 0))
-               (mag (if neg (- arg) arg))
-               (raw-digits (%xp-int-to-str mag radix))
-               (digits (if colon-p
-                           (%fmt-add-commas raw-digits commachar comma-interval)
-                           raw-digits))
-               (sign-str (cond (neg "-") (at-p "+") (t "")))
-               (body (%fmt-str-cat sign-str digits))
-               (pad (max 0 (- mincol (length body)))))
-          (%fmt-repeat-char padchar pad stream)
-          (write-string body stream)))))
+        (if (and (not colon-p) (not at-p)
+                 (cl::$fmt-write-int arg radix mincol padchar stream))
+            nil
+            (let* ((neg (< arg 0))
+                   (mag (if neg (- arg) arg))
+                   (raw-digits (%xp-int-to-str mag radix))
+                   (digits (if colon-p
+                               (%fmt-add-commas raw-digits commachar comma-interval)
+                               raw-digits))
+                   (sign-str (cond (neg "-") (at-p "+") (t "")))
+                   (body (%fmt-str-cat sign-str digits))
+                   (pad (max 0 (- mincol (length body)))))
+              (%fmt-repeat-char padchar pad stream)
+              (write-string body stream))))))
 
 ;;; ---- Exact Floating-Point Formatting (~F, ~E, ~G, ~$) ----
 
@@ -974,10 +978,17 @@
             (1+ q)
             q)))))
 
-(defvar *%fmt-bd-cache* (make-hash-table :test #'eql))
-(defvar *%fmt-nd-cache* (make-hash-table :test #'eql))
+(defvar *%fmt-initialized* t)
+
+(defun %fmt-ensure-init ()
+  (unless *%fmt-initialized*
+    (cl::%ensure-subsys 5)))
+
+(defvar *%fmt-bd-cache* (if (cl::%ctrl-compiled-runtime-p) nil (make-hash-table :test #'eql)))
+(defvar *%fmt-nd-cache* (if (cl::%ctrl-compiled-runtime-p) nil (make-hash-table :test #'eql)))
 
 (defun %fmt-burger-dybvig-cached (f)
+  (%fmt-ensure-init)
   (let ((hit (gethash f *%fmt-bd-cache*)))
     (if hit
         (values (car hit) (cdr hit))
@@ -989,6 +1000,7 @@
 
 (defun %fmt-float-num-den (f)
   ;; Returns (values num den) for |f| > 0.
+  (%fmt-ensure-init)
   (let ((hit (gethash f *%fmt-nd-cache*)))
     (if hit
         (values (car hit) (cdr hit))
@@ -1588,7 +1600,8 @@
                (p-specs (nth 2 op))
                (colon-p (nth 3 op))
                (at-p (nth 4 op)))
-           (multiple-value-bind (params xd) (%fmt-eval-params p-specs cur)
+           (multiple-value-bind (params xd)
+               (if (null p-specs) (values nil nil) (%fmt-eval-params p-specs cur))
              (when xd (return-from %fmt-run-ops :xp-done))
              (cond
                ((char= uch #\^)
@@ -1729,7 +1742,8 @@
                (p-specs (nth 3 op))
                (colon-p (nth 4 op))
                (at-p (nth 5 op)))
-           (multiple-value-bind (params xd) (%fmt-eval-params p-specs cur)
+           (multiple-value-bind (params xd)
+               (if (null p-specs) (values nil nil) (%fmt-eval-params p-specs cur))
              (when xd (return-from %fmt-run-ops :xp-done))
              (multiple-value-bind (arg x2) (%fmt-cur-next cur)
                (when x2 (return-from %fmt-run-ops :xp-done))
@@ -1740,7 +1754,8 @@
                (colon-p (nth 2 op))
                (at-p (nth 3 op))
                (body-ops (nth 4 op)))
-           (multiple-value-bind (params xd) (%fmt-eval-params p-specs cur)
+           (multiple-value-bind (params xd)
+               (if (null p-specs) (values nil nil) (%fmt-eval-params p-specs cur))
              (declare (ignore params))
              (when xd (return-from %fmt-run-ops :xp-done))
              (let ((mode (cond ((and colon-p at-p) :up)
@@ -1758,7 +1773,8 @@
                (p-specs (nth 2 op))
                (clauses (nth 5 op))
                (def-idx (nth 6 op)))
-           (multiple-value-bind (params xd) (%fmt-eval-params p-specs cur)
+           (multiple-value-bind (params xd)
+               (if (null p-specs) (values nil nil) (%fmt-eval-params p-specs cur))
              (when xd (return-from %fmt-run-ops :xp-done))
              (let ((chosen nil))
                (cond
@@ -1796,7 +1812,8 @@
                (at-least-once (nth 4 op))
                (body-ops0 (nth 5 op))
                (empty-body-p (nth 6 op)))
-           (multiple-value-bind (params xd) (%fmt-eval-params p-specs cur)
+           (multiple-value-bind (params xd)
+               (if (null p-specs) (values nil nil) (%fmt-eval-params p-specs cur))
              (when xd (return-from %fmt-run-ops :xp-done))
              (let* ((max-iters (if (nth 0 params)
                                    (%fmt-param-nonneg-int (nth 0 params) 0 "~{")
@@ -1874,7 +1891,8 @@
                (segs (nth 4 op))
                (has-spare (nth 5 op))
                (spare-pspecs (nth 6 op)))
-           (multiple-value-bind (params xd) (%fmt-eval-params p-specs cur)
+           (multiple-value-bind (params xd)
+               (if (null p-specs) (values nil nil) (%fmt-eval-params p-specs cur))
              (when xd (return-from %fmt-run-ops :xp-done))
              (let ((mincol (%fmt-param-nonneg-int (nth 0 params) 0 "~<"))
                    (colinc (%fmt-param-int (nth 1 params) 1 "~<"))
@@ -1931,7 +1949,8 @@
                (plp (nth 5 op))
                (sfx (nth 6 op))
                (body-ops (nth 7 op)))
-           (multiple-value-bind (params xd) (%fmt-eval-params p-specs cur)
+           (multiple-value-bind (params xd)
+               (if (null p-specs) (values nil nil) (%fmt-eval-params p-specs cur))
              (declare (ignore params))
              (when xd (return-from %fmt-run-ops :xp-done))
              (let* ((lst (if at-p
@@ -2022,10 +2041,11 @@
     (t
      (%fmt-error "FORMAT: invalid destination"))))
 
-(defvar *%fmt-parse-cache* (make-hash-table :test #'equal))
-(defvar *%fmt-parse-cache-prev* (make-hash-table :test #'equal))
+(defvar *%fmt-parse-cache* (if (cl::%ctrl-compiled-runtime-p) nil (make-hash-table :test #'equal)))
+(defvar *%fmt-parse-cache-prev* (if (cl::%ctrl-compiled-runtime-p) nil (make-hash-table :test #'equal)))
 
 (defun %fmt-parse-cached (control-string)
+  (%fmt-ensure-init)
   (multiple-value-bind (cached found) (gethash control-string *%fmt-parse-cache*)
     (if found
         cached
@@ -2077,6 +2097,7 @@
                 (%fmt-fixed-build f w d k ovf pad at-p)))))))
 
 (defun format (destination control-string &rest format-arguments)
+  (%fmt-ensure-init)
   (cond
     ((functionp control-string)
      (%fmt-apply-dest destination
@@ -2141,9 +2162,27 @@
     (t
      (%fmt-error "FORMAT: control-string must be a string or function"))))
 
+(defun %fmt-init ()
+  (unless *%fmt-bd-cache*
+    (setq *%fmt-bd-cache* (make-hash-table :test #'eql)))
+  (unless *%fmt-nd-cache*
+    (setq *%fmt-nd-cache* (make-hash-table :test #'eql)))
+  (unless *%fmt-parse-cache*
+    (setq *%fmt-parse-cache* (make-hash-table :test #'equal)))
+  (unless *%fmt-parse-cache-prev*
+    (setq *%fmt-parse-cache-prev* (make-hash-table :test #'equal)))
+  (setq *%fmt-initialized* t))
+
+(if (cl::%ctrl-compiled-runtime-p)
+    (progn
+      (setq *%fmt-initialized* nil)
+      (cl::%register-subsys 5 #'%fmt-init))
+    (%fmt-init))
+
 ;;; Register FORMAT in *%fdef-alist*
-(setq *%fdef-alist*
-      (cons (cons 'format #'format)
-            *%fdef-alist*))
+(unless (cl::%ctrl-compiled-runtime-p)
+  (setq *%fdef-alist*
+        (cons (cons 'format #'format)
+              *%fdef-alist*)))
 
 (in-package "COMMON-LISP-USER")

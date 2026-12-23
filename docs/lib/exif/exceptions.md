@@ -4,7 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `ExifError`: [`parse`](sig/EXIF.md#val-parse) of EXIF, [`parseApp1`](sig/EXIF.md#val-parseapp1) of EXIF, [`toBytes`](sig/EXIF.md#val-tobytes) of EXIF, [`toApp1Bytes`](sig/EXIF.md#val-toapp1bytes) of EXIF, [`set`](sig/EXIF.md#val-set) of EXIF, [`setOrientation`](sig/EXIF.md#val-setorientation) of EXIF, [`setDpi`](sig/EXIF.md#val-setdpi) of EXIF
+- `ExifError`: [`parse`](sig/EXIF.md#val-parse) of EXIF, [`parseApp1`](sig/EXIF.md#val-parseapp1) of EXIF, [`toBytes`](sig/EXIF.md#val-tobytes) of EXIF, [`toApp1Bytes`](sig/EXIF.md#val-toapp1bytes) of EXIF, [`set`](sig/EXIF.md#val-set) of EXIF, [`setOrientation`](sig/EXIF.md#val-setorientation) of EXIF, [`setDpi`](sig/EXIF.md#val-setdpi) of EXIF, [`setGpsCoord`](sig/EXIF.md#val-setgpscoord) of EXIF
 
 ---
 

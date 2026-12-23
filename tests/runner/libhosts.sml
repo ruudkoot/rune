@@ -30,6 +30,8 @@ struct
        ("unicode.utf8", ["unicode"], "unicode/utf8"),
        ("unicode.ascii", ["unicode"], "unicode/ascii"),
        ("unicode.graphemes", ["unicode"], "unicode/graphemes"),
+       ("unicode.word-break", ["unicode"], "unicode/word_break"),
+       ("unicode.sentence-break", ["unicode"], "unicode/sentence_break"),
        ("unicode.normalize", ["unicode"], "unicode/normalize"),
        ("unicode.normalize-props", ["unicode"], "unicode/normalize_props"),
        ("unicode.identifier", ["unicode"], "unicode/identifier"),

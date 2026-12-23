@@ -1,4 +1,4 @@
-(* libraries: test/unit graph collections random math *)
+(* libraries: test/unit graph collections random math/float *)
 (* Unit, differential, analytical, and 10k-node scale tests for GraphCentrality. *)
 structure GraphCentralityTests =
 struct

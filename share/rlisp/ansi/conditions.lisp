@@ -10,10 +10,10 @@
   ($handler-bind pairs thunk))
 
 (defun %cond-prim-error (datum)
-  (funcall cl::*%ctrl-orig-error* datum))
+  (cl::$error datum))
 
 (defun %cond-prim-warn (datum)
-  (funcall cl::*%ctrl-orig-warn* datum))
+  (cl::$warn datum))
 
 (defun %cond-prim-break ()
   (break))
@@ -43,6 +43,12 @@
            prin1 princ print prin1-to-string princ-to-string write-to-string))
 
 ;;; ---- Chapter 9 Special Variables & Runtime Hooks ----
+
+(defvar *%cond-initialized* t)
+
+(defun %cond-ensure-init ()
+  (unless *%cond-initialized*
+    (cl::%ensure-subsys 3)))
 
 (defvar *break-on-signals* nil)
 (defvar *debugger-hook* nil)
@@ -226,28 +232,6 @@
 
 ;; Remove clos.lisp's built-in-class placeholders for condition classes so
 ;; condition can be established as a real instantiable standard-class hierarchy.
-(dolist (sym '(condition serious-condition error simple-error type-error
-               cell-error unbound-slot program-error control-error))
-  (let ((c (find-class sym nil)))
-    (when c
-      (rlisp-clos::%unlink-from-superclasses c)
-      (setf (find-class sym) nil))))
-
-(let ((cond-cls
-       (rlisp-clos::%bootstrap-make-raw-class
-        rlisp-clos::*%condition-class*
-        'condition
-        (list rlisp-clos::*%t-class*)
-        :doc "Root class for all ANSI Common Lisp conditions.")))
-  (rlisp-clos:finalize-inheritance cond-cls))
-
-(defmethod make-load-form ((object condition) &optional environment)
-  (declare (ignore environment))
-  (error "No MAKE-LOAD-FORM method for condition ~S" object))
-
-;;; Protocol generic-function methods on CONDITION (so condition does not need
-;;; to inherit from standard-object, matching types.lisp & SBCL).
-
 (defun %cond-find-initarg-value (key plist)
   (let ((cur plist)
         (found nil))
@@ -261,68 +245,88 @@
              (progn (setq cur (cddr cur)) (go lp)))))
     found))
 
-(defmethod shared-initialize ((instance condition) slot-names &rest initargs)
-  (let ((cls (class-of instance)))
-    (dolist (esd (rlisp-clos:class-slots cls))
-      (let* ((sname (rlisp-clos:slot-definition-name esd))
-             (ias (rlisp-clos:slot-definition-initargs esd))
-             (matched nil)
-             (cur initargs))
-        (tagbody
-         lp
-           (when (and (null matched) (consp cur))
-             (unless (consp (cdr cur))
-               (error 'program-error))
-             (if (member (car cur) ias :test #'eq)
-                 (setq matched (cons t (cadr cur)))
-                 (progn (setq cur (cddr cur)) (go lp)))))
-        (cond
-          (matched
-           (funcall #'(setf rlisp-clos:slot-value-using-class) (cdr matched) cls instance esd))
-          ((and (or (eq slot-names t) (member sname slot-names :test #'eq))
-                (not (rlisp-clos:slot-boundp-using-class cls instance esd))
-                (rlisp-clos:slot-definition-initfunction esd))
-           (funcall #'(setf rlisp-clos:slot-value-using-class)
-                    (funcall (rlisp-clos:slot-definition-initfunction esd))
-                    cls instance esd))))))
-  instance)
+(defun %cond-init-part1 ()
+  (dolist (sym '(condition serious-condition error simple-error type-error
+                 cell-error unbound-slot program-error control-error))
+    (let ((c (find-class sym nil)))
+      (when c
+        (rlisp-clos::%unlink-from-superclasses c)
+        (setf (find-class sym) nil))))
 
-(defmethod initialize-instance ((instance condition) &rest initargs)
-  (apply #'shared-initialize instance t initargs))
+  (let ((cond-cls
+         (rlisp-clos::%bootstrap-make-raw-class
+          rlisp-clos::*%condition-class*
+          'condition
+          (list rlisp-clos::*%t-class*)
+          :doc "Root class for all ANSI Common Lisp conditions.")))
+    (rlisp-clos:finalize-inheritance cond-cls))
 
-(defmethod reinitialize-instance ((instance condition) &rest initargs)
-  (apply #'shared-initialize instance nil initargs))
+  (defmethod make-load-form ((object condition) &optional environment)
+    (declare (ignore environment))
+    (error "No MAKE-LOAD-FORM method for condition ~S" object))
 
-(defmethod print-object ((object condition) stream)
-  (let ((cname (class-name (class-of object))))
-    (if *print-escape*
-        (progn
-          (write-string "#<" stream)
-          (write-string (if cname (symbol-name cname) "CONDITION") stream)
-          (write-string ">" stream))
-        (progn
-          (write-string "Condition " stream)
-          (write-string (if cname (symbol-name cname) "CONDITION") stream)
-          (write-string " was signaled." stream)))
-    object))
+  (defmethod shared-initialize ((instance condition) slot-names &rest initargs)
+    (let ((cls (class-of instance)))
+      (dolist (esd (rlisp-clos:class-slots cls))
+        (let* ((sname (rlisp-clos:slot-definition-name esd))
+               (ias (rlisp-clos:slot-definition-initargs esd))
+               (matched nil)
+               (cur initargs))
+          (tagbody
+           lp
+             (when (and (null matched) (consp cur))
+               (unless (consp (cdr cur))
+                 (error 'program-error))
+               (if (member (car cur) ias :test #'eq)
+                   (setq matched (cons t (cadr cur)))
+                   (progn (setq cur (cddr cur)) (go lp)))))
+          (cond
+            (matched
+             (funcall #'(setf rlisp-clos:slot-value-using-class) (cdr matched) cls instance esd))
+            ((and (or (eq slot-names t) (member sname slot-names :test #'eq))
+                  (not (rlisp-clos:slot-boundp-using-class cls instance esd))
+                  (rlisp-clos:slot-definition-initfunction esd))
+             (funcall #'(setf rlisp-clos:slot-value-using-class)
+                      (funcall (rlisp-clos:slot-definition-initfunction esd))
+                      cls instance esd))))))
+    instance)
 
-(defmethod describe-object ((object condition) stream)
-  (let ((cls (class-of object)))
-    (write-string "#<" stream)
-    (write-string (symbol-name (or (class-name cls) 'condition)) stream)
-    (write-string "> is a condition of type " stream)
-    (prin1 (class-name cls) stream)
-    (terpri stream)
-    (dolist (esd (rlisp-clos:class-slots cls))
-      (let ((snm (rlisp-clos:slot-definition-name esd)))
-        (write-string "  " stream)
-        (write-string (symbol-name snm) stream)
-        (write-string " = " stream)
-        (if (slot-boundp object snm)
-            (prin1 (slot-value object snm) stream)
-            (write-string "<unbound>" stream))
-        (terpri stream)))
-    (values)))
+  (defmethod initialize-instance ((instance condition) &rest initargs)
+    (apply #'shared-initialize instance t initargs))
+
+  (defmethod reinitialize-instance ((instance condition) &rest initargs)
+    (apply #'shared-initialize instance nil initargs))
+
+  (defmethod print-object ((object condition) stream)
+    (let ((cname (class-name (class-of object))))
+      (if *print-escape*
+          (progn
+            (write-string "#<" stream)
+            (write-string (if cname (symbol-name cname) "CONDITION") stream)
+            (write-string ">" stream))
+          (progn
+            (write-string "Condition " stream)
+            (write-string (if cname (symbol-name cname) "CONDITION") stream)
+            (write-string " was signaled." stream)))
+      object))
+
+  (defmethod describe-object ((object condition) stream)
+    (let ((cls (class-of object)))
+      (write-string "#<" stream)
+      (write-string (symbol-name (or (class-name cls) 'condition)) stream)
+      (write-string "> is a condition of type " stream)
+      (prin1 (class-name cls) stream)
+      (terpri stream)
+      (dolist (esd (rlisp-clos:class-slots cls))
+        (let ((snm (rlisp-clos:slot-definition-name esd)))
+          (write-string "  " stream)
+          (write-string (symbol-name snm) stream)
+          (write-string " = " stream)
+          (if (slot-boundp object snm)
+              (prin1 (slot-value object snm) stream)
+              (write-string "<unbound>" stream))
+          (terpri stream)))
+      (values))))
 
 ;;; ---- DEFINE-CONDITION Macro (CLHS §9.2) ----
 
@@ -547,8 +551,18 @@
 
 ;;; ---- All Standard ANSI Chapter 9 Condition Types ----
 
-(define-condition warning (condition) ()
-  (:documentation "Base condition class for warnings."))
+(defun %read-runtime-stream-error-stream (c)
+  (let ((rty (%cond-runtime-type c)))
+    (unless (and rty (subtypep rty 'stream-error))
+      (error 'type-error :datum c :expected-type 'stream-error))
+    (cond
+      (*%cond-struct-slot-hook*
+       (funcall *%cond-struct-slot-hook* c 'stream))
+      (t (funcall *%cond-orig-stream-error-stream* c)))))
+
+(defun %cond-init-part2 ()
+  (define-condition warning (condition) ()
+    (:documentation "Base condition class for warnings."))
 
 (define-condition style-warning (warning) ()
   (:documentation "Condition class for style warnings."))
@@ -804,15 +818,6 @@
 (defmethod package-error-package ((c t))
   (%cond-read-runtime-slot c 'package-error 'package))
 
-(defun %read-runtime-stream-error-stream (c)
-  (let ((rty (%cond-runtime-type c)))
-    (unless (and rty (subtypep rty 'stream-error))
-      (error 'type-error :datum c :expected-type 'stream-error))
-    (cond
-      (*%cond-struct-slot-hook*
-       (funcall *%cond-struct-slot-hook* c 'stream))
-      (t (funcall *%cond-orig-stream-error-stream* c)))))
-
 (fmakunbound 'stream-error-stream)
 (defgeneric stream-error-stream (condition))
 (defmethod stream-error-stream ((c stream-error))
@@ -822,13 +827,16 @@
 (defmethod stream-error-stream ((c t))
   (%read-runtime-stream-error-stream c))
 
+(unless (gethash 'print-not-readable-object rlisp-clos::*%gf-table*)
+  (when (fboundp 'print-not-readable-object)
+    (fmakunbound 'print-not-readable-object)))
 (defgeneric print-not-readable-object (condition))
 (defmethod print-not-readable-object ((c print-not-readable))
   (if (rlisp-clos::%rt-instance-p c)
       (slot-value c 'object)
       (%cond-read-runtime-slot c 'print-not-readable 'object)))
 (defmethod print-not-readable-object ((c t))
-  (%cond-read-runtime-slot c 'print-not-readable 'object))
+  (%cond-read-runtime-slot c 'print-not-readable 'object)))
 
 ;;; ---- TYPEP / SUBTYPEP / TYPE-OF / CLASS-OF / PRINT Integration ----
 
@@ -838,19 +846,24 @@
 
 (defun %cond-class-hierarchy-hook (sym)
   (when (eq sym 'condition)
+    (%cond-ensure-init)
     (return-from %cond-class-hierarchy-hook (cons ':condition nil)))
-  (let ((cls (find-class sym nil))
-        (cond-cls (find-class 'condition nil)))
-    (when (and cls cond-cls (rlisp-clos:subclassp cls cond-cls))
-      (let ((supers (mapcar #'class-name (rlisp-clos:class-direct-superclasses cls))))
-        (return-from %cond-class-hierarchy-hook
-          (cons ':condition (or supers (list 'condition)))))))
+  (when (and (not *%cond-initialized*) (cl::%type-assoc-eq sym cl::*%cond-supers*))
+    (%cond-ensure-init))
+  (when *%cond-initialized*
+    (let ((cls (find-class sym nil))
+          (cond-cls (find-class 'condition nil)))
+      (when (and cls cond-cls (rlisp-clos:subclassp cls cond-cls))
+        (let ((supers (mapcar #'class-name (rlisp-clos:class-direct-superclasses cls))))
+          (return-from %cond-class-hierarchy-hook
+            (cons ':condition (or supers (list 'condition))))))))
   (when *%prev-cond-class-hierarchy-hook*
     (funcall *%prev-cond-class-hierarchy-hook* sym)))
 
 (defun %cond-typep-ext-hook (object type-spec env)
   (let ((rty (%cond-runtime-type object)))
     (when rty
+      (%cond-ensure-init)
       (let ((rcls (find-class rty nil)))
         (when rcls
           (cond
@@ -863,6 +876,7 @@
                  (return-from %cond-typep-ext-hook
                    (if (rlisp-clos:subclassp rcls tcls) t nil)))))))))
     (when (and *%restart-p-hook* (funcall *%restart-p-hook* object))
+      (%cond-ensure-init)
       (cond
         ((eq type-spec 'restart) (return-from %cond-typep-ext-hook t))
         ((eq type-spec (find-class 'restart nil)) (return-from %cond-typep-ext-hook t))
@@ -886,8 +900,11 @@
 (defun class-of (object)
   (let ((rty (%cond-runtime-type object)))
     (cond
-      (rty (or (find-class rty nil) (find-class 'condition)))
+      (rty
+       (%cond-ensure-init)
+       (or (find-class rty nil) (find-class 'condition)))
       ((and *%restart-p-hook* (funcall *%restart-p-hook* object))
+       (%cond-ensure-init)
        (find-class 'restart))
       (t (funcall *%cond-orig-class-of* object)))))
 
@@ -952,16 +969,17 @@
 ;;; ---- G4 SML Bridge Hooks ----
 
 (defun %cond-subtype-hook (cond-val type-spec)
+  (%cond-ensure-init)
   (if (typep cond-val type-spec) t nil))
 
 (defun %make-condition-hook (type args)
+  (%cond-ensure-init)
   (apply #'make-condition type args))
-
-(cl::$set-cond-hooks #'cl::%cond-subtype-hook #'cl::%make-condition-hook)
 
 ;;; ---- RESTART Representation & Chapter 9 Restart API ----
 
 (defun %make-restart-obj (name fn interactive-fn report-fn test-fn)
+  (%cond-ensure-init)
   (let* ((r-cls (find-class 'restart))
          (w (rlisp-clos::%cls-wrapper r-cls))
          (inst (rlisp-clos::%rt-make-instance w 5 nil)))
@@ -994,20 +1012,21 @@
     (t
      (error 'type-error :datum restart :expected-type 'restart))))
 
-(defmethod print-object ((r restart) stream)
-  (if *print-escape*
-      (progn
-        (write-string "#<RESTART " stream)
-        (write-string (let ((nm (restart-name r)))
-                        (if nm (symbol-name nm) "NIL"))
-                      stream)
-        (write-string ">" stream))
-      (let ((rep (%restart-report-fn r)))
-        (if rep
-            (funcall rep stream)
-            (let ((nm (restart-name r)))
-              (write-string (if nm (symbol-name nm) "Anonymous restart") stream)))))
-  r)
+(defun %cond-init-restart-po ()
+  (defmethod print-object ((r restart) stream)
+    (if *print-escape*
+        (progn
+          (write-string "#<RESTART " stream)
+          (write-string (let ((nm (restart-name r)))
+                          (if nm (symbol-name nm) "NIL"))
+                        stream)
+          (write-string ">" stream))
+        (let ((rep (%restart-report-fn r)))
+          (if rep
+              (funcall rep stream)
+              (let ((nm (restart-name r)))
+                (write-string (if nm (symbol-name nm) "Anonymous restart") stream)))))
+    r))
 
 (defun %restart-associated-conditions (r)
   (let ((acc nil))
@@ -1026,6 +1045,7 @@
     (and cond-ok test-ok)))
 
 (defun compute-restarts (&optional condition)
+  (%cond-ensure-init)
   (let ((acc nil))
     (dolist (cluster *%restart-clusters*)
       (dolist (r cluster)
@@ -1034,6 +1054,7 @@
     (nreverse acc)))
 
 (defun find-restart (identifier &optional condition)
+  (%cond-ensure-init)
   (cond
     ((%restart-p identifier)
      (let ((vis (compute-restarts condition))
@@ -1057,12 +1078,14 @@
             :expected-type '(or (and symbol (not null)) restart)))))
 
 (defun invoke-restart (restart &rest arguments)
+  (%cond-ensure-init)
   (let ((r (find-restart restart)))
     (unless r
       (error 'control-error))
     (apply (%restart-fn r) arguments)))
 
 (defun invoke-restart-interactively (restart)
+  (%cond-ensure-init)
   (let ((r (find-restart restart)))
     (unless r
       (error 'control-error))
@@ -1285,6 +1308,7 @@
 ;;; ---- MAKE-CONDITION, SIGNAL, ERROR, CERROR, WARN, BREAK, INVOKE-DEBUGGER ----
 
 (defun make-condition (type &rest slot-initializations)
+  (%cond-ensure-init)
   (let* ((cls (cond
                 ((rlisp-clos:class-p type) type)
                 ((symbolp type) (find-class type nil))
@@ -1326,6 +1350,7 @@
             :expected-type '(or condition symbol string function)))))
 
 (defun invoke-debugger (condition)
+  (%cond-ensure-init)
   (unless (%condition-p condition)
     (error 'type-error :datum condition :expected-type 'condition))
   (when *debugger-hook*
@@ -1338,6 +1363,7 @@
     (%cond-prim-error condition)))
 
 (defun break (&optional (format-control "Break") &rest format-arguments)
+  (%cond-ensure-init)
   (with-simple-restart (continue "Return from BREAK.")
     (let ((*debugger-hook* nil))
       (invoke-debugger
@@ -1347,6 +1373,7 @@
   nil)
 
 (defun signal (datum &rest arguments)
+  (%cond-ensure-init)
   (let ((cond (%coerce-to-condition 'simple-condition datum arguments 'signal)))
     (when (and *break-on-signals* (typep cond *break-on-signals*))
       (let ((*break-on-signals* nil))
@@ -1364,6 +1391,7 @@
     nil))
 
 (defun error (datum &rest arguments)
+  (%cond-ensure-init)
   (let ((cond (%coerce-to-condition 'simple-error datum arguments 'error)))
     (signal cond)
     (invoke-debugger cond)))
@@ -1376,11 +1404,13 @@
       nil)))
 
 (defun cerror (continue-format-control datum &rest arguments)
+  (%cond-ensure-init)
   (let ((cond (%coerce-to-cerror-condition datum arguments)))
     (with-condition-restarts cond nil
       (%cerror-with-condition continue-format-control cond arguments))))
 
 (defun warn (datum &rest arguments)
+  (%cond-ensure-init)
   (let ((cond (%coerce-to-condition 'simple-warning datum arguments 'warn)))
     (unless (typep cond 'warning)
       (error 'type-error :datum cond :expected-type 'warning))
@@ -1714,7 +1744,21 @@
 
 ;;; ---- Register Chapter 9 Functions in Function Table ----
 
-(progn
+(defun %cond-init ()
+  (rlisp-clos::%clos-ensure-init)
+  (setq *%cond-initialized* t)
+  (%cond-init-part1)
+  (%cond-init-part2)
+  (cl::$set-cond-hooks #'cl::%cond-subtype-hook #'cl::%make-condition-hook)
+  (%cond-init-restart-po))
+
+(if (cl::%ctrl-compiled-runtime-p)
+    (progn
+      (setq *%cond-initialized* nil)
+      (cl::%register-subsys 3 #'%cond-init))
+    (%cond-init))
+
+(unless (cl::%ctrl-compiled-runtime-p)
   (dolist (pair
            (list (cons 'make-condition #'make-condition)
                  (cons 'signal #'signal)

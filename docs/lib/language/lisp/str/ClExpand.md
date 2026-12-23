@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CL_EXPAND`](../sig/CL_EXPAND.md) |
 | Status | required |
-| Members | 54 |
+| Members | 57 |
 | Tests | not listed |
 | Source | [lib/language/lisp/expand/cl\_expand.sml](../../../../../lib/language/lisp/expand/cl_expand.sml) |
 
@@ -55,6 +55,7 @@ What each means is on [`CL_EXPAND`](../sig/CL_EXPAND.md); the types are this str
 | val | [`initialEnv`](../sig/CL_EXPAND.md#val-initialenv) | `ClPackage.registry -> env` |
 | val | [`initialEnvWithReader`](../sig/CL_EXPAND.md#val-initialenvwithreader) | `{defaultFloatFormat : ClReader.float_format ref, evalHook : (ClReader.spanned -> ClReader.spanned) option ref, features : ClSym.sym list ref, package : ClPackage.package ref, pkgReg : ClPackage.registry, readBase : int ref, readEval : bool ref, readSuppress : bool ref, readtable : ClReader.spanned ClReadtable.readtable ref} -> env` |
 | val | [`inlineStatus`](../sig/CL_EXPAND.md#val-inlinestatus) | `env * ClCore.fun_name -> inline_status` |
+| val | [`installLazyMacro`](../sig/CL_EXPAND.md#val-installlazymacro) | `env * ClSym.sym * (unit -> ClInterp.value) -> unit` |
 | val | [`interpVm`](../sig/CL_EXPAND.md#val-interpvm) | `env -> ClInterp.vm` |
 | val | [`isDynamicExtent`](../sig/CL_EXPAND.md#val-isdynamicextent) | `env * ClSym.sym -> bool` |
 | val | [`isIgnored`](../sig/CL_EXPAND.md#val-isignored) | `env * ClSym.sym -> bool` |
@@ -65,6 +66,7 @@ What each means is on [`CL_EXPAND`](../sig/CL_EXPAND.md); the types are this str
 | val | [`macroexpand1`](../sig/CL_EXPAND.md#val-macroexpand1) | `env * ClReader.spanned -> ClReader.spanned * bool` |
 | val | [`optimizeSettings`](../sig/CL_EXPAND.md#val-optimizesettings) | `env -> optimize_settings` |
 | val | [`pkgRegistry`](../sig/CL_EXPAND.md#val-pkgregistry) | `env -> ClPackage.registry` |
+| val | [`setBeforeVmHook`](../sig/CL_EXPAND.md#val-setbeforevmhook) | `env * (unit -> unit) -> unit` |
 | val | [`setCurrentPackage`](../sig/CL_EXPAND.md#val-setcurrentpackage) | `env * ClPackage.package -> env` |
 | val | [`setExternalEvalHooks`](../sig/CL_EXPAND.md#val-setexternalevalhooks) | `{apply : ClInterp.value * ClInterp.value list -> ClInterp.outcome, evalExp : ClCore.cl_exp -> ClInterp.outcome, getFun : ClCore.fun_name -> ClInterp.value option, getMacroexpandHook : unit -> ClInterp.value option, opaqueToSpanned : exn * {col : int, endCol : int, endLine : int, file : string, line : int} -> ClReader.spanned option, resolveUninternedSym : int -> ClSym.sym option} option -> unit` |
 | val | [`setExternalInlineHook`](../sig/CL_EXPAND.md#val-setexternalinlinehook) | `(ClCore.fun_name -> inline_status option) -> unit` |
@@ -72,6 +74,7 @@ What each means is on [`CL_EXPAND`](../sig/CL_EXPAND.md); the types are this str
 | val | [`setExternalOpaqueStrHook`](../sig/CL_EXPAND.md#val-setexternalopaquestrhook) | `(ClSym.sym -> string option) -> unit` |
 | val | [`setExternalOpaqueValHook`](../sig/CL_EXPAND.md#val-setexternalopaquevalhook) | `(ClSym.sym -> ClInterp.value option) -> unit` |
 | val | [`setGlobalInlineKey`](../sig/CL_EXPAND.md#val-setglobalinlinekey) | `env * string * inline_status -> unit` |
+| val | [`setInlineStatus`](../sig/CL_EXPAND.md#val-setinlinestatus) | `env * ClCore.fun_name * bool -> unit` |
 | val | [`setMacroexpandHook`](../sig/CL_EXPAND.md#val-setmacroexpandhook) | `env * ClInterp.value -> unit` |
 | val | [`specialOperatorP`](../sig/CL_EXPAND.md#val-specialoperatorp) | `ClSym.sym -> bool` |
 | val | [`syncReaderConfig`](../sig/CL_EXPAND.md#val-syncreaderconfig) | `env * {defaultFloatFormat : ClReader.float_format ref, evalHook : (ClReader.spanned -> ClReader.spanned) option ref, features : ClSym.sym list ref, package : ClPackage.package ref, pkgReg : ClPackage.registry, readBase : int ref, readEval : bool ref, readSuppress : bool ref, readtable : ClReader.spanned ClReadtable.readtable ref} -> unit` |

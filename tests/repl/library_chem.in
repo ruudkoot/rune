@@ -1,0 +1,28 @@
+(* lib/chem REPL session: :mark, :load chem, idempotent :load, ChemSmiles.parse,
+   automatic ChemRepl pretty-printing for ChemMol.t and ChemReaction.reaction,
+   ChemRepl.prettyBio/prettyCrystal/prettyQc formatters, ChemRepl.ascii/showFormula/
+   showProperties toggles, export boundary, and :reload! *);
+:mark
+:load chem
+:load chem
+:load pretty
+val mol = ChemSmiles.parse "CC(=O)Oc1ccccc1C(=O)O";
+mol;
+val rxn = ChemReaction.parseSmirks "[C:1](=[O:2])[OH].[N:3]>>[C:1](=[O:2])[N:3]";
+val bio = ChemBio.parsePdb "ATOM      1  CA  ALA A   1       0.000   0.000   0.000  1.00 10.00           C\nEND\n";
+Pretty.render 80 (ChemRepl.prettyBio bio);
+val cryst = ChemCrystal.parsePoscar "Cu\n1.0\n3.6 0 0\n0 3.6 0\n0 0 3.6\nCu\n1\nDirect\n0 0 0\n";
+Pretty.render 80 (ChemRepl.prettyCrystal cryst);
+val qc = ChemQuantum.parseOrcaLog "O   R   C   A\nFINAL SINGLE POINT ENERGY     -76.342848\nORCA TERMINATED NORMALLY\n";
+Pretty.render 80 (ChemRepl.prettyQc qc);
+ChemRepl.ascii := true;
+mol;
+ChemRepl.showFormula := false;
+ChemRepl.showProperties := false;
+mol;
+ChemRepl.ascii := false;
+ChemRepl.showFormula := true;
+ChemRepl.showProperties := true;
+ChemElementData.elements;
+:reload!
+ChemSmiles.parse;

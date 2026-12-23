@@ -44,6 +44,16 @@ sig
     edgeColors : int vector
   }
 
+  (* Canonical simple cycle with `length nodes = length edges >= 3`.
+
+     Rotated to start at its smallest `node_id` oriented toward its smaller
+     adjacent neighbor, with `edges[k]` connecting `nodes[k]` and
+     `nodes[(k + 1) mod length nodes]`. *)
+  type cycle = {
+    nodes : node_id list,
+    edges : edge_id list
+  }
+
   (* `seriesParallel vw` tests if `vw` is series-parallel (K4-minor-free) and builds an SP-tree.
 
      Example: `case seriesParallel (GraphCsr.fullView (GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 4, edges = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)]})) of SeriesParallel _ => true | NotSeriesParallel => false` *)
@@ -98,4 +108,28 @@ sig
 
      Example: `length (greedyIndependentSet (GraphCsr.fullView (GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 4, edges = [(0, 1), (1, 2), (2, 3)]}))) >= 2` *)
   val greedyIndependentSet : GraphCsr.view -> node_id list
+
+  (* `minimumCycleBasis vw` computes an exact GF(2) minimum-weight cycle basis of `vw`.
+
+     Projects `vw` onto its active simple undirected graph (ignoring filtered nodes/edges,
+     dropping self-loops, and keeping the minimum-weight edge with smallest `edge_id` among
+     parallel edges). Returns `rank = |E_simple| - |V_active| + num_components` and `cycles`
+     sorted by ascending length then lexicographical `nodes` and `edges`.
+
+     Raises: `GraphError.GraphError` with `InvalidArgument` if any active edge has a negative or non-finite weight.
+
+     Example: `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 4, edges = [(0, 1), (1, 2), (2, 3), (3, 0), (0, 2)]} val r = minimumCycleBasis (GraphCsr.fullView g) in #rank r = 2 andalso length (#cycles r) = 2 end` *)
+  val minimumCycleBasis : GraphCsr.view -> {cycles : cycle list, rank : int}
+
+  (* `relevantCycles vw` computes Vismara's exact union of all minimum cycle bases of `vw`.
+
+     Projects `vw` onto its active simple undirected graph as in `minimumCycleBasis` and returns
+     every simple cycle not expressible as a GF(2) sum of strictly shorter cycles, together
+     with the MCB cyclomatic number `mcbRank`. Cycles are canonicalized and sorted by ascending
+     length then lexicographical `nodes` and `edges`.
+
+     Raises: `GraphError.GraphError` with `InvalidArgument` if any active edge has a negative or non-finite weight.
+
+     Example: `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 4, edges = [(0, 1), (1, 2), (2, 0), (0, 3), (1, 3), (2, 3)]} val r = relevantCycles (GraphCsr.fullView g) in #mcbRank r = 3 andalso length (#cycles r) = 4 end` *)
+  val relevantCycles : GraphCsr.view -> {cycles : cycle list, mcbRank : int}
 end

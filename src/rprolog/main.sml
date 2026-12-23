@@ -25,6 +25,7 @@ struct
 
   fun hasBatchOnlyFlag (opts : O.options) : bool =
     Option.isSome (#output opts)
+    orelse Option.isSome (#emitStdlib opts)
     orelse #checkOnly opts
     orelse #parseOnly opts
     orelse #printSrc opts

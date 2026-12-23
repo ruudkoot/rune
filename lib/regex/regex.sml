@@ -1,5 +1,6 @@
-(* Unicode regular expressions for XML Schema 1.1 Appendix G and XPath/XQuery
-   Functions and Operators 3.1 section 7.6 (docs/plans/lib/xml-part2.md, M2). *)
+(* Unicode regular expressions for XML Schema 1.1 Appendix G, XPath/XQuery
+   Functions and Operators 3.1 section 7.6, RFC 9485 I-Regexp, and PCRE-lite
+   (docs/plans/lib/xml-part2.md M2, docs/plans/lib/nlp.md M2). *)
 
 (* Implements: REGEX *)
 structure Regex :> REGEX =
@@ -37,16 +38,17 @@ struct
     prog : RegexVm.program,
     dialect : dialect,
     flags : flags,
+    groupNames : (string * int) list,
     zeroLen : bool
   }
 
   val defaultMaxSteps = 1000000
 
-  fun wrapLimit (f : unit -> 'a) : 'a =
+  fun wrapLimit (d : dialect, f : unit -> 'a) : 'a =
     f ()
     handle RegexVm.StepLimitExceeded =>
       raise RegexError {
-        code = "FORX0002",
+        code = if d = PcreLite then "PCRE-STEPS" else "FORX0002",
         offset = 0,
         message = "regular expression step limit exceeded"
       }
@@ -73,49 +75,60 @@ struct
           flags = flags,
           expr = #expr parsed,
           numGroups = #numGroups parsed,
-          hasBackref = #hasBackref parsed,
+          usesBacktrackVm = #usesBacktrackVm parsed,
           maxSteps = budget
         }
         handle RegexAst.SyntaxError e => raise RegexError e
-      val zeroLen = wrapLimit (fn () => RegexVm.isMatch (prog, ""))
+      val zeroLen = wrapLimit (dialect, fn () => RegexVm.isMatch (prog, ""))
     in
-      RE {prog = prog, dialect = dialect, flags = flags, zeroLen = zeroLen}
+      RE {
+        prog = prog,
+        dialect = dialect,
+        flags = flags,
+        groupNames = #groupNames parsed,
+        zeroLen = zeroLen
+      }
     end
+
+  fun groupNames (RE r) : (string * int) list = #groupNames r
 
   fun matchesZeroLength (RE r) : bool = #zeroLen r
 
   fun isMatch (RE r, input : string) : bool =
-    wrapLimit (fn () => RegexVm.isMatch (#prog r, input))
+    wrapLimit (#dialect r, fn () => RegexVm.isMatch (#prog r, input))
 
   fun toMatchResult (m : RegexVm.raw_match) : match_result =
     {whole = #whole m, groups = #groups m}
 
   fun findFirst (RE r, input : string) : match_result option =
-    wrapLimit (fn () => Option.map toMatchResult (RegexVm.findFirst (#prog r, input)))
+    wrapLimit (#dialect r, fn () => Option.map toMatchResult (RegexVm.findFirst (#prog r, input)))
 
-  fun findAllRaw (RE r, input : string) : RegexVm.raw_match list =
-    wrapLimit (fn () =>
+  fun findFrom (RE r, input : string, startByte : int) : match_result option =
+    if startByte < 0 orelse startByte > size input then
+      raise Subscript
+    else
       let
         val (cps, offs) = RegexVm.decodeInput input
-        val n = Vector.length cps
-        val prog = #prog r
-        val anchored = (#dialect r = Xsd1_1 orelse #dialect r = IRegexp)
-        fun loop (startIdx, acc) =
-          if startIdx > n then List.rev acc
-          else
-            case RegexVm.findFirstAt (prog, cps, offs, startIdx) of
-              NONE => List.rev acc
-            | SOME m =>
-                let val acc' = m :: acc
-                in
-                  if anchored then List.rev acc'
-                  else if #endCp m > #startCp m then loop (#endCp m, acc')
-                  else if #endCp m >= n then List.rev acc'
-                  else loop (#endCp m + 1, acc')
-                end
       in
-        loop (0, [])
-      end)
+        case RegexVm.findByteBoundary (offs, startByte) of
+          NONE =>
+            raise RegexError {
+              code = "PCRE-OFFSET",
+              offset = startByte,
+              message = "start offset is not on a UTF-8 code-point boundary"
+            }
+        | SOME startIdx =>
+            let val anchored = (#dialect r = Xsd1_1 orelse #dialect r = IRegexp)
+            in
+              if anchored andalso startByte > 0 then NONE
+              else
+                wrapLimit (#dialect r, fn () =>
+                  Option.map toMatchResult (RegexVm.findFirstAt (#prog r, cps, offs, startIdx)))
+            end
+      end
+
+  fun findAllRaw (RE r, input : string) : RegexVm.raw_match list =
+    wrapLimit (#dialect r, fn () => RegexVm.findAll (#prog r, input))
 
   fun findAll (re : regex, input : string) : match_result list =
     List.map toMatchResult (findAllRaw (re, input))

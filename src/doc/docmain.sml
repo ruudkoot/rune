@@ -572,7 +572,7 @@ struct
       val pages = !libraryPages
       val () = if List.null pages then raise Usage "--overview needs --library-page NAME" else ()
       val {readme, depends, index} =
-        DocSite.overview
+        DocSite.overviewIn (SOME dir)
           (List.map (fn (name, rel) => {name = name, dir = directoryOf name, rel = rel}) pages)
         handle BasisManifest.Usage why => raise Usage why
       val status = report ()

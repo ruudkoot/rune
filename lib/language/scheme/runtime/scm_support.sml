@@ -64,6 +64,23 @@ struct
   fun rt_raise_err (msg : string) : unit =
     C.setError (R.makeRuntimeError ("runtime", msg, []))
 
+  (* ---- Multiple-value side-buffer ---- *)
+
+  datatype mv_carrier = MvCarrier of C.mv_snapshot
+  exception ExMvCarrier of mv_carrier
+
+  fun rt_mv_count_ref () : int ref = C.mvCount
+  fun rt_mv_buf () : V.scm_val array = C.mvBuf
+  fun rt_values_vec (vec : V.scm_val vector) : V.scm_val = C.setValuesVec vec
+
+  fun rt_mv_save (primary : V.scm_val) : V.scm_val =
+    V.Env (ExMvCarrier (MvCarrier (C.saveMV primary)))
+
+  fun rt_mv_restore (carrier : V.scm_val) : V.scm_val =
+    case carrier of
+      V.Env (ExMvCarrier (MvCarrier snap)) => C.restoreMV snap
+    | _ => carrier
+
   (* ---- Values & literals ---- *)
 
   fun rt_intern_sym (s : string) : V.scm_val = V.internSym s

@@ -1,7 +1,7 @@
 (* rscheme's separate-compilation store instantiated from `SectionedStoreFn`
    (docs/plans/language/scheme.md, M24).
 
-   Uses magic `"RSC"` and version `1`. Separates target-independent
+   Uses magic `"RSC"` and version `2`. Separates target-independent
    `unitSettings` (`ScmCore` + `ScmIface`, shared across `registers` and
    `stack` targets and `ScmInterp` vs `-o`) from `codeSettings` (`MidPipeline`
    code settings including `Pass.fuel`, target, ISA fingerprint, `-O` level,
@@ -11,7 +11,7 @@ struct
   structure Base = SectionedStoreFn(
     struct
       val magic = "RSC"
-      val version = 1
+      val version = 2
       val tool = "rscheme"
       val storeDirName = ".rscheme"
       val envVar = "RSCHEME_STORE"
@@ -34,8 +34,8 @@ struct
   exception Damaged = Base.Damaged
 
   (* Entry sections:
-     - `iface`: `ScmIface` bytes (`"SCI1"`)
-     - `parts 0` (`corePart`): `ScmCoreText` bytes (span-stripped target-independent `ScmCore`)
+     - `iface`: `ScmIface` bytes (`"SCI2"`)
+     - `parts 0` (`corePart`): binary `ScmCore` bytes (`"SCC1"`, span-stripped target-independent `ScmCore`)
      - `parts 1` (`metaPart`): optional unit metadata bytes
      - `parts 2` (`codePart`): optional `UnitFile` or linked `.rbc` bytes *)
   val corePart = 0
@@ -122,6 +122,14 @@ struct
        @ [("support", supportDigest),
           ("evalsupport", evalDigest)])
 
+  fun codeSettingsWithStdlib (opts : O.options, supportDigest : string, evalDigest : string, stdlibDigest : string)
+      : (string * string) list =
+    Base.codeSettings
+      (unitSettings opts
+       @ [("support", supportDigest),
+          ("evalsupport", evalDigest),
+          ("stdlib", stdlibDigest)])
+
   fun unitConfiguration (opts : O.options) : string =
     Base.configuration (unitSettings opts)
 
@@ -130,4 +138,7 @@ struct
 
   fun codeConfiguration (opts : O.options, supportDigest : string, evalDigest : string) : string =
     Base.configuration (codeSettings (opts, supportDigest, evalDigest))
+
+  fun codeConfigurationWithStdlib (opts : O.options, supportDigest : string, evalDigest : string, stdlibDigest : string) : string =
+    Base.configuration (codeSettingsWithStdlib (opts, supportDigest, evalDigest, stdlibDigest))
 end

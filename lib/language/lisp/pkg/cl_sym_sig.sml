@@ -267,4 +267,16 @@ sig
      When `copyProps` is `true`, copies value, function, `setf` function, and
      property list entries in `reg`. *)
   val copySymbolCell : 'v registry * sym * bool -> sym
+
+  (* `setLazyFunHooks (reg, hooks)` registers callbacks used when a symbol has
+     no materialized function cell yet, preserving lazy built-in primitives. *)
+  val setLazyFunHooks :
+    'v registry * {
+      check : sym -> bool,
+      lookup : sym -> 'v option,
+      beforeUnbind : sym -> unit
+    } -> unit
+
+  (* `resetLazyFuns reg` clears `fmakunbound` tombstones recorded in `reg`. *)
+  val resetLazyFuns : 'v registry -> unit
 end

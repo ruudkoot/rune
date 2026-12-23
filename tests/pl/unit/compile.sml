@@ -38,7 +38,8 @@ struct
       val ft = PlTerm.functors st
       fun eval x =
         case PlTerm.deref x of
-          PlTerm.Int k => SOME k
+          PlTerm.Fix k => SOME (IntInf.fromInt k)
+        | PlTerm.Int k => SOME k
         | other =>
             (case (PlTerm.strFunctor other, PlTerm.strArgs other) of
                (SOME fid, SOME args) =>
@@ -88,7 +89,7 @@ struct
           [lhs, rhs] =>
             (case evalArith (st, rhs) of
                SOME v =>
-                 (case PlTerm.unify st (lhs, PlTerm.Int v) of
+                 (case PlTerm.unify st (lhs, PlTerm.fromIntInf v) of
                     PlTerm.UnifyOk => WI.BuiltinOk NONE
                   | PlTerm.UnifyFail => WI.BuiltinFail
                   | PlTerm.UnifyOccursError => WI.BuiltinThrow (mkError (st, "occurs", "is")))
@@ -833,6 +834,84 @@ struct
       ()
     end
 
+  fun testM8ModesMultiIndexAndUnboxed () =
+    let
+      val modeSrc = String.concatWith "\n" [
+        "app([], L, L) :- !.",
+        "app([H|T], L, [H|R]) :- app(T, L, R).",
+        "nrev([], []) :- !.",
+        "nrev([H|T], R) :- nrev(T, R1), app(R1, [H], R).",
+        "tak(X, Y, Z, A) :- X =< Y, !, A = Z.",
+        "tak(X, Y, Z, A) :- X1 is X - 1, tak(X1, Y, Z, A1), Y1 is Y - 1, tak(Y1, Z, X, A2), Z1 is Z - 1, tak(Z1, X, Y, A3), tak(A1, A2, A3, A)."
+      ]
+      val prog = lintAndRoundTrip ("m8-modes", C.compileSource (C.defaultConfig, "modes.pl", modeSrc))
+      val modes = C.inferModes prog
+      fun findModes name ar =
+        List.find (fn pm => #name (#pi pm) = name andalso #arity (#pi pm) = ar) modes
+      val () = check ("inferModes app/3 = [In, In, Out]",
+                      case findModes "app" 3 of
+                        SOME {args = [C.ModeIn, C.ModeIn, C.ModeOut], ...} => true
+                      | _ => false)
+      val () = check ("inferModes nrev/2 = [In, Out]",
+                      case findModes "nrev" 2 of
+                        SOME {args = [C.ModeIn, C.ModeOut], ...} => true
+                      | _ => false)
+      val () = check ("inferModes tak/4 = [In, In, In, Out]",
+                      case findModes "tak" 4 of
+                        SOME {args = [C.ModeIn, C.ModeIn, C.ModeIn, C.ModeOut], ...} => true
+                      | _ => false)
+
+      (* Bound/already-instantiated output soundness *)
+      val boundSrc = modeSrc ^ "\n" ^ String.concatWith "\n" [
+        "ok_app_bound :- app([1, 2], [3], [1, 2, 3]).",
+        "bad_app_bound :- app([1, 2], [3], [1, 9, 3]).",
+        "ok_tak_bound :- tak(6, 4, 2, 3).",
+        "bad_tak_bound :- tak(6, 4, 2, 99)."
+      ]
+      val (_, resOkA) = runQueryFirst (C.defaultConfig, boundSrc, "ok_app_bound")
+      val (_, resBadA) = runQueryFirst (C.defaultConfig, boundSrc, "bad_app_bound")
+      val (_, resOkT) = runQueryFirst (C.defaultConfig, boundSrc, "ok_tak_bound")
+      val (_, resBadT) = runQueryFirst (C.defaultConfig, boundSrc, "bad_tak_bound")
+      val () = check ("bound output app/3 succeeds on match", Option.isSome resOkA)
+      val () = check ("bound output app/3 fails on mismatch", resBadA = NONE)
+      val () = check ("bound output tak/4 succeeds on match", Option.isSome resOkT)
+      val () = check ("bound output tak/4 fails on mismatch", resBadT = NONE)
+
+      (* Multi-arg and nested-compound indexing preserving ISO order & cuts *)
+      val idxSrc = String.concatWith "\n" [
+        "p(_, a, 1).",
+        "p(_, b, 2).",
+        "p(_, c, 3).",
+        "q(f(a), 10).",
+        "q(f(b), 20).",
+        "q(f(c), 30).",
+        "cut_q(f(a), X) :- !, X = 100.",
+        "cut_q(f(b), 200).",
+        "go_p1(X) :- p(zz, b, X).",
+        "go_p2(X) :- p(zz, _, X).",
+        "go_q(X) :- q(f(b), X).",
+        "go_cut(X) :- cut_q(f(a), X)."
+      ]
+      val idxProg = lintAndRoundTrip ("m8-multi-idx", C.compileSource (C.defaultConfig, "idx.pl", idxSrc))
+      val pProc = valOf (W.findProc (idxProg, {module = "user", name = "p", arity = 3}))
+      val () = check ("multi-arg p/3 switches on reg 1",
+                      List.exists (fn (b : W.block) =>
+                        List.exists (fn W.SwitchOnTerm {arg = 1, ...} => true
+                                      | W.SwitchOnConst {arg = 1, ...} => true
+                                      | _ => false) (#instrs b)) (#blocks pProc))
+      val (_, rp1) = runQueryFirst (C.defaultConfig, idxSrc, "go_p1(X)")
+      val (_, rq1) = runQueryFirst (C.defaultConfig, idxSrc, "go_q(X)")
+      val (_, rc1) = runQueryFirst (C.defaultConfig, idxSrc, "go_cut(X)")
+      val () = check ("multi-arg p(zz, b, X) = 2",
+                      case rp1 of SOME ["2"] => true | _ => false)
+      val () = check ("nested q(f(b), X) = 20",
+                      case rq1 of SOME ["20"] => true | _ => false)
+      val () = check ("cut_q(f(a), X) = 100",
+                      case rc1 of SOME ["100"] => true | _ => false)
+    in
+      ()
+    end
+
   val tests =
     Test.describe "prolog/compile" [
       Test.it "append-and-nrev" testAppendAndNrev,
@@ -846,7 +925,8 @@ struct
       Test.it "iso-and-quintus-modules" testIsoAndQuintusModules,
       Test.it "first-arg-indexing" testFirstArgIndexing,
       Test.it "dynamic-init-query-report-spans-unknown" testDynamicInitQueryReportSpansAndUnknown,
-      Test.it "table-and-chr-compilation" testTableAndChrCompilation
+      Test.it "table-and-chr-compilation" testTableAndChrCompilation,
+      Test.it "m8-modes-multi-index-and-unboxed" testM8ModesMultiIndexAndUnboxed
     ]
 end
 

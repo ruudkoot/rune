@@ -1,4 +1,4 @@
-(* M15 capped-heap bomb-resistance proof: verifies all six lib/realinf
+(* M15 capped-heap bomb-resistance proof: verifies all six lib/math/realinf
    adversarial bomb classes are cleanly rejected or bounded inside a hard
    16 MiB VM heap cap (--heap-size 16777216 --heap-limit 16777216) without
    OOM or stack overflow (docs/plans/lib/realinf.md, M15):

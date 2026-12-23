@@ -78,7 +78,30 @@ struct
                             orelse nfdList [a, m1, m2] = nfdList [a, m2, m1])
               end)),
        Test.property "round-trip" (forCodes (fn cs =>
-         Utf8.explode (Utf8.implode (nfcList cs)) = nfcList cs))]
+         Utf8.explode (Utf8.implode (nfcList cs)) = nfcList cs)),
+       Test.property "nfkc-nfkd-idempotent" (forCodes (fn cs =>
+         nfkcList (nfkcList cs) = nfkcList cs andalso nfkdList (nfkdList cs) = nfkdList cs)),
+       Test.property "nfkc-of-nfkd" (forCodes (fn cs =>
+         nfkcList (nfkdList cs) = nfkcList cs andalso nfkcList (nfcList cs) = nfkcList cs)),
+       Test.property "nfkd-of-nfkc" (forCodes (fn cs =>
+         nfkdList (nfkcList cs) = nfkdList cs andalso nfkdList (nfdList cs) = nfkdList cs)),
+       Test.property "nfkc-is-nfkc" (forCodes (fn cs =>
+         isNFKCList (nfkcList cs) andalso isNFKC (nfkc (Utf8.implode cs)))),
+       Test.property "isNFKC-is-fixed-point" (forCodes (fn cs => isNFKCList cs = (nfkcList cs = cs))),
+       Test.property "quick-check-nfkc-agrees" (forCodes (fn cs =>
+         case quickCheckNFKCList cs of Yes => nfkcList cs = cs | No => nfkcList cs <> cs | Maybe => true)),
+       Test.property "nfkc-utf8-agrees" (forCodes (fn cs =>
+         let val s = Utf8.implode cs
+         in
+           Utf8.explode (nfkc s) = nfkcList cs andalso Utf8.explode (nfkd s) = nfkdList cs
+           andalso quickCheckNFKC s = quickCheckNFKCList cs andalso isNFKC s = isNFKCList cs
+         end)),
+       Test.property "nfkc-bytes-by-segment" (forBytes (fn s =>
+         nfkc s = Utf8.implode (nfkcList (Utf8.explode s))
+         andalso nfkd s = Utf8.implode (nfkdList (Utf8.explode s))
+         andalso isNFKC s = (nfkc s = s)
+         andalso Utf8.isValid (nfkc s)
+         andalso (Utf8.isValid s orelse quickCheckNFKC s = No)))]
 end
 
 structure NormalizePropsMain = Main (struct val name = "unicode/normalize-props" val tests = NormalizeProps.tests end)

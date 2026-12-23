@@ -1,0 +1,813 @@
+(* Polymorphic planar R-tree spatial index (filter-and-refine queries, kNN,
+   within-distance, dual-tree spatial join), 2D Hilbert and Morton Z-order
+   curves, and S2-cell-backed spherical spatial index for `lib/gis`
+   (docs/plans/lib/gis.md, M8).
+
+   Implements: GEO_INDEX *)
+structure GeoIndex :> GEO_INDEX =
+struct
+  structure E = GisError
+  structure G = GeoGeom
+  structure GT = GeoTopo
+  structure GP = GeoPrepared
+  structure GS = GeoSphere
+  structure S2 = S2Cell
+  structure S2D = Geom2dSpatial
+  structure BS = BinarySearch
+  structure VS = VectorSort
+  structure LS = ListSort
+
+  fun failCell msg = E.fail (E.InvalidGridCell, msg)
+  fun failGeom msg = E.fail (E.InvalidGeometry, msg)
+
+  (* ---- Planar polymorphic R-tree spatial index ---- *)
+
+  type 'a entry = {
+    value : 'a,
+    geom : G.t,
+    bbox : G.bbox option
+  }
+
+  datatype 'a t = Index of {
+    tree : S2D.rtree,
+    entries : 'a entry IntMap.map,
+    nextId : int
+  }
+
+  val empty : 'a t = Index {
+    tree = S2D.emptyRtree,
+    entries = IntMap.empty,
+    nextId = 0
+  }
+
+  fun finiteBbox (g : G.t) : G.bbox option =
+    case G.envelope g of
+      NONE => NONE
+    | SOME b =>
+        if Real.isFinite (#minX b) andalso Real.isFinite (#minY b)
+           andalso Real.isFinite (#maxX b) andalso Real.isFinite (#maxY b)
+        then SOME b
+        else NONE
+
+  fun bulkLoad (items : ('a * G.t) vector) : 'a t =
+    let
+      val n = Vector.length items
+      fun loop (i, emap, rEntries) =
+        if i >= n then
+          Index {
+            tree = S2D.bulkLoadRtree (Vector.fromList (List.rev rEntries)),
+            entries = emap,
+            nextId = n
+          }
+        else
+          let
+            val (v, g) = Vector.sub (items, i)
+            val bOpt = finiteBbox g
+            val ent = {value = v, geom = g, bbox = bOpt}
+            val emap' = IntMap.insert (emap, i, ent)
+            val rEntries' =
+              case bOpt of
+                SOME b => (i, G.bboxToGeom2d b) :: rEntries
+              | NONE => rEntries
+          in
+            loop (i + 1, emap', rEntries')
+          end
+    in
+      loop (0, IntMap.empty, [])
+    end
+
+  fun insert (Index {tree, entries, nextId}, v, g) =
+    let
+      val bOpt = finiteBbox g
+      val ent = {value = v, geom = g, bbox = bOpt}
+      val entries' = IntMap.insert (entries, nextId, ent)
+      val tree' =
+        case bOpt of
+          SOME b => S2D.insertRtree (tree, nextId, G.bboxToGeom2d b)
+        | NONE => tree
+    in
+      Index {tree = tree', entries = entries', nextId = nextId + 1}
+    end
+
+  fun deleteInBox (idx as Index {tree, entries, nextId}, qbox : G.bbox, pred : 'a -> bool) : 'a t =
+    if not (Real.isFinite (#minX qbox) andalso Real.isFinite (#minY qbox)
+            andalso Real.isFinite (#maxX qbox) andalso Real.isFinite (#maxY qbox))
+    then idx
+    else
+      let
+        val gbox = G.bboxToGeom2d qbox
+        val candIds = S2D.queryRtreeBox (tree, gbox)
+        fun findMatch [] = NONE
+          | findMatch (id :: ids) =
+              case IntMap.find (entries, id) of
+                SOME ent => if pred (#value ent) then SOME (id, ent) else findMatch ids
+              | NONE => findMatch ids
+      in
+        case findMatch candIds of
+          NONE => idx
+        | SOME (id, ent) =>
+            let
+              val entries' = IntMap.remove (entries, id)
+              val tree' =
+                case #bbox ent of
+                  SOME b => S2D.deleteRtree (tree, id, G.bboxToGeom2d b)
+                | NONE => tree
+            in
+              Index {tree = tree', entries = entries', nextId = nextId}
+            end
+      end
+
+  fun delete (idx, g, pred) =
+    case finiteBbox g of
+      SOME b => deleteInBox (idx, b, pred)
+    | NONE => idx
+
+  fun size (Index {entries, ...}) = IntMap.size entries
+
+  fun bounds (Index {tree, ...}) =
+    case S2D.rtreeBounds tree of
+      Geom2d.EmptyBox => NONE
+    | Geom2d.Box b => SOME (G.bboxFromGeom2d b)
+
+  fun boxToPolygon (srid : int option) (b : G.bbox) : G.t =
+    let
+      val ring = Vector.fromList [
+        G.xy (#minX b, #minY b),
+        G.xy (#maxX b, #minY b),
+        G.xy (#maxX b, #maxY b),
+        G.xy (#minX b, #maxY b),
+        G.xy (#minX b, #minY b)
+      ]
+    in
+      G.withSrid srid (G.polygon {exterior = ring, holes = Vector.fromList []})
+    end
+
+  fun queryBox (Index {tree, entries, ...}, b : G.bbox) : ('a * G.t) list =
+    if not (Real.isFinite (#minX b) andalso Real.isFinite (#minY b)
+            andalso Real.isFinite (#maxX b) andalso Real.isFinite (#maxY b))
+       orelse #minX b > #maxX b orelse #minY b > #maxY b
+    then []
+    else
+      let
+        val ids = S2D.queryRtreeBox (tree, G.bboxToGeom2d b)
+        val rectPolyNone = boxToPolygon NONE b
+        fun refine (id, acc) =
+          case IntMap.find (entries, id) of
+            NONE => acc
+          | SOME ent =>
+              let
+                val rectPoly =
+                  case #srid (#geom ent) of
+                    NONE => rectPolyNone
+                  | s => G.withSrid s rectPolyNone
+              in
+                if GT.intersects (rectPoly, #geom ent) then
+                  (#value ent, #geom ent) :: acc
+                else acc
+              end
+      in
+        List.rev (List.foldl refine [] ids)
+      end
+
+  fun queryGeom (Index {tree, entries, ...}, q : G.t) : ('a * G.t) list =
+    case finiteBbox q of
+      NONE => []
+    | SOME qb =>
+        let
+          val ids = S2D.queryRtreeBox (tree, G.bboxToGeom2d qb)
+          val prep = GP.prepare q
+          fun refine (id, acc) =
+            case IntMap.find (entries, id) of
+              NONE => acc
+            | SOME ent =>
+                if GP.intersects (prep, #geom ent) then
+                  (#value ent, #geom ent) :: acc
+                else acc
+        in
+          List.rev (List.foldl refine [] ids)
+        end
+
+  fun takeK (0, _) = []
+    | takeK (_, []) = []
+    | takeK (k, x :: xs) = x :: takeK (k - 1, xs)
+
+  fun nearestK (Index {tree, entries, ...}, q : G.t, k : int) : ('a * G.t * real) list =
+    if k <= 0 then []
+    else
+      case finiteBbox q of
+        NONE => []
+      | SOME qb =>
+          let
+            val cx = 0.5 * (#minX qb + #maxX qb)
+            val cy = 0.5 * (#minY qb + #maxY qb)
+            val center = Geom2d.pt (cx, cy)
+            val dx = #maxX qb - cx
+            val dy = #maxY qb - cy
+            val qRadius = Math.sqrt (dx * dx + dy * dy)
+            val initCandIds = List.map #1 (S2D.nearestKRtree (tree, center, Int.max (k, 16)))
+            fun evalId id =
+              case IntMap.find (entries, id) of
+                NONE => NONE
+              | SOME ent =>
+                  let val d = GT.distance (q, #geom ent)
+                  in if Real.isFinite d then SOME (id, #value ent, #geom ent, d) else NONE end
+            val initEval = List.mapPartial evalId initCandIds
+            val initSorted = LS.sort (fn ((_, _, _, d1), (_, _, _, d2)) => Real.compare (d1, d2)) initEval
+          in
+            case initSorted of
+              [] => []
+            | _ =>
+                let
+                  val topInit = takeK (k, initSorted)
+                  val kthDist =
+                    if List.length topInit < k then
+                      (* If fewer than k finite items in tree, check all tree entries *)
+                      Real.posInf
+                    else
+                      #4 (List.last topInit)
+                  val finalIds =
+                    if Real.isFinite kthDist then
+                      S2D.queryRtreePoint (tree, center, kthDist + qRadius + 1.0e~12)
+                    else
+                      S2D.queryRtreeBox (tree,
+                        case S2D.rtreeBounds tree of
+                          Geom2d.EmptyBox => G.bboxToGeom2d qb
+                        | Geom2d.Box tb => tb)
+                  val allEval = List.mapPartial evalId finalIds
+                  val allSorted = LS.sort (fn ((_, _, _, d1), (_, _, _, d2)) => Real.compare (d1, d2)) allEval
+                in
+                  List.map (fn (_, v, g, d) => (v, g, d)) (takeK (k, allSorted))
+                end
+          end
+
+  fun withinDistance (Index {tree, entries, ...}, q : G.t, maxDist : real) : ('a * G.t * real) list =
+    if not (Real.isFinite maxDist) orelse maxDist < 0.0 then []
+    else
+      case finiteBbox q of
+        NONE => []
+      | SOME qb =>
+          let
+            val expanded = {
+              minX = #minX qb - maxDist,
+              minY = #minY qb - maxDist,
+              maxX = #maxX qb + maxDist,
+              maxY = #maxY qb + maxDist
+            }
+            val ids = S2D.queryRtreeBox (tree, G.bboxToGeom2d expanded)
+            fun refine (id, acc) =
+              case IntMap.find (entries, id) of
+                NONE => acc
+              | SOME ent =>
+                  let val d = GT.distance (q, #geom ent)
+                  in if Real.isFinite d andalso d <= maxDist then (#value ent, #geom ent, d) :: acc else acc end
+          in
+            List.rev (List.foldl refine [] ids)
+          end
+
+  fun spatialJoin (Index {tree = tA, entries = eA, ...}, Index {tree = tB, entries = eB, ...}) =
+    if IntMap.size eA <= IntMap.size eB then
+      let
+        fun stepEntry (_, entA : 'a entry, acc) =
+          case #bbox entA of
+            NONE => acc
+          | SOME bA =>
+              let
+                val candIds = S2D.queryRtreeBox (tB, G.bboxToGeom2d bA)
+              in
+                case candIds of
+                  [] => acc
+                | _ =>
+                    let
+                      val prepA = GP.prepare (#geom entA)
+                      fun checkB (idB, a) =
+                        case IntMap.find (eB, idB) of
+                          NONE => a
+                        | SOME entB =>
+                            if GP.intersects (prepA, #geom entB) then
+                              ((#value entA, #geom entA), (#value entB, #geom entB)) :: a
+                            else a
+                    in
+                      List.foldl checkB acc candIds
+                    end
+              end
+      in
+        List.rev (IntMap.foldli stepEntry [] eA)
+      end
+    else
+      let
+        fun stepEntry (_, entB : 'b entry, acc) =
+          case #bbox entB of
+            NONE => acc
+          | SOME bB =>
+              let
+                val candIds = S2D.queryRtreeBox (tA, G.bboxToGeom2d bB)
+              in
+                case candIds of
+                  [] => acc
+                | _ =>
+                    let
+                      val prepB = GP.prepare (#geom entB)
+                      fun checkA (idA, a) =
+                        case IntMap.find (eA, idA) of
+                          NONE => a
+                        | SOME entA =>
+                            if GP.intersects (prepB, #geom entA) then
+                              ((#value entA, #geom entA), (#value entB, #geom entB)) :: a
+                            else a
+                    in
+                      List.foldl checkA acc candIds
+                    end
+              end
+      in
+        List.rev (IntMap.foldli stepEntry [] eB)
+      end
+
+  (* ---- 2D Hilbert and Morton Z-order space-filling curves ---- *)
+
+  fun checkCurveBits bits =
+    if bits < 1 orelse bits > 30 then
+      failCell ("curve bit order must be in 1..30, got " ^ Int.toString bits)
+    else ()
+
+  fun checkCurveCoord (bits, x, y) =
+    let
+      val maxVal = Word64.<< (0w1, Word.fromInt bits)
+      val wx = Word64.fromInt x
+      val wy = Word64.fromInt y
+    in
+      if x < 0 orelse y < 0 orelse wx >= maxVal orelse wy >= maxVal then
+        failCell "curve coordinates out of [0, 2^bits - 1]"
+      else (wx, wy)
+    end
+
+  fun hilbertEncode bits (x, y) =
+    let
+      val _ = checkCurveBits bits
+      val (wx0, wy0) = checkCurveCoord (bits, x, y)
+      fun rot (s : Word64.word, wx : Word64.word, wy : Word64.word, rx : Word64.word, ry : Word64.word) =
+        if ry = 0w0 then
+          let
+            val (wx1, wy1) =
+              if rx = 0w1 then (s - 0w1 - wx, s - 0w1 - wy)
+              else (wx, wy)
+          in
+            (wy1, wx1)
+          end
+        else (wx, wy)
+      fun loop (k, wx, wy, d : Word64.word) =
+        if k < 0 then d
+        else
+          let
+            val s = Word64.<< (0w1, Word.fromInt k)
+            val rx = if Word64.andb (wx, s) <> 0w0 then 0w1 else 0w0
+            val ry = if Word64.andb (wy, s) <> 0w0 then 0w1 else 0w0
+            val q = Word64.xorb (0w3 * rx, ry)
+            val d' = d + s * s * q
+            val (wx', wy') = rot (s, wx, wy, rx, ry)
+          in
+            loop (k - 1, wx', wy', d')
+          end
+    in
+      loop (bits - 1, wx0, wy0, 0w0)
+    end
+
+  fun hilbertDecode bits (d : Word64.word) : int * int =
+    let
+      val _ = checkCurveBits bits
+      val n = Word64.<< (0w1, Word.fromInt bits)
+      fun rot (s : Word64.word, wx : Word64.word, wy : Word64.word, rx : Word64.word, ry : Word64.word) =
+        if ry = 0w0 then
+          let
+            val (wx1, wy1) =
+              if rx = 0w1 then (s - 0w1 - wx, s - 0w1 - wy)
+              else (wx, wy)
+          in
+            (wy1, wx1)
+          end
+        else (wx, wy)
+      fun loop (s : Word64.word, t : Word64.word, wx : Word64.word, wy : Word64.word) =
+        if s >= n then (Word64.toInt wx, Word64.toInt wy)
+        else
+          let
+            val rx = Word64.andb (0w1, Word64.>> (t, 0w1))
+            val ry = Word64.andb (0w1, Word64.xorb (t, rx))
+            val (wx1, wy1) = rot (s, wx, wy, rx, ry)
+            val wx2 = wx1 + s * rx
+            val wy2 = wy1 + s * ry
+          in
+            loop (Word64.<< (s, 0w1), Word64.>> (t, 0w2), wx2, wy2)
+          end
+    in
+      loop (0w1, d, 0w0, 0w0)
+    end
+
+  fun hilbertEncodePoint (b : G.bbox) (x : real, y : real) : Word64.word =
+    if not (Real.isFinite (#minX b) andalso Real.isFinite (#minY b)
+            andalso Real.isFinite (#maxX b) andalso Real.isFinite (#maxY b)
+            andalso Real.isFinite x andalso Real.isFinite y)
+       orelse #minX b > #maxX b orelse #minY b > #maxY b
+    then failGeom "invalid bounds or point in GeoIndex.hilbertEncodePoint"
+    else
+      let
+        val maxCoord = 1073741823.0  (* 2^30 - 1, 31-bit safe *)
+        val dx = #maxX b - #minX b
+        val dy = #maxY b - #minY b
+        val fx = if dx <= 0.0 then 0.0 else (x - #minX b) / dx
+        val fy = if dy <= 0.0 then 0.0 else (y - #minY b) / dy
+        val cx = Real.max (0.0, Real.min (1.0, fx))
+        val cy = Real.max (0.0, Real.min (1.0, fy))
+        val ix = Int.min (1073741823, Real.floor (cx * maxCoord))
+        val iy = Int.min (1073741823, Real.floor (cy * maxCoord))
+      in
+        hilbertEncode 30 (ix, iy)
+      end
+
+  fun mortonEncode bits (x, y) =
+    let
+      val _ = checkCurveBits bits
+      val (wx, wy) = checkCurveCoord (bits, x, y)
+      fun loop (k, acc : Word64.word) =
+        if k >= bits then acc
+        else
+          let
+            val sh = Word.fromInt k
+            val bx = Word64.andb (Word64.>> (wx, sh), 0w1)
+            val by = Word64.andb (Word64.>> (wy, sh), 0w1)
+            val pair = Word64.orb (bx, Word64.<< (by, 0w1))
+          in
+            loop (k + 1, Word64.orb (acc, Word64.<< (pair, Word.fromInt (2 * k))))
+          end
+    in
+      loop (0, 0w0)
+    end
+
+  fun mortonDecode bits (code : Word64.word) : int * int =
+    let
+      val _ = checkCurveBits bits
+      fun loop (k, wx : Word64.word, wy : Word64.word) =
+        if k >= bits then (Word64.toInt wx, Word64.toInt wy)
+        else
+          let
+            val sh = Word.fromInt (2 * k)
+            val bx = Word64.andb (Word64.>> (code, sh), 0w1)
+            val by = Word64.andb (Word64.>> (code, Word.fromInt (2 * k + 1)), 0w1)
+            val kSh = Word.fromInt k
+          in
+            loop (k + 1, Word64.orb (wx, Word64.<< (bx, kSh)), Word64.orb (wy, Word64.<< (by, kSh)))
+          end
+    in
+      loop (0, 0w0, 0w0)
+    end
+
+  (* ---- S2-cell-backed spherical spatial index ---- *)
+
+  structure IdSet = OrdSetFn (struct
+    type ord_key = int
+    val compare = Int.compare
+  end)
+
+  type 'a sphere_entry = {
+    value : 'a,
+    poly : GS.s2_polygon
+  }
+
+  datatype 'a sphere_index = SphereIndex of {
+    entries : 'a sphere_entry IntMap.map,
+    sortedCells : (Word64.word * int) vector option,
+    deltaCells : (Word64.word * int) list,
+    nextId : int
+  }
+
+  val sphereCoverOpts : S2.coverer_options = {
+    minLevel = 0,
+    maxLevel = 14,
+    levelMod = 1,
+    maxCells = 8
+  }
+
+  val emptySphere : 'a sphere_index = SphereIndex {
+    entries = IntMap.empty,
+    sortedCells = NONE,
+    deltaCells = [],
+    nextId = 0
+  }
+
+  fun getSortedVec (NONE) : (Word64.word * int) vector = Vector.fromList []
+    | getSortedVec (SOME v) = v
+
+  fun cmpCellPair ((c1 : Word64.word, id1 : int), (c2 : Word64.word, id2 : int)) : order =
+    case Word64.compare (c1, c2) of
+      EQUAL => Int.compare (id1, id2)
+    | ord => ord
+
+  fun cmpCellKey ((c1 : Word64.word, _ : int), key : Word64.word) : order =
+    Word64.compare (c1, key)
+
+  fun coverPolyCells (poly : GS.s2_polygon) : S2.t vector =
+    if GS.polygonIsEmpty poly then Vector.fromList []
+    else S2.coverPolygon sphereCoverOpts poly
+
+  fun bulkLoadSphere (items : ('a * GS.s2_polygon) vector) : 'a sphere_index =
+    let
+      val n = Vector.length items
+      fun loop (i, emap, pairs) =
+        if i >= n then
+          let
+            val sorted = VS.sort cmpCellPair (Vector.fromList pairs)
+          in
+            SphereIndex {
+              entries = emap,
+              sortedCells = SOME sorted,
+              deltaCells = [],
+              nextId = n
+            }
+          end
+        else
+          let
+            val (v, poly) = Vector.sub (items, i)
+            val emap' = IntMap.insert (emap, i, {value = v, poly = poly})
+            val cs = coverPolyCells poly
+            val pairs' = Vector.foldl (fn (c, acc) => (S2.id c, i) :: acc) pairs cs
+          in
+            loop (i + 1, emap', pairs')
+          end
+    in
+      loop (0, IntMap.empty, [])
+    end
+
+  fun insertSphere (SphereIndex {entries, sortedCells, deltaCells, nextId}, v, poly) =
+    let
+      val entries' = IntMap.insert (entries, nextId, {value = v, poly = poly})
+      val cs = coverPolyCells poly
+      val delta' = Vector.foldl (fn (c, acc) => (S2.id c, nextId) :: acc) deltaCells cs
+    in
+      if List.length delta' >= 256 then
+        let
+          val sv = getSortedVec sortedCells
+          val all = List.revAppend (delta', Vector.foldr (op ::) [] sv)
+          val sorted' = VS.sort cmpCellPair (Vector.fromList all)
+        in
+          SphereIndex {
+            entries = entries',
+            sortedCells = SOME sorted',
+            deltaCells = [],
+            nextId = nextId + 1
+          }
+        end
+      else
+        SphereIndex {
+          entries = entries',
+          sortedCells = sortedCells,
+          deltaCells = delta',
+          nextId = nextId + 1
+        }
+    end
+
+  fun sphereSize (SphereIndex {entries, ...}) = IntMap.size entries
+
+  fun collectCandidates (sortedCellsOpt : (Word64.word * int) vector option,
+                         deltaCells : (Word64.word * int) list,
+                         qCells : S2.t vector) : IdSet.set =
+    let
+      val sortedCells = getSortedVec sortedCellsOpt
+      val sLen = Vector.length sortedCells
+      fun addCellRange (qc : S2.t, acc : IdSet.set) : IdSet.set =
+        let
+          val qLvl = S2.level qc
+          (* 1. Ancestor cells at levels 0..qLvl *)
+          fun checkAnc (l, a) =
+            if l > qLvl then a
+            else
+              let
+                val ancId = S2.id (S2.parentAt (l, qc))
+                val lo = BS.lowerBound cmpCellKey (sortedCells, ancId)
+                fun scanAnc (i, s) =
+                  if i >= sLen then s
+                  else
+                    let val (cid, eid) = Vector.sub (sortedCells, i)
+                    in
+                      if cid = ancId then scanAnc (i + 1, IdSet.add (s, eid))
+                      else s
+                    end
+              in
+                checkAnc (l + 1, scanAnc (lo, a))
+              end
+          val acc1 = checkAnc (0, acc)
+          (* 2. Descendant cells strictly inside qc: [rangeMin, rangeMax] *)
+          val rangeMin = S2.id (S2.childBegin qc)
+          val rangeMax =
+            let
+              val e = S2.id (S2.childEnd qc)
+            in
+              if e > 0w0 then e - 0w1 else e
+            end
+          val startIdx = BS.lowerBound cmpCellKey (sortedCells, rangeMin)
+          fun scanDesc (i, s) =
+            if i >= sLen then s
+            else
+              let val (cid, eid) = Vector.sub (sortedCells, i)
+              in
+                if cid > rangeMax then s
+                else scanDesc (i + 1, IdSet.add (s, eid))
+              end
+        in
+          scanDesc (startIdx, acc1)
+        end
+      val cand0 = Vector.foldl addCellRange IdSet.empty qCells
+      val cand1 = List.foldl (fn ((cid, eid), s) =>
+        if S2.isValidId cid andalso Vector.exists (fn qc => S2.intersects (S2.fromId cid, qc)) qCells then
+          IdSet.add (s, eid)
+        else s) cand0 deltaCells
+    in
+      cand1
+    end
+
+  fun querySphereCap (SphereIndex {entries, sortedCells, deltaCells, ...}, cap : GS.s2_cap) =
+    if GS.capIsEmpty cap then []
+    else
+      let
+        val qCells = S2.coverCap sphereCoverOpts cap
+        val cands = collectCandidates (sortedCells, deltaCells, qCells)
+        fun refine (eid, acc) =
+          case IntMap.find (entries, eid) of
+            NONE => acc
+          | SOME ent =>
+              if GS.capIsFull cap then (#value ent, #poly ent) :: acc
+              else
+                let
+                  val rad = GS.capRadiusRad cap
+                  val ax = GS.capAxis cap
+                  val poly = #poly ent
+                  val hit =
+                    GS.containsPoint (poly, ax)
+                    orelse
+                    let
+                      val ls = GS.loops poly
+                      fun loopHits i =
+                        if i >= Vector.length ls then false
+                        else
+                          let
+                            val vs = GS.loopVertices (Vector.sub (ls, i))
+                            val vn = Vector.length vs
+                            fun edgeHits j =
+                              if j >= vn then false
+                              else
+                                let
+                                  val a = Vector.sub (vs, j)
+                                  val b = Vector.sub (vs, (j + 1) mod vn)
+                                in
+                                  GS.pointToEdgeDistanceRad (ax, (a, b)) <= rad + 1.0e~12
+                                  orelse edgeHits (j + 1)
+                                end
+                          in
+                            edgeHits 0 orelse loopHits (i + 1)
+                          end
+                    in
+                      loopHits 0
+                    end
+                in
+                  if hit then (#value ent, poly) :: acc else acc
+                end
+      in
+        List.rev (IdSet.foldl refine [] cands)
+      end
+
+  fun querySphereRect (SphereIndex {entries, sortedCells, deltaCells, ...}, rect : GS.s2_lat_lng_rect) =
+    if GS.rectIsEmpty rect then []
+    else
+      let
+        val qCells = S2.coverRect sphereCoverOpts rect
+        val cands = collectCandidates (sortedCells, deltaCells, qCells)
+        val b = GS.rectBoundsDeg rect
+        (* Build geodesic rectangle polygon only when rect does not span full 360 deg; for full-lon bands test rectIntersects/vertices *)
+        val isFullLon = GS.rectIsFull rect orelse (#hiLon b - #loLon b >= 360.0 - 1.0e~9)
+        fun refine (eid, acc) =
+          case IntMap.find (entries, eid) of
+            NONE => acc
+          | SOME ent =>
+              let
+                val poly = #poly ent
+              in
+                if GS.polygonIsEmpty poly then acc
+                else if GS.polygonIsFull poly orelse isFullLon then
+                  if GS.polygonIsFull poly then (#value ent, poly) :: acc
+                  else
+                    let
+                      val ls = GS.loops poly
+                      val polyRect = Vector.foldl (fn (lp, r) => GS.rectUnion (r, GS.loopGetRectBound lp)) GS.emptyRect ls
+                    in
+                      if GS.rectIntersects (rect, polyRect) then (#value ent, poly) :: acc else acc
+                    end
+                else
+                  let
+                    val ls = GS.loops poly
+                    val polyRect = Vector.foldl (fn (lp, r) => GS.rectUnion (r, GS.loopGetRectBound lp)) GS.emptyRect ls
+                    val rectHit =
+                      if not (GS.rectIntersects (rect, polyRect)) then false
+                      else
+                        let
+                          val c0 = GS.fromLonLatDeg (#loLon b, #loLat b)
+                          val c1 = GS.fromLonLatDeg (#hiLon b, #loLat b)
+                          val c2 = GS.fromLonLatDeg (#hiLon b, #hiLat b)
+                          val c3 = GS.fromLonLatDeg (#loLon b, #hiLat b)
+                          val cornersInPoly =
+                            GS.containsPoint (poly, c0) orelse GS.containsPoint (poly, c1)
+                            orelse GS.containsPoint (poly, c2) orelse GS.containsPoint (poly, c3)
+                          val vertsInRect =
+                            Vector.exists (fn lp =>
+                              Vector.exists (fn v => GS.rectContains (rect, v)) (GS.loopVertices lp)) ls
+                        in
+                          cornersInPoly orelse vertsInRect orelse
+                          let
+                            val rectPoly = GS.fromLoops (Vector.fromList [
+                              GS.loopFromPoints (Vector.fromList [c0, c1, c2, c3])])
+                          in
+                            GS.intersects (poly, rectPoly)
+                          end
+                        end
+                  in
+                    if rectHit then (#value ent, poly) :: acc else acc
+                  end
+              end
+      in
+        List.rev (IdSet.foldl refine [] cands)
+      end
+
+  fun querySpherePolygon (SphereIndex {entries, sortedCells, deltaCells, ...}, qPoly : GS.s2_polygon) =
+    if GS.polygonIsEmpty qPoly then []
+    else
+      let
+        val qCells = S2.coverPolygon sphereCoverOpts qPoly
+        val cands = collectCandidates (sortedCells, deltaCells, qCells)
+        fun refine (eid, acc) =
+          case IntMap.find (entries, eid) of
+            NONE => acc
+          | SOME ent =>
+              if GS.intersects (qPoly, #poly ent) then (#value ent, #poly ent) :: acc
+              else acc
+      in
+        List.rev (IdSet.foldl refine [] cands)
+      end
+
+  fun pointToPolyDistanceRad (pt : GS.s2_point, poly : GS.s2_polygon) : real =
+    if GS.polygonIsEmpty poly then Real.posInf
+    else if GS.containsPoint (poly, pt) then 0.0
+    else
+      let
+        val ls = GS.loops poly
+        fun scanLoop (i, best) =
+          if i >= Vector.length ls then best
+          else
+            let
+              val vs = GS.loopVertices (Vector.sub (ls, i))
+              val vn = Vector.length vs
+              fun scanEdge (j, b) =
+                if j >= vn then b
+                else
+                  let
+                    val u = Vector.sub (vs, j)
+                    val v = Vector.sub (vs, (j + 1) mod vn)
+                    val d = GS.pointToEdgeDistanceRad (pt, (u, v))
+                  in
+                    scanEdge (j + 1, Real.min (b, d))
+                  end
+            in
+              scanLoop (i + 1, scanEdge (0, best))
+            end
+      in
+        scanLoop (0, 4.0)
+      end
+
+  fun nearestKSphere (idx as SphereIndex {entries, ...}, pt : GS.s2_point, k : int) =
+    if k <= 0 orelse IntMap.size entries = 0 then []
+    else
+      let
+        (* Expanding spherical cap search, falling back to full scan if fewer than k found *)
+        fun tryRadii [] =
+              let
+                val all = IntMap.foldli (fn (_, ent, acc) =>
+                  let val d = pointToPolyDistanceRad (pt, #poly ent)
+                  in if Real.isFinite d then (#value ent, #poly ent, d) :: acc else acc end) [] entries
+                val sorted = LS.sort (fn ((_, _, d1), (_, _, d2)) => Real.compare (d1, d2)) all
+              in
+                takeK (k, sorted)
+              end
+          | tryRadii (r :: rs) =
+              let
+                val cap = GS.capFromAxisAngle (pt, r)
+                val hits = querySphereCap (idx, cap)
+              in
+                if List.length hits >= k then
+                  let
+                    val scored = List.map (fn (v, p) => (v, p, pointToPolyDistanceRad (pt, p))) hits
+                    val sorted = LS.sort (fn ((_, _, d1), (_, _, d2)) => Real.compare (d1, d2)) scored
+                  in
+                    takeK (k, sorted)
+                  end
+                else
+                  tryRadii rs
+              end
+      in
+        tryRadii [0.01, 0.1, 0.5, 1.5]
+      end
+end

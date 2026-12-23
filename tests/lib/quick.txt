@@ -7,9 +7,11 @@
 # Measured in make quick of 2026-12-12 at -j 12 (the testing-time roadmap's M7, brief 2's Part A): with every test of
 # the tier as it was (load 13 to 30), then with this list (load 5 to 14), where a library's test ran alone and so paid
 # for compiling the library. Out for 5 s or more in either: bdd, exif, icc, image, jupyter, language/haskell, opentype,
-# pdf, realinf, sqlite, uri, zmtp (5.0 to 6.7 s the second time); and for no test under 5 s the first time: asn1,
+# pdf, math/realinf, sqlite, uri, zmtp (5.0 to 6.7 s the second time); and for no test under 5 s the first time: asn1,
 # compiler, dap, dot/viz, draw, fd, finance, graphio/viz, ini, jpeg, markdown, plot, png, sgml, terminal, test/runner, tiff, toy, xinclude,
-# xlink, xml, xpath, xproc, xquery, xsd, xslt, yaml.
+# xlink, xml, xpath, xproc, xquery, xsd, xslt, yaml; and later libraries with >= 5 s CPU (no test under 5 s):
+# chem (7.1 s CPU, chem/core_smiles_smarts), chem/draw (32.4 s CPU, chem/draw/depict_draw3d),
+# nlp/speech (14.7 s CPU, nlp/speech/features_vad), nlp/viz (30.1 s CPU, nlp/viz/viz), nlp/rel (15.8 s CPU, nlp/rel/rel).
 #
 # TEST  (CPU s: first, second)
 binary/bench  (3.8, 4.0)
@@ -38,7 +40,8 @@ jsonrpc/jsonrpc  (4.6, 4.4)
 language/c/frontend  (3.0, 3.8)
 logic/signature_term_test  (4.7, 5.0)
 lsp/uri  (3.3, 4.7)
-math/optimize  (3.3, 4.4)
+math/float/optimize  (3.3, 4.4)
+nlp/foundation  (4.8)
 pretty/pretty  (4.5, 4.1)
 random-kat  (2.9, 2.7)
 rational/rational  (3.2, 4.9)
@@ -47,6 +50,7 @@ simplex/props  (4.4, 4.8)
 svg/num  (3.8, 4.2)
 property-laws  (4.2, 4.5)
 unit-core  (4.6, 3.7)
+tensor/dtype_test  (2.5)
 toml/datetime  (3.5, 4.7)
 unicode/ascii  (4.1, 3.3)
 viz/scale  (1.3)

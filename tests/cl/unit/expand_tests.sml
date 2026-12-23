@@ -1,4 +1,4 @@
-(* libraries: test/unit collections unicode rational math binary random io sexpr *)
+(* libraries: test/unit collections unicode rational math/float binary random io sexpr *)
 (* Unit tests for Milestone M5: ClLambdaList, ClExpand, and ClExpandLint
    (docs/plans/language/lisp.md). *)
 structure ClExpandTest =
@@ -699,6 +699,71 @@ struct
     end
     handle Ex.ExpandError (sp, msg) => raise Fail (Ex.formatError (sp, msg))
 
+  (* ---- 8. M6 compile-time FORMAT & FORMATTER specialization ---- *)
+
+  fun testM6FormatSpecialization () =
+    let
+      val (_, _, env0) = mkFresh ()
+      fun expandOnlyAndLint (env, src) =
+        let
+          val res = Ex.expandCompileFileSource (env, "<test>", src)
+          val () = EL.checkExpandResult (EL.defaultOptions, res)
+        in
+          res
+        end
+
+      (* Simple NIL destination format specializes away FunRef FORMAT *)
+      val fmtNilRes = expandOnlyAndLint (env0,
+        "(format nil \"[~4,'0D] ~A: ~{~A~^, ~} (~:[even~;odd~])~%\" 7 \"hi\" '(1 2) t)")
+      val fmtNilTxt = ClCoreText.toString (#program fmtNilRes)
+      val () = check ("format nil specializes to $fmt-write-int",
+        String.isSubstring "$fmt-write-int" fmtNilTxt)
+      val () = check ("format nil specializes iteration to Tagbody",
+        String.isSubstring "(tagbody " fmtNilTxt)
+
+      (* Evaluate a pure-primitive specialized FORMAT form in ClInterp without format.lisp *)
+      val _ = evalExpectStrs ("specialized format nil evaluates cleanly", env0,
+        "(format nil \"~{~C~^,~} (~:[even~;odd~])\" '(#\\a #\\b) t)",
+        ["\"a,b (odd)\""])
+
+      (* T and dynamic stream destinations pass ClCoreLint cleanly *)
+      val fmtTRes = expandOnlyAndLint (env0, "(format t \"~S ~X ~O ~B ~C ~& ~~\")")
+      val fmtTTxt = ClCoreText.toString (#program fmtTRes)
+      val () = check ("format t insufficient args falls back to FunRef FORMAT",
+        String.isSubstring "FORMAT" fmtTTxt)
+
+      val fmtTGood = expandOnlyAndLint (env0, "(format t \"~S ~X ~O ~B ~C ~& ~~\" 'a 255 8 5 #\\Z)")
+      val fmtTGoodTxt = ClCoreText.toString (#program fmtTGood)
+      val () = check ("format t specialized uses $fmt-write-int",
+        String.isSubstring "$fmt-write-int" fmtTGoodTxt)
+
+      val fmtDyn = expandOnlyAndLint (env0,
+        "(let ((s (make-string-output-stream))) (format s \"~D-~A\" 42 'ok) (get-output-stream-string s))")
+      val fmtDynTxt = ClCoreText.toString (#program fmtDyn)
+      val () = check ("dynamic dest format specializes with streamp fast path",
+        String.isSubstring "$fmt-write-int" fmtDynTxt andalso String.isSubstring "streamp" fmtDynTxt)
+
+      (* FORMATTER specialization produces Lam *)
+      val fmtrRes = expandOnlyAndLint (env0, "(formatter \"~A=~D\")")
+      val fmtrTxt = ClCoreText.toString (#program fmtrRes)
+      val () = check ("formatter specializes to Lam using $fmt-write-int",
+        String.isSubstring "(lam " fmtrTxt andalso String.isSubstring "$fmt-write-int" fmtrTxt)
+
+      (* Unsupported directive and notinline suppress specialization *)
+      val fmtFloatRes = expandOnlyAndLint (env0, "(format nil \"~F\" 1.5)")
+      val fmtFloatTxt = ClCoreText.toString (#program fmtFloatRes)
+      val () = check ("unsupported ~F falls back without $fmt-write-int",
+        not (String.isSubstring "$fmt-write-int" fmtFloatTxt))
+
+      val fmtNotinline = expandOnlyAndLint (env0, "(locally (declare (notinline format)) (format nil \"~D\" 42))")
+      val fmtNotinlineTxt = ClCoreText.toString (#program fmtNotinline)
+      val () = check ("notinline suppresses format specialization",
+        not (String.isSubstring "$fmt-write-int" fmtNotinlineTxt))
+    in
+      ()
+    end
+    handle Ex.ExpandError (sp, msg) => raise Fail (Ex.formatError (sp, msg))
+
   val tests =
     Test.describe "cl/unit/expand" [
       Test.it "all-10-lambda-list-kinds" testAll10LambdaListKinds,
@@ -707,7 +772,8 @@ struct
       Test.it "eval-when-matrix-3.2.3.1" testEvalWhenMatrix,
       Test.it "declarations-packages-safety" testDeclarationsPackagesAndChecks,
       Test.it "expand-lint-fault-injection" testExpandLintMutants,
-      Test.it "m16-m21-and-macrolet-gensym" testM16M21AndMacroletGensym
+      Test.it "m16-m21-and-macrolet-gensym" testM16M21AndMacroletGensym,
+      Test.it "m6-format-specialization" testM6FormatSpecialization
     ]
 end
 

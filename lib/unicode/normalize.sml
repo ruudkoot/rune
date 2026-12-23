@@ -42,6 +42,7 @@ struct
 
   (* 0 Yes, 1 No, 2 Maybe *)
   fun quickCheckOf c = if c < D.firstQuickCheck then 0 else lookup (D.quickCheck ()) c
+  fun quickCheckNFKCOf c = if c < D.firstQuickCheckNFKC then 0 else lookup (D.quickCheckNFKC ()) c
 
   (* Hangul (the Unicode Standard, section 3.12) *)
   val sBase = 0xAC00 and lBase = 0x1100 and vBase = 0x1161 and tBase = 0x11A7
@@ -53,6 +54,23 @@ struct
   fun mapping c =
     let
       val v = D.decomposition ()
+      fun go (lo, hi) =
+        if lo >= hi then ~1
+        else
+          let
+            val m = (lo + hi) div 2
+            val k = Vector.sub (v, 3 * m)
+          in
+            if c < k then go (lo, m) else if c > k then go (m + 1, hi) else m
+          end
+    in
+      go (0, Vector.length v div 3)
+    end
+
+  (* the compatibility mapping of c: the index of its triple, or ~1 *)
+  fun compatMapping c =
+    let
+      val v = D.compatDecomposition ()
       fun go (lo, hi) =
         if lo >= hi then ~1
         else
@@ -89,6 +107,46 @@ struct
             if b = 0 then decompose (a, acc) else decompose (b, decompose (a, acc))
           end
 
+  (* the full compatibility decomposition of c, consed onto acc in reverse *)
+  fun decomposeCompat (c, acc) =
+    if c < D.firstDecomposed andalso c < D.firstCompatDecomposed then c :: acc
+    else if c >= sBase andalso c < sBase + sCount then
+      let
+        val i = c - sBase
+        val lv = (lBase + i div nCount) :: acc
+        val lv = (vBase + i mod nCount div tCount) :: lv
+      in
+        if i mod tCount = 0 then lv else (tBase + i mod tCount) :: lv
+      end
+    else
+      case compatMapping c of
+        ~1 =>
+          if c < D.firstDecomposed then c :: acc
+          else
+            (case mapping c of
+               ~1 => c :: acc
+             | m =>
+                 let
+                   val v = D.decomposition ()
+                   val a = Vector.sub (v, 3 * m + 1)
+                   val b = Vector.sub (v, 3 * m + 2)
+                 in
+                   if b = 0 then decomposeCompat (a, acc)
+                   else decomposeCompat (b, decomposeCompat (a, acc))
+                 end)
+      | m =>
+          let
+            val idx = D.compatDecomposition ()
+            val pool = D.compatPool ()
+            val off = Vector.sub (idx, 3 * m + 1)
+            val len = Vector.sub (idx, 3 * m + 2)
+            fun loop (k, a) =
+              if k >= len then a
+              else loop (k + 1, decomposeCompat (Vector.sub (pool, off + k), a))
+          in
+            loop (0, acc)
+          end
+
   fun checked c = if Utf8.isScalar c then c else raise Chr
 
   (* the canonical ordering: each run of non-starters sorted by class,
@@ -110,6 +168,7 @@ struct
     end
 
   fun nfdList cs = reorder (rev (List.foldl (fn (c, acc) => decompose (checked c, acc)) [] cs))
+  fun nfkdList cs = reorder (rev (List.foldl (fn (c, acc) => decomposeCompat (checked c, acc)) [] cs))
 
   (* the primary composite of a and b, or ~1 *)
   fun composite (a, b) =
@@ -165,9 +224,10 @@ struct
     end
 
   fun nfcList cs = compose (nfdList cs)
+  fun nfkcList cs = compose (nfkdList cs)
 
   (* the quick check of UAX #15, section 9, over code points from fold *)
-  fun quick fold =
+  fun quick qcFn fold =
     let
       exception Stop
       fun step (c, (last, result)) =
@@ -175,7 +235,7 @@ struct
           val k = combiningClass c
         in
           if last > k andalso k <> 0 then raise Stop
-          else case quickCheckOf c of
+          else case qcFn c of
                  0 => (k, result)
                | 1 => raise Stop
                | _ => (k, Maybe)
@@ -184,7 +244,11 @@ struct
       (case fold step (0, Yes) of (_, result) => result) handle Stop => No
     end
 
-  fun quickCheckList cs = quick (fn f => fn init => List.foldl (fn (c, a) => f (checked c, a)) init cs)
+  fun quickCheckList cs =
+    quick quickCheckOf (fn f => fn init => List.foldl (fn (c, a) => f (checked c, a)) init cs)
+
+  fun quickCheckNFKCList cs =
+    quick quickCheckNFKCOf (fn f => fn init => List.foldl (fn (c, a) => f (checked c, a)) init cs)
 
   fun isNFCList cs =
     case quickCheckList cs of
@@ -192,9 +256,15 @@ struct
     | No => false
     | Maybe => nfcList cs = cs
 
+  fun isNFKCList cs =
+    case quickCheckNFKCList cs of
+      Yes => true
+    | No => false
+    | Maybe => nfkcList cs = cs
+
   (* over a string: the quick check, ASCII without a table, ill-formed
      UTF-8 a No *)
-  fun quickCheck s =
+  fun quickCheckStr qcFn s =
     let
       val n = String.size s
       fun go (i, last, result) =
@@ -210,7 +280,7 @@ struct
                   let val k = combiningClass c
                   in
                     if last > k andalso k <> 0 then No
-                    else case quickCheckOf c of
+                    else case qcFn c of
                            0 => go (i + m, k, result)
                          | 1 => No
                          | _ => go (i + m, k, Maybe)
@@ -220,11 +290,14 @@ struct
       go (0, 0, Yes)
     end
 
+  fun quickCheck s = quickCheckStr quickCheckOf s
+  fun quickCheckNFKC s = quickCheckStr quickCheckNFKCOf s
+
   (* the segments of s: a well-formed code point of class 0 whose quick
      check is Yes begins one; the segments that hold anything else
      (another code point, an ill-formed part) are normalised by f over
      their code points, and the text between them is copied *)
-  fun bySegment f s =
+  fun bySegment qcFn f s =
     let
       val n = String.size s
       fun piece (i, j) = String.substring (s, i, j - i)
@@ -246,7 +319,7 @@ struct
               let val (clean, acc) = close (i, clean, seg, dirty, acc)
               in go (i + #2 (Utf8.next (s, i)), clean, i, true, acc) end
           | SOME (c, m) =>
-              if combiningClass c = 0 andalso quickCheckOf c = 0 then
+              if combiningClass c = 0 andalso qcFn c = 0 then
                 let val (clean, acc) = close (i, clean, seg, dirty, acc)
                 in go (i + m, clean, i, false, acc) end
               else go (i + m, clean, seg, true, acc)
@@ -256,13 +329,21 @@ struct
 
   fun isAscii s = CharVector.all (fn c => Char.ord c < 0x80) s
 
-  fun nfc s = case quickCheck s of Yes => s | _ => bySegment nfcList s
+  fun nfc s = case quickCheck s of Yes => s | _ => bySegment quickCheckOf nfcList s
+  fun nfkc s = case quickCheckNFKC s of Yes => s | _ => bySegment quickCheckNFKCOf nfkcList s
 
   fun isNFC s =
     case quickCheck s of
       Yes => true
     | No => false
-    | Maybe => bySegment nfcList s = s
+    | Maybe => bySegment quickCheckOf nfcList s = s
+
+  fun isNFKC s =
+    case quickCheckNFKC s of
+      Yes => true
+    | No => false
+    | Maybe => bySegment quickCheckNFKCOf nfkcList s = s
 
   fun nfd s = if isAscii s then s else Utf8.implode (nfdList (Utf8.explode s))
+  fun nfkd s = if isAscii s then s else Utf8.implode (nfkdList (Utf8.explode s))
 end

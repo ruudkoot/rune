@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Unit tests for GraphViz3d: 3D FR, Stress Majorization, Multilevel, and
    Spherical layouts, BspExactVector / DepthSortPainter, rasterizeZBuffer,
    Billboard3d labels, Tagged3d picking, and VizFigure.toPanel3d composition. *)

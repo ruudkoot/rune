@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+DIST	signature			required	declared	lib/math/stats/dist_sig.sml
+STATS	signature			required	declared	lib/math/stats/stats_sig.sml
+Dist	structure	DIST		required	claimed	lib/math/stats/dist.sml
+Stats	structure	STATS		required	claimed	lib/math/stats/stats.sml

@@ -1,0 +1,2 @@
+libraries random astro astro/plot color font draw svg svg/draw image png viz plot end
+files healpix_cmb_and_moc_survey.sml end

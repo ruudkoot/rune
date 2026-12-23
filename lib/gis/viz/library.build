@@ -1,0 +1,24 @@
+(* Pure Standard ML '97 publication cartography, D3-geo adaptive S^2 clipping,
+   thematic mapping, and animated geo-visualization over lib/viz and lib/draw
+   (docs/plans/lib/gis.md, M17-M18).
+   Rune-only (AGENTS.md). *)
+requires gis collections random color geom2d font image draw viz end
+exports (signature GEO_WORLD, structure GeoWorld,
+         signature GEO_LABEL, structure GeoLabel,
+         signature GEO_MAP, structure GeoMap,
+         signature GEO_MAP_STAT, structure GeoMapStat,
+         signature GEO_ANIM, structure GeoAnim)
+annotate "demand" in
+  geo_clip.sml
+  geo_world_sig.sml
+  geo_world.sml
+  geo_furniture.sml
+  geo_label_sig.sml
+  geo_label.sml
+  geo_map_sig.sml
+  geo_map.sml
+  geo_map_stat_sig.sml
+  geo_map_stat.sml
+  geo_anim_sig.sml
+  geo_anim.sml
+end

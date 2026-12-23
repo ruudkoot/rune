@@ -25,6 +25,12 @@ struct
   fun xpathF fl pat =
     Regex.compile {dialect = Regex.XPath3_1, flags = fl, maxSteps = NONE} pat
 
+  fun pcre pat =
+    Regex.compile {dialect = Regex.PcreLite, flags = Regex.defaultFlags, maxSteps = NONE} pat
+
+  fun pcreF fl pat =
+    Regex.compile {dialect = Regex.PcreLite, flags = fl, maxSteps = NONE} pat
+
   fun expectCode (label, expectedCode, f) =
     Expect.raises (label, fn Regex.RegexError e => #code e = expectedCode | _ => false, f)
 
@@ -409,6 +415,217 @@ struct
         Regex.compile {dialect = Regex.IRegexp, flags = mkFlags {s = true, m = false, i = false, x = false, q = false}, maxSteps = NONE} "a")
     end
 
+  fun matchTexts (re, input) =
+    List.map (fn m => String.substring (input, #start (#whole m), #length (#whole m)))
+      (Regex.findAll (re, input))
+
+  (* 11. PcreLite anchors, word boundaries, and escapes *)
+  fun testPcreAnchorsWordBoundariesAndEscapes () =
+    let
+      val flM = mkFlags {s = false, m = true, i = false, x = false, q = false}
+    in
+      check ("PcreLite unanchored", Regex.isMatch (pcre "bc", "abcd"));
+      check ("PcreLite \\A and \\z ignore m",
+        not (Regex.isMatch (pcreF flM "\\Ab", "a\nb"))
+        andalso not (Regex.isMatch (pcreF flM "a\\z", "a\nb"))
+        andalso Regex.isMatch (pcreF flM "\\Aa\\nb\\z", "a\nb"));
+      check ("PcreLite \\Z matches EOF and before trailing LF",
+        Regex.isMatch (pcre "a\\Z", "a")
+        andalso Regex.isMatch (pcre "a\\Z", "a\n")
+        andalso not (Regex.isMatch (pcre "a\\Z", "a\n\n")));
+      check ("PcreLite \\b and \\B with ASCII and _",
+        Regex.isMatch (pcre "\\bhello\\b", "hello-world")
+        andalso not (Regex.isMatch (pcre "\\bhello\\b", "hello_world"))
+        andalso Regex.isMatch (pcre "\\bhello_world\\b", "hello_world!")
+        andalso Regex.isMatch (pcre "\\Bll\\B", "hello")
+        andalso not (Regex.isMatch (pcre "\\b", ""))
+        andalso Regex.isMatch (pcre "\\B", ""));
+      check ("PcreLite \\b with Unicode letters and digits",
+        Regex.isMatch (pcre "\\b\\p{L}+\\b", " \206\177\206\178 ")
+        andalso Regex.isMatch (pcre "\\b123\\b", "x+123-y"));
+      check ("PcreLite \\w includes _ and excludes +",
+        Regex.isMatch (pcre "^\\w+$", "a_1\206\177\217\167")
+        andalso not (Regex.isMatch (pcre "\\w", "+")));
+      check ("PcreLite \\s uses Unicode White_Space (NBSP, VT, FF, U+3000)",
+        Regex.isMatch (pcre "^\\s+$", " \t\r\n\011\012\194\160\227\128\128")
+        andalso not (Regex.isMatch (pcre "\\S", "\194\160")));
+      check ("PcreLite \\v \\f \\xNN \\uNNNN \\u{H...}",
+        Regex.isMatch (pcre "^\\v\\f\\x41\\u03B1\\u{1F600}$", "\011\012A\206\177\240\159\152\128"));
+      check ("PcreLite \\x{H...} in class",
+        Regex.isMatch (pcre "^[\\x{41}-\\x{43}\\u03B1]+$", "AB\206\177C"));
+      expectCode ("PcreLite rejects XML \\i", "PCRE-REGEX", fn () => pcre "\\i");
+      expectCode ("PcreLite rejects XML \\c", "PCRE-REGEX", fn () => pcre "\\c");
+      expectCode ("PcreLite rejects surrogate \\uD800", "PCRE-REGEX", fn () => pcre "\\uD800");
+      expectCode ("PcreLite rejects out-of-range \\u{110000}", "PCRE-REGEX", fn () => pcre "\\u{110000}")
+    end
+
+  (* 12. PcreLite character-class and punctuation escape rules *)
+  fun testPcreCharClassesAndEscapes () =
+    (check ("PcreLite unescaped [ in class",
+       Regex.isMatch (pcre "^[a[b]+$", "a[b"));
+     check ("PcreLite -- and literal - in class",
+       Regex.isMatch (pcre "^[a-z--]+$", "az-")
+       andalso Regex.isMatch (pcre "^[--0]+$", "-./0")
+       andalso Regex.isMatch (pcre "^[\\d-a]+$", "1-a"));
+     check ("PcreLite -[... not treated as class subtraction",
+       Regex.isMatch (pcre "^[a-z-[0]+$", "a-0[z")
+       andalso not (Regex.isMatch (pcre "^[a-z-[0]+$", "1")));
+     check ("PcreLite leading ] in class",
+       Regex.isMatch (pcre "^[]a]+$", "]a]")
+       andalso Regex.isMatch (pcre "^[^]a]+$", "bc")
+       andalso not (Regex.isMatch (pcre "^[^]a]$", "]")));
+     check ("PcreLite punctuation escapes",
+       Regex.isMatch (pcre "^\\/\\'\\\"\\-\\+\\.\\\\\\ \\#$", "/'\"-+.\\ #")
+       andalso Regex.isMatch (pcre "^[\\/\\'\\\"\\-\\+]+$", "/'\"-+")))
+
+  (* 13. PcreLite lexically scoped inline flags *)
+  fun testPcreInlineFlagsAndScoping () =
+    let
+      val flI = mkFlags {s = false, m = false, i = true, x = false, q = false}
+      val flM = mkFlags {s = false, m = true, i = false, x = false, q = false}
+      val flS = mkFlags {s = true, m = false, i = false, x = false, q = false}
+    in
+      check ("(?i:...) scopes case insensitivity",
+        Regex.isMatch (pcre "^(?i:ab)c$", "ABc")
+        andalso not (Regex.isMatch (pcre "^(?i:ab)c$", "ABC")));
+      check ("(?-i:...) restores case sensitivity",
+        Regex.isMatch (pcreF flI "^a(?-i:b)c$", "AbC")
+        andalso not (Regex.isMatch (pcreF flI "^a(?-i:b)c$", "ABC")));
+      check ("(?i:...) folds \\p{Lu}/\\p{Ll}/\\p{Lt} in PcreLite",
+        Regex.isMatch (pcre "^(?i:\\p{Lu})+$", "Aa\197\133\206\163\207\131")
+        andalso Regex.isMatch (pcre "^(?i:[\\p{Lu}])+$", "aA")
+        andalso not (Regex.isMatch (pcre "^(?i:\\P{Lu})$", "a"))
+        andalso not (Regex.isMatch (pcreF flI "^(?-i:\\p{Lu})$", "a")));
+      check ("(?i:...) scopes backreference",
+        Regex.isMatch (pcre "^(a)(?i:\\1)$", "aA")
+        andalso not (Regex.isMatch (pcreF flI "^(a)(?-i:\\1)$", "aA")));
+      check ("(?m:...) and (?-m:...) scope multiline anchors",
+        Regex.isMatch (pcre "(?m:^b)", "a\nb")
+        andalso not (Regex.isMatch (pcreF flM "(?-m:^b)", "a\nb")));
+      check ("(?s:...) and (?-s:...) scope dotAll",
+        Regex.isMatch (pcre "^(?s:.)$", "\n")
+        andalso not (Regex.isMatch (pcreF flS "^(?-s:.)$", "\n")));
+      check ("(?x:...) and (?-x:...) scope whitespace and # comments",
+        Regex.isMatch (pcre "^(?x: a # comment\n b (?-x:c d) e )$", "abc de")
+        andalso not (Regex.isMatch (pcre "^(?x: a (?-x: b c ) d )$", "abcd")));
+      check ("standalone (?i) and (?#comment)",
+        Regex.isMatch (pcre "^(?i)ab(?#skip)cd$", "ABCD"));
+      expectCode ("invalid inline flag (?q:a)", "PCRE-REGEX", fn () => pcre "(?q:a)");
+      expectCode ("empty negated inline flag (?-:a)", "PCRE-REGEX", fn () => pcre "(?-:a)")
+    end
+
+  (* 14. PcreLite possessive quantifiers, atomic groups, and lookarounds *)
+  fun testPcrePossessiveAtomicAndLookaround () =
+    (check ("possessive quantifiers *+, ++, ?+, {m,n}+",
+       not (Regex.isMatch (pcre "a++a", "aaa"))
+       andalso not (Regex.isMatch (pcre "a*+a", "aaa"))
+       andalso not (Regex.isMatch (pcre "a?+a", "a"))
+       andalso not (Regex.isMatch (pcre "a{2,3}+a", "aaa"))
+       andalso Regex.isMatch (pcre "a{2,3}+a", "aaaa"));
+     check ("atomic group (?>...) commits first branch",
+       Regex.isMatch (pcre "^(?>a|ab)b$", "ab")
+       andalso not (Regex.isMatch (pcre "^(?>ab|a)b$", "ab"))
+       andalso not (Regex.isMatch (pcre "^(?>a+)a$", "aaa")));
+     check ("lookahead (?=...) and (?!...)",
+       matchTexts (pcre "\\w+(?=\\d)", "a1 b c2") = ["a", "c"]
+       andalso matchTexts (pcre "\\s+(?!\\S)", "a   b  ") = ["  ", "  "]);
+     check ("fixed-width lookbehind (?<=...) and (?<!...)",
+       matchTexts (pcre "(?<=aa|bb)\\d+", "aa1 bb2 c3") = ["1", "2"]
+       andalso matchTexts (pcre "(?<!a)\\d+", "a1 b2") = ["2"]);
+     check ("positive lookaround preserves capture for backref",
+       Regex.isMatch (pcre "^(?=(a))\\1$", "a"));
+     check ("negative lookahead isolates slots on failure and does not leak captures",
+       case Regex.findFirst (pcre "^(?:(?!(a)b)|(.))(.)$", "ab") of
+         SOME {groups, ...} =>
+           Vector.sub (groups, 0) = NONE
+           andalso Vector.sub (groups, 1) = SOME {start = 0, length = 1}
+           andalso Vector.sub (groups, 2) = SOME {start = 1, length = 1}
+       | NONE => false);
+     check ("atomic group failure restores outer slots",
+       case Regex.findFirst (pcre "^(?:(?>a(b))c|(a)(b))$", "ab") of
+         SOME {groups, ...} =>
+           Vector.sub (groups, 0) = NONE
+           andalso Vector.sub (groups, 1) = SOME {start = 0, length = 1}
+           andalso Vector.sub (groups, 2) = SOME {start = 1, length = 1}
+       | NONE => false);
+     expectCode ("variable-width lookbehind (?<=a+)b rejected", "PCRE-REGEX", fn () => pcre "(?<=a+)b");
+     expectCode ("variable-width alt lookbehind (?<=a|bb) rejected", "PCRE-REGEX", fn () => pcre "(?<=a|bb)c");
+     expectCode ("variable-width neg lookbehind (?<!a?) rejected", "PCRE-REGEX", fn () => pcre "(?<!a?)b");
+     expectCode ("backref in lookbehind (?<=\\1) rejected", "PCRE-REGEX", fn () => pcre "(a)(?<=\\1)b"))
+
+  (* 15. PcreLite named captures, groupNames, and findFrom *)
+  fun testPcreNamedCapturesAndFindFrom () =
+    let
+      val rNamed = pcre "(?<word>\\w+)-(x)-(?P<num>\\d+)"
+      val rLookbehind = pcre "(?<=a)b+"
+      val rUtf8 = pcre "(?<=\\p{L})[a-z]+"
+    in
+      check ("groupNames sorted by 1-based index",
+        Regex.groupNames rNamed = [("word", 1), ("num", 3)]);
+      check ("named capture fills match_result groups",
+        case Regex.findFirst (rNamed, "foo-x-42") of
+          SOME {whole = {start = 0, length = 8}, groups} =>
+            Vector.sub (groups, 0) = SOME {start = 0, length = 3}
+            andalso Vector.sub (groups, 1) = SOME {start = 4, length = 1}
+            andalso Vector.sub (groups, 2) = SOME {start = 6, length = 2}
+        | _ => false);
+      check ("findFrom preserves lookbehind visibility",
+        Regex.findFrom (rLookbehind, "xabb", 2) =
+          SOME {whole = {start = 2, length = 2}, groups = Vector.fromList []});
+      check ("findFrom respects UTF-8 boundaries and lookbehind across multibyte",
+        Regex.findFrom (rUtf8, "\195\169ab", 2) =
+          SOME {whole = {start = 2, length = 2}, groups = Vector.fromList []});
+      check ("findFrom at size input matches \\z",
+        Regex.findFrom (pcre "\\z", "abc", 3) =
+          SOME {whole = {start = 3, length = 0}, groups = Vector.fromList []});
+      check ("findFrom on anchored XSD returns NONE when startByte > 0",
+        Regex.findFrom (xsd "abc", "abc", 1) = NONE);
+      expectCode ("findFrom non-UTF8 boundary raises PCRE-OFFSET", "PCRE-OFFSET", fn () =>
+        Regex.findFrom (rUtf8, "\195\169ab", 1));
+      Expect.raises ("findFrom negative offset raises Subscript",
+        fn Subscript => true | _ => false, fn () => Regex.findFrom (rLookbehind, "abc", ~1));
+      Expect.raises ("findFrom past-end offset raises Subscript",
+        fn Subscript => true | _ => false, fn () => Regex.findFrom (rLookbehind, "abc", 4));
+      expectCode ("empty group name (?<>a)", "PCRE-REGEX", fn () => pcre "(?<>a)");
+      expectCode ("invalid group name (?<1a>a)", "PCRE-REGEX", fn () => pcre "(?<1a>a)")
+    end
+
+  (* 16. OpenAI/Llama-3/Qwen-2 pre-tokenizer regexes and ReDoS step-budget bombs *)
+  fun testPcreTokenizersAndReDoS () =
+    let
+      val r50k = pcre "'s|'t|'re|'ve|'m|'ll|'d| ?\\p{L}+| ?\\p{N}+| ?[^\\s\\p{L}\\p{N}]+|\\s+(?!\\S)|\\s+"
+      val cl100k = pcre "(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+"
+      val o200k = pcre "[^\\r\\n\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]*[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]+(?i:'s|'t|'re|'ve|'m|'ll|'d)?|[^\\r\\n\\p{L}\\p{N}]?[\\p{Lu}\\p{Lt}\\p{Lm}\\p{Lo}\\p{M}]+[\\p{Ll}\\p{Lm}\\p{Lo}\\p{M}]*(?i:'s|'t|'re|'ve|'m|'ll|'d)?|\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n/]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+"
+      val llama3 = pcre "(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}{1,3}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+"
+      val qwen2 = pcre "(?i:'s|'t|'re|'ve|'m|'ll|'d)|[^\\r\\n\\p{L}\\p{N}]?\\p{L}+|\\p{N}| ?[^\\s\\p{L}\\p{N}]+[\\r\\n]*|\\s*[\\r\\n]+|\\s+(?!\\S)|\\s+"
+      val sample1 = "Hello, world! Don't stop 12345   x\n"
+      val sample2 = "HelloWorld I'VE 42a/b   end"
+      val rNfaEvil = pcre "(a+)+b"
+      val a500 = repeatStr ("a", 500) ^ "!"
+      val rBomb = Regex.compile {dialect = Regex.PcreLite, flags = Regex.defaultFlags, maxSteps = SOME 200} "^(a+)(a+)(a+)\\1\\2\\3c$"
+      val a30 = repeatStr ("a", 30) ^ "!"
+    in
+      check ("r50k_base/p50k_base tokenization",
+        matchTexts (r50k, "Hello, world! don't 12345  x") =
+          ["Hello", ",", " world", "!", " don", "'t", " 12345", " ", " x"]
+        andalso matchTexts (r50k, "a  ") = ["a", "  "]);
+      check ("cl100k_base tokenization",
+        matchTexts (cl100k, sample1) =
+          ["Hello", ",", " world", "!", " Don", "'t", " stop", " ", "123", "45", "  ", " x", "\n"]
+        andalso matchTexts (cl100k, "a   \n") = ["a", "   \n"]);
+      check ("o200k_base tokenization",
+        matchTexts (o200k, sample2) =
+          ["Hello", "World", " I'VE", " ", "42", "a", "/b", "  ", " end"]);
+      check ("Llama-3 tokenization",
+        matchTexts (llama3, "I'VE 1234!") = ["I", "'VE", " ", "123", "4", "!"]);
+      check ("Qwen-2 single-digit tokenization",
+        matchTexts (qwen2, "I'VE 123!") = ["I", "'VE", " ", "1", "2", "3", "!"]);
+      check ("PcreLite linear NFA on (a+)+b",
+        not (Regex.isMatch (rNfaEvil, a500)));
+      expectCode ("PcreLite ReDoS bomb raises PCRE-STEPS", "PCRE-STEPS", fn () =>
+        Regex.isMatch (rBomb, a30))
+    end
+
   val tests =
     Test.describe "regex"
       [Test.it "xsd11-anchoring-and-literals" testXsdAnchoringAndLiterals,
@@ -420,7 +637,13 @@ struct
        Test.it "xpath31-backreferences" testBackreferences,
        Test.it "xpath31-replace-tokenize-analyze" testReplaceTokenizeAnalyze,
        Test.it "redos-linear-time-stress" testReDoSStress,
-       Test.it "rfc9485-iregexp" testIRegexp]
+       Test.it "rfc9485-iregexp" testIRegexp,
+       Test.it "pcrelite-anchors-word-boundaries-escapes" testPcreAnchorsWordBoundariesAndEscapes,
+       Test.it "pcrelite-char-classes-escapes" testPcreCharClassesAndEscapes,
+       Test.it "pcrelite-inline-flags-scoping" testPcreInlineFlagsAndScoping,
+       Test.it "pcrelite-possessive-atomic-lookaround" testPcrePossessiveAtomicAndLookaround,
+       Test.it "pcrelite-named-captures-findFrom" testPcreNamedCapturesAndFindFrom,
+       Test.it "pcrelite-tokenizers-and-redos" testPcreTokenizersAndReDoS]
 end
 
 structure RegexSuiteTestsMain = Main (struct val name = "regex/suite" val tests = RegexSuiteTests.tests end)

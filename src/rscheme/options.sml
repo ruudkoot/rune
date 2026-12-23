@@ -37,6 +37,9 @@ struct
     shareDir : string option,
     supportDir : string option,
     evalSupportDir : string option,
+    stdlibDir : string option,
+    noStdlib : bool,
+    emitStdlib : string option,
     store : string option,
     noStore : bool,
     layers : string list,
@@ -117,6 +120,9 @@ struct
     \  --share DIR               directory containing Scheme stdlib\n\
     \  --support DIR             directory containing frozen SML support layer\n\
     \  --eval-support DIR        directory containing on-demand eval support layer\n\
+    \  --stdlib DIR              directory containing precompiled .rbu stdlib layer\n\
+    \  --no-stdlib               do not read a precompiled .rbu stdlib layer\n\
+    \  --emit-stdlib DIR         emit precompiled .rbu/.cli stdlib layer to DIR\n\
     \  --store DIR               read-write unit store directory (default .rscheme;\n\
     \                            honors RSCHEME_STORE)\n\
     \  --no-store                do not read or write an overlay store\n\
@@ -233,6 +239,9 @@ struct
       val shareDir = ref NONE
       val supportDir = ref NONE
       val evalSupportDir = ref NONE
+      val stdlibDir = ref NONE
+      val noStdlib = ref false
+      val emitStdlib = ref NONE
       val storeOpts = StoreCli.newStoreOpts ()
       val identity = ref false
       val version = ref false
@@ -306,6 +315,11 @@ struct
         | go ["--support"] = raise Usage "--support takes a directory"
         | go ("--eval-support" :: d :: rest) = (evalSupportDir := SOME d; go rest)
         | go ["--eval-support"] = raise Usage "--eval-support takes a directory"
+        | go ("--stdlib" :: d :: rest) = (stdlibDir := SOME d; noStdlib := false; go rest)
+        | go ["--stdlib"] = raise Usage "--stdlib takes a directory"
+        | go ("--no-stdlib" :: rest) = (noStdlib := true; stdlibDir := NONE; go rest)
+        | go ("--emit-stdlib" :: d :: rest) = (emitStdlib := SOME d; go rest)
+        | go ["--emit-stdlib"] = raise Usage "--emit-stdlib takes a directory"
         | go ("--identity" :: rest) = (identity := true; go rest)
         | go ("--version" :: rest) = (version := true; go rest)
         | go ("--help" :: rest) = (help := true; go rest)
@@ -367,6 +381,12 @@ struct
               case after ("--eval-support=", arg) of
                 SOME d => (evalSupportDir := SOME d; go rest)
               | NONE =>
+              case after ("--stdlib=", arg) of
+                SOME d => (stdlibDir := SOME d; noStdlib := false; go rest)
+              | NONE =>
+              case after ("--emit-stdlib=", arg) of
+                SOME d => (emitStdlib := SOME d; go rest)
+              | NONE =>
               if String.isPrefix "-I" arg andalso String.size arg > 2 then
                 (libDirs := !libDirs @ [String.extract (arg, 2, NONE)]; go rest)
               else if String.isPrefix "-" arg then
@@ -398,6 +418,9 @@ struct
        shareDir = !shareDir,
        supportDir = !supportDir,
        evalSupportDir = !evalSupportDir,
+       stdlibDir = !stdlibDir,
+       noStdlib = !noStdlib,
+       emitStdlib = !emitStdlib,
        store = #store stSnap,
        noStore = #noStore stSnap,
        layers = #layers stSnap,

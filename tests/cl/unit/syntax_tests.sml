@@ -1,4 +1,4 @@
-(* libraries: test/unit collections unicode binary rational math *)
+(* libraries: test/unit collections unicode binary rational math/float *)
 (* Unit tests for Milestone M4: ClSource, ClReadtable, ClReader, and ClPrint
    (docs/plans/language/lisp.md). *)
 structure ClSyntaxTest =
@@ -659,6 +659,105 @@ struct
       ()
     end
 
+  (* ---- 8. M6 buffered standard-readtable fast path vs custom fallback ---- *)
+
+  fun testM6BufferedReaderFastPath () =
+    let
+      val (reg, cfg) = mkFresh ()
+      val stdRt = !(#readtable cfg)
+      val () = check ("initial readtable isStandard = true", Rt.isStandard stdRt)
+
+      val copyRt = Rt.copyReadtable (SOME stdRt)
+      val () = check ("copyReadtable preserves isStandard = true", Rt.isStandard copyRt)
+      val () = Rt.setReadtableCase (copyRt, Rt.Invert)
+      val () = check ("setReadtableCase(Invert) clears isStandard", not (Rt.isStandard copyRt))
+      val () = ignore (Rt.copyReadtableInto (NONE, copyRt))
+      val () = check ("copyReadtableInto(NONE) restores isStandard", Rt.isStandard copyRt)
+      val () = Rt.setMacroCharacter (copyRt, Char.ord #"[",
+        Rt.UserMacro (fn (_, _) => Rt.MacroValue (R.Spanned (R.SAtom R.AT, Src.noSpan))), false)
+      val () = check ("setMacroCharacter clears isStandard", not (Rt.isStandard copyRt))
+
+      val sample =
+        "(a b c d e f g h)\n" ^
+        "(foo-123 -42 0 17 +9 (nested (x y cl:car)) :kw \"str\" '(q . r))\n" ^
+        "; trailing comment\n" ^
+        "(alpha beta-gamma)\n"
+
+      (* Simulate chunked 5-byte refills in R.SrcBytes with trackSpans = false *)
+      fun makeChunkedSrc (txt : string, chunkSz : int) =
+        let
+          val bytes = Byte.stringToBytes txt
+          val total = Word8Vector.length bytes
+          val cursor = ref 0
+          val buf = ref (Word8Vector.fromList [])
+          val pos = ref 0
+          val unread = ref ([] : int list)
+          fun refill () =
+            let val cur = !cursor in
+              if cur >= total then false
+              else
+                let
+                  val take = Int.min (chunkSz, total - cur)
+                  val vec = Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, cur, SOME take))
+                in
+                  cursor := cur + take;
+                  buf := vec;
+                  pos := 0;
+                  true
+                end
+            end
+          fun readSlow () =
+            case !unread of
+              c :: rest => (unread := rest; SOME c)
+            | [] =>
+                if !pos < Word8Vector.length (!buf) then
+                  let val b = Word8.toInt (Word8Vector.sub (!buf, !pos)) in
+                    pos := !pos + 1;
+                    SOME b
+                  end
+                else if refill () then readSlow ()
+                else NONE
+          fun unreadSlow cp = unread := cp :: (!unread)
+        in
+          R.SrcBytes {
+            buf = buf,
+            pos = pos,
+            unread = unread,
+            latin1 = false,
+            refill = refill,
+            readSlow = readSlow,
+            unreadSlow = unreadSlow
+          }
+        end
+
+      val expected = R.readAll (cfg, "<expected>", sample)
+      val rSt = R.openInputSource (cfg, "<stream>", makeChunkedSrc (sample, 5), false)
+      fun readAllSrc acc =
+        case R.read rSt of
+          NONE => List.rev acc
+        | SOME d => readAllSrc (d :: acc)
+      val gotFast = readAllSrc []
+      val () = check ("chunked SrcBytes datum count matches readAll",
+        List.length gotFast = List.length expected)
+      val () = ListPair.app (fn (g, e) =>
+        expectDatumEq ("SrcBytes matches readAll", cfg, R.toPlain g, R.toPlain e)) (gotFast, expected)
+
+      (* Custom readtable (Invert) via SrcBytes must NOT use Upcase fast path *)
+      val (_, cfgInv) = mkFresh ()
+      val rtInv = Rt.copyReadtable (SOME (!(#readtable cfgInv)))
+      val () = Rt.setReadtableCase (rtInv, Rt.Invert)
+      val () = #readtable cfgInv := rtInv
+      val invSrc = "(Abc def GHI)"
+      val invExp = R.readAll (cfgInv, "<inv>", invSrc)
+      val invSt = R.openInputSource (cfgInv, "<inv-stream>", makeChunkedSrc (invSrc, 3), false)
+      val invGot = case R.read invSt of SOME d => d | NONE => raise Fail "expected datum"
+      val () = expectDatumEq ("SrcBytes respects custom Invert readtable", cfgInv,
+        R.toPlain invGot, R.toPlain (hd invExp))
+      val _ = reg
+    in
+      ()
+    end
+
   val tests =
     Test.describe "cl/unit/syntax"
       [Test.it "source-spans-and-diagnostics" testSourceSpans,
@@ -667,7 +766,8 @@ struct
        Test.it "standard-and-sharp-macros" testStandardAndSharpMacros,
        Test.it "programmable-readtables-and-streams" testProgrammableReadtablesAndStreams,
        Test.it "printer-and-roundtrip" testPrinterAndRoundTrip,
-       Test.it "interactive-is-complete" testIsComplete]
+       Test.it "interactive-is-complete" testIsComplete,
+       Test.it "m6-buffered-reader-fast-path" testM6BufferedReaderFastPath]
 end
 
 structure ClSyntaxMain = Main (struct val name = "cl/unit/syntax" val tests = ClSyntaxTest.tests end)

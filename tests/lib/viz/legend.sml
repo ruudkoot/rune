@@ -118,9 +118,81 @@ struct
         andalso (case #node emptySz of Draw.Empty => true | _ => false))
     end
 
+  fun testBinnedLegend () =
+    let
+      val book = FontBook.default ()
+      val th = VizTheme.publication
+      val brks = Vector.fromList [~10.0, 0.0, 25.5, 100.0]
+      val cols = Vector.fromList [
+        Color.fromRgb8 (68, 1, 84),
+        Color.fromRgb8 (33, 145, 140),
+        Color.fromRgb8 (253, 231, 37)
+      ]
+      val res = VizLegend.buildBinnedLegend {
+        book = book,
+        theme = th,
+        origin = G2.pt (12.0, 12.0),
+        fontSizePt = 8.5,
+        spec = {
+          breaks = brks,
+          colors = cols,
+          title = SOME "Population Density",
+          noDataColor = SOME (Color.fromRgb8 (200, 200, 200)),
+          noDataLabel = SOME "Missing",
+          precision = SOME 1
+        }
+      }
+      val sc : Draw.scene = {
+        widthPt = 200.0,
+        heightPt = 140.0,
+        background = SOME (#background th),
+        root = #node res
+      }
+      val opts : DrawRaster.options = {
+        dpi = 72.0, tolerancePx = 0.05, hintText = FontRaster.HintNone,
+        lcdText = false, clipRectPx = NONE, limits = DrawRaster.defaultLimits
+      }
+      val img = DrawRaster.rasterize opts sc
+
+      val emptyBinned = VizLegend.buildBinnedLegend {
+        book = book, theme = th, origin = G2.origin, fontSizePt = 8.0,
+        spec = {
+          breaks = Vector.fromList [],
+          colors = Vector.fromList [],
+          title = NONE,
+          noDataColor = NONE,
+          noDataLabel = NONE,
+          precision = NONE
+        }
+      }
+      val ndOnly = VizLegend.buildBinnedLegend {
+        book = book, theme = th, origin = G2.origin, fontSizePt = 8.0,
+        spec = {
+          breaks = Vector.fromList [],
+          colors = Vector.fromList [],
+          title = NONE,
+          noDataColor = SOME (Color.fromRgb8 (128, 128, 128)),
+          noDataLabel = NONE,
+          precision = NONE
+        }
+      }
+    in
+      check ("Binned legend returns positive dimensions and bounded Draw.node",
+        #widthPt res > 40.0 andalso #heightPt res > 50.0
+        andalso (case Draw.bounds (#node res) of G2.Box _ => true | G2.EmptyBox => false));
+      check ("Binned legend rasterizes cleanly",
+        countNonBgPixels (img, #background th) > 400);
+      check ("Empty binned legend without NoData returns Draw.Empty",
+        (case #node emptyBinned of Draw.Empty => true | _ => false)
+        andalso Real.== (#widthPt emptyBinned, 0.0));
+      check ("Binned legend with only NoData swatch renders cleanly",
+        #widthPt ndOnly > 20.0 andalso #heightPt ndOnly > 15.0)
+    end
+
   val tests =
     Test.describe "viz/legend"
-      [Test.it "discrete-colorbar-and-size-legend" testDiscreteColorbarAndSizeLegend]
+      [Test.it "discrete-colorbar-and-size-legend" testDiscreteColorbarAndSizeLegend,
+       Test.it "binned-legend" testBinnedLegend]
 end
 
 structure VizLegendTestsMain =

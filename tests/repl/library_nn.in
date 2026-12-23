@@ -1,0 +1,63 @@
+(* lib/nn REPL session: :mark, :load nn, idempotent :load, ParamTree,
+   NnLayer.linear, NnContext, NnQuant, NnRepl pretty-printing, :load nn/onnx,
+   :load nn/llm, export boundary, and :reload! *);
+:mark
+:load nn
+:load nn
+val pt = ParamTree.fromList
+  [("weight", Tensor.fromList TensorDtype.f64 ([2, 3], [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])),
+   ("bias", Tensor.zeros TensorDtype.f64 [2])];
+ParamTree.numParams pt;
+val lin : (real, unit) NnLayer.module =
+  NnLayer.linear {inFeatures = 3, outFeatures = 2, bias = true};
+val (params, (), rng) = #init lin TensorDtype.f64 (Random.fromSeed 0w42);
+params;
+val ctx = NnContext.make
+  {mode = NnContext.Train, rng = rng, amp = SOME NnContext.AmpF16,
+   scaler = SOME NnContext.defaultScaler};
+val ctxEval = NnContext.withMode NnContext.Eval ctx;
+val x = Tensor.fromList TensorDtype.f64 ([1, 3], [1.0, ~1.0, 0.5]);
+val (loss, grads) = ParamTree.valueAndGradTree
+  (fn vt =>
+     let val (y, (), _) = #apply lin (vt, (), ctxEval, Autograd.const x)
+     in Autograd.sum {axes = NONE, keepdims = false} y end)
+  params;
+val qp = NnQuant.calibrateMinMax
+  {qdtype = NnQuant.QInt8, symmetric = true, scheme = NnQuant.PerTensor}
+  (ParamTree.lookup (pt, "weight"));
+val qt = NnQuant.quantize qp (ParamTree.lookup (pt, "weight"));
+NnQuant.dequantize TensorDtype.f64 qt;
+val qlin = NnQuant.quantizeLinearLayer
+  {qdtype = NnQuant.QInt8, symmetric = true, perChannel = false} pt;
+NnQuant.linearQuantizedForward qlin x;
+val err : NnError.info =
+  {code = NnError.ShapeMismatch, opName = "linear", message = "bad shape"};
+NnRepl.prettyQParams 1 () qp;
+NnRepl.prettyError 1 () err;
+NnRepl.installPrinters ();
+:load nn/onnx
+:load nn/onnx
+Onnx.dataTypeToString Onnx.DT_FLOAT;
+val m : Onnx.model =
+  {irVersion = #irVersion Onnx.emptyModel,
+   opsetImport = #opsetImport Onnx.emptyModel,
+   producerName = "rune-repl-test",
+   producerVersion = "1.0",
+   domain = "",
+   modelVersion = IntInf.fromInt 1,
+   docString = "",
+   graph = SOME Onnx.emptyGraph,
+   metadataProps = []};
+Onnx.validate NnLimits.defaultLimits m;
+NnProtoWire.decode;
+:load nn/llm
+:load nn/llm
+LlmConfig.archName LlmConfig.Llama;
+LlmConfig.parseArch "qwen2";
+Gguf.kvTypeName Gguf.KvTypeString;
+:reload!
+ParamTree.empty;
+Onnx.emptyModel;
+LlmConfig.Llama;
+:load nn
+NnContext.eval (Random.fromSeed 0w7);

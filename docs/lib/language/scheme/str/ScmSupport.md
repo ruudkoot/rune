@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SCM_SUPPORT`](../sig/SCM_SUPPORT.md) |
 | Status | required |
-| Members | 62 |
+| Members | 67 |
 | Tests | not listed |
 | Source | [lib/language/scheme/runtime/scm\_support.sml](../../../../../lib/language/scheme/runtime/scm_support.sml) |
 
@@ -57,6 +57,10 @@ What each means is on [`SCM_SUPPORT`](../sig/SCM_SUPPORT.md); the types are this
 | val | [`rt_make_imm_str`](../sig/SCM_SUPPORT.md#val-rt_make_imm_str) | `string -> ScmVal.scm_val` |
 | val | [`rt_make_rat`](../sig/SCM_SUPPORT.md#val-rt_make_rat) | `env_hook` |
 | val | [`rt_make_str`](../sig/SCM_SUPPORT.md#val-rt_make_str) | `string -> ScmVal.scm_val` |
+| val | [`rt_mv_buf`](../sig/SCM_SUPPORT.md#val-rt_mv_buf) | `unit -> ScmVal.scm_val array` |
+| val | [`rt_mv_count_ref`](../sig/SCM_SUPPORT.md#val-rt_mv_count_ref) | `unit -> int ref` |
+| val | [`rt_mv_restore`](../sig/SCM_SUPPORT.md#val-rt_mv_restore) | `ScmVal.scm_val -> ScmVal.scm_val` |
+| val | [`rt_mv_save`](../sig/SCM_SUPPORT.md#val-rt_mv_save) | `ScmVal.scm_val -> ScmVal.scm_val` |
 | val | [`rt_num_add`](../sig/SCM_SUPPORT.md#val-rt_num_add) | `env_hook` |
 | val | [`rt_num_div`](../sig/SCM_SUPPORT.md#val-rt_num_div) | `env_hook` |
 | val | [`rt_num_eq`](../sig/SCM_SUPPORT.md#val-rt_num_eq) | `ScmVal.scm_val vector -> bool` |
@@ -82,6 +86,7 @@ What each means is on [`SCM_SUPPORT`](../sig/SCM_SUPPORT.md); the types are this
 | val | [`rt_string_to_num`](../sig/SCM_SUPPORT.md#val-rt_string_to_num) | `env_hook` |
 | val | [`rt_sym_id`](../sig/SCM_SUPPORT.md#val-rt_sym_id) | `ScmVal.scm_val -> int` |
 | val | [`rt_sym_name`](../sig/SCM_SUPPORT.md#val-rt_sym_name) | `ScmVal.scm_val -> string` |
+| val | [`rt_values_vec`](../sig/SCM_SUPPORT.md#val-rt_values_vec) | `env_hook` |
 | val | [`rt_with_exn_handler`](../sig/SCM_SUPPORT.md#val-rt_with_exn_handler) | `eval_cps_hook` |
 | val | [`rt_write_val`](../sig/SCM_SUPPORT.md#val-rt_write_val) | `ScmVal.scm_val -> unit` |
 

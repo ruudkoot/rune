@@ -1,0 +1,2064 @@
+{
+ "signatures": {
+  "AUTOGRAD": {
+   "doc": "Witness-typed dynamic reverse-mode automatic differentiation (`'a var`)\nover lexically scoped `tape` graphs with broadcasting adjoints and custom VJPs.\n\nExternal equivalents: PyTorch torch.autograd, JAX jax.grad / jax.vjp,\nTensorFlow tf.GradientTape.\n\n",
+   "page": "sig/AUTOGRAD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "var",
+     "spec": "type 'a var",
+     "doc": "Abstract traced or constant tensor variable of floating-point type `'a`.\n\n",
+     "page": "sig/AUTOGRAD.md#type-var"
+    },
+    {
+     "kind": "type",
+     "name": "f64",
+     "spec": "type f64 = real var",
+     "doc": "64-bit IEEE binary64 traced variable.\n\n",
+     "page": "sig/AUTOGRAD.md#type-f64"
+    },
+    {
+     "kind": "type",
+     "name": "f32",
+     "spec": "type f32 = Real32.real var",
+     "doc": "32-bit IEEE binary32 traced variable.\n\n",
+     "page": "sig/AUTOGRAD.md#type-f32"
+    },
+    {
+     "kind": "type",
+     "name": "f16",
+     "spec": "type f16 = TensorDtype.Float16.t var",
+     "doc": "16-bit IEEE binary16 traced variable.\n\n",
+     "page": "sig/AUTOGRAD.md#type-f16"
+    },
+    {
+     "kind": "type",
+     "name": "bf16",
+     "spec": "type bf16 = TensorDtype.BFloat16.t var",
+     "doc": "16-bit bfloat16 traced variable.\n\n",
+     "page": "sig/AUTOGRAD.md#type-bf16"
+    },
+    {
+     "kind": "type",
+     "name": "tape",
+     "spec": "type tape",
+     "doc": "Dynamic reverse-mode Wengert tape recording operations in forward order.\n\n",
+     "page": "sig/AUTOGRAD.md#type-tape"
+    },
+    {
+     "kind": "val",
+     "name": "withTape",
+     "spec": "val withTape : (tape -> 'a) -> 'a",
+     "doc": "`withTape f` allocates a fresh `tape`, runs `f tape`, and closes `tape` on exit.\n\n",
+     "page": "sig/AUTOGRAD.md#val-withtape"
+    },
+    {
+     "kind": "val",
+     "name": "newTape",
+     "spec": "val newTape : unit -> tape",
+     "doc": "`newTape ()` creates an open reverse-mode tape.\n\n",
+     "page": "sig/AUTOGRAD.md#val-newtape"
+    },
+    {
+     "kind": "val",
+     "name": "closeTape",
+     "spec": "val closeTape : tape -> unit",
+     "doc": "`closeTape t` marks `t` as closed and releases its recorded entries.\n\n",
+     "page": "sig/AUTOGRAD.md#val-closetape"
+    },
+    {
+     "kind": "val",
+     "name": "isClosed",
+     "spec": "val isClosed : tape -> bool",
+     "doc": "`isClosed t` returns `true` iff `t` has been closed.\n\n",
+     "page": "sig/AUTOGRAD.md#val-isclosed"
+    },
+    {
+     "kind": "val",
+     "name": "nodeCount",
+     "spec": "val nodeCount : tape -> int",
+     "doc": "`nodeCount t` returns the number of recorded operation nodes on `t`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-nodecount"
+    },
+    {
+     "kind": "val",
+     "name": "isGradEnabled",
+     "spec": "val isGradEnabled : unit -> bool",
+     "doc": "`isGradEnabled ()` returns `true` iff reverse-mode tape recording is active.\n\n",
+     "page": "sig/AUTOGRAD.md#val-isgradenabled"
+    },
+    {
+     "kind": "val",
+     "name": "noGrad",
+     "spec": "val noGrad : (unit -> 'a) -> 'a",
+     "doc": "`noGrad f` runs `f ()` with tape recording disabled so zero nodes are recorded.\n\n",
+     "page": "sig/AUTOGRAD.md#val-nograd"
+    },
+    {
+     "kind": "val",
+     "name": "enableGrad",
+     "spec": "val enableGrad : (unit -> 'a) -> 'a",
+     "doc": "`enableGrad f` runs `f ()` with tape recording enabled, even inside `noGrad`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-enablegrad"
+    },
+    {
+     "kind": "val",
+     "name": "withCreateGraph",
+     "spec": "val withCreateGraph : bool -> (unit -> 'a) -> 'a",
+     "doc": "`withCreateGraph flag f` sets higher-order graph creation mode while running `f ()`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-withcreategraph"
+    },
+    {
+     "kind": "val",
+     "name": "isCreateGraph",
+     "spec": "val isCreateGraph : unit -> bool",
+     "doc": "`isCreateGraph ()` returns `true` iff higher-order graph creation is enabled.\n\n",
+     "page": "sig/AUTOGRAD.md#val-iscreategraph"
+    },
+    {
+     "kind": "val",
+     "name": "const",
+     "spec": "val const : 'a Tensor.t -> 'a var",
+     "doc": "`const x` wraps tensor `x` as an untracked constant variable.\n\n",
+     "page": "sig/AUTOGRAD.md#val-const"
+    },
+    {
+     "kind": "val",
+     "name": "variable",
+     "spec": "val variable : tape -> 'a Tensor.t -> 'a var",
+     "doc": "`variable t x` registers floating-point tensor `x` as a tracked leaf on `t`.\n\n**Raises** `AutogradError` with `TapeClosed` or `UnsupportedDtype`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-variable"
+    },
+    {
+     "kind": "val",
+     "name": "nestedVar",
+     "spec": "val nestedVar : tape -> 'a var -> 'a var",
+     "doc": "`nestedVar t v` wraps an outer variable `v` as a leaf on nested tape `t`.\n\n**Raises** `AutogradError` with `TapeClosed` or `UnsupportedDtype`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-nestedvar"
+    },
+    {
+     "kind": "val",
+     "name": "primal",
+     "spec": "val primal : 'a var -> 'a Tensor.t",
+     "doc": "`primal v` extracts the underlying `'a Tensor.t` value from `v`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-primal"
+    },
+    {
+     "kind": "val",
+     "name": "dtype",
+     "spec": "val dtype : 'a var -> 'a TensorDtype.dtype",
+     "doc": "`dtype v` returns the element dtype witness of `v`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-dtype"
+    },
+    {
+     "kind": "val",
+     "name": "shape",
+     "spec": "val shape : 'a var -> int list",
+     "doc": "`shape v` returns the dimension sizes of `v`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-shape"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : 'a var -> int",
+     "doc": "`rank v` returns the number of dimensions of `v`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : 'a var -> int",
+     "doc": "`size v` returns the total element count of `v`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "isTracked",
+     "spec": "val isTracked : 'a var -> bool",
+     "doc": "`isTracked v` returns `true` iff `v` is attached to a tape.\n\n",
+     "page": "sig/AUTOGRAD.md#val-istracked"
+    },
+    {
+     "kind": "val",
+     "name": "stopGradient",
+     "spec": "val stopGradient : 'a var -> 'a var",
+     "doc": "`stopGradient v` detaches `v` from any tape, returning a constant variable.\n\n",
+     "page": "sig/AUTOGRAD.md#val-stopgradient"
+    },
+    {
+     "kind": "val",
+     "name": "backward",
+     "spec": "val backward : tape -> 'a var -> unit",
+     "doc": "`backward t loss` runs reverse-mode backpropagation from scalar `loss` on `t`.\n\n**Raises** `AutogradError` with `NotScalarLoss` or `TapeClosed`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-backward"
+    },
+    {
+     "kind": "val",
+     "name": "backwardWith",
+     "spec": "val backwardWith : tape -> 'a var * 'a Tensor.t -> unit",
+     "doc": "`backwardWith t (out, cotangent)` backpropagates `cotangent` from `out` on `t`.\n\n**Raises** `AutogradError` with `TapeClosed`, `ShapeMismatch`, or `DtypeMismatch`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-backwardwith"
+    },
+    {
+     "kind": "val",
+     "name": "backwardVar",
+     "spec": "val backwardVar : tape -> 'a var -> unit",
+     "doc": "`backwardVar t loss` backpropagates scalar `loss` on `t` in higher-order graph mode.\n\n**Raises** `AutogradError` with `NotScalarLoss` or `TapeClosed`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-backwardvar"
+    },
+    {
+     "kind": "val",
+     "name": "backwardVarWith",
+     "spec": "val backwardVarWith : tape -> 'a var * 'a var -> unit",
+     "doc": "`backwardVarWith t (out, cotangent)` backpropagates `cotangent` variable on `t`.\n\n**Raises** `AutogradError` with `TapeClosed`, `ShapeMismatch`, or `DtypeMismatch`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-backwardvarwith"
+    },
+    {
+     "kind": "val",
+     "name": "gradOf",
+     "spec": "val gradOf : tape -> 'a var -> 'a Tensor.t",
+     "doc": "`gradOf t v` returns the accumulated tensor gradient for `v` on `t`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-gradof"
+    },
+    {
+     "kind": "val",
+     "name": "gradVarOf",
+     "spec": "val gradVarOf : tape -> 'a var -> 'a var",
+     "doc": "`gradVarOf t v` returns the accumulated graph-mode gradient variable for `v`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-gradvarof"
+    },
+    {
+     "kind": "val",
+     "name": "valueAndGrad",
+     "spec": "val valueAndGrad : ('a var -> 'b var) -> 'a Tensor.t -> 'b Tensor.t * 'a Tensor.t",
+     "doc": "`valueAndGrad f x` returns `(f(x), grad f(x))` for scalar-valued `f`.\n\n**Raises** `AutogradError` with `NotScalarLoss` or `UnsupportedDtype`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-valueandgrad"
+    },
+    {
+     "kind": "val",
+     "name": "grad",
+     "spec": "val grad : ('a var -> 'b var) -> 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`grad f x` returns the gradient tensor of scalar-valued `f` at `x`.\n\n**Raises** `AutogradError` with `NotScalarLoss` or `UnsupportedDtype`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-grad"
+    },
+    {
+     "kind": "val",
+     "name": "valueAndGradList",
+     "spec": "val valueAndGradList : ('a var list -> 'b var) -> 'a Tensor.t list -> 'b Tensor.t * 'a Tensor.t list",
+     "doc": "`valueAndGradList f xs` returns `(f(xs), grads)` over a list of inputs.\n\n**Raises** `AutogradError` with `NotScalarLoss` or `UnsupportedDtype`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-valueandgradlist"
+    },
+    {
+     "kind": "val",
+     "name": "gradList",
+     "spec": "val gradList : ('a var list -> 'b var) -> 'a Tensor.t list -> 'a Tensor.t list",
+     "doc": "`gradList f xs` returns the list of gradient tensors of `f` at `xs`.\n\n**Raises** `AutogradError` with `NotScalarLoss` or `UnsupportedDtype`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-gradlist"
+    },
+    {
+     "kind": "val",
+     "name": "vjp",
+     "spec": "val vjp : ('a var -> 'b var) -> 'a Tensor.t -> 'b Tensor.t * ('b Tensor.t -> 'a Tensor.t)",
+     "doc": "`vjp f x` evaluates `f(x)` and returns `(primal, pullback)` for cotangent maps.\n\n",
+     "page": "sig/AUTOGRAD.md#val-vjp"
+    },
+    {
+     "kind": "val",
+     "name": "vjpList",
+     "spec": "val vjpList : ('a var list -> 'b var list) -> 'a Tensor.t list -> 'b Tensor.t list * ('b Tensor.t list -> 'a Tensor.t list)",
+     "doc": "`vjpList f xs` evaluates `f(xs)` and returns `(primals, pullback)`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-vjplist"
+    },
+    {
+     "kind": "val",
+     "name": "gradWithGraph",
+     "spec": "val gradWithGraph : ('a var -> 'b var) -> 'a var -> 'a var",
+     "doc": "`gradWithGraph f x` differentiates `f` at `x`, recording gradient ops on the outer tape.\n\n**Raises** `AutogradError` with `NotScalarLoss` or `UnsupportedDtype`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-gradwithgraph"
+    },
+    {
+     "kind": "val",
+     "name": "vjpWithGraph",
+     "spec": "val vjpWithGraph : ('a var list -> 'b var list) -> 'a var list -> 'b var list * ('b var list -> 'a var list)",
+     "doc": "`vjpWithGraph f xs` evaluates `f(xs)` and returns a graph-recordable pullback.\n\n",
+     "page": "sig/AUTOGRAD.md#val-vjpwithgraph"
+    },
+    {
+     "kind": "val",
+     "name": "jacrev",
+     "spec": "val jacrev : ('a var -> 'a var) -> 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`jacrev f x` computes the reverse-mode Jacobian `J_f(x)` of shape `outShape @ inShape`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-jacrev"
+    },
+    {
+     "kind": "val",
+     "name": "hvp",
+     "spec": "val hvp : ('a var -> 'a var) -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`hvp f (x, v)` computes the exact Hessian-vector product `H_f(x) v` for scalar `f`.\n\n**Raises** `AutogradError` with `NotScalarLoss`, `ShapeMismatch`, or `DtypeMismatch`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-hvp"
+    },
+    {
+     "kind": "val",
+     "name": "hessian",
+     "spec": "val hessian : ('a var -> 'a var) -> 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`hessian f x` computes the exact Hessian matrix `H_f(x)` of shape `shape @ shape`.\n\n**Raises** `AutogradError` with `NotScalarLoss` or `UnsupportedDtype`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-hessian"
+    },
+    {
+     "kind": "val",
+     "name": "checkpoint",
+     "spec": "val checkpoint : ('a var list -> Random.gen -> 'a var list) -> 'a var list -> Random.gen -> 'a var list",
+     "doc": "`checkpoint f xs gen` rematerializes `f` on backward using deterministic PRNG `gen`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-checkpoint"
+    },
+    {
+     "kind": "val",
+     "name": "customVjp",
+     "spec": "val customVjp :\n  {forward : 'a Tensor.t list -> 'b Tensor.t * ('b Tensor.t -> 'a Tensor.t list)}\n  -> 'a var list -> 'b var",
+     "doc": "`customVjp {forward} xs` applies a single-output primitive with custom pullback.\n\n",
+     "page": "sig/AUTOGRAD.md#val-customvjp"
+    },
+    {
+     "kind": "val",
+     "name": "customVjpMulti",
+     "spec": "val customVjpMulti :\n  {forward : 'a Tensor.t list -> 'b Tensor.t list * ('b Tensor.t list -> 'a Tensor.t list)}\n  -> 'a var list -> 'b var list",
+     "doc": "`customVjpMulti {forward} xs` applies a multi-output primitive with custom pullback.\n\n",
+     "page": "sig/AUTOGRAD.md#val-customvjpmulti"
+    },
+    {
+     "kind": "val",
+     "name": "customVjpHigherOrder",
+     "spec": "val customVjpHigherOrder :\n  {forward : 'a Tensor.t list -> 'b Tensor.t * ('b Tensor.t -> 'a Tensor.t list),\n   forwardVar : ('a var list -> 'b var * ('b var -> 'a var list)) option}\n  -> 'a var list -> 'b var",
+     "doc": "`customVjpHigherOrder {forward, forwardVar} xs` applies a higher-order custom VJP.\n\n",
+     "page": "sig/AUTOGRAD.md#val-customvjphigherorder"
+    },
+    {
+     "kind": "val",
+     "name": "customVjpMultiHigherOrder",
+     "spec": "val customVjpMultiHigherOrder :\n  {forward : 'a Tensor.t list -> 'b Tensor.t list * ('b Tensor.t list -> 'a Tensor.t list),\n   forwardVar : ('a var list -> 'b var list * ('b var list -> 'a var list)) option}\n  -> 'a var list -> 'b var list",
+     "doc": "`customVjpMultiHigherOrder {forward, forwardVar} xs` applies a multi-output graph VJP.\n\n",
+     "page": "sig/AUTOGRAD.md#val-customvjpmultihigherorder"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a var * 'a var -> 'a var",
+     "doc": "`add (a, b)` computes `a + b` with NumPy broadcasting.\n\n",
+     "page": "sig/AUTOGRAD.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a var * 'a var -> 'a var",
+     "doc": "`sub (a, b)` computes `a - b` with NumPy broadcasting.\n\n",
+     "page": "sig/AUTOGRAD.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a var * 'a var -> 'a var",
+     "doc": "`mul (a, b)` computes `a * b` with NumPy broadcasting.\n\n",
+     "page": "sig/AUTOGRAD.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "divOp",
+     "spec": "val divOp : 'a var * 'a var -> 'a var",
+     "doc": "`divOp (a, b)` computes `a / b` with NumPy broadcasting.\n\n",
+     "page": "sig/AUTOGRAD.md#val-divop"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'a var -> 'a var",
+     "doc": "`neg a` computes elementwise `-a`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "abs",
+     "spec": "val abs : 'a var -> 'a var",
+     "doc": "`abs a` computes elementwise `|a|`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-abs"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'a * 'a var -> 'a var",
+     "doc": "`scale (c, a)` multiplies `a` by constant scalar `c`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : 'a var * 'a var -> 'a var",
+     "doc": "`pow (a, b)` computes `a^b` with NumPy broadcasting.\n\n",
+     "page": "sig/AUTOGRAD.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "clip",
+     "spec": "val clip : {min : 'a option, max : 'a option} -> 'a var -> 'a var",
+     "doc": "`clip {min, max} a` clamps elements of `a` to `[min, max]`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-clip"
+    },
+    {
+     "kind": "val",
+     "name": "maximum",
+     "spec": "val maximum : 'a var * 'a var -> 'a var",
+     "doc": "`maximum (a, b)` computes elementwise maximum with broadcasting and 0.5 tie split.\n\n",
+     "page": "sig/AUTOGRAD.md#val-maximum"
+    },
+    {
+     "kind": "val",
+     "name": "minimum",
+     "spec": "val minimum : 'a var * 'a var -> 'a var",
+     "doc": "`minimum (a, b)` computes elementwise minimum with broadcasting and 0.5 tie split.\n\n",
+     "page": "sig/AUTOGRAD.md#val-minimum"
+    },
+    {
+     "kind": "val",
+     "name": "whereOp",
+     "spec": "val whereOp : Tensor.mask * 'a var * 'a var -> 'a var",
+     "doc": "`whereOp (cond, a, b)` selects `a` where `cond` is `true`, else `b`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-whereop"
+    },
+    {
+     "kind": "val",
+     "name": "exp",
+     "spec": "val exp : 'a var -> 'a var",
+     "doc": "`exp a` computes elementwise `exp(a)`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-exp"
+    },
+    {
+     "kind": "val",
+     "name": "expm1",
+     "spec": "val expm1 : 'a var -> 'a var",
+     "doc": "`expm1 a` computes elementwise `exp(a) - 1`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-expm1"
+    },
+    {
+     "kind": "val",
+     "name": "ln",
+     "spec": "val ln : 'a var -> 'a var",
+     "doc": "`ln a` computes elementwise natural logarithm `ln(a)`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-ln"
+    },
+    {
+     "kind": "val",
+     "name": "log1p",
+     "spec": "val log1p : 'a var -> 'a var",
+     "doc": "`log1p a` computes elementwise `ln(1 + a)`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-log1p"
+    },
+    {
+     "kind": "val",
+     "name": "sqrt",
+     "spec": "val sqrt : 'a var -> 'a var",
+     "doc": "`sqrt a` computes elementwise principal square root.\n\n",
+     "page": "sig/AUTOGRAD.md#val-sqrt"
+    },
+    {
+     "kind": "val",
+     "name": "sin",
+     "spec": "val sin : 'a var -> 'a var",
+     "doc": "`sin a` computes elementwise sine.\n\n",
+     "page": "sig/AUTOGRAD.md#val-sin"
+    },
+    {
+     "kind": "val",
+     "name": "cos",
+     "spec": "val cos : 'a var -> 'a var",
+     "doc": "`cos a` computes elementwise cosine.\n\n",
+     "page": "sig/AUTOGRAD.md#val-cos"
+    },
+    {
+     "kind": "val",
+     "name": "tan",
+     "spec": "val tan : 'a var -> 'a var",
+     "doc": "`tan a` computes elementwise tangent.\n\n",
+     "page": "sig/AUTOGRAD.md#val-tan"
+    },
+    {
+     "kind": "val",
+     "name": "tanh",
+     "spec": "val tanh : 'a var -> 'a var",
+     "doc": "`tanh a` computes elementwise hyperbolic tangent.\n\n",
+     "page": "sig/AUTOGRAD.md#val-tanh"
+    },
+    {
+     "kind": "val",
+     "name": "sinh",
+     "spec": "val sinh : 'a var -> 'a var",
+     "doc": "`sinh a` computes elementwise hyperbolic sine.\n\n",
+     "page": "sig/AUTOGRAD.md#val-sinh"
+    },
+    {
+     "kind": "val",
+     "name": "cosh",
+     "spec": "val cosh : 'a var -> 'a var",
+     "doc": "`cosh a` computes elementwise hyperbolic cosine.\n\n",
+     "page": "sig/AUTOGRAD.md#val-cosh"
+    },
+    {
+     "kind": "val",
+     "name": "erf",
+     "spec": "val erf : 'a var -> 'a var",
+     "doc": "`erf a` computes elementwise Gauss error function using `Special.erf`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-erf"
+    },
+    {
+     "kind": "val",
+     "name": "sigmoid",
+     "spec": "val sigmoid : 'a var -> 'a var",
+     "doc": "`sigmoid a` computes elementwise logistic sigmoid `1 / (1 + exp(-a))`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-sigmoid"
+    },
+    {
+     "kind": "val",
+     "name": "softplus",
+     "spec": "val softplus : 'a var -> 'a var",
+     "doc": "`softplus a` computes elementwise `ln(1 + exp(a))`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-softplus"
+    },
+    {
+     "kind": "val",
+     "name": "relu",
+     "spec": "val relu : 'a var -> 'a var",
+     "doc": "`relu a` computes elementwise rectified linear unit `max(0, a)`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-relu"
+    },
+    {
+     "kind": "val",
+     "name": "gelu",
+     "spec": "val gelu : 'a var -> 'a var",
+     "doc": "`gelu a` computes exact Gaussian Error Linear Unit `a * Phi(a)`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-gelu"
+    },
+    {
+     "kind": "val",
+     "name": "silu",
+     "spec": "val silu : 'a var -> 'a var",
+     "doc": "`silu a` computes elementwise Swish/SiLU `a * sigmoid(a)`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-silu"
+    },
+    {
+     "kind": "val",
+     "name": "logsumexp",
+     "spec": "val logsumexp : {axes : int list option, keepdims : bool} -> 'a var -> 'a var",
+     "doc": "`logsumexp opts a` computes overflow-safe `ln(sum(exp(a)))` along `opts`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-logsumexp"
+    },
+    {
+     "kind": "val",
+     "name": "softmax",
+     "spec": "val softmax : {axis : int} -> 'a var -> 'a var",
+     "doc": "`softmax opts a` computes normalized exponential probabilities along `axis`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-softmax"
+    },
+    {
+     "kind": "val",
+     "name": "logSoftmax",
+     "spec": "val logSoftmax : {axis : int} -> 'a var -> 'a var",
+     "doc": "`logSoftmax opts a` computes `a - logsumexp(a)` along `axis`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-logsoftmax"
+    },
+    {
+     "kind": "val",
+     "name": "sum",
+     "spec": "val sum : Tensor.reduce_opts -> 'a var -> 'a var",
+     "doc": "`sum opts a` sums elements of `a` along `opts`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-sum"
+    },
+    {
+     "kind": "val",
+     "name": "mean",
+     "spec": "val mean : Tensor.reduce_opts -> 'a var -> 'a var",
+     "doc": "`mean opts a` computes arithmetic mean of `a` along `opts`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-mean"
+    },
+    {
+     "kind": "val",
+     "name": "variance",
+     "spec": "val variance : {axes : int list option, keepdims : bool, ddof : int} -> 'a var -> 'a var",
+     "doc": "`variance opts a` computes variance of `a` along `opts` with `ddof`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-variance"
+    },
+    {
+     "kind": "val",
+     "name": "std",
+     "spec": "val std : {axes : int list option, keepdims : bool, ddof : int} -> 'a var -> 'a var",
+     "doc": "`std opts a` computes standard deviation of `a` along `opts` with `ddof`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-std"
+    },
+    {
+     "kind": "val",
+     "name": "norm",
+     "spec": "val norm : {kind : Tensor.norm_kind, axes : int list option, keepdims : bool} -> 'a var -> 'a var",
+     "doc": "`norm opts a` computes vector or Frobenius norm of `a` along `opts`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "max",
+     "spec": "val max : Tensor.reduce_opts -> 'a var -> 'a var",
+     "doc": "`max opts a` computes slice-wise maximum of `a` with tie-splitting subgradients.\n\n",
+     "page": "sig/AUTOGRAD.md#val-max"
+    },
+    {
+     "kind": "val",
+     "name": "min",
+     "spec": "val min : Tensor.reduce_opts -> 'a var -> 'a var",
+     "doc": "`min opts a` computes slice-wise minimum of `a` with tie-splitting subgradients.\n\n",
+     "page": "sig/AUTOGRAD.md#val-min"
+    },
+    {
+     "kind": "val",
+     "name": "matmul",
+     "spec": "val matmul : 'a var * 'a var -> 'a var",
+     "doc": "`matmul (a, b)` computes batched matrix multiplication via `Blas.matmul`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-matmul"
+    },
+    {
+     "kind": "val",
+     "name": "bmm",
+     "spec": "val bmm : 'a var * 'a var -> 'a var",
+     "doc": "`bmm (a, b)` computes 3-D batched matrix multiplication via `Blas.bmm`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-bmm"
+    },
+    {
+     "kind": "val",
+     "name": "gemm",
+     "spec": "val gemm :\n  {transA : Blas.trans, transB : Blas.trans, alpha : 'a,\n   a : 'a var, b : 'a var, beta : 'a, c : 'a var option} -> 'a var",
+     "doc": "`gemm args` computes `alpha * op(A) * op(B) + beta * C` via `Blas.gemm`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-gemm"
+    },
+    {
+     "kind": "val",
+     "name": "einsum",
+     "spec": "val einsum : string * 'a var list -> 'a var",
+     "doc": "`einsum (expr, xs)` contracts variables `xs` according to `expr`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-einsum"
+    },
+    {
+     "kind": "val",
+     "name": "reshape",
+     "spec": "val reshape : 'a var * int list -> 'a var",
+     "doc": "`reshape (a, shape)` reshapes `a` to `shape` (supporting one `~1` axis).\n\n",
+     "page": "sig/AUTOGRAD.md#val-reshape"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : 'a var -> 'a var",
+     "doc": "`transpose a` reverses all axes of `a`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "transpose2d",
+     "spec": "val transpose2d : 'a var -> 'a var",
+     "doc": "`transpose2d a` swaps the last two axes of `a`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-transpose2d"
+    },
+    {
+     "kind": "val",
+     "name": "permute",
+     "spec": "val permute : 'a var * int list -> 'a var",
+     "doc": "`permute (a, axes)` reorders the axes of `a` according to `axes`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-permute"
+    },
+    {
+     "kind": "val",
+     "name": "squeeze",
+     "spec": "val squeeze : 'a var * int list option -> 'a var",
+     "doc": "`squeeze (a, axesOpt)` drops size-1 axes of `a`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-squeeze"
+    },
+    {
+     "kind": "val",
+     "name": "unsqueeze",
+     "spec": "val unsqueeze : 'a var * int -> 'a var",
+     "doc": "`unsqueeze (a, axis)` inserts a size-1 axis at `axis`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-unsqueeze"
+    },
+    {
+     "kind": "val",
+     "name": "broadcastTo",
+     "spec": "val broadcastTo : 'a var * int list -> 'a var",
+     "doc": "`broadcastTo (a, shape)` broadcasts `a` to `shape`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-broadcastto"
+    },
+    {
+     "kind": "val",
+     "name": "slice",
+     "spec": "val slice : 'a var * Tensor.slice_item list -> 'a var",
+     "doc": "`slice (a, items)` takes a strided slice of `a` according to `items`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-slice"
+    },
+    {
+     "kind": "val",
+     "name": "flip",
+     "spec": "val flip : 'a var * int list -> 'a var",
+     "doc": "`flip (a, axes)` reverses elements of `a` along `axes`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-flip"
+    },
+    {
+     "kind": "val",
+     "name": "concat",
+     "spec": "val concat : {axis : int} -> 'a var list -> 'a var",
+     "doc": "`concat {axis} xs` concatenates variables `xs` along `axis`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-concat"
+    },
+    {
+     "kind": "val",
+     "name": "stack",
+     "spec": "val stack : {axis : int} -> 'a var list -> 'a var",
+     "doc": "`stack {axis} xs` stacks equal-shape variables `xs` along new `axis`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-stack"
+    },
+    {
+     "kind": "val",
+     "name": "split",
+     "spec": "val split : {axis : int, sizes : int list} -> 'a var -> 'a var list",
+     "doc": "`split {axis, sizes} a` splits `a` into chunks of `sizes` along `axis`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-split"
+    },
+    {
+     "kind": "val",
+     "name": "chunk",
+     "spec": "val chunk : {axis : int, chunks : int} -> 'a var -> 'a var list",
+     "doc": "`chunk {axis, chunks} a` splits `a` into up to `chunks` pieces along `axis`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-chunk"
+    },
+    {
+     "kind": "val",
+     "name": "padConstant",
+     "spec": "val padConstant : {widths : (int * int) list, value : 'a} -> 'a var -> 'a var",
+     "doc": "`padConstant {widths, value} a` pads `a` with constant `value`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-padconstant"
+    },
+    {
+     "kind": "val",
+     "name": "gather",
+     "spec": "val gather : {axis : int} -> 'a var * Tensor.i64 -> 'a var",
+     "doc": "`gather {axis} (a, indices)` gathers elements along `axis` at `indices`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-gather"
+    },
+    {
+     "kind": "val",
+     "name": "indexSelect",
+     "spec": "val indexSelect : {axis : int} -> 'a var * int vector -> 'a var",
+     "doc": "`indexSelect {axis} (a, indices)` selects slices along `axis` at `indices`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-indexselect"
+    },
+    {
+     "kind": "val",
+     "name": "scatterAdd",
+     "spec": "val scatterAdd : {axis : int} -> {dst : 'a var, index : Tensor.i64, src : 'a var} -> 'a var",
+     "doc": "`scatterAdd {axis} {dst, index, src}` adds `src` into `dst` at `index` along `axis`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-scatteradd"
+    },
+    {
+     "kind": "val",
+     "name": "triu",
+     "spec": "val triu : 'a var * int -> 'a var",
+     "doc": "`triu (a, k)` zeros elements below the `k`\\-th diagonal of the last two axes.\n\n",
+     "page": "sig/AUTOGRAD.md#val-triu"
+    },
+    {
+     "kind": "val",
+     "name": "tril",
+     "spec": "val tril : 'a var * int -> 'a var",
+     "doc": "`tril (a, k)` zeros elements above the `k`\\-th diagonal of the last two axes.\n\n",
+     "page": "sig/AUTOGRAD.md#val-tril"
+    },
+    {
+     "kind": "val",
+     "name": "cast",
+     "spec": "val cast : 'b TensorDtype.dtype -> 'a var -> 'b var",
+     "doc": "`cast dt a` converts `a` to target dtype `dt`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-cast"
+    },
+    {
+     "kind": "val",
+     "name": "im2col1d",
+     "spec": "val im2col1d : {kernel : int, stride : int, padding : int, dilation : int} -> 'a var -> 'a var",
+     "doc": "`im2col1d params a` unfolds 1-D convolution patches from `a`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-im2col1d"
+    },
+    {
+     "kind": "val",
+     "name": "im2col",
+     "spec": "val im2col : {kernel : int * int, stride : int * int, padding : int * int, dilation : int * int} -> 'a var -> 'a var",
+     "doc": "`im2col params a` unfolds 2-D convolution patches from `a`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-im2col"
+    },
+    {
+     "kind": "val",
+     "name": "im2col3d",
+     "spec": "val im2col3d : {kernel : int * int * int, stride : int * int * int, padding : int * int * int, dilation : int * int * int} -> 'a var -> 'a var",
+     "doc": "`im2col3d params a` unfolds 3-D convolution patches from `a`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-im2col3d"
+    },
+    {
+     "kind": "val",
+     "name": "col2im1d",
+     "spec": "val col2im1d : {outputLen : int, kernel : int, stride : int, padding : int, dilation : int} -> 'a var -> 'a var",
+     "doc": "`col2im1d params col` folds 1-D patch columns back into a signal tensor.\n\n",
+     "page": "sig/AUTOGRAD.md#val-col2im1d"
+    },
+    {
+     "kind": "val",
+     "name": "col2im",
+     "spec": "val col2im : {outputSize : int * int, kernel : int * int, stride : int * int, padding : int * int, dilation : int * int} -> 'a var -> 'a var",
+     "doc": "`col2im params col` folds 2-D patch columns back into an image tensor.\n\n",
+     "page": "sig/AUTOGRAD.md#val-col2im"
+    },
+    {
+     "kind": "val",
+     "name": "col2im3d",
+     "spec": "val col2im3d : {outputSize : int * int * int, kernel : int * int * int, stride : int * int * int, padding : int * int * int, dilation : int * int * int} -> 'a var -> 'a var",
+     "doc": "`col2im3d params col` folds 3-D patch columns back into a volume tensor.\n\n",
+     "page": "sig/AUTOGRAD.md#val-col2im3d"
+    }
+   ]
+  },
+  "AUTOGRAD_ERROR": {
+   "doc": "Structured diagnostic error codes, payload type, exception, and failure\nhelpers for `lib/autograd`.\n\nExternal equivalents: PyTorch `RuntimeError` autograd diagnostics,\nJAX differentiation error checks.\n\n",
+   "page": "sig/AUTOGRAD_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    NotScalarLoss\n  | TapeClosed\n  | DtypeMismatch\n  | UnsupportedDtype\n  | ShapeMismatch\n  | NonFiniteGradient\n  | DegenerateSpectrum\n  | GradCheckFailed\n  | InvalidArgument",
+     "doc": "Diagnostic error classification for forward- and reverse-mode AD.\n\n",
+     "page": "sig/AUTOGRAD_ERROR.md#type-error_code"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {code : error_code, message : string}",
+     "doc": "Structured error payload carried by `AutogradError`.\n\n",
+     "page": "sig/AUTOGRAD_ERROR.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "AutogradError",
+     "spec": "exception AutogradError of info",
+     "doc": "Exception raised on all automatic differentiation domain and graph errors.\n\n",
+     "page": "sig/AUTOGRAD_ERROR.md#exn-autograderror"
+    },
+    {
+     "kind": "val",
+     "name": "codeToString",
+     "spec": "val codeToString : error_code -> string",
+     "doc": "`codeToString code` returns the canonical name of `code`.\n\n",
+     "page": "sig/AUTOGRAD_ERROR.md#val-codetostring"
+    },
+    {
+     "kind": "val",
+     "name": "message",
+     "spec": "val message : info -> string",
+     "doc": "`message info` returns the diagnostic message string of `info`.\n\n",
+     "page": "sig/AUTOGRAD_ERROR.md#val-message"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : info -> string",
+     "doc": "`format info` formats `info` as `\"[<codeToString>] <message>\"`.\n\n",
+     "page": "sig/AUTOGRAD_ERROR.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : error_code * string -> 'a",
+     "doc": "`fail (code, msg)` raises `AutogradError {code = code, message = msg}`.\n\n**Raises** `AutogradError` unconditionally.\n\n",
+     "page": "sig/AUTOGRAD_ERROR.md#val-fail"
+    }
+   ]
+  },
+  "AUTOGRAD_REPL": {
+   "doc": "REPL display formatters and automatic `Compiler.addPrettyPrinter` hooks for\n`Dual.t`, `Dual.hyper`, `'a TensorDual.t`, and `'a Autograd.var`.\n\nWhen `lib/autograd` is loaded in `rune-repl`, `AutogradRepl` installs\ncustom pretty-printers automatically. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\nExternal equivalents: PyTorch Tensor repr with `grad_fn` metadata,\nJAX Array/Tracer pretty-printing.\n\n",
+   "page": "sig/AUTOGRAD_REPL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "prettyDual",
+     "spec": "val prettyDual : int -> unit -> Dual.t -> Compiler.pretty",
+     "doc": "`prettyDual depth args d` formats `Dual.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/AUTOGRAD_REPL.md#val-prettydual"
+    },
+    {
+     "kind": "val",
+     "name": "prettyHyper",
+     "spec": "val prettyHyper : int -> unit -> Dual.hyper -> Compiler.pretty",
+     "doc": "`prettyHyper depth args h` formats `Dual.hyper` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/AUTOGRAD_REPL.md#val-prettyhyper"
+    },
+    {
+     "kind": "val",
+     "name": "prettyTensorDual",
+     "spec": "val prettyTensorDual : int -> ('a * int -> Compiler.pretty) -> 'a TensorDual.t -> Compiler.pretty",
+     "doc": "`prettyTensorDual depth showElem td` formats `'a TensorDual.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/AUTOGRAD_REPL.md#val-prettytensordual"
+    },
+    {
+     "kind": "val",
+     "name": "prettyVar",
+     "spec": "val prettyVar : int -> ('a * int -> Compiler.pretty) -> 'a Autograd.var -> Compiler.pretty",
+     "doc": "`prettyVar depth showElem v` formats `'a Autograd.var` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/AUTOGRAD_REPL.md#val-prettyvar"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` registers all four `Compiler.addPrettyPrinter` hooks.\n\n",
+     "page": "sig/AUTOGRAD_REPL.md#val-installprinters"
+    }
+   ]
+  },
+  "DUAL": {
+   "doc": "First-order dual numbers (`t`) and second-order hyper-dual numbers (`hyper`)\nfor exact forward-mode scalar differentiation.\n\nExternal equivalents: JAX jax.jvp scalar duals, Julia ForwardDiff.Dual,\nFike &amp; Alonso (2011) hyper-dual numbers.\n\n",
+   "page": "sig/DUAL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "First-order scalar dual number `(primal, tangent)`.\n\n",
+     "page": "sig/DUAL.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "hyper",
+     "spec": "type hyper",
+     "doc": "Second-order hyper-dual scalar `(primal, d1, d2, d12)` for exact second derivatives.\n\n",
+     "page": "sig/DUAL.md#type-hyper"
+    },
+    {
+     "kind": "val",
+     "name": "const",
+     "spec": "val const : real -> t",
+     "doc": "`const x` constructs a constant dual number with zero tangent.\n\n",
+     "page": "sig/DUAL.md#val-const"
+    },
+    {
+     "kind": "val",
+     "name": "var",
+     "spec": "val var : real -> t",
+     "doc": "`var x` constructs an independent variable dual number with unit tangent `1.0`.\n\n",
+     "page": "sig/DUAL.md#val-var"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : real * real -> t",
+     "doc": "`make (x, dx)` constructs a dual number with primal `x` and tangent `dx`.\n\n",
+     "page": "sig/DUAL.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "primal",
+     "spec": "val primal : t -> real",
+     "doc": "`primal d` returns the primal real value of `d`.\n\n",
+     "page": "sig/DUAL.md#val-primal"
+    },
+    {
+     "kind": "val",
+     "name": "tangent",
+     "spec": "val tangent : t -> real",
+     "doc": "`tangent d` returns the first-order tangent derivative of `d`.\n\n",
+     "page": "sig/DUAL.md#val-tangent"
+    },
+    {
+     "kind": "val",
+     "name": "hyperConst",
+     "spec": "val hyperConst : real -> hyper",
+     "doc": "`hyperConst x` constructs a constant hyper-dual number with zero derivatives.\n\n",
+     "page": "sig/DUAL.md#val-hyperconst"
+    },
+    {
+     "kind": "val",
+     "name": "hyperMake",
+     "spec": "val hyperMake : {primal : real, d1 : real, d2 : real, d12 : real} -> hyper",
+     "doc": "`hyperMake {primal, d1, d2, d12}` constructs a hyper-dual number from components.\n\n",
+     "page": "sig/DUAL.md#val-hypermake"
+    },
+    {
+     "kind": "val",
+     "name": "hyperPrimal",
+     "spec": "val hyperPrimal : hyper -> real",
+     "doc": "`hyperPrimal h` returns the primal real value of `h`.\n\n",
+     "page": "sig/DUAL.md#val-hyperprimal"
+    },
+    {
+     "kind": "val",
+     "name": "hyperD1",
+     "spec": "val hyperD1 : hyper -> real",
+     "doc": "`hyperD1 h` returns the first partial component along `eps1` of `h`.\n\n",
+     "page": "sig/DUAL.md#val-hyperd1"
+    },
+    {
+     "kind": "val",
+     "name": "hyperD2",
+     "spec": "val hyperD2 : hyper -> real",
+     "doc": "`hyperD2 h` returns the first partial component along `eps2` of `h`.\n\n",
+     "page": "sig/DUAL.md#val-hyperd2"
+    },
+    {
+     "kind": "val",
+     "name": "hyperD12",
+     "spec": "val hyperD12 : hyper -> real",
+     "doc": "`hyperD12 h` returns the second-order mixed derivative component of `h`.\n\n",
+     "page": "sig/DUAL.md#val-hyperd12"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : t * t -> t",
+     "doc": "`add (a, b)` adds dual numbers `a` and `b`.\n\n",
+     "page": "sig/DUAL.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : t * t -> t",
+     "doc": "`sub (a, b)` subtracts dual number `b` from `a`.\n\n",
+     "page": "sig/DUAL.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : t * t -> t",
+     "doc": "`mul (a, b)` multiplies dual numbers `a` and `b`.\n\n",
+     "page": "sig/DUAL.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "divOp",
+     "spec": "val divOp : t * t -> t",
+     "doc": "`divOp (a, b)` divides dual number `a` by `b`.\n\n",
+     "page": "sig/DUAL.md#val-divop"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : t -> t",
+     "doc": "`neg a` negates dual number `a`.\n\n",
+     "page": "sig/DUAL.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "abs",
+     "spec": "val abs : t -> t",
+     "doc": "`abs a` returns the absolute value of dual number `a`.\n\n",
+     "page": "sig/DUAL.md#val-abs"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : real * t -> t",
+     "doc": "`scale (c, a)` multiplies dual number `a` by constant `c`.\n\n",
+     "page": "sig/DUAL.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : t * t -> t",
+     "doc": "`pow (a, b)` raises dual number `a` to dual exponent `b`.\n\n",
+     "page": "sig/DUAL.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "powReal",
+     "spec": "val powReal : t * real -> t",
+     "doc": "`powReal (a, p)` raises dual number `a` to constant real power `p`.\n\n",
+     "page": "sig/DUAL.md#val-powreal"
+    },
+    {
+     "kind": "val",
+     "name": "exp",
+     "spec": "val exp : t -> t",
+     "doc": "`exp a` evaluates `exp(a)`.\n\n",
+     "page": "sig/DUAL.md#val-exp"
+    },
+    {
+     "kind": "val",
+     "name": "expm1",
+     "spec": "val expm1 : t -> t",
+     "doc": "`expm1 a` evaluates `exp(a) - 1` accurately near zero.\n\n",
+     "page": "sig/DUAL.md#val-expm1"
+    },
+    {
+     "kind": "val",
+     "name": "ln",
+     "spec": "val ln : t -> t",
+     "doc": "`ln a` evaluates the natural logarithm `ln(a)`.\n\n",
+     "page": "sig/DUAL.md#val-ln"
+    },
+    {
+     "kind": "val",
+     "name": "log1p",
+     "spec": "val log1p : t -> t",
+     "doc": "`log1p a` evaluates `ln(1 + a)` accurately near zero.\n\n",
+     "page": "sig/DUAL.md#val-log1p"
+    },
+    {
+     "kind": "val",
+     "name": "sqrt",
+     "spec": "val sqrt : t -> t",
+     "doc": "`sqrt a` evaluates the principal square root of `a`.\n\n",
+     "page": "sig/DUAL.md#val-sqrt"
+    },
+    {
+     "kind": "val",
+     "name": "sin",
+     "spec": "val sin : t -> t",
+     "doc": "`sin a` evaluates sine of `a`.\n\n",
+     "page": "sig/DUAL.md#val-sin"
+    },
+    {
+     "kind": "val",
+     "name": "cos",
+     "spec": "val cos : t -> t",
+     "doc": "`cos a` evaluates cosine of `a`.\n\n",
+     "page": "sig/DUAL.md#val-cos"
+    },
+    {
+     "kind": "val",
+     "name": "tan",
+     "spec": "val tan : t -> t",
+     "doc": "`tan a` evaluates tangent of `a`.\n\n",
+     "page": "sig/DUAL.md#val-tan"
+    },
+    {
+     "kind": "val",
+     "name": "asin",
+     "spec": "val asin : t -> t",
+     "doc": "`asin a` evaluates arc sine of `a`.\n\n",
+     "page": "sig/DUAL.md#val-asin"
+    },
+    {
+     "kind": "val",
+     "name": "acos",
+     "spec": "val acos : t -> t",
+     "doc": "`acos a` evaluates arc cosine of `a`.\n\n",
+     "page": "sig/DUAL.md#val-acos"
+    },
+    {
+     "kind": "val",
+     "name": "atan",
+     "spec": "val atan : t -> t",
+     "doc": "`atan a` evaluates arc tangent of `a`.\n\n",
+     "page": "sig/DUAL.md#val-atan"
+    },
+    {
+     "kind": "val",
+     "name": "atan2",
+     "spec": "val atan2 : t * t -> t",
+     "doc": "`atan2 (y, x)` evaluates the four-quadrant arc tangent of `(y, x)`.\n\n",
+     "page": "sig/DUAL.md#val-atan2"
+    },
+    {
+     "kind": "val",
+     "name": "sinh",
+     "spec": "val sinh : t -> t",
+     "doc": "`sinh a` evaluates hyperbolic sine of `a`.\n\n",
+     "page": "sig/DUAL.md#val-sinh"
+    },
+    {
+     "kind": "val",
+     "name": "cosh",
+     "spec": "val cosh : t -> t",
+     "doc": "`cosh a` evaluates hyperbolic cosine of `a`.\n\n",
+     "page": "sig/DUAL.md#val-cosh"
+    },
+    {
+     "kind": "val",
+     "name": "tanh",
+     "spec": "val tanh : t -> t",
+     "doc": "`tanh a` evaluates hyperbolic tangent of `a`.\n\n",
+     "page": "sig/DUAL.md#val-tanh"
+    },
+    {
+     "kind": "val",
+     "name": "erf",
+     "spec": "val erf : t -> t",
+     "doc": "`erf a` evaluates the Gauss error function of `a`.\n\n",
+     "page": "sig/DUAL.md#val-erf"
+    },
+    {
+     "kind": "val",
+     "name": "lgamma",
+     "spec": "val lgamma : t -> t",
+     "doc": "`lgamma a` evaluates `ln |Gamma(a)|` using `Special.digamma` for the derivative.\n\n",
+     "page": "sig/DUAL.md#val-lgamma"
+    },
+    {
+     "kind": "val",
+     "name": "sigmoid",
+     "spec": "val sigmoid : t -> t",
+     "doc": "`sigmoid a` evaluates the logistic sigmoid `1 / (1 + exp(-a))`.\n\n",
+     "page": "sig/DUAL.md#val-sigmoid"
+    },
+    {
+     "kind": "val",
+     "name": "softplus",
+     "spec": "val softplus : t -> t",
+     "doc": "`softplus a` evaluates `ln(1 + exp(a))` without overflow or cancellation.\n\n",
+     "page": "sig/DUAL.md#val-softplus"
+    },
+    {
+     "kind": "val",
+     "name": "gelu",
+     "spec": "val gelu : t -> t",
+     "doc": "`gelu a` evaluates the exact Gaussian Error Linear Unit `a * Phi(a)`.\n\n",
+     "page": "sig/DUAL.md#val-gelu"
+    },
+    {
+     "kind": "val",
+     "name": "hyperAdd",
+     "spec": "val hyperAdd : hyper * hyper -> hyper",
+     "doc": "`hyperAdd (a, b)` adds hyper-dual numbers `a` and `b`.\n\n",
+     "page": "sig/DUAL.md#val-hyperadd"
+    },
+    {
+     "kind": "val",
+     "name": "hyperSub",
+     "spec": "val hyperSub : hyper * hyper -> hyper",
+     "doc": "`hyperSub (a, b)` subtracts hyper-dual number `b` from `a`.\n\n",
+     "page": "sig/DUAL.md#val-hypersub"
+    },
+    {
+     "kind": "val",
+     "name": "hyperMul",
+     "spec": "val hyperMul : hyper * hyper -> hyper",
+     "doc": "`hyperMul (a, b)` multiplies hyper-dual numbers `a` and `b`.\n\n",
+     "page": "sig/DUAL.md#val-hypermul"
+    },
+    {
+     "kind": "val",
+     "name": "hyperDiv",
+     "spec": "val hyperDiv : hyper * hyper -> hyper",
+     "doc": "`hyperDiv (a, b)` divides hyper-dual number `a` by `b`.\n\n",
+     "page": "sig/DUAL.md#val-hyperdiv"
+    },
+    {
+     "kind": "val",
+     "name": "hyperNeg",
+     "spec": "val hyperNeg : hyper -> hyper",
+     "doc": "`hyperNeg a` negates hyper-dual number `a`.\n\n",
+     "page": "sig/DUAL.md#val-hyperneg"
+    },
+    {
+     "kind": "val",
+     "name": "hyperAbs",
+     "spec": "val hyperAbs : hyper -> hyper",
+     "doc": "`hyperAbs a` returns the absolute value of hyper-dual number `a`.\n\n",
+     "page": "sig/DUAL.md#val-hyperabs"
+    },
+    {
+     "kind": "val",
+     "name": "hyperScale",
+     "spec": "val hyperScale : real * hyper -> hyper",
+     "doc": "`hyperScale (c, a)` multiplies hyper-dual number `a` by constant `c`.\n\n",
+     "page": "sig/DUAL.md#val-hyperscale"
+    },
+    {
+     "kind": "val",
+     "name": "hyperPow",
+     "spec": "val hyperPow : hyper * hyper -> hyper",
+     "doc": "`hyperPow (a, b)` raises hyper-dual `a` to hyper-dual exponent `b`.\n\n",
+     "page": "sig/DUAL.md#val-hyperpow"
+    },
+    {
+     "kind": "val",
+     "name": "hyperPowReal",
+     "spec": "val hyperPowReal : hyper * real -> hyper",
+     "doc": "`hyperPowReal (a, p)` raises hyper-dual `a` to constant real power `p`.\n\n",
+     "page": "sig/DUAL.md#val-hyperpowreal"
+    },
+    {
+     "kind": "val",
+     "name": "hyperExp",
+     "spec": "val hyperExp : hyper -> hyper",
+     "doc": "`hyperExp a` evaluates `exp(a)` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hyperexp"
+    },
+    {
+     "kind": "val",
+     "name": "hyperExpm1",
+     "spec": "val hyperExpm1 : hyper -> hyper",
+     "doc": "`hyperExpm1 a` evaluates `exp(a) - 1` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hyperexpm1"
+    },
+    {
+     "kind": "val",
+     "name": "hyperLn",
+     "spec": "val hyperLn : hyper -> hyper",
+     "doc": "`hyperLn a` evaluates `ln(a)` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hyperln"
+    },
+    {
+     "kind": "val",
+     "name": "hyperLog1p",
+     "spec": "val hyperLog1p : hyper -> hyper",
+     "doc": "`hyperLog1p a` evaluates `ln(1 + a)` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hyperlog1p"
+    },
+    {
+     "kind": "val",
+     "name": "hyperSqrt",
+     "spec": "val hyperSqrt : hyper -> hyper",
+     "doc": "`hyperSqrt a` evaluates `sqrt(a)` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hypersqrt"
+    },
+    {
+     "kind": "val",
+     "name": "hyperSin",
+     "spec": "val hyperSin : hyper -> hyper",
+     "doc": "`hyperSin a` evaluates `sin(a)` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hypersin"
+    },
+    {
+     "kind": "val",
+     "name": "hyperCos",
+     "spec": "val hyperCos : hyper -> hyper",
+     "doc": "`hyperCos a` evaluates `cos(a)` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hypercos"
+    },
+    {
+     "kind": "val",
+     "name": "hyperTan",
+     "spec": "val hyperTan : hyper -> hyper",
+     "doc": "`hyperTan a` evaluates `tan(a)` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hypertan"
+    },
+    {
+     "kind": "val",
+     "name": "hyperAsin",
+     "spec": "val hyperAsin : hyper -> hyper",
+     "doc": "`hyperAsin a` evaluates `asin(a)` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hyperasin"
+    },
+    {
+     "kind": "val",
+     "name": "hyperAcos",
+     "spec": "val hyperAcos : hyper -> hyper",
+     "doc": "`hyperAcos a` evaluates `acos(a)` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hyperacos"
+    },
+    {
+     "kind": "val",
+     "name": "hyperAtan",
+     "spec": "val hyperAtan : hyper -> hyper",
+     "doc": "`hyperAtan a` evaluates `atan(a)` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hyperatan"
+    },
+    {
+     "kind": "val",
+     "name": "hyperAtan2",
+     "spec": "val hyperAtan2 : hyper * hyper -> hyper",
+     "doc": "`hyperAtan2 (y, x)` evaluates `atan2(y, x)` on hyper-duals `y` and `x`.\n\n",
+     "page": "sig/DUAL.md#val-hyperatan2"
+    },
+    {
+     "kind": "val",
+     "name": "hyperSinh",
+     "spec": "val hyperSinh : hyper -> hyper",
+     "doc": "`hyperSinh a` evaluates `sinh(a)` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hypersinh"
+    },
+    {
+     "kind": "val",
+     "name": "hyperCosh",
+     "spec": "val hyperCosh : hyper -> hyper",
+     "doc": "`hyperCosh a` evaluates `cosh(a)` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hypercosh"
+    },
+    {
+     "kind": "val",
+     "name": "hyperTanh",
+     "spec": "val hyperTanh : hyper -> hyper",
+     "doc": "`hyperTanh a` evaluates `tanh(a)` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hypertanh"
+    },
+    {
+     "kind": "val",
+     "name": "hyperErf",
+     "spec": "val hyperErf : hyper -> hyper",
+     "doc": "`hyperErf a` evaluates `erf(a)` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hypererf"
+    },
+    {
+     "kind": "val",
+     "name": "hyperLgamma",
+     "spec": "val hyperLgamma : hyper -> hyper",
+     "doc": "`hyperLgamma a` evaluates `ln |Gamma(a)|` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hyperlgamma"
+    },
+    {
+     "kind": "val",
+     "name": "hyperSigmoid",
+     "spec": "val hyperSigmoid : hyper -> hyper",
+     "doc": "`hyperSigmoid a` evaluates `sigmoid(a)` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hypersigmoid"
+    },
+    {
+     "kind": "val",
+     "name": "hyperSoftplus",
+     "spec": "val hyperSoftplus : hyper -> hyper",
+     "doc": "`hyperSoftplus a` evaluates `softplus(a)` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hypersoftplus"
+    },
+    {
+     "kind": "val",
+     "name": "hyperGelu",
+     "spec": "val hyperGelu : hyper -> hyper",
+     "doc": "`hyperGelu a` evaluates exact `gelu(a)` on hyper-dual `a`.\n\n",
+     "page": "sig/DUAL.md#val-hypergelu"
+    },
+    {
+     "kind": "val",
+     "name": "deriv",
+     "spec": "val deriv : (t -> t) -> real -> real",
+     "doc": "`deriv f x` returns `f'(x)` for scalar function `f`.\n\n",
+     "page": "sig/DUAL.md#val-deriv"
+    },
+    {
+     "kind": "val",
+     "name": "valueAndDeriv",
+     "spec": "val valueAndDeriv : (t -> t) -> real -> real * real",
+     "doc": "`valueAndDeriv f x` returns `(f(x), f'(x))` in a single forward pass.\n\n",
+     "page": "sig/DUAL.md#val-valueandderiv"
+    },
+    {
+     "kind": "val",
+     "name": "deriv2",
+     "spec": "val deriv2 : (hyper -> hyper) -> real -> real * real * real",
+     "doc": "`deriv2 f x` returns `(f(x), f'(x), f''(x))` using hyper-dual numbers.\n\n",
+     "page": "sig/DUAL.md#val-deriv2"
+    },
+    {
+     "kind": "val",
+     "name": "mixedPartial",
+     "spec": "val mixedPartial : (hyper * hyper -> hyper) -> real * real -> real * real * real * real",
+     "doc": "`mixedPartial f (x, y)` returns `(f, df/dx, df/dy, d2f/dxdy)` at `(x, y)`.\n\n",
+     "page": "sig/DUAL.md#val-mixedpartial"
+    },
+    {
+     "kind": "val",
+     "name": "gradScalar",
+     "spec": "val gradScalar : (t list -> t) -> real list -> real list",
+     "doc": "`gradScalar f xs` computes the gradient `[df/dx_0, ...]` of `f` at `xs`.\n\n",
+     "page": "sig/DUAL.md#val-gradscalar"
+    }
+   ]
+  },
+  "GRAD_CHECK": {
+   "doc": "Central finite-difference gradient and Hessian verification utilities for\n`'a Autograd.var` functions across `F64`, `F32`, `F16`, and `BF16`.\n\nExternal equivalents: PyTorch torch.autograd.gradcheck / gradgradcheck,\nJAX jax.test\\_util.check\\_grads.\n\n",
+   "page": "sig/GRAD_CHECK.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "opts",
+     "spec": "type opts = {\n  eps : real,\n  rtol : real,\n  atol : real,\n  nondetTol : real\n}",
+     "doc": "Finite-difference perturbation step and comparison tolerances.\n\n",
+     "page": "sig/GRAD_CHECK.md#type-opts"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOpts",
+     "spec": "val defaultOpts : opts",
+     "doc": "Default first-order verification options (`eps = 1e-6`, `rtol = 1e-4`, `atol = 1e-5`).\n\n",
+     "page": "sig/GRAD_CHECK.md#val-defaultopts"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSecondOrderOpts",
+     "spec": "val defaultSecondOrderOpts : opts",
+     "doc": "Default second-order verification options (`eps = 1e-4`, `rtol = 1e-3`, `atol = 1e-4`).\n\n",
+     "page": "sig/GRAD_CHECK.md#val-defaultsecondorderopts"
+    },
+    {
+     "kind": "val",
+     "name": "check",
+     "spec": "val check :\n  opts -> ('a Autograd.var list -> 'a Autograd.var) -> 'a Tensor.t list\n  -> {ok : bool, maxAbsErr : real, maxRelErr : real,\n      analytic : 'a Tensor.t list, numeric : 'a Tensor.t list}",
+     "doc": "`check opts f xs` verifies analytic `Autograd.valueAndGradList` against central finite differences.\n\n**Raises** `AutogradError` on unsupported dtypes, dtype mismatches, or non-scalar outputs.\n\n",
+     "page": "sig/GRAD_CHECK.md#val-check"
+    },
+    {
+     "kind": "val",
+     "name": "checkExn",
+     "spec": "val checkExn : opts -> ('a Autograd.var list -> 'a Autograd.var) -> 'a Tensor.t list -> unit",
+     "doc": "`checkExn opts f xs` runs `check opts f xs` and raises `AutogradError` on failure.\n\n**Raises** `AutogradError` with `GradCheckFailed` if tolerances are exceeded.\n\n",
+     "page": "sig/GRAD_CHECK.md#val-checkexn"
+    },
+    {
+     "kind": "val",
+     "name": "checkSecondOrder",
+     "spec": "val checkSecondOrder :\n  opts -> (Autograd.f64 -> Autograd.f64) -> Tensor.f64\n  -> {ok : bool, maxAbsErr : real, maxRelErr : real}",
+     "doc": "`checkSecondOrder opts f x` verifies `Autograd.hessian` and `Autograd.hvp` against 2nd-order finite differences.\n\n**Raises** `AutogradError` on non-scalar outputs or invalid inputs.\n\n",
+     "page": "sig/GRAD_CHECK.md#val-checksecondorder"
+    }
+   ]
+  },
+  "GRAD_LAPACK": {
+   "doc": "Differentiable dense linear algebra primitives over `Lapack` with exact\nfirst- and higher-order reverse-mode adjoints and degeneracy broadening.\n\nExternal equivalents: PyTorch torch.linalg, JAX jax.numpy.linalg,\nGiles (2008), Murray (2016), Townsend (2016).\n\n",
+   "page": "sig/GRAD_LAPACK.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : 'a Autograd.var * 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`solve (a, b)` solves linear system `A @ X = B` with exact LU adjoints.\n\n**Raises** `AutogradError` on unsupported dtypes, incompatible shapes, or singular matrices.\n\n",
+     "page": "sig/GRAD_LAPACK.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "inv",
+     "spec": "val inv : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`inv a` computes the matrix inverse `A^-1` with exact adjoint `-Y^T dY Y^T`.\n\n**Raises** `AutogradError` on unsupported dtypes, non-square shapes, or singular matrices.\n\n",
+     "page": "sig/GRAD_LAPACK.md#val-inv"
+    },
+    {
+     "kind": "val",
+     "name": "slogdet",
+     "spec": "val slogdet : 'a Autograd.var -> {sign : 'a Tensor.t, logabsdet : 'a Autograd.var}",
+     "doc": "`slogdet a` returns `{sign, logabsdet}` of `det A` with differentiable `logabsdet`.\n\n**Raises** `AutogradError` on unsupported dtypes or non-square matrices.\n\n",
+     "page": "sig/GRAD_LAPACK.md#val-slogdet"
+    },
+    {
+     "kind": "val",
+     "name": "det",
+     "spec": "val det : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`det a` computes the determinant of square or batched matrices `a`, including singular cofactors.\n\n**Raises** `AutogradError` on unsupported dtypes or non-square matrices.\n\n",
+     "page": "sig/GRAD_LAPACK.md#val-det"
+    },
+    {
+     "kind": "val",
+     "name": "cholesky",
+     "spec": "val cholesky : 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`cholesky a` computes lower-triangular Cholesky factor `L` (`A = L @ L^T`) with Murray's adjoint.\n\n**Raises** `AutogradError` on unsupported dtypes, non-square shapes, or non-SPD matrices.\n\n",
+     "page": "sig/GRAD_LAPACK.md#val-cholesky"
+    },
+    {
+     "kind": "val",
+     "name": "solveTriangular",
+     "spec": "val solveTriangular :\n  {upper : bool, trans : bool, unitDiag : bool}\n  -> 'a Autograd.var * 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`solveTriangular opts (a, b)` solves `op(A) @ X = B` with triangular gradient masking.\n\n**Raises** `AutogradError` on unsupported dtypes, shape mismatches, or zero diagonals.\n\n",
+     "page": "sig/GRAD_LAPACK.md#val-solvetriangular"
+    },
+    {
+     "kind": "val",
+     "name": "eigh",
+     "spec": "val eigh : {broadening : real option} -> 'a Autograd.var -> 'a Autograd.var * 'a Autograd.var",
+     "doc": "`eigh {broadening} a` returns `(values, vectors)` of symmetric `a` with optional Lorentzian guard.\n\n**Raises** `AutogradError` on unsupported dtypes or non-square matrices.\n\n",
+     "page": "sig/GRAD_LAPACK.md#val-eigh"
+    },
+    {
+     "kind": "val",
+     "name": "svd",
+     "spec": "val svd :\n  {fullMatrices : bool, broadening : real option}\n  -> 'a Autograd.var -> 'a Autograd.var * 'a Autograd.var * 'a Autograd.var",
+     "doc": "`svd {fullMatrices, broadening} a` returns `(u, s, vh)` with rectangular and degeneracy terms.\n\n**Raises** `AutogradError` on unsupported dtypes or rank below 2.\n\n",
+     "page": "sig/GRAD_LAPACK.md#val-svd"
+    }
+   ]
+  },
+  "TENSOR_DUAL": {
+   "doc": "Forward-mode dual tensors pairing primal and tangent `'a Tensor.t` values\nfor exact Jacobian-vector products (`jvp`) and forward-mode Jacobians (`jacfwd`).\n\nExternal equivalents: JAX jax.jvp / jax.jacfwd / custom\\_jvp,\nPyTorch torch.func.jvp / torch.func.jacfwd.\n\n",
+   "page": "sig/TENSOR_DUAL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "Forward-mode dual tensor pairing primal and tangent tensors of element type `'a`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "f64",
+     "spec": "type f64 = real t",
+     "doc": "64-bit IEEE binary64 dual tensor.\n\n",
+     "page": "sig/TENSOR_DUAL.md#type-f64"
+    },
+    {
+     "kind": "type",
+     "name": "f32",
+     "spec": "type f32 = Real32.real t",
+     "doc": "32-bit IEEE binary32 dual tensor.\n\n",
+     "page": "sig/TENSOR_DUAL.md#type-f32"
+    },
+    {
+     "kind": "type",
+     "name": "f16",
+     "spec": "type f16 = TensorDtype.Float16.t t",
+     "doc": "16-bit IEEE binary16 dual tensor.\n\n",
+     "page": "sig/TENSOR_DUAL.md#type-f16"
+    },
+    {
+     "kind": "type",
+     "name": "bf16",
+     "spec": "type bf16 = TensorDtype.BFloat16.t t",
+     "doc": "16-bit bfloat16 dual tensor.\n\n",
+     "page": "sig/TENSOR_DUAL.md#type-bf16"
+    },
+    {
+     "kind": "val",
+     "name": "const",
+     "spec": "val const : 'a Tensor.t -> 'a t",
+     "doc": "`const x` constructs a dual tensor with primal `x` and zero tangent.\n\n**Raises** `AutogradError` with `UnsupportedDtype` if `x` is not a floating-point tensor.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-const"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : 'a Tensor.t * 'a Tensor.t -> 'a t",
+     "doc": "`make (p, t)` constructs a dual tensor with primal `p` and tangent `t`.\n\n**Raises** `AutogradError` on non-float dtype, dtype mismatch, or shape mismatch.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "primal",
+     "spec": "val primal : 'a t -> 'a Tensor.t",
+     "doc": "`primal d` returns the primal tensor of `d`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-primal"
+    },
+    {
+     "kind": "val",
+     "name": "tangent",
+     "spec": "val tangent : 'a t -> 'a Tensor.t",
+     "doc": "`tangent d` returns the tangent tensor of `d`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-tangent"
+    },
+    {
+     "kind": "val",
+     "name": "dtype",
+     "spec": "val dtype : 'a t -> 'a TensorDtype.dtype",
+     "doc": "`dtype d` returns the element dtype witness of `d`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-dtype"
+    },
+    {
+     "kind": "val",
+     "name": "shape",
+     "spec": "val shape : 'a t -> int list",
+     "doc": "`shape d` returns the shape of `d`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-shape"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a t * 'a t -> 'a t",
+     "doc": "`add (a, b)` computes `a + b` with broadcasting.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a t * 'a t -> 'a t",
+     "doc": "`sub (a, b)` computes `a - b` with broadcasting.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : 'a t * 'a t -> 'a t",
+     "doc": "`mul (a, b)` computes `a * b` with broadcasting.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "divOp",
+     "spec": "val divOp : 'a t * 'a t -> 'a t",
+     "doc": "`divOp (a, b)` computes `a / b` with broadcasting.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-divop"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'a t -> 'a t",
+     "doc": "`neg a` computes `-a`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "abs",
+     "spec": "val abs : 'a t -> 'a t",
+     "doc": "`abs a` computes elementwise `|a|`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-abs"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'a * 'a t -> 'a t",
+     "doc": "`scale (c, a)` multiplies dual tensor `a` by constant scalar `c`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : 'a t * 'a t -> 'a t",
+     "doc": "`pow (a, b)` computes `a^b` with broadcasting.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "clip",
+     "spec": "val clip : {min : 'a option, max : 'a option} -> 'a t -> 'a t",
+     "doc": "`clip {min, max} a` clamps elements of `a` to `[min, max]`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-clip"
+    },
+    {
+     "kind": "val",
+     "name": "maximum",
+     "spec": "val maximum : 'a t * 'a t -> 'a t",
+     "doc": "`maximum (a, b)` computes elementwise maximum with broadcasting and 0.5 tie split.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-maximum"
+    },
+    {
+     "kind": "val",
+     "name": "minimum",
+     "spec": "val minimum : 'a t * 'a t -> 'a t",
+     "doc": "`minimum (a, b)` computes elementwise minimum with broadcasting and 0.5 tie split.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-minimum"
+    },
+    {
+     "kind": "val",
+     "name": "whereOp",
+     "spec": "val whereOp : Tensor.mask * 'a t * 'a t -> 'a t",
+     "doc": "`whereOp (cond, a, b)` selects `a` where `cond` is `true`, else `b`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-whereop"
+    },
+    {
+     "kind": "val",
+     "name": "exp",
+     "spec": "val exp : 'a t -> 'a t",
+     "doc": "`exp a` computes elementwise `exp(a)`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-exp"
+    },
+    {
+     "kind": "val",
+     "name": "expm1",
+     "spec": "val expm1 : 'a t -> 'a t",
+     "doc": "`expm1 a` computes elementwise `exp(a) - 1`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-expm1"
+    },
+    {
+     "kind": "val",
+     "name": "ln",
+     "spec": "val ln : 'a t -> 'a t",
+     "doc": "`ln a` computes elementwise natural logarithm `ln(a)`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-ln"
+    },
+    {
+     "kind": "val",
+     "name": "log1p",
+     "spec": "val log1p : 'a t -> 'a t",
+     "doc": "`log1p a` computes elementwise `ln(1 + a)`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-log1p"
+    },
+    {
+     "kind": "val",
+     "name": "sqrt",
+     "spec": "val sqrt : 'a t -> 'a t",
+     "doc": "`sqrt a` computes elementwise square root.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-sqrt"
+    },
+    {
+     "kind": "val",
+     "name": "sin",
+     "spec": "val sin : 'a t -> 'a t",
+     "doc": "`sin a` computes elementwise sine.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-sin"
+    },
+    {
+     "kind": "val",
+     "name": "cos",
+     "spec": "val cos : 'a t -> 'a t",
+     "doc": "`cos a` computes elementwise cosine.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-cos"
+    },
+    {
+     "kind": "val",
+     "name": "tan",
+     "spec": "val tan : 'a t -> 'a t",
+     "doc": "`tan a` computes elementwise tangent.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-tan"
+    },
+    {
+     "kind": "val",
+     "name": "asin",
+     "spec": "val asin : 'a t -> 'a t",
+     "doc": "`asin a` computes elementwise arc sine.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-asin"
+    },
+    {
+     "kind": "val",
+     "name": "acos",
+     "spec": "val acos : 'a t -> 'a t",
+     "doc": "`acos a` computes elementwise arc cosine.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-acos"
+    },
+    {
+     "kind": "val",
+     "name": "atan",
+     "spec": "val atan : 'a t -> 'a t",
+     "doc": "`atan a` computes elementwise arc tangent.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-atan"
+    },
+    {
+     "kind": "val",
+     "name": "sinh",
+     "spec": "val sinh : 'a t -> 'a t",
+     "doc": "`sinh a` computes elementwise hyperbolic sine.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-sinh"
+    },
+    {
+     "kind": "val",
+     "name": "cosh",
+     "spec": "val cosh : 'a t -> 'a t",
+     "doc": "`cosh a` computes elementwise hyperbolic cosine.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-cosh"
+    },
+    {
+     "kind": "val",
+     "name": "tanh",
+     "spec": "val tanh : 'a t -> 'a t",
+     "doc": "`tanh a` computes elementwise hyperbolic tangent.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-tanh"
+    },
+    {
+     "kind": "val",
+     "name": "erf",
+     "spec": "val erf : 'a t -> 'a t",
+     "doc": "`erf a` computes elementwise Gauss error function using `Special.erf`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-erf"
+    },
+    {
+     "kind": "val",
+     "name": "sigmoid",
+     "spec": "val sigmoid : 'a t -> 'a t",
+     "doc": "`sigmoid a` computes elementwise logistic sigmoid.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-sigmoid"
+    },
+    {
+     "kind": "val",
+     "name": "softplus",
+     "spec": "val softplus : 'a t -> 'a t",
+     "doc": "`softplus a` computes elementwise `ln(1 + exp(a))`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-softplus"
+    },
+    {
+     "kind": "val",
+     "name": "relu",
+     "spec": "val relu : 'a t -> 'a t",
+     "doc": "`relu a` computes elementwise rectified linear unit `max(0, a)`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-relu"
+    },
+    {
+     "kind": "val",
+     "name": "gelu",
+     "spec": "val gelu : 'a t -> 'a t",
+     "doc": "`gelu a` computes exact Gaussian Error Linear Unit `a * Phi(a)`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-gelu"
+    },
+    {
+     "kind": "val",
+     "name": "silu",
+     "spec": "val silu : 'a t -> 'a t",
+     "doc": "`silu a` computes elementwise `a * sigmoid(a)`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-silu"
+    },
+    {
+     "kind": "val",
+     "name": "matmul",
+     "spec": "val matmul : 'a t * 'a t -> 'a t",
+     "doc": "`matmul (a, b)` computes batched matrix multiplication with `Blas.matmul`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-matmul"
+    },
+    {
+     "kind": "val",
+     "name": "bmm",
+     "spec": "val bmm : 'a t * 'a t -> 'a t",
+     "doc": "`bmm (a, b)` computes strict 3-D batched matrix multiplication with `Blas.bmm`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-bmm"
+    },
+    {
+     "kind": "val",
+     "name": "einsum",
+     "spec": "val einsum : string * 'a t list -> 'a t",
+     "doc": "`einsum (expr, xs)` evaluates Einstein summation `expr` over dual tensors `xs`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-einsum"
+    },
+    {
+     "kind": "val",
+     "name": "sum",
+     "spec": "val sum : Tensor.reduce_opts -> 'a t -> 'a t",
+     "doc": "`sum opts a` sums `a` according to `opts`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-sum"
+    },
+    {
+     "kind": "val",
+     "name": "mean",
+     "spec": "val mean : Tensor.reduce_opts -> 'a t -> 'a t",
+     "doc": "`mean opts a` computes arithmetic mean of `a` according to `opts`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-mean"
+    },
+    {
+     "kind": "val",
+     "name": "logsumexp",
+     "spec": "val logsumexp : {axes : int list option, keepdims : bool} -> 'a t -> 'a t",
+     "doc": "`logsumexp opts a` computes overflow-safe `ln(sum(exp(a)))` along `opts`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-logsumexp"
+    },
+    {
+     "kind": "val",
+     "name": "softmax",
+     "spec": "val softmax : {axis : int} -> 'a t -> 'a t",
+     "doc": "`softmax opts a` computes normalized exponential probabilities along `axis`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-softmax"
+    },
+    {
+     "kind": "val",
+     "name": "logSoftmax",
+     "spec": "val logSoftmax : {axis : int} -> 'a t -> 'a t",
+     "doc": "`logSoftmax opts a` computes `a - logsumexp(a)` along `axis`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-logsoftmax"
+    },
+    {
+     "kind": "val",
+     "name": "reshape",
+     "spec": "val reshape : 'a t * int list -> 'a t",
+     "doc": "`reshape (a, shape)` reshapes `a` to `shape`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-reshape"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : 'a t -> 'a t",
+     "doc": "`transpose a` reverses all axes of `a`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "transpose2d",
+     "spec": "val transpose2d : 'a t -> 'a t",
+     "doc": "`transpose2d a` swaps the last two axes of `a`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-transpose2d"
+    },
+    {
+     "kind": "val",
+     "name": "permute",
+     "spec": "val permute : 'a t * int list -> 'a t",
+     "doc": "`permute (a, axes)` reorders axes of `a` according to `axes`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-permute"
+    },
+    {
+     "kind": "val",
+     "name": "squeeze",
+     "spec": "val squeeze : 'a t * int list option -> 'a t",
+     "doc": "`squeeze (a, axesOpt)` drops size-1 dimensions of `a`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-squeeze"
+    },
+    {
+     "kind": "val",
+     "name": "unsqueeze",
+     "spec": "val unsqueeze : 'a t * int -> 'a t",
+     "doc": "`unsqueeze (a, axis)` inserts a size-1 dimension at `axis`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-unsqueeze"
+    },
+    {
+     "kind": "val",
+     "name": "broadcastTo",
+     "spec": "val broadcastTo : 'a t * int list -> 'a t",
+     "doc": "`broadcastTo (a, shape)` broadcasts `a` to `shape`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-broadcastto"
+    },
+    {
+     "kind": "val",
+     "name": "slice",
+     "spec": "val slice : 'a t * Tensor.slice_item list -> 'a t",
+     "doc": "`slice (a, items)` slices `a` according to `items`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-slice"
+    },
+    {
+     "kind": "val",
+     "name": "flip",
+     "spec": "val flip : 'a t * int list -> 'a t",
+     "doc": "`flip (a, axes)` reverses elements of `a` along `axes`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-flip"
+    },
+    {
+     "kind": "val",
+     "name": "concat",
+     "spec": "val concat : {axis : int} -> 'a t list -> 'a t",
+     "doc": "`concat {axis} xs` concatenates dual tensors `xs` along `axis`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-concat"
+    },
+    {
+     "kind": "val",
+     "name": "stack",
+     "spec": "val stack : {axis : int} -> 'a t list -> 'a t",
+     "doc": "`stack {axis} xs` stacks equal-shape dual tensors `xs` along a new `axis`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-stack"
+    },
+    {
+     "kind": "val",
+     "name": "cast",
+     "spec": "val cast : 'b TensorDtype.dtype -> 'a t -> 'b t",
+     "doc": "`cast dt a` converts dual tensor `a` to target float dtype `dt`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-cast"
+    },
+    {
+     "kind": "val",
+     "name": "jvp",
+     "spec": "val jvp : ('a t -> 'b t) -> 'a Tensor.t * 'a Tensor.t -> 'b Tensor.t * 'b Tensor.t",
+     "doc": "`jvp f (x, v)` evaluates `(f(x), J_f(x) v)` in a single forward pass.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-jvp"
+    },
+    {
+     "kind": "val",
+     "name": "jvpList",
+     "spec": "val jvpList : ('a t list -> 'b t list) -> ('a Tensor.t * 'a Tensor.t) list -> ('b Tensor.t * 'b Tensor.t) list",
+     "doc": "`jvpList f pairs` evaluates multi-input, multi-output Jacobian-vector products.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-jvplist"
+    },
+    {
+     "kind": "val",
+     "name": "jacfwd",
+     "spec": "val jacfwd : ('a t -> 'b t) -> 'a Tensor.t -> 'b Tensor.t",
+     "doc": "`jacfwd f x` computes the full Jacobian `J_f(x)` of shape `outShape @ inShape`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-jacfwd"
+    },
+    {
+     "kind": "val",
+     "name": "customJvp",
+     "spec": "val customJvp : {forward : 'a Tensor.t * 'a Tensor.t -> 'b Tensor.t * 'b Tensor.t} -> 'a t -> 'b t",
+     "doc": "`customJvp {forward} x` applies a custom forward-mode JVP rule to `x`.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-customjvp"
+    },
+    {
+     "kind": "val",
+     "name": "customJvpList",
+     "spec": "val customJvpList : {forward : 'a Tensor.t list * 'a Tensor.t list -> 'b Tensor.t list * 'b Tensor.t list} -> 'a t list -> 'b t list",
+     "doc": "`customJvpList {forward} xs` applies a custom multi-input/output JVP rule.\n\n",
+     "page": "sig/TENSOR_DUAL.md#val-customjvplist"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Autograd": "AUTOGRAD",
+  "AutogradError": "AUTOGRAD_ERROR",
+  "AutogradRepl": "AUTOGRAD_REPL",
+  "Dual": "DUAL",
+  "GradCheck": "GRAD_CHECK",
+  "GradLapack": "GRAD_LAPACK",
+  "TensorDual": "TENSOR_DUAL"
+ }
+}

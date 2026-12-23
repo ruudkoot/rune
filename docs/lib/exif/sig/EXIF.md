@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 28 of 28 entries documented |
+| Documentation | 31 of 31 entries documented |
 | Tests | not listed |
 | Source | [lib/exif/exif\_sig.sml](../../../../lib/exif/exif_sig.sml) |
 
@@ -35,6 +35,7 @@ and entry-count guards.
 [Parsing and serialization](#parsing-and-serialization) &middot;
 [Inspection and editing](#inspection-and-editing) &middot;
 [Common camera and geometry tag helpers](#common-camera-and-geometry-tag-helpers) &middot;
+[GPS WGS84 coordinate helpers](#gps-wgs84-coordinate-helpers) &middot;
 [Shared TIFF 6.0 Field Codecs (used by \`lib/tiff\`)](#shared-tiff-60-field-codecs-used-by-libtiff)
 
 ## Interface
@@ -89,6 +90,13 @@ sig
   val <a href="#val-make">make</a> : t -&gt; string option
   val <a href="#val-model">model</a> : t -&gt; string option
   val <a href="#val-software">software</a> : t -&gt; string option
+  type <a href="#type-gps_coord">gps_coord</a> = {
+    <a href="#fld-gps_coord.latdeg">latDeg</a> : real,
+    <a href="#fld-gps_coord.londeg">lonDeg</a> : real,
+    <a href="#fld-gps_coord.altmeters">altMeters</a> : real option
+  }
+  val <a href="#val-gpscoord">gpsCoord</a> : t -&gt; gps_coord option
+  val <a href="#val-setgpscoord">setGpsCoord</a> : t * gps_coord -&gt; t
   val <a href="#val-fieldtypesize">fieldTypeSize</a> : int -&gt; int option
   val <a href="#val-decodefield">decodeField</a> : byte_order -&gt; {<a href="#fld-decodefield.fieldtype">fieldType</a> : int, <a href="#fld-decodefield.count">count</a> : int, <a href="#fld-decodefield.bytes">bytes</a> : Word8Vector.vector, <a href="#fld-decodefield.offset">offset</a> : int} -&gt; value option
   val <a href="#val-encodefield">encodeField</a> : byte_order -&gt; value -&gt; {<a href="#fld-encodefield.fieldtype">fieldType</a> : int, <a href="#fld-encodefield.count">count</a> : int, <a href="#fld-encodefield.bytes">bytes</a> : Word8Vector.vector}
@@ -463,6 +471,57 @@ val software : t -> string option
 present.
 
 **Example** `software (set (empty, {ifd = Ifd0, tag = 0x0131, value = Ascii "Rune 1.0"})) = SOME "Rune 1.0"`
+
+## GPS WGS84 coordinate helpers
+
+### <a name="type-gps_coord"></a>`gps_coord`
+
+```sml
+type gps_coord = {
+  latDeg : real,
+  lonDeg : real,
+  altMeters : real option
+}
+```
+
+WGS84 geographic coordinates decoded from or encoded into [`GpsIfd`](#con-gpsifd).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-gps_coord.latdeg"></a>`latDeg` | `real` | Latitude in decimal degrees `[-90.0, 90.0]` (`N >= 0`, `S < 0`). |
+| <a name="fld-gps_coord.londeg"></a>`lonDeg` | `real` | Longitude in decimal degrees `[-180.0, 180.0]` (`E >= 0`, `W < 0`). |
+| <a name="fld-gps_coord.altmeters"></a>`altMeters` | `real option` | Optional altitude in meters (`>= 0` above sea level, `< 0` below). |
+
+### <a name="val-gpscoord"></a>`gpsCoord`
+
+```sml
+val gpsCoord : t -> gps_coord option
+```
+
+`gpsCoord exif` decodes WGS84 latitude, longitude, and optional altitude
+from [`GpsIfd`](#con-gpsifd) tags `0x0001`..`0x0006`.
+
+Returns `NONE` if latitude or longitude tags are absent, malformed,
+have zero denominators, or fall outside `[-90, 90]` / `[-180, 180]`. If
+altitude tags are absent or malformed, `altMeters` is `NONE`.
+
+**Example** `case gpsCoord (setGpsCoord (empty, {latDeg = 52.37, lonDeg = 4.89, altMeters = SOME 12.5})) of SOME c => Real.abs (#latDeg c - 52.37) < 1.0e~6 andalso Real.abs (#lonDeg c - 4.89) < 1.0e~6 | NONE => false`
+
+### <a name="val-setgpscoord"></a>`setGpsCoord`
+
+```sml
+val setGpsCoord : t * gps_coord -> t
+```
+
+`setGpsCoord (exif, coord)` writes WGS84 DMS latitude, longitude, and
+optional altitude into [`GpsIfd`](#con-gpsifd) tags `0x0001`..`0x0006`.
+
+Removes `0x0005` and `0x0006` when `altMeters` is `NONE`.
+
+**Raises** [`ExifError`](#exn-exiferror) if `latDeg` is outside `[-90.0, 90.0]`, `lonDeg` is
+outside `[-180.0, 180.0]`, or any coordinate or altitude is non-finite.
+
+**Example** `lookup (setGpsCoord (empty, {latDeg = ~33.86, lonDeg = 151.21, altMeters = NONE}), GpsIfd, 0x0001) = SOME (Ascii "S")`
 
 ## Shared TIFF 6.0 Field Codecs (used by \`lib/tiff\`)
 

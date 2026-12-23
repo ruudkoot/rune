@@ -33,6 +33,16 @@ struct
       V.smlToListImm irritants
     ]
 
+  type mv_snapshot = {
+    count : int,
+    primary : V.scm_val,
+    extra : V.scm_val list
+  }
+
+  val multipleValuesLimit : int = 256
+  val mvCount : int ref = ref 1
+  val mvBuf : V.scm_val array = Array.array (multipleValuesLimit, V.Void)
+
   val winders : V.winder list ref = ref []
   val handlers : V.proc_val list ref = ref []
   val params : (int * V.scm_val ref) list ref = ref []
@@ -43,6 +53,8 @@ struct
 
   fun reset () : unit =
     (clearError ();
+     mvCount := 1;
+     Array.modify (fn _ => V.Void) mvBuf;
      winders := [];
      handlers := [];
      params := [];
@@ -60,13 +72,84 @@ struct
   fun unpackValues (V.MultiVal vec) = Vector.foldr op:: [] vec
     | unpackValues v = [v]
 
+  fun setValuesVec (vec : V.scm_val vector) : V.scm_val =
+    let val n = Vector.length vec in
+      if n = 0 then (mvCount := 0; V.Void)
+      else if n = 1 then (mvCount := 1; Vector.sub (vec, 0))
+      else if n <= multipleValuesLimit then
+        let
+          fun fill i =
+            if i >= n then ()
+            else (Array.update (mvBuf, i, Vector.sub (vec, i)); fill (i + 1))
+        in
+          fill 1;
+          mvCount := n;
+          Vector.sub (vec, 0)
+        end
+      else
+        (mvCount := 1; V.MultiVal vec)
+    end
+
+  fun setValuesList (xs : V.scm_val list) : V.scm_val =
+    setValuesVec (Vector.fromList xs)
+
+  fun getValuesList (primary : V.scm_val) : V.scm_val list =
+    case primary of
+      V.MultiVal vec => (mvCount := 1; Vector.foldr op:: [] vec)
+    | _ =>
+        let
+          val cnt = !mvCount
+          val () = mvCount := 1
+        in
+          if cnt <= 0 then []
+          else if cnt = 1 then [primary]
+          else
+            let
+              fun collect (i, acc) =
+                if i < 1 then primary :: acc
+                else collect (i - 1, Array.sub (mvBuf, i) :: acc)
+            in
+              collect (Int.min (cnt, multipleValuesLimit) - 1, [])
+            end
+        end
+
+  fun saveMV (primary : V.scm_val) : mv_snapshot =
+    let
+      val cnt = !mvCount
+      val () = mvCount := 1
+      fun collect (i, acc) =
+        if i < 1 then acc
+        else collect (i - 1, Array.sub (mvBuf, i) :: acc)
+      val extra =
+        if cnt <= 1 then []
+        else collect (Int.min (cnt, multipleValuesLimit) - 1, [])
+    in
+      {count = cnt, primary = primary, extra = extra}
+    end
+
+  fun restoreMV ({count, primary, extra} : mv_snapshot) : V.scm_val =
+    if count <= 0 then (mvCount := 0; V.Void)
+    else if count = 1 then (mvCount := 1; primary)
+    else
+      let
+        fun fill (_, []) = ()
+          | fill (i, x :: xs) =
+              if i >= multipleValuesLimit then ()
+              else (Array.update (mvBuf, i, x); fill (i + 1, xs))
+      in
+        fill (1, extra);
+        mvCount := count;
+        primary
+      end
+
   (* ---- Exception raising ---- *)
 
   fun raiseNonContinuable (exObj : V.scm_val, k : V.scm_val -> unit) : unit =
     case !handlers of
       [] => !uncaughtHook exObj
     | h :: rest =>
-        (handlers := rest;
+        (mvCount := 1;
+         handlers := rest;
          callProc1 (h, fn _ =>
            raiseNonContinuable (
              makeSimpleError ("raise", "exception handler returned from non-continuable raise", [exObj]),
@@ -77,7 +160,8 @@ struct
     case !handlers of
       [] => !uncaughtHook exObj
     | h :: rest =>
-        (handlers := rest;
+        (mvCount := 1;
+         handlers := rest;
          callProc1 (h, fn res =>
            (handlers := h :: rest;
             k res),
@@ -156,14 +240,7 @@ struct
   and callVal (fnVal : V.scm_val, k : V.scm_val -> unit, args : V.scm_val vector) : unit =
     case fnVal of
       V.Proc p => callProcN (p, k, args)
-    | V.Cont c =>
-        let
-          val arg =
-            if Vector.length args = 1 then Vector.sub (args, 0)
-            else V.MultiVal args
-        in
-          invokeCont (c, arg)
-        end
+    | V.Cont c => invokeCont (c, setValuesVec args)
     | _ =>
         raiseNonContinuable (
           makeSimpleError ("apply", "attempt to call non-procedure", [fnVal]),
@@ -190,7 +267,8 @@ struct
       if exits > 0 then
         case curr of
           (V.Winder (_, _, afterFn)) :: rest =>
-            (winders := rest;
+            (mvCount := 1;
+             winders := rest;
              callProc0 (afterFn, fn _ => doWind (target, doneK)))
         | [] => doneK ()
       else if enters > 0 then
@@ -198,6 +276,7 @@ struct
           val nextFrame = List.nth (target, enters - 1)
           val V.Winder (_, beforeFn, _) = nextFrame
         in
+          mvCount := 1;
           callProc0 (beforeFn, fn _ =>
             (winders := nextFrame :: !winders;
              doWind (target, doneK)))
@@ -210,10 +289,12 @@ struct
     V.Cont (V.ContVal (k, !winders, !handlers, !params))
 
   and invokeCont (V.ContVal (k, targetWinders, targetHandlers, targetParams), arg : V.scm_val) : unit =
-    doWind (targetWinders, fn () =>
-      (handlers := targetHandlers;
-       params := targetParams;
-       k arg))
+    let val savedMv = saveMV arg in
+      doWind (targetWinders, fn () =>
+        (handlers := targetHandlers;
+         params := targetParams;
+         k (restoreMV savedMv)))
+    end
 
   and dynamicWind (beforeFn : V.proc_val, thunkFn : V.proc_val, afterFn : V.proc_val,
                    k : V.scm_val -> unit) : unit =
@@ -221,17 +302,22 @@ struct
       val frame = V.Winder (freshWinderId (), beforeFn, afterFn)
       val savedWinders = !winders
     in
+      mvCount := 1;
       callProc0 (beforeFn, fn _ =>
-        (winders := frame :: savedWinders;
+        (mvCount := 1;
+         winders := frame :: savedWinders;
          callProc0 (thunkFn, fn res =>
-           (winders := savedWinders;
-            callProc0 (afterFn, fn _ => k res)))))
+           let val savedMv = saveMV res in
+             winders := savedWinders;
+             callProc0 (afterFn, fn _ => k (restoreMV savedMv))
+           end)))
     end
 
   and withExnHandler (handler : V.proc_val, thunk : V.proc_val, k : V.scm_val -> unit) : unit =
     let
       val oldHandlers = !handlers
     in
+      mvCount := 1;
       handlers := handler :: oldHandlers;
       callProc0 (thunk, fn res =>
         (handlers := oldHandlers;

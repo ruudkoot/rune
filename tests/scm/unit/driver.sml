@@ -107,6 +107,9 @@ struct
       val () = check ("--help mentions --language", String.isSubstring "--language" helpOut)
       val () = check ("--help mentions --phasing", String.isSubstring "--phasing" helpOut)
       val () = check ("--help mentions --target", String.isSubstring "--target" helpOut)
+      val () = check ("--help mentions --stdlib", String.isSubstring "--stdlib" helpOut)
+      val () = check ("--help mentions --no-stdlib", String.isSubstring "--no-stdlib" helpOut)
+      val () = check ("--help mentions --emit-stdlib", String.isSubstring "--emit-stdlib" helpOut)
 
       val verOut = needCmd ("--version", "timeout 60 " ^ rschemeComp ^ " --version")
       val () = check ("--version prefix", String.isPrefix "rscheme " verOut)
@@ -221,6 +224,13 @@ struct
       val outExpr = needCmd ("run -e expr reg",
         "timeout 60 bin/runevm " ^ vmHeapLimitFlag ^ " " ^ shellQuote exprReg)
       val () = Expect.eq (fn s => s) ("runevm (+ 1 2)", "3", fn () => outExpr)
+
+      val exprNoStd = dir ^ "/expr_nostd.rbc"
+      val _ = needCmd ("compile -e expr --no-stdlib",
+        "timeout 120 " ^ rschemeComp ^ " --no-stdlib -e '(+ 1 2)' -o " ^ shellQuote exprNoStd)
+      val outNoStd = needCmd ("run -e expr --no-stdlib",
+        "timeout 60 bin/runevm " ^ vmHeapLimitFlag ^ " " ^ shellQuote exprNoStd)
+      val () = Expect.eq (fn s => s) ("runevm --no-stdlib (+ 1 2)", "3", fn () => outNoStd)
 
       (* Full Scheme source file across ScmInterp, -O0/-O2 registers, and stack *)
       val scmFile = dir ^ "/prog.scm"
@@ -584,6 +594,100 @@ struct
     in
       ()
     end
+
+  (* ---- 9. M9: Whole-program `--whole -O2` optimization & `-O1` byte-identity ---- *)
+
+  fun testWholeO2 () : unit =
+    let
+      val dir = mkTempDir "scm_drv_whole_o2"
+      val libDir = dir ^ "/libs"
+      val storeDir = dir ^ "/store"
+      val () = OS.FileSys.mkDir libDir
+      val () = OS.FileSys.mkDir (libDir ^ "/m9")
+
+      fun readBytes (p : string) : Word8Vector.vector =
+        let val ins = BinIO.openIn p in
+          BinIO.inputAll ins before BinIO.closeIn ins
+        end
+
+      val () = writeFile (libDir ^ "/m9/math.sld",
+        "(define-library (m9 math)\n"
+        ^ "  (import (scheme base))\n"
+        ^ "  (export add-mul unused-table)\n"
+        ^ "  (begin\n"
+        ^ "    (define (add-mul a b c) (+ (* a b) c))\n"
+        ^ "    (define (unused-table n) (make-vector n 42))))\n")
+      val r7Main = dir ^ "/m9_r7.scm"
+      val () = writeFile (r7Main,
+        "(import (scheme base) (scheme write) (m9 math))\n"
+        ^ "(display (call-with-values (lambda () (values (add-mul 6 7 1) 10)) +))\n")
+
+      val r7WholeO1 = dir ^ "/r7_whole_o1.rbc"
+      val r7SepO1 = dir ^ "/r7_sep_o1.rbc"
+      val r7WholeO2 = dir ^ "/r7_whole_o2.rbc"
+      val r7WholeO2Stk = dir ^ "/r7_whole_o2_stk.rbc"
+      val _ = needCmd ("m9 r7 whole -O1",
+        "timeout 120 " ^ rschemeComp ^ " -O1 --whole --no-store --no-stdlib -I "
+        ^ shellQuote libDir ^ " -o " ^ shellQuote r7WholeO1 ^ " " ^ shellQuote r7Main)
+      val _ = needCmd ("m9 r7 sep -O1",
+        "timeout 120 " ^ rschemeComp ^ " -O1 --store " ^ shellQuote storeDir ^ " -I "
+        ^ shellQuote libDir ^ " -o " ^ shellQuote r7SepO1 ^ " " ^ shellQuote r7Main)
+      val () = check ("m9 r7 -O1 whole==separate byte-identity",
+        readBytes r7WholeO1 = readBytes r7SepO1)
+
+      val _ = needCmd ("m9 r7 whole -O2 reg",
+        "timeout 120 " ^ rschemeComp ^ " -O2 --whole --lint=2 -I "
+        ^ shellQuote libDir ^ " -o " ^ shellQuote r7WholeO2 ^ " " ^ shellQuote r7Main)
+      val _ = needCmd ("m9 r7 whole -O2 stack",
+        "timeout 120 " ^ rschemeComp ^ " --target=stack -O2 --whole --lint=2 -I "
+        ^ shellQuote libDir ^ " -o " ^ shellQuote r7WholeO2Stk ^ " " ^ shellQuote r7Main)
+      val outO1 = trimTrailingNl (needCmd ("m9 r7 o1 vm",
+        "timeout 60 bin/runevm " ^ vmHeapLimitFlag ^ " " ^ shellQuote r7WholeO1))
+      val outO2 = trimTrailingNl (needCmd ("m9 r7 o2 vm reg",
+        "timeout 60 bin/runevm " ^ vmHeapLimitFlag ^ " " ^ shellQuote r7WholeO2))
+      val outO2Stk = trimTrailingNl (needCmd ("m9 r7 o2 vm stk",
+        "timeout 60 bin/runevm-stack " ^ vmHeapLimitFlag ^ " " ^ shellQuote r7WholeO2Stk))
+      val () = Expect.eq (fn s => s) ("m9 r7 o1 vm", "53", fn () => outO1)
+      val () = Expect.eq (fn s => s) ("m9 r7 o2 vm reg", "53", fn () => outO2)
+      val () = Expect.eq (fn s => s) ("m9 r7 o2 vm stk", "53", fn () => outO2Stk)
+      val () = check ("m9 r7 whole -O2 shrinks .rbc vs -O1 via shaking+inlining",
+        Word8Vector.length (readBytes r7WholeO2) < Word8Vector.length (readBytes r7WholeO1))
+
+      (* R6RS multi-module `--whole -O2` *)
+      val () = writeFile (libDir ^ "/m9/r6helper.sls",
+        "#!r6rs\n"
+        ^ "(library (m9 r6helper)\n"
+        ^ "  (export sq-sum unused-vec)\n"
+        ^ "  (import (rnrs base (6)))\n"
+        ^ "  (define (sq-sum x y) (+ (* x x) (* y y)))\n"
+        ^ "  (define (unused-vec) (make-vector 100 9)))\n")
+      val r6Main = dir ^ "/m9_r6.scm"
+      val () = writeFile (r6Main,
+        "#!r6rs\n"
+        ^ "(import (rnrs base (6)) (rnrs io simple (6)) (m9 r6helper))\n"
+        ^ "(display (sq-sum 3 4))\n")
+      val r6WholeO2 = dir ^ "/r6_whole_o2.rbc"
+      val _ = needCmd ("m9 r6 whole -O2",
+        "timeout 120 " ^ rschemeComp ^ " --language=r6rs -O2 --whole --lint=2 -I "
+        ^ shellQuote libDir ^ " -o " ^ shellQuote r6WholeO2 ^ " " ^ shellQuote r6Main)
+      val r6Out = trimTrailingNl (needCmd ("m9 r6 whole -O2 vm",
+        "timeout 60 bin/runevm " ^ vmHeapLimitFlag ^ " " ^ shellQuote r6WholeO2))
+      val () = Expect.eq (fn s => s) ("m9 r6 whole -O2 vm", "25", fn () => r6Out)
+
+      (* `eval`-reachable R7RS program under `--whole -O2` retains dynamic eval *)
+      val evMain = dir ^ "/m9_eval.scm"
+      val () = writeFile (evMain,
+        "(import (scheme base) (scheme eval) (scheme write))\n"
+        ^ "(display (eval '(+ 40 2) (environment '(scheme base))))\n")
+      val evWholeO2 = dir ^ "/eval_whole_o2.rbc"
+      val _ = needCmd ("m9 eval whole -O2",
+        "timeout 120 " ^ rschemeComp ^ " -O2 --whole --lint=2 -o " ^ shellQuote evWholeO2 ^ " " ^ shellQuote evMain)
+      val evOut = trimTrailingNl (needCmd ("m9 eval whole -O2 vm",
+        "timeout 60 bin/runevm " ^ vmHeapLimitFlag ^ " " ^ shellQuote evWholeO2))
+      val () = Expect.eq (fn s => s) ("m9 eval whole -O2 vm", "42", fn () => evOut)
+    in
+      ()
+    end
 end
 
 structure ScmDriverTestMain = Main (struct
@@ -612,6 +716,9 @@ structure ScmDriverTestMain = Main (struct
       handle e => (ScmDriverTest.cleanupTempDirs (); raise e)),
     Test.it "challenger-regressions" (fn () =>
       (ScmDriverTest.testChallengerRegressions (); ScmDriverTest.cleanupTempDirs ())
+      handle e => (ScmDriverTest.cleanupTempDirs (); raise e)),
+    Test.it "whole-o2" (fn () =>
+      (ScmDriverTest.testWholeO2 (); ScmDriverTest.cleanupTempDirs ())
       handle e => (ScmDriverTest.cleanupTempDirs (); raise e))
   ]
 end)

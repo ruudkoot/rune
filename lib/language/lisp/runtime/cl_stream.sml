@@ -55,7 +55,9 @@ struct
     deleteOnAbort : bool,
     backupPath : string option,
     inBuf : Word8Vector.vector ref,
-    inPos : int ref
+    inPos : int ref,
+    outBuf : Word8Array.array,
+    outPos : int ref
   }
 
   val fileMetaTable : file_meta IntMap.map ref = ref IntMap.empty
@@ -236,7 +238,9 @@ struct
             deleteOnAbort = delAbort,
             backupPath = backup,
             inBuf = ref (Word8Vector.fromList []),
-            inPos = ref 0
+            inPos = ref 0,
+            outBuf = Word8Array.array (if dir = V.StreamIn then 0 else 8192, 0w0),
+            outPos = ref 0
           }
         in
           fileMetaTable := IntMap.insert (!fileMetaTable, #id r, meta);
@@ -416,12 +420,37 @@ struct
     case #backing r of
       V.StreamStringOut {chunks, len} =>
         let
-          val cps = List.concat (List.rev (!chunks))
+          val chunkList = List.rev (!chunks)
+          val totalLen = !len
           val () = chunks := []
           val () = len := 0
           val () = #column r := 0
+          fun allAsciiChunks [] = true
+            | allAsciiChunks (c :: rest) =
+                List.all (fn cp => cp >= 0 andalso cp < 128) c andalso allAsciiChunks rest
         in
-          String.concat (List.map Utf8.encode cps)
+          if totalLen = 0 then ""
+          else if allAsciiChunks chunkList then
+            let
+              val arr = Word8Array.array (totalLen, 0w0)
+              fun fill ([], idx) = idx
+                | fill (c :: rest, idx) =
+                    let
+                      fun fillChunk ([], i) = i
+                        | fillChunk (cp :: cs, i) =
+                            (Word8Array.update (arr, i, Word8.fromInt cp);
+                             fillChunk (cs, i + 1))
+                    in
+                      fill (rest, fillChunk (c, idx))
+                    end
+              val _ = fill (chunkList, 0)
+            in
+              Byte.bytesToString (Word8Array.vector arr)
+            end
+          else
+            let val cps = List.concat chunkList in
+              String.concat (List.map Utf8.encode cps)
+            end
         end
     | _ => typeErr ("get-output-stream-string: expected output string-stream", V.Stream s, "STRING-STREAM")
 
@@ -529,6 +558,27 @@ struct
       V.StreamEcho {output, ...} => output
     | _ => typeErr ("echo-stream-output-stream: expected echo-stream", V.Stream s, "ECHO-STREAM")
 
+  fun flushOutBufOnClose (meta : file_meta, fd : Posix.IO.file_desc) : unit =
+    let
+      val n = !(#outPos meta)
+    in
+      if n <= 0 then ()
+      else
+        let
+          val vec = Word8ArraySlice.vector (Word8ArraySlice.slice (#outBuf meta, 0, SOME n))
+          val () = #outPos meta := 0
+          val total = Word8Vector.length vec
+          fun lp off =
+            if off >= total then ()
+            else
+              let val w = Posix.IO.writeVec (fd, Word8VectorSlice.slice (vec, off, NONE)) in
+                if w <= 0 then () else lp (off + w)
+              end
+        in
+          lp 0 handle OS.SysErr _ => ()
+        end
+    end
+
   fun closeStream (s as V.ClStream r : V.cl_stream, abortP : bool) : bool =
     let
       val wasOpen = not (!(#closed r))
@@ -538,7 +588,8 @@ struct
          SOME meta =>
            (case !(#fd meta) of
               SOME fd =>
-                ((Posix.IO.close fd handle OS.SysErr _ => ());
+                (if abortP then #outPos meta := 0 else flushOutBufOnClose (meta, fd);
+                 (Posix.IO.close fd handle OS.SysErr _ => ());
                  #fd meta := NONE;
                  if abortP then (
                    (if #deleteOnAbort meta then (OS.FileSys.remove (#path meta) handle OS.SysErr _ => ()) else ());
@@ -616,6 +667,58 @@ struct
 
   (* ---- Low-level buffered Posix.IO helpers for FILE-STREAM ---- *)
 
+  fun writeAllFd (fd : Posix.IO.file_desc, v : Word8Vector.vector, strm : V.cl_stream) : unit =
+    let
+      val total = Word8Vector.length v
+      fun loop off =
+        if off >= total then ()
+        else
+          let
+            val slice = Word8VectorSlice.slice (v, off, NONE)
+            val n =
+              Posix.IO.writeVec (fd, slice)
+              handle OS.SysErr (msg, _) => streamErr ("Write error: " ^ msg, strm)
+          in
+            if n <= 0 then streamErr ("Short write error", strm)
+            else loop (off + n)
+          end
+    in
+      loop 0
+    end
+
+  fun flushOutBuf (meta : file_meta, fd : Posix.IO.file_desc, strm : V.cl_stream) : unit =
+    let
+      val n = !(#outPos meta)
+    in
+      if n <= 0 then ()
+      else
+        let
+          val vec = Word8ArraySlice.vector (Word8ArraySlice.slice (#outBuf meta, 0, SOME n))
+        in
+          #outPos meta := 0;
+          writeAllFd (fd, vec, strm)
+        end
+    end
+
+  fun writeOutVecMeta (meta : file_meta, fd : Posix.IO.file_desc, v : Word8Vector.vector, strm : V.cl_stream) : unit =
+    let
+      val cap = Word8Array.length (#outBuf meta)
+      val len = Word8Vector.length v
+      val pos = !(#outPos meta)
+    in
+      if cap = 0 orelse len >= cap then (
+        flushOutBuf (meta, fd, strm);
+        writeAllFd (fd, v, strm)
+      ) else if pos + len > cap then (
+        flushOutBuf (meta, fd, strm);
+        Word8ArraySlice.copyVec {src = Word8VectorSlice.full v, dst = #outBuf meta, di = 0};
+        #outPos meta := len
+      ) else (
+        Word8ArraySlice.copyVec {src = Word8VectorSlice.full v, dst = #outBuf meta, di = pos};
+        #outPos meta := pos + len
+      )
+    end
+
   fun syncInBuf (meta : file_meta, fd : Posix.IO.file_desc) : unit =
     let
       val buf = !(#inBuf meta)
@@ -640,8 +743,9 @@ struct
         SOME (Word8Vector.sub (buf, pos))
       ) else
         let
+          val () = if !(#outPos meta) > 0 then flushOutBuf (meta, fd, strm) else ()
           val vec =
-            Posix.IO.readVec (fd, 4096)
+            Posix.IO.readVec (fd, 16384)
             handle OS.SysErr (msg, _) => streamErr ("Read error: " ^ msg, strm)
         in
           if Word8Vector.length vec = 0 then NONE
@@ -651,25 +755,6 @@ struct
             SOME (Word8Vector.sub (vec, 0))
           )
         end
-    end
-
-  fun writeAllFd (fd : Posix.IO.file_desc, v : Word8Vector.vector, strm : V.cl_stream) : unit =
-    let
-      val total = Word8Vector.length v
-      fun loop off =
-        if off >= total then ()
-        else
-          let
-            val slice = Word8VectorSlice.slice (v, off, NONE)
-            val n =
-              Posix.IO.writeVec (fd, slice)
-              handle OS.SysErr (msg, _) => streamErr ("Write error: " ^ msg, strm)
-          in
-            if n <= 0 then streamErr ("Short write error", strm)
-            else loop (off + n)
-          end
-    in
-      loop 0
     end
 
   fun unreadBytesMeta (meta : file_meta, bs : Word8.word list) : unit =
@@ -766,6 +851,7 @@ struct
             (case !(#fd meta) of
                SOME fd =>
                  let
+                   val () = if !(#outPos meta) > 0 then flushOutBuf (meta, fd, s) else ()
                    val st = Posix.FileSys.fstat fd
                      handle OS.SysErr (msg, _) => fileErr ("file-length failed: " ^ msg, #path meta)
                    val sz = IntInf.fromLarge (Position.toLarge (Posix.FileSys.ST.size st))
@@ -806,8 +892,10 @@ struct
                       else
                         List.length (!(#unreadBytes r))
                     val byteOff =
-                      IntInf.- (IntInf.fromLarge (Position.toLarge osOff),
-                                IntInf.fromInt (rem + unreadDelta))
+                      IntInf.+ (
+                        IntInf.- (IntInf.fromLarge (Position.toLarge osOff),
+                                  IntInf.fromInt (rem + unreadDelta)),
+                        IntInf.fromInt (!(#outPos meta)))
                     val byteOff' = if IntInf.< (byteOff, IntInf.fromInt 0) then IntInf.fromInt 0 else byteOff
                     val bpe = IntInf.fromInt (bytesPerElem meta)
                   in
@@ -858,6 +946,7 @@ struct
              case !(#fd meta) of
                SOME fd =>
                  let
+                   val () = if !(#outPos meta) > 0 then flushOutBuf (meta, fd, s) else ()
                    val () = #unreadChars r := []
                    val () = #unreadBytes r := []
                    val () = #inBuf meta := Word8Vector.fromList []
@@ -1022,7 +1111,19 @@ struct
                         (case !(#fd meta) of
                            SOME fd =>
                              (syncInBuf (meta, fd);
-                              writeAllFd (fd, encodeCpMeta (meta, cp, s), s);
+                              if cp < 128 andalso Word8Array.length (#outBuf meta) > 0 then
+                                let
+                                  val pos = !(#outPos meta)
+                                  val cap = Word8Array.length (#outBuf meta)
+                                in
+                                  if pos >= cap then flushOutBuf (meta, fd, s) else ();
+                                  let val p = !(#outPos meta) in
+                                    Word8Array.update (#outBuf meta, p, Word8.fromInt cp);
+                                    #outPos meta := p + 1
+                                  end
+                                end
+                              else
+                                writeOutVecMeta (meta, fd, encodeCpMeta (meta, cp, s), s);
                               bumpCol ())
                          | NONE => streamErr ("Stream is closed", s))
                   | NONE =>
@@ -1312,14 +1413,28 @@ struct
   and writeString (str : string, s as V.ClStream r : V.cl_stream) : unit =
     let
       val () = checkOpen s
+      val slen = String.size str
+      fun scanAscii (i, col) =
+        if i >= slen then (true, col)
+        else
+          let val ord = Char.ord (String.sub (str, i)) in
+            if ord >= 128 then (false, col)
+            else scanAscii (i + 1, if ord = 10 then 0 else col + 1)
+          end
       fun updateColFromStr () =
         let
-          val cps = Utf8.explode str
-          fun go ([], col) = col
-            | go (10 :: rest, _) = go (rest, 0)
-            | go (_ :: rest, col) = go (rest, col + 1)
+          val (isAsc, nextCol) = scanAscii (0, !(#column r))
         in
-          #column r := go (cps, !(#column r))
+          if isAsc then #column r := nextCol
+          else
+            let
+              val cps = Utf8.explode str
+              fun go ([], col) = col
+                | go (10 :: rest, _) = go (rest, 0)
+                | go (_ :: rest, col) = go (rest, col + 1)
+            in
+              #column r := go (cps, !(#column r))
+            end
         end
     in
       case #backing r of
@@ -1334,10 +1449,25 @@ struct
               V.StreamStdOut => (TextIO.output (TextIO.stdOut, str); updateColFromStr ())
             | V.StreamStdErr => (TextIO.output (TextIO.stdErr, str); updateColFromStr ())
             | V.StreamStringOut {chunks, len} =>
-                let val cps = Utf8.explode str in
-                  chunks := cps :: (!chunks);
-                  len := !len + List.length cps;
-                  updateColFromStr ()
+                let
+                  val (isAsc, nextCol) = scanAscii (0, !(#column r))
+                in
+                  if isAsc then
+                    let
+                      fun collect (i, acc) =
+                        if i < 0 then acc
+                        else collect (i - 1, Char.ord (String.sub (str, i)) :: acc)
+                    in
+                      chunks := collect (slen - 1, []) :: (!chunks);
+                      len := !len + slen;
+                      #column r := nextCol
+                    end
+                  else
+                    let val cps = Utf8.explode str in
+                      chunks := cps :: (!chunks);
+                      len := !len + List.length cps;
+                      updateColFromStr ()
+                    end
                 end
             | _ =>
                 (case lookupFileMeta (#id r) of
@@ -1348,8 +1478,43 @@ struct
                        (case !(#fd meta) of
                           SOME fd =>
                             (syncInBuf (meta, fd);
-                             writeAllFd (fd, encodeStrMeta (meta, str, s), s);
-                             updateColFromStr ())
+                             let
+                               val (isAsc, nextCol) = scanAscii (0, !(#column r))
+                               val cap = Word8Array.length (#outBuf meta)
+                             in
+                               if isAsc andalso cap > 0 then
+                                 let
+                                   fun copyLoop off =
+                                     if off >= slen then ()
+                                     else
+                                       let
+                                         val pos = !(#outPos meta)
+                                         val avail = cap - pos
+                                       in
+                                         if avail <= 0 then (flushOutBuf (meta, fd, s); copyLoop off)
+                                         else
+                                           let
+                                             val chunk = Int.min (slen - off, avail)
+                                             fun cpBytes i =
+                                               if i >= chunk then ()
+                                               else
+                                                 (Word8Array.update (#outBuf meta, pos + i,
+                                                    Word8.fromInt (Char.ord (String.sub (str, off + i))));
+                                                  cpBytes (i + 1))
+                                           in
+                                             cpBytes 0;
+                                             #outPos meta := pos + chunk;
+                                             copyLoop (off + chunk)
+                                           end
+                                       end
+                                 in
+                                   copyLoop 0;
+                                   #column r := nextCol
+                                 end
+                               else
+                                 (writeOutVecMeta (meta, fd, encodeStrMeta (meta, str, s), s);
+                                  updateColFromStr ())
+                             end)
                         | NONE => streamErr ("Stream is closed", s))
                  | NONE =>
                      (case #backing r of
@@ -1391,7 +1556,13 @@ struct
       | V.StreamStdErr => TextIO.flushOut TextIO.stdErr
       | V.StreamTextFileOut {outs, ...} => TextIO.flushOut outs
       | V.StreamBinFileOut {outs, ...} => BinIO.flushOut outs
-      | _ => ()
+      | _ =>
+          (case lookupFileMeta (#id r) of
+             SOME meta =>
+               (case !(#fd meta) of
+                  SOME fd => flushOutBuf (meta, fd, s)
+                | NONE => ())
+           | NONE => ())
 
   and forceOutput (s : V.cl_stream) : unit = finishOutput s
 
@@ -1404,7 +1575,10 @@ struct
       | V.StreamBroadcast xs => List.app clearOutput xs
       | V.StreamTwoWay {output, ...} => clearOutput output
       | V.StreamEcho {output, ...} => clearOutput output
-      | _ => ()
+      | _ =>
+          (case lookupFileMeta (#id r) of
+             SOME meta => #outPos meta := 0
+           | NONE => ())
     end
 
   (* ---- Binary I/O ---- *)
@@ -1541,7 +1715,7 @@ struct
                              end
                        in
                          syncInBuf (meta, fd);
-                         writeAllFd (fd, mkBytes (0, u, []), s)
+                         writeOutVecMeta (meta, fd, mkBytes (0, u, []), s)
                        end
                    | NONE => streamErr ("Stream is closed", s))
             | NONE =>
@@ -1685,4 +1859,412 @@ struct
     in
       go (v0, [])
     end
+
+  (* ---- Fast M6 reader/printer interfaces ---- *)
+
+  datatype raw_char_source =
+    RawBytes of {
+      buf : Word8Vector.vector ref,
+      pos : int ref,
+      unread : int list ref,
+      latin1 : bool,
+      refill : unit -> bool,
+      readSlow : unit -> int option,
+      unreadSlow : int -> unit
+    }
+  | RawCodeArray of {
+      codes : int array,
+      cursor : int ref,
+      endIdx : int,
+      unread : int list ref
+    }
+  | RawCallbacks of {
+      readChar : unit -> int option,
+      unreadChar : int -> unit,
+      peekChar : unit -> int option
+    }
+
+  fun openRawCharSource (s as V.ClStream r : V.cl_stream) : raw_char_source =
+    let
+      val () = checkOpen s
+    in
+      case #backing r of
+        V.StreamSynonym _ => openRawCharSource (derefSynonym s)
+      | V.StreamTwoWay {input, ...} => openRawCharSource input
+      | V.StreamStringIn {codes, cursor, endIdx} =>
+          RawCodeArray {
+            codes = codes,
+            cursor = cursor,
+            endIdx = endIdx,
+            unread = #unreadChars r
+          }
+      | _ =>
+          if not (inputStreamP s) then streamErr ("Not an input stream", s)
+          else
+            case lookupFileMeta (#id r) of
+              SOME meta =>
+                if not (#elemCharP meta) then
+                  typeErr ("read-char: not a character stream", V.Stream s, "STREAM")
+                else
+                  (case !(#fd meta) of
+                     NONE => streamErr ("Stream is closed", s)
+                   | SOME _ =>
+                       let
+                         val latin1 =
+                           #externalFormat meta = "LATIN-1"
+                           orelse #externalFormat meta = "ISO-8859-1"
+                         fun refill () : bool =
+                           case !(#fd meta) of
+                             NONE => streamErr ("Stream is closed", s)
+                           | SOME fd =>
+                               let
+                                 val () = if !(#outPos meta) > 0 then flushOutBuf (meta, fd, s) else ()
+                                 val vec =
+                                   Posix.IO.readVec (fd, 16384)
+                                   handle OS.SysErr (msg, _) => streamErr ("Read error: " ^ msg, s)
+                               in
+                                 #inBuf meta := vec;
+                                 #inPos meta := 0;
+                                 Word8Vector.length vec > 0
+                               end
+                       in
+                         RawBytes {
+                           buf = #inBuf meta,
+                           pos = #inPos meta,
+                           unread = #unreadChars r,
+                           latin1 = latin1,
+                           refill = refill,
+                           readSlow = fn () => readChar s,
+                           unreadSlow = fn cp => unreadChar (cp, s)
+                         }
+                       end)
+            | NONE =>
+                RawCallbacks {
+                  readChar = fn () => readChar s,
+                  unreadChar = fn cp => unreadChar (cp, s),
+                  peekChar = fn () => peekChar (V.Nil, s)
+                }
+    end
+
+  fun streamColumn (s as V.ClStream r : V.cl_stream) : int =
+    case #backing r of
+      V.StreamSynonym _ => streamColumn (derefSynonym s)
+    | V.StreamTwoWay {output, ...} => streamColumn output
+    | V.StreamEcho {output, ...} => streamColumn output
+    | V.StreamBroadcast [] => 0
+    | V.StreamBroadcast xs => streamColumn (List.last xs)
+    | _ => !(#column r)
+
+  local
+    exception FastWriteFallback
+
+    fun isSimpleSymStart (c : char) : bool =
+      (c >= #"A" andalso c <= #"Z") orelse c = #"*"
+
+    fun isSimpleSymBody (c : char) : bool =
+      (c >= #"A" andalso c <= #"Z")
+      orelse (c >= #"0" andalso c <= #"9")
+      orelse c = #"-" orelse c = #"*" orelse c = #"_"
+      orelse c = #"/" orelse c = #"<" orelse c = #">"
+      orelse c = #"=" orelse c = #"?" orelse c = #"!"
+
+    fun isSimplePlainSymName (nm : string) : bool =
+      let val n = String.size nm in
+        if n = 0 then false
+        else if not (isSimpleSymStart (String.sub (nm, 0))) then false
+        else
+          let
+            fun lp i =
+              if i >= n then true
+              else if isSimpleSymBody (String.sub (nm, i)) then lp (i + 1)
+              else false
+          in
+            lp 1
+          end
+      end
+
+    fun isStructArr (a : V.cl_array) : bool =
+      A.isVector a andalso A.length a > 0 andalso
+      (case A.rowMajorAref (a, 0) of
+         V.Sym cell => ClSym.name (ClSym.cellSym cell) = "%__RLISP-STRUCT-INSTANCE__"
+       | _ => false)
+
+    fun digitChar (d : int) : char =
+      if d < 10 then Char.chr (48 + d) else Char.chr (55 + d)
+
+    val clNilSym : ClSym.sym =
+      let val (s, _) = ClPackage.intern (V.pkgRegistry, "NIL", ClPackage.clPackage V.pkgRegistry) in s end
+  in
+    fun writeObjectFast {
+          obj : V.cl_val,
+          escape : bool,
+          readably : bool,
+          base : int,
+          radix : bool,
+          caseMode : string,
+          level : int option,
+          length : int option,
+          array : bool,
+          gensym : bool,
+          defaultFloat = _ : string,
+          readBase : int,
+          curPkg : ClPackage.package option
+        } : string option =
+      if readably orelse base < 2 orelse base > 36 then NONE
+      else if escape andalso (caseMode <> "UPCASE" orelse base <> 10) then NONE
+      else if (not escape) andalso caseMode <> "UPCASE" then NONE
+      else
+        let
+          val effEscape = escape orelse readably
+          val effArray = array orelse readably
+          val effGensym = gensym orelse readably
+          val effLevel = if readably then NONE else level
+          val effLength = if readably then NONE else length
+
+          val buf = ref (CharArray.array (128, #"\000"))
+          val len = ref 0
+
+          fun ensure (extra : int) : unit =
+            let
+              val cur = !buf
+              val cap = CharArray.length cur
+              val need = !len + extra
+            in
+              if need <= cap then ()
+              else
+                let
+                  val newCap = Int.max (need, cap * 2)
+                  val nxt = CharArray.array (newCap, #"\000")
+                  fun copy i =
+                    if i >= !len then ()
+                    else (CharArray.update (nxt, i, CharArray.sub (cur, i)); copy (i + 1))
+                in
+                  copy 0;
+                  buf := nxt
+                end
+            end
+
+          fun addChar (c : char) : unit =
+            (ensure 1;
+             CharArray.update (!buf, !len, c);
+             len := !len + 1)
+
+          fun addStr (s : string) : unit =
+            let val n = String.size s in
+              if n = 0 then ()
+              else
+                (ensure n;
+                 let
+                   val arr = !buf
+                   val baseOff = !len
+                   fun lp i =
+                     if i >= n then ()
+                     else (CharArray.update (arr, baseOff + i, String.sub (s, i)); lp (i + 1))
+                 in
+                   lp 0;
+                   len := baseOff + n
+                 end)
+            end
+
+          fun emitRadixPrefix () : unit =
+            if not radix then ()
+            else if base = 2 then addStr "#b"
+            else if base = 8 then addStr "#o"
+            else if base = 16 then addStr "#x"
+            else if base = 10 then ()
+            else (addChar #"#"; emitPosInt (base, 10, []); addChar #"r")
+
+          and emitPosInt (q : int, b : int, acc : char list) : unit =
+            let
+              val d = digitChar (q mod b)
+              val q' = q div b
+            in
+              if q' = 0 then List.app addChar (d :: acc)
+              else emitPosInt (q', b, d :: acc)
+            end
+
+          fun emitFixnum (n : int) : unit =
+            (emitRadixPrefix ();
+             if n = 0 then addChar #"0"
+             else if n > 0 then emitPosInt (n, base, [])
+             else
+               let
+                 fun lp (q, acc) =
+                   let
+                     val d = digitChar (~(Int.rem (q, base)))
+                     val q' = Int.quot (q, base)
+                   in
+                     if q' = 0 then (addChar #"-"; List.app addChar (d :: acc))
+                     else lp (q', d :: acc)
+                   end
+               in
+                 lp (n, [])
+               end;
+             if radix andalso base = 10 then addChar #"." else ())
+
+          fun emitIntInf (z : IntInf.int) : unit =
+            let
+              val zero = IntInf.fromInt 0
+              val b = IntInf.fromInt base
+              fun lp (q, acc) =
+                let
+                  val (q', rem) = IntInf.quotRem (q, b)
+                  val d = digitChar (IntInf.toInt (IntInf.abs rem))
+                in
+                  if q' = zero then List.app addChar (d :: acc)
+                  else lp (q', d :: acc)
+                end
+            in
+              emitRadixPrefix ();
+              if z = zero then addChar #"0"
+              else if IntInf.< (z, zero) then (addChar #"-"; lp (z, []))
+              else lp (z, []);
+              if radix andalso base = 10 then addChar #"." else ()
+            end
+
+          fun symIsAccessible (s : ClSym.sym, nm : string) : bool =
+            case curPkg of
+              NONE => false
+            | SOME pkg =>
+                (case ClPackage.findSymbol (nm, pkg) of
+                   SOME (found, _) => ClSym.equal (found, s)
+                 | NONE => false)
+
+          fun emitSym (s : ClSym.sym) : unit =
+            let val nm = ClSym.name s in
+              if not effEscape then addStr nm
+              else if not (isSimplePlainSymName nm) then raise FastWriteFallback
+              else if ClSym.isKeyword s then (addChar #":"; addStr nm)
+              else
+                case ClSym.homePkgId s of
+                  NONE => (if effGensym then addStr "#:" else (); addStr nm)
+                | SOME _ =>
+                    if symIsAccessible (s, nm) then addStr nm
+                    else raise FastWriteFallback
+            end
+
+          fun emitLevelTooDeep () = addChar #"#"
+
+          fun levelExceeded (depth : int) : bool =
+            case effLevel of
+              NONE => false
+            | SOME lim => depth >= lim
+
+          fun lengthExceeded (idx : int) : bool =
+            case effLength of
+              NONE => false
+            | SOME lim => idx >= lim
+
+          fun go (v : V.cl_val, depth : int) : unit =
+            if depth > 4096 then raise FastWriteFallback
+            else
+              case v of
+                V.Nil =>
+                  if not effEscape then addStr "NIL"
+                  else if symIsAccessible (clNilSym, "NIL") then addStr "NIL"
+                  else raise FastWriteFallback
+              | V.Fixnum n => emitFixnum n
+              | V.Bignum z => emitIntInf z
+              | V.Sym cell => emitSym (ClSym.cellSym cell)
+              | V.Char cp =>
+                  if not effEscape then addStr (Utf8.encode cp)
+                  else if cp = 10 then addStr "#\\Newline"
+                  else if cp = 9 then addStr "#\\Tab"
+                  else if cp >= 32 andalso cp <= 126 then
+                    (addStr "#\\"; addChar (Char.chr cp))
+                  else raise FastWriteFallback
+              | V.Arr a =>
+                  if not (A.isVector a) then raise FastWriteFallback
+                  else if isStructArr a then raise FastWriteFallback
+                  else if A.isString a then
+                    if not effEscape then addStr (A.stringToUtf8 a)
+                    else
+                      let val n = A.length a in
+                        addChar #"\"";
+                        let
+                          fun lp i =
+                            if i >= n then ()
+                            else
+                              (case A.rowMajorAref (a, i) of
+                                 V.Char cp =>
+                                   if cp = 34 orelse cp = 92 then
+                                     (addChar #"\\"; addChar (Char.chr cp))
+                                   else if cp >= 32 andalso cp <= 126 then
+                                     addChar (Char.chr cp)
+                                   else addStr (Utf8.encode cp)
+                               | _ => raise FastWriteFallback;
+                               lp (i + 1))
+                        in
+                          lp 0
+                        end;
+                        addChar #"\""
+                      end
+                  else if A.isBitVector a then
+                    if not effArray then raise FastWriteFallback
+                    else
+                      let val n = A.length a in
+                        addStr "#*";
+                        let
+                          fun lp i =
+                            if i >= n then ()
+                            else
+                              (case A.rowMajorAref (a, i) of
+                                 V.Fixnum 1 => addChar #"1"
+                               | _ => addChar #"0";
+                               lp (i + 1))
+                        in
+                          lp 0
+                        end
+                      end
+                  else if A.isVector a then
+                    if not effArray then raise FastWriteFallback
+                    else if levelExceeded depth then emitLevelTooDeep ()
+                    else
+                      let val n = A.length a in
+                        addStr "#(";
+                        let
+                          fun lp i =
+                            if i >= n then ()
+                            else if lengthExceeded i then
+                              (if i > 0 then addChar #" " else (); addStr "...")
+                            else
+                              (if i > 0 then addChar #" " else ();
+                               go (A.rowMajorAref (a, i), depth + 1);
+                               lp (i + 1))
+                        in
+                          lp 0
+                        end;
+                        addChar #")"
+                      end
+                  else raise FastWriteFallback
+              | V.Cons _ =>
+                  if levelExceeded depth then emitLevelTooDeep ()
+                  else
+                    (addChar #"(";
+                     let
+                       fun walk (cur, idx) =
+                         case cur of
+                           V.Cons (ca, cd) =>
+                             if lengthExceeded idx then
+                               (if idx > 0 then addChar #" " else (); addStr "...")
+                             else
+                               (if idx > 0 then addChar #" " else ();
+                                go (!ca, depth + 1);
+                                case !cd of
+                                  V.Nil => ()
+                                | nxt as V.Cons _ => walk (nxt, idx + 1)
+                                | tail =>
+                                    (addStr " . "; go (tail, depth + 1)))
+                         | _ => raise FastWriteFallback
+                     in
+                       walk (v, 0)
+                     end;
+                     addChar #")")
+              | _ => raise FastWriteFallback
+        in
+          (go (obj, 0);
+           SOME (CharArraySlice.vector (CharArraySlice.slice (!buf, 0, SOME (!len)))))
+          handle FastWriteFallback => NONE
+        end
+  end
 end

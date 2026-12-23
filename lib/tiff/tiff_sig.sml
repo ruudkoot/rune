@@ -40,6 +40,26 @@ sig
       Strips of int                                    (* Contiguous horizontal strips of the given rows per strip. *)
     | Tiles of {tileWidth : int, tileHeight : int}     (* Rectangular tiles of dimensions tileWidth by tileHeight. *)
 
+  (* Typed single-band sample storage covering 1/2/4/8/16/32-bit integers and 32/64-bit floats. *)
+  datatype band_data =
+      BandU8 of Word8Vector.vector  (* Unsigned 1/2/4/8-bit integer samples. *)
+    | BandS8 of int vector          (* Signed 8-bit two's-complement integer samples. *)
+    | BandU16 of int vector         (* Unsigned 16-bit integer samples. *)
+    | BandS16 of int vector         (* Signed 16-bit two's-complement integer samples. *)
+    | BandU32 of Word32.word vector (* Unsigned 32-bit integer samples. *)
+    | BandS32 of Int32.int vector   (* Signed 32-bit two's-complement integer samples. *)
+    | BandF32 of real vector        (* IEEE-754 32-bit floating-point samples. *)
+    | BandF64 of real vector        (* IEEE-754 64-bit floating-point samples. *)
+
+  (* Arbitrary N-band raw raster sample container decoupled from 4-channel `Image.pixel_layout`. *)
+  type raw_bands = {
+    width : int,
+    height : int,
+    samplesPerPixel : int,
+    planar : bool,
+    bands : band_data vector
+  }
+
   (* A preserved raw IFD tag storing its numeric tag id, TIFF field type, element count, and byte-order payload. *)
   type raw_tag = {
     tag : int,

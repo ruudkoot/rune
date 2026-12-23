@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`EXIF`](../sig/EXIF.md) |
 | Status | required |
-| Members | 28 |
+| Members | 31 |
 | Tests | not listed |
 | Source | [lib/exif/exif.sml](../../../../lib/exif/exif.sml) |
 
@@ -25,6 +25,7 @@ What each means is on [`EXIF`](../sig/EXIF.md); the types are this structure's o
 | datatype | [`byte_order`](../sig/EXIF.md#type-byte_order) | `BigEndian` &#124; `LittleEndian` |
 | type | [`entry`](../sig/EXIF.md#type-entry) | `{ifd : ifd_kind, tag : int, value : value}` |
 | datatype | [`error_code`](../sig/EXIF.md#type-error_code) | `InvalidHeader` &#124; `InvalidByteOrder` &#124; `InvalidOffset` &#124; `CyclicIfd` &#124; `LimitExceeded` &#124; `TruncatedData` &#124; `InvalidApp1Prefix` |
+| type | [`gps_coord`](../sig/EXIF.md#type-gps_coord) | `{altMeters : real option, latDeg : real, lonDeg : real}` |
 | datatype | [`ifd_kind`](../sig/EXIF.md#type-ifd_kind) | `Ifd0` &#124; `Ifd1` &#124; `ExifIfd` &#124; `GpsIfd` &#124; `InteropIfd` |
 | type | [`t`](../sig/EXIF.md#type-t) | *a type of its own* |
 | datatype | [`value`](../sig/EXIF.md#type-value) | `Bytes` &#124; `Ascii` &#124; `Shorts` &#124; `Longs` &#124; `Rationals` &#124; `SBytes` &#124; `Undefined` &#124; `SShorts` &#124; `SLongs` &#124; `SRationals` |
@@ -37,6 +38,7 @@ What each means is on [`EXIF`](../sig/EXIF.md); the types are this structure's o
 | val | [`encodeField`](../sig/EXIF.md#val-encodefield) | `Binary.order -> value -> {bytes : Word8Vector.vector, count : int, fieldType : int}` |
 | val | [`entries`](../sig/EXIF.md#val-entries) | `t -> entry list` |
 | val | [`fieldTypeSize`](../sig/EXIF.md#val-fieldtypesize) | `int -> int option` |
+| val | [`gpsCoord`](../sig/EXIF.md#val-gpscoord) | `t -> gps_coord option` |
 | val | [`lookup`](../sig/EXIF.md#val-lookup) | `t * ifd_kind * int -> value option` |
 | val | [`make`](../sig/EXIF.md#val-make) | `t -> string option` |
 | val | [`model`](../sig/EXIF.md#val-model) | `t -> string option` |
@@ -46,6 +48,7 @@ What each means is on [`EXIF`](../sig/EXIF.md); the types are this structure's o
 | val | [`remove`](../sig/EXIF.md#val-remove) | `t * ifd_kind * int -> t` |
 | val | [`set`](../sig/EXIF.md#val-set) | `t * entry -> t` |
 | val | [`setDpi`](../sig/EXIF.md#val-setdpi) | `t * {x : real, y : real} -> t` |
+| val | [`setGpsCoord`](../sig/EXIF.md#val-setgpscoord) | `t * gps_coord -> t` |
 | val | [`setOrientation`](../sig/EXIF.md#val-setorientation) | `t * int -> t` |
 | val | [`software`](../sig/EXIF.md#val-software) | `t -> string option` |
 | val | [`toApp1Bytes`](../sig/EXIF.md#val-toapp1bytes) | `Binary.order -> t -> Word8Vector.vector` |

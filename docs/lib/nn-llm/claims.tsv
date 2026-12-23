@@ -1,0 +1,17 @@
+name	kind	signature	realisations	status	origin	source
+GGUF	signature			required	declared	lib/nn/llm/gguf_sig.sml
+GGUF_QUANT	signature			required	declared	lib/nn/llm/gguf_quant_sig.sml
+LLM_CONFIG	signature			required	declared	lib/nn/llm/llm_config_sig.sml
+LLM_KV_CACHE	signature			required	declared	lib/nn/llm/llm_kv_cache_sig.sml
+LLM_RUNTIME	signature			required	declared	lib/nn/llm/llm_runtime_sig.sml
+LLM_SAMPLER	signature			required	declared	lib/nn/llm/llm_sampler_sig.sml
+NN_CHECKPOINT	signature			required	declared	lib/nn/llm/nn_checkpoint_sig.sml
+NN_TOKENIZER	signature			required	declared	lib/nn/llm/nn_tokenizer_sig.sml
+Gguf	structure	GGUF		required	claimed	lib/nn/llm/gguf.sml
+GgufQuant	structure	GGUF_QUANT		required	claimed	lib/nn/llm/gguf_quant.sml
+LlmConfig	structure	LLM_CONFIG		required	claimed	lib/nn/llm/llm_config.sml
+LlmKvCache	structure	LLM_KV_CACHE		required	claimed	lib/nn/llm/llm_kv_cache.sml
+LlmRuntime	structure	LLM_RUNTIME		required	claimed	lib/nn/llm/llm_runtime.sml
+LlmSampler	structure	LLM_SAMPLER		required	claimed	lib/nn/llm/llm_sampler.sml
+NnCheckpoint	structure	NN_CHECKPOINT		required	claimed	lib/nn/llm/nn_checkpoint.sml
+NnTokenizer	structure	NN_TOKENIZER		required	claimed	lib/nn/llm/nn_tokenizer.sml

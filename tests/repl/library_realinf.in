@@ -1,8 +1,8 @@
 (* Option R2: :load, idempotency, :mark/:reload!, export boundary, and
    RealInfRepl automatic pretty-printing across all 5 numeric types *);
 :mark
-:load realinf
-:load realinf
+:load math/realinf
+:load math/realinf
 BigFloat.fromInt 42;
 RealBall.fromRational 64 (Rational.fromInt 1);
 RealBall.sqrt 64 (RealBall.fromInt 2);
@@ -28,10 +28,10 @@ RealInfRepl.setDigits 20;
 RealInfRepl.setStyle RealInf.StyleAuto;
 :reload!
 RealInf.pi;
-:load realinf
+:load math/realinf
 RealInf.pi;
 :mark
-:load math
+:load math/float
 Complex.zero;
 MathInternal.pi;
 :reload!

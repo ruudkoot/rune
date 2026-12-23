@@ -1,0 +1,75 @@
+file tests/doc/equivalents-errors.sml
+  signature BASE
+    para: Malformed and misplaced `Equivalents:` paragraphs: each is an error.
+    type t
+      spec: type t
+    source:
+      |signature BASE =
+      |sig
+      |  type t
+      |end
+  signature EQ_ERRORS
+    val unquoted
+      spec: val unquoted : int -> int
+      reserved Equivalents: PARI/GP gcd without backquotes.
+    type empty_body
+      spec: type empty_body
+      reserved Equivalents: 
+    type with_modifier
+      spec: type with_modifier
+      reserved Equivalents (PARI): `gcd`.
+    datatype tree
+      spec:
+        |datatype tree =
+        |    Leaf
+        |  | Node of tree * tree
+      con Leaf
+        reserved Equivalents: `0`.
+      con Node of tree * tree
+    val record
+      spec:
+        |val record : {x : int,
+        |              y : int} -> int
+      field x : int
+        reserved Equivalents: `x`.
+      field y : int
+    prose
+      para: Standalone prose inside a signature.
+      reserved Equivalents: `prose_eq`.
+    structure A
+      spec: structure A : BASE
+      signature: BASE
+    structure B
+      spec: structure B : BASE
+      adjacent
+      signature: BASE
+    sharing
+      spec: sharing type A.t = B.t
+      reserved Equivalents: `sharing_eq`.
+    include BASE
+      spec: include BASE
+      signature: BASE
+      reserved Equivalents: `include_eq`.
+    source:
+      |signature EQ_ERRORS =
+      |sig
+      |  val unquoted : int -> int
+      |
+      |  type empty_body
+      |
+      |  type with_modifier
+      |
+      |  datatype tree =
+      |      Leaf
+      |    | Node of tree * tree
+      |
+      |  val record : {x : int,
+      |                y : int} -> int
+      |
+      |  structure A : BASE
+      |  structure B : BASE
+      |
+      |  sharing type A.t = B.t
+      |
+      |  include BASE
+      |end

@@ -1,0 +1,1532 @@
+{
+ "signatures": {
+  "SPEECH_ASR": {
+   "doc": "Classical ASR decoders and language models: Sakoe-Chiba banded DTW, ARPA\nn-gram backoff LM, HMM-GMM Viterbi and token-passing beam search, and CTC\ngreedy and prefix beam search with LM shallow fusion.\n\n**See also** `SPEECH_ERROR`, `SPEECH_FEATURE`, `SPEECH_TRANSCRIPT`\n\n",
+   "page": "sig/SPEECH_ASR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "dtw_options",
+     "spec": "type dtw_options = {\n  bandWidth : int option\n}",
+     "doc": "Configuration for Sakoe-Chiba banded Dynamic Time Warping.\n\n",
+     "page": "sig/SPEECH_ASR.md#type-dtw_options"
+    },
+    {
+     "kind": "type",
+     "name": "dtw_alignment",
+     "spec": "type dtw_alignment = {\n  distance : real,\n  normalizedDistance : real,\n  path : (int * int) list\n}",
+     "doc": "Full DTW alignment result with total cost, length-normalized distance, and warping path.\n\n",
+     "page": "sig/SPEECH_ASR.md#type-dtw_alignment"
+    },
+    {
+     "kind": "type",
+     "name": "dtw_result",
+     "spec": "type dtw_result = {\n  label : string,\n  distance : real,\n  scores : (string * real) list\n}",
+     "doc": "Isolated-word DTW classification result with best label and ranked candidates.\n\n",
+     "page": "sig/SPEECH_ASR.md#type-dtw_result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDtwOptions",
+     "spec": "val defaultDtwOptions : dtw_options",
+     "doc": "Default DTW options with no band constraint (`bandWidth = NONE`).\n\n**Example** `#bandWidth SpeechAsr.defaultDtwOptions = NONE`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-defaultdtwoptions"
+    },
+    {
+     "kind": "val",
+     "name": "dtwDistance",
+     "spec": "val dtwDistance : dtw_options -> real Tensor.t * real Tensor.t -> real",
+     "doc": "`dtwDistance opts (a, b)` computes Sakoe-Chiba DTW distance between `[D, T1]` and `[D, T2]` matrices.\n\n**Raises** `SpeechError.Error` with `AudioFormat` or `LimitExceeded` on invalid shapes, band, or caps.\n\n**Example** `SpeechAsr.dtwDistance SpeechAsr.defaultDtwOptions (Tensor.zeros TensorDtype.f64 [2, 3], Tensor.zeros TensorDtype.f64 [2, 4]) < 1e~9`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-dtwdistance"
+    },
+    {
+     "kind": "val",
+     "name": "dtwAlign",
+     "spec": "val dtwAlign : dtw_options -> real Tensor.t * real Tensor.t -> dtw_alignment",
+     "doc": "`dtwAlign opts (a, b)` computes optimal Sakoe-Chiba DTW distance and `(i, j)` warping path.\n\n**Raises** `SpeechError.Error` with `AudioFormat` or `LimitExceeded` on invalid shapes, band, or caps.\n\n**Example** `List.length (#path (SpeechAsr.dtwAlign {bandWidth = SOME 1} (Tensor.ones TensorDtype.f64 [2, 3], Tensor.ones TensorDtype.f64 [2, 3]))) = 3`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-dtwalign"
+    },
+    {
+     "kind": "val",
+     "name": "recognizeDtw",
+     "spec": "val recognizeDtw : dtw_options -> (string * real Tensor.t) list -> real Tensor.t -> dtw_result",
+     "doc": "`recognizeDtw opts templates query` classifies `[D, T]` `query` against `(label, template)` pairs.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `AudioFormat`, or `LimitExceeded` on invalid inputs.\n\n**Example** `#label (SpeechAsr.recognizeDtw SpeechAsr.defaultDtwOptions [(\"zero\", Tensor.zeros TensorDtype.f64 [2, 3]), (\"one\", Tensor.ones TensorDtype.f64 [2, 3])] (Tensor.ones TensorDtype.f64 [2, 4])) = \"one\"`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-recognizedtw"
+    },
+    {
+     "kind": "type",
+     "name": "arpa_lm",
+     "spec": "type arpa_lm",
+     "doc": "Loaded ARPA n-gram backoff language model storing base-10 log probabilities and backoff weights.\n\n",
+     "page": "sig/SPEECH_ASR.md#type-arpa_lm"
+    },
+    {
+     "kind": "val",
+     "name": "loadArpaString",
+     "spec": "val loadArpaString : string -> arpa_lm",
+     "doc": "`loadArpaString text` parses an ARPA `.arpa` language model under `SpeechError.defaults`.\n\n**Raises** `SpeechError.Error` with `ModelFormat` or `LimitExceeded` on invalid ARPA or exceeded caps.\n\n**Example** `SpeechAsr.arpaOrder (SpeechAsr.loadArpaString \"\\\\data\\\\\\nngram 1=1\\n\\n\\\\1-grams:\\n-0.5\\thello\\n\\n\\\\end\\\\\\n\") = 1`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-loadarpastring"
+    },
+    {
+     "kind": "val",
+     "name": "loadArpaStringWithLimits",
+     "spec": "val loadArpaStringWithLimits : SpeechError.limits -> string -> arpa_lm",
+     "doc": "`loadArpaStringWithLimits lim text` parses an ARPA `.arpa` model enforcing resource limits `lim`.\n\n**Raises** `SpeechError.Error` with `ModelFormat` or `LimitExceeded` on invalid ARPA or exceeded caps.\n\n**Example** `SpeechAsr.arpaHasWord (SpeechAsr.loadArpaStringWithLimits SpeechError.strict \"\\\\data\\\\\\nngram 1=1\\n\\n\\\\1-grams:\\n-0.5\\thello\\n\\n\\\\end\\\\\\n\") \"hello\"`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-loadarpastringwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "loadArpaFile",
+     "spec": "val loadArpaFile : string -> arpa_lm",
+     "doc": "`loadArpaFile path` reads and parses an ARPA `.arpa` language model from `path`.\n\n**Raises** `SpeechError.Error` with `ModelFormat` or `LimitExceeded` on I/O, limit, or syntax failure.\n\n",
+     "page": "sig/SPEECH_ASR.md#val-loadarpafile"
+    },
+    {
+     "kind": "val",
+     "name": "loadArpaFileWithLimits",
+     "spec": "val loadArpaFileWithLimits : SpeechError.limits -> string -> arpa_lm",
+     "doc": "`loadArpaFileWithLimits lim path` reads and parses an ARPA `.arpa` model enforcing `lim`.\n\n**Raises** `SpeechError.Error` with `ModelFormat` or `LimitExceeded` on I/O, limit, or syntax failure.\n\n",
+     "page": "sig/SPEECH_ASR.md#val-loadarpafilewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "arpaOrder",
+     "spec": "val arpaOrder : arpa_lm -> int",
+     "doc": "`arpaOrder lm` returns the maximum n-gram order `N` of `lm`.\n\n**Example** `SpeechAsr.arpaOrder (SpeechAsr.loadArpaString \"\\\\data\\\\\\nngram 1=1\\nngram 2=1\\n\\n\\\\1-grams:\\n-1.0\\ta\\t-0.2\\n\\n\\\\2-grams:\\n-0.3\\ta a\\n\\n\\\\end\\\\\\n\") = 2`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-arpaorder"
+    },
+    {
+     "kind": "val",
+     "name": "arpaCounts",
+     "spec": "val arpaCounts : arpa_lm -> int list",
+     "doc": "`arpaCounts lm` returns the `[N1, N2, ..., NK]` n-gram counts declared by `lm`.\n\n**Example** `SpeechAsr.arpaCounts (SpeechAsr.loadArpaString \"\\\\data\\\\\\nngram 1=2\\n\\n\\\\1-grams:\\n-0.5\\ta\\n-0.5\\tb\\n\\n\\\\end\\\\\\n\") = [2]`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-arpacounts"
+    },
+    {
+     "kind": "val",
+     "name": "arpaHasWord",
+     "spec": "val arpaHasWord : arpa_lm -> string -> bool",
+     "doc": "`arpaHasWord lm w` checks whether unigram `w` appears in `lm`.\n\n**Example** `not (SpeechAsr.arpaHasWord (SpeechAsr.loadArpaString \"\\\\data\\\\\\nngram 1=1\\n\\n\\\\1-grams:\\n-0.5\\thello\\n\\n\\\\end\\\\\\n\") \"missing\")`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-arpahasword"
+    },
+    {
+     "kind": "val",
+     "name": "scoreArpaNgram",
+     "spec": "val scoreArpaNgram : arpa_lm -> string list -> real",
+     "doc": "`scoreArpaNgram lm words` returns `log10 P(w_n | w_1 ... w_{n-1})` with ARPA Katz backoff.\n\n**Raises** `SpeechError.Error` with `Decode` if `words` is empty.\n\n**Example** `Real.abs (SpeechAsr.scoreArpaNgram (SpeechAsr.loadArpaString \"\\\\data\\\\\\nngram 1=1\\n\\n\\\\1-grams:\\n-0.5\\thello\\n\\n\\\\end\\\\\\n\") [\"hello\"] - ~0.5) < 1e~9`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-scorearpangram"
+    },
+    {
+     "kind": "val",
+     "name": "scoreArpaSentence",
+     "spec": "val scoreArpaSentence : arpa_lm -> {addBos : bool, addEos : bool} -> string list -> real",
+     "doc": "`scoreArpaSentence lm {addBos, addEos} words` returns total `log10` sentence probability.\n\n**Example** `Real.abs (SpeechAsr.scoreArpaSentence (SpeechAsr.loadArpaString \"\\\\data\\\\\\nngram 1=2\\n\\n\\\\1-grams:\\n-0.5\\ta\\n-0.5\\tb\\n\\n\\\\end\\\\\\n\") {addBos = false, addEos = false} [\"a\", \"b\"] - ~1.0) < 1e~9`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-scorearpasentence"
+    },
+    {
+     "kind": "val",
+     "name": "arpaPerplexity",
+     "spec": "val arpaPerplexity : arpa_lm -> {addBos : bool, addEos : bool} -> string list -> real",
+     "doc": "`arpaPerplexity lm {addBos, addEos} words` returns base-10 perplexity `10^(-score / N)`.\n\n**Raises** `SpeechError.Error` with `Decode` if zero words are scored.\n\n**Example** `Real.abs (SpeechAsr.arpaPerplexity (SpeechAsr.loadArpaString \"\\\\data\\\\\\nngram 1=1\\n\\n\\\\1-grams:\\n-1.0\\ta\\n\\n\\\\end\\\\\\n\") {addBos = false, addEos = false} [\"a\"] - 10.0) < 1e~6`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-arpaperplexity"
+    },
+    {
+     "kind": "type",
+     "name": "gmm",
+     "spec": "type gmm",
+     "doc": "Diagonal-covariance Gaussian Mixture Model emitting natural-log acoustic likelihoods.\n\n",
+     "page": "sig/SPEECH_ASR.md#type-gmm"
+    },
+    {
+     "kind": "type",
+     "name": "word_hmm",
+     "spec": "type word_hmm = {\n  label : string,\n  states : gmm vector,\n  initLogProbs : real vector,\n  transLogProbs : real Tensor.t,\n  exitLogProbs : real vector\n}",
+     "doc": "Single-word or subword-unit HMM with GMM state emissions and log transition parameters.\n\n",
+     "page": "sig/SPEECH_ASR.md#type-word_hmm"
+    },
+    {
+     "kind": "type",
+     "name": "hmm_decode_result",
+     "spec": "type hmm_decode_result = {\n  label : string,\n  logLikelihood : real,\n  statePath : int vector,\n  scores : (string * real) list\n}",
+     "doc": "Isolated-word HMM Viterbi recognition result and per-word log-likelihoods.\n\n",
+     "page": "sig/SPEECH_ASR.md#type-hmm_decode_result"
+    },
+    {
+     "kind": "type",
+     "name": "hmm_word_alignment",
+     "spec": "type hmm_word_alignment = {\n  word : string,\n  startFrame : int,\n  endFrame : int\n}",
+     "doc": "Word-level time alignment `[startFrame, endFrame)` produced by HMM decoding.\n\n",
+     "page": "sig/SPEECH_ASR.md#type-hmm_word_alignment"
+    },
+    {
+     "kind": "type",
+     "name": "hmm_beam_options",
+     "spec": "type hmm_beam_options = {\n  beamWidth : int,\n  beamThreshold : real,\n  lm : arpa_lm option,\n  lmWeight : real,\n  wordInsertionPenalty : real\n}",
+     "doc": "Configuration for continuous token-passing HMM beam decoding with optional ARPA LM.\n\n",
+     "page": "sig/SPEECH_ASR.md#type-hmm_beam_options"
+    },
+    {
+     "kind": "type",
+     "name": "hmm_beam_result",
+     "spec": "type hmm_beam_result = {\n  words : string list,\n  logLikelihood : real,\n  alignments : hmm_word_alignment list\n}",
+     "doc": "Continuous token-passing HMM beam recognition result with word frame boundaries.\n\n",
+     "page": "sig/SPEECH_ASR.md#type-hmm_beam_result"
+    },
+    {
+     "kind": "val",
+     "name": "makeGmm",
+     "spec": "val makeGmm : {weights : real vector, means : real Tensor.t, vars : real Tensor.t} -> gmm",
+     "doc": "`makeGmm {weights, means, vars}` builds a diagonal-covariance GMM over `[M, D]` means and variances.\n\n**Raises** `SpeechError.Error` with `ModelFormat` on shape mismatch or non-positive weights or variances.\n\n**Example** `SpeechAsr.gmmComponents (SpeechAsr.makeGmm {weights = Vector.fromList [1.0], means = Tensor.zeros TensorDtype.f64 [1, 2], vars = Tensor.ones TensorDtype.f64 [1, 2]}) = 1`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-makegmm"
+    },
+    {
+     "kind": "val",
+     "name": "gmmDim",
+     "spec": "val gmmDim : gmm -> int",
+     "doc": "`gmmDim g` returns the acoustic feature dimension `D` expected by `g`.\n\n**Example** `SpeechAsr.gmmDim (SpeechAsr.makeGmm {weights = Vector.fromList [1.0], means = Tensor.zeros TensorDtype.f64 [1, 4], vars = Tensor.ones TensorDtype.f64 [1, 4]}) = 4`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-gmmdim"
+    },
+    {
+     "kind": "val",
+     "name": "gmmComponents",
+     "spec": "val gmmComponents : gmm -> int",
+     "doc": "`gmmComponents g` returns the number of Gaussian mixture components `M` in `g`.\n\n**Example** `SpeechAsr.gmmComponents (SpeechAsr.makeGmm {weights = Vector.fromList [0.5, 0.5], means = Tensor.zeros TensorDtype.f64 [2, 3], vars = Tensor.ones TensorDtype.f64 [2, 3]}) = 2`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-gmmcomponents"
+    },
+    {
+     "kind": "val",
+     "name": "scoreGmm",
+     "spec": "val scoreGmm : gmm -> real vector -> real",
+     "doc": "`scoreGmm g x` computes natural-log emission likelihood `ln p(x | g)` for a length-`D` vector `x`.\n\n**Raises** `SpeechError.Error` with `AudioFormat` if `Vector.length x <> gmmDim g`.\n\n**Example** `SpeechAsr.scoreGmm (SpeechAsr.makeGmm {weights = Vector.fromList [1.0], means = Tensor.zeros TensorDtype.f64 [1, 1], vars = Tensor.ones TensorDtype.f64 [1, 1]}) (Vector.fromList [0.0]) > ~1.0`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-scoregmm"
+    },
+    {
+     "kind": "val",
+     "name": "scoreGmmFrames",
+     "spec": "val scoreGmmFrames : gmm -> real Tensor.t -> real vector",
+     "doc": "`scoreGmmFrames g feats` computes natural-log likelihoods across `[D, T]` feature frames.\n\n**Raises** `SpeechError.Error` with `AudioFormat` if `feats` is not `[gmmDim g, T]`.\n\n**Example** `Vector.length (SpeechAsr.scoreGmmFrames (SpeechAsr.makeGmm {weights = Vector.fromList [1.0], means = Tensor.zeros TensorDtype.f64 [1, 2], vars = Tensor.ones TensorDtype.f64 [1, 2]}) (Tensor.zeros TensorDtype.f64 [2, 5])) = 5`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-scoregmmframes"
+    },
+    {
+     "kind": "val",
+     "name": "defaultHmmBeamOptions",
+     "spec": "val defaultHmmBeamOptions : hmm_beam_options",
+     "doc": "Default continuous HMM beam decoder configuration (`beamWidth = 16`, `beamThreshold = 50.0`).\n\n**Example** `#beamWidth SpeechAsr.defaultHmmBeamOptions = 16`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-defaulthmmbeamoptions"
+    },
+    {
+     "kind": "val",
+     "name": "hmmDecode",
+     "spec": "val hmmDecode : word_hmm list -> real Tensor.t -> hmm_decode_result",
+     "doc": "`hmmDecode units feats` runs isolated-word Viterbi decoding over `[D, T]` `feats` and picks the top unit.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `AudioFormat`, or `LimitExceeded` on invalid inputs.\n\n",
+     "page": "sig/SPEECH_ASR.md#val-hmmdecode"
+    },
+    {
+     "kind": "val",
+     "name": "hmmForcedAlign",
+     "spec": "val hmmForcedAlign : word_hmm list -> real Tensor.t -> {\n  logLikelihood : real,\n  alignments : hmm_word_alignment list,\n  statePath : (string * int) vector\n}",
+     "doc": "`hmmForcedAlign seq feats` runs Viterbi forced alignment across ordered `seq` over `[D, T]` `feats`.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `AudioFormat`, or `Decode` on invalid or unreachable inputs.\n\n",
+     "page": "sig/SPEECH_ASR.md#val-hmmforcedalign"
+    },
+    {
+     "kind": "val",
+     "name": "hmmBeamDecode",
+     "spec": "val hmmBeamDecode : hmm_beam_options -> word_hmm list -> real Tensor.t -> hmm_beam_result",
+     "doc": "`hmmBeamDecode opts lexicon feats` runs continuous token-passing beam decoding under `SpeechError.defaults`.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `AudioFormat`, `Decode`, or `LimitExceeded`.\n\n",
+     "page": "sig/SPEECH_ASR.md#val-hmmbeamdecode"
+    },
+    {
+     "kind": "val",
+     "name": "hmmBeamDecodeWithLimits",
+     "spec": "val hmmBeamDecodeWithLimits : SpeechError.limits -> hmm_beam_options -> word_hmm list -> real Tensor.t -> hmm_beam_result",
+     "doc": "`hmmBeamDecodeWithLimits lim opts lexicon feats` runs token-passing beam decoding enforcing `lim`.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `AudioFormat`, `Decode`, or `LimitExceeded`.\n\n",
+     "page": "sig/SPEECH_ASR.md#val-hmmbeamdecodewithlimits"
+    },
+    {
+     "kind": "type",
+     "name": "ctc_token_span",
+     "spec": "type ctc_token_span = {\n  token : string,\n  tokenId : int,\n  startFrame : int,\n  endFrame : int\n}",
+     "doc": "Aligned emitted CTC token span `[startFrame, endFrame)`.\n\n",
+     "page": "sig/SPEECH_ASR.md#type-ctc_token_span"
+    },
+    {
+     "kind": "type",
+     "name": "ctc_result",
+     "spec": "type ctc_result = {\n  tokens : string list,\n  tokenIds : int list,\n  text : string,\n  score : real,\n  spans : ctc_token_span list\n}",
+     "doc": "Decoded CTC hypothesis with collapsed tokens, joined text, score, and frame spans.\n\n",
+     "page": "sig/SPEECH_ASR.md#type-ctc_result"
+    },
+    {
+     "kind": "type",
+     "name": "ctc_beam_options",
+     "spec": "type ctc_beam_options = {\n  blankId : int,\n  beamWidth : int,\n  isLogits : bool,\n  lm : arpa_lm option,\n  lmWeight : real,\n  wordInsertionBonus : real,\n  wordDelimiter : string option\n}",
+     "doc": "Configuration for CTC prefix beam search with optional ARPA LM shallow fusion.\n\n",
+     "page": "sig/SPEECH_ASR.md#type-ctc_beam_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultCtcBeamOptions",
+     "spec": "val defaultCtcBeamOptions : ctc_beam_options",
+     "doc": "Default CTC prefix beam search options (`blankId = 0`, `beamWidth = 8`, `isLogits = false`).\n\n**Example** `#beamWidth SpeechAsr.defaultCtcBeamOptions = 8`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-defaultctcbeamoptions"
+    },
+    {
+     "kind": "val",
+     "name": "ctcGreedy",
+     "spec": "val ctcGreedy : {blankId : int, isLogits : bool} -> string vector -> real Tensor.t -> ctc_result",
+     "doc": "`ctcGreedy cfg vocab scores` runs greedy CTC best-path decoding over `[T, V]` `scores`.\n\n**Raises** `SpeechError.Error` with `Decode`, `AudioFormat`, or `LimitExceeded`.\n\n**Example** `#tokens (SpeechAsr.ctcGreedy {blankId = 0, isLogits = false} (Vector.fromList [\"-\", \"a\", \"b\"]) (Tensor.fromList TensorDtype.f64 ([3, 3], [~5.0, ~0.1, ~5.0, ~0.1, ~5.0, ~5.0, ~5.0, ~5.0, ~0.1]))) = [\"a\", \"b\"]`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-ctcgreedy"
+    },
+    {
+     "kind": "val",
+     "name": "ctcGreedyWithLimits",
+     "spec": "val ctcGreedyWithLimits : SpeechError.limits -> {blankId : int, isLogits : bool} -> string vector -> real Tensor.t -> ctc_result",
+     "doc": "`ctcGreedyWithLimits lim cfg vocab scores` runs greedy CTC decoding enforcing `lim`.\n\n**Raises** `SpeechError.Error` with `Decode`, `AudioFormat`, or `LimitExceeded`.\n\n",
+     "page": "sig/SPEECH_ASR.md#val-ctcgreedywithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "ctcPrefixBeam",
+     "spec": "val ctcPrefixBeam : ctc_beam_options -> string vector -> real Tensor.t -> {\n  best : ctc_result,\n  nbest : ctc_result list\n}",
+     "doc": "`ctcPrefixBeam opts vocab scores` runs CTC prefix beam search over `[T, V]` `scores`.\n\n**Raises** `SpeechError.Error` with `Decode`, `AudioFormat`, or `LimitExceeded`.\n\n**Example** `#tokens (#best (SpeechAsr.ctcPrefixBeam SpeechAsr.defaultCtcBeamOptions (Vector.fromList [\"-\", \"a\", \"b\"]) (Tensor.fromList TensorDtype.f64 ([3, 3], [~5.0, ~0.1, ~5.0, ~0.1, ~5.0, ~5.0, ~5.0, ~5.0, ~0.1])))) = [\"a\", \"b\"]`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-ctcprefixbeam"
+    },
+    {
+     "kind": "val",
+     "name": "ctcPrefixBeamWithLimits",
+     "spec": "val ctcPrefixBeamWithLimits : SpeechError.limits -> ctc_beam_options -> string vector -> real Tensor.t -> {\n  best : ctc_result,\n  nbest : ctc_result list\n}",
+     "doc": "`ctcPrefixBeamWithLimits lim opts vocab scores` runs CTC prefix beam search enforcing `lim`.\n\n**Raises** `SpeechError.Error` with `Decode`, `AudioFormat`, or `LimitExceeded`.\n\n",
+     "page": "sig/SPEECH_ASR.md#val-ctcprefixbeamwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "ctcToTranscript",
+     "spec": "val ctcToTranscript : {frameShiftSec : real, language : string option} -> ctc_result -> SpeechTranscript.t",
+     "doc": "`ctcToTranscript cfg res` converts a CTC decoding result into a timed `SpeechTranscript.t`.\n\n**Raises** `SpeechError.Error` with `Decode` if `frameShiftSec <= 0.0`.\n\n**Example** `SpeechTranscript.fullText (SpeechAsr.ctcToTranscript {frameShiftSec = 0.02, language = SOME \"en\"} {tokens = [\"hi\"], tokenIds = [1], text = \"hi\", score = ~0.1, spans = [{token = \"hi\", tokenId = 1, startFrame = 0, endFrame = 5}]}) = \"hi\"`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-ctctotranscript"
+    },
+    {
+     "kind": "val",
+     "name": "hmmToTranscript",
+     "spec": "val hmmToTranscript : {frameShiftSec : real, language : string option} -> hmm_beam_result -> SpeechTranscript.t",
+     "doc": "`hmmToTranscript cfg res` converts an HMM beam decoding result into a timed `SpeechTranscript.t`.\n\n**Raises** `SpeechError.Error` with `Decode` if `frameShiftSec <= 0.0`.\n\n**Example** `SpeechTranscript.fullText (SpeechAsr.hmmToTranscript {frameShiftSec = 0.01, language = NONE} {words = [\"one\"], logLikelihood = ~1.0, alignments = [{word = \"one\", startFrame = 0, endFrame = 10}]}) = \"one\"`\n\n",
+     "page": "sig/SPEECH_ASR.md#val-hmmtotranscript"
+    }
+   ]
+  },
+  "SPEECH_ERROR": {
+   "doc": "Structured error categories and resource limits for `lib/nlp/speech`.\n\n**See also** `SPEECH_FEATURE`, `SPEECH_VAD`, `NLP_ERROR`\n\n",
+   "page": "sig/SPEECH_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "category",
+     "spec": "datatype category =\n    AudioFormat\n  | ModelFormat\n  | Quantization\n  | SsmlSyntax\n  | Phoneme\n  | Decode\n  | LimitExceeded\n  | BackendError",
+     "doc": "Machine-readable classification of errors raised across `lib/nlp/speech`.\n\n",
+     "page": "sig/SPEECH_ERROR.md#type-category"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxAudioFrames : int,\n  maxSampleRate : int,\n  maxFftSize : int,\n  maxModelBytes : int,\n  maxTensors : int,\n  maxSsmlDepth : int,\n  maxBeamWidth : int,\n  maxDecodeTokens : int\n}",
+     "doc": "Adversarial resource caps enforced before large audio or model allocations.\n\n",
+     "page": "sig/SPEECH_ERROR.md#type-limits"
+    },
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of {category : category, message : string}",
+     "doc": "Raised on format, limit, synthesis, or decoding errors in `lib/nlp/speech`.\n\n",
+     "page": "sig/SPEECH_ERROR.md#exn-error"
+    },
+    {
+     "kind": "val",
+     "name": "defaults",
+     "spec": "val defaults : limits",
+     "doc": "Production defaults handling 30s-10min audio and Whisper models safely.\n\n**Example** `#maxFftSize SpeechError.defaults >= 16384`\n\n",
+     "page": "sig/SPEECH_ERROR.md#val-defaults"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : limits",
+     "doc": "Tighter limits intended for untrusted inputs and adversarial bomb tests.\n\n**Example** `#maxFftSize SpeechError.strict < #maxFftSize SpeechError.defaults`\n\n",
+     "page": "sig/SPEECH_ERROR.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "categoryToString",
+     "spec": "val categoryToString : category -> string",
+     "doc": "`categoryToString c` returns the canonical constructor name of `c`.\n\n**Example** `SpeechError.categoryToString SpeechError.LimitExceeded = \"LimitExceeded\"`\n\n",
+     "page": "sig/SPEECH_ERROR.md#val-categorytostring"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : {category : category, message : string} -> string",
+     "doc": "`format err` renders `{category, message}` as a single-line human diagnostic.\n\n**Example** `SpeechError.format {category = SpeechError.AudioFormat, message = \"bad rate\"} = \"AudioFormat: bad rate\"`\n\n",
+     "page": "sig/SPEECH_ERROR.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "exnToString",
+     "spec": "val exnToString : exn -> string",
+     "doc": "`exnToString ex` formats `Error` payloads via `format` and other exceptions via `General.exnMessage`.\n\n**Example** `SpeechError.exnToString (SpeechError.Error {category = SpeechError.Decode, message = \"eof\"}) = \"Decode: eof\"`\n\n",
+     "page": "sig/SPEECH_ERROR.md#val-exntostring"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : category * string -> 'a",
+     "doc": "`fail (cat, msg)` raises `Error {category = cat, message = msg}`.\n\n**Raises** `SpeechError.Error` always.\n\n",
+     "page": "sig/SPEECH_ERROR.md#val-fail"
+    },
+    {
+     "kind": "val",
+     "name": "validateLimits",
+     "spec": "val validateLimits : limits -> unit",
+     "doc": "`validateLimits lim` checks that every cap in `lim` is strictly positive.\n\n**Raises** `SpeechError.Error` when any cap is zero or negative.\n\n**Example** `SpeechError.validateLimits SpeechError.defaults = ()`\n\n",
+     "page": "sig/SPEECH_ERROR.md#val-validatelimits"
+    },
+    {
+     "kind": "val",
+     "name": "checkCap",
+     "spec": "val checkCap : string * int * int -> unit",
+     "doc": "`checkCap (name, cap, actual)` verifies that `0 <= actual andalso actual <= cap`.\n\n**Raises** `SpeechError.Error` when `actual` is negative or exceeds `cap`.\n\n**Example** `SpeechError.checkCap (\"fft\", 4096, 400) = ()`\n\n",
+     "page": "sig/SPEECH_ERROR.md#val-checkcap"
+    }
+   ]
+  },
+  "SPEECH_FEATURE": {
+   "doc": "Acoustic DSP transforms, Whisper-exact log-Mel spectrograms, MFCCs, YIN F0\npitch tracking, and Levinson-Durbin LPC/formant estimation over `Audio.t`\nand `Tensor.t`.\n\n**See also** `SPEECH_ERROR`, `SPEECH_VAD`, `AUDIO`, `TENSOR`\n\n",
+   "page": "sig/SPEECH_FEATURE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "window_kind",
+     "spec": "datatype window_kind =\n    Hann\n  | Hamming\n  | Blackman\n  | Povey\n  | Rect",
+     "doc": "Analysis and synthesis window function shapes.\n\n",
+     "page": "sig/SPEECH_FEATURE.md#type-window_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "mel_scale",
+     "spec": "datatype mel_scale =\n    Slaney\n  | Htk",
+     "doc": "Frequency warping scale for Mel filterbanks.\n\n",
+     "page": "sig/SPEECH_FEATURE.md#type-mel_scale"
+    },
+    {
+     "kind": "val",
+     "name": "window",
+     "spec": "val window : window_kind * int -> real vector",
+     "doc": "`window (kind, n)` computes a length-`n` periodic DSP window vector.\n\n**Raises** `SpeechError.Error` if `n <= 0` or `n > #maxFftSize SpeechError.defaults`.\n\n**Example** `Vector.length (SpeechFeature.window (SpeechFeature.Hann, 8)) = 8`\n\n",
+     "page": "sig/SPEECH_FEATURE.md#val-window"
+    },
+    {
+     "kind": "val",
+     "name": "melFilterbank",
+     "spec": "val melFilterbank : {\n  nFft : int,\n  nMels : int,\n  sampleRate : int,\n  fmin : real,\n  fmax : real,\n  scale : mel_scale\n} -> real Tensor.t",
+     "doc": "`melFilterbank cfg` constructs an `[nMels, nFft div 2 + 1]` Mel filterbank matrix.\n\n**Raises** `SpeechError.Error` on invalid dimensions, sample rate, or frequency bounds.\n\n**Example** `Tensor.shape (SpeechFeature.melFilterbank {nFft = 400, nMels = 80, sampleRate = 16000, fmin = 0.0, fmax = 8000.0, scale = SpeechFeature.Slaney}) = [80, 201]`\n\n",
+     "page": "sig/SPEECH_FEATURE.md#val-melfilterbank"
+    },
+    {
+     "kind": "val",
+     "name": "fft",
+     "spec": "val fft : TensorDtype.complex128 Tensor.t -> TensorDtype.complex128 Tensor.t",
+     "doc": "`fft x` computes the 1-D discrete Fourier transform along the last axis of `x`.\n\nSupports arbitrary positive lengths via radix-2 Cooley-Tukey and Bluestein's algorithm.\n\n**Raises** `SpeechError.Error` if `x` is 0-D, empty on the last axis, or exceeds `maxFftSize`.\n\n**Example** `Tensor.shape (SpeechFeature.fft (Tensor.zeros TensorDtype.c128 [16])) = [16]`\n\n",
+     "page": "sig/SPEECH_FEATURE.md#val-fft"
+    },
+    {
+     "kind": "val",
+     "name": "ifft",
+     "spec": "val ifft : TensorDtype.complex128 Tensor.t -> TensorDtype.complex128 Tensor.t",
+     "doc": "`ifft x` computes the normalized inverse discrete Fourier transform along the last axis of `x`.\n\n**Raises** `SpeechError.Error` if `x` is 0-D, empty on the last axis, or exceeds `maxFftSize`.\n\n",
+     "page": "sig/SPEECH_FEATURE.md#val-ifft"
+    },
+    {
+     "kind": "val",
+     "name": "rfft",
+     "spec": "val rfft : real Tensor.t -> TensorDtype.complex128 Tensor.t",
+     "doc": "`rfft x` computes the real-input DFT along the last axis, returning `[..., N div 2 + 1]`.\n\n**Raises** `SpeechError.Error` if `x` is 0-D, empty on the last axis, or exceeds `maxFftSize`.\n\n**Example** `Tensor.shape (SpeechFeature.rfft (Tensor.zeros TensorDtype.f64 [10])) = [6]`\n\n",
+     "page": "sig/SPEECH_FEATURE.md#val-rfft"
+    },
+    {
+     "kind": "val",
+     "name": "irfft",
+     "spec": "val irfft : int -> TensorDtype.complex128 Tensor.t -> real Tensor.t",
+     "doc": "`irfft n x` inverts a Hermitian half-spectrum `x` along the last axis to real length `n`.\n\n**Raises** `SpeechError.Error` if `n <= 0`, `n > maxFftSize`, or `dim (x, ~1) <> n div 2 + 1`.\n\n**Example** `Tensor.shape (SpeechFeature.irfft 10 (Tensor.zeros TensorDtype.c128 [6])) = [10]`\n\n",
+     "page": "sig/SPEECH_FEATURE.md#val-irfft"
+    },
+    {
+     "kind": "val",
+     "name": "stft",
+     "spec": "val stft : {\n  nFft : int,\n  hopLength : int,\n  winLength : int,\n  window : window_kind,\n  center : bool\n} -> Audio.t -> TensorDtype.complex128 Tensor.t",
+     "doc": "`stft cfg audio` computes the `[nFft div 2 + 1, nFrames]` STFT of `audio`.\n\nMulti-channel clips are mixed down to mono before framing.\n\n**Raises** `SpeechError.Error` on invalid STFT parameters or exceeded resource limits.\n\n",
+     "page": "sig/SPEECH_FEATURE.md#val-stft"
+    },
+    {
+     "kind": "val",
+     "name": "stftWithLimits",
+     "spec": "val stftWithLimits : SpeechError.limits -> {\n  nFft : int,\n  hopLength : int,\n  winLength : int,\n  window : window_kind,\n  center : bool\n} -> Audio.t -> TensorDtype.complex128 Tensor.t",
+     "doc": "`stftWithLimits lim cfg audio` runs `stft cfg audio` under explicit resource bounds `lim`.\n\n**Raises** `SpeechError.Error` on invalid STFT parameters or exceeded `lim` caps.\n\n",
+     "page": "sig/SPEECH_FEATURE.md#val-stftwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "istft",
+     "spec": "val istft : {\n  hopLength : int,\n  winLength : int,\n  window : window_kind,\n  sampleRate : int,\n  center : bool\n} -> TensorDtype.complex128 Tensor.t -> Audio.t",
+     "doc": "`istft cfg spec` reconstructs mono `Audio.t` via COLA overlap-add inverse STFT.\n\n**Raises** `SpeechError.Error` if `spec` is not `[nFreqs, nFrames]` or parameters are invalid.\n\n",
+     "page": "sig/SPEECH_FEATURE.md#val-istft"
+    },
+    {
+     "kind": "val",
+     "name": "griffinLim",
+     "spec": "val griffinLim : {\n  nIter : int,\n  hopLength : int,\n  winLength : int,\n  window : window_kind,\n  sampleRate : int,\n  seed : Word64.word\n} -> real Tensor.t -> Audio.t",
+     "doc": "`griffinLim cfg mag` reconstructs mono `Audio.t` from magnitude spectrogram `mag`.\n\nUses deterministic Fast Griffin-Lim phase reconstruction seeded by `seed`.\n\n**Raises** `SpeechError.Error` if `mag` shape or reconstruction parameters are invalid.\n\n",
+     "page": "sig/SPEECH_FEATURE.md#val-griffinlim"
+    },
+    {
+     "kind": "val",
+     "name": "whisperLogMel",
+     "spec": "val whisperLogMel : {nMels : int} -> Audio.t -> Real32.real Tensor.t",
+     "doc": "`whisperLogMel {nMels} audio` computes Whisper-exact `[nMels, 3000]` float32 log-Mel features.\n\nResamples to 16 kHz mono, pads/trims to 30 s, and applies 400-pt Hann STFT at hop 160.\n\n**Raises** `SpeechError.Error` if `nMels <= 0` or `audio` exceeds resource limits.\n\n",
+     "page": "sig/SPEECH_FEATURE.md#val-whisperlogmel"
+    },
+    {
+     "kind": "val",
+     "name": "whisperLogMelWithLimits",
+     "spec": "val whisperLogMelWithLimits : SpeechError.limits -> {nMels : int} -> Audio.t -> Real32.real Tensor.t",
+     "doc": "`whisperLogMelWithLimits lim {nMels} audio` runs `whisperLogMel` enforcing `lim`.\n\n**Raises** `SpeechError.Error` if `nMels <= 0` or `audio` exceeds `lim`.\n\n",
+     "page": "sig/SPEECH_FEATURE.md#val-whisperlogmelwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "mfcc",
+     "spec": "val mfcc : {\n  nMels : int,\n  nMfcc : int,\n  nFft : int,\n  hopLength : int,\n  scale : mel_scale,\n  lifter : real,\n  deltas : bool,\n  cmvn : bool\n} -> Audio.t -> real Tensor.t",
+     "doc": "`mfcc cfg audio` computes `[nMfcc, nFrames]` (or `[3 * nMfcc, nFrames]`) MFCC features.\n\nSupports HTK/Slaney Mel scales, sinusoidal liftering, CMVN, and delta/delta-delta features.\n\n**Raises** `SpeechError.Error` on invalid MFCC parameters or exceeded resource limits.\n\n",
+     "page": "sig/SPEECH_FEATURE.md#val-mfcc"
+    },
+    {
+     "kind": "val",
+     "name": "pitchYin",
+     "spec": "val pitchYin : {\n  frameLength : int,\n  hopLength : int,\n  fmin : real,\n  fmax : real,\n  threshold : real\n} -> Audio.t -> {f0Hz : real vector, voiced : bool vector}",
+     "doc": "`pitchYin cfg audio` estimates per-frame fundamental frequency `f0Hz` and `voiced` flags via YIN.\n\n**Raises** `SpeechError.Error` if `frameLength`, `hopLength`, `fmin`, `fmax`, or `threshold` is invalid.\n\n",
+     "page": "sig/SPEECH_FEATURE.md#val-pitchyin"
+    },
+    {
+     "kind": "val",
+     "name": "lpc",
+     "spec": "val lpc : {order : int} -> real vector -> {coeffs : real vector, gain : real}",
+     "doc": "`lpc {order} frame` solves Levinson-Durbin autocorrelation LPC of order `order`.\n\nReturns `[a1, ..., ap]` for `A(z) = 1 + sum a_k z^-k` and residual `gain = sqrt(E_p)`.\n\n**Raises** `SpeechError.Error` if `order < 1` or `Vector.length frame <= order`.\n\n**Example** `Vector.length (#coeffs (SpeechFeature.lpc {order = 4} (Vector.fromList [1.0, 0.5, 0.2, ~0.1, 0.0, 0.1]))) = 4`\n\n",
+     "page": "sig/SPEECH_FEATURE.md#val-lpc"
+    },
+    {
+     "kind": "val",
+     "name": "formants",
+     "spec": "val formants : {sampleRate : int, order : int} -> real vector -> {freqHz : real, bandwidthHz : real} list",
+     "doc": "`formants {sampleRate, order} frame` extracts sorted `{freqHz, bandwidthHz}` formant poles from LPC roots.\n\n**Raises** `SpeechError.Error` if `sampleRate <= 0`, `order < 2`, or `Vector.length frame <= order`.\n\n",
+     "page": "sig/SPEECH_FEATURE.md#val-formants"
+    }
+   ]
+  },
+  "SPEECH_G2P": {
+   "doc": "Grapheme-to-phoneme conversion (CMUdict + NRL/Elovitz English LTS rules)\nand spoken-form text normalization.\n\n**See also** `SPEECH_PHONEME`, `SPEECH_SSML`, `SPEECH_TTS`\n\n",
+   "page": "sig/SPEECH_G2P.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "lexicon",
+     "spec": "type lexicon",
+     "doc": "Pronunciation dictionary mapping words to canonical phoneme sequences.\n\n",
+     "page": "sig/SPEECH_G2P.md#type-lexicon"
+    },
+    {
+     "kind": "val",
+     "name": "emptyLexicon",
+     "spec": "val emptyLexicon : lexicon",
+     "doc": "Empty pronunciation lexicon.\n\n",
+     "page": "sig/SPEECH_G2P.md#val-emptylexicon"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLexicon",
+     "spec": "val defaultLexicon : unit -> lexicon",
+     "doc": "`defaultLexicon ()` returns the built-in English irregular/common pronunciation lexicon.\n\n**Example** `Option.isSome (SpeechG2p.lookupLexicon (SpeechG2p.defaultLexicon ()) \"knight\")`\n\n",
+     "page": "sig/SPEECH_G2P.md#val-defaultlexicon"
+    },
+    {
+     "kind": "val",
+     "name": "loadCmudictString",
+     "spec": "val loadCmudictString : string -> lexicon",
+     "doc": "`loadCmudictString text` parses a CMU Pronouncing Dictionary string into a `lexicon`.\n\nSupports `;;;` comments, stress digits (`0`/`1`/`2`), and `(N)` variant tags.\n\n**Raises** `SpeechError.Error` with `Phoneme` on malformed phoneme entries.\n\n**Example** `Option.map SpeechPhoneme.toArpaList (SpeechG2p.lookupLexicon (SpeechG2p.loadCmudictString \"CAT  K AE1 T\\n\") \"cat\") = SOME [\"K\", \"AE1\", \"T\"]`\n\n",
+     "page": "sig/SPEECH_G2P.md#val-loadcmudictstring"
+    },
+    {
+     "kind": "val",
+     "name": "loadCmudict",
+     "spec": "val loadCmudict : string -> lexicon",
+     "doc": "`loadCmudict path` loads a CMU Pronouncing Dictionary file from `path`.\n\n**Raises** `SpeechError.Error` on I/O, size limit, or phoneme parse errors.\n\n",
+     "page": "sig/SPEECH_G2P.md#val-loadcmudict"
+    },
+    {
+     "kind": "val",
+     "name": "mergeLexicons",
+     "spec": "val mergeLexicons : lexicon * lexicon -> lexicon",
+     "doc": "`mergeLexicons (base, extra)` merges `extra` into `base`, with `extra` entries overriding.\n\n**Example** `Option.isSome (SpeechG2p.lookupLexicon (SpeechG2p.mergeLexicons (SpeechG2p.emptyLexicon, SpeechG2p.defaultLexicon ())) \"the\")`\n\n",
+     "page": "sig/SPEECH_G2P.md#val-mergelexicons"
+    },
+    {
+     "kind": "val",
+     "name": "lookupLexicon",
+     "spec": "val lookupLexicon : lexicon -> string -> SpeechPhoneme.phoneme list option",
+     "doc": "`lookupLexicon lex word` looks up `word` case-insensitively in `lex`.\n\n**Example** `Option.isSome (SpeechG2p.lookupLexicon (SpeechG2p.defaultLexicon ()) \"Through\")`\n\n",
+     "page": "sig/SPEECH_G2P.md#val-lookuplexicon"
+    },
+    {
+     "kind": "val",
+     "name": "wordToPhonemes",
+     "spec": "val wordToPhonemes : lexicon -> string -> SpeechPhoneme.phoneme list",
+     "doc": "`wordToPhonemes lex word` converts a single English word to phonemes via `lex` or NRL LTS rules.\n\n**Example** `SpeechPhoneme.toArpaList (SpeechG2p.wordToPhonemes (SpeechG2p.defaultLexicon ()) \"knight\") = [\"N\", \"AY1\", \"T\"]`\n\n",
+     "page": "sig/SPEECH_G2P.md#val-wordtophonemes"
+    },
+    {
+     "kind": "val",
+     "name": "textToPhonemes",
+     "spec": "val textToPhonemes : lexicon -> string -> SpeechPhoneme.phoneme list",
+     "doc": "`textToPhonemes lex text` normalizes spoken forms and converts `text` into phonemes with pauses.\n\n**Example** `not (List.null (SpeechG2p.textToPhonemes (SpeechG2p.defaultLexicon ()) \"Hello world!\"))`\n\n",
+     "page": "sig/SPEECH_G2P.md#val-texttophonemes"
+    },
+    {
+     "kind": "val",
+     "name": "wordToIpa",
+     "spec": "val wordToIpa : lexicon -> string -> string",
+     "doc": "`wordToIpa lex word` converts a single word directly into an IPA string.\n\n**Example** `SpeechG2p.wordToIpa (SpeechG2p.defaultLexicon ()) \"cat\" = \"k\\203\\136\\195\\166t\"`\n\n",
+     "page": "sig/SPEECH_G2P.md#val-wordtoipa"
+    },
+    {
+     "kind": "val",
+     "name": "textToIpa",
+     "spec": "val textToIpa : lexicon -> string -> string",
+     "doc": "`textToIpa lex text` converts `text` into a space-separated IPA transcription.\n\n**Example** `String.isSubstring \"k\\203\\136\\195\\166t\" (SpeechG2p.textToIpa (SpeechG2p.defaultLexicon ()) \"cat\")`\n\n",
+     "page": "sig/SPEECH_G2P.md#val-texttoipa"
+    },
+    {
+     "kind": "val",
+     "name": "numberToWords",
+     "spec": "val numberToWords : IntInf.int -> string",
+     "doc": "`numberToWords n` converts an integer `n` into spoken English cardinal words.\n\n**Example** `SpeechG2p.numberToWords 42 = \"forty two\"`\n\n",
+     "page": "sig/SPEECH_G2P.md#val-numbertowords"
+    },
+    {
+     "kind": "val",
+     "name": "ordinalToWords",
+     "spec": "val ordinalToWords : IntInf.int -> string",
+     "doc": "`ordinalToWords n` converts an integer `n` into spoken English ordinal words.\n\n**Example** `SpeechG2p.ordinalToWords 21 = \"twenty first\"`\n\n",
+     "page": "sig/SPEECH_G2P.md#val-ordinaltowords"
+    },
+    {
+     "kind": "val",
+     "name": "normalizeSpoken",
+     "spec": "val normalizeSpoken : string -> string",
+     "doc": "`normalizeSpoken text` expands numbers, ordinals, years, times, currency, decimals, and abbreviations.\n\n**Example** `SpeechG2p.normalizeSpoken \"Dr. Lee paid $12.50 at 9:05.\" = \"doctor Lee paid twelve dollars and fifty cents at nine oh five.\"`\n\n",
+     "page": "sig/SPEECH_G2P.md#val-normalizespoken"
+    }
+   ]
+  },
+  "SPEECH_PHONEME": {
+   "doc": "Phoneme inventories, distinctive articulatory features, IPA/ARPAbet/X-SAMPA\nconversions, and Maximal-Onset syllabification.\n\n**See also** `SPEECH_ERROR`, `SPEECH_G2P`, `SPEECH_TTS`\n\n",
+   "page": "sig/SPEECH_PHONEME.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "stress",
+     "spec": "datatype stress =\n    Unstressed\n  | Primary\n  | Secondary",
+     "doc": "Lexical stress level carried by a phoneme or syllable.\n\n",
+     "page": "sig/SPEECH_PHONEME.md#type-stress"
+    },
+    {
+     "kind": "datatype",
+     "name": "manner",
+     "spec": "datatype manner =\n    Vowel\n  | Stop\n  | Nasal\n  | Fricative\n  | Affricate\n  | Approximant\n  | LateralApproximant\n  | Tap\n  | Trill\n  | Silence",
+     "doc": "Broad manner of articulation for consonant and vowel classification.\n\n",
+     "page": "sig/SPEECH_PHONEME.md#type-manner"
+    },
+    {
+     "kind": "datatype",
+     "name": "place",
+     "spec": "datatype place =\n    Bilabial | Labiodental | Dental | Alveolar | Postalveolar\n  | Retroflex | Palatal | Velar | Uvular | Pharyngeal | Glottal\n  | Front | Central | Back | UnknownPlace",
+     "doc": "Primary place of articulation or vowel frontness.\n\n",
+     "page": "sig/SPEECH_PHONEME.md#type-place"
+    },
+    {
+     "kind": "datatype",
+     "name": "height",
+     "spec": "datatype height =\n    High | NearHigh | HighMid | Mid | LowMid | NearLow | Low | NotVowel",
+     "doc": "Vowel tongue height classification.\n\n",
+     "page": "sig/SPEECH_PHONEME.md#type-height"
+    },
+    {
+     "kind": "type",
+     "name": "features",
+     "spec": "type features = {\n  voiced : bool,\n  sonorant : bool,\n  consonantal : bool,\n  syllabic : bool,\n  continuant : bool,\n  nasal : bool,\n  strident : bool,\n  rounded : bool,\n  tense : bool,\n  manner : manner,\n  place : place,\n  height : height\n}",
+     "doc": "Articulatory distinctive feature bundle for a phoneme.\n\n",
+     "page": "sig/SPEECH_PHONEME.md#type-features"
+    },
+    {
+     "kind": "type",
+     "name": "phoneme",
+     "spec": "type phoneme = {\n  ipa : string,\n  arpa : string option,\n  xsampa : string,\n  stress : stress,\n  features : features\n}",
+     "doc": "Canonical phoneme representation across IPA, ARPAbet, and X-SAMPA.\n\n",
+     "page": "sig/SPEECH_PHONEME.md#type-phoneme"
+    },
+    {
+     "kind": "type",
+     "name": "syllable",
+     "spec": "type syllable = {\n  onset : phoneme list,\n  nucleus : phoneme list,\n  coda : phoneme list,\n  stress : stress\n}",
+     "doc": "Syllabified group of phonemes partitioned into onset, nucleus, and coda.\n\n",
+     "page": "sig/SPEECH_PHONEME.md#type-syllable"
+    },
+    {
+     "kind": "val",
+     "name": "ipaInventory",
+     "spec": "val ipaInventory : unit -> phoneme list",
+     "doc": "`ipaInventory ()` returns the built-in inventory of supported phonemes in canonical order.\n\n**Example** `List.length (SpeechPhoneme.ipaInventory ()) >= 50`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-ipainventory"
+    },
+    {
+     "kind": "val",
+     "name": "lookupIpa",
+     "spec": "val lookupIpa : string -> phoneme option",
+     "doc": "`lookupIpa sym` looks up a single IPA symbol `sym` (with optional stress or length marks).\n\n**Example** `Option.isSome (SpeechPhoneme.lookupIpa \"\\195\\166\")`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-lookupipa"
+    },
+    {
+     "kind": "val",
+     "name": "lookupArpa",
+     "spec": "val lookupArpa : string -> phoneme option",
+     "doc": "`lookupArpa sym` looks up a single ARPAbet symbol `sym` with optional stress digit `0`, `1`, or `2`.\n\n**Example** `Option.map #ipa (SpeechPhoneme.lookupArpa \"AE1\") = SOME \"\\195\\166\"`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-lookuparpa"
+    },
+    {
+     "kind": "val",
+     "name": "lookupXsampa",
+     "spec": "val lookupXsampa : string -> phoneme option",
+     "doc": "`lookupXsampa sym` looks up a single X-SAMPA phoneme symbol `sym`.\n\n**Example** `Option.map #ipa (SpeechPhoneme.lookupXsampa \"S\") = SOME \"\\202\\131\"`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-lookupxsampa"
+    },
+    {
+     "kind": "val",
+     "name": "parseIpa",
+     "spec": "val parseIpa : string -> phoneme list",
+     "doc": "`parseIpa s` parses an IPA transcription string into a list of phonemes.\n\nRecognizes primary (`U+02C8`) and secondary (`U+02CC`) stress marks and syllable breaks.\n\n**Raises** `SpeechError.Error` with `Phoneme` on unrecognized IPA symbols.\n\n**Example** `SpeechPhoneme.toArpaList (SpeechPhoneme.parseIpa \"k\\203\\136\\195\\166t\") = [\"K\", \"AE1\", \"T\"]`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-parseipa"
+    },
+    {
+     "kind": "val",
+     "name": "parseArpa",
+     "spec": "val parseArpa : string list -> phoneme list",
+     "doc": "`parseArpa syms` converts a list of ARPAbet tokens into phonemes.\n\n**Raises** `SpeechError.Error` with `Phoneme` if any token is unknown.\n\n**Example** `List.length (SpeechPhoneme.parseArpa [\"K\", \"AE1\", \"T\"]) = 3`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-parsearpa"
+    },
+    {
+     "kind": "val",
+     "name": "parseArpaString",
+     "spec": "val parseArpaString : string -> phoneme list",
+     "doc": "`parseArpaString s` parses whitespace-separated ARPAbet tokens into phonemes.\n\n**Raises** `SpeechError.Error` with `Phoneme` if any token is unknown.\n\n**Example** `List.length (SpeechPhoneme.parseArpaString \"K AE1 T\") = 3`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-parsearpastring"
+    },
+    {
+     "kind": "val",
+     "name": "parseXsampa",
+     "spec": "val parseXsampa : string -> phoneme list",
+     "doc": "`parseXsampa s` parses an X-SAMPA string into phonemes.\n\n**Raises** `SpeechError.Error` with `Phoneme` on unrecognized X-SAMPA symbols.\n\n**Example** `SpeechPhoneme.toArpaList (SpeechPhoneme.parseXsampa \"k\\\"{t\") = [\"K\", \"AE1\", \"T\"]`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-parsexsampa"
+    },
+    {
+     "kind": "val",
+     "name": "toIpaString",
+     "spec": "val toIpaString : phoneme list -> string",
+     "doc": "`toIpaString ps` renders phoneme sequence `ps` as a UTF-8 IPA string with stress marks.\n\n**Example** `SpeechPhoneme.toIpaString (SpeechPhoneme.parseArpa [\"K\", \"AE1\", \"T\"]) = \"k\\203\\136\\195\\166t\"`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-toipastring"
+    },
+    {
+     "kind": "val",
+     "name": "toArpaList",
+     "spec": "val toArpaList : phoneme list -> string list",
+     "doc": "`toArpaList ps` converts phonemes `ps` into ARPAbet symbol strings with stress digits on vowels.\n\n**Raises** `SpeechError.Error` with `Phoneme` if a phoneme has no ARPAbet mapping.\n\n**Example** `SpeechPhoneme.toArpaList (SpeechPhoneme.parseIpa \"k\\203\\136\\195\\166t\") = [\"K\", \"AE1\", \"T\"]`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-toarpalist"
+    },
+    {
+     "kind": "val",
+     "name": "toArpaString",
+     "spec": "val toArpaString : phoneme list -> string",
+     "doc": "`toArpaString ps` formats phonemes `ps` as space-separated ARPAbet symbols.\n\n**Raises** `SpeechError.Error` with `Phoneme` if a phoneme has no ARPAbet mapping.\n\n**Example** `SpeechPhoneme.toArpaString (SpeechPhoneme.parseIpa \"k\\203\\136\\195\\166t\") = \"K AE1 T\"`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-toarpastring"
+    },
+    {
+     "kind": "val",
+     "name": "toXsampaString",
+     "spec": "val toXsampaString : phoneme list -> string",
+     "doc": "`toXsampaString ps` formats phonemes `ps` as an X-SAMPA string with stress markers.\n\n**Example** `SpeechPhoneme.toXsampaString (SpeechPhoneme.parseArpa [\"K\", \"AE1\", \"T\"]) = \"k\\\"{t\"`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-toxsampastring"
+    },
+    {
+     "kind": "val",
+     "name": "ipaToArpa",
+     "spec": "val ipaToArpa : string -> string list",
+     "doc": "`ipaToArpa s` converts an IPA string directly to ARPAbet symbols.\n\n**Raises** `SpeechError.Error` with `Phoneme` on unknown IPA or unmapped phonemes.\n\n**Example** `SpeechPhoneme.ipaToArpa \"k\\203\\136\\195\\166t\" = [\"K\", \"AE1\", \"T\"]`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-ipatoarpa"
+    },
+    {
+     "kind": "val",
+     "name": "arpaToIpa",
+     "spec": "val arpaToIpa : string list -> string",
+     "doc": "`arpaToIpa syms` converts ARPAbet symbol strings directly to an IPA string.\n\n**Raises** `SpeechError.Error` with `Phoneme` if any ARPAbet symbol is unknown.\n\n**Example** `SpeechPhoneme.arpaToIpa [\"K\", \"AE1\", \"T\"] = \"k\\203\\136\\195\\166t\"`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-arpatoipa"
+    },
+    {
+     "kind": "val",
+     "name": "ipaToXsampa",
+     "spec": "val ipaToXsampa : string -> string",
+     "doc": "`ipaToXsampa s` converts an IPA string directly to X-SAMPA.\n\n**Raises** `SpeechError.Error` with `Phoneme` on unknown IPA symbols.\n\n**Example** `SpeechPhoneme.ipaToXsampa \"k\\203\\136\\195\\166t\" = \"k\\\"{t\"`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-ipatoxsampa"
+    },
+    {
+     "kind": "val",
+     "name": "xsampaToIpa",
+     "spec": "val xsampaToIpa : string -> string",
+     "doc": "`xsampaToIpa s` converts an X-SAMPA string directly to IPA.\n\n**Raises** `SpeechError.Error` with `Phoneme` on unknown X-SAMPA symbols.\n\n**Example** `SpeechPhoneme.xsampaToIpa \"k\\\"{t\" = \"k\\203\\136\\195\\166t\"`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-xsampatoipa"
+    },
+    {
+     "kind": "val",
+     "name": "arpaToXsampa",
+     "spec": "val arpaToXsampa : string list -> string",
+     "doc": "`arpaToXsampa syms` converts ARPAbet symbols directly to X-SAMPA.\n\n**Raises** `SpeechError.Error` with `Phoneme` if any ARPAbet symbol is unknown.\n\n**Example** `SpeechPhoneme.arpaToXsampa [\"K\", \"AE1\", \"T\"] = \"k\\\"{t\"`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-arpatoxsampa"
+    },
+    {
+     "kind": "val",
+     "name": "xsampaToArpa",
+     "spec": "val xsampaToArpa : string -> string list",
+     "doc": "`xsampaToArpa s` converts an X-SAMPA string directly to ARPAbet symbols.\n\n**Raises** `SpeechError.Error` with `Phoneme` on unknown X-SAMPA or unmapped phonemes.\n\n**Example** `SpeechPhoneme.xsampaToArpa \"k\\\"{t\" = [\"K\", \"AE1\", \"T\"]`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-xsampatoarpa"
+    },
+    {
+     "kind": "val",
+     "name": "featureVector",
+     "spec": "val featureVector : phoneme -> real vector",
+     "doc": "`featureVector p` returns a fixed-length articulatory feature vector in `[0.0, 1.0]`.\n\n**Example** `Vector.length (SpeechPhoneme.featureVector (valOf (SpeechPhoneme.lookupIpa \"p\"))) = 18`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-featurevector"
+    },
+    {
+     "kind": "val",
+     "name": "phonemeDistance",
+     "spec": "val phonemeDistance : phoneme * phoneme -> real",
+     "doc": "`phonemeDistance (a, b)` computes normalized Manhattan articulatory distance in `[0.0, 1.0]`.\n\n**Example** `SpeechPhoneme.phonemeDistance (valOf (SpeechPhoneme.lookupIpa \"p\"), valOf (SpeechPhoneme.lookupIpa \"b\")) < SpeechPhoneme.phonemeDistance (valOf (SpeechPhoneme.lookupIpa \"p\"), valOf (SpeechPhoneme.lookupIpa \"i\"))`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-phonemedistance"
+    },
+    {
+     "kind": "val",
+     "name": "sonority",
+     "spec": "val sonority : phoneme -> int",
+     "doc": "`sonority p` returns the integer sonority rank of `p` (`0` for silence, `1..7` otherwise).\n\n**Example** `SpeechPhoneme.sonority (valOf (SpeechPhoneme.lookupIpa \"a\")) > SpeechPhoneme.sonority (valOf (SpeechPhoneme.lookupIpa \"p\"))`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-sonority"
+    },
+    {
+     "kind": "val",
+     "name": "syllabify",
+     "spec": "val syllabify : phoneme list -> syllable list",
+     "doc": "`syllabify ps` groups phonemes `ps` into syllables via the Maximal Onset Principle.\n\n**Example** `List.length (SpeechPhoneme.syllabify (SpeechPhoneme.parseArpa [\"K\", \"AE1\", \"T\"])) = 1`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-syllabify"
+    },
+    {
+     "kind": "val",
+     "name": "formatSyllables",
+     "spec": "val formatSyllables : syllable list -> string",
+     "doc": "`formatSyllables syls` renders syllables as dot-separated IPA with syllable-initial stress.\n\n**Example** `SpeechPhoneme.formatSyllables (SpeechPhoneme.syllabify (SpeechPhoneme.parseArpa [\"B\", \"AH0\", \"T\", \"ER0\"])) = \"b\\201\\153.t\\201\\154\"`\n\n",
+     "page": "sig/SPEECH_PHONEME.md#val-formatsyllables"
+    }
+   ]
+  },
+  "SPEECH_SSML": {
+   "doc": "W3C SSML 1.1 parser, AST, and prosody-flattening engine over `lib/xml`.\n\n**See also** `SPEECH_ERROR`, `SPEECH_PHONEME`, `SPEECH_G2P`, `SPEECH_TTS`\n\n",
+   "page": "sig/SPEECH_SSML.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "break_strength",
+     "spec": "datatype break_strength =\n    BreakNone | XWeak | Weak | Medium | Strong | XStrong",
+     "doc": "Standardized SSML `<break>` strength levels.\n\n",
+     "page": "sig/SPEECH_SSML.md#type-break_strength"
+    },
+    {
+     "kind": "type",
+     "name": "break_spec",
+     "spec": "type break_spec = {\n  timeMs : int option,\n  strength : break_strength option\n}",
+     "doc": "Parsed `<break>` specification with optional explicit millisecond duration or strength.\n\n",
+     "page": "sig/SPEECH_SSML.md#type-break_spec"
+    },
+    {
+     "kind": "datatype",
+     "name": "emphasis_level",
+     "spec": "datatype emphasis_level =\n    EmphStrong | EmphModerate | EmphNone | EmphReduced",
+     "doc": "Standardized SSML `<emphasis>` levels.\n\n",
+     "page": "sig/SPEECH_SSML.md#type-emphasis_level"
+    },
+    {
+     "kind": "type",
+     "name": "prosody_attrs",
+     "spec": "type prosody_attrs = {\n  rate : real option,\n  pitchSemitones : real option,\n  pitchHz : real option,\n  volumeDb : real option\n}",
+     "doc": "Relative or absolute prosodic overrides from `<prosody>`.\n\n",
+     "page": "sig/SPEECH_SSML.md#type-prosody_attrs"
+    },
+    {
+     "kind": "datatype",
+     "name": "say_as_kind",
+     "spec": "datatype say_as_kind =\n    Characters | Digits | Cardinal | Ordinal | Date | Time | Telephone\n  | SayAsOther of string",
+     "doc": "`<say-as>` `interpret-as` content categories.\n\n",
+     "page": "sig/SPEECH_SSML.md#type-say_as_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "phoneme_alphabet",
+     "spec": "datatype phoneme_alphabet =\n    IpaAlphabet\n  | XSampaAlphabet",
+     "doc": "Supported `<phoneme>` transcription alphabets.\n\n",
+     "page": "sig/SPEECH_SSML.md#type-phoneme_alphabet"
+    },
+    {
+     "kind": "type",
+     "name": "voice_attrs",
+     "spec": "type voice_attrs = {\n  name : string option,\n  gender : string option,\n  language : string option,\n  age : int option\n}",
+     "doc": "Voice selection attributes carried by `<voice>`.\n\n",
+     "page": "sig/SPEECH_SSML.md#type-voice_attrs"
+    },
+    {
+     "kind": "datatype",
+     "name": "node",
+     "spec": "datatype node =\n    TextNode of string\n  | Paragraph of node list\n  | Sentence of node list\n  | Break of break_spec\n  | Prosody of prosody_attrs * node list\n  | Emphasis of emphasis_level * node list\n  | SayAs of {interpretAs : say_as_kind, format : string option, text : string}\n  | Phoneme of {alphabet : phoneme_alphabet, ph : string, text : string}\n  | Sub of {alias : string, text : string}\n  | Voice of voice_attrs * node list",
+     "doc": "AST node representing a W3C SSML 1.1 markup construct or text run.\n\n",
+     "page": "sig/SPEECH_SSML.md#type-node"
+    },
+    {
+     "kind": "type",
+     "name": "document",
+     "spec": "type document = {\n  version : string,\n  lang : string option,\n  nodes : node list\n}",
+     "doc": "Parsed SSML 1.1 root `<speak>` document.\n\n",
+     "page": "sig/SPEECH_SSML.md#type-document"
+    },
+    {
+     "kind": "type",
+     "name": "prosody_state",
+     "spec": "type prosody_state = {\n  rate : real,\n  pitchSemitones : real,\n  pitchHz : real option,\n  volumeDb : real,\n  emphasis : emphasis_level,\n  voice : voice_attrs option\n}",
+     "doc": "Effective accumulated prosody state attached to flattened synthesis segments.\n\n",
+     "page": "sig/SPEECH_SSML.md#type-prosody_state"
+    },
+    {
+     "kind": "datatype",
+     "name": "segment",
+     "spec": "datatype segment =\n    TextSegment of {text : string, prosody : prosody_state}\n  | PhonemeSegment of {phonemes : SpeechPhoneme.phoneme list, prosody : prosody_state}\n  | PauseSegment of {durationMs : int}",
+     "doc": "Flattened synthesis item produced by `flatten`.\n\n",
+     "page": "sig/SPEECH_SSML.md#type-segment"
+    },
+    {
+     "kind": "val",
+     "name": "parse",
+     "spec": "val parse : string -> document",
+     "doc": "`parse xml` parses a W3C SSML 1.1 document string under `SpeechError.defaults`.\n\n**Raises** `SpeechError.Error` with `SsmlSyntax` or `LimitExceeded`.\n\n**Example** `#lang (SpeechSsml.parse \"<speak xml:lang=\\\"en-US\\\">Hello</speak>\") = SOME \"en-US\"`\n\n",
+     "page": "sig/SPEECH_SSML.md#val-parse"
+    },
+    {
+     "kind": "val",
+     "name": "parseWithLimits",
+     "spec": "val parseWithLimits : SpeechError.limits -> string -> document",
+     "doc": "`parseWithLimits lim xml` parses an SSML 1.1 document enforcing `lim` bounds.\n\nRejects entity-expansion bombs and element nesting exceeding `#maxSsmlDepth lim`.\n\n**Raises** `SpeechError.Error` with `SsmlSyntax`, `Phoneme`, or `LimitExceeded`.\n\n**Example** `List.length (#nodes (SpeechSsml.parseWithLimits SpeechError.strict \"<speak><s>Hi</s></speak>\")) = 1`\n\n",
+     "page": "sig/SPEECH_SSML.md#val-parsewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "toPlainText",
+     "spec": "val toPlainText : document -> string",
+     "doc": "`toPlainText doc` extracts spoken plain text (applying `<sub>` aliases and `<say-as>` expansions).\n\n**Example** `SpeechSsml.toPlainText (SpeechSsml.parse \"<speak><sub alias=\\\"World Wide Web\\\">WWW</sub></speak>\") = \"World Wide Web\"`\n\n",
+     "page": "sig/SPEECH_SSML.md#val-toplaintext"
+    },
+    {
+     "kind": "val",
+     "name": "toXml",
+     "spec": "val toXml : document -> string",
+     "doc": "`toXml doc` serializes `doc` back to canonical SSML 1.1 XML markup.\n\n**Example** `String.isPrefix \"<speak\" (SpeechSsml.toXml (SpeechSsml.parse \"<speak>hi</speak>\"))`\n\n",
+     "page": "sig/SPEECH_SSML.md#val-toxml"
+    },
+    {
+     "kind": "val",
+     "name": "flatten",
+     "spec": "val flatten : document -> segment list",
+     "doc": "`flatten doc` walks `doc` into an ordered list of prosody-annotated text, phoneme, and pause segments.\n\n**Example** `List.length (SpeechSsml.flatten (SpeechSsml.parse \"<speak>Hi<break time=\\\"200ms\\\"/>there</speak>\")) = 3`\n\n",
+     "page": "sig/SPEECH_SSML.md#val-flatten"
+    }
+   ]
+  },
+  "SPEECH_TRANSCRIPT": {
+   "doc": "Timed speech transcripts, SubRip (.srt) and WebVTT (.vtt) subtitle codecs,\nJSON serialization, forced word-timing alignment, and WER/CER evaluation.\n\n**See also** `SPEECH_ERROR`, `SPEECH_ASR`, `NLP_EVAL`\n\n",
+   "page": "sig/SPEECH_TRANSCRIPT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "word_timing",
+     "spec": "type word_timing = {\n  word : string,\n  startSec : real,\n  endSec : real,\n  confidence : real option\n}",
+     "doc": "Word-level timestamped recognition token within a transcript segment.\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#type-word_timing"
+    },
+    {
+     "kind": "type",
+     "name": "segment",
+     "spec": "type segment = {\n  id : int,\n  startSec : real,\n  endSec : real,\n  text : string,\n  speaker : string option,\n  confidence : real option,\n  words : word_timing list\n}",
+     "doc": "Timestamped utterance or subtitle cue segment with optional speaker and words.\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#type-segment"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable timed transcript containing ordered segments and metadata.\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : t",
+     "doc": "Empty transcript with zero duration and no language tag.\n\n**Example** `null (SpeechTranscript.segments SpeechTranscript.empty)`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromSegments",
+     "spec": "val fromSegments : {language : string option, segments : segment list} -> t",
+     "doc": "`fromSegments {language, segments}` constructs a transcript, inferring duration from segment ends.\n\n**Raises** `SpeechError.Error` with `Decode` if any timestamp is negative, non-finite, or inverted.\n\n**Example** `SpeechTranscript.fullText (SpeechTranscript.fromSegments {language = SOME \"en\", segments = [{id = 0, startSec = 0.0, endSec = 1.0, text = \"hello\", speaker = NONE, confidence = NONE, words = []}]}) = \"hello\"`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-fromsegments"
+    },
+    {
+     "kind": "val",
+     "name": "fromSegmentsWithDuration",
+     "spec": "val fromSegmentsWithDuration : {language : string option, durationSec : real, segments : segment list} -> t",
+     "doc": "`fromSegmentsWithDuration {language, durationSec, segments}` constructs a transcript with explicit duration.\n\n**Raises** `SpeechError.Error` with `Decode` if `durationSec` or any segment timestamp is invalid.\n\n**Example** `Real.abs (SpeechTranscript.durationSec (SpeechTranscript.fromSegmentsWithDuration {language = NONE, durationSec = 2.5, segments = []}) - 2.5) < 1e~9`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-fromsegmentswithduration"
+    },
+    {
+     "kind": "val",
+     "name": "segments",
+     "spec": "val segments : t -> segment list",
+     "doc": "`segments tr` returns the ordered list of transcript segments in `tr`.\n\n**Example** `List.length (SpeechTranscript.segments (SpeechTranscript.fromSegments {language = NONE, segments = [{id = 0, startSec = 0.0, endSec = 1.0, text = \"hi\", speaker = NONE, confidence = NONE, words = []}]})) = 1`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-segments"
+    },
+    {
+     "kind": "val",
+     "name": "language",
+     "spec": "val language : t -> string option",
+     "doc": "`language tr` returns the optional BCP-47/ISO language tag of `tr`.\n\n**Example** `SpeechTranscript.language (SpeechTranscript.withLanguage (SOME \"en\") SpeechTranscript.empty) = SOME \"en\"`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-language"
+    },
+    {
+     "kind": "val",
+     "name": "withLanguage",
+     "spec": "val withLanguage : string option -> t -> t",
+     "doc": "`withLanguage lang tr` returns `tr` with its language tag updated to `lang`.\n\n**Example** `SpeechTranscript.language (SpeechTranscript.withLanguage (SOME \"nl\") SpeechTranscript.empty) = SOME \"nl\"`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-withlanguage"
+    },
+    {
+     "kind": "val",
+     "name": "durationSec",
+     "spec": "val durationSec : t -> real",
+     "doc": "`durationSec tr` returns the total transcript duration in seconds.\n\n**Example** `SpeechTranscript.durationSec SpeechTranscript.empty < 1e~9`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-durationsec"
+    },
+    {
+     "kind": "val",
+     "name": "fullText",
+     "spec": "val fullText : t -> string",
+     "doc": "`fullText tr` concatenates non-empty segment texts separated by single spaces.\n\n**Example** `SpeechTranscript.fullText (SpeechTranscript.fromSegments {language = NONE, segments = [{id = 0, startSec = 0.0, endSec = 0.5, text = \"hi\", speaker = NONE, confidence = NONE, words = []}, {id = 1, startSec = 0.5, endSec = 1.0, text = \"there\", speaker = NONE, confidence = NONE, words = []}]}) = \"hi there\"`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-fulltext"
+    },
+    {
+     "kind": "val",
+     "name": "wordTimings",
+     "spec": "val wordTimings : t -> word_timing list",
+     "doc": "`wordTimings tr` returns the flattened list of word timings across all segments of `tr`.\n\n**Example** `null (SpeechTranscript.wordTimings SpeechTranscript.empty)`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-wordtimings"
+    },
+    {
+     "kind": "val",
+     "name": "fromSrtString",
+     "spec": "val fromSrtString : string -> t",
+     "doc": "`fromSrtString s` parses a SubRip (`.srt`) subtitle string under `SpeechError.defaults`.\n\n**Raises** `SpeechError.Error` with `Decode` or `LimitExceeded` on malformed or oversized input.\n\n**Example** `SpeechTranscript.fullText (SpeechTranscript.fromSrtString \"1\\n00:00:00,000 --> 00:00:01,500\\nHello world\\n\") = \"Hello world\"`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-fromsrtstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromSrtStringWithLimits",
+     "spec": "val fromSrtStringWithLimits : SpeechError.limits -> string -> t",
+     "doc": "`fromSrtStringWithLimits lim s` parses a SubRip (`.srt`) string enforcing resource bounds `lim`.\n\n**Raises** `SpeechError.Error` with `Decode` or `LimitExceeded` on invalid cues or exceeded bounds.\n\n**Example** `List.length (SpeechTranscript.segments (SpeechTranscript.fromSrtStringWithLimits SpeechError.strict \"1\\n00:00:01,000 --> 00:00:02,000\\nHi\\n\")) = 1`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-fromsrtstringwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromSrtFile",
+     "spec": "val fromSrtFile : string -> t",
+     "doc": "`fromSrtFile path` reads and parses a SubRip (`.srt`) file from `path`.\n\n**Raises** `SpeechError.Error` with `Decode` or `LimitExceeded` on I/O, limit, or syntax failure.\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-fromsrtfile"
+    },
+    {
+     "kind": "val",
+     "name": "toSrtString",
+     "spec": "val toSrtString : t -> string",
+     "doc": "`toSrtString tr` formats `tr` as a SubRip (`.srt`) string with `HH:MM:SS,mmm` timestamps.\n\n**Example** `String.isSubstring \"00:00:00,000 --> 00:00:01,000\" (SpeechTranscript.toSrtString (SpeechTranscript.fromSegments {language = NONE, segments = [{id = 0, startSec = 0.0, endSec = 1.0, text = \"Hi\", speaker = NONE, confidence = NONE, words = []}]}))`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-tosrtstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromVttString",
+     "spec": "val fromVttString : string -> t",
+     "doc": "`fromVttString s` parses a WebVTT (`.vtt`) subtitle string under `SpeechError.defaults`.\n\nSupports `MM:SS.mmm` and `HH:MM:SS.mmm` timestamps, `NOTE` blocks, and `<v Speaker>` voice tags.\n\n**Raises** `SpeechError.Error` with `Decode` or `LimitExceeded` on invalid WebVTT or exceeded bounds.\n\n**Example** `SpeechTranscript.fullText (SpeechTranscript.fromVttString \"WEBVTT\\n\\n00:00.000 --> 00:01.200\\nHello\\n\") = \"Hello\"`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-fromvttstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromVttStringWithLimits",
+     "spec": "val fromVttStringWithLimits : SpeechError.limits -> string -> t",
+     "doc": "`fromVttStringWithLimits lim s` parses a WebVTT (`.vtt`) string enforcing resource bounds `lim`.\n\n**Raises** `SpeechError.Error` with `Decode` or `LimitExceeded` on invalid WebVTT or exceeded bounds.\n\n**Example** `SpeechTranscript.language (SpeechTranscript.fromVttStringWithLimits SpeechError.strict \"WEBVTT\\nLanguage: en\\n\\n00:00.000 --> 00:01.000\\nHi\\n\") = SOME \"en\"`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-fromvttstringwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromVttFile",
+     "spec": "val fromVttFile : string -> t",
+     "doc": "`fromVttFile path` reads and parses a WebVTT (`.vtt`) file from `path`.\n\n**Raises** `SpeechError.Error` with `Decode` or `LimitExceeded` on I/O, limit, or syntax failure.\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-fromvttfile"
+    },
+    {
+     "kind": "val",
+     "name": "toVttString",
+     "spec": "val toVttString : t -> string",
+     "doc": "`toVttString tr` formats `tr` as a WebVTT (`.vtt`) string with `<v Speaker>` voice tags.\n\n**Example** `String.isPrefix \"WEBVTT\" (SpeechTranscript.toVttString SpeechTranscript.empty)`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-tovttstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromJsonString",
+     "spec": "val fromJsonString : string -> t",
+     "doc": "`fromJsonString s` parses a transcript from Whisper-compatible JSON under `SpeechError.defaults`.\n\n**Raises** `SpeechError.Error` with `Decode` or `LimitExceeded` on malformed or oversized JSON.\n\n**Example** `SpeechTranscript.fullText (SpeechTranscript.fromJsonString \"{\\\"segments\\\":[{\\\"id\\\":0,\\\"start\\\":0.0,\\\"end\\\":1.0,\\\"text\\\":\\\"ok\\\"}]}\") = \"ok\"`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-fromjsonstring"
+    },
+    {
+     "kind": "val",
+     "name": "fromJsonStringWithLimits",
+     "spec": "val fromJsonStringWithLimits : SpeechError.limits -> string -> t",
+     "doc": "`fromJsonStringWithLimits lim s` parses a JSON transcript enforcing resource bounds `lim`.\n\n**Raises** `SpeechError.Error` with `Decode` or `LimitExceeded` on malformed JSON or exceeded limits.\n\n**Example** `SpeechTranscript.language (SpeechTranscript.fromJsonStringWithLimits SpeechError.strict \"{\\\"language\\\":\\\"en\\\",\\\"segments\\\":[]}\") = SOME \"en\"`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-fromjsonstringwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "toJsonString",
+     "spec": "val toJsonString : t -> string",
+     "doc": "`toJsonString tr` serializes `tr` to a Whisper-compatible JSON object string.\n\n**Example** `String.isSubstring \"\\\"segments\\\"\" (SpeechTranscript.toJsonString SpeechTranscript.empty)`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-tojsonstring"
+    },
+    {
+     "kind": "val",
+     "name": "alignSegmentWords",
+     "spec": "val alignSegmentWords : segment -> word_timing list",
+     "doc": "`alignSegmentWords seg` computes character-proportional word timestamps across `seg` when `words` is empty.\n\n**Example** `List.length (SpeechTranscript.alignSegmentWords {id = 0, startSec = 0.0, endSec = 2.0, text = \"hi there\", speaker = NONE, confidence = NONE, words = []}) = 2`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-alignsegmentwords"
+    },
+    {
+     "kind": "val",
+     "name": "alignWords",
+     "spec": "val alignWords : t -> t",
+     "doc": "`alignWords tr` populates missing `#words` lists on every segment of `tr` via `alignSegmentWords`.\n\n**Example** `List.length (SpeechTranscript.wordTimings (SpeechTranscript.alignWords (SpeechTranscript.fromSegments {language = NONE, segments = [{id = 0, startSec = 0.0, endSec = 1.0, text = \"one two\", speaker = NONE, confidence = NONE, words = []}]}))) = 2`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-alignwords"
+    },
+    {
+     "kind": "val",
+     "name": "sliceTime",
+     "spec": "val sliceTime : {startSec : real, endSec : real} -> t -> t",
+     "doc": "`sliceTime {startSec, endSec} tr` extracts and clips segments and word timings within `[startSec, endSec]`.\n\n**Raises** `SpeechError.Error` with `Decode` if `startSec < 0.0` or `endSec < startSec`.\n\n**Example** `List.length (SpeechTranscript.segments (SpeechTranscript.sliceTime {startSec = 1.0, endSec = 2.0} (SpeechTranscript.fromSegments {language = NONE, segments = [{id = 0, startSec = 0.0, endSec = 0.5, text = \"a\", speaker = NONE, confidence = NONE, words = []}, {id = 1, startSec = 1.2, endSec = 1.8, text = \"b\", speaker = NONE, confidence = NONE, words = []}]}))) = 1`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-slicetime"
+    },
+    {
+     "kind": "val",
+     "name": "shiftTime",
+     "spec": "val shiftTime : real -> t -> t",
+     "doc": "`shiftTime deltaSec tr` shifts all segment and word timestamps by `deltaSec`.\n\n**Raises** `SpeechError.Error` with `Decode` if `deltaSec` is non-finite or shifts any time below `0.0`.\n\n**Example** `Real.abs (#startSec (hd (SpeechTranscript.segments (SpeechTranscript.shiftTime 1.5 (SpeechTranscript.fromSegments {language = NONE, segments = [{id = 0, startSec = 0.5, endSec = 1.0, text = \"a\", speaker = NONE, confidence = NONE, words = []}]})))) - 2.0) < 1e~9`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-shifttime"
+    },
+    {
+     "kind": "val",
+     "name": "mergeAdjacent",
+     "spec": "val mergeAdjacent : {maxGapSec : real, sameSpeakerOnly : bool} -> t -> t",
+     "doc": "`mergeAdjacent {maxGapSec, sameSpeakerOnly} tr` merges consecutive segments separated by at most `maxGapSec`.\n\n**Raises** `SpeechError.Error` with `Decode` if `maxGapSec < 0.0` or is non-finite.\n\n**Example** `List.length (SpeechTranscript.segments (SpeechTranscript.mergeAdjacent {maxGapSec = 0.5, sameSpeakerOnly = true} (SpeechTranscript.fromSegments {language = NONE, segments = [{id = 0, startSec = 0.0, endSec = 1.0, text = \"a\", speaker = NONE, confidence = NONE, words = []}, {id = 1, startSec = 1.2, endSec = 2.0, text = \"b\", speaker = NONE, confidence = NONE, words = []}]}))) = 1`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-mergeadjacent"
+    },
+    {
+     "kind": "val",
+     "name": "evaluateWer",
+     "spec": "val evaluateWer : {reference : t, hypothesis : t} -> NlpEval.error_rate_result",
+     "doc": "`evaluateWer {reference, hypothesis}` computes Word Error Rate over UAX \\#29 words of `reference` and `hypothesis`.\n\n**Example** `Real.abs (#rate (SpeechTranscript.evaluateWer {reference = SpeechTranscript.fromSegments {language = NONE, segments = [{id = 0, startSec = 0.0, endSec = 1.0, text = \"the cat\", speaker = NONE, confidence = NONE, words = []}]}, hypothesis = SpeechTranscript.fromSegments {language = NONE, segments = [{id = 0, startSec = 0.0, endSec = 1.0, text = \"the dog\", speaker = NONE, confidence = NONE, words = []}]}}) - 0.5) < 1e~9`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-evaluatewer"
+    },
+    {
+     "kind": "val",
+     "name": "evaluateCer",
+     "spec": "val evaluateCer : {reference : t, hypothesis : t} -> NlpEval.error_rate_result",
+     "doc": "`evaluateCer {reference, hypothesis}` computes Character Error Rate over full text of `reference` and `hypothesis`.\n\n**Example** `Real.abs (#rate (SpeechTranscript.evaluateCer {reference = SpeechTranscript.fromSegments {language = NONE, segments = [{id = 0, startSec = 0.0, endSec = 1.0, text = \"cat\", speaker = NONE, confidence = NONE, words = []}]}, hypothesis = SpeechTranscript.fromSegments {language = NONE, segments = [{id = 0, startSec = 0.0, endSec = 1.0, text = \"car\", speaker = NONE, confidence = NONE, words = []}]}}) - (1.0 / 3.0)) < 1e~9`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-evaluatecer"
+    },
+    {
+     "kind": "val",
+     "name": "evaluateWerText",
+     "spec": "val evaluateWerText : {reference : string, hypothesis : t} -> NlpEval.error_rate_result",
+     "doc": "`evaluateWerText {reference, hypothesis}` computes Word Error Rate comparing reference string `reference` to `hypothesis`.\n\n**Example** `Real.abs (#rate (SpeechTranscript.evaluateWerText {reference = \"one two\", hypothesis = SpeechTranscript.fromSegments {language = NONE, segments = [{id = 0, startSec = 0.0, endSec = 1.0, text = \"one two\", speaker = NONE, confidence = NONE, words = []}]}})) < 1e~9`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-evaluatewertext"
+    },
+    {
+     "kind": "val",
+     "name": "evaluateCerText",
+     "spec": "val evaluateCerText : {reference : string, hypothesis : t} -> NlpEval.error_rate_result",
+     "doc": "`evaluateCerText {reference, hypothesis}` computes Character Error Rate comparing reference string `reference` to `hypothesis`.\n\n**Example** `Real.abs (#rate (SpeechTranscript.evaluateCerText {reference = \"hi\", hypothesis = SpeechTranscript.fromSegments {language = NONE, segments = [{id = 0, startSec = 0.0, endSec = 1.0, text = \"hi\", speaker = NONE, confidence = NONE, words = []}]}})) < 1e~9`\n\n",
+     "page": "sig/SPEECH_TRANSCRIPT.md#val-evaluatecertext"
+    }
+   ]
+  },
+  "SPEECH_TTS": {
+   "doc": "Pure-SML Klatt (1980) cascade/parallel formant TTS, TD-PSOLA diphone\nconcatenative synthesis, SSML rendering, and pluggable TTS backend registry.\n\n**See also** `SPEECH_PHONEME`, `SPEECH_G2P`, `SPEECH_SSML`, `AUDIO`\n\n",
+   "page": "sig/SPEECH_TTS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "voice_params",
+     "spec": "type voice_params = {\n  sampleRate : int,\n  basePitchHz : real,\n  speakingRate : real,\n  pitchRange : real,\n  breathiness : real,\n  roughness : real\n}",
+     "doc": "Acoustic voice and prosody synthesis configuration.\n\n",
+     "page": "sig/SPEECH_TTS.md#type-voice_params"
+    },
+    {
+     "kind": "type",
+     "name": "tts_backend",
+     "spec": "type tts_backend = {\n  name : string,\n  synthesize : voice_params -> string -> Audio.t option\n}",
+     "doc": "Pluggable external or neural TTS backend hook.\n\n",
+     "page": "sig/SPEECH_TTS.md#type-tts_backend"
+    },
+    {
+     "kind": "type",
+     "name": "diphone_unit",
+     "spec": "type diphone_unit = {\n  leftIpa : string,\n  rightIpa : string,\n  audio : Audio.t,\n  epochFrames : int vector,\n  boundaryFrame : int\n}",
+     "doc": "Recorded or synthesized diphone unit with pitch-epoch marks for TD-PSOLA.\n\n",
+     "page": "sig/SPEECH_TTS.md#type-diphone_unit"
+    },
+    {
+     "kind": "type",
+     "name": "diphone_bank",
+     "spec": "type diphone_bank",
+     "doc": "Indexed diphone inventory for TD-PSOLA concatenative synthesis.\n\n",
+     "page": "sig/SPEECH_TTS.md#type-diphone_bank"
+    },
+    {
+     "kind": "val",
+     "name": "defaultVoice",
+     "spec": "val defaultVoice : voice_params",
+     "doc": "Default 16 kHz voice (`125.0 Hz` F0, `1.0` speaking rate, `1.0` pitch range).\n\n**Example** `#sampleRate SpeechTts.defaultVoice = 16000`\n\n",
+     "page": "sig/SPEECH_TTS.md#val-defaultvoice"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDiphoneBank",
+     "spec": "val defaultDiphoneBank : unit -> diphone_bank",
+     "doc": "`defaultDiphoneBank ()` returns a demand-populated TD-PSOLA diphone bank.\n\n**Example** `Audio.sampleRate (SpeechTts.synthesizePsolaDiphones (SpeechTts.defaultDiphoneBank ()) SpeechTts.defaultVoice (SpeechPhoneme.parseIpa \"ba\")) = 16000`\n\n",
+     "page": "sig/SPEECH_TTS.md#val-defaultdiphonebank"
+    },
+    {
+     "kind": "val",
+     "name": "makeDiphoneBank",
+     "spec": "val makeDiphoneBank : diphone_unit list -> diphone_bank",
+     "doc": "`makeDiphoneBank units` indexes custom `diphone_unit` recordings into a `diphone_bank`.\n\n**Example** `Audio.frameCount (SpeechTts.synthesizePsolaDiphones (SpeechTts.makeDiphoneBank []) SpeechTts.defaultVoice (SpeechPhoneme.parseIpa \"a\")) > 0`\n\n",
+     "page": "sig/SPEECH_TTS.md#val-makediphonebank"
+    },
+    {
+     "kind": "val",
+     "name": "synthesizeKlattPhonemes",
+     "spec": "val synthesizeKlattPhonemes : voice_params -> SpeechPhoneme.phoneme list -> Audio.t",
+     "doc": "`synthesizeKlattPhonemes voice ps` synthesizes mono `Audio.t` from `ps` via Klatt (1980) formant synthesis.\n\n**Raises** `SpeechError.Error` with `AudioFormat` or `LimitExceeded` on invalid `voice` parameters.\n\n**Example** `Audio.frameCount (SpeechTts.synthesizeKlattPhonemes SpeechTts.defaultVoice (SpeechPhoneme.parseIpa \"a\")) > 0`\n\n",
+     "page": "sig/SPEECH_TTS.md#val-synthesizeklattphonemes"
+    },
+    {
+     "kind": "val",
+     "name": "synthesizePsolaDiphones",
+     "spec": "val synthesizePsolaDiphones : diphone_bank -> voice_params -> SpeechPhoneme.phoneme list -> Audio.t",
+     "doc": "`synthesizePsolaDiphones bank voice ps` synthesizes `ps` via TD-PSOLA pitch-epoch overlap-add.\n\n**Raises** `SpeechError.Error` on invalid `voice` parameters.\n\n**Example** `Audio.frameCount (SpeechTts.synthesizePsolaDiphones (SpeechTts.defaultDiphoneBank ()) SpeechTts.defaultVoice (SpeechPhoneme.parseIpa \"i\")) > 0`\n\n",
+     "page": "sig/SPEECH_TTS.md#val-synthesizepsoladiphones"
+    },
+    {
+     "kind": "val",
+     "name": "synthesizeText",
+     "spec": "val synthesizeText : voice_params -> string -> Audio.t",
+     "doc": "`synthesizeText voice text` normalizes `text`, converts to phonemes, and synthesizes speech.\n\nConsults registered `tts_backend` hooks before falling back to Klatt synthesis.\n\n**Raises** `SpeechError.Error` on invalid `voice` parameters or backend failure.\n\n**Example** `Audio.frameCount (SpeechTts.synthesizeText SpeechTts.defaultVoice \"hello\") > 0`\n\n",
+     "page": "sig/SPEECH_TTS.md#val-synthesizetext"
+    },
+    {
+     "kind": "val",
+     "name": "synthesizeSsml",
+     "spec": "val synthesizeSsml : voice_params -> SpeechSsml.document -> Audio.t",
+     "doc": "`synthesizeSsml voice doc` renders parsed SSML `doc` with prosody, breaks, and phoneme overrides.\n\n**Raises** `SpeechError.Error` on invalid `voice` parameters.\n\n**Example** `Audio.frameCount (SpeechTts.synthesizeSsml SpeechTts.defaultVoice (SpeechSsml.parse \"<speak>hello</speak>\")) > 0`\n\n",
+     "page": "sig/SPEECH_TTS.md#val-synthesizessml"
+    },
+    {
+     "kind": "val",
+     "name": "registerBackend",
+     "spec": "val registerBackend : tts_backend -> unit",
+     "doc": "`registerBackend backend` registers a pluggable `tts_backend` onto the active stack.\n\n",
+     "page": "sig/SPEECH_TTS.md#val-registerbackend"
+    },
+    {
+     "kind": "val",
+     "name": "withBackend",
+     "spec": "val withBackend : tts_backend -> (unit -> 'a) -> 'a",
+     "doc": "`withBackend backend f` runs `f ()` with `backend` active, restoring the prior registry on return or raise.\n\n**Example** `SpeechTts.withBackend {name = \"test\", synthesize = fn _ => fn _ => NONE} (fn () => Audio.frameCount (SpeechTts.synthesizeText SpeechTts.defaultVoice \"hi\") > 0)`\n\n",
+     "page": "sig/SPEECH_TTS.md#val-withbackend"
+    }
+   ]
+  },
+  "SPEECH_VAD": {
+   "doc": "Multi-feature adaptive voice activity detection (VAD) over `Audio.t`.\n\nCombines short-time energy, zero-crossing rate, Wiener spectral flatness,\nand an adaptive noise floor with onset/hangover hysteresis.\n\n**See also** `SPEECH_ERROR`, `SPEECH_FEATURE`, `AUDIO`\n\n",
+   "page": "sig/SPEECH_VAD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  frameMs : int,\n  hopMs : int,\n  energyThresholdDb : real,\n  flatnessMax : real,\n  zcrMin : real,\n  zcrMax : real,\n  onsetFrames : int,\n  hangoverFrames : int,\n  minSpeechMs : int,\n  minSilenceMs : int\n}",
+     "doc": "Configuration for multi-feature adaptive voice activity detection.\n\n",
+     "page": "sig/SPEECH_VAD.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "segment",
+     "spec": "type segment = {\n  startSec : real,\n  endSec : real,\n  startFrame : int,\n  endFrame : int,\n  meanEnergyDb : real\n}",
+     "doc": "Timestamped detected speech interval in seconds and sample frames.\n\n",
+     "page": "sig/SPEECH_VAD.md#type-segment"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default VAD parameters tuned for conversational speech (`30 ms` frame, `10 ms` hop).\n\n**Example** `#frameMs SpeechVad.defaultOptions = 30 andalso #hopMs SpeechVad.defaultOptions = 10`\n\n",
+     "page": "sig/SPEECH_VAD.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "frameMask",
+     "spec": "val frameMask : options -> Audio.t -> {\n  active : bool vector,\n  hopSec : real,\n  frameEnergyDb : real vector\n}",
+     "doc": "`frameMask opts audio` returns per-frame speech activity, hop duration in seconds, and frame dBFS energy.\n\n**Raises** `SpeechError.Error` on invalid options or if `audio` exceeds resource limits.\n\n",
+     "page": "sig/SPEECH_VAD.md#val-framemask"
+    },
+    {
+     "kind": "val",
+     "name": "detect",
+     "spec": "val detect : options -> Audio.t -> segment list",
+     "doc": "`detect opts audio` returns hysteresis-smoothed, merged timestamped speech segments.\n\n**Raises** `SpeechError.Error` on invalid options or if `audio` exceeds resource limits.\n\n**Example** `null (SpeechVad.detect SpeechVad.defaultOptions (Audio.silence {frames = 3200, sampleRate = 16000, format = Audio.F32, layout = Audio.Mono, packing = Audio.Interleaved}))`\n\n",
+     "page": "sig/SPEECH_VAD.md#val-detect"
+    }
+   ]
+  },
+  "SPEECH_WHISPER": {
+   "doc": "Pure-SML Whisper Encoder-Decoder Transformer, GGUF v2/v3 &amp; legacy GGML\nbinary reader (F32/F16/Q8\\_0/Q4\\_0/Q4\\_1), HuggingFace `.safetensors` loader,\nKV-cached greedy/beam decoding, language detection, and `ASR_BACKEND` hooks.\n\n**See also** `SPEECH_ERROR`, `SPEECH_FEATURE`, `SPEECH_TRANSCRIPT`, `TOKENIZER`\n\n",
+   "page": "sig/SPEECH_WHISPER.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "task",
+     "spec": "datatype task =\n    Transcribe\n  | Translate",
+     "doc": "Whisper inference task mode controlling prompt conditioning tokens.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#type-task"
+    },
+    {
+     "kind": "type",
+     "name": "config",
+     "spec": "type config = {\n  nMels : int,\n  nAudioCtx : int,\n  nAudioState : int,\n  nAudioHead : int,\n  nAudioLayer : int,\n  nTextCtx : int,\n  nTextState : int,\n  nTextHead : int,\n  nTextLayer : int,\n  nVocab : int\n}",
+     "doc": "Whisper encoder-decoder architectural hyperparameters.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#type-config"
+    },
+    {
+     "kind": "type",
+     "name": "decode_options",
+     "spec": "type decode_options = {\n  language : string option,\n  task : task,\n  beamWidth : int,\n  temperature : real,\n  maxDecodeTokens : int,\n  timestamps : bool\n}",
+     "doc": "Options controlling Whisper decoding, language, beam search, and timestamps.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#type-decode_options"
+    },
+    {
+     "kind": "type",
+     "name": "model",
+     "spec": "type model",
+     "doc": "Loaded Whisper model weights, architecture config, and vocabulary/tokenizer.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#type-model"
+    },
+    {
+     "kind": "type",
+     "name": "asr_backend",
+     "spec": "type asr_backend = {\n  name : string,\n  transcribe : model -> decode_options -> Audio.t -> SpeechTranscript.t option\n}",
+     "doc": "Pluggable external or native ASR backend overriding `transcribe`.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#type-asr_backend"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : decode_options",
+     "doc": "Default decoding options (`language = NONE`, `Transcribe`, greedy `beamWidth = 1`, `timestamps = true`).\n\n**Example** `#beamWidth SpeechWhisper.defaultOptions = 1 andalso #timestamps SpeechWhisper.defaultOptions`\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "modelConfig",
+     "spec": "val modelConfig : model -> config",
+     "doc": "`modelConfig m` returns the architectural hyperparameter record of `m`.\n\n**Example** `let val cfg = {nMels = 80, nAudioCtx = 4, nAudioState = 8, nAudioHead = 2, nAudioLayer = 1, nTextCtx = 8, nTextState = 8, nTextHead = 2, nTextLayer = 1, nVocab = 4} in #nMels (SpeechWhisper.modelConfig (SpeechWhisper.buildSyntheticModel {config = cfg, vocab = Vector.fromList [\"<|endoftext|>\", \"<|startoftranscript|>\", \"<|transcribe|>\", \"hi\"], weights = []})) = 80 end`\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-modelconfig"
+    },
+    {
+     "kind": "val",
+     "name": "modelVocabSize",
+     "spec": "val modelVocabSize : model -> int",
+     "doc": "`modelVocabSize m` returns the vocabulary size of `m`.\n\n**Example** `let val cfg = {nMels = 80, nAudioCtx = 4, nAudioState = 8, nAudioHead = 2, nAudioLayer = 1, nTextCtx = 8, nTextState = 8, nTextHead = 2, nTextLayer = 1, nVocab = 4} in SpeechWhisper.modelVocabSize (SpeechWhisper.buildSyntheticModel {config = cfg, vocab = Vector.fromList [\"<|endoftext|>\", \"<|startoftranscript|>\", \"<|transcribe|>\", \"hi\"], weights = []}) = 4 end`\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-modelvocabsize"
+    },
+    {
+     "kind": "val",
+     "name": "tensorNames",
+     "spec": "val tensorNames : model -> string list",
+     "doc": "`tensorNames m` returns the sorted list of tensor names stored in `m`.\n\n**Example** `let val cfg = {nMels = 80, nAudioCtx = 4, nAudioState = 8, nAudioHead = 2, nAudioLayer = 1, nTextCtx = 8, nTextState = 8, nTextHead = 2, nTextLayer = 1, nVocab = 4} in not (null (SpeechWhisper.tensorNames (SpeechWhisper.buildSyntheticModel {config = cfg, vocab = Vector.fromList [\"<|endoftext|>\", \"<|startoftranscript|>\", \"<|transcribe|>\", \"hi\"], weights = []}))) end`\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-tensornames"
+    },
+    {
+     "kind": "val",
+     "name": "getTensor",
+     "spec": "val getTensor : model * string -> Real32.real Tensor.t option",
+     "doc": "`getTensor (m, name)` returns `SOME tensor` if tensor `name` is present in `m`, or `NONE`.\n\n**Example** `let val cfg = {nMels = 80, nAudioCtx = 4, nAudioState = 8, nAudioHead = 2, nAudioLayer = 1, nTextCtx = 8, nTextState = 8, nTextHead = 2, nTextLayer = 1, nVocab = 4} in Option.isSome (SpeechWhisper.getTensor (SpeechWhisper.buildSyntheticModel {config = cfg, vocab = Vector.fromList [\"<|endoftext|>\", \"<|startoftranscript|>\", \"<|transcribe|>\", \"hi\"], weights = []}, \"decoder.embed_tokens.weight\")) end`\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-gettensor"
+    },
+    {
+     "kind": "val",
+     "name": "buildSyntheticModel",
+     "spec": "val buildSyntheticModel : {\n  config : config,\n  vocab : string vector,\n  weights : (string * Real32.real Tensor.t) list\n} -> model",
+     "doc": "`buildSyntheticModel {config, vocab, weights}` constructs a deterministic Whisper model for testing.\n\nMissing weight tensors are initialized cleanly to zero/identity defaults.\n\n**Raises** `SpeechError.Error` with `ModelFormat` if `config` or `vocab` dimensions are invalid.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-buildsyntheticmodel"
+    },
+    {
+     "kind": "val",
+     "name": "loadGgufBytes",
+     "spec": "val loadGgufBytes : Word8Vector.vector -> model",
+     "doc": "`loadGgufBytes bytes` parses a GGUF v2/v3 or legacy GGML payload under `SpeechError.defaults`.\n\nDequantizes `F32`, `F16`, `Q8_0`, `Q4_0`, and `Q4_1` tensors into `Real32.real Tensor.t`.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on invalid data.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-loadggufbytes"
+    },
+    {
+     "kind": "val",
+     "name": "loadGgufWithLimits",
+     "spec": "val loadGgufWithLimits : SpeechError.limits -> Word8Vector.vector -> model",
+     "doc": "`loadGgufWithLimits lim bytes` parses GGUF v2/v3 or legacy GGML bytes enforcing `lim` pre-allocation.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on bomb/bad inputs.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-loadggufwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "loadGgufFile",
+     "spec": "val loadGgufFile : string -> model",
+     "doc": "`loadGgufFile path` reads and parses a GGUF v2/v3 or legacy GGML model file from `path`.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on failure.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-loadgguffile"
+    },
+    {
+     "kind": "val",
+     "name": "loadGgufFileWithLimits",
+     "spec": "val loadGgufFileWithLimits : SpeechError.limits -> string -> model",
+     "doc": "`loadGgufFileWithLimits lim path` reads and parses a GGUF/GGML file from `path` enforcing `lim`.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on failure.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-loadgguffilewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "loadSafetensors",
+     "spec": "val loadSafetensors : {\n  weightsPath : string,\n  configJsonPath : string,\n  tokenizerJsonPath : string\n} -> model",
+     "doc": "`loadSafetensors {weightsPath, configJsonPath, tokenizerJsonPath}` loads a HuggingFace Whisper model.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on failure.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-loadsafetensors"
+    },
+    {
+     "kind": "val",
+     "name": "loadSafetensorsBytes",
+     "spec": "val loadSafetensorsBytes : {\n  weightsBytes : Word8Vector.vector,\n  configJson : string,\n  tokenizerJson : string\n} -> model",
+     "doc": "`loadSafetensorsBytes {weightsBytes, configJson, tokenizerJson}` loads a HuggingFace model from memory.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on failure.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-loadsafetensorsbytes"
+    },
+    {
+     "kind": "val",
+     "name": "loadSafetensorsWithLimits",
+     "spec": "val loadSafetensorsWithLimits : SpeechError.limits -> {\n  weightsBytes : Word8Vector.vector,\n  configJson : string,\n  tokenizerJson : string\n} -> model",
+     "doc": "`loadSafetensorsWithLimits lim {weightsBytes, configJson, tokenizerJson}` loads with resource caps `lim`.\n\n**Raises** `SpeechError.Error` with `ModelFormat`, `Quantization`, or `LimitExceeded` on failure.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-loadsafetensorswithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "encodeAudio",
+     "spec": "val encodeAudio : model -> Audio.t -> Real32.real Tensor.t",
+     "doc": "`encodeAudio m audio` computes log-Mel features and runs the Whisper encoder to `[nAudioCtx, nAudioState]`.\n\n**Raises** `SpeechError.Error` on invalid audio or exceeded limits.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-encodeaudio"
+    },
+    {
+     "kind": "val",
+     "name": "detectLanguage",
+     "spec": "val detectLanguage : model -> Audio.t -> {\n  language : string,\n  probability : real,\n  topK : (string * real) list\n}",
+     "doc": "`detectLanguage m audio` predicts the spoken language distribution from the SOT decoder step.\n\n**Raises** `SpeechError.Error` on audio, limit, or missing language-token errors.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-detectlanguage"
+    },
+    {
+     "kind": "val",
+     "name": "detectLanguageWithLimits",
+     "spec": "val detectLanguageWithLimits : SpeechError.limits -> model -> Audio.t -> {\n  language : string,\n  probability : real,\n  topK : (string * real) list\n}",
+     "doc": "`detectLanguageWithLimits lim m audio` predicts spoken language enforcing `lim`.\n\n**Raises** `SpeechError.Error` on audio, limit, or missing language-token errors.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-detectlanguagewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "transcribe",
+     "spec": "val transcribe : model -> decode_options -> Audio.t -> SpeechTranscript.t",
+     "doc": "`transcribe m opts audio` runs registered `asr_backend` hooks or pure-SML Whisper decoding.\n\n**Raises** `SpeechError.Error` on invalid options, audio, limits, or backend errors.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-transcribe"
+    },
+    {
+     "kind": "val",
+     "name": "transcribeWithLimits",
+     "spec": "val transcribeWithLimits : SpeechError.limits -> model -> decode_options -> Audio.t -> SpeechTranscript.t",
+     "doc": "`transcribeWithLimits lim m opts audio` runs `transcribe` enforcing resource caps `lim`.\n\n**Raises** `SpeechError.Error` on invalid options, audio, limits, or backend errors.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-transcribewithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "registerBackend",
+     "spec": "val registerBackend : asr_backend -> unit",
+     "doc": "`registerBackend backend` pushes a pluggable `asr_backend` onto the active registry stack.\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-registerbackend"
+    },
+    {
+     "kind": "val",
+     "name": "withBackend",
+     "spec": "val withBackend : asr_backend -> (unit -> 'a) -> 'a",
+     "doc": "`withBackend backend f` runs `f ()` with `backend` active, restoring prior state on exit or raise.\n\n**Example** `SpeechWhisper.withBackend {name = \"noop\", transcribe = fn _ => fn _ => fn _ => NONE} (fn () => true)`\n\n",
+     "page": "sig/SPEECH_WHISPER.md#val-withbackend"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "SpeechAsr": "SPEECH_ASR",
+  "SpeechError": "SPEECH_ERROR",
+  "SpeechFeature": "SPEECH_FEATURE",
+  "SpeechG2p": "SPEECH_G2P",
+  "SpeechPhoneme": "SPEECH_PHONEME",
+  "SpeechSsml": "SPEECH_SSML",
+  "SpeechTranscript": "SPEECH_TRANSCRIPT",
+  "SpeechTts": "SPEECH_TTS",
+  "SpeechVad": "SPEECH_VAD",
+  "SpeechWhisper": "SPEECH_WHISPER"
+ }
+}

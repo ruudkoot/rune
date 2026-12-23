@@ -1,4 +1,4 @@
-(* libraries: test/unit collections binary unicode digest rational math random json *)
+(* libraries: test/unit collections binary unicode digest rational math/float random json *)
 (* Unit, multi-engine (ScmInterp, runevm, runevm-stack), and 3-way differential
    oracle tests (chezscheme, plt-r6rs, guile) for Milestone M19:
    (rnrs base (6)), (rnrs control (6)), (rnrs exceptions (6)), (rnrs conditions (6)),

@@ -6,9 +6,9 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`TIFF`](sig/TIFF.md) | 38 | 38 | 100% | 23 | 23 |
-| [`TIFF_STREAM`](sig/TIFF_STREAM.md) | 17 | 17 | 100% | 15 | 15 |
-| **all** | 55 | 55 | 100% | 38 | 38 |
+| [`TIFF`](sig/TIFF.md) | 40 | 40 | 100% | 23 | 23 |
+| [`TIFF_STREAM`](sig/TIFF_STREAM.md) | 39 | 39 | 100% | 31 | 31 |
+| **all** | 79 | 79 | 100% | 54 | 54 |
 
 ## Members a signature describes
 
@@ -17,7 +17,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 55 members, of which 55 (100%) are described by a signature.
+2 structures have a page, with 79 members, of which 79 (100%) are described by a signature.
 
 ## Examples that are run
 

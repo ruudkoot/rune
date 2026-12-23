@@ -1,0 +1,2 @@
+libraries random tensor autograd nn nn/onnx end
+files cnn_onnx_roundtrip.sml end

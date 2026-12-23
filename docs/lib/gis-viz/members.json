@@ -1,0 +1,804 @@
+{
+ "signatures": {
+  "GEO_ANIM": {
+   "doc": "Pure geospatial animation helpers: Orthographic globe rotation frames,\nprojection parameter morphing, interpolated temporal choropleths,\nframe samplers for APNG export, and dirty bounding boxes for partial\nrasterization.\n\n**See also** `GEO_MAP`, `DRAW_RASTER`, `GEO_WORLD`\n\n",
+   "page": "sig/GEO_ANIM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "easing",
+     "spec": "datatype easing =\n    EaseLinear\n  | EaseInOutQuad\n  | EaseInOutCubic\n  | EaseOutCubic\n  | EaseInOutSine\n  | EaseCustom of real -> real",
+     "doc": "Easing curve mapping normalized progress `t in [0, 1]` to `[0, 1]`.\n\n",
+     "page": "sig/GEO_ANIM.md#type-easing"
+    },
+    {
+     "kind": "val",
+     "name": "evalEasing",
+     "spec": "val evalEasing : easing -> real -> real",
+     "doc": "`evalEasing e t` evaluates easing curve `e` on clamped progress `t in [0.0, 1.0]`.\n\n**Example** `Real.== (GeoAnim.evalEasing GeoAnim.EaseInOutCubic 0.0, 0.0) andalso Real.== (GeoAnim.evalEasing GeoAnim.EaseInOutCubic 1.0, 1.0)`\n\n",
+     "page": "sig/GEO_ANIM.md#val-evaleasing"
+    },
+    {
+     "kind": "val",
+     "name": "sampleFrames",
+     "spec": "val sampleFrames : int -> (real -> GeoMap.t) -> Draw.scene vector",
+     "doc": "`sampleFrames n mkMap` samples `n` `Draw.scene` frames across `t in [0.0, 1.0]` ready for `DrawRaster` and APNG encoding.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `n < 1`.\n\n**Example** `let val frames = GeoAnim.sampleFrames 3 (fn t => GeoMap.withTitle (Real.toString t) GeoMap.empty) in Vector.length frames = 3 end`\n\n",
+     "page": "sig/GEO_ANIM.md#val-sampleframes"
+    },
+    {
+     "kind": "val",
+     "name": "rotateGlobeFrames",
+     "spec": "val rotateGlobeFrames : {\n  frames : int,\n  startLonDeg : real,\n  endLonDeg : real,\n  startLatDeg : real,\n  endLatDeg : real,\n  startRollDeg : real,\n  endRollDeg : real,\n  easing : easing,\n  baseMap : GeoMap.t\n} -> Draw.scene vector",
+     "doc": "`rotateGlobeFrames cfg` renders `frames` Orthographic globe frames rotating smoothly across `t in [0.0, 1.0]`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `frames < 1` or angles are invalid.\n\n**Example** `let val base = GeoMap.addSpherePolygons {id = \"w\", features = [{id = \"w\", polygon = GeoWorld.worldSphere, style = NONE}], defaultStyle = {fill = SOME Color.black, stroke = NONE, strokeWidthPt = 0.5, dash = []}} (GeoMap.withSize (120.0, 120.0) GeoMap.empty) val fs = GeoAnim.rotateGlobeFrames {frames = 3, startLonDeg = ~30.0, endLonDeg = 30.0, startLatDeg = 20.0, endLatDeg = 20.0, startRollDeg = 0.0, endRollDeg = 0.0, easing = GeoAnim.EaseInOutSine, baseMap = base} in Vector.length fs = 3 end`\n\n",
+     "page": "sig/GEO_ANIM.md#val-rotateglobeframes"
+    },
+    {
+     "kind": "val",
+     "name": "morphProjFrames",
+     "spec": "val morphProjFrames : {\n  frames : int,\n  fromParams : {\n    lon0Deg : real,\n    lat0Deg : real,\n    rollDeg : real,\n    extent : GeoGeom.bbox option\n  },\n  toParams : {\n    lon0Deg : real,\n    lat0Deg : real,\n    rollDeg : real,\n    extent : GeoGeom.bbox option\n  },\n  easing : easing,\n  baseMap : GeoMap.t\n} -> Draw.scene vector",
+     "doc": "`morphProjFrames cfg` smoothly interpolates projection center, roll, and optional extent across `t in [0.0, 1.0]`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `frames < 1` or parameters are invalid.\n\n**Example** `let val fs = GeoAnim.morphProjFrames {frames = 3, fromParams = {lon0Deg = 0.0, lat0Deg = 0.0, rollDeg = 0.0, extent = NONE}, toParams = {lon0Deg = 60.0, lat0Deg = 10.0, rollDeg = 0.0, extent = NONE}, easing = GeoAnim.EaseInOutCubic, baseMap = GeoMap.withSize (160.0, 100.0) GeoMap.empty} in Vector.length fs = 3 end`\n\n",
+     "page": "sig/GEO_ANIM.md#val-morphprojframes"
+    },
+    {
+     "kind": "val",
+     "name": "temporalChoroplethFrames",
+     "spec": "val temporalChoroplethFrames : {\n  frames : int,\n  layerId : string,\n  features : {\n    id : string,\n    geometry : GeoGeom.t,\n    series : (real * real) list\n  } list,\n  colorScale : VizScale.color_scale,\n  domain : real * real,\n  noDataColor : Color.t,\n  noDataLabel : string option,\n  legendTitle : (real -> string) option,\n  precision : int option,\n  stroke : Color.t option,\n  strokeWidthPt : real,\n  easing : easing,\n  baseMap : GeoMap.t\n} -> Draw.scene vector",
+     "doc": "`temporalChoroplethFrames cfg` renders `frames` scenes linearly interpolating time-series feature values.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `frames < 1`.\n\n**Example** `let val sq = Wkt.fromString \"POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))\" val fs = GeoAnim.temporalChoroplethFrames {frames = 3, layerId = \"ts\", features = [{id = \"a\", geometry = sq, series = [(0.0, 0.0), (1.0, 10.0)]}], colorScale = VizScale.Sequential ColorPalette.viridis, domain = (0.0, 10.0), noDataColor = Color.black, noDataLabel = NONE, legendTitle = NONE, precision = SOME 1, stroke = SOME Color.white, strokeWidthPt = 0.5, easing = GeoAnim.EaseLinear, baseMap = GeoMap.withSize (160.0, 120.0) GeoMap.empty} in Vector.length fs = 3 end`\n\n",
+     "page": "sig/GEO_ANIM.md#val-temporalchoroplethframes"
+    },
+    {
+     "kind": "val",
+     "name": "mapDiff",
+     "spec": "val mapDiff : GeoMap.compiled_map * GeoMap.compiled_map -> Geom2d.box list",
+     "doc": "`mapDiff (cm0, cm1)` computes merged screen-space dirty bounding boxes between compiled maps `cm0` and `cm1`.\n\n**Example** `let val cm = GeoMap.compile GeoMap.empty in List.null (GeoAnim.mapDiff (cm, cm)) end`\n\n",
+     "page": "sig/GEO_ANIM.md#val-mapdiff"
+    },
+    {
+     "kind": "val",
+     "name": "dirtyRectsPx",
+     "spec": "val dirtyRectsPx : {\n  dpi : real,\n  padPt : real\n} -> GeoMap.compiled_map * GeoMap.compiled_map -> DrawRaster.rect_px list",
+     "doc": "`dirtyRectsPx cfg (cm0, cm1)` converts `mapDiff (cm0, cm1)` padded by `padPt` into `DrawRaster.rect_px` boxes.\n\n**Example** `let val cm = GeoMap.compile GeoMap.empty in List.null (GeoAnim.dirtyRectsPx {dpi = 72.0, padPt = 2.0} (cm, cm)) end`\n\n",
+     "page": "sig/GEO_ANIM.md#val-dirtyrectspx"
+    }
+   ]
+  },
+  "GEO_LABEL": {
+   "doc": "Cartographic label placement: `polylabel` polygon anchors, curved\nriver/road/contour placement via `DrawTextPath`, and collision-free\ngreedy + simulated-annealing 2D layout with soft text halos.\n\n**See also** `GEO_TOPO`, `DRAW_TEXT_PATH`, `DRAW`, `GEO_WORLD`\n\n",
+   "page": "sig/GEO_LABEL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "label_style",
+     "spec": "type label_style = {\n  fontSizePt : real,\n  color : Color.t,\n  haloColor : Color.t option,\n  haloWidthPt : real,\n  typeface : FontBook.typeface_pair option,\n  paddingPt : real\n}",
+     "doc": "Styling and halo configuration for map labels.\n\n",
+     "page": "sig/GEO_LABEL.md#type-label_style"
+    },
+    {
+     "kind": "type",
+     "name": "point_label_req",
+     "spec": "type point_label_req = {\n  text : string,\n  anchor : Geom2d.point,\n  priority : real,\n  offsetPt : real,\n  style : label_style option\n}",
+     "doc": "Input label request anchored at a 2D screen coordinate with priority.\n\n",
+     "page": "sig/GEO_LABEL.md#type-point_label_req"
+    },
+    {
+     "kind": "type",
+     "name": "placed_label",
+     "spec": "type placed_label = {\n  text : string,\n  origin : Geom2d.point,\n  anchor : Geom2d.point,\n  bbox : Geom2d.box,\n  node : Draw.node\n}",
+     "doc": "A placed collision-free label with resolved origin, bounding box, and scene node.\n\n",
+     "page": "sig/GEO_LABEL.md#type-placed_label"
+    },
+    {
+     "kind": "type",
+     "name": "layout_options",
+     "spec": "type layout_options = {\n  book : FontBook.t,\n  theme : VizTheme.t,\n  defaultStyle : label_style,\n  bounds : Geom2d.box option,\n  annealIterations : int,\n  seed : Word64.word\n}",
+     "doc": "Configuration for deterministic greedy and simulated-annealing label layout.\n\n",
+     "page": "sig/GEO_LABEL.md#type-layout_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultStyle",
+     "spec": "val defaultStyle : VizTheme.t -> label_style",
+     "doc": "`defaultStyle theme` returns a legible label style with a soft surface halo derived from `theme`.\n\n**Example** `#fontSizePt (defaultStyle VizTheme.publication) > 0.0`\n\n",
+     "page": "sig/GEO_LABEL.md#val-defaultstyle"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLayoutOptions",
+     "spec": "val defaultLayoutOptions : {\n  book : FontBook.t,\n  theme : VizTheme.t\n} -> layout_options",
+     "doc": "`defaultLayoutOptions cfg` returns standard deterministic layout options for `book` and `theme`.\n\n**Example** `#annealIterations (defaultLayoutOptions {book = FontBook.default (), theme = VizTheme.publication}) > 0`\n\n",
+     "page": "sig/GEO_LABEL.md#val-defaultlayoutoptions"
+    },
+    {
+     "kind": "val",
+     "name": "polygonAnchor",
+     "spec": "val polygonAnchor : {\n  tolerance : real,\n  geometry : GeoGeom.t\n} -> GeoGeom.coord option",
+     "doc": "`polygonAnchor cfg` computes the pole-of-inaccessibility interior label anchor via `GeoTopo.polylabel`.\n\nFalls back to `GeoTopo.pointOnSurface` on zero-area rings; returns `NONE` on empty or non-areal geometries.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `tolerance <= 0.0` or non-finite.\n\n**Example** `case polygonAnchor {tolerance = 0.01, geometry = Wkt.fromString \"POLYGON ((0 0, 4 0, 4 4, 0 4, 0 0))\"} of SOME c => Real.abs (#x c - 2.0) < 0.05 | NONE => false`\n\n",
+     "page": "sig/GEO_LABEL.md#val-polygonanchor"
+    },
+    {
+     "kind": "val",
+     "name": "screenPolygonAnchor",
+     "spec": "val screenPolygonAnchor : {\n  tolerancePt : real,\n  exterior : Geom2d.point vector,\n  holes : Geom2d.point vector vector\n} -> Geom2d.point option",
+     "doc": "`screenPolygonAnchor cfg` computes the interior label anchor of a projected 2D screen polygon.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `tolerancePt <= 0.0` or non-finite.\n\n**Example** `case screenPolygonAnchor {tolerancePt = 0.5, exterior = Vector.fromList [Geom2d.pt (0.0, 0.0), Geom2d.pt (100.0, 0.0), Geom2d.pt (100.0, 80.0), Geom2d.pt (0.0, 80.0)], holes = Vector.fromList []} of SOME p => Real.abs (#x p - 50.0) < 1.0 | NONE => false`\n\n",
+     "page": "sig/GEO_LABEL.md#val-screenpolygonanchor"
+    },
+    {
+     "kind": "val",
+     "name": "placeLabels",
+     "spec": "val placeLabels : layout_options -> point_label_req list -> {\n  placed : placed_label list,\n  dropped : point_label_req list,\n  node : Draw.node\n}",
+     "doc": "`placeLabels opts reqs` places non-overlapping labels using priority greedy search plus simulated annealing.\n\nAll labels in `#placed` are guaranteed pairwise disjoint and wrapped with `Draw.labelHalo` when configured.\n\n**Example** `let val opts = defaultLayoutOptions {book = FontBook.default (), theme = VizTheme.publication} val res = placeLabels opts [{text = \"Alpha\", anchor = Geom2d.pt (50.0, 50.0), priority = 2.0, offsetPt = 3.0, style = NONE}, {text = \"Beta\", anchor = Geom2d.pt (52.0, 50.0), priority = 1.0, offsetPt = 3.0, style = NONE}] in List.length (#placed res) >= 1 end`\n\n",
+     "page": "sig/GEO_LABEL.md#val-placelabels"
+    },
+    {
+     "kind": "val",
+     "name": "placeAlongPath",
+     "spec": "val placeAlongPath : {\n  book : FontBook.t,\n  theme : VizTheme.t,\n  path : Geom2d.segment list,\n  text : string,\n  style : label_style,\n  align : FontLayout.align,\n  normalOffsetPt : real,\n  upright : bool\n} -> Draw.node",
+     "doc": "`placeAlongPath cfg` lays out `text` along curved `path` via `DrawTextPath` with optional `Draw.labelHalo`.\n\n**Example** `let val b = FontBook.default () val th = VizTheme.publication val nd = placeAlongPath {book = b, theme = th, path = [Geom2d.SegLine (Geom2d.pt (0.0, 30.0), Geom2d.pt (120.0, 30.0))], text = \"Danube\", style = defaultStyle th, align = FontLayout.AlignCenter, normalOffsetPt = 2.0, upright = true} in case Draw.bounds nd of Geom2d.Box _ => true | Geom2d.EmptyBox => false end`\n\n",
+     "page": "sig/GEO_LABEL.md#val-placealongpath"
+    },
+    {
+     "kind": "val",
+     "name": "placeAlongPoints",
+     "spec": "val placeAlongPoints : {\n  book : FontBook.t,\n  theme : VizTheme.t,\n  points : Geom2d.point vector,\n  text : string,\n  style : label_style,\n  align : FontLayout.align,\n  normalOffsetPt : real,\n  upright : bool\n} -> Draw.node",
+     "doc": "`placeAlongPoints cfg` lays out `text` along a projected polyline `points` with optional `Draw.labelHalo`.\n\n**Example** `let val b = FontBook.default () val th = VizTheme.publication val nd = placeAlongPoints {book = b, theme = th, points = Vector.fromList [Geom2d.pt (0.0, 20.0), Geom2d.pt (60.0, 25.0), Geom2d.pt (120.0, 20.0)], text = \"Rhine\", style = defaultStyle th, align = FontLayout.AlignCenter, normalOffsetPt = 2.0, upright = true} in case Draw.bounds nd of Geom2d.Box _ => true | Geom2d.EmptyBox => false end`\n\n",
+     "page": "sig/GEO_LABEL.md#val-placealongpoints"
+    },
+    {
+     "kind": "val",
+     "name": "haloNode",
+     "spec": "val haloNode : {\n  haloColor : Color.t,\n  haloWidthPt : real,\n  node : Draw.node\n} -> Draw.node",
+     "doc": "`haloNode cfg` wraps `node` with a soft background outline halo using `Draw.labelHalo`.\n\n**Example** `case haloNode {haloColor = Color.white, haloWidthPt = 1.5, node = Draw.Fill {contours = DrawPath.rect {minX = 0.0, minY = 0.0, maxX = 8.0, maxY = 8.0}, rule = Draw.NonZero, paint = Draw.Solid Color.black}} of Draw.Group _ => true | _ => false`\n\n",
+     "page": "sig/GEO_LABEL.md#val-halonode"
+    }
+   ]
+  },
+  "GEO_MAP": {
+   "doc": "Declarative publication cartography builder with D3-geo adaptive spherical\nclipping, thematic layers, map furniture, spatial-indexed picking,\ncoordinate inversion, and VizFigure panel composition.\n\n**See also** `GEO_WORLD`, `GEO_LABEL`, `GEO_MAP_STAT`, `GEO_ANIM`, `VIZ_FIGURE`\n\n",
+   "page": "sig/GEO_MAP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "map",
+     "spec": "type map",
+     "doc": "Immutable declarative map specification accumulating CRS, layers, and furniture.\n\n",
+     "page": "sig/GEO_MAP.md#type-map"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = map",
+     "doc": "Alias for `map`.\n\n",
+     "page": "sig/GEO_MAP.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "padding",
+     "spec": "type padding = {\n  top : real,\n  right : real,\n  bottom : real,\n  left : real\n}",
+     "doc": "Outer canvas margin padding in typographic points.\n\n",
+     "page": "sig/GEO_MAP.md#type-padding"
+    },
+    {
+     "kind": "datatype",
+     "name": "legend_pos",
+     "spec": "datatype legend_pos =\n    LegendAuto\n  | LegendTopRight\n  | LegendTopLeft\n  | LegendBottomRight\n  | LegendBottomLeft\n  | LegendOutsideRight\n  | LegendNone",
+     "doc": "Placement of auto-generated and custom map legends relative to the map viewport.\n\n",
+     "page": "sig/GEO_MAP.md#type-legend_pos"
+    },
+    {
+     "kind": "datatype",
+     "name": "scale_units",
+     "spec": "datatype scale_units =\n    Metric\n  | Imperial",
+     "doc": "Distance unit system for automatic geodesic scale bars.\n\n",
+     "page": "sig/GEO_MAP.md#type-scale_units"
+    },
+    {
+     "kind": "datatype",
+     "name": "north_style",
+     "spec": "datatype north_style =\n    SimpleArrow\n  | ClassicSplit\n  | CompassRose",
+     "doc": "Visual glyph style for true-north orientation arrows.\n\n",
+     "page": "sig/GEO_MAP.md#type-north_style"
+    },
+    {
+     "kind": "type",
+     "name": "polygon_style",
+     "spec": "type polygon_style = {\n  fill : Color.t option,\n  stroke : Color.t option,\n  strokeWidthPt : real,\n  dash : real list\n}",
+     "doc": "Polygon fill and outline stroke styling.\n\n",
+     "page": "sig/GEO_MAP.md#type-polygon_style"
+    },
+    {
+     "kind": "type",
+     "name": "line_style",
+     "spec": "type line_style = {\n  color : Color.t,\n  widthPt : real,\n  dash : real list,\n  cap : DrawPath.line_cap,\n  join : DrawPath.line_join\n}",
+     "doc": "Polyline stroke styling.\n\n",
+     "page": "sig/GEO_MAP.md#type-line_style"
+    },
+    {
+     "kind": "type",
+     "name": "point_style",
+     "spec": "type point_style = {\n  marker : VizLegend.marker_shape,\n  radiusPt : real,\n  fill : Color.t,\n  stroke : Color.t option,\n  strokeWidthPt : real\n}",
+     "doc": "Point marker styling.\n\n",
+     "page": "sig/GEO_MAP.md#type-point_style"
+    },
+    {
+     "kind": "type",
+     "name": "graticule_options",
+     "spec": "type graticule_options = {\n  lonStepDeg : real,\n  latStepDeg : real,\n  lonRangeDeg : real * real,\n  latRangeDeg : real * real,\n  minorDivisions : int,\n  majorWidthPt : real,\n  majorColor : Color.t,\n  minorColor : Color.t option,\n  showLabels : bool,\n  labelSizePt : real,\n  drawBorder : bool,\n  borderColor : Color.t option\n}",
+     "doc": "Projected graticule grid and degree-label configuration.\n\n",
+     "page": "sig/GEO_MAP.md#type-graticule_options"
+    },
+    {
+     "kind": "type",
+     "name": "tissot_options",
+     "spec": "type tissot_options = {\n  lonStepDeg : real,\n  latStepDeg : real,\n  lonRangeDeg : real * real,\n  latRangeDeg : real * real,\n  radiusMeters : real,\n  fillColor : Color.t,\n  strokeColor : Color.t,\n  strokeWidthPt : real,\n  useAnalytical : bool\n}",
+     "doc": "Tissot's indicatrix distortion ellipse configuration.\n\n",
+     "page": "sig/GEO_MAP.md#type-tissot_options"
+    },
+    {
+     "kind": "type",
+     "name": "scale_bar_options",
+     "spec": "type scale_bar_options = {\n  units : scale_units,\n  position : legend_pos,\n  maxWidthPt : real,\n  barHeightPt : real,\n  segments : int,\n  fontSizePt : real\n}",
+     "doc": "Automatic Karney-geodesic scale bar configuration.\n\n",
+     "page": "sig/GEO_MAP.md#type-scale_bar_options"
+    },
+    {
+     "kind": "type",
+     "name": "north_arrow_options",
+     "spec": "type north_arrow_options = {\n  style : north_style,\n  position : legend_pos,\n  sizePt : real,\n  anchorLonLat : (real * real) option,\n  fontSizePt : real\n}",
+     "doc": "Meridian-convergence-aware north arrow configuration.\n\n",
+     "page": "sig/GEO_MAP.md#type-north_arrow_options"
+    },
+    {
+     "kind": "type",
+     "name": "hit_result",
+     "spec": "type hit_result = {\n  layerId : string,\n  featureId : string,\n  distancePt : real\n}",
+     "doc": "Semantic picking record returned by `hitTestMap`.\n\n",
+     "page": "sig/GEO_MAP.md#type-hit_result"
+    },
+    {
+     "kind": "type",
+     "name": "region_hit",
+     "spec": "type region_hit = {\n  layerId : string,\n  featureId : string\n}",
+     "doc": "Region query result record returned by `regionQuery`.\n\n",
+     "page": "sig/GEO_MAP.md#type-region_hit"
+    },
+    {
+     "kind": "type",
+     "name": "compiled_map",
+     "spec": "type compiled_map",
+     "doc": "Compiled map carrying rendered `Draw.scene`, coordinate transforms, and R-tree index.\n\n",
+     "page": "sig/GEO_MAP.md#type-compiled_map"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : map",
+     "doc": "Empty map using Equal Earth projection, `480 x 280` pt size, and `VizTheme.publication`.\n\n**Example** `let val cm = GeoMap.compile GeoMap.empty in #widthPt (GeoMap.scene cm) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "defaultGraticuleOptions",
+     "spec": "val defaultGraticuleOptions : graticule_options",
+     "doc": "Default graticule options (`30` deg lon/lat steps, global extent, subtle stroke, degree labels on).\n\n**Example** `Real.== (#lonStepDeg GeoMap.defaultGraticuleOptions, 30.0)`\n\n",
+     "page": "sig/GEO_MAP.md#val-defaultgraticuleoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultTissotOptions",
+     "spec": "val defaultTissotOptions : tissot_options",
+     "doc": "Default Tissot's indicatrix options (`60 x 30` deg grid, `500 km` analytical ellipses).\n\n**Example** `Real.== (#radiusMeters GeoMap.defaultTissotOptions, 500000.0)`\n\n",
+     "page": "sig/GEO_MAP.md#val-defaulttissotoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultScaleBarOptions",
+     "spec": "val defaultScaleBarOptions : scale_bar_options",
+     "doc": "Default metric scale bar options placed at bottom-left.\n\n**Example** `#segments GeoMap.defaultScaleBarOptions = 4`\n\n",
+     "page": "sig/GEO_MAP.md#val-defaultscalebaroptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultNorthArrowOptions",
+     "spec": "val defaultNorthArrowOptions : north_arrow_options",
+     "doc": "Default classic split north arrow placed at top-right.\n\n**Example** `#style GeoMap.defaultNorthArrowOptions = GeoMap.ClassicSplit`\n\n",
+     "page": "sig/GEO_MAP.md#val-defaultnortharrowoptions"
+    },
+    {
+     "kind": "val",
+     "name": "withCrs",
+     "spec": "val withCrs : Crs.t -> map -> map",
+     "doc": "`withCrs crs m` sets the target map projection or CRS on `m`.\n\n**Example** `let val m = GeoMap.withCrs Crs.webMercator GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-withcrs"
+    },
+    {
+     "kind": "val",
+     "name": "withExtent",
+     "spec": "val withExtent : GeoGeom.bbox -> map -> map",
+     "doc": "`withExtent bbox m` locks the geographic WGS 84 extent `(minX, minY, maxX, maxY)` of `m`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `bbox` is non-finite or inverted.\n\n**Example** `let val m = GeoMap.withExtent {minX = ~10.0, minY = 35.0, maxX = 25.0, maxY = 60.0} GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-withextent"
+    },
+    {
+     "kind": "val",
+     "name": "withSize",
+     "spec": "val withSize : real * real -> map -> map",
+     "doc": "`withSize (widthPt, heightPt) m` sets the output canvas dimensions of `m` in points.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if dimensions are non-positive or non-finite.\n\n**Example** `let val sc = GeoMap.toDraw (GeoMap.withSize (320.0, 180.0) GeoMap.empty) in Real.== (#widthPt sc, 320.0) andalso Real.== (#heightPt sc, 180.0) end`\n\n",
+     "page": "sig/GEO_MAP.md#val-withsize"
+    },
+    {
+     "kind": "val",
+     "name": "withTheme",
+     "spec": "val withTheme : VizTheme.t -> map -> map",
+     "doc": "`withTheme theme m` sets the `VizTheme.t` color, palette, and typography theme of `m`.\n\n**Example** `let val sc = GeoMap.toDraw (GeoMap.withTheme VizTheme.dark GeoMap.empty) in isSome (#background sc) end`\n\n",
+     "page": "sig/GEO_MAP.md#val-withtheme"
+    },
+    {
+     "kind": "val",
+     "name": "withBackground",
+     "spec": "val withBackground : Color.t option -> map -> map",
+     "doc": "`withBackground bgOpt m` overrides the canvas background color (`NONE` for transparent).\n\n**Example** `let val sc = GeoMap.toDraw (GeoMap.withBackground NONE GeoMap.empty) in not (isSome (#background sc)) end`\n\n",
+     "page": "sig/GEO_MAP.md#val-withbackground"
+    },
+    {
+     "kind": "val",
+     "name": "withPadding",
+     "spec": "val withPadding : padding -> map -> map",
+     "doc": "`withPadding pad m` sets outer margin padding `{top, right, bottom, left}` in points.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if any padding value is negative or non-finite.\n\n**Example** `let val sc = GeoMap.toDraw (GeoMap.withPadding {top = 12.0, right = 12.0, bottom = 12.0, left = 12.0} GeoMap.empty) in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-withpadding"
+    },
+    {
+     "kind": "val",
+     "name": "withTitle",
+     "spec": "val withTitle : string -> map -> map",
+     "doc": "`withTitle title m` sets the main header title rendered above the map viewport.\n\n**Example** `let val sc = GeoMap.toDraw (GeoMap.withTitle \"World Map\" GeoMap.empty) in #heightPt sc > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-withtitle"
+    },
+    {
+     "kind": "val",
+     "name": "withSubtitle",
+     "spec": "val withSubtitle : string -> map -> map",
+     "doc": "`withSubtitle sub m` sets a secondary subtitle rendered below the main title.\n\n**Example** `let val sc = GeoMap.toDraw (GeoMap.withSubtitle \"Equal Earth\" (GeoMap.withTitle \"World\" GeoMap.empty)) in #heightPt sc > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-withsubtitle"
+    },
+    {
+     "kind": "val",
+     "name": "withLegend",
+     "spec": "val withLegend : legend_pos -> map -> map",
+     "doc": "`withLegend pos m` configures legend placement (`LegendAuto`, `LegendNone`, etc.) on `m`.\n\n**Example** `let val sc = GeoMap.toDraw (GeoMap.withLegend GeoMap.LegendNone GeoMap.empty) in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-withlegend"
+    },
+    {
+     "kind": "val",
+     "name": "withLegendEntries",
+     "spec": "val withLegendEntries : VizLegend.entry list -> map -> map",
+     "doc": "`withLegendEntries entries m` appends custom `VizLegend.entry` swatch/marker items to `m`.\n\n",
+     "page": "sig/GEO_MAP.md#val-withlegendentries"
+    },
+    {
+     "kind": "val",
+     "name": "withGlobeRotation",
+     "spec": "val withGlobeRotation : {\n  lon0Deg : real,\n  lat0Deg : real,\n  rollDeg : real\n} -> map -> map",
+     "doc": "`withGlobeRotation cfg m` sets projection center `(lon0Deg, lat0Deg)` and screen `rollDeg` rotation.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if inputs are non-finite or `|lat0Deg| > 90.0`.\n\n**Example** `let val m = GeoMap.withGlobeRotation {lon0Deg = 15.0, lat0Deg = 35.0, rollDeg = 0.0} (GeoMap.withCrs (Crs.fromProjString \"+proj=ortho +datum=WGS84 +units=m +no_defs\") GeoMap.empty) in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-withgloberotation"
+    },
+    {
+     "kind": "val",
+     "name": "withFontBook",
+     "spec": "val withFontBook : FontBook.t -> map -> map",
+     "doc": "`withFontBook book m` overrides the `FontBook.t` used when compiling `m` outside `VizFigure`.\n\n",
+     "page": "sig/GEO_MAP.md#val-withfontbook"
+    },
+    {
+     "kind": "val",
+     "name": "addPolygons",
+     "spec": "val addPolygons : {\n  id : string,\n  features : {id : string, geometry : GeoGeom.t, style : polygon_style option} list,\n  defaultStyle : polygon_style\n} -> map -> map",
+     "doc": "`addPolygons cfg m` adds a vector polygon layer clipped and adaptively resampled for the map CRS.\n\n**Example** `let val m = GeoMap.addPolygons {id = \"continents\", features = List.map (fn c => {id = #name c, geometry = #geometry c, style = NONE}) GeoWorld.worldContinents, defaultStyle = {fill = SOME (Color.fromRgb8 (210, 220, 210)), stroke = SOME Color.black, strokeWidthPt = 0.6, dash = []}} GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-addpolygons"
+    },
+    {
+     "kind": "val",
+     "name": "addSpherePolygons",
+     "spec": "val addSpherePolygons : {\n  id : string,\n  features : {id : string, polygon : GeoSphere.s2_polygon, style : polygon_style option} list,\n  defaultStyle : polygon_style\n} -> map -> map",
+     "doc": "`addSpherePolygons cfg m` adds spherical `S^2` polygons clipped cleanly against antimeridian or horizon caps.\n\n**Example** `let val m = GeoMap.addSpherePolygons {id = \"land\", features = [{id = \"world\", polygon = GeoWorld.worldSphere, style = NONE}], defaultStyle = {fill = SOME (Color.fromRgb8 (210, 220, 210)), stroke = SOME Color.black, strokeWidthPt = 0.6, dash = []}} GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-addspherepolygons"
+    },
+    {
+     "kind": "val",
+     "name": "addChoropleth",
+     "spec": "val addChoropleth : {\n  id : string,\n  features : {id : string, geometry : GeoGeom.t, value : real option} list,\n  colorScale : VizScale.color_scale,\n  domain : real * real,\n  noDataColor : Color.t,\n  noDataLabel : string option,\n  legendTitle : string option,\n  precision : int option,\n  stroke : Color.t option,\n  strokeWidthPt : real\n} -> map -> map",
+     "doc": "`addChoropleth cfg m` adds a choropleth polygon layer shaded via `colorScale` with automatic legend generation.\n\nUses `VizLegend.buildBinnedLegend` when `colorScale` is `VizScale.Binned` and `VizLegend.buildColorbar`\nfor continuous sequential or diverging scales.\n\n**Example** `let val bs = Vector.fromList [0.0, 10.0, 50.0] val cs = Vector.fromList [Color.fromRgb8 (220, 235, 247), Color.fromRgb8 (49, 130, 189)] val feats = List.map (fn c => {id = #iso3 c, geometry = #geometry c, value = SOME (#gdpPerCapitaK c)}) GeoWorld.worldCountries val m = GeoMap.addChoropleth {id = \"gdp\", features = feats, colorScale = VizScale.Binned {breaks = bs, colors = cs}, domain = (0.0, 50.0), noDataColor = Color.fromRgb8 (200, 200, 200), noDataLabel = NONE, legendTitle = SOME \"GDP\", precision = SOME 0, stroke = SOME Color.white, strokeWidthPt = 0.5} GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-addchoropleth"
+    },
+    {
+     "kind": "val",
+     "name": "addLines",
+     "spec": "val addLines : {\n  id : string,\n  features : {id : string, geometry : GeoGeom.t, style : line_style option} list,\n  defaultStyle : line_style\n} -> map -> map",
+     "doc": "`addLines cfg m` adds a clipped and resampled polyline layer to `m`.\n\n**Example** `let val line = GeoGeom.lineString (Vector.fromList [GeoGeom.xy (~10.0, 0.0), GeoGeom.xy (20.0, 10.0)]) val m = GeoMap.addLines {id = \"routes\", features = [{id = \"r1\", geometry = line, style = NONE}], defaultStyle = {color = Color.black, widthPt = 1.0, dash = [], cap = DrawPath.CapRound, join = DrawPath.JoinRound}} GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-addlines"
+    },
+    {
+     "kind": "val",
+     "name": "addPoints",
+     "spec": "val addPoints : {\n  id : string,\n  features : {id : string, lonLat : real * real, style : point_style option} list,\n  defaultStyle : point_style\n} -> map -> map",
+     "doc": "`addPoints cfg m` adds a point-marker symbol layer to `m`.\n\n**Example** `let val feats = List.map (fn c => {id = #name c, lonLat = (#lonDeg c, #latDeg c), style = NONE}) GeoWorld.majorCities val m = GeoMap.addPoints {id = \"cities\", features = feats, defaultStyle = {marker = VizLegend.MarkerCircle, radiusPt = 2.5, fill = Color.black, stroke = SOME Color.white, strokeWidthPt = 0.6}} GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-addpoints"
+    },
+    {
+     "kind": "val",
+     "name": "addBubbles",
+     "spec": "val addBubbles : {\n  id : string,\n  features : {id : string, lonLat : real * real, value : real} list,\n  sizeScale : VizScale.size_scale,\n  domain : real * real,\n  radiusRangePt : real * real,\n  fill : Color.t,\n  stroke : Color.t,\n  strokeWidthPt : real,\n  legendTitle : string option,\n  legendValues : real list\n} -> map -> map",
+     "doc": "`addBubbles cfg m` adds a graduated-symbol proportional circle layer with optional size legend.\n\n**Example** `let val feats = List.map (fn c => {id = #name c, lonLat = (#lonDeg c, #latDeg c), value = #populationM c}) GeoWorld.majorCities val m = GeoMap.addBubbles {id = \"pop\", features = feats, sizeScale = VizScale.AreaLinear, domain = (1.0, 40.0), radiusRangePt = (2.0, 10.0), fill = Color.withAlpha 0.6 Color.black, stroke = Color.black, strokeWidthPt = 0.8, legendTitle = SOME \"Pop (M)\", legendValues = [5.0, 20.0, 40.0]} GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-addbubbles"
+    },
+    {
+     "kind": "val",
+     "name": "addDotDensity",
+     "spec": "val addDotDensity : {\n  id : string,\n  features : {id : string, geometry : GeoGeom.t, count : int} list,\n  dotRadiusPt : real,\n  color : Color.t,\n  seed : Word64.word\n} -> map -> map",
+     "doc": "`addDotDensity cfg m` deterministically samples `#count` interior points per polygon using `Random.fromSeed`.\n\n**Example** `let val sq = Wkt.fromString \"POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))\" val m = GeoMap.addDotDensity {id = \"dots\", features = [{id = \"p1\", geometry = sq, count = 15}], dotRadiusPt = 1.2, color = Color.black, seed = 0w42} GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-adddotdensity"
+    },
+    {
+     "kind": "val",
+     "name": "addH3Cells",
+     "spec": "val addH3Cells : {\n  id : string,\n  cells : {cell : H3.t, value : real} list,\n  colorScale : VizScale.color_scale,\n  domain : real * real,\n  stroke : Color.t option,\n  strokeWidthPt : real,\n  legendTitle : string option\n} -> map -> map",
+     "doc": "`addH3Cells cfg m` renders colored Uber H3 v4 hexagonal cells over the map.\n\n**Example** `let val cell = H3.latLngToCell ({latDeg = 48.85, lonDeg = 2.35}, 2) val m = GeoMap.addH3Cells {id = \"h3\", cells = [{cell = cell, value = 1.0}], colorScale = VizScale.Sequential ColorPalette.viridis, domain = (0.0, 2.0), stroke = SOME Color.white, strokeWidthPt = 0.6, legendTitle = NONE} GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-addh3cells"
+    },
+    {
+     "kind": "val",
+     "name": "addS2Cells",
+     "spec": "val addS2Cells : {\n  id : string,\n  cells : {cell : S2Cell.t, value : real} list,\n  colorScale : VizScale.color_scale,\n  domain : real * real,\n  stroke : Color.t option,\n  strokeWidthPt : real,\n  legendTitle : string option\n} -> map -> map",
+     "doc": "`addS2Cells cfg m` renders colored Google S2 hierarchical cells over the map via `S^2` clipping.\n\n**Example** `let val cell = S2Cell.parentAt (2, S2Cell.fromLonLatDeg (0.0, 20.0)) val m = GeoMap.addS2Cells {id = \"s2\", cells = [{cell = cell, value = 1.0}], colorScale = VizScale.Sequential ColorPalette.plasma, domain = (0.0, 2.0), stroke = SOME Color.white, strokeWidthPt = 0.6, legendTitle = NONE} GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-adds2cells"
+    },
+    {
+     "kind": "val",
+     "name": "addIsolines",
+     "spec": "val addIsolines : {\n  id : string,\n  lines : {id : string, geometry : GeoGeom.t, value : real, label : string option} list,\n  colorScale : VizScale.color_scale,\n  domain : real * real,\n  widthPt : real,\n  showLabels : bool\n} -> map -> map",
+     "doc": "`addIsolines cfg m` renders value-colored isoline or elevation contour lines with optional curved labels.\n\n**Example** `let val ln = GeoGeom.lineString (Vector.fromList [GeoGeom.xy (0.0, 40.0), GeoGeom.xy (10.0, 42.0), GeoGeom.xy (20.0, 40.0)]) val m = GeoMap.addIsolines {id = \"contours\", lines = [{id = \"c500\", geometry = ln, value = 500.0, label = SOME \"500 m\"}], colorScale = VizScale.Sequential ColorPalette.viridis, domain = (0.0, 1000.0), widthPt = 1.0, showLabels = true} GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-addisolines"
+    },
+    {
+     "kind": "val",
+     "name": "addGeodesicArcs",
+     "spec": "val addGeodesicArcs : {\n  id : string,\n  arcs : {id : string, fromLonLat : real * real, toLonLat : real * real, value : real option} list,\n  colorScale : VizScale.color_scale option,\n  domain : real * real,\n  defaultColor : Color.t,\n  widthPt : real,\n  arrow : DrawArrow.spec option,\n  arrowSizePt : real,\n  segments : int\n} -> map -> map",
+     "doc": "`addGeodesicArcs cfg m` renders Karney-sampled great-circle flow arcs with optional `DrawArrow` arrowheads.\n\n**Example** `let val m = GeoMap.addGeodesicArcs {id = \"flights\", arcs = [{id = \"nyc-lon\", fromLonLat = (~74.0, 40.7), toLonLat = (~0.1, 51.5), value = SOME 1.0}], colorScale = NONE, domain = (0.0, 1.0), defaultColor = Color.black, widthPt = 1.2, arrow = SOME (DrawArrow.parseGraphvizSpec \"normal\"), arrowSizePt = 6.0, segments = 24} GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-addgeodesicarcs"
+    },
+    {
+     "kind": "val",
+     "name": "addRasterOverlay",
+     "spec": "val addRasterOverlay : {\n  id : string,\n  image : Image.t,\n  bounds : GeoGeom.bbox,\n  crs : Crs.t option,\n  opacity : real\n} -> map -> map",
+     "doc": "`addRasterOverlay cfg m` composites an `Image.t` raster over `bounds` (reprojected into map CRS when needed).\n\n**Example** `let val img = Image.tabulate {width = 8, height = 6, layout = Image.Rgba8, colorSpace = Image.SRgb, alpha = Image.Unassociated} (fn (x, y) => (Real.fromInt x / 8.0, Real.fromInt y / 6.0, 0.5, 1.0)) val m = GeoMap.addRasterOverlay {id = \"dem\", image = img, bounds = {minX = ~10.0, minY = 35.0, maxX = 20.0, maxY = 55.0}, crs = SOME Crs.crs84, opacity = 0.85} GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-addrasteroverlay"
+    },
+    {
+     "kind": "val",
+     "name": "addLabels",
+     "spec": "val addLabels : {\n  id : string,\n  features : {\n    id : string,\n    text : string,\n    lonLat : real * real,\n    priority : real,\n    offsetPt : real,\n    style : GeoLabel.label_style option\n  } list,\n  defaultStyle : GeoLabel.label_style option,\n  annealIterations : int,\n  seed : Word64.word\n} -> map -> map",
+     "doc": "`addLabels cfg m` places collision-free point labels via `GeoLabel.placeLabels`.\n\n**Example** `let val feats = List.map (fn c => {id = #name c, text = #name c, lonLat = (#lonDeg c, #latDeg c), priority = #populationM c, offsetPt = 3.0, style = NONE}) (List.take (GeoWorld.majorCities, 5)) val m = GeoMap.addLabels {id = \"city_labels\", features = feats, defaultStyle = NONE, annealIterations = 120, seed = 0w7} GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-addlabels"
+    },
+    {
+     "kind": "val",
+     "name": "addPolygonLabels",
+     "spec": "val addPolygonLabels : {\n  id : string,\n  features : {\n    id : string,\n    text : string,\n    geometry : GeoGeom.t,\n    priority : real,\n    style : GeoLabel.label_style option\n  } list,\n  tolerancePt : real,\n  defaultStyle : GeoLabel.label_style option,\n  annealIterations : int,\n  seed : Word64.word\n} -> map -> map",
+     "doc": "`addPolygonLabels cfg m` places collision-free interior polygon labels anchored via `GeoLabel.screenPolygonAnchor`.\n\n**Example** `let val feats = [{id = \"BRA\", text = \"Brazil\", geometry = #geometry (valOf (GeoWorld.countryByIso \"BRA\")), priority = 1.0, style = NONE}] val m = GeoMap.addPolygonLabels {id = \"ctry_labels\", features = feats, tolerancePt = 1.0, defaultStyle = NONE, annealIterations = 80, seed = 0w9} GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-addpolygonlabels"
+    },
+    {
+     "kind": "val",
+     "name": "addPathLabels",
+     "spec": "val addPathLabels : {\n  id : string,\n  features : {\n    id : string,\n    text : string,\n    geometry : GeoGeom.t,\n    style : GeoLabel.label_style option\n  } list,\n  defaultStyle : GeoLabel.label_style option,\n  align : FontLayout.align,\n  normalOffsetPt : real,\n  upright : bool\n} -> map -> map",
+     "doc": "`addPathLabels cfg m` places curved haloed labels along projected polylines via `GeoLabel.placeAlongPoints`.\n\n**Example** `let val river = GeoGeom.lineString (Vector.fromList [GeoGeom.xy (8.0, 46.0), GeoGeom.xy (7.5, 49.0), GeoGeom.xy (5.0, 52.0)]) val m = GeoMap.addPathLabels {id = \"rivers\", features = [{id = \"rhine\", text = \"Rhine\", geometry = river, style = NONE}], defaultStyle = NONE, align = FontLayout.AlignCenter, normalOffsetPt = 2.0, upright = true} GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-addpathlabels"
+    },
+    {
+     "kind": "val",
+     "name": "withGraticule",
+     "spec": "val withGraticule : graticule_options -> map -> map",
+     "doc": "`withGraticule opts m` enables projected meridians, parallels, degree labels, and optional sphere border.\n\n**Example** `let val m = GeoMap.withGraticule GeoMap.defaultGraticuleOptions GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-withgraticule"
+    },
+    {
+     "kind": "val",
+     "name": "withTissot",
+     "spec": "val withTissot : tissot_options -> map -> map",
+     "doc": "`withTissot opts m` enables Tissot's indicatrices visualizing local projection distortion.\n\n**Example** `let val m = GeoMap.withTissot GeoMap.defaultTissotOptions GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-withtissot"
+    },
+    {
+     "kind": "val",
+     "name": "withScaleBar",
+     "spec": "val withScaleBar : scale_bar_options -> map -> map",
+     "doc": "`withScaleBar opts m` enables an automatic Karney-geodesic scale bar on `m`.\n\n**Example** `let val m = GeoMap.withScaleBar GeoMap.defaultScaleBarOptions (GeoMap.withExtent {minX = ~5.0, minY = 42.0, maxX = 10.0, maxY = 52.0} (GeoMap.withCrs Crs.webMercator GeoMap.empty)) in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-withscalebar"
+    },
+    {
+     "kind": "val",
+     "name": "withNorthArrow",
+     "spec": "val withNorthArrow : north_arrow_options -> map -> map",
+     "doc": "`withNorthArrow opts m` enables a convergence-aware north arrow or compass rose on `m`.\n\n**Example** `let val m = GeoMap.withNorthArrow GeoMap.defaultNorthArrowOptions (GeoMap.withCrs (Crs.fromEpsg 3413) GeoMap.empty) in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-withnortharrow"
+    },
+    {
+     "kind": "val",
+     "name": "withInsetLocator",
+     "spec": "val withInsetLocator : {\n  overlay : map,\n  rectFrac : Geom2d.box,\n  borderColor : Color.t option,\n  borderWidthPt : real\n} -> map -> map",
+     "doc": "`withInsetLocator cfg m` embeds a framed inset locator `overlay` map inside normalized `rectFrac` of the viewport.\n\n**Example** `let val insetM = GeoMap.addSpherePolygons {id = \"w\", features = [{id = \"w\", polygon = GeoWorld.worldSphere, style = NONE}], defaultStyle = {fill = SOME Color.black, stroke = NONE, strokeWidthPt = 0.4, dash = []}} GeoMap.empty val m = GeoMap.withInsetLocator {overlay = insetM, rectFrac = {minX = 0.72, minY = 0.68, maxX = 0.98, maxY = 0.96}, borderColor = SOME Color.black, borderWidthPt = 0.8} GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-withinsetlocator"
+    },
+    {
+     "kind": "val",
+     "name": "compile",
+     "spec": "val compile : map -> compiled_map",
+     "doc": "`compile m` compiles `m` into a `Draw.scene`, coordinate transforms, and R-tree spatial picking index.\n\n**Example** `let val cm = GeoMap.compile GeoMap.empty val p = valOf (GeoMap.lonLatToScreen cm (0.0, 0.0)) val (lo, la) = valOf (GeoMap.screenToLonLat cm p) in Real.abs lo < 1.0e~9 andalso Real.abs la < 1.0e~9 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-compile"
+    },
+    {
+     "kind": "val",
+     "name": "scene",
+     "spec": "val scene : compiled_map -> Draw.scene",
+     "doc": "`scene cm` returns the compiled `Draw.scene` of `cm`.\n\n",
+     "page": "sig/GEO_MAP.md#val-scene"
+    },
+    {
+     "kind": "val",
+     "name": "viewport",
+     "spec": "val viewport : compiled_map -> Geom2d.box",
+     "doc": "`viewport cm` returns the screen-space map viewport rectangle in points.\n\n",
+     "page": "sig/GEO_MAP.md#val-viewport"
+    },
+    {
+     "kind": "val",
+     "name": "screenToLonLat",
+     "spec": "val screenToLonLat : compiled_map -> Geom2d.point -> (real * real) option",
+     "doc": "`screenToLonLat cm pt` inverts a 2D screen point `pt` to WGS 84 `(lonDeg, latDeg)`, or `NONE` outside domain.\n\n**Example** `let val ortho = Crs.fromProjString \"+proj=ortho +lat_0=0 +lon_0=0 +datum=WGS84 +units=m +no_defs\" val cm = GeoMap.compile (GeoMap.withCrs ortho GeoMap.empty) in not (isSome (GeoMap.screenToLonLat cm (Geom2d.pt (~1000.0, ~1000.0)))) end`\n\n",
+     "page": "sig/GEO_MAP.md#val-screentolonlat"
+    },
+    {
+     "kind": "val",
+     "name": "lonLatToScreen",
+     "spec": "val lonLatToScreen : compiled_map -> real * real -> Geom2d.point option",
+     "doc": "`lonLatToScreen cm (lonDeg, latDeg)` projects `(lonDeg, latDeg)` to screen coordinates, or `NONE` if clipped.\n\n**Example** `let val cm = GeoMap.compile GeoMap.empty val p = valOf (GeoMap.lonLatToScreen cm (12.5, 41.9)) val (lo, la) = valOf (GeoMap.screenToLonLat cm p) in Real.abs (lo - 12.5) < 1.0e~9 andalso Real.abs (la - 41.9) < 1.0e~9 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-lonlattoscreen"
+    },
+    {
+     "kind": "val",
+     "name": "hitTestMap",
+     "spec": "val hitTestMap : compiled_map -> Geom2d.point -> hit_result list",
+     "doc": "`hitTestMap cm pt` returns features hit at `pt` in topmost-first order with point distances.\n\n**Example** `let val sq = Wkt.fromString \"POLYGON ((-10 -10, 10 -10, 10 10, -10 10, -10 -10))\" val cm = GeoMap.compile (GeoMap.addPolygons {id = \"p\", features = [{id = \"center\", geometry = sq, style = NONE}], defaultStyle = {fill = SOME Color.black, stroke = NONE, strokeWidthPt = 0.5, dash = []}} GeoMap.empty) val pt = valOf (GeoMap.lonLatToScreen cm (0.0, 0.0)) in case GeoMap.hitTestMap cm pt of {layerId = \"p\", featureId = \"center\", ...} :: _ => true | _ => false end`\n\n",
+     "page": "sig/GEO_MAP.md#val-hittestmap"
+    },
+    {
+     "kind": "val",
+     "name": "regionQuery",
+     "spec": "val regionQuery : compiled_map -> Geom2d.box -> region_hit list",
+     "doc": "`regionQuery cm box` returns all features whose screen bounding boxes intersect `box` via `Geom2dSpatial.rtree`.\n\n**Example** `let val sq = Wkt.fromString \"POLYGON ((-10 -10, 10 -10, 10 10, -10 10, -10 -10))\" val cm = GeoMap.compile (GeoMap.addPolygons {id = \"p\", features = [{id = \"center\", geometry = sq, style = NONE}], defaultStyle = {fill = SOME Color.black, stroke = NONE, strokeWidthPt = 0.5, dash = []}} GeoMap.empty) in List.length (GeoMap.regionQuery cm (GeoMap.viewport cm)) >= 1 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-regionquery"
+    },
+    {
+     "kind": "val",
+     "name": "featureSnapshots",
+     "spec": "val featureSnapshots : compiled_map -> {\n  layerId : string,\n  featureId : string,\n  bbox : Geom2d.box,\n  hash : Word64.word\n} list",
+     "doc": "`featureSnapshots cm` returns per-feature screen boxes and content hashes for dirty-rect diffing.\n\n",
+     "page": "sig/GEO_MAP.md#val-featuresnapshots"
+    },
+    {
+     "kind": "val",
+     "name": "mapViewMeta",
+     "spec": "val mapViewMeta : compiled_map -> {\n  widthPt : real,\n  heightPt : real,\n  viewHash : Word64.word\n}",
+     "doc": "`mapViewMeta cm` returns the compiled projection/layout signature hash and scene dimensions for `GeoAnim.mapDiff`.\n\n",
+     "page": "sig/GEO_MAP.md#val-mapviewmeta"
+    },
+    {
+     "kind": "val",
+     "name": "toDraw",
+     "spec": "val toDraw : map -> Draw.scene",
+     "doc": "`toDraw m` compiles `m` and returns its `Draw.scene`.\n\n**Example** `let val sc = GeoMap.toDraw GeoMap.empty in #widthPt sc > 0.0 andalso #heightPt sc > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-todraw"
+    },
+    {
+     "kind": "val",
+     "name": "toImage",
+     "spec": "val toImage : {widthPx : int, heightPx : int} -> map -> Image.t",
+     "doc": "`toImage {widthPx, heightPx} m` compiles `m` and rasterizes it via `DrawRaster` into an exact-size `Image.t`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `widthPx <= 0` or `heightPx <= 0`.\n\n**Example** `let val img = GeoMap.toImage {widthPx = 64, heightPx = 48} GeoMap.empty in Image.width img = 64 andalso Image.height img = 48 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-toimage"
+    },
+    {
+     "kind": "val",
+     "name": "toPanel",
+     "spec": "val toPanel : map -> VizFigure.panel",
+     "doc": "`toPanel m` wraps `m` as a `VizFigure.panel` composable beside `Plot` and `GraphViz` panels.\n\n**Example** `let val fig = VizFigure.single (GeoMap.toPanel GeoMap.empty) val comp = VizFigure.compile (FontBook.default ()) fig in Vector.length (#panels comp) = 1 end`\n\n",
+     "page": "sig/GEO_MAP.md#val-topanel"
+    },
+    {
+     "kind": "val",
+     "name": "extractPanels",
+     "spec": "val extractPanels : VizFigure.compiled -> compiled_map list",
+     "doc": "`extractPanels comp` extracts all `GeoMap` `compiled_map` values from a compiled `VizFigure`.\n\n",
+     "page": "sig/GEO_MAP.md#val-extractpanels"
+    }
+   ]
+  },
+  "GEO_MAP_STAT": {
+   "doc": "Polymorphic statistical cartography combinators: classified choropleths\n(Fisher-Jenks, Quantile, Equal, StdDev, Head-Tail), graduated bubbles,\ngeodesic flow arcs, H3 hexagonal spatial binning, and VizFigure faceting.\n\n**See also** `GEO_MAP`, `VIZ_SCALE`, `VIZ_LEGEND`, `VIZ_FIGURE`, `H3`\n\n",
+   "page": "sig/GEO_MAP_STAT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "class_method",
+     "spec": "datatype class_method =\n    ClassEqual\n  | ClassQuantile\n  | ClassJenks\n  | ClassStdDev\n  | ClassHeadTail\n  | ClassManual of real vector\n  | ClassContinuous",
+     "doc": "Classification method for thematic choropleth and H3 hex-bin maps.\n\n",
+     "page": "sig/GEO_MAP_STAT.md#type-class_method"
+    },
+    {
+     "kind": "datatype",
+     "name": "bin_agg",
+     "spec": "datatype bin_agg =\n    AggCount\n  | AggSum\n  | AggMean\n  | AggMin\n  | AggMax",
+     "doc": "Aggregation reducer applied to row values inside each H3 hexagonal bin.\n\n",
+     "page": "sig/GEO_MAP_STAT.md#type-bin_agg"
+    },
+    {
+     "kind": "val",
+     "name": "classifyScale",
+     "spec": "val classifyScale : {\n  values : real vector,\n  method : class_method,\n  numClasses : int,\n  palette : Color.t vector,\n  colormap : (real * Color.t) list\n} -> {\n  colorScale : VizScale.color_scale,\n  domain : real * real,\n  breaks : real vector option\n}",
+     "doc": "`classifyScale cfg` computes a `VizScale.color_scale`, data domain, and break edges for `values`.\n\nUses `VizScale.Binned` for classified methods and `VizScale.Sequential` for `ClassContinuous`.\n\n**Example** `let val r = GeoMapStat.classifyScale {values = Vector.fromList [1.0, 2.0, 10.0, 11.0], method = GeoMapStat.ClassJenks, numClasses = 2, palette = ColorPalette.okabeIto, colormap = ColorPalette.viridis} in case #colorScale r of VizScale.Binned {breaks, colors} => Vector.length breaks = 3 andalso Vector.length colors = 2 | _ => false end`\n\n",
+     "page": "sig/GEO_MAP_STAT.md#val-classifyscale"
+    },
+    {
+     "kind": "val",
+     "name": "choroplethBy",
+     "spec": "val choroplethBy : {\n  layerId : string,\n  featureId : 'row -> string,\n  geometry : 'row -> GeoGeom.t,\n  value : 'row -> real option,\n  method : class_method,\n  numClasses : int,\n  colormap : (real * Color.t) list,\n  noDataColor : Color.t option,\n  noDataLabel : string option,\n  legendTitle : string option,\n  precision : int option,\n  stroke : Color.t option,\n  strokeWidthPt : real\n} -> 'row vector -> GeoMap.t -> GeoMap.t",
+     "doc": "`choroplethBy cfg rows m` classifies `#value` across `rows` and adds a choropleth layer with legend to `m`.\n\n**Example** `let val rows = Vector.fromList GeoWorld.worldCountries val m = GeoMapStat.choroplethBy {layerId = \"gdp\", featureId = #iso3, geometry = #geometry, value = fn c => SOME (#gdpPerCapitaK c), method = GeoMapStat.ClassJenks, numClasses = 4, colormap = ColorPalette.viridis, noDataColor = NONE, noDataLabel = NONE, legendTitle = SOME \"GDP/cap\", precision = SOME 1, stroke = SOME Color.white, strokeWidthPt = 0.4} rows GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP_STAT.md#val-choroplethby"
+    },
+    {
+     "kind": "val",
+     "name": "bubblesBy",
+     "spec": "val bubblesBy : {\n  layerId : string,\n  lonLat : 'row -> real * real,\n  value : 'row -> real,\n  sizeScale : VizScale.size_scale,\n  radiusRangePt : real * real,\n  fill : Color.t,\n  stroke : Color.t,\n  strokeWidthPt : real,\n  legendTitle : string option\n} -> 'row vector -> GeoMap.t -> GeoMap.t",
+     "doc": "`bubblesBy cfg rows m` adds a graduated-symbol bubble layer with automatic size legend to `m`.\n\n**Example** `let val rows = Vector.fromList GeoWorld.majorCities val m = GeoMapStat.bubblesBy {layerId = \"cities\", lonLat = fn c => (#lonDeg c, #latDeg c), value = #populationM, sizeScale = VizScale.AreaLinear, radiusRangePt = (2.0, 9.0), fill = Color.withAlpha 0.5 Color.black, stroke = Color.black, strokeWidthPt = 0.7, legendTitle = SOME \"Pop (M)\"} rows GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP_STAT.md#val-bubblesby"
+    },
+    {
+     "kind": "val",
+     "name": "arcsBy",
+     "spec": "val arcsBy : {\n  layerId : string,\n  arcId : 'row -> string,\n  fromLonLat : 'row -> real * real,\n  toLonLat : 'row -> real * real,\n  value : 'row -> real option,\n  colormap : (real * Color.t) list option,\n  defaultColor : Color.t,\n  widthPt : real,\n  arrow : DrawArrow.spec option,\n  arrowSizePt : real,\n  segments : int\n} -> 'row vector -> GeoMap.t -> GeoMap.t",
+     "doc": "`arcsBy cfg rows m` adds geodesic flow arcs derived from `rows` onto `m`.\n\n**Example** `let val rows = Vector.fromList [{id = \"a1\", src = (~74.0, 40.7), dst = (~0.1, 51.5), w = 10.0}] val m = GeoMapStat.arcsBy {layerId = \"flows\", arcId = #id, fromLonLat = #src, toLonLat = #dst, value = fn r => SOME (#w r), colormap = SOME ColorPalette.plasma, defaultColor = Color.black, widthPt = 1.2, arrow = NONE, arrowSizePt = 6.0, segments = 20} rows GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP_STAT.md#val-arcsby"
+    },
+    {
+     "kind": "val",
+     "name": "h3BinBy",
+     "spec": "val h3BinBy : {\n  layerId : string,\n  lonLat : 'row -> real * real,\n  weight : ('row -> real) option,\n  resolution : int,\n  agg : bin_agg,\n  method : class_method,\n  numClasses : int,\n  colormap : (real * Color.t) list,\n  stroke : Color.t option,\n  strokeWidthPt : real,\n  legendTitle : string option\n} -> 'row vector -> GeoMap.t -> GeoMap.t",
+     "doc": "`h3BinBy cfg rows m` aggregates `rows` into Uber H3 hexagons at `resolution` and colors them via `method`.\n\n**Raises** `GisError.GisError` with `InvalidGridCell` if `resolution` is outside `0..15`.\n\n**Example** `let val rows = Vector.fromList GeoWorld.majorCities val m = GeoMapStat.h3BinBy {layerId = \"h3pop\", lonLat = fn c => (#lonDeg c, #latDeg c), weight = SOME #populationM, resolution = 1, agg = GeoMapStat.AggSum, method = GeoMapStat.ClassQuantile, numClasses = 3, colormap = ColorPalette.viridis, stroke = SOME Color.white, strokeWidthPt = 0.5, legendTitle = SOME \"Pop Sum\"} rows GeoMap.empty in #widthPt (GeoMap.toDraw m) > 0.0 end`\n\n",
+     "page": "sig/GEO_MAP_STAT.md#val-h3binby"
+    },
+    {
+     "kind": "val",
+     "name": "facetMaps",
+     "spec": "val facetMaps : {\n  facetBy : 'row -> string,\n  cols : int,\n  gapPt : real,\n  title : string option,\n  theme : VizTheme.t option,\n  panelSize : (real * real) option,\n  sharedExtent : bool,\n  buildMap : string * 'row vector * GeoMap.t -> GeoMap.t\n} -> 'row vector -> GeoMap.t -> VizFigure.t",
+     "doc": "`facetMaps cfg rows baseMap` groups `rows` by `facetBy` and arranges per-facet maps in a `VizFigure.grid`.\n\n**Example** `let val rows = Vector.fromList (List.take (GeoWorld.worldCountries, 6)) val fig = GeoMapStat.facetMaps {facetBy = #continent, cols = 2, gapPt = 8.0, title = SOME \"By Continent\", theme = NONE, panelSize = SOME (180.0, 120.0), sharedExtent = false, buildMap = fn (_, rs, m) => GeoMap.addPolygons {id = \"c\", features = Vector.foldr (fn (c, acc) => {id = #iso3 c, geometry = #geometry c, style = NONE} :: acc) [] rs, defaultStyle = {fill = SOME Color.black, stroke = NONE, strokeWidthPt = 0.4, dash = []}} m} rows GeoMap.empty val comp = VizFigure.compile (FontBook.default ()) fig in Vector.length (#panels comp) >= 1 end`\n\n",
+     "page": "sig/GEO_MAP_STAT.md#val-facetmaps"
+    }
+   ]
+  },
+  "GEO_WORLD": {
+   "doc": "Compact public-domain Natural-Earth-110m-scale world continent and country\noutlines, major cities, and synthetic terrain/choropleth fixtures for\noffline cartographic rendering and `runedoc` galleries.\n\n**See also** `GEO_GEOM`, `GEO_SPHERE`, `GEO_LABEL`\n\n",
+   "page": "sig/GEO_WORLD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "continent",
+     "spec": "type continent = {\n  name : string,\n  geometry : GeoGeom.t\n}",
+     "doc": "Named continental landmass outline in WGS 84 degrees (`SRID = SOME 4326`).\n\n",
+     "page": "sig/GEO_WORLD.md#type-continent"
+    },
+    {
+     "kind": "type",
+     "name": "country",
+     "spec": "type country = {\n  iso3 : string,\n  name : string,\n  continent : string,\n  populationM : real,\n  gdpPerCapitaK : real,\n  geometry : GeoGeom.t\n}",
+     "doc": "Simplified country outline with ISO 3166-1 alpha-3 code and summary metrics.\n\n",
+     "page": "sig/GEO_WORLD.md#type-country"
+    },
+    {
+     "kind": "type",
+     "name": "city",
+     "spec": "type city = {\n  name : string,\n  countryIso : string,\n  lonDeg : real,\n  latDeg : real,\n  populationM : real\n}",
+     "doc": "Major world city with WGS 84 coordinates and metro population in millions.\n\n",
+     "page": "sig/GEO_WORLD.md#type-city"
+    },
+    {
+     "kind": "type",
+     "name": "dem_grid",
+     "spec": "type dem_grid = {\n  width : int,\n  height : int,\n  lonMinDeg : real,\n  latMinDeg : real,\n  dLonDeg : real,\n  dLatDeg : real,\n  elevationsMeters : real vector\n}",
+     "doc": "Regular synthetic digital elevation model grid in WGS 84 degrees.\n\n",
+     "page": "sig/GEO_WORLD.md#type-dem_grid"
+    },
+    {
+     "kind": "type",
+     "name": "choropleth_datum",
+     "spec": "type choropleth_datum = {\n  iso3 : string,\n  name : string,\n  continent : string,\n  value : real,\n  category : string\n}",
+     "doc": "Thematic choropleth datum keyed by ISO 3166-1 alpha-3 country code.\n\n",
+     "page": "sig/GEO_WORLD.md#type-choropleth_datum"
+    },
+    {
+     "kind": "val",
+     "name": "worldContinents",
+     "spec": "val worldContinents : continent list",
+     "doc": "Seven continental landmasses (`North America`, `South America`, `Europe`, `Africa`, `Asia`, `Oceania`, `Antarctica`).\n\n**Example** `List.length GeoWorld.worldContinents = 7`\n\n",
+     "page": "sig/GEO_WORLD.md#val-worldcontinents"
+    },
+    {
+     "kind": "val",
+     "name": "worldCountries",
+     "spec": "val worldCountries : country list",
+     "doc": "Compact catalog of major world countries in WGS 84 (`SRID = SOME 4326`).\n\n**Example** `List.length GeoWorld.worldCountries >= 30`\n\n",
+     "page": "sig/GEO_WORLD.md#val-worldcountries"
+    },
+    {
+     "kind": "val",
+     "name": "countryByIso",
+     "spec": "val countryByIso : string -> country option",
+     "doc": "`countryByIso iso` looks up a country by case-insensitive ISO 3166-1 alpha-3 code.\n\n**Example** `case GeoWorld.countryByIso \"jpn\" of SOME c => #iso3 c = \"JPN\" | NONE => false`\n\n",
+     "page": "sig/GEO_WORLD.md#val-countrybyiso"
+    },
+    {
+     "kind": "val",
+     "name": "worldOutline",
+     "spec": "val worldOutline : GeoGeom.t",
+     "doc": "Combined world landmass `MultiPolygon` in WGS 84 (`SRID = SOME 4326`).\n\n**Example** `GeoGeom.geomTypeName GeoWorld.worldOutline = \"MultiPolygon\"`\n\n",
+     "page": "sig/GEO_WORLD.md#val-worldoutline"
+    },
+    {
+     "kind": "val",
+     "name": "worldSphere",
+     "spec": "val worldSphere : GeoSphere.s2_polygon",
+     "doc": "Unit-sphere `S^2` world landmass polygon handling poles and the antimeridian without seams.\n\n**Example** `not (GeoSphere.polygonIsEmpty GeoWorld.worldSphere)`\n\n",
+     "page": "sig/GEO_WORLD.md#val-worldsphere"
+    },
+    {
+     "kind": "val",
+     "name": "worldSphereClipped",
+     "spec": "val worldSphereClipped : {\n  lon0Deg : real,\n  lat0Deg : real,\n  radiusDeg : real\n} -> GeoGeom.t",
+     "doc": "`worldSphereClipped cfg` clips `worldSphere` to a spherical cap of `radiusDeg` centered at `(lon0Deg, lat0Deg)`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if inputs are non-finite or `|lat0Deg| > 90.0`.\n\n**Example** `not (GeoGeom.isEmpty (GeoWorld.worldSphereClipped {lon0Deg = 0.0, lat0Deg = 20.0, radiusDeg = 89.5}))`\n\n",
+     "page": "sig/GEO_WORLD.md#val-worldsphereclipped"
+    },
+    {
+     "kind": "val",
+     "name": "majorCities",
+     "spec": "val majorCities : city list",
+     "doc": "Representative global cities spanning all inhabited continents.\n\n**Example** `List.length GeoWorld.majorCities >= 20`\n\n",
+     "page": "sig/GEO_WORLD.md#val-majorcities"
+    },
+    {
+     "kind": "val",
+     "name": "syntheticDem",
+     "spec": "val syntheticDem : dem_grid",
+     "doc": "Default 60 x 40 synthetic alpine-coastal DEM grid (`[-10, 20] x [35, 55]` deg).\n\n**Example** `#width GeoWorld.syntheticDem = 60 andalso #height GeoWorld.syntheticDem = 40`\n\n",
+     "page": "sig/GEO_WORLD.md#val-syntheticdem"
+    },
+    {
+     "kind": "val",
+     "name": "makeSyntheticDem",
+     "spec": "val makeSyntheticDem : {\n  cols : int,\n  rows : int,\n  bounds : GeoGeom.bbox\n} -> dem_grid",
+     "doc": "`makeSyntheticDem cfg` generates a deterministic `cols x rows` synthetic elevation grid over `bounds`.\n\n**Raises** `GisError.GisError` with `InvalidGeometry` if `cols < 2`, `rows < 2`, or `bounds` is invalid.\n\n**Example** `let val d = GeoWorld.makeSyntheticDem {cols = 12, rows = 8, bounds = {minX = 0.0, minY = 0.0, maxX = 6.0, maxY = 4.0}} in Vector.length (#elevationsMeters d) = 96 end`\n\n",
+     "page": "sig/GEO_WORLD.md#val-makesyntheticdem"
+    },
+    {
+     "kind": "val",
+     "name": "syntheticChoroplethData",
+     "spec": "val syntheticChoroplethData : choropleth_datum list",
+     "doc": "Deterministic synthetic choropleth dataset matching `worldCountries` ISO3 codes.\n\n**Example** `List.length GeoWorld.syntheticChoroplethData = List.length GeoWorld.worldCountries`\n\n",
+     "page": "sig/GEO_WORLD.md#val-syntheticchoroplethdata"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "GeoAnim": "GEO_ANIM",
+  "GeoLabel": "GEO_LABEL",
+  "GeoMap": "GEO_MAP",
+  "GeoMapStat": "GEO_MAP_STAT",
+  "GeoWorld": "GEO_WORLD"
+ }
+}

@@ -1,0 +1,2 @@
+libraries binary audio tensor nlp/speech end
+files speech_features_asr_whisper.sml end

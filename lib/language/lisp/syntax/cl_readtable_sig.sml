@@ -105,6 +105,10 @@ sig
      readtable when `NONE`) destructively into `toRt` and returns `toRt`. *)
   val copyReadtableInto : 'd readtable option * 'd readtable -> 'd readtable
 
+  (* `isStandard rt` returns `true` iff `rt` has unmodified standard readtable
+     traits, macros, and `:upcase` case sensitivity. *)
+  val isStandard : 'd readtable -> bool
+
   (* ---- Readtable case ---- *)
 
   (* `readtableCase rt` returns the current `readtable-case` mode of `rt`. *)

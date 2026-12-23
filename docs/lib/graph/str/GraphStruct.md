@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`GRAPH_STRUCT`](../sig/GRAPH_STRUCT.md) |
 | Status | required |
-| Members | 18 |
+| Members | 21 |
 | Tests | not listed |
 | Source | [lib/graph/graph\_struct.sml](../../../../lib/graph/graph_struct.sml) |
 
@@ -26,6 +26,7 @@ What each means is on [`GRAPH_STRUCT`](../sig/GRAPH_STRUCT.md); the types are th
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`chordal_result`](../sig/GRAPH_STRUCT.md#type-chordal_result) | `{isChordal : bool, nonChordalWitness : (int * int * int) option, peo : int list option}` |
+| type | [`cycle`](../sig/GRAPH_STRUCT.md#type-cycle) | `{edges : int list, nodes : int list}` |
 | type | [`edge_coloring`](../sig/GRAPH_STRUCT.md#type-edge_coloring) | `{edgeColors : int vector, numColors : int}` |
 | type | [`edge_id`](../sig/GRAPH_STRUCT.md#type-edge_id) | `int` |
 | type | [`node_id`](../sig/GRAPH_STRUCT.md#type-node_id) | `int` |
@@ -39,6 +40,8 @@ What each means is on [`GRAPH_STRUCT`](../sig/GRAPH_STRUCT.md); the types are th
 | val | [`lexBfs`](../sig/GRAPH_STRUCT.md#val-lexbfs) | `GraphCsr.view -> int list` |
 | val | [`maximalCliques`](../sig/GRAPH_STRUCT.md#val-maximalcliques) | `GraphCsr.view -> int list list` |
 | val | [`mcsOrder`](../sig/GRAPH_STRUCT.md#val-mcsorder) | `GraphCsr.view -> int list` |
+| val | [`minimumCycleBasis`](../sig/GRAPH_STRUCT.md#val-minimumcyclebasis) | `GraphCsr.view -> {cycles : cycle list, rank : int}` |
+| val | [`relevantCycles`](../sig/GRAPH_STRUCT.md#val-relevantcycles) | `GraphCsr.view -> {cycles : cycle list, mcbRank : int}` |
 | val | [`seriesParallel`](../sig/GRAPH_STRUCT.md#val-seriesparallel) | `GraphCsr.view -> sp_result` |
 | val | [`twoTerminalSeriesParallel`](../sig/GRAPH_STRUCT.md#val-twoterminalseriesparallel) | `GraphCsr.view * int * int -> sp_tree option` |
 | val | [`vizingEdgeColor`](../sig/GRAPH_STRUCT.md#val-vizingedgecolor) | `GraphCsr.view -> edge_coloring` |

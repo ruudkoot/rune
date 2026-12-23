@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 62 of 62 entries documented |
+| Documentation | 67 of 67 entries documented |
 | Tests | not listed |
 | Source | [lib/language/scheme/runtime/scm\_support\_sig.sml](../../../../../lib/language/scheme/runtime/scm_support_sig.sml) |
 
@@ -38,6 +38,7 @@ by `ScmEvalBridge` (`M10`) when `bin/rscheme.eval.layer` is linked.
 
 [Mutable eval/load dispatch hooks (\`M10\`)](#mutable-evalload-dispatch-hooks-m10) &middot;
 [Lifecycle &amp; error-flag bailout (\`D19\`)](#lifecycle--error-flag-bailout-d19) &middot;
+[Multiple-value side-buffer](#multiple-value-side-buffer) &middot;
 [Value &amp; literal construction helpers](#value--literal-construction-helpers) &middot;
 [Numeric slow-path &amp; conversion ABI](#numeric-slow-path--conversion-abi) &middot;
 [CPS control, continuations, exceptions, parameters &amp; promises](#cps-control-continuations-exceptions-parameters--promises) &middot;
@@ -64,6 +65,11 @@ sig
   val <a href="#val-rt_set_err">rt_set_err</a> : ScmVal.scm_val -&gt; unit
   val <a href="#val-rt_clear_err">rt_clear_err</a> : unit -&gt; unit
   val <a href="#val-rt_raise_err">rt_raise_err</a> : string -&gt; unit
+  val <a href="#val-rt_mv_count_ref">rt_mv_count_ref</a> : unit -&gt; int ref
+  val <a href="#val-rt_mv_buf">rt_mv_buf</a> : unit -&gt; ScmVal.scm_val array
+  val <a href="#val-rt_values_vec">rt_values_vec</a> : ScmVal.scm_val vector -&gt; ScmVal.scm_val
+  val <a href="#val-rt_mv_save">rt_mv_save</a> : ScmVal.scm_val -&gt; ScmVal.scm_val
+  val <a href="#val-rt_mv_restore">rt_mv_restore</a> : ScmVal.scm_val -&gt; ScmVal.scm_val
   val <a href="#val-rt_intern_sym">rt_intern_sym</a> : string -&gt; ScmVal.scm_val
   val <a href="#val-rt_sym_name">rt_sym_name</a> : ScmVal.scm_val -&gt; string
   val <a href="#val-rt_sym_id">rt_sym_id</a> : ScmVal.scm_val -&gt; int
@@ -238,6 +244,48 @@ val rt_raise_err : string -> unit
 ```
 
 `rt_raise_err msg` sets a generic runtime error condition from `msg`.
+
+## Multiple-value side-buffer
+
+### <a name="val-rt_mv_count_ref"></a>`rt_mv_count_ref`
+
+```sml
+val rt_mv_count_ref : unit -> int ref
+```
+
+`rt_mv_count_ref ()` returns the mutable `mvCount` reference cell.
+
+### <a name="val-rt_mv_buf"></a>`rt_mv_buf`
+
+```sml
+val rt_mv_buf : unit -> ScmVal.scm_val array
+```
+
+`rt_mv_buf ()` returns the global `mvBuf` array.
+
+### <a name="val-rt_values_vec"></a>`rt_values_vec`
+
+```sml
+val rt_values_vec : ScmVal.scm_val vector -> ScmVal.scm_val
+```
+
+`rt_values_vec vec` stores `vec` into `(mvCount, mvBuf)` and returns primary.
+
+### <a name="val-rt_mv_save"></a>`rt_mv_save`
+
+```sml
+val rt_mv_save : ScmVal.scm_val -> ScmVal.scm_val
+```
+
+`rt_mv_save primary` snapshots active return values into an opaque carrier.
+
+### <a name="val-rt_mv_restore"></a>`rt_mv_restore`
+
+```sml
+val rt_mv_restore : ScmVal.scm_val -> ScmVal.scm_val
+```
+
+`rt_mv_restore carrier` restores return values from `carrier` and returns primary.
 
 ## Value &amp; literal construction helpers
 

@@ -1,0 +1,7 @@
+(* Bidirectional columnar DataFrame bridges between lib/bio and lib/relation
+   (docs/plans/lib/bio.md). Rune-only (AGENTS.md). *)
+requires collections relation bio end
+exports (signature BIO_REL, structure BioRel)
+annotate "demand" in
+  bio_rel_sig.sml bio_rel.sml
+end

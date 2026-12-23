@@ -1012,4 +1012,306 @@ struct
       | (SideOn, SideBack) => {front = NONE, back = SOME (p0, p1)}
       | _ => {front = SOME (p0, p1), back = NONE}
     end
+
+  (* ---- Angles, rotations, and Kabsch alignment ---- *)
+
+  fun isFinitePt3 ({x, y, z} : point3) : bool =
+    Real.isFinite x andalso Real.isFinite y andalso Real.isFinite z
+
+  fun angle3 (u : vec3, v : vec3) : real =
+    let
+      val un = normalize3 u
+      val vn = normalize3 v
+    in
+      if Real.== (normSq3 un, 0.0) orelse Real.== (normSq3 vn, 0.0) then 0.0
+      else
+        let
+          val c = norm3 (cross3 (un, vn))
+          val d = dot3 (un, vn)
+        in
+          Math.atan2 (c, d)
+        end
+    end
+
+  fun dihedral3 (p0 : point3, p1 : point3, p2 : point3, p3 : point3) : real =
+    let
+      val b1 = normalize3 (diff3 (p1, p0))
+      val b2 = normalize3 (diff3 (p2, p1))
+      val b3 = normalize3 (diff3 (p3, p2))
+    in
+      if Real.== (normSq3 b1, 0.0)
+         orelse Real.== (normSq3 b2, 0.0)
+         orelse Real.== (normSq3 b3, 0.0)
+      then 0.0
+      else
+        let
+          val n1 = normalize3 (cross3 (b1, b2))
+          val n2 = normalize3 (cross3 (b2, b3))
+        in
+          if Real.== (normSq3 n1, 0.0) orelse Real.== (normSq3 n2, 0.0) then 0.0
+          else
+            let
+              val y = dot3 (cross3 (n1, n2), b2)
+              val x = dot3 (n1, n2)
+              val yPos = if Real.== (y, 0.0) then 0.0 else y
+              val ang = Math.atan2 (yPos, x)
+            in
+              if ang <= ~Math.pi then Math.pi else ang
+            end
+        end
+    end
+
+  val rodriguesRotate3 : {pivot : point3, axis : vec3, angleRad : real} -> point3 -> point3 =
+    fn {pivot, axis, angleRad} =>
+      let
+        val k = normalize3 axis
+      in
+        if Real.== (normSq3 k, 0.0) orelse Real.== (angleRad, 0.0) then
+          (fn q => q)
+        else
+          let
+            val c = Math.cos angleRad
+            val s = Math.sin angleRad
+            val halfS = Math.sin (0.5 * angleRad)
+            val oneMinusC = 2.0 * halfS * halfS
+          in
+            fn q =>
+              let
+                val v = diff3 (q, pivot)
+                val kv = cross3 (k, v)
+                val kdotv = dot3 (k, v)
+                val rotV = {
+                  dx = #dx v * c + #dx kv * s + #dx k * kdotv * oneMinusC,
+                  dy = #dy v * c + #dy kv * s + #dy k * kdotv * oneMinusC,
+                  dz = #dz v * c + #dz kv * s + #dz k * kdotv * oneMinusC
+                }
+              in
+                add3 (pivot, rotV)
+              end
+          end
+      end
+
+  fun centroid3 (pts : point3 vector) : point3 =
+    let
+      val n = Vector.length pts
+    in
+      if n = 0 then origin3
+      else
+        let
+          fun loop (i, sx, sy, sz) =
+            if i >= n then
+              let val fn_ = Real.fromInt n
+              in {x = sx / fn_, y = sy / fn_, z = sz / fn_} end
+            else
+              let val {x, y, z} = Vector.sub (pts, i)
+              in loop (i + 1, sx + x, sy + y, sz + z) end
+        in
+          loop (0, 0.0, 0.0, 0.0)
+        end
+    end
+
+  fun kabschAlign (mobile : point3 vector, target : point3 vector)
+      : {rotation : mat4, quat : quat, translation : vec3, rmsd : real} =
+    let
+      val n = Vector.length mobile
+      fun allFinite (v : point3 vector, i) =
+        if i >= n then true
+        else if isFinitePt3 (Vector.sub (v, i)) then allFinite (v, i + 1)
+        else false
+    in
+      if Vector.length target <> n then raise Domain
+      else if not (allFinite (mobile, 0) andalso allFinite (target, 0)) then raise Domain
+      else if n = 0 then
+        {rotation = identity4, quat = quatIdentity, translation = zeroVec3, rmsd = 0.0}
+      else
+        let
+          val cm = centroid3 mobile
+          val ct = centroid3 target
+          fun accumS (i, sxx, sxy, sxz, syx, syy, syz, szx, szy, szz) =
+            if i >= n then (sxx, sxy, sxz, syx, syy, syz, szx, szy, szz)
+            else
+              let
+                val mp = Vector.sub (mobile, i)
+                val tp = Vector.sub (target, i)
+                val mx = #x mp - #x cm
+                val my = #y mp - #y cm
+                val mz = #z mp - #z cm
+                val tx = #x tp - #x ct
+                val ty = #y tp - #y ct
+                val tz = #z tp - #z ct
+              in
+                accumS (i + 1,
+                  sxx + mx * tx, sxy + mx * ty, sxz + mx * tz,
+                  syx + my * tx, syy + my * ty, syz + my * tz,
+                  szx + mz * tx, szy + mz * ty, szz + mz * tz)
+              end
+          val (sxx, sxy, sxz, syx, syy, syz, szx, szy, szz) =
+            accumS (0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+          val n00 = sxx + syy + szz
+          val n01 = syz - szy
+          val n02 = szx - sxz
+          val n03 = sxy - syx
+          val n11 = sxx - syy - szz
+          val n12 = sxy + syx
+          val n13 = szx + sxz
+          val n22 = ~sxx + syy - szz
+          val n23 = syz + szy
+          val n33 = ~sxx - syy + szz
+          val maxAbs =
+            Real.max (
+              Real.max (Real.abs n00, Real.abs n11),
+              Real.max (
+                Real.max (Real.abs n22, Real.abs n33),
+                Real.max (
+                  Real.max (Real.abs n01, Real.abs n02),
+                  Real.max (
+                    Real.max (Real.abs n03, Real.abs n12),
+                    Real.max (Real.abs n13, Real.abs n23)))))
+          val qOpt =
+            if not (Real.isFinite maxAbs) then raise Domain
+            else if maxAbs <= 0.0 then quatIdentity
+            else
+              let
+                val invScale = 1.0 / maxAbs
+                val a = Array.array (16, 0.0)
+                val v = Array.array (16, 0.0)
+                fun getA (r, c) = Array.sub (a, r * 4 + c)
+                fun setA (r, c, x) = Array.update (a, r * 4 + c, x)
+                fun getV (r, c) = Array.sub (v, r * 4 + c)
+                fun setV (r, c, x) = Array.update (v, r * 4 + c, x)
+                val () = (
+                  setA (0, 0, n00 * invScale); setA (0, 1, n01 * invScale);
+                  setA (0, 2, n02 * invScale); setA (0, 3, n03 * invScale);
+                  setA (1, 0, n01 * invScale); setA (1, 1, n11 * invScale);
+                  setA (1, 2, n12 * invScale); setA (1, 3, n13 * invScale);
+                  setA (2, 0, n02 * invScale); setA (2, 1, n12 * invScale);
+                  setA (2, 2, n22 * invScale); setA (2, 3, n23 * invScale);
+                  setA (3, 0, n03 * invScale); setA (3, 1, n13 * invScale);
+                  setA (3, 2, n23 * invScale); setA (3, 3, n33 * invScale);
+                  setV (0, 0, 1.0); setV (1, 1, 1.0);
+                  setV (2, 2, 1.0); setV (3, 3, 1.0)
+                )
+                fun maxOffDiag () =
+                  let
+                    val m01 = Real.abs (getA (0, 1))
+                    val m02 = Real.abs (getA (0, 2))
+                    val m03 = Real.abs (getA (0, 3))
+                    val m12 = Real.abs (getA (1, 2))
+                    val m13 = Real.abs (getA (1, 3))
+                    val m23 = Real.abs (getA (2, 3))
+                  in
+                    Real.max (
+                      Real.max (m01, m02),
+                      Real.max (Real.max (m03, m12), Real.max (m13, m23)))
+                  end
+                fun rotatePair (p, q) =
+                  let
+                    val apq = getA (p, q)
+                  in
+                    if Real.abs apq <= 1.0e~15 then ()
+                    else
+                      let
+                        val app = getA (p, p)
+                        val aqq = getA (q, q)
+                        val tau = (aqq - app) / (2.0 * apq)
+                        val t =
+                          if tau >= 0.0 then 1.0 / (tau + Math.sqrt (1.0 + tau * tau))
+                          else ~1.0 / (~tau + Math.sqrt (1.0 + tau * tau))
+                        val c = 1.0 / Math.sqrt (1.0 + t * t)
+                        val s = t * c
+                        val rho = s / (1.0 + c)
+                        fun updA k =
+                          if k >= 4 then ()
+                          else (
+                            if k <> p andalso k <> q then
+                              let
+                                val g = getA (k, p)
+                                val h = getA (k, q)
+                                val g' = g - s * (h + rho * g)
+                                val h' = h + s * (g - rho * h)
+                              in
+                                setA (k, p, g'); setA (p, k, g');
+                                setA (k, q, h'); setA (q, k, h')
+                              end
+                            else ();
+                            updA (k + 1)
+                          )
+                        fun updV k =
+                          if k >= 4 then ()
+                          else
+                            let
+                              val g = getV (k, p)
+                              val h = getV (k, q)
+                            in
+                              setV (k, p, g - s * (h + rho * g));
+                              setV (k, q, h + s * (g - rho * h));
+                              updV (k + 1)
+                            end
+                      in
+                        setA (p, p, app - t * apq);
+                        setA (q, q, aqq + t * apq);
+                        setA (p, q, 0.0);
+                        setA (q, p, 0.0);
+                        updA 0;
+                        updV 0
+                      end
+                  end
+                fun sweep iter =
+                  if iter >= 50 orelse maxOffDiag () <= 1.0e~15 then ()
+                  else (
+                    rotatePair (0, 1);
+                    rotatePair (0, 2);
+                    rotatePair (0, 3);
+                    rotatePair (1, 2);
+                    rotatePair (1, 3);
+                    rotatePair (2, 3);
+                    sweep (iter + 1)
+                  )
+                val () = sweep 0
+                fun bestEigenCol (col, bestC, bestVal) =
+                  if col >= 4 then bestC
+                  else
+                    let val ev = getA (col, col)
+                    in
+                      if ev > bestVal then bestEigenCol (col + 1, col, ev)
+                      else bestEigenCol (col + 1, bestC, bestVal)
+                    end
+                val bc = bestEigenCol (1, 0, getA (0, 0))
+                val qw = getV (0, bc)
+                val qx = getV (1, bc)
+                val qy = getV (2, bc)
+                val qz = getV (3, bc)
+                val qn = quatNormalize {w = qw, x = qx, y = qy, z = qz}
+              in
+                if #w qn < 0.0 then
+                  {w = ~(#w qn), x = ~(#x qn), y = ~(#y qn), z = ~(#z qn)}
+                else
+                  qn
+              end
+          val rot = quatToMat4 qOpt
+          val cmVec = {dx = #x cm, dy = #y cm, dz = #z cm}
+          val rcm = transformVec4 (rot, cmVec)
+          val trans = {
+            dx = #x ct - #dx rcm,
+            dy = #y ct - #dy rcm,
+            dz = #z ct - #dz rcm
+          }
+          val xform = mul4 (translate4 (#dx trans, #dy trans, #dz trans), rot)
+          fun sumSqErr (i, acc) =
+            if i >= n then acc
+            else
+              let
+                val aligned = transformPoint4 (xform, Vector.sub (mobile, i))
+                val tgt = Vector.sub (target, i)
+                val dx = #x aligned - #x tgt
+                val dy = #y aligned - #y tgt
+                val dz = #z aligned - #z tgt
+              in
+                sumSqErr (i + 1, acc + dx * dx + dy * dy + dz * dz)
+              end
+          val rmsd = Math.sqrt (sumSqErr (0, 0.0) / Real.fromInt n)
+        in
+          {rotation = rot, quat = qOpt, translation = trans, rmsd = rmsd}
+        end
+    end
 end

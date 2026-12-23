@@ -1,0 +1,41 @@
+(* Algebraic number fields K = Q[x]/(T(x)): Round 2/4 maximal orders,
+   discriminants, polynomial reduction (polred, polredbest, polredabs), element arithmetic,
+   prime-ideal reduction (modpr), polynomial factoring/roots over K,
+   local Hilbert symbols, subfields, composita, Galois conjugates,
+   fractional/integral ideal arithmetic, idealstar/ideallog, enumeration,
+   Buchmann class/unit groups, unconditional bnfcertify, quadratic field specializations,
+   narrow class group, norm equations, quadratic fields, Thue equations,
+   and relative extensions/pseudo-matrices (docs/plans/math/pari.md, M15-M18). *)
+requires rational random math/algebra math/nt math/poly math/linalg math/realinf end
+exports (signature NF, structure Nf,
+         signature IDEAL, structure Ideal,
+         signature BNF, structure Bnf,
+         signature QUAD_FIELD, structure QuadField,
+         signature THUE, structure Thue,
+         signature RNF, structure Rnf,
+         signature BNR, structure Bnr,
+         signature GALOIS, structure Galois,
+         signature GCHAR, structure GChar,
+         signature NF_TABLES, structure NfTables)
+annotate "demand" in
+  nf_sig.sml
+  nf.sml
+  ideal_sig.sml
+  ideal.sml
+  bnf_sig.sml
+  bnf.sml
+  quad_field_sig.sml
+  quad_field.sml
+  thue_sig.sml
+  thue.sml
+  rnf_sig.sml
+  rnf.sml
+  bnr_sig.sml
+  bnr.sml
+  galois_sig.sml
+  galois.sml
+  gchar_sig.sml
+  gchar.sml
+  nf_tables_sig.sml
+  nf_tables.sml
+end

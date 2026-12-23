@@ -10,7 +10,7 @@ the multi-standard Scheme compiler and interpreter planned in
 
 The syntax layer (`syntax/syntax.build`, M4) implements UTF-8 lexing,
 reading, and cycle-aware printing across IEEE 1178-1990, R4RS, R5RS, R6RS,
-and R7RS-small over `lib/unicode`, `lib/rational`, and `lib/math`: `ScmSource`,
+and R7RS-small over `lib/unicode`, `lib/rational`, and `lib/math/float`: `ScmSource`,
 `ScmDialect`, `ScmDatum`, `ScmLexer`, `ScmReader` (with `#n=`/`#n#` datum
 labels and Clinger decimal float conversion), and `ScmPrint` (`write`,
 `write-shared`, `write-simple`, `display`).

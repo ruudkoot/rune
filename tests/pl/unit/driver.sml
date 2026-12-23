@@ -156,6 +156,31 @@ struct
       runCmd (cmd, dir)
     end
 
+  fun runCompiledRbcCount (dir : string, rbcPath : string) : {ok : bool, stdout : string, instrs : IntInf.int option} =
+    let
+      val vm = findRunevm ()
+      val cmd = String.concatWith " " [shellQuote vm, "--heap-limit", "536870912", "--count", shellQuote rbcPath]
+      val {ok, stdout, stderr} = runCmd (cmd, dir)
+      fun parseCount s =
+        let
+          val lines = String.fields (fn c => c = #"\n") s
+          fun scan [] = NONE
+            | scan (ln :: rest) =
+                if String.isPrefix "runevm: count: " ln then
+                  let
+                    val tail = String.extract (ln, String.size "runevm: count: ", NONE)
+                    val tok = List.hd (String.tokens (fn c => c = #" ") tail) handle Empty => ""
+                  in
+                    IntInf.fromString tok
+                  end
+                else scan rest
+        in
+          scan lines
+        end
+    in
+      {ok = ok, stdout = stdout, instrs = parseCount stderr}
+    end
+
   fun runCompiledRbcStack (dir : string, rbcPath : string) : {ok : bool, stdout : string, stderr : string} =
     let
       val vm = findRunevmStack ()
@@ -764,6 +789,265 @@ struct
       before rmTree dir
     end
 
+  (* ---- 10. Precompiled stdlib (.pli/.rbu/RLB1), --stdlib/--no-stdlib, & cross-unit semantics ---- *)
+
+  fun testPerUnitAndStdlib () =
+    case OS.Process.getEnv "RPROLOG_TEST_COMPILE" of
+      NONE => ()
+    | SOME "" => ()
+    | SOME supDir =>
+        let
+          val dir = mkTempDir "rpl_stdlib"
+        in
+          (let
+             val stdlibD = OS.Path.joinDirFile {dir = dir, file = "stdlib"}
+             val storeD = OS.Path.joinDirFile {dir = dir, file = "store"}
+             val layerD = OS.Path.joinDirFile {dir = dir, file = "layer"}
+             val em = runRprolog (dir, ["--support", supDir, "--emit-stdlib", stdlibD])
+             val () = check ("--emit-stdlib exits 0", #ok em)
+             val regD = OS.Path.joinDirFile {dir = stdlibD, file = "registers"}
+             val isoBase = OS.Path.joinDirFile {dir = regD, file = "base_iso.rbl"}
+             val swiBase = OS.Path.joinDirFile {dir = regD, file = "base_swi.rbl"}
+             val () = check ("--emit-stdlib creates manifest.tsv",
+                             fileExists (OS.Path.joinDirFile {dir = stdlibD, file = "manifest.tsv"}))
+             val () = check ("--emit-stdlib writes iso_boot.pli and .rbu",
+                             fileExists (OS.Path.joinDirFile {dir = regD, file = "iso_boot.pli"})
+                             andalso fileExists (OS.Path.joinDirFile {dir = regD, file = "iso_boot.rbu"})
+                             andalso fileExists (OS.Path.joinDirFile {dir = regD, file = "ext_swi.rbu"}))
+             val () = check ("--emit-stdlib writes base_iso.rbl and base_swi.rbl RLB1 headers",
+                             fileExists isoBase andalso fileExists swiBase
+                             andalso contains (String.substring (readBytes isoBase, 0, 16), "RLB1")
+                             andalso contains (String.substring (readBytes swiBase, 0, 16), "RLB1"))
+
+             (* Test -O1 byte-identity: --whole == warm == snapshot == --stdlib (base_iso.rbl) == --no-stdlib *)
+             val isoF = OS.Path.joinDirFile {dir = dir, file = "iso_app.pl"}
+             val () = writeFile (isoF,
+               ":- dynamic(note/1).\n\
+               \app([], Y, Y).\n\
+               \app([H|T], Y, [H|R]) :- app(T, Y, R).\n")
+
+             val o1Whole = OS.Path.joinDirFile {dir = dir, file = "o1_whole.rbc"}
+             val o1Warm = OS.Path.joinDirFile {dir = dir, file = "o1_warm.rbc"}
+             val o1Snap = OS.Path.joinDirFile {dir = dir, file = "o1_snap.rbc"}
+             val o1Std = OS.Path.joinDirFile {dir = dir, file = "o1_std.rbc"}
+             val o1NoStd = OS.Path.joinDirFile {dir = dir, file = "o1_nostd.rbc"}
+
+             val cWh = runRprolog (dir, ["--whole", "--no-stdlib", "--support", supDir, isoF,
+                                         "-g", "app([1, 2], [3], R)", "-o", o1Whole])
+             val cW1 = runRprolog (dir, ["--store", layerD, "--no-stdlib", "--support", supDir, isoF,
+                                         "-g", "app([1, 2], [3], R)", "-o", o1Warm])
+             val cSn = runRprolog (dir, ["--layer", layerD, "--no-store", "--no-stdlib", "--support", supDir,
+                                         isoF, "-g", "app([1, 2], [3], R)", "-o", o1Snap])
+             val cSt = runRprolog (dir, ["--stdlib", stdlibD, "--no-store", "--support", supDir,
+                                         isoF, "-g", "app([1, 2], [3], R)", "-o", o1Std])
+             val cNs = runRprolog (dir, ["--no-stdlib", "--no-store", "--support", supDir,
+                                         isoF, "-g", "app([1, 2], [3], R)", "-o", o1NoStd])
+             val () = check ("ISO -O1 variants all compile cleanly",
+                             #ok cWh andalso #ok cW1 andalso #ok cSn andalso #ok cSt andalso #ok cNs)
+             val bWh = readBytes o1Whole
+             val () = check ("-O1 --whole == warm == snapshot == --stdlib == --no-stdlib byte-for-byte",
+                             readBytes o1Warm = bWh
+                             andalso readBytes o1Snap = bWh
+                             andalso readBytes o1Std = bWh
+                             andalso readBytes o1NoStd = bWh)
+
+             (* Test -O0 byte-identity: --whole == warm == snapshot *)
+             val o0Whole = OS.Path.joinDirFile {dir = dir, file = "o0_whole.rbc"}
+             val o0Warm = OS.Path.joinDirFile {dir = dir, file = "o0_warm.rbc"}
+             val o0Snap = OS.Path.joinDirFile {dir = dir, file = "o0_snap.rbc"}
+             val c0Wh = runRprolog (dir, ["-O0", "--whole", "--support", supDir, isoF,
+                                          "-g", "app([1], [2], R)", "-o", o0Whole])
+             val c0Wm = runRprolog (dir, ["-O0", "--store", storeD, "--support", supDir, isoF,
+                                          "-g", "app([1], [2], R)", "-o", o0Warm])
+             val c0Sn = runRprolog (dir, ["-O0", "--layer", storeD, "--no-store", "--support", supDir, isoF,
+                                          "-g", "app([1], [2], R)", "-o", o0Snap])
+             val () = check ("-O0 --whole == warm == snapshot byte-for-byte",
+                             #ok c0Wh andalso #ok c0Wm andalso #ok c0Sn
+                             andalso readBytes o0Warm = readBytes o0Whole
+                             andalso readBytes o0Snap = readBytes o0Whole)
+
+             (* Test SWI base_swi.rbl == --whole byte-identity + partial --ext=attvar *)
+             val swiStd = OS.Path.joinDirFile {dir = dir, file = "swi_std.rbc"}
+             val swiWhole = OS.Path.joinDirFile {dir = dir, file = "swi_whole.rbc"}
+             val cSwS = runRprolog (dir, ["--extensions=swi", "--stdlib", stdlibD, "--no-store",
+                                          "--support", supDir, isoF, "-g", "app([1], [2], R)", "-o", swiStd])
+             val cSwW = runRprolog (dir, ["--extensions=swi", "--whole", "--no-stdlib",
+                                          "--support", supDir, isoF, "-g", "app([1], [2], R)", "-o", swiWhole])
+             val () = check ("SWI --stdlib (base_swi.rbl) == --whole byte-for-byte",
+                             #ok cSwS andalso #ok cSwW andalso readBytes swiStd = readBytes swiWhole)
+
+             val attF = OS.Path.joinDirFile {dir = dir, file = "att_app.pl"}
+             val () = writeFile (attF,
+               "go(R) :- freeze(X, Y is X + 1), X = 41, R = Y.\n")
+             val attOut = OS.Path.joinDirFile {dir = dir, file = "att_part.rbc"}
+             val cAtt = runRprolog (dir, ["--ext=attvar", "--stdlib", stdlibD, "--no-store",
+                                          "--support", supDir, attF, "-g", "go(R)", "-o", attOut])
+             val () = check ("partial --ext=attvar with --stdlib builds cleanly", #ok cAtt)
+             val rAtt = runCompiledRbc (dir, attOut)
+             val () = check ("partial --ext=attvar freeze/2 runs cleanly",
+                             #ok rAtt andalso #stdout rAtt = "R = 42.\n")
+
+             (* Cross-unit catch/throw, reset/shift, cut barriers, dynamic LUV, unknown, and meta_call *)
+             val libF = OS.Path.joinDirFile {dir = dir, file = "mod_lib.pl"}
+             val () = writeFile (libF,
+               ":- module(mod_lib, [emit_choice/1, throw_from_lib/1, shift_from_lib/1, dyn_add/1, dyn_get/1]).\n\
+               \:- dynamic(dyn_item/1).\n\
+               \emit_choice(a).\n\
+               \emit_choice(b).\n\
+               \throw_from_lib(B) :- throw(B).\n\
+               \shift_from_lib(V) :- shift(V).\n\
+               \dyn_add(X) :- asserta(dyn_item(X)).\n\
+               \dyn_get(X) :- dyn_item(X).\n\
+               \priv_secret(hidden).\n")
+             val userF = OS.Path.joinDirFile {dir = dir, file = "user_app.pl"}
+             val () = writeFile (userF,
+               ":- use_module(mod_lib).\n\
+               \test_all(R) :-\n\
+               \  catch(throw_from_lib(caught_ok), B, R1 = B),\n\
+               \  reset(shift_from_lib(sh_ok), Term, Cont),\n\
+               \  (Cont == 0 -> R2 = done ; R2 = Term),\n\
+               \  (G = (!, fail), (call(G) ; R3 = barrier_ok)),\n\
+               \  dyn_add(d1), call(mod_lib:dyn_get(R4)),\n\
+               \  R = [R1, R2, R3, R4].\n")
+             val xOut = OS.Path.joinDirFile {dir = dir, file = "xunit.rbc"}
+             val cX = runRprolog (dir, ["--extensions=swi", "--stdlib", stdlibD, "--no-store",
+                                        "--support", supDir, libF, userF, "-g", "test_all(R)", "-o", xOut])
+             val () = check ("cross-unit program compiles cleanly with --stdlib", #ok cX)
+             val rXComp = runCompiledRbc (dir, xOut)
+             val rXInt = runRprolog (dir, ["--extensions=swi", "--no-store", libF, userF, "-g", "test_all(R)"])
+             val () = check ("cross-unit .rbc == WamInterp",
+                             #ok rXComp andalso #ok rXInt
+                             andalso #stdout rXComp = #stdout rXInt
+                             andalso #stdout rXComp = "R = [caught_ok, sh_ok, barrier_ok, d1].\n")
+           in
+             ()
+           end)
+          before rmTree dir
+        end
+
+  (* ---- 11. Whole-program --whole -O2 mode ---- *)
+
+  fun testWholeO2 () =
+    let
+      val dir = mkTempDir "rpl_whole_o2"
+    in
+      (let
+         (* Standalone --whole -O2 pure kernel equivalence & size reduction *)
+         val kernF = OS.Path.joinDirFile {dir = dir, file = "kern.pl"}
+         val () = writeFile (kernF,
+           "sum_down(0, Acc, Acc) :- !.\n\
+           \sum_down(N, Acc, R) :- N > 0, N1 is N - 1, Acc1 is Acc + N, sum_down(N1, Acc1, R).\n\
+           \dead_unused_helper(X, Y) :- Y is X + 1.\n")
+         val stO1 = OS.Path.joinDirFile {dir = dir, file = "st_o1.rbc"}
+         val stO2 = OS.Path.joinDirFile {dir = dir, file = "st_o2.rbc"}
+         val cSt1 = runRprolog (dir, ["--standalone", "--whole", "-O1", kernF, "-g", "sum_down(50, 0, R)", "-o", stO1])
+         val cSt2 = runRprolog (dir, ["--standalone", "--whole", "-O2", kernF, "-g", "sum_down(50, 0, R)", "-o", stO2])
+         val () = check ("--standalone --whole -O1 & -O2 compile cleanly", #ok cSt1 andalso #ok cSt2)
+         val rSt1 = runCompiledRbc (dir, stO1)
+         val rSt2 = runCompiledRbc (dir, stO2)
+         val () = check ("--standalone --whole -O2 matches -O1",
+                         #ok rSt1 andalso #ok rSt2
+                         andalso #stdout rSt1 = "R = 1275.\n"
+                         andalso #stdout rSt2 = #stdout rSt1)
+
+         val supOpt =
+           case OS.Process.getEnv "RPROLOG_TEST_COMPILE" of
+             SOME "" => NONE
+           | SOME d => SOME d
+           | NONE =>
+               if dirExists "bin/rprolog.support.layer" then SOME "bin/rprolog.support.layer"
+               else NONE
+       in
+         case supOpt of
+           NONE => ()
+         | SOME supDir =>
+             let
+               (* Multi-module ISO + SWI `--whole -O2` vs incremental `-O1` *)
+               val isoF = OS.Path.joinDirFile {dir = dir, file = "iso_o2.pl"}
+               val () = writeFile (isoF,
+                 "rev_acc([], Acc, Acc).\n\
+                 \rev_acc([H|T], Acc, R) :- rev_acc(T, [H|Acc], R).\n\
+                 \sum_list([], 0).\n\
+                 \sum_list([H|T], S) :- sum_list(T, S1), S is H + S1.\n\
+                 \dead_iso_proc(X, X).\n\
+                 \go(R) :- rev_acc([1, 2, 3, 4], [], Rev), sum_list(Rev, S), R = pair(Rev, S).\n")
+               val isoO1 = OS.Path.joinDirFile {dir = dir, file = "iso_o1.rbc"}
+               val isoO2 = OS.Path.joinDirFile {dir = dir, file = "iso_o2.rbc"}
+               val cI1 = runRprolog (dir, ["--no-store", "--no-stdlib", "--support", supDir, "-O1",
+                                          isoF, "-g", "go(R)", "-o", isoO1])
+               val cI2 = runRprolog (dir, ["--whole", "-O2", "--support", supDir,
+                                          isoF, "-g", "go(R)", "-o", isoO2])
+               val () = check ("ISO --whole -O2 compiles cleanly", #ok cI1 andalso #ok cI2)
+               val rI1 = runCompiledRbcCount (dir, isoO1)
+               val rI2 = runCompiledRbcCount (dir, isoO2)
+               val () = check ("ISO --whole -O2 runs identically to -O1",
+                               #ok rI1 andalso #ok rI2
+                               andalso #stdout rI2 = "R = pair([4, 3, 2, 1], 10).\n"
+                               andalso #stdout rI2 = #stdout rI1)
+               val () = check ("ISO --whole -O2 beats per-unit -O1 (.rbc size and instr count)",
+                               String.size (readBytes isoO2) < String.size (readBytes isoO1)
+                               andalso (case (#instrs rI2, #instrs rI1) of
+                                          (SOME n2, SOME n1) => IntInf.< (n2, n1)
+                                        | _ => false))
+
+               val modAF = OS.Path.joinDirFile {dir = dir, file = "mod_a.pl"}
+               val () = writeFile (modAF,
+                 ":- module(mod_a, [fold_sum/3]).\n\
+                 \fold_sum([], Acc, Acc).\n\
+                 \fold_sum([H|T], Acc, R) :- Acc1 is Acc + H, fold_sum(T, Acc1, R).\n\
+                 \dead_a_priv(X) :- X > 0.\n")
+               val modBF = OS.Path.joinDirFile {dir = dir, file = "mod_b.pl"}
+               val () = writeFile (modBF,
+                 ":- module(mod_b, [build_and_sum/2, caught_check/1]).\n\
+                 \:- use_module(mod_a).\n\
+                 \mk_seq(0, Acc, Acc) :- !.\n\
+                 \mk_seq(N, Acc, R) :- N > 0, N1 is N - 1, mk_seq(N1, [N|Acc], R).\n\
+                 \build_and_sum(N, Sum) :- mk_seq(N, [], Xs), fold_sum(Xs, 0, Sum).\n\
+                 \caught_check(R) :- catch(throw(o2_ok), B, R = B).\n")
+               val appF = OS.Path.joinDirFile {dir = dir, file = "app_o2.pl"}
+               val () = writeFile (appF,
+                 ":- use_module(mod_b).\n\
+                 \main(R) :- build_and_sum(50, S), caught_check(C), R = res(S, C).\n")
+               val swiO1 = OS.Path.joinDirFile {dir = dir, file = "swi_o1.rbc"}
+               val swiO2 = OS.Path.joinDirFile {dir = dir, file = "swi_o2.rbc"}
+               val cS1 = runRprolog (dir, ["--extensions=swi", "--no-store", "--no-stdlib", "--support", supDir, "-O1",
+                                          modAF, modBF, appF, "-g", "main(R)", "-o", swiO1])
+               val cS2 = runRprolog (dir, ["--extensions=swi", "--whole", "-O2", "--support", supDir,
+                                          modAF, modBF, appF, "-g", "main(R)", "-o", swiO2])
+               val () = check ("SWI multi-module --whole -O2 compiles cleanly", #ok cS1 andalso #ok cS2)
+               val rS1 = runCompiledRbcCount (dir, swiO1)
+               val rS2 = runCompiledRbcCount (dir, swiO2)
+               val rSInt = runRprolog (dir, ["--extensions=swi", "--no-store", modAF, modBF, appF, "-g", "main(R)"])
+               val () = check ("SWI --whole -O2 == -O1 == WamInterp",
+                               #ok rS1 andalso #ok rS2 andalso #ok rSInt
+                               andalso #stdout rS2 = "R = res(1275, o2_ok).\n"
+                               andalso #stdout rS2 = #stdout rS1
+                               andalso #stdout rS2 = #stdout rSInt)
+               val () = check ("SWI multi-module --whole -O2 beats per-unit -O1 (.rbc size and instr count)",
+                               String.size (readBytes swiO2) < String.size (readBytes swiO1)
+                               andalso (case (#instrs rS2, #instrs rS1) of
+                                          (SOME n2, SOME n1) => IntInf.< (n2, n1)
+                                        | _ => false))
+               val () =
+                 if dirExists (OS.Path.joinDirFile {dir = supDir, file = "stack"}) then
+                   let
+                     val stkO2 = OS.Path.joinDirFile {dir = dir, file = "swi_o2_stk.rbc"}
+                     val cStk = runRprolog (dir, ["--extensions=swi", "--whole", "-O2", "--target=stack",
+                                                  "--support", supDir, modAF, modBF, appF,
+                                                  "-g", "main(R)", "-o", stkO2])
+                     val rStk = runCompiledRbcStack (dir, stkO2)
+                   in
+                     check ("SWI --whole -O2 --target=stack compiles & matches",
+                            #ok cStk andalso #ok rStk andalso #stdout rStk = "R = res(1275, o2_ok).\n")
+                   end
+                 else ()
+             in
+               ()
+             end
+       end)
+      before rmTree dir
+    end
+
   val tests =
     Test.describe "prolog/driver" [
       Test.it "admin-and-errors" testAdminAndErrors,
@@ -774,7 +1058,9 @@ struct
       Test.it "swi-parity-extensions" testSwiExtensions,
       Test.it "store-snapshot-verify-whole-prune" testStoreAndSnapshot,
       Test.it "compiled-bytecode-equivalence" testCompiledEquivalence,
-      Test.it "compiles-outside-the-tree-root" testOutsideTreeRoot
+      Test.it "compiles-outside-the-tree-root" testOutsideTreeRoot,
+      Test.it "per-unit-and-stdlib-layer" testPerUnitAndStdlib,
+      Test.it "whole-program-o2" testWholeO2
     ]
 end
 

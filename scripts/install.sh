@@ -328,6 +328,19 @@ if [ -e "$root/bin/rprolog.rbc" ] && [ -e "$root/share/rprolog/iso/boot.pl" ]; t
     find "$rprologlibdir/rprolog.support.layer" -type f \( -name '.*' -o -name '*.tmp-*' \) -exec rm -f {} +
     find "$rprologlibdir/rprolog.support.layer" -type f -exec chmod 444 {} +
   fi
+  if [ -d "$root/bin/rprolog.stdlib.layer" ]; then
+    mkdir -p "$rprologlibdir/rprolog.stdlib.layer"
+    (cd "$root/bin/rprolog.stdlib.layer" && find . ! -path . -name '.*' -prune -o -type f ! -name '.*' ! -name '*.tmp-*' -print | sed 's|^\./||' | sort) | while IFS= read -r f; do
+      mkdir -p "$(dirname "$rprologlibdir/rprolog.stdlib.layer/$f")"
+      copy "$root/bin/rprolog.stdlib.layer/$f" "$rprologlibdir/rprolog.stdlib.layer/$f" 444
+    done
+    for u in "$rprologlibdir/rprolog.stdlib.layer"/*/units; do
+      [ -f "$u" ] || continue
+      chmod u+w "$u"
+      sed 's|.*/||' "$u" > "$u.tmp" && mv "$u.tmp" "$u"
+      chmod 444 "$u"
+    done
+  fi
   if [ -d "$root/bin/rprolog.layer" ]; then
     for cfg in "$root/bin/rprolog.layer"/*; do
       [ -d "$cfg" ] && [ ! -L "$cfg" ] || continue
@@ -340,12 +353,9 @@ if [ -e "$root/bin/rprolog.rbc" ] && [ -e "$root/share/rprolog/iso/boot.pl" ]; t
     done
   fi
   printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
-    'if [ -d "$d/../lib/rprolog/rprolog.layer" ] && [ -d "$d/../lib/rprolog/rprolog.support.layer" ]; then' \
-    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" $native--support \"\$d/../lib/rprolog/rprolog.support.layer\" --snapshot \"\$d/../lib/rprolog/rprolog.layer\" \"\$@\"" \
-    'fi' \
-    'if [ -d "$d/../lib/rprolog/rprolog.support.layer" ]; then' \
-    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" $native--support \"\$d/../lib/rprolog/rprolog.support.layer\" \"\$@\"" \
-    'fi' \
+    '[ -d "$d/../lib/rprolog/rprolog.layer" ] && set -- --snapshot "$d/../lib/rprolog/rprolog.layer" "$@"' \
+    '[ -d "$d/../lib/rprolog/rprolog.stdlib.layer" ] && set -- --stdlib "$d/../lib/rprolog/rprolog.stdlib.layer" "$@"' \
+    '[ -d "$d/../lib/rprolog/rprolog.support.layer" ] && set -- --support "$d/../lib/rprolog/rprolog.support.layer" "$@"' \
     "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" $native\"\$@\"" \
     > "$bindir/rprolog"
   chmod 755 "$bindir/rprolog"
@@ -353,8 +363,8 @@ if [ -e "$root/bin/rprolog.rbc" ] && [ -e "$root/share/rprolog/iso/boot.pl" ]; t
 fi
 
 # rscheme, the multi-standard Scheme compiler and interpreter, when it is built
-# (make rscheme), with its Scheme standard library, frozen SML support and
-# eval layers, and precompiled snapshot.
+# (make rscheme), with its Scheme standard library, frozen SML support, eval,
+# stdlib, and snapshot layers.
 rscheme=""
 if [ -e "$root/bin/rscheme.rbc" ] && [ -e "$root/share/rscheme/r7rs/scheme/base.sld" ]; then
   [ -d "$rschemelibdir" ] && chmod -R u+w "$rschemelibdir"
@@ -389,6 +399,19 @@ if [ -e "$root/bin/rscheme.rbc" ] && [ -e "$root/share/rscheme/r7rs/scheme/base.
     find "$rschemelibdir/rscheme.eval.layer" -type f \( -name '.*' -o -name '*.tmp-*' \) -exec rm -f {} +
     find "$rschemelibdir/rscheme.eval.layer" -type f -exec chmod 444 {} +
   fi
+  if [ -d "$root/bin/rscheme.stdlib.layer" ]; then
+    mkdir -p "$rschemelibdir/rscheme.stdlib.layer"
+    (cd "$root/bin/rscheme.stdlib.layer" && find . ! -path . -name '.*' -prune -o -type f ! -name '.*' ! -name '*.tmp-*' -print | sed 's|^\./||' | sort) | while IFS= read -r f; do
+      mkdir -p "$(dirname "$rschemelibdir/rscheme.stdlib.layer/$f")"
+      copy "$root/bin/rscheme.stdlib.layer/$f" "$rschemelibdir/rscheme.stdlib.layer/$f" 444
+    done
+    for u in "$rschemelibdir/rscheme.stdlib.layer"/*/units; do
+      [ -f "$u" ] || continue
+      chmod u+w "$u"
+      sed 's|.*/||' "$u" > "$u.tmp" && mv "$u.tmp" "$u"
+      chmod 444 "$u"
+    done
+  fi
   if [ -d "$root/bin/rscheme.layer" ]; then
     for cfg in "$root/bin/rscheme.layer"/*; do
       [ -d "$cfg" ] && [ ! -L "$cfg" ] || continue
@@ -401,22 +424,11 @@ if [ -e "$root/bin/rscheme.rbc" ] && [ -e "$root/share/rscheme/r7rs/scheme/base.
     done
   fi
   printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
-    'run_rscheme() {' \
-    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rscheme/rscheme.rbc\" --share \"\$d/../lib/rscheme\" $native\"\$@\"" \
-    '}' \
-    'if [ -d "$d/../lib/rscheme/rscheme.support.layer" ] && [ -d "$d/../lib/rscheme/rscheme.eval.layer" ] && [ -d "$d/../lib/rscheme/rscheme.layer" ]; then' \
-    '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" --eval-support "$d/../lib/rscheme/rscheme.eval.layer" --snapshot "$d/../lib/rscheme/rscheme.layer" "$@"' \
-    'elif [ -d "$d/../lib/rscheme/rscheme.support.layer" ] && [ -d "$d/../lib/rscheme/rscheme.eval.layer" ]; then' \
-    '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" --eval-support "$d/../lib/rscheme/rscheme.eval.layer" "$@"' \
-    'elif [ -d "$d/../lib/rscheme/rscheme.support.layer" ] && [ -d "$d/../lib/rscheme/rscheme.layer" ]; then' \
-    '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" --snapshot "$d/../lib/rscheme/rscheme.layer" "$@"' \
-    'elif [ -d "$d/../lib/rscheme/rscheme.support.layer" ]; then' \
-    '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" "$@"' \
-    'elif [ -d "$d/../lib/rscheme/rscheme.layer" ]; then' \
-    '  run_rscheme --snapshot "$d/../lib/rscheme/rscheme.layer" "$@"' \
-    'else' \
-    '  run_rscheme "$@"' \
-    'fi' \
+    '[ -d "$d/../lib/rscheme/rscheme.layer" ] && set -- --snapshot "$d/../lib/rscheme/rscheme.layer" "$@"' \
+    '[ -d "$d/../lib/rscheme/rscheme.stdlib.layer" ] && set -- --stdlib "$d/../lib/rscheme/rscheme.stdlib.layer" "$@"' \
+    '[ -d "$d/../lib/rscheme/rscheme.eval.layer" ] && set -- --eval-support "$d/../lib/rscheme/rscheme.eval.layer" "$@"' \
+    '[ -d "$d/../lib/rscheme/rscheme.support.layer" ] && set -- --support "$d/../lib/rscheme/rscheme.support.layer" "$@"' \
+    "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rscheme/rscheme.rbc\" --share \"\$d/../lib/rscheme\" $native\"\$@\"" \
     > "$bindir/rscheme"
   chmod 755 "$bindir/rscheme"
   rscheme=rscheme

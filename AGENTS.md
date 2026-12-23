@@ -125,8 +125,8 @@ keep these invariants:
   `docs/ir.md`. Code is made by `Lower` and a target (`Stack`, `Regs`) at
   every level, after the optimisations of Mid from `-O1` (`Shake`, `Lift`,
   `Workers`, `Simplify` with its inlining and specialisation): `make
-  check-levels` holds `-O0` (no optional pass but `trees` and `shake`),
-  `-O2` and `-O3` to the same output, traces included, and exit status for every program. A pass that
+  check-levels` holds `-O0` (no optional pass) and `-O2` to the same
+  output, traces included, and exit status for every program. A pass that
   moves code into another function keeps its frames for traces (`Mid.pos`,
   docs/ir.md, *Positions*). A rewrite must leave every lint satisfied at
   any `--fuel`: what it makes of several parts is one rewrite, or each part
@@ -347,7 +347,7 @@ keep these invariants:
   | When | Run | What it is |
   |---|---|---|
   | While editing, any time | `bin/rune-test run --level milestone --changed`, or `make quick` | the level milestone's tests of the components a change since `HEAD` touched (`tests/runner/components.tsv`) and of those whose build files reach it; `--component NAME` keeps one component's, and a filter any test (`bin/rune-test list` names them). `make quick` is the level quick, a smoke test of under a minute: `tests/lang` in its first way, a smoke test of each library, `tests/doc` and the canaries, no test of 5 s or more and no host's build |
-  | Before finishing any change, and after each milestone's commit | `make check` | `make`, then the level milestone, about 16 minutes with the machine to itself: the compiles of `tests/lang` and its default way, every test under 4 s of CPU, every test that caught a catalogued fault, and differential checks as its budget leaves |
+  | Before finishing any change, and after each milestone's commit | `make check` | `make`, then the level milestone, about 15 minutes with the machine to itself: the compiles of `tests/lang` and its default way, every test under 4 s of CPU, every test that caught a catalogued fault, and differential checks as its budget leaves |
   | At a campaign's close, before it merges | `make check-campaign`, then `make check-hosts HOSTS='mlton polyml'` | the level campaign, every test of the tags `check` and `nightly` but the hosts' and `measure` (about 2.7 h here); then the suites of the two hosts that must build Rune (`host:mlton`, `host:polyml`): their builds of the compiler compiling and running the tests, their matrices of the Basis and the libraries on them, with what those wait for (a library the compiler does not need that fails there is marked `HOST-BUG`, never worked around). `make check-hosts` alone runs every host's suite and `cross/*`, the level nightly less the campaign and `measure` (`bin/rune-test run --level nightly --strict '!tag:campaign & !tag:measure'`), with the hosts that `make hosts HOSTS=all` installs (5.4 h here at `-j 8` on 2026-12-13, most of it MLKit's suites); `make check-hosts HOSTS=NAME` runs one host's suite and what it waits for |
   | Each pull request and push to `master` (CI) | `.github/workflows/check.yml` | the level campaign, built once, with the Rune release kept in the Actions cache and no other host, and run in eight shards at `-j 2` (`bin/rune-test run --no-build --level campaign --shard I/8`), each with the runner's history (`build/test-history.tsv`) kept there too; a pull request is not ready until it passes there |
   | Every night (CI) | `.github/workflows/nightly.yml` | the level campaign, a job for each group of components; the hosts' suites in a job for each SML host (with its host and the release alone, `make hosts HOSTS="rune NAME"`), one for `cross/*` (with every host) and one for the outside oracles, whose failure fails none of Rune's (a failure of MLton's or Poly/ML's build of the compiler is still a defect to fix; SML/NJ's and MLKit's run while their builds work); the compiler's mutants in four shards; SDL; the tag `measure`, alone on its runner; and the coverage guard, `make guard`, with `make guard-weekly` on Sundays and after a day that changed the compiler: what the level milestone reaches, kills and catches, held to `tests/guard/baseline.tsv` (a change to the level that lowers it needs the owner's word; `docs/testing.md`, *The coverage guard*) |
@@ -499,13 +499,13 @@ keep these invariants:
   (docs/plans/language/haskell98.md, D42): Rune alone is required to build
   them, and their tests run on Rune; the other hosts are informational, so
   `make test-lib-hosts`, the host builds and `make check-cross` leave them
-  out. The same Rune-only policy applies to `lib/geom3d`, `lib/math`,
-  `lib/font`, `lib/draw`, `lib/viz`, `lib/calendar`, `lib/plot`, `lib/graphviz`, `lib/finance`,
-  `lib/logic`, `lib/graph`, `lib/dot`, `lib/dot/viz`, `lib/graphio`, `lib/graphio/viz`, `lib/realinf`, `lib/html`, `lib/yaml`, `lib/toml`, `lib/markdown/frontmatter`, `lib/asn1`, `lib/asn1/xer`, `lib/asn1/jer`, `lib/ini`, `lib/sgml`, `lib/archive`, `lib/zip`, `lib/arj`, `lib/lha`, `lib/7z`, `lib/tar`, `lib/crypto`, `lib/pki`, `lib/tls`, `lib/quic`, `lib/http`, `lib/zmtp`, `lib/jupyter`, `lib/xmldsig`, `lib/formula`, `lib/opc`, `lib/ooxml`, `lib/relaxng`, `lib/odf/package`, `lib/odf`, `lib/mathml`, `lib/mathml/draw`, `lib/mathml/eval`, `lib/rdf`, `lib/rdf/http`, `lib/rdf/sqlite`, `lib/sqlite`, `lib/relation`, `lib/cube`, `lib/svg/draw`, `lib/pdf/draw`, `lib/pdf/xmp`, `lib/riff`, `lib/ogg`, `lib/midi`, `lib/midi/net`, `lib/audio`, `lib/wav`, `lib/flac`, `lib/binfmt/obj`, `lib/test/runner`, `lib/ffi/runtime`, `lib/sdl`, `lib/ffi/win32/sdldriver`, `lib/ffi/win32/native`, and their `RuneOnly` examples under
-  `examples/{font,draw,calendar,plot,finance,logic,graph,dot,graphio,graphviz,realinf,html,yaml,toml,markdown,asn1,ini,sgml,zip,arj,lha,7z,tar,ooxml,relaxng,odf,crypto,pki,tls,quic,http,mathml,rdf,midi,audio,flac,binfmt,sqlite,relation,cube,net}/`
+  out. The same Rune-only policy applies to `lib/geom3d`, `lib/math/float`,
+  `lib/math/stats`, `lib/font`, `lib/draw`, `lib/viz`, `lib/calendar`, `lib/plot`, `lib/graphviz`, `lib/finance`,
+  `lib/logic`, `lib/graph`, `lib/dot`, `lib/dot/viz`, `lib/graphio`, `lib/graphio/viz`, `lib/math/realinf`, `lib/math/algebra`, `lib/math/nt`, `lib/math/poly`, `lib/math/padic`, `lib/math/linalg`, `lib/math/nf`, `lib/math/csa`, `lib/math/curve`, `lib/math/modform`, `lib/math/lfun`, `lib/compat/pari`, `lib/compat/pari/plot`, `lib/tensor`, `lib/tensor/io`, `lib/autograd`, `lib/nn`, `lib/nn/onnx`, `lib/nn/llm`, `lib/ml`, `lib/ml/io`, `lib/ml/relation`, `lib/ml/plot`, `lib/html`, `lib/yaml`, `lib/toml`, `lib/markdown/frontmatter`, `lib/asn1`, `lib/asn1/xer`, `lib/asn1/jer`, `lib/ini`, `lib/sgml`, `lib/archive`, `lib/zip`, `lib/arj`, `lib/lha`, `lib/7z`, `lib/tar`, `lib/crypto`, `lib/pki`, `lib/tls`, `lib/quic`, `lib/http`, `lib/zmtp`, `lib/jupyter`, `lib/xmldsig`, `lib/formula`, `lib/opc`, `lib/ooxml`, `lib/relaxng`, `lib/odf/package`, `lib/odf`, `lib/mathml`, `lib/mathml/draw`, `lib/mathml/eval`, `lib/rdf`, `lib/rdf/http`, `lib/rdf/sqlite`, `lib/sqlite`, `lib/relation`, `lib/cube`, `lib/svg/draw`, `lib/pdf/draw`, `lib/pdf/xmp`, `lib/riff`, `lib/ogg`, `lib/midi`, `lib/midi/net`, `lib/audio`, `lib/wav`, `lib/flac`, `lib/binfmt`, `lib/astro`, `lib/astro/plot`, `lib/astro/relation`, `lib/bio`, `lib/bio/viz`, `lib/bio/graph`, `lib/bio/rel`, `lib/chem`, `lib/chem/draw`, `lib/gis`, `lib/gis/io`, `lib/gis/sqlite`, `lib/gis/raster`, `lib/gis/viz`, `lib/gis/geoip`, `lib/gis/network`, `lib/nlp`, `lib/nlp/speech`, `lib/nlp/viz`, `lib/nlp/rel`, `lib/test/runner`, `lib/ffi/runtime`, `lib/sdl`, `lib/ffi/win32/sdldriver`, `lib/ffi/win32/native`, and their `RuneOnly` examples under
+  `examples/{font,draw,calendar,plot,finance,logic,graph,dot,graphio,graphviz,realinf,math,tensor,nn,ml,html,yaml,toml,markdown,asn1,ini,sgml,zip,arj,lha,7z,tar,ooxml,relaxng,odf,crypto,pki,tls,quic,http,mathml,rdf,midi,audio,flac,binfmt,sqlite,relation,cube,net,astro,bio,chem,gis,nlp}/` (along with `bin/rune-external nnconf`, `tests/runner/nnconf.sml`, `bin/rune-external mlconf`, `tests/runner/mlconf.sml`, `bin/rune-external nlpconf`, `tests/runner/nlpconf.sml`)
   (`docs/plans/lib/plot.md`, D9; `docs/plans/lib/calendar.md`, D9;
   `docs/plans/lib/finance.md`, D11; `docs/plans/lib/logic.md`, D11;
-  `docs/plans/lib/realinf.md`, D13; `docs/plans/lib/html.md`, D13;
+  `docs/plans/lib/realinf.md`, D13; `docs/plans/math/pari.md`, D14; `docs/plans/lib/tensor.md`, D11; `docs/plans/lib/nn.md`, D1; `docs/plans/lib/html.md`, D13;
   `docs/plans/lib/yaml.md`, D9;
   `docs/plans/lib/toml.md`, D9; `docs/plans/lib/markdown.md`, D9;
   `docs/plans/lib/asn1.md`, D9; `docs/plans/lib/ini.md`, D9;
@@ -519,8 +519,7 @@ keep these invariants:
   `docs/plans/lib/rdf.md`, D1; `docs/plans/lib/midi.md`, D1;
   `docs/plans/lib/audio.md`, D4; `docs/plans/lib/flac.md`, D4;
   `docs/plans/lib/relation.md`, D2/D12; `docs/plans/lib/cube.md`, D1/D12;
-  `docs/plans/lib/binfmt.md`, D4; `docs/plans/performance/ir-and-optimization.md`,
-  M12, which made the rest of `lib/binfmt` one the compiler links): Rune alone
+  `docs/plans/lib/binfmt.md`, D4; `docs/plans/lib/astro.md`, D10; `docs/plans/lib/bio.md`, D2; `docs/plans/lib/chem.md`, D3; `docs/plans/lib/gis.md`, D1; `docs/plans/lib/nlp.md`, D1/D2): Rune alone
   builds and tests them (`make test-lib`), while `make test-lib-hosts`, the
   host builds, and `make check-cross` leave them out.
   The same Rune-only rule applies to `lib/language/prolog` and rprolog

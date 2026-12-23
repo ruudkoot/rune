@@ -4,6 +4,7 @@
 
 From the **Raises** paragraphs of the documented entries.
 
+- `Domain`: [`kabschAlign`](sig/GEOM3D.md#val-kabschalign) of GEOM3D, [`buildCellGrid`](sig/GEOM3D_SPATIAL.md#val-buildcellgrid) of GEOM3D_SPATIAL, [`queryRadius`](sig/GEOM3D_SPATIAL.md#val-queryradius) of GEOM3D_SPATIAL, [`queryBox`](sig/GEOM3D_SPATIAL.md#val-querybox) of GEOM3D_SPATIAL, [`queryPairsWithin`](sig/GEOM3D_SPATIAL.md#val-querypairswithin) of GEOM3D_SPATIAL, [`nearestK`](sig/GEOM3D_SPATIAL.md#val-nearestk) of GEOM3D_SPATIAL, [`buildPeriodicGrid`](sig/GEOM3D_SPATIAL.md#val-buildperiodicgrid) of GEOM3D_SPATIAL, [`queryPeriodicPairs`](sig/GEOM3D_SPATIAL.md#val-queryperiodicpairs) of GEOM3D_SPATIAL
 
 ---
 

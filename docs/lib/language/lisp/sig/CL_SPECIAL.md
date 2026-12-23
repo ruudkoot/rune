@@ -21,7 +21,7 @@ structure ClSpecial :> CL_SPECIAL
 | --- | --- | --- |
 | [`ClSpecial`](../str/ClSpecial.md) | Shallow-bound dynamic `SPECIAL` variable trail and `PROGV` ([`CL_SPECIAL`](CL_SPECIAL.md)). | [lib/language/lisp/runtime/cl\_special.sml](../../../../../lib/language/lisp/runtime/cl_special.sml) |
 
-Shallow-bound dynamic [`SPECIAL`](../../../math/sig/SPECIAL.md) variable trail and `PROGV` support
+Shallow-bound dynamic [`SPECIAL`](../../../math/float/sig/SPECIAL.md) variable trail and `PROGV` support
 (docs/plans/language/lisp.md, D22, M7).
 
 Maintains a shallow-binding unwind trail over [`ClSym.cellValRef`](../sig/CL_SYM.md#val-cellvalref) and

@@ -1,0 +1,32 @@
+(* lib/nlp REPL session: :mark, :load nlp, idempotent :load, NlpDoc,
+   NlpSegment, NlpPipeline, Stemmer, NlpParse, NlpEval, automatic NlpRepl
+   pretty-printing, NlpRepl toggles, export boundary, and :reload! *);
+:mark
+:load nlp
+:load nlp
+:load pretty
+val seg = NlpSegment.segmentDoc (SOME NlpSegment.defaultPunktEnglish) "Dr. Smith visited Paris.";
+seg;
+val pipe = NlpPipeline.withNerTagger (NlpPipeline.NerRegex [("\\d{4}", "YEAR")]) (NlpPipeline.withLemmatizer Lemmatizer.lemmatizeEnglish (NlpPipeline.withLangDetect LangDetect.defaultDetector (NlpPipeline.withSegmenter (SOME NlpSegment.defaultPunktEnglish) NlpPipeline.empty)));
+val doc = NlpPipeline.run pipe "The quick brown fox jumped in 2026.";
+doc;
+Stemmer.stem Stemmer.English "generously";
+val tok = Tokenizer.fromParts NlpLimits.strict {normalizer = NONE, preTokenizer = SOME Tokenizer.PreWhitespace, model = Tokenizer.ModelWordLevel {vocab = [("the", 0), ("fox", 1), ("<unk>", 2)], unkToken = "<unk>"}, postProcessor = NONE, decoder = NONE, addedTokens = [], truncation = NONE, padding = NONE};
+val enc = Tokenizer.encode (tok, Tokenizer.defaultEncodeOptions) "the fox";
+enc;
+val tree = NlpParse.treeFromSexpr NlpLimits.defaults "(S (NP (DT The) (NN fox)) (VP (VBD jumped)))";
+tree;
+val rep = NlpEval.classificationMetrics {gold = ["A", "A", "B", "B"], pred = ["A", "B", "B", "B"]};
+Pretty.render 80 (NlpRepl.prettyEval rep);
+NlpRepl.ascii := true;
+NlpRepl.maxTokens := 2;
+NlpRepl.showSpans := false;
+doc;
+tree;
+Pretty.render 80 (NlpRepl.prettyEval rep);
+NlpRepl.ascii := false;
+NlpRepl.maxTokens := 24;
+NlpRepl.showSpans := true;
+NlpStopwordsData.supportedLanguages;
+:reload!
+NlpDoc.empty;

@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* M22 scale benchmark suite for lib/graphviz:
    PivotMDS, Yifan Hu (sfdp), ForceAtlas2, and Barnes-Hut quadtree on 10^3 - 10^4
    nodes; Sugiyama / ELK layered layout on 240 nodes with ports and clusters; and

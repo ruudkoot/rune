@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 90 of 90 entries documented |
+| Documentation | 107 of 107 entries documented |
 | Tests | not listed |
 | Source | [lib/language/lisp/runtime/cl\_support\_sig.sml](../../../../../lib/language/lisp/runtime/cl_support_sig.sml) |
 
@@ -41,7 +41,9 @@ clear error stubs until `ClEvalBridge` (`M10`) binds them when
 [Symbols, packages, and shallow \`SPECIAL\` trail (\`D22\`)](#symbols-packages-and-shallow-special-trail-d22) &middot;
 [Direct-style control, exits, catch/throw, and conditions (\`D19\`)](#direct-style-control-exits-catchthrow-and-conditions-d19) &middot;
 [Function application, literals, equality, primitives &amp; I/O](#function-application-literals-equality-primitives--io) &middot;
-[Eval / compile / macroexpand reverse-hook entrypoints (\`M10\`)](#eval--compile--macroexpand-reverse-hook-entrypoints-m10)
+[Eval / compile / macroexpand reverse-hook entrypoints (\`M10\`)](#eval--compile--macroexpand-reverse-hook-entrypoints-m10) &middot;
+[Lazy subsystem initialization (\`M4\`)](#lazy-subsystem-initialization-m4) &middot;
+[Fast CLOS runtime ABI entrypoints (\`M6\`)](#fast-clos-runtime-abi-entrypoints-m6)
 
 ## Interface
 
@@ -81,6 +83,8 @@ sig
   val <a href="#val-rt_set_sym_fun">rt_set_sym_fun</a> : ClVal.cl_val vector -&gt; ClVal.cl_val
   val <a href="#val-rt_sym_setf_fun">rt_sym_setf_fun</a> : ClVal.cl_val -&gt; ClVal.cl_val
   val <a href="#val-rt_set_sym_setf_fun">rt_set_sym_setf_fun</a> : ClVal.cl_val vector -&gt; ClVal.cl_val
+  val <a href="#val-rt_fun_guard_ref">rt_fun_guard_ref</a> : ClVal.cl_val -&gt; bool ref
+  val <a href="#val-rt_setf_fun_guard_ref">rt_setf_fun_guard_ref</a> : ClVal.cl_val -&gt; bool ref
   val <a href="#val-rt_spec_mark">rt_spec_mark</a> : unit -&gt; int
   val <a href="#val-rt_spec_push">rt_spec_push</a> : ClVal.cl_val vector -&gt; ClVal.cl_val
   val <a href="#val-rt_spec_unwind">rt_spec_unwind</a> : int -&gt; unit
@@ -138,6 +142,21 @@ sig
   val <a href="#val-rt_compile_file">rt_compile_file</a> : ClVal.cl_val vector -&gt; ClVal.cl_val
   val <a href="#val-rt_macroexpand">rt_macroexpand</a> : ClVal.cl_val vector -&gt; ClVal.cl_val
   val <a href="#val-rt_read_eval">rt_read_eval</a> : ClVal.cl_val -&gt; ClVal.cl_val
+  val <a href="#val-rt_register_subsys">rt_register_subsys</a> : ClVal.cl_val vector -&gt; ClVal.cl_val
+  val <a href="#val-rt_ensure_subsystems">rt_ensure_subsystems</a> : int -&gt; unit
+  val <a href="#val-rt_ensure_all_subsystems">rt_ensure_all_subsystems</a> : unit -&gt; unit
+  val <a href="#val-rt_clos_pic_id_ref">rt_clos_pic_id_ref</a> : unit -&gt; int ref
+  val <a href="#val-rt_clos_arg1_ref">rt_clos_arg1_ref</a> : unit -&gt; ClVal.cl_val ref
+  val <a href="#val-rt_clos_pic4_1">rt_clos_pic4_1</a> : ClVal.cl_val -&gt; ClVal.cl_val
+  val <a href="#val-rt_clos_pic4_2">rt_clos_pic4_2</a> : ClVal.cl_val -&gt; ClVal.cl_val
+  val <a href="#val-rt_clos_slots">rt_clos_slots</a> : ClVal.cl_val -&gt; ClVal.cl_val array
+  val <a href="#val-rt_clos_slot_idx_ref">rt_clos_slot_idx_ref</a> : unit -&gt; int ref
+  val <a href="#val-rt_clos_slot_val_ref">rt_clos_slot_val_ref</a> : unit -&gt; ClVal.cl_val ref
+  val <a href="#val-rt_clos_slot_ref">rt_clos_slot_ref</a> : ClVal.cl_val -&gt; ClVal.cl_val
+  val <a href="#val-rt_clos_slot_set">rt_clos_slot_set</a> : ClVal.cl_val -&gt; ClVal.cl_val
+  val <a href="#val-rt_clos_ensure_current">rt_clos_ensure_current</a> : ClVal.cl_val -&gt; int
+  val <a href="#val-rt_clos_instance_class">rt_clos_instance_class</a> : ClVal.cl_val -&gt; ClVal.cl_val
+  val <a href="#val-rt_clos_funcallable_fn">rt_clos_funcallable_fn</a> : ClVal.cl_val -&gt; ClVal.cl_val
 end
 </pre>
 
@@ -411,6 +430,22 @@ val rt_set_sym_setf_fun : ClVal.cl_val vector -> ClVal.cl_val
 
 `rt_set_sym_setf_fun vec` binds `#[symVal, fnVal]` in the `(SETF ...)` function namespace.
 
+### <a name="val-rt_fun_guard_ref"></a>`rt_fun_guard_ref`
+
+```sml
+val rt_fun_guard_ref : ClVal.cl_val -> bool ref
+```
+
+`rt_fun_guard_ref symVal` returns the direct-call validity ref for `symVal`.
+
+### <a name="val-rt_setf_fun_guard_ref"></a>`rt_setf_fun_guard_ref`
+
+```sml
+val rt_setf_fun_guard_ref : ClVal.cl_val -> bool ref
+```
+
+`rt_setf_fun_guard_ref symVal` returns the direct-call validity ref for `(SETF symVal)`.
+
 ### <a name="val-rt_spec_mark"></a>`rt_spec_mark`
 
 ```sml
@@ -433,7 +468,7 @@ val rt_spec_push : ClVal.cl_val vector -> ClVal.cl_val
 val rt_spec_unwind : int -> unit
 ```
 
-`rt_spec_unwind mark` unwinds the dynamic [`SPECIAL`](../../../math/sig/SPECIAL.md) trail back to `mark`.
+`rt_spec_unwind mark` unwinds the dynamic [`SPECIAL`](../../../math/float/sig/SPECIAL.md) trail back to `mark`.
 
 ### <a name="val-rt_progv"></a>`rt_progv`
 
@@ -872,6 +907,133 @@ val rt_read_eval : ClVal.cl_val -> ClVal.cl_val
 ```
 
 `rt_read_eval form` invokes `!readEvalHook form`.
+
+## Lazy subsystem initialization (\`M4\`)
+
+### <a name="val-rt_register_subsys"></a>`rt_register_subsys`
+
+```sml
+val rt_register_subsys : ClVal.cl_val vector -> ClVal.cl_val
+```
+
+`rt_register_subsys vec` registers lazy initializer closure in `vec`
+(`#[id, fnVal]`) for subsystem `id`.
+
+### <a name="val-rt_ensure_subsystems"></a>`rt_ensure_subsystems`
+
+```sml
+val rt_ensure_subsystems : int -> unit
+```
+
+`rt_ensure_subsystems mask` initializes subsystems selected by `mask` bits
+and their dependencies in canonical order.
+
+### <a name="val-rt_ensure_all_subsystems"></a>`rt_ensure_all_subsystems`
+
+```sml
+val rt_ensure_all_subsystems : unit -> unit
+```
+
+`rt_ensure_all_subsystems ()` initializes all registered subsystems in
+canonical order.
+
+## Fast CLOS runtime ABI entrypoints (\`M6\`)
+
+### <a name="val-rt_clos_pic_id_ref"></a>`rt_clos_pic_id_ref`
+
+```sml
+val rt_clos_pic_id_ref : unit -> int ref
+```
+
+`rt_clos_pic_id_ref ()` returns the staged PIC4 cache id ref for [`rt_clos_pic4_1`](#val-rt_clos_pic4_1)/`2`.
+
+### <a name="val-rt_clos_arg1_ref"></a>`rt_clos_arg1_ref`
+
+```sml
+val rt_clos_arg1_ref : unit -> ClVal.cl_val ref
+```
+
+`rt_clos_arg1_ref ()` returns the staged first-argument ref for [`rt_clos_pic4_2`](#val-rt_clos_pic4_2).
+
+### <a name="val-rt_clos_pic4_1"></a>`rt_clos_pic4_1`
+
+```sml
+val rt_clos_pic4_1 : ClVal.cl_val -> ClVal.cl_val
+```
+
+`rt_clos_pic4_1 a0` dispatches a 1-arg generic function using [`rt_clos_pic_id_ref`](#val-rt_clos_pic_id_ref).
+
+### <a name="val-rt_clos_pic4_2"></a>`rt_clos_pic4_2`
+
+```sml
+val rt_clos_pic4_2 : ClVal.cl_val -> ClVal.cl_val
+```
+
+`rt_clos_pic4_2 a1` dispatches a 2-arg generic function using [`rt_clos_pic_id_ref`](#val-rt_clos_pic_id_ref) and [`rt_clos_arg1_ref`](#val-rt_clos_arg1_ref).
+
+### <a name="val-rt_clos_slots"></a>`rt_clos_slots`
+
+```sml
+val rt_clos_slots : ClVal.cl_val -> ClVal.cl_val array
+```
+
+`rt_clos_slots inst` returns the backing slot array of CLOS instance `inst`.
+
+### <a name="val-rt_clos_slot_idx_ref"></a>`rt_clos_slot_idx_ref`
+
+```sml
+val rt_clos_slot_idx_ref : unit -> int ref
+```
+
+`rt_clos_slot_idx_ref ()` returns the staged slot index ref for [`rt_clos_slot_ref`](#val-rt_clos_slot_ref)/`set`.
+
+### <a name="val-rt_clos_slot_val_ref"></a>`rt_clos_slot_val_ref`
+
+```sml
+val rt_clos_slot_val_ref : unit -> ClVal.cl_val ref
+```
+
+`rt_clos_slot_val_ref ()` returns the staged value/fallback ref for [`rt_clos_slot_ref`](#val-rt_clos_slot_ref)/`set`.
+
+### <a name="val-rt_clos_slot_ref"></a>`rt_clos_slot_ref`
+
+```sml
+val rt_clos_slot_ref : ClVal.cl_val -> ClVal.cl_val
+```
+
+`rt_clos_slot_ref inst` reads staged slot index or returns staged fallback if unbound.
+
+### <a name="val-rt_clos_slot_set"></a>`rt_clos_slot_set`
+
+```sml
+val rt_clos_slot_set : ClVal.cl_val -> ClVal.cl_val
+```
+
+`rt_clos_slot_set inst` writes staged value to staged slot index of `inst`.
+
+### <a name="val-rt_clos_ensure_current"></a>`rt_clos_ensure_current`
+
+```sml
+val rt_clos_ensure_current : ClVal.cl_val -> int
+```
+
+`rt_clos_ensure_current inst` migrates `inst` if obsolete and returns its wrapper id.
+
+### <a name="val-rt_clos_instance_class"></a>`rt_clos_instance_class`
+
+```sml
+val rt_clos_instance_class : ClVal.cl_val -> ClVal.cl_val
+```
+
+`rt_clos_instance_class inst` ensures `inst` is current and returns its class metaobject.
+
+### <a name="val-rt_clos_funcallable_fn"></a>`rt_clos_funcallable_fn`
+
+```sml
+val rt_clos_funcallable_fn : ClVal.cl_val -> ClVal.cl_val
+```
+
+`rt_clos_funcallable_fn clos` returns the installed `cl_fun` value of `clos`.
 
 ---
 

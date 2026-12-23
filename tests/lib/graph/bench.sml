@@ -1,4 +1,4 @@
-(* libraries: test/unit graph collections random math *)
+(* libraries: test/unit graph collections random math/float *)
 (* M22 scale benchmark suite for lib/graph:
    CSR build, BFS, SCC, k-core, PageRank, Louvain, Leiden, and Kadabra sampled
    betweenness on 10^5 - 10^6 edge RMAT, Barabasi-Albert, and Erdos-Renyi graphs.

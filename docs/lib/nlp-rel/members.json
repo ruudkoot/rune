@@ -1,0 +1,279 @@
+{
+ "signatures": {
+  "NLP_REL": {
+   "doc": "Bidirectional columnar DataFrame bridges between `lib/nlp`,\n`lib/nlp/speech`, and `lib/relation` (`Rel.t`), exposing typed `RelCol`\nwitnesses and round-trip conversions for documents, CoNLL-U sentences,\nentities, TF-IDF matrices, n-grams, language predictions, Hunspell\ndiagnostics, and speech transcripts.\n\n**See also** `NLP_DOC`, `NLP_CORPUS`, `NLP_STATS`, `LANG_DETECT`, `HUNSPELL`,\n`SPEECH_TRANSCRIPT`, `REL`, `REL_COL`\n\n",
+   "page": "sig/NLP_REL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "colDocId",
+     "spec": "val colDocId : int RelCol.col",
+     "doc": "0-based document index column witness (`\"doc_id\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-coldocid"
+    },
+    {
+     "kind": "val",
+     "name": "colSentId",
+     "spec": "val colSentId : int RelCol.col",
+     "doc": "0-based sentence index column witness (`\"sent_id\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colsentid"
+    },
+    {
+     "kind": "val",
+     "name": "colTokenId",
+     "spec": "val colTokenId : int RelCol.col",
+     "doc": "1-based token identifier column witness (`\"token_id\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-coltokenid"
+    },
+    {
+     "kind": "val",
+     "name": "colForm",
+     "spec": "val colForm : string RelCol.col",
+     "doc": "Surface token form column witness (`\"form\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colform"
+    },
+    {
+     "kind": "val",
+     "name": "colLemma",
+     "spec": "val colLemma : string RelCol.col",
+     "doc": "Lemmatized token form column witness (`\"lemma\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-collemma"
+    },
+    {
+     "kind": "val",
+     "name": "colUpos",
+     "spec": "val colUpos : string RelCol.col",
+     "doc": "Universal POS tag column witness (`\"upos\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colupos"
+    },
+    {
+     "kind": "val",
+     "name": "colXpos",
+     "spec": "val colXpos : string RelCol.col",
+     "doc": "Language-specific POS tag column witness (`\"xpos\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colxpos"
+    },
+    {
+     "kind": "val",
+     "name": "colFeats",
+     "spec": "val colFeats : string RelCol.col",
+     "doc": "Pipe-delimited morphological features column witness (`\"feats\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colfeats"
+    },
+    {
+     "kind": "val",
+     "name": "colHead",
+     "spec": "val colHead : int RelCol.col",
+     "doc": "Dependency head token index column witness (`\"head\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colhead"
+    },
+    {
+     "kind": "val",
+     "name": "colDeprel",
+     "spec": "val colDeprel : string RelCol.col",
+     "doc": "Universal dependency relation label column witness (`\"deprel\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-coldeprel"
+    },
+    {
+     "kind": "val",
+     "name": "colStartByte",
+     "spec": "val colStartByte : int RelCol.col",
+     "doc": "0-based inclusive UTF-8 byte start offset column witness (`\"start_byte\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colstartbyte"
+    },
+    {
+     "kind": "val",
+     "name": "colEndByte",
+     "spec": "val colEndByte : int RelCol.col",
+     "doc": "0-based exclusive UTF-8 byte end offset column witness (`\"end_byte\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colendbyte"
+    },
+    {
+     "kind": "val",
+     "name": "colLabel",
+     "spec": "val colLabel : string RelCol.col",
+     "doc": "Entity or category label column witness (`\"label\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-collabel"
+    },
+    {
+     "kind": "val",
+     "name": "colScore",
+     "spec": "val colScore : real RelCol.col",
+     "doc": "Numeric confidence or association score column witness (`\"score\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colscore"
+    },
+    {
+     "kind": "val",
+     "name": "colTerm",
+     "spec": "val colTerm : string RelCol.col",
+     "doc": "Vocabulary term column witness (`\"term\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colterm"
+    },
+    {
+     "kind": "val",
+     "name": "colNgram",
+     "spec": "val colNgram : string RelCol.col",
+     "doc": "Space-joined n-gram string column witness (`\"ngram\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colngram"
+    },
+    {
+     "kind": "val",
+     "name": "colCount",
+     "spec": "val colCount : int RelCol.col",
+     "doc": "Integer frequency or document-frequency count column witness (`\"count\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colcount"
+    },
+    {
+     "kind": "val",
+     "name": "colTfidf",
+     "spec": "val colTfidf : real RelCol.col",
+     "doc": "TF-IDF weight column witness (`\"tfidf\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-coltfidf"
+    },
+    {
+     "kind": "val",
+     "name": "colLang",
+     "spec": "val colLang : string RelCol.col",
+     "doc": "ISO 639-1 or BCP-47 language code column witness (`\"lang\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-collang"
+    },
+    {
+     "kind": "val",
+     "name": "colScript",
+     "spec": "val colScript : string RelCol.col",
+     "doc": "ISO 15924 script code column witness (`\"script\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colscript"
+    },
+    {
+     "kind": "val",
+     "name": "colValid",
+     "spec": "val colValid : bool RelCol.col",
+     "doc": "Boolean validity or reliability flag column witness (`\"valid\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colvalid"
+    },
+    {
+     "kind": "val",
+     "name": "colSuggestions",
+     "spec": "val colSuggestions : string RelCol.col",
+     "doc": "Comma-separated spelling suggestions column witness (`\"suggestions\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colsuggestions"
+    },
+    {
+     "kind": "val",
+     "name": "colSegmentId",
+     "spec": "val colSegmentId : int RelCol.col",
+     "doc": "Speech transcript segment identifier column witness (`\"segment_id\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colsegmentid"
+    },
+    {
+     "kind": "val",
+     "name": "colStartSec",
+     "spec": "val colStartSec : real RelCol.col",
+     "doc": "Speech segment start time in seconds column witness (`\"start_sec\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colstartsec"
+    },
+    {
+     "kind": "val",
+     "name": "colEndSec",
+     "spec": "val colEndSec : real RelCol.col",
+     "doc": "Speech segment end time in seconds column witness (`\"end_sec\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colendsec"
+    },
+    {
+     "kind": "val",
+     "name": "colSpeaker",
+     "spec": "val colSpeaker : string RelCol.col",
+     "doc": "Speaker or voice label column witness (`\"speaker\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-colspeaker"
+    },
+    {
+     "kind": "val",
+     "name": "colText",
+     "spec": "val colText : string RelCol.col",
+     "doc": "Text or transcript cue payload column witness (`\"text\"`).\n\n",
+     "page": "sig/NLP_REL.md#val-coltext"
+    },
+    {
+     "kind": "val",
+     "name": "tokensToRel",
+     "spec": "val tokensToRel : NlpDoc.t -> Rel.t",
+     "doc": "`tokensToRel doc` converts tokens of `doc` into a columnar `Rel.t`.\n\nEmits columns `sent_id`, `token_id`, `form`, `lemma`, `upos`, `xpos`,\n`feats`, `head`, `deprel`, `start_byte`, `end_byte`, and `space_after`.\n\n**Example** `Rel.nrows (NlpRel.tokensToRel (NlpDoc.empty \"hi\")) = 0`\n\n",
+     "page": "sig/NLP_REL.md#val-tokenstorel"
+    },
+    {
+     "kind": "val",
+     "name": "relToDoc",
+     "spec": "val relToDoc : Rel.t -> NlpDoc.t",
+     "doc": "`relToDoc rel` reconstructs an `NlpDoc.t` from a token relation containing `form`.\n\nOptional `sent_id`, `token_id`, `lemma`, `upos`, `xpos`, `feats`, `head`,\n`deprel`, `start_byte`, `end_byte`, and `space_after` columns are preserved\nwhen present.\n\n**Raises** `NlpError.Error` with `Format` on missing `form`, type mismatches,\nnull required cells, or invalid byte spans.\n\n**Example** `Vector.length (NlpDoc.tokens (NlpRel.relToDoc (NlpRel.tokensToRel (NlpDoc.empty \"hi\")))) = 0`\n\n",
+     "page": "sig/NLP_REL.md#val-reltodoc"
+    },
+    {
+     "kind": "val",
+     "name": "conlluToRel",
+     "spec": "val conlluToRel : NlpCorpus.conllu_sentence list -> Rel.t",
+     "doc": "`conlluToRel sents` converts CoNLL-U v2 sentences `sents` into a columnar `Rel.t`.\n\nEmits `sent_id`, `sent_key`, `text`, `token_id`, `conllu_id`, `form`, `lemma`,\n`upos`, `xpos`, `feats`, `head`, `deprel`, `deps`, and `misc`.\n\n**Example** `Rel.nrows (NlpRel.conlluToRel (NlpCorpus.parseConlluString NlpLimits.defaults \"1\\tdog\\tdog\\tNOUN\\t_\\t_\\t0\\troot\\t_\\t_\\n\")) = 1`\n\n",
+     "page": "sig/NLP_REL.md#val-conllutorel"
+    },
+    {
+     "kind": "val",
+     "name": "relToConllu",
+     "spec": "val relToConllu : Rel.t -> NlpCorpus.conllu_sentence list",
+     "doc": "`relToConllu rel` reconstructs CoNLL-U v2 sentences from a relation containing `form`.\n\n**Raises** `NlpError.Error` with `Format` on missing `form`, invalid\n`conllu_id` or `head` values, type mismatches, or null required cells.\n\n**Example** `List.length (NlpRel.relToConllu (NlpRel.conlluToRel (NlpCorpus.parseConlluString NlpLimits.defaults \"1\\tdog\\tdog\\tNOUN\\t_\\t_\\t0\\troot\\t_\\t_\\n\"))) = 1`\n\n",
+     "page": "sig/NLP_REL.md#val-reltoconllu"
+    },
+    {
+     "kind": "val",
+     "name": "entitiesToRel",
+     "spec": "val entitiesToRel : NlpDoc.t -> Rel.t",
+     "doc": "`entitiesToRel doc` converts named entities of `doc` into a columnar `Rel.t`.\n\nEmits `sent_id`, `label`, `text`, `start_byte`, `end_byte`, `start_token`,\n`end_token`, and `score`.\n\n**Example** `Rel.nrows (NlpRel.entitiesToRel (NlpDoc.empty \"hello\")) = 0`\n\n",
+     "page": "sig/NLP_REL.md#val-entitiestorel"
+    },
+    {
+     "kind": "val",
+     "name": "tfidfToRel",
+     "spec": "val tfidfToRel : NlpStats.tfidf_model * NlpStats.csr_matrix -> Rel.t",
+     "doc": "`tfidfToRel (model, mat)` converts non-zero entries of sparse TF-IDF matrix `mat` to a `Rel.t`.\n\nEmits `doc_id`, `term`, `count` (document frequency), and `tfidf` weights.\n\n**Raises** `NlpError.Error` with `Format` if `mat` column count mismatches\n`model`'s vocabulary size.\n\n**Example** `let val (m, x) = NlpStats.fitTransformTfidf NlpStats.defaultTfidfOptions [[\"a\", \"b\"], [\"a\"]] in Rel.nrows (NlpRel.tfidfToRel (m, x)) = 3 end`\n\n",
+     "page": "sig/NLP_REL.md#val-tfidftorel"
+    },
+    {
+     "kind": "val",
+     "name": "ngramsToRel",
+     "spec": "val ngramsToRel : int -> string list -> Rel.t",
+     "doc": "`ngramsToRel n tokens` counts contiguous `n`\\-grams in `tokens` into a `(ngram, count)` `Rel.t`.\n\n**Raises** `NlpError.Error` with `Format` if `n < 1`.\n\n**Example** `Rel.nrows (NlpRel.ngramsToRel 2 [\"a\", \"b\", \"c\"]) = 2`\n\n",
+     "page": "sig/NLP_REL.md#val-ngramstorel"
+    },
+    {
+     "kind": "val",
+     "name": "langDetectToRel",
+     "spec": "val langDetectToRel : LangDetect.prediction list -> Rel.t",
+     "doc": "`langDetectToRel preds` converts language-detection predictions `preds` into a `Rel.t`.\n\nEmits `lang`, `iso639_3`, `script`, `score`, and `valid`.\n\n**Example** `Rel.nrows (NlpRel.langDetectToRel (LangDetect.detectTopK LangDetect.defaultDetector 2 \"Hello world from Rune.\")) >= 1`\n\n",
+     "page": "sig/NLP_REL.md#val-langdetecttorel"
+    },
+    {
+     "kind": "val",
+     "name": "hunspellToRel",
+     "spec": "val hunspellToRel : Hunspell.dict -> {maxSuggestions : int} -> string list -> Rel.t",
+     "doc": "`hunspellToRel dict {maxSuggestions} words` evaluates `words` against `dict` into a `Rel.t`.\n\nEmits `form`, `valid`, `lemma`, and `suggestions`.\n\n**Raises** `NlpError.Error` with `Format` if `maxSuggestions < 0`.\n\n**Example** `let val d = Hunspell.loadStrings {limits = NlpLimits.strict, aff = \"SET UTF-8\\n\", dic = \"1\\nhello\\n\"} in Rel.nrows (NlpRel.hunspellToRel d {maxSuggestions = 3} [\"hello\", \"helo\"]) = 2 end`\n\n",
+     "page": "sig/NLP_REL.md#val-hunspelltorel"
+    },
+    {
+     "kind": "val",
+     "name": "transcriptToRel",
+     "spec": "val transcriptToRel : SpeechTranscript.t -> Rel.t",
+     "doc": "`transcriptToRel tr` converts segments of speech transcript `tr` into a `Rel.t`.\n\nEmits `segment_id`, `start_sec`, `end_sec`, `speaker`, `text`, `score`, and `lang`.\n\n**Example** `Rel.nrows (NlpRel.transcriptToRel SpeechTranscript.empty) = 0`\n\n",
+     "page": "sig/NLP_REL.md#val-transcripttorel"
+    },
+    {
+     "kind": "val",
+     "name": "relToTranscript",
+     "spec": "val relToTranscript : Rel.t -> SpeechTranscript.t",
+     "doc": "`relToTranscript rel` reconstructs a `SpeechTranscript.t` from a relation with `start_sec`, `end_sec`, and `text`.\n\nOptional `segment_id`, `speaker`, `score`, and `lang` columns are preserved\nwhen present.\n\n**Raises** `NlpError.Error` with `Format` on missing columns, invalid\ntimestamps or confidences, type mismatches, or null required cells.\n\n**Example** `List.length (SpeechTranscript.segments (NlpRel.relToTranscript (NlpRel.transcriptToRel SpeechTranscript.empty))) = 0`\n\n",
+     "page": "sig/NLP_REL.md#val-reltotranscript"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "NlpRel": "NLP_REL"
+ }
+}

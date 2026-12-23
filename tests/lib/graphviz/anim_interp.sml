@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Unit tests for GraphAnim: easing curves, Oklab color morphing, exact
    boundary layout interpolation, arc-length-resampled edge curve morphing,
    GraphDynamic enter/exit temporal interpolation, dirty-rect clipping, and

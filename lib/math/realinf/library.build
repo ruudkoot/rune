@@ -1,0 +1,56 @@
+(* Arbitrary-precision dyadic floats, Arb-style real and complex ball arithmetic,
+   elementary and special functions, truncated power series, arbitrary-precision
+   linear algebra (with LLL/PSLQ), certified numerical calculus, demand-driven
+   exact real and complex numbers, and REPL pretty-printers
+   (docs/plans/lib/realinf.md). *)
+requires rational collections math/algebra end
+exports (signature MAG, structure Mag,
+         signature BIG_FLOAT, structure BigFloat,
+         signature REAL_BALL, structure RealBall,
+         signature COMPLEX_BALL, structure ComplexBall,
+         signature REAL_CONST, structure RealConst,
+         signature REAL_ELEM, structure RealElem,
+         signature COMPLEX_ELEM, structure ComplexElem,
+         signature BALL_SERIES, structure BallSeries,
+         signature SPECIAL_BALL, structure SpecialBall,
+         signature BALL_LINALG, structure BallLinAlg,
+         signature BALL_CALC, structure BallCalc,
+         signature BALL_ANALYSIS, structure BallAnalysis,
+         signature L_SERIES, structure LSeries,
+         signature REAL_INF, structure RealInf,
+         signature COMPLEX_INF, structure ComplexInf,
+         signature REAL_INF_REPL, structure RealInfRepl)
+annotate "demand" in
+  mag_sig.sml
+  mag.sml
+  big_float_sig.sml
+  big_float.sml
+  real_ball_sig.sml
+  real_ball.sml
+  complex_ball_sig.sml
+  complex_ball.sml
+  real_const_sig.sml
+  real_const.sml
+  real_elem_sig.sml
+  real_elem.sml
+  complex_elem_sig.sml
+  complex_elem.sml
+  ball_series_sig.sml
+  ball_series.sml
+  special_ball_sig.sml
+  special_ball.sml
+  ball_linalg_sig.sml
+  ball_linalg.sml
+  ball_calc_sig.sml
+  ball_calc.sml
+  ball_analysis_sig.sml
+  ball_analysis.sml
+  l_series_sig.sml
+  l_series.sml
+  real_inf_sig.sml
+  real_inf.sml
+  complex_inf_sig.sml
+  complex_inf.sml
+  real_inf_repl_sig.sml
+  real_inf_repl.sml
+end

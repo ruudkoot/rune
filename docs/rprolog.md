@@ -73,9 +73,10 @@ standard error).
 
 Under strict ISO defaults (`--strict-iso`):
 
-- Integers are arbitrary precision (`bounded = false`, backed by Rune's
-  `IntInf`), with `integer_rounding_function = toward_zero`. Floats are
-  IEEE-754 binary64.
+- Integers are arbitrary precision (`bounded = false`, using a 63-bit tagged
+  immediate `Fix of int` fast path backed by overflow promotion to Rune's
+  arbitrary-precision `IntInf` in `Int`), with
+  `integer_rounding_function = toward_zero`. Floats are IEEE-754 binary64.
 - `double_quotes = codes`, `character_escapes = true`, `char_conversion = off`,
   `max_arity = unbounded`, and `unknown = error`.
 - Unification defaults to `occurs_check = false` with cycle-safe rational trees
@@ -380,9 +381,12 @@ Compiled Prolog programs combine two prebuilt layers:
    `--store DIR`, `RPROLOG_STORE`, or `--no-store`), along with content-hashed
    link memos for `-o` bytecodes.
 
-- `--whole` bypasses all stores and snapshots, compiling every standard and
-  user unit from source; compiled `.rbc` output is held byte-for-byte identical
-  to snapshot and warm-store builds.
+- `--whole` bypasses all stores, snapshots, and precompiled stdlib layers,
+  compiling every standard and user unit from source; at `-O0` and `-O1`,
+  compiled `.rbc` output is held byte-for-byte identical to snapshot and
+  warm-store builds. Combining `--whole` with `-O2` unlocks whole-program
+  cross-module merging, pruning, mode propagation, and direct lowering into a
+  single `rprolog:main` unit.
 - `--layer DIR` adds extra read-only store layers searched after the writable
   overlay and before `--snapshot DIR`.
 - `--verify-store` recomputes every unit and link fresh and verifies
@@ -514,18 +518,87 @@ Prolog source libraries live under `share/rprolog/` (never under `lib/` or
 |---|---|
 | `--share DIR` | directory containing Prolog libraries (`iso/`, `ext/`, `repl/`; `bin/rprolog` passes it) |
 | `--support DIR` | directory containing frozen SML support layer (`registers/`, `stack/`; `bin/rprolog` passes it) |
-| `--standalone` | compile pure WAM kernels without linking the SML support layer |
+| `--standalone` | compile pure WAM kernels without linking the SML support layer (single whole `Wam.program`) |
+| `--stdlib DIR` | directory containing precompiled stdlib `.pli` metadata, `.rbu` units, and `base_iso.rbl`/`base_swi.rbl` (`RLB1`) bases |
+| `--no-stdlib` | ignore precompiled stdlib `.rbl`/`.rbu` layers and lower stdlib modules from source/store instead |
+| `--emit-stdlib DIR` | precompile ISO and SWI stdlib `.pli`/`.rbu` units and `base_iso.rbl`/`base_swi.rbl` into `DIR` |
 | `--store DIR` | read-write unit store directory (default `.rprolog`; honors `RPROLOG_STORE`) |
 | `--no-store` | do not read or write an overlay store (layers and snapshot only) |
 | `--layer DIR` | add a read-only store layer (repeatable) |
 | `--snapshot DIR` | read-only precompiled library snapshot (`bin/rprolog.layer`; `bin/rprolog` passes it) |
-| `--whole` | bypass store, layers, and snapshot, compiling all units fresh |
+| `--whole` | bypass store, layers, snapshot, and precompiled stdlib, compiling all units fresh (byte-identical to snapshot and warm builds at `-O0`/`-O1`) |
 | `--verify-store` | recompile every unit and link fresh and verify byte-identity against the store |
 | `--show-units` | report `compiled` vs `cached` status per unit and link to stderr |
 | `--prune-store DIR` | drop entries of other compiler identities from `DIR` |
 | `--identity` | print rprolog's source-digest identity |
 | `--version` | print rprolog version and identity |
 | `--help`, `-h` | print the usage summary |
+
+### Precompiled stdlib (`--emit-stdlib`) and per-unit `.rbu` compilation
+
+Unless `--standalone` is set, `-o` compiles each Prolog module as an independent
+`.rbu` unit on top of `rprolog.support.layer` using `WamToMid`:
+
+- **`EntryLibrary` vs `EntryInit`:** `iso/boot` uses `EntryInit` (calling
+  `PlSupport.rt_init`, installing the initial atom/functor tables, and
+  synthesizing the decoupled `system:$meta_call*`, `system:$repeat/0`, and
+  `user:$call_compiled/2` dispatchers), while `iso/iso_modules`, `ext/*`,
+  user modules (`mod:*`), and optional `-g` query drivers (`rprolog:query`) use
+  `EntryLibrary` so they retain their own per-unit initialization without
+  resetting `PlSupport`.
+- **Per-unit atom/functor remapping and shared control state:** Library and
+  user units intern their local atom/functor tables at unit startup through
+  `PlSupport.rt_intern_atom` / `rt_intern_functor` into remap arrays used by
+  term construction, matching, and constant/struct switches. Catchers,
+  delimited-control prompts/continuations, cut barriers, and attributed-variable
+  wakeups live in `PlSupport`, keeping `catch/3`/`throw/1`, `reset/3`/`shift/1`,
+  cuts, and `freeze/2` wakeups sound across unit boundaries.
+- **Decoupled runtime predicate registry and `rprolog:config`:** Each unit's
+  entry registers its predicates and module-import aliases in `PlSupport`,
+  preserving ISO encapsulation and `PlDynamic` LUV fallback without requiring
+  a closed whole-program predicate switch. Between stdlib units and user
+  modules, a lightweight `rprolog:config` unit calls `PlSupport.rt_configure` so
+  precompiled stdlib `.rbu`s and `base_iso.rbl` / `base_swi.rbl` (`RLB1`) work
+  across `--strict-iso`, `--modules=quintus`, `--unknown=fail|error`,
+  `--occurs-check`, and custom `--ext=...` selections.
+- **Byte-identity:** At `-O0` and `-O1`, `--whole`, snapshot layers, warm
+  overlay stores, `--no-stdlib`, and `--stdlib` share identical per-unit `.rbu`
+  boundaries, unit identities, and link ordering, yielding byte-identical `.rbc`
+  output. `--standalone` preserves whole-program kernel compilation unchanged.
+- **Whole-program `--whole -O2` mode:** Passing both `--whole` and `-O2`
+  merges all reachable standard library, extension, user, and query `Wam.program`
+  units (`joinWamPrograms`), runs `PlCompile.optimizeProgram` (`WamOpt` CFG
+  cleanup plus reachability-based dead-predicate and `$meta_call` pruning),
+  propagates cross-module `shift_free`, `Det`/`Semidet`, `DirectCall`, and
+  unboxed output twins, and lowers once via `WamToMid.compileWholeWithSupport`
+  (single closed `rprolog:main` unit with `exports = []`, static atom/functor
+  IDs for $O(1)$ `Mid.Case` dispatch, inline `PlSupport.rt_configure`, and no
+  `predRegistry` startup registration, compiled through `MidBuilder.compileMidUnit`
+  under `Pass.whole = false`) or `WamToMid.compileWhole` (`Pass.whole = true`)
+  when `--standalone` is set.
+
+### WAM optimization (`WamOpt`) and `WamToMid` lowering
+
+- **Immediate 63-bit integers (`Fix`):** Small integers (`[-2^62, 2^62 - 1]`)
+  use an immediate 63-bit `PlTerm.Fix of int` constructor (canonicalized
+  across `PlTerm`, `PlArith`, `WamInterp`, `PlSupport`, and `WamToMid`), with
+  overflow promotion to `PlTerm.Int of IntInf.int` and inline `Fix`/`Float`
+  arithmetic and comparison fast paths in `WamToMid`.
+- **WAM optimization (`WamOpt`):** Before lowering or interpretation,
+  `PlCompile` runs multi-argument and nested compound/list clause indexing,
+  jump threading, single-predecessor block merging, trivial switch collapse,
+  local copy propagation, dead pure-write elimination, and unreachable block
+  pruning while preserving exact ISO clause ordering and cut semantics.
+- **Mode inference & unboxed output twins:** `PlCompile.inferModes` infers
+  per-parameter input/output modes (`ModeIn`, `ModeOut`, `ModeAny`). In
+  `WamToMid`, shift-free `Det`/`Semidet` procedures (including local
+  `Try`/`Retry`/`Cut` sequences without shared pre-cut joins) emit an
+  unboxed-output twin alongside the CPS and direct twins; callers dispatch to
+  the unboxed twin only when output arguments are statically known fresh
+  unbound or forwarded output holes, and otherwise fall back safely to full
+  unification via the boxed direct/CPS entry point. Within blocks,
+  `WamToMid` tracks known-dereferenced/tagged registers, defers `PutVar`/`PutInt`
+  and pure arithmetic AST construction, and inlines pure predicate tests.
 
 Environment variables: `RPROLOG_STORE` overrides the default `.rprolog` overlay
 directory (empty string disables the overlay store, as `--no-store`);

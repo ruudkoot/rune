@@ -1,0 +1,37 @@
+name	kind	signature	realisations	status	origin	source
+ASTRO_CONST	signature			required	declared	lib/astro/astro_const_sig.sml
+ASTRO_COSMO	signature			required	declared	lib/astro/astro_cosmo_sig.sml
+ASTRO_EPHEM	signature			required	declared	lib/astro/astro_ephem_sig.sml
+ASTRO_ERROR	signature			required	declared	lib/astro/astro_error_sig.sml
+ASTRO_FRAME	signature			required	declared	lib/astro/astro_frame_sig.sml
+ASTRO_MOC	signature			required	declared	lib/astro/astro_moc_sig.sml
+ASTRO_ORBIT	signature			required	declared	lib/astro/astro_orbit_sig.sml
+ASTRO_PHOT	signature			required	declared	lib/astro/astro_phot_sig.sml
+ASTRO_SOLVE	signature			required	declared	lib/astro/astro_solve_sig.sml
+ASTRO_SPEC	signature			required	declared	lib/astro/astro_spec_sig.sml
+ASTRO_TIME	signature			required	declared	lib/astro/astro_time_sig.sml
+ASTRO_VO	signature			required	declared	lib/astro/astro_vo_sig.sml
+FITS	signature			required	declared	lib/astro/fits_sig.sml
+FITS_ARRAY	signature			required	declared	lib/astro/fits_array_sig.sml
+FITS_STREAM	signature			required	declared	lib/astro/fits_stream_sig.sml
+FITS_TABLE	signature			required	declared	lib/astro/fits_table_sig.sml
+HEALPIX	signature			required	declared	lib/astro/healpix_sig.sml
+WCS	signature			required	declared	lib/astro/wcs_sig.sml
+AstroConst	structure	ASTRO_CONST		required	claimed	lib/astro/astro_const.sml
+AstroCosmo	structure	ASTRO_COSMO		required	claimed	lib/astro/astro_cosmo.sml
+AstroEphem	structure	ASTRO_EPHEM		required	claimed	lib/astro/astro_ephem.sml
+AstroError	structure	ASTRO_ERROR		required	claimed	lib/astro/astro_error.sml
+AstroFrame	structure	ASTRO_FRAME		required	claimed	lib/astro/astro_frame.sml
+AstroMoc	structure	ASTRO_MOC		required	claimed	lib/astro/astro_moc.sml
+AstroOrbit	structure	ASTRO_ORBIT		required	claimed	lib/astro/astro_orbit.sml
+AstroPhot	structure	ASTRO_PHOT		required	claimed	lib/astro/astro_phot.sml
+AstroSolve	structure	ASTRO_SOLVE		required	claimed	lib/astro/astro_solve.sml
+AstroSpec	structure	ASTRO_SPEC		required	claimed	lib/astro/astro_spec.sml
+AstroTime	structure	ASTRO_TIME		required	claimed	lib/astro/astro_time.sml
+AstroVo	structure	ASTRO_VO		required	claimed	lib/astro/astro_vo.sml
+Fits	structure	FITS		required	claimed	lib/astro/fits.sml
+FitsArray	structure	FITS_ARRAY		required	claimed	lib/astro/fits_array.sml
+FitsStream	structure	FITS_STREAM		required	claimed	lib/astro/fits_stream.sml
+FitsTable	structure	FITS_TABLE		required	claimed	lib/astro/fits_table.sml
+Healpix	structure	HEALPIX		required	claimed	lib/astro/healpix.sml
+Wcs	structure	WCS		required	claimed	lib/astro/wcs.sml

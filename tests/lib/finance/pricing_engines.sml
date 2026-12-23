@@ -1,4 +1,4 @@
-(* libraries: test/unit random calendar math finance *)
+(* libraries: test/unit random calendar math/float math/stats finance *)
 (* Milestone M8 test suite: Analytical closed-form & Heston Fourier kernels,
    1D Crank-Nicolson-Rannacher-PSOR PDE (European, American, Bermudan,
    continuous/discrete barriers, discrete dividends, bomb guards), fixed-income

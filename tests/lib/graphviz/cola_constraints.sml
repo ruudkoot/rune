@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Unit tests for IPSep-CoLa (`GraphForce.IpsepCola`): VPSC horizontal/vertical
    separation constraints (`SepX`, `SepY`), alignment constraints (`AlignX`,
    `AlignY`), overlap removal, pinned nodes, cyclic/infeasible constraint

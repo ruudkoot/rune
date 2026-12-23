@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Unit tests for GraphHierarchyLayout: squarified/strip/slice-and-dice treemaps,
    area proportionality, sunburst, icicle, Wang-Collins circle packing, osage
    clustered arrays, and elk.disco component rectangle packing. *)

@@ -95,6 +95,11 @@ struct
       else w
     end
 
+  fun ensureCurrentId (inst : V.cl_clos_instance) : int =
+    wrapperId (ensureCurrent inst)
+
+  fun instanceSlotArray (V.ClClosInstance r) : V.cl_val array = !(#slots r)
+
   fun instanceWrapper (V.ClClosInstance r) : V.class_wrapper = !(#wrapper r)
   fun setInstanceWrapper (V.ClClosInstance r, w : V.class_wrapper) : unit = #wrapper r := w
   fun instanceClassObj (inst : V.cl_clos_instance) : V.cl_val = wrapperClassObj (ensureCurrent inst)
@@ -489,4 +494,10 @@ struct
 
   fun dispatchPic4Id (id : int, args : V.cl_val vector) : V.cl_val =
     dispatchPic4N (lookupPic4 id, args)
+
+  fun dispatchPic4Id1 (id : int, a0 : V.cl_val) : V.cl_val =
+    dispatchPic41 (lookupPic4 id, a0)
+
+  fun dispatchPic4Id2 (id : int, a0 : V.cl_val, a1 : V.cl_val) : V.cl_val =
+    dispatchPic42 (lookupPic4 id, a0, a1)
 end

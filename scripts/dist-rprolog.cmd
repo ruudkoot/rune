@@ -1,10 +1,15 @@
 @echo off
-if exist "%~dp0..\lib\rprolog\rprolog.layer\" if exist "%~dp0..\lib\rprolog\rprolog.support.layer\" goto with_both
-if exist "%~dp0..\lib\rprolog\rprolog.support.layer\" goto with_support
-"%~dp0runevm.exe" --heap-size 67108864 "%~dp0..\lib\rprolog\rprolog.rbc" --share "%~dp0..\lib\rprolog" --runtime "%~dp0..\lib\rune\runtime" %*
+setlocal EnableDelayedExpansion
+set "D=%~dp0"
+set "SUPPORT_ARGS="
+if exist "%D%..\lib\rprolog\rprolog.support.layer\" set "SUPPORT_ARGS=--support "%D%..\lib\rprolog\rprolog.support.layer""
+set "STDLIB_ARGS="
+if exist "%D%..\lib\rprolog\rprolog.stdlib.layer\" set "STDLIB_ARGS=--stdlib "%D%..\lib\rprolog\rprolog.stdlib.layer""
+set "SNAPSHOT_ARGS="
+if exist "%D%..\lib\rprolog\rprolog.layer\" set "SNAPSHOT_ARGS=--snapshot "%D%..\lib\rprolog\rprolog.layer""
+set "RUNEVM_ARGS=--heap-size 67108864 "%D%..\lib\rprolog\rprolog.rbc" --share "%D%..\lib\rprolog" --runtime "%D%..\lib\rune\runtime""
+if defined SUPPORT_ARGS set "RUNEVM_ARGS=!RUNEVM_ARGS! !SUPPORT_ARGS!"
+if defined STDLIB_ARGS set "RUNEVM_ARGS=!RUNEVM_ARGS! !STDLIB_ARGS!"
+if defined SNAPSHOT_ARGS set "RUNEVM_ARGS=!RUNEVM_ARGS! !SNAPSHOT_ARGS!"
+"%D%runevm.exe" !RUNEVM_ARGS! %*
 exit /b %ERRORLEVEL%
-:with_support
-"%~dp0runevm.exe" --heap-size 67108864 "%~dp0..\lib\rprolog\rprolog.rbc" --share "%~dp0..\lib\rprolog" --runtime "%~dp0..\lib\rune\runtime" --support "%~dp0..\lib\rprolog\rprolog.support.layer" %*
-exit /b %ERRORLEVEL%
-:with_both
-"%~dp0runevm.exe" --heap-size 67108864 "%~dp0..\lib\rprolog\rprolog.rbc" --share "%~dp0..\lib\rprolog" --runtime "%~dp0..\lib\rune\runtime" --support "%~dp0..\lib\rprolog\rprolog.support.layer" --snapshot "%~dp0..\lib\rprolog\rprolog.layer" %*

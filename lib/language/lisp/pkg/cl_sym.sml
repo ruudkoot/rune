@@ -26,6 +26,7 @@ struct
     valBound : bool ref,
     funCell : 'v ref,
     funBound : bool ref,
+    funCleared : bool ref,
     setfFunCell : 'v ref,
     setfBound : bool ref,
     plist : (sym * 'v) list ref,
@@ -37,7 +38,11 @@ struct
     nilVal : 'v,
     tVal : 'v,
     wrapSym : sym -> 'v,
-    cells : 'v cell option DynArray.t
+    cells : 'v cell option DynArray.t,
+    lazyFunCheck : (sym -> bool) ref,
+    lazyFunLookup : (sym -> 'v option) ref,
+    lazyBeforeUnbind : (sym -> unit) ref,
+    clearedFunRefs : bool ref list ref
   }
 
   type gensym_state = IntInf.int ref
@@ -185,7 +190,11 @@ struct
     nilVal = nilVal,
     tVal = tVal,
     wrapSym = wrapSym,
-    cells = DynArray.new (1024, NONE)
+    cells = DynArray.new (64, NONE),
+    lazyFunCheck = ref (fn _ => false),
+    lazyFunLookup = ref (fn _ => NONE),
+    lazyBeforeUnbind = ref (fn _ => ()),
+    clearedFunRefs = ref []
   }
 
   fun makeCell (reg : 'v registry, s : sym) : 'v cell =
@@ -201,11 +210,22 @@ struct
         valBound = ref initBound,
         funCell = ref (#unbound reg),
         funBound = ref false,
+        funCleared = ref false,
         setfFunCell = ref (#unbound reg),
         setfBound = ref false,
         plist = ref [],
         plistCell = ref (#nilVal reg)
       }
+    end
+
+  fun peekCell (reg : 'v registry, s : sym) : 'v cell option =
+    let
+      val sid = #id s
+      val arr = #cells reg
+    in
+      if sid >= 0 andalso sid < DynArray.length arr then
+        DynArray.sub (arr, sid)
+      else NONE
     end
 
   fun ensureLen (arr : 'v cell option DynArray.t, targetIdx : int) : unit =
@@ -288,30 +308,68 @@ struct
       end
 
   fun fboundp (reg : 'v registry, s : sym) : bool =
-    !(#funBound (cellOf (reg, s)))
+    case peekCell (reg, s) of
+      SOME c =>
+        if !(#funBound c) then true
+        else if !(#funCleared c) then false
+        else !(#lazyFunCheck reg) s
+    | NONE => !(#lazyFunCheck reg) s
 
   fun symbolFunction (reg : 'v registry, s : sym) : 'v =
-    let
-      val c = cellOf (reg, s)
-    in
-      if !(#funBound c) then !(#funCell c)
-      else raise UndefinedFunction s
-    end
+    case peekCell (reg, s) of
+      SOME c =>
+        if !(#funBound c) then !(#funCell c)
+        else if !(#funCleared c) then raise UndefinedFunction s
+        else
+          (case !(#lazyFunLookup reg) s of
+             SOME f => (
+               #funCell c := f;
+               #funBound c := true;
+               #funCleared c := false;
+               f
+             )
+           | NONE => raise UndefinedFunction s)
+    | NONE =>
+        (case !(#lazyFunLookup reg) s of
+           SOME f =>
+             let
+               val c = cellOf (reg, s)
+             in
+               if !(#funBound c) then !(#funCell c)
+               else (
+                 #funCell c := f;
+                 #funBound c := true;
+                 #funCleared c := false;
+                 f
+               )
+             end
+         | NONE => raise UndefinedFunction s)
 
   fun setSymbolFunction (reg : 'v registry, s : sym, f : 'v) : unit =
     let
       val c = cellOf (reg, s)
     in
       #funCell c := f;
-      #funBound c := true
+      #funBound c := true;
+      #funCleared c := false
     end
 
   fun fmakunbound (reg : 'v registry, s : sym) : sym =
     let
+      val () =
+        case peekCell (reg, s) of
+          SOME c =>
+            if !(#funBound c) orelse !(#funCleared c) then ()
+            else !(#lazyBeforeUnbind reg) s
+        | NONE => !(#lazyBeforeUnbind reg) s
       val c = cellOf (reg, s)
     in
       #funCell c := #unbound reg;
       #funBound c := false;
+      if not (!(#funCleared c)) then (
+        #funCleared c := true;
+        #clearedFunRefs reg := #funCleared c :: !(#clearedFunRefs reg)
+      ) else ();
       s
     end
 
@@ -406,7 +464,16 @@ struct
             if !(#funBound src) then (
               #funCell dst := !(#funCell src);
               #funBound dst := true
-            ) else ()
+            ) else if not (!(#funCleared src)) then
+              (case !(#lazyFunLookup reg) s of
+                 SOME f => (
+                   #funCell src := f;
+                   #funBound src := true;
+                   #funCell dst := f;
+                   #funBound dst := true
+                 )
+               | NONE => ())
+            else ()
           val () =
             if !(#setfBound src) then (
               #setfFunCell dst := !(#setfFunCell src);
@@ -418,4 +485,13 @@ struct
           fresh
         end
     end
+
+  fun setLazyFunHooks (reg : 'v registry, {check, lookup, beforeUnbind}) : unit =
+    ( #lazyFunCheck reg := check;
+      #lazyFunLookup reg := lookup;
+      #lazyBeforeUnbind reg := beforeUnbind )
+
+  fun resetLazyFuns (reg : 'v registry) : unit =
+    ( List.app (fn r => r := false) (!(#clearedFunRefs reg));
+      #clearedFunRefs reg := [] )
 end

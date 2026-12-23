@@ -119,11 +119,149 @@ struct
         andalso Real.isFinite rDeg andalso approx (1.0e~9, rDeg, 8.0))
     end
 
+  fun isMonoNonDec (v : real vector) : bool =
+    let
+      val n = Vector.length v
+      fun go i =
+        if i >= n then Real.isFinite (Vector.sub (v, n - 1))
+        else
+          Real.isFinite (Vector.sub (v, i - 1))
+          andalso Vector.sub (v, i - 1) <= Vector.sub (v, i)
+          andalso go (i + 1)
+    in
+      n >= 2 andalso go 1
+    end
+
+  fun testBinnedAndClassifiers () =
+    let
+      val c0 = Color.fromRgb8 (240, 240, 210)
+      val c1 = Color.fromRgb8 (120, 190, 130)
+      val c2 = Color.fromRgb8 (30, 80, 160)
+      val cols = Vector.fromList [c0, c1, c2]
+      val brks = Vector.fromList [0.0, 10.0, 20.0, 30.0]
+      val bScale = S.Binned {breaks = brks, colors = cols}
+      val nan = 0.0 / 0.0
+      val posInf = 1.0 / 0.0
+
+      (* Duplicate lower breaks: [0, 0) is empty so 0.0 lands in bin 1 *)
+      val dupScale = S.Binned {
+        breaks = Vector.fromList [0.0, 0.0, 10.0, 20.0],
+        colors = cols
+      }
+      val badScale1 = S.Binned {breaks = Vector.fromList [0.0], colors = cols}
+      val badScale2 = S.Binned {breaks = Vector.fromList [10.0, 0.0], colors = Vector.fromList [c0]}
+      val emptyScale = S.Binned {breaks = Vector.fromList [], colors = Vector.fromList []}
+
+      val data3 = Vector.fromList [1.0, 2.0, 3.0, 20.0, 21.0, 22.0, 100.0, 101.0, 102.0]
+      val eq4 = S.classifyEqual (Vector.fromList [0.0, 10.0, 20.0], 4)
+      val q4 = S.classifyQuantile (Vector.fromList [1.0, 2.0, 3.0, 4.0, 5.0], 4)
+      val jenks3 = S.classifyJenks (data3, 3)
+      val sd3 = S.classifyStdDev (data3, 3)
+      val heavy = Vector.fromList [
+        1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
+        2.0, 2.0, 2.0, 2.0, 2.0, 15.0, 20.0, 100.0, 200.0, 1000.0
+      ]
+      val ht = S.classifyHeadTail (heavy, 5)
+
+      (* Compute SSD for a classification *)
+      fun evalSsd (xs : real vector, bs : real vector) : real =
+        let
+          val nb = Vector.length bs
+          val k = nb - 1
+          val sums = Array.array (k, 0.0)
+          val cnts = Array.array (k, 0)
+          fun binOf v =
+            if v < Vector.sub (bs, 0) then 0
+            else if v >= Vector.sub (bs, k - 1) then k - 1
+            else
+              let
+                fun find i =
+                  if i >= k - 1 then k - 1
+                  else if v < Vector.sub (bs, i + 1) then i
+                  else find (i + 1)
+              in find 0 end
+          val () = Vector.app (fn x =>
+            let val b = binOf x
+            in
+              Array.update (sums, b, Array.sub (sums, b) + x);
+              Array.update (cnts, b, Array.sub (cnts, b) + 1)
+            end) xs
+        in
+          Vector.foldl (fn (x, acc) =>
+            let
+              val b = binOf x
+              val mu = Array.sub (sums, b) / Real.fromInt (Array.sub (cnts, b))
+              val d = x - mu
+            in acc + d * d end) 0.0 xs
+        end
+
+      val withNans = Vector.fromList [nan, 10.0, posInf, 20.0, ~posInf, 30.0]
+      val allBad = Vector.fromList [nan, posInf, ~posInf]
+      val constVec = Vector.fromList [7.0, 7.0, 7.0]
+      val twoVals = Vector.fromList [1.0, 5.0]
+      fun isZeroZero v =
+        Vector.length v = 2
+        andalso Real.== (Vector.sub (v, 0), 0.0)
+        andalso Real.== (Vector.sub (v, 1), 0.0)
+    in
+      check ("Binned half-open interior, closed top, and endpoint clamping",
+        Color.approxEqual 1.0e~9 (S.sampleColor (bScale, (0.0, 30.0)) ~5.0, c0)
+        andalso Color.approxEqual 1.0e~9 (S.sampleColor (bScale, (0.0, 30.0)) 0.0, c0)
+        andalso Color.approxEqual 1.0e~9 (S.sampleColor (bScale, (0.0, 30.0)) 9.999, c0)
+        andalso Color.approxEqual 1.0e~9 (S.sampleColor (bScale, (0.0, 30.0)) 10.0, c1)
+        andalso Color.approxEqual 1.0e~9 (S.sampleColor (bScale, (0.0, 30.0)) 20.0, c2)
+        andalso Color.approxEqual 1.0e~9 (S.sampleColor (bScale, (0.0, 30.0)) 30.0, c2)
+        andalso Color.approxEqual 1.0e~9 (S.sampleColor (bScale, (0.0, 30.0)) 99.0, c2));
+      check ("Binned duplicate break skips empty bin and invalid/NaN degrade to black",
+        Color.approxEqual 1.0e~9 (S.sampleColor (dupScale, (0.0, 20.0)) 0.0, c1)
+        andalso Color.approxEqual 1.0e~9 (S.sampleColor (bScale, (0.0, 30.0)) nan, Color.black)
+        andalso Color.approxEqual 1.0e~9 (S.sampleColor (badScale1, (0.0, 1.0)) 0.5, Color.black)
+        andalso Color.approxEqual 1.0e~9 (S.sampleColor (badScale2, (0.0, 1.0)) 0.5, Color.black)
+        andalso Color.approxEqual 1.0e~9 (S.sampleColor (emptyScale, (0.0, 1.0)) 0.5, Color.black));
+      check ("classifyEqual returns k+1 evenly spaced breaks",
+        Vector.length eq4 = 5 andalso isMonoNonDec eq4
+        andalso approx (1.0e~12, Vector.sub (eq4, 0), 0.0)
+        andalso approx (1.0e~12, Vector.sub (eq4, 2), 10.0)
+        andalso approx (1.0e~12, Vector.sub (eq4, 4), 20.0));
+      check ("classifyQuantile returns exact median and quartiles",
+        Vector.length q4 = 5 andalso isMonoNonDec q4
+        andalso approx (1.0e~12, Vector.sub (q4, 1), 2.0)
+        andalso approx (1.0e~12, Vector.sub (q4, 2), 3.0)
+        andalso approx (1.0e~12, Vector.sub (q4, 3), 4.0));
+      check ("classifyJenks achieves exact global minimum SSD = 6.0 on 3 clusters",
+        Vector.length jenks3 = 4 andalso isMonoNonDec jenks3
+        andalso approx (1.0e~9, evalSsd (data3, jenks3), 6.0)
+        andalso evalSsd (data3, jenks3) < evalSsd (data3, S.classifyEqual (data3, 3)));
+      check ("classifyStdDev produces k+1 monotone breaks spanning [min, max]",
+        Vector.length sd3 = 4 andalso isMonoNonDec sd3
+        andalso approx (1.0e~12, Vector.sub (sd3, 0), 1.0)
+        andalso approx (1.0e~12, Vector.sub (sd3, 3), 102.0));
+      check ("classifyHeadTail splits heavy-tailed data multiple times within maxK",
+        Vector.length ht >= 3 andalso Vector.length ht <= 6 andalso isMonoNonDec ht
+        andalso approx (1.0e~12, Vector.sub (ht, 0), 1.0)
+        andalso approx (1.0e~12, Vector.sub (ht, Vector.length ht - 1), 1000.0));
+      check ("Classifiers handle k<1, non-finite inputs, constant, and fewer-distinct inputs",
+        Vector.length (S.classifyEqual (withNans, 0)) = 2
+        andalso approx (1.0e~12, Vector.sub (S.classifyEqual (withNans, ~2), 1), 30.0)
+        andalso isZeroZero (S.classifyEqual (allBad, 4))
+        andalso isZeroZero (S.classifyQuantile (allBad, 4))
+        andalso isZeroZero (S.classifyJenks (allBad, 4))
+        andalso isZeroZero (S.classifyStdDev (allBad, 4))
+        andalso isZeroZero (S.classifyHeadTail (allBad, 4))
+        andalso Vector.length (S.classifyJenks (constVec, 4)) = 5
+        andalso isMonoNonDec (S.classifyJenks (constVec, 4))
+        andalso Vector.length (S.classifyJenks (twoVals, 5)) = 6
+        andalso isMonoNonDec (S.classifyJenks (twoVals, 5))
+        andalso approx (1.0e~12, Vector.sub (S.classifyJenks (twoVals, 5), 0), 1.0)
+        andalso approx (1.0e~12, Vector.sub (S.classifyJenks (twoVals, 5), 5), 5.0))
+    end
+
   val tests =
     Test.describe "viz/scale"
       [Test.it "forward-inverse" testForwardInverse,
        Test.it "talbot-wilkinson-and-scale-ticks" testTicks,
-       Test.it "color-and-size-scales" testColorAndSizeScales]
+       Test.it "color-and-size-scales" testColorAndSizeScales,
+       Test.it "binned-and-classifiers" testBinnedAndClassifiers]
 end
 
 structure VizScaleTestsMain =

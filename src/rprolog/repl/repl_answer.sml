@@ -106,14 +106,14 @@ struct
             {quoted = #quoted acc, portray = #portray acc,
              ignoreOps = #ignoreOps acc, numbervars = parseBool (a, #numbervars acc), maxDepth = #maxDepth acc}
         | SOME ("max_depth", [a]) =>
-            (case PlTerm.deref a of
-               PlTerm.Int z =>
+            (case PlTerm.toIntInf (PlTerm.deref a) of
+               SOME z =>
                  let val d = IntInf.toInt z handle Overflow => 0 in
                    {quoted = #quoted acc, portray = #portray acc,
                     ignoreOps = #ignoreOps acc, numbervars = #numbervars acc,
                     maxDepth = if d <= 0 then NONE else SOME d}
                  end
-             | _ => acc)
+             | NONE => acc)
         | _ => acc
     in
       case ReplSession.getFlag (sess, "answer_write_options") of
@@ -310,11 +310,11 @@ struct
         if #numbervars ropts andalso nm = "$VAR" then
           case args of
             [a] =>
-              (case PlTerm.deref a of
-                 PlTerm.Int z =>
+              (case PlTerm.toIntInf (PlTerm.deref a) of
+                 SOME z =>
                    if IntInf.>= (z, IntInf.fromInt 0) then SOME (PlAst.Var (numbervarName z, ns))
                    else NONE
-               | _ => NONE)
+               | NONE => NONE)
           | _ => NONE
         else NONE
 
@@ -360,6 +360,7 @@ struct
                      end
                  end)
         | PlTerm.Atom aid => PlAst.Atom (atomStr aid, ns)
+        | PlTerm.Fix n => PlAst.Int (IntInf.fromInt n, ns)
         | PlTerm.Int z => PlAst.Int (z, ns)
         | PlTerm.Float r => PlAst.Float (r, ns)
         | PlTerm.Rat (p, q) => PlAst.Rat ((p, q), ns)

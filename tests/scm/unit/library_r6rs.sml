@@ -1,4 +1,4 @@
-(* libraries: test/unit collections unicode rational math random *)
+(* libraries: test/unit collections unicode rational math/float random *)
 (* Unit and oracle differential tests for Milestone M18:
    R6RS (library (name ... [(ver)]) (export ...) (import ...) body ...),
    version & sub-version reference matching, (for ... run | expand | (meta N))

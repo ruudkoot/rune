@@ -43,7 +43,7 @@ Huet, ordered, and Peterson-Stickel AC); CDCL/DPLL [`Sat`](str/Sat.md) and `Bdd`
 
 | Functor |  |
 | --- | --- |
-| [`PrimeFieldFn`](fun/PrimeFieldFn.md) | PrimeFieldFn: finite prime field GF(p). |
+| [`PrimeFieldFn`](fun/PrimeFieldFn.md) | PrimeFieldFn: finite prime field GF(p) backed by `math/algebra` `MathPrimeFieldFn`. |
 | [`GroebnerFn`](fun/GroebnerFn.md) | GroebnerFn: Buchberger Groebner bases over an exact coefficient field. |
 
 ---

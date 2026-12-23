@@ -1,6 +1,6 @@
 (* Source spans, programmable ANSI Common Lisp readtables, full Chapter 2/23
    reader, and base printer for rlisp (docs/plans/language/lisp.md, M4).
-   Depends on pkg.build plus collections, unicode, binary, rational, and math
+   Depends on pkg.build plus collections, unicode, binary, rational, and math/float
    provided by the parent build. *)
 use ../pkg/pkg.build
 files

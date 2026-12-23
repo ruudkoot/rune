@@ -1,0 +1,15 @@
+name	kind	signature	realisations	status	origin	source
+ARITH_FN	signature			required	declared	lib/math/nt/arith_fn_sig.sml
+COMB	signature			required	declared	lib/math/nt/comb_sig.sml
+FACTOR_INT	signature			required	declared	lib/math/nt/factor_int_sig.sml
+MATH_ITER	signature			required	declared	lib/math/nt/math_iter_sig.sml
+PRIME	signature			required	declared	lib/math/nt/prime_sig.sml
+QFB	signature			required	declared	lib/math/nt/qfb_sig.sml
+ZN_STAR	signature			required	declared	lib/math/nt/zn_star_sig.sml
+ArithFn	structure	ARITH_FN		required	ascribed	lib/math/nt/arith_fn.sml
+Comb	structure	COMB		required	ascribed	lib/math/nt/comb.sml
+FactorInt	structure	FACTOR_INT		required	ascribed	lib/math/nt/factor_int.sml
+MathIter	structure	MATH_ITER		required	ascribed	lib/math/nt/math_iter.sml
+Prime	structure	PRIME		required	ascribed	lib/math/nt/prime.sml
+Qfb	structure	QFB		required	ascribed	lib/math/nt/qfb.sml
+ZnStar	structure	ZN_STAR		required	ascribed	lib/math/nt/zn_star.sml

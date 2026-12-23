@@ -60,6 +60,15 @@ sig
      referenced in `prog`. *)
   val isEvalReachable : ClCore.program -> bool
 
+  (* `isWholeEvalReachable prog` checks whether dynamic evaluation/reading is
+     directly reachable in `prog`, ignoring nested data literals such as
+     rule tables containing `'compile` or `'eval`. *)
+  val isWholeEvalReachable : ClCore.program -> bool
+
+  (* `capturedVars prog` returns the set of lexical variable stamps captured
+     free by any `Lam` or `Labels` closure in `prog`. *)
+  val capturedVars : ClCore.program -> IntSet.set
+
   (* `markEscapes prog` recomputes `escapes` on every `Block` and `Tagbody` in
      `prog`, setting `escapes = true` whenever any `ReturnFrom` or `Go` crosses
      a closure, `Mid.Handle` region, or local `Tagbody` `Mid.Fun` boundary. *)
@@ -68,6 +77,19 @@ sig
   (* `optimize (opts, prog)` runs the configured `ClCore` optimization and
      escape/MV analysis passes on `prog`. *)
   val optimize : options * ClCore.program -> opt_result
+
+  (* `shakeDeadDefuns prog` prunes unreachable top-level `$defun` forms when
+     `eval` and dynamic symbol lookup are absent. *)
+  val shakeDeadDefuns : ClCore.program -> ClCore.program
+
+  (* `optimizeWhole (opts, prog)` runs whole-program optimization with dead-`defun`
+     shaking and expanded cross-module inlining budget on `prog`. *)
+  val optimizeWhole : options * ClCore.program -> opt_result
+
+  (* `optimizeWholeMerged {opts, stdlib, user}` optimizes a merged `stdlib` +
+     `user` whole program using `user` for eval, subsystem, and dynamic-symbol
+     reachability while shaking and cross-inlining across `stdlib` and `user`. *)
+  val optimizeWholeMerged : {opts : options, stdlib : ClCore.program, user : ClCore.program} -> opt_result
 
   (* `optimizeExp (opts, exp)` optimizes a standalone `ClCore.cl_exp`. *)
   val optimizeExp : options * ClCore.cl_exp -> opt_result

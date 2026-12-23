@@ -1,2 +1,2 @@
-libraries random color geom2d math image png svg svg/draw font draw viz plot graph graphviz end
+libraries random color geom2d math/float math/stats image png svg svg/draw font draw viz plot graph graphviz end
 files analytics_dashboard_and_morph.sml end

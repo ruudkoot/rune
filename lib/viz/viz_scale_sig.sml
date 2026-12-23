@@ -104,6 +104,7 @@ sig
       Sequential of (real * Color.t) list (* Monotone perceptual ramp over normalized `[0, 1]` color stops. *)
     | Diverging of {cmap : (real * Color.t) list, pivot : real} (* Diverging ramp centered symmetrically at `pivot`. *)
     | Categorical of Color.t vector (* Discrete cyclic palette indexed by rounded category index. *)
+    | Binned of {breaks : real vector, colors : Color.t vector} (* Discrete interval bins `[b_i, b_{i+1})` with closed top `[b_{k-1}, b_k]`. *)
 
   (* Mapping from scalar magnitudes to marker or node radii in typographic points.
 
@@ -208,4 +209,128 @@ sig
 
      Example: `Real.abs (sampleSize (AreaLinear, (0.0, 100.0), (0.0, 10.0)) 25.0 - 5.0) < 1.0e~9` *)
   val sampleSize : size_scale * (real * real) * (real * real) -> real -> real
+
+  (* ---- Classification break-point helpers ---- *)
+
+  (* `classifyEqual (values, k)` computes `k + 1` equal-width bin edges spanning finite `values`.
+
+     Clamps `k < 1` to `1` and returns `#[0.0, 0.0]` when no finite values are present.
+
+     Example: `Vector.length (classifyEqual (Vector.fromList [0.0, 10.0], 4)) = 5` *)
+  val classifyEqual : real vector * int -> real vector
+
+  (* `classifyQuantile (values, k)` computes `k + 1` equal-count quantile edges over finite `values`.
+
+     Clamps `k < 1` to `1` and returns `#[0.0, 0.0]` when no finite values are present.
+
+     Example: `Real.abs (Vector.sub (classifyQuantile (Vector.fromList [1.0, 2.0, 3.0, 4.0, 5.0], 2), 1) - 3.0) < 1.0e~9` *)
+  val classifyQuantile : real vector * int -> real vector
+
+  (* `classifyJenks (values, k)` computes `k + 1` exact Fisher-Jenks natural-break edges minimizing within-class SSD.
+
+     Clamps `k < 1` to `1` and returns `#[0.0, 0.0]` when no finite values are present.
+
+     Figure: Comparison of `classifyEqual`, `classifyQuantile`, `classifyJenks`, and `classifyStdDev` binned scales on a skewed dataset.
+
+         let
+           val book = FontBook.default ()
+           val xs = Vector.fromList [1.0, 2.0, 2.5, 3.0, 4.0, 14.0, 16.0, 20.0, 78.0, 100.0]
+           val cols = Vector.tabulate (4, fn i =>
+             ColorPalette.ramp ColorPalette.InterpOklab ColorPalette.viridis (Real.fromInt i / 3.0))
+           val rows = [
+             ("Equal", classifyEqual (xs, 4)),
+             ("Quantile", classifyQuantile (xs, 4)),
+             ("Fisher-Jenks", classifyJenks (xs, 4)),
+             ("StdDev", classifyStdDev (xs, 4))
+           ]
+           fun drawRow (rIdx, (lbl, bs)) =
+             let
+               val y = 16.0 + Real.fromInt rIdx * 30.0
+               val cs = Binned {breaks = bs, colors = cols}
+               val para = FontLayout.layoutParagraph {
+                 book = book, typeface = FontBook.latinModernPair, sizePt = 8.0,
+                 maxWidthPt = NONE, lineHeightFactor = 1.1, baseDir = FontBidi.DirLtr,
+                 wrap = FontLayout.NoWrap, align = FontLayout.AlignLeft, tabularNums = true
+               } lbl
+               val txt = Draw.Paragraph {origin = Geom2d.pt (12.0, y + 3.0), paragraph = para, paint = Draw.Solid Color.black}
+               val swatches = List.tabulate (Vector.length xs, fn i =>
+                 let
+                   val v = Vector.sub (xs, i)
+                   val x0 = 96.0 + Real.fromInt i * 24.0
+                 in
+                   Draw.FillAndStroke {
+                     contours = DrawPath.rect {minX = x0, minY = y, maxX = x0 + 22.0, maxY = y + 18.0},
+                     rule = Draw.NonZero,
+                     fill = Draw.Solid (sampleColor (cs, (1.0, 100.0)) v),
+                     style = {widthPt = 0.5, cap = DrawPath.CapButt, join = DrawPath.JoinMiter 4.0, dash = [], dashOffset = 0.0},
+                     stroke = Draw.Solid Color.white
+                   }
+                 end)
+             in
+               Draw.Group (txt :: swatches)
+             end
+         in
+           {
+             widthPt = 352.0,
+             heightPt = 142.0,
+             background = SOME Color.white,
+             root = Draw.Group (List.tabulate (List.length rows, fn i => drawRow (i, List.nth (rows, i))))
+           }
+         end
+
+     Example: `let val bs = classifyJenks (Vector.fromList [1.0, 2.0, 10.0, 11.0], 2) in Vector.length bs = 3 andalso Vector.sub (bs, 1) > 2.0 andalso Vector.sub (bs, 1) <= 10.0 end` *)
+  val classifyJenks : real vector * int -> real vector
+
+  (* `classifyStdDev (values, k)` computes `k + 1` standard-deviation edges centered at the sample mean.
+
+     Clamps `k < 1` to `1`, clamps interior breaks to `[min, max]`, and returns `#[0.0, 0.0]` if empty.
+
+     Example: `Vector.length (classifyStdDev (Vector.fromList [1.0, 2.0, 3.0, 4.0, 5.0], 3)) = 4` *)
+  val classifyStdDev : real vector * int -> real vector
+
+  (* `classifyHeadTail (values, maxK)` computes Jiang (2013) recursive mean splits up to `maxK` bins.
+
+     Stops early when the upper tail exceeds 40% of elements, returning `2 .. maxK + 1` monotone edges.
+
+     Figure: Heavy-tailed Zipf values binned by `classifyHeadTail` showing recursive head/tail breakpoints.
+
+         let
+           val book = FontBook.default ()
+           val xs = Vector.tabulate (16, fn i =>
+             let val r = Real.fromInt (16 - i) in 200.0 / (r * r) end)
+           val bs = classifyHeadTail (xs, 4)
+           val k = Int.max (1, Vector.length bs - 1)
+           val cols = Vector.tabulate (k, fn i =>
+             ColorPalette.ramp ColorPalette.InterpOklab ColorPalette.plasma
+               (if k = 1 then 0.5 else Real.fromInt i / Real.fromInt (k - 1)))
+           val cs = Binned {breaks = bs, colors = cols}
+           val bars = List.tabulate (Vector.length xs, fn i =>
+             let
+               val v = Vector.sub (xs, i)
+               val x0 = 20.0 + Real.fromInt i * 19.5
+               val bh = 4.0 + 96.0 * (v / 200.0)
+             in
+               Draw.Fill {
+                 contours = DrawPath.rect {minX = x0, minY = 114.0 - bh, maxX = x0 + 16.5, maxY = 114.0},
+                 rule = Draw.NonZero,
+                 paint = Draw.Solid (sampleColor (cs, (0.0, 200.0)) v)
+               }
+             end)
+           val para = FontLayout.layoutParagraph {
+             book = book, typeface = FontBook.latinModernPair, sizePt = 8.0,
+             maxWidthPt = NONE, lineHeightFactor = 1.1, baseDir = FontBidi.DirLtr,
+             wrap = FontLayout.NoWrap, align = FontLayout.AlignLeft, tabularNums = true
+           } ("Head/Tail bins: " ^ Int.toString k)
+           val lbl = Draw.Paragraph {origin = Geom2d.pt (20.0, 120.0), paragraph = para, paint = Draw.Solid Color.black}
+         in
+           {
+             widthPt = 352.0,
+             heightPt = 140.0,
+             background = SOME Color.white,
+             root = Draw.Group (lbl :: bars)
+           }
+         end
+
+     Example: `let val bs = classifyHeadTail (Vector.fromList [1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 10.0, 100.0], 4) in Vector.length bs >= 3 end` *)
+  val classifyHeadTail : real vector * int -> real vector
 end

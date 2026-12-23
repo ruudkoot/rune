@@ -1,0 +1,9 @@
+name	kind	signature	realisations	status	origin	source
+GEO_PACKAGE	signature			required	declared	lib/gis/sqlite/geopackage_sig.sml
+MB_TILES	signature			required	declared	lib/gis/sqlite/mbtiles_sig.sml
+PROJ_DB	signature			required	declared	lib/gis/sqlite/proj_db_sig.sml
+SPATIA_LITE	signature			required	declared	lib/gis/sqlite/spatialite_sig.sml
+GeoPackage	structure	GEO_PACKAGE		required	claimed	lib/gis/sqlite/geopackage.sml
+MbTiles	structure	MB_TILES		required	claimed	lib/gis/sqlite/mbtiles.sml
+ProjDb	structure	PROJ_DB		required	claimed	lib/gis/sqlite/proj_db.sml
+SpatiaLite	structure	SPATIA_LITE		required	claimed	lib/gis/sqlite/spatialite.sml

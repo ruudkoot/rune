@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Unit tests for GraphRelational: arc/linear diagrams with degree/community/
    RCM/spectral/custom seriation, weighted chord diagrams with Bezier ribbons,
    hive plots, seriated adjacency matrices, and focus/ego/centrality rings. *)
