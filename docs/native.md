@@ -265,7 +265,8 @@ A function the back end does not take is the JIT's, as in a program of
 * **`rprolog`, `rscheme` and `rlisp`** compile a program to units, which are
   linked with units kept as bytecode. The units compiled in this process are
   native code and the others are the JIT's: their runtime in SML, and the
-  Common Lisp library. The Prolog and the Scheme libraries a program uses are
+  Common Lisp library, but with `rlisp --whole -O2`, which compiles that with
+  the program. The Prolog and the Scheme libraries a program uses are
   compiled with it, where a compile to bytecode takes their units from the
   layer beside the compiler (`rprolog.stdlib.layer`, `rscheme.stdlib.layer`)
   or from the store: there is no `Low` in a unit's bytecode to make native code
