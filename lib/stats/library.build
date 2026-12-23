@@ -12,7 +12,14 @@ exports (signature STATS_ERROR, structure StatsError,
          signature RESAMPLE, structure Resample,
          signature POWER, structure Power,
          signature REGRESSION, structure Regression,
-         signature STATE_SPACE, structure StateSpace)
+         signature STATE_SPACE, structure StateSpace,
+         signature GLM, structure Glm,
+         signature GAM, structure Gam,
+         signature MIXED_EFFECTS, structure MixedEffects,
+         signature ECONOMETRICS, structure Econometrics,
+         signature CAUSAL, structure Causal,
+         signature SURVIVAL, structure Survival,
+         signature TIME_SERIES, structure TimeSeries)
 annotate "demand" in
   stats_error_sig.sml
   stats_error.sml
@@ -37,4 +44,18 @@ annotate "demand" in
   regression.sml
   state_space_sig.sml
   state_space.sml
+  glm_sig.sml
+  glm.sml
+  gam_sig.sml
+  gam.sml
+  mixed_effects_sig.sml
+  mixed_effects.sml
+  econometrics_sig.sml
+  econometrics.sml
+  causal_sig.sml
+  causal.sml
+  survival_sig.sml
+  survival.sml
+  time_series_sig.sml
+  time_series.sml
 end
