@@ -14,6 +14,7 @@
 *native* | rt.restore_world | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
 *native* | rt.save_first | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
 *native* | rt.save_interrupt | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
+*native* | rt.save_large-frame | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
 *native* | rt.save_restore | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
 *native* | rt.save_restore-arguments | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
 *native* | rt.save_restore_cross | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
