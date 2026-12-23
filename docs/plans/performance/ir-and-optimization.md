@@ -74,7 +74,7 @@ Decided by the owner on 2026-12-20: every decision as recommended (D36 by the an
 rulings of that day: the levels' rules and budgets (D23, R38), `Runtime.same` (R39), the compilers that must build Rune
 (R40) and a 31-bit `int` (R41) (*Decisions*). The implementation began on 2026-12-20 on this branch, each milestone an
 agent's branch merged after `make check`; during it the owner reused `lib/binfmt` for the object formats (R42) and ruled
-on the levels, the nursery and the native compile budget (R43 to R51, Appendix C). Each finished milestone ends with
+on the levels, the nursery and the native compile budget (R43 to R59, Appendix C). Each finished milestone ends with
 a **Done** paragraph: what landed, the variants picked, what was not met.
 
 | Milestone | Decisions | State |
@@ -82,24 +82,24 @@ a **Done** paragraph: what landed, the variants picked, what was not met.
 | M1. The census's fixes | D12, D15, D21 | done 2026-12-21 |
 | M2. The levels | D23, D12, D7 | done 2026-12-21; -O3 to be tuned |
 | M3. Calls made known | D2, D13 | done 2026-12-21 |
-| M4. Effects and redundancy | D5, D10, D21, D3 | under way |
-| M5. Loop facts | D3, D11 | not started |
-| M6. Basis rules | D19, D5 | not started |
+| M4. Effects and redundancy | D5, D10, D21, D3 | done 2026-12-22 |
+| M5. Loop facts | D3, D11 | done 2026-12-22: a lint, no pass |
+| M6. Basis rules | D19, D5 | done 2026-12-22 |
 | M7. Handlers | D6 | done 2026-12-21 |
-| M8. Representation | D16, D4 | done 2026-12-22; two follow-ups under way |
-| M9. Whole programs and units | D8 | not started |
+| M8. Representation | D16, D4 | done 2026-12-22 |
+| M9. Whole programs and units | D8 | done 2026-12-22, two gates missed |
 | M10. Outside the IR | D40 | done 2026-12-21; the nursery mended 2026-12-22 |
 | M11. rhc | D7, D20 | done 2026-12-21 |
 | M12. The toolchain libraries | D32 | done 2026-12-21 (R42) |
 | M13. The native slice made a back end | D24-D27, D29-D31, D35 | done 2026-12-21 |
 | M14. The x86-64 back end | D24-D31 | done 2026-12-21 |
-| M15. Native executables | D32, D24, D34 | under way |
-| M16. A runtime built for Rune's linker | D32 | not started |
-| M17. Debug and unwind information | D33 | not started |
-| M18. Native tuning | D27, D28, D29, D30, D3, D23 | under way |
-| M19. runeopt retired | D34 | not started |
-| M20. Windows x64, PE/COFF | D36, D32, D33 | not started |
-| M21. AArch64 | D36, D26, D35 | not started |
+| M15. Native executables | D32, D24, D34 | done 2026-12-22 |
+| M16. A runtime built for Rune's linker | D32 | done 2026-12-22 |
+| M17. Debug and unwind information | D33 | done 2026-12-22 |
+| M18. Native tuning | D27, D28, D29, D30, D3, D23 | done 2026-12-22 |
+| M19. runeopt retired | D34 | done 2026-12-22 |
+| M20. Windows x64, PE/COFF | D36, D32, D33 | done 2026-12-22 |
+| M21. AArch64 | D36, D26, D35 | done 2026-12-22, its CI run open |
 | M22. The close: measure again | D39 | not started |
 
 **Merging.** This file replaces the brief as master has it (`16f7218ca8`, which appended the Common Lisp wishlist). *The
@@ -11971,6 +11971,23 @@ M12-M15 (the brief's third deliverable), M22.
   `lib/compiler/core/midlint.sml`, a new effects module beside them, a new Low pass beside
   `lib/compiler/backend/regs.sml`, `lib/compiler/driver/midpipeline.sml`, the unit store's interface code,
   `lib/basis/runtime_sig.sml`, `tests/ir`.
+* **Done** (2026-12-22, `ioi-m4` a3cf6c9856): the lattice with `AllocatesMutable`, the summaries of functions (within a
+  unit, exported with it and checked by MidLint), `cse` in Simplify's first round, `gvn` on Low with the form `g23`,
+  `noreturn`, and `Runtime.same`'s documentation (R39). All of them run from -O1; sharing of immutable allocations is
+  on.
+  - `cse` and `gvn` at -O1: the MLton set -2.40% at tier 2 for +0.65% of its compile, `tests/perf` -0.57%, the
+    bootstrap's run -0.91% and its compile -4.2%, the compiler being built with them. At -O2 the MLton set -2.85%, no
+    program of 44 more than 1% worse.
+  - They lose at `zebra` (+2.06%, -O1) and, at -O2, at `tests/perf`'s `dispatch_*` (+1.6 to +5.6%): `gvn` shares a
+    constant that then holds a register. Making a constant again at its use would mend it (F1).
+  - SCCP was built, met no level's rule and is dropped (D21).
+  - `noreturn` is removed (R56, 22ccd3a962): at -O1 it changed nothing that is measured for 0.30% of the bootstrap's
+    compile, and at -O2 no more (the MLton set +0.004% at tier 2, `hamlet` +0.16%, the compiler's run -0.012%). Without
+    it and the fact it asked for, the compiler's compile is 0.41% cheaper at -O1 and 0.78% at -O2.
+  - **Not met:** the two passes' own cost is 3.3% of the bootstrap's compile at -O1 and 4.7% at -O2, for the "under 3%"
+    asked; the compile is cheaper all the same.
+  - A defect found on the way: a payload shared between the types of two exceptions' constructors made rlisp impossible
+    to compile; `gvn` keys no payload of an exception (`tests/ir/gvn-payload.sml`).
 
 ### M5. Loop facts (D3 A, D11 A; size, about 400 lines [estimate]; after M4)
 
@@ -11989,6 +12006,23 @@ M12-M15 (the brief's third deliverable), M22.
 * **Done when:** LowLint checks the loop table on the bootstrap and the MLton set; the variant measured and kept or
   dropped with its figures recorded in `docs/plans/performance/ir-and-optimization.md`'s *At the close*.
 * **Touches:** `lib/compiler/backend/lower.sml`, `lib/compiler/backend/low.sml`, LowLint, `tests/ir`.
+* **Done** (2026-12-22, a lint and no pass; the patch and the data are in `impl/M5/README.md` of the drafts): hoisting
+  out of loops meets no level's rule, so F6 gets it.
+  - Counted: the MLton set has 1,654 loops of Low at `-O1`, all but 4 of them self-tail calls. Of what an entry always
+    runs, 45 steps do not change in the loop, small constants left out.
+  - The best variant, fields alone, on tier 2: the MLton set -0.14% at `-O1` (`matrix-multiply` -3.81%, `tensor` -3.19%,
+    `ratio-regions` +0.72%) and 0.00% at `-O2`; `tests/perf` 0.00%; the bootstrap's run +0.06%, its compile +1.28%.
+  - Every kind of step: +0.11% and +0.22% on the MLton set, +1.71% and +1.62% on `tests/perf`. A constant or a global
+    that tier 2 loads where it is used costs a register through the whole loop.
+  - **Departure from D3 A and from the first *Done when*:** the loop table is not landed. Its only reader would be its
+    own lint.
+  - **What lands** (62ae87e810): LowLint checks at level 2 what the register allocator takes of a loop: what was made
+    before the loop and is read in it is read at its last jump back or after it too, in block order, or is a parameter
+    of its head. `mandelbrot` died of a hoisting that broke this. 2,904 compiles (the MLton set, `tests/perf` and
+    `tests/lang`, three levels, two targets) and the compiler keep it; it costs 0.13% of the compiler's compile at
+    `--lint=2`.
+  - **For F6 and F1:** on Low nothing says that a value has its constructor, so a field read may not move above the test
+    of its tag (`tyan` died of it).
 
 ### M6. Basis rules (D19 A; size, about 400 lines [estimate]; after M4)
 
@@ -12006,6 +12040,19 @@ M12-M15 (the brief's third deliverable), M22.
   a user's function of the same name); E5's producer census rerun shows what the rules took.
 * **Touches:** `lib/compiler/core/simplify.sml` (or a new `rules.sml` it calls), `lib/compiler/core/irrules.sml`,
   `tests/ir`.
+* **Done** (2026-12-22, `ioi-m5` 4d4f4dcec9): one rule of four lands, at `-O1`: a chain of `^` is joined three or four
+  strings at a time, by two new primitives (`string_concat3`, `string_concat4`), as the part `concat` of `simplify`.
+  - It meets `-O1`'s rule: the compiler's run -0.50% at tier 2 and its compile -0.02% (`-O2`: -0.24% and +0.06%); the
+    MLton set -0.06% (`mlyacc` -2.38%, the worst `smith-normal-form` +0.22%); `tests/perf` -0.08%. Of the strings made
+    only to be joined to another, 258 of 725 are left on the MLton set and 1,762 of 3,965 in the compiler.
+  - **Not landed, by the counts:** `map` after `map` (21 places that could fuse, all in the compiler, whose run did not
+    change for +0.67% of its compile); `List.app` after `map` (none could fuse); `length (filter ...)` (one could).
+  - **Departures:** the two primitives, which *Touches* does not name; and no Basis function is matched by its identity,
+    since `^` is itself a primitive.
+  - **A fault of M8 and M4 together, found and mended:** `-O2 --lint=2` refused `mlyacc`, `hamlet` and the compiler,
+    since `reworkers` left Simplify's summaries of effects standing. The code made was right.
+  - **For measuring:** the bootstrap's run at tier 2 moves by up to 1.5% with where its 14 full collections fall. A heap
+    of 3 GB, in which none is full, shows changes smaller than that (`impl/M6/scripts/bigheap.sh`).
 
 ### M7. Handlers (D6 A; size, about 200 lines [estimate]; stands alone)
 
@@ -12070,11 +12117,18 @@ M12-M15 (the brief's third deliverable), M22.
   - NEST takes 36.72% of `wc-input1`'s bytes, and no MLton program allocates or counts more.
   - `reworkers` takes the MLton set 1.33% further down at tier 2 (compile +1.22%, code +0.67%): knuth-bendix -32.8%,
     tensor -12.4%. nucleic +20.1%, raytrace +7.7%, barnes-hut +5.6%, vliw +2.2% and mlyacc +1.1% lose, not by the JIT's
-    64 registers; the cause is looked for. The bootstrap at -O2: +0.87%. It removes psdes-random's pair, M1's open item.
+    64 registers (the cause: below). The bootstrap at -O2: +0.87%. It removes psdes-random's pair, M1's open item.
   - -O2 against -O1 on the MLton set is 5.84% fewer instructions at tier 2 with it, 4.57% without.
   - **Not met:** UQ with REBUILD saves 0.50% of the bootstrap's bytes for E11's 2.72%: at -O2 the function that gained,
     `StampTable.find`, is inlined. The tuple in a tuple of fxp's `getByte` is not built: nested alone, its allocation
     moves to the caller.
+  - **After it**, two faults of the JIT that `reworkers` had shown, both older:
+    - `reg_frame_live` kept a frame's slots alive for every handler of the function, popped ones too, so that the
+      collector kept dead objects (28458aa797): the bootstrap -3.95% at tier 2, the MLton set -0.35%, and -O2's loss
+      against -O1 on the compiler itself from 4.77% to 0.70%. The native back end's `NativeAlloc.liveness` has the same
+      fault and is M21's to mend;
+    - `choose_homes` gave a real a home in a floating-point register that every use converted (faa315c1ee): nucleic's
+      loss under `reworkers` from +20.3% to +5.0%, the MLton set -0.65% at -O1 and -1.21% at -O2.
 
 ### M9. Whole programs and units (D8 A; size, about 500 lines [estimate]; after M3, M4)
 
@@ -12107,6 +12161,26 @@ M12-M15 (the brief's third deliverable), M22.
   - the unit codec's version raised in the same commit; the store's tests green.
 * **Touches:** `lib/compiler/driver/unitstore.sml`, `unitmid.sml`, `unitbasis.sml`, `lib/compiler/core/midcodec.sml`,
   `lib/compiler/core/mono.sml`, `docs/units.md`.
+* **Done, with two gates missed** (2026-12-22, `ioi-m9` 77ae9a9307): a unit's basis keeps the Mid of its polymorphic
+  functions that take a function or test equality, up to 64 nodes, and later units copy and specialise them. Copies that
+  no later unit can name are shaken in a unit too. `rune --help` and docs/units.md say what `--units` leaves out at each
+  level: `loopify`, and at `-O2` `once`, `reworkers` and `results`.
+  - Instructions at tier 2, built in units over built whole: at `-O1` the MLton set 1.084 (from 1.191),
+    `tests/perf` 1.067 (from 1.121), the compiler 1.074 (from 1.141); at `-O2` 1.133 (from 1.249) and 1.117
+    (from 1.176).
+  - **Missed:** the 5% on all three, and the 1.5 times: `vector32-concat` 1.889, `pidigits` 1.700, `mandelbrot` 1.565
+    and `net_echo` 1.526 are past it at `-O1`.
+  - **Met:** a program made whole from its units' Mid has the bytes of a direct whole compile; Rune compiles MLton in
+    units in 47.98G instructions (48.32G before, the bound 51.17G), to 11.6 MB of code for 13.2.
+  - An edit recompiles more: a line added at the top of each of 33 files, one at a time, recompiles 61 units for 33,
+    though the mean build is cheaper (1.232G for 1.272G instructions); an edit of `List.exists` 79 for 1.
+  - **Departure:** the limit of 64 nodes is none of the sizes the milestone lists. It gains 2.9 points of the MLton set
+    over 24, for 0.3% more of Rune compiling MLton.
+  - Two older faults of the cache found and mended, in which a marked function's old copy stayed in a client and the
+    program printed the wrong result.
+  - **For the owner, an extension** (`M9/ext-final.patch`): small first-order bodies and constants exported too, and
+    `loopify` and `once` on what no later unit can name. The MLton set comes to 1.037, the compiler to 1.046,
+    `tests/perf` to 1.057, for cold compiles 6.1% (MLton set) and 3.7% (`tests/perf`) dearer than before M9.
 
 ### M10. Outside the IR (D40 B; size, about 400 lines [estimate]; after none)
 
@@ -12195,8 +12269,10 @@ M12-M15 (the brief's third deliverable), M22.
 * **Done** (2026-12-21, `ioi-m11` 1ec34f6396): Core handed to Mid as a value (every `.rbc` equal to the text handover's,
   168 of 168; the -O1 compile over E3's set -36.1%); Wadler's translation at every level (-6.1% at -O1, -7.4% at -O2, as
   E12); the Core simplifier counts no rewrite for a known case left as it was, which kept `core-specialise` running
-  every round (spectral_awards at -O2: 282.4M to 144.6M with the translation). Let to case dropped: its -1.9% in VM
-  instructions did not show at tier 2 beyond noise (R22). `CoreToMid` moved to rhc's own build fragment,
+  every round (spectral_awards at -O2: 282.4M to 144.6M with the translation). Let to case dropped: over E3's 56
+  programs at -O2 it takes 1.9% of tier 2's instructions, but its cycles lie within the noise, and `real_infer`
+  loses 4.4%, one rewrite taking a function past the inliner's size. By R22, which has tier 2's instructions decide,
+  that is too strict: M22 looks at it again. `CoreToMid` moved to rhc's own build fragment,
   `lib/language/haskell/coretomid.build`.
 
 ### M12. The toolchain libraries (D32 B, R10; size, about 4,500 lines with tests [estimate]; after none)
@@ -12369,6 +12445,19 @@ M12-M15 (the brief's third deliverable), M22.
   - no `as`, `ld` or `cc` is run (checked by running with `PATH` emptied of them).
 * **Touches:** `lib/native`, `lib/link`, `lib/binfmt`, `src/driver/options.sml` and `main.sml` (`--native`, `-o`),
   `runtime/main.c` or `runtime/loader.c` (the linked table), `tests/runner/native.sml`, `Makefile`.
+* **Done** (2026-12-22, `ioi-m15` b612a93c02): `rune --native -o PROG` writes an x86-64 Linux executable and runs no
+  `as`, `ld` or `cc`: `NativeObject` writes the object through `lib/binfmt`, `lib/link` links it with a C runtime
+  archive of its own (`build/librunevm.a`), and the runtime starts from the linked table.
+  - The MLton set (49 of 49) and `tests/lang` (418 of 418) print and exit as the VM does; the compiler as an executable
+    (26.2 MB) compiles itself to `bin/rune.rbc`'s bytes. Rune's builds by itself, by MLton and by Poly/ML write the same
+    executables, byte for byte, of 30 programs and of the compiler.
+  - Variants: the whole `.rbc` stays inside (a tie on `hello`: 0.02% of the size), and E14's linker stays (a tie with
+    one pass: 182.11M VM instructions both).
+  - Three faults of M14's found and mended: a return to no code with `--jit=all`, an exit status after a restore, and
+    debug mode.
+  - **Left open:** saving an image from native code is refused; `--native` with `--units` needs `--whole`; checking the
+    linked bytecode is about half of the compiler executable's start-up (110.5M of 269.0M instructions, with 26.5M to
+    fill in the JIT's tables), which a checked executable could leave out.
 
 ### M16. A runtime built for Rune's linker (D32 C; size, about 500 lines [estimate]; after M15)
 
@@ -12387,6 +12476,23 @@ M12-M15 (the brief's third deliverable), M22.
   chroot without them); `readelf` shows PIE, RELRO, the CET note; `make check` green; the libraries' Poly/ML and MLton
   builds still pass (R10, R40).
 * **Touches:** `Makefile` (the runtime's build), `runtime/native/` (`_start`, the import table), `lib/link`.
+* **Done** (2026-12-22, `ioi-m16` e3e5d0b38b): `rune --native -o PROG` links the program's object with two files, a
+  runtime compiled for `lib/link` (`build/librunevm.a`) and a table of its imports (`build/native-link.txt`), and needs
+  no C development file. An installed Rune makes executables too.
+  - 457 of 457 tests of executables pass where the C headers, objects, archives and start files are hidden; the three
+    builds of the compiler (Rune, MLton, Poly/ML) write the same bytes for 30 programs and for the compiler.
+  - **PIE picked:** `hello` starts in 1,260,658 instructions, against 1,230,070 at a fixed address and 1,360,664 with
+    M15's. Full RELRO, a build-id over all of the input, and a note for the shadow stack alone, since the landings of
+    native code have no `endbr64`.
+  - The MLton set takes 0.9987 of M15's instructions, no program more. `hello` grows from 877,080 to 947,768 bytes. The
+    link of `hello` costs 28.3M VM instructions for 44.3M, the compiler's 466.2M for 182.2M, 298M of it the build-id.
+  - lldb 18.1.3 finds no address of `.data` or `.bss` in a process where the thread-local data begins with the writable
+    segment, as GNU ld lays it too; `lib/link` lays it past the segment.
+  - **Left open:** a static executable; several units' objects in one link; `make dist` does not carry the two files, so
+    a release cannot make executables yet; an executable made here needs glibc 2.38, as this machine's `bin/runevm`
+    does.
+  - **For the owner:** an executable checks its bytecode at each start, which is half of the compiler's start-up (268.7M
+    instructions for `--version`; 133.4M without). Beside machine code that nothing checks, the check guards little.
 
 ### M17. Debug and unwind information (D33 A, then B's experiment; size, about 1,200 lines [estimate]; after M15)
 
@@ -12408,6 +12514,20 @@ M12-M15 (the brief's third deliverable), M22.
 * **Done when:** runeopt's debug tests pass against native executables; `llvm-dwarfdump --verify` clean; B's result
   recorded either way.
 * **Touches:** `lib/binfmt` (DWARF), `lib/native`, `tests/runner/nativechecks.sml`.
+* **Done** (2026-12-22, `ioi-m17` 1ff5bffacb): native executables carry a symbol per function, DWARF's line table and
+  function names, and call frame information, always, whether or not a debugger is wanted.
+  - gdb and lldb stop at a source line and in the runtime's C and unwind to `main`; `llvm-dwarfdump --verify` is clean
+    on 440 executables, and their lines are held to the bytecode's at every landing. Up to 1% of the line table's rows
+    may name a place that the bytecode folded away (31 of 189,274 on the compiler), where runeopt's table was exact.
+  - Cost: the compiler's executable +10.0% (28,981,464 bytes), `hello` +12.5%, nothing at run time; `strip` takes it
+    out.
+  - **Variant B** (call frame information that walks the value stack) is dropped: a sample of perf's holds bytes of the
+    machine stack only, so none of its 158 samples in SML code reached `main`, where A's 139 of 139 did.
+  - **For the owner, a hybrid:** A in `.eh_frame`, for perf and libgcc, and B in `.debug_frame`, for debuggers only. gdb
+    and lldb would show every SML function of a backtrace, not the innermost alone, for 3.7% more bytes. It departs from
+    D33.
+  - **Left open:** an inlined function has its source lines but no entry of its own; the JIT's stubs share one frame
+    entry that is wrong inside some of them; no test runs perf.
 
 ### M18. Native tuning (D27 B, D28 B or D, D29 C, D30 B, D3, D23; size, about 800 lines [estimate]; after M14)
 
@@ -12439,6 +12559,24 @@ M12-M15 (the brief's third deliverable), M22.
 * **Done when:** each variant's verdict recorded with its figures; the kept ones pass G-native; the dropped ones
   removed.
 * **Touches:** `lib/native`, `runtime/gc/`, `runtime/register/jit/aot.c`, `lib/compiler/backend/low.sml`, `lowlint.sml`.
+* **Done** (2026-12-22, `ioi-m18` cf01f231b3): one variant of four is kept, and no level's placement changes. "The 35"
+  are the programs of the MLton set that `impl/M7/set.txt` lists; the set itself has 49.
+  - **D30 B kept:** in native loops that allocate, the allocation's limit is the poll; in those that call, the call's
+    room check is. With the mended hang below, natively against M14: the 35 take 0.44% fewer instructions (the worst
+    program +0.004%), the bootstrap 0.42%; the MLton set's code grows 0.5%, the compiler's shrinks 0.9%. Of 51,700
+    interrupts sent at random moments to 11 shapes of loop, none was missed.
+  - **D27 B dropped:** raw slots save 0.84% on the 49 (the 35: 0.94%), under the rule's 1%. The verdict is close:
+    `matrix-multiply`, which the 35 leave out, would bring those to 1.14%. Built beside the stack rather than in the
+    frame, and for reals only.
+  - **D29 C dropped:** native `call`/`ret` takes 1.003 of the 35's cycles and 1.013 of the bootstrap's (load 10 to 40).
+  - **D28 B and D not built:** all that handlers cost bounds their gain at 0.93% and 0.97% of the MLton set's cycles,
+    and at about 1.1% of HOL4's kernel [estimate; it cannot run natively, since images are refused].
+  - **D23:** native code reverses no pass's sign beyond 0.5% on any program of the MLton set. On the bootstrap two raw
+    totals do (`results` at `-O1`, `-O2` without `refs`), by one more full collection each; the program's own code does
+    not.
+  - **D3's GC kind per variable of Low** is not added: raw slots would have been its only user.
+  - A hang of M14's found and mended: an interrupt that waited when native code reached a call through a closure made
+    the program spin for ever. A call now polls where it claims its room.
 
 ### M19. runeopt retired (D34 A; size, about 3,000 lines removed [estimate]; after M15, M17)
 
@@ -12453,6 +12591,21 @@ M12-M15 (the brief's third deliverable), M22.
   `docs/native.md` describes the native back end.
 * **Touches:** `src/opt` (removed), `Makefile`, `runtime/register/jit/templates.c`, `docs/native.md`,
   `docs/plans/performance.md` (D11's status).
+* **Done** (2026-12-22, `ioi-m19` ee1e2c24ae): runeopt is gone, with `src/opt`, its build and its half of the templates'
+  generator. `make runeopt`, `test-opt` and `test-native` say what replaces them, and an install removes an older one's
+  files. The reader and the check of `.rbc` files moved to `src/isa`.
+  - **Beyond the milestone:** `rhc`, `rprolog`, `rscheme` and `rlisp` take `--native[=TARGET]`, since their tests ran
+    runeopt. `rprolog` compiles to native code in 8.7 s for runeopt's 21.6 s, `rscheme` in 22.5 for 38.2, `rlisp`
+    in 10.8 for 138; the executables are 13.5, 40.0 and 27.9 MB for 34.0, 55.2 and 198.6.
+  - One Scheme program runs in 1.14G instructions, tier 2 in 1.74G and runeopt's code in 2.82G. One Prolog program runs
+    in 25.3G, tier 2 in 23.1G and runeopt's in 55.3G: there native code is behind the JIT; why was not looked for (M22).
+  - `rhc` leaves a function that makes or forces a suspension to the JIT: 18 of the 112 functions of the program
+    measured were native.
+  - Every program of `tests/lang` that native code can run does so in the level milestone.
+  - **No successor:** native counts of instructions against the VM's (native code counts none, D31; the oracle compares
+    the bytes and objects allocated); an image saved from a native program, which is refused; native code from the stack
+    bytecode (D34 A).
+  - `lib/gas`, the assembler of runeopt's text (M12), had no user left and is removed (the owner, 2026-12-22).
 
 ### M20. Windows x64, PE/COFF (D36 A, D32, D33; size, about 2,500 lines [estimate]; after M15, M17)
 
@@ -12473,6 +12626,22 @@ M12-M15 (the brief's third deliverable), M22.
   compiler as a Windows executable compiles itself to the VM build's bytes; `llvm-readobj` clean.
 * **Touches:** `lib/binfmt` (PE/COFF), `lib/link`, `lib/native` (convention), `tests/runner/windowsdir.sml`, the Windows
   runner's scripts.
+* **Done** (2026-12-22, `ioi-m20` 14a84a181b): `rune --native=x86_64-windows -o PROG.exe` makes an executable for
+  Windows, on Linux or on Windows, and runs no assembler, linker or C compiler. `--native=TARGET` names the machine;
+  `--native` alone is the one the compiler runs on.
+  - `tests/perf` (17), `tests/aot` (13) and the MLton set (49) print, exit and report on Windows as the VM does here
+    (`output1` with its `/dev/null` renamed: the Windows VMs do not open that for writing). The compiler as
+    `rune.exe`, 28.4 MB, compiles itself there in 26 s to the bytes of the VM's build. `llvm-readobj` is clean.
+  - **Variant picked:** the runtime built for Rune's linker: a link reads 2 files and 1.4 MB, for the 18 files and 11.9
+    MB of mingw's archives.
+  - Unwinding: one `RUNTIME_FUNCTION` for the functions' code and one for the JIT's region. Windows' walker and gdb go
+    from C through native code and tier 2's to `main`, and name the innermost SML function alone. It is wrong inside the
+    enter and leave stubs, in the C the return barrier calls and at a `jmp *slot`.
+  - **Beyond the milestone:** the JIT's enter stub on Windows holds the room C may write in, so that no compiled code
+    moves the stack pointer to call C, which the one unwind entry rests on.
+  - Costs: the native stages 0.6% more instructions; Windows' code 0.6% larger than Linux'. The code for Linux keeps its
+    bytes. No instructions were counted on Windows.
+  - `make dist` carries no runtime for Windows' executables yet.
 
 ### M21. AArch64 (D36 A, D26, D35; size, about 3,500 lines [estimate]; after M15)
 
@@ -12494,6 +12663,25 @@ M12-M15 (the brief's third deliverable), M22.
 * **Done when:** `tests/perf` and the MLton set as AArch64 executables print as the VM does under qemu and on the CI
   host; the compiler compiles itself to the VM build's bytes there.
 * **Touches:** `lib/aarch64` (new), `lib/binfmt`, `lib/link`, `lib/native`, `runtime/register/jit/templates.c`.
+* **Done, but for the CI host** (2026-12-22, `ioi-m21` b339048fd0): `rune --native=aarch64-linux -o PROG` makes an
+  executable for AArch64, with an encoder (`lib/aarch64`), a linker and debug information of Rune's own.
+  - Under qemu `tests/perf`, `tests/aot` and the MLton set (49) print, exit and report as the VM does, and the compiler
+    as an AArch64 executable compiles itself to the bytes of the VM's build.
+  - **Open:** the job `native` of `.github/workflows/aarch64.yml`, which runs the same on such a machine and times it,
+    has not run: it runs for a pull request, or when started by hand.
+  - **D35:** one selector serves both machines, 1,907 lines, over a description of each (x86-64 256 lines, AArch64 223,
+    their signature 162); allocation, emission and the verifier are shared too. A third machine is one more description,
+    and one more compiled copy of the selector in the compiler.
+  - **Variant picked:** eight argument registers for six, 0.9926 of the instructions over the 18 programs measured whose
+    code differs (`ratio-regions` 0.968; `lexgen` 1.014, `fft` 1.007). These are the host's instructions under qemu, not
+    AArch64's own.
+  - Compile cost on MLton's build (R51, 39,030 instructions per operation of Low): x86-64 34,681, AArch64 34,209.
+  - An older fault of x86-64's code mended on the way: a raise kept alive what every handler of its function needs, not
+    the innermost's alone. The MLton set 0.9991, `hamlet` 0.973.
+  - The compiler's sources grew: the bootstrap costs 6.6% more VM instructions for M21's and 2.1% for M20's, and its
+    budgets were re-based.
+  - **Departures:** the runtime is built without libgcc's outline atomics; far branches are lengthened in place of
+    islands; `lib/link` makes no veneers and refuses a call past 128 MB.
 
 ### M22. The close: measure again (D39 A, R16; documents; after M1-M21)
 
@@ -13276,3 +13464,11 @@ owner took them.
 | R49 | `resimplify` stays at -O2: it passes R47, but at -O1 it costs the compiler's compile 6.4% for 1.2% of the MLton set's run; looked at again in the last tuning (M3) | the owner, 2026-12-22 |
 | R50 | The 4 MiB nursery with two rules, for the heap's floor and for a full collection (D40, M10) | the owner, 2026-12-22 |
 | R51 | D24's budget on the compiler MLton builds: 39,030 machine instructions per Low operation (M14) | the owner, 2026-12-22 |
+| R52 | A build in units keeps small first-order bodies and constants too, and makes loops and calls once of what no later unit can name, for a dearer cold compile (D8, M9) | the owner, 2026-12-22 |
+| R53 | The bytecode inside a native executable is trusted, as its machine code is; every other bytecode is checked (D24, M16) | the owner, 2026-12-22 |
+| R54 | Two sets of unwind tables: `.eh_frame` for what unwinds at run time, `.debug_frame` with every SML function for debuggers (D33, M17) | the owner, 2026-12-22 |
+| R55 | `make dist` carries the runtime that native executables are linked with (D32, M16) | the owner, 2026-12-22 |
+| R56 | `noreturn` leaves -O1: to -O2 if it gains there, else removed (D5, M4) | the owner, 2026-12-22 |
+| R57 | `lib/gas` is removed with runeopt, whose text it read (D34, M12, M19) | the owner, 2026-12-22 |
+| R58 | A pass that gains well on some programs and is not worth a level's default may be kept as an optional pass, behind a command-line argument and off by default (D23) | the owner, 2026-12-22 |
+| R59 | Reals live across a call are kept raw beside the stack in native code (D27 B), by default, while no program runs slower for it (D27, M18) | the owner, 2026-12-22 |
