@@ -92,12 +92,14 @@ struct
      (valueHashes), those functions being now
      its small polymorphic ones that take a function or test equality too
      (Expand.keepValues), whose Mid names an earlier unit's function where the
-     unit has a copy of it (ir-and-optimization M9); 31: a function's worker
+     unit has a copy of it (ir-and-optimization M9); 31: a function's summary
+     without whether a call of it never returns (Effects.pack), which nothing
+     reads since the cut after such a call went (M4); 32: a function's worker
      and how that takes its arguments (Workers.across), and the constant a
      global is (Simplify.constantsBefore), the functions kept being also those
      of a few nodes and those that take a function and are not polymorphic
      (M9 again) *)
-  val version = 31
+  val version = 32
   val magic = "RBI"
 
   (* ---- the kinds of names ---- *)

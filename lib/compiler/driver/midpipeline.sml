@@ -94,8 +94,7 @@ struct
      that does not call itself) from -O1, where MLton's programs ran 0.8%
      fewer instructions at tier 2 with it in the geometric mean (md5-s
      21.2%, tensor 4.9%) for 0.1% more of their compile, and the compiler
-     compiled itself 1.1% dearer into 3.1% more code (M3); `noreturn`, the
-     cut after a call that never returns, from -O1 (D23); and `cse`,
+     compiled itself 1.1% dearer into 3.1% more code (M3); `cse`,
      Simplify's sharing of what a step before made, and `gvn`, the value
      numbering on Low, a stage of its own after lower, from -O1 (D10, M4),
      where MLton's programs ran 1.4% fewer instructions at tier 2 with each
@@ -106,7 +105,7 @@ struct
      none of its compile *)
   val parts : (string * string * int) list =
     [("simplify", "inline", 1), ("simplify", "specialise", 1), ("simplify", "equality", 1), ("simplify", "once", 2),
-     ("simplify", "fspec", 1), ("simplify", "noreturn", 1), ("simplify", "cse", 1), ("simplify", "concat", 1),
+     ("simplify", "fspec", 1), ("simplify", "cse", 1), ("simplify", "concat", 1),
      ("lower", "results", 2), ("lower", "gvn", 1)]
   fun partEnabled (name : string) : bool =
     case List.find (fn (_, n, _) => n = name) parts of
@@ -118,7 +117,7 @@ struct
      that no pass reads a global of a front end's *)
   fun simplifyOptions () : Simplify.options =
     {inline = partEnabled "inline", specialise = partEnabled "specialise", equality = partEnabled "equality",
-     once = partEnabled "once", fspec = partEnabled "fspec", noreturn = partEnabled "noreturn", cse = partEnabled "cse",
+     once = partEnabled "once", fspec = partEnabled "fspec", cse = partEnabled "cse",
      concat = partEnabled "concat",
      loopify = if here "loopify" then #loopify (!MidOptions.current) else MidOptions.Off, limits = MidOptions.limits (!Pass.level)}
   fun monoOptions () : Mono.options = {budget = #copyBudget (MidOptions.limits (!Pass.level))}

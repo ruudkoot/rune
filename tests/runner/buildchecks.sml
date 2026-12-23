@@ -1455,26 +1455,16 @@ struct
           in if status=0 then () else failed ("does not compile at RUNE_LINT=2: " ^ error ^ "\n  RUNE_LINT=2 " ^ compile) end
       | found => failed (Int.toString (length found) ^ " lines of its recipe write it with -o, not one: make -n -W bin/rune.rbc " ^ target)
     end
-  (* tools/NAME, a test of each tool that no other test of the level campaign
-     names (Test.needs), which nothing there would compile, or only as a
-     prerequisite: a tool added to the Makefile has one until a test uses it.
-     They are of the level campaign and not the milestone's; campaign says
-     which of the others are, by what each says of itself. Where the
-     Makefile's text shows no tool at all, tools/@none says so and fails *)
-  fun tools campaign others =
-    let
-      val all=makefileTools ()
-      val unused=List.foldl (fn (t,m) => StringMap.insert (m,t,())) StringMap.empty all
-      fun drop (t,m)=case StringMap.find (m,t) of SOME () => StringMap.remove (m,t) | NONE => m
-      (* a tool's wrapper bin/NAME is made from it *)
-      fun named (t,m)=if String.isPrefix "bin/" t then drop (t,drop (t ^ ".rbc",m)) else m
-      val unused=List.foldl (fn ({meta,...},m) => if campaign meta then List.foldl named m (#needs meta : string list) else m)
-                            unused (Test.leaves others)
-    in
-      tagged ["nightly","campaign-only","component:build","component:compiler"]
-        (Test.describe "tools" (if List.null all then [job "@none" ["build-tool-none"] []]
-                                else List.map (fn t => job (OS.Path.base (OS.Path.file t)) ["build-tool-lint",t] []) (StringMap.keys unused)))
-    end
+  (* tools/NAME, a test of each tool of the Makefile, of the level campaign
+     and not the milestone's: what compiles a tool a test names is make's to
+     say, with the lints or without. Not the compiler, whose rule has it lint
+     itself, and which is there before anything else is made. Where the Makefile's text shows no tool
+     at all, tools/@none says so and fails *)
+  fun tools () =
+    tagged ["nightly","campaign-only","component:build","component:compiler"]
+      (Test.describe "tools" (case List.filter (fn t => t <> "bin/rune.rbc") (makefileTools ()) of
+          [] => [job "@none" ["build-tool-none"] []]
+        | all => List.map (fn t => job (OS.Path.base (OS.Path.file t)) ["build-tool-lint",t] []) all))
   fun command ["build-asm-check"]=SOME asmCheck
     | command ["build-tool-lint",target]=SOME (fn () => toolLint target)
     | command ["build-tool-none"]=SOME (fn () => say "FAIL tools: no rule of a bin/NAME.rbc in the Makefile's text (BuildChecks.makefileTools)\n")

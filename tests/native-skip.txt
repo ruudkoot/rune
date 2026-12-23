@@ -10,6 +10,7 @@
 *native* | rt.args_name | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
 *native* | rt.fork_image | UNSUPPORTED | image: the emulated fork hands the child its world as one (docs/native.md, Images)
 *native* | rt.gc_cap-image | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
+*native* | rt.restore_real-homes | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
 *native* | rt.restore_world | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
 *native* | rt.save_first | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
 *native* | rt.save_interrupt | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)

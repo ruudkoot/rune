@@ -928,7 +928,6 @@
 - `asReal` (val): [PDF_COS](../pdf/sig/PDF_COS.md#val-asreal) (`pdf`)
 - `asRole` (val): [CUBE_DIM](../cube/sig/CUBE_DIM.md#val-asrole) (`cube`)
 - `ASRV` (con): [A64](../aarch64/sig/A64.md#con-asrv) (`aarch64`)
-- `assemble` (val): [GAS](../gas/sig/GAS.md#val-assemble) (`gas`)
 - `Assembly` (con): [GRAPH_SHAPE](../graphviz/sig/GRAPH_SHAPE.md#con-assembly) (`graphviz`)
 - `asserta` (val): [PL_DB](../language/prolog/sig/PL_DB.md#val-asserta) (`language/prolog`)
 - `assertz` (val): [PL_DB](../language/prolog/sig/PL_DB.md#val-assertz) (`language/prolog`)

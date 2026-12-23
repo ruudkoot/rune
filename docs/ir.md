@@ -54,11 +54,10 @@ what `simplify` does besides shrinking, each of which may be left out, as
 are `equality`, `fspec`, its specialisation for functions given a
 function that does not call itself, and `once`, its inlining of a
 function called once whatever its size, which runs from `-O2`, and
-`noreturn`, its cut after a call that never returns, and `cse`, its
-sharing of what a step before made, both from `-O1` (*Effects*, below),
-and `concat`, its joining of a chain of `^`, from `-O1`;
+`cse`, its sharing of what a step before made (*Effects*, below), and
+`concat`, its joining of a chain of `^`, both from `-O1`;
 `results` is what `lower` does of results
-in globals (see *Low*), from `-O2`. These ten are the parts of stages
+in globals (see *Low*), from `-O2`. These nine are the parts of stages
 (`MidPipeline.parts`, `Pipeline.parts`), which have no stage of their
 own. `gvn`, the value numbering on Low, from `-O1`, is a stage after
 `lower`, which `--passes` names as a part of `lower`.
@@ -138,7 +137,7 @@ in units goes without*):
 | Level | The optional passes and parts | `simplify`'s limits: `inlineSize`, `specialiseSize`, `growth`, `rounds`, `flattenJoin`; `mono`'s `copyBudget` |
 |---|---|---|
 | `-O0` | `trees`, `shake` (a whole program) | -- (no `simplify`, no `mono`) |
-| `-O1` | those, `expand`, `lift` (twice), `mono`, `workers`, `simplify` with `inline`, `specialise`, `equality`, `fspec`, `noreturn`, `cse` and `concat`, `refs`, `uncurry`, `shake` again, and `gvn` | 12, 64, 100%, 2, on; 150% |
+| `-O1` | those, `expand`, `lift` (twice), `mono`, `workers`, `simplify` with `inline`, `specialise`, `equality`, `fspec`, `cse` and `concat`, `refs`, `uncurry`, `shake` again, and `gvn` | 12, 64, 100%, 2, on; 150% |
 | `-O2` | those, `once`, `reworkers`, `valfun`, `resimplify` and `results` | 16, 64, 100%, 3, on; 150% |
 | `-O3`, `-O4` | those of `-O2` | those of `-O2`, for now (below) |
 
@@ -378,9 +377,9 @@ times 16's (6.1 billion instructions; 37.6 s, of which `resimplify` 10.1
 s and the register target's allocation 23.0 s, against 0.3 s and 0.2 s),
 for 61% more code: a cliff for `-O3` to mind, which 16 stays clear of.
 
-The passes of ir-and-optimization M4 -- `noreturn`, `cse` and `gvn` --
-measured as they landed, against each level told to leave the three out
-(`--passes`; the compiler so made compiling itself, whole; MLton's 44
+The passes of ir-and-optimization M4 -- `cse` and `gvn`, and `noreturn`,
+which went after it (below) -- measured as they landed, against each level
+told to leave the three out (`--passes`; the compiler so made compiling itself, whole; MLton's 44
 programs and `tests/perf`'s 15, the geometric mean of each program;
 counted):
 
@@ -405,10 +404,6 @@ counted):
   at tier 2, `zebra` (2.1%): `gvn` leaves its loop 15 reads of what its
   closure captured where there were 87, and so keeps those values across
   the loop's ten calls.
-* `noreturn` is at `-O1` by D23, not by its rule: what it adds to the set
-  is nothing at tier 2 on MLton's programs and `tests/perf` and 0.02% on
-  the compiler, for 0.3% of the compiler's compile (1.3% where `cse` does
-  not make the summaries first).
 * `-O2` gains what `-O1` does. Against itself without the three, no
   program of MLton's runs over 1% more instructions at tier 2 (`pidigits`
   0.9%, a run of 21,543 instructions in the VM); of `tests/perf`'s,
@@ -418,6 +413,17 @@ counted):
   and the 0 that the loop tests is then the 0 that some of its arms
   return, so that it holds a register through every turn of the loop where
   the arm had an immediate operand (4 to 14 machine instructions a call).
+* `noreturn` cut what follows a call of a function that never returns,
+  by a fact of its own in the summaries (*Effects*), from `-O1` by D23. It
+  met neither level's rule and was taken out (the owner's word of
+  2026-12-22). At `-O1` it added nothing at tier 2 on MLton's programs and
+  `tests/perf` and 0.02% on the compiler, for 0.4% of the compiler's
+  compile, that fact's 0.2% among it. At `-O2`, measured again with every pass since, it changed the
+  code of 5 of MLton's programs and none of `tests/perf`'s: at tier 2
+  `hamlet` ran 0.16% more, for 0.43% fewer instructions in the VM, and the
+  others within 0.01%, MLton's programs 0.004% more in the geometric mean,
+  and the compiler 0.012% fewer, for 0.8% of its compile, 195 times what
+  it saved of a run of the compiler, counted in the VM.
 * Measured and left out: constants shared across calls too (`g7`), 0.1%
   better on MLton's programs, with `fxp` 1.0% worse, against `tailfib`
   0.2% at most, for 0.2% more of their compile, and the compiler no
@@ -1529,29 +1535,27 @@ graph a strongly connected component at a time, its callees' first
 constructor, an exception or a closure made, a new exception's name, a
 global set, a raise, a `JoinRec` (a loop) -- and its callees', where a call
 of a function the program has not (a parameter, a field) is every effect;
-the kinds it reads and writes; whether it certainly returns or raises
+the kinds it reads and writes; and whether it certainly returns or raises
 (`term`: no loop, no call of its own component, and none of a function
-that may not); and whether it never returns (`nret`, the greatest fixpoint
-over its component: each of its ways raises, calls a function that never
-returns, or loops). What a pass may do with a call follows:
+that may not). What a pass may do with a call follows:
 `Effects.csePure` (effects at most raising and looping: two calls of the
 same arguments may be one), `shareable` (as `csePure`, and making
-immutable objects, which two calls may share, R39), `dropOk` (`term`, and nothing but allocating
-and reading: a call nothing uses may go), `nret` (what follows a call is
-cut). `simplify` makes the table of the program it is given where
-`noreturn` or `cse` runs, and it holds through its rounds, since what
-`simplify` makes of a function is never less pure than the function was;
-`MidLint`, at level 2, works it out again of the program each pass makes
-and refuses a function whose stored summary says more than its body does
-(that two calls may be one where they may not, that a call may go, that it
-never returns or never raises, or that it reads or writes fewer kinds).
+immutable objects, which two calls may share, R39) and `dropOk` (`term`,
+and nothing but allocating and reading: a call nothing uses may go).
+`simplify` makes the table of the program it is given where `cse` runs, and
+it holds through its rounds, since what `simplify` makes of a function is
+never less pure than the function was; `MidLint`, at level 2, works it out
+again of the program each pass makes and refuses a function whose stored
+summary says more than its body does (that two calls may be one where they
+may not, that a call may go, that it never raises, or that it reads or
+writes fewer kinds).
 `lower` starts each compile with no table.
 
 In units, a unit gives the summaries of its functions of the top level
 to the units after it, in its basis beside their being known by name
 (`Effects.imported`, `UnitBasis`; [units.md](units.md)): a call of one of
-them is no unknown call, so that a client may share it, drop it or cut
-after it, and the fingerprint of the function holds its summary, so that
+them is no unknown call, so that a client may share it or drop it, and the
+fingerprint of the function holds its summary, so that
 a client is compiled again where it changes (`tests/runner/cachefacts.sml`,
 `fact-effects`). A whole program has none.
 
@@ -1946,14 +1950,7 @@ says that it returns and changes nothing (*Effects*, above).
   and its `=` is `poly_eq`: a datatype whose constructor takes it at a
   bigger type, a non-uniform one, has a new type at each level, and
   functions made for each would never end (`tests/lang/rt.equality_nonuniform`).
-* **`noreturn`** (in `simplify`, from `-O1`; ir-and-optimization M4, D5 A
-  and D23): what follows a call of a function that never returns (`nret`,
-  *Effects*) is cut, `unreachable` in its place, and the call is left as it
-  was, no tail call, so that its frame is in a trace as at `-O0`
-  (`tests/ir/noreturn.sml`) -- where what follows is more than `unreachable`
-  is (a raise of `Match`, three steps of Low): not a return of an atom, nor
-  a raise, nor a jump to a join point that another jump keeps.
-* **`cse`** (in `simplify`, from `-O1`; M4, D10 B): as `simplify` walks a
+* **`cse`** (in `simplify`, from `-O1`; ir-and-optimization M4, D10 B): as `simplify` walks a
   definition in its first round it keeps what each step made, and a step
   that made the same value as one before it -- the same operation on the
   same atoms, at the same types -- is that step's variable
