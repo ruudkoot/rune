@@ -28,11 +28,16 @@ struct
 
      A pass or part says the level it runs from (Pipeline.parts,
      MidPipeline.parts, standardPasses), and Simplify's limits are the
-     level's (MidOptions.atLevel). *)
+     level's (MidOptions.atLevel). One that gains well on some programs and
+     not enough over the set for any level says noLevel, and runs where
+     --with-passes names it (R58). *)
   val level = ref 1
   val () = CompilerState.cellRoot ("Pass.level", level)
   val only : string list option ref = ref NONE     (* --passes: the optional passes to run *)
   val () = CompilerState.cellRoot ("Pass.only", only)
+  (* --with-passes: passes to run beside those of the level, or of --passes *)
+  val also : string list ref = ref []
+  val () = CompilerState.cellRoot ("Pass.also", also)
   val dumpBefore : string list ref = ref []
   val () = CompilerState.cellRoot ("Pass.dumpBefore", dumpBefore)
   val dumpAfter : string list ref = ref []
@@ -129,13 +134,18 @@ struct
   val laterNames : (int -> bool) option ref = ref NONE
   val () = CompilerState.cellRoot ("Pass.laterNames", laterNames)
 
+  (* the level of a pass that no level runs, past them all *)
+  val noLevel = 1000
+
   (* Whether an optional pass runs at the level given: --passes names the
      ones to run, whatever the level; otherwise a pass runs from its level
-     up. *)
+     up; and --with-passes names others besides, `all` every one that no
+     level runs. *)
   fun enabled (name : string, fromLevel : int) : bool =
-    case !only of
-      SOME names => List.exists (fn n => n = name) names
-    | NONE => !level >= fromLevel
+    (case !only of
+       SOME names => List.exists (fn n => n = name) names
+     | NONE => !level >= fromLevel)
+    orelse List.exists (fn n => n = name orelse n = "all" andalso fromLevel = noLevel) (!also)
 
   (* Whether a rewrite may be made: always, unless --fuel has run out. *)
   fun spend () : bool =
