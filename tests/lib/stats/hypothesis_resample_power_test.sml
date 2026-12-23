@@ -258,6 +258,23 @@ struct
           andalso Vector.sub (adj, 0) >= Vector.sub (rawP, 0) - 1.0e~12
           andalso Vector.all (fn p => p >= 0.0 andalso p <= 1.0) adj
         end) adjMethods
+
+      (* Wilcoxon signed-rank with zero differences & ties vs R stats::wilcox.test *)
+      val wx1 = Vector.fromList [0.0, 0.0, 1.0, 1.0, ~1.0, 2.0, 2.0, 2.0, 3.0, 3.0, 5.0, 0.0]
+      val wTiesT = HypothesisTest.wilcoxonSignedRank {
+        mu = 0.0, confLevel = 0.95, alternative = HypothesisTest.TwoSided, exact = NONE, correct = true
+      } wx1
+      val wTiesF = HypothesisTest.wilcoxonSignedRank {
+        mu = 0.0, confLevel = 0.95, alternative = HypothesisTest.TwoSided, exact = NONE, correct = false
+      } wx1
+      val wx2 = Vector.fromList [1.0, 1.0, 1.0, 2.0, 3.0, 4.0, 5.0]
+      val wShift = HypothesisTest.wilcoxonSignedRank {
+        mu = 1.0, confLevel = 0.95, alternative = HypothesisTest.TwoSided, exact = NONE, correct = true
+      } wx2
+      fun ciMatch (rOpt, expLo, expHi, eps) =
+        case rOpt of
+          SOME (lo, hi) => approx (eps, lo, expLo) andalso approx (eps, hi, expHi)
+        | NONE => false
     in
       check ("Non-parametric tests & Hodges-Lehmann CI",
         #pValue mw < 0.02
@@ -271,6 +288,19 @@ struct
         andalso #pValue sg < 0.1
         andalso #pValue rn > 0.0
         andalso #pValue mood < 0.05);
+      check ("Wilcoxon signed-rank zero-diff & ties R parity",
+        approx (1.0e~12, #statistic wTiesT, 43.0)
+        andalso approx (1.0e~12, #pValue wTiesT, 0.01692533300395738)
+        andalso approx (1.0e~12, Option.valOf (#estimate wTiesT), 2.0)
+        andalso ciMatch (#ci wTiesT, 0.5000178993434652, 3.499982100656535, 1.0e~4)
+        andalso approx (1.0e~12, #statistic wTiesF, 43.0)
+        andalso approx (1.0e~12, #pValue wTiesF, 0.01436381485553226)
+        andalso approx (1.0e~12, Option.valOf (#estimate wTiesF), 2.0)
+        andalso ciMatch (#ci wTiesF, 0.9999461846668214, 3.000053815333178, 1.0e~4)
+        andalso approx (1.0e~12, #statistic wShift, 10.0)
+        andalso approx (1.0e~12, #pValue wShift, 0.1003482464622908)
+        andalso approx (1.0e~12, Option.valOf (#estimate wShift), 3.5)
+        andalso ciMatch (#ci wShift, 2.000056384042874, 4.999943615957125, 1.0e~4));
       check ("All 8 pAdjust methods", allAdjOk)
     end
 
@@ -368,7 +398,19 @@ struct
         andalso approx (1.0e~4, nP, 50.0)
         andalso approx (1.0e~4, nA, 15.0)
         andalso approx (1.0e~4, nC, 80.0)
-        andalso approx (1.0e~4, nR, 40.0))
+        andalso approx (1.0e~4, nR, 40.0));
+      Expect.raises ("sampleSizeTTest rejects power < alpha",
+        isStatsErr StatsError.InvalidInput,
+        fn () => Power.sampleSizeTTest {
+          kind = Power.TwoSampleT, power = 0.03, delta = 0.5, sd = 1.0,
+          alpha = 0.05, alternative = HypothesisTest.TwoSided
+        });
+      Expect.raises ("sampleSizeTTest rejects power = alpha",
+        isStatsErr StatsError.InvalidInput,
+        fn () => Power.sampleSizeTTest {
+          kind = Power.TwoSampleT, power = 0.05, delta = 0.5, sd = 1.0,
+          alpha = 0.05, alternative = HypothesisTest.TwoSided
+        })
     end
 
   val tests =

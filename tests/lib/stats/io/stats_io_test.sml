@@ -588,6 +588,116 @@ struct
         posterior = [("mu", Tensor.fromList TensorDtype.f64 ([1, 2], [1.0, 0.0 / 0.0]))],
         logLikelihood = NONE, posteriorPredictive = [], sampleStats = NONE
       }
+
+      fun rebuildRstat (bytes : Word8Vector.vector, mutMeta : Json.value -> Json.value,
+                        mutTensors : (string * DynTensor.t) list -> (string * DynTensor.t) list) : Word8Vector.vector =
+        let
+          val metaLen = IntInf.toInt (Binary.getU64LE (bytes, 8))
+          val weightsLen = IntInf.toInt (Binary.getU64LE (bytes, 16))
+          val metaBytes = Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, 24, SOME metaLen))
+          val metaJson = Json.parseBytes JsonConfig.default metaBytes
+          val newMetaStr = Json.encodeCanonical (mutMeta metaJson)
+          val wBytes = Word8VectorSlice.vector (Word8VectorSlice.slice (bytes, 24 + metaLen, SOME weightsLen))
+          val decodedSt = TensorSafetensors.decode TensorError.defaultLimits wBytes
+          val newWBytes = TensorSafetensors.encode {
+            metadata = #metadata decodedSt,
+            tensors = mutTensors (#tensors decodedSt)
+          }
+        in
+          mkRstatRaw (newMetaStr, newWBytes)
+        end
+
+      fun replaceTensor (name : string, newT : DynTensor.t) (ts : (string * DynTensor.t) list) =
+        List.map (fn (k, v) => if k = name then (k, newT) else (k, v)) ts
+
+      fun setParamField (key : string, v : Json.value) (root : Json.value) : Json.value =
+        case Json.toObject root of
+          SOME fs =>
+            Json.Object (List.map (fn (k, fv) =>
+              if k = "params" then
+                (case Json.toObject fv of
+                   SOME pfs => (k, Json.Object (List.map (fn (pk, pv) => if pk = key then (pk, v) else (pk, pv)) pfs))
+                 | NONE => (k, fv))
+              else (k, fv)) fs)
+        | NONE => root
+
+      val survD = StatsDataset.makeSurvivalData {
+        nSamples = 20, nFeatures = 2, censorRate = 0.2,
+        baselineRate = 0.1, baselineShape = 1.2, seed = 0w29
+      }
+      val aftBytes = StatsPersist.encodeAft (Survival.fitAft {
+        dist = Survival.AftWeibull, time = #time survD, event = #event survD, x = #x survD,
+        offset = NONE, weights = NONE, featureNames = NONE,
+        alpha = 0.05, maxIter = 100, tol = 1.0e~8
+      })
+      val aftBadCov = rebuildRstat (aftBytes, fn j => j,
+        replaceTensor ("cov_params", DynTensor.F64 (Tensor.zeros TensorDtype.f64 [1, 1])))
+
+      val arD = StatsDataset.makeArimaSeries {
+        n = 30, ar = Vector.fromList [0.5], ma = Vector.fromList [],
+        d = 0, sigma = 0.5, mean = 0.5, seed = 0w31
+      }
+      val arimaBytes = StatsPersist.encodeArima (TimeSeries.fitArima {
+        order = {p = 1, d = 0, q = 0}, trend = true
+      } (#y arD))
+      val arimaBadResid = rebuildRstat (arimaBytes, fn j => j,
+        replaceTensor ("residuals", DynTensor.F64 (Tensor.zeros TensorDtype.f64 [5])))
+      val arimaBadFitted = rebuildRstat (arimaBytes, fn j => j,
+        replaceTensor ("fitted", DynTensor.F64 (Tensor.zeros TensorDtype.f64 [5])))
+
+      val gaD = StatsDataset.makeGarchSeries {
+        n = 60, omega = 0.1, alpha = Vector.fromList [0.15],
+        beta = Vector.fromList [0.75], mu = 0.0, seed = 0w41
+      }
+      val garchBytes = StatsPersist.encodeGarch (TimeSeries.fitGarch {
+        model = TimeSeries.Garch, dist = TimeSeries.InnovNormal,
+        p = 1, q = 1, meanOrder = 0, includeMean = true
+      } (#y gaD))
+      val garchBadCoefLen = rebuildRstat (garchBytes,
+        setParamField ("coef_names", Json.Array [Json.String "only_one"]),
+        fn ts => replaceTensor ("coef_aliased", DynTensor.U8 (Tensor.zeros TensorDtype.u8 [1]))
+                   (replaceTensor ("coef_values", DynTensor.F64 (Tensor.zeros TensorDtype.f64 [1, 6])) ts))
+      val garchBadQmlLen = rebuildRstat (garchBytes,
+        setParamField ("qml_coef_names", Json.Array [Json.String "only_one"]),
+        fn ts => replaceTensor ("qml_coef_aliased", DynTensor.U8 (Tensor.zeros TensorDtype.u8 [1]))
+                   (replaceTensor ("qml_coef_values", DynTensor.F64 (Tensor.zeros TensorDtype.f64 [1, 6])) ts))
+      val garchBadCoefShape = rebuildRstat (garchBytes, fn j => j,
+        replaceTensor ("coef_values", DynTensor.F64 (Tensor.zeros TensorDtype.f64 [1, 6])))
+      val garchBadQmlShape = rebuildRstat (garchBytes, fn j => j,
+        replaceTensor ("qml_coef_values", DynTensor.F64 (Tensor.zeros TensorDtype.f64 [1, 6])))
+
+      val smallIdata : Mcmc.inference_data = {
+        nChains = 2, nDraws = 3,
+        posterior = [("mu", Tensor.fromList TensorDtype.f64 ([2, 3], [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]))],
+        logLikelihood = NONE, posteriorPredictive = [], sampleStats = NONE
+      }
+      val smallNpz = #npz (StatsArvizJson.encodeNpz {compress = false} smallIdata)
+      val stanBadDiagCases = [
+        ("Stan CSV treedepth__ 1e20 -> InvalidFormat", "treedepth__,mu\n1e20,1.0\n"),
+        ("Stan CSV treedepth__ 2^63 -> InvalidFormat", "treedepth__,mu\n9223372036854775808,1.0\n"),
+        ("Stan CSV n_leapfrog__ 1e20 -> InvalidFormat", "n_leapfrog__,mu\n1e20,1.0\n"),
+        ("Stan CSV n_leapfrog__ 2^63 -> InvalidFormat", "n_leapfrog__,mu\n9223372036854775808,1.0\n"),
+        ("Stan CSV divergent__ -1 -> InvalidFormat", "divergent__,mu\n-1,1.0\n"),
+        ("Stan CSV divergent__ 2.5 -> InvalidFormat", "divergent__,mu\n2.5,1.0\n"),
+        ("Stan CSV divergent__ 0.5 -> InvalidFormat", "divergent__,mu\n0.5,1.0\n")
+      ]
+      val npzMismatchCases = [
+        ("ArviZ decodeNpz n_chains mismatch -> ShapeMismatch",
+         "{\"format\":\"arviz-npz\",\"version\":1,\"n_chains\":3,\"n_draws\":3}"),
+        ("ArviZ decodeNpz n_draws mismatch -> ShapeMismatch",
+         "{\"format\":\"arviz-npz\",\"version\":1,\"n_chains\":2,\"n_draws\":5}"),
+        ("ArviZ decodeNpz data_vars.mu.shape mismatch -> ShapeMismatch",
+         "{\"format\":\"arviz-npz\",\"version\":1,\"n_chains\":2,\"n_draws\":3,\"posterior\":{\"data_vars\":{\"mu\":{\"shape\":[2,4]}}}}")
+      ]
+      val persistShapeCases = [
+        ("rstat Aft cov_params shape mismatch -> ShapeMismatch", aftBadCov),
+        ("rstat Arima residuals shape mismatch -> ShapeMismatch", arimaBadResid),
+        ("rstat Arima fitted shape mismatch -> ShapeMismatch", arimaBadFitted),
+        ("rstat Garch coef length mismatch -> ShapeMismatch", garchBadCoefLen),
+        ("rstat Garch qml_coef length mismatch -> ShapeMismatch", garchBadQmlLen),
+        ("rstat Garch coef_values tensor shape mismatch -> ShapeMismatch", garchBadCoefShape),
+        ("rstat Garch qml_coef_values tensor shape mismatch -> ShapeMismatch", garchBadQmlShape)
+      ]
     in
       (* StatsPersist errors *)
       Expect.raises ("rstat bad magic -> InvalidFormat", isStatsErr StatsError.InvalidFormat,
@@ -606,6 +716,9 @@ struct
         fn () => StatsPersist.decodeOls lim rstatBytes);
       Expect.raises ("rstat encode NaN -> NonFiniteInput", isStatsErr StatsError.NonFiniteInput,
         fn () => StatsPersist.encode (StatsPersist.InferenceData nanIdata));
+      List.app (fn (label, payload) =>
+        Expect.raises (label, isStatsErr StatsError.ShapeMismatch,
+          fn () => StatsPersist.decode lim payload)) persistShapeCases;
 
       (* StatsStanCsv errors *)
       Expect.raises ("Stan CSV empty -> EmptyData", isStatsErr StatsError.EmptyData,
@@ -625,6 +738,9 @@ struct
           ByteSource.fromBytes (Byte.stringToBytes "a\n1.0\n"),
           ByteSource.fromBytes (Byte.stringToBytes "b\n1.0\n")
         ]);
+      List.app (fn (label, csvStr) =>
+        Expect.raises (label, isStatsErr StatsError.InvalidFormat,
+          fn () => StatsStanCsv.readSource lim (ByteSource.fromBytes (Byte.stringToBytes csvStr)))) stanBadDiagCases;
 
       (* StatsArvizJson errors *)
       Expect.raises ("ArviZ malformed JSON -> InvalidFormat", isStatsErr StatsError.InvalidFormat,
@@ -648,7 +764,10 @@ struct
       Expect.raises ("ArviZ encode NaN -> NonFiniteInput", isStatsErr StatsError.NonFiniteInput,
         fn () => StatsArvizJson.encode nanIdata);
       Expect.raises ("ArviZ decodeArchive invalid zip -> InvalidFormat", isStatsErr StatsError.InvalidFormat,
-        fn () => StatsArvizJson.decodeArchive lim (Byte.stringToBytes "NOT_A_ZIP"))
+        fn () => StatsArvizJson.decodeArchive lim (Byte.stringToBytes "NOT_A_ZIP"));
+      List.app (fn (label, metaStr) =>
+        Expect.raises (label, isStatsErr StatsError.ShapeMismatch,
+          fn () => StatsArvizJson.decodeNpz lim {json = metaStr, npz = smallNpz})) npzMismatchCases
     end
 
   val tests =

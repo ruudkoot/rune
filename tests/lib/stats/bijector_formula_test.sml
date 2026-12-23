@@ -233,6 +233,38 @@ struct
       }
       val bombTerms = "y ~ (a + b + c + d + e + f + g)^4"
       val bombDepth = "y ~ (((((((((x)))))))))"
+
+      val splineCases = [
+        (2, 3, [1.0, 2.0]),
+        (5, 4, [1.0, 2.0, 3.0, 4.0, 5.0]),
+        (6, 5, [5.0, 1.0, 3.0, 3.0, 2.0, 4.0]),
+        (11, 5, [10.0, 2.0, 5.0, 5.0, 1.0, 8.0, 3.0, 7.0, 7.0, 4.0, 9.0]),
+        (12, 6, [12.0, 3.0, 6.0, 1.0, 6.0, 9.0, 2.0, 11.0, 4.0, 8.0, 4.0, 10.0])
+      ]
+      val splinesMultiOk = List.all (fn (n, df, vals) =>
+        let
+          val xv = Tensor.fromList TensorDtype.f64 ([n], vals)
+          val bs = StatsFormula.bsplineBasis {df = df, degree = 3, knots = NONE} xv
+          val ns = StatsFormula.naturalSplineBasis {df = df, knots = NONE} xv
+          val bsSums = Tensor.sum {axes = SOME [1], keepdims = false} bs
+          val xMax = List.foldl Real.max Real.negInf vals
+          fun maxIdx (i, []) = ~1
+            | maxIdx (i, v :: rest) = if Real.== (v, xMax) then i else maxIdx (i + 1, rest)
+          val idxMax = maxIdx (0, vals)
+        in
+          Tensor.shape bs = [n, df]
+          andalso Tensor.shape ns = [n, df]
+          andalso List.all (fn v => Real.isFinite v andalso v >= ~1.0e~14 andalso v <= 1.0 + 1.0e~14) (Tensor.toList bs)
+          andalso List.all (fn s => Real.isFinite s andalso s >= ~1.0e~14 andalso s <= 1.0 + 1.0e~14) (Tensor.toList bsSums)
+          andalso approx (1.0e~10, Tensor.get (bsSums, [idxMax]), 1.0)
+          andalso List.all Real.isFinite (Tensor.toList ns)
+        end) splineCases
+
+      val fNest3 = StatsFormula.parse "y ~ a / b / c"
+      val fNestAdd = StatsFormula.parse "y ~ (a + b) / c"
+      val fNestCross = StatsFormula.parse "y ~ (a + b) / (c + d)"
+      val fDotExcl = StatsFormula.parse "y ~ . - z"
+      val fDotReadd = StatsFormula.parse "y ~ . - z + z"
     in
       check ("Wilkinson operators, intercept, offset, lhs",
         StatsFormula.lhsOf f1 = StatsFormula.LhsVar "y"
@@ -241,6 +273,13 @@ struct
         andalso StatsFormula.fixedTermNames f1 = ["a", "b", "c", "I(x^2)", "a:b", "a:c"]
         andalso not (StatsFormula.hasIntercept f2)
         andalso StatsFormula.fixedTermNames f2 = ["a", "b", "a:b"]);
+      check ("Wilkinson / nesting parity with R stats::terms",
+        StatsFormula.fixedTermNames fNest3 = ["a", "a:b", "a:b:c"]
+        andalso StatsFormula.fixedTermNames fNestAdd = ["a", "b", "a:b:c"]
+        andalso StatsFormula.fixedTermNames fNestCross = ["a", "b", "a:b:c", "a:b:d"]);
+      check ("Dot exclusion toString round-trip & re-addition",
+        StatsFormula.toString fDotExcl = "y ~ . - z"
+        andalso StatsFormula.toString fDotReadd = "y ~ . + z");
       check ("lme4 random terms",
         List.length (StatsFormula.randomTerms fLme) = 3);
       check ("Survival LHS and smooth terms",
@@ -263,7 +302,14 @@ struct
         andalso Tensor.shape bsMat = [8, 5]
         andalso List.all (fn v => v >= ~1.0e~14 andalso v <= 1.0 + 1.0e~14) (Tensor.toList bsRowSums)
         andalso approx (1.0e~10, Tensor.get (bsRowSums, [7]), 1.0)
-        andalso Tensor.shape nsMat = [8, 4]);
+        andalso Tensor.shape nsMat = [8, 4]
+        andalso splinesMultiOk);
+      Expect.raises ("Empty random-effect LHS raises InvalidFormula",
+        isStatsErr StatsError.InvalidFormula,
+        fn () => StatsFormula.parse "y ~ (| g)");
+      Expect.raises ("Dot in random-effect LHS raises InvalidFormula",
+        isStatsErr StatsError.InvalidFormula,
+        fn () => StatsFormula.parse "y ~ (. | g)");
       Expect.raises ("Formula term expansion bomb raises LimitExceeded",
         isStatsErr StatsError.LimitExceeded,
         fn () => StatsFormula.parseWithLimits tightLim bombTerms);

@@ -1372,7 +1372,7 @@ struct
     | FamNegBin (SOME th) =>
         let
           val t1 = if y <= 0.0 then 0.0 else y * Math.ln (y / mu)
-          val t2 = (y + th) * Math.ln ((y + th) / (mu + th))
+          val t2 = (y + th) * Special.log1p ((y - mu) / (mu + th))
         in
           Real.max (0.0, 2.0 * (t1 - t2))
         end
@@ -1986,9 +1986,22 @@ struct
               let
                 val yi = RealVector.sub (y, i)
                 val mui = RealVector.sub (mu, i)
-                val tY = if yi <= 0.0 then 0.0 else yi * Math.ln mui
-                val ll = Special.lgamma (yi + th) - Special.lgamma th - Special.lgamma (yi + 1.0)
-                         + th * Math.ln th + tY - (yi + th) * Math.ln (mui + th)
+                val mut = mui + th
+                val ll =
+                  if yi <= 500.0 andalso Real.abs (yi - Real.fromInt (Real.round yi)) <= 1.0e~12 then
+                    let
+                      val ky = Real.round yi
+                      fun sumPoch (k, s) =
+                        if k >= ky then s
+                        else sumPoch (k + 1, s + Math.ln ((th + Real.fromInt k) / mut))
+                      val tY = if ky = 0 then 0.0 else yi * Math.ln mui - Special.lgamma (yi + 1.0)
+                    in
+                      sumPoch (0, 0.0) + tY - th * Special.log1p (mui / th)
+                    end
+                  else
+                    let val tY = if yi <= 0.0 then 0.0 else yi * Math.ln mui
+                    in Special.lgamma (yi + th) - Special.lgamma th - Special.lgamma (yi + 1.0)
+                       + th * Math.ln th + tY - (yi + th) * Math.ln mut end
               in loop (i + 1, acc + wi * ll) end
           end
     in
@@ -2001,8 +2014,15 @@ struct
       fun wAt i = case weightsOpt of NONE => 1.0 | SOME wv => RealVector.sub (wv, i)
       fun scoreAndInfo (th : real) : real * real =
         let
-          val digTh = Special.digamma th
-          val trigTh = Special.trigamma th
+          val useLgammaFallback = ref false
+          val () =
+            let fun chk i = if i >= n then ()
+                  else let val yi = RealVector.sub (y, i)
+                       in if yi > 500.0 orelse Real.abs (yi - Real.fromInt (Real.round yi)) > 1.0e~12
+                          then useLgammaFallback := true else chk (i + 1) end
+            in chk 0 end
+          val digTh = if !useLgammaFallback then Special.digamma th else 0.0
+          val trigTh = if !useLgammaFallback then Special.trigamma th else 0.0
           fun loop (i, d1, d2) =
             if i >= n then (d1, d2)
             else
@@ -2014,8 +2034,22 @@ struct
                     val yi = RealVector.sub (y, i)
                     val mui = RealVector.sub (mu, i)
                     val mut = mui + th
-                    val g1 = Special.digamma (yi + th) - digTh + Math.ln th + 1.0 - Math.ln mut - (yi + th) / mut
-                    val g2 = Special.trigamma (yi + th) - trigTh + 1.0 / th - 2.0 / mut + (yi + th) / (mut * mut)
+                    val (g1, g2) =
+                      if yi <= 500.0 andalso Real.abs (yi - Real.fromInt (Real.round yi)) <= 1.0e~12 then
+                        let
+                          val ky = Real.round yi
+                          fun sumInv (k, s1, s2) =
+                            if k >= ky then (s1, s2)
+                            else
+                              let val r = 1.0 / (th + Real.fromInt k)
+                              in sumInv (k + 1, s1 + r, s2 - r * r) end
+                          val (s1, s2) = sumInv (0, 0.0, 0.0)
+                          val d1Term = s1 - Special.log1p (mui / th) + (mui - yi) / mut
+                          val d2Term = s2 + (mui * mui + yi * th) / (th * mut * mut)
+                        in (d1Term, d2Term) end
+                      else
+                        (Special.digamma (yi + th) - digTh + Math.ln th + 1.0 - Math.ln mut - (yi + th) / mut,
+                         Special.trigamma (yi + th) - trigTh + 1.0 / th - 2.0 / mut + (yi + th) / (mut * mut))
                   in
                     loop (i + 1, d1 + wi * g1, d2 + wi * g2)
                   end
@@ -2095,16 +2129,21 @@ struct
           val llPrev = negBinLogLikTheta (n, y, #mu irlsCur, weightsOpt, thCur)
           val llNext = negBinLogLikTheta (n, y, #mu irlsNext, weightsOpt, thNext)
           val relTh = Real.abs (thNext - thCur) / (1.0 + thNext)
+          val relAlpha = Real.abs (1.0 / thNext - 1.0 / thCur) / (1.0 + 1.0 / thNext)
           val relLl = Real.abs (llNext - llPrev) / (1.0 + Real.abs llNext)
+          val thConv = relTh <= Real.min (tol, 1.0e~9)
+                       orelse (thCur >= 1.0e6 andalso thNext >= 1.0e6 andalso relAlpha <= Real.min (tol, 1.0e~7))
+          val outerConv = thConv andalso relLl <= Real.min (tol, 1.0e~9) andalso #converged irlsNext
         in
-          if iter >= maxIter orelse (relTh <= Real.min (tol, 1.0e~9) andalso relLl <= Real.min (tol, 1.0e~9) andalso #converged irlsNext) then
+          if outerConv orelse iter + 1 >= maxIter then
             let
               val irlsFinal = runIrls (FamNegBin (SOME thNext), el, n, p, x, y, NONE, weightsOpt, offsetOpt, maxIter, tol, SOME (#beta irlsNext))
             in
               ({beta = #beta irlsFinal, rank = #rank irlsFinal, aliased = #aliased irlsFinal,
                 bMat = #bMat irlsFinal, leverage = #leverage irlsFinal, eta = #eta irlsFinal,
                 mu = #mu irlsFinal, deviance = #deviance irlsFinal, pearsonChi2 = #pearsonChi2 irlsFinal,
-                scoreRows = #scoreRows irlsFinal, iterations = iter + 1, converged = #converged irlsFinal}, thNext)
+                scoreRows = #scoreRows irlsFinal, iterations = iter + 1,
+                converged = outerConv andalso #converged irlsFinal}, thNext)
             end
           else
             outer (iter + 1, #beta irlsNext, thNext, irlsNext)
@@ -2208,9 +2247,9 @@ struct
         grad = fn v => #2 (evalBetaObjGrad v),
         initial = initParams,
         historySize = 10,
-        gradTol = 1.0e~10,
+        gradTol = Real.min (tol, 1.0e~10),
         stepTol = 1.0e~12,
-        maxIter = Int.max (100, maxIter)
+        maxIter = maxIter
       }
 
       (* Fisher-scoring / Newton polish on non-aliased parameters *)
@@ -2316,12 +2355,15 @@ struct
             in 0.5 * (RealArray.sub (hArr, r * na + c) + RealArray.sub (hArr, c * na + r)) end)
         end
 
+      val polishMax = Int.min (25, Int.max (0, maxIter - #iterations lbfgsRes))
+
       fun polish (iter, params) =
         let
           val (nll, grad) = evalBetaObjGrad params
           val gInf = RealVector.foldl (fn (v, mx) => Real.max (mx, Real.abs v)) 0.0 grad
         in
-          if gInf <= 1.0e~10 orelse iter >= 25 then (params, iter, gInf <= Real.max (tol, 1.0e~8))
+          if gInf <= 1.0e~10 then (params, iter, true)
+          else if iter >= polishMax then (params, iter, gInf <= Real.max (tol, 1.0e~8))
           else
             let
               val hAct = obsHessBeta params
@@ -2490,9 +2532,9 @@ struct
         if isHurdle then
           SOME (RealVector.tabulate (n, fn i => wAt i * RealVector.sub (yPosMask, i)))
         else weightsOpt
-      val countInitFit = runIrls (FamPoisson, el, n, pCount, x, y, NONE, countInitW, offsetOpt, 50, 1.0e~6, NONE)
+      val countInitFit = runIrls (FamPoisson, el, n, pCount, x, y, NONE, countInitW, offsetOpt, Int.min (50, maxIter), 1.0e~6, NONE)
       val infY = if isHurdle then yPosMask else yZero
-      val infInitFit = runIrls (FamBinomial, ELLogit, n, pInf, xInf, infY, NONE, weightsOpt, NONE, 50, 1.0e~6, NONE)
+      val infInitFit = runIrls (FamBinomial, ELLogit, n, pInf, xInf, infY, NONE, weightsOpt, NONE, Int.min (50, maxIter), 1.0e~6, NONE)
 
       val aliasedAll = Vector.tabulate (pBeta, fn j =>
         if j < pCount then Vector.sub (#aliased countInitFit, j)
@@ -2661,7 +2703,7 @@ struct
             historySize = 12,
             gradTol = Real.min (tol, 1.0e~10),
             stepTol = 1.0e~12,
-            maxIter = Int.max (200, maxIter * 3)
+            maxIter = maxIter
           }
         else
           let
@@ -2676,7 +2718,7 @@ struct
               historySize = 12,
               gradTol = Real.min (tol, 1.0e~10),
               stepTol = 1.0e~12,
-              maxIter = Int.max (200, maxIter * 3)
+              maxIter = maxIter
             }
           in
             {params = T.toRealVector (#params res), objective = #objective res,
@@ -2743,12 +2785,15 @@ struct
           if isNegBin andalso j = pBeta andalso isThetaBoundActive (params, grad) then mx
           else Real.max (mx, Real.abs v)) 0.0 grad
 
+      val polishMax = Int.min (20, Int.max (0, maxIter - #iterations optRes))
+
       fun polish (iter, params) =
         let
           val (nll, grad, _) = evalModel params
           val gInf = kktGradInf (params, grad)
         in
-          if gInf <= 1.0e~10 orelse iter >= 20 then (params, iter, gInf <= Real.max (tol, 1.0e~8))
+          if gInf <= 1.0e~10 then (params, iter, true)
+          else if iter >= polishMax then (params, iter, gInf <= Real.max (tol, 1.0e~8))
           else
             let
               val fIdx = freeIndices (params, grad)
@@ -4513,6 +4558,7 @@ struct
           else if j = p then RealVector.sub (initAlphas, 0)
           else Math.ln (Real.max (1.0e~3, RealVector.sub (initAlphas, j - p) - RealVector.sub (initAlphas, j - p - 1))))
 
+        val lbfgsBudget = Int.min (12, maxIter)
         val optRes = runLbfgs {
           objective = fn u => #1 (evalUnconstrained u),
           grad = fn u => #2 (evalUnconstrained u),
@@ -4520,7 +4566,7 @@ struct
           historySize = 10,
           gradTol = Real.min (tol, 1.0e~10),
           stepTol = 1.0e~12,
-          maxIter = Int.max (150, maxIter * 2)
+          maxIter = lbfgsBudget
         }
 
         val betaInit = RealVector.tabulate (p, fn j => RealVector.sub (#params optRes, j))
@@ -4599,12 +4645,16 @@ struct
             RealArray.vector hArr
           end
 
+        val polishMax = Int.max (0, maxIter - #iterations optRes)
+
         fun polish (iter, beta, alphas) =
           let
             val (nll, grad, _) = evalDirect (beta, alphas)
             val gInf = RealVector.foldl (fn (v, mx) => Real.max (mx, Real.abs v)) 0.0 grad
           in
-            if gInf <= Real.min (tol, 1.0e~10) orelse iter >= 20 then
+            if gInf <= Real.min (tol, 1.0e~10) then
+              (beta, alphas, nll, iter, true)
+            else if iter >= polishMax then
               (beta, alphas, nll, iter, gInf <= Real.max (tol, 1.0e~8))
             else
               let
@@ -5312,18 +5362,120 @@ struct
                 (~ll, RealArray.vector gArr)
               end
 
-            val optRes = runLbfgs {
-              objective = fn th => #1 (evalMle th),
-              grad = fn th => #2 (evalMle th),
-              initial = initTheta,
+            val loT = T.fromRealVector ([pOpt], RealVector.tabulate (pOpt, fn j =>
+              if j = pOut + pSel then ~15.0
+              else if j = pOut + pSel + 1 then ~8.0
+              else Real.negInf))
+            val hiT = T.fromRealVector ([pOpt], RealVector.tabulate (pOpt, fn j =>
+              if j = pOut + pSel then 15.0
+              else if j = pOut + pSel + 1 then 8.0
+              else Real.posInf))
+            val optRes = Optimize.lbfgsBTensor {
+              objective = fn th => #1 (evalMle (T.toRealVector th)),
+              grad = fn th => T.fromRealVector ([pOpt], #2 (evalMle (T.toRealVector th))),
+              initial = T.fromRealVector ([pOpt], initTheta),
+              lower = SOME loT,
+              upper = SOME hiT,
               historySize = 12,
-              gradTol = 1.0e~9,
+              gradTol = 1.0e~10,
               stepTol = 1.0e~12,
               maxIter = 400
             }
-            val thFinal = #params optRes
-            val (nllFinal, gFinal) = evalMle thFinal
-            val gInf = RealVector.foldl (fn (v, mx) => Real.max (mx, Real.abs v)) 0.0 gFinal
+
+            fun isBoundActive (th : RealVector.vector, grad : RealVector.vector, j : int) : bool =
+              if j = pOut + pSel then
+                let val v = RealVector.sub (th, j) val g = RealVector.sub (grad, j)
+                in (v >= 14.999 andalso g <= 0.0) orelse (v <= ~14.999 andalso g >= 0.0) end
+              else if j = pOut + pSel + 1 then
+                let val v = RealVector.sub (th, j) val g = RealVector.sub (grad, j)
+                in (v >= 7.999 andalso g <= 0.0) orelse (v <= ~7.999 andalso g >= 0.0) end
+              else false
+
+            fun kktGradInf (th : RealVector.vector, grad : RealVector.vector) : real =
+              RealVector.foldli (fn (j, v, mx) =>
+                if isBoundActive (th, grad, j) then mx else Real.max (mx, Real.abs v)) 0.0 grad
+
+            fun freeIndices (th : RealVector.vector, grad : RealVector.vector) : int vector =
+              let
+                fun collect (j, acc) =
+                  if j >= pOpt then Vector.fromList (List.rev acc)
+                  else if isBoundActive (th, grad, j) then collect (j + 1, acc)
+                  else collect (j + 1, j :: acc)
+              in collect (0, []) end
+
+            fun evalMleHessianSub (th : RealVector.vector, idxVec : int vector) : RealVector.vector =
+              let
+                val m = Vector.length idxVec
+                val hArr = RealArray.array (m * m, 0.0)
+                fun colLoop k =
+                  if k >= m then ()
+                  else
+                    let
+                      val j = Vector.sub (idxVec, k)
+                      val tk = RealVector.sub (th, j)
+                      val eps = 1.0e~6 * Real.max (1.0, Real.abs tk)
+                      val tPlus = RealVector.tabulate (pOpt, fn idx => if idx = j then tk + eps else RealVector.sub (th, idx))
+                      val tMinus = RealVector.tabulate (pOpt, fn idx => if idx = j then tk - eps else RealVector.sub (th, idx))
+                      val gPlus = #2 (evalMle tPlus)
+                      val gMinus = #2 (evalMle tMinus)
+                      fun rowL r =
+                        if r >= m then ()
+                        else
+                          let val i = Vector.sub (idxVec, r)
+                          in RealArray.update (hArr, r * m + k, (RealVector.sub (gPlus, i) - RealVector.sub (gMinus, i)) / (2.0 * eps));
+                             rowL (r + 1) end
+                    in rowL 0; colLoop (k + 1) end
+                val () = colLoop 0
+              in
+                RealVector.tabulate (m * m, fn idx =>
+                  let val r = idx div m val c = idx mod m
+                  in 0.5 * (RealArray.sub (hArr, r * m + c) + RealArray.sub (hArr, c * m + r)) end)
+              end
+
+            fun polishMle (iter, th) =
+              let
+                val (nll, grad) = evalMle th
+                val gInf = kktGradInf (th, grad)
+              in
+                if gInf <= 1.0e~10 orelse iter >= 25 then (th, nll, gInf <= 1.0e~8)
+                else
+                  let
+                    val fIdx = freeIndices (th, grad)
+                    val nf = Vector.length fIdx
+                    val h = evalMleHessianSub (th, fIdx)
+                    val gAct = RealVector.tabulate (nf, fn k => ~(RealVector.sub (grad, Vector.sub (fIdx, k))))
+                    val step = solveSpdStep (nf, h, gAct)
+                    fun bt (k, s) =
+                      if k > 20 then NONE
+                      else
+                        let
+                          val thArr = RealArray.tabulate (pOpt, fn j => RealVector.sub (th, j))
+                          fun addA idx =
+                            if idx >= nf then ()
+                            else
+                              let val j = Vector.sub (fIdx, idx)
+                              in RealArray.update (thArr, j, RealArray.sub (thArr, j) + s * RealVector.sub (step, idx)); addA (idx + 1) end
+                          val () = addA 0
+                          val () = RealArray.update (thArr, pOut + pSel, clamp (~15.0, 15.0, RealArray.sub (thArr, pOut + pSel)))
+                          val () = RealArray.update (thArr, pOut + pSel + 1, clamp (~8.0, 8.0, RealArray.sub (thArr, pOut + pSel + 1)))
+                          val thTry = RealArray.vector thArr
+                          val (nllTry, gTry) = evalMle thTry
+                          val gInfTry = kktGradInf (thTry, gTry)
+                        in
+                          if Real.isFinite nllTry andalso
+                             (nllTry <= nll + 1.0e~12 orelse
+                              (gInfTry < 0.9 * gInf andalso nllTry <= nll + 1.0e~8 * (1.0 + Real.abs nll))) then
+                            SOME thTry
+                          else bt (k + 1, 0.5 * s)
+                        end
+                  in
+                    case bt (0, 1.0) of
+                      SOME thN => polishMle (iter + 1, thN)
+                    | NONE => (th, nll, gInf <= 1.0e~8)
+                  end
+              end
+
+            val (thFinal, nllFinal, convMle) = polishMle (0, T.toRealVector (#params optRes))
             val sigFinal = Math.exp (clamp (~15.0, 15.0, RealVector.sub (thFinal, pOut + pSel)))
             val rhoFinal = Math.tanh (clamp (~8.0, 8.0, RealVector.sub (thFinal, pOut + pSel + 1)))
             val lamImrFinal = rhoFinal * sigFinal
@@ -5331,30 +5483,8 @@ struct
             val betaSelF = RealVector.tabulate (pSel, fn j => RealVector.sub (thFinal, pOut + j))
 
             (* Central-difference Hessian of -logLik over theta *)
-            val hTheta =
-              let
-                val hArr = RealArray.array (pOpt * pOpt, 0.0)
-                fun colLoop k =
-                  if k >= pOpt then ()
-                  else
-                    let
-                      val tk = RealVector.sub (thFinal, k)
-                      val eps = 1.0e~6 * Real.max (1.0, Real.abs tk)
-                      val tPlus = RealVector.tabulate (pOpt, fn idx => if idx = k then tk + eps else RealVector.sub (thFinal, idx))
-                      val tMinus = RealVector.tabulate (pOpt, fn idx => if idx = k then tk - eps else RealVector.sub (thFinal, idx))
-                      val gPlus = #2 (evalMle tPlus)
-                      val gMinus = #2 (evalMle tMinus)
-                      fun rowL m =
-                        if m >= pOpt then ()
-                        else (RealArray.update (hArr, m * pOpt + k, (RealVector.sub (gPlus, m) - RealVector.sub (gMinus, m)) / (2.0 * eps));
-                              rowL (m + 1))
-                    in rowL 0; colLoop (k + 1) end
-                val () = colLoop 0
-              in
-                RealVector.tabulate (pOpt * pOpt, fn idx =>
-                  let val r = idx div pOpt val c = idx mod pOpt
-                  in 0.5 * (RealArray.sub (hArr, r * pOpt + c) + RealArray.sub (hArr, c * pOpt + r)) end)
-              end
+            val allIdx = Vector.tabulate (pOpt, fn j => j)
+            val hTheta = evalMleHessianSub (thFinal, allIdx)
             val covTheta = invertSymPd (pOpt, hTheta)
             (* Map theta -> [betaOut, betaSel, lambda = rho * sigma] *)
             val pAll = pOut + pSel + 1
@@ -5389,7 +5519,7 @@ struct
               covAll = covAll,
               allNames = outAllNames,
               logLik = SOME (~nllFinal),
-              converged = #converged optRes orelse gInf <= 1.0e~6
+              converged = convMle
             }
           end
       end)

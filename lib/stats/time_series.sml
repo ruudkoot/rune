@@ -118,6 +118,8 @@ struct
 
   type svar_fit = {
     kind : svar_kind,
+    aMask : RealVector.vector option,
+    bMask : RealVector.vector option,
     varFit : var_fit,
     aMat : RealVector.vector,
     bMat : RealVector.vector,
@@ -2406,10 +2408,61 @@ struct
         val nMeanParams = (if trend then 1 else 0) + nExog
         val nArmParams = p + q + sp + sq
         val nTotalParams = nMeanParams + nArmParams
+        val maxLagOrder = Int.max (p + sp * sEff, q + sq * sEff)
         val () =
-          if nEff <= nTotalParams + 1 then
-            StatsError.fail (StatsError.InsufficientData, "fitSarimax: too few observations for parameter count")
+          if nEff <= nTotalParams + 1 orelse nEff <= maxLagOrder then
+            StatsError.fail (StatsError.InsufficientData, "fitSarimax: too few observations for model orders and parameter count")
           else ()
+
+        (* Verify exogenous matrix and post-differencing mean design have full column rank *)
+        val () =
+          case exogVecOpt of
+            NONE => ()
+          | SOME ev =>
+              let
+                val origNorms = RealVector.tabulate (nExog, fn c =>
+                  let
+                    fun ss (i, acc) =
+                      if i >= n then Math.sqrt acc
+                      else let val v = RealVector.sub (ev, i * nExog + c) in ss (i + 1, acc + v * v) end
+                  in ss (0, 0.0) end)
+                val trendScale = Math.sqrt (Real.fromInt nEff)
+                val xScaledArr = RealArray.array (nEff * nMeanParams, 0.0)
+                fun fillS r =
+                  if r >= nEff then ()
+                  else
+                    let
+                      val off = r * nMeanParams
+                      val colStart =
+                        if trend then (RealArray.update (xScaledArr, off, 1.0 / trendScale); 1) else 0
+                      fun fillE c =
+                        if c >= nExog then ()
+                        else
+                          let val s = RealVector.sub (origNorms, c)
+                              val v = if Real.== (s, 0.0) then 0.0
+                                      else RealVector.sub (Vector.sub (exogDiffCols, c), r) / s
+                          in RealArray.update (xScaledArr, off + colStart + c, v); fillE (c + 1) end
+                    in fillE 0; fillS (r + 1) end
+                val () = fillS 0
+                val {r = rMat, ...} = L.qrPivoted {mode = L.QrReduced}
+                                        (T.fromRealVector ([nEff, nMeanParams], RealArray.vector xScaledArr))
+                val rv = T.toRealVector rMat
+                val r00Abs = Real.abs (RealVector.sub (rv, 0))
+                val rankTol = Real.max (1.0e~11, Real.fromInt (Int.max (nEff, nMeanParams)) * 2.220446049250313e~14)
+                val fullRank =
+                  if r00Abs <= rankTol then false
+                  else
+                    let
+                      fun chk k =
+                        if k >= nMeanParams then true
+                        else if Real.abs (RealVector.sub (rv, k * nMeanParams + k)) <= rankTol * r00Abs then false
+                        else chk (k + 1)
+                    in chk 0 end
+              in
+                if not fullRank then
+                  StatsError.fail (StatsError.RankDeficient, "fitSarimax: exogenous design matrix is rank-deficient or collinear")
+                else ()
+              end
 
         (* Initial regression estimates for trend & exog *)
         val (initTrend, initExog) =
@@ -4179,13 +4232,183 @@ struct
         }
       end)
 
+  fun identifySvar (kind : svar_kind, aMOpt : RealVector.vector option,
+                    bMOpt : RealVector.vector option, vFit : var_fit) : svar_fit =
+    let
+      val k = #k vFit
+      val p = #lags vFit
+      val sigTen = T.fromRealVector ([k, k], #covMl vFit)
+      val nf = Real.fromInt (#nObs vFit)
+    in
+      case kind of
+        LongRun =>
+          let
+            (* Blanchard-Quah (1989): Psi(1) = (I - sum A_l)^{-1}, C = chol(Psi(1) Sigma Psi(1)^T),
+               B = Psi(1)^{-1} C *)
+            val sumA = RealArray.array (k * k, 0.0)
+            fun addL (l, i, j) =
+              if l >= p then ()
+              else if i >= k then addL (l + 1, 0, 0)
+              else if j >= k then addL (l, i + 1, 0)
+              else (
+                RealArray.update (sumA, i * k + j,
+                  RealArray.sub (sumA, i * k + j) + RealVector.sub (#coefs vFit, l * k * k + i * k + j));
+                addL (l, i, j + 1)
+              )
+            val () = addL (0, 0, 0)
+            val iMinusA = T.sub (T.identity D.f64 k, T.fromRealVector ([k, k], RealArray.vector sumA))
+            val psi1 = L.inv iMinusA
+            val omega = B.matmul (B.matmul (psi1, sigTen), T.transpose psi1)
+            val cChol = L.cholesky {uplo = L.Lower} omega
+            val bTen = B.matmul (iMinusA, cChol)
+            val aTen = T.identity D.f64 k
+            val {logabsdet = ldBTen, ...} = L.slogdet bTen
+            val ldB = T.item ldBTen
+            val bInv = L.inv bTen
+            val mMat = B.matmul (B.matmul (T.transpose bInv, sigTen), bInv)
+            val trM = T.item (T.trace {offset = 0, axis1 = 0, axis2 = 1} mMat)
+            val ll = ~0.5 * nf * (Real.fromInt k * lnTwoPi + 2.0 * ldB + trM)
+          in
+            {
+              kind = LongRun,
+              aMask = aMOpt,
+              bMask = bMOpt,
+              varFit = vFit,
+              aMat = T.toRealVector aTen,
+              bMat = T.toRealVector bTen,
+              impact = T.toRealVector bTen,
+              logLik = ll
+            }
+          end
+      | ShortRun =>
+          (case (aMOpt, bMOpt) of
+            (NONE, NONE) =>
+              (* Recursive Cholesky structural identification: A = I, B = chol(Sigma) *)
+              let
+                val aTen = T.identity D.f64 k
+                val bTen = L.cholesky {uplo = L.Lower} sigTen
+                val {logabsdet = ldBTen, ...} = L.slogdet bTen
+                val ldB = T.item ldBTen
+                val ll = ~0.5 * nf * (Real.fromInt k * lnTwoPi + 2.0 * ldB + Real.fromInt k)
+              in
+                {
+                  kind = ShortRun,
+                  aMask = NONE,
+                  bMask = NONE,
+                  varFit = vFit,
+                  aMat = T.toRealVector aTen,
+                  bMat = T.toRealVector bTen,
+                  impact = T.toRealVector bTen,
+                  logLik = ll
+                }
+              end
+          | _ =>
+            (* Restricted AB-model via MLE: non-zero mask entry = free parameter (A diag fixed to 1) *)
+            let
+              val aDefault = RealVector.tabulate (k * k, fn idx => if idx div k = idx mod k then 1.0 else 0.0)
+              val bDefault = RealVector.tabulate (k * k, fn idx => if idx div k = idx mod k then 1.0 else 0.0)
+              val aMaskV = Option.getOpt (aMOpt, aDefault)
+              val bMaskV = Option.getOpt (bMOpt, bDefault)
+              val aFree = List.filter (fn idx =>
+                let val i = idx div k val j = idx mod k
+                in i <> j andalso Real.abs (RealVector.sub (aMaskV, idx)) > 0.0 end)
+                (List.tabulate (k * k, fn idx => idx))
+              val bFree = List.filter (fn idx => Real.abs (RealVector.sub (bMaskV, idx)) > 0.0)
+                (List.tabulate (k * k, fn idx => idx))
+              val nAFree = List.length aFree
+              val nBFree = List.length bFree
+              val nTot = nAFree + nBFree
+              val bCholInit = T.toRealVector (L.cholesky {uplo = L.Lower} sigTen)
+              fun buildAB (theta : RealVector.vector) : Tensor.f64 * Tensor.f64 =
+                let
+                  val aArr = RealArray.tabulate (k * k, fn idx => if idx div k = idx mod k then 1.0 else 0.0)
+                  val bArr = RealArray.array (k * k, 0.0)
+                  fun putA (_, []) = ()
+                    | putA (tIdx, idx :: rest) =
+                        (RealArray.update (aArr, idx, RealVector.sub (theta, tIdx)); putA (tIdx + 1, rest))
+                  fun putB (_, []) = ()
+                    | putB (tIdx, idx :: rest) =
+                        (RealArray.update (bArr, idx, RealVector.sub (theta, tIdx)); putB (tIdx + 1, rest))
+                  val () = putA (0, aFree)
+                  val () = putB (nAFree, bFree)
+                in
+                  (T.fromRealVector ([k, k], RealArray.vector aArr),
+                   T.fromRealVector ([k, k], RealArray.vector bArr))
+                end
+              fun negLl theta =
+                let
+                  val (aTen, bTen) = buildAB theta
+                  val {logabsdet = ldATen, sign = sA} = L.slogdet aTen
+                  val {logabsdet = ldBTen, sign = sB} = L.slogdet bTen
+                  val ldA = T.item ldATen
+                  val ldB = T.item ldBTen
+                  val () =
+                    if Real.== (T.item sA, 0.0) orelse Real.== (T.item sB, 0.0) then
+                      raise Domain
+                    else ()
+                  val kMat = L.solve (bTen, aTen) (* B^{-1} A *)
+                  val mMat = B.matmul (B.matmul (T.transpose kMat, kMat), sigTen)
+                  val trM = T.item (T.trace {offset = 0, axis1 = 0, axis2 = 1} mMat)
+                in
+                  0.5 * nf * (Real.fromInt k * lnTwoPi - 2.0 * ldA + 2.0 * ldB + trM)
+                end
+              val initTheta =
+                RealVector.fromList (
+                  List.map (fn _ => 0.0) aFree @
+                  List.map (fn idx =>
+                    let val v = RealVector.sub (bCholInit, idx)
+                    in if Real.abs v > 1.0e~4 then v else if idx div k = idx mod k then 1.0 else 0.0 end) bFree)
+              val thetaOpt =
+                if nTot = 0 then initTheta
+                else
+                  let
+                    fun objT v = negLl (T.toRealVector v) handle _ => 1.0e50
+                    fun gradT v =
+                      let
+                        val x = T.toRealVector v
+                        val arr = RealArray.array (nTot, 0.0)
+                        fun loop i =
+                          if i >= nTot then ()
+                          else
+                            let
+                              val xi = RealVector.sub (x, i)
+                              val h = 1.0e~5 * Real.max (1.0, Real.abs xi)
+                              val xp = RealVector.tabulate (nTot, fn j => if j = i then xi + h else RealVector.sub (x, j))
+                              val xm = RealVector.tabulate (nTot, fn j => if j = i then xi - h else RealVector.sub (x, j))
+                            in
+                              RealArray.update (arr, i, (objT (T.fromRealVector ([nTot], xp)) -
+                                                         objT (T.fromRealVector ([nTot], xm))) / (2.0 * h));
+                              loop (i + 1)
+                            end
+                        val () = loop 0
+                      in T.fromRealVector ([nTot], RealArray.vector arr) end
+                    val opt = Optimize.lbfgsTensor {
+                      objective = objT, grad = gradT,
+                      initial = T.fromRealVector ([nTot], initTheta),
+                      historySize = 10, gradTol = 1.0e~6, stepTol = 1.0e~9, maxIter = 200
+                    }
+                  in T.toRealVector (#params opt) end
+              val (aTen, bTen) = buildAB thetaOpt
+              val impactTen = L.solve (aTen, bTen)
+              val ll = ~(negLl thetaOpt)
+            in
+              {
+                kind = ShortRun,
+                aMask = aMOpt,
+                bMask = bMOpt,
+                varFit = vFit,
+                aMat = T.toRealVector aTen,
+                bMat = T.toRealVector bTen,
+                impact = T.toRealVector impactTen,
+                logLik = ll
+              }
+            end)
+    end
+
   fun fitSvar {kind, aMask, bMask} (vFit : var_fit) =
     translateBoundary (fn () =>
       let
         val k = #k vFit
-        val p = #lags vFit
-        val sigTen = T.fromRealVector ([k, k], #covMl vFit)
-        val nf = Real.fromInt (#nObs vFit)
         fun checkMaskOpt (name, mOpt) =
           case mOpt of
             NONE => NONE
@@ -4199,163 +4422,7 @@ struct
         val aMOpt = checkMaskOpt ("fitSvar.aMask", aMask)
         val bMOpt = checkMaskOpt ("fitSvar.bMask", bMask)
       in
-        case kind of
-          LongRun =>
-            let
-              (* Blanchard-Quah (1989): Psi(1) = (I - sum A_l)^{-1}, C = chol(Psi(1) Sigma Psi(1)^T),
-                 B = Psi(1)^{-1} C *)
-              val sumA = RealArray.array (k * k, 0.0)
-              fun addL (l, i, j) =
-                if l >= p then ()
-                else if i >= k then addL (l + 1, 0, 0)
-                else if j >= k then addL (l, i + 1, 0)
-                else (
-                  RealArray.update (sumA, i * k + j,
-                    RealArray.sub (sumA, i * k + j) + RealVector.sub (#coefs vFit, l * k * k + i * k + j));
-                  addL (l, i, j + 1)
-                )
-              val () = addL (0, 0, 0)
-              val iMinusA = T.sub (T.identity D.f64 k, T.fromRealVector ([k, k], RealArray.vector sumA))
-              val psi1 = L.inv iMinusA
-              val omega = B.matmul (B.matmul (psi1, sigTen), T.transpose psi1)
-              val cChol = L.cholesky {uplo = L.Lower} omega
-              val bTen = B.matmul (iMinusA, cChol)
-              val aTen = T.identity D.f64 k
-              val {logabsdet = ldBTen, ...} = L.slogdet bTen
-              val ldB = T.item ldBTen
-              val bInv = L.inv bTen
-              val mMat = B.matmul (B.matmul (T.transpose bInv, sigTen), bInv)
-              val trM = T.item (T.trace {offset = 0, axis1 = 0, axis2 = 1} mMat)
-              val ll = ~0.5 * nf * (Real.fromInt k * lnTwoPi + 2.0 * ldB + trM)
-            in
-              {
-                kind = LongRun,
-                varFit = vFit,
-                aMat = T.toRealVector aTen,
-                bMat = T.toRealVector bTen,
-                impact = T.toRealVector bTen,
-                logLik = ll
-              }
-            end
-        | ShortRun =>
-            (case (aMOpt, bMOpt) of
-              (NONE, NONE) =>
-                (* Recursive Cholesky structural identification: A = I, B = chol(Sigma) *)
-                let
-                  val aTen = T.identity D.f64 k
-                  val bTen = L.cholesky {uplo = L.Lower} sigTen
-                  val {logabsdet = ldBTen, ...} = L.slogdet bTen
-                  val ldB = T.item ldBTen
-                  val ll = ~0.5 * nf * (Real.fromInt k * lnTwoPi + 2.0 * ldB + Real.fromInt k)
-                in
-                  {
-                    kind = ShortRun,
-                    varFit = vFit,
-                    aMat = T.toRealVector aTen,
-                    bMat = T.toRealVector bTen,
-                    impact = T.toRealVector bTen,
-                    logLik = ll
-                  }
-                end
-            | _ =>
-              (* Restricted AB-model via MLE: non-zero mask entry = free parameter (A diag fixed to 1) *)
-              let
-                val aDefault = RealVector.tabulate (k * k, fn idx => if idx div k = idx mod k then 1.0 else 0.0)
-                val bDefault = RealVector.tabulate (k * k, fn idx => if idx div k = idx mod k then 1.0 else 0.0)
-                val aMaskV = Option.getOpt (aMOpt, aDefault)
-                val bMaskV = Option.getOpt (bMOpt, bDefault)
-                val aFree = List.filter (fn idx =>
-                  let val i = idx div k val j = idx mod k
-                  in i <> j andalso Real.abs (RealVector.sub (aMaskV, idx)) > 0.0 end)
-                  (List.tabulate (k * k, fn idx => idx))
-                val bFree = List.filter (fn idx => Real.abs (RealVector.sub (bMaskV, idx)) > 0.0)
-                  (List.tabulate (k * k, fn idx => idx))
-                val nAFree = List.length aFree
-                val nBFree = List.length bFree
-                val nTot = nAFree + nBFree
-                val bCholInit = T.toRealVector (L.cholesky {uplo = L.Lower} sigTen)
-                fun buildAB (theta : RealVector.vector) : Tensor.f64 * Tensor.f64 =
-                  let
-                    val aArr = RealArray.tabulate (k * k, fn idx => if idx div k = idx mod k then 1.0 else 0.0)
-                    val bArr = RealArray.array (k * k, 0.0)
-                    fun putA (_, []) = ()
-                      | putA (tIdx, idx :: rest) =
-                          (RealArray.update (aArr, idx, RealVector.sub (theta, tIdx)); putA (tIdx + 1, rest))
-                    fun putB (_, []) = ()
-                      | putB (tIdx, idx :: rest) =
-                          (RealArray.update (bArr, idx, RealVector.sub (theta, tIdx)); putB (tIdx + 1, rest))
-                    val () = putA (0, aFree)
-                    val () = putB (nAFree, bFree)
-                  in
-                    (T.fromRealVector ([k, k], RealArray.vector aArr),
-                     T.fromRealVector ([k, k], RealArray.vector bArr))
-                  end
-                fun negLl theta =
-                  let
-                    val (aTen, bTen) = buildAB theta
-                    val {logabsdet = ldATen, sign = sA} = L.slogdet aTen
-                    val {logabsdet = ldBTen, sign = sB} = L.slogdet bTen
-                    val ldA = T.item ldATen
-                    val ldB = T.item ldBTen
-                    val () =
-                      if Real.== (T.item sA, 0.0) orelse Real.== (T.item sB, 0.0) then
-                        raise Domain
-                      else ()
-                    val kMat = L.solve (bTen, aTen) (* B^{-1} A *)
-                    val mMat = B.matmul (B.matmul (T.transpose kMat, kMat), sigTen)
-                    val trM = T.item (T.trace {offset = 0, axis1 = 0, axis2 = 1} mMat)
-                  in
-                    0.5 * nf * (Real.fromInt k * lnTwoPi - 2.0 * ldA + 2.0 * ldB + trM)
-                  end
-                val initTheta =
-                  RealVector.fromList (
-                    List.map (fn _ => 0.0) aFree @
-                    List.map (fn idx =>
-                      let val v = RealVector.sub (bCholInit, idx)
-                      in if Real.abs v > 1.0e~4 then v else if idx div k = idx mod k then 1.0 else 0.0 end) bFree)
-                val thetaOpt =
-                  if nTot = 0 then initTheta
-                  else
-                    let
-                      fun objT v = negLl (T.toRealVector v) handle _ => 1.0e50
-                      fun gradT v =
-                        let
-                          val x = T.toRealVector v
-                          val arr = RealArray.array (nTot, 0.0)
-                          fun loop i =
-                            if i >= nTot then ()
-                            else
-                              let
-                                val xi = RealVector.sub (x, i)
-                                val h = 1.0e~5 * Real.max (1.0, Real.abs xi)
-                                val xp = RealVector.tabulate (nTot, fn j => if j = i then xi + h else RealVector.sub (x, j))
-                                val xm = RealVector.tabulate (nTot, fn j => if j = i then xi - h else RealVector.sub (x, j))
-                              in
-                                RealArray.update (arr, i, (objT (T.fromRealVector ([nTot], xp)) -
-                                                           objT (T.fromRealVector ([nTot], xm))) / (2.0 * h));
-                                loop (i + 1)
-                              end
-                          val () = loop 0
-                        in T.fromRealVector ([nTot], RealArray.vector arr) end
-                      val opt = Optimize.lbfgsTensor {
-                        objective = objT, grad = gradT,
-                        initial = T.fromRealVector ([nTot], initTheta),
-                        historySize = 10, gradTol = 1.0e~6, stepTol = 1.0e~9, maxIter = 200
-                      }
-                    in T.toRealVector (#params opt) end
-                val (aTen, bTen) = buildAB thetaOpt
-                val impactTen = L.solve (aTen, bTen)
-                val ll = ~(negLl thetaOpt)
-              in
-                {
-                  kind = ShortRun,
-                  varFit = vFit,
-                  aMat = T.toRealVector aTen,
-                  bMat = T.toRealVector bTen,
-                  impact = T.toRealVector impactTen,
-                  logLik = ll
-                }
-              end)
+        identifySvar (kind, aMOpt, bMOpt, vFit)
       end)
 
   fun svarMats (fit : svar_fit) =
@@ -4466,7 +4533,7 @@ struct
       (RealArray.vector ySim, gEnd)
     end
 
-  fun irfCore (vFit : var_fit, impactMatOpt : RealVector.vector option,
+  fun irfCore (vFit : var_fit, svarOpt : svar_fit option,
                orthogonalized : bool, horizon : int, cumulative : bool,
                bootstrapReps : int, alpha : real, seed : Word64.word) =
     let
@@ -4480,8 +4547,8 @@ struct
       val k = #k vFit
       val p = #lags vFit
       val pOpt =
-        case impactMatOpt of
-          SOME m => SOME m
+        case svarOpt of
+          SOME sFit => SOME (#impact sFit)
         | NONE =>
             if orthogonalized then
               SOME (T.toRealVector (L.cholesky {uplo = L.Lower} (T.fromRealVector ([k, k], #cov vFit))))
@@ -4507,10 +4574,10 @@ struct
                 val (ySim, g') = bootstrapVarSeries (vFit, g)
                 val bFit = fitVarAtLag (ySim, #nTotal vFit, k, p, #trend vFit, exOpt, NONE)
                 val bpOpt =
-                  case impactMatOpt of
-                    SOME _ =>
-                      (* Re-use Cholesky or structural B on bootstrapped cov *)
-                      SOME (T.toRealVector (L.cholesky {uplo = L.Lower} (T.fromRealVector ([k, k], #cov bFit))))
+                  case svarOpt of
+                    SOME sFit =>
+                      let val bSvar = identifySvar (#kind sFit, #aMask sFit, #bMask sFit, bFit)
+                      in SOME (#impact bSvar) end
                   | NONE =>
                       if orthogonalized then
                         SOME (T.toRealVector (L.cholesky {uplo = L.Lower} (T.fromRealVector ([k, k], #cov bFit))))
@@ -4548,7 +4615,7 @@ struct
 
   fun svarIrf {horizon, cumulative, bootstrapReps, alpha, seed} (sFit : svar_fit) =
     translateBoundary (fn () =>
-      irfCore (#varFit sFit, SOME (#impact sFit), true, horizon, cumulative, bootstrapReps, alpha, seed))
+      irfCore (#varFit sFit, SOME sFit, true, horizon, cumulative, bootstrapReps, alpha, seed))
 
   fun fevd {horizon} (vFit : var_fit) =
     translateBoundary (fn () =>
@@ -5177,12 +5244,17 @@ struct
         in 2.0 * c * (nu - 2.0) / (nu - 1.0) end
     | InnovSkewT =>
         let
+          val l = Real.abs lam
           val c = Math.exp (Special.lgamma (0.5 * (nu + 1.0)) - Special.lgamma (0.5 * nu)) / Math.sqrt (pi * (nu - 2.0))
-          val a = 4.0 * lam * c * ((nu - 2.0) / (nu - 1.0))
-          val b = Math.sqrt (1.0 + 3.0 * lam * lam - a * a)
-          (* Exact E|Z| via numerical integration or moment formula *)
-          val m1 = 2.0 * c * ((nu - 2.0) / (nu - 1.0))
-        in (1.0 + lam * lam) * m1 / b end
+          val m1Half = c * ((nu - 2.0) / (nu - 1.0))
+          val aPos = 4.0 * l * m1Half
+          val b = Math.sqrt (Real.max (1.0e~12, 1.0 + 3.0 * l * l - aPos * aPos))
+          val u0 = aPos / (1.0 + l)
+          val i1 = m1Half * Math.pow (1.0 + (u0 * u0) / (nu - 2.0), ~0.5 * (nu - 1.0))
+          val sfTail = Dist.sf (Dist.StudentT {df = nu}) (u0 * Math.sqrt (nu / (nu - 2.0)))
+        in
+          2.0 * (1.0 + l) / b * ((1.0 + l) * i1 - aPos * sfTail)
+        end
     | InnovGed =>
         let
           val lg = Math.sqrt (Math.pow (2.0, ~2.0 / nu) * Math.exp (Special.lgamma (1.0 / nu) - Special.lgamma (3.0 / nu)))

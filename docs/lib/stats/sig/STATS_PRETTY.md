@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 59 of 59 entries documented |
+| Documentation | 75 of 75 entries documented |
 | Tests | not listed |
 | Source | [lib/stats/stats\_pretty\_sig.sml](../../../../lib/stats/stats_pretty_sig.sml) |
 
@@ -72,6 +72,14 @@ sig
   val <a href="#val-docsystem">docSystem</a> : print_options -&gt; Econometrics.system_fit -&gt; unit Pretty.doc
   val <a href="#val-docpanel">docPanel</a> : print_options -&gt; Econometrics.panel_fit -&gt; unit Pretty.doc
   val <a href="#val-docab">docAb</a> : print_options -&gt; Econometrics.ab_fit -&gt; unit Pretty.doc
+  val <a href="#val-docdid">docDiD</a> : print_options -&gt; Causal.did2x2_result -&gt; unit Pretty.doc
+  val <a href="#val-doceventstudy">docEventStudy</a> : print_options -&gt; Causal.event_study_result -&gt; unit Pretty.doc
+  val <a href="#val-doccallawaysantanna">docCallawaySantAnna</a> : print_options -&gt; Causal.cs_result -&gt; unit Pretty.doc
+  val <a href="#val-doctreatmenteffect">docTreatmentEffect</a> : print_options -&gt; Causal.treatment_effect -&gt; unit Pretty.doc
+  val <a href="#val-docmatch">docMatch</a> : print_options -&gt; Causal.match_result -&gt; unit Pretty.doc
+  val <a href="#val-docrdd">docRdd</a> : print_options -&gt; Causal.rdd_result -&gt; unit Pretty.doc
+  val <a href="#val-docmccrary">docMccrary</a> : print_options -&gt; Causal.mccrary_result -&gt; unit Pretty.doc
+  val <a href="#val-docsynth">docSynth</a> : print_options -&gt; Causal.synth_result -&gt; unit Pretty.doc
   val <a href="#val-dockm">docKm</a> : print_options -&gt; Survival.km_fit -&gt; unit Pretty.doc
   val <a href="#val-doccox">docCox</a> : print_options -&gt; Survival.cox_fit -&gt; unit Pretty.doc
   val <a href="#val-docfinegray">docFineGray</a> : print_options -&gt; Survival.fine_gray_fit -&gt; unit Pretty.doc
@@ -99,6 +107,14 @@ sig
   val <a href="#val-rendergee">renderGee</a> : print_options -&gt; MixedEffects.gee_fit -&gt; string
   val <a href="#val-renderiv">renderIv</a> : print_options -&gt; Econometrics.iv_fit -&gt; string
   val <a href="#val-renderpanel">renderPanel</a> : print_options -&gt; Econometrics.panel_fit -&gt; string
+  val <a href="#val-renderdid">renderDiD</a> : print_options -&gt; Causal.did2x2_result -&gt; string
+  val <a href="#val-rendereventstudy">renderEventStudy</a> : print_options -&gt; Causal.event_study_result -&gt; string
+  val <a href="#val-rendercallawaysantanna">renderCallawaySantAnna</a> : print_options -&gt; Causal.cs_result -&gt; string
+  val <a href="#val-rendertreatmenteffect">renderTreatmentEffect</a> : print_options -&gt; Causal.treatment_effect -&gt; string
+  val <a href="#val-rendermatch">renderMatch</a> : print_options -&gt; Causal.match_result -&gt; string
+  val <a href="#val-renderrdd">renderRdd</a> : print_options -&gt; Causal.rdd_result -&gt; string
+  val <a href="#val-rendermccrary">renderMccrary</a> : print_options -&gt; Causal.mccrary_result -&gt; string
+  val <a href="#val-rendersynth">renderSynth</a> : print_options -&gt; Causal.synth_result -&gt; string
   val <a href="#val-renderkm">renderKm</a> : print_options -&gt; Survival.km_fit -&gt; string
   val <a href="#val-rendercox">renderCox</a> : print_options -&gt; Survival.cox_fit -&gt; string
   val <a href="#val-renderaft">renderAft</a> : print_options -&gt; Survival.aft_fit -&gt; string
@@ -323,6 +339,76 @@ val docAb : print_options -> Econometrics.ab_fit -> unit Pretty.doc
 
 `docAb opts fit` formats an Arellano-Bond dynamic panel GMM summary and coefficient table.
 
+### <a name="val-docdid"></a>`docDiD`
+
+```sml
+val docDiD : print_options -> Causal.did2x2_result -> unit Pretty.doc
+```
+
+`docDiD opts res` formats a 2x2 difference-in-differences summary document.
+
+**Example** `let val r : Causal.did2x2_result = {att = 3.0, se = 0.5, stat = 6.0, pValue = 0.0, ciLo = 2.02, ciHi = 3.98, n = 40, nTreatedPre = 10, nTreatedPost = 10, nControlPre = 10, nControlPost = 10} in String.isSubstring "3.0000" (render 80 (docDiD defaultOptions r)) end`
+
+### <a name="val-doceventstudy"></a>`docEventStudy`
+
+```sml
+val docEventStudy : print_options -> Causal.event_study_result -> unit Pretty.doc
+```
+
+`docEventStudy opts res` formats a two-way fixed-effects dynamic event-study summary document.
+
+### <a name="val-doccallawaysantanna"></a>`docCallawaySantAnna`
+
+```sml
+val docCallawaySantAnna : print_options -> Causal.cs_result -> unit Pretty.doc
+```
+
+`docCallawaySantAnna opts res` formats a Callaway-Sant'Anna staggered DiD summary document.
+
+### <a name="val-doctreatmenteffect"></a>`docTreatmentEffect`
+
+```sml
+val docTreatmentEffect : print_options -> Causal.treatment_effect -> unit Pretty.doc
+```
+
+`docTreatmentEffect opts res` formats an IPW or AIPW treatment-effect summary document.
+
+### <a name="val-docmatch"></a>`docMatch`
+
+```sml
+val docMatch : print_options -> Causal.match_result -> unit Pretty.doc
+```
+
+`docMatch opts res` formats a propensity-score matching summary document.
+
+### <a name="val-docrdd"></a>`docRdd`
+
+```sml
+val docRdd : print_options -> Causal.rdd_result -> unit Pretty.doc
+```
+
+`docRdd opts res` formats a sharp or fuzzy local-linear RDD summary document.
+
+**Example** `let val r : Causal.rdd_result = {estimate = 3.0, se = 0.5, stat = 6.0, pValue = 0.0, ciLo = 2.02, ciHi = 3.98, bcEstimate = 3.0, robustSe = 0.6, robustStat = 5.0, robustPValue = 0.0, robustCiLo = 1.82, robustCiHi = 4.18, bandwidth = 0.5, biasBandwidth = 0.8, nLeft = 50, nRight = 50, nEffLeft = 20, nEffRight = 20} in String.isSubstring "Conventional" (render 100 (docRdd defaultOptions r)) end`
+
+### <a name="val-docmccrary"></a>`docMccrary`
+
+```sml
+val docMccrary : print_options -> Causal.mccrary_result -> unit Pretty.doc
+```
+
+`docMccrary opts res` formats a McCrary running-variable density continuity test summary.
+
+### <a name="val-docsynth"></a>`docSynth`
+
+```sml
+val docSynth : print_options -> Causal.synth_result -> unit Pretty.doc
+```
+
+`docSynth opts res` formats a synthetic control summary, donor weights, and post-treatment effects.
+
+**Example** `let val w = Tensor.fromList TensorDtype.f64 ([2], [0.4, 0.6]) val v = Tensor.fromList TensorDtype.f64 ([1], [1.0]) val r : Causal.synth_result = {weights = w, vWeights = v, preTreated = v, preSynth = v, postTreated = v, postSynth = v, effects = v, avgPostEffect = 4.0, preRmspe = 0.01, postRmspe = 4.0, rmspeRatio = 400.0, placeboPValue = NONE, periodPValues = NONE, converged = true} in String.isSubstring "4.0000" (render 100 (docSynth defaultOptions r)) end`
+
 ### <a name="val-dockm"></a>`docKm`
 
 ```sml
@@ -542,6 +628,70 @@ val renderPanel : print_options -> Econometrics.panel_fit -> string
 ```
 
 `renderPanel opts fit` renders `docPanel opts fit` as a formatted string.
+
+### <a name="val-renderdid"></a>`renderDiD`
+
+```sml
+val renderDiD : print_options -> Causal.did2x2_result -> string
+```
+
+`renderDiD opts res` renders `docDiD opts res` as a formatted string.
+
+### <a name="val-rendereventstudy"></a>`renderEventStudy`
+
+```sml
+val renderEventStudy : print_options -> Causal.event_study_result -> string
+```
+
+`renderEventStudy opts res` renders `docEventStudy opts res` as a formatted string.
+
+### <a name="val-rendercallawaysantanna"></a>`renderCallawaySantAnna`
+
+```sml
+val renderCallawaySantAnna : print_options -> Causal.cs_result -> string
+```
+
+`renderCallawaySantAnna opts res` renders `docCallawaySantAnna opts res` as a formatted string.
+
+### <a name="val-rendertreatmenteffect"></a>`renderTreatmentEffect`
+
+```sml
+val renderTreatmentEffect : print_options -> Causal.treatment_effect -> string
+```
+
+`renderTreatmentEffect opts res` renders `docTreatmentEffect opts res` as a formatted string.
+
+### <a name="val-rendermatch"></a>`renderMatch`
+
+```sml
+val renderMatch : print_options -> Causal.match_result -> string
+```
+
+`renderMatch opts res` renders `docMatch opts res` as a formatted string.
+
+### <a name="val-renderrdd"></a>`renderRdd`
+
+```sml
+val renderRdd : print_options -> Causal.rdd_result -> string
+```
+
+`renderRdd opts res` renders `docRdd opts res` as a formatted string.
+
+### <a name="val-rendermccrary"></a>`renderMccrary`
+
+```sml
+val renderMccrary : print_options -> Causal.mccrary_result -> string
+```
+
+`renderMccrary opts res` renders `docMccrary opts res` as a formatted string.
+
+### <a name="val-rendersynth"></a>`renderSynth`
+
+```sml
+val renderSynth : print_options -> Causal.synth_result -> string
+```
+
+`renderSynth opts res` renders `docSynth opts res` as a formatted string.
 
 ### <a name="val-renderkm"></a>`renderKm`
 

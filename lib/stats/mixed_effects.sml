@@ -389,7 +389,7 @@ struct
             val {values, vectors} = L.eigh {uplo = L.Lower} mT
             val vals = T.toRealVector values
             val maxEv = RealVector.foldl (fn (x, mx) => Real.max (mx, Real.abs x)) 0.0 vals
-            val tol = Real.max (1.0e~12, 1.0e~12 * maxEv)
+            val tol = if maxEv <= 0.0 then 1.0e~12 else 1.0e~12 * maxEv
             val invDiag = RealVector.map (fn ev => if ev > tol then 1.0 / ev else 0.0) vals
             val scaled = T.mul (vectors, T.fromRealVector ([1, p], invDiag))
             val invT = B.gemm {transA = B.NoTrans, transB = B.Trans, alpha = 1.0,
@@ -3705,8 +3705,15 @@ struct
                             val yi = RealVector.sub (yv, i)
                             val di = linkDeriv (el, etai, mui)
                             val vi = varianceFn (family, mui)
-                            val gi = (wi / phi) * ((yi - mi * mui) * di) / (mi * vi)
-                            val wgni = (wi / phi) * (mi * di * di) / vi
+                            val (gi, wgni) =
+                              case (family, el) of
+                                (Glm.FamBinomial, ELLogit) =>
+                                  ((wi / phi) * (yi - mi * mui) / mi, (wi / phi) * mi * di)
+                              | (Glm.FamQuasiBinomial, ELLogit) =>
+                                  ((wi / phi) * (yi - mi * mui) / mi, (wi / phi) * mi * di)
+                              | _ =>
+                                  ((wi / phi) * ((yi - mi * mui) * di) / (mi * vi),
+                                   (wi / phi) * (mi * di * di) / vi)
                             val lli = obsLogLik (family, yi, mui, mi, wi, phi)
                           in
                             if not (Real.isFinite lli andalso Real.isFinite gi andalso Real.isFinite wgni) then NONE
@@ -4014,7 +4021,29 @@ struct
       val huuInvHub = T.toRealVector (S.solveFactorMat (facFinal, T.fromRealVector ([q, p], hub)))
       val schur = matMulAtB (q, p, p, hub, huuInvHub)
       val cxxGlm = RealVector.tabulate (p * p, fn idx => RealVector.sub (hbb, idx) - RealVector.sub (schur, idx))
-      val covBeta = choleskyInvSym (p, cxxGlm)
+      val covBeta =
+        let
+          val mCxx = symMat (p, cxxGlm)
+          val invV =
+            (let
+               val chol = L.cholesky {uplo = L.Lower} mCxx
+               val invT = L.choleskyInv {uplo = L.Lower} chol
+             in
+               T.toRealVector invT
+             end)
+            handle _ =>
+              StatsError.fail (StatsError.ConvergenceFailure,
+                "degenerate Fisher information matrix (complete separation or singular covariance)")
+          fun diagOk j =
+            if j >= p then true
+            else
+              let val d = RealVector.sub (invV, j * p + j)
+              in Real.isFinite d andalso d > 0.0 andalso diagOk (j + 1) end
+        in
+          if diagOk 0 then invV
+          else StatsError.fail (StatsError.ConvergenceFailure,
+                 "degenerate Fisher information matrix (complete separation or singular covariance)")
+        end
 
       val logLik = ~negLL
       val dev = ~2.0 * logLik
@@ -4067,11 +4096,8 @@ struct
         let
           val est = RealVector.sub (#beta fit, j)
           val se = Math.sqrt (Real.max (0.0, RealVector.sub (#covBeta fit, j * p + j)))
-          val stat =
-            if se > 0.0 then est / se
-            else if Real.== (est, 0.0) then 0.0
-            else if est > 0.0 then Real.posInf else Real.negInf
-          val pVal = if not (Real.isFinite stat) then 0.0 else 2.0 * Dist.sf stdNormal (Real.abs stat)
+          val stat = if se > 0.0 then est / se else 0.0
+          val pVal = if se > 0.0 then 2.0 * Dist.sf stdNormal (Real.abs stat) else 1.0
         in
           {
             name = Vector.sub (#featureNames fit, j),
@@ -4532,7 +4558,8 @@ struct
                   if i = j then 1.0
                   else
                     let val c = Array.sub (cntArr, idx)
-                    in if c = 0 then 0.0 else clamp (~0.99, 0.99, RealArray.sub (sumArr, idx) / (phi * Real.fromInt (Int.max (1, c - p)))) end
+                        val denC = if c > p + 1 then Real.fromInt (c - p) else Real.fromInt c
+                    in if c = 0 then 0.0 else clamp (~0.99, 0.99, RealArray.sub (sumArr, idx) / (phi * denC)) end
                 end)
               (* Ensure SPD via eigenvalue floor *)
               val {values, vectors} = L.eigh {uplo = L.Lower} (T.fromRealVector ([mMax, mMax], rawMat))
@@ -4665,31 +4692,43 @@ struct
           (RealArray.vector breadArr, RealArray.vector scoreArr, RealArray.vector meatArr)
         end
 
-      fun geeLoop (beta : RealVector.vector, iter : int) =
+      fun geeLoop (beta : RealVector.vector, iter : int, rPrevOpt : RealVector.vector option,
+                   prevStepNorm : real, damp : real) =
         let
           val (mu, dVec, vVec, rVec, phi) =
             case evalMeanAndResid beta of
               SOME res => res
             | NONE => StatsError.fail (StatsError.ConvergenceFailure, "GEE mean exited valid domain")
-          val (alphaOpt, rFull) = estimateWorkingCorr (rVec, phi)
+          val (alphaOpt, rFullRaw) = estimateWorkingCorr (rVec, phi)
+          val rFull =
+            case rPrevOpt of
+              NONE => rFullRaw
+            | SOME rPrev =>
+                if Real.>= (damp, 1.0) then rFullRaw
+                else RealVector.tabulate (mMax * mMax, fn idx =>
+                  (1.0 - damp) * RealVector.sub (rPrev, idx) + damp * RealVector.sub (rFullRaw, idx))
           val (bread, score, meat) = evalEstimatingEq (mu, dVec, vVec, alphaOpt, rFull)
           val step = solveSymSpdDamped (p, bread, score)
+          val stepNorm = normInfRV step
+          val relTol = tol * Real.max (1.0, normInfRV beta)
+          val dampNext =
+            if iter >= 3 andalso stepNorm >= 0.85 * prevStepNorm then Real.max (0.15, 0.5 * damp)
+            else if iter >= 1 andalso stepNorm < 0.5 * prevStepNorm then Real.min (1.0, 1.25 * damp)
+            else damp
           fun tryStep (stepScale : real, tries : int) =
             if tries >= 20 then (beta, false)
             else
               let
                 val bCand = RealVector.tabulate (p, fn j =>
-                  RealVector.sub (beta, j) + stepScale * RealVector.sub (step, j))
+                  RealVector.sub (beta, j) + stepScale * dampNext * RealVector.sub (step, j))
               in
                 case evalMeanAndResid bCand of
                   SOME _ => (bCand, true)
                 | NONE => tryStep (0.5 * stepScale, tries + 1)
               end
           val (bNext, ok) = tryStep (1.0, 0)
-          val diff = normInfRV (RealVector.tabulate (p, fn j => RealVector.sub (bNext, j) - RealVector.sub (beta, j)))
-          val relTol = tol * Real.max (1.0, normInfRV beta)
         in
-          if not ok orelse diff <= relTol orelse iter + 1 >= maxIter then
+          if not ok orelse stepNorm <= relTol orelse iter + 1 >= maxIter then
             let
               val (muF, dF, vF, rF, phiF) = Option.valOf (evalMeanAndResid bNext)
               val (alphaF, rFullF) = estimateWorkingCorr (rF, phiF)
@@ -4751,16 +4790,16 @@ struct
                 in tr (0, 0.0) end
               val qicV = ~2.0 * qLik + 2.0 * traceTerm
               val qicuV = ~2.0 * qLik + 2.0 * Real.fromInt p
-              val conv = ok andalso diff <= relTol
+              val conv = ok andalso stepNorm <= relTol
             in
               (bNext, naiveCov, robustCov, rFullF, phiF, alphaF, qicV, qicuV, qLik, traceTerm, iter + 1, conv)
             end
           else
-            geeLoop (bNext, iter + 1)
+            geeLoop (bNext, iter + 1, SOME rFull, stepNorm, dampNext)
         end
 
       val (betaHat, naiveCov, robustCov, rFull, scaleHat, alphaCorr,
-           qicV, qicuV, qLik, traceTerm, iters, conv) = geeLoop (beta0, 0)
+           qicV, qicuV, qLik, traceTerm, iters, conv) = geeLoop (beta0, 0, NONE, Real.posInf, 1.0)
     in
       {
         n = n,
@@ -4801,11 +4840,8 @@ struct
         let
           val est = RealVector.sub (#beta fit, j)
           val se = Math.sqrt (Real.max (0.0, RealVector.sub (#robustCov fit, j * p + j)))
-          val stat =
-            if se > 0.0 then est / se
-            else if Real.== (est, 0.0) then 0.0
-            else if est > 0.0 then Real.posInf else Real.negInf
-          val pVal = if not (Real.isFinite stat) then 0.0 else 2.0 * Dist.sf stdNormal (Real.abs stat)
+          val stat = if se > 0.0 then est / se else 0.0
+          val pVal = if se > 0.0 then 2.0 * Dist.sf stdNormal (Real.abs stat) else 1.0
         in
           {
             name = Vector.sub (#featureNames fit, j),

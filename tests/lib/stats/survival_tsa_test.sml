@@ -11,6 +11,11 @@ struct
     Real.isFinite a andalso Real.isFinite b
     andalso Real.abs (a - b) <= tol * (1.0 + Real.abs b)
 
+  fun isStatsErr (expectedCode : StatsError.error_code) (ex : exn) : bool =
+    case ex of
+      StatsError.Error {code, ...} => code = expectedCode
+    | _ => false
+
   fun testSurvivalNonParamAndCox () =
     let
       val time = Tensor.fromRealVector ([12], RealVector.fromList [
@@ -433,12 +438,180 @@ struct
         andalso Tensor.shape (#covariances fcDcc) = [3, 2, 2])
     end
 
+  fun testGate2Regressions () =
+    let
+      (* 1. Cox PH TieExact under heavy-tie separation (n=15, 10 tied events at t=2.0, 5 survivors): logLik <= 0.0 *)
+      val nCox = 15
+      val tCox = Tensor.tabulate TensorDtype.f64 ([nCox], fn [i] => if i < 10 then 2.0 else 5.0 | _ => 2.0)
+      val evCox = Tensor.tabulate TensorDtype.i64 ([nCox], fn [i] => Int64.fromInt (if i < 10 then 1 else 0) | _ => Int64.fromInt 0)
+      val xCoxSep = Tensor.tabulate TensorDtype.f64 ([nCox, 1], fn [i, _] =>
+        if i < 10 then 1.0 + 0.02 * Real.fromInt (i mod 3)
+        else 0.02 * Real.fromInt (i mod 2)
+      | _ => 0.0)
+      val coxTieSep = Survival.fitCoxPh {
+        time = tCox, event = evCox, x = xCoxSep,
+        startTime = NONE, strata = NONE, offset = NONE, weights = NONE, cluster = NONE,
+        robust = false, tieMethod = Survival.TieExact, ridge = 0.0,
+        featureNames = NONE, alpha = 0.05, maxIter = 80, tol = 1.0e~9
+      }
+      val xCoxConstSep = Tensor.tabulate TensorDtype.f64 ([nCox, 1], fn [i, _] =>
+        if i < 10 then 1.0 else 0.0
+      | _ => 0.0)
+      val coxTieConst = Survival.fitCoxPh {
+        time = tCox, event = evCox, x = xCoxConstSep,
+        startTime = NONE, strata = NONE, offset = NONE, weights = NONE, cluster = NONE,
+        robust = false, tieMethod = Survival.TieExact, ridge = 0.0,
+        featureNames = NONE, alpha = 0.05, maxIter = 80, tol = 1.0e~9
+      }
+
+      (* 2. SVAR IRF on LongRun (Blanchard-Quah) and non-lower-triangular ShortRun *)
+      val varDs = StatsDataset.makeVarSeries {n = 80, nVars = 2, lags = 1, seed = 0w123}
+      val varFit = TimeSeries.fitVar {
+        lags = SOME 1, maxLag = 2, ic = "aic", trend = TimeSeries.TrendConst, exog = NONE
+      } (#y varDs)
+      val svarLr = TimeSeries.fitSvar {
+        kind = TimeSeries.LongRun, aMask = NONE, bMask = NONE
+      } varFit
+      val svarSrUpper = TimeSeries.fitSvar {
+        kind = TimeSeries.ShortRun,
+        aMask = SOME (Tensor.fromList TensorDtype.f64 ([2, 2], [1.0, 1.0, 0.0, 1.0])),
+        bMask = SOME (Tensor.identity TensorDtype.f64 2)
+      } varFit
+      val sIrfLr = TimeSeries.svarIrf {
+        horizon = 4, cumulative = false, bootstrapReps = 30, alpha = 0.05, seed = 0w11
+      } svarLr
+      val sIrfSrUpper = TimeSeries.svarIrf {
+        horizon = 4, cumulative = false, bootstrapReps = 30, alpha = 0.05, seed = 0w12
+      } svarSrUpper
+      fun checkIrfBracket (res : {irf : Tensor.f64, ciLo : Tensor.f64, ciHi : Tensor.f64}) : bool =
+        let
+          fun loop (h, i, j) =
+            if h > 4 then true
+            else if i >= 2 then loop (h + 1, 0, 0)
+            else if j >= 2 then loop (h, i + 1, 0)
+            else
+              let
+                val lo = Tensor.get (#ciLo res, [h, i, j])
+                val mid = Tensor.get (#irf res, [h, i, j])
+                val hi = Tensor.get (#ciHi res, [h, i, j])
+              in
+                Real.isFinite lo andalso Real.isFinite mid andalso Real.isFinite hi
+                andalso lo <= mid + 1.0e~12 andalso mid <= hi + 1.0e~12
+                andalso loop (h, i, j + 1)
+              end
+        in
+          loop (0, 0, 0)
+        end
+
+      (* 3. fitSarimax InsufficientData on large seasonal lag and RankDeficient on collinear exog *)
+      val y15 = Tensor.tabulate TensorDtype.f64 ([15], fn [i] => Math.sin (0.4 * Real.fromInt i) | _ => 0.0)
+      val y30 = Tensor.tabulate TensorDtype.f64 ([30], fn [i] => Math.sin (0.3 * Real.fromInt i) + 0.05 * Real.fromInt i | _ => 0.0)
+      val exCol = Tensor.tabulate TensorDtype.f64 ([30, 2], fn [i, j] =>
+        let val v = Math.cos (0.2 * Real.fromInt i) in if j = 0 then v else 2.0 * v end
+      | _ => 0.0)
+      val () = (
+        Expect.raises ("fitSarimax rejects nEff <= p + sp*sEff with InsufficientData",
+          isStatsErr StatsError.InsufficientData,
+          fn () => TimeSeries.fitSarimax {
+            order = {p = 1, d = 0, q = 0},
+            seasonal = {P = 1, D = 0, Q = 0, s = 14},
+            exog = NONE, trend = false,
+            enforceStationarity = true, enforceInvertibility = true
+          } y15);
+        Expect.raises ("fitSarimax rejects strictly collinear exog with RankDeficient",
+          isStatsErr StatsError.RankDeficient,
+          fn () => TimeSeries.fitSarimax {
+            order = {p = 1, d = 0, q = 0},
+            seasonal = {P = 0, D = 0, Q = 0, s = 1},
+            exog = SOME exCol, trend = false,
+            enforceStationarity = true, enforceInvertibility = true
+          } y30)
+      )
+
+      (* 4. Egarch with InnovSkewT and InnovGed *)
+      val garchDs = StatsDataset.makeGarchSeries {
+        n = 120, omega = 0.05, alpha = Vector.fromList [0.12], beta = Vector.fromList [0.78],
+        mu = 0.0, seed = 0w17
+      }
+      val yG = #y garchDs
+      val egSkewT = TimeSeries.fitGarch {
+        model = TimeSeries.Egarch, dist = TimeSeries.InnovSkewT, p = 1, q = 1,
+        meanOrder = 0, includeMean = true
+      } yG
+      val egGed = TimeSeries.fitGarch {
+        model = TimeSeries.Egarch, dist = TimeSeries.InnovGed, p = 1, q = 1,
+        meanOrder = 0, includeMean = true
+      } yG
+      val fcSkewT = TimeSeries.forecastGarch {horizon = 5} egSkewT
+      val fcGed = TimeSeries.forecastGarch {horizon = 5} egGed
+      val sSkewT = TimeSeries.garchSummary egSkewT
+      val sGed = TimeSeries.garchSummary egGed
+      fun checkForecastOk (fc : {mean : Tensor.f64, variance : Tensor.f64, volatility : Tensor.f64}) : bool =
+        Tensor.shape (#volatility fc) = [5]
+        andalso List.all Real.isFinite (Tensor.toList (#mean fc))
+        andalso List.all (fn v => Real.isFinite v andalso v > 0.0) (Tensor.toList (#variance fc))
+        andalso List.all (fn v => Real.isFinite v andalso v > 0.0) (Tensor.toList (#volatility fc))
+      (* Verify Skew-T stdResiduals and expectedAbsZ consistency with 1-step EGARCH forecast *)
+      val zSkewT = TimeSeries.garchStdResiduals egSkewT
+      val volSkewT = TimeSeries.garchVolatility egSkewT
+      val nSkew = Tensor.dim (zSkewT, 0)
+      val zLast = Tensor.get (zSkewT, [nSkew - 1])
+      val sigLast = Tensor.get (volSkewT, [nSkew - 1])
+      val tblSkewT = TimeSeries.garchCoefTable egSkewT
+      fun findCoef (nm : string) : real =
+        case Vector.find (fn r => #name r = nm) tblSkewT of
+          SOME r => #estimate r
+        | NONE => 0.0
+      val omSk = findCoef "omega"
+      val alSk = findCoef "alpha1"
+      val gaSk = findCoef "gamma1"
+      val beSk = findCoef "beta1"
+      val nuSk = findCoef "nu"
+      val lamSk = findCoef "lambda"
+      val lAbs = Real.abs lamSk
+      val cSk = Math.exp (Special.lgamma (0.5 * (nuSk + 1.0)) - Special.lgamma (0.5 * nuSk))
+                / Math.sqrt (Math.pi * (nuSk - 2.0))
+      val m1Half = cSk * ((nuSk - 2.0) / (nuSk - 1.0))
+      val aPos = 4.0 * lAbs * m1Half
+      val bSk = Math.sqrt (Real.max (1.0e~12, 1.0 + 3.0 * lAbs * lAbs - aPos * aPos))
+      val u0 = aPos / (1.0 + lAbs)
+      val i1 = m1Half * Math.pow (1.0 + (u0 * u0) / (nuSk - 2.0), ~0.5 * (nuSk - 1.0))
+      val sfTail = Dist.sf (Dist.StudentT {df = nuSk}) (u0 * Math.sqrt (nuSk / (nuSk - 2.0)))
+      val eAbsZExpected = 2.0 * (1.0 + lAbs) / bSk * ((1.0 + lAbs) * i1 - aPos * sfTail)
+      val logH1Pred = omSk + alSk * (Real.abs zLast - eAbsZExpected) + gaSk * zLast + beSk * 2.0 * Math.ln sigLast
+      val logH1Fc = Math.ln (Tensor.get (#variance fcSkewT, [0]))
+      val zOk =
+        List.all Real.isFinite (Tensor.toList zSkewT)
+        andalso nuSk > 2.0 andalso lAbs < 1.0
+        andalso eAbsZExpected > 0.0 andalso eAbsZExpected < 1.0
+        andalso approx (1.0e~10, logH1Fc, logH1Pred)
+    in
+      check ("fitCoxPh TieExact under heavy-tie separation has logLik <= 0.0",
+        Real.isFinite (#logLik (Survival.coxSummary coxTieSep))
+        andalso #logLik (Survival.coxSummary coxTieSep) <= 0.0
+        andalso Real.isFinite (#logLik (Survival.coxSummary coxTieConst))
+        andalso #logLik (Survival.coxSummary coxTieConst) <= 0.0);
+      check ("svarIrf LongRun & upper-triangular ShortRun non-collapsed CIs and ciLo <= irf <= ciHi",
+        checkIrfBracket sIrfLr
+        andalso checkIrfBracket sIrfSrUpper
+        andalso Tensor.get (#ciHi sIrfLr, [0, 0, 1]) - Tensor.get (#ciLo sIrfLr, [0, 0, 1]) > 1.0e~6
+        andalso Tensor.get (#ciHi sIrfLr, [1, 0, 1]) - Tensor.get (#ciLo sIrfLr, [1, 0, 1]) > 1.0e~6
+        andalso Tensor.get (#ciHi sIrfSrUpper, [0, 0, 1]) - Tensor.get (#ciLo sIrfSrUpper, [0, 0, 1]) > 1.0e~6);
+      check ("fitGarch Egarch + InnovSkewT and InnovGed converge with finite logLik & forecasts",
+        #converged sSkewT andalso Real.isFinite (#logLik sSkewT) andalso Real.isFinite (#persistence sSkewT)
+        andalso #converged sGed andalso Real.isFinite (#logLik sGed) andalso Real.isFinite (#persistence sGed)
+        andalso checkForecastOk fcSkewT
+        andalso checkForecastOk fcGed
+        andalso zOk)
+    end
+
   val tests =
     Test.describe "stats/survival_tsa"
       [Test.it "survival-nonparam-and-cox" testSurvivalNonParamAndCox,
        Test.it "survival-finegray-aft-frailty" testFineGrayAftAndFrailty,
        Test.it "state-space-kalman-rts-dk-structural-ms" testStateSpace,
-       Test.it "time-series-diag-arima-var-garch" testTimeSeriesDiagnosticsAndModels]
+       Test.it "time-series-diag-arima-var-garch" testTimeSeriesDiagnosticsAndModels,
+       Test.it "gate2-regressions" testGate2Regressions]
 end
 
 structure StatsSurvivalTsaTestsMain =

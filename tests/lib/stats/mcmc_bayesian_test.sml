@@ -9,6 +9,11 @@ struct
   fun approx (eps : real, a : real, b : real) : bool =
     Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
 
+  fun isStatsErr (expectedCode : StatsError.error_code) (ex : exn) : bool =
+    case ex of
+      StatsError.Error {code, ...} => code = expectedCode
+    | _ => false
+
   fun testBayesModelAndAll7Samplers () =
     let
       (* Conjugate Normal-Normal: mu ~ N(0, 1), y_i | mu ~ N(mu, 1), y = [1.0, 2.0, 3.0] *)
@@ -364,11 +369,84 @@ struct
         andalso #paretoKPassed adviFr)
     end
 
+  fun testGate2Regressions () =
+    let
+      (* 1. Constant non-exact-binary chains: heidelbergerWelch, geweke, summarize *)
+      val constVals = [3.14159265359, 100000.1, 100000000.3]
+      val constOk = List.all (fn c =>
+        let
+          val chain = Tensor.tabulate TensorDtype.f64 ([30], fn _ => c)
+          val hw = McmcDiag.heidelbergerWelch chain
+          val gw = McmcDiag.geweke {firstFrac = 0.1, lastFrac = 0.5} chain
+          val postT = Tensor.tabulate TensorDtype.f64 ([2, 30], fn _ => c)
+          val idataConst : Mcmc.inference_data = {
+            nChains = 2, nDraws = 30,
+            posterior = [("c", postT)],
+            logLikelihood = NONE,
+            posteriorPredictive = [],
+            sampleStats = NONE
+          }
+          val sumRows = McmcDiag.summarize {hdiProb = 0.9} idataConst
+          val row0 = Vector.sub (sumRows, 0)
+        in
+          #passed hw
+          andalso Real.== (#pValue hw, 1.0)
+          andalso #halfwidthPassed hw
+          andalso Real.== (gw, 0.0)
+          andalso approx (1.0e~6, #mean row0, c)
+          andalso Real.== (#sd row0, 0.0)
+          andalso Real.== (#mcseMean row0, 0.0)
+        end) constVals
+
+      (* 2. sampleEnsemble rejecting nWalkers > #maxChains lim (65 > 64) pre-allocation *)
+      val mNorm = BayesModel.build {
+        params = [{name = "mu", bijector = Bijector.identity 1}],
+        logProbVar = fn p =>
+          LogProb.normal {
+            mu = Autograd.const (Tensor.scalar TensorDtype.f64 0.0),
+            sigma = Autograd.const (Tensor.scalar TensorDtype.f64 1.0)
+          } (p "mu"),
+        pointwiseLogLik = NONE,
+        generated = NONE
+      }
+      val () = Expect.raises ("sampleEnsemble rejects nWalkers=65 > maxChains with LimitExceeded",
+        isStatsErr StatsError.LimitExceeded,
+        fn () => Mcmc.sampleEnsemble {
+          nWalkers = 65, nWarmup = 5, nDraws = 5, stretchA = 2.0, seed = 0w1
+        } mNorm)
+
+      (* 3. fitAdvi clean StatsError translation on non-finite diagnostic boundary evaluation *)
+      val mBoundary = BayesModel.buildAnalytic {
+        params = [{name = "u", bijector = Bijector.identity 1}],
+        logProbAndGrad = fn u =>
+          let
+            val x = Tensor.get (u, [0])
+          in
+            if Real.abs x >= 0.6 then
+              (0.0 / 0.0, Tensor.fromList TensorDtype.f64 ([1], [0.0]))
+            else
+              (~0.5 * x * x, Tensor.fromList TensorDtype.f64 ([1], [~x]))
+          end,
+        pointwiseLogLik = NONE
+      }
+      val () = Expect.raises ("fitAdvi translates non-finite diagnostic boundary evaluation to StatsError.NonFiniteInput",
+        isStatsErr StatsError.NonFiniteInput,
+        fn () => Bayesian.fitAdvi {
+          kind = Bayesian.AdviMeanField,
+          init = SOME (Tensor.fromList TensorDtype.f64 ([1], [0.0])),
+          nDraws = 10, maxIter = 3, mcSamples = 8,
+          learningRate = 0.01, tol = 1.0e~4, seed = 0w1
+        } mBoundary)
+    in
+      check ("McmcDiag HW, geweke, summarize on constant non-exact-binary chains (len=30)", constOk)
+    end
+
   val tests =
     Test.describe "stats/mcmc_bayesian"
       [Test.it "bayes-model-and-all-7-samplers" testBayesModelAndAll7Samplers,
        Test.it "mcmc-diag-and-sbc" testMcmcDiagAndSbc,
-       Test.it "bayesian-conjugates-map-laplace-advi" testBayesianConjugatesMapLaplaceAdvi]
+       Test.it "bayesian-conjugates-map-laplace-advi" testBayesianConjugatesMapLaplaceAdvi,
+       Test.it "gate2-regressions" testGate2Regressions]
 end
 
 structure StatsMcmcBayesianTestsMain =

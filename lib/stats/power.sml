@@ -276,10 +276,12 @@ struct
           | HypothesisTest.Greater => delta
           | HypothesisTest.Less => ~delta
         val () =
-          if effDelta <= 0.0 andalso power > alpha then
-            StatsError.fail (StatsError.InvalidConfig, "sampleSizeTTest: effect delta must be positive in alternative direction")
-          else if Real.== (effDelta, 0.0) then
+          if Real.== (effDelta, 0.0) then
             StatsError.fail (StatsError.InvalidConfig, "sampleSizeTTest: delta must be non-zero")
+          else if effDelta < 0.0 then
+            StatsError.fail (StatsError.InvalidConfig, "sampleSizeTTest: effect delta must be positive in alternative direction")
+          else if power <= alpha then
+            StatsError.fail (StatsError.InvalidInput, "sampleSizeTTest: target power must exceed alpha")
           else ()
         val lo = 1.0001
       in

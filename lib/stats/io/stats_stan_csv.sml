@@ -95,12 +95,13 @@ struct
                  end)
       end
 
-  fun growRealArray (arr : RealArray.array, curLen : int, minCap : int, maxDraws : int) : RealArray.array =
+  fun growRealArray (arr : RealArray.array, curLen : int, minCap : int, maxDraws : int, nCols : int) : RealArray.array =
     let
       val doubled =
         if RealArray.length arr > maxDraws div 2 then maxDraws
         else RealArray.length arr * 2
-      val newCap = Int.min (maxDraws, Int.max (minCap, Int.max (64, doubled)))
+      val minGrow = Int.max (2, Int.min (64, 131072 div Int.max (1, nCols)))
+      val newCap = Int.min (maxDraws, Int.max (minCap, Int.max (minGrow, doubled)))
       val next = RealArray.array (newCap, 0.0)
       fun cp i = if i >= curLen then () else (RealArray.update (next, i, RealArray.sub (arr, i)); cp (i + 1))
       val () = cp 0
@@ -169,7 +170,8 @@ struct
               StatsError.fail (StatsError.LimitExceeded,
                 "CmdStan CSV header column count exceeds maxFeatures " ^ Int.toString maxFeatures)
             else ()
-          fun extractNames (pos : int, accRev : string list) : string list =
+          val hdrArr = Array.array (nCols, "")
+          fun fillNames (pos : int, idx : int) : unit =
             let
               fun findComma i =
                 if i >= e then e
@@ -182,27 +184,57 @@ struct
                   StatsError.fail (StatsError.InvalidFormat, "empty column name in CmdStan CSV header")
                 else ()
             in
-              if cPos >= e then List.rev (nm :: accRev)
-              else extractNames (cPos + 1, nm :: accRev)
+              Array.update (hdrArr, idx, nm);
+              if cPos >= e then ()
+              else fillNames (cPos + 1, idx + 1)
             end
-          val namesList = extractNames (s, [])
-          fun checkUnique ([], _) = ()
-            | checkUnique (nm :: rest, seen) =
-                if List.exists (fn x => x = nm) seen then
-                  StatsError.fail (StatsError.InvalidFormat, "duplicate column '" ^ nm ^ "' in CmdStan CSV header")
-                else checkUnique (rest, nm :: seen)
-          val () = checkUnique (namesList, [])
-          val hdrVec = Vector.fromList namesList
+          val () = fillNames (s, 0)
+          val hdrVec = Array.vector hdrArr
+          val () =
+            let
+              val () = ArraySort.sortInPlace String.compare hdrArr
+              fun checkAdj i =
+                if i + 1 >= nCols then ()
+                else
+                  let
+                    val a = Array.sub (hdrArr, i)
+                    val b = Array.sub (hdrArr, i + 1)
+                  in
+                    if a = b then
+                      StatsError.fail (StatsError.InvalidFormat, "duplicate column '" ^ a ^ "' in CmdStan CSV header")
+                    else checkAdj (i + 1)
+                  end
+            in
+              checkAdj 0
+            end
           val () =
             case prevHeaderOpt of
               NONE => ()
             | SOME prev =>
                 if prev = hdrVec then ()
                 else StatsError.fail (StatsError.ShapeMismatch, "CmdStan CSV headers do not match across chains")
+          val minRowBytes = IntInf.* (IntInf.fromInt nCols, IntInf.fromInt 8)
+          val () =
+            if IntInf.> (minRowBytes, #maxBytes lim) then
+              StatsError.fail (StatsError.LimitExceeded,
+                "CmdStan CSV column buffer requirement exceeds maxBytes")
+            else ()
+          val maxCapByBytesInf = IntInf.div (#maxBytes lim, minRowBytes)
+          val maxCapByBytes = IntInf.toInt (IntInf.min (IntInf.fromInt maxDraws, maxCapByBytesInf))
+          val initBudgetBytes = IntInf.min (#maxBytes lim, IntInf.fromInt 1048576)
+          val capByInitBudget =
+            IntInf.toInt (IntInf.min (IntInf.fromInt 256, IntInf.div (initBudgetBytes, minRowBytes)))
           val initCap =
             case expectedDrawsOpt of
-              SOME d => Int.max (1, Int.min (maxDraws, d))
-            | NONE => Int.max (16, Int.min (256, maxDraws))
+              SOME d =>
+                let
+                  val chainBudget = IntInf.min (#maxBytes lim, IntInf.fromInt 4194304)
+                  val capByChainBudget =
+                    IntInf.toInt (IntInf.min (IntInf.fromInt maxDraws, IntInf.div (chainBudget, minRowBytes)))
+                in
+                  Int.max (1, Int.min (maxDraws, Int.min (d, Int.min (maxCapByBytes, capByChainBudget))))
+                end
+            | NONE => Int.max (1, Int.min (maxDraws, Int.min (256, Int.min (maxCapByBytes, capByInitBudget))))
           val bufs = Array.tabulate (nCols, fn _ => RealArray.array (initCap, 0.0))
         in
           headersRef := SOME hdrVec;
@@ -224,11 +256,15 @@ struct
           val () =
             if row >= !capRef then
               let
-                val nextCap = Int.min (maxDraws, Int.max (row + 1, Int.max (64, !capRef * 2)))
+                val minGrow = Int.max (2, Int.min (64, 131072 div Int.max (1, nCols)))
+                val doubled =
+                  if !capRef > maxDraws div 2 then maxDraws
+                  else !capRef * 2
+                val nextCap = Int.min (maxDraws, Int.max (row + 1, Int.max (minGrow, doubled)))
                 fun growAll i =
                   if i >= nCols then ()
                   else
-                    (Array.update (bufs, i, growRealArray (Array.sub (bufs, i), row, row + 1, maxDraws));
+                    (Array.update (bufs, i, growRealArray (Array.sub (bufs, i), row, row + 1, maxDraws, nCols));
                      growAll (i + 1))
               in
                 growAll 0;
@@ -366,10 +402,17 @@ struct
                 "CmdStan CSV chain draw count (" ^ Int.toString nDraws ^ ") mismatches first chain (" ^ Int.toString d ^ ")")
             else ()
       val bufs = Option.valOf (!colBufsRef)
+      val () = colBufsRef := NONE
       val nCols = !nColsRef
+      val emptyRealArr = RealArray.array (0, 0.0)
       val trimmedCols = Array.tabulate (nCols, fn j =>
-        let val a = Array.sub (bufs, j)
-        in RealVector.tabulate (nDraws, fn i => RealArray.sub (a, i)) end)
+        let
+          val a = Array.sub (bufs, j)
+          val () = Array.update (bufs, j, emptyRealArr)
+        in
+          if nDraws = RealArray.length a then RealArray.vector a
+          else RealVector.tabulate (nDraws, fn i => RealArray.sub (a, i))
+        end)
     in
       {
         comments = List.rev (!commentsRev),
@@ -385,36 +428,57 @@ struct
       ScalarParam of string * int
     | ArrayParam of string * int list * (int * int list) list
 
-  fun isAllDigits (s : string) : bool =
-    let
-      val n = String.size s
-      fun lp i =
-        if i >= n then n > 0
-        else
-          let val c = Char.ord (String.sub (s, i))
-          in c >= 48 andalso c <= 57 andalso lp (i + 1) end
-    in
-      lp 0
-    end
-
-  fun parsePositiveInt (s : string) : int =
-    (case Int.fromString s of
-       SOME v =>
-         if v >= 1 then v
-         else StatsError.fail (StatsError.InvalidFormat, "CmdStan array index must be >= 1, got '" ^ s ^ "'")
-     | NONE => StatsError.fail (StatsError.InvalidFormat, "invalid CmdStan array index '" ^ s ^ "'"))
-    handle Overflow =>
-      StatsError.fail (StatsError.LimitExceeded, "CmdStan array index overflows int: '" ^ s ^ "'")
-
   fun splitParamCol (colName : string) : string * int list =
-    case String.fields (fn c => c = #".") colName of
-      [] => (colName, [])
-    | [_] => (colName, [])
-    | base :: idxSegs =>
-        if base <> "" andalso List.all isAllDigits idxSegs then
-          (base, List.map parsePositiveInt idxSegs)
-        else
-          (colName, [])
+    let
+      val n = String.size colName
+      fun findDot i =
+        if i >= n then ~1
+        else if String.sub (colName, i) = #"." then i
+        else findDot (i + 1)
+      val d0 = findDot 0
+    in
+      if d0 <= 0 then (colName, [])
+      else
+        let
+          val base = String.substring (colName, 0, d0)
+          fun parseSegs (pos, accRev) =
+            if pos >= n then SOME (List.rev accRev)
+            else
+              let
+                fun scanDigits (i, acc, hasDigit) =
+                  if i >= n orelse String.sub (colName, i) = #"." then
+                    if not hasDigit then NONE
+                    else SOME (acc, i)
+                  else
+                    let val c = Char.ord (String.sub (colName, i))
+                    in
+                      if c >= 48 andalso c <= 57 then
+                        scanDigits (i + 1, acc * 10 + (c - 48), true)
+                      else NONE
+                    end
+                    handle Overflow =>
+                      StatsError.fail (StatsError.LimitExceeded,
+                        "CmdStan array index overflows int in '" ^ colName ^ "'")
+              in
+                case scanDigits (pos, 0, false) of
+                  NONE => NONE
+                | SOME (v, nextPos) =>
+                    if nextPos >= n then SOME (List.rev (v :: accRev))
+                    else if nextPos + 1 >= n then NONE
+                    else parseSegs (nextPos + 1, v :: accRev)
+              end
+        in
+          case parseSegs (d0 + 1, []) of
+            SOME idxs =>
+              (List.app (fn ix =>
+                 if ix < 1 then
+                   StatsError.fail (StatsError.InvalidFormat,
+                     "CmdStan array index must be >= 1 in '" ^ colName ^ "'")
+                 else ()) idxs;
+               (base, idxs))
+          | NONE => (colName, [])
+        end
+    end
 
   fun isStanStatCol (name : string) : bool =
     name = "lp__" orelse name = "accept_stat__" orelse name = "stepsize__"
@@ -432,7 +496,9 @@ struct
       lp 0
     end
 
-  fun extractChainDraws (chainCols : RealVector.vector option array array, colIdx : int,
+  val emptyRealVec : RealVector.vector = RealVector.fromList []
+
+  fun extractChainDraws (chainCols : RealVector.vector array array, colIdx : int,
                          nChains : int, nDraws : int) : Tensor.f64 =
     let
       val arr = RealArray.array (nChains * nDraws, 0.0)
@@ -440,15 +506,14 @@ struct
         if c >= nChains then ()
         else
           let
-            val colOpt = Array.sub (Array.sub (chainCols, c), colIdx)
-            val rv = Option.valOf colOpt
+            val rv = Array.sub (Array.sub (chainCols, c), colIdx)
             val base = c * nDraws
             fun fillDraw d =
               if d >= nDraws then ()
               else (RealArray.update (arr, base + d, RealVector.sub (rv, d)); fillDraw (d + 1))
           in
             fillDraw 0;
-            Array.update (Array.sub (chainCols, c), colIdx, NONE);
+            Array.update (Array.sub (chainCols, c), colIdx, emptyRealVec);
             fillChain (c + 1)
           end
       val () = fillChain 0
@@ -456,7 +521,7 @@ struct
       Tensor.fromRealVector ([nChains, nDraws], RealArray.vector arr)
     end
 
-  fun groupAndBuild (headers : string vector, chainCols : RealVector.vector option array array,
+  fun groupAndBuild (headers : string vector, chainCols : RealVector.vector array array,
                      nChains : int, nDraws : int, comments : string list list) : stan_csv =
     let
       val nCols = Vector.length headers
@@ -482,6 +547,37 @@ struct
           NONE => NONE
         | SOME idx => SOME (extractChainDraws (chainCols, idx, nChains, nDraws))
 
+      fun realToNonNegInt64 (colName : string, v : real) : Int64.int =
+        if not (Real.isFinite v) then
+          StatsError.fail (StatsError.NonFiniteInput,
+            "non-finite value in CmdStan column '" ^ colName ^ "'")
+        else if v < 0.0 orelse Real.!= (Real.realTrunc v, v) then
+          StatsError.fail (StatsError.InvalidFormat,
+            "CmdStan column '" ^ colName ^ "' must contain non-negative integers")
+        else if v >= 9223372036854775808.0 then
+          StatsError.fail (StatsError.InvalidFormat,
+            "CmdStan column '" ^ colName ^ "' integer value exceeds int range")
+        else
+          let
+            val maxIntInf =
+              case Int.maxInt of
+                SOME m => IntInf.fromInt m
+              | NONE => IntInf.fromLarge (Int64.toLarge (Option.valOf Int64.maxInt))
+            val ii = Real.toLargeInt IEEEReal.TO_ZERO v
+              handle Overflow =>
+                StatsError.fail (StatsError.InvalidFormat,
+                  "CmdStan column '" ^ colName ^ "' integer value overflows int")
+          in
+            if IntInf.> (ii, maxIntInf) then
+              StatsError.fail (StatsError.InvalidFormat,
+                "CmdStan column '" ^ colName ^ "' integer value exceeds Int.maxInt")
+            else
+              Int64.fromLarge ii
+              handle Overflow =>
+                StatsError.fail (StatsError.InvalidFormat,
+                  "CmdStan column '" ^ colName ^ "' integer value overflows int64")
+          end
+
       val nLeapfrogOpt =
         case nlIdx of
           NONE => NONE
@@ -489,7 +585,7 @@ struct
             let
               val t = extractChainDraws (chainCols, idx, nChains, nDraws)
               val rv = Tensor.toRealVector t
-              val iv = Vector.tabulate (RealVector.length rv, fn i => Int64.fromInt (Real.round (RealVector.sub (rv, i))))
+              val iv = Vector.tabulate (RealVector.length rv, fn i => realToNonNegInt64 ("n_leapfrog__", RealVector.sub (rv, i)))
             in
               SOME (Tensor.fromVector TensorDtype.i64 ([nChains, nDraws], iv))
             end
@@ -508,7 +604,7 @@ struct
                   let
                     val t = extractChainDraws (chainCols, idx, nChains, nDraws)
                     val rv = Tensor.toRealVector t
-                    val iv = Vector.tabulate (RealVector.length rv, fn i => Int64.fromInt (Real.round (RealVector.sub (rv, i))))
+                    val iv = Vector.tabulate (RealVector.length rv, fn i => realToNonNegInt64 ("treedepth__", RealVector.sub (rv, i)))
                   in
                     Tensor.fromVector TensorDtype.i64 ([nChains, nDraws], iv)
                   end
@@ -519,7 +615,14 @@ struct
                   let
                     val t = extractChainDraws (chainCols, idx, nChains, nDraws)
                     val rv = Tensor.toRealVector t
-                    val bv = Vector.tabulate (RealVector.length rv, fn i => Real.abs (RealVector.sub (rv, i)) >= 0.5)
+                    val bv = Vector.tabulate (RealVector.length rv, fn i =>
+                      let val v = RealVector.sub (rv, i)
+                      in
+                        if Real.== (v, 0.0) then false
+                        else if Real.== (v, 1.0) then true
+                        else StatsError.fail (StatsError.InvalidFormat,
+                          "CmdStan column 'divergent__' must be 0 or 1")
+                      end)
                   in
                     Tensor.fromVector TensorDtype.bool ([nChains, nDraws], bv)
                   end
@@ -544,115 +647,184 @@ struct
             }
           end
 
-      (* Group remaining parameter columns preserving order of first appearance *)
-      val paramEntriesRev = ref ([] : (string * (int * int list) list) list)
-      fun addParamCol (j : int) : unit =
-        if j >= nCols then ()
+      (* Group remaining parameter columns preserving order of first appearance in O(P log P) *)
+      fun countParams (j, acc) =
+        if j >= nCols then acc
+        else if isStanStatCol (Vector.sub (headers, j)) then countParams (j + 1, acc)
+        else countParams (j + 1, acc + 1)
+      val nP = countParams (0, 0)
+      val scalarShape = [nChains, nDraws]
+      val posterior =
+        if nP = 0 then []
         else
-          let val nm = Vector.sub (headers, j)
-          in
-            if isStanStatCol nm then addParamCol (j + 1)
-            else
-              let
-                val (base, idxs) = splitParamCol nm
-                fun insert [] = [(base, [(j, idxs)])]
-                  | insert ((b, xs) :: rest) =
-                      if b = base then (b, (j, idxs) :: xs) :: rest
-                      else (b, xs) :: insert rest
-              in
-                paramEntriesRev := insert (!paramEntriesRev);
-                addParamCol (j + 1)
-              end
-          end
-      val () = addParamCol 0
-      val grouped = List.map (fn (b, xs) => (b, List.rev xs)) (!paramEntriesRev)
-
-      fun buildParamTensor (base : string, cols : (int * int list) list) : string * Tensor.f64 =
-        case cols of
-          [(colIdx, [])] =>
-            (base, extractChainDraws (chainCols, colIdx, nChains, nDraws))
-        | _ =>
-            let
-              val rk =
-                case cols of
-                  (_, idxs) :: _ => List.length idxs
-                | [] => 0
-              val () =
-                if rk = 0 orelse List.exists (fn (_, idxs) => List.length idxs <> rk) cols then
-                  StatsError.fail (StatsError.InvalidFormat,
-                    "inconsistent array rank for CmdStan parameter '" ^ base ^ "'")
-                else ()
-              val dims =
-                List.tabulate (rk, fn axis =>
-                  List.foldl (fn ((_, idxs), mx) => Int.max (mx, List.nth (idxs, axis))) 0 cols)
-              val elemCount = List.foldl (op *) 1 dims
-              val () =
-                if List.length cols <> elemCount then
-                  StatsError.fail (StatsError.InvalidFormat,
-                    "incomplete index grid for CmdStan parameter '" ^ base ^ "'")
-                else ()
-              val strides =
-                let
-                  fun go [] = ([], 1)
-                    | go (d :: ds) =
-                        let val (sts, p) = go ds
-                        in (p :: sts, p * d) end
+          let
+            val paramArr = Array.array (nP, ("", 0, [] : int list))
+            fun fillParams (j, k) =
+              if j >= nCols then ()
+              else
+                let val nm = Vector.sub (headers, j)
                 in
-                  #1 (go dims)
+                  if isStanStatCol nm then fillParams (j + 1, k)
+                  else
+                    (Array.update (paramArr, k,
+                       let val (base, idxs) = splitParamCol nm
+                       in (base, j, idxs) end);
+                     fillParams (j + 1, k + 1))
                 end
-              fun flatIndex (idxs : int list) : int =
-                ListPair.foldl (fn (ix, st, acc) => acc + (ix - 1) * st) 0 (idxs, strides)
-              val mapArr = Array.array (elemCount, ~1)
-              val () = List.app (fn (colIdx, idxs) =>
-                let val f = flatIndex idxs
-                in
-                  if f < 0 orelse f >= elemCount then
-                    StatsError.fail (StatsError.InvalidFormat, "out-of-range index for parameter '" ^ base ^ "'")
-                  else if Array.sub (mapArr, f) <> ~1 then
-                    StatsError.fail (StatsError.InvalidFormat, "duplicate index for parameter '" ^ base ^ "'")
-                  else Array.update (mapArr, f, colIdx)
-                end) cols
-              val () =
+            val () = fillParams (0, 0)
+            val () =
+              ArraySort.sortInPlace
+                (fn ((b1, j1, _), (b2, j2, _)) =>
+                   case String.compare (b1, b2) of
+                     EQUAL => Int.compare (j1, j2)
+                   | ord => ord)
+                paramArr
+            fun gatherRuns (i, groupsAcc) =
+              if i >= nP then groupsAcc
+              else
                 let
-                  fun chk f =
-                    if f >= elemCount then ()
-                    else if Array.sub (mapArr, f) = ~1 then
-                      StatsError.fail (StatsError.InvalidFormat, "missing element in CmdStan parameter '" ^ base ^ "'")
-                    else chk (f + 1)
-                in chk 0 end
-              val totalElems = nChains * nDraws * elemCount
-              val outArr = RealArray.array (totalElems, 0.0)
-              fun copySub f =
-                if f >= elemCount then ()
+                  val (base, firstJ, _) = Array.sub (paramArr, i)
+                  fun skipRun k =
+                    if k >= nP then k
+                    else if #1 (Array.sub (paramArr, k)) = base then skipRun (k + 1)
+                    else k
+                  val nextI = skipRun (i + 1)
+                in
+                  gatherRuns (nextI, (firstJ, base, i, nextI - i) :: groupsAcc)
+                end
+            val groupArr = Array.fromList (gatherRuns (0, []))
+            val () =
+              ArraySort.sortInPlace
+                (fn ((j1, _, _, _), (j2, _, _, _)) => Int.compare (j1, j2))
+                groupArr
+            fun buildGroup (_, base : string, startIdx : int, count : int) : string * Tensor.f64 =
+              let
+                val (_, colIdx0, idxs0) = Array.sub (paramArr, startIdx)
+              in
+                if count = 1 andalso List.null idxs0 then
+                  let
+                    val rv =
+                      if nChains = 1 then
+                        let
+                          val c0 = Array.sub (chainCols, 0)
+                          val v = Array.sub (c0, colIdx0)
+                        in
+                          Array.update (c0, colIdx0, emptyRealVec);
+                          v
+                        end
+                      else
+                        Tensor.toRealVector (extractChainDraws (chainCols, colIdx0, nChains, nDraws))
+                  in
+                    (base, Tensor.fromRealVector (scalarShape, rv))
+                  end
                 else
                   let
-                    val colIdx = Array.sub (mapArr, f)
-                    fun copyChain c =
-                      if c >= nChains then ()
+                    val rk = List.length idxs0
+                    val () =
+                      if rk = 0 then
+                        StatsError.fail (StatsError.InvalidFormat,
+                          "inconsistent array rank for CmdStan parameter '" ^ base ^ "'")
+                      else ()
+                    val dimsArr = Array.array (rk, 0)
+                    fun scanDims (k : int) : unit =
+                      if k >= startIdx + count then ()
                       else
                         let
-                          val rv = Option.valOf (Array.sub (Array.sub (chainCols, c), colIdx))
-                          val cBase = c * nDraws * elemCount + f
-                          fun copyDraw d =
-                            if d >= nDraws then ()
-                            else
-                              (RealArray.update (outArr, cBase + d * elemCount, RealVector.sub (rv, d));
-                               copyDraw (d + 1))
+                          val (_, _, idxs) = Array.sub (paramArr, k)
+                          fun upd (axis, []) =
+                                if axis <> rk then
+                                  StatsError.fail (StatsError.InvalidFormat,
+                                    "inconsistent array rank for CmdStan parameter '" ^ base ^ "'")
+                                else ()
+                            | upd (axis, ix :: rest) =
+                                if axis >= rk then
+                                  StatsError.fail (StatsError.InvalidFormat,
+                                    "inconsistent array rank for CmdStan parameter '" ^ base ^ "'")
+                                else
+                                  (if ix > Array.sub (dimsArr, axis) then Array.update (dimsArr, axis, ix) else ();
+                                   upd (axis + 1, rest))
                         in
-                          copyDraw 0;
-                          Array.update (Array.sub (chainCols, c), colIdx, NONE);
-                          copyChain (c + 1)
+                          upd (0, idxs);
+                          scanDims (k + 1)
                         end
+                    val () = scanDims startIdx
+                    val dims = Array.foldr (op ::) [] dimsArr
+                    val elemCount = List.foldl (op *) 1 dims
+                    val () =
+                      if count <> elemCount then
+                        StatsError.fail (StatsError.InvalidFormat,
+                          "incomplete index grid for CmdStan parameter '" ^ base ^ "'")
+                      else ()
+                    val strides =
+                      let
+                        fun go [] = ([], 1)
+                          | go (d :: ds) =
+                              let val (sts, p) = go ds
+                              in (p :: sts, p * d) end
+                      in
+                        #1 (go dims)
+                      end
+                    fun flatIndex (idxs : int list) : int =
+                      ListPair.foldl (fn (ix, st, acc) => acc + (ix - 1) * st) 0 (idxs, strides)
+                    val mapArr = Array.array (elemCount, ~1)
+                    fun fillMap k =
+                      if k >= startIdx + count then ()
+                      else
+                        let
+                          val (_, colIdx, idxs) = Array.sub (paramArr, k)
+                          val f = flatIndex idxs
+                        in
+                          if f < 0 orelse f >= elemCount then
+                            StatsError.fail (StatsError.InvalidFormat, "out-of-range index for parameter '" ^ base ^ "'")
+                          else if Array.sub (mapArr, f) <> ~1 then
+                            StatsError.fail (StatsError.InvalidFormat, "duplicate index for parameter '" ^ base ^ "'")
+                          else Array.update (mapArr, f, colIdx);
+                          fillMap (k + 1)
+                        end
+                    val () = fillMap startIdx
+                    val () =
+                      let
+                        fun chk f =
+                          if f >= elemCount then ()
+                          else if Array.sub (mapArr, f) = ~1 then
+                            StatsError.fail (StatsError.InvalidFormat, "missing element in CmdStan parameter '" ^ base ^ "'")
+                          else chk (f + 1)
+                      in chk 0 end
+                    val totalElems = nChains * nDraws * elemCount
+                    val outArr = RealArray.array (totalElems, 0.0)
+                    fun copySub f =
+                      if f >= elemCount then ()
+                      else
+                        let
+                          val colIdx = Array.sub (mapArr, f)
+                          fun copyChain c =
+                            if c >= nChains then ()
+                            else
+                              let
+                                val rv = Array.sub (Array.sub (chainCols, c), colIdx)
+                                val cBase = c * nDraws * elemCount + f
+                                fun copyDraw d =
+                                  if d >= nDraws then ()
+                                  else
+                                    (RealArray.update (outArr, cBase + d * elemCount, RealVector.sub (rv, d));
+                                     copyDraw (d + 1))
+                              in
+                                copyDraw 0;
+                                Array.update (Array.sub (chainCols, c), colIdx, emptyRealVec);
+                                copyChain (c + 1)
+                              end
+                        in
+                          copyChain 0;
+                          copySub (f + 1)
+                        end
+                    val () = copySub 0
                   in
-                    copyChain 0;
-                    copySub (f + 1)
+                    (base, Tensor.fromRealVector (nChains :: nDraws :: dims, RealArray.vector outArr))
                   end
-              val () = copySub 0
-            in
-              (base, Tensor.fromRealVector (nChains :: nDraws :: dims, RealArray.vector outArr))
-            end
-
-      val posterior = List.map buildParamTensor grouped
+              end
+          in
+            Array.foldr (fn (g, acc) => buildGroup g :: acc) [] groupArr
+          end
       val paramNames = List.map #1 posterior
     in
       {
@@ -686,10 +858,9 @@ struct
         | readAll (s :: rest, prevHdrOpt, expDrawsOpt, commentsAcc, colsAcc) =
             let
               val res = readSingleChain (lim, prevHdrOpt, expDrawsOpt, bytesRemaining, s)
-              val optCols = Array.tabulate (Array.length (#cols res), fn j => SOME (Array.sub (#cols res, j)))
             in
               readAll (rest, SOME (#headers res), SOME (#nDraws res),
-                #comments res :: commentsAcc, (res, optCols) :: colsAcc)
+                #comments res :: commentsAcc, (res, #cols res) :: colsAcc)
             end
       val (commentsList, chainResults) = readAll (srcs, NONE, NONE, [], [])
       val firstRes = #1 (List.hd chainResults)

@@ -301,7 +301,8 @@ struct
         else ()
       val maxElems = IntInf.min (IntInf.div (#maxBytes lim, IntInf.fromInt 8),
         IntInf.* (IntInf.fromInt (Int.max (1, #maxChains lim)),
-                  IntInf.fromInt (Int.max (1, #maxDraws lim * Int.max (1, #maxFeatures lim)))))
+                  IntInf.* (IntInf.fromInt (Int.max (1, #maxDraws lim)),
+                            IntInf.fromInt (Int.max (1, #maxFeatures lim)))))
       val prodInf =
         List.foldl (fn (d, acc) =>
           let val p = IntInf.* (acc, IntInf.fromInt d)
@@ -753,6 +754,120 @@ struct
         sampleStats = ssOpt
       }
       val _ = validateInferenceData idata
+      val () =
+        case metaOpt of
+          NONE => ()
+        | SOME meta =>
+            let
+              val () =
+                case Json.getField ("n_chains", meta) of
+                  NONE => ()
+                | SOME v =>
+                    (case Json.toInt v of
+                       SOME metaNc =>
+                         if metaNc <> nc then
+                           StatsError.fail (StatsError.ShapeMismatch,
+                             "ArviZ metadata n_chains (" ^ Int.toString metaNc ^
+                             ") mismatches NPZ tensor chains (" ^ Int.toString nc ^ ")")
+                         else ()
+                     | NONE => StatsError.fail (StatsError.InvalidFormat, "invalid n_chains in ArviZ metadata"))
+              val () =
+                case Json.getField ("n_draws", meta) of
+                  NONE => ()
+                | SOME v =>
+                    (case Json.toInt v of
+                       SOME metaNd =>
+                         if metaNd <> nd then
+                           StatsError.fail (StatsError.ShapeMismatch,
+                             "ArviZ metadata n_draws (" ^ Int.toString metaNd ^
+                             ") mismatches NPZ tensor draws (" ^ Int.toString nd ^ ")")
+                         else ()
+                     | NONE => StatsError.fail (StatsError.InvalidFormat, "invalid n_draws in ArviZ metadata"))
+              fun parseMetaShape (ctx : string, shVal : Json.value) : int list =
+                case Json.toArray shVal of
+                  NONE => StatsError.fail (StatsError.InvalidFormat, "ArviZ metadata '" ^ ctx ^ ".shape' must be a JSON array")
+                | SOME xs =>
+                    List.map (fn item =>
+                      case Json.toInt item of
+                        SOME d => d
+                      | NONE => StatsError.fail (StatsError.InvalidFormat, "ArviZ metadata '" ^ ctx ^ ".shape' elements must be integers")) xs
+              fun validateMetaGroup (grpName : string, actualShapes : (string * int list) list) : unit =
+                case Json.getField (grpName, meta) of
+                  NONE => ()
+                | SOME Json.Null =>
+                    if List.null actualShapes then ()
+                    else StatsError.fail (StatsError.ShapeMismatch,
+                      "ArviZ metadata '" ^ grpName ^ "' is null but NPZ contains tensors")
+                | SOME grpVal =>
+                    let
+                      val () =
+                        case Json.toObject grpVal of
+                          SOME _ => ()
+                        | NONE => StatsError.fail (StatsError.InvalidFormat,
+                            "ArviZ metadata group '" ^ grpName ^ "' must be a JSON object")
+                      val () =
+                        case Json.getField ("coords", grpVal) of
+                          NONE => ()
+                        | SOME coordsObj =>
+                            (case Json.getField ("chain", coordsObj) of
+                               SOME (Json.Array xs) =>
+                                 if List.length xs <> nc then
+                                   StatsError.fail (StatsError.ShapeMismatch,
+                                     "ArviZ metadata '" ^ grpName ^ ".coords.chain' length mismatches n_chains")
+                                 else ()
+                             | _ => ();
+                             case Json.getField ("draw", coordsObj) of
+                               SOME (Json.Array xs) =>
+                                 if List.length xs <> nd then
+                                   StatsError.fail (StatsError.ShapeMismatch,
+                                     "ArviZ metadata '" ^ grpName ^ ".coords.draw' length mismatches n_draws")
+                                 else ()
+                             | _ => ())
+                    in
+                      case Json.getField ("data_vars", grpVal) of
+                        NONE => ()
+                      | SOME dvVal =>
+                          (case Json.toObject dvVal of
+                             NONE => StatsError.fail (StatsError.InvalidFormat,
+                               "ArviZ metadata '" ^ grpName ^ ".data_vars' must be a JSON object")
+                           | SOME dvMembers =>
+                               let
+                                 val () = List.app (fn (nm, entry) =>
+                                   case List.find (fn (anm, _) => anm = nm) actualShapes of
+                                     NONE =>
+                                       StatsError.fail (StatsError.ShapeMismatch,
+                                         "ArviZ metadata '" ^ grpName ^ ".data_vars." ^ nm ^ "' missing from NPZ archive")
+                                   | SOME (_, actualSh) =>
+                                       (case Json.getField ("shape", entry) of
+                                          NONE => ()
+                                        | SOME shVal =>
+                                            let val metaSh = parseMetaShape (grpName ^ ".data_vars." ^ nm, shVal)
+                                            in
+                                              if metaSh <> actualSh then
+                                                StatsError.fail (StatsError.ShapeMismatch,
+                                                  "ArviZ metadata '" ^ grpName ^ ".data_vars." ^ nm ^ "' shape mismatches NPZ tensor")
+                                              else ()
+                                            end)) dvMembers
+                                 val () = List.app (fn (anm, _) =>
+                                   case List.find (fn (mnm, _) => mnm = anm) dvMembers of
+                                     SOME _ => ()
+                                   | NONE =>
+                                       StatsError.fail (StatsError.ShapeMismatch,
+                                         "NPZ tensor '" ^ grpName ^ "/" ^ anm ^ "' missing from ArviZ metadata data_vars")) actualShapes
+                               in
+                                 ()
+                               end)
+                    end
+              val postShapes = List.map (fn (nm, t) => (nm, Tensor.shape t)) posterior
+              val ppShapes = List.map (fn (nm, t) => (nm, Tensor.shape t)) pp
+              val llShapes = List.map (fn (nm, dyn) => (nm, DynTensor.shape dyn)) llRaw
+              val ssShapes = List.map (fn (nm, dyn) => (nm, DynTensor.shape dyn)) ssRaw
+            in
+              validateMetaGroup ("posterior", postShapes);
+              validateMetaGroup ("posterior_predictive", ppShapes);
+              validateMetaGroup ("log_likelihood", llShapes);
+              validateMetaGroup ("sample_stats", ssShapes)
+            end
     in
       idata
     end

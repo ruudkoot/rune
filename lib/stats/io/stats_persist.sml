@@ -1601,6 +1601,12 @@ struct
           val ps = getF64 (tbl, "params")
           val cov = getF64 (tbl, "cov_params")
           val () = checkShape ("params", ps, [p])
+          val covDim =
+            case dist of
+              Survival.AftExponential => p
+            | Survival.AftGenGamma => p + 2
+            | _ => p + 1
+          val () = checkShape ("cov_params", cov, [covDim, covDim])
           val sc = reqReal (params, "scale")
           val shOpt = optReal (params, "shape")
           val ct = unpackCoefTable (lim, "coef", reqField (params, "coef_names"), tbl)
@@ -1646,14 +1652,32 @@ struct
           val sdOrd = reqInt (params, "sd")
           val sqOrd = reqInt (params, "sq")
           val sPer = reqInt (params, "s_period")
+          val nEff = reqInt (params, "n_eff")
+          val () = checkIntRange ("n_eff", nEff, 1, n)
+          val () =
+            if dOrd = 0 andalso sdOrd = 0 andalso nEff <> n then
+              StatsError.fail (StatsError.ShapeMismatch, "Arima n_eff mismatches n_samples")
+            else ()
           val arT = getF64 (tbl, "ar")
           val maT = getF64 (tbl, "ma")
           val sarT = getF64 (tbl, "sar")
           val smaT = getF64 (tbl, "sma")
+          val resT = getF64 (tbl, "residuals")
+          val fitT = getF64 (tbl, "fitted")
+          val exogOpt = getOptF64 (tbl, "exog")
           val () = checkShape ("ar", arT, [pOrd])
           val () = checkShape ("ma", maT, [qOrd])
           val () = checkShape ("sar", sarT, [spOrd])
           val () = checkShape ("sma", smaT, [sqOrd])
+          val () = checkShape ("residuals", resT, [nEff])
+          val () = checkShape ("fitted", fitT, [nEff])
+          val () =
+            case exogOpt of
+              NONE => ()
+            | SOME ex =>
+                (case Tensor.shape ex of
+                   [_] => ()
+                 | _ => StatsError.fail (StatsError.ShapeMismatch, "Arima exog must be 1-D"))
         in
           Arima {
             coefTable = ct,
@@ -1663,15 +1687,15 @@ struct
               sar = sarT,
               sma = smaT,
               trend = optReal (params, "trend"),
-              exog = getOptF64 (tbl, "exog")
+              exog = exogOpt
             },
-            residuals = getF64 (tbl, "residuals"),
-            fitted = getF64 (tbl, "fitted"),
+            residuals = resT,
+            fitted = fitT,
             summary = {
               order = {p = pOrd, d = dOrd, q = qOrd},
               seasonal = {P = spOrd, D = sdOrd, Q = sqOrd, s = sPer},
               n = n,
-              nEff = reqInt (params, "n_eff"),
+              nEff = nEff,
               sigma2 = reqReal (params, "sigma2"),
               logLik = reqReal (params, "log_lik"),
               aic = reqReal (params, "aic"),
@@ -1726,6 +1750,8 @@ struct
           val () = checkIntRange ("n_features", pCoef, 0, #maxFeatures lim)
           val ct = unpackCoefTable (lim, "coef", reqField (params, "coef_names"), tbl)
           val qml = unpackCoefTable (lim, "qml_coef", reqField (params, "qml_coef_names"), tbl)
+          val () = if Vector.length ct <> pCoef then StatsError.fail (StatsError.ShapeMismatch, "Garch coefTable length mismatch") else ()
+          val () = if Vector.length qml <> pCoef then StatsError.fail (StatsError.ShapeMismatch, "Garch qmlCoefTable length mismatch") else ()
           val volT = getF64 (tbl, "volatility")
           val resT = getF64 (tbl, "residuals")
           val stdT = getF64 (tbl, "std_residuals")

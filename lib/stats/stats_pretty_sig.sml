@@ -86,6 +86,36 @@ sig
   (* `docAb opts fit` formats an Arellano-Bond dynamic panel GMM summary and coefficient table. *)
   val docAb : print_options -> Econometrics.ab_fit -> unit Pretty.doc
 
+  (* `docDiD opts res` formats a 2x2 difference-in-differences summary document.
+
+     Example: `let val r : Causal.did2x2_result = {att = 3.0, se = 0.5, stat = 6.0, pValue = 0.0, ciLo = 2.02, ciHi = 3.98, n = 40, nTreatedPre = 10, nTreatedPost = 10, nControlPre = 10, nControlPost = 10} in String.isSubstring "3.0000" (render 80 (docDiD defaultOptions r)) end` *)
+  val docDiD : print_options -> Causal.did2x2_result -> unit Pretty.doc
+
+  (* `docEventStudy opts res` formats a two-way fixed-effects dynamic event-study summary document. *)
+  val docEventStudy : print_options -> Causal.event_study_result -> unit Pretty.doc
+
+  (* `docCallawaySantAnna opts res` formats a Callaway-Sant'Anna staggered DiD summary document. *)
+  val docCallawaySantAnna : print_options -> Causal.cs_result -> unit Pretty.doc
+
+  (* `docTreatmentEffect opts res` formats an IPW or AIPW treatment-effect summary document. *)
+  val docTreatmentEffect : print_options -> Causal.treatment_effect -> unit Pretty.doc
+
+  (* `docMatch opts res` formats a propensity-score matching summary document. *)
+  val docMatch : print_options -> Causal.match_result -> unit Pretty.doc
+
+  (* `docRdd opts res` formats a sharp or fuzzy local-linear RDD summary document.
+
+     Example: `let val r : Causal.rdd_result = {estimate = 3.0, se = 0.5, stat = 6.0, pValue = 0.0, ciLo = 2.02, ciHi = 3.98, bcEstimate = 3.0, robustSe = 0.6, robustStat = 5.0, robustPValue = 0.0, robustCiLo = 1.82, robustCiHi = 4.18, bandwidth = 0.5, biasBandwidth = 0.8, nLeft = 50, nRight = 50, nEffLeft = 20, nEffRight = 20} in String.isSubstring "Conventional" (render 100 (docRdd defaultOptions r)) end` *)
+  val docRdd : print_options -> Causal.rdd_result -> unit Pretty.doc
+
+  (* `docMccrary opts res` formats a McCrary running-variable density continuity test summary. *)
+  val docMccrary : print_options -> Causal.mccrary_result -> unit Pretty.doc
+
+  (* `docSynth opts res` formats a synthetic control summary, donor weights, and post-treatment effects.
+
+     Example: `let val w = Tensor.fromList TensorDtype.f64 ([2], [0.4, 0.6]) val v = Tensor.fromList TensorDtype.f64 ([1], [1.0]) val r : Causal.synth_result = {weights = w, vWeights = v, preTreated = v, preSynth = v, postTreated = v, postSynth = v, effects = v, avgPostEffect = 4.0, preRmspe = 0.01, postRmspe = 4.0, rmspeRatio = 400.0, placeboPValue = NONE, periodPValues = NONE, converged = true} in String.isSubstring "4.0000" (render 100 (docSynth defaultOptions r)) end` *)
+  val docSynth : print_options -> Causal.synth_result -> unit Pretty.doc
+
   (* `docKm opts fit` formats a Kaplan-Meier survival curve summary, median survival, and step table. *)
   val docKm : print_options -> Survival.km_fit -> unit Pretty.doc
 
@@ -170,6 +200,30 @@ sig
 
   (* `renderPanel opts fit` renders `docPanel opts fit` as a formatted string. *)
   val renderPanel : print_options -> Econometrics.panel_fit -> string
+
+  (* `renderDiD opts res` renders `docDiD opts res` as a formatted string. *)
+  val renderDiD : print_options -> Causal.did2x2_result -> string
+
+  (* `renderEventStudy opts res` renders `docEventStudy opts res` as a formatted string. *)
+  val renderEventStudy : print_options -> Causal.event_study_result -> string
+
+  (* `renderCallawaySantAnna opts res` renders `docCallawaySantAnna opts res` as a formatted string. *)
+  val renderCallawaySantAnna : print_options -> Causal.cs_result -> string
+
+  (* `renderTreatmentEffect opts res` renders `docTreatmentEffect opts res` as a formatted string. *)
+  val renderTreatmentEffect : print_options -> Causal.treatment_effect -> string
+
+  (* `renderMatch opts res` renders `docMatch opts res` as a formatted string. *)
+  val renderMatch : print_options -> Causal.match_result -> string
+
+  (* `renderRdd opts res` renders `docRdd opts res` as a formatted string. *)
+  val renderRdd : print_options -> Causal.rdd_result -> string
+
+  (* `renderMccrary opts res` renders `docMccrary opts res` as a formatted string. *)
+  val renderMccrary : print_options -> Causal.mccrary_result -> string
+
+  (* `renderSynth opts res` renders `docSynth opts res` as a formatted string. *)
+  val renderSynth : print_options -> Causal.synth_result -> string
 
   (* `renderKm opts fit` renders `docKm opts fit` as a formatted string. *)
   val renderKm : print_options -> Survival.km_fit -> string

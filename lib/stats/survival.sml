@@ -2279,34 +2279,89 @@ struct
     p : int,
     m : int,
     riskIdxs : int vector,
+    deathIdxs : int vector,
     eta : RealVector.vector,
     x : RealVector.vector
-  ) : real * RealVector.vector * RealVector.vector * RealVector.vector =
+  ) : real * RealVector.vector * RealVector.vector =
     (* Exact conditional logistic DP over risk set riskIdxs with m tied deaths.
-       Returns (logDenom, d1/d0 = E[x|S], d2/d0 - (d1/d0)(d1/d0)^T, d_i inclusion probs) *)
+       Processes subjects in descending order of eta with graded + uniform rescaling
+       so d0[1..m] never underflows into subnormals and returns (llGroup, xBar, covMat). *)
     let
       val nR = Vector.length riskIdxs
-      val maxEta =
-        let
-          fun loop (u, mx) =
-            if u >= nR then mx
-            else loop (u + 1, Real.max (mx, RealVector.sub (eta, Vector.sub (riskIdxs, u))))
-        in
-          loop (0, Real.negInf)
-        end
+      val sortedRisk =
+        Vector.fromList (mergeSort (fn (i, j) =>
+          Real.compare (RealVector.sub (eta, j), RealVector.sub (eta, i)))
+          (List.tabulate (nR, fn u => Vector.sub (riskIdxs, u))))
       val d0 = RealArray.array (m + 1, 0.0)
       val d1 = RealArray.array ((m + 1) * p, 0.0)
       val d2 = RealArray.array ((m + 1) * p * p, 0.0)
       val () = RealArray.update (d0, 0, 1.0)
+      val shiftRef = ref (RealVector.sub (eta, Vector.sub (sortedRisk, 0)))
       val logScaleRef = ref 0.0
 
       fun stepSubject u =
         if u >= nR then ()
         else
           let
-            val idx = Vector.sub (riskIdxs, u)
-            val w = Math.exp (RealVector.sub (eta, idx) - maxEta)
+            val idx = Vector.sub (sortedRisk, u)
+            val etaU = RealVector.sub (eta, idx)
+            val kPrev = Int.min (m, u)
+            val () =
+              if kPrev >= 1 andalso etaU < !shiftRef then
+                let
+                  val maxD0Pos =
+                    let
+                      fun mx (k, best) =
+                        if k > kPrev then best
+                        else mx (k + 1, Real.max (best, RealArray.sub (d0, k)))
+                    in mx (1, 0.0) end
+                in
+                  if etaU - !shiftRef < ~10.0 orelse maxD0Pos < 1.0e~50 then
+                    let
+                      val delta = !shiftRef - etaU
+                      val logFactor =
+                        let
+                          fun mx (k, best) =
+                            if k > kPrev then best
+                            else
+                              let val dk = RealArray.sub (d0, k)
+                              in
+                                if dk > 0.0 then
+                                  mx (k + 1, Real.max (best, Math.ln dk + Real.fromInt k * delta))
+                                else mx (k + 1, best)
+                              end
+                        in mx (0, Real.negInf) end
+                      fun rescaleK k =
+                        if k > kPrev then ()
+                        else
+                          let
+                            val logMult = Real.fromInt k * delta - logFactor
+                            val mult = if logMult < ~745.0 then 0.0 else Math.exp logMult
+                            val d1Off = k * p
+                            val d2Off = k * p * p
+                            fun sc1 a =
+                              if a >= p then ()
+                              else (RealArray.update (d1, d1Off + a, RealArray.sub (d1, d1Off + a) * mult); sc1 (a + 1))
+                            fun sc2 ab =
+                              if ab >= p * p then ()
+                              else (RealArray.update (d2, d2Off + ab, RealArray.sub (d2, d2Off + ab) * mult); sc2 (ab + 1))
+                          in
+                            RealArray.update (d0, k, RealArray.sub (d0, k) * mult);
+                            sc1 0;
+                            sc2 0;
+                            rescaleK (k + 1)
+                          end
+                    in
+                      rescaleK 0;
+                      shiftRef := etaU;
+                      logScaleRef := !logScaleRef + logFactor
+                    end
+                  else ()
+                end
+              else ()
+            val w = Math.exp (etaU - !shiftRef)
             val xOff = idx * p
+            val kCur = Int.min (m, u + 1)
             fun loopK k =
               if k < 1 then ()
               else
@@ -2363,22 +2418,22 @@ struct
                   else ();
                   loopK (k - 1)
                 end
-            val () = loopK (Int.min (m, u + 1))
-            (* Dynamic power-of-2 rescaling to prevent overflow/underflow *)
+            val () = loopK kCur
+            (* Uniform rescaling to prevent overflow *)
             val maxD0 =
               let
                 fun mx (k, best) =
-                  if k > m then best else mx (k + 1, Real.max (best, RealArray.sub (d0, k)))
+                  if k > kCur then best else mx (k + 1, Real.max (best, RealArray.sub (d0, k)))
               in
                 mx (0, 0.0)
               end
             val () =
-              if maxD0 > 1.0e100 orelse (maxD0 > 0.0 andalso maxD0 < 1.0e~100) then
+              if maxD0 > 1.0e100 then
                 let
                   val inv = 1.0 / maxD0
-                  fun sc0 k = if k > m then () else (RealArray.update (d0, k, RealArray.sub (d0, k) * inv); sc0 (k + 1))
-                  fun sc1 k = if k >= (m + 1) * p then () else (RealArray.update (d1, k, RealArray.sub (d1, k) * inv); sc1 (k + 1))
-                  fun sc2 k = if k >= (m + 1) * p * p then () else (RealArray.update (d2, k, RealArray.sub (d2, k) * inv); sc2 (k + 1))
+                  fun sc0 k = if k > kCur then () else (RealArray.update (d0, k, RealArray.sub (d0, k) * inv); sc0 (k + 1))
+                  fun sc1 k = if k >= (kCur + 1) * p then () else (RealArray.update (d1, k, RealArray.sub (d1, k) * inv); sc1 (k + 1))
+                  fun sc2 k = if k >= (kCur + 1) * p * p then () else (RealArray.update (d2, k, RealArray.sub (d2, k) * inv); sc2 (k + 1))
                 in
                   sc0 0; sc1 0; sc2 0;
                   logScaleRef := !logScaleRef + Math.ln maxD0
@@ -2389,7 +2444,14 @@ struct
           end
       val () = stepSubject 0
       val denom = RealArray.sub (d0, m)
-      val logDenom = Real.fromInt m * maxEta + !logScaleRef + Math.ln denom
+      val finalShift = !shiftRef
+      val etaDeadShifted =
+        let
+          fun s (u, a) =
+            if u >= m then a
+            else s (u + 1, a + (RealVector.sub (eta, Vector.sub (deathIdxs, u)) - finalShift))
+        in s (0, 0.0) end
+      val llGroup = Real.min (0.0, etaDeadShifted - (!logScaleRef + Math.ln denom))
       val xBar = RealVector.tabulate (p, fn a => RealArray.sub (d1, m * p + a) / denom)
       val covMat = RealVector.tabulate (p * p, fn idx =>
         let
@@ -2399,9 +2461,8 @@ struct
           RealArray.sub (d2, m * p * p + a * p + b) / denom
           - RealVector.sub (xBar, a) * RealVector.sub (xBar, b)
         end)
-      val emptyInc = RealVector.tabulate (0, fn _ => 0.0)
     in
-      (logDenom, xBar, covMat, emptyInc)
+      (llGroup, xBar, covMat)
     end
 
   fun fitCoxPh {
@@ -2786,16 +2847,8 @@ struct
                               if tieMethod = TieExact andalso mJ > 1 then
                                 let
                                   val riskVec = Vector.fromList riskList
-                                  val (logDenom, xBar, covMat, _) = exactTieLogLikGradHess (p, mJ, riskVec, etaVec, xv)
-                                  val etaDead =
-                                    let
-                                      fun s (u, a) =
-                                        if u >= mJ then a
-                                        else s (u + 1, a + RealVector.sub (etaVec, Vector.sub (deaths, u)))
-                                    in
-                                      s (0, 0.0)
-                                    end
-                                  val () = llRef := !llRef + etaDead - logDenom
+                                  val (llGroup, xBar, covMat) = exactTieLogLikGradHess (p, mJ, riskVec, deaths, etaVec, xv)
+                                  val () = llRef := !llRef + llGroup
                                 in
                                   if wantGradHess then
                                     let

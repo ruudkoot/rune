@@ -48,6 +48,9 @@ struct
   fun fmtInt (n : int) : string =
     fixTilde (Int.toString n)
 
+  fun fmtInt64 (n : Int64.int) : string =
+    fixTilde (Int64.toString n)
+
   fun fmtBool (b : bool) : string =
     if b then "true" else "false"
 
@@ -770,6 +773,357 @@ struct
       joinLines [hdr, stats, coefTableDoc opts "z" rows]
     end
 
+  (* ---- 6b. Causal Inference ---- *)
+
+  fun estimandStr (e : Causal.estimand) : string =
+    case e of
+      Causal.ATE => "ATE"
+    | Causal.ATT => "ATT"
+
+  fun docDiD (opts : print_options) (r : Causal.did2x2_result) : unit Pretty.doc =
+    let
+      val showCi = #showCi opts
+      val showStars = #showStars opts
+      val hdr =
+        Pretty.text (
+          "2x2 Difference-in-Differences (n=" ^ fmtInt (#n r)
+          ^ ", treated=[" ^ fmtInt (#nTreatedPre r) ^ "/" ^ fmtInt (#nTreatedPost r) ^ "]"
+          ^ ", control=[" ^ fmtInt (#nControlPre r) ^ "/" ^ fmtInt (#nControlPost r) ^ "])")
+      val headers =
+        ["Estimand", "Estimate", "Std. Error", "Stat", "p-value"]
+        @ (if showCi then ["95% CI"] else [])
+        @ (if showStars then [""] else [])
+      val aligns =
+        [AlignLeft, AlignRight, AlignRight, AlignRight, AlignRight]
+        @ (if showCi then [AlignRight] else [])
+        @ (if showStars then [AlignLeft] else [])
+      val ciStr = "[" ^ fmtReal opts (#ciLo r) ^ ", " ^ fmtReal opts (#ciHi r) ^ "]"
+      val row =
+        ["ATT", fmtReal opts (#att r), fmtReal opts (#se r),
+         fmtReal opts (#stat r), fmtPVal opts (#pValue r)]
+        @ (if showCi then [ciStr] else [])
+        @ (if showStars then [sigStars (#pValue r)] else [])
+      val tbl = makeTableDoc aligns headers [row]
+    in
+      if showStars then joinLines [hdr, tbl, Pretty.text (sigLegend opts)]
+      else joinLines [hdr, tbl]
+    end
+
+  fun docEventStudy (opts : print_options) (r : Causal.event_study_result) : unit Pretty.doc =
+    let
+      val showCi = #showCi opts
+      val showStars = #showStars opts
+      val pt = #preTrendTest r
+      val hdr =
+        Pretty.text (
+          "TWFE Event Study (n=" ^ fmtInt (#n r)
+          ^ ", refPeriod=" ^ fmtInt (#refPeriod r) ^ ")")
+      val preLine =
+        Pretty.text (
+          "Pre-trend test: stat=" ^ fmtReal opts (#stat pt)
+          ^ " (df=" ^ fmtInt (#df pt)
+          ^ ", p=" ^ fmtPVal opts (#pValue pt) ^ ")")
+      val m = Vector.length (#periods r)
+      val tblDoc =
+        if m = 0 then Pretty.text "(no event-study periods)"
+        else
+          let
+            val headers =
+              ["Rel. Period", "Estimate", "Std. Error", "p-value"]
+              @ (if showCi then ["95% CI"] else [])
+              @ (if showStars then [""] else [])
+            val aligns =
+              [AlignRight, AlignRight, AlignRight, AlignRight]
+              @ (if showCi then [AlignRight] else [])
+              @ (if showStars then [AlignLeft] else [])
+            val body =
+              List.tabulate (m, fn i =>
+                let
+                  val p = Vector.sub (#periods r, i)
+                  val est = RealVector.sub (#estimates r, i)
+                  val se = RealVector.sub (#ses r, i)
+                  val lo = RealVector.sub (#ciLo r, i)
+                  val hi = RealVector.sub (#ciHi r, i)
+                  val pv = RealVector.sub (#pValues r, i)
+                in
+                  [fmtInt p, fmtReal opts est, fmtReal opts se, fmtPVal opts pv]
+                  @ (if showCi then ["[" ^ fmtReal opts lo ^ ", " ^ fmtReal opts hi ^ "]"] else [])
+                  @ (if showStars then [sigStars pv] else [])
+                end)
+            val tbl = makeTableDoc aligns headers body
+          in
+            if showStars then joinLines [tbl, Pretty.text (sigLegend opts)] else tbl
+          end
+    in
+      joinLines [hdr, preLine, tblDoc]
+    end
+
+  fun docCallawaySantAnna (opts : print_options) (r : Causal.cs_result) : unit Pretty.doc =
+    let
+      val showCi = #showCi opts
+      val showStars = #showStars opts
+      val hdr =
+        Pretty.text (
+          "Callaway-Sant'Anna Staggered DiD (units=" ^ fmtInt (#nUnits r)
+          ^ ", uniformCritVal=" ^ fmtReal opts (#uniformCritVal r) ^ ")")
+      val overallCi =
+        if showCi then
+          " | 95% CI=[" ^ fmtReal opts (#overallCiLo r) ^ ", " ^ fmtReal opts (#overallCiHi r) ^ "]"
+        else ""
+      val overallLine =
+        Pretty.text (
+          "Overall ATT=" ^ fmtReal opts (#overallAtt r)
+          ^ " (SE=" ^ fmtReal opts (#overallSe r)
+          ^ ", p=" ^ fmtPVal opts (#overallPValue r) ^ ")"
+          ^ overallCi)
+      val dyn = #dynamicAtt r
+      val dynDoc =
+        if Vector.length dyn = 0 then []
+        else
+          let
+            val dHdr =
+              ["Rel. Time", "ATT", "Std. Error"]
+              @ (if showCi then ["Pointwise CI", "Uniform Band"] else [])
+            val dAligns =
+              [AlignRight, AlignRight, AlignRight]
+              @ (if showCi then [AlignRight, AlignRight] else [])
+            val dBody =
+              List.tabulate (Vector.length dyn, fn i =>
+                let val row = Vector.sub (dyn, i)
+                in
+                  [fmtInt (#relTime row), fmtReal opts (#att row), fmtReal opts (#se row)]
+                  @ (if showCi then
+                       ["[" ^ fmtReal opts (#ciLo row) ^ ", " ^ fmtReal opts (#ciHi row) ^ "]",
+                        "[" ^ fmtReal opts (#uniformBandLo row) ^ ", " ^ fmtReal opts (#uniformBandHi row) ^ "]"]
+                     else [])
+                end)
+          in
+            [Pretty.text "Dynamic event-time ATT:", makeTableDoc dAligns dHdr dBody]
+          end
+      val gt = #attGt r
+      val nGt = Vector.length gt
+      val gtDoc =
+        if nGt = 0 then []
+        else
+          let
+            val shown = Int.min (nGt, 30)
+            val gHdr =
+              ["Group", "Time", "ATT", "Std. Error", "p-value"]
+              @ (if showCi then ["95% CI", "Uniform Band"] else [])
+              @ (if showStars then [""] else [])
+            val gAligns =
+              [AlignRight, AlignRight, AlignRight, AlignRight, AlignRight]
+              @ (if showCi then [AlignRight, AlignRight] else [])
+              @ (if showStars then [AlignLeft] else [])
+            val gBody =
+              List.tabulate (shown, fn i =>
+                let val row = Vector.sub (gt, i)
+                in
+                  [fmtInt64 (#group row), fmtInt64 (#time row),
+                   fmtReal opts (#att row), fmtReal opts (#se row),
+                   fmtPVal opts (#pValue row)]
+                  @ (if showCi then
+                       ["[" ^ fmtReal opts (#ciLo row) ^ ", " ^ fmtReal opts (#ciHi row) ^ "]",
+                        "[" ^ fmtReal opts (#uniformBandLo row) ^ ", " ^ fmtReal opts (#uniformBandHi row) ^ "]"]
+                     else [])
+                  @ (if showStars then [sigStars (#pValue row)] else [])
+                end)
+              @ (if nGt > shown then
+                   [("... (" ^ fmtInt (nGt - shown) ^ " more)")
+                    :: List.tabulate (List.length gHdr - 1, fn _ => "...")]
+                 else [])
+          in
+            [Pretty.text "Cohort-time ATT(g, t):", makeTableDoc gAligns gHdr gBody]
+          end
+      val legend = if showStars andalso nGt > 0 then [Pretty.text (sigLegend opts)] else []
+    in
+      joinLines ([hdr, overallLine] @ dynDoc @ gtDoc @ legend)
+    end
+
+  fun docTreatmentEffect (opts : print_options) (r : Causal.treatment_effect) : unit Pretty.doc =
+    let
+      val showCi = #showCi opts
+      val showStars = #showStars opts
+      val estName = estimandStr (#estimand r)
+      val hdr =
+        Pretty.text (
+          "Treatment Effect [" ^ estName ^ "] (n=" ^ fmtInt (#n r)
+          ^ ", treated=" ^ fmtInt (#nTreated r)
+          ^ ", control=" ^ fmtInt (#nControl r) ^ ")")
+      val headers =
+        ["Estimand", "Estimate", "Std. Error", "Stat", "p-value"]
+        @ (if showCi then ["95% CI"] else [])
+        @ (if showStars then [""] else [])
+      val aligns =
+        [AlignLeft, AlignRight, AlignRight, AlignRight, AlignRight]
+        @ (if showCi then [AlignRight] else [])
+        @ (if showStars then [AlignLeft] else [])
+      val row =
+        [estName, fmtReal opts (#estimate r), fmtReal opts (#se r),
+         fmtReal opts (#stat r), fmtPVal opts (#pValue r)]
+        @ (if showCi then ["[" ^ fmtReal opts (#ciLo r) ^ ", " ^ fmtReal opts (#ciHi r) ^ "]"] else [])
+        @ (if showStars then [sigStars (#pValue r)] else [])
+      val tbl = makeTableDoc aligns headers [row]
+    in
+      if showStars then joinLines [hdr, tbl, Pretty.text (sigLegend opts)]
+      else joinLines [hdr, tbl]
+    end
+
+  fun docMatch (opts : print_options) (r : Causal.match_result) : unit Pretty.doc =
+    let
+      val showCi = #showCi opts
+      val showStars = #showStars opts
+      val estName = estimandStr (#estimand r)
+      val hdr =
+        Pretty.text (
+          "Propensity Score Matching [" ^ estName ^ "] (matched=" ^ fmtInt (#nMatched r)
+          ^ ", unmatched=" ^ fmtInt (#nUnmatched r) ^ ")")
+      val headers =
+        ["Estimand", "Estimate", "Std. Error", "Stat", "p-value"]
+        @ (if showCi then ["95% CI"] else [])
+        @ (if showStars then [""] else [])
+      val aligns =
+        [AlignLeft, AlignRight, AlignRight, AlignRight, AlignRight]
+        @ (if showCi then [AlignRight] else [])
+        @ (if showStars then [AlignLeft] else [])
+      val row =
+        [estName, fmtReal opts (#estimate r), fmtReal opts (#se r),
+         fmtReal opts (#stat r), fmtPVal opts (#pValue r)]
+        @ (if showCi then ["[" ^ fmtReal opts (#ciLo r) ^ ", " ^ fmtReal opts (#ciHi r) ^ "]"] else [])
+        @ (if showStars then [sigStars (#pValue r)] else [])
+      val tbl = makeTableDoc aligns headers [row]
+    in
+      if showStars then joinLines [hdr, tbl, Pretty.text (sigLegend opts)]
+      else joinLines [hdr, tbl]
+    end
+
+  fun docRdd (opts : print_options) (r : Causal.rdd_result) : unit Pretty.doc =
+    let
+      val showCi = #showCi opts
+      val showStars = #showStars opts
+      val hdr =
+        Pretty.text (
+          "Regression Discontinuity (nLeft=" ^ fmtInt (#nLeft r)
+          ^ ", nRight=" ^ fmtInt (#nRight r)
+          ^ ", nEffLeft=" ^ fmtInt (#nEffLeft r)
+          ^ ", nEffRight=" ^ fmtInt (#nEffRight r) ^ ")")
+      val bwLine =
+        Pretty.text (
+          "bandwidth=" ^ fmtReal opts (#bandwidth r)
+          ^ " | biasBandwidth=" ^ fmtReal opts (#biasBandwidth r))
+      val headers =
+        ["Method", "Estimate", "Std. Error", "Stat", "p-value"]
+        @ (if showCi then ["95% CI"] else [])
+        @ (if showStars then [""] else [])
+      val aligns =
+        [AlignLeft, AlignRight, AlignRight, AlignRight, AlignRight]
+        @ (if showCi then [AlignRight] else [])
+        @ (if showStars then [AlignLeft] else [])
+      val convRow =
+        ["Conventional", fmtReal opts (#estimate r), fmtReal opts (#se r),
+         fmtReal opts (#stat r), fmtPVal opts (#pValue r)]
+        @ (if showCi then ["[" ^ fmtReal opts (#ciLo r) ^ ", " ^ fmtReal opts (#ciHi r) ^ "]"] else [])
+        @ (if showStars then [sigStars (#pValue r)] else [])
+      val robRow =
+        ["Bias-Corrected Robust", fmtReal opts (#bcEstimate r), fmtReal opts (#robustSe r),
+         fmtReal opts (#robustStat r), fmtPVal opts (#robustPValue r)]
+        @ (if showCi then ["[" ^ fmtReal opts (#robustCiLo r) ^ ", " ^ fmtReal opts (#robustCiHi r) ^ "]"] else [])
+        @ (if showStars then [sigStars (#robustPValue r)] else [])
+      val tbl = makeTableDoc aligns headers [convRow, robRow]
+    in
+      if showStars then joinLines [hdr, bwLine, tbl, Pretty.text (sigLegend opts)]
+      else joinLines [hdr, bwLine, tbl]
+    end
+
+  fun docMccrary (opts : print_options) (r : Causal.mccrary_result) : unit Pretty.doc =
+    let
+      val showStars = #showStars opts
+      val hdr =
+        Pretty.text (
+          "McCrary Density Continuity Test (nLeft=" ^ fmtInt (#nLeft r)
+          ^ ", nRight=" ^ fmtInt (#nRight r)
+          ^ ", binSize=" ^ fmtReal opts (#binSize r)
+          ^ ", bandwidth=" ^ fmtReal opts (#bandwidth r) ^ ")")
+      val headers =
+        ["Parameter", "Estimate", "Std. Error", "z", "p-value"]
+        @ (if showStars then [""] else [])
+      val aligns =
+        [AlignLeft, AlignRight, AlignRight, AlignRight, AlignRight]
+        @ (if showStars then [AlignLeft] else [])
+      val row =
+        ["theta", fmtReal opts (#theta r), fmtReal opts (#se r),
+         fmtReal opts (#zStat r), fmtPVal opts (#pValue r)]
+        @ (if showStars then [sigStars (#pValue r)] else [])
+      val tbl = makeTableDoc aligns headers [row]
+    in
+      if showStars then joinLines [hdr, tbl, Pretty.text (sigLegend opts)]
+      else joinLines [hdr, tbl]
+    end
+
+  fun docSynth (opts : print_options) (r : Causal.synth_result) : unit Pretty.doc =
+    let
+      val pStr =
+        case #placeboPValue r of
+          NONE => ""
+        | SOME pv => " | placebo_p=" ^ fmtPVal opts pv
+      val hdr =
+        Pretty.text (
+          "Synthetic Control (converged=" ^ fmtBool (#converged r)
+          ^ ", avgPostEffect=" ^ fmtReal opts (#avgPostEffect r) ^ ")")
+      val stats =
+        Pretty.text (
+          "preRMSPE=" ^ fmtReal opts (#preRmspe r)
+          ^ " | postRMSPE=" ^ fmtReal opts (#postRmspe r)
+          ^ " | ratio=" ^ fmtReal opts (#rmspeRatio r)
+          ^ pStr)
+      val wv = Tensor.toRealVector (Tensor.contiguous (#weights r))
+      val nW = RealVector.length wv
+      val maxShow = 25
+      val shownW = Int.min (nW, maxShow)
+      val wRows =
+        List.tabulate (shownW, fn j =>
+          ["Donor " ^ fmtInt (j + 1), fmtReal opts (RealVector.sub (wv, j))])
+        @ (if nW > shownW then [["... (" ^ fmtInt (nW - shownW) ^ " more)", "..."]] else [])
+      val wDoc =
+        if nW = 0 then []
+        else [Pretty.text "Donor weights:", makeTableDoc [AlignLeft, AlignRight] ["Donor", "Weight"] wRows]
+      val postT = Tensor.toRealVector (Tensor.contiguous (#postTreated r))
+      val postS = Tensor.toRealVector (Tensor.contiguous (#postSynth r))
+      val effs = Tensor.toRealVector (Tensor.contiguous (#effects r))
+      val pValOpt = Option.map (Tensor.toRealVector o Tensor.contiguous) (#periodPValues r)
+      val nPost = RealVector.length postT
+      val shownP = Int.min (nPost, maxShow)
+      val pDoc =
+        if nPost = 0 then []
+        else
+          let
+            val hasP = Option.isSome pValOpt
+            val pHdr = ["Post Period", "Treated", "Synthetic", "Effect"] @ (if hasP then ["p-value"] else [])
+            val pAligns = [AlignRight, AlignRight, AlignRight, AlignRight] @ (if hasP then [AlignRight] else [])
+            val pBody =
+              List.tabulate (shownP, fn i =>
+                let
+                  val base =
+                    [fmtInt (i + 1),
+                     fmtReal opts (RealVector.sub (postT, i)),
+                     fmtReal opts (RealVector.sub (postS, i)),
+                     fmtReal opts (RealVector.sub (effs, i))]
+                in
+                  case pValOpt of
+                    NONE => base
+                  | SOME pv => base @ [fmtPVal opts (RealVector.sub (pv, i))]
+                end)
+              @ (if nPost > shownP then
+                   [("... (" ^ fmtInt (nPost - shownP) ^ " more)")
+                    :: List.tabulate (List.length pHdr - 1, fn _ => "...")]
+                 else [])
+          in
+            [Pretty.text "Post-treatment effects:", makeTableDoc pAligns pHdr pBody]
+          end
+    in
+      joinLines ([hdr, stats] @ wDoc @ pDoc)
+    end
+
   (* ---- 7. Survival Analysis ---- *)
 
   fun docKm (opts : print_options) (fit : Survival.km_fit) : unit Pretty.doc =
@@ -1306,6 +1660,14 @@ struct
   fun renderGee opts fit = renderWithOpts opts (docGee opts fit)
   fun renderIv opts fit = renderWithOpts opts (docIv opts fit)
   fun renderPanel opts fit = renderWithOpts opts (docPanel opts fit)
+  fun renderDiD opts res = renderWithOpts opts (docDiD opts res)
+  fun renderEventStudy opts res = renderWithOpts opts (docEventStudy opts res)
+  fun renderCallawaySantAnna opts res = renderWithOpts opts (docCallawaySantAnna opts res)
+  fun renderTreatmentEffect opts res = renderWithOpts opts (docTreatmentEffect opts res)
+  fun renderMatch opts res = renderWithOpts opts (docMatch opts res)
+  fun renderRdd opts res = renderWithOpts opts (docRdd opts res)
+  fun renderMccrary opts res = renderWithOpts opts (docMccrary opts res)
+  fun renderSynth opts res = renderWithOpts opts (docSynth opts res)
   fun renderKm opts fit = renderWithOpts opts (docKm opts fit)
   fun renderCox opts fit = renderWithOpts opts (docCox opts fit)
   fun renderAft opts fit = renderWithOpts opts (docAft opts fit)
@@ -1473,6 +1835,8 @@ struct
       | #"}" => "\\}"
       | #"^" => "\\textasciicircum{}"
       | #"~" => "\\textasciitilde{}"
+      | #"<" => "\\textless{}"
+      | #">" => "\\textgreater{}"
       | _ => String.str c) s
 
   fun escapeHtml (s : string) : string =

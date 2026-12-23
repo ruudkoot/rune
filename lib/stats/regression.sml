@@ -2617,18 +2617,37 @@ struct
           fun loop (i, mx) = if i >= n then mx else loop (i + 1, Real.max (mx, Real.abs (RealVector.sub (xA, i * r + j))))
           val m = loop (0, 0.0)
         in if m <= 0.0 then 1.0 else m end)
-      val xs = RealVector.tabulate (n * r, fn idx => RealVector.sub (xA, idx) / RealVector.sub (colScale, idx mod r))
+      val xsRaw = RealVector.tabulate (n * r, fn idx => RealVector.sub (xA, idx) / RealVector.sub (colScale, idx mod r))
       val ys = RealVector.map (fn v => v / yScale) yv
-      val xTen = T.fromRealVector ([n, r], xs)
+      val xsRawTen = T.fromRealVector ([n, r], xsRaw)
+      val {q = qPre, r = rPre} = L.qr {mode = L.QrReduced} xsRawTen
+      val rPreV = T.toRealVector rPre
+      val maxPreDiag =
+        let fun m (j, acc) = if j >= r then acc else m (j + 1, Real.max (acc, Real.abs (RealVector.sub (rPreV, j * r + j))))
+        in m (0, 0.0) end
+      val minPreDiag =
+        let fun m (j, acc) = if j >= r then acc else m (j + 1, Real.min (acc, Real.abs (RealVector.sub (rPreV, j * r + j))))
+        in m (0, Real.posInf) end
+      val useQrPre = maxPreDiag > 0.0 andalso minPreDiag > 1.0e~12 * maxPreDiag
+      val (xTen, xs, initBetaWork) =
+        let
+          val initScaled = RealVector.tabulate (r, fn j => RealVector.sub (initBeta, j) * RealVector.sub (colScale, j) / yScale)
+        in
+          if useQrPre then
+            (qPre, T.toRealVector qPre,
+             T.toRealVector (B.mv (rPre, T.fromRealVector ([r], initScaled))))
+          else
+            (xsRawTen, xsRaw, initScaled)
+        end
 
       val bVec = RealVector.tabulate (r, fn j =>
         let fun s (i, acc) = if i >= n then (1.0 - tau) * acc else s (i + 1, acc + RealVector.sub (xs, i * r + j))
         in s (0, 0.0) end)
 
-      (* Initialize x = 1 - tau, s = tau, beta = scaled initBeta, w/z strictly positive with y - X*beta = w - z *)
+      (* Initialize x = 1 - tau, s = tau, beta = preconditioned initBeta, w/z strictly positive with y - X*beta = w - z *)
       val xArr = RealArray.array (n, 1.0 - tau)
       val sArr = RealArray.array (n, tau)
-      val betaArr = RealArray.tabulate (r, fn j => RealVector.sub (initBeta, j) * RealVector.sub (colScale, j) / yScale)
+      val betaArr = RealArray.tabulate (r, fn j => RealVector.sub (initBetaWork, j))
       val wArr = RealArray.array (n, 0.0)
       val zArr = RealArray.array (n, 0.0)
       val () =
@@ -2690,16 +2709,30 @@ struct
                   end
             in loop (0, 0.0, 0.0) end
           val objDiff = Real.abs (primalObj - dualObj)
-          val stopTol = 1.0e~12 * Real.max (1.0, Real.abs primalObj + Real.abs dualObj)
+          val sumScale = Real.max (1.0, Real.abs primalObj + Real.abs dualObj)
+          val stopTol = Real.min (1.0e~12 * sumScale, Real.max (1.0e~14 * Real.fromInt n, 1.0e~10 / yScale))
+          val maxIter = Int.min (200, #maxIter lim)
+          val converged =
+            Real.isFinite gap andalso Real.isFinite objDiff
+            andalso gap <= stopTol andalso objDiff <= stopTol
         in
-          if (gap <= stopTol andalso objDiff <= stopTol) orelse iter >= 200 then
+          if converged then
             let
+              val betaWork = RealArray.vector betaArr
+              val betaScaled =
+                if useQrPre then
+                  T.toRealVector (L.solveTriangular {uplo = L.Upper, trans = B.NoTrans, unitDiag = false}
+                    (rPre, T.fromRealVector ([r], betaWork)))
+                else betaWork
               val betaOut = RealVector.tabulate (r, fn j =>
-                RealArray.sub (betaArr, j) * yScale / RealVector.sub (colScale, j))
+                RealVector.sub (betaScaled, j) * yScale / RealVector.sub (colScale, j))
               val gapOut = objDiff * yScale
             in
               (betaOut, gapOut)
             end
+          else if iter >= maxIter then
+            StatsError.fail (StatsError.ConvergenceFailure,
+              "solveFrischNewton: Frisch-Newton IPM failed to converge within " ^ Int.toString maxIter ^ " iterations")
           else
             let
               (* Residuals: r1 = b - X^T x, r2 = 1 - x - s, r3 = y - X beta - w + z *)

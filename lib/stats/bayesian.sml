@@ -1863,13 +1863,20 @@ struct
             let
               val (eta, r') = randnVec (d, r)
               val uVec = mapEta eta
-              val () = if s < nDraws then Array.update (drawsArr, s, uVec) else ()
-              val (lpTarget, _) = BayesModel.evalUnconstrained model (T.fromRealVector ([d], uVec))
-              val lq = logQ (eta, sOmFinal)
-              val ratio = lpTarget - lq
             in
-              RealArray.update (logRatiosArr, s, ratio);
-              evalDiagSamples (s + 1, ratioSum + ratio, r')
+              case safeEvalUnconstrained (model, d, T.fromRealVector ([d], uVec)) of
+                NONE =>
+                  StatsError.fail (StatsError.NonFiniteInput,
+                    "Bayesian.fitAdvi: non-finite model evaluation during diagnostic sampling")
+              | SOME (lpTarget, _) =>
+                  let
+                    val () = if s < nDraws then Array.update (drawsArr, s, uVec) else ()
+                    val lq = logQ (eta, sOmFinal)
+                    val ratio = lpTarget - lq
+                  in
+                    RealArray.update (logRatiosArr, s, ratio);
+                    evalDiagSamples (s + 1, ratioSum + ratio, r')
+                  end
             end
         val (ratioSum, rng3) = evalDiagSamples (0, 0.0, rng2)
 

@@ -13,6 +13,11 @@ struct
     Real.isFinite a andalso Real.isFinite b
     andalso Real.abs (a - b) <= tol * (1.0 + Real.abs b)
 
+  fun isStatsErr (expectedCode : StatsError.error_code) (ex : exn) : bool =
+    case ex of
+      StatsError.Error {code, ...} => code = expectedCode
+    | _ => false
+
   fun testMixedLmer () =
     let
       val d = StatsDataset.makeMixedData {
@@ -562,12 +567,168 @@ struct
         andalso Option.isSome (#placeboPValue synth))
     end
 
+  fun testGate2Regressions () =
+    let
+      (* 1. Zero-first-stage orthogonal instruments: 2SLS, LIML, Fuller must raise RankDeficient *)
+      val nIv0 = 8
+      val xExog0 = Tensor.ones TensorDtype.f64 [nIv0, 1]
+      val xEndog0 = Tensor.fromRealVector ([nIv0, 1], RealVector.fromList [1.0, 1.0, 1.0, 1.0, ~1.0, ~1.0, ~1.0, ~1.0])
+      val zExcl0 = Tensor.fromRealVector ([nIv0, 1], RealVector.fromList [1.0, 1.0, ~1.0, ~1.0, 1.0, 1.0, ~1.0, ~1.0])
+      val yIv0 = Tensor.fromRealVector ([nIv0], RealVector.fromList [1.0, 2.0, 1.5, 2.5, 0.5, 1.2, 0.8, 1.8])
+      val () = (
+        Expect.raises ("fitIv2sls raises RankDeficient on exact zero-first-stage orthogonal instrument",
+          isStatsErr StatsError.RankDeficient,
+          fn () => Econometrics.fitIv2sls {
+            y = yIv0, xExog = SOME xExog0, xEndog = xEndog0, zExcl = zExcl0,
+            weights = NONE, featureNames = NONE, covType = Regression.CovClassical, alpha = 0.05
+          });
+        Expect.raises ("fitLiml raises RankDeficient on exact zero-first-stage orthogonal instrument",
+          isStatsErr StatsError.RankDeficient,
+          fn () => Econometrics.fitLiml {
+            y = yIv0, xExog = SOME xExog0, xEndog = xEndog0, zExcl = zExcl0,
+            weights = NONE, featureNames = NONE, covType = Regression.CovClassical, alpha = 0.05
+          });
+        Expect.raises ("fitFuller raises RankDeficient on exact zero-first-stage orthogonal instrument",
+          isStatsErr StatsError.RankDeficient,
+          fn () => Econometrics.fitFuller {
+            y = yIv0, xExog = SOME xExog0, xEndog = xEndog0, zExcl = zExcl0,
+            fullerAlpha = 1.0, weights = NONE, featureNames = NONE,
+            covType = Regression.CovClassical, alpha = 0.05
+          })
+      )
+
+      (* 2. 3-way Panel FE with cross-dimensional additive dependence fe3 = fe1 + fe2 *)
+      fun check3WayFe (nObs : int) : bool =
+        let
+          val fe1List = List.take ([0, 0, 0, 1, 1, 1, 2, 2, 2, 0, 1], nObs)
+          val fe2List = List.take ([0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1], nObs)
+          val fe3List = ListPair.map (fn (a, b) => a + b) (fe1List, fe2List)
+          val xList = List.take ([0.2, 0.7, 1.3, 0.9, 1.8, 0.4, 1.1, 0.6, 1.5, 2.1, ~0.3], nObs)
+          val fe1T = Tensor.fromList TensorDtype.i64 ([nObs], List.map Int64.fromInt fe1List)
+          val fe2T = Tensor.fromList TensorDtype.i64 ([nObs], List.map Int64.fromInt fe2List)
+          val fe3T = Tensor.fromList TensorDtype.i64 ([nObs], List.map Int64.fromInt fe3List)
+          val xT = Tensor.fromRealVector ([nObs, 1], RealVector.fromList xList)
+          val yT = Tensor.tabulate TensorDtype.f64 ([nObs], fn [i] =>
+            let
+              val a = Real.fromInt (List.nth (fe1List, i))
+              val b = Real.fromInt (List.nth (fe2List, i))
+              val c = Real.fromInt (List.nth (fe3List, i))
+              val xv = List.nth (xList, i)
+              val eps = if i mod 2 = 0 then 0.25 else ~0.15
+            in
+              1.5 * a - 0.8 * b + 0.4 * c + 2.5 * xv + eps
+            end
+          | _ => 0.0)
+          val feFit = Econometrics.fitPanelFe {
+            y = yT, x = xT, feIds = Vector.fromList [fe1T, fe2T, fe3T],
+            weights = NONE, featureNames = NONE, covType = Regression.CovClassical,
+            alpha = 0.05, maxIter = 500, tol = 1.0e~12
+          }
+          val feSum = Econometrics.panelSummary feFit
+          val feRow = Vector.sub (Econometrics.panelCoefTable feFit, 0)
+          (* Full-rank 8-column FE basis: [x, 1, fe1=1, fe1=2, fe2=1, fe2=2, fe3=2, fe3=3, fe3=4] *)
+          val xDummy = Tensor.tabulate TensorDtype.f64 ([nObs, 9], fn [i, j] =>
+            let
+              val a = List.nth (fe1List, i)
+              val b = List.nth (fe2List, i)
+              val c = List.nth (fe3List, i)
+            in
+              case j of
+                0 => List.nth (xList, i)
+              | 1 => 1.0
+              | 2 => if a = 1 then 1.0 else 0.0
+              | 3 => if a = 2 then 1.0 else 0.0
+              | 4 => if b = 1 then 1.0 else 0.0
+              | 5 => if b = 2 then 1.0 else 0.0
+              | 6 => if c = 2 then 1.0 else 0.0
+              | 7 => if c = 3 then 1.0 else 0.0
+              | _ => if c = 4 then 1.0 else 0.0
+            end
+          | _ => 0.0)
+          val olsFit = Regression.fitOls {
+            x = xDummy, y = yT, weights = NONE, featureNames = NONE,
+            covType = Regression.CovClassical, alpha = 0.05
+          }
+          val olsSum = Regression.summary olsFit
+          val olsRow = Vector.sub (Regression.coefTable olsFit, 0)
+        in
+          #dfAbsorbed feSum = 8
+          andalso #dfResid feSum = nObs - 9
+          andalso #dfResid olsSum = nObs - 9
+          andalso approx (1.0e~9, #estimate feRow, #estimate olsRow)
+          andalso approx (1.0e~9, #se feRow, #se olsRow)
+        end
+
+      (* 3. fitGlmer on completely separated binary clusters (n=16, 10 clusters): never se = 0.0 or stat = Inf *)
+      val nSep = 16
+      val clusSep = Tensor.fromList TensorDtype.i64 ([nSep],
+        List.map Int64.fromInt [0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 8, 9])
+      val xSep = Tensor.tabulate TensorDtype.f64 ([nSep, 2], fn [i, j] =>
+        if j = 0 then 1.0 else if i < 10 then 0.0 else 1.0
+      | _ => 0.0)
+      val ySep = Tensor.tabulate TensorDtype.f64 ([nSep], fn [i] =>
+        if i < 10 then 0.0 else 1.0
+      | _ => 0.0)
+      val glmerSepOk =
+        (let
+           val f = MixedEffects.fitGlmer {
+             family = Glm.FamBinomial, link = Glm.LinkCanonical, nAgq = 1,
+             x = xSep, y = ySep, trials = NONE, weights = NONE, offset = NONE,
+             random = [MixedEffects.RandomIntercept {name = "grp", group = clusSep}],
+             featureNames = NONE, maxIter = 100, tol = 1.0e~6, alpha = 0.05
+           }
+           val rows = MixedEffects.glmerFixedEffects f
+         in
+           Vector.length rows = 2
+           andalso Vector.all (fn r =>
+             Real.isFinite (#estimate r)
+             andalso Real.isFinite (#se r)
+             andalso #se r > 0.0
+             andalso Real.isFinite (#stat r)
+             andalso Real.isFinite (#pValue r)) rows
+         end)
+        handle StatsError.Error {code, ...} => code = StatsError.ConvergenceFailure
+
+      (* 4. fitGee Unstruct converging on uneven small clusters (9 obs, 5 clusters: 3,2,2,1,1) *)
+      val nGee = 9
+      val grpGee = Tensor.fromList TensorDtype.i64 ([nGee], List.map Int64.fromInt [0, 0, 0, 1, 1, 2, 2, 3, 4])
+      val timeGee = Tensor.fromList TensorDtype.i64 ([nGee], List.map Int64.fromInt [0, 1, 2, 0, 1, 0, 1, 0, 0])
+      val x1Gee = [~1.0, 0.0, 1.0, ~0.5, 0.5, ~0.8, 0.8, 0.2, ~0.2]
+      val xGee = Tensor.tabulate TensorDtype.f64 ([nGee, 2], fn [i, j] =>
+        if j = 0 then 1.0 else List.nth (x1Gee, i)
+      | _ => 0.0)
+      val yGee = Tensor.tabulate TensorDtype.f64 ([nGee], fn [i] =>
+        1.0 + 1.5 * List.nth (x1Gee, i) + (if i mod 2 = 0 then 0.1 else ~0.1)
+      | _ => 0.0)
+      val geeFit = MixedEffects.fitGee {
+        family = Glm.FamGaussian, link = Glm.LinkCanonical, corrStruct = MixedEffects.Unstruct,
+        x = xGee, y = yGee, group = grpGee, time = SOME timeGee,
+        trials = NONE, weights = NONE, offset = NONE, featureNames = NONE,
+        maxIter = 80, tol = 1.0e~7, alpha = 0.05
+      }
+      val geeSum = MixedEffects.geeSummary geeFit
+      val geeQic = MixedEffects.qic geeFit
+    in
+      check ("fitPanelFe 3-way additive dependence (n=10 & n=11) matches dummy OLS",
+        check3WayFe 10 andalso check3WayFe 11);
+      check ("fitGlmer complete binary separation never returns se=0 / stat=Inf",
+        glmerSepOk);
+      check ("fitGee Unstruct converges on uneven small clusters (3,2,2,1,1)",
+        #converged geeSum
+        andalso #nClusters geeSum = 5
+        andalso #minClusterSize geeSum = 1
+        andalso #maxClusterSize geeSum = 3
+        andalso Tensor.shape (MixedEffects.geeWorkingCorr geeFit) = [3, 3]
+        andalso Real.isFinite (#qic geeQic))
+    end
+
   val tests =
     Test.describe "stats/mixed_econ_causal"
       [Test.it "mixed-lmer" testMixedLmer,
        Test.it "mixed-glmer-and-gee" testGlmerAndGee,
        Test.it "econometrics-iv-sur-panel" testEconometricsIvSurPanel,
-       Test.it "causal-did-cs-match-rdd-synth" testCausal]
+       Test.it "causal-did-cs-match-rdd-synth" testCausal,
+       Test.it "gate2-regressions" testGate2Regressions]
 end
 
 structure StatsMixedEconCausalTestsMain =

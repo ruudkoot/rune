@@ -3948,6 +3948,62 @@
     },
     {
      "kind": "val",
+     "name": "docDiD",
+     "spec": "val docDiD : print_options -> Causal.did2x2_result -> unit Pretty.doc",
+     "doc": "`docDiD opts res` formats a 2x2 difference-in-differences summary document.\n\n**Example** `let val r : Causal.did2x2_result = {att = 3.0, se = 0.5, stat = 6.0, pValue = 0.0, ciLo = 2.02, ciHi = 3.98, n = 40, nTreatedPre = 10, nTreatedPost = 10, nControlPre = 10, nControlPost = 10} in String.isSubstring \"3.0000\" (render 80 (docDiD defaultOptions r)) end`\n\n",
+     "page": "sig/STATS_PRETTY.md#val-docdid"
+    },
+    {
+     "kind": "val",
+     "name": "docEventStudy",
+     "spec": "val docEventStudy : print_options -> Causal.event_study_result -> unit Pretty.doc",
+     "doc": "`docEventStudy opts res` formats a two-way fixed-effects dynamic event-study summary document.\n\n",
+     "page": "sig/STATS_PRETTY.md#val-doceventstudy"
+    },
+    {
+     "kind": "val",
+     "name": "docCallawaySantAnna",
+     "spec": "val docCallawaySantAnna : print_options -> Causal.cs_result -> unit Pretty.doc",
+     "doc": "`docCallawaySantAnna opts res` formats a Callaway-Sant'Anna staggered DiD summary document.\n\n",
+     "page": "sig/STATS_PRETTY.md#val-doccallawaysantanna"
+    },
+    {
+     "kind": "val",
+     "name": "docTreatmentEffect",
+     "spec": "val docTreatmentEffect : print_options -> Causal.treatment_effect -> unit Pretty.doc",
+     "doc": "`docTreatmentEffect opts res` formats an IPW or AIPW treatment-effect summary document.\n\n",
+     "page": "sig/STATS_PRETTY.md#val-doctreatmenteffect"
+    },
+    {
+     "kind": "val",
+     "name": "docMatch",
+     "spec": "val docMatch : print_options -> Causal.match_result -> unit Pretty.doc",
+     "doc": "`docMatch opts res` formats a propensity-score matching summary document.\n\n",
+     "page": "sig/STATS_PRETTY.md#val-docmatch"
+    },
+    {
+     "kind": "val",
+     "name": "docRdd",
+     "spec": "val docRdd : print_options -> Causal.rdd_result -> unit Pretty.doc",
+     "doc": "`docRdd opts res` formats a sharp or fuzzy local-linear RDD summary document.\n\n**Example** `let val r : Causal.rdd_result = {estimate = 3.0, se = 0.5, stat = 6.0, pValue = 0.0, ciLo = 2.02, ciHi = 3.98, bcEstimate = 3.0, robustSe = 0.6, robustStat = 5.0, robustPValue = 0.0, robustCiLo = 1.82, robustCiHi = 4.18, bandwidth = 0.5, biasBandwidth = 0.8, nLeft = 50, nRight = 50, nEffLeft = 20, nEffRight = 20} in String.isSubstring \"Conventional\" (render 100 (docRdd defaultOptions r)) end`\n\n",
+     "page": "sig/STATS_PRETTY.md#val-docrdd"
+    },
+    {
+     "kind": "val",
+     "name": "docMccrary",
+     "spec": "val docMccrary : print_options -> Causal.mccrary_result -> unit Pretty.doc",
+     "doc": "`docMccrary opts res` formats a McCrary running-variable density continuity test summary.\n\n",
+     "page": "sig/STATS_PRETTY.md#val-docmccrary"
+    },
+    {
+     "kind": "val",
+     "name": "docSynth",
+     "spec": "val docSynth : print_options -> Causal.synth_result -> unit Pretty.doc",
+     "doc": "`docSynth opts res` formats a synthetic control summary, donor weights, and post-treatment effects.\n\n**Example** `let val w = Tensor.fromList TensorDtype.f64 ([2], [0.4, 0.6]) val v = Tensor.fromList TensorDtype.f64 ([1], [1.0]) val r : Causal.synth_result = {weights = w, vWeights = v, preTreated = v, preSynth = v, postTreated = v, postSynth = v, effects = v, avgPostEffect = 4.0, preRmspe = 0.01, postRmspe = 4.0, rmspeRatio = 400.0, placeboPValue = NONE, periodPValues = NONE, converged = true} in String.isSubstring \"4.0000\" (render 100 (docSynth defaultOptions r)) end`\n\n",
+     "page": "sig/STATS_PRETTY.md#val-docsynth"
+    },
+    {
+     "kind": "val",
      "name": "docKm",
      "spec": "val docKm : print_options -> Survival.km_fit -> unit Pretty.doc",
      "doc": "`docKm opts fit` formats a Kaplan-Meier survival curve summary, median survival, and step table.\n\n",
@@ -4134,6 +4190,62 @@
      "spec": "val renderPanel : print_options -> Econometrics.panel_fit -> string",
      "doc": "`renderPanel opts fit` renders `docPanel opts fit` as a formatted string.\n\n",
      "page": "sig/STATS_PRETTY.md#val-renderpanel"
+    },
+    {
+     "kind": "val",
+     "name": "renderDiD",
+     "spec": "val renderDiD : print_options -> Causal.did2x2_result -> string",
+     "doc": "`renderDiD opts res` renders `docDiD opts res` as a formatted string.\n\n",
+     "page": "sig/STATS_PRETTY.md#val-renderdid"
+    },
+    {
+     "kind": "val",
+     "name": "renderEventStudy",
+     "spec": "val renderEventStudy : print_options -> Causal.event_study_result -> string",
+     "doc": "`renderEventStudy opts res` renders `docEventStudy opts res` as a formatted string.\n\n",
+     "page": "sig/STATS_PRETTY.md#val-rendereventstudy"
+    },
+    {
+     "kind": "val",
+     "name": "renderCallawaySantAnna",
+     "spec": "val renderCallawaySantAnna : print_options -> Causal.cs_result -> string",
+     "doc": "`renderCallawaySantAnna opts res` renders `docCallawaySantAnna opts res` as a formatted string.\n\n",
+     "page": "sig/STATS_PRETTY.md#val-rendercallawaysantanna"
+    },
+    {
+     "kind": "val",
+     "name": "renderTreatmentEffect",
+     "spec": "val renderTreatmentEffect : print_options -> Causal.treatment_effect -> string",
+     "doc": "`renderTreatmentEffect opts res` renders `docTreatmentEffect opts res` as a formatted string.\n\n",
+     "page": "sig/STATS_PRETTY.md#val-rendertreatmenteffect"
+    },
+    {
+     "kind": "val",
+     "name": "renderMatch",
+     "spec": "val renderMatch : print_options -> Causal.match_result -> string",
+     "doc": "`renderMatch opts res` renders `docMatch opts res` as a formatted string.\n\n",
+     "page": "sig/STATS_PRETTY.md#val-rendermatch"
+    },
+    {
+     "kind": "val",
+     "name": "renderRdd",
+     "spec": "val renderRdd : print_options -> Causal.rdd_result -> string",
+     "doc": "`renderRdd opts res` renders `docRdd opts res` as a formatted string.\n\n",
+     "page": "sig/STATS_PRETTY.md#val-renderrdd"
+    },
+    {
+     "kind": "val",
+     "name": "renderMccrary",
+     "spec": "val renderMccrary : print_options -> Causal.mccrary_result -> string",
+     "doc": "`renderMccrary opts res` renders `docMccrary opts res` as a formatted string.\n\n",
+     "page": "sig/STATS_PRETTY.md#val-rendermccrary"
+    },
+    {
+     "kind": "val",
+     "name": "renderSynth",
+     "spec": "val renderSynth : print_options -> Causal.synth_result -> string",
+     "doc": "`renderSynth opts res` renders `docSynth opts res` as a formatted string.\n\n",
+     "page": "sig/STATS_PRETTY.md#val-rendersynth"
     },
     {
      "kind": "val",

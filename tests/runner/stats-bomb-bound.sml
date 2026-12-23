@@ -94,6 +94,23 @@ struct
     maxJsonDepth = #maxJsonDepth base
   }
 
+  fun withBytesLimit (base : E.limits, mb : IntInf.int) : E.limits = {
+    maxSamples = #maxSamples base,
+    maxFeatures = #maxFeatures base,
+    maxGroups = #maxGroups base,
+    maxChains = #maxChains base,
+    maxDraws = #maxDraws base,
+    maxTreeDepth = #maxTreeDepth base,
+    maxFormulaDepth = #maxFormulaDepth base,
+    maxFormulaTerms = #maxFormulaTerms base,
+    maxLag = #maxLag base,
+    maxOrder = #maxOrder base,
+    maxIter = #maxIter base,
+    maxExactStates = #maxExactStates base,
+    maxBytes = mb,
+    maxJsonDepth = #maxJsonDepth base
+  }
+
   fun putU32LE (arr : Word8Array.array, off : int, v : int) : unit =
     let val w = Word.fromInt v
     in
@@ -334,6 +351,113 @@ struct
       }
     end
 
+  (* Virtual source for `nCols` unique `p.000001..p.<nCols>` (9 bytes/col) + 1 draw row (4 bytes/col) *)
+  fun mkWideArrayCsvSource (nCols : int) : ByteSource.source =
+    let
+      val hdrBytes = IntInf.* (IntInf.fromInt nCols, IntInf.fromInt 9)
+      val rowBytes = IntInf.* (IntInf.fromInt nCols, IntInf.fromInt 4)
+      val totalBytes = IntInf.+ (hdrBytes, rowBytes)
+      val d0 = Char.ord #"0"
+      fun hdrByteAt (col : int, k : int) : Word8.word =
+        case k of
+          0 => Word8.fromInt (Char.ord #"p")
+        | 1 => Word8.fromInt (Char.ord #".")
+        | 8 => Word8.fromInt (Char.ord (if col = nCols - 1 then #"\n" else #","))
+        | _ =>
+            let
+              val v = col + 1
+              val pow =
+                case k of
+                  2 => 100000
+                | 3 => 10000
+                | 4 => 1000
+                | 5 => 100
+                | 6 => 10
+                | _ => 1
+            in
+              Word8.fromInt (d0 + ((v div pow) mod 10))
+            end
+    in
+      ByteSource.fromReader {
+        size = totalBytes,
+        readAt = fn (off, len) =>
+          if IntInf.>= (off, totalBytes) then Word8Vector.fromList []
+          else
+            let
+              val rem = IntInf.- (totalBytes, off)
+              val takeN = if IntInf.< (IntInf.fromInt len, rem) then len else IntInf.toInt rem
+            in
+              Word8Vector.tabulate (takeN, fn i =>
+                let val pos = IntInf.+ (off, IntInf.fromInt i)
+                in
+                  if IntInf.< (pos, hdrBytes) then
+                    let val p = IntInf.toInt pos
+                    in hdrByteAt (p div 9, p mod 9) end
+                  else
+                    let
+                      val bp = IntInf.toInt (IntInf.- (pos, hdrBytes))
+                      val col = bp div 4
+                      val k = bp mod 4
+                    in
+                      case k of
+                        0 => Word8.fromInt (Char.ord #"1")
+                      | 1 => Word8.fromInt (Char.ord #".")
+                      | 2 => Word8.fromInt (Char.ord #"5")
+                      | _ => Word8.fromInt (Char.ord (if col = nCols - 1 then #"\n" else #","))
+                    end
+                end)
+            end,
+        close = fn () => ()
+      }
+    end
+
+  (* Virtual source for `nCols` unique base-26 columns (5 bytes/col) + 1 draw row (2 bytes/col) *)
+  fun mkWideScalarCsvSource (nCols : int) : ByteSource.source =
+    let
+      val hdrBytes = IntInf.* (IntInf.fromInt nCols, IntInf.fromInt 5)
+      val rowBytes = IntInf.* (IntInf.fromInt nCols, IntInf.fromInt 2)
+      val totalBytes = IntInf.+ (hdrBytes, rowBytes)
+      val a0 = Char.ord #"a"
+      fun hdrByteAt (col : int, k : int) : Word8.word =
+        case k of
+          4 => Word8.fromInt (Char.ord (if col = nCols - 1 then #"\n" else #","))
+        | _ =>
+            let
+              val pow = case k of 0 => 17576 | 1 => 676 | 2 => 26 | _ => 1
+            in
+              Word8.fromInt (a0 + ((col div pow) mod 26))
+            end
+    in
+      ByteSource.fromReader {
+        size = totalBytes,
+        readAt = fn (off, len) =>
+          if IntInf.>= (off, totalBytes) then Word8Vector.fromList []
+          else
+            let
+              val rem = IntInf.- (totalBytes, off)
+              val takeN = if IntInf.< (IntInf.fromInt len, rem) then len else IntInf.toInt rem
+            in
+              Word8Vector.tabulate (takeN, fn i =>
+                let val pos = IntInf.+ (off, IntInf.fromInt i)
+                in
+                  if IntInf.< (pos, hdrBytes) then
+                    let val p = IntInf.toInt pos
+                    in hdrByteAt (p div 5, p mod 5) end
+                  else
+                    let
+                      val bp = IntInf.toInt (IntInf.- (pos, hdrBytes))
+                      val col = bp div 2
+                      val k = bp mod 2
+                    in
+                      if k = 0 then Word8.fromInt (Char.ord #"1")
+                      else Word8.fromInt (Char.ord (if col = nCols - 1 then #"\n" else #","))
+                    end
+                end)
+            end,
+        close = fn () => ()
+      }
+    end
+
   fun bomb4StanCsvBombs () : bool =
     let
       val size1G = IntInf.* (IntInf.fromInt 1024, IntInf.fromInt (1024 * 1024))
@@ -344,6 +468,21 @@ struct
       val okWide100k = expectStats ("stancsv-100k-cols", [E.LimitExceeded],
         fn () => StatsStanCsv.readSource (withFeaturesLimit (lim, 4096)) sWide100k)
       val () = ByteSource.close sWide100k
+
+      val sOk100k = mkWideArrayCsvSource 100000
+      val csvOk100k = StatsStanCsv.readSource lim sOk100k
+      val () = ByteSource.close sOk100k
+      val okRead100k =
+        #nChains (#idata csvOk100k) = 1
+        andalso #nDraws (#idata csvOk100k) = 1
+        andalso (case #posterior (#idata csvOk100k) of
+                   [("p", t)] => T.shape t = [1, 1, 100000]
+                 | _ => false)
+
+      val sWide300k = mkWideScalarCsvSource 300000
+      val okWide300k = expectStats ("stancsv-300k-cols-maxBytes-prealloc", [E.LimitExceeded],
+        fn () => StatsStanCsv.readSource (withBytesLimit (lim, IntInf.fromInt 2200000)) sWide300k)
+      val () = ByteSource.close sWide300k
 
       val sWide1M = mkWideHeaderCsvSource ("x,", 1050000)
       val okWide1M = expectStats ("stancsv-1.05M-cols-default-limit", [E.LimitExceeded],
@@ -385,10 +524,10 @@ struct
       val () = ByteSource.close sTrunc
       val _ = zeroCap
     in
-      okWide100k andalso okWide1M andalso okBig andalso okDraws andalso okChains andalso okNan andalso okInf andalso okTrunc
+      okWide100k andalso okRead100k andalso okWide300k andalso okWide1M andalso okBig andalso okDraws andalso okChains andalso okNan andalso okInf andalso okTrunc
     end
 
-  (* 5. Exact Fisher r x c and permutation state cap (maxExactStates) *)
+  (* 5. Exact Fisher r x c, permutation state cap, and factorial ANOVA budget caps *)
   fun bomb5CombinatorialStateCaps () : bool =
     let
       val bigRxCTable = Vector.fromList [
@@ -396,6 +535,12 @@ struct
         Vector.fromList [50, 50, 50, 50],
         Vector.fromList [50, 50, 50, 50],
         Vector.fromList [50, 50, 50, 50]
+      ]
+      val hugeRxCTable = Vector.fromList [
+        Vector.fromList [25000000, 25000000, 25000000, 25000000],
+        Vector.fromList [25000000, 25000000, 25000000, 25000000],
+        Vector.fromList [25000000, 25000000, 25000000, 25000000],
+        Vector.fromList [25000000, 25000000, 25000000, 25000000]
       ]
       val smallRxCTable = Vector.fromList [
         Vector.fromList [10, 10, 10],
@@ -410,15 +555,22 @@ struct
         in
           mean a - mean b
         end
+      val yFact = Vector.tabulate (10, fn i => Real.fromInt (i + 1))
+      val factors10 = Vector.tabulate (10, fn fi =>
+        Vector.tabulate (10, fn i => (i + fi) mod 5))
     in
       expectStats ("fisher-rxc-4x4-default-maxExactStates", [E.LimitExceeded],
         fn () => HypothesisTest.fisherExactRxCWithLimits lim {exactOnly = true, seed = 0w1} bigRxCTable)
+      andalso expectStats ("fisher-rxc-4x4-400M-total-prealloc", [E.LimitExceeded],
+        fn () => HypothesisTest.fisherExactRxCWithLimits lim {exactOnly = true, seed = 0w1} hugeRxCTable)
       andalso expectStats ("fisher-rxc-3x3-tight-maxExactStates", [E.LimitExceeded],
         fn () => HypothesisTest.fisherExactRxCWithLimits (withExactStateCap (lim, 50)) {exactOnly = true, seed = 0w1} smallRxCTable)
       andalso expectStats ("permutation-20-20-maxExactStates", [E.LimitExceeded],
         fn () => Resample.permutationTestWithLimits lim
                    {exactOnly = true, nResamples = 1000, alternative = HypothesisTest.TwoSided, seed = 0w1}
                    diffMeans (xs20, ys20))
+      andalso expectStats ("anovaFactorial-maxFeatures-prealloc", [E.LimitExceeded],
+        fn () => HypothesisTest.anovaFactorial {ssType = HypothesisTest.TypeIII} {y = yFact, factors = factors10})
     end
 
   (* 6. NonFiniteInput fast-fail across 7 estimators + Kalman filter NaN safety *)
@@ -623,6 +775,26 @@ struct
       andalso diagOk
     end
 
+  (* 8. Mcmc.sampleEnsemble nWalkers > maxChains pre-allocation rejection *)
+  fun bomb8EnsembleWalkerCap () : bool =
+    let
+      val bm = BayesModel.build {
+        params = [{name = "mu", bijector = Bijector.identity 1}],
+        logProbVar = fn p =>
+          LogProb.normal {
+            mu = Autograd.const (T.scalar D.f64 0.0),
+            sigma = Autograd.const (T.scalar D.f64 1.0)
+          } (p "mu"),
+        pointwiseLogLik = NONE,
+        generated = NONE
+      }
+    in
+      expectStats ("mcmc-ensemble-65-walkers-gt-maxChains", [E.LimitExceeded],
+        fn () => Mcmc.sampleEnsemble {
+          nWalkers = 65, nWarmup = 10, nDraws = 10, stretchA = 2.0, seed = 0w1
+        } bm)
+    end
+
   fun main () : unit =
     BombHarness.runSuite {
       suite = "stats-bomb-bound",
@@ -633,7 +805,8 @@ struct
         ("cmdstan-csv-streaming-bombs", bomb4StanCsvBombs),
         ("fisher-rxc-and-permutation-state-caps", bomb5CombinatorialStateCaps),
         ("nonfinite-fast-fail-and-kalman-nan", bomb6NonFiniteAndKalmanNaN),
-        ("streaming-16mib-4x2000x22-stancsv-diag", bomb7Bounded16MibStanCsvStreaming)
+        ("streaming-16mib-4x2000x22-stancsv-diag", bomb7Bounded16MibStanCsvStreaming),
+        ("mcmc-ensemble-walker-cap", bomb8EnsembleWalkerCap)
       ]
     }
 end

@@ -103,6 +103,12 @@ struct
     else if a >= b then a + Special.log1p (Math.exp (b - a))
     else b + Special.log1p (Math.exp (a - b))
 
+  fun logDiffExp (a : real, b : real) : real =
+    if Real.isNan a orelse Real.isNan b then nan
+    else if Real.== (b, Real.negInf) then a
+    else if a <= b then Real.negInf
+    else a + Special.log1mexp (a - b)
+
   fun checkPos (name, x) =
     if not (Real.isFinite x) orelse x <= 0.0 then
       StatsError.fail (StatsError.InvalidDistribution, name ^ " must be finite and > 0")
@@ -1290,9 +1296,64 @@ struct
     | BaseDiscrete _ => true
     | ExtDist d => isDiscreteExt d
 
+  fun discreteRange (u : uni_t) : int * int option =
+    case u of
+      BaseDiscrete d =>
+        (case d of
+          Dist.Bernoulli _ => (0, SOME 1)
+        | Dist.Binomial {n, ...} => (0, SOME n)
+        | Dist.Poisson _ => (0, NONE)
+        | Dist.Geometric _ => (0, NONE)
+        | Dist.NegativeBinomial _ => (0, NONE)
+        | Dist.Hypergeometric {popN, succK, drawsN} =>
+            (Int.max (0, drawsN + succK - popN), SOME (Int.min (drawsN, succK)))
+        | Dist.DiscreteUniform {lo, hi} => (lo, SOME hi)
+        | Dist.Categorical {probs} => (0, SOME (Vector.length probs - 1)))
+    | ExtDist d =>
+        (case d of
+          BetaBinomial {n, ...} => (0, SOME n)
+        | ZeroInflatedPoisson _ => (0, NONE)
+        | ZeroInflatedNegBin _ => (0, NONE)
+        | _ => (0, NONE))
+    | BaseContinuous _ => (0, NONE)
+
   (* ---- Distribution Combinators: Truncated, Censored, Mixture ---- *)
 
-  fun validateBounds (dist : uni_t, lower : real option, upper : real option, isTrunc : bool) : real * real * real * real =
+  fun logIntervalMass (dist : uni_t, a : real, b : real) : real =
+    if a >= b then Real.negInf
+    else if Real.== (a, Real.negInf) andalso Real.== (b, Real.posInf) then 0.0
+    else if Real.== (a, Real.negInf) then uniLogCdf dist b
+    else if Real.== (b, Real.posInf) then uniLogSf dist a
+    else
+      let
+        val logFb = uniLogCdf dist b
+        val logSa = uniLogSf dist a
+      in
+        if logFb <= ~lnTwo then
+          logDiffExp (logFb, uniLogCdf dist a)
+        else if logSa <= ~lnTwo then
+          logDiffExp (logSa, uniLogSf dist b)
+        else
+          let
+            val logFa = uniLogCdf dist a
+            val logSb = uniLogSf dist b
+            val tailSum = safeExp logFa + safeExp logSb
+          in
+            if tailSum < 0.5 then Special.log1p (~tailSum)
+            else logDiffExp (logFb, logFa)
+          end
+      end
+
+  type trunc_bounds = {
+    lo : real,
+    hi : real,
+    effLo : real,
+    fLo : real,
+    mass : real,
+    logMass : real
+  }
+
+  fun validateTruncBounds (dist : uni_t, lower : real option, upper : real option) : trunc_bounds =
     let
       val () = validateUni dist
       val lo = Option.getOpt (lower, Real.negInf)
@@ -1306,23 +1367,47 @@ struct
         else if lo >= hi then
           StatsError.fail (StatsError.InvalidDistribution, "lower bound must be strictly < upper bound")
         else ()
-      val fLo =
-        if Real.== (lo, Real.negInf) then 0.0
-        else if isTrunc andalso isDiscreteUni dist then
-          let val kLo = Real.ceil lo
-          in uniCdf dist (Real.fromInt (kLo - 1)) end
-        else uniCdf dist lo
-      val fHi =
-        if Real.== (hi, Real.posInf) then 1.0
-        else uniCdf dist hi
-      val mass = fHi - fLo
+      val effLo =
+        if Real.== (lo, Real.negInf) then Real.negInf
+        else if isDiscreteUni dist then
+          Real.fromInt (Real.ceil lo - 1)
+        else lo
+      val logMass = logIntervalMass (dist, effLo, hi)
       val () =
-        if isTrunc andalso mass <= 0.0 then
+        if not (Real.isFinite logMass) then
           StatsError.fail (StatsError.InvalidDistribution, "truncated interval has zero probability mass")
         else ()
+      val fLo =
+        if Real.== (effLo, Real.negInf) then 0.0
+        else safeExp (uniLogCdf dist effLo)
+      val mass = safeExp logMass
     in
-      (lo, hi, fLo, mass)
+      {lo = lo, hi = hi, effLo = effLo, fLo = fLo, mass = mass, logMass = logMass}
     end
+
+  fun validateBounds (dist : uni_t, lower : real option, upper : real option, isTrunc : bool) : real * real * real * real =
+    if isTrunc then
+      let val {lo, hi, fLo, mass, ...} = validateTruncBounds (dist, lower, upper)
+      in (lo, hi, fLo, mass) end
+    else
+      let
+        val () = validateUni dist
+        val lo = Option.getOpt (lower, Real.negInf)
+        val hi = Option.getOpt (upper, Real.posInf)
+        val () =
+          if Real.isNan lo orelse Real.isNan hi then
+            StatsError.fail (StatsError.InvalidDistribution, "bounds must not be NaN")
+          else if (isSome lower andalso not (Real.isFinite lo))
+                  orelse (isSome upper andalso not (Real.isFinite hi)) then
+            StatsError.fail (StatsError.InvalidDistribution, "explicit bound must be finite")
+          else if lo >= hi then
+            StatsError.fail (StatsError.InvalidDistribution, "lower bound must be strictly < upper bound")
+          else ()
+        val fLo = if Real.== (lo, Real.negInf) then 0.0 else uniCdf dist lo
+        val fHi = if Real.== (hi, Real.posInf) then 1.0 else uniCdf dist hi
+      in
+        (lo, hi, fLo, fHi - fLo)
+      end
 
   fun validateMixture (weights : real vector, components : uni_t vector) : real vector =
     let
@@ -1356,52 +1441,161 @@ struct
   fun truncLogPdf {dist, lower, upper} (x : real) : real =
     translateBoundary (fn () =>
       let
-        val (lo, hi, _, mass) = validateBounds (dist, lower, upper, true)
+        val {lo, hi, logMass, ...} = validateTruncBounds (dist, lower, upper)
       in
         if Real.isNan x then nan
         else if x < lo orelse x > hi then Real.negInf
-        else uniLogPdf dist x - Math.ln mass
+        else uniLogPdf dist x - logMass
       end)
 
   fun truncPdf spec x = safeExp (truncLogPdf spec x)
 
   fun truncCdf {dist, lower, upper} (x : real) : real =
     translateBoundary (fn () =>
-      let val (lo, hi, fLo, mass) = validateBounds (dist, lower, upper, true)
+      let val {lo, hi, effLo, logMass, ...} = validateTruncBounds (dist, lower, upper)
       in
         if Real.isNan x then nan
         else if x < lo then 0.0
         else if x >= hi then 1.0
-        else clampProb ((uniCdf dist x - fLo) / mass)
+        else
+          let val lm = logIntervalMass (dist, effLo, x)
+          in
+            if Real.== (lm, Real.negInf) then 0.0
+            else clampProb (safeExp (lm - logMass))
+          end
       end)
 
-  fun truncSf spec x =
-    let val c = truncCdf spec x
-    in if Real.isNan c then nan else clampProb (1.0 - c) end
+  fun truncSf {dist, lower, upper} (x : real) : real =
+    translateBoundary (fn () =>
+      let val {lo, hi, logMass, ...} = validateTruncBounds (dist, lower, upper)
+      in
+        if Real.isNan x then nan
+        else if x < lo then 1.0
+        else if x >= hi then 0.0
+        else
+          let
+            val xEff =
+              if isDiscreteUni dist then Real.fromInt (Real.floor x)
+              else x
+            val lm = logIntervalMass (dist, xEff, hi)
+          in
+            if Real.== (lm, Real.negInf) then 0.0
+            else clampProb (safeExp (lm - logMass))
+          end
+      end)
+
+  fun truncQuantileTail (dist : uni_t, lo : real, hi : real, effLo : real, logMass : real, p : real) : real =
+    if isDiscreteUni dist then
+      let
+        val kLo = if Real.isFinite lo then Real.ceil lo else #1 (discreteRange dist)
+        fun cdfAt k =
+          let val lm = logIntervalMass (dist, effLo, Real.fromInt k)
+          in if Real.== (lm, Real.negInf) then 0.0 else clampProb (safeExp (lm - logMass)) end
+        val kHi =
+          if Real.isFinite hi then Real.floor hi
+          else
+            let
+              fun grow step =
+                let val k = kLo + step
+                in if cdfAt k >= p then k else grow (step * 2) end
+            in
+              grow 1
+            end
+        fun bsearch (a, b) =
+          if a >= b then Real.fromInt a
+          else
+            let val mid = a + (b - a) div 2
+            in if cdfAt mid >= p then bsearch (a, mid) else bsearch (mid + 1, b) end
+      in
+        bsearch (kLo, kHi)
+      end
+    else
+      let
+        val useSf = p > 0.5
+        val targetLog = (if useSf then Special.log1p (~p) else Math.ln p) + logMass
+        fun f x =
+          if useSf then
+            let val lm = logIntervalMass (dist, x, hi)
+            in if Real.== (lm, Real.negInf) then 1.0e100 else targetLog - lm end
+          else
+            let val lm = logIntervalMass (dist, effLo, x)
+            in if Real.== (lm, Real.negInf) then ~1.0e100 else lm - targetLog end
+        val a0 =
+          if Real.isFinite lo andalso Real.isFinite hi then
+            let
+              fun shrink (eps, k) =
+                if k <= 0 orelse f (lo + eps) < 0.0 then lo + eps
+                else shrink (eps * 0.25, k - 1)
+            in shrink (1.0e~6 * (hi - lo), 40) end
+          else if Real.isFinite lo then
+            let
+              fun shrink (eps, k) =
+                if k <= 0 orelse f (lo + eps) < 0.0 then lo + eps
+                else shrink (eps * 0.25, k - 1)
+            in shrink (1.0e~6, 40) end
+          else
+            let
+              fun expand (step, k) =
+                if k <= 0 orelse f (hi - step) <= 0.0 then hi - step
+                else expand (step * 2.0, k - 1)
+            in expand (1.0, 80) end
+        val b0 =
+          if Real.isFinite lo andalso Real.isFinite hi then
+            let
+              fun shrink (eps, k) =
+                if k <= 0 orelse f (hi - eps) > 0.0 then hi - eps
+                else shrink (eps * 0.25, k - 1)
+            in shrink (1.0e~6 * (hi - lo), 40) end
+          else if Real.isFinite hi then
+            let
+              fun shrink (eps, k) =
+                if k <= 0 orelse f (hi - eps) > 0.0 then hi - eps
+                else shrink (eps * 0.25, k - 1)
+            in shrink (1.0e~6, 40) end
+          else
+            let
+              fun expand (step, k) =
+                if k <= 0 orelse f (lo + step) >= 0.0 then lo + step
+                else expand (step * 2.0, k - 1)
+            in expand (1.0, 80) end
+      in
+        if f a0 >= 0.0 then a0
+        else if f b0 <= 0.0 then b0
+        else
+          #root (Optimize.brent {
+            f = f,
+            a = a0,
+            b = b0,
+            tol = 1.0e~12,
+            maxIter = 120
+          })
+      end
 
   fun truncQuantile {dist, lower, upper} (p : real) : real =
     translateBoundary (fn () =>
       let
-        val (lo, hi, fLo, mass) = validateBounds (dist, lower, upper, true)
+        val {lo, hi, effLo, fLo, mass, logMass} = validateTruncBounds (dist, lower, upper)
         val () = checkProbClosed ("truncQuantile.p", p)
       in
         if Real.== (p, 0.0) then
           if Real.isFinite lo then lo else uniQuantile dist 0.0
         else if Real.== (p, 1.0) then
           if Real.isFinite hi then hi else uniQuantile dist 1.0
-        else
+        else if mass >= 1.0e~6 then
           let
             val targetP = clampProb (fLo + p * mass)
             val q = uniQuantile dist targetP
           in
             Real.max (lo, Real.min (hi, q))
           end
+        else
+          Real.max (lo, Real.min (hi, truncQuantileTail (dist, lo, hi, effLo, logMass, p)))
       end)
 
   fun truncSample {dist, lower, upper} (g : Random.gen) : real * Random.gen =
     translateBoundary (fn () =>
       let
-        val (lo, hi, fLo, mass) = validateBounds (dist, lower, upper, true)
+        val {lo, hi, effLo, fLo, mass, logMass} = validateTruncBounds (dist, lower, upper)
       in
         if mass >= 0.1 then
           let
@@ -1415,9 +1609,12 @@ struct
           in
             rejLoop (0, g)
           end
-        else
+        else if mass >= 1.0e~6 then
           let val (u, g') = Random.real g
           in (Real.max (lo, Real.min (hi, uniQuantile dist (clampProb (fLo + u * mass)))), g') end
+        else
+          let val (u, g') = Random.real g
+          in (Real.max (lo, Real.min (hi, truncQuantileTail (dist, lo, hi, effLo, logMass, u))), g') end
       end)
 
   fun truncSampleN spec (n : int, g : Random.gen) : RealVector.vector * Random.gen =
@@ -1811,27 +2008,6 @@ struct
         | VonMises {mu, ...} => (Integrate.Finite (mu - Math.pi), Integrate.Finite (mu + Math.pi))
         | _ => (Integrate.NegInf, Integrate.PosInf))
     | BaseDiscrete _ => (Integrate.Finite 0.0, Integrate.PosInf)
-
-  fun discreteRange (u : uni_t) : int * int option =
-    case u of
-      BaseDiscrete d =>
-        (case d of
-          Dist.Bernoulli _ => (0, SOME 1)
-        | Dist.Binomial {n, ...} => (0, SOME n)
-        | Dist.Poisson _ => (0, NONE)
-        | Dist.Geometric _ => (0, NONE)
-        | Dist.NegativeBinomial _ => (0, NONE)
-        | Dist.Hypergeometric {popN, succK, drawsN} =>
-            (Int.max (0, drawsN + succK - popN), SOME (Int.min (drawsN, succK)))
-        | Dist.DiscreteUniform {lo, hi} => (lo, SOME hi)
-        | Dist.Categorical {probs} => (0, SOME (Vector.length probs - 1)))
-    | ExtDist d =>
-        (case d of
-          BetaBinomial {n, ...} => (0, SOME n)
-        | ZeroInflatedPoisson _ => (0, NONE)
-        | ZeroInflatedNegBin _ => (0, NONE)
-        | _ => (0, NONE))
-    | BaseContinuous _ => (0, NONE)
 
   fun entropyDiscrete (u : uni_t) : real =
     let val (lo, hiOpt) = discreteRange u
@@ -3384,14 +3560,25 @@ struct
               let
                 val u1 = RealVector.sub (uv, 0)
                 val u2 = RealVector.sub (uv, 1)
-                val absTh = Real.abs theta
-                (* Log-space stable formula for positive and negative theta *)
-                val e1 = ~(Special.expm1 (~theta * u1))
-                val e2 = ~(Special.expm1 (~theta * u2))
-                val et = ~(Special.expm1 (~theta))
-                val den = et - e1 * e2
               in
-                Math.ln (Real.abs (theta * et)) - theta * (u1 + u2) - 2.0 * Math.ln (Real.abs den)
+                if theta > 0.0 then
+                  let
+                    val a = theta * Real.min (u1, u2)
+                    val b = theta * Real.max (u1, u2)
+                    val l1 = Special.log1mexp (theta - a)
+                    val l2 = ~(b - a) + Special.log1mexp a
+                  in
+                    Math.ln theta + Special.log1mexp theta - (b - a) - 2.0 * logAddExp (l1, l2)
+                  end
+                else
+                  let
+                    val al = ~theta
+                    val lDen = logAddExp (
+                      Special.log1mexp al,
+                      al * (u1 + u2 - 1.0) + Special.log1mexp (al * u1) + Special.log1mexp (al * u2))
+                  in
+                    Math.ln al + Special.log1mexp al + al * (u1 + u2 - 1.0) - 2.0 * lDen
+                  end
               end
       end)
 
@@ -3656,12 +3843,32 @@ struct
               in
                 if Real.>= (u1, 1.0) then u2
                 else if Real.>= (u2, 1.0) then u1
-                else
+                else if Real.abs theta <= 1.0 then
                   let
                     val num = Special.expm1 (~theta * u1) * Special.expm1 (~theta * u2)
                     val den = Special.expm1 (~theta)
                   in
                     clampProb (~(1.0 / theta) * Special.log1p (num / den))
+                  end
+                else if theta > 1.0 then
+                  let
+                    val a = theta * Real.min (u1, u2)
+                    val b = theta * Real.max (u1, u2)
+                    val logNum = ~a + logAddExp (Special.log1mexp (theta - a), ~(b - a) + Special.log1mexp a)
+                    val logDen = Special.log1mexp theta
+                  in
+                    clampProb (~(logNum - logDen) / theta)
+                  end
+                else
+                  let
+                    val al = ~theta
+                    val lArg =
+                      al * (u1 + u2 - 1.0)
+                      + Special.log1mexp (al * u1)
+                      + Special.log1mexp (al * u2)
+                      - Special.log1mexp al
+                  in
+                    clampProb (Special.log1pexp lArg / al)
                   end
               end
       end)
@@ -3823,10 +4030,12 @@ struct
 
   fun debye1 (x : real) : real =
     if Real.abs x < 1.0e~6 then 1.0 - 0.25 * x + x * x / 36.0
+    else if x < 0.0 then debye1 (~x) - 0.5 * x
+    else if x >= 40.0 then (Math.pi * Math.pi / 6.0) / x
     else
       let
         fun integrand t =
-          if t < 1.0e~8 then 1.0 - 0.5 * t + t * t / 12.0
+          if Real.abs t < 1.0e~8 then 1.0 - 0.5 * t + t * t / 12.0
           else t / Special.expm1 t
         val res = Integrate.quad Integrate.defaultQuadOpts (integrand, Integrate.Finite 0.0, Integrate.Finite x)
       in
@@ -3834,7 +4043,9 @@ struct
       end
 
   fun frankTauFromTheta (th : real) : real =
-    1.0 - 4.0 * (1.0 - debye1 th) / th
+    if Real.abs th < 1.0e~6 then th / 9.0 - th * th * th / 900.0
+    else if th < 0.0 then ~(frankTauFromTheta (~th))
+    else 1.0 - 4.0 * (1.0 - debye1 th) / th
 
   fun tauToTheta (fam : copula_family, tau : real) : real =
     translateBoundary (fn () =>

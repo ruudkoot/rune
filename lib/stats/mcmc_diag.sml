@@ -200,8 +200,39 @@ struct
         vlo + frac * (vhi - vlo)
       end
 
+  fun isExactConstantArr (arr : RealArray.array, n : int) : bool =
+    if n <= 1 then true
+    else
+      let
+        val x0 = RealArray.sub (arr, 0)
+        fun loop i =
+          if i >= n then true
+          else if Real.== (RealArray.sub (arr, i), x0) then loop (i + 1)
+          else false
+      in
+        loop 1
+      end
+
+  fun isExactConstantVec (v : RealVector.vector) : bool =
+    let
+      val n = RealVector.length v
+    in
+      if n <= 1 then true
+      else
+        let
+          val x0 = RealVector.sub (v, 0)
+          fun loop i =
+            if i >= n then true
+            else if Real.== (RealVector.sub (v, i), x0) then loop (i + 1)
+            else false
+        in
+          loop 1
+        end
+    end
+
   fun arrayMeanAndSd (arr : RealArray.array, n : int) : real * real =
     if n <= 0 then (0.0, 0.0)
+    else if isExactConstantArr (arr, n) then (RealArray.sub (arr, 0), 0.0)
     else
       let
         fun sumL (i, acc) =
@@ -569,7 +600,10 @@ struct
             val arr = RealArray.tabulate (s, fn k => RealVector.sub (flatVec, k * elemCnt + elemIdx))
             val sorted = RealArray.tabulate (s, fn k => RealArray.sub (arr, k))
             val () = sortRealArrayInPlace (sorted, s)
-            val (mean, sd) = arrayMeanAndSd (arr, s)
+            val (mean, sdRaw) = arrayMeanAndSd (arr, s)
+            val sd =
+              if isExactConstantArr (arr, s) orelse sdRaw <= 1.0e~12 * Real.abs mean then 0.0
+              else sdRaw
             val (hdiLo, hdiHi) = sortedHdi (sorted, s, hdiProb)
             val q05 = sortedQuantileR7 (sorted, s, 0.05)
             val median = sortedQuantileR7 (sorted, s, 0.50)
@@ -736,9 +770,10 @@ struct
     let
       val n = RealVector.length seg
     in
-      if n <= 1 then 0.0
+      if n <= 1 orelse isExactConstantVec seg then 0.0
       else
         let
+          val mean = RealVector.foldl (op +) 0.0 seg / Real.fromInt n
           val acov = StatsFft.autocovarianceFft seg
           val g0 = RealVector.sub (acov, 0)
           val maxLag = Int.min (n - 1, Int.max (1, Real.floor (2.0 * Math.pow (Real.fromInt n, 1.0 / 3.0))))
@@ -748,9 +783,12 @@ struct
             else
               let val w = 1.0 - Real.fromInt k / denom
               in sumL (k + 1, acc + 2.0 * w * RealVector.sub (acov, k)) end
-          val s0 = g0 + sumL (1, 0.0)
+          val s0Raw = g0 + sumL (1, 0.0)
+          val s0 = if s0Raw > 0.0 then s0Raw else Real.max (0.0, g0)
+          val varThresh = 1.0e~24 * Real.max (1.0, mean * mean)
         in
-          if s0 > 0.0 then s0 else Real.max (0.0, g0)
+          if g0 <= varThresh orelse s0 <= varThresh then 0.0
+          else s0
         end
     end
 
@@ -772,19 +810,25 @@ struct
             StatsError.fail (StatsError.InsufficientData,
               "McmcDiag.geweke: chain too short for requested firstFrac and lastFrac segments")
           else ()
-        val seg1 = RealVector.tabulate (n1, fn i => RealVector.sub (v, i))
-        val seg2 = RealVector.tabulate (n2, fn i => RealVector.sub (v, n - n2 + i))
-        val m1 = RealVector.foldl (op +) 0.0 seg1 / Real.fromInt n1
-        val m2 = RealVector.foldl (op +) 0.0 seg2 / Real.fromInt n2
-        val s1 = spectralDensityZero seg1
-        val s2 = spectralDensityZero seg2
-        val se = Math.sqrt (s1 / Real.fromInt n1 + s2 / Real.fromInt n2)
       in
-        if se <= 1.0e~300 then
-          if Real.abs (m1 - m2) <= 1.0e~300 then 0.0
-          else if m1 > m2 then Real.posInf else Real.negInf
+        if isExactConstantVec v then 0.0
         else
-          (m1 - m2) / se
+          let
+            val seg1 = RealVector.tabulate (n1, fn i => RealVector.sub (v, i))
+            val seg2 = RealVector.tabulate (n2, fn i => RealVector.sub (v, n - n2 + i))
+            val m1 = RealVector.foldl (op +) 0.0 seg1 / Real.fromInt n1
+            val m2 = RealVector.foldl (op +) 0.0 seg2 / Real.fromInt n2
+            val s1 = spectralDensityZero seg1
+            val s2 = spectralDensityZero seg2
+            val se = Math.sqrt (s1 / Real.fromInt n1 + s2 / Real.fromInt n2)
+            val scaleMean = Real.max (1.0, Real.max (Real.abs m1, Real.abs m2))
+          in
+            if se <= 1.0e~300 then
+              if Real.abs (m1 - m2) <= 1.0e~12 * scaleMean then 0.0
+              else if m1 > m2 then Real.posInf else Real.negInf
+            else
+              (m1 - m2) / se
+          end
       end)
 
   (* Exact Anderson-Darling / coda::pcramer CDF for the Cramer-von Mises Brownian bridge integral. *)
@@ -826,67 +870,98 @@ struct
             StatsError.fail (StatsError.InsufficientData,
               "McmcDiag.heidelbergerWelch: need at least 10 draws")
           else ()
-        val halfStart = n div 2
-        val secondHalf = RealVector.tabulate (n - halfStart, fn i => RealVector.sub (v, halfStart + i))
-        val s0 = spectralDensityZero secondHalf
-
-        fun cvmForStart (startIdx : int) : real * real * real =
+      in
+        if isExactConstantVec v then
+          {
+            passed = true,
+            startIdx = 0,
+            pValue = 1.0,
+            halfwidthPassed = true
+          }
+        else
           let
-            val m = n - startIdx
-            val mReal = Real.fromInt m
-            fun sumL (i, acc) =
-              if i >= n then acc else sumL (i + 1, acc + RealVector.sub (v, i))
-            val mean = sumL (startIdx, 0.0) / mReal
-          in
-            if s0 <= 1.0e~300 then (0.0, 1.0, mean)
-            else
-              let
-                fun loop (k, partSum, ss) =
-                  if k >= m then ss
-                  else
-                    let
-                      val ps' = partSum + RealVector.sub (v, startIdx + k)
-                      val diff = ps' - Real.fromInt (k + 1) * mean
-                      val b = diff / Math.sqrt (mReal * s0)
-                    in
-                      loop (k + 1, ps', ss + b * b)
-                    end
-                val stat = loop (0, 0.0, 0.0) / mReal
-                val pv = cramerVonMisesPValue stat
-              in
-                (stat, pv, mean)
-              end
-          end
+            val halfStart = n div 2
+            val secondHalf = RealVector.tabulate (n - halfStart, fn i => RealVector.sub (v, halfStart + i))
+            val s0 = spectralDensityZero secondHalf
 
-        val stepFracs = [0, 1, 2, 3, 4, 5]
-        fun testFracs [] = (false, 0, #2 (cvmForStart 0), #3 (cvmForStart 0))
-          | testFracs (f :: rest) =
+            fun cvmForStart (startIdx : int) : real * real * real =
               let
-                val sIdx = (f * n) div 10
+                val m = n - startIdx
+                val mReal = Real.fromInt m
+                val x0 = RealVector.sub (v, startIdx)
+                fun isSliceConst i =
+                  if i >= n then true
+                  else if Real.== (RealVector.sub (v, i), x0) then isSliceConst (i + 1)
+                  else false
               in
-                if n - sIdx < 4 then testFracs rest
+                if isSliceConst (startIdx + 1) then (0.0, 1.0, x0)
                 else
-                  let val (_, pv, mn) = cvmForStart sIdx
+                  let
+                    fun sumL (i, acc) =
+                      if i >= n then acc else sumL (i + 1, acc + RealVector.sub (v, i))
+                    val mean = sumL (startIdx, 0.0) / mReal
+                    val varThresh = 1.0e~24 * Real.max (1.0, mean * mean)
                   in
-                    if pv > 0.05 then (true, sIdx, pv, mn)
-                    else testFracs rest
+                    if s0 <= varThresh then
+                      let
+                        fun maxDevL (i, md) =
+                          if i >= n then md
+                          else maxDevL (i + 1, Real.max (md, Real.abs (RealVector.sub (v, i) - mean)))
+                        val maxDev = maxDevL (startIdx, 0.0)
+                      in
+                        if maxDev <= 1.0e~12 * Real.max (1.0, Real.abs mean) then (0.0, 1.0, mean)
+                        else (Real.posInf, 0.0, mean)
+                      end
+                    else
+                      let
+                        fun loop (k, partSum, ss) =
+                          if k >= m then ss
+                          else
+                            let
+                              val ps' = partSum + RealVector.sub (v, startIdx + k)
+                              val diff = ps' - Real.fromInt (k + 1) * mean
+                              val b = diff / Math.sqrt (mReal * s0)
+                            in
+                              loop (k + 1, ps', ss + b * b)
+                            end
+                        val stat = loop (0, 0.0, 0.0) / mReal
+                        val pv = cramerVonMisesPValue stat
+                      in
+                        (stat, pv, mean)
+                      end
                   end
               end
-        val (passed, bestStart, bestP, bestMean) = testFracs stepFracs
-        val retainedLen = n - bestStart
-        val retained = RealVector.tabulate (retainedLen, fn i => RealVector.sub (v, bestStart + i))
-        val sSub = spectralDensityZero retained
-        val z975 = Dist.quantile stdNormal 0.975
-        val hw = z975 * Math.sqrt (sSub / Real.fromInt retainedLen)
-        val tol = if Real.abs bestMean > 1.0e~12 then 0.1 * Real.abs bestMean else 0.1
-        val hwPassed = passed andalso (hw <= tol)
-      in
-        {
-          passed = passed,
-          startIdx = bestStart,
-          pValue = bestP,
-          halfwidthPassed = hwPassed
-        }
+
+            val stepFracs = [0, 1, 2, 3, 4, 5]
+            fun testFracs [] = (false, 0, #2 (cvmForStart 0), #3 (cvmForStart 0))
+              | testFracs (f :: rest) =
+                  let
+                    val sIdx = (f * n) div 10
+                  in
+                    if n - sIdx < 4 then testFracs rest
+                    else
+                      let val (_, pv, mn) = cvmForStart sIdx
+                      in
+                        if pv > 0.05 then (true, sIdx, pv, mn)
+                        else testFracs rest
+                      end
+                  end
+            val (passed, bestStart, bestP, bestMean) = testFracs stepFracs
+            val retainedLen = n - bestStart
+            val retained = RealVector.tabulate (retainedLen, fn i => RealVector.sub (v, bestStart + i))
+            val sSub = spectralDensityZero retained
+            val z975 = Dist.quantile stdNormal 0.975
+            val hw = z975 * Math.sqrt (sSub / Real.fromInt retainedLen)
+            val tol = if Real.abs bestMean > 1.0e~12 then 0.1 * Real.abs bestMean else 0.1
+            val hwPassed = passed andalso (hw <= tol)
+          in
+            {
+              passed = passed,
+              startIdx = bestStart,
+              pValue = bestP,
+              halfwidthPassed = hwPassed
+            }
+          end
       end)
 
   (* ---- PSIS (Zhang-Stephens Empirical-Bayes GPD) & PSIS-LOO / WAIC / looCompare ---- *)

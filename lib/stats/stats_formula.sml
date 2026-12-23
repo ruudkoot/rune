@@ -55,6 +55,7 @@ struct
     lhs : lhs,
     intercept : bool,
     terms : term_factor list list,
+    excluded : term_factor list list,
     randoms : random_term list,
     smooths : {var : string, kind : smooth_kind, df : int} list,
     offset : string option,
@@ -430,13 +431,14 @@ struct
   type rhs_val = {
     intercept : bool option,
     terms : term_factor list list,
+    excluded : term_factor list list,
     randoms : random_term list,
     smooths : {var : string, kind : smooth_kind, df : int} list,
     offset : string option
   }
 
   fun emptyRhs (ic : bool option) : rhs_val =
-    {intercept = ic, terms = [], randoms = [], smooths = [], offset = NONE}
+    {intercept = ic, terms = [], excluded = [], randoms = [], smooths = [], offset = NONE}
 
   fun addUniqueTerm (maxT : int, t : term_factor list, acc : term_factor list list, count : int)
     : term_factor list list * int =
@@ -519,8 +521,11 @@ struct
         | (_, SOME false) => SOME false
         | _ => NONE
     in
-      {intercept = ic, terms = allT, randoms = [], smooths = [], offset = NONE}
+      {intercept = ic, terms = allT, excluded = [], randoms = [], smooths = [], offset = NONE}
     end
+
+  fun hasDotInTerms (ts : term_factor list list) : bool =
+    List.exists (fn t => List.exists (fn FactorVar "." => true | _ => false) t) ts
 
   fun addRhs (maxT : int, a : rhs_val, b : rhs_val) : rhs_val =
     let
@@ -528,23 +533,40 @@ struct
         case #intercept b of
           SOME v => SOME v
         | NONE => #intercept a
+      val terms' = unionTerms (maxT, #terms a, #terms b)
+      val exclA = removeTerms (#excluded a, #terms b)
+      val exclB = removeTerms (#excluded b, #terms a)
+      val excl' =
+        if hasDotInTerms terms' then unionTerms (maxT, exclA, exclB)
+        else []
     in
       {intercept = ic,
-       terms = unionTerms (maxT, #terms a, #terms b),
+       terms = terms',
+       excluded = excl',
        randoms = #randoms a @ #randoms b,
        smooths = #smooths a @ #smooths b,
        offset = mergeOffset (#offset a, #offset b)}
     end
 
-  fun subRhs (a : rhs_val, b : rhs_val) : rhs_val =
+  fun subRhs (maxT : int, a : rhs_val, b : rhs_val) : rhs_val =
     let
       val () = ensurePureFixed ("-", b)
       val ic =
         if #intercept b = SOME true then SOME false
         else #intercept a
+      val terms' = removeTerms (#terms a, #terms b)
+      val excl' =
+        if hasDotInTerms terms' then
+          let
+            val notInA = List.filter (fn rem => not (List.exists (fn t => eqTerm (t, rem)) (#terms a))) (#terms b)
+          in
+            unionTerms (maxT, #excluded a, notInA)
+          end
+        else []
     in
       {intercept = ic,
-       terms = removeTerms (#terms a, #terms b),
+       terms = terms',
+       excluded = excl',
        randoms = #randoms a,
        smooths = #smooths a,
        offset = #offset a}
@@ -570,7 +592,29 @@ struct
     let
       val () = ensurePureFixed ("/", a)
       val () = ensurePureFixed ("/", b)
-      val ab = interactRhs (maxT, a, b)
+      (* Wilkinson/R nesting `A / B`: expands to `A` plus the interaction of
+         the single combined factor set of `A` with each term of `B`. *)
+      val combinedFactors = sortDedupFactors (List.concat (#terms a))
+      val abIc =
+        case (#intercept a, #intercept b) of
+          (SOME false, _) => SOME false
+        | (_, SOME false) => SOME false
+        | (_, SOME true) => SOME true
+        | (SOME true, _) => SOME true
+        | _ => NONE
+      val ab =
+        if null combinedFactors then
+          {intercept = abIc, terms = [], excluded = [], randoms = [], smooths = [], offset = NONE}
+        else
+          let
+            val aCombined : rhs_val =
+              {intercept = NONE, terms = [combinedFactors], excluded = [], randoms = [], smooths = [], offset = NONE}
+            val bPure : rhs_val =
+              {intercept = NONE, terms = #terms b, excluded = [], randoms = [], smooths = [], offset = NONE}
+            val inter = interactRhs (maxT, aCombined, bPure)
+          in
+            {intercept = abIc, terms = #terms inter, excluded = [], randoms = [], smooths = [], offset = NONE}
+          end
     in
       addRhs (maxT, a, ab)
     end
@@ -764,12 +808,18 @@ struct
 
       fun parseRandomLhs (rToks : tok list) : bool * string list =
         let
+          val () =
+            if null rToks then
+              StatsError.fail (StatsError.InvalidFormula, "empty random-effect LHS before '|'")
+            else ()
           fun parseSeq (ts, ic, slopes) =
             case ts of
-              [] => (ic, List.rev slopes)
-            | [{kind = Int 1, ...}] => (true, List.rev slopes)
+              [{kind = Int 1, ...}] => (true, List.rev slopes)
             | [{kind = Int 0, ...}] => (false, List.rev slopes)
-            | [{kind = Ident v, ...}] => (ic, List.rev (v :: slopes))
+            | [{kind = Ident v, ...}] =>
+                if v = "." then
+                  StatsError.fail (StatsError.InvalidFormula, "'.' is not allowed in random-effect LHS")
+                else (ic, List.rev (v :: slopes))
             | {kind = Int 1, ...} :: {kind = Plus, ...} :: r => parseSeq (r, true, slopes)
             | {kind = Int 0, ...} :: {kind = Plus, ...} :: r => parseSeq (r, false, slopes)
             | {kind = Minus, ...} :: {kind = Int 1, ...} :: r =>
@@ -777,12 +827,18 @@ struct
                    [] => (false, List.rev slopes)
                  | {kind = Plus, ...} :: r2 => parseSeq (r2, false, slopes)
                  | _ => StatsError.fail (StatsError.InvalidFormula, "invalid random-effect specification"))
-            | {kind = Ident v, ...} :: {kind = Plus, ...} :: r => parseSeq (r, ic, v :: slopes)
+            | {kind = Ident v, ...} :: {kind = Plus, ...} :: r =>
+                if v = "." then
+                  StatsError.fail (StatsError.InvalidFormula, "'.' is not allowed in random-effect LHS")
+                else parseSeq (r, ic, v :: slopes)
             | {kind = Ident v, ...} :: {kind = Minus, ...} :: {kind = Int 1, ...} :: r =>
-                (case r of
-                   [] => (false, List.rev (v :: slopes))
-                 | {kind = Plus, ...} :: r2 => parseSeq (r2, false, v :: slopes)
-                 | _ => StatsError.fail (StatsError.InvalidFormula, "invalid random-effect specification"))
+                if v = "." then
+                  StatsError.fail (StatsError.InvalidFormula, "'.' is not allowed in random-effect LHS")
+                else
+                  (case r of
+                     [] => (false, List.rev (v :: slopes))
+                   | {kind = Plus, ...} :: r2 => parseSeq (r2, false, v :: slopes)
+                   | _ => StatsError.fail (StatsError.InvalidFormula, "invalid random-effect specification"))
             | _ => StatsError.fail (StatsError.InvalidFormula, "unsupported random-effect LHS term")
         in
           parseSeq (rToks, true, [])
@@ -803,13 +859,13 @@ struct
                 val (expr, rem) = parseIdentExpr lim src argToks
               in
                 case rem of
-                  [] => {intercept = NONE, terms = [[FactorIdent (raw, expr)]], randoms = [], smooths = [], offset = NONE}
+                  [] => {intercept = NONE, terms = [[FactorIdent (raw, expr)]], excluded = [], randoms = [], smooths = [], offset = NONE}
                 | _ => StatsError.fail (StatsError.InvalidFormula, "unexpected trailing tokens in I(...)")
               end
           | "offset" =>
               (case args of
                  [[{kind = Ident v, ...}]] =>
-                   {intercept = NONE, terms = [], randoms = [], smooths = [], offset = SOME v}
+                   {intercept = NONE, terms = [], excluded = [], randoms = [], smooths = [], offset = SOME v}
                | _ => StatsError.fail (StatsError.InvalidFormula, "offset(...) expects a single variable name"))
           | "poly" =>
               (case args of
@@ -827,7 +883,7 @@ struct
                    in
                      {intercept = NONE,
                       terms = [[FactorPoly {var = v, degree = deg, orthogonal = orth}]],
-                      randoms = [], smooths = [], offset = NONE}
+                      excluded = [], randoms = [], smooths = [], offset = NONE}
                    end
                | _ => StatsError.fail (StatsError.InvalidFormula, "poly(...) expects variable and degree"))
           | "bs" =>
@@ -849,7 +905,7 @@ struct
                    in
                      {intercept = NONE,
                       terms = [[FactorBspline {var = v, df = dfVal, degree = degVal}]],
-                      randoms = [], smooths = [], offset = NONE}
+                      excluded = [], randoms = [], smooths = [], offset = NONE}
                    end
                | _ => StatsError.fail (StatsError.InvalidFormula, "bs(...) expects variable and options"))
           | "ns" =>
@@ -866,7 +922,7 @@ struct
                    in
                      {intercept = NONE,
                       terms = [[FactorNatSpline {var = v, df = dfVal}]],
-                      randoms = [], smooths = [], offset = NONE}
+                      excluded = [], randoms = [], smooths = [], offset = NONE}
                    end
                | _ => StatsError.fail (StatsError.InvalidFormula, "ns(...) expects variable and df"))
           | "s" =>
@@ -883,7 +939,7 @@ struct
                            | (SOME k, _) => StatsError.fail (StatsError.InvalidFormula, "unknown s() argument: " ^ k)
                      val (kVal, skVal) = parseOpts (restArgs, 10, SmoothThinPlate)
                    in
-                     {intercept = NONE, terms = [], randoms = [],
+                     {intercept = NONE, terms = [], excluded = [], randoms = [],
                       smooths = [{var = v, kind = skVal, df = kVal}], offset = NONE}
                    end
                | _ => StatsError.fail (StatsError.InvalidFormula, "s(...) expects variable and options"))
@@ -909,14 +965,14 @@ struct
                        | SOME s => parseContrastArg (s, baseOpt)
                    in
                      {intercept = NONE, terms = [[FactorContrast (v, ck)]],
-                      randoms = [], smooths = [], offset = NONE}
+                      excluded = [], randoms = [], smooths = [], offset = NONE}
                    end
                | _ => StatsError.fail (StatsError.InvalidFormula, "C(...) expects variable and contrast"))
           | _ =>
               (case args of
                  [[{kind = Ident v, ...}]] =>
                    {intercept = NONE, terms = [[FactorTransform (fnName, v)]],
-                    randoms = [], smooths = [], offset = NONE}
+                    excluded = [], randoms = [], smooths = [], offset = NONE}
                | _ => StatsError.fail (StatsError.InvalidFormula, "unsupported function call in formula: " ^ fnName))
         end
 
@@ -936,7 +992,7 @@ struct
                 in loop (addRhs (maxT, acc, rhs), r2) end
             | {kind = Minus, ...} :: r =>
                 let val (rhs, r2) = parseCross (d + 1, r)
-                in loop (subRhs (acc, rhs), r2) end
+                in loop (subRhs (maxT, acc, rhs), r2) end
             | _ => (acc, tsCur)
         in
           loop (firstVal, rest0)
@@ -1000,7 +1056,7 @@ struct
               let val (innerToks, afterParen) = extractMatchingParen r
               in (parseCall (fnName, innerToks, d + 1), afterParen) end
           | {kind = Ident v, ...} :: r =>
-              ({intercept = NONE, terms = [[FactorVar v]], randoms = [], smooths = [], offset = NONE}, r)
+              ({intercept = NONE, terms = [[FactorVar v]], excluded = [], randoms = [], smooths = [], offset = NONE}, r)
           | {kind = LParen, ...} :: r =>
               let val (innerToks, afterParen) = extractMatchingParen r
               in
@@ -1011,7 +1067,7 @@ struct
                       val grp = parseGroupList rGrp
                       val rt = RandomTerm {intercept = ic, slopes = slopes, group = grp, correlated = corr}
                     in
-                      ({intercept = NONE, terms = [], randoms = [rt], smooths = [], offset = NONE}, afterParen)
+                      ({intercept = NONE, terms = [], excluded = [], randoms = [rt], smooths = [], offset = NONE}, afterParen)
                     end
                 | NONE =>
                     let val (innerVal, rem) = parseSum (d + 1, innerToks)
@@ -1056,12 +1112,18 @@ struct
               collectContrasts (ts, scanF (t, acc))
             end
       val cSpecs = collectContrasts (sortedTerms, [])
-      val dotPresent = List.exists (fn t => List.exists (fn FactorVar "." => true | _ => false) t) sortedTerms
+      val dotPresent = hasDotInTerms sortedTerms
+      val excludedTerms = if dotPresent then #excluded rhsVal else []
+      val () =
+        if length sortedTerms + length excludedTerms > maxT then
+          StatsError.fail (StatsError.LimitExceeded, "formula term count exceeds maxFormulaTerms")
+        else ()
     in
       Formula {
         lhs = lhsAst,
         intercept = finalIc,
         terms = sortedTerms,
+        excluded = excludedTerms,
         randoms = #randoms rhsVal,
         smooths = #smooths rhsVal,
         offset = #offset rhsVal,
@@ -1110,7 +1172,9 @@ struct
           if null allBody then ["1"] else allBody
         else
           "0" :: allBody
-      val rhsStr = String.concatWith " + " rhsPieces
+      val rhsBase = String.concatWith " + " rhsPieces
+      val exclStr = String.concat (List.map (fn e => " - " ^ termToString e) (#excluded f))
+      val rhsStr = rhsBase ^ exclStr
       val lhsStr = lhsToString (#lhs f)
     in
       if lhsStr = "" then "~ " ^ rhsStr else lhsStr ^ " ~ " ^ rhsStr
@@ -1297,36 +1361,68 @@ struct
   fun sortRealVec (v : RealVector.vector) : RealVector.vector =
     let
       val n = RealVector.length v
-      val arr = Array.tabulate (n, fn i => RealVector.sub (v, i))
-      fun qsort (lo, hi) =
-        if lo >= hi then ()
-        else
-          let
-            val piv = Array.sub (arr, lo + (hi - lo) div 2)
-            fun part (i, j) =
-              let
-                fun incI k = if Array.sub (arr, k) < piv then incI (k + 1) else k
-                fun decJ k = if Array.sub (arr, k) > piv then decJ (k - 1) else k
-                val i' = incI i
-                val j' = decJ j
-              in
-                if i' <= j' then
-                  let val tmp = Array.sub (arr, i')
-                  in
-                    Array.update (arr, i', Array.sub (arr, j'));
-                    Array.update (arr, j', tmp);
-                    part (i' + 1, j' - 1)
-                  end
-                else (i', j')
-              end
-            val (i', j') = part (lo, hi)
-          in
-            if lo < j' then qsort (lo, j') else ();
-            if i' < hi then qsort (i', hi) else ()
-          end
-      val () = qsort (0, n - 1)
     in
-      RealVector.tabulate (n, fn i => Array.sub (arr, i))
+      if n <= 1 then v
+      else
+        let
+          val a = RealArray.tabulate (n, fn i => RealVector.sub (v, i))
+          val tmp = RealArray.array (n, 0.0)
+          fun merge (lo, mid, hi) =
+            let
+              fun copy i =
+                if i > hi then ()
+                else (RealArray.update (tmp, i, RealArray.sub (a, i)); copy (i + 1))
+              fun loop (i, j, k) =
+                if i > mid andalso j > hi then ()
+                else if i > mid then
+                  (RealArray.update (a, k, RealArray.sub (tmp, j)); loop (i, j + 1, k + 1))
+                else if j > hi then
+                  (RealArray.update (a, k, RealArray.sub (tmp, i)); loop (i + 1, j, k + 1))
+                else
+                  let
+                    val vi = RealArray.sub (tmp, i)
+                    val vj = RealArray.sub (tmp, j)
+                  in
+                    if vi <= vj then
+                      (RealArray.update (a, k, vi); loop (i + 1, j, k + 1))
+                    else
+                      (RealArray.update (a, k, vj); loop (i, j + 1, k + 1))
+                  end
+            in
+              copy lo;
+              loop (lo, mid + 1, lo)
+            end
+          fun msort (lo, hi) =
+            if hi - lo <= 16 then
+              let
+                fun ins i =
+                  if i > hi then ()
+                  else
+                    let
+                      val key = RealArray.sub (a, i)
+                      fun shift j =
+                        if j >= lo andalso RealArray.sub (a, j) > key then
+                          (RealArray.update (a, j + 1, RealArray.sub (a, j)); shift (j - 1))
+                        else RealArray.update (a, j + 1, key)
+                    in
+                      shift (i - 1);
+                      ins (i + 1)
+                    end
+              in
+                ins (lo + 1)
+              end
+            else
+              let val mid = lo + (hi - lo) div 2
+              in
+                msort (lo, mid);
+                msort (mid + 1, hi);
+                if RealArray.sub (a, mid) <= RealArray.sub (a, mid + 1) then ()
+                else merge (lo, mid, hi)
+              end
+          val () = msort (0, n - 1)
+        in
+          RealArray.vector a
+        end
     end
 
   fun sortedQuantile (sorted : RealVector.vector, p : real) : real =

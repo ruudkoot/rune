@@ -693,6 +693,14 @@ struct
             cols
           end
         val factorCols = Vector.tabulate (k, encodeFactor)
+        (* Pre-check projected full factorial design column count before materializing interaction columns. *)
+        val projectedTotalCols =
+          Vector.foldl (fn (cols, acc) => IntInf.* (acc, IntInf.fromInt (1 + List.length cols)))
+            (IntInf.fromInt 1) factorCols
+        val () =
+          if projectedTotalCols > IntInf.fromInt (#maxFeatures lim) then
+            StatsError.fail (StatsError.LimitExceeded, "anovaFactorial: design columns exceed maxFeatures")
+          else ()
         (* Generate all non-empty subsets of {0, ..., k - 1} ordered by subset size (hierarchical). *)
         fun popcount m =
           let fun loop (x, c) = if x = 0 then c else loop (x div 2, c + (x mod 2))
@@ -2037,15 +2045,20 @@ struct
       (r, c, Array.vector rowSums, Array.vector colSums, !total)
     end
 
+  fun makeLogFactFn (total : int) : int -> real =
+    if total <= 100000 then
+      let val logFact = RealVector.tabulate (total + 1, fn i => Special.lgamma (Real.fromInt i + 1.0))
+      in fn k => RealVector.sub (logFact, k) end
+    else
+      fn k => if k <= 1 then 0.0 else Special.lgamma (Real.fromInt k + 1.0)
+
   (* Patefield's rcont2 algorithm sampling a uniform random r x c contingency table with fixed margins. *)
-  fun patefieldStep (rowSums : int vector, colSums : int vector, total : int, g : Random.gen) : int vector vector * Random.gen =
+  fun patefieldStep (rowSums : int vector, colSums : int vector, total : int, lf : int -> real, g : Random.gen) : int vector vector * Random.gen =
     let
       val nrow = Vector.length rowSums
       val ncol = Vector.length colSums
       val jwork = Array.tabulate (ncol, fn j => Vector.sub (colSums, j))
       val matrix = Array2.array (nrow, ncol, 0)
-      val logFact = RealVector.tabulate (total + 1, fn i => Special.lgamma (Real.fromInt i + 1.0))
-      fun lf k = RealVector.sub (logFact, k)
       val jc = ref total
       val genRef = ref g
       fun nextRand () =
@@ -2254,11 +2267,12 @@ struct
               else if nSim > #maxExactStates lim then
                 StatsError.fail (StatsError.LimitExceeded, "chiSqCont: nSim exceeds maxExactStates")
               else ()
+            val lf = makeLogFactFn total
             fun simLoop (b, geCount, g) =
               if b >= nSim then geCount
               else
                 let
-                  val (simTbl, g') = patefieldStep (rowSums, colSums, total, g)
+                  val (simTbl, g') = patefieldStep (rowSums, colSums, total, lf, g)
                   val simStat = pearsonChiSqStat (r, c, rowSums, colSums, total, simTbl, false)
                   val ge' = if simStat >= stat * (1.0 - 1.0e~12) then geCount + 1 else geCount
                 in
@@ -2593,8 +2607,12 @@ struct
           else ()
         val lbStates = lowerBoundRxCStates (rowSums, colSums, total)
         val maxStatesInf = IntInf.fromInt maxStates
-        val logFact = RealVector.tabulate (total + 1, fn i => Special.lgamma (Real.fromInt i + 1.0))
-        fun lf k = RealVector.sub (logFact, k)
+        val () =
+          if exactOnly andalso lbStates > maxStatesInf then
+            StatsError.fail (StatsError.LimitExceeded,
+              "fisherExactRxC: exact table count exceeds maxExactStates (" ^ Int.toString maxStates ^ ")")
+          else ()
+        val lf = makeLogFactFn total
         val logConst =
           Vector.foldl (fn (ri, acc) => acc + lf ri) 0.0 rowSums
           + Vector.foldl (fn (cj, acc) => acc + lf cj) 0.0 colSums
@@ -2700,7 +2718,7 @@ struct
               if b >= nSim then leCount
               else
                 let
-                  val (simTbl, g') = patefieldStep (rowSums, colSums, total, g)
+                  val (simTbl, g') = patefieldStep (rowSums, colSums, total, lf, g)
                   val lp = tableLogP simTbl
                   val le' = if lp <= cutoffLogP then leCount + 1 else leCount
                 in
@@ -3980,13 +3998,13 @@ struct
         val () = checkConfLevel confLevel
         val () = checkNonEmptyFinite ("wilcoxonSignedRank", xs)
         val nOrig = Vector.length xs
-        val diffsAll = Vector.tabulate (nOrig, fn i => Vector.sub (xs, i) - mu)
-        val nzList = List.filter (fn d => not (Real.== (d, 0.0))) (List.tabulate (nOrig, fn i => Vector.sub (diffsAll, i)))
-        val n = List.length nzList
+        val nzObsList = List.filter (fn x => not (Real.== (x - mu, 0.0))) (List.tabulate (nOrig, fn i => Vector.sub (xs, i)))
+        val n = List.length nzObsList
         val () = if n = 0 then
           StatsError.fail (StatsError.InsufficientData, "wilcoxonSignedRank: all observations equal mu")
         else ()
-        val diffs = Vector.fromList nzList
+        val nzObs = Vector.fromList nzObsList
+        val diffs = Vector.map (fn x => x - mu) nzObs
         val absDiffs = Vector.map Real.abs diffs
         val (ranks, tieSum, tieSizes) = rankWithTies absDiffs
         val hasZeros = n < nOrig
@@ -4077,8 +4095,8 @@ struct
             in
               (normalPValue (alternative, z), NONE)
             end
-        val sdOrig = sortReals xs
-        val nWalsh = IntInf.fromInt nOrig * IntInf.fromInt (nOrig + 1) div 2
+        val sdOrig = sortReals nzObs
+        val nWalsh = IntInf.fromInt n * IntInf.fromInt (n + 1) div 2
         val hlEst =
           if IntInf.rem (nWalsh, 2) = 1 then
             kthWalshAverage (sdOrig, (nWalsh + 1) div 2)
@@ -4104,17 +4122,20 @@ struct
                   end
               | NONE =>
                   let
-                    val fnO = Real.fromInt nOrig
-                    val muW = 0.25 * fnO * (fnO + 1.0)
-                    val sdW = Math.sqrt (fnO * (fnO + 1.0) * (2.0 * fnO + 1.0) / 24.0)
+                    val muW = 0.25 * fnr * (fnr + 1.0)
+                    val varW = (fnr * (fnr + 1.0) * (2.0 * fnr + 1.0) - 0.5 * tieSum) / 24.0
+                    val () = if varW <= 0.0 then
+                      StatsError.fail (StatsError.InvalidInput, "wilcoxonSignedRank: zero rank variance")
+                    else ()
+                    val sdW = Math.sqrt varW
                     val zq = Dist.quantile stdNormal (1.0 - targetTail)
-                    val cRaw = Real.floor (muW - zq * sdW + (if correct then 0.5 else 0.0))
+                    val cRaw = Real.ceil (muW - zq * sdW - (if correct then 0.5 else 0.0))
                   in
                     Int.max (1, cRaw)
                   end
             val kLo = IntInf.fromInt cCrit
             val kHi = nWalsh + 1 - IntInf.fromInt cCrit
-            val loVal = if kLo > nWalsh then Vector.sub (sdOrig, nOrig - 1) else kthWalshAverage (sdOrig, kLo)
+            val loVal = if kLo > nWalsh then Vector.sub (sdOrig, n - 1) else kthWalshAverage (sdOrig, kLo)
             val hiVal = if kHi < 1 then Vector.sub (sdOrig, 0) else kthWalshAverage (sdOrig, kHi)
           in
             case alternative of

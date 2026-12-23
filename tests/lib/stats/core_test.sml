@@ -282,12 +282,35 @@ struct
       val momN = StatsDist.momFit "normal" normSample
       val mleG = StatsDist.mleFit "gamma" gammaSample
       val momG = StatsDist.momFit "gamma" gammaSample
+
+      (* Deep-tail Truncated Normal [20, 25] *)
+      val deepTruncSpec = {dist = stdNorm, lower = SOME 20.0, upper = SOME 25.0}
+      val deepLogPdf21 = StatsDist.truncLogPdf deepTruncSpec 21.0
+      val deepCdf21 = StatsDist.truncCdf deepTruncSpec 21.0
+      val deepSf21 = StatsDist.truncSf deepTruncSpec 21.0
+      val deepQ50 = StatsDist.truncQuantile deepTruncSpec 0.5
+      val (deepDraw1, gDeep1) = StatsDist.truncSample deepTruncSpec g3
+      val (deepDraws, _) = StatsDist.truncSampleN deepTruncSpec (12, gDeep1)
     in
       check ("Truncated half-normal equivalence",
         approx (1.0e~12, StatsDist.truncPdf truncSpec 1.0, 2.0 * Dist.pdf (Dist.Normal {mu = 0.0, sigma = 1.0}) 1.0)
         andalso approx (1.0e~12, StatsDist.combCdf truncC 0.0, 0.0)
         andalso approx (1.0e~10, StatsDist.combQuantile truncC 0.5, StatsDist.truncQuantile truncSpec 0.5)
         andalso RealVector.all (fn v => v >= 0.0) tDraws);
+      check ("Truncated deep-tail Normal [20, 25]",
+        Real.isFinite deepLogPdf21
+        andalso Real.isFinite deepCdf21
+        andalso Real.isFinite deepSf21
+        andalso Real.isFinite deepQ50
+        andalso Real.isFinite deepDraw1
+        andalso approx (1.0e~6, deepLogPdf21, ~17.5017831621)
+        andalso relApprox (1.0e~5, deepSf21, 1.1908953e~9)
+        andalso approx (1.0e~12, deepCdf21 + deepSf21, 1.0)
+        andalso deepQ50 > 20.0 andalso deepQ50 < 25.0
+        andalso approx (1.0e~6, StatsDist.truncCdf deepTruncSpec deepQ50, 0.5)
+        andalso deepDraw1 >= 20.0 andalso deepDraw1 <= 25.0
+        andalso RealVector.length deepDraws = 12
+        andalso RealVector.all (fn v => Real.isFinite v andalso v >= 20.0 andalso v <= 25.0) deepDraws);
       check ("Censored bounds & point mass",
         approx (1.0e~12, StatsDist.censorCdf censSpec 0.0, Dist.cdf (Dist.Normal {mu = 0.0, sigma = 1.0}) 0.0)
         andalso approx (1.0e~12, StatsDist.combCdf censC 1.0, 1.0)
@@ -389,13 +412,34 @@ struct
       val (uClay, _) = StatsDist.sampleCopula (StatsDist.Clayton {theta = 2.0}) (120, g2)
       val fitClay = StatsDist.fitCopula StatsDist.CopulaClayton uClay
       val fittedTau = StatsDist.thetaToTau fitClay
+
+      (* Frank copula negative/large-theta parity & stability *)
+      val frankThetaPos = StatsDist.tauToTheta (StatsDist.CopulaFrank, 0.99)
+      val frankThetaNeg = StatsDist.tauToTheta (StatsDist.CopulaFrank, ~0.99)
+      val frankTauNeg10 = StatsDist.thetaToTau (StatsDist.Frank {theta = ~10.0})
+      val u37 = Tensor.fromList TensorDtype.f64 ([2], [0.3, 0.7])
+      val lpFrank800 = StatsDist.copulaLogPdf (StatsDist.Frank {theta = 800.0}) u37
+      val cdfFrank800 = StatsDist.copulaCdf (StatsDist.Frank {theta = 800.0}) u37
+      val lpFrankNeg800 = StatsDist.copulaLogPdf (StatsDist.Frank {theta = ~800.0}) u37
+      val cdfFrankNeg800 = StatsDist.copulaCdf (StatsDist.Frank {theta = ~800.0}) u37
     in
       check ("All 9 multivariate families", mvOk);
       check ("All 5 copula families", copOk);
       check ("tauToTheta / thetaToTau Clayton & Gumbel",
         approx (1.0e~12, StatsDist.tauToTheta (StatsDist.CopulaClayton, 0.5), 2.0)
         andalso approx (1.0e~12, StatsDist.tauToTheta (StatsDist.CopulaGumbel, 0.5), 2.0)
-        andalso approx (0.2, fittedTau, 0.5))
+        andalso approx (0.2, fittedTau, 0.5));
+      check ("Frank tauToTheta/thetaToTau negative symmetry & large-|theta|",
+        approx (1.0e~6, frankThetaNeg, ~frankThetaPos)
+        andalso approx (1.0e~5, frankThetaNeg, ~398.3482453)
+        andalso frankTauNeg10 > ~1.0 andalso frankTauNeg10 < 1.0
+        andalso approx (1.0e~9, frankTauNeg10, ~0.665777386272)
+        andalso Real.isFinite lpFrank800 andalso Real.isFinite cdfFrank800
+        andalso Real.isFinite lpFrankNeg800 andalso Real.isFinite cdfFrankNeg800
+        andalso approx (1.0e~8, lpFrank800, ~313.3153882723321)
+        andalso approx (1.0e~12, cdfFrank800, 0.3)
+        andalso approx (1.0e~8, lpFrankNeg800, 5.298317366548036)
+        andalso approx (1.0e~10, cdfFrankNeg800, 0.0008664339756999317))
     end
 
   val tests =

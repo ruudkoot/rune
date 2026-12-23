@@ -197,6 +197,117 @@ struct
         fn () => StatsPretty.stargazer StatsPretty.FormatAscii [("", StatsPretty.StargazerOls olsFit)])
     end
 
+  fun testGate2Regressions () =
+    let
+      val opts = StatsPretty.defaultOptions
+
+      (* 1. Causal doc* and render* checks across all 8 Causal formatters *)
+      val didR : Causal.did2x2_result = {
+        att = 3.0, se = 0.5, stat = 6.0, pValue = 0.001, ciLo = 2.02, ciHi = 3.98,
+        n = 40, nTreatedPre = 10, nTreatedPost = 10, nControlPre = 10, nControlPost = 10
+      }
+      val esR : Causal.event_study_result = {
+        periods = Vector.fromList [~2, 0, 1],
+        estimates = RealVector.fromList [0.05, 1.5, 2.5],
+        ses = RealVector.fromList [0.2, 0.3, 0.35],
+        ciLo = RealVector.fromList [~0.35, 0.9, 1.8],
+        ciHi = RealVector.fromList [0.45, 2.1, 3.2],
+        pValues = RealVector.fromList [0.8, 0.001, 0.0001],
+        preTrendTest = {stat = 0.1, df = 1, pValue = 0.75},
+        refPeriod = ~1,
+        n = 48
+      }
+      val csR : Causal.cs_result = {
+        attGt = Vector.fromList [{
+          group = Int64.fromInt 3, time = Int64.fromInt 3,
+          att = 2.5, se = 0.4, ciLo = 1.7, ciHi = 3.3,
+          uniformBandLo = 1.5, uniformBandHi = 3.5, pValue = 0.001
+        }],
+        overallAtt = 2.5, overallSe = 0.4, overallCiLo = 1.7, overallCiHi = 3.3,
+        overallPValue = 0.001,
+        dynamicAtt = Vector.fromList [{
+          relTime = 0, att = 2.5, se = 0.4, ciLo = 1.7, ciHi = 3.3,
+          uniformBandLo = 1.5, uniformBandHi = 3.5
+        }],
+        uniformCritVal = 2.1,
+        nUnits = 12
+      }
+      val teR : Causal.treatment_effect = {
+        estimand = Causal.ATE, estimate = 2.0, se = 0.3, stat = 6.67, pValue = 0.0001,
+        ciLo = 1.4, ciHi = 2.6, n = 50, nTreated = 25, nControl = 25
+      }
+      val mR : Causal.match_result = {
+        estimand = Causal.ATT, estimate = 1.8, se = 0.4, stat = 4.5, pValue = 0.0005,
+        ciLo = 1.0, ciHi = 2.6, nMatched = 24, nUnmatched = 2,
+        propensityScores = Tensor.fromRealVector ([4], RealVector.fromList [0.2, 0.4, 0.6, 0.8])
+      }
+      val rddR : Causal.rdd_result = {
+        estimate = 2.5, se = 0.4, stat = 6.25, pValue = 0.0001, ciLo = 1.7, ciHi = 3.3,
+        bcEstimate = 2.6, robustSe = 0.45, robustStat = 5.78, robustPValue = 0.0002,
+        robustCiLo = 1.7, robustCiHi = 3.5,
+        bandwidth = 0.5, biasBandwidth = 0.8, nLeft = 30, nRight = 30, nEffLeft = 18, nEffRight = 18
+      }
+      val mcR : Causal.mccrary_result = {
+        theta = 0.05, se = 0.2, zStat = 0.25, pValue = 0.80,
+        binSize = 0.1, bandwidth = 0.5, nLeft = 30, nRight = 30
+      }
+      val wVec = Tensor.fromList TensorDtype.f64 ([2], [0.4, 0.6])
+      val vVec = Tensor.fromList TensorDtype.f64 ([1], [1.0])
+      val synthR : Causal.synth_result = {
+        weights = wVec, vWeights = vVec,
+        preTreated = vVec, preSynth = vVec, postTreated = vVec, postSynth = vVec, effects = vVec,
+        avgPostEffect = 4.0, preRmspe = 0.01, postRmspe = 4.0, rmspeRatio = 400.0,
+        placeboPValue = SOME 0.1, periodPValues = NONE, converged = true
+      }
+
+      val dDid = StatsPretty.render 100 (StatsPretty.docDiD opts didR)
+      val rDid = StatsPretty.renderDiD opts didR
+      val dEs = StatsPretty.render 100 (StatsPretty.docEventStudy opts esR)
+      val rEs = StatsPretty.renderEventStudy opts esR
+      val dCs = StatsPretty.render 100 (StatsPretty.docCallawaySantAnna opts csR)
+      val rCs = StatsPretty.renderCallawaySantAnna opts csR
+      val dTe = StatsPretty.render 100 (StatsPretty.docTreatmentEffect opts teR)
+      val rTe = StatsPretty.renderTreatmentEffect opts teR
+      val dM = StatsPretty.render 100 (StatsPretty.docMatch opts mR)
+      val rM = StatsPretty.renderMatch opts mR
+      val dRdd = StatsPretty.render 100 (StatsPretty.docRdd opts rddR)
+      val rRdd = StatsPretty.renderRdd opts rddR
+      val dMc = StatsPretty.render 100 (StatsPretty.docMccrary opts mcR)
+      val rMc = StatsPretty.renderMccrary opts mcR
+      val dSy = StatsPretty.render 100 (StatsPretty.docSynth opts synthR)
+      val rSy = StatsPretty.renderSynth opts synthR
+
+      (* 2. LaTeX escaping in stargazer: <, >, _, & *)
+      val n = 12
+      val xEsc = Tensor.tabulate TensorDtype.f64 ([n, 2], fn [i, j] =>
+        if j = 0 then 1.0 else Real.fromInt i / 6.0
+      | _ => 0.0)
+      val yEsc = Tensor.tabulate TensorDtype.f64 ([n], fn [i] =>
+        1.0 + 2.0 * Tensor.get (xEsc, [i, 1]) + (if i mod 2 = 0 then 0.05 else ~0.05)
+      | _ => 0.0)
+      val olsEsc = Regression.fitOls {
+        x = xEsc, y = yEsc, weights = NONE,
+        featureNames = SOME (Vector.fromList ["(Intercept)", "a<b_1&c>d"]),
+        covType = Regression.CovClassical, alpha = 0.05
+      }
+      val sgLatexEsc = StatsPretty.stargazer StatsPretty.FormatLatex [
+        ("M<1>_&>2", StatsPretty.StargazerOls olsEsc)
+      ]
+    in
+      check ("Causal doc* & render* produce matching informative output",
+        dDid = rDid andalso containsSub "3.0000" rDid
+        andalso dEs = rEs andalso containsSub "Event Study" rEs
+        andalso dCs = rCs andalso containsSub "Callaway-Sant'Anna" rCs
+        andalso dTe = rTe andalso containsSub "2.0000" rTe
+        andalso dM = rM andalso containsSub "1.8000" rM
+        andalso dRdd = rRdd andalso containsSub "Conventional" rRdd
+        andalso dMc = rMc andalso containsSub "McCrary" rMc
+        andalso dSy = rSy andalso containsSub "4.0000" rSy);
+      check ("stargazer FormatLatex escapes <, >, _, & cleanly",
+        containsSub "M\\textless{}1\\textgreater{}\\_\\&\\textgreater{}2" sgLatexEsc
+        andalso containsSub "a\\textless{}b\\_1\\&c\\textgreater{}d" sgLatexEsc)
+    end
+
   fun testStatsRepl () =
     let
       val n = 16
@@ -239,7 +350,8 @@ struct
   val tests =
     Test.describe "stats/pretty_repl"
       [Test.it "formatters-and-stargazer" testFormattersAndStargazer,
-       Test.it "stats-repl-options-and-printers" testStatsRepl]
+       Test.it "stats-repl-options-and-printers" testStatsRepl,
+       Test.it "gate2-regressions" testGate2Regressions]
 end
 
 structure StatsPrettyReplTestsMain =

@@ -370,14 +370,29 @@ struct
     rss : real
   }
 
-  fun solveQrLeastSquares (n : int, p : int, xv : RealVector.vector, yv : RealVector.vector) : qr_sol =
+  fun colL2Norms (n : int, p : int, xv : RealVector.vector) : RealVector.vector =
+    RealVector.tabulate (p, fn j =>
+      let
+        fun loop (i, ss) =
+          if i >= n then Math.sqrt ss
+          else
+            let val v = RealVector.sub (xv, i * p + j)
+            in loop (i + 1, ss + v * v) end
+      in loop (0, 0.0) end)
+
+  fun solveQrLeastSquaresWithScale (n : int, p : int, xv : RealVector.vector, yv : RealVector.vector,
+                                    colScaleOpt : RealVector.vector option) : qr_sol =
     let
-      val colScale = RealVector.tabulate (p, fn j =>
-        let
-          fun loop (i, mx) =
-            if i >= n then mx
-            else loop (i + 1, Real.max (mx, Real.abs (RealVector.sub (xv, i * p + j))))
-        in loop (0, 0.0) end)
+      val colScale =
+        case colScaleOpt of
+          SOME sc => sc
+        | NONE =>
+            RealVector.tabulate (p, fn j =>
+              let
+                fun loop (i, mx) =
+                  if i >= n then mx
+                  else loop (i + 1, Real.max (mx, Real.abs (RealVector.sub (xv, i * p + j))))
+              in loop (0, 0.0) end)
       val xScaled = T.fromRealVector ([n, p], RealVector.tabulate (n * p, fn idx =>
         let val s = RealVector.sub (colScale, idx mod p)
         in if Real.== (s, 0.0) then 0.0 else RealVector.sub (xv, idx) / s end))
@@ -389,7 +404,7 @@ struct
       val r00Abs = Real.abs (RealVector.sub (rv, 0))
       val rankTol = Real.max (1.0e~11, Real.fromInt (Int.max (n, p)) * 2.220446049250313e~14)
       val rank =
-        if Real.== (r00Abs, 0.0) then 0
+        if Real.== (r00Abs, 0.0) orelse (Option.isSome colScaleOpt andalso r00Abs <= rankTol) then 0
         else
           let
             fun cnt k =
@@ -482,14 +497,22 @@ struct
       }
     end
 
-  fun orthonormalBasis (n : int, l : int, zv : RealVector.vector) : int * RealVector.vector =
+  fun solveQrLeastSquares (n : int, p : int, xv : RealVector.vector, yv : RealVector.vector) : qr_sol =
+    solveQrLeastSquaresWithScale (n, p, xv, yv, NONE)
+
+  fun orthonormalBasisWithScale (n : int, l : int, zv : RealVector.vector,
+                                 colScaleOpt : RealVector.vector option) : int * RealVector.vector =
     let
-      val colScale = RealVector.tabulate (l, fn j =>
-        let
-          fun loop (i, mx) =
-            if i >= n then mx
-            else loop (i + 1, Real.max (mx, Real.abs (RealVector.sub (zv, i * l + j))))
-        in loop (0, 0.0) end)
+      val colScale =
+        case colScaleOpt of
+          SOME sc => sc
+        | NONE =>
+            RealVector.tabulate (l, fn j =>
+              let
+                fun loop (i, mx) =
+                  if i >= n then mx
+                  else loop (i + 1, Real.max (mx, Real.abs (RealVector.sub (zv, i * l + j))))
+              in loop (0, 0.0) end)
       val zScaled = T.fromRealVector ([n, l], RealVector.tabulate (n * l, fn idx =>
         let val s = RealVector.sub (colScale, idx mod l)
         in if Real.== (s, 0.0) then 0.0 else RealVector.sub (zv, idx) / s end))
@@ -499,7 +522,7 @@ struct
       val r00Abs = Real.abs (RealVector.sub (rv, 0))
       val rankTol = Real.max (1.0e~11, Real.fromInt (Int.max (n, l)) * 2.220446049250313e~14)
       val rank =
-        if Real.== (r00Abs, 0.0) then 0
+        if Real.== (r00Abs, 0.0) orelse (Option.isSome colScaleOpt andalso r00Abs <= rankTol) then 0
         else
           let
             fun cnt k =
@@ -513,6 +536,9 @@ struct
         let val qRed = T.slice (q, [T.All, T.Range {start = SOME 0, stop = SOME rank, step = SOME 1}])
         in (rank, T.toRealVector qRed) end
     end
+
+  fun orthonormalBasis (n : int, l : int, zv : RealVector.vector) : int * RealVector.vector =
+    orthonormalBasisWithScale (n, l, zv, NONE)
 
   (* ---- Sandwich Covariance Engine (supporting all Regression.cov_type) ---- *)
 
@@ -1161,7 +1187,8 @@ struct
         val yT = T.fromRealVector ([n], #yUsed prep)
         val aMat = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0, a = qzT, b = xT, beta = 0.0, c = NONE}
         val bzVec = B.mv (T.transpose2d qzT, yT)
-        val sol = solveQrLeastSquares (rZ, p, T.toRealVector aMat, T.toRealVector bzVec)
+        val xScales = colL2Norms (n, p, #xUsed prep)
+        val sol = solveQrLeastSquaresWithScale (rZ, p, T.toRealVector aMat, T.toRealVector bzVec, SOME xScales)
         val () =
           if #rank sol < p then
             StatsError.fail (StatsError.RankDeficient, "second-stage projected design matrix is rank-deficient")
@@ -1229,7 +1256,8 @@ struct
                   val zt = T.sub (z2T, B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = q1T, b = q1z, beta = 0.0, c = NONE})
                 in (wt, zt) end
             end
-      val (r2, q2V) = orthonormalBasis (n, lExcl, T.toRealVector z2Tilde)
+      val z2Scales = colL2Norms (n, lExcl, #zeUsed prep)
+      val (r2, q2V) = orthonormalBasisWithScale (n, lExcl, T.toRealVector z2Tilde, SOME z2Scales)
       val () =
         if r2 < kEndog then
           StatsError.fail (StatsError.RankDeficient, "excluded instruments have insufficient rank after partialling out exogenous covariates")
@@ -1252,6 +1280,12 @@ struct
       val yT = T.fromRealVector ([n], #yUsed prep)
       val qzx = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0, a = qzT, b = xT, beta = 0.0, c = NONE}
       val qzy = B.mv (T.transpose2d qzT, yT)
+      val xScales = colL2Norms (n, p, #xUsed prep)
+      val fsCheck = solveQrLeastSquaresWithScale (rZ, p, T.toRealVector qzx, T.toRealVector qzy, SOME xScales)
+      val () =
+        if #rank fsCheck < p then
+          StatsError.fail (StatsError.RankDeficient, "first-stage projected design matrix is rank-deficient")
+        else ()
       val pxX = B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = qzT, b = qzx, beta = 0.0, c = NONE}
       val pxY = B.mv (qzT, qzy)
       val mzX = T.sub (xT, pxX)
@@ -1261,6 +1295,25 @@ struct
       val xtx = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0, a = xT, b = xInstrT, beta = 0.0, c = NONE}
       val xty = B.mv (T.transpose2d xInstrT, yT)
       val hMat = symmetrize (p, T.toRealVector xtx)
+      val () =
+        let
+          val hScaled = RealVector.tabulate (p * p, fn idx =>
+            let
+              val i = idx div p val j = idx mod p
+              val d = RealVector.sub (xScales, i) * RealVector.sub (xScales, j)
+            in if d <= 0.0 then 0.0 else RealVector.sub (hMat, idx) / d end)
+          val {values = hEigs, ...} = L.eigh {uplo = L.Lower} (T.fromRealVector ([p, p], hScaled))
+          val hEvs = T.toRealVector hEigs
+          val maxAbs = RealVector.foldl (fn (v, m) => Real.max (m, Real.abs v)) 0.0 hEvs
+          val rTol = Real.max (1.0e~11, Real.fromInt p * 2.220446049250313e~14)
+          val rankOk =
+            maxAbs > rTol andalso
+            RealVector.foldl (fn (v, ok) => ok andalso Real.abs v > rTol * maxAbs) true hEvs
+        in
+          if not rankOk then
+            StatsError.fail (StatsError.RankDeficient, "k-class instrument cross-product matrix is rank-deficient")
+          else ()
+        end
       val bMat = invertSpdOrSym (p, hMat)
       val beta = solveSymLinear (p, hMat, T.toRealVector xty)
       val aliased = Vector.tabulate (p, fn _ => false)
@@ -1312,7 +1365,8 @@ struct
         val yT = T.fromRealVector ([n], yUsed)
         val aMat = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0, a = qzT, b = xT, beta = 0.0, c = NONE}
         val bzVec = B.mv (T.transpose2d qzT, yT)
-        val sol1 = solveQrLeastSquares (rZ, p, T.toRealVector aMat, T.toRealVector bzVec)
+        val xScales = colL2Norms (n, p, xUsed)
+        val sol1 = solveQrLeastSquaresWithScale (rZ, p, T.toRealVector aMat, T.toRealVector bzVec, SOME xScales)
         val () =
           if #rank sol1 < p then
             StatsError.fail (StatsError.RankDeficient, "second-stage projected design matrix is rank-deficient")
@@ -1566,7 +1620,7 @@ struct
               end
         val zeTildeV = T.toRealVector zeTilde
         val xdTildeV = T.toRealVector xdTilde
-        val (rZ2, q2V) = orthonormalBasis (n, lExcl, zeTildeV)
+        val (rZ2, q2V) = orthonormalBasisWithScale (n, lExcl, zeTildeV, SOME (colL2Norms (n, lExcl, ze)))
         val () =
           if rZ2 < kEndog then
             StatsError.fail (StatsError.RankDeficient, "excluded instruments are rank-deficient")
@@ -1746,7 +1800,7 @@ struct
                       val qxZe = B.gemm {transA = B.Trans, transB = B.NoTrans, alpha = 1.0, a = qxT, b = zeT, beta = 0.0, c = NONE}
                       val zPerpT = T.sub (zeT, B.gemm {transA = B.NoTrans, transB = B.NoTrans, alpha = 1.0, a = qxT, b = qxZe, beta = 0.0, c = NONE})
                       val zPerpV = T.toRealVector zPerpT
-                      val (rPerp, qPerpV) = orthonormalBasis (n, lExcl, zPerpV)
+                      val (rPerp, qPerpV) = orthonormalBasisWithScale (n, lExcl, zPerpV, SOME (colL2Norms (n, lExcl, zeUsed)))
                       val dfUse = Int.min (df, rPerp)
                     in
                       if dfUse <= 0 then {stat = 0.0, df = 0, pValue = 1.0}
@@ -1962,7 +2016,8 @@ struct
               let
                 val pm = Vector.sub (pCounts, m)
                 val off = Vector.sub (pOffsets, m)
-                val sol = solveQrLeastSquares (n0, pm, T.toRealVector (Vector.sub (xProjTen, m)), Vector.sub (yVecs, m))
+                val scaleOpt = Option.map (fn _ => colL2Norms (n0, pm, Vector.sub (xVecs, m))) zRankOpt
+                val sol = solveQrLeastSquaresWithScale (n0, pm, T.toRealVector (Vector.sub (xProjTen, m)), Vector.sub (yVecs, m), scaleOpt)
                 val () = if #rank sol < pm then StatsError.fail (StatsError.RankDeficient, "singular regressor matrix in equation " ^ Int.toString m) else ()
                 fun cp j = if j >= pm then () else (RealArray.update (initBetaArr, off + j, RealVector.sub (#beta sol, j)); cp (j + 1))
               in cp 0; initEq (m + 1) end
@@ -2369,31 +2424,211 @@ struct
                 in RealArray.update (dArr, g, RealArray.sub (dArr, g) + RealVector.sub (wVec, i)); acc (i + 1) end
           in acc 0; RealArray.vector dArr end)
 
-        (* Connected-component absorbed degrees of freedom (Correia 2016) *)
+        (* Connected-component absorbed degrees of freedom (Correia 2016) for k <= 2,
+           and exact Schur-complement Gramian rank of active FE dummy subspace for k >= 3 *)
         val activeGroupCount = Vector.tabulate (kFe, fn k =>
           let
             val den = Vector.sub (groupDenoms, k)
           in RealVector.foldl (fn (d, c) => if d > 0.0 then c + 1 else c) 0 den end)
+        fun bipartiteBound () =
+          let
+            val g0 = Vector.sub (activeGroupCount, 0)
+            fun addDim (k, acc) =
+              if k >= kFe then acc
+              else
+                let
+                  val gk = Vector.sub (activeGroupCount, k)
+                  fun maxComp (j, mc) =
+                    if j >= k then mc
+                    else
+                      let val c = countBipartiteComponents (n, wVecOpt,
+                                    Vector.sub (groupCounts, j), Vector.sub (groupCodes, j),
+                                    Vector.sub (groupCounts, k), Vector.sub (groupCodes, k))
+                      in maxComp (j + 1, Int.max (mc, c)) end
+                  val cMax = maxComp (0, 1)
+                in addDim (k + 1, acc + Int.max (0, gk - cMax)) end
+          in addDim (1, g0) end
         val dfAbsorbed =
           if kFe = 1 then Vector.sub (activeGroupCount, 0)
+          else if kFe = 2 then bipartiteBound ()
           else
             let
-              val g0 = Vector.sub (activeGroupCount, 0)
-              fun addDim (k, acc) =
-                if k >= kFe then acc
+              fun findKStar (k, bestK, bestG) =
+                if k >= kFe then (bestK, bestG)
                 else
-                  let
-                    val gk = Vector.sub (activeGroupCount, k)
-                    fun maxComp (j, mc) =
-                      if j >= k then mc
-                      else
-                        let val c = countBipartiteComponents (n, wVecOpt,
-                                      Vector.sub (groupCounts, j), Vector.sub (groupCodes, j),
-                                      Vector.sub (groupCounts, k), Vector.sub (groupCodes, k))
-                        in maxComp (j + 1, Int.max (mc, c)) end
-                    val cMax = maxComp (0, 1)
-                  in addDim (k + 1, acc + Int.max (0, gk - cMax)) end
-            in addDim (1, g0) end
+                  let val gk = Vector.sub (activeGroupCount, k)
+                  in if gk > bestG then findKStar (k + 1, k, gk) else findKStar (k + 1, bestK, bestG) end
+              val (kStar, gStarActive) = findKStar (1, 0, Vector.sub (activeGroupCount, 0))
+              val otherDims = List.filter (fn k => k <> kStar) (List.tabulate (kFe, fn k => k))
+              val otherDimVec = Vector.fromList otherDims
+              val nOther = Vector.length otherDimVec
+              val (activeMaps, lRest) =
+                let
+                  fun build (idx, off, acc) =
+                    if idx >= nOther then (Vector.fromList (List.rev acc), off)
+                    else
+                      let
+                        val k = Vector.sub (otherDimVec, idx)
+                        val gk = Vector.sub (groupCounts, k)
+                        val den = Vector.sub (groupDenoms, k)
+                        val mp = Array.array (gk, ~1)
+                        fun scan (g, curOff) =
+                          if g >= gk then curOff
+                          else if RealVector.sub (den, g) > 0.0 then
+                            (Array.update (mp, g, curOff); scan (g + 1, curOff + 1))
+                          else scan (g + 1, curOff)
+                        val nextOff = scan (0, off)
+                      in build (idx + 1, nextOff, Array.vector mp :: acc) end
+                in build (0, 0, []) end
+            in
+              if lRest = 0 then gStarActive
+              else if lRest > 2000 then bipartiteBound ()
+              else
+                let
+                  val activeRowsList =
+                    let
+                      fun collect (i, acc) =
+                        if i >= n then List.rev acc
+                        else if RealVector.sub (wVec, i) > 0.0 then collect (i + 1, i :: acc)
+                        else collect (i + 1, acc)
+                    in collect (0, []) end
+                  val nActive = List.length activeRowsList
+                in
+                  if nActive = 0 then 0
+                  else
+                    let
+                      val activeArr = Array.fromList activeRowsList
+                      fun cmpTuple (i, j) =
+                        let
+                          fun lp k =
+                            if k >= kFe then true
+                            else
+                              let
+                                val ck = Vector.sub (groupCodes, k)
+                                val ci = Vector.sub (ck, i) val cj = Vector.sub (ck, j)
+                              in if ci < cj then true else if ci > cj then false else lp (k + 1) end
+                        in lp 0 end
+                      fun sameTuple (i, j) =
+                        let
+                          fun lp k =
+                            if k >= kFe then true
+                            else
+                              let val ck = Vector.sub (groupCodes, k)
+                              in Vector.sub (ck, i) = Vector.sub (ck, j) andalso lp (k + 1) end
+                        in lp 0 end
+                      fun sortRows (lo, hi) =
+                        if hi - lo <= 1 then ()
+                        else
+                          let
+                            val mid = lo + (hi - lo) div 2
+                            val () = (sortRows (lo, mid); sortRows (mid, hi))
+                            val tmp = Array.array (hi - lo, 0)
+                            fun merge (i, j, k) =
+                              if i >= mid andalso j >= hi then ()
+                              else if i >= mid then (Array.update (tmp, k, Array.sub (activeArr, j)); merge (i, j + 1, k + 1))
+                              else if j >= hi then (Array.update (tmp, k, Array.sub (activeArr, i)); merge (i + 1, j, k + 1))
+                              else
+                                let val ai = Array.sub (activeArr, i) val aj = Array.sub (activeArr, j)
+                                in
+                                  if cmpTuple (ai, aj) then (Array.update (tmp, k, ai); merge (i + 1, j, k + 1))
+                                  else (Array.update (tmp, k, aj); merge (i, j + 1, k + 1))
+                                end
+                            val () = merge (lo, mid, 0)
+                            fun cp k = if k >= hi - lo then () else (Array.update (activeArr, lo + k, Array.sub (tmp, k)); cp (k + 1))
+                          in cp 0 end
+                      val () = sortRows (0, nActive)
+                      val gCountStar = Vector.sub (groupCounts, kStar)
+                      val starCodes = Vector.sub (groupCodes, kStar)
+                      val buckets = Array.array (gCountStar, [] : int list)
+                      fun fillBuckets (idx, prevRow) =
+                        if idx >= nActive then ()
+                        else
+                          let
+                            val r = Array.sub (activeArr, idx)
+                            val keep = idx = 0 orelse not (sameTuple (prevRow, r))
+                          in
+                            if keep then
+                              let val g = Vector.sub (starCodes, r)
+                              in Array.update (buckets, g, r :: Array.sub (buckets, g)) end
+                            else ();
+                            fillBuckets (idx + 1, if keep then r else prevRow)
+                          end
+                      val () = fillBuckets (0, 0)
+                      val sArr = RealArray.array (lRest * lRest, 0.0)
+                      val bVec = RealArray.array (lRest, 0.0)
+                      val inTouched = Array.array (lRest, false)
+                      fun procBucket g =
+                        if g >= gCountStar then ()
+                        else
+                          let val rows = Array.sub (buckets, g)
+                          in
+                            case rows of
+                              [] => procBucket (g + 1)
+                            | _ =>
+                                let
+                                  val m = List.length rows
+                                  val invM = 1.0 / Real.fromInt m
+                                  val touchedRef = ref ([] : int list)
+                                  val colsScratch = Array.array (nOther, 0)
+                                  fun accRow r =
+                                    let
+                                      fun getCols idx =
+                                        if idx >= nOther then ()
+                                        else
+                                          let
+                                            val k = Vector.sub (otherDimVec, idx)
+                                            val rawC = Vector.sub (Vector.sub (groupCodes, k), r)
+                                            val col = Vector.sub (Vector.sub (activeMaps, idx), rawC)
+                                          in
+                                            Array.update (colsScratch, idx, col);
+                                            if not (Array.sub (inTouched, col)) then
+                                              (Array.update (inTouched, col, true); touchedRef := col :: (!touchedRef))
+                                            else ();
+                                            RealArray.update (bVec, col, RealArray.sub (bVec, col) + 1.0);
+                                            getCols (idx + 1)
+                                          end
+                                      val () = getCols 0
+                                      fun addPairs a =
+                                        if a >= nOther then ()
+                                        else
+                                          let
+                                            val ca = Array.sub (colsScratch, a)
+                                            val base = ca * lRest
+                                            fun inner b =
+                                              if b >= nOther then ()
+                                              else
+                                                let val cb = Array.sub (colsScratch, b)
+                                                in RealArray.update (sArr, base + cb, RealArray.sub (sArr, base + cb) + 1.0); inner (b + 1) end
+                                          in inner 0; addPairs (a + 1) end
+                                    in addPairs 0 end
+                                  val () = List.app accRow rows
+                                  val touched = !touchedRef
+                                  val () = List.app (fn a =>
+                                    let
+                                      val ba = RealArray.sub (bVec, a) * invM
+                                      val base = a * lRest
+                                    in
+                                      List.app (fn b =>
+                                        RealArray.update (sArr, base + b,
+                                          RealArray.sub (sArr, base + b) - ba * RealArray.sub (bVec, b))) touched
+                                    end) touched
+                                  val () = List.app (fn a =>
+                                    (RealArray.update (bVec, a, 0.0); Array.update (inTouched, a, false))) touched
+                                in procBucket (g + 1) end
+                          end
+                      val () = procBucket 0
+                      val sSym = T.fromRealVector ([lRest, lRest], symmetrize (lRest, RealArray.vector sArr))
+                      val {values = sEigs, ...} = L.eigh {uplo = L.Lower} sSym
+                      val sEvs = T.toRealVector sEigs
+                      val maxEv = RealVector.foldl (fn (v, mx) => Real.max (mx, Real.abs v)) 0.0 sEvs
+                      val rankS =
+                        if maxEv <= 1.0e~10 then 0
+                        else
+                          let val rTol = Real.max (1.0e~10, 1.0e~12 * maxEv)
+                          in RealVector.foldl (fn (v, c) => if v > rTol then c + 1 else c) 0 sEvs end
+                    in gStarActive + rankS end
+                end
+            end
 
         (* In-place projection P_k on a mutable RealArray of length n *)
         fun projectDimInPlace (k : int, arr : RealArray.array) : unit =

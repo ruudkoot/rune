@@ -166,7 +166,11 @@ struct
       val mm = Regression.fitRobustMm {seed = 0w42} {x = x, y = y, featureNames = NONE}
       val mmSlope = #estimate (Vector.sub (Regression.robustCoefTable mm, 1))
 
-      (* Quantile IPM + Duality gap <= 1e-9 + KKT *)
+      (* Quantile IPM on NIST Filip (ill-conditioned) + Duality gap <= 1e-9 + KKT *)
+      val filipDs = StatsDataset.nistFilip ()
+      val qFilip = Regression.fitQuantile {
+        tau = 0.5, seMethod = "nid", bootstrapReps = 20, seed = 0w1, alpha = 0.05
+      } {x = #x filipDs, y = #y filipDs, featureNames = SOME (#featureNames filipDs)}
       val qNid = Regression.fitQuantile {
         tau = 0.5, seMethod = "nid", bootstrapReps = 20, seed = 0w1, alpha = 0.05
       } {x = x, y = y, featureNames = NONE}
@@ -205,10 +209,13 @@ struct
     in
       check ("Robust M (Huber/Tukey/Andrews/Hampel) & MM",
         robOk andalso approx (0.2, mmSlope, 2.0));
-      check ("Quantile IPM dualityGap <= 1e-9, KKT & all 3 SE methods",
+      check ("Quantile IPM dualityGap <= 1e-9, KKT & all 3 SE methods (incl. NIST Filip)",
         gap <= 1.0e~9
         andalso Regression.quantileDualityGap qKer <= 1.0e~9
         andalso Regression.quantileDualityGap qBoot <= 1.0e~9
+        andalso Regression.quantileDualityGap qFilip <= 1.0e~9
+        andalso Vector.length (Regression.quantileCoefTable qFilip) = 11
+        andalso Vector.all (fn r => Real.isFinite (#estimate r)) (Regression.quantileCoefTable qFilip)
         andalso Vector.length (Regression.quantileCoefTable qNid) = 2
         andalso approx (0.15, #estimate (Vector.sub (Regression.quantileCoefTable qNid, 1)), 2.0)
         andalso kktLhs0 <= kktZeroBound0 + 1.0e~6
@@ -345,9 +352,104 @@ struct
       val hkMle = Glm.fitHeckman {
         method = "mle", xOutcome = x, yOutcome = yGauss, xSelect = xSel, selected = sel
       }
+
+      (* Small maxIter = 1 must not clamp upward or report converged=true prematurely *)
+      fun fitMaxIter1 (fam, yVec) =
+        Glm.fit {
+          family = fam, link = Glm.LinkCanonical, x = x, y = yVec,
+          trials = NONE, weights = NONE, offset = NONE, xInflate = NONE,
+          featureNames = NONE, covType = Regression.CovClassical,
+          maxIter = 1, tol = 1.0e~9, alpha = 0.05
+        }
+      val fNb1 = fitMaxIter1 (Glm.FamNegBin NONE, yCnt)
+      val fBeta1 = fitMaxIter1 (Glm.FamBeta, yUnit)
+      val fZip1 = fitMaxIter1 (Glm.FamZeroInflatedPoisson, yZi)
+      val ord1 = Glm.fitOrdinal {
+        link = Glm.LinkLogit, x = xNoIc, y = yMulti, featureNames = NONE, maxIter = 1, tol = 1.0e~8
+      }
+
+      (* Verify Heckman MLE score ||grad||_inf <= 1e-8 *)
+      val hkScoreInf =
+        let
+          val hkSm = Glm.heckmanSummary hkMle
+          val hkRows = Glm.heckmanCoefTable hkMle
+          val sigmaVal = #sigma hkSm
+          val rhoVal = #rho hkSm
+          val lnSig = Math.ln sigmaVal
+          val oneMinusRho2 = 1.0 - rhoVal * rhoVal
+          val sq1mR2 = Math.sqrt oneMinusRho2
+          val halfLn2Pi = 0.5 * Math.ln (2.0 * Math.pi)
+          fun invMills r = Math.exp (~0.5 * r * r - halfLn2Pi - Special.logNdtr r)
+          val gOut = RealArray.array (2, 0.0)
+          val gSel = RealArray.array (3, 0.0)
+          val gLnSig = ref 0.0
+          val gARho = ref 0.0
+          fun loop i =
+            if i >= n then ()
+            else
+              let
+                val zg = Tensor.get (xSel, [i, 0]) * #estimate (Vector.sub (hkRows, 2))
+                       + Tensor.get (xSel, [i, 1]) * #estimate (Vector.sub (hkRows, 3))
+                       + Tensor.get (xSel, [i, 2]) * #estimate (Vector.sub (hkRows, 4))
+                val sFlag = Int64.toInt (Tensor.get (sel, [i]))
+              in
+                if sFlag = 0 then
+                  let
+                    val lam = invMills (~zg)
+                    val j0 = 0
+                    fun upd j =
+                      if j >= 3 then ()
+                      else (RealArray.update (gSel, j, RealArray.sub (gSel, j) - lam * Tensor.get (xSel, [i, j])); upd (j + 1))
+                  in
+                    ignore j0;
+                    upd 0;
+                    loop (i + 1)
+                  end
+                else
+                  let
+                    val xb = Tensor.get (x, [i, 0]) * #estimate (Vector.sub (hkRows, 0))
+                           + Tensor.get (x, [i, 1]) * #estimate (Vector.sub (hkRows, 1))
+                    val u = (Tensor.get (yGauss, [i]) - xb) / sigmaVal
+                    val r = (zg + rhoVal * u) / sq1mR2
+                    val lam = invMills r
+                    val dLlDU = ~u + lam * (rhoVal / sq1mR2)
+                    val dLlDZg = lam / sq1mR2
+                    val dLlDLnSig = ~1.0 - dLlDU * u
+                    val dRDRho = (u + rhoVal * zg) / (oneMinusRho2 * sq1mR2)
+                    val dLlDA = lam * dRDRho * oneMinusRho2
+                    fun updO j =
+                      if j >= 2 then ()
+                      else (RealArray.update (gOut, j, RealArray.sub (gOut, j) + (~(1.0 / sigmaVal) * dLlDU) * Tensor.get (x, [i, j])); updO (j + 1))
+                    fun updS j =
+                      if j >= 3 then ()
+                      else (RealArray.update (gSel, j, RealArray.sub (gSel, j) + dLlDZg * Tensor.get (xSel, [i, j])); updS (j + 1))
+                  in
+                    updO 0; updS 0;
+                    gLnSig := !gLnSig + dLlDLnSig;
+                    gARho := !gARho + dLlDA;
+                    loop (i + 1)
+                  end
+              end
+          val () = loop 0
+          val mx0 = Real.max (Real.abs (RealArray.sub (gOut, 0)), Real.abs (RealArray.sub (gOut, 1)))
+          val mx1 = Real.max (Real.abs (RealArray.sub (gSel, 0)),
+                      Real.max (Real.abs (RealArray.sub (gSel, 1)), Real.abs (RealArray.sub (gSel, 2))))
+          val atanhRho = 0.5 * Math.ln ((1.0 + rhoVal) / (1.0 - rhoVal))
+          val mx2 =
+            (if Real.abs lnSig >= 14.99 then 0.0 else Real.abs (!gLnSig))
+          val mx3 =
+            (if Real.abs atanhRho >= 7.99 then 0.0 else Real.abs (!gARho))
+        in
+          Real.max (Real.max (mx0, mx1), Real.max (mx2, mx3))
+        end
     in
       check ("Canonical IRLS score ||grad||_inf <= 1e-8",
         scoreNormBin <= 1.0e~8 andalso scoreNormPois <= 1.0e~8);
+      check ("GLM & Ordinal maxIter=1 respected (converged = false)",
+        not (#converged (Glm.summary fNb1))
+        andalso not (#converged (Glm.summary fBeta1))
+        andalso not (#converged (Glm.summary fZip1))
+        andalso not (#converged (Glm.ordinalSummary ord1)));
       check ("profileCi, marginalEffects, LRT, 6 residuals, predict",
         #1 profCi < #2 profCi
         andalso Vector.length ame = 2 andalso Vector.length mem = 2
@@ -359,7 +461,8 @@ struct
         andalso #converged (Glm.ordinalSummary ord) andalso Tensor.shape (#probs ordPred) = [n, 3]
         andalso #converged (Glm.tobitSummary tob) andalso Tensor.shape (#expected tobPred) = [n]
         andalso #converged (Glm.heckmanSummary hk2)
-        andalso #converged (Glm.heckmanSummary hkMle))
+        andalso #converged (Glm.heckmanSummary hkMle)
+        andalso hkScoreInf <= 1.0e~8)
     end
 
   fun testGam () =
@@ -425,13 +528,119 @@ struct
         smoothNew = [Gam.PredVec x1, Gam.PredVec x2d, Gam.PredPair (x1, x2)],
         offsetNew = NONE, kind = "link"
       }
+
+      (* Poisson TensorProd GAM with REML: |REML fdGrad|_inf <= 1e-6 *)
+      val yPoisGam = Tensor.tabulate TensorDtype.f64 ([n], fn [i] =>
+        let
+          val u = Tensor.get (x1, [i])
+          val v = Tensor.get (x2, [i])
+        in
+          Real.fromInt (1 + Real.round (2.0 + 1.5 * Math.sin (2.0 * Math.pi * u) + (v - 0.5) * (v - 0.5)))
+        end
+      | _ => 1.0)
+      val gPoisTe = Gam.fitGam {
+        family = Glm.FamPoisson, link = Glm.LinkCanonical,
+        y = yPoisGam, xParametric = NONE, parametricNames = NONE,
+        smooths = [Gam.TensorProd {name = "te(x1,x2)", x1 = x1, x2 = x2, k1 = 4, k2 = 4}],
+        weights = NONE, offset = NONE, criterion = Gam.CritReml,
+        fixedLambda = NONE, maxIter = 80, tol = 1.0e~7, alpha = 0.05
+      }
+      val poisTeLam = #lambda (Vector.sub (Gam.smoothTable gPoisTe, 0))
+      val poisRemlFdGradInf =
+        let
+          val h = 1.0e~5
+          val m = Vector.length poisTeLam
+          fun evalAt lamList =
+            #reml (Gam.summary (Gam.fitGam {
+              family = Glm.FamPoisson, link = Glm.LinkCanonical,
+              y = yPoisGam, xParametric = NONE, parametricNames = NONE,
+              smooths = [Gam.TensorProd {name = "te(x1,x2)", x1 = x1, x2 = x2, k1 = 4, k2 = 4}],
+              weights = NONE, offset = NONE, criterion = Gam.CritReml,
+              fixedLambda = SOME lamList, maxIter = 80, tol = 1.0e~8, alpha = 0.05
+            }))
+          fun maxGrad (j, mx) =
+            if j >= m then mx
+            else
+              let
+                val lj = Vector.sub (poisTeLam, j)
+                val rj = Math.ln lj
+                val loR = Math.ln 1.0e~8
+                val hiR = Math.ln 1.0e8
+                val lp = List.tabulate (m, fn k =>
+                  if k = j then Math.exp (Real.min (hiR, rj + h)) else Vector.sub (poisTeLam, k))
+                val lm = List.tabulate (m, fn k =>
+                  if k = j then Math.exp (Real.max (loR, rj - h)) else Vector.sub (poisTeLam, k))
+                val g = (evalAt lp - evalAt lm) / (2.0 * h)
+                val atLo = rj <= loR + 1.0e~9 andalso g >= 0.0
+                val atHi = rj >= hiR - 1.0e~9 andalso g <= 0.0
+                val effG = if atLo orelse atHi then 0.0 else Real.abs g
+              in
+                maxGrad (j + 1, Real.max (mx, effG))
+              end
+        in
+          maxGrad (0, 0.0)
+        end
+
+      (* GAM FamNegBin NONE respecting maxIter = 1 vs converging with maxIter = 80 *)
+      val yNbGam = Tensor.tabulate TensorDtype.f64 ([n], fn [i] =>
+        Real.fromInt (1 + (i mod 5) + (i div 10))
+      | _ => 1.0)
+      val gNb1 = Gam.fitGam {
+        family = Glm.FamNegBin NONE, link = Glm.LinkCanonical,
+        y = yNbGam, xParametric = NONE, parametricNames = NONE,
+        smooths = [Gam.Cubic {name = "s(x1)", x = x1, k = 6}],
+        weights = NONE, offset = NONE, criterion = Gam.CritReml,
+        fixedLambda = NONE, maxIter = 1, tol = 1.0e~7, alpha = 0.05
+      }
+      val gNbOk = Gam.fitGam {
+        family = Glm.FamNegBin NONE, link = Glm.LinkCanonical,
+        y = yNbGam, xParametric = NONE, parametricNames = NONE,
+        smooths = [Gam.Cubic {name = "s(x1)", x = x1, k = 6}],
+        weights = NONE, offset = NONE, criterion = Gam.CritReml,
+        fixedLambda = NONE, maxIter = 80, tol = 1.0e~7, alpha = 0.05
+      }
+
+      (* Gam.coefTable on near-saturated GAM where dfResid can hit 0 *)
+      val xSmall = Tensor.fromList TensorDtype.f64 ([5], [0.0, 0.25, 0.5, 0.75, 1.0])
+      val ySmall = Tensor.fromList TensorDtype.f64 ([5], [0.1, 0.4, 0.9, 0.5, 0.2])
+      val gSat = Gam.fitGam {
+        family = Glm.FamGaussian, link = Glm.LinkCanonical,
+        y = ySmall,
+        xParametric = SOME (Tensor.ones TensorDtype.f64 [5, 1]),
+        parametricNames = SOME (Vector.fromList ["(Intercept)"]),
+        smooths = [Gam.Cubic {name = "s(x)", x = xSmall, k = 5}],
+        weights = NONE, offset = NONE, criterion = Gam.CritReml,
+        fixedLambda = SOME [1.0e~8], maxIter = 40, tol = 1.0e~7, alpha = 0.05
+      }
+      val satRows = Gam.coefTable gSat
     in
       check ("GAM Cubic & Natural across GCV/UBRE/REML", critOk);
       check ("GAM Bspline, ThinPlate, TensorProd + parametric coefTable",
         #converged (Gam.summary gAllSmooths)
         andalso Vector.length (Gam.coefTable gAllSmooths) = 1
         andalso Vector.length (Gam.smoothTable gAllSmooths) = 3
-        andalso Tensor.shape (#value prAll) = [n])
+        andalso Tensor.shape (#value prAll) = [n]);
+      check ("GAM Poisson TensorProd REML |fdGrad|_inf <= 1e-6",
+        #converged (Gam.summary gPoisTe)
+        andalso Vector.length poisTeLam = 2
+        andalso poisRemlFdGradInf <= 1.0e~6);
+      check ("GAM FamNegBin NONE respects maxIter=1 & converges at maxIter=80",
+        not (#converged (Gam.summary gNb1))
+        andalso #converged (Gam.summary gNbOk));
+      check ("GAM coefTable handles dfResid <= 0 cleanly",
+        Vector.length satRows = 1
+        andalso Real.isFinite (#estimate (Vector.sub (satRows, 0)))
+        andalso Real.isFinite (#pValue (Vector.sub (satRows, 0))));
+      Expect.raises ("GAM rejects negative Poisson y with StatsError.InvalidInput",
+        isStatsErr StatsError.InvalidInput,
+        fn () => Gam.fitGam {
+          family = Glm.FamPoisson, link = Glm.LinkCanonical,
+          y = Tensor.fromList TensorDtype.f64 ([5], [~1.0, 1.0, 2.0, 3.0, 4.0]),
+          xParametric = NONE, parametricNames = NONE,
+          smooths = [Gam.Cubic {name = "s(x)", x = xSmall, k = 4}],
+          weights = NONE, offset = NONE, criterion = Gam.CritReml,
+          fixedLambda = NONE, maxIter = 40, tol = 1.0e~7, alpha = 0.05
+        })
     end
 
   val tests =

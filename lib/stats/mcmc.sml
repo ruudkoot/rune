@@ -1723,6 +1723,8 @@ struct
         val () =
           if nWalkers < 2 then
             StatsError.fail (StatsError.InvalidConfig, "Mcmc.sampleEnsemble: nWalkers must be >= 2")
+          else if nWalkers > #maxChains lim then
+            StatsError.fail (StatsError.LimitExceeded, "Mcmc.sampleEnsemble: nWalkers exceeds maxChains limit")
           else if nWarmup < 0 then
             StatsError.fail (StatsError.InvalidConfig, "Mcmc.sampleEnsemble: nWarmup must be >= 0")
           else if nWarmup > #maxDraws lim then

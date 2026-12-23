@@ -26,11 +26,11 @@ documented when a comment describes it, alone or together with the entry before 
 | [`STATS_DIST`](sig/STATS_DIST.md) | 65 | 65 | 100% | 59 | 59 |
 | [`STATS_ERROR`](sig/STATS_ERROR.md) | 8 | 8 | 100% | 3 | 3 |
 | [`STATS_FORMULA`](sig/STATS_FORMULA.md) | 23 | 23 | 100% | 16 | 16 |
-| [`STATS_PRETTY`](sig/STATS_PRETTY.md) | 59 | 59 | 100% | 55 | 55 |
+| [`STATS_PRETTY`](sig/STATS_PRETTY.md) | 75 | 75 | 100% | 71 | 71 |
 | [`STATS_REPL`](sig/STATS_REPL.md) | 32 | 32 | 100% | 31 | 31 |
 | [`SURVIVAL`](sig/SURVIVAL.md) | 57 | 57 | 100% | 37 | 37 |
 | [`TIME_SERIES`](sig/TIME_SERIES.md) | 73 | 73 | 100% | 56 | 56 |
-| **all** | 746 | 746 | 100% | 584 | 584 |
+| **all** | 762 | 762 | 100% | 600 | 600 |
 
 ## Members a signature describes
 
@@ -39,12 +39,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-24 structures have a page, with 746 members, of which 746 (100%) are described by a signature.
+24 structures have a page, with 762 members, of which 762 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 76 of them, in [`BAYESIAN`](sig/BAYESIAN.md) (7), [`BAYES_MODEL`](sig/BAYES_MODEL.md) (1), [`BIJECTOR`](sig/BIJECTOR.md) (5), [`CAUSAL`](sig/CAUSAL.md) (1), [`ECONOMETRICS`](sig/ECONOMETRICS.md) (1), [`GAM`](sig/GAM.md) (1), [`GLM`](sig/GLM.md) (1), [`HYPOTHESIS_TEST`](sig/HYPOTHESIS_TEST.md) (2), [`LOG_PROB`](sig/LOG_PROB.md) (1), [`MCMC`](sig/MCMC.md) (1), [`MCMC_DIAG`](sig/MCMC_DIAG.md) (3), [`MIXED_EFFECTS`](sig/MIXED_EFFECTS.md) (3), [`POWER`](sig/POWER.md) (4), [`RESAMPLE`](sig/RESAMPLE.md) (2), [`STATE_SPACE`](sig/STATE_SPACE.md) (4), [`STATS_DATASET`](sig/STATS_DATASET.md) (14), [`STATS_DIST`](sig/STATS_DIST.md) (8), [`STATS_ERROR`](sig/STATS_ERROR.md) (2), [`STATS_FORMULA`](sig/STATS_FORMULA.md) (5), [`STATS_PRETTY`](sig/STATS_PRETTY.md) (1), [`SURVIVAL`](sig/SURVIVAL.md) (5), [`TIME_SERIES`](sig/TIME_SERIES.md) (4).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 79 of them, in [`BAYESIAN`](sig/BAYESIAN.md) (7), [`BAYES_MODEL`](sig/BAYES_MODEL.md) (1), [`BIJECTOR`](sig/BIJECTOR.md) (5), [`CAUSAL`](sig/CAUSAL.md) (1), [`ECONOMETRICS`](sig/ECONOMETRICS.md) (1), [`GAM`](sig/GAM.md) (1), [`GLM`](sig/GLM.md) (1), [`HYPOTHESIS_TEST`](sig/HYPOTHESIS_TEST.md) (2), [`LOG_PROB`](sig/LOG_PROB.md) (1), [`MCMC`](sig/MCMC.md) (1), [`MCMC_DIAG`](sig/MCMC_DIAG.md) (3), [`MIXED_EFFECTS`](sig/MIXED_EFFECTS.md) (3), [`POWER`](sig/POWER.md) (4), [`RESAMPLE`](sig/RESAMPLE.md) (2), [`STATE_SPACE`](sig/STATE_SPACE.md) (4), [`STATS_DATASET`](sig/STATS_DATASET.md) (14), [`STATS_DIST`](sig/STATS_DIST.md) (8), [`STATS_ERROR`](sig/STATS_ERROR.md) (2), [`STATS_FORMULA`](sig/STATS_FORMULA.md) (5), [`STATS_PRETTY`](sig/STATS_PRETTY.md) (4), [`SURVIVAL`](sig/SURVIVAL.md) (5), [`TIME_SERIES`](sig/TIME_SERIES.md) (4).
 
 ---
 
