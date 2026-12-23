@@ -74,12 +74,22 @@ struct
      Elaborate.inlineValues; ir-and-optimization M9, D8 A): the functions a
      unit declares whose Mid its basis keeps (keepValues), as its expansion
      leaves them, by their globals, for its basis (UnitBasis); and those of
-     the units before it, as their bases gave them, with the names of the
-     functions each binds, which a unit that names one copies (withInlined) *)
+     the units before it, which a unit that names one copies (withInlined).
+     Most are never copied, and a session keeps them all: so each is the
+     bytes its basis gave it in until the first unit that copies it, which
+     keeps it as read (toCopy) *)
   val declaredValues : fundef StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Expand.declaredValues", declaredValues, StampTable.copy)
-  val importedValues : fundef StampTable.table ref = ref (StampTable.table 16)
+  datatype kept = Bytes of unit -> fundef | Read of fundef
+  val importedValues : kept StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Expand.importedValues", importedValues, StampTable.copy)
+  fun read (Bytes f) = f ()
+    | read (Read f) = f
+  fun toCopy (g : int) : fundef =
+    case StampTable.find (!importedValues, g) of
+      SOME (Read f) => f
+    | SOME (Bytes f) => let val f = f () in StampTable.insert (!importedValues, g, Read f); f end
+    | NONE => bug "a function to copy that the session has not"
   (* whether the session has one: a unit that has none to copy is not walked *)
   val anyImported = ref false
   val () = CompilerState.cellRoot ("Expand.anyImported", anyImported)
@@ -1162,6 +1172,10 @@ struct
      no other way (ToMid.importedSchemes) *)
   val declaredSchemes : (int * scheme) list ref = ref []
   val () = CompilerState.cellRoot ("Expand.declaredSchemes", declaredSchemes)
+  (* what a unit declares for its basis, once that is written: nothing reads
+     it again, and a session would keep it, unit after unit *)
+  fun forget () : unit =
+    (declaredBodies := StampTable.table 1; declaredValues := StampTable.table 1; declaredOrder := []; declaredSchemes := [])
   val groupSize = 400
   fun keepValues ({bodySize, calleeSize} : options) (p : program) : unit =
     let
@@ -1301,7 +1315,7 @@ struct
         val p' = List.map (fn d => if alias d then d else hd (mapAtoms atom [d])) p
         fun copy (h, g') : def =
           let
-            val f = valOf (StampTable.find (!importedValues, h))
+            val f = toCopy h
             val ps = List.map (fn (x, t) => (x, fresh (), t)) (#params f)
             val body = copyExp (st, IntMap.empty, List.map (fn (x, x', _) => (x, Var (x', []))) ps, #body f)
           in
