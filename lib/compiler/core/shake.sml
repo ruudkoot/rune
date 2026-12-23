@@ -79,15 +79,19 @@ struct
       fun global (Return (Atom (Global (h, ts)))) = SOME (h, ts)
         | global (Mark (_, e)) = global e
         | global _ = NONE
-      (* how many parameters each function has *)
-      val arity =
-        List.foldl (fn (Funs fs, m) => List.foldl (fn (f, m) => IntMap.insert (m, #name f, List.length (#params f))) m fs
-                     | (_, m) => m) IntMap.empty p
-      fun takes (h, n) = case IntMap.find (arity, h) of SOME k => k = n | NONE => true
       val direct =
         List.foldl (fn (Val (g, (tvs, _), e), m) =>
                          (case global e of SOME (h, ts) => IntMap.insert (m, g, (tvs, h, ts)) | NONE => m)
                      | (_, m) => m) IntMap.empty p
+      (* how many parameters each function has that a global stands for *)
+      val named = IntMap.foldl (fn ((_, h, _), s) => IntMap.insert (s, h, ())) IntMap.empty direct
+      val arity =
+        List.foldl (fn (Funs fs, m) =>
+                         List.foldl (fn (f, m) => if IntMap.member (named, #name f)
+                                                  then IntMap.insert (m, #name f, List.length (#params f))
+                                                  else m) m fs
+                     | (_, m) => m) IntMap.empty p
+      fun takes (h, n) = case IntMap.find (arity, h) of SOME k => k = n | NONE => true
       (* followed through aliases of aliases; a cycle, which no program
          makes, is left where it is found *)
       fun resolve (g, us, n) =
@@ -99,9 +103,11 @@ struct
               in resolve (h, List.map (Ty.subst s) ts, n + 1) end
         | NONE => (g, us)
       fun atom a = case a of Global (g, us) => Global (resolve (g, us, 0)) | _ => a
-      fun rhs (r as App (f as Global (g, us), xs)) =
-            let val (h, _) = resolve (g, us, 0)
-            in if takes (h, List.length xs) then mapRhs atom r else App (f, List.map atom xs) end
+      (* what resolve gives in the place of an alias takes one argument, or
+         is no function of the program *)
+      fun rhs (r as App (_, [_])) = mapRhs atom r
+        | rhs (r as App (f as Global (g, us), xs)) =
+            if takes (#1 (resolve (g, us, 0)), List.length xs) then mapRhs atom r else App (f, List.map atom xs)
         | rhs r = mapRhs atom r
       fun exp e =
         case e of
