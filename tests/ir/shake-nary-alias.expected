@@ -12,3 +12,20 @@
 (val g5 : int
   (let (v4 : int) (app g4 2)
   (return (app g3 v4))))
+(funs
+  (fn g6 ((v5 : int)) : int -> int "curried"
+    (fun
+      (fn v6 ((v7 : int)) : int "inner"
+        (return (prim int_sub v5 v7 : (int * int) -> int)))
+    (return v6))))
+(val g7 : int -> int -> int
+  (return g6))
+(funs
+  (fn g8 ((v8 : int -> int -> int)) : int -> int "one"
+    (return (app v8 1))))
+(val g9 : int
+  (return (app g7 1 2)))
+(val g10 : int -> int
+  (return (app g6 1)))
+(val g11 : int -> int
+  (return (app g8 g6)))

@@ -1828,8 +1828,11 @@ says that it returns and changes nothing (*Effects*, above).
   the passes that know a function of the top level know it through the
   alias: `List.foldl f b l` is then a call of the worker, which
   `specialise` copies for `f`. An alias of a function of other than one
-  parameter, a twin `uncurry` left as a value, stays: a call through it is
-  a call through a closure (`tests/ir/shake-nary-alias.mid`). In a unit,
+  parameter, a twin `uncurry` left as a value, stays, and so does one of a
+  function of one parameter where the call gives it more, as `uncurry`
+  makes `f x y` of two calls: a call through it is a call through a
+  closure, which the function's own name would make a known call of too
+  few or too many arguments (`tests/ir/shake-nary-alias.mid`). In a unit,
   only the second run, after `uncurry`, takes anything, and what a unit
   after it may name is a root too: what goes is what the unit made for
   itself since its names were given, the copies of other units' functions
@@ -2229,14 +2232,15 @@ says that it returns and changes nothing (*Effects*, above).
   gives it, so that its calls are known calls (`md5`'s 64 calls of `FF`
   to `II`). It is `shake`'s rule for aliases at the point where they are
   made, and like it leaves an alias of a function of other than one
-  parameter, which a call through the alias would make a known call of
-  too few or too many arguments; it follows only the program's own
-  functions, which is all `--units` shows it the parameters of
-  (`tests/ir/valfun.sml`). From `-O2`, where `resimplify` follows it: at
-  `-O1` a known call of `FF` ran no faster than the call through the
-  global (MLton's programs 0.01% fewer instructions at tier 2 in the
-  geometric mean, for 0.1% more of their compile), at `-O2` what
-  `resimplify` makes of them ran `tyan` 7.8% fewer (0.2% in the mean).
+  parameter, and one in a call of other than one argument, which would
+  become a known call of too few or too many arguments; it follows only
+  the program's own functions, which is all `--units` shows it the
+  parameters of (`tests/ir/valfun.sml`, `tests/ir/valfun-nary-call.mid`).
+  From `-O2`, where `resimplify` follows it: at `-O1` a known call of `FF`
+  ran no faster than the call through the global (MLton's programs 0.01%
+  fewer instructions at tier 2 in the geometric mean, for 0.1% more of their
+  compile), at `-O2` what `resimplify` makes of them ran `tyan` 7.8% fewer
+  (0.2% in the mean).
 * **`resimplify`** (from `-O2`; ir-and-optimization M3): `simplify` once
   more, after `valfun`, for what `mono`'s copies, `fspec`'s and `valfun`'s
   known calls leave it: a copy small enough to put in place, the call of a
