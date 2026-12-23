@@ -1,6 +1,6 @@
 # Index: K
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) **k** [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pl](pa-pl.md) [pm-pz](pm-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sf](sa-sf.md) [sg-ss](sg-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) **k** [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `K` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-k) (`language/haskell`)
 - `K33` (con): [GRAPH_PLANAR](../graph/sig/GRAPH_PLANAR.md#con-k33) (`graph`)
@@ -30,6 +30,7 @@
 - `kadabra_result` (type): [GRAPH_CENTRALITY](../graph/sig/GRAPH_CENTRALITY.md#type-kadabra_result) (`graph`)
 - `kaimingNormal` (val): [NN_INIT](../nn/sig/NN_INIT.md#val-kaimingnormal) (`nn`), [TENSOR](../tensor/sig/TENSOR.md#val-kaimingnormal) (`tensor`)
 - `kaimingUniform` (val): [NN_INIT](../nn/sig/NN_INIT.md#val-kaiminguniform) (`nn`), [TENSOR](../tensor/sig/TENSOR.md#val-kaiminguniform) (`tensor`)
+- `Kaiser` (con): [SPECTRAL_WINDOW](../fft/sig/SPECTRAL_WINDOW.md#con-kaiser) (`fft`)
 - `KaiserSinc` (con): [AUDIO_RESAMPLE](../audio/sig/AUDIO_RESAMPLE.md#con-kaisersinc) (`audio`)
 - `KamadaKawai` (con): [GRAPH_FORCE](../graphviz/sig/GRAPH_FORCE.md#con-kamadakawai) (`graphviz`)
 - `kappa1` (val): [CHEM_DESCRIPTOR](../chem/sig/CHEM_DESCRIPTOR.md#val-kappa1) (`chem`)
@@ -44,6 +45,7 @@
 - `KavrayskiyVII` (con): [CRS](../gis/sig/CRS.md#con-kavrayskiyvii) (`gis`)
 - `kb_state` (type): [COMPLETION](../logic/sig/COMPLETION.md#type-kb_state) (`logic`)
 - `kb_step_kind` (type): [COMPLETION](../logic/sig/COMPLETION.md#type-kb_step_kind) (`logic`)
+- `Kbd` (con): [SPECTRAL_WINDOW](../fft/sig/SPECTRAL_WINDOW.md#con-kbd) (`fft`)
 - `kBestScores` (val): [ML_FEATURE](../ml/sig/ML_FEATURE.md#val-kbestscores) (`ml`)
 - `kBestSupport` (val): [ML_FEATURE](../ml/sig/ML_FEATURE.md#val-kbestsupport) (`ml`)
 - `kbins_discretizer` (type): [ML_PREPROC](../ml/sig/ML_PREPROC.md#type-kbins_discretizer) (`ml`)
@@ -181,7 +183,7 @@
 - `KillWordBehind` (con): [LINE_EDIT](../terminal/sig/LINE_EDIT.md#con-killwordbehind) (`terminal`)
 - `kilometre` (val): [CRS](../gis/sig/CRS.md#val-kilometre) (`gis`)
 - `Kind` (str): [OS_IO](../basis/sig/OS_IO.md#str-kind) (`basis`)
-- `kind` (type): [BINFMT_ERROR](../binfmt/sig/BINFMT_ERROR.md#type-kind) (`binfmt`), [BIO_ERROR](../bio/sig/BIO_ERROR.md#type-kind) (`bio`), [CL_LAMBDA_LIST](../language/lisp/sig/CL_LAMBDA_LIST.md#type-kind) (`language/lisp`), [CORE](../language/haskell/sig/CORE.md#type-kind) (`language/haskell`), [C_LEX](../language/c/sig/C_LEX.md#type-kind) (`language/c`), [HS_AST](../language/haskell/sig/HS_AST.md#type-kind) (`language/haskell`), [HS_LINT](../language/haskell/sig/HS_LINT.md#type-kind) (`language/haskell`), [HS_TYPES](../language/haskell/sig/HS_TYPES.md#type-kind) (`language/haskell`), [HTTP_ERROR](../http/sig/HTTP_ERROR.md#type-kind) (`http`), [LEVELS](../test/runner/sig/LEVELS.md#type-kind) (`test/runner`), [LSP_METHODS](../lsp/sig/LSP_METHODS.md#type-kind) (`lsp`), [MATHML_ERROR](../mathml/sig/MATHML_ERROR.md#type-kind) (`mathml`), [MATH_ERROR](../math/algebra/sig/MATH_ERROR.md#type-kind) (`math/algebra`), [MIDI_ERROR](../midi/sig/MIDI_ERROR.md#type-kind) (`midi`), [NET_DRIVER](../net/sig/NET_DRIVER.md#type-kind) (`net`), [NET_ERROR](../net/sig/NET_ERROR.md#type-kind) (`net`), [PREDICTOR](../compress/sig/PREDICTOR.md#type-kind) (`compress`), [RDF_ERROR](../rdf/sig/RDF_ERROR.md#type-kind) (`rdf`), [SPLINE](../math/float/sig/SPLINE.md#type-kind) (`math/float`), [ZMTP](../zmtp/sig/ZMTP.md#type-kind) (`zmtp`)
+- `kind` (type): [BINFMT_ERROR](../binfmt/sig/BINFMT_ERROR.md#type-kind) (`binfmt`), [BIO_ERROR](../bio/sig/BIO_ERROR.md#type-kind) (`bio`), [CL_LAMBDA_LIST](../language/lisp/sig/CL_LAMBDA_LIST.md#type-kind) (`language/lisp`), [CORE](../language/haskell/sig/CORE.md#type-kind) (`language/haskell`), [C_LEX](../language/c/sig/C_LEX.md#type-kind) (`language/c`), [DCT](../fft/sig/DCT.md#type-kind) (`fft`), [HS_AST](../language/haskell/sig/HS_AST.md#type-kind) (`language/haskell`), [HS_LINT](../language/haskell/sig/HS_LINT.md#type-kind) (`language/haskell`), [HS_TYPES](../language/haskell/sig/HS_TYPES.md#type-kind) (`language/haskell`), [HTTP_ERROR](../http/sig/HTTP_ERROR.md#type-kind) (`http`), [LEVELS](../test/runner/sig/LEVELS.md#type-kind) (`test/runner`), [LSP_METHODS](../lsp/sig/LSP_METHODS.md#type-kind) (`lsp`), [MATHML_ERROR](../mathml/sig/MATHML_ERROR.md#type-kind) (`mathml`), [MATH_ERROR](../math/algebra/sig/MATH_ERROR.md#type-kind) (`math/algebra`), [MIDI_ERROR](../midi/sig/MIDI_ERROR.md#type-kind) (`midi`), [NET_DRIVER](../net/sig/NET_DRIVER.md#type-kind) (`net`), [NET_ERROR](../net/sig/NET_ERROR.md#type-kind) (`net`), [PREDICTOR](../compress/sig/PREDICTOR.md#type-kind) (`compress`), [RDF_ERROR](../rdf/sig/RDF_ERROR.md#type-kind) (`rdf`), [SPLINE](../math/float/sig/SPLINE.md#type-kind) (`math/float`), [ZMTP](../zmtp/sig/ZMTP.md#type-kind) (`zmtp`)
 - `kind` (val): [CRS](../gis/sig/CRS.md#val-kind) (`gis`), [OS_IO](../basis/sig/OS_IO.md#val-kind) (`basis`), [REL_COL](../relation/sig/REL_COL.md#val-kind) (`relation`)
 - `Opt.kind` (val): [NET_SYS](../basis/sig/NET_SYS.md#val-opt.kind) (`basis`)
 - `kind_` (type): [HS_AST](../language/haskell/sig/HS_AST.md#type-kind_) (`language/haskell`)

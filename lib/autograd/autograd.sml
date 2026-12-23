@@ -35,6 +35,8 @@ struct
   type f32 = Real32.real var
   type f16 = TensorDtype.Float16.t var
   type bf16 = TensorDtype.BFloat16.t var
+  type c128 = TensorDtype.complex128 var
+  type c64 = TensorDtype.complex64 var
 
   val nextSeqId : int ref = ref 1
   val gradEnabled : bool ref = ref true
@@ -46,7 +48,17 @@ struct
 
   (* ---- Small Helpers ---- *)
 
-  fun checkFloat (opName : string, x : 'a Tensor.t) : unit =
+  fun isDiffDtype (id : TensorDtype.dtype_id) : bool =
+    TensorDtype.isFloat id orelse TensorDtype.isComplex id
+
+  fun checkDiff (opName : string, x : 'a Tensor.t) : unit =
+    if isDiffDtype (Tensor.dtypeId x) then ()
+    else
+      AutogradError.fail (AutogradError.UnsupportedDtype,
+        opName ^ ": expected floating-point or complex tensor, got "
+        ^ TensorDtype.name (Tensor.dtype x))
+
+  fun checkRealFloat (opName : string, x : 'a Tensor.t) : unit =
     if TensorDtype.isFloat (Tensor.dtypeId x) then ()
     else
       AutogradError.fail (AutogradError.UnsupportedDtype,
@@ -72,8 +84,33 @@ struct
     | TensorDtype.F32 => Tensor.item (Tensor.cast dt (Tensor.scalar TensorDtype.f64 r))
     | TensorDtype.F16 => Tensor.item (Tensor.cast dt (Tensor.scalar TensorDtype.f64 r))
     | TensorDtype.BF16 => Tensor.item (Tensor.cast dt (Tensor.scalar TensorDtype.f64 r))
+    | TensorDtype.C128 => Tensor.item (Tensor.cast dt (Tensor.scalar TensorDtype.c128 {re = r, im = 0.0}))
+    | TensorDtype.C64 => Tensor.item (Tensor.cast dt (Tensor.scalar TensorDtype.c128 {re = r, im = 0.0}))
     | _ => AutogradError.fail (AutogradError.UnsupportedDtype,
              "unsupported float dtype " ^ TensorDtype.name dt)
+
+  fun realEmbedTensor (x : 'a Tensor.t) : 'a Tensor.t =
+    let val dt = Tensor.dtype x
+    in
+      case Tensor.dtypeId x of
+        TensorDtype.C128 => Tensor.cast dt (Tensor.cast TensorDtype.f64 x)
+      | TensorDtype.C64 => Tensor.cast dt (Tensor.cast TensorDtype.f32 x)
+      | _ => x
+    end
+
+  fun absComplexTensor (x : 'a Tensor.t) : 'a Tensor.t =
+    let val dt = Tensor.dtype x
+    in
+      case DynTensor.pack x of
+        DynTensor.C128 z => Tensor.cast dt (Tensor.absC128 z)
+      | DynTensor.C64 z => Tensor.cast dt (Tensor.absC64 z)
+      | _ => Tensor.abs x
+    end
+
+  fun conjScalar (dt : 'a TensorDtype.dtype, s : 'a) : 'a =
+    if TensorDtype.isComplex (TensorDtype.id dt) then
+      Tensor.item (Tensor.conj (Tensor.scalar dt s))
+    else s
 
   fun realToTensorLike (like : 'a Tensor.t, r : real) : 'a Tensor.t =
     Tensor.fullLike (like, scalarOf (Tensor.dtype like, r))
@@ -271,7 +308,7 @@ struct
   fun variable (t : tape) (x : 'a Tensor.t) : 'a var =
     let
       val () = checkTapeOpen (t, "variable")
-      val () = checkFloat ("variable", x)
+      val () = checkDiff ("variable", x)
     in
       allocVar (t, x, NONE)
     end
@@ -285,7 +322,7 @@ struct
     let
       val () = checkTapeOpen (t, "nestedVar")
       val p = primal v
-      val () = checkFloat ("nestedVar", p)
+      val () = checkDiff ("nestedVar", p)
     in
       allocVar (t, p, SOME v)
     end
@@ -431,7 +468,7 @@ struct
     let
       val () = checkTapeOpen (t, "backwardWith")
       val p = primal out
-      val () = checkFloat ("backwardWith", p)
+      val () = checkDiff ("backwardWith", p)
       val () = checkSameDtype ("backwardWith", p, cotangent)
       val () =
         if Tensor.shape p <> Tensor.shape cotangent then
@@ -459,12 +496,12 @@ struct
     let
       val () = checkTapeOpen (t, "backward")
       val p = primal loss
-      val () = checkFloat ("backward", p)
       val () =
         if Tensor.size p <> 1 then
           AutogradError.fail (AutogradError.NotScalarLoss,
             "backward requires scalar output of size 1, got size " ^ Int.toString (Tensor.size p))
         else ()
+      val () = checkRealFloat ("backward", p)
     in
       backwardWith t (loss, Tensor.onesLike p)
     end
@@ -474,7 +511,7 @@ struct
       val () = checkTapeOpen (t, "backwardVarWith")
       val p = primal out
       val pc = primal cotangent
-      val () = checkFloat ("backwardVarWith", p)
+      val () = checkDiff ("backwardVarWith", p)
       val () = checkSameDtype ("backwardVarWith", p, pc)
       val () =
         if Tensor.shape p <> Tensor.shape pc then
@@ -506,12 +543,12 @@ struct
     let
       val () = checkTapeOpen (t, "backwardVar")
       val p = primal loss
-      val () = checkFloat ("backwardVar", p)
       val () =
         if Tensor.size p <> 1 then
           AutogradError.fail (AutogradError.NotScalarLoss,
             "backwardVar requires scalar output of size 1, got size " ^ Int.toString (Tensor.size p))
         else ()
+      val () = checkRealFloat ("backwardVar", p)
     in
       backwardVarWith t (loss, Const (Tensor.onesLike p))
     end
@@ -1072,6 +1109,30 @@ struct
         end
     end
 
+  fun conj (a : 'a var) : 'a var =
+    if not (TensorDtype.isComplex (Tensor.dtypeId (primal a))) then a
+    else
+      customVjpHigherOrder {
+        forward = (fn [pa] => (Tensor.conj pa, fn g => [Tensor.conj g])
+                    | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let val y = conj va
+          in (y, fn g => [conj g]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+
+  fun realEmbedVar (v : 'a var) : 'a var =
+    if not (TensorDtype.isComplex (Tensor.dtypeId (primal v))) then v
+    else
+      customVjpHigherOrder {
+        forward = (fn [pv] => (realEmbedTensor pv, fn g => [realEmbedTensor g])
+                    | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [vv] =>
+          let val y = realEmbedVar vv
+          in (y, fn g => [realEmbedVar g]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [v]
+
   fun mul (a : 'a var, b : 'a var) : 'a var =
     let
       val pa = primal a
@@ -1079,20 +1140,31 @@ struct
       val () = checkSameDtype ("mul", pa, pb)
       val sa = Tensor.shape pa
       val sb = Tensor.shape pb
+      val isC = TensorDtype.isComplex (Tensor.dtypeId pa)
     in
       customVjpHigherOrder {
         forward = (fn [xa, xb] =>
           (Tensor.mul (xa, xb),
            fn g =>
-             [unbroadcastTensor (Tensor.mul (g, xb), sa),
-              unbroadcastTensor (Tensor.mul (g, xa), sb)])
+             let
+               val cb = if isC then Tensor.conj xb else xb
+               val ca = if isC then Tensor.conj xa else xa
+             in
+               [unbroadcastTensor (Tensor.mul (g, cb), sa),
+                unbroadcastTensor (Tensor.mul (g, ca), sb)]
+             end)
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va, vb] =>
           let val y = mul (va, vb)
           in
             (y, fn g =>
-              [unbroadcastVar (mul (g, vb), sa),
-               unbroadcastVar (mul (g, va), sb)])
+              let
+                val cb = if isC then conj vb else vb
+                val ca = if isC then conj va else va
+              in
+                [unbroadcastVar (mul (g, cb), sa),
+                 unbroadcastVar (mul (g, ca), sb)]
+              end)
           end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
       } [a, b]
@@ -1105,6 +1177,7 @@ struct
       val () = checkSameDtype ("divOp", pa, pb)
       val sa = Tensor.shape pa
       val sb = Tensor.shape pb
+      val isC = TensorDtype.isComplex (Tensor.dtypeId pa)
     in
       customVjpHigherOrder {
         forward = (fn [xa, xb] =>
@@ -1112,101 +1185,34 @@ struct
           in
             (y,
              fn g =>
-               [unbroadcastTensor (Tensor.div (g, xb), sa),
-                unbroadcastTensor (Tensor.neg (Tensor.div (Tensor.mul (g, y), xb)), sb)])
+               let
+                 val cb = if isC then Tensor.conj xb else xb
+                 val cy = if isC then Tensor.conj y else y
+                 val ga = Tensor.div (g, cb)
+                 val gb = Tensor.neg (Tensor.mul (ga, cy))
+               in
+                 [unbroadcastTensor (ga, sa), unbroadcastTensor (gb, sb)]
+               end)
           end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
         forwardVar = SOME (fn [va, vb] =>
           let val y = divOp (va, vb)
           in
             (y, fn g =>
-              [unbroadcastVar (divOp (g, vb), sa),
-               unbroadcastVar (neg (divOp (mul (g, y), vb)), sb)])
-          end
-          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-      } [a, b]
-    end
-
-  fun abs (a : 'a var) : 'a var =
-    customVjpHigherOrder {
-      forward = (fn [pa] =>
-        let val s = Tensor.sign pa
-        in (Tensor.abs pa, fn g => [Tensor.mul (g, s)]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-      forwardVar = SOME (fn [va] =>
-        let
-          val y = abs va
-          val s = Const (Tensor.sign (primal va))
-        in
-          (y, fn g => [mul (g, s)])
-        end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-    } [a]
-
-  fun scale (c : 'a, a : 'a var) : 'a var =
-    let
-      val cs = Tensor.scalar (dtype a) c
-    in
-      mul (Const cs, a)
-    end
-
-  fun pow (a : 'a var, b : 'a var) : 'a var =
-    let
-      val pa = primal a
-      val pb = primal b
-      val () = checkSameDtype ("pow", pa, pb)
-      val sa = Tensor.shape pa
-      val sb = Tensor.shape pb
-    in
-      customVjpHigherOrder {
-        forward = (fn [xa, xb] =>
-          let
-            val y = Tensor.pow (xa, xb)
-            val z = Tensor.zerosLike xb
-            val ones = Tensor.onesLike xb
-            val bZero = Tensor.eq (xb, z)
-            val daRaw = Tensor.mul (xb, Tensor.pow (xa, Tensor.sub (xb, ones)))
-            val da = Tensor.where' (bZero, z, daRaw)
-            val za = Tensor.zerosLike xa
-            val onesA = Tensor.onesLike xa
-            val posA = Tensor.gt (xa, za)
-            val safeA = Tensor.where' (posA, xa, onesA)
-            val db = Tensor.where' (posA, Tensor.mul (y, Tensor.ln safeA), za)
-          in
-            (y,
-             fn g =>
-               [unbroadcastTensor (Tensor.mul (g, da), sa),
-                unbroadcastTensor (Tensor.mul (g, db), sb)])
-          end
-          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-        forwardVar = SOME (fn [va, vb] =>
-          let
-            val y = pow (va, vb)
-            val pa0 = primal va
-            val pb0 = primal vb
-            val zb = Tensor.zerosLike pb0
-            val onesB = Tensor.onesLike pb0
-            val bZero = Tensor.eq (pb0, zb)
-            val za = Tensor.zerosLike pa0
-            val onesA = Tensor.onesLike pa0
-            val posA = Tensor.gt (pa0, za)
-          in
-            (y, fn g =>
               let
-                val daRaw = mul (vb, pow (va, sub (vb, Const onesB)))
-                val da = whereOp (bZero, Const zb, daRaw)
-                val safeA = whereOp (posA, va, Const onesA)
-                val db = whereOp (posA, mul (y, ln safeA), Const za)
+                val cb = if isC then conj vb else vb
+                val cy = if isC then conj y else y
+                val ga = divOp (g, cb)
+                val gb = neg (mul (ga, cy))
               in
-                [unbroadcastVar (mul (g, da), sa),
-                 unbroadcastVar (mul (g, db), sb)]
+                [unbroadcastVar (ga, sa), unbroadcastVar (gb, sb)]
               end)
           end
           | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
       } [a, b]
     end
 
-  and whereOp (cond : Tensor.mask, a : 'a var, b : 'a var) : 'a var =
+  fun whereOp (cond : Tensor.mask, a : 'a var, b : 'a var) : 'a var =
     let
       val pa = primal a
       val pb = primal b
@@ -1239,19 +1245,184 @@ struct
       } [a, b]
     end
 
+  fun abs (a : 'a var) : 'a var =
+    let
+      val pa0 = primal a
+    in
+      if TensorDtype.isComplex (Tensor.dtypeId pa0) then
+        customVjpHigherOrder {
+          forward = (fn [pa] =>
+            let
+              val r = absComplexTensor pa
+              val z = Tensor.zerosLike pa
+              val isZ = Tensor.eq (pa, z)
+              val safeR = Tensor.where' (isZ, Tensor.onesLike r, r)
+              val unitSafe = Tensor.where' (isZ, z, Tensor.div (pa, safeR))
+            in
+              (r, fn g => [Tensor.mul (realEmbedTensor g, unitSafe)])
+            end
+            | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+          forwardVar = SOME (fn [va] =>
+            let
+              val r = abs va
+              val pa = primal va
+              val z = Tensor.zerosLike pa
+              val isZ = Tensor.eq (pa, z)
+              val safeR = whereOp (isZ, Const (Tensor.onesLike pa), r)
+              val unitSafe = whereOp (isZ, Const z, divOp (va, safeR))
+            in
+              (r, fn g => [mul (realEmbedVar g, unitSafe)])
+            end
+            | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+        } [a]
+      else
+        (checkRealFloat ("abs", pa0);
+         customVjpHigherOrder {
+           forward = (fn [pa] =>
+             let val s = Tensor.sign pa
+             in (Tensor.abs pa, fn g => [Tensor.mul (g, s)]) end
+             | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+           forwardVar = SOME (fn [va] =>
+             let
+               val y = abs va
+               val s = Const (Tensor.sign (primal va))
+             in
+               (y, fn g => [mul (g, s)])
+             end
+             | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+         } [a])
+    end
+
+  fun scale (c : 'a, a : 'a var) : 'a var =
+    let
+      val cs = Tensor.scalar (dtype a) c
+    in
+      mul (Const cs, a)
+    end
+
+  fun pow (a : 'a var, b : 'a var) : 'a var =
+    let
+      val pa = primal a
+      val pb = primal b
+      val () = checkSameDtype ("pow", pa, pb)
+      val sa = Tensor.shape pa
+      val sb = Tensor.shape pb
+      val isC = TensorDtype.isComplex (Tensor.dtypeId pa)
+    in
+      if isC then
+        customVjpHigherOrder {
+          forward = (fn [xa, xb] =>
+            let
+              val y = Tensor.pow (xa, xb)
+              val zb = Tensor.zerosLike xb
+              val onesB = Tensor.onesLike xb
+              val bZero = Tensor.eq (xb, zb)
+              val daRaw = Tensor.mul (xb, Tensor.pow (xa, Tensor.sub (xb, onesB)))
+              val da = Tensor.where' (bZero, zb, daRaw)
+              val za = Tensor.zerosLike xa
+              val onesA = Tensor.onesLike xa
+              val aZero = Tensor.eq (xa, za)
+              val safeA = Tensor.where' (aZero, onesA, xa)
+              val db = Tensor.where' (aZero, za, Tensor.mul (y, Tensor.ln safeA))
+            in
+              (y,
+               fn g =>
+                 [unbroadcastTensor (Tensor.mul (g, Tensor.conj da), sa),
+                  unbroadcastTensor (Tensor.mul (g, Tensor.conj db), sb)])
+            end
+            | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+          forwardVar = SOME (fn [va, vb] =>
+            let
+              val y = pow (va, vb)
+              val pa0 = primal va
+              val pb0 = primal vb
+              val zb = Tensor.zerosLike pb0
+              val onesB = Tensor.onesLike pb0
+              val bZero = Tensor.eq (pb0, zb)
+              val za = Tensor.zerosLike pa0
+              val onesA = Tensor.onesLike pa0
+              val aZero = Tensor.eq (pa0, za)
+            in
+              (y, fn g =>
+                let
+                  val daRaw = mul (vb, pow (va, sub (vb, Const onesB)))
+                  val da = whereOp (bZero, Const zb, daRaw)
+                  val safeA = whereOp (aZero, Const onesA, va)
+                  val db = whereOp (aZero, Const za, mul (y, ln safeA))
+                in
+                  [unbroadcastVar (mul (g, conj da), sa),
+                   unbroadcastVar (mul (g, conj db), sb)]
+                end)
+            end
+            | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+        } [a, b]
+      else
+        customVjpHigherOrder {
+          forward = (fn [xa, xb] =>
+            let
+              val y = Tensor.pow (xa, xb)
+              val z = Tensor.zerosLike xb
+              val ones = Tensor.onesLike xb
+              val bZero = Tensor.eq (xb, z)
+              val daRaw = Tensor.mul (xb, Tensor.pow (xa, Tensor.sub (xb, ones)))
+              val da = Tensor.where' (bZero, z, daRaw)
+              val za = Tensor.zerosLike xa
+              val onesA = Tensor.onesLike xa
+              val posA = Tensor.gt (xa, za)
+              val safeA = Tensor.where' (posA, xa, onesA)
+              val db = Tensor.where' (posA, Tensor.mul (y, Tensor.ln safeA), za)
+            in
+              (y,
+               fn g =>
+                 [unbroadcastTensor (Tensor.mul (g, da), sa),
+                  unbroadcastTensor (Tensor.mul (g, db), sb)])
+            end
+            | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+          forwardVar = SOME (fn [va, vb] =>
+            let
+              val y = pow (va, vb)
+              val pa0 = primal va
+              val pb0 = primal vb
+              val zb = Tensor.zerosLike pb0
+              val onesB = Tensor.onesLike pb0
+              val bZero = Tensor.eq (pb0, zb)
+              val za = Tensor.zerosLike pa0
+              val onesA = Tensor.onesLike pa0
+              val posA = Tensor.gt (pa0, za)
+            in
+              (y, fn g =>
+                let
+                  val daRaw = mul (vb, pow (va, sub (vb, Const onesB)))
+                  val da = whereOp (bZero, Const zb, daRaw)
+                  val safeA = whereOp (posA, va, Const onesA)
+                  val db = whereOp (posA, mul (y, ln safeA), Const za)
+                in
+                  [unbroadcastVar (mul (g, da), sa),
+                   unbroadcastVar (mul (g, db), sb)]
+                end)
+            end
+            | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+        } [a, b]
+    end
+
   and ln (a : 'a var) : 'a var =
-    customVjpHigherOrder {
-      forward = (fn [pa] => (Tensor.ln pa, fn g => [Tensor.div (g, pa)])
-                  | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-      forwardVar = SOME (fn [va] =>
-        let val y = ln va
-        in (y, fn g => [divOp (g, va)]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-    } [a]
+    let val isC = TensorDtype.isComplex (Tensor.dtypeId (primal a))
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          (Tensor.ln pa, fn g => [Tensor.div (g, if isC then Tensor.conj pa else pa)])
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let val y = ln va
+          in (y, fn g => [divOp (g, if isC then conj va else va)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
 
   fun clip {min = minOpt, max = maxOpt} (a : 'a var) : 'a var =
     let
       val pa = primal a
+      val () = checkRealFloat ("clip", pa)
       val dt = Tensor.dtype pa
       val shp = Tensor.shape pa
       val mLo =
@@ -1289,6 +1460,7 @@ struct
       val pa = primal a
       val pb = primal b
       val () = checkSameDtype ("maximum", pa, pb)
+      val () = checkRealFloat ("maximum", pa)
       val sa = Tensor.shape pa
       val sb = Tensor.shape pb
     in
@@ -1342,6 +1514,7 @@ struct
       val pa = primal a
       val pb = primal b
       val () = checkSameDtype ("minimum", pa, pb)
+      val () = checkRealFloat ("minimum", pa)
       val sa = Tensor.shape pa
       val sb = Tensor.shape pb
     in
@@ -1390,134 +1563,430 @@ struct
       } [a, b]
     end
 
+  (* ---- Complex Wirtinger Primitives ---- *)
+
+  fun realPartC128 (z : c128) : f64 =
+    customVjpHigherOrder {
+      forward = (fn [pz] =>
+        (Tensor.realPartC128 pz,
+         fn g => [Tensor.makeComplex128 (g, Tensor.zerosLike g)])
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+      forwardVar = SOME (fn [vz] =>
+        let val y = realPartC128 vz
+        in (y, fn g => [makeComplex128 (g, Const (Tensor.zerosLike (primal g)))]) end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+    } [z]
+
+  and imagPartC128 (z : c128) : f64 =
+    customVjpHigherOrder {
+      forward = (fn [pz] =>
+        (Tensor.imagPartC128 pz,
+         fn g => [Tensor.makeComplex128 (Tensor.zerosLike g, g)])
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+      forwardVar = SOME (fn [vz] =>
+        let val y = imagPartC128 vz
+        in (y, fn g => [makeComplex128 (Const (Tensor.zerosLike (primal g)), g)]) end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+    } [z]
+
+  and makeComplex128 (re : f64, im : f64) : c128 =
+    let
+      val sRe = shape re
+      val sIm = shape im
+    in
+      customVjpHigherOrder {
+        forward = (fn [pre, pim] =>
+          (Tensor.makeComplex128 (pre, pim),
+           fn g => [unbroadcastTensor (Tensor.realPartC128 g, sRe),
+                    unbroadcastTensor (Tensor.imagPartC128 g, sIm)])
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [vre, vim] =>
+          let val y = makeComplex128 (vre, vim)
+          in (y, fn g => [unbroadcastVar (realPartC128 g, sRe),
+                          unbroadcastVar (imagPartC128 g, sIm)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [re, im]
+    end
+
+  fun realPartC64 (z : c64) : f32 =
+    customVjpHigherOrder {
+      forward = (fn [pz] =>
+        (Tensor.realPartC64 pz,
+         fn g => [Tensor.makeComplex64 (g, Tensor.zerosLike g)])
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+      forwardVar = SOME (fn [vz] =>
+        let val y = realPartC64 vz
+        in (y, fn g => [makeComplex64 (g, Const (Tensor.zerosLike (primal g)))]) end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+    } [z]
+
+  and imagPartC64 (z : c64) : f32 =
+    customVjpHigherOrder {
+      forward = (fn [pz] =>
+        (Tensor.imagPartC64 pz,
+         fn g => [Tensor.makeComplex64 (Tensor.zerosLike g, g)])
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+      forwardVar = SOME (fn [vz] =>
+        let val y = imagPartC64 vz
+        in (y, fn g => [makeComplex64 (Const (Tensor.zerosLike (primal g)), g)]) end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+    } [z]
+
+  and makeComplex64 (re : f32, im : f32) : c64 =
+    let
+      val sRe = shape re
+      val sIm = shape im
+    in
+      customVjpHigherOrder {
+        forward = (fn [pre, pim] =>
+          (Tensor.makeComplex64 (pre, pim),
+           fn g => [unbroadcastTensor (Tensor.realPartC64 g, sRe),
+                    unbroadcastTensor (Tensor.imagPartC64 g, sIm)])
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [vre, vim] =>
+          let val y = makeComplex64 (vre, vim)
+          in (y, fn g => [unbroadcastVar (realPartC64 g, sRe),
+                          unbroadcastVar (imagPartC64 g, sIm)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [re, im]
+    end
+
+  fun absSqC128 (z : c128) : f64 =
+    customVjpHigherOrder {
+      forward = (fn [pz] =>
+        let
+          val re = Tensor.realPartC128 pz
+          val im = Tensor.imagPartC128 pz
+          val y = Tensor.add (Tensor.mul (re, re), Tensor.mul (im, im))
+          val twoZ = Tensor.mul (Tensor.scalar TensorDtype.c128 {re = 2.0, im = 0.0}, pz)
+        in
+          (y, fn g => [Tensor.mul (Tensor.makeComplex128 (g, Tensor.zerosLike g), twoZ)])
+        end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+      forwardVar = SOME (fn [vz] =>
+        let
+          val y = absSqC128 vz
+          val two = Const (Tensor.scalar TensorDtype.c128 {re = 2.0, im = 0.0})
+        in
+          (y, fn g =>
+            [mul (makeComplex128 (g, Const (Tensor.zerosLike (primal g))), mul (two, vz))])
+        end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+    } [z]
+
+  fun absC128 (z : c128) : f64 =
+    customVjpHigherOrder {
+      forward = (fn [pz] =>
+        let
+          val r = Tensor.absC128 pz
+          val zZero = Tensor.eq (r, Tensor.zerosLike r)
+          val safeR = Tensor.where' (zZero, Tensor.onesLike r, r)
+          val unitZ = Tensor.div (pz, Tensor.makeComplex128 (safeR, Tensor.zerosLike safeR))
+          val unitSafe = Tensor.where' (zZero, Tensor.zerosLike pz, unitZ)
+        in
+          (r, fn g => [Tensor.mul (Tensor.makeComplex128 (g, Tensor.zerosLike g), unitSafe)])
+        end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+      forwardVar = SOME (fn [vz] =>
+        let
+          val r = absC128 vz
+          val pr = primal r
+          val zZero = Tensor.eq (pr, Tensor.zerosLike pr)
+          val safeR = whereOp (zZero, Const (Tensor.onesLike pr), r)
+          val safeRC = makeComplex128 (safeR, Const (Tensor.zerosLike pr))
+          val unitSafe = whereOp (zZero, Const (Tensor.zerosLike (primal vz)), divOp (vz, safeRC))
+        in
+          (r, fn g => [mul (makeComplex128 (g, Const (Tensor.zerosLike (primal g))), unitSafe)])
+        end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+    } [z]
+
+  fun angleC128 (z : c128) : f64 =
+    customVjpHigherOrder {
+      forward = (fn [pz] =>
+        let
+          val y = Tensor.angleC128 pz
+          val zZero = Tensor.eq (pz, Tensor.zerosLike pz)
+          val safeZ = Tensor.where' (zZero, Tensor.onesLike pz, pz)
+          val iT = Tensor.scalar TensorDtype.c128 {re = 0.0, im = 1.0}
+          val factor = Tensor.where' (zZero, Tensor.zerosLike pz, Tensor.div (iT, Tensor.conj safeZ))
+        in
+          (y, fn g => [Tensor.mul (Tensor.makeComplex128 (g, Tensor.zerosLike g), factor)])
+        end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+      forwardVar = SOME (fn [vz] =>
+        let
+          val y = angleC128 vz
+          val pv = primal vz
+          val zZero = Tensor.eq (pv, Tensor.zerosLike pv)
+          val safeZ = whereOp (zZero, Const (Tensor.onesLike pv), vz)
+          val iC = Const (Tensor.scalar TensorDtype.c128 {re = 0.0, im = 1.0})
+          val factor = whereOp (zZero, Const (Tensor.zerosLike pv), divOp (iC, conj safeZ))
+        in
+          (y, fn g => [mul (makeComplex128 (g, Const (Tensor.zerosLike (primal g))), factor)])
+        end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+    } [z]
+
+  fun absSqC64 (z : c64) : f32 =
+    let
+      val r32 = Real32.fromLarge IEEEReal.TO_NEAREST
+      val two64 : TensorDtype.complex64 = {re = r32 2.0, im = r32 0.0}
+    in
+      customVjpHigherOrder {
+        forward = (fn [pz] =>
+          let
+            val re = Tensor.realPartC64 pz
+            val im = Tensor.imagPartC64 pz
+            val y = Tensor.add (Tensor.mul (re, re), Tensor.mul (im, im))
+            val twoZ = Tensor.mul (Tensor.scalar TensorDtype.c64 two64, pz)
+          in
+            (y, fn g => [Tensor.mul (Tensor.makeComplex64 (g, Tensor.zerosLike g), twoZ)])
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [vz] =>
+          let
+            val y = absSqC64 vz
+            val two = Const (Tensor.scalar TensorDtype.c64 two64)
+          in
+            (y, fn g =>
+              [mul (makeComplex64 (g, Const (Tensor.zerosLike (primal g))), mul (two, vz))])
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [z]
+    end
+
+  fun absC64 (z : c64) : f32 =
+    customVjpHigherOrder {
+      forward = (fn [pz] =>
+        let
+          val r = Tensor.absC64 pz
+          val zZero = Tensor.eq (r, Tensor.zerosLike r)
+          val safeR = Tensor.where' (zZero, Tensor.onesLike r, r)
+          val unitZ = Tensor.div (pz, Tensor.makeComplex64 (safeR, Tensor.zerosLike safeR))
+          val unitSafe = Tensor.where' (zZero, Tensor.zerosLike pz, unitZ)
+        in
+          (r, fn g => [Tensor.mul (Tensor.makeComplex64 (g, Tensor.zerosLike g), unitSafe)])
+        end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+      forwardVar = SOME (fn [vz] =>
+        let
+          val r = absC64 vz
+          val pr = primal r
+          val zZero = Tensor.eq (pr, Tensor.zerosLike pr)
+          val safeR = whereOp (zZero, Const (Tensor.onesLike pr), r)
+          val safeRC = makeComplex64 (safeR, Const (Tensor.zerosLike pr))
+          val unitSafe = whereOp (zZero, Const (Tensor.zerosLike (primal vz)), divOp (vz, safeRC))
+        in
+          (r, fn g => [mul (makeComplex64 (g, Const (Tensor.zerosLike (primal g))), unitSafe)])
+        end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+    } [z]
+
+  fun angleC64 (z : c64) : f32 =
+    let
+      val r32 = Real32.fromLarge IEEEReal.TO_NEAREST
+      val i64Val : TensorDtype.complex64 = {re = r32 0.0, im = r32 1.0}
+    in
+      customVjpHigherOrder {
+        forward = (fn [pz] =>
+          let
+            val y = Tensor.angleC64 pz
+            val zZero = Tensor.eq (pz, Tensor.zerosLike pz)
+            val safeZ = Tensor.where' (zZero, Tensor.onesLike pz, pz)
+            val iT = Tensor.scalar TensorDtype.c64 i64Val
+            val factor = Tensor.where' (zZero, Tensor.zerosLike pz, Tensor.div (iT, Tensor.conj safeZ))
+          in
+            (y, fn g => [Tensor.mul (Tensor.makeComplex64 (g, Tensor.zerosLike g), factor)])
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [vz] =>
+          let
+            val y = angleC64 vz
+            val pv = primal vz
+            val zZero = Tensor.eq (pv, Tensor.zerosLike pv)
+            val safeZ = whereOp (zZero, Const (Tensor.onesLike pv), vz)
+            val iC = Const (Tensor.scalar TensorDtype.c64 i64Val)
+            val factor = whereOp (zZero, Const (Tensor.zerosLike pv), divOp (iC, conj safeZ))
+          in
+            (y, fn g => [mul (makeComplex64 (g, Const (Tensor.zerosLike (primal g))), factor)])
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [z]
+    end
+
   (* ---- Elementary Transcendentals & Activations ---- *)
 
   fun exp (a : 'a var) : 'a var =
-    customVjpHigherOrder {
-      forward = (fn [pa] =>
-        let val y = Tensor.exp pa
-        in (y, fn g => [Tensor.mul (g, y)]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-      forwardVar = SOME (fn [va] =>
-        let val y = exp va
-        in (y, fn g => [mul (g, y)]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-    } [a]
+    let val isC = TensorDtype.isComplex (Tensor.dtypeId (primal a))
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          let val y = Tensor.exp pa
+          in (y, fn g => [Tensor.mul (g, if isC then Tensor.conj y else y)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let val y = exp va
+          in (y, fn g => [mul (g, if isC then conj y else y)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
 
   fun expm1 (a : 'a var) : 'a var =
-    customVjpHigherOrder {
-      forward = (fn [pa] =>
-        let val y = Tensor.expm1 pa
-        in (y, fn g => [Tensor.mul (g, Tensor.exp pa)]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-      forwardVar = SOME (fn [va] =>
-        let val y = expm1 va
-        in (y, fn g => [mul (g, exp va)]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-    } [a]
+    let val isC = TensorDtype.isComplex (Tensor.dtypeId (primal a))
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          let val y = Tensor.expm1 pa
+          in (y, fn g => [Tensor.mul (g, if isC then Tensor.conj (Tensor.exp pa) else Tensor.exp pa)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let val y = expm1 va
+          in (y, fn g => [mul (g, if isC then conj (exp va) else exp va)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
 
   fun log1p (a : 'a var) : 'a var =
-    customVjpHigherOrder {
-      forward = (fn [pa] =>
-        let val denom = Tensor.add (Tensor.onesLike pa, pa)
-        in (Tensor.log1p pa, fn g => [Tensor.div (g, denom)]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-      forwardVar = SOME (fn [va] =>
-        let
-          val y = log1p va
-          val ones = Const (Tensor.onesLike (primal va))
-        in (y, fn g => [divOp (g, add (ones, va))]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-    } [a]
+    let val isC = TensorDtype.isComplex (Tensor.dtypeId (primal a))
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          let val denom = Tensor.add (Tensor.onesLike pa, pa)
+          in (Tensor.log1p pa, fn g => [Tensor.div (g, if isC then Tensor.conj denom else denom)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let
+            val y = log1p va
+            val ones = Const (Tensor.onesLike (primal va))
+            val denom = add (ones, va)
+          in (y, fn g => [divOp (g, if isC then conj denom else denom)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
 
   fun sqrt (a : 'a var) : 'a var =
-    customVjpHigherOrder {
-      forward = (fn [pa] =>
-        let
-          val y = Tensor.sqrt pa
-          val two = realScalarLike (y, 2.0)
-        in (y, fn g => [Tensor.div (g, Tensor.mul (two, y))]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-      forwardVar = SOME (fn [va] =>
-        let
-          val y = sqrt va
-          val two = Const (realScalarLike (primal y, 2.0))
-        in (y, fn g => [divOp (g, mul (two, y))]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-    } [a]
+    let val isC = TensorDtype.isComplex (Tensor.dtypeId (primal a))
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          let
+            val y = Tensor.sqrt pa
+            val two = realScalarLike (y, 2.0)
+            val denom = Tensor.mul (two, y)
+          in (y, fn g => [Tensor.div (g, if isC then Tensor.conj denom else denom)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let
+            val y = sqrt va
+            val two = Const (realScalarLike (primal y, 2.0))
+            val denom = mul (two, y)
+          in (y, fn g => [divOp (g, if isC then conj denom else denom)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
 
   fun sin (a : 'a var) : 'a var =
-    customVjpHigherOrder {
-      forward = (fn [pa] => (Tensor.sin pa, fn g => [Tensor.mul (g, Tensor.cos pa)])
-                  | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-      forwardVar = SOME (fn [va] =>
-        let val y = sin va
-        in (y, fn g => [mul (g, cos va)]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-    } [a]
+    let val isC = TensorDtype.isComplex (Tensor.dtypeId (primal a))
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          (Tensor.sin pa, fn g => [Tensor.mul (g, if isC then Tensor.conj (Tensor.cos pa) else Tensor.cos pa)])
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let val y = sin va
+          in (y, fn g => [mul (g, if isC then conj (cos va) else cos va)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
 
   and cos (a : 'a var) : 'a var =
-    customVjpHigherOrder {
-      forward = (fn [pa] => (Tensor.cos pa, fn g => [Tensor.neg (Tensor.mul (g, Tensor.sin pa))])
-                  | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-      forwardVar = SOME (fn [va] =>
-        let val y = cos va
-        in (y, fn g => [neg (mul (g, sin va))]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-    } [a]
+    let val isC = TensorDtype.isComplex (Tensor.dtypeId (primal a))
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          (Tensor.cos pa, fn g => [Tensor.neg (Tensor.mul (g, if isC then Tensor.conj (Tensor.sin pa) else Tensor.sin pa))])
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let val y = cos va
+          in (y, fn g => [neg (mul (g, if isC then conj (sin va) else sin va))]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
 
   fun tan (a : 'a var) : 'a var =
-    customVjpHigherOrder {
-      forward = (fn [pa] =>
-        let val c = Tensor.cos pa
-        in (Tensor.tan pa, fn g => [Tensor.div (g, Tensor.mul (c, c))]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-      forwardVar = SOME (fn [va] =>
-        let
-          val y = tan va
-          val c = cos va
-        in (y, fn g => [divOp (g, mul (c, c))]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-    } [a]
+    let val isC = TensorDtype.isComplex (Tensor.dtypeId (primal a))
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          let
+            val c = Tensor.cos pa
+            val c2 = Tensor.mul (c, c)
+          in (Tensor.tan pa, fn g => [Tensor.div (g, if isC then Tensor.conj c2 else c2)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let
+            val y = tan va
+            val c = cos va
+            val c2 = mul (c, c)
+          in (y, fn g => [divOp (g, if isC then conj c2 else c2)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
 
   fun tanh (a : 'a var) : 'a var =
-    customVjpHigherOrder {
-      forward = (fn [pa] =>
-        let
-          val y = Tensor.tanh pa
-          val ones = Tensor.onesLike y
-        in (y, fn g => [Tensor.mul (g, Tensor.sub (ones, Tensor.mul (y, y)))]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-      forwardVar = SOME (fn [va] =>
-        let
-          val y = tanh va
-          val ones = Const (Tensor.onesLike (primal y))
-        in (y, fn g => [mul (g, sub (ones, mul (y, y)))]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-    } [a]
+    let val isC = TensorDtype.isComplex (Tensor.dtypeId (primal a))
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          let
+            val y = Tensor.tanh pa
+            val ones = Tensor.onesLike y
+            val d = Tensor.sub (ones, Tensor.mul (y, y))
+          in (y, fn g => [Tensor.mul (g, if isC then Tensor.conj d else d)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let
+            val y = tanh va
+            val ones = Const (Tensor.onesLike (primal y))
+            val d = sub (ones, mul (y, y))
+          in (y, fn g => [mul (g, if isC then conj d else d)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
 
   fun sinh (a : 'a var) : 'a var =
-    customVjpHigherOrder {
-      forward = (fn [pa] => (Tensor.sinh pa, fn g => [Tensor.mul (g, Tensor.cosh pa)])
-                  | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-      forwardVar = SOME (fn [va] =>
-        let val y = sinh va
-        in (y, fn g => [mul (g, cosh va)]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-    } [a]
+    let val isC = TensorDtype.isComplex (Tensor.dtypeId (primal a))
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          (Tensor.sinh pa, fn g => [Tensor.mul (g, if isC then Tensor.conj (Tensor.cosh pa) else Tensor.cosh pa)])
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let val y = sinh va
+          in (y, fn g => [mul (g, if isC then conj (cosh va) else cosh va)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
 
   and cosh (a : 'a var) : 'a var =
-    customVjpHigherOrder {
-      forward = (fn [pa] => (Tensor.cosh pa, fn g => [Tensor.mul (g, Tensor.sinh pa)])
-                  | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-      forwardVar = SOME (fn [va] =>
-        let val y = cosh va
-        in (y, fn g => [mul (g, sinh va)]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-    } [a]
+    let val isC = TensorDtype.isComplex (Tensor.dtypeId (primal a))
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          (Tensor.cosh pa, fn g => [Tensor.mul (g, if isC then Tensor.conj (Tensor.sinh pa) else Tensor.sinh pa)])
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let val y = cosh va
+          in (y, fn g => [mul (g, if isC then conj (sinh va) else sinh va)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
 
   fun erf (a : 'a var) : 'a var =
-    customVjpHigherOrder {
+    let val () = checkRealFloat ("erf", primal a)
+    in
+      customVjpHigherOrder {
       forward = (fn [pa] =>
         let
           val y = mapRealUnary Special.erf pa
@@ -1536,6 +2005,7 @@ struct
         end
         | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
     } [a]
+    end
 
   fun sigmoidTensor (pa : 'a Tensor.t) : 'a Tensor.t =
     if Tensor.dtypeId pa = TensorDtype.F64 then
@@ -1552,59 +2022,70 @@ struct
       end
 
   fun sigmoid (a : 'a var) : 'a var =
-    customVjpHigherOrder {
-      forward = (fn [pa] =>
-        let
-          val s = sigmoidTensor pa
-          val ones = Tensor.onesLike s
-        in (s, fn g => [Tensor.mul (g, Tensor.mul (s, Tensor.sub (ones, s)))]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-      forwardVar = SOME (fn [va] =>
-        let
-          val s = sigmoid va
-          val ones = Const (Tensor.onesLike (primal s))
-        in (s, fn g => [mul (g, mul (s, sub (ones, s)))]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-    } [a]
+    let val () = checkRealFloat ("sigmoid", primal a)
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          let
+            val s = sigmoidTensor pa
+            val ones = Tensor.onesLike s
+          in (s, fn g => [Tensor.mul (g, Tensor.mul (s, Tensor.sub (ones, s)))]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let
+            val s = sigmoid va
+            val ones = Const (Tensor.onesLike (primal s))
+          in (s, fn g => [mul (g, mul (s, sub (ones, s)))]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
 
   fun softplus (a : 'a var) : 'a var =
-    customVjpHigherOrder {
-      forward = (fn [pa] =>
-        let
-          val y =
-            if Tensor.dtypeId pa = TensorDtype.F64 then mapRealUnary softplusReal pa
-            else
-              let val z = Tensor.zerosLike pa
-              in Tensor.add (Tensor.maximum (pa, z), Tensor.log1p (Tensor.exp (Tensor.neg (Tensor.abs pa)))) end
-          val s = sigmoidTensor pa
-        in (y, fn g => [Tensor.mul (g, s)]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-      forwardVar = SOME (fn [va] =>
-        let val y = softplus va
-        in (y, fn g => [mul (g, sigmoid va)]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-    } [a]
+    let val () = checkRealFloat ("softplus", primal a)
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          let
+            val y =
+              if Tensor.dtypeId pa = TensorDtype.F64 then mapRealUnary softplusReal pa
+              else
+                let val z = Tensor.zerosLike pa
+                in Tensor.add (Tensor.maximum (pa, z), Tensor.log1p (Tensor.exp (Tensor.neg (Tensor.abs pa)))) end
+            val s = sigmoidTensor pa
+          in (y, fn g => [Tensor.mul (g, s)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let val y = softplus va
+          in (y, fn g => [mul (g, sigmoid va)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
 
   fun relu (a : 'a var) : 'a var =
-    customVjpHigherOrder {
-      forward = (fn [pa] =>
-        let
-          val z = Tensor.zerosLike pa
-          val y = Tensor.maximum (pa, z)
-          val pos = Tensor.gt (pa, z)
-        in (y, fn g => [Tensor.where' (pos, g, z)]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-      forwardVar = SOME (fn [va] =>
-        let
-          val y = relu va
-          val z = Tensor.zerosLike (primal va)
-          val pos = Tensor.gt (primal va, z)
-        in (y, fn g => [whereOp (pos, g, Const z)]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-    } [a]
+    let val () = checkRealFloat ("relu", primal a)
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          let
+            val z = Tensor.zerosLike pa
+            val y = Tensor.maximum (pa, z)
+            val pos = Tensor.gt (pa, z)
+          in (y, fn g => [Tensor.where' (pos, g, z)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let
+            val y = relu va
+            val z = Tensor.zerosLike (primal va)
+            val pos = Tensor.gt (primal va, z)
+          in (y, fn g => [whereOp (pos, g, Const z)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
 
   fun gelu (a : 'a var) : 'a var =
-    customVjpHigherOrder {
+    let val () = checkRealFloat ("gelu", primal a)
+    in
+      customVjpHigherOrder {
       forward = (fn [pa] =>
         if Tensor.dtypeId pa = TensorDtype.F64 then
           let
@@ -1661,29 +2142,34 @@ struct
         end
         | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
     } [a]
+    end
 
   fun silu (a : 'a var) : 'a var =
-    customVjpHigherOrder {
-      forward = (fn [pa] =>
-        let
-          val s = sigmoidTensor pa
-          val ones = Tensor.onesLike s
-          val y = Tensor.mul (pa, s)
-          val d = Tensor.mul (s, Tensor.add (ones, Tensor.mul (pa, Tensor.sub (ones, s))))
-        in (y, fn g => [Tensor.mul (g, d)]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-      forwardVar = SOME (fn [va] =>
-        let
-          val s = sigmoid va
-          val ones = Const (Tensor.onesLike (primal s))
-          val y = mul (va, s)
-          val d = mul (s, add (ones, mul (va, sub (ones, s))))
-        in (y, fn g => [mul (g, d)]) end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-    } [a]
+    let val () = checkRealFloat ("silu", primal a)
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          let
+            val s = sigmoidTensor pa
+            val ones = Tensor.onesLike s
+            val y = Tensor.mul (pa, s)
+            val d = Tensor.mul (s, Tensor.add (ones, Tensor.mul (pa, Tensor.sub (ones, s))))
+          in (y, fn g => [Tensor.mul (g, d)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let
+            val s = sigmoid va
+            val ones = Const (Tensor.onesLike (primal s))
+            val y = mul (va, s)
+            val d = mul (s, add (ones, mul (va, sub (ones, s))))
+          in (y, fn g => [mul (g, d)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
 
   fun logsumexp {axes, keepdims} (a : 'a var) : 'a var =
     let
+      val () = checkRealFloat ("logsumexp", primal a)
       val sa = shape a
     in
       customVjpHigherOrder {
@@ -1714,6 +2200,7 @@ struct
 
   fun softmax {axis} (a : 'a var) : 'a var =
     let
+      val () = checkRealFloat ("softmax", primal a)
       val rk = rank a
       val ax = if axis < 0 then rk + axis else axis
     in
@@ -1743,6 +2230,7 @@ struct
 
   fun logSoftmax {axis} (a : 'a var) : 'a var =
     let
+      val () = checkRealFloat ("logSoftmax", primal a)
       val rk = rank a
       val ax = if axis < 0 then rk + axis else axis
     in
@@ -1808,6 +2296,7 @@ struct
 
   fun variance {axes, keepdims, ddof} (a : 'a var) : 'a var =
     let
+      val () = checkRealFloat ("variance", primal a)
       val sa = shape a
     in
       customVjpHigherOrder {
@@ -1846,6 +2335,7 @@ struct
 
   fun std {axes, keepdims, ddof} (a : 'a var) : 'a var =
     let
+      val () = checkRealFloat ("std", primal a)
       val sa = shape a
     in
       customVjpHigherOrder {
@@ -1902,8 +2392,11 @@ struct
 
   fun norm {kind, axes, keepdims} (a : 'a var) : 'a var =
     let
+      val pa0 = primal a
+      val () = checkDiff ("norm", pa0)
       val sa = shape a
       val dt = dtype a
+      val isC = TensorDtype.isComplex (Tensor.dtypeId pa0)
     in
       customVjpHigherOrder {
         forward = (fn [pa] =>
@@ -1914,9 +2407,15 @@ struct
             val ones = Tensor.onesLike pa
             val isZero = Tensor.eq (yk, z)
             val safeYk = Tensor.where' (isZero, ones, yk)
+            val absPa = if isC then absComplexTensor pa else Tensor.abs pa
+            val isZeroEl = Tensor.eq (absPa, z)
+            val safeAbs = Tensor.where' (isZeroEl, ones, absPa)
+            val unitPa =
+              if isC then Tensor.where' (isZeroEl, z, Tensor.div (pa, safeAbs))
+              else Tensor.sign pa
             fun tieAbsMask () =
               let
-                val eqM = Tensor.eq (Tensor.abs pa, yk)
+                val eqM = Tensor.eq (absPa, yk)
                 val mF = Tensor.where' (eqM, ones, z)
                 val cnt = Tensor.broadcastTo (Tensor.sum {axes = axes, keepdims = true} mF, sa)
               in
@@ -1925,27 +2424,30 @@ struct
           in
             (y, fn g =>
               let
-                val gk = Tensor.broadcastTo (restoreReducedTensor (sa, axes, keepdims, g), sa)
+                val gkRaw = Tensor.broadcastTo (restoreReducedTensor (sa, axes, keepdims, g), sa)
+                val gk = if isC then realEmbedTensor gkRaw else gkRaw
               in
                 case kind of
-                  Tensor.NormL1 => [Tensor.mul (gk, Tensor.sign pa)]
+                  Tensor.NormL1 => [Tensor.mul (gk, unitPa)]
                 | Tensor.NormInf =>
                     let val (mF, cnt) = tieAbsMask ()
-                    in [Tensor.div (Tensor.mul (Tensor.mul (gk, Tensor.sign pa), mF), cnt)] end
+                    in [Tensor.div (Tensor.mul (Tensor.mul (gk, unitPa), mF), cnt)] end
                 | Tensor.NormNegInf =>
                     let val (mF, cnt) = tieAbsMask ()
-                    in [Tensor.div (Tensor.mul (Tensor.mul (gk, Tensor.sign pa), mF), cnt)] end
+                    in [Tensor.div (Tensor.mul (Tensor.mul (gk, unitPa), mF), cnt)] end
                 | Tensor.NormLp p =>
                     if Real.== (p, 0.0) then [z]
-                    else if Real.== (p, 1.0) then [Tensor.mul (gk, Tensor.sign pa)]
+                    else if Real.== (p, 1.0) then [Tensor.mul (gk, unitPa)]
                     else if not (Real.isFinite p) then
                       let val (mF, cnt) = tieAbsMask ()
-                      in [Tensor.div (Tensor.mul (Tensor.mul (gk, Tensor.sign pa), mF), cnt)] end
+                      in [Tensor.div (Tensor.mul (Tensor.mul (gk, unitPa), mF), cnt)] end
                     else
                       let
                         val pM1 = realScalarLike (pa, p - 1.0)
-                        val ratio = Tensor.div (Tensor.abs pa, safeYk)
-                        val gradRaw = Tensor.mul (gk, Tensor.mul (Tensor.sign pa, Tensor.pow (ratio, pM1)))
+                        val ratio = Tensor.div (absPa, safeYk)
+                        val safeRatio = Tensor.where' (isZeroEl, ones, ratio)
+                        val gradRaw = Tensor.where' (isZeroEl, z,
+                          Tensor.mul (gk, Tensor.mul (unitPa, Tensor.pow (safeRatio, pM1))))
                       in
                         [Tensor.where' (isZero, z, gradRaw)]
                       end
@@ -1963,33 +2465,44 @@ struct
             val ones = Tensor.onesLike pa
             val isZero = Tensor.eq (primal yk, z)
             val safeYk = whereOp (isZero, Const ones, yk)
+            val absPa = if isC then absComplexTensor pa else Tensor.abs pa
+            val isZeroEl = Tensor.eq (absPa, z)
+            val absVa = abs va
+            val safeAbsVar = whereOp (isZeroEl, Const ones, absVa)
+            val unitVa =
+              if isC then whereOp (isZeroEl, Const z, divOp (va, safeAbsVar))
+              else Const (Tensor.sign pa)
           in
             (y, fn g =>
               let
-                val gk = broadcastTo (if keepdims then g else reshape (g, restoreReducedShape (sa, axes, false)), sa)
+                val gkRaw = broadcastTo (if keepdims then g else reshape (g, restoreReducedShape (sa, axes, false)), sa)
+                val gk = if isC then realEmbedVar gkRaw else gkRaw
                 fun tieAbsMaskVar () =
                   let
-                    val eqM = Tensor.eq (Tensor.abs pa, primal yk)
+                    val eqM = Tensor.eq (absPa, primal yk)
                     val mF = Tensor.where' (eqM, ones, z)
                     val cnt = Tensor.broadcastTo (Tensor.sum {axes = axes, keepdims = true} mF, sa)
                   in
-                    [divOp (mul (mul (gk, Const (Tensor.sign pa)), Const mF), Const cnt)]
+                    [divOp (mul (mul (gk, unitVa), Const mF), Const cnt)]
                   end
               in
                 case kind of
-                  Tensor.NormL1 => [mul (gk, Const (Tensor.sign pa))]
+                  Tensor.NormL1 => [mul (gk, unitVa)]
                 | Tensor.NormInf => tieAbsMaskVar ()
                 | Tensor.NormNegInf => tieAbsMaskVar ()
                 | Tensor.NormLp p =>
                     if Real.== (p, 0.0) then [Const z]
-                    else if Real.== (p, 1.0) then [mul (gk, Const (Tensor.sign pa))]
+                    else if Real.== (p, 1.0) then [mul (gk, unitVa)]
                     else if not (Real.isFinite p) then tieAbsMaskVar ()
                     else
                       let
                         val pM1 = Const (realScalarLike (pa, p - 1.0))
-                        val ratio = divOp (abs va, safeYk)
+                        val ratio = divOp (absVa, safeYk)
+                        val safeRatio = whereOp (isZeroEl, Const ones, ratio)
+                        val gradRaw = whereOp (isZeroEl, Const z,
+                          mul (gk, mul (unitVa, pow (safeRatio, pM1))))
                       in
-                        [whereOp (isZero, Const z, mul (gk, mul (Const (Tensor.sign pa), pow (ratio, pM1))))]
+                        [whereOp (isZero, Const z, gradRaw)]
                       end
                 | _ =>
                     [whereOp (isZero, Const z, divOp (mul (gk, va), safeYk))]
@@ -2001,6 +2514,7 @@ struct
 
   fun max {axes, keepdims} (a : 'a var) : 'a var =
     let
+      val () = checkRealFloat ("max", primal a)
       val sa = shape a
     in
       customVjpHigherOrder {
@@ -2038,6 +2552,7 @@ struct
 
   fun min {axes, keepdims} (a : 'a var) : 'a var =
     let
+      val () = checkRealFloat ("min", primal a)
       val sa = shape a
     in
       customVjpHigherOrder {
@@ -2388,9 +2903,9 @@ struct
   fun cast (targetDt : 'b TensorDtype.dtype) (a : 'a var) : 'b var =
     let
       val srcDt = dtype a
-      val targetIsFloat = TensorDtype.isFloat (TensorDtype.id targetDt)
+      val targetIsDiff = isDiffDtype (TensorDtype.id targetDt)
     in
-      if not targetIsFloat then Const (Tensor.cast targetDt (primal a))
+      if not targetIsDiff then Const (Tensor.cast targetDt (primal a))
       else
         customVjpHigherOrder {
           forward = (fn [pa] => (Tensor.cast targetDt pa, fn g => [Tensor.cast srcDt g])
@@ -2574,50 +3089,53 @@ struct
       val sb = Tensor.shape pb
       val ra = List.length sa
       val rb = List.length sb
+      val isC = TensorDtype.isComplex (Tensor.dtypeId pa)
+      fun conjT x = if isC then Tensor.conj x else x
+      fun conjV x = if isC then conj x else x
       fun bwdTensor (xa, xb, g) =
         if ra = 1 andalso rb = 1 then
-          [Tensor.mul (g, xb), Tensor.mul (g, xa)]
+          [Tensor.mul (g, conjT xb), Tensor.mul (g, conjT xa)]
         else if ra = 1 andalso rb >= 2 then
           let
             val xa1 = Tensor.unsqueeze (xa, 0)
             val g1 = Tensor.unsqueeze (g, ~2)
-            val da1 = Blas.matmul (g1, Tensor.transpose2d xb)
+            val da1 = Blas.matmul (g1, conjT (Tensor.transpose2d xb))
             val da = unbroadcastTensor (Tensor.squeeze (da1, SOME [~2]), sa)
-            val db = unbroadcastTensor (Blas.matmul (Tensor.transpose2d xa1, g1), sb)
+            val db = unbroadcastTensor (Blas.matmul (conjT (Tensor.transpose2d xa1), g1), sb)
           in [da, db] end
         else if ra >= 2 andalso rb = 1 then
           let
             val xb1 = Tensor.unsqueeze (xb, 1)
             val g1 = Tensor.unsqueeze (g, ~1)
-            val da = unbroadcastTensor (Blas.matmul (g1, Tensor.transpose2d xb1), sa)
-            val db1 = Blas.matmul (Tensor.transpose2d xa, g1)
+            val da = unbroadcastTensor (Blas.matmul (g1, conjT (Tensor.transpose2d xb1)), sa)
+            val db1 = Blas.matmul (conjT (Tensor.transpose2d xa), g1)
             val db = unbroadcastTensor (Tensor.squeeze (db1, SOME [~1]), sb)
           in [da, db] end
         else
           let
-            val da = unbroadcastTensor (Blas.matmul (g, Tensor.transpose2d xb), sa)
-            val db = unbroadcastTensor (Blas.matmul (Tensor.transpose2d xa, g), sb)
+            val da = unbroadcastTensor (Blas.matmul (g, conjT (Tensor.transpose2d xb)), sa)
+            val db = unbroadcastTensor (Blas.matmul (conjT (Tensor.transpose2d xa), g), sb)
           in [da, db] end
       fun bwdVar (va, vb, g) =
         if ra = 1 andalso rb = 1 then
-          [mul (g, vb), mul (g, va)]
+          [mul (g, conjV vb), mul (g, conjV va)]
         else if ra = 1 andalso rb >= 2 then
           let
             val va1 = unsqueeze (va, 0)
             val g1 = unsqueeze (g, ~2)
-            val da = unbroadcastVar (squeeze (matmul (g1, transpose2d vb), SOME [~2]), sa)
-            val db = unbroadcastVar (matmul (transpose2d va1, g1), sb)
+            val da = unbroadcastVar (squeeze (matmul (g1, conjV (transpose2d vb)), SOME [~2]), sa)
+            val db = unbroadcastVar (matmul (conjV (transpose2d va1), g1), sb)
           in [da, db] end
         else if ra >= 2 andalso rb = 1 then
           let
             val vb1 = unsqueeze (vb, 1)
             val g1 = unsqueeze (g, ~1)
-            val da = unbroadcastVar (matmul (g1, transpose2d vb1), sa)
-            val db = unbroadcastVar (squeeze (matmul (transpose2d va, g1), SOME [~1]), sb)
+            val da = unbroadcastVar (matmul (g1, conjV (transpose2d vb1)), sa)
+            val db = unbroadcastVar (squeeze (matmul (conjV (transpose2d va), g1), SOME [~1]), sb)
           in [da, db] end
         else
-          [unbroadcastVar (matmul (g, transpose2d vb), sa),
-           unbroadcastVar (matmul (transpose2d va, g), sb)]
+          [unbroadcastVar (matmul (g, conjV (transpose2d vb)), sa),
+           unbroadcastVar (matmul (conjV (transpose2d va), g), sb)]
     in
       customVjpHigherOrder {
         forward = (fn [xa, xb] =>
@@ -2631,22 +3149,29 @@ struct
     end
 
   fun bmm (a : 'a var, b : 'a var) : 'a var =
-    customVjpHigherOrder {
-      forward = (fn [xa, xb] =>
-        (Blas.bmm (xa, xb),
-         fn g =>
-           [Blas.bmm (g, Tensor.transpose2d xb),
-            Blas.bmm (Tensor.transpose2d xa, g)])
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
-      forwardVar = SOME (fn [va, vb] =>
-        let val y = bmm (va, vb)
-        in
-          (y, fn g =>
-            [bmm (g, transpose2d vb),
-             bmm (transpose2d va, g)])
-        end
-        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
-    } [a, b]
+    let val isC = TensorDtype.isComplex (Tensor.dtypeId (primal a))
+    in
+      customVjpHigherOrder {
+        forward = (fn [xa, xb] =>
+          (Blas.bmm (xa, xb),
+           fn g =>
+             let
+               val xbH = if isC then Tensor.conj (Tensor.transpose2d xb) else Tensor.transpose2d xb
+               val xaH = if isC then Tensor.conj (Tensor.transpose2d xa) else Tensor.transpose2d xa
+             in [Blas.bmm (g, xbH), Blas.bmm (xaH, g)] end)
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va, vb] =>
+          let val y = bmm (va, vb)
+          in
+            (y, fn g =>
+              let
+                val vbH = if isC then conj (transpose2d vb) else transpose2d vb
+                val vaH = if isC then conj (transpose2d va) else transpose2d va
+              in [bmm (g, vbH), bmm (vaH, g)] end)
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a, b]
+    end
 
   fun gemm {transA : Blas.trans, transB : Blas.trans, alpha : 'a,
             a : 'a var, b : 'a var, beta : 'a, c : 'a var option} : 'a var =
@@ -2654,46 +3179,128 @@ struct
       val pa = primal a
       val pb = primal b
       val () = checkSameDtype ("gemm", pa, pb)
-      val zeroVal = scalarOf (Tensor.dtype pa, 0.0)
-      fun flipTrans Blas.NoTrans = Blas.Trans
-        | flipTrans _ = Blas.NoTrans
-      fun normTrans Blas.NoTrans = Blas.NoTrans
-        | normTrans _ = Blas.Trans
+      val dt = Tensor.dtype pa
+      val isC = TensorDtype.isComplex (TensorDtype.id dt)
+      val zeroVal = scalarOf (dt, 0.0)
+      val conjAlpha = if isC then conjScalar (dt, alpha) else alpha
+      val conjBeta = if isC then conjScalar (dt, beta) else beta
+      fun conjT x = if isC then Tensor.conj x else x
+      fun conjV x = if isC then conj x else x
       fun bwdABTensor (xa, xb, g) =
         let
           val da =
-            if normTrans transA = Blas.NoTrans then
-              Blas.gemm {transA = Blas.NoTrans, transB = flipTrans transB,
-                         alpha = alpha, a = g, b = xb, beta = zeroVal, c = NONE}
-            else
-              Blas.gemm {transA = transB, transB = Blas.Trans,
-                         alpha = alpha, a = xb, b = g, beta = zeroVal, c = NONE}
+            case transA of
+              Blas.NoTrans =>
+                let
+                  val (tb, xb') =
+                    case transB of
+                      Blas.NoTrans => (Blas.ConjTrans, xb)
+                    | Blas.Trans => (Blas.NoTrans, conjT xb)
+                    | Blas.ConjTrans => (Blas.NoTrans, xb)
+                in
+                  Blas.gemm {transA = Blas.NoTrans, transB = tb,
+                             alpha = conjAlpha, a = g, b = xb', beta = zeroVal, c = NONE}
+                end
+            | Blas.Trans =>
+                let
+                  val (ta, xb') =
+                    case transB of
+                      Blas.NoTrans => (Blas.NoTrans, conjT xb)
+                    | Blas.Trans => (Blas.ConjTrans, xb)
+                    | Blas.ConjTrans => (Blas.Trans, xb)
+                in
+                  Blas.gemm {transA = ta, transB = Blas.Trans,
+                             alpha = conjAlpha, a = xb', b = g, beta = zeroVal, c = NONE}
+                end
+            | Blas.ConjTrans =>
+                Blas.gemm {transA = transB, transB = Blas.ConjTrans,
+                           alpha = alpha, a = xb, b = g, beta = zeroVal, c = NONE}
           val db =
-            if normTrans transB = Blas.NoTrans then
-              Blas.gemm {transA = flipTrans transA, transB = Blas.NoTrans,
-                         alpha = alpha, a = xa, b = g, beta = zeroVal, c = NONE}
-            else
-              Blas.gemm {transA = Blas.Trans, transB = transA,
-                         alpha = alpha, a = g, b = xa, beta = zeroVal, c = NONE}
+            case transB of
+              Blas.NoTrans =>
+                let
+                  val (ta, xa') =
+                    case transA of
+                      Blas.NoTrans => (Blas.ConjTrans, xa)
+                    | Blas.Trans => (Blas.NoTrans, conjT xa)
+                    | Blas.ConjTrans => (Blas.NoTrans, xa)
+                in
+                  Blas.gemm {transA = ta, transB = Blas.NoTrans,
+                             alpha = conjAlpha, a = xa', b = g, beta = zeroVal, c = NONE}
+                end
+            | Blas.Trans =>
+                let
+                  val (tb, xa') =
+                    case transA of
+                      Blas.NoTrans => (Blas.NoTrans, conjT xa)
+                    | Blas.Trans => (Blas.ConjTrans, xa)
+                    | Blas.ConjTrans => (Blas.Trans, xa)
+                in
+                  Blas.gemm {transA = Blas.Trans, transB = tb,
+                             alpha = conjAlpha, a = g, b = xa', beta = zeroVal, c = NONE}
+                end
+            | Blas.ConjTrans =>
+                Blas.gemm {transA = Blas.ConjTrans, transB = transA,
+                           alpha = alpha, a = g, b = xa, beta = zeroVal, c = NONE}
         in
           (da, db)
         end
       fun bwdABVar (va, vb, g) =
         let
           val da =
-            if normTrans transA = Blas.NoTrans then
-              gemm {transA = Blas.NoTrans, transB = flipTrans transB,
-                    alpha = alpha, a = g, b = vb, beta = zeroVal, c = NONE}
-            else
-              gemm {transA = transB, transB = Blas.Trans,
-                    alpha = alpha, a = vb, b = g, beta = zeroVal, c = NONE}
+            case transA of
+              Blas.NoTrans =>
+                let
+                  val (tb, vb') =
+                    case transB of
+                      Blas.NoTrans => (Blas.ConjTrans, vb)
+                    | Blas.Trans => (Blas.NoTrans, conjV vb)
+                    | Blas.ConjTrans => (Blas.NoTrans, vb)
+                in
+                  gemm {transA = Blas.NoTrans, transB = tb,
+                        alpha = conjAlpha, a = g, b = vb', beta = zeroVal, c = NONE}
+                end
+            | Blas.Trans =>
+                let
+                  val (ta, vb') =
+                    case transB of
+                      Blas.NoTrans => (Blas.NoTrans, conjV vb)
+                    | Blas.Trans => (Blas.ConjTrans, vb)
+                    | Blas.ConjTrans => (Blas.Trans, vb)
+                in
+                  gemm {transA = ta, transB = Blas.Trans,
+                        alpha = conjAlpha, a = vb', b = g, beta = zeroVal, c = NONE}
+                end
+            | Blas.ConjTrans =>
+                gemm {transA = transB, transB = Blas.ConjTrans,
+                      alpha = alpha, a = vb, b = g, beta = zeroVal, c = NONE}
           val db =
-            if normTrans transB = Blas.NoTrans then
-              gemm {transA = flipTrans transA, transB = Blas.NoTrans,
-                    alpha = alpha, a = va, b = g, beta = zeroVal, c = NONE}
-            else
-              gemm {transA = Blas.Trans, transB = transA,
-                    alpha = alpha, a = g, b = va, beta = zeroVal, c = NONE}
+            case transB of
+              Blas.NoTrans =>
+                let
+                  val (ta, va') =
+                    case transA of
+                      Blas.NoTrans => (Blas.ConjTrans, va)
+                    | Blas.Trans => (Blas.NoTrans, conjV va)
+                    | Blas.ConjTrans => (Blas.NoTrans, va)
+                in
+                  gemm {transA = ta, transB = Blas.NoTrans,
+                        alpha = conjAlpha, a = va', b = g, beta = zeroVal, c = NONE}
+                end
+            | Blas.Trans =>
+                let
+                  val (tb, va') =
+                    case transA of
+                      Blas.NoTrans => (Blas.NoTrans, conjV va)
+                    | Blas.Trans => (Blas.ConjTrans, va)
+                    | Blas.ConjTrans => (Blas.Trans, va)
+                in
+                  gemm {transA = Blas.Trans, transB = tb,
+                        alpha = conjAlpha, a = g, b = va', beta = zeroVal, c = NONE}
+                end
+            | Blas.ConjTrans =>
+                gemm {transA = Blas.ConjTrans, transB = transA,
+                      alpha = alpha, a = g, b = va, beta = zeroVal, c = NONE}
         in
           (da, db)
         end
@@ -2720,14 +3327,14 @@ struct
                fn g =>
                  let
                    val (da, db) = bwdABTensor (xa, xb, g)
-                   val dc = Tensor.mul (Tensor.scalar (Tensor.dtype xc) beta, g)
+                   val dc = Tensor.mul (Tensor.scalar (Tensor.dtype xc) conjBeta, g)
                  in [da, db, dc] end)
               | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
             forwardVar = SOME (fn [va, vb, vc] =>
               let
                 val y = gemm {transA = transA, transB = transB, alpha = alpha,
                               a = va, b = vb, beta = beta, c = SOME vc}
-                val betaC = Const (Tensor.scalar (dtype vc) beta)
+                val betaC = Const (Tensor.scalar (dtype vc) conjBeta)
               in
                 (y, fn g =>
                   let val (da, db) = bwdABVar (va, vb, g)
@@ -2881,6 +3488,7 @@ struct
                            bcastShapes : int list list, dY : 'a Tensor.t, idx : int) : 'a Tensor.t =
       let
         val xI = List.nth (xs, idx)
+        val isC = TensorDtype.isComplex (Tensor.dtypeId xI)
         val origShp = Tensor.shape xI
         val bShp = List.nth (bcastShapes, idx)
         val labelsI = List.nth (inLabelsList, idx)
@@ -2888,7 +3496,7 @@ struct
         fun collectOthers (_, [], [], acc) = List.rev acc
           | collectOthers (j, x :: xr, ls :: lr, acc) =
               if j = idx then collectOthers (j + 1, xr, lr, acc)
-              else collectOthers (j + 1, xr, lr, (x, ls) :: acc)
+              else collectOthers (j + 1, xr, lr, ((if isC then Tensor.conj x else x), ls) :: acc)
           | collectOthers (_, _, _, acc) = List.rev acc
         val otherPairs = collectOthers (0, xs, inLabelsList, []) @ [(dY, outLabels)]
         val otherLabelSet = List.concat (List.map #2 otherPairs)
@@ -2997,6 +3605,7 @@ struct
           fun einsumGradVar (vxs : 'a var list, gY : 'a var, idx : int) : 'a var =
             let
               val vI = List.nth (vxs, idx)
+              val isC = TensorDtype.isComplex (Tensor.dtypeId (primal vI))
               val origShp = shape vI
               val bShp = List.nth (bcastShapes, idx)
               val labelsI = List.nth (inLabelsList, idx)
@@ -3010,7 +3619,7 @@ struct
                   fun collectOthers (_, [], [], acc) = List.rev acc
                     | collectOthers (j, v :: vr, ls :: lr, acc) =
                         if j = idx then collectOthers (j + 1, vr, lr, acc)
-                        else collectOthers (j + 1, vr, lr, (v, ls) :: acc)
+                        else collectOthers (j + 1, vr, lr, ((if isC then conj v else v), ls) :: acc)
                     | collectOthers (_, _, _, acc) = List.rev acc
                   val otherPairs = collectOthers (0, vxs, inLabelsList, []) @ [(gY, outLabels)]
                   val otherLabelSet = List.concat (List.map #2 otherPairs)
@@ -3043,7 +3652,7 @@ struct
 
   fun gradWithGraph (f : 'a var -> 'b var) (x : 'a var) : 'a var =
     let
-      val () = checkFloat ("gradWithGraph", primal x)
+      val () = checkDiff ("gradWithGraph", primal x)
     in
       enableGrad (fn () =>
         withCreateGraph true (fn () =>
@@ -3060,7 +3669,7 @@ struct
   fun vjpWithGraph (f : 'a var list -> 'b var list) (xs : 'a var list)
     : 'b var list * ('b var list -> 'a var list) =
     let
-      val () = List.app (fn x => checkFloat ("vjpWithGraph", primal x)) xs
+      val () = List.app (fn x => checkDiff ("vjpWithGraph", primal x)) xs
       val tInner = withCreateGraph true newTape
       val xsInner = List.map (nestedVar tInner) xs
       val ysInner =
@@ -3122,7 +3731,7 @@ struct
 
   fun jacrev (f : 'a var -> 'a var) (x : 'a Tensor.t) : 'a Tensor.t =
     let
-      val () = checkFloat ("jacrev", x)
+      val () = checkDiff ("jacrev", x)
       val dt = Tensor.dtype x
       val inShp = Tensor.shape x
       val n = Tensor.size x
@@ -3165,37 +3774,51 @@ struct
         end
     end
 
-  fun hvp (f : 'a var -> 'a var) (x : 'a Tensor.t, v : 'a Tensor.t) : 'a Tensor.t =
+  fun hvp (f : 'a var -> 'b var) (x : 'a Tensor.t, v : 'a Tensor.t) : 'a Tensor.t =
     let
-      val () = checkFloat ("hvp", x)
+      val () = checkDiff ("hvp", x)
       val () = checkSameDtype ("hvp", x, v)
       val () =
         if Tensor.shape x <> Tensor.shape v then
           AutogradError.fail (AutogradError.ShapeMismatch,
             "hvp: primal and tangent vector shapes must match")
         else ()
+      val isC = TensorDtype.isComplex (Tensor.dtypeId x)
     in
-      grad (fn xVar =>
-        let
-          val gVar = gradWithGraph f xVar
+      if isC then
+        let val vConj = Tensor.conj v
         in
-          sum {axes = NONE, keepdims = false} (mul (gVar, Const v))
-        end) x
+          grad (fn xVar =>
+            let
+              val gVar = gradWithGraph f xVar
+            in
+              sum {axes = NONE, keepdims = false} (cast TensorDtype.f64 (mul (gVar, Const vConj)))
+            end) x
+        end
+      else
+        grad (fn xVar =>
+          let
+            val gVar = gradWithGraph f xVar
+          in
+            sum {axes = NONE, keepdims = false} (mul (gVar, Const v))
+          end) x
     end
 
-  fun hessian (f : 'a var -> 'a var) (x : 'a Tensor.t) : 'a Tensor.t =
+  fun hessian (f : 'a var -> 'b var) (x : 'a Tensor.t) : 'a Tensor.t =
     let
-      val () = checkFloat ("hessian", x)
+      val () = checkDiff ("hessian", x)
       val dt = Tensor.dtype x
       val shp = Tensor.shape x
       val n = Tensor.size x
       val fullShp = shp @ shp
-      val yCheck = f (Const x)
+      val yCheck = noGrad (fn () => f (Const x))
+      val py = primal yCheck
       val () =
-        if Tensor.size (primal yCheck) <> 1 then
+        if Tensor.size py <> 1 then
           AutogradError.fail (AutogradError.NotScalarLoss,
-            "hessian requires scalar output of size 1, got size " ^ Int.toString (Tensor.size (primal yCheck)))
+            "hessian requires scalar output of size 1, got size " ^ Int.toString (Tensor.size py))
         else ()
+      val () = checkRealFloat ("hessian", py)
     in
       if n = 0 then Tensor.zeros dt fullShp
       else

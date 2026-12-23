@@ -1,0 +1,4 @@
+libraries random math/float tensor image png fft color geom2d font draw svg svg/draw viz plot fft/plot end
+files
+  image_fft_wiener_deconv.sml
+end

@@ -1,6 +1,6 @@
 # Index: L (la-lh)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) **la-lh** [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pl](pa-pl.md) [pm-pz](pm-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sf](sa-sf.md) [sg-ss](sg-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) **la-lh** [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `L` (con): [BIDI](../unicode/sig/BIDI.md#con-l) (`unicode`), [X64](../x64/sig/X64.md#con-l) (`x64`)
 - `L` (str): [POSIX_TTY](../basis/sig/POSIX_TTY.md#str-l) (`basis`)
@@ -66,6 +66,7 @@
 - `lambertWReal` (val): [SPECIAL_BALL](../math/realinf/sig/SPECIAL_BALL.md#val-lambertwreal) (`math/realinf`)
 - `lamTy` (val): [CORE](../language/haskell/sig/CORE.md#val-lamty) (`language/haskell`)
 - `Lancaster` (con): [STEMMER](../nlp/sig/STEMMER.md#con-lancaster) (`nlp`)
+- `Lanczos` (con): [SPECTRAL_WINDOW](../fft/sig/SPECTRAL_WINDOW.md#con-lanczos) (`fft`)
 - `Lanczos3` (con): [IMAGE_RESAMPLE](../image/sig/IMAGE_RESAMPLE.md#con-lanczos3) (`image`), [RASTER_WARP](../gis-raster/sig/RASTER_WARP.md#con-lanczos3) (`gis/raster`)
 - `landing` (type): [NATIVE_IMAGE](../native/sig/NATIVE_IMAGE.md#type-landing) (`native`)
 - `LaneHorizontal` (con): [GRAPH_LAYERED](../graphviz/sig/GRAPH_LAYERED.md#con-lanehorizontal) (`graphviz`)

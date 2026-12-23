@@ -1,6 +1,6 @@
 # Index: R (ra-rd)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pl](pa-pl.md) [pm-pz](pm-pz.md) [q](q.md) **ra-rd** [re](re.md) [rf-rz](rf-rz.md) [sa-sf](sa-sf.md) [sg-ss](sg-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) **ra-rd** [re](re.md) [rf-rz](rf-rz.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `R` (con): [BIDI](../unicode/sig/BIDI.md#con-r) (`unicode`), [X64](../x64/sig/X64.md#con-r) (`x64`)
 - `R1` (con): [STATS](../math/stats/sig/STATS.md#con-r1) (`math/stats`)
@@ -12,6 +12,8 @@
 - `r15` (val): [X64](../x64/sig/X64.md#val-r15) (`x64`)
 - `R2` (con): [STATS](../math/stats/sig/STATS.md#con-r2) (`math/stats`)
 - `r2` (val): [ML_METRICS](../ml/sig/ML_METRICS.md#val-r2) (`ml`)
+- `r2c_f32_args` (type): [FFT_BACKEND](../fft/sig/FFT_BACKEND.md#type-r2c_f32_args) (`fft`)
+- `r2c_f64_args` (type): [FFT_BACKEND](../fft/sig/FFT_BACKEND.md#type-r2c_f64_args) (`fft`)
 - `r2Scorer` (val): [ML_METRICS](../ml/sig/ML_METRICS.md#val-r2scorer) (`ml`)
 - `R3` (con): [STATS](../math/stats/sig/STATS.md#con-r3) (`math/stats`)
 - `R4` (con): [STATS](../math/stats/sig/STATS.md#con-r4) (`math/stats`)
@@ -35,6 +37,7 @@
 - `Rad` (con): [CSS_VALUE](../css/sig/CSS_VALUE.md#con-rad) (`css`)
 - `rad` (val): [ASTRO_CONST](../astro/sig/ASTRO_CONST.md#val-rad) (`astro`), [REAL_BALL](../math/realinf/sig/REAL_BALL.md#val-rad) (`math/realinf`)
 - `RadarChart` (con): [OOXML_CHART](../ooxml/sig/OOXML_CHART.md#con-radarchart) (`ooxml`)
+- `Rader` (con): [FFT_PLAN](../fft/sig/FFT_PLAN.md#con-rader) (`fft`)
 - `RadialGradient` (con): [DRAW](../draw/sig/DRAW.md#con-radialgradient) (`draw`), [SVG](../svg/sig/SVG.md#con-radialgradient) (`svg`)
 - `radialGradient` (val): [SVG_BUILD](../svg/sig/SVG_BUILD.md#val-radialgradient) (`svg`)
 - `RadialTidy` (con): [GRAPH_TREE](../graphviz/sig/GRAPH_TREE.md#con-radialtidy) (`graphviz`)
@@ -235,6 +238,7 @@
 - `RbfEmbed` (con): [ML_DIM_REDUCE](../ml/sig/ML_DIM_REDUCE.md#con-rbfembed) (`ml`)
 - `RbfKernel` (con): [ML_SVM](../ml/sig/ML_SVM.md#con-rbfkernel) (`ml`)
 - `RBig` (con): [SCM_VAL](../language/scheme/sig/SCM_VAL.md#con-rbig) (`language/scheme`)
+- `Rbio` (con): [WAVELET](../fft/sig/WAVELET.md#con-rbio) (`fft`)
 - `RBIT` (con): [A64](../aarch64/sig/A64.md#con-rbit) (`aarch64`)
 - `rbp` (val): [X64](../x64/sig/X64.md#val-rbp) (`x64`)
 - `RBRACE` (con): [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#con-rbrace) (`language/haskell`)

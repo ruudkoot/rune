@@ -1674,6 +1674,20 @@
     },
     {
      "kind": "val",
+     "name": "fromComplex128RealVector",
+     "spec": "val fromComplex128RealVector : int list * RealVector.vector -> c128",
+     "doc": "`fromComplex128RealVector (shape, v)` wraps interleaved `[re, im, ...]` `RealVector.vector` in O(1) zero-copy as `c128`.\n\n",
+     "page": "sig/TENSOR.md#val-fromcomplex128realvector"
+    },
+    {
+     "kind": "val",
+     "name": "toComplex128RealVector",
+     "spec": "val toComplex128RealVector : c128 -> RealVector.vector",
+     "doc": "`toComplex128RealVector x` returns interleaved `[re, im, ...]` `RealVector.vector` in O(1) if compact C-contiguous, else copies.\n\n",
+     "page": "sig/TENSOR.md#val-tocomplex128realvector"
+    },
+    {
+     "kind": "val",
      "name": "fromBytes",
      "spec": "val fromBytes : 'a TensorDtype.dtype -> {shape : int list, order : order, bytes : Word8Vector.vector} -> 'a t",
      "doc": "`fromBytes dt {shape, order, bytes}` constructs an unboxed tensor from little-endian bytes.\n\n",
@@ -2693,6 +2707,13 @@
      "spec": "val angleC128 : c128 -> f64",
      "doc": "`angleC128 z` computes the principal phase angle `atan2(im, re)` of `c128` as `f64`.\n\n",
      "page": "sig/TENSOR.md#val-anglec128"
+    },
+    {
+     "kind": "val",
+     "name": "angleC64",
+     "spec": "val angleC64 : c64 -> f32",
+     "doc": "`angleC64 z` computes the principal phase angle `atan2(im, re)` of `c64` as `f32`.\n\n",
+     "page": "sig/TENSOR.md#val-anglec64"
     },
     {
      "kind": "val",

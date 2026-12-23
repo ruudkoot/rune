@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+GRAD_FFT	signature			required	declared	lib/fft/autograd/grad_fft_sig.sml
+GradFft	structure	GRAD_FFT		required	claimed	lib/fft/autograd/grad_fft.sml

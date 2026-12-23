@@ -1,6 +1,6 @@
 # Index: V
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pl](pa-pl.md) [pm-pz](pm-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sf](sa-sf.md) [sg-ss](sg-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) **v** [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) **v** [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `V` (str): [POSIX_TTY](../basis/sig/POSIX_TTY.md#str-v) (`basis`)
 - `V1_0` (con): [GPX](../gis-io/sig/GPX.md#con-v1_0) (`gis/io`), [ODF_NS](../odf-package/sig/ODF_NS.md#con-v1_0) (`odf/package`), [TOML_CONFIG](../toml/sig/TOML_CONFIG.md#con-v1_0) (`toml`), [XML_NAME](../xml/sig/XML_NAME.md#con-v1_0) (`xml`)
@@ -39,7 +39,7 @@
 - `ValFlag` (con): [BIO_VCF](../bio/sig/BIO_VCF.md#con-valflag) (`bio`)
 - `ValFloats` (con): [BIO_VCF](../bio/sig/BIO_VCF.md#con-valfloats) (`bio`)
 - `ValGenotype` (con): [BIO_VCF](../bio/sig/BIO_VCF.md#con-valgenotype) (`bio`)
-- `Valid` (con): [GEO_VALID](../gis/sig/GEO_VALID.md#con-valid) (`gis`), [ICC](../icc/sig/ICC.md#con-valid) (`icc`), [IDNA_TABLE](../idna/sig/IDNA_TABLE.md#con-valid) (`idna`), [MODAL](../logic/sig/MODAL.md#con-valid) (`logic`), [XML_DSIG](../xmldsig/sig/XML_DSIG.md#con-valid) (`xmldsig`), [XSD](../xsd/sig/XSD.md#con-valid) (`xsd`)
+- `Valid` (con): [FFT_CONV](../fft/sig/FFT_CONV.md#con-valid) (`fft`), [GEO_VALID](../gis/sig/GEO_VALID.md#con-valid) (`gis`), [ICC](../icc/sig/ICC.md#con-valid) (`icc`), [IDNA_TABLE](../idna/sig/IDNA_TABLE.md#con-valid) (`idna`), [MODAL](../logic/sig/MODAL.md#con-valid) (`logic`), [XML_DSIG](../xmldsig/sig/XML_DSIG.md#con-valid) (`xmldsig`), [XSD](../xsd/sig/XSD.md#con-valid) (`xsd`)
 - `validate` (val): [ARJ](../arj/sig/ARJ.md#val-validate) (`arj`), [ASN1_SCHEMA](../asn1/sig/ASN1_SCHEMA.md#val-validate) (`asn1`), [BIO_GFA](../bio/sig/BIO_GFA.md#val-validate) (`bio`), [BIO_LIMITS](../bio/sig/BIO_LIMITS.md#val-validate) (`bio`), [CONTRACT](../finance/sig/CONTRACT.md#val-validate) (`finance`), [CUBE_SCHEMA](../cube/sig/CUBE_SCHEMA.md#val-validate) (`cube`), [DOT_LIMITS](../dot/sig/DOT_LIMITS.md#val-validate) (`dot`), [GIS_LIMITS](../gis/sig/GIS_LIMITS.md#val-validate) (`gis`), [GRAPHVIZ_LIMITS](../graphviz/sig/GRAPHVIZ_LIMITS.md#val-validate) (`graphviz`), [GRAPH_IO_LIMITS](../graphio/sig/GRAPH_IO_LIMITS.md#val-validate) (`graphio`), [GRAPH_LIMITS](../graph/sig/GRAPH_LIMITS.md#val-validate) (`graph`), [HTML_VALIDATE](../html/sig/HTML_VALIDATE.md#val-validate) (`html`), [ICC](../icc/sig/ICC.md#val-validate) (`icc`), [LHA](../lha/sig/LHA.md#val-validate) (`lha`), [MATHML_VALIDATE](../mathml/sig/MATHML_VALIDATE.md#val-validate) (`mathml`), [NLP_LIMITS](../nlp/sig/NLP_LIMITS.md#val-validate) (`nlp`), [ODF_VALIDATE](../odf/sig/ODF_VALIDATE.md#val-validate) (`odf`), [ONNX](../nn-onnx/sig/ONNX.md#val-validate) (`nn/onnx`), [OOXML_VALIDATE](../ooxml/sig/OOXML_VALIDATE.md#val-validate) (`ooxml`), [OPC](../opc/sig/OPC.md#val-validate) (`opc`), [OPC_CFB](../opc/sig/OPC_CFB.md#val-validate) (`opc`), [PDF_VALIDATE](../pdf/sig/PDF_VALIDATE.md#val-validate) (`pdf`), [RDF_SHACL](../rdf/sig/RDF_SHACL.md#val-validate) (`rdf`), [SEVEN_ZIP](../7z/sig/SEVEN_ZIP.md#val-validate) (`7z`), [SGML_BUILD](../sgml/sig/SGML_BUILD.md#val-validate) (`sgml`), [SGML_DOC](../sgml/sig/SGML_DOC.md#val-validate) (`sgml`), [SVG_VALIDATE](../svg/sig/SVG_VALIDATE.md#val-validate) (`svg`), [TAR](../tar/sig/TAR.md#val-validate) (`tar`), [TERM](../logic/sig/TERM.md#val-validate) (`logic`), [XSD_DATATYPES](../xsd/sig/XSD_DATATYPES.md#val-validate) (`xsd`), [ZIP](../zip/sig/ZIP.md#val-validate) (`zip`)
 - `validateBytes` (val): [RELAX_NG](../relaxng/sig/RELAX_NG.md#val-validatebytes) (`relaxng`)
 - `validateClient` (val): [TLS_CONFIG](../tls/sig/TLS_CONFIG.md#val-validateclient) (`tls`)
@@ -439,6 +439,7 @@
 - `visibleStringTag` (val): [ASN1_TAG](../asn1/sig/ASN1_TAG.md#val-visiblestringtag) (`asn1`)
 - `visualizeBy` (val): [GRAPH_VIZ_STAT](../graphviz/sig/GRAPH_VIZ_STAT.md#val-visualizeby) (`graphviz`)
 - `visualTotals` (val): [CUBE_QUERY](../cube/sig/CUBE_QUERY.md#val-visualtotals) (`cube`)
+- `VisuShrink` (con): [WAVELET](../fft/sig/WAVELET.md#con-visushrink) (`fft`)
 - `viterbi` (val): [BIO_HMM](../bio/sig/BIO_HMM.md#val-viterbi) (`bio`)
 - `viterbi_result` (type): [BIO_HMM](../bio/sig/BIO_HMM.md#type-viterbi_result) (`bio`)
 - `VIZ_FIGURE` (sig): [`viz`](../viz/sig/VIZ_FIGURE.md)
@@ -548,6 +549,7 @@
 - `volumeMainHeaders` (val): [ARJ](../arj/sig/ARJ.md#val-volumemainheaders) (`arj`)
 - `VOpaque` (con): [CL_INTERP](../language/lisp/sig/CL_INTERP.md#con-vopaque) (`language/lisp`), [SCM_INTERP](../language/scheme/sig/SCM_INTERP.md#con-vopaque) (`language/scheme`)
 - `VOpen` (con): [ASN1_CODEC](../asn1/sig/ASN1_CODEC.md#con-vopen) (`asn1`)
+- `Vorbis` (con): [SPECTRAL_WINDOW](../fft/sig/SPECTRAL_WINDOW.md#con-vorbis) (`fft`)
 - `vorbis_comment` (type): [OGG](../ogg/sig/OGG.md#type-vorbis_comment) (`ogg`)
 - `voronoi` (val): [GEOM2D_MESH](../geom2d/sig/GEOM2D_MESH.md#val-voronoi) (`geom2d`), [GEO_TOPO](../gis/sig/GEO_TOPO.md#val-voronoi) (`gis`)
 - `votable_coosys` (type): [ASTRO_VO](../astro/sig/ASTRO_VO.md#type-votable_coosys) (`astro`)
@@ -565,6 +567,7 @@
 - `VPath` (con): [CL_INTERP](../language/lisp/sig/CL_INTERP.md#con-vpath) (`language/lisp`)
 - `VProc` (con): [SCM_INTERP](../language/scheme/sig/SCM_INTERP.md#con-vproc) (`language/scheme`)
 - `vpscSolve` (val): [GEOM2D_MESH](../geom2d/sig/GEOM2D_MESH.md#val-vpscsolve) (`geom2d`)
+- `vqt` (val): [STFT](../fft/sig/STFT.md#val-vqt) (`fft`)
 - `Vr` (con): [DOT_HTML](../dot/sig/DOT_HTML.md#con-vr) (`dot`)
 - `VRat` (con): [CL_INTERP](../language/lisp/sig/CL_INTERP.md#con-vrat) (`language/lisp`), [MATHML_EVAL](../mathml-eval/sig/MATHML_EVAL.md#con-vrat) (`mathml/eval`), [SCM_INTERP](../language/scheme/sig/SCM_INTERP.md#con-vrat) (`language/scheme`)
 - `VRational` (con): [CUBE_VAL](../cube/sig/CUBE_VAL.md#con-vrational) (`cube`)
