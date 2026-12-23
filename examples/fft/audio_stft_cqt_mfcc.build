@@ -1,0 +1,4 @@
+libraries binary random math/float tensor audio fft color geom2d font image png draw svg svg/draw viz plot fft/plot end
+files
+  audio_stft_cqt_mfcc.sml
+end

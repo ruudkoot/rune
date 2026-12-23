@@ -1,6 +1,6 @@
 # Index: U
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [ma-md](ma-md.md) [me-mz](me-mz.md) [n](n.md) [o](o.md) [pa-pl](pa-pl.md) [pm-pz](pm-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sf](sa-sf.md) [sg-ss](sg-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) **u** [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [ma-md](ma-md.md) [me-mz](me-mz.md) [n](n.md) [o](o.md) [pa-pl](pa-pl.md) [pm-pz](pm-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sf](sa-sf.md) [sg-ss](sg-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) **u** [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `U16` (con): [DYN_TENSOR](../tensor/sig/DYN_TENSOR.md#con-u16) (`tensor`), [GEO_RASTER](../gis-raster/sig/GEO_RASTER.md#con-u16) (`gis/raster`), [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#con-u16) (`tensor`)
 - `u16` (val): [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#val-u16) (`tensor`)
@@ -294,7 +294,7 @@
 - `UnknownSpeaker` (con): [AUDIO](../audio/sig/AUDIO.md#con-unknownspeaker) (`audio`)
 - `UnknownType` (con): [PM_TILES](../gis-io/sig/PM_TILES.md#con-unknowntype) (`gis/io`)
 - `Unlifted` (con): [CORE](../language/haskell/sig/CORE.md#con-unlifted) (`language/haskell`)
-- `unlimited` (val): [ASN1_CONFIG](../asn1/sig/ASN1_CONFIG.md#val-unlimited) (`asn1`), [BIO_LIMITS](../bio/sig/BIO_LIMITS.md#val-unlimited) (`bio`), [CSS_CONFIG](../css/sig/CSS_CONFIG.md#val-unlimited) (`css`), [GIS_LIMITS](../gis/sig/GIS_LIMITS.md#val-unlimited) (`gis`), [HTML_CONFIG](../html/sig/HTML_CONFIG.md#val-unlimited) (`html`), [INI_CONFIG](../ini/sig/INI_CONFIG.md#val-unlimited) (`ini`), [JSON_CONFIG](../json/sig/JSON_CONFIG.md#val-unlimited) (`json`), [MD_CONFIG](../markdown/sig/MD_CONFIG.md#val-unlimited) (`markdown`), [RDF_LIMITS](../rdf/sig/RDF_LIMITS.md#val-unlimited) (`rdf`), [SGML_CONFIG](../sgml/sig/SGML_CONFIG.md#val-unlimited) (`sgml`), [SUBPROCESS](../basis/sig/SUBPROCESS.md#val-unlimited) (`basis`), [TOML_CONFIG](../toml/sig/TOML_CONFIG.md#val-unlimited) (`toml`), [XML_CONFIG](../xml/sig/XML_CONFIG.md#val-unlimited) (`xml`), [YAML_CONFIG](../yaml/sig/YAML_CONFIG.md#val-unlimited) (`yaml`)
+- `unlimited` (val): [ASN1_CONFIG](../asn1/sig/ASN1_CONFIG.md#val-unlimited) (`asn1`), [BIO_LIMITS](../bio/sig/BIO_LIMITS.md#val-unlimited) (`bio`), [CSS_CONFIG](../css/sig/CSS_CONFIG.md#val-unlimited) (`css`), [FFT_ERROR](../fft/sig/FFT_ERROR.md#val-unlimited) (`fft`), [GIS_LIMITS](../gis/sig/GIS_LIMITS.md#val-unlimited) (`gis`), [HTML_CONFIG](../html/sig/HTML_CONFIG.md#val-unlimited) (`html`), [INI_CONFIG](../ini/sig/INI_CONFIG.md#val-unlimited) (`ini`), [JSON_CONFIG](../json/sig/JSON_CONFIG.md#val-unlimited) (`json`), [MD_CONFIG](../markdown/sig/MD_CONFIG.md#val-unlimited) (`markdown`), [RDF_LIMITS](../rdf/sig/RDF_LIMITS.md#val-unlimited) (`rdf`), [SGML_CONFIG](../sgml/sig/SGML_CONFIG.md#val-unlimited) (`sgml`), [SUBPROCESS](../basis/sig/SUBPROCESS.md#val-unlimited) (`basis`), [TOML_CONFIG](../toml/sig/TOML_CONFIG.md#val-unlimited) (`toml`), [XML_CONFIG](../xml/sig/XML_CONFIG.md#val-unlimited) (`xml`), [YAML_CONFIG](../yaml/sig/YAML_CONFIG.md#val-unlimited) (`yaml`)
 - `unlink` (val): [POSIX_FILE_SYS](../basis/sig/POSIX_FILE_SYS.md#val-unlink) (`basis`)
 - `Unlit` (con): [DRAW3D](../draw/sig/DRAW3D.md#con-unlit) (`draw`)
 - `unlit` (val): [HS_LITERATE](../language/haskell/sig/HS_LITERATE.md#val-unlit) (`language/haskell`)
@@ -306,6 +306,7 @@
 - `Unmarked` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-unmarked) (`language/haskell`)
 - `unmergeWeights` (val): [NN_LORA](../nn/sig/NN_LORA.md#val-unmergeweights) (`nn`)
 - `UnNeg` (con): [MDX_AST](../cube/sig/MDX_AST.md#con-unneg) (`cube`)
+- `Unnormalized` (con): [FFT_PLAN](../fft/sig/FFT_PLAN.md#con-unnormalized) (`fft`)
 - `UnNot` (con): [MDX_AST](../cube/sig/MDX_AST.md#con-unnot) (`cube`)
 - `Unobserved` (con): [BUSINESS_CALENDAR](../calendar/sig/BUSINESS_CALENDAR.md#con-unobserved) (`calendar`)
 - `UnOp` (con): [MDX_AST](../cube/sig/MDX_AST.md#con-unop) (`cube`)
@@ -383,6 +384,7 @@
 - `UnsupportedPrecision` (con): [JPEG](../jpeg/sig/JPEG.md#con-unsupportedprecision) (`jpeg`)
 - `UnsupportedTag` (con): [ICC](../icc/sig/ICC.md#con-unsupportedtag) (`icc`)
 - `UnsupportedVersion` (con): [ICC](../icc/sig/ICC.md#con-unsupportedversion) (`icc`)
+- `UnsupportedWavelet` (con): [FFT_ERROR](../fft/sig/FFT_ERROR.md#con-unsupportedwavelet) (`fft`)
 - `Until` (con): [CONTRACT](../finance/sig/CONTRACT.md#con-until) (`finance`)
 - `Reader.until` (val): [NET_STREAM](../net/sig/NET_STREAM.md#val-reader.until) (`net`)
 - `W.untraced` (val): [POSIX_PROCESS](../basis/sig/POSIX_PROCESS.md#val-w.untraced) (`basis`)
@@ -396,6 +398,7 @@
 - `unwind_row` (type): [BINFMT_DWARF](../binfmt/sig/BINFMT_DWARF.md#type-unwind_row) (`binfmt`)
 - `UnwindProtect` (con): [CL_CORE](../language/lisp/sig/CL_CORE.md#con-unwindprotect) (`language/lisp`)
 - `unwindTo` (val): [CL_SPECIAL](../language/lisp/sig/CL_SPECIAL.md#val-unwindto) (`language/lisp`)
+- `unwrap` (val): [SPECTRAL](../fft/sig/SPECTRAL.md#val-unwrap) (`fft`)
 - `unwrapDebugValue` (val): [SCM_INTERP](../language/scheme/sig/SCM_INTERP.md#val-unwrapdebugvalue) (`language/scheme`)
 - `unzip` (val): [LIST_PAIR](../basis/sig/LIST_PAIR.md#val-unzip) (`basis`)
 - `Up` (con): [CRS](../gis/sig/CRS.md#con-up) (`gis`), [FD_SOLVER](../fd/sig/FD_SOLVER.md#con-up) (`fd`), [KEY](../terminal/sig/KEY.md#con-up) (`terminal`)
@@ -404,6 +407,7 @@
 - `UpAndOut` (con): [INSTRUMENT](../finance/sig/INSTRUMENT.md#con-upandout) (`finance`)
 - `Upcase` (con): [CL_READTABLE](../language/lisp/sig/CL_READTABLE.md#con-upcase) (`language/lisp`)
 - `UpcaseWord` (con): [LINE_EDIT](../terminal/sig/LINE_EDIT.md#con-upcaseword) (`terminal`)
+- `upcoef` (val): [WAVELET](../fft/sig/WAVELET.md#val-upcoef) (`fft`)
 - `update` (type): [RDF_SPARQL](../rdf/sig/RDF_SPARQL.md#type-update) (`rdf`)
 - `update` (val): [ARRAY](../basis/sig/ARRAY.md#val-update) (`basis`), [ARRAY2](../basis/sig/ARRAY2.md#val-update) (`basis`), [ARRAY_SLICE](../basis/sig/ARRAY_SLICE.md#val-update) (`basis`), [BLAKE2](../digest/sig/BLAKE2.md#val-update) (`digest`), [BYTE_BUF](../binary/sig/BYTE_BUF.md#val-update) (`binary`), [CHECKSUM](../checksum/sig/CHECKSUM.md#val-update) (`checksum`), [DIGEST](../digest/sig/DIGEST.md#val-update) (`digest`), [DISPLAY](../basis/sig/DISPLAY.md#val-update) (`basis`), [DYN_ARRAY](../collections/sig/DYN_ARRAY.md#val-update) (`collections`), [HASH_TABLE](../collections/sig/HASH_TABLE.md#val-update) (`collections`), [HMAC](../digest/sig/HMAC.md#val-update) (`digest`), [MONO_ARRAY](../basis/sig/MONO_ARRAY.md#val-update) (`basis`), [MONO_ARRAY2](../basis/sig/MONO_ARRAY2.md#val-update) (`basis`), [MONO_ARRAY_SLICE](../basis/sig/MONO_ARRAY_SLICE.md#val-update) (`basis`), [MONO_VECTOR](../basis/sig/MONO_VECTOR.md#val-update) (`basis`), [NN_OPTIM](../nn/sig/NN_OPTIM.md#val-update) (`nn`), [PACK_REAL](../basis/sig/PACK_REAL.md#val-update) (`basis`), [PACK_WORD](../basis/sig/PACK_WORD.md#val-update) (`basis`), [PDF_COS](../pdf/sig/PDF_COS.md#val-update) (`pdf`), [SEEDED_HASH](../checksum/sig/SEEDED_HASH.md#val-update) (`checksum`), [STAMP_TABLE](../compiler/sig/STAMP_TABLE.md#val-update) (`compiler`), [VECTOR](../basis/sig/VECTOR.md#val-update) (`basis`)
 - `V.update` (val): [POSIX_TTY](../basis/sig/POSIX_TTY.md#val-v.update) (`basis`)

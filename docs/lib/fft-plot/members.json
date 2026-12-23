@@ -1,0 +1,160 @@
+{
+ "signatures": {
+  "FFT_PLOT": {
+   "doc": "Publication-grade spectral, time-frequency, harmonic, and wavelet\nvisualizations over `lib/fft`, `lib/plot`, and `lib/viz`.\n\nProvides `Plot.figure` (`VizFigure.t`) builders for PSD curves with\nconfidence bands and peak markers, dual-panel Bode magnitude/phase/group-delay\ndiagrams, magnitude-squared coherence plots, rasterized STFT/CQT/Mel\nspectrograms, CWT scalograms with Torrence-Compo Cone-of-Influence overlays,\nstacked DWT subband waterfalls, dual-panel window time/dB frequency-response\ncomparisons, and 2-D shifted log-magnitude spectra.\n\n**Equivalents** `scipy.signal` / `matplotlib` spectral figures, `librosa.display`,\nand `PyWavelets` scalogram/subband plots.\n\n",
+   "page": "sig/FFT_PLOT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "plot_opts",
+     "spec": "type plot_opts = {\n  title : string option,\n  xLabel : string option,\n  yLabel : string option,\n  widthPt : real,\n  heightPt : real,\n  theme : FftPlotTheme.t\n}",
+     "doc": "Shared figure layout, label overrides, and theme options for all `FftPlot` charts.\n\n",
+     "page": "sig/FFT_PLOT.md#type-plot_opts"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOpts",
+     "spec": "val defaultOpts : plot_opts",
+     "doc": "Default `plot_opts` (`460 x 300 pt`, `FftPlotTheme.publication`, automatic titles and axis labels).\n\n**Example** `Real.== (#widthPt defaultOpts, 460.0) andalso Real.== (#heightPt defaultOpts, 300.0)`\n\n",
+     "page": "sig/FFT_PLOT.md#val-defaultopts"
+    },
+    {
+     "kind": "val",
+     "name": "psdPlot",
+     "spec": "val psdPlot : plot_opts -> {\n  freqs : Tensor.f64,\n  psd : Tensor.f64,\n  ciLow : Tensor.f64 option,\n  ciHigh : Tensor.f64 option,\n  db : bool,\n  logX : bool,\n  peaks : int list option,\n  label : string option\n} -> Plot.figure",
+     "doc": "`psdPlot opts spec` plots a Welch, multitaper, Lomb-Scargle, or periodogram PSD with optional confidence ribbon and peak markers.\n\n**Raises** `FftError.FftError` (`FftError.InvalidArgument`, `FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.NonFiniteInput`).\n\n**Example** `let val f = Tensor.fromList TensorDtype.f64 ([4], [1.0, 2.0, 3.0, 4.0]) val p = Tensor.fromList TensorDtype.f64 ([4], [0.1, 1.0, 0.2, 0.05]) val sc = toDraw (FontBook.default ()) (psdPlot defaultOpts {freqs = f, psd = p, ciLow = NONE, ciHigh = NONE, db = true, logX = false, peaks = SOME [1], label = SOME \"Welch\"}) in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/FFT_PLOT.md#val-psdplot"
+    },
+    {
+     "kind": "val",
+     "name": "bodePlot",
+     "spec": "val bodePlot : plot_opts -> {\n  freqs : Tensor.f64,\n  response : Tensor.c128,\n  groupDelay : Tensor.f64 option,\n  unwrapPhase : bool,\n  logX : bool,\n  label : string option\n} -> Plot.figure",
+     "doc": "`bodePlot opts spec` plots a stacked multi-panel Bode magnitude (dB) and phase (degrees) diagram with optional group delay.\n\n**Raises** `FftError.FftError` (`FftError.InvalidArgument`, `FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.NonFiniteInput`).\n\n**Example** `let val f = Tensor.fromList TensorDtype.f64 ([3], [1.0, 10.0, 100.0]) val h = Tensor.fromList TensorDtype.c128 ([3], [{re = 1.0, im = 0.0}, {re = 0.707, im = ~0.707}, {re = 0.1, im = ~0.99}]) val sc = toDraw (FontBook.default ()) (bodePlot defaultOpts {freqs = f, response = h, groupDelay = NONE, unwrapPhase = true, logX = true, label = NONE}) in #heightPt sc > 0.0 end`\n\n",
+     "page": "sig/FFT_PLOT.md#val-bodeplot"
+    },
+    {
+     "kind": "val",
+     "name": "coherencePlot",
+     "spec": "val coherencePlot : plot_opts -> {\n  freqs : Tensor.f64,\n  coherence : Tensor.f64,\n  threshold : real option,\n  logX : bool,\n  label : string option\n} -> Plot.figure",
+     "doc": "`coherencePlot opts spec` plots magnitude-squared coherence `gamma^2_{xy}(f)` in `[0, 1]` with an optional threshold line.\n\n**Raises** `FftError.FftError` (`FftError.InvalidArgument`, `FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.NonFiniteInput`).\n\n**Example** `let val f = Tensor.fromList TensorDtype.f64 ([4], [0.0, 10.0, 20.0, 30.0]) val c = Tensor.fromList TensorDtype.f64 ([4], [0.9, 0.85, 0.3, 0.1]) val sc = toDraw (FontBook.default ()) (coherencePlot defaultOpts {freqs = f, coherence = c, threshold = SOME 0.5, logX = false, label = NONE}) in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/FFT_PLOT.md#val-coherenceplot"
+    },
+    {
+     "kind": "val",
+     "name": "spectrogramPlot",
+     "spec": "val spectrogramPlot : plot_opts -> {\n  freqs : Tensor.f64,\n  times : Tensor.f64,\n  values : Tensor.f64,\n  db : bool,\n  dynamicRangeDb : real option,\n  logY : bool,\n  unitLabel : string option\n} -> Plot.figure",
+     "doc": "`spectrogramPlot opts spec` renders a 2-D STFT, reassigned, CQT, or Mel spectrogram heatmap with a colorbar.\n\n**Raises** `FftError.FftError` (`FftError.InvalidArgument`, `FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.NonFiniteInput`).\n\n**Example** `let val f = Tensor.fromList TensorDtype.f64 ([3], [10.0, 20.0, 30.0]) val t = Tensor.fromList TensorDtype.f64 ([2], [0.0, 0.5]) val v = Tensor.fromList TensorDtype.f64 ([3, 2], [0.1, 0.2, 1.0, 0.8, 0.05, 0.1]) val sc = toDraw (FontBook.default ()) (spectrogramPlot defaultOpts {freqs = f, times = t, values = v, db = true, dynamicRangeDb = SOME 60.0, logY = false, unitLabel = NONE}) in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/FFT_PLOT.md#val-spectrogramplot"
+    },
+    {
+     "kind": "val",
+     "name": "scalogramPlot",
+     "spec": "val scalogramPlot : plot_opts -> {\n  times : Tensor.f64,\n  frequencies : Tensor.f64,\n  coeffs : Tensor.c128,\n  coi : Tensor.f64 option,\n  logY : bool,\n  power : bool,\n  unitLabel : string option\n} -> Plot.figure",
+     "doc": "`scalogramPlot opts spec` renders a CWT magnitude or power scalogram heatmap with optional Torrence-Compo Cone-of-Influence overlay.\n\n**Raises** `FftError.FftError` (`FftError.InvalidArgument`, `FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.NonFiniteInput`).\n\n**Example** `let val t = Tensor.fromList TensorDtype.f64 ([3], [0.0, 0.25, 0.5]) val f = Tensor.fromList TensorDtype.f64 ([2], [40.0, 10.0]) val c = Tensor.fromList TensorDtype.c128 ([2, 3], [{re = 1.0, im = 0.0}, {re = 0.5, im = 0.5}, {re = 0.2, im = 0.1}, {re = 0.3, im = 0.4}, {re = 0.9, im = 0.1}, {re = 0.4, im = 0.2}]) val coi = Tensor.fromList TensorDtype.f64 ([3], [30.0, 12.0, 30.0]) val sc = toDraw (FontBook.default ()) (scalogramPlot defaultOpts {times = t, frequencies = f, coeffs = c, coi = SOME coi, logY = true, power = false, unitLabel = NONE}) in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/FFT_PLOT.md#val-scalogramplot"
+    },
+    {
+     "kind": "val",
+     "name": "waveletSubbandsPlot",
+     "spec": "val waveletSubbandsPlot : plot_opts -> {\n  coeffs : Tensor.f64 list,\n  labels : string list option\n} -> Plot.figure",
+     "doc": "`waveletSubbandsPlot opts spec` plots vertically stacked multi-level DWT approximation and detail coefficient panels.\n\n**Raises** `FftError.FftError` (`FftError.InvalidArgument`, `FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.NonFiniteInput`).\n\n**Example** `let val a1 = Tensor.fromList TensorDtype.f64 ([4], [1.0, 1.2, 0.8, 1.1]) val d1 = Tensor.fromList TensorDtype.f64 ([4], [0.1, ~0.2, 0.15, ~0.05]) val sc = toDraw (FontBook.default ()) (waveletSubbandsPlot defaultOpts {coeffs = [a1, d1], labels = NONE}) in #heightPt sc > 0.0 end`\n\n",
+     "page": "sig/FFT_PLOT.md#val-waveletsubbandsplot"
+    },
+    {
+     "kind": "val",
+     "name": "windowResponsePlot",
+     "spec": "val windowResponsePlot : plot_opts -> {\n  windows : (string * Tensor.f64) list,\n  nfft : int option,\n  floorDb : real\n} -> Plot.figure",
+     "doc": "`windowResponsePlot opts spec` builds a dual-panel comparison of window time envelopes and zero-padded dB sidelobe frequency responses.\n\n**Raises** `FftError.FftError` (`FftError.InvalidArgument`, `FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.NonFiniteInput`, or `FftError.LimitExceeded`).\n\n**Example** `let val w1 = SpectralWindow.window (SpectralWindow.Hann, 16, SpectralWindow.Periodic) val w2 = SpectralWindow.window (SpectralWindow.Hamming, 16, SpectralWindow.Periodic) val sc = toDraw (FontBook.default ()) (windowResponsePlot defaultOpts {windows = [(\"Hann\", w1), (\"Hamming\", w2)], nfft = SOME 128, floorDb = ~100.0}) in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/FFT_PLOT.md#val-windowresponseplot"
+    },
+    {
+     "kind": "val",
+     "name": "spectrum2dPlot",
+     "spec": "val spectrum2dPlot : plot_opts -> {\n  spectrum : Tensor.c128,\n  shifted : bool,\n  logMagnitude : bool,\n  unitLabel : string option\n} -> Plot.figure",
+     "doc": "`spectrum2dPlot opts spec` renders a centered 2-D shifted magnitude or log-magnitude FFT heatmap with a colorbar.\n\n**Raises** `FftError.FftError` (`FftError.InvalidArgument`, `FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.NonFiniteInput`, or `FftError.LimitExceeded`).\n\n**Example** `let val s = Tensor.fromList TensorDtype.c128 ([4, 4], List.tabulate (16, fn i => {re = Real.fromInt (i + 1), im = 0.0})) val sc = toDraw (FontBook.default ()) (spectrum2dPlot defaultOpts {spectrum = s, shifted = false, logMagnitude = true, unitLabel = NONE}) in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/FFT_PLOT.md#val-spectrum2dplot"
+    },
+    {
+     "kind": "val",
+     "name": "toDraw",
+     "spec": "val toDraw : FontBook.t -> Plot.figure -> Draw.scene",
+     "doc": "`toDraw book fig` compiles `fig` and returns its pure native `Draw.scene` for SVG or PDF export.\n\n**Example** `let val f = Tensor.fromList TensorDtype.f64 ([3], [1.0, 2.0, 3.0]) val c = Tensor.fromList TensorDtype.f64 ([3], [0.8, 0.5, 0.2]) val sc = toDraw (FontBook.default ()) (coherencePlot defaultOpts {freqs = f, coherence = c, threshold = NONE, logX = false, label = NONE}) in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/FFT_PLOT.md#val-todraw"
+    },
+    {
+     "kind": "val",
+     "name": "toImage",
+     "spec": "val toImage : FontBook.t * {dpi : real} -> Plot.figure -> Image.t",
+     "doc": "`toImage (book, cfg) fig` compiles `fig` and rasterizes it at `#dpi cfg` into a pure native `Image.t` for PNG export.\n\n**Example** `let val f = Tensor.fromList TensorDtype.f64 ([3], [1.0, 2.0, 3.0]) val c = Tensor.fromList TensorDtype.f64 ([3], [0.8, 0.5, 0.2]) val img = toImage (FontBook.default (), {dpi = 72.0}) (coherencePlot defaultOpts {freqs = f, coherence = c, threshold = NONE, logX = false, label = NONE}) in Image.width img > 0 andalso Image.height img > 0 end`\n\n",
+     "page": "sig/FFT_PLOT.md#val-toimage"
+    }
+   ]
+  },
+  "FFT_PLOT_THEME": {
+   "doc": "Visual themes, series palettes, and colormap configurations for spectral,\ntime-frequency, and wavelet diagnostic figures (`lib/fft/plot`).\n\n**Equivalents** `matplotlib` style sheets (`seaborn-paper`, `dark_background`),\n`librosa.display` colormaps, and `scipy.signal` publication figures.\n\n",
+   "page": "sig/FFT_PLOT_THEME.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  plotTheme : PlotTheme.t,\n  palette : Color.t vector,\n  spectrogramCmap : (real * Color.t) list,\n  scalogramCmap : (real * Color.t) list,\n  spectrum2dCmap : (real * Color.t) list,\n  coiColor : Color.t,\n  thresholdColor : Color.t,\n  peakColor : Color.t,\n  bandAlpha : real\n}",
+     "doc": "Visual theme record extending `PlotTheme.t` with spectral colormaps and overlay colors.\n\n",
+     "page": "sig/FFT_PLOT_THEME.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "publication",
+     "spec": "val publication : t",
+     "doc": "Clean journal-ready theme built over `PlotTheme.publication`, Okabe-Ito palette, and Viridis/Magma colormaps.\n\n**Example** `#name (#base (#plotTheme publication)) = \"publication\" andalso not (#showTopRightSpines (#plotTheme publication))`\n\n",
+     "page": "sig/FFT_PLOT_THEME.md#val-publication"
+    },
+    {
+     "kind": "val",
+     "name": "dark",
+     "spec": "val dark : t",
+     "doc": "High-contrast dark theme built over `PlotTheme.dark` and Plasma/Magma colormaps.\n\n**Example** `Color.luminance (#background (#base (#plotTheme dark))) < 0.1`\n\n",
+     "page": "sig/FFT_PLOT_THEME.md#val-dark"
+    },
+    {
+     "kind": "val",
+     "name": "scientific",
+     "spec": "val scientific : t",
+     "doc": "Traditional four-spine engineering theme built over `PlotTheme.classic` with major/minor grids and Cividis/Viridis colormaps.\n\n**Example** `#showTopRightSpines (#plotTheme scientific) andalso #showMinorGrid (#plotTheme scientific)`\n\n",
+     "page": "sig/FFT_PLOT_THEME.md#val-scientific"
+    },
+    {
+     "kind": "val",
+     "name": "audio",
+     "spec": "val audio : t",
+     "doc": "Studio dark-surface acoustic theme tuned for audio spectrograms with high-dynamic-range Magma ramps and electric cyan/amber accents.\n\n**Example** `Color.luminance (#panelBackground (#plotTheme audio)) < 0.1 andalso Vector.length (#palette audio) >= 6`\n\n",
+     "page": "sig/FFT_PLOT_THEME.md#val-audio"
+    },
+    {
+     "kind": "val",
+     "name": "withPlotTheme",
+     "spec": "val withPlotTheme : PlotTheme.t -> t -> t",
+     "doc": "`withPlotTheme pt theme` returns `theme` with its underlying `PlotTheme.t` and `palette` replaced by `pt`.\n\n**Example** `#name (#base (#plotTheme (withPlotTheme PlotTheme.minimal publication))) = \"minimal\"`\n\n",
+     "page": "sig/FFT_PLOT_THEME.md#val-withplottheme"
+    },
+    {
+     "kind": "val",
+     "name": "withSizePt",
+     "spec": "val withSizePt : real * real -> t -> t",
+     "doc": "`withSizePt (w, h) theme` returns `theme` with canvas dimensions updated to `(w, h)` typographic points.\n\n**Example** `let val th = withSizePt (520.0, 320.0) publication in Real.== (#widthPt (#plotTheme th), 520.0) andalso Real.== (#heightPt (#plotTheme th), 320.0) end`\n\n",
+     "page": "sig/FFT_PLOT_THEME.md#val-withsizept"
+    },
+    {
+     "kind": "val",
+     "name": "withSpectrogramCmap",
+     "spec": "val withSpectrogramCmap : (real * Color.t) list -> t -> t",
+     "doc": "`withSpectrogramCmap cmap theme` returns `theme` with its spectrogram and scalogram colormaps updated to `cmap`.\n\n**Example** `List.length (#spectrogramCmap (withSpectrogramCmap ColorPalette.cividis publication)) = List.length ColorPalette.cividis`\n\n",
+     "page": "sig/FFT_PLOT_THEME.md#val-withspectrogramcmap"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "FftPlot": "FFT_PLOT",
+  "FftPlotTheme": "FFT_PLOT_THEME"
+ }
+}

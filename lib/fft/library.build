@@ -1,0 +1,53 @@
+(* Pure Standard ML '97 Fast Fourier Transforms, discrete trigonometric and
+   harmonic transforms, NUFFT, exact modular NTT, spectral estimation,
+   time-frequency analysis, and wavelets (docs/plans/lib/fft.md). *)
+requires collections pretty random math/float tensor end
+exports (signature FFT_ERROR, structure FftError,
+         signature FFT_BACKEND, structure FftBackend,
+         signature FFT_PLAN, structure FftPlan,
+         signature FFT, structure Fft,
+         signature DCT, structure Dct,
+         signature HARMONIC, structure Harmonic,
+         signature NUFFT, structure Nufft,
+         signature NTT, structure Ntt,
+         signature SPECTRAL_WINDOW, structure SpectralWindow,
+         signature FFT_CONV, structure FftConv,
+         signature STFT, structure Stft,
+         signature SPECTRAL, structure Spectral,
+         signature WAVELET, structure Wavelet,
+         signature FFT_PRETTY, structure FftPretty,
+         signature FFT_REPL, structure FftRepl)
+annotate "demand" in
+  fft_error_sig.sml
+  fft_error.sml
+  fft_backend_sig.sml
+  fft_backend.sml
+  fft_kernels.sml
+  fft_plan_sig.sml
+  fft_plan.sml
+  fft_sig.sml
+  fft.sml
+  dct_sig.sml
+  dct.sml
+  harmonic_sig.sml
+  harmonic.sml
+  nufft_sig.sml
+  nufft.sml
+  ntt_sig.sml
+  ntt.sml
+  spectral_window_sig.sml
+  spectral_window.sml
+  fft_conv_sig.sml
+  fft_conv.sml
+  stft_sig.sml
+  stft.sml
+  spectral_sig.sml
+  spectral.sml
+  wavelet_filters.sml
+  wavelet_sig.sml
+  wavelet.sml
+  fft_pretty_sig.sml
+  fft_pretty.sml
+  fft_repl_sig.sml
+  fft_repl.sml
+end

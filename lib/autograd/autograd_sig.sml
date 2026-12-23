@@ -22,6 +22,12 @@ sig
   (* 16-bit bfloat16 traced variable. *)
   type bf16 = TensorDtype.BFloat16.t var
 
+  (* 128-bit double-precision complex traced variable. *)
+  type c128 = TensorDtype.complex128 var
+
+  (* 64-bit single-precision complex traced variable. *)
+  type c64 = TensorDtype.complex64 var
+
   (* Dynamic reverse-mode Wengert tape recording operations in forward order. *)
   type tape
 
@@ -161,12 +167,12 @@ sig
   (* `hvp f (x, v)` computes the exact Hessian-vector product `H_f(x) v` for scalar `f`.
 
      Raises: `AutogradError` with `NotScalarLoss`, `ShapeMismatch`, or `DtypeMismatch`. *)
-  val hvp : ('a var -> 'a var) -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t
+  val hvp : ('a var -> 'b var) -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t
 
   (* `hessian f x` computes the exact Hessian matrix `H_f(x)` of shape `shape @ shape`.
 
      Raises: `AutogradError` with `NotScalarLoss` or `UnsupportedDtype`. *)
-  val hessian : ('a var -> 'a var) -> 'a Tensor.t -> 'a Tensor.t
+  val hessian : ('a var -> 'b var) -> 'a Tensor.t -> 'a Tensor.t
 
   (* `checkpoint f xs gen` rematerializes `f` on backward using deterministic PRNG `gen`. *)
   val checkpoint : ('a var list -> Random.gen -> 'a var list) -> 'a var list -> Random.gen -> 'a var list
@@ -230,6 +236,47 @@ sig
 
   (* `whereOp (cond, a, b)` selects `a` where `cond` is `true`, else `b`. *)
   val whereOp : Tensor.mask * 'a var * 'a var -> 'a var
+
+  (* ---- Complex Wirtinger Primitives ---- *)
+
+  (* `conj z` computes the complex conjugate of `z` (identity on real variables). *)
+  val conj : 'a var -> 'a var
+
+  (* `realPartC128 z` extracts the real part of `c128` variable `z` as `f64`. *)
+  val realPartC128 : c128 -> f64
+
+  (* `realPartC64 z` extracts the real part of `c64` variable `z` as `f32`. *)
+  val realPartC64 : c64 -> f32
+
+  (* `imagPartC128 z` extracts the imaginary part of `c128` variable `z` as `f64`. *)
+  val imagPartC128 : c128 -> f64
+
+  (* `imagPartC64 z` extracts the imaginary part of `c64` variable `z` as `f32`. *)
+  val imagPartC64 : c64 -> f32
+
+  (* `makeComplex128 (re, im)` combines broadcast `f64` parts into a `c128` variable. *)
+  val makeComplex128 : f64 * f64 -> c128
+
+  (* `makeComplex64 (re, im)` combines broadcast `f32` parts into a `c64` variable. *)
+  val makeComplex64 : f32 * f32 -> c64
+
+  (* `absC128 z` computes elementwise complex modulus `|z|` of `c128` as `f64`. *)
+  val absC128 : c128 -> f64
+
+  (* `absSqC128 z` computes elementwise squared modulus `|z|^2` of `c128` as `f64`. *)
+  val absSqC128 : c128 -> f64
+
+  (* `angleC128 z` computes elementwise phase angle `atan2(im, re)` of `c128` as `f64`. *)
+  val angleC128 : c128 -> f64
+
+  (* `absC64 z` computes elementwise complex modulus `|z|` of `c64` as `f32`. *)
+  val absC64 : c64 -> f32
+
+  (* `absSqC64 z` computes elementwise squared modulus `|z|^2` of `c64` as `f32`. *)
+  val absSqC64 : c64 -> f32
+
+  (* `angleC64 z` computes elementwise phase angle `atan2(im, re)` of `c64` as `f32`. *)
+  val angleC64 : c64 -> f32
 
   (* ---- Elementary Transcendentals & Activations ---- *)
 

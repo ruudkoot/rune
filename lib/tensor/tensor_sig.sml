@@ -247,6 +247,12 @@ sig
   (* `toRealVector x` returns `RealVector.vector` in O(1) if compact C-contiguous, else copies. *)
   val toRealVector : f64 -> RealVector.vector
 
+  (* `fromComplex128RealVector (shape, v)` wraps interleaved `[re, im, ...]` `RealVector.vector` in O(1) zero-copy as `c128`. *)
+  val fromComplex128RealVector : int list * RealVector.vector -> c128
+
+  (* `toComplex128RealVector x` returns interleaved `[re, im, ...]` `RealVector.vector` in O(1) if compact C-contiguous, else copies. *)
+  val toComplex128RealVector : c128 -> RealVector.vector
+
   (* `fromBytes dt {shape, order, bytes}` constructs an unboxed tensor from little-endian bytes. *)
   val fromBytes : 'a TensorDtype.dtype -> {shape : int list, order : order, bytes : Word8Vector.vector} -> 'a t
 
@@ -702,6 +708,9 @@ sig
 
   (* `angleC128 z` computes the principal phase angle `atan2(im, re)` of `c128` as `f64`. *)
   val angleC128 : c128 -> f64
+
+  (* `angleC64 z` computes the principal phase angle `atan2(im, re)` of `c64` as `f32`. *)
+  val angleC64 : c64 -> f32
 
   (* `absC128 z` computes overflow-safe complex modulus `|z|` of `c128` as `f64`. *)
   val absC128 : c128 -> f64

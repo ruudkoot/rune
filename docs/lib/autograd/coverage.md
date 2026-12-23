@@ -6,14 +6,14 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`AUTOGRAD`](sig/AUTOGRAD.md) | 117 | 117 | 100% | 111 | 111 |
+| [`AUTOGRAD`](sig/AUTOGRAD.md) | 132 | 132 | 100% | 124 | 124 |
 | [`AUTOGRAD_ERROR`](sig/AUTOGRAD_ERROR.md) | 7 | 7 | 100% | 4 | 4 |
 | [`AUTOGRAD_REPL`](sig/AUTOGRAD_REPL.md) | 5 | 5 | 100% | 5 | 5 |
 | [`DUAL`](sig/DUAL.md) | 76 | 76 | 100% | 74 | 74 |
-| [`GRAD_CHECK`](sig/GRAD_CHECK.md) | 6 | 6 | 100% | 3 | 3 |
+| [`GRAD_CHECK`](sig/GRAD_CHECK.md) | 9 | 9 | 100% | 6 | 6 |
 | [`GRAD_LAPACK`](sig/GRAD_LAPACK.md) | 8 | 8 | 100% | 8 | 8 |
 | [`TENSOR_DUAL`](sig/TENSOR_DUAL.md) | 68 | 68 | 100% | 63 | 63 |
-| **all** | 287 | 287 | 100% | 268 | 268 |
+| **all** | 305 | 305 | 100% | 284 | 284 |
 
 ## Members a signature describes
 
@@ -22,7 +22,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-7 structures have a page, with 287 members, of which 287 (100%) are described by a signature.
+7 structures have a page, with 305 members, of which 305 (100%) are described by a signature.
 
 ---
 

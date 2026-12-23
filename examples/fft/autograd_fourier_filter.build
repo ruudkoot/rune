@@ -1,0 +1,4 @@
+libraries random math/float tensor autograd fft fft/autograd end
+files
+  autograd_fourier_filter.sml
+end

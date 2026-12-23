@@ -393,6 +393,15 @@ lib/exif/*	exif
 tests/lib/exif/*	exif
 lib/fd/*	fd
 tests/lib/fd/*	fd
+lib/fft/autograd/*	fft/autograd
+tests/lib/fft/autograd/*	fft/autograd
+lib/fft/plot/*	fft/plot
+tests/lib/fft/plot/*	fft/plot
+lib/fft/*	fft
+tests/lib/fft/*	fft
+examples/fft/*	fft
+tests/runner/fft*	fft
+tests/repl/library_fft*	fft
 lib/finance/*	finance
 tests/lib/finance/*	finance
 examples/finance/*	finance
