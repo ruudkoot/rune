@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 34 of 34 entries documented |
+| Documentation | 39 of 39 entries documented |
 | Tests | not listed |
 | Source | [lib/math/float/sparse\_linalg\_sig.sml](../../../../../lib/math/float/sparse_linalg_sig.sml) |
 
@@ -30,6 +30,7 @@ LDL^T solver with RCM fill reduction, and Lanczos / power iteration eigensolvers
 signature SPARSE_LIN_ALG =
 sig
   type <a href="#type-csr_mat">csr_mat</a>
+  type <a href="#type-spd_factor">spd_factor</a>
   datatype <a href="#type-precond">precond</a> =
       <a href="#con-precondnone">PrecondNone</a>
     | <a href="#con-precondjacobi">PrecondJacobi</a>
@@ -82,6 +83,10 @@ sig
   val <a href="#val-rcmorder">rcmOrder</a> : csr_mat -&gt; int vector
   val <a href="#val-solvecg">solveCg</a> : cg_options -&gt; csr_mat * real vector * real vector option -&gt; cg_result
   val <a href="#val-solvesparsesym">solveSparseSym</a> : csr_mat * real vector -&gt; real vector
+  val <a href="#val-factorsparsespd">factorSparseSpd</a> : csr_mat -&gt; spd_factor
+  val <a href="#val-solvefactor">solveFactor</a> : spd_factor * real vector -&gt; real vector
+  val <a href="#val-solvefactormat">solveFactorMat</a> : spd_factor * Tensor.f64 -&gt; Tensor.f64
+  val <a href="#val-logdetfactor">logDetFactor</a> : spd_factor -&gt; real
   val <a href="#val-symeigensmallest">symEigenSmallest</a> : eigen_options -&gt; csr_mat -&gt; eigen_result
   val <a href="#val-symeigenlargest">symEigenLargest</a> : eigen_options -&gt; csr_mat -&gt; eigen_result
   val <a href="#val-poweriteration">powerIteration</a> : {<a href="#fld-poweriteration.tol">tol</a> : real, <a href="#fld-poweriteration.maxiter">maxIter</a> : int, <a href="#fld-poweriteration.seed">seed</a> : Word64.word} -&gt; (real vector -&gt; real vector) * int -&gt; {
@@ -100,6 +105,14 @@ type csr_mat
 ```
 
 An immutable compressed sparse row (CSR) real matrix.
+
+### <a name="type-spd_factor"></a>`spd_factor`
+
+```sml
+type spd_factor
+```
+
+A reusable RCM-ordered sparse `L D L^T` Cholesky-like factorization of a symmetric positive-definite [`csr_mat`](#type-csr_mat).
 
 ### <a name="type-precond"></a>`precond`
 
@@ -481,6 +494,52 @@ val solveSparseSym : csr_mat * real vector -> real vector
 **Raises** [`LinAlg.SingularMatrix`](../sig/LIN_ALG.md#exn-singularmatrix) if `a` is not symmetric or encounters a zero or non-positive pivot.
 
 **Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `b` contains non-finite values.
+
+### <a name="val-factorsparsespd"></a>`factorSparseSpd`
+
+```sml
+val factorSparseSpd : csr_mat -> spd_factor
+```
+
+`factorSparseSpd a` computes a reusable RCM-ordered sparse `L D L^T` factorization of symmetric positive-definite `a`.
+
+**Raises** [`LinAlg.DimensionMismatch`](../sig/LIN_ALG.md#exn-dimensionmismatch) if `a` is not square.
+
+**Raises** [`LinAlg.SingularMatrix`](../sig/LIN_ALG.md#exn-singularmatrix) if `a` is not symmetric or encounters a zero or non-positive pivot.
+
+**Example** `Real.abs (logDetFactor (factorSparseSpd (fromTriplets {rows = 2, cols = 2, entries = [(0, 0, 2.0), (1, 1, 3.0)]})) - Math.ln 6.0) < 1.0e~14`
+
+### <a name="val-solvefactor"></a>`solveFactor`
+
+```sml
+val solveFactor : spd_factor * real vector -> real vector
+```
+
+`solveFactor (f, b)` solves `a * x = b` using a precomputed [`spd_factor`](#type-spd_factor) `f` without re-factoring.
+
+**Raises** [`LinAlg.DimensionMismatch`](../sig/LIN_ALG.md#exn-dimensionmismatch) if `Vector.length b` does not match the matrix dimension of `f`.
+
+**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `b` contains non-finite values.
+
+### <a name="val-solvefactormat"></a>`solveFactorMat`
+
+```sml
+val solveFactorMat : spd_factor * Tensor.f64 -> Tensor.f64
+```
+
+`solveFactorMat (f, bMat)` solves `a * X = bMat` for rank-2 `[n, k]` [`Tensor.f64`](../../../tensor/sig/TENSOR.md#type-f64) `bMat`, returning `[n, k]`.
+
+**Raises** [`LinAlg.DimensionMismatch`](../sig/LIN_ALG.md#exn-dimensionmismatch) if `bMat` is not rank-2 with `n` rows matching `f`.
+
+**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `bMat` contains non-finite values.
+
+### <a name="val-logdetfactor"></a>`logDetFactor`
+
+```sml
+val logDetFactor : spd_factor -> real
+```
+
+`logDetFactor f` returns `ln det(a)` from a precomputed [`spd_factor`](#type-spd_factor) `f` (`0.0` for `0 x 0`).
 
 ### <a name="val-symeigensmallest"></a>`symEigenSmallest`
 

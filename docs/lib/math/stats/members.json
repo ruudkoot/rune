@@ -1,21 +1,28 @@
 {
  "signatures": {
   "DIST": {
-   "doc": "Continuous probability distributions: density, log-density, CDF, survival,\nand high-precision quantiles.\n\n",
+   "doc": "Continuous and discrete probability distributions: density/PMF, log-density,\nCDF, survival, log-CDF, log-survival, quantiles, moments, and sampling.\n\n",
    "page": "sig/DIST.md",
    "members": [
     {
      "kind": "datatype",
      "name": "t",
-     "spec": "datatype t =\n    Normal of {mu : real, sigma : real}\n  | Uniform of {a : real, b : real}\n  | StudentT of {df : real}\n  | ChiSquare of {df : real}\n  | FisherF of {df1 : real, df2 : real}\n  | Exponential of {rate : real}\n  | GammaDist of {shape : real, rate : real}\n  | BetaDist of {alpha : real, beta : real}\n  | LogNormal of {muLog : real, sigmaLog : real}\n  | Weibull of {shape : real, scale : real}",
+     "spec": "datatype t =\n    Normal of {mu : real, sigma : real}\n  | Uniform of {a : real, b : real}\n  | StudentT of {df : real}\n  | ChiSquare of {df : real}\n  | FisherF of {df1 : real, df2 : real}\n  | Exponential of {rate : real}\n  | GammaDist of {shape : real, rate : real}\n  | BetaDist of {alpha : real, beta : real}\n  | LogNormal of {muLog : real, sigmaLog : real}\n  | Weibull of {shape : real, scale : real}\n  | Cauchy of {loc : real, scale : real}\n  | Laplace of {loc : real, scale : real}\n  | Logistic of {loc : real, scale : real}\n  | Pareto of {scale : real, shape : real}\n  | HalfNormal of {sigma : real}\n  | HalfCauchy of {scale : real}\n  | HalfStudentT of {df : real, scale : real}\n  | InverseGamma of {shape : real, scale : real}\n  | InverseGaussian of {mu : real, lambda : real}\n  | Gumbel of {loc : real, scale : real}",
      "doc": "Continuous univariate probability distribution family and parameters.\n\n",
      "page": "sig/DIST.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "discrete_t",
+     "spec": "datatype discrete_t =\n    Bernoulli of {p : real}\n  | Binomial of {n : int, p : real}\n  | Poisson of {lambda : real}\n  | Geometric of {p : real}\n  | NegativeBinomial of {r : real, p : real}\n  | Hypergeometric of {popN : int, succK : int, drawsN : int}\n  | DiscreteUniform of {lo : int, hi : int}\n  | Categorical of {probs : real vector}",
+     "doc": "Discrete univariate probability distribution family and parameters.\n\n",
+     "page": "sig/DIST.md#type-discrete_t"
     },
     {
      "kind": "exception",
      "name": "DomainError",
      "spec": "exception DomainError of string",
-     "doc": "Raised when distribution parameters are invalid or a probability lies outside `[0, 1]`.\n\n",
+     "doc": "Raised when distribution parameters are invalid or a probability or sample count is out of domain.\n\n",
      "page": "sig/DIST.md#exn-domainerror"
     },
     {
@@ -48,6 +55,20 @@
     },
     {
      "kind": "val",
+     "name": "logCdf",
+     "spec": "val logCdf : t -> real -> real",
+     "doc": "`logCdf d x` evaluates `ln P(X <= x)` accurately in the lower tail without underflow.\n\n**Raises** `DomainError` if the parameters of `d` are invalid.\n\n**Example** `Real.isFinite (logCdf (Normal {mu = 0.0, sigma = 1.0}) ~50.0)`\n\n",
+     "page": "sig/DIST.md#val-logcdf"
+    },
+    {
+     "kind": "val",
+     "name": "logSf",
+     "spec": "val logSf : t -> real -> real",
+     "doc": "`logSf d x` evaluates `ln P(X > x)` accurately in the upper tail without underflow.\n\n**Raises** `DomainError` if the parameters of `d` are invalid.\n\n**Example** `Real.isFinite (logSf (Normal {mu = 0.0, sigma = 1.0}) 50.0)`\n\n",
+     "page": "sig/DIST.md#val-logsf"
+    },
+    {
+     "kind": "val",
      "name": "quantile",
      "spec": "val quantile : t -> real -> real",
      "doc": "`quantile d p` evaluates the inverse cumulative distribution function of `d` at probability `p in [0, 1]`.\n\n**Raises** `DomainError` if the parameters of `d` are invalid or `p` is outside `[0, 1]`.\n\n**Example** `Real.abs (quantile (Normal {mu = 0.0, sigma = 1.0}) 0.975 - 1.959963984540054) < 1.0e~13`\n\n",
@@ -57,15 +78,106 @@
      "kind": "val",
      "name": "mean",
      "spec": "val mean : t -> real option",
-     "doc": "`mean d` returns `SOME` of the finite expected value of `d`, or `NONE` when the expectation is undefined or infinite.\n\n**Raises** `DomainError` if the parameters of `d` are invalid.\n\n",
+     "doc": "`mean d` returns `SOME` of the finite expected value of `d`, or `NONE` when undefined or infinite.\n\n**Raises** `DomainError` if the parameters of `d` are invalid.\n\n",
      "page": "sig/DIST.md#val-mean"
     },
     {
      "kind": "val",
      "name": "variance",
      "spec": "val variance : t -> real option",
-     "doc": "`variance d` returns `SOME` of the finite variance of `d`, or `NONE` when the variance is undefined or infinite.\n\n**Raises** `DomainError` if the parameters of `d` are invalid.\n\n",
+     "doc": "`variance d` returns `SOME` of the finite variance of `d`, or `NONE` when undefined or infinite.\n\n**Raises** `DomainError` if the parameters of `d` are invalid.\n\n",
      "page": "sig/DIST.md#val-variance"
+    },
+    {
+     "kind": "val",
+     "name": "sample",
+     "spec": "val sample : t -> Random.gen -> real * Random.gen",
+     "doc": "`sample d g` draws one variate from continuous distribution `d` and advances `g`.\n\n**Raises** `DomainError` if the parameters of `d` are invalid.\n\n**Example** `let val (x, _) = sample (Uniform {a = 0.0, b = 1.0}) (Random.fromSeed 0w1) in x >= 0.0 andalso x <= 1.0 end`\n\n",
+     "page": "sig/DIST.md#val-sample"
+    },
+    {
+     "kind": "val",
+     "name": "sampleN",
+     "spec": "val sampleN : t -> int * Random.gen -> RealVector.vector * Random.gen",
+     "doc": "`sampleN d (n, g)` draws `n` variates from continuous distribution `d` and advances `g`.\n\n**Raises** `DomainError` if the parameters of `d` are invalid or `n < 0`.\n\n**Example** `RealVector.length (#1 (sampleN (Normal {mu = 0.0, sigma = 1.0}) (4, Random.fromSeed 0w1))) = 4`\n\n",
+     "page": "sig/DIST.md#val-samplen"
+    },
+    {
+     "kind": "val",
+     "name": "pmf",
+     "spec": "val pmf : discrete_t -> int -> real",
+     "doc": "`pmf d k` evaluates the probability mass function `P(X = k)` of discrete distribution `d` at `k`.\n\n**Raises** `DomainError` if the parameters of `d` are invalid.\n\n**Example** `Real.abs (pmf (Geometric {p = 0.3}) 0 - 0.3) < 1.0e~14`\n\n",
+     "page": "sig/DIST.md#val-pmf"
+    },
+    {
+     "kind": "val",
+     "name": "logPmf",
+     "spec": "val logPmf : discrete_t -> int -> real",
+     "doc": "`logPmf d k` evaluates `ln P(X = k)` of discrete distribution `d` at `k`.\n\n**Raises** `DomainError` if the parameters of `d` are invalid.\n\n",
+     "page": "sig/DIST.md#val-logpmf"
+    },
+    {
+     "kind": "val",
+     "name": "discreteCdf",
+     "spec": "val discreteCdf : discrete_t -> int -> real",
+     "doc": "`discreteCdf d k` evaluates the cumulative distribution function `P(X <= k)` of `d` at `k`.\n\n**Raises** `DomainError` if the parameters of `d` are invalid.\n\n**Example** `Real.abs (discreteCdf (Bernoulli {p = 0.3}) 0 - 0.7) < 1.0e~14`\n\n",
+     "page": "sig/DIST.md#val-discretecdf"
+    },
+    {
+     "kind": "val",
+     "name": "discreteSf",
+     "spec": "val discreteSf : discrete_t -> int -> real",
+     "doc": "`discreteSf d k` evaluates the survival function `P(X > k) = 1 - discreteCdf d k`.\n\n**Raises** `DomainError` if the parameters of `d` are invalid.\n\n",
+     "page": "sig/DIST.md#val-discretesf"
+    },
+    {
+     "kind": "val",
+     "name": "discreteLogCdf",
+     "spec": "val discreteLogCdf : discrete_t -> int -> real",
+     "doc": "`discreteLogCdf d k` evaluates `ln P(X <= k)` accurately in the lower tail without underflow.\n\n**Raises** `DomainError` if the parameters of `d` are invalid.\n\n",
+     "page": "sig/DIST.md#val-discretelogcdf"
+    },
+    {
+     "kind": "val",
+     "name": "discreteLogSf",
+     "spec": "val discreteLogSf : discrete_t -> int -> real",
+     "doc": "`discreteLogSf d k` evaluates `ln P(X > k)` accurately in the upper tail without underflow.\n\n**Raises** `DomainError` if the parameters of `d` are invalid.\n\n",
+     "page": "sig/DIST.md#val-discretelogsf"
+    },
+    {
+     "kind": "val",
+     "name": "discreteQuantile",
+     "spec": "val discreteQuantile : discrete_t -> real -> int",
+     "doc": "`discreteQuantile d p` returns the smallest integer `k` in support with `P(X <= k) >= p`.\n\n**Raises** `DomainError` if `d` is invalid, `p` is outside `[0, 1]`, or `p = 1.0` for an unbounded distribution.\n\n**Example** `discreteQuantile (DiscreteUniform {lo = 1, hi = 6}) 0.5 = 3`\n\n",
+     "page": "sig/DIST.md#val-discretequantile"
+    },
+    {
+     "kind": "val",
+     "name": "discreteMean",
+     "spec": "val discreteMean : discrete_t -> real",
+     "doc": "`discreteMean d` returns the finite expected value of discrete distribution `d`.\n\n**Raises** `DomainError` if the parameters of `d` are invalid.\n\n**Example** `Real.abs (discreteMean (Poisson {lambda = 3.5}) - 3.5) < 1.0e~14`\n\n",
+     "page": "sig/DIST.md#val-discretemean"
+    },
+    {
+     "kind": "val",
+     "name": "discreteVariance",
+     "spec": "val discreteVariance : discrete_t -> real",
+     "doc": "`discreteVariance d` returns the finite variance of discrete distribution `d`.\n\n**Raises** `DomainError` if the parameters of `d` are invalid.\n\n",
+     "page": "sig/DIST.md#val-discretevariance"
+    },
+    {
+     "kind": "val",
+     "name": "sampleDiscrete",
+     "spec": "val sampleDiscrete : discrete_t -> Random.gen -> int * Random.gen",
+     "doc": "`sampleDiscrete d g` draws one integer variate from discrete distribution `d` and advances `g`.\n\n**Raises** `DomainError` if the parameters of `d` are invalid.\n\n**Example** `let val (k, _) = sampleDiscrete (Bernoulli {p = 0.5}) (Random.fromSeed 0w7) in k = 0 orelse k = 1 end`\n\n",
+     "page": "sig/DIST.md#val-samplediscrete"
+    },
+    {
+     "kind": "val",
+     "name": "sampleDiscreteN",
+     "spec": "val sampleDiscreteN : discrete_t -> int * Random.gen -> int vector * Random.gen",
+     "doc": "`sampleDiscreteN d (n, g)` draws `n` integer variates from discrete distribution `d` and advances `g`.\n\n**Raises** `DomainError` if the parameters of `d` are invalid or `n < 0`.\n\n**Example** `Vector.length (#1 (sampleDiscreteN (DiscreteUniform {lo = 1, hi = 6}) (5, Random.fromSeed 0w2))) = 5`\n\n",
+     "page": "sig/DIST.md#val-samplediscreten"
     }
    ]
   },

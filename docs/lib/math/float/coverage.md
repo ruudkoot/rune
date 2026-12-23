@@ -7,13 +7,14 @@ documented when a comment describes it, alone or together with the entry before 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
 | [`COMPLEX`](sig/COMPLEX.md) | 38 | 38 | 100% | 34 | 34 |
+| [`INTEGRATE`](sig/INTEGRATE.md) | 8 | 8 | 100% | 4 | 4 |
 | [`LIN_ALG`](sig/LIN_ALG.md) | 25 | 25 | 100% | 22 | 22 |
 | [`ODE`](sig/ODE.md) | 6 | 6 | 100% | 1 | 1 |
 | [`OPTIMIZE`](sig/OPTIMIZE.md) | 15 | 15 | 100% | 11 | 11 |
-| [`SPARSE_LIN_ALG`](sig/SPARSE_LIN_ALG.md) | 34 | 34 | 100% | 28 | 28 |
-| [`SPECIAL`](sig/SPECIAL.md) | 20 | 20 | 100% | 20 | 20 |
+| [`SPARSE_LIN_ALG`](sig/SPARSE_LIN_ALG.md) | 39 | 39 | 100% | 32 | 32 |
+| [`SPECIAL`](sig/SPECIAL.md) | 33 | 33 | 100% | 33 | 33 |
 | [`SPLINE`](sig/SPLINE.md) | 9 | 9 | 100% | 6 | 6 |
-| **all** | 147 | 147 | 100% | 122 | 122 |
+| **all** | 173 | 173 | 100% | 143 | 143 |
 
 ## Members a signature describes
 
@@ -22,12 +23,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-7 structures have a page, with 147 members, of which 147 (100%) are described by a signature.
+8 structures have a page, with 173 members, of which 173 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 33 of them, in [`COMPLEX`](sig/COMPLEX.md) (5), [`LIN_ALG`](sig/LIN_ALG.md) (7), [`ODE`](sig/ODE.md) (1), [`OPTIMIZE`](sig/OPTIMIZE.md) (3), [`SPARSE_LIN_ALG`](sig/SPARSE_LIN_ALG.md) (3), [`SPECIAL`](sig/SPECIAL.md) (13), [`SPLINE`](sig/SPLINE.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 51 of them, in [`COMPLEX`](sig/COMPLEX.md) (5), [`INTEGRATE`](sig/INTEGRATE.md) (4), [`LIN_ALG`](sig/LIN_ALG.md) (7), [`ODE`](sig/ODE.md) (1), [`OPTIMIZE`](sig/OPTIMIZE.md) (3), [`SPARSE_LIN_ALG`](sig/SPARSE_LIN_ALG.md) (4), [`SPECIAL`](sig/SPECIAL.md) (26), [`SPLINE`](sig/SPLINE.md) (1).
 
 ---
 

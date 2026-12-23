@@ -272,6 +272,68 @@
     }
    ]
   },
+  "INTEGRATE": {
+   "doc": "Adaptive QUADPACK-style numerical integration (QAGS/QAGI) and Golub-Welsch\nGaussian quadrature rules (Legendre, Hermite, generalized Laguerre).\n\n",
+   "page": "sig/INTEGRATE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "bound",
+     "spec": "datatype bound =\n    Finite of real\n  | NegInf\n  | PosInf",
+     "doc": "Endpoint specification for definite integrals over finite, semi-infinite, or infinite domains.\n\n",
+     "page": "sig/INTEGRATE.md#type-bound"
+    },
+    {
+     "kind": "type",
+     "name": "quad_opts",
+     "spec": "type quad_opts = {\n  absTol : real,\n  relTol : real,\n  maxSubdivisions : int\n}",
+     "doc": "Configuration for adaptive Gauss-Kronrod quadrature (`quad`).\n\n",
+     "page": "sig/INTEGRATE.md#type-quad_opts"
+    },
+    {
+     "kind": "type",
+     "name": "quad_result",
+     "spec": "type quad_result = {\n  value : real,\n  absError : real,\n  evaluations : int,\n  converged : bool\n}",
+     "doc": "Result returned by `quad`, including estimated error and function-evaluation count.\n\n",
+     "page": "sig/INTEGRATE.md#type-quad_result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultQuadOpts",
+     "spec": "val defaultQuadOpts : quad_opts",
+     "doc": "Default quadrature options (`absTol = 1.0e~10`, `relTol = 1.0e~10`, `maxSubdivisions = 100`).\n\n",
+     "page": "sig/INTEGRATE.md#val-defaultquadopts"
+    },
+    {
+     "kind": "val",
+     "name": "quad",
+     "spec": "val quad : quad_opts -> (real -> real) * bound * bound -> quad_result",
+     "doc": "`quad opts (f, a, b)` integrates `f` from `a` to `b` via adaptive 21-point Gauss-Kronrod with Wynn epsilon extrapolation.\n\n**Raises** `Domain` if tolerances are negative, `maxSubdivisions <= 0`, a finite bound is non-finite, or `f` returns a non-finite value.\n\n**Example** `let val r = quad defaultQuadOpts (fn x => x * x, Finite 0.0, Finite 1.0) in #converged r andalso Real.abs (#value r - 1.0 / 3.0) < 1.0e~12 end`\n\n",
+     "page": "sig/INTEGRATE.md#val-quad"
+    },
+    {
+     "kind": "val",
+     "name": "gaussLegendre",
+     "spec": "val gaussLegendre : int -> {nodes : RealVector.vector, weights : RealVector.vector}",
+     "doc": "`gaussLegendre n` returns ascending `n`\\-point Gauss-Legendre nodes and weights on `[-1, 1]` for weight `w(x) = 1`.\n\n**Raises** `Domain` if `n <= 0`.\n\n**Example** `let val {nodes, weights} = gaussLegendre 2 in RealVector.length nodes = 2 andalso Real.abs (RealVector.sub (weights, 0) - 1.0) < 1.0e~14 end`\n\n",
+     "page": "sig/INTEGRATE.md#val-gausslegendre"
+    },
+    {
+     "kind": "val",
+     "name": "gaussHermite",
+     "spec": "val gaussHermite : int -> {nodes : RealVector.vector, weights : RealVector.vector}",
+     "doc": "`gaussHermite n` returns ascending `n`\\-point physicists' Gauss-Hermite nodes and weights on `(-inf, inf)` for `w(x) = exp(-x^2)`.\n\n**Raises** `Domain` if `n <= 0`.\n\n**Example** `let val {weights, ...} = gaussHermite 2 in Real.abs (RealVector.sub (weights, 0) + RealVector.sub (weights, 1) - Math.sqrt Math.pi) < 1.0e~14 end`\n\n",
+     "page": "sig/INTEGRATE.md#val-gausshermite"
+    },
+    {
+     "kind": "val",
+     "name": "gaussLaguerre",
+     "spec": "val gaussLaguerre : int * real -> {nodes : RealVector.vector, weights : RealVector.vector}",
+     "doc": "`gaussLaguerre (n, alpha)` returns ascending `n`\\-point generalized Gauss-Laguerre nodes and weights on `[0, inf)` for `x^alpha * exp(-x)`.\n\n**Raises** `Domain` if `n <= 0`, `alpha <= ~1.0`, or `alpha` is non-finite.\n\n**Example** `let val {nodes, weights} = gaussLaguerre (1, 0.0) in Real.abs (RealVector.sub (nodes, 0) - 1.0) < 1.0e~14 andalso Real.abs (RealVector.sub (weights, 0) - 1.0) < 1.0e~14 end`\n\n",
+     "page": "sig/INTEGRATE.md#val-gausslaguerre"
+    }
+   ]
+  },
   "LIN_ALG": {
    "doc": "Dense small-to-medium real linear algebra: LU, Cholesky, Householder QR,\n2x2/3x3 SVD and 3x3 determinant, general symmetric Jacobi eigensolver,\nPSD factor, and Thomas tridiagonal solver.\n\n",
    "page": "sig/LIN_ALG.md",
@@ -624,6 +686,13 @@
      "page": "sig/SPARSE_LIN_ALG.md#type-csr_mat"
     },
     {
+     "kind": "type",
+     "name": "spd_factor",
+     "spec": "type spd_factor",
+     "doc": "A reusable RCM-ordered sparse `L D L^T` Cholesky-like factorization of a symmetric positive-definite `csr_mat`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#type-spd_factor"
+    },
+    {
      "kind": "datatype",
      "name": "precond",
      "spec": "datatype precond =\n    PrecondNone\n  | PrecondJacobi\n  | PrecondSsor of real\n  | PrecondIc0",
@@ -835,6 +904,34 @@
     },
     {
      "kind": "val",
+     "name": "factorSparseSpd",
+     "spec": "val factorSparseSpd : csr_mat -> spd_factor",
+     "doc": "`factorSparseSpd a` computes a reusable RCM-ordered sparse `L D L^T` factorization of symmetric positive-definite `a`.\n\n**Raises** `LinAlg.DimensionMismatch` if `a` is not square.\n\n**Raises** `LinAlg.SingularMatrix` if `a` is not symmetric or encounters a zero or non-positive pivot.\n\n**Example** `Real.abs (logDetFactor (factorSparseSpd (fromTriplets {rows = 2, cols = 2, entries = [(0, 0, 2.0), (1, 1, 3.0)]})) - Math.ln 6.0) < 1.0e~14`\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-factorsparsespd"
+    },
+    {
+     "kind": "val",
+     "name": "solveFactor",
+     "spec": "val solveFactor : spd_factor * real vector -> real vector",
+     "doc": "`solveFactor (f, b)` solves `a * x = b` using a precomputed `spd_factor` `f` without re-factoring.\n\n**Raises** `LinAlg.DimensionMismatch` if `Vector.length b` does not match the matrix dimension of `f`.\n\n**Raises** `Domain` if `b` contains non-finite values.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-solvefactor"
+    },
+    {
+     "kind": "val",
+     "name": "solveFactorMat",
+     "spec": "val solveFactorMat : spd_factor * Tensor.f64 -> Tensor.f64",
+     "doc": "`solveFactorMat (f, bMat)` solves `a * X = bMat` for rank-2 `[n, k]` `Tensor.f64` `bMat`, returning `[n, k]`.\n\n**Raises** `LinAlg.DimensionMismatch` if `bMat` is not rank-2 with `n` rows matching `f`.\n\n**Raises** `Domain` if `bMat` contains non-finite values.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-solvefactormat"
+    },
+    {
+     "kind": "val",
+     "name": "logDetFactor",
+     "spec": "val logDetFactor : spd_factor -> real",
+     "doc": "`logDetFactor f` returns `ln det(a)` from a precomputed `spd_factor` `f` (`0.0` for `0 x 0`).\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-logdetfactor"
+    },
+    {
+     "kind": "val",
      "name": "symEigenSmallest",
      "spec": "val symEigenSmallest : eigen_options -> csr_mat -> eigen_result",
      "doc": "`symEigenSmallest opts a` computes the `min (k, rows a)` smallest eigenpairs of symmetric `a` via reorthogonalized Lanczos.\n\n**Raises** `LinAlg.DimensionMismatch` if `a` is not square.\n\n**Raises** `LinAlg.SingularMatrix` if `a` is not symmetric.\n\n**Raises** `Domain` if `k < 0`, `maxIter < 0`, or `tol <= 0.0` or non-finite.\n\n",
@@ -857,7 +954,7 @@
    ]
   },
   "SPECIAL": {
-   "doc": "Special mathematical functions: error functions, gamma/beta families,\nregularized incomplete gamma and beta, Bessel J, and sinc.\n\n",
+   "doc": "Special mathematical functions: error functions, gamma/beta/polygamma families,\nregularized incomplete gamma and beta, Owen's T, Bessel J/I/K, and log-exp helpers.\n\n",
    "page": "sig/SPECIAL.md",
    "members": [
     {
@@ -876,10 +973,24 @@
     },
     {
      "kind": "val",
+     "name": "erfcx",
+     "spec": "val erfcx : real -> real",
+     "doc": "`erfcx x` evaluates the scaled complementary error function `exp(x^2) * erfc x` without intermediate overflow or underflow.\n\n**Example** `Real.abs (erfcx 100.0 - 0.005641613782989433) < 1.0e~15`\n\n",
+     "page": "sig/SPECIAL.md#val-erfcx"
+    },
+    {
+     "kind": "val",
      "name": "erfinv",
      "spec": "val erfinv : real -> real",
      "doc": "`erfinv y` evaluates the inverse error function on `(-1, 1)` via Wichura AS 241 rational initialization and Halley refinement.\n\n**Example** `Real.abs (erf (erfinv 0.5) - 0.5) < 1.0e~14`\n\n",
      "page": "sig/SPECIAL.md#val-erfinv"
+    },
+    {
+     "kind": "val",
+     "name": "logNdtr",
+     "spec": "val logNdtr : real -> real",
+     "doc": "`logNdtr x` evaluates `ln Phi(x)`, the log standard normal CDF, accurately across the entire real line without underflow.\n\n**Example** `Real.abs (logNdtr ~1000.0 + 500007.8266948122) < 1.0e~9`\n\n",
+     "page": "sig/SPECIAL.md#val-logndtr"
     },
     {
      "kind": "val",
@@ -901,6 +1012,20 @@
      "spec": "val digamma : real -> real",
      "doc": "`digamma x` evaluates the logarithmic derivative `psi(x) = Gamma'(x) / Gamma(x)`.\n\n",
      "page": "sig/SPECIAL.md#val-digamma"
+    },
+    {
+     "kind": "val",
+     "name": "trigamma",
+     "spec": "val trigamma : real -> real",
+     "doc": "`trigamma x` evaluates the trigamma function `psi'(x) = d^2/dx^2 ln Gamma(x)` via recurrence, reflection, and Bernoulli series.\n\n**Example** `Real.abs (trigamma 1.0 - Math.pi * Math.pi / 6.0) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-trigamma"
+    },
+    {
+     "kind": "val",
+     "name": "polygamma",
+     "spec": "val polygamma : int * real -> real",
+     "doc": "`polygamma (n, x)` evaluates the `n`\\-th derivative of `digamma x` (`psi^(n)(x)`), returning `nan` for `n < 0` or at non-positive integers.\n\n**Example** `Real.abs (polygamma (1, 2.0) - (Math.pi * Math.pi / 6.0 - 1.0)) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-polygamma"
     },
     {
      "kind": "val",
@@ -939,6 +1064,13 @@
     },
     {
      "kind": "val",
+     "name": "owensT",
+     "spec": "val owensT : real * real -> real",
+     "doc": "`owensT (h, a)` evaluates Owen's T function `T(h, a)` to high accuracy across all finite and infinite arguments.\n\n**Example** `Real.abs (owensT (0.0, 1.0) - 0.125) < 1.0e~15`\n\n",
+     "page": "sig/SPECIAL.md#val-owenst"
+    },
+    {
+     "kind": "val",
      "name": "besselJ0",
      "spec": "val besselJ0 : real -> real",
      "doc": "`besselJ0 x` evaluates the Bessel function of the first kind of order zero `J_0(x)`.\n\n**Example** `Real.abs (besselJ0 0.0 - 1.0) < 1.0e~15`\n\n",
@@ -967,6 +1099,34 @@
     },
     {
      "kind": "val",
+     "name": "besselI",
+     "spec": "val besselI : real * real -> real",
+     "doc": "`besselI (nu, x)` evaluates the modified Bessel function of the first kind `I_nu(x)` for real order `nu`.\n\n**Example** `Real.abs (besselI (0.5, 1.0) - Math.sqrt (2.0 / Math.pi) * Math.sinh 1.0) < 1.0e~13`\n\n",
+     "page": "sig/SPECIAL.md#val-besseli"
+    },
+    {
+     "kind": "val",
+     "name": "besselIe",
+     "spec": "val besselIe : real * real -> real",
+     "doc": "`besselIe (nu, x)` evaluates the exponentially scaled modified Bessel function `exp(-|x|) * I_nu(x)` for real order `nu`.\n\n**Example** `Real.abs (besselIe (0.0, 100.0) - 0.03994437929909668) < 1.0e~13`\n\n",
+     "page": "sig/SPECIAL.md#val-besselie"
+    },
+    {
+     "kind": "val",
+     "name": "besselK",
+     "spec": "val besselK : real * real -> real",
+     "doc": "`besselK (nu, x)` evaluates the modified Bessel function of the second kind `K_nu(x)` for real order `nu` and `x > 0`.\n\n**Example** `Real.abs (besselK (0.5, 1.0) - Math.sqrt (0.5 * Math.pi) * Math.exp ~1.0) < 1.0e~13`\n\n",
+     "page": "sig/SPECIAL.md#val-besselk"
+    },
+    {
+     "kind": "val",
+     "name": "besselKe",
+     "spec": "val besselKe : real * real -> real",
+     "doc": "`besselKe (nu, x)` evaluates the exponentially scaled modified Bessel function `exp(x) * K_nu(x)` for real order `nu` and `x > 0`.\n\n**Example** `Real.abs (besselKe (0.5, 100.0) - Math.sqrt (0.5 * Math.pi / 100.0)) < 1.0e~13`\n\n",
+     "page": "sig/SPECIAL.md#val-besselke"
+    },
+    {
+     "kind": "val",
      "name": "sinc",
      "spec": "val sinc : real -> real",
      "doc": "`sinc x` evaluates the unnormalized cardinal sine `sin(x) / x` with `sinc 0.0 = 1.0`.\n\n**Example** `Real.== (sinc 0.0, 1.0) andalso Real.abs (sinc (Math.pi * 0.5) - 2.0 / Math.pi) < 1.0e~15`\n\n",
@@ -992,6 +1152,34 @@
      "spec": "val log1p : real -> real",
      "doc": "`log1p x` evaluates `ln(1 + x)` accurately without cancellation near `0.0`.\n\n**Example** `Real.abs (log1p 1.0e~12 - 1.0e~12) <= 1.0e~24`\n\n",
      "page": "sig/SPECIAL.md#val-log1p"
+    },
+    {
+     "kind": "val",
+     "name": "log1mexp",
+     "spec": "val log1mexp : real -> real",
+     "doc": "`log1mexp x` evaluates `ln(1 - exp(-x))` accurately for `x >= 0` (`nan` for `x < 0`).\n\n**Example** `Real.abs (log1mexp (Math.ln 2.0) - Math.ln 0.5) < 1.0e~15`\n\n",
+     "page": "sig/SPECIAL.md#val-log1mexp"
+    },
+    {
+     "kind": "val",
+     "name": "log1pexp",
+     "spec": "val log1pexp : real -> real",
+     "doc": "`log1pexp x` evaluates `ln(1 + exp(x))` without overflow or underflow across the real line.\n\n**Example** `Real.abs (log1pexp 50.0 - 50.0) < 1.0e~15`\n\n",
+     "page": "sig/SPECIAL.md#val-log1pexp"
+    },
+    {
+     "kind": "val",
+     "name": "logit",
+     "spec": "val logit : real -> real",
+     "doc": "`logit p` evaluates `ln(p / (1 - p))` on `[0, 1]`, returning `negInf` at `0.0`, `posInf` at `1.0`, and `nan` outside `[0, 1]`.\n\n**Example** `Real.== (logit 0.5, 0.0)`\n\n",
+     "page": "sig/SPECIAL.md#val-logit"
+    },
+    {
+     "kind": "val",
+     "name": "expit",
+     "spec": "val expit : real -> real",
+     "doc": "`expit x` evaluates the logistic sigmoid `1 / (1 + exp(-x))` without overflow for large `|x|`.\n\n**Example** `Real.== (expit 0.0, 0.5)`\n\n",
+     "page": "sig/SPECIAL.md#val-expit"
     },
     {
      "kind": "val",
@@ -1074,6 +1262,7 @@
  },
  "structures": {
   "Complex": "COMPLEX",
+  "Integrate": "INTEGRATE",
   "LinAlg": "LIN_ALG",
   "Ode": "ODE",
   "Optimize": "OPTIMIZE",

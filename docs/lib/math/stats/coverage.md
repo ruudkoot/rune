@@ -6,9 +6,9 @@ documented when a comment describes it, alone or together with the entry before 
 
 | Signature | Entries | Documented |  | Functions | With a usage head |
 | --- | --- | --- | --- | --- | --- |
-| [`DIST`](sig/DIST.md) | 9 | 9 | 100% | 7 | 7 |
+| [`DIST`](sig/DIST.md) | 25 | 25 | 100% | 22 | 22 |
 | [`STATS`](sig/STATS.md) | 26 | 26 | 100% | 16 | 16 |
-| **all** | 35 | 35 | 100% | 23 | 23 |
+| **all** | 51 | 51 | 100% | 38 | 38 |
 
 ## Members a signature describes
 
@@ -17,12 +17,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-2 structures have a page, with 35 members, of which 35 (100%) are described by a signature.
+2 structures have a page, with 51 members, of which 51 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 6 of them, in [`DIST`](sig/DIST.md) (3), [`STATS`](sig/STATS.md) (3).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 16 of them, in [`DIST`](sig/DIST.md) (13), [`STATS`](sig/STATS.md) (3).
 
 ---
 

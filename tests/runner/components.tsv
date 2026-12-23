@@ -592,6 +592,17 @@ lib/sqlite/*	sqlite
 tests/lib/sqlite/*	sqlite
 examples/sqlite/*	sqlite
 tests/runner/sqlite*	sqlite
+lib/stats/relation/*	stats/relation
+tests/lib/stats/relation/*	stats/relation
+lib/stats/io/*	stats/io
+tests/lib/stats/io/*	stats/io
+lib/stats/plot/*	stats/plot
+tests/lib/stats/plot/*	stats/plot
+lib/stats/*	stats
+tests/lib/stats/*	stats
+examples/stats/*	stats
+tests/runner/stats*	stats
+tests/repl/library_stats*	stats
 lib/svg/draw/*	svg/draw
 lib/svg/*	svg
 tests/lib/svg/*	svg

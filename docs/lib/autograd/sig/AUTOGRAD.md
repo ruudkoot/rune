@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 117 of 117 entries documented |
+| Documentation | 123 of 123 entries documented |
 | Tests | not listed |
 | Source | [lib/autograd/autograd\_sig.sml](../../../../lib/autograd/autograd_sig.sml) |
 
@@ -125,6 +125,12 @@ sig
   val <a href="#val-sinh">sinh</a> : 'a var -&gt; 'a var
   val <a href="#val-cosh">cosh</a> : 'a var -&gt; 'a var
   val <a href="#val-erf">erf</a> : 'a var -&gt; 'a var
+  val <a href="#val-erfc">erfc</a> : 'a var -&gt; 'a var
+  val <a href="#val-lgamma">lgamma</a> : 'a var -&gt; 'a var
+  val <a href="#val-digamma">digamma</a> : 'a var -&gt; 'a var
+  val <a href="#val-lbeta">lbeta</a> : 'a var * 'a var -&gt; 'a var
+  val <a href="#val-logit">logit</a> : 'a var -&gt; 'a var
+  val <a href="#val-logndtr">logNdtr</a> : 'a var -&gt; 'a var
   val <a href="#val-sigmoid">sigmoid</a> : 'a var -&gt; 'a var
   val <a href="#val-softplus">softplus</a> : 'a var -&gt; 'a var
   val <a href="#val-relu">relu</a> : 'a var -&gt; 'a var
@@ -819,6 +825,54 @@ val erf : 'a var -> 'a var
 ```
 
 `erf a` computes elementwise Gauss error function using [`Special.erf`](../../math/float/sig/SPECIAL.md#val-erf).
+
+### <a name="val-erfc"></a>`erfc`
+
+```sml
+val erfc : 'a var -> 'a var
+```
+
+`erfc a` computes elementwise complementary error function `1 - erf(a)` using [`Special.erfc`](../../math/float/sig/SPECIAL.md#val-erfc).
+
+### <a name="val-lgamma"></a>`lgamma`
+
+```sml
+val lgamma : 'a var -> 'a var
+```
+
+`lgamma a` computes elementwise log-gamma `ln |Gamma(a)|` using [`Special.lgamma`](../../math/float/sig/SPECIAL.md#val-lgamma).
+
+### <a name="val-digamma"></a>`digamma`
+
+```sml
+val digamma : 'a var -> 'a var
+```
+
+`digamma a` computes elementwise digamma `psi(a)` using [`Special.digamma`](../../math/float/sig/SPECIAL.md#val-digamma).
+
+### <a name="val-lbeta"></a>`lbeta`
+
+```sml
+val lbeta : 'a var * 'a var -> 'a var
+```
+
+`lbeta (a, b)` computes elementwise log-beta `ln B(a, b)` with NumPy broadcasting.
+
+### <a name="val-logit"></a>`logit`
+
+```sml
+val logit : 'a var -> 'a var
+```
+
+`logit a` computes elementwise log-odds `ln(a / (1 - a))` using [`Special.logit`](../../math/float/sig/SPECIAL.md#val-logit).
+
+### <a name="val-logndtr"></a>`logNdtr`
+
+```sml
+val logNdtr : 'a var -> 'a var
+```
+
+`logNdtr a` computes elementwise log standard normal CDF `ln Phi(a)` using [`Special.logNdtr`](../../math/float/sig/SPECIAL.md#val-logndtr).
 
 ### <a name="val-sigmoid"></a>`sigmoid`
 

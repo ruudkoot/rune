@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+STATS_PLOT	signature			required	declared	lib/stats/plot/stats_plot_sig.sml
+STATS_PLOT_THEME	signature			required	declared	lib/stats/plot/stats_plot_theme_sig.sml
+StatsPlot	structure	STATS_PLOT		required	claimed	lib/stats/plot/stats_plot.sml
+StatsPlotTheme	structure	STATS_PLOT_THEME		required	claimed	lib/stats/plot/stats_plot_theme.sml

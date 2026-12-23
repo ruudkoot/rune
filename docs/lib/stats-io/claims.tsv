@@ -1,0 +1,7 @@
+name	kind	signature	realisations	status	origin	source
+STATS_ARVIZ_JSON	signature			required	declared	lib/stats/io/stats_arviz_json_sig.sml
+STATS_PERSIST	signature			required	declared	lib/stats/io/stats_persist_sig.sml
+STATS_STAN_CSV	signature			required	declared	lib/stats/io/stats_stan_csv_sig.sml
+StatsArvizJson	structure	STATS_ARVIZ_JSON		required	claimed	lib/stats/io/stats_arviz_json.sml
+StatsPersist	structure	STATS_PERSIST		required	claimed	lib/stats/io/stats_persist.sml
+StatsStanCsv	structure	STATS_STAN_CSV		required	claimed	lib/stats/io/stats_stan_csv.sml

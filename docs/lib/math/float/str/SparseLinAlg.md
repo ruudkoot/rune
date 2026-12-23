@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`SPARSE_LIN_ALG`](../sig/SPARSE_LIN_ALG.md) |
 | Status | required |
-| Members | 34 |
+| Members | 39 |
 | Tests | not listed |
 | Source | [lib/math/float/sparse\_linalg.sml](../../../../../lib/math/float/sparse_linalg.sml) |
 
@@ -32,14 +32,17 @@ What each means is on [`SPARSE_LIN_ALG`](../sig/SPARSE_LIN_ALG.md); the types ar
 | type | [`eigen_options`](../sig/SPARSE_LIN_ALG.md#type-eigen_options) | `{k : int, maxIter : int, seed : Word64.word, tol : real}` |
 | type | [`eigen_result`](../sig/SPARSE_LIN_ALG.md#type-eigen_result) | `{converged : bool, values : real vector, vectors : real vector vector}` |
 | datatype | [`precond`](../sig/SPARSE_LIN_ALG.md#type-precond) | `PrecondNone` &#124; `PrecondJacobi` &#124; `PrecondSsor` &#124; `PrecondIc0` |
+| type | [`spd_factor`](../sig/SPARSE_LIN_ALG.md#type-spd_factor) | *a type of its own* |
 | val | [`colIdx`](../sig/SPARSE_LIN_ALG.md#val-colidx) | `csr_mat -> int vector` |
 | val | [`colNormsSq`](../sig/SPARSE_LIN_ALG.md#val-colnormssq) | `csr_mat -> real Tensor.t` |
 | val | [`cols`](../sig/SPARSE_LIN_ALG.md#val-cols) | `csr_mat -> int` |
 | val | [`diag`](../sig/SPARSE_LIN_ALG.md#val-diag) | `csr_mat -> real vector` |
+| val | [`factorSparseSpd`](../sig/SPARSE_LIN_ALG.md#val-factorsparsespd) | `csr_mat -> spd_factor` |
 | val | [`fromCsr`](../sig/SPARSE_LIN_ALG.md#val-fromcsr) | `{colIdx : int vector, cols : int, rowPtr : int vector, rows : int, values : real vector} -> csr_mat` |
 | val | [`fromCsrReal`](../sig/SPARSE_LIN_ALG.md#val-fromcsrreal) | `{colIdx : int vector, cols : int, rowPtr : int vector, rows : int, values : RealVector.vector} -> csr_mat` |
 | val | [`fromTensor`](../sig/SPARSE_LIN_ALG.md#val-fromtensor) | `{tol : real} -> real Tensor.t -> csr_mat` |
 | val | [`fromTriplets`](../sig/SPARSE_LIN_ALG.md#val-fromtriplets) | `{cols : int, entries : (int * int * real) list, rows : int} -> csr_mat` |
+| val | [`logDetFactor`](../sig/SPARSE_LIN_ALG.md#val-logdetfactor) | `spd_factor -> real` |
 | val | [`matMulDense`](../sig/SPARSE_LIN_ALG.md#val-matmuldense) | `csr_mat * real Tensor.t -> real Tensor.t` |
 | val | [`matMulDenseT`](../sig/SPARSE_LIN_ALG.md#val-matmuldenset) | `csr_mat * real Tensor.t -> real Tensor.t` |
 | val | [`matVec`](../sig/SPARSE_LIN_ALG.md#val-matvec) | `csr_mat * real vector -> real vector` |
@@ -54,6 +57,8 @@ What each means is on [`SPARSE_LIN_ALG`](../sig/SPARSE_LIN_ALG.md); the types ar
 | val | [`scaleRows`](../sig/SPARSE_LIN_ALG.md#val-scalerows) | `csr_mat * real Tensor.t -> csr_mat` |
 | val | [`sliceRows`](../sig/SPARSE_LIN_ALG.md#val-slicerows) | `csr_mat * int vector -> csr_mat` |
 | val | [`solveCg`](../sig/SPARSE_LIN_ALG.md#val-solvecg) | `cg_options -> csr_mat * real vector * real vector option -> cg_result` |
+| val | [`solveFactor`](../sig/SPARSE_LIN_ALG.md#val-solvefactor) | `spd_factor * real vector -> real vector` |
+| val | [`solveFactorMat`](../sig/SPARSE_LIN_ALG.md#val-solvefactormat) | `spd_factor * real Tensor.t -> real Tensor.t` |
 | val | [`solveSparseSym`](../sig/SPARSE_LIN_ALG.md#val-solvesparsesym) | `csr_mat * real vector -> real vector` |
 | val | [`symEigenLargest`](../sig/SPARSE_LIN_ALG.md#val-symeigenlargest) | `eigen_options -> csr_mat -> eigen_result` |
 | val | [`symEigenSmallest`](../sig/SPARSE_LIN_ALG.md#val-symeigensmallest) | `eigen_options -> csr_mat -> eigen_result` |

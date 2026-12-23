@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 11 requirements across 14 files become 7 nodes and 4 arrows.
+that what is left is the shape of the library and not a wall of lines: the 13 requirements across 16 files become 8 nodes and 5 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Mathematics, time, and finance<br>(7)"]
+  a0["Mathematics, time, and finance<br>(8)"]
 ```
 
 ## Mathematics, time, and finance
@@ -32,15 +32,17 @@ flowchart LR
 flowchart TD
   n0["Complex : COMPLEX"]
   n1["Special : SPECIAL"]
-  n2["LinAlg : LIN_ALG"]
-  n3["SparseLinAlg : SPARSE_LIN_ALG"]
-  n4["Optimize : OPTIMIZE"]
-  n5["Spline : SPLINE"]
-  n6["Ode : ODE"]
-  n3 --> n2
-  n4 --> n2
-  n5 --> n2
-  n6 --> n2
+  n2["Integrate : INTEGRATE"]
+  n3["LinAlg : LIN_ALG"]
+  n4["SparseLinAlg : SPARSE_LIN_ALG"]
+  n5["Optimize : OPTIMIZE"]
+  n6["Spline : SPLINE"]
+  n7["Ode : ODE"]
+  n2 --> n1
+  n4 --> n3
+  n5 --> n3
+  n6 --> n3
+  n7 --> n3
 ```
 
 ---

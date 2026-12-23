@@ -510,6 +510,48 @@
     },
     {
      "kind": "val",
+     "name": "erfc",
+     "spec": "val erfc : 'a var -> 'a var",
+     "doc": "`erfc a` computes elementwise complementary error function `1 - erf(a)` using `Special.erfc`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-erfc"
+    },
+    {
+     "kind": "val",
+     "name": "lgamma",
+     "spec": "val lgamma : 'a var -> 'a var",
+     "doc": "`lgamma a` computes elementwise log-gamma `ln |Gamma(a)|` using `Special.lgamma`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-lgamma"
+    },
+    {
+     "kind": "val",
+     "name": "digamma",
+     "spec": "val digamma : 'a var -> 'a var",
+     "doc": "`digamma a` computes elementwise digamma `psi(a)` using `Special.digamma`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-digamma"
+    },
+    {
+     "kind": "val",
+     "name": "lbeta",
+     "spec": "val lbeta : 'a var * 'a var -> 'a var",
+     "doc": "`lbeta (a, b)` computes elementwise log-beta `ln B(a, b)` with NumPy broadcasting.\n\n",
+     "page": "sig/AUTOGRAD.md#val-lbeta"
+    },
+    {
+     "kind": "val",
+     "name": "logit",
+     "spec": "val logit : 'a var -> 'a var",
+     "doc": "`logit a` computes elementwise log-odds `ln(a / (1 - a))` using `Special.logit`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-logit"
+    },
+    {
+     "kind": "val",
+     "name": "logNdtr",
+     "spec": "val logNdtr : 'a var -> 'a var",
+     "doc": "`logNdtr a` computes elementwise log standard normal CDF `ln Phi(a)` using `Special.logNdtr`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-logndtr"
+    },
+    {
+     "kind": "val",
      "name": "sigmoid",
      "spec": "val sigmoid : 'a var -> 'a var",
      "doc": "`sigmoid a` computes elementwise logistic sigmoid `1 / (1 + exp(-a))`.\n\n",

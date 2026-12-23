@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 9 of 9 entries documented |
+| Documentation | 25 of 25 entries documented |
 | Tests | not listed |
 | Source | [lib/math/stats/dist\_sig.sml](../../../../../lib/math/stats/dist_sig.sml) |
 
@@ -21,8 +21,8 @@ structure Dist :> DIST
 | --- | --- | --- |
 | [`Dist`](../str/Dist.md) |  | [lib/math/stats/dist.sml](../../../../../lib/math/stats/dist.sml) |
 
-Continuous probability distributions: density, log-density, CDF, survival,
-and high-precision quantiles.
+Continuous and discrete probability distributions: density/PMF, log-density,
+CDF, survival, log-CDF, log-survival, quantiles, moments, and sampling.
 
 ## Interface
 
@@ -40,14 +40,48 @@ sig
     | <a href="#con-betadist">BetaDist</a> of {<a href="#fld-betadist.alpha">alpha</a> : real, <a href="#fld-betadist.beta">beta</a> : real}
     | <a href="#con-lognormal">LogNormal</a> of {<a href="#fld-lognormal.mulog">muLog</a> : real, <a href="#fld-lognormal.sigmalog">sigmaLog</a> : real}
     | <a href="#con-weibull">Weibull</a> of {<a href="#fld-weibull.shape">shape</a> : real, <a href="#fld-weibull.scale">scale</a> : real}
+    | <a href="#con-cauchy">Cauchy</a> of {<a href="#fld-cauchy.loc">loc</a> : real, <a href="#fld-cauchy.scale">scale</a> : real}
+    | <a href="#con-laplace">Laplace</a> of {<a href="#fld-laplace.loc">loc</a> : real, <a href="#fld-laplace.scale">scale</a> : real}
+    | <a href="#con-logistic">Logistic</a> of {<a href="#fld-logistic.loc">loc</a> : real, <a href="#fld-logistic.scale">scale</a> : real}
+    | <a href="#con-pareto">Pareto</a> of {<a href="#fld-pareto.scale">scale</a> : real, <a href="#fld-pareto.shape">shape</a> : real}
+    | <a href="#con-halfnormal">HalfNormal</a> of {<a href="#fld-halfnormal.sigma">sigma</a> : real}
+    | <a href="#con-halfcauchy">HalfCauchy</a> of {<a href="#fld-halfcauchy.scale">scale</a> : real}
+    | <a href="#con-halfstudentt">HalfStudentT</a> of {<a href="#fld-halfstudentt.df">df</a> : real, <a href="#fld-halfstudentt.scale">scale</a> : real}
+    | <a href="#con-inversegamma">InverseGamma</a> of {<a href="#fld-inversegamma.shape">shape</a> : real, <a href="#fld-inversegamma.scale">scale</a> : real}
+    | <a href="#con-inversegaussian">InverseGaussian</a> of {<a href="#fld-inversegaussian.mu">mu</a> : real, <a href="#fld-inversegaussian.lambda">lambda</a> : real}
+    | <a href="#con-gumbel">Gumbel</a> of {<a href="#fld-gumbel.loc">loc</a> : real, <a href="#fld-gumbel.scale">scale</a> : real}
+  datatype <a href="#type-discrete_t">discrete_t</a> =
+      <a href="#con-bernoulli">Bernoulli</a> of {<a href="#fld-bernoulli.p">p</a> : real}
+    | <a href="#con-binomial">Binomial</a> of {<a href="#fld-binomial.n">n</a> : int, <a href="#fld-binomial.p">p</a> : real}
+    | <a href="#con-poisson">Poisson</a> of {<a href="#fld-poisson.lambda">lambda</a> : real}
+    | <a href="#con-geometric">Geometric</a> of {<a href="#fld-geometric.p">p</a> : real}
+    | <a href="#con-negativebinomial">NegativeBinomial</a> of {<a href="#fld-negativebinomial.r">r</a> : real, <a href="#fld-negativebinomial.p">p</a> : real}
+    | <a href="#con-hypergeometric">Hypergeometric</a> of {<a href="#fld-hypergeometric.popn">popN</a> : int, <a href="#fld-hypergeometric.succk">succK</a> : int, <a href="#fld-hypergeometric.drawsn">drawsN</a> : int}
+    | <a href="#con-discreteuniform">DiscreteUniform</a> of {<a href="#fld-discreteuniform.lo">lo</a> : int, <a href="#fld-discreteuniform.hi">hi</a> : int}
+    | <a href="#con-categorical">Categorical</a> of {<a href="#fld-categorical.probs">probs</a> : real vector}
   exception <a href="#exn-domainerror">DomainError</a> of string
   val <a href="#val-pdf">pdf</a> : t -&gt; real -&gt; real
   val <a href="#val-logpdf">logPdf</a> : t -&gt; real -&gt; real
   val <a href="#val-cdf">cdf</a> : t -&gt; real -&gt; real
   val <a href="#val-sf">sf</a> : t -&gt; real -&gt; real
+  val <a href="#val-logcdf">logCdf</a> : t -&gt; real -&gt; real
+  val <a href="#val-logsf">logSf</a> : t -&gt; real -&gt; real
   val <a href="#val-quantile">quantile</a> : t -&gt; real -&gt; real
   val <a href="#val-mean">mean</a> : t -&gt; real option
   val <a href="#val-variance">variance</a> : t -&gt; real option
+  val <a href="#val-sample">sample</a> : t -&gt; Random.gen -&gt; real * Random.gen
+  val <a href="#val-samplen">sampleN</a> : t -&gt; int * Random.gen -&gt; RealVector.vector * Random.gen
+  val <a href="#val-pmf">pmf</a> : discrete_t -&gt; int -&gt; real
+  val <a href="#val-logpmf">logPmf</a> : discrete_t -&gt; int -&gt; real
+  val <a href="#val-discretecdf">discreteCdf</a> : discrete_t -&gt; int -&gt; real
+  val <a href="#val-discretesf">discreteSf</a> : discrete_t -&gt; int -&gt; real
+  val <a href="#val-discretelogcdf">discreteLogCdf</a> : discrete_t -&gt; int -&gt; real
+  val <a href="#val-discretelogsf">discreteLogSf</a> : discrete_t -&gt; int -&gt; real
+  val <a href="#val-discretequantile">discreteQuantile</a> : discrete_t -&gt; real -&gt; int
+  val <a href="#val-discretemean">discreteMean</a> : discrete_t -&gt; real
+  val <a href="#val-discretevariance">discreteVariance</a> : discrete_t -&gt; real
+  val <a href="#val-samplediscrete">sampleDiscrete</a> : discrete_t -&gt; Random.gen -&gt; int * Random.gen
+  val <a href="#val-samplediscreten">sampleDiscreteN</a> : discrete_t -&gt; int * Random.gen -&gt; int vector * Random.gen
 end
 </pre>
 
@@ -65,6 +99,16 @@ datatype t =
   | BetaDist of {alpha : real, beta : real}
   | LogNormal of {muLog : real, sigmaLog : real}
   | Weibull of {shape : real, scale : real}
+  | Cauchy of {loc : real, scale : real}
+  | Laplace of {loc : real, scale : real}
+  | Logistic of {loc : real, scale : real}
+  | Pareto of {scale : real, shape : real}
+  | HalfNormal of {sigma : real}
+  | HalfCauchy of {scale : real}
+  | HalfStudentT of {df : real, scale : real}
+  | InverseGamma of {shape : real, scale : real}
+  | InverseGaussian of {mu : real, lambda : real}
+  | Gumbel of {loc : real, scale : real}
 ```
 
 Continuous univariate probability distribution family and parameters.
@@ -98,6 +142,74 @@ Continuous univariate probability distribution family and parameters.
 | <a name="con-weibull"></a>`Weibull` | `{shape : real, scale : real}` | Weibull distribution with `shape > 0` and `scale > 0`. |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-weibull.shape"></a>`shape` | `real` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-weibull.scale"></a>`scale` | `real` |  |
+| <a name="con-cauchy"></a>`Cauchy` | `{loc : real, scale : real}` | Cauchy distribution with location `loc` and scale `scale > 0`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-cauchy.loc"></a>`loc` | `real` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-cauchy.scale"></a>`scale` | `real` |  |
+| <a name="con-laplace"></a>`Laplace` | `{loc : real, scale : real}` | Laplace distribution with location `loc` and scale `scale > 0`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-laplace.loc"></a>`loc` | `real` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-laplace.scale"></a>`scale` | `real` |  |
+| <a name="con-logistic"></a>`Logistic` | `{loc : real, scale : real}` | Logistic distribution with location `loc` and scale `scale > 0`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-logistic.loc"></a>`loc` | `real` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-logistic.scale"></a>`scale` | `real` |  |
+| <a name="con-pareto"></a>`Pareto` | `{scale : real, shape : real}` | Pareto Type I distribution on `[scale, +inf)` with `scale > 0` and `shape > 0`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-pareto.scale"></a>`scale` | `real` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-pareto.shape"></a>`shape` | `real` |  |
+| <a name="con-halfnormal"></a>`HalfNormal` | `{sigma : real}` | Half-normal distribution on `[0, +inf)` with scale `sigma > 0`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-halfnormal.sigma"></a>`sigma` | `real` |  |
+| <a name="con-halfcauchy"></a>`HalfCauchy` | `{scale : real}` | Half-Cauchy distribution on `[0, +inf)` with `scale > 0`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-halfcauchy.scale"></a>`scale` | `real` |  |
+| <a name="con-halfstudentt"></a>`HalfStudentT` | `{df : real, scale : real}` | Half-Student's t distribution on `[0, +inf)` with `df > 0` and `scale > 0`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-halfstudentt.df"></a>`df` | `real` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-halfstudentt.scale"></a>`scale` | `real` |  |
+| <a name="con-inversegamma"></a>`InverseGamma` | `{shape : real, scale : real}` | Inverse-gamma distribution on `(0, +inf)` with `shape > 0` and `scale > 0`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-inversegamma.shape"></a>`shape` | `real` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-inversegamma.scale"></a>`scale` | `real` |  |
+| <a name="con-inversegaussian"></a>`InverseGaussian` | `{mu : real, lambda : real}` | Inverse-Gaussian (Wald) distribution on `(0, +inf)` with mean `mu > 0` and shape `lambda > 0`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-inversegaussian.mu"></a>`mu` | `real` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-inversegaussian.lambda"></a>`lambda` | `real` |  |
+| <a name="con-gumbel"></a>`Gumbel` | `{loc : real, scale : real}` | Right-skewed Gumbel (Type I extreme value) distribution with `loc` and `scale > 0`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-gumbel.loc"></a>`loc` | `real` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-gumbel.scale"></a>`scale` | `real` |  |
+
+### <a name="type-discrete_t"></a>`discrete_t`
+
+```sml
+datatype discrete_t =
+    Bernoulli of {p : real}
+  | Binomial of {n : int, p : real}
+  | Poisson of {lambda : real}
+  | Geometric of {p : real}
+  | NegativeBinomial of {r : real, p : real}
+  | Hypergeometric of {popN : int, succK : int, drawsN : int}
+  | DiscreteUniform of {lo : int, hi : int}
+  | Categorical of {probs : real vector}
+```
+
+Discrete univariate probability distribution family and parameters.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-bernoulli"></a>`Bernoulli` | `{p : real}` | Bernoulli distribution on `{0, 1}` with success probability `p in [0, 1]`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-bernoulli.p"></a>`p` | `real` |  |
+| <a name="con-binomial"></a>`Binomial` | `{n : int, p : real}` | Binomial distribution on `{0, ..., n}` with `n >= 0` and `p in [0, 1]`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-binomial.n"></a>`n` | `int` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-binomial.p"></a>`p` | `real` |  |
+| <a name="con-poisson"></a>`Poisson` | `{lambda : real}` | Poisson distribution on `{0, 1, ...}` with rate `lambda >= 0`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-poisson.lambda"></a>`lambda` | `real` |  |
+| <a name="con-geometric"></a>`Geometric` | `{p : real}` | Zero-based geometric distribution (`k >= 0` failures before first success) with `p in (0, 1]`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-geometric.p"></a>`p` | `real` |  |
+| <a name="con-negativebinomial"></a>`NegativeBinomial` | `{r : real, p : real}` | Negative binomial distribution (`k >= 0` failures before `r > 0` successes) with `p in (0, 1]`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-negativebinomial.r"></a>`r` | `real` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-negativebinomial.p"></a>`p` | `real` |  |
+| <a name="con-hypergeometric"></a>`Hypergeometric` | `{popN : int, succK : int, drawsN : int}` | Hypergeometric distribution drawing `drawsN` from `popN` items containing `succK` successes. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-hypergeometric.popn"></a>`popN` | `int` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-hypergeometric.succk"></a>`succK` | `int` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-hypergeometric.drawsn"></a>`drawsN` | `int` |  |
+| <a name="con-discreteuniform"></a>`DiscreteUniform` | `{lo : int, hi : int}` | Discrete uniform distribution on integers `{lo, ..., hi}` with `lo <= hi`. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-discreteuniform.lo"></a>`lo` | `int` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-discreteuniform.hi"></a>`hi` | `int` |  |
+| <a name="con-categorical"></a>`Categorical` | `{probs : real vector}` | Categorical distribution on `{0, ..., length probs - 1}` with non-negative weights summing \> 0. |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-categorical.probs"></a>`probs` | `real vector` |  |
 
 ### <a name="exn-domainerror"></a>`DomainError`
 
@@ -105,7 +217,7 @@ Continuous univariate probability distribution family and parameters.
 exception DomainError of string
 ```
 
-Raised when distribution parameters are invalid or a probability lies outside `[0, 1]`.
+Raised when distribution parameters are invalid or a probability or sample count is out of domain.
 
 ### <a name="val-pdf"></a>`pdf`
 
@@ -151,6 +263,30 @@ val sf : t -> real -> real
 
 **Raises** [`DomainError`](#exn-domainerror) if the parameters of `d` are invalid.
 
+### <a name="val-logcdf"></a>`logCdf`
+
+```sml
+val logCdf : t -> real -> real
+```
+
+`logCdf d x` evaluates `ln P(X <= x)` accurately in the lower tail without underflow.
+
+**Raises** [`DomainError`](#exn-domainerror) if the parameters of `d` are invalid.
+
+**Example** `Real.isFinite (logCdf (Normal {mu = 0.0, sigma = 1.0}) ~50.0)`
+
+### <a name="val-logsf"></a>`logSf`
+
+```sml
+val logSf : t -> real -> real
+```
+
+`logSf d x` evaluates `ln P(X > x)` accurately in the upper tail without underflow.
+
+**Raises** [`DomainError`](#exn-domainerror) if the parameters of `d` are invalid.
+
+**Example** `Real.isFinite (logSf (Normal {mu = 0.0, sigma = 1.0}) 50.0)`
+
 ### <a name="val-quantile"></a>`quantile`
 
 ```sml
@@ -169,7 +305,7 @@ val quantile : t -> real -> real
 val mean : t -> real option
 ```
 
-`mean d` returns `SOME` of the finite expected value of `d`, or `NONE` when the expectation is undefined or infinite.
+`mean d` returns `SOME` of the finite expected value of `d`, or `NONE` when undefined or infinite.
 
 **Raises** [`DomainError`](#exn-domainerror) if the parameters of `d` are invalid.
 
@@ -179,9 +315,155 @@ val mean : t -> real option
 val variance : t -> real option
 ```
 
-`variance d` returns `SOME` of the finite variance of `d`, or `NONE` when the variance is undefined or infinite.
+`variance d` returns `SOME` of the finite variance of `d`, or `NONE` when undefined or infinite.
 
 **Raises** [`DomainError`](#exn-domainerror) if the parameters of `d` are invalid.
+
+### <a name="val-sample"></a>`sample`
+
+```sml
+val sample : t -> Random.gen -> real * Random.gen
+```
+
+`sample d g` draws one variate from continuous distribution `d` and advances `g`.
+
+**Raises** [`DomainError`](#exn-domainerror) if the parameters of `d` are invalid.
+
+**Example** `let val (x, _) = sample (Uniform {a = 0.0, b = 1.0}) (Random.fromSeed 0w1) in x >= 0.0 andalso x <= 1.0 end`
+
+### <a name="val-samplen"></a>`sampleN`
+
+```sml
+val sampleN : t -> int * Random.gen -> RealVector.vector * Random.gen
+```
+
+`sampleN d (n, g)` draws `n` variates from continuous distribution `d` and advances `g`.
+
+**Raises** [`DomainError`](#exn-domainerror) if the parameters of `d` are invalid or `n < 0`.
+
+**Example** `RealVector.length (#1 (sampleN (Normal {mu = 0.0, sigma = 1.0}) (4, Random.fromSeed 0w1))) = 4`
+
+### <a name="val-pmf"></a>`pmf`
+
+```sml
+val pmf : discrete_t -> int -> real
+```
+
+`pmf d k` evaluates the probability mass function `P(X = k)` of discrete distribution `d` at `k`.
+
+**Raises** [`DomainError`](#exn-domainerror) if the parameters of `d` are invalid.
+
+**Example** `Real.abs (pmf (Geometric {p = 0.3}) 0 - 0.3) < 1.0e~14`
+
+### <a name="val-logpmf"></a>`logPmf`
+
+```sml
+val logPmf : discrete_t -> int -> real
+```
+
+`logPmf d k` evaluates `ln P(X = k)` of discrete distribution `d` at `k`.
+
+**Raises** [`DomainError`](#exn-domainerror) if the parameters of `d` are invalid.
+
+### <a name="val-discretecdf"></a>`discreteCdf`
+
+```sml
+val discreteCdf : discrete_t -> int -> real
+```
+
+`discreteCdf d k` evaluates the cumulative distribution function `P(X <= k)` of `d` at `k`.
+
+**Raises** [`DomainError`](#exn-domainerror) if the parameters of `d` are invalid.
+
+**Example** `Real.abs (discreteCdf (Bernoulli {p = 0.3}) 0 - 0.7) < 1.0e~14`
+
+### <a name="val-discretesf"></a>`discreteSf`
+
+```sml
+val discreteSf : discrete_t -> int -> real
+```
+
+`discreteSf d k` evaluates the survival function `P(X > k) = 1 - discreteCdf d k`.
+
+**Raises** [`DomainError`](#exn-domainerror) if the parameters of `d` are invalid.
+
+### <a name="val-discretelogcdf"></a>`discreteLogCdf`
+
+```sml
+val discreteLogCdf : discrete_t -> int -> real
+```
+
+`discreteLogCdf d k` evaluates `ln P(X <= k)` accurately in the lower tail without underflow.
+
+**Raises** [`DomainError`](#exn-domainerror) if the parameters of `d` are invalid.
+
+### <a name="val-discretelogsf"></a>`discreteLogSf`
+
+```sml
+val discreteLogSf : discrete_t -> int -> real
+```
+
+`discreteLogSf d k` evaluates `ln P(X > k)` accurately in the upper tail without underflow.
+
+**Raises** [`DomainError`](#exn-domainerror) if the parameters of `d` are invalid.
+
+### <a name="val-discretequantile"></a>`discreteQuantile`
+
+```sml
+val discreteQuantile : discrete_t -> real -> int
+```
+
+`discreteQuantile d p` returns the smallest integer `k` in support with `P(X <= k) >= p`.
+
+**Raises** [`DomainError`](#exn-domainerror) if `d` is invalid, `p` is outside `[0, 1]`, or `p = 1.0` for an unbounded distribution.
+
+**Example** `discreteQuantile (DiscreteUniform {lo = 1, hi = 6}) 0.5 = 3`
+
+### <a name="val-discretemean"></a>`discreteMean`
+
+```sml
+val discreteMean : discrete_t -> real
+```
+
+`discreteMean d` returns the finite expected value of discrete distribution `d`.
+
+**Raises** [`DomainError`](#exn-domainerror) if the parameters of `d` are invalid.
+
+**Example** `Real.abs (discreteMean (Poisson {lambda = 3.5}) - 3.5) < 1.0e~14`
+
+### <a name="val-discretevariance"></a>`discreteVariance`
+
+```sml
+val discreteVariance : discrete_t -> real
+```
+
+`discreteVariance d` returns the finite variance of discrete distribution `d`.
+
+**Raises** [`DomainError`](#exn-domainerror) if the parameters of `d` are invalid.
+
+### <a name="val-samplediscrete"></a>`sampleDiscrete`
+
+```sml
+val sampleDiscrete : discrete_t -> Random.gen -> int * Random.gen
+```
+
+`sampleDiscrete d g` draws one integer variate from discrete distribution `d` and advances `g`.
+
+**Raises** [`DomainError`](#exn-domainerror) if the parameters of `d` are invalid.
+
+**Example** `let val (k, _) = sampleDiscrete (Bernoulli {p = 0.5}) (Random.fromSeed 0w7) in k = 0 orelse k = 1 end`
+
+### <a name="val-samplediscreten"></a>`sampleDiscreteN`
+
+```sml
+val sampleDiscreteN : discrete_t -> int * Random.gen -> int vector * Random.gen
+```
+
+`sampleDiscreteN d (n, g)` draws `n` integer variates from discrete distribution `d` and advances `g`.
+
+**Raises** [`DomainError`](#exn-domainerror) if the parameters of `d` are invalid or `n < 0`.
+
+**Example** `Vector.length (#1 (sampleDiscreteN (DiscreteUniform {lo = 1, hi = 6}) (5, Random.fromSeed 0w2))) = 5`
 
 ---
 
