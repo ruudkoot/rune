@@ -7,7 +7,7 @@
    `mutual_info_classif`, `mutual_info_regression`, `SelectKBest`,
    `SelectPercentile`, `SelectFromModel`, `RFE`, `RFECV`), R `FSelectorRcpp`.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_FEATURE =
 sig
   (* ---- Opaque Feature Selector Types ---- *)

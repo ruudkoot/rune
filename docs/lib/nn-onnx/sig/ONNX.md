@@ -1,6 +1,6 @@
 # signature ONNX
 
-[ONNX Codec and Graph Optimizer](../README.md) &rsaquo; Machine learning and AI &rsaquo; **ONNX**
+[ONNX Codec and Graph Optimizer](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ONNX**
 
 |  |  |
 | --- | --- |

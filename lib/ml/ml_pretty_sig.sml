@@ -2,7 +2,7 @@
    metrics, cross-validation results, hyperparameter search leaderboards,
    fitted models, feature importances, and Shapley explanations.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_PRETTY =
 sig
   (* Formatting options controlling numeric precision, row/depth truncation, line width, and ASCII vs Unicode drawing. *)

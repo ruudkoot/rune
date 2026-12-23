@@ -7,7 +7,7 @@
    `RadiusNeighborsRegressor`, `NearestCentroid`, `KDTree`, `BallTree`),
    SciPy scipy.spatial.cKDTree, Julia NearestNeighbors.jl.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_NEIGHBORS =
 sig
   (* Spatial search backend algorithm for neighbor index construction. *)

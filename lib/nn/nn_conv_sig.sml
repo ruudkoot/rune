@@ -4,7 +4,7 @@
    External equivalents: PyTorch torch.nn.Conv1d/2d/3d / ConvTranspose1d/2d /
    MaxPool / AvgPool / AdaptiveAvgPool / Upsample, JAX flax.linen.Conv.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature NN_CONV =
 sig
   (* ---- 1-D, 2-D, and 3-D Convolutions ---- *)

@@ -1,6 +1,6 @@
 # structure NnRnn
 
-[Neural Networks](../README.md) &rsaquo; Machine learning and AI &rsaquo; [Structures](../structures.md) &rsaquo; **NnRnn**
+[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **NnRnn**
 
 |  |  |
 | --- | --- |

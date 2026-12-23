@@ -1,6 +1,6 @@
 # Classical machine learning
 
-<!-- Area: Machine learning and AI -->
+<!-- Area: Machine learning, NLP, and vision -->
 
 Pure Standard ML '97 classical machine learning foundations, dense and sparse
 design-matrix validation, benchmark and synthetic datasets, comprehensive

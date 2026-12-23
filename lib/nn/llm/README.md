@@ -1,6 +1,6 @@
 # Quantized GGUF & LLM Inference
 
-<!-- Area: Machine learning and AI -->
+<!-- Area: Machine learning, NLP, and vision -->
 
 Pure Standard ML GGUF v2/v3 codec and bit-exact GGML, K-Quant, IQ, and TQ
 quantization and fused matrix multiplication kernels.

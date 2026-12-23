@@ -4,7 +4,7 @@
    External equivalents: PyTorch torch.utils.data.{Dataset, DataLoader},
    TensorFlow tf.data.Dataset.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature NN_DATA =
 sig
   (* Indexed immutable sequence of training or evaluation examples. *)

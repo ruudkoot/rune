@@ -1,6 +1,6 @@
 # signature ML_EXPLAIN
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning and AI &rsaquo; **ML_EXPLAIN**
+[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_EXPLAIN**
 
 |  |  |
 | --- | --- |

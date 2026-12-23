@@ -1,6 +1,6 @@
 # structure NnLayer
 
-[Neural Networks](../README.md) &rsaquo; Machine learning and AI &rsaquo; [Structures](../structures.md) &rsaquo; **NnLayer**
+[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **NnLayer**
 
 |  |  |
 | --- | --- |

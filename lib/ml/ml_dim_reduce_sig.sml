@@ -8,7 +8,7 @@
    sklearn.manifold), `umap-learn`, R `prcomp`/`NMF`/`fastICA`/`Rtsne`,
    Julia MultivariateStats.jl/ManifoldLearning.jl, Rust `linfa-reduction`.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_DIM_REDUCE =
 sig
   (* SVD backend selector for `fitPca`. *)

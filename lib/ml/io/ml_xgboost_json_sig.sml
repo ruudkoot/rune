@@ -5,7 +5,7 @@
    External equivalents: `XGBoost` (Booster.save_model / load_model JSON
    format).
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_XGBOOST_JSON =
 sig
   (* `encodeRegressor model` serializes `model` in official XGBoost JSON format.

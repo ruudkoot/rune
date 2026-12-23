@@ -1,6 +1,6 @@
 # ONNX Codec and Graph Optimizer
 
-<!-- Area: Machine learning and AI -->
+<!-- Area: Machine learning, NLP, and vision -->
 
 Pure Standard ML '97 ONNX protobuf wire codec, bomb-bounded model reader and
 writer, static shape inference, and algebraic graph optimization passes.

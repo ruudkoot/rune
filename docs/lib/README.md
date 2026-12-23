@@ -229,7 +229,7 @@ Index: [aa-an](index/aa-an.md) [ao-az](index/ao-az.md) [b](index/b.md) [ca-ch](i
 | [Finite-domain constraint solver](fd/README.md) `fd` | Finite-domain constraint satisfaction and optimization over arbitrary-precision integers (`IntInf.int`), with canonical interval-set domains, trail-reversible backtracking, global propagators, and branch-and-bound search. |
 | [Simplex linear solver](simplex/README.md) `simplex` | Incremental dual and primal Simplex linear constraint solver over ordered fields, with exact rational (`RationalSimplex`) and floating-point (`FloatSimplex`) instantiations. |
 
-## Machine learning and AI
+## Machine learning, NLP, and vision
 
 | Library |  |
 | --- | --- |
@@ -240,6 +240,10 @@ Index: [aa-an](index/aa-an.md) [ao-az](index/ao-az.md) [b](index/b.md) [ca-ch](i
 | [Machine learning persistence and interchange](ml-io/README.md) `ml/io` | Pure Standard ML '97 model persistence and external interchange codecs for `lib/ml` built over `lib/json`, `lib/xml`, `lib/tensor/io`, `lib/io`, and `lib/binary`. |
 | [ML Relation](ml-relation/README.md) `ml/relation` | Zero-copy columnar DataFrame bridges between `lib/relation` (`Rel.t`) and `lib/ml`, providing feature matrix extraction, named mixed-type `RelColumnTransformer` preprocessing, supervised dataset extraction, and helpers for attaching predictions, probabilities, cluster IDs, anomaly scores, conformal intervals, manifold embeddings, and named TreeSHAP attributions back onto `Rel.t`. |
 | [Machine learning diagnostic plots](ml-plot/README.md) `ml/plot` | Publication-ready machine learning diagnostic visualizations built over `lib/ml`, `lib/plot`, `lib/viz`, `lib/draw`, `lib/font`, `lib/image`, `lib/geom2d`, and `lib/color`, providing `MlPlotTheme` presets (`publication`, `dark`, `shapTheme`) and `MlPlot` figures for ROC and precision-recall curves, annotated confusion matrices, calibration reliability diagrams, learning and validation curves, 2-D decision boundaries, hierarchical clustering dendrograms, PCA scree plots and biplots, 2-D manifold embeddings, feature importances, 1-D/2-D partial dependence and ICE plots, and SHAP waterfall and summary charts. |
+| [Natural Language Processing](nlp/README.md) `nlp` | Pure Standard ML '97 natural language processing, lossless UTF-8 span indexing, immutable document containers, compressed tries, multi-pattern matching, and linear-time suffix arrays. |
+| [Speech Processing, Synthesis, and Recognition](nlp-speech/README.md) `nlp/speech` | Pure Standard ML '97 acoustic DSP, Whisper log-Mel spectrograms, MFCCs, YIN pitch tracking, Levinson-Durbin LPC, and multi-feature voice activity detection. |
+| [NLP and Speech Visualization](nlp-viz/README.md) `nlp/viz` | Pure Standard ML '97 linguistic and speech visualization library over `lib/draw`, `lib/viz`, `lib/plot`, `lib/svg`, `lib/nlp`, and `lib/nlp/speech`, producing scalable vector scenes (`Draw.scene`), typed `Svg.document` exports, raster images (`Image.t`), and composable `VizFigure.panel` layouts. |
+| [NLP Relation](nlp-rel/README.md) `nlp/rel` | Bidirectional columnar DataFrame bridges between `lib/nlp`, `lib/nlp/speech`, and `lib/relation` (`Rel.t`), exposing typed `RelCol` witnesses for tokens, CoNLL-U trees, named entities, TF-IDF weights, n-grams, language detection, Hunspell spellcheck results, and timed speech transcripts. |
 
 ## Compiler and languages
 
@@ -285,15 +289,6 @@ Index: [aa-an](index/aa-an.md) [ao-az](index/ao-az.md) [b](index/b.md) [ca-ch](i
 | [Bio Graph](bio-graph/README.md) `bio/graph` | Bidirectional assembly and pangenome graph bridge between `lib/bio` and `lib/graph`. Provides conversions between `BioGfa.graph` and `Graph.t` / `GraphCsr.t`, weakly connected components, linear-time acyclic superbubble and snarl detection, dead-end tip pruning, shortest-walk queries (`BioGraphGfa`), and compacted canonical de Bruijn sequence assembly (`BioGraphDebruijn`). |
 | [Bio Relation](bio-rel/README.md) `bio/rel` | Bidirectional columnar DataFrame bridges between `lib/bio` genomic formats and Rune's `lib/relation` (`Rel.t`), exposing typed `RelCol` column witnesses for `Int64` genomic coordinates, strands, alleles, scores, and identifiers across BED, bedGraph, GFF3/GTF, VCF/BCF, SAM/BAM/CRAM, PAF, pileup, population-genetics windows, and GWAS association results. |
 | [Chemistry and Molecular Modeling](chem/README.md) `chem` | Pure Standard ML '97 cheminformatics, molecular modeling, structural biology, crystallography, and quantum-chemistry I/O stack providing periodic-table and isotopic calculations, immutable CSR molecular graphs, chemical perception (SSSR/relevant rings, pluggable aromaticity, Edmonds' Blossom Kekulization, IUPAC 2013 CIP stereochemistry, and `nauty` canonical ranking), line notations, substructure/MCS search, streaming file codecs, reactions and exact rational stoichiometry, standardization, fingerprints, descriptors, 2D layout, ETKDG 3D conformers, UFF and MMFF94 force fields, STAR/CIF, PDB/mmCIF/DCD macromolecules, periodic crystals, quantum chemistry, and REPL pretty-printing. |
-
-## Machine learning, NLP, and vision
-
-| Library |  |
-| --- | --- |
-| [Natural Language Processing](nlp/README.md) `nlp` | Pure Standard ML '97 natural language processing, lossless UTF-8 span indexing, immutable document containers, compressed tries, multi-pattern matching, and linear-time suffix arrays. |
-| [Speech Processing, Synthesis, and Recognition](nlp-speech/README.md) `nlp/speech` | Pure Standard ML '97 acoustic DSP, Whisper log-Mel spectrograms, MFCCs, YIN pitch tracking, Levinson-Durbin LPC, and multi-feature voice activity detection. |
-| [NLP and Speech Visualization](nlp-viz/README.md) `nlp/viz` | Pure Standard ML '97 linguistic and speech visualization library over `lib/draw`, `lib/viz`, `lib/plot`, `lib/svg`, `lib/nlp`, and `lib/nlp/speech`, producing scalable vector scenes (`Draw.scene`), typed `Svg.document` exports, raster images (`Image.t`), and composable `VizFigure.panel` layouts. |
-| [NLP Relation](nlp-rel/README.md) `nlp/rel` | Bidirectional columnar DataFrame bridges between `lib/nlp`, `lib/nlp/speech`, and `lib/relation` (`Rel.t`), exposing typed `RelCol` witnesses for tokens, CoNLL-U trees, named entities, TF-IDF weights, n-grams, language detection, Hunspell spellcheck results, and timed speech transcripts. |
 
 ---
 

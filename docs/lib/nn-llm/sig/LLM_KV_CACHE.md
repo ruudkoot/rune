@@ -1,6 +1,6 @@
 # signature LLM_KV_CACHE
 
-[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning and AI &rsaquo; **LLM_KV_CACHE**
+[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **LLM_KV_CACHE**
 
 |  |  |
 | --- | --- |

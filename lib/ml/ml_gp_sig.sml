@@ -6,7 +6,7 @@
    `GaussianProcessClassifier` / `kernels`, GPflow, GPyTorch, Julia
    GaussianProcesses.jl.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_GP =
 sig
   (* Composable positive-semidefinite covariance kernel expression tree. *)

@@ -5,7 +5,7 @@
    External equivalents: HuggingFace `tokenizers`, `sentencepiece`, `tiktoken`,
    llama.cpp `llama_vocab`.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature NN_TOKENIZER =
 sig
   (* Immutable compiled tokenizer containing vocabulary, merges/scores, and normalization rules. *)

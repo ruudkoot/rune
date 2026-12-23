@@ -1,6 +1,6 @@
 # structure MlRel
 
-[ML Relation](../README.md) &rsaquo; Machine learning and AI &rsaquo; [Structures](../structures.md) &rsaquo; **MlRel**
+[ML Relation](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **MlRel**
 
 |  |  |
 | --- | --- |

@@ -6,7 +6,7 @@
    pandas.DataFrame), R `recipes` / `yardstick`, Julia MLJ.jl +
    DataFrames.jl.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_REL =
 sig
   (* ---- Feature & Supervised Dataset Extraction ---- *)

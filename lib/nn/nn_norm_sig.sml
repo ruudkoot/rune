@@ -4,7 +4,7 @@
    External equivalents: PyTorch torch.nn.BatchNorm1d/2d / LayerNorm / RMSNorm /
    GroupNorm / InstanceNorm, JAX flax.linen normalization layers.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature NN_NORM =
 sig
   (* ---- Batch Normalization ---- *)

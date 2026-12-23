@@ -6,7 +6,7 @@
    scipy.cluster.hierarchy, `hdbscan`, R `stats::kmeans`/`hclust`/`mclust`,
    Julia Clustering.jl, Rust `linfa-clustering`.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_CLUSTER =
 sig
   (* Initialization strategy for `KMeans`. *)

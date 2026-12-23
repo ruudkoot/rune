@@ -1,6 +1,6 @@
 # signature NN_NORM
 
-[Neural Networks](../README.md) &rsaquo; Machine learning and AI &rsaquo; **NN_NORM**
+[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NN_NORM**
 
 |  |  |
 | --- | --- |

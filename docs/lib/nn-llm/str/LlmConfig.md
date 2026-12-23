@@ -1,6 +1,6 @@
 # structure LlmConfig
 
-[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning and AI &rsaquo; [Structures](../structures.md) &rsaquo; **LlmConfig**
+[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **LlmConfig**
 
 |  |  |
 | --- | --- |

@@ -7,7 +7,7 @@ and a rounded node is a direct dependency in another area. A solid arrow points 
 in the same area, and a dashed arrow points to a dependency in another area.
 
 Every library other than `basis` implicitly depends on `basis`. An arrow that a path of other arrows already implies is left out, so that what
-is left is the shape of the libraries rather than a wall of lines: the 1320 requirements between the 186 libraries become 430 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
+is left is the shape of the libraries rather than a wall of lines: the 1306 requirements between the 186 libraries become 430 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
 
 ## The areas
 
@@ -31,11 +31,10 @@ flowchart LR
   a12["Databases<br>(4)"]
   a13["Mathematics, time, and finance<br>(22)"]
   a14["Logic and solvers<br>(4)"]
-  a15["Machine learning and AI<br>(7)"]
+  a15["Machine learning, NLP, and vision<br>(11)"]
   a16["Compiler and languages<br>(13)"]
   a17["Foreign interfaces<br>(9)"]
   a18["Science and engineering<br>(8)"]
-  a19["Machine learning, NLP, and vision<br>(4)"]
   a9 -- 1 --> a7
   a9 -- 1 --> a4
   a9 -- 3 --> a1
@@ -98,17 +97,14 @@ flowchart LR
   a14 -- 1 --> a4
   a14 -- 3 --> a1
   a14 -- 2 --> a13
+  a15 -- 1 --> a8
+  a15 -- 1 --> a4
   a15 -- 1 --> a12
-  a15 -- 1 --> a10
-  a15 -- 4 --> a13
-  a15 -- 1 --> a5
-  a19 -- 1 --> a8
-  a19 -- 1 --> a4
-  a19 -- 2 --> a10
-  a19 -- 1 --> a13
-  a19 -- 1 --> a2
-  a19 -- 1 --> a3
-  a19 -- 2 --> a5
+  a15 -- 3 --> a10
+  a15 -- 5 --> a13
+  a15 -- 1 --> a2
+  a15 -- 1 --> a3
+  a15 -- 3 --> a5
   a13 -- 1 --> a9
   a13 -- 2 --> a8
   a13 -- 1 --> a7
@@ -864,7 +860,7 @@ flowchart TD
   n144 -.-> n124
 ```
 
-## Machine learning and AI
+## Machine learning, NLP, and vision
 
 ```mermaid
 flowchart TD
@@ -875,7 +871,18 @@ flowchart TD
   n149["ml/io"]
   n150["ml/relation"]
   n151["ml/plot"]
+  n182["nlp"]
+  n183["nlp/speech"]
+  n184["nlp/viz"]
+  n185["nlp/rel"]
+  n6(["random"])
+  n12(["encoding"])
+  n18(["json"])
+  n37(["regex"])
   n39(["xml"])
+  n72(["compress"])
+  n88(["svg"])
+  n102(["viz"])
   n103(["plot"])
   n117(["relation"])
   n122(["math/stats"])
@@ -886,6 +893,9 @@ flowchart TD
   n149 --> n148
   n150 --> n148
   n151 --> n148
+  n183 --> n182
+  n184 --> n183
+  n185 --> n183
   n145 -.-> n138
   n147 -.-> n137
   n148 -.-> n122
@@ -893,6 +903,15 @@ flowchart TD
   n149 -.-> n137
   n150 -.-> n117
   n151 -.-> n103
+  n182 -.-> n12
+  n182 -.-> n6
+  n182 -.-> n37
+  n182 -.-> n18
+  n182 -.-> n72
+  n183 -.-> n39
+  n183 -.-> n137
+  n184 -.-> n88
+  n184 -.-> n102
 ```
 
 ## Compiler and languages
@@ -1044,37 +1063,6 @@ flowchart TD
   n181 -.-> n72
   n181 -.-> n18
   n181 -.-> n39
-```
-
-## Machine learning, NLP, and vision
-
-```mermaid
-flowchart TD
-  n182["nlp"]
-  n183["nlp/speech"]
-  n184["nlp/viz"]
-  n185["nlp/rel"]
-  n6(["random"])
-  n12(["encoding"])
-  n18(["json"])
-  n37(["regex"])
-  n39(["xml"])
-  n72(["compress"])
-  n88(["svg"])
-  n102(["viz"])
-  n137(["tensor/io"])
-  n183 --> n182
-  n184 --> n183
-  n185 --> n183
-  n182 -.-> n12
-  n182 -.-> n6
-  n182 -.-> n37
-  n182 -.-> n18
-  n182 -.-> n72
-  n183 -.-> n39
-  n183 -.-> n137
-  n184 -.-> n88
-  n184 -.-> n102
 ```
 
 ---

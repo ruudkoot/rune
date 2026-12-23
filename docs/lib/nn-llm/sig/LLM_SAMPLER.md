@@ -1,6 +1,6 @@
 # signature LLM_SAMPLER
 
-[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning and AI &rsaquo; **LLM_SAMPLER**
+[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **LLM_SAMPLER**
 
 |  |  |
 | --- | --- |

@@ -4,7 +4,7 @@
    External equivalents: PyTorch torch.nn.functional activations, JAX jax.nn,
    Flax linen activation functions.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature NN_ACTIVATION =
 sig
   (* ---- Standard & Smooth Activations ---- *)

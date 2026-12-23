@@ -4,7 +4,7 @@
 
    External equivalents: llama.cpp `llama_sampler`, HuggingFace `LogitsProcessorList`.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature LLM_SAMPLER =
 sig
   (* Sampling hyperparameters controlling logit filtering, penalties, and randomness. *)
