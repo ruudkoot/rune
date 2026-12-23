@@ -33,12 +33,12 @@ struct
       fun here () = let val l = N.label b in N.bind (b, l); l end
       (* the blocks' labels are their numbers, and the body's nblocks *)
       val () = List.app (fn _ => ignore (N.label b)) (List.tabulate (nblocks + 1, fn i => i))
-      (* no fewer slots than raw ones: raw slot r of the frame at base b is
-         word b + r of the area beside the stack (VM.raw), and what is
-         above the frame, a callee's among it, begins past them *)
-      val frame = Int.max (Int.max (Int.max (nslots, nraw), #bcLocals info fid), 1)
+      val frame = frameOf info (fid, nslots, nraw)
       val () = if frame > M.maxFrame then unsup ("a frame of more than " ^ Int.toString M.maxFrame ^ " slots") else ()
-      val need = frame + 32
+      (* the room it asks for: above the frame, the header of a callee's and
+         the most arguments that a call passes (Target.maxArgs, 64), written
+         there before the callee asks, or those of a primitive *)
+      val need = frame + 72
       val regEntry = ref NONE
       val lands = ref []
       val told = ref []

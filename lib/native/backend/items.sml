@@ -173,11 +173,24 @@ struct
      the bytecode's would; and how many of the places of the return area a
      function's results fill go in registers (resultRegs, 0 to
      NATIVE_MACHINE.maxResultRegs: those of calls between native code only,
-     D29 B) *)
+     D29 B); and whether the program has C call back into it (callsBack),
+     which runs in the interpreter, the functions that have native code too *)
   type progInfo = {arity : int -> int option, globalIx : int -> int, constIx : Literal.const -> int option,
                    primIx : string -> int, bcLocals : int -> int,
                    codeRange : int -> int * int, pcRegions : int * Low.pos option -> (int * int) list,
-                   resultRegs : int -> int}
+                   resultRegs : int -> int, callsBack : bool}
+
+  (* The slots of a function's frame: those its parameters and its spills
+     take, not the registers of its bytecode, which this code has no use for
+     and a deep recursion the memory of. But where the interpreter makes a
+     frame of it, whose size is the same field (Function.nlocals), no fewer
+     than those: the top level's, made before this code is loaded, and every
+     one of a program that C calls back into. Nor fewer than its raw slots:
+     raw slot r of the frame at base b is word b + r of the area beside the
+     stack, and what is above the frame, a callee's among it, begins past
+     them. *)
+  fun frameOf (info : progInfo) (fid, nslots, nraw) =
+    Int.max (Int.max (nslots, nraw), if fid = 0 orelse #callsBack info then #bcLocals info fid else 1)
 
   (* ---- what the emission makes of a function (NativeEmitFn) ---- *)
   (* what the code tells the collector at each place it may collect, for

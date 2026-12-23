@@ -177,6 +177,12 @@ struct
               layout (fs, stop, IntMap.insert (ranges, #id f, (off, stop)), IntMap.insert (regions, #id f, byKey))
             end
       val (ranges, regions) = layout (#funcs code, 0, IntMap.empty, IntMap.empty)
+      (* read off the code, since there may not be Low of every function *)
+      val callback = Code.primIdx "foreign_callback"
+      val callsBack =
+        List.exists (fn (f : Code.func) =>
+                       List.exists (fn Code.Op (oc, i :: _) => i = callback andalso (oc = RegCodes.PRIM orelse oc = RegCodes.PRIMPUSH)
+                                     | _ => false) (#code f)) (#funcs code)
     in
       {arity = fn g => IntMap.find (arities, g),
        globalIx = fn g => case IntMap.find (!Code.globals, g) of SOME i => i | NONE => unsup "a global the code has not",
@@ -185,6 +191,7 @@ struct
        bcLocals = fn g => case IntMap.find (locals, g) of SOME n => n | NONE => unsup "a function with no code",
        codeRange = fn g => case IntMap.find (ranges, g) of SOME r => r | NONE => unsup "a function with no code",
        resultRegs = fn g => if g >= 0 andalso g < Array.length (!resultRegsA) then Array.sub (!resultRegsA, g) else 0,
+       callsBack = callsBack,
        pcRegions = fn (g, po) =>
                      case (po, IntMap.find (regions, g)) of
                        (SOME p, SOME m) => (case posKey p of
@@ -244,7 +251,7 @@ struct
        val {items, positions, handlers, nblocks} = phase (0, fn () => select (info, f))
        val a = phase (1, fn () => NativeAlloc.allocate (spills, items, handlers, List.length (#params f)))
        (* the frame emitFunc makes: refused here, before the check and the emission *)
-       val () = if Int.max (Int.max (Int.max (#nslots a, #nraw a), #bcLocals info (#id f)), 1) > maxFrame
+       val () = if frameOf info (#id f, #nslots a, #nraw a) > maxFrame
                 then unsup ("a frame of more than " ^ Int.toString maxFrame ^ " slots") else ()
        val () = phase (2, fn () => Pass.checkAt ("native", 2)
                   (fn a => NativeAlloc.check (a, handlers)

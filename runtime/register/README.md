@@ -1089,7 +1089,12 @@ results in registers (its flag 1, below) is refused.
 The code keeps tier 2's frames and protocols (the registers named here are
 x86-64's; the paragraph on AArch64 has its own): the frame in `r14`, the
 allocation pointer in `rbp`, the header of return word, closure and info
-word below the base; a call's landings at odd addresses, each with the
+word below the base; the frame's slots those the code uses, its parameters'
+and its spills', which the loader makes the function's `nlocals`, not the
+bytecode's registers, which a deep recursion would have the memory of --
+but in a program that has C call back into it, where the interpreter
+makes frames of the same functions, and at the top level
+(`NativeItems.frameOf`); a call's landings at odd addresses, each with the
 slots live there (`reg_frame_live_set`, `runtime/register/live.c`, makes a
 native function's table of them, which the collector reads as it reads
 one worked out from the bytecode); the VM made exact before a call into C

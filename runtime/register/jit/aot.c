@@ -410,15 +410,15 @@ void nat_load(VM *vm, JitProgram *jit) {
         co->entry = co->code;
         jit->calls[fid].entry = co->code;
         jit->calls[fid].need = need;
-        /* a frame of the native code's size: the frames' walk (jit_landing_info) and the collector read it */
-        if (frame > fn->nlocals) {
-            if (fn->reps) {
-                uint8_t *r = calloc(frame, 1);
-                if (!r) { fprintf(stderr, "runevm: out of memory (native)\n"); exit(2); }
-                memcpy(r, fn->reps, fn->nlocals); free(fn->reps); fn->reps = r;
-            }
-            fn->nlocals = frame;
+        /* a frame of the native code's size: the frames' walk (jit_landing_info) and the collector read it.
+           Fewer slots than the bytecode's registers only where nothing interprets the function
+           (NativeItems.frameOf): a callback does, in frames of this size too */
+        if (frame > fn->nlocals && fn->reps) {
+            uint8_t *r = calloc(frame, 1);
+            if (!r) { fprintf(stderr, "runevm: out of memory (native)\n"); exit(2); }
+            memcpy(r, fn->reps, fn->nlocals); free(fn->reps); fn->reps = r;
         }
+        fn->nlocals = frame;
         /* nothing for a call to fill: native code reads no slot of its
            frame it has not written (and the collector finds each slot a
            value: the stack's clean part, and a dead one made unit) */
