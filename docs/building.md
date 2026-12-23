@@ -682,8 +682,9 @@ The ARM and PowerPC VMs in the archive are linked with
 
 The VMs built on x86-64 glibc are meant to start on glibc 2.34 (RHEL 9's). A
 binary asks for the newest version of each symbol it uses, and glibc 2.38 gave
-`fmod` a new one, so `runtime/sys/glibc_floor.h` binds it to the older one, which
-computes the same remainder (`-DRUNE_NEWEST_GLIBC` leaves it alone). `make
+`fmod`, `strtol` and the `scanf`s new ones, so `runtime/sys/glibc_floor.h` binds
+them to the older ones, which do the same for the VMs
+(`-DRUNE_NEWEST_GLIBC` leaves them alone). `make
 airgap-kit` checks every binary it ships against that bound and names any symbol
 past it.
 
