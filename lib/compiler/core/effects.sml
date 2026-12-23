@@ -1,27 +1,24 @@
 (* What a function may do (ir-and-optimization M4, D5 A; docs/ir.md,
    Effects): a summary of each function of a program, global or local, by
    its stamp, in a side table beside Mid that the pass which asks makes
-   (Simplify, for its CSE and its cut after a call that never returns),
-   and that MidLint, at level 2, makes again of the program each pass
-   leaves and holds the table to (check).
+   (Simplify, for its CSE), and that MidLint, at level 2, makes again of
+   the program each pass leaves and holds the table to (check).
 
    A summary says, of a call of the function: its effects, as bits (below:
    those of the primitives' lattice, Isa.effectBits, and of Mid's own
    steps); the kinds of mutable object it may read and write
-   (Isa.readKinds); whether it certainly returns or raises (term: no loop,
-   no call of itself, no call of a function it does not know, and none of
-   one that may not); and whether it never returns (nret: each of its paths
-   raises, or calls a function that never returns, or loops). An unknown
-   call -- of a parameter, of what a tuple held, of a global of another unit
-   whose basis gave no summary -- is the top: it may do anything. A unit
-   gives the summaries of its functions of the top level to the units after
-   it, in its basis (imported; UnitBasis, docs/units.md).
+   (Isa.readKinds); and whether it certainly returns or raises (term: no
+   loop, no call of itself, no call of a function it does not know, and none
+   of one that may not). An unknown call -- of a parameter, of what a tuple
+   held, of a global of another unit whose basis gave no summary -- is the
+   top: it may do anything. A unit gives the summaries of its functions of
+   the top level to the units after it, in its basis (imported; UnitBasis,
+   docs/units.md).
 
    They are worked out over the call graph, a strongly connected component
    at a time, the callees' first (Tarjan): the effects and kinds are the
-   union of the component's own and its callees', term is false in a
-   component that calls itself, and nret is the greatest fixpoint over the
-   component (a loop that only jumps to itself never returns). *)
+   union of the component's own and its callees', and term is false in a
+   component that calls itself. *)
 structure Effects =
 struct
   open Mid
@@ -49,8 +46,8 @@ struct
   (* x without the bits of y *)
   fun minus (x : int, y : int) : int = Word.toInt (Word.andb (Word.fromInt x, Word.notb (Word.fromInt y)))
 
-  type summary = {fx : int, reads : int, writes : int, term : bool, nret : bool}
-  val top : summary = {fx = everything, reads = allKinds, writes = allKinds, term = false, nret = false}
+  type summary = {fx : int, reads : int, writes : int, term : bool}
+  val top : summary = {fx = everything, reads = allKinds, writes = allKinds, term = false}
 
   (* A primitive's facts, found once for each name and kept (primFacts): a
      pass asks them at every step, where a map of strings is slow. id is
@@ -107,7 +104,6 @@ struct
   fun dropOk ({fx, term, ...} : summary) : bool =
     term andalso minus (fx, orb (allocates, orb (allocatesMutable, orb (reads, orb (rounding, newExn))))) = 0
   fun noRaise ({fx, ...} : summary) : bool = not (has (fx, raises))
-  fun nret ({nret = n, ...} : summary) : bool = n
 
   (* ---- the table ---- *)
   val table : summary StampTable.table ref = ref (StampTable.table 1)
@@ -125,12 +121,11 @@ struct
   val () = CompilerState.refRoot ("Effects.imported", imported, StampTable.copy)
 
   (* a summary as one number, for a unit's basis: the effects, then the
-     kinds read and those written, then term and nret, in 25 bits *)
-  fun pack ({fx, reads, writes, term, nret} : summary) : int =
-    fx + 2048 * (reads + 64 * (writes + 64 * ((if term then 1 else 0) + 2 * (if nret then 1 else 0))))
+     kinds read and those written, then term, in 24 bits *)
+  fun pack ({fx, reads, writes, term} : summary) : int =
+    fx + 2048 * (reads + 64 * (writes + 64 * (if term then 1 else 0)))
   fun unpack (n : int) : summary =
-    {fx = n mod 2048, reads = n div 2048 mod 64, writes = n div 131072 mod 64, term = n div 8388608 mod 2 = 1,
-     nret = n div 16777216 mod 2 = 1}
+    {fx = n mod 2048, reads = n div 2048 mod 64, writes = n div 131072 mod 64, term = n div 8388608 mod 2 = 1}
 
   (* the summary of the function of the stamp: the table's, or a unit's
      before *)
@@ -260,41 +255,6 @@ struct
       val readsA = Array.array (n, 0)
       val writesA = Array.array (n, 0)
       val termA = Array.array (n, false)
-      val nretA = Array.array (n, true)
-      (* whether e never returns, given the functions' nret so far and the
-         join points' *)
-      fun nretOf (e : exp) : bool =
-        let
-          fun stampNret (x : var) : bool =
-            case StampTable.find (index, x) of
-              SOME j => Array.sub (nretA, j)
-            | NONE => (case StampTable.find (!imported, x) of SOME s => #nret s | NONE => false)
-          fun callNret (f : atom) : bool =
-            case f of
-              Var (x, _) => stampNret x
-            | Global (g, _) => stampNret g
-            | _ => false
-          fun go (js, e) =
-            case e of
-              Let (_, _, App (f, _), b) => callNret f orelse go (js, b)
-            | Let (_, _, Prim ("unreachable", _, _), _) => true
-            | Let (_, _, _, b) => go (js, b)
-            | Fun (_, b) => go (js, b)
-            | Join (j, _, jb, sc) => go (IntMap.insert (js, j, go (js, jb)), sc)
-            | JoinRec (j, _, jb, sc) =>
-                (* the greatest fixpoint: a loop never returns where its body
-                   does not, given that it does not *)
-                let val b = go (IntMap.insert (js, j, true), jb) in go (IntMap.insert (js, j, b), sc) end
-            | Jump (j, _) => getOpt (IntMap.find (js, j), false)
-            | If (_, t, f) => go (js, t) andalso go (js, f)
-            | Handle (a, _, h) => go (js, a) andalso go (js, h)
-            | Raise _ => true
-            | Return (App (f, _)) => callNret f
-            | Return (Prim ("unreachable", _, _)) => true
-            | Return _ => false
-            | Mark (_, a) => go (js, a)
-            | Case (_, arms, d) => List.all (fn (_, a) => go (js, a)) arms andalso (case d of SOME a => go (js, a) | NONE => true)
-        in go (IntMap.empty, e) end
       (* a component, its members' indices: its summary, from its callees' *)
       fun component (members : int list) : unit =
         let
@@ -315,20 +275,9 @@ struct
                                List.app callee (Array.sub (callees, i))))
                      members
           val () = if has (!fx, orb (loops, unknown)) then term := false else ()
-          val () = List.app (fn i => (Array.update (fxA, i, !fx); Array.update (readsA, i, !rd);
-                                      Array.update (writesA, i, !wr); Array.update (termA, i, !term))) members
-          (* nret: from true down, the members' bodies again until none
-             changes *)
-          fun down () =
-            let
-              val again = ref false
-              fun one i =
-                if Array.sub (nretA, i) andalso not (nretOf (#body (#1 (Array.sub (funs, i)))))
-                then (Array.update (nretA, i, false); again := true)
-                else ()
-            in List.app one members; if !again andalso (inside orelse recursive) then down () else () end
         in
-          down ()
+          List.app (fn i => (Array.update (fxA, i, !fx); Array.update (readsA, i, !rd);
+                             Array.update (writesA, i, !wr); Array.update (termA, i, !term))) members
         end
       (* Tarjan's components, each found after those it calls *)
       val number = Array.array (n, ~1)
@@ -360,8 +309,7 @@ struct
       val () =
         Array.appi (fn (i, (f, _)) =>
                       StampTable.insert (t, #name f, {fx = Array.sub (fxA, i), reads = Array.sub (readsA, i),
-                                                      writes = Array.sub (writesA, i), term = Array.sub (termA, i),
-                                                      nret = Array.sub (nretA, i)})) funs
+                                                      writes = Array.sub (writesA, i), term = Array.sub (termA, i)})) funs
     in
       t
     end
@@ -373,8 +321,7 @@ struct
   (* What is wrong with the table, of the program p: a function of both
      whose summary in the table says more than p's own does -- that two
      calls may be one where they may not, that a call may go, that it never
-     returns, that it never raises, or that it reads or writes fewer kinds
-     of object. A function the table does not know is the top, which is
+     raises, or that it reads or writes fewer kinds of object. A function the table does not know is the top, which is
      never wrong; one it knows that p has not is gone. *)
   fun check (p : program) : string option =
     if not (!made) then NONE
@@ -393,7 +340,6 @@ struct
               if csePure old andalso not (csePure now) then fault (f, "pure but for raising, and its body is not")
               else if shareable old andalso not (shareable now) then fault (f, "pure but for raising and allocating, and its body is not")
               else if dropOk old andalso not (dropOk now) then fault (f, "a call may go, and its body may not")
-              else if nret old andalso not (nret now) then fault (f, "never returns, and its body may")
               else if noRaise old andalso not (noRaise now) then fault (f, "never raises, and its body may")
               else if minus (#reads now, #reads old) <> 0 then fault (f, "reads fewer kinds than its body")
               else if minus (#writes now, #writes old) <> 0 then fault (f, "writes fewer kinds than its body")

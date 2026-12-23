@@ -537,7 +537,6 @@
 - `instr` (type): [A64](../aarch64/sig/A64.md#type-instr) (`aarch64`), [NATIVE_ASM](../native/sig/NATIVE_ASM.md#type-instr) (`native`), [WAM](../language/prolog/sig/WAM.md#type-instr) (`language/prolog`), [X64](../x64/sig/X64.md#type-instr) (`x64`)
 - `instream` (type): [IMPERATIVE_IO](../basis/sig/IMPERATIVE_IO.md#type-instream) (`basis`), [SML90](../basis/sig/SML90.md#type-instream) (`basis`), [STREAM_IO](../basis/sig/STREAM_IO.md#type-instream) (`basis`), [TEXT_IO](../basis/sig/TEXT_IO.md#type-instream) (`basis`)
 - `instream` (val): [SML90_ARB](../test/property-basis/sig/SML90_ARB.md#val-instream) (`test/property/basis`)
-- `instructions` (val): [GAS](../gas/sig/GAS.md#val-instructions) (`gas`)
 - `INSTRUMENT` (sig): [`finance`](../finance/sig/INSTRUMENT.md)
 - `Instrument` (str): [`finance`](../finance/str/Instrument.md)
 - `instrument` (type): [WAV](../wav/sig/WAV.md#type-instrument) (`wav`)
