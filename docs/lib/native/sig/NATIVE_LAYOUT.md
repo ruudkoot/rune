@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 99 of 99 entries documented |
+| Documentation | 100 of 100 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_layout.sml](../../../../lib/native/native_layout.sml) |
 
@@ -63,6 +63,7 @@ sig
   val <a href="#val-vm_real_zero">VM_REAL_ZERO</a> : int
   val <a href="#val-vm_alloc_limit">VM_ALLOC_LIMIT</a> : int
   val <a href="#val-vm_stack_room">VM_STACK_ROOM</a> : int
+  val <a href="#val-vm_raw_delta">VM_RAW_DELTA</a> : int
   val <a href="#val-vm_interrupt">VM_INTERRUPT</a> : int
   val <a href="#val-vm_top_live">VM_TOP_LIVE</a> : int
   val <a href="#val-vm_top_frame">VM_TOP_FRAME</a> : int
@@ -355,6 +356,14 @@ val VM_STACK_ROOM : int
 ```
 
 [`VM_STACK_ROOM`](#val-vm_stack_room) is `offsetof(VM, stack_room)`.
+
+### <a name="val-vm_raw_delta"></a>`VM_RAW_DELTA`
+
+```sml
+val VM_RAW_DELTA : int
+```
+
+[`VM_RAW_DELTA`](#val-vm_raw_delta) is `offsetof(VM, raw_delta)`.
 
 ### <a name="val-vm_interrupt"></a>`VM_INTERRUPT`
 

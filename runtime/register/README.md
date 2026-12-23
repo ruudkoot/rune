@@ -1159,9 +1159,9 @@ JIT's tables grow and goes on (`nat_h_link`).
   past 63 bits (`mkint64`, `mkword64`) -- is made where one is wanted: a
   field, an argument, a result, a primitive not done in line. One that is
   only passed on, or widened from an int or a word and narrowed again,
-  stays the value it came as. Which operations read their
-  operands signed is told by the operation, since the representations
-  section does not know every operand's (`tests/aot/bits64.sml`).
+  stays the value it came as. Which operations read their operands signed
+  is told by the operation, since the representations section does not
+  know every operand's (`tests/aot/bits64.sml`).
 * **Polls** (D30 B): a call's is its room check, whose limit an interrupt
   sets to 0 -- at a native function's entry, or before the call where the
   VM's protocol makes the callee's frame -- and an allocation's is its

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md) |
 | Status | required |
-| Members | 99 |
+| Members | 100 |
 | Tests | not listed |
 | Source | [lib/native/native\_layout.sml](../../../../lib/native/native_layout.sml) |
 
@@ -111,6 +111,7 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`VM_OBJECTS_ALLOCATED`](../sig/NATIVE_LAYOUT.md#val-vm_objects_allocated) | `int` |
 | val | [`VM_PC`](../sig/NATIVE_LAYOUT.md#val-vm_pc) | `int` |
 | val | [`VM_RAISE_MARK`](../sig/NATIVE_LAYOUT.md#val-vm_raise_mark) | `int` |
+| val | [`VM_RAW_DELTA`](../sig/NATIVE_LAYOUT.md#val-vm_raw_delta) | `int` |
 | val | [`VM_REAL_ZERO`](../sig/NATIVE_LAYOUT.md#val-vm_real_zero) | `int` |
 | val | [`VM_RETS`](../sig/NATIVE_LAYOUT.md#val-vm_rets) | `int` |
 | val | [`VM_RETS_N`](../sig/NATIVE_LAYOUT.md#val-vm_rets_n) | `int` |

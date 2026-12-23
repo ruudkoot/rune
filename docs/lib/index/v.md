@@ -382,6 +382,7 @@
 - `VM_OBJECTS_ALLOCATED` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-vm_objects_allocated) (`native`)
 - `VM_PC` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-vm_pc) (`native`)
 - `VM_RAISE_MARK` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-vm_raise_mark) (`native`)
+- `VM_RAW_DELTA` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-vm_raw_delta) (`native`)
 - `VM_REAL_ZERO` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-vm_real_zero) (`native`)
 - `VM_RETS` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-vm_rets) (`native`)
 - `VM_RETS_N` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-vm_rets_n) (`native`)
