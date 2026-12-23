@@ -7,6 +7,9 @@ sig
   (* An immutable compressed sparse row (CSR) real matrix. *)
   type csr_mat
 
+  (* A reusable RCM-ordered sparse `L D L^T` Cholesky-like factorization of a symmetric positive-definite `csr_mat`. *)
+  type spd_factor
+
   (* Preconditioning strategy for Conjugate Gradient (`solveCg`). *)
   datatype precond =
       PrecondNone            (* Identity preconditioner (unpreconditioned CG). *)
@@ -178,6 +181,32 @@ sig
 
      Raises: `Domain` if `b` contains non-finite values. *)
   val solveSparseSym : csr_mat * real vector -> real vector
+
+  (* `factorSparseSpd a` computes a reusable RCM-ordered sparse `L D L^T` factorization of symmetric positive-definite `a`.
+
+     Raises: `LinAlg.DimensionMismatch` if `a` is not square.
+
+     Raises: `LinAlg.SingularMatrix` if `a` is not symmetric or encounters a zero or non-positive pivot.
+
+     Example: `Real.abs (logDetFactor (factorSparseSpd (fromTriplets {rows = 2, cols = 2, entries = [(0, 0, 2.0), (1, 1, 3.0)]})) - Math.ln 6.0) < 1.0e~14` *)
+  val factorSparseSpd : csr_mat -> spd_factor
+
+  (* `solveFactor (f, b)` solves `a * x = b` using a precomputed `spd_factor` `f` without re-factoring.
+
+     Raises: `LinAlg.DimensionMismatch` if `Vector.length b` does not match the matrix dimension of `f`.
+
+     Raises: `Domain` if `b` contains non-finite values. *)
+  val solveFactor : spd_factor * real vector -> real vector
+
+  (* `solveFactorMat (f, bMat)` solves `a * X = bMat` for rank-2 `[n, k]` `Tensor.f64` `bMat`, returning `[n, k]`.
+
+     Raises: `LinAlg.DimensionMismatch` if `bMat` is not rank-2 with `n` rows matching `f`.
+
+     Raises: `Domain` if `bMat` contains non-finite values. *)
+  val solveFactorMat : spd_factor * Tensor.f64 -> Tensor.f64
+
+  (* `logDetFactor f` returns `ln det(a)` from a precomputed `spd_factor` `f` (`0.0` for `0 x 0`). *)
+  val logDetFactor : spd_factor -> real
 
   (* `symEigenSmallest opts a` computes the `min (k, rows a)` smallest eigenpairs of symmetric `a` via reorthogonalized Lanczos.
 

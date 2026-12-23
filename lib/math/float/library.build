@@ -5,6 +5,7 @@
 requires collections tensor end
 exports (structure Complex, signature COMPLEX,
          structure Special, signature SPECIAL,
+         structure Integrate, signature INTEGRATE,
          structure LinAlg, signature LIN_ALG,
          structure SparseLinAlg, signature SPARSE_LIN_ALG,
          structure Optimize, signature OPTIMIZE,
@@ -16,6 +17,8 @@ annotate "demand" in
   complex.sml
   special_sig.sml
   special.sml
+  integrate_sig.sml
+  integrate.sml
   linalg_sig.sml
   linalg.sml
   sparse_linalg_sig.sml

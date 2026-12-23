@@ -43,6 +43,8 @@ struct
   val twoOverSqrtPi = 1.12837916709551257390
   val invSqrt2 = 0.70710678118654752440
   val invSqrt2Pi = 0.39894228040143267794
+  val halfLnTwoPi = 0.91893853320467274178
+  val sqrtTwoOverPi = 0.79788456080286535588
 
   (* ---- Small Helpers ---- *)
 
@@ -1536,6 +1538,184 @@ struct
         end
         | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
     } [a]
+
+  fun erfc (a : 'a var) : 'a var =
+    customVjpHigherOrder {
+      forward = (fn [pa] =>
+        let
+          val y = mapRealUnary Special.erfc pa
+          val c = realScalarLike (pa, ~twoOverSqrtPi)
+          val d = Tensor.mul (c, Tensor.exp (Tensor.neg (Tensor.mul (pa, pa))))
+        in
+          (y, fn g => [Tensor.mul (g, d)])
+        end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+      forwardVar = SOME (fn [va] =>
+        let
+          val y = erfc va
+          val c = Const (realScalarLike (primal va, ~twoOverSqrtPi))
+        in
+          (y, fn g => [mul (g, mul (c, exp (neg (mul (va, va)))))])
+        end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+    } [a]
+
+  fun polygammaVar (n : int) (a : 'a var) : 'a var =
+    customVjpHigherOrder {
+      forward = (fn [pa] =>
+        let
+          val y = mapRealUnary (fn x => Special.polygamma (n, x)) pa
+          val d = mapRealUnary (fn x => Special.polygamma (n + 1, x)) pa
+        in
+          (y, fn g => [Tensor.mul (g, d)])
+        end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+      forwardVar = SOME (fn [va] =>
+        let val y = polygammaVar n va
+        in (y, fn g => [mul (g, polygammaVar (n + 1) va)]) end
+        | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+    } [a]
+
+  fun digamma (a : 'a var) : 'a var =
+    let
+      val () = checkFloat ("digamma", primal a)
+    in
+      polygammaVar 0 a
+    end
+
+  fun lgamma (a : 'a var) : 'a var =
+    let
+      val () = checkFloat ("lgamma", primal a)
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          let
+            val y = mapRealUnary Special.lgamma pa
+            val d = mapRealUnary Special.digamma pa
+          in
+            (y, fn g => [Tensor.mul (g, d)])
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let val y = lgamma va
+          in (y, fn g => [mul (g, digamma va)]) end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
+
+  fun lbeta (a : 'a var, b : 'a var) : 'a var =
+    let
+      val pa = primal a
+      val pb = primal b
+      val () = checkFloat ("lbeta", pa)
+      val () = checkSameDtype ("lbeta", pa, pb)
+      val sa = Tensor.shape pa
+      val sb = Tensor.shape pb
+      val outShp = Tensor.broadcastShapes (sa, sb)
+    in
+      customVjpHigherOrder {
+        forward = (fn [xa, xb] =>
+          let
+            val ba = Tensor.broadcastTo (xa, outShp)
+            val bb = Tensor.broadcastTo (xb, outShp)
+            val dt = Tensor.dtype ba
+            val y =
+              if Tensor.dtypeId ba = TensorDtype.F64 then
+                let
+                  val va = Tensor.toRealVector (Tensor.cast TensorDtype.f64 ba)
+                  val vb = Tensor.toRealVector (Tensor.cast TensorDtype.f64 bb)
+                  val n = RealVector.length va
+                  val out = RealVector.tabulate (n, fn i =>
+                    Special.lbeta (RealVector.sub (va, i), RealVector.sub (vb, i)))
+                in
+                  Tensor.cast dt (Tensor.fromRealVector (outShp, out))
+                end
+              else
+                Tensor.cast dt (Tensor.map2 TensorDtype.f64 Special.lbeta
+                  (Tensor.cast TensorDtype.f64 ba, Tensor.cast TensorDtype.f64 bb))
+            val dab = mapRealUnary Special.digamma (Tensor.add (ba, bb))
+            val da = Tensor.sub (mapRealUnary Special.digamma ba, dab)
+            val db = Tensor.sub (mapRealUnary Special.digamma bb, dab)
+          in
+            (y,
+             fn g =>
+               [unbroadcastTensor (Tensor.mul (g, da), sa),
+                unbroadcastTensor (Tensor.mul (g, db), sb)])
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va, vb] =>
+          let
+            val y = lbeta (va, vb)
+            val dab = digamma (add (va, vb))
+            val da = sub (digamma va, dab)
+            val db = sub (digamma vb, dab)
+          in
+            (y, fn g =>
+              [unbroadcastVar (mul (g, da), sa),
+               unbroadcastVar (mul (g, db), sb)])
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a, b]
+    end
+
+  fun logit (a : 'a var) : 'a var =
+    let
+      val () = checkFloat ("logit", primal a)
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          let
+            val y = mapRealUnary Special.logit pa
+            val ones = Tensor.onesLike pa
+            val denom = Tensor.mul (pa, Tensor.sub (ones, pa))
+          in
+            (y, fn g => [Tensor.div (g, denom)])
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let
+            val y = logit va
+            val ones = Const (Tensor.onesLike (primal va))
+          in
+            (y, fn g => [divOp (g, mul (va, sub (ones, va)))])
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
+
+  fun logNdtrDerivReal (x : real) : real =
+    if Real.isNan x then x
+    else if x < ~10.0 then sqrtTwoOverPi / Special.erfcx (~x * invSqrt2)
+    else if x > 38.0 then 0.0
+    else Math.exp (~halfLnTwoPi - 0.5 * x * x - Special.logNdtr x)
+
+  fun logNdtr (a : 'a var) : 'a var =
+    let
+      val () = checkFloat ("logNdtr", primal a)
+    in
+      customVjpHigherOrder {
+        forward = (fn [pa] =>
+          let
+            val y = mapRealUnary Special.logNdtr pa
+            val d = mapRealUnary logNdtrDerivReal pa
+          in
+            (y, fn g => [Tensor.mul (g, d)])
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity")),
+        forwardVar = SOME (fn [va] =>
+          let
+            val y = logNdtr va
+            val pa = primal va
+            val negHalf = Const (realScalarLike (pa, ~0.5))
+            val negHalfLn2Pi = Const (realScalarLike (pa, ~halfLnTwoPi))
+            val logPhi = add (negHalfLn2Pi, mul (negHalf, mul (va, va)))
+            val ratio = exp (sub (logPhi, y))
+          in
+            (y, fn g => [mul (g, ratio)])
+          end
+          | _ => AutogradError.fail (AutogradError.InvalidArgument, "internal arity"))
+      } [a]
+    end
 
   fun sigmoidTensor (pa : 'a Tensor.t) : 'a Tensor.t =
     if Tensor.dtypeId pa = TensorDtype.F64 then

@@ -269,6 +269,24 @@ sig
   (* `erf a` computes elementwise Gauss error function using `Special.erf`. *)
   val erf : 'a var -> 'a var
 
+  (* `erfc a` computes elementwise complementary error function `1 - erf(a)` using `Special.erfc`. *)
+  val erfc : 'a var -> 'a var
+
+  (* `lgamma a` computes elementwise log-gamma `ln |Gamma(a)|` using `Special.lgamma`. *)
+  val lgamma : 'a var -> 'a var
+
+  (* `digamma a` computes elementwise digamma `psi(a)` using `Special.digamma`. *)
+  val digamma : 'a var -> 'a var
+
+  (* `lbeta (a, b)` computes elementwise log-beta `ln B(a, b)` with NumPy broadcasting. *)
+  val lbeta : 'a var * 'a var -> 'a var
+
+  (* `logit a` computes elementwise log-odds `ln(a / (1 - a))` using `Special.logit`. *)
+  val logit : 'a var -> 'a var
+
+  (* `logNdtr a` computes elementwise log standard normal CDF `ln Phi(a)` using `Special.logNdtr`. *)
+  val logNdtr : 'a var -> 'a var
+
   (* `sigmoid a` computes elementwise logistic sigmoid `1 / (1 + exp(-a))`. *)
   val sigmoid : 'a var -> 'a var
 

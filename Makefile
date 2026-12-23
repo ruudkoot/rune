@@ -2129,7 +2129,7 @@ DOCS_MATH_NT := --lib lib --library math/nt --out docs/lib/math/nt --basis-docs 
 DOCS_MATH_FLOAT := --lib lib --library math/float --out docs/lib/math/float --basis-docs ../../basis \
                    --library-docs collections ../../collections --library-docs tensor ../../tensor --conventions ../../conventions.md
 DOCS_MATH_STATS := --lib lib --library math/stats --out docs/lib/math/stats --basis-docs ../../basis \
-                   --library-docs collections ../../collections --library-docs math/float ../float --conventions ../../conventions.md
+                   --library-docs collections ../../collections --library-docs random ../../random --library-docs math/float ../float --conventions ../../conventions.md
 DOCS_MATH_REALINF := --lib lib --library math/realinf --out docs/lib/math/realinf --basis-docs ../../basis \
                      --library-docs rational ../../rational --library-docs collections ../../collections --library-docs math/algebra ../algebra --conventions ../../conventions.md
 DOCS_MATH_POLY := --lib lib --library math/poly --out docs/lib/math/poly --basis-docs ../../basis \

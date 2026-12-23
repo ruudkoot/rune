@@ -2513,7 +2513,7 @@ struct
     | "compat/pari" => ["rational", "random", "math/algebra", "math/realinf", "math/nt", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun"]
     | "compat/pari/plot" => ["collections", "color", "geom2d", "opentype", "font", "draw", "plot", "svg", "svg/draw", "png", "pdf/draw", "math/algebra", "math/realinf", "compat/pari"]
     | "math/float" => ["collections", "tensor"]
-    | "math/stats" => ["collections", "math/float"]
+    | "math/stats" => ["collections", "random", "math/float"]
     | "css" => ["collections", "unicode", "pretty", "color", "source", "io"]
     | "svg" => ["collections", "unicode", "uri", "pretty", "compress", "xml", "xlink", "color", "geom2d", "css", "io"]
     | "icc" => ["binary", "collections", "digest", "color", "encoding"]

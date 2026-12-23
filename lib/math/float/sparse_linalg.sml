@@ -13,6 +13,16 @@ struct
     values : RealVector.vector
   }
 
+  type spd_factor = {
+    n : int,
+    perm : int vector,
+    invPerm : int vector,
+    lp : int vector,
+    li : int vector,
+    lx : RealVector.vector,
+    dVec : RealVector.vector
+  }
+
   datatype precond =
       PrecondNone
     | PrecondJacobi
@@ -1438,23 +1448,24 @@ struct
 
   (* ---- Direct Sparse Symmetric Solver (RCM + Sparse LDL^T) ---- *)
 
-  fun solveSparseSym (a : csr_mat, b : real vector) : real vector =
+  fun factorLdlt (whereName : string, a : csr_mat) : spd_factor =
     let
-      val n = requireSquareSym ("solveSparseSym", a)
-      val () =
-        if Vector.length b <> n then
-          raise LinAlg.DimensionMismatch "solveSparseSym: rhs length mismatch"
-        else ()
-      val () = checkFiniteVec b
+      val n = requireSquareSym (whereName, a)
     in
       if n = 0 then
-        Vector.fromList []
+        {n = 0,
+         perm = Vector.fromList [],
+         invPerm = Vector.fromList [],
+         lp = Vector.fromList [0],
+         li = Vector.fromList [],
+         lx = RealVector.fromList [],
+         dVec = RealVector.fromList []}
       else
         let
           val perm = rcmOrder a
-          val invPerm = Array.array (n, 0)
+          val invPermArr = Array.array (n, 0)
           val () =
-            let fun fill i = if i >= n then () else (Array.update (invPerm, Vector.sub (perm, i), i); fill (i + 1))
+            let fun fill i = if i >= n then () else (Array.update (invPermArr, Vector.sub (perm, i), i); fill (i + 1))
             in fill 0 end
 
           (* Build permuted upper-triangular CSC representation (col k has i < k)
@@ -1469,7 +1480,7 @@ struct
             if iOld >= n then ()
             else
               let
-                val iNew = Array.sub (invPerm, iOld)
+                val iNew = Array.sub (invPermArr, iOld)
                 val s = Vector.sub (rp, iOld)
                 val e = Vector.sub (rp, iOld + 1)
                 fun step p =
@@ -1477,7 +1488,7 @@ struct
                   else
                     let
                       val jOld = Vector.sub (ci, p)
-                      val jNew = Array.sub (invPerm, jOld)
+                      val jNew = Array.sub (invPermArr, jOld)
                       val v = RealVector.sub (vs, p)
                     in
                       if iNew = jNew then
@@ -1534,9 +1545,9 @@ struct
 
           val nnzL = Array.sub (lp, n)
           val li = Array.array (nnzL, 0)
-          val lx = Array.array (nnzL, 0.0)
+          val lx = RealArray.array (nnzL, 0.0)
           val lNext = Array.tabulate (n, fn i => Array.sub (lp, i))
-          val dVec = Array.array (n, 0.0)
+          val dVec = RealArray.array (n, 0.0)
 
           (* Numeric LDL^T *)
           val y = Array.array (n, 0.0)
@@ -1587,17 +1598,17 @@ struct
                         else
                           let val r = Array.sub (li, q)
                           in
-                            Array.update (y, r, Array.sub (y, r) - Array.sub (lx, q) * yi);
+                            Array.update (y, r, Array.sub (y, r) - RealArray.sub (lx, q) * yi);
                             updateY (q + 1)
                           end
                       val () = updateY lStart
-                      val di = Array.sub (dVec, i)
+                      val di = RealArray.sub (dVec, i)
                       val lki = yi / di
                       val pos = Array.sub (lNext, i)
                     in
                       d := !d - lki * yi;
                       Array.update (li, pos, k);
-                      Array.update (lx, pos, lki);
+                      RealArray.update (lx, pos, lki);
                       Array.update (lNext, i, pos + 1);
                       solveRow (p + 1)
                     end
@@ -1605,72 +1616,199 @@ struct
                 val dk = !d
               in
                 if not (Real.isFinite dk) orelse dk <= epsPivot then
-                  raise LinAlg.SingularMatrix "solveSparseSym: matrix is not positive definite"
+                  raise LinAlg.SingularMatrix (whereName ^ ": matrix is not positive definite")
                 else
-                  (Array.update (dVec, k, dk);
+                  (RealArray.update (dVec, k, dk);
                    numStep (k + 1))
               end
           val () = numStep 0
+        in
+          {n = n,
+           perm = perm,
+           invPerm = Array.vector invPermArr,
+           lp = Array.vector lp,
+           li = Array.vector li,
+           lx = RealArray.vector lx,
+           dVec = RealArray.vector dVec}
+        end
+    end
 
-          fun solveLdlt (rhsPerm : real array, solPerm : real array) : unit =
+  fun solveLdltFactor (f : spd_factor, rhsPerm : real array, solPerm : real array) : unit =
+    let
+      val n = #n f
+      val lp = #lp f
+      val li = #li f
+      val lx = #lx f
+      val dVec = #dVec f
+      fun cp i =
+        if i >= n then ()
+        else (Array.update (solPerm, i, Array.sub (rhsPerm, i)); cp (i + 1))
+      val () = cp 0
+
+      fun fwd i =
+        if i >= n then ()
+        else
+          let
+            val xi = Array.sub (solPerm, i)
+            val s = Vector.sub (lp, i)
+            val e = Vector.sub (lp, i + 1)
+            fun loop q =
+              if q >= e then ()
+              else
+                let val r = Vector.sub (li, q)
+                in
+                  Array.update (solPerm, r, Array.sub (solPerm, r) - RealVector.sub (lx, q) * xi);
+                  loop (q + 1)
+                end
+          in
+            loop s;
+            fwd (i + 1)
+          end
+      val () = fwd 0
+
+      fun diagSolve i =
+        if i >= n then ()
+        else (Array.update (solPerm, i, Array.sub (solPerm, i) / RealVector.sub (dVec, i)); diagSolve (i + 1))
+      val () = diagSolve 0
+
+      fun bwd i =
+        if i < 0 then ()
+        else
+          let
+            val s = Vector.sub (lp, i)
+            val e = Vector.sub (lp, i + 1)
+            fun loop (q, acc) =
+              if q >= e then acc
+              else loop (q + 1, acc - RealVector.sub (lx, q) * Array.sub (solPerm, Vector.sub (li, q)))
+          in
+            Array.update (solPerm, i, loop (s, Array.sub (solPerm, i)));
+            bwd (i - 1)
+          end
+    in
+      bwd (n - 1)
+    end
+
+  fun factorSparseSpd (a : csr_mat) : spd_factor =
+    factorLdlt ("factorSparseSpd", a)
+
+  fun logDetFactor (f : spd_factor) : real =
+    let
+      val n = #n f
+      val dVec = #dVec f
+      fun loop (k, acc) =
+        if k >= n then acc
+        else loop (k + 1, acc + Math.ln (RealVector.sub (dVec, k)))
+    in
+      loop (0, 0.0)
+    end
+
+  fun solveFactor (f : spd_factor, b : real vector) : real vector =
+    let
+      val n = #n f
+    in
+      if Vector.length b <> n then
+        raise LinAlg.DimensionMismatch "solveFactor: rhs length mismatch"
+      else
+        let
+          val () = checkFiniteVec b
+        in
+          if n = 0 then Vector.fromList []
+          else
             let
-              fun cp i =
+              val perm = #perm f
+              val bPerm = Array.tabulate (n, fn i => Vector.sub (b, Vector.sub (perm, i)))
+              val xPerm = Array.array (n, 0.0)
+              val () = solveLdltFactor (f, bPerm, xPerm)
+              val x = Array.array (n, 0.0)
+              fun unperm i =
                 if i >= n then ()
-                else (Array.update (solPerm, i, Array.sub (rhsPerm, i)); cp (i + 1))
-              val () = cp 0
-
-              fun fwd i =
-                if i >= n then ()
-                else
-                  let
-                    val xi = Array.sub (solPerm, i)
-                    val s = Array.sub (lp, i)
-                    val e = Array.sub (lp, i + 1)
-                    fun loop q =
-                      if q >= e then ()
-                      else
-                        let val r = Array.sub (li, q)
-                        in
-                          Array.update (solPerm, r, Array.sub (solPerm, r) - Array.sub (lx, q) * xi);
-                          loop (q + 1)
-                        end
-                  in
-                    loop s;
-                    fwd (i + 1)
-                  end
-              val () = fwd 0
-
-              fun diagSolve i =
-                if i >= n then ()
-                else (Array.update (solPerm, i, Array.sub (solPerm, i) / Array.sub (dVec, i)); diagSolve (i + 1))
-              val () = diagSolve 0
-
-              fun bwd i =
-                if i < 0 then ()
-                else
-                  let
-                    val s = Array.sub (lp, i)
-                    val e = Array.sub (lp, i + 1)
-                    fun loop (q, acc) =
-                      if q >= e then acc
-                      else loop (q + 1, acc - Array.sub (lx, q) * Array.sub (solPerm, Array.sub (li, q)))
-                  in
-                    Array.update (solPerm, i, loop (s, Array.sub (solPerm, i)));
-                    bwd (i - 1)
-                  end
+                else (Array.update (x, Vector.sub (perm, i), Array.sub (xPerm, i)); unperm (i + 1))
+              val () = unperm 0
             in
-              bwd (n - 1)
+              Array.vector x
             end
+        end
+    end
 
+  fun solveFactorMat (f : spd_factor, bMat : Tensor.f64) : Tensor.f64 =
+    let
+      val n = #n f
+    in
+      if Tensor.rank bMat <> 2 orelse Tensor.dim (bMat, 0) <> n then
+        raise LinAlg.DimensionMismatch "solveFactorMat: expected rank-2 tensor with n rows"
+      else
+        let
+          val kCols = Tensor.dim (bMat, 1)
+          val bv = Tensor.toRealVector bMat
+          val () = checkFiniteRealVec bv
+        in
+          if n = 0 orelse kCols = 0 then
+            Tensor.zeros TensorDtype.f64 [n, kCols]
+            handle TensorError.TensorError {message, ...} => raise LinAlg.DimensionMismatch message
+          else
+            let
+              val perm = #perm f
+              val bPerm = Array.array (n, 0.0)
+              val xPerm = Array.array (n, 0.0)
+              val out = RealArray.array (n * kCols, 0.0)
+              fun colLoop j =
+                if j >= kCols then ()
+                else
+                  let
+                    fun load i =
+                      if i >= n then ()
+                      else
+                        let val oi = Vector.sub (perm, i)
+                        in
+                          Array.update (bPerm, i, RealVector.sub (bv, oi * kCols + j));
+                          load (i + 1)
+                        end
+                    val () = load 0
+                    val () = solveLdltFactor (f, bPerm, xPerm)
+                    fun store i =
+                      if i >= n then ()
+                      else
+                        let val oi = Vector.sub (perm, i)
+                        in
+                          RealArray.update (out, oi * kCols + j, Array.sub (xPerm, i));
+                          store (i + 1)
+                        end
+                    val () = store 0
+                  in
+                    colLoop (j + 1)
+                  end
+              val () = colLoop 0
+            in
+              Tensor.fromRealVector ([n, kCols], RealArray.vector out)
+              handle TensorError.TensorError {message, ...} => raise LinAlg.DimensionMismatch message
+            end
+        end
+    end
+
+  fun solveSparseSym (a : csr_mat, b : real vector) : real vector =
+    let
+      val f = factorLdlt ("solveSparseSym", a)
+      val n = #n f
+      val () =
+        if Vector.length b <> n then
+          raise LinAlg.DimensionMismatch "solveSparseSym: rhs length mismatch"
+        else ()
+      val () = checkFiniteVec b
+    in
+      if n = 0 then
+        Vector.fromList []
+      else
+        let
+          val perm = #perm f
           val bPerm = Array.tabulate (n, fn i => Vector.sub (b, Vector.sub (perm, i)))
           val xPerm = Array.array (n, 0.0)
-          val () = solveLdlt (bPerm, xPerm)
+          val () = solveLdltFactor (f, bPerm, xPerm)
 
           val x = Array.array (n, 0.0)
-          fun unperm (src, dst) =
-            let fun loop i = if i >= n then () else (Array.update (dst, Vector.sub (perm, i), Array.sub (src, i)); loop (i + 1))
-            in loop 0 end
-          val () = unperm (xPerm, x)
+          fun unperm i =
+            if i >= n then ()
+            else (Array.update (x, Vector.sub (perm, i), Array.sub (xPerm, i)); unperm (i + 1))
+          val () = unperm 0
 
           (* One step of iterative refinement for high precision *)
           val ax = Array.array (n, 0.0)
@@ -1679,7 +1817,7 @@ struct
           val rPerm = Array.tabulate (n, fn i =>
             let val oi = Vector.sub (perm, i)
             in Vector.sub (b, oi) - Array.sub (ax, oi) end)
-          val () = solveLdlt (rPerm, dxPerm)
+          val () = solveLdltFactor (f, rPerm, dxPerm)
           fun addDx i =
             if i >= n then ()
             else
