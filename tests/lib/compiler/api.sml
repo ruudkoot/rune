@@ -94,8 +94,9 @@ struct
     in C.close context end
   fun artifacts () = temporary (fn dir =>
     let val context=session ()
-        val first=text (context,"first.sml","val answer=42\n")
-        val second=text (context,"second.sml","val copy=answer\n")
+        (* a cell, since a unit that names another's constant has the constant itself *)
+        val first=text (context,"first.sml","val answer=ref 42\n")
+        val second=text (context,"second.sml","val copy= !answer\n")
         val ()=C.writeUnit (first,dir ^ "/first.rbu")
         val ()=C.writeUnit (second,dir ^ "/second.rbu")
         val imported=session ()
