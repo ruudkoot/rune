@@ -4062,11 +4062,12 @@ struct
         val verify = #verifyStore opts
         val canMemo = memoFits opts andalso (Option.isSome storeDir orelse not (null readLayers))
 
-        (* Check if precompiled stdlib .pli / .rbu / .rbl matches current options & target *)
+        (* Check if precompiled stdlib .pli / .rbu / .rbl matches current options & target;
+           --native makes its code of the units compiled here (MidNative) *)
         val activeDescs = stdlibDescsForOptions opts
         val precompiledOpt :
               (string * (stdlib_desc * I.stdlib_meta * Link.unitCode option) list * (string * string) option * string) option =
-          if #whole opts orelse verify orelse #noStdlib opts then NONE
+          if #whole opts orelse verify orelse #noStdlib opts orelse !CompilerSettings.native then NONE
           else
             case resolveTargetStdlibDir (opts, progName, target) of
               NONE => NONE
@@ -4478,6 +4479,7 @@ struct
           produce = produce,
           onMismatch = fn () => Error "--verify-store: linked bytecode differs from store entry",
           say = sayLink
-        }
+        };
+        MidNative.write (out, Error)
       end
 end

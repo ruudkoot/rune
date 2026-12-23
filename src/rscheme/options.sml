@@ -396,6 +396,8 @@ struct
     in
       go args;
       Option.app (fn why => raise Usage why) (BackendCli.nativeUsage (!output));
+      if !CompilerSettings.native andalso Option.isSome (!emitStdlib)
+      then raise Usage "--native makes native code of a program: not with --emit-stdlib" else ();
       let val stSnap = StoreCli.snapshotOpts storeOpts in
       {files = !files,
        evalExprs = !evalExprs,

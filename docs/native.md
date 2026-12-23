@@ -251,15 +251,19 @@ A function the back end does not take is the JIT's, as in a program of
 * **`rhc`** compiles a program with what it uses of the libraries whole, so
   every function goes to the back end, which leaves the ones that make, force
   or update a suspension: it has no code for those.
-* **`rprolog`, `rscheme` and `rlisp`** compile a program to a unit, which is
-  linked with units kept as bytecode, so the unit's functions are native code
-  and the others' are the JIT's: their runtime in SML, and the Common Lisp
-  library. The Prolog and the Scheme libraries a program uses are of its unit.
+* **`rprolog`, `rscheme` and `rlisp`** compile a program to units, which are
+  linked with units kept as bytecode. The units compiled in this process are
+  native code and the others are the JIT's: their runtime in SML, and the
+  Common Lisp library. The Prolog and the Scheme libraries a program uses are
+  compiled with it, where a compile to bytecode takes their units from the
+  layer beside the compiler (`rprolog.stdlib.layer`, `rscheme.stdlib.layer`)
+  or from the store: there is no `Low` in a unit's bytecode to make native code
+  of. For the same reason no program is linked on a base linked before
+  (`base*.rbl`).
   A Prolog program compiled with `--standalone`, which has no runtime of SML,
   is native code whole.
 
-The link memo of their stores is not used with `--native`: the code is made of
-the compile that it would leave out.
+The link memo of their stores is not used with `--native` either.
 
 ## The parts
 

@@ -530,6 +530,8 @@ struct
                      else (files := !files @ [arg]; go rest))
       val () = go args
       val () = Option.app (fn why => raise Usage why) (BackendCli.nativeUsage (!output))
+      val () = if !CompilerSettings.native andalso Option.isSome (!emitStdlib)
+               then raise Usage "--native makes native code of a program: not with --emit-stdlib" else ()
       val stSnap = StoreCli.snapshotOpts storeOpts
     in
       {files = !files,

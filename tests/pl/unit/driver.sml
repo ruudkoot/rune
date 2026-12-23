@@ -851,6 +851,18 @@ struct
                              andalso readBytes o1Std = bWh
                              andalso readBytes o1NoStd = bWh)
 
+             (* An option that changes the code changes the library's units too:
+                they are not taken from the layer, compiled without it *)
+             val inlWhole = OS.Path.joinDirFile {dir = dir, file = "inl_whole.rbc"}
+             val inlStd = OS.Path.joinDirFile {dir = dir, file = "inl_std.rbc"}
+             val cIw = runRprolog (dir, ["--inline-size=0", "--whole", "--no-stdlib", "--no-store", "--support", supDir,
+                                         isoF, "-g", "app([1, 2], [3], R)", "-o", inlWhole])
+             val cIs = runRprolog (dir, ["--inline-size=0", "--stdlib", stdlibD, "--no-store", "--support", supDir,
+                                         isoF, "-g", "app([1, 2], [3], R)", "-o", inlStd])
+             val () = check ("--inline-size=0: --whole == --stdlib byte-for-byte, and not the code without it",
+                             #ok cIw andalso #ok cIs andalso readBytes inlStd = readBytes inlWhole
+                             andalso readBytes inlWhole <> bWh)
+
              (* Test -O0 byte-identity: --whole == warm == snapshot *)
              val o0Whole = OS.Path.joinDirFile {dir = dir, file = "o0_whole.rbc"}
              val o0Warm = OS.Path.joinDirFile {dir = dir, file = "o0_warm.rbc"}

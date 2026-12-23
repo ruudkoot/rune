@@ -300,6 +300,9 @@ Compiled Scheme programs combine up to three prebuilt artifacts:
    `base_r7rs_eval.rbl`, `base_r6rs_exp.rbl`, `base_r6rs_imp.rbl`,
    `base_r6rs_io_exp.rbl`, `base_r6rs_io_imp.rbl`) validated at link time via
    `EmitBase.baseHeaderMatches`.
+   They are the code of `-O1` and `-O2` without another option that changes it:
+   with one (`--inline-size` and its like), and with `--native`, the library's
+   units a program uses are compiled with it.
 
 - `--whole` bypasses all stores, snapshots, and `--stdlib` bases, compiling
   every standard and user unit from source while preserving the exact per-unit

@@ -2923,9 +2923,9 @@ struct
           target = target,
           out = out
         }
-      val () = sayUnit ("link", "compiled")
     in
-      ()
+      sayUnit ("link", "compiled");
+      MidNative.write (out, Error)
     end
 
   fun compileInputToBytecode

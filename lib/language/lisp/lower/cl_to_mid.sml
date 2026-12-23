@@ -5565,11 +5565,14 @@ struct
   fun compileMidUnit ({identity, lower = opts, lowered} : {identity : string, lower : options, lowered : lowered}) =
     let
       val _ = opts
+      (* taken apart, so that nothing here keeps the unit's Mid while its
+         passes make it anew *)
+      val {mid, imports, exports, funExports, evalReachable, ...} = lowered
       val u = MidBuilder.compileMidUnit {
         identity = identity,
-        mid = #mid lowered,
-        imports = #imports lowered,
-        exports = #exports lowered,
+        mid = mid,
+        imports = imports,
+        exports = exports,
         onError = LowerError
       }
       val fExports : exported_fun list =
@@ -5578,9 +5581,9 @@ struct
           key = {unit = identity, number = exportNumber (#exportName fe)},
           arity = #arity fe,
           touchesMV = #touchesMV fe
-        }) (#funExports lowered)
+        }) funExports
     in
-      {unit = u, funs = fExports, evalReachable = #evalReachable lowered}
+      {unit = u, funs = fExports, evalReachable = evalReachable}
     end
 
   fun lower (opts : options, prog0 : C.program) : lowered =

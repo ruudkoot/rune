@@ -1480,7 +1480,8 @@ prelinked `RLB1` base images (`base_iso.rbl` and `base_swi.rbl`, containing the
 support layer and the ISO/SWI boot closures). `bin/rprolog` passes `--stdlib`
 pointing to this layer (installed under `lib/rprolog/rprolog.stdlib.layer/`) so
 compiles skip re-lowering stdlib units and splice user code onto the matching
-`RLB1` base (`--no-stdlib` disables it).
+`RLB1` base (`--no-stdlib` disables it, as do `--native` and an option that
+changes the code, such as `--inline-size`).
 
 **The snapshot, overlay store, and link memo.** `make rprolog` precompiles
 `share/rprolog/{iso,ext}` against `bin/rprolog.stdlib.layer` into a read-only
