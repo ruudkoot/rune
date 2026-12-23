@@ -486,13 +486,21 @@ is for. It is a pass or a part like any other, whose level is
 `Pass.noLevel`, and `MidPipeline.purposes` says of it, in a line or two,
 what programs it is for, which `--help` prints and the table below gives;
 `--passes`, `--dump-before` and `--dump-after` name it as they name the
-rest. A front end with passes of its own may keep such a list of them too.
-What `--with-passes` names is in a unit's key and in every store's configuration
-(`with-passes`), where it names anything.
+rest. A front end with passes of its own may keep such a list of them too:
+rhc does, of its Core simplifier's (`RhcOptions.purposes`; [rhc.md](rhc.md),
+*Options*). What `--with-passes` names is in a unit's key and in every
+store's configuration (`with-passes`), where it names anything.
+
+No level's test runs such a pass, so each has a program of its own in
+`tests/ir` (or its front end's tests), and `with-passes/P`
+([testing.md](testing.md), *Running the tests*) compiles every program of `tests/lang`
+and `tests/perf` at `-O2` with all of them (`--with-passes=all`), linted at
+level 2, and holds it to what `-O2`'s build of it prints.
 
 | Pass | What it does | The programs it is for |
 |---|---|---|
 | `hoist` | reads before a loop the fields of a record that the loop reads each time round and never changes (*Low*, *Reads before a loop*) | those whose time goes to loops over arrays and matrices kept in records, or that give a record along: at tier 2 `matrix-multiply` runs 3.8% fewer instructions with it and `tensor` 3.2% at `-O1` (as native code 0.7% and 2.3%), and a program that sums the rows of a matrix, a datatype of one constructor, 8.8% at `-O1` and `-O2` (6.4%). At `-O2` `reworkers` gives most loops the fields already: `peek` 0.5%, `life` 0.4%. Over MLton's programs and `tests/perf` it gains next to nothing, and the most it costs is 0.9% (`ray` at `-O2`), where a loop goes round seldom |
+| `core-let-case` (rhc's, on Core) | makes `let x = e in case x of ...` the case of `e`, so that no suspension is made for what is forced at once | Haskell's that match on what a function returned, a `Maybe`, a pair or a list, and use it again in the match |
 
 ### The optional optimisations' settings
 
@@ -1622,8 +1630,10 @@ alone, so that the lints hold at any `--fuel`; a binding copied into a lambda
 only where it is a value, so that no thunk runs twice; nothing evaluated that
 was not, `case` being the only force, but for `core-cheap`'s lets (D51): a
 cheap and total expression on values already evaluated, which can neither
-raise nor loop, made a case (`--no-cheap-eagerness` leaves them); and eta
-only where the expression is a value already (the pedantic rule), so that
+raise nor loop, made a case (`--no-cheap-eagerness` leaves them); an
+expression that a let binds and its body at once matches, matched where it
+stands by `core-let-case`, which no level runs, and evaluated first either
+way; and eta only where the expression is a value already (the pedantic rule), so that
 `seq` sees what it saw. A specialised copy of an overloaded function, or of a
 dictionary function, is a value of the top level of its own, named
 `f{T,...}`; with the whole program a value `main` does not reach goes.

@@ -23,11 +23,35 @@ struct
      entry with them and one without do not share; off by default.
      RhcSyntax sets it, with the level, before the units are made *)
   val unfoldings = ref false
+  (* the level each pass of the Core simplifier (RhcSimplify) runs from
+     (ir-and-optimization D7 and D23, the owner's of 2026-12-20):
+     core-simplify and core-specialise from -O1, rhc's default, where nofib
+     ran 53.7% fewer VM instructions with them for 43.4% more compile (E12;
+     with core-specialise, which pays for itself in the compile, E4); the
+     others from -O2, each costing more of the compile than it saved of the
+     run. -O0, which runs none, is the Report's translation, the level of
+     conformance (once -O1's, which ran none of them: E4 found rhc's default
+     giving up most of what it can do, nofib 2.4 times -O2's run).
+     core-let-case is an optional pass, which no level runs (R58) *)
+  fun levelOf (name : string) : int =
+    if name = "core-simplify" orelse name = "core-specialise" then 1
+    else if name = "core-let-case" then Pass.noLevel
+    else 2
+
+  (* what programs each pass that no level runs is for (R58), as
+     MidPipeline.purposes says of Mid's; and those passes, Core's and Mid's,
+     which --help lists *)
+  val purposes =
+    [("core-let-case", "no suspension for a value matched at once;\nfor programs that match on what a function returned,\na Maybe, a pair or a list, and use it again")]
+  fun byRequest () : (string * string) list =
+    MidPipeline.unleveled purposes (List.map (fn (n, _) => (n, levelOf n)) (CoreSimplify.passes ()))
+    @ MidPipeline.byRequest MidPipeline.standardPasses
+
   (* the options rhc shares with rune (BackendCli): --passes names the
      Core simplifier's passes too, so that each can be measured alone
      (ir-and-optimization, M1) *)
   val backendConfig : BackendCli.config =
-    {allowPasses = SOME (BackendCli.validPasses @ List.map #1 (CoreSimplify.passes ())),
+    {allowPasses = SOME (BackendCli.validPasses @ MidPipeline.distinct (List.map #1 (CoreSimplify.passes ()))),
      allowIntBits = #allowIntBits BackendCli.defaultConfig, onIntBits = #onIntBits BackendCli.defaultConfig,
      allowCheckCasts = #allowCheckCasts BackendCli.defaultConfig,
      allowMidRoundTrip = #allowMidRoundTrip BackendCli.defaultConfig,
@@ -167,7 +191,7 @@ struct
     \                        by Sestoft's trees (--match=sestoft, D34)\n\
     \  --passes=P,...        run these optional passes, Core's and Mid's, whatever the\n\
     \                        level (none, given none), as rune's --passes\n" ^
-    MidPipeline.withPassesHelp (24, MidPipeline.byRequest MidPipeline.standardPasses) ^
+    MidPipeline.withPassesHelp (24, byRequest ()) ^
     MidOptions.help 24 ^ BackendCli.nativeHelp 24 ^
     "\
     \  --eta=E               the Core simplifier's eta-expansion (D48): pedantic, the default,\n\

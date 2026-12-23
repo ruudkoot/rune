@@ -45,8 +45,10 @@ sig
   type options = {spend : unit -> bool, whole : bool, eta : eta, cheap : bool, library : HsLibraryNames.t}
 
   (* `passes ()` is each pass, by its name for --dump-after, in the order
-     they run: core-simplify, core-specialise, core-eta, core-strict,
-     core-cheap, core-simplify-2. *)
+     they run.
+
+     They are core-simplify, core-specialise, core-eta, core-strict,
+     core-cheap, core-let-case, core-simplify-2, and core-let-case again. *)
   val passes : unit -> (string * (options -> Core.program -> Core.program)) list
 
   (* `simplify opts p` is p simplified, its rounds run until one makes no
