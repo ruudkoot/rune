@@ -116,7 +116,11 @@ struct
   fun jumpReg (ins, r) = ins (A.Br r)
   fun jumpPlace (ins, p) = (loadPlace (ins, p, far); jumpReg (ins, far))
   fun jumpFunction (ins, f) = ins (A.B f)
-  fun jumpMem (ins, b, k) = (ld (ins, own, b, k); jumpReg (ins, own))
+  (* (a load has an offset of 4,095 words, which the table of calls passes at the 2,048th function) *)
+  fun jumpMem (ins, b, k) =
+    (if k < 32768 then ld (ins, own, b, k)
+     else (load (ins, own, IntInf.fromInt k); ins (A.Mem (A.LDRX, own, A.Index (b, own, A.UXTX, false))));
+     jumpReg (ins, own))
   fun returnWord (a, d, l) = e (a, A.Adr (d, A.Lab {label = l, add = 1}))
   fun return (ins, b, k) = (ld (ins, own, b, k); ins (A.Arith (A.SUB, A.X, own, own, A.Imm 1)); jumpReg (ins, own))
 
