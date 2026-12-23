@@ -511,12 +511,14 @@ struct
       val symbols = List.mapPartial (fn l => case String.tokens Char.isSpace l of
                                                _ :: at :: size :: what :: _ :: _ :: _ :: name :: _ => SOME (at, size, what, name) | _ => NONE)
                                     (lines (read (dir ^ "/symbols.out")))
+      (* (a size of six digits or more in hexadecimal) *)
+      fun sizeOf s = if String.isPrefix "0x" s then IntInf.toInt (hexAt s) else numberAt s
       fun symbolOf what suffix = List.find (fn (_, _, w, n) => w = what andalso String.isSuffix suffix n) symbols
     in
       List.app (fn (id, _, codeSize, n) =>
         case (symbolOf "FUNC" ("#" ^ Int.toString id), symbolOf "OBJECT" ("#" ^ Int.toString id ^ ".tables")) of
           (SOME (at, size, _, _), SOME (at', size', _, _)) =>
-            (require (numberAt size = codeSize andalso numberAt size' = n andalso hexAt at' = hexAt at + IntInf.fromInt codeSize,
+            (require (sizeOf size = codeSize andalso sizeOf size' = n andalso hexAt at' = hexAt at + IntInf.fromInt codeSize,
                       "the symbols of function " ^ Int.toString id ^ " are not of its code and its tables");
              if machine = Here then ()
              else require (List.exists (fn (a, _, _, name) => name = "$d" andalso hexAt a = hexAt at') symbols,
