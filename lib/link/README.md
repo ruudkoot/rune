@@ -14,7 +14,7 @@ an archive is searched.
 ## For Linux
 
 `ElfLink.link` takes its inputs in order, pulls archive members for the
-symbols still undefined, and takes what is left from a table of imports, which
+symbols still undefined, each from the first archive that has it, and takes what is left from a table of imports, which
 says of each symbol whether it is a function and which version of which shared
 library it is; it reads no shared object, linker script or start file of a C
 compiler's. The runtime it links a program with is built for it (`make

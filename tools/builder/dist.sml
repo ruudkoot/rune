@@ -63,6 +63,16 @@ struct
         val ()=need (fixture orelse (String.isSubstring "__gmpz_" archive andalso not (String.isSubstring "libgmp" table)),
                      "the native runtime of " ^ target ^ " in " ^ dir ^ " has no GMP linked in (make native-runtime-dist)")
     in [(at ^ "librunevm.a",archive),(at ^ "native-link.txt",table)] end
+  (* GMP's licence, whose texts (--gmp-license DIR) go where GMP goes: the VMs
+     and the native runtimes have it linked in *)
+  fun gmpLicense dir =
+    let val names=sorted (List.filter (fn n => String.isPrefix "COPYING" n) (entries dir)) handle OS.SysErr _ => []
+        val ()=need (not (null names),"no texts of GMP's licence in " ^ dir)
+        val notice="runevm and the files librunevm.a, which rune --native links into an\n\
+                   \executable, contain the GNU Multiple Precision Arithmetic Library, GMP\n\
+                   \(https://gmplib.org), which is under the GNU LGPL, version 3, or the GNU GPL,\n\
+                   \version 2: the texts beside this file. `runevm --version` says which GMP it is.\n"
+    in ("lib/rune/licenses/gmp/NOTICE",notice) :: List.map (fn n => ("lib/rune/licenses/gmp/" ^ n,read (dir ^ "/" ^ n))) names end
   fun crlf data =
     let val n=size data
         fun loop i acc=if i=n then String.concat (List.rev acc) else
@@ -92,7 +102,7 @@ struct
                | (true,SOME why) => raise Failed ("format self-test rejected valid " ^ arch ^ ": " ^ why) | _ => raise Failed ("format self-test accepted invalid " ^ arch) end
     in List.app one (array (field "cases" fixtures)) end
   fun main args =
-    let val specifications=[("--self-test",O.Flag),("--write-ico",O.Value),("--version",O.Value),("--out",O.Value),("--lib",O.Value),("--license",O.Value),("--compiler",O.Value),("--repl",O.Value),("--ffi",O.Value),("--ffi-assets",O.Value),("--rhc",O.Value),("--rhc-share",O.Value),("--rhc-snapshot",O.Value),("--rprolog",O.Value),("--rprolog-share",O.Value),("--rprolog-support",O.Value),("--rprolog-snapshot",O.Value),("--rscheme",O.Value),("--rscheme-share",O.Value),("--rscheme-support",O.Value),("--rscheme-eval-support",O.Value),("--rscheme-snapshot",O.Value),("--rlisp",O.Value),("--rlisp-share",O.Value),("--rlisp-support",O.Value),("--rlisp-eval-support",O.Value),("--rlisp-stdlib",O.Value),("--rlisp-snapshot",O.Value),("--cache",O.Value),("--fixture",O.Flag)]
+    let val specifications=[("--self-test",O.Flag),("--write-ico",O.Value),("--version",O.Value),("--out",O.Value),("--lib",O.Value),("--license",O.Value),("--gmp-license",O.Value),("--compiler",O.Value),("--repl",O.Value),("--ffi",O.Value),("--ffi-assets",O.Value),("--rhc",O.Value),("--rhc-share",O.Value),("--rhc-snapshot",O.Value),("--rprolog",O.Value),("--rprolog-share",O.Value),("--rprolog-support",O.Value),("--rprolog-snapshot",O.Value),("--rscheme",O.Value),("--rscheme-share",O.Value),("--rscheme-support",O.Value),("--rscheme-eval-support",O.Value),("--rscheme-snapshot",O.Value),("--rlisp",O.Value),("--rlisp-share",O.Value),("--rlisp-support",O.Value),("--rlisp-eval-support",O.Value),("--rlisp-stdlib",O.Value),("--rlisp-snapshot",O.Value),("--cache",O.Value),("--fixture",O.Flag)]
         (* Repeated runtime maps have append semantics. *)
         fun separate [] regular linux windows native=(List.rev regular,List.rev linux,List.rev windows,List.rev native)
           | separate ("--linux"::value::rest) regular linux windows native=separate rest regular (value::linux) windows native
@@ -114,6 +124,9 @@ struct
             fun entry name data mode : BuildArchive.entry={name=name,data=data,mode=mode}
             val nativeRuntimes=List.map (fn (name,data) => entry name data 420)
               (List.concat (List.map (nativeFiles (O.flag options "--fixture")) (sort (fn ((a,_),(b,_)) => a<b) (parseMap native))))
+            val gmpTexts=O.get options "--gmp-license" ""
+            val ()=need (O.flag options "--fixture" orelse gmpTexts<>"","the archives have GMP in them (the VMs): --gmp-license DIR, its licence's texts")
+            val licenses=if gmpTexts="" then [] else List.map (fn (name,data) => entry name data 420) (gmpLicense gmpTexts)
             val ffi=O.get options "--ffi" "" val assets=O.get options "--ffi-assets" ""
             val ffiFiles=if ffi="" then [] else [entry "lib/rune/runeffi.rbc" (read ffi) 420]
             val ffiFiles=ffiFiles @ (if assets="" then [] else
@@ -223,7 +236,7 @@ struct
             val frozen=if cache="" then [] else List.map (fn name => (name,read (cache ^ "/" ^ name))) (storeFiles "make basis-cache" cache)
             fun frozenAs mode=List.map (fn (name,data) => entry ("lib/rune/cache/" ^ name) data mode) frozen
             val common=List.map (fn name => entry ("lib/rune/" ^ name) (read (library ^ "/" ^ name)) 420) libs @
-                 [entry "lib/rune/rune.rbc" (read compiler) 420,entry "lib/rune/rune-repl.img" (read repl) 420,entry "LICENSE" (read license) 420,entry "VERSION" (version ^ "\n") 420] @ nativeRuntimes @ ffiFiles @ rhcFiles @ rprologFiles @ rschemeFiles @ rlispFiles
+                 [entry "lib/rune/rune.rbc" (read compiler) 420,entry "lib/rune/rune-repl.img" (read repl) 420,entry "LICENSE" (read license) 420,entry "VERSION" (version ^ "\n") 420] @ nativeRuntimes @ licenses @ ffiFiles @ rhcFiles @ rprologFiles @ rschemeFiles @ rlispFiles
             fun runtimes system vms =List.map (fn (arch,path) =>
               let val data=read path val ()=if O.flag options "--fixture" then () else if system="linux" then BuildFormats.linux data arch else BuildFormats.windows data arch
               in entry ("runtime/" ^ arch ^ "/" ^ (if system="windows" then "runevm.exe" else "runevm")) data 493 end) (sort (fn ((a,_),(b,_)) => a<b) vms)

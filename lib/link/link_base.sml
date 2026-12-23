@@ -62,22 +62,42 @@ struct
 
   (* `pull (archives, wanted, add)` adds a member for each symbol that is
      wanted and that an archive's index has, archive by archive, until none
-     is added: a member may want others. It returns how many there were. *)
+     is added: a member may want others. A symbol that several archives have
+     is taken from the first of them, whichever of them is searched when it
+     comes to be wanted. It returns how many members there were. *)
   fun pull (archives : archive list, wanted : string -> bool, add : string * Word8Vector.vector -> unit) : int =
     let
+      (* each symbol of the archives before the last, with the place of the
+         first that has it and whether that member of its is loaded *)
+      val first : (int * (unit -> bool)) StringTable.table = StringTable.new 1024
+      fun note (k, {index, loaded, ...} : archive) =
+        List.app (fn (name, mi) =>
+                    case StringTable.find (first, name) of
+                      SOME _ => ()
+                    | NONE => StringTable.insert (first, name, (k, fn () => Array.sub (loaded, mi) handle Subscript => true)))
+                 index
+      val placed = ListPair.zip (List.tabulate (List.length archives, fn k => k), archives)
+      val () = List.app (fn (k, a) => if k + 1 < List.length archives then note (k, a) else ()) placed
+      (* one was left for an archive before it, which the next round searches *)
+      val left = ref false
+      fun another (k, name) =
+        case StringTable.find (first, name) of
+          SOME (j, loaded) => j < k andalso not (loaded ()) andalso (left := true; true)
+        | NONE => false
       fun round () =
         List.foldl
-          (fn ({path, members, index, loaded}, n) =>
+          (fn ((k, {path, members, index, loaded}), n) =>
              List.foldl
                (fn ((name, mi), n) =>
-                  if not (wanted name) then n
+                  if not (wanted name) orelse k > 0 andalso another (k, name) then n
                   else if mi < 0 orelse mi >= Vector.length members then err (path ^ ": bad index")
                   else if Array.sub (loaded, mi) then n
                   else
                     let val m = Vector.sub (members, mi)
                     in Array.update (loaded, mi, true); add (path ^ "(" ^ #name m ^ ")", #data m); n + 1 end)
                n index)
-          0 archives
-      fun rounds n = case round () of 0 => n | k => rounds (n + k)
+          0 placed
+      fun rounds n = (left := false;
+                      case round () of 0 => if !left then rounds n else n | k => rounds (n + k))
     in rounds 0 end
 end

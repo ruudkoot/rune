@@ -12,7 +12,7 @@ an archive is searched.
 \#\# For Linux
 
 [`ElfLink.link`](sig/ELF_LINK.md#val-link) takes its inputs in order, pulls archive members for the
-symbols still undefined, and takes what is left from a table of imports, which
+symbols still undefined, each from the first archive that has it, and takes what is left from a table of imports, which
 says of each symbol whether it is a function and which version of which shared
 library it is; it reads no shared object, linker script or start file of a C
 compiler's. The runtime it links a program with is built for it (`make native-runtime`): `build/librunevm.a`, compiled `-fPIC -fno-plt` with an entry
@@ -68,7 +68,7 @@ inputs give the same bytes. A DLL's data reached without its slot
 
 | Signature |  |
 | --- | --- |
-| [`ELF_LINK`](sig/ELF_LINK.md) | A linker of ELF objects for x86-64 or AArch64, all for one, into a dynamically linked executable, the native back end's (docs/plans/performance/ir-and-optimization.md, M12, M16, M21, D32 C, from E14's prototype), on `BinfmtElf` and `BinfmtAr`. It reads relocatable objects and `ar` archives (a member is pulled for each strong symbol still undefined, until none is) and a table of what they import: no shared object, linker script or start file. The objects are position-independent and reach what is imported through the global offset table (`gcc -fPIC -fno-plt`), which the linker takes away again where the thing turns out to be the objects' own (the x86-64 psABI's relaxation of `GOTPCRELX`). |
+| [`ELF_LINK`](sig/ELF_LINK.md) | A linker of ELF objects for x86-64 or AArch64, all for one, into a dynamically linked executable, the native back end's (docs/plans/performance/ir-and-optimization.md, M12, M16, M21, D32 C, from E14's prototype), on `BinfmtElf` and `BinfmtAr`. It reads relocatable objects and `ar` archives (a member is pulled for each strong symbol still undefined, until none is, from the first archive that has it) and a table of what they import: no shared object, linker script or start file. The objects are position-independent and reach what is imported through the global offset table (`gcc -fPIC -fno-plt`), which the linker takes away again where the thing turns out to be the objects' own (the x86-64 psABI's relaxation of `GOTPCRELX`). |
 | [`PE_LINK`](sig/PE_LINK.md) | A linker of x86-64 COFF objects into a PE32+ console executable for Windows, the native back end's (docs/plans/performance/ir-and-optimization.md, M20, D32), on `BinfmtPe` and `BinfmtAr`: [`ELF_LINK`](sig/ELF_LINK.md)'s twin. It reads the objects and `ar` archives of mingw-w64's compiler (a member is pulled for each strong symbol still undefined, until none is) and a table of what they import from Windows' DLLs: no import library, linker script or start file. |
 
 ---

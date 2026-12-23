@@ -38,7 +38,7 @@ budget	12000.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly with no line of their own and
 # their CPU
-suite	aot	27	55.7	440	663.1
+suite	aot	28	58.7	441	666.1
 suite	basis	903	90.7	903	90.7
 suite	basis-compile	452	690.0	452	690.0
 suite	basis-examples	66	79.8	66	79.8
@@ -58,7 +58,7 @@ suite	diagnostics	14	12.5	14	12.5
 suite	doc	34	26.3	29	20.0
 suite	documentation	3	0.2	3	0.2
 suite	errors	663	109.2	1989	233.5
-suite	exe	38	89.7	38	89.7
+suite	exe	39	92.7	39	92.7
 suite	expectations	11	0.8	11	0.8
 suite	faults	88	80.1	88	80.1
 suite	ffi	8	7.7	22	27.6
