@@ -3,9 +3,9 @@
    levels), at -O1, against levels-o2.sml at -O2, the same program:
    equality from -O1, a function for shape's `=` (g1, its wrapper g2);
    mid, of 14 nodes, over -O1's inlineSize of 12, stays a function its
-   calls call; and once, called once but over the size, stays one too:
-   inline-once, the part once, is -O2's. Two rounds over each definition,
-   where -O2 has three. *)
+   calls call; and once, called once, is put at its call whatever its size
+   (the part once, from -O1 since R62), and folds to a constant. Two
+   rounds over each definition, where -O2 has three. *)
 datatype shape = Dot | Box of int * int
 fun same (a : shape, b : shape) = a = b
 fun mid (x : int) =

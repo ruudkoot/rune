@@ -127,7 +127,7 @@ struct
      value -- returns the first field and leaves the others in globals, the
      same n - 1 for every such function of n results, which a call reads at
      once: the tuple is not made, where the caller only takes its fields.
-     An optional pass of its own name ("results", from -O2), for the whole
+     An optional pass of its own name ("results", from -O1), for the whole
      program only (Pass.whole: a unit after this one would call it the
      usual way), and not where the debugger reads the program (-g), whose
      stops could come between a return and the reads. *)

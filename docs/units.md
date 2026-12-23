@@ -91,40 +91,45 @@ know of the units after it:
 | From | What a build in units goes without | What it does for a whole program |
 |---|---|---|
 | `-O0` | `shake`, but of what the unit made for itself, from `-O1` | what nothing reaches is not compiled |
+| `-O1` | `results` | a tuple a function returns goes in globals |
 | `-O2` | `reworkers` | a tuple a loop carries is taken apart |
-| `-O2` | `results` | a tuple a function returns goes in globals |
 
-`loopify`, and `once` from `-O2`, put a function where it is called only
-where no unit after the unit can name it, a function local to another in the
-source among them; and of another unit a unit copies no function but those
-above. `--units --whole` makes the whole program of the units' Mid, with every
+`loopify` and `once` put a function where it is called only where no unit
+after the unit can name it, a function local to another in the source among
+them; and of another unit a unit copies no function but those above.
+`--units --whole` makes the whole program of the units' Mid, with every
 pass of its level.
 
 What that costs a program's run, in instructions at tier 2 against the same
 program compiled whole at the same level (the VM as it runs by default, under
-`perf stat -e instructions:u`; geometric means, on 2026-12-23, at the close of
-ir-and-optimization's M9, and before M9 in brackets):
+`perf stat -e instructions:u`; geometric means, on 2026-12-23, `-O1` with
+`once` and `results` in it, `-O2` at the close of ir-and-optimization's M9, and
+before M9 in brackets):
 
 | Level | MLton's 49 benchmarks | `tests/perf`'s 16, each run 20 to 40 times over | The compiler, compiling itself |
 |---|---:|---:|---:|
-| `-O1` | 1.037 (1.191) | 1.054 (1.121) | 1.032 (1.141) |
+| `-O1` | 1.060 (1.191) | 1.060 (1.121) | 1.033 (1.141) |
 | `-O2` | 1.075 (1.249) | 1.058 (1.176) | -- |
 
 M9 meant units to run within 5% of whole at `-O1`, and no program past 1.5
-times it. MLton's benchmarks and the compiler do; `tests/perf` does not, for two
-programs, `intinf_fact` (1.38) and `net_echo` (1.24), and one program is past
-1.5, `pidigits` (1.85). `pidigits` and `intinf_fact` run 25 and 15 million
-instructions whole, and what they lose is most of it their start: a program in
-units holds every function of the units it takes, which the VM reads and checks,
-so that one that prints a line with `TextIO` runs in 21.6 million instructions
-where the same compiled whole runs in 2.2. Without the two, MLton's are 1.025 and
-`tests/perf`'s 1.035.
+times it. The compiler does. At M9's close MLton's benchmarks did too (1.037),
+and `tests/perf` did not, for its short programs (1.054); since `once` and
+`results` run from `-O1` again ([ir.md](ir.md), *The optimisation levels*)
+neither does, and not because units lost by them: MLton's run 1.5% fewer
+instructions in units with the two, but whole 3.6%, `tests/perf`'s 3.8% and
+4.4%. One program is past 1.5, `pidigits` (1.86). `pidigits` and `intinf_fact`
+(1.37) run 25 and 14 million instructions whole, and what they lose is most of
+it their start: a program in units holds every function of the units it takes,
+which the VM reads and checks, so that one that prints a line with `TextIO`
+runs in 21.6 million instructions where the same compiled whole runs in 2.2.
+Without the two, MLton's are 1.047 and `tests/perf`'s 1.041.
 
-The furthest otherwise are, at `-O1`, `tensor` (1.27), `zern` (1.12) and `fxp`
-(1.11); at `-O2`, `peek` (1.58), `tensor` (1.49), `knuth-bendix` (1.40) and
-`count-graphs` (1.36). `peek`'s loop is given four functions made where it is
-called; with `once` in a unit that call is not specialised for them, where a
-whole program specialises it in the copy it puts in the caller's own one caller.
+The furthest otherwise are, at `-O1`, `peek` and `count-graphs` (1.30),
+`tensor` (1.28), `net_echo` (1.22), `fxp` (1.16) and `wc-input1` (1.13); at
+`-O2`, `peek` (1.58), `tensor` (1.49), `knuth-bendix` (1.40) and `count-graphs`
+(1.36). `peek`'s loop is given four functions made where it is called; with
+`once` in a unit that call is not specialised for them, where a whole program
+specialises it in the copy it puts in the caller's own one caller.
 
 ## Source modes
 

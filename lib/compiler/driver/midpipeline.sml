@@ -77,7 +77,7 @@ struct
      unit after it. A program made of its units' Mid (--units --whole) is a
      whole one. shake is not among them: in a unit it takes what the unit
      made for itself (Pass.laterNames). *)
-  val wholePasses : (string * int) list = [("reworkers", 2), ("results", 2)]
+  val wholePasses : (string * int) list = [("results", 1), ("reworkers", 2)]
   (* whether one of that name may run on what is being compiled *)
   fun here (name : string) : bool = !Pass.whole orelse not (List.exists (fn (n, _) => n = name) wholePasses)
   fun droppedInUnits (level : int) : string list =
@@ -88,8 +88,12 @@ struct
      (docs/ir.md, The pipeline). The levels are the owner's of 2026-12-20
      (ir-and-optimization D23, R38): `equality` from -O1, where tier 2 ran
      life 34.8% and boyer 13.8% fewer instructions with it; `once`
-     (inline-once) and `results` from -O2, where each costs more than it
-     saves of a compile of the compiler, which -O1 builds (E4); `fspec`
+     (inline-once) and `results` from -O1 again, since 2026-12-23 (R62):
+     M2 moved them to -O2, where each cost a compile of the compiler more
+     than it saved its run (E4), and with every pass since, MLton's
+     programs ran 3.5% fewer instructions at tier 2 with the two in the
+     geometric mean, and tests/perf's 4.4% (docs/ir.md, The optimisation
+     levels, with what they cost); `fspec`
      (specialisation for the functions of the top level given a function
      that does not call itself) from -O1, where MLton's programs ran 0.8%
      fewer instructions at tier 2 with it in the geometric mean (md5-s
@@ -105,9 +109,9 @@ struct
      none of its compile. `hoist`, a stage on Low after gvn, no level runs
      (M5, R58; purposes) *)
   val parts : (string * string * int) list =
-    [("simplify", "inline", 1), ("simplify", "specialise", 1), ("simplify", "equality", 1), ("simplify", "once", 2),
+    [("simplify", "inline", 1), ("simplify", "specialise", 1), ("simplify", "equality", 1), ("simplify", "once", 1),
      ("simplify", "fspec", 1), ("simplify", "cse", 1), ("simplify", "concat", 1),
-     ("lower", "results", 2), ("lower", "gvn", 1),
+     ("lower", "results", 1), ("lower", "gvn", 1),
      ("lower", "hoist", Pass.noLevel)]
   fun partEnabled (name : string) : bool =
     case List.find (fn (_, n, _) => n = name) parts of

@@ -1754,11 +1754,47 @@ struct
              end)
     | _ => r
 
+  (* Whether g, called once and too big to be put at any call, is left a
+     function where args call it, for a copy of it to be made for what it is
+     given (specialised, the part fspec): where the call gives it, at a
+     static place of its, a parameter of function type of the function being
+     simplified, a polymorphic one (leaving; fundef, in program). That one
+     is copied at types with no variable only, so that a call of it from
+     another polymorphic function is not; but small, once simplified, it is
+     put there, and g, called from there, is copied for the function given.
+     With g put in it, it is neither, and that function is called through a
+     closure (MLton's tensor, whose map2 gives the operation on to its
+     arrays' map2: Real.+ and Real.* 32,000 times each). left says that one
+     was left: where the function comes out too big to be put anywhere,
+     fundef puts it in after all. *)
+  val leaving = ref false
+  val () = CompilerState.cellRoot ("Simplify.leaving", leaving)
+  val left = ref false
+  val () = CompilerState.cellRoot ("Simplify.left", left)
+  fun leftToCopies (g : var, args : atom list) : bool =
+    !leaving andalso not (isSome (StampTable.find (!inlinable, g))) andalso
+    (case onceOf g of
+       NONE => false
+     | SOME f =>
+         let
+           fun given a =
+             case a of
+               Var (x, []) =>
+                 List.exists (fn (y, t) => y = x andalso (case Ty.view t of Ty.Arrow _ => true | _ => false)) (!roundParams)
+             | _ => false
+         in
+           List.exists given args andalso List.length args = List.length (#params f) andalso
+           sizeAtMost (#body f, !specialiseSize) andalso
+           List.exists (fn i => given (List.nth (args, i))) (staticParams f) andalso
+           (left := true; true)
+         end)
+
   (* The function a call calls, where it may be put in the call's place: one
-     of the top level, or a local one registered as small (keepFun). *)
-  fun calleeOf (f : atom) : (var * Ty.ty list) option =
+     of the top level, but where it is left to copies, or a local one
+     registered as small (keepFun). *)
+  fun calleeOf (f : atom, args : atom list) : (var * Ty.ty list) option =
     case f of
-      Global (g, ts) => SOME (g, ts)
+      Global (g, ts) => if leftToCopies (g, args) then NONE else SOME (g, ts)
     | Var (g, ts) => if isSome (StampTable.find (!inlinable, g)) then SOME (g, ts) else NONE
     | _ => NONE
 
@@ -2151,7 +2187,7 @@ struct
               in
                 case (r, tvs) of
                   (App (f, args), []) =>
-                    (case calleeOf f of
+                    (case calleeOf (f, args) of
                        SOME (g, ts) =>
                          (* a call of a small function: its body, whose results go
                             to a join point for what follows, which is where the
@@ -2336,7 +2372,7 @@ struct
     | Return r =>
         (case specialised (known (env, substRhs (env, r))) of
            r as App (f, args) =>
-             (case calleeOf f of
+             (case calleeOf (f, args) of
                 SOME (g, ts) =>
                   (case inlined (g, ts, args, NONE) of
                      SOME b => simp (census b, env, b)
@@ -3149,8 +3185,7 @@ struct
   (* What simplify does besides shrinking, which its caller says
      (MidPipeline.simplifyOptions): each is woven into its rounds. once is
      inline-once, a function called once put where it is called whatever
-     its size, on a whole program (the part `once`, from -O2: E4 found it
-     costing the compiler's compile 8.4 times what it saved its run).
+     its size (the part `once`), but where leftToCopies says.
      loopify is rule A's mode (MidOptions, docs/ir.md): Off takes no loop,
      Auto those its guards let by, On every one its shape allows. fspec
      is specialisation's copy of a function that does not call itself for
@@ -3312,7 +3347,15 @@ struct
           val () = currentDepth := (case StampTable.find (!closureDepth, name) of SOME d => d | NONE => 0)
           val () = currentChain := getOpt (StampTable.find (!fspecChain, name), [])
           val () = currentFun := name
+          (* a function called once, left a function in a polymorphic one,
+             goes in, in a round more, where that one is not small without
+             it (leftToCopies) *)
+          val () = (leaving := (!fspecOn andalso onceOn andalso not (null tyvars)); left := false)
           val f' = {name = name, label = label, tyvars = tyvars, params = params, result = result, body = simplify body}
+          val f' = if !left andalso (leaving := false; size (#body f') > inlineLimit f')
+                   then {name = name, label = label, tyvars = tyvars, params = params, result = result, body = rounds (1, #body f')}
+                   else f'
+          val () = leaving := false
           val () = currentFun := ~1
           val () = currentDepth := 0
           val () = currentChain := []

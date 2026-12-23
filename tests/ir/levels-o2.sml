@@ -3,7 +3,7 @@
    levels), at -O2, against levels-o1.sml at -O1, the same program: mid,
    of 14 nodes, within -O2's inlineSize of 16, is put where it is called
    and folds to a constant; once, called once, is put at its call
-   whatever its size (the part once, from -O2), and folds too; equality
+   whatever its size, and folds too, as at -O1; equality
    as at -O1, its g1, over 16 nodes, a function that g2 and same call. *)
 datatype shape = Dot | Box of int * int
 fun same (a : shape, b : shape) = a = b
