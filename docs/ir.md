@@ -484,9 +484,10 @@ is for. It is a pass or a part like any other, whose level is
 `Pass.noLevel`, and `MidPipeline.purposes` says of it, in a line or two,
 what programs it is for, which `--help` prints and the table below gives;
 `--passes`, `--dump-before` and `--dump-after` name it as they name the
-rest. A front end with passes of its own may keep such a list of them too.
-What `--with-passes` names is in a unit's key and in every store's configuration
-(`with-passes`), where it names anything.
+rest. A front end with passes of its own may keep such a list of them too:
+rhc does, of its Core simplifier's (`RhcOptions.purposes`; [rhc.md](rhc.md),
+*Options*). What `--with-passes` names is in a unit's key and in every
+store's configuration (`with-passes`), where it names anything.
 
 No level's test runs such a pass, so each has a program of its own in
 `tests/ir` (or its front end's tests), and `with-passes/P`
@@ -496,7 +497,7 @@ level 2, and holds it to what `-O2`'s build of it prints.
 
 | Pass | What it does | The programs it is for |
 |---|---|---|
-| none on Mid or Low yet | | |
+| `core-let-case` (rhc's, on Core) | makes `let x = e in case x of ...` the case of `e`, so that no suspension is made for what is forced at once | Haskell's that match on what a function returned, a `Maybe`, a pair or a list, and use it again in the match |
 
 ### The optional optimisations' settings
 
@@ -1626,8 +1627,10 @@ alone, so that the lints hold at any `--fuel`; a binding copied into a lambda
 only where it is a value, so that no thunk runs twice; nothing evaluated that
 was not, `case` being the only force, but for `core-cheap`'s lets (D51): a
 cheap and total expression on values already evaluated, which can neither
-raise nor loop, made a case (`--no-cheap-eagerness` leaves them); and eta
-only where the expression is a value already (the pedantic rule), so that
+raise nor loop, made a case (`--no-cheap-eagerness` leaves them); an
+expression that a let binds and its body at once matches, matched where it
+stands by `core-let-case`, which no level runs, and evaluated first either
+way; and eta only where the expression is a value already (the pedantic rule), so that
 `seq` sees what it saw. A specialised copy of an overloaded function, or of a
 dictionary function, is a value of the top level of its own, named
 `f{T,...}`; with the whole program a value `main` does not reach goes.
