@@ -125,10 +125,11 @@ static uint64_t nat_h_apply(VM *vm, int64_t cbo, int64_t nt) {
     size_t to = cb;
     if (tail) {
         /* the callee's frame moved down onto the caller's, its return word
-           kept, now that nothing more is allocated */
+           kept, now that nothing more is allocated; its closure first,
+           which more arguments than the caller has slots are moved over */
         to = vm->fp;
-        memmove(vm->stack + to, vm->stack + cb, (size_t)n * sizeof(Value));
         vm->stack[to - 2] = vm->stack[cb - 2];
+        memmove(vm->stack + to, vm->stack + cb, (size_t)n * sizeof(Value));
     }
     for (uint32_t i = n; i < vm->prog.funcs[target].nlocals; i++) vm->stack[to + i] = mk_unit();
     vm->sp = old_sp;
