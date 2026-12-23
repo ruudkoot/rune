@@ -1,7 +1,7 @@
 (* Pure Standard ML '97 machine learning diagnostic visualizations over
    lib/ml, lib/plot, lib/viz, lib/draw, lib/font, lib/image, lib/geom2d,
    and lib/color (docs/plans/lib/ml.md). *)
-requires collections color geom2d font image draw viz plot tensor math/float math/stats ml end
+requires color geom2d font draw viz plot tensor math/stats ml end
 exports (signature ML_PLOT_THEME, structure MlPlotTheme, signature ML_PLOT, structure MlPlot)
 annotate "demand" in
   ml_plot_theme_sig.sml

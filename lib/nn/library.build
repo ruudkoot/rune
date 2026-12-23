@@ -2,7 +2,7 @@
    pre-allocation resource limits, pluggable backend hooks, hierarchical
    parameter trees with Autograd and .npy checkpointing, weight initializers,
    and training/AMP contexts. This library is Rune-only (docs/plans/lib/nn.md). *)
-requires binary collections unicode random pretty io math/float tensor autograd end
+requires collections random pretty io math/float tensor autograd end
 exports (signature NN_ERROR, structure NnError,
          signature NN_LIMITS, structure NnLimits,
          signature NN_BACKEND, structure NnBackend,

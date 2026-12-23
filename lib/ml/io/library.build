@@ -1,6 +1,6 @@
 (* Model persistence (.rml), XGBoost JSON import/export, streaming LIBSVM
    dataset/model codecs, and DMG PMML 4.4 XML export (docs/plans/lib/ml.md). *)
-requires collections binary unicode io json xml tensor tensor/io math/float math/stats ml end
+requires collections binary io json xml tensor tensor/io math/float ml end
 exports (signature ML_PERSIST, structure MlPersist,
          signature ML_XGBOOST_JSON, structure MlXgboostJson,
          signature ML_LIBSVM, structure MlLibsvm,
