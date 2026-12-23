@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 10 of 10 entries documented |
+| Documentation | 12 of 12 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_object\_sig.sml](../../../../lib/native/native_object_sig.sml) |
 
@@ -32,7 +32,8 @@ executables).
 
 The object holds `.text`, the image's code but its slots; `.bss`, the
 slots of the helpers and the real constants, which the loader fills at
-start-up (runtime/register/jit/aot.c); `.bss.rune.jit`, the JIT's
+start-up (runtime/register/jit/aot.c), and for debuggers addresses for
+the bytecode; `.bss.rune.jit`, the JIT's
 region, which is so within a jump's reach of the code; and `.rodata`,
 the program's bytecode, the image's table without its code, and the
 symbol [`symbol`](#val-symbol), which the runtime's main reads (`LinkedProgram`,
@@ -40,17 +41,25 @@ runtime/vm.h). Its `.note.gnu.property` says that x86-64's code keeps
 to the shadow stack. In COFF the JIT's region is the section `.jit` and the
 read-only bytes `.rdata`, and there is no such note.
 
-For debuggers and profilers (M17, D33 A) it has a local symbol for each
-function of the code; `.eh_frame`, which says how a debugger gets from
-any place in the code, or in the JIT's, to the C that entered it; and,
-where asked, DWARF 4: `.debug_line`, the source line and column of the
-code, and `.debug_info` with `.debug_abbrev`, one compilation unit that
-names the functions. For Windows `.pdata` and `.xdata` stand in
-`.eh_frame`'s place: one `RUNTIME_FUNCTION` for all of the functions'
-code and one for the JIT's region, each running in the frame that the
-stub it is entered by made, since no code of either moves the stack's
-pointer. A stub the functions call has none, which says that its caller is
-where the stack's pointer points.
+For debuggers and profilers (M17, D33) it has a local symbol for each
+function of the code; `.eh_frame`, which says how what unwinds a running
+program, or a profiler, gets from any place in the code, or in the JIT's,
+to the C that entered it; and, where asked, DWARF 4: `.debug_line`, the
+source line and column of the code, and `.debug_info` with
+`.debug_abbrev`, a compilation unit that names the functions and another
+of the bytecode of those that have no native code; and `.debug_frame`,
+which is for debuggers and tells them every frame of the SML functions,
+whether its code is native, the JIT's or interpreted, where `.eh_frame`
+tells the innermost. (`.eh_frame` has those entries too, for lldb, before
+its own of the same places, which are what lib/link's search table leads
+to.)
+
+For Windows `.pdata` and `.xdata` stand in `.eh_frame`'s place: one
+`RUNTIME_FUNCTION` for all of the functions' code and one for the JIT's
+region, each running in the frame that the stub it is entered by made,
+since no code of either moves the stack's pointer. A stub the functions
+call has none, which says that its caller is where the stack's pointer
+points.
 
 ## Interface
 
@@ -58,10 +67,11 @@ where the stack's pointer points.
 signature NATIVE_OBJECT =
 sig
   val <a href="#val-symbol">symbol</a> : string
-  datatype <a href="#type-stack">stack</a> = <a href="#con-entered">Entered</a> of (int * int) list | <a href="#con-called">Called</a>
+  datatype <a href="#type-stack">stack</a> = <a href="#con-entered">Entered</a> of (int * int) list | <a href="#con-called">Called</a> of {<a href="#fld-called.makesbase">makesBase</a> : bool}
   type <a href="#type-piece">piece</a> = {<a href="#fld-piece.name">name</a> : string, <a href="#fld-piece.start">start</a> : int, <a href="#fld-piece.entry">entry</a> : int, <a href="#fld-piece.size">size</a> : int, <a href="#fld-piece.stack">stack</a> : stack}
-  type <a href="#type-source">source</a> = {<a href="#fld-source.unit">unit</a> : string, <a href="#fld-source.directory">directory</a> : string, <a href="#fld-source.files">files</a> : string list,
-                 <a href="#fld-source.lines">lines</a> : {at : int, file : int, line : int, column : int} list}
+  type <a href="#type-line">line</a> = {<a href="#fld-line.at">at</a> : int, <a href="#fld-line.file">file</a> : int, <a href="#fld-line.line">line</a> : int, <a href="#fld-line.column">column</a> : int}
+  type <a href="#type-bytecode">bytecode</a> = {<a href="#fld-bytecode.size">size</a> : int, <a href="#fld-bytecode.functions">functions</a> : {name : string, start : int, size : int} list, <a href="#fld-bytecode.files">files</a> : string list, <a href="#fld-bytecode.lines">lines</a> : line list}
+  type <a href="#type-source">source</a> = {<a href="#fld-source.unit">unit</a> : string, <a href="#fld-source.directory">directory</a> : string, <a href="#fld-source.files">files</a> : string list, <a href="#fld-source.lines">lines</a> : line list, <a href="#fld-source.bytecode">bytecode</a> : bytecode}
   type <a href="#type-slot_reference">slot_reference</a> = {<a href="#fld-slot_reference.site">site</a> : int, <a href="#fld-slot_reference.slot">slot</a> : int, <a href="#fld-slot_reference.relocation">relocation</a> : int}
   type <a href="#type-target">target</a>
   val <a href="#val-linuxx86_64">linuxX86_64</a> : target
@@ -92,7 +102,7 @@ image's code of its first slot and the region's size.
 ### <a name="type-stack"></a>`stack`
 
 ```sml
-datatype stack = Entered of (int * int) list | Called
+datatype stack = Entered of (int * int) list | Called of {makesBase : bool}
 ```
 
 What the machine stack holds where a piece of the code runs.
@@ -101,12 +111,14 @@ The code of a program's function runs in the frame of the C that
 entered it ([`Entered`](#con-entered)), below which it puts and takes off bytes of its
 own: from each offset in the function, by offset, how many are there
 (none at its start). A stub that the functions call ([`Called`](#con-called)) has its
-return address there alone.
+return address there alone; `makesBase` where it makes the register of
+the frame's base again from what the VM keeps of it.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-entered"></a>`Entered` | `(int * int) list` |  |
-| <a name="con-called"></a>`Called` |  |  |
+| <a name="con-called"></a>`Called` | `{makesBase : bool}` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-called.makesbase"></a>`makesBase` | `bool` |  |
 
 ### <a name="type-piece"></a>`piece`
 
@@ -131,26 +143,60 @@ is reached however it is called; the symbol is of the whole.
 | <a name="fld-piece.size"></a>`size` | `int` |  |
 | <a name="fld-piece.stack"></a>`stack` | `stack` |  |
 
+### <a name="type-line"></a>`line`
+
+```sml
+type line = {at : int, file : int, line : int, column : int}
+```
+
+A row of a line table: from the offset `at` on, what `file` (counted from 1), [`line`](#type-line) and `column` it is of, line 0 where it is of none.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-line.at"></a>`at` | `int` |  |
+| <a name="fld-line.file"></a>`file` | `int` |  |
+| <a name="fld-line.line"></a>`line` | `int` |  |
+| <a name="fld-line.column"></a>`column` | `int` |  |
+
+### <a name="type-bytecode"></a>`bytecode`
+
+```sml
+type bytecode = {size : int, functions : {name : string, start : int, size : int} list, files : string list, lines : line list}
+```
+
+What the debug sections say of the bytecode of the functions that have no native code, which are interpreted, or compiled by the JIT.
+
+Its [`size`](../../basis/sig/STRING.md#val-size), the functions by their starts, the files and the lines by
+offset. A frame that the interpreter runs is at its pc to a debugger, in
+a run of `.bss` as long as the bytecode; one of the bytecode the
+runtime adds at its end is in `rune_apply`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-bytecode.size"></a>`size` | `int` |  |
+| <a name="fld-bytecode.functions"></a>`functions` | `{name : string, start : int, size : int} list` |  |
+| <a name="fld-bytecode.files"></a>`files` | `string list` |  |
+| <a name="fld-bytecode.lines"></a>`lines` | `line list` |  |
+
 ### <a name="type-source"></a>`source`
 
 ```sml
-type source = {unit : string, directory : string, files : string list,
-               lines : {at : int, file : int, line : int, column : int} list}
+type source = {unit : string, directory : string, files : string list, lines : line list, bytecode : bytecode}
 ```
 
 What the debug sections say of the source.
 
 The compilation unit's name and the directory its files' names are
-relative to; the files; and the lines: from the offset `at` in the
-code, by offset, what `file` (counted from 1), `line` and `column` it
-is of, line 0 where it is of none.
+relative to; the files and the lines of the code, by offset; and the
+bytecode's.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-source.unit"></a>`unit` | `string` |  |
 | <a name="fld-source.directory"></a>`directory` | `string` |  |
 | <a name="fld-source.files"></a>`files` | `string list` |  |
-| <a name="fld-source.lines"></a>`lines` | `{at : int, file : int, line : int, column : int} list` |  |
+| <a name="fld-source.lines"></a>`lines` | `line list` |  |
+| <a name="fld-source.bytecode"></a>`bytecode` | `bytecode` |  |
 
 ### <a name="type-slot_reference"></a>`slot_reference`
 
@@ -172,7 +218,7 @@ A reference of the code to a slot: the offset of the field that holds it, the sl
 type target
 ```
 
-What an object is for: its format and, of an ELF one, the machine's relocations, its note, and how a debugger finds the caller of its code.
+What an object is for: its format, of an ELF one the machine's relocations and its note, and how a debugger finds the caller of its code.
 
 ### <a name="val-linuxx86_64"></a>`linuxX86_64`
 

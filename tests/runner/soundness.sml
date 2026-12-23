@@ -136,10 +136,10 @@ struct
   (* Each a project in two states, the second with one name made to admit
      equality or no longer: build-cache issue 16's probes (E9) *)
   val probes : (string * (string * string) list * (string * string) list) list = [
-    ("val", [("a.sml", "fun f (x : 'a) = 0"), ("b.sml", "val y = f 1")],
-            [("a.sml", "fun f x = if x = x then 0 else 1"), ("b.sml", "val y = f 1")]),
-    ("str", [("a.sml", "structure A = struct fun f (x : 'a) = 0 end"), ("b.sml", "val y = A.f 1")],
-            [("a.sml", "structure A = struct fun f x = if x = x then 0 else 1 end"), ("b.sml", "val y = A.f 1")]),
+    ("val", [("a.sml", "fun f (x : 'a) = " ^ Incremental.past64 "0"), ("b.sml", "val y = f 1")],
+            [("a.sml", "fun f (x : ''a) = " ^ Incremental.past64 "0"), ("b.sml", "val y = f 1")]),
+    ("str", [("a.sml", "structure A = struct fun f (x : 'a) = " ^ Incremental.past64 "0" ^ " end"), ("b.sml", "val y = A.f 1")],
+            [("a.sml", "structure A = struct fun f (x : ''a) = " ^ Incremental.past64 "0" ^ " end"), ("b.sml", "val y = A.f 1")]),
     ("sigeq", [("a.sml", "signature S = sig type t end"), ("b.sml", "structure X : S = struct type t = int end")],
               [("a.sml", "signature S = sig eqtype t end"), ("b.sml", "structure X : S = struct type t = int end")]),
     ("sigar", [("a.sml", "signature S = sig type t val x : int end"), ("b.sml", "structure X : S = struct type t = int val x = 1 end")],

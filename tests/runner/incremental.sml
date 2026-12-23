@@ -21,6 +21,14 @@ struct
   fun copy old new = (mkdirs (OS.Path.dir new); CachePlant.writeBinary new (CachePlant.binary old))
   fun copyTree old new = if isDir old then
        (mkdirs new; List.app (fn name => copyTree (old ^ "/" ^ name) (new ^ "/" ^ name)) (entries old)) else copy old new
+  (* the function of S87 to S90, past the size of those of which every basis
+     keeps the Mid (Expand.keepValues), so that a client calls it by its
+     global *)
+  val calledFun = "val f = fn y => if y > 90 then y - 90 else if y > 50 then y - 50 else y + 1"
+  (* e, in a body past the 64 nodes of the largest that a basis keeps, so
+     that no hash of it says what else the function's fingerprint must *)
+  fun past64 e = "let val n = " ^ e ^ " in " ^ String.concat (List.tabulate (40, fn k => let val k = Int.toString (k + 2)
+                                                                                          in "if n > " ^ k ^ " then " ^ k ^ " else " end)) ^ "n end"
   fun fresh s = (reset s; List.app (fn file => copy (fromRoot ("tests/incremental/project/" ^ file)) (path s file))
                                               (String.tokens Char.isSpace all @ ["files"]))
   fun own s files = (reset s; put s "files" files)
@@ -171,9 +179,9 @@ struct
                  check s "no entry to plant" (List.exists (fn x => x) (List.map (fn file => CachePlant.basisVersion file "c.sml" 5) (cache s)));
                  b ["--explain-rebuild"] "c.sml"; prints s "5"; check s "basis version was not diagnosed"
                    (String.isSubstring "c.sml" (#errors (!(#result s))) andalso String.isSubstring "of another version" (#errors (!(#result s)))))
-    | "S68" => (fresh s; e "a.sml" "  val unused = 0" "  val unused = 0\n  fun same (x : 'a) = 0";
+    | "S68" => (fresh s; e "a.sml" "  val unused = 0" ("  val unused = 0\n  fun same (x : 'a) = " ^ past64 "0");
                  e "b.sml" "fun area s = A.area s + 1" "fun area s = A.area s + 1 + A.same 1.5"; b [] all;
-                 e "a.sml" "fun same (x : 'a) = 0" "fun same x = if x = x then 0 else 1"; build s []; fails s)
+                 e "a.sml" "fun same (x : 'a) =" "fun same (x : ''a) ="; build s []; fails s)
     | "S69" => (fresh s; e "a.sml" "  val unused = 0\nend" "  val unused = 0\nend\nsignature HAS = sig type u end";
                  put s "e.sml" "structure E : HAS = struct type u = real end";
                  put s "files" "a.sml b.sml e.sml c.sml d.sml main.sml"; b [] "a.sml b.sml e.sml c.sml d.sml main.sml";
@@ -271,8 +279,8 @@ struct
         in check s "a warning from the cache is not in the JSON" (String.isSubstring "match is not exhaustive" (read (path s "d.json"))) end
     | "S86" =>
         let val () = own s "a.sml b.sml"
-            val () = put s "a.sml" "structure A = struct val x = 1 end"
-            val () = put s "b.sml" "val () = print (Int.toString A.x ^ \"\\n\")"
+            val () = put s "a.sml" "structure A = struct val x = ref 1 end"
+            val () = put s "b.sml" "val () = print (Int.toString (!A.x) ^ \"\\n\")"
             val () = b [] "a.sml b.sml"
             val entry = only (selectedEntry s "b.sml")
             val units = OS.Path.dir (OS.Path.dir entry) ^ "/units"
@@ -283,14 +291,14 @@ struct
             val () = (List.app old left; List.app plant fresh')
         in
           (* an entry looked for sweeps its key, a unit compiled the units *)
-          edit s "a.sml" "val x = 1" "val x = 2";
+          edit s "a.sml" "val x = ref 1" "val x = ref 2";
           b [] "a.sml";
           check s "a file an old compile left stays" (not (List.exists exists left));
           check s "a file a compile may be writing is gone" (List.all exists fresh')
         end
     | "S87" =>
         let val () = own s "a.sml b.sml other.sml"
-            val () = put s "a.sml" "structure A = struct val x = 1 val f = fn y => y + 1 end"
+            val () = put s "a.sml" ("structure A = struct val x = 1 " ^ calledFun ^ " end")
             val () = put s "b.sml" "val () = print (Int.toString (A.f 2) ^ \"\\n\")"
             val () = put s "other.sml" "structure Runtime = struct val mine = 3 end"
             val () = b [] "a.sml b.sml other.sml"
@@ -302,7 +310,7 @@ struct
         end
     | "S88" =>
         let val () = own s "a.sml b.sml other.sml"
-            val () = put s "a.sml" "structure A = struct val x = 1 val f = fn y => y + 1 end"
+            val () = put s "a.sml" ("structure A = struct val x = 1 " ^ calledFun ^ " end")
             val () = put s "b.sml" "val () = print (Int.toString (A.f 2) ^ \"\\n\")"
             (* a string that spells a primitive is a string *)
             val () = put s "other.sml" ("structure R = Runtime\nval () = R.collect ()\nval table = [\"rt_link\"]\n"
@@ -316,7 +324,7 @@ struct
         end
     | "S89" =>
         let val () = own s "a.sml b.sml other.sml"
-            val () = put s "a.sml" "structure A = struct val x = 1 val f = fn y => y + 1 fun g (SOME z) = z end"
+            val () = put s "a.sml" ("structure A = struct val x = 1 " ^ calledFun ^ " fun g (SOME z) = z end")
             val () = put s "b.sml" "val () = print (Int.toString (A.f 2) ^ \"\\n\")"
             val () = put s "other.sml" ("structure R = Runtime\nval () = print (if List.null (R.linkedUnits ()) "
                                         ^ "then \"no units\\n\" else \"units\\n\")")
@@ -351,7 +359,7 @@ struct
         end
     | "S90" =>
         let val () = own s "a.sml b.sml other.sml"
-            val () = put s "a.sml" "structure A = struct val x = 1 val f = fn y => y + 1 end"
+            val () = put s "a.sml" ("structure A = struct val x = 1 " ^ calledFun ^ " end")
             val () = put s "b.sml" "val () = print (Int.toString (A.f 2) ^ \"\\n\")"
             val () = put s "other.sml" "val load = Runtime.load"
             val () = b [] "a.sml b.sml other.sml"

@@ -256,8 +256,8 @@ struct
            and nothing else; an edit beside it, the declaring unit alone *)
         let
           val () = own s ""
-          val () = put s "a.sml" "structure A = struct fun inc x = x + 1 fun other x = x * 2 end"
-          val () = put s "b.sml" "val b = A.inc 41"
+          val () = put s "a.sml" "structure A = struct fun inc x = x + 1 fun other x = if x > 90 then x - 90 else if x > 50 then x - 50 else x * 2 end"
+          val () = put s "b.sml" "val b = A.inc (41 + length (CommandLine.arguments ()))"
           val () = put s "c.sml" "val c = A.other 3"
           val () = put s "main.sml" "val () = print (Int.toString b ^ \" \" ^ Int.toString c ^ \"\\n\")"
           val () = put s "p.build" "inline val A.inc end\nfiles a.sml b.sml c.sml main.sml end"
@@ -277,7 +277,7 @@ struct
           bld "a.sml b.sml c.sml main.sml" "42 6";
           edit s "a.sml" "fun inc x = x + 1" "fun inc x = x + 2";
           bld "a.sml b.sml" "43 6";
-          edit s "a.sml" "fun other x = x * 2" "fun other x = x * 2 + 0";
+          edit s "a.sml" "else x * 2" "else x * 2 + 0";
           bld "a.sml" "43 6"
         end
     | "S83" =>
@@ -398,24 +398,24 @@ struct
           val () = prints s "0 10"
           val () = buildFile s "p.build" ""
           val () = prints s "0 10"
-          val () = put s "x/util/u.sml" "structure A = struct val x = 1 end\nstructure Keep = A"
-          val () = put s "y/util/u.sml" "structure A = struct val x = 2 end"
-          val () = put s "u2.sml" "val () = print (Int.toString (Keep.x + 0) ^ \"\\n\")"
+          val () = put s "x/util/u.sml" "structure A = struct val x = ref 1 end\nstructure Keep = A"
+          val () = put s "y/util/u.sml" "structure A = struct val x = ref 2 end"
+          val () = put s "u2.sml" "val () = print (Int.toString (!Keep.x) ^ \"\\n\")"
           val () = put s "q.build" "x/util/u.sml y/util/u.sml u2.sml"
           val () = buildFile s "q.build" "x/util/u.sml y/util/u.sml u2.sml"
           val () = prints s "1"
-          val () = put s "x/util/u.sml" "structure A = struct val x = 1 val y = 2 end\nstructure Keep = A"
+          val () = put s "x/util/u.sml" "structure A = struct val x = ref 1 val y = 2 end\nstructure Keep = A"
           val () = buildFile s "q.build" "x/util/u.sml"
           val () = check s "the client was not taken across the edit"
                          (String.isSubstring "from the cache u2.sml, across util:u.sml changed" (#errors (!(#result s))))
           val () = prints s "1"
           (* a library's name leaves room for a version: no @, no : *)
           val () = put s "v@1/library.build" "files u.sml end"
-          val () = put s "v@1/u.sml" "structure Keep = struct val x = 1 end"
-          val () = put s "u3.sml" "val () = print (Int.toString Keep.x ^ \"\\n\")"
+          val () = put s "v@1/u.sml" "structure Keep = struct val x = ref 1 end"
+          val () = put s "u3.sml" "val () = print (Int.toString (!Keep.x) ^ \"\\n\")"
           val () = put s "r.build" "\"v@1/u.sml\" u3.sml"
           val () = buildFile s "r.build" "v@1/u.sml u3.sml"
-          val () = put s "v@1/u.sml" "structure Keep = struct val x = 1 val y = 2 end"
+          val () = put s "v@1/u.sml" "structure Keep = struct val x = ref 1 val y = 2 end"
           val () = buildFile s "r.build" "v@1/u.sml"
         in
           check s "a library's name holds an @" (String.isSubstring "across v_1:u.sml changed" (#errors (!(#result s))))
@@ -486,20 +486,20 @@ struct
            in nothing it names keeps its own, and what named it is exact *)
         let
           val () = own s ""
-          val () = put s "a.sml" "structure A = struct type t = int  val x : t = 1  val y = 2 end"
-          val () = put s "b.sml" "structure B = struct val v : A.t = A.x end"
-          val () = put s "c.sml" "val () = print (Int.toString B.v ^ \"\\n\")"
+          val () = put s "a.sml" "structure A = struct type t = int  val x : t ref = ref 1  val y = 2 end"
+          val () = put s "b.sml" "structure B = struct val v : A.t ref = A.x end"
+          val () = put s "c.sml" "val () = print (Int.toString (!B.v) ^ \"\\n\")"
           val () = put s "p.build" "a.sml b.sml c.sml"
           fun across wanted =
             check s ("what was taken across a change: " ^ #errors (!(#result s)))
                     (String.isSubstring "rune: from the cache b.sml, across " (#errors (!(#result s)))
                      andalso (String.isSubstring "rune: from the cache c.sml\n" (#errors (!(#result s)))) = wanted)
           val () = buildFile s "p.build" "a.sml b.sml c.sml"
-          val () = put s "a.sml" "structure A = struct type t = int  val x : t = 1  val y = \"two\" end"
+          val () = put s "a.sml" "structure A = struct type t = int  val x : t ref = ref 1  val y = \"two\" end"
           val () = buildFile s "p.build" "a.sml"
           val () = across true
           (* the numbers of A's names all move, and what they are does not *)
-          val () = put s "a.sml" "structure A = struct type n = bool  val m = true  type t = int  val x : t = 1  val y = 2 end"
+          val () = put s "a.sml" "structure A = struct type n = bool  val m = true  type t = int  val x : t ref = ref 1  val y = 2 end"
           val () = buildFile s "p.build" "a.sml"
           val () = across true
         in prints s "1" end

@@ -21,7 +21,12 @@
 
    A worker has the function's type variables and name (for traces); only
    known calls call it (Lower's CallK), and it is made no closure. A wrapper
-   nothing names once every call is the worker's goes. *)
+   nothing names once every call is the worker's goes.
+
+   In a build in units, a unit's basis says of each function a unit after it
+   may name which its worker is and how it takes its arguments (across), and a
+   call of the function there is the worker's as well (ir-and-optimization
+   M9). *)
 structure Workers =
 struct
   open Mid
@@ -187,6 +192,60 @@ struct
     | Curried of ((var * Ty.ty) list * Ty.ty * string option) list * exp  (* the levels, and the innermost body *)
 
   type worker = {worker : var, tyvars : int list, shape : shape}
+  (* and what a call of the function gives it: the fields of each argument
+     flattened, or how many calls more give a curried one the rest *)
+  datatype call = Fielded of field list option list | More of int
+
+  (* What a unit says to the units after it of the worker of one of its
+     functions: of a function whose parameter is taken apart, which fields
+     are, each whole or its own fields in turn; of a curried one, how many
+     arguments its worker takes. The types are the function's scheme's, which
+     the units after have. *)
+  datatype part = Whole | Apart of part list
+  datatype taking = Fields of part list | Levels of int
+
+  (* the workers of the functions of the units before this one, as their
+     bases gave them, and of this unit's, for its basis (UnitBasis), by the
+     function; and by the worker the function, for MidLint *)
+  val across : (var * taking) StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Workers.across", across, StampTable.copy)
+  val functionOf : var StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Workers.functionOf", functionOf, StampTable.copy)
+  fun tell (f : var, x as (w, _) : var * taking) : unit =
+    (StampTable.insert (!across, f, x); StampTable.insert (!functionOf, w, f))
+
+  fun partOf (Leaf _) = Whole
+    | partOf (Nest fs) = Apart (List.map partOf fs)
+  (* the fields a function takes apart, of the type t they are of *)
+  fun fieldOf (Whole, t) = Leaf t
+    | fieldOf (Apart ps, t) = Nest (fieldsAt (ps, t))
+  and fieldsAt (ps, t) =
+    case Ty.view t of
+      Ty.Tuple ts => ListPair.mapEq fieldOf (ps, ts)
+    | _ => Error.bug "Workers: a worker of an earlier unit's takes a tuple apart that is none"
+
+  (* the scheme of w, a worker of an earlier unit's, and its parameters'
+     types *)
+  fun schemeOf (w : var) : (scheme * Ty.ty list) option =
+    let
+      fun levels (0, t) = ([], t)
+        | levels (n, t) =
+            (case Ty.view t of
+               Ty.Arrow (d, r) => let val (ds, r) = levels (n - 1, r) in (d :: ds, r) end
+             | _ => Error.bug "Workers: a worker of an earlier unit's takes more arguments than its function")
+      fun typed ((vs, _) : scheme, (ds, r)) = SOME ((vs, Ty.arrow (Ty.tuple ds, r)), ds)
+    in
+      case Option.mapPartial (fn f => Option.map (fn (_, t) => (f, t)) (StampTable.find (!across, f))) (StampTable.find (!functionOf, w)) of
+        NONE => NONE
+      | SOME (f, taking) =>
+          case (!MidLint.importedScheme f, taking) of
+            (SOME (s as (_, t)), Levels n) => typed (s, levels (n, t))
+          | (SOME (s as (_, t)), Fields ps) =>
+              (case Ty.view t of
+                 Ty.Arrow (d, r) => typed (s, (leaves (fieldsAt (ps, d)), r))
+               | _ => NONE)
+          | (NONE, _) => NONE
+    end
 
   (* The most parameters a worker of the second run (again) takes: what it
      flattens makes its registers more, and a function of more than the
@@ -265,6 +324,24 @@ struct
             end
       val workers : worker IntMap.map =
         List.foldl (fn (Funs fs, m) => List.foldl candidate m fs | (_, m) => m) IntMap.empty p
+      (* a unit's, told to the units after it; none of the second run, which
+         is a whole program's *)
+      val units = not (!Pass.whole) andalso not loops
+      val () =
+        case (if units then !Pass.laterNames else NONE) of
+          NONE => ()
+        | SOME later =>
+            (IntMap.appi (fn (f, {worker, shape, ...} : worker) =>
+                            if not (later f) then ()
+                            else case shape of
+                                   Flat [SOME fs] => tell (f, (worker, Fields (List.map partOf fs)))
+                                 | Curried (ls, _) =>
+                                     if List.all (fn ([_], _, _) => true | _ => false) ls then tell (f, (worker, Levels (List.length ls)))
+                                     else ()
+                                 | Flat _ => ()) workers;
+             (* which may name one told *)
+             let val told = !functionOf
+             in Pass.laterNames := SOME (fn g => later g orelse isSome (StampTable.find (told, g))) end)
       (* a worker that passes a tuple whole to a function with none (its
          rewrite not made, --fuel) has none either, and so on *)
       val workers =
@@ -291,7 +368,10 @@ struct
           val any = ref false
           fun atom a =
             case a of
-              Global (g, _) => if IntMap.member (workers, g) then (bump (refs, g); any := true) else ()
+              Global (g, _) =>
+                if IntMap.member (workers, g) then (bump (refs, g); any := true)
+                else if units andalso isSome (StampTable.find (!across, g)) then any := true
+                else ()
             | _ => ()
           fun exp e =
             case e of
@@ -353,7 +433,7 @@ struct
 
       (* A call of a flattened function: the fields of each argument it
          flattens, each in a variable, and the worker's call in k. *)
-      fun flat ({worker, tyvars, ...} : worker, specs, ts, args, k : rhs -> exp) : exp =
+      fun flat (worker : var, tyvars : int list, specs, ts, args, k : rhs -> exp) : exp =
         let
           val s = ListPair.foldl (fn (v, t, s) => IntMap.insert (s, v, t)) IntMap.empty (tyvars, ts)
           val (args', lets) = takeApart (s, ListPair.zip (args, specs))
@@ -394,16 +474,42 @@ struct
                 | NONE => NONE
             end
 
+      (* how a call of f is its worker's: the worker, its type variables, and
+         the fields of each argument it takes apart, or how many calls more
+         give it the rest of its arguments; of a function of an earlier unit's
+         too, worked out once *)
+      val before' : (var * int list * call) option StampTable.table = StampTable.table 64
+      fun callOf (f : var) =
+        case IntMap.find (workers, f) of
+          SOME {worker, tyvars, shape = Flat specs} => SOME (worker, tyvars, Fielded specs)
+        | SOME {worker, tyvars, shape = Curried (ls, _)} => SOME (worker, tyvars, More (List.length ls - 1))
+        | NONE =>
+            if not units then NONE
+            else
+              case StampTable.find (before', f) of
+                SOME found => found
+              | NONE =>
+                  let
+                    val found =
+                      case (StampTable.find (!across, f), !MidLint.importedScheme f) of
+                        (SOME (w, Levels n), SOME (vs, _)) => SOME (w, vs, More (n - 1))
+                      | (SOME (w, Fields ps), SOME (vs, t)) =>
+                          (case Ty.view t of
+                             Ty.Arrow (d, _) => SOME (w, vs, Fielded [SOME (fieldsAt (ps, d))])
+                           | _ => NONE)
+                      | _ => NONE
+                  in StampTable.insert (before', f, found); found end
+
       fun exp e =
         case e of
           Let (x, s, r as App (Global (f, ts), args), b) =>
-            (case IntMap.find (workers, f) of
-               SOME (w as {shape = Flat specs, ...}) =>
+            (case callOf f of
+               SOME (w, vs, Fielded specs) =>
                  if List.length specs = List.length args then
-                   (bump (redirected, f); flat (w, specs, ts, args, fn r' => Let (x, s, r', exp b)))
+                   (bump (redirected, f); flat (w, vs, specs, ts, args, fn r' => Let (x, s, r', exp b)))
                  else Let (x, s, r, exp b)
-             | SOME {worker, shape = Curried (ls, _), ...} =>
-                 (case if usedOnce x then curried (worker, List.length ls - 1, ts, x, args, b) else NONE of
+             | SOME (w, _, More more) =>
+                 (case if usedOnce x then curried (w, more, ts, x, args, b) else NONE of
                     SOME e' => (bump (redirected, f); exp e')
                   | NONE => Let (x, s, r, exp b))
              | NONE => Let (x, s, r, exp b))
@@ -414,9 +520,9 @@ struct
         | If (c, t, f) => If (c, exp t, exp f)
         | Handle (a, x, h) => Handle (exp a, x, exp h)
         | Return (r as App (Global (f, ts), args)) =>
-            (case IntMap.find (workers, f) of
-               SOME (w as {shape = Flat specs, ...}) =>
-                 if List.length specs = List.length args then (bump (redirected, f); flat (w, specs, ts, args, Return))
+            (case callOf f of
+               SOME (w, vs, Fielded specs) =>
+                 if List.length specs = List.length args then (bump (redirected, f); flat (w, vs, specs, ts, args, Return))
                  else Return r
              | _ => Return r)
         | Mark (sp, a) => Mark (sp, exp a)

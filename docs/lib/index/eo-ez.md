@@ -510,7 +510,7 @@
 - `ExpPrim` (con): [SCM_EXPAND](../language/scheme/sig/SCM_EXPAND.md#con-expprim) (`language/scheme`)
 - `expr` (type): [FORMULA](../formula/sig/FORMULA.md#type-expr) (`formula`), [MDX_AST](../cube/sig/MDX_AST.md#type-expr) (`cube`), [REL_EXPR](../relation/sig/REL_EXPR.md#type-expr) (`relation`), [SQLITE_SQL](../sqlite/sig/SQLITE_SQL.md#type-expr) (`sqlite`)
 - `expression` (type): [FOREIGN_MODEL](../ffi/model/sig/FOREIGN_MODEL.md#type-expression) (`ffi/model`)
-- `expression` (val): [C_ANALYSIS](../language/c/sig/C_ANALYSIS.md#val-expression) (`language/c`)
+- `expression` (val): [BINFMT_DWARF](../binfmt/sig/BINFMT_DWARF.md#val-expression) (`binfmt`), [C_ANALYSIS](../language/c/sig/C_ANALYSIS.md#val-expression) (`language/c`)
 - `exprToString` (val): [MDX_AST](../cube/sig/MDX_AST.md#val-exprtostring) (`cube`)
 - `expt` (val): [CL_NUM](../language/lisp/sig/CL_NUM.md#val-expt) (`language/lisp`), [SCM_NUM](../language/scheme/sig/SCM_NUM.md#val-expt) (`language/scheme`)
 - `expToString` (val): [CL_CORE_TEXT](../language/lisp/sig/CL_CORE_TEXT.md#val-exptostring) (`language/lisp`)

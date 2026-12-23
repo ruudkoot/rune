@@ -757,6 +757,7 @@ program
       unit compiler:backend/lower.sml lib/compiler/backend/lower.sml ascii
       unit compiler:backend/lowshapes.sml lib/compiler/backend/lowshapes.sml ascii
       unit compiler:backend/gvn.sml lib/compiler/backend/gvn.sml ascii
+      unit compiler:backend/hoist.sml lib/compiler/backend/hoist.sml ascii
       unit compiler:backend/fault.sml lib/compiler/backend/fault.sml ascii
       unit compiler:backend/stack.sml lib/compiler/backend/stack.sml ascii
       unit compiler:backend/regcodes.sml lib/compiler/backend/regcodes.sml ascii
@@ -811,7 +812,7 @@ end
 provenance
   input rhc.build aa335a045439e8eb49eeef1c78a0ef24337a0aa0af4103790058d10ed59a4482
   input lib/compiler/mid_lang.build c327b451bc1f5e14b7b0653bc4fb1d5f76921a1d3b21c59ebeb6c41c0b135532
-  input lib/compiler/mid.build fcded93532eefef4fd7a4f39bc00d2ad26a10aff8faa210e2c869756745533b9
+  input lib/compiler/mid.build 6cecbcdc32d0067bf4935722df8e8d5b992fe2d2bf5148fd9c2c9a84b2e887d1
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
   input lib/native/backend/backend.build 4829dd8264172781119419dc161487b433845ec6b004586391c267f53299a975
   input lib/language/haskell/coretomid.build 1ac8295ab4667b50fbb8a7d73b43e8a477e0691b76347eec1f18f5b3034b9760

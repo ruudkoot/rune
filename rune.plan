@@ -430,6 +430,7 @@ program
         unit compiler:backend/lower.sml lib/compiler/backend/lower.sml ascii
         unit compiler:backend/lowshapes.sml lib/compiler/backend/lowshapes.sml ascii
         unit compiler:backend/gvn.sml lib/compiler/backend/gvn.sml ascii
+        unit compiler:backend/hoist.sml lib/compiler/backend/hoist.sml ascii
         unit compiler:backend/fault.sml lib/compiler/backend/fault.sml ascii
         unit compiler:backend/stack.sml lib/compiler/backend/stack.sml ascii
         unit compiler:backend/regcodes.sml lib/compiler/backend/regcodes.sml ascii
@@ -508,7 +509,7 @@ provenance
   input rune.build f637fb68abc23730e920077ed121db2bee1e34e275ff4835cae25343ac9074b0
   input lib/compiler/internal.build e210e1580040535ecf4ed5a26bccc7affe2794db4cf64b4ca5d1744e2a8e48c1
   input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
-  input lib/compiler/mid.build fcded93532eefef4fd7a4f39bc00d2ad26a10aff8faa210e2c869756745533b9
+  input lib/compiler/mid.build 6cecbcdc32d0067bf4935722df8e8d5b992fe2d2bf5148fd9c2c9a84b2e887d1
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
   input lib/native/backend/backend.build 4829dd8264172781119419dc161487b433845ec6b004586391c267f53299a975
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959

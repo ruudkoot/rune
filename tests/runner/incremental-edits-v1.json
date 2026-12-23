@@ -51,7 +51,7 @@
           "built": true,
           "agreement": true,
           "compiled": 1,
-          "across": 1
+          "across": 0
         },
         {
           "files": [
@@ -496,7 +496,7 @@
           "built": true,
           "agreement": true,
           "compiled": 1,
-          "across": 2
+          "across": 1
         },
         {
           "files": [
@@ -532,7 +532,7 @@
           "built": true,
           "agreement": true,
           "compiled": 0,
-          "across": 2
+          "across": 1
         },
         {
           "files": [
@@ -550,7 +550,7 @@
           "built": true,
           "agreement": true,
           "compiled": 1,
-          "across": 2
+          "across": 1
         },
         {
           "files": [
@@ -568,7 +568,7 @@
           "built": true,
           "agreement": true,
           "compiled": 1,
-          "across": 2
+          "across": 1
         },
         {
           "files": [
@@ -586,7 +586,7 @@
           "built": true,
           "agreement": true,
           "compiled": 1,
-          "across": 1
+          "across": 0
         },
         {
           "files": [
@@ -604,7 +604,7 @@
           "built": true,
           "agreement": true,
           "compiled": 1,
-          "across": 1
+          "across": 0
         },
         {
           "files": [
@@ -622,7 +622,7 @@
           "built": true,
           "agreement": true,
           "compiled": 2,
-          "across": 1
+          "across": 0
         },
         {
           "files": [
@@ -640,7 +640,7 @@
           "built": true,
           "agreement": true,
           "compiled": 1,
-          "across": 1
+          "across": 0
         }
       ]
     },
@@ -758,7 +758,7 @@
           "built": true,
           "agreement": true,
           "compiled": 1,
-          "across": 0
+          "across": 4
         },
         {
           "files": [
@@ -842,7 +842,7 @@
           "description": "numeral in b.sml: 1 -> 3",
           "built": true,
           "agreement": true,
-          "compiled": 1,
+          "compiled": 2,
           "across": 1
         },
         {
@@ -859,8 +859,8 @@
           "description": "constructors in a.sml: 'Rect' and 'Square' swapped",
           "built": true,
           "agreement": true,
-          "compiled": 2,
-          "across": 3
+          "compiled": 3,
+          "across": 2
         },
         {
           "files": [
@@ -877,7 +877,7 @@
           "built": true,
           "agreement": true,
           "compiled": 1,
-          "across": 2
+          "across": 1
         },
         {
           "files": [
@@ -895,7 +895,7 @@
           "built": true,
           "agreement": true,
           "compiled": 1,
-          "across": 2
+          "across": 1
         },
         {
           "files": [
@@ -931,7 +931,7 @@
           "built": true,
           "agreement": true,
           "compiled": 1,
-          "across": 1
+          "across": 5
         },
         {
           "files": [
@@ -948,8 +948,8 @@
           "description": "b.sml put back",
           "built": true,
           "agreement": true,
-          "compiled": 0,
-          "across": 2
+          "compiled": 2,
+          "across": 3
         },
         {
           "files": [

@@ -1380,16 +1380,20 @@ struct
          to begin at cb (from this one's base): its room from the table of
          calls, the address up to which it wants it in s1, to grow where the
          stack ends before; and into its entry there, its word in the
-         register the interpreter's reads *)
+         register the interpreter's reads. (In every call the base becomes the
+         callee's in the instruction before the jump, and the caller's in the
+         first after the landing: by these two a debugger tells how large the
+         frame is, NativeObject's walk.) *)
       fun roomFor (Env e, g, cb, grow) =
         (N.ld64 (#seq e (), s0, VMR, NL.VM_JIT_CALLS);
          N.ld64 (#seq e (), s1, s0, 16 * g + 8);
          N.leax (#seq e (), s1, BASE, s1, vsize, cb - vsize * NL.ROOM_SLACK);
          N.cmpRM (#seq e (), s1, VMR, NL.VM_STACK_ROOM);
          #jcc e (N.Above, grow))
-      fun enter (Env e, g) =
+      fun enter (Env e, g, cb) =
         (N.ld64 (#seq e (), s0, VMR, NL.VM_JIT_CALLS);
          N.movRI (#seq e (), M.callee, IntInf.fromInt (2 * g + 1));
+         if cb = 0 then () else N.addRI (#seq e (), BASE, cb);   (* (a tail call's frame is this one) *)
          M.jumpMem (#ins e, s0, 16 * g))
       fun callK (x, g, vs) =
         let
@@ -1428,8 +1432,7 @@ struct
                   N.st64i (seq (), BASE, cb - 2 * vsize, 1);
                   M.returnWord (seq (), s1, land);
                   N.st64 (seq (), BASE, cb - vsize, s1);
-                  N.addRI (seq (), BASE, cb);
-                  enter (env, g)
+                  enter (env, g, cb)
                 end;
               #landing e land;
               N.subRI (seq (), BASE, cb);
@@ -1464,8 +1467,8 @@ struct
               fun enterWord base =
                 (N.ld64 (seq (), s0, VMR, NL.VM_JIT_CALLS);
                  N.ld64x (seq (), s0, s0, s1, 8, ~8);
-                 if tail then () else N.addRI (seq (), BASE, base);
                  movRR (env, s1, M.callee);
+                 if tail then () else N.addRI (seq (), BASE, base);
                  M.jumpReg (#ins e, s0))
               fun returnTo base = if tail then () else (M.returnWord (seq (), tr, land); N.st64 (seq (), BASE, base - vsize, tr))
               (* the general path (a partial application, a closure of another
@@ -1759,7 +1762,7 @@ struct
                    argsToSlots (env, args, 0);
                    fillUnit (env, 0, n, SOME g, s1);
                    N.st64i (seq (), BASE, ~2 * vsize, 1);
-                   enter (env, g)
+                   enter (env, g, 0)
                  end
              end)
         end
@@ -1885,9 +1888,10 @@ struct
                    N.cmpRM (seq (), s0, VMR, NL.VM_FP_LOW); #jcc e (N.Below, sl);
                    M.decrement (seq (), VMR, NL.VM_HP);
                    N.st64 (seq (), VMR, NL.VM_FP, s0);
+                   (* (the base set by one instruction, for a debugger's walk of the frames) *)
+                   N.shlRI (seq (), s0, 3); N.addRM (seq (), s0, VMR, NL.VM_STACK);
                    movRR (env, s0, BASE);
                    N.ld32 (seq (), s0, s1, NL.HANDLER_FUNC); N.st32 (seq (), VMR, NL.VM_FUNC, s0);
-                   N.shlRI (seq (), BASE, 3); N.addRM (seq (), BASE, VMR, NL.VM_STACK);
                    N.ld64 (seq (), s0, s1, NL.HANDLER_SP);
                    N.shlRI (seq (), s0, 3); N.addRM (seq (), s0, VMR, NL.VM_STACK);
                    N.st64 (seq (), s0, 0, rg);
@@ -1986,7 +1990,8 @@ struct
                 then SOME (p, a, b) else NONE
             | _ => NONE
           val skip = case fused of SOME _ => (case lastDef instrs of SOME (x, _) => x | NONE => ~1) | NONE => ~1
-          (* a handler's block: its frame's base the VM's, the exception
+          (* a handler's block: its frame's base the VM's, set by one
+             instruction, for a debugger's walk of the frames; the exception
              where the raise put it, past the frame (as tier 2's CATCH) *)
           val () =
             if List.exists (fn j => j = i) handlerBlocks then
@@ -1996,8 +2001,8 @@ struct
                   in
                     emitI (Lab i);
                     emitI (plain ("catch", [], [g], false, fn env as Env e =>
-                      (N.ld64 (#seq e (), BASE, VMR, NL.VM_FP); N.shlRI (#seq e (), BASE, 3);
-                       N.addRM (#seq e (), BASE, VMR, NL.VM_STACK);
+                      (N.ld64 (#seq e (), s0, VMR, NL.VM_FP); N.shlRI (#seq e (), s0, 3);
+                       N.addRM (#seq e (), s0, VMR, NL.VM_STACK); movRR (env, s0, BASE);
                        loadSlot (env, #frame e, #d e g))));
                     defValue (p, g)
                   end

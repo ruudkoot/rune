@@ -226,6 +226,7 @@
 - `Decoded` (con): [HTTP_QPACK](../http/sig/HTTP_QPACK.md#con-decoded) (`http`)
 - `decoded` (type): [LSP_PROTOCOL](../lsp/sig/LSP_PROTOCOL.md#type-decoded) (`lsp`), [MIDI_SYSEX](../midi/sig/MIDI_SYSEX.md#type-decoded) (`midi`)
 - `decodeDbHeader` (val): [SQLITE_FORMAT](../sqlite/sig/SQLITE_FORMAT.md#val-decodedbheader) (`sqlite`)
+- `decodeDebugFrame` (val): [BINFMT_DWARF](../binfmt/sig/BINFMT_DWARF.md#val-decodedebugframe) (`binfmt`)
 - `decodeDer` (val): [ASN1_CODEC](../asn1/sig/ASN1_CODEC.md#val-decodeder) (`asn1`)
 - `decodeDictSizeProp` (val): [LZMA2](../compress/sig/LZMA2.md#val-decodedictsizeprop) (`compress`)
 - `decodeDigraph6` (val): [GRAPH6](../graphio/sig/GRAPH6.md#val-decodedigraph6) (`graphio`)

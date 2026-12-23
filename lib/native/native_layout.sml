@@ -93,6 +93,14 @@ sig
   val VM_NFUNCS : int
   (* `VM_FUNCS` is `offsetof(VM, prog.funcs)`. *)
   val VM_FUNCS : int
+  (* `VM_LINKED` is `offsetof(VM, linked)`. *)
+  val VM_LINKED : int
+  (* `VM_RET_WORD` is `offsetof(VM, ret_word)`. *)
+  val VM_RET_WORD : int
+  (* `VM_BARRIER_STUB` is `offsetof(VM, barrier_stub)`. *)
+  val VM_BARRIER_STUB : int
+  (* `VM_BARRIER_WORD` is `offsetof(VM, barrier_word)`. *)
+  val VM_BARRIER_WORD : int
   (* `HANDLER_SIZE` is `sizeof(Handler)`. *)
   val HANDLER_SIZE : int
   (* `HANDLER_PC` is `offsetof(Handler, pc)`. *)
@@ -220,7 +228,7 @@ end
 
 structure NativeLayout : NATIVE_LAYOUT =
 struct
-  val layoutKey = 1038704845
+  val layoutKey = 236112926
   val VM_STACK = 40
   val VM_CHECKED = 12
   val VM_SP = 48
@@ -260,6 +268,10 @@ struct
   val VM_RETS = 7824
   val VM_NFUNCS = 180
   val VM_FUNCS = 184
+  val VM_LINKED = 7952
+  val VM_RET_WORD = 352
+  val VM_BARRIER_STUB = 368
+  val VM_BARRIER_WORD = 384
   val HANDLER_SIZE = 32
   val HANDLER_PC = 0
   val HANDLER_FUNC = 4

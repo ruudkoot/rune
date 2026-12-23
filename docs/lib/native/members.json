@@ -900,6 +900,34 @@
     },
     {
      "kind": "val",
+     "name": "VM_LINKED",
+     "spec": "val VM_LINKED : int",
+     "doc": "`VM_LINKED` is `offsetof(VM, linked)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_linked"
+    },
+    {
+     "kind": "val",
+     "name": "VM_RET_WORD",
+     "spec": "val VM_RET_WORD : int",
+     "doc": "`VM_RET_WORD` is `offsetof(VM, ret_word)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_ret_word"
+    },
+    {
+     "kind": "val",
+     "name": "VM_BARRIER_STUB",
+     "spec": "val VM_BARRIER_STUB : int",
+     "doc": "`VM_BARRIER_STUB` is `offsetof(VM, barrier_stub)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_barrier_stub"
+    },
+    {
+     "kind": "val",
+     "name": "VM_BARRIER_WORD",
+     "spec": "val VM_BARRIER_WORD : int",
+     "doc": "`VM_BARRIER_WORD` is `offsetof(VM, barrier_word)`.\n\n",
+     "page": "sig/NATIVE_LAYOUT.md#val-vm_barrier_word"
+    },
+    {
+     "kind": "val",
      "name": "HANDLER_SIZE",
      "spec": "val HANDLER_SIZE : int",
      "doc": "`HANDLER_SIZE` is `sizeof(Handler)`.\n\n",
@@ -1321,7 +1349,7 @@
    ]
   },
   "NATIVE_OBJECT": {
-   "doc": "A native executable's object (docs/plans/performance/\nir-and-optimization.md, M15, M20, R42): the code of an image (NATIVE\\_IMAGE),\nits table and the program's bytecode, as a relocatable object, ELF for\nLinux on x86-64 or AArch64 (M21) and COFF for Windows on x86-64, that\nlib/link links against the register VM built for executables\n(`build/librunevm.a`, `build/aarch64-linux`, `build/x86_64-windows`;\n`rune --native -o PROG`, runtime/register/README.md, Native\nexecutables).\n\nThe object holds `.text`, the image's code but its slots; `.bss`, the\nslots of the helpers and the real constants, which the loader fills at\nstart-up (runtime/register/jit/aot.c); `.bss.rune.jit`, the JIT's\nregion, which is so within a jump's reach of the code; and `.rodata`,\nthe program's bytecode, the image's table without its code, and the\nsymbol `symbol`, which the runtime's main reads (`LinkedProgram`,\nruntime/vm.h). Its `.note.gnu.property` says that x86-64's code keeps\nto the shadow stack. In COFF the JIT's region is the section `.jit` and the\nread-only bytes `.rdata`, and there is no such note.\n\nFor debuggers and profilers (M17, D33 A) it has a local symbol for each\nfunction of the code; `.eh_frame`, which says how a debugger gets from\nany place in the code, or in the JIT's, to the C that entered it; and,\nwhere asked, DWARF 4: `.debug_line`, the source line and column of the\ncode, and `.debug_info` with `.debug_abbrev`, one compilation unit that\nnames the functions. For Windows `.pdata` and `.xdata` stand in\n`.eh_frame`'s place: one `RUNTIME_FUNCTION` for all of the functions'\ncode and one for the JIT's region, each running in the frame that the\nstub it is entered by made, since no code of either moves the stack's\npointer. A stub the functions call has none, which says that its caller is\nwhere the stack's pointer points.\n\n",
+   "doc": "A native executable's object (docs/plans/performance/\nir-and-optimization.md, M15, M20, R42): the code of an image (NATIVE\\_IMAGE),\nits table and the program's bytecode, as a relocatable object, ELF for\nLinux on x86-64 or AArch64 (M21) and COFF for Windows on x86-64, that\nlib/link links against the register VM built for executables\n(`build/librunevm.a`, `build/aarch64-linux`, `build/x86_64-windows`;\n`rune --native -o PROG`, runtime/register/README.md, Native\nexecutables).\n\nThe object holds `.text`, the image's code but its slots; `.bss`, the\nslots of the helpers and the real constants, which the loader fills at\nstart-up (runtime/register/jit/aot.c), and for debuggers addresses for\nthe bytecode; `.bss.rune.jit`, the JIT's\nregion, which is so within a jump's reach of the code; and `.rodata`,\nthe program's bytecode, the image's table without its code, and the\nsymbol `symbol`, which the runtime's main reads (`LinkedProgram`,\nruntime/vm.h). Its `.note.gnu.property` says that x86-64's code keeps\nto the shadow stack. In COFF the JIT's region is the section `.jit` and the\nread-only bytes `.rdata`, and there is no such note.\n\nFor debuggers and profilers (M17, D33) it has a local symbol for each\nfunction of the code; `.eh_frame`, which says how what unwinds a running\nprogram, or a profiler, gets from any place in the code, or in the JIT's,\nto the C that entered it; and, where asked, DWARF 4: `.debug_line`, the\nsource line and column of the code, and `.debug_info` with\n`.debug_abbrev`, a compilation unit that names the functions and another\nof the bytecode of those that have no native code; and `.debug_frame`,\nwhich is for debuggers and tells them every frame of the SML functions,\nwhether its code is native, the JIT's or interpreted, where `.eh_frame`\ntells the innermost. (`.eh_frame` has those entries too, for lldb, before\nits own of the same places, which are what lib/link's search table leads\nto.)\n\nFor Windows `.pdata` and `.xdata` stand in `.eh_frame`'s place: one\n`RUNTIME_FUNCTION` for all of the functions' code and one for the JIT's\nregion, each running in the frame that the stub it is entered by made,\nsince no code of either moves the stack's pointer. A stub the functions\ncall has none, which says that its caller is where the stack's pointer\npoints.\n\n",
    "page": "sig/NATIVE_OBJECT.md",
    "members": [
     {
@@ -1334,8 +1362,8 @@
     {
      "kind": "datatype",
      "name": "stack",
-     "spec": "datatype stack = Entered of (int * int) list | Called",
-     "doc": "What the machine stack holds where a piece of the code runs.\n\nThe code of a program's function runs in the frame of the C that\nentered it (`Entered`), below which it puts and takes off bytes of its\nown: from each offset in the function, by offset, how many are there\n(none at its start). A stub that the functions call (`Called`) has its\nreturn address there alone.\n\n",
+     "spec": "datatype stack = Entered of (int * int) list | Called of {makesBase : bool}",
+     "doc": "What the machine stack holds where a piece of the code runs.\n\nThe code of a program's function runs in the frame of the C that\nentered it (`Entered`), below which it puts and takes off bytes of its\nown: from each offset in the function, by offset, how many are there\n(none at its start). A stub that the functions call (`Called`) has its\nreturn address there alone; `makesBase` where it makes the register of\nthe frame's base again from what the VM keeps of it.\n\n",
      "page": "sig/NATIVE_OBJECT.md#type-stack"
     },
     {
@@ -1347,9 +1375,23 @@
     },
     {
      "kind": "type",
+     "name": "line",
+     "spec": "type line = {at : int, file : int, line : int, column : int}",
+     "doc": "A row of a line table: from the offset `at` on, what `file` (counted from 1), `line` and `column` it is of, line 0 where it is of none.\n\n",
+     "page": "sig/NATIVE_OBJECT.md#type-line"
+    },
+    {
+     "kind": "type",
+     "name": "bytecode",
+     "spec": "type bytecode = {size : int, functions : {name : string, start : int, size : int} list, files : string list, lines : line list}",
+     "doc": "What the debug sections say of the bytecode of the functions that have no native code, which are interpreted, or compiled by the JIT.\n\nIts `size`, the functions by their starts, the files and the lines by\noffset. A frame that the interpreter runs is at its pc to a debugger, in\na run of `.bss` as long as the bytecode; one of the bytecode the\nruntime adds at its end is in `rune_apply`.\n\n",
+     "page": "sig/NATIVE_OBJECT.md#type-bytecode"
+    },
+    {
+     "kind": "type",
      "name": "source",
-     "spec": "type source = {unit : string, directory : string, files : string list,\n               lines : {at : int, file : int, line : int, column : int} list}",
-     "doc": "What the debug sections say of the source.\n\nThe compilation unit's name and the directory its files' names are\nrelative to; the files; and the lines: from the offset `at` in the\ncode, by offset, what `file` (counted from 1), `line` and `column` it\nis of, line 0 where it is of none.\n\n",
+     "spec": "type source = {unit : string, directory : string, files : string list, lines : line list, bytecode : bytecode}",
+     "doc": "What the debug sections say of the source.\n\nThe compilation unit's name and the directory its files' names are\nrelative to; the files and the lines of the code, by offset; and the\nbytecode's.\n\n",
      "page": "sig/NATIVE_OBJECT.md#type-source"
     },
     {
@@ -1363,7 +1405,7 @@
      "kind": "type",
      "name": "target",
      "spec": "type target",
-     "doc": "What an object is for: its format and, of an ELF one, the machine's relocations, its note, and how a debugger finds the caller of its code.\n\n",
+     "doc": "What an object is for: its format, of an ELF one the machine's relocations and its note, and how a debugger finds the caller of its code.\n\n",
      "page": "sig/NATIVE_OBJECT.md#type-target"
     },
     {

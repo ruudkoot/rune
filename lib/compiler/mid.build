@@ -40,6 +40,7 @@ files
   backend/lower.sml
   backend/lowshapes.sml
   backend/gvn.sml
+  backend/hoist.sml
   backend/fault.sml
   backend/stack.sml
   backend/regcodes.sml

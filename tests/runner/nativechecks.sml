@@ -204,25 +204,73 @@ struct
                    | NONE => ()
                  end) (asked, answers)
 
-      (* the DWARF is sound, and .eh_frame has the frame of every function,
-         whole: an entry from where every call passes, as .debug_info has
-         it, and one of what comes before *)
+      (* the DWARF is sound, and .eh_frame and .debug_frame have the frame of
+         every function, whole: an entry of the place every call passes,
+         where .debug_info has it begin, to its end, and one of what comes
+         before *)
       val () = tool ("verify", [valOf (dwarfTool ()), "--verify", exe])
       val () = require (String.isSubstring "No errors." (read (dir ^ "/verify.out")) andalso read (dir ^ "/verify.err") = "",
                         "llvm-dwarfdump --verify: " ^ firstNonEmpty (dir ^ "/verify.err"))
-      val () = tool ("frames", [valOf (dwarfTool ()), "--eh-frame", exe])
-      val ranges = Vector.fromList (sortBy (fn ((a, _), (b, _)) => IntInf.< (a, b)) (List.mapPartial (fn l =>
-        if String.isSubstring " FDE cie=" l then
-          let val r = after "pc=" l in SOME (hexAt r, hexAt (after "..." r)) end
-        else NONE) (lines (read (dir ^ "/frames.out")))))
+      fun covered (section, option) =
+        let
+          val () = tool ("frames" ^ option, [valOf (dwarfTool ()), option, exe])
+          val ranges = Vector.fromList (sortBy (fn ((a, _), (b, _)) => IntInf.< (a, b)) (List.mapPartial (fn l =>
+            if String.isSubstring " FDE cie=" l then
+              let val r = after "pc=" l in SOME (hexAt r, hexAt (after "..." r)) end
+            else NONE) (lines (read (dir ^ "/frames" ^ option ^ ".out")))))
+          fun reaches (at, stop) = case floorOf (ranges, at, IntInf.<) of SOME (_, b) => b >= stop | NONE => false
+        in
+          List.app (fn (id, name, size, _) =>
+                      let val from = addressOf (id, entryOf id)
+                      in require (reaches (from, addressOf (id, size)) andalso reaches (addressOf (id, 0), from),
+                                  section ^ " has no entry of function " ^ Int.toString id ^ " (" ^ name ^ ")") end) functions
+        end
+    in covered (".eh_frame", "--eh-frame"); covered (".debug_frame", "--debug-frame") end
+
+  (* ---- whole backtraces ---- *)
+  (* A program whose frames, where it prints its first number, are of every
+     kind: leaf's, in say, which is inlined in it; leaf's again, that called
+     itself; middle's; that of a fn, which each calls through a closure; and
+     the top level's. Its lines are named below. *)
+  val framesProgram =
+    ["(* made by NativeChecks (tests/runner/nativechecks.sml) *)",
+     "fun say n = print (Int.toString n ^ \"\\n\")",
+     "fun leaf (0, x) = (say x; x)",
+     "  | leaf (n, x) = leaf (n - 1, x + n) + 1",
+     "fun middle (0, x) = leaf (1, x)",
+     "  | middle (n, x) = middle (n - 1, x) * 2",
+     "fun each ([], _) = 0",
+     "  | each (f :: fs, x) = f x + each (fs, x)",
+     "val () = say (each ([fn x => middle (1, x) + 1,",
+     "                     fn x => leaf (0, x)], 7))"]
+  (* The frames that a debugger's backtrace shows, from the innermost: a
+     function by its name without its index, with the file and line where it
+     has them. gdb: "#1  0x... in leaf#3 () at a/frames.sml:4", where the
+     address is left out at a line's beginning; lldb: "frame #1: 0x...
+     frames`leaf#3 at frames.sml:4:20", or "... frames`main + 332". *)
+  fun framesOf (debugger, text) =
+    let
+      fun upTo marker s = Substring.string (#1 (Substring.position marker (Substring.full s)))
+      fun has marker s = String.isSubstring marker s
+      fun plain name = case String.fields (fn c => c = #"#") name of
+                         [n, index] => if CharVector.all Char.isDigit index then n else name
+                       | _ => name
+      (* the file without its directory, and the line without lldb's column *)
+      fun place s = case String.fields (fn c => c = #":") (OS.Path.file s) of file :: line :: _ => " " ^ file ^ ":" ^ line | _ => " " ^ s
+      fun frame l =
+        if debugger = "lldb" then
+          let val rest = after "`" l
+          in plain (upTo " + " (upTo " at " rest)) ^ (if has " at " rest then place (after " at " rest) else "") end
+        else
+          let val rest = trim (Substring.string (#2 (Substring.splitl (not o Char.isSpace) (Substring.full l))))
+              val rest = if String.isPrefix "0x" rest then after " in " rest else rest
+          in plain (upTo " (" rest) ^ (if has ") at " rest then place (after ") at " rest) else "") end
     in
-      List.app (fn (id, name, size, _) =>
-                  let
-                    val from = addressOf (id, entryOf id)
-                    val whole = case floorOf (ranges, from, IntInf.<) of SOME (a, b) => a = from andalso b >= addressOf (id, size) | NONE => false
-                    val preamble = case floorOf (ranges, addressOf (id, 0), IntInf.<) of SOME (_, b) => b >= from | NONE => false
-                  in require (whole andalso preamble, ".eh_frame has no entry of function " ^ Int.toString id ^ " (" ^ name ^ ")") end) functions
+      List.map frame (List.filter (fn l => if debugger = "lldb" then has "frame #" l andalso has "`" l else String.isPrefix "#" l) (lines text))
     end
+  val framesThere =
+    ["leaf frames.sml:2", "leaf frames.sml:4", "middle frames.sml:6", "fn frames.sml:9", "each frames.sml:8", "<toplevel> frames.sml:10",
+     "rune_native_entered"]
 
   (* gdb and lldb on an executable: they stop at a source line, in the
      function of that line, and in the runtime's C that SML code calls, and
@@ -305,11 +353,98 @@ struct
        one ("signature", ["--signature"], "lib/native/native_sequences_sig.sml");
        one ("layout", ["--layout"], "lib/native/native_layout.sml")
     end
+  (* What a debugger shows of that program where the first number is printed,
+     at the line that prints it and in the C that does: every SML frame by
+     name and line, then C's to main -- where every function is native, where
+     middle is not and the interpreter runs it, and where middle is tier 2's
+     code, whose frame has no name but the region's.
+
+     AArch64's program is run by qemu, which the debugger talks to:
+     gdb-multiarch, or lldb, which does not get from qemu what it would need at
+     the line (docs/native.md) and is asked in C alone. *)
+  fun exeBacktraces (machine, debugger) () =
+    let
+      val dir = directory ("exe-backtraces-" ^ (case machine of Here => "" | AArch64 => "aarch64-") ^ debugger)
+      val () = write (dir ^ "/frames.sml", String.concatWith "\n" framesProgram ^ "\n")
+      val (native, binutils) = case machine of Here => ("--native", "") | AArch64 => ("--native=aarch64-linux", "aarch64-linux-gnu-")
+      fun make (envf, exe) = require (execute envf dir "compile" ["bin/rune", native, dir ^ "/frames.sml", "-o", dir ^ "/" ^ exe] "" = 0,
+                                      "cannot compile the program of the frames: " ^ firstNonEmpty (dir ^ "/compile.err"))
+      val () = make (fn e => e, "frames")
+      val () = require (call dir "nm" [binutils ^ "nm", dir ^ "/frames"] = 0, "nm failed")
+      val middle = case List.find (String.isSubstring " middle#") (lines (read (dir ^ "/nm.out"))) of
+                     SOME l => numberAt (after "middle#" l)
+                   | NONE => raise Check "no function middle"
+      val () = make (setEnv ("RUNE_NATIVE_ONLY", "~" ^ Int.toString middle), "mixed")
+      val path = case tool debugger of SOME path => path | NONE => raise Check (debugger ^ " is unavailable")
+      val lldb = debugger = "lldb"
+      val atLine = not (lldb andalso machine = AArch64)
+      val marker = if lldb then "(lldb) bt" else "a backtrace"
+      val backtrace = if lldb then ["bt"] else ["echo a backtrace\\n", "bt"]
+      (* the socket qemu waits at, of a short name, as a socket's must be *)
+      val socket = "/tmp/rune-frames-" ^ Int.toString (SysWord.toInt (Posix.Process.pidToWord (Posix.ProcEnv.getpid ())))
+      val root' = env ("A64ROOT", "/usr/aarch64-linux-gnu")
+      val start =
+        case (machine, lldb) of
+          (Here, _) => ["run"]
+        | (AArch64, true) => ["process connect --plugin gdb-remote unix-connect://" ^ socket, "continue"]
+        | (AArch64, false) => ["set sysroot " ^ root', "target remote " ^ socket, "continue"]
+      val (line, function, clear) =
+        if lldb then ("breakpoint set -f frames.sml -l 2", "breakpoint set -n p_print", "breakpoint delete 1")
+        else ("break frames.sml:2", "break p_print", "delete")
+      val steps =
+        List.take (start, List.length start - 1)
+        @ (if atLine then [line, List.last start] @ backtrace @ [clear, function, "continue"] else [function, List.last start])
+        @ backtrace
+      fun shown (exe, options) =
+        let
+          val name = exe ^ (if options = "" then "" else "-jit")
+          val debug = [path] @ (if lldb then ["-b"] else ["-nx", "-batch"]) @ List.concat (List.map (fn s => [if lldb then "-o" else "-ex", s]) steps)
+                      @ [dir ^ "/" ^ exe]
+          val command =
+            case machine of
+              Here => debug
+            | AArch64 =>
+                ["sh", "-c",
+                 "rm -f \"$1\"; qemu-aarch64 -L \"$2\" -g \"$1\" \"$3\" > \"$3.qemu\" 2>&1 & q=$!; socket=$1; "
+                 ^ "for i in 1 2 3 4 5 6 7 8 9 10; do [ -S \"$1\" ] || sleep 1; done; shift 3; \"$@\"; s=$?; "
+                 ^ "kill $q 2> /dev/null; rm -f \"$socket\"; exit $s",
+                 "frames", socket, root', dir ^ "/" ^ exe] @ debug
+          val () = require (execute (setEnv ("RUNEVM_OPTIONS", options)) dir name command "" = 0, debugger ^ " failed")
+          fun parts text = case Substring.position marker text of
+                             (said, rest) => Substring.string said :: (if Substring.isEmpty rest then [] else parts (Substring.triml (size marker) rest))
+        in List.map (fn part => framesOf (debugger, part)) (tl (parts (Substring.full (read (dir ^ "/" ^ name ^ ".out"))))) end
+      fun holds (exe, options, middle, how) =
+        let
+          val sml = List.map (fn f => if String.isPrefix "middle " f then getOpt (middle, f) else f) framesThere
+          fun one (frames, (wanted, place)) =
+            let
+              val n = Int.min (List.length wanted, List.length frames)
+              val (got, rest) = (List.take (frames, n), List.drop (frames, n))
+              fun list fs = String.concatWith ", " fs
+            in
+              require (got = wanted, debugger ^ " shows " ^ list got ^ " " ^ place ^ " " ^ how ^ ", not " ^ list wanted);
+              require (List.exists (fn f => f = "jit_run") rest andalso List.exists (fn f => f = "main") rest,
+                       debugger ^ " shows no jit_run and main " ^ place ^ " " ^ how ^ ", but " ^ list rest)
+            end
+          val wanted = (if atLine then [(sml, "at a line")] else []) @ [("p_print" :: sml, "in C")]
+          val got = shown (exe, options)
+        in
+          require (List.length got = List.length wanted, debugger ^ " stopped another number of times " ^ how);
+          ListPair.app one (got, wanted)
+        end
+    in
+      holds ("frames", "", NONE, "where every function is native");
+      holds ("mixed", "", NONE, "where one is interpreted");
+      holds ("mixed", "--jit=all --jit-tier=2", SOME "rune_jit", "where one is the JIT's")
+    end
+
   fun protect name f () = f () handle Check message => say ("FAIL native " ^ name ^ ": " ^ message ^ "\n")
                                     | BytecodeFixture.Bad message => say ("FAIL native " ^ name ^ ": " ^ message ^ "\n")
   fun command ["native-exe-debug", src] = SOME (protect src (fn () => exeDebug (Here, src)))
     | command ["native-exe-debug", "--aarch64", src] = SOME (protect src (fn () => exeDebug (AArch64, src)))
     | command ["native-exe-debugger", debugger] = SOME (protect debugger (exeDebugger debugger))
+    | command ["native-exe-backtraces", debugger] = SOME (protect debugger (exeBacktraces (Here, debugger)))
+    | command ["native-exe-backtraces", "--aarch64", debugger] = SOME (protect debugger (exeBacktraces (AArch64, debugger)))
     | command ["native-templates"] = SOME (protect "templates" templates)
     | command ["native-assemble", opdefs, primdefs, listing, out] =
         SOME (fn () => write (out, BytecodeFixture.assemble {opdefs = opdefs, primdefs = primdefs, listing = listing}))

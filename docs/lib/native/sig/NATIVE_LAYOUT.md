@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 100 of 100 entries documented |
+| Documentation | 104 of 104 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_layout.sml](../../../../lib/native/native_layout.sml) |
 
@@ -76,6 +76,10 @@ sig
   val <a href="#val-vm_rets">VM_RETS</a> : int
   val <a href="#val-vm_nfuncs">VM_NFUNCS</a> : int
   val <a href="#val-vm_funcs">VM_FUNCS</a> : int
+  val <a href="#val-vm_linked">VM_LINKED</a> : int
+  val <a href="#val-vm_ret_word">VM_RET_WORD</a> : int
+  val <a href="#val-vm_barrier_stub">VM_BARRIER_STUB</a> : int
+  val <a href="#val-vm_barrier_word">VM_BARRIER_WORD</a> : int
   val <a href="#val-handler_size">HANDLER_SIZE</a> : int
   val <a href="#val-handler_pc">HANDLER_PC</a> : int
   val <a href="#val-handler_func">HANDLER_FUNC</a> : int
@@ -460,6 +464,38 @@ val VM_FUNCS : int
 ```
 
 [`VM_FUNCS`](#val-vm_funcs) is `offsetof(VM, prog.funcs)`.
+
+### <a name="val-vm_linked"></a>`VM_LINKED`
+
+```sml
+val VM_LINKED : int
+```
+
+[`VM_LINKED`](#val-vm_linked) is `offsetof(VM, linked)`.
+
+### <a name="val-vm_ret_word"></a>`VM_RET_WORD`
+
+```sml
+val VM_RET_WORD : int
+```
+
+[`VM_RET_WORD`](#val-vm_ret_word) is `offsetof(VM, ret_word)`.
+
+### <a name="val-vm_barrier_stub"></a>`VM_BARRIER_STUB`
+
+```sml
+val VM_BARRIER_STUB : int
+```
+
+[`VM_BARRIER_STUB`](#val-vm_barrier_stub) is `offsetof(VM, barrier_stub)`.
+
+### <a name="val-vm_barrier_word"></a>`VM_BARRIER_WORD`
+
+```sml
+val VM_BARRIER_WORD : int
+```
+
+[`VM_BARRIER_WORD`](#val-vm_barrier_word) is `offsetof(VM, barrier_word)`.
 
 ### <a name="val-handler_size"></a>`HANDLER_SIZE`
 

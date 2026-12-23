@@ -1178,9 +1178,12 @@ struct
         | _ => bug "a function kept became another definition"
       (* whether the last rule above keeps f *)
       fun specialisable (f : fundef) : bool =
-        isSome (StampTable.find (polymorphic, #name f))
-        andalso (isSome (StampTable.find (equality, #name f)) orelse takesFunction f)
-        andalso Mid.weightOfExp (#body f) <= bodySize
+        let val n = Mid.weightOfExp (#body f)
+        in
+          not (isFunctor f)
+          andalso (n <= calleeSize div 2
+                   orelse (n <= bodySize andalso (takesFunction f orelse isSome (StampTable.find (equality, #name f)))))
+        end
       val defs : fundef StampTable.table = StampTable.table 256
       val own : scheme StampTable.table = StampTable.table 256
       val () = List.app (fn Funs fs => List.app (fn (f : fundef) => (StampTable.insert (defs, #name f, f);

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md) |
 | Status | required |
-| Members | 100 |
+| Members | 104 |
 | Tests | not listed |
 | Source | [lib/native/native\_layout.sml](../../../../lib/native/native_layout.sml) |
 
@@ -82,6 +82,8 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`T_WORD`](../sig/NATIVE_LAYOUT.md#val-t_word) | `int` |
 | val | [`VALUE_SIZE`](../sig/NATIVE_LAYOUT.md#val-value_size) | `int` |
 | val | [`VM_ALLOC_LIMIT`](../sig/NATIVE_LAYOUT.md#val-vm_alloc_limit) | `int` |
+| val | [`VM_BARRIER_STUB`](../sig/NATIVE_LAYOUT.md#val-vm_barrier_stub) | `int` |
+| val | [`VM_BARRIER_WORD`](../sig/NATIVE_LAYOUT.md#val-vm_barrier_word) | `int` |
 | val | [`VM_BUILTIN_EXNS`](../sig/NATIVE_LAYOUT.md#val-vm_builtin_exns) | `int` |
 | val | [`VM_BYTES_ALLOCATED`](../sig/NATIVE_LAYOUT.md#val-vm_bytes_allocated) | `int` |
 | val | [`VM_CHECKED`](../sig/NATIVE_LAYOUT.md#val-vm_checked) | `int` |
@@ -107,6 +109,7 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`VM_INSTRUCTIONS`](../sig/NATIVE_LAYOUT.md#val-vm_instructions) | `int` |
 | val | [`VM_INTERRUPT`](../sig/NATIVE_LAYOUT.md#val-vm_interrupt) | `int` |
 | val | [`VM_JIT_CALLS`](../sig/NATIVE_LAYOUT.md#val-vm_jit_calls) | `int` |
+| val | [`VM_LINKED`](../sig/NATIVE_LAYOUT.md#val-vm_linked) | `int` |
 | val | [`VM_NFUNCS`](../sig/NATIVE_LAYOUT.md#val-vm_nfuncs) | `int` |
 | val | [`VM_OBJECTS_ALLOCATED`](../sig/NATIVE_LAYOUT.md#val-vm_objects_allocated) | `int` |
 | val | [`VM_PC`](../sig/NATIVE_LAYOUT.md#val-vm_pc) | `int` |
@@ -115,6 +118,7 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`VM_REAL_ZERO`](../sig/NATIVE_LAYOUT.md#val-vm_real_zero) | `int` |
 | val | [`VM_RETS`](../sig/NATIVE_LAYOUT.md#val-vm_rets) | `int` |
 | val | [`VM_RETS_N`](../sig/NATIVE_LAYOUT.md#val-vm_rets_n) | `int` |
+| val | [`VM_RET_WORD`](../sig/NATIVE_LAYOUT.md#val-vm_ret_word) | `int` |
 | val | [`VM_SP`](../sig/NATIVE_LAYOUT.md#val-vm_sp) | `int` |
 | val | [`VM_STACK`](../sig/NATIVE_LAYOUT.md#val-vm_stack) | `int` |
 | val | [`VM_STACK_CAP`](../sig/NATIVE_LAYOUT.md#val-vm_stack_cap) | `int` |

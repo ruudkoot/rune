@@ -25,6 +25,7 @@ ones still to come, is [plans/middle-end.md](plans/middle-end.md).
 | `uncurry` | `Mid` | `Mid`, curried functions given n-ary twins, and chains of calls through a closure made one call of their arguments (`Uncurry` in `lib/compiler/core/workers.sml`; D15 C), from `-O1` | `MidLint` |
 | `lower` | `Mid` | `Low` (`lib/compiler/backend/low.sml`, by `Lower`) | `LowLint`, `LowShapes` |
 | `gvn` | `Low` | `Low`, a value made again where another block made it already the other's (`lib/compiler/backend/gvn.sml`; *Low* below), from `-O1` | `LowLint`, `LowShapes` |
+| `hoist` | `Low` | `Low`, what a loop reads each time round of a value it never changes read once before it (`lib/compiler/backend/hoist.sml`; *Low* below), on request alone (*Passes that no level runs*, below) | `LowLint`, `LowShapes` |
 | `stack` | `Low` | instruction lists (`lib/compiler/backend/stack.sml`), with `--target=stack` | the loader's checks and `RbcCheck` (`StackCheck`) |
 | `registers` | `Low` | instruction lists of the register bytecode (`lib/compiler/backend/regs.sml`), the default target | `RegVerify` |
 | `native` | `Low` and the register bytecode's tables | an image of x86-64 or AArch64 code beside the `.rbc` (`lib/native/backend`), with `--native` | the allocation's check, from level 2 |
@@ -60,7 +61,8 @@ function called once whatever its size, which runs from `-O2`, and
 in globals (see *Low*), from `-O2`. These nine are the parts of stages
 (`MidPipeline.parts`, `Pipeline.parts`), which have no stage of their
 own. `gvn`, the value numbering on Low, from `-O1`, is a stage after
-`lower`, which `--passes` names as a part of `lower`.
+`lower`, which `--passes` names as a part of `lower`, and `hoist`, which
+no level runs, another after it.
 
 The passes on Mid are a list, which is data: a pass is a record `{name,
 from, gate, run}` -- its name, the level it runs from, what else must hold
@@ -130,10 +132,10 @@ What each runs (`Pipeline.parts`, `MidPipeline.parts` and
 `--passes` and the flags of *The optional optimisations' settings* say
 otherwise. A build in units (`--units`) goes without those that ask what the
 whole program does with a function of the top level
-(`MidPipeline.wholePasses`): `loopify` from `-O1`, and `once`, `reworkers`
-and `results` from `-O2`; `shake` takes there only what the unit made for
-itself, and not at `-O0` ([units.md](units.md), *What a build in units goes
-without*):
+(`MidPipeline.wholePasses`): `reworkers` and `results` from `-O2`; `loopify`
+and `once` put in place there, and `shake` takes, only what no unit after the
+unit can name, and `shake` not at `-O0` ([units.md](units.md), *What a build
+in units goes without*):
 
 | Level | The optional passes and parts | `simplify`'s limits: `inlineSize`, `specialiseSize`, `growth`, `rounds`, `flattenJoin`; `mono`'s `copyBudget` |
 |---|---|---|
@@ -497,6 +499,7 @@ level 2, and holds it to what `-O2`'s build of it prints.
 
 | Pass | What it does | The programs it is for |
 |---|---|---|
+| `hoist` | reads before a loop the fields of a record that the loop reads each time round and never changes (*Low*, *Reads before a loop*) | those whose time goes to loops over arrays and matrices kept in records, or that give a record along: at tier 2 `matrix-multiply` runs 3.8% fewer instructions with it and `tensor` 3.2% at `-O1` (as native code 0.7% and 2.3%), and a program that sums the rows of a matrix, a datatype of one constructor, 8.8% at `-O1` and `-O2` (6.4%). At `-O2` `reworkers` gives most loops the fields already: `peek` 0.5%, `life` 0.4%. It is not for a program at large: of MLton's others none gains more than 0.6%, and a few lose, `ray` 0.9% and `smith-normal-form` 0.6% at `-O2` (as native code 0.2% and nothing); and the compile itself runs 0.4% more |
 | `core-let-case` (rhc's, on Core) | makes `let x = e in case x of ...` the case of `e`, so that no suspension is made for what is forced at once | Haskell's that match on what a function returned, a `Maybe`, a pair or a list, and use it again in the match |
 
 ### The optional optimisations' settings
@@ -669,8 +672,9 @@ Low's variables, kept where their shapes are checked, once `gvn`'s are
 a unit's once those of its exports are taken (`Effects.clear`). What the
 next compile of a session reads stays: the ids of the functions of the top
 level (`Lower.globalFids`, `knownBefore`), what each global holds, the
-debugger's variables, and `Effects.imported`. A new table of a pass goes in
-its `forget`.
+debugger's variables, and what a unit's basis says of its functions and values
+to the units after it: `Effects.imported`, `Workers.across` and
+`Simplify.constantsBefore`. A new table of a pass goes in its `forget`.
 
 `--stats`' `max live` counts what the heap uses after any collection, a
 minor one too, and so garbage; what lives is `live_after` in the rows
@@ -1129,14 +1133,15 @@ gives one is refused as for any option it does not know.
     - every function that only applies a primitive to its parameter
       (`Expand.primOfFunction`, which sees through a variable that only
       copies another, as a pattern with types leaves);
-    - every polymorphic function that takes a function -- its parameter, a
+    - every function that takes a function -- its parameter, a
       field of it, or the parameter of a function it gives back
       (`Expand.takesFunction`) -- or that tests equality at one of its type
       variables, itself or by a function it calls at such a type
       (`Mono.testEquality`, which `mono` copies by), of no more nodes than
       `simplify` specialises (`specialiseSize`, 64), with those of the
       unit's functions it calls that are such themselves or that
-      `simplify` would put in place (`inlineSize`).
+      `simplify` would put in place (`inlineSize`);
+    - every other function of no more than half as many nodes as those.
 
     In a build in units, a unit's expansion first gives the unit a copy of
     each such function that it names, through the globals that are it
@@ -1150,6 +1155,9 @@ gives one is refused as for any option it does not know.
     body the unit's own basis keeps names the original and not the copy. A
     whole compile and `--units --whole` have no copies. The unit's usage of
     the name holds while the Mid is the same (docs/units.md, *The cache*).
+    A call of a function that is not copied is its worker's, as the
+    function's unit's basis says it (`Workers.across`), and a global that is
+    a constant is that (`Simplify.constantsBefore`).
   - **What a later unit calls.** A unit's basis says which of its globals
     are another global at the same types (`val andb = Word.andb` in a
     copy: `Expand.globalAliases`), and which are functions that apply a
@@ -2419,6 +2427,25 @@ leaves implicit is explicit.
   none of whose definitions goes is left as it was; what results in
   globals keep (below) holds after it, checked again from level 1
   (`tests/ir/gvn.sml`).
+
+* **Reads before a loop** (the stage `hoist`, on request alone: *Passes
+  that no level runs*; M5, R58; `lib/compiler/backend/hoist.sml`): what a
+  function's own loop -- its calls of itself in tail position, jumps back
+  to the block after the entry -- reads each time round of a parameter
+  that every jump back gives as it was is read once, in the entry, and is
+  a parameter of the loop's head then, which each jump back gives on
+  (`LowLint`, *Loops* below); so is a field of a field so read; and the
+  parameter goes where nothing but the jumps back read it still. Only what
+  the entry may read whatever the loop does first moves: a tuple's field,
+  and that of a constructor whose datatype has no other, which is a value
+  whose tag the function never asks (`LowShapes`: a field of one of
+  several is read where a test has said which). And only what every way
+  to a jump back goes through: where the first time round is sure to come;
+  or, for two reads at least, where every way after goes round again or
+  raises, since a loop that ends at once would not have come there. What a loop inside this one reads is a parameter of that loop's
+  head (`Lower`), and stays (`tests/ir/hoist.sml`, and what it leaves,
+  `tests/ir/hoist-refused.sml`; `tests/lang/rt.tailcall_fields.sml` runs
+  such loops).
 
 ### What a `Low` keeps
 
