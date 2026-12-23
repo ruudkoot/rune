@@ -1,5 +1,5 @@
 (* The emission of the native back end (docs/plans/performance/
-   ir-and-optimization.md, M13, D27 A), for the machine it is given (M21):
+   ir-and-optimization.md, M13, D27), for the machine it is given (M21):
    a function's items in order into the machine's buffer (X64Buffer,
    A64Buffer: its jumps relaxed or lengthened, its labels resolved),
    their slow paths after; the landings, whose words are odd, with the slots
@@ -27,13 +27,16 @@ struct
   val syncTop = IntInf.pow (2, M.syncTopBits)
   val syncTopInt = IntInf.toInt syncTop
   fun emitFunc (info : progInfo, fid : int, nblocks : int, isNative : int -> bool, positions : Low.pos option vector,
-                {regOf, slotOf = _, nslots, items = its, start, stop, maskAt, liveAcross} : env NativeAlloc.alloc) : M.fixup fnOut =
+                {regOf, slotOf = _, nslots, nraw, items = its, start, stop, maskAt, liveAcross} : env NativeAlloc.alloc) : M.fixup fnOut =
     let
       val b = N.new ()
       fun here () = let val l = N.label b in N.bind (b, l); l end
       (* the blocks' labels are their numbers, and the body's nblocks *)
       val () = List.app (fn _ => ignore (N.label b)) (List.tabulate (nblocks + 1, fn i => i))
-      val frame = Int.max (Int.max (nslots, #bcLocals info fid), 1)
+      (* no fewer slots than raw ones: raw slot r of the frame at base b is
+         word b + r of the area beside the stack (VM.raw), and what is
+         above the frame, a callee's among it, begins past them *)
+      val frame = Int.max (Int.max (Int.max (nslots, nraw), #bcLocals info fid), 1)
       val () = if frame > M.maxFrame then unsup ("a frame of more than " ^ Int.toString M.maxFrame ^ " slots") else ()
       val need = frame + 32
       val regEntry = ref NONE
@@ -111,6 +114,10 @@ struct
       fun bind l = (flush (); if l = ~2 then regEntry := SOME (here ()) else (N.bind (b, l); reached l))
       fun lab () = N.label b
       fun seq () = (flush (); b)
+      (* whether s1 holds what the raw slots are taken by (rawBase), left
+         by the item before: one access after another makes it once *)
+      val rawsMade = ref false
+      fun raws () = if !rawsMade then () else (M.rawBase (seq (), M.s1); rawsMade := true)
       fun helperOp name = (note (helpers, name); M.place ("H" ^ name))
       fun real (ix, d) = (note (reals, ix); M.loadReal (ins, M.place ("R" ^ Int.toString ix), d))
       (* the function's part of the sync's word, in an IntInf: past a 31-bit int (R41) *)
@@ -194,16 +201,18 @@ struct
             in told := (i, Entry, mask) :: !told; syncCode (frame, mask, pcAt orig) end
         in
           Env {seq = seq, r = r, d = d, opnd = opnd, ins = ins, jcc = jcc, jmp = jmp, bind = bind, lab = lab,
-               landing = landing, need = need, frame = frame, fid = fid, slow = slow, shared = shared, safe = safe, real = real,
+               raws = raws, landing = landing, need = need, frame = frame, fid = fid, slow = slow, shared = shared, safe = safe, real = real,
                helperOp = helperOp, funcRef = M.function, native = isNative, sync = sync, reload = reloadCode}
         end
       val n = Vector.length its
       fun one (i, it) =
         (advance i;
          case it of
-           Lab l => bind l
-         | Op {usub, dsub, defs, temps, emit, orig, clobAll, exit, targets, ...} =>
+           Lab l => (rawsMade := false; bind l)
+         | Op {usub, dsub, defs, temps, emit, orig, clobAll, exit, targets, kind, ...} =>
              (at (i, orig, fn () => emit (envFor (i, orig, usub, dsub, defs, temps, clobAll orelse (exit andalso null targets))));
+              (* (the spills' own code but for this writes no s1) *)
+              case kind of Load _ => () | Store _ => () | Copy _ => () | _ => rawsMade := false;
               (* a jump to the next item's label, the item's last, left out *)
               case (!pending, if i + 1 < n then SOME (Vector.sub (its, i + 1)) else NONE) of
                 (SOME l, SOME (Lab l')) => if l = l' then pending := NONE else flush ()

@@ -1128,6 +1128,25 @@ JIT's tables grow and goes on (`nat_h_link`).
   the callee's frame down onto the caller's once it has allocated, the
   return word kept, so that a loop through it runs in constant stack
   (`tests/aot/tail.sml`).
+* **Reals across a call** (D27 B): no register survives one, and a frame's
+  slots hold values, so a value that waits in the frame is in its slot. A
+  real does not: its 64 bits go to a *raw slot*, in the area beside the
+  stack (`VM.raw`), which has as many words as the stack has values and
+  which the collector never reads. Raw slot r of the frame at base b is
+  word b + r, and a frame has no fewer slots than raw ones, so a callee's
+  begin past its caller's. No value is ever in the area and none of its
+  words in the stack, whose clean part (above) so needs nothing of it: a
+  return and a raise leave what is there. The code adds the area's
+  distance from the stack, `VM.raw_delta`, to its frame's base, read again
+  by each run of accesses (`NATIVE_MACHINE.rawBase`), since the stack may
+  move in any call; the area grows, shrinks and moves with it
+  (`vm_raw_area`). It is made where the image says it has such slots
+  (its flag 8), and `--stack-size` does not count it: a page of it is
+  memory once a frame there has kept a real. The registers that a scan
+  finds none for are spilled so as well. A 64-bit integer is a value in its
+  slot, an immediate or a box, as in every register of this code. The
+  verifier holds raw slots to the frame and to being written before they
+  are read (`tests/aot/rawslots.sml`, `rawlimit.sml`).
 * **Polls** (D30 B): a call's is its room check, whose limit an interrupt
   sets to 0 -- at a native function's entry, or before the call where the
   VM's protocol makes the callee's frame -- and an allocation's is its

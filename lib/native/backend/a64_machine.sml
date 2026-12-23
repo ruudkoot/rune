@@ -204,6 +204,11 @@ struct
   fun divTrunc (a, _, quotient) = divide (a, A.SDIV, quotient)
   fun divUnsigned (a, _, quotient) = divide (a, A.UDIV, quotient)
 
+  (* the address of the frame's first *)
+  fun rawBase (a, x) = (N.ld64 (a, x, VM, NL.VM_RAW_DELTA); e (a, A.Arith (A.ADD, A.X, x, x, A.Reg BASE)))
+  fun loadRaw (a, f, x, r) = N.fld (a, f, x, NL.VALUE_SIZE * r)
+  fun storeRaw (a, x, r, f) = N.fst (a, x, NL.VALUE_SIZE * r, f)
+
   datatype relation = Greater | GreaterEq | Equal
   (* (false of a NaN, their opposites true) *)
   fun relation r = case r of Greater => A.GT | GreaterEq => A.GE | Equal => A.EQ

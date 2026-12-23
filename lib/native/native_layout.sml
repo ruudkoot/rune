@@ -67,6 +67,8 @@ sig
   val VM_ALLOC_LIMIT : int
   (* `VM_STACK_ROOM` is `offsetof(VM, stack_room)`. *)
   val VM_STACK_ROOM : int
+  (* `VM_RAW_DELTA` is `offsetof(VM, raw_delta)`. *)
+  val VM_RAW_DELTA : int
   (* `VM_INTERRUPT` is `offsetof(VM, interrupt)`. *)
   val VM_INTERRUPT : int
   (* `VM_TOP_LIVE` is `offsetof(VM, top_live)`. *)
@@ -218,7 +220,7 @@ end
 
 structure NativeLayout : NATIVE_LAYOUT =
 struct
-  val layoutKey = 855435723
+  val layoutKey = 1038704845
   val VM_STACK = 40
   val VM_CHECKED = 12
   val VM_SP = 48
@@ -227,34 +229,35 @@ struct
   val VM_FP = 24
   val VM_FRAMES_CAP = 280
   val VM_FP_LOW = 112
-  val VM_HP = 424
+  val VM_HP = 440
   val VM_CONSTS = 160
   val VM_GLOBALS = 128
   val VM_GLOBAL_SET = 136
-  val VM_BUILTIN_EXNS = 440
+  val VM_BUILTIN_EXNS = 456
   val VM_INSTRUCTIONS = 0
   val VM_PC = 8
   val VM_HEAP_FROM = 64
   val VM_HEAP_SIZE = 72
   val VM_HEAP_USED = 80
-  val VM_GC_NURSERY = 664
-  val VM_GC_MARKING = 5216
+  val VM_GC_NURSERY = 680
+  val VM_GC_MARKING = 5232
   val VM_BYTES_ALLOCATED = 96
   val VM_OBJECTS_ALLOCATED = 104
   val VM_GC_STRESS = 120
-  val VM_REAL_ZERO = 6600
+  val VM_REAL_ZERO = 6616
   val VM_ALLOC_LIMIT = 88
   val VM_STACK_ROOM = 32
-  val VM_INTERRUPT = 7032
-  val VM_TOP_LIVE = 312
-  val VM_TOP_FRAME = 320
-  val VM_FUNC = 328
-  val VM_JIT_CALLS = 304
-  val VM_HANDLERS = 416
-  val VM_HANDLERS_CAP = 432
-  val VM_DBG = 7616
-  val VM_RAISE_MARK = 7088
-  val VM_RETS = 7808
+  val VM_RAW_DELTA = 304
+  val VM_INTERRUPT = 7048
+  val VM_TOP_LIVE = 328
+  val VM_TOP_FRAME = 336
+  val VM_FUNC = 344
+  val VM_JIT_CALLS = 320
+  val VM_HANDLERS = 432
+  val VM_HANDLERS_CAP = 448
+  val VM_DBG = 7632
+  val VM_RAISE_MARK = 7104
+  val VM_RETS = 7824
   val VM_NFUNCS = 180
   val VM_FUNCS = 184
   val HANDLER_SIZE = 32

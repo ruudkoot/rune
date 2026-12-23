@@ -7,3 +7,4 @@ interrupted in the loop that calls
 interrupted in the loop that raises
 interrupted in the loop that calls a closure
 interrupted in the loop of tail calls
+interrupted in the loop of reals: 10

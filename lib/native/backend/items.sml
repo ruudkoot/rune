@@ -66,7 +66,9 @@ struct
      its instructions, a place the layout fills (that of a helper's address),
      a symbol of the code and a condition. A used vreg's value is in a
      register or, where the item takes it so (memOk), in a slot of the
-     frame. *)
+     frame. raws makes in s1 what the frame's raw slots are read and
+     written by (NATIVE_MACHINE.rawBase), which the item before may have
+     left there. *)
   datatype operand = InReg of int | InSlot of int
   datatype ('buffer, 'instr, 'place, 'symbol, 'cond) env = Env of {
       seq : unit -> 'buffer,
@@ -78,6 +80,7 @@ struct
       jmp : int -> unit,
       bind : int -> unit,
       lab : unit -> int,
+      raws : unit -> unit,
       landing : int -> unit,
       need : int,
       frame : int,
@@ -152,6 +155,15 @@ struct
                     end
             end
     in go moves end
+
+  (* ---- the slots of a frame: those of its values, from 0, which the
+     collector reads by the masks; and its raw slots, from rawSlot 0, each
+     the 64 bits of a real, in the frame's part of the area beside the
+     stack that the collector never reads (VM.raw, vm.h; D27 B) ---- *)
+  val firstRaw = 1048576
+  fun rawSlot r = firstRaw + r
+  fun isRaw s = s >= firstRaw
+  fun rawIndex s = s - firstRaw
 
   (* the program's tables, as the code made of it has them; and where the
      bytecode has each function's code (codeRange: its first pc and the one

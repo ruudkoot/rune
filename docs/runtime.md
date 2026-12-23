@@ -830,9 +830,12 @@ values, holds no more than N: past it the run ends with `runevm: stack
 overflow: the stack would exceed N bytes (--stack-size N raises the limit)`
 and status 2 (`tests/lang/rt.stack_limit`), unless the program caught the
 limit, which then raises its exception instead (*Limits a program
-catches*). Where the system refuses the memory for an array below that, the
-run ends with `runevm: out of memory (stack)` (or `(frames)`,
-`(handlers)`).
+catches*). Beside the values, native code that keeps reals across calls has
+an area of as many words, outside that bound (`VM.raw`;
+[runtime/register/README.md](../runtime/register/README.md), *Native code
+made ahead of time*). Where the system refuses the memory for an array
+below that, the run ends with `runevm: out of memory (stack)` (or
+`(frames)`, `(handlers)`).
 
 Tail calls do not grow the frame stack, so a tail-recursive loop runs in
 constant space -- except in the body of a `handle`, where the handler has to

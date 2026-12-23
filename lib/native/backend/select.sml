@@ -51,30 +51,16 @@ struct
   fun loadSlot (Env e, s, d) = N.ld64 (#seq e (), d, BASE, slotAt s)
   fun storeSlot (Env e, r, s) = N.st64 (#seq e (), BASE, slotAt s, r)
 
-  (* ---- the allocation's target: its registers, and the spills (D27 A: a
-     value in the slot, a real encoded, or boxed) ---- *)
+  (* ---- the allocation's target: its registers, and the spills: a value
+     in its slot, a real's bits in its raw one (D27 B) ---- *)
   val spills : env NativeAlloc.target =
     {gPool = M.gPool, fPool = M.fPool, maxFrame = M.maxFrame,
      load = fn {slot, into} => fn env as Env e =>
-       if clsOf into = G then loadSlot (env, slot, #d e into)
-       else (loadSlot (env, slot, s0); NS.decodeReal (#seq e (), #d e into, s0, s1)),
+       if isRaw slot then (#raws e (); M.loadRaw (#seq e (), #d e into, s1, rawIndex slot))
+       else loadSlot (env, slot, #d e into),
      store = fn {from, slot} => fn env as Env e =>
-       let val s = #r e from
-       in
-         if clsOf from = G then storeSlot (env, s, slot)
-         else
-           let
-             val back = #lab e ()
-             val sl = #slow e (fn () =>
-                        (#safe e {pre = fn _ => N.fmovRF (#seq e (), M.cArg 1, s), pushed = 0, helper = "mkreal",
-                                  sync = true, also = [], post = fn _ => ()};
-                         storeSlot (env, s0, slot); #jmp e back))
-           in
-             NS.encodeReal (#seq e (), s0, s, s1, sl);
-             storeSlot (env, s0, slot);
-             #bind e back
-           end
-       end,
+       if isRaw slot then (#raws e (); M.storeRaw (#seq e (), s1, rawIndex slot, #r e from))
+       else storeSlot (env, #r e from, slot),
      copy = fn {from, slot} => fn env => (loadSlot (env, from, s0); storeSlot (env, s0, slot))}
 
   fun isImmRep r = case r of L.RInt => true | L.RWord => true | L.RChar => true | L.RCon0 => true | L.RUnit => true
@@ -224,7 +210,7 @@ struct
         in if v >= 0 then v else let val v = newV (if isF x then F else G) in Array.update (vmap, x, v); v end end
       fun setVar (x, v) = Array.update (vmap, x, v)
 
-      (* a value (G) of a real (F): an immediate, zero's box, or a box made (D27 A) *)
+      (* a value (G) of a real (F): an immediate, zero's box, or a box made *)
       fun encodeOp (fv, gv) =
         emitI (plain ("encode", [fv], [gv], false, fn env as Env e =>
           let

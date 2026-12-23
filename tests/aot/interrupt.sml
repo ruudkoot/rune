@@ -10,7 +10,8 @@
    loop whose head raises before its allocation and goes on in the handler,
    whose jump back so polls; and once before a call through a closure whose
    room check is the next to see it, in a loop of jumps back and in one of
-   tail calls between two functions. *)
+   tail calls between two functions; and in a loop that keeps reals across
+   a call, whose handler reads those its own frame kept (D27 B). *)
 fun interrupt () = Posix.Process.kill (Posix.Process.K_PROC (Posix.ProcEnv.getpid ()), Posix.Signal.int)
 fun spin (n : int) : int = if n < 0 then n else spin (n + 1)
 fun run () = (interrupt (); "ran on: " ^ Int.toString (spin 0)) handle SML90.Interrupt => "interrupted"
@@ -45,6 +46,14 @@ fun there (n : int, m : int, h : int -> int) : int =
 and back (n : int, m : int, h : int -> int) : int =
   if n = ~3 then m + 1 else if m = ~9 then there (n + 3, m - 2, h) else there (n + 1, m, h)
 fun inTails () = Int.toString (there (0, 0, step)) handle SML90.Interrupt => "interrupted in the loop of tail calls"
+fun wave (n : int, x : real, y : real) : real =
+  if n < 0 then x
+  else
+    let val () = if n = 5 then interrupt () else () val z = x * 0.5 + y val k = tick n
+    in wave (if n > 1000 then 10 else k, z + real k * 0.0, y) end
+fun inReals () =
+  let val p = real (length (CommandLine.arguments ())) + 2.5 val q = p * 3.0
+  in "ran on: " ^ Real.toString (wave (0, p, q)) handle SML90.Interrupt => "interrupted in the loop of reals: " ^ Real.toString (p + q) end
 val () = print ("caught: " ^ Bool.toString (Runtime.catchInterrupt ()) ^ "\n")
 val () = print (run () ^ "\n")
 val () = print (inLoop () ^ "\n")
@@ -54,3 +63,4 @@ val () = print (inCalls () ^ "\n")
 val () = print (inRaises () ^ "\n")
 val () = print (inClosure () ^ "\n")
 val () = print (inTails () ^ "\n")
+val () = print (inReals () ^ "\n")

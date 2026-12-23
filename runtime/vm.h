@@ -426,6 +426,18 @@ typedef struct VM {
        (sys_interrupt_limit, vm_poll_soon), so that the next room check
        goes to its slow path, which looks at VM.interrupt. */
     size_t stack_clean;
+    /* The raw area of native code's frames (ir-and-optimization D27 B): as
+       many words as the stack has values, which the collector never reads.
+       A frame at base b keeps the bits of the reals live across its calls
+       in the words from b on, no more of them than it has slots, so that
+       those of the frames above it lie past them, and what a frame leaves
+       there is nobody's: no value was ever in it, nor is it in the stack,
+       whose clean part it would break. Code reads and writes them at the
+       area's distance from the stack, in bytes, added to its frame's base,
+       made anew wherever either moves (vm_raw_area). NULL, and 0, until
+       native code with such slots is loaded (register/jit/aot.c). */
+    uint64_t *raw;
+    uintptr_t raw_delta;
     /* runtime/register's JIT (performance M6): where compiled code's RET
        goes for a caller that is not compiled code, the interpreter's
        return stub, which VM.ret_word names in a frame's header
@@ -857,6 +869,7 @@ VM_NORETURN void vm_limit(VM *vm, const char *message);
    same), and what an image records as 0 */
 #define STACK_LIMIT_DEFAULT ((size_t)1 << 30)
 void vm_grow_stack(VM *vm, size_t need);     /* make room for `need` values in total */
+void vm_raw_area(VM *vm);                    /* VM.raw made, for native code that has raw slots */
 void vm_grow_frames(VM *vm);                 /* make room for another frame */
 /* The stack's clean part (VM.stack_clean, performance M6): claimed to
    need at least, the stack grown and the slots claimed made unit; and,

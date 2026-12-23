@@ -146,6 +146,13 @@ sig
   val divUnsigned : N.t * (N.instr -> unit) * bool -> unit
 
   (* ---- reals ---- *)
+  (* a frame's raw slots (D27 B): into x what the next two take the frame's
+     part of the area beside the stack by, made of VM.raw_delta, good until
+     the frame or the area moves; and the double in raw slot r loaded, or
+     stored *)
+  val rawBase : N.t * N.reg -> unit
+  val loadRaw : N.t * N.freg * N.reg * int -> unit
+  val storeRaw : N.t * N.reg * int * N.freg -> unit
   datatype relation = Greater | GreaterEq | Equal
   (* the bool of a relation of x to y, false on a NaN; and a jump where it does not hold *)
   val realBool : N.t * relation * N.freg * N.freg * N.reg -> unit

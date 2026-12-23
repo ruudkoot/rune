@@ -265,7 +265,7 @@ static void nat_refuse(const char *path, const char *why) {
    each one's bits and its constant), the functions (id, start, size,
    register entry, frame, room, landings and each landing's offset, pc and
    mask) and the code */
-enum { NAT_VERSION = 2, NAT_HEADER = 44, NAT_AARCH64 = 4, NAT_ALIGN = JIT_TARGET == 2 ? 4096 : 16 };
+enum { NAT_VERSION = 2, NAT_HEADER = 44, NAT_AARCH64 = 4, NAT_RAW = 8, NAT_ALIGN = JIT_TARGET == 2 ? 4096 : 16 };
 
 void nat_load(VM *vm, JitProgram *jit) {
     const LinkedProgram *lp = vm->linked;
@@ -431,6 +431,8 @@ void nat_load(VM *vm, JitProgram *jit) {
        their callers' native code (D29 B), which a frame the interpreter
        began would not read: refused where the program has begun */
     if (skipped && (flags & 1)) nat_refuse(path, "results in registers, and the program begun");
+    /* flag 8: some keep reals in raw slots (D27 B), beside the stack */
+    if (flags & NAT_RAW) vm_raw_area(vm);
     if (getenv("RUNE_NATIVE_STATS"))
         fprintf(stderr, "runevm: %s: %u functions, %u bytes of code%s%s\n", path, nnat - skipped, ncode,
                 lp ? ", linked" : "", skipped ? " (not the top level: begun)" : "");
