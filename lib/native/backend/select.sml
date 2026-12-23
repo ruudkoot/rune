@@ -224,20 +224,25 @@ struct
       val selBlock = ref 0
       fun polled () = Array.update (pollsIn, !selBlock, true)
       (* A real's class: F (its bits in an xmm) where it is made by an
-         operation on reals, or used by them often enough to be worth
-         decoding once; else G, the value as it came (a box or an
-         immediate), decoded at each use on reals. A real only passed on --
-         from a call or a record to a call, a record or a return -- is never
-         decoded, nor spilled as a box made again. A 64-bit number as well,
-         but that one made by an operation is F only where another reads it,
-         or a block's parameter that is F takes it: else its value is made
-         where it is, which is an immediate below 63 bits; and one widened
-         from an int or a word, whose value it has, where its bits are read:
-         not where it is but narrowed again (fNarrowed). *)
+         operation on reals, or used by them often enough to be worth decoding
+         once; else G, the value as it came (a box or an immediate), decoded at
+         each use on reals. A real only passed on -- from a call or a record to
+         a call, a record or a return -- is never decoded, nor spilled as a box
+         made again. But a block's parameter only passed on in jumps to
+         parameters that are F, and given in every jump to it what is F
+         already, is F (fPassed), or each of those jumps would decode it: what
+         a loop keeps for one within it. A 64-bit number as well, but that one
+         made by an operation is F only where another reads it, or a block's
+         parameter that is F takes it: else its value is made where it is,
+         which is an immediate below 63 bits; and one widened from an int or a
+         word, whose value it has, where its bits are read: not where it is but
+         narrowed again (fNarrowed). *)
       val fUses = Array.array (nvars + 1, 0)
       val fNarrowed = Array.array (nvars + 1, false)
       val fMade = Array.array (nvars + 1, false)
       val fWidened = Array.array (nvars + 1, false)
+      val fConst = Array.array (nvars + 1, false)
+      val fPassed = Array.array (nvars + 1, false)
       val joined = Array.array (nvars + 1, false)
       fun read v = Array.update (fUses, v, Array.sub (fUses, v) + 1)
       val () =
@@ -256,25 +261,62 @@ struct
                                               | (Shifts, v :: _) => read v
                                               | _ => ());
                                              Array.update (fMade, x, true)))
+                                | L.Def (x, L.Const (Literal.CReal _)) => Array.update (fConst, x, true)
+                                | L.Def (x, L.Const (Literal.CInt64 _)) => Array.update (fConst, x, true)
+                                | L.Def (x, L.Const (Literal.CWord64 _)) => Array.update (fConst, x, true)
                                 | _ => ()) instrs)) blocks
+      val () = List.app (fn x => Array.update (joined, x, false)) (#params f)
+      fun isF x =
+        Array.sub (fPassed, x)
+        orelse (case repOf x of
+                  L.RReal => Array.sub (fMade, x) orelse Array.sub (fUses, x) >= (if Array.sub (joined, x) then 1 else 2)
+                | r =>
+                    is64 r
+                    andalso (if Array.sub (joined, x) orelse Array.sub (fMade, x) then Array.sub (fUses, x) > 0 orelse Array.sub (fNarrowed, x)
+                             else Array.sub (fUses, x) >= (if Array.sub (fWidened, x) then 1 else 2)))
+      (* fPassed: of all the parameters that may be so, those are left that
+         neither a use nor a value given them rules out, whatever the others
+         become, until none is *)
+      fun hasBits r = r = L.RReal orelse is64 r
+      fun mayPass x = hasBits (repOf x) andalso Array.sub (joined, x) andalso Array.sub (uses, x) > 0 andalso not (isF x)
+      val passing = List.foldl (fn ({params, ...} : L.block, acc) => List.foldl (fn (x, acc) => if mayPass x then x :: acc else acc) acc params)
+                               [] blocks
+      val () =
+        if null passing then ()
+        else
+          let
+            val () = List.app (fn x => Array.update (fPassed, x, true)) passing
+            (* a parameter and what a jump gives it *)
+            val given =
+              List.foldl (fn ({transfer, ...} : L.block, acc) =>
+                            case transfer of
+                              L.Goto (l, vs) =>
+                                ListPair.foldl (fn (q, v, acc) => if hasBits (repOf q) orelse hasBits (repOf v) then (q, v) :: acc else acc) acc
+                                               (case IntMap.find (paramsOf, l) of SOME ps => ps | NONE => [], vs)
+                            | _ => acc) [] blocks
+            fun bits v = isF v orelse Array.sub (fConst, v) orelse is64 (repOf v) andalso (Array.sub (fMade, v) orelse Array.sub (fWidened, v))
+            (* the uses that are such jumps *)
+            val jumps = Array.array (nvars + 1, 0)
+            fun drop x = Array.update (fPassed, x, false)
+            fun settle xs =
+              let
+                val () = List.app (fn x => Array.update (jumps, x, 0)) xs
+                val () = List.app (fn (q, v) => if repOf q = repOf v andalso isF q then Array.update (jumps, v, Array.sub (jumps, v) + 1) else ()) given
+                val () = List.app (fn (q, v) => if Array.sub (fPassed, q) andalso not (repOf q = repOf v andalso bits v) then drop q else ()) given
+                val () = List.app (fn x => if Array.sub (jumps, x) < Array.sub (uses, x) then drop x else ()) xs
+                val left = List.filter (fn x => Array.sub (fPassed, x)) xs
+              in if List.length left = List.length xs then () else settle left end
+          in settle passing end
       val () =
         List.app (fn ({transfer, ...} : L.block) =>
                     case transfer of
                       L.Goto (l, vs) =>
                         ListPair.app (fn (q, v) => if is64 (repOf v) andalso (Array.sub (fMade, v) orelse Array.sub (fWidened, v))
                                                       andalso Array.sub (fUses, v) = 0
-                                                      andalso is64 (repOf q) andalso (Array.sub (fUses, q) > 0 orelse Array.sub (fNarrowed, q))
+                                                      andalso is64 (repOf q) andalso isF q
                                                    then Array.update (fUses, v, 1) else ())
                                      (case IntMap.find (paramsOf, l) of SOME ps => ps | NONE => [], vs)
                     | _ => ()) blocks
-      val () = List.app (fn x => Array.update (joined, x, false)) (#params f)
-      fun isF x =
-        case repOf x of
-          L.RReal => Array.sub (fMade, x) orelse Array.sub (fUses, x) >= (if Array.sub (joined, x) then 1 else 2)
-        | r =>
-            is64 r
-            andalso (if Array.sub (joined, x) orelse Array.sub (fMade, x) then Array.sub (fUses, x) > 0 orelse Array.sub (fNarrowed, x)
-                     else Array.sub (fUses, x) >= (if Array.sub (fWidened, x) then 1 else 2))
       (* every variable's vreg, made where it is first needed *)
       fun var x =
         let val v = Array.sub (vmap, x)

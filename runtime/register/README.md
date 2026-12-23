@@ -1172,15 +1172,20 @@ and goes on (`nat_h_link`).
   finds none for are spilled so as well. The verifier holds raw slots to
   the frame and to being written before they are read
   (`tests/aot/rawslots.sml`, `rawlimit.sml`).
-* **64-bit numbers**: an `Int64.int` or a `Word64.word` that an operation
-  makes and another reads is kept as its 64 bits, in a floating-point
-  register, and across a call in a raw slot, as a real is; an operation
-  moves its operands' bits to the general scratch registers and its
-  result's back, one instruction each. Its value -- an immediate, or a box
-  past 63 bits (`mkint64`, `mkword64`) -- is made where one is wanted: a
-  field, an argument, a result, a primitive not done in line. One that is
-  only passed on, or widened from an int or a word and narrowed again,
-  stays the value it came as. Which operations read their operands signed
+* **64-bit numbers**: an `Int64.int` or a `Word64.word` that an
+  operation makes and another reads is kept as its 64 bits, in a
+  floating-point register, and across a call in a raw slot, as a real
+  is; an operation moves its operands' bits to the general scratch
+  registers and its result's back, one instruction each. Its value -- an
+  immediate, or a box past 63 bits (`mkint64`, `mkword64`) -- is made
+  where one is wanted: a field, an argument, a result, a primitive not
+  done in line. One that is only passed on, or widened from an int or a
+  word and narrowed again, stays the value it came as. But what a loop
+  keeps for one within it, a real or such a number that it only passes
+  on in jumps to what is kept as bits, and is given as bits in every
+  jump to it, is kept as bits too, or each of those jumps would decode
+  it (`fPassed`, `lib/native/backend/select.sml`;
+  `tests/aot/realpass.sml`). Which operations read their operands signed
   is told by the operation, since the representations section does not
   know every operand's (`tests/aot/bits64.sml`).
 * **Polls** (D30 B): a call's is its room check, whose limit an interrupt
