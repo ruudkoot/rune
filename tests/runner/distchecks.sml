@@ -253,6 +253,12 @@ struct
           [("registers/units", "e1.rbu\n"), ("registers/e1.rbu", "eval-reg\n"),
            ("stack/units", "e1.rbu\n"), ("stack/e1.rbu", "eval-stk\n"),
            (".done", ""), ("registers/e1.tmp-x", "half\n")]
+        val std = dir ^ "/stdlib"
+        val () = List.app (fn (path, text) => put std path text)
+          [("stdlib.manifest", "scheme/base.sld\n"), ("ifaces/scheme_base.cli", "iface\n"),
+           ("registers/scheme_base.rbu", "std-reg\n"), ("registers/base_r7rs.rbl", "link-reg\n"),
+           ("stack/scheme_base.rbu", "std-stk\n"), ("stack/base_r7rs.rbl", "link-stk\n"),
+           (".done", ""), ("registers/scheme_base.tmp-x", "half\n")]
         val snap = dir ^ "/snap"
         val () = List.app (fn (path, text) => put snap path text)
           [("c1/k1/e1", "unit1\n"), ("c1/units/about", "tool rscheme\n"),
@@ -278,7 +284,7 @@ struct
                        "packaged --rscheme-share without base.sld")
         val () = Scenarios.success (runPack "pack-fixture"
           ["--rscheme", directory () ^ "/rune.rbc", "--rscheme-share", share,
-           "--rscheme-support", sup, "--rscheme-eval-support", evl, "--rscheme-snapshot", snap])
+           "--rscheme-support", sup, "--rscheme-eval-support", evl, "--rscheme-stdlib", std, "--rscheme-snapshot", snap])
         val tarfile = dir ^ "/archives/rune-rscheme1-linux.tar.gz"
         val tar = ArchiveCheck.tar (ArchiveCheck.decode dir "rscheme.tar" ["gzip", "-dc", tarfile])
         val top = "rune-rscheme1-linux/"
@@ -290,11 +296,15 @@ struct
            "lib/rscheme/rscheme.support.layer/stack/u1.rbu", "lib/rscheme/rscheme.support.layer/stack/units",
            "lib/rscheme/rscheme.eval.layer/registers/e1.rbu", "lib/rscheme/rscheme.eval.layer/registers/units",
            "lib/rscheme/rscheme.eval.layer/stack/e1.rbu", "lib/rscheme/rscheme.eval.layer/stack/units",
+           "lib/rscheme/rscheme.stdlib.layer/stdlib.manifest", "lib/rscheme/rscheme.stdlib.layer/ifaces/scheme_base.cli",
+           "lib/rscheme/rscheme.stdlib.layer/registers/scheme_base.rbu", "lib/rscheme/rscheme.stdlib.layer/registers/base_r7rs.rbl",
+           "lib/rscheme/rscheme.stdlib.layer/stack/scheme_base.rbu", "lib/rscheme/rscheme.stdlib.layer/stack/base_r7rs.rbl",
            "lib/rscheme/rscheme.layer/c1/k1/e1", "lib/rscheme/rscheme.layer/c1/units/about"] rsMembers
         val () = need (List.all (fn m : ArchiveCheck.member =>
           (not (String.isPrefix (top ^ "lib/rscheme/rscheme.layer/") (#name m))
            andalso not (String.isPrefix (top ^ "lib/rscheme/rscheme.support.layer/") (#name m))
-           andalso not (String.isPrefix (top ^ "lib/rscheme/rscheme.eval.layer/") (#name m)))
+           andalso not (String.isPrefix (top ^ "lib/rscheme/rscheme.eval.layer/") (#name m))
+           andalso not (String.isPrefix (top ^ "lib/rscheme/rscheme.stdlib.layer/") (#name m)))
           orelse #mode m = 292) tar,
           "rscheme layers in Linux tar are not read-only")
         val zipfile = dir ^ "/archives/rune-rscheme1-windows.zip"
@@ -309,18 +319,23 @@ struct
            "lib/rscheme/rscheme.support.layer/stack/u1.rbu", "lib/rscheme/rscheme.support.layer/stack/units",
            "lib/rscheme/rscheme.eval.layer/registers/e1.rbu", "lib/rscheme/rscheme.eval.layer/registers/units",
            "lib/rscheme/rscheme.eval.layer/stack/e1.rbu", "lib/rscheme/rscheme.eval.layer/stack/units",
+           "lib/rscheme/rscheme.stdlib.layer/stdlib.manifest", "lib/rscheme/rscheme.stdlib.layer/ifaces/scheme_base.cli",
+           "lib/rscheme/rscheme.stdlib.layer/registers/scheme_base.rbu", "lib/rscheme/rscheme.stdlib.layer/registers/base_r7rs.rbl",
+           "lib/rscheme/rscheme.stdlib.layer/stack/scheme_base.rbu", "lib/rscheme/rscheme.stdlib.layer/stack/base_r7rs.rbl",
            "lib/rscheme/rscheme.layer/c1/k1/e1", "lib/rscheme/rscheme.layer/c1/units/about",
            "wrappers/rscheme.cmd"] wrs
         val cmdData = ArchiveCheck.decode dir "rscheme-cmd" ["unzip", "-p", zipfile, wtop ^ "wrappers/rscheme.cmd"]
         val () = need (String.isSubstring "\r\n" cmdData andalso String.isSubstring "..\\lib\\rscheme\\rscheme.rbc" cmdData
                        andalso String.isSubstring "..\\lib\\rscheme\\rscheme.support.layer" cmdData
                        andalso String.isSubstring "..\\lib\\rscheme\\rscheme.eval.layer" cmdData
+                       andalso String.isSubstring "..\\lib\\rscheme\\rscheme.stdlib.layer" cmdData
                        andalso String.isSubstring "..\\lib\\rscheme\\rscheme.layer" cmdData,
                        "Windows rscheme.cmd is missing CRLF or launcher commands")
         (* real end-to-end check: pack real rscheme, share/rscheme, support/eval/snapshot layers and bin/runevm *)
         val () = need (exists (fromRoot "bin/rscheme.rbc")
                        andalso isDir (fromRoot "bin/rscheme.support.layer")
                        andalso isDir (fromRoot "bin/rscheme.eval.layer")
+                       andalso isDir (fromRoot "bin/rscheme.stdlib.layer")
                        andalso isDir (fromRoot "bin/rscheme.layer"),
                        "no built rscheme or layers to ship (make rscheme)")
         val result = InstallChecks.execute dir "pack-real" root ""
@@ -330,6 +345,7 @@ struct
             "--rscheme", fromRoot "bin/rscheme.rbc", "--rscheme-share", fromRoot "share/rscheme",
             "--rscheme-support", fromRoot "bin/rscheme.support.layer",
             "--rscheme-eval-support", fromRoot "bin/rscheme.eval.layer",
+            "--rscheme-stdlib", fromRoot "bin/rscheme.stdlib.layer",
             "--rscheme-snapshot", fromRoot "bin/rscheme.layer",
             "--fixture"]
            @ List.concat (List.map (fn (arch, file) => ["--linux", arch ^ "=" ^ (if arch = "x86_64" then fromRoot "bin/runevm" else file)]) linux)
@@ -349,6 +365,10 @@ struct
         val shipped = filesOf layer
         val () = need (not (List.null shipped) andalso List.all (fn f => not (OS.FileSys.access (f, [OS.FileSys.A_WRITE]))) shipped,
                        "installed rscheme.layer is missing or not read-only")
+        val stdlibLayer = prefix ^ "/lib/rscheme/rscheme.stdlib.layer"
+        val stdlibShipped = filesOf stdlibLayer
+        val () = need (not (List.null stdlibShipped) andalso List.all (fn f => not (OS.FileSys.access (f, [OS.FileSys.A_WRITE]))) stdlibShipped,
+                       "installed rscheme.stdlib.layer is missing or not read-only")
         val work = dir ^ "/work"
         val () = put work "main.scm" "(import (scheme base) (scheme write))\n(write (+ 20 22))\n(newline)\n"
         val () = Scenarios.success (InstallChecks.execute dir "rscheme-version" work "" [prefix ^ "/bin/rscheme", "--version"])
@@ -356,8 +376,9 @@ struct
           [prefix ^ "/bin/rscheme", "--language=r7rs-small", "--show-units", "--store", dir ^ "/own-store", "main.scm", "-o", "main.rbc"]
         val () = Scenarios.success compiled
         val () = need (String.isSubstring "cached" (#errors compiled) orelse String.isSubstring "cached" (#output compiled),
-                       "installed rscheme did not take R7RS library units from rscheme.layer")
-        val () = need (filesOf layer = shipped, "installed rscheme wrote into read-only rscheme.layer")
+                       "installed rscheme did not take R7RS library units from its layers")
+        val () = need (filesOf layer = shipped andalso filesOf stdlibLayer = stdlibShipped,
+                       "installed rscheme wrote into a read-only layer")
         val () = Scenarios.output (InstallChecks.execute dir "rscheme-run" work "" [prefix ^ "/bin/runevm", "main.rbc"]) "42\n"
         val () = Scenarios.output (InstallChecks.execute dir "rscheme-interp" work ""
           [prefix ^ "/bin/rscheme", "--language=r7rs-small", "--store", dir ^ "/own-store", "main.scm"]) "42\n"
