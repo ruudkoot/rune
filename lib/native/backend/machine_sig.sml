@@ -121,13 +121,10 @@ sig
   (* 0 into x, x the smaller of u and v (unsigned), v kept *)
   val zero : N.t * N.reg -> unit
   val minimum : N.t * N.reg * N.reg * N.reg -> unit
-  (* the byte at b + ix + k, 32 bits at b + 4 ix, both zero-extended; a byte
-     stored at b + ix + k, and a small number at b + 8 ix + k; the 64 bits
-     at b + k less one *)
+  (* the byte at b + ix + k, zero-extended; a byte stored at b + ix + k; the
+     64 bits at b + k less one *)
   val ld8x : N.t * N.reg * N.reg * N.reg * int -> unit
-  val ld32x : N.t * N.reg * N.reg * N.reg -> unit
   val st8x : N.t * N.reg * N.reg * int * N.reg -> unit
-  val st64xi : N.t * N.reg * N.reg * int * int -> unit
   val decrement : N.t * N.reg * int -> unit
   (* the bool of a condition, and the order (LESS, EQUAL, GREATER: the
      words 1, 3, 5) of the conditions ge (EQUAL or GREATER) and gt, into d;

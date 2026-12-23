@@ -89,8 +89,6 @@ sig
   val VM_RAISE_MARK : int
   (* `VM_RETS` is `offsetof(VM, rets)`. *)
   val VM_RETS : int
-  (* `VM_NFUNCS` is `offsetof(VM, prog.nfuncs)`. *)
-  val VM_NFUNCS : int
   (* `VM_FUNCS` is `offsetof(VM, prog.funcs)`. *)
   val VM_FUNCS : int
   (* `VM_LINKED` is `offsetof(VM, linked)`. *)
@@ -228,7 +226,7 @@ end
 
 structure NativeLayout : NATIVE_LAYOUT =
 struct
-  val layoutKey = 236112926
+  val layoutKey = 336104427
   val VM_STACK = 40
   val VM_CHECKED = 12
   val VM_SP = 48
@@ -266,7 +264,6 @@ struct
   val VM_DBG = 7632
   val VM_RAISE_MARK = 7104
   val VM_RETS = 7824
-  val VM_NFUNCS = 180
   val VM_FUNCS = 184
   val VM_LINKED = 7952
   val VM_RET_WORD = 352

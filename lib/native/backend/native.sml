@@ -152,7 +152,6 @@ struct
   fun progInfoOf (low : L.program, code : Code.program) : progInfo =
     let
       val arities = List.foldl (fn (f : L.func, m) => IntMap.insert (m, #id f, List.length (#params f))) IntMap.empty low
-      val locals = List.foldl (fn (f : Code.func, m) => IntMap.insert (m, #id f, #nlocals f)) IntMap.empty (#funcs code)
       (* the code laid out as Emit lays it out: the functions in order, each
          item its size; and each position's runs, of a function there is
          Low of (a program linked of units has it of some alone: MidNative),
@@ -188,7 +187,7 @@ struct
        globalIx = fn g => case IntMap.find (!Code.globals, g) of SOME i => i | NONE => unsup "a global the code has not",
        constIx = fn c => StringMap.find (!Code.constIndex, Code.constKey c),
        primIx = Code.primIdx,
-       bcLocals = fn g => case IntMap.find (locals, g) of SOME n => n | NONE => unsup "a function with no code",
+       nprog = List.length (#funcs code),
        codeRange = fn g => case IntMap.find (ranges, g) of SOME r => r | NONE => unsup "a function with no code",
        resultRegs = fn g => if g >= 0 andalso g < Array.length (!resultRegsA) then Array.sub (!resultRegsA, g) else 0,
        pcRegions = fn (g, po) =>
@@ -402,10 +401,11 @@ struct
       val level = statsLevel ()
       val funcs = #funcs code
       val nprog = List.length funcs
-      (* the bytecode's functions numbered by Low's ids, densely (a whole program) *)
-      val dense = #2 (List.foldl (fn (f : Code.func, (i, ok)) => (i + 1, ok andalso #id f = i)) (0, true) funcs)
+      (* the bytecode's functions numbered by Low's ids, densely (a whole
+         program), each with its arity in the representations section *)
+      val whole = #2 (List.foldl (fn (f : Code.func, (i, ok)) => (i + 1, ok andalso #id f = i andalso isSome (#meta f))) (0, true) funcs)
     in
-      if not dense then NONE
+      if not whole then NONE
       else
         let
           val info = progInfoOf (low, code)

@@ -49,7 +49,6 @@
     X("VM_DBG", offsetof(VM, dbg)) \
     X("VM_RAISE_MARK", offsetof(VM, raise_mark)) \
     X("VM_RETS", offsetof(VM, rets)) \
-    X("VM_NFUNCS", offsetof(VM, prog.nfuncs)) \
     X("VM_FUNCS", offsetof(VM, prog.funcs)) \
     X("VM_LINKED", offsetof(VM, linked)) \
     X("VM_RET_WORD", offsetof(VM, ret_word)) \

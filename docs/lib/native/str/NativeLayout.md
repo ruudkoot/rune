@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md) |
 | Status | required |
-| Members | 104 |
+| Members | 103 |
 | Tests | not listed |
 | Source | [lib/native/native\_layout.sml](../../../../lib/native/native_layout.sml) |
 
@@ -110,7 +110,6 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`VM_INTERRUPT`](../sig/NATIVE_LAYOUT.md#val-vm_interrupt) | `int` |
 | val | [`VM_JIT_CALLS`](../sig/NATIVE_LAYOUT.md#val-vm_jit_calls) | `int` |
 | val | [`VM_LINKED`](../sig/NATIVE_LAYOUT.md#val-vm_linked) | `int` |
-| val | [`VM_NFUNCS`](../sig/NATIVE_LAYOUT.md#val-vm_nfuncs) | `int` |
 | val | [`VM_OBJECTS_ALLOCATED`](../sig/NATIVE_LAYOUT.md#val-vm_objects_allocated) | `int` |
 | val | [`VM_PC`](../sig/NATIVE_LAYOUT.md#val-vm_pc) | `int` |
 | val | [`VM_RAISE_MARK`](../sig/NATIVE_LAYOUT.md#val-vm_raise_mark) | `int` |

@@ -886,13 +886,6 @@
     },
     {
      "kind": "val",
-     "name": "VM_NFUNCS",
-     "spec": "val VM_NFUNCS : int",
-     "doc": "`VM_NFUNCS` is `offsetof(VM, prog.nfuncs)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_nfuncs"
-    },
-    {
-     "kind": "val",
      "name": "VM_FUNCS",
      "spec": "val VM_FUNCS : int",
      "doc": "`VM_FUNCS` is `offsetof(VM, prog.funcs)`.\n\n",

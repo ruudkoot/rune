@@ -802,7 +802,8 @@ struct
      Mixed, it does so again with every other function left out of its
      native code and compiled at tier 2 before it starts, whose code and the
      native code then call each other, from the region of the JIT in the
-     executable's bss. The bytecode it carries, which the runtime trusts, is
+     executable's bss; and with those compiled at tier 1, and interpreted
+     (but not another machine's, whose runs are emulated). The bytecode it carries, which the runtime trusts, is
      checked in one of its runs (--check-bytecode): the last of these, or
      else a run more, which another machine's emulated runs go without *)
   fun exePath dir = dir ^ "/prog"
@@ -861,7 +862,12 @@ struct
               SOME why => fail (w ^ ": " ^ why)
             | NONE => runs (w, options)
           val checked = ["--check-bytecode"]
-          fun half (w, options) = way (w, setEnv ("RUNE_NATIVE_ONLY", w), ["--jit=all", "--jit-tier=2"] @ options)
+          fun half (w, options) =
+            (way (w, setEnv ("RUNE_NATIVE_ONLY", w), ["--jit=all", "--jit-tier=2"] @ options);
+             if not (List.null by) then ()
+             else
+               (runs (w ^ "-tier1", ["--jit=all", "--jit-tier=1"]);
+                runs (w ^ "-interpreted", ["--jit-calls=1000000000", "--jit-work=1000000000"])))
         in
           way ("exe", unsetEnv ["RUNE_NATIVE_ONLY"], []);
           if mixed then (half ("odd", []); half ("even", checked))

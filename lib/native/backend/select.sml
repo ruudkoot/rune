@@ -1351,34 +1351,16 @@ struct
         let val d = newG ()
         in emitI (plain ("load", [v], [d], false, fn Env e => NS.loadField (#seq e (), #d e d, #r e v, i))); defValue (x, d) end
 
-      (* the callee's registers past n made unit from what fill_from says (a
-         function whose code reads one it has not written; jit_fill_from),
-         its index in s0 (clobbered) or known; at the callee's base cb *)
-      fun fillUnit (Env e, cb, n, fidK : int option, t) =
-        let
-          val seq = #seq e val loop = #lab e () val done = #lab e () val ok = #lab e ()
-        in
-          M.loadPlace (#ins e, #helperOp e "fillfrom", t);
-          N.ld64 (seq (), t, t, 0);
-          (case fidK of
-             SOME g => N.ld32 (seq (), t, t, 4 * g)
-           | NONE => M.ld32x (seq (), t, t, s0));
-          N.cmpRI (seq (), t, n); #jcc e (N.AboveEq, ok);
-          N.movRI (seq (), t, IntInf.fromInt n);
-          #bind e ok;
-          (case fidK of
-             SOME g => N.movRI (seq (), s0, IntInf.fromInt (#bcLocals info g))
-           | NONE => (N.mulRI (seq (), s0, s0, NL.FUNCTION_SIZE);
-                      N.addRM (seq (), s0, VMR, NL.VM_FUNCS);
-                      N.ld32 (seq (), s0, s0, NL.FUNCTION_NLOCALS)));
-          #bind e loop;
-          N.cmpRR (seq (), t, s0); #jcc e (N.AboveEq, done);
-          M.st64xi (seq (), BASE, t, cb, 1);
-          N.addRI (seq (), t, 1); #jmp e loop;
-          #bind e done
-        end
-
-      (* ---- calls ---- *)
+      (* ---- calls ----
+         No caller fills a callee's registers past its arguments, as tier 2's
+         do not (make_registers, register/jit/emit.c): they lie in the
+         stack's clean part (VM.stack_clean, vm.h), whose slots hold values,
+         every one, for the collector to find, and the code of a function
+         whose arity the representations section gives reads none that it has
+         not written. Every function of the program has its arity there
+         (NativeBackend.imageOf); one of a unit loaded since that has not is
+         reached through a closure alone, by the general path, which fills
+         them (nat_h_apply). *)
       (* arguments into registers in parallel: the vregs', then the immediates *)
       fun argsToRegs (env as Env e, args : field list) =
         let
@@ -1473,7 +1455,6 @@ struct
                   roomFor (env, g, cb, grow);
                   #bind e back;
                   argsToSlots (env, args, cb);
-                  fillUnit (env, cb, n, SOME g, s1);
                   N.st64i (seq (), BASE, cb - 2 * vsize, 1);
                   M.returnWord (seq (), s1, land);
                   N.st64 (seq (), BASE, cb - vsize, s1);
@@ -1490,8 +1471,9 @@ struct
          TAILCALL, TAILCALLN): the closure's function word into s1, checked as
          the loop checks it -- a closure of one has its function in field 0, one
          of more its arity in the contag and CLOSURE_NARY of its function in
-         field 0; anything else takes the general path (nat_h_apply, aot.c, as
-         reg_apply) -- the room, the frame, the entry *)
+         field 0, of a function of the program; anything else takes the
+         general path (nat_h_apply, aot.c, as reg_apply) -- the room, the
+         frame, the entry *)
       fun closureCall (xo, f0, vs, tail) =
         let
           val fv = valueOf f0
@@ -1546,31 +1528,21 @@ struct
                      #bind e papv;
                      N.ld64 (seq (), s0, BASE, cbG);
                      if tail then M.return (#ins e, BASE, ~vsize) else #jmp e afterLand))
-              (* the function's word into s1: field 0, where n is not 1 made of CLOSURE_NARY's *)
-              fun field0 () = N.ld64 (seq (), s1, cr, NL.OBJ_FIELDS)
-              fun ofNary () = (N.sarRI (seq (), s1, 1); N.neg (seq (), s1); N.addRI (seq (), s1, NL.CLOSURE_NARY0))
+              (* the function's word into s1: field 0, where n is not 1 that of
+                 f for CLOSURE_NARY(f)'s, whose words add up to the same *)
+              fun functionWord () =
+                (N.ld64 (seq (), s1, cr, NL.OBJ_FIELDS);
+                 if n = 1 then () else (N.neg (seq (), s1); N.addRI (seq (), s1, 2 * NL.CLOSURE_NARY0 + 2)))
               val grow = #slow e (fn () =>
                            (claimRoom (env, tr, fv :: fvs args);
-                            field0 (); if n = 1 then () else (ofNary (); retag (env, s1, s1));
+                            functionWord ();
                             #jmp e back))
             in
-              if n = 1 then
-                (field0 ();
-                 N.ld32 (seq (), s0, VMR, NL.VM_NFUNCS);
-                 retag (env, s0, s0);
-                 N.cmpRR (seq (), s1, s0);
-                 #jcc e (N.AboveEq, bad))
-              else
-                (M.cmp16MI (seq (), cr, NL.OBJ_CONTAG, n);
-                 #jcc e (N.NotEqual, bad);
-                 field0 ();
-                 N.cmpRI (seq (), s1, 2 * NL.CLOSURE_NARY0 + 1);
-                 #jcc e (N.Greater, bad);
-                 ofNary ();
-                 N.ld32 (seq (), s0, VMR, NL.VM_NFUNCS);
-                 N.cmpRR (seq (), s1, s0);
-                 #jcc e (N.AboveEq, bad);
-                 retag (env, s1, s1));
+              if n = 1 then () else (M.cmp16MI (seq (), cr, NL.OBJ_CONTAG, n); #jcc e (N.NotEqual, bad));
+              functionWord ();
+              (* unsigned: what no function has for a word is negative *)
+              N.cmpRI (seq (), s1, 2 * #nprog info + 1);
+              #jcc e (N.AboveEq, bad);
               N.ld64 (seq (), s0, VMR, NL.VM_JIT_CALLS);
               N.ld64x (seq (), tr, s0, s1, 8, 0);
               N.leax (seq (), tr, BASE, tr, vsize, cb - vsize * NL.ROOM_SLACK);
@@ -1579,8 +1551,6 @@ struct
               #bind e back;
               argsToSlots (env, args, cb);
               N.st64 (seq (), BASE, cb - 2 * vsize, cr);
-              movRR (env, s1, s0); N.shrRI (seq (), s0, 1);
-              fillUnit (env, cb, n, NONE, tr);
               returnTo cb;
               enterWord cb;
               if tail then ()
@@ -1806,7 +1776,6 @@ struct
                    roomFor (env, g, 0, grow);
                    #bind e back;
                    argsToSlots (env, args, 0);
-                   fillUnit (env, 0, n, SOME g, s1);
                    N.st64i (seq (), BASE, ~2 * vsize, 1);
                    enter (env, g, 0)
                  end

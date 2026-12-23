@@ -169,11 +169,7 @@ struct
   fun ld8x (a, d, b, ix, k) = (at (a, b, ix); N.ld8 (a, d, own, k))
   fun cmpByteAt (a, x, b, ix, k) = (ld8x (a, own, b, ix, k); cmpW (a, x, own))
   fun cmp64At (a, x, b, ix, k) = (at (a, b, ix); N.ld64 (a, own, own, k); N.cmpRR (a, x, own))
-  fun ld32x (a, d, b, ix) = e (a, A.Mem (A.LDRW, d, A.Index (b, ix, A.UXTX, true)))
   fun st8x (a, b, ix, k, r) = (at (a, b, ix); N.st8 (a, own, k, r))
-  fun st64xi (a, b, ix, k, n) =
-    (e (a, A.Arith (A.ADD, A.X, own, b, A.Shifted (ix, A.LSL, 3)));
-     N.movRI (a, far, IntInf.fromInt n); e (a, A.Mem (A.STRX, far, A.Off (own, k))))
   fun zero (a, x) = N.movRI (a, x, 0)
   fun minimum (a, x, u, v) = (N.cmpRR (a, u, v); e (a, A.Select (A.CSEL, A.X, x, u, v, A.LS)))
   fun decrement (a, b, k) = N.addMI (a, b, k, ~1)

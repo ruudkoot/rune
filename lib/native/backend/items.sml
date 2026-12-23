@@ -169,17 +169,18 @@ struct
   fun isRaw s = s >= firstRaw
   fun rawIndex s = s - firstRaw
 
-  (* the program's tables, as the code made of it has them; and where the
-     bytecode has each function's code (codeRange: its first pc and the one
-     past its last) and in it the code of a position (pcRegions: each run of
-     pcs the line table gives that position, first and one past the last),
-     whose pcs native code gives its frames, so that a trace names the lines
-     the bytecode's would; and how many of the places of the return area a
+  (* the program's tables, as the code made of it has them; how many
+     functions it has (nprog), numbered from 0; and where the bytecode has
+     each function's code (codeRange: its first pc and the one past its
+     last) and in it the code of a position (pcRegions: each run of pcs the
+     line table gives that position, first and one past the last), whose pcs
+     native code gives its frames, so that a trace names the lines the
+     bytecode's would; and how many of the places of the return area a
      function's results fill go in registers (resultRegs, 0 to
      NATIVE_MACHINE.maxResultRegs: those of calls between native code only,
      D29 B) *)
   type progInfo = {arity : int -> int option, globalIx : int -> int, constIx : Literal.const -> int option,
-                   primIx : string -> int, bcLocals : int -> int,
+                   primIx : string -> int, nprog : int,
                    codeRange : int -> int * int, pcRegions : int * Low.pos option -> (int * int) list,
                    resultRegs : int -> int}
 

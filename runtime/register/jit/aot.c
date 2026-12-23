@@ -131,8 +131,8 @@ static uint64_t nat_h_apply(VM *vm, int64_t cbo, int64_t nt) {
         vm->stack[to - 2] = vm->stack[cb - 2];
         memmove(vm->stack + to, vm->stack + cb, (size_t)n * sizeof(Value));
     }
-    /* (native code reads no slot it has not written, and the room is that of its own frame) */
-    if (!vm->prog.funcs[target].native_slots)
+    /* (one whose arity the section gives, native or not, reads no register it has not written) */
+    if (!vm->prog.funcs[target].has_meta)
         for (uint32_t i = n; i < vm->prog.funcs[target].nlocals; i++) vm->stack[to + i] = mk_unit();
     vm->sp = old_sp;
     return 2 * (uint64_t)target + 1;
@@ -230,7 +230,6 @@ static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
             double (*f)(double, double) = libm[i].f2; FN(f);
         }
     if (strcmp(name, "leave") == 0) return (uint64_t)(uintptr_t)jit->leave_at;
-    if (strcmp(name, "fillfrom") == 0) return (uint64_t)(uintptr_t)&jit->fill_from;
     if (name[0] == 'P') {
         char *end;
         long k = strtol(name + 1, &end, 10);

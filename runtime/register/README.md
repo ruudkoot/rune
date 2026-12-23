@@ -1117,7 +1117,13 @@ and goes on (`nat_h_link`).
   slots) and jump to its register entry; any other call goes as tier 2's
   do, the arguments in the callee's first slots and the function's word in
   `r11`, through the table of calls -- into tier 2's code or the
-  interpreter, which return to the call's landing as to tier 2's.
+  interpreter, which return to the call's landing as to tier 2's. Nobody
+  fills the callee's other registers: they lie in the stack's clean part
+  (above), and the code of a function that has its arity in the section
+  reads none that it has not written. Every function of an image has one
+  (`NativeBackend.imageOf` makes no other), and those of a unit loaded
+  since are called by the general path, which fills the registers of one
+  that has none (`tests/aot/fillregs.sml`).
   **Results** past the first (`RETN`'s places, from -O2) go in registers
   too, `rdx`, `rcx`, `r8` and `r9` (the rest in `VM.rets`), between
   functions whose every caller is the image's: the back end joins the
@@ -1128,8 +1134,8 @@ and goes on (`nat_h_link`).
   caller reads fills the others with unit, since a register holds no value
   else. The return barrier (`ms_emit_barrier`) keeps the four across its
   call (`tests/aot/results.sml`). A call through a closure whose check
-  fails (a partial application, a closure of another arity) takes the
-  general path, `nat_h_apply`, which sorts the arguments out as
+  fails (a partial application, a closure of another arity, a function of
+  a unit loaded since) takes the general path, `nat_h_apply`, which sorts the arguments out as
   `reg_apply` does and gives the function's word; in a tail call it moves
   the callee's frame down onto the caller's once it has allocated, the
   return word kept, so that a loop through it runs in constant stack
