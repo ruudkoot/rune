@@ -136,7 +136,7 @@ sig
   val order : N.t * N.cond * N.cond * N.reg -> unit
   (* half of x, unsigned, into d, and whether that is 0 (`Equal`) *)
   val halve : N.t * N.reg * N.reg -> unit
-  (* s1 shifted by the count in s0, 0 to 62, left or right (unsigned) *)
+  (* s1 shifted by the count in s0, 0 to 63, left or right (unsigned) *)
   val shift : N.t * bool -> unit
   (* the number in s0 over the one in s1, the quotient or (false) the
      remainder into s0: rounded to minus infinity, to zero, and unsigned.

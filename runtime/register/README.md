@@ -1148,10 +1148,20 @@ JIT's tables grow and goes on (`nat_h_link`).
   (`vm_raw_area`). It is made where the image says it has such slots
   (its flag 8), and `--stack-size` does not count it: a page of it is
   memory once a frame there has kept a real. The registers that a scan
-  finds none for are spilled so as well. A 64-bit integer is a value in its
-  slot, an immediate or a box, as in every register of this code. The
-  verifier holds raw slots to the frame and to being written before they
-  are read (`tests/aot/rawslots.sml`, `rawlimit.sml`).
+  finds none for are spilled so as well. The verifier holds raw slots to
+  the frame and to being written before they are read
+  (`tests/aot/rawslots.sml`, `rawlimit.sml`).
+* **64-bit numbers**: an `Int64.int` or a `Word64.word` that an operation
+  makes and another reads is kept as its 64 bits, in a floating-point
+  register, and across a call in a raw slot, as a real is; an operation
+  moves its operands' bits to the general scratch registers and its
+  result's back, one instruction each. Its value -- an immediate, or a box
+  past 63 bits (`mkint64`, `mkword64`) -- is made where one is wanted: a
+  field, an argument, a result, a primitive not done in line. One that is
+  only passed on, or widened from an int or a word and narrowed again,
+  stays the value it came as. Which operations read their
+  operands signed is told by the operation, since the representations
+  section does not know every operand's (`tests/aot/bits64.sml`).
 * **Polls** (D30 B): a call's is its room check, whose limit an interrupt
   sets to 0 -- at a native function's entry, or before the call where the
   VM's protocol makes the callee's frame -- and an allocation's is its

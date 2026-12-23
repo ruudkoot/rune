@@ -45,6 +45,12 @@ static void nat_h_fatal(VM *vm, int64_t code) {
     exit(70);
 }
 static Value nat_h_mkreal(VM *vm, uint64_t bits) { return mk_real(vm, real_of_bits(bits)); }
+/* the box of a 64-bit number whose bits no immediate holds, and Overflow
+   (the third of VM.builtin_packets) raised of one, as the primitives do:
+   1, raised */
+static Value nat_h_mkint64(VM *vm, int64_t bits) { return mk_int64_vm(vm, bits); }
+static Value nat_h_mkword64(VM *vm, uint64_t bits) { return mk_word64_vm(vm, bits); }
+static int nat_h_overflow(VM *vm) { return vm_raise_builtin(vm, 2); }
 /* a store the code's barrier left to C: while the low-pause collector marks */
 static void nat_h_store(VM *vm, Value objv, int64_t index, Value v) { obj_set_field(vm, val_ptr(objv), (uint64_t)index, v); }
 
@@ -202,6 +208,9 @@ static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
     if (strcmp(name, "store") == 0) { void (*f)(VM *, Value, int64_t, Value) = nat_h_store; FN(f); }
     if (strcmp(name, "applyp") == 0) { uint64_t (*f)(VM *, int64_t, int64_t) = nat_h_applyp; FN(f); }
     if (strcmp(name, "mkreal") == 0) { Value (*f)(VM *, uint64_t) = nat_h_mkreal; FN(f); }
+    if (strcmp(name, "mkint64") == 0) { Value (*f)(VM *, int64_t) = nat_h_mkint64; FN(f); }
+    if (strcmp(name, "mkword64") == 0) { Value (*f)(VM *, uint64_t) = nat_h_mkword64; FN(f); }
+    if (strcmp(name, "overflow") == 0) { int (*f)(VM *) = nat_h_overflow; FN(f); }
     if (strcmp(name, "poll") == 0) { const void *(*f)(VM *, int64_t) = nat_h_poll; FN(f); }
     if (strcmp(name, "allocp") == 0) { uint64_t (*f)(VM *, int, int, uint32_t) = nat_h_allocp; FN(f); }
     /* a function of the C library on reals, called with its arguments in
