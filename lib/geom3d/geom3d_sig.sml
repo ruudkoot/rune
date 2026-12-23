@@ -499,4 +499,86 @@ sig
     translation : vec3,
     rmsd : real
   }
+
+  (* ---- Adaptive-exact 3D geometric predicates ---- *)
+
+  (* `orient3d (a, b, c, d)` returns the signed 6x volume `det(a - d, b - d, c - d)`.
+
+     Positive when `d` lies below the oriented plane `(a, b, c)` (looking from `d`, `(a, b, c)` appears counter-clockwise),
+     negative when above, and `0.0` when coplanar, using an adaptive floating-point filter with exact dyadic `IntInf` fallback. *)
+  val orient3d : point3 * point3 * point3 * point3 -> real
+
+  (* `insphere (a, b, c, d, e)` tests whether `e` lies inside the circumsphere of tetrahedron `(a, b, c, d)`.
+
+     For positively oriented `(a, b, c, d)` (`orient3d (a, b, c, d) > 0`), positive means strictly inside,
+     negative outside, and `0.0` cospherical, with exact dyadic `IntInf` fallback on near-zero cases. *)
+  val insphere : point3 * point3 * point3 * point3 * point3 -> real
+
+  (* ---- 4x4 matrix construction, decomposition, and normal transforms ---- *)
+
+  (* `fromCols4 cols` builds a column-major `mat4` from 16 column-major entries (OpenGL / glTF layout).
+
+     Raises: `Domain` if `Vector.length cols <> 16`. *)
+  val fromCols4 : real vector -> mat4
+
+  (* `toCols4 m` extracts the 16 column-major entries of `m` (OpenGL / glTF layout). *)
+  val toCols4 : mat4 -> real vector
+
+  (* `transpose4 m` returns the transpose of 4x4 matrix `m`. *)
+  val transpose4 : mat4 -> mat4
+
+  (* `det4 m` returns the determinant of 4x4 matrix `m`. *)
+  val det4 : mat4 -> real
+
+  (* `mat4Compose {translation, rotation, scale}` builds `T * R * S` with `rotation` normalized. *)
+  val mat4Compose : {translation : vec3, rotation : quat, scale : vec3} -> mat4
+
+  (* `mat4Decompose m` decomposes affine TRS matrix `m` into `{translation, rotation, scale}`, or `NONE` if singular or projective. *)
+  val mat4Decompose : mat4 -> {translation : vec3, rotation : quat, scale : vec3} option
+
+  (* `normalMatrix4 m` computes the inverse-transpose of the upper-left 3x3 linear part of `m`, or `NONE` if singular. *)
+  val normalMatrix4 : mat4 -> mat4 option
+
+  (* `quatFromMat4 m` extracts a unit quaternion from the orthonormalized upper-left 3x3 rotation part of `m`. *)
+  val quatFromMat4 : mat4 -> quat
+
+  (* ---- 3D primitive geometry and ray/closest-point queries ---- *)
+
+  (* `boxSurfaceArea3 b` returns the surface area `2 * (dx*dy + dy*dz + dz*dx)` of `b`. *)
+  val boxSurfaceArea3 : box3 -> real
+
+  (* `boxVolume3 b` returns the volume `(maxX - minX) * (maxY - minY) * (maxZ - minZ)` of `b`. *)
+  val boxVolume3 : box3 -> real
+
+  (* `triangleNormal3 (a, b, c)` returns the unnormalized right-handed normal `(b - a) x (c - a)`. *)
+  val triangleNormal3 : point3 * point3 * point3 -> vec3
+
+  (* `triangleArea3 (a, b, c)` returns the non-negative area `0.5 * ||(b - a) x (c - a)||`. *)
+  val triangleArea3 : point3 * point3 * point3 -> real
+
+  (* `barycentric3 ((a, b, c), p)` computes barycentric coordinates `(u, v, w)` of `p` with respect to `(a, b, c)` (`u + v + w = 1`). *)
+  val barycentric3 : (point3 * point3 * point3) * point3 -> real * real * real
+
+  (* `rayBox3 (ray, box, (tMin, tMax))` intersects `ray` against `box` within `[tMin, tMax]`, returning `SOME (tEnter, tExit)` or `NONE`. *)
+  val rayBox3 : ray3 * box3 * (real * real) -> (real * real) option
+
+  (* `rayTriangle3 cfg` performs watertight Woop (2013) ray-triangle intersection within `[tMin, tMax]`.
+
+     Returns `SOME {t, u, v, frontFace}` where hit point is `(1 - u - v) * v0 + u * v1 + v * v2`, or `NONE` on miss. *)
+  val rayTriangle3 : {
+    ray : ray3,
+    v0 : point3,
+    v1 : point3,
+    v2 : point3,
+    tMin : real,
+    tMax : real,
+    cullBackface : bool
+  } -> {t : real, u : real, v : real, frontFace : bool} option
+
+  (* `closestPointTriangle3 ((a, b, c), p)` returns the exact closest point on triangle `(a, b, c)` to `p`, its barycentrics, and squared distance. *)
+  val closestPointTriangle3 : (point3 * point3 * point3) * point3 -> {
+    point : point3,
+    bary : real * real * real,
+    distSq : real
+  }
 end
