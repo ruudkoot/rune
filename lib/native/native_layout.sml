@@ -89,8 +89,6 @@ sig
   val VM_RAISE_MARK : int
   (* `VM_RETS` is `offsetof(VM, rets)`. *)
   val VM_RETS : int
-  (* `VM_NFUNCS` is `offsetof(VM, prog.nfuncs)`. *)
-  val VM_NFUNCS : int
   (* `VM_FUNCS` is `offsetof(VM, prog.funcs)`. *)
   val VM_FUNCS : int
   (* `VM_LINKED` is `offsetof(VM, linked)`. *)
@@ -228,7 +226,7 @@ end
 
 structure NativeLayout : NATIVE_LAYOUT =
 struct
-  val layoutKey = 236112926
+  val layoutKey = 699796251
   val VM_STACK = 40
   val VM_CHECKED = 12
   val VM_SP = 48
@@ -256,19 +254,18 @@ struct
   val VM_ALLOC_LIMIT = 88
   val VM_STACK_ROOM = 32
   val VM_RAW_DELTA = 304
-  val VM_INTERRUPT = 7048
+  val VM_INTERRUPT = 7056
   val VM_TOP_LIVE = 328
   val VM_TOP_FRAME = 336
   val VM_FUNC = 344
   val VM_JIT_CALLS = 320
   val VM_HANDLERS = 432
   val VM_HANDLERS_CAP = 448
-  val VM_DBG = 7632
-  val VM_RAISE_MARK = 7104
-  val VM_RETS = 7824
-  val VM_NFUNCS = 180
+  val VM_DBG = 7640
+  val VM_RAISE_MARK = 7112
+  val VM_RETS = 7832
   val VM_FUNCS = 184
-  val VM_LINKED = 7952
+  val VM_LINKED = 7960
   val VM_RET_WORD = 352
   val VM_BARRIER_STUB = 368
   val VM_BARRIER_WORD = 384
@@ -278,7 +275,7 @@ struct
   val HANDLER_SP = 8
   val HANDLER_FP = 16
   val HANDLER_NATIVE = 24
-  val FUNCTION_SIZE = 104
+  val FUNCTION_SIZE = 112
   val FUNCTION_NLOCALS = 12
   val FRAME_SIZE = 32
   val FRAME_FUNC = 0

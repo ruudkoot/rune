@@ -64,6 +64,7 @@ struct
 
   fun landing a = (B.align (a, 2, B.Nops); e (a, X.Nop))
   val oddLandings = true
+  fun table (a, l, n) = (B.align (a, 4, B.Zeros); N.bind (a, l); B.zeros (a, 4 * n))
   fun finish a = let val {code, fixups, labelOffset, ...} = B.finish (a, fn _ => true)
                  in {code = code, fixups = fixups, labelOffset = labelOffset} end
 
@@ -159,9 +160,8 @@ struct
   fun zero (a, x) = e (a, X.Alu (X.XOR, X.L, X.R x, X.R x))
   fun minimum (a, x, u, v) = (N.movRR (a, x, u); N.cmpRR (a, u, v); e (a, X.Cmov (X.Above, X.Q, X.R v, x)))
   fun ld8x (a, d, b, ix, k) = e (a, X.Movzx (X.B, X.L, mbi (b, ix, 1, k), d))
-  fun ld32x (a, d, b, ix) = e (a, X.Mov (X.L, mbi (b, ix, 4, 0), X.R d))
+  fun ld32sx (a, d, b, ix, s, k) = e (a, X.Movsx (X.L, X.Q, mbi (b, ix, s, k), d))
   fun st8x (a, b, ix, k, r) = e (a, X.Mov (X.B, X.R r, mbi (b, ix, 1, k)))
-  fun st64xi (a, b, ix, k, n) = e (a, X.Mov (X.Q, imm n, mbi (b, ix, 8, k)))
   fun decrement (a, b, k) = e (a, X.Alu (X.SUB, X.Q, imm 1, mb (b, k)))
 
   (* the condition of the neutral level as the machine's *)

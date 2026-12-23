@@ -489,7 +489,6 @@
 - `VM_INTERRUPT` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-vm_interrupt) (`native`)
 - `VM_JIT_CALLS` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-vm_jit_calls) (`native`)
 - `VM_LINKED` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-vm_linked) (`native`)
-- `VM_NFUNCS` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-vm_nfuncs) (`native`)
 - `VM_OBJECTS_ALLOCATED` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-vm_objects_allocated) (`native`)
 - `VM_PC` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-vm_pc) (`native`)
 - `VM_RAISE_MARK` (val): [NATIVE_LAYOUT](../native/sig/NATIVE_LAYOUT.md#val-vm_raise_mark) (`native`)

@@ -65,7 +65,9 @@ struct
      the function's buffer for NativeAsm and NativeSequences; and the
      emitter's services: slow, a slow path's label, its code after the
      function's items; shared, the label of a block of code the function's
-     slow paths share, by its key, made once. Block labels are the blocks'
+     slow paths share, by its key, made once; table, the label of a table of
+     the labels given, after the function's code: 32 bits each, its distance
+     from the table's start. Block labels are the blocks'
      numbers, the others lab's. The types are the target's: its code buffer,
      its instructions, a place the layout fills (that of a helper's address),
      a symbol of the code and a condition. A used vreg's value is in a
@@ -91,6 +93,7 @@ struct
       fid : int,
       slow : (unit -> unit) -> int,
       shared : string * (unit -> unit) -> int,
+      table : int vector -> int,
       safe : {pre : int -> unit, pushed : int, helper : string, sync : bool, also : int list,
               post : int -> unit} -> unit,
       real : int * int -> unit,
@@ -169,17 +172,18 @@ struct
   fun isRaw s = s >= firstRaw
   fun rawIndex s = s - firstRaw
 
-  (* the program's tables, as the code made of it has them; and where the
-     bytecode has each function's code (codeRange: its first pc and the one
-     past its last) and in it the code of a position (pcRegions: each run of
-     pcs the line table gives that position, first and one past the last),
-     whose pcs native code gives its frames, so that a trace names the lines
-     the bytecode's would; and how many of the places of the return area a
+  (* the program's tables, as the code made of it has them; how many
+     functions it has (nprog), numbered from 0; and where the bytecode has
+     each function's code (codeRange: its first pc and the one past its
+     last) and in it the code of a position (pcRegions: each run of pcs the
+     line table gives that position, first and one past the last), whose pcs
+     native code gives its frames, so that a trace names the lines the
+     bytecode's would; and how many of the places of the return area a
      function's results fill go in registers (resultRegs, 0 to
      NATIVE_MACHINE.maxResultRegs: those of calls between native code only,
      D29 B) *)
   type progInfo = {arity : int -> int option, globalIx : int -> int, constIx : Literal.const -> int option,
-                   primIx : string -> int, bcLocals : int -> int,
+                   primIx : string -> int, nprog : int,
                    codeRange : int -> int * int, pcRegions : int * Low.pos option -> (int * int) list,
                    resultRegs : int -> int}
 
@@ -192,6 +196,28 @@ struct
      callee's among it, begins past them. *)
   fun frameSlots (nslots, nraw) = Int.max (Int.max (nslots, nraw), 1)
 
+  (* What the collector is told of a frame: which of its first 64 slots are
+     live, a mask, and of the others in a set as the image has it
+     (NativeImage.set), of no numbers where the frame has no more; whether
+     slot s is among them *)
+  type live = IntInf.int * NativeImage.set
+  val noSet : NativeImage.set = Vector.fromList []
+  fun isLive ((mask, set) : live, s) =
+    if s < 64 then IntInf.andb (IntInf.~>> (mask, Word.fromInt s), 1) = 1
+    else
+      let val k = (s - 64) div 16
+      in k < Vector.length set andalso Word.andb (Word.>> (Word.fromInt (Vector.sub (set, k)), Word.fromInt (s mod 16)), 0w1) = 0w1 end
+  (* the set of a frame's slots past the 64th that slots yields to add (it is given what adds one) *)
+  fun setOf (frame, slots : (int -> unit) -> unit) : NativeImage.set =
+    case NativeImage.setLength frame of
+      0 => noSet
+    | n =>
+        let
+          val a = Array.array (n, 0w0 : word)
+          fun add s = if s < 64 orelse isRaw s then ()
+                      else let val k = (s - 64) div 16 in Array.update (a, k, Word.orb (Array.sub (a, k), Word.<< (0w1, Word.fromInt (s mod 16)))) end
+        in slots add; Vector.tabulate (n, fn k => Word.toInt (Array.sub (a, k))) end
+
   (* ---- what the emission makes of a function (NativeEmitFn) ---- *)
   (* what the code tells the collector at each place it may collect, for
      the verifier (NativeVerify): the item of the allocation's items that
@@ -202,8 +228,12 @@ struct
   (* fixups: the places the code leaves for the layout to fill, the
      target's; rows: from where in the code it is of which position, by
      offset; depths: from where the code has how many bytes on the machine
-     stack below what it was entered with (none at its start) *)
+     stack below what it was entered with (none at its start); size: of
+     the code, which the tables follow, no instruction of theirs, each with
+     its item and where it is, and blocks where the labels they name are *)
   type 'fixup fnOut = {fid : int, code : Word8Vector.vector, fixups : 'fixup list, regEntry : int, frame : int, need : int,
-                       lands : NativeImage.landing list, told : (int * told * IntInf.int) list,
-                       rows : (int * Low.pos option) list, depths : (int * int) list}
+                       lands : NativeImage.landing list, syncs : NativeImage.sync list, sets : NativeImage.set list,
+                       told : (int * told * live) list,
+                       rows : (int * Low.pos option) list, depths : (int * int) list,
+                       size : int, tables : {item : int, at : int, entries : int} list, blocks : (int * int) list}
 end

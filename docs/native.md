@@ -58,7 +58,11 @@ it does under `runevm`.
 * **Frames** are in the VM's value stack, laid out as tier 2's: the collector
   and a trace walk them as they walk any other. A value that lives across a
   call is in its slot there; no heap pointer is in a machine register across
-  a call into C that may collect.
+  a call into C that may collect. The code tells the collector which slots
+  hold a live value, at each call it waits for and at each call into C it
+  runs in: a word of the first 64, and in a frame of more the set of the
+  others, which the image has by the frame's pc (`NativeImage.sync`). A dead
+  slot is no root, however large the frame.
 * **Registers:** on x86-64 `r13` holds the VM, `r14` the frame, `rbp` the
   allocation pointer; AArch64 has registers of its own for them. The rest are
   allocated in each function.
@@ -309,6 +313,13 @@ a part):
   oracle `levels`, at every level; the Basis Library suite (`rune:native`);
   and the limits of `tests/runtime` that native code has a part in (`tags`,
   `heap-stack`, `sizes`, `gc-log`).
+* **Calls both ways:** `exe` runs each program of `tests/aot` again with
+  every other function left out of its native code, those at tier 2, at tier 1
+  and interpreted.
+* **Switches:** `native/switches` (and `switches-aarch64`), of ten thousand
+  constructors and ints, run with the heap checked too, whose tables `readelf`
+  must take for data; and `native/verify`, what the verifier refuses of a
+  table (`tests/compiler/native-verify.sml`).
 * **The compiler as an executable** compiles itself to `bin/rune.rbc`'s bytes
   (`exe/@bootstrap`).
 * **Executables:** made with no toolchain on the path (`exe/@toolless`), run

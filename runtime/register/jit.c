@@ -162,10 +162,11 @@ static void jit_make(VM *vm, JitProgram *jit) {
        region in its bss */
     static int native_loaded;
     if (!native_loaded) { native_loaded = 1; nat_load(vm, jit); }
-    /* what each function's calls must fill: worked out now for all that have
-       no native code (which needs nothing filled, nat_load), since a call
-       through a closure reads it from the table at run time */
-    if (jit->fill_from) for (uint32_t i = 0; i < p->nfuncs; i++) jit_fill_from(vm, jit, i);
+    /* what each function's calls must fill, where one has no arity in the
+       section: worked out now for all that have no native code (which needs
+       nothing filled, nat_load), since a call through a closure then reads
+       it from the table at run time */
+    if (jit->fill_from && !jit->all_meta) for (uint32_t i = 0; i < p->nfuncs; i++) jit_fill_from(vm, jit, i);
     if (vm->jit.mode == JIT_ALL) {
         /* --jit-only=LO-HI compiles functions LO to HI alone: for finding,
            by halving, a function whose code is wrong; =odd or =even
@@ -365,8 +366,8 @@ static void jit_grow(VM *vm, JitProgram *jit) {
     }
     jit->code = p->code;
     jit->nfuncs = n;
-    if (jit->fill_from) for (uint32_t i = old; i < n; i++) jit_fill_from(vm, jit, i);
     for (uint32_t i = old; i < n; i++) if (!p->funcs[i].has_meta) jit->all_meta = 0;
+    if (jit->fill_from && !jit->all_meta) for (uint32_t i = 0; i < n; i++) jit_fill_from(vm, jit, i);   /* (those it has are kept) */
     if (vm->jit.mode == JIT_ALL && !vm->jit.only)
         for (uint32_t i = old; i < n; i++) jit_tier_up(vm, jit, i);
 }

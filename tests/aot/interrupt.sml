@@ -10,8 +10,9 @@
    loop whose head raises before its allocation and goes on in the handler,
    whose jump back so polls; and once before a call through a closure whose
    room check is the next to see it, in a loop of jumps back and in one of
-   tail calls between two functions; and in a loop that keeps reals across
-   a call, whose handler reads those its own frame kept (D27 B). *)
+   tail calls between two functions; in a loop that keeps reals across
+   a call, whose handler reads those its own frame kept (D27 B); and in a
+   loop that is a switch, which goes on by a table of the code. *)
 fun interrupt () = Posix.Process.kill (Posix.Process.K_PROC (Posix.ProcEnv.getpid ()), Posix.Signal.int)
 fun spin (n : int) : int = if n < 0 then n else spin (n + 1)
 fun run () = (interrupt (); "ran on: " ^ Int.toString (spin 0)) handle SML90.Interrupt => "interrupted"
@@ -54,6 +55,19 @@ fun wave (n : int, x : real, y : real) : real =
 fun inReals () =
   let val p = real (length (CommandLine.arguments ())) + 2.5 val q = p * 3.0
   in "ran on: " ^ Real.toString (wave (0, p, q)) handle SML90.Interrupt => "interrupted in the loop of reals: " ^ Real.toString (p + q) end
+datatype turn = T0 | T1 | T2 | T3 | T4 | T5 | T6 | T7
+fun turns (n : int, t : turn, l : int list) : int list =
+  (if n = 5 then interrupt () else ();
+   case t of
+     T0 => turns (n + 1, T1, l)
+   | T1 => turns (n + 1, T3, n :: l)
+   | T2 => turns (n + 1, T4, l)
+   | T3 => turns (n + 1, T2, l)
+   | T4 => turns (n + 1, T5, tl l)
+   | T5 => turns (n, T6, l)
+   | T6 => if n < 0 then l else turns (if n > 1000 then 10 else n + 1, T0, l)
+   | T7 => l)
+fun inTurns () = Int.toString (length (turns (0, T0, []))) handle SML90.Interrupt => "interrupted in the loop of a switch"
 val () = print ("caught: " ^ Bool.toString (Runtime.catchInterrupt ()) ^ "\n")
 val () = print (run () ^ "\n")
 val () = print (inLoop () ^ "\n")
@@ -64,3 +78,4 @@ val () = print (inRaises () ^ "\n")
 val () = print (inClosure () ^ "\n")
 val () = print (inTails () ^ "\n")
 val () = print (inReals () ^ "\n")
+val () = print (inTurns () ^ "\n")

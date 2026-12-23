@@ -34,7 +34,7 @@ struct
     end
 
   datatype stack = Entered of (int * int) list | Called of {makesBase : bool}
-  type piece = {name : string, start : int, entry : int, size : int, stack : stack}
+  type piece = {name : string, start : int, entry : int, size : int, tables : int, stack : stack}
   type line = {at : int, file : int, line : int, column : int}
   type bytecode = {size : int, functions : {name : string, start : int, size : int} list, files : string list, lines : line list}
   type source = {unit : string, directory : string, files : string list, lines : line list, bytecode : bytecode}
@@ -147,15 +147,28 @@ struct
      address, of 32 bits of an offset, and of a distance in 64 bits and in
      32; the pages the JIT's region has its own of, which on AArch64 may have
      64 KB; the type of .eh_frame's section and the note of what the
-     code keeps to. *)
+     code keeps to; and whether its symbols tell code from data. *)
   type elf = {target : BinfmtArch.target, address : int, offset : int, distance64 : int, distance32 : int,
-              page : int, unwind : Word32.word, note : Word8Vector.vector option}
+              page : int, unwind : Word32.word, note : Word8Vector.vector option, mapping : bool}
   val x86_64 : elf =
     {target = BinfmtArch.linuxX86_64, address = 1, offset = 10, distance64 = 24, distance32 = 2,   (* R_X86_64_64, _32, _PC64, _PC32 *)
-     page = 4096, unwind = E.shtX86_64Unwind, note = SOME property}
+     page = 4096, unwind = E.shtX86_64Unwind, note = SOME property, mapping = false}
   val aarch64 : elf =
     {target = BinfmtArch.linuxAArch64, address = 257, offset = 258, distance64 = 260, distance32 = 261,   (* R_AARCH64_ABS64, _ABS32, _PREL64, _PREL32 *)
-     page = 65536, unwind = E.shtProgbits, note = NONE}
+     page = 65536, unwind = E.shtProgbits, note = NONE, mapping = true}
+
+  (* the tables after the pieces' code: a symbol of data for those of each,
+     which objdump and debuggers then do not take for instructions *)
+  fun tablesOf (pieces : piece list) =
+    List.mapPartial (fn {name, start, size, tables, ...} =>
+                       if tables = 0 then NONE else SOME {name = name ^ ".tables", value = start + size, size = tables}) pieces
+  (* and where data and code begin, by the names that AArch64's ABI gives such places *)
+  fun mappingOf (pieces : piece list) =
+    let
+      fun go (_, []) = []
+        | go (afterData, {start, size, tables, ...} :: rest) =
+            (if afterData then [("$x", start)] else []) @ (if tables > 0 then [("$d", start + size)] else []) @ go (tables > 0, rest)
+    in if List.exists (fn p => #tables p > 0) pieces then go (true, pieces) else [] end
 
   (* How a debugger walks the frames of the SML functions (runtime/register/
      isa_regs.c, read_header, whose walk this is), in the words of DWARF's
@@ -324,8 +337,8 @@ struct
                               field's distance to the instruction's end off *)
                            if site < 0 orelse site + 4 > slotBase orelse slot < slotBase - 16 orelse slot > ncode
                            then raise Fail "native object: a slot's reference outside the code" else ()) slotRefs
-      val () = List.app (fn {start, entry, size, ...} : piece =>
-                           if start < 0 orelse entry < 0 orelse size < entry orelse start + size > slotBase
+      val () = List.app (fn {start, entry, size, tables, ...} : piece =>
+                           if start < 0 orelse entry < 0 orelse size < entry orelse tables < 0 orelse start + size + tables > slotBase
                            then raise Fail "native object: a function outside the code" else ()) pieces
       (* the table: the image's file without its code, which the executable
          holds in .text and .bss; its header still says the code's size *)
@@ -466,7 +479,7 @@ struct
                    (List.tabulate (List.length sections, fn k => debugIx + k), sections)
     end
 
-  fun elfObject ({target, address, offset, distance64, distance32, page, unwind, note} : elf, machine,
+  fun elfObject ({target, address, offset, distance64, distance32, page, unwind, note, mapping} : elf, machine,
                  parts as {text, rodata, ...} : parts, slotRefs : slot_reference list, slotBase, pieces : piece list, source) =
     let
       val zero = IntInf.fromInt 0
@@ -511,6 +524,11 @@ struct
                    :: symbolOf (unitName source, E.StbLocal, E.SttFile, E.Absolute, 0, 0)
                    :: List.map (fn {name, start, size, ...} : piece =>
                                   symbolOf (name, E.StbLocal, E.SttFunc, E.InSection textIx, start, size)) pieces
+                   @ List.map (fn {name, value, size} => symbolOf (name, E.StbLocal, E.SttObject, E.InSection textIx, value, size))
+                              (tablesOf pieces)
+                   @ (if mapping then List.map (fn (name, value) => symbolOf (name, E.StbLocal, E.SttNotype, E.InSection textIx, value, 0))
+                                               (mappingOf pieces)
+                      else [])
                    @ List.map (fn {name, section, value, size} => symbolOf (name, E.StbLocal, E.SttFunc, E.InSection section, value, size))
                               (moreSymbols (parts, source, textIx, regionIx)),
          relocations =
@@ -568,6 +586,8 @@ struct
          symbols = {name = symbol, place = P.InSection rdataIx, value = 0, function = false, external = true}
                    :: List.map (fn {name, start, ...} : piece =>
                                   {name = name, place = P.InSection textIx, value = start, function = true, external = false}) pieces
+                   @ List.map (fn {name, value, ...} => {name = name, place = P.InSection textIx, value = value, function = false, external = false})
+                              (tablesOf pieces)
                    @ List.map (fn {name, section, value, ...} => {name = name, place = P.InSection section, value = value, function = true, external = false})
                               (moreSymbols (parts, source, textIx, regionIx)),
          relocations =

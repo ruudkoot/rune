@@ -1,0 +1,11 @@
+:break tests/repl/lib/many.sml:2
+use "tests/repl/lib/many.sml";
+many 100;
+:bt
+:frame 1
+l0;
+l40;
+l70;
+l79;
+n;
+:continue

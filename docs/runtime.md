@@ -514,14 +514,17 @@ read back marks every global that is set as written, so the first minor
 collection after it takes them all.
 
 On the register VM, at every tier, the stack is a root by what is live
-where that is known. A register of a frame that waits for a call is a root
-only if the frame needs it when the call returns; a dead one that holds a
-pointer is not copied and is made unit. So a list whose last use is before
-a call does not survive the collections the callee makes, however long the
-callee runs. The liveness is the one the JIT keeps its registers by
-(`runtime/register/live.c`), worked out from a function's code the first
-time a collection finds a frame of it waiting; nothing is added to the
-bytecode, to an image, or to the code that runs.
+where that is known. A register of a frame that waits for a call is a
+root only if the frame needs it when the call returns; a dead one that
+holds a pointer is not copied and is made unit. So a list whose last use
+is before a call does not survive the collections the callee makes,
+however long the callee runs. The liveness is the one the JIT keeps its
+registers by (`runtime/register/live.c`), and of the registers past a
+function's 64th, which the JIT leaves in the frame, one of their own
+there, both worked out from a function's code the first time a
+collection finds a frame of it waiting (native code made ahead of time
+has its slots' with it); nothing is added to the bytecode, to an image,
+or to the code that runs.
 
 **CAF tables.** In a program with suspensions -- one some function of which
 says `UPDATE` or `BLACKHOLE`: rhc's, and lazy ML's -- a full collection
@@ -572,11 +575,17 @@ expects:
   that waits -- since docs/plans/performance.md's M6, which leaves a
   frame's registers as an earlier frame wrote them rather than filling them
   with unit, a register not written yet may hold what is long dead.
-* **Registers past a function's 64th are roots.** The liveness follows 64
-  registers a function. Two of the compiler's 2,263 functions have more;
-  the top level of a program is one function and usually does (the
-  compiler's has 1,081), so a temporary of the top level may be kept until
-  the program ends.
+* **The frame that runs in the JIT's code keeps the registers past its
+  function's 64th.** What compiled code tells is a word (`VM.top_live`).
+  Few functions have more registers, but the top level of a program is one
+  function and usually does (the compiler's has 1,081). A frame that waits
+  keeps of all of them only what is live there (`Function.live_more`), and
+  one of native code made ahead of time where it runs too. Until the
+  ir-and-optimization roadmap's M18 every slot past the 64th was a root
+  everywhere: the compiler, whose driver waits in a frame of 93 slots
+  natively while the program's stages run, held 529 MB live at its most
+  where it holds 454, and a temporary of the top level was kept until the
+  program ended.
 * **What a handler needs is kept at every call in its scope,** whether the
   callee raises or not. On the register VM it is kept there alone: a call
   outside every handler of its function keeps what its return needs, and one

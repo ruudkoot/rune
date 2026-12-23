@@ -218,14 +218,17 @@ functors-units' M10):
 
 With them go the schemes of the unit's globals they name that nothing else
 types (a copy's own), and their positions in another unit's source by that
-unit's name. In a body, a function that is this unit's copy of an earlier
-unit's is that unit's, which a later unit copies in its turn. A unit that
-names such a function depends on its body, whose hash is in the fingerprint
-of the value (*Fingerprints*, below). The tables give each instance of a body's datatype the layout
-the body fixed (`Ty.pinned`), unless the unit expanded the application
-that named it (an application of a functor the unit declares or marks,
-*The expansion* in [ir.md](ir.md)), whose instance is laid out from its
-realised types.
+unit's name. A session that loads the basis keeps each as those bytes
+(`Expand.importedValues`) until the first unit that copies it: in HOL4's
+session one in eight is ever copied, and as Mid, with the types they name,
+they were 22 MB of the 127 MB of its saved image. In a body, a function that
+is this unit's copy of an earlier unit's is that unit's, which a later unit
+copies in its turn. A unit that names such a function depends on its body,
+whose hash is in the fingerprint of the value (*Fingerprints*, below). The
+tables give each instance of a body's datatype the layout the body fixed
+(`Ty.pinned`), unless the unit expanded the application that named it (an
+application of a functor the unit declares or marks, *The expansion* in
+[ir.md](ir.md)), whose instance is laid out from its realised types.
 
 In a unit's signatures and functors, an environment that is a structure
 of a signature written before, renamed, is a reference to it

@@ -152,7 +152,6 @@ struct
   fun progInfoOf (low : L.program, code : Code.program) : progInfo =
     let
       val arities = List.foldl (fn (f : L.func, m) => IntMap.insert (m, #id f, List.length (#params f))) IntMap.empty low
-      val locals = List.foldl (fn (f : Code.func, m) => IntMap.insert (m, #id f, #nlocals f)) IntMap.empty (#funcs code)
       (* the code laid out as Emit lays it out: the functions in order, each
          item its size; and each position's runs, of a function there is
          Low of (a program linked of units has it of some alone: MidNative),
@@ -188,7 +187,7 @@ struct
        globalIx = fn g => case IntMap.find (!Code.globals, g) of SOME i => i | NONE => unsup "a global the code has not",
        constIx = fn c => StringMap.find (!Code.constIndex, Code.constKey c),
        primIx = Code.primIdx,
-       bcLocals = fn g => case IntMap.find (locals, g) of SOME n => n | NONE => unsup "a function with no code",
+       nprog = List.length (#funcs code),
        codeRange = fn g => case IntMap.find (ranges, g) of SOME r => r | NONE => unsup "a function with no code",
        resultRegs = fn g => if g >= 0 andalso g < Array.length (!resultRegsA) then Array.sub (!resultRegsA, g) else 0,
        pcRegions = fn (g, po) =>
@@ -317,11 +316,11 @@ struct
       val names = List.foldl (fn (f : Code.func, m) => IntMap.insert (m, #id f, #name f)) IntMap.empty (#funcs code)
       fun stub name = "rune_native_" ^ String.extract (name, 1, NONE)   (* Ssync, Sreload *)
     in
-      List.map (fn (start, {fid, code = c, regEntry, depths, ...} : 'fixup fnOut) =>
+      List.map (fn (start, {fid, code = c, size, regEntry, depths, ...} : 'fixup fnOut) =>
                   let val name = case IntMap.find (names, fid) of SOME n => n | NONE => "?"
-                  in {name = symbolName (name, fid), start = start, entry = regEntry, size = Word8Vector.length c,
+                  in {name = symbolName (name, fid), start = start, entry = regEntry, size = size, tables = Word8Vector.length c - size,
                       stack = NativeObject.Entered depths} end) placed
-      @ List.map (fn (name, start, size) => {name = stub name, start = start, entry = 0, size = size,
+      @ List.map (fn (name, start, size) => {name = stub name, start = start, entry = 0, size = size, tables = 0,
                                              stack = NativeObject.Called {makesBase = name = "Sreload"}}) stubs
     end
 
@@ -402,10 +401,11 @@ struct
       val level = statsLevel ()
       val funcs = #funcs code
       val nprog = List.length funcs
-      (* the bytecode's functions numbered by Low's ids, densely (a whole program) *)
-      val dense = #2 (List.foldl (fn (f : Code.func, (i, ok)) => (i + 1, ok andalso #id f = i)) (0, true) funcs)
+      (* the bytecode's functions numbered by Low's ids, densely (a whole
+         program), each with its arity in the representations section *)
+      val whole = #2 (List.foldl (fn (f : Code.func, (i, ok)) => (i + 1, ok andalso #id f = i andalso isSome (#meta f))) (0, true) funcs)
     in
-      if not dense then NONE
+      if not whole then NONE
       else
         let
           val info = progInfoOf (low, code)
@@ -493,9 +493,9 @@ struct
                    (settle (settleMade (List.mapPartial (fn f => if only (#id f) then compileFunc (machine, level, info, f) else NONE) low))))
           val {code = bytes, placed, stubs, helpers, reals, slotBase, slotRefs} =
             phase (5, fn () => layout (List.map #2 outs))
-          val fs = List.map (fn (start, {fid, code = c, regEntry, frame, need, lands, ...} : 'fixup fnOut) =>
+          val fs = List.map (fn (start, {fid, code = c, regEntry, frame, need, lands, syncs, sets, ...} : 'fixup fnOut) =>
                                {id = fid, start = start, size = Word8Vector.length c, regEntry = regEntry, frame = frame,
-                                need = need, landings = lands}) placed
+                                need = need, landings = lands, syncs = syncs, sets = sets}) placed
           val () =
             if level >= 1 then
               let
@@ -545,9 +545,10 @@ struct
   fun show (program : Code.program) (i : native option) =
     case i of
       NONE => "no image: the program is not one whole"
-    | SOME {image = {funcs, code, helpers, reals, nprog, ...}, ...} =>
+    | SOME {image = {funcs, code, helpers, reals, nprog, ...}, pieces, ...} =>
         let
           fun hex k = IntInf.fmt StringCvt.HEX k
+          fun hex' k = Int.fmt StringCvt.HEX k
           val names = List.foldl (fn (f : Code.func, m) => IntMap.insert (m, #id f, #name f)) IntMap.empty (#funcs program)
           fun helperName h =
             case (String.isPrefix "P" h, Int.fromString (String.extract (h, 1, NONE))) of
@@ -555,14 +556,19 @@ struct
                                    SOME (name, _, _) => "prim " ^ name
                                  | NONE => h)
             | _ => h
-          fun landing ({offset, pc, mask} : NativeImage.landing) =
+          (* how much of a function are tables, by where it starts *)
+          val tables = List.foldl (fn ({start, tables, ...} : NativeObject.piece, m) => IntMap.insert (m, start, tables)) IntMap.empty pieces
+          fun tablesAt start = getOpt (IntMap.find (tables, start), 0)
+          fun landing sets ({offset, pc, mask, set} : NativeImage.landing) =
             "  landing +" ^ Int.toString offset ^ ": pc " ^ Int.toString pc ^ ", live " ^ hex mask
-          fun func ({id, start, size, regEntry, frame, need, landings} : NativeImage.func) =
+            ^ (if null sets then "" else " and past the 64th " ^ String.concatWith " " (List.map hex' (Vector.foldr op:: [] (List.nth (sets, set)))))
+          fun func ({id, start, size, regEntry, frame, need, landings, sets, ...} : NativeImage.func) =
             ("function " ^ Int.toString id ^ " (" ^ (case IntMap.find (names, id) of SOME n => n | NONE => "?") ^ "): "
-             ^ Int.toString size ^ " bytes at " ^ Int.toString start
+             ^ Int.toString (size - tablesAt start) ^ " bytes at " ^ Int.toString start
+             ^ (case tablesAt start of 0 => "" | n => ", " ^ Int.toString n ^ " of tables")
              ^ (if regEntry >= 0 then ", register entry +" ^ Int.toString regEntry else "")
              ^ ", frame " ^ Int.toString frame ^ ", room " ^ Int.toString need)
-            :: List.map landing landings
+            :: List.map (landing sets) landings
         in
           String.concatWith "\n"
             ((Int.toString (List.length funcs) ^ " of " ^ Int.toString nprog ^ " functions, "

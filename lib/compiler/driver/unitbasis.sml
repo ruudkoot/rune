@@ -352,9 +352,9 @@ struct
   (* The names that no path reaches (what a signature hides, a functor's
      copy's own) and that a copy of f names, which a later unit makes, in the
      order it meets them: f's globals and types, and those of the functions
-     among them that it copies in turn, of the types of the others and of the
-     constructors of the datatypes *)
-  fun hiddenIn (hides : int * int -> bool, f : Mid.fundef) : (int * int) list =
+     among them that it copies in turn (bodies, the unit's), of the types of
+     the others and of the constructors of the datatypes *)
+  fun hiddenIn (hides : int * int -> bool, bodies : Mid.fundef StampTable.table, f : Mid.fundef) : (int * int) list =
     let
       val seen = Vector.tabulate (3, fn _ => StampTable.table 16)
       val found : (int * int) list ref = ref []
@@ -369,7 +369,7 @@ struct
         end
       fun later f = pending := f :: !pending
       fun hooks () : MidCodec.namer =
-        {stamp = meet (kStamp, fn g => case StampTable.find (!Expand.importedValues, g) of
+        {stamp = meet (kStamp, fn g => case StampTable.find (bodies, g) of
                                          SOME h => later (fn () => MidCodec.write (scratch, hooks ()) h)
                                        | NONE => Option.app (fn (_, t) => later (fn () => MidCodec.writeType (scratch, hooks ()) t))
                                                             (StampTable.find (!ToMid.importedSchemes, g))),
@@ -381,7 +381,8 @@ struct
       fun drain () = case List.rev (!pending) of [] => () | fs => (pending := []; List.app (fn f => f ()) fs; drain ())
     in MidCodec.write (scratch, hooks ()) f; drain (); List.rev (!found) end
 
-  fun notePaths (u : loaded, delta : Env.env, sigs : (string * SigMatch.sigma) list) : unit =
+  (* bodies: the functions of the unit that a later one copies, as read *)
+  fun notePaths (u : loaded, delta : Env.env, sigs : (string * SigMatch.sigma) list, bodies : Mid.fundef StampTable.table) : unit =
     let
       fun own (k, s) = s >= Vector.sub (#base u, k) andalso s < Vector.sub (#base u, k) + Vector.sub (#count u, k)
       val reached = ref StringMap.empty
@@ -397,7 +398,7 @@ struct
            else (StampTable.insert (Vector.sub (paths, k), s, p);
                  if k <> kStamp then ()
                  else
-                   (Option.app (fn f => copied := (f, p) :: !copied) (StampTable.find (!Expand.importedValues, s));
+                   (Option.app (fn f => copied := (f, p) :: !copied) (StampTable.find (bodies, s));
                     (* its worker, which a call of it in a later unit calls
                        (Workers.across), and which nothing else names there *)
                     Option.app (fn (w, _) => put (kStamp, w, p ^ " worker")) (StampTable.find (!Workers.across, s)))))
@@ -422,7 +423,7 @@ struct
               i + 1
             end
         in
-          List.app (fn (f, p) => ignore (List.foldl (place p) 0 (hiddenIn (hides, f)))) (List.rev (!copied));
+          List.app (fn (f, p) => ignore (List.foldl (place p) 0 (hiddenIn (hides, bodies, f)))) (List.rev (!copied));
           List.app (fn (k, v) => put (k, v, String.concatWith ";" (List.rev (valOf (StampTable.find (Vector.sub (places, k), v))))))
                    (List.rev (!order))
         end
@@ -1933,6 +1934,7 @@ struct
       fun withoutRange m = IntMap.foldRange (fn (stamp, _, kept) => IntMap.remove (kept, stamp)) m (t0, t1) m
     in
       Elaborate.restore (#snapshot s); Translate.primAliases := #primAliases s; Lower.knownBefore := #knownBefore s;
+      Expand.forget ();
       clearSealed T.sealedInt64; clearSealed T.sealedWord64; clearSealed T.sealedIntInf;
       StampTable.removeRange (Ty.binders, s0, s1);
       StampTable.removeRange (Ty.exnArgs, s0, s1);
@@ -3390,16 +3392,46 @@ struct
                  and the templates of their structures (renamedEnv) *)
               sigsRead : SigMatch.sigma StringMap.map ref, hereTemplates : template StringMap.map ref}
 
-  fun rnameAt (r : P.reader, d : dec, k : int) : int =
+  fun rnameBy (base : int vector, imports : int vector vector) (r : P.reader, k : int) : int =
     (case P.rbyte r of
         0 => P.rint r
-      | 1 => Vector.sub (#base d, k) + P.rnat r
+      | 1 => Vector.sub (base, k) + P.rnat r
       | 2 =>
           let val i = P.rnat r
-          in if i >= Vector.length (Vector.sub (#imports d, k)) then raise P.Bad "an import out of range"
-             else Vector.sub (Vector.sub (#imports d, k), i)
+          in if i >= Vector.length (Vector.sub (imports, k)) then raise P.Bad "an import out of range"
+             else Vector.sub (Vector.sub (imports, k), i)
           end
       | _ => raise P.Bad "not a name")
+  fun rnameAt (r : P.reader, d : dec, k : int) : int = rnameBy (#base d, #imports d) (r, k)
+
+  (* A function that a later unit copies, from the bytes of the basis it is
+     in: its names by that basis's numbers and imports, its files by fileOf,
+     and the first offset of each from offsets, the rest from that one *)
+  fun rvalue (base : int vector, imports : int vector vector, fileOf : string option -> string)
+             (r : P.reader, offsets : int list ref) : Mid.fundef =
+    let
+      val name = rnameBy (base, imports)
+      val next = !privateNext
+      val most = ref 0
+      fun local' i = (if i > !most then most := i else (); next - i)
+      val here = ref ""
+      val firsts : int StringMap.map ref = ref StringMap.empty
+      fun offset () =
+        let val n = P.rint r
+        in
+          case StringMap.find (!firsts, !here) of
+            SOME first => first + n
+          | NONE =>
+              case !offsets of
+                [] => raise P.Bad "where a function is"
+              | first :: rest => (offsets := rest; firsts := StringMap.insert (!firsts, !here, first); first + n)
+        end
+      val body =
+        MidCodec.read (r, {stamp = fn () => name (r, kStamp), tycon = fn () => name (r, kTycon), tvar = fn () => name (r, kTvar),
+                           file = fn () => let val f = fileOf (P.roption P.rstring r) in here := f; f end,
+                           offset = offset, local' = local'})
+        handle MidCodec.Bad m => raise P.Bad m
+    in privateNext := next - !most - 1; body end
 
   fun rname (d : dec, k : int) : int = rnameAt (#r d, d, k)
 
@@ -4578,49 +4610,43 @@ struct
                                                 binding = binding, code = code}))
                    funs
       (* its functions that a later unit that names one copies
-         (Expand.withInlined) *)
-      val values =
+         (Expand.withInlined): each read here for the names no path reaches
+         (notePaths), its types in no table that would keep them, and kept
+         as the bytes it is read from (Expand.importedValues) *)
+      val sourceOf : (string * string) list ref = ref []
+      fun fileOf NONE = file
+        | fileOf (SOME f) =
+            if String.isPrefix "\001" f then
+              case List.find (fn (f', _) => f' = f) (!sourceOf) of
+                SOME (_, path) => path
+              | NONE =>
+                  let
+                    val n = String.extract (f, 1, NONE)
+                    val path = case List.find (fn (l : loaded) => #name l = n) (!units) of SOME l => #file l | NONE => n
+                  in sourceOf := (f, path) :: !sourceOf; path end
+            else f
+      val readValue = rvalue (base, imports, fileOf)
+      val bodies : Mid.fundef StampTable.table = StampTable.table 16
+      val valuesAt = !(#pos a)
+      val found =
         if only then [] else
-        P.rlist (fn a =>
-                   let
-                     val s = rname (da, kStamp)
-                     val base = !privateNext
-                     val most = ref 0
-                     fun local' i = (if i > !most then most := i else (); base - i)
-                     (* each source's first offset, then the rest from it *)
-                     val here = ref ""
-                     val firsts : int StringMap.map ref = ref StringMap.empty
-                     fun offset () =
-                       let val n = P.rint a
-                       in
-                         case StringMap.find (!firsts, !here) of
-                           SOME first => first + n
-                         | NONE =>
-                             case !offsets of
-                               [] => raise P.Bad "where a function is"
-                             | first :: rest => (offsets := rest; firsts := StringMap.insert (!firsts, !here, first); first + n)
-                       end
-                     fun fileOf NONE = file
-                       | fileOf (SOME f) =
-                           if String.isPrefix "\001" f
-                           then let val n = String.extract (f, 1, NONE)
-                                in case List.find (fn (l : loaded) => #name l = n) (!units) of
-                                     SOME l => #file l
-                                   | NONE => n
-                                end
-                           else f
-                     val body =
-                       MidCodec.read (a, {stamp = fn () => rname (da, kStamp), tycon = fn () => rname (da, kTycon),
-                                          tvar = fn () => rname (da, kTvar),
-                                          file = fn () => let val f = fileOf (P.roption P.rstring a) in here := f; f end,
-                                          offset = offset, local' = local'})
-                       handle MidCodec.Bad m => raise P.Bad m
-                   in
-                     privateNext := base - !most - 1;
-                     StampTable.insert (!Expand.importedValues, s, body);
-                     Expand.anyImported := true;
-                     s
-                   end) a
+        Ty.apart (fn () =>
+          P.rlist (fn a =>
+                     let
+                       val s = rname (da, kStamp)
+                       val (at, places) = (!(#pos a) - valuesAt, !offsets)
+                     in StampTable.insert (bodies, s, readValue (a, offsets)); (s, at, places) end) a)
+      val values = List.map #1 found
+      val () =
+        if null found then ()
+        else
+          let val bytes = String.substring (pickle, valuesAt, !(#pos a) - valuesAt)
+          in
+            List.app (fn (s, at, places) =>
+                        StampTable.insert (!Expand.importedValues, s,
+                                           Expand.Bytes (fn () => readValue ({s = bytes, pos = ref at}, ref places)))) found;
+            Expand.anyImported := true
+          end
       val hashes = if only then [] else P.rlist P.rstring a
       val () = if List.length hashes = List.length values then () else raise P.Bad "a function's hash for each"
       val () = ListPair.app (fn (s, h) => StampTable.insert (!inlineHashes, s, h)) (values, hashes)
@@ -4714,7 +4740,7 @@ struct
     in
       lastBindings := {sigs = sigs, funs = funs, overloads = overloads};
       if !lateLoading then () else register u;
-      notePaths (u, delta, sigs);
+      notePaths (u, delta, sigs, bodies);
       (* a unit loaded late has its paths from its light load *)
       if !indexPaths andalso not (!lateLoading) then enterPaths (identity, unitPaths delta) else ();
       if !lazy then lazyUnits := StringMap.insert (!lazyUnits, identity, Materialised {delta = delta, sigs = sigs, funs = funs})
@@ -5121,12 +5147,18 @@ struct
      (sameAgain); of an entry loaded across a unit that changed it names the
      new unit, and is what compiling it would give. *)
   fun exportAgain ({start : start, name : string, file : string, mode : Source.mode}, l : result) : exported =
+    let
+      (* reading the functions that later units copy names their own (rvalue) *)
+      val next = !privateNext
+    in
       write ({sigs = #sigs l, funs = #funs l,
-              values = List.map (fn s => (s, valOf (StampTable.find (!Expand.importedValues, s)))) (#values l),
+              values = List.map (fn s => (s, Expand.read (valOf (StampTable.find (!Expand.importedValues, s))))) (#values l),
               schemes = List.map (fn g => (g, valOf (StampTable.find (!ToMid.importedSchemes, g)))) (#schemes l),
               body = fn g => StampTable.find (!Expand.imported, g), again = true},
              {start = start, name = name, file = file, text = fn () => "", mode = mode, delta = #delta l,
               fixity = Fixity.extend (#fixity start, #directives l)})
+      before privateNext := next
+    end
 
   (* a pickle's basis, past what its compile counted and its source's hash *)
   fun basisOf (pickle : string) : string =

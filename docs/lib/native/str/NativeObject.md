@@ -29,14 +29,14 @@ What each means is on [`NATIVE_OBJECT`](../sig/NATIVE_OBJECT.md); the types are 
 | --- | --- | --- |
 | type | [`bytecode`](../sig/NATIVE_OBJECT.md#type-bytecode) | `{files : string list, functions : {name : string, size : int, start : int} list, lines : line list, size : int}` |
 | type | [`line`](../sig/NATIVE_OBJECT.md#type-line) | `{at : int, column : int, file : int, line : int}` |
-| type | [`piece`](../sig/NATIVE_OBJECT.md#type-piece) | `{entry : int, name : string, size : int, stack : stack, start : int}` |
+| type | [`piece`](../sig/NATIVE_OBJECT.md#type-piece) | `{entry : int, name : string, size : int, stack : stack, start : int, tables : int}` |
 | type | [`slot_reference`](../sig/NATIVE_OBJECT.md#type-slot_reference) | `{relocation : int, site : int, slot : int}` |
 | type | [`source`](../sig/NATIVE_OBJECT.md#type-source) | `{bytecode : bytecode, directory : string, files : string list, lines : line list, unit : string}` |
 | datatype | [`stack`](../sig/NATIVE_OBJECT.md#type-stack) | `Entered` &#124; `Called` |
 | type | [`target`](../sig/NATIVE_OBJECT.md#type-target) | *a type of its own* |
 | val | [`linuxAArch64`](../sig/NATIVE_OBJECT.md#val-linuxaarch64) | `target` |
 | val | [`linuxX86_64`](../sig/NATIVE_OBJECT.md#val-linuxx86_64) | `target` |
-| val | [`object`](../sig/NATIVE_OBJECT.md#val-object) | `{image : {code : Word8Vector.vector, flags : int, funcs : {frame : int, id : int, landings : {mask : IntInf.int, offset : int, pc : int} list, need : int, regEntry : int, size : int, start : int} list, helpers : (int * string) list, layoutKey : int, nprog : int, programHash : int, programSize : int, reals : (int * int) list}, pieces : piece list, program : Word8Vector.vector, slotBase : int, slotRefs : slot_reference list, source : source option, target : target} -> Word8Vector.vector` |
+| val | [`object`](../sig/NATIVE_OBJECT.md#val-object) | `{image : {code : Word8Vector.vector, flags : int, funcs : {frame : int, id : int, landings : {mask : IntInf.int, offset : int, pc : int, set : int} list, need : int, regEntry : int, sets : int vector list, size : int, start : int, syncs : {pc : int, set : int} list} list, helpers : (int * string) list, layoutKey : int, nprog : int, programHash : int, programSize : int, reals : (int * int) list}, pieces : piece list, program : Word8Vector.vector, slotBase : int, slotRefs : slot_reference list, source : source option, target : target} -> Word8Vector.vector` |
 | val | [`symbol`](../sig/NATIVE_OBJECT.md#val-symbol) | `string` |
 | val | [`windowsX86_64`](../sig/NATIVE_OBJECT.md#val-windowsx86_64) | `target` |
 

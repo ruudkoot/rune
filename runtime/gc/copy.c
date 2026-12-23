@@ -301,6 +301,7 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
         size_t end = fr[k + 1].base < vm->sp ? fr[k + 1].base : vm->sp;
         uint32_t n;
         uint64_t regs = vm_frame_slots(vm, f, f + 1, &n);
+        if (n > 64) vm_frame_far(vm, f, f + 1, n, end);
         GC_BELOW_FRAME(vm, f, at, end, STACK_VISIT);
         for (uint32_t r = 0; r < n && at < end; r++, at++) {
             if (r >= 64 || ((regs >> r) & 1)) {
@@ -318,6 +319,7 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
            wrote, and none is filled with unit */
         const FrameRef *f = &fr[nf - 1];
         uint32_t n = vm_compiled_slots(&vm->prog.funcs[f->func]);
+        if (n > 64) vm_top_far(vm, f, n);
         GC_BELOW_FRAME(vm, f, at, vm->sp, STACK_VISIT);
         for (uint32_t r = 0; r < n && at < vm->sp; r++, at++) {
             if (r >= 64 || ((vm->top_live >> r) & 1)) { live++; visit(vm, &vm->stack[at]); }   /* (above rec: no bits) */

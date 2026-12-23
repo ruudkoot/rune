@@ -45,29 +45,37 @@ only inside `vm_alloc`, with the value stack below `sp`, the globals, the
 constants, each frame's closure and the built-in exceptions as its roots,
 and for a minor collection the cards the barrier marked. There are no
 stack maps: every slot is a word whose low bit tells an immediate from a
-pointer. Of the stack, the registers of a frame
-that waits for a call are roots as far as they are live there
-(`VM.frame_live`, which `vm_loop` sets to `reg_frame_live` of `live.c`):
-the collector asks with the frame's function and the pc its callee returns
-to, gets the registers live at that instruction joined with what the
-innermost handler of the function's installed at the call needs (one the
-callee may raise into; none of the function's others, `inner_handlers` of
-`live.c`), and writes unit into a dead register that holds
-a pointer, so that the frame, running again with all its registers roots,
-has nothing that points into the space left behind. The answer for a
-function is made from its code when first asked for -- the pcs its calls
-return to and a word of 64 registers for each (`Function.live_pc`,
-`live_at`) -- and goes with the program. The frame that runs keeps every
-register where the interpreter runs it; where compiled code does, the code
-said which are live at the call into C it made (`VM.top_live`, at every
-sync; the driver forgets it when the code hands back), and the frame is
-taken as one that waits -- since M6 of docs/plans/performance.md a frame's
-registers are not filled with unit, and one not written yet may hold what
-an earlier frame there left. A register past the 64th is a root. The liveness is the one
-tier 2 writes its homes back by, so an instruction's registers are its
-operands, as the tables say (`reg_uses_defs`): one that read a register
-its operands do not name would lose it at a collection. `-DRUNE_ROOTS_ALL`
-builds a VM with every register a root, to measure against. The
+pointer. Of the stack, the registers of a frame that waits for a call
+are roots as far as they are live there (`VM.frame_live`, which
+`vm_loop` sets to `reg_frame_live` of `live.c`): the collector asks with
+the frame's function and the pc its callee returns to, gets the
+registers live at that instruction joined with what the innermost
+handler of the function's installed at the call needs (one the callee
+may raise into; none of the function's others, `inner_handlers` of
+`live.c`), and writes unit into a dead register that holds a pointer, so
+that the frame, running again with all its registers roots, has nothing
+that points into the space left behind. The answer for a function is
+made from its code when first asked for -- the pcs its calls return to
+and for each a word of the first 64 registers (`Function.live_pc`,
+`live_at`), and of a function of more the set of the others that are
+live, which most of its calls have alike (`live_more`; an analysis of
+its own, over blocks: `far_liveness`), the dead ones past the 64th made
+unit before the frame is walked (`vm_frame_far`), so that the walk of
+the frames of a deep recursion pays nothing for them -- and goes with
+the program. The frame that runs keeps every register where the
+interpreter runs it; where compiled code does, the code said which are
+live at the call into C it made (`VM.top_live`, at every sync; the
+driver forgets it when the code hands back), and the frame is taken as
+one that waits -- since M6 of docs/plans/performance.md a frame's
+registers are not filled with unit, and one not written yet may hold
+what an earlier frame there left. That word is of the first 64
+registers: the JIT's code keeps those past them until the frame waits,
+and native code made ahead of time tells of them by the pc of its sync
+(`vm_top_far`). The liveness is the one tier 2 writes its homes back by,
+so an instruction's registers are its operands, as the tables say
+(`reg_uses_defs`): one that read a register its operands do not name
+would lose it at a collection. `-DRUNE_ROOTS_ALL` builds a VM with every
+register a root, to measure against. The
 stores into the heap are `SETENV`, the primitives `ref_set` and
 `array_update` (in `runtime/prims.c`, and in the loop through `HEAP_STORE` of
 `runtime/register/fastprim.h`) and a few more primitives; each is
@@ -1086,38 +1094,47 @@ driver's first look at it), its frame grown to the code's; anywhere else
 the top level stays the interpreter's, and an image whose functions give
 results in registers (its flag 1, below) is refused.
 
-The code keeps tier 2's frames and protocols (the registers named here are
-x86-64's; the paragraph on AArch64 has its own): the frame in `r14`, the
-allocation pointer in `rbp`, the header of return word, closure and info
-word below the base; the frame's slots those the code uses, its
+The code keeps tier 2's frames and protocols (the registers named here
+are x86-64's; the paragraph on AArch64 has its own): the frame in `r14`,
+the allocation pointer in `rbp`, the header of return word, closure and
+info word below the base; the frame's slots those the code uses, its
 parameters' and its spills' (`NativeItems.frameSlots`,
 `Function.native_slots`), not the bytecode's registers, which a deep
 recursion would have the memory of. The interpreter makes frames of the
-same functions, of the bytecode's size, in a callback and from an image; a
-frame is the native code's where the frame above it returns into such
+same functions, of the bytecode's size, in a callback and from an image;
+a frame is the native code's where the frame above it returns into such
 (`vm_frame_slots`); a call's landings at odd addresses, each with the
-slots live there (`reg_frame_live_set`, `runtime/register/live.c`, makes a
-native function's table of them, which the collector reads as it reads one
-worked out from the bytecode); the VM made exact before a call into C (a
+slots live there (`reg_frame_live_set`, `runtime/register/live.c`, makes
+a native function's table of them, which the collector reads as it reads
+one worked out from the bytecode), and of a frame of more than 64 slots
+each sync as well, with a pc of its own, by which the collector finds
+the slots live past the 64th (`NativeImage.sync`;
+`tests/aot/deadslots.sml`); the VM made exact before a call into C (a
 stub that writes `fp`, `func`, `sp`, `top_live`, `top_frame` and the
-allocation pointer, the site the `pc`); the handlers' `native` addresses.
-A frame's pc, where it waits and where it runs, is one of the bytecode's
-code of the position its Low came from, a landing's its own, so that a
-trace names the lines the bytecode's would. What it does not keep: the
-count (`--count` counts the interpreter's instructions alone, D31), and
-the bytecode's frames: an image of the run (`Runtime.save`, the emulated
-fork) is refused, `EBUSY` (`runtime/image.c`), and there is no debugger
-(`dbg_get`), whose debug mode has every frame return into the interpreter.
-The code of `Runtime.restore` leaves for the driver where the world became
-another (`PRIM_NEW_WORLD`), and `Runtime.link` has the JIT's tables grow
-and goes on (`nat_h_link`).
+allocation pointer, the site the `pc`); the handlers' `native`
+addresses. A frame's pc, where it waits and where it runs, is one of the
+bytecode's code of the position its Low came from, a landing's its own,
+so that a trace names the lines the bytecode's would. What it does not
+keep: the count (`--count` counts the interpreter's instructions alone,
+D31), and the bytecode's frames: an image of the run (`Runtime.save`,
+the emulated fork) is refused, `EBUSY` (`runtime/image.c`), and there is
+no debugger (`dbg_get`), whose debug mode has every frame return into
+the interpreter. The code of `Runtime.restore` leaves for the driver
+where the world became another (`PRIM_NEW_WORLD`), and `Runtime.link`
+has the JIT's tables grow and goes on (`nat_h_link`).
 
 * **Calls** to a function the image has pass the arguments in registers
   (D29 B: `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`; more, in the callee's
   slots) and jump to its register entry; any other call goes as tier 2's
   do, the arguments in the callee's first slots and the function's word in
   `r11`, through the table of calls -- into tier 2's code or the
-  interpreter, which return to the call's landing as to tier 2's.
+  interpreter, which return to the call's landing as to tier 2's. Nobody
+  fills the callee's other registers: they lie in the stack's clean part
+  (above), and the code of a function that has its arity in the section
+  reads none that it has not written. Every function of an image has one
+  (`NativeBackend.imageOf` makes no other), and those of a unit loaded
+  since are called by the general path, which fills the registers of one
+  that has none (`tests/aot/fillregs.sml`).
   **Results** past the first (`RETN`'s places, from -O2) go in registers
   too, `rdx`, `rcx`, `r8` and `r9` (the rest in `VM.rets`), between
   functions whose every caller is the image's: the back end joins the
@@ -1128,12 +1145,26 @@ and goes on (`nat_h_link`).
   caller reads fills the others with unit, since a register holds no value
   else. The return barrier (`ms_emit_barrier`) keeps the four across its
   call (`tests/aot/results.sml`). A call through a closure whose check
-  fails (a partial application, a closure of another arity) takes the
-  general path, `nat_h_apply`, which sorts the arguments out as
+  fails (a partial application, a closure of another arity, a function of
+  a unit loaded since) takes the general path, `nat_h_apply`, which sorts the arguments out as
   `reg_apply` does and gives the function's word; in a tail call it moves
   the callee's frame down onto the caller's once it has allocated, the
   return word kept, so that a loop through it runs in constant stack
   (`tests/aot/tail.sml`).
+* **Switches** (`switchCode`, `lib/native/backend/select.sml`): fewer
+  than six cases are told apart by comparisons, two at a time where they
+  are the least there are; more, by a table after the function's code,
+  that has of each number from the least case's to the greatest's how
+  far its block is from the table's start, 32 bits, so that nothing in
+  it is relocated. One unsigned comparison, of the number less the least
+  case's, is for both ends. The tables are no instructions, and what
+  reads the code is told so: a function's symbol and what the debug
+  sections say of it end before its tables, whose own symbol,
+  `NAME#N.tables`, is of data (on AArch64 there are the ABI's `$d` and
+  `$x` too), and the dump says how large they are. The verifier holds
+  each entry to the start of a block that the switch goes to
+  (`tests/aot/switch.sml`; `native/switches`, of ten thousand cases;
+  `native/verify`).
 * **Reals across a call** (D27 B): no register survives one, and a frame's
   slots hold values, so a value that waits in the frame is in its slot. A
   real does not: its 64 bits go to a *raw slot*, in the area beside the
@@ -1152,15 +1183,20 @@ and goes on (`nat_h_link`).
   finds none for are spilled so as well. The verifier holds raw slots to
   the frame and to being written before they are read
   (`tests/aot/rawslots.sml`, `rawlimit.sml`).
-* **64-bit numbers**: an `Int64.int` or a `Word64.word` that an operation
-  makes and another reads is kept as its 64 bits, in a floating-point
-  register, and across a call in a raw slot, as a real is; an operation
-  moves its operands' bits to the general scratch registers and its
-  result's back, one instruction each. Its value -- an immediate, or a box
-  past 63 bits (`mkint64`, `mkword64`) -- is made where one is wanted: a
-  field, an argument, a result, a primitive not done in line. One that is
-  only passed on, or widened from an int or a word and narrowed again,
-  stays the value it came as. Which operations read their operands signed
+* **64-bit numbers**: an `Int64.int` or a `Word64.word` that an
+  operation makes and another reads is kept as its 64 bits, in a
+  floating-point register, and across a call in a raw slot, as a real
+  is; an operation moves its operands' bits to the general scratch
+  registers and its result's back, one instruction each. Its value -- an
+  immediate, or a box past 63 bits (`mkint64`, `mkword64`) -- is made
+  where one is wanted: a field, an argument, a result, a primitive not
+  done in line. One that is only passed on, or widened from an int or a
+  word and narrowed again, stays the value it came as. But what a loop
+  keeps for one within it, a real or such a number that it only passes
+  on in jumps to what is kept as bits, and is given as bits in every
+  jump to it, is kept as bits too, or each of those jumps would decode
+  it (`fPassed`, `lib/native/backend/select.sml`;
+  `tests/aot/realpass.sml`). Which operations read their operands signed
   is told by the operation, since the representations section does not
   know every operand's (`tests/aot/bits64.sml`).
 * **Polls** (D30 B): a call's is its room check, whose limit an interrupt
@@ -1192,11 +1228,11 @@ and goes on (`nat_h_link`).
   while the low-pause collector marks (`tests/aot/fastpaths.sml`). A real
   whose bits did not change is given as the box it was decoded from.
 * **The verifier** (D9, `NativeVerify`, from level 2 of the lint): each
-  function's frame within the layout and its spill slots inside it, every
-  label bound, each landing's mask holding the slots live while the call
-  waits (with those a handler reads) and each sync's those live there,
-  nothing read before it is written; and the image's functions in order,
-  aligned and inside its code.
+  function's frame within the layout and its spill slots inside it,
+  every label bound, each landing's mask holding the slots live while
+  the call waits (with those a handler reads) and each sync's those live
+  there, nothing read before it is written, each switch's table right;
+  and the image's functions in order, aligned and inside its code.
 `RUNE_NATIVE_STATS=1` makes `rune` say how much of the program the back
 end made and why it left the rest (`=2`: each function it left), and
 `runevm` the image it loaded; `RUNE_NATIVE_ONLY=LO-HI` (or `odd`, `even`, `~K`)

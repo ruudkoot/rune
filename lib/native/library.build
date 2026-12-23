@@ -12,6 +12,7 @@
    more than a 31-bit int (R40, R41). *)
 requires binary x64 aarch64 binfmt end
 friends ../../rune.build ../../rhc.build ../../rprolog.build ../../rscheme.build ../../rlisp.build
+        ../../tests/compiler/native-verify.build
         ../../tests/pl/abi/support_abi.build ../../tests/scm/abi/support_abi.build ../../tests/cl/abi/support_abi.build end
 exports (signature NATIVE_ASM, structure NativeAsm, structure NativeAsmA64,
          signature NATIVE_SEQUENCES, structure NativeSequences, structure NativeSequencesA64,

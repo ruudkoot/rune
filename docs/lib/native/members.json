@@ -565,16 +565,37 @@
    "members": [
     {
      "kind": "type",
+     "name": "set",
+     "spec": "type set = int vector",
+     "doc": "Which of a frame's slots past the 64th hold a value: bit i of the k-th number is of slot 64 + 16 k + i.\n\nIt has the `setLength` of the frame's slots.\n\n",
+     "page": "sig/NATIVE_IMAGE.md#type-set"
+    },
+    {
+     "kind": "val",
+     "name": "setLength",
+     "spec": "val setLength : int -> int",
+     "doc": "`setLength n` is how many numbers a set of a frame of `n` slots has: 0 up to 64, else four for each 64 past them.\n\n**Example** `List.map NativeImage.setLength [1, 64, 65, 128, 129] = [0, 0, 4, 4, 8]`\n\n",
+     "page": "sig/NATIVE_IMAGE.md#val-setlength"
+    },
+    {
+     "kind": "type",
      "name": "landing",
-     "spec": "type landing = {offset : int, pc : int, mask : IntInf.int}",
-     "doc": "A place the code is entered at from outside, by a return.\n\nIts offset from the function's start, the bytecode's pc the frame\nshows while it waits there, and the frame's slots below 64 that hold a\nvalue there (bit i, slot i).\n\n",
+     "spec": "type landing = {offset : int, pc : int, mask : IntInf.int, set : int}",
+     "doc": "A place the code is entered at from outside, by a return.\n\nIts offset from the function's start, the bytecode's pc the frame\nshows while it waits there, the frame's slots below 64 that hold a\nvalue there (bit i, slot i), and, of a frame of more than 64, the\nnumber among the function's sets, from 0, of that of its others.\n\n",
      "page": "sig/NATIVE_IMAGE.md#type-landing"
     },
     {
      "kind": "type",
+     "name": "sync",
+     "spec": "type sync = {pc : int, set : int}",
+     "doc": "A place where the code of a frame of more than 64 slots calls into C.\n\nThe pc the frame shows there, its own among the function's, and the\nnumber of the set of its slots past the 64th: which of the first 64\nhold a value there the code tells the VM itself.\n\n",
+     "page": "sig/NATIVE_IMAGE.md#type-sync"
+    },
+    {
+     "kind": "type",
      "name": "func",
-     "spec": "type func = {id : int, start : int, size : int, regEntry : int, frame : int, need : int, landings : landing list}",
-     "doc": "A function's code.\n\nIts id, where it starts in the code and its size, the offset of its\nentry for a known call (arguments in registers), its frame's slots,\nthe room it wants above its base and its landings.\n\n",
+     "spec": "type func = {id : int, start : int, size : int, regEntry : int, frame : int, need : int, landings : landing list,\n             syncs : sync list, sets : set list}",
+     "doc": "A function's code.\n\nIts id, where it starts in the code and its size, the offset of its\nentry for a known call (arguments in registers), its frame's slots,\nthe room it wants above its base and its landings; and, of a frame of\nmore than 64 slots, its syncs, and the sets that these and the\nlandings have, each once.\n\n",
      "page": "sig/NATIVE_IMAGE.md#type-func"
     },
     {
@@ -883,13 +904,6 @@
      "spec": "val VM_RETS : int",
      "doc": "`VM_RETS` is `offsetof(VM, rets)`.\n\n",
      "page": "sig/NATIVE_LAYOUT.md#val-vm_rets"
-    },
-    {
-     "kind": "val",
-     "name": "VM_NFUNCS",
-     "spec": "val VM_NFUNCS : int",
-     "doc": "`VM_NFUNCS` is `offsetof(VM, prog.nfuncs)`.\n\n",
-     "page": "sig/NATIVE_LAYOUT.md#val-vm_nfuncs"
     },
     {
      "kind": "val",
@@ -1369,8 +1383,8 @@
     {
      "kind": "type",
      "name": "piece",
-     "spec": "type piece = {name : string, start : int, entry : int, size : int, stack : stack}",
-     "doc": "A piece of the code: its name, where it starts in the code, its size and its stack.\n\nThe name is its symbol and a debugger's name for it, one: perf takes a\nfunction whose two names differ for one inlined in the other. `entry` is how far from its start every call of it passes: a function\nthat the VM's protocol enters at its start takes its arguments there\nand goes on where native code enters it. A debugger is told of the\nfunction from there on, so that a breakpoint on its name or its line\nis reached however it is called; the symbol is of the whole.\n\n",
+     "spec": "type piece = {name : string, start : int, entry : int, size : int, tables : int, stack : stack}",
+     "doc": "A piece of the code: its name, where it starts in the code, its size and its stack.\n\nThe name is its symbol and a debugger's name for it, one: perf takes a\nfunction whose two names differ for one inlined in the other. `entry` is how far from its start every call of it passes: a function\nthat the VM's protocol enters at its start takes its arguments there\nand goes on where native code enters it. A debugger is told of the\nfunction from there on, so that a breakpoint on its name or its line\nis reached however it is called; the symbol is of the whole. After\nits code come `tables` bytes of the tables that it jumps by, no\ninstructions: data, with a symbol of their own that says so.\n\n",
      "page": "sig/NATIVE_OBJECT.md#type-piece"
     },
     {
