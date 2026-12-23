@@ -452,12 +452,47 @@ struct
                                      [(0, [relA64 (0, A.CALL26, 1, 0x10000000)])]))])
     end
 
+  (* A datum of the dynamic loader's own, as gcc's -fstack-protector-strong
+     reads AArch64's __stack_chk_guard: by its slot in the offset table, the
+     loader among the libraries needed, and its version the loader's. *)
+  fun testLoadersData () =
+    let
+      val guarded =
+        objectA64 (a64 ([A.Adrp (3, nothing A.AtGot), A.Mem (A.LDRX, 3, A.At (3, nothing A.AtGot)), A.Mem (A.LDRX, 0, A.Off (3, 0)),
+                         A.Bl (nothing A.Plain)], []),
+                   [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0), undefined "__stack_chk_guard", undefined "__stack_chk_fail"],
+                   [(0, [relA64 (0, A.ADR_GOT_PAGE, 1, 0), relA64 (4, A.LD64_GOT_LO12_NC, 1, 0), relA64 (12, A.CALL26, 2, 0)])])
+      val table = "interp /lib/ld-linux-aarch64.so.1\nneeded libc.so.6\nneeded ld-linux-aarch64.so.1\n"
+                  ^ "func __stack_chk_fail libc.so.6 GLIBC_2.17\ndata __stack_chk_guard ld-linux-aarch64.so.1 GLIBC_2.17\n"
+      val (exe, st) = ElfLink.link {inputs = [input ("guarded.o", guarded)], table = ElfLink.table table, entry = "_start", debug = true}
+      val p = E.parse BinfmtLimits.strict exe
+      val syms = Vector.fromList (#dynSymbols p)
+      val got = section (".got", p) and t = section (".text", p)
+      val slots = List.map (fn (a, ty, s, _) => (#name (Vector.sub (syms, s)), (a, ty))) (relocations p)
+      fun slot name = case List.find (fn (n, _) => n = name) slots of SOME (_, at) => at | NONE => raise Fail ("no slot of " ^ name)
+      fun code k = Binary.getU32LE (#data t, 4 * k)
+      val (guard, _) = slot "__stack_chk_guard"
+    in
+      Expect.that ("the loader is among the libraries needed", E.neededLibs p = ["libc.so.6", "ld-linux-aarch64.so.1"]);
+      Expect.that ("a slot of the offset table each, which the loader writes, and nothing copied",
+                   List.length slots = 2 andalso List.all (fn (_, (_, ty)) => ty = 1025) slots andalso #gotSlots st = 2
+                   andalso IntInf.>= (guard, #addr got) andalso IntInf.< (guard, IntInf.+ (#addr got, I (Word8Vector.length (#data got)))));
+      Expect.that ("the guard an object, not a function",
+                   Vector.exists (fn s => #name s = "__stack_chk_guard" andalso #symType s = E.SttObject) syms);
+      Expect.eq (String.concatWith "; ")
+        ("a version of each library's own", ["libc.so.6 GLIBC_2.17", "ld-linux-aarch64.so.1 GLIBC_2.17"],
+         fn () => List.map (fn (library, vs) => String.concatWith " " (library :: List.map #name vs)) (E.versionNeeds p));
+      Expect.eq Word32.toString
+        ("the code reads that slot", #1 (A.encode (A.Mem (A.LDRX, 3, A.Off (3, IntInf.toInt (IntInf.mod (guard, I 4096)))))), fn () => code 1)
+    end
+
   val tests =
     Test.describe "link/link"
       [Test.it "link" testLink, Test.it "tls" testTls, Test.it "hardening" testHardening, Test.it "features" testFeatures,
        Test.it "relax" testRelax, Test.it "imports" testImports, Test.it "weak" testWeak, Test.it "build-id" testBuildId,
        Test.it "refused" testRefused, Test.it "table" testTable, Test.it "archive" testArchive,
-       Test.it "debug" testDebug, Test.it "symbols" testSymbols, Test.it "aarch64" testAArch64]
+       Test.it "debug" testDebug, Test.it "symbols" testSymbols, Test.it "aarch64" testAArch64,
+       Test.it "loader" testLoadersData]
 end
 
 structure LinkMain = Main (struct val name = "link/link" val tests = LinkTests.tests end)

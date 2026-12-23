@@ -1425,7 +1425,10 @@ cross toolchain of `bin/runevm-aarch64`).
 * **The archive** calls the shared libraries through those stubs (there is no
   `-fno-plt`), and asks libgcc for nothing: its atomics are in line
   (`-mno-outline-atomics`), and `start.c` has the `__clear_cache` that the JIT
-  calls.
+  calls. Where the C compiler guards its frames unasked, as Ubuntu's gcc
+  does (`-fstack-protector-strong`), the guard is a datum of the dynamic
+  loader's, `__stack_chk_guard`: the loader is then among the libraries
+  needed, and the guard read by its slot.
 * **`.eh_frame`** says that the caller's frame begins 160 bytes above `sp`
   (`as_stub_enter`, `asm_a64.c`) and where C's registers are kept below it;
   a stub that the functions call has its return address in `x30`.
