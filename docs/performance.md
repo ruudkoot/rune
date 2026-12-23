@@ -548,6 +548,13 @@ instructions. The budgets are of a compile that finds it: `budgets/indexes`,
 and `bin/rune-budget` run by hand, makes the indexes they read before the
 first is measured, whatever `lib/cache` holds.
 
+A budget with a line `live` also holds the most bytes live after a full
+collection of the workload's compile on the register VM, with a full
+collection each time the heap has grown by a tenth (`--heap-fill 90`).
+The bootstrap has one: it fails where the compiler keeps a program, or a
+table of a pass, longer than it reads it ([ir.md](ir.md), *What a compile
+keeps*).
+
 | Workload | Engine | Bytecode instructions | Bytes allocated | Objects |
 | --- | ---: | ---: | ---: | ---: |
 | Bootstrap | Register | 2,679,050,400 | 3,200,358,624 | 121,045,419 |

@@ -1537,6 +1537,29 @@ struct
       IntMap.filteri (fn (g, ()) => IntMap.member (nary, g)) (!acc)
     end
 
+  (* What Lower keeps of the program it is given for itself alone, its own
+     tables and those of Results, empty, of the size given for each: reset,
+     before the program, and forget, once its Low is made, since nothing
+     after reads them (docs/ir.md, What a compile keeps). What the stages
+     after Lower do read stays until the next program's: what each global
+     holds (globalReps), the functions' ids (globalFids, imported), what the
+     debugger asks (debugVars), the facts of results in globals, for their
+     check, and the types of the variables where the shapes are checked,
+     which LowShapes lets go of. *)
+  fun tables (size : int -> int) : unit =
+    let
+      fun table n = StampTable.table (size n)
+    in
+      useCounts := table 4096; selectUses := table 1024; selectFields := table 1024;
+      sumUses := table 1024; sumRead := table 1024; deconOf := table 1024;
+      binderFn := table 4096; lazyCalls := table 64; rebuildCalls := table 1;
+      captures := IntMap.empty; selfRefs := IntMap.empty; valueKinds := table 64; closureSites := IntMap.empty;
+      virtuals := table 1024; loopCarries := table 16; sumCalls := table 64;
+      funcs := []; knownFuns := IntMap.empty; binds := []
+    end
+  fun reset () = tables (fn n => n)
+  fun forget () = tables (fn _ => 1)
+
   fun program {results : bool, area : bool} (p : M.program) : L.program =
     let
       val naryAsValues = naryValues p
@@ -1544,10 +1567,8 @@ struct
       val () = areaOn := (area andalso !resultsOn)
       (* the types of the variables, kept where their shapes are checked *)
       val () = (keepTys := !shapesChecked (); lastTys := StampTable.table (if !keepTys then 256 else 1))
-      val () = (useCounts := StampTable.table 4096; captures := IntMap.empty; selfRefs := IntMap.empty; funcs := [];
-                valueKinds := StampTable.table 64;
-                closureSites := IntMap.empty;
-                globalReps :=
+      val () = reset ()
+      val () = (globalReps :=
                   List.foldl (fn (M.Val (g, (_, t), _), m) => IntMap.insert (m, g, repOfTy t)
                                | (M.Funs fs, m) =>
                                    List.foldl (fn (f, m) => case #params f of
@@ -1555,9 +1576,8 @@ struct
                                                             | _ => if IntMap.member (naryAsValues, #name f) then IntMap.insert (m, #name f, L.RPtr) else m) m fs
                                | (M.Do (gs, _), m) => List.foldl (fn ((g, (_, t)), m) => IntMap.insert (m, g, repOfTy t)) m gs)
                              IntMap.empty p;
-                selectUses := StampTable.table 1024; selectFields := StampTable.table 1024; sumUses := StampTable.table 1024; sumRead := StampTable.table 1024; deconOf := StampTable.table 1024; sumCalls := StampTable.table 64; binderFn := StampTable.table 4096; nextFn := 0; virtuals := StampTable.table 1024; loopCarries := StampTable.table 16;
-                nextFuncId := 0; globalFids := IntMap.empty; imported := IntMap.empty;
-                debugVars := []; binds := [];
+                nextFn := 0; nextFuncId := 0; globalFids := IntMap.empty; imported := IntMap.empty;
+                debugVars := [];
                 knownFuns := List.foldl (fn (M.Funs fs, m) => List.foldl (fn (f, m) => IntMap.insert (m, #name f, ())) m fs
                                           | (_, m) => m)
                                         (if !Pass.whole then IntMap.empty else !knownBefore) p)
@@ -1567,7 +1587,7 @@ struct
       val () = List.app (fn M.Val (_, _, e) => countSelects e
                           | M.Funs fs => List.app (countSelects o #body) fs
                           | M.Do (_, e) => countSelects e) p
-      val () = (slotGlobals := IntMap.empty; currentSlots := NONE; lazyCalls := StampTable.table 64; findSlotFuns p)
+      val () = (slotGlobals := IntMap.empty; currentSlots := NONE; findSlotFuns p)
       val id = !nextFuncId
       val () = nextFuncId := id + 1
       val b : builder = {fid = id, blocks = ref [], label = ref 0, params = ref [], instrs = ref [], open' = ref false,
@@ -1624,7 +1644,9 @@ struct
                               result = L.RUnit, captures = []}
       val byId = List.foldl (fn (f : L.func, m) => IntMap.insert (m, #id f, f)) IntMap.empty (topFunc :: !funcs)
       fun repsOf id = Option.map #reps (IntMap.find (byId, id))
+      val low = IntMap.values (IntMap.map (resolve o withCaptures repsOf) byId)
+      val () = forget ()
     in
-      IntMap.values (IntMap.map (resolve o withCaptures repsOf) byId)
+      low
     end
 end

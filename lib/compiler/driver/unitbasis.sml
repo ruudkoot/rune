@@ -676,10 +676,7 @@ struct
     end
   (* the constant a global is: of a unit before, as its basis gave it, and of
      the unit's own as Simplify found it *)
-  fun constantOf (v : int) : Mid.atom option =
-    case StampTable.find (!Simplify.constantsBefore, v) of
-      SOME a => SOME a
-    | NONE => StampTable.find (!Simplify.constants, v)
+  fun constantOf (v : int) : Mid.atom option = StampTable.find (!Simplify.constantsBefore, v)
   fun constantFact (w : P.writer, stamp : int) : unit =
     case constantOf stamp of
       SOME (Mid.Const (c, _)) => (P.byte (w, 1); P.string (w, Literal.toString c))

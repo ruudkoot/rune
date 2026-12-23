@@ -800,6 +800,10 @@ struct
                         | NONE => fn _ => NONE)
               p
 
+  (* the types let go of: nothing after the last stage whose shapes are
+     checked reads them (MidPipeline.lowOfMid) *)
+  fun forget () : unit = Lower.lastTys := StampTable.table 1
+
   (* after lower, beside LowLint, at its level *)
   fun stage (p : program) : unit =
     case level () of

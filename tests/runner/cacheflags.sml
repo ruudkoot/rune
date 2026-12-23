@@ -68,7 +68,7 @@ struct
     [(* in the configuration *)
      key ("O0", "-O0", ["-O0"]), free ("O1", "-O1", ["-O1"]), key ("O2", "-O2", ["-O2"]),
      key ("O3", "-O3", ["-O3"]), key ("O4", "-O4", ["-O4"]),
-     key ("passes", "--passes", ["--passes=simplify"]),
+     key ("passes", "--passes", ["--passes=simplify"]), key ("with-passes", "--with-passes", ["--with-passes=valfun"]),
      (* Mid's optional optimisations (MidOptions): a setting not its default *)
      key ("loopify-off", "--loopify", ["--loopify=off"]), key ("loopify-on", "--loopify", ["--loopify=on"]),
      free ("loopify-auto", "--loopify", ["--loopify=auto"]),

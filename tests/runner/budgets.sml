@@ -67,6 +67,19 @@ struct
         | _ => NONE
     in case List.rev (List.mapPartial parse (readLines file)) of
          counts :: _ => counts | [] => raise Failed (file ^ ": no counters") end
+  (* the most bytes that lived after a full collection of a run, of its
+     --gc-log (docs/runtime.md, The collector's log), whose first lines
+     name the columns *)
+  fun mostLive file =
+    let
+      val rows = List.map (String.tokens Char.isSpace) (readLines (fromRoot file))
+      fun place (_, []) = raise Failed (file ^ ": no column live_after")
+        | place (i, name :: names) = if name = "live_after" then i else place (i + 1, names)
+      val column = case List.find (fn "#" :: "seq" :: _ => true | _ => false) rows of
+          SOME row => place (0, tl row) | NONE => raise Failed (file ^ ": no columns")
+      val most = List.foldl (fn (row as _ :: "full" :: _, most) => IntInf.max (most, integer (List.nth (row, column)))
+                              | (_, most) => most) 0 rows
+    in need (most > 0, file ^ ": no full collection"); most end
   (* measure config name argv generated: the counts of the budget's run,
      with argv its program's arguments, and generated the generator's (its
      generate line's, unless a scale run gives others) *)
@@ -86,14 +99,21 @@ struct
         let val () = execute name ["sh", "scripts/plan-files.sh", "rune.plan"] (prefix ^ ".sources") (prefix ^ ".sources.err")
         in String.tokens Char.isSpace (read (fromRoot (prefix ^ ".sources"))) end
       fun file "@boot" = boot () | file "@gen" = [prefix ^ ".gen.sml"] | file path = [path]
+      (* a budget of what lives (a live line, of a compile on the register
+         VM): with a full collection each time the heap has grown by a
+         tenth, so that where they fall moves the figure little, and which
+         no other count depends on *)
+      val log = prefix ^ ".gc.log"
+      val lives = mode = Registers andalso not (null compile) andalso value name "live" <> ""
       val () =
         if not (null doc) then
           (execute name ([vm, "--count", "--heap-size", "67108864", runedocRbc mode, "--lib", "lib"]
                            @ List.concat (List.map expand doc)) (prefix ^ ".stdout") (prefix ^ ".stderr");
            need (OS.FileSys.fileSize (fromRoot (prefix ^ ".stdout")) > 0, name ^ ": runedoc printed nothing"))
         else if not (null compile) then
-          (execute name ([vm, "--count", "--heap-size", "67108864", compilerRbc mode, "--lib", "lib", target mode,
-                           "-o", prefix ^ ".out.rbc"] @ List.concat (List.map file compile)) (prefix ^ ".stdout") (prefix ^ ".stderr");
+          (execute name ([vm, "--count", "--heap-size", "67108864"] @ (if lives then ["--heap-fill", "90", "--gc-log", log] else [])
+                           @ [compilerRbc mode, "--lib", "lib", target mode,
+                              "-o", prefix ^ ".out.rbc"] @ List.concat (List.map file compile)) (prefix ^ ".stdout") (prefix ^ ".stderr");
            need (List.exists (fn arg => arg = "--typecheck-only") compile orelse
                     (exists (fromRoot (prefix ^ ".out.rbc")) andalso OS.FileSys.fileSize (fromRoot (prefix ^ ".out.rbc")) > 0),
                  name ^ ": compile produced no bytecode"))
@@ -103,7 +123,7 @@ struct
            need (exists (fromRoot (prefix ^ ".rbc")) andalso OS.FileSys.fileSize (fromRoot (prefix ^ ".rbc")) > 0,
                  name ^ ": compiler produced no bytecode");
            execute name ([vm, "--count", prefix ^ ".rbc"] @ argv) (prefix ^ ".stdout") (prefix ^ ".stderr"))
-    in counters (fromRoot (prefix ^ ".stderr")) end
+    in counters (fromRoot (prefix ^ ".stderr")) @ (if lives then [mostLive log] else []) end
   fun measure config name argv = measureWith config name argv (args name "generate")
   (* the applications a generated program makes as static interpretation
      elaborates them, which the generator writes on its first line *)
@@ -115,7 +135,10 @@ struct
     end
   fun budgetPath Registers name = "tests/perf/" ^ name ^ ".budget"
     | budgetPath Stack name = "tests/perf/stack/" ^ name ^ ".budget"
-  val keys = ["instructions", "bytes", "objects"]
+  (* what a budget holds: the VM's counts, and what lives, where it is
+     asked for *)
+  val keys = ["instructions", "bytes", "objects", "live"]
+  fun shown "live" = "bytes live at most" | shown key = key
   fun limit file key =
     case List.filter (String.isPrefix (key ^ " ")) (readLines (fromRoot file)) of
       [line] => integer (String.extract (line, size key + 1, NONE))
@@ -125,9 +148,10 @@ struct
     let
       val file = fromRoot file
       val () = mkdirs (OS.Path.dir file)
-      val kept = List.filter (fn line => not (List.exists (fn key => String.isPrefix (key ^ " ") line) keys))
+      val counts = ListPair.zip (keys, counts)
+      val kept = List.filter (fn line => not (List.exists (fn (key, _) => String.isPrefix (key ^ " ") line) counts))
                    (if exists file then readLines file else [])
-      val rows = List.map (fn (key, n) => key ^ " " ^ IntInf.toString (n + IntInf.div (n, 10))) (ListPair.zip (keys, counts))
+      val rows = List.map (fn (key, n) => key ^ " " ^ IntInf.toString (n + IntInf.div (n, 10))) counts
       val mode = Posix.FileSys.S.flags [Posix.FileSys.S.irusr, Posix.FileSys.S.iwusr, Posix.FileSys.S.irgrp,
                                       Posix.FileSys.S.iwgrp, Posix.FileSys.S.iroth, Posix.FileSys.S.iwoth]
       val stem = file ^ ".tmp." ^ SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
@@ -154,7 +178,7 @@ struct
       val file = budgetPath mode name
       val () = if writes then update file counts else ()
       val () = List.app (fn (key, actual) =>
-                 need (actual <= limit file key, name ^ ": " ^ IntInf.toString actual ^ " " ^ key ^ ", budget " ^ IntInf.toString (limit file key)))
+                 need (actual <= limit file key, name ^ ": " ^ IntInf.toString actual ^ " " ^ shown key ^ ", budget " ^ IntInf.toString (limit file key)))
                    (ListPair.zip (keys, counts))
       val scale = args name "scale"
       val generated = args name "generate"
@@ -187,7 +211,7 @@ struct
                                ^ IntInf.toString a1 ^ "), expected applications^" ^ exponent)
             in ", " ^ IntInf.toString a0 ^ " to " ^ IntInf.toString a1 ^ " applications^" ^ grown end
         | _ => raise Failed (name ^ ": scale expects N EXPONENT, or KIND ARGS... EXPONENT for a generated program")
-    in say ("ok   " ^ name ^ ": " ^ String.concatWith " " (List.map (fn (key, n) => IntInf.toString n ^ " " ^ key)
+    in say ("ok   " ^ name ^ ": " ^ String.concatWith " " (List.map (fn (key, n) => IntInf.toString n ^ " " ^ shown key)
                   (ListPair.zip (keys, counts))) ^ growth ^ "\n") end
   fun protect name f () = f () handle Failed message => say ("FAIL " ^ name ^ ": " ^ message ^ "\n")
   fun config mode : config =

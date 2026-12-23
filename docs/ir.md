@@ -86,6 +86,7 @@ list in another order is a compiler no test has seen.
 |---|---|
 | `-O0` to `-O4` | the level (*The optimisation levels*, below); `-O1` when none is given |
 | `--passes=P,...` | run these optional passes, whatever the level (none, given none); a name that is not an optional pass's, of the pass list or a stage's part (`Pipeline.optionalNames`), is refused |
+| `--with-passes=P,...` | run these optional passes beside those the level runs, or those of `--passes`: one the level goes without, or one that no level runs (*Passes that no level runs*, below), all of which `all` names; a name `--passes` would refuse is refused |
 | `--loopify=MODE` | where `simplify` puts a function that calls itself only in tail position, called once, at its call as a loop (rule A): `auto` (the default) where its guards say it pays, `on` wherever its shape allows, `off` nowhere; a setting of the optional optimisations, which every front end takes (*The optional optimisations' settings*, below) |
 | `--inline-size=N`, `--specialise-size=N`, `--growth=P`, `--rounds=N`, `--flatten-join=on\|off`, `--copy-budget=P` | `simplify`'s limits and `mono`'s, which the level sets (*The optimisation levels*, below), each set by its flag whatever the level: settings of the optional optimisations (*The optional optimisations' settings*, below) |
 | `--dump-before=P`, `--dump-after=P` | print what the pass `P` is given or makes (`all`: every pass); `--dump-lambda` and `--dump-code` are `--dump-after=translate` and `--dump-after=registers` (`stack` with `--target=stack`); a name that is no stage's is refused |
@@ -473,6 +474,30 @@ translation, the level of conformance; `-O1`, its default, runs
 `core-simplify` and `core-specialise` and Mid's `-O1`; `-O2` the rest of
 the Core passes and Sestoft's trees.
 
+### Passes that no level runs
+
+A pass that gains well on some programs, and over a level's set of
+programs not enough for what it costs them, is kept without being a
+level's own (the owner's ruling R58 of ir-and-optimization):
+`--with-passes=P` runs it beside the passes of the level, for a program it
+is for. It is a pass or a part like any other, whose level is
+`Pass.noLevel`, and `MidPipeline.purposes` says of it, in a line or two,
+what programs it is for, which `--help` prints and the table below gives;
+`--passes`, `--dump-before` and `--dump-after` name it as they name the
+rest. A front end with passes of its own may keep such a list of them too.
+What `--with-passes` names is in a unit's key and in every store's configuration
+(`with-passes`), where it names anything.
+
+No level's test runs such a pass, so each has a program of its own in
+`tests/ir` (or its front end's tests), and `with-passes/P`
+([testing.md](testing.md), *Running the tests*) compiles every program of `tests/lang`
+and `tests/perf` at `-O2` with all of them (`--with-passes=all`), linted at
+level 2, and holds it to what `-O2`'s build of it prints.
+
+| Pass | What it does | The programs it is for |
+|---|---|---|
+| none on Mid or Low yet | | |
+
 ### The optional optimisations' settings
 
 What a front end may say of the optimisations from Mid down, besides the
@@ -619,6 +644,40 @@ it (`UnitBasis.labelled`):
 `memo PHASE` counts the memo of fingerprints (`fpMemo`): a usage's
 fingerprint by its binder and key is worked out once a session. Nothing
 else changes: the bytes and the program are the same with the counters on.
+
+### What a compile keeps
+
+A stage is given its program and nothing keeps it after: each takes the
+program's definitions one by one, so that what it has made its own of may
+go, and the one that calls it reads what it needs before it calls it
+(`MidPipeline.sessionCode`: what a unit's Low defines). Only a program for
+the native back end keeps its Low through the target's stage, since the
+back end is given both (`MidPipeline.targetStage`). Code that names a
+stage's input after the stage holds the whole of it: of a program of
+37,000 functions Low is two thirds of the code made of it.
+
+The passes' own tables are cells of the compiler's state, which outlive a
+pass, and they hold parts of the program: the functions Simplify may put
+where they are called, how each variable is used, the functions of Low as
+Lower made them. A pass that nothing asks after it leaves them empty
+(`Simplify.forget`, `Lower.forget`, at the end of each's `program`), and
+empties them before it begins too, for a pass before it that an error cut
+short. What a later stage reads stays for it, and goes there: the types of
+Low's variables, kept where their shapes are checked, once `gvn`'s are
+(`LowShapes.forget`), and the summaries of a whole program's functions, or
+a unit's once those of its exports are taken (`Effects.clear`). What the
+next compile of a session reads stays: the ids of the functions of the top
+level (`Lower.globalFids`, `knownBefore`), what each global holds, the
+debugger's variables, and what a unit's basis says of its functions and values
+to the units after it: `Effects.imported`, `Workers.across` and
+`Simplify.constantsBefore`. A new table of a pass goes in its `forget`.
+
+`--stats`' `max live` counts what the heap uses after any collection, a
+minor one too, and so garbage; what lives is `live_after` in the rows
+`full` of `--gc-log` ([runtime.md](runtime.md), *The collector's log*), the
+more of them the higher `--heap-fill` is. The most of it, for the compiler
+compiling itself, is held to a budget ([performance.md](performance.md),
+*The counts*).
 
 ### The elaborator's counters
 
