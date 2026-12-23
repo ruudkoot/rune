@@ -131,6 +131,8 @@ struct
      target's code, which --dump-before and --dump-after may give *)
   fun optionalNames () : string list = distinct (passNames () @ List.map #2 parts)
   fun stageNames () : string list = "translate" :: MidPipeline.stageNames (!midPasses)
+  (* those of them that no level runs, with what programs each is for *)
+  fun byRequest () : (string * string) list = MidPipeline.byRequest (!midPasses)
 
   fun lowOfMid (mid : Mid.program) : Low.program = MidPipeline.lowOfMid (!midPasses) mid
 
@@ -156,17 +158,14 @@ struct
       (* what its functors' and applications' code was made of, which no
          later unit's needs *)
       val () = Elaborate.forgetUnitCode ()
-      val code = targetStage low
-      val u : Link.sessionCode =
-        {code = code, globals = IntMap.toList (!Code.globals), defines = Link.defines low,
-         imports = List.map (fn (s, i) => (i, s)) (IntMap.toList (!Lower.imported)),
-         exports = IntMap.toList (!Lower.globalFids)}
+      val u = sessionCode low
     in
       Lower.knownBefore := IntMap.foldli (fn (s, _, m) => IntMap.insert (m, s, ())) (!Lower.knownBefore)
                                          (!Lower.globalFids);
       (* and what a call of each does, where Simplify worked it out *)
       IntMap.appi (fn (s, _) => Option.app (fn e => StampTable.insert (!Effects.imported, s, e)) (StampTable.find (!Effects.table, s)))
                   (!Lower.globalFids);
+      Effects.clear ();
       u
     end
 

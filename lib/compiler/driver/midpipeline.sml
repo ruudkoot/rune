@@ -94,8 +94,7 @@ struct
      that does not call itself) from -O1, where MLton's programs ran 0.8%
      fewer instructions at tier 2 with it in the geometric mean (md5-s
      21.2%, tensor 4.9%) for 0.1% more of their compile, and the compiler
-     compiled itself 1.1% dearer into 3.1% more code (M3); `noreturn`, the
-     cut after a call that never returns, from -O1 (D23); and `cse`,
+     compiled itself 1.1% dearer into 3.1% more code (M3); `cse`,
      Simplify's sharing of what a step before made, and `gvn`, the value
      numbering on Low, a stage of its own after lower, from -O1 (D10, M4),
      where MLton's programs ran 1.4% fewer instructions at tier 2 with each
@@ -106,19 +105,26 @@ struct
      none of its compile *)
   val parts : (string * string * int) list =
     [("simplify", "inline", 1), ("simplify", "specialise", 1), ("simplify", "equality", 1), ("simplify", "once", 2),
-     ("simplify", "fspec", 1), ("simplify", "noreturn", 1), ("simplify", "cse", 1), ("simplify", "concat", 1),
+     ("simplify", "fspec", 1), ("simplify", "cse", 1), ("simplify", "concat", 1),
      ("lower", "results", 2), ("lower", "gvn", 1)]
   fun partEnabled (name : string) : bool =
     case List.find (fn (_, n, _) => n = name) parts of
       SOME (_, _, from) => Pass.enabled (name, from) andalso here name
     | NONE => Error.bug ("no part " ^ name)
+  (* What programs each pass or part that no level runs (Pass.noLevel) is
+     for, by its name, which --help and docs/ir.md give: one that gains well
+     on those, and not enough over a level's set of programs, or for what it
+     costs them, to be a level's own (R58). --with-passes=P runs one beside
+     the level's. A front end with passes of its own keeps a list of its
+     own too, which it gives to unleveled *)
+  val purposes : (string * string) list = []
   (* what Simplify and Lower are told to do besides: the parts the levels
      and --passes enable, and the settings of the optional optimisations
      (MidOptions, lib/compiler/settings.sml), which this reads for them so
      that no pass reads a global of a front end's *)
   fun simplifyOptions () : Simplify.options =
     {inline = partEnabled "inline", specialise = partEnabled "specialise", equality = partEnabled "equality",
-     once = partEnabled "once", fspec = partEnabled "fspec", noreturn = partEnabled "noreturn", cse = partEnabled "cse",
+     once = partEnabled "once", fspec = partEnabled "fspec", cse = partEnabled "cse",
      concat = partEnabled "concat",
      loopify = if here "loopify" then #loopify (!MidOptions.current) else MidOptions.Off, limits = MidOptions.limits (!Pass.level)}
   fun monoOptions () : Mono.options = {budget = #copyBudget (MidOptions.limits (!Pass.level))}
@@ -209,6 +215,31 @@ struct
 
   fun distinct (names : string list) : string list =
     List.foldl (fn (n, ns) => if List.exists (fn m => m = n) ns then ns else ns @ [n]) [] names
+  (* of passes and parts, each a name and its level, those no level runs,
+     with what each is for *)
+  fun unleveled (purposes : (string * string) list) (levels : (string * int) list) : (string * string) list =
+    List.map (fn name => case List.find (fn (n, _) => n = name) purposes of
+                           SOME p => p
+                         | NONE => Error.bug ("no level runs " ^ name ^ ", and nothing says what it is for"))
+             (distinct (List.mapPartial (fn (n, from) => if from = Pass.noLevel then SOME n else NONE) levels))
+  (* those of a list of passes on Mid, and of the stages after it *)
+  fun byRequest (ps : midPass list) : (string * string) list =
+    unleveled purposes (List.map (fn p => (#name p, #from p)) ps @ List.map (fn (_, n, from) => (n, from)) parts)
+  (* the lines of a usage text on --with-passes, the text of each from
+     column indent: the option's, and those of ps, what byRequest gives, a
+     purpose of several lines where its text breaks them *)
+  fun withPassesHelp (indent : int, ps : (string * string) list) : string =
+    let
+      fun line (head, text) =
+        (if size head > indent - 2 then head ^ "\n" ^ StringCvt.padRight #" " indent "" else StringCvt.padRight #" " indent head)
+        ^ text ^ "\n"
+      fun pass (name, purpose) =
+        String.concat (List.map (fn l => line ("", "  " ^ l)) (String.fields (fn c => c = #"\n") (name ^ ": " ^ purpose)))
+    in
+      line ("  --with-passes=P,...", "run these optional passes beside the level's (all: every")
+      ^ line ("", "one that no level runs" ^ (if null ps then ", of which there is none)" else "):"))
+      ^ String.concat (List.map pass ps)
+    end
   (* The stages from Mid to the target's code, with ps the passes on Mid,
      by the names Pass.stage gives them *)
   fun stageNames (ps : midPass list) : string list =
@@ -257,14 +288,18 @@ struct
       (* the value numbering on Low (Gvn), a stage of its own, from -O1:
          what it removes and renames keeps what results in globals keep,
          which is checked again from level 1 *)
-      if partEnabled "gvn" then
-        Pass.stage {name = "gvn", showIn = SOME Low.show, show = Low.show,
-                    check = fn p => (Pass.checkAt ("gvn", 1) LowLint.check p;
-                                     Pass.checkAt ("results", 1) (fn q => LowLint.results (resultsFacts ()) q) p;
-                                     LowShapes.stage p),
-                    size = Low.size}
-                   (fn l => Fault.low ("gvn", Gvn.program l)) low
-      else low
+      (if partEnabled "gvn" then
+         Pass.stage {name = "gvn", showIn = SOME Low.show, show = Low.show,
+                     check = fn p => (Pass.checkAt ("gvn", 1) LowLint.check p;
+                                      Pass.checkAt ("results", 1) (fn q => LowLint.results (resultsFacts ()) q) p;
+                                      LowShapes.stage p),
+                     size = Low.size}
+                    (fn l => Fault.low ("gvn", Gvn.program l)) low
+       else low)
+      (* what the stages after do not read goes (docs/ir.md, What a compile
+         keeps); a unit's summaries stay until those of its exports are
+         taken (Pipeline.unitOf) *)
+      before (LowShapes.forget (); if !Pass.whole then Effects.clear () else ())
     end
 
   (* The check of a program's stack code (the linting roadmap's D11 and
@@ -306,14 +341,19 @@ struct
          where RUNE_REGVERIFY says; corrupted first where
          RUNE_REGVERIFY_INJECT says, for the check's tests *)
       let
-        val code = Pass.stage {name = "registers", showIn = SOME Low.show, show = Code.dump, check = RegVerify.stage,
-                               size = Code.size}
-                              (RegVerify.inject o Regs.program) low
+        fun registers low =
+          Pass.stage {name = "registers", showIn = SOME Low.show, show = Code.dump, check = RegVerify.stage,
+                      size = Code.size}
+                     (RegVerify.inject o Regs.program) low
       in
         (* a unit's code is never native: only a whole program's, which
-           --units --whole makes of the units' Mid at the end *)
-        if !CompilerSettings.native andalso !Pass.whole then !nativeHook (low, code) else ();
-        code
+           --units --whole makes of the units' Mid at the end. Low is kept
+           through the stage for the back end alone: elsewhere nothing
+           reads it after, and Regs lets go of each function's once it has
+           made its code *)
+        if !CompilerSettings.native andalso !Pass.whole then
+          let val code = registers low in !nativeHook (low, code); code end
+        else registers low
       end
     else
       (* a whole program's, as the stage's check; a unit's is checked in
@@ -321,6 +361,19 @@ struct
       Pass.stage {name = "stack", showIn = SOME Low.show, show = Code.dump,
                   check = fn p => if !Pass.whole then checkStack p else (), size = Code.size}
                  Stack.program low
+
+  (* A unit's Low made into its code, with what the linker needs of it.
+     What it defines is read of its Low before the target's stage, so that
+     nothing keeps its Low through that stage (targetStage) *)
+  fun sessionCode (low : Low.program) : Link.sessionCode =
+    let
+      val defines = Link.defines low
+      val code = targetStage low
+    in
+      {code = code, globals = IntMap.toList (!Code.globals), defines = defines,
+       imports = List.map (fn (s, i) => (i, s)) (IntMap.toList (!Lower.imported)),
+       exports = IntMap.toList (!Lower.globalFids)}
+    end
 
   (* the fingerprint of the bytecode --target names *)
   fun fingerprint () : int = if !CompilerSettings.target = "registers" then RegCodes.fingerprint else Opcodes.fingerprint
@@ -342,6 +395,7 @@ struct
      ("fuel", case !Pass.fuel of NONE => "-" | SOME n => Int.toString n),
      ("passes", case !Pass.only of NONE => "-" | SOME ps => String.concatWith "," ps),
      ("intbits", Int.toString (!Target.intBits))]
+    @ (if null (!Pass.also) then [] else [("with-passes", String.concatWith "," (!Pass.also))])
     @ (if !Lower.checkCasts then [("check-casts", "1")] else [])
     @ MidOptions.settings ()
 end

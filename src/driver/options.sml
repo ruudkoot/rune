@@ -184,6 +184,7 @@ struct
     "                    without " ^ String.concatWith ", " (List.filter (fn n => not (List.exists (fn m => m = n) (MidPipeline.droppedInUnits 1)))
                                                                          (MidPipeline.droppedInUnits 2)) ^ " too (docs/units.md)\n\
     \  --passes=P,...    run these optional passes, whatever the level\n" ^
+    MidPipeline.withPassesHelp (20, Pipeline.byRequest ()) ^
     MidOptions.help 20 ^
     "\
     \  --dump-before=P   print what the pass P is given (all: every pass)\n\
@@ -267,7 +268,7 @@ struct
       SOME mode => mode
     | NONE => raise Usage ("--free-tyvars: refuse, monotype, dummy, later or later-monotype, not " ^ m)
 
-  (* A name --passes, --dump-before or --dump-after gives, which a compile
+  (* A name --passes, --with-passes, --dump-before or --dump-after gives, which a compile
      must have: an optional pass of the pipeline, or a stage -- the
      driver's front end (Main), the pipeline's, the native back end's
      (with --native), Emit's -- or all *)
@@ -393,6 +394,10 @@ struct
            SOME ("--passes", v) =>
              (Pass.only := SOME (List.map (known ("--passes=P,...", "an optional pass", Pipeline.optionalNames ()))
                                           (List.filter (fn n => n <> "") (String.fields (fn c => c = #",") v)));
+              parse rest)
+         | SOME ("--with-passes", v) =>
+             (Pass.also := !Pass.also @ List.map (known ("--with-passes=P,...", "an optional pass", Pipeline.optionalNames () @ ["all"]))
+                                                 (List.filter (fn n => n <> "") (String.fields (fn c => c = #",") v));
               parse rest)
          | SOME ("--pass-stats", "elab") => (Pass.stats := true; ElabStats.enable (); parse rest)
          | SOME ("--pass-stats", "hash") => (Pass.stats := true; Pickle.counting := true; parse rest)

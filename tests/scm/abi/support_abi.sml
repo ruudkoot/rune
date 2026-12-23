@@ -306,15 +306,7 @@ struct
          val () = Lower.knownBefore := known
          val mid = MidPipeline.midStage NONE (fn m => m) prog
          val low = MidPipeline.lowOfMid MidPipeline.standardPasses mid
-         val code = MidPipeline.targetStage low
-         val () = MidNative.keep {identity = identity, low = low}
-         val sc : Link.sessionCode = {
-           code = code,
-           globals = IntMap.toList (!Code.globals),
-           defines = Link.defines low,
-           imports = List.map (fn (s, i) => (i, s)) (IntMap.toList (!Lower.imported)),
-           exports = IntMap.toList (!Lower.globalFids)
-         }
+         val sc = MidNative.sessionCode {identity = identity, low = low}
          val privates : int IntMap.map ref = ref IntMap.empty
          fun keyOf (s : int) : Link.key =
            if s = Link.next then Link.nextKey

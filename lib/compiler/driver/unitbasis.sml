@@ -92,8 +92,10 @@ struct
      (valueHashes), those functions being now
      its small polymorphic ones that take a function or test equality too
      (Expand.keepValues), whose Mid names an earlier unit's function where the
-     unit has a copy of it (ir-and-optimization M9) *)
-  val version = 30
+     unit has a copy of it (ir-and-optimization M9); 31: a function's summary
+     without whether a call of it never returns (Effects.pack), which nothing
+     reads since the cut after such a call went (M4) *)
+  val version = 31
   val magic = "RBI"
 
   (* ---- the kinds of names ---- *)

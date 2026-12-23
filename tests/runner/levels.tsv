@@ -28,8 +28,10 @@
 # hs2010's lines (the haskell2010 roadmap's suites, which master's runs lack): the lead's runs of 2026-12-14 at
 # 40fb68ad91 (the milestone, then the campaign, -j 8 at load 40), their CPU scaled by 1/1.61, what that
 # milestone's CPU (17,979.5 s) was of the file's prediction of it (11,186.5 s).
-# tools' lines (the tools of the Makefile no test names, compiled at RUNE_LINT=2): 2026-12-22, -j 3 on the machine
+# tools' line (every tool of the Makefile but the compiler, compiled at RUNE_LINT=2): 2026-12-22, -j 5 on the machine
 # shared, as measured.
+# with-passes' line (each program of tests/lang and tests/perf with every pass that no level runs): 2026-12-23, -j 5
+# on the machine shared, as measured with valfun made such a pass; while rune has none, each asks for its usage alone.
 budget	12000.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly with no line of their own and
@@ -108,10 +110,11 @@ suite	serve	1	1.2	1	1.2
 suite	stack	9	9.9	9	9.9
 suite	terminal	0	0.0	29	0.0
 suite	thunks	2	4.1	2	4.1
-suite	tools	0	0.0	16	92.2
+suite	tools	0	0.0	91	1282.2
 suite	units	1	2.8	358	2020.6
 suite	units-stack	1	2.1	361	1970.4
 suite	windows	0	0.0	2845	0.0
+suite	with-passes	0	0.0	443	1355.0
 # slow PATH CPU: a small test of check out of the base: its CPU, with what it waits for outside the base, is
 # the threshold or more
 slow	aot/fastpaths	5.7

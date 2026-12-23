@@ -9,10 +9,11 @@
    Area: Compiler and languages *)
 signature MID_NATIVE =
 sig
-  (* `keep {identity, low}` keeps `low`, the Low of the unit `identity`,
-     whose code the target has just made, for the link of its program.
-     Nothing is kept without `--native`. *)
-  val keep : {identity : string, low : Low.program} -> unit
+  (* `sessionCode {identity, low}` is the code of the unit `identity`,
+     made of its Low, `low` (`MidPipeline.sessionCode`). With `--native`,
+     `low` is kept for the link of its program; without it, nothing keeps
+     it while its code is made. *)
+  val sessionCode : {identity : string, low : Low.program} -> Link.sessionCode
 
   (* `linked prog` gives the back end the units kept, as `prog`, the
      program last linked (`Link.program`), has them. Without `--native`, or
@@ -35,9 +36,11 @@ struct
   val kept : {identity : string, low : Low.program, globals : int IntMap.map} list ref = ref []
   val () = CompilerState.cellRoot ("MidNative.kept", kept)
 
-  fun keep {identity : string, low : Low.program} : unit =
-    if !CompilerSettings.native then kept := {identity = identity, low = low, globals = !Code.globals} :: !kept
-    else ()
+  fun sessionCode {identity : string, low : Low.program} : Link.sessionCode =
+    if !CompilerSettings.native then
+      let val sc = MidPipeline.sessionCode low
+      in kept := {identity = identity, low = low, globals = !Code.globals} :: !kept; sc end
+    else MidPipeline.sessionCode low
 
   (* the numbers of xs from 0 by their keys, the first of a key *)
   fun numbered (key : 'a -> string) (xs : 'a list) : int StringMap.map =

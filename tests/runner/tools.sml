@@ -1523,7 +1523,7 @@ struct
         end
     end
 
-  (* ---- the names --passes, --dump-before and --dump-after give: one that
+  (* ---- the names --passes, --with-passes, --dump-before and --dump-after give: one that
      no optional pass or stage has is refused, with the names there are
      (the haskell98 roadmap's M4: it was accepted, and ran no optional pass
      or printed nothing), and the others are taken, none at all among them *)
@@ -1536,16 +1536,23 @@ struct
         exec {cmd = ["bin/rune", "--no-prelude"] @ flags @ ["-o", f (n ^ ".rbc"), "tests/ir/mid.sml"], dir = NONE, stdin = "",
               stdout = f (n ^ ".out"), stderr = f (n ^ ".err"), timeout = 300}
       val optional = "expand, shake, lift, mono, workers, simplify, reworkers, valfun, resimplify, refs, uncurry, trees, inline, "
-                     ^ "specialise, equality, once, fspec, noreturn, cse, concat, results, gvn"
+                     ^ "specialise, equality, once, fspec, cse, concat, results, gvn"
       val stages = "lex, select, parse, elaborate, translate, mid, midcanon, expand, shake, lift, mono, workers, simplify, "
                    ^ "reworkers, valfun, resimplify, refs, uncurry, lower, gvn, stack, registers, native, emit, all"
       val refused =
         [("passes", ["--passes=shake,nosuchpass"], "rune: --passes=P,... requires an optional pass of " ^ optional ^ ", not nosuchpass"),
          ("passes-stage", ["--passes=lower"], "rune: --passes=P,... requires an optional pass of " ^ optional ^ ", not lower"),
+         ("with-passes", ["--with-passes=shake,nosuchpass"],
+          "rune: --with-passes=P,... requires an optional pass of " ^ optional ^ ", all, not nosuchpass"),
          ("dump-after", ["--dump-after=nosuchpass"], "rune: --dump-after=P requires a stage of " ^ stages ^ ", not nosuchpass"),
          ("dump-before", ["--dump-before=nosuchpass"], "rune: --dump-before=P requires a stage of " ^ stages ^ ", not nosuchpass")]
       val taken = [("none", ["--passes="]), ("some", ["--passes=shake,simplify,inline"]), ("dump", ["--dump-after=simplify"]),
                    ("uncurry", ["--passes=uncurry", "--dump-after=uncurry"]),
+                   (* beside the level's, which goes without valfun, and beside
+                      those of --passes; and every pass that no level runs *)
+                   ("without", ["--dump-after=all"]), ("with", ["--with-passes=valfun", "--dump-after=all"]),
+                   ("with-only", ["--passes=shake", "--with-passes=valfun", "--dump-after=all"]),
+                   ("with-none", ["--with-passes="]), ("with-all", ["--with-passes=all"]),
                    ("all", ["--dump-before=all", "--dump-after=all"])]
     in
       List.app (fn (n, flags, msg) =>
@@ -1558,7 +1565,12 @@ struct
                   else fail ("compiler.pass-names: " ^ n ^ ": refused: " ^ firstLine (f (n ^ ".err"))))
                taken;
       if contains (f "dump.out", "(* after simplify *)") then () else fail "compiler.pass-names: --dump-after=simplify printed no dump";
-      if contains (f "uncurry.out", "(* after uncurry *)") then () else fail "compiler.pass-names: --dump-after=uncurry printed no dump"
+      if contains (f "uncurry.out", "(* after uncurry *)") then () else fail "compiler.pass-names: --dump-after=uncurry printed no dump";
+      List.app (fn (n, pass, runs) =>
+                  if contains (f (n ^ ".out"), "(* after " ^ pass ^ " *)") = runs then ()
+                  else fail ("compiler.pass-names: " ^ n ^ ": " ^ pass ^ (if runs then " did not run" else " ran")))
+               [("without", "valfun", false), ("without", "simplify", true), ("with", "valfun", true), ("with", "simplify", true),
+                ("with-only", "valfun", true), ("with-only", "simplify", false)]
     end
 
   (* ---- a client of the compiler from Mid on (the haskell98 roadmap's M4):

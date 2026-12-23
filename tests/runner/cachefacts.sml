@@ -39,9 +39,8 @@ struct
            print', ["-O0"], Compiles "a.sml b.sml"),
      fact ("knownback", structA "val r = ref 1 val g = (r := 2; fn x => x + 1)", structA "fun g x = x + 1",
            print', [], Compiles "a.sml b.sml"),
-     (* what a call of a function does (Effects.imported): one that never
-        returns, after whose call a client's code is cut, then one that
-        returns *)
+     (* what a call of a function does (Effects.imported): one that makes
+        an object, an exception, then one that makes none *)
      fact ("effects", structA "fun g (x : int) : int = raise Fail \"g\"", structA "fun g (x : int) = x + 1",
            print', [], Compiles "a.sml b.sml"),
      (* a primitive under the name (Translate.primAliases), each way *)

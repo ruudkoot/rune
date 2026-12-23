@@ -136,7 +136,11 @@ the compiler a user runs: `levels/*` compiles every program of
 `tests/lang` and `tests/perf` to the register bytecode at level 2 and at
 level 0, at `-O2` and in units, and fails where the two differ by a byte,
 a unit's files and their bases too (its builds at `-O0` and `-O3` are
-held to the same output, not bytes); `compiler/*` compares a program's
+held to the same output, not bytes); `with-passes/*`, which the level
+campaign has and the milestone has not, compiles each at `-O2` with every
+pass that no level runs besides ([ir.md](ir.md), *Passes that no level
+runs*), and holds it to what `-O2`'s build prints, so that such a pass
+does not rot; `compiler/*` compares a program's
 units with `--mid-roundtrip` and without; and `Pass.checkAt` stops a
 compile whose check moved a counter of the compiler's names
 ([ir.md](ir.md), *Options*). Every rule of every lint has a negative
@@ -259,18 +263,16 @@ builds, `built/NAME` (the builder compiled by Rune, the server's contexts
 tool, the VMs `runevm-jit` and `runevm-opt`, the benchmarks' counter).
 Ctrl-C during the make ends the run.
 
-A tool of the Makefile, a `bin/NAME.rbc` it has a rule for, that no test
-of the level campaign names has one of its own there that compiles it,
-`tools/NAME` (`nightly` and `campaign-only`: not the milestone's), since
-nothing else in the level would, or only as a prerequisite: 16 on
-2026-12-22, benches, checks run by hand and those of the FFI's own jobs,
-none of which wants more of the machine than the compiler does. The test
-takes the line of the rule that writes the tool from `make -n` and runs it
-at `RUNE_LINT=2` into the run's directory, whatever made the tree's own.
-The runner reads the Makefile for them (`BuildChecks.tools`), so that a
-tool added there has a test until another names it, and nobody keeps a
-list. A tool that a test names is linted where the runner makes it, but
-not where `make` or `make check-tools` did, as in CI's job `build`.
+Each tool of the Makefile, a `bin/NAME.rbc` it has a rule for, but the
+compiler, whose own rule lints it, has a test of the level campaign that
+compiles it at `RUNE_LINT=2`, `tools/NAME` (`nightly` and `campaign-only`:
+not the milestone's). What makes a tool for the tests that need it is the
+runner, with the lints, or `make` and `make check-tools`, without them, as
+in CI's job `build`, where a lint that refused a tool would not show. The
+test takes the line of the rule that writes the tool from `make -n` and
+runs it into the run's directory, whatever made the tree's own. The runner
+reads the Makefile for them (`BuildChecks.tools`), so that a tool added
+there has a test and nobody keeps a list.
 
 With `--no-build` the run makes nothing: a target that is missing or out
 of date is an error of the tests that need it, which prints `make TARGET`.

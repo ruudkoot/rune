@@ -89,11 +89,7 @@ struct
                             IntMap.empty (ListPair.zip (importStamps, importAbi))
       val mid = MidPipeline.midStage NONE dropImports program
       val low = MidPipeline.lowOfMid MidPipeline.standardPasses mid
-      val code = MidPipeline.targetStage low
-      val sc : Link.sessionCode =
-        {code = code, globals = IntMap.toList (!Code.globals), defines = Link.defines low,
-         imports = List.map (fn (s, i) => (i, s)) (IntMap.toList (!Lower.imported)),
-         exports = IntMap.toList (!Lower.globalFids)}
+      val sc = MidPipeline.sessionCode low
       (* keys: an import by its owner and its number, an export by its
          number, a private global by its place *)
       val exportStamps = List.map (fn x => (entity x, x)) exports
