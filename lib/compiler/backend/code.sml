@@ -95,7 +95,7 @@ struct
   val () = CompilerState.cellRoot ("Code.ninlines", ninlines)
   val inlineIndex : int StringMap.map ref = ref StringMap.empty
   val () = CompilerState.cellRoot ("Code.inlineIndex", inlineIndex)
-  val lastInline : ({name : string, site : Source.span option} list * int) ref = ref ([], 0)
+  val lastInline : ({name : string, site : Source.span option} list * int list * int) ref = ref ([], [], 0)
   val () = CompilerState.cellRoot ("Code.lastInline", lastInline)
 
   (* what inlineIndex knows a frame by *)
@@ -106,7 +106,7 @@ struct
     (consts := []; nconsts := 0; constIndex := StringMap.empty;
      globals := IntMap.empty; nglobals := 0; nextLabel := 0;
      files := []; nfiles := 0; fileIndex := StringMap.empty; lastFile := NONE;
-     inlines := []; ninlines := 0; inlineIndex := StringMap.empty; lastInline := ([], 0))
+     inlines := []; ninlines := 0; inlineIndex := StringMap.empty; lastInline := ([], [], 0))
 
   fun fileIdx (name : string) : int =
     case !lastFile of
@@ -128,39 +128,63 @@ struct
 
   (* The number of a chain of inlined frames, innermost first; 0 for none. A
      call site the source was not loaded for is left out. The last chain
-     asked for is kept, since the positions of inlined code come in runs. *)
+     asked for is kept, with the number of it and of each chain it ends in,
+     and how many they are: the positions of inlined code come in runs, and
+     a chain ends mostly as the last did, so that only the frames before
+     that end are looked up. The end is looked for from the innermost frame
+     on, the two chains cut to one length, after 0, 1, 3, 7, ... frames: a
+     chain costs little more than a walk of it, however deep. A recursion
+     that the inliner unrolls has a frame for each time round (hamlet's
+     rewriteDatBind 2,387 at -O2 with an inline size of 17, where looking up
+     every frame was 70% of the compile; ir-and-optimization M22). *)
   fun inlineIdx (frames : {name : string, site : Source.span option} list) : int =
     case frames of
       [] => 0
     | _ =>
-        if frames = #1 (!lastInline) then #2 (!lastInline)
-        else let val i = inlineIdx' frames in lastInline := (frames, i); i end
-  and inlineIdx' frames =
-    case frames of
-      [] => 0
-    | {name, site} :: rest =>
         let
-          val parent = inlineIdx' rest
-          fun row (f, line, col) =
-            let val key = inlineKey (name, f, line, col, parent)
-            in
-              case StringMap.find (!inlineIndex, key) of
-                SOME i => i
-              | NONE =>
-                  let val i = !ninlines + 1
-                  in
-                    ninlines := i; inlines := (name, f, line, col, parent) :: !inlines;
-                    inlineIndex := StringMap.insert (!inlineIndex, key, i); i
-                  end
-            end
+          val (last, numbers, m) = !lastInline
+          val n = List.length frames
+          (* rest and last, with its numbers, of one length; passed, the
+             frames of rest gone by, the last first; try more to go by
+             before the ends are compared again *)
+          fun ends (rest, last, numbers, passed, try, next) =
+            if try = 0 andalso rest = last then numbered (passed, numbers)
+            else
+              case (rest, last, numbers) of
+                (f :: rest, _ :: last, _ :: numbers) =>
+                  if try = 0 then ends (rest, last, numbers, f :: passed, next, 2 * next + 1)
+                  else ends (rest, last, numbers, f :: passed, try - 1, next)
+              | _ => numbered (passed, [])
+          and longer (rest, k, passed) =
+            if k <= 0 then ends (rest, List.drop (last, Int.max (m - n, 0)), List.drop (numbers, Int.max (m - n, 0)), passed, 0, 0)
+            else longer (tl rest, k - 1, hd rest :: passed)
+          and numbered (passed, numbers) =
+            List.foldl (fn (f, numbers) => inlineRow (f, case numbers of i :: _ => i | [] => 0) :: numbers) numbers passed
+          val numbers = longer (frames, n - m, [])
+        in lastInline := (frames, numbers, n); hd numbers end
+  (* the number of the frame given, in the chain of the number parent *)
+  and inlineRow ({name, site}, parent) =
+    let
+      fun row (f, line, col) =
+        let val key = inlineKey (name, f, line, col, parent)
         in
-          case site of
-            NONE => row (0, 0, 0)
-          | SOME sp =>
-              case Source.lineColOf sp of
-                NONE => parent
-              | SOME (file, line, col) => row (fileIdx file, line, col)
+          case StringMap.find (!inlineIndex, key) of
+            SOME i => i
+          | NONE =>
+              let val i = !ninlines + 1
+              in
+                ninlines := i; inlines := (name, f, line, col, parent) :: !inlines;
+                inlineIndex := StringMap.insert (!inlineIndex, key, i); i
+              end
         end
+    in
+      case site of
+        NONE => row (0, 0, 0)
+      | SOME sp =>
+          case Source.lineColOf sp of
+            NONE => parent
+          | SOME (file, line, col) => row (fileIdx file, line, col)
+    end
 
   fun newLabel () = let val l = !nextLabel in nextLabel := l + 1; l end
 

@@ -1031,6 +1031,30 @@ struct
         Ty.Tuple ts => if List.exists isFun ts then 2 * !inlineSize else !inlineSize
       | _ => if isFun (#result f) then 2 * !inlineSize else !inlineSize
     end
+  (* the local functions alone in their groups, of one parameter and no
+     type variables, that do not name themselves, by name, as simplified
+     (keepFun) *)
+  val localFuns : fundef StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Simplify.localFuns", localFuns, StampTable.copy)
+  (* The functions too large for inlinable that call a parameter of their
+     own, by name, each with the places of the parameters it calls: of at
+     most takerLimit nodes, twice inlineLimit. One is put where a call gives
+     it a function made there for such a parameter -- a lambda with what it
+     captures, whose closure is made for the call: its calls of the
+     parameter are then known calls, mostly put in place themselves, and
+     the closure goes (smallAt; ir-and-optimization M22). A function of the
+     top level given so is specialisation's (fspecOn). *)
+  val takers : (fundef * int list) StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Simplify.takers", takers, StampTable.copy)
+  fun takerLimit (f : fundef) : int = 2 * inlineLimit f
+  (* the places of f's parameters that its body calls *)
+  fun calledParams (f : fundef) : int list =
+    let
+      val called : unit StampTable.table = StampTable.table 16
+      val () = appRhs (fn App (Var (x, _), _) => StampTable.insert (called, x, ()) | _ => ()) (#body f)
+      fun places (_, []) = []
+        | places (i, (x, _) :: rest) = if isSome (StampTable.find (called, x)) then i :: places (i + 1, rest) else places (i + 1, rest)
+    in places (0, #params f) end
   val knownConSize = 16
   (* Whether e always raises: a call of a function that does is on the way
      to an error, where what the call costs does not matter, so it is not
@@ -1111,12 +1135,26 @@ struct
 
   fun nameOf (f : fundef) : string = getOpt (#label f, "fn")
 
+  (* g where it is small enough to be put at a call with args: at any
+     call, or at one that gives a function made here for a parameter it
+     calls (takers) *)
+  fun smallAt (g : var, args : atom list) : fundef option =
+    case StampTable.find (!inlinable, g) of
+      SOME f => SOME f
+    | NONE =>
+        case StampTable.find (!takers, g) of
+          SOME (f, is) =>
+            if List.length args = List.length (#params f)
+               andalso List.exists (fn i => case List.nth (args, i) of Var (x, _) => isSome (StampTable.find (!localFuns, x)) | _ => false) is
+            then SOME f else NONE
+        | NONE => NONE
+
   (* A call of g at ts with args, which may be inlined: g's body, copied,
      its type variables those types, its parameters bound to the
      arguments, and its positions in a frame of g, called from here; k is
      given each result of it (a return). *)
   fun inlined (g : var, ts : Ty.ty list, args : atom list, k : (rhs -> exp) option) : exp option =
-    case (onceOf g, StampTable.find (!inlinable, g)) of
+    case (onceOf g, smallAt (g, args)) of
       (NONE, NONE) => NONE
     | (onceF, smallF) =>
         let
@@ -1251,13 +1289,8 @@ struct
     List.mapPartial (fn (i, x) => if List.exists (fn (j, _) => j = i) fixed then NONE else SOME x)
                     (ListPair.zip (List.tabulate (List.length xs, fn i => i), xs))
 
-  (* the local functions alone in their groups, of one parameter and no
-     type variables, that do not name themselves, by name, as simplified
-     (keepFun); the scheme of each variable bound, as simp meets its binder;
-     and each local function made a function of the top level for a copy,
-     by its name, with what it captured *)
-  val localFuns : fundef StampTable.table ref = ref (StampTable.table 16)
-  val () = CompilerState.refRoot ("Simplify.localFuns", localFuns, StampTable.copy)
+  (* each local function made a function of the top level for a copy, by
+     its name, with what it captured *)
   val liftedFuns : (var * Ty.ty list option) StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Simplify.liftedFuns", liftedFuns, StampTable.copy)
   (* the types of the variables bound in the expression a round simplifies,
@@ -3135,7 +3168,7 @@ struct
     let
       fun table n = StampTable.table (size n)
     in
-      inlinable := table 1024; once := table 256; constants := table 64;
+      inlinable := table 1024; takers := table 64; once := table 256; constants := table 64;
       loopFuns := table 64; loopCounts := StringMap.empty; currentFun := ~1;
       eqFuns := StringMap.empty; pendingEqs := [];
       specialisable := table 64; copies := StringMap.empty; pendingCopies := [];
@@ -3300,7 +3333,11 @@ struct
           if inline andalso size (#body f') <= inlineLimit f' andalso not (names (name, #body f'))
              andalso (isSome (StampTable.find (!inlinable, name)) orelse not (raises (#body f')))
              andalso not (functorFun f')
-          then StampTable.insert (!inlinable, name, f') else ();
+          then StampTable.insert (!inlinable, name, f')
+          else if inline andalso sizeAtMost (#body f', takerLimit f') andalso not (names (name, #body f')) andalso not (raises (#body f'))
+                  andalso not (functorFun f')
+          then (case calledParams f' of [] => () | is => StampTable.insert (!takers, name, (f', is)))
+          else ();
           if specialise andalso size (#body f') <= !specialiseSize then
             (case staticParams f' of
                [] => ()

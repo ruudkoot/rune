@@ -2111,7 +2111,14 @@ says that it returns and changes nothing (*Effects*, above).
   shrinks by the copies of its parameters).
   A function that makes functions and returns them, alone or in a tuple
   -- a record of closures made at each call -- may be of twice the inline size (M8):
-  put where it is called, the functions it makes are known there. A local
+  put where it is called, the functions it makes are known there. So may a
+  function that calls one of its parameters, at a call that gives a local
+  function for it, whose closure is made for that call: there its calls of
+  the parameter are known ones, mostly put in place in turn, and the
+  closure goes (M22: `Vector.tabulate`, of 17 nodes, given a function of
+  the vector it reverses, had MLton's `vector-rev` run twice the
+  instructions; `tests/ir/inline-given.sml`, and one that only gives its
+  parameter on, which stays a call). A local
   function
   small enough is put where it is called too, in the scope of its `Fun`,
   where what it names is in scope (M12). On a whole program (`Pass.whole`),
