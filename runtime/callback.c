@@ -2,8 +2,18 @@
 #include "callback.h"
 
 uint64_t vm_callback_live(VM *vm, const FrameRef *frame) {
-    for (CallbackScope *s = vm->callback_scope; s; s = s->parent)
+    const CallbackScope *outer = NULL;
+    for (const CallbackScope *s = vm->callback_scope; s; s = s->parent) {
         if (s->has_live && s->parked_frame == frame->id) return s->parked_live;
+        outer = s;
+    }
+    /* A callback's frames, those above the outermost parked one, are the
+       interpreter's, whose functions may have native code made ahead of
+       time too: the table of such a one says what is live of that code's
+       slots, at pcs of which some are the bytecode's return points
+       (reg_frame_live_set). Every register is a root there, as at a pc no
+       table has: the interpreter fills them. */
+    if (outer && frame->id > outer->parked_frame && (vm->jit.native || vm->linked)) return ~(uint64_t)0;
     return vm->frame_live(vm, frame->func, frame->pc);
 }
 

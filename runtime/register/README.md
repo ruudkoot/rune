@@ -1687,4 +1687,7 @@ invalidates code, changes executable pages, enters native code, or calls the
 ordinary `vm_loop` driver. Nested foreign calls may open another bounded
 callback scope. Suspended native frames retain exact GC live masks by frame
 identity; stack and frame relocation restore native safepoint addresses by
-index. See [the callback contract](../../docs/ffi/callbacks.md).
+index. A function with native code made ahead of time is interpreted in a
+callback: its table of live slots is that code's, so every register of the
+callback's frames is a root (`vm_callback_live`). See
+[the callback contract](../../docs/ffi/callbacks.md).
