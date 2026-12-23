@@ -9878,6 +9878,12 @@ TemplateHaskell, QuasiQuotes, `capi`, the OPTIONS the filter names and CPP with 
 the filter with its CPP rule a switch, and M20 turns it (*Testing and conformance*, *The corpora and the untrusted-code
 filter*).
 
+**Amended (owner, 2026-12-23).** The option filter takes `-optP-U` and `-optP-D` with no value or a value of letters,
+digits and underscores (`HsFilter.macroWord`). Of the 19 Hackage components it kept out for such a flag this admits
+17; `sendfile`'s and `dhall`'s libraries stay out for a second one (`-D_LARGEFILE64_SOURCE.`, whose dot is the
+package's, and `-Wno-unicode-homoglyph`). The defines are given to no compiler: none of the 19's selected modules,
+nor one they import, uses CPP or names its package's macro.
+
 ### D41. The `make check` budget and HsLint parity
 
 **Question.** What may 2010 mode add to `make check`, and what must HsLint check of it? Rune's `make check` is 11,879 s
@@ -12330,8 +12336,8 @@ rhc's included, as in haskell98's list.
   2. floatToDigits (A): R157's margin prints 447 powers of two differently from GHC, each read back right
      kept by the owner in 98 mode (2026-12-23), and 2010 mode takes base's margin (R165). B is done (*After
      the close*);
-  3. D40's guard: admitting `-optP-D` and `-optP-U` would bring about 19 of the 39 Hackage rows it filters into the
-     corpus; today each is a line of `oracles.txt`;
+  3. D40's guard refused a macro's `-optP-D` and `-optP-U`. Admitted by the owner (2026-12-23; D40, *Amended*),
+     which brings 17 of the 39 Hackage rows it filtered into the corpus;
   4. the rank-N limits (M26b): a rank-3 lazy argument and a function whose result is a polymorphic value other than a
      function are refused by Core to Mid at -O0 and -O1; lifting them is a change of Mid. Lifted by the mid-proposals
      roadmap's M1 (`docs/plans/ir/mid-proposals.md`: D1 C, Mid impredicative; D2 A, an encoding in Core to Mid);

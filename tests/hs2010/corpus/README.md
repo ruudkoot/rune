@@ -50,7 +50,8 @@ The filter runs before any compiler, on every module of a candidate's closure, a
 module turns on Template Haskell (TemplateHaskell, TemplateHaskellQuotes, `-fth`) or QuasiQuotes, uses CPP (a pragma,
 `-cpp`, or a directive line at a line's start, in a literate file too), imports by `capi` (GHC includes the header),
 or names in its options a preprocessor, a plugin or an option file (`-F`, `-pgm...`, `-fplugin`, `-opt...`,
-`-ghci-script`, `-package-env`, `-i`); in every copy compiled the pragmas ANN (GHC evaluates an annotation), INCLUDE
+`-ghci-script`, `-package-env`, `-i`), but a plain macro's `-optP-D...` or `-optP-U...` (`HsFilter.macroWord`: the
+value none, or letters, digits and underscores); in every copy compiled the pragmas ANN (GHC evaluates an annotation), INCLUDE
 and OPTIONS are blanked, LANGUAGE too but in gext's copy. It kept 167 of the 3,217 out (CPP 129, TemplateHaskell 30,
 QuasiQuotes 4, `capi` 3, options 4).
 
