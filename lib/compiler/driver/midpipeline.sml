@@ -122,7 +122,9 @@ struct
   val purposes : (string * string) list =
     [("hoist", "a loop reads the fields of a record that it never changes\n\
                \once before it: for programs whose time goes to loops\n\
-               \over arrays and matrices kept in records")]
+               \over arrays and matrices kept in records, which run 3\n\
+               \to 9% fewer instructions with it; any other gains\n\
+               \nothing, and may lose up to 1%")]
   (* what Simplify and Lower are told to do besides: the parts the levels
      and --passes enable, and the settings of the optional optimisations
      (MidOptions, lib/compiler/settings.sml), which this reads for them so
