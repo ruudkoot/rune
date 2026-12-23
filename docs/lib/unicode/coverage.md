@@ -14,12 +14,14 @@ documented when a comment describes it, alone or together with the entry before 
 | [`GRAPHEME`](sig/GRAPHEME.md) | 6 | 6 | 100% | 4 | 4 |
 | [`IDENTIFIER`](sig/IDENTIFIER.md) | 9 | 9 | 100% | 7 | 7 |
 | [`LINE_BREAK`](sig/LINE_BREAK.md) | 5 | 5 | 100% | 2 | 2 |
-| [`NORMALIZE`](sig/NORMALIZE.md) | 11 | 11 | 100% | 9 | 9 |
+| [`NORMALIZE`](sig/NORMALIZE.md) | 19 | 19 | 100% | 17 | 17 |
 | [`SCRIPT`](sig/SCRIPT.md) | 9 | 9 | 100% | 7 | 7 |
+| [`SENTENCE_BREAK`](sig/SENTENCE_BREAK.md) | 6 | 6 | 100% | 4 | 4 |
 | [`UNICODE_CASE_FOLD`](sig/UNICODE_CASE_FOLD.md) | 16 | 16 | 100% | 15 | 15 |
 | [`UNICODE_SECURITY`](sig/UNICODE_SECURITY.md) | 12 | 12 | 100% | 8 | 8 |
 | [`UTF8`](sig/UTF8.md) | 11 | 11 | 100% | 10 | 10 |
-| **all** | 139 | 139 | 100% | 111 | 111 |
+| [`WORD_BREAK`](sig/WORD_BREAK.md) | 7 | 7 | 100% | 5 | 5 |
+| **all** | 160 | 160 | 100% | 128 | 128 |
 
 ## Members a signature describes
 
@@ -28,17 +30,17 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-13 structures have a page, with 139 members, of which 139 (100%) are described by a signature.
+15 structures have a page, with 160 members, of which 160 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 118 of them, 1 of them counterexamples, in [`ASCII`](sig/ASCII.md) (3), [`BCP47`](sig/BCP47.md) (7), [`BIDI`](sig/BIDI.md) (8), [`CODE_POINT`](sig/CODE_POINT.md) (22), [`DISPLAY_WIDTH`](sig/DISPLAY_WIDTH.md) (4), [`GRAPHEME`](sig/GRAPHEME.md) (6), [`IDENTIFIER`](sig/IDENTIFIER.md) (9), [`LINE_BREAK`](sig/LINE_BREAK.md) (3), [`NORMALIZE`](sig/NORMALIZE.md) (8), [`SCRIPT`](sig/SCRIPT.md) (8), [`UNICODE_CASE_FOLD`](sig/UNICODE_CASE_FOLD.md) (18), [`UNICODE_SECURITY`](sig/UNICODE_SECURITY.md) (11), [`UTF8`](sig/UTF8.md) (11).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 135 of them, 1 of them counterexamples, in [`ASCII`](sig/ASCII.md) (3), [`BCP47`](sig/BCP47.md) (7), [`BIDI`](sig/BIDI.md) (8), [`CODE_POINT`](sig/CODE_POINT.md) (22), [`DISPLAY_WIDTH`](sig/DISPLAY_WIDTH.md) (4), [`GRAPHEME`](sig/GRAPHEME.md) (6), [`IDENTIFIER`](sig/IDENTIFIER.md) (9), [`LINE_BREAK`](sig/LINE_BREAK.md) (3), [`NORMALIZE`](sig/NORMALIZE.md) (14), [`SCRIPT`](sig/SCRIPT.md) (8), [`SENTENCE_BREAK`](sig/SENTENCE_BREAK.md) (5), [`UNICODE_CASE_FOLD`](sig/UNICODE_CASE_FOLD.md) (18), [`UNICODE_SECURITY`](sig/UNICODE_SECURITY.md) (11), [`UTF8`](sig/UTF8.md) (11), [`WORD_BREAK`](sig/WORD_BREAK.md) (6).
 
 ## Laws that are run
 
 Every law is elaborated when these pages are made, with its variables typed and given an arbitrary
-to draw them from, and `make test-laws` holds it at every structure that implements its signature: 14 of them, in [`CODE_POINT`](sig/CODE_POINT.md) (3), [`NORMALIZE`](sig/NORMALIZE.md) (3), [`UNICODE_CASE_FOLD`](sig/UNICODE_CASE_FOLD.md) (6), [`UTF8`](sig/UTF8.md) (2).
+to draw them from, and `make test-laws` holds it at every structure that implements its signature: 17 of them, in [`CODE_POINT`](sig/CODE_POINT.md) (3), [`NORMALIZE`](sig/NORMALIZE.md) (6), [`UNICODE_CASE_FOLD`](sig/UNICODE_CASE_FOLD.md) (6), [`UTF8`](sig/UTF8.md) (2).
 
 ---
 

@@ -524,13 +524,467 @@ struct
           end))
     end
 
+  (* PcreLite independent reference AST & evaluator *)
+  datatype p_qmode = PG | PR | PP
+
+  datatype p_expr =
+      PEmpty
+    | PChar of char
+    | PWord
+    | PDot
+    | PStart
+    | PEnd
+    | PInputStart
+    | PInputEnd
+    | PInputEndOptNL
+    | PWordB of bool
+    | PScope of ref_flags * p_expr
+    | PCap of int * p_expr
+    | PSeq of p_expr list
+    | PAlt of p_expr * p_expr
+    | POpt of p_expr * p_qmode
+    | PStar of p_expr * p_qmode
+    | PPlus of p_expr * p_qmode
+    | PAtomic of p_expr
+    | PLookahead of bool * p_expr
+    | PLookbehindChar of bool * char
+
+  fun isAscWord c =
+    (c >= #"a" andalso c <= #"z")
+    orelse (c >= #"A" andalso c <= #"Z")
+    orelse (c >= #"0" andalso c <= #"9")
+    orelse c = #"_"
+
+  fun renderPScope (fl : ref_flags) : string =
+    let
+      val pos =
+        (if #caseInsensitive fl then "i" else "")
+        ^ (if #multiLine fl then "m" else "")
+        ^ (if #dotAll fl then "s" else "")
+      val neg =
+        (if #caseInsensitive fl then "" else "i")
+        ^ (if #multiLine fl then "" else "m")
+        ^ (if #dotAll fl then "" else "s")
+    in
+      pos ^ (if neg = "" then "" else "-" ^ neg)
+    end
+
+  fun renderPExpr (e : p_expr) : string =
+    let
+      fun wrap sub = "(?:" ^ renderPExpr sub ^ ")"
+      fun qSuf PG = ""
+        | qSuf PR = "?"
+        | qSuf PP = "+"
+    in
+      case e of
+        PEmpty => ""
+      | PChar c => escapeChar c
+      | PWord => "\\w"
+      | PDot => "."
+      | PStart => "^"
+      | PEnd => "$"
+      | PInputStart => "\\A"
+      | PInputEnd => "\\z"
+      | PInputEndOptNL => "\\Z"
+      | PWordB true => "\\b"
+      | PWordB false => "\\B"
+      | PScope (fl, inner) => "(?" ^ renderPScope fl ^ ":" ^ renderPExpr inner ^ ")"
+      | PCap (_, inner) => "(" ^ renderPExpr inner ^ ")"
+      | PSeq es => String.concat (List.map (fn x =>
+          case x of PAlt _ => wrap x | _ => renderPExpr x) es)
+      | PAlt (a, b) => renderPExpr a ^ "|" ^ renderPExpr b
+      | POpt (b, m) => wrap b ^ "?" ^ qSuf m
+      | PStar (b, m) => wrap b ^ "*" ^ qSuf m
+      | PPlus (b, m) => wrap b ^ "+" ^ qSuf m
+      | PAtomic inner => "(?>" ^ renderPExpr inner ^ ")"
+      | PLookahead (true, inner) => "(?=" ^ renderPExpr inner ^ ")"
+      | PLookahead (false, inner) => "(?!" ^ renderPExpr inner ^ ")"
+      | PLookbehindChar (true, c) => "(?<=" ^ escapeChar c ^ ")"
+      | PLookbehindChar (false, c) => "(?<!" ^ escapeChar c ^ ")"
+    end
+
+  fun numberPGroups (e : p_expr) : p_expr * int =
+    let
+      val next = ref 0
+      fun go PEmpty = PEmpty
+        | go (PChar c) = PChar c
+        | go PWord = PWord
+        | go PDot = PDot
+        | go PStart = PStart
+        | go PEnd = PEnd
+        | go PInputStart = PInputStart
+        | go PInputEnd = PInputEnd
+        | go PInputEndOptNL = PInputEndOptNL
+        | go (PWordB b) = PWordB b
+        | go (PScope (fl, inner)) = PScope (fl, go inner)
+        | go (PCap (_, inner)) =
+            let val g = !next + 1 val () = next := g
+            in PCap (g, go inner) end
+        | go (PSeq es) = PSeq (List.map go es)
+        | go (PAlt (a, b)) = PAlt (go a, go b)
+        | go (POpt (b, m)) = POpt (go b, m)
+        | go (PStar (b, m)) = PStar (go b, m)
+        | go (PPlus (b, m)) = PPlus (go b, m)
+        | go (PAtomic inner) = PAtomic (go inner)
+        | go (PLookahead (p, inner)) = PLookahead (p, go inner)
+        | go (PLookbehindChar (p, c)) = PLookbehindChar (p, c)
+      val e' = go e
+    in (e', !next) end
+
+  fun refPMatchAt (fl0 : ref_flags, e : p_expr, numGroups : int, s : string, startPos : int)
+      : Regex.match_result option =
+    let
+      val n = size s
+      val numSlots = 2 * (numGroups + 1)
+      val initSlots = Vector.tabulate (numSlots, fn _ => ~1)
+      fun setSlot (slots, k, v) =
+        Vector.tabulate (numSlots, fn i => if i = k then v else Vector.sub (slots, i))
+
+      fun eval (fl : ref_flags, expr : p_expr, pos : int, slots : int vector,
+                k : int * int vector -> int vector option) : int vector option =
+        case expr of
+          PEmpty => k (pos, slots)
+        | PChar x =>
+            if pos < n andalso eqCharCI (#caseInsensitive fl, x, String.sub (s, pos)) then
+              k (pos + 1, slots)
+            else NONE
+        | PWord =>
+            if pos < n andalso isAscWord (String.sub (s, pos)) then k (pos + 1, slots)
+            else NONE
+        | PDot =>
+            if pos < n andalso (#dotAll fl orelse (String.sub (s, pos) <> #"\n" andalso String.sub (s, pos) <> #"\r")) then
+              k (pos + 1, slots)
+            else NONE
+        | PStart =>
+            if pos = 0 orelse (#multiLine fl andalso pos > 0 andalso pos < n andalso String.sub (s, pos - 1) = #"\n") then
+              k (pos, slots)
+            else NONE
+        | PEnd =>
+            if pos = n orelse (#multiLine fl andalso pos < n andalso String.sub (s, pos) = #"\n") then
+              k (pos, slots)
+            else NONE
+        | PInputStart =>
+            if pos = 0 then k (pos, slots) else NONE
+        | PInputEnd =>
+            if pos = n then k (pos, slots) else NONE
+        | PInputEndOptNL =>
+            if pos = n orelse (pos = n - 1 andalso String.sub (s, pos) = #"\n") then
+              k (pos, slots)
+            else NONE
+        | PWordB positive =>
+            let
+              val prevW = pos > 0 andalso isAscWord (String.sub (s, pos - 1))
+              val currW = pos < n andalso isAscWord (String.sub (s, pos))
+            in
+              if (if positive then prevW <> currW else prevW = currW) then k (pos, slots)
+              else NONE
+            end
+        | PScope (fl', inner) => eval (fl', inner, pos, slots, k)
+        | PCap (g, inner) =>
+            let val s1 = setSlot (slots, 2 * g, pos)
+            in eval (fl, inner, pos, s1, fn (p', s2) => k (p', setSlot (s2, 2 * g + 1, p'))) end
+        | PSeq [] => k (pos, slots)
+        | PSeq (x :: xs) =>
+            eval (fl, x, pos, slots, fn (p', s') => eval (fl, PSeq xs, p', s', k))
+        | PAlt (a, b) =>
+            (case eval (fl, a, pos, slots, k) of
+               SOME res => SOME res
+             | NONE => eval (fl, b, pos, slots, k))
+        | POpt (b, PP) =>
+            let
+              val committed = ref NONE
+              val _ = eval (fl, POpt (b, PG), pos, slots, fn (p', sl') =>
+                (committed := SOME (p', sl'); SOME sl'))
+            in
+              case !committed of
+                NONE => NONE
+              | SOME (p', sl') => k (p', sl')
+            end
+        | POpt (b, m) =>
+            if m = PG then
+              (case eval (fl, b, pos, slots, k) of
+                 SOME res => SOME res
+               | NONE => k (pos, slots))
+            else
+              (case k (pos, slots) of
+                 SOME res => SOME res
+               | NONE => eval (fl, b, pos, slots, k))
+        | PStar (b, PP) =>
+            let
+              val committed = ref NONE
+              val _ = eval (fl, PStar (b, PG), pos, slots, fn (p', sl') =>
+                (committed := SOME (p', sl'); SOME sl'))
+            in
+              case !committed of
+                NONE => NONE
+              | SOME (p', sl') => k (p', sl')
+            end
+        | PStar (b, m) =>
+            let
+              fun loop (p, sl) =
+                if m = PG then
+                  (case eval (fl, b, p, sl, fn (p', sl') => if p' = p then NONE else loop (p', sl')) of
+                     SOME res => SOME res
+                   | NONE => k (p, sl))
+                else
+                  (case k (p, sl) of
+                     SOME res => SOME res
+                   | NONE => eval (fl, b, p, sl, fn (p', sl') => if p' = p then NONE else loop (p', sl')))
+            in loop (pos, slots) end
+        | PPlus (b, PP) =>
+            let
+              val committed = ref NONE
+              val _ = eval (fl, PPlus (b, PG), pos, slots, fn (p', sl') =>
+                (committed := SOME (p', sl'); SOME sl'))
+            in
+              case !committed of
+                NONE => NONE
+              | SOME (p', sl') => k (p', sl')
+            end
+        | PPlus (b, m) =>
+            eval (fl, b, pos, slots, fn (p', sl') =>
+              if p' = pos then k (p', sl')
+              else eval (fl, PStar (b, m), p', sl', k))
+        | PAtomic inner =>
+            let
+              val committed = ref NONE
+              val _ = eval (fl, inner, pos, slots, fn (p', sl') =>
+                (committed := SOME (p', sl'); SOME sl'))
+            in
+              case !committed of
+                NONE => NONE
+              | SOME (p', sl') => k (p', sl')
+            end
+        | PLookahead (positive, inner) =>
+            let
+              val matched = ref NONE
+              val _ = eval (fl, inner, pos, slots, fn (_, sl') =>
+                (matched := SOME sl'; SOME sl'))
+            in
+              if positive then
+                case !matched of
+                  NONE => NONE
+                | SOME sl' => k (pos, sl')
+              else
+                case !matched of
+                  SOME _ => NONE
+                | NONE => k (pos, slots)
+            end
+        | PLookbehindChar (positive, ch) =>
+            let
+              val ok = pos >= 1 andalso eqCharCI (#caseInsensitive fl, ch, String.sub (s, pos - 1))
+            in
+              if ok = positive then k (pos, slots) else NONE
+            end
+
+      fun search sIdx =
+        if sIdx > n then NONE
+        else
+          let
+            val s0 = setSlot (initSlots, 0, sIdx)
+          in
+            case eval (fl0, e, sIdx, s0, fn (endP, sl) => SOME (setSlot (sl, 1, endP))) of
+              SOME sl =>
+                let
+                  val st = Vector.sub (sl, 0)
+                  val en = Vector.sub (sl, 1)
+                  val gs =
+                    Vector.tabulate (numGroups, fn i =>
+                      let
+                        val g = i + 1
+                        val gs0 = Vector.sub (sl, 2 * g)
+                        val ge0 = Vector.sub (sl, 2 * g + 1)
+                      in
+                        if gs0 >= 0 andalso ge0 >= 0 then SOME {start = gs0, length = ge0 - gs0}
+                        else NONE
+                      end)
+                in
+                  SOME {whole = {start = st, length = en - st}, groups = gs}
+                end
+            | NONE => search (sIdx + 1)
+          end
+    in
+      search startPos
+    end
+
+  fun refPFindAll (fl, e, numGroups, s) : Regex.match_result list =
+    let
+      val n = size s
+      fun go (pos, acc) =
+        if pos > n then List.rev acc
+        else
+          case refPMatchAt (fl, e, numGroups, s, pos) of
+            NONE => List.rev acc
+          | SOME m =>
+              let
+                val st = #start (#whole m)
+                val en = st + #length (#whole m)
+                val acc' = m :: acc
+              in
+                if en > st then go (en, acc')
+                else if en >= n then List.rev acc'
+                else go (en + 1, acc')
+              end
+    in go (0, []) end
+
+  val pcreChars = Vector.fromList [#"a", #"b", #"c", #"A", #"0", #"_", #" ", #"\n", #"-"]
+
+  fun genPInput () : string Gen.gen =
+    Gen.map String.implode (Gen.resize 8 (Gen.list (Gen.elements pcreChars)))
+
+  fun genPNfaExpr (depth : int) : p_expr Gen.gen =
+    let
+      val baseAtoms =
+        Gen.oneOf
+          [Gen.map PChar (Gen.elements (Vector.fromList [#"a", #"b", #"0", #"_"])),
+           Gen.return PWord,
+           Gen.return PDot,
+           Gen.return PStart,
+           Gen.return PEnd,
+           Gen.return PInputStart,
+           Gen.return PInputEnd,
+           Gen.return PInputEndOptNL,
+           Gen.map PWordB Gen.bool,
+           Gen.return PEmpty]
+    in
+      if depth <= 0 then baseAtoms
+      else
+        let
+          val sub = genPNfaExpr (depth - 1)
+          val mGen = Gen.map (fn g => if g then PG else PR) Gen.bool
+        in
+          Gen.oneOf
+            [baseAtoms,
+             Gen.map (fn (a, b) => PSeq [a, b]) (Gen.pair (sub, sub)),
+             Gen.map PAlt (Gen.pair (sub, sub)),
+             Gen.map POpt (Gen.pair (sub, mGen)),
+             Gen.map PStar (Gen.pair (sub, mGen)),
+             Gen.map PPlus (Gen.pair (sub, mGen)),
+             Gen.map (fn b => PCap (0, b)) sub,
+             Gen.map PScope (Gen.pair (genRefFlags (), sub))]
+        end
+    end
+
+  fun genPVmExpr (depth : int) : p_expr Gen.gen =
+    let
+      val qGen = Gen.elements (Vector.fromList [PG, PR, PP])
+      val lookbehindGen = Gen.map PLookbehindChar (Gen.pair (Gen.bool, Gen.elements (Vector.fromList [#"a", #"b"])))
+      val baseAtoms =
+        Gen.oneOf
+          [Gen.map PChar (Gen.elements (Vector.fromList [#"a", #"b", #"0", #"_"])),
+           Gen.return PWord,
+           Gen.return PDot,
+           Gen.map PWordB Gen.bool,
+           lookbehindGen]
+    in
+      if depth <= 0 then baseAtoms
+      else
+        let val sub = genPVmExpr (depth - 1)
+        in
+          Gen.oneOf
+            [baseAtoms,
+             Gen.map (fn (a, b) => PSeq [a, b]) (Gen.pair (sub, sub)),
+             Gen.map PAlt (Gen.pair (sub, sub)),
+             Gen.map POpt (Gen.pair (sub, qGen)),
+             Gen.map PStar (Gen.pair (sub, qGen)),
+             Gen.map PPlus (Gen.pair (sub, qGen)),
+             Gen.map (fn b => PCap (0, b)) sub,
+             Gen.map PAtomic sub,
+             Gen.map PLookahead (Gen.pair (Gen.bool, sub)),
+             Gen.map PScope (Gen.pair (genRefFlags (), sub))]
+        end
+    end
+
+  (* Law 6: PcreLite linear NFA matches reference evaluator *)
+  fun lawPcreNfaEquiv () =
+    let
+      val arbCase : (p_expr * ref_flags * string) Arb.arb = {
+        gen = Gen.triple (genPNfaExpr 2, genRefFlags (), genPInput ()),
+        show = fn (e, fl, s) =>
+          "pat=" ^ renderPExpr e ^ " flags=(" ^ renderPScope fl ^ ") input=" ^ Show.string s,
+        co = fn (e, _, s) => Co.string (renderPExpr e ^ "|" ^ s),
+        eq = NONE
+      }
+    in
+      runProp ("pcre-nfa-vs-reference", 250,
+        Prop.forAll arbCase (fn (rawE, fl, s) =>
+          let
+            val (e, numG) = numberPGroups rawE
+            val pat = renderPExpr e
+            val re = Regex.compile {dialect = Regex.PcreLite, flags = toRegexFlags fl, maxSteps = NONE} pat
+            val refFirst = refPMatchAt (fl, e, numG, s, 0)
+            val refAll = refPFindAll (fl, e, numG, s)
+            val refZero = Option.isSome (refPMatchAt (fl, e, numG, "", 0))
+          in
+            Prop.holds
+              (Regex.isMatch (re, s) = Option.isSome refFirst
+               andalso Regex.findFirst (re, s) = refFirst
+               andalso Regex.findAll (re, s) = refAll
+               andalso Regex.matchesZeroLength re = refZero)
+          end))
+    end
+
+  (* Law 7: PcreLite VM (possessive, atomic, lookahead, lookbehind) matches reference evaluator *)
+  fun lawPcreVmEquiv () =
+    let
+      val arbCase : (p_expr * ref_flags * string) Arb.arb = {
+        gen = Gen.triple (genPVmExpr 2, genRefFlags (), genPInput ()),
+        show = fn (e, fl, s) =>
+          "pat=" ^ renderPExpr e ^ " flags=(" ^ renderPScope fl ^ ") input=" ^ Show.string s,
+        co = fn (e, _, s) => Co.string (renderPExpr e ^ "|" ^ s),
+        eq = NONE
+      }
+    in
+      runProp ("pcre-vm-vs-reference", 250,
+        Prop.forAll arbCase (fn (rawE, fl, s) =>
+          let
+            val (e, numG) = numberPGroups rawE
+            val pat = renderPExpr e
+            val re = Regex.compile {dialect = Regex.PcreLite, flags = toRegexFlags fl, maxSteps = NONE} pat
+            val refFirst = refPMatchAt (fl, e, numG, s, 0)
+            val refAll = refPFindAll (fl, e, numG, s)
+          in
+            Prop.holds
+              (Regex.isMatch (re, s) = Option.isSome refFirst
+               andalso Regex.findFirst (re, s) = refFirst
+               andalso Regex.findAll (re, s) = refAll)
+          end))
+    end
+
+  (* Law 8: findFrom preserves lookbehind context at every valid byte offset *)
+  fun lawPcreFindFrom () =
+    let
+      val arbCase : (p_expr * string * int) Arb.arb = {
+        gen = Gen.bind (genPInput ()) (fn s =>
+          Gen.triple (genPVmExpr 2, Gen.return s, Gen.intRange (0, size s))),
+        show = fn (e, s, off) =>
+          "pat=" ^ renderPExpr e ^ " off=" ^ Int.toString off ^ " input=" ^ Show.string s,
+        co = fn (e, s, off) => Co.string (renderPExpr e ^ "|" ^ s ^ "|" ^ Int.toString off),
+        eq = NONE
+      }
+      val fl0 : ref_flags = {dotAll = false, multiLine = false, caseInsensitive = false}
+    in
+      runProp ("pcre-findFrom-consistency", 200,
+        Prop.forAll arbCase (fn (rawE, s, off) =>
+          let
+            val (e, numG) = numberPGroups rawE
+            val pat = renderPExpr e
+            val re = Regex.compile {dialect = Regex.PcreLite, flags = Regex.defaultFlags, maxSteps = NONE} pat
+          in
+            Prop.holds (Regex.findFrom (re, s, off) = refPMatchAt (fl0, e, numG, s, off))
+          end))
+    end
+
   val tests =
     Test.describe "regex/props"
       [Test.it "xpath-nfa-vs-backtracker" lawXPathNfaEquiv,
        Test.it "xsd-nfa-vs-backtracker" lawXsdNfaEquiv,
        Test.it "analyze-replace-tokenize-laws" lawAnalyzeReplaceTokenize,
        Test.it "literal-mode-q" lawLiteralMode,
-       Test.it "backref-doubling-vs-nfa" lawBackrefDoubling]
+       Test.it "backref-doubling-vs-nfa" lawBackrefDoubling,
+       Test.it "pcre-nfa-vs-reference" lawPcreNfaEquiv,
+       Test.it "pcre-vm-vs-reference" lawPcreVmEquiv,
+       Test.it "pcre-findFrom-consistency" lawPcreFindFrom]
 end
 
 structure RegexPropsTestsMain = Main (struct val name = "regex/props" val tests = RegexPropsTests.tests end)

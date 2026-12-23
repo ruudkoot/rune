@@ -7,7 +7,7 @@ and a rounded node is a direct dependency in another area. A solid arrow points 
 in the same area, and a dashed arrow points to a dependency in another area.
 
 Every library other than `basis` implicitly depends on `basis`. An arrow that a path of other arrows already implies is left out, so that what
-is left is the shape of the libraries rather than a wall of lines: the 1263 requirements between the 177 libraries become 406 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
+is left is the shape of the libraries rather than a wall of lines: the 1304 requirements between the 181 libraries become 418 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
 
 ## The areas
 
@@ -35,6 +35,7 @@ flowchart LR
   a16["Compiler and languages<br>(8)"]
   a17["Foreign interfaces<br>(9)"]
   a18["Science and engineering<br>(8)"]
+  a19["Machine learning, NLP, and vision<br>(4)"]
   a9 -- 1 --> a7
   a9 -- 1 --> a4
   a9 -- 3 --> a1
@@ -99,6 +100,13 @@ flowchart LR
   a15 -- 1 --> a10
   a15 -- 4 --> a13
   a15 -- 1 --> a5
+  a19 -- 1 --> a8
+  a19 -- 1 --> a4
+  a19 -- 2 --> a10
+  a19 -- 1 --> a13
+  a19 -- 1 --> a2
+  a19 -- 1 --> a3
+  a19 -- 2 --> a5
   a13 -- 1 --> a9
   a13 -- 2 --> a8
   a13 -- 1 --> a7
@@ -1015,6 +1023,37 @@ flowchart TD
   n176 -.-> n72
   n176 -.-> n18
   n176 -.-> n39
+```
+
+## Machine learning, NLP, and vision
+
+```mermaid
+flowchart TD
+  n177["nlp"]
+  n178["nlp/speech"]
+  n179["nlp/viz"]
+  n180["nlp/rel"]
+  n6(["random"])
+  n12(["encoding"])
+  n18(["json"])
+  n37(["regex"])
+  n39(["xml"])
+  n72(["compress"])
+  n88(["svg"])
+  n102(["viz"])
+  n137(["tensor/io"])
+  n178 --> n177
+  n179 --> n178
+  n180 --> n178
+  n177 -.-> n12
+  n177 -.-> n6
+  n177 -.-> n37
+  n177 -.-> n18
+  n177 -.-> n72
+  n178 -.-> n39
+  n178 -.-> n137
+  n179 -.-> n88
+  n179 -.-> n102
 ```
 
 ---

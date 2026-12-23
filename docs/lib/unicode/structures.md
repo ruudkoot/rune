@@ -25,8 +25,10 @@ the signature names and no others.
 | [`LineBreak`](str/LineBreak.md) | :> | [`LINE_BREAK`](sig/LINE_BREAK.md) |  |  | [lib/unicode/line\_break.sml](../../../lib/unicode/line_break.sml) |
 | [`Normalize`](str/Normalize.md) | :> | [`NORMALIZE`](sig/NORMALIZE.md) |  |  | [lib/unicode/normalize.sml](../../../lib/unicode/normalize.sml) |
 | [`Script`](str/Script.md) | :> | [`SCRIPT`](sig/SCRIPT.md) |  |  | [lib/unicode/script.sml](../../../lib/unicode/script.sml) |
+| [`SentenceBreak`](str/SentenceBreak.md) | :> | [`SENTENCE_BREAK`](sig/SENTENCE_BREAK.md) |  |  | [lib/unicode/sentence\_break.sml](../../../lib/unicode/sentence_break.sml) |
 | [`UnicodeSecurity`](str/UnicodeSecurity.md) | :> | [`UNICODE_SECURITY`](sig/UNICODE_SECURITY.md) |  |  | [lib/unicode/security.sml](../../../lib/unicode/security.sml) |
 | [`Utf8`](str/Utf8.md) | :> | [`UTF8`](sig/UTF8.md) |  |  | [lib/unicode/utf8.sml](../../../lib/unicode/utf8.sml) |
+| [`WordBreak`](str/WordBreak.md) | :> | [`WORD_BREAK`](sig/WORD_BREAK.md) |  |  | [lib/unicode/word\_break.sml](../../../lib/unicode/word_break.sml) |
 
 ---
 

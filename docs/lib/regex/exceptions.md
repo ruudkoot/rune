@@ -4,7 +4,8 @@
 
 From the **Raises** paragraphs of the documented entries.
 
-- `RegexError`: [`compile`](sig/REGEX.md#val-compile) of REGEX, [`isMatch`](sig/REGEX.md#val-ismatch) of REGEX, [`findFirst`](sig/REGEX.md#val-findfirst) of REGEX, [`findAll`](sig/REGEX.md#val-findall) of REGEX, [`replace`](sig/REGEX.md#val-replace) of REGEX, [`tokenize`](sig/REGEX.md#val-tokenize) of REGEX, [`analyze`](sig/REGEX.md#val-analyze) of REGEX
+- `RegexError`: [`compile`](sig/REGEX.md#val-compile) of REGEX, [`isMatch`](sig/REGEX.md#val-ismatch) of REGEX, [`findFirst`](sig/REGEX.md#val-findfirst) of REGEX, [`findFrom`](sig/REGEX.md#val-findfrom) of REGEX, [`findAll`](sig/REGEX.md#val-findall) of REGEX, [`replace`](sig/REGEX.md#val-replace) of REGEX, [`tokenize`](sig/REGEX.md#val-tokenize) of REGEX, [`analyze`](sig/REGEX.md#val-analyze) of REGEX
+- `Subscript`: [`findFrom`](sig/REGEX.md#val-findfrom) of REGEX
 
 ---
 

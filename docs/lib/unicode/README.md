@@ -1,11 +1,12 @@
 # Unicode
 
 UTF-8, read and written strictly, the display width of a code point,
-grapheme clusters as Unicode Standard Annex \#29 defines them, the
-normalisation forms NFC and NFD of Annex \#15, the identifiers of Annex \#31
-with the profile that Rune takes for Standard ML, the security mechanisms
-of Unicode Technical Standard \#39, the general category, the simple
-case mappings and the white space of a code point, full Unicode case
+grapheme clusters, word boundaries ([`WordBreak`](str/WordBreak.md)) and sentence boundaries
+([`SentenceBreak`](str/SentenceBreak.md)) as Unicode Standard Annex \#29 defines them, the
+normalisation forms NFC, NFD, NFKC and NFKD of Annex \#15, the identifiers
+of Annex \#31 with the profile that Rune takes for Standard ML, the security
+mechanisms of Unicode Technical Standard \#39, the general category, the
+simple case mappings and the white space of a code point, full Unicode case
 folding and special casing, the bidirectional algorithm of Annex \#9
 ([`Bidi`](str/Bidi.md)), the line breaking algorithm of Annex \#14 ([`LineBreak`](str/LineBreak.md)), the
 scripts, script extensions, joining types and blocks of Annex \#24
@@ -34,11 +35,13 @@ version too.
 | [`GRAPHEME`](sig/GRAPHEME.md) | Grapheme clusters: the characters a reader sees, by the rules of Unicode Standard Annex \#29. |
 | [`IDENTIFIER`](sig/IDENTIFIER.md) | Identifiers: which code points may make a name, by Unicode Standard Annex \#31, and the profile of it that Rune takes for Standard ML. |
 | [`LINE_BREAK`](sig/LINE_BREAK.md) | Unicode Line Breaking Algorithm (UAX \#14): `Line_Break` property values and line-break opportunity classification over UTF-8 text. |
-| [`NORMALIZE`](sig/NORMALIZE.md) | Normalisation: the canonical forms of Unicode Standard Annex \#15. |
+| [`NORMALIZE`](sig/NORMALIZE.md) | Normalisation: the canonical and compatibility forms of Unicode Standard Annex \#15. |
 | [`SCRIPT`](sig/SCRIPT.md) | Unicode UAX \#24 Script, Script\_Extensions, Arabic Joining\_Type, and Unicode Blocks property lookups and script-run resolution. |
+| [`SENTENCE_BREAK`](sig/SENTENCE_BREAK.md) | Sentence boundaries: the sentences of a string, by the rules of Unicode Standard Annex \#29. |
 | [`UNICODE_CASE_FOLD`](sig/UNICODE_CASE_FOLD.md) | Case folding and full Unicode case mappings (Unicode Standard section 3\.13, CaseFolding.txt, SpecialCasing.txt). |
 | [`UNICODE_SECURITY`](sig/UNICODE_SECURITY.md) | The security mechanisms of Unicode Technical Standard \#39 for identifiers: which code points the standard allows in identifiers and of what type they are, the scripts of a string and how far they mix, and the skeletons by which two strings are confusable. |
 | [`UTF8`](sig/UTF8.md) | UTF-8: code points written as bytes and read back, strictly. |
+| [`WORD_BREAK`](sig/WORD_BREAK.md) | Word boundaries: the words and segments of a string, by the rules of Unicode Standard Annex \#29. |
 
 ---
 

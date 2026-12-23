@@ -17,7 +17,9 @@ exports (signature UTF8, structure Utf8,
          signature BIDI, structure Bidi,
          signature LINE_BREAK, structure LineBreak,
          signature SCRIPT, structure Script,
-         signature BCP47, structure Bcp47)
+         signature BCP47, structure Bcp47,
+         signature WORD_BREAK, structure WordBreak,
+         signature SENTENCE_BREAK, structure SentenceBreak)
 annotate "demand" in
   unicode_util.sml
   utf8_sig.sml
@@ -57,4 +59,10 @@ annotate "demand" in
   script.sml
   bcp47_sig.sml
   bcp47.sml
+  word_break_data.sml
+  word_break_sig.sml
+  word_break.sml
+  sentence_break_data.sml
+  sentence_break_sig.sml
+  sentence_break.sml
 end

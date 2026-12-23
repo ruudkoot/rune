@@ -216,7 +216,14 @@ struct
      {build="examples/ml/clustering_hdbscan_dendrogram.build",libraries=["random","tensor","math/float","math/stats","ml","color","geom2d","font","image","png","draw","svg","svg/draw","viz","plot","ml/plot"],sources=["examples/ml/clustering_hdbscan_dendrogram.sml"],gate=RuneOnly},
      {build="examples/ml/manifold_tsne_umap_pca.build",libraries=["random","tensor","math/float","math/stats","ml","color","geom2d","font","image","png","draw","svg","svg/draw","viz","plot","ml/plot"],sources=["examples/ml/manifold_tsne_umap_pca.sml"],gate=RuneOnly},
      {build="examples/ml/conformal_prediction_intervals.build",libraries=["random","tensor","math/float","math/stats","ml"],sources=["examples/ml/conformal_prediction_intervals.sml"],gate=RuneOnly},
-     {build="examples/ml/anomaly_detection_pmml.build",libraries=["random","io","json","xml","tensor","tensor/io","math/float","math/stats","ml","ml/io"],sources=["examples/ml/anomaly_detection_pmml.sml"],gate=RuneOnly}]
+     {build="examples/ml/anomaly_detection_pmml.build",libraries=["random","io","json","xml","tensor","tensor/io","math/float","math/stats","ml","ml/io"],sources=["examples/ml/anomaly_detection_pmml.sml"],gate=RuneOnly},
+     {build="examples/nlp/llm_tokenizers.build",libraries=["binary","nlp"],sources=["examples/nlp/llm_tokenizers.sml"],gate=RuneOnly},
+     {build="examples/nlp/multilingual_stem_lang_spell.build",libraries=["nlp"],sources=["examples/nlp/multilingual_stem_lang_spell.sml"],gate=RuneOnly},
+     {build="examples/nlp/spacy_pipeline_conllu.build",libraries=["relation","nlp","nlp/rel"],sources=["examples/nlp/spacy_pipeline_conllu.sml"],gate=RuneOnly},
+     {build="examples/nlp/text_mining_summarizer.build",libraries=["nlp"],sources=["examples/nlp/text_mining_summarizer.sml"],gate=RuneOnly},
+     {build="examples/nlp/speech_tts_ssml_wav.build",libraries=["audio","wav","nlp/speech"],sources=["examples/nlp/speech_tts_ssml_wav.sml"],gate=RuneOnly},
+     {build="examples/nlp/speech_features_asr_whisper.build",libraries=["binary","audio","tensor","nlp/speech"],sources=["examples/nlp/speech_features_asr_whisper.sml"],gate=RuneOnly},
+     {build="examples/nlp/nlp_viz_gallery.build",libraries=["font","image","png","svg","viz","audio","nlp","nlp/speech","nlp/viz"],sources=["examples/nlp/nlp_viz_gallery.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

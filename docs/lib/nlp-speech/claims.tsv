@@ -1,0 +1,21 @@
+name	kind	signature	realisations	status	origin	source
+SPEECH_ASR	signature			required	declared	lib/nlp/speech/speech_asr_sig.sml
+SPEECH_ERROR	signature			required	declared	lib/nlp/speech/speech_error_sig.sml
+SPEECH_FEATURE	signature			required	declared	lib/nlp/speech/speech_feature_sig.sml
+SPEECH_G2P	signature			required	declared	lib/nlp/speech/speech_g2p_sig.sml
+SPEECH_PHONEME	signature			required	declared	lib/nlp/speech/speech_phoneme_sig.sml
+SPEECH_SSML	signature			required	declared	lib/nlp/speech/speech_ssml_sig.sml
+SPEECH_TRANSCRIPT	signature			required	declared	lib/nlp/speech/speech_transcript_sig.sml
+SPEECH_TTS	signature			required	declared	lib/nlp/speech/speech_tts_sig.sml
+SPEECH_VAD	signature			required	declared	lib/nlp/speech/speech_vad_sig.sml
+SPEECH_WHISPER	signature			required	declared	lib/nlp/speech/speech_whisper_sig.sml
+SpeechAsr	structure	SPEECH_ASR		required	claimed	lib/nlp/speech/speech_asr.sml
+SpeechError	structure	SPEECH_ERROR		required	claimed	lib/nlp/speech/speech_error.sml
+SpeechFeature	structure	SPEECH_FEATURE		required	claimed	lib/nlp/speech/speech_feature.sml
+SpeechG2p	structure	SPEECH_G2P		required	claimed	lib/nlp/speech/speech_g2p.sml
+SpeechPhoneme	structure	SPEECH_PHONEME		required	claimed	lib/nlp/speech/speech_phoneme.sml
+SpeechSsml	structure	SPEECH_SSML		required	claimed	lib/nlp/speech/speech_ssml.sml
+SpeechTranscript	structure	SPEECH_TRANSCRIPT		required	claimed	lib/nlp/speech/speech_transcript.sml
+SpeechTts	structure	SPEECH_TTS		required	claimed	lib/nlp/speech/speech_tts.sml
+SpeechVad	structure	SPEECH_VAD		required	claimed	lib/nlp/speech/speech_vad.sml
+SpeechWhisper	structure	SPEECH_WHISPER		required	claimed	lib/nlp/speech/speech_whisper.sml

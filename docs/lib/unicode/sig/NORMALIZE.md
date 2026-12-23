@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 11 of 11 entries documented |
+| Documentation | 19 of 19 entries documented |
 | Tests | not listed |
 | Source | [lib/unicode/normalize\_sig.sml](../../../../lib/unicode/normalize_sig.sml) |
 
@@ -21,7 +21,8 @@ structure Normalize :> NORMALIZE
 | --- | --- | --- |
 | [`Normalize`](../str/Normalize.md) |  | [lib/unicode/normalize.sml](../../../../lib/unicode/normalize.sml) |
 
-Normalisation: the canonical forms of Unicode Standard Annex \#15.
+Normalisation: the canonical and compatibility forms of Unicode Standard
+Annex \#15.
 
 Two strings of code points may be the same text: e-acute may be U+00E9, or
 "e" and U+0301 COMBINING ACUTE ACCENT; a Hangul syllable may be one
@@ -30,7 +31,9 @@ either order. Normalisation Form D (NFD) writes every such text one
 way, decomposed: each character replaced by its canonical decomposition,
 then the marks of each letter sorted by their combining class. Form C
 (NFC) composes NFD again wherever a primary composite exists, so that
-most text is shorter in it and is often already in it. Two strings are
+most text is shorter in it and is often already in it. Compatibility
+forms NFKD and NFKC additionally apply compatibility decompositions (such
+as ligatures, superscripts, and fullwidth characters). Two strings are
 canonically equivalent exactly when their NFCs, or their NFDs, are
 equal. The data is that of the version [`version`](#val-version); the test data of that
 version (NormalizationTest.txt) passes, and a string in NFC stays in NFC
@@ -55,6 +58,14 @@ sig
   val <a href="#val-quickchecklist">quickCheckList</a> : int list -&gt; answer
   val <a href="#val-isnfc">isNFC</a> : string -&gt; bool
   val <a href="#val-isnfclist">isNFCList</a> : int list -&gt; bool
+  val <a href="#val-nfkd">nfkd</a> : string -&gt; string
+  val <a href="#val-nfkc">nfkc</a> : string -&gt; string
+  val <a href="#val-nfkdlist">nfkdList</a> : int list -&gt; int list
+  val <a href="#val-nfkclist">nfkcList</a> : int list -&gt; int list
+  val <a href="#val-quickchecknfkc">quickCheckNFKC</a> : string -&gt; answer
+  val <a href="#val-quickchecknfkclist">quickCheckNFKCList</a> : int list -&gt; answer
+  val <a href="#val-isnfkc">isNFKC</a> : string -&gt; bool
+  val <a href="#val-isnfkclist">isNFKCList</a> : int list -&gt; bool
 end
 </pre>
 
@@ -192,6 +203,107 @@ val isNFCList : int list -> bool
 ```
 
 `isNFCList cs` is whether the code points `cs` are in NFC.
+
+**Raises** [`Chr`](../../basis/sig/GENERAL.md#exn-chr) if one of `cs` is not a scalar value.
+
+### <a name="val-nfkd"></a>`nfkd`
+
+```sml
+val nfkd : string -> string
+```
+
+`nfkd s` is the compatibility decomposition of the UTF-8 string `s`,
+Normalisation Form KD.
+
+**Law** `nfkd (nfkd s) = nfkd s` (for every `s : string`)
+
+**Example** `nfkd "\239\172\129" = "fi"`, ligature fi decomposed
+
+### <a name="val-nfkc"></a>`nfkc`
+
+```sml
+val nfkc : string -> string
+```
+
+`nfkc s` is the compatibility decomposition and canonical composition of
+the UTF-8 string `s`, Normalisation Form KC.
+
+A string that the NFKC quick check finds in NFKC is `s` itself,
+unchanged.
+
+**Law** `nfkc (nfkd s) = nfkc s` (for every `s : string`)
+
+**Example** `nfkc "e\204\129\239\172\129" = "\195\169fi"`
+
+### <a name="val-nfkdlist"></a>`nfkdList`
+
+```sml
+val nfkdList : int list -> int list
+```
+
+`nfkdList cs` is the NFKD of the code points `cs`.
+
+**Raises** [`Chr`](../../basis/sig/GENERAL.md#exn-chr) if one of `cs` is not a scalar value ([`Utf8.isScalar`](../sig/UTF8.md#val-isscalar)).
+
+**Example** `nfkdList [0xFB01] = [0x66, 0x69]`, ligature fi
+
+### <a name="val-nfkclist"></a>`nfkcList`
+
+```sml
+val nfkcList : int list -> int list
+```
+
+`nfkcList cs` is the NFKC of the code points `cs`.
+
+**Raises** [`Chr`](../../basis/sig/GENERAL.md#exn-chr) if one of `cs` is not a scalar value.
+
+**Example** `nfkcList [0x0065, 0x0301, 0xFB01] = [0x00E9, 0x0066, 0x0069]`
+
+### <a name="val-quickchecknfkc"></a>`quickCheckNFKC`
+
+```sml
+val quickCheckNFKC : string -> answer
+```
+
+`quickCheckNFKC s` is the NFKC quick check of the UTF-8 string `s`:
+[`Yes`](#con-yes) where `s` is in NFKC, [`No`](#con-no) where not, [`Maybe`](#con-maybe) if uncertain.
+
+It is the algorithm of UAX \#15's section 9 over the property
+NFKC\_Quick\_Check. ASCII is always [`Yes`](#con-yes) and costs no table;
+ill-formed UTF-8 is [`No`](#con-no).
+
+**Example** `quickCheckNFKC "abc" = Yes andalso quickCheckNFKC "\239\172\129" = No`
+
+### <a name="val-quickchecknfkclist"></a>`quickCheckNFKCList`
+
+```sml
+val quickCheckNFKCList : int list -> answer
+```
+
+`quickCheckNFKCList cs` is the NFKC quick check of the code points `cs`.
+
+**Raises** [`Chr`](../../basis/sig/GENERAL.md#exn-chr) if one of `cs` is not a scalar value.
+
+### <a name="val-isnfkc"></a>`isNFKC`
+
+```sml
+val isNFKC : string -> bool
+```
+
+`isNFKC s` is whether the UTF-8 string `s` is in NFKC: the NFKC quick
+check, and [`nfkc`](#val-nfkc) where it says [`Maybe`](#con-maybe).
+
+**Law** `isNFKC s = (nfkc s = s)` (for every `s : string`)
+
+**Example** `isNFKC "fi" andalso not (isNFKC "\239\172\129")`
+
+### <a name="val-isnfkclist"></a>`isNFKCList`
+
+```sml
+val isNFKCList : int list -> bool
+```
+
+`isNFKCList cs` is whether the code points `cs` are in NFKC.
 
 **Raises** [`Chr`](../../basis/sig/GENERAL.md#exn-chr) if one of `cs` is not a scalar value.
 

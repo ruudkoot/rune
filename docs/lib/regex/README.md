@@ -1,14 +1,14 @@
 # Regular expressions
 
 Unicode regular expressions implementing W3C XML Schema (XSD) 1.1 Appendix G,
-XPath/XQuery Functions and Operators 3.1 section 7.6, and RFC 9485 I-Regexp.
+XPath/XQuery Functions and Operators 3.1 section 7.6, RFC 9485 I-Regexp, and
+a portable `PcreLite` dialect.
 
-Backreference-free patterns execute on a linear-time Thompson/Pike NFA immune
-to catastrophic backtracking (ReDoS), while XPath 3.1 patterns using numbered
-backreferences `\1`..`\99` execute on a step-bounded memoized backtracking VM.
-Unicode General Categories use `lib/unicode`, while `CaseFolding` (simple and
-common folds) and Unicode `Blocks` tables are embedded as lazily decoded packed
-tables.
+Backreference-free, lookaround-free, atomic-free, and possessive-free patterns
+execute on a linear-time Thompson/Pike NFA immune to catastrophic backtracking
+(ReDoS), while patterns using backreferences, lookarounds, atomic groups, or
+possessive quantifiers execute on a step-bounded memoized backtracking VM.
+Unicode General Categories, CaseFolding, and Blocks use `lib/unicode`.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
@@ -16,7 +16,7 @@ tables.
 
 | Signature |  |
 | --- | --- |
-| [`REGEX`](sig/REGEX.md) | Unicode regular expressions for XML Schema 1.1 Appendix G, XPath/XQuery Functions and Operators 3.1 section 7.6, and RFC 9485 I-Regexp. |
+| [`REGEX`](sig/REGEX.md) | Unicode regular expressions for XML Schema 1.1 Appendix G, XPath/XQuery Functions and Operators 3.1 section 7.6, RFC 9485 I-Regexp, and PCRE-lite. |
 
 ---
 

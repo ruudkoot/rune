@@ -609,7 +609,7 @@
    ]
   },
   "NORMALIZE": {
-   "doc": "Normalisation: the canonical forms of Unicode Standard Annex \\#15.\n\nTwo strings of code points may be the same text: e-acute may be U+00E9, or\n\"e\" and U+0301 COMBINING ACUTE ACCENT; a Hangul syllable may be one\ncode point or its two or three jamo; accents on one letter may come in\neither order. Normalisation Form D (NFD) writes every such text one\nway, decomposed: each character replaced by its canonical decomposition,\nthen the marks of each letter sorted by their combining class. Form C\n(NFC) composes NFD again wherever a primary composite exists, so that\nmost text is shorter in it and is often already in it. Two strings are\ncanonically equivalent exactly when their NFCs, or their NFDs, are\nequal. The data is that of the version `version`; the test data of that\nversion (NormalizationTest.txt) passes, and a string in NFC stays in NFC\nin every later version (Unicode's normalisation stability policy).\n\nThe functions over strings read UTF-8 by `Utf8.next`: an ill-formed part\nof a string is read as U+FFFD, and such a string is in no form.\n\n",
+   "doc": "Normalisation: the canonical and compatibility forms of Unicode Standard\nAnnex \\#15.\n\nTwo strings of code points may be the same text: e-acute may be U+00E9, or\n\"e\" and U+0301 COMBINING ACUTE ACCENT; a Hangul syllable may be one\ncode point or its two or three jamo; accents on one letter may come in\neither order. Normalisation Form D (NFD) writes every such text one\nway, decomposed: each character replaced by its canonical decomposition,\nthen the marks of each letter sorted by their combining class. Form C\n(NFC) composes NFD again wherever a primary composite exists, so that\nmost text is shorter in it and is often already in it. Compatibility\nforms NFKD and NFKC additionally apply compatibility decompositions (such\nas ligatures, superscripts, and fullwidth characters). Two strings are\ncanonically equivalent exactly when their NFCs, or their NFDs, are\nequal. The data is that of the version `version`; the test data of that\nversion (NormalizationTest.txt) passes, and a string in NFC stays in NFC\nin every later version (Unicode's normalisation stability policy).\n\nThe functions over strings read UTF-8 by `Utf8.next`: an ill-formed part\nof a string is read as U+FFFD, and such a string is in no form.\n\n",
    "page": "sig/NORMALIZE.md",
    "members": [
     {
@@ -688,6 +688,62 @@
      "spec": "val isNFCList : int list -> bool",
      "doc": "`isNFCList cs` is whether the code points `cs` are in NFC.\n\n**Raises** `Chr` if one of `cs` is not a scalar value.\n\n",
      "page": "sig/NORMALIZE.md#val-isnfclist"
+    },
+    {
+     "kind": "val",
+     "name": "nfkd",
+     "spec": "val nfkd : string -> string",
+     "doc": "`nfkd s` is the compatibility decomposition of the UTF-8 string `s`,\nNormalisation Form KD.\n\n**Law** `nfkd (nfkd s) = nfkd s`\n\n**Example** `nfkd \"\\239\\172\\129\" = \"fi\"`, ligature fi decomposed\n\n",
+     "page": "sig/NORMALIZE.md#val-nfkd"
+    },
+    {
+     "kind": "val",
+     "name": "nfkc",
+     "spec": "val nfkc : string -> string",
+     "doc": "`nfkc s` is the compatibility decomposition and canonical composition of\nthe UTF-8 string `s`, Normalisation Form KC.\n\nA string that the NFKC quick check finds in NFKC is `s` itself,\nunchanged.\n\n**Law** `nfkc (nfkd s) = nfkc s`\n\n**Example** `nfkc \"e\\204\\129\\239\\172\\129\" = \"\\195\\169fi\"`\n\n",
+     "page": "sig/NORMALIZE.md#val-nfkc"
+    },
+    {
+     "kind": "val",
+     "name": "nfkdList",
+     "spec": "val nfkdList : int list -> int list",
+     "doc": "`nfkdList cs` is the NFKD of the code points `cs`.\n\n**Raises** `Chr` if one of `cs` is not a scalar value (`Utf8.isScalar`).\n\n**Example** `nfkdList [0xFB01] = [0x66, 0x69]`, ligature fi\n\n",
+     "page": "sig/NORMALIZE.md#val-nfkdlist"
+    },
+    {
+     "kind": "val",
+     "name": "nfkcList",
+     "spec": "val nfkcList : int list -> int list",
+     "doc": "`nfkcList cs` is the NFKC of the code points `cs`.\n\n**Raises** `Chr` if one of `cs` is not a scalar value.\n\n**Example** `nfkcList [0x0065, 0x0301, 0xFB01] = [0x00E9, 0x0066, 0x0069]`\n\n",
+     "page": "sig/NORMALIZE.md#val-nfkclist"
+    },
+    {
+     "kind": "val",
+     "name": "quickCheckNFKC",
+     "spec": "val quickCheckNFKC : string -> answer",
+     "doc": "`quickCheckNFKC s` is the NFKC quick check of the UTF-8 string `s`:\n`Yes` where `s` is in NFKC, `No` where not, `Maybe` if uncertain.\n\nIt is the algorithm of UAX \\#15's section 9 over the property\nNFKC\\_Quick\\_Check. ASCII is always `Yes` and costs no table;\nill-formed UTF-8 is `No`.\n\n**Example** `quickCheckNFKC \"abc\" = Yes andalso quickCheckNFKC \"\\239\\172\\129\" = No`\n\n",
+     "page": "sig/NORMALIZE.md#val-quickchecknfkc"
+    },
+    {
+     "kind": "val",
+     "name": "quickCheckNFKCList",
+     "spec": "val quickCheckNFKCList : int list -> answer",
+     "doc": "`quickCheckNFKCList cs` is the NFKC quick check of the code points `cs`.\n\n**Raises** `Chr` if one of `cs` is not a scalar value.\n\n",
+     "page": "sig/NORMALIZE.md#val-quickchecknfkclist"
+    },
+    {
+     "kind": "val",
+     "name": "isNFKC",
+     "spec": "val isNFKC : string -> bool",
+     "doc": "`isNFKC s` is whether the UTF-8 string `s` is in NFKC: the NFKC quick\ncheck, and `nfkc` where it says `Maybe`.\n\n**Law** `isNFKC s = (nfkc s = s)`\n\n**Example** `isNFKC \"fi\" andalso not (isNFKC \"\\239\\172\\129\")`\n\n",
+     "page": "sig/NORMALIZE.md#val-isnfkc"
+    },
+    {
+     "kind": "val",
+     "name": "isNFKCList",
+     "spec": "val isNFKCList : int list -> bool",
+     "doc": "`isNFKCList cs` is whether the code points `cs` are in NFKC.\n\n**Raises** `Chr` if one of `cs` is not a scalar value.\n\n",
+     "page": "sig/NORMALIZE.md#val-isnfkclist"
     }
    ]
   },
@@ -757,6 +813,54 @@
      "spec": "val blocks : unit -> (string * int * int) vector",
      "doc": "`blocks ()` returns the sorted vector of all Unicode blocks as\n`(name, lo, hi)`.\n\n**Example** `Vector.length (Script.blocks ()) > 300`\n\n",
      "page": "sig/SCRIPT.md#val-blocks"
+    }
+   ]
+  },
+  "SENTENCE_BREAK": {
+   "doc": "Sentence boundaries: the sentences of a string, by the rules of Unicode\nStandard Annex \\#29.\n\nThe default sentence boundary rules of UAX \\#29 split text into sentences\naround sentence terminators, closing punctuation, spaces, and line\nbreaks while keeping abbreviations and decimals together. The rules are\nthose of the Annex for the version `version` of Unicode; the test data of\nthat version (SentenceBreakTest.txt) passes.\n\nThe functions over strings read UTF-8 by `Utf8.next`: an ill-formed part\nof a string is read as a segment of its own.\n\n",
+   "page": "sig/SENTENCE_BREAK.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "version",
+     "spec": "val version : string",
+     "doc": "The version of Unicode whose rules and properties are followed.\n\n**Example** `version = \"18.0.0\"`\n\n",
+     "page": "sig/SENTENCE_BREAK.md#val-version"
+    },
+    {
+     "kind": "datatype",
+     "name": "property",
+     "spec": "datatype property =\n    Other\n  | CR\n  | LF\n  | Extend\n  | Sep\n  | Format\n  | Sp\n  | Lower\n  | Upper\n  | OLetter\n  | Numeric\n  | ATerm\n  | SContinue\n  | STerm\n  | Close",
+     "doc": "The values of the property Sentence\\_Break (UAX \\#29 / UAX \\#44).\n\n",
+     "page": "sig/SENTENCE_BREAK.md#type-property"
+    },
+    {
+     "kind": "val",
+     "name": "property",
+     "spec": "val property : int -> property",
+     "doc": "`property c` is the Sentence\\_Break property of the code point `c`, and\n`Other` for an integer that is no code point.\n\n**Example** `property 0x2E = ATerm andalso property 0x21 = STerm`\n\n",
+     "page": "sig/SENTENCE_BREAK.md#val-property"
+    },
+    {
+     "kind": "val",
+     "name": "next",
+     "spec": "val next : string * int -> int",
+     "doc": "`next (s, i)` is the byte offset just past the sentence that begins at\nbyte `i` of `s`.\n\n**Raises** `Subscript` unless `0 <= i` and `i < size s`.\n\n**Example** `next (\"Hello world. Next?\", 0) = 13`\n\n",
+     "page": "sig/SENTENCE_BREAK.md#val-next"
+    },
+    {
+     "kind": "val",
+     "name": "boundaries",
+     "spec": "val boundaries : string -> int list",
+     "doc": "`boundaries s` is the sorted list of UAX \\#29 sentence boundary byte\noffsets of `s`, including `0` and `size s` when `s` is non-empty.\n\n**Example** `boundaries \"Hi! Bye.\" = [0, 4, 8] andalso boundaries \"\" = []`\n\n",
+     "page": "sig/SENTENCE_BREAK.md#val-boundaries"
+    },
+    {
+     "kind": "val",
+     "name": "sentences",
+     "spec": "val sentences : string -> (int * int * string) list",
+     "doc": "`sentences s` is the sentences of `s` as `(startByte, endByte, text)`\ntriples, in order.\n\n**Example** `sentences \"Hi! Bye.\" = [(0, 4, \"Hi! \"), (4, 8, \"Bye.\")]`\n\n",
+     "page": "sig/SENTENCE_BREAK.md#val-sentences"
     }
    ]
   },
@@ -1050,6 +1154,61 @@
      "page": "sig/UTF8.md#val-size"
     }
    ]
+  },
+  "WORD_BREAK": {
+   "doc": "Word boundaries: the words and segments of a string, by the rules of\nUnicode Standard Annex \\#29.\n\nThe default word boundary rules of UAX \\#29 identify boundaries around\nwords, numbers, punctuation, whitespace, and emoji sequences. The rules\nare those of the Annex for the version `version` of Unicode; the test data\nof that version (WordBreakTest.txt) passes.\n\nThe functions over strings read UTF-8 by `Utf8.next`: an ill-formed part\nof a string is read as a segment of its own.\n\n",
+   "page": "sig/WORD_BREAK.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "version",
+     "spec": "val version : string",
+     "doc": "The version of Unicode whose rules and properties are followed.\n\n**Example** `version = \"18.0.0\"`\n\n",
+     "page": "sig/WORD_BREAK.md#val-version"
+    },
+    {
+     "kind": "datatype",
+     "name": "property",
+     "spec": "datatype property =\n    Other\n  | CR\n  | LF\n  | Newline\n  | Extend\n  | ZWJ\n  | Regional_Indicator\n  | Format\n  | Katakana\n  | Hebrew_Letter\n  | ALetter\n  | Single_Quote\n  | Double_Quote\n  | MidNumLet\n  | MidLetter\n  | MidNum\n  | Numeric\n  | ExtendNumLet\n  | WSegSpace",
+     "doc": "The values of the property Word\\_Break (UAX \\#29 / UAX \\#44).\n\n",
+     "page": "sig/WORD_BREAK.md#type-property"
+    },
+    {
+     "kind": "val",
+     "name": "property",
+     "spec": "val property : int -> property",
+     "doc": "`property c` is the Word\\_Break property of the code point `c`, and\n`Other` for an integer that is no code point.\n\n**Example** `property 0x41 = ALetter andalso property 0x30 = Numeric`\n\n",
+     "page": "sig/WORD_BREAK.md#val-property"
+    },
+    {
+     "kind": "val",
+     "name": "next",
+     "spec": "val next : string * int -> int",
+     "doc": "`next (s, i)` is the byte offset just past the word-break segment that\nbegins at byte `i` of `s`.\n\n**Raises** `Subscript` unless `0 <= i` and `i < size s`.\n\n**Example** `next (\"hello world\", 0) = 5`\n\n",
+     "page": "sig/WORD_BREAK.md#val-next"
+    },
+    {
+     "kind": "val",
+     "name": "boundaries",
+     "spec": "val boundaries : string -> int list",
+     "doc": "`boundaries s` is the sorted list of UAX \\#29 word boundary byte offsets\nof `s`, including `0` and `size s` when `s` is non-empty.\n\n**Example** `boundaries \"a b\" = [0, 1, 2, 3] andalso boundaries \"\" = []`\n\n",
+     "page": "sig/WORD_BREAK.md#val-boundaries"
+    },
+    {
+     "kind": "val",
+     "name": "segments",
+     "spec": "val segments : string -> string list",
+     "doc": "`segments s` is the list of all UAX \\#29 word-break segments of `s`, in\norder.\n\n**Example** `segments \"a b\" = [\"a\", \" \", \"b\"]`\n\n",
+     "page": "sig/WORD_BREAK.md#val-segments"
+    },
+    {
+     "kind": "val",
+     "name": "words",
+     "spec": "val words : string -> (int * int * string) list",
+     "doc": "`words s` is the word-content segments of `s` as `(startByte, endByte, text)` triples, filtering out pure whitespace and punctuation.\n\n**Example** `words \"Hello, world!\" = [(0, 5, \"Hello\"), (7, 12, \"world\")]`\n\n",
+     "page": "sig/WORD_BREAK.md#val-words"
+    }
+   ]
   }
  },
  "structures": {
@@ -1064,7 +1223,9 @@
   "LineBreak": "LINE_BREAK",
   "Normalize": "NORMALIZE",
   "Script": "SCRIPT",
+  "SentenceBreak": "SENTENCE_BREAK",
   "UnicodeSecurity": "UNICODE_SECURITY",
-  "Utf8": "UTF8"
+  "Utf8": "UTF8",
+  "WordBreak": "WORD_BREAK"
  }
 }

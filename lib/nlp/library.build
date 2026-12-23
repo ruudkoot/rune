@@ -1,0 +1,64 @@
+(* Pure Standard ML '97 Natural Language Processing library (docs/plans/lib/nlp.md).
+   Rune-only (AGENTS.md). *)
+requires
+  collections unicode encoding binary random
+  regex json pretty source io compress
+end
+exports (
+  signature NLP_ERROR,      structure NlpError,
+  signature NLP_LIMITS,     structure NlpLimits,
+  signature NLP_SPAN,       structure NlpSpan,
+  signature NLP_DOC,        structure NlpDoc,
+  signature NLP_TRIE,       structure NlpTrie,
+  signature NLP_SEGMENT,    structure NlpSegment,
+  signature NLP_STATS,      structure NlpStats,
+  signature BPE_TOKENIZER,  structure BpeTokenizer,
+  signature TOKENIZER,      structure Tokenizer,
+  signature SENTENCE_PIECE, structure SentencePiece,
+  signature TIKTOKEN,       structure Tiktoken,
+  signature STEMMER,        structure Stemmer,
+  signature LEMMATIZER,     structure Lemmatizer,
+  signature LANG_DETECT,    structure LangDetect,
+  signature NLP_SIMILARITY, structure NlpSimilarity,
+  signature HUNSPELL,       structure Hunspell,
+  signature SPELLCHECK,     structure Spellcheck,
+  signature NLP_TAG,        structure NlpTag,
+  signature NLP_PARSE,      structure NlpParse,
+  signature NLP_CORPUS,     structure NlpCorpus,
+  signature NLP_EVAL,       structure NlpEval,
+  signature NLP_TEXT,       structure NlpText,
+  signature NLP_PIPELINE,   structure NlpPipeline,
+  signature NLP_REPL,       structure NlpRepl
+)
+annotate "demand" in
+  nlp_error_sig.sml      nlp_error.sml
+  nlp_limits_sig.sml     nlp_limits.sml
+  nlp_span_sig.sml       nlp_span.sml
+  nlp_doc_sig.sml        nlp_doc.sml
+  nlp_trie_sig.sml       nlp_trie.sml
+  nlp_stopwords_data.sml
+  nlp_segment_sig.sml    nlp_segment.sml
+  nlp_stats_sig.sml      nlp_stats.sml
+  bpe_tokenizer_sig.sml  bpe_tokenizer.sml
+  tokenizer_sig.sml      tokenizer.sml
+  sentence_piece_sig.sml sentence_piece.sml
+  tiktoken_sig.sml       tiktoken.sml
+  stemmer_sig.sml        stemmer_snowball_env.sml
+  stemmer_snowball_germanic.sml stemmer_snowball_romance.sml
+  stemmer_snowball_slavic.sml   stemmer_snowball_world.sml
+  stemmer.sml
+  nlp_lemma_data.sml
+  lemmatizer_sig.sml     lemmatizer.sml
+  nlp_lang_data.sml
+  lang_detect_sig.sml    lang_detect.sml
+  nlp_similarity_sig.sml nlp_similarity.sml
+  hunspell_sig.sml       hunspell.sml
+  spellcheck_sig.sml     spellcheck.sml
+  nlp_tag_sig.sml        nlp_tag.sml
+  nlp_parse_sig.sml      nlp_parse.sml
+  nlp_corpus_sig.sml     nlp_corpus.sml
+  nlp_eval_sig.sml       nlp_eval.sml
+  nlp_text_sig.sml       nlp_text.sml
+  nlp_pipeline_sig.sml   nlp_pipeline.sml
+  nlp_repl_sig.sml       nlp_repl.sml
+end

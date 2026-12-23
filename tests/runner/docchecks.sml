@@ -363,6 +363,7 @@ struct
       val libName =
         case committedRel of
           "gis-viz" => "gis/viz"
+        | "nlp-viz" => "nlp/viz"
         | s => s
       fun docDirOf dep =
         if isDir (fromRoot ("docs/lib/" ^ dep)) then dep
@@ -542,6 +543,6 @@ struct
       ["check", "docs", "docs-consistency", "component:doc", "component:basis"]
   val figuresTree = List.foldl (fn (tag, tree) => Test.tag tag tree)
       (Test.describe "docs" [job ("figures", ["docs-figures"], [])])
-      ["check", "docs", "docs-consistency", "component:doc", "component:viz", "component:plot", "component:graphviz", "component:draw", "component:svg", "component:font", "component:gis", "component:gis/viz"]
+      ["check", "docs", "docs-consistency", "component:doc", "component:viz", "component:plot", "component:graphviz", "component:draw", "component:svg", "component:font", "component:gis", "component:gis/viz", "component:nlp", "component:nlp/speech", "component:nlp/viz"]
   val tree = Test.describe "" [documentationTree, figuresTree]
 end

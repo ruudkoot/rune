@@ -1,18 +1,20 @@
 (* libraries: test/unit *)
 (* Normalize against Unicode's own test data: every line of
    tests/lib/unicode/NormalizationTest.txt (copied by
-   scripts/gen-unicode-tables.py from the version Normalize follows) has
+   bin/rune-generate unicode from the version Normalize follows) has
    five columns c1 to c5, and the invariants of the file's header for the
-   canonical forms must hold:
+   canonical and compatibility forms must hold:
 
-     c2 == NFC(c1) == NFC(c2) == NFC(c3),    c4 == NFC(c4) == NFC(c5)
-     c3 == NFD(c1) == NFD(c2) == NFD(c3),    c5 == NFD(c4) == NFD(c5)
+     c2 == NFC(c1) == NFC(c2) == NFC(c3),       c4 == NFC(c4) == NFC(c5)
+     c3 == NFD(c1) == NFD(c2) == NFD(c3),       c5 == NFD(c4) == NFD(c5)
+     c4 == NFKC(c1) == NFKC(c2) == NFKC(c3) == NFKC(c4) == NFKC(c5)
+     c5 == NFKD(c1) == NFKD(c2) == NFKD(c3) == NFKD(c4) == NFKD(c5)
 
-   over code points (nfcList, nfdList) and over UTF-8 (nfc, nfd), with
-   isNFC and the quick check agreeing with nfc. Then the rule of Part 1:
-   every code point that it does not list is unchanged by both forms. One
-   test for each part, which names the lines that fail; run from the top of
-   the tree. *)
+   over code points (nfcList, nfdList, nfkcList, nfkdList) and over UTF-8
+   (nfc, nfd, nfkc, nfkd), with isNFC/isNFKC and the quick checks agreeing.
+   Then the rule of Part 1: every code point that it does not list is
+   unchanged by all four forms. One test for each part, which names the
+   lines that fail; run from the top of the tree. *)
 structure NormalizeTest =
 struct
   fun hex s = valOf (StringCvt.scanString (Int.scan StringCvt.HEX) s)
@@ -42,7 +44,9 @@ struct
     end
 
   val forms = [("NFC", Normalize.nfcList, Normalize.nfc, [2, 2, 2, 4, 4]),
-               ("NFD", Normalize.nfdList, Normalize.nfd, [3, 3, 3, 5, 5])]
+               ("NFD", Normalize.nfdList, Normalize.nfd, [3, 3, 3, 5, 5]),
+               ("NFKC", Normalize.nfkcList, Normalize.nfkc, [4, 4, 4, 4, 4]),
+               ("NFKD", Normalize.nfkdList, Normalize.nfkd, [5, 5, 5, 5, 5])]
 
   (* what is wrong with one line: a message for each invariant that fails *)
   fun line (n, cs) =
@@ -63,19 +67,25 @@ struct
               (1, msgs) want of
           (_, msgs) => msgs
       val invariants = List.foldl one [] forms
-      (* isNFC and the quick check against NFC, for each column *)
-      fun nfcCheck (x, msgs) =
+      (* isNFC/isNFKC and the quick checks, for each column *)
+      fun qcCheck (x, msgs) =
         let
           val s = Utf8.implode x
           val isNfc = Normalize.nfc s = s
           val q = Normalize.quickCheck s
-          val ok = Normalize.isNFC s = isNfc andalso Normalize.isNFCList x = isNfc
-                   andalso (q <> Normalize.Yes orelse isNfc) andalso (q <> Normalize.No orelse not isNfc)
-                   andalso Normalize.quickCheckList x = q
+          val okC = Normalize.isNFC s = isNfc andalso Normalize.isNFCList x = isNfc
+                    andalso (q <> Normalize.Yes orelse isNfc) andalso (q <> Normalize.No orelse not isNfc)
+                    andalso Normalize.quickCheckList x = q
+          val isNfkc = Normalize.nfkc s = s
+          val qkc = Normalize.quickCheckNFKC s
+          val okKC = Normalize.isNFKC s = isNfkc andalso Normalize.isNFKCList x = isNfkc
+                     andalso (qkc <> Normalize.Yes orelse isNfkc) andalso (qkc <> Normalize.No orelse not isNfkc)
+                     andalso Normalize.quickCheckNFKCList x = qkc
         in
-          if ok then msgs else msgs @ ["isNFC or quickCheck"]
+          (if okC then msgs else msgs @ ["isNFC or quickCheck"])
+          @ (if okKC then [] else ["isNFKC or quickCheckNFKC"])
         end
-      val msgs = List.foldl nfcCheck invariants cs
+      val msgs = List.foldl qcCheck invariants cs
     in
       if null msgs then NONE
       else SOME ("line " ^ Int.toString n ^ ": " ^ String.concatWith ", " msgs)
@@ -91,12 +101,15 @@ struct
                    ^ " lines fail (NormalizationTest " ^ Normalize.version ^ ")", null bad)
     end
 
-  (* whether the code point c is its own NFC and NFD, as a list and as
-     UTF-8 *)
+  (* whether the code point c is its own NFC, NFD, NFKC, and NFKD, as a list
+     and as UTF-8 *)
   fun unchanged c =
     let val s = Utf8.encode c
-    in Normalize.nfcList [c] = [c] andalso Normalize.nfdList [c] = [c] andalso Normalize.nfc s = s
-       andalso Normalize.nfd s = s andalso Normalize.isNFC s end
+    in Normalize.nfcList [c] = [c] andalso Normalize.nfdList [c] = [c]
+       andalso Normalize.nfkcList [c] = [c] andalso Normalize.nfkdList [c] = [c]
+       andalso Normalize.nfc s = s andalso Normalize.nfd s = s
+       andalso Normalize.nfkc s = s andalso Normalize.nfkd s = s
+       andalso Normalize.isNFC s andalso Normalize.isNFKC s end
 
   (* Part 1's rule: the code points it does not list are unchanged *)
   fun unlisted () =
@@ -113,7 +126,7 @@ struct
       val (bad, count) = go (0, [], 0)
     in
       List.app (fn c => Expect.that ("U+" ^ Int.fmt StringCvt.HEX c ^ " changes", false)) (rev bad);
-      Expect.that (Int.toString count ^ " code points not in Part 1 are unchanged by NFC and NFD", null bad)
+      Expect.that (Int.toString count ^ " code points not in Part 1 are unchanged by NFC, NFD, NFKC, and NFKD", null bad)
     end
 
   val tests =

@@ -118,7 +118,7 @@
 - `Zstd` (str): [`compress`](../compress/str/Zstd.md)
 - `zToPoint` (val): [ELL](../math/curve/sig/ELL.md#val-ztopoint) (`math/curve`)
 - `ZW` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-zw) (`unicode`)
-- `ZWJ` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-zwj) (`unicode`)
+- `ZWJ` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-zwj) (`unicode`), [WORD_BREAK](../unicode/sig/WORD_BREAK.md#con-zwj) (`unicode`)
 - `zxyToTileId` (val): [PM_TILES](../gis-io/sig/PM_TILES.md#val-zxytotileid) (`gis/io`)
 
 ---
