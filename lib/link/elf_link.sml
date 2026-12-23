@@ -19,7 +19,7 @@ struct
 
   exception Error of string
 
-  type input = {name : string, bytes : Word8Vector.vector, digest : string option}
+  type input = {name : string, bytes : Word8Vector.vector, digest : string option, made : bool}
   type import = {name : string, function : bool, version : (string * string) option}
 
   type table = {interp : string, needed : string list, imports : import list, digest : string option}
@@ -28,7 +28,6 @@ struct
                 gotSlots : int, dynamicRelocations : int, relativeRelocations : int, frames : int, outputBytes : int,
                 textBytes : int, symbols : int, debugBytes : int, relocationTypes : (string * int) list}
 
-  val lim = BinfmtLimits.defaults
   val width = A.Bits64
   val order = Binary.LittleEndian
 
@@ -258,7 +257,8 @@ struct
 
   fun link' {inputs, table = {interp, needed, imports, ...} : table, entry, debug} : Word8Vector.vector * stats =
     let
-      fun parseElf (name, v) = E.parse lim v handle BinfmtError.Error d => err (name ^ ": " ^ BinfmtError.toString d)
+      fun parseElf (name, v, made) =
+        E.parse (limits (name, v, made)) v handle BinfmtError.Error d => err (name ^ ": " ^ BinfmtError.toString d)
 
       (* ------------------------------------------------------------ inputs *)
       val objs = dyn ()
@@ -313,12 +313,12 @@ struct
 
       val () = setG (entry, GUndef false)
       val archives =
-        List.rev (List.foldl (fn ({name, bytes, ...} : input, acc) =>
+        List.rev (List.foldl (fn ({name, bytes, made, ...} : input, acc) =>
                                 if BinfmtAr.isArchive bytes then archive (name, bytes) :: acc
-                                else (addObject (name, parseElf (name, bytes)); acc)) [] inputs)
+                                else (addObject (name, parseElf (name, bytes, made)); acc)) [] inputs)
       (* a member for each strong undefined symbol it defines, until none is pulled *)
       val members = pull (archives, fn nm => case StringTable.find (gt, nm) of SOME (GUndef false) => true | _ => false,
-                          fn (name, bytes) => addObject (name, parseElf (name, bytes)))
+                          fn (name, bytes) => addObject (name, parseElf (name, bytes, false)))
 
       (* the imports: a name that is left undefined is one of them, NAME@VERSION
          (an assembler's .symver) one of that version *)
@@ -705,6 +705,7 @@ struct
                Array.update (segMemEnd, seg, !memOff)
              end)
           [0, 1, 2, 3, 4]
+      val () = Array.app reaches segMemEnd
       val fileEnd = !off
       fun out nm = Array.sub (ooff, outIndex nm)
       (* the addresses are the offsets: the loader picks where the file goes *)
@@ -1126,5 +1127,5 @@ struct
         debugBytes = debugEnd - fileEnd, relocationTypes = Array.foldri (fn (t, n, l) => if n = 0 then l else (relocName t, n) :: l) [] typeCounts})
     end
 
-  fun link args = link' args handle Refused m => raise Error m
+  fun link args = link' args handle Refused m => raise Error m | Overflow => raise Error tooLarge   (* an int of 31 bits or 32 *)
 end

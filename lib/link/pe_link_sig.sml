@@ -34,11 +34,16 @@
 signature PE_LINK =
 sig
   (* An input the linker cannot use, a symbol left undefined or defined
-     twice, a relocation it does not apply or that does not reach. *)
+     twice, a relocation it does not apply or that does not reach, an
+     executable of 2 GiB in memory or more. *)
   exception Error of string
 
-  (* An object or an archive: its name, for messages, and its bytes. *)
-  type input = {name : string, bytes : Word8Vector.vector}
+  (* An object or an archive: its name, for messages, and its bytes.
+
+     `made` says that the bytes are an object the caller has itself just
+     made: a file is read under the limits of `BinfmtLimits.defaults`,
+     256 MiB, such an object up to 1 GiB. *)
+  type input = {name : string, bytes : Word8Vector.vector, made : bool}
 
   (* What the executable takes from a DLL: the name the objects have for it, whether it is a function, the DLL and the DLL's own name for it.
 

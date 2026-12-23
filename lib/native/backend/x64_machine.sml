@@ -142,7 +142,9 @@ struct
       X.ToSymbol s => SOME {offset = offset, symbol = s, add = IntInf.toInt addend}
     | X.ToLabel _ => NONE
   fun fill (code, at, {kind, ...} : fixup, t) =
-    if (case kind of X.PC32 => true | X.PLT32 => true | _ => false) then Binary.setU32LE (code, at, Word32.fromInt (t - at))
+    if (case kind of X.PC32 => true | X.PLT32 => true | _ => false) then
+      let val d = Word32.fromInt (t - at)
+      in if Word32.toIntX d = t - at then Binary.setU32LE (code, at, d) else raise Encode ("a distance of " ^ Int.toString (t - at)) end
     else raise Encode "a fixup not relative to its place"
   fun relocation _ = X.fixkindCode X.PC32
 

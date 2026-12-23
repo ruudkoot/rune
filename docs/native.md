@@ -160,6 +160,17 @@ harden theirs, and needs no file beside it.
   left -- the program may do anything, crash among it, as it may where the
   machine code itself is damaged.
 
+* **How large one can be.** The machine code of a program is some two and a
+  half times its bytecode, nearly four times that of a Scheme program; the runtime
+  adds 3 MB. On x86-64 the bounds are 1 GiB for the object of the program and
+  2 GiB for the executable in memory, which its distances of 32 bits reach; on
+  AArch64 128 MB, which is as far as a call goes, there being no veneers
+  between the program's functions. A program past one of them is refused, with
+  an error that says which (`--native: N bytes of native code, more than the
+  machine's calls reach`). An image beside a `.rbc` has another, 64 MB, the
+  part of memory `runevm` keeps for the code it runs (*Another engine*): larger
+  is for an executable.
+
 ## Debug information
 
 An executable has a symbol for each function, `NAME#INDEX` (`List.go#13`: a

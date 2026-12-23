@@ -10,6 +10,10 @@ structure NativeItems =
 struct
   exception Unsupported of string
   fun unsup s = raise Unsupported s
+  (* the program's code is more than the machine's distances reach: an
+     error of the program's compile, where Unsupported leaves a function to
+     the interpreter *)
+  exception TooLarge of string
 
   (* ---- virtual registers: G (a general register: a value, tagged) or F
      (a floating-point one: a real's bits) ---- *)

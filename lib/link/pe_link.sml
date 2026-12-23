@@ -13,7 +13,7 @@ struct
 
   exception Error of string
 
-  type input = {name : string, bytes : Word8Vector.vector}
+  type input = {name : string, bytes : Word8Vector.vector, made : bool}
   type import = {name : string, function : bool, dll : string, export : string}
   type table = {entry : string, imports : import list}
   type stats = {objects : int, members : int, relocations : int, imports : int, dlls : int, stubs : int, dropped : int,
@@ -148,9 +148,9 @@ struct
       val comdats : unit StringTable.table = StringTable.new 256
       val dropped = ref 0
 
-      fun addObject (name, bytes) =
+      fun addObject (name, bytes, made) =
         let
-          val p = P.parse BinfmtLimits.defaults bytes handle BinfmtError.Error d => err (name ^ ": " ^ BinfmtError.toString d)
+          val p = P.parse (limits (name, bytes, made)) bytes handle BinfmtError.Error d => err (name ^ ": " ^ BinfmtError.toString d)
           val () = if #kind (#coff p) = P.CoffObject andalso #arch (#coff p) = BinfmtArch.X86_64 then ()
                    else err (name ^ ": not an object of x86-64")
           val secs = Vector.fromList (#sections p)
@@ -223,15 +223,15 @@ struct
 
       val () = setG (entry, GUndef)
       val archives =
-        List.rev (List.foldl (fn ({name, bytes} : input, acc) =>
-                                if BinfmtAr.isArchive bytes then archive (name, bytes) :: acc else (addObject (name, bytes); acc)) [] inputs)
+        List.rev (List.foldl (fn ({name, bytes, made} : input, acc) =>
+                                if BinfmtAr.isArchive bytes then archive (name, bytes) :: acc else (addObject (name, bytes, made); acc)) [] inputs)
       (* (the linker's own names are not looked for: libgcc has an empty
          __CTOR_LIST__ for linkers that define none) *)
       fun isOwn nm = List.exists (fn (n, _) => n = nm) owned
       val members = pull (archives, fn nm => case StringTable.find (gt, nm) of
                                                SOME GUndef => not (isOwn nm)
                                              | SOME (GWeak (_, wanted)) => wanted
-                                             | _ => false, addObject)
+                                             | _ => false, fn (name, bytes) => addObject (name, bytes, false))
 
       (* what is left undefined: a name of the linker's, an import's slot
          (__imp_NAME) or the import itself, or a weak one's default *)
@@ -468,6 +468,7 @@ struct
             val size = placeGroups (ks, rva)
         in if size = 0 then () else (ignore (dynPush (laid, (nm, flags, rva, size))); at := alignUp (rva + size, P.sectionAlignment)) end
       val () = Vector.app (fn (nm, flags) => if nm = ".reloc" then () else lay (nm, flags, groupsOf nm)) outs
+      val () = reaches (!at)
 
       fun ownValue own =
         case own of
@@ -510,6 +511,7 @@ struct
                                  else (Array.update (debugRva, k, !at);
                                        ignore (dynPush (laid, (dynSub (debugNames, k), discardable, !at, Array.sub (debugSize, k))));
                                        at := alignUp (!at + Array.sub (debugSize, k), P.sectionAlignment))) debugIx
+      val () = reaches (!at)
       val nsecs = dynLen laid
       (* the file: the headers, then each section that has bytes, in units of 512 *)
       val headers = P.imageHeadersSize nsecs
@@ -716,5 +718,5 @@ struct
         relocationTypes = Array.foldri (fn (t, n, l) => if n = 0 then l else (relocName t, n) :: l) [] typeCounts})
     end
 
-  fun link args = link' args handle Refused m => raise Error m
+  fun link args = link' args handle Refused m => raise Error m | Overflow => raise Error tooLarge   (* an int of 31 bits or 32 *)
 end

@@ -290,6 +290,7 @@ struct
               if String.sub (s, 0) = #"H" orelse String.sub (s, 0) = #"R"
               then slotRefs := {site = site, slot = t, relocation = M.relocation fixup} :: !slotRefs else ();
               M.fill (out, site, fixup, t)
+              handle M.Encode why => raise TooLarge (Int.toString total ^ " bytes of native code, more than the machine's calls reach: " ^ why)
             end
       val () =
         List.app (fn (at, f : M.fixup fnOut) => (put (at, #code f); List.app (fn x => patch (at, x)) (#fixups f))) placed

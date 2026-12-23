@@ -2628,8 +2628,9 @@ struct
                   (job ("differential-chibi", ["scm-srfi-diff-chibi"], 1536, 900))]
              @ List.map nightlyOnly
                  [job ("gating", ["scm-srfi-gating"], 512, 420),
-                  job ("r7rs", ["scm-srfi-suite", "r7rs"], 2048, 900),
-                  job ("r6rs", ["scm-srfi-suite", "r6rs"], 2048, 1500)]),
+                  job ("r7rs", ["scm-srfi-suite", "r7rs"], 2304, 900),
+                  (* compiled natively, the largest program of the suites: 3.2 million operations of Low *)
+                  job ("r6rs", ["scm-srfi-suite", "r6rs"], 4608, 1500)]),
           check
             (Test.describe "repl"
                [job ("emulator", ["scm-repl", "emulator"], 1024, 300),
