@@ -450,7 +450,7 @@ struct
     List.foldl (fn (tag, acc) => Test.tag tag acc) t tags
 
   fun job (path : string, args : string list, memory : int, timeout : int) : Run.command Test.tree =
-    Test.needs ["bin/rune", "bin/runevm", "build/librunevm.a", "build/native-link.txt"] (Test.it path
+    Test.needs ["bin/rprolog", "bin/rune", "bin/runevm", "build/librunevm.a", "build/native-link.txt"] (Test.it path
       {program = "/bin/sh",
        args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map S.quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds (LargeInt.fromInt timeout), cap = 0, cpus = 1,

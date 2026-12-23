@@ -26,12 +26,20 @@ struct
      as n and more, past the size of a body a basis keeps from 64 *)
   fun twiceOf name = "val () = print (Int.toString (" ^ name ^ " (fn x => x + 1) 1) ^ \"\\n\")"
   val boxed = "fun box x = T x fun open' b = case b of T x => x | _ => raise Match fun twice f x = f (open' (box (f x)))"
+  (* a function of a pair, past the size of a first-order body a basis keeps,
+     and an expression as long *)
+  fun pairs e = "fun g (p : int * int) = if #1 p > 100 then g (#1 p - 1, #2 p) else if #2 p > 100 then g (#1 p, #2 p - 1) else " ^ e
+  val long = "if x > 100 then 1 else if x > 90 then 2 else if y > 100 then 3 else if y > 90 then 4 else x + y"
   fun large n = "fun twice f x = let " ^ String.concat (List.tabulate (n, fn _ => "val x = f x ")) ^ "in f x end"
+  (* a function of an int past that size too, that gives e or x less some *)
+  fun longer (name, e) = "fun " ^ name ^ " (x : int) = if x > 100 then x - 50 else if x > 90 then x - 40 else if x > 80 then x - 30 else " ^ e
   fun structA body = "structure A = struct " ^ body ^ " end"
 
   val facts : fact list =
-    [(* a value that is another global (Expand.globalAliases) *)
-     fact ("alias", structA "fun h x = x + 1 fun k x = x + 2 val g = h", structA "fun h x = x + 1 fun k x = x + 2 val g = k",
+    [(* a value that is another global (Expand.globalAliases), of functions
+        whose bodies no client copies, which would say it too *)
+     fact ("alias", structA (longer ("h", "x + 1") ^ " " ^ longer ("k", "x + 2") ^ " val g = h"),
+           structA (longer ("h", "x + 1") ^ " " ^ longer ("k", "x + 2") ^ " val g = k"),
            print', [], Compiles "a.sml b.sml"),
      (* a function known by name (Lower.knownBefore), each way; the first at
         -O0, where no summary of it (Effects.imported) says it too *)
@@ -41,7 +49,8 @@ struct
            print', [], Compiles "a.sml b.sml"),
      (* what a call of a function does (Effects.imported): one that makes
         an object, an exception, then one that makes none *)
-     fact ("effects", structA "fun g (x : int) : int = raise Fail \"g\"", structA "fun g (x : int) = x + 1",
+     fact ("effects", structA ("fun g (x : int) : int = if x > 100 then raise Fail \"g\" else if x > 90 then raise Fail \"h\" "
+                               ^ "else if x > 80 then raise Subscript else raise Fail \"i\""), structA (longer ("g", "x + 1")),
            print', [], Compiles "a.sml b.sml"),
      (* a primitive under the name (Translate.primAliases), each way *)
      fact ("prim", structA "val g = Int.abs", structA "fun g (x : int) = x + 1",
@@ -56,26 +65,42 @@ struct
      fact ("tag", structA "datatype t = X | Y fun g _ = 1", structA "datatype t = Y | X fun g _ = 1",
            "val () = print (case A.X of A.X => \"x\\n\" | A.Y => \"y\\n\")", [], Compiles "a.sml b.sml"),
      (* what an abstract type is (Ty.realizations) *)
-     fact ("realised", "structure A :> sig type t val v : t val g : t -> int end = struct type t = int val v = 1 fun g x = x end",
-           "structure A :> sig type t val v : t val g : t -> int end = struct type t = string val v = \"1\" fun g x = 1 end",
+     fact ("realised", "structure A :> sig type t val v : t val g : t -> int end = struct type t = int val v = hd (rev [1]) fun g x = "
+                       ^ Incremental.past64 "if x > 1 then 2 else 1" ^ " end",
+           "structure A :> sig type t val v : t val g : t -> int end = struct type t = string val v = hd (rev [\"1\"]) fun g x = "
+           ^ Incremental.past64 "if size x > 1 then 2 else 1" ^ " end",
            "val () = print (Int.toString (A.g A.v) ^ \"\\n\")", [], Compiles "a.sml b.sml"),
-     (* a type variable's equality *)
-     fact ("eqvar", structA "fun g (x : 'a) = 0", structA "fun g x = if x = x then 0 else 1",
+     (* a type variable's equality, and nothing of what a call does, as a test
+        of it in the body would change *)
+     fact ("eqvar", structA ("fun g (x : 'a) = " ^ Incremental.past64 "0"), structA ("fun g (x : ''a) = " ^ Incremental.past64 "0"),
            "val () = print (Int.toString (A.g 1.5) ^ \"\\n\")", [], Refused),
      (* a type name's equality: an abstract type, whose definition is
         nothing else *)
      fact ("eqname", "structure A :> sig eqtype t val v : t end = struct type t = int val v = 1 end",
            "structure A :> sig type t val v : t end = struct type t = int val v = 1 end",
            "val () = print (if A.v = A.v then \"same\\n\" else \"other\\n\")", [], Refused),
-     (* a new global of its own, of another value: its unit alone *)
-     fact ("which", structA "val u = 1 val w = 2 val g = u", structA "val u = 1 val w = 2 val g = w",
-           "val () = print (Int.toString A.g ^ \"\\n\")", [], Compiles "a.sml"),
+     (* a new global of its own, of another value: its unit alone, where the
+        value is no constant of the program's (Simplify.constantsBefore), which
+        a client has in the global's place *)
+     fact ("which", structA "val u = [1] val w = [2] val g = rev u", structA "val u = [1] val w = [2] val g = rev w",
+           "val () = print (Int.toString (hd A.g) ^ \"\\n\")", [], Compiles "a.sml"),
+     fact ("constant", structA "val g = 1", structA "val g = 2", "val () = print (Int.toString A.g ^ \"\\n\")", [], Compiles "a.sml b.sml"),
+     (* how a function's worker takes its arguments (Workers.across): the
+        fields of a tuple, then the tuple, which another use of it keeps
+        whole; two arguments at once, then one and then the other. What a
+        call of it does is the same (fact-effects) *)
+     fact ("worker", structA (pairs "(if (#1 p, 3) = (1, 1) then #1 p else #2 p)"),
+           structA (pairs "(if p = (1, 1) then #1 p else #2 p)"),
+           "val () = print (Int.toString (A.g (1, 2)) ^ \"\\n\")", [], Compiles "a.sml b.sml"),
+     fact ("workerlevels", structA ("fun g (x : int) y = " ^ long),
+           structA ("fun g (x : int) = let val z = x > 50 in fn y => if z then 7 else " ^ long ^ " end"),
+           "val () = print (Int.toString (A.g 1 2) ^ \"\\n\")", [], Compiles "a.sml b.sml"),
      (* which value a name is (the anchor): the same global as another of
         the type, reached by a structure's other name, so that a remap by
         the old path would find the old value (build-cache issue 8) *)
-     fact ("anchor", "structure A = struct val x = 1 end structure B = A",
-           "structure A = struct val x = 1 end structure C = struct val x = 2 end structure B = C",
-           "val () = print (Int.toString B.x ^ \"\\n\")", [], Compiles "a.sml b.sml"),
+     fact ("anchor", "structure A = struct val x = ref 1 end structure B = A",
+           "structure A = struct val x = ref 1 end structure C = struct val x = ref 2 end structure B = C",
+           "val () = print (Int.toString (!B.x) ^ \"\\n\")", [], Compiles "a.sml b.sml"),
      (* a primitive by its own declaration, a usage of its structure *)
      fact ("primdirect", structA "val g = _prim \"int_abs\" : int -> int", structA "val g = _prim \"int_neg\" : int -> int",
            "structure C = A val () = print (Int.toString (C.g 1) ^ \"\\n\")", ["--allow-prim"], Compiles "a.sml b.sml"),
@@ -107,13 +132,17 @@ struct
         numbers of the unit's names, and not the hash of the body *)
      fact ("bodybeside", structA "fun note x = x fun twice f x = f (note (f x)) val n = 1",
            structA "fun note x = x fun twice f x = f (note (f x)) val a = 0 val n = 2", twiceOf "A.twice", [], Compiles "a.sml"),
-     fact ("bodyafter", structA "val n = 1\nfun note x = (n; x)\nfun twice f x = f (note (f x))",
-           structA "val a = 0 val n = 100\nfun note x = (n; x)\nfun twice f x = f (note (f x))", twiceOf "A.twice", [], Compiles "a.sml"),
+     fact ("bodyafter", structA "val n = [1]\nfun note x = (n; x)\nfun twice f x = f (note (f x))",
+           structA "val a = 0 val n = [100]\nfun note x = (n; x)\nfun twice f x = f (note (f x))", twiceOf "A.twice", [], Compiles "a.sml"),
      (* where it is in the source, but for its lines, which is no part of its
         unit's identity: a client that is a structure of the same type
         variables, which no path reaches, is not loaded against another unit *)
      fact ("bodyoffsets", structA "val n = 1\nfun twice f x = f (f x)", structA "val n = 1 (* and more *)\nfun twice f x = f (f x)",
            "structure P = A " ^ twiceOf "P.twice", [], Compiles "a.sml"),
+     (* a small function of no function, and one that is not polymorphic *)
+     fact ("bodysmall", structA "fun g x = x + 1", structA "fun g x = x + 2", print', [], Compiles "a.sml b.sml"),
+     fact ("bodymono", structA "fun twice f x : int = f (f x)", structA "fun twice f x : int = f (f (f x))", twiceOf "A.twice", [],
+           Compiles "a.sml b.sml"),
      fact ("bodylarge", structA (large 80), structA (large 81), twiceOf "A.twice", [], Compiles "a.sml"),
      fact ("bodyfits", structA (large 80), structA (large 2), twiceOf "A.twice", [], Compiles "a.sml b.sml"),
      fact ("bodylevel", structA "fun twice f x = f (f x)", structA "fun twice f x = f (f (f x))", twiceOf "A.twice", ["-O0"],

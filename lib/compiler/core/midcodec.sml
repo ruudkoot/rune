@@ -384,10 +384,15 @@ struct
          bindsExp (t, body'))
   (* ---- end of codecs of Mid ---- *)
 
-  (* a type, its names by the caller's hooks *)
-  fun writeType (w : P.writer, {stamp, tycon, tvar, file, offset, position} : namer) (t : Ty.ty) : unit =
-    ty ({w = w, stamp = stamp, global = stamp, tycon = tycon, tvar = tvar, file = file, offset = offset, position = position,
-         written = StampTable.table 16, nwritten = ref 0}, t)
+  (* a type, and an atom, by itself, its names by the caller's hooks *)
+  fun plain (w : P.writer, {stamp, tycon, tvar, file, offset, position} : namer) : wctx =
+    {w = w, stamp = stamp, global = stamp, tycon = tycon, tvar = tvar, file = file, offset = offset, position = position,
+     written = StampTable.table 16, nwritten = ref 0}
+  fun writeType x (t : Ty.ty) : unit = ty (plain x, t)
+  fun writeAtom x (a : atom) : unit = atom (plain x, a)
+  fun readAtom (r : P.reader, {stamp, tycon, tvar, file, offset, local' = _} : unnamer) : atom =
+    ratom {r = r, stamp = stamp, global = stamp, tycon = tycon, tvar = tvar, file = file, offset = offset, read' = StampTable.table 16,
+           nread = ref 0}
 
   (* the names f binds *)
   fun binders (f : fundef) : unit StampTable.table =

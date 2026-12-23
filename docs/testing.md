@@ -4260,9 +4260,10 @@ E15's plan memo did, not by the fixity before it: S131 sees the program take
 the Basis Library's file a parse that failed before named, and `warm-plan` a
 fixity edit read one file where it should read those after it; random edits
 of `tests/incremental/fixity` with `--verify` see it too, 9 builds of 50.
-F15 and F16 take out of a value's fingerprint what a call of it does and the
-body a client copies (ir-and-optimization M4 and M9: `fact-effects`,
-`fact-body`, `fp-oracle`). The 13 that survived E18:
+F15 to F18 take out of a value's fingerprint what a call of it does, the
+body a client copies, how its worker takes its arguments and the constant it is
+(ir-and-optimization M4 and M9: `fact-effects`, `fact-body`, `fact-worker`,
+`fact-constant`, `fp-oracle`). The 13 that survived E18:
 
 | Mutant | What it drops | Issue | What became of it |
 |---|---|---:|---|
