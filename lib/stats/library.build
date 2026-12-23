@@ -4,7 +4,15 @@
 requires collections random unicode pretty tensor math/float math/stats autograd end
 exports (signature STATS_ERROR, structure StatsError,
          signature STATS_DATASET, structure StatsDataset,
-         signature STATS_DIST, structure StatsDist)
+         signature STATS_DIST, structure StatsDist,
+         signature BIJECTOR, structure Bijector,
+         signature LOG_PROB, structure LogProb,
+         signature STATS_FORMULA, structure StatsFormula,
+         signature HYPOTHESIS_TEST, structure HypothesisTest,
+         signature RESAMPLE, structure Resample,
+         signature POWER, structure Power,
+         signature REGRESSION, structure Regression,
+         signature STATE_SPACE, structure StateSpace)
 annotate "demand" in
   stats_error_sig.sml
   stats_error.sml
@@ -13,4 +21,20 @@ annotate "demand" in
   stats_dataset.sml
   stats_dist_sig.sml
   stats_dist.sml
+  bijector_sig.sml
+  bijector.sml
+  log_prob_sig.sml
+  log_prob.sml
+  stats_formula_sig.sml
+  stats_formula.sml
+  hypothesis_test_sig.sml
+  hypothesis_test.sml
+  resample_sig.sml
+  resample.sml
+  power_sig.sml
+  power.sml
+  regression_sig.sml
+  regression.sml
+  state_space_sig.sml
+  state_space.sml
 end
