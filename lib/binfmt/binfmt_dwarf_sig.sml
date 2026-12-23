@@ -132,6 +132,9 @@ sig
 
   (* `expression ops` is the bytes of the DWARF expression that does `ops` in order.
 
+     Where it ends in a choice `DW_OP_nop` follows, which some readers want at
+     the place a jump goes to.
+
      Raises `BinfmtError.Error` where a choice's operations are of 32 KiB or
      more, or an `OpPlusConst` is of a negative number.
 

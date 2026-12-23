@@ -692,8 +692,10 @@ struct
     in runFde (#ops fde, pc0, reg0, off0, sav0) end
 
   (* an expression's bytes: a number in the shortest form, a choice as a
-     jump to its first operations, past the second and a jump over the first *)
-  fun expression (ops : dw_op list) : Word8Vector.vector =
+     jump to its first operations, past the second and a jump over the first;
+     and where that is to the end, an operation there that does nothing,
+     since old lldbs (9) refuse a jump that is past the last *)
+  fun operations (ops : dw_op list) : Word8Vector.vector =
     let
       val b = ByteBuf.new 32
       fun code k = ByteBuf.pushIntByte (b, k)
@@ -724,12 +726,16 @@ struct
         | one OpEq = code 0x29
         | one OpNe = code 0x2E
         | one (OpChoose (yes, no)) =
-            let val y = expression yes val n = expression no
+            let val y = operations yes val n = operations no
             in
               code 0x28; size ("a choice", Word8Vector.length n + 3); ByteBuf.pushBytes (b, n);
               code 0x2F; size ("a choice", Word8Vector.length y); ByteBuf.pushBytes (b, y)
             end
     in List.app one ops; ByteBuf.toVector b end
+  fun expression ops =
+    case List.rev ops of
+      OpChoose _ :: _ => Word8Vector.concat [operations ops, Word8Vector.fromList [0wx96]]   (* DW_OP_nop *)
+    | _ => operations ops
 
   fun pushBlock (b, e) = (uleb (b, Word8Vector.length e); ByteBuf.pushBytes (b, e))
   fun pushCfiOp (b : ByteBuf.t, dataAl : int, op1 : cfi_op) : unit =

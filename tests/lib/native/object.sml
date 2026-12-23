@@ -189,20 +189,21 @@ struct
              "7+64 7; 7+64 7; 7+80 7; 7+80 7; 7+64 7; 7+8 1; 7+8 1; none",
              fn () => String.concatWith "; " (List.map (fn k => row (IntInf.fromInt (0x1000 + k))) [0, 1, 2, 4, 5, 8, 14, 15]));
       eqStr ("the entries, the walk's first: what comes before every call's way in, the function from there, the stubs",
-             "0 1; 1 7; 8 4; 12 3; 0 1; 1 7; 8 4; 12 3", fn () => startsOf fdes);
+             "0 1; 1 7; 8 4; 12 3; 0 1; 1 7; 8 4; 12 3; 16 16", fn () => startsOf fdes);
       eqStr ("without the walk's where there is no source", "0 1; 1 7; 8 4; 12 3", fn () => entries (pieces, NONE));
       eqStr ("one entry for functions that leave the stack's pointer, but one from its way in for each that moves it", "0 7; 7 2; 9 5; 14 2", fn () =>
              entries ([piece ("a", 0, 1, 3, still), piece ("b", 3, 1, 3, still), piece ("c", 6, 1, 2, NativeObject.Entered [(1, 8)]),
                        piece ("d", 8, 1, 3, still), piece ("e", 11, 1, 3, still), piece ("s", 14, 0, 2, NativeObject.Called {makesBase = false})], NONE));
       (* the JIT's region, of a section of its own *)
-      eqStr ("the region's: all of it", "1048576 67108864; 1048576 67108864", fn () =>
+      eqStr ("the region's: all of it; and of the bytecode's addresses", "1048576 67108864; 1048576 67108864 | 134217744 1048616", fn () =>
+             String.concatWith " | " (List.map (fn k =>
              let
                val e = elf ()
-               val s = List.last (List.filter (fn (s : E.section) => #name s = ".eh_frame") (#sections e))
+               val s = List.nth (List.filter (fn (s : E.section) => #name s = ".eh_frame") (#sections e), k)
              in
                String.concatWith "; " (List.map (fn (f : BinfmtDwarf.fde) => IntInf.toString (#pcBegin f) ^ " " ^ IntInf.toString (#pcRange f))
                                                 (#fdes (BinfmtDwarf.decodeEhFrame {order = order, addressSize = 8, sectionVaddr = 0x2000} (linkedOf (e, s)))))
-             end)
+             end) [1, 2]))
     end
 
   fun testDebug () =
@@ -276,6 +277,7 @@ struct
               | (0x29, a :: b :: st) => go (at + 1, (if a = b then 1 else 0) :: st)
               | (0x2E, a :: b :: st) => go (at + 1, (if a = b then 0 else 1) :: st)
               | (0x28, a :: st) => go (if a = 0 then at + 3 else at + 3 + Binary.getU16LE (e, at + 1), st)
+              | (0x96, st) => go (at + 1, st)
               | (0x2F, _) => go (at + 3 + Binary.getU16LE (e, at + 1), st)
               | _ => raise Fail ("operation " ^ Int.toString oper)
           end
@@ -364,11 +366,11 @@ struct
         @ [(at + 8 * (34 - 4), 2 * 25 + 1), (vmAt + L.VM_STACK, IntInf.fromInt at), (vmAt + L.VM_FUNCS, IntInf.fromInt funcs),
            (vmAt + L.VM_RET_WORD, IntInf.fromInt retStub), (vmAt + L.VM_BARRIER_STUB, IntInf.fromInt barrier), (vmAt + L.VM_BARRIER_WORD, landing 7),
            (vmAt + L.VM_LINKED, IntInf.fromInt rodata), (vmAt + L.VM_FP, 13)]
+        (* the description's distances to the text and to .bss, whose upper halves COFF leaves *)
+        @ List.map (fn (at, from) => (at, IntInf.mod (IntInf.fromInt (from - at), IntInf.pow (2, 32)))) [(rodata + 16, text), (rodata + 24, bss)]
         @ List.tabulate (40, fn k => (sp + 8 * k, IntInf.fromInt (fromC + k)))
       fun from at = List.map (fn (k, v) => (at + k, v))
-      (* the description's distances to the text and to .bss, whose upper halves COFF leaves *)
-      fun distance (at, from) = (at, IntInf.mod (IntInf.fromInt (from - at), IntInf.pow (2, 32)))
-      val halves = distance (rodata + 16, text) :: distance (rodata + 24, bss) :: (funcs + L.FUNCTION_SIZE + L.FUNCTION_NLOCALS, 2) :: from (region + 0x40) (back 56) @ from (text + 7) (back 40) @ from (region + 0x140) (to 40)
+      val halves = (funcs + L.FUNCTION_SIZE + L.FUNCTION_NLOCALS, 2) :: from (region + 0x40) (back 56) @ from (text + 7) (back 40) @ from (region + 0x140) (to 40)
       (* (the other code read is no instruction asked about) *)
       fun memory (n, a) =
         case List.find (fn (a', _) => int a = a') (if n = 4 then halves else words) of

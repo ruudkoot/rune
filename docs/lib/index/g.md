@@ -12,8 +12,6 @@
 - `GammaMeasure` (con): [RISK](../finance/sig/RISK.md#con-gammameasure) (`finance`)
 - `gammaReal` (val): [SPECIAL_BALL](../realinf/sig/SPECIAL_BALL.md#val-gammareal) (`realinf`)
 - `garmanKohlhagen` (val): [PRICING](../finance/sig/PRICING.md#val-garmankohlhagen) (`finance`)
-- `GAS` (sig): [`gas`](../gas/sig/GAS.md)
-- `Gas` (str): [`gas`](../gas/str/Gas.md)
 - `GAtom` (con): [CL_CORE](../language/lisp/sig/CL_CORE.md#con-gatom) (`language/lisp`), [SCM_CORE](../language/scheme/sig/SCM_CORE.md#con-gatom) (`language/scheme`)
 - `GaussianKernel` (con): [STATS](../math/sig/STATS.md#con-gaussiankernel) (`math`)
 - `GaveUp` (con): [CHECK](../test/property/sig/CHECK.md#con-gaveup) (`test/property`)

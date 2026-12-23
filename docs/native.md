@@ -145,17 +145,23 @@ a function's name and show every function that waits below, SML's by name and
 line, then C's down to `main`; `perf` and `nm` name SML functions,
 `addr2line` gives lines, and `perf --call-graph=dwarf` and libgcc's unwinder
 get from an SML function to the C below it. `strip -g` takes the DWARF away,
-`strip` the symbols too.
+which leaves a backtrace its functions' names and no lines; `strip` takes the
+symbols too.
 
 ```text
 (gdb) bt
-#0  p_print ()
-#1  leaf#3 () at frames.sml:2
-#2  leaf#3 () at frames.sml:4
-#3  middle#4 () at frames.sml:5
-#4  <toplevel>#0 () at frames.sml:9
-#5  rune_native_entered ()
-#6  jit_run ()
+#0  0x00005555555def80 in p_print ()
+#1  0x00005555555688c5 in leaf#3 () at frames.sml:2
+#2  0x0000555555568917 in leaf#3 () at frames.sml:4
+#3  0x0000555555568b2d in middle#4 () at frames.sml:6
+#4  0x0000555555568fb7 in fn#6 () at frames.sml:9
+#5  0x0000555555568d89 in each#5 () at frames.sml:8
+#6  0x0000555555567651 in <toplevel>#0 () at frames.sml:10
+#7  0x00005555555691a8 in rune_native_entered ()
+#8  0x000055555558f685 in jit_run ()
+#9  0x000055555557b661 in vm_loop ()
+#10 0x000055555556a81f in vm_main.constprop ()
+#11 0x000055555556ae8c in main ()
 ```
 
 The two tables answer the same question, who called this code, from two
@@ -165,14 +171,18 @@ native code (`rune_native_entered` above stands for it).
 
 | Table | Says | Read by |
 |---|---|---|
-| `.debug_frame` (Linux, both machines) | each SML function's caller, from the value stack | gdb, wherever a thread is; lldb, for every frame but the innermost |
-| `.eh_frame`, by its search table `.eh_frame_hdr` | the C that entered the code, from the machine stack | `perf`, libgcc and the other unwinders of a running program |
+| `.debug_frame` | each SML function's caller, from the value stack | gdb, wherever a thread is; lldb, for every frame but the innermost |
+| `.eh_frame`, by its search table `.eh_frame_hdr`; on Windows `.pdata` | the C that entered the code, from the machine stack | `perf`, libgcc and the other unwinders of a running program, Windows' own |
 
 Where both have an entry of one place gdb takes `.debug_frame`'s. lldb takes
 `.eh_frame`'s for the function a thread has stopped in, not by the search
 table, so there `.eh_frame` has the first table's entries as well, before its
 own, and the search table leaves them out. `perf` gets the C frames alone
 because it can have no others: a sample holds bytes of the machine stack.
+Seen: gdb 15.1 and lldb 18.1.3 on x86-64; gdb 15.1 on AArch64 under qemu, and
+lldb 18.1.3 there from C (at a stop in SML code it shows one frame: qemu does
+not tell it which register `.eh_frame` means by the pc); gdb 17.1 and lldb 9
+on Windows.
 
 Its limits:
 
@@ -185,6 +195,9 @@ Its limits:
   is C's alone, whatever waits below.
 * **A function of the JIT's** is a frame named `rune_jit`, with no name of its
   own and no line; those it waits for and those that wait for it are whole.
+  Stopped at one of the few instructions by which its code takes the frame's
+  place from the VM again, or the runtime's enters or leaves it, it is all
+  that is shown.
 * **While the value stack grows**, from where C has moved it to where the
   code takes its new place, the frames are read where they were, and the
   outermost may be gone.
@@ -193,10 +206,8 @@ Its limits:
 * **No variables** are described.
 * **Paths are relative** where the compiler was given relative ones, to the
   directory it ran in, which the DWARF names.
-* **On Windows** a backtrace shows one SML function, the innermost, then C's:
-  Windows' unwinder has one entry of `.pdata` for them all, and there is no
-  `.debug_frame`. A debugger that reads CodeView alone (Visual Studio) sees
-  the unwind data and no names.
+* **On Windows** a debugger that reads CodeView alone (Visual Studio) sees the
+  unwind data, which is one entry for all SML code, and no names.
 
 ## The other front ends
 

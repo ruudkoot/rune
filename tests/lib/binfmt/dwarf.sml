@@ -144,8 +144,9 @@ struct
       eqStr ("the rest", "23 90 01 06 94 04 12 13 16 1A 1C 1E 1F 22 24 25 26 29 2E", fn () =>
              hex [D.OpPlusConst 144, D.OpPlusConst 0, D.OpDeref, D.OpDerefSize 4, D.OpDup, D.OpDrop, D.OpSwap, D.OpAnd, D.OpMinus, D.OpMul, D.OpNeg,
                   D.OpPlus, D.OpShl, D.OpShr, D.OpShra, D.OpEq, D.OpNe]);
-      (* bra past the second and the jump over the first; then after both *)
-      eqStr ("a choice", "28 05 00 08 40 2F 01 00 31 12", fn () => hex [D.OpChoose ([D.OpConst 1], [D.OpConst 64]), D.OpDup])
+      (* bra past the second and the jump over the first; then after both, and at the end nop *)
+      eqStr ("a choice", "28 05 00 08 40 2F 01 00 31 12", fn () => hex [D.OpChoose ([D.OpConst 1], [D.OpConst 64]), D.OpDup]);
+      eqStr ("a choice at the end, in one", "28 03 00 2F 07 00 28 03 00 2F 01 00 31 96", fn () => hex [D.OpChoose ([D.OpChoose ([D.OpConst 1], [])], [])])
     end
 
   fun testRefusals () =

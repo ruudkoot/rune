@@ -79,6 +79,7 @@
 - `NativeImage` (str): [`native`](../native/str/NativeImage.md)
 - `NativeLayout` (str): [`native`](../native/str/NativeLayout.md)
 - `NativeObject` (str): [`native`](../native/str/NativeObject.md)
+- `NativeObject.NL` (str): [`native`](../native/str/NativeLayout.md)
 - `NativeSequences` (str): [`native`](../native/str/NativeSequences.md)
 - `NativeSequences.N` (str): [`native`](../native/str/NativeAsm.md)
 - `NativeSequencesA64` (str): [`native`](../native/str/NativeSequencesA64.md)

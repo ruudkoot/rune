@@ -1434,8 +1434,7 @@ SML function that waits, by name and line, with the runtime's C above and
 below ([native.md](native.md), *Debug information*); `perf`, `addr2line` and
 `nm` name SML functions so too, `perf` the innermost alone, whose callers are
 in the VM's value stack.
-An executable for Windows has the same symbols and DWARF, but for the
-callers, which gdb and lldb
+An executable for Windows has the same symbols and DWARF, which gdb and lldb
 read there too, and the unwind entries by which Windows itself, and a
 debugger of its own, walks from the runtime's C through SML code to `main`;
 it has no CodeView, so that Visual Studio names nothing in it.

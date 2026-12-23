@@ -195,10 +195,12 @@ struct
       val back = if twice then [D.OpNeg, D.OpConst 1, D.OpShr] else [D.OpNeg]
       fun field k = [D.OpRegister (vm, k), D.OpDeref]
       (* the place so many bytes into what the k-th word of the program's
-         description tells the distance of, by its lower half (vm.h, LINKED_AT) *)
+         description tells the distance of, by its lower half (vm.h,
+         LINKED_AT). (All 64 bits are read: what an old lldb, 9, reads of 32
+         bits it goes on to compute in 32.) *)
       fun linked (k, bytes) =
         field NL.VM_LINKED
-        @ [D.OpPlusConst (8 * k), D.OpDup, D.OpDerefSize 4, D.OpConst 32, D.OpShl, D.OpConst 32, D.OpShra, D.OpPlus, D.OpPlusConst bytes]
+        @ [D.OpPlusConst (8 * k), D.OpDup, D.OpDeref, D.OpConst 32, D.OpShl, D.OpConst 32, D.OpShra, D.OpPlus, D.OpPlusConst bytes]
       fun cfa ops = D.CfaDefCfaExpression (D.expression (ops @ negative))
       (* the word k words below the base on the top, in its place *)
       fun below k = [D.OpConst (NL.VALUE_SIZE * k), D.OpMinus, D.OpDeref]
@@ -228,7 +230,7 @@ struct
               @ field NL.VM_STACK @ [D.OpPlus],
               [D.OpConst 3, D.OpShr, D.OpConst 0x3fffffff, D.OpAnd, D.OpConst NL.FUNCTION_SIZE, D.OpMul]
               @ field NL.VM_FUNCS @ [D.OpPlus, D.OpPlusConst NL.FUNCTION_NLOCALS, D.OpDerefSize 4, D.OpPlusConst NL.REG_HEADER,
-                                     D.OpConst NL.VALUE_SIZE, D.OpMul, D.OpNeg, D.OpRegister (base, 0), D.OpPlus])]
+                                     D.OpConst NL.VALUE_SIZE, D.OpMul, D.OpRegister (base, 0), D.OpSwap, D.OpMinus])]
     in
       {native = cfa ([D.OpRegister (base, 0)] @ above @ [D.OpMinus]) :: pointer 0 :: common, pointer = pointer,
        interpreted = cfa interpreted :: pointer 0 :: common,
@@ -415,25 +417,36 @@ struct
   val region = [{rule = 0, start = 0, size = regionSize, ops = [] : D.cfi_op list}]
   fun entryRules ({stack, entry, entered, ...} : frames) = D.CfaDefCfa (stack, entry) :: entered
 
-  (* .eh_frame, of the code and of the region: the walk's entries first, where
-     there is a .debug_frame, then the C frames' *)
-  fun unwindFrames (frames as {returnAddress, entry, called, ...} : frames, parts, pieces, source) =
+  (* the entries of the piece after the text, by the rule numbered so, and of the addresses of the bytecode *)
+  fun afterText (rule, {enteredAt, ...} : parts) = [{rule = rule, start = enteredAt, size = #size entered, ops = [] : D.cfi_op list}]
+  fun ofBytecode ({bytecodeSize, ...} : parts) = [{rule = 0, start = 0, size = bytecodeSize, ops = [] : D.cfi_op list}]
+
+  (* .eh_frame: of the code and of the region, each with the walk's entries
+     first, where there is a .debug_frame, then the C frames'; and then of
+     the places that only the walk comes to, so that it goes on to C where the
+     debug sections are stripped. Each with where its places are: the section,
+     and from where in it. *)
+  fun unwindFrames (frames as {returnAddress, entry, called, ...} : frames, parts as {bytecodeAt, ...} : parts, pieces, source, {textIx, bssIx, regionIx}) =
     let
-      val (_, walkRules, walkFrames) = walked (frames, parts, pieces)
+      val (walk, walkRules, walkFrames) = walked (frames, parts, pieces)
       val rules = [entryRules frames, called, called]
+      fun section (rules, functions) = D.objectFrames {returnAddress = returnAddress, rules = rules, functions = functions}
       fun numbered {rule, start, size, ops} = {rule = rule + List.length walkRules, start = start, size = size, ops = ops}
-      fun section (walkFrames, functions) =
-        if isSome source then
-          D.objectFrames {returnAddress = returnAddress, rules = walkRules @ rules, functions = walkFrames @ List.map numbered functions}
-        else D.objectFrames {returnAddress = returnAddress, rules = rules, functions = functions}
-    in (section (walkFrames, framesOf (fn depth => D.CfaDefCfaOffset (entry + depth), pieces)), section (region, region)) end
+      val functions = framesOf (fn depth => D.CfaDefCfaOffset (entry + depth), pieces)
+    in
+      if isSome source then
+        [(section (walkRules @ rules, walkFrames @ List.map numbered (functions @ afterText (0, parts))), textIx, 0),
+         (section (walkRules @ rules, region @ List.map numbered region), regionIx, 0),
+         (section ([#interpreted walk], ofBytecode parts), bssIx, bytecodeAt)]
+      else [(section (rules, functions), textIx, 0), (section (rules, region), regionIx, 0)]
+    end
 
   (* The debug sections in their order, from the object's section debugIx on,
      each with where its places are: the section its code's addresses are in
      and from where in it, its own, and the first of the three of its unit --
      the lines, the abbreviations and the unit. .debug_frame is of the text,
      of the bytecode, which the interpreter runs, and of the region. *)
-  fun debugOf (frames as {returnAddress, ...} : frames, parts as {debug, bytecodeDebug, enteredAt, bytecodeAt, bytecodeSize, ...} : parts,
+  fun debugOf (frames as {returnAddress, ...} : frames, parts as {debug, bytecodeDebug, bytecodeAt, ...} : parts,
                pieces, source, {textIx, bssIx, regionIx, debugIx}) =
     let
       val (walk, walkRules, walkFrames) = walked (frames, parts, pieces)
@@ -443,8 +456,8 @@ struct
         List.map (fn s => (s, textIx, 0, debugIx)) debug
         @ List.map (fn s => (s, bssIx, bytecodeAt, bytecodeIx)) bytecodeDebug
         @ (if isSome source then
-             [(frame (walkRules @ [entryRules frames], walkFrames @ [{rule = 3, start = enteredAt, size = #size entered, ops = []}]), textIx, 0, debugIx),
-              (frame ([#interpreted walk], [{rule = 0, start = 0, size = bytecodeSize, ops = []}]), bssIx, bytecodeAt, bytecodeIx),
+             [(frame (walkRules @ [entryRules frames], walkFrames @ afterText (3, parts)), textIx, 0, debugIx),
+              (frame ([#interpreted walk], ofBytecode parts), bssIx, bytecodeAt, bytecodeIx),
               (frame ([#native walk], region), regionIx, 0, debugIx)]
            else [])
     in
@@ -464,8 +477,8 @@ struct
       val bssIx = 2
       val regionIx = 3
       val framesIx = 4
-      val regionFramesIx = 5
-      val debugIx = 6
+      val unwindSections = unwindFrames (machine, parts, pieces, source, {textIx = textIx, bssIx = bssIx, regionIx = regionIx})
+      val debugIx = framesIx + List.length unwindSections
       (* the places a section leaves to the linker: an address of the code by
          the relocation given, or an offset of 32 bits in a debug section *)
       fun placed (addressType, {codeIx, codeAt, ownIx, unitIx}, places) =
@@ -477,7 +490,6 @@ struct
                                                   | D.InAbbrevs => (unitIx + 1, 0, offset)
                                                   | D.InFrames k => (ownIx, k, offset)
                     in {offset = IntInf.fromInt at, rawType = rawType, target = E.ToSection section, addend = IntInf.fromInt k} end) places
-      val (frames, regionFrames) = unwindFrames (machine, parts, pieces, source)
       val debugSections = debugOf (machine, parts, pieces, source, {textIx = textIx, bssIx = bssIx, regionIx = regionIx, debugIx = debugIx})
       fun symbolOf (name, bind, symType, place, value, size) : E.rel_symbol =
         {name = name, bind = bind, symType = symType, visibility = E.StvDefault, place = place, value = IntInf.fromInt value,
@@ -490,9 +502,8 @@ struct
                      section (".bss", E.shtNobits, IntInf.orb (E.shfAlloc, E.shfWrite), 8,
                               E.NoBits (IntInf.fromInt (zeroes parts))),
                      section (".bss.rune.jit", E.shtNobits, IntInf.orb (E.shfAlloc, E.shfWrite), page,
-                              E.NoBits (IntInf.fromInt regionSize)),
-                     section (".eh_frame", unwind, E.shfAlloc, 8, E.Bytes (#bytes frames)),
-                     section (".eh_frame", unwind, E.shfAlloc, 8, E.Bytes (#bytes regionFrames))]
+                              E.NoBits (IntInf.fromInt regionSize))]
+                    @ List.map (fn ({bytes, ...}, _, _) => section (".eh_frame", unwind, E.shfAlloc, 8, E.Bytes bytes)) unwindSections
                     @ List.map (fn {name, bytes, ...} => section (name, E.shtProgbits, zero, 1, E.Bytes bytes)) debugSections
                     @ (case note of SOME n => [section (".note.gnu.property", E.shtNote, E.shfAlloc, 8, E.Bytes n)] | NONE => []),
          symbols = symbolOf (symbol, E.StbGlobal, E.SttObject, E.InSection rodataIx, 0, descSize)
@@ -508,9 +519,10 @@ struct
                               slotRefs),
             (rodataIx, [{offset = IntInf.fromInt 16, rawType = distance64, target = E.ToSection textIx, addend = zero},
                         {offset = IntInf.fromInt 24, rawType = distance64, target = E.ToSection bssIx, addend = zero},
-                        {offset = IntInf.fromInt 32, rawType = distance64, target = E.ToSection regionIx, addend = zero}]),
-            (framesIx, placed (distance32, {codeIx = textIx, codeAt = 0, ownIx = framesIx, unitIx = debugIx}, #places frames)),
-            (regionFramesIx, placed (distance32, {codeIx = regionIx, codeAt = 0, ownIx = regionFramesIx, unitIx = debugIx}, #places regionFrames))]
+                        {offset = IntInf.fromInt 32, rawType = distance64, target = E.ToSection regionIx, addend = zero}])]
+           @ ListPair.map (fn (ownIx, ({places, ...}, codeIx, codeAt)) =>
+                             (ownIx, placed (distance32, {codeIx = codeIx, codeAt = codeAt, ownIx = ownIx, unitIx = debugIx}, places)))
+                          (List.tabulate (List.length unwindSections, fn k => framesIx + k), unwindSections)
            @ List.map (fn {at, places, ...} => (#ownIx at, placed (address, at, places))) debugSections}
     end
 

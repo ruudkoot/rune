@@ -1337,7 +1337,9 @@ the runtime's own:
   the first at every landing, and at a call's jump by the one before it,
   which adds it (`select.sml`, `callK` and `closureCall`, keep it so; in the
   JIT's code the landing's alone, `call_landing`). So these entries are as
-  few as `.eh_frame`'s. The CFA of a frame is its base's negative, twice that
+  few as `.eh_frame`'s. In the region the walk goes wrong for the length of
+  a stub that enters or leaves it and of a reload of `r14` (`ms_reload`), and
+  in all code between C's moving the stack and the reload. The CFA of a frame is its base's negative, twice that
   on AArch64: higher the further out, as gdb wants, distinct for each, and a
   multiple of 16 there, as lldb wants.
   An interpreted function has no code to be at. Its frame's address is its
@@ -1356,7 +1358,8 @@ the runtime's own:
   stopped in it takes the first entry of `.eh_frame` (`FuncUnwinders.cpp`),
   so they stand there too, before its own of the same places, and the search
   table `lib/link` makes, `.eh_frame_hdr`, has the last of the entries of a
-  place. What unwinds at run time looks there.
+  place. What unwinds at run time looks there. (They are also what is left of
+  the walk after `strip -g`.)
 * **DWARF 4**: `.debug_line`, a row where the code's position changes, file,
   line and column as the bytecode's line table has them (an inlined
   function's code is of its own source; code of no position, and what a
@@ -1367,7 +1370,8 @@ the runtime's own:
   place every call passes, so that a breakpoint on a name or a line is
   reached however the function is called. There are no variables (F9).
 
-`strip` takes away all but `.eh_frame`; `strip -g` DWARF alone.
+`strip` takes away all but `.eh_frame`; `strip -g` DWARF alone, `.debug_frame`
+with it.
 `tests/runner/nativechecks.sml` (`native/exe`) holds the lines at every
 landing to the bytecode's at the pc a trace would read there, the reading of
 the line table by `llvm-dwarfdump` to `readelf`'s and `addr2line`'s, the
@@ -1417,8 +1421,10 @@ native-runtime-windows`, by mingw-w64).
   reloads call have no entry, which is how Windows is told that a
   function's caller is where `rsp` points. So Windows' unwinder, and a
   debugger that uses it, walks from the runtime's C through the SML code it
-  was called from to `jit_run`, `main` and the start code; as on Linux it
-  shows the innermost SML function alone. An exception raised in C inside
+  was called from to `jit_run`, `main` and the start code; as `.eh_frame`
+  does on Linux it shows the innermost SML function alone, and
+  `.debug_frame`, which is there too, every one to gdb and lldb (gdb asks it
+  first, then `.pdata`). An exception raised in C inside
   such a call (an access violation, `RaiseException`) is dispatched by the
   same walk: it finds no handler in SML code, whose entries name none, and
   goes on to the C runtime's in the start code, which ends the process as

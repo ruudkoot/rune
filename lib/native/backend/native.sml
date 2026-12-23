@@ -328,18 +328,20 @@ struct
   (* what .debug_info says of the bytecode of the functions that have no
      native code (NativeObject.bytecode): their names and their lines, as
      the bytecode's own table has them *)
-  fun bytecodeOf (code : Code.program, placed : (int * 'fixup fnOut) list) : NativeObject.bytecode =
+  fun bytecodeOf ({codeRange, ...} : progInfo, code : Code.program, placed : (int * 'fixup fnOut) list) : NativeObject.bytecode =
     let
       val native = List.foldl (fn ((_, {fid, ...} : 'fixup fnOut), s) => IntMap.insert (s, fid, ())) IntMap.empty placed
-      fun one (f : Code.func, (start, functions, rows)) =
-        if isSome (IntMap.find (native, #id f)) then
-          (List.foldl (fn (Code.Pos _, at) => at | (it, at) => at + Code.itemSize it) start (#code f), functions, rows)
-        else
-          let
-            val (stop, rows) =
-              List.foldl (fn (Code.Pos (file, line, column, _), (at, rows)) => (at, row ((at, (file + 1, line, column)), rows))
-                           | (it, (at, rows)) => (at + Code.itemSize it, rows)) (start, row ((start, (1, 0, 0)), rows)) (#code f)
-          in (stop, {name = symbolName (#name f, #id f), start = start, size = stop - start} :: functions, row ((stop, (1, 0, 0)), rows)) end
+      fun one (f : Code.func, (_, functions, rows)) =
+        let val (start, stop) = codeRange (#id f)
+        in
+          if isSome (IntMap.find (native, #id f)) then (stop, functions, rows)
+          else
+            let
+              val (_, rows) =
+                List.foldl (fn (Code.Pos (file, line, column, _), (at, rows)) => (at, row ((at, (file + 1, line, column)), rows))
+                             | (it, (at, rows)) => (at + Code.itemSize it, rows)) (start, row ((start, (1, 0, 0)), rows)) (#code f)
+            in (stop, {name = symbolName (#name f, #id f), start = start, size = stop - start} :: functions, row ((stop, (1, 0, 0)), rows)) end
+        end
       val (size, functions, rows) = List.foldl one (0, [], []) (#funcs code)
     in
       {size = size, functions = List.rev functions,
@@ -356,7 +358,7 @@ struct
      compiler was given them, relative to the directory it runs in, and the
      unit named after the last of them that is no library's: the program's
      files run in their order in its top level, function 0 *)
-  fun sourceOf (code : Code.program, placed : (int * 'fixup fnOut) list) () : NativeObject.source =
+  fun sourceOf (info : progInfo, code : Code.program, placed : (int * 'fixup fnOut) list) () : NativeObject.source =
     let
       val files : string list ref = ref []
       val index = ref StringMap.empty
@@ -381,7 +383,7 @@ struct
       val files = case !files of [] => [unit] | fs => List.rev fs   (* (a row names one) *)
     in
       {unit = unit, directory = OS.FileSys.getDir (),
-       files = files, lines = List.rev rows, bytecode = bytecodeOf (code, placed)}
+       files = files, lines = List.rev rows, bytecode = bytecodeOf (info, code, placed)}
     end
 
   (* the image of a program, all but the hash and size of its file *)
@@ -487,7 +489,7 @@ struct
         in
           Pass.checkAt ("nativeverify", 2) NativeVerify.image image;
           SOME {image = image, slotBase = slotBase, slotRefs = slotRefs, pieces = piecesOf (code, placed, stubs),
-                source = sourceOf (code, placed)}
+                source = sourceOf (info, code, placed)}
         end
     end
 
