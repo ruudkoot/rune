@@ -717,10 +717,12 @@ struct
          what the program allocated; of a program whose interrupt native
          code raises at an allocation's limit, so before the object that
          the bytecode makes before its next poll, no more than that there
-         is a line *)
+         is a line; nor where the native run is another VM's than bin/runevm
+         (AArch64's under qemu, which may be built without the libffi that
+         this machine's has: a program that asks takes another path) *)
       fun allocated file =
         List.map (fn l => if not (String.isPrefix "runevm: count: " l) then l
-                          else if n0 = "interrupt" then ""
+                          else if n0 = "interrupt" orelse nativeVm <> "bin/runevm" then ""
                           else Substring.string (#2 (Substring.position " instructions" (Substring.full l))))
                  (lines (read (f file)))
       fun level (k, flags) =
@@ -866,6 +868,40 @@ struct
           else if List.null by then runs ("checked", checked)
           else ()
         end
+    end
+
+  (* the front ends' executables for AArch64: a program of Prolog, Scheme
+     and Lisp prints what its bytecode does here. Its functions come after
+     those of the language's runtime, the 2,048th of the program and on,
+     whose places in the VM's table of calls are past what an instruction
+     has an offset for: none may be left out for want of a form of one
+     (`encode`, among the reasons RUNE_NATIVE_STATS gives) *)
+  fun exeFrontEnds () =
+    let
+      val {suite, option, by, ...} = forA64
+      val dir = run ^ "/exe" ^ suite ^ "/@front-ends"
+      val () = scratch dir
+      fun f x = dir ^ "/" ^ x
+      fun one (n, compiler, args) =
+        let
+          fun fail why = say ("FAIL exe.@front-ends: " ^ n ^ ": " ^ why ^ "\n")
+          fun made (options, out, err) =
+            execEnv (setEnv ("RUNE_NATIVE_STATS", "1"))
+                    {cmd = [compiler] @ options @ args @ ["-o", f out], dir = NONE, stdin = "", stdout = "", stderr = f err, timeout = 0} = 0
+          fun ran (way, cmd) = exec {cmd = cmd, dir = SOME dir, stdin = "", stdout = f (n ^ "." ^ way), stderr = f (n ^ ".err"), timeout = 120}
+        in
+          if not (made ([], n ^ ".rbc", n ^ ".err")) then fail (firstNonEmpty (f (n ^ ".err")))
+          else if not (made ([option], n, n ^ ".stats")) then fail (firstNonEmpty (f (n ^ ".stats")))
+          else if not (String.isSubstring "native: " (read (f (n ^ ".stats")))) then fail "no word of the functions made"
+          else if String.isSubstring " encode\n" (read (f (n ^ ".stats"))) then
+            fail ("functions left to the interpreter: " ^ String.concatWith ";" (lines (read (f (n ^ ".stats")))))
+          else if ran ("vm", ["bin/runevm", n ^ ".rbc"]) <> 0 orelse ran ("native", by @ [f n]) <> 0 then fail (firstNonEmpty (f (n ^ ".err")))
+          else if not (same (f (n ^ ".vm"), f (n ^ ".native"))) then fail (difference (f (n ^ ".vm"), f (n ^ ".native")))
+          else ()
+        end
+    in
+      List.app one [("prolog", "bin/rprolog", ["examples/hello.pl", "-g", "main"]), ("scheme", "bin/rscheme", ["examples/hello.scm"]),
+                    ("lisp", "bin/rlisp", ["examples/hello.lisp"])]
     end
 
   (* images and an executable: one the VM wrote is
@@ -2016,6 +2052,7 @@ struct
     | ["exe-one", "--mixed", src] => SOME (fn () => exeOne (forHere, src, true))
     | ["exe-one", "--aarch64", src] => SOME (fn () => exeOne (forA64, src, false))
     | ["exe-one", "--aarch64", "--mixed", src] => SOME (fn () => exeOne (forA64, src, true))
+    | ["exe-front-ends", "--aarch64"] => SOME exeFrontEnds
     | ["exe-images"] => SOME exeImages
     | ["exe-load"] => SOME exeLoad
     | ["exe-runtime"] => SOME exeRuntime
@@ -2067,6 +2104,7 @@ struct
         | ["thunks-one", _] => ["bin/runevm-gcbits", "bin/runevm-census"] @ stack
         | ["exe-bootstrap"] => ["bin/rune.rbc", "build/librunevm.a", "build/native-link.txt"]
         | ["exe-bootstrap", _] => ["bin/rune.rbc", "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]
+        | ["exe-front-ends", _] => ["bin/rprolog", "bin/rscheme", "bin/rlisp", "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]
         | "aot-one" :: "--aarch64" :: _ => [#vm forA64]
         | "exe-one" :: "--aarch64" :: _ => [#vm forA64, "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]
         | c :: _ => if starts ["exe"] c then ["build/librunevm.a", "build/native-link.txt"]
@@ -2236,7 +2274,8 @@ struct
                     @ one ("exe-one", []) (glob ("tests/perf", ".sml"), name)
                     @ one ("exe-one", []) (["examples/hello.sml", "examples/fib.sml", "examples/nqueens.sml", "tests/opt/prims.sml"],
                                            fn src => "example." ^ basename src)
-                    @ [job ("@bootstrap", ["exe-bootstrap", "--aarch64"], [], 1, 3000, 14400)])]
+                    @ [job ("@front-ends", ["exe-front-ends", "--aarch64"], [], 1, 1000, 3600),
+                       job ("@bootstrap", ["exe-bootstrap", "--aarch64"], [], 1, 3000, 14400)])]
             end)),
        (* the stack bytecode's own checks: the compiler's of the code it makes, and the VM's of every instruction *)
        tagged ["check", "component:runtime/stack", "component:compiler"]

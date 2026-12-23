@@ -136,7 +136,7 @@ sig
   val order : N.t * N.cond * N.cond * N.reg -> unit
   (* half of x, unsigned, into d, and whether that is 0 (`Equal`) *)
   val halve : N.t * N.reg * N.reg -> unit
-  (* s1 shifted by the count in s0, 0 to 62, left or right (unsigned) *)
+  (* s1 shifted by the count in s0, 0 to 63, left or right (unsigned) *)
   val shift : N.t * bool -> unit
   (* the number in s0 over the one in s1, the quotient or (false) the
      remainder into s0: rounded to minus infinity, to zero, and unsigned.
@@ -146,6 +146,13 @@ sig
   val divUnsigned : N.t * (N.instr -> unit) * bool -> unit
 
   (* ---- reals ---- *)
+  (* a frame's raw slots (D27 B): into x what the next two take the frame's
+     part of the area beside the stack by, made of VM.raw_delta, good until
+     the frame or the area moves; and the double in raw slot r loaded, or
+     stored *)
+  val rawBase : N.t * N.reg -> unit
+  val loadRaw : N.t * N.freg * N.reg * int -> unit
+  val storeRaw : N.t * N.reg * int * N.freg -> unit
   datatype relation = Greater | GreaterEq | Equal
   (* the bool of a relation of x to y, false on a NaN; and a jump where it does not hold *)
   val realBool : N.t * relation * N.freg * N.freg * N.reg -> unit

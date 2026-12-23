@@ -299,8 +299,8 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
     for (size_t k = 0; k + 1 < nf; k++) {
         const FrameRef *f = &fr[k];
         size_t end = fr[k + 1].base < vm->sp ? fr[k + 1].base : vm->sp;
-        uint32_t n = vm->prog.funcs[f->func].nlocals;
-        uint64_t regs = vm_callback_live(vm, f);
+        uint32_t n;
+        uint64_t regs = vm_frame_slots(vm, f, f + 1, &n);
         GC_BELOW_FRAME(vm, f, at, end, STACK_VISIT);
         for (uint32_t r = 0; r < n && at < end; r++, at++) {
             if (r >= 64 || ((regs >> r) & 1)) {
@@ -317,7 +317,7 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
            a register it has not written may hold what an earlier frame there
            wrote, and none is filled with unit */
         const FrameRef *f = &fr[nf - 1];
-        uint32_t n = vm->prog.funcs[f->func].nlocals;
+        uint32_t n = vm_compiled_slots(&vm->prog.funcs[f->func]);
         GC_BELOW_FRAME(vm, f, at, vm->sp, STACK_VISIT);
         for (uint32_t r = 0; r < n && at < vm->sp; r++, at++) {
             if (r >= 64 || ((vm->top_live >> r) & 1)) { live++; visit(vm, &vm->stack[at]); }   /* (above rec: no bits) */
@@ -370,8 +370,8 @@ const char *gc_stack_check(VM *vm) {
                 return "a stale word of a frame's header, a pointer";
             at = f->base;
         }
-        uint32_t n = vm->prog.funcs[f->func].nlocals;
-        uint64_t live = vm_callback_live(vm, f);
+        uint32_t n;
+        uint64_t live = vm_frame_slots(vm, f, f + 1, &n);
         for (uint32_t r = 0; r < n && at < end && at < from; r++, at++) {
             int root = r >= 64 || ((live >> r) & 1);
             if (root != BIT(bits, at)) return "a register that the stack's summary has otherwise";

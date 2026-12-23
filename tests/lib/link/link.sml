@@ -49,7 +49,7 @@ struct
   val table = "# a comment\n\ninterp /lib64/ld-linux-x86-64.so.2\nneeded libm.so.6\nneeded libc.so.6\n"
               ^ "func exit libc.so.6 GLIBC_2.2.5\nfunc fmod libm.so.6 GLIBC_2.2.5\ndata stderr libc.so.6 GLIBC_2.2.5\n"
               ^ "func plain\ndigest 12-34\n"
-  fun input (name, v) = {name = name, bytes = v, digest = NONE}
+  fun input (name, v) = {name = name, bytes = v, digest = NONE, made = false}
   fun linkWith debug inputs = ElfLink.link {inputs = List.map input inputs, table = ElfLink.table table, entry = "_start", debug = debug}
   val linkOf = linkWith true
   fun linked inputs =
@@ -290,7 +290,7 @@ struct
       val m = input ("main.o", main) and h = input ("helper.o", helper)
       val h' = object ([sec (".text", exec, 16, bytes [0xCC]), property 2, gccFrame],
                        [sym ("helper", E.StbGlobal, E.SttFunc, E.InSection 0, 0)], [framed 2])
-      fun digested d = {name = "helper.o", bytes = helper, digest = SOME d}
+      fun digested d = {name = "helper.o", bytes = helper, digest = SOME d, made = false}
     in
       Expect.that ("the same of the same inputs, whatever their names",
                    id [m, h] = id [input ("another.o", main), h]);
@@ -344,6 +344,23 @@ struct
       val other = object ([sec (".text", exec, 16, bytes [0xCC])], [sym ("other", E.StbGlobal, E.SttFunc, E.InSection 0, 0)], [])
       val (_, _, st) = linked [("main.o", main), ("libh.a", archiveOf [("other.o", other), ("helper.o", helper)])]
     in Expect.that ("one member of two", #members st = 1 andalso #objects st = 2) end
+  (* what two archives have is taken from the first, also where it comes to
+     be wanted only by a member of the second *)
+  fun testArchives () =
+    let
+      fun calls (name, callee) =
+        object ([sec (".text", exec, 16, bytes [0xE8, 0, 0, 0, 0, 0xC3])],
+                [sym (name, E.StbGlobal, E.SttFunc, E.InSection 0, 0), undefined callee], [(0, [rel (1, R_PLT32, 1, ~4)])])
+      val another = object ([sec (".text", exec, 16, bytes [0x90, 0xC3])], [sym ("helper", E.StbGlobal, E.SttFunc, E.InSection 0, 0)], [])
+      val first = ("first.a", archiveOf [("another.o", another)])
+      val second = ("second.a", archiveOf [("used.o", calls ("used", "helper")), ("helper.o", helper)])
+      fun helpers inputs =
+        let val (_, p, st) = linked (("main.o", calls ("_start", "used")) :: inputs)
+        in (#members st, Word8Vector.sub (#data (section (".text", p)), 32)) end
+    in
+      Expect.that ("the first's", helpers [first, second] = (2, 0wx90));
+      Expect.that ("the other way round, the other's", helpers [second, first] = (2, 0wxC3))
+    end
 
   (* two objects with debug sections: .debug_str the names .debug_info has
      the offsets of, .debug_info an address of .text too *)
@@ -511,14 +528,42 @@ struct
         ("the code reads that slot", #1 (A.encode (A.Mem (A.LDRX, 3, A.Off (3, IntInf.toInt (IntInf.mod (guard, I 4096)))))), fn () => code 1)
     end
 
+  (* An object of more than the 256 MiB that lib/binfmt reads of a file, its
+     sections with their bytes at its beginning: refused from a file, linked
+     where the caller has made it, into the executable that the same object
+     without what follows them gives. And an executable past 2 GiB, by
+     zeros, which no file holds. *)
+  fun testSizes () =
+    let
+      val block = Word8Array.vector (Word8Array.array (1048576, 0w0))
+      val large = Word8Vector.concat (main :: List.tabulate (256, fn _ => block))
+      fun link (v, made) =
+        #1 (ElfLink.link {inputs = [{name = "the program", bytes = v, digest = SOME "1", made = made}, input ("helper.o", helper)],
+                          table = ElfLink.table table, entry = "_start", debug = true})
+      fun object' (name, n) = object ([sec (".text", exec, 16, bytes [0xC3]),
+                                       {name = ".bss", shType = E.shtNobits, flags = data, addrAlign = I 32, entSize = I 0, contents = E.NoBits n}],
+                                      [sym (name, E.StbGlobal, E.SttFunc, E.InSection 0, 0)], [])
+      val gib = IntInf.pow (I 2, 30)
+      val most = IntInf.- (gib, I 1)
+    in
+      Expect.that ("a file past 256 MiB",
+                   (ignore (link (large, false)); false)
+                   handle ElfLink.Error m => m = "the program: " ^ Int.toString (Word8Vector.length large)
+                                                 ^ " bytes, more than the 268435456 that the linker takes of a file");
+      Expect.that ("an object just made", link (large, true) = link (main, true));
+      refused ("a section of 1 GiB", "a section size out of range", [("a.o", object' ("_start", gib))]);
+      refused ("2 GiB of zeros", "2 GiB in memory or more",
+               [("a.o", object' ("_start", most)), ("b.o", object' ("b", most)), ("c.o", object' ("c", most))])
+    end
+
   val tests =
     Test.describe "link/link"
       [Test.it "link" testLink, Test.it "tls" testTls, Test.it "hardening" testHardening, Test.it "frames twice" testFramesTwice,
        Test.it "features" testFeatures,
        Test.it "relax" testRelax, Test.it "imports" testImports, Test.it "weak" testWeak, Test.it "build-id" testBuildId,
-       Test.it "refused" testRefused, Test.it "table" testTable, Test.it "archive" testArchive,
+       Test.it "refused" testRefused, Test.it "table" testTable, Test.it "archive" testArchive, Test.it "archives" testArchives,
        Test.it "debug" testDebug, Test.it "symbols" testSymbols, Test.it "aarch64" testAArch64,
-       Test.it "loader" testLoadersData]
+       Test.it "loader" testLoadersData, Test.it "sizes" testSizes]
 end
 
 structure LinkMain = Main (struct val name = "link/link" val tests = LinkTests.tests end)

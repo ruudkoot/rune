@@ -98,7 +98,9 @@ fill (offset and name) and those of the real constants (offset and the
 constant's index in the program's table), and flags: 1 where some
 function gives results past its first in registers to its callers'
 native code, which the loader refuses where the program has begun in
-the interpreter.
+the interpreter; 2 where C is called by Windows's convention; 4 for
+AArch64; and 8 where some frame has raw slots, whose area beside the
+stack the loader then makes.
 
 | Field | Type | Description |
 | --- | --- | --- |

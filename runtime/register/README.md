@@ -1089,11 +1089,17 @@ results in registers (its flag 1, below) is refused.
 The code keeps tier 2's frames and protocols (the registers named here are
 x86-64's; the paragraph on AArch64 has its own): the frame in `r14`, the
 allocation pointer in `rbp`, the header of return word, closure and info
-word below the base; a call's landings at odd addresses, each with the
+word below the base; the frame's slots those the code uses, its
+parameters' and its spills' (`NativeItems.frameSlots`,
+`Function.native_slots`), not the bytecode's registers, which a deep
+recursion would have the memory of. The interpreter makes frames of the
+same functions, of the bytecode's size, in a callback and from an image; a
+frame is the native code's where the frame above it returns into such
+(`vm_frame_slots`); a call's landings at odd addresses, each with the
 slots live there (`reg_frame_live_set`, `runtime/register/live.c`, makes a
-native function's table of them, which the collector reads as it reads
-one worked out from the bytecode); the VM made exact before a call into C
-(a stub that writes `fp`, `func`, `sp`, `top_live`, `top_frame` and the
+native function's table of them, which the collector reads as it reads one
+worked out from the bytecode); the VM made exact before a call into C (a
+stub that writes `fp`, `func`, `sp`, `top_live`, `top_frame` and the
 allocation pointer, the site the `pc`); the handlers' `native` addresses.
 A frame's pc, where it waits and where it runs, is one of the bytecode's
 code of the position its Low came from, a landing's its own, so that a
@@ -1101,10 +1107,10 @@ trace names the lines the bytecode's would. What it does not keep: the
 count (`--count` counts the interpreter's instructions alone, D31), and
 the bytecode's frames: an image of the run (`Runtime.save`, the emulated
 fork) is refused, `EBUSY` (`runtime/image.c`), and there is no debugger
-(`dbg_get`), whose debug mode has every frame return into the
-interpreter. The code of `Runtime.restore` leaves for the driver where
-the world became another (`PRIM_NEW_WORLD`), and `Runtime.link` has the
-JIT's tables grow and goes on (`nat_h_link`).
+(`dbg_get`), whose debug mode has every frame return into the interpreter.
+The code of `Runtime.restore` leaves for the driver where the world became
+another (`PRIM_NEW_WORLD`), and `Runtime.link` has the JIT's tables grow
+and goes on (`nat_h_link`).
 
 * **Calls** to a function the image has pass the arguments in registers
   (D29 B: `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`; more, in the callee's
@@ -1128,6 +1134,35 @@ JIT's tables grow and goes on (`nat_h_link`).
   the callee's frame down onto the caller's once it has allocated, the
   return word kept, so that a loop through it runs in constant stack
   (`tests/aot/tail.sml`).
+* **Reals across a call** (D27 B): no register survives one, and a frame's
+  slots hold values, so a value that waits in the frame is in its slot. A
+  real does not: its 64 bits go to a *raw slot*, in the area beside the
+  stack (`VM.raw`), which has as many words as the stack has values and
+  which the collector never reads. Raw slot r of the frame at base b is
+  word b + r, and a frame has no fewer slots than raw ones, so a callee's
+  begin past its caller's. No value is ever in the area and none of its
+  words in the stack, whose clean part (above) so needs nothing of it: a
+  return and a raise leave what is there. The code adds the area's
+  distance from the stack, `VM.raw_delta`, to its frame's base, read again
+  by each run of accesses (`NATIVE_MACHINE.rawBase`), since the stack may
+  move in any call; the area grows, shrinks and moves with it
+  (`vm_raw_area`). It is made where the image says it has such slots
+  (its flag 8), and `--stack-size` does not count it: a page of it is
+  memory once a frame there has kept a real. The registers that a scan
+  finds none for are spilled so as well. The verifier holds raw slots to
+  the frame and to being written before they are read
+  (`tests/aot/rawslots.sml`, `rawlimit.sml`).
+* **64-bit numbers**: an `Int64.int` or a `Word64.word` that an operation
+  makes and another reads is kept as its 64 bits, in a floating-point
+  register, and across a call in a raw slot, as a real is; an operation
+  moves its operands' bits to the general scratch registers and its
+  result's back, one instruction each. Its value -- an immediate, or a box
+  past 63 bits (`mkint64`, `mkword64`) -- is made where one is wanted: a
+  field, an argument, a result, a primitive not done in line. One that is
+  only passed on, or widened from an int or a word and narrowed again,
+  stays the value it came as. Which operations read their operands signed
+  is told by the operation, since the representations section does not
+  know every operand's (`tests/aot/bits64.sml`).
 * **Polls** (D30 B): a call's is its room check, whose limit an interrupt
   sets to 0 -- at a native function's entry, or before the call where the
   VM's protocol makes the callee's frame -- and an allocation's is its
@@ -1723,4 +1758,8 @@ invalidates code, changes executable pages, enters native code, or calls the
 ordinary `vm_loop` driver. Nested foreign calls may open another bounded
 callback scope. Suspended native frames retain exact GC live masks by frame
 identity; stack and frame relocation restore native safepoint addresses by
-index. See [the callback contract](../../docs/ffi/callbacks.md).
+index. A function with native code made ahead of time is interpreted in a
+callback, in a frame of the bytecode's size: its table of live slots is
+that code's, so every register of such a frame is a root
+(`vm_frame_slots`). See
+[the callback contract](../../docs/ffi/callbacks.md).

@@ -37,8 +37,8 @@
    compiled by rhc, counted by its own --pass-stats=count, and held on
    every stage, its front end's from the first (startup: reading,
    checking, deriving; desugar, CoreLint's check, the Core passes of the
-   level -- core-simplify and core-specialise from -O1, the rest at -O2
-   (ir-and-optimization M2) -- and their checks, coretomid) and those it
+   level -- core-simplify, core-specialise and core-let-case from -O1, the
+   rest at -O2 (ir-and-optimization M2) -- and their checks, coretomid) and those it
    shares with rune, from Mid
    on. They are compiled at 500 and 2,000; fn and case at -O2 at 5,000
    and 20,000, past the cap rhc's Core simplifier had on inlining before

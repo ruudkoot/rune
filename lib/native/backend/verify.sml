@@ -14,13 +14,14 @@
    handler is live into each, as the allocation has it. Every slot live
    where the code tells the collector (a landing, after the item's call or
    where that raises; a sync, before the item) is in the mask it tells, and
-   none is read before it is written (live at the entry). Every label an
-   item jumps to and every
-   handler's is bound. The frame: the spill slots within it, the masks of
-   its slots, within the most the sync's word has; the landings at odd
-   offsets within the code, each pc once; the functions in the image in
-   order, aligned, within the code, each once. A failure is a bug of the
-   back end (Error.Bug), never a function left to the JIT. *)
+   none is read before it is written (live at the entry), nor a raw slot,
+   which no mask has: the collector never reads one. Every label an item
+   jumps to and every handler's is bound. The frame: the spill slots and
+   the raw ones within it, the masks of its slots, within the most the
+   sync's word has; the landings at odd offsets within the code, each pc
+   once; the functions in the image in order, aligned, within the code,
+   each once. A failure is a bug of the back end (Error.Bug), never a
+   function left to the JIT. *)
 structure NativeVerify =
 struct
   structure A = NativeAlloc
@@ -33,7 +34,8 @@ struct
                              else go (k + 1, IntInf.~>> (m, 0w1), if IntInf.andb (m, 1) = 1 then k :: acc else acc)
     in go (0, m, []) end
   fun inMask (m : IntInf.int, s) = s >= 64 orelse IntInf.andb (IntInf.~>> (m, Word.fromInt s), 1) = 1
-  fun showSlots ss = "slots " ^ String.concatWith ", " (List.map Int.toString ss)
+  fun showSlot s = if isRaw s then "raw " ^ Int.toString (rawIndex s) else Int.toString s
+  fun showSlots ss = "slots " ^ String.concatWith ", " (List.map showSlot ss)
 
   (* the slots an item reads and writes *)
   fun effects (Lab _) = ([], [])
@@ -52,7 +54,7 @@ struct
      pcs, the most slots the target's frames have, whether its return words
      are the landings' addresses (x86-64), which are odd then, and what the
      emission made of it *)
-  fun func {name : string, items = its : 'env item vector, nslots : int, handlers : int list, nparams : int,
+  fun func {name : string, items = its : 'env item vector, nslots : int, nraw : int, handlers : int list, nparams : int,
             codeRange = (cstart : int, _ : int), maxFrame : int, oddLandings : bool, out : 'fixup fnOut} : unit =
     let
       val {frame, need, code, regEntry, lands, told, ...} = out
@@ -63,14 +65,15 @@ struct
       (* ---- the frame ---- *)
       val () = if frame < 1 orelse frame > maxFrame then bad ("a frame of " ^ Int.toString frame ^ " slots") else ()
       val () = if nslots > frame then bad ("spill slots to " ^ Int.toString nslots ^ " past the frame's " ^ Int.toString frame) else ()
+      val () = if nraw > frame then bad ("raw slots to " ^ Int.toString nraw ^ " past the frame's " ^ Int.toString frame) else ()
       val () = if need < frame then bad "less room than the frame" else ()
       val () = if regEntry < 0 orelse regEntry >= size then bad "an entry outside the code" else ()
       val () = if nparams > nslots then bad "parameters past the spill slots' base" else ()
       val effs = Vector.map effects its
       val () =
         Vector.appi (fn (i, (r, w)) =>
-                       List.app (fn s => if s < nparams orelse s >= nslots
-                                         then bad ("item " ^ Int.toString i ^ " names slot " ^ Int.toString s
+                       List.app (fn s => if (if isRaw s then rawIndex s >= nraw else s < nparams orelse s >= nslots)
+                                         then bad ("item " ^ Int.toString i ^ " names slot " ^ showSlot s
                                                    ^ ", not a spill slot (" ^ Int.toString nparams ^ " to "
                                                    ^ Int.toString nslots ^ ")")
                                          else ()) (r @ w)) effs
@@ -149,7 +152,7 @@ struct
                               Landing => ("a landing", out)
                             | Sync => ("a sync", inn)
                             | Entry => ("the entry's sync", inn)
-                          val missing = List.filter (fn s => not (inMask (m, s))) live
+                          val missing = List.filter (fn s => not (isRaw s orelse inMask (m, s))) live
                         in
                           if List.null missing then ()
                           else bad (what ^ " in item " ^ Int.toString i ^ " leaves out live " ^ showSlots missing);

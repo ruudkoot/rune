@@ -54,7 +54,7 @@ struct
   val keptAt = 32
 
   (* past 63 the collector takes each slot of a frame as a root, which a
-     value in the slot allows (D27 A); a sync's word (fid << 12 | sp, in
+     value in the slot allows (a real's bits are in no such slot: D27 B); a sync's word (fid << 12 | sp, in
      32 bits) wants its top under 4096 and the function under 2^20: a
      frame of maxFrame slots leaves room above it for what a call into C
      keeps there and its arguments *)
@@ -142,7 +142,9 @@ struct
       X.ToSymbol s => SOME {offset = offset, symbol = s, add = IntInf.toInt addend}
     | X.ToLabel _ => NONE
   fun fill (code, at, {kind, ...} : fixup, t) =
-    if (case kind of X.PC32 => true | X.PLT32 => true | _ => false) then Binary.setU32LE (code, at, Word32.fromInt (t - at))
+    if (case kind of X.PC32 => true | X.PLT32 => true | _ => false) then
+      let val d = Word32.fromInt (t - at)
+      in if Word32.toIntX d = t - at then Binary.setU32LE (code, at, d) else raise Encode ("a distance of " ^ Int.toString (t - at)) end
     else raise Encode "a fixup not relative to its place"
   fun relocation _ = X.fixkindCode X.PC32
 
@@ -206,6 +208,12 @@ struct
     (keepRdx ins; zero (a, rdx); ins (X.Un (X.DIV, X.Q, X.R r11));
      if quotient then () else N.movRR (a, rax, rdx);
      giveRdx ins)
+
+  (* the area's distance from the stack, an index beside the frame's base *)
+  fun rawBase (a, x) = N.ld64 (a, x, VM, NL.VM_RAW_DELTA)
+  fun raw (x, r) = mbi (BASE, x, 1, NL.VALUE_SIZE * r)
+  fun loadRaw (a, f, x, r) = e (a, X.MovSd (raw (x, r), X.X f))
+  fun storeRaw (a, x, r, f) = e (a, X.MovSd (X.X f, raw (x, r)))
 
   datatype relation = Greater | GreaterEq | Equal
   (* (ucomisd says of a NaN what it says of equal, and parity) *)

@@ -10,6 +10,10 @@ structure NativeItems =
 struct
   exception Unsupported of string
   fun unsup s = raise Unsupported s
+  (* the program's code is more than the machine's distances reach: an
+     error of the program's compile, where Unsupported leaves a function to
+     the interpreter *)
+  exception TooLarge of string
 
   (* ---- virtual registers: G (a general register: a value, tagged) or F
      (a floating-point one: a real's bits) ---- *)
@@ -66,7 +70,9 @@ struct
      its instructions, a place the layout fills (that of a helper's address),
      a symbol of the code and a condition. A used vreg's value is in a
      register or, where the item takes it so (memOk), in a slot of the
-     frame. *)
+     frame. raws makes in s1 what the frame's raw slots are read and
+     written by (NATIVE_MACHINE.rawBase), which the item before may have
+     left there. *)
   datatype operand = InReg of int | InSlot of int
   datatype ('buffer, 'instr, 'place, 'symbol, 'cond) env = Env of {
       seq : unit -> 'buffer,
@@ -78,6 +84,7 @@ struct
       jmp : int -> unit,
       bind : int -> unit,
       lab : unit -> int,
+      raws : unit -> unit,
       landing : int -> unit,
       need : int,
       frame : int,
@@ -153,6 +160,15 @@ struct
             end
     in go moves end
 
+  (* ---- the slots of a frame: those of its values, from 0, which the
+     collector reads by the masks; and its raw slots, from rawSlot 0, each
+     the 64 bits of a real, in the frame's part of the area beside the
+     stack that the collector never reads (VM.raw, vm.h; D27 B) ---- *)
+  val firstRaw = 1048576
+  fun rawSlot r = firstRaw + r
+  fun isRaw s = s >= firstRaw
+  fun rawIndex s = s - firstRaw
+
   (* the program's tables, as the code made of it has them; and where the
      bytecode has each function's code (codeRange: its first pc and the one
      past its last) and in it the code of a position (pcRegions: each run of
@@ -166,6 +182,15 @@ struct
                    primIx : string -> int, bcLocals : int -> int,
                    codeRange : int -> int * int, pcRegions : int * Low.pos option -> (int * int) list,
                    resultRegs : int -> int}
+
+  (* The slots of a function's frame: those its parameters and its spills
+     take, not the registers of its bytecode, which this code has no use for
+     and a deep recursion the memory of (the interpreter's frames of it, in
+     a callback and from an image, keep theirs: Function.native_slots, vm.h).
+     No fewer than its raw slots: raw slot r of the frame at base b is word
+     b + r of the area beside the stack, and what is above the frame, a
+     callee's among it, begins past them. *)
+  fun frameSlots (nslots, nraw) = Int.max (Int.max (nslots, nraw), 1)
 
   (* ---- what the emission makes of a function (NativeEmitFn) ---- *)
   (* what the code tells the collector at each place it may collect, for

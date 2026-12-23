@@ -36,7 +36,7 @@ struct
      N.subRR (a, t, u);
      N.cmpRM (a, t, N.vm, 72);
      N.jcc (a, N.Below, l_a);
-     N.cmpMI (a, N.vm, 664, 0);
+     N.cmpMI (a, N.vm, 680, 0);
      N.jcc (a, N.Equal, l_a);
      N.movRR (a, t, b);
      N.andRI (a, t, ~2097152);
@@ -72,7 +72,7 @@ struct
      N.subRR (a, t, u);
      N.cmpRM (a, t, N.vm, 72);
      N.jcc (a, N.Below, l_a);
-     N.cmpMI (a, N.vm, 664, 0);
+     N.cmpMI (a, N.vm, 680, 0);
      N.jcc (a, N.Equal, l_a);
      N.movRR (a, t, b);
      N.andRI (a, t, ~2097152);
@@ -95,7 +95,7 @@ struct
     (N.leax (a, ix, b, ix, 8, 0);
      N.st64 (a, ix, 8, r))
   fun needUnmarked (a, slow) =
-    (N.cmpMI (a, N.vm, 5216, 0);
+    (N.cmpMI (a, N.vm, 5232, 0);
      N.jcc (a, N.NotEqual, slow))
   fun loadField (a, r, b, i) =
     (N.ld64 (a, r, b, (8 + 8 * i)))
@@ -191,7 +191,7 @@ struct
      N.shlRI (a, t, 2);
      N.cmpRR (a, r, t);
      N.jcc (a, N.NotEqual, slow);
-     N.ld64 (a, r, N.vm, 6600);
+     N.ld64 (a, r, N.vm, 6616);
      N.bind (a, l_a))
     end
   fun decodeReal (a, f, r, t) =

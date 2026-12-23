@@ -116,7 +116,11 @@ struct
   fun jumpReg (ins, r) = ins (A.Br r)
   fun jumpPlace (ins, p) = (loadPlace (ins, p, far); jumpReg (ins, far))
   fun jumpFunction (ins, f) = ins (A.B f)
-  fun jumpMem (ins, b, k) = (ld (ins, own, b, k); jumpReg (ins, own))
+  (* (a load has an offset of 4,095 words, which the table of calls passes at the 2,048th function) *)
+  fun jumpMem (ins, b, k) =
+    (if k < 32768 then ld (ins, own, b, k)
+     else (load (ins, own, IntInf.fromInt k); ins (A.Mem (A.LDRX, own, A.Index (b, own, A.UXTX, false))));
+     jumpReg (ins, own))
   fun returnWord (a, d, l) = e (a, A.Adr (d, A.Lab {label = l, add = 1}))
   fun return (ins, b, k) = (ld (ins, own, b, k); ins (A.Arith (A.SUB, A.X, own, own, A.Imm 1)); jumpReg (ins, own))
 
@@ -203,6 +207,11 @@ struct
     else (e (a, A.Two (oper, A.X, own, s0, s1)); e (a, A.Mul (A.MSUB, A.X, s0, own, s1, s0)))
   fun divTrunc (a, _, quotient) = divide (a, A.SDIV, quotient)
   fun divUnsigned (a, _, quotient) = divide (a, A.UDIV, quotient)
+
+  (* the address of the frame's first *)
+  fun rawBase (a, x) = (N.ld64 (a, x, VM, NL.VM_RAW_DELTA); e (a, A.Arith (A.ADD, A.X, x, x, A.Reg BASE)))
+  fun loadRaw (a, f, x, r) = N.fld (a, f, x, NL.VALUE_SIZE * r)
+  fun storeRaw (a, x, r, f) = N.fst (a, x, NL.VALUE_SIZE * r, f)
 
   datatype relation = Greater | GreaterEq | Equal
   (* (false of a NaN, their opposites true) *)

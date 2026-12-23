@@ -711,8 +711,14 @@ on this machine links the shared system library; the archive ships
 `bin/dist/runevm` instead. The three runtimes of `rune --native` have the
 same GMP in them, so an executable made by a release needs no `libgmp`, where
 one made in a tree on this machine needs `libgmp.so.10`; `make-dist` refuses
-a runtime without it. Whoever passes such an executable on passes on GMP with
-it (LGPL 3 or GPL 2).
+a runtime without it.
+
+GMP is not Rune's: it is under the GNU LGPL, version 3, or the GNU GPL,
+version 2. Both archives have the texts of its licence and a note of what has
+GMP in it in `lib/rune/licenses/gmp`, which an install copies; `make-dist`
+(`--gmp-license DIR`) makes none without them. Whoever passes on an archive,
+or an executable that a release made, passes on GMP with it, and has that
+licence to keep.
 
 `install.sh` on Linux and `install.bat` on Windows copy the VM for the
 machine they are running on. As root, or in an elevated prompt, they

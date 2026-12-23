@@ -14,7 +14,7 @@ an archive is searched.
 ## For Linux
 
 `ElfLink.link` takes its inputs in order, pulls archive members for the
-symbols still undefined, and takes what is left from a table of imports, which
+symbols still undefined, each from the first archive that has it, and takes what is left from a table of imports, which
 says of each symbol whether it is a function and which version of which shared
 library it is; it reads no shared object, linker script or start file of a C
 compiler's. The runtime it links a program with is built for it (`make
@@ -31,6 +31,12 @@ begin on (64 KB on AArch64), its stub. AArch64's fields are filled by
 `A64.relocate` (`lib/aarch64`), and nothing of its global offset table is taken
 away. An AArch64 call reaches 128 MB either way: a program past that is
 refused, since the linker makes no veneers.
+
+An input that is a file is read under `lib/binfmt`'s own limits, 256 MiB of
+it; an object that the caller has just made (`made`), up to 1 GiB, there being
+nothing to guard against in it. An executable is less than 2 GiB in memory,
+which its distances of 32 bits reach, and refused where it is not; so is one
+for Windows, whose image may be no larger.
 
 The executable is what the distributions' compilers make by default: its
 imports bound when it is loaded, all that the loader writes read-only after

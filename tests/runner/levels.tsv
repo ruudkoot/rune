@@ -24,7 +24,7 @@
 # Native code's (the ir-and-optimization roadmap's M19, which put rune --native in runeopt's place): aot/*, exe/*,
 # native/*, lang/native/*, basis/rune-native/* and the like of its runs of 2026-12-22 (-j 3), scaled by 1/1.06, what
 # their CPU was of the file's for the 44 tests of two seconds or more both have; basis less runeopt's share of it;
-# and compile/register/* 0.1 s a test more, for the native code it makes.
+# and compile/register/* 0.1 s a test more, for the native code it makes. scm/srfi/r6rs and r7rs, scaled so too: 2026-12-23.
 # hs2010's lines (the haskell2010 roadmap's suites, which master's runs lack): the lead's runs of 2026-12-14 at
 # 40fb68ad91 (the milestone, then the campaign, -j 8 at load 40), their CPU scaled by 1/1.61, what that
 # milestone's CPU (17,979.5 s) was of the file's prediction of it (11,186.5 s).
@@ -32,13 +32,13 @@
 # shared, as measured.
 # with-passes' line (each program of tests/lang and tests/perf with every pass that no level runs): 2026-12-23, -j 5
 # on the machine shared, as measured with valfun made such a pass; while rune has none, each asks for its usage alone.
-# hs/simplify/{dump,run}/generators and {with,run}/letcase: 2026-12-23, by hand, their CPU scaled by 1/1.28, what
+# hs/simplify/{dump,run}/{generators,letcase}: 2026-12-23, by hand, their CPU scaled by 1/1.28, what
 # hs/simplify's of the same runs was of the file's.
 budget	12000.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly with no line of their own and
 # their CPU
-suite	aot	27	55.7	440	663.1
+suite	aot	28	58.7	441	666.1
 suite	basis	903	90.7	903	90.7
 suite	basis-compile	452	690.0	452	690.0
 suite	basis-examples	66	79.8	66	79.8
@@ -58,7 +58,7 @@ suite	diagnostics	14	12.5	14	12.5
 suite	doc	34	26.3	29	20.0
 suite	documentation	3	0.2	3	0.2
 suite	errors	663	109.2	1989	233.5
-suite	exe	38	89.7	38	89.7
+suite	exe	39	92.7	39	92.7
 suite	expectations	11	0.8	11	0.8
 suite	faults	88	80.1	88	80.1
 suite	ffi	8	7.7	22	27.6
@@ -121,6 +121,7 @@ suite	with-passes	0	0.0	443	1355.0
 # the threshold or more
 slow	aot/fastpaths	5.7
 slow	aot/interrupt	9.2
+slow	aot/newarray	5.6
 slow	aot/results	4.6
 slow	basis-compile/register/mono.int	4.9
 slow	basis-compile/register/mono.int16	4.8
@@ -316,6 +317,7 @@ slow	equality/stack	18.1
 slow	exe/@bootstrap	100.5
 slow	exe/aot.fastpaths	4.4
 slow	exe/aot.interrupt	4.9
+slow	exe/aot.newarray	5.2
 slow	faults/translate:dynamic-cast	4.1
 slow	ffi/generator/native	7.4
 slow	ffi/generator/safe	35.9
@@ -4212,8 +4214,8 @@ cpu	scm/r7rs/rejections	136.0
 cpu	scm/srfi/differential	263.2
 cpu	scm/srfi/differential-chibi	260.4
 cpu	scm/srfi/gating	252.2
-cpu	scm/srfi/r6rs	729.2
-cpu	scm/srfi/r7rs	322.7
+cpu	scm/srfi/r6rs	463.9
+cpu	scm/srfi/r7rs	197.0
 cpu	scm/unit/driver	327.4
 cpu	scm/unit/eval_layer	77.7
 cpu	scm/unit/expand_differential	27.6

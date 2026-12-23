@@ -51,30 +51,16 @@ struct
   fun loadSlot (Env e, s, d) = N.ld64 (#seq e (), d, BASE, slotAt s)
   fun storeSlot (Env e, r, s) = N.st64 (#seq e (), BASE, slotAt s, r)
 
-  (* ---- the allocation's target: its registers, and the spills (D27 A: a
-     value in the slot, a real encoded, or boxed) ---- *)
+  (* ---- the allocation's target: its registers, and the spills: a value
+     in its slot, a real's bits in its raw one (D27 B) ---- *)
   val spills : env NativeAlloc.target =
     {gPool = M.gPool, fPool = M.fPool, maxFrame = M.maxFrame,
      load = fn {slot, into} => fn env as Env e =>
-       if clsOf into = G then loadSlot (env, slot, #d e into)
-       else (loadSlot (env, slot, s0); NS.decodeReal (#seq e (), #d e into, s0, s1)),
+       if isRaw slot then (#raws e (); M.loadRaw (#seq e (), #d e into, s1, rawIndex slot))
+       else loadSlot (env, slot, #d e into),
      store = fn {from, slot} => fn env as Env e =>
-       let val s = #r e from
-       in
-         if clsOf from = G then storeSlot (env, s, slot)
-         else
-           let
-             val back = #lab e ()
-             val sl = #slow e (fn () =>
-                        (#safe e {pre = fn _ => N.fmovRF (#seq e (), M.cArg 1, s), pushed = 0, helper = "mkreal",
-                                  sync = true, also = [], post = fn _ => ()};
-                         storeSlot (env, s0, slot); #jmp e back))
-           in
-             NS.encodeReal (#seq e (), s0, s, s1, sl);
-             storeSlot (env, s0, slot);
-             #bind e back
-           end
-       end,
+       if isRaw slot then (#raws e (); M.storeRaw (#seq e (), s1, rawIndex slot, #r e from))
+       else storeSlot (env, #r e from, slot),
      copy = fn {from, slot} => fn env => (loadSlot (env, from, s0); storeSlot (env, s0, slot))}
 
   fun isImmRep r = case r of L.RInt => true | L.RWord => true | L.RChar => true | L.RCon0 => true | L.RUnit => true
@@ -99,6 +85,36 @@ struct
     if realCmp p orelse List.exists (fn q => q = p) realOps
        orelse p = "real_trunc" orelse p = "real_floor" orelse p = "real_ceil" then vs
     else case (p, vs) of ("reals_update", [_, _, v]) => [v] | _ => []
+  (* the same of 64-bit numbers, Int64.int and Word64.word: the primitives
+     whose result is one, worked out on their bits, and the arguments read so *)
+  fun is64 r = r = L.RInt64 orelse r = L.RWord64
+  fun signed r = r = L.RInt64
+  (* whether the primitive reads its arguments, and makes its result, signed:
+     told by it, since an argument's representation may be unknown *)
+  fun readsSigned p = String.isPrefix "int64_" p orelse p = "word64_from_int64"
+  fun makesSigned p = String.isPrefix "int64_" p orelse p = "word64_to_int64"
+  (* what a primitive does with them: works on its arguments' bits, its
+     result's bits too; shifts the first argument's; compares them; gives a
+     number of other bits than its argument, an int or a word, has; widens
+     one, whose value is the number's too; narrows one, to its value where
+     that is an immediate; or takes and gives values, as the others do *)
+  datatype use64 = Works | Shifts | Compares | Extends | Widens | Narrows | Passes
+  fun use64 p =
+    if not (String.isPrefix "int64_" p orelse String.isPrefix "word64_" p) then Passes
+    else
+      case p of
+        "int64_add" => Works | "int64_sub" => Works | "int64_mul" => Works | "int64_neg" => Works
+      | "word64_add" => Works | "word64_sub" => Works | "word64_mul" => Works | "word64_neg" => Works
+      | "word64_andb" => Works | "word64_orb" => Works | "word64_xorb" => Works | "word64_notb" => Works
+      | "word64_to_int64" => Works | "word64_from_int64" => Works
+      | "word64_lsl" => Shifts | "word64_lsr" => Shifts | "word64_asr" => Shifts
+      | "int64_lt" => Compares | "int64_le" => Compares | "int64_gt" => Compares | "int64_ge" => Compares | "int64_order" => Compares
+      | "word64_lt" => Compares | "word64_le" => Compares | "word64_gt" => Compares | "word64_ge" => Compares
+      | "word64_order" => Compares
+      | "word64_from_int" => Extends | "word64_from_word_x" => Extends
+      | "int64_from_int" => Widens | "word64_from_word" => Widens
+      | "int64_to_int" => Narrows | "word64_to_word" => Narrows | "word64_to_int" => Narrows | "word64_to_int_x" => Narrows
+      | _ => Passes
   fun negCond c =
     case c of
       N.Less => N.GreaterEq | N.GreaterEq => N.Less | N.LessEq => N.Greater | N.Greater => N.LessEq
@@ -203,28 +219,60 @@ struct
          decoding once; else G, the value as it came (a box or an
          immediate), decoded at each use on reals. A real only passed on --
          from a call or a record to a call, a record or a return -- is never
-         decoded, nor spilled as a box made again *)
+         decoded, nor spilled as a box made again. A 64-bit number as well,
+         but that one made by an operation is F only where another reads it,
+         or a block's parameter that is F takes it: else its value is made
+         where it is, which is an immediate below 63 bits; and one widened
+         from an int or a word, whose value it has, where its bits are read:
+         not where it is but narrowed again (fNarrowed). *)
       val fUses = Array.array (nvars + 1, 0)
+      val fNarrowed = Array.array (nvars + 1, false)
       val fMade = Array.array (nvars + 1, false)
+      val fWidened = Array.array (nvars + 1, false)
       val joined = Array.array (nvars + 1, false)
+      fun read v = Array.update (fUses, v, Array.sub (fUses, v) + 1)
       val () =
         List.app (fn ({instrs, params, ...} : L.block) =>
                     (List.app (fn x => Array.update (joined, x, true)) params;
                      List.app (fn L.Def (x, L.Prim (p, vs)) =>
-                                    (List.app (fn v => Array.update (fUses, v, Array.sub (fUses, v) + 1)) (realArgs (p, vs));
-                                     if realMade p then Array.update (fMade, x, true) else ())
+                                    (List.app read (realArgs (p, vs));
+                                     if realMade p then Array.update (fMade, x, true) else ();
+                                     case use64 p of
+                                       Passes => if p = "poly_eq" andalso List.all (fn v => is64 (repOf v)) vs then List.app read vs else ()
+                                     | Compares => List.app read vs
+                                     | Narrows => List.app (fn v => Array.update (fNarrowed, v, true)) vs
+                                     | Widens => Array.update (fWidened, x, true)
+                                     | u => ((case (u, vs) of
+                                                (Works, _) => List.app read vs
+                                              | (Shifts, v :: _) => read v
+                                              | _ => ());
+                                             Array.update (fMade, x, true)))
                                 | _ => ()) instrs)) blocks
+      val () =
+        List.app (fn ({transfer, ...} : L.block) =>
+                    case transfer of
+                      L.Goto (l, vs) =>
+                        ListPair.app (fn (q, v) => if is64 (repOf v) andalso (Array.sub (fMade, v) orelse Array.sub (fWidened, v))
+                                                      andalso Array.sub (fUses, v) = 0
+                                                      andalso is64 (repOf q) andalso (Array.sub (fUses, q) > 0 orelse Array.sub (fNarrowed, q))
+                                                   then Array.update (fUses, v, 1) else ())
+                                     (case IntMap.find (paramsOf, l) of SOME ps => ps | NONE => [], vs)
+                    | _ => ()) blocks
       val () = List.app (fn x => Array.update (joined, x, false)) (#params f)
       fun isF x =
-        repOf x = L.RReal
-        andalso (Array.sub (fMade, x) orelse Array.sub (fUses, x) >= (if Array.sub (joined, x) then 1 else 2))
+        case repOf x of
+          L.RReal => Array.sub (fMade, x) orelse Array.sub (fUses, x) >= (if Array.sub (joined, x) then 1 else 2)
+        | r =>
+            is64 r
+            andalso (if Array.sub (joined, x) orelse Array.sub (fMade, x) then Array.sub (fUses, x) > 0 orelse Array.sub (fNarrowed, x)
+                     else Array.sub (fUses, x) >= (if Array.sub (fWidened, x) then 1 else 2))
       (* every variable's vreg, made where it is first needed *)
       fun var x =
         let val v = Array.sub (vmap, x)
         in if v >= 0 then v else let val v = newV (if isF x then F else G) in Array.update (vmap, x, v); v end end
       fun setVar (x, v) = Array.update (vmap, x, v)
 
-      (* a value (G) of a real (F): an immediate, zero's box, or a box made (D27 A) *)
+      (* a value (G) of a real (F): an immediate, zero's box, or a box made *)
       fun encodeOp (fv, gv) =
         emitI (plain ("encode", [fv], [gv], false, fn env as Env e =>
           let
@@ -235,6 +283,30 @@ struct
                                  sync = true, also = [], post = fn _ => ()};
                         movRR (env, s0, d); #jmp e back))
           in NS.encodeReal (#seq e (), d, s, s1, sl); #bind e back end))
+      (* the bits in s0 of a 64-bit number as its value in d: an immediate,
+         or a box made *)
+      fun value64 (env as Env e, signed, d) =
+        let
+          val a = #seq e val back = #lab e ()
+          val sl = #slow e (fn () =>
+                     (#safe e {pre = fn _ => movRR (env, s0, M.cArg 1), pushed = 0, helper = if signed then "mkint64" else "mkword64",
+                               sync = true, also = [], post = fn _ => ()};
+                      movRR (env, s0, d); #jmp e back))
+        in
+          if signed then (movRR (env, s0, s1); N.addRR (a (), s1, s0); #jcc e (N.Ov, sl); N.lea (a (), d, s1, 1))
+          else (N.testRR (a (), s0, s0); #jcc e (N.Sign, sl); retag (env, s0, d));
+          #bind e back
+        end
+      fun encode64 (fv, gv, signed) =
+        emitI (plain ("encode64", [fv], [gv], false, fn env as Env e => (N.fmovRF (#seq e (), s0, #r e fv); value64 (env, signed, #d e gv))))
+      (* the 64 bits of the number whose value is in r into d *)
+      fun bits64 (env as Env e, signed, r, d) =
+        let val seq = #seq e val box = #lab e () val done = #lab e ()
+        in N.testRI (seq (), r, 1); #jcc e (N.Equal, box);
+           movRR (env, r, d); (if signed then N.sarRI else N.shrRI) (seq (), d, 1); #jmp e done;
+           #bind e box; N.ld64 (seq (), d, r, NL.OBJ_FIELDS);
+           #bind e done
+        end
       (* in an item's slow path: the value of the real in f into
          register d, its word or a box made *)
       (* a real encoded in a slow path: also, the item's uses read after it,
@@ -248,13 +320,17 @@ struct
                                sync = true, also = also, post = fn _ => ()};
                       movRR (env, s0, d); #jmp e back))
         in NS.encodeReal (#seq e (), d, f, s1, sl); #bind e back end
-      fun decodeOp (gv, fv) =
+      (* of a variable of representation r *)
+      fun decodeOp (r, gv, fv) =
         emitI (plain ("decode", [gv], [fv], false, fn env as Env e =>
-          (movRR (env, #r e gv, s0); NS.decodeReal (#seq e (), #d e fv, s0, s1))))
+          if is64 r then (bits64 (env, signed r, #r e gv, s0); N.fmovFR (#seq e (), #d e fv, s0))
+          else (movRR (env, #r e gv, s0); NS.decodeReal (#seq e (), #d e fv, s0, s1))))
       (* constants: made again at each use (no register held for them, none
          spilled), or an immediate where an instruction takes one *)
       val constVal : IntInf.int option array = Array.array (nvars + 1, NONE)   (* a tagged immediate's word *)
       val realConst : int option array = Array.array (nvars + 1, NONE)       (* a real's, by its constant *)
+      val const64 : IntInf.int option array = Array.array (nvars + 1, NONE)  (* a 64-bit number's *)
+      val boxConst : int option array = Array.array (nvars + 1, NONE)        (* and its box's, by its constant *)
       (* the value a real was decoded from -- its box, or its immediate --
          given again where the real is wanted as a value, rather than a box
          made of the same bits (tier 2 keeps a real's box where its bits did
@@ -266,7 +342,7 @@ struct
         case Array.sub (constVal, x) of
           SOME k => let val d = newV G in emitI (plain ("const", [], [d], false, fn Env e => N.movRI (#seq e (), #d e d, k))); d end
         | NONE =>
-        case Array.sub (realConst, x) of
+        case (case Array.sub (realConst, x) of NONE => Array.sub (boxConst, x) | c => c) of
           SOME ix =>
             let val d = newV G
             in emitI (plain ("const", [], [d], false, fn env as Env e => tableLoad (env, ix, #d e d))); d end
@@ -275,16 +351,26 @@ struct
             in if clsOf v = G then v
                else case Array.sub (realSrc, x) of
                       SOME g => g
-                    | NONE => let val g = newV G in encodeOp (v, g); g end
+                    | NONE => let val g = newV G val r = repOf x
+                              in if is64 r then encode64 (v, g, signed r) else encodeOp (v, g); g end
             end
-      fun realOf x =
+      (* the bits of a real, or of a 64-bit number: of representation r where
+         they are read, which x's own need not say (a value out of a datatype
+         whose arguments the compiler does not know) *)
+      fun bitsFor (r, x) =
         case Array.sub (realConst, x) of
           SOME ix =>
             let val d = newV F
             in emitI (plain ("rconst", [], [d], false, fn Env e => #real e (ix, #d e d))); d end
         | NONE =>
+        case Array.sub (const64, x) of
+          SOME k =>
+            let val d = newV F
+            in emitI (plain ("const64", [], [d], false, fn Env e => (N.movRI (#seq e (), s0, k); N.fmovFR (#seq e (), #d e d, s0)))); d end
+        | NONE =>
             let val v = var x
-            in if clsOf v = F then v else let val r = newV F in decodeOp (v, r); r end end
+            in if clsOf v = F then v else let val d = newV F in decodeOp (r, v, d); d end end
+      fun realOf x = bitsFor (L.RReal, x)
       (* a constant's word as an immediate operand: where it fits a 31-bit
          int, not 32 bits, so that every host the compiler is built with
          makes the same code (R41) *)
@@ -297,11 +383,24 @@ struct
       fun fvs fields = List.mapPartial (fn FV v => SOME v | FI _ => NONE) fields
       (* x defined by a value g: x is g, or g decoded *)
       fun defValue (x, g) =
-        if isF x then let val v = var x in decodeOp (g, v); Array.update (realSrc, x, SOME g) end
+        if isF x then let val v = var x in decodeOp (repOf x, g, v); Array.update (realSrc, x, SOME g) end
         else setVar (x, g)
-      (* x defined by a real f: x is f, or f's value where x is not of class F *)
+      (* x defined by the bits f: x is f, or f's value where x is not of class F *)
       fun defReal (x, f) =
-        if isF x then setVar (x, f) else let val g = newV G in encodeOp (f, g); setVar (x, g) end
+        if isF x then setVar (x, f)
+        else let val g = newV G val r = repOf x in if is64 r then encode64 (f, g, signed r) else encodeOp (f, g); setVar (x, g) end
+      (* a 64-bit number as an operation reads it: its bits, its value, or a constant *)
+      datatype number = Bits of int | Value of int | Number of IntInf.int
+      fun numberOf x =
+        case Array.sub (const64, x) of
+          SOME k => Number k
+        | NONE => let val v = var x in if clsOf v = F then Bits v else Value v end
+      fun numbers ns = List.mapPartial (fn Bits v => SOME v | Value v => SOME v | Number _ => NONE) ns
+      fun bitsOf (env as Env e, signed, n, d) =
+        case n of
+          Bits v => N.fmovRF (#seq e (), d, #r e v)
+        | Value v => bits64 (env, signed, #r e v, d)
+        | Number k => N.movRI (#seq e (), d, k)
       fun newG () = newV G
 
       (* ---- the primitives' general path: the C of the VM's table
@@ -309,6 +408,9 @@ struct
          is saved, the VM exact; after a raise, the handler's code or the
          interpreter ---- *)
       fun primCall (env as Env e, p, args : field list, d : int option, also : int list) =
+        helperCall (env, p, "P" ^ Int.toString (#primIx info p), args, d, also)
+      (* and a helper's of the same protocol *)
+      and helperCall (env as Env e, p, helper, args : field list, d : int option, also : int list) =
         let
           val a = #seq e val fr = #frame e
           val kr = ref 0
@@ -316,7 +418,7 @@ struct
           #safe e {pre = fn k => (kr := k;
                                   ignore (List.foldl (fn (FV v, j) => (storeSlot (env, #r e v, fr + k + j); j + 1)
                                                        | (FI c, j) => (N.st64i (a (), BASE, slotAt (fr + k + j), c); j + 1)) 0 args)),
-                   pushed = List.length args, helper = "P" ^ Int.toString (#primIx info p), sync = true, also = also,
+                   pushed = List.length args, helper = helper, sync = true, also = also,
                    post = fn fsz =>
                      let
                        (* a raise or a result neither value nor raise: in a
@@ -377,6 +479,42 @@ struct
           in fast (env, sl); #bind e back end))
       fun withSlow (name, p, args, d, early, fast) = withSlowU (name, p, args, d, early, fast, fn _ => ())
       fun constArg v = Array.sub (consts, v)
+      (* An array of a length known here, just made: its variable and its
+         length, for as long as nothing has been selected since that may
+         collect (newArrayAfter). It is then in the nursery, or there is
+         none -- an object as short is in no old chunk, for a nursery has
+         4 KB or more and the large objects begin at a quarter of it
+         (runtime/gc/minor.c, nursery_start) --, so that a store into it at
+         a known place is the fill of a new object, as an allocation's of
+         its fields: no index to check and no barrier. A front end's vectors
+         are made so (MidBuilder.emitVector). *)
+      val newArray : (int * int) option ref = ref NONE
+      val newArrayMost = 64
+      fun initialises [a, i, v] =
+            (case (!newArray, constArg i) of
+               (SOME (made, n), SOME k) =>
+                 (* (a real's box would be made first, which may collect) *)
+                 a = made andalso IntInf.>= (k, 0) andalso IntInf.< (k, IntInf.fromInt n) andalso not (isF v)
+             | _ => false)
+        | initialises _ = false
+      fun newArrayAfter (x, oper) =
+        case oper of
+          L.Prim ("array_new", [n, _]) =>
+            (case constArg n of
+               SOME k => if IntInf.> (k, 0) andalso IntInf.<= (k, IntInf.fromInt newArrayMost) then SOME (x, IntInf.toInt k) else NONE
+             | NONE => NONE)
+        | L.Prim ("array_update", vs) => if initialises vs then !newArray else NONE
+        | L.Const _ => !newArray
+        | L.Unit => !newArray
+        | L.Con0 _ => !newArray
+        | L.Global _ => !newArray
+        | L.Slot _ => !newArray
+        | L.Env _ => !newArray
+        | L.Self => !newArray
+        | L.Select _ => !newArray
+        | L.Decon _ => !newArray
+        | L.Field _ => !newArray
+        | _ => NONE
       (* a constant shift's count, any past 64 as 64, which every shift
          below takes as shifting every bit out (and which an int holds) *)
       fun shiftBy k = if IntInf.> (k, 64) then 64 else IntInf.toInt k
@@ -558,16 +696,6 @@ struct
           (* to sl unless both words in ra and rb are immediates; s0 clobbered *)
           fun bothImm (env as Env e, ra, rb, sl) =
             (movRR (env, ra, s0); N.andRR (#seq e (), s0, rb); N.testRI (#seq e (), s0, 1); #jcc e (N.Equal, sl))
-          fun w64logic (op2, retagged) =
-            let val (a, b) = g2 () val d = newG ()
-            in withSlow (p, p, [FV a, FV b], d, true, fn (env as Env e, sl) =>
-                 let val dr = #d e d val ra = #r e a val rb = #r e b
-                 in bothImm (env, ra, rb, sl);
-                    movRR (env, ra, dr); op2 (#seq e (), dr, rb);
-                    if retagged then N.orRI (#seq e (), dr, 1) else ()
-                 end);
-               setVar (x, d)
-            end
           (* a Word shift by a count in a register, the count in s0 and the
              value in s1; 63 and more give 0 *)
           fun wshiftVar left =
@@ -633,24 +761,6 @@ struct
                  end);
                setVar (x, d)
             end
-          fun w64shift left =
-            case (vs, case vs of [_, b0] => constArg b0 | _ => NONE) of
-              ([a0, b0], SOME k) =>
-                let val a = valueOf a0 val k = shiftBy k val d = newG ()
-                in withSlow (p, p, [FV a, fieldOf b0], d, true, fn (env as Env e, sl) =>
-                     let val seq = #seq e val dr = #d e d val ra = #r e a
-                     in N.testRI (seq (), ra, 1); #jcc e (N.Equal, sl);
-                        if left then
-                          if k >= 64 then N.movRI (seq (), dr, 1)
-                          else (movRR (env, ra, dr); N.shrRI (seq (), dr, 1);
-                                if k > 0 then N.shlRI (seq (), dr, k) else ();
-                                N.testRR (seq (), dr, dr); #jcc e (N.Sign, sl); retag (env, dr, dr))
-                        else if k >= 63 then N.movRI (seq (), dr, 1)
-                        else (movRR (env, ra, dr); N.shrRI (seq (), dr, k + 1); retag (env, dr, dr))
-                     end);
-                   setVar (x, d)
-                end
-            | _ => generic (x, p, vs)
           fun wshiftConst left =
             case (vs, case vs of [_, b0] => constArg b0 | _ => NONE) of
               ([a0, _], SOME k) =>
@@ -725,57 +835,120 @@ struct
                   retag (env, s0, #d e d)));
                setVar (x, d)
             end
-          (* ---- Int64.int and Word64.word: an immediate (the payload, 63
-             bits), or a box of the 64 bits ---- *)
-          (* d := the 64 bits of the number whose word is in r *)
-          fun bits64 (env as Env e, signed, r, d) =
-            let val seq = #seq e val box = #lab e () val done = #lab e ()
-            in N.testRI (seq (), r, 1); #jcc e (N.Equal, box);
-               movRR (env, r, d); (if signed then N.sarRI else N.shrRI) (seq (), d, 1); #jmp e done;
-               #bind e box; N.ld64 (seq (), d, r, NL.OBJ_FIELDS);
-               #bind e done
+          (* ---- Int64.int and Word64.word, on their 64 bits ---- *)
+          (* an operation of one or two: their bits in s0 and s1, code on
+             them, which leaves the result's in s0 (ov () the label it goes
+             to where that overflows); the result its bits, or its value *)
+          fun op64 (args, code) =
+            let
+              val sg = readsSigned p
+              val ns = List.map numberOf args
+              val toF = isF x
+              val d = if toF then newV F else newG ()
+            in
+              emitI (plain (p, numbers ns, [d], false, fn env as Env e =>
+                let
+                  fun ov () = #slow e (fn () => helperCall (env, p, "overflow", [], NONE, []))
+                in
+                  (case ns of
+                     [a, b] => (bitsOf (env, sg, b, s1); bitsOf (env, sg, a, s0))
+                   | [a] => bitsOf (env, sg, a, s0)
+                   | _ => unsup p);
+                  code (env, ov);
+                  if toF then N.fmovFR (#seq e (), #d e d, s0) else value64 (env, makesSigned p, #d e d)
+                end));
+              setVar (x, d)
             end
-          (* dr := the word of the 64 bits in s0, an immediate; to sl where they need a box (the primitive makes it) *)
-          fun word64 (env as Env e, signed, dr, sl) =
-            let val seq = #seq e
-            in if signed then (movRR (env, s0, s1); N.addRR (seq (), s1, s0); #jcc e (N.Ov, sl);
-                               N.lea (seq (), dr, s1, 1))
-               else (N.testRR (seq (), s0, s0); #jcc e (N.Sign, sl); retag (env, s0, dr))
-            end
-          (* an operation on two such numbers: their bits in s0 and s1,
-             code on them (to sl where it overflows) leaving the result's in
-             s0; or, with cond, a comparison, or an order where ord *)
-          fun num64 (signed, code) =
-            let val (a, b) = g2 () val d = newG ()
-            in withSlow (p, p, [FV a, FV b], d, true, fn (env as Env e, sl) =>
-                 (bits64 (env, signed, #r e b, s1); bits64 (env, signed, #r e a, s0);
-                  code (env, sl); word64 (env, signed, #d e d, sl)));
-               setVar (x, d)
-            end
-          fun num64Cmp (signed, c, isOrder) =
-            let val (a, b) = g2 ()
-            in simple (p, true, [a, b], fn (env as Env e, d) =>
-                 let val t = #d e d
-                 in (* the bits of b in d for the while: early, it is no operand's register *)
-                    bits64 (env, signed, #r e b, t); bits64 (env, signed, #r e a, s0);
-                    N.cmpRR (#seq e (), s0, t);
-                    if isOrder then (if signed then orderOf (env, N.GreaterEq, N.Greater, t) else orderOf (env, N.AboveEq, N.Above, t))
-                    else boolOf (env, c, t)
-                 end)
-            end
+          (* a comparison of two, or their order; the bits of the second in d
+             for the while: early, it is no operand's register *)
+          fun cmp64 (c, isOrder) =
+            case vs of
+              [a0, b0] =>
+                let val a = numberOf a0 val b = numberOf b0 val sg = readsSigned p orelse signed (repOf a0)   (* (or poly_eq's) *)
+                in simple (p, true, numbers [a, b], fn (env as Env e, d) =>
+                     let val t = #d e d
+                     in bitsOf (env, sg, b, t); bitsOf (env, sg, a, s0);
+                        N.cmpRR (#seq e (), s0, t);
+                        if isOrder then (if sg then orderOf (env, N.GreaterEq, N.Greater, t) else orderOf (env, N.AboveEq, N.Above, t))
+                        else boolOf (env, c, t)
+                     end)
+                end
+            | _ => unsup p
+          (* a shift, of zeros from 64 on: by a constant, or by the word's value *)
+          fun shift64 left =
+            case vs of
+              [a0, b0] =>
+                (case constArg b0 of
+                   SOME k =>
+                     let val k = shiftBy k
+                     in op64 ([a0], fn (Env e, _) => if k >= 64 then N.movRI (#seq e (), s0, 0)
+                                                     else if k = 0 then () else (if left then N.shlRI else N.shrRI) (#seq e (), s0, k))
+                     end
+                 | NONE =>
+                     let val a = numberOf a0 val b = valueOf b0 val toF = isF x val d = if toF then newV F else newG ()
+                     in
+                       emitI (plain (p, b :: numbers [a], [d], false, fn env as Env e =>
+                         let val seq = #seq e val big = #lab e () val done = #lab e ()
+                         in bitsOf (env, false, a, s1);
+                            movRR (env, #r e b, s0); N.shrRI (seq (), s0, 1);
+                            N.cmpRI (seq (), s0, 64); #jcc e (N.AboveEq, big);
+                            M.shift (seq (), left); movRR (env, s1, s0); #jmp e done;
+                            #bind e big; N.movRI (seq (), s0, 0);
+                            #bind e done;
+                            if toF then N.fmovFR (seq (), #d e d, s0) else value64 (env, false, #d e d)
+                         end));
+                       setVar (x, d)
+                     end)
+            | _ => unsup p
           (* the same 64 bits, read as the other type *)
-          fun reread (from, to) =
-            let val a = g1 () val d = newG ()
-            in withSlow (p, p, [FV a], d, true, fn (env as Env e, sl) =>
-                 (bits64 (env, from, #r e a, s0); word64 (env, to, #d e d, sl)));
-               setVar (x, d)
+          fun reread () =
+            case vs of
+              [a0] => (case (numberOf a0, isF x) of
+                         (Bits v, true) => setVar (x, v)
+                       | _ => op64 ([a0], fn _ => ()))
+            | _ => unsup p
+          (* an int's or a word's value as a 64-bit number, whose value it is too *)
+          fun widened () =
+            let val a = g1 ()
+            in
+              if isF x then
+                let val v = var x val sg = makesSigned p
+                in emitI (plain (p, [a], [v], false, fn env as Env e =>
+                     (movRR (env, #r e a, s0); (if sg then N.sarRI else N.shrRI) (#seq e (), s0, 1); N.fmovFR (#seq e (), #d e v, s0))));
+                   Array.update (realSrc, x, SOME a)
+                end
+              else same a
             end
-          fun num64One (signed, code) =
-            let val a = g1 () val d = newG ()
-            in withSlow (p, p, [FV a], d, true, fn (env as Env e, sl) =>
-                 (bits64 (env, signed, #r e a, s0); code (env, sl); word64 (env, signed, #d e d, sl)));
-               setVar (x, d)
+          (* an int, or a word read as one, as a Word64.word: its sign in the bits above *)
+          fun extended () =
+            let val a = g1 () val toF = isF x val d = if toF then newV F else newG ()
+            in
+              emitI (plain (p, [a], [d], false, fn env as Env e =>
+                (movRR (env, #r e a, s0); N.sarRI (#seq e (), s0, 1);
+                 if toF then N.fmovFR (#seq e (), #d e d, s0) else value64 (env, false, #d e d))));
+              setVar (x, d)
             end
+          (* and one as a word, its low 63 bits *)
+          fun lowWord () =
+            case vs of
+              [a0] => (case numberOf a0 of
+                         Value _ => immediate true
+                       | a => simple (p, false, numbers [a], fn (env as Env e, d) => (bitsOf (env, false, a, s0); retag (env, s0, #d e d))))
+            | _ => unsup p
+          (* or as an int, of its bits signed or not; Overflow past an int *)
+          fun toInt sg =
+            case vs of
+              [a0] =>
+                let val a = numberOf a0
+                in simple (p, false, numbers [a], fn (env as Env e, d) =>
+                     let val seq = #seq e fun ov () = #slow e (fn () => helperCall (env, p, "overflow", [], NONE, []))
+                     in
+                       bitsOf (env, readsSigned p, a, s0); movRR (env, s0, s1);
+                       if sg then (N.addRR (seq (), s1, s0); #jcc e (N.Ov, ov ()); N.lea (seq (), #d e d, s1, 1))
+                       else (N.shrRI (seq (), s1, 62); N.testRR (seq (), s1, s1); #jcc e (N.NotEqual, ov ()); retag (env, s0, #d e d))
+                     end)
+                end
+            | _ => unsup p
           (* the order of two strings: their bytes, eight at a time while
              they agree, then one at a time, unsigned, as memcmp; where one
              is a prefix of the other the shorter first; a length of the
@@ -944,19 +1117,27 @@ struct
               end
           | "word_lsl" => wshiftConst true
           | "word_lsr" => wshiftConst false
-          (* Word64 (LargeWord): an immediate below 2^63, a box past it; in line
-             the immediates, the boxes and a result past 63 bits the primitive's *)
-          | "poly_eq" => eqFast true
+          | "poly_eq" => if List.all (fn v => is64 (repOf v)) vs then cmp64 (N.Equal, false) else eqFast true
           | "string_eq" => eqFast false
           | "int_div" => idivmod true
           | "int_mod" => idivmod false
-          | "word64_from_word" => same (g1 ())
-          | "word64_to_word" => immediate true
-          | "word64_andb" => w64logic (N.andRR, false)
-          | "word64_orb" => w64logic (N.orRR, false)
-          | "word64_xorb" => w64logic (N.xorRR, true)
-          | "word64_lsl" => w64shift true
-          | "word64_lsr" => w64shift false
+          | "word64_from_word" => widened ()
+          | "word64_from_word_x" => extended ()
+          | "word64_from_int" => extended ()
+          | "word64_to_word" => lowWord ()
+          | "word64_to_int" => toInt false
+          | "word64_to_int_x" => toInt true
+          | "word64_andb" => op64 (vs, fn (Env e, _) => N.andRR (#seq e (), s0, s1))
+          | "word64_orb" => op64 (vs, fn (Env e, _) => N.orRR (#seq e (), s0, s1))
+          | "word64_xorb" => op64 (vs, fn (Env e, _) => N.xorRR (#seq e (), s0, s1))
+          | "word64_lsl" => shift64 true
+          | "word64_lsr" => shift64 false
+          | "word64_asr" =>
+              (case vs of
+                 [a0, b0] => (case constArg b0 of
+                                SOME k => op64 ([a0], fn (Env e, _) => if IntInf.<= (k, 0) then () else N.sarRI (#seq e (), s0, Int.min (shiftBy k, 63)))
+                              | NONE => generic (x, p, vs))
+               | _ => unsup p)
           | "word_from_int" => checked (p, NS.intToWord)
           | "int_to_word" => checked (p, NS.intToWord)
           | "char_ord" => same (g1 ())
@@ -1036,30 +1217,29 @@ struct
               end
           | "intinf_from_int" => same (g1 ())
           | "intinf_to_int" => immediate false
-          | "int64_add" => num64 (true, fn (Env e, sl) => (N.addRR (#seq e (), s0, s1); #jcc e (N.Ov, sl)))
-          | "int64_sub" => num64 (true, fn (Env e, sl) => (N.subRR (#seq e (), s0, s1); #jcc e (N.Ov, sl)))
-          | "int64_mul" => num64 (true, fn (Env e, sl) => N.mulJo (#seq e (), s0, s1, sl))
-          | "int64_neg" => num64One (true, fn (Env e, sl) => (N.neg (#seq e (), s0); #jcc e (N.Ov, sl)))
-          | "int64_lt" => num64Cmp (true, N.Less, false)
-          | "int64_le" => num64Cmp (true, N.LessEq, false)
-          | "int64_gt" => num64Cmp (true, N.Greater, false)
-          | "int64_ge" => num64Cmp (true, N.GreaterEq, false)
-          | "int64_order" => num64Cmp (true, N.Equal, true)
-          | "int64_from_int" => same (g1 ())   (* an int's word is the Int64.int's: an immediate of the same payload *)
-          | "int64_to_int" =>
-              (* an Int64.int an immediate is an int's word; a box is past an int *)
-              immediate false
-          | "word64_add" => num64 (false, fn (Env e, _) => N.addRR (#seq e (), s0, s1))
-          | "word64_sub" => num64 (false, fn (Env e, _) => N.subRR (#seq e (), s0, s1))
-          | "word64_mul" => num64 (false, fn (Env e, _) => N.mulRR (#seq e (), s0, s1))
-          | "word64_notb" => num64One (false, fn (Env e, _) => N.notR (#seq e (), s0))
-          | "word64_lt" => num64Cmp (false, N.Below, false)
-          | "word64_le" => num64Cmp (false, N.BelowEq, false)
-          | "word64_gt" => num64Cmp (false, N.Above, false)
-          | "word64_ge" => num64Cmp (false, N.AboveEq, false)
-          | "word64_order" => num64Cmp (false, N.Equal, true)
-          | "word64_to_int64" => reread (false, true)
-          | "word64_from_int64" => reread (true, false)
+          | "int64_add" => op64 (vs, fn (Env e, ov) => (N.addRR (#seq e (), s0, s1); #jcc e (N.Ov, ov ())))
+          | "int64_sub" => op64 (vs, fn (Env e, ov) => (N.subRR (#seq e (), s0, s1); #jcc e (N.Ov, ov ())))
+          | "int64_mul" => op64 (vs, fn (Env e, ov) => N.mulJo (#seq e (), s0, s1, ov ()))
+          | "int64_neg" => op64 (vs, fn (Env e, ov) => (N.neg (#seq e (), s0); #jcc e (N.Ov, ov ())))
+          | "int64_lt" => cmp64 (N.Less, false)
+          | "int64_le" => cmp64 (N.LessEq, false)
+          | "int64_gt" => cmp64 (N.Greater, false)
+          | "int64_ge" => cmp64 (N.GreaterEq, false)
+          | "int64_order" => cmp64 (N.Equal, true)
+          | "int64_from_int" => widened ()
+          | "int64_to_int" => (case List.map numberOf vs of [Value _] => immediate false | _ => toInt true)   (* (an immediate is an int's) *)
+          | "word64_add" => op64 (vs, fn (Env e, _) => N.addRR (#seq e (), s0, s1))
+          | "word64_sub" => op64 (vs, fn (Env e, _) => N.subRR (#seq e (), s0, s1))
+          | "word64_mul" => op64 (vs, fn (Env e, _) => N.mulRR (#seq e (), s0, s1))
+          | "word64_neg" => op64 (vs, fn (Env e, _) => N.neg (#seq e (), s0))
+          | "word64_notb" => op64 (vs, fn (Env e, _) => N.notR (#seq e (), s0))
+          | "word64_lt" => cmp64 (N.Below, false)
+          | "word64_le" => cmp64 (N.BelowEq, false)
+          | "word64_gt" => cmp64 (N.Above, false)
+          | "word64_ge" => cmp64 (N.AboveEq, false)
+          | "word64_order" => cmp64 (N.Equal, true)
+          | "word64_to_int64" => reread ()
+          | "word64_from_int64" => reread ()
           | "real_trunc" => realToInt 0
           | "real_floor" => realToInt ~1
           | "real_ceil" => realToInt 1
@@ -1127,8 +1307,17 @@ struct
                    end
                | _ => unsup p)
           | "array_update" =>
-              (case vs of
-                 [a0, i0, v0] =>
+              (case (initialises vs, vs) of
+                 (true, [a0, i0, v0]) =>
+                   let val a = valueOf a0 val i = IntInf.toInt (valOf (constArg i0)) val fv = fieldOf v0
+                   in
+                     emitI (plain ("array_init", a :: fvs [fv], [], false, fn Env e =>
+                       case fv of
+                         FV v => NS.storeField (#seq e (), #r e a, i, #r e v)
+                       | FI k => N.st64i (#seq e (), #r e a, NL.OBJ_FIELDS + vsize * i, k)));
+                     Array.update (constVal, x, SOME 1)
+                   end
+               | (false, [a0, i0, v0]) =>
                    let
                      val a = valueOf a0 val i = valueOf i0 val v = valueOf v0
                      val vImm = isImmRep (repOf v0)
@@ -1420,11 +1609,18 @@ struct
           defValue (x, d)
         end
 
-      (* the value the constants' table holds: a string, or a 64-bit number (an immediate or a box) *)
+      (* a 64-bit number: its bits where they are read, its value an
+         immediate, or the box the constants' table holds *)
+      fun number64 (x, c, n, small) =
+        (Array.update (const64, x, SOME n);
+         if small then Array.update (constVal, x, SOME (tagged n))
+         else case #constIx info c of SOME i => Array.update (boxConst, x, SOME i) | NONE => unsup "64-bit const")
+      (* the value the constants' table holds: a string *)
       fun tableConst (x, c) =
-        let val ix = case #constIx info c of SOME i => i | NONE => unsup "string or 64-bit const" val d = newG ()
+        let val ix = case #constIx info c of SOME i => i | NONE => unsup "string const" val d = newG ()
         in emitI (plain ("const", [], [d], false, fn env as Env e => tableLoad (env, ix, #d e d))); setVar (x, d) end
-      fun operation (x, oper) =
+      fun operation (x, oper) = (operation' (x, oper); newArray := newArrayAfter (x, oper))
+      and operation' (x, oper) =
         case oper of
           L.Const (Literal.CInt i) =>
             (Array.update (consts, x, SOME i);
@@ -1433,8 +1629,8 @@ struct
         | L.Const (Literal.CChar c) => Array.update (constVal, x, SOME (tagged (IntInf.fromInt c)))
         | L.Const (c as Literal.CReal _) =>
             (case #constIx info c of SOME i => Array.update (realConst, x, SOME i) | NONE => unsup "real const")
-        | L.Const (c as Literal.CInt64 _) => tableConst (x, c)
-        | L.Const (c as Literal.CWord64 _) => tableConst (x, c)
+        | L.Const (c as Literal.CInt64 n) => number64 (x, c, n, IntInf.>= (n, IntInf.~ (IntInf.pow (2, 62))) andalso IntInf.< (n, IntInf.pow (2, 62)))
+        | L.Const (c as Literal.CWord64 n) => number64 (x, c, n, IntInf.< (n, IntInf.pow (2, 63)))
         | L.Const (c as Literal.CString _) => tableConst (x, c)
         | L.Unit => Array.update (constVal, x, SOME 1)
         | L.Con0 t => Array.update (constVal, x, SOME (IntInf.fromInt (2 * t + 1)))
@@ -1559,10 +1755,9 @@ struct
             parMoves (fp, fn (s, d) => movFF (env, s, d), M.f2);
             #jmp e target
           end}, List.filter (fn s => clsOf s = G) srcs), ListPair.zip (dsts, srcs)))
-      fun srcFor (dst, x) = if clsOf dst = F then realOf x else valueOf x
       (* a parameter given itself is no move *)
       fun moves (ps, vs) =
-        ListPair.unzip (List.mapPartial (fn (p, v) => if p = v then NONE else let val d = var p in SOME (d, srcFor (d, v)) end)
+        ListPair.unzip (List.mapPartial (fn (p, v) => if p = v then NONE else let val d = var p in SOME (d, if clsOf d = F then bitsFor (repOf p, v) else valueOf v) end)
                                         (ListPair.zip (ps, vs)))
       fun goto (i, l, vs) =
         let
@@ -1818,7 +2013,7 @@ struct
         else ignore (List.foldl (fn (g, k) =>
                                    (emitI (plain ("param", [], [g], false, fn env as Env e => loadSlot (env, k, #d e g)));
                                     k + 1)) 0 entryGs)
-      val () = ListPair.app (fn (p, g) => if clsOf (var p) = F then (decodeOp (g, var p); Array.update (realSrc, p, SOME g)) else ())
+      val () = ListPair.app (fn (p, g) => if clsOf (var p) = F then (decodeOp (repOf p, g, var p); Array.update (realSrc, p, SOME g)) else ())
                             (params, entryGs)
       val () = emitI (Lab bodyLab)
 
@@ -1829,7 +2024,7 @@ struct
         | _ => NONE
       fun block (i, b as {instrs, transfer = t, ...} : L.block) =
         let
-          val () = (lastExtras := []; lastCall := NONE; selBlock := i)
+          val () = (lastExtras := []; lastCall := NONE; newArray := NONE; selBlock := i)
           val fused =
             case (t, lastDef instrs) of
               (L.If (v, _, _), SOME (x, L.Prim (p, [a, b]))) =>
@@ -1897,7 +2092,7 @@ struct
             end
         in
           List.app (fn L.Def (x, oper) => if x = skip then () else operation (x, oper)
-                     | L.Push l => push l
+                     | L.Push l => (newArray := NONE; push l)
                      | L.Pop => emitI (withKind (plain ("pop", [], [], false, fn Env e => M.decrement (#seq e (), VMR, NL.VM_HP)), Pop))
                      | L.At p => here := SOME p) instrs;
           transfer (i, t, fused)

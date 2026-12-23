@@ -38,6 +38,7 @@
     X("VM_REAL_ZERO", offsetof(VM, real_boxes)) \
     X("VM_ALLOC_LIMIT", offsetof(VM, alloc_limit)) \
     X("VM_STACK_ROOM", offsetof(VM, stack_room)) \
+    X("VM_RAW_DELTA", offsetof(VM, raw_delta)) \
     X("VM_INTERRUPT", offsetof(VM, interrupt)) \
     X("VM_TOP_LIVE", offsetof(VM, top_live)) \
     X("VM_TOP_FRAME", offsetof(VM, top_frame)) \

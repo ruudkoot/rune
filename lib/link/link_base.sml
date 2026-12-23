@@ -18,6 +18,30 @@ struct
     if IntInf.>= (n, zero) andalso IntInf.< (n, I 1073741824) then IntInf.toInt n
     else err (what ^ " out of range: " ^ IntInf.toString n)
 
+  (* What is read of an input: a file, no more than lib/binfmt reads of any;
+     an object that the caller has just made (`made`), which there is no
+     guard to keep against, as much as an offset in it reaches (toInt). Its
+     symbols and relocations all, whatever their number: a table cut short
+     would make a wrong executable. *)
+  fun limits (name, bytes, made) : BinfmtLimits.limits =
+    let
+      val {mode, maxFileBytes, maxSections, maxSegments, maxArchiveMembers, maxDecompressedBytes, maxDwarfDepth, ...} = BinfmtLimits.defaults
+      val most = if made then 1073741823 else maxFileBytes
+      val size = Word8Vector.length bytes
+    in
+      if size > most then
+        err (name ^ ": " ^ Int.toString size ^ " bytes, more than the " ^ Int.toString most ^ " that the linker takes of "
+             ^ (if made then "one object" else "a file"))
+      else
+        {mode = mode, maxFileBytes = most, maxSections = maxSections, maxSegments = maxSegments, maxSymbols = most, maxRelocations = most,
+         maxArchiveMembers = maxArchiveMembers, maxDecompressedBytes = maxDecompressedBytes, maxDwarfDepth = maxDwarfDepth}
+    end
+
+  (* an executable's end in memory, which every 32-bit distance within it
+     and every address from its base is to reach *)
+  val tooLarge = "the executable would take 2 GiB in memory or more, which its distances of 32 bits do not reach"
+  fun reaches size = if IntInf.>= (I size, IntInf.pow (I 2, 31)) then err tooLarge else ()
+
   (* ---- a growable vector ---- *)
   fun dyn () = (ref (Array.fromList []), ref 0)
   fun dynPush ((arr, n), x) =
@@ -52,7 +76,7 @@ struct
 
   fun archive (path, v) : archive =
     let
-      val a = BinfmtAr.parse BinfmtLimits.defaults v handle BinfmtError.Error d => err (path ^ ": " ^ BinfmtError.toString d)
+      val a = BinfmtAr.parse (limits (path, v, false)) v handle BinfmtError.Error d => err (path ^ ": " ^ BinfmtError.toString d)
       val members = Vector.fromList (#members a)
     in
       {path = path, members = members,
@@ -62,22 +86,42 @@ struct
 
   (* `pull (archives, wanted, add)` adds a member for each symbol that is
      wanted and that an archive's index has, archive by archive, until none
-     is added: a member may want others. It returns how many there were. *)
+     is added: a member may want others. A symbol that several archives have
+     is taken from the first of them, whichever of them is searched when it
+     comes to be wanted. It returns how many members there were. *)
   fun pull (archives : archive list, wanted : string -> bool, add : string * Word8Vector.vector -> unit) : int =
     let
+      (* each symbol of the archives before the last, with the place of the
+         first that has it and whether that member of its is loaded *)
+      val first : (int * (unit -> bool)) StringTable.table = StringTable.new 1024
+      fun note (k, {index, loaded, ...} : archive) =
+        List.app (fn (name, mi) =>
+                    case StringTable.find (first, name) of
+                      SOME _ => ()
+                    | NONE => StringTable.insert (first, name, (k, fn () => Array.sub (loaded, mi) handle Subscript => true)))
+                 index
+      val placed = ListPair.zip (List.tabulate (List.length archives, fn k => k), archives)
+      val () = List.app (fn (k, a) => if k + 1 < List.length archives then note (k, a) else ()) placed
+      (* one was left for an archive before it, which the next round searches *)
+      val left = ref false
+      fun another (k, name) =
+        case StringTable.find (first, name) of
+          SOME (j, loaded) => j < k andalso not (loaded ()) andalso (left := true; true)
+        | NONE => false
       fun round () =
         List.foldl
-          (fn ({path, members, index, loaded}, n) =>
+          (fn ((k, {path, members, index, loaded}), n) =>
              List.foldl
                (fn ((name, mi), n) =>
-                  if not (wanted name) then n
+                  if not (wanted name) orelse k > 0 andalso another (k, name) then n
                   else if mi < 0 orelse mi >= Vector.length members then err (path ^ ": bad index")
                   else if Array.sub (loaded, mi) then n
                   else
                     let val m = Vector.sub (members, mi)
                     in Array.update (loaded, mi, true); add (path ^ "(" ^ #name m ^ ")", #data m); n + 1 end)
                n index)
-          0 archives
-      fun rounds n = case round () of 0 => n | k => rounds (n + k)
+          0 placed
+      fun rounds n = (left := false;
+                      case round () of 0 => if !left then rounds n else n | k => rounds (n + k))
     in rounds 0 end
 end

@@ -45,6 +45,12 @@ static void nat_h_fatal(VM *vm, int64_t code) {
     exit(70);
 }
 static Value nat_h_mkreal(VM *vm, uint64_t bits) { return mk_real(vm, real_of_bits(bits)); }
+/* the box of a 64-bit number whose bits no immediate holds, and Overflow
+   (the third of VM.builtin_packets) raised of one, as the primitives do:
+   1, raised */
+static Value nat_h_mkint64(VM *vm, int64_t bits) { return mk_int64_vm(vm, bits); }
+static Value nat_h_mkword64(VM *vm, uint64_t bits) { return mk_word64_vm(vm, bits); }
+static int nat_h_overflow(VM *vm) { return vm_raise_builtin(vm, 2); }
 /* a store the code's barrier left to C: while the low-pause collector marks */
 static void nat_h_store(VM *vm, Value objv, int64_t index, Value v) { obj_set_field(vm, val_ptr(objv), (uint64_t)index, v); }
 
@@ -119,12 +125,15 @@ static uint64_t nat_h_apply(VM *vm, int64_t cbo, int64_t nt) {
     size_t to = cb;
     if (tail) {
         /* the callee's frame moved down onto the caller's, its return word
-           kept, now that nothing more is allocated */
+           kept, now that nothing more is allocated; its closure first,
+           which more arguments than the caller has slots are moved over */
         to = vm->fp;
-        memmove(vm->stack + to, vm->stack + cb, (size_t)n * sizeof(Value));
         vm->stack[to - 2] = vm->stack[cb - 2];
+        memmove(vm->stack + to, vm->stack + cb, (size_t)n * sizeof(Value));
     }
-    for (uint32_t i = n; i < vm->prog.funcs[target].nlocals; i++) vm->stack[to + i] = mk_unit();
+    /* (native code reads no slot it has not written, and the room is that of its own frame) */
+    if (!vm->prog.funcs[target].native_slots)
+        for (uint32_t i = n; i < vm->prog.funcs[target].nlocals; i++) vm->stack[to + i] = mk_unit();
     vm->sp = old_sp;
     return 2 * (uint64_t)target + 1;
 }
@@ -202,6 +211,9 @@ static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
     if (strcmp(name, "store") == 0) { void (*f)(VM *, Value, int64_t, Value) = nat_h_store; FN(f); }
     if (strcmp(name, "applyp") == 0) { uint64_t (*f)(VM *, int64_t, int64_t) = nat_h_applyp; FN(f); }
     if (strcmp(name, "mkreal") == 0) { Value (*f)(VM *, uint64_t) = nat_h_mkreal; FN(f); }
+    if (strcmp(name, "mkint64") == 0) { Value (*f)(VM *, int64_t) = nat_h_mkint64; FN(f); }
+    if (strcmp(name, "mkword64") == 0) { Value (*f)(VM *, uint64_t) = nat_h_mkword64; FN(f); }
+    if (strcmp(name, "overflow") == 0) { int (*f)(VM *) = nat_h_overflow; FN(f); }
     if (strcmp(name, "poll") == 0) { const void *(*f)(VM *, int64_t) = nat_h_poll; FN(f); }
     if (strcmp(name, "allocp") == 0) { uint64_t (*f)(VM *, int, int, uint32_t) = nat_h_allocp; FN(f); }
     /* a function of the C library on reals, called with its arguments in
@@ -265,7 +277,7 @@ static void nat_refuse(const char *path, const char *why) {
    each one's bits and its constant), the functions (id, start, size,
    register entry, frame, room, landings and each landing's offset, pc and
    mask) and the code */
-enum { NAT_VERSION = 2, NAT_HEADER = 44, NAT_AARCH64 = 4, NAT_ALIGN = JIT_TARGET == 2 ? 4096 : 16 };
+enum { NAT_VERSION = 2, NAT_HEADER = 44, NAT_AARCH64 = 4, NAT_RAW = 8, NAT_ALIGN = JIT_TARGET == 2 ? 4096 : 16 };
 
 void nat_load(VM *vm, JitProgram *jit) {
     const LinkedProgram *lp = vm->linked;
@@ -364,17 +376,15 @@ void nat_load(VM *vm, JitProgram *jit) {
         /* the top level (function 0), whose frame vm_frame_top_level made
            before the image was loaded: entered at its start, where the
            interpreter would begin it (vm_loop's look for code at the pc it
-           is handed), with its frame grown to the native code's, the new
-           slots unit. Anywhere else -- the program begun -- it stays the
+           is handed), with its frame made the native code's, what it grows
+           by unit. Anywhere else -- the program begun -- it stays the
            interpreter's. */
         int top = 0;
         if (fid == 0) {
             if (vm->func == 0 && vm->fp == REG_HEADER && vm->pc == fn->code_offset && vm->sp == REG_HEADER + fn->nlocals) {
-                if (frame > fn->nlocals) {
-                    vm_grow_stack(vm, (size_t)REG_HEADER + frame + 1);
-                    for (uint32_t k = fn->nlocals; k < frame; k++) vm->stack[REG_HEADER + k] = mk_unit();
-                    vm->sp = REG_HEADER + frame;
-                }
+                vm_grow_stack(vm, (size_t)REG_HEADER + frame + 1);
+                for (uint32_t k = fn->nlocals; k < frame; k++) vm->stack[REG_HEADER + k] = mk_unit();
+                vm->sp = REG_HEADER + frame;
                 top = 1;
             } else { skipped++; continue; }
         }
@@ -410,15 +420,7 @@ void nat_load(VM *vm, JitProgram *jit) {
         co->entry = co->code;
         jit->calls[fid].entry = co->code;
         jit->calls[fid].need = need;
-        /* a frame of the native code's size: the frames' walk (jit_landing_info) and the collector read it */
-        if (frame > fn->nlocals) {
-            if (fn->reps) {
-                uint8_t *r = calloc(frame, 1);
-                if (!r) { fprintf(stderr, "runevm: out of memory (native)\n"); exit(2); }
-                memcpy(r, fn->reps, fn->nlocals); free(fn->reps); fn->reps = r;
-            }
-            fn->nlocals = frame;
-        }
+        fn->native_slots = frame;   /* what the frames' walk and the collector know a frame of this code by */
         /* nothing for a call to fill: native code reads no slot of its
            frame it has not written (and the collector finds each slot a
            value: the stack's clean part, and a dead one made unit) */
@@ -431,6 +433,8 @@ void nat_load(VM *vm, JitProgram *jit) {
        their callers' native code (D29 B), which a frame the interpreter
        began would not read: refused where the program has begun */
     if (skipped && (flags & 1)) nat_refuse(path, "results in registers, and the program begun");
+    /* flag 8: some keep reals in raw slots (D27 B), beside the stack */
+    if (flags & NAT_RAW) vm_raw_area(vm);
     if (getenv("RUNE_NATIVE_STATS"))
         fprintf(stderr, "runevm: %s: %u functions, %u bytes of code%s%s\n", path, nnat - skipped, ncode,
                 lp ? ", linked" : "", skipped ? " (not the top level: begun)" : "");
