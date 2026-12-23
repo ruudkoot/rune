@@ -25,6 +25,7 @@ ones still to come, is [plans/middle-end.md](plans/middle-end.md).
 | `uncurry` | `Mid` | `Mid`, curried functions given n-ary twins, and chains of calls through a closure made one call of their arguments (`Uncurry` in `lib/compiler/core/workers.sml`; D15 C), from `-O1` | `MidLint` |
 | `lower` | `Mid` | `Low` (`lib/compiler/backend/low.sml`, by `Lower`) | `LowLint`, `LowShapes` |
 | `gvn` | `Low` | `Low`, a value made again where another block made it already the other's (`lib/compiler/backend/gvn.sml`; *Low* below), from `-O1` | `LowLint`, `LowShapes` |
+| `hoist` | `Low` | `Low`, what a loop reads each time round of a value it never changes read once before it (`lib/compiler/backend/hoist.sml`; *Low* below), on request alone (*Passes that no level runs*, below) | `LowLint`, `LowShapes` |
 | `stack` | `Low` | instruction lists (`lib/compiler/backend/stack.sml`), with `--target=stack` | the loader's checks and `RbcCheck` (`StackCheck`) |
 | `registers` | `Low` | instruction lists of the register bytecode (`lib/compiler/backend/regs.sml`), the default target | `RegVerify` |
 | `native` | `Low` and the register bytecode's tables | an image of x86-64 or AArch64 code beside the `.rbc` (`lib/native/backend`), with `--native` | the allocation's check, from level 2 |
@@ -60,7 +61,8 @@ function called once whatever its size, which runs from `-O2`, and
 in globals (see *Low*), from `-O2`. These nine are the parts of stages
 (`MidPipeline.parts`, `Pipeline.parts`), which have no stage of their
 own. `gvn`, the value numbering on Low, from `-O1`, is a stage after
-`lower`, which `--passes` names as a part of `lower`.
+`lower`, which `--passes` names as a part of `lower`, and `hoist`, which
+no level runs, another after it.
 
 The passes on Mid are a list, which is data: a pass is a record `{name,
 from, gate, run}` -- its name, the level it runs from, what else must hold
@@ -497,6 +499,7 @@ level 2, and holds it to what `-O2`'s build of it prints.
 
 | Pass | What it does | The programs it is for |
 |---|---|---|
+| `hoist` | reads before a loop the fields of a record that the loop reads each time round and never changes (*Low*, *Reads before a loop*) | those whose time goes to loops over arrays and matrices kept in records, or that give a record along: at tier 2 `matrix-multiply` runs 3.8% fewer instructions with it and `tensor` 3.2% at `-O1` (as native code 0.7% and 2.3%), and a program that sums the rows of a matrix, a datatype of one constructor, 8.8% at `-O1` and `-O2` (6.4%). At `-O2` `reworkers` gives most loops the fields already: `peek` 0.5%, `life` 0.4%. It is not for a program at large: of MLton's others none gains more than 0.6%, and a few lose, `ray` 0.9% and `smith-normal-form` 0.6% at `-O2` (as native code 0.2% and nothing); and the compile itself runs 0.4% more |
 | `core-let-case` (rhc's, on Core) | makes `let x = e in case x of ...` the case of `e`, so that no suspension is made for what is forced at once | Haskell's that match on what a function returned, a `Maybe`, a pair or a list, and use it again in the match |
 
 ### The optional optimisations' settings
@@ -2424,6 +2427,25 @@ leaves implicit is explicit.
   none of whose definitions goes is left as it was; what results in
   globals keep (below) holds after it, checked again from level 1
   (`tests/ir/gvn.sml`).
+
+* **Reads before a loop** (the stage `hoist`, on request alone: *Passes
+  that no level runs*; M5, R58; `lib/compiler/backend/hoist.sml`): what a
+  function's own loop -- its calls of itself in tail position, jumps back
+  to the block after the entry -- reads each time round of a parameter
+  that every jump back gives as it was is read once, in the entry, and is
+  a parameter of the loop's head then, which each jump back gives on
+  (`LowLint`, *Loops* below); so is a field of a field so read; and the
+  parameter goes where nothing but the jumps back read it still. Only what
+  the entry may read whatever the loop does first moves: a tuple's field,
+  and that of a constructor whose datatype has no other, which is a value
+  whose tag the function never asks (`LowShapes`: a field of one of
+  several is read where a test has said which). And only what every way
+  to a jump back goes through: where the first time round is sure to come;
+  or, for two reads at least, where every way after goes round again or
+  raises, since a loop that ends at once would not have come there. What a loop inside this one reads is a parameter of that loop's
+  head (`Lower`), and stays (`tests/ir/hoist.sml`, and what it leaves,
+  `tests/ir/hoist-refused.sml`; `tests/lang/rt.tailcall_fields.sml` runs
+  such loops).
 
 ### What a `Low` keeps
 
