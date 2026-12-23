@@ -277,9 +277,10 @@ static void nat_refuse(const char *path, const char *why) {
    register entry, frame, room, landings and each landing's offset, pc and
    mask) and the code. A function whose frame has more than 64 slots has
    after its landings how many syncs it has and how many sets of slots past
-   the 64th, those, each its slots' number and the slots, the set of each
+   the 64th, those, each how many of its words, of 64 slots, are not 0 and
+   of each of these its number, from 0, and the word, the set of each
    landing, and of each sync its pc and its set, by which the collector
-   finds what is live past the 64th in the frame that runs (vm_top_more;
+   finds what is live past the 64th in the frame that runs (vm_top_far;
    the first 64's word is VM.top_live) */
 enum { NAT_VERSION = 3, NAT_HEADER = 44, NAT_AARCH64 = 4, NAT_RAW = 8, NAT_ALIGN = JIT_TARGET == 2 ? 4096 : 16 };
 
@@ -335,7 +336,7 @@ void nat_load(VM *vm, JitProgram *jit) {
             if (p + 8 > end) nat_refuse(path, "cut short");
             size_t nsyncs = rd32(p), nsets = rd32(p + 4);
             p += 8;
-            for (size_t k = 0; k < nsets; k++) { if (p + 4 > end) nat_refuse(path, "cut short"); p += 4 + 4 * (size_t)rd32(p); }
+            for (size_t k = 0; k < nsets; k++) { if (p + 4 > end) nat_refuse(path, "cut short"); p += 4 + 12 * (size_t)rd32(p); }
             p += 4 * nlands + 8 * nsyncs;
         }
     }
@@ -396,10 +397,9 @@ void nat_load(VM *vm, JitProgram *jit) {
             if (!sets) { fprintf(stderr, "runevm: out of memory (native)\n"); exit(2); }
             for (uint32_t k = 0; k < nsets; k++) {
                 uint32_t n = rd32(p);
-                for (p += 4; n; n--, p += 4) {
-                    uint32_t slot = rd32(p);
-                    if (slot < 64 || slot >= frame) nat_refuse(path, "a slot out of range");
-                    sets[(size_t)k * words + (slot - 64) / 64] |= (uint64_t)1 << (slot % 64);
+                for (p += 4; n; n--, p += 12) {
+                    if (rd32(p) >= words) nat_refuse(path, "a slot out of range");
+                    sets[(size_t)k * words + rd32(p)] = rd64(p + 4);
                 }
             }
             numbers = p;

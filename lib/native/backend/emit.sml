@@ -65,7 +65,7 @@ struct
       fun take p = (taken := IntMap.insert (!taken, p, ()); p)
       (* What a sync's word has no room for, in a frame of more than 64
          slots: which past the 64th are live there, that the collector finds
-         by the pc the sync writes (NativeImage.sync, vm_top_more). So
+         by the pc the sync writes (NativeImage.sync, vm_top_far). So
          syncs that differ in them have each a pc of their own among those
          of their position; where that has none left they share its first,
          which is therefore no landing's, and what is live at any of them. *)

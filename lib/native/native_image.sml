@@ -27,12 +27,12 @@ struct
   fun wordsPast frame = if frame > 64 then (frame - 1) div 64 else 0
   val two64 = IntInf.pow (2, 64)
   fun past (mask : IntInf.int) = IntInf.~>> (mask, 0w64)
-  (* a set is written as its slots, few of the many the top level may have *)
-  fun slotsOf (set : IntInf.int) =
-    let fun go (s, m, acc) = if m = 0 then List.rev acc
-                             else if IntInf.andb (m, 0xFFFF) = 0 then go (s + 16, IntInf.~>> (m, 0w16), acc)
-                             else go (s + 1, IntInf.~>> (m, 0w1), if IntInf.andb (m, 1) = 1 then s :: acc else acc)
-    in go (64, set, []) end
+  (* a set is written as its words that are not 0, each with its number
+     from 0: the top level may have a thousand slots, and few of them live *)
+  fun wordsOf (set : IntInf.int) =
+    let fun go (_, 0, acc) = List.rev acc
+          | go (k, m, acc) = let val w = IntInf.mod (m, two64) in go (k + 1, past m, if w = 0 then acc else (k, w) :: acc) end
+    in go (0, set, []) end
   (* the sets of the masks, and each one's number among them *)
   fun numbered (masks : IntInf.int list) =
     let
@@ -70,7 +70,8 @@ struct
                       let val (sets, numbers) = numbered (List.map #mask landings @ List.map #mask syncs)
                       in
                         u32 (b, List.length syncs); u32 (b, List.length sets);
-                        List.app (fn set => let val ss = slotsOf set in u32 (b, List.length ss); List.app (fn s => u32 (b, s)) ss end) sets;
+                        List.app (fn set => let val ws = wordsOf set
+                                            in u32 (b, List.length ws); List.app (fn (k, w) => (u32 (b, k); ByteBuf.pushU64LE (b, w))) ws end) sets;
                         List.app (fn k => u32 (b, k)) (List.take (numbers, List.length landings));
                         ListPair.app (fn ({pc, ...} : sync, k) => (u32 (b, pc); u32 (b, k))) (syncs, List.drop (numbers, List.length landings))
                       end
@@ -107,8 +108,8 @@ struct
               list (w (at + 24), at + 28, fn a => (need (a, 16); ({offset = w a, pc = w (a + 4), mask = Binary.getU64LE (v, a + 8)}, a + 16)))
             (* the set at a, a mask *)
             fun set a =
-              let val (ss, a) = list (w a, a + 4, fn a => (w a, a + 4))
-              in (List.foldl (fn (s, m) => IntInf.orb (m, IntInf.<< (1, Word.fromInt s))) 0 ss, a) end
+              let val (ws, a) = list (w a, a + 4, fn a => (need (a, 12); ((w a, Binary.getU64LE (v, a + 4)), a + 12)))
+              in (List.foldl (fn ((k, x), m) => IntInf.orb (m, IntInf.<< (x, Word.fromInt (64 * (k + 1))))) 0 ws, a) end
             val (landings, syncs, at') =
               if words = 0 then (landings, [], at')
               else

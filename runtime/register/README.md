@@ -59,21 +59,23 @@ made from its code when first asked for -- the pcs its calls return to
 and for each a word of the first 64 registers (`Function.live_pc`,
 `live_at`), and of a function of more the set of the others that are
 live, which most of its calls have alike (`live_more`; an analysis of
-its own, over blocks: `far_liveness`) -- and goes with the program. The
-frame that runs keeps every register where the interpreter runs it;
-where compiled code does, the code said which are live at the call into
-C it made (`VM.top_live`, at every sync; the driver forgets it when the
-code hands back), and the frame is taken as one that waits -- since M6
-of docs/plans/performance.md a frame's registers are not filled with
-unit, and one not written yet may hold what an earlier frame there left.
-That word is of the first 64 registers: the JIT's code keeps those past
-them until the frame waits, and native code made ahead of time tells of
-them by the pc of its sync (`vm_top_more`). The liveness is the one tier
-2 writes its homes back by, so an instruction's registers are its
-operands, as the tables say (`reg_uses_defs`): one that read a register
-its operands do not name would lose it at a collection.
-`-DRUNE_ROOTS_ALL` builds a VM with every register a root, to measure
-against. The
+its own, over blocks: `far_liveness`), the dead ones past the 64th made
+unit before the frame is walked (`vm_frame_far`), so that the walk of
+the frames of a deep recursion pays nothing for them -- and goes with
+the program. The frame that runs keeps every register where the
+interpreter runs it; where compiled code does, the code said which are
+live at the call into C it made (`VM.top_live`, at every sync; the
+driver forgets it when the code hands back), and the frame is taken as
+one that waits -- since M6 of docs/plans/performance.md a frame's
+registers are not filled with unit, and one not written yet may hold
+what an earlier frame there left. That word is of the first 64
+registers: the JIT's code keeps those past them until the frame waits,
+and native code made ahead of time tells of them by the pc of its sync
+(`vm_top_far`). The liveness is the one tier 2 writes its homes back by,
+so an instruction's registers are its operands, as the tables say
+(`reg_uses_defs`): one that read a register its operands do not name
+would lose it at a collection. `-DRUNE_ROOTS_ALL` builds a VM with every
+register a root, to measure against. The
 stores into the heap are `SETENV`, the primitives `ref_set` and
 `array_update` (in `runtime/prims.c`, and in the loop through `HEAP_STORE` of
 `runtime/register/fastprim.h`) and a few more primitives; each is

@@ -3027,9 +3027,8 @@ static int p_rt_debug_live(VM *vm) {
     int found = stop_frame(vm, val_imm(ARG(1)), &fr);
     int64_t r = val_imm(ARG(0));
     if (!found || r < 0 || (uint64_t)r >= vm->prog.funcs[fr.func].nlocals) return ret(vm, 2, mk_int(0));
-    const uint64_t *more = NULL;
-    uint64_t live = vm->frame_live ? vm->frame_live(vm, fr.func, fr.pc, &more) : ~(uint64_t)0;
-    if (!vm_slot_live(live, more, (uint32_t)r)) return ret(vm, 2, mk_int(0));
+    uint64_t live = vm->frame_live ? vm->frame_live(vm, fr.func, fr.pc) : ~(uint64_t)0;
+    if (r < 64 && !((live >> r) & 1)) return ret(vm, 2, mk_int(0));
     /* an immediate is what a register holds before it is written, and what
        the collector leaves in one dead where its frame waited: the REPL
        reads one only at a type an immediate may be */

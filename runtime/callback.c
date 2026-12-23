@@ -9,24 +9,35 @@
    be live of such a one is of its native code's slots
    (reg_frame_live_set): of the interpreter's frame every register is a
    root, as where its pc is no return point, each holding a value. */
-uint64_t vm_frame_slots(VM *vm, const FrameRef *f, const FrameRef *above, uint32_t *n, const uint64_t **more) {
+uint64_t vm_frame_slots(VM *vm, const FrameRef *f, const FrameRef *above, uint32_t *n) {
     const Function *fn = &vm->prog.funcs[f->func];
     for (const CallbackScope *s = vm->callback_scope; s; s = s->parent)
-        if (s->has_live && s->parked_frame == f->id) { *n = vm_compiled_slots(fn); *more = s->parked_more; return s->parked_live; }
-    if (!fn->native_slots) { *n = fn->nlocals; return vm->frame_live(vm, f->func, f->pc, more); }
-    if (above->stale_slot) { *n = fn->native_slots; return vm->frame_live(vm, f->func, f->pc, more); }
+        if (s->has_live && s->parked_frame == f->id) { *n = vm_compiled_slots(fn); return s->parked_live; }
+    if (!fn->native_slots) { *n = fn->nlocals; return vm->frame_live(vm, f->func, f->pc); }
+    if (above->stale_slot) { *n = fn->native_slots; return vm->frame_live(vm, f->func, f->pc); }
     *n = fn->nlocals;
-    *more = NULL;
     return ~(uint64_t)0;
+}
+static void far_dead(VM *vm, size_t base, uint32_t n, size_t end, const uint64_t *more) {
+    if (!more) return;
+    for (uint32_t r = 64; r < n && base + r < end; r++)
+        if (!((more[(r >> 6) - 1] >> (r & 63)) & 1) && val_is_ptr(vm->stack[base + r])) vm->stack[base + r] = mk_unit();
+}
+void vm_frame_far(VM *vm, const FrameRef *f, const FrameRef *above, uint32_t n, size_t end) {
+    const uint64_t *more = NULL;
+    const CallbackScope *s = vm->callback_scope;
+    while (s && !(s->has_live && s->parked_frame == f->id)) s = s->parent;
+    if (s) more = s->parked_more;
+    else if (!vm->prog.funcs[f->func].native_slots || above->stale_slot) more = vm->frame_more(vm, f->func, f->pc);
+    far_dead(vm, f->base, n, end, more);
 }
 /* Native code's function of more than 64 slots has each of its syncs, too,
    in its table, by a pc of its own (reg_frame_live_set); the JIT's code
    tells nothing of those registers. */
-const uint64_t *vm_top_more(VM *vm, const FrameRef *top) {
-    const uint64_t *more = NULL;
-    if (vm->prog.funcs[top->func].native_slots > 64) (void)vm->frame_live(vm, top->func, vm->pc, &more);
-    return more;
+static const uint64_t *top_more(VM *vm, const FrameRef *top) {
+    return vm->prog.funcs[top->func].native_slots > 64 ? vm->frame_more(vm, top->func, vm->pc) : NULL;
 }
+void vm_top_far(VM *vm, const FrameRef *top, uint32_t n) { far_dead(vm, top->base, n, vm->sp, top_more(vm, top)); }
 
 int vm_callback_apply(VM *vm, size_t handle, const char *input, size_t length,
                       char *output, size_t capacity, size_t *written) {
@@ -38,7 +49,7 @@ int vm_callback_apply(VM *vm, size_t handle, const char *input, size_t length,
     FrameRef parked;
     if (!vm_frame_top(vm, &parked)) return -1;
     int told = vm_frame_top_live(vm, &parked);
-    CallbackScope scope = {vm->callback_scope, parked.id, vm->top_live, told ? vm_top_more(vm, &parked) : NULL, told, vm->hp};
+    CallbackScope scope = {vm->callback_scope, parked.id, vm->top_live, told ? top_more(vm, &parked) : NULL, told, vm->hp};
     size_t old_sp = vm->sp, old_hp = vm->hp, old_boundary = vm->callback_frame;
     uint32_t old_pc = vm->pc;
     NativeSafepoints saved;

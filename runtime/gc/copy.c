@@ -300,11 +300,11 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
         const FrameRef *f = &fr[k];
         size_t end = fr[k + 1].base < vm->sp ? fr[k + 1].base : vm->sp;
         uint32_t n;
-        const uint64_t *more;
-        uint64_t regs = vm_frame_slots(vm, f, f + 1, &n, &more);
+        uint64_t regs = vm_frame_slots(vm, f, f + 1, &n);
+        if (n > 64) vm_frame_far(vm, f, f + 1, n, end);
         GC_BELOW_FRAME(vm, f, at, end, STACK_VISIT);
         for (uint32_t r = 0; r < n && at < end; r++, at++) {
-            if (vm_slot_live(regs, more, r)) {
+            if (r >= 64 || ((regs >> r) & 1)) {
                 live++;
                 visit(vm, &vm->stack[at]);
                 if (rec) bits[at >> 6] |= (uint64_t)1 << (at & 63);   /* (a waiting frame's registers: below rec) */
@@ -319,10 +319,10 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
            wrote, and none is filled with unit */
         const FrameRef *f = &fr[nf - 1];
         uint32_t n = vm_compiled_slots(&vm->prog.funcs[f->func]);
-        const uint64_t *more = vm_top_more(vm, f);
+        if (n > 64) vm_top_far(vm, f, n);
         GC_BELOW_FRAME(vm, f, at, vm->sp, STACK_VISIT);
         for (uint32_t r = 0; r < n && at < vm->sp; r++, at++) {
-            if (vm_slot_live(vm->top_live, more, r)) { live++; visit(vm, &vm->stack[at]); }   /* (above rec: no bits) */
+            if (r >= 64 || ((vm->top_live >> r) & 1)) { live++; visit(vm, &vm->stack[at]); }   /* (above rec: no bits) */
             else if (val_is_ptr(vm->stack[at])) vm->stack[at] = mk_unit();
         }
     }
@@ -373,10 +373,9 @@ const char *gc_stack_check(VM *vm) {
             at = f->base;
         }
         uint32_t n;
-        const uint64_t *more;
-        uint64_t live = vm_frame_slots(vm, f, f + 1, &n, &more);
+        uint64_t live = vm_frame_slots(vm, f, f + 1, &n);
         for (uint32_t r = 0; r < n && at < end && at < from; r++, at++) {
-            int root = vm_slot_live(live, more, r);
+            int root = r >= 64 || ((live >> r) & 1);
             if (root != BIT(bits, at)) return "a register that the stack's summary has otherwise";
             if (!root && val_is_ptr(vm->stack[at])) return "a dead register below the frames that ran, a pointer";
         }

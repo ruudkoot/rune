@@ -46,7 +46,7 @@ struct
       eqInt ("the image's functions", 2, fn () => w 6);
       eqInt ("the code's bytes", 5, fn () => w 7);
       eqInt ("the file's size: the header, helpers, reals, functions, landings, the sets past the 64th slot and code",
-             44 + (8 + 11) + (8 + 11) + 8 + 2 * 28 + 3 * 16 + (8 + (4 + 4 + 3 * 4) + 2 * 4 + 8) + 5, fn () => Word8Vector.length v);
+             44 + (8 + 11) + (8 + 11) + 8 + 2 * 28 + 3 * 16 + (8 + (4 + 4 + 3 * 12) + 2 * 4 + 8) + 5, fn () => Word8Vector.length v);
       eqBytes ("the code comes last", bytes [0x90, 0x90, 0xC3, 0xCC, 0xC3],
                fn () => Word8VectorSlice.vector (Word8VectorSlice.slice (v, Word8Vector.length v - 5, NONE)))
     end

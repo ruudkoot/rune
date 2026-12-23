@@ -395,53 +395,64 @@ done:
     return more;
 }
 
+/* The function's return points and what is live at each (reg_frame_live),
+   made the first time one of its frames is asked about; apart from what
+   looks in the table, which a collection does for every frame that waits. */
+#if defined(__GNUC__)
+__attribute__((noinline))
+#endif
+static void live_make(const Program *p, Function *fn) {
+    uint32_t from = fn->code_offset, to = fn->code_end, n = 0;
+    fn->live_made = 1;
+    for (uint32_t pc = from; pc < to; pc += length_at(p->code, pc))
+        if (rop_flow[p->code[pc]] == FLOW_CALL) n++;
+    uint64_t *raised = n ? calloc((size_t)(to - from) + 1, sizeof *raised) : NULL;
+    uint64_t *live = raised ? reg_liveness(p, from, to, NULL, raised) : NULL;
+    uint32_t size = 2;
+    while (size < 2 * n) size *= 2;
+    uint32_t *pcs = n ? malloc(size * sizeof *pcs) : NULL;
+    uint64_t *at = n ? malloc(size * sizeof *at) : NULL;
+    if (live && pcs && at) {
+        for (uint32_t i = 0; i < size; i++) pcs[i] = LIVE_EMPTY;
+        for (uint32_t pc = from; pc < to; ) {
+            uint32_t nx = pc + length_at(p->code, pc);
+            if (rop_flow[p->code[pc]] == FLOW_CALL && nx < to) {
+                uint32_t i = live_slot(pcs, size - 1, nx);
+                pcs[i] = nx;
+                at[i] = live[nx - from] | raised[pc - from];
+            }
+            pc = nx;
+        }
+        fn->nlive = size; fn->live_pc = pcs; fn->live_at = at;
+        if (live_words(fn)) fn->live_more = far_liveness(p, fn, pcs, size);
+    } else { free(pcs); free(at); }
+    free(live); free(raised);
+}
+
 /* The registers of FUNC that are live while a frame of it waits for the
    call that returns to RET_PC: what is live at the instruction the call
    returns to, and what the innermost handler of the function's installed
-   at the call needs, since the callee may raise into it. The function's
-   return points and their answers are made the first time one of its
-   frames is asked about (Function.live_pc, live_at, a table by RET_PC's
-   hash) and go with the program. Every register where the answer is not
-   known: a pc that is no return point of the function, no memory. *more is
-   made to point at the words for the registers past the 64th, NULL where
-   there are none. */
-uint64_t reg_frame_live(VM *vm, uint32_t func, uint32_t ret_pc, const uint64_t **more) {
+   at the call needs, since the callee may raise into it. The answers are in
+   a table by RET_PC's hash (Function.live_pc, live_at), which goes with the
+   program. Every register where the answer is not known: a pc that is no
+   return point of the function, no memory. */
+uint64_t reg_frame_live(VM *vm, uint32_t func, uint32_t ret_pc) {
     Program *p = &vm->prog;
-    *more = NULL;
     if (func >= p->nfuncs) return ~(uint64_t)0;
     Function *fn = &p->funcs[func];
-    if (!fn->live_made) {
-        fn->live_made = 1;
-        uint32_t from = fn->code_offset, to = fn->code_end, n = 0;
-        for (uint32_t pc = from; pc < to; pc += length_at(p->code, pc))
-            if (rop_flow[p->code[pc]] == FLOW_CALL) n++;
-        uint64_t *raised = n ? calloc((size_t)(to - from) + 1, sizeof *raised) : NULL;
-        uint64_t *live = raised ? reg_liveness(p, from, to, NULL, raised) : NULL;
-        uint32_t size = 2;
-        while (size < 2 * n) size *= 2;
-        uint32_t *pcs = n ? malloc(size * sizeof *pcs) : NULL;
-        uint64_t *at = n ? malloc(size * sizeof *at) : NULL;
-        if (live && pcs && at) {
-            for (uint32_t i = 0; i < size; i++) pcs[i] = LIVE_EMPTY;
-            for (uint32_t pc = from; pc < to; ) {
-                uint32_t nx = pc + length_at(p->code, pc);
-                if (rop_flow[p->code[pc]] == FLOW_CALL && nx < to) {
-                    uint32_t i = live_slot(pcs, size - 1, nx);
-                    pcs[i] = nx;
-                    at[i] = live[nx - from] | raised[pc - from];
-                }
-                pc = nx;
-            }
-            fn->nlive = size; fn->live_pc = pcs; fn->live_at = at;
-            if (live_words(fn)) fn->live_more = far_liveness(p, fn, pcs, size);
-        } else { free(pcs); free(at); }
-        free(live); free(raised);
-    }
+    if (!fn->live_made) live_make(p, fn);
     if (!fn->nlive) return ~(uint64_t)0;
     uint32_t i = live_slot(fn->live_pc, fn->nlive - 1, ret_pc);
-    if (fn->live_pc[i] != ret_pc) return ~(uint64_t)0;
-    if (fn->live_more) *more = fn->live_more + 1 + (size_t)more_rows(fn->live_more)[i] * live_words(fn);
-    return fn->live_at[i];
+    return fn->live_pc[i] == ret_pc ? fn->live_at[i] : ~(uint64_t)0;
+}
+/* and those past the 64th, of a function that reg_frame_live was asked
+   about or whose table was made elsewhere (below): their words, NULL where
+   they are not known */
+const uint64_t *reg_frame_more(VM *vm, uint32_t func, uint32_t ret_pc) {
+    const Function *fn = func < vm->prog.nfuncs ? &vm->prog.funcs[func] : NULL;
+    if (!fn || !fn->live_more) return NULL;
+    uint32_t i = live_slot(fn->live_pc, fn->nlive - 1, ret_pc);
+    return fn->live_pc[i] == ret_pc ? fn->live_more + 1 + (size_t)more_rows(fn->live_more)[i] * live_words(fn) : NULL;
 }
 
 /* the table of a function whose code was made elsewhere (lib/native's,
