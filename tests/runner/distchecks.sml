@@ -27,6 +27,7 @@ struct
            ("native/x86_64-windows/librunevm.a", "windows archive\n"), ("native/x86_64-windows/native-link.txt", "windows table\n"),
            ("native/aarch64-linux/librunevm.a", "arm archive\n"), ("native/aarch64-linux/native-link.txt", "arm table\n"),
            ("native/tableless/librunevm.a", "no table beside it\n"),
+           ("gmp-license/COPYING", "GMP's\n"), ("gmp-license/COPYING.LESSERv3", "LGPL\n"), ("gmp-license/other", "no licence\n"),
            ("rune.rbc", "compiler\n"), ("rune-repl.img", "repl\n"),
            ("nolibrary/lib/gone/gone.sml", "structure Gone = struct end\n"), ("script-vm", "#!/bin/sh\necho no\n")]
         val () = List.app (fn arch => put dir ("vm-" ^ arch) ("vm-" ^ arch ^ "\n")) linuxArchitectures
@@ -54,7 +55,7 @@ struct
     in InstallChecks.execute dir label root ""
        ([fromRoot "bin/rune-build", "make-dist", "--version", version, "--out", dir ^ (if fixture then "/archives" else "/checked-" ^ label), "--lib", library,
           "--license", fromRoot "LICENSE", "--compiler", dir ^ "/rune.rbc", "--repl", dir ^ "/rune-repl.img"]
-          @ (if fixture then ["--fixture"] else []) @ flags @ extra) end
+          @ (if fixture then ["--fixture"] else ["--gmp-license", dir ^ "/gmp-license"]) @ flags @ extra) end
   fun pack label fixture version library linux windows=packWith [] label fixture version library linux windows
   fun maps good =
     let val dir = directory ()
@@ -68,6 +69,11 @@ struct
     List.concat (List.map (fn (at, target) => [("lib/rune/runtime/" ^ at ^ "librunevm.a", target ^ "/librunevm.a"),
                                                ("lib/rune/runtime/" ^ at ^ "native-link.txt", target ^ "/native-link.txt")])
                           [("", "x86_64-linux"), ("x86_64-windows/", "x86_64-windows"), ("aarch64-linux/", "aarch64-linux")])
+  (* GMP's licence (make-dist --gmp-license): its texts, and what of the
+     archive has GMP in it *)
+  fun licenses () = ["--gmp-license", directory () ^ "/gmp-license"]
+  val licenseMembers = List.map (fn text => ("lib/rune/licenses/gmp/" ^ text, "gmp-license/" ^ text)) ["COPYING", "COPYING.LESSERv3"]
+  val licenseNotice = "lib/rune/licenses/gmp/NOTICE"
   val libraryMembers = ["LICENSE", "VERSION", "lib/rune/basis/library.build", "lib/rune/basis/README.md", "lib/rune/basis/list.sml",
        "lib/rune/json/library.build", "lib/rune/json/README.md", "lib/rune/json/json.sml", "lib/rune/json/pkg/extra.sml",
        "lib/rune/rune-repl.img", "lib/rune/rune.rbc"]
@@ -537,7 +543,7 @@ struct
   fun archives () =
     let val dir = directory ()
         val (linux, windows) = maps false
-        val () = Scenarios.success (packWith (natives ()) "fixture-pack" true "test1" (dir ^ "/lib") linux windows)
+        val () = Scenarios.success (packWith (natives () @ licenses ()) "fixture-pack" true "test1" (dir ^ "/lib") linux windows)
         val tarfile = dir ^ "/archives/rune-test1-linux.tar.gz"
         val zipfile = dir ^ "/archives/rune-test1-windows.zip"
         val () = need (exists tarfile andalso exists zipfile, "distribution archive names differ")
@@ -545,7 +551,7 @@ struct
         val tar = ArchiveCheck.tar raw
         val top = "rune-test1-linux/"
         val expected = sort (List.map (fn name => top ^ name)
-                 ("install.sh" :: libraryMembers @ List.map #1 nativeMembers @ List.map (fn arch => "runtime/" ^ arch ^ "/runevm") linuxArchitectures))
+                 ("install.sh" :: licenseNotice :: libraryMembers @ List.map #1 (nativeMembers @ licenseMembers) @ List.map (fn arch => "runtime/" ^ arch ^ "/runevm") linuxArchitectures))
         val () = ArchiveCheck.memberNames expected (List.map (fn m : ArchiveCheck.member => #name m) tar)
         fun rejects name f = need (((f (); false) handle ArchiveCheck.Invalid _ => true), "archive checker accepted planted " ^ name)
         val first = 512 + ((size (#data (hd tar)) + 511) div 512) * 512
@@ -564,11 +570,14 @@ struct
              then need (not (String.isSubstring "\r" (#data m)), "CR in Unix archive text: " ^ name) else ();
              case List.find (fn (member, _) => member = name) nativeMembers of
                SOME (_, from) => need (#data m = read (dir ^ "/native/" ^ from), "wrong bytes of a native runtime: " ^ name)
+             | NONE => ();
+             case List.find (fn (member, _) => member = name) licenseMembers of
+               SOME (_, from) => need (#data m = read (dir ^ "/" ^ from), "wrong bytes of GMP's licence: " ^ name)
              | NONE => () end) tar
         val entries = ArchiveCheck.zip (ArchiveCheck.binary zipfile)
         val top = "rune-test1-windows/"
         val expected = sort (List.map (fn name => top ^ name)
-           (libraryMembers @ List.map #1 nativeMembers @ ["install.bat", "uninstall.bat", "register.ps1", "share/rune.ico", "wrappers/rune.cmd", "wrappers/rune-repl.cmd"]
+           (libraryMembers @ List.map #1 (nativeMembers @ licenseMembers) @ [licenseNotice, "install.bat", "uninstall.bat", "register.ps1", "share/rune.ico", "wrappers/rune.cmd", "wrappers/rune-repl.cmd"]
             @ List.map (fn arch => "runtime/" ^ arch ^ "/runevm.exe") windowsArchitectures))
         val () = ArchiveCheck.memberNames expected (List.map (fn m : ArchiveCheck.zipped => #name m) entries)
         fun crlf text =
@@ -803,6 +812,12 @@ struct
        rejects "native-no-gmp" false ("x86_64-linux=" ^ dir ^ "/bad-native/none") "has no GMP linked in";
        let val (linux, windows) = maps true
        in Scenarios.success (packWith ["--native", "x86_64-linux=" ^ dir ^ "/good-native"] "native-good" false "test1" (dir ^ "/lib") linux windows) end;
+       (* GMP goes in no archive without its licence *)
+       List.app (fn (label, texts, message) =>
+                   let val (linux, windows) = maps true
+                       val result = packWith ["--gmp-license", texts] label false "test1" (dir ^ "/lib") linux windows
+                   in need (#status result <> 0 andalso String.isSubstring message (#errors result), "packaged GMP without its licence: " ^ label) end)
+                [("license-missing", "", "the archives have GMP in them"), ("license-none", dir ^ "/lib", "no texts of GMP's licence")];
        say "PASS distribution/rejected-metadata\n" end
   fun binaryHeaders () =
     let val dir = directory ()
@@ -875,6 +890,8 @@ struct
         val () = need (wrapper = expectedRune andalso read (prefix ^ "/bin/rune-repl") = expectedRepl, "distribution wrapper bytes differ")
         val () = List.app (fn (member, from) => need (same (dir ^ "/native/" ^ from, prefix ^ "/" ^ member), "installed native runtime differs: " ^ member))
                           nativeMembers
+        val () = List.app (fn (member, from) => need (same (dir ^ "/" ^ from, prefix ^ "/" ^ member), "installed licence differs: " ^ member)) licenseMembers
+        val () = need (String.isSubstring "librunevm.a" (read (prefix ^ "/" ^ licenseNotice)), "the installed notice does not say what has GMP in it")
         val () = Scenarios.success (invoke "reinstall" (fn e => e) ["--prefix", prefix, "--arch", "ppc64"])
         val () = need (same (stage ^ "/runtime/ppc64/runevm", prefix ^ "/bin/runevm"), "reinstall did not replace the runtime")
         val () = Scenarios.success (invoke "uninstall" (fn e => e) ["--prefix", prefix, "--uninstall"])
