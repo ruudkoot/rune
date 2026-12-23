@@ -12321,7 +12321,8 @@ rhc's included, as in haskell98's list.
 - **The owner's decisions** (`impl/owner-list-1215.md`):
   1. a lane of the memory lock for the lead's tip checks, so that a check does not wait behind every agent's build;
   2. floatToDigits (A): R157's margin prints 447 powers of two differently from GHC, each read back right
-     (recommended: keep R157). B is done (*After the close*);
+     kept by the owner in 98 mode (2026-12-23), and 2010 mode takes base's margin (R165). B is done (*After
+     the close*);
   3. D40's guard: admitting `-optP-D` and `-optP-U` would bring about 19 of the 39 Hackage rows it filters into the
      corpus; today each is a line of `oracles.txt`;
   4. the rank-N limits (M26b): a rank-3 lazy argument and a function whose result is a polymorphic value other than a

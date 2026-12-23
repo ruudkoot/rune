@@ -584,7 +584,7 @@ shortest or the closest: `floatToDigits 10 (2^70 :: Double)` ends `...4114`, so 
 printed code stands (the lead's ruling, on L's finding). **GHC** and **MicroHs** follow Burger and Dybvig
 (`1.1805916207174113e21`, `1.1805916e21`); **nhc98** keeps the Report's line. Expected output written from GHC at
 such numbers differs from rhc's: a program's expected `show` of a power of two from `2^p` up comes from the code.
-**rhc** follows the code. Rows: `lib.r.numeric.floattodigits.shortest`.
+**rhc** follows the code in 98 mode; 2010 mode takes base's margin (R165). Rows: `lib.r.numeric.floattodigits.shortest`.
 
 ### R158. Changing an input handle to NoBuffering discards the input it has read ahead
 > If the buffer mode is changed from BlockBuffering or LineBuffering to NoBuffering, then if hdl is writable, the
@@ -718,7 +718,8 @@ its source; its build here did not run the program]. MicroHs's `read` misses two
 printed one in both editions (`share/rhc/haskell98/overlay.tsv`'s `ov.numeric.floattodigits.k0`; 2010's
 `provenance.tsv`). `fixup` gives the least exponent at or above where it starts and base's estimate never passes the
 exponent, so the result is the printed code's wherever that has no leading zero: of the sweep, the 23 alone move.
-R157's `mDn = b` stands, so a power of two from `2^p` up keeps the code's digits. 2010's 38.1 gives `n >= 1`,
+R157's `mDn = b` stands in 98 mode, where a power of two from `2^p` up keeps the code's digits (2010: R165). 2010's
+38.1 gives `n >= 1`,
 `x = 0.d1d2...dn * (base**e)` and `0 <= di <= base-1`, and no `d1 /= 0` (T10:16006-16017); its Numeric is 98's code,
 as `provenance.tsv` says, with base 4.3's estimate, the code of the library whose documentation 38 is, and base's
 `([0],0)` at 0, where 98's code, which 98 mode keeps, gives `([],0)` (the owner's word of 2026-12-15; 2010's R163).
@@ -740,3 +741,19 @@ other. **GHC** 9.4.7, **Hugs** and **MicroHs** follow the code (run 2026-12-23).
 moves. 2010's 38.1 keeps the sentence and gives no code; its Numeric is 98's code, as `provenance.tsv` says, and base
 4.3, whose documentation 38 is, prints `0.0` too.
 Rows: `lib.r.numeric.showgfloat.out` (`lang/lib.r.numeric.showgfloat.out_zero`).
+
+## The owner's word of 2026-12-23 (2010's `floatToDigits` at a power of the radix)
+
+### R165. 2010's `floatToDigits` takes base's low margin at a power of the radix
+> -- Based on "Printing Floating-Point Numbers Quickly and Accurately" by R.G. Burger and R. K. Dybvig (14.4, Numeric)
+> if e >= 0 then let be = b^e in if f == b^(p-1) then (f*be*b*2, 2*b, be*b, b) (14.4, Numeric, floatToDigits)
+
+**What the text says.** 2010 prints no code for `Numeric`. Its 38.1 says that `floatToDigits base x` gives digits and
+an exponent with `n >= 1`, `x = 0.d1d2...dn * (base**e)` and `0 <= di <= base-1`, and promises neither the shortest
+nor the closest digits. base 4.3, whose documentation 38 is, takes Burger and Dybvig's low margin `b^e`
+(`GHC/Float.lhs:601-603`), and so does GHC 9.4.7: `floatToDigits 10 (2^70 :: Double)` ends `...4113`, and
+`show (2^70 :: Float)` is `1.1805916e21`.
+**The owner's call (2026-12-23).** 2010 mode takes base's margin, as it takes base's `([0],0)` at 0 (R163): base is
+the reading of the prose where the prose says nothing (D24). 98 mode keeps the printed code (R157).
+Rows: `lib.r.numeric.floattodigits.shortest.h2010`, `lib.numeric.floattodigits.h2010`
+(`lang/lib.r.numeric.floattodigits.shortest.h2010_power` in tests/hs2010).

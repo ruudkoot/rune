@@ -278,7 +278,10 @@ floatToDigits base x =
            if e >= 0 then
                let be = b^e in
                if f == b^(p-1) then
-                   (f*be*b*2, 2*b, be*b, b)
+                   -- the low margin is base's be, where 98's code gives b
+                   -- (GHC.Float, base 4.3.1.0; provenance.tsv, readings.md
+                   -- R165)
+                   (f*be*b*2, 2*b, be*b, be)
                else
                    (f*be*2, 2, be, be)
            else
