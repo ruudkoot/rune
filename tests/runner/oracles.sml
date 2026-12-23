@@ -717,10 +717,12 @@ struct
          what the program allocated; of a program whose interrupt native
          code raises at an allocation's limit, so before the object that
          the bytecode makes before its next poll, no more than that there
-         is a line *)
+         is a line; nor where the native run is another VM's than bin/runevm
+         (AArch64's under qemu, which may be built without the libffi that
+         this machine's has: a program that asks takes another path) *)
       fun allocated file =
         List.map (fn l => if not (String.isPrefix "runevm: count: " l) then l
-                          else if n0 = "interrupt" then ""
+                          else if n0 = "interrupt" orelse nativeVm <> "bin/runevm" then ""
                           else Substring.string (#2 (Substring.position " instructions" (Substring.full l))))
                  (lines (read (f file)))
       fun level (k, flags) =

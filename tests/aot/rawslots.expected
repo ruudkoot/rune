@@ -1,0 +1,12 @@
+deep: 49985000.00
+deep again: 799940000.00
+raise 10: 30.25
+raise 20000: 10025.25
+raises: 5000.00
+1 2 3 4 5 6 7 8 9
+callback: 210356.00
+1E300 1 0 true false true
+1 1E~300 0 true false false
+inf 1 nan true true true
+3 0.333333333333 0 true false true
+swap: 300021.00

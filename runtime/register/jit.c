@@ -283,7 +283,7 @@ int jit_landing_info(VM *vm, Value w, uint32_t *func, uint32_t *pc) {
     *pc = co->land_pcs[x];
     if (!seen->word) jit->seen_used[jit->nseen_used++] = slot;   /* (at most JIT_SEEN: a slot once, till forgotten) */
     seen->word = w; seen->func = *func; seen->pc = *pc;
-    seen->below = REG_HEADER + vm->prog.funcs[*func].nlocals;
+    seen->below = REG_HEADER + vm_compiled_slots(&vm->prog.funcs[*func]);
     jit->walked_landings++;
     return 1;
 }

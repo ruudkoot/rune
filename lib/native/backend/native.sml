@@ -246,7 +246,7 @@ struct
        val {items, positions, handlers, nblocks} = phase (0, fn () => select (info, f))
        val a = phase (1, fn () => NativeAlloc.allocate (spills, items, handlers, List.length (#params f)))
        (* the frame emitFunc makes: refused here, before the check and the emission *)
-       val () = if Int.max (Int.max (#nslots a, #bcLocals info (#id f)), 1) > maxFrame
+       val () = if frameSlots (#nslots a, #nraw a) > maxFrame
                 then unsup ("a frame of more than " ^ Int.toString maxFrame ^ " slots") else ()
        val () = phase (2, fn () => Pass.checkAt ("native", 2)
                   (fn a => NativeAlloc.check (a, handlers)
@@ -450,7 +450,7 @@ struct
           val () = phase (4, fn () => Pass.checkAt ("nativeverify", 2)
                      (List.app (fn (m : 'env made, out) =>
                                   NativeVerify.func {name = #name (valOf (IntMap.find (byId, #fid m))), items = #items (#alloc m),
-                                                     nslots = #nslots (#alloc m), handlers = #handlers m, nparams = #nparams m,
+                                                     nslots = #nslots (#alloc m), nraw = #nraw (#alloc m), handlers = #handlers m, nparams = #nparams m,
                                                      codeRange = #codeRange info (#fid m), maxFrame = maxFrame,
                                                      oddLandings = oddLandings, out = out})) outs)
           val {code = bytes, placed, stubs, helpers, reals, slotBase, slotRefs} =
@@ -480,12 +480,13 @@ struct
               end
             else ()
           (* flag 1: results in registers, which no frame begun in the
-             interpreter reads; flag 2: C called by Windows's convention; and
-             the machine's *)
+             interpreter reads; flag 2: C called by Windows's convention; the
+             machine's; and flag 8: raw slots, whose area the loader makes *)
           val inRegs = List.exists (fn (m : 'env made, _) => #resultRegs info (#fid m) > 0) outs
+          val raws = List.exists (fn (m : 'env made, _) => #nraw (#alloc m) > 0) outs
           val image = {layoutKey = NativeLayout.layoutKey, programHash = 0, programSize = 0, nprog = nprog, funcs = fs,
                        code = bytes, helpers = helpers, reals = reals,
-                       flags = flag + (if inRegs then 1 else 0) + (if !NativeTarget.windows then 2 else 0)}
+                       flags = flag + (if inRegs then 1 else 0) + (if !NativeTarget.windows then 2 else 0) + (if raws then 8 else 0)}
         in
           Pass.checkAt ("nativeverify", 2) NativeVerify.image image;
           SOME {image = image, slotBase = slotBase, slotRefs = slotRefs, pieces = piecesOf (code, placed, stubs),

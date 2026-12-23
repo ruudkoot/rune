@@ -45,6 +45,12 @@ typedef struct Function {
        nothing (the stack bytecode, a hand-made file). */
     int has_meta;
     uint32_t arity;
+    /* The slots of a frame of the function's native code made ahead of time
+       (register/jit/aot.c), 0 where it has none. The interpreter makes
+       frames of the same function, of nlocals registers, in a callback and
+       from an image: which of the two a frame is, the header above it says
+       (vm_frame_slots). */
+    uint32_t native_slots;
     uint8_t *reps;       /* nlocals of them: what each register holds (REP_*) */
     uint32_t nblocks;
     MetaBlock *blocks;
@@ -426,6 +432,18 @@ typedef struct VM {
        (sys_interrupt_limit, vm_poll_soon), so that the next room check
        goes to its slow path, which looks at VM.interrupt. */
     size_t stack_clean;
+    /* The raw area of native code's frames (ir-and-optimization D27 B): as
+       many words as the stack has values, which the collector never reads.
+       A frame at base b keeps the bits of the reals live across its calls
+       in the words from b on, no more of them than it has slots, so that
+       those of the frames above it lie past them, and what a frame leaves
+       there is nobody's: no value was ever in it, nor is it in the stack,
+       whose clean part it would break. Code reads and writes them at the
+       area's distance from the stack, in bytes, added to its frame's base,
+       made anew wherever either moves (vm_raw_area). NULL, and 0, until
+       native code with such slots is loaded (register/jit/aot.c). */
+    uint64_t *raw;
+    uintptr_t raw_delta;
     /* runtime/register's JIT (performance M6): where compiled code's RET
        goes for a caller that is not compiled code, the interpreter's
        return stub, which VM.ret_word names in a frame's header
@@ -861,6 +879,7 @@ VM_NORETURN void vm_limit(VM *vm, const char *message);
    same), and what an image records as 0 */
 #define STACK_LIMIT_DEFAULT ((size_t)1 << 30)
 void vm_grow_stack(VM *vm, size_t need);     /* make room for `need` values in total */
+void vm_raw_area(VM *vm);                    /* VM.raw made, for native code that has raw slots */
 void vm_grow_frames(VM *vm);                 /* make room for another frame */
 /* The stack's clean part (VM.stack_clean, performance M6): claimed to
    need at least, the stack grown and the slots claimed made unit; and,
@@ -974,6 +993,8 @@ typedef struct FrameRef {
     uint32_t caller_func;
     int bottom;
 } FrameRef;
+/* the registers of a frame that compiled code has of function fn: its native code's, where it has some, else the bytecode's */
+static inline uint32_t vm_compiled_slots(const Function *fn) { return fn->native_slots ? fn->native_slots : fn->nlocals; }
 /* the words a frame keeps below its registers in the value stack: 0 for
    runevm-stack's (its frames are records of their own), 3 for
    runtime/register's header (native-frames.md, M4) */
@@ -1137,7 +1158,10 @@ void vm_safepoints_save(const VM *vm, NativeSafepoints *saved);
 void vm_safepoints_restore(VM *vm, const NativeSafepoints *saved);
 int vm_callback_loop(VM *vm); /* interpreter only; never enters a driver or JIT */
 int vm_callback_apply(VM *vm, size_t closure, const char *input, size_t length, char *output, size_t capacity, size_t *written);
-uint64_t vm_callback_live(VM *vm, const FrameRef *frame);
+/* the registers of the frame f that waits below the frame above -- how
+   many (*n), at its base -- and which of them are live, bit r for register
+   r, those past the 64th all (runtime/callback.c) */
+uint64_t vm_frame_slots(VM *vm, const FrameRef *f, const FrameRef *above, uint32_t *n);
 int vm_loop(VM *vm);                         /* the dispatch loop alone, from vm->pc */
 /* The options of the JIT (--jit=MODE, --jit-stats, --jit-check), which
    runtime/register takes and runevm-stack refuses: 1 when the option is taken, 0 when it is

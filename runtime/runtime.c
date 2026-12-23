@@ -123,15 +123,28 @@ static size_t stack_capacity(VM *vm, size_t cap, size_t first, size_t need, size
     return ncap;
 }
 
+/* The raw area as long as the stack, of which it was made at had values,
+   its words where they were; and its distance from the stack, which is that
+   of their addresses as numbers */
+static void raw_area(VM *vm, size_t had) {
+    uint64_t *r = realloc(vm->raw, vm->stack_cap * sizeof *r);
+    if (r) vm->raw = r;
+    else if (vm->stack_cap > had) { fprintf(stderr, "runevm: out of memory (stack)\n"); exit(2); }
+    vm->raw_delta = (uintptr_t)vm->raw - (uintptr_t)vm->stack;
+}
+void vm_raw_area(VM *vm) { raw_area(vm, 0); }
+
 static void clean_written(VM *vm);
 void vm_grow_stack(VM *vm, size_t need) {
     if (need <= vm->stack_cap) return;
+    size_t had = vm->stack_cap;
     size_t ncap = stack_capacity(vm, vm->stack_cap, 1024, need, sizeof(Value));
     Value *ns = realloc(vm->stack, ncap * sizeof(Value));
     if (!ns) { fprintf(stderr, "runevm: out of memory (stack)\n"); exit(2); }
     vm->stack = ns;
     vm->stack_cap = ncap;
     if (vm->stack_room) { vm->stack_room = vm_room(vm, vm->stack_clean); clean_written(vm); }   /* where the clean part ends now */
+    if (vm->raw) raw_area(vm, had);
 }
 
 void vm_grow_frames(VM *vm) {
@@ -193,6 +206,7 @@ static size_t largest_frame(const VM *vm) {
     for (uint32_t i = 0; i < vm->prog.nfuncs; i++) {
         size_t f = (size_t)vm->prog.funcs[i].nlocals + vm->prog.funcs[i].maxstack;
         if (f > most) most = f;
+        if (vm->prog.funcs[i].native_slots > most) most = vm->prog.funcs[i].native_slots;
     }
     return most + 8;
 }
@@ -225,6 +239,7 @@ static void stack_give_back(VM *vm) {
         if (f < vm->prog.nfuncs) {
             size_t top = base + vm->prog.funcs[f].nlocals + vm->prog.funcs[f].maxstack;
             if (top > end) end = top;
+            if (base + vm->prog.funcs[f].native_slots > end) end = base + vm->prog.funcs[f].native_slots;
         }
     }
     size_t values = end + largest_frame(vm) + ROOM_SLACK;
@@ -233,9 +248,11 @@ static void stack_give_back(VM *vm) {
     size_t limit = stack_limit(vm);
     if (values > limit / sizeof(Value) || frames > limit / sizeof(Frame) || handlers > limit / sizeof(Handler)
         || values * sizeof(Value) + frames * sizeof(Frame) + handlers * sizeof(Handler) > limit) return;
+    size_t had = vm->stack_cap;
     vm->stack = stack_shrunk(vm->stack, &vm->stack_cap, values, 1024, sizeof(Value));
     if (vm->stack_clean > vm->stack_cap) vm->stack_clean = vm->stack_cap;
     if (vm->stack_room) { vm->stack_room = vm_room(vm, vm->stack_clean); clean_written(vm); }   /* the stack may have moved */
+    if (vm->raw) raw_area(vm, had);
     if (vm->frames_cap) vm->frames = stack_shrunk(vm->frames, &vm->frames_cap, frames, 256, sizeof(Frame));
     if (vm->handlers_cap) vm->handlers = stack_shrunk(vm->handlers, &vm->handlers_cap, handlers, 64, sizeof(Handler));
     vm->stack_lent = stack_bytes(vm) > limit;   /* (an array realloc would not shrink) */
@@ -911,6 +928,7 @@ int vm_release(VM *vm) {
     free(vm->unit_table);
     free(vm->apply_stubs);
     free(vm->stack);
+    free(vm->raw);
     free(vm->frames);
     free(vm->frame_buf);
     free(vm->handlers);
