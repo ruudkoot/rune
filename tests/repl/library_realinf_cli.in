@@ -1,5 +1,5 @@
-(* Option R2: --library realinf CLI startup and warm-cache printer activation *);
-:load realinf
+(* Option R2: --library math/realinf CLI startup and warm-cache printer activation *);
+:load math/realinf
 BigFloat.fromInt 7;
 RealBall.sqrt 64 (RealBall.fromInt 2);
 ComplexBall.rect (RealBall.fromInt 1, RealElem.sin 64 (RealBall.fromInt 3));

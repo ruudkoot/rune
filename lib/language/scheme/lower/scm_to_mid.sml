@@ -78,6 +78,8 @@ struct
     initRuntime = true
   }
 
+  val joinRecLoops : bool ref = ref true
+
   type lowered = {
     mid : Mid.program,
     imports : (int * Link.key * Mid.scheme * bool) list,
@@ -319,6 +321,16 @@ struct
     total : bool
   }
 
+  datatype loop_kind = LKInt | LKReal | LKVal
+
+  type active_loop = {
+    lamId : int,
+    selfGlob : (C.lib_ref * int) option,
+    jLoop : int,
+    params : loop_kind list,
+    dSlow : M.atom option
+  }
+
   type ctx = {
     st : scm_types,
     support : ScmSupportAbi.layer,
@@ -326,6 +338,7 @@ struct
     valDefs : M.def list ref,
     symCache : int StringMap.map ref,
     strCache : int StringMap.map ref,
+    globalTags : int IntMap.map ref,
     gNil : int,
     gVoid : int,
     gEof : int,
@@ -339,19 +352,74 @@ struct
     optRes : O.opt_result,
     lamTable : lam_lowering IntMap.map,
     topFuns : M.fundef list ref,
-    errRef : int option ref,  (* the global holding the support layer's `errFlag` cell *)
-    bail : unit -> M.exp      (* what direct code does on an error: return a value of the function's type *)
+    errRef : int option ref,     (* the global holding the support layer's `errFlag` cell *)
+    mvCountRef : int option ref, (* the global holding the support layer's `mvCount` cell *)
+    mvBufRef : int option ref,   (* the global holding the support layer's `mvBuf` array *)
+    activeLoop : active_loop option,
+    joinRecDepth : int,
+    funEpochRef : int ref,
+    bail : unit -> M.exp         (* what direct code does on an error: return a value of the function's type *)
   }
 
   (* `withBail (cx, b)` is `cx` for the body of a function that bails out by `b` *)
   fun withBail (cx : ctx, b : unit -> M.exp) : ctx =
     {st = #st cx, support = #support cx, importReg = #importReg cx,
      valDefs = #valDefs cx, symCache = #symCache cx,
-     strCache = #strCache cx, gNil = #gNil cx, gVoid = #gVoid cx, gEof = #gEof cx,
+     strCache = #strCache cx, globalTags = #globalTags cx,
+     gNil = #gNil cx, gVoid = #gVoid cx, gEof = #gEof cx,
      gUninit = #gUninit cx, gTrue = #gTrue cx, gFalse = #gFalse cx, gEmptyVec = #gEmptyVec cx,
      gEmptyMulti = #gEmptyMulti cx, schemeGlobals = #schemeGlobals cx,
      importedProcs = #importedProcs cx, optRes = #optRes cx, lamTable = #lamTable cx,
-     topFuns = #topFuns cx, errRef = #errRef cx, bail = b}
+     topFuns = #topFuns cx, errRef = #errRef cx, mvCountRef = #mvCountRef cx, mvBufRef = #mvBufRef cx,
+     activeLoop = #activeLoop cx, joinRecDepth = #joinRecDepth cx,
+     funEpochRef = #funEpochRef cx, bail = b}
+
+  fun clearActiveLoop (cx : ctx) : ctx =
+    {st = #st cx, support = #support cx, importReg = #importReg cx,
+     valDefs = #valDefs cx, symCache = #symCache cx,
+     strCache = #strCache cx, globalTags = #globalTags cx,
+     gNil = #gNil cx, gVoid = #gVoid cx, gEof = #gEof cx,
+     gUninit = #gUninit cx, gTrue = #gTrue cx, gFalse = #gFalse cx, gEmptyVec = #gEmptyVec cx,
+     gEmptyMulti = #gEmptyMulti cx, schemeGlobals = #schemeGlobals cx,
+     importedProcs = #importedProcs cx, optRes = #optRes cx, lamTable = #lamTable cx,
+     topFuns = #topFuns cx, errRef = #errRef cx, mvCountRef = #mvCountRef cx, mvBufRef = #mvBufRef cx,
+     activeLoop = NONE, joinRecDepth = #joinRecDepth cx,
+     funEpochRef = #funEpochRef cx, bail = #bail cx}
+
+  fun withActiveLoop (cx : ctx, lp : active_loop) : ctx =
+    {st = #st cx, support = #support cx, importReg = #importReg cx,
+     valDefs = #valDefs cx, symCache = #symCache cx,
+     strCache = #strCache cx, globalTags = #globalTags cx,
+     gNil = #gNil cx, gVoid = #gVoid cx, gEof = #gEof cx,
+     gUninit = #gUninit cx, gTrue = #gTrue cx, gFalse = #gFalse cx, gEmptyVec = #gEmptyVec cx,
+     gEmptyMulti = #gEmptyMulti cx, schemeGlobals = #schemeGlobals cx,
+     importedProcs = #importedProcs cx, optRes = #optRes cx, lamTable = #lamTable cx,
+     topFuns = #topFuns cx, errRef = #errRef cx, mvCountRef = #mvCountRef cx, mvBufRef = #mvBufRef cx,
+     activeLoop = SOME lp, joinRecDepth = #joinRecDepth cx + 1,
+     funEpochRef = #funEpochRef cx, bail = #bail cx}
+
+  fun withNoJoinRec (cx : ctx) : ctx =
+    {st = #st cx, support = #support cx, importReg = #importReg cx,
+     valDefs = #valDefs cx, symCache = #symCache cx,
+     strCache = #strCache cx, globalTags = #globalTags cx,
+     gNil = #gNil cx, gVoid = #gVoid cx, gEof = #gEof cx,
+     gUninit = #gUninit cx, gTrue = #gTrue cx, gFalse = #gFalse cx, gEmptyVec = #gEmptyVec cx,
+     gEmptyMulti = #gEmptyMulti cx, schemeGlobals = #schemeGlobals cx,
+     importedProcs = #importedProcs cx, optRes = #optRes cx, lamTable = #lamTable cx,
+     topFuns = #topFuns cx, errRef = #errRef cx, mvCountRef = #mvCountRef cx, mvBufRef = #mvBufRef cx,
+     activeLoop = NONE, joinRecDepth = 99,
+     funEpochRef = #funEpochRef cx, bail = #bail cx}
+
+  fun withNewFunEpoch (cx : ctx, f : unit -> 'a) : 'a =
+    let
+      val er = #funEpochRef cx
+      val saved = !er
+      val () = er := fresh ()
+      val res = f ()
+    in
+      er := saved;
+      res
+    end
 
   (* The bail of a function that returns a Scheme value *)
   fun valueBail (cx : ctx) () : M.exp = M.Return (M.Atom (aGlob (#gVoid cx)))
@@ -375,6 +443,9 @@ struct
   fun rtErrVal (cx : ctx) = supportSym (cx, "ScmSupport.rt_err_val", Ty.unit, #scmTy (#st cx))
   fun rtClearErr (cx : ctx) = supportSym (cx, "ScmSupport.rt_clear_err", Ty.unit, Ty.unit)
   fun rtRaiseErr (cx : ctx) = supportSym (cx, "ScmSupport.rt_raise_err", Ty.string, Ty.unit)
+  fun rtMvCountRef (cx : ctx) = supportSym (cx, "ScmSupport.rt_mv_count_ref", Ty.unit, Ty.refTy Ty.int)
+  fun rtMvBuf (cx : ctx) = supportSym (cx, "ScmSupport.rt_mv_buf", Ty.unit, arrayTy (#scmTy (#st cx)))
+  fun rtValuesVec (cx : ctx) = supportSym (cx, "ScmSupport.rt_values_vec", vectorTy (#scmTy (#st cx)), #scmTy (#st cx))
   fun rtInternSym (cx : ctx) = supportSym (cx, "ScmSupport.rt_intern_sym", Ty.string, #scmTy (#st cx))
   fun rtMakeImmStr (cx : ctx) = supportSym (cx, "ScmSupport.rt_make_imm_str", Ty.string, #scmTy (#st cx))
   fun rtMakeRat (cx : ctx) = supportSym (cx, "ScmSupport.rt_make_rat", vectorTy (#scmTy (#st cx)), #scmTy (#st cx))
@@ -424,6 +495,76 @@ struct
       let1 (Ty.bool, prim1 ("ref_get", cellTy, Ty.bool, aGlob g), k)
     end
 
+  fun getMvCountCell (cx : ctx) : int =
+    case !(#mvCountRef cx) of
+      SOME g => g
+    | NONE =>
+        let
+          val cellTy = Ty.refTy Ty.int
+          val g = addValDef (cx, cellTy, M.Return (M.App (aGlob (rtMvCountRef cx), [M.Unit])))
+        in
+          #mvCountRef cx := SOME g;
+          g
+        end
+
+  fun getMvBufGlobal (cx : ctx) : int =
+    case !(#mvBufRef cx) of
+      SOME g => g
+    | NONE =>
+        let
+          val arrTy = arrayTy (#scmTy (#st cx))
+          val g = addValDef (cx, arrTy, M.Return (M.App (aGlob (rtMvBuf cx), [M.Unit])))
+        in
+          #mvBufRef cx := SOME g;
+          g
+        end
+
+  fun emitMvCountGet (cx : ctx, k : M.atom -> M.exp) : M.exp =
+    let1 (Ty.int, prim1 ("ref_get", Ty.refTy Ty.int, Ty.int, aGlob (getMvCountCell cx)), k)
+
+  fun emitMvCountSet (cx : ctx, nAtom : M.atom, body : M.exp) : M.exp =
+    letU (prim2 ("ref_set", Ty.refTy Ty.int, Ty.int, Ty.unit, aGlob (getMvCountCell cx), nAtom), body)
+
+  fun emitMvBufSub (cx : ctx, idxAtom : M.atom, k : M.atom -> M.exp) : M.exp =
+    let val scmTy = #scmTy (#st cx) in
+      let1 (scmTy, prim2 ("array_sub", arrayTy scmTy, Ty.int, scmTy, aGlob (getMvBufGlobal cx), idxAtom), k)
+    end
+
+  fun emitMvBufUpdate (cx : ctx, idxAtom : M.atom, valAtom : M.atom, body : M.exp) : M.exp =
+    let val scmTy = #scmTy (#st cx) in
+      letU (prim3 ("array_update", arrayTy scmTy, Ty.int, scmTy, Ty.unit, aGlob (getMvBufGlobal cx), idxAtom, valAtom), body)
+    end
+
+  fun emitVectorFromMvBuf (cx : ctx, primary : M.atom, cntAtom : M.atom, k : M.atom -> M.exp) : M.exp =
+    let
+      val scmTy = #scmTy (#st cx)
+      val arrScmTy = arrayTy scmTy
+      val vecScmTy = vectorTy scmTy
+      val mvArr = aGlob (getMvBufGlobal cx)
+      val fillF = fresh ()
+      val arrV = fresh ()
+      val idxV = fresh ()
+    in
+      let1 (arrScmTy, prim2 ("array_new", Ty.int, scmTy, arrScmTy, cntAtom, primary), fn arr =>
+        M.Fun ([{
+          name = fillF,
+          label = SOME "mv_fill",
+          tyvars = [],
+          params = [(arrV, arrScmTy), (idxV, Ty.int)],
+          result = vecScmTy,
+          body =
+            let1 (Ty.bool, prim2 ("int_lt", Ty.int, Ty.int, Ty.bool, aVar idxV, cntAtom), fn contFill =>
+              M.If (contFill,
+                let1 (scmTy, prim2 ("array_sub", arrScmTy, Ty.int, scmTy, mvArr, aVar idxV), fn el =>
+                  letU (prim3 ("array_update", arrScmTy, Ty.int, scmTy, Ty.unit, aVar arrV, aVar idxV, el),
+                    let1 (Ty.int, prim2 ("int_add", Ty.int, Ty.int, Ty.int, aVar idxV, cInt 1), fn idx1 =>
+                      M.Return (M.App (aVar fillF, [aVar arrV, idx1]))))),
+                let1 (vecScmTy, prim1 ("array_to_vector", arrScmTy, vecScmTy, aVar arrV), fn vec =>
+                  M.Return (M.Atom vec))))
+        }],
+        let1 (vecScmTy, M.App (aVar fillF, [arr, cInt 1]), k)))
+    end
+
   fun internSymAtom (cx : ctx, s : string) : M.atom =
     case StringMap.find (!(#symCache cx), s) of
       SOME g => aGlob g
@@ -433,6 +574,7 @@ struct
           val g = addValDef (cx, #scmTy (#st cx), M.Return (M.App (aGlob fnSym, [cStr s])))
         in
           #symCache cx := StringMap.insert (!(#symCache cx), s, g);
+          #globalTags cx := IntMap.insert (!(#globalTags cx), g, tagSym);
           aGlob g
         end
 
@@ -445,6 +587,7 @@ struct
           val g = addValDef (cx, #scmTy (#st cx), M.Return (M.App (aGlob fnStr, [cStr s])))
         in
           #strCache cx := StringMap.insert (!(#strCache cx), s, g);
+          #globalTags cx := IntMap.insert (!(#globalTags cx), g, tagStr);
           aGlob g
         end
 
@@ -612,24 +755,100 @@ struct
     | C.CEof => aGlob (#gEof cx)
     | C.CSym s => internSymAtom (cx, s)
     | C.CStr s => immStrAtom (cx, s)
-    | _ => aGlob (addValDef (cx, #scmTy (#st cx), buildConstExp (cx, d)))
+    | _ =>
+        let
+          val g = addValDef (cx, #scmTy (#st cx), buildConstExp (cx, d))
+          val tagOpt =
+            case d of
+              C.CChar _ => SOME tagChar
+            | C.CBytes _ => SOME tagBytevec
+            | C.CInt z => SOME (if fitsFixnum z then tagFix else tagBig)
+            | C.CFlo _ => SOME tagFlo
+            | C.CPair _ => SOME tagPair
+            | C.CVec _ => SOME tagVec
+            | C.CGraph {root, nodes} =>
+                (case Vector.sub (nodes, root) of
+                   C.GPair _ => SOME tagPair
+                 | C.GVec _ => SOME tagVec
+                 | _ => NONE)
+            | _ => NONE
+        in
+          Option.app (fn t => #globalTags cx := IntMap.insert (!(#globalTags cx), g, t)) tagOpt;
+          aGlob g
+        end
 
-  fun emitLit (cx : ctx, d : C.const_datum, cont : M.atom -> M.exp) : M.exp =
+  datatype val_binding =
+      VBAtom of M.atom
+    | VBCell of M.atom       (* ref scm_val cell for self-escaping recursive Lam *)
+    | VBLoopInt of M.atom    (* unboxed Ty.int JoinRec accumulator *)
+    | VBLoopReal of M.atom   (* unboxed Ty.real JoinRec accumulator *)
+
+  type lex_env = {
+    vars : val_binding IntMap.map,
+    knownTags : (int * int) IntMap.map
+  }
+
+  val emptyEnv : lex_env = {vars = IntMap.empty, knownTags = IntMap.empty}
+
+  fun bindVar (e : lex_env, v : int, b : val_binding) : lex_env =
+    {vars = IntMap.insert (#vars e, v, b), knownTags = #knownTags e}
+
+  fun noteTag (cx : ctx, e : lex_env, a : M.atom, tag : int) : lex_env =
+    case a of
+      M.Var (v, _) =>
+        {vars = #vars e, knownTags = IntMap.insert (#knownTags e, v, (tag, !(#funEpochRef cx)))}
+    | _ => e
+
+  fun knownTagOf (cx : ctx, e : lex_env, a : M.atom) : int option =
+    case a of
+      M.Var (v, _) =>
+        (case IntMap.find (#knownTags e, v) of
+           SOME (t, ep) => if ep = !(#funEpochRef cx) then SOME t else NONE
+         | NONE => NONE)
+    | _ => NONE
+
+  fun knownPredTagOf (cx : ctx, e : lex_env, a : M.atom) : int option =
+    case knownTagOf (cx, e, a) of
+      SOME t => SOME t
+    | NONE =>
+        (case a of
+           M.Global (g, _) => IntMap.find (!(#globalTags cx), g)
+         | _ => NONE)
+
+  fun emitCase (cx : ctx, env : lex_env, scrut : M.atom,
+                arms : (int * M.exp) list, defOpt : M.exp option) : M.exp =
+    case knownTagOf (cx, env, scrut) of
+      SOME t =>
+        (case List.find (fn (tag, _) => tag = t) arms of
+           SOME (_, armExp) => armExp
+         | NONE =>
+             (case defOpt of
+                SOME d => d
+              | NONE => M.Case (scrut, arms, defOpt)))
+    | NONE => M.Case (scrut, arms, defOpt)
+
+  fun emitLitE (cx : ctx, env : lex_env, d : C.const_datum, cont : lex_env -> M.atom -> M.exp) : M.exp =
     let val scmTy = #scmTy (#st cx) in
       case d of
-        C.CNull => cont (aGlob (#gNil cx))
-      | C.CBool true => cont (aGlob (#gTrue cx))
-      | C.CBool false => cont (aGlob (#gFalse cx))
-      | C.CVoid => cont (aGlob (#gVoid cx))
-      | C.CEof => cont (aGlob (#gEof cx))
-      | C.CChar c => let1 (scmTy, M.Con (tagChar, scmTy, cInt c), cont)
+        C.CNull => cont env (aGlob (#gNil cx))
+      | C.CBool true => cont env (aGlob (#gTrue cx))
+      | C.CBool false => cont env (aGlob (#gFalse cx))
+      | C.CVoid => cont env (aGlob (#gVoid cx))
+      | C.CEof => cont env (aGlob (#gEof cx))
+      | C.CChar c =>
+          let1 (scmTy, M.Con (tagChar, scmTy, cInt c), fn a =>
+            cont (noteTag (cx, env, a, tagChar)) a)
       | C.CInt z =>
           if fitsFixnum z then
-            let1 (scmTy, M.Con (tagFix, scmTy, cIntInf z), cont)
+            let1 (scmTy, M.Con (tagFix, scmTy, cIntInf z), fn a =>
+              cont (noteTag (cx, env, a, tagFix)) a)
           else
-            cont (hoistConstAtom (cx, d))
-      | _ => cont (hoistConstAtom (cx, d))
+            cont env (hoistConstAtom (cx, d))
+      | _ => cont env (hoistConstAtom (cx, d))
     end
+
+  fun emitLit (cx : ctx, d : C.const_datum, cont : M.atom -> M.exp) : M.exp =
+    emitLitE (cx, emptyEnv, d, fn _ => cont)
 
   (* ---- Control & continuation helpers ---- *)
 
@@ -655,17 +874,39 @@ struct
         let1 (scmTy, M.Con (tagProc, scmTy, pv), cont)))
     end
 
-  fun isTruthyJoin (cx : ctx, v : M.atom, tBranch : unit -> M.exp, fBranch : unit -> M.exp) : M.exp =
+  fun isTruthyJoin (cx : ctx, env : lex_env, v : M.atom,
+                    tBranch : lex_env -> M.exp, fBranch : lex_env -> M.exp) : M.exp =
     let
       val scmTy = #scmTy (#st cx)
-      val jTrue = fresh ()
     in
-      M.Join (jTrue, [], tBranch (),
-        M.Case (v, [
-          (tagBool,
-           let1 (Ty.bool, M.Decon (tagBool, scmTy, v), fn b =>
-             M.If (b, M.Jump (jTrue, []), fBranch ())))
-        ], SOME (M.Jump (jTrue, []))))
+      case knownTagOf (cx, env, v) of
+        SOME t =>
+          if t <> tagBool then tBranch env
+          else
+            let1 (Ty.bool, M.Decon (tagBool, scmTy, v), fn b =>
+              M.If (b, tBranch env, fBranch env))
+      | NONE =>
+          (case knownPredTagOf (cx, env, v) of
+             SOME t =>
+               if t <> tagBool then tBranch env
+               else
+                 let val jTrue = fresh () in
+                   M.Join (jTrue, [], tBranch env,
+                     M.Case (v, [
+                       (tagBool,
+                        let1 (Ty.bool, M.Decon (tagBool, scmTy, v), fn b =>
+                          M.If (b, M.Jump (jTrue, []), fBranch (noteTag (cx, env, v, tagBool)))))
+                     ], SOME (M.Jump (jTrue, []))))
+                 end
+           | NONE =>
+               let val jTrue = fresh () in
+                 M.Join (jTrue, [], tBranch env,
+                   M.Case (v, [
+                     (tagBool,
+                      let1 (Ty.bool, M.Decon (tagBool, scmTy, v), fn b =>
+                        M.If (b, M.Jump (jTrue, []), fBranch (noteTag (cx, env, v, tagBool)))))
+                   ], SOME (M.Jump (jTrue, []))))
+               end)
     end
 
   fun emitCons (cx : ctx, a : M.atom, d : M.atom, cont : M.atom -> M.exp) : M.exp =
@@ -731,16 +972,20 @@ struct
     let
       val scmTy = #scmTy (#st cx)
       val symAtom = internSymAtom (cx, primName)
+      val isProvablyTotal =
+        C.isTotalPrimOp primName andalso C.primOpAccepts (primName, List.length args)
       fun callViaSupport (fnG : int, vecElems : M.atom list, isBool : bool) =
         emitVector (scmTy, aGlob (#gVoid cx), vecElems, fn vec =>
           let
             fun handleRes resAtom =
-              emitErrFlag (cx, fn hasErr =>
-                M.If (hasErr,
-                  (case modeIsCps of
-                     SOME kAtom => emitCpsRaisePendingErr (cx, kAtom)
-                   | NONE => #bail cx ()),
-                  cont resAtom))
+              if isProvablyTotal then cont resAtom
+              else
+                emitErrFlag (cx, fn hasErr =>
+                  M.If (hasErr,
+                    (case modeIsCps of
+                       SOME kAtom => emitCpsRaisePendingErr (cx, kAtom)
+                     | NONE => #bail cx ()),
+                    cont resAtom))
           in
             if isBool then
               let1 (Ty.bool, M.App (aGlob fnG, [vec]), fn b =>
@@ -767,10 +1012,56 @@ struct
       | _ => callViaSupport (rtPrimCall cx, symAtom :: args, false)
     end
 
+  fun emitPrimSlowCallBool (cx : ctx, modeIsCps : M.atom option, primName : string,
+                            args : M.atom list, cont : M.atom -> M.exp) : M.exp =
+    let
+      val scmTy = #scmTy (#st cx)
+      val symAtom = internSymAtom (cx, primName)
+      val isProvablyTotal =
+        C.isTotalPrimOp primName andalso C.primOpAccepts (primName, List.length args)
+      fun callBool (fnG : int, vecElems : M.atom list) =
+        emitVector (scmTy, aGlob (#gVoid cx), vecElems, fn vec =>
+          let1 (Ty.bool, M.App (aGlob fnG, [vec]), fn b =>
+            if isProvablyTotal then cont b
+            else
+              emitErrFlag (cx, fn hasErr =>
+                M.If (hasErr,
+                  (case modeIsCps of
+                     SOME kAtom => emitCpsRaisePendingErr (cx, kAtom)
+                   | NONE => #bail cx ()),
+                  cont b))))
+    in
+      case primName of
+        "=" => callBool (rtNumEq cx, args)
+      | "<" => callBool (rtNumLt cx, args)
+      | ">" => callBool (rtNumGt cx, args)
+      | "<=" => callBool (rtNumLe cx, args)
+      | ">=" => callBool (rtNumGe cx, args)
+      | "eqv?" => callBool (rtEqv cx, args)
+      | _ =>
+          emitVector (scmTy, aGlob (#gVoid cx), symAtom :: args, fn vec =>
+            let1 (scmTy, M.App (aGlob (rtPrimCall cx), [vec]), fn resAtom =>
+              let
+                fun extractBool () =
+                  M.Case (resAtom, [
+                    (tagBool, let1 (Ty.bool, M.Decon (tagBool, scmTy, resAtom), cont))
+                  ], SOME (cont (cBool true)))
+              in
+                if isProvablyTotal then extractBool ()
+                else
+                  emitErrFlag (cx, fn hasErr =>
+                    M.If (hasErr,
+                      (case modeIsCps of
+                         SOME kAtom => emitCpsRaisePendingErr (cx, kAtom)
+                       | NONE => #bail cx ()),
+                      extractBool ()))
+              end))
+    end
+
   (* ---- Inline fast paths for core Scheme PrimOps ---- *)
 
-  fun emitPrimOp (cx : ctx, modeIsCps : M.atom option, nm : string,
-                  args : M.atom list, cont : M.atom -> M.exp) : M.exp =
+  fun emitPrimOpE (cx : ctx, env : lex_env, modeIsCps : M.atom option, nm : string,
+                   args : M.atom list, cont : lex_env -> M.atom -> M.exp) : M.exp =
     let
       val st = #st cx
       val scmTy = #scmTy st
@@ -783,14 +1074,23 @@ struct
           val j = fresh ()
           val rv = fresh ()
         in
-          M.Join (j, [(rv, scmTy)], cont (aVar rv),
+          M.Join (j, [(rv, scmTy)], cont env (aVar rv),
             mkBody (fn a => M.Jump (j, [a])))
         end
 
+      fun withJoinTag (_ : int option, mkBody : (M.atom -> M.exp) -> M.exp) : M.exp =
+        withJoin mkBody
+
       fun emitTagPred (tags : int list, a : M.atom) =
-        withJoin (fn j =>
-          M.Case (a, List.map (fn t => (t, j (aGlob (#gTrue cx)))) tags,
-                  SOME (j (aGlob (#gFalse cx)))))
+        case knownPredTagOf (cx, env, a) of
+          SOME t =>
+            let val res = if List.exists (fn x => x = t) tags then aGlob (#gTrue cx) else aGlob (#gFalse cx) in
+              cont env res
+            end
+        | NONE =>
+            withJoin (fn j =>
+              M.Case (a, List.map (fn t => (t, j (aGlob (#gTrue cx)))) tags,
+                      SOME (j (aGlob (#gFalse cx)))))
 
       (* The `Flo` fast path (mid-proposals M7): two flonums go to the real
          primitive of the fixnum one, inline; an `fx` operation takes fixnums
@@ -815,46 +1115,53 @@ struct
         if floFast then
           [(tagFlo,
             let1 (realTy, M.Decon (tagFlo, scmTy, a), fn ar =>
-              M.Case (b, [
+              emitCase (cx, env, b, [
                 (tagFlo, let1 (realTy, M.Decon (tagFlo, scmTy, b), fn br => k (ar, br)))
               ], SOME (slow ()))))]
         else []
 
       fun emitFixArith2 (opName : string, a : M.atom, b : M.atom, lo : IntInf.int, hi : IntInf.int) =
-        withJoin (fn j =>
-          let
-            fun slow () = emitPrimSlowCall (cx, modeIsCps, nm, [a, b], j)
-            fun inRange (x : M.atom, k : unit -> M.exp) =
-              let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, x, cIntInf lo), fn ok1 =>
-                M.If (ok1,
-                  let1 (Ty.bool, prim2 ("int_le", Ty.int, Ty.int, Ty.bool, x, cIntInf hi), fn ok2 =>
-                    M.If (ok2, k (), slow ())),
-                  slow ()))
-          in
-            M.Case (a,
-              (tagFix,
-               let1 (Ty.int, M.Decon (tagFix, scmTy, a), fn ai =>
-                 M.Case (b, [
-                   (tagFix,
-                    let1 (Ty.int, M.Decon (tagFix, scmTy, b), fn bi =>
-                      inRange (ai, fn () =>
-                        inRange (bi, fn () =>
-                          let1 (Ty.int, prim2 (opName, Ty.int, Ty.int, Ty.int, ai, bi), fn ri =>
-                            let1 (scmTy, M.Con (tagFix, scmTy, ri), j))))))
-                 ], SOME (slow ()))))
-              :: floArm (a, b, slow, fn (ar, br) =>
-                   let1 (realTy, prim2 (realOf opName, realTy, realTy, realTy, ar, br), fn rr =>
-                     let1 (scmTy, M.Con (tagFlo, scmTy, rr), j))),
-              SOME (slow ()))
-          end)
+        let
+          val bothFlo =
+            floFast andalso knownTagOf (cx, env, a) = SOME tagFlo
+                    andalso knownTagOf (cx, env, b) = SOME tagFlo
+          val resTagOpt = if bothFlo then SOME tagFlo else NONE
+        in
+          withJoinTag (resTagOpt, fn j =>
+            let
+              fun slow () = emitPrimSlowCall (cx, modeIsCps, nm, [a, b], j)
+              fun inRange (x : M.atom, k : unit -> M.exp) =
+                let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, x, cIntInf lo), fn ok1 =>
+                  M.If (ok1,
+                    let1 (Ty.bool, prim2 ("int_le", Ty.int, Ty.int, Ty.bool, x, cIntInf hi), fn ok2 =>
+                      M.If (ok2, k (), slow ())),
+                    slow ()))
+            in
+              emitCase (cx, env, a,
+                (tagFix,
+                 let1 (Ty.int, M.Decon (tagFix, scmTy, a), fn ai =>
+                   emitCase (cx, env, b, [
+                     (tagFix,
+                      let1 (Ty.int, M.Decon (tagFix, scmTy, b), fn bi =>
+                        inRange (ai, fn () =>
+                          inRange (bi, fn () =>
+                            let1 (Ty.int, prim2 (opName, Ty.int, Ty.int, Ty.int, ai, bi), fn ri =>
+                              let1 (scmTy, M.Con (tagFix, scmTy, ri), j))))))
+                   ], SOME (slow ()))))
+                :: floArm (a, b, slow, fn (ar, br) =>
+                     let1 (realTy, prim2 (realOf opName, realTy, realTy, realTy, ar, br), fn rr =>
+                       let1 (scmTy, M.Con (tagFlo, scmTy, rr), j))),
+                SOME (slow ()))
+            end)
+        end
 
       fun emitFixCmp2 (cmpOp : string, a : M.atom, b : M.atom) =
-        withJoin (fn j =>
+        withJoinTag (SOME tagBool, fn j =>
           let fun slow () = emitPrimSlowCall (cx, modeIsCps, nm, [a, b], j) in
-            M.Case (a,
+            emitCase (cx, env, a,
               (tagFix,
                let1 (Ty.int, M.Decon (tagFix, scmTy, a), fn ai =>
-                 M.Case (b, [
+                 emitCase (cx, env, b, [
                    (tagFix,
                     let1 (Ty.int, M.Decon (tagFix, scmTy, b), fn bi =>
                       let1 (Ty.bool, prim2 (cmpOp, Ty.int, Ty.int, Ty.bool, ai, bi), fn res =>
@@ -865,42 +1172,60 @@ struct
                      M.If (res, j (aGlob (#gTrue cx)), j (aGlob (#gFalse cx))))),
               SOME (slow ()))
           end)
+
+      fun emitSignCmp (cmpInt : string, cmpReal : string, a : M.atom) =
+        withJoinTag (SOME tagBool, fn j =>
+          let fun slow () = emitPrimSlowCall (cx, modeIsCps, nm, [a], j) in
+            emitCase (cx, env, a, [
+              (tagFix,
+               let1 (Ty.int, M.Decon (tagFix, scmTy, a), fn ai =>
+                 let1 (Ty.bool, prim2 (cmpInt, Ty.int, Ty.int, Ty.bool, ai, cInt 0), fn res =>
+                   M.If (res, j (aGlob (#gTrue cx)), j (aGlob (#gFalse cx)))))),
+              (tagFlo,
+               let1 (realTy, M.Decon (tagFlo, scmTy, a), fn ar =>
+                 emitReal (0.0, fn zReal =>
+                   let1 (Ty.bool, prim2 (cmpReal, realTy, realTy, Ty.bool, ar, zReal), fn res =>
+                     M.If (res, j (aGlob (#gTrue cx)), j (aGlob (#gFalse cx)))))))
+            ], SOME (slow ()))
+          end)
     in
       case (nm, args) of
-        ("$uninit", []) => cont (aGlob (#gUninit cx))
-      | ("void", []) => cont (aGlob (#gVoid cx))
-      | ("eof-object", []) => cont (aGlob (#gEof cx))
+        ("$uninit", []) => cont env (aGlob (#gUninit cx))
+      | ("void", []) => cont env (aGlob (#gVoid cx))
+      | ("eof-object", []) => cont env (aGlob (#gEof cx))
       | ("$box", [v]) =>
           let1 (refScmTy, prim1 ("ref_new", scmTy, refScmTy, v), fn r =>
-            let1 (scmTy, M.Con (tagBox, scmTy, r), cont))
+            let1 (scmTy, M.Con (tagBox, scmTy, r), fn b =>
+              cont (noteTag (cx, env, b, tagBox)) b))
       | ("box", [v]) =>
           let1 (refScmTy, prim1 ("ref_new", scmTy, refScmTy, v), fn r =>
-            let1 (scmTy, M.Con (tagBox, scmTy, r), cont))
+            let1 (scmTy, M.Con (tagBox, scmTy, r), fn b =>
+              cont (noteTag (cx, env, b, tagBox)) b))
       | ("$box-ref", [v]) =>
           withJoin (fn j =>
-            M.Case (v, [
+            emitCase (cx, env, v, [
               (tagBox,
                let1 (refScmTy, M.Decon (tagBox, scmTy, v), fn r =>
                  let1 (scmTy, prim1 ("ref_get", refScmTy, scmTy, r), j)))
             ], SOME (emitPrimSlowCall (cx, modeIsCps, nm, [v], j))))
       | ("unbox", [v]) =>
           withJoin (fn j =>
-            M.Case (v, [
+            emitCase (cx, env, v, [
               (tagBox,
                let1 (refScmTy, M.Decon (tagBox, scmTy, v), fn r =>
                  let1 (scmTy, prim1 ("ref_get", refScmTy, scmTy, r), j)))
             ], SOME (emitPrimSlowCall (cx, modeIsCps, nm, [v], j))))
       | ("$box-set!", [b, v]) =>
-          withJoin (fn j =>
-            M.Case (b, [
+          withJoinTag (SOME tagVoid, fn j =>
+            emitCase (cx, env, b, [
               (tagBox,
                let1 (refScmTy, M.Decon (tagBox, scmTy, b), fn r =>
                  letU (prim2 ("ref_set", refScmTy, scmTy, Ty.unit, r, v),
                    j (aGlob (#gVoid cx)))))
             ], SOME (emitPrimSlowCall (cx, modeIsCps, nm, [b, v], j))))
       | ("set-box!", [b, v]) =>
-          withJoin (fn j =>
-            M.Case (b, [
+          withJoinTag (SOME tagVoid, fn j =>
+            emitCase (cx, env, b, [
               (tagBox,
                let1 (refScmTy, M.Decon (tagBox, scmTy, b), fn r =>
                  letU (prim2 ("ref_set", refScmTy, scmTy, Ty.unit, r, v),
@@ -908,7 +1233,7 @@ struct
             ], SOME (emitPrimSlowCall (cx, modeIsCps, nm, [b, v], j))))
       | ("$check-init", [v, sym]) =>
           withJoin (fn j =>
-            M.Case (v, [
+            emitCase (cx, env, v, [
               (tagUninit, emitPrimSlowCall (cx, modeIsCps, "$check-init", [v, sym], j))
             ], SOME (j v)))
       | ("null?", [v]) => emitTagPred ([tagNil], v)
@@ -926,16 +1251,16 @@ struct
       | ("number?", [v]) => emitTagPred ([tagFix, tagBig, tagRat, tagFlo, tagComp], v)
       | ("complex?", [v]) => emitTagPred ([tagFix, tagBig, tagRat, tagFlo, tagComp], v)
       | ("not", [v]) =>
-          withJoin (fn j =>
-            M.Case (v, [
+          withJoinTag (SOME tagBool, fn j =>
+            emitCase (cx, env, v, [
               (tagBool,
                let1 (Ty.bool, M.Decon (tagBool, scmTy, v), fn b =>
                  M.If (b, j (aGlob (#gFalse cx)), j (aGlob (#gTrue cx)))))
             ], SOME (j (aGlob (#gFalse cx)))))
-      | ("cons", [a, b]) => emitCons (cx, a, b, cont)
+      | ("cons", [a, b]) => emitCons (cx, a, b, fn p => cont (noteTag (cx, env, p, tagPair)) p)
       | ("car", [p]) =>
           withJoin (fn j =>
-            M.Case (p, [
+            emitCase (cx, env, p, [
               (tagPair,
                let1 (Ty.tuple [refScmTy, refScmTy, Ty.bool], M.Decon (tagPair, scmTy, p), fn tup =>
                  let1 (refScmTy, M.Select (0, tup), fn ra =>
@@ -943,16 +1268,16 @@ struct
             ], SOME (emitPrimSlowCall (cx, modeIsCps, "car", [p], j))))
       | ("cdr", [p]) =>
           withJoin (fn j =>
-            M.Case (p, [
+            emitCase (cx, env, p, [
               (tagPair,
                let1 (Ty.tuple [refScmTy, refScmTy, Ty.bool], M.Decon (tagPair, scmTy, p), fn tup =>
                  let1 (refScmTy, M.Select (1, tup), fn rd =>
                    let1 (scmTy, prim1 ("ref_get", refScmTy, scmTy, rd), j))))
             ], SOME (emitPrimSlowCall (cx, modeIsCps, "cdr", [p], j))))
       | ("set-car!", [p, v]) =>
-          withJoin (fn j =>
+          withJoinTag (SOME tagVoid, fn j =>
             let fun slow () = emitPrimSlowCall (cx, modeIsCps, "set-car!", [p, v], j) in
-              M.Case (p, [
+              emitCase (cx, env, p, [
                 (tagPair,
                  let1 (Ty.tuple [refScmTy, refScmTy, Ty.bool], M.Decon (tagPair, scmTy, p), fn tup =>
                    let1 (Ty.bool, M.Select (2, tup), fn isMut =>
@@ -964,9 +1289,9 @@ struct
               ], SOME (slow ()))
             end)
       | ("set-cdr!", [p, v]) =>
-          withJoin (fn j =>
+          withJoinTag (SOME tagVoid, fn j =>
             let fun slow () = emitPrimSlowCall (cx, modeIsCps, "set-cdr!", [p, v], j) in
-              M.Case (p, [
+              emitCase (cx, env, p, [
                 (tagPair,
                  let1 (Ty.tuple [refScmTy, refScmTy, Ty.bool], M.Decon (tagPair, scmTy, p), fn tup =>
                    let1 (Ty.bool, M.Select (2, tup), fn isMut =>
@@ -977,14 +1302,17 @@ struct
                        slow ()))))
               ], SOME (slow ()))
             end)
-      | ("list", xs) => emitSmlList (cx, xs, cont)
+      | ("list", xs) =>
+          emitSmlList (cx, xs, fn lst =>
+            cont (if null xs then env else noteTag (cx, env, lst, tagPair)) lst)
       | ("vector", xs) =>
           let val n = List.length xs in
             let1 (arrScmTy, prim2 ("array_new", Ty.int, scmTy, arrScmTy, cInt n, aGlob (#gVoid cx)), fn arr =>
               let
                 fun fill (_, []) =
                       withBool (true, fn bTrue =>
-                        mkConN (tagVec, scmTy, [arrScmTy, Ty.bool], [arr, bTrue], cont))
+                        mkConN (tagVec, scmTy, [arrScmTy, Ty.bool], [arr, bTrue], fn vec =>
+                          cont (noteTag (cx, env, vec, tagVec)) vec))
                   | fill (i, a :: rest) =
                       letU (prim3 ("array_update", arrScmTy, Ty.int, scmTy, Ty.unit, arr, cInt i, a),
                             fill (i + 1, rest))
@@ -993,8 +1321,8 @@ struct
               end)
           end
       | ("vector-length", [v]) =>
-          withJoin (fn j =>
-            M.Case (v, [
+          withJoinTag (SOME tagFix, fn j =>
+            emitCase (cx, env, v, [
               (tagVec,
                let1 (Ty.tuple [arrScmTy, Ty.bool], M.Decon (tagVec, scmTy, v), fn tup =>
                  let1 (arrScmTy, M.Select (0, tup), fn arr =>
@@ -1004,11 +1332,11 @@ struct
       | ("vector-ref", [v, idx]) =>
           withJoin (fn j =>
             let fun slow () = emitPrimSlowCall (cx, modeIsCps, "vector-ref", [v, idx], j) in
-              M.Case (v, [
+              emitCase (cx, env, v, [
                 (tagVec,
                  let1 (Ty.tuple [arrScmTy, Ty.bool], M.Decon (tagVec, scmTy, v), fn tup =>
                    let1 (arrScmTy, M.Select (0, tup), fn arr =>
-                     M.Case (idx, [
+                     emitCase (cx, env, idx, [
                        (tagFix,
                         let1 (Ty.int, M.Decon (tagFix, scmTy, idx), fn i =>
                           let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, i, cInt 0), fn ge0 =>
@@ -1023,8 +1351,8 @@ struct
               ], SOME (slow ()))
             end)
       | ("bytevector-length", [bv]) =>
-          withJoin (fn j =>
-            M.Case (bv, [
+          withJoinTag (SOME tagFix, fn j =>
+            emitCase (cx, env, bv, [
               (tagBytevec,
                let1 (Ty.tuple [bytesTy, Ty.bool], M.Decon (tagBytevec, scmTy, bv), fn tup =>
                  let1 (bytesTy, M.Select (0, tup), fn arr =>
@@ -1032,13 +1360,13 @@ struct
                      let1 (scmTy, M.Con (tagFix, scmTy, len), j)))))
             ], SOME (emitPrimSlowCall (cx, modeIsCps, "bytevector-length", [bv], j))))
       | ("bytevector-u8-ref", [bv, idx]) =>
-          withJoin (fn j =>
+          withJoinTag (SOME tagFix, fn j =>
             let fun slow () = emitPrimSlowCall (cx, modeIsCps, "bytevector-u8-ref", [bv, idx], j) in
-              M.Case (bv, [
+              emitCase (cx, env, bv, [
                 (tagBytevec,
                  let1 (Ty.tuple [bytesTy, Ty.bool], M.Decon (tagBytevec, scmTy, bv), fn tup =>
                    let1 (bytesTy, M.Select (0, tup), fn arr =>
-                     M.Case (idx, [
+                     emitCase (cx, env, idx, [
                        (tagFix,
                         let1 (Ty.int, M.Decon (tagFix, scmTy, idx), fn i =>
                           let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, i, cInt 0), fn ge0 =>
@@ -1058,8 +1386,8 @@ struct
               ], SOME (slow ()))
             end)
       | ("string-length", [s]) =>
-          withJoin (fn j =>
-            M.Case (s, [
+          withJoinTag (SOME tagFix, fn j =>
+            emitCase (cx, env, s, [
               (tagStr,
                let1 (Ty.tuple [arrIntTy, Ty.bool], M.Decon (tagStr, scmTy, s), fn tup =>
                  let1 (arrIntTy, M.Select (0, tup), fn arr =>
@@ -1067,19 +1395,19 @@ struct
                      let1 (scmTy, M.Con (tagFix, scmTy, len), j)))))
             ], SOME (emitPrimSlowCall (cx, modeIsCps, "string-length", [s], j))))
       | ("char->integer", [c]) =>
-          withJoin (fn j =>
-            M.Case (c, [
+          withJoinTag (SOME tagFix, fn j =>
+            emitCase (cx, env, c, [
               (tagChar,
                let1 (Ty.int, M.Decon (tagChar, scmTy, c), fn ci =>
                  let1 (scmTy, M.Con (tagFix, scmTy, ci), j)))
             ], SOME (emitPrimSlowCall (cx, modeIsCps, "char->integer", [c], j))))
       | ("eq?", [a, b]) =>
-          withJoin (fn j =>
+          withJoinTag (SOME tagBool, fn j =>
             let1 (Ty.bool, prim2 ("ptr_eq", scmTy, scmTy, Ty.bool, a, b), fn same =>
               M.If (same, j (aGlob (#gTrue cx)),
-                M.Case (a, [
+                emitCase (cx, env, a, [
                   (tagFix,
-                   M.Case (b, [
+                   emitCase (cx, env, b, [
                      (tagFix,
                       let1 (Ty.int, M.Decon (tagFix, scmTy, a), fn ai =>
                         let1 (Ty.int, M.Decon (tagFix, scmTy, b), fn bi =>
@@ -1087,7 +1415,7 @@ struct
                             M.If (eq, j (aGlob (#gTrue cx)), j (aGlob (#gFalse cx)))))))
                    ], SOME (j (aGlob (#gFalse cx))))),
                   (tagBool,
-                   M.Case (b, [
+                   emitCase (cx, env, b, [
                      (tagBool,
                       let1 (Ty.bool, M.Decon (tagBool, scmTy, a), fn ab =>
                         let1 (Ty.bool, M.Decon (tagBool, scmTy, b), fn bb =>
@@ -1095,7 +1423,7 @@ struct
                             M.If (eq, j (aGlob (#gTrue cx)), j (aGlob (#gFalse cx)))))))
                    ], SOME (j (aGlob (#gFalse cx))))),
                   (tagChar,
-                   M.Case (b, [
+                   emitCase (cx, env, b, [
                      (tagChar,
                       let1 (Ty.int, M.Decon (tagChar, scmTy, a), fn ac =>
                         let1 (Ty.int, M.Decon (tagChar, scmTy, b), fn bc =>
@@ -1103,7 +1431,7 @@ struct
                             M.If (eq, j (aGlob (#gTrue cx)), j (aGlob (#gFalse cx)))))))
                    ], SOME (j (aGlob (#gFalse cx))))),
                   (tagSym,
-                   M.Case (b, [
+                   emitCase (cx, env, b, [
                      (tagSym,
                       let1 (Ty.tuple [Ty.int, Ty.string], M.Decon (tagSym, scmTy, a), fn ta =>
                         let1 (Ty.tuple [Ty.int, Ty.string], M.Decon (tagSym, scmTy, b), fn tb =>
@@ -1117,6 +1445,56 @@ struct
                   (tagHashtab, emitPrimSlowCall (cx, modeIsCps, "eq?", [a, b], j)),
                   (tagParam, emitPrimSlowCall (cx, modeIsCps, "eq?", [a, b], j))
                 ], SOME (j (aGlob (#gFalse cx)))))))
+      | ("eqv?", [a, b]) =>
+          withJoinTag (SOME tagBool, fn j =>
+            let1 (Ty.bool, prim2 ("ptr_eq", scmTy, scmTy, Ty.bool, a, b), fn same =>
+              M.If (same, j (aGlob (#gTrue cx)),
+                emitCase (cx, env, a, [
+                  (tagFix,
+                   emitCase (cx, env, b, [
+                     (tagFix,
+                      let1 (Ty.int, M.Decon (tagFix, scmTy, a), fn ai =>
+                        let1 (Ty.int, M.Decon (tagFix, scmTy, b), fn bi =>
+                          let1 (Ty.bool, prim2 ("imm_eq", Ty.int, Ty.int, Ty.bool, ai, bi), fn eq =>
+                            M.If (eq, j (aGlob (#gTrue cx)), j (aGlob (#gFalse cx)))))))
+                   ], SOME (j (aGlob (#gFalse cx))))),
+                  (tagBool,
+                   emitCase (cx, env, b, [
+                     (tagBool,
+                      let1 (Ty.bool, M.Decon (tagBool, scmTy, a), fn ab =>
+                        let1 (Ty.bool, M.Decon (tagBool, scmTy, b), fn bb =>
+                          let1 (Ty.bool, prim2 ("imm_eq", Ty.bool, Ty.bool, Ty.bool, ab, bb), fn eq =>
+                            M.If (eq, j (aGlob (#gTrue cx)), j (aGlob (#gFalse cx)))))))
+                   ], SOME (j (aGlob (#gFalse cx))))),
+                  (tagChar,
+                   emitCase (cx, env, b, [
+                     (tagChar,
+                      let1 (Ty.int, M.Decon (tagChar, scmTy, a), fn ac =>
+                        let1 (Ty.int, M.Decon (tagChar, scmTy, b), fn bc =>
+                          let1 (Ty.bool, prim2 ("imm_eq", Ty.int, Ty.int, Ty.bool, ac, bc), fn eq =>
+                            M.If (eq, j (aGlob (#gTrue cx)), j (aGlob (#gFalse cx)))))))
+                   ], SOME (j (aGlob (#gFalse cx))))),
+                  (tagSym,
+                   emitCase (cx, env, b, [
+                     (tagSym,
+                      let1 (Ty.tuple [Ty.int, Ty.string], M.Decon (tagSym, scmTy, a), fn ta =>
+                        let1 (Ty.tuple [Ty.int, Ty.string], M.Decon (tagSym, scmTy, b), fn tb =>
+                          let1 (Ty.int, M.Select (0, ta), fn ia =>
+                            let1 (Ty.int, M.Select (0, tb), fn ib =>
+                              let1 (Ty.bool, prim2 ("imm_eq", Ty.int, Ty.int, Ty.bool, ia, ib), fn eq =>
+                                M.If (eq, j (aGlob (#gTrue cx)), j (aGlob (#gFalse cx)))))))))
+                   ], SOME (j (aGlob (#gFalse cx))))),
+                  (tagFlo, emitPrimSlowCall (cx, modeIsCps, "eqv?", [a, b], j)),
+                  (tagBig, emitPrimSlowCall (cx, modeIsCps, "eqv?", [a, b], j)),
+                  (tagRat, emitPrimSlowCall (cx, modeIsCps, "eqv?", [a, b], j)),
+                  (tagComp, emitPrimSlowCall (cx, modeIsCps, "eqv?", [a, b], j)),
+                  (tagPort, emitPrimSlowCall (cx, modeIsCps, "eqv?", [a, b], j)),
+                  (tagHashtab, emitPrimSlowCall (cx, modeIsCps, "eqv?", [a, b], j)),
+                  (tagParam, emitPrimSlowCall (cx, modeIsCps, "eqv?", [a, b], j))
+                ], SOME (j (aGlob (#gFalse cx)))))))
+      | ("zero?", [a]) => emitSignCmp ("imm_eq", "real_eq", a)
+      | ("positive?", [a]) => emitSignCmp ("int_gt", "real_gt", a)
+      | ("negative?", [a]) => emitSignCmp ("int_lt", "real_lt", a)
       | ("+", [a, b]) => emitFixArith2 ("int_add", a, b, MB.addSafeMin (), MB.addSafeMax ())
       | ("-", [a, b]) => emitFixArith2 ("int_sub", a, b, MB.addSafeMin (), MB.addSafeMax ())
       | ("*", [a, b]) => emitFixArith2 ("int_mul", a, b, MB.mulSafeMin (), MB.mulSafeMax ())
@@ -1133,8 +1511,13 @@ struct
       | ("fx<=?", [a, b]) => emitFixCmp2 ("int_le", a, b)
       | ("fx>=?", [a, b]) => emitFixCmp2 ("int_ge", a, b)
       | ("fx=?", [a, b]) => emitFixCmp2 ("imm_eq", a, b)
-      | _ => emitPrimSlowCall (cx, modeIsCps, nm, args, cont)
+      | _ =>
+          emitPrimSlowCall (cx, modeIsCps, nm, args, fn r => cont env r)
     end
+
+  and emitPrimOp (cx : ctx, modeIsCps : M.atom option, nm : string,
+                  args : M.atom list, cont : M.atom -> M.exp) : M.exp =
+    emitPrimOpE (cx, emptyEnv, modeIsCps, nm, args, fn _ => cont)
 
   (* ---- Dynamic CPS call dispatch (D22: Proc0..4 + ProcN + CaseLam + Cont) ---- *)
 
@@ -1153,14 +1536,32 @@ struct
               M.Return (M.App (aGlob (rtApplyCps cx), [vec])))))
 
       fun callCont () =
-        if argc = 1 then
-          emitVector (scmTy, aGlob (#gVoid cx), [fVal, List.hd args], fn vec =>
-            M.Return (M.App (aGlob (rtInvokeCont cx), [vec])))
+        if argc = 0 then
+          emitMvCountSet (cx, cInt 0,
+            emitVector (scmTy, aGlob (#gVoid cx), [fVal, aGlob (#gVoid cx)], fn vec =>
+              M.Return (M.App (aGlob (rtInvokeCont cx), [vec]))))
+        else if argc = 1 then
+          emitMvCountSet (cx, cInt 1,
+            emitVector (scmTy, aGlob (#gVoid cx), [fVal, List.hd args], fn vec =>
+              M.Return (M.App (aGlob (rtInvokeCont cx), [vec]))))
         else
-          emitVector (scmTy, aGlob (#gVoid cx), args, fn mvVec =>
-            let1 (scmTy, M.Con (tagMultiVal, scmTy, mvVec), fn mv =>
-              emitVector (scmTy, aGlob (#gVoid cx), [fVal, mv], fn vec =>
-                M.Return (M.App (aGlob (rtInvokeCont cx), [vec])))))
+          let
+            val v0 = List.hd args
+            val rest = List.tl args
+            fun storeRest (_, [], k) = emitMvCountSet (cx, cInt argc, k)
+              | storeRest (i, x :: xs, k) =
+                  emitMvBufUpdate (cx, cInt i, x, storeRest (i + 1, xs, k))
+          in
+            if argc <= 256 then
+              storeRest (1, rest,
+                emitVector (scmTy, aGlob (#gVoid cx), [fVal, v0], fn vec =>
+                  M.Return (M.App (aGlob (rtInvokeCont cx), [vec]))))
+            else
+              emitVector (scmTy, aGlob (#gVoid cx), args, fn mvVec =>
+                let1 (scmTy, M.Con (tagMultiVal, scmTy, mvVec), fn mv =>
+                  emitVector (scmTy, aGlob (#gVoid cx), [fVal, mv], fn vec =>
+                    M.Return (M.App (aGlob (rtInvokeCont cx), [vec])))))
+          end
 
       fun dispatchProc (pAtom : M.atom, allowCase : bool) : M.exp =
         let
@@ -1267,16 +1668,18 @@ struct
         (tagProc, let1 (procTy, M.Decon (tagProc, scmTy, fVal), fn p => dispatchProcN (p, true))),
         (tagCont,
          let1 (scmTy, M.Con (tagMultiVal, scmTy, vec), fn mv =>
-           emitVector (scmTy, aGlob (#gVoid cx), [fVal, mv], fn aVec =>
-             M.Return (M.App (aGlob (rtInvokeCont cx), [aVec])))))
+           emitMvCountSet (cx, cInt 1,
+             emitVector (scmTy, aGlob (#gVoid cx), [fVal, mv], fn aVec =>
+               M.Return (M.App (aGlob (rtInvokeCont cx), [aVec]))))))
       ], SOME (slowFallback ()))
     end
 
   (* ---- Escaping / var analysis within ScmCore ---- *)
 
-  fun collectVarEscapesInLams (bs : (int * C.core_exp) list, varToLam : int IntMap.map) : IntSet.set =
+  fun collectVarEscapesInLams (optRes : O.opt_result, bs : (int * C.core_exp) list) : IntSet.set =
     let
       val escVars = ref IntSet.empty
+      val varToLam = #varToLam optRes
       val targets = List.foldl (fn ((v, _), s) => IntSet.add (s, v)) IntSet.empty bs
       fun walk e =
         case e of
@@ -1299,7 +1702,12 @@ struct
         | C.PrimOp (_, args, _) => List.app walk args
         | C.CallCC (f, _) => walk f
         | C.Values es => List.app walk es
-        | C.CallWithValues (p, c, _) => (walk p; walk c)
+        | C.CallWithValues (p, c, _) =>
+            (walk p;
+             case (O.fusedResults (optRes, p, c), c) of
+               (SOME _, C.Var v) =>
+                 if IntSet.member (targets, v) andalso IntMap.member (varToLam, v) then () else walk c
+             | _ => walk c)
         | C.DynamicWind (b, t, a, _) => (walk b; walk t; walk a)
         | C.WithExnHandler (h, t, _) => (walk h; walk t)
         | C.Raise (ex, _) => walk ex
@@ -1309,22 +1717,27 @@ struct
       !escVars
     end
 
-  (* ---- Environment entries for Scheme lexical variables ---- *)
-
-  datatype val_binding =
-      VBAtom of M.atom
-    | VBCell of M.atom  (* ref scm_val cell for self-escaping recursive Lam *)
-
-  type lex_env = val_binding IntMap.map
-
-  fun readVarBinding (cx : ctx, env : lex_env, v : int, cont : M.atom -> M.exp) : M.exp =
-    case IntMap.find (env, v) of
-      SOME (VBAtom a) => cont a
+  fun readVarBindingE (cx : ctx, env : lex_env, v : int, cont : lex_env -> M.atom -> M.exp) : M.exp =
+    case IntMap.find (#vars env, v) of
+      SOME (VBAtom a) => cont env a
     | SOME (VBCell cell) =>
         let val refScmTy = Ty.refTy (#scmTy (#st cx)) in
-          let1 (#scmTy (#st cx), prim1 ("ref_get", refScmTy, #scmTy (#st cx), cell), cont)
+          let1 (#scmTy (#st cx), prim1 ("ref_get", refScmTy, #scmTy (#st cx), cell), cont env)
+        end
+    | SOME (VBLoopInt a) =>
+        let val scmTy = #scmTy (#st cx) in
+          let1 (scmTy, M.Con (tagFix, scmTy, a), fn sv =>
+            cont (noteTag (cx, env, sv, tagFix)) sv)
+        end
+    | SOME (VBLoopReal a) =>
+        let val scmTy = #scmTy (#st cx) in
+          let1 (scmTy, M.Con (tagFlo, scmTy, a), fn sv =>
+            cont (noteTag (cx, env, sv, tagFlo)) sv)
         end
     | NONE => raise LowerError ("unbound lexical variable v" ^ Int.toString v)
+
+  fun readVarBinding (cx : ctx, env : lex_env, v : int, cont : M.atom -> M.exp) : M.exp =
+    readVarBindingE (cx, env, v, fn _ => cont)
 
   (* ---- Lowering expressions (Direct-style & CPS) ---- *)
 
@@ -1410,12 +1823,463 @@ struct
         end
     | NONE => NONE
 
+  fun expIsTotal (cx : ctx, e : C.core_exp) : bool =
+    case e of
+      C.Lit _ => true
+    | C.Var _ => true
+    | C.Global _ => false
+    | C.SetVar (_, r) => expIsTotal (cx, r)
+    | C.SetGlobal (_, _, r) => expIsTotal (cx, r)
+    | C.Lam _ => true
+    | C.If (c, t, f) => expIsTotal (cx, c) andalso expIsTotal (cx, t) andalso expIsTotal (cx, f)
+    | C.Begin es => List.all (fn x => expIsTotal (cx, x)) es
+    | C.Let (bs, b) => List.all (fn (_, r) => expIsTotal (cx, r)) bs andalso expIsTotal (cx, b)
+    | C.LetrecStar (bs, b) => List.all (fn (_, r) => expIsTotal (cx, r)) bs andalso expIsTotal (cx, b)
+    | C.Values es => List.all (fn x => expIsTotal (cx, x)) es
+    | C.CallCC _ => false
+    | C.DynamicWind _ => false
+    | C.WithExnHandler _ => false
+    | C.Raise _ => false
+    | C.RaiseContinuable _ => false
+    | C.CallWithValues _ => false
+    | C.PrimOp (nm, args, _) =>
+        C.isTotalPrimOp nm andalso C.primOpAccepts (nm, List.length args)
+        andalso List.all (fn x => expIsTotal (cx, x)) args
+    | C.App (f, args, _) =>
+        List.all (fn x => expIsTotal (cx, x)) args
+        andalso
+        (case f of
+           C.Lam {id, clauses, ...} =>
+             (case IntMap.find (#lamTable cx, id) of
+                SOME ll =>
+                  #total (#info ll) andalso isSome (O.findMatchingClause (clauses, List.length args))
+              | NONE => false)
+         | C.Var v =>
+             (case IntMap.find (#varToLam (#optRes cx), v) of
+                SOME lid =>
+                  (case IntMap.find (#lamTable cx, lid) of
+                     SOME ll =>
+                       #total (#info ll)
+                       andalso isSome (O.findMatchingClause (
+                         List.map (fn (ar, ps) => (ar, ps, C.Lit C.CVoid)) (#clauses (#info ll)),
+                         List.length args))
+                   | NONE => false)
+              | NONE => false)
+         | C.Global (lib, slot) =>
+             (case StringMap.find (#importedProcs cx, globalKey (lib, slot)) of
+                SOME ip => #total ip andalso C.arityAccepts (#arity ip, List.length args)
+              | NONE => false)
+         | _ => false)
+
+  fun isSingleValuePrimOp (nm : string) : bool =
+    nm <> "values"
+    andalso nm <> "div-and-mod"
+    andalso nm <> "div0-and-mod0"
+    andalso nm <> "floor/"
+    andalso nm <> "truncate/"
+    andalso nm <> "exact-integer-sqrt"
+    andalso nm <> "hashtable-entries"
+    andalso nm <> "apply"
+    andalso nm <> "$apply"
+
+  fun expIsSingleValue (cx : ctx, e : C.core_exp) : bool =
+    case e of
+      C.Lit _ => true
+    | C.Var _ => true
+    | C.Global _ => true
+    | C.SetVar (_, r) => expIsSingleValue (cx, r)
+    | C.SetGlobal (_, _, r) => expIsSingleValue (cx, r)
+    | C.Lam _ => true
+    | C.If (c, t, f) =>
+        expIsSingleValue (cx, c) andalso expIsSingleValue (cx, t) andalso expIsSingleValue (cx, f)
+    | C.Begin es => List.all (fn x => expIsSingleValue (cx, x)) es
+    | C.Let (bs, b) =>
+        List.all (fn (_, r) => expIsSingleValue (cx, r)) bs andalso expIsSingleValue (cx, b)
+    | C.LetrecStar (bs, b) =>
+        List.all (fn (_, r) => expIsSingleValue (cx, r)) bs andalso expIsSingleValue (cx, b)
+    | C.PrimOp (nm, args, _) =>
+        isSingleValuePrimOp nm andalso List.all (fn x => expIsSingleValue (cx, x)) args
+    | _ => false
+
+  fun coreExpSize (e : C.core_exp) : int =
+    case e of
+      C.Lit _ => 1
+    | C.Var _ => 1
+    | C.Global _ => 1
+    | C.SetVar (_, r) => 1 + coreExpSize r
+    | C.SetGlobal (_, _, r) => 1 + coreExpSize r
+    | C.Lam {clauses, ...} =>
+        1 + List.foldl (fn ((_, _, b), s) => s + coreExpSize b) 0 clauses
+    | C.App (f, args, _) =>
+        1 + coreExpSize f + List.foldl (fn (a, s) => s + coreExpSize a) 0 args
+    | C.If (c, t, f) => 1 + coreExpSize c + coreExpSize t + coreExpSize f
+    | C.Begin es => List.foldl (fn (x, s) => s + coreExpSize x) 1 es
+    | C.Let (bs, b) =>
+        1 + coreExpSize b + List.foldl (fn ((_, r), s) => s + coreExpSize r) 0 bs
+    | C.LetrecStar (bs, b) =>
+        1 + coreExpSize b + List.foldl (fn ((_, r), s) => s + coreExpSize r) 0 bs
+    | C.PrimOp (_, args, _) => 1 + List.foldl (fn (a, s) => s + coreExpSize a) 0 args
+    | C.CallCC (f, _) => 2 + coreExpSize f
+    | C.Values es => 1 + List.foldl (fn (a, s) => s + coreExpSize a) 0 es
+    | C.CallWithValues (p, c, _) => 2 + coreExpSize p + coreExpSize c
+    | C.DynamicWind (b, t, a, _) => 2 + coreExpSize b + coreExpSize t + coreExpSize a
+    | C.WithExnHandler (h, t, _) => 2 + coreExpSize h + coreExpSize t
+    | C.Raise (ex, _) => 1 + coreExpSize ex
+    | C.RaiseContinuable (ex, _) => 1 + coreExpSize ex
+
+  fun isFusableCond (e : C.core_exp) : bool =
+    case e of
+      C.Lit _ => true
+    | C.PrimOp ("not", [x], _) => true
+    | C.PrimOp (nm, [_], _) =>
+        (case nm of
+           "null?" => true | "pair?" => true | "boolean?" => true
+         | "char?" => true | "symbol?" => true | "string?" => true
+         | "vector?" => true | "bytevector?" => true | "procedure?" => true
+         | "fixnum?" => true | "eof-object?" => true | "void?" => true
+         | "number?" => true | "complex?" => true
+         | "zero?" => true | "positive?" => true | "negative?" => true
+         | _ => false)
+    | C.PrimOp (nm, [_, _], _) =>
+        (case nm of
+           "eq?" => true | "eqv?" => true
+         | "<" => true | ">" => true | "<=" => true | ">=" => true | "=" => true
+         | "fx<?" => true | "fx>?" => true | "fx<=?" => true | "fx>=?" => true | "fx=?" => true
+         | _ => false)
+    | _ => false
+
+  fun isPureIntLoopExpr (env : lex_env, e : C.core_exp) : bool =
+    case e of
+      C.Lit (C.CInt z) => fitsFixnum z
+    | C.Var v =>
+        (case IntMap.find (#vars env, v) of
+           SOME (VBLoopInt _) => true
+         | _ => false)
+    | C.PrimOp (nm, [a, b], _) =>
+        (case nm of
+           "+" => true | "-" => true | "*" => true
+         | "fx+" => true | "fx-" => true | "fx*" => true
+         | _ => false)
+        andalso isPureIntLoopExpr (env, a) andalso isPureIntLoopExpr (env, b)
+    | _ => false
+
+  fun isPureRealLoopExpr (env : lex_env, e : C.core_exp) : bool =
+    case e of
+      C.Lit (C.CFlo _) => true
+    | C.Var v =>
+        (case IntMap.find (#vars env, v) of
+           SOME (VBLoopReal _) => true
+         | _ => false)
+    | C.PrimOp (nm, [a, b], _) =>
+        (case nm of
+           "+" => true | "-" => true | "*" => true | "/" => true
+         | _ => false)
+        andalso isPureRealLoopExpr (env, a) andalso isPureRealLoopExpr (env, b)
+    | _ => false
+
+  fun evalSimpleUnboxedInt (env : lex_env, e : C.core_exp) : M.atom option =
+    case e of
+      C.Lit (C.CInt z) => if fitsFixnum z then SOME (cIntInf z) else NONE
+    | C.Var v =>
+        (case IntMap.find (#vars env, v) of
+           SOME (VBLoopInt a) => SOME a
+         | _ => NONE)
+    | _ => NONE
+
+  fun evalSimpleUnboxedReal (env : lex_env, e : C.core_exp,
+                             k : M.atom -> M.exp) : M.exp option =
+    case e of
+      C.Lit (C.CFlo r) => SOME (emitReal (r, k))
+    | C.Var v =>
+        (case IntMap.find (#vars env, v) of
+           SOME (VBLoopReal a) => SOME (k a)
+         | _ => NONE)
+    | _ => NONE
+
+  fun evalUnboxedIntArith (cx : ctx, env : lex_env, e : C.core_exp,
+                           onFail : unit -> M.exp, k : M.atom -> M.exp) : M.exp =
+    case e of
+      C.Lit (C.CInt z) =>
+        if fitsFixnum z then k (cIntInf z) else onFail ()
+    | C.Var v =>
+        (case IntMap.find (#vars env, v) of
+           SOME (VBLoopInt a) => k a
+         | _ => onFail ())
+    | C.PrimOp (nm, [a, b], _) =>
+        let
+          val (opName, lo, hi) =
+            case nm of
+              "+" => ("int_add", MB.addSafeMin (), MB.addSafeMax ())
+            | "fx+" => ("int_add", MB.addSafeMin (), MB.addSafeMax ())
+            | "-" => ("int_sub", MB.addSafeMin (), MB.addSafeMax ())
+            | "fx-" => ("int_sub", MB.addSafeMin (), MB.addSafeMax ())
+            | "*" => ("int_mul", MB.mulSafeMin (), MB.mulSafeMax ())
+            | "fx*" => ("int_mul", MB.mulSafeMin (), MB.mulSafeMax ())
+            | _ => ("", IntInf.fromInt 0, IntInf.fromInt 0)
+          fun constInRange (C.Lit (C.CInt z)) =
+                IntInf.>= (z, lo) andalso IntInf.<= (z, hi)
+            | constInRange _ = false
+          fun checkRange (expr, x : M.atom, ok : unit -> M.exp) =
+            if constInRange expr then ok ()
+            else
+              let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, x, cIntInf lo), fn ok1 =>
+                M.If (ok1,
+                  let1 (Ty.bool, prim2 ("int_le", Ty.int, Ty.int, Ty.bool, x, cIntInf hi), fn ok2 =>
+                    M.If (ok2, ok (), onFail ())),
+                  onFail ()))
+        in
+          if opName = "" then onFail ()
+          else
+            evalUnboxedIntArith (cx, env, a, onFail, fn ai =>
+              evalUnboxedIntArith (cx, env, b, onFail, fn bi =>
+                checkRange (a, ai, fn () =>
+                  checkRange (b, bi, fn () =>
+                    let1 (Ty.int, prim2 (opName, Ty.int, Ty.int, Ty.int, ai, bi), k)))))
+        end
+    | _ => onFail ()
+
+  fun evalUnboxedRealArith (cx : ctx, env : lex_env, e : C.core_exp, k : M.atom -> M.exp) : M.exp =
+    case e of
+      C.Lit (C.CFlo r) => emitReal (r, k)
+    | C.Var v =>
+        (case IntMap.find (#vars env, v) of
+           SOME (VBLoopReal a) => k a
+         | _ => raise LowerError "evalUnboxedRealArith: expected VBLoopReal")
+    | C.PrimOp (nm, [a, b], _) =>
+        let
+          val opName =
+            case nm of
+              "+" => "real_add"
+            | "-" => "real_sub"
+            | "*" => "real_mul"
+            | "/" => "real_div"
+            | _ => raise LowerError ("evalUnboxedRealArith: bad op " ^ nm)
+        in
+          evalUnboxedRealArith (cx, env, a, fn ar =>
+            evalUnboxedRealArith (cx, env, b, fn br =>
+              let1 (realTy, prim2 (opName, realTy, realTy, realTy, ar, br), k)))
+        end
+    | _ => raise LowerError "evalUnboxedRealArith: unexpected expr"
+
+  fun expHasNoLam (e : C.core_exp) : bool =
+    case e of
+      C.Lit _ => true
+    | C.Var _ => true
+    | C.Global _ => true
+    | C.SetVar (_, r) => expHasNoLam r
+    | C.SetGlobal (_, _, r) => expHasNoLam r
+    | C.Lam _ => false
+    | C.App (f, args, _) => expHasNoLam f andalso List.all expHasNoLam args
+    | C.If (c, t, f) => expHasNoLam c andalso expHasNoLam t andalso expHasNoLam f
+    | C.Begin es => List.all expHasNoLam es
+    | C.Let (bs, b) => List.all (expHasNoLam o #2) bs andalso expHasNoLam b
+    | C.LetrecStar (bs, b) => List.all (expHasNoLam o #2) bs andalso expHasNoLam b
+    | C.PrimOp (_, args, _) => List.all expHasNoLam args
+    | C.CallCC (f, _) => expHasNoLam f
+    | C.Values es => List.all expHasNoLam es
+    | C.CallWithValues (p, c, _) => expHasNoLam p andalso expHasNoLam c
+    | C.DynamicWind (b, t, a, _) => expHasNoLam b andalso expHasNoLam t andalso expHasNoLam a
+    | C.WithExnHandler (h, t, _) => expHasNoLam h andalso expHasNoLam t
+    | C.Raise (ex, _) => expHasNoLam ex
+    | C.RaiseContinuable (ex, _) => expHasNoLam ex
+
+  fun inferLoopPlan (cx : ctx, lamId : int, selfGlob : (C.lib_ref * int) option,
+                     ps : int list, body : C.core_exp) : loop_kind list option =
+    if #joinRecDepth cx >= 2 then NONE
+    else
+      let
+        val argc = List.length ps
+        fun isSelf f =
+          case f of
+            C.Var v => IntMap.find (#varToLam (#optRes cx), v) = SOME lamId
+          | C.Global (lib, slot) =>
+              (case selfGlob of
+                 SOME (sl, ss) => sl = lib andalso ss = slot
+               | NONE => false)
+          | _ => false
+        val tailArgLists : C.core_exp list list ref = ref []
+        fun collectTails (inTail : bool, e : C.core_exp) : unit =
+          case e of
+            C.If (c, t, f) =>
+              (collectTails (false, c); collectTails (inTail, t); collectTails (inTail, f))
+          | C.Begin [] => ()
+          | C.Begin [x] => collectTails (inTail, x)
+          | C.Begin (x :: xs) => (collectTails (false, x); collectTails (inTail, C.Begin xs))
+          | C.Let (bs, b) =>
+              (List.app (fn (_, r) => collectTails (false, r)) bs; collectTails (inTail, b))
+          | C.LetrecStar (bs, b) =>
+              (List.app (fn (_, r) => collectTails (false, r)) bs; collectTails (inTail, b))
+          | C.App (f, args, _) =>
+              (List.app (fn a => collectTails (false, a)) args;
+               if inTail andalso isSelf f andalso List.length args = argc then
+                 tailArgLists := args :: !tailArgLists
+               else ())
+          | C.Lam _ => ()
+          | C.PrimOp (_, args, _) => List.app (fn a => collectTails (false, a)) args
+          | C.Values es => List.app (fn a => collectTails (false, a)) es
+          | C.CallWithValues (p, c, _) => (collectTails (false, p); collectTails (false, c))
+          | C.SetVar (_, r) => collectTails (false, r)
+          | C.SetGlobal (_, _, r) => collectTails (false, r)
+          | C.CallCC (f, _) => collectTails (false, f)
+          | C.DynamicWind (b, t, a, _) => (collectTails (false, b); collectTails (false, t); collectTails (false, a))
+          | C.WithExnHandler (h, t, _) => (collectTails (false, h); collectTails (false, t))
+          | C.Raise (ex, _) => collectTails (false, ex)
+          | C.RaiseContinuable (ex, _) => collectTails (false, ex)
+          | _ => ()
+        val () = collectTails (true, body)
+        val tails = !tailArgLists
+      in
+        if null tails then NONE
+        else
+          let
+            val bSize = coreExpSize body
+            val limit = if #joinRecDepth cx = 0 then 260 else 120
+          in
+            if bSize > limit then NONE
+            else
+              let
+                val usedInt = ref IntSet.empty
+                val usedReal = ref IntSet.empty
+                fun markIntVar (C.Var v) = usedInt := IntSet.add (!usedInt, v)
+                  | markIntVar _ = ()
+                fun markRealVar (C.Var v) = usedReal := IntSet.add (!usedReal, v)
+                  | markRealVar _ = ()
+                fun scanUses e =
+                  case e of
+                    C.PrimOp (nm, [a, b], _) =>
+                      (scanUses a; scanUses b;
+                       case nm of
+                         "fx+" => (markIntVar a; markIntVar b)
+                       | "fx-" => (markIntVar a; markIntVar b)
+                       | "fx*" => (markIntVar a; markIntVar b)
+                       | "fx<?" => (markIntVar a; markIntVar b)
+                       | "fx<=?" => (markIntVar a; markIntVar b)
+                       | "fx>?" => (markIntVar a; markIntVar b)
+                       | "fx>=?" => (markIntVar a; markIntVar b)
+                       | "fx=?" => (markIntVar a; markIntVar b)
+                       | "vector-ref" => markIntVar b
+                       | "bytevector-u8-ref" => markIntVar b
+                       | "string-ref" => markIntVar b
+                       | "/" =>
+                           (case (a, b) of
+                              (C.Lit (C.CFlo _), _) => markRealVar b
+                            | (_, C.Lit (C.CFlo _)) => markRealVar a
+                            | _ => ())
+                       | _ =>
+                           if nm = "+" orelse nm = "-" orelse nm = "*" orelse nm = "<"
+                              orelse nm = "<=" orelse nm = ">" orelse nm = ">=" orelse nm = "=" then
+                             (case (a, b) of
+                                (C.Lit (C.CInt _), _) => markIntVar b
+                              | (_, C.Lit (C.CInt _)) => markIntVar a
+                              | (C.Lit (C.CFlo _), _) => markRealVar b
+                              | (_, C.Lit (C.CFlo _)) => markRealVar a
+                              | _ => ())
+                           else ())
+                  | C.Lam _ => ()
+                  | C.App (f, args, _) => (scanUses f; List.app scanUses args)
+                  | C.If (c, t, f) => (scanUses c; scanUses t; scanUses f)
+                  | C.Begin es => List.app scanUses es
+                  | C.Let (bs, b) => (List.app (scanUses o #2) bs; scanUses b)
+                  | C.LetrecStar (bs, b) => (List.app (scanUses o #2) bs; scanUses b)
+                  | C.PrimOp (_, args, _) => List.app scanUses args
+                  | C.Values es => List.app scanUses es
+                  | C.CallWithValues (p, c, _) => (scanUses p; scanUses c)
+                  | C.SetVar (_, r) => scanUses r
+                  | C.SetGlobal (_, _, r) => scanUses r
+                  | _ => ()
+                val () = scanUses body
+
+                fun isIntExpr (candSet : IntSet.set, e : C.core_exp) : bool =
+                  case e of
+                    C.Lit (C.CInt z) => fitsFixnum z
+                  | C.Var v => IntSet.member (candSet, v)
+                  | C.PrimOp (nm, [a, b], _) =>
+                      (nm = "+" orelse nm = "-" orelse nm = "*"
+                       orelse nm = "fx+" orelse nm = "fx-" orelse nm = "fx*")
+                      andalso isIntExpr (candSet, a) andalso isIntExpr (candSet, b)
+                  | _ => false
+
+                fun isRealExpr (candSet : IntSet.set, e : C.core_exp) : bool =
+                  case e of
+                    C.Lit (C.CFlo _) => true
+                  | C.Var v => IntSet.member (candSet, v)
+                  | C.PrimOp (nm, [a, b], _) =>
+                      (nm = "+" orelse nm = "-" orelse nm = "*" orelse nm = "/")
+                      andalso isRealExpr (candSet, a) andalso isRealExpr (candSet, b)
+                  | _ => false
+
+                val indexedPs = ListPair.zip (ps, List.tabulate (argc, fn i => i))
+                val initInts = List.foldl (fn (p, s) => IntSet.add (s, p)) IntSet.empty ps
+                fun fixInt (cand : IntSet.set, candSz : int) : IntSet.set =
+                  let
+                    val (next, nextSz) =
+                      List.foldl (fn ((p, idx), (s, n)) =>
+                        if not (IntSet.member (cand, p)) then (s, n)
+                        else
+                          let
+                            val allOk = List.all (fn args => isIntExpr (cand, List.nth (args, idx))) tails
+                            val changedOrUsed =
+                              IntSet.member (!usedInt, p)
+                              orelse List.exists (fn args =>
+                                case List.nth (args, idx) of
+                                  C.Var v => v <> p
+                                | _ => true) tails
+                          in
+                            if allOk andalso changedOrUsed then (IntSet.add (s, p), n + 1) else (s, n)
+                          end) (IntSet.empty, 0) indexedPs
+                  in
+                    if nextSz = candSz then cand else fixInt (next, nextSz)
+                  end
+                val finalInts = fixInt (initInts, argc)
+
+                val (initReals, initRealSz) =
+                  List.foldl (fn (p, (s, n)) =>
+                    if IntSet.member (finalInts, p) then (s, n) else (IntSet.add (s, p), n + 1))
+                    (IntSet.empty, 0) ps
+                fun fixReal (cand : IntSet.set, candSz : int) : IntSet.set =
+                  let
+                    val (next, nextSz) =
+                      List.foldl (fn ((p, idx), (s, n)) =>
+                        if not (IntSet.member (cand, p)) then (s, n)
+                        else
+                          let
+                            val allOk = List.all (fn args => isRealExpr (cand, List.nth (args, idx))) tails
+                            val changedOrUsed =
+                              IntSet.member (!usedReal, p)
+                              orelse List.exists (fn args =>
+                                case List.nth (args, idx) of
+                                  C.Var v => v <> p
+                                | _ => true) tails
+                          in
+                            if allOk andalso changedOrUsed then (IntSet.add (s, p), n + 1) else (s, n)
+                          end) (IntSet.empty, 0) indexedPs
+                  in
+                    if nextSz = candSz then cand else fixReal (next, nextSz)
+                  end
+                val finalReals = fixReal (initReals, initRealSz)
+
+                val rawKinds =
+                  List.map (fn p =>
+                    if IntSet.member (finalInts, p) then LKInt
+                    else if IntSet.member (finalReals, p) then LKReal
+                    else LKVal) ps
+                val hasUnboxed = List.exists (fn k => k <> LKVal) rawKinds
+                val finalKinds =
+                  if hasUnboxed andalso (bSize > 160 orelse not (expHasNoLam body)) then
+                    List.map (fn _ => LKVal) ps
+                  else rawKinds
+              in
+                SOME finalKinds
+              end
+          end
+      end
+
   fun buildLamFunsAndWrapper (cx : ctx, env : lex_env, lamId : int,
                               rawClauses : (C.arity * int list * C.core_exp) list)
       : M.fundef list * (lex_env -> (M.atom -> M.exp) -> M.exp) =
     let
       (* its bodies are functions of their own, which bail out with a value *)
-      val cx = withBail (cx, valueBail cx)
+      val cx = clearActiveLoop (withBail (cx, valueBail cx))
       val st = #st cx
       val scmTy = #scmTy st
       val procTy = #procTy st
@@ -1438,7 +2302,7 @@ struct
         let
           val ar = #arity ce
           val ps' = List.map (fn p => (p, fresh ())) ps
-          val env' = List.foldl (fn ((p, mp), m) => IntMap.insert (m, p, VBAtom (aVar mp))) env ps'
+          val env' = List.foldl (fn ((p, mp), m) => bindVar (m, p, VBAtom (aVar mp))) env ps'
         in
           case (#dirStamp ce, #cpsStamp ce) of
             (SOME dSt, NONE) =>
@@ -1447,7 +2311,7 @@ struct
                   case (ar, ps') of
                     (C.Fixed 0, []) => [(fresh (), Ty.unit)]
                   | _ => List.map (fn (_, mp) => (mp, scmTy)) ps'
-                val mBody = lowerDirect (cx, env', body, true, fn res => M.Return (M.Atom res))
+                val mBody = withNewFunEpoch (cx, fn () => buildDirectBody (cx, env', lamId, NONE, aFun dSt, ar, ps', body))
               in
                 [{name = dSt, label = SOME (baseLabel ^ "$d" ^ Int.toString idx),
                   tyvars = [], params = midParams, result = scmTy, body = mBody}]
@@ -1456,7 +2320,7 @@ struct
               let
                 val kVar = fresh ()
                 val midParams = (kVar, kTy) :: List.map (fn (_, mp) => (mp, scmTy)) ps'
-                val mBody = lowerCps (cx, env', body, aVar kVar)
+                val mBody = withNewFunEpoch (cx, fn () => lowerCps (cx, env', body, aVar kVar))
               in
                 [{name = cSt, label = SOME (baseLabel ^ "$c" ^ Int.toString idx),
                   tyvars = [], params = midParams, result = Ty.unit, body = mBody}]
@@ -1467,7 +2331,7 @@ struct
                   case (ar, ps') of
                     (C.Fixed 0, []) => [(fresh (), Ty.unit)]
                   | _ => List.map (fn (_, mp) => (mp, scmTy)) ps'
-                val dirBody = lowerDirect (cx, env', body, true, fn res => M.Return (M.Atom res))
+                val dirBody = withNewFunEpoch (cx, fn () => buildDirectBody (cx, env', lamId, NONE, aFun dSt, ar, ps', body))
                 val dirDef = {
                   name = dSt, label = SOME (baseLabel ^ "$d" ^ Int.toString idx),
                   tyvars = [], params = midDirParams, result = scmTy, body = dirBody
@@ -1480,13 +2344,14 @@ struct
                   | _ => List.map (fn (v, _) => aVar v) cpsArgPs
                 val dCallAtom = if #isGlobal ll then aGlob dSt else aVar dSt
                 val cpsBody =
-                  let1 (scmTy, M.App (dCallAtom, dCallArgs), fn res =>
-                    if isTot then M.Return (M.App (aVar kVar, [res]))
-                    else
-                      emitErrFlag (cx, fn hasErr =>
-                        M.If (hasErr,
-                          emitCpsRaisePendingErr (cx, aVar kVar),
-                          M.Return (M.App (aVar kVar, [res])))))
+                  withNewFunEpoch (cx, fn () =>
+                    let1 (scmTy, M.App (dCallAtom, dCallArgs), fn res =>
+                      if isTot then M.Return (M.App (aVar kVar, [res]))
+                      else
+                        emitErrFlag (cx, fn hasErr =>
+                          M.If (hasErr,
+                            emitCpsRaisePendingErr (cx, aVar kVar),
+                            M.Return (M.App (aVar kVar, [res]))))))
                 val cpsDef = {
                   name = cSt, label = SOME (baseLabel ^ "$c" ^ Int.toString idx),
                   tyvars = [], params = (kVar, kTy) :: cpsArgPs, result = Ty.unit, body = cpsBody
@@ -1503,14 +2368,15 @@ struct
           (SOME tSt, SOME n, [ce], [(_, ps, body)]) =>
             let
               val ps' = List.map (fn p => (p, fresh ())) ps
-              val env' = List.foldl (fn ((p, mp), m) => IntMap.insert (m, p, VBAtom (aVar mp))) env ps'
+              val env' = List.foldl (fn ((p, mp), m) => bindVar (m, p, VBAtom (aVar mp))) env ps'
               val midParams =
                 case (#arity ce, ps') of
                   (C.Fixed 0, []) => [(fresh (), Ty.unit)]
                 | _ => List.map (fn (_, mp) => (mp, scmTy)) ps'
             in
               [{name = tSt, label = SOME (baseLabel ^ "$t"), tyvars = [], params = midParams,
-                result = resultsTy (cx, n), body = lowerResults (cx, env', body, n)}]
+                result = resultsTy (cx, n),
+                body = withNewFunEpoch (cx, fn () => lowerResults (cx, env', body, n))}]
             end
         | _ => []
 
@@ -1711,10 +2577,88 @@ struct
       else (rawDefs, fn _ => fn cont => cont (aGlob (#gVoid cx)))
     end
 
+  and buildDirectBody (cx : ctx, env : lex_env, lamId : int, selfGlob : (C.lib_ref * int) option,
+                       dFunAtom : M.atom, ar : C.arity, ps' : (int * int) list,
+                       body : C.core_exp) : M.exp =
+    let
+      val scmTy = #scmTy (#st cx)
+      fun kindToTy LKInt = Ty.int
+        | kindToTy LKReal = realTy
+        | kindToTy LKVal = scmTy
+      fun defaultBody () = lowerDirect (cx, env, body, true, fn res => M.Return (M.Atom res))
+    in
+      case ar of
+        C.Fixed _ =>
+          (case inferLoopPlan (cx, lamId, selfGlob, List.map #1 ps', body) of
+             NONE => defaultBody ()
+           | SOME kinds =>
+               let
+                 val jLoop = fresh ()
+                 val loopParams =
+                   List.map (fn ((p, _), k) => (p, fresh (), k)) (ListPair.zip (ps', kinds))
+                 val midLoopParams =
+                   List.map (fn (_, lv, k) => (lv, kindToTy k)) loopParams
+                 val loopEnv =
+                   List.foldl (fn ((p, lv, k), m) =>
+                     let
+                       val vb =
+                         case k of
+                           LKInt => VBLoopInt (aVar lv)
+                         | LKReal => VBLoopReal (aVar lv)
+                         | LKVal => VBAtom (aVar lv)
+                     in
+                       bindVar (m, p, vb)
+                     end) env loopParams
+                 val lp : active_loop = {
+                   lamId = lamId,
+                   selfGlob = selfGlob,
+                   jLoop = jLoop,
+                   params = kinds,
+                   dSlow = SOME dFunAtom
+                 }
+                 val fastBody =
+                   lowerDirect (withActiveLoop (cx, lp), loopEnv, body, true,
+                     fn res => M.Return (M.Atom res))
+                 val hasUnboxed = List.exists (fn k => k <> LKVal) kinds
+               in
+                 if not hasUnboxed then
+                   M.JoinRec (jLoop, midLoopParams, fastBody,
+                     M.Jump (jLoop, List.map (fn (_, mp) => aVar mp) ps'))
+                 else
+                   let
+                     val jSlow = fresh ()
+                     val slowBody =
+                       lowerDirect (withNoJoinRec cx, env, body, true,
+                         fn res => M.Return (M.Atom res))
+                     fun checkAndUnbox ([], acc) =
+                           M.JoinRec (jLoop, midLoopParams, fastBody,
+                             M.Jump (jLoop, List.rev acc))
+                       | checkAndUnbox (((_, mp), k) :: rest, acc) =
+                           (case k of
+                              LKVal => checkAndUnbox (rest, aVar mp :: acc)
+                            | LKInt =>
+                                emitCase (cx, env, aVar mp, [
+                                  (tagFix,
+                                   let1 (Ty.int, M.Decon (tagFix, scmTy, aVar mp), fn ai =>
+                                     checkAndUnbox (rest, ai :: acc)))
+                                ], SOME (M.Jump (jSlow, [])))
+                            | LKReal =>
+                                emitCase (cx, env, aVar mp, [
+                                  (tagFlo,
+                                   let1 (realTy, M.Decon (tagFlo, scmTy, aVar mp), fn ar =>
+                                     checkAndUnbox (rest, ar :: acc)))
+                                ], SOME (M.Jump (jSlow, []))))
+                   in
+                     M.Join (jSlow, [], slowBody,
+                       checkAndUnbox (ListPair.zip (ps', kinds), []))
+                   end
+               end)
+      | C.AtLeast _ => defaultBody ()
+    end
+
   and lowerBindings (cx : ctx, env : lex_env, bs : (int * C.core_exp) list,
                      isRec : bool, bodyK : lex_env -> M.exp) : M.exp =
     let
-      val varToLam = #varToLam (#optRes cx)
       val lamTable = #lamTable cx
       val refScmTy = Ty.refTy (#scmTy (#st cx))
     in
@@ -1729,14 +2673,23 @@ struct
                   M.Fun (funs,
                     if isEsc then
                       buildVal env (fn pv =>
-                        evalSeq (rest, IntMap.insert (accEnv, v, VBAtom pv)))
+                        evalSeq (rest, bindVar (accEnv, v, VBAtom pv)))
                     else
-                      evalSeq (rest, accEnv))
+                      evalSeq (rest, bindVar (accEnv, v, VBAtom (aGlob (#gVoid cx)))))
                 end
             | evalSeq ((v, rhs) :: rest, accEnv) =
                 (* Evaluate RHS in outer env! *)
-                lowerDirect (cx, env, rhs, false, fn rv =>
-                  evalSeq (rest, IntMap.insert (accEnv, v, VBAtom rv)))
+                lowerDirectE (cx, env, rhs, false, fn (rhsEnv, rv) =>
+                  let
+                    val accEnv' =
+                      case knownTagOf (cx, rhsEnv, rv) of
+                        SOME t => noteTag (cx, bindVar (accEnv, v, VBAtom rv), rv, t)
+                      | NONE => bindVar (accEnv, v, VBAtom rv)
+                    fun next () = evalSeq (rest, accEnv')
+                  in
+                    if expIsSingleValue (cx, rhs) then next ()
+                    else emitMvCountSet (cx, cInt 1, next ())
+                  end)
         in
           if List.all (fn (_, r) => case r of C.Lam _ => true | _ => expIsContFree (cx, r)) bs then
             evalSeq (bs, env)
@@ -1747,7 +2700,7 @@ struct
       else
         (* Recursive LetrecStar of Lams (after ScmLetrec.fix) *)
         let
-          val escInside = collectVarEscapesInLams (bs, varToLam)
+          val escInside = collectVarEscapesInLams (#optRes cx, bs)
           fun prepCells ([], accEnv, cells, k) = k (accEnv, List.rev cells)
             | prepCells ((v, C.Lam {id, ...}) :: rest, accEnv, cells, k) =
                 let
@@ -1755,7 +2708,9 @@ struct
                 in
                   if isEsc andalso IntSet.member (escInside, v) then
                     let1 (refScmTy, prim1 ("ref_new", #scmTy (#st cx), refScmTy, aGlob (#gVoid cx)), fn cell =>
-                      prepCells (rest, IntMap.insert (accEnv, v, VBCell cell), (v, id, cell) :: cells, k))
+                      prepCells (rest, bindVar (accEnv, v, VBCell cell), (v, id, cell) :: cells, k))
+                  else if not isEsc then
+                    prepCells (rest, bindVar (accEnv, v, VBAtom (aGlob (#gVoid cx))), cells, k)
                   else
                     prepCells (rest, accEnv, cells, k)
                 end
@@ -1774,7 +2729,7 @@ struct
                     let
                       fun patchCells ([], finalEnv) = bodyK finalEnv
                         | patchCells ((v, _, cell) :: rest, finalEnv) =
-                            (case IntMap.find (finalEnv, v) of
+                            (case IntMap.find (#vars finalEnv, v) of
                                SOME (VBAtom pv) =>
                                  letU (prim2 ("ref_set", refScmTy, #scmTy (#st cx), Ty.unit, cell, pv),
                                    patchCells (rest, finalEnv))
@@ -1788,9 +2743,9 @@ struct
                     in
                       if isEsc then
                         buildVal accEnv (fn pv =>
-                          initVals (rest, IntMap.insert (accEnv, v, VBAtom pv)))
+                          initVals (rest, bindVar (accEnv, v, VBAtom pv)))
                       else
-                        initVals (rest, accEnv)
+                        initVals (rest, bindVar (accEnv, v, VBAtom (aGlob (#gVoid cx))))
                     end
             in
               M.Fun (allFuns, initVals (pairs, recEnv))
@@ -1835,6 +2790,225 @@ struct
           end
     end
 
+  and lowerCond (cx0 : ctx, env : lex_env, modeIsCps : M.atom option, cond : C.core_exp,
+                 onTrue : lex_env -> M.exp, onFalse : lex_env -> M.exp) : M.exp =
+    let
+      val cx =
+        case modeIsCps of
+          SOME kAtom => withBail (cx0, fn () => emitCpsRaisePendingErr (cx0, kAtom))
+        | NONE => cx0
+      val st = #st cx
+      val scmTy = #scmTy st
+      val floFast = true
+
+      fun eval1 (e : C.core_exp, k : lex_env * M.atom -> M.exp) : M.exp =
+        lowerDirectE (cx, env, e, false, fn (env', a) =>
+          if expIsSingleValue (cx, e) then k (env', a)
+          else emitMvCountSet (cx, cInt 1, k (env', a)))
+
+      fun eval2 (e1 : C.core_exp, e2 : C.core_exp, k : lex_env * M.atom * M.atom -> M.exp) : M.exp =
+        eval1 (e1, fn (env1, a1) =>
+          lowerDirectE (cx, env1, e2, false, fn (env2, a2) =>
+            if expIsSingleValue (cx, e2) then k (env2, a1, a2)
+            else emitMvCountSet (cx, cInt 1, k (env2, a1, a2))))
+
+      fun withTwoJoins (envJ : lex_env, mk : ((unit -> M.exp) * (unit -> M.exp)) -> M.exp) : M.exp =
+        let
+          val jT = fresh ()
+          val jF = fresh ()
+        in
+          M.Join (jT, [], onTrue envJ,
+            M.Join (jF, [], onFalse envJ,
+              mk (fn () => M.Jump (jT, []), fn () => M.Jump (jF, []))))
+        end
+
+      fun tagPredCond (tags : int list, e : C.core_exp) : M.exp =
+        eval1 (e, fn (env', a) =>
+          case knownPredTagOf (cx, env', a) of
+            SOME t =>
+              if List.exists (fn x => x = t) tags then onTrue env' else onFalse env'
+          | NONE =>
+              (case tags of
+                 [singleTag] =>
+                   M.Case (a, [(singleTag, onTrue (noteTag (cx, env', a, singleTag)))],
+                           SOME (onFalse env'))
+               | _ =>
+                   withTwoJoins (env', fn (goT, goF) =>
+                     M.Case (a, List.map (fn t => (t, goT ())) tags, SOME (goF ())))))
+
+      fun cmpCond (nm : string, cmpInt : string, cmpReal : string, e1 : C.core_exp, e2 : C.core_exp) : M.exp =
+        case (evalSimpleUnboxedInt (env, e1), evalSimpleUnboxedInt (env, e2)) of
+          (SOME i1, SOME i2) =>
+            let1 (Ty.bool, prim2 (cmpInt, Ty.int, Ty.int, Ty.bool, i1, i2), fn b =>
+              M.If (b, onTrue env, onFalse env))
+        | _ =>
+            (case (isPureRealLoopExpr (env, e1), isPureRealLoopExpr (env, e2)) of
+               (true, true) =>
+                 evalUnboxedRealArith (cx, env, e1, fn r1 =>
+                   evalUnboxedRealArith (cx, env, e2, fn r2 =>
+                     let1 (Ty.bool, prim2 (cmpReal, realTy, realTy, Ty.bool, r1, r2), fn b =>
+                       M.If (b, onTrue env, onFalse env))))
+             | _ =>
+                 eval2 (e1, e2, fn (env', a, b) =>
+                   withTwoJoins (env', fn (goT, goF) =>
+                     let
+                       fun slow () =
+                         emitPrimSlowCallBool (cx, modeIsCps, nm, [a, b], fn res =>
+                           M.If (res, goT (), goF ()))
+                       val floArms =
+                         if not (String.isPrefix "fx" nm) andalso floFast then
+                           [(tagFlo,
+                             let1 (realTy, M.Decon (tagFlo, scmTy, a), fn ar =>
+                               emitCase (cx, env', b, [
+                                 (tagFlo,
+                                  let1 (realTy, M.Decon (tagFlo, scmTy, b), fn br =>
+                                    let1 (Ty.bool, prim2 (cmpReal, realTy, realTy, Ty.bool, ar, br), fn res =>
+                                      M.If (res, goT (), goF ()))))
+                               ], SOME (slow ()))))]
+                         else []
+                     in
+                       emitCase (cx, env', a,
+                         (tagFix,
+                          let1 (Ty.int, M.Decon (tagFix, scmTy, a), fn ai =>
+                            emitCase (cx, env', b, [
+                              (tagFix,
+                               let1 (Ty.int, M.Decon (tagFix, scmTy, b), fn bi =>
+                                 let1 (Ty.bool, prim2 (cmpInt, Ty.int, Ty.int, Ty.bool, ai, bi), fn res =>
+                                   M.If (res, goT (), goF ()))))
+                            ], SOME (slow ())))) :: floArms,
+                         SOME (slow ()))
+                     end)))
+
+      fun signCond (nm : string, cmpInt : string, cmpReal : string, e : C.core_exp) : M.exp =
+        case evalSimpleUnboxedInt (env, e) of
+          SOME i1 =>
+            let1 (Ty.bool, prim2 (cmpInt, Ty.int, Ty.int, Ty.bool, i1, cInt 0), fn b =>
+              M.If (b, onTrue env, onFalse env))
+        | NONE =>
+            if isPureRealLoopExpr (env, e) then
+              evalUnboxedRealArith (cx, env, e, fn r1 =>
+                emitReal (0.0, fn zReal =>
+                  let1 (Ty.bool, prim2 (cmpReal, realTy, realTy, Ty.bool, r1, zReal), fn b =>
+                    M.If (b, onTrue env, onFalse env))))
+            else
+              eval1 (e, fn (env', a) =>
+                withTwoJoins (env', fn (goT, goF) =>
+                  let
+                    fun slow () =
+                      emitPrimSlowCallBool (cx, modeIsCps, nm, [a], fn res =>
+                        M.If (res, goT (), goF ()))
+                  in
+                    emitCase (cx, env', a, [
+                      (tagFix,
+                       let1 (Ty.int, M.Decon (tagFix, scmTy, a), fn ai =>
+                         let1 (Ty.bool, prim2 (cmpInt, Ty.int, Ty.int, Ty.bool, ai, cInt 0), fn res =>
+                           M.If (res, goT (), goF ())))),
+                      (tagFlo,
+                       let1 (realTy, M.Decon (tagFlo, scmTy, a), fn ar =>
+                         emitReal (0.0, fn zReal =>
+                           let1 (Ty.bool, prim2 (cmpReal, realTy, realTy, Ty.bool, ar, zReal), fn res =>
+                             M.If (res, goT (), goF ())))))
+                    ], SOME (slow ()))
+                  end))
+
+      fun eqCond (isEqv : bool, e1 : C.core_exp, e2 : C.core_exp) : M.exp =
+        case (evalSimpleUnboxedInt (env, e1), evalSimpleUnboxedInt (env, e2)) of
+          (SOME i1, SOME i2) =>
+            let1 (Ty.bool, prim2 ("imm_eq", Ty.int, Ty.int, Ty.bool, i1, i2), fn b =>
+              M.If (b, onTrue env, onFalse env))
+        | _ =>
+            eval2 (e1, e2, fn (env', a, b) =>
+              withTwoJoins (env', fn (goT, goF) =>
+                let
+                  val slowNm = if isEqv then "eqv?" else "eq?"
+                  fun slow () =
+                    emitPrimSlowCallBool (cx, modeIsCps, slowNm, [a, b], fn res =>
+                      M.If (res, goT (), goF ()))
+                  val floArms = if isEqv then [(tagFlo, slow ())] else []
+                  val numArms = if isEqv then [(tagRat, slow ()), (tagComp, slow ())] else []
+                in
+                  let1 (Ty.bool, prim2 ("ptr_eq", scmTy, scmTy, Ty.bool, a, b), fn same =>
+                    M.If (same, goT (),
+                      emitCase (cx, env', a, [
+                        (tagFix,
+                         emitCase (cx, env', b, [
+                           (tagFix,
+                            let1 (Ty.int, M.Decon (tagFix, scmTy, a), fn ai =>
+                              let1 (Ty.int, M.Decon (tagFix, scmTy, b), fn bi =>
+                                let1 (Ty.bool, prim2 ("imm_eq", Ty.int, Ty.int, Ty.bool, ai, bi), fn eq =>
+                                  M.If (eq, goT (), goF ())))))
+                         ], SOME (goF ()))),
+                        (tagBool,
+                         emitCase (cx, env', b, [
+                           (tagBool,
+                            let1 (Ty.bool, M.Decon (tagBool, scmTy, a), fn ab =>
+                              let1 (Ty.bool, M.Decon (tagBool, scmTy, b), fn bb =>
+                                let1 (Ty.bool, prim2 ("imm_eq", Ty.bool, Ty.bool, Ty.bool, ab, bb), fn eq =>
+                                  M.If (eq, goT (), goF ())))))
+                         ], SOME (goF ()))),
+                        (tagChar,
+                         emitCase (cx, env', b, [
+                           (tagChar,
+                            let1 (Ty.int, M.Decon (tagChar, scmTy, a), fn ac =>
+                              let1 (Ty.int, M.Decon (tagChar, scmTy, b), fn bc =>
+                                let1 (Ty.bool, prim2 ("imm_eq", Ty.int, Ty.int, Ty.bool, ac, bc), fn eq =>
+                                  M.If (eq, goT (), goF ())))))
+                         ], SOME (goF ()))),
+                        (tagSym,
+                         emitCase (cx, env', b, [
+                           (tagSym,
+                            let1 (Ty.tuple [Ty.int, Ty.string], M.Decon (tagSym, scmTy, a), fn ta =>
+                              let1 (Ty.tuple [Ty.int, Ty.string], M.Decon (tagSym, scmTy, b), fn tb =>
+                                let1 (Ty.int, M.Select (0, ta), fn ia =>
+                                  let1 (Ty.int, M.Select (0, tb), fn ib =>
+                                    let1 (Ty.bool, prim2 ("imm_eq", Ty.int, Ty.int, Ty.bool, ia, ib), fn eq =>
+                                      M.If (eq, goT (), goF ())))))))
+                         ], SOME (goF ()))),
+                        (tagBig, slow ()),
+                        (tagPort, slow ()),
+                        (tagHashtab, slow ()),
+                        (tagParam, slow ())
+                      ] @ floArms @ numArms, SOME (goF ()))))
+                end))
+    in
+      case cond of
+        C.Lit (C.CBool false) => onFalse env
+      | C.Lit _ => onTrue env
+      | C.PrimOp ("not", [x], _) => lowerCond (cx, env, modeIsCps, x, onFalse, onTrue)
+      | C.PrimOp ("null?", [e], _) => tagPredCond ([tagNil], e)
+      | C.PrimOp ("pair?", [e], _) => tagPredCond ([tagPair], e)
+      | C.PrimOp ("boolean?", [e], _) => tagPredCond ([tagBool], e)
+      | C.PrimOp ("char?", [e], _) => tagPredCond ([tagChar], e)
+      | C.PrimOp ("symbol?", [e], _) => tagPredCond ([tagSym], e)
+      | C.PrimOp ("string?", [e], _) => tagPredCond ([tagStr], e)
+      | C.PrimOp ("vector?", [e], _) => tagPredCond ([tagVec], e)
+      | C.PrimOp ("bytevector?", [e], _) => tagPredCond ([tagBytevec], e)
+      | C.PrimOp ("procedure?", [e], _) => tagPredCond ([tagProc, tagCont], e)
+      | C.PrimOp ("fixnum?", [e], _) => tagPredCond ([tagFix], e)
+      | C.PrimOp ("eof-object?", [e], _) => tagPredCond ([tagEof], e)
+      | C.PrimOp ("void?", [e], _) => tagPredCond ([tagVoid], e)
+      | C.PrimOp ("number?", [e], _) => tagPredCond ([tagFix, tagBig, tagRat, tagFlo, tagComp], e)
+      | C.PrimOp ("complex?", [e], _) => tagPredCond ([tagFix, tagBig, tagRat, tagFlo, tagComp], e)
+      | C.PrimOp ("zero?", [e], _) => signCond ("zero?", "imm_eq", "real_eq", e)
+      | C.PrimOp ("positive?", [e], _) => signCond ("positive?", "int_gt", "real_gt", e)
+      | C.PrimOp ("negative?", [e], _) => signCond ("negative?", "int_lt", "real_lt", e)
+      | C.PrimOp ("eq?", [e1, e2], _) => eqCond (false, e1, e2)
+      | C.PrimOp ("eqv?", [e1, e2], _) => eqCond (true, e1, e2)
+      | C.PrimOp ("<", [e1, e2], _) => cmpCond ("<", "int_lt", "real_lt", e1, e2)
+      | (C.PrimOp (">", [e1, e2], _)) => cmpCond (">", "int_gt", "real_gt", e1, e2)
+      | (C.PrimOp ("<=", [e1, e2], _)) => cmpCond ("<=", "int_le", "real_le", e1, e2)
+      | (C.PrimOp (">=", [e1, e2], _)) => cmpCond (">=", "int_ge", "real_ge", e1, e2)
+      | (C.PrimOp ("=", [e1, e2], _)) => cmpCond ("=", "imm_eq", "real_eq", e1, e2)
+      | (C.PrimOp ("fx<?", [e1, e2], _)) => cmpCond ("fx<?", "int_lt", "real_lt", e1, e2)
+      | (C.PrimOp ("fx>?", [e1, e2], _)) => cmpCond ("fx>?", "int_gt", "real_gt", e1, e2)
+      | (C.PrimOp ("fx<=?", [e1, e2], _)) => cmpCond ("fx<=?", "int_le", "real_le", e1, e2)
+      | (C.PrimOp ("fx>=?", [e1, e2], _)) => cmpCond ("fx>=?", "int_ge", "real_ge", e1, e2)
+      | (C.PrimOp ("fx=?", [e1, e2], _)) => cmpCond ("fx=?", "imm_eq", "real_eq", e1, e2)
+      | _ =>
+          eval1 (cond, fn (env', cv) =>
+            isTruthyJoin (cx, env', cv, onTrue, onFalse))
+    end
+
   (* `lowerResults (cx, env, body, n)`: the body of a direct function that
      gives back the `n` values of every return of `body` as a tuple (a twin,
      or a fused producer): a `values` makes the tuple, and a call in a tail
@@ -1847,7 +3021,9 @@ struct
       val cx = withBail (cx0, fn () => giveBack (List.tabulate (n, fn _ => aGlob (#gVoid cx0))))
       fun evalList (_, [], acc, k) = k (List.rev acc)
         | evalList (env, e :: rest, acc, k) =
-            lowerDirect (cx, env, e, false, fn a => evalList (env, rest, a :: acc, k))
+            lowerDirectE (cx, env, e, false, fn (env', a) =>
+              if expIsSingleValue (cx, e) then evalList (env', rest, a :: acc, k)
+              else emitMvCountSet (cx, cInt 1, evalList (env', rest, a :: acc, k)))
       fun go (env : lex_env, e : C.core_exp) : M.exp =
         case e of
           C.Values es =>
@@ -1870,11 +3046,12 @@ struct
               | NONE => raise LowerError "call of a procedure without a twin in a tail of a twin"
             end
         | C.If (c, t, f) =>
-            lowerDirect (cx, env, c, false, fn cv =>
-              isTruthyJoin (cx, cv, fn () => go (env, t), fn () => go (env, f)))
+            lowerCond (cx, env, NONE, c, fn env' => go (env', t), fn env' => go (env', f))
         | C.Begin [e] => go (env, e)
         | C.Begin (e :: rest) =>
-            lowerDirect (cx, env, e, false, fn _ => go (env, C.Begin rest))
+            lowerDirectE (cx, env, e, false, fn (env', _) =>
+              if expIsSingleValue (cx, e) then go (env', C.Begin rest)
+              else emitMvCountSet (cx, cInt 1, go (env', C.Begin rest)))
         | C.Let (bs, b) => lowerBindings (cx, env, bs, false, fn env' => go (env', b))
         | C.LetrecStar (bs, b) => lowerBindings (cx, env, bs, true, fn env' => go (env', b))
         | _ => raise LowerError "a tail of a twin that gives no values"
@@ -1915,7 +3092,8 @@ struct
             val u = fresh ()
           in
             M.Fun ([{name = f, label = SOME "cwv_producer", tyvars = [], params = [(u, Ty.unit)],
-                     result = tupTy, body = lowerResults (cx, env, body, n)}],
+                     result = tupTy,
+                     body = withNewFunEpoch (cx, fn () => lowerResults (clearActiveLoop cx, env, body, n))}],
                    callAndTake (aVar f, isTotal id))
           end
       | C.Var v =>
@@ -1928,17 +3106,83 @@ struct
       | _ => raise LowerError "fused producer neither a thunk nor bound to one"
     end
 
-  and lowerDirect (cx : ctx, env : lex_env, exp : C.core_exp, inTail : bool,
-                   cont : M.atom -> M.exp) : M.exp =
+  and expIsEffectFree (e : C.core_exp) : bool =
+    case e of
+      C.Lit _ => true
+    | C.Var _ => true
+    | C.Global _ => true
+    | C.Lam _ => true
+    | C.If (c, t, f) =>
+        expIsEffectFree c andalso expIsEffectFree t andalso expIsEffectFree f
+    | C.Begin es => List.all expIsEffectFree es
+    | C.Let (bs, b) =>
+        List.all (fn (_, r) => expIsEffectFree r) bs andalso expIsEffectFree b
+    | C.LetrecStar (bs, b) =>
+        List.all (fn (_, r) => expIsEffectFree r) bs andalso expIsEffectFree b
+    | C.PrimOp (nm, args, _) =>
+        nm <> "set-car!" andalso nm <> "set-cdr!"
+        andalso nm <> "vector-set!" andalso nm <> "vector-fill!"
+        andalso nm <> "string-set!" andalso nm <> "string-fill!"
+        andalso nm <> "bytevector-u8-set!" andalso nm <> "bytevector-copy!"
+        andalso nm <> "bytevector-fill!"
+        andalso nm <> "$box-set!" andalso nm <> "set-box!"
+        andalso nm <> "hashtable-set!" andalso nm <> "hashtable-delete!"
+        andalso nm <> "hashtable-clear!" andalso nm <> "hashtable-update!"
+        andalso nm <> "apply" andalso nm <> "$apply"
+        andalso List.all expIsEffectFree args
+    | _ => false
+
+  and lowerDirectE (cx : ctx, env : lex_env, exp : C.core_exp, inTail : bool,
+                    cont : lex_env * M.atom -> M.exp) : M.exp =
     let
       val scmTy = #scmTy (#st cx)
-      fun evalList ([], acc, k) = k (List.rev acc)
-        | evalList (e :: rest, acc, k) =
-            lowerDirect (cx, env, e, false, fn a => evalList (rest, a :: acc, k))
+      fun evalSingle (env0 : lex_env, e : C.core_exp, k : lex_env * M.atom -> M.exp) : M.exp =
+        lowerDirectE (cx, env0, e, false, fn (env1, a) =>
+          if expIsSingleValue (cx, e) then k (env1, a)
+          else emitMvCountSet (cx, cInt 1, k (env1, a)))
+      fun evalList (_, [], acc, k) = k (env, List.rev acc)
+        | evalList (env0, e :: rest, acc, k) =
+            let
+              fun step (env1, a) =
+                if null rest then
+                  if expIsSingleValue (cx, e) then k (env1, List.rev (a :: acc))
+                  else emitMvCountSet (cx, cInt 1, k (env1, List.rev (a :: acc)))
+                else
+                  if expIsSingleValue (cx, e) then
+                    evalListLoop (env1, rest, a :: acc, k)
+                  else
+                    emitMvCountSet (cx, cInt 1, evalListLoop (env1, rest, a :: acc, k))
+            in
+              lowerDirectE (cx, env0, e, false, step)
+            end
+      and evalListLoop (env0, [], acc, k) = k (env0, List.rev acc)
+        | evalListLoop (env0, e :: rest, acc, k) =
+            evalSingle (env0, e, fn (env1, a) => evalListLoop (env1, rest, a :: acc, k))
+
+      fun hasUnboxedIntVar (C.Var v) =
+            (case IntMap.find (#vars env, v) of SOME (VBLoopInt _) => true | _ => false)
+        | hasUnboxedIntVar (C.PrimOp (_, [a, b], _)) =
+            hasUnboxedIntVar a orelse hasUnboxedIntVar b
+        | hasUnboxedIntVar _ = false
+
+      fun hasUnboxedRealVar (C.Var v) =
+            (case IntMap.find (#vars env, v) of SOME (VBLoopReal _) => true | _ => false)
+        | hasUnboxedRealVar (C.PrimOp (_, [a, b], _)) =
+            hasUnboxedRealVar a orelse hasUnboxedRealVar b
+        | hasUnboxedRealVar _ = false
+
+      fun matchesLoop (lp : active_loop, f : C.core_exp) : bool =
+        case f of
+          C.Var v => IntMap.find (#varToLam (#optRes cx), v) = SOME (#lamId lp)
+        | C.Global (lib, slot) =>
+            (case #selfGlob lp of
+               SOME (sl, ss) => sl = lib andalso ss = slot
+             | NONE => false)
+        | _ => false
     in
       case exp of
-        C.Lit d => emitLit (cx, d, cont)
-      | C.Var v => readVarBinding (cx, env, v, cont)
+        C.Lit d => emitLitE (cx, env, d, fn env' => fn a => cont (env', a))
+      | C.Var v => readVarBindingE (cx, env, v, fn env' => fn a => cont (env', a))
       | C.Global (lib, slot) =>
           let
             val gk = globalKey (lib, slot)
@@ -1949,7 +3193,7 @@ struct
             val j = fresh ()
             val rv = fresh ()
           in
-            M.Join (j, [(rv, scmTy)], cont (aVar rv),
+            M.Join (j, [(rv, scmTy)], cont (env, aVar rv),
               M.Case (aGlob gStamp, [
                 (tagUninit,
                  letU (M.App (aGlob (rtRaiseErr cx), [cStr ("uninitialized global " ^ C.libRefToString lib)]),
@@ -1966,58 +3210,57 @@ struct
           in
             if isImp then raise LowerError ("cannot set-global imported slot " ^ gk)
             else
-              lowerDirect (cx, env, rhs, false, fn rv =>
-                letU (M.SetGlobal (gStamp, rv), cont (aGlob (#gVoid cx))))
+              evalSingle (env, rhs, fn (env', rv) =>
+                letU (M.SetGlobal (gStamp, rv), cont (env', aGlob (#gVoid cx))))
           end
       | C.Lam {id, clauses, ...} =>
           let
             val (funs, buildVal) = buildLamFunsAndWrapper (cx, env, id, clauses)
           in
-            M.Fun (funs, buildVal env cont)
+            M.Fun (funs, buildVal env (fn pv => cont (env, pv)))
           end
       | C.If (c, t, f) =>
           if inTail then
-            lowerDirect (cx, env, c, false, fn cv =>
-              isTruthyJoin (cx, cv,
-                fn () => lowerDirect (cx, env, t, true, cont),
-                fn () => lowerDirect (cx, env, f, true, cont)))
+            lowerCond (cx, env, NONE, c,
+              fn env' => lowerDirectE (cx, env', t, true, cont),
+              fn env' => lowerDirectE (cx, env', f, true, cont))
           else
             let
               val j = fresh ()
               val rv = fresh ()
-              fun jumpV v = M.Jump (j, [v])
+              fun jumpV (_, v) = M.Jump (j, [v])
             in
-              M.Join (j, [(rv, scmTy)], cont (aVar rv),
-                lowerDirect (cx, env, c, false, fn cv =>
-                  isTruthyJoin (cx, cv,
-                    fn () => lowerDirect (cx, env, t, false, jumpV),
-                    fn () => lowerDirect (cx, env, f, false, jumpV))))
+              M.Join (j, [(rv, scmTy)], cont (env, aVar rv),
+                lowerCond (cx, env, NONE, c,
+                  fn env' => lowerDirectE (cx, env', t, false, jumpV),
+                  fn env' => lowerDirectE (cx, env', f, false, jumpV)))
             end
-      | C.Begin [] => cont (aGlob (#gVoid cx))
-      | C.Begin [e] => lowerDirect (cx, env, e, inTail, cont)
+      | C.Begin [] => cont (env, aGlob (#gVoid cx))
+      | C.Begin [e] => lowerDirectE (cx, env, e, inTail, cont)
       | C.Begin (e :: rest) =>
-          lowerDirect (cx, env, e, false, fn _ =>
-            lowerDirect (cx, env, C.Begin rest, inTail, cont))
+          evalSingle (env, e, fn (env', _) =>
+            lowerDirectE (cx, env', C.Begin rest, inTail, cont))
       | C.Let (bs, body) =>
           lowerBindings (cx, env, bs, false, fn env' =>
-            lowerDirect (cx, env', body, inTail, cont))
+            lowerDirectE (cx, env', body, inTail, cont))
       | C.LetrecStar (bs, body) =>
           lowerBindings (cx, env, bs, true, fn env' =>
-            lowerDirect (cx, env', body, inTail, cont))
+            lowerDirectE (cx, env', body, inTail, cont))
       | C.Values [] =>
-          let1 (scmTy, M.Con (tagMultiVal, scmTy, aGlob (#gEmptyVec cx)), cont)
-      | C.Values [e] => lowerDirect (cx, env, e, inTail, cont)
+          cont (env, aGlob (#gEmptyMulti cx))
+      | C.Values [e] => lowerDirectE (cx, env, e, inTail, cont)
       | C.Values es =>
-          evalList (es, [], fn vs =>
+          evalList (env, es, [], fn (env', vs) =>
             emitVector (scmTy, aGlob (#gVoid cx), vs, fn vec =>
-              let1 (scmTy, M.Con (tagMultiVal, scmTy, vec), cont)))
+              let1 (scmTy, M.Con (tagMultiVal, scmTy, vec), fn mv =>
+                cont (env', mv))))
       | C.CallWithValues (p, c, _) =>
           (* fused, its consumer a known direct procedure (expIsContFree) *)
           (case fusedProducer (cx, p, c) of
              SOME n =>
                let
                  fun consume (lid : int) (atoms : M.atom list) : M.exp =
-                   emitKnownDirectCall (cx, lid, atoms, inTail, false, cont)
+                   emitKnownDirectCall (cx, lid, atoms, inTail, false, fn r => cont (env, r))
                in
                  case c of
                    C.Lam {id, clauses, ...} =>
@@ -2032,48 +3275,182 @@ struct
                end
            | NONE => raise LowerError "unfused call-with-values in lowerDirect")
       | C.PrimOp (nm, args, _) =>
-          evalList (args, [], fn argAtoms =>
-            emitPrimOp (cx, NONE, nm, argAtoms, cont))
+          (case (nm, args) of
+             (opNm, [a, b]) =>
+               if (opNm = "+" orelse opNm = "-" orelse opNm = "*"
+                   orelse opNm = "fx+" orelse opNm = "fx-" orelse opNm = "fx*")
+                  andalso isPureIntLoopExpr (env, exp)
+                  andalso hasUnboxedIntVar exp then
+                 let
+                   val jSlow = fresh ()
+                   val jDone = fresh ()
+                   val rv = fresh ()
+                 in
+                   M.Join (jDone, [(rv, scmTy)], cont (env, aVar rv),
+                     M.Join (jSlow, [],
+                       evalList (env, args, [], fn (env', argAtoms) =>
+                         emitPrimOpE (cx, env', NONE, nm, argAtoms, fn _ => fn res => M.Jump (jDone, [res]))),
+                       evalUnboxedIntArith (cx, env, exp, fn () => M.Jump (jSlow, []), fn resInt =>
+                         let1 (scmTy, M.Con (tagFix, scmTy, resInt), fn sv => M.Jump (jDone, [sv])))))
+                 end
+               else if (opNm = "+" orelse opNm = "-" orelse opNm = "*" orelse opNm = "/")
+                       andalso isPureRealLoopExpr (env, exp)
+                       andalso hasUnboxedRealVar exp then
+                 evalUnboxedRealArith (cx, env, exp, fn rr =>
+                   let1 (scmTy, M.Con (tagFlo, scmTy, rr), fn sv =>
+                     cont (noteTag (cx, env, sv, tagFlo), sv)))
+               else if opNm = "vector-ref" andalso isSome (evalSimpleUnboxedInt (env, b)) then
+                 let
+                   val iAtom = Option.valOf (evalSimpleUnboxedInt (env, b))
+                   val arrScmTy = arrayTy scmTy
+                   val jDone = fresh ()
+                   val rv = fresh ()
+                 in
+                   M.Join (jDone, [(rv, scmTy)], cont (env, aVar rv),
+                     evalSingle (env, a, fn (env', va) =>
+                       let
+                         fun slow () =
+                           let1 (scmTy, M.Con (tagFix, scmTy, iAtom), fn iv =>
+                             emitPrimSlowCall (cx, NONE, "vector-ref", [va, iv], fn res => M.Jump (jDone, [res])))
+                       in
+                         emitCase (cx, env', va, [
+                           (tagVec,
+                            let1 (Ty.tuple [arrScmTy, Ty.bool], M.Decon (tagVec, scmTy, va), fn tup =>
+                              let1 (arrScmTy, M.Select (0, tup), fn arr =>
+                                let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, iAtom, cInt 0), fn ge0 =>
+                                  M.If (ge0,
+                                    let1 (Ty.int, prim1 ("array_length", arrScmTy, Ty.int, arr), fn len =>
+                                      let1 (Ty.bool, prim2 ("int_lt", Ty.int, Ty.int, Ty.bool, iAtom, len), fn ltLen =>
+                                        M.If (ltLen,
+                                          let1 (scmTy, prim2 ("array_sub", arrScmTy, Ty.int, scmTy, arr, iAtom), fn res =>
+                                            M.Jump (jDone, [res])),
+                                          slow ()))),
+                                    slow ())))))
+                         ], SOME (slow ()))
+                       end))
+                 end
+               else if opNm = "bytevector-u8-ref" andalso isSome (evalSimpleUnboxedInt (env, b)) then
+                 let
+                   val iAtom = Option.valOf (evalSimpleUnboxedInt (env, b))
+                   val jDone = fresh ()
+                   val rv = fresh ()
+                 in
+                   M.Join (jDone, [(rv, scmTy)], cont (env, aVar rv),
+                     evalSingle (env, a, fn (env', bva) =>
+                       let
+                         fun slow () =
+                           let1 (scmTy, M.Con (tagFix, scmTy, iAtom), fn iv =>
+                             emitPrimSlowCall (cx, NONE, "bytevector-u8-ref", [bva, iv], fn res => M.Jump (jDone, [res])))
+                       in
+                         emitCase (cx, env', bva, [
+                           (tagBytevec,
+                            let1 (Ty.tuple [bytesTy, Ty.bool], M.Decon (tagBytevec, scmTy, bva), fn tup =>
+                              let1 (bytesTy, M.Select (0, tup), fn arr =>
+                                let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, iAtom, cInt 0), fn ge0 =>
+                                  M.If (ge0,
+                                    let1 (Ty.int, prim1 ("bytes_length", bytesTy, Ty.int, arr), fn len =>
+                                      let1 (Ty.bool, prim2 ("int_lt", Ty.int, Ty.int, Ty.bool, iAtom, len), fn ltLen =>
+                                        M.If (ltLen,
+                                          let1 (Ty.con (#stamp Types.charTycon, "char", []),
+                                                prim2 ("bytes_sub", bytesTy, Ty.int,
+                                                       Ty.con (#stamp Types.charTycon, "char", []), arr, iAtom),
+                                                fn ch =>
+                                                  let1 (Ty.int, prim1 ("char_ord", Ty.con (#stamp Types.charTycon, "char", []), Ty.int, ch), fn bi =>
+                                                    let1 (scmTy, M.Con (tagFix, scmTy, bi), fn res =>
+                                                      M.Jump (jDone, [res])))),
+                                          slow ()))),
+                                    slow ())))))
+                         ], SOME (slow ()))
+                       end))
+                 end
+               else
+                 evalList (env, args, [], fn (env', argAtoms) =>
+                   emitPrimOpE (cx, env', NONE, nm, argAtoms, fn env'' => fn res => cont (env'', res)))
+           | _ =>
+               evalList (env, args, [], fn (env', argAtoms) =>
+                 emitPrimOpE (cx, env', NONE, nm, argAtoms, fn env'' => fn res => cont (env'', res))))
       | C.App (f, args, _) =>
-          evalList (args, [], fn argAtoms =>
-            let val argc = List.length argAtoms in
-              case f of
-                C.Lam {id, clauses, ...} =>
-                  let val (funs, _) = buildLamFunsAndWrapper (cx, env, id, clauses) in
-                    M.Fun (funs, emitKnownDirectCall (cx, id, argAtoms, inTail, false, cont))
-                  end
-              | C.Var v =>
-                  (case IntMap.find (#varToLam (#optRes cx), v) of
-                     SOME lid => emitKnownDirectCall (cx, lid, argAtoms, inTail, false, cont)
-                   | NONE => raise LowerError "unexpected non-direct Var call in lowerDirect")
-              | C.Global (lib, slot) =>
-                  (case StringMap.find (#importedProcs cx, globalKey (lib, slot)) of
-                     SOME ip =>
-                       (case #directStamp ip of
-                          SOME dSt =>
-                            let
-                              fun callImp (finalArgs : M.atom list) =
-                                if inTail then M.Return (M.App (aGlob dSt, finalArgs))
-                                else
-                                  let1 (scmTy, M.App (aGlob dSt, finalArgs), fn res =>
-                                    if #total ip then cont res
+          let
+            val normalCall = fn () =>
+              evalList (env, args, [], fn (env', argAtoms) =>
+                let val argc = List.length argAtoms in
+                  case f of
+                    C.Lam {id, clauses, ...} =>
+                      let val (funs, _) = buildLamFunsAndWrapper (cx, env', id, clauses) in
+                        M.Fun (funs, emitKnownDirectCall (cx, id, argAtoms, inTail, false, fn res => cont (env', res)))
+                      end
+                  | C.Var v =>
+                      (case IntMap.find (#varToLam (#optRes cx), v) of
+                         SOME lid => emitKnownDirectCall (cx, lid, argAtoms, inTail, false, fn res => cont (env', res))
+                       | NONE => raise LowerError "unexpected non-direct Var call in lowerDirect")
+                  | C.Global (lib, slot) =>
+                      (case StringMap.find (#importedProcs cx, globalKey (lib, slot)) of
+                         SOME ip =>
+                           (case #directStamp ip of
+                              SOME dSt =>
+                                let
+                                  fun callImp (finalArgs : M.atom list) =
+                                    if inTail then M.Return (M.App (aGlob dSt, finalArgs))
                                     else
-                                      emitErrFlag (cx, fn hasErr =>
-                                        M.If (hasErr, #bail cx (), cont res)))
-                            in
-                              case #arity ip of
-                                C.Fixed 0 => callImp [M.Unit]
-                              | C.Fixed _ => callImp argAtoms
-                              | C.AtLeast n =>
-                                  emitSmlList (cx, List.drop (argAtoms, n), fn restList =>
-                                    callImp (List.take (argAtoms, n) @ [restList]))
-                            end
-                        | NONE => raise LowerError "imported proc lacks directStamp in lowerDirect")
-                   | NONE => raise LowerError "non-imported Global call in lowerDirect")
-              | _ => raise LowerError ("non-direct App in lowerDirect (argc=" ^ Int.toString argc ^ ")")
-            end)
+                                      let1 (scmTy, M.App (aGlob dSt, finalArgs), fn res =>
+                                        if #total ip then cont (env', res)
+                                        else
+                                          emitErrFlag (cx, fn hasErr =>
+                                            M.If (hasErr, #bail cx (), cont (env', res))))
+                                in
+                                  case #arity ip of
+                                    C.Fixed 0 => callImp [M.Unit]
+                                  | C.Fixed _ => callImp argAtoms
+                                  | C.AtLeast n =>
+                                      emitSmlList (cx, List.drop (argAtoms, n), fn restList =>
+                                        callImp (List.take (argAtoms, n) @ [restList]))
+                                end
+                            | NONE => raise LowerError "imported proc lacks directStamp in lowerDirect")
+                       | NONE => raise LowerError "non-imported Global call in lowerDirect")
+                  | _ => raise LowerError ("non-direct App in lowerDirect (argc=" ^ Int.toString argc ^ ")")
+                end)
+          in
+            case (#activeLoop cx, inTail) of
+              (SOME lp, true) =>
+                if matchesLoop (lp, f) andalso List.length args = List.length (#params lp) then
+                  let
+                    val pairs = ListPair.zip (#params lp, args)
+                    val allPureForIntFail =
+                      not (List.exists (fn (k, _) => k = LKInt) pairs)
+                      orelse (List.all expIsEffectFree args andalso List.all expHasNoLam args)
+                  in
+                    if not allPureForIntFail then normalCall ()
+                    else
+                      let
+                        val jFail = fresh ()
+                        fun evalLoopArgs ([], acc) = M.Jump (#jLoop lp, List.rev acc)
+                          | evalLoopArgs ((LKInt, a) :: rest, acc) =
+                              evalUnboxedIntArith (cx, env, a, fn () => M.Jump (jFail, []), fn ai =>
+                                evalLoopArgs (rest, ai :: acc))
+                          | evalLoopArgs ((LKReal, a) :: rest, acc) =
+                              evalUnboxedRealArith (cx, env, a, fn ar =>
+                                evalLoopArgs (rest, ar :: acc))
+                          | evalLoopArgs ((LKVal, a) :: rest, acc) =
+                              evalSingle (env, a, fn (_, av) => evalLoopArgs (rest, av :: acc))
+                        val needFail = List.exists (fn (k, _) => k = LKInt) pairs
+                      in
+                        if needFail then
+                          M.Join (jFail, [],
+                            lowerDirectE (clearActiveLoop cx, env, exp, true, cont),
+                            evalLoopArgs (pairs, []))
+                        else
+                          evalLoopArgs (pairs, [])
+                      end
+                  end
+                else normalCall ()
+            | _ => normalCall ()
+          end
       | _ => raise LowerError "non-contFree expression encountered in lowerDirect"
     end
+
+  and lowerDirect (cx : ctx, env : lex_env, exp : C.core_exp, inTail : bool,
+                   cont : M.atom -> M.exp) : M.exp =
+    lowerDirectE (cx, env, exp, inTail, fn (_, a) => cont a)
 
   (* ---- CPS Lowering ---- *)
 
@@ -2086,7 +3463,8 @@ struct
     in
       M.Fun ([{name = fDir, label = SOME "dir_eval", tyvars = [],
                params = [(uArg, Ty.unit)], result = scmTy,
-               body = lowerDirect (withBail (cx, valueBail cx), env, e, false, fn res => M.Return (M.Atom res))}],
+               body = withNewFunEpoch (cx, fn () =>
+                 lowerDirect (clearActiveLoop (withBail (cx, valueBail cx)), env, e, false, fn res => M.Return (M.Atom res)))}],
         let1 (scmTy, M.App (aVar fDir, [M.Unit]), fn res =>
           if isTot then cont res
           else
@@ -2098,11 +3476,12 @@ struct
 
   and evalNonTail (cx : ctx, env : lex_env, e : C.core_exp, cont : M.atom -> M.exp) : M.exp =
     if expIsContFree (cx, e) then
-      (* Direct-style evaluation inside CPS, checking errFlag on completion! *)
       let
         val kVar = fresh ()
         val scmTy = #scmTy (#st cx)
         val argV = fresh ()
+        val isTot = expIsTotal (cx, e)
+        val isSing = expIsSingleValue (cx, e)
       in
         case e of
           C.Lit d => emitLit (cx, d, cont)
@@ -2112,10 +3491,20 @@ struct
               M.Fun (funs, buildVal env cont)
             end
         | _ =>
-            M.Fun ([{name = kVar, label = SOME "k_dir", tyvars = [],
-                     params = [(argV, scmTy)], result = Ty.unit, body = cont (aVar argV)}],
-                   runDirectInUnit (cx, env, e, aVar kVar, false, fn res =>
-                     M.Return (M.App (aVar kVar, [res]))))
+            if isTot andalso isSing then
+              lowerDirect (withBail (clearActiveLoop cx, fn () => M.Return (M.Atom M.Unit)), env, e, false, cont)
+            else
+              let
+                val kBody =
+                  withNewFunEpoch (cx, fn () =>
+                    if isSing then cont (aVar argV)
+                    else emitMvCountSet (cx, cInt 1, cont (aVar argV)))
+              in
+                M.Fun ([{name = kVar, label = SOME "k_dir", tyvars = [],
+                         params = [(argV, scmTy)], result = Ty.unit, body = kBody}],
+                       runDirectInUnit (cx, env, e, aVar kVar, isTot, fn res =>
+                         M.Return (M.App (aVar kVar, [res]))))
+              end
       end
     else
       let
@@ -2124,7 +3513,8 @@ struct
         val scmTy = #scmTy (#st cx)
       in
         M.Fun ([{name = kVar, label = SOME "k_cont", tyvars = [],
-                 params = [(argV, scmTy)], result = Ty.unit, body = cont (aVar argV)}],
+                 params = [(argV, scmTy)], result = Ty.unit,
+                 body = withNewFunEpoch (cx, fn () => emitMvCountSet (cx, cInt 1, cont (aVar argV)))}],
                lowerCps (cx, env, e, aVar kVar))
       end
 
@@ -2222,10 +3612,15 @@ struct
             M.Fun (funs, buildVal env retK)
           end
       | C.If (c, t, f) =>
-          evalNonTail (cx, env, c, fn cv =>
-            isTruthyJoin (cx, cv,
-              fn () => lowerCps (cx, env, t, kAtom),
-              fn () => lowerCps (cx, env, f, kAtom)))
+          if expIsContFree (cx, c) andalso isFusableCond c then
+            lowerCond (cx, env, SOME kAtom, c,
+              fn env' => lowerCps (cx, env', t, kAtom),
+              fn env' => lowerCps (cx, env', f, kAtom))
+          else
+            evalNonTail (cx, env, c, fn cv =>
+              isTruthyJoin (cx, env, cv,
+                fn env' => lowerCps (cx, env', t, kAtom),
+                fn env' => lowerCps (cx, env', f, kAtom)))
       | C.Begin [] => retK (aGlob (#gVoid cx))
       | C.Begin [e] => lowerCps (cx, env, e, kAtom)
       | C.Begin (e :: rest) =>
@@ -2242,13 +3637,13 @@ struct
                     M.Fun (funs,
                       if isEsc then
                         buildVal env (fn pv =>
-                          evalParallel (rest, IntMap.insert (accEnv, v, VBAtom pv)))
+                          evalParallel (rest, bindVar (accEnv, v, VBAtom pv)))
                       else
-                        evalParallel (rest, accEnv))
+                        evalParallel (rest, bindVar (accEnv, v, VBAtom (aGlob (#gVoid cx)))))
                   end
               | evalParallel ((v, rhs) :: rest, accEnv) =
                   evalNonTail (cx, env, rhs, fn rv =>
-                    evalParallel (rest, IntMap.insert (accEnv, v, VBAtom rv)))
+                    evalParallel (rest, bindVar (accEnv, v, VBAtom rv)))
           in
             evalParallel (bs, env)
           end
@@ -2262,13 +3657,28 @@ struct
                 emitVector (scmTy, aGlob (#gVoid cx), kProc :: argAtoms, fn vec =>
                   M.Return (M.App (aGlob (rtApplyCps cx), [vec]))))
             else
-              emitPrimOp (cx, SOME kAtom, nm, argAtoms, retK))
-      | C.Values [] => retK (aGlob (#gEmptyMulti cx))
+              emitPrimOpE (cx, env, SOME kAtom, nm, argAtoms, fn _ => fn res => retK res))
+      | C.Values [] =>
+          emitMvCountSet (cx, cInt 0, retK (aGlob (#gVoid cx)))
       | C.Values [e] => lowerCps (cx, env, e, kAtom)
       | C.Values es =>
           evalNonTailList (cx, env, es, fn vs =>
-            emitVector (scmTy, aGlob (#gVoid cx), vs, fn vec =>
-              let1 (scmTy, M.Con (tagMultiVal, scmTy, vec), retK)))
+            let val n = List.length vs in
+              if n <= 256 then
+                let
+                  val v0 = List.hd vs
+                  val rest = List.tl vs
+                  fun storeRest (_, [], k) = emitMvCountSet (cx, cInt n, k)
+                    | storeRest (i, x :: xs, k) =
+                        emitMvBufUpdate (cx, cInt i, x, storeRest (i + 1, xs, k))
+                in
+                  storeRest (1, rest, retK v0)
+                end
+              else
+                emitVector (scmTy, aGlob (#gVoid cx), vs, fn vec =>
+                  emitMvCountSet (cx, cInt 1,
+                    let1 (scmTy, M.Con (tagMultiVal, scmTy, vec), retK)))
+            end)
       | C.CallCC (fExp, _) =>
           evalNonTail (cx, env, fExp, fn fVal =>
             let1 (scmTy, M.App (aGlob (rtReifyCont cx), [kAtom]), fn kObj =>
@@ -2349,15 +3759,36 @@ struct
                              (4, byCount 4)
                            ], SOME (emitDynamicCallVec (cx, cVal, vec, kAtom)))
                          end)
+                     fun pullFromBuf (n : int) : M.exp =
+                       let
+                         fun loop (i, acc) =
+                           if i >= n then
+                             emitMvCountSet (cx, cInt 1, emitDynamicCall (cx, cVal, aVar resV :: List.rev acc, kAtom))
+                           else
+                             emitMvBufSub (cx, cInt i, fn ai => loop (i + 1, ai :: acc))
+                       in
+                         loop (1, [])
+                       end
                      val cwvBody =
-                       M.Case (aVar resV, [
-                         (tagMultiVal,
-                          let1 (vecScmTy, M.Decon (tagMultiVal, scmTy, aVar resV), dispatchMulti))
-                       ], SOME (emitDynamicCall (cx, cVal, [aVar resV], kAtom)))
+                       withNewFunEpoch (cx, fn () =>
+                         emitMvCountGet (cx, fn cnt =>
+                           M.Case (cnt, [
+                             (0, emitMvCountSet (cx, cInt 1, emitDynamicCall (cx, cVal, [], kAtom))),
+                             (1,
+                              M.Case (aVar resV, [
+                                (tagMultiVal,
+                                 let1 (vecScmTy, M.Decon (tagMultiVal, scmTy, aVar resV), dispatchMulti))
+                              ], SOME (emitDynamicCall (cx, cVal, [aVar resV], kAtom)))),
+                             (2, pullFromBuf 2),
+                             (3, pullFromBuf 3),
+                             (4, pullFromBuf 4)
+                           ], SOME (
+                             emitVectorFromMvBuf (cx, aVar resV, cnt, fn vec =>
+                               emitMvCountSet (cx, cInt 1, emitDynamicCallVec (cx, cVal, vec, kAtom)))))))
                    in
                      M.Fun ([{name = kCwv, label = SOME "k_cwv", tyvars = [],
                               params = [(resV, scmTy)], result = Ty.unit, body = cwvBody}],
-                            emitDynamicCall (cx, pVal, [], aVar kCwv))
+                            emitMvCountSet (cx, cInt 1, emitDynamicCall (cx, pVal, [], aVar kCwv)))
                    end)))
       | C.App (f, args, _) =>
           let
@@ -2454,17 +3885,66 @@ struct
         knownGlobals = knownGlobalsFromProcs @ #knownGlobals optOpts0
       }
 
-      val optRes = O.optimize (optOpts, prog0)
+      val useWholeOpt =
+        (!Pass.level >= 2)
+        andalso (#entry opts <> EntryLibrary)
+        andalso (#foldConstants optOpts0)
+        andalso (#betaReduce optOpts0)
+
+      val optRes =
+        if useWholeOpt then O.optimizeWhole (optOpts, prog0)
+        else O.optimize (optOpts, prog0)
       val prog = #program optRes
 
-      (* Allocate stamps for all Scheme globals *)
+      val usedGlobalKeys : StringSet.set =
+        let
+          val ks = ref StringSet.empty
+          fun addKey (lib, slot) =
+            ks := StringSet.add (!ks, globalKey (lib, slot))
+          fun scanExp (e : C.core_exp) =
+            case e of
+              C.Lit _ => ()
+            | C.Var _ => ()
+            | C.Global (lib, slot) => addKey (lib, slot)
+            | C.SetVar (_, r) => scanExp r
+            | C.SetGlobal (lib, slot, r) => (addKey (lib, slot); scanExp r)
+            | C.Lam {clauses, ...} => List.app (fn (_, _, b) => scanExp b) clauses
+            | C.App (f, args, _) => (scanExp f; List.app scanExp args)
+            | C.If (c, t, f) => (scanExp c; scanExp t; scanExp f)
+            | C.Begin es => List.app scanExp es
+            | C.Let (bs, b) => (List.app (scanExp o #2) bs; scanExp b)
+            | C.LetrecStar (bs, b) => (List.app (scanExp o #2) bs; scanExp b)
+            | C.PrimOp (_, args, _) => List.app scanExp args
+            | C.CallCC (f, _) => scanExp f
+            | C.Values es => List.app scanExp es
+            | C.CallWithValues (p, c, _) => (scanExp p; scanExp c)
+            | C.DynamicWind (b, t, a, _) => (scanExp b; scanExp t; scanExp a)
+            | C.WithExnHandler (h, t, _) => (scanExp h; scanExp t)
+            | C.Raise (ex, _) => scanExp ex
+            | C.RaiseContinuable (ex, _) => scanExp ex
+        in
+          List.app (fn (lib, slot, _) => addKey (lib, slot)) (#globals prog);
+          scanExp (#init prog);
+          !ks
+        end
+
+      val usedImpGlobals =
+        List.filter (fn (ig : imported_global) =>
+          StringSet.member (usedGlobalKeys, globalKey (#lib ig, #slot ig)))
+          (#importedGlobals opts)
+      val usedImpProcs =
+        List.filter (fn (ip : imported_proc) =>
+          StringSet.member (usedGlobalKeys, globalKey (#lib ip, #slot ip)))
+          (#importedProcs opts)
+
+      (* Allocate stamps only for Scheme globals referenced by this unit *)
       val importReg = MB.newImportRegistry ()
       val importedGlobMap : (int * bool) StringMap.map =
         List.foldl (fn (ig : imported_global, m) =>
           let val gst = MB.registerImport (importReg, #key ig, [], scmTy, false) in
             StringMap.insert (m, globalKey (#lib ig, #slot ig), (gst, true))
           end)
-          StringMap.empty (#importedGlobals opts)
+          StringMap.empty usedImpGlobals
 
       val (schemeGlobals, ownGlobalDefs, globalExports) =
         List.foldl (fn ((lib, slot, _), (m, owned, exps)) =>
@@ -2482,7 +3962,7 @@ struct
       (* Build initial Mid.Val global constants *)
       val valDefs : M.def list ref = ref []
 
-      (* Register imported procedures *)
+      (* Register only imported procedures referenced by this unit *)
       val importedProcs : imported_proc_entry StringMap.map =
         List.foldl (fn (ip : imported_proc, m) =>
           let
@@ -2525,7 +4005,7 @@ struct
               contFree = #contFree ip,
               total = #total ip
             })
-          end) StringMap.empty (#importedProcs opts)
+          end) StringMap.empty usedImpProcs
 
       fun mkInitVal (exp : M.exp) : int =
         let val g = fresh () in
@@ -2545,6 +4025,10 @@ struct
           g
         end
       val gEmptyMulti = mkInitVal (M.Return (M.Con (tagMultiVal, scmTy, aGlob gEmptyVec)))
+      val globalTags = ref (List.foldl (fn ((g, t), m) => IntMap.insert (m, g, t)) IntMap.empty [
+        (gNil, tagNil), (gVoid, tagVoid), (gEof, tagEof), (gUninit, tagUninit),
+        (gTrue, tagBool), (gFalse, tagBool), (gEmptyMulti, tagMultiVal)
+      ])
 
       fun isClosedExp (bound : IntSet.set, e : C.core_exp) : bool =
         case e of
@@ -2603,6 +4087,8 @@ struct
             | _ => ()
           val () = countSets initExp
           fun scanTop (C.Begin es, acc) = List.foldl scanTop acc es
+            | scanTop (C.Let (_, body), acc) = scanTop (body, acc)
+            | scanTop (C.LetrecStar (_, body), acc) = scanTop (body, acc)
             | scanTop (C.SetGlobal (lib, slot, C.Lam {id, clauses = [(ar, ps, body)], ...}), acc) =
                 let val k = globalKey (lib, slot) in
                   case StringMap.find (schemeGlobals, k) of
@@ -2651,6 +4137,13 @@ struct
           end
         ) (#lamInfo optRes)
 
+      val joinRecEnabled =
+        !joinRecLoops andalso not (
+          case OS.Process.getEnv "RSCHEME_NO_JOINREC" of
+            SOME "1" => true
+          | SOME "true" => true
+          | _ => false)
+
       val cx : ctx = {
         st = st,
         support = support,
@@ -2658,6 +4151,7 @@ struct
         valDefs = valDefs,
         symCache = ref StringMap.empty,
         strCache = ref StringMap.empty,
+        globalTags = globalTags,
         gNil = gNil,
         gVoid = gVoid,
         gEof = gEof,
@@ -2672,6 +4166,11 @@ struct
         lamTable = lamTable,
         topFuns = ref [],
         errRef = ref NONE,
+        mvCountRef = ref NONE,
+        mvBufRef = ref NONE,
+        activeLoop = NONE,
+        joinRecDepth = if joinRecEnabled then 0 else 99,
+        funEpochRef = ref 0,
         bail = fn () => M.Return (M.Atom (aGlob gVoid))
       }
 
@@ -2704,7 +4203,7 @@ struct
               total = #total info
             }
             val ps' = List.map (fn p => (p, fresh ())) ps
-            val env' = List.foldl (fn ((p, mp), m) => IntMap.insert (m, p, VBAtom (aVar mp))) IntMap.empty ps'
+            val env' = List.foldl (fn ((p, mp), m) => bindVar (m, p, VBAtom (aVar mp))) emptyEnv ps'
             val baseLabel = case #name info of SOME nm => nm | NONE => "exp" ^ Int.toString id
             val funDefs =
               case dStOpt of
@@ -2714,7 +4213,9 @@ struct
                       case (ar, ps') of
                         (C.Fixed 0, []) => [(fresh (), Ty.unit)]
                       | _ => List.map (fn (_, mp) => (mp, scmTy)) ps'
-                    val dirBody = lowerDirect (cx, env', body, true, fn res => M.Return (M.Atom res))
+                    val dirBody =
+                      withNewFunEpoch (cx, fn () =>
+                        buildDirectBody (cx, env', id, SOME (lib, slot), aGlob dSt, ar, ps', body))
                     val dirDef : M.fundef = {
                       name = dSt, label = SOME (baseLabel ^ "$d0"),
                       tyvars = [], params = midDirParams, result = scmTy, body = dirBody
@@ -2726,13 +4227,14 @@ struct
                         (C.Fixed 0, []) => [M.Unit]
                       | _ => List.map (fn (v, _) => aVar v) cpsArgPs
                     val cpsBody =
-                      let1 (scmTy, M.App (aGlob dSt, dCallArgs), fn res =>
-                        if #total info then M.Return (M.App (aVar kVar, [res]))
-                        else
-                          emitErrFlag (cx, fn hasErr =>
-                            M.If (hasErr,
-                              emitCpsRaisePendingErr (cx, aVar kVar),
-                              M.Return (M.App (aVar kVar, [res])))))
+                      withNewFunEpoch (cx, fn () =>
+                        let1 (scmTy, M.App (aGlob dSt, dCallArgs), fn res =>
+                          if #total info then M.Return (M.App (aVar kVar, [res]))
+                          else
+                            emitErrFlag (cx, fn hasErr =>
+                              M.If (hasErr,
+                                emitCpsRaisePendingErr (cx, aVar kVar),
+                                M.Return (M.App (aVar kVar, [res]))))))
                     val cpsDef : M.fundef = {
                       name = cSt, label = SOME (baseLabel ^ "$c0"),
                       tyvars = [], params = (kVar, kTy) :: cpsArgPs, result = Ty.unit, body = cpsBody
@@ -2744,7 +4246,7 @@ struct
                   let
                     val kVar = fresh ()
                     val midParams = (kVar, kTy) :: List.map (fn (_, mp) => (mp, scmTy)) ps'
-                    val cpsBody = lowerCps (cx, env', body, aVar kVar)
+                    val cpsBody = withNewFunEpoch (cx, fn () => lowerCps (cx, env', body, aVar kVar))
                   in
                     [{name = cSt, label = SOME (baseLabel ^ "$c0"),
                       tyvars = [], params = midParams, result = Ty.unit, body = cpsBody}]
@@ -2794,9 +4296,9 @@ struct
 
       val entryBody =
         if #progContFree optRes then
-          runDirectInUnit (cx, IntMap.empty, #init prog, aVar kTopFun, #progTotal optRes, finishWithResult)
+          runDirectInUnit (cx, emptyEnv, #init prog, aVar kTopFun, #progTotal optRes, finishWithResult)
         else
-          lowerCps (cx, IntMap.empty, #init prog, aVar kTopFun)
+          lowerCps (cx, emptyEnv, #init prog, aVar kTopFun)
 
       val midProg : M.program =
         if null topFunDefs then

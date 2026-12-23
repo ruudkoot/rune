@@ -1,7 +1,7 @@
 (* Pure native 2D and 3D mathematical and statistical plotting library
    (docs/plans/lib/plot.md, M12-M14; PlotCalendar bridge docs/plans/lib/calendar.md, M10;
    unified onto lib/viz in docs/plans/lib/graphviz.md, M10). *)
-requires collections random color geom2d geom3d math font image draw viz calendar end
+requires collections random color geom2d geom3d math/float math/stats font image draw viz calendar end
 exports (structure PlotTheme, signature PLOT_THEME,
          structure Plot, signature PLOT,
          structure PlotStat, signature PLOT_STAT,

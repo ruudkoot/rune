@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d math font draw viz plot gis gis/viz *)
+(* libraries: test/unit color geom2d math/float font draw viz plot gis gis/viz *)
 (* Unit tests for GeoMapStat polymorphic combinators (choroplethBy, bubblesBy,
    arcsBy, h3BinBy, facetMaps) and heterogeneous VizFigure composition
    alongside Plot.toPanel (docs/plans/lib/gis.md, M18). *)

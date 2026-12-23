@@ -16,7 +16,7 @@ the signature names and no others.
 | --- | --- | --- | --- | --- | --- |
 | [`Completion`](str/Completion.md) | :> | [`COMPLETION`](sig/COMPLETION.md) |  |  | [lib/logic/completion.sml](../../../lib/logic/completion.sml) |
 | [`Fol`](str/Fol.md) | :> | [`FOL`](sig/FOL.md) |  |  | [lib/logic/fol.sml](../../../lib/logic/fol.sml) |
-| [`Gf2Field`](str/Gf2Field.md) | :> | [`COEFF_FIELD`](sig/COEFF_FIELD.md) |  |  | [lib/logic/groebner.sml](../../../lib/logic/groebner.sml) |
+| [`Gf2Field`](str/Gf2Field.md) | :> | [`COEFF_FIELD`](sig/COEFF_FIELD.md) | `where type t = bool` |  | [lib/logic/groebner.sml](../../../lib/logic/groebner.sml) |
 | [`Gf2Groebner`](str/Gf2Groebner.md) | : | [`GROEBNER`](sig/GROEBNER.md) | `where type coeff = Gf2Field.t` | an application of `GroebnerFn` | [lib/logic/groebner.sml](../../../lib/logic/groebner.sml) |
 | [`HoTerm`](str/HoTerm.md) | :> | [`HO_TERM`](sig/HO_TERM.md) |  |  | [lib/logic/ho\_term.sml](../../../lib/logic/ho_term.sml) |
 | [`Mixfix`](str/Mixfix.md) | :> | [`MIXFIX`](sig/MIXFIX.md) |  |  | [lib/logic/mixfix.sml](../../../lib/logic/mixfix.sml) |

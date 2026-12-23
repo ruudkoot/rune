@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property collections binary audio math tensor tensor/io xml json nlp nlp/speech *)
+(* libraries: test/unit test/property collections binary audio math/float tensor tensor/io xml json nlp nlp/speech *)
 (* QuickCheck property tests for lib/nlp/speech invariants (M18b). *)
 structure SpeechPropsTests =
 struct

@@ -17,7 +17,7 @@ Flatt's sets-of-scopes expander (`lib/language/scheme/expand`), lowered to
 (`lib/language/scheme/lower`) directly to `Mid` with **zero changes** to `Mid`,
 `Low`, the bytecodes, or the VM. Compiled `.rbc` programs always link the lean
 frozen SML runtime support layer (`bin/rscheme.support.layer`, exposing
-`lib/unicode`, `lib/rational`, `lib/math`, and `lib/random`), and link a second
+`lib/unicode`, `lib/rational`, `lib/math/float`, and `lib/random`), and link a second
 on-demand frozen layer (`bin/rscheme.eval.layer`: reader, Flatt expander, and
 `ScmInterp`) only when `eval`, `load`, `environment`, `interaction-environment`,
 `scheme-report-environment`, or `null-environment` is reachable. How the parts
@@ -52,6 +52,8 @@ bin/rscheme --parse-only prog.scm               # lex and parse only
 `bin/rscheme` is a wrapper script that runs `bin/rscheme.rbc` on `bin/runevm`
 with `--share share/rscheme`, `--support bin/rscheme.support.layer`,
 `--eval-support bin/rscheme.eval.layer`, and `--snapshot bin/rscheme.layer`.
+When present, `bin/rscheme.stdlib.layer` is also loaded automatically unless
+`--no-stdlib` or an explicit `--stdlib DIR` is given.
 When invoking `bin/runevm bin/rscheme.rbc` directly, pass those flags explicitly.
 
 Execution mode follows `ScmDriver`:
@@ -78,7 +80,7 @@ Under all `--language` modes:
   seamlessly to GMP-backed arbitrary-precision bignums (`IntInf.int`), exact
   canonical rationals (`lib/rational`, including exact `Rational.rationalizeExact`),
   IEEE-754 binary64 flonums (preserving `-0.0`, `±inf.0`, `+nan.0`), and
-  per-component exact/inexact rectangular complex numbers (`lib/math` `Complex`
+  per-component exact/inexact rectangular complex numbers (`lib/math/float` `Complex`
   with R6RS §11.7.4.3 / C99 Annex G branch cuts).
 - `equal?` uses Adams–Dybvig (2008) two-phase cycle-safe structural equality
   over monotonic GC-safe `obj_id` stamps (never raw heap addresses, so copying
@@ -219,16 +221,20 @@ Key design invariants across the pipeline (settled by `E1`–`E4`, Decisions
 - **CPS + selective direct-style lowering (`ScmOpt` + `ScmToMid`):** General
   Scheme procedures compile to CPS `f(k, args...) : unit` with specialized
   closure layouts (`Proc0`..`Proc4`, `ProcN`, `CaseLam`, `D22`) and single-arg
-  continuations `k : scm_val -> unit` using a `MultiVal` sentinel for zero or
-  multiple values paired with `(call-with-values (lambda () ...) consumer)`
-  fusion (`D21`). Provably continuation-free (`ContFree`) procedures also get
-  direct-style twins on Rune's value stack: total procedures return `scm_val`
-  unchecked, while fallible `ContFree` procedures use a global error-flag
-  bailout (`errFlag : bool ref` + `errVal : scm_val ref`) to enter the enclosing
-  CPS exception handler in exact dynamic extent (`D19`). A unit fetches the
-  flag's cell once (`ScmSupport.rt_err_flag_ref`) and reads it inline after
-  each fallible call; the support layer's procedures are imported as known
-  functions, so a call of one is a direct call.
+  continuations `k : scm_val -> unit` using a thread-local multiple-value
+  side-buffer (`mvCount : int ref` + `mvBuf : scm_val array`, snapshotted and
+  restored across `call/cc`, `dynamic-wind`, and `with-exception-handler`)
+  paired with direct-style `(call-with-values ...)` fusion (`D21`). `ScmOpt`
+  performs small-function & one-site inlining, constant/copy propagation,
+  intra-procedural tag/type-flow propagation, and single-assignment R7RS
+  top-level `define` (`$uninit` + `set!`) unboxing. Provably continuation-free
+  (`ContFree`) procedures also get direct-style twins on Rune's value stack:
+  total procedures and total primitive calls omit `errFlag` polling, while
+  fallible `ContFree` calls use the `errFlag`/`errVal` bailout (`D19`).
+  `ScmToMid` fuses condition predicates in `if` directly to `Mid.If`/`Mid.Case`
+  branches over shared `Mid.Join`s, and lowers direct tail-recursive loops to
+  `Mid.JoinRec` with unboxed `Ty.int` / `Ty.real` accumulators (`ScmToMid.joinRecLoops`,
+  overridable via `RSCHEME_NO_JOINREC=1`).
 - **Multiple values without `MultiVal`:** a local procedure every return of
   which gives the same n values (2 to 16; a loop that ends in `values`
   counts), called by the producer of a `call-with-values` whose consumer takes
@@ -258,7 +264,7 @@ Compiled Scheme programs combine up to three prebuilt artifacts:
    `bin/rune --units`). Contains `ScmVal`, the numeric tower (`ScmNum`),
    cycle-safe `ScmEqual`, `ScmControl`, `ScmRecords`, `ScmPorts`, `ScmBytevec`,
    `ScmHashtab`, `ScmEnums`, `ScmPrims`, and `ScmSupport` over `lib/unicode`,
-   `lib/rational`, `lib/math`, `lib/random`, `lib/collections`, `lib/binary`,
+   `lib/rational`, `lib/math/float`, `lib/random`, `lib/collections`, `lib/binary`,
    and `lib/digest`.
 2. **On-demand eval support layer (`bin/rscheme.eval.layer`):** Built from
    `lib/language/scheme/runtime/eval_runtime.build` (`ScmLexer`, `ScmReader`,
@@ -273,15 +279,42 @@ Compiled Scheme programs combine up to three prebuilt artifacts:
 3. **Precompiled Scheme library snapshot (`bin/rscheme.layer`) & `ScmStore`:**
    `make rscheme` precompiles `share/rscheme/` across R7RS-small, R6RS
    (explicit and implicit phasing), and SRFI configurations into a read-only
-   `ScmStore` (over `UnitStore`, magic `"RSC"` version `1`), and prunes stale
+   `ScmStore` (over `UnitStore`, magic `"RSC"` version `2`), and prunes stale
    compiler identities with `--prune-store`. User compilations read from their
    writable overlay store (`.rscheme` beside the root file, or `--store DIR` /
    `RSCHEME_STORE`; `--no-store` disables it), then any `--layer DIR`, then
    `--snapshot DIR`.
 
-- `--whole` bypasses all stores and snapshots, compiling every standard and
-  user unit from source; compiled `.rbc` output is held byte-for-byte identical
-  to snapshot and warm-store builds.
+4. **Per-unit `.rbu` stdlib layer & `RLB1` prelinked bases (`--emit-stdlib DIR`, `--stdlib DIR`, `--no-stdlib`):**
+   Bytecode compilation (`-o OUT`) lowers each imported Scheme library unit
+   independently via `ScmToMid.compileUnit` (`EntryLibrary`) into a separate
+   `.rbu` code unit plus `exportedProcs` / `exportedGlobals` (`ScmIface`, magic
+   `"SCB2"` / `"SCM1"`), propagating transitive `importedProcs` and
+   `importedGlobals` downstream and to `rscheme:main`. Shared `$boot` globals
+   (such as `eval`, `load`, and REPL environments) are materialized by one
+   designated boot-owner unit only and imported downstream so no duplicate
+   `scm$glob$...` exports occur. `--emit-stdlib DIR` writes per-unit `.cli`
+   interfaces, per-target `.rbu` + `.meta` objects (`registers/`, `stack/` at
+   `-O1` and `registers-O2/`, `stack-O2/` at `-O2`), and pre-linked `RLB1`
+   base images (`base_support.rbl`, `base_support_eval.rbl`, `base_r7rs.rbl`,
+   `base_r7rs_eval.rbl`, `base_r6rs_exp.rbl`, `base_r6rs_imp.rbl`,
+   `base_r6rs_io_exp.rbl`, `base_r6rs_io_imp.rbl`) validated at link time via
+   `EmitBase.baseHeaderMatches`.
+
+- `--whole` bypasses all stores, snapshots, and `--stdlib` bases, compiling
+  every standard and user unit from source while preserving the exact per-unit
+  `.rbu` boundaries and link order at `-O0` and `-O1`; compiled `.rbc` output
+  is held byte-for-byte identical across `--whole`, cold, `--stdlib`, and warm
+  store builds at `-O0` and `-O1`.
+- `--whole -O2` unlocks cross-module whole-program optimization: all reachable
+  library and user units are linked into a single `ScmCore.program`
+  (`ScmLibrary.linkUnits`), optimized globally via `ScmOpt.optimizeWhole`
+  (cross-module small/one-site inlining, constant/tag propagation,
+  `call-with-values` fusion, and dead-definition shaking when `eval` is not
+  reachable; `eval`-reachable programs retain dynamic `eval` bindings while
+  still running global `ScmOpt`), and lowered into one unified `rscheme:main`
+  unit via `MidBuilder.compileMidUnit` (`exports = []`, linked against
+  `bin/rscheme.support.layer` / `bin/rscheme.eval.layer`).
 - `--verify-store` recompiles every unit and link fresh and enforces
   byte-for-byte agreement with stored entries (`usages`, `ScmIface`, `ScmCoreText`,
   and linked `.rbc`).
@@ -394,6 +427,9 @@ Scheme standard and SRFI library sources live under `share/rscheme/`:
 | `--share DIR` | directory containing Scheme stdlib (`bin/rscheme` passes it) |
 | `--support DIR` | directory containing frozen SML support layer (`bin/rscheme` passes it) |
 | `--eval-support DIR` | directory containing on-demand eval support layer (`bin/rscheme` passes it) |
+| `--stdlib DIR` | load precompiled Scheme stdlib `.cli`/`.rbu` units & `RLB1` base images from `DIR` |
+| `--no-stdlib` | disable automatic loading of `bin/rscheme.stdlib.layer` |
+| `--emit-stdlib DIR` | emit precompiled stdlib `.cli`/`.rbu` units and `RLB1` prelinked bases to `DIR` |
 | `--store DIR` | read-write unit store directory (default `.rscheme` beside root file; honors `RSCHEME_STORE`) |
 | `--no-store` | do not read or write an overlay store (layers and snapshot only) |
 | `--layer DIR` | add read-only store layer (repeatable) |
@@ -497,8 +533,6 @@ directory (empty string disables the overlay store, as `--no-store`);
   built and tested on Rune alone (Decision `D17`), while the `lib/unicode`
   `CaseFold` additions remain 100% host-portable across all six SML hosts.
 - **Mid or VM changes:** rscheme targets Rune's existing `Mid` and VMs
-  unchanged; future optimizations (`Contification`, `JoinRec`, immediate
-  sub-tagging, unboxed multi-value returns, alias annotations, binary unit
-  IR codecs, and optional native delimited continuations) are recorded in
-  [plans/language/scheme.md](plans/language/scheme.md) for the IR/optimization
-  roadmap.
+  unchanged; future optimizations (immediate sub-tagging, alias annotations,
+  binary unit IR codecs, and optional native delimited continuations) are
+  recorded in [plans/language/scheme.md](plans/language/scheme.md).

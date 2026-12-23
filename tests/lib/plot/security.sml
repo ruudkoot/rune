@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d geom3d math image font draw viz plot *)
+(* libraries: test/unit color geom2d geom3d math/float math/stats image font draw viz plot *)
 (* Security, adversarial input, and resource-bound tests for lib/plot
    (docs/plans/lib/plot.md D8), verified under 16 MiB --heap-limit:
    NaN/Inf series, zero-range domains, huge grid/bin/degree/facet requests,

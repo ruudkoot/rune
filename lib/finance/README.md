@@ -4,7 +4,7 @@
 
 Pure native Standard ML quantitative finance, derivatives pricing, risk, and
 XVA library built over `lib/unicode`, `lib/random`,
-`lib/digest`, `lib/checksum`, `lib/collections`, `lib/math`, and
+`lib/digest`, `lib/checksum`, `lib/collections`, `lib/math/float`, `lib/math/stats`, and
 `lib/calendar`, with zero graphics dependencies and zero C FFI.
 
 Provides ISO 4217 currency-safe `Money` and SIMM/FRTB risk-factor taxonomy;

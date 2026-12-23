@@ -1,4 +1,4 @@
-(* libraries: test/unit io math random astro *)
+(* libraries: test/unit io math/float random astro *)
 (* Performance benchmark suite for lib/astro.
 
    Default invocation (no --bench argument) runs a fast (< 2.0 s) unit-test

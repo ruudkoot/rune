@@ -226,4 +226,54 @@ sig
 
   (* Hook allowing `ClEvalBridge` to query whitespace syntax in `*READTABLE*` for `PEEK-CHAR`. *)
   val readtableWhitespaceHook : readtable_whitespace_hook ref
+
+  (* ---- Fast M6 reader/printer interfaces ---- *)
+
+  (* Raw character input carrier exposing internal stream buffers for fast scanning. *)
+  datatype raw_char_source =
+    RawBytes of {
+      buf : Word8Vector.vector ref,
+      pos : int ref,
+      unread : int list ref,
+      latin1 : bool,
+      refill : unit -> bool,
+      readSlow : unit -> int option,
+      unreadSlow : int -> unit
+    }
+  | RawCodeArray of {
+      codes : int array,
+      cursor : int ref,
+      endIdx : int,
+      unread : int list ref
+    }
+  | RawCallbacks of {
+      readChar : unit -> int option,
+      unreadChar : int -> unit,
+      peekChar : unit -> int option
+    }
+
+  (* `openRawCharSource strm` validates open input stream `strm` and returns a
+     direct buffer-backed `raw_char_source` for fast character scanning. *)
+  val openRawCharSource : ClVal.cl_stream -> raw_char_source
+
+  (* `streamColumn strm` returns the tracked 0-based output column of `strm`. *)
+  val streamColumn : ClVal.cl_stream -> int
+
+  (* `writeObjectFast opts` serializes `obj` directly without pretty-printing or
+     circularity tracking, returning `NONE` when Lisp fallback is required. *)
+  val writeObjectFast : {
+    obj : ClVal.cl_val,
+    escape : bool,
+    readably : bool,
+    base : int,
+    radix : bool,
+    caseMode : string,
+    level : int option,
+    length : int option,
+    array : bool,
+    gensym : bool,
+    defaultFloat : string,
+    readBase : int,
+    curPkg : ClPackage.package option
+  } -> string option
 end

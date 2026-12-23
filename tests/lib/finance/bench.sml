@@ -1,4 +1,4 @@
-(* libraries: test/unit random digest calendar math finance *)
+(* libraries: test/unit random digest calendar math/float math/stats finance *)
 (* M14 performance benchmark suite for lib/finance
    (docs/plans/lib/finance.md).
 

@@ -253,12 +253,13 @@ struct
 
       fun parseCardRange rTerm =
         case PlTerm.deref rTerm of
-          PlTerm.Int z =>
+          PlTerm.Fix k => (k, k)
+        | PlTerm.Int z =>
             let val k = IntInf.toInt z in (k, k) end
         | PlTerm.Str2 (fid, a, b) =>
             if nameOfFid fid = "-" then
-              case (PlTerm.deref a, PlTerm.deref b) of
-                (PlTerm.Int lo, PlTerm.Int hi) => (IntInf.toInt lo, IntInf.toInt hi)
+              case (PlTerm.toIntInf (PlTerm.deref a), PlTerm.toIntInf (PlTerm.deref b)) of
+                (SOME lo, SOME hi) => (IntInf.toInt lo, IntInf.toInt hi)
               | _ => errDomain (plSt, "clpb_card_range", rTerm, "clpb")
             else errDomain (plSt, "clpb_card_range", rTerm, "clpb")
         | other => errDomain (plSt, "clpb_card_range", other, "clpb")
@@ -275,7 +276,11 @@ struct
 
       fun compile expr =
         case PlTerm.deref expr of
-          PlTerm.Int z =>
+          PlTerm.Fix n =>
+            if n = 0 then Bdd.zero mgr
+            else if n = 1 then Bdd.one mgr
+            else errDomain (plSt, "clpb_expr", expr, "clpb")
+        | PlTerm.Int z =>
             if z = IntInf.fromInt 0 then Bdd.zero mgr
             else if z = IntInf.fromInt 1 then Bdd.one mgr
             else errDomain (plSt, "clpb_expr", expr, "clpb")

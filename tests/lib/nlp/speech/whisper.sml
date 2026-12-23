@@ -1,4 +1,4 @@
-(* libraries: test/unit collections binary json audio math tensor tensor/io nlp nlp/speech *)
+(* libraries: test/unit collections binary json audio math/float tensor tensor/io nlp nlp/speech *)
 (* Unit tests for lib/nlp/speech Part 4: SpeechWhisper (M16). *)
 structure SpeechWhisperTests =
 struct

@@ -3,7 +3,7 @@
    Rune-only (AGENTS.md). *)
 requires
   collections unicode binary checksum digest random rational
-  math graph geom2d geom3d pretty source io compress json xml
+  math/float graph geom2d geom3d pretty source io compress json xml
 end
 exports (
   signature CHEM_ERROR,       structure ChemError,

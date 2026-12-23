@@ -1,7 +1,7 @@
 (* Pure-SML Numerical Analysis, Statistical Computing, and 2D/3D Plotting
-   Conformance Runner (docs/plans/lib/plot.md, M15). Cross-checks lib/math and
-   lib/plot against installed NumPy 1.26, SciPy 1.11, Matplotlib 3.6, librsvg-2,
-   MuPDF, and Ghostscript 10.02:
+   Conformance Runner (docs/plans/lib/plot.md, M15). Cross-checks lib/math/float,
+   lib/math/stats, and lib/plot against installed NumPy 1.26, SciPy 1.11,
+   Matplotlib 3.6, librsvg-2, MuPDF, and Ghostscript 10.02:
      1. Numerical core (Complex, Special, Spline, Ode stiff VdP/Robertson,
         Dist all 10 families, Stats R1..R9 quantiles, KDE, OLS/LOESS, NIST StRD)
      2. Plot algorithms (Talbot-Lin-Hanrahan ticks, histogram, boxplot, ECDF/QQ,

@@ -820,13 +820,15 @@
                 (by-expr (caddr rest4))
                 (cur-var (gensym "LCUR"))
                 (by-var (when has-by (gensym "LBY")))
+                (elem-g (gensym "EL"))
                 (pre-binds (if has-by
                                (list (list cur-var list-expr)
                                      (list by-var by-expr))
                                (list (list cur-var list-expr))))
-                (var-binds (mapcar (lambda (vt)
-                                     (list (car vt) (%loop-default-init (cdr vt))))
-                                   vt-pairs))
+                (var-binds (cons (list elem-g nil)
+                                 (mapcar (lambda (vt)
+                                           (list (car vt) (%loop-default-init (cdr vt))))
+                                         vt-pairs)))
                 (decls (%loop-type-decls vt-pairs))
                 (end-test (if (eq lkind :in) `(endp ,cur-var) `(atom ,cur-var)))
                 (elem-expr (if (eq lkind :in) `(car ,cur-var) cur-var))
@@ -837,7 +839,7 @@
                  var-binds
                  decls
                  nil
-                 (list :list pat end-test elem-expr adv-form)
+                 (list :list pat end-test elem-expr adv-form elem-g)
                  nil)))
         (:across
          (let* ((pat (cadr drv))
@@ -846,21 +848,23 @@
                 (vec-var (gensym "VEC"))
                 (len-var (gensym "VLEN"))
                 (idx-var (gensym "VIDX"))
+                (elem-g (gensym "EL"))
                 (pre-binds (list (list vec-var `(let ((v ,vec-expr))
                                                   (unless (vectorp v)
                                                     (error "loop across: expected vector"))
                                                   v))
                                  (list len-var `(length ,vec-var))
                                  (list idx-var 0)))
-                (var-binds (mapcar (lambda (vt)
-                                     (list (car vt) (%loop-default-init (cdr vt))))
-                                   vt-pairs))
+                (var-binds (cons (list elem-g nil)
+                                 (mapcar (lambda (vt)
+                                           (list (car vt) (%loop-default-init (cdr vt))))
+                                         vt-pairs)))
                 (decls (%loop-type-decls vt-pairs)))
            (list pre-binds
                  var-binds
                  decls
                  nil
-                 (list :across pat `(>= ,idx-var ,len-var) `(elt ,vec-var ,idx-var) `(setq ,idx-var (1+ ,idx-var)))
+                 (list :across pat `(>= ,idx-var ,len-var) `(elt ,vec-var ,idx-var) `(setq ,idx-var (1+ ,idx-var)) elem-g)
                  nil)))
         (:equals
          (let* ((pat (cadr drv))
@@ -956,25 +960,58 @@
            (let* ((pat (cadr info))
                   (end-test (caddr info))
                   (elem-expr (cadddr info))
-                  (adv-form (car (cddddr info)))
-                  (elem-g (gensym "EL"))
-                  (db (%loop-destructure-binds pat elem-g)))
-             (setq pre-vars (cons (list elem-g nil) pre-vars))
-             (setq pre-checks
-                   (cons `(progn
-                            (when ,end-test (go ,epilogue-tag))
-                            (setq ,elem-g ,elem-expr)
-                            ,adv-form)
-                         pre-checks))
-             (dolist (b (car db))
-               (setq temp-binds (cons b temp-binds)))
-             (let ((cur (cadr db)))
-               (tagbody
-                plp
-                  (when (consp cur)
-                    (setq set-pairs (cons (cadr cur) (cons (car cur) set-pairs)))
-                    (setq cur (cddr cur))
-                    (go plp))))))
+                  (rest4 (cddddr info))
+                  (adv-form (car rest4))
+                  (elem-g (cadr rest4)))
+             (if (and (null (cdr driver-infos))
+                      (or (null pat)
+                          (symbolp pat)
+                          (and (consp pat)
+                               (or (null (car pat)) (symbolp (car pat)))
+                               (or (null (cdr pat)) (symbolp (cdr pat)))
+                               (not (and (car pat) (cdr pat) (eq (car pat) (cdr pat)))))))
+                 (cond
+                   ((null pat)
+                    (setq pre-checks
+                          (cons `(progn
+                                   (when ,end-test (go ,epilogue-tag))
+                                   ,adv-form)
+                                pre-checks)))
+                   ((symbolp pat)
+                    (setq pre-checks
+                          (cons `(progn
+                                   (when ,end-test (go ,epilogue-tag))
+                                   (setq ,pat ,elem-expr)
+                                   ,adv-form)
+                                pre-checks)))
+                   (t
+                    (let ((pcar (car pat))
+                          (pcdr (cdr pat)))
+                      (setq pre-checks
+                            (cons `(progn
+                                     (when ,end-test (go ,epilogue-tag))
+                                     (setq ,elem-g ,elem-expr)
+                                     ,adv-form
+                                     ,@(when (or pcar pcdr)
+                                         `((setq ,@(when pcar (list pcar `(car ,elem-g)))
+                                                 ,@(when pcdr (list pcdr `(cdr ,elem-g)))))))
+                                  pre-checks)))))
+                 (let ((db (%loop-destructure-binds pat elem-g)))
+                   (setq pre-checks
+                         (cons `(progn
+                                  (when ,end-test (go ,epilogue-tag))
+                                  (setq ,elem-g ,elem-expr)
+                                  ,adv-form)
+                               pre-checks))
+                   (dolist (b (car db))
+                     (setq temp-binds (cons b temp-binds)))
+                   (let ((cur (cadr db)))
+                     (tagbody
+                      plp
+                        (when (consp cur)
+                          (setq set-pairs (cons (cadr cur) (cons (car cur) set-pairs)))
+                          (setq cur (cddr cur))
+                          (go plp))))))))
           (:equals
            (let* ((pat (cadr info))
                   (rhs (if first-p (caddr info) (cadddr info)))
@@ -1067,9 +1104,11 @@
                         `((let* ,rev-temps ,@body-forms))
                         body-forms))
              (outer-forms (append rev-pre inner)))
-        (if rev-pvars
-            `(let ,rev-pvars ,@outer-forms)
-            `(progn ,@outer-forms)))))
+        (cond
+          (rev-pvars `(let ,rev-pvars ,@outer-forms))
+          ((null outer-forms) nil)
+          ((null (cdr outer-forms)) (car outer-forms))
+          (t `(progn ,@outer-forms))))))
 
   (defun %loop-compile-extended (body)
     (let ((cur body)
@@ -1191,7 +1230,6 @@
 
         (let* ((body-tag (gensym "LOOP-BODY"))
                (epilogue-tag (gensym "LOOP-END"))
-               (lf-fn (gensym "LOOP-FINISH-FN"))
                (first-steps nil)
                (next-steps nil)
                (wrappers nil)
@@ -1306,8 +1344,10 @@
                                        `(let* ,pre-binds ,with-vars)
                                        with-vars))))
                              wrappers))
-                 (setq first-steps (cons (%loop-emit-group-step drv-infos t epilogue-tag) first-steps))
-                 (setq next-steps (cons (%loop-emit-group-step drv-infos nil epilogue-tag) next-steps))))))
+                 (let ((fs (%loop-emit-group-step drv-infos t epilogue-tag))
+                       (ns (%loop-emit-group-step drv-infos nil epilogue-tag)))
+                   (when fs (setq first-steps (cons fs first-steps)))
+                   (when ns (setq next-steps (cons ns next-steps))))))))
 
           ;; 2. Accumulator bindings
           (when accums
@@ -1355,19 +1395,18 @@
                                        (%loop-emit-main-clause c block-name epilogue-tag nil))
                                      main-clauses))
                  (core-tagbody
-                  `(tagbody
-                      (flet ((,lf-fn () (go ,epilogue-tag)))
-                        (macrolet ((loop-finish () '(,lf-fn)))
-                          (tagbody
-                             ,@initially-forms
-                             ,@first-steps
-                           ,body-tag
-                             ,@body-forms
-                             ,@next-steps
-                             (go ,body-tag))))
-                    ,epilogue-tag
-                      ,@finally-forms
-                      (return-from ,block-name ,default-ret)))
+                  `(macrolet ((loop-finish () '(go ,epilogue-tag)))
+                     (progn
+                       (tagbody
+                          ,@initially-forms
+                          ,@first-steps
+                        ,body-tag
+                          ,@body-forms
+                          ,@next-steps
+                          (go ,body-tag)
+                        ,epilogue-tag
+                          ,@finally-forms)
+                       ,default-ret)))
                  (wrapped core-tagbody))
             (dolist (wf wrappers)
               (setq wrapped (funcall wf wrapped)))

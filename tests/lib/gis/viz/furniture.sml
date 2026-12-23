@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d math font draw viz gis gis/viz *)
+(* libraries: test/unit color geom2d math/float font draw viz gis gis/viz *)
 (* Unit tests for map furniture exercised through GeoMap: projected graticules
    with degree labels, Tissot's indicatrices, Karney-geodesic scale bars, and
    meridian-convergence-aware north arrows (docs/plans/lib/gis.md, M17-M18). *)

@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit test/property collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* QuickCheck property tests for GraphViz, GraphVizStat, GraphViz3d, and GraphAnim:
    1. GraphViz.graph_view screenToWorld o worldToScreen exact round-trip within 1e-9.
    2. GraphAnim.interpolateLayout exact boundary identity and finite intermediate bounds.

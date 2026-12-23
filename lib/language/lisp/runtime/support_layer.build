@@ -1,6 +1,6 @@
 (* Frozen SML support layer build for `bin/rlisp.support.layer`
    (docs/plans/language/lisp.md, D7 and M7). *)
-libraries collections binary unicode rational math bdd random end
+libraries collections binary unicode rational math/float bdd random end
 use runtime.build
 files
   support_entry.sml

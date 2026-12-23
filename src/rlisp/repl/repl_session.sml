@@ -113,7 +113,7 @@ struct
     let
       fun go [] = I.VNil
         | go (v :: rest) =
-            I.VCons {id = allocReplConsId (), car = ref v, cdr = ref (go rest)}
+            I.VCons {id = allocReplConsId (), car = ref v, cdr = ref (go rest), host = ref NONE}
     in
       go xs
     end

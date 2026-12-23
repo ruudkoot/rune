@@ -3,16 +3,15 @@
    (docs/plans/language/lisp.md, D7, D11, M9, M26).
 
    Encodes and decodes `ClIface.t` values deterministically via `Pickle`
-   (header `"CLI1"`) with source spans stripped so interface bytes and
+   (header `"CLI2"`) with source spans stripped so interface bytes and
    fingerprints are path-independent and reproducible across machines and
    snapshots. Serializes unit identity, dialect/extension flags, exported
-   function `Link.key`s and arities, macro `ClCoreText` transformers,
+   function `Link.key`s and arities, binary `ClCore` macro transformers,
    dependency fingerprints, and eval-reachability. *)
 structure ClIface =
 struct
   structure P = Pickle
   structure C = ClCore
-  structure CT = ClCoreText
   structure Ex = ClExpand
   structure Lib = ClLibrary
   structure M2M = ClToMid
@@ -69,6 +68,12 @@ struct
     iface : t,
     meta : unit_meta,
     core : C.program
+  }
+
+  type stdlib_header = {
+    iface : t,
+    meta : unit_meta,
+    coreBytes : string
   }
 
   val emptyMeta : unit_meta = {
@@ -152,107 +157,27 @@ struct
       {name = name, key = key, arity = arity, touchesMV = touchesMV}
     end
 
-  fun wMacro (w : P.writer, {name, core} : Ex.exported_macro) : unit =
-    let
-      val dummyProg : C.program = {
-        package = NONE,
-        decls = [],
-        init = C.Lam core
-      }
-      val stripped = CT.stripSpans dummyProg
-    in
-      wSymRef (w, name);
-      P.string (w, CT.toString stripped)
-    end
+  (* ---- Binary ClCore codecs (fast, span-stripped) ---- *)
 
-  fun rMacro (r : P.reader) : Ex.exported_macro =
-    let
-      val name = rSymRef r
-      val txt = P.rstring r
-      val prog =
-        CT.fromString txt
-        handle CT.ParseError (_, msg) => raise Bad ("corrupt macro transformer: " ^ msg)
-      val lam =
-        case #init prog of
-          C.Lam l => l
-        | _ => raise Bad "corrupt macro transformer: expected Lam"
-    in
-      {name = name, core = lam}
-    end
-
-  fun wIface (w : P.writer, iface : t) : unit =
-    (P.string (w, #unitName iface);
-     P.int (w, dialectCode (#dialect iface));
-     wExts (w, #exts iface);
-     P.option P.string (w, #package iface);
-     P.list wSymRef (w, #decls iface);
-     P.list wExportedFun (w, #exportedFuns iface);
-     P.list wMacro (w, #macros iface);
-     P.list (fn (w, (dn, fp)) => (P.string (w, dn); P.string (w, fp))) (w, #depFingerprints iface);
-     P.bool (w, #evalReachable iface))
-
-  fun rIface (r : P.reader) : t =
-    let
-      val unitName = P.rstring r
-      val dialect = dialectOf (P.rint r)
-      val exts = rExts r
-      val package = P.roption P.rstring r
-      val decls = P.rlist rSymRef r
-      val exportedFuns = P.rlist rExportedFun r
-      val macros = P.rlist rMacro r
-      val depFingerprints = P.rlist (fn r => let val dn = P.rstring r in (dn, P.rstring r) end) r
-      val evalReachable = P.rbool r
-    in
-      {unitName = unitName,
-       dialect = dialect,
-       exts = exts,
-       package = package,
-       decls = decls,
-       exportedFuns = exportedFuns,
-       macros = macros,
-       depFingerprints = depFingerprints,
-       evalReachable = evalReachable}
-    end
-
-  fun encode (iface : t) : string =
-    let val w = P.writer () in
-      P.string (w, "CLI1");
-      wIface (w, iface);
-      P.contents w
-    end
-
-  fun decode (bytes : string) : t =
-    let
-      val r = P.reader bytes
-      val tag = P.rstring r
-      val () = if tag = "CLI1" then () else raise Bad ("bad interface header: " ^ tag)
-      val iface = rIface r
-      val () = if P.atEnd r then () else raise Bad "trailing bytes in interface"
-    in
-      iface
-    end
-    handle P.Bad msg => raise Bad msg
-         | Subscript => raise Bad "truncated interface"
-         | Overflow => raise Bad "corrupt integer in interface"
-
-  fun encodeList (ifaces : t list) : string =
-    let val w = P.writer () in
-      P.string (w, "CLIL1");
-      P.list wIface (w, ifaces);
-      P.contents w
-    end
-
-  (* ---- Binary ClCore & unit metadata codecs (fast, span-stripped) ---- *)
+  val smallIntMin : IntInf.int = IntInf.fromInt ~268435456
+  val smallIntMax : IntInf.int = IntInf.fromInt 268435455
 
   fun wIntInf (w : P.writer, n : IntInf.int) : unit =
-    P.string (w, IntInf.toString n)
+    if IntInf.>= (n, smallIntMin) andalso IntInf.<= (n, smallIntMax) then
+      (P.byte (w, 0); P.int (w, IntInf.toInt n))
+    else
+      (P.byte (w, 1); P.string (w, IntInf.toString n))
 
   fun rIntInf (r : P.reader) : IntInf.int =
-    let val s = P.rstring r in
-      case IntInf.fromString s of
-        SOME n => n
-      | NONE => raise Bad ("corrupt IntInf in binary core: " ^ s)
-    end
+    case P.rbyte r of
+      0 => IntInf.fromInt (P.rint r)
+    | 1 =>
+        let val s = P.rstring r in
+          case IntInf.fromString s of
+            SOME n => n
+          | NONE => raise Bad ("corrupt IntInf in binary core: " ^ s)
+        end
+    | t => raise Bad ("unknown IntInf tag in binary core: " ^ Int.toString t)
 
   fun wFloat32 (w : P.writer, x : real) : unit =
     P.bytes (w, Byte.bytesToString (BinaryFloat.encodeF32 (Binary.BigEndian, x)))
@@ -517,7 +442,7 @@ struct
 
   fun encodeCore (prog : C.program) : string =
     let val w = P.writer () in
-      P.string (w, "CLC1");
+      P.string (w, "CLC2");
       wProgram (w, prog);
       P.contents w
     end
@@ -526,7 +451,7 @@ struct
     let
       val r = P.reader bytes
       val tag = P.rstring r
-      val () = if tag = "CLC1" then () else raise Bad ("bad core header: " ^ tag)
+      val () = if tag = "CLC2" then () else raise Bad ("bad core header: " ^ tag)
       val prog = rProgram r
       val () = if P.atEnd r then () else raise Bad "trailing bytes in binary core"
     in
@@ -535,6 +460,78 @@ struct
     handle P.Bad msg => raise Bad msg
          | Subscript => raise Bad "truncated binary core"
          | Overflow => raise Bad "corrupt integer in binary core"
+
+  fun wMacro (w : P.writer, {name, core} : Ex.exported_macro) : unit =
+    (wSymRef (w, name); wLam (w, core))
+
+  fun rMacro (r : P.reader) : Ex.exported_macro =
+    let val name = rSymRef r in
+      {name = name, core = rLam r}
+    end
+
+  fun wIface (w : P.writer, iface : t) : unit =
+    (P.string (w, #unitName iface);
+     P.int (w, dialectCode (#dialect iface));
+     wExts (w, #exts iface);
+     P.option P.string (w, #package iface);
+     P.list wSymRef (w, #decls iface);
+     P.list wExportedFun (w, #exportedFuns iface);
+     P.list wMacro (w, #macros iface);
+     P.list (fn (w, (dn, fp)) => (P.string (w, dn); P.string (w, fp))) (w, #depFingerprints iface);
+     P.bool (w, #evalReachable iface))
+
+  fun rIface (r : P.reader) : t =
+    let
+      val unitName = P.rstring r
+      val dialect = dialectOf (P.rint r)
+      val exts = rExts r
+      val package = P.roption P.rstring r
+      val decls = P.rlist rSymRef r
+      val exportedFuns = P.rlist rExportedFun r
+      val macros = P.rlist rMacro r
+      val depFingerprints = P.rlist (fn r => let val dn = P.rstring r in (dn, P.rstring r) end) r
+      val evalReachable = P.rbool r
+    in
+      {unitName = unitName,
+       dialect = dialect,
+       exts = exts,
+       package = package,
+       decls = decls,
+       exportedFuns = exportedFuns,
+       macros = macros,
+       depFingerprints = depFingerprints,
+       evalReachable = evalReachable}
+    end
+
+  fun encode (iface : t) : string =
+    let val w = P.writer () in
+      P.string (w, "CLI2");
+      wIface (w, iface);
+      P.contents w
+    end
+
+  fun decode (bytes : string) : t =
+    let
+      val r = P.reader bytes
+      val tag = P.rstring r
+      val () = if tag = "CLI2" then () else raise Bad ("bad interface header: " ^ tag)
+      val iface = rIface r
+      val () = if P.atEnd r then () else raise Bad "trailing bytes in interface"
+    in
+      iface
+    end
+    handle P.Bad msg => raise Bad msg
+         | Subscript => raise Bad "truncated interface"
+         | Overflow => raise Bad "corrupt integer in interface"
+
+  fun encodeList (ifaces : t list) : string =
+    let val w = P.writer () in
+      P.string (w, "CLIL2");
+      P.list wIface (w, ifaces);
+      P.contents w
+    end
+
+  (* ---- Binary unit metadata & stdlib bundle codecs ---- *)
 
   fun wPkgSymEntry (w : P.writer, e : pkg_sym_entry) : unit =
     (wSymRef (w, #symRef e); P.byte (w, #kind e); P.bool (w, #shadowing e))
@@ -649,34 +646,39 @@ struct
 
   fun encodeStdlibUnit ({iface, meta, core} : stdlib_unit) : string =
     let val w = P.writer () in
-      P.string (w, "CLB1");
+      P.string (w, "CLB2");
       wIface (w, iface);
       wMeta (w, meta);
-      wProgram (w, core);
+      P.string (w, encodeCore core);
       P.contents w
     end
 
-  fun decodeStdlibUnit (bytes : string) : stdlib_unit =
+  fun decodeStdlibHeader (bytes : string) : stdlib_header =
     let
       val r = P.reader bytes
       val tag = P.rstring r
-      val () = if tag = "CLB1" then () else raise Bad ("bad stdlib unit header: " ^ tag)
+      val () = if tag = "CLB2" then () else raise Bad ("bad stdlib unit header: " ^ tag)
       val iface = rIface r
       val meta = rMeta r
-      val core = rProgram r
+      val coreBytes = P.rstring r
       val () = if P.atEnd r then () else raise Bad "trailing bytes in stdlib unit"
     in
-      {iface = iface, meta = meta, core = core}
+      {iface = iface, meta = meta, coreBytes = coreBytes}
     end
     handle P.Bad msg => raise Bad msg
          | Subscript => raise Bad "truncated stdlib unit"
          | Overflow => raise Bad "corrupt integer in stdlib unit"
 
+  fun decodeStdlibUnit (bytes : string) : stdlib_unit =
+    let val {iface, meta, coreBytes} = decodeStdlibHeader bytes in
+      {iface = iface, meta = meta, core = decodeCore coreBytes}
+    end
+
   fun decodeList (bytes : string) : t list =
     let
       val r = P.reader bytes
       val tag = P.rstring r
-      val () = if tag = "CLIL1" then () else raise Bad ("bad interface list header: " ^ tag)
+      val () = if tag = "CLIL2" then () else raise Bad ("bad interface list header: " ^ tag)
       val ifaces = P.rlist rIface r
       val () = if P.atEnd r then () else raise Bad "trailing bytes in interface list"
     in
@@ -752,9 +754,16 @@ struct
                   end
             val (aux', vs5) = mapAux (#aux spec, vs4, [])
             val body' = goExp (vs5, blocks, tags, segs) body
+            val name' =
+              case name of
+                SOME (C.FunSym {pkg = NONE, ...}) =>
+                  SOME (C.FunSym {pkg = NONE, name = "L" ^ Int.toString id'})
+              | SOME (C.FunSetf {pkg = NONE, ...}) =>
+                  SOME (C.FunSetf {pkg = NONE, name = "L" ^ Int.toString id'})
+              | _ => name
           in
             {id = id',
-             name = name,
+             name = name',
              spec = {req = req', opt = opt', rest = rest', key = key',
                      allowOtherKeys = #allowOtherKeys spec, aux = aux'},
              body = body',

@@ -365,8 +365,8 @@ all: vm boot runedoc runeopt runeffi basis-cache
 # file: every compile derives it from the library's build file and its
 # sources, and keeps it in its store (LibraryIndex; docs/build.md).
 # the libraries of docs/plans/repl.md (The libraries)
-REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt color geom2d geom3d math css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot graphviz finance logic rational realinf tensor tensor/io bdd simplex fd graph dot dot/viz graphio graphio/viz sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html astro astro/plot astro/relation bio bio/viz bio/graph bio/rel chem chem/draw gis gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network nlp nlp/speech nlp/viz nlp/rel
-DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval dot/viz graphio/viz tensor/io astro/plot astro/relation bio/viz bio/graph bio/rel chem/draw gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network nlp/speech nlp/viz nlp/rel
+REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt color geom2d geom3d math/float math/stats css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot graphviz finance logic rational math/algebra math/nt math/realinf math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari compat/pari/plot tensor tensor/io autograd nn nn/onnx nn/llm ml ml/io ml/relation ml/plot bdd simplex fd graph dot dot/viz graphio graphio/viz sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html astro astro/plot astro/relation bio bio/viz bio/graph bio/rel chem chem/draw gis gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network nlp nlp/speech nlp/viz nlp/rel
+DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval math/algebra math/nt math/float math/stats math/realinf math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari compat/pari/plot dot/viz graphio/viz tensor/io nn/onnx nn/llm ml/io ml/relation ml/plot astro/plot astro/relation bio/viz bio/graph bio/rel chem/draw gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network nlp/speech nlp/viz nlp/rel
 DOC_LIBS := $(filter-out $(DOCS_DEDICATED_LIBS),$(REPL_LIBS)) compiler
 ARTIFACT_LIBS := viz plot graphviz gis/viz nlp/viz
 
@@ -975,16 +975,20 @@ bin/rprolog.support.layer/.done: $(RUNE) $(RPROLOG_SUPPORT_SRCS) lib/language/pr
 	$(RUNE) --units --target=stack --cache-dir lib/cache --emit-units bin/rprolog.support.layer/stack --library language/prolog lib/language/prolog/runtime/support_entry.sml -o build/rprolog-support/support.stack.rbc
 	touch $@
 RPROLOG_SHARE := $(shell find share/rprolog \( -name '.*' -o -name __pycache__ \) -prune -o -type f -print 2>/dev/null)
-bin/rprolog.layer: bin/rprolog.rbc bin/rprolog.support.layer/.done bin/runevm $(RPROLOG_SHARE)
+bin/rprolog.stdlib.layer/.done: bin/rprolog.rbc bin/rprolog.support.layer/.done bin/runevm $(RPROLOG_SHARE)
+	@rm -rf bin/rprolog.stdlib.layer
+	bin/runevm bin/rprolog.rbc --share "$(CURDIR)/share/rprolog" --support "$(CURDIR)/bin/rprolog.support.layer" --emit-stdlib bin/rprolog.stdlib.layer
+	touch $@
+bin/rprolog.layer: bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.stdlib.layer/.done bin/runevm $(RPROLOG_SHARE)
 	@mkdir -p build/rprolog-layer
 	printf ':- initialization(true).\n' > build/rprolog-layer/iso_warm.pl
 	printf ':- use_module(library(lists)).\n:- use_module(library(coroutining)).\n:- use_module(library(chr)).\n:- use_module(library(clpb)).\n:- use_module(library(clpfd)).\n:- use_module(library(tabling)).\n:- initialization(true).\n' > build/rprolog-layer/swi_warm.pl
-	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rprolog.rbc --share "$(CURDIR)/bin/../share/rprolog" --support "$(CURDIR)/bin/rprolog.support.layer" --store $@ --strict-iso --check-only build/rprolog-layer/iso_warm.pl < /dev/null
-	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rprolog.rbc --share "$(CURDIR)/bin/../share/rprolog" --support "$(CURDIR)/bin/rprolog.support.layer" --store $@ --extensions=swi --check-only build/rprolog-layer/swi_warm.pl < /dev/null
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rprolog.rbc --share "$(CURDIR)/bin/../share/rprolog" --support "$(CURDIR)/bin/rprolog.support.layer" --stdlib "$(CURDIR)/bin/rprolog.stdlib.layer" --store $@ --strict-iso --check-only build/rprolog-layer/iso_warm.pl < /dev/null
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rprolog.rbc --share "$(CURDIR)/bin/../share/rprolog" --support "$(CURDIR)/bin/rprolog.support.layer" --stdlib "$(CURDIR)/bin/rprolog.stdlib.layer" --store $@ --extensions=swi --check-only build/rprolog-layer/swi_warm.pl < /dev/null
 	bin/runevm --heap-limit 536870912 bin/rprolog.rbc --prune-store $@
 	touch $@
-bin/rprolog: bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.layer bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nif [ -d "$$d/rprolog.layer" ] && [ -d "$$d/rprolog.support.layer" ]; then exec "$$d/runevm" "$$d/rprolog.rbc" --share "$$d/../share/rprolog" --support "$$d/rprolog.support.layer" --snapshot "$$d/rprolog.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rprolog.rbc" --share "$$d/../share/rprolog" --support "$$d/rprolog.support.layer" "$$@"\n' > $@
+bin/rprolog: bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.stdlib.layer/.done bin/rprolog.layer bin/runevm Makefile
+	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rprolog" --support "$$d/rprolog.support.layer" "$$@"\nif [ -d "$$d/rprolog.stdlib.layer" ]; then set -- --stdlib "$$d/rprolog.stdlib.layer" "$$@"; fi\nif [ -d "$$d/rprolog.layer" ]; then set -- --snapshot "$$d/rprolog.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rprolog.rbc" "$$@"\n' > $@
 	chmod +x $@
 check-tools: bin/rprolog
 
@@ -1001,7 +1005,7 @@ bin/rscheme.rbc: $(RUNE) rscheme.build $(SOURCES_RSCHEME) src/main/rune-hooks.sm
 	@mkdir -p bin
 	$(RUNE) --build rscheme.build -o $@
 	touch $@
-RSCHEME_SUPPORT_SRCS := $(filter-out lib/language/scheme/runtime/scm_eval_bridge.sml lib/language/scheme/runtime/eval_entry.sml,$(wildcard lib/collections/*.sml lib/binary/*.sml lib/unicode/*.sml lib/rational/*.sml lib/random/*.sml lib/pretty/*.sml lib/io/*.sml lib/tensor/*.sml lib/math/*.sml lib/language/scheme/runtime/*.sml))
+RSCHEME_SUPPORT_SRCS := $(filter-out lib/language/scheme/runtime/scm_eval_bridge.sml lib/language/scheme/runtime/eval_entry.sml,$(wildcard lib/collections/*.sml lib/binary/*.sml lib/unicode/*.sml lib/rational/*.sml lib/random/*.sml lib/pretty/*.sml lib/io/*.sml lib/tensor/*.sml lib/math/float/*.sml lib/language/scheme/runtime/*.sml))
 bin/rscheme.support.layer/.done: $(RUNE) $(RSCHEME_SUPPORT_SRCS) lib/language/scheme/runtime/runtime.build lib/language/scheme/runtime/support_layer.build | lib/cache/made
 	@mkdir -p bin/rscheme.support.layer/registers bin/rscheme.support.layer/stack build/rscheme-support
 	$(RUNE) --units --cache-dir lib/cache --emit-units bin/rscheme.support.layer/registers --build lib/language/scheme/runtime/support_layer.build -o build/rscheme-support/support.reg.rbc
@@ -1019,22 +1023,26 @@ bin/rscheme.eval.layer/.done: $(RUNE) bin/rune-build bin/rscheme.support.layer/.
 	done
 	touch $@
 RSCHEME_SHARE := $(shell find share/rscheme \( -name '.*' -o -name __pycache__ \) -prune -o -type f -print 2>/dev/null)
-bin/rscheme.layer/.done: bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/runevm $(RSCHEME_SHARE)
+bin/rscheme.stdlib.layer/.done: bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/runevm $(RSCHEME_SHARE)
+	@rm -rf bin/rscheme.stdlib.layer
+	bin/runevm bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --emit-stdlib bin/rscheme.stdlib.layer
+	touch $@
+bin/rscheme.layer/.done: bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.stdlib.layer/.done bin/runevm $(RSCHEME_SHARE)
 	@mkdir -p bin/rscheme.layer build/rscheme-layer
 	printf '(import (scheme base) (scheme case-lambda) (scheme char) (scheme complex) (scheme cxr) (scheme eval) (scheme file) (scheme inexact) (scheme lazy) (scheme load) (scheme process-context) (scheme r5rs) (scheme read) (scheme repl) (scheme time) (scheme write))\n0\n' > build/rscheme-layer/r7rs_warm.scm
 	printf '#!r6rs\n(import (rnrs (6)) (rnrs eval (6)) (rnrs mutable-pairs (6)) (rnrs mutable-strings (6)) (rnrs r5rs (6)) (rnrs syntax-case (6)))\n0\n' > build/rscheme-layer/r6rs_warm.scm
 	printf '(import (scheme base) (srfi 1) (srfi 2) (srfi 6) (srfi 8) (srfi 9) (srfi 11) (prefix (srfi 13) s13:) (prefix (srfi 14) s14:) (srfi 16) (srfi 26) (srfi 27) (prefix (srfi 28) s28:) (srfi 39) (prefix (srfi 48) s48:) (srfi 69) (srfi 95) (srfi 111) (srfi 151))\n0\n' > build/rscheme-layer/srfi_r7rs_warm.scm
 	printf '#!r6rs\n(import (rnrs base (6)) (prefix (srfi 1) s1:) (srfi 2) (srfi 6) (srfi 8) (srfi 9) (srfi 11) (prefix (srfi 13) s13:) (prefix (srfi 14) s14:) (srfi 16) (srfi 26) (srfi 27) (prefix (srfi 28) s28:) (srfi 39) (prefix (srfi 48) s48:) (srfi 69) (srfi 95) (srfi 111) (srfi 151))\n0\n' > build/rscheme-layer/srfi_r6rs_warm.scm
-	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r7rs-small --check-only build/rscheme-layer/r7rs_warm.scm
-	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r6rs --phasing=explicit --check-only build/rscheme-layer/r6rs_warm.scm
-	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r6rs --phasing=implicit --check-only build/rscheme-layer/r6rs_warm.scm
-	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r7rs-small --ext=srfi --check-only build/rscheme-layer/srfi_r7rs_warm.scm
-	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r6rs --phasing=explicit --ext=srfi --check-only build/rscheme-layer/srfi_r6rs_warm.scm
-	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --store bin/rscheme.layer --language=r6rs --phasing=implicit --ext=srfi --check-only build/rscheme-layer/srfi_r6rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --stdlib "$(CURDIR)/bin/rscheme.stdlib.layer" --store bin/rscheme.layer --language=r7rs-small --check-only build/rscheme-layer/r7rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --stdlib "$(CURDIR)/bin/rscheme.stdlib.layer" --store bin/rscheme.layer --language=r6rs --phasing=explicit --check-only build/rscheme-layer/r6rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --stdlib "$(CURDIR)/bin/rscheme.stdlib.layer" --store bin/rscheme.layer --language=r6rs --phasing=implicit --check-only build/rscheme-layer/r6rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --stdlib "$(CURDIR)/bin/rscheme.stdlib.layer" --store bin/rscheme.layer --language=r7rs-small --ext=srfi --check-only build/rscheme-layer/srfi_r7rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --stdlib "$(CURDIR)/bin/rscheme.stdlib.layer" --store bin/rscheme.layer --language=r6rs --phasing=explicit --ext=srfi --check-only build/rscheme-layer/srfi_r6rs_warm.scm
+	RUNE_LINT=2 bin/runevm --heap-limit 536870912 bin/rscheme.rbc --share "$(CURDIR)/share/rscheme" --support "$(CURDIR)/bin/rscheme.support.layer" --eval-support "$(CURDIR)/bin/rscheme.eval.layer" --stdlib "$(CURDIR)/bin/rscheme.stdlib.layer" --store bin/rscheme.layer --language=r6rs --phasing=implicit --ext=srfi --check-only build/rscheme-layer/srfi_r6rs_warm.scm
 	bin/runevm --heap-limit 536870912 bin/rscheme.rbc --prune-store bin/rscheme.layer
 	touch $@
-bin/rscheme: bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.layer/.done bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rscheme" --support "$$d/rscheme.support.layer" --eval-support "$$d/rscheme.eval.layer" "$$@"\nif [ -d "$$d/rscheme.layer" ]; then set -- --snapshot "$$d/rscheme.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rscheme.rbc" "$$@"\n' > $@
+bin/rscheme: bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.stdlib.layer/.done bin/rscheme.layer/.done bin/runevm Makefile
+	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rscheme" --support "$$d/rscheme.support.layer" --eval-support "$$d/rscheme.eval.layer" "$$@"\nif [ -d "$$d/rscheme.stdlib.layer" ]; then set -- --stdlib "$$d/rscheme.stdlib.layer" "$$@"; fi\nif [ -d "$$d/rscheme.layer" ]; then set -- --snapshot "$$d/rscheme.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rscheme.rbc" "$$@"\n' > $@
 	chmod +x $@
 check-tools: bin/rscheme
 
@@ -1051,7 +1059,7 @@ bin/rlisp.rbc: $(RUNE) rlisp.build $(SOURCES_RLISP) src/main/rune-hooks.sml src/
 	@mkdir -p bin
 	$(RUNE) --build rlisp.build -o $@
 	touch $@
-RLISP_SUPPORT_SRCS := $(filter-out lib/language/lisp/runtime/cl_eval_bridge_sig.sml lib/language/lisp/runtime/cl_eval_bridge.sml lib/language/lisp/runtime/eval_entry.sml,$(wildcard lib/collections/*.sml lib/binary/*.sml lib/unicode/*.sml lib/rational/*.sml lib/pretty/*.sml lib/io/*.sml lib/tensor/*.sml lib/math/*.sml lib/bdd/*.sml lib/random/*.sml lib/language/lisp/pkg/*.sml lib/language/lisp/runtime/*.sml))
+RLISP_SUPPORT_SRCS := $(filter-out lib/language/lisp/runtime/cl_eval_bridge_sig.sml lib/language/lisp/runtime/cl_eval_bridge.sml lib/language/lisp/runtime/eval_entry.sml,$(wildcard lib/collections/*.sml lib/binary/*.sml lib/unicode/*.sml lib/rational/*.sml lib/pretty/*.sml lib/io/*.sml lib/tensor/*.sml lib/math/float/*.sml lib/bdd/*.sml lib/random/*.sml lib/language/lisp/pkg/*.sml lib/language/lisp/runtime/*.sml))
 bin/rlisp.support.layer/.done: $(RUNE) $(RLISP_SUPPORT_SRCS) lib/language/lisp/runtime/runtime.build lib/language/lisp/runtime/support_layer.build | lib/cache/made
 	@mkdir -p bin/rlisp.support.layer/registers bin/rlisp.support.layer/stack build/rlisp-support
 	$(RUNE) --units --cache-dir lib/cache --emit-units bin/rlisp.support.layer/registers --build lib/language/lisp/runtime/support_layer.build -o build/rlisp-support/support.reg.rbc
@@ -1999,9 +2007,26 @@ check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_PDF_XMP) --check
 	$(RUNEDOC) $(DOCS_MATHML_DRAW) --check
 	$(RUNEDOC) $(DOCS_MATHML_EVAL) --check
+	$(RUNEDOC) $(DOCS_MATH_ALGEBRA) --check
+	$(RUNEDOC) $(DOCS_MATH_NT) --check
+	$(RUNEDOC) $(DOCS_MATH_FLOAT) --check
+	$(RUNEDOC) $(DOCS_MATH_STATS) --check
+	$(RUNEDOC) $(DOCS_MATH_REALINF) --check
+	$(RUNEDOC) $(DOCS_MATH_POLY) --check
+	$(RUNEDOC) $(DOCS_MATH_PADIC) --check
+	$(RUNEDOC) $(DOCS_MATH_LINALG) --check
+	$(RUNEDOC) $(DOCS_MATH_NF) --check
+	$(RUNEDOC) $(DOCS_MATH_CSA) --check
+	$(RUNEDOC) $(DOCS_MATH_CURVE) --check
+	$(RUNEDOC) $(DOCS_MATH_MODFORM) --check
+	$(RUNEDOC) $(DOCS_MATH_LFUN) --check
+	$(RUNEDOC) $(DOCS_COMPAT_PARI) --check
+	$(RUNEDOC) $(DOCS_COMPAT_PARI_PLOT) --check
 	$(RUNEDOC) $(DOCS_DOT_VIZ) --check
 	$(RUNEDOC) $(DOCS_GRAPHIO_VIZ) --check
 	$(RUNEDOC) $(DOCS_TENSOR_IO) --check
+	$(RUNEDOC) $(DOCS_NN_ONNX) --check
+	$(RUNEDOC) $(DOCS_NN_LLM) --check
 	$(RUNEDOC) $(DOCS_ASTRO_PLOT) --check
 	$(RUNEDOC) $(DOCS_ASTRO_RELATION) --check
 	$(RUNEDOC) $(DOCS_BIO_VIZ) --check
@@ -2014,6 +2039,9 @@ check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_GIS_VIZ) $(if $(wildcard docs/lib/gis-viz/artifacts.tsv),--artifacts-dir docs/lib/gis-viz,) --check
 	$(RUNEDOC) $(DOCS_GIS_GEOIP) --check
 	$(RUNEDOC) $(DOCS_GIS_NETWORK) --check
+	$(RUNEDOC) $(DOCS_ML_IO) --check
+	$(RUNEDOC) $(DOCS_ML_RELATION) --check
+	$(RUNEDOC) $(DOCS_ML_PLOT) --check
 	$(RUNEDOC) $(DOCS_NLP_SPEECH) --check
 	$(RUNEDOC) $(DOCS_NLP_VIZ) $(if $(wildcard docs/lib/nlp-viz/artifacts.tsv),--artifacts-dir docs/lib/nlp-viz,) --check
 	$(RUNEDOC) $(DOCS_NLP_REL) --check
@@ -2095,8 +2123,29 @@ DOCS_MATHML_DRAW := --lib lib --library mathml/draw --out docs/lib/mathml-draw -
                     --library-docs mathml ../mathml --library-docs unicode ../unicode --library-docs xml ../xml --library-docs css ../css --library-docs color ../color --library-docs geom2d ../geom2d --library-docs opentype ../opentype --library-docs image ../image --library-docs font ../font --library-docs draw ../draw --library-docs svg ../svg --library-docs svg/draw ../svg-draw \
                     --conventions ../conventions.md
 DOCS_MATHML_EVAL := --lib lib --library mathml/eval --out docs/lib/mathml-eval --basis-docs ../basis \
-                    --library-docs mathml ../mathml --library-docs unicode ../unicode --library-docs rational ../rational --library-docs math ../math --library-docs realinf ../realinf \
+                    --library-docs mathml ../mathml --library-docs unicode ../unicode --library-docs rational ../rational --library-docs math/float ../math/float --library-docs math/realinf ../math/realinf \
                     --conventions ../conventions.md
+DOCS_MATH_ALGEBRA := --lib lib --library math/algebra --out docs/lib/math/algebra --basis-docs ../../basis \
+                     --library-docs rational ../../rational --library-docs io ../../io --conventions ../../conventions.md
+DOCS_MATH_NT := --lib lib --library math/nt --out docs/lib/math/nt --basis-docs ../../basis \
+                --library-docs rational ../../rational --library-docs random ../../random --library-docs math/algebra ../algebra --library-docs math/realinf ../realinf --conventions ../../conventions.md
+DOCS_MATH_FLOAT := --lib lib --library math/float --out docs/lib/math/float --basis-docs ../../basis \
+                   --library-docs collections ../../collections --library-docs tensor ../../tensor --conventions ../../conventions.md
+DOCS_MATH_STATS := --lib lib --library math/stats --out docs/lib/math/stats --basis-docs ../../basis \
+                   --library-docs collections ../../collections --library-docs math/float ../float --conventions ../../conventions.md
+DOCS_MATH_REALINF := --lib lib --library math/realinf --out docs/lib/math/realinf --basis-docs ../../basis \
+                     --library-docs rational ../../rational --library-docs collections ../../collections --library-docs math/algebra ../algebra --conventions ../../conventions.md
+DOCS_MATH_POLY := --lib lib --library math/poly --out docs/lib/math/poly --basis-docs ../../basis \
+                  --library-docs rational ../../rational --library-docs math/algebra ../algebra --library-docs math/nt ../nt --library-docs math/realinf ../realinf --conventions ../../conventions.md
+DOCS_MATH_PADIC := --lib lib --library math/padic --out docs/lib/math/padic --basis-docs ../../basis --library-docs rational ../../rational --library-docs math/algebra ../algebra --library-docs math/nt ../nt --library-docs math/poly ../poly --conventions ../../conventions.md
+DOCS_MATH_LINALG := --lib lib --library math/linalg --out docs/lib/math/linalg --basis-docs ../../basis --library-docs rational ../../rational --library-docs math/algebra ../algebra --library-docs math/nt ../nt --library-docs math/poly ../poly --library-docs math/realinf ../realinf --conventions ../../conventions.md
+DOCS_MATH_NF := --lib lib --library math/nf --out docs/lib/math/nf --basis-docs ../../basis --library-docs rational ../../rational --library-docs random ../../random --library-docs math/algebra ../algebra --library-docs math/nt ../nt --library-docs math/poly ../poly --library-docs math/linalg ../linalg --library-docs math/realinf ../realinf --conventions ../../conventions.md
+DOCS_MATH_CSA := --lib lib --library math/csa --out docs/lib/math/csa --basis-docs ../../basis --library-docs rational ../../rational --library-docs random ../../random --library-docs math/algebra ../algebra --library-docs math/nt ../nt --library-docs math/poly ../poly --library-docs math/linalg ../linalg --library-docs math/nf ../nf --conventions ../../conventions.md
+DOCS_MATH_CURVE := --lib lib --library math/curve --out docs/lib/math/curve --basis-docs ../../basis --library-docs rational ../../rational --library-docs random ../../random --library-docs compress ../../compress --library-docs math/algebra ../algebra --library-docs math/nt ../nt --library-docs math/poly ../poly --library-docs math/padic ../padic --library-docs math/linalg ../linalg --library-docs math/realinf ../realinf --library-docs math/nf ../nf --conventions ../../conventions.md
+DOCS_MATH_MODFORM := --lib lib --library math/modform --out docs/lib/math/modform --basis-docs ../../basis --library-docs rational ../../rational --library-docs math/algebra ../algebra --library-docs math/nt ../nt --library-docs math/poly ../poly --library-docs math/padic ../padic --library-docs math/linalg ../linalg --library-docs math/realinf ../realinf --library-docs math/nf ../nf --library-docs math/curve ../curve --conventions ../../conventions.md
+DOCS_MATH_LFUN := --lib lib --library math/lfun --out docs/lib/math/lfun --basis-docs ../../basis --library-docs rational ../../rational --library-docs math/algebra ../algebra --library-docs math/nt ../nt --library-docs math/poly ../poly --library-docs math/linalg ../linalg --library-docs math/realinf ../realinf --library-docs math/nf ../nf --library-docs math/curve ../curve --library-docs math/modform ../modform --conventions ../../conventions.md
+DOCS_COMPAT_PARI := --lib lib --library compat/pari --out docs/lib/compat/pari --basis-docs ../../basis --library-docs rational ../../rational --library-docs random ../../random --library-docs math/algebra ../../math/algebra --library-docs math/realinf ../../math/realinf --library-docs math/nt ../../math/nt --library-docs math/poly ../../math/poly --library-docs math/padic ../../math/padic --library-docs math/linalg ../../math/linalg --library-docs math/nf ../../math/nf --library-docs math/csa ../../math/csa --library-docs math/curve ../../math/curve --library-docs math/modform ../../math/modform --library-docs math/lfun ../../math/lfun --conventions ../../conventions.md
+DOCS_COMPAT_PARI_PLOT := --lib lib --library compat/pari/plot --out docs/lib/compat/pari-plot --basis-docs ../../basis --library-docs collections ../../collections --library-docs color ../../color --library-docs geom2d ../../geom2d --library-docs opentype ../../opentype --library-docs font ../../font --library-docs draw ../../draw --library-docs plot ../../plot --library-docs svg ../../svg --library-docs svg/draw ../../svg-draw --library-docs png ../../png --library-docs pdf/draw ../../pdf-draw --library-docs math/algebra ../../math/algebra --library-docs math/realinf ../../math/realinf --library-docs compat/pari ../pari --conventions ../../conventions.md
 DOCS_DOT_VIZ := --lib lib --library dot/viz --out docs/lib/dot-viz --basis-docs ../basis \
                 --library-docs collections ../collections --library-docs dot ../dot --library-docs graphviz ../graphviz --library-docs graph ../graph --library-docs draw ../draw --library-docs font ../font --library-docs color ../color --library-docs geom2d ../geom2d --library-docs viz ../viz \
                 --conventions ../conventions.md
@@ -2104,8 +2153,14 @@ DOCS_GRAPHIO_VIZ := --lib lib --library graphio/viz --out docs/lib/graphio-viz -
                     --library-docs collections ../collections --library-docs graphio ../graphio --library-docs graphviz ../graphviz --library-docs graph ../graph --library-docs draw ../draw --library-docs font ../font --library-docs color ../color --library-docs geom2d ../geom2d --library-docs pretty ../pretty \
                     --conventions ../conventions.md
 DOCS_TENSOR_IO := --lib lib --library tensor/io --out docs/lib/tensor-io --basis-docs ../basis \
-                  --library-docs binary ../binary --library-docs io ../io --library-docs zip ../zip --library-docs json ../json --library-docs image ../image --library-docs audio ../audio --library-docs relation ../relation --library-docs realinf ../realinf --library-docs tensor ../tensor \
+                  --library-docs binary ../binary --library-docs io ../io --library-docs zip ../zip --library-docs json ../json --library-docs image ../image --library-docs audio ../audio --library-docs relation ../relation --library-docs math/realinf ../math/realinf --library-docs tensor ../tensor \
                   --conventions ../conventions.md
+DOCS_NN_ONNX := --lib lib --library nn/onnx --out docs/lib/nn-onnx --basis-docs ../basis \
+                --library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs io ../io --library-docs math/float ../math/float --library-docs tensor ../tensor --library-docs nn ../nn \
+                --conventions ../conventions.md
+DOCS_NN_LLM := --lib lib --library nn/llm --out docs/lib/nn-llm --basis-docs ../basis \
+               --library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs random ../random --library-docs pretty ../pretty --library-docs io ../io --library-docs json ../json --library-docs tensor ../tensor --library-docs tensor/io ../tensor-io --library-docs nn ../nn \
+               --conventions ../conventions.md
 DOCS_ASTRO_PLOT := --lib lib --library astro/plot --out docs/lib/astro-plot --basis-docs ../basis \
                    --library-docs collections ../collections --library-docs color ../color --library-docs geom2d ../geom2d --library-docs image ../image --library-docs font ../font --library-docs draw ../draw --library-docs viz ../viz --library-docs plot ../plot --library-docs astro ../astro \
                    --conventions ../conventions.md
@@ -2142,8 +2197,17 @@ DOCS_GIS_GEOIP := --lib lib --library gis/geoip --out docs/lib/gis-geoip --basis
 DOCS_GIS_NETWORK := --lib lib --library gis/network --out docs/lib/gis-network --basis-docs ../basis \
                     --library-docs gis ../gis --library-docs gis/io ../gis-io --library-docs graph ../graph --library-docs collections ../collections --library-docs geom2d ../geom2d \
                     --conventions ../conventions.md
+DOCS_ML_IO := --lib lib --library ml/io --out docs/lib/ml-io --basis-docs ../basis \
+              --library-docs collections ../collections --library-docs binary ../binary --library-docs unicode ../unicode --library-docs io ../io --library-docs json ../json --library-docs xml ../xml --library-docs tensor ../tensor --library-docs tensor/io ../tensor-io --library-docs math/float ../math/float --library-docs math/stats ../math/stats --library-docs ml ../ml \
+              --conventions ../conventions.md
+DOCS_ML_RELATION := --lib lib --library ml/relation --out docs/lib/ml-relation --basis-docs ../basis \
+                    --library-docs collections ../collections --library-docs unicode ../unicode --library-docs tensor ../tensor --library-docs math/float ../math/float --library-docs math/stats ../math/stats --library-docs relation ../relation --library-docs ml ../ml \
+                    --conventions ../conventions.md
+DOCS_ML_PLOT := --lib lib --library ml/plot --out docs/lib/ml-plot --basis-docs ../basis \
+                --library-docs collections ../collections --library-docs color ../color --library-docs geom2d ../geom2d --library-docs font ../font --library-docs image ../image --library-docs draw ../draw --library-docs viz ../viz --library-docs plot ../plot --library-docs tensor ../tensor --library-docs math/float ../math/float --library-docs math/stats ../math/stats --library-docs ml ../ml \
+                --conventions ../conventions.md
 DOCS_NLP_SPEECH := --lib lib --library nlp/speech --out docs/lib/nlp-speech --basis-docs ../basis \
-                   --library-docs collections ../collections --library-docs unicode ../unicode --library-docs binary ../binary --library-docs io ../io --library-docs xml ../xml --library-docs json ../json --library-docs audio ../audio --library-docs math ../math --library-docs tensor ../tensor --library-docs tensor/io ../tensor-io --library-docs nlp ../nlp \
+                   --library-docs collections ../collections --library-docs unicode ../unicode --library-docs binary ../binary --library-docs io ../io --library-docs xml ../xml --library-docs json ../json --library-docs audio ../audio --library-docs math/float ../math/float --library-docs tensor ../tensor --library-docs tensor/io ../tensor-io --library-docs nlp ../nlp \
                    --conventions ../conventions.md
 DOCS_NLP_VIZ := --lib lib --library nlp/viz --out docs/lib/nlp-viz --basis-docs ../basis \
                 --library-docs unicode ../unicode --library-docs color ../color --library-docs geom2d ../geom2d --library-docs font ../font --library-docs image ../image --library-docs draw ../draw --library-docs svg ../svg --library-docs viz ../viz --library-docs audio ../audio --library-docs nlp ../nlp --library-docs nlp/speech ../nlp-speech \
@@ -2202,13 +2266,13 @@ DOCS_PROLOG := --lib lib --library language/prolog --out docs/lib/language/prolo
 DOCS_SCHEME := --lib lib --library language/scheme --out docs/lib/language/scheme --basis-docs ../../basis \
                --library-docs collections ../../collections --library-docs binary ../../binary \
                --library-docs unicode ../../unicode --library-docs rational ../../rational \
-               --library-docs math ../../math --library-docs sexpr ../../sexpr \
+               --library-docs math/float ../../math/float --library-docs sexpr ../../sexpr \
                --conventions ../../conventions.md
 # rlisp's front end, expander, Core IR, and runtime (docs/plans/language/lisp.md)
 DOCS_LISP := --lib lib --library language/lisp --out docs/lib/language/lisp --basis-docs ../../basis \
              --library-docs collections ../../collections --library-docs binary ../../binary \
              --library-docs unicode ../../unicode --library-docs rational ../../rational \
-             --library-docs math ../../math --library-docs bdd ../../bdd --library-docs random ../../random \
+             --library-docs math/float ../../math/float --library-docs bdd ../../bdd --library-docs random ../../random \
              --library-docs io ../../io --library-docs sexpr ../../sexpr \
              --conventions ../../conventions.md
 # the libraries of docs/plans/repl.md (The libraries), each in
@@ -2244,7 +2308,7 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter 7z,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs digest ../digest --library-docs random ../random --library-docs checksum ../checksum --library-docs calendar ../calendar --library-docs compress ../compress --library-docs pretty ../pretty --library-docs io ../io --library-docs archive ../archive --library-docs crypto ../crypto) \
            $(if $(filter tar,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs calendar ../calendar --library-docs compress ../compress --library-docs pretty ../pretty --library-docs io ../io --library-docs archive ../archive) \
            $(if $(filter xmldsig,$(1)),--library-docs binary ../binary --library-docs unicode ../unicode --library-docs digest ../digest --library-docs calendar ../calendar --library-docs xml ../xml --library-docs crypto ../crypto --library-docs pki ../pki) \
-           $(if $(filter formula,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs calendar ../calendar --library-docs math ../math) \
+           $(if $(filter formula,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs calendar ../calendar --library-docs math/stats ../math/stats) \
            $(if $(filter opc,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs uri ../uri --library-docs digest ../digest --library-docs random ../random --library-docs calendar ../calendar --library-docs pretty ../pretty --library-docs io ../io --library-docs crypto ../crypto --library-docs archive ../archive --library-docs zip ../zip --library-docs xml ../xml --library-docs xmldsig ../xmldsig) \
            $(if $(filter ooxml,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs calendar ../calendar --library-docs pretty ../pretty --library-docs xml ../xml --library-docs xsd ../xsd --library-docs color ../color --library-docs geom2d ../geom2d --library-docs image ../image --library-docs zip ../zip --library-docs opc ../opc --library-docs mathml ../mathml --library-docs formula ../formula) \
            $(if $(filter odf,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs calendar ../calendar --library-docs pretty ../pretty --library-docs xml ../xml --library-docs svg ../svg --library-docs color ../color --library-docs geom2d ../geom2d --library-docs geom3d ../geom3d --library-docs image ../image --library-docs zip ../zip --library-docs xmldsig ../xmldsig --library-docs relaxng ../relaxng --library-docs mathml ../mathml --library-docs formula ../formula --library-docs odf/package ../odf-package) \
@@ -2253,7 +2317,7 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter riff,$(1)),--library-docs binary ../binary --library-docs encoding ../encoding) \
            $(if $(filter ogg,$(1)),--library-docs binary ../binary --library-docs unicode ../unicode --library-docs checksum ../checksum) \
            $(if $(filter midi,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs pretty ../pretty --library-docs json ../json --library-docs xml ../xml --library-docs rational ../rational --library-docs riff ../riff --library-docs io ../io) \
-           $(if $(filter audio,$(1)),--library-docs binary ../binary --library-docs random ../random --library-docs rational ../rational --library-docs math ../math) \
+           $(if $(filter audio,$(1)),--library-docs binary ../binary --library-docs random ../random --library-docs rational ../rational --library-docs math/float ../math/float) \
            $(if $(filter wav,$(1)),--library-docs binary ../binary --library-docs io ../io --library-docs riff ../riff --library-docs audio ../audio) \
            $(if $(filter flac,$(1)),--library-docs binary ../binary --library-docs io ../io --library-docs unicode ../unicode --library-docs digest ../digest --library-docs checksum ../checksum --library-docs ogg ../ogg --library-docs audio ../audio) \
            $(if $(filter binfmt,$(1)),--library-docs binary ../binary --library-docs unicode ../unicode --library-docs digest ../digest --library-docs compress ../compress --library-docs pretty ../pretty --library-docs json ../json) \
@@ -2270,7 +2334,6 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter xproc,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs regex ../regex --library-docs binary ../binary --library-docs digest ../digest --library-docs encoding ../encoding --library-docs uri ../uri --library-docs json ../json --library-docs xml ../xml --library-docs xinclude ../xinclude --library-docs xdm ../xdm --library-docs xpath ../xpath --library-docs xsd ../xsd --library-docs relaxng ../relaxng --library-docs xquery ../xquery --library-docs xslt ../xslt) \
            $(if $(filter color,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode) \
            $(if $(filter geom3d,$(1)),--library-docs geom2d ../geom2d) \
-           $(if $(filter math,$(1)),--library-docs collections ../collections --library-docs tensor ../tensor) \
            $(if $(filter css,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs pretty ../pretty --library-docs color ../color --library-docs source ../source --library-docs io ../io) \
            $(if $(filter html,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs entities ../entities --library-docs pretty ../pretty --library-docs xml ../xml --library-docs uri ../uri --library-docs css ../css --library-docs source ../source --library-docs io ../io) \
            $(if $(filter icc,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs digest ../digest --library-docs color ../color --library-docs encoding ../encoding) \
@@ -2284,30 +2347,32 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter svg,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs uri ../uri --library-docs pretty ../pretty --library-docs compress ../compress --library-docs xml ../xml --library-docs xlink ../xlink --library-docs color ../color --library-docs geom2d ../geom2d --library-docs css ../css --library-docs io ../io) \
            $(if $(filter pdf,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs digest ../digest --library-docs compress ../compress --library-docs xml ../xml --library-docs color ../color --library-docs geom2d ../geom2d --library-docs icc ../icc --library-docs image ../image --library-docs jpeg ../jpeg --library-docs tiff ../tiff --library-docs opentype ../opentype --library-docs pretty ../pretty --library-docs io ../io) \
            $(if $(filter calendar,$(1)),--library-docs collections ../collections --library-docs binary ../binary --library-docs rational ../rational --library-docs unicode ../unicode --library-docs io ../io) \
-           $(if $(filter astro,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs io ../io --library-docs compress ../compress --library-docs checksum ../checksum --library-docs pretty ../pretty --library-docs json ../json --library-docs xml ../xml --library-docs calendar ../calendar --library-docs math ../math --library-docs random ../random) \
+           $(if $(filter astro,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs io ../io --library-docs compress ../compress --library-docs checksum ../checksum --library-docs pretty ../pretty --library-docs json ../json --library-docs xml ../xml --library-docs calendar ../calendar --library-docs math/float ../math/float --library-docs random ../random) \
            $(if $(filter viz,$(1)),--library-docs collections ../collections --library-docs color ../color --library-docs geom2d ../geom2d --library-docs font ../font --library-docs image ../image --library-docs draw ../draw) \
-           $(if $(filter plot,$(1)),--library-docs collections ../collections --library-docs random ../random --library-docs color ../color --library-docs geom2d ../geom2d --library-docs geom3d ../geom3d --library-docs math ../math --library-docs font ../font --library-docs image ../image --library-docs draw ../draw --library-docs viz ../viz --library-docs calendar ../calendar) \
-           $(if $(filter graphviz,$(1)),--library-docs collections ../collections --library-docs random ../random --library-docs color ../color --library-docs geom2d ../geom2d --library-docs geom3d ../geom3d --library-docs math ../math --library-docs font ../font --library-docs image ../image --library-docs draw ../draw --library-docs viz ../viz --library-docs graph ../graph) \
-           $(if $(filter finance,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs random ../random --library-docs checksum ../checksum --library-docs digest ../digest --library-docs math ../math --library-docs calendar ../calendar) \
-           $(if $(filter logic,$(1)),--library-docs collections ../collections --library-docs binary ../binary --library-docs unicode ../unicode --library-docs pretty ../pretty --library-docs digest ../digest --library-docs rational ../rational --library-docs bdd ../bdd --library-docs source ../source --library-docs dot ../dot) \
-           $(if $(filter graph,$(1)),--library-docs collections ../collections --library-docs random ../random --library-docs math ../math --library-docs simplex ../simplex --library-docs fd ../fd) \
+           $(if $(filter plot,$(1)),--library-docs collections ../collections --library-docs random ../random --library-docs color ../color --library-docs geom2d ../geom2d --library-docs geom3d ../geom3d --library-docs math/float ../math/float --library-docs math/stats ../math/stats --library-docs font ../font --library-docs image ../image --library-docs draw ../draw --library-docs viz ../viz --library-docs calendar ../calendar) \
+           $(if $(filter graphviz,$(1)),--library-docs collections ../collections --library-docs random ../random --library-docs color ../color --library-docs geom2d ../geom2d --library-docs geom3d ../geom3d --library-docs math/float ../math/float --library-docs font ../font --library-docs image ../image --library-docs draw ../draw --library-docs viz ../viz --library-docs graph ../graph) \
+           $(if $(filter finance,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs random ../random --library-docs checksum ../checksum --library-docs digest ../digest --library-docs math/float ../math/float --library-docs math/stats ../math/stats --library-docs calendar ../calendar) \
+           $(if $(filter logic,$(1)),--library-docs collections ../collections --library-docs binary ../binary --library-docs unicode ../unicode --library-docs pretty ../pretty --library-docs digest ../digest --library-docs rational ../rational --library-docs bdd ../bdd --library-docs source ../source --library-docs dot ../dot --library-docs math/algebra ../math/algebra) \
+           $(if $(filter graph,$(1)),--library-docs collections ../collections --library-docs random ../random --library-docs math/float ../math/float --library-docs simplex ../simplex --library-docs fd ../fd) \
            $(if $(filter dot,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs entities ../entities --library-docs source ../source --library-docs pretty ../pretty --library-docs color ../color --library-docs graph ../graph) \
            $(if $(filter graphio,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs source ../source --library-docs io ../io --library-docs xml ../xml --library-docs json ../json --library-docs csv ../csv --library-docs pretty ../pretty --library-docs graph ../graph) \
-           $(if $(filter realinf,$(1)),--library-docs rational ../rational --library-docs collections ../collections) \
            $(if $(filter tensor,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs rational ../rational --library-docs random ../random --library-docs pretty ../pretty --library-docs io ../io) \
+           $(if $(filter autograd,$(1)),--library-docs collections ../collections --library-docs random ../random --library-docs pretty ../pretty --library-docs math/float ../math/float --library-docs tensor ../tensor) \
+           $(if $(filter nn,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs random ../random --library-docs pretty ../pretty --library-docs io ../io --library-docs math/float ../math/float --library-docs tensor ../tensor --library-docs autograd ../autograd) \
            $(if $(filter sqlite,$(1)),--library-docs collections ../collections --library-docs binary ../binary --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs json ../json --library-docs calendar ../calendar --library-docs random ../random --library-docs pretty ../pretty --library-docs regex ../regex --library-docs uri ../uri --library-docs source ../source --library-docs io ../io) \
            $(if $(filter csv,$(1)),--library-docs collections ../collections --library-docs source ../source --library-docs io ../io) \
            $(if $(filter relation,$(1)),--library-docs collections ../collections --library-docs pretty ../pretty --library-docs random ../random --library-docs json ../json --library-docs calendar ../calendar --library-docs rational ../rational --library-docs sqlite ../sqlite --library-docs csv ../csv --library-docs io ../io --library-docs binary ../binary --library-docs checksum ../checksum --library-docs unicode ../unicode) \
-           $(if $(filter cube,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs pretty ../pretty --library-docs checksum ../checksum --library-docs json ../json --library-docs xml ../xml --library-docs calendar ../calendar --library-docs math ../math --library-docs rational ../rational --library-docs sqlite ../sqlite --library-docs csv ../csv --library-docs relation ../relation --library-docs formula ../formula --library-docs source ../source) \
+           $(if $(filter cube,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs pretty ../pretty --library-docs checksum ../checksum --library-docs json ../json --library-docs xml ../xml --library-docs calendar ../calendar --library-docs math/float ../math/float --library-docs math/stats ../math/stats --library-docs rational ../rational --library-docs sqlite ../sqlite --library-docs csv ../csv --library-docs relation ../relation --library-docs formula ../formula --library-docs source ../source) \
            $(if $(filter yaml,$(1)),--library-docs collections ../collections --library-docs binary ../binary --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs json ../json --library-docs pretty ../pretty --library-docs calendar ../calendar --library-docs source ../source --library-docs io ../io) \
            $(if $(filter toml,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs json ../json --library-docs pretty ../pretty --library-docs calendar ../calendar --library-docs source ../source --library-docs io ../io) \
            $(if $(filter ini,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs pretty ../pretty --library-docs json ../json --library-docs source ../source --library-docs io ../io) \
            $(if $(filter asn1,$(1)),--library-docs source ../source --library-docs io ../io --library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs pretty ../pretty --library-docs calendar ../calendar) \
            $(if $(filter sgml,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs uri ../uri --library-docs entities ../entities --library-docs pretty ../pretty --library-docs source ../source --library-docs io ../io --library-docs xml ../xml) \
            $(if $(filter jupyter,$(1)),--library-docs zmtp ../zmtp --library-docs json ../json --library-docs binary ../binary --library-docs digest ../digest --library-docs crypto ../crypto --library-docs unicode ../unicode) \
-           $(if $(filter bio,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs checksum ../checksum --library-docs digest ../digest --library-docs compress ../compress --library-docs io ../io --library-docs math ../math --library-docs random ../random --library-docs pretty ../pretty --library-docs json ../json --library-docs xml ../xml) \
-           $(if $(filter chem,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs binary ../binary --library-docs checksum ../checksum --library-docs digest ../digest --library-docs random ../random --library-docs rational ../rational --library-docs math ../math --library-docs graph ../graph --library-docs geom2d ../geom2d --library-docs geom3d ../geom3d --library-docs pretty ../pretty --library-docs source ../source --library-docs io ../io --library-docs compress ../compress --library-docs json ../json --library-docs xml ../xml) \
-           $(if $(filter gis,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs pretty ../pretty --library-docs geom2d ../geom2d --library-docs math ../math) \
+           $(if $(filter bio,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs checksum ../checksum --library-docs digest ../digest --library-docs compress ../compress --library-docs io ../io --library-docs math/float ../math/float --library-docs math/stats ../math/stats --library-docs random ../random --library-docs pretty ../pretty --library-docs json ../json --library-docs xml ../xml) \
+           $(if $(filter chem,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs binary ../binary --library-docs checksum ../checksum --library-docs digest ../digest --library-docs random ../random --library-docs rational ../rational --library-docs math/float ../math/float --library-docs graph ../graph --library-docs geom2d ../geom2d --library-docs geom3d ../geom3d --library-docs pretty ../pretty --library-docs source ../source --library-docs io ../io --library-docs compress ../compress --library-docs json ../json --library-docs xml ../xml) \
+           $(if $(filter gis,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs unicode ../unicode --library-docs pretty ../pretty --library-docs geom2d ../geom2d --library-docs math/float ../math/float) \
+           $(if $(filter ml,$(1)),--library-docs collections ../collections --library-docs random ../random --library-docs unicode ../unicode --library-docs pretty ../pretty --library-docs io ../io --library-docs tensor ../tensor --library-docs math/float ../math/float --library-docs math/stats ../math/stats) \
            $(if $(filter nlp,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs binary ../binary --library-docs random ../random --library-docs regex ../regex --library-docs json ../json --library-docs pretty ../pretty --library-docs source ../source --library-docs io ../io --library-docs compress ../compress) \
            --conventions ../conventions.md
 
@@ -2449,18 +2514,39 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page rdf/sqlite rdf-sqlite \
 	--library-page relation \
 	--library-page cube \
-	--library-page math \
+	--library-page math/algebra \
+	--library-page math/nt \
+	--library-page math/float \
+	--library-page math/stats \
 	--library-page graph \
 	--library-page rational \
-	--library-page realinf \
+	--library-page math/realinf \
+	--library-page math/poly \
+	--library-page math/padic \
+	--library-page math/linalg \
+	--library-page math/nf \
+	--library-page math/csa \
+	--library-page math/curve \
+	--library-page math/modform \
+	--library-page math/lfun \
+	--library-page compat/pari \
+	--library-page compat/pari/plot compat/pari-plot \
 	--library-page tensor \
 	--library-page tensor/io tensor-io \
+	--library-page autograd \
 	--library-page calendar \
 	--library-page finance \
 	--library-page logic \
 	--library-page bdd \
 	--library-page fd \
 	--library-page simplex \
+	--library-page nn \
+	--library-page nn/onnx nn-onnx \
+	--library-page nn/llm nn-llm \
+	--library-page ml \
+	--library-page ml/io ml-io \
+	--library-page ml/relation ml-relation \
+	--library-page ml/plot ml-plot \
 	--library-page compiler \
 	--library-page binfmt \
 	--library-page language/c \
@@ -2533,9 +2619,26 @@ docs: $(RUNEDOC) $(RUNE) $(RUNEVM_REGISTER) FORCE
 	$(RUNEDOC) $(DOCS_PDF_XMP)
 	$(RUNEDOC) $(DOCS_MATHML_DRAW)
 	$(RUNEDOC) $(DOCS_MATHML_EVAL)
+	$(RUNEDOC) $(DOCS_MATH_ALGEBRA)
+	$(RUNEDOC) $(DOCS_MATH_NT)
+	$(RUNEDOC) $(DOCS_MATH_FLOAT)
+	$(RUNEDOC) $(DOCS_MATH_STATS)
+	$(RUNEDOC) $(DOCS_MATH_REALINF)
+	$(RUNEDOC) $(DOCS_MATH_POLY)
+	$(RUNEDOC) $(DOCS_MATH_PADIC)
+	$(RUNEDOC) $(DOCS_MATH_LINALG)
+	$(RUNEDOC) $(DOCS_MATH_NF)
+	$(RUNEDOC) $(DOCS_MATH_CSA)
+	$(RUNEDOC) $(DOCS_MATH_CURVE)
+	$(RUNEDOC) $(DOCS_MATH_MODFORM)
+	$(RUNEDOC) $(DOCS_MATH_LFUN)
+	$(RUNEDOC) $(DOCS_COMPAT_PARI)
+	$(RUNEDOC) $(DOCS_COMPAT_PARI_PLOT)
 	$(RUNEDOC) $(DOCS_DOT_VIZ)
 	$(RUNEDOC) $(DOCS_GRAPHIO_VIZ)
 	$(RUNEDOC) $(DOCS_TENSOR_IO)
+	$(RUNEDOC) $(DOCS_NN_ONNX)
+	$(RUNEDOC) $(DOCS_NN_LLM)
 	$(RUNEDOC) $(DOCS_ASTRO_PLOT)
 	$(RUNEDOC) $(DOCS_ASTRO_RELATION)
 	$(RUNEDOC) $(DOCS_BIO_VIZ)
@@ -2547,6 +2650,9 @@ docs: $(RUNEDOC) $(RUNE) $(RUNEVM_REGISTER) FORCE
 	$(RUNEDOC) $(DOCS_GIS_RASTER)
 	$(RUNEDOC) $(DOCS_GIS_GEOIP)
 	$(RUNEDOC) $(DOCS_GIS_NETWORK)
+	$(RUNEDOC) $(DOCS_ML_IO)
+	$(RUNEDOC) $(DOCS_ML_RELATION)
+	$(RUNEDOC) $(DOCS_ML_PLOT)
 	$(RUNEDOC) $(DOCS_NLP_SPEECH)
 	$(RUNEDOC) $(DOCS_NLP_REL)
 	$(foreach l,$(filter-out $(ARTIFACT_LIBS),$(DOC_LIBS)),$(RUNEDOC) $(call docs_lib,$(l)) &&) true
@@ -3231,7 +3337,7 @@ uninstall:
 # Distribution archives (docs/building.md, Distribution). The version is
 # git's, the one runtime/version.h already carries. Phony: the archives
 # land in the dist/ directory, whose stamp is not the archives'.
-dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.img bin/runeffi.rbc bin/rhc.rbc bin/rhc.layer bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.layer bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.layer/.done bin/rlisp.rbc bin/rlisp.support.layer/.done bin/rlisp.eval.layer/.done bin/rlisp.stdlib.layer/.done bin/rlisp.layer/.done basis-cache \
+dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.img bin/runeffi.rbc bin/rhc.rbc bin/rhc.layer bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.stdlib.layer/.done bin/rprolog.layer bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.stdlib.layer/.done bin/rscheme.layer/.done bin/rlisp.rbc bin/rlisp.support.layer/.done bin/rlisp.eval.layer/.done bin/rlisp.stdlib.layer/.done bin/rlisp.layer/.done basis-cache \
       bin/dist/runevm bin/dist/runevm32 bin/dist/runevm-aarch64 bin/dist/runevm-ppc64 \
       bin/dist/runevm.exe bin/dist/runevm32.exe
 	@mkdir -p dist
@@ -3240,8 +3346,8 @@ dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.im
 	  --lib lib --compiler bin/rune.rbc --repl bin/rune-repl.img \
 	  --ffi bin/runeffi.rbc --ffi-assets ffi \
 	  --rhc bin/rhc.rbc --rhc-share share/rhc --rhc-snapshot bin/rhc.layer \
-	  --rprolog bin/rprolog.rbc --rprolog-share share/rprolog --rprolog-support bin/rprolog.support.layer --rprolog-snapshot bin/rprolog.layer \
-	  --rscheme bin/rscheme.rbc --rscheme-share share/rscheme --rscheme-support bin/rscheme.support.layer --rscheme-eval-support bin/rscheme.eval.layer --rscheme-snapshot bin/rscheme.layer \
+	  --rprolog bin/rprolog.rbc --rprolog-share share/rprolog --rprolog-support bin/rprolog.support.layer --rprolog-stdlib bin/rprolog.stdlib.layer --rprolog-snapshot bin/rprolog.layer \
+	  --rscheme bin/rscheme.rbc --rscheme-share share/rscheme --rscheme-support bin/rscheme.support.layer --rscheme-eval-support bin/rscheme.eval.layer --rscheme-stdlib bin/rscheme.stdlib.layer --rscheme-snapshot bin/rscheme.layer \
 	  --rlisp bin/rlisp.rbc --rlisp-share share/rlisp --rlisp-support bin/rlisp.support.layer --rlisp-eval-support bin/rlisp.eval.layer --rlisp-stdlib bin/rlisp.stdlib.layer --rlisp-snapshot bin/rlisp.layer \
 	  --cache lib/cache \
 	  --linux x86_64=bin/dist/runevm --linux i686=bin/dist/runevm32 \
@@ -3433,9 +3539,9 @@ test-nlp: $(RUNE) $(RUNEDOC) vm FORCE bin/rune-test
 nlpconf: bin/rune-external
 	bin/rune-external nlpconf
 
-EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/confharness_sig.sml tests/runner/confharness.sml tests/runner/xmlconf.sml tests/runner/xincludeconf.sml tests/runner/xsdconf.sml tests/runner/qt3conf.sml tests/runner/xqutsconf.sml tests/runner/xqfttsconf.sml tests/runner/xslt30conf.sml tests/runner/xproc30conf.sml tests/runner/svgconf.sml tests/runner/pngconf.sml tests/runner/jpegconf.sml tests/runner/iccconf.sml tests/runner/tiffconf.sml tests/runner/otfconf.sml tests/runner/pdfconf.sml tests/runner/fontconf.sml tests/runner/drawconf.sml tests/runner/plotconf.sml tests/runner/calendarconf.sml tests/runner/financeconf.sml tests/runner/logicconf.sml tests/runner/realinfconf.sml tests/runner/tensorconf.sml tests/runner/plconf.sml tests/runner/sqliteconf.sml tests/runner/relconf.sml tests/runner/cubeconf.sml tests/runner/scmconf.sml tests/runner/clconf.sml tests/runner/yamlconf.sml tests/runner/tomlconf.sml tests/runner/mdconf.sml tests/runner/jsonconf.sml tests/runner/asn1conf.sml tests/runner/iniconf.sml tests/runner/sgmlconf.sml tests/runner/idnaconf.sml tests/runner/zipconf.sml tests/runner/arjconf.sml tests/runner/lhaconf.sml tests/runner/sevenzipconf.sml tests/runner/tarconf.sml tests/runner/ooxmlconf.sml tests/runner/rngconf.sml tests/runner/odfconf.sml tests/runner/pkiconf.sml tests/runner/tlsconf.sml tests/runner/quicconf.sml tests/runner/httpconf.sml tests/runner/mathmlconf.sml tests/runner/rdfconf.sml tests/runner/midiconf.sml tests/runner/wavconf.sml tests/runner/flacconf.sml tests/runner/binfmtconf.sml tests/runner/html5libconf.sml tests/runner/graphconf.sml tests/runner/graphvizconf.sml tests/runner/astroconf.sml tests/runner/bioconf.sml tests/runner/chemconf.sml tests/runner/gisconf.sml tests/runner/nlpconf.sml tests/runner/external-main.sml
+EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/confharness_sig.sml tests/runner/confharness.sml tests/runner/xmlconf.sml tests/runner/xincludeconf.sml tests/runner/xsdconf.sml tests/runner/qt3conf.sml tests/runner/xqutsconf.sml tests/runner/xqfttsconf.sml tests/runner/xslt30conf.sml tests/runner/xproc30conf.sml tests/runner/svgconf.sml tests/runner/pngconf.sml tests/runner/jpegconf.sml tests/runner/iccconf.sml tests/runner/tiffconf.sml tests/runner/otfconf.sml tests/runner/pdfconf.sml tests/runner/fontconf.sml tests/runner/drawconf.sml tests/runner/plotconf.sml tests/runner/calendarconf.sml tests/runner/financeconf.sml tests/runner/logicconf.sml tests/runner/realinfconf.sml tests/runner/pariconf.sml tests/runner/tensorconf.sml tests/runner/nnconf.sml tests/runner/mlconf.sml tests/runner/plconf.sml tests/runner/sqliteconf.sml tests/runner/relconf.sml tests/runner/cubeconf.sml tests/runner/scmconf.sml tests/runner/clconf.sml tests/runner/yamlconf.sml tests/runner/tomlconf.sml tests/runner/mdconf.sml tests/runner/jsonconf.sml tests/runner/asn1conf.sml tests/runner/iniconf.sml tests/runner/sgmlconf.sml tests/runner/idnaconf.sml tests/runner/zipconf.sml tests/runner/arjconf.sml tests/runner/lhaconf.sml tests/runner/sevenzipconf.sml tests/runner/tarconf.sml tests/runner/ooxmlconf.sml tests/runner/rngconf.sml tests/runner/odfconf.sml tests/runner/pkiconf.sml tests/runner/tlsconf.sml tests/runner/quicconf.sml tests/runner/httpconf.sml tests/runner/mathmlconf.sml tests/runner/rdfconf.sml tests/runner/midiconf.sml tests/runner/wavconf.sml tests/runner/flacconf.sml tests/runner/binfmtconf.sml tests/runner/html5libconf.sml tests/runner/graphconf.sml tests/runner/graphvizconf.sml tests/runner/astroconf.sml tests/runner/bioconf.sml tests/runner/chemconf.sml tests/runner/gisconf.sml tests/runner/nlpconf.sml tests/runner/external-main.sml
 bin/rune-external.rbc: $(RUNE) $(EXTERNAL_SRCS) FORCE
-	$(RUNE) --library test/runner --library json --library json/path --library test/unit --library collections --library binary --library source --library io --library unicode --library random --library digest --library checksum --library crypto --library encoding --library idna --library uri --library entities --library pretty --library xml --library regex --library xinclude --library xdm --library xpath --library xsd --library relaxng --library xquery --library xslt --library xproc --library compress --library archive --library zip --library arj --library lha --library 7z --library tar --library color --library geom2d --library geom3d --library math --library css --library icc --library exif --library image --library png --library jpeg --library tiff --library opentype --library font --library draw --library svg --library svg/draw --library pdf --library pdf/draw --library pdf/xmp --library calendar --library viz --library plot --library finance --library rational --library bdd --library simplex --library fd --library logic --library realinf --library tensor --library tensor/io --library graph --library dot --library graphviz --library dot/viz --library graphio --library graphio/viz --library sqlite --library csv --library relation --library cube --library yaml --library toml --library markdown --library markdown/frontmatter --library asn1 --library asn1/xer --library asn1/jer --library ini --library sgml --library net/addr --library net --library net/sim --library pki --library tls --library quic --library http --library xmldsig --library formula --library opc --library ooxml --library odf/package --library odf --library mathml --library mathml/draw --library mathml/eval --library rdf --library rdf/http --library rdf/sqlite --library riff --library ogg --library midi --library midi/net --library audio --library wav --library flac --library binfmt --library astro --library astro/plot --library astro/relation --library bio --library html --library chem --library chem/draw --library gis --library gis/io --library gis/sqlite --library gis/raster --library gis/viz --library gis/geoip --library gis/network --library nlp --library nlp/speech --library nlp/viz --library nlp/rel $(EXTERNAL_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library json/path --library test/unit --library collections --library binary --library source --library io --library unicode --library random --library digest --library checksum --library crypto --library encoding --library idna --library uri --library entities --library pretty --library xml --library regex --library xinclude --library xdm --library xpath --library xsd --library relaxng --library xquery --library xslt --library xproc --library compress --library archive --library zip --library arj --library lha --library 7z --library tar --library color --library geom2d --library geom3d --library math/float --library math/stats --library css --library icc --library exif --library image --library png --library jpeg --library tiff --library opentype --library font --library draw --library svg --library svg/draw --library pdf --library pdf/draw --library pdf/xmp --library calendar --library viz --library plot --library finance --library rational --library bdd --library simplex --library fd --library 'math/algebra' --library logic --library math/realinf --library math/nt --library math/poly --library math/padic --library math/linalg --library math/nf --library math/csa --library math/curve --library math/modform --library math/lfun --library compat/pari --library compat/pari/plot --library tensor --library tensor/io --library autograd --library nn --library nn/onnx --library nn/llm --library ml --library ml/io --library ml/relation --library ml/plot --library graph --library dot --library graphviz --library dot/viz --library graphio --library graphio/viz --library sqlite --library csv --library relation --library cube --library yaml --library toml --library markdown --library markdown/frontmatter --library asn1 --library asn1/xer --library asn1/jer --library ini --library sgml --library net/addr --library net --library net/sim --library pki --library tls --library quic --library http --library xmldsig --library formula --library opc --library ooxml --library odf/package --library odf --library mathml --library mathml/draw --library mathml/eval --library rdf --library rdf/http --library rdf/sqlite --library riff --library ogg --library midi --library midi/net --library audio --library wav --library flac --library binfmt --library astro --library astro/plot --library astro/relation --library bio --library html --library chem --library chem/draw --library gis --library gis/io --library gis/sqlite --library gis/raster --library gis/viz --library gis/geoip --library gis/network --library nlp --library nlp/speech --library nlp/viz --library nlp/rel $(EXTERNAL_SRCS) -o $@
 bin/rune-external: bin/rune-external.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-external.rbc" "$$@"\n' > $@
 	chmod +x $@

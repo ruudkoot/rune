@@ -270,7 +270,7 @@ struct
       val dir = mkTempDir "cl_store_fmt"
       (* Verify bin/rlisp.stdlib.layer artifacts on disk *)
       val bootCli = readBytes "bin/rlisp.stdlib.layer/ifaces/ansi_boot.cli"
-      val () = check ("ansi_boot.cli has CLB1 magic", bytesContainsAscii (bootCli, "CLB1"))
+      val () = check ("ansi_boot.cli has CLB2 magic", bytesContainsAscii (bootCli, "CLB2"))
       val bootRegRbu = readBytes "bin/rlisp.stdlib.layer/registers/ansi_boot.rbu"
       val bootStkRbu = readBytes "bin/rlisp.stdlib.layer/stack/ansi_boot.rbu"
       val () = check ("ansi_boot.rbu (registers) non-empty", Word8Vector.length bootRegRbu > 32)
@@ -619,8 +619,125 @@ struct
     in
       checkCase ("reg_O1_ansi", "registers", "bin/runevm", "-O1", false, true);
       checkCase ("stk_O0_ansi", "stack", "bin/runevm-stack", "-O0", false, false);
-      checkCase ("reg_O2_ansi", "registers", "bin/runevm", "-O2", false, false);
+      checkCase ("reg_O0_ansi", "registers", "bin/runevm", "-O0", false, false);
       checkCase ("stk_O1_modern", "stack", "bin/runevm-stack", "-O1", true, false)
+    end
+
+  fun parseRunevmCount (output : string) : (IntInf.int * IntInf.int) option =
+    let
+      val lines = String.fields (fn c => c = #"\n") output
+      val target = "runevm: count:"
+      fun parseLine l =
+        if not (contains (target, l)) then NONE
+        else
+          let
+            val toks = String.tokens (fn c => c = #" " orelse c = #"," orelse c = #"\t") l
+            fun findBefore (word : string, []) = NONE
+              | findBefore (_, [_]) = NONE
+              | findBefore (word, a :: b :: rest) =
+                  if b = word then IntInf.fromString a
+                  else findBefore (word, b :: rest)
+          in
+            case (findBefore ("instructions", toks), findBefore ("bytes", toks)) of
+              (SOME ins, SOME bytes) => SOME (ins, bytes)
+            | _ => NONE
+          end
+    in
+      List.foldl (fn (l, SOME x) => SOME x | (l, NONE) => parseLine l) NONE lines
+    end
+
+  fun testWholeO2Optimization () : unit =
+    let
+      val dir = mkTempDir "cl_store_whole_o2"
+      val modA = dir ^ "/mod_a.lisp"
+      val modMain = dir ^ "/main.lisp"
+      val () = writeFile (modA,
+        "(defpackage :m9-lib (:use :cl) (:export #:step-acc #:compute-sum))\n"
+        ^ "(in-package :m9-lib)\n"
+        ^ "(defun step-acc (acc i)\n"
+        ^ "  (+ acc (* (1+ i) 3) (- (mod i 5) 1)))\n"
+        ^ "(defun compute-sum (n)\n"
+        ^ "  (let ((acc 0))\n"
+        ^ "    (dotimes (i n acc)\n"
+        ^ "      (setq acc (step-acc acc i)))))\n")
+      val () = writeFile (modMain,
+        "(in-package :cl-user)\n"
+        ^ "(let ((total 0))\n"
+        ^ "  (dotimes (k 80)\n"
+        ^ "    (setq total (+ total (m9-lib:compute-sum 50))))\n"
+        ^ "  (princ total)\n"
+        ^ "  (terpri))\n")
+
+      val incO1 = dir ^ "/inc_o1.rbc"
+      val wholeO2 = dir ^ "/whole_o2.rbc"
+      val wholeO2Stk = dir ^ "/whole_o2_stk.rbc"
+      val wholeO2Mod = dir ^ "/whole_o2_mod.rbc"
+      val evalMain = dir ^ "/eval_main.lisp"
+      val wholeO2Eval = dir ^ "/whole_o2_eval.rbc"
+
+      val _ = needCmd ("inc -O1 ansi",
+        "timeout 180 " ^ rlispComp ^ " --no-store -O1 --language=ansi -o "
+        ^ shellQuote incO1 ^ " " ^ shellQuote modA ^ " " ^ shellQuote modMain)
+      val _ = needCmd ("whole -O2 ansi",
+        "timeout 240 " ^ rlispComp ^ " --whole -O2 --language=ansi -o "
+        ^ shellQuote wholeO2 ^ " " ^ shellQuote modA ^ " " ^ shellQuote modMain)
+      val _ = needCmd ("whole -O2 stack",
+        "timeout 240 " ^ rlispComp ^ " --whole --target=stack -O2 --language=ansi -o "
+        ^ shellQuote wholeO2Stk ^ " " ^ shellQuote modA ^ " " ^ shellQuote modMain)
+      val _ = needCmd ("whole -O2 modern",
+        "timeout 240 " ^ rlispComp ^ " --whole -O2 --extensions=modern -o "
+        ^ shellQuote wholeO2Mod ^ " " ^ shellQuote modA ^ " " ^ shellQuote modMain)
+
+      val outInc = trim (needCmd ("run inc -O1",
+        "timeout 60 bin/runevm --count " ^ vmHeapLimitFlag ^ " " ^ shellQuote incO1))
+      val outWO2 = trim (needCmd ("run whole -O2",
+        "timeout 60 bin/runevm --count " ^ vmHeapLimitFlag ^ " " ^ shellQuote wholeO2))
+      val outWO2Stk = trim (needCmd ("run whole -O2 stk",
+        "timeout 60 bin/runevm-stack " ^ vmHeapLimitFlag ^ " " ^ shellQuote wholeO2Stk))
+      val outWO2Mod = trim (needCmd ("run whole -O2 modern",
+        "timeout 60 bin/runevm " ^ vmHeapLimitFlag ^ " " ^ shellQuote wholeO2Mod))
+
+      fun firstLine s =
+        case String.fields (fn c => c = #"\n") s of
+          h :: _ => trim h
+        | [] => ""
+
+      val expectedAns = "310000"
+      val () = Expect.eq (fn s => s) ("inc -O1 output", expectedAns, fn () => firstLine outInc)
+      val () = Expect.eq (fn s => s) ("whole -O2 reg output", expectedAns, fn () => firstLine outWO2)
+      val () = Expect.eq (fn s => s) ("whole -O2 stk output", expectedAns, fn () => firstLine outWO2Stk)
+      val () = Expect.eq (fn s => s) ("whole -O2 modern output", expectedAns, fn () => firstLine outWO2Mod)
+
+      val szInc = OS.FileSys.fileSize incO1
+      val szWO2 = OS.FileSys.fileSize wholeO2
+      val () = check ("--whole -O2 .rbc smaller than incremental -O1 ("
+                      ^ Position.toString szWO2 ^ " < " ^ Position.toString szInc ^ ")",
+                      Position.< (szWO2, szInc))
+
+      val (insInc, bytesInc) =
+        case parseRunevmCount outInc of
+          SOME p => p
+        | NONE => Expect.fail ("could not parse --count from inc -O1:\n" ^ outInc)
+      val (insWO2, bytesWO2) =
+        case parseRunevmCount outWO2 of
+          SOME p => p
+        | NONE => Expect.fail ("could not parse --count from whole -O2:\n" ^ outWO2)
+      val () = check ("--whole -O2 executes fewer instructions than incremental -O1 ("
+                      ^ IntInf.toString insWO2 ^ " < " ^ IntInf.toString insInc ^ ")",
+                      IntInf.< (insWO2, insInc))
+      val () = check ("--whole -O2 allocates <= incremental -O1 ("
+                      ^ IntInf.toString bytesWO2 ^ " <= " ^ IntInf.toString bytesInc ^ ")",
+                      IntInf.<= (bytesWO2, bytesInc))
+
+      val () = writeFile (evalMain, "(in-package :cl-user)\n(princ (eval '(+ 40 2)))\n(terpri)\n")
+      val _ = needCmd ("whole -O2 eval",
+        "timeout 240 " ^ rlispComp ^ " --whole -O2 --language=ansi -o "
+        ^ shellQuote wholeO2Eval ^ " " ^ shellQuote evalMain)
+      val outEval = trim (needCmd ("run whole -O2 eval",
+        "timeout 60 bin/runevm " ^ vmHeapLimitFlag ^ " " ^ shellQuote wholeO2Eval))
+      val () = Expect.eq (fn s => s) ("whole -O2 eval output", "42", fn () => outEval)
+    in
+      ()
     end
 end
 
@@ -635,7 +752,8 @@ struct
     Test.tag "short" (Test.it "lifecycle-and-e7-rss" (withClean ClStoreTest.testLifecycleAndE7Rss)),
     Test.it "edit-prior-and-pass-gating" (withClean ClStoreTest.testEditPriorAndPassGating),
     Test.it "verify-store-and-mutations" (withClean ClStoreTest.testVerifyStoreAndMutations),
-    Test.it "whole-vs-separate-byte-identity" (withClean ClStoreTest.testWholeVsSeparateByteIdentity)
+    Test.it "whole-vs-separate-byte-identity" (withClean ClStoreTest.testWholeVsSeparateByteIdentity),
+    Test.it "whole-o2-optimization" (withClean ClStoreTest.testWholeO2Optimization)
   ]
 
   fun main () =

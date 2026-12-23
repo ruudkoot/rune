@@ -1,4 +1,4 @@
-(* libraries: test/unit image audio relation realinf tensor tensor/io *)
+(* libraries: test/unit image audio relation math/realinf tensor tensor/io *)
 (* Black-box acceptance tests for TensorBridge:
    Image.t (Hwc/Chw, U8/F32/F64, Bgra8, Indexed8, Gray16 rejection on U8),
    Audio.t (Interleaved/Planar, fromAudioF64/fromAudioF32/toAudioF64),

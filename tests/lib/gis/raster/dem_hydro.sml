@@ -1,4 +1,4 @@
-(* libraries: test/unit binary collections math geom2d image tiff io gis gis/raster *)
+(* libraries: test/unit binary collections math/float geom2d image tiff io gis gis/raster *)
 (* Unit tests for RasterDem: Horn and Zevenbergen-Thorne slope/aspect,
    hillshade/hillshadeMulti, TRI/TPI/roughness, Marching Squares contours &
    contourBands, viewshed with curvature/obstruction, and D8 hydrology

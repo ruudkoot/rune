@@ -1,0 +1,56 @@
+file tests/doc/equivalents.sml
+  signature EQ
+    para: Valid `Equivalents:` usage across signature, specifications, structure, functor, and declaration.
+    reserved Area: Testing
+    reserved Status: optional
+    reserved Equivalents: PARI/GP `pari_t`; FLINT `fmpz_t`.
+    type t
+      spec: type t
+      para: An integer value.
+      reserved Equivalents: FLINT `fmpz_t`; SymPy `Integer`.
+    eqtype key
+      spec: eqtype key
+      para: An equality key.
+      reserved Equivalents: FLINT `ulong`.
+    datatype tree
+      spec: datatype tree = Leaf | Node of tree * tree
+      para: A tree of values.
+      reserved Equivalents: PARI/GP `t_VEC`.
+      con Leaf
+      con Node of tree * tree
+    exception Bad
+      spec: exception Bad
+      para: Raised on invalid input.
+      reserved Equivalents: PARI/GP `e_DOMAIN`.
+    val gcd
+      spec: val gcd : t * t -> t
+      head of gcd: gcd (a, b) (arguments: a b)
+      para: `gcd (a, b)` returns the greatest common divisor of `a` and `b`.
+      reserved Equivalents: PARI/GP `gcd`; FLINT `fmpz_gcd`; SageMath `Integer.digits`.
+    source:
+      |signature EQ =
+      |sig
+      |  type t
+      |
+      |  eqtype key
+      |
+      |  datatype tree = Leaf | Node of tree * tree
+      |
+      |  exception Bad
+      |
+      |  val gcd : t * t -> t
+      |end
+  structure Eq
+    ascribed: EQ where type t = int and type key = int
+    para: Implementation of `EQ`.
+    reserved Implements: EQ where type t = int and type key = int
+    reserved Equivalents: PARI/GP `GEN`; FLINT `fmpz`.
+    members: t key tree Leaf Node Bad gcd
+  functor EqFn
+    parameter: X : EQ
+    ascribed: EQ
+    para: Functor wrapper over `EQ`.
+    reserved Equivalents: FLINT `fmpz_mod_ctx_t`.
+  declaration val topGcd
+    para: Top-level alias for `Eq.gcd`.
+    reserved Equivalents: PARI/GP `gcd`.

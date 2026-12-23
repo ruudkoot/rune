@@ -22,7 +22,7 @@ This library is Rune-only: compiled, documented, and executed exclusively with
 
 | Signature |  |
 | --- | --- |
-| [`BLAS`](sig/BLAS.md) | Pure-SML BLAS Levels 1-3 across `F64`, `F32`, `C128`, `C64` (plus generic ring BLAS for `IntInf`/`Rational`/boxed rings), batched 3D+ `matmul`/`bmm`, in-place `*Into` entry points, and pluggable `BLAS_BACKEND` hooks for future native FFI accelerators (OpenBLAS/BLIS/Accelerate/MKL). |
+| [`BLAS`](sig/BLAS.md) | Pure-SML BLAS Levels 1-3 across `F64`, `F32`, `F16`, `BF16`, `C128`, `C64`, and generic rings. |
 | [`DYN_TENSOR`](sig/DYN_TENSOR.md) | Dynamically-typed existential tensor wrapper with NEP-50 dtype promotion, for `.npy`/`.npz`/`.safetensors` codecs and heterogeneous pipelines. |
 | [`EINSUM`](sig/EINSUM.md) | Einstein summation notation parser, typed contraction combinators, `Naive`/`Greedy`/`Optimal` contraction path planner lowering binary contractions to [`Blas.gemm`](sig/BLAS.md#val-gemm), plus `tensordot`/`kron`/`outer`/`inner`. |
 | [`EXACT_LIN_ALG`](sig/EXACT_LIN_ALG.md) | Exact linear algebra over `Rational.t`, arbitrary boxed fields ([`TensorDtype.field`](sig/TENSOR_DTYPE.md#val-field)), and exact `IntInf.int` matrices including fraction-free Bareiss elimination, Hermite Normal Form (HNF), Smith Normal Form (SNF) with unimodular certificates, and integer lattice kernels. |

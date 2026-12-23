@@ -14,7 +14,8 @@ struct
       PlTerm.Atom a => if a = PlTerm.atomNil then SOME [] else NONE
     | PlTerm.List (h, tl) =>
         (case (PlTerm.deref h, listToInts tl) of
-           (PlTerm.Int k, SOME rest) => SOME (IntInf.toInt k :: rest)
+           (PlTerm.Fix k, SOME rest) => SOME (k :: rest)
+         | (PlTerm.Int k, SOME rest) => SOME (IntInf.toInt k :: rest)
          | _ => NONE)
     | _ => NONE
 
@@ -1809,7 +1810,8 @@ struct
       val sTrail : WamInterp.solver_trail = {mark = sMark, restore = sRestore}
       fun pushSolverBuiltin (_, [v]) =
             (case PlTerm.deref v of
-               PlTerm.Int k => (solverStack := IntInf.toInt k :: !solverStack; WamInterp.BuiltinOk NONE)
+               PlTerm.Fix k => (solverStack := k :: !solverStack; WamInterp.BuiltinOk NONE)
+             | PlTerm.Int k => (solverStack := IntInf.toInt k :: !solverStack; WamInterp.BuiltinOk NONE)
              | _ => WamInterp.BuiltinFail)
         | pushSolverBuiltin _ = WamInterp.BuiltinFail
       fun solverLenBuiltin (_, []) =
@@ -2056,6 +2058,83 @@ struct
       ()
     end
 
+  fun testFix63AndOverflow () =
+    let
+      val maxF = PlTerm.fixMax
+      val minF = PlTerm.fixMin
+      val overMax = IntInf.+ (maxF, z 1)
+      val underMin = IntInf.- (minF, z 1)
+      val tMax = PlTerm.fromIntInf maxF
+      val tMin = PlTerm.fromIntInf minF
+      val tOver = PlTerm.fromIntInf overMax
+      val tUnder = PlTerm.fromIntInf underMin
+      val () = check ("fixMax maps to Fix",
+                      case tMax of PlTerm.Fix _ => true | _ => false)
+      val () = check ("fixMin maps to Fix",
+                      case tMin of PlTerm.Fix _ => true | _ => false)
+      val () = check ("fixMax + 1 maps to Int",
+                      case tOver of PlTerm.Int k => k = overMax | _ => false)
+      val () = check ("fixMin - 1 maps to Int",
+                      case tUnder of PlTerm.Int k => k = underMin | _ => false)
+      val st = PlTerm.newState ()
+      val () = check ("mixed Fix 42 == Int 42",
+                      PlTerm.termEq (PlTerm.Fix 42, PlTerm.Int (z 42)))
+      val () = check ("mixed Fix 42 compare Int 42 = EQUAL",
+                      PlTerm.termCompare st (PlTerm.Fix 42, PlTerm.Int (z 42)) = EQUAL)
+      val v = PlTerm.freshVar st
+      val () = check ("unify Fix 42 with Int 42",
+                      PlTerm.unify st (PlTerm.Fix 42, PlTerm.Int (z 42)) = PlTerm.UnifyOk)
+      val () = check ("unify var = Fix 42 then == Int 42",
+                      PlTerm.unify st (v, PlTerm.Fix 42) = PlTerm.UnifyOk
+                      andalso PlTerm.termEq (v, PlTerm.Int (z 42)))
+
+      (* Interpreter Fix63 overflow & re-canonicalization check *)
+      val atoms = PlTerm.newAtomTable ()
+      val pMain = pi ("user", "fix_ov", 4)
+      val prog : Wam.program = {
+        atoms = PlTerm.atomTableToVector atoms,
+        functors = Vector.fromList [],
+        init = [],
+        procs = [{
+          pi = pMain, det = Wam.Det, shift_free = true, dynamic = false,
+          arity = 4, nregs = 10, entry = 0,
+          blocks = [{
+            label = 0,
+            instrs = [
+              Wam.PutInt (4, maxF),
+              Wam.PutInt (5, z 1),
+              Wam.Builtin ("int_add", [4, 5], SOME 6),
+              Wam.Builtin ("int_sub", [6, 5], SOME 7),
+              Wam.PutInt (4, minF),
+              Wam.Builtin ("int_sub", [4, 5], SOME 8),
+              Wam.Builtin ("int_add", [8, 5], SOME 9),
+              Wam.GetVal (0, 6),
+              Wam.GetVal (1, 7),
+              Wam.GetVal (2, 8),
+              Wam.GetVal (3, 9),
+              Wam.Proceed
+            ]
+          }]
+        }]
+      }
+      val vm = WamInterp.create (lintRoundTrip prog, WamInterp.defaultConfig)
+      val stVm = WamInterp.state vm
+      val (r0, r1, r2, r3) =
+        (PlTerm.freshVar stVm, PlTerm.freshVar stVm, PlTerm.freshVar stVm, PlTerm.freshVar stVm)
+    in
+      case WamInterp.runFirst (vm, pMain, [r0, r1, r2, r3]) of
+        WamInterp.Success [a0, a1, a2, a3] =>
+          (check ("interp fixMax + 1 promoted to Int",
+                  case PlTerm.deref a0 of PlTerm.Int k => k = overMax | _ => false);
+           check ("interp (fixMax + 1) - 1 re-canonicalized to Fix",
+                  case PlTerm.deref a1 of PlTerm.Fix _ => PlTerm.termEq (a1, tMax) | _ => false);
+           check ("interp fixMin - 1 promoted to Int",
+                  case PlTerm.deref a2 of PlTerm.Int k => k = underMin | _ => false);
+           check ("interp (fixMin - 1) + 1 re-canonicalized to Fix",
+                  case PlTerm.deref a3 of PlTerm.Fix _ => PlTerm.termEq (a3, tMin) | _ => false))
+      | _ => Expect.fail "fix63 interpreter overflow test failed"
+    end
+
   val tests =
     Test.describe "prolog/wam" [
       Test.it "pl-term-tables" testTables,
@@ -2072,7 +2151,8 @@ struct
       Test.it "wam-interp-hooks-and-budget" testHooksAndBudget,
       Test.it "advanced-edge-cases" testAdvancedEdgeCases,
       Test.it "flat-strs-and-tidy-trail" testFlatStrsAndTidyTrail,
-      Test.it "solver-trail-and-in-place-wakeup" testSolverTrailAndInPlaceWakeup
+      Test.it "solver-trail-and-in-place-wakeup" testSolverTrailAndInPlaceWakeup,
+      Test.it "m8-fix63-and-overflow" testFix63AndOverflow
     ]
 end
 

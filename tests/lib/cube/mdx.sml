@@ -1,4 +1,4 @@
-(* libraries: test/unit collections pretty calendar math rational relation cube *)
+(* libraries: test/unit collections pretty calendar math/float math/stats rational relation cube *)
 (* Black-box unit tests for MdxParse, MdxAst round-trips and limits,
    CubeQuery parity with executeMdx, ~100 MDX functions, and DialectSsas vs
    DialectMondrian3 auto-exists semantics. *)

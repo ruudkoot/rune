@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property geom2d math gis *)
+(* libraries: test/unit test/property geom2d math/float gis *)
 (* QuickCheck property tests for M4 planar topology, GeoPrepared, GeoOverlay,
    GeoBuffer, and GeoValid (docs/plans/lib/gis.md, M4). *)
 structure GisM4PropsTests =

@@ -300,14 +300,16 @@ struct
         val share = S.fromRoot "share/rscheme"
         val support = S.fromRoot "bin/rscheme.support.layer"
         val evalSup = S.fromRoot "bin/rscheme.eval.layer"
+        val stdlib = S.fromRoot "bin/rscheme.stdlib.layer"
         val snapshot = S.fromRoot "bin/rscheme.layer"
         val base = [S.fromRoot "bin/runevm", "--heap-limit", heapLimit, #rscheme cfg]
         val shareArgs = if S.isDir share then ["--share", share] else []
         val supArgs = if S.isDir support then ["--support", support] else []
         val evalArgs = if S.isDir evalSup then ["--eval-support", evalSup] else []
+        val stdArgs = if S.isDir stdlib then ["--stdlib", stdlib] else []
         val snapArgs = if S.isDir snapshot then ["--snapshot", snapshot] else []
       in
-        base @ shareArgs @ supArgs @ evalArgs @ snapArgs @ ["--no-store"] @ extraArgs
+        base @ shareArgs @ supArgs @ evalArgs @ stdArgs @ snapArgs @ ["--no-store"] @ extraArgs
       end
     else
       [#rscheme cfg, "--no-store"] @ extraArgs

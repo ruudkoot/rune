@@ -1,4 +1,4 @@
-- - already loaded realinf
+- - already loaded math/realinf
 - val it = 7 : BigFloat.t
 - val it = 1.4142135623730950488 ± 9.043e-20 : RealBall.t
 - val it = 1 + (0.1411200080598672221 ± 9.001e-21)i : ComplexBall.t

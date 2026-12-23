@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CL_READTABLE`](../sig/CL_READTABLE.md) |
 | Status | required |
-| Members | 26 |
+| Members | 27 |
 | Tests | not listed |
 | Source | [lib/language/lisp/syntax/cl\_readtable.sml](../../../../../lib/language/lisp/syntax/cl_readtable.sml) |
 
@@ -42,6 +42,7 @@ What each means is on [`CL_READTABLE`](../sig/CL_READTABLE.md); the types are th
 | val | [`getMacroCharacter`](../sig/CL_READTABLE.md#val-getmacrocharacter) | `'a readtable * int -> 'a macro_handler option * bool` |
 | val | [`isDispatchMacroChar`](../sig/CL_READTABLE.md#val-isdispatchmacrochar) | `'a readtable * int -> bool` |
 | val | [`isInvalidConstituent`](../sig/CL_READTABLE.md#val-isinvalidconstituent) | `int -> bool` |
+| val | [`isStandard`](../sig/CL_READTABLE.md#val-isstandard) | `'a readtable -> bool` |
 | val | [`makeDispatchMacroCharacter`](../sig/CL_READTABLE.md#val-makedispatchmacrocharacter) | `'a readtable * int * bool -> unit` |
 | val | [`readtableCase`](../sig/CL_READTABLE.md#val-readtablecase) | `'a readtable -> readtable_case` |
 | val | [`setDispatchMacroCharacter`](../sig/CL_READTABLE.md#val-setdispatchmacrocharacter) | `'a readtable * int * int * 'a dispatch_handler option -> unit` |

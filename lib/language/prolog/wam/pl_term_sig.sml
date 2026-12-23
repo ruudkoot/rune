@@ -29,6 +29,7 @@ sig
       Atom of int                            (* interned atom identifier *)
     | Blob of int * int                      (* opaque handle: kind tag and handle id *)
     | Dict of term * (int * term) vector ref (* SWI-7 dict: tag term and mutable sorted key-value pairs *)
+    | Fix of int                             (* immediate 63-bit signed fixnum integer *)
     | Float of real                          (* IEEE-754 binary64 floating-point number *)
     | Int of IntInf.int                      (* arbitrary-precision integer *)
     | List of term * term                    (* specialized cons cell `[H|T]` *)
@@ -39,6 +40,26 @@ sig
     | Str3 of int * term * term * term       (* flat 3-argument compound term `f(A1, A2, A3)` *)
     | String of string                       (* SWI-7 atomic string *)
     | Var of binding ref                     (* mutable logic variable cell *)
+
+  (* ---- Immediate fixnum integer helpers ---- *)
+
+  (* Minimum integer representable as an immediate `Fix` term. *)
+  val fixMin : IntInf.int
+
+  (* Maximum integer representable as an immediate `Fix` term. *)
+  val fixMax : IntInf.int
+
+  (* `fitsFixnum z` returns `true` iff `z` lies in `[fixMin, fixMax]`. *)
+  val fitsFixnum : IntInf.int -> bool
+
+  (* `fromInt n` constructs a canonical `Fix n` integer term. *)
+  val fromInt : int -> term
+
+  (* `fromIntInf z` constructs `Fix (IntInf.toInt z)` when `fitsFixnum z`, or `Int z` otherwise. *)
+  val fromIntInf : IntInf.int -> term
+
+  (* `toIntInf t` returns `SOME z` when `deref t` is `Fix` or `Int`, or `NONE` otherwise. *)
+  val toIntInf : term -> IntInf.int option
 
   (* ---- Well-known atom and blob identifiers ---- *)
 

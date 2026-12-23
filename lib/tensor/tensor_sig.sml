@@ -78,6 +78,15 @@ sig
     | NormFrobenius  (* Overflow-safe Frobenius root-sum-of-squares norm. *)
     | NormLp of real (* General `p`-norm (`(sum |x_i|^p)^(1/p)`). *)
 
+  (* Distance metric selector for pairwise distance matrices (`cdist`, `pdist`). *)
+  datatype dist_metric =
+      DistEuclidean         (* Euclidean L2 distance `sqrt(sum (x_k - y_k)^2)`. *)
+    | DistSqEuclidean       (* Squared Euclidean distance `sum (x_k - y_k)^2`. *)
+    | DistManhattan         (* Manhattan L1 distance `sum |x_k - y_k|`. *)
+    | DistChebyshev         (* Chebyshev L-inf distance `max |x_k - y_k|`. *)
+    | DistCosine            (* Cosine distance `1 - (x . y) / (||x||_2 * ||y||_2)`. *)
+    | DistMinkowski of real (* Minkowski Lp distance `(sum |x_k - y_k|^p)^(1/p)` for `p > 0`. *)
+
   (* Axis reduction options controlling reduced axes and rank preservation. *)
   type reduce_opts = {axes : int list option, keepdims : bool}
 
@@ -285,6 +294,13 @@ sig
   (* `randPerm n gen` returns a uniformly random permutation of `0 .. n-1` as 1-D `i64`. *)
   val randPerm : int -> Random.gen -> i64 * Random.gen
 
+  (* `randChoice spec gen` draws `k` indices in `[0, n)` with or without replacement as 1-D `i64`.
+
+     Supports unweighted and weighted sampling (`replace = true` or `false`), using Floyd's sparse algorithm for large unweighted draws without replacement and Efraimidis-Spirakis exponential keys for weighted draws without replacement.
+
+     Raises: `TensorError.TensorError` (`TensorError.InvalidShape`, `TensorError.ShapeMismatch`, or `TensorError.NonFiniteInput`). *)
+  val randChoice : {n : int, k : int, replace : bool, weights : f64 option} -> Random.gen -> i64 * Random.gen
+
   (* `xavierUniform {fanIn, fanOut, gain} shape gen` draws Glorot uniform weights. *)
   val xavierUniform : {fanIn : int, fanOut : int, gain : real} -> int list -> Random.gen -> f64 * Random.gen
 
@@ -447,11 +463,23 @@ sig
   (* `argwhere x` returns an `[nnz, rank]` `i64` matrix of non-zero element coordinates. *)
   val argwhere : 'a t -> i64
 
+  (* `im2col1d params x` unfolds 2-D `[C, L]` or 3-D `[N, C, L]` input into `[C*kernel, L_out]` or `[N, C*kernel, L_out]`. *)
+  val im2col1d : {kernel : int, stride : int, padding : int, dilation : int} -> 'a t -> 'a t
+
+  (* `col2im1d params col` folds 1-D patch columns back into `[C, outputLen]` or `[N, C, outputLen]` (exact `im2col1d` adjoint). *)
+  val col2im1d : {outputLen : int, kernel : int, stride : int, padding : int, dilation : int} -> 'a t -> 'a t
+
   (* `im2col {kernel, stride, padding, dilation} x` unfolds 3-D/4-D image patches into columns for GEMM. *)
   val im2col : {kernel : int * int, stride : int * int, padding : int * int, dilation : int * int} -> 'a t -> 'a t
 
   (* `col2im {outputSize, kernel, stride, padding, dilation} col` folds columns back (exact `im2col` adjoint). *)
   val col2im : {outputSize : int * int, kernel : int * int, stride : int * int, padding : int * int, dilation : int * int} -> 'a t -> 'a t
+
+  (* `im2col3d params x` unfolds 4-D `[C, D, H, W]` or 5-D `[N, C, D, H, W]` input into `[C*kD*kH*kW, L_out]` or `[N, C*kD*kH*kW, L_out]`. *)
+  val im2col3d : {kernel : int * int * int, stride : int * int * int, padding : int * int * int, dilation : int * int * int} -> 'a t -> 'a t
+
+  (* `col2im3d params col` folds 3-D patch columns back into `[C, oD, oH, oW]` or `[N, C, oD, oH, oW]` (exact `im2col3d` adjoint). *)
+  val col2im3d : {outputSize : int * int * int, kernel : int * int * int, stride : int * int * int, padding : int * int * int, dilation : int * int * int} -> 'a t -> 'a t
 
   (* ---- Casting & Higher-Order Maps ---- *)
 
@@ -783,4 +811,18 @@ sig
 
   (* `bincount {minlength} ids` counts occurrences of non-negative 1-D `i64` integer IDs. *)
   val bincount : {minlength : int} -> i64 -> i64
+
+  (* ---- Pairwise Distances ---- *)
+
+  (* `cdist metric (x, y)` computes the `[m, n]` pairwise distance matrix between rows of `x` (`[m, d]`) and `y` (`[n, d]`).
+
+     Uses the BLAS `dgemm` Gram trick with a direct-difference relative cancellation guard for Euclidean/SquaredEuclidean and L2 row normalization plus `dgemm` for Cosine.
+
+     Raises: `TensorError.TensorError` (`TensorError.ShapeMismatch`, `TensorError.InvalidShape`, or `TensorError.NonFiniteInput`). *)
+  val cdist : dist_metric -> f64 * f64 -> f64
+
+  (* `pdist metric x` computes the symmetric `[n, n]` pairwise distance matrix among rows of `x` (`[n, d]`) with exact `0.0` diagonal.
+
+     Raises: `TensorError.TensorError` (`TensorError.ShapeMismatch`, `TensorError.InvalidShape`, or `TensorError.NonFiniteInput`). *)
+  val pdist : dist_metric -> f64 -> f64
 end

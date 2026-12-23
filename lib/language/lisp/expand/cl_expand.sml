@@ -90,6 +90,10 @@ struct
     uninternedBySymId : int IntMap.map ref,
     symByValId : ClSym.sym IntMap.map ref,
     globalMacros : I.value IntMap.map ref,
+    lazyMacros : (unit -> I.value) IntMap.map ref,
+    stdlibMacroIds : IntSet.set ref,
+    beforeVmHook : (unit -> unit) ref,
+    suppressBeforeVmHook : bool ref,
     exportedMacros : exported_macro list ref,
     globalSymMacros : R.spanned IntMap.map ref,
     globalCompilerMacros : I.value StringMap.map ref,
@@ -191,6 +195,39 @@ struct
       #globalInlines c := StringMap.insert (!(#globalInlines c), fnKey, status)
     end
 
+  fun funNameKey (C.FunSym sr) : string =
+        "F:" ^ (case #pkg sr of NONE => "\001" | SOME p => p ^ "\000") ^ #name sr
+    | funNameKey (C.FunSetf sr) : string =
+        "S:" ^ (case #pkg sr of NONE => "\001" | SOME p => p ^ "\000") ^ #name sr
+
+  fun setInlineStatus (e : env, fnName : C.fun_name, isInline : bool) : unit =
+    let val c = unCtx (#ctx (unEnv e)) in
+      #globalInlines c := StringMap.insert (!(#globalInlines c), funNameKey fnName,
+                                             if isInline then InlineYes else InlineNo)
+    end
+
+  fun installLazyMacro (e : env, sym : ClSym.sym, thunk : unit -> I.value) : unit =
+    let
+      val c = unCtx (#ctx (unEnv e))
+      val sid = ClSym.id sym
+    in
+      ClSym.setMacro (sym, true);
+      #globalMacros c := IntMap.remove (!(#globalMacros c), sid);
+      #lazyMacros c := IntMap.insert (!(#lazyMacros c), sid, thunk);
+      #stdlibMacroIds c := IntSet.add (!(#stdlibMacroIds c), sid)
+    end
+
+  fun setBeforeVmHook (e : env, hook : unit -> unit) : unit =
+    let val c = unCtx (#ctx (unEnv e)) in
+      #beforeVmHook c := hook;
+      I.setMissingSymbolHook (#vm c, SOME (fn () =>
+        if !(#suppressBeforeVmHook c) then () else hook ()))
+    end
+
+  fun runBeforeVmHook (c : ctx) : unit =
+    if !(#suppressBeforeVmHook (unCtx c)) then ()
+    else (!(#beforeVmHook (unCtx c))) ()
+
   fun setExternalEvalHooks h =
     externalEvalHooks := h
 
@@ -205,12 +242,13 @@ struct
     | NONE => I.apply (#vm (unCtx c), fnVal, args)
 
   fun vmGetFun (c : ctx, fnm : C.fun_name) : I.value option =
-    case !externalEvalHooks of
-      SOME {getFun, ...} =>
-        (case getFun fnm of
-           SOME v => SOME v
-         | NONE => I.getFun (#vm (unCtx c), fnm))
-    | NONE => I.getFun (#vm (unCtx c), fnm)
+    (runBeforeVmHook c;
+     case !externalEvalHooks of
+       SOME {getFun, ...} =>
+         (case getFun fnm of
+            SOME v => SOME v
+          | NONE => I.getFun (#vm (unCtx c), fnm))
+     | NONE => I.getFun (#vm (unCtx c), fnm))
 
   fun isCoreBuiltinClMacro (sym : ClSym.sym) : bool =
     ClSym.homePkgId sym = SOME ClSym.clPkgId andalso
@@ -229,10 +267,45 @@ struct
      | "PSETQ" => true
      | _ => false)
 
+  fun isSetfFamilyMacro (sym : ClSym.sym) : bool =
+    ClSym.homePkgId sym = SOME ClSym.clPkgId andalso
+    (case ClSym.name sym of
+       "SETF" => true
+     | "PSETF" => true
+     | "SHIFTF" => true
+     | "ROTATEF" => true
+     | "INCF" => true
+     | "DECF" => true
+     | "PUSH" => true
+     | "PUSHNEW" => true
+     | "POP" => true
+     | "REMF" => true
+     | "ASSERT" => true
+     | "CHECK-TYPE" => true
+     | "CCASE" => true
+     | "CTYPECASE" => true
+     | _ => false)
+
   fun globalMacroFn (c : ctx, sym : ClSym.sym) : I.value option =
-    case IntMap.find (!(#globalMacros (unCtx c)), ClSym.id sym) of
-      SOME v => SOME v
-    | NONE => (!externalMacroHook) sym
+    let
+      val r = unCtx c
+      val sid = ClSym.id sym
+    in
+      case IntMap.find (!(#globalMacros r), sid) of
+        SOME v => SOME v
+      | NONE =>
+          (case IntMap.find (!(#lazyMacros r), sid) of
+             SOME thunk =>
+               let
+                 val () = if isSetfFamilyMacro sym then runBeforeVmHook c else ()
+                 val () = #lazyMacros r := IntMap.remove (!(#lazyMacros r), sid)
+                 val v = thunk ()
+               in
+                 #globalMacros r := IntMap.insert (!(#globalMacros r), sid, v);
+                 SOME v
+               end
+           | NONE => (!externalMacroHook) sym)
+    end
 
   fun freshFrom (r : int ref) : int =
     let val v = !r in
@@ -284,11 +357,6 @@ struct
 
   fun isClSym (s : ClSym.sym, name : string) : bool =
     ClSym.homePkgId s = SOME ClSym.clPkgId andalso ClSym.name s = name
-
-  fun funNameKey (C.FunSym sr) : string =
-        "F:" ^ (case #pkg sr of NONE => "\001" | SOME p => p ^ "\000") ^ #name sr
-    | funNameKey (C.FunSetf sr) : string =
-        "S:" ^ (case #pkg sr of NONE => "\001" | SOME p => p ^ "\000") ^ #name sr
 
   fun tagKeySym (s : ClSym.sym) : string =
     "S:" ^ Int.toString (ClSym.id s)
@@ -582,7 +650,7 @@ struct
               val cid = freshConsId c
               val carRef = ref I.VNil
               val cdrRef = ref I.VNil
-              val cell = I.VCons {id = cid, car = carRef, cdr = cdrRef}
+              val cell = I.VCons {id = cid, car = carRef, cdr = cdrRef, host = ref NONE}
             in
               carRef := conv a;
               cdrRef := conv d;
@@ -612,7 +680,7 @@ struct
                    val cid = freshConsId c
                    val carRef = ref I.VNil
                    val cdrRef = ref I.VNil
-                   val cell = I.VCons {id = cid, car = carRef, cdr = cdrRef}
+                   val cell = I.VCons {id = cid, car = carRef, cdr = cdrRef, host = ref NONE}
                  in
                    labels := IntMap.insert (!labels, id, cell);
                    carRef := conv a;
@@ -654,7 +722,8 @@ struct
                       I.VCons {
                         id = cid1,
                         car = ref (symToValue (c, kw)),
-                        cdr = ref (I.VCons {id = cid2, car = ref (conv vForm), cdr = ref (buildPlist rest)})
+                        cdr = ref (I.VCons {id = cid2, car = ref (conv vForm), cdr = ref (buildPlist rest), host = ref NONE}),
+                        host = ref NONE
                       }
                     end
             in
@@ -677,7 +746,7 @@ struct
 
       fun countCycles (v : I.value) : unit =
         case v of
-          I.VCons {id, car, cdr} =>
+          I.VCons {id, car, cdr, ...} =>
             let val cur = case IntMap.find (!counts, id) of SOME n => n | NONE => 0 in
               counts := IntMap.insert (!counts, id, cur + 1);
               if IntSet.member (!seen, id) then ()
@@ -725,7 +794,7 @@ struct
               dims = dims,
               elems = Vector.tabulate (Array.length data, fn i => build (Array.sub (data, i)))
             })
-        | I.VCons {id, car, cdr} =>
+        | I.VCons {id, car, cdr, ...} =>
             (case IntMap.find (!active, id) of
                SOME lbl =>
                  (emittedDefs := IntSet.add (!emittedDefs, lbl);
@@ -1433,8 +1502,13 @@ struct
     end
 
   fun undefGlobalMacro (e : env, sym : ClSym.sym) : unit =
-    let val c = unCtx (#ctx (unEnv e)) in
-      #globalMacros c := IntMap.remove (!(#globalMacros c), ClSym.id sym)
+    let
+      val c = unCtx (#ctx (unEnv e))
+      val sid = ClSym.id sym
+    in
+      #globalMacros c := IntMap.remove (!(#globalMacros c), sid);
+      #lazyMacros c := IntMap.remove (!(#lazyMacros c), sid);
+      #stdlibMacroIds c := IntSet.remove (!(#stdlibMacroIds c), sid)
     end
 
   fun getMacroexpandHook (e : env) : I.value =
@@ -1546,9 +1620,10 @@ struct
       | NONE => StringMap.find (!(#globalCompilerMacros (unCtx (#ctx (unEnv e)))), k)
     end
 
-  fun invokeHook (e : env, sp : S.span, macroFn : I.value, formVal : I.value) : I.value =
+  fun invokeHookWith (e : env, sp : S.span, macroFn : I.value, formVal : I.value, isStdlib : bool) : I.value =
     let
       val c = #ctx (unEnv e)
+      val _ = isStdlib
       val hookFn = getMacroexpandHook e
       val envVal = I.VOpaque (EMacroEnv e)
       val () = #activeEnvRef (unCtx c) := SOME e
@@ -1562,6 +1637,9 @@ struct
           fail (sp, "Macroexpansion step limit exceeded")
     end
 
+  fun invokeHook (e : env, sp : S.span, macroFn : I.value, formVal : I.value) : I.value =
+    invokeHookWith (e, sp, macroFn, formVal, false)
+
   fun macroexpand1 (e : env, form : R.spanned) : R.spanned * bool =
     let
       val c = #ctx (unEnv e)
@@ -1574,8 +1652,13 @@ struct
                (case macroFunction (e, hs) of
                   SOME macroFn =>
                     let
+                      val isLex =
+                        case StringMap.find (#funs (unEnv e), funNameKey (C.FunSym (symToRef (pkgRegistry e, hs)))) of
+                          SOME (FunMacro _) => true
+                        | _ => false
+                      val isStd = not isLex andalso IntSet.member (!(#stdlibMacroIds (unCtx c)), ClSym.id hs)
                       val formVal = spannedToValue (c, form)
-                      val resVal = invokeHook (e, sp, macroFn, formVal)
+                      val resVal = invokeHookWith (e, sp, macroFn, formVal, isStd)
                     in
                       (valueToSpanned (c, sp, resVal), true)
                     end
@@ -1987,7 +2070,11 @@ struct
       ("%OS-STAT", "%os-stat"), ("%OS-MKDIR", "%os-mkdir"),
       ("%OS-RMDIR", "%os-rmdir"), ("%OS-WAITPID", "%os-waitpid"),
       ("%OS-KILL", "%os-kill"), ("%OS-RUN-PROGRAM", "%os-run-program"),
-      ("%FLOAT-SHORTEST-DIGITS", "%float-shortest-digits")
+      ("%FLOAT-SHORTEST-DIGITS", "%float-shortest-digits"),
+      ("$FAST-WRITE-OBJECT", "$fast-write-object"),
+      ("$FAST-WRITE-TO-STRING", "$fast-write-to-string"),
+      ("$FMT-WRITE-INT", "$fmt-write-int"),
+      ("$STREAM-COL", "$stream-col")
     ]
 
   (* ---- Core expression expansion ---- *)
@@ -2106,6 +2193,24 @@ struct
       C.SpecBind (List.map (fn (s, rhs) => (symToRef (reg, s), rhs)) binds, body)
 
   val markEscapesLamHook : (C.cl_lam -> C.cl_lam) ref = ref (fn l => l)
+
+  datatype fmt_param =
+      FmtPInt of int
+    | FmtPChar of char
+
+  datatype fmt_op =
+      FmtLit of string
+    | FmtTerpri of int
+    | FmtFreshLine of int
+    | FmtTilde of int
+    | FmtChar
+    | FmtPrinc
+    | FmtPrin1
+    | FmtRadix of int * int * char option
+    | FmtEnglishCardinal
+    | FmtCondBool of fmt_op list * fmt_op list
+    | FmtIter of fmt_op list
+    | FmtUpward
 
   fun compileLambda (e : env,
                      llKind : LL.kind,
@@ -2499,6 +2604,580 @@ struct
             | _ => fail (sp, "Invalid place in SETF")
     end
 
+  (* ---- Compile-time FORMAT & FORMATTER specialization (`M6`) ---- *)
+
+  and parseFmtCtrl (ctrl : string) : fmt_op list option =
+    let
+      val n = String.size ctrl
+      exception BailFmt
+
+      fun isDigit c = c >= #"0" andalso c <= #"9"
+
+      fun parseParams (i : int, acc : fmt_param option list) : fmt_param option list * int =
+        let
+          fun parseOne j =
+            if j >= n then raise BailFmt
+            else
+              let val c = String.sub (ctrl, j) in
+                if c = #"'" then
+                  if j + 1 >= n then raise BailFmt
+                  else (SOME (FmtPChar (String.sub (ctrl, j + 1))), j + 2)
+                else if isDigit c orelse c = #"+" orelse c = #"-" then
+                  let
+                    val (neg, k0) =
+                      if c = #"-" then (true, j + 1)
+                      else if c = #"+" then (false, j + 1)
+                      else (false, j)
+                    fun digLoop (k, v, saw) =
+                      if k < n andalso isDigit (String.sub (ctrl, k)) then
+                        let val d = Char.ord (String.sub (ctrl, k)) - 48 in
+                          if v > 100000 then raise BailFmt
+                          else digLoop (k + 1, v * 10 + d, true)
+                        end
+                      else if not saw then raise BailFmt
+                      else (if neg then ~v else v, k)
+                    val (v, k1) = digLoop (k0, 0, false)
+                  in
+                    (SOME (FmtPInt v), k1)
+                  end
+                else if c = #"," then (NONE, j)
+                else raise BailFmt
+              end
+        in
+          if i >= n then raise BailFmt
+          else
+            let val c = String.sub (ctrl, i) in
+              if c = #"," then
+                parseParams (i + 1, NONE :: acc)
+              else if c = #"'" orelse isDigit c orelse c = #"+" orelse c = #"-" then
+                let val (p, j) = parseOne i in
+                  if j < n andalso String.sub (ctrl, j) = #"," then
+                    parseParams (j + 1, p :: acc)
+                  else
+                    (List.rev (p :: acc), j)
+                end
+              else (List.rev acc, i)
+            end
+        end
+
+      fun parseMods (i : int, colonP : bool, atP : bool) : bool * bool * int =
+        if i >= n then raise BailFmt
+        else
+          case String.sub (ctrl, i) of
+            #":" => if colonP then raise BailFmt else parseMods (i + 1, true, atP)
+          | #"@" => if atP then raise BailFmt else parseMods (i + 1, colonP, true)
+          | _ => (colonP, atP, i)
+
+      fun opsConsumeCount (ops : fmt_op list) : int =
+        List.foldl (fn (op0, acc) =>
+          case op0 of
+            FmtChar => acc + 1
+          | FmtPrinc => acc + 1
+          | FmtPrin1 => acc + 1
+          | FmtRadix _ => acc + 1
+          | FmtEnglishCardinal => acc + 1
+          | FmtCondBool _ => acc + 1
+          | FmtIter _ => acc + 1
+          | _ => acc) 0 ops
+
+      fun countParamNonneg (ps : fmt_param option list) : int =
+        case ps of
+          [] => 1
+        | [NONE] => 1
+        | [SOME (FmtPInt k)] => if k >= 0 andalso k <= 32 then k else raise BailFmt
+        | _ => raise BailFmt
+
+      fun radixParams (ps : fmt_param option list) : int * char option =
+        case ps of
+          [] => (0, NONE)
+        | [NONE] => (0, NONE)
+        | [SOME (FmtPInt w)] => if w >= 0 andalso w <= 1000 then (w, NONE) else raise BailFmt
+        | [NONE, SOME (FmtPChar ch)] =>
+            if Char.ord ch < 128 then (0, SOME ch) else raise BailFmt
+        | [SOME (FmtPInt w), SOME (FmtPChar ch)] =>
+            if w >= 0 andalso w <= 1000 andalso Char.ord ch < 128 then (w, SOME ch) else raise BailFmt
+        | _ => raise BailFmt
+
+      fun scanSeq (startIdx : int, stopMode : int) : fmt_op list * string * int =
+        (* stopMode: 0 = top-level (EOF), 1 = inside ~[ (stop on ~; or ~]), 2 = inside ~{ (stop on ~}) *)
+        let
+          val litBuf : char list ref = ref []
+          val opsAcc : fmt_op list ref = ref []
+          fun flushLit () =
+            case !litBuf of
+              [] => ()
+            | cs => (opsAcc := FmtLit (String.implode (List.rev cs)) :: (!opsAcc); litBuf := [])
+          fun lp i =
+            if i >= n then
+              if stopMode = 0 then (flushLit (); (List.rev (!opsAcc), "", i))
+              else raise BailFmt
+            else
+              let val c = String.sub (ctrl, i) in
+                if c <> #"~" then
+                  (litBuf := c :: (!litBuf); lp (i + 1))
+                else
+                  let
+                    val () = flushLit ()
+                    val (ps, i1) = parseParams (i + 1, [])
+                    val (colonP, atP, i2) = parseMods (i1, false, false)
+                    val _ = if i2 >= n then raise BailFmt else ()
+                    val dc = Char.toUpper (String.sub (ctrl, i2))
+                    val nextI = i2 + 1
+                  in
+                    case dc of
+                      #";" =>
+                        if stopMode = 1 andalso null ps andalso not colonP andalso not atP then
+                          (List.rev (!opsAcc), ";", nextI)
+                        else raise BailFmt
+                    | #"]" =>
+                        if stopMode = 1 andalso null ps andalso not colonP andalso not atP then
+                          (List.rev (!opsAcc), "]", nextI)
+                        else raise BailFmt
+                    | #"}" =>
+                        if stopMode = 2 andalso null ps andalso not colonP andalso not atP then
+                          (List.rev (!opsAcc), "}", nextI)
+                        else raise BailFmt
+                    | #"^" =>
+                        if stopMode = 2 andalso null ps andalso not colonP andalso not atP then
+                          (opsAcc := FmtUpward :: (!opsAcc); lp nextI)
+                        else raise BailFmt
+                    | #"%" =>
+                        if colonP orelse atP then raise BailFmt
+                        else (opsAcc := FmtTerpri (countParamNonneg ps) :: (!opsAcc); lp nextI)
+                    | #"&" =>
+                        if colonP orelse atP then raise BailFmt
+                        else (opsAcc := FmtFreshLine (countParamNonneg ps) :: (!opsAcc); lp nextI)
+                    | #"~" =>
+                        if colonP orelse atP then raise BailFmt
+                        else (opsAcc := FmtTilde (countParamNonneg ps) :: (!opsAcc); lp nextI)
+                    | #"C" =>
+                        if colonP orelse atP orelse not (null ps) then raise BailFmt
+                        else (opsAcc := FmtChar :: (!opsAcc); lp nextI)
+                    | #"A" =>
+                        if colonP orelse atP orelse not (null ps) then raise BailFmt
+                        else (opsAcc := FmtPrinc :: (!opsAcc); lp nextI)
+                    | #"S" =>
+                        if colonP orelse atP orelse not (null ps) then raise BailFmt
+                        else (opsAcc := FmtPrin1 :: (!opsAcc); lp nextI)
+                    | #"D" =>
+                        if colonP orelse atP then raise BailFmt
+                        else (opsAcc := FmtRadix (10, #1 (radixParams ps), #2 (radixParams ps)) :: (!opsAcc); lp nextI)
+                    | #"X" =>
+                        if colonP orelse atP then raise BailFmt
+                        else (opsAcc := FmtRadix (16, #1 (radixParams ps), #2 (radixParams ps)) :: (!opsAcc); lp nextI)
+                    | #"O" =>
+                        if colonP orelse atP then raise BailFmt
+                        else (opsAcc := FmtRadix (8, #1 (radixParams ps), #2 (radixParams ps)) :: (!opsAcc); lp nextI)
+                    | #"B" =>
+                        if colonP orelse atP then raise BailFmt
+                        else (opsAcc := FmtRadix (2, #1 (radixParams ps), #2 (radixParams ps)) :: (!opsAcc); lp nextI)
+                    | #"R" =>
+                        if colonP orelse atP orelse not (null ps) then raise BailFmt
+                        else (opsAcc := FmtEnglishCardinal :: (!opsAcc); lp nextI)
+                    | #"[" =>
+                        if not colonP orelse atP orelse not (null ps) orelse stopMode <> 0 then raise BailFmt
+                        else
+                          let
+                            val (fOps, tok1, j1) = scanSeq (nextI, 1)
+                            val () = if tok1 <> ";" then raise BailFmt else ()
+                            val (tOps, tok2, j2) = scanSeq (j1, 1)
+                            val () = if tok2 <> "]" then raise BailFmt else ()
+                          in
+                            if opsConsumeCount fOps <> 0 orelse opsConsumeCount tOps <> 0 then raise BailFmt
+                            else (opsAcc := FmtCondBool (fOps, tOps) :: (!opsAcc); lp j2)
+                          end
+                    | #"{" =>
+                        if colonP orelse atP orelse not (null ps) orelse stopMode <> 0 then raise BailFmt
+                        else
+                          let
+                            val (bOps, tok, j1) = scanSeq (nextI, 2)
+                            val () = if tok <> "}" then raise BailFmt else ()
+                          in
+                            if opsConsumeCount bOps = 0 then raise BailFmt
+                            else (opsAcc := FmtIter bOps :: (!opsAcc); lp j1)
+                          end
+                    | _ => raise BailFmt
+                  end
+              end
+        in
+          lp startIdx
+        end
+    in
+      (SOME (#1 (scanSeq (0, 0)))) handle BailFmt => NONE
+    end
+
+  and fmtConsumedCount (ops : fmt_op list) : int =
+    List.foldl (fn (op0, acc) =>
+      case op0 of
+        FmtChar => acc + 1
+      | FmtPrinc => acc + 1
+      | FmtPrin1 => acc + 1
+      | FmtRadix _ => acc + 1
+      | FmtEnglishCardinal => acc + 1
+      | FmtCondBool _ => acc + 1
+      | FmtIter _ => acc + 1
+      | _ => acc) 0 ops
+
+  and emitFmtBody (e : env, sp : S.span, strmSt : int, ops : fmt_op list, argStamps : int list) : C.cl_exp =
+    let
+      val c = #ctx (unEnv e)
+      val reg = #pkgReg (unCtx c)
+      val csp = S.toCoreSpan sp
+
+      fun clCall (nm : string, args : C.cl_exp list) : C.cl_exp =
+        let val s = clIntern (reg, nm) in
+          C.App (emitFunRefExpr (c, reg, C.FunSym (symToRef (reg, s)), s, csp), args, csp)
+        end
+
+      fun fmtRadixCtrl (base : int, mincol : int, padOpt : char option) : string =
+        let
+          val dc =
+            case base of 10 => "D" | 16 => "X" | 8 => "O" | 2 => "B" | _ => "D"
+        in
+          case (mincol, padOpt) of
+            (0, NONE) => "~" ^ dc
+          | (w, NONE) => "~" ^ Int.toString w ^ dc
+          | (w, SOME ch) => "~" ^ Int.toString w ^ ",'" ^ String.str ch ^ dc
+        end
+
+      fun emitSeq (curOps : fmt_op list, curArgs : int list, iterInfo : (int * int * int) option)
+        : C.cl_exp list * int list =
+        let
+          fun nextArgExp restArgs =
+            case iterInfo of
+              NONE =>
+                (case restArgs of
+                   a :: tl => (C.LexRef a, tl, NONE)
+                 | [] => raise Fail "emitFmtBody: insufficient args")
+            | SOME (itSt, tbId, doneSeg) =>
+                let val elemSt = freshStamp c in
+                  (C.LexRef elemSt, restArgs, SOME (elemSt, itSt, tbId, doneSeg))
+                end
+
+          fun errNotList (xExp : C.cl_exp) : C.cl_exp =
+            let
+              val kwDatum = symToRef (reg, #1 (ClPackage.intern (reg, "DATUM", ClPackage.keywordPackage reg)))
+              val kwExp = symToRef (reg, #1 (ClPackage.intern (reg, "EXPECTED-TYPE", ClPackage.keywordPackage reg)))
+            in
+              clCall ("ERROR", [
+                C.Lit (C.CSym (clSymRef "TYPE-ERROR")),
+                C.Lit (C.CSym kwDatum), xExp,
+                C.Lit (C.CSym kwExp), C.Lit (C.CSym (clSymRef "LIST"))
+              ])
+            end
+
+          fun wrapPop (popOpt, mkBody : C.cl_exp) : C.cl_exp =
+            case popOpt of
+              NONE => mkBody
+            | SOME (elemSt, itSt, _, _) =>
+                C.If (
+                  C.PrimOp ("consp", [C.LexRef itSt], csp),
+                  C.Let ([(elemSt, C.PrimOp ("car", [C.LexRef itSt], csp))],
+                    C.Progn [
+                      C.LexSet (itSt, C.PrimOp ("cdr", [C.LexRef itSt], csp)),
+                      mkBody
+                    ]),
+                  C.If (
+                    C.PrimOp ("null", [C.LexRef itSt], csp),
+                    clCall ("FORMAT", [C.LexRef strmSt, C.Lit (C.CStr "~A")]),
+                    errNotList (C.LexRef itSt)))
+
+          fun step (op0 : fmt_op, remArgs : int list) : C.cl_exp list * int list =
+            case op0 of
+              FmtLit s =>
+                if String.size s = 0 then ([], remArgs)
+                else if String.size s = 1 then
+                  ([clCall ("WRITE-CHAR", [C.Lit (C.CChar (Char.ord (String.sub (s, 0)))), C.LexRef strmSt])], remArgs)
+                else
+                  ([clCall ("WRITE-STRING", [C.Lit (C.CStr s), C.LexRef strmSt])], remArgs)
+            | FmtTerpri k =>
+                (List.tabulate (k, fn _ => clCall ("TERPRI", [C.LexRef strmSt])), remArgs)
+            | FmtFreshLine k =>
+                if k <= 0 then ([], remArgs)
+                else
+                  (clCall ("FRESH-LINE", [C.LexRef strmSt]) ::
+                   List.tabulate (k - 1, fn _ => clCall ("TERPRI", [C.LexRef strmSt])),
+                   remArgs)
+            | FmtTilde k =>
+                if k <= 0 then ([], remArgs)
+                else if k = 1 then
+                  ([clCall ("WRITE-CHAR", [C.Lit (C.CChar (Char.ord #"~")), C.LexRef strmSt])], remArgs)
+                else
+                  ([clCall ("WRITE-STRING", [C.Lit (C.CStr (CharVector.tabulate (k, fn _ => #"~"))), C.LexRef strmSt])], remArgs)
+            | FmtChar =>
+                let val (argExp, tl, popOpt) = nextArgExp remArgs in
+                  ([wrapPop (popOpt, clCall ("WRITE-CHAR", [argExp, C.LexRef strmSt]))], tl)
+                end
+            | FmtPrinc =>
+                let val (argExp, tl, popOpt) = nextArgExp remArgs in
+                  ([wrapPop (popOpt, clCall ("PRINC", [argExp, C.LexRef strmSt]))], tl)
+                end
+            | FmtPrin1 =>
+                let val (argExp, tl, popOpt) = nextArgExp remArgs in
+                  ([wrapPop (popOpt, clCall ("PRIN1", [argExp, C.LexRef strmSt]))], tl)
+                end
+            | FmtRadix (base, mincol, padOpt) =>
+                let
+                  val (argExp, tl, popOpt) = nextArgExp remArgs
+                  val padLit = case padOpt of NONE => C.Lit C.CNil | SOME ch => C.Lit (C.CChar (Char.ord ch))
+                  val singleCtrl = fmtRadixCtrl (base, mincol, padOpt)
+                  val bodyExp =
+                    C.If (
+                      C.PrimOp ("$fmt-write-int", [
+                        argExp,
+                        C.Lit (C.CFix (IntInf.fromInt base)),
+                        C.Lit (C.CFix (IntInf.fromInt mincol)),
+                        padLit,
+                        C.LexRef strmSt
+                      ], csp),
+                      C.Lit C.CNil,
+                      clCall ("FORMAT", [C.LexRef strmSt, C.Lit (C.CStr singleCtrl), argExp]))
+                in
+                  ([wrapPop (popOpt, bodyExp)], tl)
+                end
+            | FmtEnglishCardinal =>
+                let
+                  val (argExp, tl, popOpt) = nextArgExp remArgs
+                  val bodyExp =
+                    C.If (
+                      C.PrimOp ("integerp", [argExp], csp),
+                      clCall ("WRITE-STRING", [clCall ("%FMT-ENGLISH-INT", [argExp, C.Lit C.CNil]), C.LexRef strmSt]),
+                      clCall ("FORMAT", [C.LexRef strmSt, C.Lit (C.CStr "~R"), argExp]))
+                in
+                  ([wrapPop (popOpt, bodyExp)], tl)
+                end
+            | FmtCondBool (fOps, tOps) =>
+                let
+                  val (argExp, tl, popOpt) = nextArgExp remArgs
+                  val (fExps, _) = emitSeq (fOps, [], iterInfo)
+                  val (tExps, _) = emitSeq (tOps, [], iterInfo)
+                  val condExp = C.If (argExp, wrapProgn tExps, wrapProgn fExps)
+                in
+                  ([wrapPop (popOpt, condExp)], tl)
+                end
+            | FmtIter bOps =>
+                let
+                  val (argExp, tl, popOpt) = nextArgExp remArgs
+                  val itSt = freshStamp c
+                  val tbId = freshTagbodyId c
+                  val loopSeg = freshSegId c
+                  val doneSeg = freshSegId c
+                  val loopSym = clIntern (reg, "FMT-LOOP")
+                  val doneSym = clIntern (reg, "FMT-DONE")
+                  val (bExps, _) = emitSeq (bOps, [], SOME (itSt, tbId, doneSeg))
+                  val loopBody =
+                    C.If (
+                      C.PrimOp ("consp", [C.LexRef itSt], csp),
+                      C.Progn (bExps @ [C.Go {tagbodyId = tbId, segId = loopSeg, span = csp}]),
+                      C.If (
+                        C.PrimOp ("null", [C.LexRef itSt], csp),
+                        C.Go {tagbodyId = tbId, segId = doneSeg, span = csp},
+                        errNotList (C.LexRef itSt)))
+                  val tbExp =
+                    C.Let ([(itSt, argExp)],
+                      C.Tagbody {
+                        id = tbId,
+                        escapes = false,
+                        entry = C.Lit C.CNil,
+                        segments = [
+                          (loopSeg, C.TagSym (symToRef (reg, loopSym)), loopBody),
+                          (doneSeg, C.TagSym (symToRef (reg, doneSym)), C.Lit C.CNil)
+                        ],
+                        span = csp
+                      })
+                in
+                  ([wrapPop (popOpt, tbExp)], tl)
+                end
+            | FmtUpward =>
+                (case iterInfo of
+                   NONE => ([], remArgs)
+                 | SOME (itSt, tbId, doneSeg) =>
+                     ([C.If (
+                         C.PrimOp ("consp", [C.LexRef itSt], csp),
+                         C.Lit C.CNil,
+                         C.If (
+                           C.PrimOp ("null", [C.LexRef itSt], csp),
+                           C.Go {tagbodyId = tbId, segId = doneSeg, span = csp},
+                           errNotList (C.LexRef itSt)))],
+                      remArgs))
+
+          fun loop ([], remArgs, acc) = (List.concat (List.rev acc), remArgs)
+            | loop (op0 :: restOps, remArgs, acc) =
+                let val (es, rem') = step (op0, remArgs) in
+                  loop (restOps, rem', es :: acc)
+                end
+        in
+          loop (curOps, curArgs, [])
+        end
+    in
+      wrapProgn (#1 (emitSeq (ops, argStamps, NONE)))
+    end
+
+  and tryExpandFormat (e : env, hs : ClSym.sym, args : R.spanned list, sp : S.span) : C.cl_exp option =
+    let
+      val c = #ctx (unEnv e)
+      val reg = #pkgReg (unCtx c)
+      val symRef = symToRef (reg, hs)
+    in
+      if inlineStatus (e, C.FunSym symRef) = InlineNo then NONE
+      else
+        case args of
+          destF :: ctrlF :: fmtArgFs =>
+            (case datumStrOpt ctrlF of
+               NONE => NONE
+             | SOME ctrlStr =>
+                 (case parseFmtCtrl ctrlStr of
+                    NONE => NONE
+                  | SOME ops =>
+                      let val needed = fmtConsumedCount ops in
+                        if needed > List.length fmtArgFs then NONE
+                        else
+                          let
+                            val csp = S.toCoreSpan sp
+                            val destSt = freshStamp c
+                            val destExp = expandExp (e, destF)
+                            val argPairs = List.map (fn a => (freshStamp c, expandExp (e, a))) fmtArgFs
+                            val argStamps = List.map #1 argPairs
+                            val strmSt = freshStamp c
+
+                            fun makeNilDest () =
+                              let val sSt = freshStamp c in
+                                C.Let ([(sSt, C.PrimOp ("$stream-make-string-output",
+                                               [C.Lit (C.CSym (clSymRef "CHARACTER"))], csp))],
+                                  C.Progn [
+                                    emitFmtBody (e, sp, sSt, ops, argStamps),
+                                    C.PrimOp ("get-output-stream-string", [C.LexRef sSt], csp)
+                                  ])
+                              end
+
+                            fun makeStdDest () =
+                              let val sSt = freshStamp c in
+                                C.Let ([(sSt, emitSpecRefExpr (c, reg, clIntern (reg, "*STANDARD-OUTPUT*"), csp))],
+                                  C.Progn [
+                                    emitFmtBody (e, sp, sSt, ops, argStamps),
+                                    C.Lit C.CNil
+                                  ])
+                              end
+
+                            fun makeDynamicDest () =
+                              let
+                                val formatRef = emitFunRefExpr (c, reg, C.FunSym symRef, hs, csp)
+                                val fallbackCall =
+                                  C.App (formatRef,
+                                    C.LexRef destSt :: C.Lit (C.CStr ctrlStr) :: List.map C.LexRef argStamps, csp)
+                              in
+                                C.Let ([(destSt, destExp)] @ argPairs,
+                                  C.If (
+                                    C.PrimOp ("null", [C.LexRef destSt], csp),
+                                    makeNilDest (),
+                                    C.If (
+                                      C.PrimOp ("eq", [C.LexRef destSt, C.Lit C.CT], csp),
+                                      makeStdDest (),
+                                      C.If (
+                                        C.PrimOp ("streamp", [C.LexRef destSt], csp),
+                                        C.Let ([(strmSt, C.LexRef destSt)],
+                                          C.Progn [
+                                            emitFmtBody (e, sp, strmSt, ops, argStamps),
+                                            C.Lit C.CNil
+                                          ]),
+                                        fallbackCall))))
+                              end
+                          in
+                            case R.nodeOf destF of
+                              R.SAtom R.ANil =>
+                                SOME (if null argPairs then makeNilDest () else C.Let (argPairs, makeNilDest ()))
+                            | R.SAtom R.AT =>
+                                SOME (if null argPairs then makeStdDest () else C.Let (argPairs, makeStdDest ()))
+                            | R.SAtom (R.ASym ds) =>
+                                if ClSym.isNil ds then
+                                  SOME (if null argPairs then makeNilDest () else C.Let (argPairs, makeNilDest ()))
+                                else if ClSym.isT ds then
+                                  SOME (if null argPairs then makeStdDest () else C.Let (argPairs, makeStdDest ()))
+                                else SOME (makeDynamicDest ())
+                            | _ => SOME (makeDynamicDest ())
+                          end
+                      end))
+        | _ => NONE
+    end
+
+  and tryExpandFormatter (e : env, hs : ClSym.sym, args : R.spanned list, sp : S.span) : C.cl_exp option =
+    let
+      val c = #ctx (unEnv e)
+      val reg = #pkgReg (unCtx c)
+      val symRef = symToRef (reg, hs)
+    in
+      if inlineStatus (e, C.FunSym symRef) = InlineNo then NONE
+      else
+        case args of
+          [ctrlF] =>
+            (case datumStrOpt ctrlF of
+               NONE => NONE
+             | SOME ctrlStr =>
+                 (case parseFmtCtrl ctrlStr of
+                    NONE => NONE
+                  | SOME ops =>
+                      let
+                        val csp = S.toCoreSpan sp
+                        val needed = fmtConsumedCount ops
+                        val strmSt = freshStamp c
+                        val restSt = freshStamp c
+                        val curSt = freshStamp c
+                        val blkId = freshBlockId c
+                        val blkSym = clIntern (reg, "FORMATTER-EXIT")
+                        val fmtSym = clIntern (reg, "FORMAT")
+                        val fmtRef = emitFunRefExpr (c, reg, C.FunSym (symToRef (reg, fmtSym)), fmtSym, csp)
+                        val fallbackRet =
+                          C.ReturnFrom {
+                            id = blkId,
+                            value = C.PrimOp ("apply",
+                              [fmtRef, C.LexRef strmSt, C.Lit (C.CStr ctrlStr), C.LexRef restSt], csp),
+                            span = csp
+                          }
+                        val argStamps = List.tabulate (needed, fn _ => freshStamp c)
+                        fun buildPops [] body = body
+                          | buildPops (aSt :: restStamps) body =
+                              let val tmp = freshStamp c in
+                                C.If (
+                                  C.PrimOp ("consp", [C.LexRef curSt], csp),
+                                  C.Let ([(tmp, C.PrimOp ("car", [C.LexRef curSt], csp))],
+                                    C.Progn [
+                                      C.LexSet (curSt, C.PrimOp ("cdr", [C.LexRef curSt], csp)),
+                                      C.Let ([(aSt, C.LexRef tmp)], buildPops restStamps body)
+                                    ]),
+                                  fallbackRet)
+                              end
+                        val bodyExp =
+                          C.Block {
+                            id = blkId,
+                            name = symToRef (reg, blkSym),
+                            escapes = false,
+                            body = C.Let ([(curSt, C.LexRef restSt)],
+                              buildPops argStamps
+                                (C.Progn [
+                                   emitFmtBody (e, sp, strmSt, ops, argStamps),
+                                   C.LexRef curSt
+                                 ])),
+                            span = csp
+                          }
+                      in
+                        SOME (C.Lam {
+                          id = freshLamId c,
+                          name = NONE,
+                          spec = {
+                            req = [strmSt],
+                            opt = [],
+                            rest = SOME restSt,
+                            key = [],
+                            allowOtherKeys = false,
+                            aux = []
+                          },
+                          body = bodyExp,
+                          span = csp
+                        })
+                      end))
+        | _ => NONE
+    end
+
   and expandExp (e : env, form : R.spanned) : C.cl_exp =
     let
       val (crossBinds, restoreCross) = prepareCrossQuoteLabels (e, form)
@@ -2588,22 +3267,60 @@ struct
                       (* 2. The 25 ANSI special operators *)
                       if specialOperatorP hs then
                         expandSpecialOp (e, hs, args, sp)
+                      (* 2b. Compile-time FORMAT / FORMATTER specialization *)
+                      else if isClSym (hs, "FORMAT") then
+                        (case tryExpandFormat (e, hs, args, sp) of
+                           SOME ce => ce
+                         | NONE =>
+                             let val (cmForm, cmExpanded) = expandCompilerMacro (e, form) in
+                               if cmExpanded then
+                                 expandExp (incMacroDepth (sp, e), cmForm)
+                               else
+                                 let
+                                   val argExps = List.map (fn a => expandExp (e, a)) args
+                                   val symRef = symToRef (reg, hs)
+                                 in
+                                   C.App (emitFunRefExpr (c, reg, C.FunSym symRef, hs, csp), argExps, csp)
+                                 end
+                             end)
+                      else if isClSym (hs, "FORMATTER") then
+                        (case tryExpandFormatter (e, hs, args, sp) of
+                           SOME ce => ce
+                         | NONE =>
+                             (case globalMacroFn (c, hs) of
+                                SOME macroFn =>
+                                  let
+                                    val isStd = IntSet.member (!(#stdlibMacroIds (unCtx c)), ClSym.id hs)
+                                    val formVal = spannedToValue (c, form)
+                                    val resVal = invokeHookWith (e, sp, macroFn, formVal, isStd)
+                                  in
+                                    expandExp (incMacroDepth (sp, e), valueToSpanned (c, sp, resVal))
+                                  end
+                              | NONE =>
+                                  let
+                                    val argExps = List.map (fn a => expandExp (e, a)) args
+                                    val symRef = symToRef (reg, hs)
+                                  in
+                                    C.App (emitFunRefExpr (c, reg, C.FunSym symRef, hs, csp), argExps, csp)
+                                  end))
                       (* 3. Global macro *)
-                      else if not (isCoreBuiltinClMacro hs) andalso Option.isSome (globalMacroFn (c, hs)) then
-                        let
-                          val macroFn = Option.valOf (globalMacroFn (c, hs))
-                          val formVal = spannedToValue (c, form)
-                          val resVal = invokeHook (e, sp, macroFn, formVal)
-                        in
-                          expandExp (incMacroDepth (sp, e), valueToSpanned (c, sp, resVal))
-                        end
-                      (* 4. Compiler macro (if present and not notinline) *)
                       else
-                        let val (cmForm, cmExpanded) = expandCompilerMacro (e, form) in
-                          if cmExpanded then
-                            expandExp (incMacroDepth (sp, e), cmForm)
-                          (* 5. Defining & core bootstrap macros/forms *)
-                          else if isClSym (hs, "LAMBDA") then
+                        (case (if isCoreBuiltinClMacro hs then NONE else globalMacroFn (c, hs)) of
+                           SOME macroFn =>
+                             let
+                               val isStd = IntSet.member (!(#stdlibMacroIds (unCtx c)), ClSym.id hs)
+                               val formVal = spannedToValue (c, form)
+                               val resVal = invokeHookWith (e, sp, macroFn, formVal, isStd)
+                             in
+                               expandExp (incMacroDepth (sp, e), valueToSpanned (c, sp, resVal))
+                             end
+                         | NONE =>
+                             (* 4. Compiler macro (if present and not notinline) *)
+                             let val (cmForm, cmExpanded) = expandCompilerMacro (e, form) in
+                               if cmExpanded then
+                                 expandExp (incMacroDepth (sp, e), cmForm)
+                               (* 5. Defining & core bootstrap macros/forms *)
+                               else if isClSym (hs, "LAMBDA") then
                             (case args of
                                ll :: body => C.Lam (compileLambda (e, LL.Ordinary, NONE, NONE, ll, body, true, sp))
                              | [] => fail (sp, "Malformed LAMBDA form"))
@@ -2689,7 +3406,7 @@ struct
                                 SOME pnm => C.PrimOp (pnm, argExps, csp)
                               | NONE => C.App (emitFunRefExpr (c, reg, C.FunSym symRef, hs, csp), argExps, csp)
                             end
-                        end
+                        end)
                 end
           end
         end
@@ -3598,18 +4315,20 @@ struct
          before (#preserveUninternedQuote (unCtx c) := savedPres))
         handle ex => (#preserveUninternedQuote (unCtx c) := savedPres; raise ex)
       val () =
-        if hasLexBindings then
-          #globalMacros (unCtx c) := IntMap.remove (!(#globalMacros (unCtx c)), ClSym.id mSym)
-        else
-          let
-            val fnVal =
-              case vmEvalExp (c, C.Lam macLam) of
-                I.Done [v] => v
-              | I.Uncaught cond => fail (sp, "Error compiling DEFMACRO " ^ ClSym.name mSym ^ ": " ^ I.valueToString cond)
-              | _ => fail (sp, "Failed to evaluate DEFMACRO transformer " ^ ClSym.name mSym)
-          in
-            #globalMacros (unCtx c) := IntMap.insert (!(#globalMacros (unCtx c)), ClSym.id mSym, fnVal)
-          end
+        (#lazyMacros (unCtx c) := IntMap.remove (!(#lazyMacros (unCtx c)), ClSym.id mSym);
+         #stdlibMacroIds (unCtx c) := IntSet.remove (!(#stdlibMacroIds (unCtx c)), ClSym.id mSym);
+         if hasLexBindings then
+           #globalMacros (unCtx c) := IntMap.remove (!(#globalMacros (unCtx c)), ClSym.id mSym)
+         else
+           let
+             val fnVal =
+               case vmEvalExp (c, C.Lam macLam) of
+                 I.Done [v] => v
+               | I.Uncaught cond => fail (sp, "Error compiling DEFMACRO " ^ ClSym.name mSym ^ ": " ^ I.valueToString cond)
+               | _ => fail (sp, "Failed to evaluate DEFMACRO transformer " ^ ClSym.name mSym)
+           in
+             #globalMacros (unCtx c) := IntMap.insert (!(#globalMacros (unCtx c)), ClSym.id mSym, fnVal)
+           end)
       val mRef = symToRef (reg, mSym)
       val csp = S.toCoreSpan sp
       val symExp = emitSymExpr (c, reg, mSym, csp)
@@ -4207,6 +4926,7 @@ struct
   fun evalInVm (e : env, sp : S.span, exp : C.cl_exp) : I.value list =
     let
       val c = #ctx (unEnv e)
+      val () = runBeforeVmHook c
       val () = #activeEnvRef (unCtx c) := SOME e
     in
       case vmEvalExp (c, markEscapesExp exp) of
@@ -4396,10 +5116,16 @@ struct
                        (case globalMacroFn (c, hs) of
                           SOME macroFn =>
                             let
+                              val isStd = IntSet.member (!(#stdlibMacroIds (unCtx c)), ClSym.id hs)
                               val formVal = spannedToValue (c, form)
-                              val resVal = invokeHook (e, sp, macroFn, formVal)
+                              val resVal = invokeHookWith (e, sp, macroFn, formVal, isStd)
+                              val supRef = #suppressBeforeVmHook (unCtx c)
+                              val savedSup = !supRef
+                              val () = supRef := isStd
                             in
-                              expandTopLevelForm (incMacroDepth (sp, e), innerMode, valueToSpanned (c, sp, resVal))
+                              (expandTopLevelForm (incMacroDepth (sp, e), innerMode, valueToSpanned (c, sp, resVal))
+                               before (supRef := savedSup))
+                              handle ex => (supRef := savedSup; raise ex)
                             end
                         | NONE =>
                             let val ce = consumeBinds (expandExp (e, form)) in
@@ -4605,7 +5331,7 @@ struct
         | cdrOf (I.VCons {cdr, ...}) = !cdr
         | cdrOf v = raise Fail ("Expected list in cdr, got " ^ I.valueToString v)
       fun listOfVals xs =
-        List.foldr (fn (x, acc) => I.VCons {id = freshConsId c, car = ref x, cdr = ref acc}) I.VNil xs
+        List.foldr (fn (x, acc) => I.VCons {id = freshConsId c, car = ref x, cdr = ref acc, host = ref NONE}) I.VNil xs
       fun valsOfList I.VNil = []
         | valsOfList (I.VCons {car, cdr, ...}) = !car :: valsOfList (!cdr)
         | valsOfList _ = raise Fail "Expected proper list"
@@ -4715,7 +5441,7 @@ struct
       fun valsToList xs =
         List.foldr (fn (x, acc) =>
           let val cid = freshDown consIdGen in
-            I.VCons {id = cid, car = ref x, cdr = ref acc}
+            I.VCons {id = cid, car = ref x, cdr = ref acc, host = ref NONE}
           end) I.VNil xs
 
       fun primErr (nm, msg) =
@@ -4894,7 +5620,7 @@ struct
           let
             fun cp I.VNil = I.VNil
               | cp (I.VCons {car, cdr, ...}) =
-                  I.VCons {id = freshDown consIdGen, car = ref (!car), cdr = ref (cp (!cdr))}
+                  I.VCons {id = freshDown consIdGen, car = ref (!car), cdr = ref (cp (!cdr)), host = ref NONE}
               | cp other = other
           in
             I.PrimMV [cp lst]
@@ -5063,6 +5789,10 @@ struct
         uninternedBySymId = uninternedBySymId,
         symByValId = symByValId,
         globalMacros = ref IntMap.empty,
+        lazyMacros = ref IntMap.empty,
+        stdlibMacroIds = ref IntSet.empty,
+        beforeVmHook = ref (fn () => ()),
+        suppressBeforeVmHook = ref false,
         exportedMacros = ref [],
         globalSymMacros = ref IntMap.empty,
         globalCompilerMacros = ref StringMap.empty,

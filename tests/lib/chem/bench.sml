@@ -1,4 +1,4 @@
-(* libraries: test/unit collections geom3d math chem *)
+(* libraries: test/unit collections geom3d math/float math/stats chem *)
 (* Scale benchmark and deterministic complexity/budget verification suite for lib/chem:
    1. SMILES + Sanitize (1,000 drug-like molecules)
    2. Morgan ECFP4 (2,048 bits) + 100x100 pairwise Tanimoto matrix

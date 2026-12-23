@@ -1,4 +1,4 @@
-(* libraries: test/unit collections pretty json calendar math rational sqlite csv relation cube *)
+(* libraries: test/unit collections pretty json calendar math/float math/stats rational sqlite csv relation cube *)
 (* Deterministic -O2 benchmark suite and fast test-lib smoke check for lib/cube
    (docs/plans/lib/cube.md, M14: B1-B8).
    Default (no --bench): runs fast (<2s) smoke checks of all benchmarks under Test/Main.
@@ -944,7 +944,7 @@ struct
         in TextIO.output (os, snippet); TextIO.closeOut os end
       val cmd =
         "bin/rune --library collections --library unicode --library pretty --library digest "
-        ^ "--library json --library xml --library calendar --library math --library rational "
+        ^ "--library json --library xml --library calendar --library math/float --library math/stats --library rational "
         ^ "--library sqlite --library csv --library relation --library cube "
         ^ "--basis-deps " ^ smlPath ^ " > " ^ outPath ^ " 2>&1"
       val (rc, msIso, stIso) =

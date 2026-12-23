@@ -119,6 +119,12 @@ sig
   (* `rt_set_sym_setf_fun vec` binds `#[symVal, fnVal]` in the `(SETF ...)` function namespace. *)
   val rt_set_sym_setf_fun : ClVal.cl_val vector -> ClVal.cl_val
 
+  (* `rt_fun_guard_ref symVal` returns the direct-call validity ref for `symVal`. *)
+  val rt_fun_guard_ref : ClVal.cl_val -> bool ref
+
+  (* `rt_setf_fun_guard_ref symVal` returns the direct-call validity ref for `(SETF symVal)`. *)
+  val rt_setf_fun_guard_ref : ClVal.cl_val -> bool ref
+
   (* `rt_spec_mark ()` returns the current dynamic unwind trail depth mark. *)
   val rt_spec_mark : unit -> int
 
@@ -295,4 +301,56 @@ sig
 
   (* `rt_read_eval form` invokes `!readEvalHook form`. *)
   val rt_read_eval : ClVal.cl_val -> ClVal.cl_val
+
+  (* ---- Lazy subsystem initialization (`M4`) ---- *)
+
+  (* `rt_register_subsys vec` registers lazy initializer closure in `vec`
+     (`#[id, fnVal]`) for subsystem `id`. *)
+  val rt_register_subsys : ClVal.cl_val vector -> ClVal.cl_val
+
+  (* `rt_ensure_subsystems mask` initializes subsystems selected by `mask` bits
+     and their dependencies in canonical order. *)
+  val rt_ensure_subsystems : int -> unit
+
+  (* `rt_ensure_all_subsystems ()` initializes all registered subsystems in
+     canonical order. *)
+  val rt_ensure_all_subsystems : unit -> unit
+
+  (* ---- Fast CLOS runtime ABI entrypoints (`M6`) ---- *)
+
+  (* `rt_clos_pic_id_ref ()` returns the staged PIC4 cache id ref for `rt_clos_pic4_1`/`2`. *)
+  val rt_clos_pic_id_ref : unit -> int ref
+
+  (* `rt_clos_arg1_ref ()` returns the staged first-argument ref for `rt_clos_pic4_2`. *)
+  val rt_clos_arg1_ref : unit -> ClVal.cl_val ref
+
+  (* `rt_clos_pic4_1 a0` dispatches a 1-arg generic function using `rt_clos_pic_id_ref`. *)
+  val rt_clos_pic4_1 : ClVal.cl_val -> ClVal.cl_val
+
+  (* `rt_clos_pic4_2 a1` dispatches a 2-arg generic function using `rt_clos_pic_id_ref` and `rt_clos_arg1_ref`. *)
+  val rt_clos_pic4_2 : ClVal.cl_val -> ClVal.cl_val
+
+  (* `rt_clos_slots inst` returns the backing slot array of CLOS instance `inst`. *)
+  val rt_clos_slots : ClVal.cl_val -> ClVal.cl_val array
+
+  (* `rt_clos_slot_idx_ref ()` returns the staged slot index ref for `rt_clos_slot_ref`/`set`. *)
+  val rt_clos_slot_idx_ref : unit -> int ref
+
+  (* `rt_clos_slot_val_ref ()` returns the staged value/fallback ref for `rt_clos_slot_ref`/`set`. *)
+  val rt_clos_slot_val_ref : unit -> ClVal.cl_val ref
+
+  (* `rt_clos_slot_ref inst` reads staged slot index or returns staged fallback if unbound. *)
+  val rt_clos_slot_ref : ClVal.cl_val -> ClVal.cl_val
+
+  (* `rt_clos_slot_set inst` writes staged value to staged slot index of `inst`. *)
+  val rt_clos_slot_set : ClVal.cl_val -> ClVal.cl_val
+
+  (* `rt_clos_ensure_current inst` migrates `inst` if obsolete and returns its wrapper id. *)
+  val rt_clos_ensure_current : ClVal.cl_val -> int
+
+  (* `rt_clos_instance_class inst` ensures `inst` is current and returns its class metaobject. *)
+  val rt_clos_instance_class : ClVal.cl_val -> ClVal.cl_val
+
+  (* `rt_clos_funcallable_fn clos` returns the installed `cl_fun` value of `clos`. *)
+  val rt_clos_funcallable_fn : ClVal.cl_val -> ClVal.cl_val
 end

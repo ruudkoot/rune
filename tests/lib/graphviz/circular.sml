@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Unit tests for GraphCircular: Baur-Brandes + circular-sifting crossing
    minimization, RCM/degree/BFS orderings, circo BC-tree biconnected ring
    placement, curved chord routing, and zero node overlaps. *)

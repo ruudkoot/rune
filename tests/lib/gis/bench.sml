@@ -1,4 +1,4 @@
-(* libraries: test/unit collections geom2d math graph net/addr io gis gis/io gis/sqlite gis/raster gis/geoip gis/network *)
+(* libraries: test/unit collections geom2d math/float graph net/addr io gis gis/io gis/sqlite gis/raster gis/geoip gis/network *)
 (* M20 scale benchmark suite for lib/gis/*:
    1. 100,000 points GeoIndex R-tree bulk-load + 1,000 box & kNN queries
    2. 100,000 points H3.latLngToCell (res 9) & S2Cell.fromLonLatDeg

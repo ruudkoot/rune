@@ -1,6 +1,6 @@
 (* Pure-native graph visualization: shapes, ports, resolved layout geometry,
    themes, and quantitative aesthetic metrics (docs/plans/lib/graphviz.md, M13). *)
-requires collections random color geom2d geom3d math font image draw viz graph end
+requires collections random color geom2d geom3d math/float font image draw viz graph end
 exports (signature GRAPHVIZ_LIMITS, structure GraphVizLimits,
          signature GRAPH_SHAPE, structure GraphShape,
          signature GRAPH_PORT, structure GraphPort,

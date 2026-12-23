@@ -87,7 +87,7 @@ Under `--language=ansi`:
   `BIGNUM` (`IntInf.int`), canonical exact `RATIO` (`lib/rational`, including
   exact `Rational.rationalizeExact`), **two distinct IEEE-754 float formats**
   (`SHORT-FLOAT = SINGLE-FLOAT` binary32 and `DOUBLE-FLOAT = LONG-FLOAT`
-  binary64), and canonical rectangular `COMPLEX` (`lib/math` `Complex` with
+  binary64), and canonical rectangular `COMPLEX` (`lib/math/float` `Complex` with
   CLHS §12.1.5.3 branch cuts preserving `-0.0`).
 - Identity-bearing runtime values carry deterministic monotonic GC-safe
   `obj_id` stamps (never raw heap pointers), keeping `EQ`/`EQL`/`EQUAL`/`EQUALP`
@@ -232,7 +232,15 @@ Key design invariants across the pipeline (settled by `E1`–`E4`, Decisions
   multiple values use `(mv_count, mv_buf)` paired with `ClOpt` MV fusion.
   `SPECIAL` variables use a shallow-bound `sym.val ref` dynamic unwind trail,
   and CLOS generic functions use a 4-entry polymorphic class-wrapper inline
-  cache (`PIC4`) with full AMOP fallback when metaclasses are specialized.
+  cache (`PIC4`) with direct `ClSupport` 1/2-arg dispatch and compiled
+  `STANDARD` chains (`:around`/`:before`/`:after`/slot-accessors), falling back
+  to full AMOP when metaclasses or dispatch protocols are specialized.
+- **Fast buffered I/O & `FORMAT` specialization:** `ClStream` buffers `FILE-STREAM`
+  output (8 KiB) and exposes direct buffer carriers (`ClReader.openInputSource`)
+  for standard-readtable ASCII batch scanning; `ClExpand` specializes constant-control
+  `FORMAT`/`FORMATTER` forms onto `$fmt-write-int` and stream primitives; and
+  non-pretty cycle-free `write`/`prin1`/`princ`/`print` bypass XP queues via
+  native `ClStream.writeObjectFast`.
 - **Flat `ClVal` layout (`D20`):** `Fixnum`, `SFloat`, and `DFloat` live
   directly on `ClVal.cl_val`, cons cells use two mutable `ref` cells, `SINGLE-FLOAT`
   arithmetic rounds via `real_to_single` (`Real32.fromLarge`) with `BinaryFloat`
@@ -249,7 +257,7 @@ Compiled Common Lisp programs combine up to four prebuilt artifacts:
    Contains `ClVal`, `ClNum`, `ClEqual`, `ClSpecial`, `ClControl`, `ClArray`,
    `ClHashtab`, `ClSubtype` (Baker/BDD `SUBTYPEP`), `ClClosRt`, `ClPathname`,
    `ClStream`, `ClPrims`, and `ClSupport` over `lib/{collections,binary,unicode,
-   digest,rational,math,bdd,random}`.
+   digest,rational,math/float,bdd,random}`.
 2. **On-demand eval/compile layer (`bin/rlisp.eval.layer`):** Built from
    `lib/language/lisp/runtime/eval_runtime.build` (`ClReader`, `ClPackage`,
    `ClExpand`, `ClCore`, `ClFasl`, `ClInterp`, `ClEvalBridge`, `eval_entry.sml`)
@@ -261,7 +269,15 @@ Compiled Common Lisp programs combine up to four prebuilt artifacts:
    `registers/*.rbu`, `stack/*.rbu`, plus prelinked `base.rbl` / `base_eval.rbl`).
    Each module under `share/rlisp/ansi/` and `share/rlisp/ext/` is compiled into
    its own `.rbu` unit and `ClIface` metadata so compiling user `.lisp` files
-   lowers only user code into `Mid` (keeping peak compile RSS under 300 MiB).
+   lower only user code into `Mid` (keeping peak compile RSS under 300 MiB).
+   At runtime, built-in primitive symbol-function cells resolve lazily on first
+   dynamic reference (`ClSym` + `ClPrims`), and heavy ANSI/extension subsystem
+   setup (`setf`, `pathnames`, `clos`, `conditions`, `xp-pprint`, `format`,
+   `ext/mop`, `ext/gray-streams`, `ext/extensible-sequences`) registers lazy
+   initializers via `%register-subsys`: `ClToMid` eagerly triggers only
+   statically referenced subsystems (with dependencies) when `evalReachable` is
+   `false`, triggers all registered subsystems when `evalReachable` is `true`,
+   and falls back to on-demand lazy initialization on dynamic entrypoints.
 4. **Precompiled snapshot (`bin/rlisp.layer`) & `ClStore`:** `make rlisp` warms
    `bin/rlisp.layer` (`UnitStore`, magic `"RLC"` version `1`, separating
    target-independent `unitSettings` from `codeSettings`) across ANSI and
@@ -273,8 +289,18 @@ Compiled Common Lisp programs combine up to four prebuilt artifacts:
 - `--compile-file FILE.lisp [-o OUT.rlf]` (and Lisp `(compile-file ...)`)
   emits portable `"RLF1"` FASL units loadable via `(load ...)`.
 - `--whole` bypasses all stores, layers, and snapshots, compiling every standard
-  and user unit from source; compiled `.rbc` output is held byte-identical to
-  `bin/rlisp.stdlib.layer` + `bin/rlisp.layer` builds.
+  and user unit from source; at `-O0` and `-O1`, compiled `.rbc` output is held
+  byte-identical to `bin/rlisp.stdlib.layer` + `bin/rlisp.layer` builds.
+- `--whole -O2` unlocks whole-program optimization: reachable standard/extension
+  and user `ClCore` units are expanded into a unified program, folded for
+  compiled-runtime guards, pruned of unreachable top-level `$defun`s when
+  `eval` and dynamic symbol lookup are absent (`ClOpt.optimizeWholeMerged`),
+  cross-inlined across stdlib/user boundaries, and lowered as a single unit via
+  `ClToMid.lowerWhole` + `ClToMid.compileMidUnit` (or `ClToMid.compileWholeUnit`,
+  with `Pass.whole = true` during lowering and `exports = []`); when `eval` or
+  dynamic symbol lookup is reachable, stdlib units are compiled in bounded `-O2`
+  batches (`Pass.whole = false`) with cross-batch `importedFuns`, linked against
+  `bin/rlisp.support.layer` / `bin/rlisp.eval.layer`).
 - `--verify-store` recompiles every unit and link fresh and enforces
   byte-for-byte agreement with stored entries.
 - `--show-units` prints each unit's and link's `compiled`/`expanded`/`cached`
@@ -375,7 +401,7 @@ Common Lisp standard and opt-in extension sources live under `share/rlisp/`:
 | `--layer DIR` | add read-only store layer (repeatable) |
 | `--snapshot DIR` | read-only precompiled library snapshot (`bin/rlisp.layer`; `bin/rlisp` passes it) |
 | `--no-snapshot` | ignore any snapshot layer |
-| `--whole` | bypass store, layers, and snapshot, compiling all units fresh |
+| `--whole` | bypass store, layers, and snapshot (per-unit byte-identical at `-O0`/`-O1`; unified whole-program optimization at `-O2`) |
 | `--verify-store` | recompile every unit and link fresh and verify byte-identity with stored entries |
 | `--show-units` | report `compiled`/`expanded` vs `cached` status per unit and link to stderr |
 | `--prune-store DIR` | remove entries of other compiler identities from `DIR` |

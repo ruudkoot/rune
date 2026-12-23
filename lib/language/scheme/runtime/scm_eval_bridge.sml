@@ -431,14 +431,7 @@ struct
     case interpToVal v of
       V.Proc p => p
     | V.Cont (cVal as V.ContVal _) =>
-        V.ProcN (fn (_, argVec) =>
-          let
-            val arg =
-              if Vector.length argVec = 1 then Vector.sub (argVec, 0)
-              else V.MultiVal argVec
-          in
-            C.invokeCont (cVal, arg)
-          end)
+        V.ProcN (fn (_, argVec) => C.invokeCont (cVal, C.setValuesVec argVec))
     | other =>
         V.ProcN (fn (k, _) =>
           C.raiseNonContinuable (R.makeAssertionError ("apply", "expected procedure", [other]), k))
@@ -484,9 +477,13 @@ struct
           val capturedTopK = peekTopK ()
           fun kScm (argV : V.scm_val) : unit =
             let
+              val argInterp =
+                case C.getValuesList argV of
+                  [single] => valToInterp single
+                | many => I.VMulti (Vector.fromList (List.map valToInterp many))
               val outOpt =
                 withTopK (capturedTopK, fn () =>
-                  SOME (kInterp (valToInterp argV)) handle BridgeEscaped => NONE)
+                  SOME (kInterp argInterp) handle BridgeEscaped => NONE)
             in
               case outOpt of
                 NONE => ()
@@ -497,8 +494,15 @@ struct
                        List.map valToProc handlers, List.map paramToScm params)
           fun kWrapper (I.VOpaque EContProbe) : I.outcome = raise ContCarry cVal
             | kWrapper argVal =
-                (C.invokeCont (cVal, interpToVal argVal);
-                 raise BridgeEscaped)
+                let
+                  val argV =
+                    case argVal of
+                      I.VMulti vec => C.setValuesVec (Vector.map interpToVal vec)
+                    | _ => (C.mvCount := 1; interpToVal argVal)
+                in
+                  C.invokeCont (cVal, argV);
+                  raise BridgeEscaped
+                end
         in
           I.VCont (I.KReified {
             uid = allocBridgeUid (),
@@ -547,13 +551,18 @@ struct
           val scmArgs = Vector.fromList (List.map interpToVal args)
           fun kAfter (resVal : V.scm_val) : unit =
             let
-              val out = kInterp (valToInterp resVal)
+              val resInterp =
+                case C.getValuesList resVal of
+                  [single] => valToInterp single
+                | many => I.VMulti (Vector.fromList (List.map valToInterp many))
+              val out = kInterp resInterp
             in
               if !isDirectCall then
                 resultOutcome := SOME out
               else
                 dispatchOutcome (out, capturedTopK)
             end
+          val () = C.mvCount := 1
           val () = C.callProcN (p, kAfter, scmArgs)
           val () = isDirectCall := false
         in
@@ -563,10 +572,7 @@ struct
         end
     | I.VOpaque (OpaqueScmVal (V.Cont cVal)) =>
         let
-          val argVal =
-            case args of
-              [x] => interpToVal x
-            | _ => V.MultiVal (Vector.fromList (List.map interpToVal args))
+          val argVal = C.setValuesVec (Vector.fromList (List.map interpToVal args))
         in
           C.invokeCont (cVal, argVal);
           raise BridgeEscaped
@@ -605,11 +611,15 @@ struct
   fun callPrimViaRuntime (nm : string, args : I.value list) : I.prim_result =
     let
       val () = C.clearError ()
+      val () = C.mvCount := 1
       val v = Pr.callPrimDirect (nm, List.map interpToVal args)
     in
       case C.takeError () of
-        SOME exn => I.PrimRaise (valToInterp exn)
-      | NONE => I.PrimVal (valToInterp v)
+        SOME exn => (C.mvCount := 1; I.PrimRaise (valToInterp exn))
+      | NONE =>
+          case C.getValuesList v of
+            [single] => I.PrimVal (valToInterp single)
+          | many => I.PrimVal (I.VMulti (Vector.fromList (List.map valToInterp many)))
     end
 
   fun bridgeExtraPrims () : (string * (I.value list -> I.prim_result)) list =

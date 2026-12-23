@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d math image font draw plot *)
+(* libraries: test/unit color geom2d math/float math/stats image font draw plot *)
 (* Unit tests for all R/ggplot2 statistical plot layers, multi-panel Plot.grid /
    row / col / pairs / jointPlot layouts, Plot.compile panel2d_view inverse
    coordinate round-trips, and Plot.hitTestFigure semantic picking. *)

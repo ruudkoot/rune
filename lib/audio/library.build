@@ -1,7 +1,7 @@
 (* In-memory unboxed strided audio containers, format/dither/channel conversion,
    and Kaiser-windowed sinc resampling (docs/plans/lib/audio.md, M2-M4).
    Counterpart to lib/image; Rune-only (D4). *)
-requires binary random rational math end
+requires binary random rational math/float end
 exports (signature AUDIO, structure Audio,
          signature AUDIO_CONVERT, structure AudioConvert,
          signature AUDIO_RESAMPLE, structure AudioResample)

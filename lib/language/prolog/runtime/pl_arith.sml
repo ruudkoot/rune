@@ -63,7 +63,7 @@ struct
 
   fun errNotEvaluable (st : PlTerm.state, name : string, arity : int, ctx : string) : 'a =
     let
-      val pi = str2 (st, "/", atom (st, name), PlTerm.Int (IntInf.fromInt arity))
+      val pi = str2 (st, "/", atom (st, name), PlTerm.fromInt arity)
     in
       errType (st, "evaluable", pi, ctx)
     end
@@ -73,10 +73,10 @@ struct
   fun normRat (r : Rational.t) : arith_val =
     if Rational.isInt r then AInt (Rational.num r) else ARat r
 
-  fun toTerm (AInt z) = PlTerm.Int z
+  fun toTerm (AInt z) = PlTerm.fromIntInf z
     | toTerm (AFloat r) = PlTerm.Float r
     | toTerm (ARat q) =
-        if Rational.isInt q then PlTerm.Int (Rational.num q)
+        if Rational.isInt q then PlTerm.fromIntInf (Rational.num q)
         else PlTerm.Rat (Rational.num q, Rational.den q)
 
   fun checkReal (st : PlTerm.state, ctx : string, r : real) : real =
@@ -236,7 +236,7 @@ struct
         else errType (st, "float", toTerm v, ctx)
     | AInt z =>
         if #rationals cfg then AInt z
-        else errType (st, "float", PlTerm.Int z, ctx)
+        else errType (st, "float", PlTerm.fromIntInf z, ctx)
 
   (* ---- Binary arithmetic dispatch ---- *)
 
@@ -311,6 +311,7 @@ struct
   fun eval (st : PlTerm.state, cfg : config, t : PlTerm.term) : arith_val =
     case PlTerm.deref t of
       PlTerm.Var _ => errInst (st, "is/2")
+    | PlTerm.Fix n => AInt (IntInf.fromInt n)
     | PlTerm.Int z => AInt z
     | PlTerm.Float r => AFloat (checkReal (st, "is/2", r))
     | PlTerm.Rat (p, q) =>
@@ -586,7 +587,7 @@ struct
               else if #rationals cfg then
                 evalFloatPow (st, "^/2", intInfToReal (st, "^/2", x), intInfToReal (st, "^/2", y))
               else
-                errType (st, "float", PlTerm.Int x, "^/2")
+                errType (st, "float", PlTerm.fromIntInf x, "^/2")
           | (ARat r, AInt y) => evalRatIntPow (st, "^/2", r, y)
           | _ =>
               let

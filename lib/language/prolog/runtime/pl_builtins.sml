@@ -237,6 +237,7 @@ struct
   fun expectInt (st : PlTerm.state, t : PlTerm.term, ctx : string) : IntInf.int =
     case PlTerm.deref t of
       PlTerm.Var _ => errInst (st, ctx)
+    | PlTerm.Fix n => IntInf.fromInt n
     | PlTerm.Int z => z
     | other => errType (st, "integer", other, ctx)
 
@@ -396,7 +397,7 @@ struct
     PlTerm.makeList [
       str1 (st, "quoted", atomT (st, "true")),
       str1 (st, "portray", atomT (st, "true")),
-      str1 (st, "max_depth", PlTerm.Int (IntInf.fromInt 10)),
+      str1 (st, "max_depth", PlTerm.fromInt 10),
       str1 (st, "spacing", atomT (st, "next_argument"))
     ]
 
@@ -467,7 +468,7 @@ struct
       | "toplevel_print_anon" => extraOr (fn () => atomT (st, "true"))
       | "toplevel_print_factorized" => extraOr (fn () => atomT (st, "false"))
       | "toplevel_list_wfs_residual_program" => extraOr (fn () => atomT (st, "true"))
-      | "toplevel_var_size" => extraOr (fn () => PlTerm.Int (IntInf.fromInt 1000))
+      | "toplevel_var_size" => extraOr (fn () => PlTerm.fromInt 1000)
       | "toplevel_bindings" => extraOr (fn () => atomT (st, "true"))
       | "rprolog_keys" => extraOr (fn () => atomT (st, "emacs"))
       | "color_term" => extraOr (fn () => atomT (st, "true"))
@@ -572,11 +573,11 @@ struct
       | "toplevel_bindings" => setBoolExtra ()
       | "color_term" => setBoolExtra ()
       | "toplevel_var_size" =>
-          (case v of
-             PlTerm.Int z =>
+          (case PlTerm.toIntInf v of
+             SOME z =>
                if IntInf.>= (z, z0) then storeExtraFlag (env, name, v)
                else badVal ()
-           | _ => badVal ())
+           | NONE => badVal ())
       | "rprolog_keys" =>
           (case atomVal () of
              "emacs" => storeExtraFlag (env, name, atomT (st, "emacs"))
@@ -799,9 +800,17 @@ struct
       if hasDotOrExp then norm else norm ^ ".0"
     end
 
+  fun fmtInt (n : int) : string =
+    if n < 0 then
+      (case Int.minInt of
+         SOME m => if n = m then fmtIntInf (IntInf.fromInt n) else "-" ^ Int.toString (~n)
+       | NONE => "-" ^ Int.toString (~n))
+    else Int.toString n
+
   fun numberToString (env : runtime_env, t : PlTerm.term, ctx : string) : string =
     case PlTerm.deref t of
-      PlTerm.Int z => fmtIntInf z
+      PlTerm.Fix n => fmtInt n
+    | PlTerm.Int z => fmtIntInf z
     | PlTerm.Float r => fmtReal r
     | PlTerm.Rat (p, q) =>
         if hasExtension (env, "rationals") then fmtIntInf p ^ "r" ^ fmtIntInf q
@@ -817,12 +826,12 @@ struct
         handle PlSource.SyntaxError {kind, ...} => errSyntax (st, kind, ctx)
     in
       case ast of
-        PlAst.Int (z, _) => PlTerm.Int z
+        PlAst.Int (z, _) => PlTerm.fromIntInf z
       | PlAst.Float (r, _) => PlTerm.Float r
       | PlAst.Rat ((p, q), _) =>
           if hasExtension (env, "rationals") then
             let val r = Rational.make (p, q) in
-              if Rational.isInt r then PlTerm.Int (Rational.num r)
+              if Rational.isInt r then PlTerm.fromIntInf (Rational.num r)
               else PlTerm.Rat (Rational.num r, Rational.den r)
             end
           else errSyntax (st, "number", ctx)
@@ -866,6 +875,9 @@ struct
         List.map (fn e =>
           case PlTerm.deref e of
             PlTerm.Var _ => errInst (st, ctx)
+          | PlTerm.Fix cp =>
+              if Utf8.isScalar cp then cp
+              else errRep (st, "character_code", ctx)
           | PlTerm.Int z =>
               let val cp = IntInf.toInt z handle Overflow => ~1 in
                 if Utf8.isScalar cp then cp
@@ -880,7 +892,7 @@ struct
     PlTerm.makeList (List.map (fn cp => atomT (st, Utf8.encode cp)) (Utf8.explode s))
 
   fun stringToCodeTerms (s : string) : PlTerm.term =
-    PlTerm.makeList (List.map (fn cp => PlTerm.Int (IntInf.fromInt cp)) (Utf8.explode s))
+    PlTerm.makeList (List.map (fn cp => PlTerm.fromInt cp) (Utf8.explode s))
 
   fun sliceCps (cps : int vector, start : int, len : int) : string =
     let
@@ -1059,7 +1071,7 @@ struct
 
   fun piToTerm (st : PlTerm.state, pi : Wam.pi) : PlTerm.term =
     let
-      val base = str2 (st, "/", atomT (st, #name pi), PlTerm.Int (IntInf.fromInt (#arity pi)))
+      val base = str2 (st, "/", atomT (st, #name pi), PlTerm.fromInt (#arity pi))
     in
       if #module pi = "user" orelse #module pi = "" then base
       else str2 (st, ":", atomT (st, #module pi), base)
@@ -1191,7 +1203,8 @@ struct
 
   fun termToRat (st : PlTerm.state, t : PlTerm.term, ctx : string) : Rational.t =
     case PlTerm.deref t of
-      PlTerm.Int z => Rational.fromIntInf z
+      PlTerm.Fix n => Rational.fromInt n
+    | PlTerm.Int z => Rational.fromIntInf z
     | PlTerm.Rat (p, q) =>
         (Rational.make (p, q) handle Rational.DivByZero => errDomain (st, "rational", t, ctx))
     | PlTerm.Float r =>
@@ -1205,12 +1218,13 @@ struct
          | _ => errType (st, "rational", other, ctx))
 
   fun ratToTerm (q : Rational.t) : PlTerm.term =
-    if Rational.isInt q then PlTerm.Int (Rational.num q)
+    if Rational.isInt q then PlTerm.fromIntInf (Rational.num q)
     else PlTerm.Rat (Rational.num q, Rational.den q)
 
   fun termToReal (st : PlTerm.state, t : PlTerm.term, ctx : string) : real =
     case PlTerm.deref t of
       PlTerm.Float r => r
+    | PlTerm.Fix n => Real.fromInt n
     | PlTerm.Int z => Rational.toReal (Rational.fromIntInf z)
     | PlTerm.Rat (p, q) => Rational.toReal (Rational.make (p, q))
     | other => errType (st, "number", other, ctx)
@@ -1281,7 +1295,8 @@ struct
 
   fun parseFdBound (st : PlTerm.state, t : PlTerm.term, ctx : string) : FdDomain.bound =
     case PlTerm.deref t of
-      PlTerm.Int z => FdDomain.Finite z
+      PlTerm.Fix n => FdDomain.Finite (IntInf.fromInt n)
+    | PlTerm.Int z => FdDomain.Finite z
     | PlTerm.Atom aid =>
         (case atomStr (st, aid) of
            "inf" => FdDomain.NegInf
@@ -1292,12 +1307,13 @@ struct
   fun fdBoundToTerm (st : PlTerm.state, b : FdDomain.bound) : PlTerm.term =
     case b of
       FdDomain.NegInf => atomT (st, "inf")
-    | FdDomain.Finite z => PlTerm.Int z
+    | FdDomain.Finite z => PlTerm.fromIntInf z
     | FdDomain.PosInf => atomT (st, "sup")
 
   fun parseFdDomain (st : PlTerm.state, t : PlTerm.term, ctx : string) : FdDomain.t =
     case PlTerm.deref t of
-      PlTerm.Int z => FdDomain.singleton z
+      PlTerm.Fix n => FdDomain.singleton (IntInf.fromInt n)
+    | PlTerm.Int z => FdDomain.singleton z
     | PlTerm.Atom aid =>
         (case atomStr (st, aid) of
            "[]" => FdDomain.empty
@@ -1355,9 +1371,9 @@ struct
   fun delayLitToTerm (st : PlTerm.state, lit : PlTabling.delay_lit) : PlTerm.term =
     case lit of
       PlTabling.PosDelay (e, a) =>
-        str2 (st, "pos", PlTerm.Int (IntInf.fromInt e), PlTerm.Int (IntInf.fromInt a))
+        str2 (st, "pos", PlTerm.fromInt e, PlTerm.fromInt a)
     | PlTabling.NegDelay e =>
-        str1 (st, "neg", PlTerm.Int (IntInf.fromInt e))
+        str1 (st, "neg", PlTerm.fromInt e)
 
   fun delayListsToTerm (st : PlTerm.state, dls : PlTabling.delay_lit list list) : PlTerm.term =
     PlTerm.makeList (List.map (fn dl =>
@@ -1387,10 +1403,10 @@ struct
 
   fun residualToTerm (st : PlTerm.state, r : PlTabling.residual_clause) : PlTerm.term =
     strN (st, "residual", [
-      PlTerm.Int (IntInf.fromInt (#entryId r)),
+      PlTerm.fromInt (#entryId r),
       piToTerm (st, #pi r),
       PlTerm.makeList (Vector.foldr op :: [] (#callSkel r)),
-      PlTerm.Int (IntInf.fromInt (#ansIdx r)),
+      PlTerm.fromInt (#ansIdx r),
       PlTerm.makeList (Vector.foldr op :: [] (#answerSkel r)),
       delayListsToTerm (st, #delayLists r)
     ])
@@ -1444,7 +1460,7 @@ struct
 
   fun formatRadix (st : PlTerm.state, z : IntInf.int, radix : int, upper : bool, ctx : string) : string =
     if radix < 2 orelse radix > 36 then
-      errDomain (st, "radix", PlTerm.Int (IntInf.fromInt radix), ctx)
+      errDomain (st, "radix", PlTerm.fromInt radix, ctx)
     else
       let
         val alphabet =
@@ -1503,7 +1519,8 @@ struct
     | PlTerm.String s => s
     | PlTerm.List (h, _) =>
         (case PlTerm.deref h of
-           PlTerm.Int _ => parseCodeList (st, t, ctx)
+           PlTerm.Fix _ => parseCodeList (st, t, ctx)
+         | PlTerm.Int _ => parseCodeList (st, t, ctx)
          | _ => parseCharList (st, t, ctx))
     | other => errType (st, "text", other, ctx)
 
@@ -1658,7 +1675,7 @@ struct
                         val v = evalIntArg (nextArg ())
                         val num = IntInf.toInt v handle Overflow => errRep (st, "max_integer", ctx)
                       in
-                        if num < 0 then errDomain (st, "not_less_than_zero", PlTerm.Int v, ctx)
+                        if num < 0 then errDomain (st, "not_less_than_zero", PlTerm.fromIntInf v, ctx)
                         else (i + 2, SOME num, NONE)
                       end
                     else if c1 = #"`" andalso i + 2 < len then
@@ -1838,7 +1855,7 @@ struct
       case key of
         "inferences" =>
           let val n = case !(#statsProvider env) of SOME f => #inferences (f ()) | NONE => 0 in
-            SOME (PlTerm.Int (IntInf.fromInt n))
+            SOME (PlTerm.fromInt n)
           end
       | "cputime" =>
           let val {usr, sys} = Timer.checkCPUTimer (#startCpu env) in
@@ -1851,7 +1868,7 @@ struct
             val delta = IntInf.- (totalMs, prev)
             val () = #lastWallMs env := totalMs
           in
-            SOME (PlTerm.makeList [PlTerm.Int totalMs, PlTerm.Int delta])
+            SOME (PlTerm.makeList [PlTerm.fromIntInf totalMs, PlTerm.fromIntInf delta])
           end
       | "runtime" =>
           let
@@ -1861,14 +1878,14 @@ struct
             val delta = IntInf.- (totalMs, prev)
             val () = #lastCpuMs env := totalMs
           in
-            SOME (PlTerm.makeList [PlTerm.Int totalMs, PlTerm.Int delta])
+            SOME (PlTerm.makeList [PlTerm.fromIntInf totalMs, PlTerm.fromIntInf delta])
           end
       | "heapused" =>
-          SOME (PlTerm.Int (IntInf.fromInt (#live (Runtime.stats ()))))
+          SOME (PlTerm.fromInt (#live (Runtime.stats ())))
       | "globalused" =>
-          SOME (PlTerm.Int (IntInf.fromInt (#bytes (Runtime.stats ()))))
+          SOME (PlTerm.fromInt (#bytes (Runtime.stats ())))
       | "trailused" =>
-          SOME (PlTerm.Int (IntInf.fromInt (PlTerm.trailMark st)))
+          SOME (PlTerm.fromInt (PlTerm.trailMark st))
       | "clauses" =>
           let
             val db = #db env
@@ -1877,27 +1894,27 @@ struct
                 acc + List.length (#clauses (PlDb.snapshot (db, pi, NONE))))
                 0 (PlDb.currentPredicates db)
           in
-            SOME (PlTerm.Int (IntInf.fromInt total))
+            SOME (PlTerm.fromInt total)
           end
       | "atoms" =>
-          SOME (PlTerm.Int (IntInf.fromInt (PlTerm.atomCount (PlTerm.atoms st))))
+          SOME (PlTerm.fromInt (PlTerm.atomCount (PlTerm.atoms st)))
       | "functors" =>
-          SOME (PlTerm.Int (IntInf.fromInt (PlTerm.functorCount (PlTerm.functors st))))
+          SOME (PlTerm.fromInt (PlTerm.functorCount (PlTerm.functors st)))
       | "tables" =>
-          SOME (PlTerm.Int (IntInf.fromInt (List.length (PlTabling.allEntries (#tabling env)))))
+          SOME (PlTerm.fromInt (List.length (PlTabling.allEntries (#tabling env))))
       | "gc" =>
           let
             val rs = Runtime.stats ()
-            val cnt = IntInf.fromInt (#collections rs)
-            val reclaimed = IntInf.fromInt (Int.max (0, #bytes rs - #live rs))
+            val cnt = #collections rs
+            val reclaimed = Int.max (0, #bytes rs - #live rs)
             val gcMs = Time.toMilliseconds (Timer.checkGCTime (#startCpu env))
           in
-            SOME (PlTerm.makeList [PlTerm.Int cnt, PlTerm.Int reclaimed, PlTerm.Int gcMs])
+            SOME (PlTerm.makeList [PlTerm.fromInt cnt, PlTerm.fromInt reclaimed, PlTerm.fromIntInf gcMs])
           end
       | "gctime" =>
           SOME (PlTerm.Float (Time.toReal (Timer.checkGCTime (#startCpu env))))
       | "heap_size" =>
-          SOME (PlTerm.Int (IntInf.fromInt (#heapSize (Runtime.stats ()))))
+          SOME (PlTerm.fromInt (#heapSize (Runtime.stats ())))
       | "epoch" =>
           SOME (PlTerm.Float (Time.toReal (Time.now ())))
       | _ => NONE
@@ -2003,7 +2020,7 @@ struct
           val x = expectInt (st, a, name)
           val y = expectInt (st, b, name)
         in
-          okSome (PlTerm.Int (f (x, y)))
+          okSome (PlTerm.fromIntInf (f (x, y)))
         end
 
       fun binIntDivOp (a, b, f) =
@@ -2013,7 +2030,7 @@ struct
         in
           if y = z0 then
             WamInterp.BuiltinThrow (mkErr (st, str1 (st, "evaluation_error", atomT (st, "zero_divisor")), name))
-          else okSome (PlTerm.Int (f (x, y)))
+          else okSome (PlTerm.fromIntInf (f (x, y)))
         end
 
       fun cmpIntOp (a, b, pred) =
@@ -2050,31 +2067,37 @@ struct
       | ("var", [a]) => (case PlTerm.deref a of PlTerm.Var _ => okSome tTrue | _ => failRes)
       | ("nonvar", [a]) => (case PlTerm.deref a of PlTerm.Var _ => failRes | _ => okSome tTrue)
       | ("atom", [a]) => (case PlTerm.deref a of PlTerm.Atom _ => okSome tTrue | _ => failRes)
-      | ("integer", [a]) => (case PlTerm.deref a of PlTerm.Int _ => okSome tTrue | _ => failRes)
+      | ("integer", [a]) => (case PlTerm.deref a of PlTerm.Fix _ => okSome tTrue | PlTerm.Int _ => okSome tTrue | _ => failRes)
       | ("float", [a]) => (case PlTerm.deref a of PlTerm.Float _ => okSome tTrue | _ => failRes)
       | ("rational", [a]) =>
           (case PlTerm.deref a of
-             PlTerm.Int _ => okSome tTrue
+             PlTerm.Fix _ => okSome tTrue
+           | PlTerm.Int _ => okSome tTrue
            | PlTerm.Rat _ => okSome tTrue
            | _ => failRes)
       | ("rational", [rT, numOut, denOut]) =>
           (case PlTerm.deref rT of
-             PlTerm.Int z =>
-               if unifyBool (st, numOut, PlTerm.Int z) andalso unifyBool (st, denOut, PlTerm.Int z1) then okNone
+             PlTerm.Fix n =>
+               if unifyBool (st, numOut, PlTerm.Fix n) andalso unifyBool (st, denOut, PlTerm.Fix 1) then okNone
+               else failRes
+           | PlTerm.Int z =>
+               if unifyBool (st, numOut, PlTerm.fromIntInf z) andalso unifyBool (st, denOut, PlTerm.Fix 1) then okNone
                else failRes
            | PlTerm.Rat (p, q) =>
-               if unifyBool (st, numOut, PlTerm.Int p) andalso unifyBool (st, denOut, PlTerm.Int q) then okNone
+               if unifyBool (st, numOut, PlTerm.fromIntInf p) andalso unifyBool (st, denOut, PlTerm.fromIntInf q) then okNone
                else failRes
            | _ => failRes)
       | ("number", [a]) =>
           (case PlTerm.deref a of
-             PlTerm.Int _ => okSome tTrue
+             PlTerm.Fix _ => okSome tTrue
+           | PlTerm.Int _ => okSome tTrue
            | PlTerm.Float _ => okSome tTrue
            | PlTerm.Rat _ => okSome tTrue
            | _ => failRes)
       | ("atomic", [a]) =>
           (case PlTerm.deref a of
              PlTerm.Atom _ => okSome tTrue
+           | PlTerm.Fix _ => okSome tTrue
            | PlTerm.Int _ => okSome tTrue
            | PlTerm.Float _ => okSome tTrue
            | PlTerm.Rat _ => okSome tTrue
@@ -2170,7 +2193,7 @@ struct
                let
                  val n = expectInt (st, ar, "functor/3")
                  val () =
-                   if IntInf.< (n, z0) then errDomain (st, "not_less_than_zero", PlTerm.Int n, "functor/3")
+                   if IntInf.< (n, z0) then errDomain (st, "not_less_than_zero", PlTerm.fromIntInf n, "functor/3")
                    else ()
                  val arInt = IntInf.toInt n handle Overflow => errRep (st, "max_arity", "functor/3")
                  val nmD = PlTerm.deref nm
@@ -2179,6 +2202,7 @@ struct
                    case nmD of
                      PlTerm.Var _ => errInst (st, "functor/3")
                    | PlTerm.Atom _ => unifyRes (st, t, nmD)
+                   | PlTerm.Fix _ => unifyRes (st, t, nmD)
                    | PlTerm.Int _ => unifyRes (st, t, nmD)
                    | PlTerm.Float _ => unifyRes (st, t, nmD)
                    | PlTerm.Rat _ => unifyRes (st, t, nmD)
@@ -2199,16 +2223,16 @@ struct
                (case compoundParts (st, d) of
                   SOME (aid, _, far, _) =>
                     if unifyBool (st, nm, PlTerm.Atom aid)
-                       andalso unifyBool (st, ar, PlTerm.Int (IntInf.fromInt far)) then okNone
+                       andalso unifyBool (st, ar, PlTerm.fromInt far) then okNone
                     else failRes
                 | NONE =>
-                    if unifyBool (st, nm, d) andalso unifyBool (st, ar, PlTerm.Int z0) then okNone
+                    if unifyBool (st, nm, d) andalso unifyBool (st, ar, PlTerm.Fix 0) then okNone
                     else failRes))
       | ("arg", [nT, termT, argT]) =>
           let
             val n = expectInt (st, nT, "arg/3")
             val () =
-              if IntInf.< (n, z0) then errDomain (st, "not_less_than_zero", PlTerm.Int n, "arg/3")
+              if IntInf.< (n, z0) then errDomain (st, "not_less_than_zero", PlTerm.fromIntInf n, "arg/3")
               else ()
           in
             case PlTerm.deref termT of
@@ -2234,6 +2258,7 @@ struct
                      (case PlTerm.deref head of
                         PlTerm.Var _ => errInst (st, "=../2")
                       | PlTerm.Atom _ => unifyRes (st, t, head)
+                      | PlTerm.Fix _ => unifyRes (st, t, head)
                       | PlTerm.Int _ => unifyRes (st, t, head)
                       | PlTerm.Float _ => unifyRes (st, t, head)
                       | PlTerm.Rat _ => unifyRes (st, t, head)
@@ -2298,8 +2323,8 @@ struct
       | ("int_mod", [a, b]) => binIntDivOp (a, b, IntInf.mod)
       | ("int_quot", [a, b]) => binIntDivOp (a, b, IntInf.quot)
       | ("int_rem", [a, b]) => binIntDivOp (a, b, IntInf.rem)
-      | ("int_neg", [a]) => okSome (PlTerm.Int (IntInf.~ (expectInt (st, a, name))))
-      | ("int_abs", [a]) => okSome (PlTerm.Int (IntInf.abs (expectInt (st, a, name))))
+      | ("int_neg", [a]) => okSome (PlTerm.fromIntInf (IntInf.~ (expectInt (st, a, name))))
+      | ("int_abs", [a]) => okSome (PlTerm.fromIntInf (IntInf.abs (expectInt (st, a, name))))
       | ("int_eq", [a, b]) => cmpIntOp (a, b, fn (x, y) => x = y)
       | ("int_neq", [a, b]) => cmpIntOp (a, b, fn (x, y) => x <> y)
       | ("int_lt", [a, b]) => cmpIntOp (a, b, IntInf.<)
@@ -2311,15 +2336,17 @@ struct
       | ("atom_length", [aT, lenT]) =>
           let
             val (_, s) = expectAtom (st, aT, "atom_length/2")
-            val len = IntInf.fromInt (Utf8.size s)
+            val len = Utf8.size s
             val () =
               case PlTerm.deref lenT of
                 PlTerm.Var _ => ()
+              | PlTerm.Fix n =>
+                  if n < 0 then errDomain (st, "not_less_than_zero", lenT, "atom_length/2") else ()
               | PlTerm.Int z =>
                   if IntInf.< (z, z0) then errDomain (st, "not_less_than_zero", lenT, "atom_length/2") else ()
               | other => errType (st, "integer", other, "atom_length/2")
           in
-            unifyRes (st, lenT, PlTerm.Int len)
+            unifyRes (st, lenT, PlTerm.fromInt len)
           end
       | ("atom_concat", [a1T, a2T, a3T]) =>
           (case (PlTerm.deref a1T, PlTerm.deref a2T, PlTerm.deref a3T) of
@@ -2377,6 +2404,9 @@ struct
             fun optNonNeg t =
               case PlTerm.deref t of
                 PlTerm.Var _ => NONE
+              | PlTerm.Fix k =>
+                  if k < 0 then errDomain (st, "not_less_than_zero", t, "sub_atom/5")
+                  else SOME k
               | PlTerm.Int z =>
                   if IntInf.< (z, z0) then errDomain (st, "not_less_than_zero", t, "sub_atom/5")
                   else SOME (IntInf.toInt z handle Overflow => n + 1)
@@ -2417,9 +2447,9 @@ struct
             if b < 0 orelse l < 0 orelse aft < 0 orelse b + l + aft <> n then failRes
             else
               let val subStr = sliceCps (cps, b, l) in
-                if unifyBool (st, bT, PlTerm.Int (IntInf.fromInt b))
-                   andalso unifyBool (st, lT, PlTerm.Int (IntInf.fromInt l))
-                   andalso unifyBool (st, aftT, PlTerm.Int (IntInf.fromInt aft))
+                if unifyBool (st, bT, PlTerm.fromInt b)
+                   andalso unifyBool (st, lT, PlTerm.fromInt l)
+                   andalso unifyBool (st, aftT, PlTerm.fromInt aft)
                    andalso unifyBool (st, subT, atomT (st, subStr)) then okNone
                 else failRes
               end
@@ -2440,9 +2470,9 @@ struct
                         val aft = n - b - l
                         val sub = sliceCps (cps, b, l)
                         val item = strN (st, "sub", [
-                          PlTerm.Int (IntInf.fromInt b),
-                          PlTerm.Int (IntInf.fromInt l),
-                          PlTerm.Int (IntInf.fromInt aft),
+                          PlTerm.fromInt b,
+                          PlTerm.fromInt l,
+                          PlTerm.fromInt aft,
                           atomT (st, sub)
                         ])
                       in
@@ -2479,10 +2509,13 @@ struct
                let val s = atomStr (st, aid) in
                  case Utf8.decode (s, 0) of
                    SOME (cp, w) =>
-                     if w = String.size s then unifyRes (st, codeT, PlTerm.Int (IntInf.fromInt cp))
+                     if w = String.size s then unifyRes (st, codeT, PlTerm.fromInt cp)
                      else errType (st, "character", chT, "char_code/2")
                  | NONE => errType (st, "character", chT, "char_code/2")
                end
+           | (PlTerm.Var _, PlTerm.Fix cp) =>
+               if Utf8.isScalar cp then unifyRes (st, chT, atomT (st, Utf8.encode cp))
+               else errRep (st, "character_code", "char_code/2")
            | (PlTerm.Var _, PlTerm.Int z) =>
                let val cp = IntInf.toInt z handle Overflow => ~1 in
                  if Utf8.isScalar cp then unifyRes (st, chT, atomT (st, Utf8.encode cp))
@@ -2574,6 +2607,7 @@ struct
             val pOpt =
               case PlTerm.deref pT of
                 PlTerm.Var _ => NONE
+              | PlTerm.Fix n => SOME n
               | PlTerm.Int z => SOME (IntInf.toInt z)
               | other => errType (st, "integer", other, "current_op/3")
             val fOpt =
@@ -2593,7 +2627,7 @@ struct
             case PlOp.matching (!(#ops env), pOpt, fOpt, nOpt) of
               [] => failRes
             | entry :: _ =>
-                if unifyBool (st, pT, PlTerm.Int (IntInf.fromInt (#priority entry)))
+                if unifyBool (st, pT, PlTerm.fromInt (#priority entry))
                    andalso unifyBool (st, fT, atomT (st, PlOp.fixityToString (#fixity entry)))
                    andalso unifyBool (st, nT, atomT (st, #name entry)) then okNone
                 else failRes
@@ -2602,7 +2636,7 @@ struct
           let
             val items =
               List.map (fn e =>
-                str3 (st, "op", PlTerm.Int (IntInf.fromInt (#priority e)),
+                str3 (st, "op", PlTerm.fromInt (#priority e),
                       atomT (st, PlOp.fixityToString (#fixity e)), atomT (st, #name e)))
                 (PlOp.all (!(#ops env)))
           in
@@ -2794,10 +2828,10 @@ struct
             unifyRes (st, cT, atomT (st, PlIo.getChar (st, io, sid)))
           end
       | ("get_code", [cT]) =>
-          unifyRes (st, cT, PlTerm.Int (IntInf.fromInt (PlIo.getCode (st, io, PlIo.currentInput io))))
+          unifyRes (st, cT, PlTerm.fromInt (PlIo.getCode (st, io, PlIo.currentInput io)))
       | ("get_code", [sT, cT]) =>
           let val sid = PlIo.resolveStream (st, io, sT, "get_code/2") in
-            unifyRes (st, cT, PlTerm.Int (IntInf.fromInt (PlIo.getCode (st, io, sid))))
+            unifyRes (st, cT, PlTerm.fromInt (PlIo.getCode (st, io, sid)))
           end
       | ("peek_char", [cT]) => unifyRes (st, cT, atomT (st, PlIo.peekChar (st, io, PlIo.currentInput io)))
       | ("peek_char", [sT, cT]) =>
@@ -2805,10 +2839,10 @@ struct
             unifyRes (st, cT, atomT (st, PlIo.peekChar (st, io, sid)))
           end
       | ("peek_code", [cT]) =>
-          unifyRes (st, cT, PlTerm.Int (IntInf.fromInt (PlIo.peekCode (st, io, PlIo.currentInput io))))
+          unifyRes (st, cT, PlTerm.fromInt (PlIo.peekCode (st, io, PlIo.currentInput io)))
       | ("peek_code", [sT, cT]) =>
           let val sid = PlIo.resolveStream (st, io, sT, "peek_code/2") in
-            unifyRes (st, cT, PlTerm.Int (IntInf.fromInt (PlIo.peekCode (st, io, sid))))
+            unifyRes (st, cT, PlTerm.fromInt (PlIo.peekCode (st, io, sid)))
           end
       | ("put_char", [cT]) =>
           let
@@ -2859,16 +2893,16 @@ struct
             okNone
           end
       | ("get_byte", [bT]) =>
-          unifyRes (st, bT, PlTerm.Int (IntInf.fromInt (PlIo.getByte (st, io, PlIo.currentInput io))))
+          unifyRes (st, bT, PlTerm.fromInt (PlIo.getByte (st, io, PlIo.currentInput io)))
       | ("get_byte", [sT, bT]) =>
           let val sid = PlIo.resolveStream (st, io, sT, "get_byte/2") in
-            unifyRes (st, bT, PlTerm.Int (IntInf.fromInt (PlIo.getByte (st, io, sid))))
+            unifyRes (st, bT, PlTerm.fromInt (PlIo.getByte (st, io, sid)))
           end
       | ("peek_byte", [bT]) =>
-          unifyRes (st, bT, PlTerm.Int (IntInf.fromInt (PlIo.peekByte (st, io, PlIo.currentInput io))))
+          unifyRes (st, bT, PlTerm.fromInt (PlIo.peekByte (st, io, PlIo.currentInput io)))
       | ("peek_byte", [sT, bT]) =>
           let val sid = PlIo.resolveStream (st, io, sT, "peek_byte/2") in
-            unifyRes (st, bT, PlTerm.Int (IntInf.fromInt (PlIo.peekByte (st, io, sid))))
+            unifyRes (st, bT, PlTerm.fromInt (PlIo.peekByte (st, io, sid)))
           end
       | ("put_byte", [bT]) =>
           let val b = expectSmallInt (st, bT, "put_byte/1") in
@@ -2976,10 +3010,10 @@ struct
                     c :: _ =>
                       (case PlTerm.strArg (#head c, 0) of
                          SOME arg =>
-                           (case PlTerm.deref arg of
-                              PlTerm.Int activeId =>
+                           (case PlTerm.toIntInf (PlTerm.deref arg) of
+                              SOME activeId =>
                                 PlTabling.recordDepPi (tb, IntInf.toInt activeId, pi)
-                            | _ => ())
+                            | NONE => ())
                        | NONE => ())
                   | [] => ()
                 end
@@ -2988,7 +3022,7 @@ struct
             val items =
               List.map (fn c =>
                 let val (hc, bc) = PlDb.copyClause (st, c) in
-                  str3 (st, "clause", PlTerm.Int (IntInf.fromInt (#id c)), hc, bc)
+                  str3 (st, "clause", PlTerm.fromInt (#id c), hc, bc)
                 end) (#clauses snap)
           in
             unifyRes (st, outList, PlTerm.makeList items)
@@ -3024,7 +3058,7 @@ struct
       | ("string", [a]) => (case PlTerm.deref a of PlTerm.String _ => okSome tTrue | _ => failRes)
       | ("string_length", [sT, lenT]) =>
           let val s = expectText (st, sT, "string_length/2") in
-            unifyRes (st, lenT, PlTerm.Int (IntInf.fromInt (Utf8.size s)))
+            unifyRes (st, lenT, PlTerm.fromInt (Utf8.size s))
           end
       | ("string_codes", [sT, csT]) =>
           (case PlTerm.deref sT of
@@ -3070,6 +3104,9 @@ struct
             fun optNonNeg t =
               case PlTerm.deref t of
                 PlTerm.Var _ => NONE
+              | PlTerm.Fix k =>
+                  if k < 0 then errDomain (st, "not_less_than_zero", t, "sub_string/5")
+                  else SOME k
               | PlTerm.Int z =>
                   if IntInf.< (z, z0) then errDomain (st, "not_less_than_zero", t, "sub_string/5")
                   else SOME (IntInf.toInt z handle Overflow => n + 1)
@@ -3108,9 +3145,9 @@ struct
             if b < 0 orelse l < 0 orelse aft < 0 orelse b + l + aft <> n then failRes
             else
               let val subStr = sliceCps (cps, b, l) in
-                if unifyBool (st, bT, PlTerm.Int (IntInf.fromInt b))
-                   andalso unifyBool (st, lT, PlTerm.Int (IntInf.fromInt l))
-                   andalso unifyBool (st, aftT, PlTerm.Int (IntInf.fromInt aft))
+                if unifyBool (st, bT, PlTerm.fromInt b)
+                   andalso unifyBool (st, lT, PlTerm.fromInt l)
+                   andalso unifyBool (st, aftT, PlTerm.fromInt aft)
                    andalso unifyBool (st, subT, PlTerm.String subStr) then okNone
                 else failRes
               end
@@ -3449,9 +3486,9 @@ struct
                  val uTerms =
                    List.map (fn (v, b) =>
                      let
-                       val vt = case PlSolvers.clpbVarTerm (sv, v) of SOME t => t | NONE => PlTerm.Int (IntInf.fromInt v)
+                       val vt = case PlSolvers.clpbVarTerm (sv, v) of SOME t => t | NONE => PlTerm.fromInt v
                      in
-                       str2 (st, "=", vt, PlTerm.Int (if b then z1 else z0))
+                       str2 (st, "=", vt, PlTerm.Fix (if b then 1 else 0))
                      end) units
                in
                  unifyRes (st, unitsOut, PlTerm.makeList uTerms)
@@ -3459,14 +3496,14 @@ struct
       | ("$clpb_taut", [formulaT, tOut]) =>
           (case PlSolvers.clpbTaut (sv, st, formulaT) of
              NONE => failRes
-           | SOME b => unifyRes (st, tOut, PlTerm.Int (if b then z1 else z0)))
+           | SOME b => unifyRes (st, tOut, PlTerm.Fix (if b then 1 else 0)))
       | ("$clpb_sat_count", [varsT, formulaT, countOut]) =>
           let
             val vs = List.map (fn vt => PlSolvers.clpbVarId (sv, st, vt)) (listToSml (st, varsT, "$clpb_sat_count/3"))
-            val fOpt = case PlTerm.deref formulaT of PlTerm.Int z => if z = z1 then NONE else SOME formulaT | _ => SOME formulaT
+            val fOpt = case PlTerm.toIntInf (PlTerm.deref formulaT) of SOME z => if z = z1 then NONE else SOME formulaT | NONE => SOME formulaT
             val cnt = PlSolvers.clpbSatCount (sv, st, vs, fOpt)
           in
-            unifyRes (st, countOut, PlTerm.Int cnt)
+            unifyRes (st, countOut, PlTerm.fromIntInf cnt)
           end
       | ("$clpb_weighted_max", [weightsT, varsT, maxOut]) =>
           let
@@ -3482,10 +3519,10 @@ struct
                   fun applyAssign [] = true
                     | applyAssign ((bv, b) :: rest) =
                         (case PlSolvers.clpbVarTerm (sv, bv) of
-                           SOME vt => unifyBool (st, vt, PlTerm.Int (if b then z1 else z0)) andalso applyAssign rest
+                           SOME vt => unifyBool (st, vt, PlTerm.Fix (if b then 1 else 0)) andalso applyAssign rest
                          | NONE => applyAssign rest)
                 in
-                  if unifyBool (st, maxOut, PlTerm.Int bestW) andalso applyAssign assign then okNone
+                  if unifyBool (st, maxOut, PlTerm.fromIntInf bestW) andalso applyAssign assign then okNone
                   else failRes
                 end
           end
@@ -3496,8 +3533,8 @@ struct
                let
                  val terms =
                    List.map (fn (bv, b) =>
-                     let val vt = case PlSolvers.clpbVarTerm (sv, bv) of SOME t => t | NONE => PlTerm.Int (IntInf.fromInt bv) in
-                       str2 (st, "=", vt, PlTerm.Int (if b then z1 else z0))
+                     let val vt = case PlSolvers.clpbVarTerm (sv, bv) of SOME t => t | NONE => PlTerm.fromInt bv in
+                       str2 (st, "=", vt, PlTerm.Fix (if b then 1 else 0))
                      end) assign
                in
                  unifyRes (st, assignOut, PlTerm.makeList terms)
@@ -3508,7 +3545,7 @@ struct
             val ms = PlSolvers.clpbModels (sv, st, bvars, NONE, NONE)
             val mTerms =
               List.map (fn m =>
-                PlTerm.makeList (List.map (fn (_, b) => PlTerm.Int (if b then z1 else z0)) m)) ms
+                PlTerm.makeList (List.map (fn (_, b) => PlTerm.Fix (if b then 1 else 0)) m)) ms
           in
             unifyRes (st, modelsOut, PlTerm.makeList mTerms)
           end
@@ -3516,15 +3553,15 @@ struct
           let
             val uTerms =
               List.map (fn (bv, b) =>
-                let val vt = case PlSolvers.clpbVarTerm (sv, bv) of SOME t => t | NONE => PlTerm.Int (IntInf.fromInt bv) in
-                  str2 (st, "=", vt, PlTerm.Int (if b then z1 else z0))
+                let val vt = case PlSolvers.clpbVarTerm (sv, bv) of SOME t => t | NONE => PlTerm.fromInt bv in
+                  str2 (st, "=", vt, PlTerm.Fix (if b then 1 else 0))
                 end) (PlSolvers.clpbImpliedUnits sv)
           in
             unifyRes (st, unitsOut, PlTerm.makeList uTerms)
           end
 
       (* ---- CLP(Q) Primitives ---- *)
-      | ("$clpq_var", [vOut]) => unifyRes (st, vOut, PlTerm.Int (IntInf.fromInt (PlSolvers.clpqFreshVar sv)))
+      | ("$clpq_var", [vOut]) => unifyRes (st, vOut, PlTerm.fromInt (PlSolvers.clpqFreshVar sv))
       | ("$clpq_add", [termsT, constT, relT]) =>
           let
             val lin = parseRatLin (st, termsT, constT, "$clpq_add/3")
@@ -3570,7 +3607,7 @@ struct
             | SOME (best, assign) =>
                 let
                   val aList = PlTerm.makeList (List.map (fn (v, q) =>
-                    str2 (st, "-", PlTerm.Int (IntInf.fromInt v), ratToTerm q)) assign)
+                    str2 (st, "-", PlTerm.fromInt v, ratToTerm q)) assign)
                 in
                   if unifyBool (st, bestOut, ratToTerm best) andalso unifyBool (st, assignOut, aList) then okNone
                   else failRes
@@ -3583,7 +3620,7 @@ struct
             val terms =
               List.map (fn ((ts, c), rel) =>
                 str3 (st, "lin",
-                  PlTerm.makeList (List.map (fn (q, v) => str2 (st, "-", PlTerm.Int (IntInf.fromInt v), ratToTerm q)) ts),
+                  PlTerm.makeList (List.map (fn (q, v) => str2 (st, "-", PlTerm.fromInt v, ratToTerm q)) ts),
                   ratToTerm c,
                   atomT (st, simplexRelToAtom rel))) proj
           in
@@ -3595,7 +3632,7 @@ struct
            | SOME q => unifyRes (st, valOut, ratToTerm q))
 
       (* ---- CLP(R) Primitives ---- *)
-      | ("$clpr_var", [vOut]) => unifyRes (st, vOut, PlTerm.Int (IntInf.fromInt (PlSolvers.clprFreshVar sv)))
+      | ("$clpr_var", [vOut]) => unifyRes (st, vOut, PlTerm.fromInt (PlSolvers.clprFreshVar sv))
       | ("$clpr_add", [termsT, constT, relT]) =>
           let
             val lin = parseFloatLin (st, termsT, constT, "$clpr_add/3")
@@ -3641,7 +3678,7 @@ struct
             | SOME (best, assign) =>
                 let
                   val aList = PlTerm.makeList (List.map (fn (v, r) =>
-                    str2 (st, "-", PlTerm.Int (IntInf.fromInt v), PlTerm.Float r)) assign)
+                    str2 (st, "-", PlTerm.fromInt v, PlTerm.Float r)) assign)
                 in
                   if unifyBool (st, bestOut, PlTerm.Float best) andalso unifyBool (st, assignOut, aList) then okNone
                   else failRes
@@ -3654,7 +3691,7 @@ struct
             val terms =
               List.map (fn ((ts, c), rel) =>
                 str3 (st, "lin",
-                  PlTerm.makeList (List.map (fn (r, v) => str2 (st, "-", PlTerm.Int (IntInf.fromInt v), PlTerm.Float r)) ts),
+                  PlTerm.makeList (List.map (fn (r, v) => str2 (st, "-", PlTerm.fromInt v, PlTerm.Float r)) ts),
                   PlTerm.Float c,
                   atomT (st, floatSimplexRelToAtom rel))) proj
           in
@@ -3671,7 +3708,7 @@ struct
             val d = parseFdDomain (st, domT, "$clpfd_new_var/2")
             val v = PlSolvers.clpfdNewVar (sv, d)
           in
-            unifyRes (st, vOut, PlTerm.Int (IntInf.fromInt v))
+            unifyRes (st, vOut, PlTerm.fromInt v)
           end
       | ("$clpfd_domain", [vT, domOut]) =>
           let val d = PlSolvers.clpfdDomain (sv, expectSmallInt (st, vT, "$clpfd_domain/2")) in
@@ -3849,7 +3886,7 @@ struct
             val sols =
               PlSolvers.clpfdLabelAll (sv, {vars = vs, sel = !selRef, ord = !ordRef, obj = !objRef}, !limRef)
             val solTerms =
-              List.map (fn s => PlTerm.makeList (List.map (fn (_, z) => PlTerm.Int z) s)) sols
+              List.map (fn s => PlTerm.makeList (List.map (fn (_, z) => PlTerm.fromIntInf z) s)) sols
           in
             unifyRes (st, solsOut, PlTerm.makeList solTerms)
           end
@@ -3872,14 +3909,14 @@ struct
             val info = PlSolvers.clpfdInfo (sv, expectSmallInt (st, vT, "$clpfd_info/2"))
             val szTerm =
               case #size info of
-                SOME n => PlTerm.Int n
+                SOME n => PlTerm.fromIntInf n
               | NONE => atomT (st, "sup")
             val t = strN (st, "fd_info", [
               fdDomainToTerm (st, #domain info),
               fdBoundToTerm (st, #min info),
               fdBoundToTerm (st, #max info),
               szTerm,
-              PlTerm.Int (IntInf.fromInt (#degree info))
+              PlTerm.fromInt (#degree info)
             ])
           in
             unifyRes (st, infoOut, t)
@@ -3892,7 +3929,7 @@ struct
             val argVec = Vector.fromList (listToSml (st, argsT, "$chr_add/3"))
             val id = PlSolvers.chrStoreAdd (sv, fid, argVec)
           in
-            unifyRes (st, idOut, PlTerm.Int (IntInf.fromInt id))
+            unifyRes (st, idOut, PlTerm.fromInt id)
           end
       | ("$chr_kill", [idT]) =>
           if PlSolvers.chrStoreKill (sv, expectSmallInt (st, idT, "$chr_kill/1")) then okNone else failRes
@@ -3903,7 +3940,7 @@ struct
             val entries = PlSolvers.chrStoreLookup (sv, expectSmallInt (st, fidT, "$chr_lookup/2"))
             val terms =
               List.map (fn (id, aVec) =>
-                str2 (st, "chr", PlTerm.Int (IntInf.fromInt id), PlTerm.makeList (Vector.foldr op :: [] aVec))) entries
+                str2 (st, "chr", PlTerm.fromInt id, PlTerm.makeList (Vector.foldr op :: [] aVec))) entries
           in
             unifyRes (st, outList, PlTerm.makeList terms)
           end
@@ -3912,7 +3949,7 @@ struct
             val entries = PlSolvers.chrStoreAll sv
             val terms =
               List.map (fn (id, fid, aVec) =>
-                str3 (st, "chr", PlTerm.Int (IntInf.fromInt id), PlTerm.Int (IntInf.fromInt fid),
+                str3 (st, "chr", PlTerm.fromInt id, PlTerm.fromInt fid,
                       PlTerm.makeList (Vector.foldr op :: [] aVec))) entries
           in
             unifyRes (st, outList, PlTerm.makeList terms)
@@ -3927,7 +3964,7 @@ struct
                       andalso unifyBool (st, termOut, Vector.sub (aVec, 1)) then okNone
                    else failRes
                  else if n = 1 then
-                   if unifyBool (st, keyOut, PlTerm.Int (IntInf.fromInt fid))
+                   if unifyBool (st, keyOut, PlTerm.fromInt fid)
                       andalso unifyBool (st, termOut, Vector.sub (aVec, 0)) then okNone
                    else failRes
                  else failRes
@@ -3941,13 +3978,14 @@ struct
             val ruleKey =
               case PlTerm.deref ruleT of
                 PlTerm.Atom aid => atomStr (st, aid)
+              | PlTerm.Fix n => "r_" ^ Int.toString n
               | PlTerm.Int z => "r_" ^ fmtIntInf z
               | PlTerm.String s => s
               | other =>
                   (case compoundParts (st, other) of
                      SOME (_, "$chr_rule", 2, [nT, iT]) =>
-                       (case (PlTerm.deref nT, PlTerm.deref iT) of
-                          (PlTerm.Atom aid, PlTerm.Int z) => atomStr (st, aid) ^ "_" ^ fmtIntInf z
+                       (case (PlTerm.deref nT, PlTerm.toIntInf (PlTerm.deref iT)) of
+                          (PlTerm.Atom aid, SOME z) => atomStr (st, aid) ^ "_" ^ fmtIntInf z
                         | _ => PlTerm.toString st other)
                    | _ => PlTerm.toString st other)
             val ids = List.map (fn x => expectSmallInt (st, x, "$chr_history_check_add/2")) (listToSml (st, idsT, "$chr_history_check_add/2"))
@@ -3966,7 +4004,7 @@ struct
             val incr = #2 (expectAtom (st, incrT, "$tbl_lookup/7")) = "true"
             val (eid, cvars, stVal) = PlTabling.lookupOrCreate (tb, st, pi, argVec, spec, incr)
           in
-            if unifyBool (st, idOut, PlTerm.Int (IntInf.fromInt eid))
+            if unifyBool (st, idOut, PlTerm.fromInt eid)
                andalso unifyBool (st, varsOut, PlTerm.makeList (Vector.foldr op :: [] cvars))
                andalso unifyBool (st, statusOut, atomT (st, tblStatusToAtom stVal)) then okNone
             else failRes
@@ -3995,13 +4033,13 @@ struct
             val dl = parseDelayList (st, delayT, "$tbl_add_answer/4")
             val resTerm =
               case PlTabling.addAnswer (tb, st, eid, skelVec, dl) of
-                PlTabling.AnswerNew i => str1 (st, "new", PlTerm.Int (IntInf.fromInt i))
-              | PlTabling.AnswerDup i => str1 (st, "dup", PlTerm.Int (IntInf.fromInt i))
-              | PlTabling.AnswerUpgraded i => str1 (st, "upgraded", PlTerm.Int (IntInf.fromInt i))
-              | PlTabling.AnswerUpdated i => str1 (st, "updated", PlTerm.Int (IntInf.fromInt i))
+                PlTabling.AnswerNew i => str1 (st, "new", PlTerm.fromInt i)
+              | PlTabling.AnswerDup i => str1 (st, "dup", PlTerm.fromInt i)
+              | PlTabling.AnswerUpgraded i => str1 (st, "upgraded", PlTerm.fromInt i)
+              | PlTabling.AnswerUpdated i => str1 (st, "updated", PlTerm.fromInt i)
               | PlTabling.AnswerFalsified => atomT (st, "falsified")
               | PlTabling.AnswerNeedsJoin (i, oldV, newV, jpi) =>
-                  strN (st, "needs_join", [PlTerm.Int (IntInf.fromInt i), oldV, newV, piToTerm (st, jpi)])
+                  strN (st, "needs_join", [PlTerm.fromInt i, oldV, newV, piToTerm (st, jpi)])
           in
             unifyRes (st, resOut, resTerm)
           end
@@ -4013,12 +4051,12 @@ struct
             val dl = parseDelayList (st, delayT, "$tbl_update_answer/5")
             val resTerm =
               case PlTabling.updateAnswer (tb, st, eid, ansIdx, skelVec, dl) of
-                PlTabling.AnswerUpdated i => str1 (st, "updated", PlTerm.Int (IntInf.fromInt i))
-              | PlTabling.AnswerUpgraded i => str1 (st, "upgraded", PlTerm.Int (IntInf.fromInt i))
-              | PlTabling.AnswerNew i => str1 (st, "new", PlTerm.Int (IntInf.fromInt i))
-              | PlTabling.AnswerDup i => str1 (st, "dup", PlTerm.Int (IntInf.fromInt i))
+                PlTabling.AnswerUpdated i => str1 (st, "updated", PlTerm.fromInt i)
+              | PlTabling.AnswerUpgraded i => str1 (st, "upgraded", PlTerm.fromInt i)
+              | PlTabling.AnswerNew i => str1 (st, "new", PlTerm.fromInt i)
+              | PlTabling.AnswerDup i => str1 (st, "dup", PlTerm.fromInt i)
               | PlTabling.AnswerFalsified => atomT (st, "falsified")
-              | PlTabling.AnswerNeedsJoin (i, _, _, _) => str1 (st, "dup", PlTerm.Int (IntInf.fromInt i))
+              | PlTabling.AnswerNeedsJoin (i, _, _, _) => str1 (st, "dup", PlTerm.fromInt i)
           in
             unifyRes (st, resOut, resTerm)
           end
@@ -4031,7 +4069,7 @@ struct
                 let
                   val skelCopy = PlTerm.copyTerms st (Vector.foldr op :: [] (#skel a))
                 in
-                  str3 (st, "ans", PlTerm.Int (IntInf.fromInt (#idx a)),
+                  str3 (st, "ans", PlTerm.fromInt (#idx a),
                         PlTerm.makeList skelCopy, delayListsToTerm (st, !(#delayLists a)))
                 end) ans
           in
@@ -4080,7 +4118,7 @@ struct
                   #contBlob c,
                   PlTerm.makeList (Vector.foldr op :: [] (#targetVars c)),
                   PlTerm.makeList (List.map (fn l => delayLitToTerm (st, l)) (#delayCtx c)),
-                  PlTerm.Int (IntInf.fromInt (!(#nextAnsIdx c))),
+                  PlTerm.fromInt (!(#nextAnsIdx c)),
                   #ownerMeta c
                 ])) (PlTabling.consumers (tb, eid))
           in
@@ -4098,29 +4136,29 @@ struct
                                      expectSmallInt (st, pT, "$tbl_record_dep_entry/2")); okNone)
       | ("$tbl_invalidate_pi", [piT, outList]) =>
           let val ids = PlTabling.invalidatePi (tb, parsePi (st, "user", piT, "$tbl_invalidate_pi/2")) in
-            unifyRes (st, outList, PlTerm.makeList (List.map (fn i => PlTerm.Int (IntInf.fromInt i)) ids))
+            unifyRes (st, outList, PlTerm.makeList (List.map (fn i => PlTerm.fromInt i) ids))
           end
       | ("$tbl_invalidate_call", [idT, outList]) =>
           let val ids = PlTabling.invalidateCall (tb, expectSmallInt (st, idT, "$tbl_invalidate_call/2")) in
-            unifyRes (st, outList, PlTerm.makeList (List.map (fn i => PlTerm.Int (IntInf.fromInt i)) ids))
+            unifyRes (st, outList, PlTerm.makeList (List.map (fn i => PlTerm.fromInt i) ids))
           end
       | ("$tbl_is_invalid", [idT]) =>
           if PlTabling.isInvalid (tb, expectSmallInt (st, idT, "$tbl_is_invalid/1")) then okSome tTrue else failRes
       | ("$tbl_invalid_subgoals", [outList]) =>
           let val ids = PlTabling.invalidSubgoals tb in
-            unifyRes (st, outList, PlTerm.makeList (List.map (fn i => PlTerm.Int (IntInf.fromInt i)) ids))
+            unifyRes (st, outList, PlTerm.makeList (List.map (fn i => PlTerm.fromInt i) ids))
           end
       | ("$tbl_directly_depends", [idT, pisOut, entriesOut]) =>
           let val {pis, entries} = PlTabling.directlyDepends (tb, expectSmallInt (st, idT, "$tbl_directly_depends/3")) in
             if unifyBool (st, pisOut, PlTerm.makeList (List.map (fn p => piToTerm (st, p)) pis))
-               andalso unifyBool (st, entriesOut, PlTerm.makeList (List.map (fn i => PlTerm.Int (IntInf.fromInt i)) entries)) then
+               andalso unifyBool (st, entriesOut, PlTerm.makeList (List.map (fn i => PlTerm.fromInt i) entries)) then
               okNone
             else failRes
           end
       | ("$tbl_trans_depends", [idT, pisOut, entriesOut]) =>
           let val {pis, entries} = PlTabling.transDepends (tb, expectSmallInt (st, idT, "$tbl_trans_depends/3")) in
             if unifyBool (st, pisOut, PlTerm.makeList (List.map (fn p => piToTerm (st, p)) pis))
-               andalso unifyBool (st, entriesOut, PlTerm.makeList (List.map (fn i => PlTerm.Int (IntInf.fromInt i)) entries)) then
+               andalso unifyBool (st, entriesOut, PlTerm.makeList (List.map (fn i => PlTerm.fromInt i) entries)) then
               okNone
             else failRes
           end
@@ -4133,7 +4171,7 @@ struct
             val argVec = Vector.fromList (listToSml (st, argsT, "$tbl_abolish_subgoals/3"))
             val cnt = PlTabling.abolishSubgoals (tb, st, pi, argVec)
           in
-            unifyRes (st, cntOut, PlTerm.Int (IntInf.fromInt cnt))
+            unifyRes (st, cntOut, PlTerm.fromInt cnt)
           end
       | ("$tbl_get_residual", [idT, outList]) =>
           let val rs = PlTabling.getResidual (tb, expectSmallInt (st, idT, "$tbl_get_residual/2")) in
@@ -4269,13 +4307,13 @@ struct
               SOME cb => cb (opName, argList)
             | NONE =>
                 errExist (st, "procedure",
-                  str2 (st, "/", atomT (st, "$repl_call"), PlTerm.Int (IntInf.fromInt 2)),
+                  str2 (st, "/", atomT (st, "$repl_call"), PlTerm.Fix 2),
                   "$repl_call/2")
           end
 
       | _ =>
           let
-            val pi = str2 (st, "/", atomT (st, name), PlTerm.Int (IntInf.fromInt (List.length args)))
+            val pi = str2 (st, "/", atomT (st, name), PlTerm.fromInt (List.length args))
           in
             WamInterp.BuiltinThrow (mkErr (st, str2 (st, "existence_error", atomT (st, "procedure"), pi), "builtin"))
           end

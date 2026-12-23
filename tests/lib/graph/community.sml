@@ -1,4 +1,4 @@
-(* libraries: test/unit graph collections random math *)
+(* libraries: test/unit graph collections random math/float *)
 (* Unit, Zachary Karate Club, SBM, Leiden connectivity, differential triangle,
    k-core/k-truss, spectral clustering, and link prediction tests for GraphCommunity. *)
 structure GraphCommunityTests =

@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property json math random astro *)
+(* libraries: test/unit test/property json math/float random astro *)
 (* Unit and QuickCheck property tests for Healpix, AstroMoc, AstroCosmo,
    and AstroSpec. *)
 structure AstroHealpixMocCosmoSpecTests =

@@ -47,6 +47,9 @@ struct
     shareDir : string option,
     supportDir : string option,
     standalone : bool,
+    stdlibDir : string option,
+    noStdlib : bool,
+    emitStdlib : string option,
     store : string option,
     noStore : bool,
     layers : string list,
@@ -129,6 +132,9 @@ struct
     \  --share DIR              directory containing Prolog stdlib (iso/, ext/)\n\
     \  --support DIR            directory containing frozen SML support layer (registers/, stack/)\n\
     \  --standalone             compile without SML support layer (pure WAM kernels)\n\
+    \  --stdlib DIR             directory containing precompiled stdlib (.rbl/.rbu/.pli)\n\
+    \  --no-stdlib              compile without precompiled stdlib bases or boot layer\n\
+    \  --emit-stdlib DIR        precompile Prolog stdlib units and base_*.rbl into DIR\n\
     \  --store DIR              read-write unit store directory (default .rprolog; honors RPROLOG_STORE)\n\
     \  --no-store               do not read or write an overlay store (layers/snapshot only)\n\
     \  --layer DIR              add read-only store layer (repeatable)\n\
@@ -226,6 +232,9 @@ struct
      shareDir = #shareDir opts,
      supportDir = #supportDir opts,
      standalone = #standalone opts,
+     stdlibDir = #stdlibDir opts,
+     noStdlib = #noStdlib opts,
+     emitStdlib = #emitStdlib opts,
      store = #store opts,
      noStore = #noStore opts,
      layers = #layers opts,
@@ -272,6 +281,9 @@ struct
      shareDir = #shareDir opts,
      supportDir = #supportDir opts,
      standalone = #standalone opts,
+     stdlibDir = #stdlibDir opts,
+     noStdlib = #noStdlib opts,
+     emitStdlib = NONE,
      store = #store opts,
      noStore = #noStore opts,
      layers = #layers opts,
@@ -365,6 +377,9 @@ struct
       val shareDir = ref NONE
       val supportDir = ref NONE
       val standalone = ref false
+      val stdlibDir = ref NONE
+      val noStdlib = ref false
+      val emitStdlib = ref NONE
       val storeOpts = StoreCli.newStoreOpts ()
       val identity = ref false
       val version = ref false
@@ -447,6 +462,11 @@ struct
         | go ("--support" :: d :: rest) = (supportDir := SOME d; go rest)
         | go ["--support"] = raise Usage "--support takes a directory"
         | go ("--standalone" :: rest) = (standalone := true; go rest)
+        | go ("--stdlib" :: d :: rest) = (stdlibDir := SOME d; noStdlib := false; go rest)
+        | go ["--stdlib"] = raise Usage "--stdlib takes a directory"
+        | go ("--no-stdlib" :: rest) = (noStdlib := true; go rest)
+        | go ("--emit-stdlib" :: d :: rest) = (emitStdlib := SOME d; go rest)
+        | go ["--emit-stdlib"] = raise Usage "--emit-stdlib takes a directory"
         | go ("--read-wam" :: f :: rest) = (readWam := !readWam @ [f]; go rest)
         | go ["--read-wam"] = raise Usage "--read-wam takes a file"
         | go ("--identity" :: rest) = (identity := true; go rest)
@@ -477,6 +497,12 @@ struct
              | NONE =>
              case after ("--support=", arg) of
                SOME d => (supportDir := SOME d; go rest)
+             | NONE =>
+             case after ("--stdlib=", arg) of
+               SOME d => (stdlibDir := SOME d; noStdlib := false; go rest)
+             | NONE =>
+             case after ("--emit-stdlib=", arg) of
+               SOME d => (emitStdlib := SOME d; go rest)
              | NONE =>
              case after ("--modules=", arg) of
                SOME m => raise Usage ("--modules takes iso or quintus: " ^ m)
@@ -528,6 +554,9 @@ struct
        shareDir = !shareDir,
        supportDir = !supportDir,
        standalone = !standalone,
+       stdlibDir = !stdlibDir,
+       noStdlib = !noStdlib,
+       emitStdlib = !emitStdlib,
        store = #store stSnap,
        noStore = #noStore stSnap,
        layers = #layers stSnap,

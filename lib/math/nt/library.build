@@ -1,0 +1,31 @@
+(* Number theory: primality testing (BPSW, ECPP, Pocklington), independently
+   verifiable primality certificates, prime sieves and counting, multi-stage
+   integer factorization (trial division, rho, SQUFOF, ECM, SIQS/MPQS),
+   Lehmer/half-GCD, Coppersmith/Lenstra divisor search, arithmetic functions,
+   (Z/NZ)^* and Conrey Dirichlet characters, exact combinatorics, lazy
+   mathematical streams, and binary quadratic forms (docs/plans/math/pari.md,
+   M7-M8). *)
+requires rational random math/algebra math/realinf end
+exports (signature PRIME, structure Prime,
+         signature FACTOR_INT, structure FactorInt,
+         signature ARITH_FN, structure ArithFn,
+         signature ZN_STAR, structure ZnStar,
+         signature COMB, structure Comb,
+         signature MATH_ITER, structure MathIter,
+         signature QFB, structure Qfb)
+annotate "demand" in
+  prime_sig.sml
+  prime.sml
+  factor_int_sig.sml
+  factor_int.sml
+  arith_fn_sig.sml
+  arith_fn.sml
+  zn_star_sig.sml
+  zn_star.sml
+  comb_sig.sml
+  comb.sml
+  math_iter_sig.sml
+  math_iter.sml
+  qfb_sig.sml
+  qfb.sml
+end

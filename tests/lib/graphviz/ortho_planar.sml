@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Unit tests for GraphOrtho Tamassia orthogonalization, planarization,
    flow and VPSC compaction, crossing dummy nodes, edge-node non-overlap,
    disconnected components, self-loops, and GraphVizLimits enforcement. *)

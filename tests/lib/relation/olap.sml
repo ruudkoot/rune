@@ -1,4 +1,4 @@
-(* libraries: test/unit collections calendar math rational relation *)
+(* libraries: test/unit collections calendar math/float math/stats rational relation *)
 (* Black-box unit tests for lib/relation OLAP, wrangling, sorting,
    windowing, and as-of joins (groupingSets, rollup, cube, latticeRollup,
    Agg.grouping, Agg.filter, pivot, melt, explode, explodeOuter, describe,

@@ -1,4 +1,4 @@
-(* libraries: test/unit collections binary unicode digest rational math random *)
+(* libraries: test/unit collections binary unicode digest rational math/float random *)
 (* Unit and differential tests for Milestone M20:
    (rnrs unicode (6)), (rnrs bytevectors (6)), (rnrs arithmetic fixnums (6)),
    (rnrs arithmetic flonums (6)), and (rnrs arithmetic bitwise (6)). *)

@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Unit tests for GraphOverlap (VPSC, FTA, PRISM including n<3 & collinear
    degenerate cases, Noverlap, Spore compaction) and GraphLabel (internal/external
    LaTeX/record/port/edge/curved placement, LabelAdjust, GreedyProfit, Annealing). *)

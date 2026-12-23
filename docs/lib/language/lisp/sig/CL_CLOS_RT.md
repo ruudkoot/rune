@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 42 of 42 entries documented |
+| Documentation | 46 of 46 entries documented |
 | Tests | not listed |
 | Source | [lib/language/lisp/runtime/cl\_clos\_rt\_sig.sml](../../../../../lib/language/lisp/runtime/cl_clos_rt_sig.sml) |
 
@@ -54,6 +54,8 @@ sig
   val <a href="#val-makeinstance">makeInstance</a> : ClVal.class_wrapper * ClVal.cl_val array * ClVal.cl_fun option -&gt; ClVal.cl_clos_instance
   val <a href="#val-makeunboundinstance">makeUnboundInstance</a> : ClVal.class_wrapper * int * ClVal.cl_fun option -&gt; ClVal.cl_clos_instance
   val <a href="#val-ensurecurrent">ensureCurrent</a> : ClVal.cl_clos_instance -&gt; ClVal.class_wrapper
+  val <a href="#val-ensurecurrentid">ensureCurrentId</a> : ClVal.cl_clos_instance -&gt; int
+  val <a href="#val-instanceslotarray">instanceSlotArray</a> : ClVal.cl_clos_instance -&gt; ClVal.cl_val array
   val <a href="#val-instancewrapper">instanceWrapper</a> : ClVal.cl_clos_instance -&gt; ClVal.class_wrapper
   val <a href="#val-setinstancewrapper">setInstanceWrapper</a> : ClVal.cl_clos_instance * ClVal.class_wrapper -&gt; unit
   val <a href="#val-instanceclassobj">instanceClassObj</a> : ClVal.cl_clos_instance -&gt; ClVal.cl_val
@@ -82,6 +84,8 @@ sig
   val <a href="#val-makepic4id">makePic4Id</a> : int * (ClVal.cl_val vector -&gt; ClVal.cl_fun) -&gt; int
   val <a href="#val-invalidatepic4id">invalidatePic4Id</a> : int -&gt; unit
   val <a href="#val-dispatchpic4id">dispatchPic4Id</a> : int * ClVal.cl_val vector -&gt; ClVal.cl_val
+  val <a href="#val-dispatchpic4id1">dispatchPic4Id1</a> : int * ClVal.cl_val -&gt; ClVal.cl_val
+  val <a href="#val-dispatchpic4id2">dispatchPic4Id2</a> : int * ClVal.cl_val * ClVal.cl_val -&gt; ClVal.cl_val
 end
 </pre>
 
@@ -210,6 +214,22 @@ val ensureCurrent : ClVal.cl_clos_instance -> ClVal.class_wrapper
 ```
 
 `ensureCurrent inst` runs any pending lazy obsolete-instance migration and returns `inst`'s current wrapper.
+
+### <a name="val-ensurecurrentid"></a>`ensureCurrentId`
+
+```sml
+val ensureCurrentId : ClVal.cl_clos_instance -> int
+```
+
+`ensureCurrentId inst` ensures `inst` is current and returns its wrapper integer id.
+
+### <a name="val-instanceslotarray"></a>`instanceSlotArray`
+
+```sml
+val instanceSlotArray : ClVal.cl_clos_instance -> ClVal.cl_val array
+```
+
+`instanceSlotArray inst` returns the mutable backing slot array of `inst`.
 
 ### <a name="val-instancewrapper"></a>`instanceWrapper`
 
@@ -436,6 +456,22 @@ val dispatchPic4Id : int * ClVal.cl_val vector -> ClVal.cl_val
 ```
 
 `dispatchPic4Id (id, args)` dispatches `args` through the [`pic4`](#type-pic4) registered under `id`.
+
+### <a name="val-dispatchpic4id1"></a>`dispatchPic4Id1`
+
+```sml
+val dispatchPic4Id1 : int * ClVal.cl_val -> ClVal.cl_val
+```
+
+`dispatchPic4Id1 (id, a0)` dispatches 1-argument call through [`pic4`](#type-pic4) registered under `id`.
+
+### <a name="val-dispatchpic4id2"></a>`dispatchPic4Id2`
+
+```sml
+val dispatchPic4Id2 : int * ClVal.cl_val * ClVal.cl_val -> ClVal.cl_val
+```
+
+`dispatchPic4Id2 (id, a0, a1)` dispatches 2-argument call through [`pic4`](#type-pic4) registered under `id`.
 
 ---
 

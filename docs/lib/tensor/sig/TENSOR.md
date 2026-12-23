@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 245 of 245 entries documented |
+| Documentation | 253 of 253 entries documented |
 | Tests | not listed |
 | Source | [lib/tensor/tensor\_sig.sml](../../../../lib/tensor/tensor_sig.sml) |
 
@@ -42,7 +42,8 @@ Julia `AbstractArray`/[`Array`](../../basis/str/Array.md), Rust `ndarray::ArrayB
 [Elementwise Arithmetic, Comparisons &amp; Bitwise/Logical Ufuncs](#elementwise-arithmetic-comparisons--bitwiselogical-ufuncs) &middot;
 [Elementary Float/Complex Math &amp; Shared ML Helpers](#elementary-floatcomplex-math--shared-ml-helpers) &middot;
 [Pairwise/Kahan Compensated Reductions, Scans &amp; NaN-Aware Reductions](#pairwisekahan-compensated-reductions-scans--nan-aware-reductions) &middot;
-[Sorting, Selection &amp; Set Operations](#sorting-selection--set-operations)
+[Sorting, Selection &amp; Set Operations](#sorting-selection--set-operations) &middot;
+[Pairwise Distances](#pairwise-distances)
 
 ## Interface
 
@@ -82,6 +83,13 @@ sig
     | <a href="#con-normneginf">NormNegInf</a>
     | <a href="#con-normfrobenius">NormFrobenius</a>
     | <a href="#con-normlp">NormLp</a> of real
+  datatype <a href="#type-dist_metric">dist_metric</a> =
+      <a href="#con-disteuclidean">DistEuclidean</a>
+    | <a href="#con-distsqeuclidean">DistSqEuclidean</a>
+    | <a href="#con-distmanhattan">DistManhattan</a>
+    | <a href="#con-distchebyshev">DistChebyshev</a>
+    | <a href="#con-distcosine">DistCosine</a>
+    | <a href="#con-distminkowski">DistMinkowski</a> of real
   type <a href="#type-reduce_opts">reduce_opts</a> = {<a href="#fld-reduce_opts.axes">axes</a> : int list option, <a href="#fld-reduce_opts.keepdims">keepdims</a> : bool}
   structure <a href="#str-mut">Mut</a> :
   sig
@@ -150,6 +158,7 @@ sig
   val <a href="#val-randnormal">randNormal</a> : {<a href="#fld-randnormal.mean">mean</a> : real, <a href="#fld-randnormal.std">std</a> : real} -&gt; int list -&gt; Random.gen -&gt; f64 * Random.gen
   val <a href="#val-randint">randInt</a> : {<a href="#fld-randint.low">low</a> : int, <a href="#fld-randint.high">high</a> : int} -&gt; int list -&gt; Random.gen -&gt; i64 * Random.gen
   val <a href="#val-randperm">randPerm</a> : int -&gt; Random.gen -&gt; i64 * Random.gen
+  val <a href="#val-randchoice">randChoice</a> : {<a href="#fld-randchoice.n">n</a> : int, <a href="#fld-randchoice.k">k</a> : int, <a href="#fld-randchoice.replace">replace</a> : bool, <a href="#fld-randchoice.weights">weights</a> : f64 option} -&gt; Random.gen -&gt; i64 * Random.gen
   val <a href="#val-xavieruniform">xavierUniform</a> : {<a href="#fld-xavieruniform.fanin">fanIn</a> : int, <a href="#fld-xavieruniform.fanout">fanOut</a> : int, <a href="#fld-xavieruniform.gain">gain</a> : real} -&gt; int list -&gt; Random.gen -&gt; f64 * Random.gen
   val <a href="#val-xaviernormal">xavierNormal</a> : {<a href="#fld-xaviernormal.fanin">fanIn</a> : int, <a href="#fld-xaviernormal.fanout">fanOut</a> : int, <a href="#fld-xaviernormal.gain">gain</a> : real} -&gt; int list -&gt; Random.gen -&gt; f64 * Random.gen
   val <a href="#val-kaiminguniform">kaimingUniform</a> : {<a href="#fld-kaiminguniform.fanin">fanIn</a> : int, <a href="#fld-kaiminguniform.negativeslope">negativeSlope</a> : real} -&gt; int list -&gt; Random.gen -&gt; f64 * Random.gen
@@ -202,8 +211,12 @@ sig
   val <a href="#val-where-prime">where'</a> : mask * 'a t * 'a t -&gt; 'a t
   val <a href="#val-nonzero">nonzero</a> : 'a t -&gt; i64 list
   val <a href="#val-argwhere">argwhere</a> : 'a t -&gt; i64
+  val <a href="#val-im2col1d">im2col1d</a> : {<a href="#fld-im2col1d.kernel">kernel</a> : int, <a href="#fld-im2col1d.stride">stride</a> : int, <a href="#fld-im2col1d.padding">padding</a> : int, <a href="#fld-im2col1d.dilation">dilation</a> : int} -&gt; 'a t -&gt; 'a t
+  val <a href="#val-col2im1d">col2im1d</a> : {<a href="#fld-col2im1d.outputlen">outputLen</a> : int, <a href="#fld-col2im1d.kernel">kernel</a> : int, <a href="#fld-col2im1d.stride">stride</a> : int, <a href="#fld-col2im1d.padding">padding</a> : int, <a href="#fld-col2im1d.dilation">dilation</a> : int} -&gt; 'a t -&gt; 'a t
   val <a href="#val-im2col">im2col</a> : {<a href="#fld-im2col.kernel">kernel</a> : int * int, <a href="#fld-im2col.stride">stride</a> : int * int, <a href="#fld-im2col.padding">padding</a> : int * int, <a href="#fld-im2col.dilation">dilation</a> : int * int} -&gt; 'a t -&gt; 'a t
   val <a href="#val-col2im">col2im</a> : {<a href="#fld-col2im.outputsize">outputSize</a> : int * int, <a href="#fld-col2im.kernel">kernel</a> : int * int, <a href="#fld-col2im.stride">stride</a> : int * int, <a href="#fld-col2im.padding">padding</a> : int * int, <a href="#fld-col2im.dilation">dilation</a> : int * int} -&gt; 'a t -&gt; 'a t
+  val <a href="#val-im2col3d">im2col3d</a> : {<a href="#fld-im2col3d.kernel">kernel</a> : int * int * int, <a href="#fld-im2col3d.stride">stride</a> : int * int * int, <a href="#fld-im2col3d.padding">padding</a> : int * int * int, <a href="#fld-im2col3d.dilation">dilation</a> : int * int * int} -&gt; 'a t -&gt; 'a t
+  val <a href="#val-col2im3d">col2im3d</a> : {<a href="#fld-col2im3d.outputsize">outputSize</a> : int * int * int, <a href="#fld-col2im3d.kernel">kernel</a> : int * int * int, <a href="#fld-col2im3d.stride">stride</a> : int * int * int, <a href="#fld-col2im3d.padding">padding</a> : int * int * int, <a href="#fld-col2im3d.dilation">dilation</a> : int * int * int} -&gt; 'a t -&gt; 'a t
   val <a href="#val-cast">cast</a> : 'b TensorDtype.dtype -&gt; 'a t -&gt; 'b t
   val <a href="#val-map">map</a> : 'b TensorDtype.dtype -&gt; ('a -&gt; 'b) -&gt; 'a t -&gt; 'b t
   val <a href="#val-map2">map2</a> : 'c TensorDtype.dtype -&gt; ('a * 'b -&gt; 'c) -&gt; 'a t * 'b t -&gt; 'c t
@@ -311,6 +324,8 @@ sig
   val <a href="#val-searchsorted">searchsorted</a> : {<a href="#fld-searchsorted.side">side</a> : search_side} -&gt; 'a t * 'a t -&gt; i64
   val <a href="#val-unique">unique</a> : 'a t -&gt; {<a href="#fld-unique.values">values</a> : 'a t, <a href="#fld-unique.inverse">inverse</a> : i64, <a href="#fld-unique.counts">counts</a> : i64}
   val <a href="#val-bincount">bincount</a> : {<a href="#fld-bincount.minlength">minlength</a> : int} -&gt; i64 -&gt; i64
+  val <a href="#val-cdist">cdist</a> : dist_metric -&gt; f64 * f64 -&gt; f64
+  val <a href="#val-pdist">pdist</a> : dist_metric -&gt; f64 -&gt; f64
 end
 </pre>
 
@@ -502,6 +517,29 @@ Vector or matrix norm kind for [`norm`](#val-norm).
 | <a name="con-normneginf"></a>`NormNegInf` |  | Minimum absolute value (`min \|x_i\|`). |
 | <a name="con-normfrobenius"></a>`NormFrobenius` |  | Overflow-safe Frobenius root-sum-of-squares norm. |
 | <a name="con-normlp"></a>`NormLp` | `real` | General `p`\-norm (`(sum \|x_i\|^p)^(1/p)`). |
+
+### <a name="type-dist_metric"></a>`dist_metric`
+
+```sml
+datatype dist_metric =
+    DistEuclidean
+  | DistSqEuclidean
+  | DistManhattan
+  | DistChebyshev
+  | DistCosine
+  | DistMinkowski of real
+```
+
+Distance metric selector for pairwise distance matrices ([`cdist`](#val-cdist), [`pdist`](#val-pdist)).
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-disteuclidean"></a>`DistEuclidean` |  | Euclidean L2 distance `sqrt(sum (x_k - y_k)^2)`. |
+| <a name="con-distsqeuclidean"></a>`DistSqEuclidean` |  | Squared Euclidean distance `sum (x_k - y_k)^2`. |
+| <a name="con-distmanhattan"></a>`DistManhattan` |  | Manhattan L1 distance `sum \|x_k - y_k\|`. |
+| <a name="con-distchebyshev"></a>`DistChebyshev` |  | Chebyshev L-inf distance `max \|x_k - y_k\|`. |
+| <a name="con-distcosine"></a>`DistCosine` |  | Cosine distance `1 - (x . y) / (\|\|x\|\|_2 * \|\|y\|\|_2)`. |
+| <a name="con-distminkowski"></a>`DistMinkowski` | `real` | Minkowski Lp distance `(sum \|x_k - y_k\|^p)^(1/p)` for `p > 0`. |
 
 ### <a name="type-reduce_opts"></a>`reduce_opts`
 
@@ -1121,6 +1159,25 @@ val randPerm : int -> Random.gen -> i64 * Random.gen
 
 `randPerm n gen` returns a uniformly random permutation of `0 .. n-1` as 1-D [`i64`](#type-i64).
 
+### <a name="val-randchoice"></a>`randChoice`
+
+```sml
+val randChoice : {n : int, k : int, replace : bool, weights : f64 option} -> Random.gen -> i64 * Random.gen
+```
+
+`randChoice spec gen` draws `k` indices in `[0, n)` with or without replacement as 1-D [`i64`](#type-i64).
+
+Supports unweighted and weighted sampling (`replace = true` or `false`), using Floyd's sparse algorithm for large unweighted draws without replacement and Efraimidis-Spirakis exponential keys for weighted draws without replacement.
+
+**Raises** [`TensorError.TensorError`](../sig/TENSOR_ERROR.md#exn-tensorerror) ([`TensorError.InvalidShape`](../sig/TENSOR_ERROR.md#con-invalidshape), [`TensorError.ShapeMismatch`](../sig/TENSOR_ERROR.md#con-shapemismatch), or [`TensorError.NonFiniteInput`](../sig/TENSOR_ERROR.md#con-nonfiniteinput)).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-randchoice.n"></a>`n` | `int` |  |
+| <a name="fld-randchoice.k"></a>`k` | `int` |  |
+| <a name="fld-randchoice.replace"></a>`replace` | `bool` |  |
+| <a name="fld-randchoice.weights"></a>`weights` | `f64 option` |  |
+
 ### <a name="val-xavieruniform"></a>`xavierUniform`
 
 ```sml
@@ -1656,6 +1713,37 @@ val argwhere : 'a t -> i64
 
 `argwhere x` returns an `[nnz, rank]` [`i64`](#type-i64) matrix of non-zero element coordinates.
 
+### <a name="val-im2col1d"></a>`im2col1d`
+
+```sml
+val im2col1d : {kernel : int, stride : int, padding : int, dilation : int} -> 'a t -> 'a t
+```
+
+`im2col1d params x` unfolds 2-D `[C, L]` or 3-D `[N, C, L]` input into `[C*kernel, L_out]` or `[N, C*kernel, L_out]`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-im2col1d.kernel"></a>`kernel` | `int` |  |
+| <a name="fld-im2col1d.stride"></a>`stride` | `int` |  |
+| <a name="fld-im2col1d.padding"></a>`padding` | `int` |  |
+| <a name="fld-im2col1d.dilation"></a>`dilation` | `int` |  |
+
+### <a name="val-col2im1d"></a>`col2im1d`
+
+```sml
+val col2im1d : {outputLen : int, kernel : int, stride : int, padding : int, dilation : int} -> 'a t -> 'a t
+```
+
+`col2im1d params col` folds 1-D patch columns back into `[C, outputLen]` or `[N, C, outputLen]` (exact [`im2col1d`](#val-im2col1d) adjoint).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-col2im1d.outputlen"></a>`outputLen` | `int` |  |
+| <a name="fld-col2im1d.kernel"></a>`kernel` | `int` |  |
+| <a name="fld-col2im1d.stride"></a>`stride` | `int` |  |
+| <a name="fld-col2im1d.padding"></a>`padding` | `int` |  |
+| <a name="fld-col2im1d.dilation"></a>`dilation` | `int` |  |
+
 ### <a name="val-im2col"></a>`im2col`
 
 ```sml
@@ -1686,6 +1774,37 @@ val col2im : {outputSize : int * int, kernel : int * int, stride : int * int, pa
 | <a name="fld-col2im.stride"></a>`stride` | `int * int` |  |
 | <a name="fld-col2im.padding"></a>`padding` | `int * int` |  |
 | <a name="fld-col2im.dilation"></a>`dilation` | `int * int` |  |
+
+### <a name="val-im2col3d"></a>`im2col3d`
+
+```sml
+val im2col3d : {kernel : int * int * int, stride : int * int * int, padding : int * int * int, dilation : int * int * int} -> 'a t -> 'a t
+```
+
+`im2col3d params x` unfolds 4-D `[C, D, H, W]` or 5-D `[N, C, D, H, W]` input into `[C*kD*kH*kW, L_out]` or `[N, C*kD*kH*kW, L_out]`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-im2col3d.kernel"></a>`kernel` | `int * int * int` |  |
+| <a name="fld-im2col3d.stride"></a>`stride` | `int * int * int` |  |
+| <a name="fld-im2col3d.padding"></a>`padding` | `int * int * int` |  |
+| <a name="fld-im2col3d.dilation"></a>`dilation` | `int * int * int` |  |
+
+### <a name="val-col2im3d"></a>`col2im3d`
+
+```sml
+val col2im3d : {outputSize : int * int * int, kernel : int * int * int, stride : int * int * int, padding : int * int * int, dilation : int * int * int} -> 'a t -> 'a t
+```
+
+`col2im3d params col` folds 3-D patch columns back into `[C, oD, oH, oW]` or `[N, C, oD, oH, oW]` (exact [`im2col3d`](#val-im2col3d) adjoint).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-col2im3d.outputsize"></a>`outputSize` | `int * int * int` |  |
+| <a name="fld-col2im3d.kernel"></a>`kernel` | `int * int * int` |  |
+| <a name="fld-col2im3d.stride"></a>`stride` | `int * int * int` |  |
+| <a name="fld-col2im3d.padding"></a>`padding` | `int * int * int` |  |
+| <a name="fld-col2im3d.dilation"></a>`dilation` | `int * int * int` |  |
 
 ## Casting &amp; Higher-Order Maps
 
@@ -2683,6 +2802,30 @@ val bincount : {minlength : int} -> i64 -> i64
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-bincount.minlength"></a>`minlength` | `int` |  |
+
+## Pairwise Distances
+
+### <a name="val-cdist"></a>`cdist`
+
+```sml
+val cdist : dist_metric -> f64 * f64 -> f64
+```
+
+`cdist metric (x, y)` computes the `[m, n]` pairwise distance matrix between rows of `x` (`[m, d]`) and `y` (`[n, d]`).
+
+Uses the BLAS `dgemm` Gram trick with a direct-difference relative cancellation guard for Euclidean/SquaredEuclidean and L2 row normalization plus `dgemm` for Cosine.
+
+**Raises** [`TensorError.TensorError`](../sig/TENSOR_ERROR.md#exn-tensorerror) ([`TensorError.ShapeMismatch`](../sig/TENSOR_ERROR.md#con-shapemismatch), [`TensorError.InvalidShape`](../sig/TENSOR_ERROR.md#con-invalidshape), or [`TensorError.NonFiniteInput`](../sig/TENSOR_ERROR.md#con-nonfiniteinput)).
+
+### <a name="val-pdist"></a>`pdist`
+
+```sml
+val pdist : dist_metric -> f64 -> f64
+```
+
+`pdist metric x` computes the symmetric `[n, n]` pairwise distance matrix among rows of `x` (`[n, d]`) with exact `0.0` diagonal.
+
+**Raises** [`TensorError.TensorError`](../sig/TENSOR_ERROR.md#exn-tensorerror) ([`TensorError.ShapeMismatch`](../sig/TENSOR_ERROR.md#con-shapemismatch), [`TensorError.InvalidShape`](../sig/TENSOR_ERROR.md#con-invalidshape), or [`TensorError.NonFiniteInput`](../sig/TENSOR_ERROR.md#con-nonfiniteinput)).
 
 ---
 

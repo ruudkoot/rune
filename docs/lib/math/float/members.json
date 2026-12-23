@@ -1,0 +1,1084 @@
+{
+ "signatures": {
+  "COMPLEX": {
+   "doc": "Overflow-safe complex arithmetic, principal elementary functions, Lanczos\ncomplex Gamma, and Borwein complex Riemann Zeta.\n\n",
+   "page": "sig/COMPLEX.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {re : real, im : real}",
+     "doc": "A complex number `re + i * im` in rectangular Cartesian form.\n\n",
+     "page": "sig/COMPLEX.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : t",
+     "doc": "Additive identity `0 + 0i`.\n\n",
+     "page": "sig/COMPLEX.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : t",
+     "doc": "Multiplicative identity `1 + 0i`.\n\n",
+     "page": "sig/COMPLEX.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "i",
+     "spec": "val i : t",
+     "doc": "Principal imaginary unit `0 + 1i`.\n\n",
+     "page": "sig/COMPLEX.md#val-i"
+    },
+    {
+     "kind": "val",
+     "name": "rect",
+     "spec": "val rect : real * real -> t",
+     "doc": "`rect (re, im)` constructs the complex number `re + i * im`.\n\n**Example** `Real.== (#re (rect (3.0, 4.0)), 3.0) andalso Real.== (#im (rect (3.0, 4.0)), 4.0)`\n\n",
+     "page": "sig/COMPLEX.md#val-rect"
+    },
+    {
+     "kind": "val",
+     "name": "polar",
+     "spec": "val polar : real * real -> t",
+     "doc": "`polar (r, theta)` constructs the complex number `r * (cos theta + i * sin theta)`.\n\n",
+     "page": "sig/COMPLEX.md#val-polar"
+    },
+    {
+     "kind": "val",
+     "name": "fromReal",
+     "spec": "val fromReal : real -> t",
+     "doc": "`fromReal x` embeds the real number `x` as `x + 0i`.\n\n",
+     "page": "sig/COMPLEX.md#val-fromreal"
+    },
+    {
+     "kind": "val",
+     "name": "isFinite",
+     "spec": "val isFinite : t -> bool",
+     "doc": "`isFinite z` returns `true` when both the real and imaginary parts of `z` are finite.\n\n",
+     "page": "sig/COMPLEX.md#val-isfinite"
+    },
+    {
+     "kind": "val",
+     "name": "isNan",
+     "spec": "val isNan : t -> bool",
+     "doc": "`isNan z` returns `true` when either the real or imaginary part of `z` is NaN.\n\n",
+     "page": "sig/COMPLEX.md#val-isnan"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : t * t -> t",
+     "doc": "`add (z, w)` computes the complex sum `z + w`.\n\n",
+     "page": "sig/COMPLEX.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : t * t -> t",
+     "doc": "`sub (z, w)` computes the complex difference `z - w`.\n\n",
+     "page": "sig/COMPLEX.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : t * t -> t",
+     "doc": "`mul (z, w)` computes the complex product `z * w`.\n\n",
+     "page": "sig/COMPLEX.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "divide",
+     "spec": "val divide : t * t -> t",
+     "doc": "`divide (z, w)` computes the complex quotient `z / w` using power-of-two scaled Smith division so operands near `1e200` do not spuriously overflow or underflow.\n\n**Example** `Real.abs (#re (Complex.divide (rect (3.0e200, 4.0e200), rect (1.0e200, 2.0e200))) - 2.2) < 1.0e~12`\n\n",
+     "page": "sig/COMPLEX.md#val-divide"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : t -> t",
+     "doc": "`neg z` returns the additive inverse `-z`.\n\n",
+     "page": "sig/COMPLEX.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : real * t -> t",
+     "doc": "`scale (s, z)` multiplies both components of `z` by the real scalar `s`.\n\n",
+     "page": "sig/COMPLEX.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "conj",
+     "spec": "val conj : t -> t",
+     "doc": "`conj z` returns the complex conjugate `re - i * im`.\n\n",
+     "page": "sig/COMPLEX.md#val-conj"
+    },
+    {
+     "kind": "val",
+     "name": "abs",
+     "spec": "val abs : t -> real",
+     "doc": "`abs z` computes the overflow-safe modulus `sqrt(re^2 + im^2)`.\n\n**Example** `Real.abs (abs (rect (3.0e200, 4.0e200)) - 5.0e200) < 1.0e186`\n\n",
+     "page": "sig/COMPLEX.md#val-abs"
+    },
+    {
+     "kind": "val",
+     "name": "absSq",
+     "spec": "val absSq : t -> real",
+     "doc": "`absSq z` computes the squared modulus `re^2 + im^2`.\n\n",
+     "page": "sig/COMPLEX.md#val-abssq"
+    },
+    {
+     "kind": "val",
+     "name": "arg",
+     "spec": "val arg : t -> real",
+     "doc": "`arg z` returns the principal argument of `z` in `(-pi, pi]`.\n\n",
+     "page": "sig/COMPLEX.md#val-arg"
+    },
+    {
+     "kind": "val",
+     "name": "exp",
+     "spec": "val exp : t -> t",
+     "doc": "`exp z` computes the complex exponential `e^z`.\n\n",
+     "page": "sig/COMPLEX.md#val-exp"
+    },
+    {
+     "kind": "val",
+     "name": "ln",
+     "spec": "val ln : t -> t",
+     "doc": "`ln z` computes the principal complex natural logarithm with branch cut along `(-inf, 0)`.\n\n",
+     "page": "sig/COMPLEX.md#val-ln"
+    },
+    {
+     "kind": "val",
+     "name": "sqrt",
+     "spec": "val sqrt : t -> t",
+     "doc": "`sqrt z` computes the principal complex square root with non-negative real part and branch cut along `(-inf, 0)`.\n\n",
+     "page": "sig/COMPLEX.md#val-sqrt"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : t * t -> t",
+     "doc": "`pow (z, w)` computes the principal complex power `z^w = exp(w * ln z)`.\n\n",
+     "page": "sig/COMPLEX.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "powReal",
+     "spec": "val powReal : t * real -> t",
+     "doc": "`powReal (z, p)` computes the principal real power `z^p`.\n\n",
+     "page": "sig/COMPLEX.md#val-powreal"
+    },
+    {
+     "kind": "val",
+     "name": "sin",
+     "spec": "val sin : t -> t",
+     "doc": "`sin z` computes the complex sine of `z`.\n\n",
+     "page": "sig/COMPLEX.md#val-sin"
+    },
+    {
+     "kind": "val",
+     "name": "cos",
+     "spec": "val cos : t -> t",
+     "doc": "`cos z` computes the complex cosine of `z`.\n\n",
+     "page": "sig/COMPLEX.md#val-cos"
+    },
+    {
+     "kind": "val",
+     "name": "tan",
+     "spec": "val tan : t -> t",
+     "doc": "`tan z` computes the complex tangent of `z` without overflow at large imaginary parts.\n\n",
+     "page": "sig/COMPLEX.md#val-tan"
+    },
+    {
+     "kind": "val",
+     "name": "asin",
+     "spec": "val asin : t -> t",
+     "doc": "`asin z` computes the principal complex inverse sine following C99 branch cuts.\n\n",
+     "page": "sig/COMPLEX.md#val-asin"
+    },
+    {
+     "kind": "val",
+     "name": "acos",
+     "spec": "val acos : t -> t",
+     "doc": "`acos z` computes the principal complex inverse cosine following C99 branch cuts.\n\n",
+     "page": "sig/COMPLEX.md#val-acos"
+    },
+    {
+     "kind": "val",
+     "name": "atan",
+     "spec": "val atan : t -> t",
+     "doc": "`atan z` computes the principal complex inverse tangent following C99 branch cuts.\n\n",
+     "page": "sig/COMPLEX.md#val-atan"
+    },
+    {
+     "kind": "val",
+     "name": "sinh",
+     "spec": "val sinh : t -> t",
+     "doc": "`sinh z` computes the complex hyperbolic sine of `z`.\n\n",
+     "page": "sig/COMPLEX.md#val-sinh"
+    },
+    {
+     "kind": "val",
+     "name": "cosh",
+     "spec": "val cosh : t -> t",
+     "doc": "`cosh z` computes the complex hyperbolic cosine of `z`.\n\n",
+     "page": "sig/COMPLEX.md#val-cosh"
+    },
+    {
+     "kind": "val",
+     "name": "tanh",
+     "spec": "val tanh : t -> t",
+     "doc": "`tanh z` computes the complex hyperbolic tangent of `z` without overflow at large real parts.\n\n",
+     "page": "sig/COMPLEX.md#val-tanh"
+    },
+    {
+     "kind": "val",
+     "name": "asinh",
+     "spec": "val asinh : t -> t",
+     "doc": "`asinh z` computes the principal complex inverse hyperbolic sine following C99 Annex G branch cuts.\n\n",
+     "page": "sig/COMPLEX.md#val-asinh"
+    },
+    {
+     "kind": "val",
+     "name": "acosh",
+     "spec": "val acosh : t -> t",
+     "doc": "`acosh z` computes the principal complex inverse hyperbolic cosine following C99 Annex G branch cuts.\n\n",
+     "page": "sig/COMPLEX.md#val-acosh"
+    },
+    {
+     "kind": "val",
+     "name": "atanh",
+     "spec": "val atanh : t -> t",
+     "doc": "`atanh z` computes the principal complex inverse hyperbolic tangent following C99 Annex G branch cuts.\n\n",
+     "page": "sig/COMPLEX.md#val-atanh"
+    },
+    {
+     "kind": "val",
+     "name": "gamma",
+     "spec": "val gamma : t -> t",
+     "doc": "`gamma z` evaluates the complex Gamma function via the Lanczos approximation (`g = 7`, `N = 9`) and Euler reflection.\n\n**Example** `Real.abs (#re (gamma (fromReal 5.0)) - 24.0) < 1.0e~12`\n\n",
+     "page": "sig/COMPLEX.md#val-gamma"
+    },
+    {
+     "kind": "val",
+     "name": "zeta",
+     "spec": "val zeta : t -> t",
+     "doc": "`zeta s` evaluates the complex Riemann Zeta function via Borwein's accelerated alternating Dirichlet eta series and the functional equation.\n\n**Example** `Real.abs (#re (zeta (fromReal 2.0)) - Math.pi * Math.pi / 6.0) < 1.0e~13`\n\n",
+     "page": "sig/COMPLEX.md#val-zeta"
+    }
+   ]
+  },
+  "LIN_ALG": {
+   "doc": "Dense small-to-medium real linear algebra: LU, Cholesky, Householder QR,\n2x2/3x3 SVD and 3x3 determinant, general symmetric Jacobi eigensolver,\nPSD factor, and Thomas tridiagonal solver.\n\n",
+   "page": "sig/LIN_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "mat",
+     "spec": "type mat",
+     "doc": "An immutable dense row-major real matrix.\n\n",
+     "page": "sig/LIN_ALG.md#type-mat"
+    },
+    {
+     "kind": "exception",
+     "name": "SingularMatrix",
+     "spec": "exception SingularMatrix of string",
+     "doc": "Raised when a matrix is singular, rank-deficient, or not symmetric positive definite.\n\n",
+     "page": "sig/LIN_ALG.md#exn-singularmatrix"
+    },
+    {
+     "kind": "exception",
+     "name": "DimensionMismatch",
+     "spec": "exception DimensionMismatch of string",
+     "doc": "Raised when matrix or vector dimensions are incompatible or invalid.\n\n",
+     "page": "sig/LIN_ALG.md#exn-dimensionmismatch"
+    },
+    {
+     "kind": "val",
+     "name": "fromRows",
+     "spec": "val fromRows : real vector vector -> mat",
+     "doc": "`fromRows rows` builds a matrix from a vector of equal-length row vectors.\n\n**Raises** `DimensionMismatch` if the rows do not all have the same length.\n\n**Example** `rows (fromRows (Vector.fromList [Vector.fromList [1.0, 2.0], Vector.fromList [3.0, 4.0]])) = 2`\n\n",
+     "page": "sig/LIN_ALG.md#val-fromrows"
+    },
+    {
+     "kind": "val",
+     "name": "tabulate",
+     "spec": "val tabulate : int * int * (int * int -> real) -> mat",
+     "doc": "`tabulate (r, c, f)` builds an `r`\\-by-`c` matrix with entry `f (i, j)` at row `i` and column `j`.\n\n**Raises** `DimensionMismatch` if `r < 0` or `c < 0`.\n\n",
+     "page": "sig/LIN_ALG.md#val-tabulate"
+    },
+    {
+     "kind": "val",
+     "name": "identity",
+     "spec": "val identity : int -> mat",
+     "doc": "`identity n` builds the `n`\\-by-`n` identity matrix.\n\n**Raises** `DimensionMismatch` if `n < 0`.\n\n**Example** `Real.== (sub (identity 3, 1, 1), 1.0) andalso Real.== (sub (identity 3, 0, 2), 0.0)`\n\n",
+     "page": "sig/LIN_ALG.md#val-identity"
+    },
+    {
+     "kind": "val",
+     "name": "rows",
+     "spec": "val rows : mat -> int",
+     "doc": "`rows m` returns the number of rows of `m`.\n\n",
+     "page": "sig/LIN_ALG.md#val-rows"
+    },
+    {
+     "kind": "val",
+     "name": "cols",
+     "spec": "val cols : mat -> int",
+     "doc": "`cols m` returns the number of columns of `m`.\n\n",
+     "page": "sig/LIN_ALG.md#val-cols"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : mat * int * int -> real",
+     "doc": "`sub (m, i, j)` returns the entry at row `i` and column `j` of `m`.\n\n**Raises** `Subscript` if `i` or `j` is out of bounds.\n\n",
+     "page": "sig/LIN_ALG.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : mat -> mat",
+     "doc": "`transpose m` returns the transpose of `m`.\n\n",
+     "page": "sig/LIN_ALG.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "matVec",
+     "spec": "val matVec : mat * real vector -> real vector",
+     "doc": "`matVec (m, v)` computes the matrix-vector product `m * v`.\n\n**Raises** `DimensionMismatch` if `cols m <> Vector.length v`.\n\n",
+     "page": "sig/LIN_ALG.md#val-matvec"
+    },
+    {
+     "kind": "val",
+     "name": "matMul",
+     "spec": "val matMul : mat * mat -> mat",
+     "doc": "`matMul (a, b)` computes the matrix product `a * b`.\n\n**Raises** `DimensionMismatch` if `cols a <> rows b`.\n\n",
+     "page": "sig/LIN_ALG.md#val-matmul"
+    },
+    {
+     "kind": "val",
+     "name": "solveLu",
+     "spec": "val solveLu : mat * real vector -> real vector",
+     "doc": "`solveLu (a, b)` solves the square linear system `a * x = b` via Gaussian elimination with partial pivoting.\n\n**Raises** `DimensionMismatch` if `a` is not square or `Vector.length b <> rows a`.\n\n**Raises** `SingularMatrix` if `a` is singular or numerically non-invertible.\n\n**Example** `Real.abs (Vector.sub (solveLu (fromRows (Vector.fromList [Vector.fromList [2.0, 1.0], Vector.fromList [1.0, 3.0]]), Vector.fromList [5.0, 5.0]), 0) - 2.0) < 1.0e~12`\n\n",
+     "page": "sig/LIN_ALG.md#val-solvelu"
+    },
+    {
+     "kind": "val",
+     "name": "solveCholesky",
+     "spec": "val solveCholesky : mat * real vector -> real vector",
+     "doc": "`solveCholesky (a, b)` solves `a * x = b` for a symmetric positive-definite matrix `a` via Cholesky factorization `a = L * L^T`.\n\n**Raises** `DimensionMismatch` if `a` is not square or `Vector.length b <> rows a`.\n\n**Raises** `SingularMatrix` if `a` is not symmetric positive definite.\n\n",
+     "page": "sig/LIN_ALG.md#val-solvecholesky"
+    },
+    {
+     "kind": "val",
+     "name": "leastSquaresQr",
+     "spec": "val leastSquaresQr : mat * real vector -> {\n  coeffs : real vector,\n  residuals : real vector,\n  rss : real,\n  rMatrix : mat\n}",
+     "doc": "`leastSquaresQr (a, b)` solves the least-squares problem `min ||a * x - b||_2` via Householder QR factorization.\n\nReturns the coefficients, residuals `b - a * x`, residual sum of squares, and upper-triangular `R` factor.\n\n**Raises** `DimensionMismatch` if `rows a < cols a`, `cols a = 0`, or `Vector.length b <> rows a`.\n\n**Raises** `SingularMatrix` if `a` is rank-deficient.\n\n",
+     "page": "sig/LIN_ALG.md#val-leastsquaresqr"
+    },
+    {
+     "kind": "val",
+     "name": "svd2x2",
+     "spec": "val svd2x2 : (real * real * real * real) -> {\n  u : real * real * real * real,\n  s1 : real,\n  s2 : real,\n  vt : real * real * real * real\n}",
+     "doc": "`svd2x2 (a, b, c, d)` computes the exact singular value decomposition `U * diag(s1, s2) * V^T` of the 2x2 row-major matrix `((a, b), (c, d))` with `s1 >= s2 >= 0`.\n\n**Example** `Real.abs (#s1 (svd2x2 (3.0, 0.0, 0.0, ~2.0)) - 3.0) < 1.0e~14 andalso Real.abs (#s2 (svd2x2 (3.0, 0.0, 0.0, ~2.0)) - 2.0) < 1.0e~14`\n\n",
+     "page": "sig/LIN_ALG.md#val-svd2x2"
+    },
+    {
+     "kind": "val",
+     "name": "det3x3",
+     "spec": "val det3x3 : (real * real * real) * (real * real * real) * (real * real * real) -> real",
+     "doc": "`det3x3 (r0, r1, r2)` returns the determinant of the 3x3 row-major matrix with rows `r0`, `r1`, and `r2`.\n\n**Example** `Real.abs (det3x3 ((1.0, 0.0, 0.0), (0.0, 2.0, 0.0), (0.0, 0.0, ~3.0)) + 6.0) < 1.0e~14`\n\n",
+     "page": "sig/LIN_ALG.md#val-det3x3"
+    },
+    {
+     "kind": "val",
+     "name": "svd3x3",
+     "spec": "val svd3x3 : mat -> {u : mat, s : real * real * real, vt : mat}",
+     "doc": "`svd3x3 m` computes the singular value decomposition `U * diag(s1, s2, s3) * V^T` of a 3x3 matrix `m` with `s1 >= s2 >= s3 >= 0`.\n\nReturns orthogonal 3x3 matrices `u` and `vt` and descending singular values `s = (s1, s2, s3)`.\n\n**Raises** `DimensionMismatch` if `rows m <> 3` or `cols m <> 3`.\n\n**Raises** `SingularMatrix` if `m` contains non-finite entries.\n\n**Example** `let val {s = (s1, s2, s3), ...} = svd3x3 (fromRows (Vector.fromList [Vector.fromList [3.0, 0.0, 0.0], Vector.fromList [0.0, ~2.0, 0.0], Vector.fromList [0.0, 0.0, 1.0]])) in Real.abs (s1 - 3.0) < 1.0e~14 andalso Real.abs (s2 - 2.0) < 1.0e~14 andalso Real.abs (s3 - 1.0) < 1.0e~14 end`\n\n",
+     "page": "sig/LIN_ALG.md#val-svd3x3"
+    },
+    {
+     "kind": "val",
+     "name": "choleskyFactor",
+     "spec": "val choleskyFactor : mat -> mat",
+     "doc": "`choleskyFactor a` computes lower-triangular `L` with `a = L * L^T` for symmetric positive-definite `a`.\n\n**Raises** `DimensionMismatch` if `a` is not square.\n\n**Raises** `SingularMatrix` if `a` is not symmetric, contains non-finite entries, or is not positive definite.\n\n",
+     "page": "sig/LIN_ALG.md#val-choleskyfactor"
+    },
+    {
+     "kind": "val",
+     "name": "qrFactor",
+     "spec": "val qrFactor : mat -> {q : mat, r : mat}",
+     "doc": "`qrFactor a` computes thin Householder QR factorization `a = q * r` (`rows a >= cols a`).\n\nReturns `q` (`rows a`\\-by-`cols a` with orthonormal columns) and upper-triangular `r` (`cols a`\\-by-`cols a`).\n\n**Raises** `DimensionMismatch` if `rows a < cols a`.\n\n**Raises** `SingularMatrix` if `a` contains non-finite entries.\n\n",
+     "page": "sig/LIN_ALG.md#val-qrfactor"
+    },
+    {
+     "kind": "val",
+     "name": "psdLowerFactor",
+     "spec": "val psdLowerFactor : mat -> mat",
+     "doc": "`psdLowerFactor a` computes lower-triangular `L` with `L * L^T = a` for symmetric positive-semidefinite `a` (Cholesky with spectral-QR fallback).\n\n**Raises** `DimensionMismatch` if `a` is not square.\n\n**Raises** `SingularMatrix` if `a` is not symmetric or contains non-finite entries.\n\n",
+     "page": "sig/LIN_ALG.md#val-psdlowerfactor"
+    },
+    {
+     "kind": "val",
+     "name": "solveTridiagonal",
+     "spec": "val solveTridiagonal : {lower : real vector, diag : real vector, upper : real vector, rhs : real vector} -> real vector",
+     "doc": "`solveTridiagonal {lower, diag, upper, rhs}` solves a tridiagonal linear system in O(n) via the Thomas algorithm.\n\nSolves `lower[i - 1] * x[i - 1] + diag[i] * x[i] + upper[i] * x[i + 1] = rhs[i]` where `lower` and `upper` have length `max (0, n - 1)`.\n\n**Raises** `DimensionMismatch` if vector lengths are inconsistent.\n\n**Raises** `SingularMatrix` if a pivot is zero or an entry is non-finite.\n\n**Example** `Real.abs (Vector.sub (solveTridiagonal {lower = Vector.fromList [~1.0], diag = Vector.fromList [2.0, 2.0], upper = Vector.fromList [~1.0], rhs = Vector.fromList [1.0, 1.0]}, 0) - 1.0) < 1.0e~12`\n\n",
+     "page": "sig/LIN_ALG.md#val-solvetridiagonal"
+    },
+    {
+     "kind": "val",
+     "name": "symEigen",
+     "spec": "val symEigen : mat -> {values : real vector, vectors : mat}",
+     "doc": "`symEigen m` computes ascending eigenvalues and orthonormal column eigenvectors of any real symmetric `n`\\-by-`n` matrix `m`.\n\n**Raises** `DimensionMismatch` if `m` is not square.\n\n**Raises** `SingularMatrix` if `m` is not symmetric or contains non-finite entries.\n\n",
+     "page": "sig/LIN_ALG.md#val-symeigen"
+    },
+    {
+     "kind": "val",
+     "name": "toTensor",
+     "spec": "val toTensor : mat -> Tensor.f64",
+     "doc": "`toTensor m` returns the underlying rank-2 unboxed `Tensor.f64` view of `m` in O(1).\n\nExternal equivalents: NumPy numpy.asarray, Julia `Matrix`.\n\n",
+     "page": "sig/LIN_ALG.md#val-totensor"
+    },
+    {
+     "kind": "val",
+     "name": "fromTensor",
+     "spec": "val fromTensor : Tensor.f64 -> mat",
+     "doc": "`fromTensor t` validates that `t` has rank 2 and wraps it as a `mat` in O(1).\n\n**Raises** `DimensionMismatch` if `Tensor.rank t <> 2`.\n\nExternal equivalents: NumPy numpy.atleast\\_2d / rank-2 assertion.\n\n",
+     "page": "sig/LIN_ALG.md#val-fromtensor"
+    }
+   ]
+  },
+  "ODE": {
+   "doc": "Adaptive initial-value ordinary differential equation solvers: FSAL\nDormand-Prince RK45 with 4th-order dense output and stiff Rosenbrock23.\n\n",
+   "page": "sig/ODE.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    DormandPrince45\n  | Rosenbrock23Stiff",
+     "doc": "Time-integration scheme for initial-value problems.\n\n",
+     "page": "sig/ODE.md#type-method"
+    },
+    {
+     "kind": "datatype",
+     "name": "status",
+     "spec": "datatype status =\n    Completed\n  | StepLimitReached\n  | StepUnderflow\n  | StiffOrNonFinite",
+     "doc": "Termination status of an initial-value integration.\n\n",
+     "page": "sig/ODE.md#type-status"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  method : method,\n  rtol : real,\n  atol : real,\n  minStep : real,\n  maxStep : real option,\n  initialStep : real option,\n  maxSteps : int\n}",
+     "doc": "Adaptive solver configuration controlling method, tolerances, and step bounds.\n\n",
+     "page": "sig/ODE.md#type-options"
+    },
+    {
+     "kind": "type",
+     "name": "solution",
+     "spec": "type solution = {\n  status : status,\n  stepsTaken : int,\n  ts : real vector,\n  ys : real vector vector,\n  eval : real -> real vector\n}",
+     "doc": "Integration trajectory and continuous dense-output interpolant.\n\n",
+     "page": "sig/ODE.md#type-solution"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default solver options (`DormandPrince45`, `rtol = 1e-6`, `atol = 1e-9`, `minStep = 1e-12`, `maxSteps = 100000`).\n\n",
+     "page": "sig/ODE.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "solveIvp",
+     "spec": "val solveIvp : options -> {\n  rhs : real * real vector -> real vector,\n  t0 : real,\n  t1 : real,\n  y0 : real vector\n} -> solution",
+     "doc": "`solveIvp opts prob` integrates `y'(t) = rhs (t, y)` from `t0` to `t1` starting at `y0` under `opts`.\n\n**Example** `let val sol = solveIvp defaultOptions {rhs = fn (_, y) => y, t0 = 0.0, t1 = 1.0, y0 = Vector.fromList [1.0]} in #status sol = Completed andalso Real.abs (Vector.sub (#eval sol 1.0, 0) - Math.e) < 1.0e~5 end`\n\n",
+     "page": "sig/ODE.md#val-solveivp"
+    }
+   ]
+  },
+  "OPTIMIZE": {
+   "doc": "1D root-finding and nonlinear optimization: Brent, Levenberg-Marquardt,\nNelder-Mead, L-BFGS, L-BFGS-B, OWL-QN, conjugate gradient, and Tensor.f64 solvers.\n\n",
+   "page": "sig/OPTIMIZE.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "OptimizationError",
+     "spec": "exception OptimizationError of string",
+     "doc": "Raised when a bracket is invalid, an objective returns NaN/Inf, or iteration fails to converge.\n\n",
+     "page": "sig/OPTIMIZE.md#exn-optimizationerror"
+    },
+    {
+     "kind": "type",
+     "name": "root_result",
+     "spec": "type root_result = {\n  root : real,\n  value : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Result of a safeguarded 1D root solve.\n\n",
+     "page": "sig/OPTIMIZE.md#type-root_result"
+    },
+    {
+     "kind": "type",
+     "name": "opt_result",
+     "spec": "type opt_result = {\n  params : real vector,\n  objective : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Result of a multivariate optimization solve.\n\n",
+     "page": "sig/OPTIMIZE.md#type-opt_result"
+    },
+    {
+     "kind": "type",
+     "name": "tensor_opt_result",
+     "spec": "type tensor_opt_result = {\n  params : Tensor.f64,\n  objective : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Result of a `Tensor.f64` optimization solve.\n\n",
+     "page": "sig/OPTIMIZE.md#type-tensor_opt_result"
+    },
+    {
+     "kind": "val",
+     "name": "brent",
+     "spec": "val brent : {\n  f : real -> real,\n  a : real,\n  b : real,\n  tol : real,\n  maxIter : int\n} -> root_result",
+     "doc": "`brent spec` finds a root of `f` inside the sign-changing bracket `[a, b]` using Brent's method.\n\n**Raises** `OptimizationError` if `f a` and `f b` do not bracket a root or return non-finite values.\n\n**Example** `Real.abs (#root (Optimize.brent {f = fn x => x * x - 2.0, a = 1.0, b = 2.0, tol = 1.0e~12, maxIter = 100}) - Math.sqrt 2.0) < 1.0e~11`\n\n",
+     "page": "sig/OPTIMIZE.md#val-brent"
+    },
+    {
+     "kind": "val",
+     "name": "levenbergMarquardt",
+     "spec": "val levenbergMarquardt : {\n  residuals : real vector -> real vector,\n  initial : real vector,\n  tol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`levenbergMarquardt spec` minimizes `0.5 * ||residuals x||_2^2` via damped Gauss-Newton with central-difference Jacobian.\n\n**Raises** `OptimizationError` on empty initial vector or non-finite residual evaluations.\n\n",
+     "page": "sig/OPTIMIZE.md#val-levenbergmarquardt"
+    },
+    {
+     "kind": "val",
+     "name": "nelderMead",
+     "spec": "val nelderMead : {\n  objective : real vector -> real,\n  initial : real vector,\n  step : real vector,\n  tol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`nelderMead spec` minimizes scalar `objective` via derivative-free Nelder-Mead simplex search.\n\n**Raises** `OptimizationError` on empty initial vector or non-finite objective evaluations.\n\n",
+     "page": "sig/OPTIMIZE.md#val-neldermead"
+    },
+    {
+     "kind": "val",
+     "name": "lbfgs",
+     "spec": "val lbfgs : {\n  objective : real vector -> real,\n  grad : real vector -> real vector,\n  initial : real vector,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`lbfgs spec` minimizes `objective` via limited-memory BFGS with analytic gradients and strong Wolfe line search.\n\nUses Nocedal-Wright two-loop recursion with `historySize` curvature pairs and stops when `||g||_inf <= gradTol` or `||s||_inf <= stepTol`.\n\n**Raises** `OptimizationError` on invalid parameters, empty initial vector, or non-finite objective/gradient values.\n\n**Example** `#converged (Optimize.lbfgs {objective = fn v => let val x = Vector.sub (v, 0) - 2.0 in x * x end, grad = fn v => Vector.fromList [2.0 * (Vector.sub (v, 0) - 2.0)], initial = Vector.fromList [0.0], historySize = 5, gradTol = 1.0e~10, stepTol = 1.0e~12, maxIter = 50})`\n\n",
+     "page": "sig/OPTIMIZE.md#val-lbfgs"
+    },
+    {
+     "kind": "val",
+     "name": "conjugateGradient",
+     "spec": "val conjugateGradient : {\n  objective : real vector -> real,\n  grad : real vector -> real vector,\n  initial : real vector,\n  gradTol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`conjugateGradient spec` minimizes `objective` via Polak-Ribiere+ conjugate gradients and strong Wolfe line search.\n\nApplies automatic Powell orthogonality restarts and stops when `||g||_inf <= gradTol`.\n\n**Raises** `OptimizationError` on invalid parameters, empty initial vector, or non-finite objective/gradient values.\n\n**Example** `#converged (Optimize.conjugateGradient {objective = fn v => let val x = Vector.sub (v, 0) + 1.0 in x * x end, grad = fn v => Vector.fromList [2.0 * (Vector.sub (v, 0) + 1.0)], initial = Vector.fromList [3.0], gradTol = 1.0e~10, maxIter = 50})`\n\n",
+     "page": "sig/OPTIMIZE.md#val-conjugategradient"
+    },
+    {
+     "kind": "val",
+     "name": "lbfgsB",
+     "spec": "val lbfgsB : {\n  objective : real vector -> real,\n  grad : real vector -> real vector,\n  initial : real vector,\n  lower : real option vector,\n  upper : real option vector,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`lbfgsB spec` minimizes `objective` subject to box bounds `lower[i] <= x[i] <= upper[i]`.\n\nUses Byrd-Lu-Nocedal-Zhu generalized Cauchy point and compact L-BFGS subspace minimization over the free variables.\n\n**Raises** `OptimizationError` on invalid bounds, empty initial vector, or non-finite values.\n\n",
+     "page": "sig/OPTIMIZE.md#val-lbfgsb"
+    },
+    {
+     "kind": "val",
+     "name": "owlqn",
+     "spec": "val owlqn : {\n  objective : real vector -> real,\n  grad : real vector -> real vector,\n  initial : real vector,\n  l1Weights : real vector,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> opt_result",
+     "doc": "`owlqn spec` minimizes `objective x + sum_i l1Weights[i] * |x[i]|` via Orthant-Wise L-BFGS.\n\nUses Andrew-Gao (2007) pseudo-gradients and orthant-projected backtracking line search.\n\n**Raises** `OptimizationError` on negative or mismatched `l1Weights`, invalid parameters, or non-finite values.\n\n",
+     "page": "sig/OPTIMIZE.md#val-owlqn"
+    },
+    {
+     "kind": "val",
+     "name": "lbfgsTensor",
+     "spec": "val lbfgsTensor : {\n  objective : Tensor.f64 -> real,\n  grad : Tensor.f64 -> Tensor.f64,\n  initial : Tensor.f64,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> tensor_opt_result",
+     "doc": "`lbfgsTensor spec` minimizes `objective` over unboxed `Tensor.f64` without boxing copies.\n\n**Raises** `OptimizationError` on empty initial tensor, invalid parameters, or non-finite values.\n\n",
+     "page": "sig/OPTIMIZE.md#val-lbfgstensor"
+    },
+    {
+     "kind": "val",
+     "name": "lbfgsBTensor",
+     "spec": "val lbfgsBTensor : {\n  objective : Tensor.f64 -> real,\n  grad : Tensor.f64 -> Tensor.f64,\n  initial : Tensor.f64,\n  lower : Tensor.f64 option,\n  upper : Tensor.f64 option,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> tensor_opt_result",
+     "doc": "`lbfgsBTensor spec` minimizes `objective` over `Tensor.f64` with optional box bounds.\n\nNegative infinity in `lower` and positive infinity in `upper` denote unbounded coordinates.\n\n**Raises** `OptimizationError` on invalid bounds, shape mismatch, or non-finite values.\n\n",
+     "page": "sig/OPTIMIZE.md#val-lbfgsbtensor"
+    },
+    {
+     "kind": "val",
+     "name": "owlqnTensor",
+     "spec": "val owlqnTensor : {\n  objective : Tensor.f64 -> real,\n  grad : Tensor.f64 -> Tensor.f64,\n  initial : Tensor.f64,\n  l1Weights : Tensor.f64,\n  historySize : int,\n  gradTol : real,\n  stepTol : real,\n  maxIter : int\n} -> tensor_opt_result",
+     "doc": "`owlqnTensor spec` minimizes `objective x + sum_i l1Weights[i] * |x[i]|` over unboxed `Tensor.f64`.\n\n**Raises** `OptimizationError` on negative or mismatched `l1Weights`, invalid parameters, or non-finite values.\n\n",
+     "page": "sig/OPTIMIZE.md#val-owlqntensor"
+    },
+    {
+     "kind": "val",
+     "name": "conjugateGradientTensor",
+     "spec": "val conjugateGradientTensor : {\n  objective : Tensor.f64 -> real,\n  grad : Tensor.f64 -> Tensor.f64,\n  initial : Tensor.f64,\n  gradTol : real,\n  maxIter : int\n} -> tensor_opt_result",
+     "doc": "`conjugateGradientTensor spec` minimizes `objective` via Polak-Ribiere+ CG over unboxed `Tensor.f64`.\n\n**Raises** `OptimizationError` on empty initial tensor, invalid parameters, or non-finite values.\n\n",
+     "page": "sig/OPTIMIZE.md#val-conjugategradienttensor"
+    }
+   ]
+  },
+  "SPARSE_LIN_ALG": {
+   "doc": "Sparse CSR matrices, iterative preconditioned Conjugate Gradient, direct sparse\nLDL^T solver with RCM fill reduction, and Lanczos / power iteration eigensolvers.\n\n",
+   "page": "sig/SPARSE_LIN_ALG.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "csr_mat",
+     "spec": "type csr_mat",
+     "doc": "An immutable compressed sparse row (CSR) real matrix.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#type-csr_mat"
+    },
+    {
+     "kind": "datatype",
+     "name": "precond",
+     "spec": "datatype precond =\n    PrecondNone\n  | PrecondJacobi\n  | PrecondSsor of real\n  | PrecondIc0",
+     "doc": "Preconditioning strategy for Conjugate Gradient (`solveCg`).\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#type-precond"
+    },
+    {
+     "kind": "type",
+     "name": "cg_options",
+     "spec": "type cg_options = {\n  tol : real,\n  maxIter : int,\n  precond : precond\n}",
+     "doc": "Configuration for preconditioned Conjugate Gradient (`solveCg`).\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#type-cg_options"
+    },
+    {
+     "kind": "type",
+     "name": "cg_result",
+     "spec": "type cg_result = {\n  solution : real vector,\n  residualNorm : real,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Solution record returned by `solveCg`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#type-cg_result"
+    },
+    {
+     "kind": "type",
+     "name": "eigen_options",
+     "spec": "type eigen_options = {\n  k : int,\n  tol : real,\n  maxIter : int,\n  seed : Word64.word\n}",
+     "doc": "Configuration for Lanczos symmetric eigensolvers (`symEigenSmallest`, `symEigenLargest`).\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#type-eigen_options"
+    },
+    {
+     "kind": "type",
+     "name": "eigen_result",
+     "spec": "type eigen_result = {\n  values : real vector,\n  vectors : real vector vector,\n  converged : bool\n}",
+     "doc": "Eigenpairs returned by `symEigenSmallest` and `symEigenLargest`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#type-eigen_result"
+    },
+    {
+     "kind": "val",
+     "name": "fromTriplets",
+     "spec": "val fromTriplets : {rows : int, cols : int, entries : (int * int * real) list} -> csr_mat",
+     "doc": "`fromTriplets {rows, cols, entries}` builds a CSR matrix by sorting `(row, col)` triplets and summing duplicates.\n\n**Raises** `LinAlg.DimensionMismatch` if `rows < 0`, `cols < 0`, or any `(r, c, _)` index is out of bounds.\n\n**Raises** `Domain` if any entry value is non-finite.\n\n**Example** `nnz (fromTriplets {rows = 2, cols = 2, entries = [(0, 0, 1.0), (0, 0, 2.0), (1, 1, 4.0)]}) = 2`\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-fromtriplets"
+    },
+    {
+     "kind": "val",
+     "name": "fromCsr",
+     "spec": "val fromCsr : {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : real vector} -> csr_mat",
+     "doc": "`fromCsr {rows, cols, rowPtr, colIdx, values}` builds a CSR matrix from validated raw CSR arrays.\n\n**Raises** `LinAlg.DimensionMismatch` if dimensions or CSR pointer bounds are inconsistent.\n\n**Raises** `Domain` if any entry in `values` is non-finite.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-fromcsr"
+    },
+    {
+     "kind": "val",
+     "name": "fromCsrReal",
+     "spec": "val fromCsrReal : {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : RealVector.vector} -> csr_mat",
+     "doc": "`fromCsrReal {rows, cols, rowPtr, colIdx, values}` builds a CSR matrix directly from unboxed `RealVector.vector` values.\n\n**Raises** `LinAlg.DimensionMismatch` if dimensions or CSR pointer bounds are inconsistent.\n\n**Raises** `Domain` if any entry in `values` is non-finite.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-fromcsrreal"
+    },
+    {
+     "kind": "val",
+     "name": "rows",
+     "spec": "val rows : csr_mat -> int",
+     "doc": "`rows a` returns the number of rows of `a`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-rows"
+    },
+    {
+     "kind": "val",
+     "name": "cols",
+     "spec": "val cols : csr_mat -> int",
+     "doc": "`cols a` returns the number of columns of `a`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-cols"
+    },
+    {
+     "kind": "val",
+     "name": "nnz",
+     "spec": "val nnz : csr_mat -> int",
+     "doc": "`nnz a` returns the number of stored non-zero slots in `a`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-nnz"
+    },
+    {
+     "kind": "val",
+     "name": "rowPtr",
+     "spec": "val rowPtr : csr_mat -> int vector",
+     "doc": "`rowPtr a` returns the CSR row-pointer vector of length `rows a + 1`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-rowptr"
+    },
+    {
+     "kind": "val",
+     "name": "colIdx",
+     "spec": "val colIdx : csr_mat -> int vector",
+     "doc": "`colIdx a` returns the sorted per-row column-index vector of length `nnz a`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-colidx"
+    },
+    {
+     "kind": "val",
+     "name": "valuesReal",
+     "spec": "val valuesReal : csr_mat -> RealVector.vector",
+     "doc": "`valuesReal a` returns the unboxed non-zero values as `RealVector.vector` in O(1).\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-valuesreal"
+    },
+    {
+     "kind": "val",
+     "name": "rowEntries",
+     "spec": "val rowEntries : csr_mat * int -> (int * real) list",
+     "doc": "`rowEntries (a, r)` returns the `(col, value)` pairs of row `r` in ascending column order.\n\n**Raises** `Subscript` if `r < 0` or `r >= rows a`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-rowentries"
+    },
+    {
+     "kind": "val",
+     "name": "sliceRows",
+     "spec": "val sliceRows : csr_mat * int vector -> csr_mat",
+     "doc": "`sliceRows (a, idxs)` extracts rows at `idxs` in order into a new `csr_mat`.\n\n**Raises** `Subscript` if any index in `idxs` is outside `[0, rows a)`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-slicerows"
+    },
+    {
+     "kind": "val",
+     "name": "scaleRows",
+     "spec": "val scaleRows : csr_mat * Tensor.f64 -> csr_mat",
+     "doc": "`scaleRows (a, w)` scales row `r` of `a` by `w[r]` for 1-D `Tensor.f64` `w` of length `rows a`.\n\n**Raises** `LinAlg.DimensionMismatch` if `w` is not rank-1 of length `rows a`.\n\n**Raises** `Domain` if `w` or any scaled entry is non-finite.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-scalerows"
+    },
+    {
+     "kind": "val",
+     "name": "scaleCols",
+     "spec": "val scaleCols : csr_mat * Tensor.f64 -> csr_mat",
+     "doc": "`scaleCols (a, w)` scales column `c` of `a` by `w[c]` for 1-D `Tensor.f64` `w` of length `cols a`.\n\n**Raises** `LinAlg.DimensionMismatch` if `w` is not rank-1 of length `cols a`.\n\n**Raises** `Domain` if `w` or any scaled entry is non-finite.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-scalecols"
+    },
+    {
+     "kind": "val",
+     "name": "colNormsSq",
+     "spec": "val colNormsSq : csr_mat -> Tensor.f64",
+     "doc": "`colNormsSq a` returns a 1-D `[cols a]` `Tensor.f64` of squared L2 column norms.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-colnormssq"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : csr_mat -> csr_mat",
+     "doc": "`transpose a` returns the sparse transpose `a^T`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "matVec",
+     "spec": "val matVec : csr_mat * real vector -> real vector",
+     "doc": "`matVec (a, x)` computes the sparse matrix-vector product `a * x`.\n\n**Raises** `LinAlg.DimensionMismatch` if `Vector.length x <> cols a`.\n\n**Example** `Real.abs (Vector.sub (matVec (fromTriplets {rows = 2, cols = 2, entries = [(0, 1, 3.0), (1, 0, 2.0)]}, Vector.fromList [5.0, 7.0]), 0) - 21.0) < 1.0e~14`\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-matvec"
+    },
+    {
+     "kind": "val",
+     "name": "matVecT",
+     "spec": "val matVecT : csr_mat * real vector -> real vector",
+     "doc": "`matVecT (a, y)` computes the transposed matrix-vector product `a^T * y`.\n\n**Raises** `LinAlg.DimensionMismatch` if `Vector.length y <> rows a`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-matvect"
+    },
+    {
+     "kind": "val",
+     "name": "matMulDense",
+     "spec": "val matMulDense : csr_mat * Tensor.f64 -> Tensor.f64",
+     "doc": "`matMulDense (a, x)` computes `a * x` for rank-2 `[cols a, k]` `Tensor.f64`, returning `[rows a, k]`.\n\n**Raises** `LinAlg.DimensionMismatch` if `x` is not rank-2 with `cols a` rows.\n\n**Raises** `Domain` if `x` contains non-finite entries.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-matmuldense"
+    },
+    {
+     "kind": "val",
+     "name": "matMulDenseT",
+     "spec": "val matMulDenseT : csr_mat * Tensor.f64 -> Tensor.f64",
+     "doc": "`matMulDenseT (a, x)` computes `a^T * x` for rank-2 `[rows a, k]` `Tensor.f64`, returning `[cols a, k]`.\n\n**Raises** `LinAlg.DimensionMismatch` if `x` is not rank-2 with `rows a` rows.\n\n**Raises** `Domain` if `x` contains non-finite entries.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-matmuldenset"
+    },
+    {
+     "kind": "val",
+     "name": "toTensor",
+     "spec": "val toTensor : csr_mat -> Tensor.f64",
+     "doc": "`toTensor a` converts sparse `a` to a dense `[rows a, cols a]` `Tensor.f64`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-totensor"
+    },
+    {
+     "kind": "val",
+     "name": "fromTensor",
+     "spec": "val fromTensor : {tol : real} -> Tensor.f64 -> csr_mat",
+     "doc": "`fromTensor {tol} t` builds a CSR matrix from entries of rank-2 `Tensor.f64` `t` with `|v| > tol`.\n\n**Raises** `LinAlg.DimensionMismatch` if `t` does not have rank 2.\n\n**Raises** `Domain` if `tol < 0.0`, `tol` is non-finite, or `t` contains non-finite entries.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-fromtensor"
+    },
+    {
+     "kind": "val",
+     "name": "diag",
+     "spec": "val diag : csr_mat -> real vector",
+     "doc": "`diag a` returns the main diagonal of `a` with length `min (rows a, cols a)`.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-diag"
+    },
+    {
+     "kind": "val",
+     "name": "rcmOrder",
+     "spec": "val rcmOrder : csr_mat -> int vector",
+     "doc": "`rcmOrder a` computes a Reverse Cuthill-McKee fill-reducing vertex permutation of `0 .. rows a - 1`.\n\n**Raises** `LinAlg.DimensionMismatch` if `a` is not square.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-rcmorder"
+    },
+    {
+     "kind": "val",
+     "name": "solveCg",
+     "spec": "val solveCg : cg_options -> csr_mat * real vector * real vector option -> cg_result",
+     "doc": "`solveCg opts (a, b, x0)` solves symmetric positive-definite `a * x = b` via preconditioned Conjugate Gradient.\n\n**Raises** `LinAlg.DimensionMismatch` if `a` is not square or `b`/`x0` lengths do not match `rows a`.\n\n**Raises** `LinAlg.SingularMatrix` if `a` is not symmetric.\n\n**Raises** `Domain` if `tol <= 0.0`, `maxIter < 0`, `omega` in `PrecondSsor` is outside `(0, 2)`, or inputs are non-finite.\n\n**Example** `Real.abs (Vector.sub (#solution (solveCg {tol = 1.0e~12, maxIter = 50, precond = PrecondJacobi} (fromTriplets {rows = 2, cols = 2, entries = [(0, 0, 4.0), (0, 1, 1.0), (1, 0, 1.0), (1, 1, 3.0)]}, Vector.fromList [1.0, 2.0], NONE)), 0) - (1.0 / 11.0)) < 1.0e~10`\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-solvecg"
+    },
+    {
+     "kind": "val",
+     "name": "solveSparseSym",
+     "spec": "val solveSparseSym : csr_mat * real vector -> real vector",
+     "doc": "`solveSparseSym (a, b)` solves symmetric positive-definite `a * x = b` via RCM ordering and sparse LDL^T factorization.\n\n**Raises** `LinAlg.DimensionMismatch` if `a` is not square or `Vector.length b <> rows a`.\n\n**Raises** `LinAlg.SingularMatrix` if `a` is not symmetric or encounters a zero or non-positive pivot.\n\n**Raises** `Domain` if `b` contains non-finite values.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-solvesparsesym"
+    },
+    {
+     "kind": "val",
+     "name": "symEigenSmallest",
+     "spec": "val symEigenSmallest : eigen_options -> csr_mat -> eigen_result",
+     "doc": "`symEigenSmallest opts a` computes the `min (k, rows a)` smallest eigenpairs of symmetric `a` via reorthogonalized Lanczos.\n\n**Raises** `LinAlg.DimensionMismatch` if `a` is not square.\n\n**Raises** `LinAlg.SingularMatrix` if `a` is not symmetric.\n\n**Raises** `Domain` if `k < 0`, `maxIter < 0`, or `tol <= 0.0` or non-finite.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-symeigensmallest"
+    },
+    {
+     "kind": "val",
+     "name": "symEigenLargest",
+     "spec": "val symEigenLargest : eigen_options -> csr_mat -> eigen_result",
+     "doc": "`symEigenLargest opts a` computes the `min (k, rows a)` largest eigenpairs of symmetric `a` via reorthogonalized Lanczos.\n\n**Raises** `LinAlg.DimensionMismatch` if `a` is not square.\n\n**Raises** `LinAlg.SingularMatrix` if `a` is not symmetric.\n\n**Raises** `Domain` if `k < 0`, `maxIter < 0`, or `tol <= 0.0` or non-finite.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-symeigenlargest"
+    },
+    {
+     "kind": "val",
+     "name": "powerIteration",
+     "spec": "val powerIteration : {tol : real, maxIter : int, seed : Word64.word} -> (real vector -> real vector) * int -> {\n  value : real,\n  vector : real vector,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "`powerIteration opts (matvec, n)` estimates the dominant eigenpair of linear operator `matvec` on `R^n`.\n\n**Raises** `LinAlg.DimensionMismatch` if `n < 0` or `matvec` returns a vector of wrong length.\n\n**Raises** `Domain` if `tol <= 0.0` or non-finite, `maxIter < 0`, or `matvec` produces non-finite values.\n\n",
+     "page": "sig/SPARSE_LIN_ALG.md#val-poweriteration"
+    }
+   ]
+  },
+  "SPECIAL": {
+   "doc": "Special mathematical functions: error functions, gamma/beta families,\nregularized incomplete gamma and beta, Bessel J, and sinc.\n\n",
+   "page": "sig/SPECIAL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "erf",
+     "spec": "val erf : real -> real",
+     "doc": "`erf x` evaluates the Gauss error function `(2 / sqrt pi) * integral_0^x exp(-t^2) dt` via Cody's rational Chebyshev approximations.\n\n**Example** `Real.abs (erf 1.0 - 0.8427007929497149) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-erf"
+    },
+    {
+     "kind": "val",
+     "name": "erfc",
+     "spec": "val erfc : real -> real",
+     "doc": "`erfc x` evaluates the complementary error function `1 - erf x` accurately in the tails via Cody's rational Chebyshev approximations.\n\n**Example** `Real.abs (erfc 0.0 - 1.0) < 1.0e~15`\n\n",
+     "page": "sig/SPECIAL.md#val-erfc"
+    },
+    {
+     "kind": "val",
+     "name": "erfinv",
+     "spec": "val erfinv : real -> real",
+     "doc": "`erfinv y` evaluates the inverse error function on `(-1, 1)` via Wichura AS 241 rational initialization and Halley refinement.\n\n**Example** `Real.abs (erf (erfinv 0.5) - 0.5) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-erfinv"
+    },
+    {
+     "kind": "val",
+     "name": "gamma",
+     "spec": "val gamma : real -> real",
+     "doc": "`gamma x` evaluates the real Euler Gamma function via the Lanczos approximation (`g = 7`, `N = 9`) and Euler reflection.\n\n**Example** `Real.abs (gamma 0.5 - Math.sqrt Math.pi) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-gamma"
+    },
+    {
+     "kind": "val",
+     "name": "lgamma",
+     "spec": "val lgamma : real -> real",
+     "doc": "`lgamma x` evaluates `ln |Gamma(x)|` accurately without overflow for large arguments.\n\n",
+     "page": "sig/SPECIAL.md#val-lgamma"
+    },
+    {
+     "kind": "val",
+     "name": "digamma",
+     "spec": "val digamma : real -> real",
+     "doc": "`digamma x` evaluates the logarithmic derivative `psi(x) = Gamma'(x) / Gamma(x)`.\n\n",
+     "page": "sig/SPECIAL.md#val-digamma"
+    },
+    {
+     "kind": "val",
+     "name": "beta",
+     "spec": "val beta : real * real -> real",
+     "doc": "`beta (a, b)` evaluates the Euler Beta function `Gamma(a) * Gamma(b) / Gamma(a + b)` for positive `a` and `b`.\n\n",
+     "page": "sig/SPECIAL.md#val-beta"
+    },
+    {
+     "kind": "val",
+     "name": "lbeta",
+     "spec": "val lbeta : real * real -> real",
+     "doc": "`lbeta (a, b)` evaluates `ln B(a, b)` for positive `a` and `b` using Stirling remainder cancellation for large arguments.\n\n",
+     "page": "sig/SPECIAL.md#val-lbeta"
+    },
+    {
+     "kind": "val",
+     "name": "regGammaP",
+     "spec": "val regGammaP : real * real -> real",
+     "doc": "`regGammaP (a, x)` evaluates the regularized lower incomplete gamma function `P(a, x) = gamma(a, x) / Gamma(a)` for `a > 0` and `x >= 0`.\n\n**Example** `Real.abs (regGammaP (1.0, 1.0) - (1.0 - Math.exp ~1.0)) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-reggammap"
+    },
+    {
+     "kind": "val",
+     "name": "regGammaQ",
+     "spec": "val regGammaQ : real * real -> real",
+     "doc": "`regGammaQ (a, x)` evaluates the regularized upper incomplete gamma function `Q(a, x) = 1 - P(a, x)` for `a > 0` and `x >= 0`.\n\n",
+     "page": "sig/SPECIAL.md#val-reggammaq"
+    },
+    {
+     "kind": "val",
+     "name": "regBetaI",
+     "spec": "val regBetaI : real * real * real -> real",
+     "doc": "`regBetaI (a, b, x)` evaluates the regularized incomplete beta function `I_x(a, b)` for `a > 0`, `b > 0`, and `x in [0, 1]`.\n\n**Example** `Real.abs (regBetaI (2.0, 3.0, 0.5) - 0.6875) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-regbetai"
+    },
+    {
+     "kind": "val",
+     "name": "besselJ0",
+     "spec": "val besselJ0 : real -> real",
+     "doc": "`besselJ0 x` evaluates the Bessel function of the first kind of order zero `J_0(x)`.\n\n**Example** `Real.abs (besselJ0 0.0 - 1.0) < 1.0e~15`\n\n",
+     "page": "sig/SPECIAL.md#val-besselj0"
+    },
+    {
+     "kind": "val",
+     "name": "besselJ1",
+     "spec": "val besselJ1 : real -> real",
+     "doc": "`besselJ1 x` evaluates the Bessel function of the first kind of order one `J_1(x)`.\n\n",
+     "page": "sig/SPECIAL.md#val-besselj1"
+    },
+    {
+     "kind": "val",
+     "name": "besselJn",
+     "spec": "val besselJn : int * real -> real",
+     "doc": "`besselJn (n, x)` evaluates the Bessel function of the first kind of integer order `n`, `J_n(x)`.\n\n",
+     "page": "sig/SPECIAL.md#val-besseljn"
+    },
+    {
+     "kind": "val",
+     "name": "besselI0",
+     "spec": "val besselI0 : real -> real",
+     "doc": "`besselI0 x` evaluates the modified Bessel function of the first kind of order zero `I_0(x)`.\n\n**Example** `Real.abs (besselI0 0.0 - 1.0) < 1.0e~15 andalso Real.abs (besselI0 1.0 - 1.2660658777520084) < 1.0e~14`\n\n",
+     "page": "sig/SPECIAL.md#val-besseli0"
+    },
+    {
+     "kind": "val",
+     "name": "sinc",
+     "spec": "val sinc : real -> real",
+     "doc": "`sinc x` evaluates the unnormalized cardinal sine `sin(x) / x` with `sinc 0.0 = 1.0`.\n\n**Example** `Real.== (sinc 0.0, 1.0) andalso Real.abs (sinc (Math.pi * 0.5) - 2.0 / Math.pi) < 1.0e~15`\n\n",
+     "page": "sig/SPECIAL.md#val-sinc"
+    },
+    {
+     "kind": "val",
+     "name": "sincPi",
+     "spec": "val sincPi : real -> real",
+     "doc": "`sincPi x` evaluates the normalized cardinal sine `sin(pi * x) / (pi * x)` with `sincPi 0.0 = 1.0`.\n\n**Example** `Real.== (sincPi 0.0, 1.0) andalso Real.abs (sincPi 0.5 - 2.0 / Math.pi) < 1.0e~15`\n\n",
+     "page": "sig/SPECIAL.md#val-sincpi"
+    },
+    {
+     "kind": "val",
+     "name": "expm1",
+     "spec": "val expm1 : real -> real",
+     "doc": "`expm1 x` evaluates `exp(x) - 1` accurately without cancellation near `0.0`.\n\n**Example** `Real.abs (expm1 1.0e~12 - 1.0e~12) <= 1.0e~24`\n\n",
+     "page": "sig/SPECIAL.md#val-expm1"
+    },
+    {
+     "kind": "val",
+     "name": "log1p",
+     "spec": "val log1p : real -> real",
+     "doc": "`log1p x` evaluates `ln(1 + x)` accurately without cancellation near `0.0`.\n\n**Example** `Real.abs (log1p 1.0e~12 - 1.0e~12) <= 1.0e~24`\n\n",
+     "page": "sig/SPECIAL.md#val-log1p"
+    },
+    {
+     "kind": "val",
+     "name": "hypot",
+     "spec": "val hypot : real * real -> real",
+     "doc": "`hypot (x, y)` evaluates `sqrt(x^2 + y^2)` without spurious intermediate overflow or underflow.\n\n**Example** `Real.abs (hypot (3.0e200, 4.0e200) - 5.0e200) < 1.0e186`\n\n",
+     "page": "sig/SPECIAL.md#val-hypot"
+    }
+   ]
+  },
+  "SPLINE": {
+   "doc": "Piecewise cubic, monotone Fritsch-Carlson PCHIP, and Akima splines with\nfirst and second derivatives.\n\n",
+   "page": "sig/SPLINE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "A fitted one-dimensional piecewise cubic spline interpolant.\n\n",
+     "page": "sig/SPLINE.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "kind",
+     "spec": "datatype kind =\n    NaturalCubic\n  | ClampedCubic of real * real\n  | NotAKnotCubic\n  | MonotonePchip\n  | Akima",
+     "doc": "Spline boundary condition and slope-estimation strategy.\n\n",
+     "page": "sig/SPLINE.md#type-kind"
+    },
+    {
+     "kind": "exception",
+     "name": "SplineError",
+     "spec": "exception SplineError of string",
+     "doc": "Raised when knot data or sampling counts are invalid.\n\n",
+     "page": "sig/SPLINE.md#exn-splineerror"
+    },
+    {
+     "kind": "val",
+     "name": "fit",
+     "spec": "val fit : kind -> real vector * real vector -> t",
+     "doc": "`fit kind (xs, ys)` fits a piecewise cubic spline of type `kind` through strictly increasing knots `xs` and values `ys`.\n\n**Raises** `SplineError` if `xs` and `ys` have unequal length, fewer than 2 knots, non-finite values, or non-strictly-increasing `xs`.\n\n**Example** `Real.abs (eval (fit NaturalCubic (Vector.fromList [0.0, 1.0, 2.0], Vector.fromList [0.0, 1.0, 4.0]), 1.0) - 1.0) < 1.0e~14`\n\n",
+     "page": "sig/SPLINE.md#val-fit"
+    },
+    {
+     "kind": "val",
+     "name": "domain",
+     "spec": "val domain : t -> real * real",
+     "doc": "`domain s` returns the endpoint knot interval `(xMin, xMax)` of `s`.\n\n",
+     "page": "sig/SPLINE.md#val-domain"
+    },
+    {
+     "kind": "val",
+     "name": "eval",
+     "spec": "val eval : t * real -> real",
+     "doc": "`eval (s, x)` evaluates the spline `s` at `x` (extrapolating smoothly using the boundary cubic outside `domain s`).\n\n",
+     "page": "sig/SPLINE.md#val-eval"
+    },
+    {
+     "kind": "val",
+     "name": "deriv",
+     "spec": "val deriv : t * real -> real",
+     "doc": "`deriv (s, x)` evaluates the exact first derivative `s'(x)` of `s` at `x`.\n\n",
+     "page": "sig/SPLINE.md#val-deriv"
+    },
+    {
+     "kind": "val",
+     "name": "secondDeriv",
+     "spec": "val secondDeriv : t * real -> real",
+     "doc": "`secondDeriv (s, x)` evaluates the exact second derivative `s''(x)` of `s` at `x`.\n\n",
+     "page": "sig/SPLINE.md#val-secondderiv"
+    },
+    {
+     "kind": "val",
+     "name": "sample",
+     "spec": "val sample : t * int -> (real * real) vector",
+     "doc": "`sample (s, n)` evaluates `s` at `n` evenly spaced points across `domain s` (inclusive of both endpoints when `n >= 2`).\n\n**Raises** `SplineError` if `n < 1`.\n\n",
+     "page": "sig/SPLINE.md#val-sample"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Complex": "COMPLEX",
+  "LinAlg": "LIN_ALG",
+  "Ode": "ODE",
+  "Optimize": "OPTIMIZE",
+  "SparseLinAlg": "SPARSE_LIN_ALG",
+  "Special": "SPECIAL",
+  "Spline": "SPLINE"
+ }
+}

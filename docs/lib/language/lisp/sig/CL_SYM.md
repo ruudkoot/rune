@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 64 of 64 entries documented |
+| Documentation | 66 of 66 entries documented |
 | Tests | not listed |
 | Source | [lib/language/lisp/pkg/cl\_sym\_sig.sml](../../../../../lib/language/lisp/pkg/cl_sym_sig.sml) |
 
@@ -114,6 +114,13 @@ sig
   val <a href="#val-putprop">putProp</a> : 'v registry * sym * sym * 'v -&gt; 'v
   val <a href="#val-remprop">remProp</a> : 'v registry * sym * sym -&gt; bool
   val <a href="#val-copysymbolcell">copySymbolCell</a> : 'v registry * sym * bool -&gt; sym
+  val <a href="#val-setlazyfunhooks">setLazyFunHooks</a> :
+    'v registry * {
+      <a href="#fld-setlazyfunhooks.check">check</a> : sym -&gt; bool,
+      <a href="#fld-setlazyfunhooks.lookup">lookup</a> : sym -&gt; 'v option,
+      <a href="#fld-setlazyfunhooks.beforeunbind">beforeUnbind</a> : sym -&gt; unit
+    } -&gt; unit
+  val <a href="#val-resetlazyfuns">resetLazyFuns</a> : 'v registry -&gt; unit
 end
 </pre>
 
@@ -708,6 +715,34 @@ val copySymbolCell : 'v registry * sym * bool -> sym
 
 When `copyProps` is `true`, copies value, function, `setf` function, and
 property list entries in `reg`.
+
+### <a name="val-setlazyfunhooks"></a>`setLazyFunHooks`
+
+```sml
+val setLazyFunHooks :
+  'v registry * {
+    check : sym -> bool,
+    lookup : sym -> 'v option,
+    beforeUnbind : sym -> unit
+  } -> unit
+```
+
+`setLazyFunHooks (reg, hooks)` registers callbacks used when a symbol has
+no materialized function cell yet, preserving lazy built-in primitives.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-setlazyfunhooks.check"></a>`check` | `sym -> bool` |  |
+| <a name="fld-setlazyfunhooks.lookup"></a>`lookup` | `sym -> 'v option` |  |
+| <a name="fld-setlazyfunhooks.beforeunbind"></a>`beforeUnbind` | `sym -> unit` |  |
+
+### <a name="val-resetlazyfuns"></a>`resetLazyFuns`
+
+```sml
+val resetLazyFuns : 'v registry -> unit
+```
+
+`resetLazyFuns reg` clears [`fmakunbound`](#val-fmakunbound) tombstones recorded in `reg`.
 
 ---
 

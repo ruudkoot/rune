@@ -1,7 +1,8 @@
 # Index: X
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [m](m.md) [n](n.md) [o](o.md) [pa-pk](pa-pk.md) [pl-pz](pl-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-se](sa-se.md) [sf-sr](sf-sr.md) [ss-sz](ss-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) **x** [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [ma-md](ma-md.md) [me-mz](me-mz.md) [n](n.md) [o](o.md) [pa-pl](pa-pl.md) [pm-pz](pm-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sf](sa-sf.md) [sg-ss](sg-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) **x** [y](y.md) [z](z.md) [symbols](symbols.md)
 
+- `x` (val): [INT_POLY](../math/poly/sig/INT_POLY.md#val-x) (`math/poly`), [POLY](../math/poly/sig/POLY.md#val-x) (`math/poly`), [RAT_POLY](../math/poly/sig/RAT_POLY.md#val-x) (`math/poly`)
 - `X25519` (con): [TLS_TYPES](../tls/sig/TLS_TYPES.md#con-x25519) (`tls`)
 - `x25519` (val): [EC](../crypto/sig/EC.md#val-x25519) (`crypto`)
 - `x25519Base` (val): [EC](../crypto/sig/EC.md#val-x25519base) (`crypto`)
@@ -25,8 +26,8 @@
 - `X86` (con): [BCJ](../compress/sig/BCJ.md#con-x86) (`compress`), [BINFMT_ARCH](../binfmt/sig/BINFMT_ARCH.md#con-x86) (`binfmt`)
 - `X86_64` (con): [BINFMT_ARCH](../binfmt/sig/BINFMT_ARCH.md#con-x86_64) (`binfmt`)
 - `xades_info` (type): [XML_DSIG](../xmldsig/sig/XML_DSIG.md#type-xades_info) (`xmldsig`)
-- `xavierNormal` (val): [TENSOR](../tensor/sig/TENSOR.md#val-xaviernormal) (`tensor`)
-- `xavierUniform` (val): [TENSOR](../tensor/sig/TENSOR.md#val-xavieruniform) (`tensor`)
+- `xavierNormal` (val): [NN_INIT](../nn/sig/NN_INIT.md#val-xaviernormal) (`nn`), [TENSOR](../tensor/sig/TENSOR.md#val-xaviernormal) (`tensor`)
+- `xavierUniform` (val): [NN_INIT](../nn/sig/NN_INIT.md#val-xavieruniform) (`nn`), [TENSOR](../tensor/sig/TENSOR.md#val-xavieruniform) (`tensor`)
 - `xchacha20Crypt` (val): [CHACHA20](../crypto/sig/CHACHA20.md#val-xchacha20crypt) (`crypto`)
 - `xdev` (val): [POSIX_ERROR](../basis/sig/POSIX_ERROR.md#val-xdev) (`basis`)
 - `XDM` (sig): [`xdm`](../xdm/sig/XDM.md)
@@ -124,6 +125,7 @@
 - `xmpMetadata` (val): [PDF](../pdf/sig/PDF.md#val-xmpmetadata) (`pdf`)
 - `xmpRawBytes` (val): [PDF](../pdf/sig/PDF.md#val-xmprawbytes) (`pdf`)
 - `xmpRdfGraph` (val): [PDF_XMP](../pdf-xmp/sig/PDF_XMP.md#val-xmprdfgraph) (`pdf/xmp`)
+- `xnCtx` (val): [ELL](../math/curve/sig/ELL.md#val-xnctx) (`math/curve`)
 - `XOF` (sig): [`digest`](../digest/sig/XOF.md)
 - `xor` (val): [BDD](../bdd/sig/BDD.md#val-xor) (`bdd`)
 - `xorb` (val): [INT_INF](../basis/sig/INT_INF.md#val-xorb) (`basis`), [WORD](../basis/sig/WORD.md#val-xorb) (`basis`)

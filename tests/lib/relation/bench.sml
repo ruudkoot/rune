@@ -1,4 +1,4 @@
-(* libraries: test/unit collections calendar math rational sqlite csv relation *)
+(* libraries: test/unit collections calendar math/float math/stats rational sqlite csv relation *)
 (* Deterministic -O2 benchmark suite and fast test-lib smoke check for lib/relation
    and lib/csv (docs/plans/lib/relation.md, M14).
    Default (no --bench): runs a fast (<2s) smoke check of all kernels under Test/Main.

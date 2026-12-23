@@ -13,10 +13,10 @@
 ## Synopsis
 
 ```sml
-structure Gf2Field :> COEFF_FIELD
+structure Gf2Field :> COEFF_FIELD where type t = bool
 ```
 
-Gf2Field: finite prime field GF(2).
+Gf2Field: finite prime field GF(2) backed by [`MathAlg.Gf2Field`](../../math/algebra/str/MathAlg.Gf2Field.md).
 
 ## Members
 
@@ -24,19 +24,19 @@ What each means is on [`COEFF_FIELD`](../sig/COEFF_FIELD.md); the types are this
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`t`](../sig/COEFF_FIELD.md#type-t) | *a type of its own* |
-| val | [`add`](../sig/COEFF_FIELD.md#val-add) | `t * t -> t` |
-| val | [`compare`](../sig/COEFF_FIELD.md#val-compare) | `t * t -> order` |
-| val | [`divF`](../sig/COEFF_FIELD.md#val-divf) | `t * t -> t` |
-| val | [`fromInt`](../sig/COEFF_FIELD.md#val-fromint) | `IntInf.int -> t` |
-| val | [`inv`](../sig/COEFF_FIELD.md#val-inv) | `t -> t` |
-| val | [`isZero`](../sig/COEFF_FIELD.md#val-iszero) | `t -> bool` |
-| val | [`mul`](../sig/COEFF_FIELD.md#val-mul) | `t * t -> t` |
-| val | [`neg`](../sig/COEFF_FIELD.md#val-neg) | `t -> t` |
-| val | [`one`](../sig/COEFF_FIELD.md#val-one) | `t` |
-| val | [`sub`](../sig/COEFF_FIELD.md#val-sub) | `t * t -> t` |
-| val | [`toString`](../sig/COEFF_FIELD.md#val-tostring) | `t -> string` |
-| val | [`zero`](../sig/COEFF_FIELD.md#val-zero) | `t` |
+| type | [`t`](../sig/COEFF_FIELD.md#type-t) | `bool` |
+| val | [`add`](../sig/COEFF_FIELD.md#val-add) | `bool * bool -> bool` |
+| val | [`compare`](../sig/COEFF_FIELD.md#val-compare) | `bool * bool -> order` |
+| val | [`divF`](../sig/COEFF_FIELD.md#val-divf) | `bool * bool -> bool` |
+| val | [`fromInt`](../sig/COEFF_FIELD.md#val-fromint) | `IntInf.int -> bool` |
+| val | [`inv`](../sig/COEFF_FIELD.md#val-inv) | `bool -> bool` |
+| val | [`isZero`](../sig/COEFF_FIELD.md#val-iszero) | `bool -> bool` |
+| val | [`mul`](../sig/COEFF_FIELD.md#val-mul) | `bool * bool -> bool` |
+| val | [`neg`](../sig/COEFF_FIELD.md#val-neg) | `bool -> bool` |
+| val | [`one`](../sig/COEFF_FIELD.md#val-one) | `bool` |
+| val | [`sub`](../sig/COEFF_FIELD.md#val-sub) | `bool * bool -> bool` |
+| val | [`toString`](../sig/COEFF_FIELD.md#val-tostring) | `bool -> string` |
+| val | [`zero`](../sig/COEFF_FIELD.md#val-zero) | `bool` |
 
 ---
 

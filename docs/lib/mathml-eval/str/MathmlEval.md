@@ -17,7 +17,7 @@ structure MathmlEval :> MATHML_EVAL
 ```
 
 MathmlEval: Multi-domain exact/certified Content MathML evaluator over
-Rational, Complex, RealBall (lib/realinf), vectors/matrices/sets/logic,
+Rational, Complex, RealBall (lib/math/realinf), vectors/matrices/sets/logic,
 plus symbolic differentiation and simplification (docs/plans/lib/mathml.md, M5).
 
 ## Members

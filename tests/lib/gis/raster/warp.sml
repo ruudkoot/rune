@@ -1,4 +1,4 @@
-(* libraries: test/unit binary collections math geom2d image tiff io gis gis/raster *)
+(* libraries: test/unit binary collections math/float geom2d image tiff io gis gis/raster *)
 (* Unit tests for RasterWarp: resampling kernels, CRS warping, shift grids,
    cropping, polygon masking, mosaicking, and overview pyramids (docs/plans/lib/gis.md, M14). *)
 structure GisRasterWarpTests =

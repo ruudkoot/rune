@@ -429,7 +429,9 @@ struct
 
   (* ---- Building & caching units via RprologStore ---- *)
 
-  fun buildUnits (opts : O.options, progName : string, files : string list)
+  fun buildUnitsWithPreload
+      (opts : O.options, progName : string, files : string list,
+       preloadedOpt : (string * string * M.iface * bool) list option)
       : {units : built_unit list,
          entryModule : string,
          entryOps : PlOp.table,
@@ -553,8 +555,8 @@ struct
             let
               val secs = #sections e
               val iface = I.decode (#iface secs)
-              val wam = WT.parse (#parts secs St.wamPart)
-                        handle WT.ParseError (_, msg) => raise Error ("corrupt WAM in store entry for " ^ unitName ^ ": " ^ msg)
+              val wam = I.decodeWam (#parts secs St.wamPart)
+                        handle I.Bad msg => raise Error ("corrupt WAM in store entry for " ^ unitName ^ ": " ^ msg)
               val defPis = I.decodePiList (#parts secs St.metaPart)
               val () = if Pass.linting' 2 then WL.check wam else ()
             in
@@ -571,7 +573,7 @@ struct
               val realDeps = sortBy String.compare (#dependencies iface)
               val usages = List.map (fn d => ("dep " ^ d, currentUsageVal ("dep " ^ d))) realDeps
               val ifaceBytes = I.encode iface
-              val wamBytes = WT.show wam
+              val wamBytes = I.encodeWam wam
               val metaBytes = I.encodePiList defPis
               val () =
                 case (verify, storedOpt) of
@@ -622,6 +624,15 @@ struct
       val () =
         if #standalone opts then ()
         else
+          case preloadedOpt of
+            SOME preList =>
+              List.app (fn (uName, modName, iface, isExt) =>
+                (depFps := StringMap.insert (!depFps, modName, I.fingerprint iface);
+                 priorRef := NONE;
+                 say (uName, "stdlib");
+                 if isExt then loadedExtModNames := modName :: !loadedExtModNames else ()))
+                preList
+          | NONE =>
           let
             val isoModCfg : M.config = {
               mode = M.Iso13211_2,
@@ -797,6 +808,9 @@ struct
        storeDir = storeDirOpt,
        readLayers = readLayers}
     end
+
+  fun buildUnits (opts : O.options, progName : string, files : string list) =
+    buildUnitsWithPreload (opts, progName, files, NONE)
 
   (* ---- WAM remapping, linking, meta-call synthesis, and query driver ---- *)
 
@@ -1769,15 +1783,151 @@ struct
               List.rev (!acc)
             end
 
-          (* Emit dispatch tree for one module given callable target entries and
-             optional private-procedure denial entries (ISO 13211-2). *)
+          (* Emit shared core control dispatch once at entry, falling through to `lModEntry` *)
+          val lCtrlEntry = bLbl pb
+          val lCtrlAtomSw = bLbl pb
+          val lCtrlStrSw = bLbl pb
+          val () =
+            (bAddBlock (pb, lCtrlAtomSw, [
+               W.SwitchOnConst {
+                 arg = 1,
+                 atoms = [(iAtom "true", lTrue), (iAtom "!", lCut), (iAtom "fail", lFail),
+                          (iAtom "false", lFail), (iAtom "repeat", lRep)],
+                 ints = [],
+                 default = SOME lModEntry
+               }
+             ]);
+             bAddBlock (pb, lCtrlStrSw, [
+               W.SwitchOnStruct {
+                 arg = 1,
+                 table = controlStrArms,
+                 default = SOME lModEntry
+               }
+             ]);
+             bAddBlock (pb, lCtrlEntry, [
+               W.SwitchOnTerm {
+                 arg = 1,
+                 l_var = SOME lVarErr,
+                 l_atom = SOME lCtrlAtomSw,
+                 l_int = SOME lTypeErr,
+                 l_float = SOME lTypeErr,
+                 l_list = SOME lModEntry,
+                 l_str = SOME lCtrlStrSw,
+                 l_other = SOME (if allowDelimited then lOther else lTypeErr)
+               }
+             ]))
+
+          (* Build a compact per-table dispatcher over atoms/structs/lists with
+             explicit fallback label, emitting zero blocks when empty. *)
+          fun buildTableDispatch
+              (atomPairs : (int * int) list,
+               strPairs : (int * int) list,
+               dotTargetOpt : int option,
+               fallbackLbl : int) : int =
+            if null atomPairs andalso null strPairs andalso not (Option.isSome dotTargetOpt) then
+              fallbackLbl
+            else
+              let
+                val lTop = bLbl pb
+                val lAtomTarget =
+                  if null atomPairs then fallbackLbl
+                  else
+                    let val lAtomSw = bLbl pb in
+                      bAddBlock (pb, lAtomSw, [
+                        W.SwitchOnConst {
+                          arg = 1,
+                          atoms = atomPairs,
+                          ints = [],
+                          default = SOME fallbackLbl
+                        }
+                      ]);
+                      lAtomSw
+                    end
+                val lStrTarget =
+                  if null strPairs then fallbackLbl
+                  else
+                    let val lStrSw = bLbl pb in
+                      bAddBlock (pb, lStrSw, [
+                        W.SwitchOnStruct {
+                          arg = 1,
+                          table = strPairs,
+                          default = SOME fallbackLbl
+                        }
+                      ]);
+                      lStrSw
+                    end
+                val lListTarget = getOpt (dotTargetOpt, fallbackLbl)
+              in
+                bAddBlock (pb, lTop, [
+                  W.SwitchOnTerm {
+                    arg = 1,
+                    l_var = SOME lVarErr,
+                    l_atom = SOME lAtomTarget,
+                    l_int = SOME lTypeErr,
+                    l_float = SOME lTypeErr,
+                    l_list = SOME lListTarget,
+                    l_str = SOME lStrTarget,
+                    l_other = SOME (if allowDelimited then lOther else lTypeErr)
+                  }
+                ]);
+                lTop
+              end
+
+          (* Emit shared fallback once for ISO boot, auto-extension procs, and builtins *)
+          fun emitSharedBootDispatch (includeAutoExt : bool) : int =
+            let
+              val atomTable : (int * int) list ref = ref []
+              fun addAtom (aid, lbl) =
+                if List.exists (fn (k, _) => k = aid) (!atomTable) then ()
+                else atomTable := (aid, lbl) :: !atomTable
+              val strTable : (int * int) list ref = ref []
+              fun addStr (fid, lbl) =
+                if List.exists (fn (k, _) => k = fid) (!strTable) then ()
+                else strTable := (fid, lbl) :: !strTable
+              val dotTarget : int option ref = ref NONE
+              fun addEntry (nm : string, ar : int, targetPi : W.pi) =
+                if not (hasReal targetPi) then ()
+                else if ar = 0 then
+                  let val aid = iAtom nm in
+                    if List.exists (fn (k, _) => k = aid) (!atomTable) then ()
+                    else
+                      let val l = bLbl pb in
+                        bAddBlock (pb, l, [W.Execute (targetPi, [])]);
+                        addAtom (aid, l)
+                      end
+                  end
+                else if nm = "." andalso ar = 2 then
+                  (case !dotTarget of
+                     SOME _ => ()
+                   | NONE =>
+                       let val l = bLbl pb val rH = bReg pb val rT = bReg pb in
+                         bAddBlock (pb, l, [W.GetList (1, rH, rT), W.Execute (targetPi, [rH, rT])]);
+                         dotTarget := SOME l
+                       end)
+                else
+                  let val fid = iFun (nm, ar) in
+                    if List.exists (fn (k, _) => k = fid) (!strTable) then ()
+                    else
+                      let val argRegs = List.tabulate (ar, fn _ => bReg pb) val l = bLbl pb in
+                        bAddBlock (pb, l, [W.GetStr (fid, ar, 1, argRegs), W.Execute (targetPi, argRegs)]);
+                        addStr (fid, l)
+                      end
+                  end
+              val () = List.app addEntry bootIsoEntries
+              val () = if includeAutoExt then List.app addEntry extAutoEntries else ()
+              val () = List.app addAtom sharedZeroBuiltins
+              val () = List.app addStr builtinStrArms
+            in
+              buildTableDispatch (List.rev (!atomTable), List.rev (!strTable), !dotTarget, lDefault)
+            end
+
+          (* Emit dispatch tree for one module's local/exported/imported/denied
+             predicates, chaining missing keys to `fallbackLbl`. *)
           fun emitModDispatch
               (callableEntries : (string * int * W.pi) list,
                deniedEntries : (string * int) list,
-               fallbackLbl : int,
-               includeAutoExt : bool) : int =
+               fallbackLbl : int) : int =
             let
-              val lTop = bLbl pb
               val atomTable : (int * int) list ref = ref []
               fun addAtom (aid, lbl) =
                 if List.exists (fn (k, _) => k = aid) (!atomTable) then ()
@@ -1832,82 +1982,26 @@ struct
                   (case !dotTarget of SOME _ => () | NONE => dotTarget := SOME lPermErr)
                 else addStr (iFun (nm, ar), lPermErr)
 
-              (* 1. Core control constructs *)
-              val () =
-                (addAtom (iAtom "true", lTrue);
-                 addAtom (iAtom "!", lCut);
-                 addAtom (iAtom "fail", lFail);
-                 addAtom (iAtom "false", lFail);
-                 addAtom (iAtom "repeat", lRep);
-                 List.app addStr controlStrArms)
-
-              (* 2. Callable entries (local / exported / imported) *)
               val () = List.app addEntry callableEntries
-
-              (* 3. Denied private entries (ISO 13211-2 exported-only mode) *)
               val () = List.app addDenied deniedEntries
-
-              (* 4. ISO boot predicates, enabled auto-extension predicates, and direct builtins *)
-              val () = List.app addEntry bootIsoEntries
-              val () = if includeAutoExt then List.app addEntry extAutoEntries else ()
-              val () = List.app addAtom sharedZeroBuiltins
-              val () = List.app addStr builtinStrArms
-
-              val lAtomSw = bLbl pb
-              val () =
-                bAddBlock (pb, lAtomSw, [
-                  W.SwitchOnConst {
-                    arg = 1,
-                    atoms = List.rev (!atomTable),
-                    ints = [],
-                    default = SOME fallbackLbl
-                  }
-                ])
-
-              val lStrSw = bLbl pb
-              val () =
-                bAddBlock (pb, lStrSw, [
-                  W.SwitchOnStruct {
-                    arg = 1,
-                    table = List.rev (!strTable),
-                    default = SOME fallbackLbl
-                  }
-                ])
-
-              val lListTarget = getOpt (!dotTarget, fallbackLbl)
-
-              val () =
-                bAddBlock (pb, lTop, [
-                  W.SwitchOnTerm {
-                    arg = 1,
-                    l_var = SOME lVarErr,
-                    l_atom = SOME lAtomSw,
-                    l_int = SOME lTypeErr,
-                    l_float = SOME lTypeErr,
-                    l_list = SOME lListTarget,
-                    l_str = SOME lStrSw,
-                    l_other = SOME (if allowDelimited then lOther else lTypeErr)
-                  }
-                ])
             in
-              lTop
+              buildTableDispatch (List.rev (!atomTable), List.rev (!strTable), !dotTarget, fallbackLbl)
             end
 
           fun localEntriesOfMod (m : string) : (string * int * W.pi) list =
             List.mapPartial (fn (p : W.proc) =>
               if #module (#pi p) = m then SOME (#name (#pi p), #arity p, #pi p) else NONE) callable
 
-          val lUnknownModDispatch = emitModDispatch ([], [], lDefault, false)
-
           val (modAtomPairs, modDefaultLbl) =
             if isExportedOnly then
               let
+                val lSharedBootIso = emitSharedBootDispatch false
                 val lUserRedirect = bLbl pb
                 val () = bAddBlock (pb, lUserRedirect, [W.Execute (metaCallCut3Pi, [0, 1, 2])])
                 val pairs =
-                  List.map
+                  List.mapPartial
                     (fn m =>
-                       if m = "user" then (iAtom "user", lUserRedirect)
+                       if m = "user" then SOME (iAtom "user", lUserRedirect)
                        else
                          let
                            val expEntries = exportsOfMod m
@@ -1917,33 +2011,37 @@ struct
                              List.mapPartial (fn (nm, ar, _) =>
                                if String.isPrefix "$" nm orelse isExported (nm, ar) then NONE
                                else SOME (nm, ar)) (localEntriesOfMod m)
+                           val mDisp = emitModDispatch (expEntries, privEntries, lSharedBootIso)
                          in
-                           (iAtom m, emitModDispatch (expEntries, privEntries, lDefault, false))
+                           if mDisp = lSharedBootIso then NONE else SOME (iAtom m, mDisp)
                          end)
                     modules
               in
-                (pairs, lUnknownModDispatch)
+                (pairs, lSharedBootIso)
               end
             else
               let
+                val lSharedBootSwi = emitSharedBootDispatch true
                 val userEntries =
                   localEntriesOfMod "user" @ exportsOfMod "user" @ importsOfMod "user"
-                val lUserDispatch = emitModDispatch (userEntries, [], lDefault, true)
+                val lUserDispatch = emitModDispatch (userEntries, [], lSharedBootSwi)
+                val fb = if isIsoMod then lSharedBootSwi else lUserDispatch
                 val pairs =
-                  List.map
+                  List.mapPartial
                     (fn m =>
-                       if m = "user" then (iAtom "user", lUserDispatch)
+                       if m = "user" then
+                         if lUserDispatch = fb then NONE else SOME (iAtom "user", lUserDispatch)
                        else
                          let
                            val mEntries =
                              localEntriesOfMod m @ exportsOfMod m @ importsOfMod m
-                           val fb = if isIsoMod then lDefault else lUserDispatch
+                           val mDisp = emitModDispatch (mEntries, [], fb)
                          in
-                           (iAtom m, emitModDispatch (mEntries, [], fb, true))
+                           if mDisp = fb then NONE else SOME (iAtom m, mDisp)
                          end)
                     modules
               in
-                (pairs, if isIsoMod then lUnknownModDispatch else lUserDispatch)
+                (pairs, fb)
               end
 
           val () =
@@ -1956,7 +2054,7 @@ struct
               }
             ])
         in
-          bFinish (pb, lModEntry, W.Nondet, false, false)
+          bFinish (pb, lCtrlEntry, W.Nondet, false, false)
         end
 
       val proc3 = buildCutDispatcher (metaCallCut3Pi, metaCallOpaque2Pi, false)
@@ -2900,17 +2998,6 @@ struct
       val allRealProcs =
         List.map (fn k => valOf (StringMap.find (!realMap, k))) (List.rev (!realOrderRev))
 
-      (* Unified meta-call + `$call_compiled/2` + `$repeat/0` *)
-      val metaProcs =
-        if !needsMetaCall orelse hasCallCompiledStub then
-          (needsRepeat := true;
-           synthesizeUnifiedMetaCall
-             (opts, atoms, functors, entryModule, units, modImports,
-              allRealProcs, hasBootCallDynamic, hasCallCompiledStub))
-        else []
-
-      val repeatProcs = if !needsRepeat then [makeRepeatProc ()] else []
-
       (* Optional `-g GOAL` driver proc appended at the end of `#init` *)
       val (driverProcs, driverInits) =
         case queryRawPiOpt of
@@ -2929,14 +3016,91 @@ struct
               ([dp], [queryDriverPi])
             end
 
-      val mergedRaw : W.program = {
-        atoms = PlTerm.atomTableToVector atoms,
-        functors = PlTerm.functorTableToVector functors,
-        procs = allRealProcs @ resolvedStubProcs @ metaProcs @ repeatProcs @ driverProcs,
-        init = List.rev (!initPisRev) @ driverInits
-      }
+      val allInits = List.rev (!initPisRev) @ driverInits
+      val atomVec = PlTerm.atomTableToVector atoms
+      val functorVec = PlTerm.functorTableToVector functors
 
-      val finalProg = finalizeAnnotations (#enableDirectCalls opts, mergedRaw)
+      val finalProg =
+        if !Pass.level >= 2 then
+          let
+            val preProg : W.program = {
+              atoms = atomVec,
+              functors = functorVec,
+              procs = allRealProcs @ resolvedStubProcs @ driverProcs,
+              init = allInits
+            }
+            val preOpt = C.optimizeProgram ([], preProg)
+            fun procUsesMeta (p : W.proc) : bool =
+              List.exists (fn (b : W.block) =>
+                List.exists (fn ins =>
+                  case ins of
+                    W.Call (q, _, _) =>
+                      isSystemMetaPi q orelse W.piEq (q, callCompiled2Pi)
+                      orelse W.piEq (q, callDynamic2Pi) orelse W.piEq (q, userCall1Pi)
+                  | W.Execute (q, _) =>
+                      isSystemMetaPi q orelse W.piEq (q, callCompiled2Pi)
+                      orelse W.piEq (q, callDynamic2Pi) orelse W.piEq (q, userCall1Pi)
+                  | W.DirectCall (q, _, _) =>
+                      isSystemMetaPi q orelse W.piEq (q, callCompiled2Pi)
+                      orelse W.piEq (q, callDynamic2Pi) orelse W.piEq (q, userCall1Pi)
+                  | _ => false) (#instrs b)) (#blocks p)
+            fun procUsesRep (p : W.proc) : bool =
+              List.exists (fn (b : W.block) =>
+                List.exists (fn ins =>
+                  case ins of
+                    W.Call (q, _, _) => W.piEq (q, repeatPi)
+                  | W.Execute (q, _) => W.piEq (q, repeatPi)
+                  | W.DirectCall (q, _, _) => W.piEq (q, repeatPi)
+                  | _ => false) (#instrs b)) (#blocks p)
+            val reallyNeedsMeta = List.exists procUsesMeta (#procs preOpt)
+            val reallyNeedsRep = reallyNeedsMeta orelse List.exists procUsesRep (#procs preOpt)
+            val mergedPre : W.program =
+              if reallyNeedsMeta then
+                let
+                  val metaProcs =
+                    synthesizeUnifiedMetaCall
+                      (opts, atoms, functors, entryModule, units, modImports,
+                       allRealProcs, hasBootCallDynamic, hasCallCompiledStub)
+                  val repProcs = if reallyNeedsRep then [makeRepeatProc ()] else []
+                in
+                  {atoms = PlTerm.atomTableToVector atoms,
+                   functors = PlTerm.functorTableToVector functors,
+                   procs = allRealProcs @ resolvedStubProcs @ metaProcs @ repProcs @ driverProcs,
+                   init = allInits}
+                end
+              else
+                let
+                  val repProcs = if reallyNeedsRep then [makeRepeatProc ()] else []
+                in
+                  {atoms = #atoms preOpt,
+                   functors = #functors preOpt,
+                   procs = #procs preOpt @ repProcs,
+                   init = allInits}
+                end
+            val annProg = finalizeAnnotations (#enableDirectCalls opts, mergedPre)
+          in
+            C.optimizeProgram ([], annProg)
+          end
+        else
+          let
+            (* Unified meta-call + `$call_compiled/2` + `$repeat/0` *)
+            val metaProcs =
+              if !needsMetaCall orelse hasCallCompiledStub then
+                (needsRepeat := true;
+                 synthesizeUnifiedMetaCall
+                   (opts, atoms, functors, entryModule, units, modImports,
+                    allRealProcs, hasBootCallDynamic, hasCallCompiledStub))
+              else []
+            val repeatProcs = if !needsRepeat then [makeRepeatProc ()] else []
+            val mergedRaw : W.program = {
+              atoms = PlTerm.atomTableToVector atoms,
+              functors = PlTerm.functorTableToVector functors,
+              procs = allRealProcs @ resolvedStubProcs @ metaProcs @ repeatProcs @ driverProcs,
+              init = allInits
+            }
+          in
+            finalizeAnnotations (#enableDirectCalls opts, mergedRaw)
+          end
     in
       (finalProg, queryVars)
     end
@@ -2968,7 +3132,7 @@ struct
     StoreCli.memoFits {whole = #whole opts}
 
   fun compileToBytecode
-      {opts : O.options, progName : string, prog : W.program,
+      {opts : O.options, progName : string, entryModule : string, prog : W.program,
        storeDir : string option, readLayers : string list, out : string} : unit =
     let
       val target = !CompilerSettings.target
@@ -2991,7 +3155,7 @@ struct
       val canMemo = memoFits opts andalso (Option.isSome storeDir orelse not (null readLayers))
       val linkKey =
         if canMemo orelse #verifyStore opts then
-          St.key ("link", [("wam", Pickle.hash (WT.show prog))])
+          St.key ("link", [("wam", Pickle.hash (I.encodeWam prog))])
         else ""
 
       fun sayLink (what : string) : unit =
@@ -3031,8 +3195,22 @@ struct
               end
           | SOME layer =>
               let
-                val (mainUnit, _) =
-                  WamToMid.compileUnit ({identity = "rprolog:main", lower = lowerOpts}, prog)
+                val cfgSpec : WamToMid.config_spec = {
+                  swiMode = O.isSwiRuntime opts,
+                  quintusMode = (#moduleMode opts = M.Quintus),
+                  unknownFail = (#unknown opts = C.UnknownFail),
+                  occursCheck = #occursCheck opts,
+                  entryModule = entryModule,
+                  extensions =
+                    sortBy String.compare
+                      (List.filter (fn e => O.hasExt (opts, e))
+                         ["attvar", "chr", "clpb", "clpfd", "clpq", "clpr",
+                          "delimited", "rationals", "swi-dicts", "swi-strings", "tabling"])
+                }
+                val mainUnit =
+                  WamToMid.compileWholeWithSupport (
+                    {identity = "rprolog:main", lower = lowerOpts, config = cfgSpec},
+                    prog)
               in
                 SupportAbi.linkWithSupport {
                   supportUnits = SupportAbi.units layer,
@@ -3078,4 +3256,1227 @@ struct
         say = sayLink
       }
     end
+
+  (* ---- Precompiled stdlib (`.pli`/`.rbu`/`RLB1`) and per-unit `.rbu` pipeline ---- *)
+
+  fun mkdirp (dir : string) : unit =
+    if dir = "" orelse dirExists dir then ()
+    else
+      let val parent = OS.Path.dir dir in
+        if parent <> "" andalso parent <> dir then mkdirp parent else ();
+        (OS.FileSys.mkDir dir) handle OS.SysErr _ =>
+          if dirExists dir then () else raise Error ("cannot create directory: " ^ dir)
+      end
+
+  fun midSettingsTag () : string =
+    Pickle.hash (String.concatWith "\n"
+      (List.map (fn (k, v) => k ^ "=" ^ v) (MidPipeline.codeSettings ())))
+
+  fun unitStem (unitId : string) : string =
+    String.translate (fn #"/" => "_" | #":" => "_" | c => str c) unitId
+
+  fun findStdlibDir (opts : O.options, progName : string) : string option =
+    if #noStdlib opts then NONE
+    else
+      case #stdlibDir opts of
+        SOME d => SOME d
+      | NONE =>
+          let
+            val baseDir = OS.Path.dir progName
+            val candidates =
+              ["bin/rprolog.stdlib.layer",
+               pathJoin (baseDir, "rprolog.stdlib.layer"),
+               pathJoin (baseDir, "../lib/rprolog/rprolog.stdlib.layer")]
+          in
+            List.find (fn d =>
+              fileExists (pathJoin (d, "manifest.tsv"))
+              orelse fileExists (pathJoin (d, "registers/base_iso.rbl"))
+              orelse fileExists (pathJoin (d, "stack/base_iso.rbl"))) candidates
+          end
+
+  fun resolveTargetStdlibDir (opts : O.options, progName : string, target : string) : string option =
+    case findStdlibDir (opts, progName) of
+      NONE => NONE
+    | SOME root =>
+        let val tgtDir = pathJoin (root, target) in
+          if dirExists tgtDir then SOME tgtDir else NONE
+        end
+
+  type stdlib_desc = {
+    unitName : string,
+    modName : string,
+    relPath : string,
+    isExt : bool
+  }
+
+  val allStdlibDescs : stdlib_desc list = [
+    {unitName = "iso/boot", modName = "user", relPath = "iso/boot.pl", isExt = false},
+    {unitName = "iso/iso_modules", modName = "user", relPath = "iso/iso_modules.pl", isExt = false},
+    {unitName = "ext/attvar", modName = "attvar", relPath = "ext/attvar.pl", isExt = true},
+    {unitName = "ext/coroutining", modName = "coroutining", relPath = "ext/coroutining.pl", isExt = true},
+    {unitName = "ext/tabling", modName = "tabling", relPath = "ext/tabling.pl", isExt = true},
+    {unitName = "ext/chr", modName = "chr", relPath = "ext/chr.pl", isExt = true},
+    {unitName = "ext/swi", modName = "swi", relPath = "ext/swi.pl", isExt = true}
+  ]
+
+  fun stdlibDescsForOptions (opts : O.options) : stdlib_desc list =
+    let
+      val base = [
+        {unitName = "iso/boot", modName = "user", relPath = "iso/boot.pl", isExt = false},
+        {unitName = "iso/iso_modules", modName = "user", relPath = "iso/iso_modules.pl", isExt = false}
+      ]
+      val att =
+        if O.needsAttvar opts then [
+          {unitName = "ext/attvar", modName = "attvar", relPath = "ext/attvar.pl", isExt = true},
+          {unitName = "ext/coroutining", modName = "coroutining", relPath = "ext/coroutining.pl", isExt = true}
+        ] else []
+      val tbl =
+        if O.hasExt (opts, "tabling") then [
+          {unitName = "ext/tabling", modName = "tabling", relPath = "ext/tabling.pl", isExt = true}
+        ] else []
+      val chr =
+        if O.hasExt (opts, "chr") then [
+          {unitName = "ext/chr", modName = "chr", relPath = "ext/chr.pl", isExt = true}
+        ] else []
+      val swi =
+        if O.hasExt (opts, "swi-strings") orelse O.hasExt (opts, "swi-dicts")
+           orelse O.hasExt (opts, "rationals") then [
+          {unitName = "ext/swi", modName = "swi", relPath = "ext/swi.pl", isExt = true}
+        ] else []
+    in
+      base @ att @ tbl @ chr @ swi
+    end
+
+  fun isAllSwiStdlib (opts : O.options) : bool =
+    O.needsAttvar opts
+    andalso O.hasExt (opts, "tabling")
+    andalso O.hasExt (opts, "chr")
+    andalso O.hasExt (opts, "swi-strings")
+    andalso O.hasExt (opts, "swi-dicts")
+    andalso O.hasExt (opts, "rationals")
+
+  fun isPureIsoStdlib (opts : O.options) : bool =
+    not (O.needsAttvar opts)
+    andalso not (O.hasExt (opts, "tabling"))
+    andalso not (O.hasExt (opts, "chr"))
+    andalso not (O.hasExt (opts, "swi-strings"))
+    andalso not (O.hasExt (opts, "swi-dicts"))
+    andalso not (O.hasExt (opts, "rationals"))
+
+  val perUnitBuiltinSet : unit StringMap.map =
+    List.foldl (fn (nm, m) => StringMap.insert (m, nm, ())) StringMap.empty PlBuiltins.allBuiltinNames
+
+  fun mkUnitTrampoline (pi : W.pi, target : W.pi) : W.proc =
+    let
+      val pb = newBuild pi
+      val argRegs = List.tabulate (#arity pi, fn i => i)
+    in
+      bAddBlock (pb, 0, [W.Execute (target, argRegs)]);
+      bFinish (pb, 0, W.Nondet, false, false)
+    end
+
+  fun mkUnitBuiltinBridge (pi : W.pi, bName : string) : W.proc =
+    let
+      val pb = newBuild pi
+      val argRegs = List.tabulate (#arity pi, fn i => i)
+    in
+      bAddBlock (pb, 0, [W.Builtin (bName, argRegs, NONE), W.Proceed]);
+      bFinish (pb, 0, W.Semidet, true, false)
+    end
+
+  fun mkRuntimeDispatchStub (atoms : PlTerm.atom_table, functors : PlTerm.functor_table, pi : W.pi) : W.proc =
+    let
+      fun iAtom s = PlTerm.internAtom (atoms, s)
+      fun iFun (nm, ar) = PlTerm.internFunctor (functors, iAtom nm, ar)
+      val pb = newBuild pi
+      val ar = #arity pi
+      val argRegs = List.tabulate (ar, fn i => i)
+      val rMod = bReg pb
+      val rGoal = bReg pb
+      val mkGoal =
+        if ar = 0 then W.PutAtom (rGoal, iAtom (#name pi))
+        else W.PutStr (rGoal, iFun (#name pi, ar), argRegs)
+    in
+      bAddBlock (pb, 0, [
+        W.PutAtom (rMod, iAtom (#module pi)),
+        mkGoal,
+        W.Execute (metaCallOpaque2Pi, [rMod, rGoal])
+      ]);
+      bFinish (pb, 0, W.Nondet, false, false)
+    end
+
+  fun exportedPisOfIface (iface : M.iface) : W.pi list =
+    List.map (fn ({name, arity}, _) => {module = #name iface, name = name, arity = arity}) (#exportedPreds iface)
+
+  fun buildAliasesForModule (modName : string, modImports : (string * M.import_spec list) list,
+                             exportedPreds : (M.pi * M.qual_pi) list)
+      : WamToMid.meta_alias list =
+    let
+      val imps =
+        case List.find (fn (m, _) => m = modName) modImports of
+          SOME (_, xs) => xs
+        | NONE => []
+      val expSet : unit StringMap.map =
+        List.foldl (fn ((p, _), m) =>
+          StringMap.insert (m, piKey {module = modName, name = #name p, arity = #arity p}, ()))
+          StringMap.empty exportedPreds
+      val fromImps =
+        List.mapPartial
+          (fn M.ImportPred ip =>
+                let
+                  val lpi : W.pi = {module = modName, name = #localName ip, arity = #arity ip}
+                  val isExp = Option.isSome (StringMap.find (expSet, piKey lpi))
+                in
+                  SOME {
+                    aliasMod = modName,
+                    aliasName = #localName ip,
+                    arity = #arity ip,
+                    tgtMod = #module (#origin ip),
+                    tgtName = #name (#origin ip),
+                    exported = isExp
+                  }
+                end
+            | M.ImportOp _ => NONE) imps
+      val impSeen =
+        List.foldl (fn (a : WamToMid.meta_alias, m) =>
+          StringMap.insert (m, #aliasMod a ^ ":" ^ #aliasName a ^ "/" ^ Int.toString (#arity a), ()))
+          StringMap.empty fromImps
+      val fromReexps =
+        List.mapPartial
+          (fn (p : M.pi, orig : M.qual_pi) =>
+            if #module orig = modName andalso #name orig = #name p then NONE
+            else
+              let val k = modName ^ ":" ^ #name p ^ "/" ^ Int.toString (#arity p) in
+                if Option.isSome (StringMap.find (impSeen, k)) then NONE
+                else SOME {
+                  aliasMod = modName,
+                  aliasName = #name p,
+                  arity = #arity p,
+                  tgtMod = #module orig,
+                  tgtName = #name orig,
+                  exported = true
+                }
+              end) exportedPreds
+      val raw = fromImps @ fromReexps
+    in
+      sortBy (fn (a, b) =>
+        case String.compare (#aliasMod a, #aliasMod b) of
+          EQUAL => (case String.compare (#aliasName a, #aliasName b) of
+                      EQUAL => Int.compare (#arity a, #arity b)
+                    | ord => ord)
+        | ord => ord) raw
+    end
+
+  fun importedOfExported (exps : WamToMid.exported_proc list) : WamToMid.imported_proc list =
+    List.map (fn ep => {
+      pi = #pi ep,
+      cpsKey = #cpsKey ep,
+      directKey = #directKey ep,
+      det = #det ep
+    }) exps
+
+  fun preparePerUnitWam
+      {opts : O.options, isStdlibUnit : bool, synthesizeMetaCall : bool, isBootInit : bool,
+       unitName : string, rawWam : W.program,
+       defPis : W.pi list, bootIsoPis : W.pi list, importedProcs : WamToMid.exported_proc list,
+       allowAutoExt : bool, quintusCompat : bool} : W.program =
+    let
+      val atoms = PlTerm.atomTableFromVector (#atoms rawWam)
+      val functors = PlTerm.functorTableFromVector (#functors rawWam)
+      fun iAtom s = PlTerm.internAtom (atoms, s)
+      fun iFun (nm, ar) = PlTerm.internFunctor (functors, iAtom nm, ar)
+
+      val impMap : WamToMid.exported_proc StringMap.map =
+        List.foldl (fn (ep : WamToMid.exported_proc, m) => StringMap.insert (m, piKey (#pi ep), ep))
+                   StringMap.empty importedProcs
+      fun hasImp (pi : W.pi) = Option.isSome (StringMap.find (impMap, piKey pi))
+
+      val bootSet : unit StringMap.map =
+        List.foldl (fn (pi : W.pi, m) => StringMap.insert (m, piKey pi, ()))
+                   StringMap.empty bootIsoPis
+      fun isBootPi (pi : W.pi) = Option.isSome (StringMap.find (bootSet, piKey pi))
+
+      val (realProcs0Raw, stubProcs) =
+        List.partition
+          (fn (p : W.proc) => not (isSynthesizedUndefinedStub (#atoms rawWam, #functors rawWam, defPis, p)))
+          (#procs rawWam)
+
+      (* Strip per-unit PlCompile-synthesized meta/repeat/call_compiled procedures when
+         this unit delegates to the decoupled shared $meta_call family (iso/boot or first unit). *)
+      val realProcs0 =
+        if synthesizeMetaCall then realProcs0Raw
+        else
+          List.filter
+            (fn (p : W.proc) =>
+              not (isSystemMetaPi (#pi p) orelse W.piEq (#pi p, repeatPi) orelse W.piEq (#pi p, callCompiled2Pi)))
+            realProcs0Raw
+
+      val localSet : unit StringMap.map =
+        List.foldl (fn (p : W.proc, m) => StringMap.insert (m, piKey (#pi p), ()))
+                   StringMap.empty realProcs0
+      fun hasLocalOrImp (pi : W.pi) =
+        Option.isSome (StringMap.find (localSet, piKey pi)) orelse hasImp pi
+
+      val hasBootCallDyn = hasLocalOrImp callDynamic2Pi
+      val userCall1Pi : W.pi = {module = "user", name = "call", arity = 1}
+
+      val realProcs =
+        List.map (fn (p : W.proc) =>
+          if isBootInit andalso W.piEq (#pi p, userCall1Pi) then
+            let val pb = newBuild userCall1Pi in
+              bAddBlock (pb, 0, [W.Execute (metaCall1Pi, [0])]);
+              bFinish (pb, 0, W.Nondet, false, false)
+            end
+          else if hasBootCallDyn andalso #dynamic p then
+            let
+              val pi = #pi p
+              val ar = #arity pi
+              val pb = newBuild pi
+              val rMod = bReg pb
+              val rGoal = bReg pb
+              val mkGoal =
+                if ar = 0 then W.PutAtom (rGoal, iAtom (#name pi))
+                else W.PutStr (rGoal, iFun (#name pi, ar), List.tabulate (ar, fn i => i))
+              val () = bAddBlock (pb, 0, [
+                W.PutAtom (rMod, iAtom (#module pi)),
+                mkGoal,
+                W.Execute (callDynamic2Pi, [rMod, rGoal])
+              ])
+            in
+              bFinish (pb, 0, W.Nondet, false, true)
+            end
+          else p) realProcs0
+
+      fun extTarget (pi : W.pi) : W.pi option =
+        if not allowAutoExt then NONE
+        else if (isStdlibUnit orelse O.hasExt (opts, "chr"))
+                andalso #module pi = "chr" andalso #name pi = "$chr_activate"
+                andalso #arity pi = 3 then
+          let val uAct : W.pi = {module = "user", name = "$chr_activate", arity = 3} in
+            if hasLocalOrImp uAct then SOME uAct else NONE
+          end
+        else
+          let
+            fun tryM [] = NONE
+              | tryM (m :: ms) =
+                  let val cand : W.pi = {module = m, name = #name pi, arity = #arity pi} in
+                    if (isStdlibUnit orelse extModAllowed (opts, m, #name pi, #arity pi))
+                       andalso hasLocalOrImp cand then SOME cand
+                    else tryM ms
+                  end
+          in
+            tryM autoExtMods
+          end
+
+      val resolvedStubs =
+        List.mapPartial
+          (fn (stubP : W.proc) =>
+            let val pi = #pi stubP in
+              if hasLocalOrImp pi then NONE
+              else if isSystemMetaPi pi orelse W.piEq (pi, repeatPi) orelse W.piEq (pi, callCompiled2Pi) then
+                NONE
+              else
+                let val userCand : W.pi = {module = "user", name = #name pi, arity = #arity pi} in
+                  if #module pi <> "user" andalso hasLocalOrImp userCand
+                     andalso (quintusCompat orelse isBootPi userCand) then
+                    SOME (mkUnitTrampoline (pi, userCand))
+                  else
+                    case extTarget pi of
+                      SOME tgt => SOME (mkUnitTrampoline (pi, tgt))
+                    | NONE =>
+                        if String.size (#name pi) > 0
+                           andalso String.sub (#name pi, 0) = #"$"
+                           andalso Option.isSome (StringMap.find (perUnitBuiltinSet, #name pi)) then
+                          SOME (mkUnitBuiltinBridge (pi, #name pi))
+                        else
+                          SOME (mkRuntimeDispatchStub (atoms, functors, pi))
+                end
+            end) stubProcs
+
+      val cleanProcs = realProcs @ resolvedStubs
+      val cleanWam : W.program = {
+        atoms = PlTerm.atomTableToVector atoms,
+        functors = PlTerm.functorTableToVector functors,
+        procs = cleanProcs,
+        init = #init rawWam
+      }
+      val finalWam = finalizeAnnotations (#enableDirectCalls opts, cleanWam)
+      val finalProcs = #procs finalWam
+      val () =
+        if Pass.linting' 0 then
+          let
+            fun mkDummyLintProc (pi : W.pi, det : W.det) : W.proc = {
+              pi = pi,
+              det = det,
+              shift_free = false,
+              dynamic = false,
+              arity = #arity pi,
+              nregs = #arity pi,
+              entry = 0,
+              blocks = [{label = 0, instrs = [W.Fail]}]
+            }
+            val present0 =
+              List.foldl (fn (p : W.proc, m) => StringMap.insert (m, piKey (#pi p), ()))
+                         StringMap.empty finalProcs
+            val synthMetaPis = [
+              repeatPi, metaCall1Pi, metaCallOpaque2Pi, metaCallCut3Pi,
+              metaCallExpOpaque2Pi, metaCallExpCut3Pi, callCompiled2Pi
+            ]
+            val (impDummies, present1) =
+              List.foldl
+                (fn (ep : WamToMid.exported_proc, (acc, seen)) =>
+                  let val k = piKey (#pi ep) in
+                    if Option.isSome (StringMap.find (seen, k)) then (acc, seen)
+                    else (mkDummyLintProc (#pi ep, #det ep) :: acc, StringMap.insert (seen, k, ()))
+                  end)
+                ([], present0) importedProcs
+            val (allDummies, _) =
+              List.foldl
+                (fn (pi : W.pi, (acc, seen)) =>
+                  let val k = piKey pi in
+                    if Option.isSome (StringMap.find (seen, k)) then (acc, seen)
+                    else (mkDummyLintProc (pi, W.Nondet) :: acc, StringMap.insert (seen, k, ()))
+                  end)
+                (impDummies, present1) synthMetaPis
+            val lintWam : W.program = {
+              atoms = #atoms finalWam,
+              functors = #functors finalWam,
+              procs = finalProcs @ List.rev allDummies,
+              init = #init finalWam
+            }
+          in
+            WL.check lintWam
+          end
+        else ()
+    in
+      finalWam
+    end
+
+  fun lowerBuiltUnit
+      {unitName : string, modName : string, wam : W.program, defPis : W.pi list,
+       exportedPis : W.pi list, aliases : WamToMid.meta_alias list,
+       isBootInit : bool, isBootIso : bool, initRuntime : bool, synthesizeMetaCall : bool,
+       enableDirectCalls : bool, supportLayer : SupportAbi.layer,
+       accExported : WamToMid.exported_proc list, bootIsoPis : W.pi list,
+       opts : O.options, isStdlibUnit : bool}
+      : Link.unitCode * WamToMid.exported_proc list =
+    let
+      val allowAutoExt = isStdlibUnit orelse not (#strictIso opts)
+      val quintusCompat = not isStdlibUnit andalso #moduleMode opts = M.Quintus
+      val cleanProg =
+        preparePerUnitWam {
+          opts = opts,
+          isStdlibUnit = isStdlibUnit,
+          synthesizeMetaCall = synthesizeMetaCall,
+          isBootInit = isBootInit,
+          unitName = unitName,
+          rawWam = wam,
+          defPis = defPis,
+          bootIsoPis = bootIsoPis,
+          importedProcs = accExported,
+          allowAutoExt = allowAutoExt,
+          quintusCompat = quintusCompat
+        }
+      val attvarHookPi : W.pi = {module = "attvar", name = "$run_attr_wakeup", arity = 3}
+      val hasLocalAttvarHook = Option.isSome (W.findProc (cleanProg, attvarHookPi))
+      val wakeupHookOpt = if hasLocalAttvarHook then SOME attvarHookPi else NONE
+      val lowerOpts : WamToMid.options = {
+        standalone = false,
+        support = SOME supportLayer,
+        builtins = [],
+        importedProcs = importedOfExported accExported,
+        occursCheck = PlTerm.OccursFalse,
+        swiMode = false,
+        entry = if isBootInit then WamToMid.EntryInit else WamToMid.EntryLibrary,
+        reportOutcome = false,
+        wakeupHook = wakeupHookOpt
+      }
+      val umeta : WamToMid.unit_meta = {
+        initRuntime = initRuntime,
+        bootIso = isBootIso,
+        autoExt = isStdlibUnit andalso strMember (modName, autoExtMods),
+        exportedPis = exportedPis,
+        aliases = aliases,
+        synthesizeMetaCall = synthesizeMetaCall
+      }
+    in
+      WamToMid.compileUnitWithMeta ({identity = unitName, lower = lowerOpts}, umeta, cleanProg)
+    end
+
+  fun mergeExportedProcs (acc : WamToMid.exported_proc list, exps : WamToMid.exported_proc list)
+      : WamToMid.exported_proc list =
+    let
+      val seen = List.foldl (fn (ep : WamToMid.exported_proc, m) => StringMap.insert (m, piKey (#pi ep), ep))
+                            StringMap.empty acc
+      val updated = List.foldl (fn (ep : WamToMid.exported_proc, m) => StringMap.insert (m, piKey (#pi ep), ep))
+                               seen exps
+    in
+      StringMap.foldr (op ::) [] updated
+    end
+
+  fun emitStdlib (opts : O.options, progName : string, outDir : string) : unit =
+    let
+      val shareDir = findShareDir (opts, progName)
+      val supRoot = findSupportDir (opts, progName)
+      val savedTarget = !CompilerSettings.target
+      val () = CompilerSettings.target := "registers" (* temporary normalize *)
+      val () = CompilerSettings.target := savedTarget
+
+      val tgtList =
+        let
+          val avail =
+            List.filter (fn t => fileExists (pathJoin (pathJoin (supRoot, t), "units"))) ["registers", "stack"]
+        in
+          if null avail then [!CompilerSettings.target] else avail
+        end
+
+      val isoModCfg : M.config = {
+        mode = M.Iso13211_2,
+        parserState = PlParser.strictIsoState,
+        libraryPaths = [pathJoin (shareDir, "iso")],
+        loadFile = fn p => tryReadFile p
+      }
+      val extModCfg : M.config = {
+        mode = M.Quintus,
+        parserState = PlParser.swiState,
+        libraryPaths = [pathJoin (shareDir, "ext"), pathJoin (shareDir, "iso")],
+        loadFile = fn p => tryReadFile p
+      }
+
+      (* Compile all stdlib modules to WAM first (target-independent) *)
+      val stdlibSources : (stdlib_desc * string * M.resolved_module * W.program * W.pi list) list =
+        List.mapPartial
+          (fn d =>
+            let val fullPath = pathJoin (shareDir, #relPath d) in
+              if not (fileExists fullPath) then NONE
+              else
+                let
+                  val src = readFile fullPath
+                  val srcHash = Pickle.hash src
+                  val cfg = if #isExt d then extModCfg else isoModCfg
+                  val mExt = if #isExt d then M.allExtFlags else M.strictIsoExtFlags
+                  val res = M.resolveSourceWith (cfg, mExt, fullPath, src)
+                  val rm =
+                    case M.findModule (res, #modName d) of
+                      SOME m => m
+                    | NONE =>
+                        case #modules res of
+                          m :: _ => m
+                        | [] => raise Error ("stdlib file " ^ fullPath ^ " produced no module")
+                  val (wam, defPis) = compileOneModule (opts, cfg, rm, not (#isExt d), #isExt d)
+                in
+                  SOME (d, srcHash, rm, wam, defPis)
+                end
+            end) allStdlibDescs
+
+      val () = mkdirp outDir
+      val manifestRowsRev : string list ref = ref []
+
+      fun emitForTarget (tgt : string) : unit =
+        let
+          val () = CompilerSettings.target := tgt
+          val () = StoreCli.setTargetOpcodes tgt
+          val fp = MidPipeline.fingerprint ()
+          val supDir = pathJoin (supRoot, tgt)
+          val supLayer = SupportAbi.loadDir supDir
+          val supUnits = SupportAbi.units supLayer
+          val supDig = Pickle.hash (SupportAbi.formatManifest supLayer)
+          val tgtDir = pathJoin (outDir, tgt)
+          val () = mkdirp tgtDir
+
+          val accExp : WamToMid.exported_proc list ref = ref []
+          val bootIsoPisRev : W.pi list ref = ref []
+          val isoRbusRev : Link.unitCode list ref = ref []
+          val isoHashesRev : string list ref = ref []
+          val swiRbusRev : Link.unitCode list ref = ref []
+          val swiHashesRev : string list ref = ref []
+
+          val () =
+            List.app
+              (fn (d : stdlib_desc, srcHash : string, rm : M.resolved_module, wam : W.program, defPis : W.pi list) =>
+                let
+                  val uName = #unitName d
+                  val isBootInit = (uName = "iso/boot")
+                  val isBootIso = not (#isExt d)
+                  val (uc, exps) =
+                    lowerBuiltUnit {
+                      unitName = uName,
+                      modName = #modName d,
+                      wam = wam,
+                      defPis = defPis,
+                      exportedPis = exportedPisOfIface (#iface rm),
+                      aliases = [],
+                      isBootInit = isBootInit,
+                      isBootIso = isBootIso,
+                      initRuntime = isBootInit,
+                      synthesizeMetaCall = isBootInit,
+                      enableDirectCalls = #enableDirectCalls opts,
+                      supportLayer = supLayer,
+                      accExported = !accExp,
+                      bootIsoPis = !bootIsoPisRev,
+                      opts = opts,
+                      isStdlibUnit = true
+                    }
+                  val stem = unitStem uName
+                  val rbuPath = pathJoin (tgtDir, stem ^ ".rbu")
+                  val pliPath = pathJoin (tgtDir, stem ^ ".pli")
+                  val rbuBytes = String.concat (UnitFile.chunks (fp, uc))
+                  val codeHash = Pickle.hash rbuBytes
+                  val meta : I.stdlib_meta = {
+                    unitId = uName,
+                    iface = #iface rm,
+                    defPis = defPis,
+                    exportedProcs = exps,
+                    target = tgt,
+                    optTag = midSettingsTag (),
+                    enableDirect = #enableDirectCalls opts,
+                    codeHash = codeHash
+                  }
+                  val pliBytes = I.encodeStdlibMeta meta
+                in
+                  UnitFile.write (rbuPath, fp, uc);
+                  writeBytes (pliPath, pliBytes);
+                  accExp := mergeExportedProcs (!accExp, exps);
+                  if isBootIso then
+                    (bootIsoPisRev := defPis @ (!bootIsoPisRev);
+                     isoRbusRev := uc :: (!isoRbusRev);
+                     isoHashesRev := codeHash :: (!isoHashesRev))
+                  else ();
+                  swiRbusRev := uc :: (!swiRbusRev);
+                  swiHashesRev := codeHash :: (!swiHashesRev);
+                  manifestRowsRev :=
+                    (String.concatWith "\t" [tgt, uName, srcHash, stem ^ ".pli", stem ^ ".rbu", codeHash])
+                    :: (!manifestRowsRev)
+                end)
+              stdlibSources
+
+          val isoDigest = Pickle.hash (supDig ^ "\n" ^ String.concatWith "\n" (List.rev (!isoHashesRev)))
+          val swiDigest = Pickle.hash (supDig ^ "\n" ^ String.concatWith "\n" (List.rev (!swiHashesRev)))
+          val isoBasePath = pathJoin (tgtDir, "base_iso.rbl")
+          val swiBasePath = pathJoin (tgtDir, "base_swi.rbl")
+        in
+          LinkBase.writePrelinkedBase {
+            baseDigest = isoDigest,
+            target = tgt,
+            units = supUnits @ List.rev (!isoRbusRev),
+            outPath = isoBasePath
+          };
+          LinkBase.writePrelinkedBase {
+            baseDigest = swiDigest,
+            target = tgt,
+            units = supUnits @ List.rev (!swiRbusRev),
+            outPath = swiBasePath
+          }
+        end
+
+      val () = List.app emitForTarget tgtList
+      val () = CompilerSettings.target := savedTarget
+      val () = StoreCli.setTargetOpcodes savedTarget
+      val manifestText = String.concat (List.map (fn r => r ^ "\n") (List.rev (!manifestRowsRev)))
+    in
+      FileIo.writeText (pathJoin (outDir, "manifest.tsv"), manifestText)
+    end
+
+  fun buildQueryWamUnit
+      {opts : O.options, allIfaces : M.iface list, entryModule : string,
+       entryOps : PlOp.table, entryImports : M.import_spec list}
+      : (W.program * W.pi list * M.resolved_module option) option =
+    case #goal opts of
+      NONE => NONE
+    | SOME goalSrc =>
+        let
+          val queryContextMod =
+            case #moduleMode opts of
+              M.Iso13211_2 => "user"
+            | M.Quintus => entryModule
+          val autoExtImports : M.import_spec list =
+            if #strictIso opts then []
+            else
+              List.concat
+                (List.mapPartial
+                   (fn (iface : M.iface) =>
+                     if strMember (#name iface, autoExtMods) then
+                       SOME (List.mapPartial
+                               (fn (p : M.pi, orig : M.qual_pi) =>
+                                 if extModAllowed (opts, #name iface, #name p, #arity p) then
+                                   SOME (M.ImportPred {
+                                     fromModule = #name iface,
+                                     origName = #name p,
+                                     localName = #name p,
+                                     arity = #arity p,
+                                     origin = orig,
+                                     span = PlSource.noSpan
+                                   })
+                                 else NONE)
+                               (#exportedPreds iface))
+                     else NONE)
+                   allIfaces)
+          val mergedImports =
+            let
+              fun hasLocal (nm, ar, imps) =
+                List.exists (fn M.ImportPred ip => #localName ip = nm andalso #arity ip = ar
+                              | M.ImportOp _ => false) imps
+            in
+              entryImports
+              @ List.filter (fn M.ImportPred ip => not (hasLocal (#localName ip, #arity ip, entryImports))
+                              | M.ImportOp _ => false) autoExtImports
+            end
+          fun stubModOfIface (iface : M.iface) : M.resolved_module =
+            {name = #name iface,
+             file = "",
+             exports = List.map (fn (p, _) => M.ExportPred {name = #name p, arity = #arity p, isDcg = false, span = PlSource.noSpan})
+                                (#exportedPreds iface),
+             imports = if #name iface = queryContextMod then mergedImports else [],
+             ops = if #name iface = queryContextMod then entryOps else #ops (O.parserState opts),
+             exportedOps = #exportedOps iface,
+             metaPreds = #exportedMeta iface,
+             directives = [],
+             preds =
+               if #name iface = queryContextMod then
+                 List.mapPartial
+                   (fn M.ImportPred ip =>
+                         SOME {pi = {name = #localName ip, arity = #arity ip},
+                               qualified = #origin ip,
+                               exported = false,
+                               importedFrom = SOME (#origin ip),
+                               isDynamic = false,
+                               isMultifile = false,
+                               isDiscontiguous = false,
+                               isTransparent = false,
+                               meta = NONE,
+                               clauses = []}
+                     | M.ImportOp _ => NONE) mergedImports
+               else [],
+             clauses = [],
+             iface = iface}
+          val ifaceMods =
+            let
+              val seen : string list ref = ref []
+              val acc : M.resolved_module list ref = ref []
+              fun addIf (iface : M.iface) =
+                if strMember (#name iface, !seen) then ()
+                else (seen := #name iface :: !seen; acc := stubModOfIface iface :: !acc)
+            in
+              List.app addIf allIfaces;
+              if not (strMember (queryContextMod, !seen)) then
+                addIf {name = queryContextMod, mode = #moduleMode opts, exportedPreds = [],
+                       exportedOps = [], exportedMeta = [], dependencies = []}
+              else ();
+              List.rev (!acc)
+            end
+          val qResolved : M.resolved_program = {
+            mode = #moduleMode opts,
+            entryModule = queryContextMod,
+            modules = ifaceMods,
+            allClauses = [],
+            initGoals = []
+          }
+          val qCfg : C.config = {
+            moduleConfig = {
+              mode = #moduleMode opts,
+              parserState = {ops = entryOps, lexer = #lexer (O.parserState opts)},
+              libraryPaths = [],
+              loadFile = fn _ => NONE
+            },
+            enableIndexing = true,
+            enableDirectCalls = false,
+            enableSpans = false,
+            expandDcg = true,
+            expandTable = false,
+            expandChr = false,
+            unknown = C.UnknownError
+          }
+          val qExt = userCompileExtFlags (opts, false)
+          val qr = C.compileWithQueryExt (qCfg, qExt, qResolved, goalSrc)
+          val rawProg = #program qr
+          val qDefPis =
+            List.mapPartial
+              (fn (p : W.proc) =>
+                if isSynthesizedUndefinedStub (#atoms rawProg, #functors rawProg, [#queryPi qr], p) then NONE
+                else SOME (#pi p))
+              (#procs rawProg)
+          val atoms = PlTerm.atomTableFromVector (#atoms rawProg)
+          val functors = PlTerm.functorTableFromVector (#functors rawProg)
+          val driverProc =
+            makeQueryDriverProc (atoms, #standalone opts, #allSolutions opts, #queryPi qr, #vars qr)
+          val combined : W.program = {
+            atoms = PlTerm.atomTableToVector atoms,
+            functors = PlTerm.functorTableToVector functors,
+            procs = (#procs rawProg) @ [driverProc],
+            init = (#init rawProg) @ [queryDriverPi]
+          }
+          val qRmOpt = M.findModule (qResolved, queryContextMod)
+        in
+          SOME (combined, queryDriverPi :: qDefPis, qRmOpt)
+        end
+
+  fun compileInputToBytecode
+      {opts : O.options, progName : string, files : string list, out : string} : unit =
+    if #standalone opts orelse (#whole opts andalso !Pass.level >= 2) then
+      let
+        val built = buildProgram (opts, progName, files)
+        val prog =
+          if Pass.asked (Pass.dumpAfter, "wam") then
+            Pass.stage {
+              name = "wam",
+              showIn = NONE,
+              show = WT.show,
+              check = fn _ => (),
+              size = fn (w : W.program) => List.length (#procs w)
+            } (fn () => #program built) ()
+          else #program built
+      in
+        compileToBytecode {
+          opts = opts,
+          progName = progName,
+          entryModule = #entryModule built,
+          prog = prog,
+          storeDir = #storeDir built,
+          readLayers = #readLayers built,
+          out = out
+        }
+      end
+    else
+      let
+        val target = !CompilerSettings.target
+        val () = StoreCli.setTargetOpcodes target
+        val fp = MidPipeline.fingerprint ()
+        val supRoot = findSupportDir (opts, progName)
+        val supDir = pathJoin (supRoot, target)
+        val supportLayer = SupportAbi.loadDir supDir
+        val supportDigest = Pickle.hash (SupportAbi.formatManifest supportLayer)
+        val shareDir = findShareDir (opts, progName)
+
+        val rootFile = case files of f :: _ => f | [] => "."
+        val {storeDir, readLayers} =
+          StoreCli.resolvePaths {
+            storeFor = St.storeFor,
+            store = #store opts,
+            noStore = #noStore opts,
+            layers = #layers opts,
+            snapshot = #snapshot opts,
+            whole = #whole opts,
+            root = rootFile
+          }
+        val verify = #verifyStore opts
+        val canMemo = memoFits opts andalso (Option.isSome storeDir orelse not (null readLayers))
+
+        (* Check if precompiled stdlib .pli / .rbu / .rbl matches current options & target *)
+        val activeDescs = stdlibDescsForOptions opts
+        val precompiledOpt :
+              (string * (stdlib_desc * I.stdlib_meta * Link.unitCode option) list * (string * string) option * string) option =
+          if #whole opts orelse verify orelse #noStdlib opts then NONE
+          else
+            case resolveTargetStdlibDir (opts, progName, target) of
+              NONE => NONE
+            | SOME stdlibTgtDir =>
+                let
+                  fun loadOne (d : stdlib_desc) =
+                    let
+                      val stem = unitStem (#unitName d)
+                      val pliPath = pathJoin (stdlibTgtDir, stem ^ ".pli")
+                      val rbuPath = pathJoin (stdlibTgtDir, stem ^ ".rbu")
+                    in
+                      if not (fileExists pliPath andalso fileExists rbuPath) then NONE
+                      else
+                        let
+                          val meta = I.decodeStdlibMeta (bytesOf pliPath)
+                        in
+                          if #unitId meta = #unitName d
+                             andalso #target meta = target
+                             andalso #optTag meta = midSettingsTag ()
+                             andalso #enableDirect meta = (#enableDirectCalls opts) then
+                            SOME (d, meta, NONE)
+                          else NONE
+                        end
+                    end
+                    handle I.Bad _ => NONE | IO.Io _ => NONE
+
+                  val loaded = List.mapPartial loadOne activeDescs
+                in
+                  if List.length loaded <> List.length activeDescs then NONE
+                  else
+                    let
+                      val stdlibDig =
+                        Pickle.hash (supportDigest ^ "\n"
+                          ^ String.concatWith "\n" (List.map (fn (_, m, _) => #codeHash m) loaded))
+                      val isoBase = pathJoin (stdlibTgtDir, "base_iso.rbl")
+                      val swiBase = pathJoin (stdlibTgtDir, "base_swi.rbl")
+                      val baseOpt =
+                        if isPureIsoStdlib opts andalso fileExists isoBase
+                           andalso EmitBase.baseHeaderMatches {
+                             path = isoBase, expectedTarget = target,
+                             expectedFingerprint = fp, expectedDigest = stdlibDig} then
+                          SOME (isoBase, stdlibDig)
+                        else if isAllSwiStdlib opts andalso fileExists swiBase
+                                andalso EmitBase.baseHeaderMatches {
+                                  path = swiBase, expectedTarget = target,
+                                  expectedFingerprint = fp, expectedDigest = stdlibDig} then
+                          SOME (swiBase, stdlibDig)
+                        else NONE
+                    in
+                      SOME (stdlibTgtDir, loaded, baseOpt, stdlibDig)
+                    end
+                end
+
+        val preloadedForBuild =
+          case precompiledOpt of
+            NONE => NONE
+          | SOME (_, items, _, _) =>
+              SOME (List.map (fn (d, m, _) => (#unitName d, #modName d, #iface m, #isExt d)) items)
+
+        val built = buildUnitsWithPreload (opts, progName, files, preloadedForBuild)
+
+        val stdlibDigest =
+          case precompiledOpt of
+            SOME (_, _, _, dig) => dig
+          | NONE =>
+              Pickle.hash (String.concatWith "\n"
+                (List.mapPartial (fn (u : built_unit) =>
+                   if String.isPrefix "iso/" (#name u) orelse String.isPrefix "ext/" (#name u) then
+                     SOME (#name u ^ ":" ^ I.fingerprint (#iface u))
+                   else NONE) (#units built)))
+
+        val codeConfig = St.codeConfigurationWithStdlib (opts, supportDigest, stdlibDigest)
+        val codeSettings = St.codeSettingsWithStdlib (opts, supportDigest, stdlibDigest)
+
+        val inputHashes =
+          List.map (fn (u : built_unit) => (#name u, Pickle.hash (I.encode (#iface u)))) (#units built)
+        val linkKey =
+          if canMemo orelse verify then
+            St.key ("link",
+              inputHashes
+              @ [("goal", getOpt (#goal opts, "")),
+                 ("allsol", if #allSolutions opts then "1" else "0"),
+                 ("stdlib", stdlibDigest)])
+          else ""
+
+        fun sayLink (what : string) : unit =
+          if #showUnits opts then eprint ("rprolog: link: " ^ what ^ "\n") else ()
+
+        fun rbuMemoGet (uKey : string) : (Link.unitCode * WamToMid.exported_proc list) option =
+          if not canMemo orelse verify then NONE
+          else
+            case St.lookupLink {
+              storeDir = storeDir, readLayers = readLayers,
+              config = codeConfig, key = uKey, lintLevel = St.codeLintLevel (),
+              verify = false, onVerifyError = Error
+            } of
+              NONE => NONE
+            | SOME blob =>
+                let
+                  val (rbuBytes, exps) = I.decodeRbuBundle blob
+                  val (_, uc) = UnitFile.read rbuBytes
+                in
+                  SOME (uc, exps)
+                end
+                handle I.Bad _ => NONE | UnitFile.Bad _ => NONE
+
+        fun rbuMemoPut (uKey : string, uc : Link.unitCode, exps : WamToMid.exported_proc list) : unit =
+          if not canMemo then ()
+          else
+            let
+              val rbuBytes = String.concat (UnitFile.chunks (fp, uc))
+              val blob = I.encodeRbuBundle (rbuBytes, exps)
+            in
+              St.storeLink {
+                storeDir = storeDir, settings = codeSettings, config = codeConfig,
+                key = uKey, lintLevel = St.codeLintLevel (), bytes = blob
+              }
+            end
+
+        fun compileOrCachedUnit
+            {uName : string, modName : string, wam : W.program, defPis : W.pi list,
+             exportedPis : W.pi list, aliases : WamToMid.meta_alias list,
+             isBootInit : bool, isBootIso : bool, initRuntime : bool, synthesizeMetaCall : bool,
+             accExp : WamToMid.exported_proc list, bootIsoPis : W.pi list,
+             isStdlibUnit : bool} : Link.unitCode * WamToMid.exported_proc list =
+          let
+            val uKey =
+              if canMemo orelse verify then
+                St.key ("rbu:" ^ uName, [
+                  ("wam", Pickle.hash (I.encodeWam wam)),
+                  ("exps", Pickle.hash (I.encodeExportedProcs accExp)),
+                  ("epis", Pickle.hash (I.encodePiList exportedPis)),
+                  ("boot", Pickle.hash (I.encodePiList bootIsoPis)),
+                  ("init", if isBootInit then "1" else "0"),
+                  ("iso", if isBootIso then "1" else "0"),
+                  ("rt", if initRuntime then "1" else "0"),
+                  ("mc", if synthesizeMetaCall then "1" else "0"),
+                  ("std", if isStdlibUnit then "1" else "0")
+                ])
+              else ""
+          in
+            case rbuMemoGet uKey of
+              SOME hit => hit
+            | NONE =>
+                let
+                  val res as (uc, exps) =
+                    lowerBuiltUnit {
+                      unitName = uName,
+                      modName = modName,
+                      wam = wam,
+                      defPis = defPis,
+                      exportedPis = exportedPis,
+                      aliases = aliases,
+                      isBootInit = isBootInit,
+                      isBootIso = isBootIso,
+                      initRuntime = initRuntime,
+                      synthesizeMetaCall = synthesizeMetaCall,
+                      enableDirectCalls = #enableDirectCalls opts,
+                      supportLayer = supportLayer,
+                      accExported = accExp,
+                      bootIsoPis = bootIsoPis,
+                      opts = opts,
+                      isStdlibUnit = isStdlibUnit
+                    }
+                  val () =
+                    if verify then
+                      (case St.lookupLink {
+                         storeDir = storeDir, readLayers = readLayers,
+                         config = codeConfig, key = uKey, lintLevel = St.codeLintLevel (),
+                         verify = false, onVerifyError = Error
+                       } of
+                         SOME oldBlob =>
+                           let
+                             val rbuBytes = String.concat (UnitFile.chunks (fp, uc))
+                             val newBlob = I.encodeRbuBundle (rbuBytes, exps)
+                           in
+                             if oldBlob = newBlob then ()
+                             else raise Error ("--verify-store: .rbu differs for unit " ^ uName)
+                           end
+                       | NONE => ())
+                    else ()
+                  val () = rbuMemoPut (uKey, uc, exps)
+                in
+                  res
+                end
+          end
+
+        fun produce () : unit =
+          let
+            val accExp : WamToMid.exported_proc list ref = ref []
+            val bootIsoPisRev : W.pi list ref = ref []
+            val haveBootInit = ref false
+            val stdlibUnitsRev : Link.unitCode list ref = ref []
+            val stdlibIfacesRev : M.iface list ref = ref []
+            val baseReadyOpt : (string * string) option ref = ref NONE
+
+            (* 1. Stdlib units: either from precompiled stdlib dir or lowered per-unit *)
+            val () =
+              case precompiledOpt of
+                SOME (stdlibTgtDir, items, baseOpt, _) =>
+                  (baseReadyOpt := baseOpt;
+                   List.app (fn (d : stdlib_desc, meta : I.stdlib_meta, _) =>
+                     (stdlibIfacesRev := (#iface meta) :: (!stdlibIfacesRev);
+                      accExp := mergeExportedProcs (!accExp, #exportedProcs meta);
+                      if not (#isExt d) then
+                        bootIsoPisRev := (#defPis meta) @ (!bootIsoPisRev)
+                      else ();
+                      if #unitName d = "iso/boot" then haveBootInit := true else ();
+                      case baseOpt of
+                        SOME _ => () (* loaded later cleanly via LinkBase.linkWithBase *)
+                      | NONE =>
+                          let
+                            val stem = unitStem (#unitName d)
+                            val (_, uc) = UnitFile.readFile (pathJoin (stdlibTgtDir, stem ^ ".rbu"))
+                          in
+                            stdlibUnitsRev := uc :: (!stdlibUnitsRev)
+                          end))
+                     items)
+              | NONE => ()
+
+            (* 2. Lower remaining built_units (which includes stdlib if precompiledOpt = NONE, plus user units) *)
+            val (stdlibBuilt, userBuilt) =
+              List.partition
+                (fn (u : built_unit) =>
+                  #name u = "iso/boot" orelse #name u = "iso/iso_modules"
+                  orelse (#name u = "ext/attvar" orelse #name u = "ext/coroutining"
+                          orelse #name u = "ext/tabling" orelse #name u = "ext/chr"
+                          orelse #name u = "ext/swi"))
+                (#units built)
+
+            val () =
+              List.app (fn (u : built_unit) =>
+                let
+                  val isBootInit = (#name u = "iso/boot")
+                  val isBootIso = (#name u = "iso/boot" orelse #name u = "iso/iso_modules")
+                  val (uc, exps) =
+                    compileOrCachedUnit {
+                      uName = #name u,
+                      modName = #moduleName u,
+                      wam = #wam u,
+                      defPis = #definedPis u,
+                      exportedPis = exportedPisOfIface (#iface u),
+                      aliases = [],
+                      isBootInit = isBootInit,
+                      isBootIso = isBootIso,
+                      initRuntime = isBootInit,
+                      synthesizeMetaCall = isBootInit,
+                      accExp = !accExp,
+                      bootIsoPis = !bootIsoPisRev,
+                      isStdlibUnit = true
+                    }
+                in
+                  if isBootInit then haveBootInit := true else ();
+                  if isBootIso then bootIsoPisRev := (#definedPis u) @ (!bootIsoPisRev) else ();
+                  stdlibIfacesRev := (#iface u) :: (!stdlibIfacesRev);
+                  accExp := mergeExportedProcs (!accExp, exps);
+                  stdlibUnitsRev := uc :: (!stdlibUnitsRev)
+                end) stdlibBuilt
+
+            (* 3. Runtime config unit `rprolog:config` placed between stdlib and user units *)
+            val cfgSpec : WamToMid.config_spec = {
+              swiMode = O.isSwiRuntime opts,
+              quintusMode = (#moduleMode opts = M.Quintus),
+              unknownFail = (#unknown opts = C.UnknownFail),
+              occursCheck = #occursCheck opts,
+              entryModule = #entryModule built,
+              extensions =
+                sortBy String.compare
+                  (List.filter (fn e => O.hasExt (opts, e))
+                     ["attvar", "chr", "clpb", "clpfd", "clpq", "clpr",
+                      "delimited", "rationals", "swi-dicts", "swi-strings", "tabling"])
+            }
+            val configUnit =
+              WamToMid.compileConfigUnit {
+                identity = "rprolog:config",
+                support = supportLayer,
+                config = cfgSpec
+              }
+
+            (* 4. Lower user modules (and on-demand libraries loaded during user resolution) *)
+            val userUnitsRev : Link.unitCode list ref = ref []
+            val () =
+              List.app (fn (u : built_unit) =>
+                let
+                  val needInitHere = not (!haveBootInit)
+                  val expPis = exportedPisOfIface (#iface u)
+                  val aliases = buildAliasesForModule (#moduleName u, #modImports built, #exportedPreds (#iface u))
+                  val (uc, exps) =
+                    compileOrCachedUnit {
+                      uName = #name u,
+                      modName = #moduleName u,
+                      wam = #wam u,
+                      defPis = #definedPis u,
+                      exportedPis = expPis,
+                      aliases = aliases,
+                      isBootInit = needInitHere,
+                      isBootIso = false,
+                      initRuntime = needInitHere,
+                      synthesizeMetaCall = needInitHere,
+                      accExp = !accExp,
+                      bootIsoPis = !bootIsoPisRev,
+                      isStdlibUnit = false
+                    }
+                in
+                  haveBootInit := true;
+                  accExp := mergeExportedProcs (!accExp, exps);
+                  userUnitsRev := uc :: (!userUnitsRev)
+                end) userBuilt
+
+            (* 5. Optional `-g GOAL` driver unit `rprolog:query` *)
+            val allIfaces = List.rev (!stdlibIfacesRev) @ List.map #iface userBuilt
+            val queryUnits : Link.unitCode list =
+              case buildQueryWamUnit {
+                     opts = opts,
+                     allIfaces = allIfaces,
+                     entryModule = #entryModule built,
+                     entryOps = #entryOps built,
+                     entryImports = #entryImports built
+                   } of
+                NONE => []
+              | SOME (qWam, qDefPis, qRmOpt) =>
+                  let
+                    val needInitHere = not (!haveBootInit)
+                    val qExpPis =
+                      case qRmOpt of
+                        NONE => []
+                      | SOME rm => exportedPisOfIface (#iface rm)
+                    val qAliases =
+                      case qRmOpt of
+                        NONE => []
+                      | SOME rm => buildAliasesForModule (#name rm, [(#name rm, #imports rm)], #exportedPreds (#iface rm))
+                    val qModNm = case qRmOpt of SOME rm => #name rm | NONE => "user"
+                    val (uc, _) =
+                      compileOrCachedUnit {
+                        uName = "rprolog:query",
+                        modName = qModNm,
+                        wam = qWam,
+                        defPis = qDefPis,
+                        exportedPis = qExpPis,
+                        aliases = qAliases,
+                        isBootInit = needInitHere,
+                        isBootIso = false,
+                        initRuntime = needInitHere,
+                        synthesizeMetaCall = needInitHere,
+                        accExp = !accExp,
+                        bootIsoPis = !bootIsoPisRev,
+                        isStdlibUnit = false
+                      }
+                  in
+                    [uc]
+                  end
+
+            val tailUnits =
+              if List.null (!stdlibUnitsRev) andalso Option.isSome (!baseReadyOpt) then
+                [configUnit] @ List.rev (!userUnitsRev) @ queryUnits
+              else if !haveBootInit andalso List.null stdlibBuilt andalso not (Option.isSome precompiledOpt) then
+                (* Edge case: no iso/boot unit existed at all; first user unit ran initRuntime *)
+                [configUnit] @ List.rev (!userUnitsRev) @ queryUnits
+              else
+                List.rev (!stdlibUnitsRev) @ [configUnit] @ List.rev (!userUnitsRev) @ queryUnits
+          in
+            case !baseReadyOpt of
+              SOME (basePath, _) =>
+                LinkBase.linkWithBase {
+                  basePath = basePath,
+                  tailUnits = tailUnits,
+                  target = target,
+                  out = out
+                }
+            | NONE =>
+                SupportAbi.linkWithSupport {
+                  supportUnits = SupportAbi.units supportLayer,
+                  prologUnits = tailUnits,
+                  target = target,
+                  out = out
+                }
+          end
+      in
+        StoreCli.withLinkMemo {
+          memoFits = canMemo,
+          verify = verify,
+          out = out,
+          find = fn () => St.lookupLink {
+            storeDir = storeDir,
+            readLayers = readLayers,
+            config = codeConfig,
+            key = linkKey,
+            lintLevel = St.codeLintLevel (),
+            verify = false,
+            onVerifyError = Error
+          },
+          verifyFind = fn () => St.lookupLink {
+            storeDir = storeDir,
+            readLayers = readLayers,
+            config = codeConfig,
+            key = linkKey,
+            lintLevel = St.codeLintLevel (),
+            verify = true,
+            onVerifyError = Error
+          },
+          store = fn b => St.storeLink {
+            storeDir = storeDir,
+            settings = codeSettings,
+            config = codeConfig,
+            key = linkKey,
+            lintLevel = St.codeLintLevel (),
+            bytes = b
+          },
+          produce = produce,
+          onMismatch = fn () => Error "--verify-store: linked bytecode differs from store entry",
+          say = sayLink
+        }
+      end
 end

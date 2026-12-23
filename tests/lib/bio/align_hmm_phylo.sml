@@ -1,4 +1,4 @@
-(* libraries: test/unit math pretty json xml bio *)
+(* libraries: test/unit math/float pretty json xml bio *)
 (* Unit tests for BioMsa, BioAlign, BioFmIndex, BioHmm, BioPhylo, BioPhyloXml,
    BioPhyloInfer, and BioPretty. *)
 structure BioAlignHmmPhyloTests =

@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property binary io compress pretty math astro *)
+(* libraries: test/unit test/property binary io compress pretty math/float astro *)
 (* Unit and QuickCheck property tests for FitsArray, FitsTable, Fits,
    FitsStream, and Wcs. *)
 structure AstroFitsWcsTests =

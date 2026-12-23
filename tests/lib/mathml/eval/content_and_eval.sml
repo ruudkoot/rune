@@ -1,4 +1,4 @@
-(* libraries: test/unit rational realinf mathml mathml/eval *)
+(* libraries: test/unit rational math/float math/realinf mathml mathml/eval *)
 (* Unit tests for MathmlContent (OpenMath CDs, section 4.6 Pragmatic <-> Strict,
    <share> DAG/cycle handling, W3C ctop) and MathmlEval (Rat, Complex, RealBall,
    matrices, sum/product, symbolic diff) (docs/plans/lib/mathml.md, M4-M5). *)

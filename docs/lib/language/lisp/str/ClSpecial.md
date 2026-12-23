@@ -16,7 +16,7 @@
 structure ClSpecial :> CL_SPECIAL
 ```
 
-Shallow-bound dynamic [`SPECIAL`](../../../math/sig/SPECIAL.md) variable trail and `PROGV` ([`CL_SPECIAL`](../sig/CL_SPECIAL.md)).
+Shallow-bound dynamic [`SPECIAL`](../../../math/float/sig/SPECIAL.md) variable trail and `PROGV` ([`CL_SPECIAL`](../sig/CL_SPECIAL.md)).
 
 ## Members
 

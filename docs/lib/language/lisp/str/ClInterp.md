@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CL_INTERP`](../sig/CL_INTERP.md) |
 | Status | required |
-| Members | 50 |
+| Members | 53 |
 | Tests | not listed |
 | Source | [lib/language/lisp/core/cl\_interp.sml](../../../../../lib/language/lisp/core/cl_interp.sml) |
 
@@ -51,6 +51,7 @@ What each means is on [`CL_INTERP`](../sig/CL_INTERP.md); the types are this str
 | val | [`evalWithEnv`](../sig/CL_INTERP.md#val-evalwithenv) | `vm * (int * value) list * ClCore.cl_exp -> outcome` |
 | val | [`frameLocals`](../sig/CL_INTERP.md#val-framelocals) | `frame_info -> (int * value) list` |
 | val | [`getFun`](../sig/CL_INTERP.md#val-getfun) | `vm * ClCore.fun_name -> value option` |
+| val | [`getGensymCounter`](../sig/CL_INTERP.md#val-getgensymcounter) | `vm -> int` |
 | val | [`getSpecial`](../sig/CL_INTERP.md#val-getspecial) | `vm * {name : string, pkg : string option} -> value option` |
 | val | [`hasHandlers`](../sig/CL_INTERP.md#val-hashandlers) | `vm -> bool` |
 | val | [`internSym`](../sig/CL_INTERP.md#val-internsym) | `vm * {name : string, pkg : string option} -> value` |
@@ -61,7 +62,9 @@ What each means is on [`CL_INTERP`](../sig/CL_INTERP.md); the types are this str
 | val | [`setDebugHooks`](../sig/CL_INTERP.md#val-setdebughooks) | `vm * debug_hooks -> unit` |
 | val | [`setDebuggerHook`](../sig/CL_INTERP.md#val-setdebuggerhook) | `vm * (vm * value * restart_frame list -> value list option) option -> unit` |
 | val | [`setFun`](../sig/CL_INTERP.md#val-setfun) | `vm * ClCore.fun_name * value -> unit` |
+| val | [`setGensymCounter`](../sig/CL_INTERP.md#val-setgensymcounter) | `vm * int -> unit` |
 | val | [`setInterruptPollHook`](../sig/CL_INTERP.md#val-setinterruptpollhook) | `vm * (unit -> unit) option -> unit` |
+| val | [`setMissingSymbolHook`](../sig/CL_INTERP.md#val-setmissingsymbolhook) | `vm * (unit -> unit) option -> unit` |
 | val | [`setOpaqueEqHook`](../sig/CL_INTERP.md#val-setopaqueeqhook) | `(exn * exn -> bool) option -> unit` |
 | val | [`setSpecial`](../sig/CL_INTERP.md#val-setspecial) | `vm * {name : string, pkg : string option} * value -> unit` |
 | val | [`setStepHook`](../sig/CL_INTERP.md#val-setstephook) | `vm * (ClCore.cl_exp * debug_env -> step_action) option -> unit` |

@@ -1,0 +1,15 @@
+name	kind	signature	realisations	status	origin	source
+AUTOGRAD	signature			required	declared	lib/autograd/autograd_sig.sml
+AUTOGRAD_ERROR	signature			required	declared	lib/autograd/autograd_error_sig.sml
+AUTOGRAD_REPL	signature			required	declared	lib/autograd/autograd_repl_sig.sml
+DUAL	signature			required	declared	lib/autograd/dual_sig.sml
+GRAD_CHECK	signature			required	declared	lib/autograd/grad_check_sig.sml
+GRAD_LAPACK	signature			required	declared	lib/autograd/grad_lapack_sig.sml
+TENSOR_DUAL	signature			required	declared	lib/autograd/tensor_dual_sig.sml
+Autograd	structure	AUTOGRAD		required	claimed	lib/autograd/autograd.sml
+AutogradError	structure	AUTOGRAD_ERROR		required	claimed	lib/autograd/autograd_error.sml
+AutogradRepl	structure	AUTOGRAD_REPL		required	claimed	lib/autograd/autograd_repl.sml
+Dual	structure	DUAL		required	claimed	lib/autograd/dual.sml
+GradCheck	structure	GRAD_CHECK		required	claimed	lib/autograd/grad_check.sml
+GradLapack	structure	GRAD_LAPACK		required	claimed	lib/autograd/grad_lapack.sml
+TensorDual	structure	TENSOR_DUAL		required	claimed	lib/autograd/tensor_dual.sml

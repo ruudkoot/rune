@@ -1,4 +1,4 @@
-(* libraries: test/unit geom2d math gis *)
+(* libraries: test/unit geom2d math/float gis *)
 (* Unit tests for GeoOverlay boolean operations, noding, polygonize, lineMerge,
    clipByRect, snap, splitByLine, and antimeridian handling (docs/plans/lib/gis.md, M4). *)
 structure GisOverlayTests =

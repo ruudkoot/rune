@@ -1,0 +1,8 @@
+(* Relational DataFrame bridge between lib/relation and lib/ml
+   (docs/plans/lib/ml.md). *)
+requires collections unicode tensor math/float math/stats relation ml end
+exports (signature ML_REL, structure MlRel)
+annotate "demand" in
+  ml_rel_sig.sml
+  ml_rel.sml
+end

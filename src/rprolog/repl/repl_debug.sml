@@ -122,12 +122,12 @@ struct
                   | _ => ())
              | _ => ())
         | SOME ("max_depth", 1, [v]) =>
-            (case PlTerm.deref v of
-               PlTerm.Int z =>
+            (case PlTerm.toIntInf (PlTerm.deref v) of
+               SOME z =>
                  let val d = IntInf.toInt z handle Overflow => 0 in
                    maxDepth := (if d <= 0 then NONE else SOME d)
                  end
-             | _ => ())
+             | NONE => ())
         | _ => ()
     in
       case PlBuiltins.getFlag (env, "debugger_write_options") of
@@ -720,6 +720,8 @@ struct
       fun expectArity (arT : PlTerm.term) : int =
         case PlTerm.deref arT of
           PlTerm.Var _ => errInst (st, ctx)
+        | PlTerm.Fix n =>
+            if n >= 0 then n else errDomain (st, "not_less_than_zero", arT, ctx)
         | PlTerm.Int z =>
             let val n = IntInf.toInt z handle Overflow => ~1 in
               if n >= 0 then n else errDomain (st, "not_less_than_zero", arT, ctx)

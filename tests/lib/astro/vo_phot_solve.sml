@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property io xml math random astro *)
+(* libraries: test/unit test/property io xml math/float random astro *)
 (* Unit and QuickCheck property tests for AstroVo, AstroPhot, and AstroSolve. *)
 structure AstroVoPhotSolveTests =
 struct

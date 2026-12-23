@@ -369,7 +369,7 @@ val pageRank : pagerank_options -> GraphCsr.view -> iterative_result
 val hits : eigen_options -> GraphCsr.view -> hits_result
 ```
 
-`hits opts vw` computes Kleinberg hub and authority vectors via [`SparseLinAlg`](../../math/str/SparseLinAlg.md).
+`hits opts vw` computes Kleinberg hub and authority vectors via [`SparseLinAlg`](../../math/float/str/SparseLinAlg.md).
 
 **Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) with `InvalidArgument` if `tol <= 0.0`, `maxIter < 0`, or weights are negative.
 
@@ -381,7 +381,7 @@ val hits : eigen_options -> GraphCsr.view -> hits_result
 val eigenvectorCentrality : eigen_options -> GraphCsr.view -> iterative_result
 ```
 
-`eigenvectorCentrality opts vw` computes dominant eigenvector centrality via [`SparseLinAlg`](../../math/str/SparseLinAlg.md).
+`eigenvectorCentrality opts vw` computes dominant eigenvector centrality via [`SparseLinAlg`](../../math/float/str/SparseLinAlg.md).
 
 **Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) with `InvalidArgument` on invalid options or negative weights.
 
@@ -393,7 +393,7 @@ val eigenvectorCentrality : eigen_options -> GraphCsr.view -> iterative_result
 val katzCentrality : katz_options -> GraphCsr.view -> iterative_result
 ```
 
-`katzCentrality opts vw` computes Katz centrality solving `(I - alpha * A^T) x = beta` via [`SparseLinAlg`](../../math/str/SparseLinAlg.md).
+`katzCentrality opts vw` computes Katz centrality solving `(I - alpha * A^T) x = beta` via [`SparseLinAlg`](../../math/float/str/SparseLinAlg.md).
 
 **Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) with `InvalidArgument` if options are invalid or the series diverges.
 

@@ -14,6 +14,9 @@ struct
   structure C = PlChr
   structure W = Wam
 
+  datatype arg_mode = datatype WamOpt.arg_mode
+  type proc_modes = WamOpt.proc_modes
+
   (* ---- Errors and configuration ---- *)
 
   exception CompileError of {span : S.span, kind : string, message : string}
@@ -1936,33 +1939,7 @@ struct
               compileErr (A.spanOf g, "type_error", "goal must be callable")
         end
 
-  (* ---- Single clause & first-argument indexed procedure compilation ---- *)
-
-  datatype first_key =
-      KVar
-    | KAtom of int
-    | KInt of IntInf.int
-    | KFloat of real
-    | KList
-    | KStruct of int
-    | KOther
-
-  fun classifyFirstArg (cx : compiler_ctx, headArgs : A.term list) : first_key =
-    case headArgs of
-      [] => KVar
-    | arg0 :: _ =>
-        case arg0 of
-          A.Var _ => KVar
-        | A.Anon _ => KVar
-        | A.Atom (s, _) => KAtom (internAtom (cx, s))
-        | A.Compound (s, [], _) => KAtom (internAtom (cx, s))
-        | A.Int (z, _) => KInt z
-        | A.Float (f, _) => KFloat f
-        | A.Compound (".", [_, _], _) => KList
-        | A.Compound (s, args, _) => KStruct (internFunctor (cx, s, List.length args))
-        | A.String _ => KOther
-        | A.Rat _ => KOther
-        | A.Dict _ => KOther
+  (* ---- Single clause & multi-argument/deep indexed procedure compilation ---- *)
 
   fun compileClauseBody (pb : proc_builder, rc : raw_clause, entryLbl : int) : unit =
     let
@@ -1978,134 +1955,6 @@ struct
       | SOME body =>
           compileGoals (pb, #module (#pi rc), flattenConj body, vmHead, CutLocal, ContProceed)
     end
-
-  (* Group key-label pairs preserving first-appearance key order and clause order. *)
-  fun groupIntKeys (pairs : (int * int) list) : (int * int list) list =
-    let
-      fun add ((k, l), []) = [(k, [l])]
-        | add ((k, l), (k0, ls) :: rest) =
-            if k = k0 then (k0, ls @ [l]) :: rest
-            else (k0, ls) :: add ((k, l), rest)
-    in
-      List.foldl add [] pairs
-    end
-
-  fun groupIntInfKeys (pairs : (IntInf.int * int) list) : (IntInf.int * int list) list =
-    let
-      fun add ((k, l), []) = [(k, [l])]
-        | add ((k, l), (k0, ls) :: rest) =
-            if k = k0 then (k0, ls @ [l]) :: rest
-            else (k0, ls) :: add ((k, l), rest)
-    in
-      List.foldl add [] pairs
-    end
-
-  datatype clause_group =
-      VarGroup of int
-    | IndexGroup of (first_key * int) list
-
-  fun partitionGroups (items : (first_key * int) list) : clause_group list =
-    let
-      fun finishRun ([], acc) = acc
-        | finishRun (runRev, acc) = IndexGroup (List.rev runRev) :: acc
-      fun go ([], runRev, acc) = List.rev (finishRun (runRev, acc))
-        | go ((KVar, l) :: rest, runRev, acc) =
-            go (rest, [], VarGroup l :: finishRun (runRev, acc))
-        | go (item :: rest, runRev, acc) =
-            go (rest, item :: runRev, acc)
-    in
-      go (items, [], [])
-    end
-
-  fun emitIndexGroup (pb : proc_builder, entries : (first_key * int) list) : int =
-    case entries of
-      [(_, l)] => l
-    | _ =>
-        let
-          val allLbls = List.map #2 entries
-          val lVar = SOME (emitChoiceChain (pb, allLbls))
-
-          val atomPairs =
-            List.mapPartial (fn (KAtom a, l) => SOME (a, l) | _ => NONE) entries
-          val intPairs =
-            List.mapPartial (fn (KInt z, l) => SOME (z, l) | _ => NONE) entries
-          val floatLbls =
-            List.mapPartial (fn (KFloat _, l) => SOME l | _ => NONE) entries
-          val listLbls =
-            List.mapPartial (fn (KList, l) => SOME l | _ => NONE) entries
-          val structPairs =
-            List.mapPartial (fn (KStruct f, l) => SOME (f, l) | _ => NONE) entries
-          val otherLbls =
-            List.mapPartial (fn (KOther, l) => SOME l | _ => NONE) entries
-
-          val atomGroups = groupIntKeys atomPairs
-          val intGroups = groupIntInfKeys intPairs
-          val structGroups = groupIntKeys structPairs
-
-          val lAtom =
-            case atomGroups of
-              [] => NONE
-            | [(_, ls)] => SOME (emitChoiceChain (pb, ls))
-            | _ =>
-                let
-                  val table = List.map (fn (a, ls) => (a, emitChoiceChain (pb, ls))) atomGroups
-                  val lSw = freshLbl pb
-                in
-                  emitSingleBlock (pb, lSw, [W.SwitchOnConst {arg = 0, atoms = table, ints = [], default = NONE}]);
-                  SOME lSw
-                end
-
-          val lInt =
-            case intGroups of
-              [] => NONE
-            | [(_, ls)] => SOME (emitChoiceChain (pb, ls))
-            | _ =>
-                let
-                  val table = List.map (fn (z, ls) => (z, emitChoiceChain (pb, ls))) intGroups
-                  val lSw = freshLbl pb
-                in
-                  emitSingleBlock (pb, lSw, [W.SwitchOnConst {arg = 0, atoms = [], ints = table, default = NONE}]);
-                  SOME lSw
-                end
-
-          val lFloat =
-            if List.null floatLbls then NONE else SOME (emitChoiceChain (pb, floatLbls))
-
-          val lList =
-            if List.null listLbls then NONE else SOME (emitChoiceChain (pb, listLbls))
-
-          val lStr =
-            case structGroups of
-              [] => NONE
-            | [(_, ls)] => SOME (emitChoiceChain (pb, ls))
-            | _ =>
-                let
-                  val table = List.map (fn (f, ls) => (f, emitChoiceChain (pb, ls))) structGroups
-                  val lSw = freshLbl pb
-                in
-                  emitSingleBlock (pb, lSw, [W.SwitchOnStruct {arg = 0, table = table, default = NONE}]);
-                  SOME lSw
-                end
-
-          val lOther =
-            if List.null otherLbls then NONE else SOME (emitChoiceChain (pb, otherLbls))
-
-          val lSwitch = freshLbl pb
-        in
-          emitSingleBlock (pb, lSwitch, [
-            W.SwitchOnTerm {
-              arg = 0,
-              l_var = lVar,
-              l_atom = lAtom,
-              l_int = lInt,
-              l_float = lFloat,
-              l_list = lList,
-              l_str = lStr,
-              l_other = lOther
-            }
-          ]);
-          lSwitch
-        end
 
   fun compileStaticProc (cx : compiler_ctx, pi : W.pi, clauses : raw_clause list) : W.proc =
     let
@@ -2124,30 +1973,32 @@ struct
           end
       | _ =>
           let
-            val compiledClauses =
+            val compiledClauses : WamOpt.index_clause list =
               List.map
                 (fn rc =>
                    let
                      val lc = freshLbl pb
                      val () = compileClauseBody (pb, rc, lc)
-                     val key = classifyFirstArg (cx, #headArgs rc)
                    in
-                     (key, lc)
+                     {headArgs = #headArgs rc, label = lc}
                    end)
                 clauses
             val entryLbl =
               if #arity pi = 0 orelse not (#enableIndexing (#cfg cx)) then
-                emitChoiceChain (pb, List.map #2 compiledClauses)
+                emitChoiceChain (pb, List.map #label compiledClauses)
               else
                 let
-                  val groups = partitionGroups compiledClauses
-                  val groupLbls =
-                    List.map
-                      (fn VarGroup l => l
-                        | IndexGroup es => emitIndexGroup (pb, es))
-                      groups
+                  val icx : WamOpt.index_ctx = {
+                    arity = #arity pi,
+                    internAtom = fn s => internAtom (cx, s),
+                    internFunctor = fn (aid, ar) => PlTerm.internFunctor (#functors cx, aid, ar),
+                    freshLbl = fn () => freshLbl pb,
+                    freshReg = fn () => freshReg pb,
+                    emitSingleBlock = fn (lbl, instrs) => emitSingleBlock (pb, lbl, instrs),
+                    emitChoiceChain = fn lbls => emitChoiceChain (pb, lbls)
+                  }
                 in
-                  emitChoiceChain (pb, groupLbls)
+                  WamOpt.emitMultiIndex (icx, compiledClauses)
                 end
           in
             finishProc (pb, entryLbl, false)
@@ -2372,18 +2223,47 @@ struct
           val l0 = freshLbl pb
           val () = startBlock (pb, l0)
 
-          val () =
-            List.app (fn (prio, fix, nm) =>
-              let
-                val rPrio = freshReg pb
-                val rFix = freshReg pb
-                val rNm = freshReg pb
-              in
-                pushInstr (pb, W.PutInt (rPrio, IntInf.fromInt prio));
-                pushInstr (pb, W.PutAtom (rFix, internAtom (cx, O.fixityToString fix)));
-                pushInstr (pb, W.PutAtom (rNm, internAtom (cx, nm)));
-                pushInstr (pb, W.Builtin ("op", [rPrio, rFix, rNm], NONE))
-              end) opsToReg
+          fun chunkItems (n : int, xs : 'a list) : 'a list list =
+            let
+              fun takeN (0, rest, acc) = (List.rev acc, rest)
+                | takeN (_, [], acc) = (List.rev acc, [])
+                | takeN (k, x :: rest, acc) = takeN (k - 1, rest, x :: acc)
+              fun go [] acc = List.rev acc
+                | go ys acc =
+                    let val (hdChunk, tlRest) = takeN (n, ys, [])
+                    in go tlRest (hdChunk :: acc) end
+            in
+              go xs []
+            end
+
+          fun callChunk (emitOne : proc_builder * 'a -> unit, items : 'a list) : unit =
+            let
+              val cpb = newProcBuilder (cx, freshHelperPi (cx, curMod, "$init_meta_", 0))
+              val cl0 = freshLbl cpb
+              val () = startBlock (cpb, cl0)
+              val () = List.app (fn item => emitOne (cpb, item)) items
+              val () = closeBlock (cpb, W.Proceed)
+              val cProc = finishProc (cpb, cl0, false)
+              val () = #liftedProcs cx := cProc :: !(#liftedProcs cx)
+              val lNext = freshLbl pb
+            in
+              closeBlock (pb, W.Call (#pi cProc, [], lNext));
+              startBlock (pb, lNext)
+            end
+
+          fun emitOp (targetPb : proc_builder, (prio, fix, nm)) =
+            let
+              val rPrio = freshReg targetPb
+              val rFix = freshReg targetPb
+              val rNm = freshReg targetPb
+            in
+              pushInstr (targetPb, W.PutInt (rPrio, IntInf.fromInt prio));
+              pushInstr (targetPb, W.PutAtom (rFix, internAtom (cx, O.fixityToString fix)));
+              pushInstr (targetPb, W.PutAtom (rNm, internAtom (cx, nm)));
+              pushInstr (targetPb, W.Builtin ("op", [rPrio, rFix, rNm], NONE))
+            end
+
+          val () = List.app (fn chunk => callChunk (emitOp, chunk)) (chunkItems (20, opsToReg))
 
           val () =
             if regMod then
@@ -2399,15 +2279,16 @@ struct
               end
             else ()
 
-          val () =
-            List.app (fn (pi, propAtom) =>
-              let
-                val (rPi, _) = compilePutTerm (pb, buildPiTermAst (pi, sp), [])
-                val rProp = freshReg pb
-              in
-                pushInstr (pb, W.PutAtom (rProp, internAtom (cx, propAtom)));
-                pushInstr (pb, W.Builtin ("$db_declare_prop", [rPi, rProp], NONE))
-              end) simpleProps
+          fun emitSimpleProp (targetPb : proc_builder, (pi, propAtom)) =
+            let
+              val (rPi, _) = compilePutTerm (targetPb, buildPiTermAst (pi, sp), [])
+              val rProp = freshReg targetPb
+            in
+              pushInstr (targetPb, W.PutAtom (rProp, internAtom (cx, propAtom)));
+              pushInstr (targetPb, W.Builtin ("$db_declare_prop", [rPi, rProp], NONE))
+            end
+
+          val () = List.app (fn chunk => callChunk (emitSimpleProp, chunk)) (chunkItems (20, simpleProps))
 
           val () =
             if List.null compoundProps then ()
@@ -2424,16 +2305,17 @@ struct
                 val () = emitSingleBlock (spb, lsBody, [W.Builtin ("$db_declare_prop", [0, 1], NONE), W.Proceed])
                 val () = emitSingleBlock (spb, lsHand, [W.Proceed])
                 val () = #liftedProcs cx := finishProc (spb, lsEntry, false) :: !(#liftedProcs cx)
-              in
-                List.app (fn (pi, propAst) =>
+                fun emitCompoundProp (targetPb : proc_builder, (pi, propAst)) =
                   let
-                    val (rPi, _) = compilePutTerm (pb, buildPiTermAst (pi, sp), [])
-                    val (rProp, _) = compilePutTerm (pb, propAst, [])
-                    val lNext = freshLbl pb
+                    val (rPi, _) = compilePutTerm (targetPb, buildPiTermAst (pi, sp), [])
+                    val (rProp, _) = compilePutTerm (targetPb, propAst, [])
+                    val lNext = freshLbl targetPb
                   in
-                    closeBlock (pb, W.Call (safePi, [rPi, rProp], lNext));
-                    startBlock (pb, lNext)
-                  end) compoundProps
+                    closeBlock (targetPb, W.Call (safePi, [rPi, rProp], lNext));
+                    startBlock (targetPb, lNext)
+                  end
+              in
+                List.app (fn chunk => callChunk (emitCompoundProp, chunk)) (chunkItems (20, compoundProps))
               end
 
           val () = closeBlock (pb, W.Proceed)
@@ -3739,8 +3621,9 @@ struct
         List.map (fn pi => (registerDefinedProc (cx, pi); synthesizeUndefinedStub (cx, pi))) undefinedPis
 
       val allProcs0 =
-        userProcs @ liftedProcs @ metaInitHooks @ dynInitHooks @ tblInitHooks
-        @ initProcs @ queryProcs @ repeatProcs @ metaProcs @ stubProcs
+        List.map WamOpt.optimizeProc
+          (userProcs @ liftedProcs @ metaInitHooks @ dynInitHooks @ tblInitHooks
+           @ initProcs @ queryProcs @ repeatProcs @ metaProcs @ stubProcs)
 
       (* Analysis Pass 1: Shift-freedom fixpoint *)
       val sfMap = analyzeShiftFree (allProcs0, #tabledPis expanded)
@@ -3766,9 +3649,10 @@ struct
              end)
           allProcs0
 
-      (* Analysis Pass 3: Optional DirectCall specialization *)
+      (* Analysis Pass 3: Optional DirectCall specialization + CFG cleanup *)
       val finalProcs =
-        if #enableDirectCalls cfg then rewriteDirectCalls allProcsAnnotated
+        if #enableDirectCalls cfg then
+          List.map WamOpt.optimizeProc (rewriteDirectCalls allProcsAnnotated)
         else allProcsAnnotated
 
       val initPis =
@@ -4071,4 +3955,10 @@ struct
 
   fun compileWithQueryReport (cfg : config, resolved : M.resolved_program, goalSrc : string) : query_program =
     compileWithQueryReportExt (cfg, defaultExtFlagsFor cfg, resolved, goalSrc)
+
+  fun inferModes (prog : W.program) : proc_modes list =
+    WamOpt.inferModes prog
+
+  fun optimizeProgram (extraRoots : W.pi list, prog : W.program) : W.program =
+    WamOpt.optimizeProgram (extraRoots, prog)
 end

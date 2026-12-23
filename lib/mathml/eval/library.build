@@ -1,7 +1,7 @@
 (* Symbolic and certified multi-domain Content MathML evaluator built on
-   `lib/mathml`, `lib/rational`, `lib/math`, and `lib/realinf`.
+   `lib/mathml`, `lib/rational`, `lib/math/float`, and `lib/math/realinf`.
    Rune-only (AGENTS.md). *)
-requires mathml unicode rational math realinf end
+requires mathml unicode rational math/float math/realinf end
 exports (signature MATHML_EVAL, structure MathmlEval)
 annotate "demand" in
   mathml_eval_sig.sml

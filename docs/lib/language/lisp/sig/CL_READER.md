@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 37 of 37 entries documented |
+| Documentation | 39 of 39 entries documented |
 | Tests | not listed |
 | Source | [lib/language/lisp/syntax/cl\_reader\_sig.sml](../../../../../lib/language/lisp/syntax/cl_reader_sig.sml) |
 
@@ -101,6 +101,27 @@ sig
     <a href="#fld-config.evalhook">evalHook</a> : (spanned -&gt; spanned) option ref
   }
   type <a href="#type-stream">stream</a>
+  datatype <a href="#type-input_source">input_source</a> =
+    <a href="#con-srcbytes">SrcBytes</a> of {
+      <a href="#fld-srcbytes.buf">buf</a> : Word8Vector.vector ref,
+      <a href="#fld-srcbytes.pos">pos</a> : int ref,
+      <a href="#fld-srcbytes.unread">unread</a> : int list ref,
+      <a href="#fld-srcbytes.latin1">latin1</a> : bool,
+      <a href="#fld-srcbytes.refill">refill</a> : unit -&gt; bool,
+      <a href="#fld-srcbytes.readslow">readSlow</a> : unit -&gt; int option,
+      <a href="#fld-srcbytes.unreadslow">unreadSlow</a> : int -&gt; unit
+    }
+  | <a href="#con-srccodearray">SrcCodeArray</a> of {
+      <a href="#fld-srccodearray.codes">codes</a> : int array,
+      <a href="#fld-srccodearray.cursor">cursor</a> : int ref,
+      <a href="#fld-srccodearray.endidx">endIdx</a> : int,
+      <a href="#fld-srccodearray.unread">unread</a> : int list ref
+    }
+  | <a href="#con-srccallbacks">SrcCallbacks</a> of {
+      <a href="#fld-srccallbacks.readchar">readChar</a> : unit -&gt; int option,
+      <a href="#fld-srccallbacks.unreadchar">unreadChar</a> : int -&gt; unit,
+      <a href="#fld-srccallbacks.peekchar">peekChar</a> : unit -&gt; int option
+    }
   val <a href="#val-quasiquotesym">quasiquoteSym</a> : ClSym.sym
   val <a href="#val-unquotesym">unquoteSym</a> : ClSym.sym
   val <a href="#val-unquotesplicingsym">unquoteSplicingSym</a> : ClSym.sym
@@ -108,6 +129,7 @@ sig
   val <a href="#val-defaultconfig">defaultConfig</a> : ClPackage.registry -&gt; config
   val <a href="#val-openstring">openString</a> : config * string * string -&gt; stream
   val <a href="#val-openinstream">openInStream</a> : config * string * TextIO.instream -&gt; stream
+  val <a href="#val-openinputsource">openInputSource</a> : config * string * input_source * bool -&gt; stream
   val <a href="#val-streampos">streamPos</a> : stream -&gt; {<a href="#fld-streampos.line">line</a> : int, <a href="#fld-streampos.col">col</a> : int, <a href="#fld-streampos.offset">offset</a> : int}
   val <a href="#val-read">read</a> : stream -&gt; spanned option
   val <a href="#val-readpreservingwhitespace">readPreservingWhitespace</a> : stream -&gt; spanned option
@@ -372,6 +394,54 @@ type stream
 
 Imperative UTF-8 character/datum reader stream.
 
+### <a name="type-input_source"></a>`input_source`
+
+```sml
+datatype input_source =
+  SrcBytes of {
+    buf : Word8Vector.vector ref,
+    pos : int ref,
+    unread : int list ref,
+    latin1 : bool,
+    refill : unit -> bool,
+    readSlow : unit -> int option,
+    unreadSlow : int -> unit
+  }
+| SrcCodeArray of {
+    codes : int array,
+    cursor : int ref,
+    endIdx : int,
+    unread : int list ref
+  }
+| SrcCallbacks of {
+    readChar : unit -> int option,
+    unreadChar : int -> unit,
+    peekChar : unit -> int option
+  }
+```
+
+Direct buffer-backed character source descriptor for fast reading.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-srcbytes"></a>`SrcBytes` | `{ buf : Word8Vector.vector ref, pos : int ref, unread : int list ref, latin1 : bool, refill : unit -> bool, readSlow : unit -> int option, unreadSlow : int -> unit }` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-srcbytes.buf"></a>`buf` | `Word8Vector.vector ref` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-srcbytes.pos"></a>`pos` | `int ref` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-srcbytes.unread"></a>`unread` | `int list ref` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-srcbytes.latin1"></a>`latin1` | `bool` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-srcbytes.refill"></a>`refill` | `unit -> bool` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-srcbytes.readslow"></a>`readSlow` | `unit -> int option` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-srcbytes.unreadslow"></a>`unreadSlow` | `int -> unit` |  |
+| <a name="con-srccodearray"></a>`SrcCodeArray` | `{ codes : int array, cursor : int ref, endIdx : int, unread : int list ref }` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-srccodearray.codes"></a>`codes` | `int array` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-srccodearray.cursor"></a>`cursor` | `int ref` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-srccodearray.endidx"></a>`endIdx` | `int` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-srccodearray.unread"></a>`unread` | `int list ref` |  |
+| <a name="con-srccallbacks"></a>`SrcCallbacks` | `{ readChar : unit -> int option, unreadChar : int -> unit, peekChar : unit -> int option }` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-srccallbacks.readchar"></a>`readChar` | `unit -> int option` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-srccallbacks.unreadchar"></a>`unreadChar` | `int -> unit` |  |
+| &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-srccallbacks.peekchar"></a>`peekChar` | `unit -> int option` |  |
+
 ## Canonical backquote marker symbols
 
 ### <a name="val-quasiquotesym"></a>`quasiquoteSym`
@@ -435,6 +505,15 @@ val openInStream : config * string * TextIO.instream -> stream
 ```
 
 `openInStream (cfg, file, ins)` opens a reader stream over `ins`.
+
+### <a name="val-openinputsource"></a>`openInputSource`
+
+```sml
+val openInputSource : config * string * input_source * bool -> stream
+```
+
+`openInputSource (cfg, file, src, trackSpans)` opens a reader stream backed
+by `src`, optionally skipping span tracking when `trackSpans` is `false`.
 
 ### <a name="val-streampos"></a>`streamPos`
 

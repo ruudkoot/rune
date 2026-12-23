@@ -1,7 +1,6 @@
-(* Pure-SML BLAS Levels 1-3 across `F64`, `F32`, `C128`, `C64` (plus generic
-   ring BLAS for `IntInf`/`Rational`/boxed rings), batched 3D+ `matmul`/`bmm`,
-   in-place `*Into` entry points, and pluggable `BLAS_BACKEND` hooks for future
-   native FFI accelerators (OpenBLAS/BLIS/Accelerate/MKL).
+(* Pure-SML BLAS Levels 1-3 across `F64`, `F32`, `F16`, `BF16`, `C128`, `C64`, and generic rings.
+
+   Provides batched 3D+ `matmul`/`bmm`, in-place `*Into` entry points, `F16`/`BF16` mixed-precision `F64` accumulation with single-step RNE rounding, and pluggable `BLAS_BACKEND` hooks for future native FFI accelerators (OpenBLAS/BLIS/Accelerate/MKL).
 
    External equivalents: Netlib/OpenBLAS/BLIS CBLAS (`dgemm`, `sgemm`, `zgemm`,
    `cgemm`, `dtrsm`, `dsyrk`, ...), NumPy `matmul`/`dot`, Julia LinearAlgebra.BLAS.
@@ -90,16 +89,16 @@ sig
 
   (* ---- High-Level Polymorphic / Batched Matrix Multiplication ---- *)
 
-  (* `matmul (a, b)` computes NumPy-style `@` matrix multiplication with batch broadcasting. *)
+  (* `matmul (a, b)` computes NumPy-style `@` matrix multiplication with batch broadcasting (`F16`/`BF16` accumulated in `F64`). *)
   val matmul : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t
 
-  (* `bmm (a, b)` multiplies strict 3-D batches `[B, M, K]` and `[B, K, N]` into `[B, M, N]`. *)
+  (* `bmm (a, b)` multiplies strict 3-D batches `[B, M, K]` and `[B, K, N]` into `[B, M, N]` (`F16`/`BF16` accumulated in `F64`). *)
   val bmm : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t
 
   (* `mv (a, x)` multiplies batch/2-D matrices `[..., M, K]` by vectors `[..., K]`. *)
   val mv : 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t
 
-  (* `dot (x, y)` computes the unconjugated 1-D inner product `sum_i x_i * y_i`. *)
+  (* `dot (x, y)` computes the unconjugated 1-D inner product `sum_i x_i * y_i` (`F16`/`BF16` accumulated in `F64`). *)
   val dot : 'a Tensor.t * 'a Tensor.t -> 'a
 
   (* `vdot (x, y)` computes the conjugated inner product `sum_i conj(x_i) * y_i`. *)
@@ -168,10 +167,10 @@ sig
 
   (* ---- BLAS Level 3 ---- *)
 
-  (* `gemm {transA, transB, alpha, a, b, beta, c}` computes `alpha * op(A) * op(B) + beta * C`. *)
+  (* `gemm {transA, transB, alpha, a, b, beta, c}` computes `alpha * op(A) * op(B) + beta * C` (`F16`/`BF16` accumulated in `F64`). *)
   val gemm : {transA : trans, transB : trans, alpha : 'a, a : 'a Tensor.t, b : 'a Tensor.t, beta : 'a, c : 'a Tensor.t option} -> 'a Tensor.t
 
-  (* `gemmInto {transA, transB, alpha, a, b, beta, c}` computes `alpha * op(A) * op(B) + beta * C` into `c`. *)
+  (* `gemmInto {transA, transB, alpha, a, b, beta, c}` writes `alpha * op(A) * op(B) + beta * C` into `c` (`F16`/`BF16` via `F64`). *)
   val gemmInto : {transA : trans, transB : trans, alpha : 'a, a : 'a Tensor.t, b : 'a Tensor.t, beta : 'a, c : 'a Tensor.Mut.t} -> unit
 
   (* `symm {side, uplo, alpha, a, b, beta, c}` multiplies symmetric `A` and general `B`. *)

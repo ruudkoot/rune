@@ -33,7 +33,7 @@ sig
     | VComp of real_val * real_val                                      (* complex `re + im*i` *)
     | VSym of {id : int, pkg : string option, name : string, uninterned : bool} (* symbol value *)
     | VStr of int array * bool                                          (* mutable or simple Unicode string *)
-    | VCons of {id : int, car : value ref, cdr : value ref}             (* mutable cons cell *)
+    | VCons of {id : int, car : value ref, cdr : value ref, host : exn option ref}             (* mutable cons cell *)
     | VVec of {id : int, elems : value array}                           (* simple general vector *)
     | VBitVec of {id : int, bits : bool array}                          (* simple bit-vector *)
     | VArray of {id : int, dims : int list, data : value array, fillPtr : int option ref} (* multi-dim array *)
@@ -218,6 +218,10 @@ sig
   (* `setOpaqueEqHook predOpt` installs or clears an equality predicate for external `VOpaque` payloads under `EQ`/`EQL`. *)
   val setOpaqueEqHook : (exn * exn -> bool) option -> unit
 
+  (* `setMissingSymbolHook (vm, hookOpt)` installs or clears a callback invoked
+     before failing on an unbound function or variable lookup in `vm`. *)
+  val setMissingSymbolHook : vm * (unit -> unit) option -> unit
+
   (* `traceFun (vm, fnName)` enables indented call/return tracing for `fnName`. *)
   val traceFun : vm * ClCore.fun_name -> unit
 
@@ -244,6 +248,12 @@ sig
 
   (* `stepsUsed vm` returns the step count recorded by the most recent evaluation. *)
   val stepsUsed : vm -> int
+
+  (* `getGensymCounter vm` returns the current `GENSYM` counter of `vm`. *)
+  val getGensymCounter : vm -> int
+
+  (* `setGensymCounter (vm, n)` sets the `GENSYM` counter of `vm` to `n`. *)
+  val setGensymCounter : vm * int -> unit
 
   (* `constToValue (vm, d)` materializes a `ClCore.const_datum` (including cyclic `CGraph`) in `vm`. *)
   val constToValue : vm * ClCore.const_datum -> value

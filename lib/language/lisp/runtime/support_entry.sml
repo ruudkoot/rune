@@ -6,7 +6,7 @@
    (`ClSym`, `ClPackage`, `ClVal`, `ClNum`, `ClEqual`, `ClSpecial`,
    `ClControl`, `ClArray`, `ClHashtab`, `ClSubtype`, `ClClosRt`, `ClPathname`,
    `ClStream`, `ClPrims`, `ClSupport`) together with `lib/collections`,
-   `lib/binary`, `lib/unicode`, `lib/digest`, `lib/rational`, `lib/math`,
+   `lib/binary`, `lib/unicode`, `lib/digest`, `lib/rational`, `lib/math/float`,
    `lib/bdd`, and `lib/random` into the emitted `.rbu`/`.rbi` unit layer
    deterministically. *)
 structure ClSupportEntry =

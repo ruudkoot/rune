@@ -1,4 +1,4 @@
-(* libraries: test/unit collections unicode rational math random *)
+(* libraries: test/unit collections unicode rational math/float random *)
 (* Unit and differential tests for Milestone M15:
    R7RS-small core libraries under share/rscheme/r7rs/scheme/:
    (scheme base), (scheme case-lambda), (scheme char),

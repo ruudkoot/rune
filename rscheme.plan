@@ -299,47 +299,39 @@ library tensor lib/tensor
   unit tensor:tensor_repl_sig.sml lib/tensor/tensor_repl_sig.sml ascii demand
   unit tensor:tensor_repl.sml lib/tensor/tensor_repl.sml ascii demand
 end
-library math lib/math
+library math/float lib/math/float
   form header
   requires collections
   requires tensor
   export signature COMPLEX
-  export signature DIST
   export signature LIN_ALG
   export signature ODE
   export signature OPTIMIZE
   export signature SPARSE_LIN_ALG
   export signature SPECIAL
   export signature SPLINE
-  export signature STATS
   export structure Complex
-  export structure Dist
   export structure LinAlg
   export structure Ode
   export structure Optimize
   export structure SparseLinAlg
   export structure Special
   export structure Spline
-  export structure Stats
-  unit math:math_internal.sml lib/math/math_internal.sml ascii demand
-  unit math:complex_sig.sml lib/math/complex_sig.sml ascii demand
-  unit math:complex.sml lib/math/complex.sml ascii demand
-  unit math:special_sig.sml lib/math/special_sig.sml ascii demand
-  unit math:special.sml lib/math/special.sml ascii demand
-  unit math:linalg_sig.sml lib/math/linalg_sig.sml ascii demand
-  unit math:linalg.sml lib/math/linalg.sml ascii demand
-  unit math:sparse_linalg_sig.sml lib/math/sparse_linalg_sig.sml ascii demand
-  unit math:sparse_linalg.sml lib/math/sparse_linalg.sml ascii demand
-  unit math:optimize_sig.sml lib/math/optimize_sig.sml ascii demand
-  unit math:optimize.sml lib/math/optimize.sml ascii demand
-  unit math:spline_sig.sml lib/math/spline_sig.sml ascii demand
-  unit math:spline.sml lib/math/spline.sml ascii demand
-  unit math:ode_sig.sml lib/math/ode_sig.sml ascii demand
-  unit math:ode.sml lib/math/ode.sml ascii demand
-  unit math:dist_sig.sml lib/math/dist_sig.sml ascii demand
-  unit math:dist.sml lib/math/dist.sml ascii demand
-  unit math:stats_sig.sml lib/math/stats_sig.sml ascii demand
-  unit math:stats.sml lib/math/stats.sml ascii demand
+  unit math/float:math_internal.sml lib/math/float/math_internal.sml ascii demand
+  unit math/float:complex_sig.sml lib/math/float/complex_sig.sml ascii demand
+  unit math/float:complex.sml lib/math/float/complex.sml ascii demand
+  unit math/float:special_sig.sml lib/math/float/special_sig.sml ascii demand
+  unit math/float:special.sml lib/math/float/special.sml ascii demand
+  unit math/float:linalg_sig.sml lib/math/float/linalg_sig.sml ascii demand
+  unit math/float:linalg.sml lib/math/float/linalg.sml ascii demand
+  unit math/float:sparse_linalg_sig.sml lib/math/float/sparse_linalg_sig.sml ascii demand
+  unit math/float:sparse_linalg.sml lib/math/float/sparse_linalg.sml ascii demand
+  unit math/float:optimize_sig.sml lib/math/float/optimize_sig.sml ascii demand
+  unit math/float:optimize.sml lib/math/float/optimize.sml ascii demand
+  unit math/float:spline_sig.sml lib/math/float/spline_sig.sml ascii demand
+  unit math/float:spline.sml lib/math/float/spline.sml ascii demand
+  unit math/float:ode_sig.sml lib/math/float/ode_sig.sml ascii demand
+  unit math/float:ode.sml lib/math/float/ode.sml ascii demand
 end
 library source lib/source
   form header
@@ -370,7 +362,7 @@ library language/scheme lib/language/scheme
   requires binary
   requires unicode
   requires rational
-  requires math
+  requires math/float
   requires sexpr
   export signature SCM_ASSIGN_CONV
   export signature SCM_BYTEVEC
@@ -659,13 +651,13 @@ provenance
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
   input lib/io/library.build b8cb8f28168d68142cbc2a14feef88f7e1ff160eb369e6f105f488fc2a6d3cef
   input lib/tensor/library.build cf7c5c165d2d1a426375dd7f593b5b1133d8a241c4c85979b6e870be0ee3f587
-  input lib/math/library.build b3e903663c94078be70eb7ce3698514cb8371dc0091bf4cdf296997d53ed7e87
+  input lib/math/float/library.build cd8514f7405fcc28bd888bf812159c7b0e376b91cb14e427108439e4b881c6c3
   input lib/source/library.build e94a0f1d0a7c3309920ece9121d869e79d09cf46f99d61f7256cfab4e240b6a1
   input lib/sexpr/library.build a310c7ef1de23a4cf54759bdb497245aff419f51a94aa064c0f877394fdeea09
-  input lib/language/scheme/library.build 7f072941cb1ee072e8ee9d1514f849d0e61a6f410395137cc440b3ea13c9446e
-  input lib/language/scheme/syntax/syntax.build ae7f2e633d1a9002106c90331a03493071f778e9935335de34902ed0bbd3a3e3
+  input lib/language/scheme/library.build 9355149d0c667d92e3533e9d0f934d187df8d663e9698202558ac7978ceb6305
+  input lib/language/scheme/syntax/syntax.build 50af34356a103a60dba37fad1cde319017d209aeb8cda36567f86a766d83468e
   input lib/language/scheme/core/core.build 3d27fd4599ba45235ea918e4eca65eee0d78a4d4cbec549867d9e7c957ac5198
-  input lib/language/scheme/expand/expand.build ab36fb6d88960f3bf5cabcd3d7df87a5bbe472415ac1b50cfd75bd76deb3c6fe
+  input lib/language/scheme/expand/expand.build 93291ed2d54cf51e1422a67bc25aedfae5e362fabb0ad19860f60d975a940b65
   input lib/language/scheme/runtime/runtime.build a27319ad59cb505e8029a561585842dc50b2543cf45c927f730b44a80d20046f
   input lib/terminal/library.build ba32a83c33f71ae073bb23fdd1ec72af59a0a8e615c7585b184f2e49ae305a90
 end

@@ -1,0 +1,125 @@
+{
+ "signatures": {
+  "ML_REL": {
+   "doc": "Zero-copy columnar DataFrame bridge between `lib/relation` (`Rel.t`) and\n`lib/ml`: feature extraction, mixed-type `RelColumnTransformer`, and\nattaching model outputs back onto `Rel.t`.\n\nExternal equivalents: Python `scikit-learn` (`ColumnTransformer` on\npandas.DataFrame), R `recipes` / `yardstick`, Julia MLJ.jl +\nDataFrames.jl.\n\n",
+   "page": "sig/ML_REL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "toFeatureMatrix",
+     "spec": "val toFeatureMatrix : string list -> Rel.t -> Tensor.f64",
+     "doc": "`toFeatureMatrix cols rel` extracts numeric/boolean columns `cols` from `rel` as a `[nrows, length cols]` `Tensor.f64` matrix.\n\nUses a zero-copy `RelCol.toRealVector` \\+ `Tensor.fromRealVector` fast path for non-null `KReal` columns and maps `NONE` cells in nullable columns to `NaN`.\n\n**Raises** `MlError.MlError` (`EmptyData`, `InvalidInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/ML_REL.md#val-tofeaturematrix"
+    },
+    {
+     "kind": "val",
+     "name": "extractSupervisedClass",
+     "spec": "val extractSupervisedClass : {features : string list, target : string}\n                             -> Rel.t\n                             -> {x : Tensor.f64, y : Tensor.i64, labelEncoder : MlPreproc.label_encoder}",
+     "doc": "`extractSupervisedClass {features, target} rel` extracts `[nrows, length features]` `x`, `0..K-1` labels `y`, and `labelEncoder` from `rel`.\n\nSupports string, int, int64, and bool `target` columns without nulls.\n\n**Raises** `MlError.MlError` (`EmptyData`, `InvalidInput`, `InvalidLabel`, or `LimitExceeded`).\n\n",
+     "page": "sig/ML_REL.md#val-extractsupervisedclass"
+    },
+    {
+     "kind": "val",
+     "name": "extractSupervisedReg",
+     "spec": "val extractSupervisedReg : {features : string list, target : string}\n                           -> Rel.t\n                           -> {x : Tensor.f64, y : Tensor.f64}",
+     "doc": "`extractSupervisedReg {features, target} rel` extracts `[nrows, length features]` `x` and finite 1-D `Tensor.f64` targets `y` from `rel`.\n\n**Raises** `MlError.MlError` (`EmptyData`, `InvalidInput`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/ML_REL.md#val-extractsupervisedreg"
+    },
+    {
+     "kind": "datatype",
+     "name": "col_transform",
+     "spec": "datatype col_transform =\n    NumericScale\n  | NumericImpute of MlPreproc.impute_strategy\n  | OneHotEncode\n  | OrdinalEncode\n  | TargetEncode of real option\n  | Passthrough\n  | Drop",
+     "doc": "Per-column transformation rule for `fitRelTransformer`.\n\n",
+     "page": "sig/ML_REL.md#type-col_transform"
+    },
+    {
+     "kind": "type",
+     "name": "rel_transformer",
+     "spec": "type rel_transformer",
+     "doc": "Fitted mixed-type relational column transformer preserving output feature names.\n\n",
+     "page": "sig/ML_REL.md#type-rel_transformer"
+    },
+    {
+     "kind": "val",
+     "name": "fitRelTransformer",
+     "spec": "val fitRelTransformer : {columns : (string * col_transform) list,\n                         target : string option,\n                         remainder : string}\n                        -> Rel.t\n                        -> rel_transformer",
+     "doc": "`fitRelTransformer {columns, target, remainder} rel` fits per-column transforms on `rel`, handling unlisted columns via `remainder` (`\"drop\"` or `\"passthrough\"`).\n\n**Raises** `MlError.MlError` (`InvalidConfig`, `EmptyData`, `InvalidInput`, `InvalidLabel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/ML_REL.md#val-fitreltransformer"
+    },
+    {
+     "kind": "val",
+     "name": "transformRelTransformer",
+     "spec": "val transformRelTransformer : rel_transformer -> Rel.t -> {x : Tensor.f64, featureNames : string vector}",
+     "doc": "`transformRelTransformer tr rel` applies fitted transformer `tr` to `rel`, returning `[nrows, nOut]` `x` and aligned `featureNames`.\n\n**Raises** `MlError.MlError` (`EmptyData`, `InvalidInput`, `InvalidLabel`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/ML_REL.md#val-transformreltransformer"
+    },
+    {
+     "kind": "val",
+     "name": "relTransformerFeatureNames",
+     "spec": "val relTransformerFeatureNames : rel_transformer -> string vector",
+     "doc": "`relTransformerFeatureNames tr` returns the ordered output feature names emitted by `tr`.\n\n",
+     "page": "sig/ML_REL.md#val-reltransformerfeaturenames"
+    },
+    {
+     "kind": "val",
+     "name": "attachPredictions",
+     "spec": "val attachPredictions : string -> Tensor.i64 -> Rel.t -> Rel.t",
+     "doc": "`attachPredictions colName yPred rel` appends or replaces 1-D `Int64.int` predictions `yPred` as `colName` on `rel`.\n\n**Raises** `MlError.MlError` (`ShapeMismatch`).\n\n",
+     "page": "sig/ML_REL.md#val-attachpredictions"
+    },
+    {
+     "kind": "val",
+     "name": "attachRegPredictions",
+     "spec": "val attachRegPredictions : string -> Tensor.f64 -> Rel.t -> Rel.t",
+     "doc": "`attachRegPredictions colName yPred rel` appends or replaces 1-D `real` predictions `yPred` as `colName` on `rel`.\n\n**Raises** `MlError.MlError` (`ShapeMismatch`).\n\n",
+     "page": "sig/ML_REL.md#val-attachregpredictions"
+    },
+    {
+     "kind": "val",
+     "name": "attachProbabilities",
+     "spec": "val attachProbabilities : string list -> Tensor.f64 -> Rel.t -> Rel.t",
+     "doc": "`attachProbabilities colNames proba rel` appends or replaces `[nrows, k]` class probabilities `proba` as `colNames` on `rel`.\n\n**Raises** `MlError.MlError` (`InvalidConfig` or `ShapeMismatch`).\n\n",
+     "page": "sig/ML_REL.md#val-attachprobabilities"
+    },
+    {
+     "kind": "val",
+     "name": "attachClusters",
+     "spec": "val attachClusters : string -> Tensor.i64 -> Rel.t -> Rel.t",
+     "doc": "`attachClusters colName labels rel` appends or replaces 1-D `Int64.int` cluster IDs `labels` as `colName` on `rel`.\n\n**Raises** `MlError.MlError` (`ShapeMismatch`).\n\n",
+     "page": "sig/ML_REL.md#val-attachclusters"
+    },
+    {
+     "kind": "val",
+     "name": "attachAnomalyScores",
+     "spec": "val attachAnomalyScores : {labelCol : string, scoreCol : string}\n                          -> {labels : Tensor.i64, scores : Tensor.f64}\n                          -> Rel.t\n                          -> Rel.t",
+     "doc": "`attachAnomalyScores {labelCol, scoreCol} {labels, scores} rel` appends or replaces anomaly labels and scores on `rel`.\n\n**Raises** `MlError.MlError` (`InvalidConfig` or `ShapeMismatch`).\n\n",
+     "page": "sig/ML_REL.md#val-attachanomalyscores"
+    },
+    {
+     "kind": "val",
+     "name": "attachConformalIntervals",
+     "spec": "val attachConformalIntervals : {predCol : string, lowerCol : string, upperCol : string}\n                               -> {pred : Tensor.f64, lower : Tensor.f64, upper : Tensor.f64}\n                               -> Rel.t\n                               -> Rel.t",
+     "doc": "`attachConformalIntervals {predCol, lowerCol, upperCol} {pred, lower, upper} rel` appends or replaces conformal interval columns on `rel`.\n\n**Raises** `MlError.MlError` (`InvalidConfig` or `ShapeMismatch`).\n\n",
+     "page": "sig/ML_REL.md#val-attachconformalintervals"
+    },
+    {
+     "kind": "val",
+     "name": "attachEmbedding",
+     "spec": "val attachEmbedding : string list -> Tensor.f64 -> Rel.t -> Rel.t",
+     "doc": "`attachEmbedding colNames emb rel` appends or replaces `[nrows, d]` embedding coordinates `emb` as `colNames` on `rel`.\n\n**Raises** `MlError.MlError` (`InvalidConfig` or `ShapeMismatch`).\n\n",
+     "page": "sig/ML_REL.md#val-attachembedding"
+    },
+    {
+     "kind": "val",
+     "name": "attachShapValues",
+     "spec": "val attachShapValues : {prefix : string, featureNames : string list}\n                       -> MlExplain.shap_explanation\n                       -> Rel.t\n                       -> Rel.t",
+     "doc": "`attachShapValues {prefix, featureNames} expl rel` appends or replaces per-feature SHAP attribution columns on `rel`.\n\nFor 2-D `[nrows, p]` SHAP values, emits columns `prefix ^ feat`; for 3-D `[nrows, p, k]` multiclass SHAP values, emits `prefix ^ feat ^ \"_c\" ^ Int.toString c`.\n\n**Raises** `MlError.MlError` (`InvalidConfig` or `ShapeMismatch`).\n\n",
+     "page": "sig/ML_REL.md#val-attachshapvalues"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "MlRel": "ML_REL"
+ }
+}

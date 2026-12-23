@@ -87,11 +87,15 @@ struct
   fun runRprolog (timeoutSec : int, dir : string, tag : string, args : string list)
       : {ok : bool, stdout : string, stderr : string} =
     let
+      val stdlibArgs =
+        if (OS.FileSys.isDir "bin/rprolog.stdlib.layer" handle _ => false)
+        then ["--stdlib", "bin/rprolog.stdlib.layer"]
+        else []
       val baseArgs =
         ["bin/runevm", "--heap-limit", heapLimit, "bin/rprolog.rbc",
          "--share", "share/rprolog",
          "--support", "bin/rprolog.support.layer",
-         "--snapshot", "bin/rprolog.layer"]
+         "--snapshot", "bin/rprolog.layer"] @ stdlibArgs
       val cmd = String.concatWith " " (List.map shellQuote (baseArgs @ args))
     in
       runCmd (timeoutSec, cmd, dir, tag)

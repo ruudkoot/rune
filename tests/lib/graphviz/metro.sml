@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Unit tests for GraphOrtho octilinear metro-map schematic layout
    with 45-degree multiple alignment, bend minimization, station
    overlap avoidance, parallel tracks, and initialPos preservation. *)

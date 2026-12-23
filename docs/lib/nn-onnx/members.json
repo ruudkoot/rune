@@ -1,0 +1,769 @@
+{
+ "signatures": {
+  "ONNX": {
+   "doc": "Pure Standard ML ONNX IR v3-v10 protobuf codec, bounded streaming inspector,\ncanonical external-data resolver, graph validator, and `DynTensor.t` bridge.\n\nExternal equivalents: ONNX Python onnx.ModelProto / onnx.load /\nonnx.save / onnx.checker, Rust `tract-onnx` / `ort`.\n\n",
+   "page": "sig/ONNX.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "data_type",
+     "spec": "datatype data_type =\n    DT_UNDEFINED\n  | DT_FLOAT\n  | DT_UINT8\n  | DT_INT8\n  | DT_UINT16\n  | DT_INT16\n  | DT_INT32\n  | DT_INT64\n  | DT_STRING\n  | DT_BOOL\n  | DT_FLOAT16\n  | DT_DOUBLE\n  | DT_UINT32\n  | DT_UINT64\n  | DT_COMPLEX64\n  | DT_COMPLEX128\n  | DT_BFLOAT16",
+     "doc": "ONNX TensorProto.DataType element type tags.\n\n",
+     "page": "sig/ONNX.md#type-data_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "data_location",
+     "spec": "datatype data_location =\n    LOC_DEFAULT\n  | LOC_EXTERNAL",
+     "doc": "ONNX TensorProto.DataLocation storage tag.\n\n",
+     "page": "sig/ONNX.md#type-data_location"
+    },
+    {
+     "kind": "datatype",
+     "name": "dim",
+     "spec": "datatype dim =\n    DimValue of IntInf.int\n  | DimParam of string\n  | DimUnknown",
+     "doc": "Symbolic or static dimension in TensorShapeProto.Dimension.\n\n",
+     "page": "sig/ONNX.md#type-dim"
+    },
+    {
+     "kind": "type",
+     "name": "tensor_shape",
+     "spec": "type tensor_shape = dim list",
+     "doc": "Ranked shape composed of static, symbolic, or unknown dimensions.\n\n",
+     "page": "sig/ONNX.md#type-tensor_shape"
+    },
+    {
+     "kind": "datatype",
+     "name": "type_kind",
+     "spec": "datatype type_kind =\n    TypeUndefined\n  | TypeTensor of {elemType : data_type, shape : tensor_shape option}\n  | TypeSequence of {kind : type_kind, denotation : string}\n  | TypeMap of {keyType : data_type, valueType : {kind : type_kind, denotation : string}}\n  | TypeOptional of {kind : type_kind, denotation : string}",
+     "doc": "Value type payload in `TypeProto`, supporting tensors, sequences, maps, and optionals.\n\n",
+     "page": "sig/ONNX.md#type-type_kind"
+    },
+    {
+     "kind": "type",
+     "name": "type_proto",
+     "spec": "type type_proto = {\n  kind : type_kind,\n  denotation : string\n}",
+     "doc": "ONNX `TypeProto` pairing a `type_kind` with an optional semantic denotation.\n\n",
+     "page": "sig/ONNX.md#type-type_proto"
+    },
+    {
+     "kind": "type",
+     "name": "value_info",
+     "spec": "type value_info = {\n  name : string,\n  typeProto : type_proto option,\n  docString : string\n}",
+     "doc": "ONNX `ValueInfoProto` describing a graph input, output, or intermediate value.\n\n",
+     "page": "sig/ONNX.md#type-value_info"
+    },
+    {
+     "kind": "type",
+     "name": "opset_id",
+     "spec": "type opset_id = {\n  domain : string,\n  version : IntInf.int\n}",
+     "doc": "ONNX `OperatorSetIdProto` identifying an operator domain and version.\n\n",
+     "page": "sig/ONNX.md#type-opset_id"
+    },
+    {
+     "kind": "type",
+     "name": "tensor_proto",
+     "spec": "type tensor_proto = {\n  dims : IntInf.int list,\n  dataType : data_type,\n  name : string,\n  rawData : Word8Vector.vector option,\n  floatData : real list,\n  doubleData : real list,\n  int32Data : int list,\n  int64Data : IntInf.int list,\n  uint64Data : IntInf.int list,\n  stringData : Word8Vector.vector list,\n  dataLocation : data_location,\n  externalData : (string * string) list,\n  docString : string\n}",
+     "doc": "ONNX `TensorProto` carrying inline raw bytes, typed repeated data, or external refs.\n\n",
+     "page": "sig/ONNX.md#type-tensor_proto"
+    },
+    {
+     "kind": "datatype",
+     "name": "attr_value",
+     "spec": "datatype attr_value =\n    AttrFloat of real\n  | AttrInt of IntInf.int\n  | AttrString of string\n  | AttrTensor of tensor_proto\n  | AttrGraph of {\n      name : string,\n      node : {\n        input : string list,\n        output : string list,\n        name : string,\n        opType : string,\n        domain : string,\n        attribute : {name : string, value : attr_value, docString : string} list,\n        docString : string\n      } list,\n      initializer : tensor_proto list,\n      input : value_info list,\n      output : value_info list,\n      valueInfo : value_info list,\n      docString : string\n    }\n  | AttrFloats of real list\n  | AttrInts of IntInf.int list\n  | AttrStrings of string list\n  | AttrTensors of tensor_proto list\n  | AttrGraphs of {\n      name : string,\n      node : {\n        input : string list,\n        output : string list,\n        name : string,\n        opType : string,\n        domain : string,\n        attribute : {name : string, value : attr_value, docString : string} list,\n        docString : string\n      } list,\n      initializer : tensor_proto list,\n      input : value_info list,\n      output : value_info list,\n      valueInfo : value_info list,\n      docString : string\n    } list\n  | AttrTypeProto of type_proto\n  | AttrTypeProtos of type_proto list",
+     "doc": "All 12 ONNX `AttributeProto` value kinds including nested graphs and type protos.\n\n",
+     "page": "sig/ONNX.md#type-attr_value"
+    },
+    {
+     "kind": "type",
+     "name": "attribute",
+     "spec": "type attribute = {\n  name : string,\n  value : attr_value,\n  docString : string\n}",
+     "doc": "ONNX `AttributeProto` record binding an attribute name, value, and doc string.\n\n",
+     "page": "sig/ONNX.md#type-attribute"
+    },
+    {
+     "kind": "type",
+     "name": "node",
+     "spec": "type node = {\n  input : string list,\n  output : string list,\n  name : string,\n  opType : string,\n  domain : string,\n  attribute : attribute list,\n  docString : string\n}",
+     "doc": "ONNX `NodeProto` operator invocation record.\n\n",
+     "page": "sig/ONNX.md#type-node"
+    },
+    {
+     "kind": "type",
+     "name": "graph",
+     "spec": "type graph = {\n  name : string,\n  node : node list,\n  initializer : tensor_proto list,\n  input : value_info list,\n  output : value_info list,\n  valueInfo : value_info list,\n  docString : string\n}",
+     "doc": "ONNX `GraphProto` record holding computation nodes, initializers, and value infos.\n\n",
+     "page": "sig/ONNX.md#type-graph"
+    },
+    {
+     "kind": "type",
+     "name": "model",
+     "spec": "type model = {\n  irVersion : IntInf.int,\n  opsetImport : opset_id list,\n  producerName : string,\n  producerVersion : string,\n  domain : string,\n  modelVersion : IntInf.int,\n  docString : string,\n  graph : graph option,\n  metadataProps : (string * string) list\n}",
+     "doc": "ONNX `ModelProto` top-level container record.\n\n",
+     "page": "sig/ONNX.md#type-model"
+    },
+    {
+     "kind": "type",
+     "name": "tensor_summary",
+     "spec": "type tensor_summary = {\n  name : string,\n  dataType : data_type,\n  dims : IntInf.int list,\n  dataLocation : data_location,\n  byteSize : IntInf.int\n}",
+     "doc": "Lightweight tensor metadata summary returned by `inspectSource`.\n\n",
+     "page": "sig/ONNX.md#type-tensor_summary"
+    },
+    {
+     "kind": "type",
+     "name": "model_summary",
+     "spec": "type model_summary = {\n  irVersion : IntInf.int,\n  opsetImport : opset_id list,\n  producerName : string,\n  producerVersion : string,\n  domain : string,\n  modelVersion : IntInf.int,\n  docString : string,\n  metadataProps : (string * string) list,\n  graphName : string,\n  nodeCount : int,\n  ops : string list,\n  inputs : value_info list,\n  outputs : value_info list,\n  initializers : tensor_summary list\n}",
+     "doc": "Bounded-memory model summary returned by streaming `inspectSource`.\n\n",
+     "page": "sig/ONNX.md#type-model_summary"
+    },
+    {
+     "kind": "val",
+     "name": "dataTypeToInt",
+     "spec": "val dataTypeToInt : data_type -> int",
+     "doc": "`dataTypeToInt dt` returns the wire enum integer code for `dt`.\n\n",
+     "page": "sig/ONNX.md#val-datatypetoint"
+    },
+    {
+     "kind": "val",
+     "name": "dataTypeFromInt",
+     "spec": "val dataTypeFromInt : int -> data_type",
+     "doc": "`dataTypeFromInt code` decodes an ONNX wire enum integer code into `data_type`.\n\n**Raises** `NnError` with `FormatError` if `code` is negative or unrecognized.\n\n",
+     "page": "sig/ONNX.md#val-datatypefromint"
+    },
+    {
+     "kind": "val",
+     "name": "dataTypeToString",
+     "spec": "val dataTypeToString : data_type -> string",
+     "doc": "`dataTypeToString dt` returns the canonical ONNX enum name of `dt`.\n\n",
+     "page": "sig/ONNX.md#val-datatypetostring"
+    },
+    {
+     "kind": "val",
+     "name": "dataTypeByteSize",
+     "spec": "val dataTypeByteSize : data_type -> int option",
+     "doc": "`dataTypeByteSize dt` returns `SOME n` bytes per element for fixed-width numeric/bool types.\n\n",
+     "page": "sig/ONNX.md#val-datatypebytesize"
+    },
+    {
+     "kind": "val",
+     "name": "emptyTensor",
+     "spec": "val emptyTensor : tensor_proto",
+     "doc": "Empty default `tensor_proto` record with `DT_FLOAT` and `LOC_DEFAULT`.\n\n",
+     "page": "sig/ONNX.md#val-emptytensor"
+    },
+    {
+     "kind": "val",
+     "name": "emptyGraph",
+     "spec": "val emptyGraph : graph",
+     "doc": "Empty default `graph` record.\n\n",
+     "page": "sig/ONNX.md#val-emptygraph"
+    },
+    {
+     "kind": "val",
+     "name": "emptyModel",
+     "spec": "val emptyModel : model",
+     "doc": "Empty default `model` record (`irVersion = 9`, standard opset `17`).\n\n",
+     "page": "sig/ONNX.md#val-emptymodel"
+    },
+    {
+     "kind": "val",
+     "name": "inspectSource",
+     "spec": "val inspectSource : NnLimits.limits -> ByteSource.source -> model_summary",
+     "doc": "`inspectSource lim src` streams model and graph structure in O(metadata) memory without loading tensor payloads.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, or `IoError`.\n\n",
+     "page": "sig/ONNX.md#val-inspectsource"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : NnLimits.limits -> Word8Vector.vector -> model",
+     "doc": "`decode lim bytes` decodes an in-memory `.onnx` protobuf payload enforcing `lim`.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, or `UnsupportedOp`.\n\n",
+     "page": "sig/ONNX.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeSource",
+     "spec": "val decodeSource : NnLimits.limits -> ByteSource.source -> model",
+     "doc": "`decodeSource lim src` decodes a `.onnx` model from `ByteSource.source` enforcing `lim`.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, `UnsupportedOp`, or `IoError`.\n\n",
+     "page": "sig/ONNX.md#val-decodesource"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : model -> Word8Vector.vector",
+     "doc": "`encode m` serializes `model` `m` to standard ONNX binary protobuf bytes.\n\n**Raises** `NnError` with `FormatError` if a value exceeds 64-bit wire bounds.\n\n",
+     "page": "sig/ONNX.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : NnLimits.limits -> string -> model",
+     "doc": "`readFile lim path` reads and decodes `.onnx` file `path` under resource limits `lim`.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, `UnsupportedOp`, or `IoError`.\n\n",
+     "page": "sig/ONNX.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string * model -> unit",
+     "doc": "`writeFile (path, m)` atomically encodes and writes `model` `m` to `path`.\n\n**Raises** `NnError` with `FormatError` or `IoError`.\n\n",
+     "page": "sig/ONNX.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "resolveExternalData",
+     "spec": "val resolveExternalData : {baseDir : string, limits : NnLimits.limits} -> tensor_proto -> Word8Vector.vector",
+     "doc": "`resolveExternalData {baseDir, limits} tp` loads `LOC_EXTERNAL` tensor bytes with strict path-traversal rejection.\n\nRejects `..`, absolute paths, NUL bytes, non-empty volumes, and symlinks or\nprefixes escaping `baseDir` with `NnError.FormatError`, and oversized spans with `NnError.LimitExceeded`.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, or `IoError`.\n\n",
+     "page": "sig/ONNX.md#val-resolveexternaldata"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : NnLimits.limits -> model -> unit",
+     "doc": "`validate lim m` verifies IR/opset ranges, nesting depth, tensor byte counts, and graph acyclicity.\n\n**Raises** `NnError` with `FormatError` or `LimitExceeded`.\n\n",
+     "page": "sig/ONNX.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "toDynTensor",
+     "spec": "val toDynTensor : tensor_proto -> DynTensor.t",
+     "doc": "`toDynTensor tp` converts an inline `tensor_proto` (`rawData` or typed data) into `DynTensor.t`.\n\n**Raises** `NnError` with `FormatError`, `UnsupportedOp`, or `LimitExceeded`.\n\n",
+     "page": "sig/ONNX.md#val-todyntensor"
+    },
+    {
+     "kind": "val",
+     "name": "fromDynTensor",
+     "spec": "val fromDynTensor : string -> DynTensor.t -> tensor_proto",
+     "doc": "`fromDynTensor name dyn` encodes a `DynTensor.t` into a little-endian `rawData` `tensor_proto`.\n\n**Raises** `NnError` with `UnsupportedOp` for non-unboxed dtypes (`IntInf`, `Rational`, `Boxed`).\n\n",
+     "page": "sig/ONNX.md#val-fromdyntensor"
+    }
+   ]
+  },
+  "ONNX_EXPORT": {
+   "doc": "Explicit ONNX graph builder DSL, symbolic proxy tracer (`trace` \\+ `TraceOps`),\nand declarative `ParamTree` sequential exporter (`exportSequential`).\n\nExternal equivalents: PyTorch torch.onnx.export, JAX `jax2onnx`.\n\n",
+   "page": "sig/ONNX_EXPORT.md",
+   "members": [
+    {
+     "kind": "structure",
+     "name": "OnnxBuilder",
+     "spec": "structure OnnxBuilder : sig ... end",
+     "doc": "Explicit immutable builder for constructing `Onnx.model` graphs step by step.\n\n",
+     "page": "sig/ONNX_EXPORT.md#str-onnxbuilder"
+    },
+    {
+     "kind": "type",
+     "name": "OnnxBuilder.builder",
+     "spec": "type builder",
+     "doc": "Immutable graph builder state.\n\n",
+     "page": "sig/ONNX_EXPORT.md#type-onnxbuilder.builder"
+    },
+    {
+     "kind": "val",
+     "name": "OnnxBuilder.newBuilder",
+     "spec": "val newBuilder : {opset : int, modelName : string} -> builder",
+     "doc": "`newBuilder {opset, modelName}` creates an empty ONNX graph builder targeting `opset`.\n\n**Raises** `NnError` with `InvalidArgument` if `opset` is outside `[11, 21]`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-onnxbuilder.newbuilder"
+    },
+    {
+     "kind": "val",
+     "name": "OnnxBuilder.addInput",
+     "spec": "val addInput : builder -> {name : string, dataType : Onnx.data_type, shape : Onnx.tensor_shape} -> builder",
+     "doc": "`addInput b spec` appends a graph input value descriptor to `b`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-onnxbuilder.addinput"
+    },
+    {
+     "kind": "val",
+     "name": "OnnxBuilder.addInitializer",
+     "spec": "val addInitializer : builder -> string * DynTensor.t -> builder",
+     "doc": "`addInitializer b (name, tensor)` registers a named constant tensor initializer on `b`.\n\n**Raises** `NnError` with `UnsupportedOp` if `tensor` has an unsupported boxed dtype.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-onnxbuilder.addinitializer"
+    },
+    {
+     "kind": "val",
+     "name": "OnnxBuilder.addNode",
+     "spec": "val addNode : builder -> {\n  opType : string,\n  domain : string,\n  inputs : string list,\n  outputs : string list,\n  name : string,\n  attributes : Onnx.attribute list\n} -> builder",
+     "doc": "`addNode b spec` appends an operator node invocation to `b`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-onnxbuilder.addnode"
+    },
+    {
+     "kind": "val",
+     "name": "OnnxBuilder.addOutput",
+     "spec": "val addOutput : builder -> {name : string, dataType : Onnx.data_type, shape : Onnx.tensor_shape} -> builder",
+     "doc": "`addOutput b spec` appends a graph output value descriptor to `b`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-onnxbuilder.addoutput"
+    },
+    {
+     "kind": "val",
+     "name": "OnnxBuilder.finish",
+     "spec": "val finish : builder -> Onnx.model",
+     "doc": "`finish b` finalizes, validates, and returns the constructed `Onnx.model`.\n\n**Raises** `NnError` with `FormatError` or `LimitExceeded` if validation fails.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-onnxbuilder.finish"
+    },
+    {
+     "kind": "type",
+     "name": "trace_ctx",
+     "spec": "type trace_ctx",
+     "doc": "Mutable symbolic tracing context recording operations and initializers.\n\n",
+     "page": "sig/ONNX_EXPORT.md#type-trace_ctx"
+    },
+    {
+     "kind": "type",
+     "name": "trace_tensor",
+     "spec": "type trace_tensor",
+     "doc": "Symbolic tensor handle carrying SSA value name, inferred shape, and dtype.\n\n",
+     "page": "sig/ONNX_EXPORT.md#type-trace_tensor"
+    },
+    {
+     "kind": "val",
+     "name": "tensorName",
+     "spec": "val tensorName : trace_tensor -> string",
+     "doc": "`tensorName t` returns the SSA value name of `t`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-tensorname"
+    },
+    {
+     "kind": "val",
+     "name": "tensorShape",
+     "spec": "val tensorShape : trace_tensor -> int list option",
+     "doc": "`tensorShape t` returns `SOME dims` when `t`'s static shape is known, else `NONE`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-tensorshape"
+    },
+    {
+     "kind": "val",
+     "name": "tensorDtype",
+     "spec": "val tensorDtype : trace_tensor -> Onnx.data_type",
+     "doc": "`tensorDtype t` returns the ONNX `data_type` of `t`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-tensordtype"
+    },
+    {
+     "kind": "val",
+     "name": "trace",
+     "spec": "val trace :\n  {opset : int, modelName : string}\n  -> (trace_ctx -> trace_tensor list -> trace_tensor list)\n  -> 'a ParamTree.t\n  -> (string * DynTensor.t) list\n  -> Onnx.model",
+     "doc": "`trace cfg f params inputs` traces `f` symbolically over `inputs` and `params` into `Onnx.model`.\n\n**Raises** `NnError` with `InvalidArgument`, `MissingParameter`, or `FormatError`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-trace"
+    },
+    {
+     "kind": "structure",
+     "name": "TraceOps",
+     "spec": "structure TraceOps : sig ... end",
+     "doc": "Symbolic operator helpers recording standard ONNX nodes onto `trace_ctx`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#str-traceops"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.param",
+     "spec": "val param : trace_ctx -> string -> trace_tensor",
+     "doc": "`param ctx key` looks up `key` in the traced `ParamTree` and registers it as an initializer.\n\n**Raises** `NnError` with `MissingParameter` if `key` is absent.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.param"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.hasParam",
+     "spec": "val hasParam : trace_ctx -> string -> bool",
+     "doc": "`hasParam ctx key` returns `true` iff `key` exists in the traced `ParamTree`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.hasparam"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.const",
+     "spec": "val const : trace_ctx -> string -> DynTensor.t -> trace_tensor",
+     "doc": "`const ctx hint dyn` embeds constant tensor `dyn` as a graph initializer.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.const"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.emit",
+     "spec": "val emit : trace_ctx -> {\n  opType : string,\n  domain : string,\n  inputs : trace_tensor list,\n  attributes : Onnx.attribute list,\n  outShape : int list option,\n  outDtype : Onnx.data_type\n} -> trace_tensor",
+     "doc": "`emit ctx spec` emits a single-output ONNX node and returns its output `trace_tensor`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.emit"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.emitMulti",
+     "spec": "val emitMulti : trace_ctx -> {\n  opType : string,\n  domain : string,\n  inputs : trace_tensor list,\n  attributes : Onnx.attribute list,\n  outSpecs : (int list option * Onnx.data_type) list\n} -> trace_tensor list",
+     "doc": "`emitMulti ctx spec` emits a multi-output ONNX node and returns its outputs.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.emitmulti"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.linear",
+     "spec": "val linear : trace_ctx -> {weight : trace_tensor, bias : trace_tensor option} -> trace_tensor -> trace_tensor",
+     "doc": "`linear ctx {weight, bias} x` emits `Gemm` (`transB=1`) for 2-D `x` or `MatMul+Add` for N-D `x`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.linear"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.conv1d",
+     "spec": "val conv1d :\n  trace_ctx\n  -> {stride : int, padding : int, dilation : int, groups : int}\n  -> {weight : trace_tensor, bias : trace_tensor option}\n  -> trace_tensor -> trace_tensor",
+     "doc": "`conv1d ctx opts {weight, bias} x` emits a 1-D `Conv` node.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.conv1d"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.conv2d",
+     "spec": "val conv2d :\n  trace_ctx\n  -> {stride : int * int, padding : int * int, dilation : int * int, groups : int}\n  -> {weight : trace_tensor, bias : trace_tensor option}\n  -> trace_tensor -> trace_tensor",
+     "doc": "`conv2d ctx opts {weight, bias} x` emits a 2-D `Conv` node.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.conv2d"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.batchNorm2d",
+     "spec": "val batchNorm2d :\n  trace_ctx\n  -> {eps : real}\n  -> {scale : trace_tensor, bias : trace_tensor, mean : trace_tensor, var : trace_tensor}\n  -> trace_tensor -> trace_tensor",
+     "doc": "`batchNorm2d ctx {eps} {scale, bias, mean, var} x` emits a `BatchNormalization` node.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.batchnorm2d"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.layerNorm",
+     "spec": "val layerNorm :\n  trace_ctx\n  -> {normalizedShape : int list, eps : real}\n  -> {weight : trace_tensor option, bias : trace_tensor option}\n  -> trace_tensor -> trace_tensor",
+     "doc": "`layerNorm ctx {normalizedShape, eps} {weight, bias} x` emits `LayerNormalization` (or decomposed ops for opset \\< 17).\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.layernorm"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.rmsNorm",
+     "spec": "val rmsNorm :\n  trace_ctx\n  -> {normalizedShape : int list, eps : real, offset : real}\n  -> {weight : trace_tensor option}\n  -> trace_tensor -> trace_tensor",
+     "doc": "`rmsNorm ctx {normalizedShape, eps, offset} {weight} x` emits RMS normalization over trailing axes.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.rmsnorm"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.maxPool2d",
+     "spec": "val maxPool2d :\n  trace_ctx\n  -> {kernel : int * int, stride : int * int, padding : int * int, dilation : int * int, ceilMode : bool}\n  -> trace_tensor -> trace_tensor",
+     "doc": "`maxPool2d ctx opts x` emits a 2-D `MaxPool` node.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.maxpool2d"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.avgPool2d",
+     "spec": "val avgPool2d :\n  trace_ctx\n  -> {kernel : int * int, stride : int * int, padding : int * int, ceilMode : bool, countIncludePad : bool}\n  -> trace_tensor -> trace_tensor",
+     "doc": "`avgPool2d ctx opts x` emits a 2-D `AveragePool` node.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.avgpool2d"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.globalAvgPool",
+     "spec": "val globalAvgPool : trace_ctx -> trace_tensor -> trace_tensor",
+     "doc": "`globalAvgPool ctx x` emits a `GlobalAveragePool` node.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.globalavgpool"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.adaptiveAvgPool2d",
+     "spec": "val adaptiveAvgPool2d : trace_ctx -> {outputSize : int * int} -> trace_tensor -> trace_tensor",
+     "doc": "`adaptiveAvgPool2d ctx {outputSize} x` lowers adaptive 2-D pooling to `GlobalAveragePool` or `AveragePool`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.adaptiveavgpool2d"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.flatten",
+     "spec": "val flatten : trace_ctx -> {startAxis : int, endAxis : int} -> trace_tensor -> trace_tensor",
+     "doc": "`flatten ctx {startAxis, endAxis} x` flattens axes `startAxis .. endAxis` via `Flatten` or `Reshape`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.flatten"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.reshape",
+     "spec": "val reshape : trace_ctx -> int list -> trace_tensor -> trace_tensor",
+     "doc": "`reshape ctx shape x` emits a `Reshape` node with constant target shape.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.reshape"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.transpose",
+     "spec": "val transpose : trace_ctx -> int list -> trace_tensor -> trace_tensor",
+     "doc": "`transpose ctx perm x` emits a `Transpose` node with axis permutation `perm`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.transpose"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.concat",
+     "spec": "val concat : trace_ctx -> {axis : int} -> trace_tensor list -> trace_tensor",
+     "doc": "`concat ctx {axis} xs` emits a `Concat` node along `axis`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.concat"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.split",
+     "spec": "val split : trace_ctx -> {axis : int, sizes : int list} -> trace_tensor -> trace_tensor list",
+     "doc": "`split ctx {axis, sizes} x` emits a `Split` node along `axis` with chunk sizes `sizes`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.split"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.gather",
+     "spec": "val gather : trace_ctx -> {axis : int} -> trace_tensor * trace_tensor -> trace_tensor",
+     "doc": "`gather ctx {axis} (x, indices)` emits a `Gather` node along `axis`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.gather"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.matmul",
+     "spec": "val matmul : trace_ctx -> trace_tensor * trace_tensor -> trace_tensor",
+     "doc": "`matmul ctx (a, b)` emits a `MatMul` node.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.matmul"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.gemm",
+     "spec": "val gemm :\n  trace_ctx\n  -> {alpha : real, beta : real, transA : bool, transB : bool}\n  -> trace_tensor * trace_tensor * trace_tensor option\n  -> trace_tensor",
+     "doc": "`gemm ctx opts (a, b, cOpt)` emits a `Gemm` node.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.gemm"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.sdpa",
+     "spec": "val sdpa :\n  trace_ctx\n  -> {scale : real option, causal : bool}\n  -> {q : trace_tensor, k : trace_tensor, v : trace_tensor, mask : trace_tensor option}\n  -> trace_tensor",
+     "doc": "`sdpa ctx {scale, causal} {q, k, v, mask}` emits scaled dot-product attention (supporting GQA/causal).\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.sdpa"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.rope",
+     "spec": "val rope :\n  trace_ctx\n  -> {headDim : int, base : real, posOffset : int, splitHalf : bool}\n  -> trace_tensor -> trace_tensor",
+     "doc": "`rope ctx {headDim, base, posOffset, splitHalf} x` emits rotary position embedding rotation.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.rope"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.lstm",
+     "spec": "val lstm :\n  trace_ctx\n  -> {hiddenSize : int, bidirectional : bool, batchFirst : bool}\n  -> {wIh : DynTensor.t, wHh : DynTensor.t, bIh : DynTensor.t option, bHh : DynTensor.t option,\n      wIhRev : DynTensor.t option, wHhRev : DynTensor.t option,\n      bIhRev : DynTensor.t option, bHhRev : DynTensor.t option}\n  -> trace_tensor -> trace_tensor",
+     "doc": "`lstm ctx cfg params x` repacks `(i,f,g,o)` weights into ONNX `(i,o,f,c)` `LSTM` and emits sequence output.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.lstm"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.relu",
+     "spec": "val relu : trace_ctx -> trace_tensor -> trace_tensor",
+     "doc": "`relu ctx x` emits a `Relu` node.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.relu"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.leakyRelu",
+     "spec": "val leakyRelu : trace_ctx -> {negativeSlope : real} -> trace_tensor -> trace_tensor",
+     "doc": "`leakyRelu ctx {negativeSlope} x` emits a `LeakyRelu` node.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.leakyrelu"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.gelu",
+     "spec": "val gelu : trace_ctx -> trace_tensor -> trace_tensor",
+     "doc": "`gelu ctx x` emits exact `Gelu` (or `Erf` decomposition for opset \\< 20).\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.gelu"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.silu",
+     "spec": "val silu : trace_ctx -> trace_tensor -> trace_tensor",
+     "doc": "`silu ctx x` emits `x * sigmoid(x)`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.silu"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.sigmoid",
+     "spec": "val sigmoid : trace_ctx -> trace_tensor -> trace_tensor",
+     "doc": "`sigmoid ctx x` emits a `Sigmoid` node.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.sigmoid"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.tanh",
+     "spec": "val tanh : trace_ctx -> trace_tensor -> trace_tensor",
+     "doc": "`tanh ctx x` emits a `Tanh` node.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.tanh"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.softmax",
+     "spec": "val softmax : trace_ctx -> {axis : int} -> trace_tensor -> trace_tensor",
+     "doc": "`softmax ctx {axis} x` emits a `Softmax` node along `axis`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.softmax"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.logSoftmax",
+     "spec": "val logSoftmax : trace_ctx -> {axis : int} -> trace_tensor -> trace_tensor",
+     "doc": "`logSoftmax ctx {axis} x` emits a `LogSoftmax` node along `axis`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.logsoftmax"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.add",
+     "spec": "val add : trace_ctx -> trace_tensor * trace_tensor -> trace_tensor",
+     "doc": "`add ctx (a, b)` emits an `Add` node.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.add"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.sub",
+     "spec": "val sub : trace_ctx -> trace_tensor * trace_tensor -> trace_tensor",
+     "doc": "`sub ctx (a, b)` emits a `Sub` node.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.sub"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.mul",
+     "spec": "val mul : trace_ctx -> trace_tensor * trace_tensor -> trace_tensor",
+     "doc": "`mul ctx (a, b)` emits a `Mul` node.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.mul"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.divOp",
+     "spec": "val divOp : trace_ctx -> trace_tensor * trace_tensor -> trace_tensor",
+     "doc": "`divOp ctx (a, b)` emits a `Div` node.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.divop"
+    },
+    {
+     "kind": "val",
+     "name": "TraceOps.dropout",
+     "spec": "val dropout : trace_ctx -> real -> trace_tensor -> trace_tensor",
+     "doc": "`dropout ctx p x` acts as evaluation-mode identity on `x`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-traceops.dropout"
+    },
+    {
+     "kind": "datatype",
+     "name": "layer_spec",
+     "spec": "datatype layer_spec =\n    SpecLinear of {inFeatures : int, outFeatures : int, bias : bool}\n  | SpecConv1d of {inChannels : int, outChannels : int, kernelSize : int,\n                   stride : int, padding : int, dilation : int, groups : int, bias : bool}\n  | SpecConv2d of {inChannels : int, outChannels : int, kernelSize : int * int,\n                   stride : int * int, padding : int * int, dilation : int * int,\n                   groups : int, bias : bool}\n  | SpecBatchNorm2d of {numFeatures : int, eps : real, affine : bool,\n                        runningMean : DynTensor.t, runningVar : DynTensor.t}\n  | SpecLayerNorm of {normalizedShape : int list, eps : real, elementwiseAffine : bool}\n  | SpecRMSNorm of {normalizedShape : int list, eps : real, elementwiseAffine : bool, offset : real}\n  | SpecMaxPool2d of {kernel : int * int, stride : int * int, padding : int * int,\n                      dilation : int * int, ceilMode : bool}\n  | SpecAvgPool2d of {kernel : int * int, stride : int * int, padding : int * int,\n                      ceilMode : bool, countIncludePad : bool}\n  | SpecAdaptiveAvgPool2d of {outputSize : int * int}\n  | SpecFlatten of {startAxis : int, endAxis : int}\n  | SpecDropout of real\n  | SpecRelu\n  | SpecLeakyRelu of real\n  | SpecGelu\n  | SpecSilu\n  | SpecSigmoid\n  | SpecTanh\n  | SpecSoftmax of int\n  | SpecLogSoftmax of int\n  | SpecResidual of layer_spec list",
+     "doc": "Layer specification matching `NnLayer.sequential` and `lib/nn` parameter naming.\n\n",
+     "page": "sig/ONNX_EXPORT.md#type-layer_spec"
+    },
+    {
+     "kind": "val",
+     "name": "exportSequential",
+     "spec": "val exportSequential :\n  {opset : int, modelName : string, inputName : string,\n   inputShape : int list, dtype : Onnx.data_type}\n  -> layer_spec list\n  -> 'a ParamTree.t\n  -> Onnx.model",
+     "doc": "`exportSequential cfg specs params` exports a sequential `lib/nn` model and its `ParamTree` to ONNX.\n\nMatches `NnLayer.sequential` parameter prefixes `\"0\"`, `\"1\"`, ... automatically.\n\n**Raises** `NnError` with `MissingParameter`, `InvalidArgument`, or `ShapeMismatch`.\n\n",
+     "page": "sig/ONNX_EXPORT.md#val-exportsequential"
+    }
+   ]
+  },
+  "ONNX_OPT": {
+   "doc": "Static shape and type inference, constant folding, dead-node and\ncommon-subexpression elimination, and inference operator fusion for ONNX graphs.\n\nExternal equivalents: ONNX Optimizer (`onnxoptimizer`), ONNX Runtime\nGraph Optimizations (`GraphTransformer`).\n\n",
+   "page": "sig/ONNX_OPT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "opt_level",
+     "spec": "datatype opt_level =\n    O0\n  | O1\n  | O2",
+     "doc": "Optimization level controlling graph transformation passes.\n\n",
+     "page": "sig/ONNX_OPT.md#type-opt_level"
+    },
+    {
+     "kind": "val",
+     "name": "toposort",
+     "spec": "val toposort : Onnx.graph -> Onnx.graph",
+     "doc": "`toposort g` returns `g` (and nested subgraphs) with nodes in valid topological order.\n\n**Raises** `NnError` with `FormatError` if any graph contains a cycle or duplicate output name.\n\n",
+     "page": "sig/ONNX_OPT.md#val-toposort"
+    },
+    {
+     "kind": "val",
+     "name": "inferShapes",
+     "spec": "val inferShapes : Onnx.model -> Onnx.model",
+     "doc": "`inferShapes m` propagates static element types and symbolic/concrete shapes into `valueInfo` and `output`.\n\n**Raises** `NnError` with `FormatError` on cyclic graphs or invalid node metadata.\n\n",
+     "page": "sig/ONNX_OPT.md#val-infershapes"
+    },
+    {
+     "kind": "val",
+     "name": "constantFold",
+     "spec": "val constantFold : Onnx.model -> Onnx.model",
+     "doc": "`constantFold m` evaluates compile-time constant subgraphs into `Constant` nodes.\n\n**Raises** `NnError` with `FormatError` on cyclic graphs or invalid constant tensors.\n\n",
+     "page": "sig/ONNX_OPT.md#val-constantfold"
+    },
+    {
+     "kind": "val",
+     "name": "eliminateDeadNodes",
+     "spec": "val eliminateDeadNodes : Onnx.model -> Onnx.model",
+     "doc": "`eliminateDeadNodes m` removes nodes and initializers unreachable from graph outputs.\n\n",
+     "page": "sig/ONNX_OPT.md#val-eliminatedeadnodes"
+    },
+    {
+     "kind": "val",
+     "name": "eliminateCommonSubexpr",
+     "spec": "val eliminateCommonSubexpr : Onnx.model -> Onnx.model",
+     "doc": "`eliminateCommonSubexpr m` deduplicates pure structurally identical nodes.\n\n",
+     "page": "sig/ONNX_OPT.md#val-eliminatecommonsubexpr"
+    },
+    {
+     "kind": "val",
+     "name": "fuseInferenceOps",
+     "spec": "val fuseInferenceOps : Onnx.model -> Onnx.model",
+     "doc": "`fuseInferenceOps m` folds `Conv + BatchNormalization`, `MatMul + Add -> Gemm`, and `Add + LayerNormalization`.\n\n",
+     "page": "sig/ONNX_OPT.md#val-fuseinferenceops"
+    },
+    {
+     "kind": "val",
+     "name": "optimize",
+     "spec": "val optimize : opt_level -> Onnx.model -> Onnx.model",
+     "doc": "`optimize level m` runs the ONNX optimization pipeline selected by `level`.\n\n**Raises** `NnError` with `FormatError` if the model graph is cyclic or malformed.\n\n",
+     "page": "sig/ONNX_OPT.md#val-optimize"
+    }
+   ]
+  },
+  "ONNX_RUNTIME": {
+   "doc": "Pure Standard ML ONNX inference runtime session supporting \\~140 standard,\nquantized INT8, recurrent, attention, and control-flow operators across\nopsets 11-21 with pluggable `NnBackend` and custom-op dispatch.\n\nExternal equivalents: ONNX Runtime (onnxruntime.InferenceSession),\nRust `ort::Session` / `tract`.\n\n",
+   "page": "sig/ONNX_RUNTIME.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "session",
+     "spec": "type session",
+     "doc": "Compiled, topologically sorted ONNX execution session.\n\n",
+     "page": "sig/ONNX_RUNTIME.md#type-session"
+    },
+    {
+     "kind": "type",
+     "name": "custom_op",
+     "spec": "type custom_op = (string * Onnx.attribute) list -> DynTensor.t list -> DynTensor.t list",
+     "doc": "User-registered custom operator callback `(attrs, inputs) -> outputs`.\n\n",
+     "page": "sig/ONNX_RUNTIME.md#type-custom_op"
+    },
+    {
+     "kind": "val",
+     "name": "createSession",
+     "spec": "val createSession : NnLimits.limits -> Onnx.model -> session",
+     "doc": "`createSession lim m` validates, topologically sorts, and compiles `m` into a session.\n\n**Raises** `NnError` with `FormatError`, `LimitExceeded`, or `UnsupportedOp`.\n\n",
+     "page": "sig/ONNX_RUNTIME.md#val-createsession"
+    },
+    {
+     "kind": "val",
+     "name": "inputs",
+     "spec": "val inputs : session -> Onnx.value_info list",
+     "doc": "`inputs sess` returns the model graph's declared input value descriptors.\n\n",
+     "page": "sig/ONNX_RUNTIME.md#val-inputs"
+    },
+    {
+     "kind": "val",
+     "name": "outputs",
+     "spec": "val outputs : session -> Onnx.value_info list",
+     "doc": "`outputs sess` returns the model graph's declared output value descriptors.\n\n",
+     "page": "sig/ONNX_RUNTIME.md#val-outputs"
+    },
+    {
+     "kind": "val",
+     "name": "run",
+     "spec": "val run : session -> (string * DynTensor.t) list -> (string * DynTensor.t) list",
+     "doc": "`run sess feeds` evaluates `sess` on named `(name, tensor)` inputs and returns declared outputs.\n\nConsults `registerCustomOp` overrides first, then `NnBackend.currentBackend ()`\n`#onnxEvalNode`, then built-in pure-SML operator implementations.\n\n**Raises** `NnError` with `MissingParameter`, `ShapeMismatch`, `DtypeMismatch`,\n`InvalidArgument`, `LimitExceeded`, or `UnsupportedOp`.\n\n",
+     "page": "sig/ONNX_RUNTIME.md#val-run"
+    },
+    {
+     "kind": "val",
+     "name": "supportedOps",
+     "spec": "val supportedOps : unit -> string list",
+     "doc": "`supportedOps ()` returns the sorted list of built-in ONNX operator names.\n\n",
+     "page": "sig/ONNX_RUNTIME.md#val-supportedops"
+    },
+    {
+     "kind": "val",
+     "name": "registerCustomOp",
+     "spec": "val registerCustomOp : {domain : string, opType : string} -> custom_op -> session -> session",
+     "doc": "`registerCustomOp {domain, opType} f sess` binds custom operator `f` on `sess`.\n\n",
+     "page": "sig/ONNX_RUNTIME.md#val-registercustomop"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Onnx": "ONNX",
+  "OnnxExport": "ONNX_EXPORT",
+  "OnnxOpt": "ONNX_OPT",
+  "OnnxRuntime": "ONNX_RUNTIME"
+ }
+}

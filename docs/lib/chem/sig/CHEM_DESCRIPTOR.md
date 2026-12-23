@@ -476,7 +476,7 @@ val pmi : ChemMol.t -> int -> {
 }
 ```
 
-`pmi mol confId` computes principal moments of inertia (`pmi1 <= pmi2 <= pmi3`) and normalized ratios (`npr1`, `npr2`) via [`LinAlg.symEigen`](../../math/sig/LIN_ALG.md#val-symeigen).
+`pmi mol confId` computes principal moments of inertia (`pmi1 <= pmi2 <= pmi3`) and normalized ratios (`npr1`, `npr2`) via [`LinAlg.symEigen`](../../math/float/sig/LIN_ALG.md#val-symeigen).
 
 **Raises** [`ChemError.Error`](../sig/CHEM_ERROR.md#exn-error) with `Format` if conformer `confId` is missing or coordinate length mismatches.
 

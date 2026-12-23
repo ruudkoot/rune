@@ -47,7 +47,8 @@ sig
 
   (* Top-level execution mode emitted in the program's final `Mid.Do`. *)
   datatype entry_mode =
-      EntryNone                       (* library unit: initialize runtime state only *)
+      EntryNone                       (* inert unit: return unit immediately *)
+    | EntryLibrary                    (* library unit: intern atoms/functors, register preds, run `#init prog` *)
     | EntryInit                       (* execute `#init prog` goals in order *)
     | EntryFirst of Wam.pi            (* execute zero-arity `pi` for its first solution *)
     | EntryAll of Wam.pi * int option (* execute zero-arity `pi` for all solutions, with optional cap *)
@@ -101,6 +102,39 @@ sig
     lower : options    (* lowering options *)
   }
 
+  (* Imported module predicate alias registered at unit initialization. *)
+  type meta_alias = {
+    aliasMod : string,  (* importing module name *)
+    aliasName : string, (* local predicate name in `aliasMod` *)
+    arity : int,        (* predicate arity *)
+    tgtMod : string,    (* defining module name *)
+    tgtName : string,   (* defining predicate name in `tgtMod` *)
+    exported : bool     (* whether `aliasMod` re-exports this predicate *)
+  }
+
+  (* Per-unit metadata controlling runtime initialization and cross-unit meta-call registration. *)
+  type unit_meta = {
+    initRuntime : bool,        (* call `PlSupport.rt_init*`/`rt_set_*` vs per-unit interning *)
+    bootIso : bool,            (* mark `user` predicates as ISO boot fallbacks *)
+    autoExt : bool,            (* mark exported predicates as auto-extension fallbacks *)
+    exportedPis : Wam.pi list, (* module-exported predicates for ISO encapsulation *)
+    aliases : meta_alias list, (* imported predicate aliases to register at startup *)
+    synthesizeMetaCall : bool  (* synthesize decoupled `system:$meta_call*`, `$repeat`, `$call_compiled` *)
+  }
+
+  (* Default unit metadata matching whole-unit `compileUnit` (`initRuntime = true`, no registration). *)
+  val emptyUnitMeta : unit_meta
+
+  (* Runtime configuration payload applied non-destructively by a `rprolog:config` unit. *)
+  type config_spec = {
+    swiMode : bool,
+    quintusMode : bool,
+    unknownFail : bool,
+    occursCheck : PlTerm.occurs_check,
+    entryModule : string,
+    extensions : string list
+  }
+
   (* ---- Lowering and compilation ---- *)
 
   (* `registerTermTypes ()` allocates fresh `Ty` stamps for `attr_entry`,
@@ -134,4 +168,18 @@ sig
      Raises: `LowerError` if lowering fails or two exports collide on link
      number. *)
   val compileUnit : unit_options * Wam.program -> Link.unitCode * exported_proc list
+
+  (* `lowerWithMeta (opts, umeta, prog)` lowers `prog` using `umeta` for decoupled registry init. *)
+  val lowerWithMeta : options * unit_meta * Wam.program -> lowered
+
+  (* `compileUnitWithMeta (uopts, umeta, prog)` compiles a unit using `umeta` metadata. *)
+  val compileUnitWithMeta : unit_options * unit_meta * Wam.program -> Link.unitCode * exported_proc list
+
+  (* `compileConfigUnit {identity, support, config}` builds a config unit calling `rt_configure`. *)
+  val compileConfigUnit : {identity : string, support : SupportAbi.layer, config : config_spec} -> Link.unitCode
+
+  (* `compileWholeWithSupport ({identity, lower, config}, prog)` compiles a
+     merged whole `Wam.program` linked against `SupportAbi` as a single closed
+     unit (`exports = []`), applying `rt_configure` before `#init prog`. *)
+  val compileWholeWithSupport : {identity : string, lower : options, config : config_spec} * Wam.program -> Link.unitCode
 end

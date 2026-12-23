@@ -1,0 +1,9 @@
+(* Isolated PARI/GP 2.19.1 graphic compatibility bridge (`PariPlot`) over
+   Rune's `lib/plot`, `lib/draw`, `lib/svg`, `lib/png`, and `lib/pdf`
+   (docs/plans/math/pari.md, M31). *)
+requires collections color geom2d opentype font draw plot svg svg/draw png pdf/draw math/algebra math/realinf compat/pari end
+exports (signature PARI_PLOT, structure PariPlot)
+annotate "demand" in
+  pari_plot_sig.sml
+  pari_plot.sml
+end

@@ -162,7 +162,7 @@ val minimize : {
 }
 ```
 
-`minimize cfg mol confId` minimizes conformer `confId` of `mol` via [`Optimize.lbfgs`](../../math/sig/OPTIMIZE.md#val-lbfgs) with exact analytic gradients.
+`minimize cfg mol confId` minimizes conformer `confId` of `mol` via [`Optimize.lbfgs`](../../math/float/sig/OPTIMIZE.md#val-lbfgs) with exact analytic gradients.
 
 Updates conformer `confId` in the returned molecule and reports final energy, convergence status, and iteration count.
 

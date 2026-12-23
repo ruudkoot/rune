@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Unit tests for GraphViz interaction & incremental readiness: invertible
    graph_view transforms, typed hitTestGraph across nodes/edges/ports/clusters/
    labels/legends, R-tree regionQuery, cluster collapse into proxy super-nodes,

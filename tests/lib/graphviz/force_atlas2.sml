@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random color geom2d geom3d math font image draw viz graph graphviz *)
+(* libraries: test/unit collections random color geom2d geom3d math/float font image draw viz graph graphviz *)
 (* Unit tests for Gephi ForceAtlas2 (`GraphForce.ForceAtlas2`): LinLog mode,
    dissuade hubs, edge-weight influence, gravity and strong gravity, prevent
    overlap (exact and Barnes-Hut), adaptive global/swing speed, and steppable

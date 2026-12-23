@@ -1,7 +1,7 @@
 {
  "signatures": {
   "MATHML_EVAL": {
-   "doc": "Symbolic and certified multi-domain Content MathML evaluator bridging\n`lib/rational` (`Rational`), `lib/math` (`Complex`), `lib/realinf`\n(`RealBall` arbitrary-precision ball arithmetic), and boolean logic, plus\nsymbolic differentiation and algebraic simplification.\n\n**See also** `MATHML_CONTENT`, `MATHML_TYPES`, `RATIONAL`, `REAL_BALL`\n\n",
+   "doc": "Symbolic and certified multi-domain Content MathML evaluator bridging\n`lib/rational` (`Rational`), `lib/math/float` (`Complex`), `lib/math/realinf`\n(`RealBall` arbitrary-precision ball arithmetic), and boolean logic, plus\nsymbolic differentiation and algebraic simplification.\n\n**See also** `MATHML_CONTENT`, `MATHML_TYPES`, `RATIONAL`, `REAL_BALL`\n\n",
    "page": "sig/MATHML_EVAL.md",
    "members": [
     {

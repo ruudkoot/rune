@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d math image font draw viz plot *)
+(* libraries: test/unit color geom2d math/float math/stats image font draw viz plot *)
 (* Live differential comparison of lib/plot against host Matplotlib 3.6.3,
    SciPy 1.11.4, and NumPy 1.26.4 via Python 3 across:
    1. Scale & tick coverage, monotonicity, and decade parity (MaxNLocator / LogLocator)

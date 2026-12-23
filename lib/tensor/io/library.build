@@ -1,7 +1,7 @@
 (* Multi-array NumPy .npz archives, HuggingFace .safetensors serialization, and
    lossless cross-library tensor bridges to Image, Audio, RelCol, and RealInf
    (docs/plans/lib/tensor.md). *)
-requires binary io zip json image audio relation realinf tensor end
+requires binary io zip json image audio relation math/realinf tensor end
 exports (signature TENSOR_NPZ, structure TensorNpz,
          signature TENSOR_SAFETENSORS, structure TensorSafetensors,
          signature TENSOR_BRIDGE, structure TensorBridge)

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`CL_PRIMS`](../sig/CL_PRIMS.md) |
 | Status | required |
-| Members | 12 |
+| Members | 32 |
 | Tests | not listed |
 | Source | [lib/language/lisp/runtime/cl\_prims.sml](../../../../../lib/language/lisp/runtime/cl_prims.sml) |
 
@@ -25,16 +25,36 @@ What each means is on [`CL_PRIMS`](../sig/CL_PRIMS.md); the types are this struc
 |  | Member | Is |
 | --- | --- | --- |
 | val | [`callPrim`](../sig/CL_PRIMS.md#val-callprim) | `string * ClVal.cl_val list -> ClVal.cl_val` |
+| val | [`ensureAllSubsystems`](../sig/CL_PRIMS.md#val-ensureallsubsystems) | `unit -> unit` |
+| val | [`ensureSubsys`](../sig/CL_PRIMS.md#val-ensuresubsys) | `int -> unit` |
+| val | [`ensureSubsysForSym`](../sig/CL_PRIMS.md#val-ensuresubsysforsym) | `ClSym.sym -> bool` |
+| val | [`ensureSubsystems`](../sig/CL_PRIMS.md#val-ensuresubsystems) | `int -> unit` |
+| val | [`funGuardRef`](../sig/CL_PRIMS.md#val-funguardref) | `ClSym.sym -> bool ref` |
 | val | [`hasPrim`](../sig/CL_PRIMS.md#val-hasprim) | `string -> bool` |
 | val | [`lookupRuntimeInline`](../sig/CL_PRIMS.md#val-lookupruntimeinline) | `string -> bool option` |
 | val | [`lookupRuntimeMacro`](../sig/CL_PRIMS.md#val-lookupruntimemacro) | `ClSym.sym -> ClVal.cl_val option` |
+| val | [`noteFunDefun`](../sig/CL_PRIMS.md#val-notefundefun) | `bool * ClSym.sym -> unit` |
+| val | [`noteFunMutated`](../sig/CL_PRIMS.md#val-notefunmutated) | `bool * ClSym.sym -> unit` |
 | val | [`numErrToCondition`](../sig/CL_PRIMS.md#val-numerrtocondition) | `string * ClNum.num_err * string -> 'a` |
 | val | [`parseTypeSpec`](../sig/CL_PRIMS.md#val-parsetypespec) | `string -> ClVal.cl_val` |
 | val | [`primNames`](../sig/CL_PRIMS.md#val-primnames) | `unit -> string list` |
 | val | [`registerRuntimeInline`](../sig/CL_PRIMS.md#val-registerruntimeinline) | `string * bool -> unit` |
 | val | [`registerRuntimeMacro`](../sig/CL_PRIMS.md#val-registerruntimemacro) | `ClSym.sym * ClVal.cl_val -> unit` |
+| val | [`registerSubsys`](../sig/CL_PRIMS.md#val-registersubsys) | `int * ClVal.cl_val -> unit` |
+| val | [`resetSubsystems`](../sig/CL_PRIMS.md#val-resetsubsystems) | `unit -> unit` |
 | val | [`setRuntimeInlineHook`](../sig/CL_PRIMS.md#val-setruntimeinlinehook) | `(string * bool -> unit) option -> unit` |
 | val | [`setRuntimeMacroHooks`](../sig/CL_PRIMS.md#val-setruntimemacrohooks) | `{hasMacro : ClSym.sym -> bool, undefMacro : ClSym.sym -> unit} option -> unit` |
+| val | [`setfFunGuardRef`](../sig/CL_PRIMS.md#val-setffunguardref) | `ClSym.sym -> bool ref` |
+| val | [`subsysClos`](../sig/CL_PRIMS.md#val-subsysclos) | `int` |
+| val | [`subsysConditions`](../sig/CL_PRIMS.md#val-subsysconditions) | `int` |
+| val | [`subsysCount`](../sig/CL_PRIMS.md#val-subsyscount) | `int` |
+| val | [`subsysExtSeq`](../sig/CL_PRIMS.md#val-subsysextseq) | `int` |
+| val | [`subsysFormat`](../sig/CL_PRIMS.md#val-subsysformat) | `int` |
+| val | [`subsysGray`](../sig/CL_PRIMS.md#val-subsysgray) | `int` |
+| val | [`subsysMop`](../sig/CL_PRIMS.md#val-subsysmop) | `int` |
+| val | [`subsysPathnames`](../sig/CL_PRIMS.md#val-subsyspathnames) | `int` |
+| val | [`subsysSetf`](../sig/CL_PRIMS.md#val-subsyssetf) | `int` |
+| val | [`subsysXpPprint`](../sig/CL_PRIMS.md#val-subsysxppprint) | `int` |
 | val | [`unregisterRuntimeMacro`](../sig/CL_PRIMS.md#val-unregisterruntimemacro) | `ClSym.sym -> unit` |
 
 ---

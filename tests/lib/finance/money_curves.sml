@@ -1,4 +1,4 @@
-(* libraries: test/unit calendar math finance *)
+(* libraries: test/unit calendar math/float math/stats finance *)
 (* Milestone M1-M2 test suite: Money, YieldCurve (multi-curve OIS/IBOR/FX-basis
    bootstrapping, 3 interpolants, compounded RFR), and CreditCurve (ISDA CDS
    piecewise-constant hazard bootstrapping) (docs/plans/lib/finance.md, M2). *)

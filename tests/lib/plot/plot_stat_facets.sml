@@ -1,4 +1,4 @@
-(* libraries: test/unit color geom2d math image font draw plot *)
+(* libraries: test/unit color geom2d math/float math/stats image font draw plot *)
 (* Unit tests for PlotStat polymorphic 'row Grammar-of-Graphics aesthetics
    (scatterBy, lineBy, histogramBy, kdeBy, boxplotBy, violinBy, ridgelineBy,
    smoothOlsBy, smoothLoessBy) and facetWrap / facetGrid small multiples with

@@ -24,7 +24,7 @@ structure AstroPhot :> ASTRO_PHOT
 2D astronomical image analysis: SEP/SExtractor bicubic mesh background &amp; RMS
 estimation, DAOStarFinder matched-filter &amp; deblended segmentation source
 detection, exact analytical circular/elliptical aperture photometry, and
-Gaussian/Moffat/empirical ePSF photometry via `lib/math` [`Optimize`](../../math/str/Optimize.md).
+Gaussian/Moffat/empirical ePSF photometry via `lib/math` [`Optimize`](../../math/float/str/Optimize.md).
 
 ## Contents
 

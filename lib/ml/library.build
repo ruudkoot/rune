@@ -1,0 +1,73 @@
+(* Pure Standard ML '97 classical machine learning foundations, datasets,
+   evaluation metrics, and open composable estimator pipelines
+   (docs/plans/lib/ml.md). *)
+requires collections random unicode pretty io tensor math/float math/stats end
+exports (signature ML_ERROR, structure MlError,
+         signature ML_MATRIX, structure MlMatrix,
+         signature ML_DATASET, structure MlDataset,
+         signature ML_METRICS, structure MlMetrics,
+         signature ML_PIPE, structure MlPipe,
+         signature ML_NEIGHBORS, structure MlNeighbors,
+         signature ML_LINEAR, structure MlLinear,
+         signature ML_PREPROC, structure MlPreproc,
+         signature ML_FEATURE, structure MlFeature,
+         signature ML_TREE, structure MlTree,
+         signature ML_GBDT, structure MlGbdt,
+         signature ML_SVM, structure MlSvm,
+         signature ML_GP, structure MlGp,
+         signature ML_CLUSTER, structure MlCluster,
+         signature ML_ANOMALY, structure MlAnomaly,
+         signature ML_DIM_REDUCE, structure MlDimReduce,
+         signature ML_SELECT, structure MlSelect,
+         signature ML_HPO, structure MlHpo,
+         signature ML_CALIBRATE, structure MlCalibrate,
+         signature ML_EXPLAIN, structure MlExplain,
+         signature ML_PRETTY, structure MlPretty,
+         signature ML_REPL, structure MlRepl)
+annotate "demand" in
+  ml_error_sig.sml
+  ml_error.sml
+  ml_matrix_sig.sml
+  ml_matrix.sml
+  ml_dataset_sig.sml
+  ml_dataset.sml
+  ml_metrics_sig.sml
+  ml_metrics.sml
+  ml_split.sml
+  ml_pipe_sig.sml
+  ml_pipe.sml
+  ml_neighbors_sig.sml
+  ml_neighbors.sml
+  ml_linear_sig.sml
+  ml_linear.sml
+  ml_preproc_sig.sml
+  ml_preproc.sml
+  ml_feature_sig.sml
+  ml_feature.sml
+  ml_tree_sig.sml
+  ml_tree.sml
+  ml_gbdt_sig.sml
+  ml_gbdt.sml
+  ml_svm_sig.sml
+  ml_svm.sml
+  ml_gp_sig.sml
+  ml_gp.sml
+  ml_cluster_sig.sml
+  ml_cluster.sml
+  ml_anomaly_sig.sml
+  ml_anomaly.sml
+  ml_dim_reduce_sig.sml
+  ml_dim_reduce.sml
+  ml_select_sig.sml
+  ml_select.sml
+  ml_hpo_sig.sml
+  ml_hpo.sml
+  ml_calibrate_sig.sml
+  ml_calibrate.sml
+  ml_explain_sig.sml
+  ml_explain.sml
+  ml_pretty_sig.sml
+  ml_pretty.sml
+  ml_repl_sig.sml
+  ml_repl.sml
+end

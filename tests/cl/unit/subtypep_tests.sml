@@ -1,4 +1,4 @@
-(* libraries: test/unit language/lisp collections binary unicode digest rational math random bdd *)
+(* libraries: test/unit language/lisp collections binary unicode digest rational math/float random bdd *)
 (* Unit and QuickCheck-style lattice law tests for Milestone M12:
    Baker/BDD SUBTYPEP, TYPEP, TYPE-OF, COERCE, UPGRADED-*, DEFTYPE, and
    CLOS/DEFSTRUCT/CONDITION class hierarchy integration in `ClSubtype`. *)
