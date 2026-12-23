@@ -505,6 +505,7 @@ static void set_ret_word_at(VM *vm, size_t b, Value w) {
 static void broken_below(VM *vm, size_t b) { vm_fatal(vm, "the frames are broken below the frame at %zu", b); }
 static void read_header(VM *vm, size_t b, FrameRef *f) {
     Value w = ret_word_at(vm, b);
+    size_t slots;   /* the caller's registers, which end where the header begins: of the code that called */
     f->bottom = 0;
     f->head = b - 3;
     f->stale_slot = NULL;
@@ -515,18 +516,22 @@ static void read_header(VM *vm, size_t b, FrameRef *f) {
         int kind = reg_info_kind(info);
         if (kind == REG_INFO_BOTTOM) { f->caller_base = 0; f->bottom = 1; return; }
         if (f->caller_func >= vm->prog.nfuncs) broken_below(vm, b);
+        slots = vm->prog.funcs[f->caller_func].nlocals;
         if (kind == REG_INFO_EXPLICIT) {
+            /* (compiled code's, where C that it called pushed the frame above values of its own) */
+            if (vm->prog.funcs[f->caller_func].native_slots) slots = 0;
             f->head = b - 4;
             f->caller_base = (size_t)val_imm(vm->stack[b - 4]);
-        } else f->caller_base = b - 3 - vm->prog.funcs[f->caller_func].nlocals;
+        } else f->caller_base = b - 3 - slots;
     } else {
         if (!jit_landing_info(vm, w, &f->caller_func, &f->ret_pc))
             vm_fatal(vm, "a frame returns to no code (its return word %#llx)", (unsigned long long)w);
         if (f->caller_func >= vm->prog.nfuncs) broken_below(vm, b);
-        f->caller_base = b - 3 - vm->prog.funcs[f->caller_func].nlocals;
+        slots = vm_compiled_slots(&vm->prog.funcs[f->caller_func]);
+        f->caller_base = b - 3 - slots;
         f->stale_slot = &vm->stack[b - 3];   /* compiled code called: the info word is not written */
     }
-    if (f->caller_base < 3 || f->caller_base >= b || f->caller_base + vm->prog.funcs[f->caller_func].nlocals > f->head)
+    if (f->caller_base < 3 || f->caller_base >= b || f->caller_base + slots > f->head)
         broken_below(vm, b);
 }
 /* The caller of the frame at b, as a walk steps down to it (the

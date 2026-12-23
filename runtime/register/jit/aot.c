@@ -131,7 +131,9 @@ static uint64_t nat_h_apply(VM *vm, int64_t cbo, int64_t nt) {
         vm->stack[to - 2] = vm->stack[cb - 2];
         memmove(vm->stack + to, vm->stack + cb, (size_t)n * sizeof(Value));
     }
-    for (uint32_t i = n; i < vm->prog.funcs[target].nlocals; i++) vm->stack[to + i] = mk_unit();
+    /* (native code reads no slot it has not written, and the room is that of its own frame) */
+    if (!vm->prog.funcs[target].native_slots)
+        for (uint32_t i = n; i < vm->prog.funcs[target].nlocals; i++) vm->stack[to + i] = mk_unit();
     vm->sp = old_sp;
     return 2 * (uint64_t)target + 1;
 }
@@ -374,17 +376,15 @@ void nat_load(VM *vm, JitProgram *jit) {
         /* the top level (function 0), whose frame vm_frame_top_level made
            before the image was loaded: entered at its start, where the
            interpreter would begin it (vm_loop's look for code at the pc it
-           is handed), with its frame grown to the native code's, the new
-           slots unit. Anywhere else -- the program begun -- it stays the
+           is handed), with its frame made the native code's, what it grows
+           by unit. Anywhere else -- the program begun -- it stays the
            interpreter's. */
         int top = 0;
         if (fid == 0) {
             if (vm->func == 0 && vm->fp == REG_HEADER && vm->pc == fn->code_offset && vm->sp == REG_HEADER + fn->nlocals) {
-                if (frame > fn->nlocals) {
-                    vm_grow_stack(vm, (size_t)REG_HEADER + frame + 1);
-                    for (uint32_t k = fn->nlocals; k < frame; k++) vm->stack[REG_HEADER + k] = mk_unit();
-                    vm->sp = REG_HEADER + frame;
-                }
+                vm_grow_stack(vm, (size_t)REG_HEADER + frame + 1);
+                for (uint32_t k = fn->nlocals; k < frame; k++) vm->stack[REG_HEADER + k] = mk_unit();
+                vm->sp = REG_HEADER + frame;
                 top = 1;
             } else { skipped++; continue; }
         }
@@ -420,15 +420,7 @@ void nat_load(VM *vm, JitProgram *jit) {
         co->entry = co->code;
         jit->calls[fid].entry = co->code;
         jit->calls[fid].need = need;
-        /* a frame of the native code's size: the frames' walk (jit_landing_info) and the collector read it.
-           Fewer slots than the bytecode's registers only where nothing interprets the function
-           (NativeItems.frameOf): a callback does, in frames of this size too */
-        if (frame > fn->nlocals && fn->reps) {
-            uint8_t *r = calloc(frame, 1);
-            if (!r) { fprintf(stderr, "runevm: out of memory (native)\n"); exit(2); }
-            memcpy(r, fn->reps, fn->nlocals); free(fn->reps); fn->reps = r;
-        }
-        fn->nlocals = frame;
+        fn->native_slots = frame;   /* what the frames' walk and the collector know a frame of this code by */
         /* nothing for a call to fill: native code reads no slot of its
            frame it has not written (and the collector finds each slot a
            value: the stack's clean part, and a dead one made unit) */

@@ -1,20 +1,22 @@
 #include "vm.h"
 #include "callback.h"
 
-uint64_t vm_callback_live(VM *vm, const FrameRef *frame) {
-    const CallbackScope *outer = NULL;
-    for (const CallbackScope *s = vm->callback_scope; s; s = s->parent) {
-        if (s->has_live && s->parked_frame == frame->id) return s->parked_live;
-        outer = s;
-    }
-    /* A callback's frames, those above the outermost parked one, are the
-       interpreter's, whose functions may have native code made ahead of
-       time too: the table of such a one says what is live of that code's
-       slots, at pcs of which some are the bytecode's return points
-       (reg_frame_live_set). Every register is a root there, as at a pc no
-       table has: the interpreter fills them. */
-    if (outer && frame->id > outer->parked_frame && (vm->jit.native || vm->linked)) return ~(uint64_t)0;
-    return vm->frame_live(vm, frame->func, frame->pc);
+/* A frame is compiled code's where the frame above it returns into such
+   (its stale slot), or where C that compiled code called has called back,
+   which the scope says; else the interpreter's, which makes frames of the
+   same functions where they have native code made ahead of time too, in a
+   callback and in a world read from an image. What the collector knows to
+   be live of such a one is of its native code's slots
+   (reg_frame_live_set): of the interpreter's frame every register is a
+   root, as where its pc is no return point, each holding a value. */
+uint64_t vm_frame_slots(VM *vm, const FrameRef *f, const FrameRef *above, uint32_t *n) {
+    const Function *fn = &vm->prog.funcs[f->func];
+    for (const CallbackScope *s = vm->callback_scope; s; s = s->parent)
+        if (s->has_live && s->parked_frame == f->id) { *n = vm_compiled_slots(fn); return s->parked_live; }
+    if (!fn->native_slots) { *n = fn->nlocals; return vm->frame_live(vm, f->func, f->pc); }
+    if (above->stale_slot) { *n = fn->native_slots; return vm->frame_live(vm, f->func, f->pc); }
+    *n = fn->nlocals;
+    return ~(uint64_t)0;
 }
 
 int vm_callback_apply(VM *vm, size_t handle, const char *input, size_t length,

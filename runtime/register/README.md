@@ -1089,16 +1089,17 @@ results in registers (its flag 1, below) is refused.
 The code keeps tier 2's frames and protocols (the registers named here are
 x86-64's; the paragraph on AArch64 has its own): the frame in `r14`, the
 allocation pointer in `rbp`, the header of return word, closure and info
-word below the base; the frame's slots those the code uses, its parameters'
-and its spills', which the loader makes the function's `nlocals`, not the
-bytecode's registers, which a deep recursion would have the memory of --
-but in a program that has C call back into it, where the interpreter
-makes frames of the same functions, and at the top level
-(`NativeItems.frameOf`); a call's landings at odd addresses, each with the
+word below the base; the frame's slots those the code uses, its
+parameters' and its spills' (`NativeItems.frameSlots`,
+`Function.native_slots`), not the bytecode's registers, which a deep
+recursion would have the memory of. The interpreter makes frames of the
+same functions, of the bytecode's size, in a callback and from an image; a
+frame is the native code's where the frame above it returns into such
+(`vm_frame_slots`); a call's landings at odd addresses, each with the
 slots live there (`reg_frame_live_set`, `runtime/register/live.c`, makes a
-native function's table of them, which the collector reads as it reads
-one worked out from the bytecode); the VM made exact before a call into C
-(a stub that writes `fp`, `func`, `sp`, `top_live`, `top_frame` and the
+native function's table of them, which the collector reads as it reads one
+worked out from the bytecode); the VM made exact before a call into C (a
+stub that writes `fp`, `func`, `sp`, `top_live`, `top_frame` and the
 allocation pointer, the site the `pc`); the handlers' `native` addresses.
 A frame's pc, where it waits and where it runs, is one of the bytecode's
 code of the position its Low came from, a landing's its own, so that a
@@ -1106,10 +1107,10 @@ trace names the lines the bytecode's would. What it does not keep: the
 count (`--count` counts the interpreter's instructions alone, D31), and
 the bytecode's frames: an image of the run (`Runtime.save`, the emulated
 fork) is refused, `EBUSY` (`runtime/image.c`), and there is no debugger
-(`dbg_get`), whose debug mode has every frame return into the
-interpreter. The code of `Runtime.restore` leaves for the driver where
-the world became another (`PRIM_NEW_WORLD`), and `Runtime.link` has the
-JIT's tables grow and goes on (`nat_h_link`).
+(`dbg_get`), whose debug mode has every frame return into the interpreter.
+The code of `Runtime.restore` leaves for the driver where the world became
+another (`PRIM_NEW_WORLD`), and `Runtime.link` has the JIT's tables grow
+and goes on (`nat_h_link`).
 
 * **Calls** to a function the image has pass the arguments in registers
   (D29 B: `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`; more, in the callee's
@@ -1717,6 +1718,7 @@ ordinary `vm_loop` driver. Nested foreign calls may open another bounded
 callback scope. Suspended native frames retain exact GC live masks by frame
 identity; stack and frame relocation restore native safepoint addresses by
 index. A function with native code made ahead of time is interpreted in a
-callback: its table of live slots is that code's, so every register of the
-callback's frames is a root (`vm_callback_live`). See
+callback, in a frame of the bytecode's size: its table of live slots is
+that code's, so every register of such a frame is a root
+(`vm_frame_slots`). See
 [the callback contract](../../docs/ffi/callbacks.md).

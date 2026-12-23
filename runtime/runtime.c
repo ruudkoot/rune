@@ -206,6 +206,7 @@ static size_t largest_frame(const VM *vm) {
     for (uint32_t i = 0; i < vm->prog.nfuncs; i++) {
         size_t f = (size_t)vm->prog.funcs[i].nlocals + vm->prog.funcs[i].maxstack;
         if (f > most) most = f;
+        if (vm->prog.funcs[i].native_slots > most) most = vm->prog.funcs[i].native_slots;
     }
     return most + 8;
 }
@@ -238,6 +239,7 @@ static void stack_give_back(VM *vm) {
         if (f < vm->prog.nfuncs) {
             size_t top = base + vm->prog.funcs[f].nlocals + vm->prog.funcs[f].maxstack;
             if (top > end) end = top;
+            if (base + vm->prog.funcs[f].native_slots > end) end = base + vm->prog.funcs[f].native_slots;
         }
     }
     size_t values = end + largest_frame(vm) + ROOM_SLACK;

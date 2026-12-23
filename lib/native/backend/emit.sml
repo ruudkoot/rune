@@ -33,7 +33,7 @@ struct
       fun here () = let val l = N.label b in N.bind (b, l); l end
       (* the blocks' labels are their numbers, and the body's nblocks *)
       val () = List.app (fn _ => ignore (N.label b)) (List.tabulate (nblocks + 1, fn i => i))
-      val frame = frameOf info (fid, nslots, nraw)
+      val frame = frameSlots (nslots, nraw)
       val () = if frame > M.maxFrame then unsup ("a frame of more than " ^ Int.toString M.maxFrame ^ " slots") else ()
       (* the room it asks for: above the frame, the header of a callee's and
          the most arguments that a call passes (Target.maxArgs, 64), written
