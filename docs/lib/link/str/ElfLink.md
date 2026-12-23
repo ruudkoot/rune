@@ -34,7 +34,7 @@ What each means is on [`ELF_LINK`](../sig/ELF_LINK.md); the types are this struc
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`import`](../sig/ELF_LINK.md#type-import) | `{function : bool, name : string, version : (string * string) option}` |
-| type | [`input`](../sig/ELF_LINK.md#type-input) | `{bytes : Word8Vector.vector, digest : string option, name : string}` |
+| type | [`input`](../sig/ELF_LINK.md#type-input) | `{bytes : Word8Vector.vector, digest : string option, made : bool, name : string}` |
 | type | [`stats`](../sig/ELF_LINK.md#type-stats) | `{debugBytes : int, dynamicRelocations : int, frames : int, gotSlots : int, imports : int, members : int, objects : int, outputBytes : int, pltEntries : int, relativeRelocations : int, relaxed : int, relocationTypes : (string * int) list, relocations : int, symbols : int, textBytes : int}` |
 | type | [`table`](../sig/ELF_LINK.md#type-table) | `{digest : string option, imports : import list, interp : string, needed : string list}` |
 | exception | [`Error`](../sig/ELF_LINK.md#exn-error) | `of string` |

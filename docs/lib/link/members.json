@@ -8,14 +8,14 @@
      "kind": "exception",
      "name": "Error",
      "spec": "exception Error of string",
-     "doc": "An input the linker cannot use, a symbol left undefined or defined\ntwice, a relocation it does not apply or that does not reach.\n\n",
+     "doc": "An input the linker cannot use, a symbol left undefined or defined\ntwice, a relocation it does not apply or that does not reach.\n\nAn executable of 2 GiB in memory or more is one whose distances do not.\n\n",
      "page": "sig/ELF_LINK.md#exn-error"
     },
     {
      "kind": "type",
      "name": "input",
-     "spec": "type input = {name : string, bytes : Word8Vector.vector, digest : string option}",
-     "doc": "An object or an archive: its name, for messages, and its bytes.\n\n`digest` is one of the bytes where the caller has it, by which the\nbuild-id then knows the input.\n\n",
+     "spec": "type input = {name : string, bytes : Word8Vector.vector, digest : string option, made : bool}",
+     "doc": "An object or an archive: its name, for messages, and its bytes.\n\n`digest` is one of the bytes where the caller has it, by which the\nbuild-id then knows the input. `made` says that the bytes are an object\nthe caller has itself just made: a file is read under the limits of\n`BinfmtLimits.defaults`, 256 MiB, such an object up to 1 GiB.\n\n",
      "page": "sig/ELF_LINK.md#type-input"
     },
     {
@@ -63,14 +63,14 @@
      "kind": "exception",
      "name": "Error",
      "spec": "exception Error of string",
-     "doc": "An input the linker cannot use, a symbol left undefined or defined\ntwice, a relocation it does not apply or that does not reach.\n\n",
+     "doc": "An input the linker cannot use, a symbol left undefined or defined\ntwice, a relocation it does not apply or that does not reach.\n\nAn executable of 2 GiB in memory or more is one whose distances do not.\n\n",
      "page": "sig/PE_LINK.md#exn-error"
     },
     {
      "kind": "type",
      "name": "input",
-     "spec": "type input = {name : string, bytes : Word8Vector.vector}",
-     "doc": "An object or an archive: its name, for messages, and its bytes.\n\n",
+     "spec": "type input = {name : string, bytes : Word8Vector.vector, made : bool}",
+     "doc": "An object or an archive: its name, for messages, and its bytes.\n\n`made` says that the bytes are an object the caller has itself just\nmade: a file is read under the limits of `BinfmtLimits.defaults`,\n256 MiB, such an object up to 1 GiB.\n\n",
      "page": "sig/PE_LINK.md#type-input"
     },
     {

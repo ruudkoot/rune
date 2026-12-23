@@ -30,7 +30,7 @@ What each means is on [`PE_LINK`](../sig/PE_LINK.md); the types are this structu
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`import`](../sig/PE_LINK.md#type-import) | `{dll : string, export : string, function : bool, name : string}` |
-| type | [`input`](../sig/PE_LINK.md#type-input) | `{bytes : Word8Vector.vector, name : string}` |
+| type | [`input`](../sig/PE_LINK.md#type-input) | `{bytes : Word8Vector.vector, made : bool, name : string}` |
 | type | [`stats`](../sig/PE_LINK.md#type-stats) | `{baseRelocations : int, debugBytes : int, dlls : int, dropped : int, imports : int, members : int, objects : int, outputBytes : int, relocationTypes : (string * int) list, relocations : int, stubs : int, symbols : int, textBytes : int, unwindEntries : int}` |
 | type | [`table`](../sig/PE_LINK.md#type-table) | `{entry : string, imports : import list}` |
 | exception | [`Error`](../sig/PE_LINK.md#exn-error) | `of string` |

@@ -479,6 +479,42 @@ struct
           in fast (env, sl); #bind e back end))
       fun withSlow (name, p, args, d, early, fast) = withSlowU (name, p, args, d, early, fast, fn _ => ())
       fun constArg v = Array.sub (consts, v)
+      (* An array of a length known here, just made: its variable and its
+         length, for as long as nothing has been selected since that may
+         collect (newArrayAfter). It is then in the nursery, or there is
+         none -- an object as short is in no old chunk, for a nursery has
+         4 KB or more and the large objects begin at a quarter of it
+         (runtime/gc/minor.c, nursery_start) --, so that a store into it at
+         a known place is the fill of a new object, as an allocation's of
+         its fields: no index to check and no barrier. A front end's vectors
+         are made so (MidBuilder.emitVector). *)
+      val newArray : (int * int) option ref = ref NONE
+      val newArrayMost = 64
+      fun initialises [a, i, v] =
+            (case (!newArray, constArg i) of
+               (SOME (made, n), SOME k) =>
+                 (* (a real's box would be made first, which may collect) *)
+                 a = made andalso IntInf.>= (k, 0) andalso IntInf.< (k, IntInf.fromInt n) andalso not (isF v)
+             | _ => false)
+        | initialises _ = false
+      fun newArrayAfter (x, oper) =
+        case oper of
+          L.Prim ("array_new", [n, _]) =>
+            (case constArg n of
+               SOME k => if IntInf.> (k, 0) andalso IntInf.<= (k, IntInf.fromInt newArrayMost) then SOME (x, IntInf.toInt k) else NONE
+             | NONE => NONE)
+        | L.Prim ("array_update", vs) => if initialises vs then !newArray else NONE
+        | L.Const _ => !newArray
+        | L.Unit => !newArray
+        | L.Con0 _ => !newArray
+        | L.Global _ => !newArray
+        | L.Slot _ => !newArray
+        | L.Env _ => !newArray
+        | L.Self => !newArray
+        | L.Select _ => !newArray
+        | L.Decon _ => !newArray
+        | L.Field _ => !newArray
+        | _ => NONE
       (* a constant shift's count, any past 64 as 64, which every shift
          below takes as shifting every bit out (and which an int holds) *)
       fun shiftBy k = if IntInf.> (k, 64) then 64 else IntInf.toInt k
@@ -1271,8 +1307,17 @@ struct
                    end
                | _ => unsup p)
           | "array_update" =>
-              (case vs of
-                 [a0, i0, v0] =>
+              (case (initialises vs, vs) of
+                 (true, [a0, i0, v0]) =>
+                   let val a = valueOf a0 val i = IntInf.toInt (valOf (constArg i0)) val fv = fieldOf v0
+                   in
+                     emitI (plain ("array_init", a :: fvs [fv], [], false, fn Env e =>
+                       case fv of
+                         FV v => NS.storeField (#seq e (), #r e a, i, #r e v)
+                       | FI k => N.st64i (#seq e (), #r e a, NL.OBJ_FIELDS + vsize * i, k)));
+                     Array.update (constVal, x, SOME 1)
+                   end
+               | (false, [a0, i0, v0]) =>
                    let
                      val a = valueOf a0 val i = valueOf i0 val v = valueOf v0
                      val vImm = isImmRep (repOf v0)
@@ -1574,7 +1619,8 @@ struct
       fun tableConst (x, c) =
         let val ix = case #constIx info c of SOME i => i | NONE => unsup "string const" val d = newG ()
         in emitI (plain ("const", [], [d], false, fn env as Env e => tableLoad (env, ix, #d e d))); setVar (x, d) end
-      fun operation (x, oper) =
+      fun operation (x, oper) = (operation' (x, oper); newArray := newArrayAfter (x, oper))
+      and operation' (x, oper) =
         case oper of
           L.Const (Literal.CInt i) =>
             (Array.update (consts, x, SOME i);
@@ -1978,7 +2024,7 @@ struct
         | _ => NONE
       fun block (i, b as {instrs, transfer = t, ...} : L.block) =
         let
-          val () = (lastExtras := []; lastCall := NONE; selBlock := i)
+          val () = (lastExtras := []; lastCall := NONE; newArray := NONE; selBlock := i)
           val fused =
             case (t, lastDef instrs) of
               (L.If (v, _, _), SOME (x, L.Prim (p, [a, b]))) =>
@@ -2046,7 +2092,7 @@ struct
             end
         in
           List.app (fn L.Def (x, oper) => if x = skip then () else operation (x, oper)
-                     | L.Push l => push l
+                     | L.Push l => (newArray := NONE; push l)
                      | L.Pop => emitI (withKind (plain ("pop", [], [], false, fn Env e => M.decrement (#seq e (), VMR, NL.VM_HP)), Pop))
                      | L.At p => here := SOME p) instrs;
           transfer (i, t, fused)

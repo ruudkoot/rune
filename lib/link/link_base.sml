@@ -18,6 +18,30 @@ struct
     if IntInf.>= (n, zero) andalso IntInf.< (n, I 1073741824) then IntInf.toInt n
     else err (what ^ " out of range: " ^ IntInf.toString n)
 
+  (* What is read of an input: a file, no more than lib/binfmt reads of any;
+     an object that the caller has just made (`made`), which there is no
+     guard to keep against, as much as an offset in it reaches (toInt). Its
+     symbols and relocations all, whatever their number: a table cut short
+     would make a wrong executable. *)
+  fun limits (name, bytes, made) : BinfmtLimits.limits =
+    let
+      val {mode, maxFileBytes, maxSections, maxSegments, maxArchiveMembers, maxDecompressedBytes, maxDwarfDepth, ...} = BinfmtLimits.defaults
+      val most = if made then 1073741823 else maxFileBytes
+      val size = Word8Vector.length bytes
+    in
+      if size > most then
+        err (name ^ ": " ^ Int.toString size ^ " bytes, more than the " ^ Int.toString most ^ " that the linker takes of "
+             ^ (if made then "one object" else "a file"))
+      else
+        {mode = mode, maxFileBytes = most, maxSections = maxSections, maxSegments = maxSegments, maxSymbols = most, maxRelocations = most,
+         maxArchiveMembers = maxArchiveMembers, maxDecompressedBytes = maxDecompressedBytes, maxDwarfDepth = maxDwarfDepth}
+    end
+
+  (* an executable's end in memory, which every 32-bit distance within it
+     and every address from its base is to reach *)
+  val tooLarge = "the executable would take 2 GiB in memory or more, which its distances of 32 bits do not reach"
+  fun reaches size = if IntInf.>= (I size, IntInf.pow (I 2, 31)) then err tooLarge else ()
+
   (* ---- a growable vector ---- *)
   fun dyn () = (ref (Array.fromList []), ref 0)
   fun dynPush ((arr, n), x) =
@@ -52,7 +76,7 @@ struct
 
   fun archive (path, v) : archive =
     let
-      val a = BinfmtAr.parse BinfmtLimits.defaults v handle BinfmtError.Error d => err (path ^ ": " ^ BinfmtError.toString d)
+      val a = BinfmtAr.parse (limits (path, v, false)) v handle BinfmtError.Error d => err (path ^ ": " ^ BinfmtError.toString d)
       val members = Vector.fromList (#members a)
     in
       {path = path, members = members,

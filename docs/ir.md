@@ -2761,7 +2761,11 @@ function, in turn:
   clobbers, its jumps), of a class each, G for values and F for unboxed
   reals; the runtime's sequences and fast paths are `NativeSequences`,
   (`NativeSequencesA64`) generated from the JIT's macro-assembler (`make
-  templates`), the rest written here.
+  templates`), the rest written here. An array of up to 64 elements that has
+  just been made is filled as a new object is, with no index to check and no
+  barrier, until something may collect (`newArray`): so are the vectors the
+  front ends of the other languages emit (`MidBuilder.emitVector`), a quarter
+  of the code of a large Scheme program before (`tests/aot/newarray.sml`).
 * **Allocation** (`alloc.sml`): liveness once, from which come what is
   spilled -- whatever lives across a call or into a handler, to its slot
   of the frame, a real encoded -- the masks of the collector at each
@@ -2775,6 +2779,12 @@ function, in turn:
   `lib/aarch64`'s), the slow paths after the items, the landings at odd
   offsets (on AArch64 at even ones, the word made odd), then the image
   (`lib/native/native_image.sml`).
+
+Of a function made, its code alone is kept while the next is: a program's
+items at once were most of the memory its compile took. Each is made taking
+every other for native; where one then cannot be made, those that took it for
+such are made again without it, for which all are made once more and kept
+(`NativeBackend.imageOf`).
 
 A function it cannot make (a frame of more than 4,000 slots, an item whose
 reloads want more registers than are free) is left to the JIT, which

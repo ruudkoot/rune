@@ -29,6 +29,12 @@ begin on (64 KB on AArch64), its stub. AArch64's fields are filled by
 away. An AArch64 call reaches 128 MB either way: a program past that is
 refused, since the linker makes no veneers.
 
+An input that is a file is read under `lib/binfmt`'s own limits, 256 MiB of
+it; an object that the caller has just made (`made`), up to 1 GiB, there being
+nothing to guard against in it. An executable is less than 2 GiB in memory,
+which its distances of 32 bits reach, and refused where it is not; so is one
+for Windows, whose image may be no larger.
+
 The executable is what the distributions' compilers make by default: its
 imports bound when it is loaded, all that the loader writes read-only after
 that (full RELRO), no segment both writable and executable, the features of

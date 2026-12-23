@@ -36,7 +36,7 @@ struct
   fun archiveOf ms = BinfmtAr.encode {variant = BinfmtAr.GnuSysV, members = ms}
   val table = "# a comment\n\nentry start\nimport ExitProcess KERNEL32.dll\nimport puts msvcrt.dll\nimport strdup msvcrt.dll _strdup\n"
               ^ "data _fmode msvcrt.dll\ndigest 12-34\n"
-  fun linkWith (debug, inputs) = PeLink.link {inputs = List.map (fn (n, v) => {name = n, bytes = v}) inputs, table = PeLink.table table, debug = debug}
+  fun linkWith (debug, inputs) = PeLink.link {inputs = List.map (fn (n, v) => {name = n, bytes = v, made = false}) inputs, table = PeLink.table table, debug = debug}
   fun linked inputs =
     let val (exe, st) = linkWith (true, inputs) handle PeLink.Error m => raise Fail ("PeLink.Error " ^ m)
     in (exe, P.parse BinfmtLimits.strict exe, st) end
@@ -236,10 +236,29 @@ struct
      Expect.that ("no entry", (ignore (PeLink.table "import a b\n"); false) handle PeLink.Error _ => true);
      Expect.that ("a line of ELF's", (ignore (PeLink.table "entry a\ninterp /lib/ld.so\n"); false) handle PeLink.Error _ => true))
 
+  (* an object past the 256 MiB of a file, and an executable past 2 GiB, as link.sml's *)
+  fun testSizes () =
+    let
+      fun start (sections, more) = object (sec (".text", code, 16, bytes [0xC3]) :: sections, global ("start", 0, 0) :: more, [])
+      val block = Word8Array.vector (Word8Array.array (1048576, 0w0))
+      val alone = start ([], [])
+      val large = Word8Vector.concat (alone :: List.tabulate (256, fn _ => block))
+      fun link (v, made) =
+        #1 (PeLink.link {inputs = [{name = "the program", bytes = v, made = made}], table = PeLink.table table, debug = true})
+      fun zeroed name = {name = name, characteristics = zeros, align = 16, contents = P.NoBits 1073741808}
+    in
+      Expect.that ("a file past 256 MiB",
+                   (ignore (link (large, false)); false)
+                   handle PeLink.Error m => String.isSubstring "bytes, more than the 268435456 that the linker takes of a file" m);
+      Expect.that ("an object just made", link (large, true) = link (alone, true));
+      refused ("2 GiB of zeros", "2 GiB in memory or more", [("a.o", start ([zeroed ".bss", zeroed ".bss$a", zeroed ".jit"], []))])
+    end
+
   val tests =
     Test.describe "link/pe_link"
       [Test.it "link" testLink, Test.it "order" testOrder, Test.it "comdat" testComdat, Test.it "lists" testLists, Test.it "weak" testWeak,
-       Test.it "debug" testDebug, Test.it "symbols" testSymbols, Test.it "zeros" testZeros, Test.it "refused" testRefused, Test.it "table" testTable]
+       Test.it "debug" testDebug, Test.it "symbols" testSymbols, Test.it "zeros" testZeros, Test.it "refused" testRefused, Test.it "table" testTable,
+       Test.it "sizes" testSizes]
 end
 
 structure PeLinkMain = Main (struct val name = "link/pe_link" val tests = PeLinkTests.tests end)

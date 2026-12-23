@@ -30,14 +30,18 @@
 signature ELF_LINK =
 sig
   (* An input the linker cannot use, a symbol left undefined or defined
-     twice, a relocation it does not apply or that does not reach. *)
+     twice, a relocation it does not apply or that does not reach.
+
+     An executable of 2 GiB in memory or more is one whose distances do not. *)
   exception Error of string
 
   (* An object or an archive: its name, for messages, and its bytes.
 
      `digest` is one of the bytes where the caller has it, by which the
-     build-id then knows the input. *)
-  type input = {name : string, bytes : Word8Vector.vector, digest : string option}
+     build-id then knows the input. `made` says that the bytes are an object
+     the caller has itself just made: a file is read under the limits of
+     `BinfmtLimits.defaults`, 256 MiB, such an object up to 1 GiB. *)
+  type input = {name : string, bytes : Word8Vector.vector, digest : string option, made : bool}
 
   (* A symbol the executable takes from a shared library, and whether it is a function.
 
