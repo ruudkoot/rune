@@ -71,8 +71,9 @@ struct
            "structure A :> sig type t val v : t val g : t -> int end = struct type t = string val v = hd (rev [\"1\"]) fun g x = "
            ^ Incremental.past64 "if size x > 1 then 2 else 1" ^ " end",
            "val () = print (Int.toString (A.g A.v) ^ \"\\n\")", [], Compiles "a.sml b.sml"),
-     (* a type variable's equality *)
-     fact ("eqvar", structA ("fun g (x : 'a) = " ^ Incremental.past64 "0"), structA ("fun g x = " ^ Incremental.past64 "if x = x then 0 else 1"),
+     (* a type variable's equality, and nothing of what a call does, as a test
+        of it in the body would change *)
+     fact ("eqvar", structA ("fun g (x : 'a) = " ^ Incremental.past64 "0"), structA ("fun g (x : ''a) = " ^ Incremental.past64 "0"),
            "val () = print (Int.toString (A.g 1.5) ^ \"\\n\")", [], Refused),
      (* a type name's equality: an abstract type, whose definition is
         nothing else *)
