@@ -1,0 +1,83 @@
+(* after hoist *)
+function f0 <toplevel> (v1, 0 captured)
+  b0:
+    v2 = const 1
+    v3 = const 2
+    v4 = tuple v2 v3
+    v5 = const 3
+    v6 = tuple v4 v5
+    v7 = const 10
+    v8 = const 0
+    v9 = callk f1 v6 v7 v8
+    v10 = const 2
+    v11 = const 3
+    v12 = con 0 v10 v11
+    v13 = const 10
+    v14 = const 0
+    v15 = callk f2 v12 v13 v14
+    v16 = const 10
+    v17 = const 0
+    v18 = callk f3 v4 v16 v17
+    v19 = tuple v9 v15 v18
+    v20 = setglobal g1 v19
+    v21 = ()
+    return v21
+  reps v2:int v3:int v4:ptr v5:int v7:int v8:int v9:int v10:int v11:int v12:ptr v13:int v14:int v15:int v16:int v17:int v18:ptr v19:ptr
+function f1 sum (v1 v2 v3, 0 captured)
+  b0:
+    v4 = select 0 v1
+    v5 = select 0 v4
+    v6 = select 1 v4
+    v7 = select 1 v1
+    goto b1 v2 v3 v5 v6 v7
+  b1(v8 v9 v10 v11 v12):
+    v13 = const 0
+    v14 = prim imm_eq v8 v13
+    if v14 b2 b3
+  b2:
+    return v9
+  b3:
+    v15 = const 1
+    v16 = prim int_sub v8 v15
+    v17 = prim int_add v9 v10
+    v18 = prim int_mul v11 v12
+    v19 = prim int_add v17 v18
+    goto b1 v16 v19 v10 v11 v12
+  reps v1:ptr v2:int v3:int v8:int v9:int v10:int v11:int v12:int v13:int v14:con0 v15:int v16:int v17:int v18:int v19:int v4:ptr v5:int v6:int v7:int
+function f2 area (v1 v2 v3, 0 captured)
+  b0:
+    v4 = field 0 0 v1
+    v5 = field 0 1 v1
+    goto b1 v2 v3 v4 v5
+  b1(v6 v7 v8 v9):
+    v10 = const 0
+    v11 = prim imm_eq v6 v10
+    if v11 b2 b3
+  b2:
+    return v7
+  b3:
+    v12 = const 1
+    v13 = prim int_sub v6 v12
+    v14 = prim int_mul v8 v9
+    v15 = prim int_add v7 v14
+    goto b1 v13 v15 v8 v9
+  reps v1:ptr v2:int v3:int v6:int v7:int v10:int v11:con0 v8:int v9:int v12:int v13:int v14:int v15:int v4:int v5:int
+function f3 total (v1 v2 v3, 0 captured)
+  b0:
+    v4 = select 0 v1
+    v5 = select 1 v1
+    goto b1 v1 v2 v3 v4 v5
+  b1(v6 v7 v8 v9 v10):
+    v11 = const 0
+    v12 = prim imm_eq v7 v11
+    if v12 b2 b3
+  b2:
+    v13 = tuple v6 v8
+    return v13
+  b3:
+    v14 = const 1
+    v15 = prim int_sub v7 v14
+    v16 = prim int_add v8 v9
+    v17 = prim int_add v16 v10
+    goto b1 v6 v15 v17 v9 v10
+  reps v1:ptr v2:int v3:int v6:ptr v7:int v8:int v9:int v10:int v11:int v12:con0 v13:ptr v14:int v15:int v16:int v17:int v4:int v5:int

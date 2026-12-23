@@ -102,11 +102,13 @@ struct
      itself 4% cheaper with the two, which leave `registers` less to do;
      and `concat`, Simplify's joining of a chain of ^, from -O1 (D19, M6),
      where the compiler ran 0.5% fewer instructions at tier 2 with it for
-     none of its compile *)
+     none of its compile. `hoist`, a stage on Low after gvn, no level runs
+     (M5, R58; purposes) *)
   val parts : (string * string * int) list =
     [("simplify", "inline", 1), ("simplify", "specialise", 1), ("simplify", "equality", 1), ("simplify", "once", 2),
      ("simplify", "fspec", 1), ("simplify", "cse", 1), ("simplify", "concat", 1),
-     ("lower", "results", 2), ("lower", "gvn", 1)]
+     ("lower", "results", 2), ("lower", "gvn", 1),
+     ("lower", "hoist", Pass.noLevel)]
   fun partEnabled (name : string) : bool =
     case List.find (fn (_, n, _) => n = name) parts of
       SOME (_, _, from) => Pass.enabled (name, from) andalso here name
@@ -117,7 +119,10 @@ struct
      costs them, to be a level's own (R58). --with-passes=P runs one beside
      the level's. A front end with passes of its own keeps a list of its
      own too, which it gives to unleveled *)
-  val purposes : (string * string) list = []
+  val purposes : (string * string) list =
+    [("hoist", "a loop reads the fields of a record that it never changes\n\
+               \once before it: for programs whose time goes to loops\n\
+               \over arrays and matrices kept in records")]
   (* what Simplify and Lower are told to do besides: the parts the levels
      and --passes enable, and the settings of the optional optimisations
      (MidOptions, lib/compiler/settings.sml), which this reads for them so
@@ -243,7 +248,7 @@ struct
   (* The stages from Mid to the target's code, with ps the passes on Mid,
      by the names Pass.stage gives them *)
   fun stageNames (ps : midPass list) : string list =
-    ["mid", "midcanon"] @ distinct (passNames ps) @ ["lower", "gvn", "stack", "registers"]
+    ["mid", "midcanon"] @ distinct (passNames ps) @ ["lower", "gvn", "hoist", "stack", "registers"]
 
   (* Mid to Low: the optional passes of the list, and Lower. Shake runs on a
      whole program only (Pass.whole), which is renumbered canonically first,
@@ -284,18 +289,21 @@ struct
         Pass.stage {name = "lower", showIn = SOME MidText.show, show = Low.show,
                     check = fn p => (Pass.checkAt ("lower", 1) LowLint.check p; LowShapes.stage p), size = Low.size}
                    (fn m => lowered (Fault.low ("lower", Lower.program (lowerOptions ()) m))) mid
-    in
-      (* the value numbering on Low (Gvn), a stage of its own, from -O1:
-         what it removes and renames keeps what results in globals keep,
+      (* a pass on Low, a stage of its own: the value numbering (Gvn), from
+         -O1, and the reads moved out of loops (Hoist), on request. What
+         they remove, rename and move keeps what results in globals keep,
          which is checked again from level 1 *)
-      (if partEnabled "gvn" then
-         Pass.stage {name = "gvn", showIn = SOME Low.show, show = Low.show,
-                     check = fn p => (Pass.checkAt ("gvn", 1) LowLint.check p;
-                                      Pass.checkAt ("results", 1) (fn q => LowLint.results (resultsFacts ()) q) p;
-                                      LowShapes.stage p),
-                     size = Low.size}
-                    (fn l => Fault.low ("gvn", Gvn.program l)) low
-       else low)
+      fun onLow (name, f) low =
+        if partEnabled name then
+          Pass.stage {name = name, showIn = SOME Low.show, show = Low.show,
+                      check = fn p => (Pass.checkAt (name, 1) LowLint.check p;
+                                       Pass.checkAt ("results", 1) (fn q => LowLint.results (resultsFacts ()) q) p;
+                                       LowShapes.stage p),
+                      size = Low.size}
+                     (fn l => Fault.low (name, f l)) low
+        else low
+    in
+      onLow ("hoist", Hoist.program) (onLow ("gvn", Gvn.program) low)
       (* what the stages after do not read goes (docs/ir.md, What a compile
          keeps); a unit's summaries stay until those of its exports are
          taken (Pipeline.unitOf) *)

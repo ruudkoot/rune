@@ -85,6 +85,7 @@ struct
     "lib/compiler/backend/lower.sml",
     "lib/compiler/backend/lowshapes.sml",
     "lib/compiler/backend/gvn.sml",
+    "lib/compiler/backend/hoist.sml",
     "lib/compiler/backend/fault.sml",
     "lib/compiler/backend/stack.sml",
     "lib/compiler/backend/regcodes.sml",

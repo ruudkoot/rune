@@ -39,6 +39,7 @@ struct
      "lib/compiler/backend/rep.sml", "lib/compiler/backend/results.sml",
      "lib/compiler/backend/lower.sml", "lib/compiler/backend/lowshapes.sml",
      "lib/compiler/backend/gvn.sml",
+     "lib/compiler/backend/hoist.sml",
      "lib/compiler/backend/fault.sml", "lib/compiler/backend/stack.sml",
      "lib/compiler/backend/regcodes.sml", "lib/compiler/backend/regs.sml",
      "lib/compiler/backend/regverify.sml", "lib/compiler/backend/emit.sml",

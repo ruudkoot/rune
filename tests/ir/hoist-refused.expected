@@ -1,0 +1,120 @@
+(* after hoist *)
+function f0 <toplevel> (v1, 0 captured)
+  b0:
+    v2 = con0 0
+    v3 = const 3
+    v4 = const 0
+    v5 = callk f1 v2 v3 v4
+    v6 = const 1
+    v7 = const 2
+    v8 = tuple v6 v7
+    v9 = select 0 v8
+    v10 = select 1 v8
+    v11 = con 1 v9 v10
+    v12 = const 3
+    v13 = const 0
+    v14 = callk f1 v11 v12 v13
+    v15 = const 9
+    v16 = callk f2 v8 v15
+    v17 = const 3
+    v18 = const 0
+    v19 = callk f3 v8 v17 v18
+    v20 = const 3
+    v21 = const 0
+    v22 = callk f4 v8 v20 v21
+    v23 = tuple v5 v14 v16 v19 v22
+    v24 = setglobal g1 v23
+    v25 = ()
+    return v25
+  reps v2:con v3:int v4:int v5:int v6:int v7:int v8:ptr v11:con v12:int v13:int v14:int v15:int v16:con0 v17:int v18:int v19:int v20:int v21:int v22:int v23:ptr
+function f1 weight (v1 v2 v3, 0 captured)
+  b0:
+    goto b1 v1 v2 v3
+  b1(v4 v5 v6):
+    v7 = const 0
+    v8 = prim imm_eq v5 v7
+    if v8 b2 b3
+  b2:
+    return v6
+  b3:
+    iftag v4 0 b4 b5
+  b4:
+    v9 = const 1
+    v10 = prim int_sub v5 v9
+    goto b1 v4 v10 v6
+  b5:
+    v11 = field 1 0 v4
+    v12 = field 1 1 v4
+    v13 = const 1
+    v14 = prim int_sub v5 v13
+    v15 = prim int_add v6 v11
+    v16 = prim int_add v15 v12
+    goto b1 v4 v14 v16
+  reps v1:con v2:int v3:int v4:con v5:int v6:int v7:int v8:con0 v9:int v10:int v11:int v12:int v13:int v14:int v15:int v16:int
+function f2 find (v1 v2, 0 captured)
+  b0:
+    goto b1 v1 v2
+  b1(v3 v4):
+    v5 = const 0
+    v6 = prim imm_eq v4 v5
+    if v6 b2 b3
+  b2:
+    v7 = con0 0
+    return v7
+  b3:
+    v8 = select 0 v3
+    v9 = select 1 v3
+    v10 = prim int_add v8 v9
+    v11 = prim imm_eq v10 v4
+    if v11 b4 b5
+  b4:
+    v12 = con0 1
+    return v12
+  b5:
+    v13 = const 1
+    v14 = prim int_sub v4 v13
+    goto b1 v3 v14
+  reps v1:ptr v2:int v3:ptr v4:int v5:int v6:con0 v7:con0 v8:int v9:int v10:int v11:con0 v12:con0 v13:int v14:int
+function f3 one (v1 v2 v3, 0 captured)
+  b0:
+    goto b1 v1 v2 v3
+  b1(v4 v5 v6):
+    v7 = const 0
+    v8 = prim imm_eq v5 v7
+    if v8 b2 b3
+  b2:
+    return v6
+  b3:
+    v9 = const 1
+    v10 = prim int_sub v5 v9
+    v11 = select 0 v4
+    v12 = prim int_add v6 v11
+    goto b1 v4 v10 v12
+  reps v1:ptr v2:int v3:int v4:ptr v5:int v6:int v7:int v8:con0 v9:int v10:int v11:int v12:int
+function f4 swap (v1 v2 v3, 0 captured)
+  b0:
+    goto b1 v1 v2 v3
+  b1(v4 v5 v6):
+    v7 = const 0
+    v8 = prim imm_eq v5 v7
+    if v8 b2 b3
+  b2:
+    return v6
+  b3:
+    v9 = const 5
+    v10 = prim imm_eq v5 v9
+    if v10 b5 b6
+  b5:
+    v11 = select 1 v4
+    v12 = select 0 v4
+    v13 = tuple v11 v12
+    goto b4 v13
+  b6:
+    goto b4 v4
+  b4(v14):
+    v15 = const 1
+    v16 = prim int_sub v5 v15
+    v17 = select 0 v4
+    v18 = prim int_add v6 v17
+    goto b1 v14 v16 v18
+  reps v1:ptr v2:int v3:int v4:ptr v5:int v6:int v7:int v8:con0 v9:int v10:con0 v11:int v12:int v14:ptr v15:int v16:int v17:int v18:int

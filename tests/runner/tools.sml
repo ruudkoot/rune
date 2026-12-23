@@ -1536,9 +1536,9 @@ struct
         exec {cmd = ["bin/rune", "--no-prelude"] @ flags @ ["-o", f (n ^ ".rbc"), "tests/ir/mid.sml"], dir = NONE, stdin = "",
               stdout = f (n ^ ".out"), stderr = f (n ^ ".err"), timeout = 300}
       val optional = "expand, shake, lift, mono, workers, simplify, reworkers, valfun, resimplify, refs, uncurry, trees, inline, "
-                     ^ "specialise, equality, once, fspec, cse, concat, results, gvn"
+                     ^ "specialise, equality, once, fspec, cse, concat, results, gvn, hoist"
       val stages = "lex, select, parse, elaborate, translate, mid, midcanon, expand, shake, lift, mono, workers, simplify, "
-                   ^ "reworkers, valfun, resimplify, refs, uncurry, lower, gvn, stack, registers, native, emit, all"
+                   ^ "reworkers, valfun, resimplify, refs, uncurry, lower, gvn, hoist, stack, registers, native, emit, all"
       val refused =
         [("passes", ["--passes=shake,nosuchpass"], "rune: --passes=P,... requires an optional pass of " ^ optional ^ ", not nosuchpass"),
          ("passes-stage", ["--passes=lower"], "rune: --passes=P,... requires an optional pass of " ^ optional ^ ", not lower"),
