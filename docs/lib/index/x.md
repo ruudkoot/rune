@@ -1,6 +1,6 @@
 # Index: X
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [ma-md](ma-md.md) [me-mz](me-mz.md) [n](n.md) [o](o.md) [pa-pl](pa-pl.md) [pm-pz](pm-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sf](sa-sf.md) [sg-ss](sg-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) **x** [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [ma-md](ma-md.md) [me-mz](me-mz.md) [n](n.md) [o](o.md) [pa-pl](pa-pl.md) [pm-pz](pm-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sf](sa-sf.md) [sg-ss](sg-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) **x** [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `x` (val): [INT_POLY](../math/poly/sig/INT_POLY.md#val-x) (`math/poly`), [POLY](../math/poly/sig/POLY.md#val-x) (`math/poly`), [RAT_POLY](../math/poly/sig/RAT_POLY.md#val-x) (`math/poly`)
 - `X25519` (con): [TLS_TYPES](../tls/sig/TLS_TYPES.md#con-x25519) (`tls`)
@@ -29,6 +29,7 @@
 - `xavierNormal` (val): [NN_INIT](../nn/sig/NN_INIT.md#val-xaviernormal) (`nn`), [TENSOR](../tensor/sig/TENSOR.md#val-xaviernormal) (`tensor`)
 - `xavierUniform` (val): [NN_INIT](../nn/sig/NN_INIT.md#val-xavieruniform) (`nn`), [TENSOR](../tensor/sig/TENSOR.md#val-xavieruniform) (`tensor`)
 - `xchacha20Crypt` (val): [CHACHA20](../crypto/sig/CHACHA20.md#val-xchacha20crypt) (`crypto`)
+- `xcorr` (val): [FFT_CONV](../fft/sig/FFT_CONV.md#val-xcorr) (`fft`)
 - `xdev` (val): [POSIX_ERROR](../basis/sig/POSIX_ERROR.md#val-xdev) (`basis`)
 - `XDM` (sig): [`xdm`](../xdm/sig/XDM.md)
 - `Xdm` (str): [`xdm`](../xdm/str/Xdm.md)

@@ -1,6 +1,6 @@
 # Index: Z
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [ma-md](ma-md.md) [me-mz](me-mz.md) [n](n.md) [o](o.md) [pa-pl](pa-pl.md) [pm-pz](pm-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sf](sa-sf.md) [sg-ss](sg-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) **z** [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [ma-md](ma-md.md) [me-mz](me-mz.md) [n](n.md) [o](o.md) [pa-pl](pa-pl.md) [pm-pz](pm-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sf](sa-sf.md) [sg-ss](sg-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) **z** [symbols](symbols.md)
 
 - `z_t` (type): [TENSOR](../tensor/sig/TENSOR.md#type-z_t) (`tensor`)
 - `zagier` (val): [SPECIAL_POLY](../math/poly/sig/SPECIAL_POLY.md#val-zagier) (`math/poly`)
@@ -12,7 +12,7 @@
 - `zAtValue` (val): [ASTRO_COSMO](../astro/sig/ASTRO_COSMO.md#val-zatvalue) (`astro`)
 - `ZEA` (con): [WCS](../astro/sig/WCS.md#con-zea) (`astro`)
 - `ZERO` (con): [IEEE_REAL](../basis/sig/IEEE_REAL.md#con-zero) (`basis`)
-- `Zero` (con): [CONTRACT](../finance/sig/CONTRACT.md#con-zero) (`finance`)
+- `Zero` (con): [CONTRACT](../finance/sig/CONTRACT.md#con-zero) (`finance`), [STFT](../fft/sig/STFT.md#con-zero) (`fft`), [WAVELET](../fft/sig/WAVELET.md#con-zero) (`fft`)
 - `BFloat16.zero` (val): [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#val-bfloat16.zero) (`tensor`)
 - `Float16.zero` (val): [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#val-float16.zero) (`tensor`)
 - `zero` (val): [BDD](../bdd/sig/BDD.md#val-zero) (`bdd`), [BIG_FLOAT](../math/realinf/sig/BIG_FLOAT.md#val-zero) (`math/realinf`), [COEFF_FIELD](../logic/sig/COEFF_FIELD.md#val-zero) (`logic`), [COMPLEX](../math/float/sig/COMPLEX.md#val-zero) (`math/float`), [COMPLEX_BALL](../math/realinf/sig/COMPLEX_BALL.md#val-zero) (`math/realinf`), [COMPLEX_INF](../math/realinf/sig/COMPLEX_INF.md#val-zero) (`math/realinf`), [CS_ALG](../math/csa/sig/CS_ALG.md#val-zero) (`math/csa`), [FINITE_FIELD_MOD](../math/algebra/sig/FINITE_FIELD_MOD.md#val-zero) (`math/algebra`), [INT_MAT](../math/linalg/sig/INT_MAT.md#val-zero) (`math/linalg`), [INT_POLY](../math/poly/sig/INT_POLY.md#val-zero) (`math/poly`), [MAG](../math/realinf/sig/MAG.md#val-zero) (`math/realinf`), [MONEY](../finance/sig/MONEY.md#val-zero) (`finance`), [MPOLY_CTX](../math/poly/sig/MPOLY_CTX.md#val-zero) (`math/poly`), [NF](../math/nf/sig/NF.md#val-zero) (`math/nf`), [PADIC](../math/padic/sig/PADIC.md#val-zero) (`math/padic`), [POLY](../math/poly/sig/POLY.md#val-zero) (`math/poly`), [POWER_SERIES_CTX](../math/poly/sig/POWER_SERIES_CTX.md#val-zero) (`math/poly`), [RATIONAL](../rational/sig/RATIONAL.md#val-zero) (`rational`), [RAT_POLY](../math/poly/sig/RAT_POLY.md#val-zero) (`math/poly`), [REAL_BALL](../math/realinf/sig/REAL_BALL.md#val-zero) (`math/realinf`), [REAL_INF](../math/realinf/sig/REAL_INF.md#val-zero) (`math/realinf`), [SEMIRING](../relation/sig/SEMIRING.md#val-zero) (`relation`), [SEMI_RING](../math/algebra/sig/SEMI_RING.md#val-zero) (`math/algebra`), [SIMPLEX_FIELD](../simplex/sig/SIMPLEX_FIELD.md#val-zero) (`simplex`), [XDM_DECIMAL](../xdm/sig/XDM_DECIMAL.md#val-zero) (`xdm`), [ZN](../math/algebra/sig/ZN.md#val-zero) (`math/algebra`)
@@ -108,6 +108,10 @@
 - `zonedDateTime` (val): [YAML_BUILD](../yaml/sig/YAML_BUILD.md#val-zoneddatetime) (`yaml`)
 - `zonk` (val): [HS_TYPES](../language/haskell/sig/HS_TYPES.md#val-zonk) (`language/haskell`)
 - `zoom_level` (type): [BIO_BIGWIG](../bio/sig/BIO_BIGWIG.md#type-zoom_level) (`bio`)
+- `zoom_opts` (type): [HARMONIC](../fft/sig/HARMONIC.md#type-zoom_opts) (`fft`)
+- `zoomFft` (val): [HARMONIC](../fft/sig/HARMONIC.md#val-zoomfft) (`fft`)
+- `zoomFftF64` (val): [HARMONIC](../fft/sig/HARMONIC.md#val-zoomfftf64) (`fft`)
+- `zoomFftPoints` (val): [HARMONIC](../fft/sig/HARMONIC.md#val-zoomfftpoints) (`fft`)
 - `zoomLevels` (val): [MB_TILES](../gis-sqlite/sig/MB_TILES.md#val-zoomlevels) (`gis/sqlite`)
 - `ZPN` (con): [WCS](../astro/sig/WCS.md#con-zpn) (`astro`)
 - `zrel` (type): [REL_IVM](../relation/sig/REL_IVM.md#type-zrel) (`relation`)

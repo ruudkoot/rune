@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 117 of 117 entries documented |
+| Documentation | 132 of 132 entries documented |
 | Tests | not listed |
 | Source | [lib/autograd/autograd\_sig.sml](../../../../lib/autograd/autograd_sig.sml) |
 
@@ -33,6 +33,7 @@ TensorFlow tf.GradientTape.
 [Variable Construction &amp; Queries](#variable-construction--queries) &middot;
 [Reverse-Mode Differentiation Drivers](#reverse-mode-differentiation-drivers) &middot;
 [Elementwise Arithmetic &amp; Comparisons](#elementwise-arithmetic--comparisons) &middot;
+[Complex Wirtinger Primitives](#complex-wirtinger-primitives) &middot;
 [Elementary Transcendentals &amp; Activations](#elementary-transcendentals--activations) &middot;
 [Differentiable Reductions](#differentiable-reductions) &middot;
 [Linear Algebra &amp; Tensor Contractions](#linear-algebra--tensor-contractions) &middot;
@@ -48,6 +49,8 @@ sig
   type <a href="#type-f32">f32</a> = Real32.real var
   type <a href="#type-f16">f16</a> = TensorDtype.Float16.t var
   type <a href="#type-bf16">bf16</a> = TensorDtype.BFloat16.t var
+  type <a href="#type-c128">c128</a> = TensorDtype.complex128 var
+  type <a href="#type-c64">c64</a> = TensorDtype.complex64 var
   type <a href="#type-tape">tape</a>
   val <a href="#val-withtape">withTape</a> : (tape -&gt; 'a) -&gt; 'a
   val <a href="#val-newtape">newTape</a> : unit -&gt; tape
@@ -84,8 +87,8 @@ sig
   val <a href="#val-gradwithgraph">gradWithGraph</a> : ('a var -&gt; 'b var) -&gt; 'a var -&gt; 'a var
   val <a href="#val-vjpwithgraph">vjpWithGraph</a> : ('a var list -&gt; 'b var list) -&gt; 'a var list -&gt; 'b var list * ('b var list -&gt; 'a var list)
   val <a href="#val-jacrev">jacrev</a> : ('a var -&gt; 'a var) -&gt; 'a Tensor.t -&gt; 'a Tensor.t
-  val <a href="#val-hvp">hvp</a> : ('a var -&gt; 'a var) -&gt; 'a Tensor.t * 'a Tensor.t -&gt; 'a Tensor.t
-  val <a href="#val-hessian">hessian</a> : ('a var -&gt; 'a var) -&gt; 'a Tensor.t -&gt; 'a Tensor.t
+  val <a href="#val-hvp">hvp</a> : ('a var -&gt; 'b var) -&gt; 'a Tensor.t * 'a Tensor.t -&gt; 'a Tensor.t
+  val <a href="#val-hessian">hessian</a> : ('a var -&gt; 'b var) -&gt; 'a Tensor.t -&gt; 'a Tensor.t
   val <a href="#val-checkpoint">checkpoint</a> : ('a var list -&gt; Random.gen -&gt; 'a var list) -&gt; 'a var list -&gt; Random.gen -&gt; 'a var list
   val <a href="#val-customvjp">customVjp</a> :
     {<a href="#fld-customvjp.forward">forward</a> : 'a Tensor.t list -&gt; 'b Tensor.t * ('b Tensor.t -&gt; 'a Tensor.t list)}
@@ -113,6 +116,19 @@ sig
   val <a href="#val-maximum">maximum</a> : 'a var * 'a var -&gt; 'a var
   val <a href="#val-minimum">minimum</a> : 'a var * 'a var -&gt; 'a var
   val <a href="#val-whereop">whereOp</a> : Tensor.mask * 'a var * 'a var -&gt; 'a var
+  val <a href="#val-conj">conj</a> : 'a var -&gt; 'a var
+  val <a href="#val-realpartc128">realPartC128</a> : c128 -&gt; f64
+  val <a href="#val-realpartc64">realPartC64</a> : c64 -&gt; f32
+  val <a href="#val-imagpartc128">imagPartC128</a> : c128 -&gt; f64
+  val <a href="#val-imagpartc64">imagPartC64</a> : c64 -&gt; f32
+  val <a href="#val-makecomplex128">makeComplex128</a> : f64 * f64 -&gt; c128
+  val <a href="#val-makecomplex64">makeComplex64</a> : f32 * f32 -&gt; c64
+  val <a href="#val-absc128">absC128</a> : c128 -&gt; f64
+  val <a href="#val-abssqc128">absSqC128</a> : c128 -&gt; f64
+  val <a href="#val-anglec128">angleC128</a> : c128 -&gt; f64
+  val <a href="#val-absc64">absC64</a> : c64 -&gt; f32
+  val <a href="#val-abssqc64">absSqC64</a> : c64 -&gt; f32
+  val <a href="#val-anglec64">angleC64</a> : c64 -&gt; f32
   val <a href="#val-exp">exp</a> : 'a var -&gt; 'a var
   val <a href="#val-expm1">expm1</a> : 'a var -&gt; 'a var
   val <a href="#val-ln">ln</a> : 'a var -&gt; 'a var
@@ -214,6 +230,22 @@ type bf16 = TensorDtype.BFloat16.t var
 ```
 
 16-bit bfloat16 traced variable.
+
+### <a name="type-c128"></a>`c128`
+
+```sml
+type c128 = TensorDtype.complex128 var
+```
+
+128-bit double-precision complex traced variable.
+
+### <a name="type-c64"></a>`c64`
+
+```sml
+type c64 = TensorDtype.complex64 var
+```
+
+64-bit single-precision complex traced variable.
 
 ### <a name="type-tape"></a>`tape`
 
@@ -534,7 +566,7 @@ val jacrev : ('a var -> 'a var) -> 'a Tensor.t -> 'a Tensor.t
 ### <a name="val-hvp"></a>`hvp`
 
 ```sml
-val hvp : ('a var -> 'a var) -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t
+val hvp : ('a var -> 'b var) -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t
 ```
 
 `hvp f (x, v)` computes the exact Hessian-vector product `H_f(x) v` for scalar `f`.
@@ -544,7 +576,7 @@ val hvp : ('a var -> 'a var) -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t
 ### <a name="val-hessian"></a>`hessian`
 
 ```sml
-val hessian : ('a var -> 'a var) -> 'a Tensor.t -> 'a Tensor.t
+val hessian : ('a var -> 'b var) -> 'a Tensor.t -> 'a Tensor.t
 ```
 
 `hessian f x` computes the exact Hessian matrix `H_f(x)` of shape `shape @ shape`.
@@ -721,6 +753,112 @@ val whereOp : Tensor.mask * 'a var * 'a var -> 'a var
 ```
 
 `whereOp (cond, a, b)` selects `a` where `cond` is `true`, else `b`.
+
+## Complex Wirtinger Primitives
+
+### <a name="val-conj"></a>`conj`
+
+```sml
+val conj : 'a var -> 'a var
+```
+
+`conj z` computes the complex conjugate of `z` (identity on real variables).
+
+### <a name="val-realpartc128"></a>`realPartC128`
+
+```sml
+val realPartC128 : c128 -> f64
+```
+
+`realPartC128 z` extracts the real part of [`c128`](#type-c128) variable `z` as [`f64`](#type-f64).
+
+### <a name="val-realpartc64"></a>`realPartC64`
+
+```sml
+val realPartC64 : c64 -> f32
+```
+
+`realPartC64 z` extracts the real part of [`c64`](#type-c64) variable `z` as [`f32`](#type-f32).
+
+### <a name="val-imagpartc128"></a>`imagPartC128`
+
+```sml
+val imagPartC128 : c128 -> f64
+```
+
+`imagPartC128 z` extracts the imaginary part of [`c128`](#type-c128) variable `z` as [`f64`](#type-f64).
+
+### <a name="val-imagpartc64"></a>`imagPartC64`
+
+```sml
+val imagPartC64 : c64 -> f32
+```
+
+`imagPartC64 z` extracts the imaginary part of [`c64`](#type-c64) variable `z` as [`f32`](#type-f32).
+
+### <a name="val-makecomplex128"></a>`makeComplex128`
+
+```sml
+val makeComplex128 : f64 * f64 -> c128
+```
+
+`makeComplex128 (re, im)` combines broadcast [`f64`](#type-f64) parts into a [`c128`](#type-c128) variable.
+
+### <a name="val-makecomplex64"></a>`makeComplex64`
+
+```sml
+val makeComplex64 : f32 * f32 -> c64
+```
+
+`makeComplex64 (re, im)` combines broadcast [`f32`](#type-f32) parts into a [`c64`](#type-c64) variable.
+
+### <a name="val-absc128"></a>`absC128`
+
+```sml
+val absC128 : c128 -> f64
+```
+
+`absC128 z` computes elementwise complex modulus `|z|` of [`c128`](#type-c128) as [`f64`](#type-f64).
+
+### <a name="val-abssqc128"></a>`absSqC128`
+
+```sml
+val absSqC128 : c128 -> f64
+```
+
+`absSqC128 z` computes elementwise squared modulus `|z|^2` of [`c128`](#type-c128) as [`f64`](#type-f64).
+
+### <a name="val-anglec128"></a>`angleC128`
+
+```sml
+val angleC128 : c128 -> f64
+```
+
+`angleC128 z` computes elementwise phase angle `atan2(im, re)` of [`c128`](#type-c128) as [`f64`](#type-f64).
+
+### <a name="val-absc64"></a>`absC64`
+
+```sml
+val absC64 : c64 -> f32
+```
+
+`absC64 z` computes elementwise complex modulus `|z|` of [`c64`](#type-c64) as [`f32`](#type-f32).
+
+### <a name="val-abssqc64"></a>`absSqC64`
+
+```sml
+val absSqC64 : c64 -> f32
+```
+
+`absSqC64 z` computes elementwise squared modulus `|z|^2` of [`c64`](#type-c64) as [`f32`](#type-f32).
+
+### <a name="val-anglec64"></a>`angleC64`
+
+```sml
+val angleC64 : c64 -> f32
+```
+
+`angleC64 z` computes elementwise phase angle `atan2(im, re)` of [`c64`](#type-c64) as [`f32`](#type-f32).
 
 ## Elementary Transcendentals &amp; Activations
 

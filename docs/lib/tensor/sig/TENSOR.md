@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 253 of 253 entries documented |
+| Documentation | 256 of 256 entries documented |
 | Tests | not listed |
 | Source | [lib/tensor/tensor\_sig.sml](../../../../lib/tensor/tensor_sig.sml) |
 
@@ -143,6 +143,8 @@ sig
   val <a href="#val-fromvector">fromVector</a> : 'a TensorDtype.dtype -&gt; int list * 'a vector -&gt; 'a t
   val <a href="#val-fromrealvector">fromRealVector</a> : int list * RealVector.vector -&gt; f64
   val <a href="#val-torealvector">toRealVector</a> : f64 -&gt; RealVector.vector
+  val <a href="#val-fromcomplex128realvector">fromComplex128RealVector</a> : int list * RealVector.vector -&gt; c128
+  val <a href="#val-tocomplex128realvector">toComplex128RealVector</a> : c128 -&gt; RealVector.vector
   val <a href="#val-frombytes">fromBytes</a> : 'a TensorDtype.dtype -&gt; {<a href="#fld-frombytes.shape">shape</a> : int list, <a href="#fld-frombytes.order">order</a> : order, <a href="#fld-frombytes.bytes">bytes</a> : Word8Vector.vector} -&gt; 'a t
   val <a href="#val-tocompactbytes">toCompactBytes</a> : 'a t -&gt; Word8Vector.vector
   val <a href="#val-tabulate">tabulate</a> : 'a TensorDtype.dtype -&gt; int list * (int list -&gt; 'a) -&gt; 'a t
@@ -289,6 +291,7 @@ sig
   val <a href="#val-makecomplex128">makeComplex128</a> : f64 * f64 -&gt; c128
   val <a href="#val-makecomplex64">makeComplex64</a> : f32 * f32 -&gt; c64
   val <a href="#val-anglec128">angleC128</a> : c128 -&gt; f64
+  val <a href="#val-anglec64">angleC64</a> : c64 -&gt; f32
   val <a href="#val-absc128">absC128</a> : c128 -&gt; f64
   val <a href="#val-absc64">absC64</a> : c64 -&gt; f32
   val <a href="#val-logsumexp">logsumexp</a> : {<a href="#fld-logsumexp.axes">axes</a> : int list option, <a href="#fld-logsumexp.keepdims">keepdims</a> : bool} -&gt; 'a t -&gt; 'a t
@@ -978,6 +981,22 @@ val toRealVector : f64 -> RealVector.vector
 ```
 
 `toRealVector x` returns [`RealVector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector) in O(1) if compact C-contiguous, else copies.
+
+### <a name="val-fromcomplex128realvector"></a>`fromComplex128RealVector`
+
+```sml
+val fromComplex128RealVector : int list * RealVector.vector -> c128
+```
+
+`fromComplex128RealVector (shape, v)` wraps interleaved `[re, im, ...]` [`RealVector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector) in O(1) zero-copy as [`c128`](#type-c128).
+
+### <a name="val-tocomplex128realvector"></a>`toComplex128RealVector`
+
+```sml
+val toComplex128RealVector : c128 -> RealVector.vector
+```
+
+`toComplex128RealVector x` returns interleaved `[re, im, ...]` [`RealVector.vector`](../../basis/sig/MONO_VECTOR.md#type-vector) in O(1) if compact C-contiguous, else copies.
 
 ### <a name="val-frombytes"></a>`fromBytes`
 
@@ -2404,6 +2423,14 @@ val angleC128 : c128 -> f64
 ```
 
 `angleC128 z` computes the principal phase angle `atan2(im, re)` of [`c128`](#type-c128) as [`f64`](#type-f64).
+
+### <a name="val-anglec64"></a>`angleC64`
+
+```sml
+val angleC64 : c64 -> f32
+```
+
+`angleC64 z` computes the principal phase angle `atan2(im, re)` of [`c64`](#type-c64) as [`f32`](#type-f32).
 
 ### <a name="val-absc128"></a>`absC128`
 

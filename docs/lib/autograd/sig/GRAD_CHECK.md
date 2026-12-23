@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 6 of 6 entries documented |
+| Documentation | 9 of 9 entries documented |
 | Tests | not listed |
 | Source | [lib/autograd/grad\_check\_sig.sml](../../../../lib/autograd/grad_check_sig.sml) |
 
@@ -19,10 +19,10 @@ structure GradCheck :> GRAD_CHECK
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`GradCheck`](../str/GradCheck.md) | Central finite-difference gradient and Hessian verification utilities for `'a Autograd.var` functions across `F64`, `F32`, `F16`, and `BF16`. | [lib/autograd/grad\_check.sml](../../../../lib/autograd/grad_check.sml) |
+| [`GradCheck`](../str/GradCheck.md) | Central finite-difference gradient and Hessian verification utilities for `'a Autograd.var` functions across `F64`, `F32`, `F16`, `BF16`, `C128`, and `C64`. | [lib/autograd/grad\_check.sml](../../../../lib/autograd/grad_check.sml) |
 
 Central finite-difference gradient and Hessian verification utilities for
-`'a Autograd.var` functions across `F64`, `F32`, `F16`, and `BF16`.
+`'a Autograd.var` functions across `F64`, `F32`, `F16`, `BF16`, `C128`, and `C64`.
 
 External equivalents: PyTorch torch.autograd.gradcheck / gradgradcheck,
 JAX jax.test\_util.check\_grads.
@@ -48,6 +48,14 @@ sig
   val <a href="#val-checksecondorder">checkSecondOrder</a> :
     opts -&gt; (Autograd.f64 -&gt; Autograd.f64) -&gt; Tensor.f64
     -&gt; {<a href="#fld-checksecondorder.ok">ok</a> : bool, <a href="#fld-checksecondorder.maxabserr">maxAbsErr</a> : real, <a href="#fld-checksecondorder.maxrelerr">maxRelErr</a> : real}
+  val <a href="#val-checkrealloss">checkRealLoss</a> :
+    opts -&gt; ('a Autograd.var list -&gt; 'b Autograd.var) -&gt; 'a Tensor.t list
+    -&gt; {<a href="#fld-checkrealloss.ok">ok</a> : bool, <a href="#fld-checkrealloss.maxabserr">maxAbsErr</a> : real, <a href="#fld-checkrealloss.maxrelerr">maxRelErr</a> : real,
+        <a href="#fld-checkrealloss.analytic">analytic</a> : 'a Tensor.t list, <a href="#fld-checkrealloss.numeric">numeric</a> : 'a Tensor.t list}
+  val <a href="#val-checkreallossexn">checkRealLossExn</a> : opts -&gt; ('a Autograd.var list -&gt; 'b Autograd.var) -&gt; 'a Tensor.t list -&gt; unit
+  val <a href="#val-checkreallosssecondorder">checkRealLossSecondOrder</a> :
+    opts -&gt; ('a Autograd.var -&gt; 'b Autograd.var) -&gt; 'a Tensor.t
+    -&gt; {<a href="#fld-checkreallosssecondorder.ok">ok</a> : bool, <a href="#fld-checkreallosssecondorder.maxabserr">maxAbsErr</a> : real, <a href="#fld-checkreallosssecondorder.maxrelerr">maxRelErr</a> : real}
 end
 </pre>
 
@@ -135,6 +143,59 @@ val checkSecondOrder :
 | <a name="fld-checksecondorder.ok"></a>`ok` | `bool` |  |
 | <a name="fld-checksecondorder.maxabserr"></a>`maxAbsErr` | `real` |  |
 | <a name="fld-checksecondorder.maxrelerr"></a>`maxRelErr` | `real` |  |
+
+### <a name="val-checkrealloss"></a>`checkRealLoss`
+
+```sml
+val checkRealLoss :
+  opts -> ('a Autograd.var list -> 'b Autograd.var) -> 'a Tensor.t list
+  -> {ok : bool, maxAbsErr : real, maxRelErr : real,
+      analytic : 'a Tensor.t list, numeric : 'a Tensor.t list}
+```
+
+`checkRealLoss opts f xs` verifies conjugate-Wirtinger [`Autograd.valueAndGradList`](../sig/AUTOGRAD.md#val-valueandgradlist) against finite differences.
+
+Supports real float and complex (`C128`, `C64`) inputs with real scalar loss outputs, perturbing real and imaginary parts independently.
+
+**Raises** [`AutogradError`](../str/AutogradError.md) on unsupported dtypes, dtype mismatches, non-scalar outputs, or non-real loss dtypes.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-checkrealloss.ok"></a>`ok` | `bool` |  |
+| <a name="fld-checkrealloss.maxabserr"></a>`maxAbsErr` | `real` |  |
+| <a name="fld-checkrealloss.maxrelerr"></a>`maxRelErr` | `real` |  |
+| <a name="fld-checkrealloss.analytic"></a>`analytic` | `'a Tensor.t list` |  |
+| <a name="fld-checkrealloss.numeric"></a>`numeric` | `'a Tensor.t list` |  |
+
+### <a name="val-checkreallossexn"></a>`checkRealLossExn`
+
+```sml
+val checkRealLossExn : opts -> ('a Autograd.var list -> 'b Autograd.var) -> 'a Tensor.t list -> unit
+```
+
+`checkRealLossExn opts f xs` runs `checkRealLoss opts f xs` and raises [`AutogradError`](../str/AutogradError.md) on failure.
+
+**Raises** [`AutogradError`](../str/AutogradError.md) with `GradCheckFailed` if tolerances are exceeded.
+
+### <a name="val-checkreallosssecondorder"></a>`checkRealLossSecondOrder`
+
+```sml
+val checkRealLossSecondOrder :
+  opts -> ('a Autograd.var -> 'b Autograd.var) -> 'a Tensor.t
+  -> {ok : bool, maxAbsErr : real, maxRelErr : real}
+```
+
+`checkRealLossSecondOrder opts f x` verifies 2nd-order [`Autograd.hvp`](../sig/AUTOGRAD.md#val-hvp) and [`Autograd.hessian`](../sig/AUTOGRAD.md#val-hessian) against finite differences.
+
+Supports `F64`, `C128`, and `C64` inputs with real scalar loss outputs.
+
+**Raises** [`AutogradError`](../str/AutogradError.md) on unsupported dtypes, non-scalar outputs, or non-real loss dtypes.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-checkreallosssecondorder.ok"></a>`ok` | `bool` |  |
+| <a name="fld-checkreallosssecondorder.maxabserr"></a>`maxAbsErr` | `real` |  |
+| <a name="fld-checkreallosssecondorder.maxrelerr"></a>`maxRelErr` | `real` |  |
 
 ---
 

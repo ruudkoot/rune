@@ -1,0 +1,12 @@
+(* Pure Standard ML '97 spectral, harmonic, time-frequency, and wavelet
+   visualizations over lib/fft, lib/plot, lib/viz, lib/draw, lib/font,
+   lib/image, lib/geom2d, and lib/color (docs/plans/lib/fft.md). *)
+requires collections color geom2d font image draw viz plot math/float tensor fft end
+exports (signature FFT_PLOT_THEME, structure FftPlotTheme,
+         signature FFT_PLOT, structure FftPlot)
+annotate "demand" in
+  fft_plot_theme_sig.sml
+  fft_plot_theme.sml
+  fft_plot_sig.sml
+  fft_plot.sml
+end

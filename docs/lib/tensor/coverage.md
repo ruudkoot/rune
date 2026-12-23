@@ -11,13 +11,13 @@ documented when a comment describes it, alone or together with the entry before 
 | [`EINSUM`](sig/EINSUM.md) | 14 | 14 | 100% | 10 | 10 |
 | [`EXACT_LIN_ALG`](sig/EXACT_LIN_ALG.md) | 20 | 20 | 100% | 19 | 19 |
 | [`LAPACK`](sig/LAPACK.md) | 63 | 63 | 100% | 55 | 55 |
-| [`TENSOR`](sig/TENSOR.md) | 253 | 253 | 100% | 231 | 231 |
+| [`TENSOR`](sig/TENSOR.md) | 256 | 256 | 100% | 234 | 234 |
 | [`TENSOR_DTYPE`](sig/TENSOR_DTYPE.md) | 73 | 73 | 100% | 40 | 40 |
 | [`TENSOR_ERROR`](sig/TENSOR_ERROR.md) | 8 | 8 | 100% | 3 | 3 |
 | [`TENSOR_NPY`](sig/TENSOR_NPY.md) | 11 | 11 | 100% | 10 | 10 |
 | [`TENSOR_PRETTY`](sig/TENSOR_PRETTY.md) | 7 | 7 | 100% | 5 | 5 |
 | [`TENSOR_REPL`](sig/TENSOR_REPL.md) | 9 | 9 | 100% | 8 | 8 |
-| **all** | 525 | 525 | 100% | 436 | 436 |
+| **all** | 528 | 528 | 100% | 439 | 439 |
 
 ## Members a signature describes
 
@@ -26,7 +26,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-14 structures have a page, with 525 members, of which 525 (100%) are described by a signature.
+14 structures have a page, with 528 members, of which 528 (100%) are described by a signature.
 
 ---
 

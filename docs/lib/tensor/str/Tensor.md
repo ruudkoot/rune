@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`TENSOR`](../sig/TENSOR.md) |
 | Status | required |
-| Members | 232 |
+| Members | 235 |
 | Tests | not listed |
 | Source | [lib/tensor/tensor.sml](../../../../lib/tensor/tensor.sml) |
 
@@ -56,6 +56,7 @@ What each means is on [`TENSOR`](../sig/TENSOR.md); the types are this structure
 | val | [`all`](../sig/TENSOR.md#val-all) | `reduce_opts -> mask -> mask` |
 | val | [`allClose`](../sig/TENSOR.md#val-allclose) | `{atol : real, equalNan : bool, rtol : real} -> 'a t * 'a t -> bool` |
 | val | [`angleC128`](../sig/TENSOR.md#val-anglec128) | `c128 -> f64` |
+| val | [`angleC64`](../sig/TENSOR.md#val-anglec64) | `c64 -> f32` |
 | val | [`any`](../sig/TENSOR.md#val-any) | `reduce_opts -> mask -> mask` |
 | val | [`arange`](../sig/TENSOR.md#val-arange) | `{start : real, step : real, stop : real} -> f64` |
 | val | [`arangeInt`](../sig/TENSOR.md#val-arangeint) | `{start : int, step : int, stop : int} -> i64` |
@@ -114,6 +115,7 @@ What each means is on [`TENSOR`](../sig/TENSOR.md); the types are this structure
 | val | [`floorDiv`](../sig/TENSOR.md#val-floordiv) | `'a t * 'a t -> 'a t` |
 | val | [`fma`](../sig/TENSOR.md#val-fma) | `'a t * 'a t * 'a t -> 'a t` |
 | val | [`fromBytes`](../sig/TENSOR.md#val-frombytes) | `'a TensorDtype.dtype -> {bytes : Word8Vector.vector, order : Tensor.order, shape : int list} -> 'a t` |
+| val | [`fromComplex128RealVector`](../sig/TENSOR.md#val-fromcomplex128realvector) | `int list * RealVector.vector -> c128` |
 | val | [`fromList`](../sig/TENSOR.md#val-fromlist) | `'a TensorDtype.dtype -> int list * 'a list -> 'a t` |
 | val | [`fromRealVector`](../sig/TENSOR.md#val-fromrealvector) | `int list * RealVector.vector -> f64` |
 | val | [`fromVector`](../sig/TENSOR.md#val-fromvector) | `'a TensorDtype.dtype -> int list * 'a vector -> 'a t` |
@@ -238,6 +240,7 @@ What each means is on [`TENSOR`](../sig/TENSOR.md); the types are this structure
 | val | [`tanh`](../sig/TENSOR.md#val-tanh) | `'a t -> 'a t` |
 | val | [`tile`](../sig/TENSOR.md#val-tile) | `'a t * int list -> 'a t` |
 | val | [`toCompactBytes`](../sig/TENSOR.md#val-tocompactbytes) | `'a t -> Word8Vector.vector` |
+| val | [`toComplex128RealVector`](../sig/TENSOR.md#val-tocomplex128realvector) | `c128 -> RealVector.vector` |
 | val | [`toList`](../sig/TENSOR.md#val-tolist) | `'a t -> 'a list` |
 | val | [`toRealVector`](../sig/TENSOR.md#val-torealvector) | `f64 -> RealVector.vector` |
 | val | [`toVector`](../sig/TENSOR.md#val-tovector) | `'a t -> 'a vector` |

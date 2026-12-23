@@ -98,6 +98,8 @@ struct
   val fromVector = I.fromVector
   val fromRealVector = I.fromRealVector
   val toRealVector = I.toRealVector
+  val fromComplex128RealVector = I.fromComplex128RealVector
+  val toComplex128RealVector = I.toComplex128RealVector
   val fromBytes = I.fromBytes
   val toCompactBytes = I.toCompactBytes
   val tabulate = I.tabulate
@@ -3205,6 +3207,9 @@ struct
     map2 TensorDtype.c64 (fn (a, b) => {re = a, im = b}) (r, im)
   fun angleC128 (z : c128) : f64 =
     map TensorDtype.f64 (fn {re, im} => Math.atan2 (im, re)) z
+  fun angleC64 (z : c64) : f32 =
+    map TensorDtype.f32 (fn {re, im} =>
+      Real32.fromLarge IEEEReal.TO_NEAREST (Math.atan2 (Real32.toLarge im, Real32.toLarge re))) z
   fun absC128 (z : c128) : f64 =
     map TensorDtype.f64 (fn {re, im} => cHypot (re, im)) z
   fun absC64 (z : c64) : f32 =
