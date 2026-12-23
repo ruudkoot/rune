@@ -67,7 +67,7 @@ suite	gc-log	3	4.5	3	4.5
 suite	gmp	2	0.6	2	0.6
 suite	heap	167	30.8	167	30.8
 suite	heap-stack	3	7.2	3	7.2
-suite	hs	4852	3624.9	13162	28576.8
+suite	hs	4853	3628.1	13163	28580.0
 suite	hs-corpus	3	4.8	4	4.8
 suite	hs-corpus-run	50	150.1	371	847.5
 suite	hs-lazy-ports	0	0.0	25	154.1
@@ -539,6 +539,7 @@ slow	hs/simplify/run/generators	17.9
 slow	hs/simplify/run/io	7.4
 slow	hs/simplify/run/keepnewtype	11.4
 slow	hs/simplify/run/lazy	9.0
+slow	hs/simplify/run/letcase	14.0
 slow	hs/simplify/run/literals	17.0
 slow	hs/simplify/run/local	12.4
 slow	hs/simplify/run/monad	10.0

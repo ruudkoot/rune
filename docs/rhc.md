@@ -317,8 +317,12 @@ a call gives it, the instance's methods then selected), `core-eta`,
 `core-cheap` (a let of a cheap and total expression on values already
 evaluated made a case, which makes no suspension: a comparison, `Double`
 arithmetic, never `Int` arithmetic, which may raise, nor a call; D51;
-`--no-cheap-eagerness` leaves it a let) and `core-simplify-2`. Each is a
-stage: `--dump-after` names it, `--pass-stats` times it, and the lint checks
+`--no-cheap-eagerness` leaves it a let) and `core-simplify-2`. One more
+runs at no level, and is asked for by `--with-passes=core-let-case`
+([ir.md](ir.md), *Passes that no level runs*): a let whose body is at once a
+case of its variable is made a case of what the let is bound to, which makes
+no suspension; it is for programs that match on what a function returned and
+use it again. Each is a stage: `--dump-after` names it, `--pass-stats` times it, and the lint checks
 what it makes. Each takes time about linear in a datatype's constructors
 and a match's clauses (the scaling guard,
 [testing.md](testing.md)), in the Report's order as in Sestoft's trees:
