@@ -429,6 +429,7 @@ struct
       val () = C.reset ()
       val () = funcArity := List.foldl (fn (f : L.func, m) => IntMap.insert (m, #id f, List.length (#params f))) IntMap.empty p
       val funcs = List.map func p
+      val () = funcArity := IntMap.empty
       val sorted = IntMap.values (List.foldl (fn (f : C.func, m) => IntMap.insert (m, #id f, f)) IntMap.empty funcs)
     in
       {consts = List.rev (!C.consts), nglobals = !C.nglobals, funcs = sorted, files = List.rev (!C.files),

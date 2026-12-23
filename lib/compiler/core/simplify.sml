@@ -3117,6 +3117,27 @@ struct
   type options = {inline : bool, specialise : bool, equality : bool, once : bool, fspec : bool,
                   cse : bool, concat : bool, loopify : MidOptions.loopify, limits : MidOptions.limits}
 
+  (* The tables of the program being simplified, empty, of the size given
+     for each: reset, before it, and forget, once it is made. They hold
+     functions of it, as they were and as they became, and nothing after
+     Simplify reads them (docs/ir.md, What a compile keeps). *)
+  fun tables (size : int -> int) : unit =
+    let
+      fun table n = StampTable.table (size n)
+    in
+      inlinable := table 1024; once := table 256; constants := table 64;
+      loopFuns := table 64; loopCounts := StringMap.empty; currentFun := ~1;
+      eqFuns := StringMap.empty; pendingEqs := [];
+      specialisable := table 64; copies := StringMap.empty; pendingCopies := [];
+      localFuns := table 256; liftedFuns := table 64;
+      closureDepth := table 64; currentDepth := 0; wrapperFuns := table 16;
+      fspecChain := table 16; currentChain := [];
+      globalFuns := table 1024; exnGlobals := table 64;
+      roundInput := Return (Atom Unit); roundParams := []; roundTypes := NONE; lastCase := NONE
+    end
+  fun reset () = tables (fn n => n)
+  fun forget () = tables (fn _ => 1)
+
   fun program ({inline, specialise, equality, once = onceOn, fspec, cse, concat, loopify, limits} : options)
               (p : program) : program =
     let
@@ -3140,12 +3161,9 @@ struct
          static-left, which is no measure of what pays but keeps
          specialisation's copy (MLton's peek, 1.28 GB without it) *)
       val guarded = loopify = MidOptions.Auto
-      val () = (loopFuns := StampTable.table 64; loopCounts := StringMap.empty; currentFun := ~1)
+      val () = reset ()
       val uses = globalUses p
       fun calledOnce g = StampTable.find (uses, g) = SOME (1, 1)
-      val () = inlinable := StampTable.table 1024
-      val () = once := StampTable.table 256
-      val () = constants := StampTable.table 64
       (* rule A's choice of f, by the uses of p and where its calls are: a
          loop called once from outside itself, put in once and loopFuns, or
          left a function by a guard (above): a ref parameter is left to
@@ -3227,15 +3245,6 @@ struct
                        | _ => ()) p
           end
       val () = equalities := equality
-      val () = eqFuns := StringMap.empty
-      val () = pendingEqs := []
-      val () = specialisable := StampTable.table 64
-      val () = copies := StringMap.empty
-      val () = pendingCopies := []
-      val () = (localFuns := StampTable.table 256; liftedFuns := StampTable.table 64;
-                closureDepth := StampTable.table 64; currentDepth := 0; wrapperFuns := StampTable.table 16;
-                fspecChain := StampTable.table 16; currentChain := [])
-      val () = globalFuns := StampTable.table 1024
       val () = exnGlobals := exnGlobalsOf p
       val () = List.app (fn Funs fs => List.app (fn f => StampTable.insert (!globalFuns, #name f, ())) fs | _ => ()) p
       (* each definition may grow by inlining by the level's part of its
@@ -3364,6 +3373,7 @@ struct
                                                                  "top-left", "sum-left", "real-left", "homes-left"]))
                          ^ "\n")
         else ()
+      val () = forget ()
     in
       p'
     end

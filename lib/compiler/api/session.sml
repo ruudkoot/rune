@@ -151,9 +151,7 @@ struct
                 val hi=lo+Vector.sub (#count unit,UnitBasis.kStamp)
                 val ()=Lower.knownBefore:=IntMap.filteri (fn (s,_) => s<lo orelse s>=hi) (!Lower.knownBefore)
                 val low=Pipeline.lowOfMid (#mid um)
-                val code=Pipeline.targetStage low
-                val sc : Link.sessionCode={code=code,globals=IntMap.toList (!Code.globals),defines=Link.defines low,
-                  imports=List.map (fn (s,i) => (i,s)) (IntMap.toList (!Lower.imported)),exports=IntMap.toList (!Lower.globalFids)}
+                val sc=Pipeline.sessionCode low
                 val ()=Lower.knownBefore:=IntMap.foldli (fn (s,_,m) => IntMap.insert (m,s,())) (!Lower.knownBefore) (!Lower.globalFids)
                 val own=Vector.tabulate (3,fn k =>
                   let val table=StampTable.table (Vector.sub (#count unit,k))

@@ -436,6 +436,7 @@ struct
                 funcArity := List.foldl (fn (f : L.func, m) => IntMap.insert (m, #id f, List.length (#params f))) IntMap.empty p;
                 importCalls := IntMap.empty; globalReads := IntMap.empty)
       val funcs = List.map func p
+      val () = (ownFuncs := IntMap.empty; funcArity := IntMap.empty)
       val sorted = IntMap.values (List.foldl (fn (f : C.func, m) => IntMap.insert (m, #id f, f)) IntMap.empty funcs)
       (* what each global holds, as Lower declares it, by its index here *)
       val greps = Array.array (!C.nglobals, L.repCode L.RAny)
