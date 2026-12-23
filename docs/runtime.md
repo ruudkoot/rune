@@ -572,11 +572,17 @@ expects:
   that waits -- since docs/plans/performance.md's M6, which leaves a
   frame's registers as an earlier frame wrote them rather than filling them
   with unit, a register not written yet may hold what is long dead.
-* **Registers past a function's 64th are roots.** The liveness follows 64
-  registers a function. Two of the compiler's 2,263 functions have more;
-  the top level of a program is one function and usually does (the
-  compiler's has 1,081), so a temporary of the top level may be kept until
-  the program ends.
+* **The frame that runs in the JIT's code keeps the registers past its
+  function's 64th.** What compiled code tells is a word (`VM.top_live`).
+  Few functions have more registers, but the top level of a program is one
+  function and usually does (the compiler's has 1,081). A frame that waits
+  keeps of all of them only what is live there (`Function.live_more`), and
+  one of native code made ahead of time where it runs too. Until the
+  ir-and-optimization roadmap's M18 every slot past the 64th was a root
+  everywhere: the compiler, whose driver waits in a frame of 93 slots
+  natively while the program's stages run, held 529 MB live at its most
+  where it holds 454, and a temporary of the top level was kept until the
+  program ended.
 * **What a handler needs is kept at every call in its scope,** whether the
   callee raises or not. On the register VM it is kept there alone: a call
   outside every handler of its function keeps what its return needs, and one

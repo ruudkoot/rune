@@ -35,7 +35,7 @@ struct
     let fun go (k, m, acc) = if m = 0 then List.rev acc
                              else go (k + 1, IntInf.~>> (m, 0w1), if IntInf.andb (m, 1) = 1 then k :: acc else acc)
     in go (0, m, []) end
-  fun inMask (m : IntInf.int, s) = s >= 64 orelse IntInf.andb (IntInf.~>> (m, Word.fromInt s), 1) = 1
+  fun inMask (m : IntInf.int, s) = IntInf.andb (IntInf.~>> (m, Word.fromInt s), 1) = 1
   fun showSlot s = if isRaw s then "raw " ^ Int.toString (rawIndex s) else Int.toString s
   fun showSlots ss = "slots " ^ String.concatWith ", " (List.map showSlot ss)
 

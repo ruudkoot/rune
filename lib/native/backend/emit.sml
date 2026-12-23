@@ -26,6 +26,7 @@ struct
   val slotSize = NativeLayout.VALUE_SIZE
   val syncTop = IntInf.pow (2, M.syncTopBits)
   val syncTopInt = IntInf.toInt syncTop
+  val two64 = IntInf.pow (2, 64)
   fun emitFunc (info : progInfo, fid : int, nblocks : int, isNative : int -> bool, positions : Low.pos option vector,
                 {regOf, slotOf = _, nslots, nraw, items = its, start, stop, maskAt, liveAcross} : env NativeAlloc.alloc) : M.fixup fnOut =
     let
@@ -57,17 +58,46 @@ struct
                                            else NONE)
       fun pcAt k = case runsOf k of (s, _) :: _ => s + 1 | [] => cstart + 1
       val taken = ref (IntMap.empty : unit IntMap.map)
+      (* a pc of the runs that no landing or sync has *)
+      fun freeOf [] = NONE
+        | freeOf ((s, e) :: rs) = if s >= e then freeOf rs
+                                  else if isSome (IntMap.find (!taken, s + 1)) then freeOf ((s + 1, e) :: rs) else SOME (s + 1)
+      fun take p = (taken := IntMap.insert (!taken, p, ()); p)
+      (* What a sync's word has no room for, in a frame of more than 64
+         slots: which past the 64th are live there, that the collector finds
+         by the pc the sync writes (NativeImage.sync, vm_top_more). So
+         syncs that differ in them have each a pc of their own among those
+         of their position; where that has none left they share its first,
+         which is therefore no landing's, and what is live at any of them. *)
+      val long = frame > 64
+      fun free k = freeOf (if long then List.map (fn (s, e) => (s + 1, e)) (runsOf k) else runsOf k)
+      val syncs : IntInf.int IntMap.map ref = ref IntMap.empty
+      (* by the first pc of their position: the sets past the 64th, and the pc given each *)
+      val synced : (IntInf.int * int) list IntMap.map ref = ref IntMap.empty
+      fun syncPc (k, mask) =
+        if not long then pcAt k
+        else
+          let val at = pcAt k val past = IntInf.~>> (mask, 0w64)
+              val given = getOpt (IntMap.find (!synced, at), [])
+          in
+            case List.find (fn (m, _) => m = past) given of
+              SOME (_, pc) => pc
+            | NONE =>
+                let val pc = case free k of SOME p => take p | NONE => at
+                in
+                  synced := IntMap.insert (!synced, at, (past, pc) :: given);
+                  syncs := IntMap.insert (!syncs, pc, IntInf.orb (getOpt (IntMap.find (!syncs, pc), 0), IntInf.<< (past, 0w64)));
+                  pc
+                end
+          end
       val beyond = ref cend
       fun landPc k =
-        let
-          fun free (s, e) = if s >= e then NONE
-                            else if isSome (IntMap.find (!taken, s + 1)) then free (s + 1, e) else SOME (s + 1)
-          fun first [] = NONE
-            | first (r :: rs) = case free r of SOME p => SOME p | NONE => first rs
-          val p = case first (runsOf k @ [(cstart, cend)]) of
-                    SOME p => p
-                  | NONE => (beyond := !beyond + 1; !beyond)
-        in taken := IntMap.insert (!taken, p, ()); p end
+        let fun past () = (beyond := !beyond + 1; !beyond)
+        in
+          take (case free k of
+                  SOME p => p
+                | NONE => if long then past () else (case freeOf [(cstart, cend)] of SOME p => p | NONE => past ()))
+        end
       (* the line table's rows: a label where the position is another than
          the row's before, the last first *)
       val rows : (int * Low.pos option) list ref = ref []
@@ -127,7 +157,7 @@ struct
       fun syncCode (sp, mask : IntInf.int, pc) =
         (if sp >= syncTopInt then unsup "a sync's top past its bits" else ();
          if fid >= M.maxFunctions then unsup "a function past the sync's bits" else ();
-         M.sync (ins, {pc = pc, word = IntInf.+ (fidWord, IntInf.fromInt sp), live = mask}))
+         M.sync (ins, {pc = pc, word = IntInf.+ (fidWord, IntInf.fromInt sp), live = if long then IntInf.mod (mask, two64) else mask}))
       fun reloadCode () = M.reload ins
       (* the registers live across item i: the vregs whose ranges cover it,
          from a sweep over them by their starts *)
@@ -178,7 +208,7 @@ struct
               pre k;
               if sync then
                 let val mask = maskAt (orig, false)
-                in told := (i, Sync, mask) :: !told; syncCode (frame + k + pushed, mask, pcAt orig) end
+                in told := (i, Sync, mask) :: !told; syncCode (frame + k + pushed, mask, syncPc (orig, mask)) end
               else ();
               M.callC (ins, helperOp helper);
               if sync then reloadCode () else ();
@@ -200,8 +230,8 @@ struct
                       in shares := (key, l) :: !shares; slows := (l, fn () => (position NONE; th ())) :: !slows; l end
           fun table ls = let val l = N.label b in tables := (i, l, ls) :: !tables; l end
           fun sync nargs =
-            let val mask = IntInf.- (IntInf.<< (1, Word.fromInt (Int.min (nargs, 64))), 1)
-            in told := (i, Entry, mask) :: !told; syncCode (frame, mask, pcAt orig) end
+            let val mask = IntInf.- (IntInf.<< (1, Word.fromInt nargs), 1)
+            in told := (i, Entry, mask) :: !told; syncCode (frame, mask, syncPc (orig, mask)) end
         in
           Env {seq = seq, r = r, d = d, opnd = opnd, ins = ins, jcc = jcc, jmp = jmp, bind = bind, lab = lab,
                raws = raws, landing = landing, need = need, frame = frame, fid = fid, slow = slow, shared = shared, table = table, safe = safe, real = real,
@@ -260,7 +290,8 @@ struct
       val () = List.app (fn (_, _, ls) => Vector.app (fn l => Array.update (blocks, l, startOf l)) ls) tables
     in
       {fid = fid, code = code, fixups = fixups, regEntry = case !regEntry of SOME l => offsetOf l | NONE => 0,
-       frame = frame, need = need, lands = landings, told = List.rev (!told), rows = placed (!rows), depths = placed (!depths),
+       frame = frame, need = need, lands = landings,
+       syncs = List.map (fn (pc, mask) => {pc = pc, mask = mask}) (IntMap.toList (!syncs)), told = List.rev (!told), rows = placed (!rows), depths = placed (!depths),
        size = case codeEnd of SOME l => offsetOf l | NONE => Word8Vector.length code,
        tables = List.map (fn (i, l, ls) => {item = i, at = startOf l, entries = Vector.length ls}) tables,
        blocks = Array.foldri (fn (l, k, bs) => if k < 0 then bs else (l, k) :: bs) [] blocks}

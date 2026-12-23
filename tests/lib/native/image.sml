@@ -18,12 +18,15 @@ struct
 
   (* bit 63 of a mask is past a 63-bit int: the masks are IntInf *)
   val top = IntInf.<< (1, 0w63)
+  (* slots 2, 64, 130 and 199 of a frame of 200 *)
+  val far = List.foldl (fn (s, m) => IntInf.+ (IntInf.<< (1, s), m)) 0 [0w2, 0w64, 0w130, 0w199]
   val image : I.image =
     {layoutKey = 0x3ABCDEF1, programHash = I.hash (ofString "a"), programSize = 1234, nprog = 7,
      funcs = [{id = 0, start = 0, size = 3, regEntry = 1, frame = 4, need = 9,
-               landings = [{offset = 2, pc = 17, mask = IntInf.fromInt 5}]},
+               landings = [{offset = 2, pc = 17, mask = IntInf.fromInt 5}], syncs = []},
               {id = 5, start = 3, size = 2, regEntry = 0, frame = 200, need = 300,
-               landings = [{offset = 0, pc = 40, mask = IntInf.+ (top, 1)}, {offset = 1, pc = 41, mask = IntInf.fromInt 0}]}],
+               landings = [{offset = 0, pc = 40, mask = IntInf.+ (top, 1)}, {offset = 1, pc = 41, mask = far}],
+               syncs = [{pc = 43, mask = IntInf.- (far, 4)}]}],
      code = bytes [0x90, 0x90, 0xC3, 0xCC, 0xC3],
      helpers = [(1, "nat_h_apply"), (3, "jit_h_raise")], reals = [(8, 2)], flags = 1}
 
@@ -42,8 +45,8 @@ struct
       eqInt ("the program's size", 1234, fn () => w 4);
       eqInt ("the image's functions", 2, fn () => w 6);
       eqInt ("the code's bytes", 5, fn () => w 7);
-      eqInt ("the file's size: the header, helpers, reals, functions, landings and code",
-             44 + (8 + 11) + (8 + 11) + 8 + 2 * 28 + 3 * 16 + 5, fn () => Word8Vector.length v);
+      eqInt ("the file's size: the header, helpers, reals, functions, landings, the sets past the 64th slot and code",
+             44 + (8 + 11) + (8 + 11) + 8 + 2 * 28 + 3 * 16 + (8 + (4 + 4 + 3 * 4) + 2 * 4 + 8) + 5, fn () => Word8Vector.length v);
       eqBytes ("the code comes last", bytes [0x90, 0x90, 0xC3, 0xCC, 0xC3],
                fn () => Word8VectorSlice.vector (Word8VectorSlice.slice (v, Word8Vector.length v - 5, NONE)))
     end

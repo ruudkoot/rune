@@ -1070,6 +1070,7 @@
 - `symToVal` (val): [CL_VAL](../language/lisp/sig/CL_VAL.md#val-symtoval) (`language/lisp`)
 - `symv` (val): [BLAS](../tensor/sig/BLAS.md#val-symv) (`tensor`)
 - `O.sync` (val): [POSIX_FILE_SYS](../basis/sig/POSIX_FILE_SYS.md#val-o.sync) (`basis`), [POSIX_IO](../basis/sig/POSIX_IO.md#val-o.sync) (`basis`)
+- `sync` (type): [NATIVE_IMAGE](../native/sig/NATIVE_IMAGE.md#type-sync) (`native`)
 - `sync` (val): [NET_DRIVER](../net/sig/NET_DRIVER.md#val-sync) (`net`), [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#val-sync) (`sqlite`)
 - `sync_mode` (type): [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#type-sync_mode) (`sqlite`)
 - `SyncDataOnly` (con): [SQLITE_VFS](../sqlite/sig/SQLITE_VFS.md#con-syncdataonly) (`sqlite`)

@@ -210,7 +210,7 @@ struct
      the code, which the tables follow, no instruction of theirs, each with
      its item and where it is, and blocks where the labels they name are *)
   type 'fixup fnOut = {fid : int, code : Word8Vector.vector, fixups : 'fixup list, regEntry : int, frame : int, need : int,
-                       lands : NativeImage.landing list, told : (int * told * IntInf.int) list,
+                       lands : NativeImage.landing list, syncs : NativeImage.sync list, told : (int * told * IntInf.int) list,
                        rows : (int * Low.pos option) list, depths : (int * int) list,
                        size : int, tables : {item : int, at : int, entries : int} list, blocks : (int * int) list}
 end

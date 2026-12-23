@@ -59,12 +59,15 @@ typedef struct Function {
     /* What is live where a frame of the function waits for a call
        (runtime/register/live.c), made when the collector first asks: the
        pcs calls return to, in a table of nlive slots by a hash of the pc,
-       and the registers live at each. Not in a file or an image; they go
-       with the program (program_free_meta). */
+       and the registers live at each: a word of the first 64, and of a
+       function of more than those the words for the rest, 64 to each
+       (live.c, more_block; NULL where there are none: all live). Not in a
+       file or an image; they go with the program (program_free_meta). */
     int live_made;
     uint32_t nlive;
     uint32_t *live_pc;
     uint64_t *live_at;
+    uint64_t *live_more;
 } Function;
 
 /* What a register holds, as the compiler says (Low.rep; the numbers are the
@@ -587,10 +590,10 @@ typedef struct VM {
                                       (value.h): made as the VM starts, roots, in an image */
     /* Which registers of function FUNC are live while a frame of it waits
        for the call that returns to RET_PC (bit r for register r; those past
-       the 64th are live), for the collector's roots (heap.c). NULL where
-       the engine does not say, and every slot of the stack is a root: the
-       stack bytecode. */
-    uint64_t (*frame_live)(struct VM *vm, uint32_t func, uint32_t ret_pc);
+       the 64th in the words *more is made to point at, vm_slot_live), for
+       the collector's roots (heap.c). NULL where the engine does not say,
+       and every slot of the stack is a root: the stack bytecode. */
+    uint64_t (*frame_live)(struct VM *vm, uint32_t func, uint32_t ret_pc, const uint64_t **more);
     /* The values that C holds across a collection (docs/plans/heap-layout.md,
        D9 and M8): a handle is an index here, the table is a root, and what a
        handle names is found again after the object moved. The free entries
@@ -1120,7 +1123,7 @@ typedef struct Debugger {
     /* the collector's liveness, put aside in debug mode: every register a
        root, so that a variable dead where its frame waits keeps its value
        for the debugger to show */
-    uint64_t (*frame_live)(struct VM *vm, uint32_t func, uint32_t ret_pc);
+    uint64_t (*frame_live)(struct VM *vm, uint32_t func, uint32_t ret_pc, const uint64_t **more);
 } Debugger;
 Debugger *dbg_get(VM *vm);                   /* made on first use; NULL with no memory */
 void dbg_free(VM *vm);
@@ -1159,9 +1162,17 @@ void vm_safepoints_restore(VM *vm, const NativeSafepoints *saved);
 int vm_callback_loop(VM *vm); /* interpreter only; never enters a driver or JIT */
 int vm_callback_apply(VM *vm, size_t closure, const char *input, size_t length, char *output, size_t capacity, size_t *written);
 /* the registers of the frame f that waits below the frame above -- how
-   many (*n), at its base -- and which of them are live, bit r for register
-   r, those past the 64th all (runtime/callback.c) */
-uint64_t vm_frame_slots(VM *vm, const FrameRef *f, const FrameRef *above, uint32_t *n);
+   many (*n), at its base -- and which of them are live: bit r for register
+   r, those past the 64th in the words *more points at (runtime/callback.c) */
+uint64_t vm_frame_slots(VM *vm, const FrameRef *f, const FrameRef *above, uint32_t *n, const uint64_t **more);
+/* the same of the frame that runs, past the 64 of VM.top_live, where
+   vm_frame_top_live says that compiled code told them */
+const uint64_t *vm_top_more(VM *vm, const FrameRef *top);
+/* whether register r is live, of the first 64's word and the words of the
+   rest, NULL where those are not known: all live */
+static inline int vm_slot_live(uint64_t first, const uint64_t *more, uint32_t r) {
+    return r < 64 ? (int)((first >> r) & 1) : !more || ((more[(r >> 6) - 1] >> (r & 63)) & 1);
+}
 int vm_loop(VM *vm);                         /* the dispatch loop alone, from vm->pc */
 /* The options of the JIT (--jit=MODE, --jit-stats, --jit-check), which
    runtime/register takes and runevm-stack refuses: 1 when the option is taken, 0 when it is

@@ -567,14 +567,21 @@
      "kind": "type",
      "name": "landing",
      "spec": "type landing = {offset : int, pc : int, mask : IntInf.int}",
-     "doc": "A place the code is entered at from outside, by a return.\n\nIts offset from the function's start, the bytecode's pc the frame\nshows while it waits there, and the frame's slots below 64 that hold a\nvalue there (bit i, slot i).\n\n",
+     "doc": "A place the code is entered at from outside, by a return.\n\nIts offset from the function's start, the bytecode's pc the frame\nshows while it waits there, and the frame's slots that hold a\nvalue there (bit i, slot i).\n\n",
      "page": "sig/NATIVE_IMAGE.md#type-landing"
     },
     {
      "kind": "type",
+     "name": "sync",
+     "spec": "type sync = {pc : int, mask : IntInf.int}",
+     "doc": "A place where the code of a frame of more than 64 slots calls into C.\n\nThe pc the frame shows there, its own among the function's, and the\nframe's slots past the 64th that hold a value there, as a landing's\nmask has them: which of the first 64 do the code tells the VM itself.\n\n",
+     "page": "sig/NATIVE_IMAGE.md#type-sync"
+    },
+    {
+     "kind": "type",
      "name": "func",
-     "spec": "type func = {id : int, start : int, size : int, regEntry : int, frame : int, need : int, landings : landing list}",
-     "doc": "A function's code.\n\nIts id, where it starts in the code and its size, the offset of its\nentry for a known call (arguments in registers), its frame's slots,\nthe room it wants above its base and its landings.\n\n",
+     "spec": "type func = {id : int, start : int, size : int, regEntry : int, frame : int, need : int, landings : landing list, syncs : sync list}",
+     "doc": "A function's code.\n\nIts id, where it starts in the code and its size, the offset of its\nentry for a known call (arguments in registers), its frame's slots,\nthe room it wants above its base, its landings and, of a frame of more\nthan 64 slots, its syncs.\n\n",
      "page": "sig/NATIVE_IMAGE.md#type-func"
     },
     {
@@ -602,7 +609,7 @@
      "kind": "val",
      "name": "encode",
      "spec": "val encode : image -> Word8Vector.vector",
-     "doc": "`encode i` is the file of the image `i`: a header of eleven 32-bit\nwords, then the helpers, the reals, the functions and the code.\n\nThe header holds \"RNAT\", `version`, the layout's key, the program's\nhash and size, its functions, the image's functions, the code's\nbytes, the helpers, the reals and the flags, little-endian; the\nloader reads it so (runtime/register/jit/aot.c).\n\n",
+     "doc": "`encode i` is the file of the image `i`: a header of eleven 32-bit\nwords, then the helpers, the reals, the functions and the code.\n\nThe header holds \"RNAT\", `version`, the layout's key, the program's\nhash and size, its functions, the image's functions, the code's\nbytes, the helpers, the reals and the flags, little-endian; the\nloader reads it so (runtime/register/jit/aot.c). What the landings and\nthe syncs of a function have past the 64th slot is there once for all\nthat have the same.\n\n",
      "page": "sig/NATIVE_IMAGE.md#val-encode"
     },
     {

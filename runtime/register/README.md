@@ -45,29 +45,35 @@ only inside `vm_alloc`, with the value stack below `sp`, the globals, the
 constants, each frame's closure and the built-in exceptions as its roots,
 and for a minor collection the cards the barrier marked. There are no
 stack maps: every slot is a word whose low bit tells an immediate from a
-pointer. Of the stack, the registers of a frame
-that waits for a call are roots as far as they are live there
-(`VM.frame_live`, which `vm_loop` sets to `reg_frame_live` of `live.c`):
-the collector asks with the frame's function and the pc its callee returns
-to, gets the registers live at that instruction joined with what the
-innermost handler of the function's installed at the call needs (one the
-callee may raise into; none of the function's others, `inner_handlers` of
-`live.c`), and writes unit into a dead register that holds
-a pointer, so that the frame, running again with all its registers roots,
-has nothing that points into the space left behind. The answer for a
-function is made from its code when first asked for -- the pcs its calls
-return to and a word of 64 registers for each (`Function.live_pc`,
-`live_at`) -- and goes with the program. The frame that runs keeps every
-register where the interpreter runs it; where compiled code does, the code
-said which are live at the call into C it made (`VM.top_live`, at every
-sync; the driver forgets it when the code hands back), and the frame is
-taken as one that waits -- since M6 of docs/plans/performance.md a frame's
-registers are not filled with unit, and one not written yet may hold what
-an earlier frame there left. A register past the 64th is a root. The liveness is the one
-tier 2 writes its homes back by, so an instruction's registers are its
+pointer. Of the stack, the registers of a frame that waits for a call
+are roots as far as they are live there (`VM.frame_live`, which
+`vm_loop` sets to `reg_frame_live` of `live.c`): the collector asks with
+the frame's function and the pc its callee returns to, gets the
+registers live at that instruction joined with what the innermost
+handler of the function's installed at the call needs (one the callee
+may raise into; none of the function's others, `inner_handlers` of
+`live.c`), and writes unit into a dead register that holds a pointer, so
+that the frame, running again with all its registers roots, has nothing
+that points into the space left behind. The answer for a function is
+made from its code when first asked for -- the pcs its calls return to
+and for each a word of the first 64 registers (`Function.live_pc`,
+`live_at`), and of a function of more the set of the others that are
+live, which most of its calls have alike (`live_more`; an analysis of
+its own, over blocks: `far_liveness`) -- and goes with the program. The
+frame that runs keeps every register where the interpreter runs it;
+where compiled code does, the code said which are live at the call into
+C it made (`VM.top_live`, at every sync; the driver forgets it when the
+code hands back), and the frame is taken as one that waits -- since M6
+of docs/plans/performance.md a frame's registers are not filled with
+unit, and one not written yet may hold what an earlier frame there left.
+That word is of the first 64 registers: the JIT's code keeps those past
+them until the frame waits, and native code made ahead of time tells of
+them by the pc of its sync (`vm_top_more`). The liveness is the one tier
+2 writes its homes back by, so an instruction's registers are its
 operands, as the tables say (`reg_uses_defs`): one that read a register
-its operands do not name would lose it at a collection. `-DRUNE_ROOTS_ALL`
-builds a VM with every register a root, to measure against. The
+its operands do not name would lose it at a collection.
+`-DRUNE_ROOTS_ALL` builds a VM with every register a root, to measure
+against. The
 stores into the heap are `SETENV`, the primitives `ref_set` and
 `array_update` (in `runtime/prims.c`, and in the loop through `HEAP_STORE` of
 `runtime/register/fastprim.h`) and a few more primitives; each is
@@ -1086,31 +1092,34 @@ driver's first look at it), its frame grown to the code's; anywhere else
 the top level stays the interpreter's, and an image whose functions give
 results in registers (its flag 1, below) is refused.
 
-The code keeps tier 2's frames and protocols (the registers named here are
-x86-64's; the paragraph on AArch64 has its own): the frame in `r14`, the
-allocation pointer in `rbp`, the header of return word, closure and info
-word below the base; the frame's slots those the code uses, its
+The code keeps tier 2's frames and protocols (the registers named here
+are x86-64's; the paragraph on AArch64 has its own): the frame in `r14`,
+the allocation pointer in `rbp`, the header of return word, closure and
+info word below the base; the frame's slots those the code uses, its
 parameters' and its spills' (`NativeItems.frameSlots`,
 `Function.native_slots`), not the bytecode's registers, which a deep
 recursion would have the memory of. The interpreter makes frames of the
-same functions, of the bytecode's size, in a callback and from an image; a
-frame is the native code's where the frame above it returns into such
+same functions, of the bytecode's size, in a callback and from an image;
+a frame is the native code's where the frame above it returns into such
 (`vm_frame_slots`); a call's landings at odd addresses, each with the
-slots live there (`reg_frame_live_set`, `runtime/register/live.c`, makes a
-native function's table of them, which the collector reads as it reads one
-worked out from the bytecode); the VM made exact before a call into C (a
+slots live there (`reg_frame_live_set`, `runtime/register/live.c`, makes
+a native function's table of them, which the collector reads as it reads
+one worked out from the bytecode), and of a frame of more than 64 slots
+each sync as well, with a pc of its own, by which the collector finds
+the slots live past the 64th (`NativeImage.sync`;
+`tests/aot/deadslots.sml`); the VM made exact before a call into C (a
 stub that writes `fp`, `func`, `sp`, `top_live`, `top_frame` and the
-allocation pointer, the site the `pc`); the handlers' `native` addresses.
-A frame's pc, where it waits and where it runs, is one of the bytecode's
-code of the position its Low came from, a landing's its own, so that a
-trace names the lines the bytecode's would. What it does not keep: the
-count (`--count` counts the interpreter's instructions alone, D31), and
-the bytecode's frames: an image of the run (`Runtime.save`, the emulated
-fork) is refused, `EBUSY` (`runtime/image.c`), and there is no debugger
-(`dbg_get`), whose debug mode has every frame return into the interpreter.
-The code of `Runtime.restore` leaves for the driver where the world became
-another (`PRIM_NEW_WORLD`), and `Runtime.link` has the JIT's tables grow
-and goes on (`nat_h_link`).
+allocation pointer, the site the `pc`); the handlers' `native`
+addresses. A frame's pc, where it waits and where it runs, is one of the
+bytecode's code of the position its Low came from, a landing's its own,
+so that a trace names the lines the bytecode's would. What it does not
+keep: the count (`--count` counts the interpreter's instructions alone,
+D31), and the bytecode's frames: an image of the run (`Runtime.save`,
+the emulated fork) is refused, `EBUSY` (`runtime/image.c`), and there is
+no debugger (`dbg_get`), whose debug mode has every frame return into
+the interpreter. The code of `Runtime.restore` leaves for the driver
+where the world became another (`PRIM_NEW_WORLD`), and `Runtime.link`
+has the JIT's tables grow and goes on (`nat_h_link`).
 
 * **Calls** to a function the image has pass the arguments in registers
   (D29 B: `rdi`, `rsi`, `rdx`, `rcx`, `r8`, `r9`; more, in the callee's

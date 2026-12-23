@@ -228,7 +228,7 @@ struct
   (* ---- the result ---- *)
   (* start and stop: each register vreg's range, in positions of the
      rewritten items (item i reads at 2i, writes at 2i + 1); maskAt (o,
-     landing): the frame's slots below 64 that hold a value live at the
+     landing): the frame's slots that hold a value live at the
      selection's item o -- across it at a landing, at it at a sync; a raw
      slot is in none;
      liveAcross (o, vs): those of register vregs vs that hold a value
@@ -552,23 +552,26 @@ struct
              round (k + 1, reuse))
           else
             let
-              (* the slots below 64 of vregs vs, a bit each: in three words of
-                 22 bits (a 31-bit word holds them), made one IntInf at the end *)
+              (* the slots of vregs vs, a bit each: in words of 22 bits (a
+                 31-bit word holds them), made one IntInf at the end *)
+              val nparts = Int.max (!nslots - 1, 0) div 22 + 1
               fun maskOf vs =
                 let
-                  val w = Array.array (3, 0w0 : word)
+                  val w = Array.array (nparts, 0w0 : word)
                   val () = List.app (fn v =>
                                        let val s = if v < nv0 then Array.sub (slotA, v) else ~1
-                                       in if s >= 0 andalso s < 64
+                                       in if s >= 0 andalso not (isRaw s)
                                           then Array.update (w, s div 22, Word.orb (Array.sub (w, s div 22),
                                                                                     Word.<< (0w1, Word.fromInt (s mod 22))))
                                           else ()
                                        end) vs
-                  fun part k = IntInf.fromInt (Word.toInt (Array.sub (w, k)))
-                in
-                  if Array.sub (w, 1) = 0w0 andalso Array.sub (w, 2) = 0w0 then part 0
-                  else IntInf.orb (part 0, IntInf.orb (IntInf.<< (part 1, 0w22), IntInf.<< (part 2, 0w44)))
-                end
+                  fun whole (k, m) =
+                    if k < 0 then m
+                    else
+                      let val part = Array.sub (w, k)
+                          val m = if m = 0 then m else IntInf.<< (m, 0w22)
+                      in whole (k - 1, if part = 0w0 then m else IntInf.orb (m, IntInf.fromInt (Word.toInt part))) end
+                in whole (nparts - 1, 0) end
               (* at a landing, what the frame keeps while it waits: what is
                  live after the call but what the call defines, and what the
                  handler it is in reads should the call raise -- a

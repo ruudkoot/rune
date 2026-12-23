@@ -25,7 +25,7 @@ struct
      (its addend -4 added), to the second at 9 *)
   val image : NativeImage.image =
     {layoutKey = 7, programHash = 0, programSize = 0, nprog = 1,
-     funcs = [{id = 0, start = 0, size = 16, regEntry = 0, frame = 1, need = 33, landings = []}],
+     funcs = [{id = 0, start = 0, size = 16, regEntry = 0, frame = 1, need = 33, landings = [], syncs = []}],
      code = Word8Vector.tabulate (32, fn i => if i < 16 then 0wx90 else 0w0),
      helpers = [(16, "grow")], reals = [(24, 0)], flags = 0}
   val program = Word8Vector.tabulate (60, fn i => Word8.fromInt (i + 1))

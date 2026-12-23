@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NATIVE_IMAGE`](../sig/NATIVE_IMAGE.md) |
 | Status | required |
-| Members | 7 |
+| Members | 8 |
 | Tests | not listed |
 | Source | [lib/native/native\_image.sml](../../../../lib/native/native_image.sml) |
 
@@ -26,9 +26,10 @@ What each means is on [`NATIVE_IMAGE`](../sig/NATIVE_IMAGE.md); the types are th
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`func`](../sig/NATIVE_IMAGE.md#type-func) | `{frame : int, id : int, landings : landing list, need : int, regEntry : int, size : int, start : int}` |
+| type | [`func`](../sig/NATIVE_IMAGE.md#type-func) | `{frame : int, id : int, landings : landing list, need : int, regEntry : int, size : int, start : int, syncs : sync list}` |
 | type | [`image`](../sig/NATIVE_IMAGE.md#type-image) | `{code : Word8Vector.vector, flags : int, funcs : func list, helpers : (int * string) list, layoutKey : int, nprog : int, programHash : int, programSize : int, reals : (int * int) list}` |
 | type | [`landing`](../sig/NATIVE_IMAGE.md#type-landing) | `{mask : IntInf.int, offset : int, pc : int}` |
+| type | [`sync`](../sig/NATIVE_IMAGE.md#type-sync) | `{mask : IntInf.int, pc : int}` |
 | val | [`decode`](../sig/NATIVE_IMAGE.md#val-decode) | `Word8Vector.vector -> image` |
 | val | [`encode`](../sig/NATIVE_IMAGE.md#val-encode) | `image -> Word8Vector.vector` |
 | val | [`hash`](../sig/NATIVE_IMAGE.md#val-hash) | `Word8Vector.vector -> int` |

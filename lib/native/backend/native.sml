@@ -493,9 +493,9 @@ struct
                    (settle (settleMade (List.mapPartial (fn f => if only (#id f) then compileFunc (machine, level, info, f) else NONE) low))))
           val {code = bytes, placed, stubs, helpers, reals, slotBase, slotRefs} =
             phase (5, fn () => layout (List.map #2 outs))
-          val fs = List.map (fn (start, {fid, code = c, regEntry, frame, need, lands, ...} : 'fixup fnOut) =>
+          val fs = List.map (fn (start, {fid, code = c, regEntry, frame, need, lands, syncs, ...} : 'fixup fnOut) =>
                                {id = fid, start = start, size = Word8Vector.length c, regEntry = regEntry, frame = frame,
-                                need = need, landings = lands}) placed
+                                need = need, landings = lands, syncs = syncs}) placed
           val () =
             if level >= 1 then
               let
@@ -560,7 +560,7 @@ struct
           fun tablesAt start = getOpt (IntMap.find (tables, start), 0)
           fun landing ({offset, pc, mask} : NativeImage.landing) =
             "  landing +" ^ Int.toString offset ^ ": pc " ^ Int.toString pc ^ ", live " ^ hex mask
-          fun func ({id, start, size, regEntry, frame, need, landings} : NativeImage.func) =
+          fun func ({id, start, size, regEntry, frame, need, landings, ...} : NativeImage.func) =
             ("function " ^ Int.toString id ^ " (" ^ (case IntMap.find (names, id) of SOME n => n | NONE => "?") ^ "): "
              ^ Int.toString (size - tablesAt start) ^ " bytes at " ^ Int.toString start
              ^ (case tablesAt start of 0 => "" | n => ", " ^ Int.toString n ^ " of tables")
