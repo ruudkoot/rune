@@ -63,6 +63,15 @@ struct
        else storeSlot (env, #r e from, slot),
      copy = fn {from, slot} => fn env => (loadSlot (env, from, s0); storeSlot (env, s0, slot))}
 
+  (* A switch of tableMin cases or more, not too far apart, goes through a
+     table, whose first entry is number 0's where the first case's is at most
+     tableLead (no number to take off); up to fewCases are told apart one
+     after the other (switchCode). *)
+  val tableMin = 6
+  val tableLead = 8
+  val fewCases = 4
+  fun dense (span : IntInf.int, n) = IntInf.< (span, IntInf.fromInt (4 * n + 8))
+
   fun isImmRep r = case r of L.RInt => true | L.RWord => true | L.RChar => true | L.RCon0 => true | L.RUnit => true
                            | _ => false
 
@@ -1805,6 +1814,86 @@ struct
           end)
       (* to where the frame's return word says, the value in s0 *)
       and returns (Env e) = M.return (#ins e, BASE, ~vsize)
+      (* A switch's code: x, kept, its value's word (tagged) or a
+         constructor's tag, to the block of its case, or to dj; none is below
+         least, where given. Many cases that lie closely go through a table of
+         the code (Env's table): the number less the least case's, one
+         comparison, unsigned, for both ends, and the entry's distance from the
+         table's start added to it. Fewer, or some far apart, are told apart by
+         comparisons: in halves down to fewCases, then one after the other,
+         two at a time where they are the least the number may be. s0 and s1
+         are its own (s0 may be x). *)
+      fun switchCode (env as Env e, x, isTagged, least : int option, cases : (int * int) list, dj) =
+        let
+          val seq = #seq e
+          val cs = Vector.fromList (msort (fn ((j, _), (k, _)) => j < k) cases)
+          val n = Vector.length cs
+          fun key i = #1 (Vector.sub (cs, i))
+          fun block i = #2 (Vector.sub (cs, i))
+          fun word k = if isTagged then tagged (IntInf.fromInt k) else IntInf.fromInt k
+          (* unsigned where nothing is below least *)
+          val below = if isSome least then N.Below else N.Less
+          fun compare k = M.cmpImm (seq (), x, word k)
+          (* the cases from i to j - 1, for a number above low and at most
+             high, where known *)
+          fun halves (i, j, low : int option, high : int option) =
+            if j - i <= fewCases then inTurn (i, j, low, high)
+            else
+              let val m = (i + j) div 2 val l = #lab e ()
+              in
+                compare (key m);
+                #jcc e (below, l);
+                #jcc e (N.Equal, block m);
+                halves (m + 1, j, SOME (key m), high);
+                #bind e l;
+                halves (i, m, low, SOME (key m - 1))
+              end
+          (* from the first on: where that is the least the number may be,
+             one comparison with the next number tells the two apart *)
+          and inTurn (i, j, low, high) =
+            if i = j then #jmp e dj
+            else
+              let val lowest = case low of SOME l => l = key i - 1 | NONE => false
+              in
+                if lowest andalso high = SOME (key i) then #jmp e (block i)
+                else if lowest andalso i + 1 < j andalso key i = key (i + 1) - 1 then
+                  (compare (key (i + 1));
+                   #jcc e (below, block i);
+                   if high = SOME (key (i + 1)) then #jmp e (block (i + 1))
+                   else (#jcc e (N.Equal, block (i + 1)); inTurn (i + 2, j, SOME (key (i + 1)), high)))
+                else (compare (key i); #jcc e (N.Equal, block i); inTurn (i + 1, j, if lowest then SOME (key i) else low, high))
+              end
+        in
+          if n < tableMin orelse not (dense (IntInf.- (IntInf.fromInt (key (n - 1)), IntInf.fromInt (key 0)), n))
+          then halves (0, n, Option.map (fn k => k - 1) least, NONE)
+          else
+            let
+              (* from 0 where the least is little more *)
+              val first = if key 0 > 0 andalso key 0 <= tableLead then 0 else key 0
+              val size = key (n - 1) - first + 1
+              val entries = Array.array (size, dj)
+              val () = Vector.app (fn (k, l) => Array.update (entries, k - first, l)) cs
+              val table = #table e (Array.vector entries)
+              val step = if isTagged then 2 else 1
+              (* (what a 31-bit int holds in the instruction, the same on every host the compiler is built with: R41) *)
+              val from =
+                if first = 0 then x
+                else if first > ~536870912 andalso first < 536870912 then (N.lea (seq (), s0, x, ~ (IntInf.toInt (word first))); s0)
+                else (movRR (env, x, s0); N.movRI (seq (), s1, word first); N.subRR (seq (), s0, s1); s0)
+              (* (the word of 0 is 1) *)
+              val odd = if first = 0 andalso isTagged then 1 else 0
+            in
+              N.cmpRI (seq (), from, step * size + odd);
+              #jcc e (N.AboveEq, dj);
+              N.leaLabel (seq (), s1, table);
+              M.ld32sx (seq (), s0, s1, from, 4 div step, ~2 * odd);
+              N.addRR (seq (), s0, s1);
+              M.jumpReg (#ins e, s0)
+            end
+        end
+      fun switch (name, v, cases, d, code) =
+        let val g = valueOf v val cs = List.map (fn (k, l) => (k, bix l)) cases val dj = bix d
+        in branch (name, [g], dj :: List.map #2 cs, fn env as Env e => code (env, #r e g, cs, dj)) end
       fun transfer (i, t, fused) =
         case (curBlock := i; t) of
           L.Goto (l, vs) => goto (i, l, vs)
@@ -1836,28 +1925,11 @@ struct
                        end)
                  end)
         | L.Switch (v, cases, d) =>
-            let val g = valueOf v val cs = List.map (fn (k, l) => (k, bix l)) cases val dj = bix d
-            in branch ("switch", [g], dj :: List.map #2 cs, fn env as Env e =>
-                 if repOf v = L.RCon0 then
-                   (List.app (fn (k, j) => (N.cmpRI (#seq e (), #r e g, 2 * k + 1); #jcc e (N.Equal, j))) cs;
-                    #jmp e dj)
-                 else
-                   (movRR (env, #r e g, s0); NS.tagOfCon (#seq e (), s0);
-                    List.app (fn (k, j) => (N.cmpRI (#seq e (), s0, k); #jcc e (N.Equal, j))) cs;
-                    #jmp e dj))
-            end
-        | L.SwitchInt (v, cases, d) =>
-            let val g = valueOf v val cs = List.map (fn (k, l) => (k, bix l)) cases val dj = bix d
-            in branch ("switchint", [g], dj :: List.map #2 cs, fn env as Env e =>
-                 (List.app (fn (k, j) => (cmpImm (env, #r e g, tagged (IntInf.fromInt k)); #jcc e (N.Equal, j))) cs;
-                  #jmp e dj))
-            end
-        | L.SwitchWord (v, cases, d) =>
-            let val g = valueOf v val cs = List.map (fn (k, l) => (k, bix l)) cases val dj = bix d
-            in branch ("switchword", [g], dj :: List.map #2 cs, fn env as Env e =>
-                 (List.app (fn (k, j) => (cmpImm (env, #r e g, tagged (IntInf.fromInt k)); #jcc e (N.Equal, j))) cs;
-                  #jmp e dj))
-            end
+            switch ("switch", v, cases, d, fn (env as Env e, g, cs, dj) =>
+              if repOf v = L.RCon0 then switchCode (env, g, true, SOME 0, cs, dj)
+              else (movRR (env, g, s0); NS.tagOfCon (#seq e (), s0); switchCode (env, s0, false, SOME 0, cs, dj)))
+        | L.SwitchInt (v, cases, d) => switch ("switchint", v, cases, d, fn (env, g, cs, dj) => switchCode (env, g, true, NONE, cs, dj))
+        | L.SwitchWord (v, cases, d) => switch ("switchword", v, cases, d, fn (env, g, cs, dj) => switchCode (env, g, true, SOME 0, cs, dj))
         | L.Return v =>
             if #resultRegs info (#id f) > 0 then
               (* the places in registers: those the block's last call

@@ -45,6 +45,8 @@ struct
       val slows = ref []
       (* the blocks the slow paths share, by their keys *)
       val shares : (string * int) list ref = ref []
+      (* the tables, each with its item, its label and those of its entries *)
+      val tables : (int * int * int vector) list ref = ref []
       (* the pcs the frame has where it waits or runs: within the
          bytecode's code of the item's position, so that a trace names its
          line; a landing's its own, which the collector's table of the
@@ -196,12 +198,13 @@ struct
               SOME (_, l) => l
             | NONE => let val l = N.label b
                       in shares := (key, l) :: !shares; slows := (l, fn () => (position NONE; th ())) :: !slows; l end
+          fun table ls = let val l = N.label b in tables := (i, l, ls) :: !tables; l end
           fun sync nargs =
             let val mask = IntInf.- (IntInf.<< (1, Word.fromInt (Int.min (nargs, 64))), 1)
             in told := (i, Entry, mask) :: !told; syncCode (frame, mask, pcAt orig) end
         in
           Env {seq = seq, r = r, d = d, opnd = opnd, ins = ins, jcc = jcc, jmp = jmp, bind = bind, lab = lab,
-               raws = raws, landing = landing, need = need, frame = frame, fid = fid, slow = slow, shared = shared, safe = safe, real = real,
+               raws = raws, landing = landing, need = need, frame = frame, fid = fid, slow = slow, shared = shared, table = table, safe = safe, real = real,
                helperOp = helperOp, funcRef = M.function, native = isNative, sync = sync, reload = reloadCode}
         end
       val n = Vector.length its
@@ -223,6 +226,10 @@ struct
           [] => ()
         | ss => (slows := []; List.app (fn (l, th) => (dead := true; N.bind (b, l); reached l; th (); flush ())) (List.rev ss); drain ())
       val () = drain ()
+      (* the tables after the code: their room, which the labels' places fill *)
+      val tables = List.rev (!tables)
+      val codeEnd = if null tables then NONE else (position NONE; SOME (here ()))
+      val () = List.app (fn (_, l, ls) => M.table (b, l, Vector.length ls)) tables
       val {code, fixups, labelOffset} = M.finish b
       val () = List.app (fn f => if isSome (M.named f) then () else unsup "a jump to a label never bound") fixups
       fun offsetOf l = case labelOffset l of SOME k => k | NONE => unsup "a landing never bound"
@@ -236,9 +243,27 @@ struct
       fun placed xs =
         List.foldl (fn ((l, x), acc) => let val at = offsetOf l
                                         in case acc of (at', _) :: _ => if at' = at then acc else (at, x) :: acc | [] => [(at, x)] end) [] xs
+      fun startOf l = case labelOffset l of SOME k => k | NONE => unsup "a switch to a label never bound"
+      val code =
+        if null tables then code
+        else
+          let
+            val a = Word8Array.array (Word8Vector.length code, 0w0)
+          in
+            Word8Array.copyVec {src = code, dst = a, di = 0};
+            List.app (fn (_, l, ls) =>
+                        let val at = startOf l
+                        in Vector.appi (fn (k, l') => Binary.setU32LE (a, at + 4 * k, Word32.fromInt (startOf l' - at))) ls end) tables;
+            Word8Array.vector a
+          end
+      val blocks = Array.array (if null tables then 0 else nblocks + 1, ~1)
+      val () = List.app (fn (_, _, ls) => Vector.app (fn l => Array.update (blocks, l, startOf l)) ls) tables
     in
       {fid = fid, code = code, fixups = fixups, regEntry = case !regEntry of SOME l => offsetOf l | NONE => 0,
-       frame = frame, need = need, lands = landings, told = List.rev (!told), rows = placed (!rows), depths = placed (!depths)}
+       frame = frame, need = need, lands = landings, told = List.rev (!told), rows = placed (!rows), depths = placed (!depths),
+       size = case codeEnd of SOME l => offsetOf l | NONE => Word8Vector.length code,
+       tables = List.map (fn (i, l, ls) => {item = i, at = startOf l, entries = Vector.length ls}) tables,
+       blocks = Array.foldri (fn (l, k, bs) => if k < 0 then bs else (l, k) :: bs) [] blocks}
     end
 
     handle M.Encode s => raise Unsupported ("encode: " ^ s)

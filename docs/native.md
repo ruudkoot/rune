@@ -309,6 +309,13 @@ a part):
   oracle `levels`, at every level; the Basis Library suite (`rune:native`);
   and the limits of `tests/runtime` that native code has a part in (`tags`,
   `heap-stack`, `sizes`, `gc-log`).
+* **Calls both ways:** `exe` runs each program of `tests/aot` again with
+  every other function left out of its native code, those at tier 2, at tier 1
+  and interpreted.
+* **Switches:** `native/switches` (and `switches-aarch64`), of ten thousand
+  constructors and ints, run with the heap checked too, whose tables `readelf`
+  must take for data; and `native/verify`, what the verifier refuses of a
+  table (`tests/compiler/native-verify.sml`).
 * **The compiler as an executable** compiles itself to `bin/rune.rbc`'s bytes
   (`exe/@bootstrap`).
 * **Executables:** made with no toolchain on the path (`exe/@toolless`), run

@@ -1140,6 +1140,20 @@ and goes on (`nat_h_link`).
   the callee's frame down onto the caller's once it has allocated, the
   return word kept, so that a loop through it runs in constant stack
   (`tests/aot/tail.sml`).
+* **Switches** (`switchCode`, `lib/native/backend/select.sml`): fewer
+  than six cases are told apart by comparisons, two at a time where they
+  are the least there are; more, by a table after the function's code,
+  that has of each number from the least case's to the greatest's how
+  far its block is from the table's start, 32 bits, so that nothing in
+  it is relocated. One unsigned comparison, of the number less the least
+  case's, is for both ends. The tables are no instructions, and what
+  reads the code is told so: a function's symbol and what the debug
+  sections say of it end before its tables, whose own symbol,
+  `NAME#N.tables`, is of data (on AArch64 there are the ABI's `$d` and
+  `$x` too), and the dump says how large they are. The verifier holds
+  each entry to the start of a block that the switch goes to
+  (`tests/aot/switch.sml`; `native/switches`, of ten thousand cases;
+  `native/verify`).
 * **Reals across a call** (D27 B): no register survives one, and a frame's
   slots hold values, so a value that waits in the frame is in its slot. A
   real does not: its 64 bits go to a *raw slot*, in the area beside the
@@ -1198,11 +1212,11 @@ and goes on (`nat_h_link`).
   while the low-pause collector marks (`tests/aot/fastpaths.sml`). A real
   whose bits did not change is given as the box it was decoded from.
 * **The verifier** (D9, `NativeVerify`, from level 2 of the lint): each
-  function's frame within the layout and its spill slots inside it, every
-  label bound, each landing's mask holding the slots live while the call
-  waits (with those a handler reads) and each sync's those live there,
-  nothing read before it is written; and the image's functions in order,
-  aligned and inside its code.
+  function's frame within the layout and its spill slots inside it,
+  every label bound, each landing's mask holding the slots live while
+  the call waits (with those a handler reads) and each sync's those live
+  there, nothing read before it is written, each switch's table right;
+  and the image's functions in order, aligned and inside its code.
 `RUNE_NATIVE_STATS=1` makes `rune` say how much of the program the back
 end made and why it left the rest (`=2`: each function it left), and
 `runevm` the image it loaded; `RUNE_NATIVE_ONLY=LO-HI` (or `odd`, `even`, `~K`)

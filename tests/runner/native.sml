@@ -76,14 +76,14 @@ struct
   fun exeDebug (name, src, memory) = Test.requires ["readelf", "nm", "addr2line", "llvm-dwarfdump"]
                                                    (exeJob (name, ["native-exe-debug", src], memory))
   (* and of those for AArch64 (M21), read here by its binutils *)
-  fun exeJobA64 (name, command, src, memory) =
+  fun exeJobA64 (name, command, args, memory) =
     Test.needs ["bin/rune-native-check", "bin/rune", "bin/runevm", "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]
       (Test.it name {program = "/bin/sh",
-         args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-native-check " ^ command ^ " --aarch64 " ^ quote src],
+         args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-native-check " ^ String.concatWith " " (command :: "--aarch64" :: List.map quote args)],
          env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 1800,
          cap = 0, cpus = 1, memory = memory, pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)
   fun exeDebugA64 (name, src, memory) =
-    Test.requires ["readelf", "aarch64-binutils", "llvm-dwarfdump"] (exeJobA64 (name, "native-exe-debug", src, memory))
+    Test.requires ["readelf", "aarch64-binutils", "llvm-dwarfdump"] (exeJobA64 (name, "native-exe-debug", [src], memory))
   val exe =
     let
       fun named prefix src = (prefix ^ OS.Path.base (OS.Path.file src), src, 1000)
@@ -110,7 +110,7 @@ struct
            (List.map (fn name => Test.requires [name] (exeJob (name, ["native-exe-backtraces", name], 1000))) ["gdb", "lldb"]
             @ [(Test.requires ["native-host", "gdb"] o Test.needs exeMade) (LibHosts.job ("faults", ["native-exe-faults", "backtraces"], [], 1000))])),
          (Test.tag "campaign-only" o Test.tag "nightly" o Test.tag "test-portability" o Test.tag "portability") (Test.describe "backtraces-aarch64"
-           (List.map (fn name => Test.requires [name, "aarch64-binutils", "qemu"] (exeJobA64 (name, "native-exe-backtraces", name, 1000)))
+           (List.map (fn name => Test.requires [name, "aarch64-binutils", "qemu"] (exeJobA64 (name, "native-exe-backtraces", [name], 1000)))
                      ["gdb-multiarch", "lldb"])),
          (Test.tag "check" o Test.requires ["native-host", "readelf", "nm", "addr2line", "llvm-dwarfdump", "gdb"] o Test.needs exeMade)
            (LibHosts.job ("faults", ["native-exe-faults"], [], 1000))]
@@ -132,6 +132,18 @@ struct
      tagged ["check", "check-templates", "test-register-native", "component:native"]
        ((Test.requires ["native-host"] o Test.needs ["bin/rune-native-check", "bin/runenative-templates"])
           (LibHosts.job ("templates", ["native-templates"], [], 200))),
+     (* switches of ten thousand cases, and what is said of their tables *)
+     tagged ["check", "test-register-native", "component:native"]
+       (Test.requires ["readelf"] (exeJob ("switches", ["native-switches"], 1500))),
+     tagged ["campaign-only", "nightly", "test-portability", "portability", "component:native"]
+       (Test.requires ["readelf", "qemu", "aarch64-binutils"] (exeJobA64 ("switches-aarch64", "native-switches", [], 1500))),
+     (* what the back end's verifier refuses of them *)
+     tagged ["check", "test-register-native", "component:native"]
+       ((Test.requires ["native-host"] o Test.needs ["bin/runevm", "bin/rune-native-verify-tests.rbc"])
+          (Test.it "verify" {program = "/bin/sh",
+             args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/runevm \"$RUNE_TEST_ROOT\"/bin/rune-native-verify-tests.rbc"],
+             env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 600,
+             cap = 0, cpus = 1, memory = 500, pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)),
      tagged ["nightly", "vm", "test-register-asan"]
        (Test.describe "prepare" [LibHosts.jobIn ["build"] ("asan", ["native-prepare-asan"], [], 1000)]),
      tagged ["nightly", "vm", "test-stress"]

@@ -438,6 +438,92 @@ struct
       holds ("mixed", "--jit=all --jit-tier=2", SOME "rune_jit", "where one is the JIT's")
     end
 
+  (* ---- switches of ten thousand cases ---- *)
+  (* The program: a datatype of 10,000 constructors, and functions of them
+     and of ints, by a case for each but one in seven, or in eleven. What
+     each gives is worked out again of its argument, and the functions and
+     the first argument it is not right for printed. A loop over them all
+     follows, for the run with the heap checked. *)
+  val cases = 10000
+  fun caseValue k = (k * 7919) mod 10007
+  fun number k = if k < 0 then "~" ^ Int.toString (~ k) else Int.toString k
+  fun switchesProgram () =
+    let
+      fun separated (sep, f, ks) = String.concatWith sep (List.mapPartial f ks)
+      val all = List.tabulate (cases, fn k => k)
+      fun broken xs = let fun go ([], _) = [] | go (x :: r, k) = x :: (if k = 11 then "\n" :: go (r, 0) else go (r, k + 1)) in String.concat (go (xs, 0)) end
+      val half = cases div 2
+    in
+      String.concat
+        ["(* made by NativeChecks (tests/runner/nativechecks.sml) *)\n",
+         "datatype t = C0", broken (List.map (fn k => " | C" ^ Int.toString k) (tl all)), "\n",
+         "fun tag x = case x of C1 => ", number (caseValue 1),
+         broken (List.mapPartial (fn k => if k = 1 orelse k mod 7 = 3 then NONE else SOME (" | C" ^ Int.toString k ^ " => " ^ number (caseValue k))) all),
+         " | _ => ~1\n",
+         "fun int x = case x of 0 => ", number (caseValue half),
+         broken (List.mapPartial (fn k => if k = half orelse k mod 11 = 5 then NONE else SOME (" | " ^ number (k - half) ^ " => " ^ number (caseValue k))) all),
+         " | _ => ~1\n",
+         "val ts = Vector.fromList [C0", broken (List.map (fn k => ", C" ^ Int.toString k) (tl all)), "]\n",
+         "fun value k = (k * 7919) mod 10007\n",
+         "fun right (what, f, n) =\n",
+         "  let fun go k = if k = n then print (what ^ \": right\\n\") else if f k then go (k + 1) else print (what ^ \": wrong of \" ^ Int.toString k ^ \"\\n\")\n",
+         "  in go 0 end\n",
+         "val n = ", Int.toString cases, "\n",
+         "val () = right (\"constructors\", fn k => tag (Vector.sub (ts, k)) = (if k mod 7 = 3 then ~1 else value k), n)\n",
+         "val () = right (\"ints\", fn k => int (k - n div 2) = (if k mod 11 = 5 then ~1 else value k), n)\n",
+         "val () = right (\"ints below\", fn k => int (~ (n div 2) - 1 - k) = ~1, n)\n",
+         "val () = right (\"ints above\", fn k => int (n - n div 2 + k) = ~1, n)\n",
+         "fun run (k, l, s) = if k = 50000 then s else let val l' = tag (Vector.sub (ts, k * 31 mod n)) :: int (k * 17 mod n - n div 2) :: l\n",
+         "  in run (k + 1, if k mod 100 = 0 then [] else l', if k mod 100 = 0 then (List.foldl op+ s l') mod 1000003 else s) end\n",
+         "val () = print (Int.toString (run (0, [], 0)) ^ \"\\n\")\n"]
+    end
+  (* It prints that they are right, natively as on the VM, and with the heap
+     checked at every collection; and its tables are data to who reads the
+     executable: a symbol of data of the size the dump says after the code
+     of each function that has some, and on AArch64 the names by which its
+     ABI tells the code after them from data. *)
+  fun switches machine () =
+    let
+      val dir = directory (case machine of Here => "switches" | AArch64 => "switches-aarch64")
+      val native = case machine of Here => "--native" | AArch64 => "--native=aarch64-linux"
+      val by = case machine of Here => [] | AArch64 => ["qemu-aarch64", "-L", env ("A64ROOT", "/usr/aarch64-linux-gnu")]
+      val src = dir ^ "/switches.sml" and exe = dir ^ "/program"
+      val () = write (src, switchesProgram ())
+      fun tool (name, command) = require (call dir name command = 0, name ^ " failed: " ^ firstNonEmpty (dir ^ "/" ^ name ^ ".err"))
+      val () = tool ("native", ["bin/rune", native, "--dump-after=native", src, "-o", exe])
+      val () = tool ("bytecode", ["bin/rune", src, "-o", dir ^ "/program.rbc"])
+      val () = tool ("vm", ["bin/runevm", dir ^ "/program.rbc"])
+      val () = require (List.take (lines (read (dir ^ "/vm.out")), 4) = ["constructors: right", "ints: right", "ints below: right", "ints above: right"],
+                        "the VM prints " ^ firstNonEmpty (dir ^ "/vm.out"))
+      fun ran (name, options) =
+        (require (execute (setEnv ("RUNEVM_OPTIONS", options)) dir name (by @ [exe]) "" = 0, name ^ " failed: " ^ firstNonEmpty (dir ^ "/" ^ name ^ ".err"));
+         sameFiles (name ^ " prints differently", dir ^ "/vm.out", dir ^ "/" ^ name ^ ".out"))
+      val () = ran ("run", "")
+      val () = ran ("checked", "--gc-verify --heap-size 1048576 --nursery 65536")
+      val dump = lines (read (dir ^ "/native.out"))
+      val tables = List.mapPartial (fn l => if String.isPrefix "function " l andalso String.isSubstring " of tables" l
+                                            then SOME (numberAt (after "function " l), numberAt (after " bytes at " l), numberAt (after "): " l),
+                                                       numberAt (after ", " (after " bytes at " l)))
+                                            else NONE) dump
+      val () = require (List.length (List.filter (fn (_, _, _, n) => n > 4 * (cases - cases div 5)) tables) >= 2, "no two functions of large tables in the dump")
+      val () = tool ("symbols", ["readelf", "--symbols", "--wide", exe])
+      (* a symbol's place, size, type and name *)
+      val symbols = List.mapPartial (fn l => case String.tokens Char.isSpace l of
+                                               _ :: at :: size :: what :: _ :: _ :: _ :: name :: _ => SOME (at, size, what, name) | _ => NONE)
+                                    (lines (read (dir ^ "/symbols.out")))
+      fun symbolOf what suffix = List.find (fn (_, _, w, n) => w = what andalso String.isSuffix suffix n) symbols
+    in
+      List.app (fn (id, _, codeSize, n) =>
+        case (symbolOf "FUNC" ("#" ^ Int.toString id), symbolOf "OBJECT" ("#" ^ Int.toString id ^ ".tables")) of
+          (SOME (at, size, _, _), SOME (at', size', _, _)) =>
+            (require (numberAt size = codeSize andalso numberAt size' = n andalso hexAt at' = hexAt at + IntInf.fromInt codeSize,
+                      "the symbols of function " ^ Int.toString id ^ " are not of its code and its tables");
+             if machine = Here then ()
+             else require (List.exists (fn (a, _, _, name) => name = "$d" andalso hexAt a = hexAt at') symbols,
+                           "no $d where the tables of function " ^ Int.toString id ^ " begin"))
+        | _ => raise Check ("function " ^ Int.toString id ^ " has no symbol, or its tables have none")) tables
+    end
+
   fun protect name f () = f () handle Check message => say ("FAIL native " ^ name ^ ": " ^ message ^ "\n")
                                     | BytecodeFixture.Bad message => say ("FAIL native " ^ name ^ ": " ^ message ^ "\n")
   fun command ["native-exe-debug", src] = SOME (protect src (fn () => exeDebug (Here, src)))
@@ -445,6 +531,8 @@ struct
     | command ["native-exe-debugger", debugger] = SOME (protect debugger (exeDebugger debugger))
     | command ["native-exe-backtraces", debugger] = SOME (protect debugger (exeBacktraces (Here, debugger)))
     | command ["native-exe-backtraces", "--aarch64", debugger] = SOME (protect debugger (exeBacktraces (AArch64, debugger)))
+    | command ["native-switches"] = SOME (protect "switches" (switches Here))
+    | command ["native-switches", "--aarch64"] = SOME (protect "switches-aarch64" (switches AArch64))
     | command ["native-templates"] = SOME (protect "templates" templates)
     | command ["native-assemble", opdefs, primdefs, listing, out] =
         SOME (fn () => write (out, BytecodeFixture.assemble {opdefs = opdefs, primdefs = primdefs, listing = listing}))

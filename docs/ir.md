@@ -2776,9 +2776,9 @@ function, in turn:
   over the items, each use must find its value where the allocation put
   it; a breach is a bug of the compiler.
 * **Emission** (`emit.sml`) through the machine's buffer (`lib/x64`'s or
-  `lib/aarch64`'s), the slow paths after the items, the landings at odd
-  offsets (on AArch64 at even ones, the word made odd), then the image
-  (`lib/native/native_image.sml`).
+  `lib/aarch64`'s), the slow paths after the items, then the tables its
+  switches jump by, the landings at odd offsets (on AArch64 at even ones,
+  the word made odd), then the image (`lib/native/native_image.sml`).
 
 Of a function made, its code alone is kept while the next is: a program's
 items at once were most of the memory its compile took. Each is made taking

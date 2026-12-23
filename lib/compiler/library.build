@@ -17,6 +17,7 @@ friends
   ../../tools/migrate/migrate.build ../../tests/hs/units/named.build ../../tests/pl/abi/support_abi.build
   ../../rscheme.build ../../tests/scm/abi/support_abi.build
   ../../rlisp.build ../../tests/cl/abi/support_abi.build
+  ../../tests/compiler/native-verify.build
 end
 annotate "demand" in
   config.sml

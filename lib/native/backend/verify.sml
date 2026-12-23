@@ -16,7 +16,9 @@
    where that raises; a sync, before the item) is in the mask it tells, and
    none is read before it is written (live at the entry), nor a raw slot,
    which no mask has: the collector never reads one. Every label an item
-   jumps to and every handler's is bound. The frame: the spill slots and
+   jumps to and every handler's is bound. A switch's table: after the code,
+   and each entry where a block starts that the item jumps to, none a
+   handler's, every one it names among them. The frame: the spill slots and
    the raw ones within it, the masks of its slots, within the most the
    sync's word has; the landings at odd offsets within the code, each pc
    once; the functions in the image in order, aligned, within the code,
@@ -57,8 +59,8 @@ struct
   fun func {name : string, items = its : 'env item vector, nslots : int, nraw : int, handlers : int list, nparams : int,
             codeRange = (cstart : int, _ : int), maxFrame : int, oddLandings : bool, out : 'fixup fnOut} : unit =
     let
-      val {frame, need, code, regEntry, lands, told, ...} = out
-      val size = Word8Vector.length code
+      val {frame, need, code, regEntry, lands, told, size, tables, blocks, ...} = out
+      val total = Word8Vector.length code
       val n = Vector.length its
       fun bad m = fail (name, m)
 
@@ -96,6 +98,35 @@ struct
       fun bound what l = if isSome (IntMap.find (labIx, l)) then () else bad (what ^ " " ^ Int.toString l ^ " never bound")
       val () = Vector.app (fn Op {targets, ...} => List.app (bound "a jump to label") targets | Lab _ => ()) its
       val () = List.app (bound "a handler's label") handlers
+
+      (* ---- the tables, each after the one before ---- *)
+      fun table ({item, at, entries}, from) =
+        let
+          fun wrong m = bad ("the table of item " ^ Int.toString item ^ " " ^ m)
+          val targets = case Vector.sub (its, item) of Op {targets, ...} => targets | Lab _ => wrong "of no jump"
+          val () = if at < from orelse at mod 4 <> 0 orelse entries < 1 orelse at + 4 * entries > total
+                   then wrong ("at offset " ^ Int.toString at ^ " of " ^ Int.toString total) else ()
+          val () = List.app (fn l => if List.exists (fn h => h = l) handlers then wrong "of a handler's block" else ()) targets
+          (* where the blocks start that it may name *)
+          val starts = List.foldl (fn ((l, k), m) => if List.exists (fn t => t = l) targets then IntMap.insert (m, k, l) else m)
+                                  IntMap.empty blocks
+          fun entry (k, seen) =
+            if k = entries then seen
+            else
+              let val to = at + Word32.toIntX (Binary.getU32LE (code, at + 4 * k))
+              in case IntMap.find (starts, to) of
+                   SOME l => entry (k + 1, IntMap.insert (seen, l, ()))
+                 | NONE => wrong ("has its entry " ^ Int.toString k ^ " at offset " ^ Int.toString to ^ ", no block of its item's")
+              end
+          val seen = entry (0, IntMap.empty)
+        in
+          IntMap.appi (fn (k, l) => if k >= size then wrong "of a block after the code"
+                                   else if IntMap.member (seen, l) then ()
+                                   else if SOME l = (case targets of d :: _ => SOME d | [] => NONE) then ()
+                                   else wrong ("without its case at offset " ^ Int.toString k)) starts;
+          at + 4 * entries
+        end
+      val () = if List.foldl table size tables <> total then bad "bytes after its tables" else ()
 
       (* ---- the slots' liveness ---- *)
       val bl as {first, last, blockOf, nb} = A.blocksOf its

@@ -56,6 +56,8 @@ sig
      what is added to it *)
   val landing : N.t -> unit
   val oddLandings : bool
+  (* room for a table of so many numbers of 32 bits, zeros, at the label *)
+  val table : N.t * N.label * int -> unit
   val finish : N.t -> {code : Word8Vector.vector, fixups : fixup list, labelOffset : int -> int option}
   (* what an instruction does beside its work: takes so many bytes more of
      the machine stack (or gives them back), or leaves the code for good *)
@@ -121,9 +123,11 @@ sig
   (* 0 into x, x the smaller of u and v (unsigned), v kept *)
   val zero : N.t * N.reg -> unit
   val minimum : N.t * N.reg * N.reg * N.reg -> unit
-  (* the byte at b + ix + k, zero-extended; a byte stored at b + ix + k; the
-     64 bits at b + k less one *)
+  (* the byte at b + ix + k, zero-extended, and the 32 bits at b + s ix + k
+     (s 2 or 4), sign-extended; a byte stored at b + ix + k; the 64 bits at
+     b + k less one *)
   val ld8x : N.t * N.reg * N.reg * N.reg * int -> unit
+  val ld32sx : N.t * N.reg * N.reg * N.reg * int * int -> unit
   val st8x : N.t * N.reg * N.reg * int * N.reg -> unit
   val decrement : N.t * N.reg * int -> unit
   (* the bool of a condition, and the order (LESS, EQUAL, GREATER: the

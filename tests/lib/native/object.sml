@@ -33,9 +33,9 @@ struct
      second or passes there, and which has 16 bytes on the stack from its
      third byte to its fifth; a stub, and one that makes the base again *)
   val pieces : NativeObject.piece list =
-    [{name = "f#0", start = 0, entry = 1, size = 8, stack = NativeObject.Entered [(2, 16), (5, 0)]},
-     {name = "stub", start = 8, entry = 0, size = 4, stack = NativeObject.Called {makesBase = false}},
-     {name = "again", start = 12, entry = 0, size = 3, stack = NativeObject.Called {makesBase = true}}]
+    [{name = "f#0", start = 0, entry = 1, size = 8, tables = 0, stack = NativeObject.Entered [(2, 16), (5, 0)]},
+     {name = "stub", start = 8, entry = 0, size = 4, tables = 0, stack = NativeObject.Called {makesBase = false}},
+     {name = "again", start = 12, entry = 0, size = 3, tables = 0, stack = NativeObject.Called {makesBase = true}}]
   (* the program's bytecode is 40 bytes, of which 20 of the second function, which has no other code *)
   val source : NativeObject.source =
     {unit = "m.sml", directory = "/work", files = ["m.sml", "lib/list.sml"],
@@ -161,6 +161,32 @@ struct
                                                                         SOME x => " " ^ #name x ^ " " | NONE => " ? ")
                                                          ^ Int.toString (int (#value s)) ^ " " ^ Int.toString (int (#size s)))
                       | _ => NONE) (#symbols (elf ()))))
+  (* tables after a function's code: data by a symbol of their own, and on
+     AArch64 by the names its ABI gives the places where data and code
+     begin; not of the function to its symbol *)
+  fun testTables () =
+    let
+      val pieces : NativeObject.piece list =
+        [{name = "f#0", start = 0, entry = 0, size = 4, tables = 4, stack = NativeObject.Entered []},
+         {name = "g#1", start = 8, entry = 0, size = 4, tables = 0, stack = NativeObject.Entered []},
+         {name = "stub", start = 12, entry = 0, size = 4, tables = 0, stack = NativeObject.Called {makesBase = false}}]
+      fun shown (s : E.symbol) =
+        #name s ^ (case #symType s of E.SttFunc => " code " | E.SttObject => " data " | _ => " ") ^ Int.toString (int (#value s)) ^ " " ^ Int.toString (int (#size s))
+      fun symbols target =
+        String.concatWith "; " (List.mapPartial (fn (s : E.symbol) =>
+          if #bind s = E.StbLocal andalso (case #symType s of E.SttFile => false | E.SttSection => false | _ => #name s <> "") then SOME (shown s) else NONE)
+          (#symbols (E.parse BinfmtLimits.defaults (makeFor target (16, [], pieces, NONE)))))
+      fun inCoff () =
+        String.concatWith "; " (List.mapPartial (fn s : P.symbol =>
+          if String.isSuffix ".tables" (#name s) then SOME (#name s ^ " " ^ Int.toString (Word32.toInt (#value s))) else NONE)
+          (#symbols (P.parse BinfmtLimits.strict (makeFor NativeObject.windowsX86_64 (16, [], pieces, NONE)))))
+    in
+      eqStr ("a function's tables are data, after its code", "f#0 code 0 4; g#1 code 8 4; stub code 12 4; f#0.tables data 4 4",
+             fn () => symbols NativeObject.linuxX86_64);
+      eqStr ("and the places where data and code begin on AArch64",
+             "f#0 code 0 4; g#1 code 8 4; stub code 12 4; f#0.tables data 4 4; $x 0 0; $d 4 0; $x 8 0", fn () => symbols NativeObject.linuxAArch64);
+      eqStr ("in COFF too", "f#0.tables 4", inCoff)
+    end
 
   (* where the frames of an object say a caller's is, at a place of the
      code: by the last of the entries that have it, which the search table
@@ -181,7 +207,7 @@ struct
     String.concatWith "; " (List.map (fn (f : D.fde) => IntInf.toString (IntInf.- (#pcBegin f, 0x1000)) ^ " " ^ IntInf.toString (#pcRange f)) fdes)
   fun testFrames () =
     let val (fdes, row) = rowsOf (elf ())
-        fun piece (name, start, entry, size, stack) : NativeObject.piece = {name = name, start = start, entry = entry, size = size, stack = stack}
+        fun piece (name, start, entry, size, stack) : NativeObject.piece = {name = name, start = start, entry = entry, size = size, tables = 0, stack = stack}
         val still = NativeObject.Entered []
         fun entries (pieces, source) = startsOf (#1 (rowsOf (E.parse BinfmtLimits.defaults (makeOf (16, [], pieces, source)))))
     in
@@ -394,8 +420,8 @@ struct
     end
 
   (* the pieces with the machine stack's pointer never moved, as Windows wants it *)
-  val still = List.map (fn {name, start, entry, size, stack} : NativeObject.piece =>
-                          {name = name, start = start, entry = entry, size = size,
+  val still = List.map (fn {name, start, entry, size, tables, stack} : NativeObject.piece =>
+                          {name = name, start = start, entry = entry, size = size, tables = tables,
                            stack = case stack of NativeObject.Entered _ => NativeObject.Entered [] | s => s}) pieces
   fun testWalk () =
     let
@@ -470,7 +496,7 @@ struct
       refused ("slots past the code", fn () => makeOf (33, [], [], NONE));
       refused ("a reference in the slots", fn () => makeOf (16, [(14, 16)], [], NONE));
       refused ("a reference past the code", fn () => makeOf (16, [(3, 40)], [], NONE));
-      refused ("a function in the slots", fn () => makeOf (16, [], [{name = "g", start = 8, entry = 0, size = 9, stack = NativeObject.Called {makesBase = false}}], NONE))
+      refused ("a function in the slots", fn () => makeOf (16, [], [{name = "g", start = 8, entry = 0, size = 9, tables = 0, stack = NativeObject.Called {makesBase = false}}], NONE))
     end
 
   (* the object for Windows: COFF's addends are in the fields, and count
@@ -517,7 +543,7 @@ struct
   val tests =
     Test.describe "native/object"
       [Test.it "sections" testSections, Test.it "description" testDescription, Test.it "relocations" testRelocations,
-       Test.it "symbols" testSymbols, Test.it "frames" testFrames, Test.it "debug" testDebug, Test.it "walk" testWalk,
+       Test.it "symbols" testSymbols, Test.it "tables" testTables, Test.it "frames" testFrames, Test.it "debug" testDebug, Test.it "walk" testWalk,
        Test.it "aarch64" testAArch64, Test.it "windows" testWindows, Test.it "refusals" testRefusals]
 end
 

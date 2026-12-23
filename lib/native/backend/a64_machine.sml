@@ -50,6 +50,7 @@ struct
   (* a landing is at an instruction's address, and its frame's word that and 1 (JIT_RET_BIAS) *)
   fun landing _ = ()
   val oddLandings = false
+  fun table (a, l, n) = (N.bind (a, l); B.bytes (a, Word8Vector.tabulate (4 * n, fn _ => 0w0)))
   fun finish a = let val {code, fixups, labelOffset, ...} = B.finish a in {code = code, fixups = fixups, labelOffset = labelOffset} end
 
   datatype effect = Nothing | Takes of int | Leaves
@@ -167,6 +168,9 @@ struct
     else (load (fn i => e (a, i), own, n); N.cmpRR (a, x, own))
   fun at (a, b, ix) = e (a, A.Arith (A.ADD, A.X, own, b, A.Reg ix))
   fun ld8x (a, d, b, ix, k) = (at (a, b, ix); N.ld8 (a, d, own, k))
+  fun ld32sx (a, d, b, ix, s, k) =
+    if s = 4 andalso k = 0 then e (a, A.Mem (A.LDRSW, d, A.Index (b, ix, A.UXTX, true)))
+    else (N.leax (a, own, b, ix, s, 0); N.ld32s (a, d, own, k))
   fun cmpByteAt (a, x, b, ix, k) = (ld8x (a, own, b, ix, k); cmpW (a, x, own))
   fun cmp64At (a, x, b, ix, k) = (at (a, b, ix); N.ld64 (a, own, own, k); N.cmpRR (a, x, own))
   fun st8x (a, b, ix, k, r) = (at (a, b, ix); N.st8 (a, own, k, r))

@@ -67,8 +67,10 @@ sig
      that the VM's protocol enters at its start takes its arguments there
      and goes on where native code enters it. A debugger is told of the
      function from there on, so that a breakpoint on its name or its line
-     is reached however it is called; the symbol is of the whole. *)
-  type piece = {name : string, start : int, entry : int, size : int, stack : stack}
+     is reached however it is called; the symbol is of the whole. After
+     its code come `tables` bytes of the tables that it jumps by, no
+     instructions: data, with a symbol of their own that says so. *)
+  type piece = {name : string, start : int, entry : int, size : int, tables : int, stack : stack}
 
   (* A row of a line table: from the offset `at` on, what `file` (counted from 1), `line` and `column` it is of, line 0 where it is of none. *)
   type line = {at : int, file : int, line : int, column : int}

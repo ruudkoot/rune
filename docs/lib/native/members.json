@@ -1362,8 +1362,8 @@
     {
      "kind": "type",
      "name": "piece",
-     "spec": "type piece = {name : string, start : int, entry : int, size : int, stack : stack}",
-     "doc": "A piece of the code: its name, where it starts in the code, its size and its stack.\n\nThe name is its symbol and a debugger's name for it, one: perf takes a\nfunction whose two names differ for one inlined in the other. `entry` is how far from its start every call of it passes: a function\nthat the VM's protocol enters at its start takes its arguments there\nand goes on where native code enters it. A debugger is told of the\nfunction from there on, so that a breakpoint on its name or its line\nis reached however it is called; the symbol is of the whole.\n\n",
+     "spec": "type piece = {name : string, start : int, entry : int, size : int, tables : int, stack : stack}",
+     "doc": "A piece of the code: its name, where it starts in the code, its size and its stack.\n\nThe name is its symbol and a debugger's name for it, one: perf takes a\nfunction whose two names differ for one inlined in the other. `entry` is how far from its start every call of it passes: a function\nthat the VM's protocol enters at its start takes its arguments there\nand goes on where native code enters it. A debugger is told of the\nfunction from there on, so that a breakpoint on its name or its line\nis reached however it is called; the symbol is of the whole. After\nits code come `tables` bytes of the tables that it jumps by, no\ninstructions: data, with a symbol of their own that says so.\n\n",
      "page": "sig/NATIVE_OBJECT.md#type-piece"
     },
     {

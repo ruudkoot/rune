@@ -68,7 +68,7 @@ signature NATIVE_OBJECT =
 sig
   val <a href="#val-symbol">symbol</a> : string
   datatype <a href="#type-stack">stack</a> = <a href="#con-entered">Entered</a> of (int * int) list | <a href="#con-called">Called</a> of {<a href="#fld-called.makesbase">makesBase</a> : bool}
-  type <a href="#type-piece">piece</a> = {<a href="#fld-piece.name">name</a> : string, <a href="#fld-piece.start">start</a> : int, <a href="#fld-piece.entry">entry</a> : int, <a href="#fld-piece.size">size</a> : int, <a href="#fld-piece.stack">stack</a> : stack}
+  type <a href="#type-piece">piece</a> = {<a href="#fld-piece.name">name</a> : string, <a href="#fld-piece.start">start</a> : int, <a href="#fld-piece.entry">entry</a> : int, <a href="#fld-piece.size">size</a> : int, <a href="#fld-piece.tables">tables</a> : int, <a href="#fld-piece.stack">stack</a> : stack}
   type <a href="#type-line">line</a> = {<a href="#fld-line.at">at</a> : int, <a href="#fld-line.file">file</a> : int, <a href="#fld-line.line">line</a> : int, <a href="#fld-line.column">column</a> : int}
   type <a href="#type-bytecode">bytecode</a> = {<a href="#fld-bytecode.size">size</a> : int, <a href="#fld-bytecode.functions">functions</a> : {name : string, start : int, size : int} list, <a href="#fld-bytecode.files">files</a> : string list, <a href="#fld-bytecode.lines">lines</a> : line list}
   type <a href="#type-source">source</a> = {<a href="#fld-source.unit">unit</a> : string, <a href="#fld-source.directory">directory</a> : string, <a href="#fld-source.files">files</a> : string list, <a href="#fld-source.lines">lines</a> : line list, <a href="#fld-source.bytecode">bytecode</a> : bytecode}
@@ -123,7 +123,7 @@ the frame's base again from what the VM keeps of it.
 ### <a name="type-piece"></a>`piece`
 
 ```sml
-type piece = {name : string, start : int, entry : int, size : int, stack : stack}
+type piece = {name : string, start : int, entry : int, size : int, tables : int, stack : stack}
 ```
 
 A piece of the code: its name, where it starts in the code, its size and its stack.
@@ -133,7 +133,9 @@ function whose two names differ for one inlined in the other. `entry` is how far
 that the VM's protocol enters at its start takes its arguments there
 and goes on where native code enters it. A debugger is told of the
 function from there on, so that a breakpoint on its name or its line
-is reached however it is called; the symbol is of the whole.
+is reached however it is called; the symbol is of the whole. After
+its code come `tables` bytes of the tables that it jumps by, no
+instructions: data, with a symbol of their own that says so.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -141,6 +143,7 @@ is reached however it is called; the symbol is of the whole.
 | <a name="fld-piece.start"></a>`start` | `int` |  |
 | <a name="fld-piece.entry"></a>`entry` | `int` |  |
 | <a name="fld-piece.size"></a>`size` | `int` |  |
+| <a name="fld-piece.tables"></a>`tables` | `int` |  |
 | <a name="fld-piece.stack"></a>`stack` | `stack` |  |
 
 ### <a name="type-line"></a>`line`

@@ -65,7 +65,9 @@ struct
      the function's buffer for NativeAsm and NativeSequences; and the
      emitter's services: slow, a slow path's label, its code after the
      function's items; shared, the label of a block of code the function's
-     slow paths share, by its key, made once. Block labels are the blocks'
+     slow paths share, by its key, made once; table, the label of a table of
+     the labels given, after the function's code: 32 bits each, its distance
+     from the table's start. Block labels are the blocks'
      numbers, the others lab's. The types are the target's: its code buffer,
      its instructions, a place the layout fills (that of a helper's address),
      a symbol of the code and a condition. A used vreg's value is in a
@@ -91,6 +93,7 @@ struct
       fid : int,
       slow : (unit -> unit) -> int,
       shared : string * (unit -> unit) -> int,
+      table : int vector -> int,
       safe : {pre : int -> unit, pushed : int, helper : string, sync : bool, also : int list,
               post : int -> unit} -> unit,
       real : int * int -> unit,
@@ -203,8 +206,11 @@ struct
   (* fixups: the places the code leaves for the layout to fill, the
      target's; rows: from where in the code it is of which position, by
      offset; depths: from where the code has how many bytes on the machine
-     stack below what it was entered with (none at its start) *)
+     stack below what it was entered with (none at its start); size: of
+     the code, which the tables follow, no instruction of theirs, each with
+     its item and where it is, and blocks where the labels they name are *)
   type 'fixup fnOut = {fid : int, code : Word8Vector.vector, fixups : 'fixup list, regEntry : int, frame : int, need : int,
                        lands : NativeImage.landing list, told : (int * told * IntInf.int) list,
-                       rows : (int * Low.pos option) list, depths : (int * int) list}
+                       rows : (int * Low.pos option) list, depths : (int * int) list,
+                       size : int, tables : {item : int, at : int, entries : int} list, blocks : (int * int) list}
 end

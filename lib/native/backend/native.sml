@@ -316,11 +316,11 @@ struct
       val names = List.foldl (fn (f : Code.func, m) => IntMap.insert (m, #id f, #name f)) IntMap.empty (#funcs code)
       fun stub name = "rune_native_" ^ String.extract (name, 1, NONE)   (* Ssync, Sreload *)
     in
-      List.map (fn (start, {fid, code = c, regEntry, depths, ...} : 'fixup fnOut) =>
+      List.map (fn (start, {fid, code = c, size, regEntry, depths, ...} : 'fixup fnOut) =>
                   let val name = case IntMap.find (names, fid) of SOME n => n | NONE => "?"
-                  in {name = symbolName (name, fid), start = start, entry = regEntry, size = Word8Vector.length c,
+                  in {name = symbolName (name, fid), start = start, entry = regEntry, size = size, tables = Word8Vector.length c - size,
                       stack = NativeObject.Entered depths} end) placed
-      @ List.map (fn (name, start, size) => {name = stub name, start = start, entry = 0, size = size,
+      @ List.map (fn (name, start, size) => {name = stub name, start = start, entry = 0, size = size, tables = 0,
                                              stack = NativeObject.Called {makesBase = name = "Sreload"}}) stubs
     end
 
@@ -545,7 +545,7 @@ struct
   fun show (program : Code.program) (i : native option) =
     case i of
       NONE => "no image: the program is not one whole"
-    | SOME {image = {funcs, code, helpers, reals, nprog, ...}, ...} =>
+    | SOME {image = {funcs, code, helpers, reals, nprog, ...}, pieces, ...} =>
         let
           fun hex k = IntInf.fmt StringCvt.HEX k
           val names = List.foldl (fn (f : Code.func, m) => IntMap.insert (m, #id f, #name f)) IntMap.empty (#funcs program)
@@ -555,11 +555,15 @@ struct
                                    SOME (name, _, _) => "prim " ^ name
                                  | NONE => h)
             | _ => h
+          (* how much of a function are tables, by where it starts *)
+          val tables = List.foldl (fn ({start, tables, ...} : NativeObject.piece, m) => IntMap.insert (m, start, tables)) IntMap.empty pieces
+          fun tablesAt start = getOpt (IntMap.find (tables, start), 0)
           fun landing ({offset, pc, mask} : NativeImage.landing) =
             "  landing +" ^ Int.toString offset ^ ": pc " ^ Int.toString pc ^ ", live " ^ hex mask
           fun func ({id, start, size, regEntry, frame, need, landings} : NativeImage.func) =
             ("function " ^ Int.toString id ^ " (" ^ (case IntMap.find (names, id) of SOME n => n | NONE => "?") ^ "): "
-             ^ Int.toString size ^ " bytes at " ^ Int.toString start
+             ^ Int.toString (size - tablesAt start) ^ " bytes at " ^ Int.toString start
+             ^ (case tablesAt start of 0 => "" | n => ", " ^ Int.toString n ^ " of tables")
              ^ (if regEntry >= 0 then ", register entry +" ^ Int.toString regEntry else "")
              ^ ", frame " ^ Int.toString frame ^ ", room " ^ Int.toString need)
             :: List.map landing landings

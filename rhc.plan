@@ -673,6 +673,7 @@ library native lib/native
   friend ../../rscheme.build
   friend ../../rune.build
   friend ../../tests/cl/abi/support_abi.build
+  friend ../../tests/compiler/native-verify.build
   friend ../../tests/pl/abi/support_abi.build
   friend ../../tests/scm/abi/support_abi.build
   unit native:native_asm_sig.sml lib/native/native_asm_sig.sml ascii demand
@@ -846,6 +847,6 @@ provenance
   input lib/x64/library.build 5b45fa30408d832dfce80eef4319f9ac48f5cbc833c36a250128e98d3b051cbb
   input lib/aarch64/library.build 04d2e6c61dd04f5d96356c467b4cfdffa4780802af4eed088a5484c63c706c61
   input lib/binfmt/library.build 082b392c31a8f8e7b97de1b6149173e25568d22d2dd51170354fa2297a727dd4
-  input lib/native/library.build d12b250018398bc9e4011d1a96042510ad31a347bb89dd0a6387c4cf562a02a6
+  input lib/native/library.build 9955175b58e1383d42a05ca6109bcb8e5456b6aef26cb84b4fb6f8d17fd5d525
   input lib/link/library.build 7ca9897294bb6befe27bb0fb705d50959382cd04022df517498f261d7125e1bc
 end

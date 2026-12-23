@@ -29,7 +29,7 @@ What each means is on [`NATIVE_OBJECT`](../sig/NATIVE_OBJECT.md); the types are 
 | --- | --- | --- |
 | type | [`bytecode`](../sig/NATIVE_OBJECT.md#type-bytecode) | `{files : string list, functions : {name : string, size : int, start : int} list, lines : line list, size : int}` |
 | type | [`line`](../sig/NATIVE_OBJECT.md#type-line) | `{at : int, column : int, file : int, line : int}` |
-| type | [`piece`](../sig/NATIVE_OBJECT.md#type-piece) | `{entry : int, name : string, size : int, stack : stack, start : int}` |
+| type | [`piece`](../sig/NATIVE_OBJECT.md#type-piece) | `{entry : int, name : string, size : int, stack : stack, start : int, tables : int}` |
 | type | [`slot_reference`](../sig/NATIVE_OBJECT.md#type-slot_reference) | `{relocation : int, site : int, slot : int}` |
 | type | [`source`](../sig/NATIVE_OBJECT.md#type-source) | `{bytecode : bytecode, directory : string, files : string list, lines : line list, unit : string}` |
 | datatype | [`stack`](../sig/NATIVE_OBJECT.md#type-stack) | `Entered` &#124; `Called` |
