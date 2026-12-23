@@ -16,7 +16,9 @@
    where that raises; a sync, before the item) is in the mask it tells, and
    none is read before it is written (live at the entry), nor a raw slot,
    which no mask has: the collector never reads one. Every label an item
-   jumps to and every handler's is bound. The frame: the spill slots and
+   jumps to and every handler's is bound. A switch's table: after the code,
+   and each entry where a block starts that the item jumps to, none a
+   handler's, every one it names among them. The frame: the spill slots and
    the raw ones within it, the masks of its slots, within the most the
    sync's word has; the landings at odd offsets within the code, each pc
    once; the functions in the image in order, aligned, within the code,
@@ -33,7 +35,9 @@ struct
     let fun go (k, m, acc) = if m = 0 then List.rev acc
                              else go (k + 1, IntInf.~>> (m, 0w1), if IntInf.andb (m, 1) = 1 then k :: acc else acc)
     in go (0, m, []) end
-  fun inMask (m : IntInf.int, s) = s >= 64 orelse IntInf.andb (IntInf.~>> (m, Word.fromInt s), 1) = 1
+  fun slotsOf (mask, set : NativeImage.set) =
+    bitsOf mask
+    @ List.concat (Vector.foldri (fn (k, n, acc) => List.map (fn b => 64 + 16 * k + b) (bitsOf (IntInf.fromInt n)) :: acc) [] set)
   fun showSlot s = if isRaw s then "raw " ^ Int.toString (rawIndex s) else Int.toString s
   fun showSlots ss = "slots " ^ String.concatWith ", " (List.map showSlot ss)
 
@@ -57,8 +61,8 @@ struct
   fun func {name : string, items = its : 'env item vector, nslots : int, nraw : int, handlers : int list, nparams : int,
             codeRange = (cstart : int, _ : int), maxFrame : int, oddLandings : bool, out : 'fixup fnOut} : unit =
     let
-      val {frame, need, code, regEntry, lands, told, ...} = out
-      val size = Word8Vector.length code
+      val {frame, need, code, regEntry, lands, sets, told, size, tables, blocks, ...} = out
+      val total = Word8Vector.length code
       val n = Vector.length its
       fun bad m = fail (name, m)
 
@@ -80,14 +84,14 @@ struct
 
       (* ---- the landings ---- *)
       fun landings ([], _, _) = ()
-        | landings ({offset, pc, mask} :: rest, offs, pcs) =
+        | landings ({offset, pc, mask, set} :: rest, offs, pcs) =
             (if (offset mod 2 = 1) <> oddLandings orelse offset <= 0 orelse offset >= size
              then bad ("a landing at offset " ^ Int.toString offset ^ " of " ^ Int.toString size) else ();
              if List.exists (fn o' => o' = offset) offs then bad ("two landings at offset " ^ Int.toString offset) else ();
              if pc <= cstart then bad ("a landing's pc " ^ Int.toString pc ^ " before the function's code") else ();
              if List.exists (fn p => p = pc) pcs then bad ("two landings with pc " ^ Int.toString pc) else ();
-             if List.exists (fn s => s >= frame) (bitsOf mask) then bad ("a landing's mask past the frame: " ^ showSlots (bitsOf mask))
-             else ();
+             let val slots = slotsOf (mask, if null sets then noSet else List.nth (sets, set) handle Subscript => bad "a landing of no set")
+             in if List.exists (fn s => s >= frame) slots then bad ("a landing's mask past the frame: " ^ showSlots slots) else () end;
              landings (rest, offset :: offs, pc :: pcs))
       val () = landings (lands, [], [])
 
@@ -96,6 +100,35 @@ struct
       fun bound what l = if isSome (IntMap.find (labIx, l)) then () else bad (what ^ " " ^ Int.toString l ^ " never bound")
       val () = Vector.app (fn Op {targets, ...} => List.app (bound "a jump to label") targets | Lab _ => ()) its
       val () = List.app (bound "a handler's label") handlers
+
+      (* ---- the tables, each after the one before ---- *)
+      fun table ({item, at, entries}, from) =
+        let
+          fun wrong m = bad ("the table of item " ^ Int.toString item ^ " " ^ m)
+          val targets = case Vector.sub (its, item) of Op {targets, ...} => targets | Lab _ => wrong "of no jump"
+          val () = if at < from orelse at mod 4 <> 0 orelse entries < 1 orelse at + 4 * entries > total
+                   then wrong ("at offset " ^ Int.toString at ^ " of " ^ Int.toString total) else ()
+          val () = List.app (fn l => if List.exists (fn h => h = l) handlers then wrong "of a handler's block" else ()) targets
+          (* where the blocks start that it may name *)
+          val starts = List.foldl (fn ((l, k), m) => if List.exists (fn t => t = l) targets then IntMap.insert (m, k, l) else m)
+                                  IntMap.empty blocks
+          fun entry (k, seen) =
+            if k = entries then seen
+            else
+              let val to = at + Word32.toIntX (Binary.getU32LE (code, at + 4 * k))
+              in case IntMap.find (starts, to) of
+                   SOME l => entry (k + 1, IntMap.insert (seen, l, ()))
+                 | NONE => wrong ("has its entry " ^ Int.toString k ^ " at offset " ^ Int.toString to ^ ", no block of its item's")
+              end
+          val seen = entry (0, IntMap.empty)
+        in
+          IntMap.appi (fn (k, l) => if k >= size then wrong "of a block after the code"
+                                   else if IntMap.member (seen, l) then ()
+                                   else if SOME l = (case targets of d :: _ => SOME d | [] => NONE) then ()
+                                   else wrong ("without its case at offset " ^ Int.toString k)) starts;
+          at + 4 * entries
+        end
+      val () = if List.foldl table size tables <> total then bad "bytes after its tables" else ()
 
       (* ---- the slots' liveness ---- *)
       val bl as {first, last, blockOf, nb} = A.blocksOf its
@@ -152,11 +185,11 @@ struct
                               Landing => ("a landing", out)
                             | Sync => ("a sync", inn)
                             | Entry => ("the entry's sync", inn)
-                          val missing = List.filter (fn s => not (isRaw s orelse inMask (m, s))) live
+                          val missing = List.filter (fn s => not (isRaw s orelse isLive (m, s))) live
                         in
                           if List.null missing then ()
                           else bad (what ^ " in item " ^ Int.toString i ^ " leaves out live " ^ showSlots missing);
-                          if List.exists (fn s => s >= frame) (bitsOf m) then bad (what ^ "'s mask past the frame") else ()
+                          if List.exists (fn s => s >= frame) (slotsOf m) then bad (what ^ "'s mask past the frame") else ()
                         end) ts
       val () = Array.appi (fn (b, _) => ignore (through (b, outOf b, checkItem))) first
       val () =

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 7 of 7 entries documented |
+| Documentation | 10 of 10 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_image\_sig.sml](../../../../lib/native/native_image_sig.sml) |
 
@@ -31,8 +31,12 @@ which the register VM places in its JIT's region beside the program
 <pre>
 signature NATIVE_IMAGE =
 sig
-  type <a href="#type-landing">landing</a> = {<a href="#fld-landing.offset">offset</a> : int, <a href="#fld-landing.pc">pc</a> : int, <a href="#fld-landing.mask">mask</a> : IntInf.int}
-  type <a href="#type-func">func</a> = {<a href="#fld-func.id">id</a> : int, <a href="#fld-func.start">start</a> : int, <a href="#fld-func.size">size</a> : int, <a href="#fld-func.regentry">regEntry</a> : int, <a href="#fld-func.frame">frame</a> : int, <a href="#fld-func.need">need</a> : int, <a href="#fld-func.landings">landings</a> : landing list}
+  type <a href="#type-set">set</a> = int vector
+  val <a href="#val-setlength">setLength</a> : int -&gt; int
+  type <a href="#type-landing">landing</a> = {<a href="#fld-landing.offset">offset</a> : int, <a href="#fld-landing.pc">pc</a> : int, <a href="#fld-landing.mask">mask</a> : IntInf.int, <a href="#fld-landing.set">set</a> : int}
+  type <a href="#type-sync">sync</a> = {<a href="#fld-sync.pc">pc</a> : int, <a href="#fld-sync.set">set</a> : int}
+  type <a href="#type-func">func</a> = {<a href="#fld-func.id">id</a> : int, <a href="#fld-func.start">start</a> : int, <a href="#fld-func.size">size</a> : int, <a href="#fld-func.regentry">regEntry</a> : int, <a href="#fld-func.frame">frame</a> : int, <a href="#fld-func.need">need</a> : int, <a href="#fld-func.landings">landings</a> : landing list,
+               <a href="#fld-func.syncs">syncs</a> : sync list, <a href="#fld-func.sets">sets</a> : set list}
   type <a href="#type-image">image</a> = {<a href="#fld-image.layoutkey">layoutKey</a> : int, <a href="#fld-image.programhash">programHash</a> : int, <a href="#fld-image.programsize">programSize</a> : int, <a href="#fld-image.nprog">nprog</a> : int, <a href="#fld-image.funcs">funcs</a> : func list,
                 <a href="#fld-image.code">code</a> : Word8Vector.vector, <a href="#fld-image.helpers">helpers</a> : (int * string) list, <a href="#fld-image.reals">reals</a> : (int * int) list, <a href="#fld-image.flags">flags</a> : int}
   val <a href="#val-version">version</a> : int
@@ -42,35 +46,77 @@ sig
 end
 </pre>
 
+### <a name="type-set"></a>`set`
+
+```sml
+type set = int vector
+```
+
+Which of a frame's slots past the 64th hold a value: bit i of the k-th number is of slot 64 + 16 k + i.
+
+It has the [`setLength`](#val-setlength) of the frame's slots.
+
+### <a name="val-setlength"></a>`setLength`
+
+```sml
+val setLength : int -> int
+```
+
+`setLength n` is how many numbers a set of a frame of `n` slots has: 0 up to 64, else four for each 64 past them.
+
+**Example** `List.map NativeImage.setLength [1, 64, 65, 128, 129] = [0, 0, 4, 4, 8]`
+
 ### <a name="type-landing"></a>`landing`
 
 ```sml
-type landing = {offset : int, pc : int, mask : IntInf.int}
+type landing = {offset : int, pc : int, mask : IntInf.int, set : int}
 ```
 
 A place the code is entered at from outside, by a return.
 
 Its offset from the function's start, the bytecode's pc the frame
-shows while it waits there, and the frame's slots below 64 that hold a
-value there (bit i, slot i).
+shows while it waits there, the frame's slots below 64 that hold a
+value there (bit i, slot i), and, of a frame of more than 64, the
+number among the function's sets, from 0, of that of its others.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-landing.offset"></a>`offset` | `int` |  |
 | <a name="fld-landing.pc"></a>`pc` | `int` |  |
 | <a name="fld-landing.mask"></a>`mask` | `IntInf.int` |  |
+| <a name="fld-landing.set"></a>`set` | `int` |  |
+
+### <a name="type-sync"></a>`sync`
+
+```sml
+type sync = {pc : int, set : int}
+```
+
+A place where the code of a frame of more than 64 slots calls into C.
+
+The pc the frame shows there, its own among the function's, and the
+number of the set of its slots past the 64th: which of the first 64
+hold a value there the code tells the VM itself.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-sync.pc"></a>`pc` | `int` |  |
+| <a name="fld-sync.set"></a>`set` | `int` |  |
 
 ### <a name="type-func"></a>`func`
 
 ```sml
-type func = {id : int, start : int, size : int, regEntry : int, frame : int, need : int, landings : landing list}
+type func = {id : int, start : int, size : int, regEntry : int, frame : int, need : int, landings : landing list,
+             syncs : sync list, sets : set list}
 ```
 
 A function's code.
 
 Its id, where it starts in the code and its size, the offset of its
 entry for a known call (arguments in registers), its frame's slots,
-the room it wants above its base and its landings.
+the room it wants above its base and its landings; and, of a frame of
+more than 64 slots, its syncs, and the sets that these and the
+landings have, each once.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -81,6 +127,8 @@ the room it wants above its base and its landings.
 | <a name="fld-func.frame"></a>`frame` | `int` |  |
 | <a name="fld-func.need"></a>`need` | `int` |  |
 | <a name="fld-func.landings"></a>`landings` | `landing list` |  |
+| <a name="fld-func.syncs"></a>`syncs` | `sync list` |  |
+| <a name="fld-func.sets"></a>`sets` | `set list` |  |
 
 ### <a name="type-image"></a>`image`
 

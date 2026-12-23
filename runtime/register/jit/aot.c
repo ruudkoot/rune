@@ -131,8 +131,8 @@ static uint64_t nat_h_apply(VM *vm, int64_t cbo, int64_t nt) {
         vm->stack[to - 2] = vm->stack[cb - 2];
         memmove(vm->stack + to, vm->stack + cb, (size_t)n * sizeof(Value));
     }
-    /* (native code reads no slot it has not written, and the room is that of its own frame) */
-    if (!vm->prog.funcs[target].native_slots)
+    /* (one whose arity the section gives, native or not, reads no register it has not written) */
+    if (!vm->prog.funcs[target].has_meta)
         for (uint32_t i = n; i < vm->prog.funcs[target].nlocals; i++) vm->stack[to + i] = mk_unit();
     vm->sp = old_sp;
     return 2 * (uint64_t)target + 1;
@@ -230,7 +230,6 @@ static uint64_t helper_of(VM *vm, JitProgram *jit, const char *name) {
             double (*f)(double, double) = libm[i].f2; FN(f);
         }
     if (strcmp(name, "leave") == 0) return (uint64_t)(uintptr_t)jit->leave_at;
-    if (strcmp(name, "fillfrom") == 0) return (uint64_t)(uintptr_t)&jit->fill_from;
     if (name[0] == 'P') {
         char *end;
         long k = strtol(name + 1, &end, 10);
@@ -276,8 +275,17 @@ static void nat_refuse(const char *path, const char *why) {
    each one's slot, its name's length and name), the reals (the offset of
    each one's bits and its constant), the functions (id, start, size,
    register entry, frame, room, landings and each landing's offset, pc and
-   mask) and the code */
-enum { NAT_VERSION = 2, NAT_HEADER = 44, NAT_AARCH64 = 4, NAT_RAW = 8, NAT_ALIGN = JIT_TARGET == 2 ? 4096 : 16 };
+   mask) and the code. A function whose frame has more than 64 slots has
+   after its landings how many syncs it has and how many sets of slots past
+   the 64th, those, each how many of its words, of 64 slots, are not 0 and
+   of each of these its number, from 0, and the word, the set of each
+   landing, and of each sync its pc and its set, by which the collector
+   finds what is live past the 64th in the frame that runs (vm_top_far;
+   the first 64's word is VM.top_live) */
+enum { NAT_VERSION = 3, NAT_HEADER = 44, NAT_AARCH64 = 4, NAT_RAW = 8, NAT_ALIGN = JIT_TARGET == 2 ? 4096 : 16 };
+
+/* the words a mask of a frame of so many slots has past its first */
+static uint32_t nat_words(uint32_t frame) { return frame > 64 ? (frame - 1) / 64 : 0; }
 
 void nat_load(VM *vm, JitProgram *jit) {
     const LinkedProgram *lp = vm->linked;
@@ -320,7 +328,18 @@ void nat_load(VM *vm, JitProgram *jit) {
     const uint8_t *reals = p;
     p += 8 * (size_t)nreal;
     const uint8_t *funcs = p;
-    for (uint32_t i = 0; i < nnat; i++) { if (p + 28 > end) nat_refuse(path, "cut short"); p += 28 + 16 * (size_t)rd32(p + 24); }
+    for (uint32_t i = 0; i < nnat; i++) {
+        if (p + 28 > end) nat_refuse(path, "cut short");
+        size_t words = nat_words(rd32(p + 16)), nlands = rd32(p + 24);
+        p += 28 + 16 * nlands;
+        if (words) {
+            if (p + 8 > end) nat_refuse(path, "cut short");
+            size_t nsyncs = rd32(p), nsets = rd32(p + 4);
+            p += 8;
+            for (size_t k = 0; k < nsets; k++) { if (p + 4 > end) nat_refuse(path, "cut short"); p += 4 + 12 * (size_t)rd32(p); }
+            p += 4 * nlands + 8 * nsyncs;
+        }
+    }
     const uint8_t *code = p;
     /* the code after the table in an image; in an executable, linked */
     if (code > end || (size_t)(end - code) != (lp ? 0 : ncode)) nat_refuse(path, "its sizes do not add up");
@@ -368,8 +387,24 @@ void nat_load(VM *vm, JitProgram *jit) {
     for (uint32_t i = 0; i < nnat; i++) {
         uint32_t fid = rd32(p), start = rd32(p + 4), fsize = rd32(p + 8), frame = rd32(p + 16);
         uint32_t need = rd32(p + 20), nlands = rd32(p + 24);
-        const uint8_t *lp = p + 28;
+        uint32_t words = nat_words(frame), nsyncs = 0, nsets = 0;
+        const uint8_t *lp = p + 28, *numbers = NULL;
+        uint64_t *sets = NULL;
         p += 28 + 16 * (size_t)nlands;
+        if (words) {
+            nsyncs = rd32(p); nsets = rd32(p + 4); p += 8;
+            sets = calloc((size_t)nsets * words + 1, sizeof *sets);
+            if (!sets) { fprintf(stderr, "runevm: out of memory (native)\n"); exit(2); }
+            for (uint32_t k = 0; k < nsets; k++) {
+                uint32_t n = rd32(p);
+                for (p += 4; n; n--, p += 12) {
+                    if (rd32(p) >= words) nat_refuse(path, "a slot out of range");
+                    sets[(size_t)k * words + rd32(p)] = rd64(p + 4);
+                }
+            }
+            numbers = p;
+            p += 4 * (size_t)nlands + 8 * (size_t)nsyncs;
+        }
         if (fid >= nprog || start > ncode || fsize > ncode - start) nat_refuse(path, "a function out of range");
         CodeObject *co = &jit->codes[fid];
         Function *fn = &vm->prog.funcs[fid];
@@ -386,18 +421,30 @@ void nat_load(VM *vm, JitProgram *jit) {
                 for (uint32_t k = fn->nlocals; k < frame; k++) vm->stack[REG_HEADER + k] = mk_unit();
                 vm->sp = REG_HEADER + frame;
                 top = 1;
-            } else { skipped++; continue; }
+            } else { free(sets); skipped++; continue; }
         }
         free(co->land_offs); free(co->land_pcs);
         co->land_offs = malloc((nlands ? nlands : 1) * sizeof *co->land_offs);
         co->land_pcs = malloc((nlands ? nlands : 1) * sizeof *co->land_pcs);
-        uint32_t *pcs = malloc((nlands ? nlands : 1) * sizeof *pcs);
-        uint64_t *masks = malloc((nlands ? nlands : 1) * sizeof *masks);
-        if (!co->land_offs || !co->land_pcs || !pcs || !masks) { fprintf(stderr, "runevm: out of memory (native)\n"); exit(2); }
+        size_t rows = (size_t)nlands + nsyncs;
+        uint32_t *pcs = malloc((rows ? rows : 1) * sizeof *pcs);
+        uint64_t *masks = malloc((rows ? rows : 1) * sizeof *masks);
+        uint32_t *set_of = malloc((rows ? rows : 1) * sizeof *set_of);
+        if (!co->land_offs || !co->land_pcs || !pcs || !masks || !set_of) { fprintf(stderr, "runevm: out of memory (native)\n"); exit(2); }
         for (uint32_t k = 0; k < nlands; k++) {
             co->land_offs[k] = rd32(lp + 16 * k);
             co->land_pcs[k] = pcs[k] = rd32(lp + 16 * k + 4);
             masks[k] = rd64(lp + 16 * k + 8);
+        }
+        if (words) {
+            const uint8_t *s = numbers + 4 * (size_t)nlands;
+            for (uint32_t k = 0; k < nlands; k++) set_of[k] = rd32(numbers + 4 * (size_t)k);
+            for (uint32_t k = 0; k < nsyncs; k++) {
+                pcs[nlands + k] = rd32(s + 8 * (size_t)k);
+                masks[nlands + k] = ~(uint64_t)0;   /* (VM.top_live says) */
+                set_of[nlands + k] = rd32(s + 8 * (size_t)k + 4);
+            }
+            for (size_t k = 0; k < rows; k++) if (set_of[k] >= nsets) nat_refuse(path, "a set out of range");
         }
         co->nlands = nlands;
         free(co->osr_pcs); free(co->osr_offs);
@@ -425,8 +472,8 @@ void nat_load(VM *vm, JitProgram *jit) {
            frame it has not written (and the collector finds each slot a
            value: the stack's clean part, and a dead one made unit) */
         if (jit->fill_from) jit->fill_from[fid] = fn->nlocals;
-        reg_frame_live_set(vm, fid, nlands, pcs, masks);
-        free(pcs); free(masks);
+        reg_frame_live_set(vm, fid, (uint32_t)rows, pcs, masks, set_of, nsets, sets);
+        free(pcs); free(masks); free(set_of); free(sets);
         if (vm->jit.perf_map) jit_perf_map(vm, jit, fid);
     }
     /* flag 1: some functions give results past the first in registers to

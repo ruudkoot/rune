@@ -59,12 +59,15 @@ typedef struct Function {
     /* What is live where a frame of the function waits for a call
        (runtime/register/live.c), made when the collector first asks: the
        pcs calls return to, in a table of nlive slots by a hash of the pc,
-       and the registers live at each. Not in a file or an image; they go
-       with the program (program_free_meta). */
+       and the registers live at each: a word of the first 64, and of a
+       function of more than those the words for the rest, 64 to each
+       (live.c, more_block; NULL where there are none: all live). Not in a
+       file or an image; they go with the program (program_free_meta). */
     int live_made;
     uint32_t nlive;
     uint32_t *live_pc;
     uint64_t *live_at;
+    uint64_t *live_more;
 } Function;
 
 /* What a register holds, as the compiler says (Low.rep; the numbers are the
@@ -586,11 +589,13 @@ typedef struct VM {
     Obj *real_boxes[REAL_BOXES];   /* the boxes of the reals that have no immediate and are everywhere
                                       (value.h): made as the VM starts, roots, in an image */
     /* Which registers of function FUNC are live while a frame of it waits
-       for the call that returns to RET_PC (bit r for register r; those past
-       the 64th are live), for the collector's roots (heap.c). NULL where
-       the engine does not say, and every slot of the stack is a root: the
-       stack bytecode. */
+       for the call that returns to RET_PC (bit r for register r), for the
+       collector's roots (heap.c). NULL where the engine does not say, and
+       every slot of the stack is a root: the stack bytecode. frame_more
+       gives, of a function of more than 64, the words for the others, 64 to
+       each, NULL where they are not known and all live. */
     uint64_t (*frame_live)(struct VM *vm, uint32_t func, uint32_t ret_pc);
+    const uint64_t *(*frame_more)(struct VM *vm, uint32_t func, uint32_t ret_pc);
     /* The values that C holds across a collection (docs/plans/heap-layout.md,
        D9 and M8): a handle is an index here, the table is a root, and what a
        handle names is found again after the object moved. The free entries
@@ -1159,9 +1164,16 @@ void vm_safepoints_restore(VM *vm, const NativeSafepoints *saved);
 int vm_callback_loop(VM *vm); /* interpreter only; never enters a driver or JIT */
 int vm_callback_apply(VM *vm, size_t closure, const char *input, size_t length, char *output, size_t capacity, size_t *written);
 /* the registers of the frame f that waits below the frame above -- how
-   many (*n), at its base -- and which of them are live, bit r for register
-   r, those past the 64th all (runtime/callback.c) */
+   many (*n), at its base -- and which of the first 64 are live, bit r for
+   register r (runtime/callback.c). Those past them, which few frames have,
+   are all taken for live, once vm_frame_far has made unit the ones among
+   them, before the slot end, that are not (VM.frame_more): the walk of all
+   the frames a deep recursion has is as short as without them. */
 uint64_t vm_frame_slots(VM *vm, const FrameRef *f, const FrameRef *above, uint32_t *n);
+void vm_frame_far(VM *vm, const FrameRef *f, const FrameRef *above, uint32_t n, size_t end);
+/* the same of the frame that runs, whose first 64 are VM.top_live, where
+   vm_frame_top_live says that compiled code told them */
+void vm_top_far(VM *vm, const FrameRef *top, uint32_t n);
 int vm_loop(VM *vm);                         /* the dispatch loop alone, from vm->pc */
 /* The options of the JIT (--jit=MODE, --jit-stats, --jit-check), which
    runtime/register takes and runevm-stack refuses: 1 when the option is taken, 0 when it is

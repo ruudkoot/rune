@@ -63,6 +63,15 @@ struct
        else storeSlot (env, #r e from, slot),
      copy = fn {from, slot} => fn env => (loadSlot (env, from, s0); storeSlot (env, s0, slot))}
 
+  (* A switch of tableMin cases or more, not too far apart, goes through a
+     table, whose first entry is number 0's where the first case's is at most
+     tableLead (no number to take off); up to fewCases are told apart one
+     after the other (switchCode). *)
+  val tableMin = 6
+  val tableLead = 8
+  val fewCases = 4
+  fun dense (span : IntInf.int, n) = IntInf.< (span, IntInf.fromInt (4 * n + 8))
+
   fun isImmRep r = case r of L.RInt => true | L.RWord => true | L.RChar => true | L.RCon0 => true | L.RUnit => true
                            | _ => false
 
@@ -215,20 +224,25 @@ struct
       val selBlock = ref 0
       fun polled () = Array.update (pollsIn, !selBlock, true)
       (* A real's class: F (its bits in an xmm) where it is made by an
-         operation on reals, or used by them often enough to be worth
-         decoding once; else G, the value as it came (a box or an
-         immediate), decoded at each use on reals. A real only passed on --
-         from a call or a record to a call, a record or a return -- is never
-         decoded, nor spilled as a box made again. A 64-bit number as well,
-         but that one made by an operation is F only where another reads it,
-         or a block's parameter that is F takes it: else its value is made
-         where it is, which is an immediate below 63 bits; and one widened
-         from an int or a word, whose value it has, where its bits are read:
-         not where it is but narrowed again (fNarrowed). *)
+         operation on reals, or used by them often enough to be worth decoding
+         once; else G, the value as it came (a box or an immediate), decoded at
+         each use on reals. A real only passed on -- from a call or a record to
+         a call, a record or a return -- is never decoded, nor spilled as a box
+         made again. But a block's parameter only passed on in jumps to
+         parameters that are F, and given in every jump to it what is F
+         already, is F (fPassed), or each of those jumps would decode it: what
+         a loop keeps for one within it. A 64-bit number as well, but that one
+         made by an operation is F only where another reads it, or a block's
+         parameter that is F takes it: else its value is made where it is,
+         which is an immediate below 63 bits; and one widened from an int or a
+         word, whose value it has, where its bits are read: not where it is but
+         narrowed again (fNarrowed). *)
       val fUses = Array.array (nvars + 1, 0)
       val fNarrowed = Array.array (nvars + 1, false)
       val fMade = Array.array (nvars + 1, false)
       val fWidened = Array.array (nvars + 1, false)
+      val fConst = Array.array (nvars + 1, false)
+      val fPassed = Array.array (nvars + 1, false)
       val joined = Array.array (nvars + 1, false)
       fun read v = Array.update (fUses, v, Array.sub (fUses, v) + 1)
       val () =
@@ -247,25 +261,62 @@ struct
                                               | (Shifts, v :: _) => read v
                                               | _ => ());
                                              Array.update (fMade, x, true)))
+                                | L.Def (x, L.Const (Literal.CReal _)) => Array.update (fConst, x, true)
+                                | L.Def (x, L.Const (Literal.CInt64 _)) => Array.update (fConst, x, true)
+                                | L.Def (x, L.Const (Literal.CWord64 _)) => Array.update (fConst, x, true)
                                 | _ => ()) instrs)) blocks
+      val () = List.app (fn x => Array.update (joined, x, false)) (#params f)
+      fun isF x =
+        Array.sub (fPassed, x)
+        orelse (case repOf x of
+                  L.RReal => Array.sub (fMade, x) orelse Array.sub (fUses, x) >= (if Array.sub (joined, x) then 1 else 2)
+                | r =>
+                    is64 r
+                    andalso (if Array.sub (joined, x) orelse Array.sub (fMade, x) then Array.sub (fUses, x) > 0 orelse Array.sub (fNarrowed, x)
+                             else Array.sub (fUses, x) >= (if Array.sub (fWidened, x) then 1 else 2)))
+      (* fPassed: of all the parameters that may be so, those are left that
+         neither a use nor a value given them rules out, whatever the others
+         become, until none is *)
+      fun hasBits r = r = L.RReal orelse is64 r
+      fun mayPass x = hasBits (repOf x) andalso Array.sub (joined, x) andalso Array.sub (uses, x) > 0 andalso not (isF x)
+      val passing = List.foldl (fn ({params, ...} : L.block, acc) => List.foldl (fn (x, acc) => if mayPass x then x :: acc else acc) acc params)
+                               [] blocks
+      val () =
+        if null passing then ()
+        else
+          let
+            val () = List.app (fn x => Array.update (fPassed, x, true)) passing
+            (* a parameter and what a jump gives it *)
+            val given =
+              List.foldl (fn ({transfer, ...} : L.block, acc) =>
+                            case transfer of
+                              L.Goto (l, vs) =>
+                                ListPair.foldl (fn (q, v, acc) => if hasBits (repOf q) orelse hasBits (repOf v) then (q, v) :: acc else acc) acc
+                                               (case IntMap.find (paramsOf, l) of SOME ps => ps | NONE => [], vs)
+                            | _ => acc) [] blocks
+            fun bits v = isF v orelse Array.sub (fConst, v) orelse is64 (repOf v) andalso (Array.sub (fMade, v) orelse Array.sub (fWidened, v))
+            (* the uses that are such jumps *)
+            val jumps = Array.array (nvars + 1, 0)
+            fun drop x = Array.update (fPassed, x, false)
+            fun settle xs =
+              let
+                val () = List.app (fn x => Array.update (jumps, x, 0)) xs
+                val () = List.app (fn (q, v) => if repOf q = repOf v andalso isF q then Array.update (jumps, v, Array.sub (jumps, v) + 1) else ()) given
+                val () = List.app (fn (q, v) => if Array.sub (fPassed, q) andalso not (repOf q = repOf v andalso bits v) then drop q else ()) given
+                val () = List.app (fn x => if Array.sub (jumps, x) < Array.sub (uses, x) then drop x else ()) xs
+                val left = List.filter (fn x => Array.sub (fPassed, x)) xs
+              in if List.length left = List.length xs then () else settle left end
+          in settle passing end
       val () =
         List.app (fn ({transfer, ...} : L.block) =>
                     case transfer of
                       L.Goto (l, vs) =>
                         ListPair.app (fn (q, v) => if is64 (repOf v) andalso (Array.sub (fMade, v) orelse Array.sub (fWidened, v))
                                                       andalso Array.sub (fUses, v) = 0
-                                                      andalso is64 (repOf q) andalso (Array.sub (fUses, q) > 0 orelse Array.sub (fNarrowed, q))
+                                                      andalso is64 (repOf q) andalso isF q
                                                    then Array.update (fUses, v, 1) else ())
                                      (case IntMap.find (paramsOf, l) of SOME ps => ps | NONE => [], vs)
                     | _ => ()) blocks
-      val () = List.app (fn x => Array.update (joined, x, false)) (#params f)
-      fun isF x =
-        case repOf x of
-          L.RReal => Array.sub (fMade, x) orelse Array.sub (fUses, x) >= (if Array.sub (joined, x) then 1 else 2)
-        | r =>
-            is64 r
-            andalso (if Array.sub (joined, x) orelse Array.sub (fMade, x) then Array.sub (fUses, x) > 0 orelse Array.sub (fNarrowed, x)
-                     else Array.sub (fUses, x) >= (if Array.sub (fWidened, x) then 1 else 2))
       (* every variable's vreg, made where it is first needed *)
       fun var x =
         let val v = Array.sub (vmap, x)
@@ -1351,34 +1402,16 @@ struct
         let val d = newG ()
         in emitI (plain ("load", [v], [d], false, fn Env e => NS.loadField (#seq e (), #d e d, #r e v, i))); defValue (x, d) end
 
-      (* the callee's registers past n made unit from what fill_from says (a
-         function whose code reads one it has not written; jit_fill_from),
-         its index in s0 (clobbered) or known; at the callee's base cb *)
-      fun fillUnit (Env e, cb, n, fidK : int option, t) =
-        let
-          val seq = #seq e val loop = #lab e () val done = #lab e () val ok = #lab e ()
-        in
-          M.loadPlace (#ins e, #helperOp e "fillfrom", t);
-          N.ld64 (seq (), t, t, 0);
-          (case fidK of
-             SOME g => N.ld32 (seq (), t, t, 4 * g)
-           | NONE => M.ld32x (seq (), t, t, s0));
-          N.cmpRI (seq (), t, n); #jcc e (N.AboveEq, ok);
-          N.movRI (seq (), t, IntInf.fromInt n);
-          #bind e ok;
-          (case fidK of
-             SOME g => N.movRI (seq (), s0, IntInf.fromInt (#bcLocals info g))
-           | NONE => (N.mulRI (seq (), s0, s0, NL.FUNCTION_SIZE);
-                      N.addRM (seq (), s0, VMR, NL.VM_FUNCS);
-                      N.ld32 (seq (), s0, s0, NL.FUNCTION_NLOCALS)));
-          #bind e loop;
-          N.cmpRR (seq (), t, s0); #jcc e (N.AboveEq, done);
-          M.st64xi (seq (), BASE, t, cb, 1);
-          N.addRI (seq (), t, 1); #jmp e loop;
-          #bind e done
-        end
-
-      (* ---- calls ---- *)
+      (* ---- calls ----
+         No caller fills a callee's registers past its arguments, as tier 2's
+         do not (make_registers, register/jit/emit.c): they lie in the
+         stack's clean part (VM.stack_clean, vm.h), whose slots hold values,
+         every one, for the collector to find, and the code of a function
+         whose arity the representations section gives reads none that it has
+         not written. Every function of the program has its arity there
+         (NativeBackend.imageOf); one of a unit loaded since that has not is
+         reached through a closure alone, by the general path, which fills
+         them (nat_h_apply). *)
       (* arguments into registers in parallel: the vregs', then the immediates *)
       fun argsToRegs (env as Env e, args : field list) =
         let
@@ -1473,7 +1506,6 @@ struct
                   roomFor (env, g, cb, grow);
                   #bind e back;
                   argsToSlots (env, args, cb);
-                  fillUnit (env, cb, n, SOME g, s1);
                   N.st64i (seq (), BASE, cb - 2 * vsize, 1);
                   M.returnWord (seq (), s1, land);
                   N.st64 (seq (), BASE, cb - vsize, s1);
@@ -1490,8 +1522,9 @@ struct
          TAILCALL, TAILCALLN): the closure's function word into s1, checked as
          the loop checks it -- a closure of one has its function in field 0, one
          of more its arity in the contag and CLOSURE_NARY of its function in
-         field 0; anything else takes the general path (nat_h_apply, aot.c, as
-         reg_apply) -- the room, the frame, the entry *)
+         field 0, of a function of the program; anything else takes the
+         general path (nat_h_apply, aot.c, as reg_apply) -- the room, the
+         frame, the entry *)
       fun closureCall (xo, f0, vs, tail) =
         let
           val fv = valueOf f0
@@ -1546,31 +1579,21 @@ struct
                      #bind e papv;
                      N.ld64 (seq (), s0, BASE, cbG);
                      if tail then M.return (#ins e, BASE, ~vsize) else #jmp e afterLand))
-              (* the function's word into s1: field 0, where n is not 1 made of CLOSURE_NARY's *)
-              fun field0 () = N.ld64 (seq (), s1, cr, NL.OBJ_FIELDS)
-              fun ofNary () = (N.sarRI (seq (), s1, 1); N.neg (seq (), s1); N.addRI (seq (), s1, NL.CLOSURE_NARY0))
+              (* the function's word into s1: field 0, where n is not 1 that of
+                 f for CLOSURE_NARY(f)'s, whose words add up to the same *)
+              fun functionWord () =
+                (N.ld64 (seq (), s1, cr, NL.OBJ_FIELDS);
+                 if n = 1 then () else (N.neg (seq (), s1); N.addRI (seq (), s1, 2 * NL.CLOSURE_NARY0 + 2)))
               val grow = #slow e (fn () =>
                            (claimRoom (env, tr, fv :: fvs args);
-                            field0 (); if n = 1 then () else (ofNary (); retag (env, s1, s1));
+                            functionWord ();
                             #jmp e back))
             in
-              if n = 1 then
-                (field0 ();
-                 N.ld32 (seq (), s0, VMR, NL.VM_NFUNCS);
-                 retag (env, s0, s0);
-                 N.cmpRR (seq (), s1, s0);
-                 #jcc e (N.AboveEq, bad))
-              else
-                (M.cmp16MI (seq (), cr, NL.OBJ_CONTAG, n);
-                 #jcc e (N.NotEqual, bad);
-                 field0 ();
-                 N.cmpRI (seq (), s1, 2 * NL.CLOSURE_NARY0 + 1);
-                 #jcc e (N.Greater, bad);
-                 ofNary ();
-                 N.ld32 (seq (), s0, VMR, NL.VM_NFUNCS);
-                 N.cmpRR (seq (), s1, s0);
-                 #jcc e (N.AboveEq, bad);
-                 retag (env, s1, s1));
+              if n = 1 then () else (M.cmp16MI (seq (), cr, NL.OBJ_CONTAG, n); #jcc e (N.NotEqual, bad));
+              functionWord ();
+              (* unsigned: what no function has for a word is negative *)
+              N.cmpRI (seq (), s1, 2 * #nprog info + 1);
+              #jcc e (N.AboveEq, bad);
               N.ld64 (seq (), s0, VMR, NL.VM_JIT_CALLS);
               N.ld64x (seq (), tr, s0, s1, 8, 0);
               N.leax (seq (), tr, BASE, tr, vsize, cb - vsize * NL.ROOM_SLACK);
@@ -1579,8 +1602,6 @@ struct
               #bind e back;
               argsToSlots (env, args, cb);
               N.st64 (seq (), BASE, cb - 2 * vsize, cr);
-              movRR (env, s1, s0); N.shrRI (seq (), s0, 1);
-              fillUnit (env, cb, n, NONE, tr);
               returnTo cb;
               enterWord cb;
               if tail then ()
@@ -1806,7 +1827,6 @@ struct
                    roomFor (env, g, 0, grow);
                    #bind e back;
                    argsToSlots (env, args, 0);
-                   fillUnit (env, 0, n, SOME g, s1);
                    N.st64i (seq (), BASE, ~2 * vsize, 1);
                    enter (env, g, 0)
                  end
@@ -1836,6 +1856,86 @@ struct
           end)
       (* to where the frame's return word says, the value in s0 *)
       and returns (Env e) = M.return (#ins e, BASE, ~vsize)
+      (* A switch's code: x, kept, its value's word (tagged) or a
+         constructor's tag, to the block of its case, or to dj; none is below
+         least, where given. Many cases that lie closely go through a table of
+         the code (Env's table): the number less the least case's, one
+         comparison, unsigned, for both ends, and the entry's distance from the
+         table's start added to it. Fewer, or some far apart, are told apart by
+         comparisons: in halves down to fewCases, then one after the other,
+         two at a time where they are the least the number may be. s0 and s1
+         are its own (s0 may be x). *)
+      fun switchCode (env as Env e, x, isTagged, least : int option, cases : (int * int) list, dj) =
+        let
+          val seq = #seq e
+          val cs = Vector.fromList (msort (fn ((j, _), (k, _)) => j < k) cases)
+          val n = Vector.length cs
+          fun key i = #1 (Vector.sub (cs, i))
+          fun block i = #2 (Vector.sub (cs, i))
+          fun word k = if isTagged then tagged (IntInf.fromInt k) else IntInf.fromInt k
+          (* unsigned where nothing is below least *)
+          val below = if isSome least then N.Below else N.Less
+          fun compare k = M.cmpImm (seq (), x, word k)
+          (* the cases from i to j - 1, for a number above low and at most
+             high, where known *)
+          fun halves (i, j, low : int option, high : int option) =
+            if j - i <= fewCases then inTurn (i, j, low, high)
+            else
+              let val m = (i + j) div 2 val l = #lab e ()
+              in
+                compare (key m);
+                #jcc e (below, l);
+                #jcc e (N.Equal, block m);
+                halves (m + 1, j, SOME (key m), high);
+                #bind e l;
+                halves (i, m, low, SOME (key m - 1))
+              end
+          (* from the first on: where that is the least the number may be,
+             one comparison with the next number tells the two apart *)
+          and inTurn (i, j, low, high) =
+            if i = j then #jmp e dj
+            else
+              let val lowest = case low of SOME l => l = key i - 1 | NONE => false
+              in
+                if lowest andalso high = SOME (key i) then #jmp e (block i)
+                else if lowest andalso i + 1 < j andalso key i = key (i + 1) - 1 then
+                  (compare (key (i + 1));
+                   #jcc e (below, block i);
+                   if high = SOME (key (i + 1)) then #jmp e (block (i + 1))
+                   else (#jcc e (N.Equal, block (i + 1)); inTurn (i + 2, j, SOME (key (i + 1)), high)))
+                else (compare (key i); #jcc e (N.Equal, block i); inTurn (i + 1, j, if lowest then SOME (key i) else low, high))
+              end
+        in
+          if n < tableMin orelse not (dense (IntInf.- (IntInf.fromInt (key (n - 1)), IntInf.fromInt (key 0)), n))
+          then halves (0, n, Option.map (fn k => k - 1) least, NONE)
+          else
+            let
+              (* from 0 where the least is little more *)
+              val first = if key 0 > 0 andalso key 0 <= tableLead then 0 else key 0
+              val size = key (n - 1) - first + 1
+              val entries = Array.array (size, dj)
+              val () = Vector.app (fn (k, l) => Array.update (entries, k - first, l)) cs
+              val table = #table e (Array.vector entries)
+              val step = if isTagged then 2 else 1
+              (* (what a 31-bit int holds in the instruction, the same on every host the compiler is built with: R41) *)
+              val from =
+                if first = 0 then x
+                else if first > ~536870912 andalso first < 536870912 then (N.lea (seq (), s0, x, ~ (IntInf.toInt (word first))); s0)
+                else (movRR (env, x, s0); N.movRI (seq (), s1, word first); N.subRR (seq (), s0, s1); s0)
+              (* (the word of 0 is 1) *)
+              val odd = if first = 0 andalso isTagged then 1 else 0
+            in
+              N.cmpRI (seq (), from, step * size + odd);
+              #jcc e (N.AboveEq, dj);
+              N.leaLabel (seq (), s1, table);
+              M.ld32sx (seq (), s0, s1, from, 4 div step, ~2 * odd);
+              N.addRR (seq (), s0, s1);
+              M.jumpReg (#ins e, s0)
+            end
+        end
+      fun switch (name, v, cases, d, code) =
+        let val g = valueOf v val cs = List.map (fn (k, l) => (k, bix l)) cases val dj = bix d
+        in branch (name, [g], dj :: List.map #2 cs, fn env as Env e => code (env, #r e g, cs, dj)) end
       fun transfer (i, t, fused) =
         case (curBlock := i; t) of
           L.Goto (l, vs) => goto (i, l, vs)
@@ -1867,28 +1967,11 @@ struct
                        end)
                  end)
         | L.Switch (v, cases, d) =>
-            let val g = valueOf v val cs = List.map (fn (k, l) => (k, bix l)) cases val dj = bix d
-            in branch ("switch", [g], dj :: List.map #2 cs, fn env as Env e =>
-                 if repOf v = L.RCon0 then
-                   (List.app (fn (k, j) => (N.cmpRI (#seq e (), #r e g, 2 * k + 1); #jcc e (N.Equal, j))) cs;
-                    #jmp e dj)
-                 else
-                   (movRR (env, #r e g, s0); NS.tagOfCon (#seq e (), s0);
-                    List.app (fn (k, j) => (N.cmpRI (#seq e (), s0, k); #jcc e (N.Equal, j))) cs;
-                    #jmp e dj))
-            end
-        | L.SwitchInt (v, cases, d) =>
-            let val g = valueOf v val cs = List.map (fn (k, l) => (k, bix l)) cases val dj = bix d
-            in branch ("switchint", [g], dj :: List.map #2 cs, fn env as Env e =>
-                 (List.app (fn (k, j) => (cmpImm (env, #r e g, tagged (IntInf.fromInt k)); #jcc e (N.Equal, j))) cs;
-                  #jmp e dj))
-            end
-        | L.SwitchWord (v, cases, d) =>
-            let val g = valueOf v val cs = List.map (fn (k, l) => (k, bix l)) cases val dj = bix d
-            in branch ("switchword", [g], dj :: List.map #2 cs, fn env as Env e =>
-                 (List.app (fn (k, j) => (cmpImm (env, #r e g, tagged (IntInf.fromInt k)); #jcc e (N.Equal, j))) cs;
-                  #jmp e dj))
-            end
+            switch ("switch", v, cases, d, fn (env as Env e, g, cs, dj) =>
+              if repOf v = L.RCon0 then switchCode (env, g, true, SOME 0, cs, dj)
+              else (movRR (env, g, s0); NS.tagOfCon (#seq e (), s0); switchCode (env, s0, false, SOME 0, cs, dj)))
+        | L.SwitchInt (v, cases, d) => switch ("switchint", v, cases, d, fn (env, g, cs, dj) => switchCode (env, g, true, NONE, cs, dj))
+        | L.SwitchWord (v, cases, d) => switch ("switchword", v, cases, d, fn (env, g, cs, dj) => switchCode (env, g, true, SOME 0, cs, dj))
         | L.Return v =>
             if #resultRegs info (#id f) > 0 then
               (* the places in registers: those the block's last call

@@ -410,6 +410,10 @@ bin/rune-compiler-store-tests.rbc: $(RUNE) $(STORE_TEST_SRCS) FORCE
 bin/rune-compiler-witness-tests.rbc: $(RUNE) tests/compiler/witness-tests.build FORCE
 	$(RUNE) --build tests/compiler/witness-tests.build -o $@
 	touch $@
+# the verifier of the native back end (the ir-and-optimization roadmap's M18)
+bin/rune-native-verify-tests.rbc: $(RUNE) tests/compiler/native-verify.build FORCE
+	$(RUNE) --build tests/compiler/native-verify.build -o $@
+	touch $@
 # Its programs are tests of the runner now (tests/runner/main.sml), which makes
 # what they need: this target is their alias, for one release.
 test-compiler-state: bin/rune-test
@@ -3330,7 +3334,7 @@ CHECK_TOOLS := vm boot runedoc basis-cache all repl dap kernel \
                bin/rune-lsp-worker-wire-tests.rbc bin/rune-lsp-worker-process-tests.rbc bin/rune-lsp-worker-echo.rbc \
                bin/rune-lsp-worker-analysis-tests.rbc bin/rune-lsp-analysis-worker.rbc bin/rune-lsp-jobs-tests.rbc bin/rune-lsp-semantic-tests.rbc \
                bin/rune-compiler-state-audit bin/rune-compiler-state-model.rbc bin/rune-compiler-state-duplicate.rbc bin/rune-compiler-state-tests.rbc \
-               bin/rune-compiler-witness-tests.rbc bin/rune-compiler-store-tests.rbc bin/rune-migrate \
+               bin/rune-compiler-witness-tests.rbc bin/rune-native-verify-tests.rbc bin/rune-compiler-store-tests.rbc bin/rune-migrate \
                bin/rune-boot bin/rune.rbc bin/rune.stack.rbc bin/runedoc.rbc bin/runedoc.stack.rbc \
                build/librune.a bin/runevm-gcbits bin/runevm-cards bin/runevm-escape bin/runevm-stack-escape \
                bin/runevm-census heapsim bin/runeisa.rbc build/bench-catalog.rbc \

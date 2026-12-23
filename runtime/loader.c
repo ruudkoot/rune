@@ -433,8 +433,9 @@ void program_free_meta(Program *p) {
         free(fn->loops);
         free(fn->live_pc);
         free(fn->live_at);
+        free(fn->live_more);
         fn->reps = NULL; fn->blocks = NULL; fn->loops = NULL;
-        fn->live_pc = NULL; fn->live_at = NULL;
+        fn->live_pc = NULL; fn->live_at = NULL; fn->live_more = NULL;
         fn->nblocks = fn->nloops = fn->nlive = 0;
         fn->has_meta = fn->live_made = 0;
     }
@@ -542,7 +543,7 @@ static void undo(VM *vm, Mark m) {
     Program *p = &vm->prog;
     for (uint32_t i = m.nfuncs; i < p->nfuncs; i++) {
         Function *fn = &p->funcs[i];
-        free(fn->name); free(fn->reps); free(fn->loops); free(fn->live_pc); free(fn->live_at);
+        free(fn->name); free(fn->reps); free(fn->loops); free(fn->live_pc); free(fn->live_at); free(fn->live_more);
         for (uint32_t b = 0; fn->blocks && b < fn->nblocks; b++) free(fn->blocks[b].params);
         free(fn->blocks);
     }

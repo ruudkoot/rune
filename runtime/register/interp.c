@@ -181,6 +181,7 @@ int vm_loop(VM *vm) {
     make_room(vm);
 #ifndef RUNE_ROOTS_ALL   /* the switch: every register a root, as before heap-layout M6 */
     vm->frame_live = reg_frame_live;
+    vm->frame_more = reg_frame_more;
 #endif
 #ifdef RUNE_BARRIER_CARDS
     heap_cards(vm);

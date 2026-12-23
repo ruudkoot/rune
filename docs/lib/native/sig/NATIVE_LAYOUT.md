@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 104 of 104 entries documented |
+| Documentation | 103 of 103 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_layout.sml](../../../../lib/native/native_layout.sml) |
 
@@ -74,7 +74,6 @@ sig
   val <a href="#val-vm_dbg">VM_DBG</a> : int
   val <a href="#val-vm_raise_mark">VM_RAISE_MARK</a> : int
   val <a href="#val-vm_rets">VM_RETS</a> : int
-  val <a href="#val-vm_nfuncs">VM_NFUNCS</a> : int
   val <a href="#val-vm_funcs">VM_FUNCS</a> : int
   val <a href="#val-vm_linked">VM_LINKED</a> : int
   val <a href="#val-vm_ret_word">VM_RET_WORD</a> : int
@@ -448,14 +447,6 @@ val VM_RETS : int
 ```
 
 [`VM_RETS`](#val-vm_rets) is `offsetof(VM, rets)`.
-
-### <a name="val-vm_nfuncs"></a>`VM_NFUNCS`
-
-```sml
-val VM_NFUNCS : int
-```
-
-[`VM_NFUNCS`](#val-vm_nfuncs) is `offsetof(VM, prog.nfuncs)`.
 
 ### <a name="val-vm_funcs"></a>`VM_FUNCS`
 
