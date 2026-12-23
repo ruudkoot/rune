@@ -659,7 +659,10 @@ images of `tests/aot`, `tests/perf` and `tests/lang` and executables, the
 compiler one of them, run under qemu, or by the machine where it is such a
 one (`.github/workflows/aarch64.yml`), against the VM; and
 `native/exe/debug-aarch64/*` reads their debug information by AArch64's
-binutils. What the reader of the stack bytecode refuses
+binutils. `native/exe/backtraces/*` and `native/exe/backtraces-aarch64/*` hold
+what gdb and lldb show of a program's waiting functions to its source, by name
+and line, the second through qemu's stub for a debugger (gdb-multiarch, lldb).
+What the reader of the stack bytecode refuses
 (`stack/@rbc-refusals`) and the program that runs every instruction of the
 stack set (`stack/@every-opcode`) are checks of the oracle `stack`. Stack,
 register, JIT and native stress

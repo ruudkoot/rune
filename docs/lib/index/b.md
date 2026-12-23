@@ -799,6 +799,7 @@
 - `BYTE_SINK` (sig): [`io`](../io/sig/BYTE_SINK.md)
 - `BYTE_SOURCE` (sig): [`io`](../io/sig/BYTE_SOURCE.md)
 - `ByteBuf` (str): [`binary`](../binary/str/ByteBuf.md)
+- `bytecode` (type): [NATIVE_OBJECT](../native/sig/NATIVE_OBJECT.md#type-bytecode) (`native`)
 - `byteLength` (val): [BIGINT_CRYPTO](../crypto/sig/BIGINT_CRYPTO.md#val-bytelength) (`crypto`)
 - `byteOrder` (type): [FOREIGN_MODEL](../ffi/model/sig/FOREIGN_MODEL.md#type-byteorder) (`ffi/model`)
 - `byteOrder` (val): [EXIF](../exif/sig/EXIF.md#val-byteorder) (`exif`), [RIFF](../riff/sig/RIFF.md#val-byteorder) (`riff`)

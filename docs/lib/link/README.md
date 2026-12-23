@@ -33,7 +33,8 @@ The executable is what the distributions' compilers make by default: its
 imports bound when it is loaded, all that the loader writes read-only after
 that (full RELRO), no segment both writable and executable, the features of
 CET that every input keeps to, the search table of the frame descriptions
-(`.eh_frame_hdr`) and a build-id, which is the same for the same inputs. After
+(`.eh_frame_hdr`), the last of those that begin at one place where there are
+several, and a build-id, which is the same for the same inputs. After
 its segments come the inputs' symbols (`.symtab`) and, where asked, their
 debug sections, joined by name and relocated (M17). The library is pure: the
 caller reads the inputs and writes the file.

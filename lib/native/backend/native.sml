@@ -9,7 +9,8 @@
    A function the back end does not take is left to the JIT. The stage is
    "native" for --pass-stats; RUNE_NATIVE_STATS=1 says what it took, 2 why
    it left each function it left. RUNE_NATIVE_ONLY=LO-HI makes functions LO
-   to HI alone, =odd or =even every other one, as runevm's --jit-only does:
+   to HI alone, =odd or =even every other one, as runevm's --jit-only does,
+   and =~K all but K:
    for finding by halving a function whose code is wrong, and for calls
    and returns between native code and the JIT's both ways. *)
 structure NativeBackend =
@@ -221,9 +222,10 @@ struct
     | SOME "odd" => (fn g => g mod 2 = 1)
     | SOME "even" => (fn g => g mod 2 = 0)
     | SOME s =>
-        case List.map Int.fromString (String.fields (fn c => c = #"-") s) of
-          [SOME lo, SOME hi] => (fn g => lo <= g andalso g <= hi)
-        | _ => raise Error.Bug ("RUNE_NATIVE_ONLY is LO-HI, odd or even, not " ^ s)
+        case (String.isPrefix "~" s, List.map Int.fromString (String.fields (fn c => c = #"-") s)) of
+          (false, [SOME lo, SOME hi]) => (fn g => lo <= g andalso g <= hi)
+        | (true, [SOME k]) => (fn g => g <> ~ k)   (* all but one *)
+        | _ => raise Error.Bug ("RUNE_NATIVE_ONLY is LO-HI, ~K, odd or even, not " ^ s)
 
   (* the instructions each phase took (Pass.instructions, where the
      process counts them), for RUNE_NATIVE_STATS: selection, allocation,
@@ -300,28 +302,63 @@ struct
      symbol at (a functor's function is named "functor F"), and the
      function's index, since names repeat. *)
   fun plainName name = String.translate (fn c => if Char.isSpace c then "_" else String.str c) name
+  fun symbolName (name, fid) = plainName name ^ "#" ^ Int.toString fid
   fun piecesOf (code : Code.program, placed : (int * 'fixup fnOut) list, stubs) : NativeObject.piece list =
     let
-      val names = List.foldl (fn (f : Code.func, m) => IntMap.insert (m, #id f, plainName (#name f))) IntMap.empty (#funcs code)
+      val names = List.foldl (fn (f : Code.func, m) => IntMap.insert (m, #id f, #name f)) IntMap.empty (#funcs code)
       fun stub name = "rune_native_" ^ String.extract (name, 1, NONE)   (* Ssync, Sreload *)
     in
       List.map (fn (start, {fid, code = c, regEntry, depths, ...} : 'fixup fnOut) =>
                   let val name = case IntMap.find (names, fid) of SOME n => n | NONE => "?"
-                  in {name = name ^ "#" ^ Int.toString fid, start = start, entry = regEntry, size = Word8Vector.length c,
+                  in {name = symbolName (name, fid), start = start, entry = regEntry, size = Word8Vector.length c,
                       stack = NativeObject.Entered depths} end) placed
       @ List.map (fn (name, start, size) => {name = stub name, start = start, entry = 0, size = size,
-                                             stack = NativeObject.Called}) stubs
+                                             stack = NativeObject.Called {makesBase = name = "Sreload"}}) stubs
+    end
+
+  (* A place of a line table's rows, the last first: left out where it is
+     the row's before, and in that row's place where that has no code *)
+  fun row ((at, p as (file, line, column)), acc : NativeObject.line list) =
+    case acc of
+      {at = at', file = f, line = l, column = c} :: rest =>
+        if (f, l, c) = p then acc
+        else {at = at, file = file, line = line, column = column} :: (if at' = at then rest else acc)
+    | [] => [{at = at, file = file, line = line, column = column}]
+
+  (* what .debug_info says of the bytecode of the functions that have no
+     native code (NativeObject.bytecode): their names and their lines, as
+     the bytecode's own table has them *)
+  fun bytecodeOf ({codeRange, ...} : progInfo, code : Code.program, placed : (int * 'fixup fnOut) list) : NativeObject.bytecode =
+    let
+      val native = List.foldl (fn ((_, {fid, ...} : 'fixup fnOut), s) => IntMap.insert (s, fid, ())) IntMap.empty placed
+      fun one (f : Code.func, (_, functions, rows)) =
+        let val (start, stop) = codeRange (#id f)
+        in
+          if isSome (IntMap.find (native, #id f)) then (stop, functions, rows)
+          else
+            let
+              val (_, rows) =
+                List.foldl (fn (Code.Pos (file, line, column, _), (at, rows)) => (at, row ((at, (file + 1, line, column)), rows))
+                             | (it, (at, rows)) => (at + Code.itemSize it, rows)) (start, row ((start, (1, 0, 0)), rows)) (#code f)
+            in (stop, {name = symbolName (#name f, #id f), start = start, size = stop - start} :: functions, row ((stop, (1, 0, 0)), rows)) end
+        end
+      val (size, functions, rows) = List.foldl one (0, [], []) (#funcs code)
+    in
+      {size = size, functions = List.rev functions,
+       files = case #files code of [] => ["rune"] | fs => fs, lines = List.rev rows}
     end
 
   (* the lines of the code, from its functions' rows (NativeEmit): the file,
      line and column its position starts at, an inlined function's in its
      own source, and line 0 for code of no position, and for what a
      function does before the place every call of it passes
-     (NativeObject.piece), where its first line begins; the files as the
+     (NativeObject.piece), where its first line begins, though its code
+     there have no position, since gdb would take it for the last line of
+     the function before; the files as the
      compiler was given them, relative to the directory it runs in, and the
      unit named after the last of them that is no library's: the program's
      files run in their order in its top level, function 0 *)
-  fun sourceOf (placed : (int * 'fixup fnOut) list, stubs : (string * int * int) list) () : NativeObject.source =
+  fun sourceOf (info : progInfo, code : Code.program, placed : (int * 'fixup fnOut) list) () : NativeObject.source =
     let
       val files : string list ref = ref []
       val index = ref StringMap.empty
@@ -334,16 +371,11 @@ struct
             case Source.lineColOf sp of
               SOME (name, line, col) => (fileOf name, line, col)
             | NONE => (1, 0, 0)
-      (* the last first; a place that is the row's before left out *)
-      fun row (at, p, acc) =
-        case acc of
-          {file, line, column, ...} :: _ => if (file, line, column) = p then acc
-                                            else {at = at, file = #1 p, line = #2 p, column = #3 p} :: acc
-        | [] => [{at = at, file = #1 p, line = #2 p, column = #3 p}]
+      fun begun ((at, NONE) :: (_, SOME p) :: rest) = (at, SOME p) :: rest
+        | begun rows = rows
       val rows = List.foldl (fn ((start, {rows, regEntry, ...} : 'fixup fnOut), acc) =>
-                               List.foldl (fn ((at, p), acc) => row (start + Int.max (at, regEntry), place p, acc))
-                                          (if regEntry > 0 then row (start, (1, 0, 0), acc) else acc) rows) [] placed
-      val rows = List.foldl (fn ((_, start, _), acc) => row (start, (1, 0, 0), acc)) rows stubs
+                               List.foldl (fn ((at, p), acc) => row ((start + Int.max (at, regEntry), place p), acc))
+                                          (if regEntry > 0 then row ((start, (1, 0, 0)), acc) else acc) (begun rows)) [] placed
       fun ofLibrary f = case !CompilerSettings.libDir of SOME d => String.isPrefix d f | NONE => false
       val unit = case List.find (not o ofLibrary) (!files) of
                    SOME f => f
@@ -351,7 +383,7 @@ struct
       val files = case !files of [] => [unit] | fs => List.rev fs   (* (a row names one) *)
     in
       {unit = unit, directory = OS.FileSys.getDir (),
-       files = files, lines = List.rev rows}
+       files = files, lines = List.rev rows, bytecode = bytecodeOf (info, code, placed)}
     end
 
   (* the image of a program, all but the hash and size of its file *)
@@ -457,7 +489,7 @@ struct
         in
           Pass.checkAt ("nativeverify", 2) NativeVerify.image image;
           SOME {image = image, slotBase = slotBase, slotRefs = slotRefs, pieces = piecesOf (code, placed, stubs),
-                source = sourceOf (placed, stubs)}
+                source = sourceOf (info, code, placed)}
         end
     end
 

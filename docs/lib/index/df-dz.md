@@ -574,6 +574,7 @@
 - `During` (con): [DATE_RANGE](../calendar/sig/DATE_RANGE.md#con-during) (`calendar`)
 - `dv01Ladder` (val): [RISK](../finance/sig/RISK.md#val-dv01ladder) (`finance`)
 - `DVec` (con): [CL_READER](../language/lisp/sig/CL_READER.md#con-dvec) (`language/lisp`), [SCM_DATUM](../language/scheme/sig/SCM_DATUM.md#con-dvec) (`language/scheme`)
+- `dw_op` (type): [BINFMT_DWARF](../binfmt/sig/BINFMT_DWARF.md#type-dw_op) (`binfmt`)
 - `Reg.DWORD` (con): [WINDOWS](../basis/sig/WINDOWS.md#con-reg.dword) (`basis`)
 - `DYN_ARRAY` (sig): [`collections`](../collections/sig/DYN_ARRAY.md)
 - `DYNAMIC` (sig): [`basis`](../basis/sig/DYNAMIC.md)

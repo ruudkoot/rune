@@ -29,6 +29,7 @@ struct
   fun address (_, D.InCode k) = I (base + k)
     | address (_, D.InLines) = I 0x70
     | address (_, D.InAbbrevs) = I 0
+    | address (_, D.InFrames k) = I k
 
   (* rows by special opcodes, and past each of their bounds: the line back
      past 5 and on past 8, the address on past 17, 34 and a LEB128's
@@ -72,7 +73,8 @@ struct
                                                     (#subprograms u)))
                (D.decodeCompileUnits {order = order, debugInfo = bytes, debugAbbrev = debugAbbrev, debugStr = Word8Vector.fromList []})));
       eqStr ("the places: the abbreviations, the unit's address, its lines, its functions'", "abbrevs 0 lines 0 48", fn () =>
-             String.concatWith " " (List.map (fn (_, D.InCode k) => Int.toString k | (_, D.InLines) => "lines" | (_, D.InAbbrevs) => "abbrevs")
+             String.concatWith " " (List.map (fn (_, D.InCode k) => Int.toString k | (_, D.InLines) => "lines" | (_, D.InAbbrevs) => "abbrevs"
+                                               | (_, D.InFrames _) => "frames")
                                              (#places debugInfo)))
     end
 
@@ -102,18 +104,68 @@ struct
              String.concatWith " " (List.map (fn pc => cfa (1, 16 + pc)) [0, 62, 63, 262, 263, 562, 563, 70562, 70563]))
     end
 
+  (* .debug_frame's: the CIEs by their offsets, addresses of 8 bytes, and
+     rules that are expressions, read back *)
+  fun testDebugFrames () =
+    let
+      val at8 = D.expression [D.OpRegister (14, ~8), D.OpDeref]
+      val section =
+        D.objectDebugFrames {returnAddress = 16,
+                             rules = [[D.CfaDefCfa (7, 8), D.CfaOffset (16, ~8)],
+                                      [D.CfaDefCfaExpression at8, D.CfaExpression (16, at8), D.CfaValExpression (40, at8), D.CfaUndefined 3]],
+                             functions = [{rule = 1, start = 0, size = 16, ops = [D.CfaAdvanceLoc 4, D.CfaDefCfa (7, 24)]},
+                                          {rule = 0, start = 16, size = 100000, ops = []}]}
+      val bytes = filled (section, fn D.InCode _ => 8 | _ => 4, fn (_, D.InCode k) => I (base + k) | (_, D.InFrames k) => I k | _ => I 0)
+      val {cies, fdes} = D.decodeDebugFrame {order = order, addressSize = 8} bytes
+      fun cieOf (f : D.fde) = valOf (List.find (fn (c : D.cie) => #offset c = #cieOffset f) cies)
+      fun row (k, pc) = let val f = List.nth (fdes, k) val r = D.evaluateUnwind (cieOf f, f, I (base + pc))
+                        in Int.toString (#cfaReg r) ^ "+" ^ Int.toString (#cfaOffset r) ^ " " ^ Int.toString (List.length (#savedRegs r)) end
+    in
+      eqStr ("the places: each entry's CIE, then its address", "frames 24 code 0 frames 0 code 16", fn () =>
+             String.concatWith " " (List.map (fn (_, D.InCode k) => "code " ^ Int.toString k | (_, D.InFrames k) => "frames " ^ Int.toString k | _ => "?")
+                                             (#places section)));
+      eqStr ("their ranges and CIEs", "0 16 1; 16 100000 0", fn () =>
+             String.concatWith "; " (List.map (fn (f : D.fde) =>
+               Int.toString (IntInf.toInt (#pcBegin f) - base) ^ " " ^ IntInf.toString (#pcRange f) ^ " "
+               ^ (if #offset (cieOf f) = 0 then "0" else "1")) fdes));
+      Expect.that ("the rules that are expressions",
+                   List.take (#initialOps (List.nth (cies, 1)), 4)
+                   = [D.CfaDefCfaExpression at8, D.CfaExpression (16, at8), D.CfaValExpression (40, at8), D.CfaUndefined 3]);
+      eqStr ("no CFA of an expression is evaluated", "~1+0 0; 7+24 0; 7+8 1", fn () => String.concatWith "; " [row (0, 3), row (0, 4), row (1, 20)])
+    end
+
+  fun testExpressions () =
+    let
+      fun hex ops = String.concatWith " " (List.map (fn w => StringCvt.padLeft #"0" 2 (Word8.toString w)) (Word8Vector.foldr op:: [] (D.expression ops)))
+    in
+      eqStr ("numbers, by their size", "30 4F 08 20 08 FF 11 80 02 11 7F", fn () =>
+             hex [D.OpConst 0, D.OpConst 31, D.OpConst 32, D.OpConst 255, D.OpConst 256, D.OpConst ~1]);
+      eqStr ("registers, past the 32nd by their number", "77 08 8F 78 92 20 00", fn () => hex [D.OpRegister (7, 8), D.OpRegister (31, ~8), D.OpRegister (32, 0)]);
+      eqStr ("the rest", "23 90 01 06 94 04 12 13 16 1A 1C 1E 1F 22 24 25 26 29 2E", fn () =>
+             hex [D.OpPlusConst 144, D.OpPlusConst 0, D.OpDeref, D.OpDerefSize 4, D.OpDup, D.OpDrop, D.OpSwap, D.OpAnd, D.OpMinus, D.OpMul, D.OpNeg,
+                  D.OpPlus, D.OpShl, D.OpShr, D.OpShra, D.OpEq, D.OpNe]);
+      (* bra past the second and the jump over the first; then after both, and at the end nop *)
+      eqStr ("a choice", "28 05 00 08 40 2F 01 00 31 12", fn () => hex [D.OpChoose ([D.OpConst 1], [D.OpConst 64]), D.OpDup]);
+      eqStr ("a choice at the end, in one", "28 03 00 2F 07 00 28 03 00 2F 01 00 31 96", fn () => hex [D.OpChoose ([D.OpChoose ([D.OpConst 1], [])], [])])
+    end
+
   fun testRefusals () =
     let fun refused (what, f) = Expect.raises (what, fn BinfmtError.Error _ => true | _ => false, f)
     in
       refused ("rows not by address", fn () => lines [{at = 5, file = 1, line = 1, column = 1}, {at = 4, file = 1, line = 1, column = 1}]);
       refused ("a row past the code", fn () => lines [{at = 20006, file = 1, line = 1, column = 1}]);
       refused ("frames of no rule", fn () => D.objectFrames {returnAddress = 16, rules = [[]], functions = [{rule = 1, start = 0, size = 1, ops = []}]});
+      refused ("frames of no rule in .debug_frame", fn () =>
+               D.objectDebugFrames {returnAddress = 16, rules = [[]], functions = [{rule = ~1, start = 0, size = 1, ops = []}]});
+      refused ("a choice too long for its jump", fn () => D.expression [D.OpChoose (List.tabulate (32768, fn _ => D.OpDup), [])]);
+      refused ("a negative number added without a sign", fn () => D.expression [D.OpPlusConst ~1]);
       refused ("an advance backwards", fn () => D.objectFrames {returnAddress = 16, rules = [[]], functions = [{rule = 0, start = 0, size = 9, ops = [D.CfaAdvanceLoc ~1]}]})
     end
 
   val tests =
     Test.describe "binfmt/dwarf"
-      [Test.it "lines" testLines, Test.it "unit" testUnit, Test.it "frames" testFrames, Test.it "refusals" testRefusals]
+      [Test.it "lines" testLines, Test.it "unit" testUnit, Test.it "frames" testFrames, Test.it "debug frames" testDebugFrames,
+       Test.it "expressions" testExpressions, Test.it "refusals" testRefusals]
 end
 
 structure BinfmtDwarfMain = Main (struct val name = "binfmt/dwarf" val tests = BinfmtDwarfTests.tests end)

@@ -29,8 +29,10 @@ says how one starts and runs), or as a COFF one for Windows on x86-64
 gives): the code in `.text`, the slots in `.bss`, the bytecode and
 the image's table in `.rodata`, the symbol `rune_program` that tells the
 runtime where they are, and on x86-64 the note that the code keeps to the shadow stack;
-and for debuggers and profilers a symbol for each function, `.eh_frame` and
-DWARF's line table and function names (M17).
+and for debuggers and profilers a symbol for each function, `.eh_frame`,
+DWARF's line table and function names, and `.debug_frame`, by which gdb and
+lldb show every SML function that waits (M17; `docs/native.md`, \*Debug
+information\*).
 
 The back end itself, from Low to the image, is the compiler's
 (`backend/backend.build`, which `rune.build` uses, M14): selection over virtual

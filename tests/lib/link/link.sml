@@ -127,6 +127,31 @@ struct
                    case E.buildId p of SOME v => Word8Vector.length v = 8 | NONE => false)
     end
 
+  (* two descriptions of _start: the later is what the search table leads to *)
+  fun testFramesTwice () =
+    let
+      val twice =
+        object ([sec (".text", exec, 16, bytes [0xE8, 0, 0, 0, 0, 0xC3]),
+                 sec (".eh_frame", E.shfAlloc, 8,
+                      bytes [20, 0, 0, 0, 0, 0, 0, 0, 1, 0x7A, 0x52, 0, 1, 0x78, 16, 1, 0x1B, 12, 7, 8, 0x90, 1, 0, 0,
+                             20, 0, 0, 0, 28, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                             20, 0, 0, 0, 52, 0, 0, 0, 0, 0, 0, 0, 16, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0])],
+                [sym ("_start", E.StbGlobal, E.SttFunc, E.InSection 0, 0), undefined "helper"],
+                [(0, [rel (1, R_PLT32, 1, ~4)]),
+                 (1, List.map (fn at => {offset = I at, rawType = R_PC32, target = E.ToSection 0, addend = I 0}) [32, 56])])
+      val (_, p, st) = linked [("main.o", twice), ("libh.a", archive)]
+      val hdr = section (".eh_frame_hdr", p) and eh = section (".eh_frame", p) and text = section (".text", p)
+      val h = #data hdr
+      fun word i = IntInf.+ (#addr hdr, le32 (h, i))
+    in
+      Expect.that ("three descriptions, two in the table", #frames st = 3 andalso le32 (h, 8) = I 2);
+      Expect.that ("_start's second, and helper's",
+                   word 12 = #addr text andalso word 16 = IntInf.+ (#addr eh, I 48)
+                   andalso word 20 = IntInf.+ (#addr text, I 16) andalso word 24 = IntInf.+ (#addr eh, I 96));
+      Expect.that ("the first in the section still, as it was linked",
+                   IntInf.+ (IntInf.+ (#addr eh, I 32), le32 (#data eh, 32)) = #addr text)
+    end
+
   fun testFeatures () =
     let
       fun features f = let val (_, p, _) = linked [("main.o", main), ("helper.o", f)]
@@ -488,7 +513,8 @@ struct
 
   val tests =
     Test.describe "link/link"
-      [Test.it "link" testLink, Test.it "tls" testTls, Test.it "hardening" testHardening, Test.it "features" testFeatures,
+      [Test.it "link" testLink, Test.it "tls" testTls, Test.it "hardening" testHardening, Test.it "frames twice" testFramesTwice,
+       Test.it "features" testFeatures,
        Test.it "relax" testRelax, Test.it "imports" testImports, Test.it "weak" testWeak, Test.it "build-id" testBuildId,
        Test.it "refused" testRefused, Test.it "table" testTable, Test.it "archive" testArchive,
        Test.it "debug" testDebug, Test.it "symbols" testSymbols, Test.it "aarch64" testAArch64,
