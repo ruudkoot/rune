@@ -482,6 +482,12 @@ rest. A front end with passes of its own may keep such a list of them too.
 What `--with-passes` names is in a unit's key and in every store's configuration
 (`with-passes`), where it names anything.
 
+No level's test runs such a pass, so each has a program of its own in
+`tests/ir` (or its front end's tests), and `with-passes/P`
+([testing.md](testing.md), *Running the tests*) compiles every program of `tests/lang`
+and `tests/perf` at `-O2` with all of them (`--with-passes=all`), linted at
+level 2, and holds it to what `-O2`'s build of it prints.
+
 | Pass | What it does | The programs it is for |
 |---|---|---|
 | none on Mid or Low yet | | |
