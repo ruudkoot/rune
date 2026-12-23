@@ -1,0 +1,17 @@
+(* dump: --passes=valfun --dump-after=valfun *)
+(* valfun makes a use of g2 one of g1, the function that is its value, but
+   not in a call that gives it two arguments, which a front end may make
+   through a value: g1 takes one, and gives a function back (Shake's rule,
+   shake-nary-alias.mid). *)
+(funs
+  (fn g1 ((v1 : int)) : int -> int "curried"
+    (fun
+      (fn v2 ((v3 : int)) : int "inner"
+        (return (prim int_sub v1 v3 : (int * int) -> int)))
+    (return v2))))
+(val g2 : int -> int -> int
+  (return g1))
+(val g3 : int -> int
+  (return (app g2 5)))
+(val g4 : int
+  (return (app g2 1 2)))

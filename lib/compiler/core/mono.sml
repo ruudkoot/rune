@@ -69,9 +69,10 @@ struct
     | Funs fs => List.app (fn g => appAtoms f (#body g)) fs
     | Do (_, e) => appAtoms f e
 
-  (* d with every atom what f makes of it *)
-  fun mapDef (f : atom -> atom) (d : def) : def =
-    let val exp = Simplify.mapExp (f, fn t => t)
+  (* d with every step what rhs makes of it, and every atom outside the
+     steps what f makes of it *)
+  fun mapDefWith (f : atom -> atom, rhs : rhs -> rhs) (d : def) : def =
+    let val exp = Simplify.mapExpWith (f, fn t => t, rhs)
     in
       case d of
         Val (g, sc, e) => Val (g, sc, exp e)
@@ -80,6 +81,9 @@ struct
                                       body = exp body}) fs)
       | Do (gs, e) => Do (gs, exp e)
     end
+
+  (* d with every atom what f makes of it *)
+  fun mapDef (f : atom -> atom) : def -> def = mapDefWith (f, mapRhs f)
 
   (* a functor's function (Simplify.functorFun), which the expansion
      copies, not this *)
@@ -275,8 +279,12 @@ struct
                  else a
              | NONE => a)
         | _ => a
+      (* a call of other than one argument is of the alias still *)
+      fun rhs (r as App (_, [_])) = mapRhs atom r
+        | rhs (App (f, xs)) = App (f, List.map atom xs)
+        | rhs r = mapRhs atom r
       fun def d =
-        let val d = mapDef atom d
+        let val d = mapDefWith (atom, rhs) d
         in
           case d of
             Val (g, (tvs, _), e) =>

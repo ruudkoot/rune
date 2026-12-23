@@ -776,10 +776,10 @@ struct
       | _ => r
     end
 
-  (* e with f applied to every atom, and ty to every type it says. *)
-  fun mapExp (f : atom -> atom, ty : Ty.ty -> Ty.ty) (e : exp) : exp =
+  (* e with each step what rhs makes of it, which maps its atoms and types,
+     and f applied to every atom outside the steps, and ty to every type. *)
+  fun mapExpWith (f : atom -> atom, ty : Ty.ty -> Ty.ty, rhs : rhs -> rhs) (e : exp) : exp =
     let
-      val rhs = mapRhsWith {ty = ty, atom = f, global = fn g => g}
       fun fundef ({name, label, tyvars, params, result, body} : fundef) =
         {name = name, label = label, tyvars = tyvars, params = List.map (fn (x, t) => (x, ty t)) params, result = ty result,
          body = exp body}
@@ -797,6 +797,10 @@ struct
         | Mark (sp, a) => Mark (sp, exp a)
         | Case (a, arms, d) => let val a = f a val (arms, d) = mapCase exp (arms, d) in Case (a, arms, d) end
     in exp e end
+
+  (* e with f applied to every atom, and ty to every type it says. *)
+  fun mapExp (f : atom -> atom, ty : Ty.ty -> Ty.ty) : exp -> exp =
+    mapExpWith (f, ty, mapRhsWith {ty = ty, atom = f, global = fn g => g})
 
   (* e with f applied to every step, in the functions made in it too. *)
   fun mapSteps (f : rhs -> rhs) (e : exp) : exp =
