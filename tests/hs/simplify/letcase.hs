@@ -1,11 +1,13 @@
 -- A let whose body is a case of its variable, which the alternatives name
--- again (core-let-case, a pass no level runs: ir-and-optimization, R58):
--- what the let is bound to is made in the case, with no suspension, and is
--- still the value the alternatives name; a case that forces nothing leaves
--- it unmade; and what it raises it raises where the case would have.
--- with: core-let-case
--- also: -O1 --with-passes=core-let-case
--- also: --with-passes=core-let-case --no-cheap-eagerness
+-- again (core-let-case, from -O1): what the let is bound to is made in the
+-- case, with no suspension, and is still the value the alternatives name; a
+-- case that forces nothing leaves it unmade; and what it raises it raises
+-- where the case would have. near's d, whose let the simplifier alone would
+-- keep, is gone; nested's q, matched only after the let of what a match that
+-- fails goes on to, is still one, and holds the names' numbers to these.
+-- also: -O1
+-- dump: lacks d#13
+-- dump: has q#19
 module Main where
 
 data Result a = Answer a Int | Failure String
