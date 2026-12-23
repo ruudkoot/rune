@@ -99,6 +99,15 @@ has another. A match that names every constructor of a datatype does not test
 the last, so this finds a compiler that got a tag wrong; the test suites run
 so.
 .TP
+.B \-\-check\-bytecode
+For a native executable
+.RB ( "rune \-\-native \-o" ),
+which takes it from
+.BR RUNEVM_OPTIONS :
+check the bytecode it carries, which is trusted otherwise, as a file's always
+is. Of any program, hold what is read of trusted bytecode to what the check
+finds.
+.TP
 .B \-\-emulate\-fork
 Fork as on Windows, which has no
 .BR fork (2):

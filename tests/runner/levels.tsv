@@ -54,7 +54,7 @@ suite	diagnostics	14	12.5	14	12.5
 suite	doc	34	26.3	29	20.0
 suite	documentation	3	0.2	3	0.2
 suite	errors	663	109.2	1989	233.5
-suite	exe	37	86.7	37	86.7
+suite	exe	38	89.7	38	89.7
 suite	expectations	11	0.8	11	0.8
 suite	faults	88	80.1	88	80.1
 suite	ffi	8	7.7	22	27.6

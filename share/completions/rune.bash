@@ -53,7 +53,7 @@ _runevm() {
 
     if [[ $cur == -* ]]; then
         COMPREPLY=($(compgen -W '--heap-size --heap-fill --heap-stack --disasm --trace --stats --count
-            --gc-stress --emulate-fork --restore --name --jit=off --jit=baseline --jit=opt --jit=all
+            --gc-stress --check-bytecode --emulate-fork --restore --name --jit=off --jit=baseline --jit=opt --jit=all
             --version --help' -- "$cur"))
         return
     fi

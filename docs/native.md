@@ -135,6 +135,28 @@ harden theirs, and needs no file beside it.
   its children see the environment they would see under `runevm`.
   `RUNEVM_JIT` and `RUNEVM_JIT_TIER` are not read.
 * **Messages** begin `runevm:`, as the runtime's always have.
+* **The bytecode it carries is trusted:** its code is read once as the program
+  starts, for what the runtime keeps of it beside it (each function's deepest
+  stack and whether it reads its closure, the widest call through a closure),
+  and not checked, which was two fifths of the start of a program as large as
+  the compiler (296 million instructions, now 167). It was written by the
+  `rune` that made the executable, in one file with the machine code made of it
+  and the runtime that reads it, which nobody checks either.
+  All else is checked as ever: a `.rbc`'s file, `RUNEVM_OPTIONS`' image
+  (`--restore`), a unit the program loads while it runs.
+  `RUNEVM_OPTIONS=--check-bytecode` has the executable's own checked too,
+  before anything runs; the suites give it to one run of each program.
+* **An executable that was damaged** is as any other program that was: no part
+  of it is checked against the rest. Where the damage is in the bytecode, it was
+  refused before anything ran (`runevm: PROG: bad operand for CONST at 1234`,
+  exit status 2) if the check saw it, which it does not of, say, another
+  character in a string; and is so still under `--check-bytecode`. Without it,
+  bytes that are no instruction are refused in the same way (`damaged bytecode
+  at 1234`), and so are tables that do not add up; any other damage to the code
+  is seen by nobody: it changes nothing where the function's native code runs,
+  and where its bytecode does -- a callback from C, a function the back end
+  left -- the program may do anything, crash among it, as it may where the
+  machine code itself is damaged.
 
 ## Debug information
 
@@ -223,7 +245,12 @@ a part):
 * **Executables:** made with no toolchain on the path (`exe/@toolless`), run
   alone in an empty directory, their headers and hardening (`exe/@alone`),
   images (`exe/@images`), units loaded at run time (`exe/@load`), another
-  runtime directory (`exe/@runtime`).
+  runtime directory (`exe/@runtime`), and the bytecode carried
+  (`exe/@bytecode`): what is read of it is what its check finds, of the
+  compiler too, and what each says of an executable and a unit that were
+  damaged. Every other executable is run once with its bytecode checked, but
+  AArch64's under qemu, and the way `native` of `tests/lang` holds what is
+  read of each program's bytecode to what the check finds.
 * **Debug information** (`native/exe/*`, `tests/runner/nativechecks.sml`):
   the line table at every landing against the bytecode's, `readelf`,
   `llvm-dwarfdump --verify` and `addr2line` against each other, the frames'

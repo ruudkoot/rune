@@ -139,9 +139,6 @@ static void jit_make(VM *vm, JitProgram *jit) {
     landings_forget(jit);
     jit->code_used = jit->code_mem ? jit->code_used : 0;
     memset(jit->apply_shared, 0, sizeof jit->apply_shared);   /* (the program's stubs may be others) */
-    /* what each function's calls must fill: worked out for all now, since
-       a call through a closure reads it from the table at run time */
-    if (jit->fill_from) for (uint32_t i = 0; i < p->nfuncs; i++) jit_fill_from(vm, jit, i);
     jit->all_meta = 1;
     for (uint32_t i = 0; i < p->nfuncs; i++) if (!p->funcs[i].has_meta) jit->all_meta = 0;
     jit->profile = vm->jit.profile;
@@ -165,6 +162,10 @@ static void jit_make(VM *vm, JitProgram *jit) {
        region in its bss */
     static int native_loaded;
     if (!native_loaded) { native_loaded = 1; nat_load(vm, jit); }
+    /* what each function's calls must fill: worked out now for all that have
+       no native code (which needs nothing filled, nat_load), since a call
+       through a closure reads it from the table at run time */
+    if (jit->fill_from) for (uint32_t i = 0; i < p->nfuncs; i++) jit_fill_from(vm, jit, i);
     if (vm->jit.mode == JIT_ALL) {
         /* --jit-only=LO-HI compiles functions LO to HI alone: for finding,
            by halving, a function whose code is wrong; =odd or =even
