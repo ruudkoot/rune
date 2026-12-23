@@ -344,6 +344,23 @@ struct
       val other = object ([sec (".text", exec, 16, bytes [0xCC])], [sym ("other", E.StbGlobal, E.SttFunc, E.InSection 0, 0)], [])
       val (_, _, st) = linked [("main.o", main), ("libh.a", archiveOf [("other.o", other), ("helper.o", helper)])]
     in Expect.that ("one member of two", #members st = 1 andalso #objects st = 2) end
+  (* what two archives have is taken from the first, also where it comes to
+     be wanted only by a member of the second *)
+  fun testArchives () =
+    let
+      fun calls (name, callee) =
+        object ([sec (".text", exec, 16, bytes [0xE8, 0, 0, 0, 0, 0xC3])],
+                [sym (name, E.StbGlobal, E.SttFunc, E.InSection 0, 0), undefined callee], [(0, [rel (1, R_PLT32, 1, ~4)])])
+      val another = object ([sec (".text", exec, 16, bytes [0x90, 0xC3])], [sym ("helper", E.StbGlobal, E.SttFunc, E.InSection 0, 0)], [])
+      val first = ("first.a", archiveOf [("another.o", another)])
+      val second = ("second.a", archiveOf [("used.o", calls ("used", "helper")), ("helper.o", helper)])
+      fun helpers inputs =
+        let val (_, p, st) = linked (("main.o", calls ("_start", "used")) :: inputs)
+        in (#members st, Word8Vector.sub (#data (section (".text", p)), 32)) end
+    in
+      Expect.that ("the first's", helpers [first, second] = (2, 0wx90));
+      Expect.that ("the other way round, the other's", helpers [second, first] = (2, 0wxC3))
+    end
 
   (* two objects with debug sections: .debug_str the names .debug_info has
      the offsets of, .debug_info an address of .text too *)
@@ -516,7 +533,7 @@ struct
       [Test.it "link" testLink, Test.it "tls" testTls, Test.it "hardening" testHardening, Test.it "frames twice" testFramesTwice,
        Test.it "features" testFeatures,
        Test.it "relax" testRelax, Test.it "imports" testImports, Test.it "weak" testWeak, Test.it "build-id" testBuildId,
-       Test.it "refused" testRefused, Test.it "table" testTable, Test.it "archive" testArchive,
+       Test.it "refused" testRefused, Test.it "table" testTable, Test.it "archive" testArchive, Test.it "archives" testArchives,
        Test.it "debug" testDebug, Test.it "symbols" testSymbols, Test.it "aarch64" testAArch64,
        Test.it "loader" testLoadersData]
 end

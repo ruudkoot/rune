@@ -3,7 +3,7 @@
    native back end's (docs/plans/performance/ir-and-optimization.md, M12,
    M16, M21, D32 C, from E14's prototype), on `BinfmtElf` and `BinfmtAr`. It reads
    relocatable objects and `ar` archives (a member is pulled for each strong
-   symbol still undefined, until none is) and a table of what they import:
+   symbol still undefined, until none is, from the first archive that has it) and a table of what they import:
    no shared object, linker script or start file. The objects are
    position-independent and reach what is imported through the global offset
    table (`gcc -fPIC -fno-plt`), which the linker takes away again where the
