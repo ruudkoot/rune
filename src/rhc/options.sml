@@ -167,6 +167,7 @@ struct
     \                        by Sestoft's trees (--match=sestoft, D34)\n\
     \  --passes=P,...        run these optional passes, Core's and Mid's, whatever the\n\
     \                        level (none, given none), as rune's --passes\n" ^
+    MidPipeline.withPassesHelp (24, MidPipeline.byRequest MidPipeline.standardPasses) ^
     MidOptions.help 24 ^ BackendCli.nativeHelp 24 ^
     "\
     \  --eta=E               the Core simplifier's eta-expansion (D48): pedantic, the default,\n\

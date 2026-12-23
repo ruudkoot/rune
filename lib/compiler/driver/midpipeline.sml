@@ -112,6 +112,13 @@ struct
     case List.find (fn (_, n, _) => n = name) parts of
       SOME (_, _, from) => Pass.enabled (name, from) andalso here name
     | NONE => Error.bug ("no part " ^ name)
+  (* What programs each pass or part that no level runs (Pass.noLevel) is
+     for, by its name, which --help and docs/ir.md give: one that gains well
+     on those, and not enough over a level's set of programs, or for what it
+     costs them, to be a level's own (R58). --with-passes=P runs one beside
+     the level's. A front end with passes of its own keeps a list of its
+     own too, which it gives to unleveled *)
+  val purposes : (string * string) list = []
   (* what Simplify and Lower are told to do besides: the parts the levels
      and --passes enable, and the settings of the optional optimisations
      (MidOptions, lib/compiler/settings.sml), which this reads for them so
@@ -209,6 +216,31 @@ struct
 
   fun distinct (names : string list) : string list =
     List.foldl (fn (n, ns) => if List.exists (fn m => m = n) ns then ns else ns @ [n]) [] names
+  (* of passes and parts, each a name and its level, those no level runs,
+     with what each is for *)
+  fun unleveled (purposes : (string * string) list) (levels : (string * int) list) : (string * string) list =
+    List.map (fn name => case List.find (fn (n, _) => n = name) purposes of
+                           SOME p => p
+                         | NONE => Error.bug ("no level runs " ^ name ^ ", and nothing says what it is for"))
+             (distinct (List.mapPartial (fn (n, from) => if from = Pass.noLevel then SOME n else NONE) levels))
+  (* those of a list of passes on Mid, and of the stages after it *)
+  fun byRequest (ps : midPass list) : (string * string) list =
+    unleveled purposes (List.map (fn p => (#name p, #from p)) ps @ List.map (fn (_, n, from) => (n, from)) parts)
+  (* the lines of a usage text on --with-passes, the text of each from
+     column indent: the option's, and those of ps, what byRequest gives, a
+     purpose of several lines where its text breaks them *)
+  fun withPassesHelp (indent : int, ps : (string * string) list) : string =
+    let
+      fun line (head, text) =
+        (if size head > indent - 2 then head ^ "\n" ^ StringCvt.padRight #" " indent "" else StringCvt.padRight #" " indent head)
+        ^ text ^ "\n"
+      fun pass (name, purpose) =
+        String.concat (List.map (fn l => line ("", "  " ^ l)) (String.fields (fn c => c = #"\n") (name ^ ": " ^ purpose)))
+    in
+      line ("  --with-passes=P,...", "run these optional passes beside the level's (all: every")
+      ^ line ("", "one that no level runs" ^ (if null ps then ", of which there is none)" else "):"))
+      ^ String.concat (List.map pass ps)
+    end
   (* The stages from Mid to the target's code, with ps the passes on Mid,
      by the names Pass.stage gives them *)
   fun stageNames (ps : midPass list) : string list =
@@ -342,6 +374,7 @@ struct
      ("fuel", case !Pass.fuel of NONE => "-" | SOME n => Int.toString n),
      ("passes", case !Pass.only of NONE => "-" | SOME ps => String.concatWith "," ps),
      ("intbits", Int.toString (!Target.intBits))]
+    @ (if null (!Pass.also) then [] else [("with-passes", String.concatWith "," (!Pass.also))])
     @ (if !Lower.checkCasts then [("check-casts", "1")] else [])
     @ MidOptions.settings ()
 end
