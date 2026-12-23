@@ -91,6 +91,52 @@ sig
     | CfaSameValue of int
     | CfaRestore of int
     | CfaNop
+    | CfaUndefined of int (* the caller's is lost *)
+    | CfaDefCfaExpression of Word8Vector.vector (* the CFA is the expression's value *)
+    | CfaExpression of int * Word8Vector.vector (* saved at the address that is the expression's value, which begins with the CFA on its stack *)
+    | CfaValExpression of int * Word8Vector.vector (* the expression's value itself, which begins with the CFA on its stack *)
+
+  (* An operation of an expression: a stack of 64-bit words, whose top is the expression's value.
+
+     `OpConst k` pushes `k`, `OpRegister (r, k)` what the register that the
+     ABI numbers `r` holds and `k`; `OpPlusConst k` adds `k`, from 0, to the
+     top; `OpDeref` takes the 64 bits at the address on the top in its place,
+     and `OpDerefSize n` the `n` bytes there, with zeros above them. `OpDup`,
+     `OpDrop` and `OpSwap` are of the top one or two. The binary ones take
+     two words and push one, of which `OpMinus` takes the top from the other
+     and `OpShl`, `OpShr` and `OpShra` move the other by the top, bringing
+     zeros in, or for `OpShra` its sign;
+     `OpEq` and `OpNe` give 1 or 0. `OpChoose (yes, no)` takes the top, and
+     goes on with `yes` where it is not 0, else with `no`, then with what is
+     after it. *)
+  datatype dw_op =
+      OpConst of int
+    | OpRegister of int * int
+    | OpPlusConst of int
+    | OpDeref
+    | OpDerefSize of int
+    | OpDup
+    | OpDrop
+    | OpSwap
+    | OpAnd
+    | OpMinus
+    | OpMul
+    | OpNeg
+    | OpPlus
+    | OpShl
+    | OpShr
+    | OpShra
+    | OpEq
+    | OpNe
+    | OpChoose of dw_op list * dw_op list
+
+  (* `expression ops` is the bytes of the DWARF expression that does `ops` in order.
+
+     Raises `BinfmtError.Error` where a choice's operations are of 32 KiB or
+     more, or an `OpPlusConst` is of a negative number.
+
+     Example: `BinfmtDwarf.expression [BinfmtDwarf.OpRegister (7, 8), BinfmtDwarf.OpDeref] = Word8Vector.fromList [0wx77, 0wx08, 0wx06]` *)
+  val expression : dw_op list -> Word8Vector.vector
 
   (* Decoded `.eh_frame` Common Information Entry (CIE). *)
   type cie = {
@@ -124,7 +170,13 @@ sig
   (* `decodeEhFrame {order, addressSize, sectionVaddr} bytes` parses all CIEs and FDEs in an `.eh_frame` section. *)
   val decodeEhFrame : {order : Binary.order, addressSize : int, sectionVaddr : IntInf.int} -> Word8Vector.vector -> {cies : cie list, fdes : fde list}
 
-  (* `evaluateUnwind (cie, fde, targetPc)` evaluates CFI instructions up to `targetPc` to recover the CFA and saved register offsets. *)
+  (* `decodeDebugFrame {order, addressSize} bytes` parses those of a `.debug_frame` section, whose places a linker has filled. *)
+  val decodeDebugFrame : {order : Binary.order, addressSize : int} -> Word8Vector.vector -> {cies : cie list, fdes : fde list}
+
+  (* `evaluateUnwind (cie, fde, targetPc)` evaluates CFI instructions up to `targetPc` to recover the CFA and saved register offsets.
+
+     No expression is evaluated: a CFA that is one gives `cfaReg` as `~1`,
+     and a register whose rule is one is not among `savedRegs`. *)
   val evaluateUnwind : cie * fde * IntInf.int -> unwind_row
 
   (* `encodeEhFrameX64 {sectionVaddr, fdes}` encodes a standard x86-64 `.eh_frame` section (`CIE` + `FDE`s + zero terminator). *)
@@ -138,8 +190,9 @@ sig
   (* What a field of an object's debug section names, which a linker puts there.
 
      A place in the code's section, by its offset in it; the start of the
-     object's `.debug_line`; or of its `.debug_abbrev`. *)
-  datatype place = InCode of int | InLines | InAbbrevs
+     object's `.debug_line`; or of its `.debug_abbrev`; or a place in the
+     section itself, `.debug_frame`, by its offset in it. *)
+  datatype place = InCode of int | InLines | InAbbrevs | InFrames of int
 
   (* A section of a relocatable object: its bytes, and the fields that name a place, by their offsets, which hold zeros. *)
   type object_section = {bytes : Word8Vector.vector, places : (int * place) list}
@@ -190,6 +243,18 @@ sig
 
      Raises `BinfmtError.Error` where a `rule` is of no CIE. *)
   val objectFrames : {
+    returnAddress : int,
+    rules : cfi_op list list,
+    functions : {rule : int, start : int, size : int, ops : cfi_op list} list
+  } -> object_section
+
+  (* `objectDebugFrames {returnAddress, rules, functions}` is the same as a `.debug_frame` of DWARF v4, which is not loaded, for addresses of 8 bytes.
+
+     The places are, of each function, the offset in the section of its
+     CIE, in 32 bits (`InFrames`), and its start, an address.
+
+     Raises `BinfmtError.Error` where a `rule` is of no CIE. *)
+  val objectDebugFrames : {
     returnAddress : int,
     rules : cfi_op list list,
     functions : {rule : int, start : int, size : int, ops : cfi_op list} list

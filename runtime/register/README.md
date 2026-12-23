@@ -1164,7 +1164,7 @@ JIT's tables grow and goes on (`nat_h_link`).
   aligned and inside its code.
 `RUNE_NATIVE_STATS=1` makes `rune` say how much of the program the back
 end made and why it left the rest (`=2`: each function it left), and
-`runevm` the image it loaded; `RUNE_NATIVE_ONLY=LO-HI` (or `odd`, `even`)
+`runevm` the image it loaded; `RUNE_NATIVE_ONLY=LO-HI` (or `odd`, `even`, `~K`)
 has the back end make those functions alone, as `--jit-only` does the
 JIT's, for finding a function whose code is wrong, and for calls both
 ways between native code and the JIT's. The oracle `aot` of
@@ -1312,25 +1312,56 @@ the runtime's own:
   stubs `rune_native_sync` and `rune_native_reload`; and every symbol of
   the C it is linked with. `perf`, `nm` and `objdump` name SML functions by
   them.
-* **`.eh_frame`**: an entry for each function, from where `.debug_info` has
-  it begin (lldb counts from there), which says that its code runs in the
-  frame of the enter stub, where C's registers are kept and whose caller's
-  frame begins 64 bytes above `rsp` (`as_stub_enter`, `asm_x64.c`), and from where to where it has more on the machine stack:
-  the reals kept across a slow path's call into C, the register a division
-  pushes. The two stubs are called and have entries of their own. So a
-  debugger, `perf --call-graph=dwarf` and libgcc's unwinder get from any
-  instruction of a function, and from the C it calls, to `jit_run` and
-  `main`. What they do not get is the SML functions between: their frames
-  are in the value stack, and `bt` shows the innermost alone. The JIT's
-  region has one entry, the same for all of it: right for tier 2's code and
-  for the stub that returns to C, not within the stubs that enter and leave
-  the region nor in the C the return barrier's calls, which keeps registers
-  on the stack.
+* **`.eh_frame`**: the C frames. The code runs in the frame of the enter
+  stub, where C's registers are kept and whose caller's frame begins 64 bytes
+  above `rsp` (`as_stub_enter`, `asm_x64.c`). Functions that follow each
+  other and leave the machine stack's pointer alone share an entry; one that
+  moves it (the reals kept across a slow path's call into C, the register a
+  division pushes) has its own, from where `.debug_info` has it begin (lldb
+  counts from there), which says from where to where. The two stubs are
+  called and have entries of their own. So `perf --call-graph=dwarf` and
+  libgcc's unwinder get from any instruction of a function, and from the C it
+  calls, to `jit_run` and `main`; not to the SML functions between, whose
+  frames are in the value stack. The JIT's region has one entry, the same for
+  all of it: right for tier 2's code and for the stub that returns to C, not
+  within the stubs that enter and leave the region nor in the C the return
+  barrier's calls, which keeps registers on the stack.
+* **`.debug_frame`**: every SML frame, for debuggers (`NativeObject`,
+  `walkOf`): the walk of `isa_regs.c` (`read_header`) as DWARF expressions,
+  over the fields that `NativeLayout` names. A frame's caller is what its
+  return word says: a landing, in native code or the JIT's; the word the
+  return barrier keeps (`VM.barrier_word`); or, where it is `VM.ret_word`, by
+  the info word, an interpreted function at a pc or, below the outermost,
+  C. How far the caller's base is below, its registers and the header, is in
+  no table: the code says it, by the instruction that takes it off the base,
+  the first at every landing, and at a call's jump by the one before it,
+  which adds it (`select.sml`, `callK` and `closureCall`, keep it so; in the
+  JIT's code the landing's alone, `call_landing`). So these entries are as
+  few as `.eh_frame`'s. The CFA of a frame is its base's negative, twice that
+  on AArch64: higher the further out, as gdb wants, distinct for each, and a
+  multiple of 16 there, as lldb wants.
+  An interpreted function has no code to be at. Its frame's address is its
+  pc's in a run of `.bss` as long as the bytecode (on AArch64 four times that:
+  lldb wants an address of code to be a multiple of 4), which nothing else
+  uses, and a second compilation unit has the names and the lines of the functions
+  without native code there; the runtime's `<apply K R>` are `rune_apply`.
+  The outermost frame's caller is a piece of `.text` that nothing runs, with
+  `.eh_frame`'s rule: its name for a debugger is `rune_native_entered` and its
+  symbol `__morestack`, the one name whose frame gdb lets lie further in than
+  the one before it, which is so where the walk goes from the value stack back
+  to the machine's. The region has a symbol, `rune_jit`, since what it holds
+  has none.
+  gdb takes these where both tables have an entry that begins at one place
+  (`dwarf2/frame.c`); lldb for a caller, but for the function a thread has
+  stopped in it takes the first entry of `.eh_frame` (`FuncUnwinders.cpp`),
+  so they stand there too, before its own of the same places, and the search
+  table `lib/link` makes, `.eh_frame_hdr`, has the last of the entries of a
+  place. What unwinds at run time looks there.
 * **DWARF 4**: `.debug_line`, a row where the code's position changes, file,
   line and column as the bytecode's line table has them (an inlined
   function's code is of its own source; code of no position, and what a
   function does before the place every call of it passes, is of line 0);
-  and `.debug_info`, one compilation unit, named after the program's last
+  and `.debug_info`, a compilation unit, named after the program's last
   file and with the directory the compiler ran in, which its files' names
   are relative to, and in it each function, by its symbol's name, from the
   place every call passes, so that a breakpoint on a name or a line is
@@ -1342,8 +1373,11 @@ landing to the bytecode's at the pc a trace would read there, the reading of
 the line table by `llvm-dwarfdump` to `readelf`'s and `addr2line`'s, the
 frames' ranges to the functions', all of it to `llvm-dwarfdump --verify`,
 and gdb and lldb to stopping at a line, at a function's name and in the
-runtime's C with `main` below, gdb at each instruction of a function that
-moves the machine stack's pointer.
+runtime's C with every frame below by name and line, where all functions are
+native, where one is interpreted and where that one is tier 2's; gdb also at
+each instruction of a function that moves the machine stack's pointer.
+`tests/lib/native/object.sml` does the walk's expressions itself, over a stack
+of every kind of frame, for both machines.
 
 **For Windows** (M20): `rune --native=x86_64-windows -o PROG.exe` makes the
 same of a program for Windows on x86-64, on Linux as on Windows, where it is
@@ -1429,6 +1463,7 @@ cross toolchain of `bin/runevm-aarch64`).
 * **`.eh_frame`** says that the caller's frame begins 160 bytes above `sp`
   (`as_stub_enter`, `asm_a64.c`) and where C's registers are kept below it;
   a stub that the functions call has its return address in `x30`.
+  `.debug_frame` is as x86-64's, of a base in `x22`.
 
 The oracle `exe-aarch64` holds `tests/aot`, `tests/perf`, the examples and the
 compiler compiling itself, made so, to what the VM prints and makes here.

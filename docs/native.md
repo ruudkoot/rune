@@ -139,24 +139,64 @@ harden theirs, and needs no file beside it.
 ## Debug information
 
 An executable has a symbol for each function, `NAME#INDEX` (`List.go#13`: a
-name may repeat, an index does not), what an unwinder wants (an entry of
-`.eh_frame` for each; on Windows one of `.pdata` for them all), and DWARF's
-line table and function names. So gdb and lldb stop at a line of an
-`.sml` and at a function's name, `perf` and `nm` name SML functions,
-`addr2line` gives lines, and a debugger, `perf --call-graph=dwarf` and
-libgcc's unwinder get from an SML function to the C below it. `strip -g` takes
-the DWARF away, `strip` the symbols too.
+name may repeat, an index does not), DWARF's line table and function names,
+and two tables of frames. So gdb and lldb stop at a line of an `.sml` and at
+a function's name and show every function that waits below, SML's by name and
+line, then C's down to `main`; `perf` and `nm` name SML functions,
+`addr2line` gives lines, and `perf --call-graph=dwarf` and libgcc's unwinder
+get from an SML function to the C below it. `strip -g` takes the DWARF away,
+`strip` the symbols too.
+
+```text
+(gdb) bt
+#0  p_print ()
+#1  leaf#3 () at frames.sml:2
+#2  leaf#3 () at frames.sml:4
+#3  middle#4 () at frames.sml:5
+#4  <toplevel>#0 () at frames.sml:9
+#5  rune_native_entered ()
+#6  jit_run ()
+```
+
+The two tables answer the same question, who called this code, from two
+stacks. The frames of SML's functions are in the VM's value stack; on the
+machine stack there is one frame for all of them, that of the C which entered
+native code (`rune_native_entered` above stands for it).
+
+| Table | Says | Read by |
+|---|---|---|
+| `.debug_frame` (Linux, both machines) | each SML function's caller, from the value stack | gdb, wherever a thread is; lldb, for every frame but the innermost |
+| `.eh_frame`, by its search table `.eh_frame_hdr` | the C that entered the code, from the machine stack | `perf`, libgcc and the other unwinders of a running program |
+
+Where both have an entry of one place gdb takes `.debug_frame`'s. lldb takes
+`.eh_frame`'s for the function a thread has stopped in, not by the search
+table, so there `.eh_frame` has the first table's entries as well, before its
+own, and the search table leaves them out. `perf` gets the C frames alone
+because it can have no others: a sample holds bytes of the machine stack.
 
 Its limits:
 
-* **A backtrace shows one SML function**, the innermost: the frames of the
-  others are in the value stack, which no unwinder reads. `Runtime.trace` and
-  the trace of an uncaught exception show them all.
+* **An inlined function** is no frame of its own: the frame is the
+  function's it was put into, at the inlined function's line (`leaf#3` above,
+  in `say`).
+* **A function that is interpreted** has its name and line in a backtrace
+  like any other, and no breakpoint in it is ever reached. Where the
+  interpreter itself is what runs, or has called the C that runs, a backtrace
+  is C's alone, whatever waits below.
+* **A function of the JIT's** is a frame named `rune_jit`, with no name of its
+  own and no line; those it waits for and those that wait for it are whole.
+* **While the value stack grows**, from where C has moved it to where the
+  code takes its new place, the frames are read where they were, and the
+  outermost may be gone.
+* **`Runtime.trace`** and the trace of an uncaught exception show every SML
+  frame everywhere, inlined ones too.
 * **No variables** are described.
 * **Paths are relative** where the compiler was given relative ones, to the
   directory it ran in, which the DWARF names.
-* **On Windows** a debugger that reads CodeView alone (Visual Studio) sees the
-  unwind data and no names.
+* **On Windows** a backtrace shows one SML function, the innermost, then C's:
+  Windows' unwinder has one entry of `.pdata` for them all, and there is no
+  `.debug_frame`. A debugger that reads CodeView alone (Visual Studio) sees
+  the unwind data and no names.
 
 ## The other front ends
 
@@ -227,7 +267,9 @@ a part):
 * **Debug information** (`native/exe/*`, `tests/runner/nativechecks.sml`):
   the line table at every landing against the bytecode's, `readelf`,
   `llvm-dwarfdump --verify` and `addr2line` against each other, the frames'
-  ranges, and gdb and lldb at lines and in C.
+  ranges, and gdb and lldb at lines and in C, with whole backtraces by name
+  and line through functions that are native, inlined, interpreted and the
+  JIT's; on AArch64 lldb's, of a program run by qemu.
 * **With stress and the sanitizers**, nightly: the ways `stress-native` (`make
   test-stress`) and `register-asan-native` (`make test-register-asan`), and
   the Basis Library suite with a collection every 1,009th allocation

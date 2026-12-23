@@ -21,7 +21,13 @@ struct
   datatype cfi_op =
       CfaAdvanceLoc of int | CfaDefCfa of int * int | CfaDefCfaRegister of int
     | CfaDefCfaOffset of int | CfaOffset of int * int | CfaSameValue of int
-    | CfaRestore of int | CfaNop
+    | CfaRestore of int | CfaNop | CfaUndefined of int
+    | CfaDefCfaExpression of Word8Vector.vector | CfaExpression of int * Word8Vector.vector
+    | CfaValExpression of int * Word8Vector.vector
+
+  datatype dw_op =
+      OpConst of int | OpRegister of int * int | OpPlusConst of int | OpDeref | OpDerefSize of int | OpDup | OpDrop | OpSwap
+    | OpAnd | OpMinus | OpMul | OpNeg | OpPlus | OpShl | OpShr | OpShra | OpEq | OpNe | OpChoose of dw_op list * dw_op list
 
   type cie = {offset : int, version : int, augmentation : string, codeAlign : int, dataAlign : int, retAddrReg : int, fdeEncoding : int, initialOps : cfi_op list}
   type fde = {offset : int, cieOffset : int, pcBegin : IntInf.int, pcRange : IntInf.int, ops : cfi_op list}
@@ -333,7 +339,7 @@ struct
 
   (* ---- Sections of a relocatable object: the places left to a linker ---- *)
 
-  datatype place = InCode of int | InLines | InAbbrevs
+  datatype place = InCode of int | InLines | InAbbrevs | InFrames of int
   type object_section = {bytes : Word8Vector.vector, places : (int * place) list}
 
   fun objectLines {order = ord, addressSize, directories, files,
@@ -546,6 +552,8 @@ struct
 
   fun decodeCfiOps (v : Word8Vector.vector, start : int, stop : int, codeAl : int, dataAl : int) : cfi_op list =
     let
+      (* an expression: its length and its bytes *)
+      fun block p = let val (n, p1) = rdUleb (v, p) val n = IntInf.toInt n in (subVec (v, p1, n), p1 + n) end
       fun lp (p, acc) =
         if p >= stop then List.rev acc
         else
@@ -563,17 +571,25 @@ struct
               | 0x02 => lp (p + 2, CfaAdvanceLoc (Binary.getU8 (v, p + 1) * codeAl) :: acc)
               | 0x03 => lp (p + 3, CfaAdvanceLoc (Binary.getU16LE (v, p + 1) * codeAl) :: acc)
               | 0x04 => lp (p + 5, CfaAdvanceLoc (Option.getOpt (Binary.u32ToInt (Binary.getU32LE (v, p + 1)), 0) * codeAl) :: acc)
+              | 0x07 => let val (r, p1) = rdUleb (v, p + 1) in lp (p1, CfaUndefined (IntInf.toInt r) :: acc) end
               | 0x08 => let val (r, p1) = rdUleb (v, p + 1) in lp (p1, CfaSameValue (IntInf.toInt r) :: acc) end
               | 0x0C =>
                   let val (r, p1) = rdUleb (v, p + 1) val (o1, p2) = rdUleb (v, p1)
                   in lp (p2, CfaDefCfa (IntInf.toInt r, IntInf.toInt o1) :: acc) end
               | 0x0D => let val (r, p1) = rdUleb (v, p + 1) in lp (p1, CfaDefCfaRegister (IntInf.toInt r) :: acc) end
               | 0x0E => let val (o1, p1) = rdUleb (v, p + 1) in lp (p1, CfaDefCfaOffset (IntInf.toInt o1) :: acc) end
+              | 0x0F => let val (e, p1) = block (p + 1) in lp (p1, CfaDefCfaExpression e :: acc) end
+              | 0x10 => let val (r, p1) = rdUleb (v, p + 1) val (e, p2) = block p1 in lp (p2, CfaExpression (IntInf.toInt r, e) :: acc) end
+              | 0x16 => let val (r, p1) = rdUleb (v, p + 1) val (e, p2) = block p1 in lp (p2, CfaValExpression (IntInf.toInt r, e) :: acc) end
               | _ => List.rev acc
           end
     in lp (start, []) end
 
-  fun decodeEhFrame {order = ord, addressSize, sectionVaddr} (v : Word8Vector.vector) : {cies : cie list, fdes : fde list} =
+  (* the records of .eh_frame, whose CIEs' id is 0 and whose FDEs say how
+     far before them theirs is, or of .debug_frame, where the id is
+     0xFFFFFFFF, an FDE says where its CIE is and from version 4 on a CIE has
+     the sizes of an address and of a segment's number *)
+  fun decodeFrames (debugFrame, {order = ord, addressSize, sectionVaddr}) (v : Word8Vector.vector) : {cies : cie list, fdes : fde list} =
     let
       val n = Word8Vector.length v
       val ciesRev = ref ([] : cie list)
@@ -604,12 +620,13 @@ struct
             else
               let
                 val recEnd = off + 4 + len
-                val cieId = Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, off + 4)), 0)
+                val id = Binary.getU32 ord (v, off + 4)
                 val () =
-                  if cieId = 0 then (* CIE *)
+                  if id = (if debugFrame then 0wxFFFFFFFF else 0w0) then (* CIE *)
                     let
                       val ver = Binary.getU8 (v, off + 8)
                       val (aug, p1) = readCStr (v, off + 9)
+                      val p1 = if debugFrame andalso ver >= 4 then p1 + 2 else p1
                       val (ca, p2) = rdUleb (v, p1)
                       val (da, p3) = rdSleb (v, p2)
                       val (ra, p4) = if ver >= 3 then rdUleb (v, p3) else (IntInf.fromInt (Binary.getU8 (v, p3)), p3 + 1)
@@ -627,7 +644,8 @@ struct
                     end
                   else (* FDE *)
                     let
-                      val cieOff = (off + 4) - cieId
+                      val given = Option.getOpt (Binary.u32ToInt id, 0)
+                      val cieOff = if debugFrame then given else (off + 4) - given
                       val cieOpt = List.find (fn c => #offset c = cieOff) (!ciesRev)
                       val (enc, ca, da, hasZ) =
                         case cieOpt of
@@ -645,6 +663,8 @@ struct
           end
       val () = lp 0
     in {cies = List.rev (!ciesRev), fdes = List.rev (!fdesRev)} end
+  fun decodeEhFrame section = decodeFrames (false, section)
+  fun decodeDebugFrame {order, addressSize} = decodeFrames (true, {order = order, addressSize = addressSize, sectionVaddr = 0})
 
   fun evaluateUnwind (cie : cie, fde : fde, targetPc : IntInf.int) : unwind_row =
     let
@@ -657,6 +677,10 @@ struct
         | CfaOffset (r, o1) => (pc, reg, off, (r, o1) :: List.filter (fn (k, _) => k <> r) saved)
         | CfaSameValue r => (pc, reg, off, List.filter (fn (k, _) => k <> r) saved)
         | CfaRestore r => (pc, reg, off, List.filter (fn (k, _) => k <> r) saved)
+        | CfaUndefined r => (pc, reg, off, List.filter (fn (k, _) => k <> r) saved)
+        | CfaExpression (r, _) => (pc, reg, off, List.filter (fn (k, _) => k <> r) saved)
+        | CfaValExpression (r, _) => (pc, reg, off, List.filter (fn (k, _) => k <> r) saved)
+        | CfaDefCfaExpression _ => (pc, ~1, 0, saved)
         | CfaNop => (pc, reg, off, saved)
       val (pc0, reg0, off0, sav0) =
         List.foldl (fn (op1, (p, r, o1, s)) => applyOp (op1, p, r, o1, s)) (#pcBegin fde, 7, 8, []) (#initialOps cie)
@@ -667,6 +691,47 @@ struct
                else runFde (rest, p', r', o1', s') end
     in runFde (#ops fde, pc0, reg0, off0, sav0) end
 
+  (* an expression's bytes: a number in the shortest form, a choice as a
+     jump to its first operations, past the second and a jump over the first *)
+  fun expression (ops : dw_op list) : Word8Vector.vector =
+    let
+      val b = ByteBuf.new 32
+      fun code k = ByteBuf.pushIntByte (b, k)
+      fun size (what, k) = if k < 32768 then ByteBuf.pushU16LE (b, k)
+                           else E.fail (E.InvalidDwarf, "DWARF-EXPRESSION", what ^ " too long for its jump")
+      fun one (OpConst k) =
+            if k >= 0 andalso k < 32 then code (0x30 + k)
+            else if k >= 0 andalso k < 256 then (code 0x08; code k)
+            else (code 0x11; sleb (b, k))
+        | one (OpRegister (r, k)) =
+            (if r < 32 then code (0x70 + r) else (code 0x92; uleb (b, r)); sleb (b, k))
+        | one (OpPlusConst k) =
+            if k < 0 then E.fail (E.InvalidDwarf, "DWARF-EXPRESSION", "DW_OP_plus_uconst of a negative number")
+            else if k = 0 then () else (code 0x23; uleb (b, k))
+        | one OpDeref = code 0x06
+        | one (OpDerefSize k) = (code 0x94; code k)
+        | one OpDup = code 0x12
+        | one OpDrop = code 0x13
+        | one OpSwap = code 0x16
+        | one OpAnd = code 0x1A
+        | one OpMinus = code 0x1C
+        | one OpMul = code 0x1E
+        | one OpNeg = code 0x1F
+        | one OpPlus = code 0x22
+        | one OpShl = code 0x24
+        | one OpShr = code 0x25
+        | one OpShra = code 0x26
+        | one OpEq = code 0x29
+        | one OpNe = code 0x2E
+        | one (OpChoose (yes, no)) =
+            let val y = expression yes val n = expression no
+            in
+              code 0x28; size ("a choice", Word8Vector.length n + 3); ByteBuf.pushBytes (b, n);
+              code 0x2F; size ("a choice", Word8Vector.length y); ByteBuf.pushBytes (b, y)
+            end
+    in List.app one ops; ByteBuf.toVector b end
+
+  fun pushBlock (b, e) = (uleb (b, Word8Vector.length e); ByteBuf.pushBytes (b, e))
   fun pushCfiOp (b : ByteBuf.t, dataAl : int, op1 : cfi_op) : unit =
     case op1 of
       CfaAdvanceLoc d =>
@@ -683,22 +748,30 @@ struct
         in ByteBuf.pushIntByte (b, 0x80 + (r mod 64)); Leb128.pushUnsigned (b, IntInf.fromInt fact) end
     | CfaSameValue r => (ByteBuf.pushByte (b, 0wx08); Leb128.pushUnsigned (b, IntInf.fromInt r))
     | CfaRestore r => ByteBuf.pushIntByte (b, 0xC0 + (r mod 64))
+    | CfaUndefined r => (ByteBuf.pushByte (b, 0wx07); uleb (b, r))
+    | CfaDefCfaExpression e => (ByteBuf.pushByte (b, 0wx0F); pushBlock (b, e))
+    | CfaExpression (r, e) => (ByteBuf.pushByte (b, 0wx10); uleb (b, r); pushBlock (b, e))
+    | CfaValExpression (r, e) => (ByteBuf.pushByte (b, 0wx16); uleb (b, r); pushBlock (b, e))
     | CfaNop => ByteBuf.pushByte (b, 0wx00)
+
+  (* a record of a section of frames, filled up to a multiple of 8 bytes,
+     so that what a linker puts after them is no gap, which would read as
+     .eh_frame's end; where it begins *)
+  fun frameRecord (out, body) =
+    let val () = while (4 + ByteBuf.length body) mod 8 <> 0 do pushCfiOp (body, ~8, CfaNop)
+        val at = ByteBuf.length out
+    in ByteBuf.pushU32LE (out, Word32.fromInt (ByteBuf.length body)); ByteBuf.pushBytes (out, ByteBuf.toVector body); at end
 
   (* .eh_frame's records: a CIE for each of rules, of version 1,
      "zR", code and data alignment 1 and -8, the return address in the
      column ra and its FDEs' addresses 32 bits from where they stand
      (DW_EH_PE_pcrel | DW_EH_PE_sdata4), its rules those given; then the
      FDEs, each of the CIE of its number, its first address what start says
-     of the field's place. A record is a multiple of 8 bytes, so that what a
-     linker puts after them is no gap, which would read as the end. *)
+     of the field's place. *)
   fun ehFrame (ra, rules : cfi_op list list, fdes : (int * (int -> Word32.word) * Word32.word * cfi_op list) list) : ByteBuf.t =
     let
       val out = ByteBuf.new 256
-      fun record body =
-        let val () = while (4 + ByteBuf.length body) mod 8 <> 0 do pushCfiOp (body, ~8, CfaNop)
-            val at = ByteBuf.length out
-        in ByteBuf.pushU32LE (out, Word32.fromInt (ByteBuf.length body)); ByteBuf.pushBytes (out, ByteBuf.toVector body); at end
+      fun record body = frameRecord (out, body)
       fun cie ops =
         let val b = ByteBuf.new 32
         in
@@ -726,13 +799,46 @@ struct
                          List.map (fn {pcBegin, pcRange, ops} => (0, from pcBegin, Word32.fromLargeInt pcRange, ops)) fdes)
     in ByteBuf.pushU32LE (out, 0w0); ByteBuf.toVector out end
 
+  (* what rules and functions say, refused where a function's rule is none *)
+  fun checkFrames (rules : cfi_op list list, functions : {rule : int, start : int, size : int, ops : cfi_op list} list) =
+    if List.exists (fn {rule, ...} => rule < 0 orelse rule >= length rules) functions
+    then E.fail (E.InvalidDwarf, "DWARF-CFI", "an FDE of no CIE") else ()
+
   fun objectFrames {returnAddress, rules, functions : {rule : int, start : int, size : int, ops : cfi_op list} list} : object_section =
     let
       val places = ref ([] : (int * place) list)
-      val () = if List.exists (fn {rule, ...} => rule < 0 orelse rule >= length rules) functions
-               then E.fail (E.InvalidDwarf, "DWARF-CFI", "an FDE of no CIE") else ()
+      val () = checkFrames (rules, functions)
       val out = ehFrame (returnAddress, rules,
                          List.map (fn {rule, start, size, ops} =>
                                      (rule, fn at => (places := (at, InCode start) :: !places; 0w0), Word32.fromInt size, ops)) functions)
     in {bytes = ByteBuf.toVector out, places = List.rev (!places)} end
+
+  (* .debug_frame's records (DWARF 4, 6.4.1): the CIEs, whose id is
+     0xFFFFFFFF, of version 4, with no augmentation, addresses of 8 bytes and
+     no segments; an FDE names its CIE by the offset in the section, and its
+     first address and its size are addresses *)
+  fun objectDebugFrames {returnAddress, rules, functions : {rule : int, start : int, size : int, ops : cfi_op list} list} : object_section =
+    let
+      val places = ref ([] : (int * place) list)
+      val () = checkFrames (rules, functions)
+      val out = ByteBuf.new 256
+      fun cie ops =
+        let val b = ByteBuf.new 32
+        in
+          ByteBuf.pushU32LE (b, 0wxFFFFFFFF); ByteBuf.pushByte (b, 0w4); ByteBuf.pushByte (b, 0w0);
+          ByteBuf.pushByte (b, 0w8); ByteBuf.pushByte (b, 0w0);
+          uleb (b, 1); sleb (b, ~8); uleb (b, returnAddress);
+          List.app (fn op1 => pushCfiOp (b, ~8, op1)) ops;
+          frameRecord (out, b)
+        end
+      val cies = Vector.fromList (List.map cie rules)
+      fun fde {rule, start, size, ops} =
+        let val b = ByteBuf.new 32 val at = ByteBuf.length out
+        in
+          places := (at + 8, InCode start) :: (at + 4, InFrames (Vector.sub (cies, rule))) :: !places;
+          ByteBuf.pushZeros (b, 12); ByteBuf.pushU64LE (b, IntInf.fromInt size);
+          List.app (fn op1 => pushCfiOp (b, ~8, op1)) ops;
+          ignore (frameRecord (out, b))
+        end
+    in List.app fde functions; {bytes = ByteBuf.toVector out, places = List.rev (!places)} end
 end
