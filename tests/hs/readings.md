@@ -724,3 +724,19 @@ as `provenance.tsv` says, with base 4.3's estimate, the code of the library whos
 `([0],0)` at 0, where 98's code, which 98 mode keeps, gives `([],0)` (the owner's word of 2026-12-15; 2010's R163).
 Rows: `lib.r.numeric.floattodigits.d1`, `lib.r.numeric.floattodigits.shortest`, `lib.numeric.floattodigits`
 (`lang/lib.r.numeric.floattodigits.d1_estimate`, the 23 against GHC's digits).
+
+## The owner's word of 2026-12-23 (zero in `showGFloat`)
+
+### R164. `showGFloat` prints 0 in fixed form, as the code gives it
+> showGFloat uses standard decimal notation for arguments whose absolute value lies between 0.1 and 9,999,999, and scientific notation otherwise. (14.1)
+> FFGeneric -> doFmt (if e < 0 || e > 7 then FFExponent else FFFixed) (is, e) (14.4, Numeric)
+
+**What the text says.** 0 does not lie between 0.1 and 9,999,999, so 14.1's sentence asks for scientific notation,
+`0.0e0`. 14.4's code chooses the form by the exponent `floatToDigits` gives, not by the value, and that exponent is 0
+at 0, which takes `FFFixed`: `showGFloat Nothing 0` is `0.0`, `showGFloat (Just 2) 0` is `0.00`, `showGFloat (Just 0) 0`
+is `0`, and so `showFloat`, and with it `show` at `Float` and `Double` (R55), gives `0.0`. The two contradict each
+other. **GHC** 9.4.7, **Hugs** and **MicroHs** follow the code (run 2026-12-23).
+**The owner's call (2026-12-23).** rhc follows the code in both editions, as R55 does for the form of `show`: nothing
+moves. 2010's 38.1 keeps the sentence and gives no code; its Numeric is 98's code, as `provenance.tsv` says, and base
+4.3, whose documentation 38 is, prints `0.0` too.
+Rows: `lib.r.numeric.showgfloat.out` (`lang/lib.r.numeric.showgfloat.out_zero`).

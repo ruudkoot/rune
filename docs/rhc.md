@@ -723,7 +723,7 @@ a polytype is given whole where a polytype is wanted, an erased newtype's
 constructor's field or its selector's result, forced at each type where
 it is lazy. Two limits that the haskell2010 roadmap recorded are so
 lifted; of GHC's 28 rank-N tests made programs, with every value
-compiled, all but `tc146` (a kind error of the desugarer's) run at every
+compiled, all run at every
 level. A refusal of Core to Mid names the file and the value of the top
 level it met it in (`Main.hs: error: rhc cannot compile this yet: in val
 Main.f: ...`), not yet its line: Core's declarations carry no position. A

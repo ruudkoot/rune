@@ -12328,7 +12328,7 @@ rhc's included, as in haskell98's list.
      function are refused by Core to Mid at -O0 and -O1; lifting them is a change of Mid. Lifted by the mid-proposals
      roadmap's M1 (`docs/plans/ir/mid-proposals.md`: D1 C, Mid impredicative; D2 A, an encoding in Core to Mid);
   5. `showGFloat` and `showFloat` print 0 as `0.0`, where 38.1's prose gives scientific notation outside 0.1 to
-     9,999,999; 98's code, base and GHC print `0.0`, and no reading records it.
+     9,999,999; 98's code, base and GHC print `0.0`. Recorded as R164 (the owner's word of 2026-12-23).
 - **The FFI beyond this machine.** G2's FFI line names Linux x86, AArch64 and PowerPC64 under `make
   test-ffi-portability` and the Windows builds, `stdcall` on 32-bit Windows. This machine has none of those
   capabilities, so rhc's FFI programs ran on x86-64 Linux's VMs and Core's interpreter only. And `stdcall` is chosen
