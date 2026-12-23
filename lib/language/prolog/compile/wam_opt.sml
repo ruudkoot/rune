@@ -127,7 +127,7 @@ struct
     end
 
   (* Score a candidate register across `entries`. Returns NONE if all `KVar`.
-     Otherwise returns `(worstBucketSize, numVars, ~distinctBuckets, reg)` — lower is better. *)
+     Otherwise returns `(worstBucketSize, numVars, ~distinctBuckets, reg)` -- lower is better. *)
   fun scoreRegister (icx : index_ctx, entries : cand_entry list, reg : int)
                     : (int * int * int * int * index_key list) option =
     let
