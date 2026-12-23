@@ -800,7 +800,9 @@ struct
      Mixed, it does so again with every other function left out of its
      native code and compiled at tier 2 before it starts, whose code and the
      native code then call each other, from the region of the JIT in the
-     executable's bss *)
+     executable's bss. The bytecode it carries, which the runtime trusts, is
+     checked in one of its runs (--check-bytecode): the last of these, or
+     else a run more, which another machine's emulated runs go without *)
   fun exePath dir = dir ^ "/prog"
   fun exeBuildFor option (src, dir, envf) =
     let fun f x = dir ^ "/" ^ x
@@ -836,28 +838,32 @@ struct
       else
         let
           val vm = exeRun (b, dir, "vm", [if List.exists (fn m => m = n) ofItsMachine then itsVm else "bin/runevm"] @ sib (b, ".vmargs") @ ["prog.rbc"] @ sib (b, ".args"), fn e => e)
+          fun runs (w, options) =
+            let
+              val out = f ("stdout." ^ w) and err = f ("stderr." ^ w)
+              val nat = exeRun (b, dir, w, by @ [exePath dir] @ sib (b, ".args"),
+                                setEnv ("RUNEVM_OPTIONS", String.concatWith " " (sib (b, ".vmargs") @ options))
+                                o setEnv ("RUNEVM_NAME", "prog.rbc") o unsetEnv ["RUNEVM_JIT", "RUNEVM_JIT_TIER"])
+            in
+              if nat = 126 orelse nat = 127 then fail (w ^ ": the executable did not run")
+              else if exists (b ^ ".expected") andalso read (b ^ ".expected") <> read out then
+                fail (w ^ ": prints other than " ^ b ^ ".expected: " ^ difference (b ^ ".expected", out))
+              else if not (same (f "stdout.vm", out)) then fail (w ^ ": prints differently: " ^ difference (f "stdout.vm", out))
+              else if vm <> nat then fail (w ^ ": exits " ^ Int.toString nat ^ ", not " ^ Int.toString vm ^ ": " ^ firstNonEmpty err)
+              else if not (same (f "stderr.vm", err)) then
+                fail (w ^ ": standard error differs: " ^ difference (f "stderr.vm", err))
+              else ()
+            end
           fun way (w, envf, options) =
             case exeBuildFor option (src, dir, envf) of
               SOME why => fail (w ^ ": " ^ why)
-            | NONE =>
-                let
-                  val out = f ("stdout." ^ w) and err = f ("stderr." ^ w)
-                  val nat = exeRun (b, dir, w, by @ [exePath dir] @ sib (b, ".args"),
-                                    setEnv ("RUNEVM_OPTIONS", String.concatWith " " (sib (b, ".vmargs") @ options))
-                                    o setEnv ("RUNEVM_NAME", "prog.rbc") o unsetEnv ["RUNEVM_JIT", "RUNEVM_JIT_TIER"])
-                in
-                  if nat = 126 orelse nat = 127 then fail (w ^ ": the executable did not run")
-                  else if exists (b ^ ".expected") andalso read (b ^ ".expected") <> read out then
-                    fail (w ^ ": prints other than " ^ b ^ ".expected: " ^ difference (b ^ ".expected", out))
-                  else if not (same (f "stdout.vm", out)) then fail (w ^ ": prints differently: " ^ difference (f "stdout.vm", out))
-                  else if vm <> nat then fail (w ^ ": exits " ^ Int.toString nat ^ ", not " ^ Int.toString vm ^ ": " ^ firstNonEmpty err)
-                  else if not (same (f "stderr.vm", err)) then
-                    fail (w ^ ": standard error differs: " ^ difference (f "stderr.vm", err))
-                  else ()
-                end
+            | NONE => runs (w, options)
+          val checked = ["--check-bytecode"]
+          fun half (w, options) = way (w, setEnv ("RUNE_NATIVE_ONLY", w), ["--jit=all", "--jit-tier=2"] @ options)
         in
           way ("exe", unsetEnv ["RUNE_NATIVE_ONLY"], []);
-          if mixed then List.app (fn half => way (half, setEnv ("RUNE_NATIVE_ONLY", half), ["--jit=all", "--jit-tier=2"])) ["odd", "even"]
+          if mixed then (half ("odd", []); half ("even", checked))
+          else if List.null by then runs ("checked", checked)
           else ()
         end
     end
@@ -1038,6 +1044,89 @@ struct
           else if not (same (f "vm.out", f "exe.out")) then fail ("prints differently: " ^ difference (f "vm.out", f "exe.out"))
           else if not (same (f "vm.err", f "exe.err")) then fail ("standard error differs: " ^ difference (f "vm.err", f "exe.err"))
           else ()
+        end
+    end
+
+  (* The bytecode an executable carries, which the runtime trusts
+     (load_program_mem, runtime/vm.h), and a file's, which it checks: what
+     it reads of trusted code alone is what the check finds of the
+     compiler's own (tests/lang's programs are held so by the way native of
+     their suite, and an executable of each by exeOne). Of hello damaged in
+     the executable, an operand of a function whose native code runs is
+     not seen but by --check-bytecode, and what is no instruction is
+     refused by both; and a unit damaged so is refused by an executable
+     that loads it as by the VM, for units are never trusted. *)
+  fun exeBytecode () =
+    let
+      val dir = run ^ "/exe/@bytecode"
+      val () = (rmTree dir; mkdirs dir)
+      fun f x = dir ^ "/" ^ x
+      fun fail why = say ("FAIL exe.@bytecode: " ^ why ^ "\n")
+      fun make args = exec {cmd = ["bin/rune"] @ args, dir = NONE, stdin = "", stdout = "", stderr = f "cerr", timeout = 0} = 0
+      fun go (way, options, cmd) =
+        execEnv (setEnv ("RUNEVM_OPTIONS", options))
+                {cmd = cmd, dir = SOME dir, stdin = "", stdout = f (way ^ ".out"), stderr = f (way ^ ".err"), timeout = 120}
+      fun refused (way, options, cmd, why) =
+        let val code = go (way, options, cmd)
+        in
+          if code = 0 then fail (way ^ ": not refused")
+          else if not (String.isSubstring why (read (f (way ^ ".err")))) then
+            fail (way ^ ": says " ^ firstNonEmpty (f (way ^ ".err")) ^ ", not " ^ why)
+          else ()
+        end
+      fun runs (way, options, cmd, output) =
+        let val code = go (way, options, cmd)
+        in
+          if code <> 0 orelse read (f (way ^ ".err")) <> "" then
+            fail (way ^ ": exits " ^ Int.toString code ^ ": " ^ firstNonEmpty (f (way ^ ".err")))
+          else if read (f (way ^ ".out")) <> output then fail (way ^ ": prints " ^ firstNonEmpty (f (way ^ ".out")))
+          else ()
+        end
+      val sources = List.map (fn s => "tests/units/across/" ^ s) (words "tests/units/across/files")
+      (* a copy of the executable with the bytes at an offset of its bytecode others *)
+      fun damaged (name, at, new) =
+        let
+          val exe = read (f "hello") and rbc = read (f "hello.rbc")
+          val (before', found) = Substring.position rbc (Substring.full exe)
+        in
+          if Substring.isEmpty found then (fail "the executable does not carry its bytecode as it is"; f "hello")
+          else
+            (write (f name, BytecodeFixture.patched (exe, Substring.size before' + at, new));
+             Posix.FileSys.chmod (f name, Posix.FileSys.S.flags [Posix.FileSys.S.irwxu]);
+             f name)
+        end
+      val check = "--check-bytecode"
+      val vm = fromRoot "bin/runevm"
+    in
+      if go ("compiler", "", [vm, check, fromRoot "bin/rune.rbc", "--version"]) <> 0 then
+        fail ("the compiler's bytecode: " ^ firstNonEmpty (f "compiler.err"))
+      else if not (make ["examples/hello.sml", "-o", f "hello.rbc"] andalso make ["--native", "examples/hello.sml", "-o", f "hello"]
+                   andalso make ["--native", "tests/units/load.sml", "-o", f "load"]
+                   andalso make (["--units", "--no-cache", "--emit-units", f "files"] @ sources @ ["-o", f "across.rbc"]))
+      then fail ("rune: " ^ firstNonEmpty (f "cerr"))
+      else
+        let
+          val hello = "Hello, world!\n"
+          val code = BytecodeFixture.codeAt (read (f "hello.rbc"))
+          (* the first constant read into a register, by its disassembly: PC CONST REGISTER CONSTANT *)
+          val _ = go ("disasm", "", [vm, "--disasm", "hello.rbc"])
+          val const = List.find (fn ws => case ws of _ :: "CONST" :: _ => true | _ => false)
+                                (List.map (String.tokens Char.isSpace) (lines (read (f "disasm.out"))))
+          val pc = case const of SOME (n :: _) => valOf (Int.fromString n) | _ => (fail "hello reads no constant"; 0)
+          val operand = damaged ("operand", code + pc + 1, BytecodeFixture.u32 1000000)
+          val opcode = damaged ("opcode", code + pc, "\255")
+          val unit = hd (lines (read (f "files/units")))
+          val unit = if String.isPrefix "/" unit then unit else fromRoot unit
+          val () = let val data = read unit
+                   in write (f "damaged.rbu", BytecodeFixture.patched (data, BytecodeFixture.codeAt data, "\255")) end
+        in
+          runs ("hello", "", [f "hello"], hello);
+          runs ("hello-checked", check, [f "hello"], hello);
+          runs ("operand", "", [operand], hello);
+          refused ("operand-checked", check, [operand], "bad operand for CONST at " ^ Int.toString pc);
+          refused ("opcode", "", [opcode], "damaged bytecode at " ^ Int.toString pc);
+          refused ("opcode-checked", check, [opcode], "invalid opcode 255 at " ^ Int.toString pc);
+          refused ("unit", "", [f "load", f "damaged.rbu"], "Runtime.link: invalid opcode 255")
         end
     end
 
@@ -1930,6 +2019,7 @@ struct
     | ["exe-images"] => SOME exeImages
     | ["exe-load"] => SOME exeLoad
     | ["exe-runtime"] => SOME exeRuntime
+    | ["exe-bytecode"] => SOME exeBytecode
     | ["exe-alone"] => SOME exeAlone
     | ["exe-toolless"] => SOME exeToolless
     | ["exe-bootstrap"] => SOME (fn () => exeBootstrap forHere)
@@ -2122,6 +2212,7 @@ struct
                     @ [Test.requires ["readelf", "llvm-readobj"] (job ("@alone", ["exe-alone"], [], 1, 1000, 600)),
                        job ("@toolless", ["exe-toolless"], [], 1, 1000, 600), job ("@images", ["exe-images"], [], 1, 1000, 600),
                        job ("@load", ["exe-load"], [], 1, 1000, 600), job ("@runtime", ["exe-runtime"], [], 1, 1000, 600),
+                       job ("@bytecode", ["exe-bytecode"], [], 1, 1000, 600),
                        job ("@bootstrap", ["exe-bootstrap"], [], 1, 3000, 3600)])
                  @ List.map (Test.tag "campaign-only" o Test.tag "nightly")
                             (exe (List.filter nativeRuns (glob ("tests/lang", ".sml")), fn src => "lang." ^ name src)))

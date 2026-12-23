@@ -19,6 +19,37 @@ struct
     case List.find (String.isPrefix "# rbc header ") (lines (read (fromRoot defs))) of
       SOME s => (case String.fromCString (String.extract (s, 13, NONE)) of SOME h => h | NONE => raise Bad "invalid bytecode header escapes")
     | NONE => raise Bad (defs ^ ": missing bytecode header")
+  (* Where the code is in the bytes of a program (.rbc) or of a unit (.rbu;
+     docs/bytecode.md): the offset of its first byte, after the constants,
+     the globals and the functions. *)
+  fun codeAt data =
+    let
+      val at = ref 0
+      fun need n = if !at + n > size data then raise Bad "bytecode cut short" else ()
+      fun skip n = (need n; at := !at + n)
+      fun u32 () =
+        let fun byte k = Char.ord (String.sub (data, !at + k))
+            val () = need 4
+        in byte 0 + 256 * (byte 1 + 256 * (byte 2 + 256 * byte 3)) before skip 4 end
+      fun text () = skip (u32 ())
+      fun times (0, _) = () | times (n, f) = (f () : unit; times (n - 1, f))
+      fun constant () =
+        let val kind = (need 1; Char.ord (String.sub (data, !at)))
+        in skip 1; if kind = 2 orelse kind = 3 then text () else if kind = 4 then skip 1 else skip 8 end
+      val unit = String.isPrefix "RUNU" data
+    in
+      if unit orelse String.isPrefix "RUNE" data then () else raise Bad "not bytecode";
+      skip 12;                                                        (* the version and the instruction set *)
+      if unit then (skip 4; text (); times (u32 (), text)) else ();   (* what it is, its identity, the units it names *)
+      times (u32 (), constant);
+      skip 4;                                                         (* how many globals *)
+      times (u32 (), fn () => (skip 8; text ()));                     (* a function's place, its frame and its name *)
+      skip 4;                                                         (* how long the code is *)
+      !at
+    end
+  (* the bytes with those from an offset on replaced *)
+  fun patched (data, at, new) =
+    String.substring (data, 0, at) ^ new ^ String.extract (data, at + size new, NONE)
   fun definitions file =
     List.map (String.tokens Char.isSpace)
       (List.filter (fn s => not (String.isPrefix "#" s) andalso not (CharVector.all Char.isSpace s)) (lines (read (fromRoot file))))

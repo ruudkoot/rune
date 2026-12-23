@@ -714,6 +714,10 @@ typedef struct VM {
        places in place of an image; NULL for none. Last, so that no field
        before moves. */
     const LinkedProgram *linked;
+    /* --check-bytecode: that program's bytecode checked as a file's is
+       (load_program_mem), and what the check finds of any program held to
+       what is read of a trusted one (after linked, for the same reason) */
+    int check_bytecode;
 } VM;
 
 /* Whether p points into the room objects are made in (alloc). Young and
@@ -1167,10 +1171,24 @@ int vm_become(VM *vm, const char *path);     /* Runtime.restore: this world beco
 
 /* loader.c */
 int load_program(VM *vm, const char *path, char *err, size_t errlen);
-int load_program_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_t errlen);
+/* A program from the bytes of a .rbc, which stay the caller's. Its code is
+   checked (validate_program), as that of a .rbc's file, of an image and of
+   a unit loaded into a program always is, but where it is trusted: a
+   native executable's own (LinkedProgram). What makes that so: the rune
+   that made the executable wrote the bytes, in the same file as the
+   machine code it made of them and the runtime that reads them, neither of
+   which anybody checks; whoever can change the one can change the others.
+   What the check works out besides is read from the code of a trusted
+   program alone (program_facts), and --check-bytecode (VM.check_bytecode)
+   has it checked all the same. */
+int load_program_mem(VM *vm, const uint8_t *data, size_t size, int trusted, char *err, size_t errlen);
 /* Where every instruction begins, or NULL: a program from a .rbc or from an
    image is checked the same way. The caller frees it. */
 uint8_t *validate_program(Program *p, char *err, size_t errlen);
+/* what that finds of a program besides, for one that is trusted, whose
+   code is read and not checked: 1, or 0 and why where it is no sequence of
+   instructions (runtime/register/isa_regs.c) */
+int program_facts(Program *p, char *err, size_t errlen);
 /* the same of the functions from first on and the code from where the
    first of them begins, which a unit appended brings; indexed from there */
 uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t errlen);

@@ -1,18 +1,9 @@
 @echo off
-setlocal EnableDelayedExpansion
-set "D=%~dp0"
-set "SUPPORT_ARGS="
-if exist "%D%..\lib\rlisp\rlisp.support.layer\" set "SUPPORT_ARGS=--support "%D%..\lib\rlisp\rlisp.support.layer""
-set "EVAL_SUPPORT_ARGS="
-if exist "%D%..\lib\rlisp\rlisp.eval.layer\" set "EVAL_SUPPORT_ARGS=--eval-support "%D%..\lib\rlisp\rlisp.eval.layer""
-set "STDLIB_ARGS="
-if exist "%D%..\lib\rlisp\rlisp.stdlib.layer\" set "STDLIB_ARGS=--stdlib "%D%..\lib\rlisp\rlisp.stdlib.layer""
-set "SNAPSHOT_ARGS="
-if exist "%D%..\lib\rlisp\rlisp.layer\" set "SNAPSHOT_ARGS=--snapshot "%D%..\lib\rlisp\rlisp.layer""
-set "RUNEVM_ARGS=--lib "%D%..\lib\rune" -- %D%..\lib\rlisp\rlisp.rbc --share "%D%..\lib\rlisp""
-if defined SUPPORT_ARGS set "RUNEVM_ARGS=!RUNEVM_ARGS! !SUPPORT_ARGS!"
-if defined EVAL_SUPPORT_ARGS set "RUNEVM_ARGS=!RUNEVM_ARGS! !EVAL_SUPPORT_ARGS!"
-if defined STDLIB_ARGS set "RUNEVM_ARGS=!RUNEVM_ARGS! !STDLIB_ARGS!"
-if defined SNAPSHOT_ARGS set "RUNEVM_ARGS=!RUNEVM_ARGS! !SNAPSHOT_ARGS!"
-"%D%runevm.exe" !RUNEVM_ARGS! %*
-exit /b %ERRORLEVEL%
+setlocal
+set "L=%~dp0..\lib\rlisp"
+set "ARGS=--share "%L%" --runtime "%~dp0..\lib\rune\runtime""
+if exist "%L%\rlisp.support.layer\" set "ARGS=%ARGS% --support "%L%\rlisp.support.layer""
+if exist "%L%\rlisp.eval.layer\" set "ARGS=%ARGS% --eval-support "%L%\rlisp.eval.layer""
+if exist "%L%\rlisp.stdlib.layer\" set "ARGS=%ARGS% --stdlib "%L%\rlisp.stdlib.layer""
+if exist "%L%\rlisp.layer\" set "ARGS=%ARGS% --snapshot "%L%\rlisp.layer""
+"%~dp0runevm.exe" --heap-size 67108864 "%L%\rlisp.rbc" %ARGS% %*

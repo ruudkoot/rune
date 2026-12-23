@@ -484,6 +484,7 @@ library language/haskell lib/language/haskell
     unit language/haskell:corestrict_sig.sml lib/language/haskell/corestrict_sig.sml ascii demand
     unit language/haskell:corestrict.sml lib/language/haskell/corestrict.sml ascii demand
     unit language/haskell:coresimplify_cheap.sml lib/language/haskell/coresimplify_cheap.sml ascii demand
+    unit language/haskell:coresimplify_letcase.sml lib/language/haskell/coresimplify_letcase.sml ascii demand
     unit language/haskell:coresimplify_sig.sml lib/language/haskell/coresimplify_sig.sml ascii demand
     unit language/haskell:coresimplify.sml lib/language/haskell/coresimplify.sml ascii demand
   end
@@ -827,7 +828,7 @@ provenance
   input lib/language/haskell/names.build 4663833c234963f667e090fce5a5ec7b5c7d0d28e5c25cbfd3d1ed98176d5d5d
   input lib/language/haskell/types.build 7130426e4ffd4fe7b08f9c2d08b399b3d39b4b8ed9cea32e92968989ebd430cc
   input lib/language/haskell/core.build 86ee01cf76852c80e2665d6b08c333626be7e9dfeb412434d53a844644e5f04e
-  input lib/language/haskell/simplify.build 86f9d41579e68d44f15969a062153141a73fa272a22c422c5bb949b63953e36e
+  input lib/language/haskell/simplify.build e64fad98c7f51962cc6628f6c035415b75751916febffd141ee687a08f582220
   input lib/language/haskell/hslint.build 1eaef5ee65db45d16f194ea32f53dafd83cb751ffcbaf9031f35eb6c41e006fc
   input lib/language/haskell/desugar.build 6c6d742c8ef03984293bece95d7675b0f74cfd37f741f2ecf286eff308d45f2a
   input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11

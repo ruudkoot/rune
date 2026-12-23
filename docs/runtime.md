@@ -1350,7 +1350,8 @@ the collector maintains, and `Runtime.catchInterrupt` and
 
 ## Loading a program
 
-`runevm` treats a `.rbc` file as untrusted input: every offset, length and
+`runevm` treats a `.rbc` file as untrusted input (a native executable the
+bytecode in itself not: [native.md](native.md), *Executables*): every offset, length and
 index is checked before anything runs, and a file that does not pass is
 refused with a message and status 2; `tests/runtime`, part of `make test`, is a
 suite of crafted files and command lines that must all be refused so. A file
@@ -1396,7 +1397,7 @@ the program -- and the table of their exports, so that a session saved after
 loading goes on loading. A native executable loads units as `runevm` does, and runs them without native code.
 
 The whole command line -- `--disasm`, `--trace`, `--stats`, `--count`,
-`--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--gc-verify`, `--checked`, `--heap-size`, `--heap-limit`,
+`--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--gc-verify`, `--checked`, `--check-bytecode`, `--heap-size`, `--heap-limit`,
 `--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--caf-tables`, `--stack-size`, `--equality-work`, `--gc-log`,
 `--emulate-fork`, `--restore`, `--name`, `--version` -- is described in
 [bytecode.md](bytecode.md).

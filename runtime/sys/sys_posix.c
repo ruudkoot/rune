@@ -24,6 +24,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <sys/mman.h>
+#include "glibc_floor.h"   /* (strtol, sscanf, fscanf: _GNU_SOURCE) */
 
 /* POSIX declares it, but only under _GNU_SOURCE in some libraries. */
 extern char **environ;

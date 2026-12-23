@@ -9,16 +9,7 @@
    the Report's translation taken literally: the level of conformance. *)
 structure RhcSimplify =
 struct
-  (* the level each pass runs from (ir-and-optimization D7 and D23, the
-     owner's of 2026-12-20): core-simplify and core-specialise from -O1,
-     rhc's default, where nofib ran 53.7% fewer VM instructions with them
-     for 43.4% more compile (E12; with core-specialise, which pays for
-     itself in the compile, E4); the others from -O2, each costing more of
-     the compile than it saved of the run. -O0, which runs none, is the
-     Report's translation, the level of conformance (once -O1's, which ran
-     none of them: E4 found rhc's default giving up most of what it can
-     do, nofib 2.4 times -O2's run) *)
-  fun levelOf (name : string) : int = if name = "core-simplify" orelse name = "core-specialise" then 1 else 2
+  val levelOf = RhcOptions.levelOf
 
   fun names () = List.map #1 (CoreSimplify.passes ())
 
@@ -48,7 +39,9 @@ struct
       let
         val opts = {spend = fn () => true, whole = false, eta = !RhcOptions.eta, cheap = !RhcOptions.cheap,
                     library = RhcLibrary.names ()}
-        val p' = List.foldl (fn ((_, pass), p) => pass opts p) p (CoreSimplify.passes ())
+        (* those of the levels, not one asked for by name alone *)
+        val passes = List.filter (fn (n, _) => levelOf n < Pass.noLevel) (CoreSimplify.passes ())
+        val p' = List.foldl (fn ((_, pass), p) => pass opts p) p passes
         val strictness =
           if not (!CoreStrict.enabled) then []
           else

@@ -2071,7 +2071,10 @@ VM at both (`hs/simplify/run/NAME`), printing `NAME.expected` and ending as
 `NAME.exitcode` says, with `NAME.stdin` as its input; one with a line `--
 fuel:` is compiled at `-O2` with its rewrites stopped after each of several
 counts (`--fuel=N`), every lint holding and the output the same
-(`hs/simplify/fuel/NAME`); one with `-- budget: SIZE1 SIZE2` is a sharing
+(`hs/simplify/fuel/NAME`); one with a line `-- with: PASS`, of a pass that no
+level runs, prints and ends the same at `-O2` with `--with-passes=PASS` and
+makes fewer objects and instructions than without
+(`hs/simplify/with/NAME`); one with `-- budget: SIZE1 SIZE2` is a sharing
 budget, its instructions at the second size given on standard input at
 most 2.2 times those at the first, at `-O0` and `-O2`, so that a thunk
 copied into a lambda or work moved under one by eta shows
@@ -2113,9 +2116,14 @@ at `-O2` without it too (`--no-cheap-eagerness`), on the interpreter and the
 VM, and so does each sharing budget. `cheapnewtype.hs` holds a cheap let of
 a newtype's type a let, which CoreLint finds made a case (a case on a
 newtype).
+`generators.hs`, a comprehension of 24 generators and a derived `Read` of a
+record of eight fields, holds `core-strict` to reading a nest of recursive
+functions a few times, not twice for each function around it, which no
+compile of it at `-O2` would end.
 Over the run programs of `tests/hs/lang` (nightly, held while their rows
 are `Planned`), the VM prints at `-O2` what it prints at `-O0` and ends
-alike (`hs/simplify/lang/NAME`), and so it does over the 188 vendored
+alike (`hs/simplify/lang/NAME`), at `-O2` with every pass that no level runs
+too (`--with-passes=all`), and so it does at the two levels over the 188 vendored
 programs of the corpus and the ready lazy ports, prepared as
 `hs-corpus-run` and `hs-lazy-ports` prepare them
 (`tests/runner/hssimplifyfigures.sml`, `hs/simplify/corpus/ID` and
@@ -3729,16 +3737,16 @@ run there with one command, and reports one line that the owner retypes. Its sou
 |---|---|
 | `big.sml` | the cases: one program, `big CASE SIZES`, which prints one line (`OK`, `SKIP`, `NO`, `EXN`) |
 | `run.sh` | the runner, POSIX sh, since the machine the kit goes to has `/bin/sh` and nothing of Rune's but the kit (the shell scripts' inventory, `tests/runner/migration.tsv`, keeps it as an installer under test): each case on each engine as its own process, under `ulimit -v`, `--heap-limit` and `timeout`, then the summary line |
-| `kit.sml` | the kit's tool, which the Makefile compiles into `build/airgap/kit.rbc`: `make` lays out the tarball, the Linux x86-64 part of `make dist`'s archive (`runtime/x86_64/runevm`, `lib/rune/rune.rbc`, `lib/basis`), `runevm-stack`, the case program in both bytecodes and as an executable of `rune --native`, its source, and the manifest `KIT` (the digest of every file); `test` is `make test-airgap-kit`; `check-line` says whether a retyped summary line's two check characters match it |
+| `kit.sml` | the kit's tool, which the Makefile compiles into `build/airgap/kit.rbc`: `make` lays out the tarball, the Linux x86-64 part of `make dist`'s archive (`runtime/x86_64/runevm`, `lib/rune/rune.rbc`, `lib/basis`, and `lib/rune/runtime`, what `rune --native` links an executable with), `runevm-stack`, the case program in both bytecodes and as an executable of `rune --native`, its source, and the manifest `KIT` (the digest of every file); `test` is `make test-airgap-kit`; `check-line` says whether a retyped summary line's two check characters match it |
 | `expected` | the line `make test-airgap-kit` expects |
 | `README.md` | the kit's instructions, shipped in it: the cases, the options, the codes of the summary |
 
-`make airgap-kit` writes `dist/rune-big-<version>.tar.gz` (about 3 MB), and `make test-airgap-kit` makes it, runs it
+`make airgap-kit` writes `dist/rune-big-<version>.tar.gz` (about 5 MB), and `make test-airgap-kit` makes it, runs it
 here at 1/1024 of its sizes believing 4 GiB free (`run.sh --scale 1024 --mem-gb 4`), and holds its summary line,
 without the commit and the check characters, to the first line of `tools/airgap/expected` that is not a comment.
 That line is what the tree gives today: the cases that fail at today's limits are expected to fail, each with the
 milestone that changes it written above the line. A change that moves a case changes the line in the same commit,
-and says which cases moved; with the lifting-limits roadmap implemented it is `s1024 m4 49/49 F:- S:B02i:P` (B02
+and says which cases moved; it is `s1024 m4 50/50 F:- S:B02i:P N:B10n:r` (B02
 tries each maxLen itself, above the 1.8 GiB it is given at that scale, and skips).
 
 Each case checks the maxLen it is about against its full-size target before it makes anything (`NO cap`, code `c`),
@@ -3750,8 +3758,9 @@ elements needs 40 GiB, so B07 and B11 run past 2^32 only on the owner's machine.
 
 The engines: `i` the register VM's interpreter (`runevm --jit=off`), `j` and `o` its JIT's tiers (`--jit=all`, every
 function compiled at load, and `--jit-tier=2`), `s` the stack VM, `n` the executable of `rune --native`, made when the kit
-is made, since the machine it goes to has no compiler. Every binary in the kit needs at most glibc 2.34
-(`runtime/sys/glibc_floor.h`; [building.md](building.md), *Distribution*): `kit.sml` refuses one that needs
+is made; B13 makes one there, by the kit's compiler, which needs no C compiler or linker for it. Every binary in the
+kit needs at most glibc 2.34 (`runtime/sys/glibc_floor.h`; [building.md](building.md), *Distribution*), and so does an
+executable made there: `kit.sml` refuses a binary, or a runtime's table (`native-link.txt`), that needs
 more and names the symbols. The VMs link `libgmp.so.10` (`AIRGAP_VM=bin/dist/runevm` links GMP in) and
 `libffi.so.8`, as the native program does; RHEL 9 has both.
 
@@ -3764,11 +3773,11 @@ kit has run on the owner's machine. The kit tests objects to 2^46 bytes: `String
 roadmap's milestones landed on, and again whenever a later change touches them.
 
 **Before it is carried.**
-1. Make the kit from that master: `make airgap-kit` (about 3 MB). It stops if a binary needs a glibc newer than 2.34
+1. Make the kit from that master: `make airgap-kit` (about 5 MB). It stops if a binary needs a glibc newer than 2.34
    and names the symbols.
 2. Run it here first: `make test-airgap-kit`, which must pass with the line of `tools/airgap/expected`,
-   `s1024 m4 49/49 F:- S:B02i:P`. B10's string does not take the escape at 1/1024, so it is saved and restored
-   there; `N:B10*:r` appears at full scale. Any other line is a bug to fix before the trip: the kit cannot be
+   `s1024 m4 50/50 F:- S:B02i:P N:B10n:r`. B10's string does not take the escape at 1/1024, so the VMs save and
+   restore it there, and only the native program, which writes no image, refuses; `N:B10*:r` appears at full scale. Any other line is a bug to fix before the trip: the kit cannot be
    debugged there.
 3. Check `KIT` in the tarball: its line `glibc-needs` says 2.34 or less.
 
@@ -3839,18 +3848,18 @@ B07 640 s, B10 396 s); every case at its timeout would be about ten hours.
 **What to send back:** the last line, retyped exactly. With every case passing and B09 run it is
 
 ```
-RUNE-BIG VERSION s1 mNNNN 49/49 F:- S:B02i:P N:B10*:r #cc
+RUNE-BIG VERSION s1 mNNNN 50/50 F:- S:B02i:P N:B10*:r #cc
 ```
 
-for example `RUNE-BIG f86b0468f s1 m1348 49/49 F:- S:B02i:P N:B10*:r #n6`: 59 characters. B02 skips (`P`) at full
+for example `RUNE-BIG f86b0468f s1 m1348 50/50 F:- S:B02i:P N:B10*:r #94`: 59 characters. B02 skips (`P`) at full
 scale, and B10 passes by refusing its image cleanly (`r`). With less than 1,211 GiB available B09 is skipped too:
-`RUNE-BIG f86b0468f s1 m1100 48/48 F:- S:B02i:P,B09i:M N:B10*:r #wy`. Each failing group adds about 9 characters, as
-in `RUNE-BIG f86b0468f s1 m1348 48/49 F:B07n:w S:B02i:P N:B10*:r #pj`. On a second message, if asked: the three
+`RUNE-BIG f86b0468f s1 m1100 49/49 F:- S:B02i:P,B09i:M N:B10*:r #yp`. Each failing group adds about 9 characters, as
+in `RUNE-BIG f86b0468f s1 m1348 49/50 F:B07n:w S:B02i:P N:B10*:r #j0`. On a second message, if asked: the three
 lines of one case from the log, `grep -A3 '== B07n' work/run.log`.
 
 **How it is read:**
 1. Check the line, in the tree after `make airgap-kit`: `bin/runevm build/airgap/kit.rbc check-line 'THE LINE'`
-   (`check ok: n6`, or `check differs: ...`; the two characters after `#` are each byte times its place, mod 1296,
+   (`check ok: 94`, or `check differs: ...`; the two characters after `#` are each byte times its place, mod 1296,
    in base 36). A mismatch means a slip in copying: ask again before reading anything.
 2. Check the run: the version is the kit's; `s1`, a full-scale run; `m` 1,211 or more for B09 to have run (1,210
    may or may not); no `K:` (no file of the kit changed); `N:B10*:r` present.

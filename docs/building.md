@@ -676,16 +676,31 @@ source and asset trees. The Linux machines
 are `x86_64`, `i686`, `aarch64` and big-endian `ppc64`. The Windows
 machines are `x86_64` and `i686`.
 
+Both archives also hold what `rune --native` links an executable with
+([native.md](native.md), *The targets*), so that an installed release makes
+native executables with no C compiler, assembler or linker: the runtime as an
+archive, `librunevm.a`, and the table of what it imports, `native-link.txt`,
+in `lib/rune/runtime` for `x86_64-linux` and in `x86_64-windows` and
+`aarch64-linux` under it. Each is for its target whatever machine `rune` runs
+on, and they are small beside the rest (compressed 0.9, 0.7 and 0.8 MB, of
+some 140), so each archive has all three: a release for Linux makes a program
+for Windows, and the other way round. The installed wrappers name the directory
+(`--runtime`), those of `rhc`, `rprolog`, `rscheme` and `rlisp` too. `make
+native-runtime-dist` makes them in `build/dist/TARGET`.
+
 The ARM and PowerPC VMs in the archive are linked with
 `/lib/ld-linux-aarch64.so.1` and `/lib64/ld64.so.1`. The qemu builds from
 `make portability` keep the sysroot interpreter and are not the ones shipped.
 
 The VMs built on x86-64 glibc are meant to start on glibc 2.34 (RHEL 9's). A
 binary asks for the newest version of each symbol it uses, and glibc 2.38 gave
-`fmod` a new one, so `runtime/sys/glibc_floor.h` binds it to the older one, which
-computes the same remainder (`-DRUNE_NEWEST_GLIBC` leaves it alone). `make
+`fmod`, `strtol` and the `scanf`s new ones, so `runtime/sys/glibc_floor.h` binds
+them to the older ones, which do the same for the VMs
+(`-DRUNE_NEWEST_GLIBC` leaves them alone). `make
 airgap-kit` checks every binary it ships against that bound and names any symbol
-past it.
+past it. An executable that `rune --native` makes asks for the versions the
+runtime's table names, so the bound is its too: the kit's check reads the
+table, and so does `scenarios/dist/native`.
 
 Each of those VMs is linked to the pinned static GMP, under
 `build/deps/gmp/{native-dist,linux32,ppc64,aarch64,windows64,windows32}`.
@@ -693,7 +708,11 @@ Each of those VMs is linked to the pinned static GMP, under
 `gmp-dep-portability`, `gmp-dep-windows`) and refuses a VM that still
 needs `libgmp.so`. The development `bin/runevm` follows `GMP=auto`, which
 on this machine links the shared system library; the archive ships
-`bin/dist/runevm` instead.
+`bin/dist/runevm` instead. The three runtimes of `rune --native` have the
+same GMP in them, so an executable made by a release needs no `libgmp`, where
+one made in a tree on this machine needs `libgmp.so.10`; `make-dist` refuses
+a runtime without it. Whoever passes such an executable on passes on GMP with
+it (LGPL 3 or GPL 2).
 
 `install.sh` on Linux and `install.bat` on Windows copy the VM for the
 machine they are running on. As root, or in an elevated prompt, they
@@ -710,7 +729,10 @@ waits for a key after it finishes.
 loaded when `bin/rune-repl.img` was saved, so the archives do not carry
 `docs/lib`.
 
-`make test-dist` checks the archives with stand-in binaries; most of it is in
+`make test-dist` checks the archives with stand-in binaries, and with the
+tree's own compiler, VM and runtime that an unpacked release makes a native
+executable, which then runs (`scenarios/dist/native`; on Windows
+`scenarios/dist/windows-native`); most of it is in
 `make check`, all of it in the level campaign. `make dist` itself needs the Windows and portability
 toolchains.
 
