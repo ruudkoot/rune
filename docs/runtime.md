@@ -514,14 +514,17 @@ read back marks every global that is set as written, so the first minor
 collection after it takes them all.
 
 On the register VM, at every tier, the stack is a root by what is live
-where that is known. A register of a frame that waits for a call is a root
-only if the frame needs it when the call returns; a dead one that holds a
-pointer is not copied and is made unit. So a list whose last use is before
-a call does not survive the collections the callee makes, however long the
-callee runs. The liveness is the one the JIT keeps its registers by
-(`runtime/register/live.c`), worked out from a function's code the first
-time a collection finds a frame of it waiting; nothing is added to the
-bytecode, to an image, or to the code that runs.
+where that is known. A register of a frame that waits for a call is a
+root only if the frame needs it when the call returns; a dead one that
+holds a pointer is not copied and is made unit. So a list whose last use
+is before a call does not survive the collections the callee makes,
+however long the callee runs. The liveness is the one the JIT keeps its
+registers by (`runtime/register/live.c`), and of the registers past a
+function's 64th, which the JIT leaves in the frame, one of their own
+there, both worked out from a function's code the first time a
+collection finds a frame of it waiting (native code made ahead of time
+has its slots' with it); nothing is added to the bytecode, to an image,
+or to the code that runs.
 
 **CAF tables.** In a program with suspensions -- one some function of which
 says `UPDATE` or `BLACKHOLE`: rhc's, and lazy ML's -- a full collection

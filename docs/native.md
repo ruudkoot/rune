@@ -58,7 +58,11 @@ it does under `runevm`.
 * **Frames** are in the VM's value stack, laid out as tier 2's: the collector
   and a trace walk them as they walk any other. A value that lives across a
   call is in its slot there; no heap pointer is in a machine register across
-  a call into C that may collect.
+  a call into C that may collect. The code tells the collector which slots
+  hold a live value, at each call it waits for and at each call into C it
+  runs in: a word of the first 64, and in a frame of more the set of the
+  others, which the image has by the frame's pc (`NativeImage.sync`). A dead
+  slot is no root, however large the frame.
 * **Registers:** on x86-64 `r13` holds the VM, `r14` the frame, `rbp` the
   allocation pointer; AArch64 has registers of its own for them. The rest are
   allocated in each function.
