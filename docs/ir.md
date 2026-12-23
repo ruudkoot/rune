@@ -53,12 +53,11 @@ is how `translate` compiles a match (see *Matches*), then `expand` (under
 inlined (see *The optimisations of Mid*); `inline` and `specialise` are
 what `simplify` does besides shrinking, each of which may be left out, as
 are `equality`, `fspec`, its specialisation for functions given a
-function that does not call itself, and `once`, its inlining of a
-function called once whatever its size, which runs from `-O2`, and
-`cse`, its sharing of what a step before made (*Effects*, below), and
-`concat`, its joining of a chain of `^`, both from `-O1`;
-`results` is what `lower` does of results
-in globals (see *Low*), from `-O2`. These nine are the parts of stages
+function that does not call itself, `once`, its inlining of a
+function called once whatever its size, `cse`, its sharing of what a step
+before made (*Effects*, below), and `concat`, its joining of a chain of
+`^`; `results` is what `lower` does of results
+in globals (see *Low*): each from `-O1`. These nine are the parts of stages
 (`MidPipeline.parts`, `Pipeline.parts`), which have no stage of their
 own. `gvn`, the value numbering on Low, from `-O1`, is a stage after
 `lower`, which `--passes` names as a part of `lower`, and `hoist`, which
@@ -126,22 +125,21 @@ same.
 | `-O3` | more still | it adds to the gain of `-O3`'s set | at most 16 times | at most 4 times |
 | `-O4` | past `-O3`'s budget, or experimental; today `-O3` | -- | -- | -- |
 
-What each runs (`Pipeline.parts`, `MidPipeline.parts` and
-`standardPasses`, and `MidOptions.atLevel` for `simplify`'s limits and
-`mono`'s);
-`--passes` and the flags of *The optional optimisations' settings* say
-otherwise. A build in units (`--units`) goes without those that ask what the
-whole program does with a function of the top level
-(`MidPipeline.wholePasses`): `reworkers` and `results` from `-O2`; `loopify`
-and `once` put in place there, and `shake` takes, only what no unit after the
-unit can name, and `shake` not at `-O0` ([units.md](units.md), *What a build
-in units goes without*):
+What each runs (`Pipeline.parts`, `MidPipeline.parts` and `standardPasses`,
+and `MidOptions.atLevel` for `simplify`'s limits and `mono`'s); `--passes`
+and the flags of *The optional optimisations' settings* say otherwise. A
+build in units (`--units`) goes without those that ask what the whole
+program does with a function of the top level (`MidPipeline.wholePasses`):
+`results` from `-O1`, `reworkers` from `-O2`; `loopify` and `once` put in
+place there, and `shake` takes, only what no unit after the unit can name,
+and `shake` not at `-O0` ([units.md](units.md), *What a build in units goes
+without*):
 
 | Level | The optional passes and parts | `simplify`'s limits: `inlineSize`, `specialiseSize`, `growth`, `rounds`, `flattenJoin`; `mono`'s `copyBudget` |
 |---|---|---|
 | `-O0` | `trees`, `shake` (a whole program) | -- (no `simplify`, no `mono`) |
-| `-O1` | those, `expand`, `lift` (twice), `mono`, `workers`, `simplify` with `inline`, `specialise`, `equality`, `fspec`, `cse` and `concat`, `refs`, `uncurry`, `shake` again, and `gvn` | 12, 64, 100%, 2, on; 150% |
-| `-O2` | those, `once`, `reworkers`, `valfun`, `resimplify` and `results` | 16, 64, 100%, 3, on; 150% |
+| `-O1` | those, `expand`, `lift` (twice), `mono`, `workers`, `simplify` with `inline`, `once`, `specialise`, `equality`, `fspec`, `cse` and `concat`, `refs`, `uncurry`, `shake` again, `results` and `gvn` | 12, 64, 100%, 2, on; 150% |
+| `-O2` | those, `reworkers`, `valfun` and `resimplify` | 16, 64, 100%, 3, on; 150% |
 | `-O3`, `-O4` | those of `-O2` | those of `-O2`, for now (below) |
 
 What they cost and gain, measured as the milestone landed
@@ -164,25 +162,63 @@ The placement, by E4's measurements and the milestone's:
   code that `simplify` leaves at `-O1`, and ten of MLton's 37 programs
   (`mandelbrot` the most, 1.7%) and `dispatch_wide` (0.3%) compile a
   little dearer at `-O0`.
-* `-O1` leaves out what costs a compile of the compiler more than it
-  saves the compiler's run: Simplify's third round (1.7% of the compile;
-  the compiler so made ran 2.7% more instructions at tier 2 with it),
-  inline-once (3.0%; 6.4% more) and `results` (0.7%; 2.3% more); and it
-  takes `equality` from `-O2` (0.5% of the compile, and 1.1% of the code;
-  tier 2 ran `life` 37.5% and `boyer` 14.7% fewer instructions with it,
-  the compiler 0.2%). A second `simplify` after `equality` was measured
-  and left out: `life` 9.6% fewer instructions at tier 2, MLton's 0.9% in
-  the geometric mean, for 6.3% more of the compiler's compile and 2.8%
-  more of its run. Against `-O1` before it, the compiler compiles itself
-  in 4.0% fewer instructions and runs 5.8% fewer at tier 2; the programs
-  that lose most are those the parts now at `-O2` served: `peek` (1.28 GB
-  allocated without `once` and `results`; 30% more at tier 2),
-  `psdes-random` (44%), `zebra` (51%), the dispatch programs of
-  `tests/perf` (up to 17%).
+* `-O1` leaves out what costs a compile of the compiler more than it saves
+  the compiler's run: Simplify's third round (1.7% of the compile; the
+  compiler so made ran 2.7% more instructions at tier 2 with it), and, until
+  2026-12-23 (below), inline-once (3.0%; 6.4% more) and `results` (0.7%;
+  2.3% more); and it takes `equality` from `-O2` (0.5% of the compile, and
+  1.1% of the code; tier 2 ran `life` 37.5% and `boyer` 14.7% fewer
+  instructions with it, the compiler 0.2%). A second `simplify` after
+  `equality` was measured and left out: `life` 9.6% fewer instructions at
+  tier 2, MLton's 0.9% in the geometric mean, for 6.3% more of the
+  compiler's compile and 2.8% more of its run. Against `-O1` before it, the
+  compiler compiles itself in 4.0% fewer instructions and ran 5.8% fewer at
+  tier 2; the programs that lost most were those inline-once and `results`
+  served: `peek` (1.28 GB allocated without the two; 30% more at tier 2),
+  `psdes-random` (44%), `zebra` (51%), the dispatch programs of `tests/perf`
+  (up to 17%).
+
+  Inline-once and `results` are back at `-O1` since 2026-12-23 (the owner's
+  word; R62), by what they add beside every pass that came after M2. Each
+  program compiled at `-O1` with the two against without them, by one
+  compiler: the compile in the VM's instructions, the compiler's in two
+  forms; the run at tier 2, the compiler's in a heap of 3 GB, where no
+  collection is a full one; geometric means:
+
+  | | The compiler | MLton's 49 | `tests/perf`'s 16, each run 3 to 100 times over | 40 of `examples/benchmarks` |
+  |---|---:|---:|---:|---:|
+  | Compile, from a list of files | 1.097 | 1.022 | 1.026 | 1.031 |
+  | Compile, `--build rune.build --whole` | 1.060 | -- | -- | -- |
+  | Code | 1.011 | 0.917 | 0.957 | 0.900 |
+  | Bytes allocated | 0.932 | 0.671 | 0.966 | 0.948 |
+  | Run | 0.989 | 0.965 | 0.956 | 0.989 |
+
+  Of the 105 programs 40 run over 1% fewer instructions (`psdes-random` 30%,
+  `count-graphs` 24%, `peek` 23%, `dispatch_ofint` 17%, `life` 14%) and 4
+  over 1% more: `dispatch_wide` 1.6%, whose match goes in its loop, where
+  the loop's values are saved around each of its comparisons of strings, and
+  `last-piece-strict` 5.4%, `DLXSimulator` 5.0% and `mlyacc` 3.5%, by when
+  their full collections fall: in 3 GB, with inline-once alone, they ran
+  6.6% fewer, 0.3% more and 1.2% fewer. `--build rune.build --whole`, as
+  `make` builds the compiler, compiles its units first and then the whole of
+  them, where the two do most of their work; a list of files, as the budget
+  `bootstrap` counts it, is compiled once, whole, and takes 8.0% more at
+  tier 2. In that form, alone, inline-once ran MLton's 2.7% fewer for 2.1%
+  of their compile and the compiler 0.35% fewer for 8.1% of its own, and
+  `results` MLton's 0.3% fewer, for 7% fewer bytes, for 0.3%, and the
+  compiler 0.6% fewer for 1.7%. rhc's programs take them too (nofib 0.997,
+  for 1.006 of rhc's compile; one of 79 programs runs over 1% more,
+  `comp_lab_zift`, 1.4%, by its collections). What M2 measured against the
+  two was a run of the compiler in the heap as it comes, whose full
+  collections moved with them (below). `reworkers` and `resimplify`,
+  measured so beside them, stay at `-O2`: at `-O1` `reworkers` ran MLton's
+  0.9% more and the compiler 1.3% more, and `resimplify` the compiler 0.2%
+  fewer for 9.6% of its compile in `make`'s form.
 
   Its inline size of 12 nodes was measured again with `equality`'s
   budget in place (the owner's word of 2026-12-21), each size with
-  `-O1`'s other limits, against 12: the compile and the code of the
+  `-O1`'s other limits, against 12, before inline-once and `results` came
+  back to `-O1`: the compile and the code of the
   compiler's compile of itself, and the compiler so made compiling
   itself at tier 2; geometric means of tier 2's instructions, leaving out
   the programs whose run is mostly the JIT's compile (below); `extra` is
@@ -205,22 +241,31 @@ The placement, by E4's measurements and the milestone's:
   itself with at `-O1`, 2.3% to 2.8% of its run, 1.6% to 4.8% of its
   compile and 3.0% to 9.0% of its code, with `knuth-bendix` 7% to 11%
   worse: 12 stays.
-* `-O2` adds the third round, inline-once and `results` with no rule but
-  the whole program (the rule's variants were measured: on only for a
-  function whose results every call takes apart, the same on the
-  compiler, 0.4% better on `barnes-hut` and 4.6% worse on `raytrace`;
-  only on programs over a size, never better than everywhere, since no
-  program gained by over 0.1% without it), and functions of 16 nodes
-  inlined: 24 and
-  48 gave more of MLton's programs a larger run at tier 2 than a smaller
-  one (8 and 12 programs over 1% worse, 5 and 8 better), `tests/perf`
-  3.4% and 2.8%, the compiler 0.4% and 1.9%, for 14% and 23% more code.
-  It gains on 14 of MLton's programs by over 1% and 12 of `tests/perf`'s;
-  it loses on `knuth-bendix` (2.6%) and on the compiler compiling itself
-  (6.1%).
+* `-O2` adds the third round, and in M2 inline-once and `results`, `-O1`'s
+  now, with no rule but the whole program (the rule's variants were
+  measured: on only for a function whose results every call takes apart, the
+  same on the compiler, 0.4% better on `barnes-hut` and 4.6% worse on
+  `raytrace`; only on programs over a size, never better than everywhere,
+  since no program gained by over 0.1% without it), and functions of 16
+  nodes inlined: 24 and 48 gave more of MLton's programs a larger run at
+  tier 2 than a smaller one (8 and 12 programs over 1% worse, 5 and 8
+  better), `tests/perf` 3.4% and 2.8%, the compiler 0.4% and 1.9%, for 14%
+  and 23% more code. It gained on 14 of MLton's programs by over 1% and 12 of
+  `tests/perf`'s, and lost on `knuth-bendix` (2.6%) and on the compiler
+  compiling itself (6.1%).
 
-  Its size was measured again as `-O1`'s was, each size with `-O2`'s
-  other limits, against `-O1`:
+  Against `-O1` with inline-once and `results` (2026-12-23, as their table
+  above) it runs MLton's programs 2.5% fewer, `tests/perf`'s 0.2% and the 40
+  of `examples/benchmarks` 1.7%, and the compiler 0.5% more, for 1.11, 1.08,
+  1.16 and 1.29 times the compile (from a list of files) and 1.06, 1.01,
+  1.14 and 1.11 times the code. 32 of the 105 programs gain over 1% (`ray`
+  24%, `peek` 20%, `life` 15%, `knuth-bendix` 14%) and 13 lose over 1%, the
+  most `pidigits` 12.9% (half its run is the JIT's compile, below),
+  `raytrace` 8.8% (9.5% with `RealArray`), `map_add` 6.6%, `barnes-hut` 3.4%
+  and `nucleic` 3.4%.
+
+  Its size was measured again as `-O1`'s was, each size with `-O2`'s other
+  limits, against `-O1` as it was then, without inline-once and `results`:
 
   | Inline size | The compiler: compile, code, tier 2 | MLton's: compile, code, tier 2 | `tests/perf`: tier 2 | `extra`: tier 2 | Over 1% worse at tier 2 |
   |---|---|---|---|---|---|
@@ -229,7 +274,7 @@ The placement, by E4's measurements and the milestone's:
   | 20 | +12.2%, +13.4%, +5.7% | 1.045, 1.071, 0.972 | 0.963 | 0.875 | `lexgen` 19%, `vliw` 6.9%, `knuth-bendix` 4.0%, `fxp` 1.4% |
   | 24 | +15.9%, +21.0%, +6.5% | 1.052, 1.090, 0.975 | 0.961 | 0.875 | `lexgen` 18%, `simple` 11%, `fxp` 6.9%, `vliw` 6.3%, `knuth-bendix` 4.8% |
 
-  The compiler's loss against `-O1`, about 6%, is inline-once's and
+  The compiler's loss against `-O1`, about 6%, was inline-once's and
   `results`' (above), at every size. 16 stays: of the 48 programs
   (MLton's, `tests/perf`'s and `extra`'s, less the six of the JIT's
   below) it loses on one by over 1% and gains on 22. 18 gains on 16 by
@@ -2089,8 +2134,8 @@ says that it returns and changes nothing (*Effects*, above).
   not always raise -- a call on the way to an error costs nothing worth
   saving -- is its body, copied at the types of the call, within a budget
   of growth of each definition of the level's part of its own size
-  (`growth`: about its own size at `-O1`). From `-O2`, inline-once (the
-  part `once`): a function of the top level named once, by a call, is put
+  (`growth`: about its own size at `-O1`). Inline-once (the part `once`,
+  from `-O1`): a function of the top level named once, by a call, is put
   there whatever its size, and what is left of it goes (`shake`, again).
   So is a member of a group named once, by a call, of no more than four
   times the inline size, that does not name itself, where the call is
@@ -2098,7 +2143,12 @@ says that it returns and changes nothing (*Effects*, above).
   M1, D12 B; `tests/ir/once-group.sml`), and so is a copy `specialise`
   made, named so once, by a call from another copy made with it: the
   lambda a function was copied for, called from the copy
-  (`psdes-random`'s round; `tests/ir/once-copy.sml`). A call whose value
+  (`psdes-random`'s round; `tests/ir/once-copy.sml`). Not where the call
+  gives it a parameter of the function around it to call, and each of the
+  two is small enough for `fspec` to copy for the functions it is given but
+  not the two together: it stays a function, for a copy of the one around
+  it to call a copy of it (`Simplify.leftToCopies`; `tensor`'s `map2`;
+  `tests/ir/once-copies.sml`). A call whose value
   goes on becomes a join point for what follows, which the body's returns
   jump to. The body's positions gain a frame of the function (see
   *Positions*): none where the call was in tail position and not in a
@@ -2345,7 +2395,7 @@ leaves implicit is explicit.
 * **Calls through a closure:** of one argument, `Call` (and `TailCall`); of
   several, `CallN` (and `TailCallN`), which test the closure's parameters
   (D15 C).
-* **Results in globals** (the optional pass `results`, from `-O2`, for the
+* **Results in globals** (the optional pass `results`, from `-O1`, for the
   whole program and not where the debugger reads it;
   [plans/performance.md](plans/performance.md), M8): a function of the top
   level never used as a value, each of whose returns is a tuple made there

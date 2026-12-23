@@ -18,11 +18,13 @@ function f0 <toplevel> (v1, 0 captured)
     v16 = const 10
     v17 = const 0
     v18 = callk f3 v4 v16 v17
-    v19 = tuple v9 v15 v18
-    v20 = setglobal g1 v19
-    v21 = ()
-    return v21
-  reps v2:int v3:int v4:ptr v5:int v7:int v8:int v9:int v10:int v11:int v12:ptr v13:int v14:int v15:int v16:int v17:int v18:ptr v19:ptr
+    v19 = slot g1
+    v20 = tuple v18 v19
+    v21 = tuple v9 v15 v20
+    v22 = setglobal g2 v21
+    v23 = ()
+    return v23
+  reps v2:int v3:int v4:ptr v5:int v7:int v8:int v9:int v10:int v11:int v12:ptr v13:int v14:int v15:int v16:int v17:int v18:ptr v19:int v21:ptr
 function f1 sum (v1 v2 v3, 0 captured)
   b0:
     v4 = select 0 v1
@@ -72,12 +74,12 @@ function f3 total (v1 v2 v3, 0 captured)
     v12 = prim imm_eq v7 v11
     if v12 b2 b3
   b2:
-    v13 = tuple v6 v8
-    return v13
+    v13 = setglobal g1 v8
+    return v6
   b3:
     v14 = const 1
     v15 = prim int_sub v7 v14
     v16 = prim int_add v8 v9
     v17 = prim int_add v16 v10
     goto b1 v6 v15 v17 v9 v10
-  reps v1:ptr v2:int v3:int v6:ptr v7:int v8:int v9:int v10:int v11:int v12:con0 v13:ptr v14:int v15:int v16:int v17:int v4:int v5:int
+  reps v1:ptr v2:int v3:int v6:ptr v7:int v8:int v9:int v10:int v11:int v12:con0 v14:int v15:int v16:int v17:int v4:int v5:int

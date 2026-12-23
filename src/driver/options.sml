@@ -180,8 +180,8 @@ struct
     \                    passes cheap for their gain; -O2 within 4 times -O1's\n\
     \                    compile time and 2 times its code; -O3 within 16 and 4\n\
     \                    times; -O4 past -O3's budget, or experimental\n" ^
-    "                    With --units -O2 and up go without " ^ String.concatWith " and " (MidPipeline.droppedInUnits 2) ^ "\n\
-    \                    (docs/units.md)\n\
+    "                    With --units -O1 goes without " ^ String.concatWith " and " (MidPipeline.droppedInUnits 1) ^ ", and -O2 and\n\
+    \                    up without " ^ String.concatWith " and " (MidPipeline.droppedInUnits 2) ^ " (docs/units.md)\n\
     \  --passes=P,...    run these optional passes, whatever the level\n" ^
     MidPipeline.withPassesHelp (20, Pipeline.byRequest ()) ^
     MidOptions.help 20 ^
