@@ -389,11 +389,11 @@ struct
                       Substring.string before' ^ "\nfriends\n  ../../toy.build\n"
                       ^ Substring.string (Substring.triml (size "\nfriends\n") after'))
       val nativeBuild = read (fromRoot "lib/native/library.build")
-      val friend = "friends ../../rune.build end"
+      val friend = "\nfriends ../../rune.build "
       val (before', after') = Substring.position friend (Substring.full nativeBuild)
       val () = need (Substring.size after' > 0, "lib/native/library.build names its friends otherwise than " ^ friend)
       val () = write (tree ^ "/lib/native/library.build",
-                      Substring.string before' ^ "friends ../../rune.build ../../toy.build end"
+                      Substring.string before' ^ friend ^ "../../toy.build "
                       ^ Substring.string (Substring.triml (size friend) after'))
       val written = String.fields (fn c => c = #"\n") (read (fromRoot "rune.build"))
       val through =
