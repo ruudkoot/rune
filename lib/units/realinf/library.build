@@ -1,0 +1,9 @@
+(* Certified arbitrary-precision ball and exact-real physical quantities
+   over `lib/units`, `lib/rational`, and `lib/math/realinf`
+   (docs/plans/lib/units.md). *)
+requires units rational math/realinf end
+exports (signature UNIT_BALL, structure UnitBall)
+annotate "demand" in
+  unit_ball_sig.sml
+  unit_ball.sml
+end

@@ -1,0 +1,118 @@
+{
+ "signatures": {
+  "UNIT_PLOT": {
+   "doc": "Unit-aware 2D scientific plotting over `lib/units`, `lib/plot`, and\n`lib/viz`: automatic series conversion to target display axis units,\nauto-formatted axis labels (`\"Velocity (km/h)\"`), unit-checked error bars\ndirectly from `UncertainQuantity.t`, and delayed adaptive function plotting\nover `Quantity.t -> Quantity.t`.\n\n",
+   "page": "sig/UNIT_PLOT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "axis_spec",
+     "spec": "type axis_spec = {\n  label : string,\n  unit : Unit.t,\n  fmtConfig : UnitFormat.fmt_config\n}",
+     "doc": "Axis display specification binding a physical display `Unit.t` and human label.\n\n",
+     "page": "sig/UNIT_PLOT.md#type-axis_spec"
+    },
+    {
+     "kind": "type",
+     "name": "series_style",
+     "spec": "type series_style = {\n  name : string option,\n  color : Color.t option,\n  marker : Plot.marker,\n  lineWidthPt : real option\n}",
+     "doc": "Visual style options for one plotted unit-checked series.\n\n",
+     "page": "sig/UNIT_PLOT.md#type-series_style"
+    },
+    {
+     "kind": "type",
+     "name": "unit_layer",
+     "spec": "type unit_layer",
+     "doc": "Unit-checked 2D plot layer awaiting target X/Y axis units during assembly.\n\n",
+     "page": "sig/UNIT_PLOT.md#type-unit_layer"
+    },
+    {
+     "kind": "type",
+     "name": "unit_plot2d",
+     "spec": "type unit_plot2d",
+     "doc": "Complete configured unit-aware 2D plot.\n\n",
+     "page": "sig/UNIT_PLOT.md#type-unit_plot2d"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSeriesStyle",
+     "spec": "val defaultSeriesStyle : series_style",
+     "doc": "Default series style (`name = NONE`, automatic theme color, `Plot.MarkerNone`, default width).\n\n",
+     "page": "sig/UNIT_PLOT.md#val-defaultseriesstyle"
+    },
+    {
+     "kind": "val",
+     "name": "axis",
+     "spec": "val axis : {label : string, unit : Unit.t} -> axis_spec",
+     "doc": "`axis {label, unit}` creates an `axis_spec` using `UnitFormat.unicodeConfig`.\n\n",
+     "page": "sig/UNIT_PLOT.md#val-axis"
+    },
+    {
+     "kind": "val",
+     "name": "line2d",
+     "spec": "val line2d : series_style -> {x : QuantityVec.t, y : QuantityVec.t} -> unit_layer",
+     "doc": "`line2d style {x, y}` creates a line series from unit-checked `QuantityVec.t` vectors `x` and `y`.\n\n",
+     "page": "sig/UNIT_PLOT.md#val-line2d"
+    },
+    {
+     "kind": "val",
+     "name": "scatter2d",
+     "spec": "val scatter2d : series_style -> {x : QuantityVec.t, y : QuantityVec.t} -> unit_layer",
+     "doc": "`scatter2d style {x, y}` creates a scatter series from unit-checked `QuantityVec.t` vectors.\n\n",
+     "page": "sig/UNIT_PLOT.md#val-scatter2d"
+    },
+    {
+     "kind": "val",
+     "name": "errorBars2d",
+     "spec": "val errorBars2d : series_style -> {\n  x : UncertainQuantity.t vector,\n  y : UncertainQuantity.t vector,\n  k : real\n} -> unit_layer",
+     "doc": "`errorBars2d style {x, y, k}` creates a scatter + error-bar layer directly from `UncertainQuantity.t vector` inputs using `k`\\-sigma half-widths.\n\n",
+     "page": "sig/UNIT_PLOT.md#val-errorbars2d"
+    },
+    {
+     "kind": "val",
+     "name": "band2d",
+     "spec": "val band2d : series_style -> {\n  x : QuantityVec.t,\n  yLo : QuantityVec.t,\n  yHi : QuantityVec.t\n} -> unit_layer",
+     "doc": "`band2d style {x, yLo, yHi}` creates a shaded confidence/envelope band between compatible `yLo` and `yHi`.\n\n",
+     "page": "sig/UNIT_PLOT.md#val-band2d"
+    },
+    {
+     "kind": "val",
+     "name": "fun2d",
+     "spec": "val fun2d : series_style -> {\n  xDomain : Quantity.t * Quantity.t,\n  f : Quantity.t -> Quantity.t\n} -> unit_layer",
+     "doc": "`fun2d style {xDomain, f}` creates an adaptive curve layer sampling physical function `f : Quantity.t -> Quantity.t` over `[#1 xDomain, #2 xDomain]`.\n\n",
+     "page": "sig/UNIT_PLOT.md#val-fun2d"
+    },
+    {
+     "kind": "val",
+     "name": "histogram",
+     "spec": "val histogram : series_style -> {\n  values : QuantityVec.t,\n  bins : int\n} -> unit_layer",
+     "doc": "`histogram style {values, bins}` creates a unit-checked histogram over `QuantityVec.t` values.\n\n",
+     "page": "sig/UNIT_PLOT.md#val-histogram"
+    },
+    {
+     "kind": "val",
+     "name": "unitPlot2d",
+     "spec": "val unitPlot2d : {\n  xAxis : axis_spec,\n  yAxis : axis_spec,\n  title : string option,\n  sizePt : (real * real) option,\n  policy : UnitConvert.policy,\n  layers : unit_layer list\n} -> unit_plot2d",
+     "doc": "`unitPlot2d {xAxis, yAxis, title, sizePt, policy, layers}` validates and converts every layer onto `xAxis` and `yAxis`, formatting axis labels as `\"label (unit)\"`.\n\n",
+     "page": "sig/UNIT_PLOT.md#val-unitplot2d"
+    },
+    {
+     "kind": "val",
+     "name": "toPlot2d",
+     "spec": "val toPlot2d : unit_plot2d -> Plot.plot2d",
+     "doc": "`toPlot2d up` lowers `up` into a native `Plot.plot2d` for further styling or `Plot.toDraw` export.\n\n",
+     "page": "sig/UNIT_PLOT.md#val-toplot2d"
+    },
+    {
+     "kind": "val",
+     "name": "toPanel",
+     "spec": "val toPanel : unit_plot2d -> VizFigure.panel",
+     "doc": "`toPanel up` lowers `up` into a `VizFigure.panel` for heterogeneous multi-panel compositions.\n\n",
+     "page": "sig/UNIT_PLOT.md#val-topanel"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "UnitPlot": "UNIT_PLOT"
+ }
+}

@@ -1,0 +1,9 @@
+(* Unit-aware scientific plotting, automatic axis unit conversion and
+   labeling, and uncertainty error bars over `lib/units`, `lib/plot`, and
+   `lib/viz` (docs/plans/lib/units.md). *)
+requires units collections color geom2d draw viz plot end
+exports (signature UNIT_PLOT, structure UnitPlot)
+annotate "demand" in
+  unit_plot_sig.sml
+  unit_plot.sml
+end

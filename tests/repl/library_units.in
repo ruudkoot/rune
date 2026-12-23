@@ -1,0 +1,24 @@
+(* lib/units REPL session: :mark, :load units, idempotent :load, UnitsRepl pretty-printing, ascii/sigDigits toggles, export boundary, and :reload! *);
+:mark
+:load units
+:load units
+val d = Dimension.energy;
+val acc = Unit.divOp (SiUnits.meter, Unit.pow (SiUnits.second, 2));
+val q = Quantity.make (9.81, acc);
+val pt = Quantity.point (25.0, SiUnits.degC);
+val ex = ExactQuantity.make (Rational.make (3, 4), SiUnits.foot);
+val unc = UncertainQuantity.fromValUnc {value = 1.234, stdUnc = 0.056, unit = SiUnits.meter, tag = NONE};
+val vec = QuantityVec.fromList ([1.0, 2.0, 3.0], SiUnits.meter);
+UnitsRepl.ascii := true;
+d;
+acc;
+q;
+pt;
+unc;
+UnitsRepl.ascii := false;
+UnitsRepl.sigDigits := SOME 2;
+q;
+UnitsRepl.sigDigits := NONE;
+UcumData.atoms;
+:reload!
+SiUnits.meter;

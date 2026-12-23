@@ -253,7 +253,13 @@ struct
      {build="examples/mesh/gltf_pbr_draco_and_render.build",libraries=["geom3d","mesh","mesh/io","mesh/draw","color","image","png"],sources=["examples/mesh/gltf_pbr_draco_and_render.sml"],gate=RuneOnly},
      {build="examples/mesh/implicit_dual_contouring_and_raytrace.build",libraries=["random","geom3d","mesh","mesh/draw","color","image","png"],sources=["examples/mesh/implicit_dual_contouring_and_raytrace.sml"],gate=RuneOnly},
      {build="examples/mesh/pointcloud_poisson_icp_and_delaunay.build",libraries=["random","geom3d","mesh","mesh/io","mesh/draw","color","image","png"],sources=["examples/mesh/pointcloud_poisson_icp_and_delaunay.sml"],gate=RuneOnly},
-     {build="examples/mesh/streaming_stl_ply_and_gjk_collision.build",libraries=["io","geom3d","mesh","mesh/io"],sources=["examples/mesh/streaming_stl_ply_and_gjk_collision.sml"],gate=RuneOnly}]
+     {build="examples/mesh/streaming_stl_ply_and_gjk_collision.build",libraries=["io","geom3d","mesh","mesh/io"],sources=["examples/mesh/streaming_stl_ply_and_gjk_collision.sml"],gate=RuneOnly},
+     {build="examples/units/rocket_kinematics_static_vs_dynamic.build",libraries=["units"],sources=["examples/units/rocket_kinematics_static_vs_dynamic.sml"],gate=RuneOnly},
+     {build="examples/units/buckingham_pi_fluid_mechanics.build",libraries=["units","rational"],sources=["examples/units/buckingham_pi_fluid_mechanics.sml"],gate=RuneOnly},
+     {build="examples/units/ucum_clinical_and_udunits_climate.build",libraries=["units","calendar","pretty","units/relation","relation"],sources=["examples/units/ucum_clinical_and_udunits_climate.sml"],gate=RuneOnly},
+     {build="examples/units/codata_gum_metrology_lab.build",libraries=["units","units/realinf","math/realinf","rational"],sources=["examples/units/codata_gum_metrology_lab.sml"],gate=RuneOnly},
+     {build="examples/units/differentiable_physics_tensor_ad.build",libraries=["units","units/tensor","tensor","autograd","math/float"],sources=["examples/units/differentiable_physics_tensor_ad.sml"],gate=RuneOnly},
+     {build="examples/units/spectroscopy_and_cgs_gaussian.build",libraries=["units","units/plot","plot","viz","draw","font","color","geom2d","svg","svg/draw"],sources=["examples/units/spectroscopy_and_cgs_gaussian.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

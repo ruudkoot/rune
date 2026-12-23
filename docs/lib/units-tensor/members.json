@@ -1,0 +1,608 @@
+{
+ "signatures": {
+  "UNIT_AUTOGRAD": {
+   "doc": "Unit-aware forward-mode (`Dual`) and reverse-mode (`Autograd` tape)\nautomatic differentiation automatically computing exact derivative units\n`d(y)/d(x) : unit(y) / unit(x)` and second-derivative units\n`d^2(y)/(d(x1) d(x2)) : unit(y) / (unit(x1) * unit(x2))`.\n\n",
+   "page": "sig/UNIT_AUTOGRAD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "dual_qty",
+     "spec": "type dual_qty",
+     "doc": "First-order forward-mode dual physical quantity tracking primal unit and tangent unit.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#type-dual_qty"
+    },
+    {
+     "kind": "type",
+     "name": "hyper_qty",
+     "spec": "type hyper_qty",
+     "doc": "Second-order hyper-dual physical quantity tracking primal, first, and mixed second derivative units.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#type-hyper_qty"
+    },
+    {
+     "kind": "type",
+     "name": "var_qty",
+     "spec": "type var_qty",
+     "doc": "Reverse-mode traced tensor variable paired with its physical `Unit.t`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#type-var_qty"
+    },
+    {
+     "kind": "val",
+     "name": "dualVar",
+     "spec": "val dualVar : Quantity.t -> dual_qty",
+     "doc": "`dualVar q` seeds an independent differentiable scalar `q` with primal unit `u` and derivative unit `u / u = 1`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-dualvar"
+    },
+    {
+     "kind": "val",
+     "name": "dualConst",
+     "spec": "val dualConst : Quantity.t -> dual_qty",
+     "doc": "`dualConst q` lifts a constant quantity `q` with zero derivative.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-dualconst"
+    },
+    {
+     "kind": "val",
+     "name": "dualPrimal",
+     "spec": "val dualPrimal : dual_qty -> Quantity.t",
+     "doc": "`dualPrimal d` extracts the primal `Quantity.t` of `d`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-dualprimal"
+    },
+    {
+     "kind": "val",
+     "name": "dualDeriv",
+     "spec": "val dualDeriv : dual_qty -> Quantity.t",
+     "doc": "`dualDeriv d` extracts the first derivative `Quantity.t` (in `unit(primal) / seedUnit`).\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-dualderiv"
+    },
+    {
+     "kind": "val",
+     "name": "dualRaw",
+     "spec": "val dualRaw : dual_qty -> Dual.t",
+     "doc": "`dualRaw d` returns the underlying `Dual.t` in primal/tangent units.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-dualraw"
+    },
+    {
+     "kind": "val",
+     "name": "dualAdd",
+     "spec": "val dualAdd : dual_qty * dual_qty -> dual_qty",
+     "doc": "`dualAdd (a, b)` adds dual quantities `a` and `b` verifying compatible primal and seed units.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-dualadd"
+    },
+    {
+     "kind": "val",
+     "name": "dualSub",
+     "spec": "val dualSub : dual_qty * dual_qty -> dual_qty",
+     "doc": "`dualSub (a, b)` subtracts dual quantity `b` from `a`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-dualsub"
+    },
+    {
+     "kind": "val",
+     "name": "dualMul",
+     "spec": "val dualMul : dual_qty * dual_qty -> dual_qty",
+     "doc": "`dualMul (a, b)` multiplies dual quantities via the unit-checked product rule.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-dualmul"
+    },
+    {
+     "kind": "val",
+     "name": "dualDiv",
+     "spec": "val dualDiv : dual_qty * dual_qty -> dual_qty",
+     "doc": "`dualDiv (a, b)` divides dual quantity `a` by `b` via the unit-checked quotient rule.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-dualdiv"
+    },
+    {
+     "kind": "val",
+     "name": "dualScale",
+     "spec": "val dualScale : real * dual_qty -> dual_qty",
+     "doc": "`dualScale (k, d)` scales `d` by dimensionless constant `k`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-dualscale"
+    },
+    {
+     "kind": "val",
+     "name": "dualNeg",
+     "spec": "val dualNeg : dual_qty -> dual_qty",
+     "doc": "`dualNeg d` negates `d`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-dualneg"
+    },
+    {
+     "kind": "val",
+     "name": "dualPow",
+     "spec": "val dualPow : dual_qty * int -> dual_qty",
+     "doc": "`dualPow (d, n)` raises `d` to integer power `n`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-dualpow"
+    },
+    {
+     "kind": "val",
+     "name": "dualSqrt",
+     "spec": "val dualSqrt : dual_qty -> dual_qty",
+     "doc": "`dualSqrt d` computes `sqrt(d)` halving primal unit exponents.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-dualsqrt"
+    },
+    {
+     "kind": "val",
+     "name": "dualSin",
+     "spec": "val dualSin : dual_qty -> dual_qty",
+     "doc": "`dualSin d` computes `sin(d)` for an angular or plain dimensionless dual quantity.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-dualsin"
+    },
+    {
+     "kind": "val",
+     "name": "dualCos",
+     "spec": "val dualCos : dual_qty -> dual_qty",
+     "doc": "`dualCos d` computes `cos(d)` for an angular or plain dimensionless dual quantity.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-dualcos"
+    },
+    {
+     "kind": "val",
+     "name": "dualExp",
+     "spec": "val dualExp : dual_qty -> dual_qty",
+     "doc": "`dualExp d` computes `exp(d)` for a plain dimensionless dual quantity.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-dualexp"
+    },
+    {
+     "kind": "val",
+     "name": "dualLn",
+     "spec": "val dualLn : dual_qty -> dual_qty",
+     "doc": "`dualLn d` computes `ln(d)` for a plain dimensionless dual quantity.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-dualln"
+    },
+    {
+     "kind": "val",
+     "name": "diffScalar",
+     "spec": "val diffScalar : (dual_qty -> dual_qty) -> Quantity.t -> {value : Quantity.t, deriv : Quantity.t}",
+     "doc": "`diffScalar f x` evaluates `f` at `x` returning `{value : Quantity.t, deriv : Quantity.t}` where `unit(deriv) = unit(value) / unit(x)`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-diffscalar"
+    },
+    {
+     "kind": "val",
+     "name": "hyperDiff2",
+     "spec": "val hyperDiff2 : (hyper_qty * hyper_qty -> hyper_qty) -> Quantity.t * Quantity.t -> {\n  value : Quantity.t,\n  dfDx : Quantity.t,\n  dfDy : Quantity.t,\n  d2fDxDy : Quantity.t\n}",
+     "doc": "`hyperDiff2 f (x, y)` evaluates mixed second partial `d^2 f / (dx dy)` with exact unit `unit(f) / (unit(x) * unit(y))`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-hyperdiff2"
+    },
+    {
+     "kind": "val",
+     "name": "hyperAdd",
+     "spec": "val hyperAdd : hyper_qty * hyper_qty -> hyper_qty",
+     "doc": "`hyperAdd (a, b)` adds two hyper-dual quantities.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-hyperadd"
+    },
+    {
+     "kind": "val",
+     "name": "hyperSub",
+     "spec": "val hyperSub : hyper_qty * hyper_qty -> hyper_qty",
+     "doc": "`hyperSub (a, b)` subtracts two hyper-dual quantities.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-hypersub"
+    },
+    {
+     "kind": "val",
+     "name": "hyperMul",
+     "spec": "val hyperMul : hyper_qty * hyper_qty -> hyper_qty",
+     "doc": "`hyperMul (a, b)` multiplies two hyper-dual quantities.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-hypermul"
+    },
+    {
+     "kind": "val",
+     "name": "hyperDiv",
+     "spec": "val hyperDiv : hyper_qty * hyper_qty -> hyper_qty",
+     "doc": "`hyperDiv (a, b)` divides two hyper-dual quantities.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-hyperdiv"
+    },
+    {
+     "kind": "val",
+     "name": "hyperPow",
+     "spec": "val hyperPow : hyper_qty * int -> hyper_qty",
+     "doc": "`hyperPow (h, n)` raises hyper-dual quantity `h` to integer power `n`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-hyperpow"
+    },
+    {
+     "kind": "val",
+     "name": "varFromTensor",
+     "spec": "val varFromTensor : Autograd.tape -> UnitTensor.f64 -> var_qty",
+     "doc": "`varFromTensor tape ut` registers `ut` as a tracked leaf variable on `tape`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-varfromtensor"
+    },
+    {
+     "kind": "val",
+     "name": "varConst",
+     "spec": "val varConst : UnitTensor.f64 -> var_qty",
+     "doc": "`varConst ut` wraps `ut` as an untracked constant variable.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-varconst"
+    },
+    {
+     "kind": "val",
+     "name": "varPrimal",
+     "spec": "val varPrimal : var_qty -> UnitTensor.f64",
+     "doc": "`varPrimal v` extracts the primal `UnitTensor.f64` of `v`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-varprimal"
+    },
+    {
+     "kind": "val",
+     "name": "varUnit",
+     "spec": "val varUnit : var_qty -> Unit.t",
+     "doc": "`varUnit v` returns the physical `Unit.t` of `v`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-varunit"
+    },
+    {
+     "kind": "val",
+     "name": "varAdd",
+     "spec": "val varAdd : var_qty * var_qty -> var_qty",
+     "doc": "`varAdd (a, b)` adds two traced unit tensor variables.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-varadd"
+    },
+    {
+     "kind": "val",
+     "name": "varSub",
+     "spec": "val varSub : var_qty * var_qty -> var_qty",
+     "doc": "`varSub (a, b)` subtracts two traced unit tensor variables.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-varsub"
+    },
+    {
+     "kind": "val",
+     "name": "varMul",
+     "spec": "val varMul : var_qty * var_qty -> var_qty",
+     "doc": "`varMul (a, b)` multiplies two traced unit tensor variables.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-varmul"
+    },
+    {
+     "kind": "val",
+     "name": "varDiv",
+     "spec": "val varDiv : var_qty * var_qty -> var_qty",
+     "doc": "`varDiv (a, b)` divides two traced unit tensor variables.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-vardiv"
+    },
+    {
+     "kind": "val",
+     "name": "varMatmul",
+     "spec": "val varMatmul : var_qty * var_qty -> var_qty",
+     "doc": "`varMatmul (a, b)` computes differentiable matrix multiplication with product units.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-varmatmul"
+    },
+    {
+     "kind": "val",
+     "name": "varSum",
+     "spec": "val varSum : var_qty -> var_qty",
+     "doc": "`varSum v` sums all elements of `v` into a rank-0 scalar `var_qty`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-varsum"
+    },
+    {
+     "kind": "val",
+     "name": "gradTensor",
+     "spec": "val gradTensor : (Autograd.tape -> var_qty -> var_qty) -> UnitTensor.f64 -> {\n  loss : Quantity.t,\n  grad : UnitTensor.f64\n}",
+     "doc": "`gradTensor f x` runs reverse-mode AD on scalar-valued `f` returning `{loss : Quantity.t, grad : UnitTensor.f64}` with `unit(grad) = unit(loss) / unit(x)`.\n\n",
+     "page": "sig/UNIT_AUTOGRAD.md#val-gradtensor"
+    }
+   ]
+  },
+  "UNIT_TENSOR": {
+   "doc": "Unit-checked N-dimensional tensors pairing a single `Unit.t` with any\n`lib/tensor` unboxed or exact `'a Tensor.t`, enforcing dimensional safety\nacross broadcasting, contractions (`matmul`, `dot`, `einsum`), reductions,\nand BLAS/LAPACK solvers.\n\n",
+   "page": "sig/UNIT_TENSOR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "Immutable N-dimensional tensor paired with a physical `Unit.t`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "f64",
+     "spec": "type f64 = real t",
+     "doc": "64-bit IEEE binary64 unit tensor.\n\n",
+     "page": "sig/UNIT_TENSOR.md#type-f64"
+    },
+    {
+     "kind": "type",
+     "name": "f32",
+     "spec": "type f32 = Real32.real t",
+     "doc": "32-bit IEEE binary32 unit tensor.\n\n",
+     "page": "sig/UNIT_TENSOR.md#type-f32"
+    },
+    {
+     "kind": "type",
+     "name": "c128",
+     "spec": "type c128 = TensorDtype.complex128 t",
+     "doc": "128-bit complex unit tensor.\n\n",
+     "page": "sig/UNIT_TENSOR.md#type-c128"
+    },
+    {
+     "kind": "type",
+     "name": "q_t",
+     "spec": "type q_t = Rational.t t",
+     "doc": "Exact rational unit tensor.\n\n",
+     "page": "sig/UNIT_TENSOR.md#type-q_t"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : 'a Tensor.t * Unit.t -> 'a t",
+     "doc": "`make (tensor, u)` tags `tensor` with linear unit `u`; raises `UnitError.Error` (`AffineScaleError`) on affine units.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "fromScalar",
+     "spec": "val fromScalar : Quantity.t -> f64",
+     "doc": "`fromScalar q` wraps scalar `Quantity.t` as a rank-0 `f64` unit tensor.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-fromscalar"
+    },
+    {
+     "kind": "val",
+     "name": "fromQuantityVec",
+     "spec": "val fromQuantityVec : QuantityVec.t -> f64",
+     "doc": "`fromQuantityVec v` converts a 1D `QuantityVec.t` into a rank-1 `f64` unit tensor.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-fromquantityvec"
+    },
+    {
+     "kind": "val",
+     "name": "toQuantityVec",
+     "spec": "val toQuantityVec : f64 -> QuantityVec.t",
+     "doc": "`toQuantityVec t` converts a rank-1 `f64` unit tensor into a `QuantityVec.t`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-toquantityvec"
+    },
+    {
+     "kind": "val",
+     "name": "values",
+     "spec": "val values : 'a t -> 'a Tensor.t",
+     "doc": "`values t` extracts the underlying raw `'a Tensor.t` in `unit t`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-values"
+    },
+    {
+     "kind": "val",
+     "name": "unit",
+     "spec": "val unit : 'a t -> Unit.t",
+     "doc": "`unit t` returns the `Unit.t` of `t`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-unit"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : 'a t -> Dimension.t",
+     "doc": "`dimension t` returns `Unit.dimension (unit t)`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "shape",
+     "spec": "val shape : 'a t -> int list",
+     "doc": "`shape t` returns the shape of `t`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-shape"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : 'a t -> int",
+     "doc": "`rank t` returns the rank (number of axes) of `t`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "size",
+     "spec": "val size : 'a t -> int",
+     "doc": "`size t` returns the total element count of `t`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-size"
+    },
+    {
+     "kind": "val",
+     "name": "convert",
+     "spec": "val convert : f64 * Unit.t -> f64",
+     "doc": "`convert (t, dst)` converts `f64` unit tensor `t` into unit `dst` in one O(1) unit check.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-convert"
+    },
+    {
+     "kind": "val",
+     "name": "convertWith",
+     "spec": "val convertWith : UnitConvert.policy -> f64 * Unit.t -> f64",
+     "doc": "`convertWith policy (t, dst)` converts `t` into `dst` under `policy`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-convertwith"
+    },
+    {
+     "kind": "val",
+     "name": "convertF32",
+     "spec": "val convertF32 : f32 * Unit.t -> f32",
+     "doc": "`convertF32 (t, dst)` converts `f32` unit tensor `t` into `dst`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-convertf32"
+    },
+    {
+     "kind": "val",
+     "name": "convertExact",
+     "spec": "val convertExact : q_t * Unit.t -> q_t",
+     "doc": "`convertExact (t, dst)` converts exact rational `q_t` tensor `t` into `dst`; raises `NonExactConversion` if irrational/empirical.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-convertexact"
+    },
+    {
+     "kind": "val",
+     "name": "toBase",
+     "spec": "val toBase : UnitRegistry.t * f64 -> f64",
+     "doc": "`toBase (reg, t)` converts `t` into coherent base units of `reg`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-tobase"
+    },
+    {
+     "kind": "val",
+     "name": "reshape",
+     "spec": "val reshape : int list * 'a t -> 'a t",
+     "doc": "`reshape (shape, t)` returns a reshaped view preserving `unit t`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-reshape"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : 'a t -> 'a t",
+     "doc": "`transpose t` transposes the axes of `t` preserving `unit t`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "slice",
+     "spec": "val slice : Tensor.slice_item list * 'a t -> 'a t",
+     "doc": "`slice (items, t)` extracts a strided sub-tensor view preserving `unit t`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-slice"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : f64 * f64 -> f64",
+     "doc": "`add (a, b)` converts `b` to `unit a` and performs broadcasted elementwise addition.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : f64 * f64 -> f64",
+     "doc": "`sub (a, b)` converts `b` to `unit a` and performs broadcasted elementwise subtraction.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : f64 * f64 -> f64",
+     "doc": "`mul (a, b)` performs broadcasted elementwise multiplication with unit `Unit.mul (unit a, unit b)`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "divOp",
+     "spec": "val divOp : f64 * f64 -> f64",
+     "doc": "`divOp (a, b)` performs broadcasted elementwise division with unit `Unit.divOp (unit a, unit b)`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-divop"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : real * f64 -> f64",
+     "doc": "`scale (k, t)` multiplies every element of `t` by dimensionless scalar `k`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : f64 -> f64",
+     "doc": "`neg t` negates `t`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "abs",
+     "spec": "val abs : f64 -> f64",
+     "doc": "`abs t` takes elementwise absolute value preserving `unit t`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-abs"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : f64 * int -> f64",
+     "doc": "`pow (t, n)` raises `t` elementwise to integer power `n`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "powRat",
+     "spec": "val powRat : f64 * Rational.t -> f64",
+     "doc": "`powRat (t, q)` raises `t` elementwise to rational power `q`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-powrat"
+    },
+    {
+     "kind": "val",
+     "name": "sqrt",
+     "spec": "val sqrt : f64 -> f64",
+     "doc": "`sqrt t` computes elementwise square root halving unit exponents.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-sqrt"
+    },
+    {
+     "kind": "val",
+     "name": "sin",
+     "spec": "val sin : f64 -> f64",
+     "doc": "`sin t` computes elementwise `sin` verifying `unit t` is `KindAngle` or `KindPlain` dimensionless.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-sin"
+    },
+    {
+     "kind": "val",
+     "name": "cos",
+     "spec": "val cos : f64 -> f64",
+     "doc": "`cos t` computes elementwise `cos` on an angular or plain dimensionless unit tensor.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-cos"
+    },
+    {
+     "kind": "val",
+     "name": "exp",
+     "spec": "val exp : f64 -> f64",
+     "doc": "`exp t` computes elementwise `exp` on a plain dimensionless unit tensor.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-exp"
+    },
+    {
+     "kind": "val",
+     "name": "ln",
+     "spec": "val ln : f64 -> f64",
+     "doc": "`ln t` computes elementwise `ln` on a plain dimensionless unit tensor.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-ln"
+    },
+    {
+     "kind": "val",
+     "name": "matmul",
+     "spec": "val matmul : f64 * f64 -> f64",
+     "doc": "`matmul (a, b)` computes matrix product `A * B` with unit `Unit.mul (unit a, unit b)`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-matmul"
+    },
+    {
+     "kind": "val",
+     "name": "dot",
+     "spec": "val dot : f64 * f64 -> Quantity.t",
+     "doc": "`dot (a, b)` computes inner product with unit `Unit.mul (unit a, unit b)`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-dot"
+    },
+    {
+     "kind": "val",
+     "name": "einsum",
+     "spec": "val einsum : string * f64 list -> f64",
+     "doc": "`einsum (spec, inputs)` evaluates Einstein summation multiplying the units of all `inputs`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-einsum"
+    },
+    {
+     "kind": "val",
+     "name": "sum",
+     "spec": "val sum : f64 -> Quantity.t",
+     "doc": "`sum t` sums all elements of `t` returning a scalar `Quantity.t` in `unit t`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-sum"
+    },
+    {
+     "kind": "val",
+     "name": "mean",
+     "spec": "val mean : f64 -> Quantity.t",
+     "doc": "`mean t` averages all elements of `t` returning a scalar `Quantity.t` in `unit t`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-mean"
+    },
+    {
+     "kind": "val",
+     "name": "norm",
+     "spec": "val norm : Tensor.norm_kind * f64 -> Quantity.t",
+     "doc": "`norm (kind, t)` computes tensor norm `kind` returning a scalar `Quantity.t` in `unit t`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-norm"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : f64 * f64 -> f64",
+     "doc": "`solve (a, b)` solves linear system `A * X = B` returning `X` in unit `Unit.divOp (unit b, unit a)`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "det",
+     "spec": "val det : f64 -> Quantity.t",
+     "doc": "`det a` computes determinant of square `n x n` matrix `a` with unit `Unit.pow (unit a, n)`.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-det"
+    },
+    {
+     "kind": "val",
+     "name": "symEigen",
+     "spec": "val symEigen : f64 -> {values : f64, vectors : Tensor.f64}",
+     "doc": "`symEigen a` computes symmetric eigendecomposition returning eigenvalues in `unit a` and dimensionless eigenvectors.\n\n",
+     "page": "sig/UNIT_TENSOR.md#val-symeigen"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "UnitAutograd": "UNIT_AUTOGRAD",
+  "UnitTensor": "UNIT_TENSOR"
+ }
+}

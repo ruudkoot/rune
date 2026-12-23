@@ -1,0 +1,42 @@
+name	kind	signature	realisations	status	origin	source
+DIMENSION	signature			required	declared	lib/units/dimension_sig.sml
+DIM_ANALYSIS	signature			required	declared	lib/units/dim_analysis_sig.sml
+PHYS_CONST	signature			required	declared	lib/units/phys_const_sig.sml
+QUANTITY_POLY	signature			required	declared	lib/units/quantity_poly_sig.sml
+QUANTITY_VEC	signature			required	declared	lib/units/quantity_vec_sig.sml
+SI_UNITS	signature			required	declared	lib/units/si_units_sig.sml
+STATIC_AFFINE_QTY	signature			required	declared	lib/units/static_affine_qty_sig.sml
+STATIC_DIM_QTY	signature			required	declared	lib/units/static_dim_qty_sig.sml
+STATIC_QTY	signature			required	declared	lib/units/static_qty_sig.sml
+UCUM	signature			required	declared	lib/units/ucum_sig.sml
+UDUNITS	signature			required	declared	lib/units/udunits_sig.sml
+UNCERTAIN_QUANTITY	signature			required	declared	lib/units/uncertain_quantity_sig.sml
+UNIT	signature			required	declared	lib/units/unit_sig.sml
+UNITS_REPL	signature			required	declared	lib/units/units_repl_sig.sml
+UNIT_CONVERT	signature			required	declared	lib/units/unit_convert_sig.sml
+UNIT_ERROR	signature			required	declared	lib/units/unit_error_sig.sml
+UNIT_FORMAT	signature			required	declared	lib/units/unit_format_sig.sml
+UNIT_LIMITS	signature			required	declared	lib/units/unit_limits_sig.sml
+UNIT_REGISTRY	signature			required	declared	lib/units/unit_registry_sig.sml
+UNIT_SCALAR	signature			required	declared	lib/units/unit_scalar_sig.sml
+DimAnalysis	structure	DIM_ANALYSIS		required	claimed	lib/units/dim_analysis.sml
+Dimension	structure	DIMENSION		required	claimed	lib/units/dimension.sml
+ExactQuantity	structure	QUANTITY_POLY		required	claimed	lib/units/exact_quantity.sml
+PhysConst	structure	PHYS_CONST		required	claimed	lib/units/phys_const.sml
+Quantity	structure	QUANTITY_POLY		required	claimed	lib/units/quantity.sml
+QuantityFn	functor	QUANTITY_POLY		required	claimed	lib/units/quantity_fn.sml
+QuantityVec	structure	QUANTITY_VEC		required	claimed	lib/units/quantity_vec.sml
+SiUnits	structure	SI_UNITS		required	claimed	lib/units/si_units.sml
+StaticAffineFn	functor	STATIC_AFFINE_QTY		required	claimed	lib/units/static_affine_fn.sml
+StaticDimFn	functor	STATIC_DIM_QTY		required	claimed	lib/units/static_dim_fn.sml
+StaticQty	structure	STATIC_QTY		required	claimed	lib/units/static_qty.sml
+Ucum	structure	UCUM		required	claimed	lib/units/ucum.sml
+Udunits	structure	UDUNITS		required	claimed	lib/units/udunits.sml
+UncertainQuantity	structure	UNCERTAIN_QUANTITY		required	claimed	lib/units/uncertain_quantity.sml
+Unit	structure	UNIT		required	claimed	lib/units/unit.sml
+UnitConvert	structure	UNIT_CONVERT		required	claimed	lib/units/unit_convert.sml
+UnitError	structure	UNIT_ERROR		required	claimed	lib/units/unit_error.sml
+UnitFormat	structure	UNIT_FORMAT		required	claimed	lib/units/unit_format.sml
+UnitLimits	structure	UNIT_LIMITS		required	claimed	lib/units/unit_limits.sml
+UnitRegistry	structure	UNIT_REGISTRY		required	claimed	lib/units/unit_registry.sml
+UnitsRepl	structure	UNITS_REPL		required	claimed	lib/units/units_repl.sml

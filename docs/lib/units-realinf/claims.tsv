@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+UNIT_BALL	signature			required	declared	lib/units/realinf/unit_ball_sig.sml
+UnitBall	structure	UNIT_BALL		required	claimed	lib/units/realinf/unit_ball.sml

@@ -1,0 +1,307 @@
+{
+ "signatures": {
+  "UNIT_BALL": {
+   "doc": "Certified arbitrary-precision midpoint-radius ball (`RealBall.t`) and\ndemand-driven exact real (`RealInf.t`) physical quantities over\n`lib/units`, `lib/rational`, and `lib/math/realinf`.\n\nEvaluates symbolic `(Rational.t * pi^p)` conversion factors at arbitrary\nbit precision using certified `RealConst.pi` enclosures and wraps CODATA\n2022 constants as rigorous `[value +/- stdUnc]` balls.\n\n",
+   "page": "sig/UNIT_BALL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Certified linear physical quantity enclosing true value in `RealBall.t` with `Unit.t`.\n\n",
+     "page": "sig/UNIT_BALL.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "point",
+     "spec": "type point",
+     "doc": "Certified affine absolute-scale point enclosing true coordinate in `RealBall.t`.\n\n",
+     "page": "sig/UNIT_BALL.md#type-point"
+    },
+    {
+     "kind": "type",
+     "name": "real_inf_qty",
+     "spec": "type real_inf_qty",
+     "doc": "Demand-driven exact real physical quantity backed by `RealInf.t`.\n\n",
+     "page": "sig/UNIT_BALL.md#type-real_inf_qty"
+    },
+    {
+     "kind": "val",
+     "name": "make",
+     "spec": "val make : RealBall.t * Unit.t -> t",
+     "doc": "`make (b, u)` wraps `RealBall.t` `b` with linear unit `u`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-make"
+    },
+    {
+     "kind": "val",
+     "name": "fromMidRad",
+     "spec": "val fromMidRad : {mid : BigFloat.t, rad : Mag.t, unit : Unit.t} -> t",
+     "doc": "`fromMidRad {mid, rad, unit}` constructs `[mid +/- rad] unit`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-frommidrad"
+    },
+    {
+     "kind": "val",
+     "name": "fromQuantity",
+     "spec": "val fromQuantity : Quantity.t -> t",
+     "doc": "`fromQuantity q` wraps IEEE-754 `Quantity.t` as an exact binary64 ball.\n\n",
+     "page": "sig/UNIT_BALL.md#val-fromquantity"
+    },
+    {
+     "kind": "val",
+     "name": "fromExact",
+     "spec": "val fromExact : {prec : int} -> ExactQuantity.t -> t",
+     "doc": "`fromExact {prec} q` encloses exact rational `ExactQuantity.t` at `prec` bits.\n\n",
+     "page": "sig/UNIT_BALL.md#val-fromexact"
+    },
+    {
+     "kind": "val",
+     "name": "fromUncertain",
+     "spec": "val fromUncertain : {prec : int, k : real} -> UncertainQuantity.t -> t",
+     "doc": "`fromUncertain {prec, k} q` constructs a certified ball `[value +/- k * stdUnc]` enclosing `q`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-fromuncertain"
+    },
+    {
+     "kind": "val",
+     "name": "fromCodata",
+     "spec": "val fromCodata : {prec : int, k : real} -> PhysConst.const_entry -> t",
+     "doc": "`fromCodata {prec, k} entry` encloses a CODATA 2022 / IAU 2015 constant at `prec` bits.\n\nUses `k`\\-sigma radius for measured constants and a tight certified enclosure for exact `pi`\\-dependent constants.\n\n",
+     "page": "sig/UNIT_BALL.md#val-fromcodata"
+    },
+    {
+     "kind": "val",
+     "name": "ball",
+     "spec": "val ball : t -> RealBall.t",
+     "doc": "`ball q` extracts the underlying `RealBall.t`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-ball"
+    },
+    {
+     "kind": "val",
+     "name": "mid",
+     "spec": "val mid : t -> BigFloat.t",
+     "doc": "`mid q` returns the `BigFloat.t` midpoint of `q`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-mid"
+    },
+    {
+     "kind": "val",
+     "name": "rad",
+     "spec": "val rad : t -> Mag.t",
+     "doc": "`rad q` returns the `Mag.t` error radius of `q`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-rad"
+    },
+    {
+     "kind": "val",
+     "name": "unit",
+     "spec": "val unit : t -> Unit.t",
+     "doc": "`unit q` returns the `Unit.t` of `q`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-unit"
+    },
+    {
+     "kind": "val",
+     "name": "dimension",
+     "spec": "val dimension : t -> Dimension.t",
+     "doc": "`dimension q` returns `Unit.dimension (unit q)`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-dimension"
+    },
+    {
+     "kind": "val",
+     "name": "evalFactor",
+     "spec": "val evalFactor : {prec : int} -> Unit.factor -> RealBall.t",
+     "doc": "`evalFactor {prec} f` evaluates exact symbolic `(rat * pi^p)` or empirical `Unit.factor` to a certified `RealBall.t` at `prec` bits.\n\n",
+     "page": "sig/UNIT_BALL.md#val-evalfactor"
+    },
+    {
+     "kind": "val",
+     "name": "to",
+     "spec": "val to : {prec : int} -> t * Unit.t -> t",
+     "doc": "`to {prec} (q, dst)` converts `q` to `dst` at `prec` bits with guaranteed rigorous error propagation.\n\n",
+     "page": "sig/UNIT_BALL.md#val-to"
+    },
+    {
+     "kind": "val",
+     "name": "toBase",
+     "spec": "val toBase : {prec : int} -> UnitRegistry.t * t -> t",
+     "doc": "`toBase {prec} (reg, q)` converts `q` to coherent base units of `reg` at `prec` bits.\n\n",
+     "page": "sig/UNIT_BALL.md#val-tobase"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : {prec : int} -> t * t -> t",
+     "doc": "`add {prec} (a, b)` converts `b` to `unit a` and computes certified `a + b`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : {prec : int} -> t * t -> t",
+     "doc": "`sub {prec} (a, b)` converts `b` to `unit a` and computes certified `a - b`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : {prec : int} -> t * t -> t",
+     "doc": "`mul {prec} (a, b)` computes certified `a * b` in `Unit.mul (unit a, unit b)`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "divOp",
+     "spec": "val divOp : {prec : int} -> t * t -> t",
+     "doc": "`divOp {prec} (a, b)` computes certified `a / b` in `Unit.divOp (unit a, unit b)`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-divop"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : t -> t",
+     "doc": "`neg q` negates `q` exactly.\n\n",
+     "page": "sig/UNIT_BALL.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "abs",
+     "spec": "val abs : t -> t",
+     "doc": "`abs q` computes certified `|q|`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-abs"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : {prec : int} -> t * int -> t",
+     "doc": "`pow {prec} (q, n)` computes certified `q^n`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "sqrt",
+     "spec": "val sqrt : {prec : int} -> t -> t",
+     "doc": "`sqrt {prec} q` computes certified `sqrt(q)` halving unit exponents.\n\n",
+     "page": "sig/UNIT_BALL.md#val-sqrt"
+    },
+    {
+     "kind": "val",
+     "name": "sin",
+     "spec": "val sin : {prec : int} -> t -> t",
+     "doc": "`sin {prec} q` computes certified `sin(q)` verifying angular or plain dimensionless unit.\n\n",
+     "page": "sig/UNIT_BALL.md#val-sin"
+    },
+    {
+     "kind": "val",
+     "name": "cos",
+     "spec": "val cos : {prec : int} -> t -> t",
+     "doc": "`cos {prec} q` computes certified `cos(q)` verifying angular or plain dimensionless unit.\n\n",
+     "page": "sig/UNIT_BALL.md#val-cos"
+    },
+    {
+     "kind": "val",
+     "name": "exp",
+     "spec": "val exp : {prec : int} -> t -> t",
+     "doc": "`exp {prec} q` computes certified `exp(q)` verifying plain dimensionless unit.\n\n",
+     "page": "sig/UNIT_BALL.md#val-exp"
+    },
+    {
+     "kind": "val",
+     "name": "ln",
+     "spec": "val ln : {prec : int} -> t -> t",
+     "doc": "`ln {prec} q` computes certified `ln(q)` verifying plain dimensionless unit.\n\n",
+     "page": "sig/UNIT_BALL.md#val-ln"
+    },
+    {
+     "kind": "val",
+     "name": "lt",
+     "spec": "val lt : {prec : int} -> t * t -> RealBall.tri",
+     "doc": "`lt {prec} (a, b)` returns a three-valued certified comparison `a < b` after converting `b` to `unit a`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-lt"
+    },
+    {
+     "kind": "val",
+     "name": "point",
+     "spec": "val point : RealBall.t * Unit.t -> point",
+     "doc": "`point (b, u)` constructs a certified affine point in unit `u`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-point"
+    },
+    {
+     "kind": "val",
+     "name": "pointBall",
+     "spec": "val pointBall : point -> RealBall.t",
+     "doc": "`pointBall p` returns the underlying `RealBall.t`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-pointball"
+    },
+    {
+     "kind": "val",
+     "name": "pointUnit",
+     "spec": "val pointUnit : point -> Unit.t",
+     "doc": "`pointUnit p` returns the `Unit.t` of `p`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-pointunit"
+    },
+    {
+     "kind": "val",
+     "name": "pointTo",
+     "spec": "val pointTo : {prec : int} -> point * Unit.t -> point",
+     "doc": "`pointTo {prec} (p, dst)` converts certified affine point `p` to `dst` at `prec` bits.\n\n",
+     "page": "sig/UNIT_BALL.md#val-pointto"
+    },
+    {
+     "kind": "val",
+     "name": "pointAdd",
+     "spec": "val pointAdd : {prec : int} -> point * t -> point",
+     "doc": "`pointAdd {prec} (p, d)` shifts certified point `p` by certified delta `d`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-pointadd"
+    },
+    {
+     "kind": "val",
+     "name": "pointSub",
+     "spec": "val pointSub : {prec : int} -> point * point -> t",
+     "doc": "`pointSub {prec} (p1, p2)` computes certified displacement `p1 - p2`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-pointsub"
+    },
+    {
+     "kind": "val",
+     "name": "makeRealInf",
+     "spec": "val makeRealInf : RealInf.t * Unit.t -> real_inf_qty",
+     "doc": "`makeRealInf (x, u)` wraps exact real `x` with linear unit `u`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-makerealinf"
+    },
+    {
+     "kind": "val",
+     "name": "realInfValue",
+     "spec": "val realInfValue : real_inf_qty -> RealInf.t",
+     "doc": "`realInfValue q` extracts `RealInf.t` from `q`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-realinfvalue"
+    },
+    {
+     "kind": "val",
+     "name": "realInfUnit",
+     "spec": "val realInfUnit : real_inf_qty -> Unit.t",
+     "doc": "`realInfUnit q` extracts `Unit.t` from `q`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-realinfunit"
+    },
+    {
+     "kind": "val",
+     "name": "realInfTo",
+     "spec": "val realInfTo : real_inf_qty * Unit.t -> real_inf_qty",
+     "doc": "`realInfTo (q, dst)` converts exact real quantity `q` to `dst` symbolically using exact `RealInf.pi`.\n\n",
+     "page": "sig/UNIT_BALL.md#val-realinfto"
+    },
+    {
+     "kind": "val",
+     "name": "realInfToBall",
+     "spec": "val realInfToBall : {prec : int} -> real_inf_qty -> t",
+     "doc": "`realInfToBall {prec} q` evaluates `q` to a certified `UnitBall.t` at `prec` bits.\n\n",
+     "page": "sig/UNIT_BALL.md#val-realinftoball"
+    },
+    {
+     "kind": "val",
+     "name": "formatBall",
+     "spec": "val formatBall : {mode : RealBall.fmt_mode, digits : int} -> t -> string",
+     "doc": "`formatBall {mode, digits} q` formats `q` as a certified ball string followed by its unit symbol.\n\n",
+     "page": "sig/UNIT_BALL.md#val-formatball"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "UnitBall": "UNIT_BALL"
+ }
+}
