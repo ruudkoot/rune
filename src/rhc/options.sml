@@ -27,22 +27,21 @@ struct
      (ir-and-optimization D7 and D23, the owner's of 2026-12-20):
      core-simplify and core-specialise from -O1, rhc's default, where nofib
      ran 53.7% fewer VM instructions with them for 43.4% more compile (E12;
-     with core-specialise, which pays for itself in the compile, E4); the
-     others from -O2, each costing more of the compile than it saved of the
-     run. -O0, which runs none, is the Report's translation, the level of
-     conformance (once -O1's, which ran none of them: E4 found rhc's default
-     giving up most of what it can do, nofib 2.4 times -O2's run).
-     core-let-case is an optional pass, which no level runs (R58) *)
+     with core-specialise, which pays for itself in the compile, E4), and
+     core-let-case (R61, the owner's of 2026-12-23), where nofib ran 1.7%
+     fewer with it, and 2.0% at -O2, and 0.9% and 1.5% fewer of tier 2's
+     machine instructions, for nothing of the compile; the others from -O2,
+     each costing more of the compile than it saved of the run. -O0, which
+     runs none, is the Report's translation, the level of conformance (once
+     -O1's, which ran none of them: E4 found rhc's default giving up most of
+     what it can do, nofib 2.4 times -O2's run) *)
   fun levelOf (name : string) : int =
-    if name = "core-simplify" orelse name = "core-specialise" then 1
-    else if name = "core-let-case" then Pass.noLevel
-    else 2
+    if name = "core-simplify" orelse name = "core-specialise" orelse name = "core-let-case" then 1 else 2
 
-  (* what programs each pass that no level runs is for (R58), as
-     MidPipeline.purposes says of Mid's; and those passes, Core's and Mid's,
-     which --help lists *)
-  val purposes =
-    [("core-let-case", "no suspension for a value matched at once;\nfor programs that match on what a function returned,\na Maybe, a pair or a list, and use it again")]
+  (* what programs each pass of Core that no level runs is for (R58), as
+     MidPipeline.purposes says of Mid's: there is none now; and those
+     passes, Core's and Mid's, which --help lists *)
+  val purposes : (string * string) list = []
   fun byRequest () : (string * string) list =
     MidPipeline.unleveled purposes (List.map (fn (n, _) => (n, levelOf n)) (CoreSimplify.passes ()))
     @ MidPipeline.byRequest MidPipeline.standardPasses
@@ -185,10 +184,10 @@ struct
     \  -O0 to -O4            the level of the optional passes, Core's and Mid's (default:\n\
     \                        1; rune's levels, docs/ir.md): -O0 none, the Report's\n\
     \                        translation taken literally, the level of conformance; from\n\
-    \                        -O1 Mid's and the Core simplifier's core-simplify and\n\
-    \                        core-specialise; from -O2 its core-eta, core-strict,\n\
-    \                        core-cheap and core-simplify-2 (M23, M24, D51) and a match\n\
-    \                        by Sestoft's trees (--match=sestoft, D34)\n\
+    \                        -O1 Mid's and the Core simplifier's core-simplify,\n\
+    \                        core-specialise and core-let-case; from -O2 its core-eta,\n\
+    \                        core-strict, core-cheap and core-simplify-2 (M23, M24,\n\
+    \                        D51) and a match by Sestoft's trees (--match=sestoft, D34)\n\
     \  --passes=P,...        run these optional passes, Core's and Mid's, whatever the\n\
     \                        level (none, given none), as rune's --passes\n" ^
     MidPipeline.withPassesHelp (24, byRequest ()) ^

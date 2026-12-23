@@ -32,7 +32,7 @@
 # shared, as measured.
 # with-passes' line (each program of tests/lang and tests/perf with every pass that no level runs): 2026-12-23, -j 5
 # on the machine shared, as measured with valfun made such a pass; while rune has none, each asks for its usage alone.
-# hs/simplify/{dump,run}/generators and {with,run}/letcase: 2026-12-23, by hand, their CPU scaled by 1/1.28, what
+# hs/simplify/{dump,run}/{generators,letcase}: 2026-12-23, by hand, their CPU scaled by 1/1.28, what
 # hs/simplify's of the same runs was of the file's.
 budget	12000.0
 threshold	4.0

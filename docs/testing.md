@@ -2065,19 +2065,17 @@ HM03 of rhc's mutants).
 
 **rhc's Core simplifier** (`tests/runner/hssimplify.sml`, `hs/simplify/*`; the
 roadmap's M23, D48, D49). rhc's optimiser on Core runs from `-O1`:
-`core-simplify` and `core-specialise` from `-O1`, `core-eta`, `core-cheap`
-and `core-simplify-2` from `-O2` (ir-and-optimization M2), each
-through `Pass.stage`, with CoreLint and HsLint's target check after each at
-level 2 and Core's text read back at level 3. Each program of
-`tests/hs/simplify` runs on Core's interpreter at `-O0` and `-O2` and on the
-VM at both (`hs/simplify/run/NAME`), printing `NAME.expected` and ending as
+`core-simplify`, `core-specialise` and `core-let-case` from `-O1`,
+`core-eta`, `core-strict`, `core-cheap` and `core-simplify-2` from `-O2`
+(ir-and-optimization M2, R61), each through `Pass.stage`, with CoreLint
+and HsLint's target check after each at level 2 and Core's text read back at
+level 3. Each program of `tests/hs/simplify` runs on Core's interpreter at
+`-O0` and `-O2` and on the VM at both (`hs/simplify/run/NAME`), printing
+`NAME.expected` and ending as
 `NAME.exitcode` says, with `NAME.stdin` as its input; one with a line `--
 fuel:` is compiled at `-O2` with its rewrites stopped after each of several
 counts (`--fuel=N`), every lint holding and the output the same
-(`hs/simplify/fuel/NAME`); one with a line `-- with: PASS`, of a pass that no
-level runs, prints and ends the same at `-O2` with `--with-passes=PASS` and
-makes fewer objects and instructions than without
-(`hs/simplify/with/NAME`); one with `-- budget: SIZE1 SIZE2` is a sharing
+(`hs/simplify/fuel/NAME`); one with `-- budget: SIZE1 SIZE2` is a sharing
 budget, its instructions at the second size given on standard input at
 most 2.2 times those at the first, at `-O0` and `-O2`, so that a thunk
 copied into a lambda or work moved under one by eta shows

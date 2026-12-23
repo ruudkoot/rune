@@ -223,7 +223,7 @@ of them is a bug of rhc's.
 
 | Option | What it does |
 |---|---|
-| `-O0` to `-O4` | the level of the optional passes (default 1), Mid's as Rune's ([ir.md](ir.md), *The optimisation levels*) and the Core simplifier's (below): none at `-O0`, the level of conformance, the Report's translation; `core-simplify` and `core-specialise` from `-O1`; the rest from `-O2` |
+| `-O0` to `-O4` | the level of the optional passes (default 1), Mid's as Rune's ([ir.md](ir.md), *The optimisation levels*) and the Core simplifier's (below): none at `-O0`, the level of conformance, the Report's translation; `core-simplify`, `core-specialise` and `core-let-case` from `-O1`; the rest from `-O2` |
 | `--passes=P,...` | run these optional passes, the Core simplifier's (`core-simplify`, `core-specialise`, ...) and Mid's, whatever the level, as rune's `--passes` does; the others' Core is made distinct first where `core-simplify`, which does that, is not among them; `--unfoldings` then writes none (ir-and-optimization M1) |
 | `--with-passes=P,...` | run these optional passes, Core's or Mid's, beside those the level runs, as rune's `--with-passes` does: one the level goes without, or one that no level runs, all of which `all` names ([ir.md](ir.md), *Passes that no level runs*); in the link's configuration in the store, and `--unfoldings` then writes none |
 | `--loopify=MODE` | where Mid's `simplify` puts a function that calls itself only in tail position, called once, at its call as a loop: `auto` (the default) where it pays, `on` wherever it may be, `off` nowhere; one of the settings of Mid's optional optimisations every front end takes ([ir.md](ir.md), *The optional optimisations' settings*), in the link's configuration in the store where it is not `auto` |
@@ -305,7 +305,8 @@ of constructors, as GHC derives them (D42 too). From `-O1`, the default,
 passes rewrite it before Core to Mid (the haskell98 roadmap's M23;
 [ir.md](ir.md), *Above Mid*): `core-simplify` and `core-specialise` from
 `-O1`, where they make nofib run 53.7% fewer instructions for 43.4% more
-of the compile (ir-and-optimization D7 and D23, E12), and the other three
+of the compile (ir-and-optimization D7 and D23, E12), and `core-let-case`,
+with which it runs 1.7% fewer for nothing of the compile (R61); the others
 from `-O2`, each of which costs more of the compile than it saves of the
 run: `core-simplify`
 (inlining, at most 400 bodies into a declaration in a round, or one for
@@ -317,13 +318,12 @@ a call gives it, the instance's methods then selected), `core-eta`,
 `core-cheap` (a let of a cheap and total expression on values already
 evaluated made a case, which makes no suspension: a comparison, `Double`
 arithmetic, never `Int` arithmetic, which may raise, nor a call; D51;
-`--no-cheap-eagerness` leaves it a let) and `core-simplify-2`. One more
-runs at no level, and is asked for by `--with-passes=core-let-case`
-([ir.md](ir.md), *Passes that no level runs*): a let whose body is at once a
-case of its variable is made a case of what the let is bound to, which makes
-no suspension; it is for programs that match on what a function returned and
-use it again. Each is a stage: `--dump-after` names it, `--pass-stats` times it, and the lint checks
-what it makes. Each takes time about linear in a datatype's constructors
+`--no-cheap-eagerness` leaves it a let), `core-let-case` (a let whose body
+is at once a case of its variable made a case of what the let is bound to,
+which makes no suspension: what a function returned, matched and used
+again) and `core-simplify-2`, after which `core-let-case` runs again. Each
+is a stage: `--dump-after` names it, `--pass-stats` times it, and the lint
+checks what it makes. Each takes time about linear in a datatype's constructors
 and a match's clauses (the scaling guard,
 [testing.md](testing.md)), in the Report's order as in Sestoft's trees:
 the case a clause's failure is, put in the default of the clause before

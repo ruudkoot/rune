@@ -473,8 +473,8 @@ as at tier 2).
 rhc's levels are its own over the same table (*Above Mid: rhc's Core
 simplifier*, [rhc.md](rhc.md)): `-O0` runs no Core pass, the Report's
 translation, the level of conformance; `-O1`, its default, runs
-`core-simplify` and `core-specialise` and Mid's `-O1`; `-O2` the rest of
-the Core passes and Sestoft's trees.
+`core-simplify`, `core-specialise` and `core-let-case` and Mid's `-O1`; `-O2`
+the rest of the Core passes and Sestoft's trees.
 
 ### Passes that no level runs
 
@@ -486,10 +486,10 @@ is for. It is a pass or a part like any other, whose level is
 `Pass.noLevel`, and `MidPipeline.purposes` says of it, in a line or two,
 what programs it is for, which `--help` prints and the table below gives;
 `--passes`, `--dump-before` and `--dump-after` name it as they name the
-rest. A front end with passes of its own may keep such a list of them too:
-rhc does, of its Core simplifier's (`RhcOptions.purposes`; [rhc.md](rhc.md),
-*Options*). What `--with-passes` names is in a unit's key and in every
-store's configuration (`with-passes`), where it names anything.
+rest. A front end with passes of its own keeps such a list of them too
+(rhc's Core simplifier's is `RhcOptions.purposes`, and has none in it: each
+of its passes is a level's). What `--with-passes` names is in a unit's key
+and in every store's configuration (`with-passes`), where it names anything.
 
 No level's test runs such a pass, so each has a program of its own in
 `tests/ir` (or its front end's tests), and `with-passes/P`
@@ -500,7 +500,6 @@ level 2, and holds it to what `-O2`'s build of it prints.
 | Pass | What it does | The programs it is for |
 |---|---|---|
 | `hoist` | reads before a loop the fields of a record that the loop reads each time round and never changes (*Low*, *Reads before a loop*) | those whose time goes to loops over arrays and matrices kept in records, or that give a record along: at tier 2 `matrix-multiply` runs 3.8% fewer instructions with it and `tensor` 3.2% at `-O1` (as native code 0.7% and 2.3%), and a program that sums the rows of a matrix, a datatype of one constructor, 8.8% at `-O1` and `-O2` (6.4%). At `-O2` `reworkers` gives most loops the fields already: `peek` 0.5%, `life` 0.4%. It is not for a program at large: of MLton's others none gains more than 0.6%, and a few lose, `ray` 0.9% and `smith-normal-form` 0.6% at `-O2` (as native code 0.2% and nothing); and the compile itself runs 0.4% more |
-| `core-let-case` (rhc's, on Core) | makes `let x = e in case x of ...` the case of `e`, so that no suspension is made for what is forced at once | Haskell's that match on what a function returned, a `Maybe`, a pair or a list, and use it again in the match |
 
 ### The optional optimisations' settings
 
@@ -1624,11 +1623,11 @@ a client is compiled again where it changes (`tests/runner/cachefacts.sml`,
 
 ### Above Mid: rhc's Core simplifier
 
-rhc optimises its own Core before Core to Mid, at `-O2` (the haskell98
+rhc optimises its own Core before Core to Mid, from `-O1` (the haskell98
 roadmap's M23, D47-D49; `lib/language/haskell/coresimplify_sig.sml`), and
 Mid's passes run below it unchanged. Its passes are rhc's stages,
-`core-simplify`, `core-specialise`, `core-eta`, `core-cheap` and
-`core-simplify-2`, each through `Pass.stage` with CoreLint and HsLint's
+`core-simplify`, `core-specialise` and `core-let-case`, and at `-O2`
+`core-eta`, `core-strict`, `core-cheap` and `core-simplify-2`, each through `Pass.stage` with CoreLint and HsLint's
 target check after it at level 2 and asking `Pass.spend` before each rewrite.
 What each keeps of Core: every binder distinct; every rewrite well typed
 alone, so that the lints hold at any `--fuel`; a binding copied into a lambda
@@ -1637,8 +1636,7 @@ was not, `case` being the only force, but for `core-cheap`'s lets (D51): a
 cheap and total expression on values already evaluated, which can neither
 raise nor loop, made a case (`--no-cheap-eagerness` leaves them); an
 expression that a let binds and its body at once matches, matched where it
-stands by `core-let-case`, which no level runs, and evaluated first either
-way; and eta only where the expression is a value already (the pedantic rule), so that
+stands by `core-let-case`, and evaluated first either way; and eta only where the expression is a value already (the pedantic rule), so that
 `seq` sees what it saw. A specialised copy of an overloaded function, or of a
 dictionary function, is a value of the top level of its own, named
 `f{T,...}`; with the whole program a value `main` does not reach goes.
