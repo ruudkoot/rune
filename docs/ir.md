@@ -86,6 +86,7 @@ list in another order is a compiler no test has seen.
 |---|---|
 | `-O0` to `-O4` | the level (*The optimisation levels*, below); `-O1` when none is given |
 | `--passes=P,...` | run these optional passes, whatever the level (none, given none); a name that is not an optional pass's, of the pass list or a stage's part (`Pipeline.optionalNames`), is refused |
+| `--with-passes=P,...` | run these optional passes beside those the level runs, or those of `--passes`: one the level goes without, or one that no level runs (*Passes that no level runs*, below), all of which `all` names; a name `--passes` would refuse is refused |
 | `--loopify=MODE` | where `simplify` puts a function that calls itself only in tail position, called once, at its call as a loop (rule A): `auto` (the default) where its guards say it pays, `on` wherever its shape allows, `off` nowhere; a setting of the optional optimisations, which every front end takes (*The optional optimisations' settings*, below) |
 | `--inline-size=N`, `--specialise-size=N`, `--growth=P`, `--rounds=N`, `--flatten-join=on\|off`, `--copy-budget=P` | `simplify`'s limits and `mono`'s, which the level sets (*The optimisation levels*, below), each set by its flag whatever the level: settings of the optional optimisations (*The optional optimisations' settings*, below) |
 | `--dump-before=P`, `--dump-after=P` | print what the pass `P` is given or makes (`all`: every pass); `--dump-lambda` and `--dump-code` are `--dump-after=translate` and `--dump-after=registers` (`stack` with `--target=stack`); a name that is no stage's is refused |
@@ -472,6 +473,30 @@ simplifier*, [rhc.md](rhc.md)): `-O0` runs no Core pass, the Report's
 translation, the level of conformance; `-O1`, its default, runs
 `core-simplify` and `core-specialise` and Mid's `-O1`; `-O2` the rest of
 the Core passes and Sestoft's trees.
+
+### Passes that no level runs
+
+A pass that gains well on some programs, and over a level's set of
+programs not enough for what it costs them, is kept without being a
+level's own (the owner's ruling R58 of ir-and-optimization):
+`--with-passes=P` runs it beside the passes of the level, for a program it
+is for. It is a pass or a part like any other, whose level is
+`Pass.noLevel`, and `MidPipeline.purposes` says of it, in a line or two,
+what programs it is for, which `--help` prints and the table below gives;
+`--passes`, `--dump-before` and `--dump-after` name it as they name the
+rest. A front end with passes of its own may keep such a list of them too.
+What `--with-passes` names is in a unit's key and in every store's configuration
+(`with-passes`), where it names anything.
+
+No level's test runs such a pass, so each has a program of its own in
+`tests/ir` (or its front end's tests), and `with-passes/P`
+([testing.md](testing.md), *Running the tests*) compiles every program of `tests/lang`
+and `tests/perf` at `-O2` with all of them (`--with-passes=all`), linted at
+level 2, and holds it to what `-O2`'s build of it prints.
+
+| Pass | What it does | The programs it is for |
+|---|---|---|
+| none on Mid or Low yet | | |
 
 ### The optional optimisations' settings
 

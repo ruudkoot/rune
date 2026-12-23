@@ -594,7 +594,7 @@ than compiling it again where nothing it depends on changed (`UnitCache`,
   it finds only those (S71); a basis says the probe too, and one of another
   is not read (S70). The configuration's `units/about` lists what it is
   made of
-  (`-O`, `--passes`, `--int-bits`, `--fuel`, `--flex-records`,
+  (`-O`, `--passes`, `--with-passes`, `--int-bits`, `--fuel`, `--flex-records`,
   `--overloading`, `--free-tyvars`, and the limits `--functor-budget`,
   `--type-work` and `--match-work`, which change what a compile gives;
   S84; and the settings of Mid's optional optimisations that are not their

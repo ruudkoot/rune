@@ -131,6 +131,8 @@ struct
      target's code, which --dump-before and --dump-after may give *)
   fun optionalNames () : string list = distinct (passNames () @ List.map #2 parts)
   fun stageNames () : string list = "translate" :: MidPipeline.stageNames (!midPasses)
+  (* those of them that no level runs, with what programs each is for *)
+  fun byRequest () : (string * string) list = MidPipeline.byRequest (!midPasses)
 
   fun lowOfMid (mid : Mid.program) : Low.program = MidPipeline.lowOfMid (!midPasses) mid
 

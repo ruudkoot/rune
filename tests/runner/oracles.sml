@@ -13,6 +13,9 @@
      too, and the register bytecode's at -O2 and in units must be the same
      bytes as at level 0, its unit files and their bases too
      (check-levels.sh);
+   - with-passes: every such program at -O2 with every pass that no level
+     runs (--with-passes=all), with the lint, must print, err and exit as
+     at -O2, interpreted and at tier 2 (the level campaign's alone);
    - register: compiled to both bytecodes, runevm-stack and runtime/register
      must allocate the same; the compiler on runtime/register must make the
      bytes it makes on runevm-stack; the primitives must print the same; and
@@ -225,6 +228,54 @@ struct
                          ^ difference (file ("stack", "O0", ".run" ^ part), file (t, k, "." ^ w ^ part)) ^ ")\n")
         in
           check (List.tl runs)
+        end
+    end
+
+  (* ---- with-passes *)
+  (* The passes that no level runs (Pass.noLevel, MidPipeline.purposes), which
+     no other test of a program runs: a program compiled at -O2 with all of
+     them (--with-passes=all) and the lint at level 2, held to what -O2's
+     build prints and exits with, interpreted and at tier 2, under --checked.
+     Where the two are the same bytes, no pass found anything to do, and
+     nothing is run; nor is anything compiled where rune has no such pass,
+     which its usage says. *)
+  fun withPassesOne src =
+    let
+      val b = base src and n = name src
+      val out = run ^ "/with-passes"
+      val () = mkdirs out
+      fun file (k, ext) = out ^ "/" ^ n ^ "." ^ k ^ ext
+      val _ = exec {cmd = [fromRoot "bin/rune", "--help"], dir = NONE, stdin = "", stdout = file ("help", ".out"), stderr = "", timeout = 60}
+      fun compile (k, flags, lint) =
+        execEnv (setEnv ("RUNE_LINT", lint) o setEnv ("RUNEVM_INTINF", "sml"))
+                {cmd = [fromRoot "bin/rune", "-O2"] @ flags @ sib (b, ".cargs") @ [src, "-o", file (k, ".rbc")], dir = NONE, stdin = "",
+                 stdout = "", stderr = file (k, ".cerr"), timeout = 0} = 0
+        orelse (say ("FAIL with-passes." ^ n ^ ": " ^ String.concatWith " " ("-O2" :: flags) ^ ": " ^ firstLine (file (k, ".cerr")) ^ "\n"); false)
+    in
+      if String.isSubstring "one that no level runs, of which there is none" (read (file ("help", ".out"))) then ()
+      else if not (compile ("level", [], "") andalso compile ("all", ["--with-passes=all"], "2"))
+              orelse same (file ("level", ".rbc"), file ("all", ".rbc"))
+      then ()
+      else
+        let
+          val dir = run ^ "/with-passes-run/" ^ n
+          val () = scratch dir
+          fun ran (k, w, flags) =
+            write (file (k, "." ^ w ^ ".code"),
+                   Int.toString (exec {cmd = ["bin/runevm"] @ flags @ ["--checked"] @ sib (b, ".vmargs") @ [file (k, ".rbc")] @ sib (b, ".args"),
+                                       dir = SOME dir, stdin = stdinOf b, stdout = file (k, "." ^ w ^ ".out"),
+                                       stderr = file (k, "." ^ w ^ ".err"), timeout = 0}) ^ "\n")
+          val () = ran ("level", "run", ["--jit=off"])
+        in
+          List.app (fn (w, flags) =>
+                      (ran ("all", w, flags);
+                       case List.find (fn part => not (same (file ("level", ".run" ^ part), file ("all", "." ^ w ^ part)))) [".out", ".err", ".code"] of
+                         NONE => ()
+                       | SOME part =>
+                           say ("FAIL with-passes." ^ n ^ ": -O2 and -O2 --with-passes=all (" ^ String.concatWith " " flags ^ ") differ ("
+                                ^ String.extract (part, 1, NONE) ^ ": "
+                                ^ difference (file ("level", ".run" ^ part), file ("all", "." ^ w ^ part)) ^ ")\n")))
+                   [("run", ["--jit=off"]), ("tier2", ["--jit=all", "--jit-tier=2"])]
         end
     end
 
@@ -1851,6 +1902,7 @@ struct
   fun command args =
     case args of
       ["levels-one", src] => SOME (fn () => levelsOne (src, true))
+    | ["with-passes-one", src] => SOME (fn () => withPassesOne src)
     | ["levels-one", "--compiles", src] => SOME (fn () => levelsOne (src, false))
     | ["units-bootstrap"] => SOME unitsBootstrap
     | ["int64-compile"] => SOME int64Compile
@@ -2022,6 +2074,8 @@ struct
             (List.concat (List.map (fn src => leveled ("levels", name src, job (name src, ["levels-one", src], [], 1, 600, 3600),
                                                        job (name src ^ "@compiles", ["levels-one", "--compiles", src], [], 1, 600, 3600)))
                                    langPerf))),
+       tagged ["check-levels", "nightly", "campaign-only", "component:compiler"]
+         (Test.describe "with-passes" (perProgram ("with-passes-one", langPerf, [], name))),
        tagged ["check", "test-register", "component:runtime/register"]
          (Test.describe "register"
             (perProgram ("register-one", langPerf, [], name)

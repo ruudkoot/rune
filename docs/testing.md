@@ -136,7 +136,11 @@ the compiler a user runs: `levels/*` compiles every program of
 `tests/lang` and `tests/perf` to the register bytecode at level 2 and at
 level 0, at `-O2` and in units, and fails where the two differ by a byte,
 a unit's files and their bases too (its builds at `-O0` and `-O3` are
-held to the same output, not bytes); `compiler/*` compares a program's
+held to the same output, not bytes); `with-passes/*`, which the level
+campaign has and the milestone has not, compiles each at `-O2` with every
+pass that no level runs besides ([ir.md](ir.md), *Passes that no level
+runs*), and holds it to what `-O2`'s build prints, so that such a pass
+does not rot; `compiler/*` compares a program's
 units with `--mid-roundtrip` and without; and `Pass.checkAt` stops a
 compile whose check moved a counter of the compiler's names
 ([ir.md](ir.md), *Options*). Every rule of every lint has a negative

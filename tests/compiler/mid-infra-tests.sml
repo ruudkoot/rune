@@ -387,6 +387,7 @@ struct
       val savedLevel = !Pass.level
       val savedFuel = !Pass.fuel
       val savedOnly = !Pass.only
+      val savedAlso = !Pass.also
       val savedTarget = !CompilerSettings.target
       val savedLint = !Pass.lintGiven
       val savedDump = !Pass.dumpAfter
@@ -400,6 +401,7 @@ struct
         (Pass.level := savedLevel;
          Pass.fuel := savedFuel;
          Pass.only := savedOnly;
+         Pass.also := savedAlso;
          CompilerSettings.target := savedTarget;
          Pass.lintGiven := savedLint;
          Pass.dumpAfter := savedDump;
@@ -483,6 +485,21 @@ struct
          CompilerSettings.nativeTarget := NONE;
          CompilerSettings.runtimeDir := NONE;
          CompilerSettings.target := "stack";
+         (* passes beside those of --passes, or of the level; `all`, those
+            no level runs (R58) *)
+         assert (runB ["--with-passes=once", "--with-passes", "valfun,all"] = [], "BackendCli --with-passes");
+         assert (List.exists (fn kv => kv = ("with-passes", "once,valfun,all")) (MidPipeline.codeSettings ()),
+                 "codeSettings holds --with-passes");
+         assert (Pass.enabled ("once", 2) andalso Pass.enabled ("shake", 0) andalso not (Pass.enabled ("simplify", 1)),
+                 "--with-passes adds to --passes=shake,lift");
+         assert (Pass.enabled ("nothing", Pass.noLevel), "--with-passes=all runs what no level runs");
+         Pass.only := NONE; Pass.also := ["once"];
+         assert (Pass.enabled ("simplify", 1) andalso not (Pass.enabled ("nothing", Pass.noLevel)), "--with-passes adds to the level's");
+         assert (not (StoreCli.isDefaultCodeSettings ()), "--with-passes is no default setting");
+         Pass.also := [];
+         (case BackendCli.step bCfg ["--with-passes=nosuchpass"] of
+            BackendCli.Refused msg => assert (String.isPrefix "--with-passes: unknown pass nosuchpass (valid: " msg, "BackendCli refuses --with-passes")
+          | _ => raise TestFail "BackendCli took --with-passes=nosuchpass");
          assert (runB ["-O3"] = [], "BackendCli -O3");
          assertEqInt (!Pass.level, 3, "BackendCli -O3 sets the level")
        end;
