@@ -1,0 +1,2 @@
+libraries random tensor relation font svg svg/draw viz plot stats stats/relation stats/io stats/plot end
+files copula_and_bayesian_glm_rel.sml end
