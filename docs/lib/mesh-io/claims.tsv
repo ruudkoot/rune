@@ -1,0 +1,19 @@
+name	kind	signature	realisations	status	origin	source
+MESH_3MF	signature			required	declared	lib/mesh/io/mesh_3mf_sig.sml
+MESH_DRACO	signature			required	declared	lib/mesh/io/mesh_draco_sig.sml
+MESH_FORMAT	signature			required	declared	lib/mesh/io/mesh_format_sig.sml
+MESH_GLTF	signature			required	declared	lib/mesh/io/mesh_gltf_sig.sml
+MESH_OBJ	signature			required	declared	lib/mesh/io/mesh_obj_sig.sml
+MESH_OFF	signature			required	declared	lib/mesh/io/mesh_off_sig.sml
+MESH_OPT_CODEC	signature			required	declared	lib/mesh/io/mesh_opt_codec_sig.sml
+MESH_PLY	signature			required	declared	lib/mesh/io/mesh_ply_sig.sml
+MESH_STL	signature			required	declared	lib/mesh/io/mesh_stl_sig.sml
+Mesh3mf	structure	MESH_3MF		required	claimed	lib/mesh/io/mesh_3mf.sml
+MeshDraco	structure	MESH_DRACO		required	claimed	lib/mesh/io/mesh_draco.sml
+MeshFormat	structure	MESH_FORMAT		required	claimed	lib/mesh/io/mesh_format.sml
+MeshGltf	structure	MESH_GLTF		required	claimed	lib/mesh/io/mesh_gltf.sml
+MeshObj	structure	MESH_OBJ		required	claimed	lib/mesh/io/mesh_obj.sml
+MeshOff	structure	MESH_OFF		required	claimed	lib/mesh/io/mesh_off.sml
+MeshOptCodec	structure	MESH_OPT_CODEC		required	claimed	lib/mesh/io/mesh_opt_codec.sml
+MeshPly	structure	MESH_PLY		required	claimed	lib/mesh/io/mesh_ply.sml
+MeshStl	structure	MESH_STL		required	claimed	lib/mesh/io/mesh_stl.sml

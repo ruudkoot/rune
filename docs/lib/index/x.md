@@ -1,6 +1,6 @@
 # Index: X
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) **x** [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) **x** [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `X` (con): [A64](../aarch64/sig/A64.md#con-x) (`aarch64`), [X64](../x64/sig/X64.md#con-x) (`x64`)
 - `x` (val): [INT_POLY](../math/poly/sig/INT_POLY.md#val-x) (`math/poly`), [POLY](../math/poly/sig/POLY.md#val-x) (`math/poly`), [RAT_POLY](../math/poly/sig/RAT_POLY.md#val-x) (`math/poly`)
@@ -135,7 +135,8 @@
 - `xnCtx` (val): [ELL](../math/curve/sig/ELL.md#val-xnctx) (`math/curve`)
 - `XOF` (sig): [`digest`](../digest/sig/XOF.md)
 - `XOR` (con): [X64](../x64/sig/X64.md#con-xor) (`x64`)
-- `xor` (val): [BDD](../bdd/sig/BDD.md#val-xor) (`bdd`)
+- `Xor` (con): [MESH_CSG](../mesh/sig/MESH_CSG.md#con-xor) (`mesh`)
+- `xor` (val): [BDD](../bdd/sig/BDD.md#val-xor) (`bdd`), [MESH_CSG](../mesh/sig/MESH_CSG.md#val-xor) (`mesh`)
 - `xorb` (val): [INT_INF](../basis/sig/INT_INF.md#val-xorb) (`basis`), [WORD](../basis/sig/WORD.md#val-xorb) (`basis`)
 - `XORPD` (con): [X64](../x64/sig/X64.md#con-xorpd) (`x64`)
 - `XORPS` (con): [X64](../x64/sig/X64.md#con-xorps) (`x64`)

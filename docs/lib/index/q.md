@@ -1,6 +1,6 @@
 # Index: Q
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) **q** [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) **q** [r-1](r-1.md) [r-2](r-2.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `Q` (con): [CSS_VALUE](../css/sig/CSS_VALUE.md#con-q) (`css`), [X64](../x64/sig/X64.md#con-q) (`x64`)
 - `Q2_K` (con): [GGUF_QUANT](../nn-llm/sig/GGUF_QUANT.md#con-q2_k) (`nn/llm`)
@@ -178,6 +178,7 @@
 - `QuatAlg` (con): [ASSOC_ALG](../math/csa/sig/ASSOC_ALG.md#con-quatalg) (`math/csa`)
 - `quatConj` (val): [GEOM3D](../geom3d/sig/GEOM3D.md#val-quatconj) (`geom3d`)
 - `quatFromAxisAngle` (val): [GEOM3D](../geom3d/sig/GEOM3D.md#val-quatfromaxisangle) (`geom3d`)
+- `quatFromMat4` (val): [GEOM3D](../geom3d/sig/GEOM3D.md#val-quatfrommat4) (`geom3d`)
 - `quatIdentity` (val): [GEOM3D](../geom3d/sig/GEOM3D.md#val-quatidentity) (`geom3d`)
 - `quatMul` (val): [GEOM3D](../geom3d/sig/GEOM3D.md#val-quatmul) (`geom3d`)
 - `quatNormalize` (val): [GEOM3D](../geom3d/sig/GEOM3D.md#val-quatnormalize) (`geom3d`)
@@ -195,12 +196,13 @@
 - `queryBai` (val): [BIO_INDEX](../bio/sig/BIO_INDEX.md#val-querybai) (`bio`)
 - `queryBbox` (val): [FLAT_GEOBUF](../gis-io/sig/FLAT_GEOBUF.md#val-querybbox) (`gis/io`), [GEO_PACKAGE](../gis-sqlite/sig/GEO_PACKAGE.md#val-querybbox) (`gis/sqlite`), [SPATIA_LITE](../gis-sqlite/sig/SPATIA_LITE.md#val-querybbox) (`gis/sqlite`)
 - `queryBigBed` (val): [BIO_BIGWIG](../bio/sig/BIO_BIGWIG.md#val-querybigbed) (`bio`)
-- `queryBox` (val): [GEOM3D_SPATIAL](../geom3d/sig/GEOM3D_SPATIAL.md#val-querybox) (`geom3d`), [GEO_INDEX](../gis/sig/GEO_INDEX.md#val-querybox) (`gis`)
+- `queryBox` (val): [GEOM3D_SPATIAL](../geom3d/sig/GEOM3D_SPATIAL.md#val-querybox) (`geom3d`), [GEO_INDEX](../gis/sig/GEO_INDEX.md#val-querybox) (`gis`), [MESH_BVH](../mesh/sig/MESH_BVH.md#val-querybox) (`mesh`)
 - `queryCrai` (val): [BIO_INDEX](../bio/sig/BIO_INDEX.md#val-querycrai) (`bio`)
 - `queryCsi` (val): [BIO_INDEX](../bio/sig/BIO_INDEX.md#val-querycsi) (`bio`)
 - `queryDisc` (val): [HEALPIX](../astro/sig/HEALPIX.md#val-querydisc) (`astro`)
 - `queryFirst` (val): [CSS_SELECT_DOM](../css/sig/CSS_SELECT_DOM.md#val-queryfirst) (`css`), [JSON_PATH](../json-path/sig/JSON_PATH.md#val-queryfirst) (`json/path`)
 - `queryFirstFrom` (val): [CSS_SELECT_DOM](../css/sig/CSS_SELECT_DOM.md#val-queryfirstfrom) (`css`)
+- `queryFrustum` (val): [MESH_BVH](../mesh/sig/MESH_BVH.md#val-queryfrustum) (`mesh`)
 - `queryGeom` (val): [GEO_INDEX](../gis/sig/GEO_INDEX.md#val-querygeom) (`gis`)
 - `queryGraph` (val): [RDF_SPARQL](../rdf/sig/RDF_SPARQL.md#val-querygraph) (`rdf`)
 - `queryHashBox` (val): [GEOM2D_SPATIAL](../geom2d/sig/GEOM2D_SPATIAL.md#val-queryhashbox) (`geom2d`)
@@ -221,6 +223,7 @@
 - `queryRemote` (val): [RDF_HTTP](../rdf-http/sig/RDF_HTTP.md#val-queryremote) (`rdf/http`)
 - `queryRtreeBox` (val): [GEOM2D_SPATIAL](../geom2d/sig/GEOM2D_SPATIAL.md#val-queryrtreebox) (`geom2d`)
 - `queryRtreePoint` (val): [GEOM2D_SPATIAL](../geom2d/sig/GEOM2D_SPATIAL.md#val-queryrtreepoint) (`geom2d`)
+- `querySphere` (val): [MESH_BVH](../mesh/sig/MESH_BVH.md#val-querysphere) (`mesh`)
 - `querySphereCap` (val): [GEO_INDEX](../gis/sig/GEO_INDEX.md#val-queryspherecap) (`gis`)
 - `querySpherePolygon` (val): [GEO_INDEX](../gis/sig/GEO_INDEX.md#val-queryspherepolygon) (`gis`)
 - `querySphereRect` (val): [GEO_INDEX](../gis/sig/GEO_INDEX.md#val-querysphererect) (`gis`)

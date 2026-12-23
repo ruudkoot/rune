@@ -658,6 +658,16 @@ examples/ml/*	ml
 tests/runner/mlconf.sml	ml
 tests/runner/ml-bomb-bound.sml	ml
 tests/repl/library_ml*	ml
+lib/mesh/io/*	mesh/io
+tests/lib/mesh/io/*	mesh/io
+lib/mesh/draw/*	mesh/draw
+tests/lib/mesh/draw/*	mesh/draw
+lib/mesh/*	mesh
+tests/lib/mesh/*	mesh
+examples/mesh/*	mesh/draw
+tests/runner/mesh-bomb-bound.sml	mesh/io
+tests/runner/meshconf.sml	mesh/io
+tests/repl/library_mesh*	mesh
 lib/terminal/*	terminal
 tests/lib/terminal/*	terminal
 tests/runner/terminal*	terminal

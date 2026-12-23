@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 25 of 25 entries documented |
+| Documentation | 26 of 26 entries documented |
 | Tests | not listed |
 | Source | [lib/geom2d/geom2d\_mesh\_sig.sml](../../../../lib/geom2d/geom2d_mesh_sig.sml) |
 
@@ -108,6 +108,10 @@ sig
     <a href="#fld-minorientedbox.anglerad">angleRad</a> : real,
     <a href="#fld-minorientedbox.area">area</a> : real
   } option
+  val <a href="#val-triangulatepolygon">triangulatePolygon</a> : polygon_with_holes -&gt; {
+    <a href="#fld-triangulatepolygon.points">points</a> : Geom2d.point vector,
+    <a href="#fld-triangulatepolygon.triangles">triangles</a> : (int * int * int) vector
+  }
 end
 </pre>
 
@@ -524,6 +528,24 @@ Returns `NONE` if `pts` contains no finite points.
 | <a name="fld-minorientedbox.height"></a>`height` | `real` |  |
 | <a name="fld-minorientedbox.anglerad"></a>`angleRad` | `real` |  |
 | <a name="fld-minorientedbox.area"></a>`area` | `real` |  |
+
+### <a name="val-triangulatepolygon"></a>`triangulatePolygon`
+
+```sml
+val triangulatePolygon : polygon_with_holes -> {
+  points : Geom2d.point vector,
+  triangles : (int * int * int) vector
+}
+```
+
+`triangulatePolygon poly` triangulates a simple polygon with zero or more holes via constrained earcut using exact [`orient2d`](#val-orient2d).
+
+Returns vertex positions `points` and counter-clockwise triangle index triples `triangles`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-triangulatepolygon.points"></a>`points` | `Geom2d.point vector` |  |
+| <a name="fld-triangulatepolygon.triangles"></a>`triangles` | `(int * int * int) vector` |  |
 
 ---
 

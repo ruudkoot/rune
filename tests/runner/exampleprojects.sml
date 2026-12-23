@@ -239,7 +239,13 @@ struct
      {build="examples/nlp/text_mining_summarizer.build",libraries=["nlp"],sources=["examples/nlp/text_mining_summarizer.sml"],gate=RuneOnly},
      {build="examples/nlp/speech_tts_ssml_wav.build",libraries=["audio","wav","nlp/speech"],sources=["examples/nlp/speech_tts_ssml_wav.sml"],gate=RuneOnly},
      {build="examples/nlp/speech_features_asr_whisper.build",libraries=["binary","audio","tensor","nlp/speech"],sources=["examples/nlp/speech_features_asr_whisper.sml"],gate=RuneOnly},
-     {build="examples/nlp/nlp_viz_gallery.build",libraries=["font","image","png","svg","viz","audio","nlp","nlp/speech","nlp/viz"],sources=["examples/nlp/nlp_viz_gallery.sml"],gate=RuneOnly}]
+     {build="examples/nlp/nlp_viz_gallery.build",libraries=["font","image","png","svg","viz","audio","nlp","nlp/speech","nlp/viz"],sources=["examples/nlp/nlp_viz_gallery.sml"],gate=RuneOnly},
+     {build="examples/mesh/csg_bracket_and_3mf_export.build",libraries=["geom2d","geom3d","mesh","mesh/io","mesh/draw","color","font","draw","svg","svg/draw","viz"],sources=["examples/mesh/csg_bracket_and_3mf_export.sml"],gate=RuneOnly},
+     {build="examples/mesh/geometry_processing_pipeline.build",libraries=["geom3d","mesh","mesh/io","mesh/draw","color","font","draw","svg","svg/draw","pdf","pdf/draw","viz"],sources=["examples/mesh/geometry_processing_pipeline.sml"],gate=RuneOnly},
+     {build="examples/mesh/gltf_pbr_draco_and_render.build",libraries=["geom3d","mesh","mesh/io","mesh/draw","color","image","png"],sources=["examples/mesh/gltf_pbr_draco_and_render.sml"],gate=RuneOnly},
+     {build="examples/mesh/implicit_dual_contouring_and_raytrace.build",libraries=["random","geom3d","mesh","mesh/draw","color","image","png"],sources=["examples/mesh/implicit_dual_contouring_and_raytrace.sml"],gate=RuneOnly},
+     {build="examples/mesh/pointcloud_poisson_icp_and_delaunay.build",libraries=["random","geom3d","mesh","mesh/io","mesh/draw","color","image","png"],sources=["examples/mesh/pointcloud_poisson_icp_and_delaunay.sml"],gate=RuneOnly},
+     {build="examples/mesh/streaming_stl_ply_and_gjk_collision.build",libraries=["io","geom3d","mesh","mesh/io"],sources=["examples/mesh/streaming_stl_ply_and_gjk_collision.sml"],gate=RuneOnly}]
   fun need(ok,message)=if ok then () else raise Fail("example inventory: " ^ message)
   fun member value values=List.exists(fn other=>other=value)values
   fun paths suffix=

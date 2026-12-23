@@ -1,6 +1,6 @@
 # Index: H
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) **h** [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) **h** [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `H1` (con): [SPECTRAL](../fft/sig/SPECTRAL.md#con-h1) (`fft`)
 - `h1` (val): [HTML_BUILD](../html/sig/HTML_BUILD.md#val-h1) (`html`)
@@ -24,6 +24,10 @@
 - `hadamard` (val): [SPARSE_MAT](../sparse/sig/SPARSE_MAT.md#val-hadamard) (`sparse`), [SPARSE_TENSOR](../sparse/sig/SPARSE_TENSOR.md#val-hadamard) (`sparse`)
 - `HADec` (con): [ASTRO_FRAME](../astro/sig/ASTRO_FRAME.md#con-hadec) (`astro`)
 - `half` (val): [MIDI_BUILD](../midi/sig/MIDI_BUILD.md#val-half) (`midi`)
+- `HALF_EDGE` (sig): [`mesh`](../mesh/sig/HALF_EDGE.md)
+- `HalfEdge` (str): [`mesh`](../mesh/str/HalfEdge.md)
+- `halfedge_id` (type): [HALF_EDGE](../mesh/sig/HALF_EDGE.md#type-halfedge_id) (`mesh`)
+- `halfEdgeCount` (val): [HALF_EDGE](../mesh/sig/HALF_EDGE.md#val-halfedgecount) (`mesh`)
 - `HalfEven` (con): [TIME_OF_DAY](../calendar/sig/TIME_OF_DAY.md#con-halfeven) (`calendar`)
 - `HalfExpand` (con): [TIME_OF_DAY](../calendar/sig/TIME_OF_DAY.md#con-halfexpand) (`calendar`)
 - `halfGcd` (val): [FACTOR_INT](../math/nt/sig/FACTOR_INT.md#val-halfgcd) (`math/nt`), [RAT_POLY](../math/poly/sig/RAT_POLY.md#val-halfgcd) (`math/poly`)
@@ -88,6 +92,7 @@
 - `Harmonic` (str): [`fft`](../fft/str/Harmonic.md)
 - `harmonic` (val): [COMB](../math/nt/sig/COMB.md#val-harmonic) (`math/nt`), [PARI](../compat/pari/sig/PARI-p1.md#val-harmonic) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1.md#val-harmonic) (`compat/pari`)
 - `harmonicCentrality` (val): [GRAPH_CENTRALITY](../graph/sig/GRAPH_CENTRALITY.md#val-harmoniccentrality) (`graph`)
+- `harmonicField` (val): [MESH_DIFF_GEOM](../mesh/sig/MESH_DIFF_GEOM.md#val-harmonicfield) (`mesh`)
 - `has` (val): [HS_LANGUAGE](../language/haskell/sig/HS_LANGUAGE.md#val-has) (`language/haskell`)
 - `hasAlpha` (val): [IMAGE](../image/sig/IMAGE.md#val-hasalpha) (`image`)
 - `hasAttr` (val): [HTML](../html/sig/HTML.md#val-hasattr) (`html`)
@@ -260,6 +265,8 @@
 - `Healpix` (str): [`astro`](../astro/str/Healpix.md)
 - `healpixPanel` (val): [ASTRO_PLOT](../astro-plot/sig/ASTRO_PLOT.md#val-healpixpanel) (`astro/plot`)
 - `heap` (val): [NATIVE_ASM](../native/sig/NATIVE_ASM.md#val-heap) (`native`)
+- `heat_solver` (type): [MESH_DIFF_GEOM](../mesh/sig/MESH_DIFF_GEOM.md#type-heat_solver) (`mesh`)
+- `heatDistances` (val): [MESH_DIFF_GEOM](../mesh/sig/MESH_DIFF_GEOM.md#val-heatdistances) (`mesh`)
 - `heatmap` (val): [PLOT](../plot/sig/PLOT.md#val-heatmap) (`plot`)
 - `heavyAtomCount` (val): [CHEM_DESCRIPTOR](../chem/sig/CHEM_DESCRIPTOR.md#val-heavyatomcount) (`chem`)
 - `HeavyEdgeMatching` (con): [GRAPH_COMMUNITY](../graph/sig/GRAPH_COMMUNITY.md#con-heavyedgematching) (`graph`)

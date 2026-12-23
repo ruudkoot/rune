@@ -1,6 +1,6 @@
 # Index: Z
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) **z** [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) **z** [symbols](symbols.md)
 
 - `z_t` (type): [SPARSE_MAT](../sparse/sig/SPARSE_MAT.md#type-z_t) (`sparse`), [SPARSE_TENSOR](../sparse/sig/SPARSE_TENSOR.md#type-z_t) (`sparse`), [TENSOR](../tensor/sig/TENSOR.md#type-z_t) (`tensor`)
 - `zagier` (val): [SPECIAL_POLY](../math/poly/sig/SPECIAL_POLY.md#val-zagier) (`math/poly`)
@@ -123,6 +123,8 @@
 - `Zstd` (con): [HTTP_BODY](../http/sig/HTTP_BODY.md#con-zstd) (`http`), [OSM](../gis-io/sig/OSM.md#con-zstd) (`gis/io`), [PM_TILES](../gis-io/sig/PM_TILES.md#con-zstd) (`gis/io`), [SEVEN_ZIP_FORMAT](../7z/sig/SEVEN_ZIP_FORMAT.md#con-zstd) (`7z`), [TAR_CODEC](../tar/sig/TAR_CODEC.md#con-zstd) (`tar`), [ZIP_FORMAT](../zip/sig/ZIP_FORMAT.md#con-zstd) (`zip`)
 - `Zstd` (str): [`compress`](../compress/str/Zstd.md)
 - `zToPoint` (val): [ELL](../math/curve/sig/ELL.md#val-ztopoint) (`math/curve`)
+- `ZUpLeftHanded` (con): [MESH](../mesh/sig/MESH.md#con-zuplefthanded) (`mesh`)
+- `ZUpRightHanded` (con): [MESH](../mesh/sig/MESH.md#con-zuprighthanded) (`mesh`)
 - `ZW` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-zw) (`unicode`)
 - `ZWJ` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-zwj) (`unicode`), [WORD_BREAK](../unicode/sig/WORD_BREAK.md#con-zwj) (`unicode`)
 - `zxyToTileId` (val): [PM_TILES](../gis-io/sig/PM_TILES.md#val-zxytotileid) (`gis/io`)

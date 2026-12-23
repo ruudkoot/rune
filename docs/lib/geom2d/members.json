@@ -765,6 +765,13 @@
      "spec": "val minOrientedBox : Geom2d.point vector -> {\n  corners : Geom2d.point vector,\n  center : Geom2d.point,\n  width : real,\n  height : real,\n  angleRad : real,\n  area : real\n} option",
      "doc": "`minOrientedBox pts` computes the minimum-area oriented bounding box over `convexHull pts`.\n\nReturns `NONE` if `pts` contains no finite points.\n\n**Example** `case minOrientedBox (Vector.fromList [Geom2d.pt (0.0, 0.0), Geom2d.pt (3.0, 0.0), Geom2d.pt (3.0, 2.0), Geom2d.pt (0.0, 2.0)]) of SOME b => Real.abs (#area b - 6.0) < 1.0e~12 | NONE => false`\n\n",
      "page": "sig/GEOM2D_MESH.md#val-minorientedbox"
+    },
+    {
+     "kind": "val",
+     "name": "triangulatePolygon",
+     "spec": "val triangulatePolygon : polygon_with_holes -> {\n  points : Geom2d.point vector,\n  triangles : (int * int * int) vector\n}",
+     "doc": "`triangulatePolygon poly` triangulates a simple polygon with zero or more holes via constrained earcut using exact `orient2d`.\n\nReturns vertex positions `points` and counter-clockwise triangle index triples `triangles`.\n\n",
+     "page": "sig/GEOM2D_MESH.md#val-triangulatepolygon"
     }
    ]
   },
