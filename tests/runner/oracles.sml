@@ -1582,7 +1582,7 @@ struct
                           else say ("FAIL native-cross " ^ n ^ ": bin/rune-" ^ c ^ " makes another " ^ what ^ "\n"))
                        [("bytecode", ".rbc"), ("image", ".nat"), ("executable", ".exe")]) nativeBuilds
     in
-      List.app (fn src => one (basename src, [src]))
+      List.app (fn src => one (basename src, sib (base src, ".cargs") @ [src]))
                (["examples/hello.sml", "examples/nqueens.sml", "tests/opt/prims.sml"] @ aotSrcs);
       one ("compiler", ["--build", "rune.build", "--whole", "--no-cache"])
     end
