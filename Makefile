@@ -1243,14 +1243,22 @@ build/librunevm/%.o: runtime/%.c $(RT_HDRS) $(NEW_HDRS) $(JIT_HDRS) build/foreig
 	$(CC) $(CFLAGS) $(EXE_FLAGS) -DRUNE_JIT=$(RUNE_JIT) $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -c -o $@ $<
 build/librunevm/main.o build/librunevm/prims.o: runtime/version.h
 build/librunevm/foreign.o: $(FFI_INPUTS)
+# The archive's recipe and the table's, which AArch64's and make dist's take
+# too: $(1) the compiler, $(2) the libraries.
+define librunevm-a
+rm -f $@
+$(AR) rcs $@ $(filter %.o,$^)
+sh scripts/native-link.sh --static '$(1)' $(2) | while read -r a; do \
+  printf 'open %s\naddlib %s\nsave\nend\n' $@ "$$a" | $(AR) -M || exit 1; done
+endef
+define native-link-txt
+sh scripts/native-link.sh '$(1)' $< $(2) > $@.tmp
+mv $@.tmp $@
+endef
 build/librunevm.a: $(EXE_OBJS) scripts/native-link.sh
-	rm -f $@
-	$(AR) rcs $@ $(EXE_OBJS)
-	sh scripts/native-link.sh --static '$(CC)' $(GMP_LDLIBS) $(VM_LIBS) | while read -r a; do \
-	  printf 'open %s\naddlib %s\nsave\nend\n' $@ "$$a" | $(AR) -M || exit 1; done
+	$(call librunevm-a,$(CC),$(GMP_LDLIBS) $(VM_LIBS))
 build/native-link.txt: build/librunevm.a scripts/native-link.sh
-	sh scripts/native-link.sh '$(CC)' $< $(GMP_LDLIBS) $(VM_LIBS) > $@.tmp
-	mv $@.tmp $@
+	$(call native-link-txt,$(CC),$(GMP_LDLIBS) $(VM_LIBS))
 .PHONY: native-runtime
 native-runtime: build/librunevm.a build/native-link.txt
 
@@ -1526,16 +1534,22 @@ WIN_EXE_OBJS := $(patsubst runtime/%.c,$(WIN_EXE)/librunevm/%.o,$(WIN_NEW_SRCS))
 win_exe_gmp = $(shell sed -n 's/^$(1) := //p' $(WIN_EXE)/gmp/config.mk)
 $(WIN_EXE)/gmp/config.mk: $(GMP_CROSS_TOOL) $(wildcard $(GMP_WIN64_PREFIX)/include/gmp.h $(GMP_WIN64_PREFIX)/lib/libgmp.a $(GMP_WIN64_PREFIX)/rune-gmp.json) | build/.doctor-windows
 	bin/rune-build configure-gmp --mode '$(GMP)' --prefix '$(GMP_WIN64_PREFIX)' --cc '$(WINCC)' --cflags '$(WINCFLAGS)' --out $(WIN_EXE)/gmp
+# (the table's recipe, which makes the archive too, touched last, or it would
+# be older than what it waits for; make dist's takes it: $(1) GMP's library)
+define native-link-windows-txt
+rm -f $(@D)/librunevm.a
+$(patsubst %gcc,%ar,$(WINCC)) rcsD $(@D)/librunevm.a $(filter %.o,$^)
+sh scripts/native-link-windows.sh '$(WINCC)' $(@D)/librunevm.a $(1) $(WIN_LIBS) $(FFI_WIN64_LIBS) > $@.tmp
+mv $@.tmp $@
+touch $(@D)/librunevm.a
+endef
 $(WIN_EXE)/librunevm/main.o: WINCFLAGS += -DRUNE_EMBEDDED=1
 $(WIN_EXE)/librunevm/%.o: runtime/%.c $(RT_HDRS) $(NEW_HDRS) $(JIT_HDRS) build/foreign-win64-selected $(WIN_EXE)/gmp/config.mk | build/.doctor-windows
 	@mkdir -p $(dir $@)
 	$(WINCC) $(WINCFLAGS) -DRUNE_JIT=1 $(RT_INC) $(call win_exe_gmp,GMP_CPPFLAGS) -include $(WIN_EXE)/gmp/config.h $(FFI_WIN64_FLAGS) -c -o $@ $<
 $(WIN_EXE)/librunevm/main.o $(WIN_EXE)/librunevm/prims.o: runtime/version.h
 $(WIN_EXE)/native-link.txt: $(WIN_EXE_OBJS) $(FFI_WIN64_LIBS) scripts/native-link-windows.sh
-	rm -f $(WIN_EXE)/librunevm.a
-	$(patsubst %gcc,%ar,$(WINCC)) rcsD $(WIN_EXE)/librunevm.a $(WIN_EXE_OBJS)
-	sh scripts/native-link-windows.sh '$(WINCC)' $(WIN_EXE)/librunevm.a $(call win_exe_gmp,GMP_LDLIBS) $(WIN_LIBS) $(FFI_WIN64_LIBS) > $@.tmp
-	mv $@.tmp $@
+	$(call native-link-windows-txt,$(call win_exe_gmp,GMP_LDLIBS))
 $(WIN_EXE)/librunevm.a: $(WIN_EXE)/native-link.txt ;
 .PHONY: native-runtime-windows
 native-runtime-windows: $(WIN_EXE)/librunevm.a $(WIN_EXE)/native-link.txt
@@ -1694,13 +1708,9 @@ $(A64EXE)/librunevm/%.o: runtime/%.c $(RT_HDRS) $(NEW_HDRS) $(JIT_HDRS) runtime/
 	@mkdir -p $(dir $@)
 	$(A64EXE_CC) $(CFLAGS) $(A64EXE_FLAGS) $(A64EXE_DEFS) $(RT_INC) $(call a64exe-gmp,CPPFLAGS) -include $(A64EXE_GMP)/config.h -c -o $@ $<
 $(A64EXE)/librunevm.a: $(A64EXE_OBJS) scripts/native-link.sh
-	rm -f $@
-	$(AR) rcs $@ $(A64EXE_OBJS)
-	sh scripts/native-link.sh --static '$(A64EXE_CC)' $(call a64exe-gmp,LDLIBS) $(A64EXE_LIBS) | while read -r a; do \
-	  printf 'open %s\naddlib %s\nsave\nend\n' $@ "$$a" | $(AR) -M || exit 1; done
+	$(call librunevm-a,$(A64EXE_CC),$(call a64exe-gmp,LDLIBS) $(A64EXE_LIBS))
 $(A64EXE)/native-link.txt: $(A64EXE)/librunevm.a scripts/native-link.sh
-	sh scripts/native-link.sh '$(A64EXE_CC)' $< $(call a64exe-gmp,LDLIBS) $(A64EXE_LIBS) > $@.tmp
-	mv $@.tmp $@
+	$(call native-link-txt,$(A64EXE_CC),$(call a64exe-gmp,LDLIBS) $(A64EXE_LIBS))
 .PHONY: native-runtime-aarch64
 native-runtime-aarch64: $(A64EXE)/librunevm.a $(A64EXE)/native-link.txt
 
@@ -1781,6 +1791,38 @@ bin/dist/runevm-ppc64: $(NEW_SRCS_X64) $(VM_HDRS) $(NEW_HDRS) Makefile $(GMP_CRO
 	bin/rune-build build-gmp-vm --mode yes --prefix '$(GMP_PPC64_PREFIX)' --cc '$(PPCCC)' \
 	  --cflags='$(CFLAGS) $(DIST_PPCFLAGS)' --runner '$(QEMUPPC) -L $(PPCROOT)' --config build/gmp/ppc64-dist --out $@ \
 	  --sources $(NEW_SRCS_X64) --headers $(VM_HDRS) $(NEW_HDRS) Makefile
+
+# What an installed release makes native executables with (rune --native;
+# docs/native.md; docs/building.md, Distribution): the runtimes above for the
+# three targets, each in build/dist/TARGET with the GMP of the VM make dist
+# ships for that machine linked in, since an executable, like the VM, has to
+# run where there is no libgmp. Only GMP's arithmetic is compiled again.
+DIST_EXE := build/dist
+DIST_NATIVE := x86_64-linux x86_64-windows aarch64-linux
+# (what the VM's build found of GMP: read when a recipe runs)
+dist-gmp = $$(sed -n 's/^GMP_$(2) := //p' build/gmp/$(1)-dist/config.mk)
+$(DIST_EXE)/x86_64-linux/intinf.o: runtime/intinf.c $(RT_HDRS) bin/dist/runevm
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(EXE_FLAGS) -DRUNE_JIT=$(RUNE_JIT) $(RT_INC) $(call dist-gmp,native,CPPFLAGS) -include build/gmp/native-dist/config.h $(FFI_FLAGS) -c -o $@ $<
+$(DIST_EXE)/x86_64-linux/librunevm.a: $(filter-out %/intinf.o,$(EXE_OBJS)) $(DIST_EXE)/x86_64-linux/intinf.o scripts/native-link.sh
+	$(call librunevm-a,$(CC),$(call dist-gmp,native,LDLIBS) $(VM_LIBS))
+$(DIST_EXE)/x86_64-linux/native-link.txt: $(DIST_EXE)/x86_64-linux/librunevm.a scripts/native-link.sh
+	$(call native-link-txt,$(CC),$(call dist-gmp,native,LDLIBS) $(VM_LIBS))
+$(DIST_EXE)/x86_64-windows/intinf.o: runtime/intinf.c $(RT_HDRS) bin/dist/runevm.exe
+	@mkdir -p $(@D)
+	$(WINCC) $(WINCFLAGS) -DRUNE_JIT=1 $(RT_INC) $(call dist-gmp,windows64,CPPFLAGS) -include build/gmp/windows64-dist/config.h $(FFI_WIN64_FLAGS) -c -o $@ $<
+$(DIST_EXE)/x86_64-windows/native-link.txt: $(filter-out %/intinf.o,$(WIN_EXE_OBJS)) $(DIST_EXE)/x86_64-windows/intinf.o $(FFI_WIN64_LIBS) scripts/native-link-windows.sh
+	$(call native-link-windows-txt,$(call dist-gmp,windows64,LDLIBS))
+$(DIST_EXE)/x86_64-windows/librunevm.a: $(DIST_EXE)/x86_64-windows/native-link.txt ;
+$(DIST_EXE)/aarch64-linux/intinf.o: runtime/intinf.c $(RT_HDRS) bin/dist/runevm-aarch64
+	@mkdir -p $(@D)
+	$(A64EXE_CC) $(CFLAGS) $(A64EXE_FLAGS) $(A64EXE_DEFS) $(RT_INC) $(call dist-gmp,aarch64,CPPFLAGS) -include build/gmp/aarch64-dist/config.h -c -o $@ $<
+$(DIST_EXE)/aarch64-linux/librunevm.a: $(filter-out %/intinf.o,$(A64EXE_OBJS)) $(DIST_EXE)/aarch64-linux/intinf.o scripts/native-link.sh
+	$(call librunevm-a,$(A64EXE_CC),$(call dist-gmp,aarch64,LDLIBS) $(A64EXE_LIBS))
+$(DIST_EXE)/aarch64-linux/native-link.txt: $(DIST_EXE)/aarch64-linux/librunevm.a scripts/native-link.sh
+	$(call native-link-txt,$(A64EXE_CC),$(call dist-gmp,aarch64,LDLIBS) $(A64EXE_LIBS))
+.PHONY: native-runtime-dist
+native-runtime-dist: $(foreach t,$(DIST_NATIVE),$(DIST_EXE)/$(t)/librunevm.a $(DIST_EXE)/$(t)/native-link.txt)
 
 # The PowerPC VM runs under an emulator and is about ten times slower, so the
 # Basis suite gets longer than the two minutes a program is otherwise given:
@@ -3128,7 +3170,7 @@ uninstall:
 # land in the dist/ directory, whose stamp is not the archives'.
 dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.img bin/runeffi.rbc bin/rhc.rbc bin/rhc.layer bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.layer bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.layer/.done bin/rlisp.rbc bin/rlisp.support.layer/.done bin/rlisp.eval.layer/.done bin/rlisp.stdlib.layer/.done bin/rlisp.layer/.done basis-cache \
       bin/dist/runevm bin/dist/runevm32 bin/dist/runevm-aarch64 bin/dist/runevm-ppc64 \
-      bin/dist/runevm.exe bin/dist/runevm32.exe
+      bin/dist/runevm.exe bin/dist/runevm32.exe native-runtime-dist
 	@mkdir -p dist
 	bin/rune-build make-dist --out dist \
 	  --version "$$(sed -n 's/^#define RUNE_VERSION "\(.*\)"$$/\1/p' runtime/version.h)" \
@@ -3141,17 +3183,20 @@ dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.im
 	  --cache lib/cache \
 	  --linux x86_64=bin/dist/runevm --linux i686=bin/dist/runevm32 \
 	  --linux aarch64=bin/dist/runevm-aarch64 --linux ppc64=bin/dist/runevm-ppc64 \
-	  --windows x86_64=bin/dist/runevm.exe --windows i686=bin/dist/runevm32.exe
+	  --windows x86_64=bin/dist/runevm.exe --windows i686=bin/dist/runevm32.exe \
+	  $(foreach t,$(DIST_NATIVE),--native $(t)=$(DIST_EXE)/$(t))
 
 # The air-gap kit (docs/testing.md, The air-gap kit): the Linux x86-64 part of
 # the archive above, with the stack VM and the case program compiled for both
 # bytecodes and to a native executable, as dist/rune-big-VERSION.tar.gz. It needs only the
 # x86-64 VMs, not dist's cross-builds; AIRGAP_VM=bin/dist/runevm takes dist's
-# VM, with GMP linked in. The kit's tool (tools/airgap/kit.sml) refuses a binary
+# VM, with GMP linked in, and AIRGAP_RUNTIME=build/dist/x86_64-linux dist's
+# runtime of rune --native. The kit's tool (tools/airgap/kit.sml) refuses a binary
 # that needs a glibc newer than AIRGAP_GLIBC_MAX (RHEL 9's; runtime/sys/glibc_floor.h).
 .PHONY: airgap-kit test-airgap-kit
 AIRGAP_VM ?= bin/runevm
 AIRGAP_VMSTACK ?= bin/runevm-stack
+AIRGAP_RUNTIME ?= build
 AIRGAP_GLIBC_MAX ?= 2.34
 AIRGAP_VERSION = $$(sed -n 's/^\#define RUNE_VERSION "\(.*\)"$$/\1/p' runtime/version.h)
 build/airgap/kit.rbc: tools/airgap/kit.sml $(RUNE)
@@ -3166,10 +3211,12 @@ build/airgap/big-stack.rbc: tools/airgap/big.sml $(RUNE)
 build/airgap/big-native: tools/airgap/big.sml $(RUNE) build/librunevm.a build/native-link.txt
 	$(RUNE) --native tools/airgap/big.sml -o $@
 airgap-kit: $(AIRGAP_VM) $(AIRGAP_VMSTACK) bin/runevm bin/rune.rbc runtime/version.h build/airgap/kit.rbc build/airgap/big.rbc \
-            build/airgap/big-stack.rbc build/airgap/big-native tools/airgap/run.sh tools/airgap/README.md
+            build/airgap/big-stack.rbc build/airgap/big-native $(AIRGAP_RUNTIME)/librunevm.a $(AIRGAP_RUNTIME)/native-link.txt \
+            tools/airgap/run.sh tools/airgap/README.md
 	bin/runevm build/airgap/kit.rbc make --out dist --version "$(AIRGAP_VERSION)" \
 	  --vm $(AIRGAP_VM) --vm-stack $(AIRGAP_VMSTACK) --compiler bin/rune.rbc --lib lib \
 	  --rbc build/airgap/big.rbc --stack-rbc build/airgap/big-stack.rbc --native build/airgap/big-native \
+	  --runtime $(AIRGAP_RUNTIME) \
 	  --glibc-max $(AIRGAP_GLIBC_MAX) --source tools/airgap
 # the kit made, then run here at 1/1024 of its sizes, its line held to tools/airgap/expected
 test-airgap-kit: airgap-kit tools/airgap/expected

@@ -37,24 +37,102 @@ static int operand_ok(const Program *p, uint32_t fi, int op, int kind, int32_t v
     }
 }
 
+/* whether function f is one of the general path's (D15 C, vm_isa_after_load) */
+static int apply_function(const Program *p, uint32_t f) {
+    return p->funcs[f].name && strncmp(p->funcs[f].name, "<apply ", 7) == 0;
+}
+
+/* What the runtime keeps of a program's code beside it (Function.maxstack
+   and reads_closure; Program's reruns, suspends, apply_amax and
+   apply_nmax), worked out an instruction at a time, from the first
+   function's on: by the check of the code below, and by program_facts,
+   which reads the code of a program that is trusted and checks nothing.
+   maxstack is how deep a function's stack goes above its registers: the
+   arguments of a primitive, or the one value a call returns and a raise
+   leaves for CATCH. */
+typedef struct Facts {
+    Program *p;
+    uint32_t fi;         /* the function the walk is in */
+    int updates, holes;  /* whether it says UPDATE, and BLACKHOLE (Program's reruns) */
+} Facts;
+static void facts_begin(Facts *f, Program *p, uint32_t first) {
+    f->p = p; f->fi = first; f->updates = f->holes = 0;
+    for (uint32_t i = first; i < p->nfuncs; i++) { p->funcs[i].maxstack = 1; p->funcs[i].reads_closure = 0; }
+    if (first == 0) p->reruns = p->suspends = 0;
+}
+/* the walk leaves the function it is in */
+static void facts_leave(Facts *f) {
+    if (f->updates && !f->holes) f->p->reruns = 1;
+    f->updates = f->holes = 0;
+}
+/* the instruction at `at`, whose list has n registers */
+static inline void facts_of(Facts *f, const uint8_t *at, uint32_t n) {
+    Program *p = f->p;
+    Function *fn = &p->funcs[f->fi];
+    switch (at[0]) {
+    case ROP_PRIM: case ROP_PRIMPUSH:
+        if (n > fn->maxstack) fn->maxstack = n;
+        break;
+    /* a call through a closure puts the closure and its arguments above the
+       registers where it takes the general path (D15 C, reg_apply) */
+    case ROP_CALL: case ROP_TAILCALL:
+        if (2 > fn->maxstack) fn->maxstack = 2;
+        break;
+    /* and the most a program needs of the general path's functions: those
+       functions' own calls are none of it (vm_isa_after_load) */
+    case ROP_CALLN: case ROP_TAILCALLN:
+        if (n + 1 > fn->maxstack) fn->maxstack = n + 1;
+        if (n > p->apply_nmax && !apply_function(p, f->fi)) p->apply_nmax = n;
+        break;
+    case ROP_CLOSUREN: {
+        uint32_t arity = (uint32_t)read_i32(at + 9);
+        if (arity > p->apply_amax) p->apply_amax = arity;
+        break;
+    }
+    /* what reads the frame's closure (ReadsClosure, src/isa/regs.sml): its
+       captures, itself, or the suspension a suspension's code makes under
+       evaluation and updates */
+    case ROP_UPDATE: f->updates = 1; p->suspends = 1; fn->reads_closure = 1; break;
+    case ROP_BLACKHOLE: f->holes = 1; p->suspends = 1; fn->reads_closure = 1; break;
+    case ROP_ENV: case ROP_SELF: fn->reads_closure = 1; break;
+    default: break;
+    }
+}
+
+int program_facts(Program *p, char *err, size_t errlen) {
+    Facts f;
+    facts_begin(&f, p, 0);
+    for (uint32_t pc = p->funcs[0].code_offset; f.fi < p->nfuncs; f.fi++) {
+        uint32_t end = p->funcs[f.fi].code_end;
+        while (pc < end && end <= p->code_len) {
+            const uint8_t *at = p->code + pc;
+            uint8_t op = at[0];
+            uint32_t left = end - pc;
+            if (op >= ROP__COUNT || left < 1 + 4 * (uint32_t)rop_nfixed[op]) break;
+            uint32_t n = rop_list_length(at);
+            uint64_t len = 1 + 4 * ((uint64_t)rop_nfixed[op] + n);
+            if (len > left) break;
+            facts_of(&f, at, n);
+            pc += (uint32_t)len;
+        }
+        if (pc != end) { snprintf(err, errlen, "damaged bytecode at %u", pc); return 0; }
+        facts_leave(&f);
+    }
+    return 1;
+}
+
 /* Where every instruction of a program begins, or NULL and a message: the
    opcodes, the operands by their kinds (a register below the frame's
    number, every register of a list among them), the jump targets, which
    stay in their function, and the function entries. A .rbc and an image
-   are untrusted input alike. On the way it works out how deep each
-   function's stack goes above its registers (Function.maxstack): the
-   arguments of a primitive, or the one value a call returns and a raise
-   leaves for CATCH. The loop's pushes do not check (runtime/register/interp.c),
-   which this is what makes safe.
+   are untrusted input alike. On the way it works out the facts above, the
+   deepest stack among them: the loop's pushes do not check
+   (runtime/register/interp.c), which this is what makes safe.
 
    validate_program_from checks the functions from first on, and the code
    from where the first of them begins, which is what a unit appended to
    the program brings (runtime/loader.c, load_unit_mem): what is before it
    was checked when it came. Its result is indexed from that place. */
-/* whether function f is one of the general path's (D15 C, vm_isa_after_load) */
-static int apply_function(const Program *p, uint32_t f) {
-    return p->funcs[f].name && strncmp(p->funcs[f].name, "<apply ", 7) == 0;
-}
 
 uint8_t *validate_program(Program *p, char *err, size_t errlen) {
     return validate_program_from(p, 0, err, errlen);
@@ -75,18 +153,12 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
     if (first > 0 && p->funcs[first - 1].code_end != base) { fail(err, errlen, "function does not end where the next begins"); return NULL; }
     uint8_t *starts = calloc(p->code_len - base + 1, 1);
     if (!starts) { fail(err, errlen, "out of memory"); return NULL; }
-    for (uint32_t i = first; i < p->nfuncs; i++) { p->funcs[i].maxstack = 1; p->funcs[i].reads_closure = 0; }
-    if (first == 0) p->reruns = p->suspends = 0;
+    Facts facts;
+    facts_begin(&facts, p, first);
     uint32_t fi = first;
     uint32_t pc = base;
-    /* whether the function fi says UPDATE, and BLACKHOLE (Program's reruns) */
-    int updates = 0, holes = 0;
     while (pc < p->code_len) {
-        while (fi + 1 < p->nfuncs && pc >= p->funcs[fi + 1].code_offset) {
-            if (updates && !holes) p->reruns = 1;
-            updates = holes = 0;
-            fi++;
-        }
+        while (fi + 1 < p->nfuncs && pc >= p->funcs[fi + 1].code_offset) { facts_leave(&facts); facts.fi = ++fi; }
         const uint8_t *at = p->code + pc;
         uint8_t op = at[0];
         if (op >= ROP__COUNT) { free(starts); snprintf(err, errlen, "invalid opcode %u at %u", op, pc); return NULL; }
@@ -104,26 +176,11 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
         for (uint32_t i = 0; i < n && !bad; i++)
             bad = !operand_ok(p, fi, op, RK_REGISTER, read_i32(at + 1 + 4 * (rop_nfixed[op] + i)));
         if (bad) { free(starts); snprintf(err, errlen, "bad register for %s at %u", rop_names[op], pc); return NULL; }
-        if ((op == ROP_PRIM || op == ROP_PRIMPUSH) && n > p->funcs[fi].maxstack) p->funcs[fi].maxstack = n;
-        /* a call through a closure puts the closure and its arguments above
-           the registers where it takes the general path (D15 C, reg_apply) */
-        if ((op == ROP_CALL || op == ROP_TAILCALL) && 2 > p->funcs[fi].maxstack) p->funcs[fi].maxstack = 2;
-        if ((op == ROP_CALLN || op == ROP_TAILCALLN) && n + 1 > p->funcs[fi].maxstack) p->funcs[fi].maxstack = n + 1;
-        /* the most a program needs of the general path's functions: those
-           functions' own calls are none of it (vm_isa_after_load) */
-        if ((op == ROP_CALLN || op == ROP_TAILCALLN) && n > p->apply_nmax && !apply_function(p, fi)) p->apply_nmax = n;
-        if (op == ROP_CLOSUREN && (uint32_t)read_i32(at + 9) > p->apply_amax) p->apply_amax = (uint32_t)read_i32(at + 9);
-        /* what reads the frame's closure (ReadsClosure, src/isa/regs.sml):
-           its captures, itself, or the suspension a suspension's code makes
-           under evaluation and updates */
-        if (op == ROP_ENV || op == ROP_SELF || op == ROP_BLACKHOLE || op == ROP_UPDATE) p->funcs[fi].reads_closure = 1;
-        if (op == ROP_UPDATE) updates = 1;
-        if (op == ROP_BLACKHOLE) holes = 1;
-        if (op == ROP_UPDATE || op == ROP_BLACKHOLE) p->suspends = 1;
+        facts_of(&facts, at, n);
         starts[pc - base] = 1;
         pc += len;
     }
-    if (updates && !holes) p->reruns = 1;
+    facts_leave(&facts);
     /* jump targets and function entries must be instruction boundaries,
        and a jump stays in its function; a SWITCH's table is JUMPs of its
        own function, which the code goes on after */

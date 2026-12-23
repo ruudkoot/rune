@@ -47,6 +47,22 @@ struct
          List.map (fn path => String.extract (path,size cache+1,NONE))
                   (List.filter (fn path => not (isDir path) andalso not (isLink path) andalso not (String.isSubstring ".tmp-" path))
                                (tree (cache ^ "/" ^ config)))) configs)) end
+  (* What `rune --native` links an executable of a target with (docs/native.md,
+     The targets), DIR's librunevm.a and native-link.txt, where an installed
+     rune looks for them. They are for the target whatever machine runs rune,
+     and small, so each archive has every target's. As the VMs beside them they
+     have to run where there is no libgmp: GMP is in the archive, and not
+     among the libraries the table says an executable needs *)
+  val nativeTargets=["x86_64-linux","x86_64-windows","aarch64-linux"]
+  fun nativeFiles fixture (target,dir) =
+    let val ()=need (List.exists (fn t => t=target) nativeTargets,"native runtimes are of " ^ String.concatWith ", " nativeTargets ^ ", not of " ^ target)
+        val at="lib/rune/runtime/" ^ (if target="x86_64-linux" then "" else target ^ "/")
+        fun file name=let val path=dir ^ "/" ^ name val ()=need (exists path,"no " ^ path ^ " (make native-runtime-dist)") in read path end
+        val archive=file "librunevm.a" val table=file "native-link.txt"
+        val ()=need (fixture orelse String.isPrefix "!<arch>\n" archive,dir ^ "/librunevm.a is not an archive")
+        val ()=need (fixture orelse (String.isSubstring "__gmpz_" archive andalso not (String.isSubstring "libgmp" table)),
+                     "the native runtime of " ^ target ^ " in " ^ dir ^ " has no GMP linked in (make native-runtime-dist)")
+    in [(at ^ "librunevm.a",archive),(at ^ "native-link.txt",table)] end
   fun crlf data =
     let val n=size data
         fun loop i acc=if i=n then String.concat (List.rev acc) else
@@ -78,11 +94,12 @@ struct
   fun main args =
     let val specifications=[("--self-test",O.Flag),("--write-ico",O.Value),("--version",O.Value),("--out",O.Value),("--lib",O.Value),("--license",O.Value),("--compiler",O.Value),("--repl",O.Value),("--ffi",O.Value),("--ffi-assets",O.Value),("--rhc",O.Value),("--rhc-share",O.Value),("--rhc-snapshot",O.Value),("--rprolog",O.Value),("--rprolog-share",O.Value),("--rprolog-support",O.Value),("--rprolog-snapshot",O.Value),("--rscheme",O.Value),("--rscheme-share",O.Value),("--rscheme-support",O.Value),("--rscheme-eval-support",O.Value),("--rscheme-snapshot",O.Value),("--rlisp",O.Value),("--rlisp-share",O.Value),("--rlisp-support",O.Value),("--rlisp-eval-support",O.Value),("--rlisp-stdlib",O.Value),("--rlisp-snapshot",O.Value),("--cache",O.Value),("--fixture",O.Flag)]
         (* Repeated runtime maps have append semantics. *)
-        fun separate [] regular linux windows=(List.rev regular,List.rev linux,List.rev windows)
-          | separate ("--linux"::value::rest) regular linux windows=separate rest regular (value::linux) windows
-          | separate ("--windows"::value::rest) regular linux windows=separate rest regular linux (value::windows)
-          | separate (arg::rest) regular linux windows=separate rest (arg::regular) linux windows
-        val (args,linux,windows)=separate args [] [] [] val options=O.parse specifications [] args
+        fun separate [] regular linux windows native=(List.rev regular,List.rev linux,List.rev windows,List.rev native)
+          | separate ("--linux"::value::rest) regular linux windows native=separate rest regular (value::linux) windows native
+          | separate ("--windows"::value::rest) regular linux windows native=separate rest regular linux (value::windows) native
+          | separate ("--native"::value::rest) regular linux windows native=separate rest regular linux windows (value::native)
+          | separate (arg::rest) regular linux windows native=separate rest (arg::regular) linux windows native
+        val (args,linux,windows,native)=separate args [] [] [] [] val options=O.parse specifications [] args
         val ico=O.get options "--write-ico" ""
     in if ico<>"" then (mkdirs (OS.Path.dir ico);atomic ico (icon ());0)
        else if O.flag options "--self-test" then (selfTest ();0)
@@ -95,6 +112,8 @@ struct
             val ()=need (sorted (List.map #1 windows)=sorted windowsArchitectures,"windows runtimes must be " ^ String.concatWith ", " windowsArchitectures)
             val libs=libraryFiles library
             fun entry name data mode : BuildArchive.entry={name=name,data=data,mode=mode}
+            val nativeRuntimes=List.map (fn (name,data) => entry name data 420)
+              (List.concat (List.map (nativeFiles (O.flag options "--fixture")) (sort (fn ((a,_),(b,_)) => a<b) (parseMap native))))
             val ffi=O.get options "--ffi" "" val assets=O.get options "--ffi-assets" ""
             val ffiFiles=if ffi="" then [] else [entry "lib/rune/runeffi.rbc" (read ffi) 420]
             val ffiFiles=ffiFiles @ (if assets="" then [] else
@@ -204,7 +223,7 @@ struct
             val frozen=if cache="" then [] else List.map (fn name => (name,read (cache ^ "/" ^ name))) (storeFiles "make basis-cache" cache)
             fun frozenAs mode=List.map (fn (name,data) => entry ("lib/rune/cache/" ^ name) data mode) frozen
             val common=List.map (fn name => entry ("lib/rune/" ^ name) (read (library ^ "/" ^ name)) 420) libs @
-                 [entry "lib/rune/rune.rbc" (read compiler) 420,entry "lib/rune/rune-repl.img" (read repl) 420,entry "LICENSE" (read license) 420,entry "VERSION" (version ^ "\n") 420] @ ffiFiles @ rhcFiles @ rprologFiles @ rschemeFiles @ rlispFiles
+                 [entry "lib/rune/rune.rbc" (read compiler) 420,entry "lib/rune/rune-repl.img" (read repl) 420,entry "LICENSE" (read license) 420,entry "VERSION" (version ^ "\n") 420] @ nativeRuntimes @ ffiFiles @ rhcFiles @ rprologFiles @ rschemeFiles @ rlispFiles
             fun runtimes system vms =List.map (fn (arch,path) =>
               let val data=read path val ()=if O.flag options "--fixture" then () else if system="linux" then BuildFormats.linux data arch else BuildFormats.windows data arch
               in entry ("runtime/" ^ arch ^ "/" ^ (if system="windows" then "runevm.exe" else "runevm")) data 493 end) (sort (fn ((a,_),(b,_)) => a<b) vms)

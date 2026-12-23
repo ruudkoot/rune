@@ -113,7 +113,8 @@ struct
      program prints, exits and errs as its bytecode does on the register VM
      here, traces included, its options from RUNEVM_OPTIONS and its name from
      RUNEVM_NAME; mixed, again with every other function left out of its
-     native code and compiled at tier 2 before it starts. *)
+     native code and compiled at tier 2 before it starts, the second time
+     with the bytecode it carries checked. *)
   fun exeLogs name=logs ("exe/" ^ name)
   fun exeMake name env args =
     let val (status,dir)=executeIn env ("exe/" ^ name) root "" (fromRoot "bin/rune" :: args)
@@ -157,7 +158,8 @@ struct
              OS.FileSys.remove (stage ^ "/prog.exe") handle OS.SysErr _ => () end
         val ()=if exists (base ^ ".expected") then need (same (base ^ ".expected",vm ^ "/stdout"),"the VM prints other than " ^ base ^ ".expected") else ()
     in way ("exe",unsetEnv ["RUNE_NATIVE_ONLY"],[]);
-       if mixed then List.app (fn half => way (half,setEnv ("RUNE_NATIVE_ONLY",half),["--jit=all","--jit-tier=2"])) ["odd","even"] else () end
+       if mixed then List.app (fn (half,checked) => way (half,setEnv ("RUNE_NATIVE_ONLY",half),["--jit=all","--jit-tier=2"] @ checked))
+                              [("odd",[]),("even",["--check-bytecode"])] else () end
 
   (* Its headers by llvm-readobj, which says nothing on the standard error;
      what the loader is asked for, and no section writable and executable. *)

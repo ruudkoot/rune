@@ -137,11 +137,17 @@ fi
 cp "$src" "$bindir/runevm"
 chmod 755 "$bindir/runevm"
 
+# What `rune --native` links an executable with came with the libraries
+# (lib/rune/runtime): the wrappers name it, for an installed library has no
+# build directory beside it.
+native=
+[ -d "$libdir/runtime" ] && native='--runtime "$d/../lib/rune/runtime" '
+
 # The same wrappers scripts/install.sh writes for the bytecode compiler.
 printf '%s\n' '#!/bin/sh' \
   'd=$(dirname "$0")' \
   '[ "$1" = -i ] && shift && exec "$d/rune-repl" "$@"' \
-  "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rune/rune.rbc\" --lib \"\$d/../lib/rune\" \"\$@\"" \
+  "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rune/rune.rbc\" --lib \"\$d/../lib/rune\" $native\"\$@\"" \
   > "$bindir/rune"
 printf '%s\n' '#!/bin/sh' \
   'd=$(dirname "$0")' \
@@ -156,28 +162,28 @@ fi
 if [ -f "$rhclibdir/rhc.rbc" ]; then
   printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
     'if [ -d "$d/../lib/rhc/rhc.layer" ]; then' \
-    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rhc/rhc.rbc\" --share \"\$d/../lib/rhc\" --snapshot \"\$d/../lib/rhc/rhc.layer\" \"\$@\"" \
+    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rhc/rhc.rbc\" --share \"\$d/../lib/rhc\" $native--snapshot \"\$d/../lib/rhc/rhc.layer\" \"\$@\"" \
     'fi' \
-    "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rhc/rhc.rbc\" --share \"\$d/../lib/rhc\" \"\$@\"" \
+    "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rhc/rhc.rbc\" --share \"\$d/../lib/rhc\" $native\"\$@\"" \
     > "$bindir/rhc"
   chmod 755 "$bindir/rhc"
 fi
 if [ -f "$rprologlibdir/rprolog.rbc" ]; then
   printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
     'if [ -d "$d/../lib/rprolog/rprolog.layer" ] && [ -d "$d/../lib/rprolog/rprolog.support.layer" ]; then' \
-    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" --support \"\$d/../lib/rprolog/rprolog.support.layer\" --snapshot \"\$d/../lib/rprolog/rprolog.layer\" \"\$@\"" \
+    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" $native--support \"\$d/../lib/rprolog/rprolog.support.layer\" --snapshot \"\$d/../lib/rprolog/rprolog.layer\" \"\$@\"" \
     'fi' \
     'if [ -d "$d/../lib/rprolog/rprolog.support.layer" ]; then' \
-    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" --support \"\$d/../lib/rprolog/rprolog.support.layer\" \"\$@\"" \
+    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" $native--support \"\$d/../lib/rprolog/rprolog.support.layer\" \"\$@\"" \
     'fi' \
-    "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" \"\$@\"" \
+    "exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rprolog/rprolog.rbc\" --share \"\$d/../lib/rprolog\" $native\"\$@\"" \
     > "$bindir/rprolog"
   chmod 755 "$bindir/rprolog"
 fi
 if [ -f "$rschemelibdir/rscheme.rbc" ]; then
   printf '%s\n' '#!/bin/sh' 'd=$(dirname "$0")' \
     'run_rscheme() {' \
-    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rscheme/rscheme.rbc\" --share \"\$d/../lib/rscheme\" \"\$@\"" \
+    "  exec \"\$d/runevm\" --heap-size $heap \"\$d/../lib/rscheme/rscheme.rbc\" --share \"\$d/../lib/rscheme\" $native\"\$@\"" \
     '}' \
     'if [ -d "$d/../lib/rscheme/rscheme.support.layer" ] && [ -d "$d/../lib/rscheme/rscheme.eval.layer" ] && [ -d "$d/../lib/rscheme/rscheme.layer" ]; then' \
     '  run_rscheme --support "$d/../lib/rscheme/rscheme.support.layer" --eval-support "$d/../lib/rscheme/rscheme.eval.layer" --snapshot "$d/../lib/rscheme/rscheme.layer" "$@"' \
@@ -202,7 +208,7 @@ if [ -f "$rlisplibdir/rlisp.rbc" ]; then
     '[ -d "$l/rlisp.stdlib.layer" ] && set -- --stdlib "$l/rlisp.stdlib.layer" "$@"' \
     '[ -d "$l/rlisp.eval.layer" ] && set -- --eval-support "$l/rlisp.eval.layer" "$@"' \
     '[ -d "$l/rlisp.support.layer" ] && set -- --support "$l/rlisp.support.layer" "$@"' \
-    "exec \"\$d/runevm\" --heap-size $heap \"\$l/rlisp.rbc\" --share \"\$l\" \"\$@\"" \
+    "exec \"\$d/runevm\" --heap-size $heap \"\$l/rlisp.rbc\" --share \"\$l\" $native\"\$@\"" \
     > "$bindir/rlisp"
   chmod 755 "$bindir/rlisp"
 fi

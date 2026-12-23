@@ -44,7 +44,7 @@ every case S seconds, and `RUNBIG_WRAP="cmd args"` puts a command before every c
 | B10 | an image (`Runtime.save`) holding a string of 2^32 + 16 bytes, restored by `--restore` and checked; or a clean refusal by an exception | 4 GiB, and as much disk | i j s n |
 | B11 | a `Vector` of 2^32 + 10 elements, `=` with a copy and `<>` with one that differs at the end | 3 x 32 GiB | i j |
 | B12 | `TextIO.inputAll` of a (sparse) file of 2^32 + 10 bytes | 2 x 4 GiB | i |
-| B13 | the kit's compiler compiles `src/big.sml`, and the program it makes gives B01's line (bytecode is compared by what it does: it holds the library's paths) | | i |
+| B13 | the kit's compiler compiles `src/big.sml`, for `n` to a native executable (`rune --native`, linked with the kit's `rune/lib/rune/runtime`), and the program it makes gives B01's line (it is compared by what it does: it holds the library's paths) | | i n |
 
 Engines: `i` the register VM's interpreter (`runevm --jit=off`), `j` its JIT's first tier (`--jit=all`), `o` its
 second (`--jit=all --jit-tier=2`), `s` the stack VM (`runevm-stack`), `n` the native executable (`rune --native`).
@@ -57,14 +57,15 @@ timeout (5 minutes and 4 to 12 seconds per GiB).
 
 ## Reading the summary
 
-`RUNE-BIG f86b0468f s1 m1100 47/48 F:B07n:w S:B02i:P,B09i:M N:B10*:r #qi`, of which
+`RUNE-BIG f86b0468f s1 m1100 48/49 F:B07n:w S:B02i:P,B09i:M N:B10*:r #s9`, of which
 
 - the version the kit was made from (`runtime/version.h`'s: a commit, `-dirty` after it for uncommitted changes);
 - `s` the scale (`u` after it: `--ignore-caps`, no maxLen checked against the full sizes), `m` the GiB the kit took as free;
 - passed / run (skips not counted);
 - `F:` the failures, `S:` the skips: a case, the engines (`*` for every engine it ran on), a code;
-- `N:` passes worth a note: `r` for B10, which passed by refusing the image cleanly (at full scale, where its
-  string takes the length escape, an image refuses it: expected);
+- `N:` passes worth a note: `r` for B10, which passed by refusing the image cleanly, as expected (`n` always, since
+  a run with native code writes no image; the others at full scale, where its string takes the length escape and an
+  image refuses it);
 - `K:n` when n files of the kit differ from its manifest;
 - `#` two characters computed from the rest of the line (each byte times its place, mod 1296, in base 36), so
   that a wrong or swapped character in copying it shows (Rune's tree checks a line it is sent:
