@@ -9,6 +9,7 @@ _arguments -s \
   '--heap-fill[the percent of the heap in use after a collection]:percent:' \
   '--heap-stack[what of the stack the heap size counts as live]:way:(off roots all)' \
   '--gc-stress[collect before every Nth allocation]:interval:' \
+  '--check-bytecode[check the bytecode of a native executable too]' \
   '--emulate-fork[fork by a second VM, as on Windows]' \
   '--restore[carry on the world Runtime.save wrote]:image file:_files' \
   '--name[the name the program has (CommandLine.name)]:name:' \

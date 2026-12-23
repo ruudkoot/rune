@@ -266,21 +266,29 @@ case_body() {
          if [ "${used:-0}" -gt $(( N / 2 )) ] && [ "$(disk_free)" -lt "$N" ]; then R=SKIP C=D; rm -f "$f"; return; fi
          go "$e" inall "$f" "$N" "$TGT" ;;
     B13) HL=$(( 4 * GIB )) UL=$(( 12 * GIB / 1024 )) T=$(( 900 * TMULT ))
-         OUT=$WORK/$id$e.out ERR=$WORK/$id$e.err; rm -f "$WORK/big.rbc"
+         # n: a native executable, linked with the kit's runtime of rune --native; i: bytecode
+         case $e in
+           n) made=$WORK/big-made; set -- --native --runtime "$KIT/rune/lib/rune/runtime" ;;
+           *) made=$WORK/big.rbc; set -- ;;
+         esac
+         OUT=$WORK/$id$e.out ERR=$WORK/$id$e.err; rm -f "$made"
          cp "$KIT/src/big.sml" "$WORK/big.sml"   # compiled by its own name, as the kit was made: the name is in the line table
          t0=$(date +%s)
-         CMD="$VM --heap-size 67108864 --heap-limit $HL $KIT/rune/lib/rune/rune.rbc --lib $KIT/rune/lib big.sml -o big.rbc"
+         CMD="$VM --heap-size 67108864 --heap-limit $HL $KIT/rune/lib/rune/rune.rbc --lib $KIT/rune/lib $* big.sml -o $made"
          limited "$VM" --heap-size 67108864 --heap-limit "$HL" "$KIT/rune/lib/rune/rune.rbc" --lib "$KIT/rune/lib" \
-                 big.sml -o big.rbc
+                 "$@" big.sml -o "$made"
          if [ "$RC" -ne 0 ]; then
            SECS=$(( $(date +%s) - t0 )); echo "compile failed" > "$OUT"; classify; [ "$C" = x ] && C=a; return
          fi
          # the program it made runs B01 as the shipped one does (the bytecode itself differs: it holds the paths)
          HL=$GIB T=$(( 600 * TMULT )); mv "$OUT" "$OUT.compile"; mv "$ERR" "$ERR.compile"
-         limited "$VM" --jit=off --heap-limit "$HL" "$WORK/big.rbc" size
+         case $e in
+           n) limited env RUNEVM_OPTIONS="--heap-limit $HL" "$made" size ;;
+           *) limited "$VM" --jit=off --heap-limit "$HL" "$made" size ;;
+         esac
          SECS=$(( $(date +%s) - t0 ))
          classify
-         ref=$(head -n 1 "$WORK/B01i.out" 2>/dev/null)
+         ref=$(head -n 1 "$WORK/B01$e.out" 2>/dev/null)
          if [ "$R" = PASS ] && [ -n "$ref" ] && [ "$(head -n 1 "$OUT")" != "$ref" ]; then R=FAIL C=w; fi ;;
   esac
 }
@@ -303,7 +311,7 @@ run_case B09 w8a1t i
 run_case B10 image ijsn
 run_case B11 vec4g ij
 run_case B12 inall4g i
-run_case B13 compile i
+run_case B13 compile in
 
 # ---- the summary: per case, the engines grouped by result and code; * for every engine the case ran on ----
 summary=$(awk -v commit="$COMMIT" -v scale="$SCALE" -v caps="$( [ "$CAPS" = 1 ] || echo u)" -v mem="$AVAILGB" '

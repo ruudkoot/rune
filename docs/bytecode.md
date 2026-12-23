@@ -866,6 +866,11 @@ raised as noted.
   constructor of a datatype leaves the last untested (decision D14 of
   plans/middle-end.md), so a wrong tag would otherwise go unseen; the test
   suites run so (`bin/rune-suite`, `make check-levels`);
+* `runevm --check-bytecode file.rbc` holds what the check of the file's code
+  finds of it (each function's deepest stack among it) to what is read of a
+  program that is trusted, and stops with status 2 where they differ; a native
+  executable, whose own bytecode is trusted, has it checked as a file's is
+  (`RUNEVM_OPTIONS=--check-bytecode`; [native.md](native.md), *Executables*);
 * `runevm-stack --heap-size N file.rbc` sets the heap's first size in bytes;
 * `runevm-stack --stack-size N file.rbc` sets the most bytes the stack (its
   values, frames and handlers together) may grow to, 1 GiB by default: a

@@ -246,18 +246,40 @@ int load_program(VM *vm, const char *path, char *err, size_t errlen) {
     uint8_t *data = read_file(f, &size);
     fclose(f);
     if (!data) return fail(err, errlen, "cannot read file");
-    int ok = load_program_mem(vm, data, size, err, errlen);
+    int ok = load_program_mem(vm, data, size, 0, err, errlen);
     free(data);
     return ok;
 }
 
-/* A program from the bytes of a .rbc, which stay the caller's: what
-   load_program does with a file, and a native executable with the .rbc it
-   carries (docs/native.md). */
+/* --check-bytecode: what the check found of a program, which has been
+   checked, is what program_facts reads of its code alone. 0 and which
+   differs. */
+static int facts_agree(const Program *p, char *err, size_t errlen) {
+    Program q = *p;
+    q.funcs = malloc(p->nfuncs * sizeof *q.funcs);
+    if (!q.funcs) return fail(err, errlen, "out of memory");
+    memcpy(q.funcs, p->funcs, p->nfuncs * sizeof *q.funcs);
+    /* (nothing of the check's left to read) */
+    for (uint32_t i = 0; i < q.nfuncs; i++) { q.funcs[i].maxstack = UINT32_MAX; q.funcs[i].reads_closure = -1; }
+    q.reruns = q.suspends = -1;
+    q.apply_amax = q.apply_nmax = 0;
+    int ok = program_facts(&q, err, errlen);
+    if (ok && (q.reruns != p->reruns || q.suspends != p->suspends || q.apply_amax != p->apply_amax || q.apply_nmax != p->apply_nmax))
+        ok = fail(err, errlen, "--check-bytecode: the program's code read and checked are not the same");
+    for (uint32_t i = 0; ok && i < q.nfuncs; i++)
+        if (q.funcs[i].maxstack != p->funcs[i].maxstack || q.funcs[i].reads_closure != p->funcs[i].reads_closure) {
+            snprintf(err, errlen, "--check-bytecode: the code of %s read and checked are not the same", p->funcs[i].name);
+            ok = 0;
+        }
+    free(q.funcs);
+    return ok;
+}
+
+/* (vm.h says of whom data may be, and when it is trusted) */
 static int unit_export(VM *vm, uint32_t session, int32_t stamp, uint32_t kind, uint32_t index);
 static int unit_session(VM *vm, const uint8_t *s, uint32_t n, uint32_t *out);
 
-int load_program_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_t errlen) {
+int load_program_mem(VM *vm, const uint8_t *data, size_t size, int trusted, char *err, size_t errlen) {
     Reader r = { data, size, 0, 0 };
     Program *p = &vm->prog;
     memset(p, 0, sizeof *p);
@@ -357,9 +379,14 @@ int load_program_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_t
     }
     program_epoch(vm);
 
-    uint8_t *starts = validate_program(p, err, errlen);
-    if (!starts) return 0;
-    free(starts);
+    if (trusted && !vm->check_bytecode) {
+        if (!program_facts(p, err, errlen)) return 0;
+    } else {
+        uint8_t *starts = validate_program(p, err, errlen);
+        if (!starts) return 0;
+        free(starts);
+        if (vm->check_bytecode && !facts_agree(p, err, errlen)) return 0;
+    }
     return vm_isa_after_load(vm, err, errlen);
 }
 

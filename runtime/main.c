@@ -77,6 +77,8 @@ static void usage(void) {
         "                  collection slides down (measured beside them)\n"
         "  --checked       DECON tests the tag it is given, which a match that names\n"
         "                  every constructor leaves untested (for testing the compiler)\n"
+        "  --check-bytecode  check the bytecode a native executable carries, trusted otherwise, as a\n"
+        "                  file's is; and hold what is read of trusted code to what the check finds\n"
         "  --emulate-fork  fork as on Windows, which has none: by a second runevm that\n"
         "                  is handed this one's state (testing that path)\n"
         "  --resume TOKEN  carry on as the child of such a fork; runevm gives this itself\n"
@@ -145,12 +147,13 @@ static int linked_same(const VM *world, const LinkedProgram *lp) {
     VM *mine = calloc(1, sizeof(VM));
     if (!mine) return 0;
     vm_init(mine, 1u << 16);
+    mine->check_bytecode = world->check_bytecode;
     char err[256];
     /* the constants as a program starts with them: a real is read by
        strtod, which rounds as the mode is, and the image has put its own */
     int mode = fegetround();
     fesetround(FE_TONEAREST);
-    int same = load_program_mem(mine, LINKED_AT(lp, rbc), (size_t)lp->rbc_size, err, sizeof err);
+    int same = load_program_mem(mine, LINKED_AT(lp, rbc), (size_t)lp->rbc_size, 1, err, sizeof err);
     fesetround(mode);
     const Program *a = &mine->prog, *b = &world->prog;
     same = same && a->nconsts == b->nconsts && a->nglobals == b->nglobals && a->nfuncs <= b->nfuncs
@@ -182,7 +185,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     size_t heap_limit = 0, equality_work = 0, nursery = NURSERY_DEFAULT, nursery_max = (size_t)8 << 20;
     int old_kind = OLD_IMMIX, gc_compact = 0, gc_stress_cycles = 0, low_pause = 0, nursery_max_set = 0, nursery_set = 0;   /* --gc throughput, the default (docs/plans/garbage-collector-v2.md, D3) */
     int gc_stress_full = 0, caf_mode = CAF_MODE_AUTO, heap_stack = HEAP_STACK_OFF;
-    int disasm = 0, trace = 0, stats = 0, count = 0, emulate_fork = 0, checked = 0, gc_verify = 0;
+    int disasm = 0, trace = 0, stats = 0, count = 0, emulate_fork = 0, checked = 0, gc_verify = 0, check_bytecode = 0;
     size_t intinf_bits = 0, intinf_memory = 0;
     int intinf_mode = INTINF_AUTO, intinf_given = 0, intinf_stats = 0;
     int stack_given = 0;   /* --stack-size given: an image restored keeps the smaller of it and its own, else its own */
@@ -222,6 +225,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         else if (strcmp(argv[i], "--count") == 0) count = 1;
         else if (strcmp(argv[i], "--emulate-fork") == 0) emulate_fork = 1;
         else if (strcmp(argv[i], "--checked") == 0) checked = 1;
+        else if (strcmp(argv[i], "--check-bytecode") == 0) check_bytecode = 1;
         else if (strcmp(argv[i], "--resume") == 0 && i + 1 < argc) resume = argv[++i];
         else if (strcmp(argv[i], "--restore") == 0 && i + 1 < argc) restore = argv[++i];
         else if (strcmp(argv[i], "--name") == 0 && i + 1 < argc) name = argv[++i];
@@ -346,6 +350,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
         }
         vm->checked = checked;
         vm->jit = jit;
+        vm->check_bytecode = check_bytecode;
 #ifdef RUNE_EMBEDDED
         vm->linked = linked && linked_same(vm, linked) ? linked : NULL;
 #endif
@@ -407,6 +412,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
             return 2;
         }
         vm->jit = jit;
+        vm->check_bytecode = check_bytecode;
 #ifdef RUNE_EMBEDDED
         vm->linked = linked && linked_same(vm, linked) ? linked : NULL;
 #endif
@@ -425,6 +431,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     vm->checked = checked;
     vm->jit = jit;
     vm->linked = linked;
+    vm->check_bytecode = check_bytecode;
     vm->jit.native_rbc = linked ? NULL : argv[i];
     vm->progname = name ? name : linked ? argv[0] : argv[i];
     vm->argc = linked ? pargc : argc - i - 1;
@@ -460,7 +467,7 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
 #endif
 
     char err[256];
-    if (linked ? !load_program_mem(vm, LINKED_AT(linked, rbc), (size_t)linked->rbc_size, err, sizeof err)
+    if (linked ? !load_program_mem(vm, LINKED_AT(linked, rbc), (size_t)linked->rbc_size, 1, err, sizeof err)
                : !load_program(vm, argv[i], err, sizeof err)) {
         fprintf(stderr, "runevm: %s: %s\n", linked ? argv[0] : argv[i], err);
         vm_destroy(vm);

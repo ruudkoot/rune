@@ -13,5 +13,8 @@
 # are past 2^32, which is M6's.
 # M6 moved B05-B12: every maxLen is now past its full-size target (2^46 bytes less a header; 2^43 elements less
 # one), lengths past 2^32 - 1 taking the escape, and at 1/1024 each passes. The line is the roadmap's.
-# With the roadmap implemented the line is: s1024 m4 49/49 F:- S:B02i:P
-s1024 m4 49/49 F:- S:B02i:P
+# With the roadmap implemented the line was: s1024 m4 49/49 F:- S:B02i:P
+# The ir-and-optimization roadmap's native code moved one, B10n: a run with it writes no image (docs/native.md),
+# which the case passes as a clean refusal, noted. Its runtime in the kit added one: B13n, an executable that the
+# kit's compiler makes there (rune --native).
+s1024 m4 50/50 F:- S:B02i:P N:B10n:r

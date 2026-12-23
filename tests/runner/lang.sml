@@ -163,12 +163,14 @@ struct
      (* returning by ret (docs/plans/native-frames.md, M7) *)
      way ("register-callret", "register", "bin/runevm --jit=all --jit-tier=2 --jit-returns=call", "test-register-jit")]
     @ List.map (fn h => way ("host-" ^ h, h, "bin/runevm-stack", "test-all")) hosts
-    (* native code, as it is, with a collection at every gcStress-th
+    (* native code, as it is (and what is read of each program's bytecode in
+       an executable, which trusts it, held to what its check finds:
+       --check-bytecode), with a collection at every gcStress-th
        allocation -- the low-pause collector's cycle always under way, or a
        collection of the nursery (nightly, with the other stress ways) --
        and on the VM with the sanitizers *)
     @ (if native then
-         [{name = "native", compiler = "register", vm = "bin/runevm --native", tag = "test-register-native",
+         [{name = "native", compiler = "register", vm = "bin/runevm --native --check-bytecode", tag = "test-register-native",
            skip = SOME "tests/native-skip.txt"},
           {name = "native-cycles", compiler = "register",
            vm = "bin/runevm --native --gc low-pause --nursery 4096 --gc-stress " ^ gcStress ^ " --gc-stress-cycles",

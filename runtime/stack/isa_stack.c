@@ -126,6 +126,14 @@ uint8_t *validate_program(Program *p, char *err, size_t errlen) {
     return validate_program_from(p, 0, err, errlen);
 }
 
+/* (no executable carries stack bytecode, so that none of it is trusted:
+   what the check finds) */
+int program_facts(Program *p, char *err, size_t errlen) {
+    uint8_t *starts = validate_program(p, err, errlen);
+    free(starts);
+    return starts != NULL;
+}
+
 uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t errlen) {
     if (first >= p->nfuncs) { fail(err, errlen, "no function to check"); return NULL; }
     const uint32_t base = p->funcs[first].code_offset;

@@ -1278,7 +1278,15 @@ Its `main` takes the VM's options from `RUNEVM_OPTIONS` and the program's
 name from `RUNEVM_NAME` (`runevm --name`; `docs/native.md`, *Executables*), and takes both
 out of the environment the program sees; every argument is the program's,
 and `RUNEVM_JIT` and `RUNEVM_JIT_TIER` are not read. It loads the bytecode
-it carries (`load_program_mem`), and where the driver first makes the
+it carries (`load_program_mem`), whose code is not checked, since it is
+trusted (`runtime/vm.h` says why, at that function; `docs/native.md`, what
+becomes of a damaged one): `program_facts` reads it once for what the
+check works out besides (`Function.maxstack` and `reads_closure`, and
+`Program`'s `reruns`, `suspends`, `apply_amax` and `apply_nmax`), an
+instruction at a time by the same function as the check (`facts_of`,
+`isa_regs.c`).
+`--check-bytecode` has it checked, and holds what the check found of any
+program to what `program_facts` reads. Where the driver first makes the
 program's tables `nat_load` reads the table it carries in place of an
 image's file (`VM.linked`): the code runs where it was linked, nothing
 copied, and the slots are filled in the executable's bss; the program's
