@@ -23,7 +23,9 @@ exports (signature STATS_ERROR, structure StatsError,
          signature BAYES_MODEL, structure BayesModel,
          signature MCMC, structure Mcmc,
          signature MCMC_DIAG, structure McmcDiag,
-         signature BAYESIAN, structure Bayesian)
+         signature BAYESIAN, structure Bayesian,
+         signature STATS_PRETTY, structure StatsPretty,
+         signature STATS_REPL, structure StatsRepl)
 annotate "demand" in
   stats_error_sig.sml
   stats_error.sml
@@ -70,4 +72,8 @@ annotate "demand" in
   mcmc_diag.sml
   bayesian_sig.sml
   bayesian.sml
+  stats_pretty_sig.sml
+  stats_pretty.sml
+  stats_repl_sig.sml
+  stats_repl.sml
 end

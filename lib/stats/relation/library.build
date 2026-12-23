@@ -1,0 +1,8 @@
+(* Relational DataFrame, Wilkinson formula materialization, CalendarSeries
+   extraction, and broom-style tidy/glance/augment tables (docs/plans/lib/stats.md). *)
+requires collections unicode calendar tensor math/float math/stats relation stats end
+exports (signature STATS_REL, structure StatsRel)
+annotate "demand" in
+  stats_rel_sig.sml
+  stats_rel.sml
+end
