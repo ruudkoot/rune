@@ -1,0 +1,50 @@
+(* Pure Standard ML '97 3D polygonal meshes, half-edge topology, BVH/octree/KD-tree,
+   3D convex hull and Delaunay tetrahedralization, GJK/EPA collision, exact CSG booleans,
+   geometry processing, parameterization, implicit surface extraction, point clouds,
+   and glTF-ready 3D scene graphs (docs/plans/lib/mesh.md).
+   Rune-only (AGENTS.md). *)
+requires
+  collections binary unicode random rational geom2d geom3d math/float tensor sparse graph pretty source
+end
+exports (
+  signature MESH_ERROR,       structure MeshError,
+  signature MESH_LIMITS,      structure MeshLimits,
+  signature MESH,             structure Mesh,
+  signature POLY_MESH,        structure PolyMesh,
+  signature MESH_PRIM,        structure MeshPrim,
+  signature HALF_EDGE,        structure HalfEdge,
+  signature MESH_BVH,         structure MeshBvh,
+  signature MESH_SPATIAL,     structure MeshSpatial,
+  signature MESH_HULL,        structure MeshHull,
+  signature MESH_REPAIR,      structure MeshRepair,
+  signature MESH_OPT,         structure MeshOpt,
+  signature MESH_IMPLICIT,    structure MeshImplicit,
+  signature MESH_CSG,         structure MeshCsg,
+  signature MESH_REMESH,      structure MeshRemesh,
+  signature MESH_DIFF_GEOM,   structure MeshDiffGeom,
+  signature MESH_PARAM,       structure MeshParam,
+  signature MESH_POINT_CLOUD, structure MeshPointCloud,
+  signature MESH_SCENE,       structure MeshScene,
+  signature MESH_REPL,        structure MeshRepl
+)
+annotate "demand" in
+  mesh_error_sig.sml       mesh_error.sml
+  mesh_limits_sig.sml      mesh_limits.sml
+  mesh_sig.sml             mesh.sml
+  poly_mesh_sig.sml        poly_mesh.sml
+  mesh_prim_sig.sml        mesh_prim.sml
+  half_edge_sig.sml        half_edge.sml
+  mesh_bvh_sig.sml         mesh_bvh.sml
+  mesh_spatial_sig.sml     mesh_spatial.sml
+  mesh_hull_sig.sml        mesh_hull.sml
+  mesh_repair_sig.sml      mesh_repair.sml
+  mesh_opt_sig.sml         mesh_opt.sml
+  mesh_implicit_sig.sml    mesh_implicit.sml
+  mesh_csg_sig.sml         mesh_csg.sml
+  mesh_remesh_sig.sml      mesh_remesh.sml
+  mesh_diff_geom_sig.sml   mesh_diff_geom.sml
+  mesh_param_sig.sml       mesh_param.sml
+  mesh_point_cloud_sig.sml mesh_point_cloud.sml
+  mesh_scene_sig.sml       mesh_scene.sml
+  mesh_repl_sig.sml        mesh_repl.sml
+end
