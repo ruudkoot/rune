@@ -493,9 +493,9 @@ struct
                    (settle (settleMade (List.mapPartial (fn f => if only (#id f) then compileFunc (machine, level, info, f) else NONE) low))))
           val {code = bytes, placed, stubs, helpers, reals, slotBase, slotRefs} =
             phase (5, fn () => layout (List.map #2 outs))
-          val fs = List.map (fn (start, {fid, code = c, regEntry, frame, need, lands, syncs, ...} : 'fixup fnOut) =>
+          val fs = List.map (fn (start, {fid, code = c, regEntry, frame, need, lands, syncs, sets, ...} : 'fixup fnOut) =>
                                {id = fid, start = start, size = Word8Vector.length c, regEntry = regEntry, frame = frame,
-                                need = need, landings = lands, syncs = syncs}) placed
+                                need = need, landings = lands, syncs = syncs, sets = sets}) placed
           val () =
             if level >= 1 then
               let
@@ -548,6 +548,7 @@ struct
     | SOME {image = {funcs, code, helpers, reals, nprog, ...}, pieces, ...} =>
         let
           fun hex k = IntInf.fmt StringCvt.HEX k
+          fun hex' k = Int.fmt StringCvt.HEX k
           val names = List.foldl (fn (f : Code.func, m) => IntMap.insert (m, #id f, #name f)) IntMap.empty (#funcs program)
           fun helperName h =
             case (String.isPrefix "P" h, Int.fromString (String.extract (h, 1, NONE))) of
@@ -558,15 +559,16 @@ struct
           (* how much of a function are tables, by where it starts *)
           val tables = List.foldl (fn ({start, tables, ...} : NativeObject.piece, m) => IntMap.insert (m, start, tables)) IntMap.empty pieces
           fun tablesAt start = getOpt (IntMap.find (tables, start), 0)
-          fun landing ({offset, pc, mask} : NativeImage.landing) =
+          fun landing sets ({offset, pc, mask, set} : NativeImage.landing) =
             "  landing +" ^ Int.toString offset ^ ": pc " ^ Int.toString pc ^ ", live " ^ hex mask
-          fun func ({id, start, size, regEntry, frame, need, landings, ...} : NativeImage.func) =
+            ^ (if null sets then "" else " and past the 64th " ^ String.concatWith " " (List.map hex' (Vector.foldr op:: [] (List.nth (sets, set)))))
+          fun func ({id, start, size, regEntry, frame, need, landings, sets, ...} : NativeImage.func) =
             ("function " ^ Int.toString id ^ " (" ^ (case IntMap.find (names, id) of SOME n => n | NONE => "?") ^ "): "
              ^ Int.toString (size - tablesAt start) ^ " bytes at " ^ Int.toString start
              ^ (case tablesAt start of 0 => "" | n => ", " ^ Int.toString n ^ " of tables")
              ^ (if regEntry >= 0 then ", register entry +" ^ Int.toString regEntry else "")
              ^ ", frame " ^ Int.toString frame ^ ", room " ^ Int.toString need)
-            :: List.map landing landings
+            :: List.map (landing sets) landings
         in
           String.concatWith "\n"
             ((Int.toString (List.length funcs) ^ " of " ^ Int.toString nprog ^ " functions, "

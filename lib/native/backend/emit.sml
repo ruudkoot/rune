@@ -26,7 +26,6 @@ struct
   val slotSize = NativeLayout.VALUE_SIZE
   val syncTop = IntInf.pow (2, M.syncTopBits)
   val syncTopInt = IntInf.toInt syncTop
-  val two64 = IntInf.pow (2, 64)
   fun emitFunc (info : progInfo, fid : int, nblocks : int, isNative : int -> bool, positions : Low.pos option vector,
                 {regOf, slotOf = _, nslots, nraw, items = its, start, stop, maskAt, liveAcross} : env NativeAlloc.alloc) : M.fixup fnOut =
     let
@@ -71,22 +70,38 @@ struct
          which is therefore no landing's, and what is live at any of them. *)
       val long = frame > 64
       fun free k = freeOf (if long then List.map (fn (s, e) => (s + 1, e)) (runsOf k) else runsOf k)
-      val syncs : IntInf.int IntMap.map ref = ref IntMap.empty
-      (* by the first pc of their position: the sets past the 64th, and the pc given each *)
-      val synced : (IntInf.int * int) list IntMap.map ref = ref IntMap.empty
-      fun syncPc (k, mask) =
+      (* the function's sets, the last first, each once: its number *)
+      val sets : NativeImage.set list ref = ref []
+      val nsets = ref 0
+      val buckets = Array.array (if long then 257 else 0, [] : (NativeImage.set * int) list)
+      fun setNumber set =
+        if not long then 0
+        else
+          let val h = Vector.foldl (fn (n, h) => (h * 31 + n) mod 65521) 0 set mod 257
+          in
+            case List.find (fn (s, _) => s = set) (Array.sub (buckets, h)) of
+              SOME (_, n) => n
+            | NONE => (Array.update (buckets, h, (set, !nsets) :: Array.sub (buckets, h));
+                       sets := set :: !sets; nsets := !nsets + 1; !nsets - 1)
+          end
+      val syncs : NativeImage.set IntMap.map ref = ref IntMap.empty
+      (* by the first pc of their position: the numbers of the sets, and the pc given each *)
+      val synced : (int * int) list IntMap.map ref = ref IntMap.empty
+      fun both (a : NativeImage.set, b) =
+        Vector.mapi (fn (k, n) => Word.toInt (Word.orb (Word.fromInt n, Word.fromInt (Vector.sub (b, k))))) a
+      fun syncPc (k, set) =
         if not long then pcAt k
         else
-          let val at = pcAt k val past = IntInf.~>> (mask, 0w64)
+          let val at = pcAt k val number = setNumber set
               val given = getOpt (IntMap.find (!synced, at), [])
           in
-            case List.find (fn (m, _) => m = past) given of
+            case List.find (fn (n, _) => n = number) given of
               SOME (_, pc) => pc
             | NONE =>
                 let val pc = case free k of SOME p => take p | NONE => at
                 in
-                  synced := IntMap.insert (!synced, at, (past, pc) :: given);
-                  syncs := IntMap.insert (!syncs, pc, IntInf.orb (getOpt (IntMap.find (!syncs, pc), 0), IntInf.<< (past, 0w64)));
+                  synced := IntMap.insert (!synced, at, (number, pc) :: given);
+                  syncs := IntMap.insert (!syncs, pc, case IntMap.find (!syncs, pc) of SOME s => both (s, set) | NONE => set);
                   pc
                 end
           end
@@ -157,7 +172,7 @@ struct
       fun syncCode (sp, mask : IntInf.int, pc) =
         (if sp >= syncTopInt then unsup "a sync's top past its bits" else ();
          if fid >= M.maxFunctions then unsup "a function past the sync's bits" else ();
-         M.sync (ins, {pc = pc, word = IntInf.+ (fidWord, IntInf.fromInt sp), live = if long then IntInf.mod (mask, two64) else mask}))
+         M.sync (ins, {pc = pc, word = IntInf.+ (fidWord, IntInf.fromInt sp), live = mask}))
       fun reloadCode () = M.reload ins
       (* the registers live across item i: the vregs whose ranges cover it,
          from a sweep over them by their starts *)
@@ -207,8 +222,8 @@ struct
             in
               pre k;
               if sync then
-                let val mask = maskAt (orig, false)
-                in told := (i, Sync, mask) :: !told; syncCode (frame + k + pushed, mask, syncPc (orig, mask)) end
+                let val live as (mask, set) = maskAt (orig, false)
+                in told := (i, Sync, live) :: !told; syncCode (frame + k + pushed, mask, syncPc (orig, set)) end
               else ();
               M.callC (ins, helperOp helper);
               if sync then reloadCode () else ();
@@ -220,8 +235,8 @@ struct
             (flush ();
              M.landing b;
              N.bind (b, l); dead := false; setDepth 0;
-             let val mask = maskAt (orig, true)
-             in lands := (l, landPc orig, mask) :: !lands; told := (i, Landing, mask) :: !told end)
+             let val live as (mask, set) = maskAt (orig, true)
+             in lands := (l, landPc orig, mask, setNumber set) :: !lands; told := (i, Landing, live) :: !told end)
           fun slow th = let val l = N.label b in slows := (l, fn () => at (i, orig, th)) :: !slows; l end
           fun shared (key, th) =
             case List.find (fn (k, _) => k = key) (!shares) of
@@ -230,8 +245,11 @@ struct
                       in shares := (key, l) :: !shares; slows := (l, fn () => (position NONE; th ())) :: !slows; l end
           fun table ls = let val l = N.label b in tables := (i, l, ls) :: !tables; l end
           fun sync nargs =
-            let val mask = IntInf.- (IntInf.<< (1, Word.fromInt nargs), 1)
-            in told := (i, Entry, mask) :: !told; syncCode (frame, mask, syncPc (orig, mask)) end
+            let
+              val mask = IntInf.- (IntInf.<< (1, Word.fromInt (Int.min (nargs, 64))), 1)
+              fun args add = let fun go s = if s < nargs then (add s; go (s + 1)) else () in go 64 end
+              val set = setOf (frame, args)
+            in told := (i, Entry, (mask, set)) :: !told; syncCode (frame, mask, syncPc (orig, set)) end
         in
           Env {seq = seq, r = r, d = d, opnd = opnd, ins = ins, jcc = jcc, jmp = jmp, bind = bind, lab = lab,
                raws = raws, landing = landing, need = need, frame = frame, fid = fid, slow = slow, shared = shared, table = table, safe = safe, real = real,
@@ -263,11 +281,12 @@ struct
       val {code, fixups, labelOffset} = M.finish b
       val () = List.app (fn f => if isSome (M.named f) then () else unsup "a jump to a label never bound") fixups
       fun offsetOf l = case labelOffset l of SOME k => k | NONE => unsup "a landing never bound"
-      val landings = List.rev (List.map (fn (l, pc, mask) =>
+      val landings = List.rev (List.map (fn (l, pc, mask, set) =>
                                            let val off = offsetOf l
-                                           in if (off mod 2 = 1) = M.oddLandings then {offset = off, pc = pc, mask = mask}
+                                           in if (off mod 2 = 1) = M.oddLandings then {offset = off, pc = pc, mask = mask, set = set}
                                               else unsup "a landing at an offset that is not a landing's"
                                            end) (!lands))
+      val syncs = List.map (fn (pc, set) => {pc = pc, set = setNumber set}) (IntMap.toList (!syncs))
       (* by offset, the last of those at one place alone: the others are of
          no code *)
       fun placed xs =
@@ -291,7 +310,7 @@ struct
     in
       {fid = fid, code = code, fixups = fixups, regEntry = case !regEntry of SOME l => offsetOf l | NONE => 0,
        frame = frame, need = need, lands = landings,
-       syncs = List.map (fn (pc, mask) => {pc = pc, mask = mask}) (IntMap.toList (!syncs)), told = List.rev (!told), rows = placed (!rows), depths = placed (!depths),
+       syncs = syncs, sets = List.rev (!sets), told = List.rev (!told), rows = placed (!rows), depths = placed (!depths),
        size = case codeEnd of SOME l => offsetOf l | NONE => Word8Vector.length code,
        tables = List.map (fn (i, l, ls) => {item = i, at = startOf l, entries = Vector.length ls}) tables,
        blocks = Array.foldri (fn (l, k, bs) => if k < 0 then bs else (l, k) :: bs) [] blocks}

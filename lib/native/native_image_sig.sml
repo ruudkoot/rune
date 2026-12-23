@@ -4,27 +4,40 @@
    (runtime/register/jit/aot.c, `runevm --native`). *)
 signature NATIVE_IMAGE =
 sig
+  (* Which of a frame's slots past the 64th hold a value: bit i of the k-th number is of slot 64 + 16 k + i.
+
+     It has the `setLength` of the frame's slots. *)
+  type set = int vector
+
+  (* `setLength n` is how many numbers a set of a frame of `n` slots has: 0 up to 64, else four for each 64 past them.
+
+     Example: `List.map NativeImage.setLength [1, 64, 65, 128, 129] = [0, 0, 4, 4, 8]` *)
+  val setLength : int -> int
+
   (* A place the code is entered at from outside, by a return.
 
      Its offset from the function's start, the bytecode's pc the frame
-     shows while it waits there, and the frame's slots that hold a
-     value there (bit i, slot i). *)
-  type landing = {offset : int, pc : int, mask : IntInf.int}
+     shows while it waits there, the frame's slots below 64 that hold a
+     value there (bit i, slot i), and, of a frame of more than 64, the
+     number among the function's sets, from 0, of that of its others. *)
+  type landing = {offset : int, pc : int, mask : IntInf.int, set : int}
 
   (* A place where the code of a frame of more than 64 slots calls into C.
 
      The pc the frame shows there, its own among the function's, and the
-     frame's slots past the 64th that hold a value there, as a landing's
-     mask has them: which of the first 64 do the code tells the VM itself. *)
-  type sync = {pc : int, mask : IntInf.int}
+     number of the set of its slots past the 64th: which of the first 64
+     hold a value there the code tells the VM itself. *)
+  type sync = {pc : int, set : int}
 
   (* A function's code.
 
      Its id, where it starts in the code and its size, the offset of its
      entry for a known call (arguments in registers), its frame's slots,
-     the room it wants above its base, its landings and, of a frame of more
-     than 64 slots, its syncs. *)
-  type func = {id : int, start : int, size : int, regEntry : int, frame : int, need : int, landings : landing list, syncs : sync list}
+     the room it wants above its base and its landings; and, of a frame of
+     more than 64 slots, its syncs, and the sets that these and the
+     landings have, each once. *)
+  type func = {id : int, start : int, size : int, regEntry : int, frame : int, need : int, landings : landing list,
+               syncs : sync list, sets : set list}
 
   (* An image: the native code of a program's functions.
 
@@ -56,9 +69,7 @@ sig
      The header holds "RNAT", `version`, the layout's key, the program's
      hash and size, its functions, the image's functions, the code's
      bytes, the helpers, the reals and the flags, little-endian; the
-     loader reads it so (runtime/register/jit/aot.c). What the landings and
-     the syncs of a function have past the 64th slot is there once for all
-     that have the same. *)
+     loader reads it so (runtime/register/jit/aot.c). *)
   val encode : image -> Word8Vector.vector
 
   (* `decode v` is the image whose file `v` is, as `encode` wrote it.

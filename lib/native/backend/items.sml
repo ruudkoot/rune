@@ -196,6 +196,28 @@ struct
      callee's among it, begins past them. *)
   fun frameSlots (nslots, nraw) = Int.max (Int.max (nslots, nraw), 1)
 
+  (* What the collector is told of a frame: which of its first 64 slots are
+     live, a mask, and of the others in a set as the image has it
+     (NativeImage.set), of no numbers where the frame has no more; whether
+     slot s is among them *)
+  type live = IntInf.int * NativeImage.set
+  val noSet : NativeImage.set = Vector.fromList []
+  fun isLive ((mask, set) : live, s) =
+    if s < 64 then IntInf.andb (IntInf.~>> (mask, Word.fromInt s), 1) = 1
+    else
+      let val k = (s - 64) div 16
+      in k < Vector.length set andalso Word.andb (Word.>> (Word.fromInt (Vector.sub (set, k)), Word.fromInt (s mod 16)), 0w1) = 0w1 end
+  (* the set of a frame's slots past the 64th that slots yields to add (it is given what adds one) *)
+  fun setOf (frame, slots : (int -> unit) -> unit) : NativeImage.set =
+    case NativeImage.setLength frame of
+      0 => noSet
+    | n =>
+        let
+          val a = Array.array (n, 0w0 : word)
+          fun add s = if s < 64 orelse isRaw s then ()
+                      else let val k = (s - 64) div 16 in Array.update (a, k, Word.orb (Array.sub (a, k), Word.<< (0w1, Word.fromInt (s mod 16)))) end
+        in slots add; Vector.tabulate (n, fn k => Word.toInt (Array.sub (a, k))) end
+
   (* ---- what the emission makes of a function (NativeEmitFn) ---- *)
   (* what the code tells the collector at each place it may collect, for
      the verifier (NativeVerify): the item of the allocation's items that
@@ -210,7 +232,8 @@ struct
      the code, which the tables follow, no instruction of theirs, each with
      its item and where it is, and blocks where the labels they name are *)
   type 'fixup fnOut = {fid : int, code : Word8Vector.vector, fixups : 'fixup list, regEntry : int, frame : int, need : int,
-                       lands : NativeImage.landing list, syncs : NativeImage.sync list, told : (int * told * IntInf.int) list,
+                       lands : NativeImage.landing list, syncs : NativeImage.sync list, sets : NativeImage.set list,
+                       told : (int * told * live) list,
                        rows : (int * Low.pos option) list, depths : (int * int) list,
                        size : int, tables : {item : int, at : int, entries : int} list, blocks : (int * int) list}
 end

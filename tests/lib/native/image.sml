@@ -18,15 +18,16 @@ struct
 
   (* bit 63 of a mask is past a 63-bit int: the masks are IntInf *)
   val top = IntInf.<< (1, 0w63)
-  (* slots 2, 64, 130 and 199 of a frame of 200 *)
-  val far = List.foldl (fn (s, m) => IntInf.+ (IntInf.<< (1, s), m)) 0 [0w2, 0w64, 0w130, 0w199]
+  (* slots 64, 130 and 199 of a frame of 200, and none past its 64th *)
+  val far = Vector.fromList [1, 0, 0, 0, 4, 0, 0, 0, 128, 0, 0, 0]
+  val none = Vector.tabulate (12, fn _ => 0)
   val image : I.image =
     {layoutKey = 0x3ABCDEF1, programHash = I.hash (ofString "a"), programSize = 1234, nprog = 7,
      funcs = [{id = 0, start = 0, size = 3, regEntry = 1, frame = 4, need = 9,
-               landings = [{offset = 2, pc = 17, mask = IntInf.fromInt 5}], syncs = []},
+               landings = [{offset = 2, pc = 17, mask = IntInf.fromInt 5, set = 0}], syncs = [], sets = []},
               {id = 5, start = 3, size = 2, regEntry = 0, frame = 200, need = 300,
-               landings = [{offset = 0, pc = 40, mask = IntInf.+ (top, 1)}, {offset = 1, pc = 41, mask = far}],
-               syncs = [{pc = 43, mask = IntInf.- (far, 4)}]}],
+               landings = [{offset = 0, pc = 40, mask = IntInf.+ (top, 1), set = 1}, {offset = 1, pc = 41, mask = IntInf.fromInt 4, set = 0}],
+               syncs = [{pc = 43, set = 0}], sets = [far, none]}],
      code = bytes [0x90, 0x90, 0xC3, 0xCC, 0xC3],
      helpers = [(1, "nat_h_apply"), (3, "jit_h_raise")], reals = [(8, 2)], flags = 1}
 

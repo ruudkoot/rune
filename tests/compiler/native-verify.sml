@@ -27,7 +27,7 @@ struct
   fun verify {code, tables, handlers} =
     NativeVerify.func
       {name = "f", items = items, nslots = 0, nraw = 0, handlers = handlers, nparams = 0, codeRange = (0, 100), maxFrame = 4000, oddLandings = true,
-       out = {fid = 0, code = code, fixups = [] : unit list, regEntry = 0, frame = 1, need = 73, lands = [], syncs = [], told = [], rows = [], depths = [],
+       out = {fid = 0, code = code, fixups = [] : unit list, regEntry = 0, frame = 1, need = 73, lands = [], syncs = [], sets = [], told = [], rows = [], depths = [],
               size = 48, tables = tables, blocks = blocks}}
   fun table (at, entries) = {item = 0, at = at, entries = entries}
   val asMade = {code = codeOf (good, 0), tables = [table (48, 4)], handlers = []}

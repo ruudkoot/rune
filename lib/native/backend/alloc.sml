@@ -237,7 +237,7 @@ struct
      which a range alone does not say where it spans a hole, a temporary
      always *)
   type 'env alloc = {regOf : int -> int, slotOf : int -> int option, nslots : int, nraw : int, items : 'env item vector,
-                start : int array, stop : int array, maskAt : int * bool -> IntInf.int,
+                start : int array, stop : int array, maskAt : int * bool -> NativeItems.live,
                 liveAcross : int * int list -> int list}
 
   fun mapSub (sub, v) = case List.find (fn (a, _) => a = v) sub of SOME (_, b) => b | NONE => v
@@ -552,26 +552,25 @@ struct
              round (k + 1, reuse))
           else
             let
-              (* the slots of vregs vs, a bit each: in words of 22 bits (a
-                 31-bit word holds them), made one IntInf at the end *)
-              val nparts = Int.max (!nslots - 1, 0) div 22 + 1
-              fun maskOf vs =
+              (* the slots of vregs vs: those below 64 a bit each, in three words of
+                 22 bits (a 31-bit word holds them), made one IntInf at the end *)
+              fun slotAt v = if v < nv0 then Array.sub (slotA, v) else ~1
+              fun maskOf vs : NativeItems.live =
                 let
-                  val w = Array.array (nparts, 0w0 : word)
+                  val w = Array.array (3, 0w0 : word)
                   val () = List.app (fn v =>
-                                       let val s = if v < nv0 then Array.sub (slotA, v) else ~1
-                                       in if s >= 0 andalso not (isRaw s)
+                                       let val s = slotAt v
+                                       in if s >= 0 andalso s < 64
                                           then Array.update (w, s div 22, Word.orb (Array.sub (w, s div 22),
                                                                                     Word.<< (0w1, Word.fromInt (s mod 22))))
                                           else ()
                                        end) vs
-                  fun whole (k, m) =
-                    if k < 0 then m
-                    else
-                      let val part = Array.sub (w, k)
-                          val m = if m = 0 then m else IntInf.<< (m, 0w22)
-                      in whole (k - 1, if part = 0w0 then m else IntInf.orb (m, IntInf.fromInt (Word.toInt part))) end
-                in whole (nparts - 1, 0) end
+                  fun part k = IntInf.fromInt (Word.toInt (Array.sub (w, k)))
+                in
+                  (if Array.sub (w, 1) = 0w0 andalso Array.sub (w, 2) = 0w0 then part 0
+                   else IntInf.orb (part 0, IntInf.orb (IntInf.<< (part 1, 0w22), IntInf.<< (part 2, 0w44))),
+                   setOf (frameSlots (!nslots, !nraw), fn add => List.app (fn v => add (slotAt v)) vs))
+                end
               (* at a landing, what the frame keeps while it waits: what is
                  live after the call but what the call defines, and what the
                  handler it is in reads should the call raise -- a

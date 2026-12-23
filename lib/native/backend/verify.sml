@@ -35,7 +35,9 @@ struct
     let fun go (k, m, acc) = if m = 0 then List.rev acc
                              else go (k + 1, IntInf.~>> (m, 0w1), if IntInf.andb (m, 1) = 1 then k :: acc else acc)
     in go (0, m, []) end
-  fun inMask (m : IntInf.int, s) = IntInf.andb (IntInf.~>> (m, Word.fromInt s), 1) = 1
+  fun slotsOf (mask, set : NativeImage.set) =
+    bitsOf mask
+    @ List.concat (Vector.foldri (fn (k, n, acc) => List.map (fn b => 64 + 16 * k + b) (bitsOf (IntInf.fromInt n)) :: acc) [] set)
   fun showSlot s = if isRaw s then "raw " ^ Int.toString (rawIndex s) else Int.toString s
   fun showSlots ss = "slots " ^ String.concatWith ", " (List.map showSlot ss)
 
@@ -59,7 +61,7 @@ struct
   fun func {name : string, items = its : 'env item vector, nslots : int, nraw : int, handlers : int list, nparams : int,
             codeRange = (cstart : int, _ : int), maxFrame : int, oddLandings : bool, out : 'fixup fnOut} : unit =
     let
-      val {frame, need, code, regEntry, lands, told, size, tables, blocks, ...} = out
+      val {frame, need, code, regEntry, lands, sets, told, size, tables, blocks, ...} = out
       val total = Word8Vector.length code
       val n = Vector.length its
       fun bad m = fail (name, m)
@@ -82,14 +84,14 @@ struct
 
       (* ---- the landings ---- *)
       fun landings ([], _, _) = ()
-        | landings ({offset, pc, mask} :: rest, offs, pcs) =
+        | landings ({offset, pc, mask, set} :: rest, offs, pcs) =
             (if (offset mod 2 = 1) <> oddLandings orelse offset <= 0 orelse offset >= size
              then bad ("a landing at offset " ^ Int.toString offset ^ " of " ^ Int.toString size) else ();
              if List.exists (fn o' => o' = offset) offs then bad ("two landings at offset " ^ Int.toString offset) else ();
              if pc <= cstart then bad ("a landing's pc " ^ Int.toString pc ^ " before the function's code") else ();
              if List.exists (fn p => p = pc) pcs then bad ("two landings with pc " ^ Int.toString pc) else ();
-             if List.exists (fn s => s >= frame) (bitsOf mask) then bad ("a landing's mask past the frame: " ^ showSlots (bitsOf mask))
-             else ();
+             let val slots = slotsOf (mask, if null sets then noSet else List.nth (sets, set) handle Subscript => bad "a landing of no set")
+             in if List.exists (fn s => s >= frame) slots then bad ("a landing's mask past the frame: " ^ showSlots slots) else () end;
              landings (rest, offset :: offs, pc :: pcs))
       val () = landings (lands, [], [])
 
@@ -183,11 +185,11 @@ struct
                               Landing => ("a landing", out)
                             | Sync => ("a sync", inn)
                             | Entry => ("the entry's sync", inn)
-                          val missing = List.filter (fn s => not (isRaw s orelse inMask (m, s))) live
+                          val missing = List.filter (fn s => not (isRaw s orelse isLive (m, s))) live
                         in
                           if List.null missing then ()
                           else bad (what ^ " in item " ^ Int.toString i ^ " leaves out live " ^ showSlots missing);
-                          if List.exists (fn s => s >= frame) (bitsOf m) then bad (what ^ "'s mask past the frame") else ()
+                          if List.exists (fn s => s >= frame) (slotsOf m) then bad (what ^ "'s mask past the frame") else ()
                         end) ts
       val () = Array.appi (fn (b, _) => ignore (through (b, outOf b, checkItem))) first
       val () =
