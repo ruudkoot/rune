@@ -1,5 +1,5 @@
 (* A let taken apart at once, made a case (the ir-and-optimization roadmap's
-   E12 and R58): where the body of a let is a case of the let's variable,
+   E12): where the body of a let is a case of the let's variable,
 
      let x : t = e in case x of b { alts }   is   case e of b { alts }
 
@@ -25,10 +25,10 @@
    (its inline-once); what is left for this is a let whose variable the
    alternatives use, or that was used twice until the last round.
 
-   The pass is core-let-case. It runs before the last simplification, which
-   takes apart what it makes, and again after it, for the lets that one's
-   inlining brings to a case. No level runs it: rhc's
-   --with-passes=core-let-case asks for it (R58). *)
+   The pass is core-let-case, from rhc's -O1 (R61). It runs before the last
+   simplification, which takes apart what it makes, and again after it, for
+   the lets that one's inlining brings to a case; at -O1, where that one
+   does not run, the second finds none. *)
 structure CoreSimplifyLetCase =
 struct
   open Core

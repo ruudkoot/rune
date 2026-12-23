@@ -333,6 +333,7 @@
 - `info` (type): [ARJ_PROTECT](../arj/sig/ARJ_PROTECT.md#type-info) (`arj`), [IMAGE_PROBE](../image/sig/IMAGE_PROBE.md#type-info) (`image`), [RIFF](../riff/sig/RIFF.md#type-info) (`riff`)
 - `info` (val): [REPL](../basis/sig/REPL.md#val-info) (`basis`), [TCP](../net/sig/TCP.md#val-info) (`net`)
 - `infoToPollDesc` (val): [OS_IO](../basis/sig/OS_IO.md#val-infotopolldesc) (`basis`)
+- `InFrames` (con): [BINFMT_DWARF](../binfmt/sig/BINFMT_DWARF.md#con-inframes) (`binfmt`)
 - `infWithBudget` (val): [SIMPLEX](../simplex/sig/SIMPLEX.md#val-infwithbudget) (`simplex`)
 - `InHand` (con): [CORE_UNITS](../language/haskell/sig/CORE_UNITS.md#con-inhand) (`language/haskell`)
 - `Inherit` (con): [CSS_VALUE](../css/sig/CSS_VALUE.md#con-inherit) (`css`)

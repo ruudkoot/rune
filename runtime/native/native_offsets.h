@@ -50,6 +50,10 @@
     X("VM_RETS", offsetof(VM, rets)) \
     X("VM_NFUNCS", offsetof(VM, prog.nfuncs)) \
     X("VM_FUNCS", offsetof(VM, prog.funcs)) \
+    X("VM_LINKED", offsetof(VM, linked)) \
+    X("VM_RET_WORD", offsetof(VM, ret_word)) \
+    X("VM_BARRIER_STUB", offsetof(VM, barrier_stub)) \
+    X("VM_BARRIER_WORD", offsetof(VM, barrier_word)) \
     X("HANDLER_SIZE", sizeof(Handler)) \
     X("HANDLER_PC", offsetof(Handler, pc)) \
     X("HANDLER_FUNC", offsetof(Handler, func)) \

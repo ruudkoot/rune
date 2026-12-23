@@ -1430,10 +1430,11 @@ Such an executable carries its symbols, its line table as DWARF and call
 frame information (`runtime/register/README.md`, *What a debugger, a
 profiler and an unwinder read*): gdb and lldb stop at a line of an SML
 source (`break queens.sml:5`) or at a function by its name and its number
-(`break List.go#13`, which gdb completes), name the SML function that runs
-and show the runtime's C below it; `perf`, `addr2line` and `nm` name SML
-functions so too. A backtrace shows
-the innermost SML function alone, whose callers are in the VM's value stack.
+(`break List.go#13`, which gdb completes), and their backtraces show every
+SML function that waits, by name and line, with the runtime's C above and
+below ([native.md](native.md), *Debug information*); `perf`, `addr2line` and
+`nm` name SML functions so too, `perf` the innermost alone, whose callers are
+in the VM's value stack.
 An executable for Windows has the same symbols and DWARF, which gdb and lldb
 read there too, and the unwind entries by which Windows itself, and a
 debugger of its own, walks from the runtime's C through SML code to `main`;

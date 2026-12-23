@@ -57,7 +57,7 @@ an int from its base on, and the base, which is past 2^32, an [`IntInf.int`](../
 signature PE_LINK =
 sig
   exception <a href="#exn-error">Error</a> of string
-  type <a href="#type-input">input</a> = {<a href="#fld-input.name">name</a> : string, <a href="#fld-input.bytes">bytes</a> : Word8Vector.vector}
+  type <a href="#type-input">input</a> = {<a href="#fld-input.name">name</a> : string, <a href="#fld-input.bytes">bytes</a> : Word8Vector.vector, <a href="#fld-input.made">made</a> : bool}
   type <a href="#type-import">import</a> = {<a href="#fld-import.name">name</a> : string, <a href="#fld-import.function">function</a> : bool, <a href="#fld-import.dll">dll</a> : string, <a href="#fld-import.export">export</a> : string}
   type <a href="#type-table">table</a> = {<a href="#fld-table.entry">entry</a> : string, <a href="#fld-table.imports">imports</a> : import list}
   val <a href="#val-table">table</a> : string -&gt; table
@@ -77,18 +77,25 @@ exception Error of string
 An input the linker cannot use, a symbol left undefined or defined
 twice, a relocation it does not apply or that does not reach.
 
+An executable of 2 GiB in memory or more is one whose distances do not.
+
 ### <a name="type-input"></a>`input`
 
 ```sml
-type input = {name : string, bytes : Word8Vector.vector}
+type input = {name : string, bytes : Word8Vector.vector, made : bool}
 ```
 
 An object or an archive: its name, for messages, and its bytes.
+
+`made` says that the bytes are an object the caller has itself just
+made: a file is read under the limits of [`BinfmtLimits.defaults`](../../binfmt/sig/BINFMT_LIMITS.md#val-defaults),
+256 MiB, such an object up to 1 GiB.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-input.name"></a>`name` | `string` |  |
 | <a name="fld-input.bytes"></a>`bytes` | `Word8Vector.vector` |  |
+| <a name="fld-input.made"></a>`made` | `bool` |  |
 
 ### <a name="type-import"></a>`import`
 

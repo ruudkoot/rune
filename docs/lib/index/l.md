@@ -428,7 +428,7 @@
 - `LinAlg` (str): [`math`](../math/str/LinAlg.md)
 - `LinAlgError` (exn): [BALL_LINALG](../realinf/sig/BALL_LINALG.md#exn-linalgerror) (`realinf`)
 - `Line` (con): [LINE_EDIT](../terminal/sig/LINE_EDIT.md#con-line) (`terminal`), [ODF_DRAW](../odf/sig/ODF_DRAW.md#con-line) (`odf`), [SVG](../svg/sig/SVG.md#con-line) (`svg`)
-- `line` (type): [EXPECTATIONS](../test/runner/sig/EXPECTATIONS.md#type-line) (`test/runner`), [FONT_LAYOUT](../font/sig/FONT_LAYOUT.md#type-line) (`font`)
+- `line` (type): [EXPECTATIONS](../test/runner/sig/EXPECTATIONS.md#type-line) (`test/runner`), [FONT_LAYOUT](../font/sig/FONT_LAYOUT.md#type-line) (`font`), [NATIVE_OBJECT](../native/sig/NATIVE_OBJECT.md#type-line) (`native`)
 - `line` (val): [PLOT](../plot/sig/PLOT.md#val-line) (`plot`), [PRETTY](../pretty/sig/PRETTY.md#val-line) (`pretty`), [SVG_BUILD](../svg/sig/SVG_BUILD.md#val-line) (`svg`), [WIN32_GUI_DRIVER](../ffi/win32/common/sig/WIN32_GUI_DRIVER.md#val-line) (`ffi/win32/common`)
 - `Reader.line` (val): [NET_STREAM](../net/sig/NET_STREAM.md#val-reader.line) (`net`)
 - `Line3dChart` (con): [OOXML_CHART](../ooxml/sig/OOXML_CHART.md#con-line3dchart) (`ooxml`)

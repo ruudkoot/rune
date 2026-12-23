@@ -26,7 +26,7 @@ dynamically linked executable, the
 native back end's (docs/plans/performance/ir-and-optimization.md, M12,
 M16, M21, D32 C, from E14's prototype), on [`BinfmtElf`](../../binfmt/str/BinfmtElf.md) and [`BinfmtAr`](../../binfmt/str/BinfmtAr.md). It reads
 relocatable objects and `ar` archives (a member is pulled for each strong
-symbol still undefined, until none is) and a table of what they import:
+symbol still undefined, until none is, from the first archive that has it) and a table of what they import:
 no shared object, linker script or start file. The objects are
 position-independent and reach what is imported through the global offset
 table (`gcc -fPIC -fno-plt`), which the linker takes away again where the
@@ -53,7 +53,7 @@ addends are [`IntInf.int`](../../basis/sig/INTEGER.md#type-int).
 signature ELF_LINK =
 sig
   exception <a href="#exn-error">Error</a> of string
-  type <a href="#type-input">input</a> = {<a href="#fld-input.name">name</a> : string, <a href="#fld-input.bytes">bytes</a> : Word8Vector.vector, <a href="#fld-input.digest">digest</a> : string option}
+  type <a href="#type-input">input</a> = {<a href="#fld-input.name">name</a> : string, <a href="#fld-input.bytes">bytes</a> : Word8Vector.vector, <a href="#fld-input.digest">digest</a> : string option, <a href="#fld-input.made">made</a> : bool}
   type <a href="#type-import">import</a> = {<a href="#fld-import.name">name</a> : string, <a href="#fld-import.function">function</a> : bool, <a href="#fld-import.version">version</a> : (string * string) option}
   type <a href="#type-table">table</a> = {<a href="#fld-table.interp">interp</a> : string, <a href="#fld-table.needed">needed</a> : string list, <a href="#fld-table.imports">imports</a> : import list, <a href="#fld-table.digest">digest</a> : string option}
   val <a href="#val-table">table</a> : string -&gt; table
@@ -73,22 +73,27 @@ exception Error of string
 An input the linker cannot use, a symbol left undefined or defined
 twice, a relocation it does not apply or that does not reach.
 
+An executable of 2 GiB in memory or more is one whose distances do not.
+
 ### <a name="type-input"></a>`input`
 
 ```sml
-type input = {name : string, bytes : Word8Vector.vector, digest : string option}
+type input = {name : string, bytes : Word8Vector.vector, digest : string option, made : bool}
 ```
 
 An object or an archive: its name, for messages, and its bytes.
 
 `digest` is one of the bytes where the caller has it, by which the
-build-id then knows the input.
+build-id then knows the input. `made` says that the bytes are an object
+the caller has itself just made: a file is read under the limits of
+[`BinfmtLimits.defaults`](../../binfmt/sig/BINFMT_LIMITS.md#val-defaults), 256 MiB, such an object up to 1 GiB.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | <a name="fld-input.name"></a>`name` | `string` |  |
 | <a name="fld-input.bytes"></a>`bytes` | `Word8Vector.vector` |  |
 | <a name="fld-input.digest"></a>`digest` | `string option` |  |
+| <a name="fld-input.made"></a>`made` | `bool` |  |
 
 ### <a name="type-import"></a>`import`
 

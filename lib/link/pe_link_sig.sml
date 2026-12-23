@@ -34,8 +34,9 @@
 signature PE_LINK =
 sig
   (* An input the linker cannot use, a symbol left undefined or defined
-     twice, a relocation it does not apply or that does not reach, an
-     executable of 2 GiB in memory or more. *)
+     twice, a relocation it does not apply or that does not reach.
+
+     An executable of 2 GiB in memory or more is one whose distances do not. *)
   exception Error of string
 
   (* An object or an archive: its name, for messages, and its bytes.

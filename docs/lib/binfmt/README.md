@@ -29,7 +29,7 @@ linker, and the `readelf`/`objdump`\-style `Pretty` and JSON formatters are in
 - [`BinfmtPe`](str/BinfmtPe.md) ([`BINFMT_PE`](sig/BINFMT_PE.md)) — Windows COFF `.obj` and PE32/PE32+ `.exe`/`.dll` reader and writer, and record encoders for linkers.
 - [`BinfmtMacho`](str/BinfmtMacho.md) ([`BINFMT_MACHO`](sig/BINFMT_MACHO.md)) — Mach-O 32/64 (LE &amp; BE) and Universal Fat binary reader and writer.
 - [`BinfmtAr`](str/BinfmtAr.md) ([`BINFMT_AR`](sig/BINFMT_AR.md)) — GNU/SysV, BSD/macOS, and Windows COFF static archive (`.a`/`.lib`) reader and writer.
-- [`BinfmtDwarf`](str/BinfmtDwarf.md) ([`BINFMT_DWARF`](sig/BINFMT_DWARF.md)) — DWARF v2–v5 `.debug_line`, `.debug_info`, and `.eh_frame` CFI unwind codec &amp; evaluator.
+- [`BinfmtDwarf`](str/BinfmtDwarf.md) ([`BINFMT_DWARF`](sig/BINFMT_DWARF.md)) — DWARF v2–v5 `.debug_line`, `.debug_info`, and `.eh_frame` and `.debug_frame` CFI unwind codec &amp; evaluator, with expressions written.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 

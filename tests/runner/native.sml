@@ -47,6 +47,7 @@ struct
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 3600,
        cap = 0, cpus = 1, memory = 4000, pools = ["lang", "matrix"], exclusive = false, after = [], judge = failLines}) end
   fun command ["native-exe-faults"] = SOME (NativeChecks.protect "exe-faults" NativeFaults.exe)
+    | command ["native-exe-faults", "backtraces"] = SOME (NativeChecks.protect "exe-faults" NativeFaults.backtraces)
     | command ["native-prepare-asan"] = SOME (NativeChecks.protect "prepare-asan" prepareAsan)
     | command ["native-basis-stress", "stack"] = SOME (NativeChecks.protect "basis-stress" (fn () => stressBasis false))
     | command ["native-basis-stress", "native"] = SOME (NativeChecks.protect "basis-native-stress" (fn () => stressBasis true))
@@ -63,8 +64,8 @@ struct
   (* a native executable (--native -o PROG) run with the heap's limit *)
   fun limited (heapLimit, exe) = ["env", "RUNEVM_OPTIONS=--heap-limit " ^ heapLimit, exe]
   (* the debug information of native executables (rune
-     --native -o PROG; NativeChecks.exeDebug and exeDebugger), whose runs
-     are the oracle exe's (tests/runner/oracles.sml) *)
+     --native -o PROG; NativeChecks.exeDebug, exeDebugger and
+     exeBacktraces), whose runs are the oracle exe's (tests/runner/oracles.sml) *)
   val exeMade = ["bin/rune-native-check", "bin/rune", "bin/runevm", "build/librunevm.a", "build/native-link.txt"]
   fun exeJob (name, args, memory) =
     (Test.requires ["native-host"] o Test.needs exeMade) (Test.it name {program = "/bin/sh",
@@ -75,13 +76,14 @@ struct
   fun exeDebug (name, src, memory) = Test.requires ["readelf", "nm", "addr2line", "llvm-dwarfdump"]
                                                    (exeJob (name, ["native-exe-debug", src], memory))
   (* and of those for AArch64 (M21), read here by its binutils *)
-  fun exeDebugA64 (name, src, memory) =
-    (Test.requires ["readelf", "aarch64-binutils", "llvm-dwarfdump"]
-     o Test.needs ["bin/rune-native-check", "bin/rune", "bin/runevm", "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"])
+  fun exeJobA64 (name, command, src, memory) =
+    Test.needs ["bin/rune-native-check", "bin/rune", "bin/runevm", "build/aarch64-linux/librunevm.a", "build/aarch64-linux/native-link.txt"]
       (Test.it name {program = "/bin/sh",
-         args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-native-check native-exe-debug --aarch64 " ^ quote src],
+         args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-native-check " ^ command ^ " --aarch64 " ^ quote src],
          env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds 1800,
          cap = 0, cpus = 1, memory = memory, pools = [], exclusive = false, after = [], judge = failLines} : Run.command Test.tree)
+  fun exeDebugA64 (name, src, memory) =
+    Test.requires ["readelf", "aarch64-binutils", "llvm-dwarfdump"] (exeJobA64 (name, "native-exe-debug", src, memory))
   val exe =
     let
       fun named prefix src = (prefix ^ OS.Path.base (OS.Path.file src), src, 1000)
@@ -104,6 +106,12 @@ struct
              @ List.map (exeDebugA64 o named "aot.") (glob ("tests/aot", ".sml")))),
          Test.tag "check" (Test.describe "debuggers"
            (List.map (fn name => Test.requires [name] (exeJob (name, ["native-exe-debugger", name], 1000))) ["gdb", "lldb"])),
+         (Test.tag "campaign-only" o Test.tag "nightly") (Test.describe "backtraces"
+           (List.map (fn name => Test.requires [name] (exeJob (name, ["native-exe-backtraces", name], 1000))) ["gdb", "lldb"]
+            @ [(Test.requires ["native-host", "gdb"] o Test.needs exeMade) (LibHosts.job ("faults", ["native-exe-faults", "backtraces"], [], 1000))])),
+         (Test.tag "campaign-only" o Test.tag "nightly" o Test.tag "test-portability" o Test.tag "portability") (Test.describe "backtraces-aarch64"
+           (List.map (fn name => Test.requires [name, "aarch64-binutils", "qemu"] (exeJobA64 (name, "native-exe-backtraces", name, 1000)))
+                     ["gdb-multiarch", "lldb"])),
          (Test.tag "check" o Test.requires ["native-host", "readelf", "nm", "addr2line", "llvm-dwarfdump", "gdb"] o Test.needs exeMade)
            (LibHosts.job ("faults", ["native-exe-faults"], [], 1000))]
     end
@@ -113,7 +121,7 @@ struct
      {name = "llvm-dwarfdump", probe = "command -v llvm-dwarfdump || { for d in /usr/bin/llvm-dwarfdump-*; do test ! -x \"$d\" || exit 0; done; exit 1; }",
       hint = "install LLVM tools for DWARF file, line and column checks"}]
     @ List.map (fn name => {name = name, probe = "command -v " ^ name,
-                           hint = "install " ^ name ^ " for native debug checks"}) ["readelf", "nm", "addr2line", "gdb", "lldb"]
+                           hint = "install " ^ name ^ " for native debug checks"}) ["readelf", "nm", "addr2line", "gdb", "gdb-multiarch", "lldb"]
     @ [{name = "aarch64-binutils", probe = "command -v aarch64-linux-gnu-nm && command -v aarch64-linux-gnu-addr2line",
         hint = "install binutils-aarch64-linux-gnu to read AArch64's native executables"}]
     @ [{name = "llvm-readobj", probe = "command -v llvm-readobj",

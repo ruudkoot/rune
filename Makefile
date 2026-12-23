@@ -3184,7 +3184,8 @@ dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.im
 	  --linux x86_64=bin/dist/runevm --linux i686=bin/dist/runevm32 \
 	  --linux aarch64=bin/dist/runevm-aarch64 --linux ppc64=bin/dist/runevm-ppc64 \
 	  --windows x86_64=bin/dist/runevm.exe --windows i686=bin/dist/runevm32.exe \
-	  $(foreach t,$(DIST_NATIVE),--native $(t)=$(DIST_EXE)/$(t))
+	  $(foreach t,$(DIST_NATIVE),--native $(t)=$(DIST_EXE)/$(t)) \
+	  --gmp-license '$(GMP_DIST_NATIVE_PREFIX)/share/licenses/gmp'
 
 # The air-gap kit (docs/testing.md, The air-gap kit): the Linux x86-64 part of
 # the archive above, with the stack VM and the case program compiled for both

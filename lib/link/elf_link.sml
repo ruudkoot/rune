@@ -448,7 +448,11 @@ struct
         in if si <= 0 orelse si >= Vector.length ps then NONE else Vector.sub (ps, si) end
 
       (* .eh_frame ends with a zero terminator; its search table: a header of
-         twelve bytes, then each description's beginning and place *)
+         twelve bytes, then each description's beginning and place. Of the
+         descriptions of an object that begin at one place the last is in the
+         table, which what unwinds a running program looks in, and the others
+         are for a debugger that reads the section (NativeObject). The room
+         they would have had is left at the table's end. *)
       val () = if Array.sub (osize, ehIx) > 0 then Array.update (osize, ehIx, Array.sub (osize, ehIx) + 4) else ()
 
       (* each object's relocations of the sections it keeps *)
@@ -1001,13 +1005,17 @@ struct
             fun s32 at = IntInf.toInt (Word32.toLargeIntX
                            (Binary.getU32LE (Word8ArraySlice.vector (Word8ArraySlice.slice (image, at, SOME 4)), 0)))
             fun begins at = at + 8 + s32 (at + 8)
-            val table = ListSort.sort (fn ((a, _), (b, _)) => Int.compare (a, b))
-                          (List.tabulate (nframes, fn i => let val at = eh + dynSub (frames, i) in (begins at, at) end))
+            fun lastOnly ((a as (begins, _)) :: (rest as (begins', _) :: _)) =
+                  if begins = begins' then lastOnly rest else a :: lastOnly rest
+              | lastOnly xs = xs
+            val table = lastOnly
+                          (ListSort.sort (fn ((a, p), (b, q)) => case Int.compare (a, b) of EQUAL => Int.compare (p, q) | c => c)
+                            (List.tabulate (nframes, fn i => let val at = eh + dynSub (frames, i) in (begins at, at) end)))
           in
             putInt (image, hdr, 1, 1);
             putInt (image, hdr + 1, 0x1B, 1); putInt (image, hdr + 2, 0x03, 1); putInt (image, hdr + 3, 0x3B, 1);
             putInt (image, hdr + 4, eh - (hdr + 4), 4);
-            putInt (image, hdr + 8, nframes, 4);
+            putInt (image, hdr + 8, List.length table, 4);
             ignore (List.foldl (fn ((b, at), o') => (putInt (image, o', b - hdr, 4); putInt (image, o' + 4, at - hdr, 4); o' + 8))
                                (hdr + 12) table)
           end

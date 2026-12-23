@@ -31,4 +31,4 @@ linker, and the `readelf`/`objdump`-style `Pretty` and JSON formatters are in
 - `BinfmtPe` (`BINFMT_PE`) — Windows COFF `.obj` and PE32/PE32+ `.exe`/`.dll` reader and writer, and record encoders for linkers.
 - `BinfmtMacho` (`BINFMT_MACHO`) — Mach-O 32/64 (LE & BE) and Universal Fat binary reader and writer.
 - `BinfmtAr` (`BINFMT_AR`) — GNU/SysV, BSD/macOS, and Windows COFF static archive (`.a`/`.lib`) reader and writer.
-- `BinfmtDwarf` (`BINFMT_DWARF`) — DWARF v2–v5 `.debug_line`, `.debug_info`, and `.eh_frame` CFI unwind codec & evaluator.
+- `BinfmtDwarf` (`BINFMT_DWARF`) — DWARF v2–v5 `.debug_line`, `.debug_info`, and `.eh_frame` and `.debug_frame` CFI unwind codec & evaluator, with expressions written.

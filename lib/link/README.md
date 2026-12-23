@@ -14,7 +14,7 @@ an archive is searched.
 ## For Linux
 
 `ElfLink.link` takes its inputs in order, pulls archive members for the
-symbols still undefined, and takes what is left from a table of imports, which
+symbols still undefined, each from the first archive that has it, and takes what is left from a table of imports, which
 says of each symbol whether it is a function and which version of which shared
 library it is; it reads no shared object, linker script or start file of a C
 compiler's. The runtime it links a program with is built for it (`make
@@ -42,7 +42,8 @@ The executable is what the distributions' compilers make by default: its
 imports bound when it is loaded, all that the loader writes read-only after
 that (full RELRO), no segment both writable and executable, the features of
 CET that every input keeps to, the search table of the frame descriptions
-(`.eh_frame_hdr`) and a build-id, which is the same for the same inputs. After
+(`.eh_frame_hdr`), the last of those that begin at one place where there are
+several, and a build-id, which is the same for the same inputs. After
 its segments come the inputs' symbols (`.symtab`) and, where asked, their
 debug sections, joined by name and relocated (M17). The library is pure: the
 caller reads the inputs and writes the file.

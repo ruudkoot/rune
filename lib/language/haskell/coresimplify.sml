@@ -54,7 +54,7 @@ struct
   fun cheap (opts : options) (p : program) : program =
     if #cheap opts then (setup opts; CoreSimplifyCheap.program p) else p
 
-  (* a let whose body is a case of its variable, made that case (E12, R58) *)
+  (* a let whose body is a case of its variable, made that case (E12) *)
   fun letCase (opts : options) (p : program) : program = (setup opts; CoreSimplifyLetCase.program p)
 
   (* strictness (M24): workers and wrappers, which the next round inlines *)
