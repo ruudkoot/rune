@@ -101,26 +101,30 @@ above. `--units --whole` makes the whole program of the units' Mid, with every
 pass of its level.
 
 What that costs a program's run, in instructions at tier 2 against the same
-program compiled whole at the same level (ir-and-optimization M9; the VM as it
-runs by default, under `perf stat -e instructions:u`; geometric means; before
-M9 in brackets; -O1's first and last with M6 and M15 to M17 merged, the last on
-its larger sources):
+program compiled whole at the same level (the VM as it runs by default, under
+`perf stat -e instructions:u`; geometric means, on 2026-12-23, at the close of
+ir-and-optimization's M9, and before M9 in brackets):
 
 | Level | MLton's 49 benchmarks | `tests/perf`'s 16, each run 20 to 40 times over | The compiler, compiling itself |
 |---|---:|---:|---:|
-| `-O1` | 1.037 (1.191) | 1.057 (1.121) | 1.032 (1.141) |
-| `-O2` | 1.072 (1.249) | 1.058 (1.176) | -- |
+| `-O1` | 1.037 (1.191) | 1.054 (1.121) | 1.032 (1.141) |
+| `-O2` | 1.075 (1.249) | 1.058 (1.176) | -- |
 
-The furthest at `-O1` are `tensor` (1.27), `net_echo` (1.24) and `fxp` (1.13);
-at `-O2` `peek` (1.58), `tensor` (1.49), `knuth-bendix` (1.41) and
-`count-graphs` (1.36). (`peek`'s loop is given four functions made where it is
+M9 meant units to run within 5% of whole at `-O1`, and no program past 1.5
+times it. MLton's benchmarks and the compiler do; `tests/perf` does not, for two
+programs, `intinf_fact` (1.38) and `net_echo` (1.24), and one program is past
+1.5, `pidigits` (1.85). `pidigits` and `intinf_fact` run 25 and 15 million
+instructions whole, and what they lose is most of it their start: a program in
+units holds every function of the units it takes, which the VM reads and checks,
+so that one that prints a line with `TextIO` runs in 21.6 million instructions
+where the same compiled whole runs in 2.2. Without the two, MLton's are 1.025 and
+`tests/perf`'s 1.035.
+
+The furthest otherwise are, at `-O1`, `tensor` (1.27), `zern` (1.12) and `fxp`
+(1.11); at `-O2`, `peek` (1.58), `tensor` (1.49), `knuth-bendix` (1.40) and
+`count-graphs` (1.36). `peek`'s loop is given four functions made where it is
 called; with `once` in a unit that call is not specialised for them, where a
-whole program specialises it in the copy it puts in the caller's own one
-caller.) A program in units also holds every function of the
-units it takes, which the VM reads and checks: one that prints a line with
-`TextIO` runs in 21.6 million instructions where the same compiled whole runs
-in 2.2, which is most of what `pidigits` (1.85) and `intinf_fact` (1.38), runs
-of 25 and 15 million, lose.
+whole program specialises it in the copy it puts in the caller's own one caller.
 
 ## Source modes
 
