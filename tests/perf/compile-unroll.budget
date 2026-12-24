@@ -1,6 +1,6 @@
 generate unroll 500
 compile -O2 @gen
 nostack the positions of a recursion the inliner unrolls, a chain of inlined frames for each time round (Code.inlineIdx), the same for both targets
-instructions 54764546
-bytes 55366132
-objects 1977031
+instructions 54840139
+bytes 55402142
+objects 1977054

@@ -2,6 +2,6 @@ generate funapp 40 80
 compile @gen
 nostack the front end's cost on the module language, the same on both VMs: measured on Rune as shipped alone
 scale funapp 40 320 1.1
-instructions 46213875
-bytes 60180199
-objects 1943048
+instructions 46225919
+bytes 60180392
+objects 1943056

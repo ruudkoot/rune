@@ -11,10 +11,15 @@
      value and the running closure: along dominators -- an object's fields
      that Lower reads never change once it runs (Low.fixedRead);
    * a constant that is a small number or a character, and unit: along
-     dominators, but not past a call (constants), where tier 2 would keep
-     it in a frame's slot and load it again, where it now folds it into the
+     dominators, but not past a call, where tier 2 would keep it in a
+     frame's slot and load it again, where it now folds it into the
      instruction that uses it (E10: fib 1.8% more instructions at tier 2
-     across calls);
+     across calls); and in a loop, or behind one, in its block alone (near):
+     the 1 that a loop's head takes from its counter was the 1 that arms of
+     a match in it give, and held a register through every turn
+     (tests/perf's dispatch_word 14% more instructions at tier 2). One
+     that is not shared so has the key of the other still, and what is made
+     of the two is shared (equal);
    * a global, or a result's slot: in a block, not past a call or a
      SetGlobal.
    Not a nullary constructor, which Low knows by its tag alone, nor an
@@ -33,12 +38,12 @@
    only its parameters live across the jump back (Regs).
 
    Each key is integers (Cse.key): the operation with the representation of
-   the variable it defines, its fields, and its variables as renamed so
-   far. The known values are a table of keys, each to the variables that
-   made it, innermost first, with the count at which each was made: one is
-   seen where the count is past the start of its operation's scope -- the
-   block's, the last call's, the last root's -- and is taken away as the
-   walk leaves the dominator it was made in. *)
+   the variable it defines, its fields, and its variables as renamed so far,
+   equal constants as one. The known values are a table of keys, each to the
+   variables that made it, innermost first, with the count at which each was
+   made: one is seen where the count is past the start of its operation's
+   scope -- the block's, the last call's, the last root's -- and is taken away
+   as the walk leaves the dominator it was made in. *)
 structure Gvn =
 struct
   structure L = Low
@@ -124,26 +129,39 @@ struct
       val nvars = #nvars f
       val sub = Array.array (nvars, ~1)
       fun s v = let val w = Array.sub (sub, v) in if w >= 0 then w else v end
+      (* the variable that stands for each in a key, ~1 for itself: for a
+         constant that stays, the first equal one known where it is made *)
+      val equal = Array.array (nvars, ~1)
+      fun e v = let val v = s v val w = Array.sub (equal, v) in if w >= 0 then w else v end
+      (* whether a constant stays so; and whether a definition went after,
+         which may have been all that read it *)
+      val twins = ref false
+      val orphans = ref false
       val reps = #reps f
       val nreps = Vector.length reps
       (* an operation's number, below 16, with the representation of v *)
       fun oper (number : int, v : L.var) : int = if v < nreps then number + 16 * L.repCode (Vector.sub (reps, v)) else number
       (* whether any definition goes; the count of what is made, and where
          each scope starts: that of what is shared along dominators, that
-         of a constant, not past a call, and that of a global, in a block
-         and not past a call *)
+         of a constant's key, not past a call, that of the constant itself,
+         in a loop its block's too, and that of a global, in a block and not
+         past a call; and whether a loop's head dominates the block *)
       val any = ref false
       val count = ref 0
       val dominated = ref 0
       val constants = ref 0
+      val near = ref 0
       val block = ref 0
+      val looping = ref false
       (* a block, and those it dominates; made below is the hashes of what
          it made known, the last first *)
       fun walk (i : int) : unit =
         let
           val b = Vector.sub (blocks, i)
-          val saved = (!dominated, !constants)
+          val saved = (!dominated, !constants, !near, !looping)
+          val () = if Array.sub (header, i) then looping := true else if Array.sub (roots, i) then looping := false else ()
           val () = if Array.sub (header, i) orelse Array.sub (roots, i) then (dominated := !count; constants := !count) else ()
+          val () = if !looping orelse Array.sub (roots, i) then near := !count else ()
           val () = block := !count
           (* v, whose value has the key k: another variable's, where one
              made since the count start has it *)
@@ -153,7 +171,23 @@ struct
               fun push () = (Cse.push (known, h, k, (v, !count)); count := !count + 1; h :: made)
             in
               case Cse.find (known, h, k) of
-                SOME (w, c) => if c >= start andalso Pass.spend () then (Array.update (sub, v, w); any := true; made) else push ()
+                SOME (w, c) =>
+                  if c >= start andalso Pass.spend () then
+                    (Array.update (sub, v, w); any := true; if !twins then orphans := true else (); made)
+                  else push ()
+              | NONE => push ()
+            end
+          (* v, a constant of the key k: another variable's, where one made
+             near has it; else made here, equal in the keys to one known *)
+          fun constant (v, k, made) =
+            let
+              val h = Cse.hash k
+              fun push () = (Cse.push (known, h, k, (v, !count)); count := !count + 1; h :: made)
+            in
+              case Cse.find (known, h, k) of
+                SOME (w, c) =>
+                  if c >= !near andalso Pass.spend () then (Array.update (sub, v, w); any := true; made)
+                  else (if c >= !constants then (Array.update (equal, v, e w); twins := true) else (); push ())
               | NONE => push ()
             end
           (* what is shared along dominators, where it reads nothing that
@@ -161,21 +195,21 @@ struct
           fun fixed (v, p, k, made) = if L.fixedRead p then share (v, k, !dominated, made) else made
           (* a call, a SetGlobal, and a primitive that writes or is the
              system's end what a scope of a call knows *)
-          fun kill made = (constants := !count; block := !count; made)
+          fun kill made = (constants := !count; near := !count; block := !count; made)
           fun def (v, p, made) =
             case p of
               L.Const c =>
                 (case Cse.smallCode c of
-                   SOME (kind, w) => share (v, Key (oper (1, v), kind, w, none, []), !constants, made)
+                   SOME (kind, w) => constant (v, Key (oper (1, v), kind, w, none, []), made)
                  | NONE => made)
-            | L.Unit => share (v, Key (oper (2, v), 0, none, none, []), !constants, made)
+            | L.Unit => constant (v, Key (oper (2, v), 0, none, none, []), made)
             | L.Env i => fixed (v, p, Key (oper (4, v), i, none, none, []), made)
             | L.Self => share (v, Key (oper (5, v), 0, none, none, []), !dominated, made)
-            | L.Select (i, x) => fixed (v, p, Key (oper (6, v), i, s x, none, []), made)
-            | L.Field (t, i, x) => fixed (v, p, Key (oper (7, v), t, s x, i, []), made)
-            | L.Decon (t, x) => fixed (v, p, Key (oper (8, v), t, s x, none, []), made)
-            | L.ConTag x => fixed (v, p, Key (oper (9, v), 0, s x, none, []), made)
-            | L.ExnCon x => fixed (v, p, Key (oper (10, v), 0, s x, none, []), made)
+            | L.Select (i, x) => fixed (v, p, Key (oper (6, v), i, e x, none, []), made)
+            | L.Field (t, i, x) => fixed (v, p, Key (oper (7, v), t, e x, i, []), made)
+            | L.Decon (t, x) => fixed (v, p, Key (oper (8, v), t, e x, none, []), made)
+            | L.ConTag x => fixed (v, p, Key (oper (9, v), 0, e x, none, []), made)
+            | L.ExnCon x => fixed (v, p, Key (oper (10, v), 0, e x, none, []), made)
             | L.Prim (name, xs) =>
                 (* its effects as Effects', for those of the VM; a primitive
                    of the compiler's own that Low still has has every one *)
@@ -185,9 +219,9 @@ struct
                     if name = "unsafe_cast" then made
                     else
                       share (v, case xs of
-                                  [x] => Key (oper (12, v), id, s x, none, [])
-                                | [x, y] => Key (oper (12, v), id, s x, s y, [])
-                                | x :: y :: more => Key (oper (12, v), id, s x, s y, List.map s more)
+                                  [x] => Key (oper (12, v), id, e x, none, [])
+                                | [x, y] => Key (oper (12, v), id, e x, e y, [])
+                                | x :: y :: more => Key (oper (12, v), id, e x, e y, List.map e more)
                                 | [] => Key (oper (12, v), id, none, none, []), !dominated, made)
                   else if Effects.has (vm, Effects.orb (Effects.writes, Effects.system)) then kill made
                   else made
@@ -209,12 +243,25 @@ struct
         in
           unmake made;
           dominated := #1 saved;
-          constants := #2 saved
+          constants := #2 saved;
+          near := #3 saved;
+          looping := #4 saved
         end
       val () = List.app walk (Array.sub (children, n))
+      (* a constant that nothing reads any more, whose reader was shared *)
+      val unread : L.var -> bool =
+        if not (!orphans) then fn _ => false
+        else
+          let
+            val read = Array.array (nvars, false)
+            fun mark v = Array.update (read, s v, true)
+            fun instr (L.Def (v, p)) = if Array.sub (sub, v) >= 0 then () else List.app mark (L.uses p)
+              | instr _ = ()
+            val () = List.app (fn (b : L.block) => (List.app instr (#instrs b); List.app mark (L.transferUses (#transfer b)))) (#blocks f)
+          in fn v => Array.sub (equal, v) >= 0 andalso not (Array.sub (read, v)) end
       fun kept [] = []
         | kept (L.Def (v, p) :: rest) =
-            if Array.sub (sub, v) >= 0 then kept rest else L.Def (v, L.mapOperation s p) :: kept rest
+            if Array.sub (sub, v) >= 0 orelse unread v then kept rest else L.Def (v, L.mapOperation s p) :: kept rest
         | kept (i :: rest) = i :: kept rest
       fun blockOf ({label, params, instrs, transfer} : L.block) : L.block =
         {label = label, params = params, instrs = kept instrs, transfer = L.mapTransfer s transfer}
@@ -225,7 +272,7 @@ struct
         {id = #id f, name = #name f, params = #params f, ncaptured = #ncaptured f, nvars = #nvars f,
          blocks = List.map blockOf (#blocks f), pos = #pos f,
          (* a variable whose definition went has no representation *)
-         reps = Vector.mapi (fn (x, r) => if x < nvars andalso Array.sub (sub, x) >= 0 then L.RAny else r) reps,
+         reps = Vector.mapi (fn (x, r) => if x < nvars andalso (Array.sub (sub, x) >= 0 orelse unread x) then L.RAny else r) reps,
          result = #result f, captures = #captures f}
     end
 

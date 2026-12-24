@@ -1,4 +1,4 @@
 compile tests/perf/compile-sigs.sml
-instructions 32830107
-bytes 33758190
-objects 1180852
+instructions 32847106
+bytes 33761842
+objects 1180905

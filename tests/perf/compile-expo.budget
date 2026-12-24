@@ -1,6 +1,6 @@
 generate expo 20
 compile @gen
 nostack the front end's cost on the module language, the same on both VMs: measured on Rune as shipped alone
-instructions 2514184
-bytes 4287448
-objects 102494
+instructions 2519851
+bytes 4287650
+objects 102502

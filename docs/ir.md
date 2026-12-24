@@ -455,15 +455,28 @@ counted):
   at tier 2, `zebra` (2.1%): `gvn` leaves its loop 15 reads of what its
   closure captured where there were 87, and so keeps those values across
   the loop's ten calls.
-* `-O2` gains what `-O1` does. Against itself without the three, no
-  program of MLton's runs over 1% more instructions at tier 2 (`pidigits`
-  0.9%, a run of 21,543 instructions in the VM); of `tests/perf`'s,
-  `dispatch_word` runs 5.6% more, `dispatch_ofchar` 4.6%,
-  `dispatch_ofint` 3.2%, `dispatch_negint` 3.1% and `dispatch_sparse`
-  1.6%, all of it `gvn`'s: `-O2` puts the match, called once, in its loop,
-  and the 0 that the loop tests is then the 0 that some of its arms
-  return, so that it holds a register through every turn of the loop where
-  the arm had an immediate operand (4 to 14 machine instructions a call).
+* `-O2` gains what `-O1` does. Against itself without the three, no program
+  of MLton's runs over 1% more instructions at tier 2 (`pidigits` 0.9%, a
+  run of 21,543 instructions in the VM); of `tests/perf`'s, `dispatch_word`
+  runs 5.6% more, `dispatch_ofchar` 4.6%, `dispatch_ofint` 3.2%,
+  `dispatch_negint` 3.1% and `dispatch_sparse` 1.6%, all of it `gvn`'s:
+  `-O2` puts the match, called once, in its loop, and the 0 that the loop
+  tests is then the 0 that some of its arms return, so that it holds a
+  register through every turn of the loop where the arm had an immediate
+  operand (4 to 14 machine instructions a call). Since 2026-12-24 a constant
+  in a loop is shared in its block alone: `dispatch_word` runs 12.3% fewer
+  instructions at tier 2, `dispatch_negint` 8.2%, `dispatch_ofchar` 5.4%,
+  `dispatch_ofint` 4.4% and `dispatch_sparse` 3.6%, each within 1.1% of what
+  it ran before the roadmap, at `-O1` as at `-O2`; of the 105 programs of
+  *The optimisation levels* none runs over 1% more, and the compiler runs
+  0.05% fewer, for 0.07% of its compile. Measured beside it: every constant
+  shared in its block alone, in a loop or not, which ran MLton's programs
+  0.6% more (`even-odd` 21%, `matrix-multiply` 7.2%, `fib` 3.5%); one shared
+  but out of a loop's head, which left `dispatch_negint` and
+  `dispatch_ofint` half their loss; and none shared, tried on `tests/perf`
+  and `fib` (`word_bits` 5.4% and `fib` 3.5% worse). Native code runs the
+  same with any of them, since its selection makes a constant again at each
+  use.
 * `noreturn` cut what follows a call of a function that never returns,
   by a fact of its own in the summaries (*Effects*), from `-O1` by D23. It
   met neither level's rule and was taken out (the owner's word of
@@ -2478,31 +2491,33 @@ leaves implicit is explicit.
   read fields no step changes once the object runs (`Low.fixedRead`;
   `SetEnv` fills a closure before its code runs), and a ref's, an array's
   and a string's go through primitives, whose effects say so.
-* **Value numbering** (the stage `gvn`, from `-O1`, `--passes` naming it
-  a part of `lower`; M4, D10 B; `lib/compiler/backend/gvn.sml`): what
-  `Lower` makes again where a value is used, and Mid's `cse` cannot see,
-  is the variable of the same operation on the same variables, at the same
-  representation, that a block dominating it made, and its definition
-  goes: a field, a tag, an exception's constructor, a captured value, the
-  running closure and a primitive whose effects are at most raising, along
+* **Value numbering** (the stage `gvn`, from `-O1`, `--passes` naming it a
+  part of `lower`; M4, D10 B; `lib/compiler/backend/gvn.sml`): what `Lower`
+  makes again where a value is used, and Mid's `cse` cannot see, is the
+  variable of the same operation on the same variables, at the same
+  representation, that a block dominating it made, and its definition goes:
+  a field, a tag, an exception's constructor, a captured value, the running
+  closure and a primitive whose effects are at most raising, along
   dominators; a constant and unit along dominators but never past a call
   (where tier 2 would keep it in a frame's slot and load it again, where it
-  now folds it into the instruction that uses it); a global or a result's
-  slot within a block, up to a call or a `SetGlobal`. Not a nullary
-  constructor, nor an exception's payload, which a match that falls
-  through takes again at another constructor's type
+  now folds it into the instruction that uses it), and in a loop, in every
+  block its head dominates, within the block alone, since one shared held a
+  register through every turn (`tests/ir/gvn-loop.sml`); what is made of two
+  equal constants is shared all the same, and a constant that this leaves
+  unread goes; a global or a result's slot within a block, up to a call or a
+  `SetGlobal`. Not a nullary constructor, nor an exception's payload, which
+  a match that falls through takes again at another constructor's type
   (`tests/ir/gvn-payload.sml`), nor a cast (`unsafe_cast`): two of other
   datatypes may be the same bits, but each variable keeps its type, which
-  `LowShapes` holds its uses to. The dominators are those of the blocks with a root above
-  the entry and every handler's block, worked out in the blocks' order
-  (Cooper, Harvey and Kennedy); nothing is known at a loop's head, since
-  only its parameters live across the jump back. A constant is shared
-  where it is a small number or a character, not a load from the
+  `LowShapes` holds its uses to. The dominators are those of the blocks with
+  a root above the entry and every handler's block, worked out in the
+  blocks' order (Cooper, Harvey and Kennedy); nothing is known at a loop's
+  head, since only its parameters live across the jump back. A constant is
+  shared where it is a small number or a character, not a load from the
   constants' table. A key is integers in `cse`'s table (`Cse.table`), a
-  variable whose definition went has no representation, and a function
-  none of whose definitions goes is left as it was; what results in
-  globals keep (below) holds after it, checked again from level 1
-  (`tests/ir/gvn.sml`).
+  variable whose definition went has no representation, and a function none
+  of whose definitions goes is left as it was; what results in globals keep
+  (below) holds after it, checked again from level 1 (`tests/ir/gvn.sml`).
 
 * **Reads before a loop** (the stage `hoist`, on request alone: *Passes
   that no level runs*; M5, R58; `lib/compiler/backend/hoist.sml`): what a
