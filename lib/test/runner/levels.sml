@@ -512,7 +512,7 @@ struct
         ^ String.concat (List.map (fn {path, cpu, ids} => line ["fault", path, fix cpu, ids]) fault)
         ^ "# catch PATH CPU IDS: the cheapest test of check that killed the mutants IDS the rest does not\n"
         ^ String.concat (List.map (fn {path, cpu, ids} => line ["catch", path, fix cpu, ids]) catch)
-        ^ "# pair PATH CPU: a program in a way of E3's greedy cover of the runtime\n"
+        ^ "# pair PATH CPU: a program in a way of E3's greedy cover of the runtime, and of what the coverage guard missed since\n"
         ^ String.concat (List.map (fn {path, cpu, ...} => line ["pair", path, fix cpu]) pair)
         ^ "# order PROGRAM CPU: E3's greedy order of the differential checks, first first\n"
         ^ String.concat (List.map (fn (p, c) => line ["order", p, fix c]) order)

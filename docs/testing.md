@@ -343,7 +343,8 @@ The level milestone is, of the campaign's tests that are of `check` too:
   mutant of E2 the rest does not, and E3's pairs of a program and a way,
   which reach every line and branch of the runtime that `tests/lang`'s 27
   ways reach (195 of its 196: the last, `rt.limit_heap` in a way of the
-  collector, is nightly, and the others reach what it did);
+  collector, is nightly, and the others reach what it did), with 19 more
+  since, for what they reach no longer (*The coverage guard*);
 - *the programs*, each with its differential checks (`levels/P`,
   `units/P`, `units-stack/P`, `positions/P`, `register/P`,
   `jit/tests_lang_P`, or `levels/P@compiles` where the whole is nightly)
@@ -4135,6 +4136,23 @@ catches: in C3t without `lang/register/rt.tailcall_ref-given-on`, M14 lived
 (`FAIL guard: mutant M14: the milestone set 0, the baseline 1`); in the
 level without `make/check-docs-generated`, T02 and G02 are missed (`FAIL
 guard: fault T02: the milestone set 0, the baseline 1`).
+
+The gap grows without a test leaving the level: with the
+ir-and-optimization roadmap the milestone missed 7 lines and 83 arcs of
+what the campaign's tests of `check` reach, where it had missed a line and
+52 arcs the night before. The compiler works out more of what a program
+computes (no program of the milestone's ways of the stack VM called the
+primitive of `Word.xorb`), the collector makes fewer minor collections in
+a small heap, and new programs reach new lines in ways the milestone does
+not hold. It was closed, on 2026-12-24, by 19 pairs of
+`tests/runner/levels.tsv`, the cheapest that reach every line and arc of
+`build/guard/out/unreached.txt`, 2 s of CPU in all, two of them of
+`tests/lang/rt.int64_unknown-arguments.sml`: its operations on ints and
+words are of numbers from refs, which no pass knows, and it reaches 46 of
+the 49 arcs of a read of an object's kind in the register VM's loop, most
+of the gap of the first baseline. To find such pairs, run the campaign's
+tests one at a time, each with a `GCOV_PREFIX` of its own on the VM
+`build/guard/VARIANT/runevm`, and read which reach the missing lines.
 
 What it costs, at `-j 6` on a 16-processor machine (2026-12-13, under a
 load of 5 to 14 beside other jobs): the nightly part 3,522 CPU-s (808 s;
