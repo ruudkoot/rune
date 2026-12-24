@@ -19,10 +19,10 @@ structure GraphOverlap :> GRAPH_OVERLAP
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`GraphOverlap`](../str/GraphOverlap.md) | Node overlap removal and topology-preserving compaction: VPSC, FTA, Graphviz PRISM over Delaunay/SparseLinAlg, Gephi Noverlap, and Spore compaction. | [lib/graphviz/graph\_overlap.sml](../../../../lib/graphviz/graph_overlap.sml) |
+| [`GraphOverlap`](../str/GraphOverlap.md) | Node overlap removal and topology-preserving compaction: VPSC, FTA, Graphviz PRISM over Delaunay and `SparseKrylov.cg`, Gephi Noverlap, and Spore compaction. | [lib/graphviz/graph\_overlap.sml](../../../../lib/graphviz/graph_overlap.sml) |
 
 Node overlap removal and topology-preserving compaction: VPSC, FTA,
-Graphviz PRISM over Delaunay/SparseLinAlg, Gephi Noverlap, and Spore compaction.
+Graphviz PRISM over Delaunay and [`SparseKrylov.cg`](../../sparse/sig/SPARSE_KRYLOV.md#val-cg), Gephi Noverlap, and Spore compaction.
 
 ## Contents
 
@@ -156,7 +156,7 @@ end
 | --- | --- | --- |
 | <a name="con-overlapvpsc"></a>`OverlapVpsc` |  | Dwyer-Marriott-Stuckey active-set VPSC separation constraints. |
 | <a name="con-overlapfta"></a>`OverlapFta` |  | Force-Transfer Algorithm preserving X/Y relative ordering. |
-| <a name="con-overlapprism"></a>`OverlapPrism` |  | Graphviz PRISM proximity stress model over Delaunay + SparseLinAlg. |
+| <a name="con-overlapprism"></a>`OverlapPrism` |  | Graphviz PRISM proximity stress model over Delaunay + `SparseKrylov.cg`. |
 | <a name="con-overlapnoverlap"></a>`OverlapNoverlap` |  | Gephi iterative R-tree overlap-force repulsion. |
 | <a name="con-compactionspore"></a>`CompactionSpore` |  | Eclipse `elk.sporeCompaction` topology-preserving area reduction. |
 

@@ -1,2 +1,2 @@
-libraries collections io json xml tensor tensor/io math/float math/stats ml ml/io end
+libraries collections io json xml tensor tensor/io sparse math/float math/stats ml ml/io end
 files svm_libsvm_sparse.sml end

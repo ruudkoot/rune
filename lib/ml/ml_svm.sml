@@ -2896,7 +2896,7 @@ struct
 
   datatype design_rep =
       DENSE_MAT of int * int * RealVector.vector
-    | SPARSE_MAT of int * int * SparseLinAlg.csr_mat * int vector * int vector * RealVector.vector
+    | SPARSE_MAT of int * int * SparseMat.f64 * int vector * int vector * RealVector.vector
 
   fun inspectDesign (d : MlMatrix.design) : design_rep =
     case d of
@@ -2907,11 +2907,12 @@ struct
         in
           DENSE_MAT (n, p, xv)
         end
-    | MlMatrix.Sparse a =>
+    | MlMatrix.Sparse a0 =>
         let
-          val (n, p) = MlMatrix.validateSparse a
+          val (n, p) = MlMatrix.validateSparse a0
+          val a = SparseMat.toCsr a0
         in
-          SPARSE_MAT (n, p, a, SparseLinAlg.rowPtr a, SparseLinAlg.colIdx a, SparseLinAlg.valuesReal a)
+          SPARSE_MAT (n, p, a, SparseMat.rowPtr a, SparseMat.colIdx a, SparseMat.valuesReal a)
         end
 
   fun rowNormSqDesign (rep : design_rep, biasSq : real) : RealVector.vector =
@@ -3157,11 +3158,11 @@ struct
             end
         | SPARSE_MAT (_, _, a, _, _, _) =>
             let
-              val at = SparseLinAlg.transpose a
-              val rp = SparseLinAlg.rowPtr at
-              val ci = SparseLinAlg.colIdx at
-              val vals = SparseLinAlg.valuesReal at
-              val nnz = SparseLinAlg.nnz at
+              val at = SparseMat.toCsr (SparseMat.transpose a)
+              val rp = SparseMat.rowPtr at
+              val ci = SparseMat.colIdx at
+              val vals = SparseMat.valuesReal at
+              val nnz = SparseMat.nnz at
             in
               if not fitIntercept then
                 let
@@ -3508,7 +3509,7 @@ struct
             end
         | SPARSE_MAT (_, _, a, _, _, _) =>
             let
-              val prod = SparseLinAlg.matMulDense (a, Tensor.transpose (#coef m))
+              val prod = SparseMat.matMulDense (a, Tensor.transpose (#coef m))
               val int2d = Tensor.reshape (#intercept m, [1, nModels])
             in
               Tensor.add (prod, int2d)
@@ -3749,7 +3750,7 @@ struct
           MlMatrix.Dense t =>
             Tensor.reshape (Blas.matmul (Tensor.contiguous t, wCol), [n])
         | MlMatrix.Sparse a =>
-            Tensor.reshape (SparseLinAlg.matMulDense (a, wCol), [n])
+            Tensor.reshape (SparseMat.matMulDense (a, wCol), [n])
     in
       Tensor.add (prod, Tensor.scalar TensorDtype.f64 (#intercept m))
     end

@@ -293,7 +293,7 @@ struct
 
   type spectral_embed_result = {
     embedding : Tensor.f64,
-    affinityMatrix : SparseLinAlg.csr_mat
+    affinityMatrix : SparseMat.f64
   }
 
   type tsne_result = {
@@ -306,7 +306,7 @@ struct
     embedding : Tensor.f64,
     a : real,
     b : real,
-    graph : SparseLinAlg.csr_mat,
+    graph : SparseMat.f64,
     nNeighbors : int,
     nComponents : int,
     nFeatures : int,
@@ -1334,7 +1334,7 @@ struct
           alpha = 1.0, a = Tensor.contiguous x, b = Tensor.contiguous m,
           beta = 0.0, c = NONE
         }
-    | MlMatrix.Sparse a => SparseLinAlg.matMulDense (a, m)
+    | MlMatrix.Sparse a => SparseMat.matMulDense (a, m)
 
   fun designMatMulT (d : MlMatrix.design, m : Tensor.f64) : Tensor.f64 =
     case d of
@@ -1344,7 +1344,7 @@ struct
           alpha = 1.0, a = Tensor.contiguous x, b = Tensor.contiguous m,
           beta = 0.0, c = NONE
         }
-    | MlMatrix.Sparse a => SparseLinAlg.matMulDenseT (a, m)
+    | MlMatrix.Sparse a => SparseMat.matMulDenseT (a, m)
 
   fun designTotalPopulationVar (d : MlMatrix.design, n : int, p : int) : real =
     let
@@ -1387,12 +1387,13 @@ struct
           in
             sumVar (0, 0.0)
           end
-      | MlMatrix.Sparse a =>
+      | MlMatrix.Sparse a0 =>
           let
-            val sqs = Tensor.toRealVector (SparseLinAlg.colNormsSq a)
-            val ci = SparseLinAlg.colIdx a
-            val vs = SparseLinAlg.valuesReal a
-            val nnz = SparseLinAlg.nnz a
+            val a = SparseMat.toCsr a0
+            val sqs = Tensor.toRealVector (SparseMat.colNormsSq a)
+            val ci = SparseMat.colIdx a
+            val vs = SparseMat.valuesReal a
+            val nnz = SparseMat.nnz a
             val sums = RealArray.array (p, 0.0)
             fun accLp idx =
               if idx >= nnz then ()
@@ -4058,12 +4059,13 @@ struct
 
   (* ---- 12. Spectral Embedding ---- *)
 
-  fun buildGraphLaplacian (wMat : SparseLinAlg.csr_mat, n : int) : SparseLinAlg.csr_mat * RealVector.vector =
+  fun buildGraphLaplacian (wMat0 : SparseMat.f64, n : int) : SparseMat.f64 * RealVector.vector =
     let
+      val wMat = SparseMat.toCsr wMat0
       val deg = RealArray.array (n, 0.0)
-      val rp = SparseLinAlg.rowPtr wMat
-      val ci = SparseLinAlg.colIdx wMat
-      val vs = SparseLinAlg.valuesReal wMat
+      val rp = SparseMat.rowPtr wMat
+      val ci = SparseMat.colIdx wMat
+      val vs = SparseMat.valuesReal wMat
       val () =
         let
           fun rowSum i =
@@ -4101,7 +4103,7 @@ struct
               in rowLp (i + 1, colLp (s, diagAcc)) end
         in rowLp (0, []) end
     in
-      (SparseLinAlg.fromTriplets {rows = n, cols = n, entries = lapTriplets}, invSqrtD)
+      (SparseMat.fromTriplets TensorDtype.f64 {rows = n, cols = n, entries = lapTriplets}, invSqrtD)
     end
 
   fun fitSpectralEmbedding (cfg : spectral_embed_config) (x : Tensor.f64) : spectral_embed_result =
@@ -4138,7 +4140,7 @@ struct
                         end
                   in buildI (i + 1, buildJ (0, acc)) end
             in
-              SparseLinAlg.fromTriplets {rows = n, cols = n, entries = buildI (0, [])}
+              SparseMat.fromTriplets TensorDtype.f64 {rows = n, cols = n, entries = buildI (0, [])}
             end
         | NearestNeighborsEmbed =>
             let
@@ -4149,9 +4151,9 @@ struct
               val idx = MlNeighbors.fitIndex {algo = MlNeighbors.AutoAlgo, metric = MlNeighbors.MetricEuclidean, leafSize = 30}
                           (MlMatrix.Dense xCont)
               val g = MlNeighbors.kneighborsGraph idx {x = MlMatrix.Dense xCont, nNeighbors = nn, mode = "connectivity"}
-              val rp = SparseLinAlg.rowPtr g
-              val ci = SparseLinAlg.colIdx g
-              val vs = SparseLinAlg.valuesReal g
+              val rp = SparseMat.rowPtr g
+              val ci = SparseMat.colIdx g
+              val vs = SparseMat.valuesReal g
               fun symmRow (i, acc) =
                 if i >= n then acc
                 else
@@ -4170,14 +4172,14 @@ struct
                         end
                   in symmRow (i + 1, lp (s, acc)) end
             in
-              SparseLinAlg.fromTriplets {rows = n, cols = n, entries = symmRow (0, [])}
+              SparseMat.fromTriplets TensorDtype.f64 {rows = n, cols = n, entries = symmRow (0, [])}
             end
       val (lapMat, invSqrtD) = buildGraphLaplacian (wMat, n)
       val embArr = RealArray.array (n * dOut, 0.0)
       val () =
         if n <= 250 then
           let
-            val lapDense = SparseLinAlg.toTensor lapMat
+            val lapDense = SparseMat.toTensor lapMat
             val {vectors, ...} = Lapack.eigh {uplo = Lapack.Lower} lapDense
             val vecRv = Tensor.toRealVector (Tensor.contiguous vectors)
             fun iLp i =
@@ -4194,11 +4196,14 @@ struct
           in iLp 0 end
         else
           let
-            val eig = SparseLinAlg.symEigenSmallest {
-              k = dOut + 1, tol = 1.0e~8, maxIter = Int.max (500, 20 * n), seed = #seed cfg
-            } lapMat
-            val vals = #values eig
-            val vecs = #vectors eig
+            val eig = SparseEigen.eigsh {
+              k = dOut + 1, which = SparseEigen.SmallestAlg, tol = 1.0e~8,
+              maxIter = Int.max (500, 20 * n), ncv = NONE,
+              mode = SparseEigen.ModeRegular, seed = #seed cfg
+            } {a = lapMat, b = NONE}
+            val vals = Tensor.toVector (#values eig)
+            val vecsRv = Tensor.toRealVector (Tensor.contiguous (#vectors eig))
+            val dCols = dOut + 1
             val order = List.map #2 (sortByKeyAsc (List.tabulate (Vector.length vals, fn c => (Vector.sub (vals, c), c))))
             val cols = List.drop (order, 1)
             fun iLp i =
@@ -4211,7 +4216,7 @@ struct
                     | cLp (c, colIdx :: rest) =
                         if c >= dOut then ()
                         else
-                          (RealArray.update (embArr, dstBase + c, Vector.sub (Vector.sub (vecs, colIdx), i) * di);
+                          (RealArray.update (embArr, dstBase + c, RealVector.sub (vecsRv, i * dCols + colIdx) * di);
                            cLp (c + 1, rest))
                 in cLp (0, cols); iLp (i + 1) end
           in iLp 0 end
@@ -4223,7 +4228,7 @@ struct
     end
 
   fun spectralEmbedding (r : spectral_embed_result) : Tensor.f64 = #embedding r
-  fun spectralEmbedAffinity (r : spectral_embed_result) : SparseLinAlg.csr_mat = #affinityMatrix r
+  fun spectralEmbedAffinity (r : spectral_embed_result) : SparseMat.f64 = #affinityMatrix r
 
   (* ---- 13. t-SNE (Exact + Barnes-Hut Quadtree/Octree) ---- *)
 
@@ -4535,7 +4540,7 @@ struct
                   in
                     rowTriplets (i + 1, collect (0, probs, acc))
                   end
-              val pMat = SparseLinAlg.fromTriplets {rows = n, cols = n, entries = rowTriplets (0, [])}
+              val pMat = SparseMat.fromTriplets TensorDtype.f64 {rows = n, cols = n, entries = rowTriplets (0, [])}
             in
               (NONE, SOME pMat)
             end
@@ -4633,9 +4638,9 @@ struct
               let
                 val root = buildBhTree (yRv, n, d)
                 val (repArr, zTot) = bhRepulsiveForce (root, yRv, n, d, theta2)
-                val rp = SparseLinAlg.rowPtr pSp
-                val ci = SparseLinAlg.colIdx pSp
-                val vs = SparseLinAlg.valuesReal pSp
+                val rp = SparseMat.rowPtr pSp
+                val ci = SparseMat.colIdx pSp
+                val vs = SparseMat.valuesReal pSp
                 fun rowLp i =
                   if i >= n then ()
                   else
@@ -4748,9 +4753,9 @@ struct
               in iLp (0, 0.0) end
           | (_, SOME pSp) =>
               let
-                val rp = SparseLinAlg.rowPtr pSp
-                val ci = SparseLinAlg.colIdx pSp
-                val vs = SparseLinAlg.valuesReal pSp
+                val rp = SparseMat.rowPtr pSp
+                val ci = SparseMat.colIdx pSp
+                val vs = SparseMat.valuesReal pSp
                 fun iLp (i, acc) =
                   if i >= n then acc
                   else
@@ -4890,15 +4895,15 @@ struct
           in
             buildDirected (i + 1, addW (0, weights, acc))
           end
-      val pMat = SparseLinAlg.fromTriplets {rows = n, cols = n, entries = buildDirected (0, [])}
+      val pMat = SparseMat.fromTriplets TensorDtype.f64 {rows = n, cols = n, entries = buildDirected (0, [])}
       (* Fuzzy union W = P + P^T - P * P^T *)
-      val pT = SparseLinAlg.transpose pMat
-      val rpP = SparseLinAlg.rowPtr pMat
-      val ciP = SparseLinAlg.colIdx pMat
-      val vsP = SparseLinAlg.valuesReal pMat
-      val rpT = SparseLinAlg.rowPtr pT
-      val ciT = SparseLinAlg.colIdx pT
-      val vsT = SparseLinAlg.valuesReal pT
+      val pT = SparseMat.toCsr (SparseMat.transpose pMat)
+      val rpP = SparseMat.rowPtr pMat
+      val ciP = SparseMat.colIdx pMat
+      val vsP = SparseMat.valuesReal pMat
+      val rpT = SparseMat.rowPtr pT
+      val ciT = SparseMat.colIdx pT
+      val vsT = SparseMat.valuesReal pT
       fun mergeRow (i, acc) =
         if i >= n then acc
         else
@@ -4925,7 +4930,7 @@ struct
                     in twoPtr (p1 + 1, p2 + 1, (i, j1, v1 + v2 - v1 * v2) :: a) end
                 end
           in mergeRow (i + 1, twoPtr (s1, s2, acc)) end
-      val wGraph = SparseLinAlg.fromTriplets {rows = n, cols = n, entries = mergeRow (0, [])}
+      val wGraph = SparseMat.fromTriplets TensorDtype.f64 {rows = n, cols = n, entries = mergeRow (0, [])}
       val gen0 = Random.fromSeed (#seed cfg)
       (* Spectral initialization if n > dOut + 1, else random uniform [-10, 10] *)
       val (yInitArr, gen1) =
@@ -4936,7 +4941,7 @@ struct
             val () =
               if n <= 250 then
                 let
-                  val {vectors, ...} = Lapack.eigh {uplo = Lapack.Lower} (SparseLinAlg.toTensor lapMat)
+                  val {vectors, ...} = Lapack.eigh {uplo = Lapack.Lower} (SparseMat.toTensor lapMat)
                   val vecRv = Tensor.toRealVector (Tensor.contiguous vectors)
                   fun iLp i =
                     if i >= n then ()
@@ -4946,11 +4951,14 @@ struct
                 in iLp 0 end
               else
                 let
-                  val eig = SparseLinAlg.symEigenSmallest {
-                    k = dOut + 1, tol = 1.0e~6, maxIter = Int.max (400, 15 * n), seed = #seed cfg
-                  } lapMat
-                  val vals = #values eig
-                  val vecs = #vectors eig
+                  val eig = SparseEigen.eigsh {
+                    k = dOut + 1, which = SparseEigen.SmallestAlg, tol = 1.0e~6,
+                    maxIter = Int.max (400, 15 * n), ncv = NONE,
+                    mode = SparseEigen.ModeRegular, seed = #seed cfg
+                  } {a = lapMat, b = NONE}
+                  val vals = Tensor.toVector (#values eig)
+                  val vecsRv = Tensor.toRealVector (Tensor.contiguous (#vectors eig))
+                  val dCols = dOut + 1
                   val order = List.map #2 (sortByKeyAsc (List.tabulate (Vector.length vals, fn c => (Vector.sub (vals, c), c))))
                   val cols = List.drop (order, 1)
                   fun iLp i =
@@ -4960,7 +4968,7 @@ struct
                         fun cLp (_, []) = ()
                           | cLp (c, colIdx :: rest) =
                               if c >= dOut then ()
-                              else (RealArray.update (arr, i * dOut + c, Vector.sub (Vector.sub (vecs, colIdx), i)); cLp (c + 1, rest))
+                              else (RealArray.update (arr, i * dOut + c, RealVector.sub (vecsRv, i * dCols + colIdx)); cLp (c + 1, rest))
                       in cLp (0, cols); iLp (i + 1) end
                 in iLp 0 end
             (* Scale embedding columns into [-10, 10] and add tiny jitter *)
@@ -4986,9 +4994,9 @@ struct
           end
 
       (* Extract undirected upper-triangle or directed edges and epoch schedules *)
-      val rpW = SparseLinAlg.rowPtr wGraph
-      val ciW = SparseLinAlg.colIdx wGraph
-      val vsW = SparseLinAlg.valuesReal wGraph
+      val rpW = SparseMat.rowPtr wGraph
+      val ciW = SparseMat.colIdx wGraph
+      val vsW = SparseMat.valuesReal wGraph
       val edgesList =
         let
           fun rowLp (i, acc) =

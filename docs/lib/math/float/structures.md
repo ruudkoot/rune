@@ -18,7 +18,6 @@ the signature names and no others.
 | [`LinAlg`](str/LinAlg.md) | :> | [`LIN_ALG`](sig/LIN_ALG.md) |  |  | [lib/math/float/linalg.sml](../../../../lib/math/float/linalg.sml) |
 | [`Ode`](str/Ode.md) | :> | [`ODE`](sig/ODE.md) |  |  | [lib/math/float/ode.sml](../../../../lib/math/float/ode.sml) |
 | [`Optimize`](str/Optimize.md) | :> | [`OPTIMIZE`](sig/OPTIMIZE.md) |  |  | [lib/math/float/optimize.sml](../../../../lib/math/float/optimize.sml) |
-| [`SparseLinAlg`](str/SparseLinAlg.md) | :> | [`SPARSE_LIN_ALG`](sig/SPARSE_LIN_ALG.md) |  |  | [lib/math/float/sparse\_linalg.sml](../../../../lib/math/float/sparse_linalg.sml) |
 | [`Special`](str/Special.md) | :> | [`SPECIAL`](sig/SPECIAL.md) |  |  | [lib/math/float/special.sml](../../../../lib/math/float/special.sml) |
 | [`Spline`](str/Spline.md) | :> | [`SPLINE`](sig/SPLINE.md) |  |  | [lib/math/float/spline.sml](../../../../lib/math/float/spline.sml) |
 

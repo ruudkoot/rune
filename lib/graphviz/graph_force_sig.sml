@@ -10,7 +10,7 @@ sig
   (* Force-directed, stress, spectral, and multilevel layout algorithms. *)
   datatype algorithm =
       KamadaKawai         (* Neato-style Kamada-Kawai spring model via damped 2x2 Newton sweeps. *)
-    | StressMajorization  (* Gansner-Koren-North stress majorization via SparseLinAlg. *)
+    | StressMajorization  (* Gansner-Koren-North stress majorization via `SparseKrylov`/`SparseChol`. *)
     | PivotMds            (* Brandes-Pich landmark PivotMDS spectral distance projection. *)
     | IpsepCola           (* IPSep-CoLa stress majorization with VPSC separation constraints. *)
     | SpectralHall        (* Hall spectral layout via smallest Laplacian eigenvectors. *)
@@ -23,8 +23,8 @@ sig
 
   (* Sparse linear solver backend for stress majorization. *)
   datatype linear_solver =
-      SolveCg        (* Jacobi-preconditioned Conjugate Gradient (`SparseLinAlg.solveCg`). *)
-    | SolveSparseSym (* Direct RCM + sparse LDL^T factorization (`SparseLinAlg.solveSparseSym`). *)
+      SolveCg        (* Jacobi-preconditioned Conjugate Gradient (`SparseKrylov.cg`). *)
+    | SolveSparseSym (* Direct AMD + sparse Cholesky factorization (`SparseChol.solve`). *)
 
   (* Declarative placement constraint for IPSep-CoLa (`IpsepCola`). *)
   datatype constraint =

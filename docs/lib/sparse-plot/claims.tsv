@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+SPARSE_PLOT	signature			required	declared	lib/sparse/plot/sparse_plot_sig.sml
+SPARSE_PLOT_THEME	signature			required	declared	lib/sparse/plot/sparse_plot_theme_sig.sml
+SparsePlot	structure	SPARSE_PLOT		required	claimed	lib/sparse/plot/sparse_plot.sml
+SparsePlotTheme	structure	SPARSE_PLOT_THEME		required	claimed	lib/sparse/plot/sparse_plot_theme.sml

@@ -2,7 +2,7 @@
    `svm-train` `.model` text codec (`MlSvm.svc_model` and `MlSvm.svr_model`).
 
    1-based strictly ascending positive feature indices in LIBSVM text files
-   translate to 0-based `SparseLinAlg.csr_mat` column indices on read and back
+   translate to 0-based `SparseMat.f64` column indices on read and back
    to 1-based indices on write.
 
    External equivalents: `LIBSVM` (`svm-train`/`svm-predict`), scikit-learn
@@ -13,13 +13,13 @@ signature ML_LIBSVM =
 sig
   (* `readSparseSource lim src` streams a LIBSVM sparse dataset from `src` in bounded memory.
 
-     Translates 1-based feature indices to 0-based `SparseLinAlg.csr_mat`
+     Translates 1-based feature indices to 0-based `SparseMat.f64`
      columns while enforcing `lim` pre-allocation bounds (`maxBytes`,
      `maxSamples`, `maxFeatures`).
 
      Raises: `MlError.MlError` on invalid syntax, non-positive or non-increasing indices, exceeded limits, or empty data, or `IO.Io` on read error. *)
   val readSparseSource : MlError.limits -> ByteSource.source -> {
-    x : SparseLinAlg.csr_mat,
+    x : SparseMat.f64,
     y : Tensor.f64,
     nFeatures : int
   }
@@ -28,7 +28,7 @@ sig
 
      Raises: `MlError.MlError` on invalid or oversized data, or `IO.Io` if `path` cannot be opened. *)
   val readSparseFile : MlError.limits -> string -> {
-    x : SparseLinAlg.csr_mat,
+    x : SparseMat.f64,
     y : Tensor.f64,
     nFeatures : int
   }
@@ -36,7 +36,7 @@ sig
   (* `writeSparseFile (path, {x, y})` atomically writes sparse matrix `x` and 1-D targets `y` in LIBSVM text format.
 
      Raises: `MlError.MlError` on shape mismatch, empty data, or non-finite values, or `IO.Io` if `path` cannot be written. *)
-  val writeSparseFile : string * {x : SparseLinAlg.csr_mat, y : Tensor.f64} -> unit
+  val writeSparseFile : string * {x : SparseMat.f64, y : Tensor.f64} -> unit
 
   (* `encodeSvcModel model` serializes `model` in official LIBSVM `svm-train` `.model` text format.
 

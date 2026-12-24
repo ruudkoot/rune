@@ -108,7 +108,7 @@ struct
         (MlLibsvm.readSparseSource MlError.defaultLimits src
          before ByteSource.close src)
         handle ex => (ByteSource.close src; raise ex)
-      val () = need (SparseLinAlg.rows xCsr = 160 andalso nFeatures = 12, "unexpected sparse dimensions")
+      val () = need (SparseMat.rows xCsr = 160 andalso nFeatures = 12, "unexpected sparse dimensions")
 
       val yLabels = Tensor.map TensorDtype.i64 (fn v => Int64.fromInt (if v > 0.0 then 1 else 0)) yRaw
       val sparsePath = OS.Path.concat (dir, "synthetic.libsvm")
@@ -119,8 +119,8 @@ struct
       val trainIdxT = Tensor.fromVector TensorDtype.i64 ([120], Vector.map Int64.fromInt trainIdx)
       val testIdxT = Tensor.fromVector TensorDtype.i64 ([40], Vector.map Int64.fromInt testIdx)
 
-      val xTrainCsr = SparseLinAlg.sliceRows (xCsr, trainIdx)
-      val xTestCsr = SparseLinAlg.sliceRows (xCsr, testIdx)
+      val xTrainCsr = SparseMat.sliceRows (xCsr, trainIdx)
+      val xTestCsr = SparseMat.sliceRows (xCsr, testIdx)
       val yTrain = MlMatrix.takeLabels (yLabels, trainIdxT)
       val yTest = MlMatrix.takeLabels (yLabels, testIdxT)
 
@@ -131,8 +131,8 @@ struct
       val () = need (linAcc >= 0.90, "LinearSvc sparse accuracy < 0.90: " ^ fmt4 linAcc)
 
       (* 2. LIBSVM SMO RBF SVC + KKT violation diagnostic *)
-      val xTrainDense = SparseLinAlg.toTensor xTrainCsr
-      val xTestDense = SparseLinAlg.toTensor xTestCsr
+      val xTrainDense = SparseMat.toTensor xTrainCsr
+      val xTestDense = SparseMat.toTensor xTestCsr
       val dCfg = MlSvm.defaultSvcConfig
       val svcCfg : MlSvm.svc_config = {
         c = 2.0,

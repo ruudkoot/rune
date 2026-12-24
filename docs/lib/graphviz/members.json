@@ -1259,7 +1259,7 @@
    ]
   },
   "GRAPH_OVERLAP": {
-   "doc": "Node overlap removal and topology-preserving compaction: VPSC, FTA,\nGraphviz PRISM over Delaunay/SparseLinAlg, Gephi Noverlap, and Spore compaction.\n\n",
+   "doc": "Node overlap removal and topology-preserving compaction: VPSC, FTA,\nGraphviz PRISM over Delaunay and `SparseKrylov.cg`, Gephi Noverlap, and Spore compaction.\n\n",
    "page": "sig/GRAPH_OVERLAP.md",
    "members": [
     {

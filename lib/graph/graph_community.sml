@@ -1482,9 +1482,9 @@ struct
         end
     end
 
-  (* ---- Spectral Clustering (via SparseLinAlg.symEigenSmallest) ---- *)
+  (* ---- Spectral Clustering (via SparseEigen.eigsh) ---- *)
 
-  fun buildLaplacian (cg : cgraph, normalized : bool) : SparseLinAlg.csr_mat =
+  fun buildLaplacian (cg : cgraph, normalized : bool) : SparseMat.f64 =
     let
       val n = #n cg
       val ptr = #ptr cg
@@ -1493,7 +1493,7 @@ struct
       val deg = #deg cg
       val self2w = #self2w cg
       val adjDeg = Vector.tabulate (n, fn i => Vector.sub (deg, i) - Vector.sub (self2w, i))
-      val entries = ref ([] : (int * int * real) list)
+      val cb = SparseBuild.CooBuilder.create TensorDtype.f64 (n, n)
       fun addRow u =
         if u >= n then ()
         else
@@ -1504,7 +1504,7 @@ struct
           in
             if normalized then
               if du > 0.0 then
-                (entries := (u, u, 1.0) :: !entries;
+                (SparseBuild.CooBuilder.push (cb, u, u, 1.0);
                  let
                    val invSqrtU = 1.0 / Math.sqrt du
                    fun addNbr k =
@@ -1516,14 +1516,14 @@ struct
                          val w = Vector.sub (wgt, k)
                        in
                          if dv > 0.0 andalso w > 0.0 then
-                           entries := (u, v, ~(w * invSqrtU / Math.sqrt dv)) :: !entries
+                           SparseBuild.CooBuilder.push (cb, u, v, ~(w * invSqrtU / Math.sqrt dv))
                          else ();
                          addNbr (k + 1)
                        end
                  in addNbr lo end)
               else ()
             else
-              (entries := (u, u, du) :: !entries;
+              (SparseBuild.CooBuilder.push (cb, u, u, du);
                let
                  fun addNbr k =
                    if k >= hi then ()
@@ -1532,7 +1532,7 @@ struct
                        val v = Vector.sub (nbr, k)
                        val w = Vector.sub (wgt, k)
                      in
-                       if w > 0.0 then entries := (u, v, ~w) :: !entries else ();
+                       if w > 0.0 then SparseBuild.CooBuilder.push (cb, u, v, ~w) else ();
                        addNbr (k + 1)
                      end
                in addNbr lo end);
@@ -1540,7 +1540,7 @@ struct
           end
       val () = addRow 0
     in
-      SparseLinAlg.fromTriplets {rows = n, cols = n, entries = !entries}
+      SparseBuild.CooBuilder.toCsr SparseBuild.Sum cb
     end
 
   fun spectralBipartition {normalized : bool, tol : real, maxIter : int, seed : Word64.word, weighted : bool}
@@ -1571,11 +1571,18 @@ struct
       else
         let
           val lap = buildLaplacian (cg, normalized)
-          val eig = SparseLinAlg.symEigenSmallest {k = 2, tol = tol, maxIter = maxIter, seed = seed} lap
+          val eig = SparseEigen.eigsh {
+            k = 2, which = SparseEigen.SmallestAlg, tol = tol,
+            maxIter = Int.max (1, maxIter), ncv = NONE,
+            mode = SparseEigen.ModeRegular, seed = seed
+          } {a = lap, b = NONE}
           val vecs = #vectors eig
+          val dCols = case Tensor.shape vecs of [_, c] => c | _ => 0
           val fiedler =
-            if Vector.length vecs >= 2 then Vector.sub (vecs, 1)
-            else Vector.sub (vecs, 0)
+            if dCols >= 2 then
+              Tensor.toVector (Tensor.contiguous (Tensor.slice (vecs, [Tensor.All, Tensor.Idx 1])))
+            else
+              Tensor.toVector (Tensor.contiguous (Tensor.slice (vecs, [Tensor.All, Tensor.Idx 0])))
           (* Sort vertices by Fiedler value and pick sweep cut minimizing normalized/ratio cut *)
           val sorted = Array.tabulate (n0, fn i => i)
           val () = ArraySort.sort (fn (a, b) =>
@@ -1687,13 +1694,18 @@ struct
       else
         let
           val lap = buildLaplacian (cg, normalized)
-          val eig = SparseLinAlg.symEigenSmallest {k = k, tol = tol, maxIter = maxIter, seed = seed} lap
+          val eig = SparseEigen.eigsh {
+            k = k, which = SparseEigen.SmallestAlg, tol = tol,
+            maxIter = Int.max (1, maxIter), ncv = NONE,
+            mode = SparseEigen.ModeRegular, seed = seed
+          } {a = lap, b = NONE}
           val vecs = #vectors eig
-          val d = Vector.length vecs
+          val d = case Tensor.shape vecs of [_, c] => c | _ => 0
+          val vecsRv = Tensor.toRealVector (Tensor.contiguous vecs)
           (* Row-normalize embedding points (Ng-Jordan-Weiss when normalized = true) *)
           val pts = Array.tabulate (n0, fn i =>
             let
-              val row = Array.tabulate (d, fn j => Vector.sub (Vector.sub (vecs, j), i))
+              val row = Array.tabulate (d, fn j => RealVector.sub (vecsRv, i * d + j))
             in
               if normalized then
                 let

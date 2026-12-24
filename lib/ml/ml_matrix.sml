@@ -1,4 +1,4 @@
-(* Design matrix abstraction (`Tensor.f64` dense or `SparseLinAlg.csr_mat`
+(* Design matrix abstraction (`Tensor.f64` dense or `SparseMat.f64`
    sparse), dataset/label/target/weight validators, and row indexing utilities.
 
    Implements: ML_MATRIX *)
@@ -6,7 +6,7 @@ structure MlMatrix :> ML_MATRIX =
 struct
   datatype design =
       Dense of Tensor.f64
-    | Sparse of SparseLinAlg.csr_mat
+    | Sparse of SparseMat.f64
 
   fun shape2d (x : Tensor.f64) : int * int =
     case Tensor.shape x of
@@ -18,12 +18,12 @@ struct
   fun nSamples (d : design) : int =
     case d of
       Dense x => #1 (shape2d x)
-    | Sparse a => SparseLinAlg.rows a
+    | Sparse a => SparseMat.rows a
 
   fun nFeatures (d : design) : int =
     case d of
       Dense x => #2 (shape2d x)
-    | Sparse a => SparseLinAlg.cols a
+    | Sparse a => SparseMat.cols a
 
   fun checkDims (n : int, p : int) : unit =
     let
@@ -75,12 +75,13 @@ struct
       (n, p)
     end
 
-  fun validateSparse (a : SparseLinAlg.csr_mat) : int * int =
+  fun validateSparse (a : SparseMat.f64) : int * int =
     let
-      val n = SparseLinAlg.rows a
-      val p = SparseLinAlg.cols a
+      val n = SparseMat.rows a
+      val p = SparseMat.cols a
       val () = checkDims (n, p)
-      val () = checkFiniteRealVec (false, SparseLinAlg.valuesReal a)
+      val csr = SparseMat.toCsr a
+      val () = checkFiniteRealVec (false, SparseMat.valuesReal csr)
     in
       (n, p)
     end
@@ -95,8 +96,8 @@ struct
         end
     | Sparse a =>
         let
-          val n = SparseLinAlg.rows a
-          val p = SparseLinAlg.cols a
+          val n = SparseMat.rows a
+          val p = SparseMat.cols a
           val lim = MlError.defaultLimits
           val prod = IntInf.* (IntInf.fromInt n, IntInf.fromInt p)
           val bytes = IntInf.* (prod, IntInf.fromInt 8)
@@ -104,7 +105,7 @@ struct
           if n > #maxSamples lim orelse p > #maxFeatures lim orelse bytes > #maxBytes lim then
             MlError.fail (MlError.LimitExceeded, "dense conversion exceeds resource limits")
           else
-            SparseLinAlg.toTensor a
+            SparseMat.toTensor a
         end
 
   fun validateLabels (n : int, y : Tensor.i64) : {classes : Tensor.i64, counts : Tensor.i64} =
@@ -274,10 +275,10 @@ struct
       Dense x => Dense (takeRows (x, idx))
     | Sparse a =>
         let
-          val n = SparseLinAlg.rows a
+          val n = SparseMat.rows a
           val idxs = checkIndexVec (n, idx)
         in
-          Sparse (SparseLinAlg.sliceRows (a, idxs))
+          Sparse (SparseMat.sliceRows (a, idxs))
         end
 
   fun takeLabels (y : Tensor.i64, idx : Tensor.i64) : Tensor.i64 =

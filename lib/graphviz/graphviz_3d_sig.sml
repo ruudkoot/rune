@@ -41,7 +41,7 @@ sig
          end *)
   datatype algorithm =
       ForceFr3d            (* 3D Fruchterman-Reingold spring-electrical layout with cooling. *)
-    | StressMajorization3d (* 3D Gansner-Koren-North stress majorization via SparseLinAlg. *)
+    | StressMajorization3d (* 3D Gansner-Koren-North stress majorization via `SparseKrylov.cg`. *)
     | Multilevel3d         (* Coarsened multilevel 3D layout via GraphCommunity.coarsen. *)
     | Spherical3d          (* Geodesic Fibonacci-sphere embedding with neighbor smoothing. *)
 

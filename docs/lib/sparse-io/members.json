@@ -1,0 +1,153 @@
+{
+ "signatures": {
+  "SPARSE_COMPRESS_IO": {
+   "doc": "Streaming Gzip and Zstandard compressed Matrix Market (`.mtx.gz`/`.mtx.zst`),\nHarwell-Boeing (`.hb.gz`), and FROSTT (`.tns.gz`/`.tns.zst`) sparse matrix\nand tensor readers and writers with decompressed-byte bomb limits.\n\n",
+   "page": "sig/SPARSE_COMPRESS_IO.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "readMtxGzip",
+     "spec": "val readMtxGzip : SparseError.limits -> {expandSymmetry : bool} -> string -> SparseMtx.header * DynSparse.t",
+     "doc": "`readMtxGzip lim {expandSymmetry} path` streams and decompresses a `.mtx.gz` file enforcing `lim`.\n\nEnforces `#maxFormatBytes lim` on the decompressed byte stream before parsing.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, compression, limit, format, or non-finite errors.\n\n",
+     "page": "sig/SPARSE_COMPRESS_IO.md#val-readmtxgzip"
+    },
+    {
+     "kind": "val",
+     "name": "writeMtxGzip",
+     "spec": "val writeMtxGzip : {symmetry : SparseMtx.mtx_symmetry, comments : string list} -> string * DynSparse.t -> unit",
+     "doc": "`writeMtxGzip {symmetry, comments} (path, dyn)` writes `dyn` as Gzip-compressed Matrix Market to `path`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on write, dtype, symmetry, or non-finite errors.\n\n",
+     "page": "sig/SPARSE_COMPRESS_IO.md#val-writemtxgzip"
+    },
+    {
+     "kind": "val",
+     "name": "readMtxZstd",
+     "spec": "val readMtxZstd : SparseError.limits -> {expandSymmetry : bool} -> string -> SparseMtx.header * DynSparse.t",
+     "doc": "`readMtxZstd lim {expandSymmetry} path` streams and decompresses a `.mtx.zst` file enforcing `lim`.\n\nEnforces `#maxFormatBytes lim` on the decompressed byte stream before parsing.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, compression, limit, format, or non-finite errors.\n\n",
+     "page": "sig/SPARSE_COMPRESS_IO.md#val-readmtxzstd"
+    },
+    {
+     "kind": "val",
+     "name": "writeMtxZstd",
+     "spec": "val writeMtxZstd : {symmetry : SparseMtx.mtx_symmetry, comments : string list} -> string * DynSparse.t -> unit",
+     "doc": "`writeMtxZstd {symmetry, comments} (path, dyn)` writes `dyn` as Zstandard-compressed Matrix Market to `path`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on write, dtype, symmetry, or non-finite errors.\n\n",
+     "page": "sig/SPARSE_COMPRESS_IO.md#val-writemtxzstd"
+    },
+    {
+     "kind": "val",
+     "name": "readHbGzip",
+     "spec": "val readHbGzip : SparseError.limits -> {expandSymmetry : bool} -> string -> {\n  header : SparseHb.header,\n  mat : DynSparse.t,\n  rhs : DynTensor.t option\n}",
+     "doc": "`readHbGzip lim {expandSymmetry} path` streams and decompresses a `.hb.gz` file enforcing `lim`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, compression, limit, format, or non-finite errors.\n\n",
+     "page": "sig/SPARSE_COMPRESS_IO.md#val-readhbgzip"
+    },
+    {
+     "kind": "val",
+     "name": "writeHbGzip",
+     "spec": "val writeHbGzip : {title : string, key : string, symmetry : SparseHb.hb_symmetry} -> string * DynSparse.t * DynTensor.t option -> unit",
+     "doc": "`writeHbGzip {title, key, symmetry} (path, dyn, rhsOpt)` writes Gzip-compressed Harwell-Boeing output to `path`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on write, dtype, symmetry, or non-finite errors.\n\n",
+     "page": "sig/SPARSE_COMPRESS_IO.md#val-writehbgzip"
+    },
+    {
+     "kind": "val",
+     "name": "readTnsGzip",
+     "spec": "val readTnsGzip : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t",
+     "doc": "`readTnsGzip lim dt {shape} path` streams and decompresses a `.tns.gz` file into a canonical `SparseTensor.t`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, compression, limit, format, or non-finite errors.\n\n",
+     "page": "sig/SPARSE_COMPRESS_IO.md#val-readtnsgzip"
+    },
+    {
+     "kind": "val",
+     "name": "writeTnsGzip",
+     "spec": "val writeTnsGzip : string * 'a SparseTensor.t -> unit",
+     "doc": "`writeTnsGzip (path, t)` writes `t` as Gzip-compressed FROSTT `.tns.gz` to `path`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on write, format, or non-finite errors.\n\n",
+     "page": "sig/SPARSE_COMPRESS_IO.md#val-writetnsgzip"
+    },
+    {
+     "kind": "val",
+     "name": "readTnsZstd",
+     "spec": "val readTnsZstd : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t",
+     "doc": "`readTnsZstd lim dt {shape} path` streams and decompresses a `.tns.zst` file into a canonical `SparseTensor.t`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, compression, limit, format, or non-finite errors.\n\n",
+     "page": "sig/SPARSE_COMPRESS_IO.md#val-readtnszstd"
+    },
+    {
+     "kind": "val",
+     "name": "writeTnsZstd",
+     "spec": "val writeTnsZstd : string * 'a SparseTensor.t -> unit",
+     "doc": "`writeTnsZstd (path, t)` writes `t` as Zstandard-compressed FROSTT `.tns.zst` to `path`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on write, format, or non-finite errors.\n\n",
+     "page": "sig/SPARSE_COMPRESS_IO.md#val-writetnszstd"
+    },
+    {
+     "kind": "val",
+     "name": "readAuto",
+     "spec": "val readAuto : SparseError.limits -> {expandSymmetry : bool} -> string -> DynSparse.t",
+     "doc": "`readAuto lim {expandSymmetry} path` dispatches by file extension to read `.mtx`, `.mtx.gz`, `.mtx.zst`, `.hb`, `.hb.gz`, `.rb`, `.rb.gz`, or `.npz`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on unsupported extensions, limits, or format errors.\n\n",
+     "page": "sig/SPARSE_COMPRESS_IO.md#val-readauto"
+    }
+   ]
+  },
+  "SPARSE_NPZ": {
+   "doc": "SciPy-compatible `.npz` sparse matrix and N-D sparse tensor archive codec\nbuilt directly over `lib/zip` and `TensorNpy`, with zero-decompression\nheader inspection and pre-allocation bomb limits.\n\nExternal equivalents: SciPy save\\_npz and load\\_npz, NumPy NPZ format.\n\n",
+   "page": "sig/SPARSE_NPZ.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "header",
+     "spec": "type header = {\n  format : string,\n  shape : int list,\n  nnz : int,\n  dtypeName : string\n}",
+     "doc": "Metadata header extracted from a sparse `.npz` archive without decompressing array payloads.\n\n",
+     "page": "sig/SPARSE_NPZ.md#type-header"
+    },
+    {
+     "kind": "val",
+     "name": "inspectHeader",
+     "spec": "val inspectHeader : SparseError.limits -> Word8Vector.vector -> header",
+     "doc": "`inspectHeader lim bytes` inspects `.npz` metadata enforcing `lim` without decompressing data or index payloads.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`, `InvalidDtype`, or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_NPZ.md#val-inspectheader"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : SparseError.limits -> Word8Vector.vector -> DynSparse.t",
+     "doc": "`decode lim bytes` decodes a SciPy-compatible sparse `.npz` buffer into `DynSparse.t`.\n\nAccepts CSR, CSC, COO, BSR (`[nblocks, br, bc]` array data), and DIA formats\nwith `<i4` or `<i8` index and shape arrays while preserving explicit zeros.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`, `InvalidDtype`, `DimensionMismatch`,\n`IndexOutOfBounds`, or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_NPZ.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : {compress : bool} -> DynSparse.t -> Word8Vector.vector",
+     "doc": "`encode {compress} dyn` serializes `dyn` into a SciPy-compatible `.npz` byte vector.\n\nUses Deflate when `compress = true` and Store otherwise. Converts `Bsc` to\n`Csc` before serialization.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype` or `InvalidFormat`) for exact/boxed dtypes.\n\n",
+     "page": "sig/SPARSE_NPZ.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : SparseError.limits -> string -> DynSparse.t",
+     "doc": "`readFile lim path` reads and decodes a sparse `.npz` file at `path` enforcing `lim`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, format, or limit errors.\n\n",
+     "page": "sig/SPARSE_NPZ.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : {compress : bool} -> string * DynSparse.t -> unit",
+     "doc": "`writeFile {compress} (path, dyn)` writes `dyn` as a SciPy-compatible `.npz` file at `path`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on write or dtype errors.\n\n",
+     "page": "sig/SPARSE_NPZ.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "encodeTensor",
+     "spec": "val encodeTensor : {compress : bool} -> 'a SparseTensor.t -> Word8Vector.vector",
+     "doc": "`encodeTensor {compress} t` serializes an N-D `SparseTensor.t` (`Coo` or `Csf`) into `.npz` bytes.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype` or `InvalidFormat`) for exact/boxed dtypes.\n\n",
+     "page": "sig/SPARSE_NPZ.md#val-encodetensor"
+    },
+    {
+     "kind": "val",
+     "name": "decodeTensor",
+     "spec": "val decodeTensor : SparseError.limits -> 'a TensorDtype.dtype -> Word8Vector.vector -> 'a SparseTensor.t",
+     "doc": "`decodeTensor lim dt bytes` decodes an N-D sparse tensor `.npz` archive and checks dtype `dt`.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`, `InvalidDtype`, `DimensionMismatch`,\n`IndexOutOfBounds`, or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_NPZ.md#val-decodetensor"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "SparseCompressIo": "SPARSE_COMPRESS_IO",
+  "SparseNpz": "SPARSE_NPZ"
+ }
+}

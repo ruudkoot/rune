@@ -1,0 +1,3527 @@
+{
+ "signatures": {
+  "DYN_SPARSE": {
+   "doc": "Dynamically-typed existential 2-D sparse matrix wrapper with NEP-50 dtype\npromotion for heterogeneous scientific I/O and pipelines.\n\n",
+   "page": "sig/DYN_SPARSE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "boxed_dyn",
+     "spec": "type boxed_dyn",
+     "doc": "Opaque existential payload for user-defined `TensorDtype.Boxed` sparse matrices.\n\n",
+     "page": "sig/DYN_SPARSE.md#type-boxed_dyn"
+    },
+    {
+     "kind": "datatype",
+     "name": "t",
+     "spec": "datatype t =\n    F64 of SparseMat.f64\n  | F32 of SparseMat.f32\n  | F16 of TensorDtype.Float16.t SparseMat.t\n  | BF16 of TensorDtype.BFloat16.t SparseMat.t\n  | C128 of SparseMat.c128\n  | C64 of SparseMat.c64\n  | I64 of SparseMat.i64\n  | I32 of Int32.int SparseMat.t\n  | I16 of Int16.int SparseMat.t\n  | I8 of Int8.int SparseMat.t\n  | U64 of Word64.word SparseMat.t\n  | U32 of Word32.word SparseMat.t\n  | U16 of Word16.word SparseMat.t\n  | U8 of Word8.word SparseMat.t\n  | Bool of SparseMat.bool_t\n  | IntInf of SparseMat.z_t\n  | Rational of SparseMat.q_t\n  | Boxed of boxed_dyn",
+     "doc": "Existentially tagged 2-D sparse matrix covering all 17 built-in dtypes and open boxed dtypes.\n\n",
+     "page": "sig/DYN_SPARSE.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "pack",
+     "spec": "val pack : 'a SparseMat.t -> t",
+     "doc": "`pack a` wraps statically-typed sparse matrix `a` into a `DynSparse.t`.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-pack"
+    },
+    {
+     "kind": "val",
+     "name": "unpack",
+     "spec": "val unpack : 'a TensorDtype.dtype -> t -> 'a SparseMat.t option",
+     "doc": "`unpack dt d` extracts `SOME typed` when `d`'s dtype matches `dt`, else `NONE`.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-unpack"
+    },
+    {
+     "kind": "val",
+     "name": "unpackExn",
+     "spec": "val unpackExn : 'a TensorDtype.dtype -> t -> 'a SparseMat.t",
+     "doc": "`unpackExn dt d` extracts the statically-typed sparse matrix matching `dt`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`) on dtype mismatch.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-unpackexn"
+    },
+    {
+     "kind": "val",
+     "name": "dtypeId",
+     "spec": "val dtypeId : t -> TensorDtype.dtype_id",
+     "doc": "`dtypeId d` returns the runtime `TensorDtype.dtype_id` of `d`.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-dtypeid"
+    },
+    {
+     "kind": "val",
+     "name": "shape",
+     "spec": "val shape : t -> int * int",
+     "doc": "`shape d` returns `(rows d, cols d)`.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-shape"
+    },
+    {
+     "kind": "val",
+     "name": "rows",
+     "spec": "val rows : t -> int",
+     "doc": "`rows d` returns the number of rows of `d`.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-rows"
+    },
+    {
+     "kind": "val",
+     "name": "cols",
+     "spec": "val cols : t -> int",
+     "doc": "`cols d` returns the number of columns of `d`.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-cols"
+    },
+    {
+     "kind": "val",
+     "name": "nnz",
+     "spec": "val nnz : t -> int",
+     "doc": "`nnz d` returns the number of stored entries in `d`.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-nnz"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : t -> SparseMat.format",
+     "doc": "`format d` returns the current `SparseMat.format` of `d`.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "cast",
+     "spec": "val cast : TensorDtype.dtype_id -> t -> t",
+     "doc": "`cast dtId d` converts `d` to target runtime dtype `dtId`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`) if `dtId` is incompatible or an unmapped `Boxed` ID.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-cast"
+    },
+    {
+     "kind": "val",
+     "name": "promotePair",
+     "spec": "val promotePair : t * t -> t * t",
+     "doc": "`promotePair (a, b)` casts `a` and `b` to their NEP-50 common dtype.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`) if `a` and `b` have no common dtype.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-promotepair"
+    },
+    {
+     "kind": "val",
+     "name": "toCsr",
+     "spec": "val toCsr : t -> t",
+     "doc": "`toCsr d` converts `d` to canonical CSR format.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-tocsr"
+    },
+    {
+     "kind": "val",
+     "name": "toCsc",
+     "spec": "val toCsc : t -> t",
+     "doc": "`toCsc d` converts `d` to canonical CSC format.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-tocsc"
+    },
+    {
+     "kind": "val",
+     "name": "toCoo",
+     "spec": "val toCoo : t -> t",
+     "doc": "`toCoo d` converts `d` to COO format.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-tocoo"
+    },
+    {
+     "kind": "val",
+     "name": "toBsr",
+     "spec": "val toBsr : int * int -> t -> t",
+     "doc": "`toBsr blockShape d` converts `d` to BSR format with tile `blockShape`.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-tobsr"
+    },
+    {
+     "kind": "val",
+     "name": "toBsc",
+     "spec": "val toBsc : int * int -> t -> t",
+     "doc": "`toBsc blockShape d` converts `d` to BSC format with tile `blockShape`.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-tobsc"
+    },
+    {
+     "kind": "val",
+     "name": "toDia",
+     "spec": "val toDia : t -> t",
+     "doc": "`toDia d` converts `d` to DIA format.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-todia"
+    },
+    {
+     "kind": "val",
+     "name": "eliminateZeros",
+     "spec": "val eliminateZeros : t -> t",
+     "doc": "`eliminateZeros d` strips explicit stored zeros from `d`.\n\n",
+     "page": "sig/DYN_SPARSE.md#val-eliminatezeros"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : t * t -> t",
+     "doc": "`add (a, b)` promotes `a` and `b` via NEP-50 and computes sparse `a + b`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/DYN_SPARSE.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "matMul",
+     "spec": "val matMul : t * t -> t",
+     "doc": "`matMul (a, b)` promotes `a` and `b` via NEP-50 and computes sparse `a * b`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`).\n\n",
+     "page": "sig/DYN_SPARSE.md#val-matmul"
+    },
+    {
+     "kind": "val",
+     "name": "matVec",
+     "spec": "val matVec : t * DynTensor.t -> DynTensor.t",
+     "doc": "`matVec (a, x)` promotes `a` and 1-D `x` via NEP-50 and computes `a * x`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/DYN_SPARSE.md#val-matvec"
+    }
+   ]
+  },
+  "LINEAR_OP": {
+   "doc": "Matrix-free algebraic linear operators (`'a LinearOp.t`) unifying sparse\nmatrices, dense matrices, diagonal operators, function callbacks, and\nHigham-Tisseur block 1-norm estimation (`onenormest`).\n\nExternal equivalents: SciPy scipy.sparse.linalg.LinearOperator / `onenormest`,\nJulia LinearMaps.LinearMap, Eigen matrix-free wrappers.\n\n",
+   "page": "sig/LINEAR_OP.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "Matrix-free linear operator acting on `'a Tensor.t` vectors and dense blocks.\n\n",
+     "page": "sig/LINEAR_OP.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "shape",
+     "spec": "val shape : 'a t -> int * int",
+     "doc": "`shape m` returns `(rows m, cols m)`.\n\n",
+     "page": "sig/LINEAR_OP.md#val-shape"
+    },
+    {
+     "kind": "val",
+     "name": "rows",
+     "spec": "val rows : 'a t -> int",
+     "doc": "`rows m` returns the number of output rows of `m`.\n\n",
+     "page": "sig/LINEAR_OP.md#val-rows"
+    },
+    {
+     "kind": "val",
+     "name": "cols",
+     "spec": "val cols : 'a t -> int",
+     "doc": "`cols m` returns the number of input columns of `m`.\n\n",
+     "page": "sig/LINEAR_OP.md#val-cols"
+    },
+    {
+     "kind": "val",
+     "name": "dtype",
+     "spec": "val dtype : 'a t -> 'a TensorDtype.dtype",
+     "doc": "`dtype m` returns the scalar `TensorDtype.dtype` witness of `m`.\n\n",
+     "page": "sig/LINEAR_OP.md#val-dtype"
+    },
+    {
+     "kind": "val",
+     "name": "matvec",
+     "spec": "val matvec : 'a t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`matvec (m, x)` applies `m` to 1-D vector `x` of length `cols m`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/LINEAR_OP.md#val-matvec"
+    },
+    {
+     "kind": "val",
+     "name": "rmatvec",
+     "spec": "val rmatvec : 'a t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`rmatvec (m, y)` applies the adjoint `m^H` (`m^T` for real) to 1-D `y` of length `rows m`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidDtype`, or `UnsupportedOperation`).\n\n",
+     "page": "sig/LINEAR_OP.md#val-rmatvec"
+    },
+    {
+     "kind": "val",
+     "name": "matmat",
+     "spec": "val matmat : 'a t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`matmat (m, x)` applies `m` to 2-D `[cols m, k]` matrix `x`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/LINEAR_OP.md#val-matmat"
+    },
+    {
+     "kind": "val",
+     "name": "rmatmat",
+     "spec": "val rmatmat : 'a t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`rmatmat (m, y)` applies the adjoint `m^H` to 2-D `[rows m, k]` matrix `y`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidDtype`, or `UnsupportedOperation`).\n\n",
+     "page": "sig/LINEAR_OP.md#val-rmatmat"
+    },
+    {
+     "kind": "val",
+     "name": "fromFn",
+     "spec": "val fromFn : 'a TensorDtype.dtype -> {\n  shape : int * int,\n  matvec : 'a Tensor.t -> 'a Tensor.t,\n  rmatvec : ('a Tensor.t -> 'a Tensor.t) option,\n  matmat : ('a Tensor.t -> 'a Tensor.t) option,\n  rmatmat : ('a Tensor.t -> 'a Tensor.t) option\n} -> 'a t",
+     "doc": "`fromFn dt spec` constructs a matrix-free linear operator from callback functions.\n\n**Raises** `SparseError.SparseError` if `shape` dimensions are negative or exceed limits.\n\n",
+     "page": "sig/LINEAR_OP.md#val-fromfn"
+    },
+    {
+     "kind": "val",
+     "name": "fromSparse",
+     "spec": "val fromSparse : 'a SparseMat.t -> 'a t",
+     "doc": "`fromSparse a` wraps sparse matrix `a` as a `'a LinearOp.t`.\n\n",
+     "page": "sig/LINEAR_OP.md#val-fromsparse"
+    },
+    {
+     "kind": "val",
+     "name": "fromDense",
+     "spec": "val fromDense : 'a Tensor.t -> 'a t",
+     "doc": "`fromDense a` wraps rank-2 dense tensor `a` as a `'a LinearOp.t`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`) if `a` is not rank-2.\n\n",
+     "page": "sig/LINEAR_OP.md#val-fromdense"
+    },
+    {
+     "kind": "val",
+     "name": "fromDiag",
+     "spec": "val fromDiag : 'a Tensor.t -> 'a t",
+     "doc": "`fromDiag d` constructs a square diagonal operator from 1-D tensor `d`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`) if `d` is not rank-1.\n\n",
+     "page": "sig/LINEAR_OP.md#val-fromdiag"
+    },
+    {
+     "kind": "val",
+     "name": "identity",
+     "spec": "val identity : 'a TensorDtype.dtype -> int -> 'a t",
+     "doc": "`identity dt n` constructs the `n x n` identity linear operator of dtype `dt`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`).\n\n",
+     "page": "sig/LINEAR_OP.md#val-identity"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : 'a TensorDtype.dtype -> int * int -> 'a t",
+     "doc": "`zero dt (rows, cols)` constructs the `rows x cols` zero linear operator of dtype `dt`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `LimitExceeded`).\n\n",
+     "page": "sig/LINEAR_OP.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a t * 'a t -> 'a t",
+     "doc": "`add (a, b)` constructs the operator sum `a + b`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/LINEAR_OP.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a t * 'a t -> 'a t",
+     "doc": "`sub (a, b)` constructs the operator difference `a - b`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/LINEAR_OP.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'a * 'a t -> 'a t",
+     "doc": "`scale (alpha, m)` constructs the scalar-multiplied operator `alpha * m`.\n\n",
+     "page": "sig/LINEAR_OP.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'a t -> 'a t",
+     "doc": "`neg m` constructs the negated operator `-m`.\n\n",
+     "page": "sig/LINEAR_OP.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "compose",
+     "spec": "val compose : 'a t * 'a t -> 'a t",
+     "doc": "`compose (a, b)` constructs the composition `a o b` (`x |-> a (b x)`).\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/LINEAR_OP.md#val-compose"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : 'a t -> 'a t",
+     "doc": "`transpose m` returns the transpose operator `m^T`.\n\n",
+     "page": "sig/LINEAR_OP.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "adjoint",
+     "spec": "val adjoint : 'a t -> 'a t",
+     "doc": "`adjoint m` returns the conjugate-transpose operator `m^H` (`m^T` on real operators).\n\n",
+     "page": "sig/LINEAR_OP.md#val-adjoint"
+    },
+    {
+     "kind": "val",
+     "name": "pow",
+     "spec": "val pow : 'a t * int -> 'a t",
+     "doc": "`pow (m, k)` constructs the `k`\\-th power `m^k` for square `m` and `k >= 0`.\n\n**Raises** `SparseError.SparseError` (`NotSquare` or `InvalidOption`).\n\n",
+     "page": "sig/LINEAR_OP.md#val-pow"
+    },
+    {
+     "kind": "val",
+     "name": "shift",
+     "spec": "val shift : 'a t * 'a -> 'a t",
+     "doc": "`shift (m, sigma)` constructs the shifted square operator `m - sigma * I`.\n\n**Raises** `SparseError.SparseError` (`NotSquare`).\n\n",
+     "page": "sig/LINEAR_OP.md#val-shift"
+    },
+    {
+     "kind": "val",
+     "name": "normalEq",
+     "spec": "val normalEq : 'a t -> 'a t",
+     "doc": "`normalEq m` constructs the Hermitian normal-equations operator `m^H * m`.\n\n",
+     "page": "sig/LINEAR_OP.md#val-normaleq"
+    },
+    {
+     "kind": "val",
+     "name": "onenormest",
+     "spec": "val onenormest : {t : int, maxIter : int, seed : Word64.word} -> 'a t -> real",
+     "doc": "`onenormest {t, maxIter, seed} m` estimates `||m||_1` via the Higham-Tisseur block algorithm.\n\n**Raises** `SparseError.SparseError` (`InvalidOption`, `InvalidDtype`, `NonFiniteInput`, or `UnsupportedOperation`).\n\n",
+     "page": "sig/LINEAR_OP.md#val-onenormest"
+    }
+   ]
+  },
+  "SPARSE_BACKEND": {
+   "doc": "Pluggable sparse accelerator backend hook registry with pure-SML fallback.\n\n",
+   "page": "sig/SPARSE_BACKEND.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "csr_f64_desc",
+     "spec": "type csr_f64_desc = {\n  nrows : int,\n  ncols : int,\n  rowPtr : int vector,\n  colIdx : int vector,\n  values : RealVector.vector\n}",
+     "doc": "Contiguous CSR descriptor for `F64` matrices passed to native sparse backend hooks.\n\n",
+     "page": "sig/SPARSE_BACKEND.md#type-csr_f64_desc"
+    },
+    {
+     "kind": "type",
+     "name": "csr_c128_desc",
+     "spec": "type csr_c128_desc = {\n  nrows : int,\n  ncols : int,\n  rowPtr : int vector,\n  colIdx : int vector,\n  values : RealVector.vector\n}",
+     "doc": "Contiguous CSR descriptor for `C128` matrices passed to native sparse backend hooks.\n\n",
+     "page": "sig/SPARSE_BACKEND.md#type-csr_c128_desc"
+    },
+    {
+     "kind": "type",
+     "name": "backend",
+     "spec": "type backend = {\n  name : string,\n  minNnz : int,\n  minFlops : IntInf.int,\n  spmvF64 : (csr_f64_desc * RealVector.vector -> RealVector.vector option) option,\n  spmmF64 : (csr_f64_desc * Tensor.f64 -> Tensor.f64 option) option,\n  spgemmF64 : (csr_f64_desc * csr_f64_desc -> csr_f64_desc option) option,\n  cholSolveF64 : (csr_f64_desc * RealVector.vector -> RealVector.vector option) option,\n  luSolveF64 : (csr_f64_desc * RealVector.vector -> RealVector.vector option) option,\n  qrSolveF64 : (csr_f64_desc * RealVector.vector -> RealVector.vector option) option,\n  eigshF64 : ({mat : csr_f64_desc, k : int, which : string, tol : real} -> {values : RealVector.vector, vectors : Tensor.f64} option) option,\n  eigsF64 : ({mat : csr_f64_desc, k : int, which : string, tol : real} -> {values : Tensor.c128, vectors : Tensor.c128} option) option\n}",
+     "doc": "Pluggable accelerator interface; returning `NONE` falls back cleanly to pure-SML kernels.\n\n",
+     "page": "sig/SPARSE_BACKEND.md#type-backend"
+    },
+    {
+     "kind": "val",
+     "name": "pureBackend",
+     "spec": "val pureBackend : backend",
+     "doc": "Built-in 100% pure-SML sparse backend with all hooks disabled (`NONE`).\n\n",
+     "page": "sig/SPARSE_BACKEND.md#val-purebackend"
+    },
+    {
+     "kind": "val",
+     "name": "currentBackend",
+     "spec": "val currentBackend : unit -> backend",
+     "doc": "`currentBackend ()` returns the currently active sparse backend.\n\n",
+     "page": "sig/SPARSE_BACKEND.md#val-currentbackend"
+    },
+    {
+     "kind": "val",
+     "name": "registerBackend",
+     "spec": "val registerBackend : backend -> unit",
+     "doc": "`registerBackend b` sets the global active sparse backend to `b`.\n\n",
+     "page": "sig/SPARSE_BACKEND.md#val-registerbackend"
+    },
+    {
+     "kind": "val",
+     "name": "withBackend",
+     "spec": "val withBackend : backend -> (unit -> 'a) -> 'a",
+     "doc": "`withBackend b f` runs `f ()` with backend `b` and restores the previous backend on return or raise.\n\n",
+     "page": "sig/SPARSE_BACKEND.md#val-withbackend"
+    }
+   ]
+  },
+  "SPARSE_BUILD": {
+   "doc": "Incremental mutable sparse matrix builders (`CooBuilder`, `Dok`, `Lil`)\nproducing immutable `SparseMat.t` matrices.\n\nExternal equivalents: SciPy `dok_array` / `lil_array`, Eigen `Triplet`\nassembly, Julia `spzeros` incremental builders.\n\n",
+   "page": "sig/SPARSE_BUILD.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "duplicate_policy",
+     "spec": "datatype duplicate_policy =\n    Sum\n  | KeepLast\n  | Reject",
+     "doc": "Policy governing duplicate `(row, col)` entries when freezing a builder.\n\n",
+     "page": "sig/SPARSE_BUILD.md#type-duplicate_policy"
+    },
+    {
+     "kind": "structure",
+     "name": "CooBuilder",
+     "spec": "structure CooBuilder : sig ... end",
+     "doc": "Append-only coordinate triplet buffer freezing into CSR, CSC, COO, or BSR.\n\n",
+     "page": "sig/SPARSE_BUILD.md#str-coobuilder"
+    },
+    {
+     "kind": "type",
+     "name": "CooBuilder.t",
+     "spec": "type 'a t",
+     "doc": "Mutable coordinate triplet accumulator for element type `'a`.\n\n",
+     "page": "sig/SPARSE_BUILD.md#type-coobuilder.t"
+    },
+    {
+     "kind": "val",
+     "name": "CooBuilder.create",
+     "spec": "val create : 'a TensorDtype.dtype -> int * int -> 'a t",
+     "doc": "`create dt (rows, cols)` creates an empty builder for a `rows x cols` matrix of dtype `dt`.\n\n**Raises** `SparseError.SparseError` if dimensions are negative or exceed `defaultLimits`.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-coobuilder.create"
+    },
+    {
+     "kind": "val",
+     "name": "CooBuilder.createWithLimits",
+     "spec": "val createWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> int * int -> 'a t",
+     "doc": "`createWithLimits lim dt (rows, cols)` creates an empty builder enforcing resource limits `lim`.\n\n**Raises** `SparseError.SparseError` if dimensions are negative or exceed `#maxDim lim`.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-coobuilder.createwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "CooBuilder.reserve",
+     "spec": "val reserve : 'a t * int -> unit",
+     "doc": "`reserve (b, cap)` ensures `b` has capacity for at least `cap` entries without exceeding `maxNnz`.\n\n**Raises** `SparseError.SparseError` (`InvalidOption` or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-coobuilder.reserve"
+    },
+    {
+     "kind": "val",
+     "name": "CooBuilder.push",
+     "spec": "val push : 'a t * int * int * 'a -> unit",
+     "doc": "`push (b, r, c, v)` appends triplet `(r, c, v)` to `b` (preserving explicit zeros).\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds` or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-coobuilder.push"
+    },
+    {
+     "kind": "val",
+     "name": "CooBuilder.pushMany",
+     "spec": "val pushMany : 'a t * (int * int * 'a) list -> unit",
+     "doc": "`pushMany (b, xs)` appends all `(r, c, v)` triplets in `xs` to `b`.\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds` or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-coobuilder.pushmany"
+    },
+    {
+     "kind": "val",
+     "name": "CooBuilder.nnz",
+     "spec": "val nnz : 'a t -> int",
+     "doc": "`nnz b` returns the number of triplets currently pushed into `b`.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-coobuilder.nnz"
+    },
+    {
+     "kind": "val",
+     "name": "CooBuilder.toCsr",
+     "spec": "val toCsr : duplicate_policy -> 'a t -> 'a SparseMat.t",
+     "doc": "`toCsr policy b` freezes `b` into a canonical CSR `SparseMat.t` using `policy` for duplicates.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`) if `policy = Reject` and duplicates exist.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-coobuilder.tocsr"
+    },
+    {
+     "kind": "val",
+     "name": "CooBuilder.toCsc",
+     "spec": "val toCsc : duplicate_policy -> 'a t -> 'a SparseMat.t",
+     "doc": "`toCsc policy b` freezes `b` into a canonical CSC `SparseMat.t` using `policy` for duplicates.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`) if `policy = Reject` and duplicates exist.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-coobuilder.tocsc"
+    },
+    {
+     "kind": "val",
+     "name": "CooBuilder.toCoo",
+     "spec": "val toCoo : 'a t -> 'a SparseMat.t",
+     "doc": "`toCoo b` freezes `b` into an immutable COO `SparseMat.t` preserving insertion order.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-coobuilder.tocoo"
+    },
+    {
+     "kind": "val",
+     "name": "CooBuilder.toBsr",
+     "spec": "val toBsr : int * int -> duplicate_policy -> 'a t -> 'a SparseMat.t",
+     "doc": "`toBsr blockShape policy b` freezes `b` into a canonical BSR `SparseMat.t` with tile `blockShape`.\n\n**Raises** `SparseError.SparseError` if `blockShape` or duplicate policy is violated.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-coobuilder.tobsr"
+    },
+    {
+     "kind": "structure",
+     "name": "Dok",
+     "spec": "structure Dok : sig ... end",
+     "doc": "Dictionary-of-Keys mutable sparse builder supporting O(1) expected random updates.\n\n",
+     "page": "sig/SPARSE_BUILD.md#str-dok"
+    },
+    {
+     "kind": "type",
+     "name": "Dok.t",
+     "spec": "type 'a t",
+     "doc": "Mutable hash-table keyed by `(row, col)` coordinates for element type `'a`.\n\n",
+     "page": "sig/SPARSE_BUILD.md#type-dok.t"
+    },
+    {
+     "kind": "val",
+     "name": "Dok.create",
+     "spec": "val create : 'a TensorDtype.dtype -> int * int -> 'a t",
+     "doc": "`create dt (rows, cols)` creates an empty DOK builder of dtype `dt` and shape `(rows, cols)`.\n\n**Raises** `SparseError.SparseError` if dimensions are negative or exceed `defaultLimits`.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-dok.create"
+    },
+    {
+     "kind": "val",
+     "name": "Dok.get",
+     "spec": "val get : 'a t * int * int -> 'a",
+     "doc": "`get (d, r, c)` returns the stored value at `(r, c)` or zero if absent.\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds`) if `(r, c)` is out of bounds.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-dok.get"
+    },
+    {
+     "kind": "val",
+     "name": "Dok.set",
+     "spec": "val set : 'a t * int * int * 'a -> unit",
+     "doc": "`set (d, r, c, v)` inserts or overwrites `(r, c)` with `v` (preserving explicit zeros).\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds` or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-dok.set"
+    },
+    {
+     "kind": "val",
+     "name": "Dok.addTo",
+     "spec": "val addTo : 'a t * int * int * 'a -> unit",
+     "doc": "`addTo (d, r, c, v)` adds `v` to `(r, c)` (inserting `v` if `(r, c)` is absent).\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds` or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-dok.addto"
+    },
+    {
+     "kind": "val",
+     "name": "Dok.delete",
+     "spec": "val delete : 'a t * int * int -> unit",
+     "doc": "`delete (d, r, c)` removes `(r, c)` from `d` if present.\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds`) if `(r, c)` is out of bounds.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-dok.delete"
+    },
+    {
+     "kind": "val",
+     "name": "Dok.contains",
+     "spec": "val contains : 'a t * int * int -> bool",
+     "doc": "`contains (d, r, c)` returns `true` iff `(r, c)` is explicitly stored in `d`.\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds`) if `(r, c)` is out of bounds.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-dok.contains"
+    },
+    {
+     "kind": "val",
+     "name": "Dok.nnz",
+     "spec": "val nnz : 'a t -> int",
+     "doc": "`nnz d` returns the number of keys currently stored in `d`.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-dok.nnz"
+    },
+    {
+     "kind": "val",
+     "name": "Dok.toCsr",
+     "spec": "val toCsr : 'a t -> 'a SparseMat.t",
+     "doc": "`toCsr d` freezes `d` into a canonical CSR `SparseMat.t`.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-dok.tocsr"
+    },
+    {
+     "kind": "val",
+     "name": "Dok.toCsc",
+     "spec": "val toCsc : 'a t -> 'a SparseMat.t",
+     "doc": "`toCsc d` freezes `d` into a canonical CSC `SparseMat.t`.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-dok.tocsc"
+    },
+    {
+     "kind": "val",
+     "name": "Dok.toCoo",
+     "spec": "val toCoo : 'a t -> 'a SparseMat.t",
+     "doc": "`toCoo d` freezes `d` into a COO `SparseMat.t`.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-dok.tocoo"
+    },
+    {
+     "kind": "structure",
+     "name": "Lil",
+     "spec": "structure Lil : sig ... end",
+     "doc": "Row-based List-of-Lists mutable sparse builder efficient for row-by-row incremental construction.\n\n",
+     "page": "sig/SPARSE_BUILD.md#str-lil"
+    },
+    {
+     "kind": "type",
+     "name": "Lil.t",
+     "spec": "type 'a t",
+     "doc": "Mutable row-sorted list-of-lists builder for element type `'a`.\n\n",
+     "page": "sig/SPARSE_BUILD.md#type-lil.t"
+    },
+    {
+     "kind": "val",
+     "name": "Lil.create",
+     "spec": "val create : 'a TensorDtype.dtype -> int * int -> 'a t",
+     "doc": "`create dt (rows, cols)` creates an empty LIL builder of dtype `dt` and shape `(rows, cols)`.\n\n**Raises** `SparseError.SparseError` if dimensions are negative or exceed limits.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-lil.create"
+    },
+    {
+     "kind": "val",
+     "name": "Lil.get",
+     "spec": "val get : 'a t * int * int -> 'a",
+     "doc": "`get (l, r, c)` returns the entry at `(r, c)` or zero if absent.\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds`) if `(r, c)` is out of bounds.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-lil.get"
+    },
+    {
+     "kind": "val",
+     "name": "Lil.set",
+     "spec": "val set : 'a t * int * int * 'a -> unit",
+     "doc": "`set (l, r, c, v)` inserts or replaces `(r, c)` with `v` in sorted row `r`.\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds` or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-lil.set"
+    },
+    {
+     "kind": "val",
+     "name": "Lil.rowEntries",
+     "spec": "val rowEntries : 'a t * int -> (int * 'a) list",
+     "doc": "`rowEntries (l, r)` returns the stored `(col, val)` pairs of row `r` in ascending column order.\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds`) if `r` is out of bounds.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-lil.rowentries"
+    },
+    {
+     "kind": "val",
+     "name": "Lil.setRow",
+     "spec": "val setRow : 'a t * int * (int * 'a) list -> unit",
+     "doc": "`setRow (l, r, entries)` replaces row `r` with `(col, val)` pairs sorted by column.\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds` or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-lil.setrow"
+    },
+    {
+     "kind": "val",
+     "name": "Lil.nnz",
+     "spec": "val nnz : 'a t -> int",
+     "doc": "`nnz l` returns the total number of entries currently stored in `l`.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-lil.nnz"
+    },
+    {
+     "kind": "val",
+     "name": "Lil.toCsr",
+     "spec": "val toCsr : 'a t -> 'a SparseMat.t",
+     "doc": "`toCsr l` freezes `l` into a canonical CSR `SparseMat.t`.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-lil.tocsr"
+    },
+    {
+     "kind": "val",
+     "name": "Lil.toCsc",
+     "spec": "val toCsc : 'a t -> 'a SparseMat.t",
+     "doc": "`toCsc l` freezes `l` into a canonical CSC `SparseMat.t`.\n\n",
+     "page": "sig/SPARSE_BUILD.md#val-lil.tocsc"
+    }
+   ]
+  },
+  "SPARSE_CHOL": {
+   "doc": "Supernodal BLAS-3 and simplicial sparse Cholesky factorization\n(`P A P^H = L L^H`) for symmetric/Hermitian positive-definite matrices,\nsupporting real (`F64`, `F32`) and complex (`C128`, `C64`) dtypes,\nsymbolic/numeric split, iterative refinement, and Davis-Hager rank-1\nupdates and downdates.\n\nExternal equivalents: SuiteSparse CHOLMOD, scikit-sparse cholmod,\nR Matrix::Cholesky and updown, Julia SuiteSparse.CHOLMOD.cholesky and\nlowrankupdate, Eigen SimplicialLLT.\n\n",
+   "page": "sig/SPARSE_CHOL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "symbolic",
+     "spec": "type 'a symbolic",
+     "doc": "Reusable symbolic Cholesky analysis holding ordering, elimination tree, and factor structure.\n\n",
+     "page": "sig/SPARSE_CHOL.md#type-symbolic"
+    },
+    {
+     "kind": "type",
+     "name": "factor",
+     "spec": "type 'a factor",
+     "doc": "Numeric Cholesky factorization `P A P^H = L L^H` supporting triangular solves and rank-1 updates.\n\n",
+     "page": "sig/SPARSE_CHOL.md#type-factor"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  ordering : SparseOrder.ordering,\n  supernodal : bool,\n  relaxMerge : int,\n  refineSteps : int,\n  limits : SparseError.limits\n}",
+     "doc": "Configuration record controlling ordering, supernodal BLAS-3 execution, refinement, and limits.\n\n",
+     "page": "sig/SPARSE_CHOL.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default Cholesky options (`Amd`, `supernodal = true`, `relaxMerge = 4`, `refineSteps = 1`).\n\n",
+     "page": "sig/SPARSE_CHOL.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "analyze",
+     "spec": "val analyze : options -> 'a SparseMat.t -> 'a symbolic",
+     "doc": "`analyze opts a` computes fill-reducing permutation, elimination tree, and factor structure for `a`.\n\nValidates supported dtype (`F64`, `F32`, `C128`, `C64`), finiteness, square shape,\nsymmetry or Hermitian structure, and `#maxFactorNnz (#limits opts)` pre-allocation.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `NonFiniteInput`,\n`NotSymmetric`, `NotHermitian`, `InvalidOption`, `LimitExceeded`, or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_CHOL.md#val-analyze"
+    },
+    {
+     "kind": "val",
+     "name": "factorize",
+     "spec": "val factorize : 'a symbolic * 'a SparseMat.t -> 'a factor",
+     "doc": "`factorize (sym, a)` computes numeric Cholesky factor `L` using symbolic analysis `sym`.\n\nSelects left-looking BLAS-3 supernodal Cholesky via `Blas` and `Lapack.cholesky`\nwhen `supernodal` is enabled, average supernode width is at least `1.5`, and `n > 64`,\nand simplicial up-looking Cholesky otherwise.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, `NotSquare`,\n`NonFiniteInput`, `NotSymmetric`, `NotHermitian`, `PatternMismatch`, or `NotPositiveDefinite`).\n\n",
+     "page": "sig/SPARSE_CHOL.md#val-factorize"
+    },
+    {
+     "kind": "val",
+     "name": "refactor",
+     "spec": "val refactor : 'a factor * 'a SparseMat.t -> 'a factor",
+     "doc": "`refactor (fac, a)` recomputes numeric values of `L` reusing the symbolic structure of `fac`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, `NotSquare`,\n`NonFiniteInput`, `NotSymmetric`, `NotHermitian`, `PatternMismatch`, or `NotPositiveDefinite`).\n\n",
+     "page": "sig/SPARSE_CHOL.md#val-refactor"
+    },
+    {
+     "kind": "val",
+     "name": "solveVec",
+     "spec": "val solveVec : 'a factor * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solveVec (fac, b)` solves `A x = b` for 1-D `Tensor.t` `b` of length `n`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_CHOL.md#val-solvevec"
+    },
+    {
+     "kind": "val",
+     "name": "solveDense",
+     "spec": "val solveDense : 'a factor * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solveDense (fac, b)` solves `A X = B` for 2-D `[n, k]` `Tensor.t` `b`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_CHOL.md#val-solvedense"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solve opts (a, b)` factorizes `a` and solves `A x = b` for 1-D or 2-D `Tensor.t` `b`.\n\n**Raises** `SparseError.SparseError` on invalid inputs, non-SPD `a`, or fill limits.\n\n",
+     "page": "sig/SPARSE_CHOL.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "nnzFactor",
+     "spec": "val nnzFactor : 'a factor -> int",
+     "doc": "`nnzFactor fac` returns the number of stored entries in factor `L`.\n\n",
+     "page": "sig/SPARSE_CHOL.md#val-nnzfactor"
+    },
+    {
+     "kind": "val",
+     "name": "perm",
+     "spec": "val perm : 'a factor -> int vector",
+     "doc": "`perm fac` returns the permutation vector `P` such that `P A P^H = L L^H`.\n\n",
+     "page": "sig/SPARSE_CHOL.md#val-perm"
+    },
+    {
+     "kind": "val",
+     "name": "logdet",
+     "spec": "val logdet : 'a factor -> real",
+     "doc": "`logdet fac` returns `ln (det A) = 2 * sum_i ln L[i, i]`.\n\n",
+     "page": "sig/SPARSE_CHOL.md#val-logdet"
+    },
+    {
+     "kind": "val",
+     "name": "cholUpdate",
+     "spec": "val cholUpdate : 'a factor * 'a Tensor.t -> 'a factor",
+     "doc": "`cholUpdate (fac, w)` computes the Cholesky factor of `A + w w^H` via Davis-Hager updates.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, `NonFiniteInput`,\nor `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_CHOL.md#val-cholupdate"
+    },
+    {
+     "kind": "val",
+     "name": "cholDowndate",
+     "spec": "val cholDowndate : 'a factor * 'a Tensor.t -> 'a factor",
+     "doc": "`cholDowndate (fac, w)` computes the Cholesky factor of `A - w w^H` via Davis-Hager downdates.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, `NonFiniteInput`,\n`NotPositiveDefinite`, or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_CHOL.md#val-choldowndate"
+    }
+   ]
+  },
+  "SPARSE_DIRECT": {
+   "doc": "Unified direct sparse solver dispatcher selecting among Supernodal Cholesky\n(`SparseChol`), indefinite Bunch-Kaufman LDL^H (`SparseLdlt`), Gilbert-Peierls\nand KLU BTF-LU (`SparseLu`), and sparse Householder QR (`SparseQr`), with\noptional `SparseBackend` F64 solve hooks and 1-norm condition estimation.\n\nExternal equivalents: SciPy scipy.sparse.linalg.spsolve, MATLAB mldivide,\nJulia LinearAlgebra backslash on SparseMatrixCSC.\n\n",
+   "page": "sig/SPARSE_DIRECT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "method",
+     "spec": "datatype method =\n    Auto\n  | Chol\n  | Ldlt\n  | Lu\n  | Qr",
+     "doc": "Direct factorization method selection strategy.\n\n",
+     "page": "sig/SPARSE_DIRECT.md#type-method"
+    },
+    {
+     "kind": "type",
+     "name": "factor",
+     "spec": "type 'a factor",
+     "doc": "Opaque direct factorization handle wrapping the selected solver's factor.\n\n",
+     "page": "sig/SPARSE_DIRECT.md#type-factor"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  method : method,\n  ordering : SparseOrder.ordering,\n  btf : bool,\n  equilibrate : bool,\n  pivTol : real,\n  refineSteps : int,\n  limits : SparseError.limits\n}",
+     "doc": "Configuration options controlling method dispatch, ordering, BTF, scaling, pivoting, and limits.\n\n",
+     "page": "sig/SPARSE_DIRECT.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default direct solver options (`Auto`, `Amd`, `btf = true`, `equilibrate = true`, `pivTol = 0.1`, `refineSteps = 1`).\n\n",
+     "page": "sig/SPARSE_DIRECT.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "factorize",
+     "spec": "val factorize : options -> 'a SparseMat.t -> 'a factor",
+     "doc": "`factorize opts a` chooses or applies the configured direct factorization to `a`.\n\nIn `Auto` mode, rectangular matrices (`rows <> cols`) use `Qr`, square\nsymmetric/Hermitian matrices with strictly positive diagonal try `Chol`\nand fall back to `Ldlt` on `NotPositiveDefinite`, and remaining square\nmatrices use `Lu`.\n\n**Raises** `SparseError.SparseError` on invalid options, unsupported dtype,\nnon-finite inputs, resource limits, structural mismatches, or singularity.\n\n",
+     "page": "sig/SPARSE_DIRECT.md#val-factorize"
+    },
+    {
+     "kind": "val",
+     "name": "solveWith",
+     "spec": "val solveWith : 'a factor * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solveWith (fac, b)` solves `A x = b` or least-squares using existing factor `fac`.\n\nAccepts 1-D `[m]` or 2-D `[m, nrhs]` dense `Tensor.t` right-hand side `b`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`,\n`NonFiniteInput`, or `SingularMatrix`).\n\n",
+     "page": "sig/SPARSE_DIRECT.md#val-solvewith"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solve opts (a, b)` solves `A x = b` directly, consulting `SparseBackend` F64 hooks first.\n\nChecks `cholSolveF64`, `luSolveF64`, or `qrSolveF64` from\n`SparseBackend.currentBackend ()` for 1-D `F64` systems meeting `minNnz`\nand `minFlops`, falling back to `solveWith (factorize opts a, b)`.\n\n**Raises** `SparseError.SparseError` on invalid inputs, limits, or singularity.\n\n",
+     "page": "sig/SPARSE_DIRECT.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "condest",
+     "spec": "val condest : 'a SparseMat.t -> real",
+     "doc": "`condest a` estimates the 1-norm condition number `kappa_1(A)` via `SparseLu` and `LinearOp.onenormest`.\n\nReturns `0.0` for `0 x 0` matrices and `Real.posInf` for singular or zero matrices.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_DIRECT.md#val-condest"
+    }
+   ]
+  },
+  "SPARSE_EIGEN": {
+   "doc": "Sparse symmetric/Hermitian eigensolvers (`eigsh` Thick-Restart Lanczos and\n`lobpcg`), general non-symmetric Krylov-Schur eigensolver (`eigs`), and\nsparse SVD (`svds` Thick-Restart Golub-Kahan-Lanczos and `svdsRandomized`)\nacross `F64`, `F32`, `C128`, and `C64`.\n\nExternal equivalents: SciPy scipy.sparse.linalg (`eigsh`, `eigs`, `lobpcg`,\n`svds`), ARPACK-NG, PROPACK, SLEPc, Julia Arpack.jl and KrylovKit.jl.\n\n",
+   "page": "sig/SPARSE_EIGEN.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "which_sym",
+     "spec": "datatype which_sym =\n    LargestMag\n  | SmallestMag\n  | LargestAlg\n  | SmallestAlg\n  | BothEnds",
+     "doc": "Target spectrum region for symmetric/Hermitian eigensolvers (`eigsh`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-which_sym"
+    },
+    {
+     "kind": "datatype",
+     "name": "which_gen",
+     "spec": "datatype which_gen =\n    LM\n  | SM\n  | LR\n  | SR\n  | LI\n  | SI",
+     "doc": "Target spectrum region for general non-symmetric eigensolvers (`eigs`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-which_gen"
+    },
+    {
+     "kind": "datatype",
+     "name": "gen_mode",
+     "spec": "datatype gen_mode =\n    ModeRegular\n  | ModeShiftInvert of real\n  | ModeBuckling of real\n  | ModeCayley of real",
+     "doc": "Spectral transformation mode for generalized symmetric/Hermitian eigenproblems `A x = lambda B x`.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-gen_mode"
+    },
+    {
+     "kind": "type",
+     "name": "eigsh_options",
+     "spec": "type eigsh_options = {\n  k : int,\n  which : which_sym,\n  tol : real,\n  maxIter : int,\n  ncv : int option,\n  mode : gen_mode,\n  seed : Word64.word\n}",
+     "doc": "Configuration options for Thick-Restart Lanczos (`eigsh` and `eigshOp`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-eigsh_options"
+    },
+    {
+     "kind": "type",
+     "name": "lobpcg_options",
+     "spec": "type lobpcg_options = {\n  k : int,\n  largest : bool,\n  tol : real,\n  maxIter : int,\n  seed : Word64.word\n}",
+     "doc": "Configuration options for preconditioned block `lobpcg`.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-lobpcg_options"
+    },
+    {
+     "kind": "type",
+     "name": "eigs_options",
+     "spec": "type eigs_options = {\n  k : int,\n  which : which_gen,\n  tol : real,\n  maxIter : int,\n  ncv : int option,\n  sigma : TensorDtype.complex128 option,\n  seed : Word64.word\n}",
+     "doc": "Configuration options for Krylov-Schur (`eigs` and `eigsOp`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-eigs_options"
+    },
+    {
+     "kind": "datatype",
+     "name": "svd_which",
+     "spec": "datatype svd_which =\n    SvdLargest\n  | SvdSmallest",
+     "doc": "Target singular value spectrum selector for `svds` and `svdsOp`.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-svd_which"
+    },
+    {
+     "kind": "type",
+     "name": "svds_options",
+     "spec": "type svds_options = {\n  k : int,\n  which : svd_which,\n  tol : real,\n  maxIter : int,\n  ncv : int option,\n  seed : Word64.word\n}",
+     "doc": "Configuration options for Thick-Restart Golub-Kahan-Lanczos SVD (`svds` and `svdsOp`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-svds_options"
+    },
+    {
+     "kind": "type",
+     "name": "eigsh_result",
+     "spec": "type 'a eigsh_result = {\n  values : Tensor.f64,\n  vectors : 'a Tensor.t,\n  residuals : Tensor.f64,\n  iterations : int,\n  nconv : int,\n  converged : bool\n}",
+     "doc": "Symmetric/Hermitian eigensolver result containing real eigenvalues and `[n, k]` eigenvectors.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-eigsh_result"
+    },
+    {
+     "kind": "type",
+     "name": "eigs_result",
+     "spec": "type 'a eigs_result = {\n  values : Tensor.c128,\n  vectors : Tensor.c128,\n  residuals : Tensor.f64,\n  iterations : int,\n  nconv : int,\n  converged : bool\n}",
+     "doc": "General non-symmetric eigensolver result containing `c128` eigenvalues and `[n, k]` eigenvectors.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-eigs_result"
+    },
+    {
+     "kind": "type",
+     "name": "svds_result",
+     "spec": "type 'a svds_result = {\n  u : 'a Tensor.t,\n  s : Tensor.f64,\n  vh : 'a Tensor.t,\n  residuals : Tensor.f64,\n  iterations : int,\n  nconv : int,\n  converged : bool\n}",
+     "doc": "Sparse SVD result containing `u : [m, k]`, `s : [k]`, and `vh : [k, n]`.\n\n",
+     "page": "sig/SPARSE_EIGEN.md#type-svds_result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEigshOptions",
+     "spec": "val defaultEigshOptions : eigsh_options",
+     "doc": "Default `eigsh` options (`k = 6`, `LargestMag`, `tol = 1e-8`, `maxIter = 1000`, `ModeRegular`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-defaulteigshoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLobpcgOptions",
+     "spec": "val defaultLobpcgOptions : lobpcg_options",
+     "doc": "Default `lobpcg` options (`k = 6`, `largest = true`, `tol = 1e-8`, `maxIter = 200`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-defaultlobpcgoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEigsOptions",
+     "spec": "val defaultEigsOptions : eigs_options",
+     "doc": "Default `eigs` options (`k = 6`, `LM`, `tol = 1e-8`, `maxIter = 1000`, `sigma = NONE`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-defaulteigsoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSvdsOptions",
+     "spec": "val defaultSvdsOptions : svds_options",
+     "doc": "Default `svds` options (`k = 6`, `SvdLargest`, `tol = 1e-8`, `maxIter = 1000`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-defaultsvdsoptions"
+    },
+    {
+     "kind": "val",
+     "name": "eigsh",
+     "spec": "val eigsh : eigsh_options -> {a : 'a SparseMat.t, b : 'a SparseMat.t option} -> 'a eigsh_result",
+     "doc": "`eigsh opts {a, b}` computes `k` eigenpairs of symmetric/Hermitian `A x = lambda B x` via Thick-Restart Lanczos.\n\nConsults `SparseBackend.currentBackend().eigshF64` when `b = NONE`, `mode = ModeRegular`,\nand dtype is `F64`. In `ModeShiftInvert sigma`, `LargestMag` targets eigenvalues closest to `sigma`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, or `NotPositiveDefinite`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-eigsh"
+    },
+    {
+     "kind": "val",
+     "name": "eigshOp",
+     "spec": "val eigshOp : eigsh_options -> {a : 'a LinearOp.t, bOp : 'a LinearOp.t option} -> 'a eigsh_result",
+     "doc": "`eigshOp opts {a, bOp}` computes `k` eigenpairs of matrix-free symmetric/Hermitian `a` via Thick-Restart Lanczos.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, `NonFiniteInput`, or `Breakdown`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-eigshop"
+    },
+    {
+     "kind": "val",
+     "name": "lobpcg",
+     "spec": "val lobpcg : lobpcg_options -> {a : 'a LinearOp.t, b : 'a LinearOp.t option, precond : 'a LinearOp.t option, x0 : 'a Tensor.t option} -> 'a eigsh_result",
+     "doc": "`lobpcg opts {a, b, precond, x0}` computes `k` extreme eigenpairs via preconditioned LOBPCG.\n\nUses `B`\\-orthogonal Rayleigh-Ritz via `Lapack.eighGen` over `[X, W, P]` with soft locking.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-lobpcg"
+    },
+    {
+     "kind": "val",
+     "name": "eigs",
+     "spec": "val eigs : eigs_options -> {a : 'a SparseMat.t, b : 'a SparseMat.t option} -> 'a eigs_result",
+     "doc": "`eigs opts {a, b}` computes `k` eigenpairs of general `A x = lambda B x` via Stewart Krylov-Schur.\n\nConsults `SparseBackend.currentBackend().eigsF64` when `b = NONE`, `sigma = NONE`, and dtype is `F64`.\nLifts real inputs to `C128` automatically when `sigma` has non-zero imaginary part.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, `NonFiniteInput`, or `SingularMatrix`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-eigs"
+    },
+    {
+     "kind": "val",
+     "name": "eigsOp",
+     "spec": "val eigsOp : eigs_options -> {a : 'a LinearOp.t} -> 'a eigs_result",
+     "doc": "`eigsOp opts {a}` computes `k` eigenpairs of matrix-free `a` via Stewart Krylov-Schur.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-eigsop"
+    },
+    {
+     "kind": "val",
+     "name": "svds",
+     "spec": "val svds : svds_options -> 'a SparseMat.t -> 'a svds_result",
+     "doc": "`svds opts a` computes `k` singular triplets of sparse matrix `a` via Thick-Restart Golub-Kahan-Lanczos.\n\nReturns `u : [m, k]`, `s : [k]` (descending for `SvdLargest`, ascending for `SvdSmallest`), and `vh : [k, n]`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-svds"
+    },
+    {
+     "kind": "val",
+     "name": "svdsOp",
+     "spec": "val svdsOp : svds_options -> 'a LinearOp.t -> 'a svds_result",
+     "doc": "`svdsOp opts linOp` computes `k` singular triplets of matrix-free `linOp` via Thick-Restart Golub-Kahan-Lanczos.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `InvalidOption`, `NonFiniteInput`, or `UnsupportedOperation`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-svdsop"
+    },
+    {
+     "kind": "val",
+     "name": "svdsRandomized",
+     "spec": "val svdsRandomized : {k : int, oversampling : int, nPowerIter : int, seed : Word64.word} -> 'a SparseMat.t -> {\n  u : 'a Tensor.t,\n  s : Tensor.f64,\n  vh : 'a Tensor.t\n}",
+     "doc": "`svdsRandomized opts a` computes rank-`k` truncated SVD via Halko-Martinsson-Tropp QR-stabilized power iterations.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-svdsrandomized"
+    },
+    {
+     "kind": "val",
+     "name": "powerIteration",
+     "spec": "val powerIteration : {tol : real, maxIter : int, seed : Word64.word} -> 'a LinearOp.t -> {\n  value : real,\n  vector : 'a Tensor.t,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "`powerIteration opts linOp` computes the dominant real eigenvalue and unit eigenvector of square `linOp`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-poweriteration"
+    },
+    {
+     "kind": "val",
+     "name": "inverseIteration",
+     "spec": "val inverseIteration : {shift : real, tol : real, maxIter : int, seed : Word64.word} -> 'a SparseMat.t -> {\n  value : real,\n  vector : 'a Tensor.t,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "`inverseIteration opts a` computes the eigenvalue nearest `shift` and eigenvector of square `a`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `InvalidOption`, `NonFiniteInput`, or `SingularMatrix`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-inverseiteration"
+    },
+    {
+     "kind": "val",
+     "name": "subspaceIteration",
+     "spec": "val subspaceIteration : {k : int, tol : real, maxIter : int, seed : Word64.word} -> 'a LinearOp.t -> 'a eigsh_result",
+     "doc": "`subspaceIteration opts linOp` computes `k` dominant eigenpairs via QR-stabilized orthogonal subspace iteration.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_EIGEN.md#val-subspaceiteration"
+    }
+   ]
+  },
+  "SPARSE_ERROR": {
+   "doc": "Structured diagnostic error codes, exception, and pre-allocation resource\nlimits shared across `lib/sparse`, `lib/sparse/io`, and `lib/sparse/plot`.\n\n",
+   "page": "sig/SPARSE_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "error_code",
+     "spec": "datatype error_code =\n    DimensionMismatch\n  | IndexOutOfBounds\n  | InvalidFormat\n  | InvalidDtype\n  | InvalidOption\n  | NonFiniteInput\n  | SingularMatrix\n  | NotPositiveDefinite\n  | NotSymmetric\n  | NotHermitian\n  | NotSquare\n  | Breakdown\n  | ConvergenceFailure\n  | PatternMismatch\n  | LimitExceeded\n  | FillLimitExceeded\n  | UnsupportedOperation",
+     "doc": "Diagnostic error classification for sparse operations, solvers, and codecs.\n\n",
+     "page": "sig/SPARSE_ERROR.md#type-error_code"
+    },
+    {
+     "kind": "type",
+     "name": "info",
+     "spec": "type info = {code : error_code, message : string}",
+     "doc": "Structured error payload carried by `SparseError`.\n\n",
+     "page": "sig/SPARSE_ERROR.md#type-info"
+    },
+    {
+     "kind": "exception",
+     "name": "SparseError",
+     "spec": "exception SparseError of {code : error_code, message : string}",
+     "doc": "Exception raised on all sparse domain, dimension, format, limit, and solver errors.\n\n",
+     "page": "sig/SPARSE_ERROR.md#exn-sparseerror"
+    },
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxDim : int,\n  maxNnz : int,\n  maxFactorNnz : int,\n  maxDenseBytes : IntInf.int,\n  maxFormatBytes : IntInf.int,\n  maxTensorRank : int,\n  maxBlockSize : int\n}",
+     "doc": "Pre-allocation and factorization resource bounds guarding against adversarial inputs and runaway fill.\n\n",
+     "page": "sig/SPARSE_ERROR.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLimits",
+     "spec": "val defaultLimits : limits",
+     "doc": "Default resource bounds allowing large scientific problems while rejecting shape/fill bombs.\n\n",
+     "page": "sig/SPARSE_ERROR.md#val-defaultlimits"
+    },
+    {
+     "kind": "val",
+     "name": "strictLimits",
+     "spec": "val strictLimits : limits",
+     "doc": "Conservative resource bounds suitable for untrusted file ingestion under tight memory limits.\n\n",
+     "page": "sig/SPARSE_ERROR.md#val-strictlimits"
+    },
+    {
+     "kind": "val",
+     "name": "codeName",
+     "spec": "val codeName : error_code -> string",
+     "doc": "`codeName c` returns the canonical human-readable name of error code `c`.\n\n",
+     "page": "sig/SPARSE_ERROR.md#val-codename"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : {code : error_code, message : string} -> string",
+     "doc": "`format info` formats `info` as `\"[<codeName>] <message>\"`.\n\n",
+     "page": "sig/SPARSE_ERROR.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : error_code -> string -> 'a",
+     "doc": "`fail code msg` raises `SparseError {code = code, message = msg}`.\n\n**Raises** `SparseError` unconditionally.\n\n",
+     "page": "sig/SPARSE_ERROR.md#val-fail"
+    }
+   ]
+  },
+  "SPARSE_EXACT": {
+   "doc": "Exact and algebraic sparse linear algebra over `Rational.t`, prime fields\nGF(p), GF(2), and open `TensorDtype.field` witnesses, including\nMarkowitz-pivoted sparse LU/RREF, structured Gaussian elimination, scalar and\nblock Wiedemann solvers, and Dixon p-adic lifting.\n\nExternal equivalents: SymPy SparseMatrix, LinBox, IML, FLINT, PARI/GP.\n\n",
+   "page": "sig/SPARSE_EXACT.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "primeField",
+     "spec": "val primeField : IntInf.int -> IntInf.int TensorDtype.dtype",
+     "doc": "`primeField p` returns a cached field-equipped dtype witness for GF(p).\n\nValidates that `p >= 2` is prime using deterministic Miller-Rabin and\ninterns witnesses by `p` so repeated calls share the same `dtype_id`.\n\n**Raises** `SparseError.SparseError` (`InvalidOption`) if `p < 2` or `p` is composite.\n\n",
+     "page": "sig/SPARSE_EXACT.md#val-primefield"
+    },
+    {
+     "kind": "val",
+     "name": "gf2",
+     "spec": "val gf2 : bool TensorDtype.dtype",
+     "doc": "Field-equipped dtype witness for the binary Galois field GF(2).\n\n",
+     "page": "sig/SPARSE_EXACT.md#val-gf2"
+    },
+    {
+     "kind": "type",
+     "name": "lu_result",
+     "spec": "type 'a lu_result = {\n  rowPerm : int vector,\n  colPerm : int vector,\n  l : 'a SparseMat.t,\n  u : 'a SparseMat.t,\n  pivSign : int,\n  rank : int\n}",
+     "doc": "Result of a Markowitz-pivoted exact sparse LU factorization `P * A * Q = L * U`.\n\n",
+     "page": "sig/SPARSE_EXACT.md#type-lu_result"
+    },
+    {
+     "kind": "val",
+     "name": "markowitzLu",
+     "spec": "val markowitzLu : 'a SparseMat.t -> 'a lu_result",
+     "doc": "`markowitzLu a` computes an exact Markowitz-pivoted sparse LU factorization of `a`.\n\nUses row and column degree tie-breaking and rational bit-length\ntie-breaking for `Rational.t` entries. Accepts `TensorDtype.bool` as GF(2).\n\n**Raises** `SparseError.SparseError` (`InvalidDtype` or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_EXACT.md#val-markowitzlu"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solve (a, b)` solves the square invertible exact sparse system `A * x = b`.\n\nAccepts 1-D `[n]` or 2-D `[n, k]` right-hand sides `b` over exact fields\nor `TensorDtype.bool` as GF(2).\n\n**Raises** `SparseError.SparseError` (`NotSquare`, `DimensionMismatch`, `InvalidDtype`, or `SingularMatrix`).\n\n",
+     "page": "sig/SPARSE_EXACT.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveAll",
+     "spec": "val solveAll : 'a SparseMat.t * 'a Tensor.t -> {particular : 'a Tensor.t, nullBasis : 'a Tensor.t list} option",
+     "doc": "`solveAll (a, b)` returns `SOME {particular, nullBasis}` if `A * x = b` is consistent, else `NONE`.\n\nSupports general rectangular and rank-deficient matrices `a` with 1-D\nright-hand side `b`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidDtype`, or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_EXACT.md#val-solveall"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : 'a SparseMat.t -> int",
+     "doc": "`rank a` returns the exact rank of sparse matrix `a`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype` or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_EXACT.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "nullspace",
+     "spec": "val nullspace : 'a SparseMat.t -> 'a Tensor.t list",
+     "doc": "`nullspace a` returns an exact basis of `{x : A * x = 0}` as 1-D `[cols a]` tensors.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype` or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_EXACT.md#val-nullspace"
+    },
+    {
+     "kind": "val",
+     "name": "det",
+     "spec": "val det : 'a SparseMat.t -> 'a",
+     "doc": "`det a` computes the exact determinant of square sparse matrix `a`.\n\n**Raises** `SparseError.SparseError` (`NotSquare`, `InvalidDtype`, or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_EXACT.md#val-det"
+    },
+    {
+     "kind": "val",
+     "name": "structuredGe",
+     "spec": "val structuredGe : 'a SparseMat.t -> {reduced : 'a SparseMat.t, elimOrder : int vector}",
+     "doc": "`structuredGe a` performs fill-bounded structured Gaussian elimination on `a`.\n\nEliminates weight-1 and low-degree pivots to produce a smaller active core\nmatrix `reduced` together with the eliminated row order `elimOrder`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype` or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_EXACT.md#val-structuredge"
+    },
+    {
+     "kind": "val",
+     "name": "wiedemannSolve",
+     "spec": "val wiedemannSolve : {seed : Word64.word} -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`wiedemannSolve {seed} (a, b)` solves square invertible `A * x = b` via scalar Wiedemann.\n\nUses Berlekamp-Massey minimal polynomial recovery and exact verification.\n\n**Raises** `SparseError.SparseError` (`NotSquare`, `DimensionMismatch`, `InvalidDtype`, or `SingularMatrix`).\n\n",
+     "page": "sig/SPARSE_EXACT.md#val-wiedemannsolve"
+    },
+    {
+     "kind": "val",
+     "name": "wiedemannNullspace",
+     "spec": "val wiedemannNullspace : {maxBasis : int, seed : Word64.word} -> 'a SparseMat.t -> 'a Tensor.t list",
+     "doc": "`wiedemannNullspace {maxBasis, seed} a` finds up to `maxBasis` nullspace vectors via scalar Wiedemann.\n\n**Raises** `SparseError.SparseError` (`InvalidOption`, `InvalidDtype`, or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_EXACT.md#val-wiedemannnullspace"
+    },
+    {
+     "kind": "val",
+     "name": "blockWiedemannNullspace",
+     "spec": "val blockWiedemannNullspace : {blockSize : int, maxBasis : int, seed : Word64.word} -> 'a SparseMat.t -> 'a Tensor.t list",
+     "doc": "`blockWiedemannNullspace {blockSize, maxBasis, seed} a` computes nullspace vectors via Block Wiedemann.\n\nUses matrix Berlekamp-Massey (sigma-basis) recovery with block width `blockSize`.\n\n**Raises** `SparseError.SparseError` (`InvalidOption` or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_EXACT.md#val-blockwiedemannnullspace"
+    },
+    {
+     "kind": "val",
+     "name": "blockWiedemannGf2Nullspace",
+     "spec": "val blockWiedemannGf2Nullspace : {maxBasis : int, seed : Word64.word} -> SparseMat.bool_t -> Tensor.mask list",
+     "doc": "`blockWiedemannGf2Nullspace {maxBasis, seed} a` finds GF(2) nullspace vectors using 64-wide bit-packing.\n\nAccepts both `gf2` and `TensorDtype.bool` matrices and returns standard\n`TensorDtype.bool` `Tensor.mask` vectors.\n\n**Raises** `SparseError.SparseError` (`InvalidOption` or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_EXACT.md#val-blockwiedemanngf2nullspace"
+    },
+    {
+     "kind": "val",
+     "name": "dixonSolve",
+     "spec": "val dixonSolve : SparseMat.q_t * Tensor.q_t -> Tensor.q_t",
+     "doc": "`dixonSolve (a, b)` solves square invertible `A * x = b` over `Rational.t` via Dixon p-adic lifting.\n\nClears row denominators, factors mod a word-sized prime `p`, lifts to the\nHadamard bound, reconstructs rationals, and certifies `A * x = b` exactly.\n\n**Raises** `SparseError.SparseError` (`NotSquare`, `DimensionMismatch`, `InvalidDtype`, or `SingularMatrix`).\n\n",
+     "page": "sig/SPARSE_EXACT.md#val-dixonsolve"
+    },
+    {
+     "kind": "val",
+     "name": "dixonSolveInt",
+     "spec": "val dixonSolveInt : SparseMat.z_t * Tensor.z_t -> Tensor.q_t",
+     "doc": "`dixonSolveInt (a, b)` solves square invertible `A * x = b` for `IntInf.int` inputs via Dixon lifting.\n\n**Raises** `SparseError.SparseError` (`NotSquare`, `DimensionMismatch`, `InvalidDtype`, or `SingularMatrix`).\n\n",
+     "page": "sig/SPARSE_EXACT.md#val-dixonsolveint"
+    }
+   ]
+  },
+  "SPARSE_FUNC": {
+   "doc": "Sparse matrix exponential action (`expmv` via Al-Mohy and Higham 2011)\nand Krylov matrix-function action `f(t A) v` (`Exp`, `Phi`, `Sqrt`,\n`CosSqrt`, `SincSqrt`, and `Custom`) across `F64`, `F32`, `C128`, and `C64`.\n\nExternal equivalents: SciPy scipy.sparse.linalg.expm\\_multiply, Expokit,\nSLEPc MFN, Julia ExponentialUtilities.jl and KrylovKit.expintegrator.\n\n",
+   "page": "sig/SPARSE_FUNC.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "mat_fn",
+     "spec": "datatype mat_fn =\n    Exp\n  | Phi of int\n  | Sqrt\n  | CosSqrt\n  | SincSqrt\n  | Custom of Tensor.c128 -> Tensor.c128",
+     "doc": "Matrix function selector for Krylov action `f(t A) v`.\n\n",
+     "page": "sig/SPARSE_FUNC.md#type-mat_fn"
+    },
+    {
+     "kind": "type",
+     "name": "expmv_options",
+     "spec": "type expmv_options = {\n  tol : real,\n  traceShift : bool,\n  seed : Word64.word\n}",
+     "doc": "Configuration options for Al-Mohy-Higham `expmv` routines.\n\n",
+     "page": "sig/SPARSE_FUNC.md#type-expmv_options"
+    },
+    {
+     "kind": "type",
+     "name": "action_options",
+     "spec": "type action_options = {\n  tol : real,\n  krylovDim : int,\n  maxRestarts : int,\n  seed : Word64.word\n}",
+     "doc": "Configuration options for Krylov `f(t A) v` action.\n\n",
+     "page": "sig/SPARSE_FUNC.md#type-action_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultExpmvOptions",
+     "spec": "val defaultExpmvOptions : expmv_options",
+     "doc": "Default `expmv` options (`tol = 1e-12`, `traceShift = true`).\n\n",
+     "page": "sig/SPARSE_FUNC.md#val-defaultexpmvoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultActionOptions",
+     "spec": "val defaultActionOptions : action_options",
+     "doc": "Default `action` options (`tol = 1e-10`, `krylovDim = 30`, `maxRestarts = 20`).\n\n",
+     "page": "sig/SPARSE_FUNC.md#val-defaultactionoptions"
+    },
+    {
+     "kind": "val",
+     "name": "expmv",
+     "spec": "val expmv : expmv_options -> {a : 'a SparseMat.t, t : real, v : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`expmv opts {a, t, v}` computes `exp(t A) v` without forming dense `exp(t A)`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_FUNC.md#val-expmv"
+    },
+    {
+     "kind": "val",
+     "name": "expmvOp",
+     "spec": "val expmvOp : expmv_options -> {a : 'a LinearOp.t, trace : 'a option, t : real, v : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`expmvOp opts {a, trace, t, v}` computes `exp(t a) v` for matrix-free `'a LinearOp.t`.\n\nWhen `trace = SOME tr`, shifts `a` by `(tr / n) * I` before estimating norms.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, `NonFiniteInput`, or `UnsupportedOperation`).\n\n",
+     "page": "sig/SPARSE_FUNC.md#val-expmvop"
+    },
+    {
+     "kind": "val",
+     "name": "expmvMulti",
+     "spec": "val expmvMulti : expmv_options -> {a : 'a SparseMat.t, t : real, b : 'a Tensor.t} -> 'a Tensor.t",
+     "doc": "`expmvMulti opts {a, t, b}` computes `exp(t A) B` for rank-2 `[n, k]` dense matrix `B`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_FUNC.md#val-expmvmulti"
+    },
+    {
+     "kind": "val",
+     "name": "expmvGrid",
+     "spec": "val expmvGrid : expmv_options -> {a : 'a SparseMat.t, t0 : real, t1 : real, numSteps : int, v : 'a Tensor.t} -> 'a Tensor.t list",
+     "doc": "`expmvGrid opts {a, t0, t1, numSteps, v}` evaluates `exp(t_j A) v` on `numSteps` equispaced times `t0 .. t1`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_FUNC.md#val-expmvgrid"
+    },
+    {
+     "kind": "val",
+     "name": "action",
+     "spec": "val action : action_options -> {a : 'a LinearOp.t, func : mat_fn, t : real, v : 'a Tensor.t} -> {\n  result : 'a Tensor.t,\n  errorEst : real,\n  matvecs : int,\n  converged : bool\n}",
+     "doc": "`action opts {a, func, t, v}` approximates `f(t A) v` via Arnoldi Krylov projection.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_FUNC.md#val-action"
+    }
+   ]
+  },
+  "SPARSE_HB": {
+   "doc": "Streaming Harwell-Boeing and Rutherford-Boeing (`.hb` / `.rb`) sparse\nmatrix reader and writer with Fortran `I`/`E`/`D`/`F` format descriptors,\npre-allocation resource limits, pointer/index validation, finite-input\nchecks, and optional dense right-hand side support.\n\nExternal equivalents: SciPy hb\\_read and hb\\_write, Harwell-Boeing /\nRutherford-Boeing format, Julia HarwellRutherfordBoeing.\n\n",
+   "page": "sig/SPARSE_HB.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "hb_value_type",
+     "spec": "datatype hb_value_type =\n    HbReal\n  | HbComplex\n  | HbPattern\n  | HbInteger",
+     "doc": "Harwell-Boeing scalar value classification from `MXTYPE[0]`.\n\n",
+     "page": "sig/SPARSE_HB.md#type-hb_value_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "hb_symmetry",
+     "spec": "datatype hb_symmetry =\n    HbUnsymmetric\n  | HbSymmetric\n  | HbHermitian\n  | HbSkew\n  | HbRectangular",
+     "doc": "Harwell-Boeing structural symmetry classification from `MXTYPE[1]`.\n\n",
+     "page": "sig/SPARSE_HB.md#type-hb_symmetry"
+    },
+    {
+     "kind": "type",
+     "name": "header",
+     "spec": "type header = {\n  title : string,\n  key : string,\n  valueType : hb_value_type,\n  symmetry : hb_symmetry,\n  rows : int,\n  cols : int,\n  nnz : int,\n  nrhs : int\n}",
+     "doc": "Parsed 4-line or 5-line Harwell-Boeing / Rutherford-Boeing header metadata.\n\n",
+     "page": "sig/SPARSE_HB.md#type-header"
+    },
+    {
+     "kind": "val",
+     "name": "inspectSource",
+     "spec": "val inspectSource : SparseError.limits -> ByteSource.source -> header",
+     "doc": "`inspectSource lim src` reads and validates the 4-line/5-line Harwell-Boeing header in O(1) entry memory.\n\nEnforces `maxFormatBytes`, `maxDim`, `maxNnz`, Fortran format width bounds,\nand square shape for symmetric/Hermitian/skew matrices before allocating arrays.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, `NotSquare`,\nor `UnsupportedOperation`).\n\n",
+     "page": "sig/SPARSE_HB.md#val-inspectsource"
+    },
+    {
+     "kind": "val",
+     "name": "readSource",
+     "spec": "val readSource : SparseError.limits -> {expandSymmetry : bool} -> ByteSource.source -> {\n  header : header,\n  mat : DynSparse.t,\n  rhs : DynTensor.t option\n}",
+     "doc": "`readSource lim {expandSymmetry} src` parses a Harwell-Boeing source into `{header, mat, rhs}`.\n\nValidates 1-based monotonic column pointers, in-bounds row indices, and\nfinite scalar values, optionally expanding symmetric/Hermitian/skew triangles.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`,\n`NotSquare`, `NonFiniteInput`, or `UnsupportedOperation`).\n\n",
+     "page": "sig/SPARSE_HB.md#val-readsource"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : SparseError.limits -> {expandSymmetry : bool} -> string -> {\n  header : header,\n  mat : DynSparse.t,\n  rhs : DynTensor.t option\n}",
+     "doc": "`readFile lim {expandSymmetry} path` reads a Harwell-Boeing `.hb`/`.rb` file enforcing `lim`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, format, limit, or non-finite value errors.\n\n",
+     "page": "sig/SPARSE_HB.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeSink",
+     "spec": "val writeSink : {title : string, key : string, symmetry : hb_symmetry} -> ByteSink.sink * DynSparse.t * DynTensor.t option -> unit",
+     "doc": "`writeSink {title, key, symmetry} (sink, mat, rhsOpt)` writes `mat` and optional `rhsOpt` in HB format.\n\nEmits assembled CSC storage with 1-based Fortran `(8I10)` pointers/indices\nand `(3E26.18)` or `(4I20)` numeric data.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `InvalidOption`, `NotSquare`,\n`NotSymmetric`, `NotHermitian`, `DimensionMismatch`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_HB.md#val-writesink"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : {title : string, key : string, symmetry : hb_symmetry} -> string * DynSparse.t * DynTensor.t option -> unit",
+     "doc": "`writeFile {title, key, symmetry} (path, mat, rhsOpt)` atomically writes HB output to `path`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on write, dtype, symmetry, or non-finite errors.\n\n",
+     "page": "sig/SPARSE_HB.md#val-writefile"
+    }
+   ]
+  },
+  "SPARSE_KRYLOV": {
+   "doc": "Matrix-free Krylov iterative solvers for SPD, symmetric/Hermitian indefinite,\ngeneral non-symmetric, and rectangular damped least-squares systems over\n`'a LinearOp.t` across `F64`, `F32`, `C128`, and `C64`.\n\nExternal equivalents: SciPy scipy.sparse.linalg (`cg`, `minres`, `gmres`,\n`lgmres`, `bicgstab`, `qmr`, `tfqmr`, `cgs`, `lsqr`, `lsmr`), PETSc KSP,\nJulia Krylov.jl, Trilinos Belos.\n\n",
+   "page": "sig/SPARSE_KRYLOV.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "stop_reason",
+     "spec": "datatype stop_reason =\n    Converged\n  | MaxIterReached\n  | Breakdown of string\n  | Stagnated\n  | NonFinite",
+     "doc": "Termination status reported in `'a solve_result`.\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#type-stop_reason"
+    },
+    {
+     "kind": "type",
+     "name": "solve_result",
+     "spec": "type 'a solve_result = {\n  solution : 'a Tensor.t,\n  residualNorm : real,\n  relativeResidual : real,\n  iterations : int,\n  converged : bool,\n  reason : stop_reason,\n  history : real vector\n}",
+     "doc": "Result record returned by all Krylov linear and least-squares solvers.\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#type-solve_result"
+    },
+    {
+     "kind": "datatype",
+     "name": "precond_side",
+     "spec": "datatype precond_side =\n    Left\n  | Right\n  | Split",
+     "doc": "Side on which an optional preconditioner `M^-1` is applied.\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#type-precond_side"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  rtol : real,\n  atol : real,\n  maxIter : int,\n  restart : int,\n  outerK : int,\n  s : int,\n  ell : int,\n  damp : real,\n  btol : real,\n  conlim : real,\n  precondSide : precond_side,\n  callback : (int * real -> unit) option\n}",
+     "doc": "Solver configuration options controlling tolerances, restarts, subspaces, damping, and callbacks.\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default solver options (`rtol = 1e-8`, `atol = 0.0`, `maxIter = 1000`, `restart = 30`, `outerK = 3`, `s = 4`, `ell = 2`).\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "cg",
+     "spec": "val cg : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`cg opts args` solves SPD or HPD system `A x = b` via Preconditioned Conjugate Gradient.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#val-cg"
+    },
+    {
+     "kind": "val",
+     "name": "minres",
+     "spec": "val minres : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`minres opts args` solves symmetric or Hermitian indefinite system `A x = b` via MINRES.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#val-minres"
+    },
+    {
+     "kind": "val",
+     "name": "symmlq",
+     "spec": "val symmlq : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`symmlq opts args` solves symmetric or Hermitian indefinite system `A x = b` via SYMMLQ.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#val-symmlq"
+    },
+    {
+     "kind": "val",
+     "name": "gmres",
+     "spec": "val gmres : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`gmres opts args` solves general `A x = b` via restarted Arnoldi GMRES with 2-pass MGS reorthogonalization.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#val-gmres"
+    },
+    {
+     "kind": "val",
+     "name": "fgmres",
+     "spec": "val fgmres : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`fgmres opts args` solves `A x = b` via Flexible GMRES supporting variable right preconditioners.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#val-fgmres"
+    },
+    {
+     "kind": "val",
+     "name": "lgmres",
+     "spec": "val lgmres : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`lgmres opts args` solves `A x = b` via LGMRES augmenting restart subspaces with `outerK` error vectors.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#val-lgmres"
+    },
+    {
+     "kind": "val",
+     "name": "bicgstab",
+     "spec": "val bicgstab : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`bicgstab opts args` solves `A x = b` via Van der Vorst BiCGSTAB.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#val-bicgstab"
+    },
+    {
+     "kind": "val",
+     "name": "bicgstabL",
+     "spec": "val bicgstabL : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`bicgstabL opts args` solves `A x = b` via Sleijpen-Fokkema BiCGSTAB(ell) for `ell >= 1`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#val-bicgstabl"
+    },
+    {
+     "kind": "val",
+     "name": "tfqmr",
+     "spec": "val tfqmr : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`tfqmr opts args` solves `A x = b` via transpose-free QMR (`TFQMR`).\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#val-tfqmr"
+    },
+    {
+     "kind": "val",
+     "name": "qmr",
+     "spec": "val qmr : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`qmr opts args` solves `A x = b` via two-sided Lanczos QMR requiring `LinearOp.rmatvec`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, `NonFiniteInput`, or `UnsupportedOperation`).\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#val-qmr"
+    },
+    {
+     "kind": "val",
+     "name": "idrS",
+     "spec": "val idrS : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`idrS opts args` solves `A x = b` via Induced Dimension Reduction `IDR(s)` for `s >= 1`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#val-idrs"
+    },
+    {
+     "kind": "val",
+     "name": "cgs",
+     "spec": "val cgs : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`cgs opts args` solves `A x = b` via Conjugate Gradient Squared (`CGS`).\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`,\n`InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#val-cgs"
+    },
+    {
+     "kind": "val",
+     "name": "lsqr",
+     "spec": "val lsqr : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`lsqr opts args` solves damped least-squares `min ||A x - b||_2^2 + damp^2 ||x||_2^2` via Golub-Kahan.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, `InvalidOption`,\n`NonFiniteInput`, or `UnsupportedOperation`).\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#val-lsqr"
+    },
+    {
+     "kind": "val",
+     "name": "lsqrWithStats",
+     "spec": "val lsqrWithStats : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> {\n  result : 'a solve_result,\n  stdError : Tensor.f64,\n  anorm : real,\n  acond : real,\n  xnorm : real\n}",
+     "doc": "`lsqrWithStats opts args` runs `lsqr` and also returns column standard errors, `anorm`, `acond`, and `xnorm`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, `InvalidOption`,\n`NonFiniteInput`, or `UnsupportedOperation`).\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#val-lsqrwithstats"
+    },
+    {
+     "kind": "val",
+     "name": "lsmr",
+     "spec": "val lsmr : options -> {a : 'a LinearOp.t, b : 'a Tensor.t, x0 : 'a Tensor.t option, precond : 'a LinearOp.t option} -> 'a solve_result",
+     "doc": "`lsmr opts args` solves damped least-squares minimizing `||A^H r||_2` monotonically.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, `InvalidOption`,\n`NonFiniteInput`, or `UnsupportedOperation`).\n\n",
+     "page": "sig/SPARSE_KRYLOV.md#val-lsmr"
+    }
+   ]
+  },
+  "SPARSE_LDLT": {
+   "doc": "Sparse symmetric and Hermitian indefinite LDL^T / LDL^H factorization\n(`P A P^H = L D L^H`) with Davis 1x1 and Sparse Bunch-Kaufman / Duff-Reid\n1x1 and 2x2 pivoting, exact Sylvester inertia, overflow-safe `slogdet`,\nsymbolic/numeric split, and optional iterative refinement.\n\nExternal equivalents: SuiteSparse `LDL`, HSL `MA57`, `QDLDL`, `SPRAL`,\nSciPy linalg.ldl, R Matrix BunchKaufman, Julia LDLFactorizations.\n\n",
+   "page": "sig/SPARSE_LDLT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "mode",
+     "spec": "datatype mode =\n    LdltSimple\n  | LdltIndefinite",
+     "doc": "Pivoting mode for sparse symmetric/Hermitian LDL^T / LDL^H factorization.\n\n",
+     "page": "sig/SPARSE_LDLT.md#type-mode"
+    },
+    {
+     "kind": "type",
+     "name": "inertia",
+     "spec": "type inertia = {\n  pos : int,\n  zero : int,\n  neg : int\n}",
+     "doc": "Exact Sylvester inertia counts of the block-diagonal factor `D`.\n\n",
+     "page": "sig/SPARSE_LDLT.md#type-inertia"
+    },
+    {
+     "kind": "type",
+     "name": "symbolic",
+     "spec": "type 'a symbolic",
+     "doc": "Opaque symbolic analysis handle reusable across numeric factorizations with identical pattern.\n\n",
+     "page": "sig/SPARSE_LDLT.md#type-symbolic"
+    },
+    {
+     "kind": "type",
+     "name": "factor",
+     "spec": "type 'a factor",
+     "doc": "Opaque numeric `L D L^H` factorization handle for `'a SparseMat.t`.\n\n",
+     "page": "sig/SPARSE_LDLT.md#type-factor"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  mode : mode,\n  ordering : SparseOrder.ordering,\n  pivTol : real,\n  refineSteps : int,\n  limits : SparseError.limits\n}",
+     "doc": "Configuration options for sparse `L D L^H` analysis, factorization, and refinement.\n\n",
+     "page": "sig/SPARSE_LDLT.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default options using `LdltIndefinite`, `Amd` ordering, and threshold `(1 + sqrt 17) / 8`.\n\n",
+     "page": "sig/SPARSE_LDLT.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "analyze",
+     "spec": "val analyze : options -> 'a SparseMat.t -> 'a symbolic",
+     "doc": "`analyze opts a` performs symbolic ordering, elimination-tree, and fill analysis for `a`.\n\nValidates dtype (`F64`, `F32`, `C128`, `C64`), squareness, finiteness,\nsymmetry/Hermiticity, and `maxFactorNnz` in `limits`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `InvalidOption`, `NotSquare`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_LDLT.md#val-analyze"
+    },
+    {
+     "kind": "val",
+     "name": "factorize",
+     "spec": "val factorize : 'a symbolic * 'a SparseMat.t -> 'a factor",
+     "doc": "`factorize (sym, a)` computes the numeric `L D L^H` factorization reusing `sym`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, `PatternMismatch`, `SingularMatrix`, or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_LDLT.md#val-factorize"
+    },
+    {
+     "kind": "val",
+     "name": "refactor",
+     "spec": "val refactor : 'a factor * 'a SparseMat.t -> 'a factor",
+     "doc": "`refactor (f, a)` re-factorizes `a` reusing the symbolic structure and options of `f`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `NonFiniteInput`, `NotSymmetric`, `NotHermitian`, `PatternMismatch`, `SingularMatrix`, or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_LDLT.md#val-refactor"
+    },
+    {
+     "kind": "val",
+     "name": "solveVec",
+     "spec": "val solveVec : 'a factor * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solveVec (f, b)` solves `A x = b` for a 1-D vector `b` using factor `f`.\n\nApplies `refineSteps` sweeps of iterative refinement when configured.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_LDLT.md#val-solvevec"
+    },
+    {
+     "kind": "val",
+     "name": "solveDense",
+     "spec": "val solveDense : 'a factor * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solveDense (f, b)` solves `A X = B` for a 2-D matrix `B` using factor `f`.\n\nApplies `refineSteps` sweeps of iterative refinement when configured.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_LDLT.md#val-solvedense"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solve opts (a, b)` factorizes `a` and solves `A x = b` or `A X = B` in one call.\n\nAccepts 1-D `[n]` or 2-D `[n, nrhs]` dense tensor `b`.\n\n**Raises** `SparseError.SparseError` on invalid inputs, non-symmetry, singularity, or fill limits.\n\n",
+     "page": "sig/SPARSE_LDLT.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "nnzFactor",
+     "spec": "val nnzFactor : 'a factor -> int",
+     "doc": "`nnzFactor f` returns the total number of stored non-zeros in factors `L` and `D`.\n\n",
+     "page": "sig/SPARSE_LDLT.md#val-nnzfactor"
+    },
+    {
+     "kind": "val",
+     "name": "perm",
+     "spec": "val perm : 'a factor -> int vector",
+     "doc": "`perm f` returns the final fill-reducing and pivoting permutation `P` of `f`.\n\n",
+     "page": "sig/SPARSE_LDLT.md#val-perm"
+    },
+    {
+     "kind": "val",
+     "name": "inertia",
+     "spec": "val inertia : 'a factor -> inertia",
+     "doc": "`inertia f` returns the exact Sylvester inertia `{pos, zero, neg}` of `A`.\n\n",
+     "page": "sig/SPARSE_LDLT.md#val-inertia"
+    },
+    {
+     "kind": "val",
+     "name": "slogdet",
+     "spec": "val slogdet : 'a factor -> {sign : 'a, logabsdet : real}",
+     "doc": "`slogdet f` returns `{sign, logabsdet}` of `det A` without overflow or underflow.\n\n",
+     "page": "sig/SPARSE_LDLT.md#val-slogdet"
+    }
+   ]
+  },
+  "SPARSE_LU": {
+   "doc": "Unsymmetric sparse LU factorization combining Gilbert-Peierls left-looking\nsparse LU with partial threshold pivoting and KLU-style BTF block-triangular\ndecomposition, optional MC64/Ruiz equilibration, symbolic/numeric reuse,\niterative refinement, and Hager-Higham 1-norm condition estimation.\n\nExternal equivalents: SciPy scipy.sparse.linalg.splu (SuperLU), SuiteSparse\nUMFPACK and KLU, R Matrix::lu, Julia SuiteSparse.UMFPACK.lu and KLU.jl,\nEigen SparseLU.\n\n",
+   "page": "sig/SPARSE_LU.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "symbolic",
+     "spec": "type 'a symbolic",
+     "doc": "Symbolic LU analysis preserving sparsity pattern, BTF blocks, and column orderings.\n\n",
+     "page": "sig/SPARSE_LU.md#type-symbolic"
+    },
+    {
+     "kind": "type",
+     "name": "factor",
+     "spec": "type 'a factor",
+     "doc": "Numeric sparse LU factorization supporting forward, transpose, and adjoint solves.\n\n",
+     "page": "sig/SPARSE_LU.md#type-factor"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  ordering : SparseOrder.ordering,\n  btf : bool,\n  equilibrate : bool,\n  pivTol : real,\n  refineSteps : int,\n  limits : SparseError.limits\n}",
+     "doc": "Configuration options controlling ordering, BTF, scaling, pivoting, refinement, and limits.\n\n",
+     "page": "sig/SPARSE_LU.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default options: `Colamd`, `btf = true`, `equilibrate = true`, `pivTol = 0.1`, `refineSteps = 1`.\n\n",
+     "page": "sig/SPARSE_LU.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "analyze",
+     "spec": "val analyze : options -> 'a SparseMat.t -> 'a symbolic",
+     "doc": "`analyze opts a` performs symbolic LU analysis of square matrix `a`.\n\nValidates finite values and computes BTF blocks and fill-reducing orderings\nfor `F64`, `F32`, `C128`, and `C64` matrices.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `InvalidOption`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_LU.md#val-analyze"
+    },
+    {
+     "kind": "val",
+     "name": "factorize",
+     "spec": "val factorize : 'a symbolic * 'a SparseMat.t -> 'a factor",
+     "doc": "`factorize (sym, a)` computes the numeric sparse LU factorization using symbolic analysis `sym`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `PatternMismatch`, `NonFiniteInput`, `SingularMatrix`, or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_LU.md#val-factorize"
+    },
+    {
+     "kind": "val",
+     "name": "refactor",
+     "spec": "val refactor : 'a factor * 'a SparseMat.t -> 'a factor",
+     "doc": "`refactor (fac, a)` updates the numeric LU factorization for a matrix `a` sharing `fac`'s pattern.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `PatternMismatch`, `NonFiniteInput`, `SingularMatrix`, or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_LU.md#val-refactor"
+    },
+    {
+     "kind": "val",
+     "name": "solveVec",
+     "spec": "val solveVec : 'a factor * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solveVec (fac, b)` solves `A x = b` for 1-D right-hand side vector `b`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_LU.md#val-solvevec"
+    },
+    {
+     "kind": "val",
+     "name": "solveDense",
+     "spec": "val solveDense : 'a factor * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solveDense (fac, b)` solves `A X = B` for 2-D multi-RHS dense matrix `B`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_LU.md#val-solvedense"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : options -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solve opts (a, b)` analyzes, factorizes, and solves `A x = b` for 1-D or 2-D `b`.\n\n**Raises** `SparseError.SparseError` on invalid options, pattern, singularity, fill limit, or dimensions.\n\n",
+     "page": "sig/SPARSE_LU.md#val-solve"
+    },
+    {
+     "kind": "val",
+     "name": "solveT",
+     "spec": "val solveT : 'a factor * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solveT (fac, b)` solves transposed system `A^T x = b` for 1-D or 2-D `b`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_LU.md#val-solvet"
+    },
+    {
+     "kind": "val",
+     "name": "solveH",
+     "spec": "val solveH : 'a factor * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solveH (fac, b)` solves conjugate-transposed system `A^H x = b` for 1-D or 2-D `b`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_LU.md#val-solveh"
+    },
+    {
+     "kind": "val",
+     "name": "nnzFactor",
+     "spec": "val nnzFactor : 'a factor -> {l : int, u : int}",
+     "doc": "`nnzFactor fac` returns `{l, u}` nonzeros across all factored `L` and `U` blocks.\n\n",
+     "page": "sig/SPARSE_LU.md#val-nnzfactor"
+    },
+    {
+     "kind": "val",
+     "name": "btfBlocks",
+     "spec": "val btfBlocks : 'a factor -> int",
+     "doc": "`btfBlocks fac` returns the number of Dulmage-Mendelsohn BTF diagonal blocks (`1` if `btf = false`).\n\n",
+     "page": "sig/SPARSE_LU.md#val-btfblocks"
+    },
+    {
+     "kind": "val",
+     "name": "slogdet",
+     "spec": "val slogdet : 'a factor -> {sign : 'a, logabsdet : real}",
+     "doc": "`slogdet fac` returns overflow-safe `{sign, logabsdet}` of `det(A)`.\n\n",
+     "page": "sig/SPARSE_LU.md#val-slogdet"
+    },
+    {
+     "kind": "val",
+     "name": "condest",
+     "spec": "val condest : 'a factor * 'a SparseMat.t -> real",
+     "doc": "`condest (fac, a)` estimates the 1-norm condition number `kappa_1(A)` via `LinearOp.onenormest`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `DimensionMismatch`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_LU.md#val-condest"
+    }
+   ]
+  },
+  "SPARSE_MAT": {
+   "doc": "Witness-typed multi-format 2-D sparse matrices (`CSR`, `CSC`, `COO`, `BSR`,\n`BSC`, `DIA`) supporting all 17 built-in and open boxed `TensorDtype`s,\nexplicit structural zero preservation, Gustavson SpGEMM, SpADD, SpMV/SpMM,\nKronecker products, slicing, and matrix norms.\n\nExternal equivalents: SciPy scipy.sparse (`csr_array`, `csc_array`,\n`coo_array`, `bsr_array`, `dia_array`), Eigen `SparseMatrix`, Julia\nSparseArrays.SparseMatrixCSC.\n\n",
+   "page": "sig/SPARSE_MAT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "format",
+     "spec": "datatype format =\n    Csr\n  | Csc\n  | Coo\n  | Bsr of int * int\n  | Bsc of int * int\n  | Dia",
+     "doc": "Immutable 2-D sparse storage format tag.\n\n",
+     "page": "sig/SPARSE_MAT.md#type-format"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "Immutable witness-typed 2-D sparse matrix of element type `'a`.\n\n",
+     "page": "sig/SPARSE_MAT.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "f64",
+     "spec": "type f64 = real t",
+     "doc": "64-bit IEEE binary64 sparse matrix backed by unboxed `RealVector`.\n\n",
+     "page": "sig/SPARSE_MAT.md#type-f64"
+    },
+    {
+     "kind": "type",
+     "name": "f32",
+     "spec": "type f32 = Real32.real t",
+     "doc": "32-bit IEEE binary32 sparse matrix backed by packed little-endian bytes.\n\n",
+     "page": "sig/SPARSE_MAT.md#type-f32"
+    },
+    {
+     "kind": "type",
+     "name": "c128",
+     "spec": "type c128 = TensorDtype.complex128 t",
+     "doc": "128-bit double-precision complex sparse matrix backed by interleaved `RealVector`.\n\n",
+     "page": "sig/SPARSE_MAT.md#type-c128"
+    },
+    {
+     "kind": "type",
+     "name": "c64",
+     "spec": "type c64 = TensorDtype.complex64 t",
+     "doc": "64-bit single-precision complex sparse matrix backed by packed little-endian bytes.\n\n",
+     "page": "sig/SPARSE_MAT.md#type-c64"
+    },
+    {
+     "kind": "type",
+     "name": "i64",
+     "spec": "type i64 = Int64.int t",
+     "doc": "64-bit signed integer sparse matrix.\n\n",
+     "page": "sig/SPARSE_MAT.md#type-i64"
+    },
+    {
+     "kind": "type",
+     "name": "bool_t",
+     "spec": "type bool_t = bool t",
+     "doc": "Boolean pattern sparse matrix.\n\n",
+     "page": "sig/SPARSE_MAT.md#type-bool_t"
+    },
+    {
+     "kind": "type",
+     "name": "z_t",
+     "spec": "type z_t = IntInf.int t",
+     "doc": "Exact arbitrary-precision `IntInf.int` sparse matrix.\n\n",
+     "page": "sig/SPARSE_MAT.md#type-z_t"
+    },
+    {
+     "kind": "type",
+     "name": "q_t",
+     "spec": "type q_t = Rational.t t",
+     "doc": "Canonical exact `Rational.t` sparse matrix.\n\n",
+     "page": "sig/SPARSE_MAT.md#type-q_t"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : 'a TensorDtype.dtype -> int * int -> 'a t",
+     "doc": "`empty dt (rows, cols)` constructs an empty `rows x cols` CSR sparse matrix of dtype `dt`.\n\n**Raises** `SparseError.SparseError` if `rows < 0`, `cols < 0`, or dimensions exceed `defaultLimits`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "eye",
+     "spec": "val eye : 'a TensorDtype.dtype -> int -> 'a t",
+     "doc": "`eye dt n` constructs an `n x n` sparse identity matrix in CSR format.\n\n**Raises** `SparseError.SparseError` if `n < 0`, exceeds `defaultLimits`, or `dt` has no identity `1`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-eye"
+    },
+    {
+     "kind": "val",
+     "name": "diags",
+     "spec": "val diags : 'a TensorDtype.dtype -> {shape : int * int, offsets : int vector, diags : 'a Tensor.t list} -> 'a t",
+     "doc": "`diags dt {shape, offsets, diags}` constructs a sparse DIA matrix from 1-D diagonal tensors.\n\nPositive offsets select superdiagonals (`c - r > 0`) and negative offsets select subdiagonals.\n\n**Raises** `SparseError.SparseError` if shapes, offsets, or diagonal lengths are invalid.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-diags"
+    },
+    {
+     "kind": "val",
+     "name": "fromTriplets",
+     "spec": "val fromTriplets : 'a TensorDtype.dtype -> {rows : int, cols : int, entries : (int * int * 'a) list} -> 'a t",
+     "doc": "`fromTriplets dt {rows, cols, entries}` builds a canonical CSR matrix summing duplicate coordinates.\n\nExplicit structural zeros in `entries` are preserved.\n\n**Raises** `SparseError.SparseError` if dimensions or indices are out of bounds or exceed `defaultLimits`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-fromtriplets"
+    },
+    {
+     "kind": "val",
+     "name": "fromTripletsWithLimits",
+     "spec": "val fromTripletsWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, entries : (int * int * 'a) list} -> 'a t",
+     "doc": "`fromTripletsWithLimits lim dt spec` builds a canonical CSR matrix enforcing resource limits `lim`.\n\n**Raises** `SparseError.SparseError` if limits, dimensions, or indices are violated.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-fromtripletswithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoo",
+     "spec": "val fromCoo : 'a TensorDtype.dtype -> {rows : int, cols : int, rowIdx : int vector, colIdx : int vector, values : 'a vector} -> 'a t",
+     "doc": "`fromCoo dt {rows, cols, rowIdx, colIdx, values}` builds an immutable COO matrix preserving entries.\n\n**Raises** `SparseError.SparseError` if vector lengths disagree or indices are out of bounds.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-fromcoo"
+    },
+    {
+     "kind": "val",
+     "name": "fromCooWithLimits",
+     "spec": "val fromCooWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowIdx : int vector, colIdx : int vector, values : 'a vector} -> 'a t",
+     "doc": "`fromCooWithLimits lim dt spec` builds a COO matrix enforcing resource limits `lim`.\n\n**Raises** `SparseError.SparseError` if limits, lengths, or indices are violated.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-fromcoowithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromCsr",
+     "spec": "val fromCsr : 'a TensorDtype.dtype -> {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : 'a vector} -> 'a t",
+     "doc": "`fromCsr dt {rows, cols, rowPtr, colIdx, values}` validates raw CSR arrays and wraps them.\n\n**Raises** `SparseError.SparseError` if pointers are non-monotonic, indices are out of bounds, or lengths disagree.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-fromcsr"
+    },
+    {
+     "kind": "val",
+     "name": "fromCsrWithLimits",
+     "spec": "val fromCsrWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : 'a vector} -> 'a t",
+     "doc": "`fromCsrWithLimits lim dt spec` builds a validated CSR matrix enforcing resource limits `lim`.\n\n**Raises** `SparseError.SparseError` if limits or CSR invariants are violated.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-fromcsrwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromCsrReal",
+     "spec": "val fromCsrReal : {rows : int, cols : int, rowPtr : int vector, colIdx : int vector, values : RealVector.vector} -> f64",
+     "doc": "`fromCsrReal {rows, cols, rowPtr, colIdx, values}` builds an `f64` CSR matrix in O(1) over unboxed `RealVector`.\n\n**Raises** `SparseError.SparseError` if CSR invariants or `defaultLimits` are violated.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-fromcsrreal"
+    },
+    {
+     "kind": "val",
+     "name": "fromCsc",
+     "spec": "val fromCsc : 'a TensorDtype.dtype -> {rows : int, cols : int, colPtr : int vector, rowIdx : int vector, values : 'a vector} -> 'a t",
+     "doc": "`fromCsc dt {rows, cols, colPtr, rowIdx, values}` validates raw CSC arrays and wraps them.\n\n**Raises** `SparseError.SparseError` if pointers are non-monotonic, indices are out of bounds, or lengths disagree.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-fromcsc"
+    },
+    {
+     "kind": "val",
+     "name": "fromCscWithLimits",
+     "spec": "val fromCscWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, colPtr : int vector, rowIdx : int vector, values : 'a vector} -> 'a t",
+     "doc": "`fromCscWithLimits lim dt spec` builds a validated CSC matrix enforcing resource limits `lim`.\n\n**Raises** `SparseError.SparseError` if limits or CSC invariants are violated.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-fromcscwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromCscReal",
+     "spec": "val fromCscReal : {rows : int, cols : int, colPtr : int vector, rowIdx : int vector, values : RealVector.vector} -> f64",
+     "doc": "`fromCscReal {rows, cols, colPtr, rowIdx, values}` builds an `f64` CSC matrix in O(1) over unboxed `RealVector`.\n\n**Raises** `SparseError.SparseError` if CSC invariants or `defaultLimits` are violated.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-fromcscreal"
+    },
+    {
+     "kind": "val",
+     "name": "fromBsr",
+     "spec": "val fromBsr : 'a TensorDtype.dtype -> {rows : int, cols : int, blockShape : int * int, blockPtr : int vector, blockIdx : int vector, blocks : 'a Tensor.t} -> 'a t",
+     "doc": "`fromBsr dt {rows, cols, blockShape, blockPtr, blockIdx, blocks}` builds a validated BSR matrix.\n\n**Raises** `SparseError.SparseError` if block dimensions do not divide `(rows, cols)` or pointers/blocks are invalid.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-frombsr"
+    },
+    {
+     "kind": "val",
+     "name": "fromBsrWithLimits",
+     "spec": "val fromBsrWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {rows : int, cols : int, blockShape : int * int, blockPtr : int vector, blockIdx : int vector, blocks : 'a Tensor.t} -> 'a t",
+     "doc": "`fromBsrWithLimits lim dt spec` builds a validated BSR matrix enforcing resource limits `lim`.\n\n**Raises** `SparseError.SparseError` if limits or BSR invariants are violated.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-frombsrwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromBsc",
+     "spec": "val fromBsc : 'a TensorDtype.dtype -> {rows : int, cols : int, blockShape : int * int, blockPtr : int vector, blockIdx : int vector, blocks : 'a Tensor.t} -> 'a t",
+     "doc": "`fromBsc dt {rows, cols, blockShape, blockPtr, blockIdx, blocks}` builds a validated BSC matrix.\n\n**Raises** `SparseError.SparseError` if block dimensions do not divide `(rows, cols)` or pointers/blocks are invalid.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-frombsc"
+    },
+    {
+     "kind": "val",
+     "name": "fromDia",
+     "spec": "val fromDia : 'a TensorDtype.dtype -> {rows : int, cols : int, offsets : int vector, diags : 'a Tensor.t} -> 'a t",
+     "doc": "`fromDia dt {rows, cols, offsets, diags}` constructs a validated DIA matrix from raw diagonal arrays.\n\n**Raises** `SparseError.SparseError` if `diags` is not rank-2 `[numDiags, L]` or offsets are invalid or duplicated.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-fromdia"
+    },
+    {
+     "kind": "val",
+     "name": "fromTensor",
+     "spec": "val fromTensor : {tol : real} -> 'a Tensor.t -> 'a t",
+     "doc": "`fromTensor {tol} t` builds a CSR matrix from rank-2 dense `t`, keeping entries with `|v| > tol` (or `<> 0` for exact/int/bool).\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-fromtensor"
+    },
+    {
+     "kind": "val",
+     "name": "toTensor",
+     "spec": "val toTensor : 'a t -> 'a Tensor.t",
+     "doc": "`toTensor a` materializes sparse `a` as a dense `[rows a, cols a]` `Tensor.t`.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`) if dense size exceeds `#maxDenseBytes defaultLimits`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-totensor"
+    },
+    {
+     "kind": "val",
+     "name": "toTensorWithLimits",
+     "spec": "val toTensorWithLimits : SparseError.limits -> 'a t -> 'a Tensor.t",
+     "doc": "`toTensorWithLimits lim a` materializes sparse `a` as a dense `Tensor.t` enforcing limits `lim`.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`) if dense size exceeds `maxDenseBytes`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-totensorwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "toCsr",
+     "spec": "val toCsr : 'a t -> 'a t",
+     "doc": "`toCsr a` converts `a` to canonical CSR format (O(1) if already canonical CSR).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-tocsr"
+    },
+    {
+     "kind": "val",
+     "name": "toCsc",
+     "spec": "val toCsc : 'a t -> 'a t",
+     "doc": "`toCsc a` converts `a` to canonical CSC format (O(1) if already canonical CSC).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-tocsc"
+    },
+    {
+     "kind": "val",
+     "name": "toCoo",
+     "spec": "val toCoo : 'a t -> 'a t",
+     "doc": "`toCoo a` converts `a` to COO format (O(1) if already COO).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-tocoo"
+    },
+    {
+     "kind": "val",
+     "name": "toBsr",
+     "spec": "val toBsr : int * int -> 'a t -> 'a t",
+     "doc": "`toBsr blockShape a` converts `a` to BSR format with tile size `blockShape`.\n\n**Raises** `SparseError.SparseError` if `blockShape` is invalid or does not divide `shape a`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-tobsr"
+    },
+    {
+     "kind": "val",
+     "name": "toBsc",
+     "spec": "val toBsc : int * int -> 'a t -> 'a t",
+     "doc": "`toBsc blockShape a` converts `a` to BSC format with tile size `blockShape`.\n\n**Raises** `SparseError.SparseError` if `blockShape` is invalid or does not divide `shape a`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-tobsc"
+    },
+    {
+     "kind": "val",
+     "name": "toDia",
+     "spec": "val toDia : 'a t -> 'a t",
+     "doc": "`toDia a` converts `a` to DIA format storing distinct populated diagonals.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-todia"
+    },
+    {
+     "kind": "val",
+     "name": "convert",
+     "spec": "val convert : format -> 'a t -> 'a t",
+     "doc": "`convert fmt a` converts `a` to target format `fmt`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-convert"
+    },
+    {
+     "kind": "val",
+     "name": "cast",
+     "spec": "val cast : 'b TensorDtype.dtype -> 'a t -> 'b t",
+     "doc": "`cast dt a` converts all stored entries of `a` to dtype `dt` while preserving format and sparsity pattern.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-cast"
+    },
+    {
+     "kind": "val",
+     "name": "dtype",
+     "spec": "val dtype : 'a t -> 'a TensorDtype.dtype",
+     "doc": "`dtype a` returns the `TensorDtype.dtype` witness of `a`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-dtype"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : 'a t -> format",
+     "doc": "`format a` returns the current storage format of `a`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "rows",
+     "spec": "val rows : 'a t -> int",
+     "doc": "`rows a` returns the number of rows of `a`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-rows"
+    },
+    {
+     "kind": "val",
+     "name": "cols",
+     "spec": "val cols : 'a t -> int",
+     "doc": "`cols a` returns the number of columns of `a`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-cols"
+    },
+    {
+     "kind": "val",
+     "name": "shape",
+     "spec": "val shape : 'a t -> int * int",
+     "doc": "`shape a` returns `(rows a, cols a)`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-shape"
+    },
+    {
+     "kind": "val",
+     "name": "nnz",
+     "spec": "val nnz : 'a t -> int",
+     "doc": "`nnz a` returns the number of stored entries in `a` (including explicit zeros).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-nnz"
+    },
+    {
+     "kind": "val",
+     "name": "density",
+     "spec": "val density : 'a t -> real",
+     "doc": "`density a` returns `real (nnz a) / real (rows a * cols a)`, or `0.0` for empty shapes.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-density"
+    },
+    {
+     "kind": "val",
+     "name": "isCanonical",
+     "spec": "val isCanonical : 'a t -> bool",
+     "doc": "`isCanonical a` returns `true` iff `a` has sorted indices without duplicate coordinates.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-iscanonical"
+    },
+    {
+     "kind": "val",
+     "name": "isStructurallySymmetric",
+     "spec": "val isStructurallySymmetric : 'a t -> bool",
+     "doc": "`isStructurallySymmetric a` returns `true` iff `a` is square and `A` and `A^T` share identical positions.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-isstructurallysymmetric"
+    },
+    {
+     "kind": "val",
+     "name": "isSymmetric",
+     "spec": "val isSymmetric : {tol : real} -> 'a t -> bool",
+     "doc": "`isSymmetric {tol} a` returns `true` iff `a` is square and `|A[i, j] - A[j, i]| <= tol` everywhere.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-issymmetric"
+    },
+    {
+     "kind": "val",
+     "name": "isHermitian",
+     "spec": "val isHermitian : {tol : real} -> 'a t -> bool",
+     "doc": "`isHermitian {tol} a` returns `true` iff `a` is square and `|A[i, j] - conj(A[j, i])| <= tol` everywhere.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-ishermitian"
+    },
+    {
+     "kind": "val",
+     "name": "rowPtr",
+     "spec": "val rowPtr : 'a t -> int vector",
+     "doc": "`rowPtr a` returns the CSR row pointer vector of length `rows a + 1`.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`) if `a` is not in `Csr` format.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-rowptr"
+    },
+    {
+     "kind": "val",
+     "name": "colIdx",
+     "spec": "val colIdx : 'a t -> int vector",
+     "doc": "`colIdx a` returns the CSR column index vector of length `nnz a`.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`) if `a` is not in `Csr` format.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-colidx"
+    },
+    {
+     "kind": "val",
+     "name": "colPtr",
+     "spec": "val colPtr : 'a t -> int vector",
+     "doc": "`colPtr a` returns the CSC column pointer vector of length `cols a + 1`.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`) if `a` is not in `Csc` format.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-colptr"
+    },
+    {
+     "kind": "val",
+     "name": "rowIdx",
+     "spec": "val rowIdx : 'a t -> int vector",
+     "doc": "`rowIdx a` returns the CSC row index vector of length `nnz a`.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`) if `a` is not in `Csc` format.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-rowidx"
+    },
+    {
+     "kind": "val",
+     "name": "cooRows",
+     "spec": "val cooRows : 'a t -> int vector",
+     "doc": "`cooRows a` returns the COO row index vector of length `nnz a`.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`) if `a` is not in `Coo` format.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-coorows"
+    },
+    {
+     "kind": "val",
+     "name": "cooCols",
+     "spec": "val cooCols : 'a t -> int vector",
+     "doc": "`cooCols a` returns the COO column index vector of length `nnz a`.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`) if `a` is not in `Coo` format.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-coocols"
+    },
+    {
+     "kind": "val",
+     "name": "blockPtr",
+     "spec": "val blockPtr : 'a t -> int vector",
+     "doc": "`blockPtr a` returns the BSR/BSC block pointer vector.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`) if `a` is not in `Bsr` or `Bsc` format.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-blockptr"
+    },
+    {
+     "kind": "val",
+     "name": "blockIdx",
+     "spec": "val blockIdx : 'a t -> int vector",
+     "doc": "`blockIdx a` returns the BSR/BSC minor block index vector.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`) if `a` is not in `Bsr` or `Bsc` format.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-blockidx"
+    },
+    {
+     "kind": "val",
+     "name": "blocks",
+     "spec": "val blocks : 'a t -> 'a Tensor.t",
+     "doc": "`blocks a` returns the rank-3 `[nblocks, br, bc]` block data tensor of a BSR/BSC matrix.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`) if `a` is not in `Bsr` or `Bsc` format.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-blocks"
+    },
+    {
+     "kind": "val",
+     "name": "blockShape",
+     "spec": "val blockShape : 'a t -> (int * int) option",
+     "doc": "`blockShape a` returns `SOME (br, bc)` for BSR/BSC matrices, else `NONE`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-blockshape"
+    },
+    {
+     "kind": "val",
+     "name": "diaOffsets",
+     "spec": "val diaOffsets : 'a t -> int vector",
+     "doc": "`diaOffsets a` returns the DIA diagonal offset vector.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`) if `a` is not in `Dia` format.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-diaoffsets"
+    },
+    {
+     "kind": "val",
+     "name": "diaData",
+     "spec": "val diaData : 'a t -> 'a Tensor.t",
+     "doc": "`diaData a` returns the rank-2 `[numDiags, L]` diagonal values tensor of a DIA matrix.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat`) if `a` is not in `Dia` format.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-diadata"
+    },
+    {
+     "kind": "val",
+     "name": "valuesReal",
+     "spec": "val valuesReal : f64 -> RealVector.vector",
+     "doc": "`valuesReal a` returns raw stored values in `a`'s current format as an unboxed `RealVector.vector`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`) if `a` is not `F64`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-valuesreal"
+    },
+    {
+     "kind": "val",
+     "name": "values",
+     "spec": "val values : 'a t -> 'a vector",
+     "doc": "`values a` returns raw stored values in `a`'s current format as an `'a vector`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-values"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a t * int * int -> 'a",
+     "doc": "`sub (a, r, c)` returns the logical entry `A[r, c]` across any format (or zero if absent).\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds`) if `r` or `c` is out of range.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "rowEntries",
+     "spec": "val rowEntries : 'a t * int -> (int * 'a) list",
+     "doc": "`rowEntries (a, r)` returns the stored `(col, val)` pairs of row `r` in ascending column order.\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds`) if `r` is out of range.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-rowentries"
+    },
+    {
+     "kind": "val",
+     "name": "colEntries",
+     "spec": "val colEntries : 'a t * int -> (int * 'a) list",
+     "doc": "`colEntries (a, c)` returns the stored `(row, val)` pairs of column `c` in ascending row order.\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds`) if `c` is out of range.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-colentries"
+    },
+    {
+     "kind": "val",
+     "name": "diag",
+     "spec": "val diag : int -> 'a t -> 'a Tensor.t",
+     "doc": "`diag k a` extracts the `k`\\-th diagonal of `a` as a 1-D `'a Tensor.t`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-diag"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalize",
+     "spec": "val canonicalize : 'a t -> 'a t",
+     "doc": "`canonicalize a` sorts indices and sums duplicate coordinates while preserving explicit zeros.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-canonicalize"
+    },
+    {
+     "kind": "val",
+     "name": "sumDuplicates",
+     "spec": "val sumDuplicates : 'a t -> 'a t",
+     "doc": "`sumDuplicates a` sums duplicate entries in `a` while preserving explicit zeros.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-sumduplicates"
+    },
+    {
+     "kind": "val",
+     "name": "eliminateZeros",
+     "spec": "val eliminateZeros : 'a t -> 'a t",
+     "doc": "`eliminateZeros a` strips stored entries equal to `zero` in `a`'s current format.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-eliminatezeros"
+    },
+    {
+     "kind": "val",
+     "name": "prune",
+     "spec": "val prune : {tol : real} -> 'a t -> 'a t",
+     "doc": "`prune {tol} a` strips stored entries with `|v| <= tol`.\n\n**Raises** `SparseError.SparseError` (`InvalidOption`) if `tol` is negative or non-finite.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-prune"
+    },
+    {
+     "kind": "val",
+     "name": "transpose",
+     "spec": "val transpose : 'a t -> 'a t",
+     "doc": "`transpose a` returns `a^T` (zero-copy O(1) swap between CSR and CSC).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-transpose"
+    },
+    {
+     "kind": "val",
+     "name": "conj",
+     "spec": "val conj : 'a t -> 'a t",
+     "doc": "`conj a` returns the elementwise complex conjugate of `a` (no-op on real/int/bool dtypes).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-conj"
+    },
+    {
+     "kind": "val",
+     "name": "adjoint",
+     "spec": "val adjoint : 'a t -> 'a t",
+     "doc": "`adjoint a` returns the conjugate transpose `a^H`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-adjoint"
+    },
+    {
+     "kind": "val",
+     "name": "tril",
+     "spec": "val tril : int -> 'a t -> 'a t",
+     "doc": "`tril k a` keeps entries with `col - row <= k` (inclusive).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-tril"
+    },
+    {
+     "kind": "val",
+     "name": "triu",
+     "spec": "val triu : int -> 'a t -> 'a t",
+     "doc": "`triu k a` keeps entries with `col - row >= k` (inclusive).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-triu"
+    },
+    {
+     "kind": "val",
+     "name": "sliceRows",
+     "spec": "val sliceRows : 'a t * int vector -> 'a t",
+     "doc": "`sliceRows (a, idxs)` constructs a matrix whose rows are rows `idxs` of `a` in order.\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds`) if any index is outside `[0, rows a)`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-slicerows"
+    },
+    {
+     "kind": "val",
+     "name": "sliceCols",
+     "spec": "val sliceCols : 'a t * int vector -> 'a t",
+     "doc": "`sliceCols (a, idxs)` constructs a matrix whose columns are columns `idxs` of `a` in order.\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds`) if any index is outside `[0, cols a)`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-slicecols"
+    },
+    {
+     "kind": "val",
+     "name": "permute",
+     "spec": "val permute : {rowPerm : int vector option, colPerm : int vector option} -> 'a t -> 'a t",
+     "doc": "`permute {rowPerm, colPerm} a` reorders rows and/or columns as `A[p, q]`.\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds`, `DimensionMismatch`, or `InvalidOption`) on invalid permutations.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-permute"
+    },
+    {
+     "kind": "val",
+     "name": "scaleRows",
+     "spec": "val scaleRows : 'a t * 'a Tensor.t -> 'a t",
+     "doc": "`scaleRows (a, w)` scales row `r` of `a` by `w[r]` for 1-D `Tensor.t` `w` of length `rows a`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidDtype`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-scalerows"
+    },
+    {
+     "kind": "val",
+     "name": "scaleCols",
+     "spec": "val scaleCols : 'a t * 'a Tensor.t -> 'a t",
+     "doc": "`scaleCols (a, w)` scales column `c` of `a` by `w[c]` for 1-D `Tensor.t` `w` of length `cols a`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidDtype`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-scalecols"
+    },
+    {
+     "kind": "val",
+     "name": "colNormsSq",
+     "spec": "val colNormsSq : f64 -> Tensor.f64",
+     "doc": "`colNormsSq a` returns a 1-D `[cols a]` `Tensor.f64` of squared L2 column norms.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-colnormssq"
+    },
+    {
+     "kind": "val",
+     "name": "rowNormsSq",
+     "spec": "val rowNormsSq : f64 -> Tensor.f64",
+     "doc": "`rowNormsSq a` returns a 1-D `[rows a]` `Tensor.f64` of squared L2 row norms.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-rownormssq"
+    },
+    {
+     "kind": "val",
+     "name": "hstack",
+     "spec": "val hstack : 'a t list -> 'a t",
+     "doc": "`hstack ms` horizontally concatenates matrices with equal row counts.\n\n**Raises** `SparseError.SparseError` (`InvalidOption`, `DimensionMismatch`, or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-hstack"
+    },
+    {
+     "kind": "val",
+     "name": "vstack",
+     "spec": "val vstack : 'a t list -> 'a t",
+     "doc": "`vstack ms` vertically concatenates matrices with equal column counts.\n\n**Raises** `SparseError.SparseError` (`InvalidOption`, `DimensionMismatch`, or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-vstack"
+    },
+    {
+     "kind": "val",
+     "name": "blockDiag",
+     "spec": "val blockDiag : 'a t list -> 'a t",
+     "doc": "`blockDiag ms` constructs the block-diagonal sparse matrix from `ms`.\n\n**Raises** `SparseError.SparseError` (`InvalidOption` or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-blockdiag"
+    },
+    {
+     "kind": "val",
+     "name": "bmat",
+     "spec": "val bmat : 'a t option list list -> 'a t",
+     "doc": "`bmat grid` constructs a block sparse matrix from a 2-D grid of optional blocks.\n\n**Raises** `SparseError.SparseError` (`InvalidOption`, `DimensionMismatch`, or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-bmat"
+    },
+    {
+     "kind": "val",
+     "name": "kron",
+     "spec": "val kron : 'a t * 'a t -> 'a t",
+     "doc": "`kron (a, b)` computes the Kronecker product `A (x) B` of shape `(ma*mb, na*nb)`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype` or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-kron"
+    },
+    {
+     "kind": "val",
+     "name": "kronsum",
+     "spec": "val kronsum : 'a t * 'a t -> 'a t",
+     "doc": "`kronsum (a, b)` computes the Kronecker sum `A (+) B = A (x) I_nb + I_na (x) B` for square `a` and `b`.\n\n**Raises** `SparseError.SparseError` (`NotSquare`, `InvalidDtype`, or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-kronsum"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'a * 'a t -> 'a t",
+     "doc": "`scale (alpha, a)` multiplies all stored entries of `a` by scalar `alpha` (preserving pattern).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "neg",
+     "spec": "val neg : 'a t -> 'a t",
+     "doc": "`neg a` negates all stored entries of `a`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-neg"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a t * 'a t -> 'a t",
+     "doc": "`add (a, b)` computes sparse `A + B` preserving explicit zeros at the union of patterns.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "subMat",
+     "spec": "val subMat : 'a t * 'a t -> 'a t",
+     "doc": "`subMat (a, b)` computes sparse `A - B`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-submat"
+    },
+    {
+     "kind": "val",
+     "name": "axpby",
+     "spec": "val axpby : {alpha : 'a, a : 'a t, beta : 'a, b : 'a t} -> 'a t",
+     "doc": "`axpby {alpha, a, beta, b}` computes `alpha * A + beta * B` via single-pass sparse merge.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-axpby"
+    },
+    {
+     "kind": "val",
+     "name": "hadamard",
+     "spec": "val hadamard : 'a t * 'a t -> 'a t",
+     "doc": "`hadamard (a, b)` computes the elementwise product `A .* B` over the intersection of patterns.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-hadamard"
+    },
+    {
+     "kind": "val",
+     "name": "matMul",
+     "spec": "val matMul : 'a t * 'a t -> 'a t",
+     "doc": "`matMul (a, b)` computes sparse `A * B` via Gustavson O(flops) SpGEMM.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-matmul"
+    },
+    {
+     "kind": "val",
+     "name": "matMulWithLimits",
+     "spec": "val matMulWithLimits : SparseError.limits -> 'a t * 'a t -> 'a t",
+     "doc": "`matMulWithLimits lim (a, b)` computes sparse `A * B` enforcing pre-allocation limit `#maxNnz lim`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-matmulwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "matVec",
+     "spec": "val matVec : 'a t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`matVec (a, x)` computes `A * x` for 1-D `[cols a]` `Tensor.t` `x`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-matvec"
+    },
+    {
+     "kind": "val",
+     "name": "matVecT",
+     "spec": "val matVecT : 'a t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`matVecT (a, y)` computes `A^T * y` for 1-D `[rows a]` `Tensor.t` `y`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-matvect"
+    },
+    {
+     "kind": "val",
+     "name": "matVecH",
+     "spec": "val matVecH : 'a t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`matVecH (a, y)` computes conjugate-transposed `A^H * y` for 1-D `[rows a]` `Tensor.t` `y`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-matvech"
+    },
+    {
+     "kind": "val",
+     "name": "matVecReal",
+     "spec": "val matVecReal : f64 * RealVector.vector -> RealVector.vector",
+     "doc": "`matVecReal (a, x)` computes `A * x` directly over unboxed `RealVector.vector`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-matvecreal"
+    },
+    {
+     "kind": "val",
+     "name": "matVecTReal",
+     "spec": "val matVecTReal : f64 * RealVector.vector -> RealVector.vector",
+     "doc": "`matVecTReal (a, y)` computes `A^T * y` directly over unboxed `RealVector.vector`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-matvectreal"
+    },
+    {
+     "kind": "val",
+     "name": "matMulDense",
+     "spec": "val matMulDense : 'a t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`matMulDense (a, x)` computes `A * X` for 2-D `[cols a, k]` `Tensor.t` `X`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-matmuldense"
+    },
+    {
+     "kind": "val",
+     "name": "matMulDenseT",
+     "spec": "val matMulDenseT : 'a t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`matMulDenseT (a, x)` computes `A^T * X` for 2-D `[rows a, k]` `Tensor.t` `X`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-matmuldenset"
+    },
+    {
+     "kind": "val",
+     "name": "matMulDenseH",
+     "spec": "val matMulDenseH : 'a t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`matMulDenseH (a, x)` computes `A^H * X` for 2-D `[rows a, k]` `Tensor.t` `X`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_MAT.md#val-matmuldenseh"
+    },
+    {
+     "kind": "val",
+     "name": "normFro",
+     "spec": "val normFro : 'a t -> real",
+     "doc": "`normFro a` computes the overflow-safe Frobenius norm `||A||_F`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-normfro"
+    },
+    {
+     "kind": "val",
+     "name": "norm1",
+     "spec": "val norm1 : 'a t -> real",
+     "doc": "`norm1 a` computes the maximum absolute column sum `||A||_1`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-norm1"
+    },
+    {
+     "kind": "val",
+     "name": "normInf",
+     "spec": "val normInf : 'a t -> real",
+     "doc": "`normInf a` computes the maximum absolute row sum `||A||_inf`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-norminf"
+    },
+    {
+     "kind": "val",
+     "name": "normMax",
+     "spec": "val normMax : 'a t -> real",
+     "doc": "`normMax a` computes the maximum element modulus `max |A[i, j]|`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-normmax"
+    },
+    {
+     "kind": "val",
+     "name": "trace",
+     "spec": "val trace : 'a t -> 'a",
+     "doc": "`trace a` returns the sum of diagonal entries `sum_i A[i, i]`.\n\n",
+     "page": "sig/SPARSE_MAT.md#val-trace"
+    }
+   ]
+  },
+  "SPARSE_MTX": {
+   "doc": "Streaming NIST Matrix Market (`.mtx`) reader and writer with O(1) header\ninspection, pre-allocation resource limits (`maxFormatBytes`, `maxDim`,\n`maxNnz`, `maxDenseBytes`), symmetry validation, and explicit zero\npreservation.\n\nExternal equivalents: SciPy mmread and mmwrite, NIST Matrix Market format,\nR Matrix readMM and writeMM, Julia MatrixMarket.\n\n",
+   "page": "sig/SPARSE_MTX.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "mtx_format",
+     "spec": "datatype mtx_format =\n    Coordinate\n  | Array",
+     "doc": "Matrix Market data organization format.\n\n",
+     "page": "sig/SPARSE_MTX.md#type-mtx_format"
+    },
+    {
+     "kind": "datatype",
+     "name": "mtx_field",
+     "spec": "datatype mtx_field =\n    RealField\n  | ComplexField\n  | IntegerField\n  | PatternField",
+     "doc": "Matrix Market scalar value field type.\n\n",
+     "page": "sig/SPARSE_MTX.md#type-mtx_field"
+    },
+    {
+     "kind": "datatype",
+     "name": "mtx_symmetry",
+     "spec": "datatype mtx_symmetry =\n    General\n  | Symmetric\n  | SkewSymmetric\n  | Hermitian",
+     "doc": "Matrix Market matrix symmetry qualifier.\n\n",
+     "page": "sig/SPARSE_MTX.md#type-mtx_symmetry"
+    },
+    {
+     "kind": "type",
+     "name": "header",
+     "spec": "type header = {\n  format : mtx_format,\n  field : mtx_field,\n  symmetry : mtx_symmetry,\n  rows : int,\n  cols : int,\n  nnz : int,\n  comments : string list\n}",
+     "doc": "Parsed Matrix Market banner, comment lines, and dimension metadata.\n\n",
+     "page": "sig/SPARSE_MTX.md#type-header"
+    },
+    {
+     "kind": "val",
+     "name": "inspectSource",
+     "spec": "val inspectSource : SparseError.limits -> ByteSource.source -> header",
+     "doc": "`inspectSource lim src` streams the Matrix Market banner and size line in O(1) entry memory.\n\nEnforces `maxFormatBytes`, `maxDim`, `maxNnz`, and for `Array` format checks\n`rows * cols <= maxNnz` and `rows * cols <= maxDenseBytes` without allocating matrix arrays.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, or `NotSquare`).\n\n",
+     "page": "sig/SPARSE_MTX.md#val-inspectsource"
+    },
+    {
+     "kind": "val",
+     "name": "readSource",
+     "spec": "val readSource : SparseError.limits -> {expandSymmetry : bool} -> ByteSource.source -> header * DynSparse.t",
+     "doc": "`readSource lim {expandSymmetry} src` streams a Matrix Market source into `header * DynSparse.t`.\n\nPreserves explicit structural zeros, enforces square shape and lower-triangle\nentries (`row >= col`) for symmetric/skew-symmetric/Hermitian inputs, enforces\n`2 * nnz <= maxNnz` when `expandSymmetry = true`, checks skew-symmetric zero diagonal\nand Hermitian real diagonal, and rejects `NaN`/`+/-Inf` with `NonFiniteInput`.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`,\n`NotSquare`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_MTX.md#val-readsource"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : SparseError.limits -> {expandSymmetry : bool} -> string -> header * DynSparse.t",
+     "doc": "`readFile lim {expandSymmetry} path` reads a Matrix Market `.mtx` file enforcing limits `lim`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, format, limit, or non-finite value errors.\n\n",
+     "page": "sig/SPARSE_MTX.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeSink",
+     "spec": "val writeSink : {symmetry : mtx_symmetry, comments : string list} -> ByteSink.sink * DynSparse.t -> unit",
+     "doc": "`writeSink {symmetry, comments} (sink, dyn)` writes `dyn` in Matrix Market coordinate format to `sink`.\n\nValidates square shape and symmetry/skew-symmetry/Hermitian consistency when\n`symmetry <> General` and emits only the lower triangle (`row >= col`).\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `InvalidOption`, `NotSquare`,\n`NotSymmetric`, `NotHermitian`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_MTX.md#val-writesink"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : {symmetry : mtx_symmetry, comments : string list} -> string * DynSparse.t -> unit",
+     "doc": "`writeFile {symmetry, comments} (path, dyn)` atomically writes `dyn` in Matrix Market format to `path`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on write, dtype, symmetry, or non-finite errors.\n\n",
+     "page": "sig/SPARSE_MTX.md#val-writefile"
+    }
+   ]
+  },
+  "SPARSE_ORDER": {
+   "doc": "Fill-reducing matrix orderings (AMD, COLAMD, RCM, multilevel Nested\nDissection), Dulmage-Mendelsohn BTF decomposition, MC64/Ruiz equilibration,\nand Davis symbolic elimination-tree analysis (`etree`, `postorder`,\n`colCounts`, `rowCounts`, `reach`, `symbolicCholesky`, `symbolicQr`).\n\nExternal equivalents: SuiteSparse `AMD`, `COLAMD`, `CSparse` (`cs_amd`,\n`cs_dmperm`, `cs_etree`, `cs_post`, `cs_counts`, `cs_reach`), `METIS`,\nHSL `MC64`, SciPy scipy.sparse.csgraph (`reverse_cuthill_mckee`,\n`maximum_bipartite_matching`), R `Matrix::amd`, `Matrix::colamd`, `Matrix::dmperm`.\n\n",
+   "page": "sig/SPARSE_ORDER.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "ordering",
+     "spec": "datatype ordering =\n    Natural\n  | Rcm\n  | Amd\n  | Colamd\n  | NestedDissection\n  | UserPerm of int vector",
+     "doc": "Fill-reducing permutation ordering strategy.\n\n",
+     "page": "sig/SPARSE_ORDER.md#type-ordering"
+    },
+    {
+     "kind": "val",
+     "name": "amdOrder",
+     "spec": "val amdOrder : 'a SparseMat.t -> int vector",
+     "doc": "`amdOrder a` computes an Approximate Minimum Degree fill-reducing permutation of `A + A^T`.\n\nUses the Amestoy-Davis-Duff quotient graph with dense variable isolation,\nsupervariable detection, mass elimination, aggressive element absorption,\nand assembly-tree postordering.\n\n**Raises** `SparseError.SparseError` (`NotSquare`) if `a` is not square.\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-amdorder"
+    },
+    {
+     "kind": "val",
+     "name": "colamdOrder",
+     "spec": "val colamdOrder : 'a SparseMat.t -> int vector",
+     "doc": "`colamdOrder a` computes a column minimum degree ordering for `A^T A` without forming `A^T A`.\n\nOperates on the bipartite row-column incidence hypergraph of `a`, isolating\ndense rows and columns and merging indistinguishable supercolumns.\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-colamdorder"
+    },
+    {
+     "kind": "val",
+     "name": "rcmOrder",
+     "spec": "val rcmOrder : 'a SparseMat.t -> int vector",
+     "doc": "`rcmOrder a` computes a Reverse Cuthill-McKee permutation of `A + A^T`.\n\nUses a George-Liu pseudo-peripheral starting vertex and ascending-degree\nBFS per connected component, reversing each component's traversal order.\n\n**Raises** `SparseError.SparseError` (`NotSquare`) if `a` is not square.\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-rcmorder"
+    },
+    {
+     "kind": "val",
+     "name": "ndOrder",
+     "spec": "val ndOrder : 'a SparseMat.t -> int vector",
+     "doc": "`ndOrder a` computes a multilevel Nested Dissection vertex-separator ordering of `A + A^T`.\n\nCoarsens via Heavy-Edge Matching, computes a bipartite König vertex\nseparator, refines via Fiduccia-Mattheyses passes, and orders leaves with AMD.\n\n**Raises** `SparseError.SparseError` (`NotSquare`) if `a` is not square.\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-ndorder"
+    },
+    {
+     "kind": "val",
+     "name": "computeOrder",
+     "spec": "val computeOrder : ordering -> 'a SparseMat.t -> int vector",
+     "doc": "`computeOrder ord a` computes or validates the column permutation specified by `ord`.\n\n**Raises** `SparseError.SparseError` (`NotSquare`, `DimensionMismatch`, `IndexOutOfBounds`, or `InvalidOption`).\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-computeorder"
+    },
+    {
+     "kind": "val",
+     "name": "dmperm",
+     "spec": "val dmperm : 'a SparseMat.t -> {\n  rowPerm : int vector,\n  colPerm : int vector,\n  rowBlocks : int vector,\n  colBlocks : int vector,\n  coarseRow : int vector,\n  coarseCol : int vector,\n  structuralRank : int\n}",
+     "doc": "`dmperm a` computes the Dulmage-Mendelsohn block-triangular form of `a`.\n\nUses Hopcroft-Karp maximum bipartite matching, alternating-path BFS into\ncoarse blocks `C_1`, `C_2`, `C_3`, and Tarjan SCC on `C_2`.\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-dmperm"
+    },
+    {
+     "kind": "val",
+     "name": "equilibrateRuiz",
+     "spec": "val equilibrateRuiz : {maxSweeps : int, tol : real, symmetric : bool} -> 'a SparseMat.t -> {\n  rowScale : Tensor.f64,\n  colScale : Tensor.f64,\n  scaled : 'a SparseMat.t\n}",
+     "doc": "`equilibrateRuiz opts a` computes iterative l-inf row and column scaling `D_r * A * D_c`.\n\nPreserves symmetry (`rowScale = colScale`) when `symmetric = true`.\n\n**Raises** `SparseError.SparseError` (`InvalidOption`, `NotSquare`, `InvalidDtype`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-equilibrateruiz"
+    },
+    {
+     "kind": "val",
+     "name": "equilibrateMc64",
+     "spec": "val equilibrateMc64 : 'a SparseMat.t -> {\n  rowScale : Tensor.f64,\n  colScale : Tensor.f64,\n  colPerm : int vector,\n  matched : int,\n  scaled : 'a SparseMat.t\n}",
+     "doc": "`equilibrateMc64 a` computes MC64-style max-product bipartite matching and dual scaling.\n\nFinds a maximum-cardinality matching maximizing the product of matched\nmagnitudes and dual potentials scaling matched entries to unit modulus.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype` or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-equilibratemc64"
+    },
+    {
+     "kind": "val",
+     "name": "etree",
+     "spec": "val etree : {ata : bool} -> 'a SparseMat.t -> int vector",
+     "doc": "`etree {ata} a` computes the elimination tree parent vector (`~1` for roots).\n\nWhen `ata = false`, analyzes the upper triangle of square `a`; when\n`ata = true`, computes the column elimination tree of `A^T A`.\n\n**Raises** `SparseError.SparseError` (`NotSquare`) if `ata = false` and `a` is not square.\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-etree"
+    },
+    {
+     "kind": "val",
+     "name": "ataEtree",
+     "spec": "val ataEtree : 'a SparseMat.t -> int vector",
+     "doc": "`ataEtree a` computes the column elimination tree of `A^T A` without forming `A^T A`.\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-ataetree"
+    },
+    {
+     "kind": "val",
+     "name": "postorder",
+     "spec": "val postorder : int vector -> int vector",
+     "doc": "`postorder parent` computes a postorder permutation of elimination forest `parent`.\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds` or `InvalidOption`) if `parent` is out of range or cyclic.\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-postorder"
+    },
+    {
+     "kind": "val",
+     "name": "colCounts",
+     "spec": "val colCounts : {ata : bool} -> 'a SparseMat.t * int vector * int vector -> int vector",
+     "doc": "`colCounts {ata} (a, parent, post)` computes Gilbert-Ng-Peyton factor column nonzero counts.\n\n**Raises** `SparseError.SparseError` (`NotSquare`, `DimensionMismatch`, `IndexOutOfBounds`, or `InvalidOption`).\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-colcounts"
+    },
+    {
+     "kind": "val",
+     "name": "rowCounts",
+     "spec": "val rowCounts : 'a SparseMat.t * int vector * int vector -> int vector",
+     "doc": "`rowCounts (a, parent, post)` computes Cholesky factor row nonzero counts for square `a`.\n\n**Raises** `SparseError.SparseError` (`NotSquare`, `DimensionMismatch`, `IndexOutOfBounds`, or `InvalidOption`).\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-rowcounts"
+    },
+    {
+     "kind": "val",
+     "name": "reach",
+     "spec": "val reach : {lower : 'a SparseMat.t, rhsCols : int vector, pinv : int vector option} -> int vector",
+     "doc": "`reach {lower, rhsCols, pinv}` computes the topological reach of `rhsCols` in `lower`.\n\nReturns reachable row indices ordered so dependencies precede dependents\nfor sparse forward substitution.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `IndexOutOfBounds`).\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-reach"
+    },
+    {
+     "kind": "val",
+     "name": "symbolicCholesky",
+     "spec": "val symbolicCholesky : ordering -> 'a SparseMat.t -> {\n  perm : int vector,\n  invPerm : int vector,\n  parent : int vector,\n  post : int vector,\n  colCounts : int vector,\n  nnzL : int\n}",
+     "doc": "`symbolicCholesky ord a` performs symbolic Cholesky analysis of `A + A^T` under `ord`.\n\n**Raises** `SparseError.SparseError` (`NotSquare`, `FillLimitExceeded`, or invalid ordering errors).\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-symboliccholesky"
+    },
+    {
+     "kind": "val",
+     "name": "symbolicQr",
+     "spec": "val symbolicQr : ordering -> 'a SparseMat.t -> {\n  colPerm : int vector,\n  parent : int vector,\n  post : int vector,\n  colCounts : int vector,\n  leftmost : int vector,\n  nnzR : int,\n  nnzV : int\n}",
+     "doc": "`symbolicQr ord a` performs symbolic Householder QR analysis of `A` under column ordering `ord`.\n\n**Raises** `SparseError.SparseError` (`FillLimitExceeded` or invalid ordering errors).\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-symbolicqr"
+    },
+    {
+     "kind": "val",
+     "name": "bandwidth",
+     "spec": "val bandwidth : 'a SparseMat.t -> {lower : int, upper : int, maxBw : int}",
+     "doc": "`bandwidth a` returns `{lower, upper, maxBw}` diagonal bandwidths of `a`.\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-bandwidth"
+    },
+    {
+     "kind": "val",
+     "name": "profile",
+     "spec": "val profile : 'a SparseMat.t -> IntInf.int",
+     "doc": "`profile a` returns the symmetric envelope profile sum of `A + A^T` as `IntInf.int`.\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-profile"
+    },
+    {
+     "kind": "val",
+     "name": "invertPerm",
+     "spec": "val invertPerm : int vector -> int vector",
+     "doc": "`invertPerm perm` returns the inverse permutation of `perm`.\n\n**Raises** `SparseError.SparseError` (`IndexOutOfBounds` or `InvalidOption`) if `perm` is not a valid permutation.\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-invertperm"
+    },
+    {
+     "kind": "val",
+     "name": "isValidPerm",
+     "spec": "val isValidPerm : int * int vector -> bool",
+     "doc": "`isValidPerm (n, perm)` returns `true` iff `perm` is a bijection on `0 .. n - 1`.\n\n",
+     "page": "sig/SPARSE_ORDER.md#val-isvalidperm"
+    }
+   ]
+  },
+  "SPARSE_PRECOND": {
+   "doc": "Sparse matrix preconditioners including Jacobi, Block Jacobi, SOR/SSOR,\nIC(0)/MIC/ICT, ILU(0)/ILU(k)/ILUT/ILUTP, matrix-free Chebyshev polynomials,\nSPAI approximate inverses, and Ruge-Stuben and Smoothed Aggregation AMG.\n\nExternal equivalents: SciPy scipy.sparse.linalg.spilu, PyAMG\nruge\\_stuben\\_solver and smoothed\\_aggregation\\_solver, Hypre BoomerAMG,\nTrilinos Ifpack2 and MueLu, PETSc PC.\n\n",
+   "page": "sig/SPARSE_PRECOND.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "amg_method",
+     "spec": "datatype amg_method =\n    AmgClassical\n  | AmgSmoothedAggregation",
+     "doc": "Algebraic multigrid coarsening and prolongation strategy.\n\n",
+     "page": "sig/SPARSE_PRECOND.md#type-amg_method"
+    },
+    {
+     "kind": "datatype",
+     "name": "amg_cycle",
+     "spec": "datatype amg_cycle =\n    VCycle\n  | WCycle\n  | FCycle",
+     "doc": "Algebraic multigrid cycling schedule.\n\n",
+     "page": "sig/SPARSE_PRECOND.md#type-amg_cycle"
+    },
+    {
+     "kind": "datatype",
+     "name": "amg_smoother",
+     "spec": "datatype amg_smoother =\n    SmoothJacobi\n  | SmoothGaussSeidel\n  | SmoothSsor of real\n  | SmoothChebyshev of int",
+     "doc": "Level relaxation smoother used in AMG pre- and post-smoothing steps.\n\n",
+     "page": "sig/SPARSE_PRECOND.md#type-amg_smoother"
+    },
+    {
+     "kind": "type",
+     "name": "amg_options",
+     "spec": "type amg_options = {\n  method : amg_method,\n  cycle : amg_cycle,\n  theta : real,\n  omega : real,\n  smoother : amg_smoother,\n  preSmooth : int,\n  postSmooth : int,\n  maxLevels : int,\n  coarseSize : int\n}",
+     "doc": "Configuration parameters governing AMG setup and cycling.\n\n",
+     "page": "sig/SPARSE_PRECOND.md#type-amg_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultAmgOptions",
+     "spec": "val defaultAmgOptions : amg_options",
+     "doc": "Default AMG configuration (`AmgSmoothedAggregation`, `VCycle`, `theta = 0.25`, `omega = 4.0 / 3.0`).\n\n",
+     "page": "sig/SPARSE_PRECOND.md#val-defaultamgoptions"
+    },
+    {
+     "kind": "datatype",
+     "name": "precond_spec",
+     "spec": "datatype precond_spec =\n    PrecondNone\n  | PrecondJacobi\n  | PrecondBlockJacobi of int\n  | PrecondSor of real\n  | PrecondSsor of real\n  | PrecondIc0\n  | PrecondMic of {diagShift : real}\n  | PrecondIct of {dropTol : real, fillFactor : real, diagShift : real}\n  | PrecondIlu0\n  | PrecondIluk of {level : int}\n  | PrecondIlut of {dropTol : real, fillFactor : real}\n  | PrecondIlutp of {dropTol : real, fillFactor : real, pivTol : real}\n  | PrecondChebyshev of {degree : int, eigMin : real option, eigMax : real option}\n  | PrecondSpai of {maxFill : int, eps : real}\n  | PrecondAmg of amg_options",
+     "doc": "Preconditioner specification covering stationary, incomplete, polynomial, SPAI, and AMG methods.\n\n",
+     "page": "sig/SPARSE_PRECOND.md#type-precond_spec"
+    },
+    {
+     "kind": "type",
+     "name": "amg_hierarchy",
+     "spec": "type 'a amg_hierarchy",
+     "doc": "Opaque algebraic multigrid hierarchy storing level operators, transfers, smoothers, and coarse solver.\n\n",
+     "page": "sig/SPARSE_PRECOND.md#type-amg_hierarchy"
+    },
+    {
+     "kind": "val",
+     "name": "setupAmg",
+     "spec": "val setupAmg : amg_options -> 'a SparseMat.t -> 'a amg_hierarchy",
+     "doc": "`setupAmg opts a` constructs an algebraic multigrid hierarchy for square matrix `a`.\n\nSupports `F64`, `F32`, `C128`, and `C64` matrices and factors the coarsest\ngrid with `SparseDirect.factorize`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `NonFiniteInput`, or `InvalidOption`).\n\n",
+     "page": "sig/SPARSE_PRECOND.md#val-setupamg"
+    },
+    {
+     "kind": "val",
+     "name": "amgLevels",
+     "spec": "val amgLevels : 'a amg_hierarchy -> int",
+     "doc": "`amgLevels h` returns the number of grid levels in hierarchy `h`.\n\n",
+     "page": "sig/SPARSE_PRECOND.md#val-amglevels"
+    },
+    {
+     "kind": "val",
+     "name": "gridComplexity",
+     "spec": "val gridComplexity : 'a amg_hierarchy -> real",
+     "doc": "`gridComplexity h` returns the sum of unknowns across all levels divided by fine-level unknowns.\n\n",
+     "page": "sig/SPARSE_PRECOND.md#val-gridcomplexity"
+    },
+    {
+     "kind": "val",
+     "name": "operatorComplexity",
+     "spec": "val operatorComplexity : 'a amg_hierarchy -> real",
+     "doc": "`operatorComplexity h` returns the sum of matrix non-zeros across all levels divided by fine-level non-zeros.\n\n",
+     "page": "sig/SPARSE_PRECOND.md#val-operatorcomplexity"
+    },
+    {
+     "kind": "val",
+     "name": "amgLevelSizes",
+     "spec": "val amgLevelSizes : 'a amg_hierarchy -> {rows : int, nnz : int} list",
+     "doc": "`amgLevelSizes h` returns `{rows, nnz}` for each level from finest to coarsest.\n\n",
+     "page": "sig/SPARSE_PRECOND.md#val-amglevelsizes"
+    },
+    {
+     "kind": "val",
+     "name": "amgAsLinearOp",
+     "spec": "val amgAsLinearOp : 'a amg_hierarchy -> 'a LinearOp.t",
+     "doc": "`amgAsLinearOp h` wraps AMG cycle application `h` as a `'a LinearOp.t` preconditioner.\n\n",
+     "page": "sig/SPARSE_PRECOND.md#val-amgaslinearop"
+    },
+    {
+     "kind": "val",
+     "name": "amgSolve",
+     "spec": "val amgSolve : 'a amg_hierarchy * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`amgSolve (h, b)` applies one AMG cycle to right-hand side vector `b` starting from zero initial guess.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_PRECOND.md#val-amgsolve"
+    },
+    {
+     "kind": "val",
+     "name": "build",
+     "spec": "val build : precond_spec -> 'a SparseMat.t -> 'a LinearOp.t",
+     "doc": "`build spec a` constructs preconditioner `M^-1` for square matrix `a` as a `'a LinearOp.t`.\n\nSupports `F64`, `F32`, `C128`, and `C64` matrices and fast-fails on non-finite entries.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `NonFiniteInput`,\n`InvalidOption`, or `Breakdown`).\n\n",
+     "page": "sig/SPARSE_PRECOND.md#val-build"
+    },
+    {
+     "kind": "val",
+     "name": "buildChebyshev",
+     "spec": "val buildChebyshev : {degree : int, eigMin : real option, eigMax : real option} -> 'a LinearOp.t -> 'a LinearOp.t",
+     "doc": "`buildChebyshev opts linOp` constructs a matrix-free degree-`d` Chebyshev preconditioner for square `linOp`.\n\nEstimates `[eigMin, eigMax]` via Lanczos/power iteration when omitted.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `NotSquare`, `InvalidOption`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_PRECOND.md#val-buildchebyshev"
+    }
+   ]
+  },
+  "SPARSE_PRETTY": {
+   "doc": "Pretty-printing and ASCII/Unicode visualization for sparse matrices,\ndynamically-typed sparse matrices, N-D sparse tensors, direct solver\nfactorizations, and Krylov convergence traces via `lib/pretty`.\n\n",
+   "page": "sig/SPARSE_PRETTY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "print_options",
+     "spec": "type print_options = {\n  precision : int,\n  threshold : int,\n  edgeItems : int,\n  lineWidth : int,\n  spyWidth : int,\n  spyHeight : int,\n  showShape : bool,\n  showFormat : bool,\n  showDtype : bool,\n  unicode : bool\n}",
+     "doc": "Formatting options controlling numeric precision, summarization, spy grid, and metadata.\n\n",
+     "page": "sig/SPARSE_PRETTY.md#type-print_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : print_options",
+     "doc": "Default sparse display options (`precision = 4`, `threshold = 1000`, `edgeItems = 3`, `lineWidth = 80`).\n\n",
+     "page": "sig/SPARSE_PRETTY.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "spyDoc",
+     "spec": "val spyDoc : {width : int, height : int, unicode : bool} -> 'a SparseMat.t -> unit Pretty.doc",
+     "doc": "`spyDoc {width, height, unicode} a` renders a binned sparsity pattern grid of `a` as a `Pretty.doc`.\n\n",
+     "page": "sig/SPARSE_PRETTY.md#val-spydoc"
+    },
+    {
+     "kind": "val",
+     "name": "spyString",
+     "spec": "val spyString : {width : int, height : int} -> 'a SparseMat.t -> string",
+     "doc": "`spyString {width, height} a` renders an ASCII sparsity pattern string for `a`.\n\n",
+     "page": "sig/SPARSE_PRETTY.md#val-spystring"
+    },
+    {
+     "kind": "val",
+     "name": "summaryDoc",
+     "spec": "val summaryDoc : print_options -> 'a SparseMat.t -> unit Pretty.doc",
+     "doc": "`summaryDoc opts a` renders a compact single-line metadata summary of `a` as a `Pretty.doc`.\n\n",
+     "page": "sig/SPARSE_PRETTY.md#val-summarydoc"
+    },
+    {
+     "kind": "val",
+     "name": "doc",
+     "spec": "val doc : print_options -> 'a SparseMat.t -> unit Pretty.doc",
+     "doc": "`doc opts a` formats sparse matrix `a` and its entries according to `opts`.\n\n",
+     "page": "sig/SPARSE_PRETTY.md#val-doc"
+    },
+    {
+     "kind": "val",
+     "name": "docDyn",
+     "spec": "val docDyn : print_options -> DynSparse.t -> unit Pretty.doc",
+     "doc": "`docDyn opts dyn` formats dynamically-typed sparse matrix `dyn` according to `opts`.\n\n",
+     "page": "sig/SPARSE_PRETTY.md#val-docdyn"
+    },
+    {
+     "kind": "val",
+     "name": "docTensor",
+     "spec": "val docTensor : print_options -> 'a SparseTensor.t -> unit Pretty.doc",
+     "doc": "`docTensor opts t` formats N-D sparse tensor `t` and its entries according to `opts`.\n\n",
+     "page": "sig/SPARSE_PRETTY.md#val-doctensor"
+    },
+    {
+     "kind": "val",
+     "name": "factorDoc",
+     "spec": "val factorDoc : {\n  name : string,\n  rows : int,\n  cols : int,\n  nnzA : int,\n  nnzL : int,\n  nnzU : int,\n  ordering : string\n} -> unit Pretty.doc",
+     "doc": "`factorDoc info` formats a direct factorization fill-in and ordering summary table.\n\n",
+     "page": "sig/SPARSE_PRETTY.md#val-factordoc"
+    },
+    {
+     "kind": "val",
+     "name": "convergenceDoc",
+     "spec": "val convergenceDoc : {\n  solver : string,\n  converged : bool,\n  iterations : int,\n  residualNorm : real,\n  relativeResidual : real,\n  history : real vector\n} -> unit Pretty.doc",
+     "doc": "`convergenceDoc info` formats a Krylov solver convergence summary and residual history trace.\n\n",
+     "page": "sig/SPARSE_PRETTY.md#val-convergencedoc"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : 'a SparseMat.t -> string",
+     "doc": "`toString a` renders `a` to a string using `defaultOptions`.\n\n",
+     "page": "sig/SPARSE_PRETTY.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "toStringWith",
+     "spec": "val toStringWith : print_options -> 'a SparseMat.t -> string",
+     "doc": "`toStringWith opts a` renders `a` to a string using `opts`.\n\n",
+     "page": "sig/SPARSE_PRETTY.md#val-tostringwith"
+    },
+    {
+     "kind": "val",
+     "name": "dynToString",
+     "spec": "val dynToString : DynSparse.t -> string",
+     "doc": "`dynToString dyn` renders `dyn` to a string using `defaultOptions`.\n\n",
+     "page": "sig/SPARSE_PRETTY.md#val-dyntostring"
+    },
+    {
+     "kind": "val",
+     "name": "tensorToString",
+     "spec": "val tensorToString : 'a SparseTensor.t -> string",
+     "doc": "`tensorToString t` renders N-D sparse tensor `t` to a string using `defaultOptions`.\n\n",
+     "page": "sig/SPARSE_PRETTY.md#val-tensortostring"
+    }
+   ]
+  },
+  "SPARSE_QR": {
+   "doc": "Left-looking sparse Householder QR factorization (`A P = Q R`) with\nimplicit `V` Householder storage in compressed CSC, `R` in CSC,\ncolumn-ordering and `rankTol` rank detection, overdetermined least-squares,\nand underdetermined minimum-norm solves for real (`F64`, `F32`) and complex\n(`C128`, `C64`) sparse matrices.\n\nExternal equivalents: SuiteSparse SPQR, CSparse cs\\_qr, SciPy\nscipy.sparse.linalg, R Matrix::qr, Julia SuiteSparse.SPQR.qr.\n\n",
+   "page": "sig/SPARSE_QR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "symbolic",
+     "spec": "type 'a symbolic",
+     "doc": "Reusable symbolic QR analysis holding column ordering, elimination tree, and pattern.\n\n",
+     "page": "sig/SPARSE_QR.md#type-symbolic"
+    },
+    {
+     "kind": "type",
+     "name": "factor",
+     "spec": "type 'a factor",
+     "doc": "Numeric sparse Householder QR factorization `A P = Q R` supporting `applyQ` and solves.\n\n",
+     "page": "sig/SPARSE_QR.md#type-factor"
+    },
+    {
+     "kind": "type",
+     "name": "options",
+     "spec": "type options = {\n  ordering : SparseOrder.ordering,\n  rankTol : real option,\n  limits : SparseError.limits\n}",
+     "doc": "Configuration record controlling column ordering, rank threshold, and resource limits.\n\n",
+     "page": "sig/SPARSE_QR.md#type-options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOptions",
+     "spec": "val defaultOptions : options",
+     "doc": "Default QR options (`Colamd`, `rankTol = NONE`, `limits = SparseError.defaultLimits`).\n\n",
+     "page": "sig/SPARSE_QR.md#val-defaultoptions"
+    },
+    {
+     "kind": "val",
+     "name": "analyze",
+     "spec": "val analyze : options -> 'a SparseMat.t -> 'a symbolic",
+     "doc": "`analyze opts a` computes the fill-reducing column permutation and symbolic QR metadata for `a`.\n\nValidates supported dtype (`F64`, `F32`, `C128`, `C64`), finiteness, option\nbounds, and factor fill-in against `maxFactorNnz` in `limits`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `InvalidOption`, `NonFiniteInput`,\n`LimitExceeded`, or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_QR.md#val-analyze"
+    },
+    {
+     "kind": "val",
+     "name": "factorize",
+     "spec": "val factorize : 'a symbolic * 'a SparseMat.t -> 'a factor",
+     "doc": "`factorize (sym, a)` computes numeric sparse Householder QR factors `V` and `R` using `sym`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, `NonFiniteInput`,\n`PatternMismatch`, or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_QR.md#val-factorize"
+    },
+    {
+     "kind": "val",
+     "name": "refactor",
+     "spec": "val refactor : 'a factor * 'a SparseMat.t -> 'a factor",
+     "doc": "`refactor (fac, a)` recomputes numeric QR factors for `a` reusing the symbolic pattern of `fac`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, `NonFiniteInput`,\n`PatternMismatch`, or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_QR.md#val-refactor"
+    },
+    {
+     "kind": "val",
+     "name": "applyQ",
+     "spec": "val applyQ : 'a factor * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`applyQ (fac, x)` applies the orthogonal or unitary factor `Q` to 1-D or 2-D tensor `x`.\n\nAccepts `[m]` or `[m, nrhs]` dense `Tensor.t` matching the dtype of `fac`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_QR.md#val-applyq"
+    },
+    {
+     "kind": "val",
+     "name": "applyQH",
+     "spec": "val applyQH : 'a factor * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`applyQH (fac, y)` applies the conjugate transpose `Q^H` (`Q^T` if real) to `y`.\n\nAccepts `[m]` or `[m, nrhs]` dense `Tensor.t` matching the dtype of `fac`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_QR.md#val-applyqh"
+    },
+    {
+     "kind": "val",
+     "name": "rFactor",
+     "spec": "val rFactor : 'a factor -> 'a SparseMat.t",
+     "doc": "`rFactor fac` returns the `m x n` upper triangular or trapezoidal factor `R` in CSC format.\n\n",
+     "page": "sig/SPARSE_QR.md#val-rfactor"
+    },
+    {
+     "kind": "val",
+     "name": "colPerm",
+     "spec": "val colPerm : 'a factor -> int vector",
+     "doc": "`colPerm fac` returns the column permutation `P` such that `A P = Q R`.\n\n",
+     "page": "sig/SPARSE_QR.md#val-colperm"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : 'a factor -> int",
+     "doc": "`rank fac` returns the estimated numerical rank of `A` under `rankTol`.\n\n",
+     "page": "sig/SPARSE_QR.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "nnzFactor",
+     "spec": "val nnzFactor : 'a factor -> {v : int, r : int}",
+     "doc": "`nnzFactor fac` returns `{v, r}` stored non-zeros in Householder `V` and factor `R`.\n\n",
+     "page": "sig/SPARSE_QR.md#val-nnzfactor"
+    },
+    {
+     "kind": "val",
+     "name": "solveLeastSquares",
+     "spec": "val solveLeastSquares : options -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solveLeastSquares opts (a, b)` solves `min ||A x - b||_2` for `m >= n` via `A P = Q R`.\n\nAccepts `[m]` or `[m, nrhs]` dense `Tensor.t` right-hand side `b`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `InvalidOption`, `DimensionMismatch`,\n`NonFiniteInput`, `SingularMatrix`, `LimitExceeded`, or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_QR.md#val-solveleastsquares"
+    },
+    {
+     "kind": "val",
+     "name": "solveMinNorm",
+     "spec": "val solveMinNorm : options -> 'a SparseMat.t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solveMinNorm opts (a, b)` solves `min ||x||_2` subject to `A x = b` for `m < n` via `A^H P = Q R`.\n\nAlso handles square full-rank `m = n` systems; accepts `[m]` or `[m, nrhs]` dense `b`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `InvalidOption`, `DimensionMismatch`,\n`NonFiniteInput`, `SingularMatrix`, `LimitExceeded`, or `FillLimitExceeded`).\n\n",
+     "page": "sig/SPARSE_QR.md#val-solveminnorm"
+    },
+    {
+     "kind": "val",
+     "name": "solve",
+     "spec": "val solve : 'a factor * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`solve (fac, b)` solves the linear or least-squares system using existing QR factor `fac`.\n\nAccepts `[m]` or `[m, nrhs]` dense `Tensor.t` right-hand side `b`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`, `DimensionMismatch`, `NonFiniteInput`,\nor `SingularMatrix`).\n\n",
+     "page": "sig/SPARSE_QR.md#val-solve"
+    }
+   ]
+  },
+  "SPARSE_REPL": {
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\n`'a SparseMat.t`, `DynSparse.t`, and `'a SparseTensor.t`.\n\nWhen `lib/sparse` is loaded in `rune-repl`, `SparseRepl` automatically\ninstalls custom pretty-printers. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\n",
+   "page": "sig/SPARSE_REPL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "replOptions",
+     "spec": "val replOptions : SparsePretty.print_options ref",
+     "doc": "Global mutable reference holding the active REPL sparse print options.\n\n",
+     "page": "sig/SPARSE_REPL.md#val-reploptions"
+    },
+    {
+     "kind": "val",
+     "name": "setPrintOptions",
+     "spec": "val setPrintOptions : SparsePretty.print_options -> unit",
+     "doc": "`setPrintOptions opts` updates `replOptions` to `opts`.\n\n",
+     "page": "sig/SPARSE_REPL.md#val-setprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "getPrintOptions",
+     "spec": "val getPrintOptions : unit -> SparsePretty.print_options",
+     "doc": "`getPrintOptions ()` returns the current `!replOptions`.\n\n",
+     "page": "sig/SPARSE_REPL.md#val-getprintoptions"
+    },
+    {
+     "kind": "val",
+     "name": "prettySparseMat",
+     "spec": "val prettySparseMat : int -> ('a * int -> Compiler.pretty) -> 'a SparseMat.t -> Compiler.pretty",
+     "doc": "`prettySparseMat depth showElem a` formats `'a SparseMat.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/SPARSE_REPL.md#val-prettysparsemat"
+    },
+    {
+     "kind": "val",
+     "name": "prettyDynSparse",
+     "spec": "val prettyDynSparse : int -> unit -> DynSparse.t -> Compiler.pretty",
+     "doc": "`prettyDynSparse depth args dyn` formats `DynSparse.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/SPARSE_REPL.md#val-prettydynsparse"
+    },
+    {
+     "kind": "val",
+     "name": "prettySparseTensor",
+     "spec": "val prettySparseTensor : int -> ('a * int -> Compiler.pretty) -> 'a SparseTensor.t -> Compiler.pretty",
+     "doc": "`prettySparseTensor depth showElem t` formats `'a SparseTensor.t` for `Compiler.addPrettyPrinter`.\n\n",
+     "page": "sig/SPARSE_REPL.md#val-prettysparsetensor"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` re-installs all three `Compiler.addPrettyPrinter` hooks.\n\n",
+     "page": "sig/SPARSE_REPL.md#val-installprinters"
+    }
+   ]
+  },
+  "SPARSE_TENSOR": {
+   "doc": "Witness-typed arbitrary-rank N-D sparse tensors (`COO` and `CSF` formats)\nwith canonical sorting, duplicate summation, explicit zero preservation,\nmode-n unfolding/folding, tensor-times-vector (`ttv`), tensor-times-matrix\n(`ttm`), `mttkrp` with CSF fiber-level product caching, and contractions.\n\nExternal equivalents: PyData sparse.COO, SPLATT / TACO Compressed\nSparse Fiber (CSF), TensorLy sparse tensors.\n\n",
+   "page": "sig/SPARSE_TENSOR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "format",
+     "spec": "datatype format =\n    Coo\n  | Csf of int list",
+     "doc": "Immutable N-D sparse tensor storage format tag.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#type-format"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type 'a t",
+     "doc": "Immutable witness-typed N-D sparse tensor of element type `'a`.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "f64",
+     "spec": "type f64 = real t",
+     "doc": "64-bit IEEE binary64 N-D sparse tensor backed by unboxed `RealVector`.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#type-f64"
+    },
+    {
+     "kind": "type",
+     "name": "f32",
+     "spec": "type f32 = Real32.real t",
+     "doc": "32-bit IEEE binary32 N-D sparse tensor backed by packed little-endian bytes.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#type-f32"
+    },
+    {
+     "kind": "type",
+     "name": "c128",
+     "spec": "type c128 = TensorDtype.complex128 t",
+     "doc": "128-bit double-precision complex N-D sparse tensor backed by interleaved `RealVector`.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#type-c128"
+    },
+    {
+     "kind": "type",
+     "name": "c64",
+     "spec": "type c64 = TensorDtype.complex64 t",
+     "doc": "64-bit single-precision complex N-D sparse tensor backed by packed little-endian bytes.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#type-c64"
+    },
+    {
+     "kind": "type",
+     "name": "i64",
+     "spec": "type i64 = Int64.int t",
+     "doc": "64-bit signed integer N-D sparse tensor.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#type-i64"
+    },
+    {
+     "kind": "type",
+     "name": "bool_t",
+     "spec": "type bool_t = bool t",
+     "doc": "Boolean pattern N-D sparse tensor.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#type-bool_t"
+    },
+    {
+     "kind": "type",
+     "name": "z_t",
+     "spec": "type z_t = IntInf.int t",
+     "doc": "Exact arbitrary-precision `IntInf.int` N-D sparse tensor.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#type-z_t"
+    },
+    {
+     "kind": "type",
+     "name": "q_t",
+     "spec": "type q_t = Rational.t t",
+     "doc": "Canonical exact `Rational.t` N-D sparse tensor.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#type-q_t"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : 'a TensorDtype.dtype -> int list -> 'a t",
+     "doc": "`empty dt shape` constructs an empty COO sparse tensor of dtype `dt` and shape `shape`.\n\n**Raises** `SparseError.SparseError` if any extent is negative or `shape` exceeds `defaultLimits`.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromEntries",
+     "spec": "val fromEntries : 'a TensorDtype.dtype -> {shape : int list, entries : (int list * 'a) list} -> 'a t",
+     "doc": "`fromEntries dt {shape, entries}` builds a canonical COO tensor summing duplicate coordinates.\n\nExplicit structural zeros in `entries` are preserved.\n\n**Raises** `SparseError.SparseError` on invalid shape, out-of-bounds coordinates, or limit violation.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-fromentries"
+    },
+    {
+     "kind": "val",
+     "name": "fromEntriesWithLimits",
+     "spec": "val fromEntriesWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list, entries : (int list * 'a) list} -> 'a t",
+     "doc": "`fromEntriesWithLimits lim dt spec` builds a canonical COO tensor enforcing resource limits `lim`.\n\n**Raises** `SparseError.SparseError` if `lim`, shape, or coordinate bounds are violated.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-fromentrieswithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoords",
+     "spec": "val fromCoords : 'a TensorDtype.dtype -> {shape : int list, coords : int vector list, values : 'a vector} -> 'a t",
+     "doc": "`fromCoords dt {shape, coords, values}` constructs a COO tensor from per-axis coordinate vectors.\n\n**Raises** `SparseError.SparseError` if vector lengths disagree, indices are out of bounds, or `defaultLimits` is exceeded.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-fromcoords"
+    },
+    {
+     "kind": "val",
+     "name": "fromCoordsWithLimits",
+     "spec": "val fromCoordsWithLimits : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list, coords : int vector list, values : 'a vector} -> 'a t",
+     "doc": "`fromCoordsWithLimits lim dt spec` constructs a COO tensor enforcing resource limits `lim`.\n\n**Raises** `SparseError.SparseError` if limits, lengths, or coordinate bounds are violated.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-fromcoordswithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "fromTensor",
+     "spec": "val fromTensor : {tol : real} -> 'a Tensor.t -> 'a t",
+     "doc": "`fromTensor {tol} t` builds a canonical COO tensor from dense `t`, keeping `|v| > tol` (or `<> 0` for exact/int/bool).\n\n**Raises** `SparseError.SparseError` (`InvalidOption`, `NonFiniteInput`, or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-fromtensor"
+    },
+    {
+     "kind": "val",
+     "name": "toTensor",
+     "spec": "val toTensor : 'a t -> 'a Tensor.t",
+     "doc": "`toTensor t` materializes sparse `t` as a dense `Tensor.t`.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`) if dense size exceeds `#maxDenseBytes defaultLimits`.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-totensor"
+    },
+    {
+     "kind": "val",
+     "name": "toTensorWithLimits",
+     "spec": "val toTensorWithLimits : SparseError.limits -> 'a t -> 'a Tensor.t",
+     "doc": "`toTensorWithLimits lim t` materializes sparse `t` as a dense `Tensor.t` enforcing limits `lim`.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`) if dense size exceeds `#maxDenseBytes lim`.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-totensorwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "toCoo",
+     "spec": "val toCoo : 'a t -> 'a t",
+     "doc": "`toCoo t` converts `t` to COO format (O(1) if already COO).\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-tocoo"
+    },
+    {
+     "kind": "val",
+     "name": "toCsf",
+     "spec": "val toCsf : int list -> 'a t -> 'a t",
+     "doc": "`toCsf modeOrder t` converts `t` to canonical Compressed Sparse Fiber format ordered by `modeOrder`.\n\n**Raises** `SparseError.SparseError` (`InvalidOption`) if `modeOrder` is not a permutation of `0 .. rank t - 1`.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-tocsf"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : 'a t -> int",
+     "doc": "`rank t` returns the number of tensor modes (`List.length (shape t)`).\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "shape",
+     "spec": "val shape : 'a t -> int list",
+     "doc": "`shape t` returns the dimension extents of `t` (`[]` for rank-0 scalars).\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-shape"
+    },
+    {
+     "kind": "val",
+     "name": "nnz",
+     "spec": "val nnz : 'a t -> int",
+     "doc": "`nnz t` returns the number of stored entries in `t` (including explicit structural zeros).\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-nnz"
+    },
+    {
+     "kind": "val",
+     "name": "dtype",
+     "spec": "val dtype : 'a t -> 'a TensorDtype.dtype",
+     "doc": "`dtype t` returns the `TensorDtype.dtype` witness of `t`.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-dtype"
+    },
+    {
+     "kind": "val",
+     "name": "format",
+     "spec": "val format : 'a t -> format",
+     "doc": "`format t` returns the current storage format (`Coo` or `Csf modeOrder`) of `t`.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-format"
+    },
+    {
+     "kind": "val",
+     "name": "coords",
+     "spec": "val coords : 'a t -> int vector list",
+     "doc": "`coords t` returns per-axis coordinate vectors of length `nnz t`.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-coords"
+    },
+    {
+     "kind": "val",
+     "name": "values",
+     "spec": "val values : 'a t -> 'a vector",
+     "doc": "`values t` returns the stored values of `t` as an `'a vector` aligned with `coords t`.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-values"
+    },
+    {
+     "kind": "val",
+     "name": "valuesReal",
+     "spec": "val valuesReal : f64 -> RealVector.vector",
+     "doc": "`valuesReal t` returns stored values of an `f64` tensor as an unboxed `RealVector.vector`.\n\n**Raises** `SparseError.SparseError` (`InvalidDtype`) if `t` is not `F64`.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-valuesreal"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : 'a t * int list -> 'a",
+     "doc": "`sub (t, idx)` returns the logical entry `T[idx]` (summing duplicates or returning zero if absent).\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `IndexOutOfBounds`) if `idx` is invalid.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "canonicalize",
+     "spec": "val canonicalize : 'a t -> 'a t",
+     "doc": "`canonicalize t` sorts coordinates lexicographically and sums duplicates while preserving explicit zeros.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-canonicalize"
+    },
+    {
+     "kind": "val",
+     "name": "eliminateZeros",
+     "spec": "val eliminateZeros : 'a t -> 'a t",
+     "doc": "`eliminateZeros t` removes stored entries equal to `zero` while preserving tensor format.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-eliminatezeros"
+    },
+    {
+     "kind": "val",
+     "name": "prune",
+     "spec": "val prune : {tol : real} -> 'a t -> 'a t",
+     "doc": "`prune {tol} t` removes stored entries with `|v| <= tol` while preserving tensor format.\n\n**Raises** `SparseError.SparseError` (`InvalidOption`) if `tol` is negative or non-finite.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-prune"
+    },
+    {
+     "kind": "val",
+     "name": "cast",
+     "spec": "val cast : 'b TensorDtype.dtype -> 'a t -> 'b t",
+     "doc": "`cast dt t` converts stored entries of `t` to dtype `dt` while preserving shape, format, and coordinates.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-cast"
+    },
+    {
+     "kind": "val",
+     "name": "slice",
+     "spec": "val slice : 'a t * Tensor.slice_item list -> 'a t",
+     "doc": "`slice (t, items)` slices `t` using NumPy-style `Tensor.slice_item` descriptors.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `IndexOutOfBounds`, `InvalidOption`, or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-slice"
+    },
+    {
+     "kind": "val",
+     "name": "permute",
+     "spec": "val permute : 'a t * int list -> 'a t",
+     "doc": "`permute (t, axes)` reorders the modes of `t` according to permutation `axes`.\n\n**Raises** `SparseError.SparseError` (`InvalidOption`) if `axes` is not a permutation of `0 .. rank t - 1`.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-permute"
+    },
+    {
+     "kind": "val",
+     "name": "unfold",
+     "spec": "val unfold : int -> 'a t -> 'a SparseMat.t",
+     "doc": "`unfold mode t` matricizes `t` along `mode` into a canonical CSR `SparseMat.t`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidOption`, or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-unfold"
+    },
+    {
+     "kind": "val",
+     "name": "fold",
+     "spec": "val fold : {mode : int, shape : int list} -> 'a SparseMat.t -> 'a t",
+     "doc": "`fold {mode, shape} mat` folds a mode-`mode` matricized sparse matrix back into a canonical COO tensor.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidOption`, or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-fold"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : 'a t * 'a t -> 'a t",
+     "doc": "`add (a, b)` computes sparse `a + b` preserving explicit zeros at the union of coordinate patterns.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidDtype`, or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "scale",
+     "spec": "val scale : 'a * 'a t -> 'a t",
+     "doc": "`scale (alpha, t)` multiplies all stored entries of `t` by scalar `alpha` preserving format and pattern.\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-scale"
+    },
+    {
+     "kind": "val",
+     "name": "hadamard",
+     "spec": "val hadamard : 'a t * 'a t -> 'a t",
+     "doc": "`hadamard (a, b)` computes the elementwise product `a .* b` over the intersection of coordinate patterns.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch` or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-hadamard"
+    },
+    {
+     "kind": "val",
+     "name": "ttv",
+     "spec": "val ttv : {mode : int} -> 'a t * 'a Tensor.t -> 'a t",
+     "doc": "`ttv {mode} (t, v)` contracts `t` along `mode` with 1-D `Tensor.t` `v`, reducing rank by 1.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidOption`, or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-ttv"
+    },
+    {
+     "kind": "val",
+     "name": "ttm",
+     "spec": "val ttm : {mode : int} -> 'a t * 'a Tensor.t -> 'a t",
+     "doc": "`ttm {mode} (t, u)` contracts `t` along `mode` with dense `[J, I_mode]` matrix `u`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidOption`, `InvalidDtype`, or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-ttm"
+    },
+    {
+     "kind": "val",
+     "name": "mttkrp",
+     "spec": "val mttkrp : {mode : int} -> 'a t * 'a Tensor.t list -> 'a Tensor.t",
+     "doc": "`mttkrp {mode} (t, factors)` computes the mode-`mode` MTTKRP using CSF fiber product caching when `format = Csf _`.\n\n`factors` has length `rank t`, where entry `mode` is ignored and each `k <> mode` has shape `[dim_k, R]`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidOption`, or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-mttkrp"
+    },
+    {
+     "kind": "val",
+     "name": "contract",
+     "spec": "val contract : {axesA : int list, axesB : int list} -> 'a t * 'a t -> 'a t",
+     "doc": "`contract {axesA, axesB} (a, b)` contracts sparse `a` along `axesA` with sparse `b` along `axesB`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidOption`, `InvalidDtype`, or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-contract"
+    },
+    {
+     "kind": "val",
+     "name": "contractDense",
+     "spec": "val contractDense : {axesA : int list, axesB : int list} -> 'a t * 'a Tensor.t -> 'a Tensor.t",
+     "doc": "`contractDense {axesA, axesB} (a, b)` contracts sparse `a` along `axesA` with dense `b` along `axesB`.\n\n**Raises** `SparseError.SparseError` (`DimensionMismatch`, `InvalidOption`, `InvalidDtype`, or `LimitExceeded`).\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-contractdense"
+    },
+    {
+     "kind": "val",
+     "name": "normFro",
+     "spec": "val normFro : 'a t -> real",
+     "doc": "`normFro t` computes the overflow-safe Frobenius norm `||t||_F` (summing any duplicate coordinates first).\n\n",
+     "page": "sig/SPARSE_TENSOR.md#val-normfro"
+    }
+   ]
+  },
+  "SPARSE_TNS": {
+   "doc": "Streaming 1-based FROSTT `.tns` sparse tensor reader and writer with\npre-allocation resource limits (`maxFormatBytes`, `maxTensorRank`,\n`maxDim`, `maxNnz`) and finite-input validation.\n\nExternal equivalents: FROSTT `.tns` tensor format, SPLATT / TACO `.tns`\nreaders.\n\n",
+   "page": "sig/SPARSE_TNS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "header",
+     "spec": "type header = {\n  rank : int,\n  shape : int list,\n  nnz : int\n}",
+     "doc": "Metadata header inferred from streaming a FROSTT `.tns` file.\n\n",
+     "page": "sig/SPARSE_TNS.md#type-header"
+    },
+    {
+     "kind": "val",
+     "name": "inspectSource",
+     "spec": "val inspectSource : SparseError.limits -> ByteSource.source -> header",
+     "doc": "`inspectSource lim src` streams `.tns` lines in O(1) entry memory to return `header`.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, or `IndexOutOfBounds`).\n\n",
+     "page": "sig/SPARSE_TNS.md#val-inspectsource"
+    },
+    {
+     "kind": "val",
+     "name": "readSource",
+     "spec": "val readSource : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list option} -> ByteSource.source -> 'a SparseTensor.t",
+     "doc": "`readSource lim dt {shape} src` streams a `.tns` source into a canonical `SparseTensor.t`.\n\nWhen `shape` is `NONE`, mode extents are inferred from maximum 1-based coordinates.\n\n**Raises** `SparseError.SparseError` (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`, `NonFiniteInput`, or `InvalidDtype`).\n\n",
+     "page": "sig/SPARSE_TNS.md#val-readsource"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t",
+     "doc": "`readFile lim dt {shape} path` reads a `.tns` file enforcing limits `lim`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on file, format, limit, or non-finite value errors.\n\n",
+     "page": "sig/SPARSE_TNS.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeSink",
+     "spec": "val writeSink : ByteSink.sink * 'a SparseTensor.t -> unit",
+     "doc": "`writeSink (sink, t)` writes sparse tensor `t` in 1-based FROSTT `.tns` text format to `sink`.\n\n**Raises** `SparseError.SparseError` (`InvalidFormat` or `NonFiniteInput`).\n\n",
+     "page": "sig/SPARSE_TNS.md#val-writesink"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string * 'a SparseTensor.t -> unit",
+     "doc": "`writeFile (path, t)` atomically writes sparse tensor `t` in 1-based FROSTT `.tns` format to `path`.\n\n**Raises** `SparseError.SparseError` or `IO.Io` on write, format, or non-finite value errors.\n\n",
+     "page": "sig/SPARSE_TNS.md#val-writefile"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "DynSparse": "DYN_SPARSE",
+  "LinearOp": "LINEAR_OP",
+  "SparseBackend": "SPARSE_BACKEND",
+  "SparseBuild": "SPARSE_BUILD",
+  "SparseChol": "SPARSE_CHOL",
+  "SparseDirect": "SPARSE_DIRECT",
+  "SparseEigen": "SPARSE_EIGEN",
+  "SparseError": "SPARSE_ERROR",
+  "SparseExact": "SPARSE_EXACT",
+  "SparseFunc": "SPARSE_FUNC",
+  "SparseHb": "SPARSE_HB",
+  "SparseKrylov": "SPARSE_KRYLOV",
+  "SparseLdlt": "SPARSE_LDLT",
+  "SparseLu": "SPARSE_LU",
+  "SparseMat": "SPARSE_MAT",
+  "SparseMtx": "SPARSE_MTX",
+  "SparseOrder": "SPARSE_ORDER",
+  "SparsePrecond": "SPARSE_PRECOND",
+  "SparsePretty": "SPARSE_PRETTY",
+  "SparseQr": "SPARSE_QR",
+  "SparseRepl": "SPARSE_REPL",
+  "SparseTensor": "SPARSE_TENSOR",
+  "SparseTns": "SPARSE_TNS"
+ }
+}

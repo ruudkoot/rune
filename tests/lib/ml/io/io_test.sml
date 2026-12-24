@@ -1,4 +1,4 @@
-(* libraries: test/unit collections binary unicode io json xml tensor tensor/io math/float math/stats ml ml/io *)
+(* libraries: test/unit collections binary unicode io json xml tensor tensor/io sparse math/float math/stats ml ml/io *)
 (* Comprehensive unit and bomb-resistance tests for lib/ml/io:
    MlPersist (.rml across all 45 model variants + header/source inspection + bomb bounds),
    MlXgboostJson (regressor, binary/multiclass classifier, NaN & categorical splits, limits),
@@ -769,11 +769,11 @@ struct
       in
         check ("LIBSVM sparse dimensions and 0-based indices",
           nFeatures = 4 andalso nf2 = 4
-          andalso SparseLinAlg.rows x = 3 andalso SparseLinAlg.nnz x = 6
-          andalso tensorApprox (1.0e~12, SparseLinAlg.toTensor x, SparseLinAlg.toTensor x2)
+          andalso SparseMat.rows x = 3 andalso SparseMat.nnz x = 6
+          andalso tensorApprox (1.0e~12, SparseMat.toTensor x, SparseMat.toTensor x2)
           andalso tensorApprox (1.0e~12, y, y2));
         check ("LIBSVM streaming 2500 rows",
-          SparseLinAlg.rows xMany = 2500 andalso nfMany = 5 andalso Tensor.size yMany = 2500);
+          SparseMat.rows xMany = 2500 andalso nfMany = 5 andalso Tensor.size yMany = 2500);
         check ("LIBSVM binary SVC .model parity",
           tensorApprox (1.0e~12, MlSvm.decisionFunctionSvc mSvcBin xMoons, MlSvm.decisionFunctionSvc mSvcBin2 xMoons)
           andalso tensorApprox (1.0e~12, MlSvm.predictProbaSvc mSvcBin xMoons, MlSvm.predictProbaSvc mSvcBin2 xMoons));

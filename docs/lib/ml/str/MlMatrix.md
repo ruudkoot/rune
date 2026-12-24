@@ -16,7 +16,7 @@
 structure MlMatrix :> ML_MATRIX
 ```
 
-Design matrix abstraction ([`Tensor.f64`](../../tensor/sig/TENSOR.md#type-f64) dense or [`SparseLinAlg.csr_mat`](../../math/float/sig/SPARSE_LIN_ALG.md#type-csr_mat)
+Design matrix abstraction ([`Tensor.f64`](../../tensor/sig/TENSOR.md#type-f64) dense or [`SparseMat.f64`](../../sparse/sig/SPARSE_MAT.md#type-f64)
 sparse), dataset/label/target/weight validators, and row indexing utilities.
 
 ## Members
@@ -35,7 +35,7 @@ What each means is on [`ML_MATRIX`](../sig/ML_MATRIX.md); the types are this str
 | val | [`toDense`](../sig/ML_MATRIX.md#val-todense) | `design -> real Tensor.t` |
 | val | [`validateDense2d`](../sig/ML_MATRIX.md#val-validatedense2d) | `{allowNaN : bool} -> real Tensor.t -> int * int` |
 | val | [`validateLabels`](../sig/ML_MATRIX.md#val-validatelabels) | `int * Int64.int Tensor.t -> {classes : Int64.int Tensor.t, counts : Int64.int Tensor.t}` |
-| val | [`validateSparse`](../sig/ML_MATRIX.md#val-validatesparse) | `SparseLinAlg.csr_mat -> int * int` |
+| val | [`validateSparse`](../sig/ML_MATRIX.md#val-validatesparse) | `real SparseMat.t -> int * int` |
 | val | [`validateTarget1d`](../sig/ML_MATRIX.md#val-validatetarget1d) | `int * real Tensor.t -> unit` |
 | val | [`validateTarget2d`](../sig/ML_MATRIX.md#val-validatetarget2d) | `int * real Tensor.t -> int` |
 | val | [`validateWeights`](../sig/ML_MATRIX.md#val-validateweights) | `int * real Tensor.t option -> real Tensor.t` |

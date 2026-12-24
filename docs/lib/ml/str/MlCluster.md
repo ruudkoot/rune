@@ -137,7 +137,7 @@ What each means is on [`ML_CLUSTER`](../sig/ML_CLUSTER.md); the types are this s
 | val | [`sampleGmm`](../sig/ML_CLUSTER.md#val-samplegmm) | `gmm_model -> {nSamples : int, seed : Word64.word} -> real Tensor.t * Int64.int Tensor.t` |
 | val | [`scoreGmm`](../sig/ML_CLUSTER.md#val-scoregmm) | `gmm_model -> real Tensor.t -> real` |
 | val | [`scoreSamplesGmm`](../sig/ML_CLUSTER.md#val-scoresamplesgmm) | `gmm_model -> real Tensor.t -> real Tensor.t` |
-| val | [`spectralAffinityMatrix`](../sig/ML_CLUSTER.md#val-spectralaffinitymatrix) | `spectral_result -> SparseLinAlg.csr_mat` |
+| val | [`spectralAffinityMatrix`](../sig/ML_CLUSTER.md#val-spectralaffinitymatrix) | `spectral_result -> real SparseMat.t` |
 | val | [`spectralLabels`](../sig/ML_CLUSTER.md#val-spectrallabels) | `spectral_result -> Int64.int Tensor.t` |
 | val | [`transformBirch`](../sig/ML_CLUSTER.md#val-transformbirch) | `birch_model -> real Tensor.t -> real Tensor.t` |
 | val | [`transformKMeans`](../sig/ML_CLUSTER.md#val-transformkmeans) | `kmeans_model -> real Tensor.t -> real Tensor.t` |

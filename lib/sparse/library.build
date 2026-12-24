@@ -1,0 +1,76 @@
+(* Pure Standard ML '97 multi-format sparse matrices, N-D sparse tensors,
+   SuiteSparse-class direct solvers, Krylov and AMG iterative solvers, spectral
+   solvers, matrix functions, and exact sparse algebra (docs/plans/lib/sparse.md). *)
+requires binary collections unicode rational random pretty io tensor end
+exports (signature SPARSE_ERROR, structure SparseError,
+         signature SPARSE_BACKEND, structure SparseBackend,
+         signature SPARSE_MAT, structure SparseMat,
+         signature SPARSE_BUILD, structure SparseBuild,
+         signature DYN_SPARSE, structure DynSparse,
+         signature LINEAR_OP, structure LinearOp,
+         signature SPARSE_TENSOR, structure SparseTensor,
+         signature SPARSE_TNS, structure SparseTns,
+         signature SPARSE_ORDER, structure SparseOrder,
+         signature SPARSE_CHOL, structure SparseChol,
+         signature SPARSE_LDLT, structure SparseLdlt,
+         signature SPARSE_LU, structure SparseLu,
+         signature SPARSE_QR, structure SparseQr,
+         signature SPARSE_DIRECT, structure SparseDirect,
+         signature SPARSE_PRECOND, structure SparsePrecond,
+         signature SPARSE_KRYLOV, structure SparseKrylov,
+         signature SPARSE_EIGEN, structure SparseEigen,
+         signature SPARSE_FUNC, structure SparseFunc,
+         signature SPARSE_EXACT, structure SparseExact,
+         signature SPARSE_MTX, structure SparseMtx,
+         signature SPARSE_HB, structure SparseHb,
+         signature SPARSE_PRETTY, structure SparsePretty,
+         signature SPARSE_REPL, structure SparseRepl)
+annotate "demand" in
+  sparse_error_sig.sml
+  sparse_error.sml
+  sparse_backend_sig.sml
+  sparse_backend.sml
+  sparse_storage.sml
+  sparse_mat_sig.sml
+  sparse_mat.sml
+  sparse_build_sig.sml
+  sparse_build.sml
+  dyn_sparse_sig.sml
+  dyn_sparse.sml
+  linear_op_sig.sml
+  linear_op.sml
+  sparse_tensor_sig.sml
+  sparse_tensor.sml
+  sparse_tns_sig.sml
+  sparse_tns.sml
+  sparse_order_sig.sml
+  sparse_order.sml
+  sparse_chol_sig.sml
+  sparse_chol.sml
+  sparse_ldlt_sig.sml
+  sparse_ldlt.sml
+  sparse_lu_sig.sml
+  sparse_lu.sml
+  sparse_qr_sig.sml
+  sparse_qr.sml
+  sparse_direct_sig.sml
+  sparse_direct.sml
+  sparse_precond_sig.sml
+  sparse_precond.sml
+  sparse_krylov_sig.sml
+  sparse_krylov.sml
+  sparse_eigen_sig.sml
+  sparse_eigen.sml
+  sparse_func_sig.sml
+  sparse_func.sml
+  sparse_exact_sig.sml
+  sparse_exact.sml
+  sparse_mtx_sig.sml
+  sparse_mtx.sml
+  sparse_hb_sig.sml
+  sparse_hb.sml
+  sparse_pretty_sig.sml
+  sparse_pretty.sml
+  sparse_repl_sig.sml
+  sparse_repl.sml
+end

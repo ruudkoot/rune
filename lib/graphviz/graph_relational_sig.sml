@@ -111,8 +111,8 @@ sig
       OrderInput                    (* Ascending graph node identifier order. *)
     | OrderDegree                   (* Descending vertex weighted degree/strength. *)
     | OrderCommunity                (* Louvain community grouping ordered by intra-cluster degree. *)
-    | OrderRcm                      (* Reverse Cuthill-McKee bandwidth-reducing seriation (`SparseLinAlg.rcmOrder`). *)
-    | OrderSpectral                 (* Spectral Fiedler vector seriation (`SparseLinAlg.symEigenSmallest`). *)
+    | OrderRcm                      (* Reverse Cuthill-McKee bandwidth-reducing seriation (`SparseOrder.rcmOrder`). *)
+    | OrderSpectral                 (* Spectral Fiedler vector seriation (`SparseEigen.eigsh`). *)
     | OrderCustom of Graph.node_id -> real (* Ascending custom numeric key. *)
 
   (* Axis direction for `ArcLinear` node placement. *)

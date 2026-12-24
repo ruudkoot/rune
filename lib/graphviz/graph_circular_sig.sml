@@ -91,7 +91,7 @@ sig
       OrderBaurBrandesSifting (* Baur-Brandes greedy circular placement followed by circular sifting. *)
     | OrderBaurBrandes        (* Baur-Brandes greedy two-ended placement only. *)
     | OrderSifting            (* Circular adjacent sifting from BFS/input order. *)
-    | OrderRcm                (* Reverse Cuthill-McKee ordering via `SparseLinAlg.rcmOrder`. *)
+    | OrderRcm                (* Reverse Cuthill-McKee ordering via `SparseOrder.rcmOrder`. *)
     | OrderDegree             (* Descending vertex degree ordering. *)
     | OrderBfs                (* Breadth-first traversal ordering. *)
     | OrderInput              (* Ascending graph node identifier order. *)

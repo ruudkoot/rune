@@ -2422,7 +2422,7 @@ struct
             end
     end
 
-  (* ---- 3. Tutte Barycentric Convex Drawing via SparseLinAlg ---- *)
+  (* ---- 3. Tutte Barycentric Convex Drawing via lib/sparse ---- *)
 
   fun layoutTutteComp (opts : options, comp : comp_data) : comp_result =
     let
@@ -2542,14 +2542,29 @@ struct
                       buildRow (i + 1)
                     end
                 val () = buildRow 0
-                val mat = SparseLinAlg.fromTriplets {
+                val mat = SparseMat.fromTriplets TensorDtype.f64 {
                   rows = nFree,
                   cols = nFree,
                   entries = !triplets
                 }
-                val cgOpts = {tol = 1.0e~10, maxIter = Int.max (200, 4 * nFree), precond = SparseLinAlg.PrecondJacobi}
-                val solX = #solution (SparseLinAlg.solveCg cgOpts (mat, Array.vector rhsX, NONE))
-                val solY = #solution (SparseLinAlg.solveCg cgOpts (mat, Array.vector rhsY, NONE))
+                val dOpts = SparseKrylov.defaultOptions
+                val cgOpts : SparseKrylov.options = {
+                  rtol = 1.0e~10, atol = 0.0, maxIter = Int.max (200, 4 * nFree),
+                  restart = #restart dOpts, outerK = #outerK dOpts,
+                  s = #s dOpts, ell = #ell dOpts, damp = #damp dOpts,
+                  btol = #btol dOpts, conlim = #conlim dOpts,
+                  precondSide = #precondSide dOpts, callback = NONE
+                }
+                val opMat = LinearOp.fromSparse mat
+                val precond = SparsePrecond.build SparsePrecond.PrecondJacobi mat
+                val solX = Tensor.toVector (#solution (SparseKrylov.cg cgOpts {
+                  a = opMat, b = Tensor.fromVector TensorDtype.f64 ([nFree], Array.vector rhsX),
+                  x0 = NONE, precond = SOME precond
+                }))
+                val solY = Tensor.toVector (#solution (SparseKrylov.cg cgOpts {
+                  a = opMat, b = Tensor.fromVector TensorDtype.f64 ([nFree], Array.vector rhsY),
+                  x0 = NONE, precond = SOME precond
+                }))
                 fun writeSol i =
                   if i >= nFree then ()
                   else

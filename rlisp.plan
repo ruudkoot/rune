@@ -307,14 +307,12 @@ library math/float lib/math/float
   export signature LIN_ALG
   export signature ODE
   export signature OPTIMIZE
-  export signature SPARSE_LIN_ALG
   export signature SPECIAL
   export signature SPLINE
   export structure Complex
   export structure LinAlg
   export structure Ode
   export structure Optimize
-  export structure SparseLinAlg
   export structure Special
   export structure Spline
   unit math/float:math_internal.sml lib/math/float/math_internal.sml ascii demand
@@ -324,8 +322,6 @@ library math/float lib/math/float
   unit math/float:special.sml lib/math/float/special.sml ascii demand
   unit math/float:linalg_sig.sml lib/math/float/linalg_sig.sml ascii demand
   unit math/float:linalg.sml lib/math/float/linalg.sml ascii demand
-  unit math/float:sparse_linalg_sig.sml lib/math/float/sparse_linalg_sig.sml ascii demand
-  unit math/float:sparse_linalg.sml lib/math/float/sparse_linalg.sml ascii demand
   unit math/float:optimize_sig.sml lib/math/float/optimize_sig.sml ascii demand
   unit math/float:optimize.sml lib/math/float/optimize.sml ascii demand
   unit math/float:spline_sig.sml lib/math/float/spline_sig.sml ascii demand
@@ -870,7 +866,7 @@ provenance
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
   input lib/io/library.build b8cb8f28168d68142cbc2a14feef88f7e1ff160eb369e6f105f488fc2a6d3cef
   input lib/tensor/library.build cf7c5c165d2d1a426375dd7f593b5b1133d8a241c4c85979b6e870be0ee3f587
-  input lib/math/float/library.build cd8514f7405fcc28bd888bf812159c7b0e376b91cb14e427108439e4b881c6c3
+  input lib/math/float/library.build 0982dc1cc462c3124237c5a65b962e0859d4a412f39ba26bb4fe31a095d8d8de
   input lib/bdd/library.build 47f18a06aac7bb899a54c7333388fd3882009367df3147b1dd8a2d5b080cf212
   input lib/source/library.build e94a0f1d0a7c3309920ece9121d869e79d09cf46f99d61f7256cfab4e240b6a1
   input lib/sexpr/library.build a310c7ef1de23a4cf54759bdb497245aff419f51a94aa064c0f877394fdeea09

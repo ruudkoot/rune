@@ -1,6 +1,6 @@
 (* High-performance pure-SML graph representations and network algorithms
-   (docs/plans/lib/graphviz.md, M2-M7). *)
-requires collections random math/float simplex fd end
+   (docs/plans/lib/graphviz.md, M2-M7; sparse bridge in docs/plans/lib/sparse.md). *)
+requires collections random tensor sparse simplex fd end
 exports (signature GRAPH_ERROR, structure GraphError,
          signature GRAPH_LIMITS, structure GraphLimits,
          signature GRAPH_CSR, structure GraphCsr,
@@ -20,7 +20,8 @@ exports (signature GRAPH_ERROR, structure GraphError,
          signature GRAPH_COMMUNITY, structure GraphCommunity,
          signature GRAPH_ISO, structure GraphIso,
          signature GRAPH_EXACT, structure GraphExact,
-         signature GRAPH_GEN, structure GraphGen)
+         signature GRAPH_GEN, structure GraphGen,
+         signature GRAPH_SPARSE, structure GraphSparse)
 annotate "demand" in
   graph_error_sig.sml
   graph_error.sml
@@ -28,6 +29,8 @@ annotate "demand" in
   graph_limits.sml
   graph_csr_sig.sml
   graph_csr.sml
+  graph_sparse_sig.sml
+  graph_sparse.sml
   graph_sig.sml
   graph.sml
   graph_builder_sig.sml

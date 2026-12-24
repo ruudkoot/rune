@@ -444,10 +444,17 @@ struct
               addRows (i + 1)
             end
         val () = addRows 0
-        val mat = SparseLinAlg.fromTriplets {rows = n, cols = n, entries = !triplets}
-        val cgOpts : SparseLinAlg.cg_options = {
-          tol = 1.0e~7, maxIter = Int.max (50, 2 * n), precond = SparseLinAlg.PrecondJacobi
+        val mat = SparseMat.fromTriplets TensorDtype.f64 {rows = n, cols = n, entries = !triplets}
+        val dOpts = SparseKrylov.defaultOptions
+        val cgOpts : SparseKrylov.options = {
+          rtol = 1.0e~7, atol = 0.0, maxIter = Int.max (50, 2 * n),
+          restart = #restart dOpts, outerK = #outerK dOpts,
+          s = #s dOpts, ell = #ell dOpts, damp = #damp dOpts,
+          btol = #btol dOpts, conlim = #conlim dOpts,
+          precondSide = #precondSide dOpts, callback = NONE
         }
+        val opMat = LinearOp.fromSparse mat
+        val precond = SparsePrecond.build SparsePrecond.PrecondJacobi mat
         val maxSw = Int.min (40, iters)
         val soft2 = soft * soft
 
@@ -494,12 +501,21 @@ struct
                     fillRhs (i + 1)
                   end
               val () = fillRhs 0
-              val x0 = Vector.tabulate (n, fn i => #x (Array.sub (pts, i)))
-              val y0 = Vector.tabulate (n, fn i => #y (Array.sub (pts, i)))
-              val z0 = Vector.tabulate (n, fn i => #z (Array.sub (pts, i)))
-              val rx = #solution (SparseLinAlg.solveCg cgOpts (mat, Array.vector bx, SOME x0))
-              val ry = #solution (SparseLinAlg.solveCg cgOpts (mat, Array.vector by, SOME y0))
-              val rz = #solution (SparseLinAlg.solveCg cgOpts (mat, Array.vector bz, SOME z0))
+              val x0 = Tensor.fromVector TensorDtype.f64 ([n], Vector.tabulate (n, fn i => #x (Array.sub (pts, i))))
+              val y0 = Tensor.fromVector TensorDtype.f64 ([n], Vector.tabulate (n, fn i => #y (Array.sub (pts, i))))
+              val z0 = Tensor.fromVector TensorDtype.f64 ([n], Vector.tabulate (n, fn i => #z (Array.sub (pts, i))))
+              val rx = Tensor.toVector (#solution (SparseKrylov.cg cgOpts {
+                a = opMat, b = Tensor.fromVector TensorDtype.f64 ([n], Array.vector bx),
+                x0 = SOME x0, precond = SOME precond
+              }))
+              val ry = Tensor.toVector (#solution (SparseKrylov.cg cgOpts {
+                a = opMat, b = Tensor.fromVector TensorDtype.f64 ([n], Array.vector by),
+                x0 = SOME y0, precond = SOME precond
+              }))
+              val rz = Tensor.toVector (#solution (SparseKrylov.cg cgOpts {
+                a = opMat, b = Tensor.fromVector TensorDtype.f64 ([n], Array.vector bz),
+                x0 = SOME z0, precond = SOME precond
+              }))
               fun upd i =
                 if i >= n then ()
                 else (Array.update (pts, i, G3.pt3 (Vector.sub (rx, i), Vector.sub (ry, i), Vector.sub (rz, i)));

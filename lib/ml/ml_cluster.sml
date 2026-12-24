@@ -208,7 +208,7 @@ struct
 
   type spectral_result = {
     labels : Tensor.i64,
-    affinityMatrix : SparseLinAlg.csr_mat
+    affinityMatrix : SparseMat.f64
   }
 
   type meanshift_model = {
@@ -4082,9 +4082,9 @@ struct
               val idx = MlNeighbors.fitIndex {algo = MlNeighbors.AutoAlgo, metric = MlNeighbors.MetricEuclidean, leafSize = 30}
                           (MlMatrix.Dense xCont)
               val g = MlNeighbors.kneighborsGraph idx {x = MlMatrix.Dense xCont, nNeighbors = kEff, mode = "connectivity"}
-              val rp = SparseLinAlg.rowPtr g
-              val ci = SparseLinAlg.colIdx g
-              val vs = SparseLinAlg.valuesReal g
+              val rp = SparseMat.rowPtr g
+              val ci = SparseMat.colIdx g
+              val vs = SparseMat.valuesReal g
               fun symmRow (i, acc) =
                 if i >= n then acc
                 else
@@ -4107,13 +4107,13 @@ struct
             in
               symmRow (0, [])
             end
-      val wMat = SparseLinAlg.fromTriplets {rows = n, cols = n, entries = wTriplets}
+      val wMat = SparseMat.fromTriplets TensorDtype.f64 {rows = n, cols = n, entries = wTriplets}
       (* Build symmetric normalized Laplacian L_sym = I - D^{-1/2} W D^{-1/2} with exact symmetry *)
       val deg = RealArray.array (n, 0.0)
       val () =
         let
-          val rp = SparseLinAlg.rowPtr wMat
-          val vs = SparseLinAlg.valuesReal wMat
+          val rp = SparseMat.rowPtr wMat
+          val vs = SparseMat.valuesReal wMat
           fun rowSum i =
             if i >= n then ()
             else
@@ -4131,9 +4131,9 @@ struct
         in if d <= 1.0e~12 then 0.0 else 1.0 / Math.sqrt d end)
       val lapTriplets =
         let
-          val rp = SparseLinAlg.rowPtr wMat
-          val ci = SparseLinAlg.colIdx wMat
-          val vs = SparseLinAlg.valuesReal wMat
+          val rp = SparseMat.rowPtr wMat
+          val ci = SparseMat.colIdx wMat
+          val vs = SparseMat.valuesReal wMat
           fun rowLp (i, acc) =
             if i >= n then acc
             else
@@ -4158,10 +4158,13 @@ struct
         in
           rowLp (0, [])
         end
-      val lapMat = SparseLinAlg.fromTriplets {rows = n, cols = n, entries = lapTriplets}
-      val eig = SparseLinAlg.symEigenSmallest
-                  {k = k, tol = 1.0e~8, maxIter = Int.max (500, 20 * n), seed = #seed cfg} lapMat
-      val eigVecs = #vectors eig
+      val lapMat = SparseMat.fromTriplets TensorDtype.f64 {rows = n, cols = n, entries = lapTriplets}
+      val eig = SparseEigen.eigsh {
+        k = k, which = SparseEigen.SmallestAlg, tol = 1.0e~8,
+        maxIter = Int.max (500, 20 * n), ncv = NONE,
+        mode = SparseEigen.ModeRegular, seed = #seed cfg
+      } {a = lapMat, b = NONE}
+      val eigVecsRv = Tensor.toRealVector (Tensor.contiguous (#vectors eig))
       val embArr = RealArray.array (n * k, 0.0)
       val () =
         let
@@ -4173,7 +4176,7 @@ struct
                 fun sumSq (c, acc) =
                   if c >= k then Math.sqrt acc
                   else
-                    let val v = Vector.sub (Vector.sub (eigVecs, c), i)
+                    let val v = RealVector.sub (eigVecsRv, i * k + c)
                     in RealArray.update (embArr, off + c, v); sumSq (c + 1, acc + v * v) end
                 val nrm = sumSq (0, 0.0)
                 val () =
@@ -4198,7 +4201,7 @@ struct
     end
 
   fun spectralLabels (r : spectral_result) : Tensor.i64 = #labels r
-  fun spectralAffinityMatrix (r : spectral_result) : SparseLinAlg.csr_mat = #affinityMatrix r
+  fun spectralAffinityMatrix (r : spectral_result) : SparseMat.f64 = #affinityMatrix r
 
   (* ---- 7. MeanShift, AffinityPropagation, BIRCH ---- *)
 

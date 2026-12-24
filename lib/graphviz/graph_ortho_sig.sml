@@ -12,7 +12,7 @@ sig
     | OrthoKandinsky   (* Arbitrary-degree Kandinsky cage/grid min-cost-flow orthogonalization. *)
     | StraightSchnyder (* Schnyder grid wood straight-line drawing for planar graphs. *)
     | StraightFpp      (* Fraysseix-Pach-Pollack canonical-ordering straight-line grid drawing. *)
-    | StraightTutte    (* Tutte barycentric convex-polygon drawing via SparseLinAlg. *)
+    | StraightTutte    (* Tutte barycentric convex-polygon drawing via `SparseKrylov.cg`. *)
     | UpwardPlanar     (* Upward planar drawing for planar st-DAGs. *)
     | VisibilityRep    (* Tamassia-Tollis horizontal-bar and vertical-segment visibility layout. *)
     | SeriesParallel   (* Recursive SP-tree layout via GraphStruct.seriesParallel. *)

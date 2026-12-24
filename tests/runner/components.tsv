@@ -625,6 +625,15 @@ tests/lib/tensor/*	tensor
 examples/tensor/*	tensor
 tests/runner/tensor*	tensor
 tests/repl/library_tensor*	tensor
+lib/sparse/io/*	sparse/io
+tests/lib/sparse/io/*	sparse/io
+lib/sparse/plot/*	sparse/plot
+tests/lib/sparse/plot/*	sparse/plot
+lib/sparse/*	sparse
+tests/lib/sparse/*	sparse
+examples/sparse/*	sparse
+tests/runner/sparse*	sparse
+tests/repl/library_sparse*	sparse
 lib/autograd/*	autograd
 tests/lib/autograd/*	autograd
 tests/repl/library_autograd*	autograd

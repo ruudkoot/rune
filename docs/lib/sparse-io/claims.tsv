@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+SPARSE_COMPRESS_IO	signature			required	declared	lib/sparse/io/sparse_compress_io_sig.sml
+SPARSE_NPZ	signature			required	declared	lib/sparse/io/sparse_npz_sig.sml
+SparseCompressIo	structure	SPARSE_COMPRESS_IO		required	claimed	lib/sparse/io/sparse_compress_io.sml
+SparseNpz	structure	SPARSE_NPZ		required	claimed	lib/sparse/io/sparse_npz.sml
