@@ -62,10 +62,11 @@ keep these invariants:
   basis` runs its suites (`--changed` adds those of what uses it). The suite
   on Rune's library compiled by each host (MLton, SML/NJ 110.99.9 in 64 and
   32 bits, SML/NJ 2026.2, Poly/ML, MLKit; `make matrix-quick`), and on each
-  host's own library (`make matrix`), is of the hosts' suites (`host:NAME`),
-  which run each night (`make check-hosts`, or `make check-hosts
-  HOSTS=mlkit` for one host); at a campaign's close MLton's and Poly/ML's,
-  the hosts that must build Rune (*Build and verification*).
+  host's own library (`make matrix`), is of the hosts' suites (`host:NAME`).
+  MLton's and Poly/ML's, the hosts that must build Rune (*Build and
+  verification*), run each night and at a campaign's close (`make
+  check-hosts`, or `make check-hosts HOSTS=mlton` for one host); the
+  others' by hand (`make check-hosts HOSTS=mlkit`).
 * **Instruction set / primitives** change only through their descriptions,
   `src/isa/stack.sml` and `src/isa/prims.sml` (then `make isa`, which writes
   the generated files and `runtime/stack/opcodes.def` and `runtime/prims.def`; `make
@@ -325,14 +326,14 @@ keep these invariants:
   must build with itself (`make boot`) and with MLton and Poly/ML, and
   those builds must produce identical bytecode (the owner's rule,
   2026-12-20). SML/NJ (110.99.9 in 64 and 32 bits, and 2026.2) and MLKit
-  are no longer required, being too buggy: their builds, their suites and
-  their part of the comparison stay while they work, and a build of theirs
-  that breaks is dropped, not worked around, until a newer release brings
-  it back. Nothing else -- rhc, rprolog, rscheme, rlisp, runedoc, a library
+  are no longer required, being too buggy: a build of theirs that breaks is
+  dropped, not worked around, until a newer release brings it back, and
+  since 2026-12-24 all four are, from the nightly, from the comparison and
+  from what `make check-hosts` runs unless told their names. Nothing else -- rhc, rprolog, rscheme, rlisp, runedoc, a library
   the compiler does not need -- has to build with a compiler other than
   Rune. The host builds and the comparison are the hosts' suites (the tags
-  `host:NAME`, `docs/testing.md`, *Hosts*): they run each night per host,
-  and MLton's and Poly/ML's at each campaign's close (`make check-hosts
+  `host:NAME`, `docs/testing.md`, *Hosts*): MLton's and Poly/ML's run each
+  night and at each campaign's close (`make check-hosts
   HOSTS='mlton polyml'`), not in `make check`. Follow the portability rules
   in `docs/building.md` (Basis-only code, no dependence on `Int` being
   wider than 31 bits, since 32-bit Rune will move to a 31-bit `int`,
@@ -348,9 +349,9 @@ keep these invariants:
   |---|---|---|
   | While editing, any time | `bin/rune-test run --level milestone --changed`, or `make quick` | the level milestone's tests of the components a change since `HEAD` touched (`tests/runner/components.tsv`) and of those whose build files reach it; `--component NAME` keeps one component's, and a filter any test (`bin/rune-test list` names them). `make quick` is the level quick, a smoke test of under a minute: `tests/lang` in its first way, a smoke test of each library, `tests/doc` and the canaries, no test of 5 s or more and no host's build |
   | Before finishing any change, and after each milestone's commit | `make check` | `make`, then the level milestone, about 16 minutes with the machine to itself: the compiles of `tests/lang` and its default way, every test under 4 s of CPU, every test that caught a catalogued fault, and differential checks as its budget leaves |
-  | At a campaign's close, before it merges | `make check-campaign`, then `make check-hosts HOSTS='mlton polyml'` | the level campaign, every test of the tags `check` and `nightly` but the hosts' and `measure` (about 2.7 h here); then the suites of the two hosts that must build Rune (`host:mlton`, `host:polyml`): their builds of the compiler compiling and running the tests, their matrices of the Basis and the libraries on them, with what those wait for (a library the compiler does not need that fails there is marked `HOST-BUG`, never worked around). `make check-hosts` alone runs every host's suite and `cross/*`, the level nightly less the campaign and `measure` (`bin/rune-test run --level nightly --strict '!tag:campaign & !tag:measure'`), with the hosts that `make hosts HOSTS=all` installs (5.4 h here at `-j 8` on 2026-12-13, most of it MLKit's suites); `make check-hosts HOSTS=NAME` runs one host's suite and what it waits for |
+  | At a campaign's close, before it merges | `make check-campaign`, then `make check-hosts HOSTS='mlton polyml'` | the level campaign, every test of the tags `check` and `nightly` but the hosts' and `measure` (about 2.7 h here); then the suites of the two hosts that must build Rune (`host:mlton`, `host:polyml`): their builds of the compiler compiling and running the tests, their matrices of the Basis and the libraries on them, with what those wait for (a library the compiler does not need that fails there is marked `HOST-BUG`, never worked around). `make check-hosts` alone runs those two, `cross/*` and the outside oracles, the level nightly less the campaign, `measure` and the hosts that build Rune no more; `make check-hosts HOSTS=NAME` runs one host's suite and what it waits for, `HOSTS=all` every one's (5.4 h here at `-j 8` on 2026-12-13, most of it MLKit's), with the hosts that `make hosts HOSTS=all` installs |
   | Each pull request and push to `master` (CI) | `.github/workflows/check.yml` | the level campaign, built once, with the Rune release kept in the Actions cache and no other host, and run in eight shards at `-j 2` (`bin/rune-test run --no-build --level campaign --shard I/8`), each with the runner's history (`build/test-history.tsv`) kept there too; a pull request is not ready until it passes there |
-  | Every night (CI) | `.github/workflows/nightly.yml` | the level campaign, a job for each group of components; the hosts' suites in a job for each SML host (with its host and the release alone, `make hosts HOSTS="rune NAME"`), one for `cross/*` (with every host) and one for the outside oracles, whose failure fails none of Rune's (a failure of MLton's or Poly/ML's build of the compiler is still a defect to fix; SML/NJ's and MLKit's run while their builds work); the compiler's mutants in four shards; SDL; the tag `measure`, alone on its runner; and the coverage guard, `make guard`, with `make guard-weekly` on Sundays and after a day that changed the compiler: what the level milestone reaches, kills and catches, held to `tests/guard/baseline.tsv` (a change to the level that lowers it needs the owner's word; `docs/testing.md`, *The coverage guard*) |
+  | Every night (CI) | `.github/workflows/nightly.yml` | the level campaign, a job for each group of components; MLton's and Poly/ML's suites in a job each (with its host and the release alone, `make hosts HOSTS="rune NAME"`), one for `cross/*` (with both) and one for the outside oracles, whose failure fails none of Rune's (a failure of MLton's or Poly/ML's build of the compiler is still a defect to fix); the compiler's mutants in four shards; SDL; the tag `measure`, alone on its runner; and the coverage guard, `make guard`, with `make guard-weekly` on Sundays and after a day that changed the compiler: what the level milestone reaches, kills and catches, held to `tests/guard/baseline.tsv` (a change to the level that lowers it needs the owner's word; `docs/testing.md`, *The coverage guard*) |
 
 * The tests are those of the runner `bin/rune-test` (`docs/testing.md`,
   *Running the tests*). `make` alone does not build it: run `make
@@ -485,8 +486,8 @@ keep these invariants:
   `bin/rune-test run --level milestone --changed` runs its suites and those
   of what uses it. Its tests on MLton, SML/NJ 110.99.9, SML/NJ 2026.2,
   Poly/ML and MLKit, against their own Basis (`make test-lib-hosts`, the
-  tests `lib-hosts/*`), are the hosts' suites (`host:NAME`), run each night
-  and, MLton's and Poly/ML's, at a campaign's close (`make check-hosts
+  tests `lib-hosts/*`), are the hosts' suites (`host:NAME`), of which MLton's
+  and Poly/ML's run each night and at a campaign's close (`make check-hosts
   HOSTS='mlton polyml'`). Only the libraries the compiler needs have to
   build on MLton and Poly/ML (*Build and verification*); for any other
   these runs are informational. **Never work around a
