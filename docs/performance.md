@@ -15,8 +15,8 @@ In short, in executed machine instructions, by geometric mean:
 * **Running a program** by Rune's JIT takes 0.834 of what it took, over MLton's
   49 benchmark programs at the default level, and as native code, which Rune
   makes by itself now, 0.574.
-* **Against MLton's code** for the same programs, that is 3.7 times the
-  instructions by the JIT and 2.6 natively, where it was 4.5.
+* **Against MLton's code** for the same programs, that is 3.75 times the
+  instructions by the JIT and 2.58 natively, where it was 4.50.
 * **Compiling a program** takes 0.967 of the VM's instructions that it took, and
   1.070 of the machine's: the compiler has grown, and the JIT has more of it to
   compile.
@@ -65,8 +65,9 @@ user mode (`perf stat -e instructions:u`), but where a table says otherwise. The
 machine was shared while they were taken, which moves cycles and seconds by a
 quarter and instructions by less than one in ten thousand. Fewer instructions
 are mostly less time, but not in proportion: a program whose time goes to
-waiting for memory gains less than its count says. The times of 2026-11-23 are
-at the end (*Measured on 2026-11-23*).
+waiting for memory gains less than its count says, and a division takes as long
+as dozens of other instructions. The times of 2026-11-23 are at the end
+(*Measured on 2026-11-23*).
 
 **Three axes.** A figure about a compiler is of a compiler program, of what
 built it, and of what it compiles or runs. A ratio changes one of the three:
@@ -173,9 +174,23 @@ Why, from the counts:
   `reworkers`, which passes the fields of a tuple in its place, and without
   which they run 2 to 6% fewer instructions at `-O2`. The others were not looked
   at.
-* **Natively**, four of the `dispatch_` programs, a loop round a match on
-  hundreds of constants, run 4 to 9% more than on tier 2. Both jump through a
-  table; why the native loop has more instructions was not looked at.
+* **Natively**, `dispatch_ofchar`, `dispatch_negint`, `dispatch_sparse` and
+  `dispatch_ofint` run 4 to 9% more than on tier 2, all by one cause: division.
+  Each match computes its number with one `div` and two `mod`, and native code
+  divides with the machine's `idiv` every time, 55 instructions for the three.
+  Tier 2 makes shifts and a mask of a division by a constant power of two, a
+  multiplication of one by another constant, and tests whether a divisor that it
+  reads is a power of two, in 27 to 34 instructions. The rest of the loop is
+  shorter natively, by 4 to 21 instructions.
+* **In cycles that costs much more**, and here this page's instructions mislead:
+  an `idiv` takes some 30 to 45 cycles. The four take 1.7 to 2.7 times tier 2's
+  cycles natively, `dispatch_word` 2.4 and `hash_mod` about 3, though these two
+  run fewer instructions, and `list_ops` 1.1 to 1.2. Two thirds of the native
+  cycles of `dispatch_ofchar` and three quarters of `hash_mod`'s fall on its
+  divisions. (`cycles:u`, the least of 15 runs, pinned, with other work on the
+  machine; an indication for `dispatch_sparse`, `hash_mod` and `list_ops`, whose
+  median is 10 to 32% over their least.) In the other 98 programs native code
+  makes at most 2.5 divisions more than tier 2 for 1,000 instructions.
 
 ### Program by program
 
@@ -476,7 +491,8 @@ bytes it allocates against MLton's; and the calls it makes through a closure.
 * **Reals** in records and arrays: *Reals and 64-bit numbers kept as words*,
   below, has what that is worth.
 * **The back end** has what is left where MLton's loop and Rune's are the same:
-  two to four instructions for one.
+  two to four instructions for one. Native code also divides by a constant with
+  the machine's division, where tier 2 does not (*Who runs more than before*).
 
 Some causes that were on this list before are gone. Equality at a type that is
 not known made `life` run 15.8 times MLton's instructions, and it runs 1.5 times
@@ -812,8 +828,8 @@ Two compiler programs, by what built them, on two inputs and at work in HOL4
 | Rune's | MLton 20241230 | nothing collected | 13.26G |  | no loop |
 | Rune's, before | Rune, before, on the JIT | as shipped | 41.90G | 327.34G | 37.97G |
 | Rune's, before | MLton 20241230 | nothing collected | 13.17G |  | no loop |
-| MLton's | Rune, natively | 12 GB at most | - | not run | cannot |
-| MLton's | Rune, on the JIT | 12 GB at most | - | not run | cannot |
+| MLton's | Rune, natively | 12 GB at most | 7063.00G | not run | cannot |
+| MLton's | Rune, on the JIT | 12 GB at most | 8207.66G | not run | cannot |
 | MLton's | Rune, before, on the JIT | 12 GB at most | 8925.74G | not run | cannot |
 | MLton's | MLton 20241230 | 12 GB at most | 847.70G | 1108.05G | cannot |
 
