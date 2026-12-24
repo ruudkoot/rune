@@ -133,9 +133,11 @@ function whose two names differ for one inlined in the other. `entry` is how far
 that the VM's protocol enters at its start takes its arguments there
 and goes on where native code enters it. A debugger is told of the
 function from there on, so that a breakpoint on its name or its line
-is reached however it is called; the symbol is of the whole. After
-its code come `tables` bytes of the tables that it jumps by, no
-instructions: data, with a symbol of their own that says so.
+is reached however it is called, and so is the symbol, since one at
+another place is a second function to a debugger; what comes before has
+a symbol of its own, the name and `.entry`. After its code come
+`tables` bytes of the tables that it jumps by, no instructions: data,
+with a symbol of their own that says so.
 
 | Field | Type | Description |
 | --- | --- | --- |

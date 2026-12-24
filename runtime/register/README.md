@@ -1387,10 +1387,12 @@ depths, `NativeObject` by `BinfmtDwarf`) and `lib/link` puts together with
 the runtime's own:
 
 * **`.symtab`**: a local symbol for each function, its name (white space
-  made `_`) and its index, `List.go#13`, of all its code; the shared
-  stubs `rune_native_sync` and `rune_native_reload`; and every symbol of
-  the C it is linked with. `perf`, `nm` and `objdump` name SML functions by
-  them.
+  made `_`) and its index, `List.go#13`, from the place that every call of it
+  passes to its end; one for what is before that place, which takes the
+  arguments of a call by the VM's protocol from its frame,
+  `List.go#13.entry`; the shared stubs `rune_native_sync` and
+  `rune_native_reload`; and every symbol of the C it is linked with. `perf`,
+  `nm` and `objdump` name SML functions by them.
 * **`.eh_frame`**: the C frames. The code runs in the frame of the enter
   stub, where C's registers are kept and whose caller's frame begins 64 bytes
   above `rsp` (`as_stub_enter`, `asm_x64.c`). Functions that follow each
@@ -1442,12 +1444,24 @@ the runtime's own:
 * **DWARF 4**: `.debug_line`, a row where the code's position changes, file,
   line and column as the bytecode's line table has them (an inlined
   function's code is of its own source; code of no position, and what a
-  function does before the place every call of it passes, is of line 0);
+  function does before the place every call of it passes, is of line 0, and
+  of the file of the row before, since gdb leaves the lines of that file
+  open where line 0 is of another). A function begins at a place of its own,
+  the first in it, or where the code there is an inlined function's, the
+  place of that call; not where its closure is made, which is what Low, and
+  the bytecode's table, say of code before the first position in the
+  function: for one of the top level a line of what is declared before it.
+  The row there is written twice, the second time with `prologue_end`, since
+  lldb, and gdb on AArch64, else put a breakpoint on the name where the line
+  changes, which may be past a branch (two rows of one place say it to a gdb
+  before 15);
   and `.debug_info`, a compilation unit, named after the program's last
   file and with the directory the compiler ran in, which its files' names
   are relative to, and in it each function, by its symbol's name, from the
   place every call passes, so that a breakpoint on a name or a line is
-  reached however the function is called. There are no variables (F9).
+  reached however the function is called. Its symbol is at the same place:
+  gdb and lldb take one at another for a second function of the name, and
+  stop at both. There are no variables (F9).
 
 `strip` takes away all but `.eh_frame`; `strip -g` DWARF alone, `.debug_frame`
 with it.
@@ -1455,10 +1469,12 @@ with it.
 landing to the bytecode's at the pc a trace would read there, the reading of
 the line table by `llvm-dwarfdump` to `readelf`'s and `addr2line`'s, the
 frames' ranges to the functions', all of it to `llvm-dwarfdump --verify`,
-and gdb and lldb to stopping at a line, at a function's name and in the
-runtime's C with every frame below by name and line, where all functions are
-native, where one is interpreted and where that one is tier 2's; gdb also at
-each instruction of a function that moves the machine stack's pointer.
+each function's symbol to its place in `.debug_info` and in the line table,
+and gdb and lldb to one place for a function's name, at its own first line,
+and to stopping at a line, at a function's name and in the runtime's C with
+every frame below by name and line, where all functions are native, where one
+is interpreted and where that one is tier 2's; gdb also at each instruction
+of a function that moves the machine stack's pointer.
 `tests/lib/native/object.sml` does the walk's expressions itself, over a stack
 of every kind of frame, for both machines.
 

@@ -200,12 +200,19 @@ sig
   (* A section of a relocatable object: its bytes, and the fields that name a place, by their offsets, which hold zeros. *)
   type object_section = {bytes : Word8Vector.vector, places : (int * place) list}
 
-  (* `objectLines {order, addressSize, directories, files, rows, size}` is the DWARF v4 `.debug_line` of an object's code of `size` bytes, one sequence.
+  (* `objectLines {order, addressSize, directories, files, rows, begins, size}` is the DWARF v4 `.debug_line` of an object's code of `size` bytes, one sequence.
 
      Each row holds from the offset `at` in the code to the next row's, so
      the rows go by `at`; `file` counts from 1 in `files`, whose elements
      are as `encodeLineProgramV4`'s, and a line of 0 says that the code is
      of no line. Its one place is an address, of `addressSize` bytes.
+
+     `begins` are the offsets where the functions' bodies begin, in their
+     order: a debugger puts a breakpoint on a function's name there. A row
+     that is at one is there twice, the second time as the end of the
+     function's prologue; without it a debugger looks for that end where
+     the line changes, which a call may not come to. Two rows of one place
+     say the same to a gdb that does not read the mark, before 15.
 
      Raises `BinfmtError.Error` where the rows are not by `at` or pass `size`. *)
   val objectLines : {
@@ -214,6 +221,7 @@ sig
     directories : string list,
     files : (string * int) list,
     rows : {at : int, file : int, line : int, column : int} list,
+    begins : int list,
     size : int
   } -> object_section
 

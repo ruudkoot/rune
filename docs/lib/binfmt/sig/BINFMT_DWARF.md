@@ -159,6 +159,7 @@ sig
     <a href="#fld-objectlines.directories">directories</a> : string list,
     <a href="#fld-objectlines.files">files</a> : (string * int) list,
     <a href="#fld-objectlines.rows">rows</a> : {at : int, file : int, line : int, column : int} list,
+    <a href="#fld-objectlines.begins">begins</a> : int list,
     <a href="#fld-objectlines.size">size</a> : int
   } -&gt; object_section
   val <a href="#val-objectunit">objectUnit</a> : {
@@ -641,16 +642,24 @@ val objectLines : {
   directories : string list,
   files : (string * int) list,
   rows : {at : int, file : int, line : int, column : int} list,
+  begins : int list,
   size : int
 } -> object_section
 ```
 
-`objectLines {order, addressSize, directories, files, rows, size}` is the DWARF v4 `.debug_line` of an object's code of `size` bytes, one sequence.
+`objectLines {order, addressSize, directories, files, rows, begins, size}` is the DWARF v4 `.debug_line` of an object's code of `size` bytes, one sequence.
 
 Each row holds from the offset `at` in the code to the next row's, so
 the rows go by `at`; `file` counts from 1 in `files`, whose elements
 are as [`encodeLineProgramV4`](#val-encodelineprogramv4)'s, and a line of 0 says that the code is
 of no line. Its one place is an address, of `addressSize` bytes.
+
+`begins` are the offsets where the functions' bodies begin, in their
+order: a debugger puts a breakpoint on a function's name there. A row
+that is at one is there twice, the second time as the end of the
+function's prologue; without it a debugger looks for that end where
+the line changes, which a call may not come to. Two rows of one place
+say the same to a gdb that does not read the mark, before 15.
 
 Raises [`BinfmtError.Error`](../sig/BINFMT_ERROR.md#exn-error) where the rows are not by `at` or pass `size`.
 
@@ -661,6 +670,7 @@ Raises [`BinfmtError.Error`](../sig/BINFMT_ERROR.md#exn-error) where the rows ar
 | <a name="fld-objectlines.directories"></a>`directories` | `string list` |  |
 | <a name="fld-objectlines.files"></a>`files` | `(string * int) list` |  |
 | <a name="fld-objectlines.rows"></a>`rows` | `{at : int, file : int, line : int, column : int} list` |  |
+| <a name="fld-objectlines.begins"></a>`begins` | `int list` |  |
 | <a name="fld-objectlines.size"></a>`size` | `int` |  |
 
 ### <a name="val-objectunit"></a>`objectUnit`

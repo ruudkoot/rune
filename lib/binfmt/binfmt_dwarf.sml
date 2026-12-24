@@ -343,20 +343,26 @@ struct
   type object_section = {bytes : Word8Vector.vector, places : (int * place) list}
 
   fun objectLines {order = ord, addressSize, directories, files,
-                   rows : {at : int, file : int, line : int, column : int} list, size} : object_section =
+                   rows : {at : int, file : int, line : int, column : int} list, begins, size} : object_section =
     let
       val prog = ByteBuf.new 4096
       val from = case rows of {at, ...} :: _ => at | [] => 0
       val () = pushSetAddress (prog, addressSize, fn b => ByteBuf.pushZeros (b, addressSize))
       val addressAt = ByteBuf.length prog - addressSize
-      fun go ([], at, _, _, _) = at
-        | go ({at = a, file, line, column} :: rest, at, f, l, c) =
-            (if a < at then E.fail (E.InvalidDwarf, "DWARF-ROWS", "the rows of a line table not by address") else ();
-             if file <> f then pushFile (prog, file) else ();
-             if column <> c then pushColumn (prog, column) else ();
-             pushRow (prog, a - at, line - l);
-             go (rest, a, file, line, column))
-      val last = go (rows, from, 1, 1, 0)
+      fun after (a, begins) = case begins of b :: later => if b < a then after (a, later) else begins | [] => []
+      fun go ([], _, at, _, _, _) = at
+        | go ({at = a, file, line, column} :: rest, begins, at, f, l, c) =
+            let val begins = after (a, begins)
+            in
+              if a < at then E.fail (E.InvalidDwarf, "DWARF-ROWS", "the rows of a line table not by address") else ();
+              if file <> f then pushFile (prog, file) else ();
+              if column <> c then pushColumn (prog, column) else ();
+              pushRow (prog, a - at, line - l);
+              (* DW_LNS_set_prologue_end, on the second, since lldb keeps the last row of an address *)
+              case begins of b :: _ => if b = a then (ByteBuf.pushByte (prog, 0w10); pushRow (prog, 0, 0)) else () | [] => ();
+              go (rest, begins, a, file, line, column)
+            end
+      val last = go (rows, begins, from, 1, 1, 0)
       val () = if size < last then E.fail (E.InvalidDwarf, "DWARF-ROWS", "a line table's row past the code") else ()
       val () = if size > last then (ByteBuf.pushByte (prog, 0w2); uleb (prog, size - last)) else ()
       val () = pushEndSequence prog
