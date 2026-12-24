@@ -74,9 +74,12 @@ struct
          List.concat (List.tabulate (length HeapChecks.layouts, fn li => List.map (fn band =>
            job (Int.toString ci ^ "/" ^ Int.toString li ^ "/" ^ band,
                 ["heap-coverage", Int.toString ci, Int.toString li, band], ["heap/synthetic/s1-4096"], 300)) ["lo", "hi"])))))),
+     (* (a compile's two runs are held to one count of instructions, so the
+        Basis Library's index, which either would work out where it is not
+        there, is made before both: budgets/indexes, budgets.sml) *)
      tagged ("check" :: "check-heapsim" :: components)
        (Test.describe "replay" (List.map (fn name => Test.describe name
-         [job ("produce", ["heap-produce", name], [], 1500),
+         [job ("produce", ["heap-produce", name], if name = "compile-sigs" then ["budgets/indexes"] else [], 1500),
           job ("validate", ["heap-replay", name], ["heap/replay/" ^ name ^ "/produce"], 1000)]) ["compile-sigs", "intinf_fact"])),
      tagged ("check" :: "check-gcsim" :: components) (Test.describe "gcsim" (List.map (fn name => job (name, ["heap-gcsim", name], [], 1000)) gcsim)),
      tagged ["check", "check-layouts", "layout", "component:runtime/gc"]
