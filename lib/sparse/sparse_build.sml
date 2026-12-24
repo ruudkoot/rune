@@ -292,8 +292,10 @@ struct
 
     fun hashKey (r : int, c : int) : Word.word =
       let
-        val h1 = Word.* (Word.fromInt r, 0w2654435761)
-        val h2 = Word.* (Word.fromInt c, 0w2246822519)
+        (* 2654435761 and 2246822519 less 2^31, in the range of a word of 31
+           bits: a product's low 31 bits are the same *)
+        val h1 = Word.* (Word.fromInt r, 0w506952113)
+        val h2 = Word.* (Word.fromInt c, 0w99338871)
       in
         Word.xorb (h1, Word.+ (h2, Word.>> (h1, 0w13)))
       end

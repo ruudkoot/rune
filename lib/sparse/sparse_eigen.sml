@@ -97,7 +97,7 @@ struct
     maxIter = 1000,
     ncv = NONE,
     mode = ModeRegular,
-    seed = 0wx9E3779B97F4A7C15
+    seed = (0wx9E3779B97F4A7C15 : Word64.word)
   }
 
   val defaultLobpcgOptions : lobpcg_options = {
@@ -105,7 +105,7 @@ struct
     largest = true,
     tol = 1.0e~8,
     maxIter = 200,
-    seed = 0wx9E3779B97F4A7C15
+    seed = (0wx9E3779B97F4A7C15 : Word64.word)
   }
 
   val defaultEigsOptions : eigs_options = {
@@ -115,7 +115,7 @@ struct
     maxIter = 1000,
     ncv = NONE,
     sigma = NONE,
-    seed = 0wx9E3779B97F4A7C15
+    seed = (0wx9E3779B97F4A7C15 : Word64.word)
   }
 
   val defaultSvdsOptions : svds_options = {
@@ -124,7 +124,7 @@ struct
     tol = 1.0e~8,
     maxIter = 1000,
     ncv = NONE,
-    seed = 0wx9E3779B97F4A7C15
+    seed = (0wx9E3779B97F4A7C15 : Word64.word)
   }
 
   (* ---- Common Validation & Numeric Conversion Utilities ---- *)
@@ -460,7 +460,7 @@ struct
           SOME c => c
         | NONE => Int.min (n, Int.max (2 * k + 1, 20))
       val len = vLen (isCpx, n)
-      val rng = ref (if #seed opts = 0w0 then 0wx9E3779B97F4A7C15 else #seed opts)
+      val rng = ref (if #seed opts = 0w0 then (0wx9E3779B97F4A7C15 : Word64.word) else #seed opts)
 
       fun bDot (x : RealArray.array, y : RealArray.array) : real * real =
         case applyMOpt of
@@ -1222,7 +1222,7 @@ struct
                E.fail E.DimensionMismatch "SparseEigen.lobpcg: x0 must have shape [n, k]"
              else checkFiniteTensor (xt, "SparseEigen.lobpcg"))
 
-      val rng = ref (if #seed opts = 0w0 then 0wx9E3779B97F4A7C15 else #seed opts)
+      val rng = ref (if #seed opts = 0w0 then (0wx9E3779B97F4A7C15 : Word64.word) else #seed opts)
       val len = vLen (isCpx, nr)
       val tol = #tol opts
 
@@ -1938,7 +1938,7 @@ struct
           SOME c => c
         | NONE => Int.min (n, Int.max (2 * k + 1, 20))
       val len = vLen (isCpx, n)
-      val rng = ref (if #seed opts = 0w0 then 0wx9E3779B97F4A7C15 else #seed opts)
+      val rng = ref (if #seed opts = 0w0 then (0wx9E3779B97F4A7C15 : Word64.word) else #seed opts)
 
       fun randUnit () =
         let
@@ -2646,7 +2646,7 @@ struct
         | NONE => Int.min (minDim, Int.max (2 * k + 1, 20))
       val lenM = vLen (isCpx, mRows)
       val lenN = vLen (isCpx, nCols)
-      val rng = ref (if #seed opts = 0w0 then 0wx9E3779B97F4A7C15 else #seed opts)
+      val rng = ref (if #seed opts = 0w0 then (0wx9E3779B97F4A7C15 : Word64.word) else #seed opts)
 
       fun randUnitN () =
         let

@@ -3189,7 +3189,7 @@ struct
         let
           val isCpx = D.isComplex (D.id dt)
           val m = Int.min (steps, n)
-          val rng = ref 0wx9E3779B97F4A7C15
+          val rng = ref (0wx9E3779B97F4A7C15 : Word64.word)
           fun mkInit () =
             if not isCpx then
               let
