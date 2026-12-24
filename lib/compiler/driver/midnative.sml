@@ -98,6 +98,7 @@ struct
           Code.constIndex := numbered Code.constKey (#consts prog);
           Code.fileIndex := numbered (fn f => f) (#files prog);
           Code.inlineIndex := inlines;
+          Code.lastInline := ([], [], 0);
           Code.globals := List.foldl (fn (i, m) => IntMap.insert (m, i, i)) IntMap.empty
                                      (List.tabulate (#nglobals prog, fn i => i));
           if List.null low then () else !MidPipeline.nativeHook (low, code)

@@ -137,12 +137,21 @@ struct
      that the inliner unrolls has a frame for each time round (hamlet's
      rewriteDatBind 2,387 at -O2 with an inline size of 17, where looking up
      every frame was 70% of the compile; ir-and-optimization M22). *)
-  fun inlineIdx (frames : {name : string, site : Source.span option} list) : int =
+  fun inlineIdx (frames : {name : string, site : Source.span option} list) : int = inlineNumber true frames
+  (* the number of a chain already there, for the native back end, which
+     reads positions after the code is made *)
+  and inlineFound frames : int option = case inlineNumber false frames of ~1 => NONE | i => SOME i
+  (* its number, with what is not in the tables added, or else ~1 where it
+     is not in them: the chains that end in a chain not there are not either *)
+  and inlineNumber (add : bool) (frames : {name : string, site : Source.span option} list) : int =
     case frames of
       [] => 0
     | _ =>
         let
-          val (last, numbers, m) = !lastInline
+          val (last, numbers, m) =
+            case !lastInline of
+              (_, ~1 :: _, _) => if add then ([], [], 0) else !lastInline   (* last looked for, and not there *)
+            | given => given
           val n = List.length frames
           (* rest and last, with its numbers, of one length; passed, the
              frames of rest gone by, the last first; try more to go by
@@ -159,11 +168,11 @@ struct
             if k <= 0 then ends (rest, List.drop (last, Int.max (m - n, 0)), List.drop (numbers, Int.max (m - n, 0)), passed, 0, 0)
             else longer (tl rest, k - 1, hd rest :: passed)
           and numbered (passed, numbers) =
-            List.foldl (fn (f, numbers) => inlineRow (f, case numbers of i :: _ => i | [] => 0) :: numbers) numbers passed
+            List.foldl (fn (f, numbers) => inlineRow (add, f, case numbers of i :: _ => i | [] => 0) :: numbers) numbers passed
           val numbers = longer (frames, n - m, [])
         in lastInline := (frames, numbers, n); hd numbers end
   (* the number of the frame given, in the chain of the number parent *)
-  and inlineRow ({name, site}, parent) =
+  and inlineRow (add, {name, site}, parent) =
     let
       fun row (f, line, col) =
         let val key = inlineKey (name, f, line, col, parent)
@@ -171,6 +180,8 @@ struct
           case StringMap.find (!inlineIndex, key) of
             SOME i => i
           | NONE =>
+              if not add then ~1
+              else
               let val i = !ninlines + 1
               in
                 ninlines := i; inlines := (name, f, line, col, parent) :: !inlines;
@@ -183,7 +194,9 @@ struct
       | SOME sp =>
           case Source.lineColOf sp of
             NONE => parent
-          | SOME (file, line, col) => row (fileIdx file, line, col)
+          | SOME (file, line, col) =>
+              if add then row (fileIdx file, line, col)
+              else case StringMap.find (!fileIndex, file) of SOME f => row (f, line, col) | NONE => ~1
     end
 
   fun newLabel () = let val l = !nextLabel in nextLabel := l + 1; l end
