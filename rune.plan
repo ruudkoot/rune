@@ -492,6 +492,7 @@ program
   end
   use lib/native/backend/backend.build
     unit native:backend/target.sml lib/native/backend/target.sml ascii
+    unit native:backend/divide.sml lib/native/backend/divide.sml ascii
     unit native:backend/machine_sig.sml lib/native/backend/machine_sig.sml ascii
     unit native:backend/x64_machine.sml lib/native/backend/x64_machine.sml ascii
     unit native:backend/a64_machine.sml lib/native/backend/a64_machine.sml ascii
@@ -522,7 +523,7 @@ provenance
   input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
   input lib/compiler/mid.build 6cecbcdc32d0067bf4935722df8e8d5b992fe2d2bf5148fd9c2c9a84b2e887d1
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
-  input lib/native/backend/backend.build 4829dd8264172781119419dc161487b433845ec6b004586391c267f53299a975
+  input lib/native/backend/backend.build a2e840588791de38f6ad763fb82345687f8ad974dcd47f088f9c4ce830435351
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
   input lib/unicode/library.build 53ac47e38234bf437d92758cf48e6664ce95b131cf46777ffe109d1244689609
   input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11

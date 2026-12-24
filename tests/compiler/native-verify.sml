@@ -1,13 +1,15 @@
 (* What the native back end's verifier refuses of a switch's table
    (lib/native/backend/verify.sml): code made by hand, of a function that
    jumps by a table to one of three blocks, taken as it is and then with one
-   thing wrong. Each check prints a line PASS or FAIL, and the program fails
-   if one did. *)
+   thing wrong; and before them the tests of native-divide.sml. Each check
+   prints a line PASS or FAIL, and the program fails if one did. *)
 structure NativeVerifyTests =
 struct
   open NativeItems
   val failed = ref false
   fun say (ok, what) = (if ok then () else failed := true; print ((if ok then "PASS " else "FAIL ") ^ what ^ "\n"))
+
+  val () = NativeDivideTests.all say
 
   (* blocks 1, 2 and 3 at 16, 24 and 32, the last the default, and 4, which
      the switch does not name, at 40; 48 bytes of code, then a table of four *)
