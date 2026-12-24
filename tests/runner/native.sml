@@ -121,8 +121,8 @@ struct
      {name = "llvm-dwarfdump", probe = "command -v llvm-dwarfdump || { for d in /usr/bin/llvm-dwarfdump-*; do test ! -x \"$d\" || exit 0; done; exit 1; }",
       hint = "install LLVM tools for DWARF file, line and column checks"}]
     @ List.map (fn name => {name = name, probe = "command -v " ^ name,
-                           hint = "install " ^ name ^ " for native debug checks"}) ["readelf", "nm", "addr2line", "gdb", "gdb-multiarch", "lldb"]
-    @ [{name = "aarch64-binutils", probe = "command -v aarch64-linux-gnu-nm && command -v aarch64-linux-gnu-addr2line",
+                           hint = "install " ^ name ^ " for native debug checks"}) ["readelf", "nm", "objdump", "addr2line", "gdb", "gdb-multiarch", "lldb"]
+    @ [{name = "aarch64-binutils", probe = "command -v aarch64-linux-gnu-nm && command -v aarch64-linux-gnu-objdump && command -v aarch64-linux-gnu-addr2line",
         hint = "install binutils-aarch64-linux-gnu to read AArch64's native executables"}]
     @ [{name = "llvm-readobj", probe = "command -v llvm-readobj",
         hint = "install LLVM tools to read a native executable's headers (rune --native -o PROG)"}]
@@ -137,7 +137,12 @@ struct
        (Test.requires ["readelf"] (exeJob ("switches", ["native-switches"], 1500))),
      tagged ["campaign-only", "nightly", "test-portability", "portability", "component:native"]
        (Test.requires ["readelf", "qemu", "aarch64-binutils"] (exeJobA64 ("switches-aarch64", "native-switches", [], 1500))),
-     (* what the back end's verifier refuses of them *)
+     (* no division left by a constant, on either machine *)
+     tagged ["check", "test-register-native", "component:native"]
+       (Test.requires ["objdump"] (exeJob ("divisions", ["native-divisions"], 300))),
+     tagged ["campaign-only", "nightly", "test-portability", "portability", "component:native"]
+       (Test.requires ["qemu", "aarch64-binutils"] (exeJobA64 ("divisions-aarch64", "native-divisions", [], 300))),
+     (* the steps of such a division against IntInf's, and what the back end's verifier refuses of the switches' tables *)
      tagged ["check", "test-register-native", "component:native"]
        ((Test.requires ["native-host"] o Test.needs ["bin/runevm", "bin/rune-native-verify-tests.rbc"])
           (Test.it "verify" {program = "/bin/sh",

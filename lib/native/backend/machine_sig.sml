@@ -145,6 +145,9 @@ sig
   val divFloor : N.t * (N.instr -> unit) * bool -> unit
   val divTrunc : N.t * (N.instr -> unit) * bool -> unit
   val divUnsigned : N.t * (N.instr -> unit) * bool -> unit
+  (* the high half of the product of the numbers in s0 and s1, signed
+     (true) or not, into s0; s1 kept, x, another register, clobbered *)
+  val mulHigh : N.t * bool * N.reg -> unit
 
   (* ---- reals ---- *)
   (* a frame's raw slots (D27 B): into x what the next two take the frame's

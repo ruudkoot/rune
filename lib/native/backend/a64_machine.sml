@@ -207,6 +207,7 @@ struct
     else (e (a, A.Two (oper, A.X, own, s0, s1)); e (a, A.Mul (A.MSUB, A.X, s0, own, s1, s0)))
   fun divTrunc (a, _, quotient) = divide (a, A.SDIV, quotient)
   fun divUnsigned (a, _, quotient) = divide (a, A.UDIV, quotient)
+  fun mulHigh (a, signed, _) = e (a, A.High (if signed then A.SMULH else A.UMULH, s0, s0, s1))
 
   (* the address of the frame's first *)
   fun rawBase (a, x) = (N.ld64 (a, x, VM, NL.VM_RAW_DELTA); e (a, A.Arith (A.ADD, A.X, x, x, A.Reg BASE)))

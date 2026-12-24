@@ -209,6 +209,12 @@ struct
      if quotient then () else N.movRR (a, rax, rdx);
      giveRdx ins)
 
+  (* by the multiplication of one operand, which takes rdx: kept in x *)
+  fun mulHigh (a, signed, x) =
+    (if x = rdx then () else N.movRR (a, x, rdx);
+     e (a, X.Un (if signed then X.IMUL else X.MUL, X.Q, X.R r11)); N.movRR (a, rax, rdx);
+     if x = rdx then () else N.movRR (a, rdx, x))
+
   (* the area's distance from the stack, an index beside the frame's base *)
   fun rawBase (a, x) = N.ld64 (a, x, VM, NL.VM_RAW_DELTA)
   fun raw (x, r) = mbi (BASE, x, 1, NL.VALUE_SIZE * r)

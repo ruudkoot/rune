@@ -22,6 +22,7 @@ struct
   structure N = M.N
   structure NL = NativeLayout
   structure NS = M.S
+  structure ND = NativeDivide
   open NativeItems
 
   (* what an item's code is given on this machine *)
@@ -124,6 +125,49 @@ struct
       | "int64_from_int" => Widens | "word64_from_word" => Widens
       | "int64_to_int" => Narrows | "word64_to_word" => Narrows | "word64_to_int" => Narrows | "word64_to_int_x" => Narrows
       | _ => Passes
+  (* the divisions: the operation, whether signed, and the bits of their numbers *)
+  fun division p =
+    case p of
+      "int_div" => SOME (ND.Div, true, 63) | "int_mod" => SOME (ND.Mod, true, 63)
+    | "int_quot" => SOME (ND.Quot, true, 63) | "int_rem" => SOME (ND.Rem, true, 63)
+    | "intinf_quot" => SOME (ND.Quot, true, 63) | "intinf_rem" => SOME (ND.Rem, true, 63)
+    | "word_div" => SOME (ND.Div, false, 63) | "word_mod" => SOME (ND.Mod, false, 63)
+    | "int64_div" => SOME (ND.Div, true, 64) | "int64_mod" => SOME (ND.Mod, true, 64)
+    | "int64_quot" => SOME (ND.Quot, true, 64) | "int64_rem" => SOME (ND.Rem, true, 64)
+    | "word64_div" => SOME (ND.Div, false, 64) | "word64_mod" => SOME (ND.Mod, false, 64)
+    | _ => NONE
+  (* The code of a division's steps, on the 64 bits in s0: Y and Z in the
+     item's temporaries, those the steps want (divideTemps); a step alone
+     wants X as little as them, whose register is then its scratch. *)
+  fun divideTemps steps =
+    case steps of
+      _ :: _ :: _ => newV G :: (if List.exists (fn ND.Copy (ND.Z, _) => true | ND.Times (ND.Z, _, _) => true | _ => false) steps then [newV G] else [])
+    | _ => []
+  (* a number as an instruction's operand (as immOf's), else in a scratch register *)
+  fun small k = IntInf.>= (k, ~1073741824) andalso IntInf.<= (k, 1073741823)
+  fun andNumber (a, d, k, scratch) = if small k then N.andRI (a, d, IntInf.toInt k) else (N.movRI (a, scratch, k); N.andRR (a, d, scratch))
+  fun divide (Env e, steps, temps) =
+    let
+      val a = #seq e
+      val y = case temps of t :: _ => #d e t | [] => s1
+      fun reg r = case r of ND.N => s0 | ND.X => s1 | ND.Y => y | ND.Z => #d e (List.last temps)
+      fun step s =
+        case s of
+          ND.Copy (d, r) => N.movRR (a (), reg d, reg r)
+        | ND.Set (d, k) => N.movRI (a (), reg d, k)
+        | ND.Add (d, r) => N.addRR (a (), reg d, reg r)
+        | ND.Sub (d, r) => N.subRR (a (), reg d, reg r)
+        | ND.Xor (d, r) => N.xorRR (a (), reg d, reg r)
+        | ND.Neg d => N.neg (a (), reg d)
+        | ND.Shl (d, k) => N.shlRI (a (), reg d, k)
+        | ND.Shr (d, k) => N.shrRI (a (), reg d, k)
+        | ND.Sar (d, k) => N.sarRI (a (), reg d, k)
+        | ND.And (d, k) => andNumber (a (), reg d, k, y)
+        | ND.Times (d, r, k) =>
+            if small k then N.mulRI (a (), reg d, reg r, IntInf.toInt k)
+            else (N.movRI (a (), y, k); N.movRR (a (), reg d, reg r); N.mulRR (a (), reg d, y))
+        | ND.High signed => M.mulHigh (a (), signed, reg ND.Y)
+    in List.app step steps end
   fun negCond c =
     case c of
       N.Less => N.GreaterEq | N.GreaterEq => N.Less | N.LessEq => N.Greater | N.Greater => N.LessEq
@@ -199,11 +243,18 @@ struct
       val nvars = #nvars f
       val vmap = Array.array (nvars + 1, ~1)
       val consts : IntInf.int option array = Array.array (nvars + 1, NONE)
+      val const64 : IntInf.int option array = Array.array (nvars + 1, NONE)  (* a 64-bit number's *)
       val uses = Array.array (nvars + 1, 0)
       fun use v = Array.update (uses, v, Array.sub (uses, v) + 1)
       val blocks = #blocks f
       val () = List.app (fn ({instrs, transfer, ...} : L.block) =>
-                            (List.app (fn L.Def (_, oper) => List.app use (L.uses oper) | _ => ()) instrs;
+                            (List.app (fn L.Def (x, oper) =>
+                                            (List.app use (L.uses oper);
+                                             case oper of
+                                               L.Const (Literal.CInt64 n) => Array.update (const64, x, SOME n)
+                                             | L.Const (Literal.CWord64 n) => Array.update (const64, x, SOME n)
+                                             | _ => ())
+                                        | _ => ()) instrs;
                              List.app use (L.transferUses transfer))) blocks
       val blockIx = #2 (List.foldl (fn (({label, ...} : L.block), (i, m)) => (i + 1, IntMap.insert (m, label, i)))
                                    (0, IntMap.empty) blocks)
@@ -223,6 +274,20 @@ struct
       val pollsIn = Array.array (nbk, false)
       val selBlock = ref 0
       fun polled () = Array.update (pollsIn, !selBlock, true)
+      (* a division by a constant that has steps: they, and its numbers' kind *)
+      fun divided (p, vs) =
+        case (division p, vs) of
+          (SOME (oper, signed, bits), [_, b]) =>
+            (case Array.sub (if bits = 64 then const64 else consts, b) of
+               SOME c => Option.map (fn steps => {steps = steps, signed = signed, bits = bits})
+                                    (ND.steps {oper = oper, signed = signed, bits = bits, divisor = c})
+             | NONE => NONE)
+        | _ => NONE
+      (* such a one of 64-bit numbers works on their bits, any other is the primitive's *)
+      fun use64Of (p, vs) =
+        case use64 p of
+          Passes => (case divided (p, vs) of SOME {bits = 64, ...} => Works | _ => Passes)
+        | u => u
       (* A real's class: F (its bits in an xmm) where it is made by an
          operation on reals, or used by them often enough to be worth decoding
          once; else G, the value as it came (a box or an immediate), decoded at
@@ -251,7 +316,7 @@ struct
                      List.app (fn L.Def (x, L.Prim (p, vs)) =>
                                     (List.app read (realArgs (p, vs));
                                      if realMade p then Array.update (fMade, x, true) else ();
-                                     case use64 p of
+                                     case use64Of (p, vs) of
                                        Passes => if p = "poly_eq" andalso List.all (fn v => is64 (repOf v)) vs then List.app read vs else ()
                                      | Compares => List.app read vs
                                      | Narrows => List.app (fn v => Array.update (fNarrowed, v, true)) vs
@@ -380,7 +445,6 @@ struct
          spilled), or an immediate where an instruction takes one *)
       val constVal : IntInf.int option array = Array.array (nvars + 1, NONE)   (* a tagged immediate's word *)
       val realConst : int option array = Array.array (nvars + 1, NONE)       (* a real's, by its constant *)
-      val const64 : IntInf.int option array = Array.array (nvars + 1, NONE)  (* a 64-bit number's *)
       val boxConst : int option array = Array.array (nvars + 1, NONE)        (* and its box's, by its constant *)
       (* the value a real was decoded from -- its box, or its immediate --
          given again where the real is wanted as a value, rather than a box
@@ -773,11 +837,25 @@ struct
                N.cmpRI (seq (), s1, ~1); #jcc e (N.Equal, sl);
                movRR (env, ra, s0); N.sarRI (seq (), s0, 1)
             end
-          (* SML's div and mod (to minus infinity) *)
+          (* SML's div and mod (to minus infinity). The remainder by a power
+             of two, which the size of a hash table often is, is the
+             dividend's low bits, a negative one's too, and needs no
+             division, as at tier 2 (emit.c); no negative divisor passes for
+             one, a payload being 63 bits. *)
           fun idivmod isDiv =
             let val (a, b) = g2 () val d = newG ()
             in withSlow (p, p, [FV a, FV b], d, true, fn (env as Env e, sl) =>
-                 (divisors (env, #r e a, #r e b, sl); M.divFloor (#seq e (), #ins e, isDiv); retag (env, s0, #d e d)));
+                 (divisors (env, #r e a, #r e b, sl);
+                  if isDiv then M.divFloor (#seq e (), #ins e, true)
+                  else
+                    let val seq = #seq e val low = #d e d val general = #lab e () val done = #lab e ()
+                    in
+                      N.lea (seq (), low, s1, ~1); N.testRR (seq (), low, s1); #jcc e (N.NotEqual, general);
+                      N.andRR (seq (), s0, low); #jmp e done;
+                      #bind e general; M.divFloor (seq (), #ins e, false);
+                      #bind e done
+                    end;
+                  retag (env, s0, #d e d)));
                setVar (x, d)
             end
           (* = in line where it is decided without a walk: the same word
@@ -886,18 +964,50 @@ struct
                   retag (env, s0, #d e d)));
                setVar (x, d)
             end
+          (* by a constant whose steps are known: of an IntInf.int (imms) the immediates alone *)
+          fun byConstant (imms, signed, steps) =
+            let
+              val (a, b) = case vs of [a0, b0] => (valueOf a0, if imms then [fieldOf b0] else []) | _ => unsup p
+              val d = newG () val temps = divideTemps steps
+            in
+              emitI (op' {name = p, uses = a :: fvs b, defs = [d], temps = temps, early = false, clobAll = false, targets = [], exit = false,
+                          emit = fn env as Env e =>
+                let
+                  val back = #lab e ()
+                  fun shifted shift = (movRR (env, #r e a, #d e d); shift (#seq e (), #d e d); N.orRI (#seq e (), #d e d, 1))
+                in
+                  if imms then
+                    let val sl = #slow e (fn () => (primCall (env, p, FV a :: b, SOME d, a :: fvs b); #jmp e back))
+                    in N.testRI (#seq e (), #r e a, 1); #jcc e (N.Equal, sl) end
+                  else ();
+                  case steps of
+                    (* (a power of two's, done on the word, whose tag is its lowest bit) *)
+                    [ND.And (_, k)] => (movRR (env, #r e a, #d e d); andNumber (#seq e (), #d e d, tagged k, s1))
+                  | [ND.Sar (_, k)] => shifted (fn (a, r) => N.sarRI (a, r, k))
+                  | [ND.Shr (_, k)] => shifted (fn (a, r) => N.shrRI (a, r, k))
+                  | _ =>
+                      (movRR (env, #r e a, s0); (if signed then N.sarRI else N.shrRI) (#seq e (), s0, 1);
+                       divide (env, steps, temps);
+                       retag (env, s0, #d e d));
+                  #bind e back
+                end});
+              setVar (x, d)
+            end
           (* ---- Int64.int and Word64.word, on their 64 bits ---- *)
           (* an operation of one or two: their bits in s0 and s1, code on
              them, which leaves the result's in s0 (ov () the label it goes
-             to where that overflows); the result its bits, or its value *)
-          fun op64 (args, code) =
+             to where that overflows), its temporaries temps; the result its
+             bits, or its value *)
+          fun op64 (args, code) = op64With (args, [], code)
+          and op64With (args, temps, code) =
             let
               val sg = readsSigned p
               val ns = List.map numberOf args
               val toF = isF x
               val d = if toF then newV F else newG ()
             in
-              emitI (plain (p, numbers ns, [d], false, fn env as Env e =>
+              emitI (op' {name = p, uses = numbers ns, defs = [d], temps = temps, early = false, clobAll = false, targets = [],
+                          exit = false, emit = fn env as Env e =>
                 let
                   fun ov () = #slow e (fn () => helperCall (env, p, "overflow", [], NONE, []))
                 in
@@ -907,7 +1017,7 @@ struct
                    | _ => unsup p);
                   code (env, ov);
                   if toF then N.fmovFR (#seq e (), #d e d, s0) else value64 (env, makesSigned p, #d e d)
-                end));
+                end});
               setVar (x, d)
             end
           (* a comparison of two, or their order; the bits of the second in d
@@ -1086,6 +1196,11 @@ struct
           | _ =>
           if realCmp p then let val (a, b) = f2 () in realCmpValue (x, p, a, b) end
           else
+          case divided (p, vs) of
+            SOME {steps, bits = 64, ...} =>
+              let val temps = divideTemps steps in op64With ([hd vs], temps, fn (env, _) => divide (env, steps, temps)) end
+          | SOME {steps, signed, ...} => byConstant (String.isPrefix "intinf_" p, signed, steps)
+          | NONE =>
           case p of
             "int_add" =>
               (case List.map fieldOf vs of
@@ -1266,7 +1381,11 @@ struct
                     N.movRI (#seq e (), #d e d, 2); N.subRR (#seq e (), #d e d, #r e a); #jcc e (N.Ov, sl)));
                  setVar (x, d)
               end
-          | "intinf_from_int" => same (g1 ())
+          | "intinf_from_int" =>
+              (case List.map constArg vs of
+                 (* (the constant's word is the int's: small numbers are immediates) *)
+                 [SOME k] => (Array.update (consts, x, SOME k); Array.update (constVal, x, SOME (tagged k)))
+               | _ => same (g1 ()))
           | "intinf_to_int" => immediate false
           | "int64_add" => op64 (vs, fn (Env e, ov) => (N.addRR (#seq e (), s0, s1); #jcc e (N.Ov, ov ())))
           | "int64_sub" => op64 (vs, fn (Env e, ov) => (N.subRR (#seq e (), s0, s1); #jcc e (N.Ov, ov ())))
@@ -1633,9 +1752,8 @@ struct
       (* a 64-bit number: its bits where they are read, its value an
          immediate, or the box the constants' table holds *)
       fun number64 (x, c, n, small) =
-        (Array.update (const64, x, SOME n);
-         if small then Array.update (constVal, x, SOME (tagged n))
-         else case #constIx info c of SOME i => Array.update (boxConst, x, SOME i) | NONE => unsup "64-bit const")
+        if small then Array.update (constVal, x, SOME (tagged n))
+        else case #constIx info c of SOME i => Array.update (boxConst, x, SOME i) | NONE => unsup "64-bit const"
       (* the value the constants' table holds: a string *)
       fun tableConst (x, c) =
         let val ix = case #constIx info c of SOME i => i | NONE => unsup "string const" val d = newG ()

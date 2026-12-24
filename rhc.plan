@@ -788,6 +788,7 @@ program
   end
   use lib/native/backend/backend.build
     unit native:backend/target.sml lib/native/backend/target.sml ascii
+    unit native:backend/divide.sml lib/native/backend/divide.sml ascii
     unit native:backend/machine_sig.sml lib/native/backend/machine_sig.sml ascii
     unit native:backend/x64_machine.sml lib/native/backend/x64_machine.sml ascii
     unit native:backend/a64_machine.sml lib/native/backend/a64_machine.sml ascii
@@ -825,7 +826,7 @@ provenance
   input lib/compiler/mid_lang.build c327b451bc1f5e14b7b0653bc4fb1d5f76921a1d3b21c59ebeb6c41c0b135532
   input lib/compiler/mid.build 6cecbcdc32d0067bf4935722df8e8d5b992fe2d2bf5148fd9c2c9a84b2e887d1
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
-  input lib/native/backend/backend.build 4829dd8264172781119419dc161487b433845ec6b004586391c267f53299a975
+  input lib/native/backend/backend.build a2e840588791de38f6ad763fb82345687f8ad974dcd47f088f9c4ce830435351
   input lib/language/haskell/coretomid.build 1ac8295ab4667b50fbb8a7d73b43e8a477e0691b76347eec1f18f5b3034b9760
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
