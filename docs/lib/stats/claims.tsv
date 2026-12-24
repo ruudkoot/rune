@@ -1,0 +1,49 @@
+name	kind	signature	realisations	status	origin	source
+BAYESIAN	signature			required	declared	lib/stats/bayesian_sig.sml
+BAYES_MODEL	signature			required	declared	lib/stats/bayes_model_sig.sml
+BIJECTOR	signature			required	declared	lib/stats/bijector_sig.sml
+CAUSAL	signature			required	declared	lib/stats/causal_sig.sml
+ECONOMETRICS	signature			required	declared	lib/stats/econometrics_sig.sml
+GAM	signature			required	declared	lib/stats/gam_sig.sml
+GLM	signature			required	declared	lib/stats/glm_sig.sml
+HYPOTHESIS_TEST	signature			required	declared	lib/stats/hypothesis_test_sig.sml
+LOG_PROB	signature			required	declared	lib/stats/log_prob_sig.sml
+MCMC	signature			required	declared	lib/stats/mcmc_sig.sml
+MCMC_DIAG	signature			required	declared	lib/stats/mcmc_diag_sig.sml
+MIXED_EFFECTS	signature			required	declared	lib/stats/mixed_effects_sig.sml
+POWER	signature			required	declared	lib/stats/power_sig.sml
+REGRESSION	signature			required	declared	lib/stats/regression_sig.sml
+RESAMPLE	signature			required	declared	lib/stats/resample_sig.sml
+STATE_SPACE	signature			required	declared	lib/stats/state_space_sig.sml
+STATS_DATASET	signature			required	declared	lib/stats/stats_dataset_sig.sml
+STATS_DIST	signature			required	declared	lib/stats/stats_dist_sig.sml
+STATS_ERROR	signature			required	declared	lib/stats/stats_error_sig.sml
+STATS_FORMULA	signature			required	declared	lib/stats/stats_formula_sig.sml
+STATS_PRETTY	signature			required	declared	lib/stats/stats_pretty_sig.sml
+STATS_REPL	signature			required	declared	lib/stats/stats_repl_sig.sml
+SURVIVAL	signature			required	declared	lib/stats/survival_sig.sml
+TIME_SERIES	signature			required	declared	lib/stats/time_series_sig.sml
+BayesModel	structure	BAYES_MODEL		required	claimed	lib/stats/bayes_model.sml
+Bayesian	structure	BAYESIAN		required	claimed	lib/stats/bayesian.sml
+Bijector	structure	BIJECTOR		required	claimed	lib/stats/bijector.sml
+Causal	structure	CAUSAL		required	claimed	lib/stats/causal.sml
+Econometrics	structure	ECONOMETRICS		required	claimed	lib/stats/econometrics.sml
+Gam	structure	GAM		required	claimed	lib/stats/gam.sml
+Glm	structure	GLM		required	claimed	lib/stats/glm.sml
+HypothesisTest	structure	HYPOTHESIS_TEST		required	claimed	lib/stats/hypothesis_test.sml
+LogProb	structure	LOG_PROB		required	claimed	lib/stats/log_prob.sml
+Mcmc	structure	MCMC		required	claimed	lib/stats/mcmc.sml
+McmcDiag	structure	MCMC_DIAG		required	claimed	lib/stats/mcmc_diag.sml
+MixedEffects	structure	MIXED_EFFECTS		required	claimed	lib/stats/mixed_effects.sml
+Power	structure	POWER		required	claimed	lib/stats/power.sml
+Regression	structure	REGRESSION		required	claimed	lib/stats/regression.sml
+Resample	structure	RESAMPLE		required	claimed	lib/stats/resample.sml
+StateSpace	structure	STATE_SPACE		required	claimed	lib/stats/state_space.sml
+StatsDataset	structure	STATS_DATASET		required	claimed	lib/stats/stats_dataset.sml
+StatsDist	structure	STATS_DIST		required	claimed	lib/stats/stats_dist.sml
+StatsError	structure	STATS_ERROR		required	claimed	lib/stats/stats_error.sml
+StatsFormula	structure	STATS_FORMULA		required	claimed	lib/stats/stats_formula.sml
+StatsPretty	structure	STATS_PRETTY		required	claimed	lib/stats/stats_pretty.sml
+StatsRepl	structure	STATS_REPL		required	claimed	lib/stats/stats_repl.sml
+Survival	structure	SURVIVAL		required	claimed	lib/stats/survival.sml
+TimeSeries	structure	TIME_SERIES		required	claimed	lib/stats/time_series.sml

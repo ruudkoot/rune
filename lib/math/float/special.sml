@@ -47,6 +47,39 @@ struct
       end
     else Math.exp x - 1.0
 
+  val lnTwo = Math.ln 2.0
+
+  fun log1mexp x =
+    if Real.isNan x orelse x < 0.0 then nan
+    else if Real.== (x, 0.0) then Real.negInf
+    else if not (Real.isFinite x) then 0.0
+    else if x <= lnTwo then Math.ln (~(expm1 (~x)))
+    else log1p (~(Math.exp (~x)))
+
+  fun log1pexp x =
+    if Real.isNan x then nan
+    else if not (Real.isFinite x) then (if x > 0.0 then Real.posInf else 0.0)
+    else if x <= ~37.0 then Math.exp x
+    else if x <= 18.0 then log1p (Math.exp x)
+    else if x <= 33.3 then x + Math.exp (~x)
+    else x
+
+  fun logit p =
+    if Real.isNan p orelse p < 0.0 orelse p > 1.0 then nan
+    else if Real.== (p, 0.0) then Real.negInf
+    else if Real.== (p, 1.0) then Real.posInf
+    else if p >= 0.25 andalso p <= 0.75 then
+      let val d = p - 0.5
+      in log1p (2.0 * d / (0.5 - d)) end
+    else Math.ln (p / (1.0 - p))
+
+  fun expit x =
+    if Real.isNan x then nan
+    else if x >= 0.0 then 1.0 / (1.0 + Math.exp (~x))
+    else
+      let val e = Math.exp x
+      in e / (1.0 + e) end
+
   fun hypot (x, y) =
     if (not (Real.isFinite x) andalso not (Real.isNan x))
        orelse (not (Real.isFinite y) andalso not (Real.isNan y)) then
@@ -131,7 +164,7 @@ struct
       y * (xnum + Vector.sub (codyA, 3)) / (xden + Vector.sub (codyB, 3))
     end
 
-  fun erfcMedium y =
+  fun erfcxMediumRaw y =
     let
       fun loop (i, xnum, xden) =
         if i >= 7 then (xnum, xden)
@@ -140,32 +173,54 @@ struct
                 (xnum + Vector.sub (codyC, i)) * y,
                 (xden + Vector.sub (codyD, i)) * y)
       val (xnum, xden) = loop (0, Vector.sub (codyC, 8) * y, y)
-      val res = (xnum + Vector.sub (codyC, 7)) / (xden + Vector.sub (codyD, 7))
+    in
+      (xnum + Vector.sub (codyC, 7)) / (xden + Vector.sub (codyD, 7))
+    end
+
+  fun erfcMedium y =
+    let
+      val res = erfcxMediumRaw y
       val ysq = Real.realFloor (y * 16.0) / 16.0
       val dl = (y - ysq) * (y + ysq)
     in
       Math.exp (~(ysq * ysq)) * Math.exp (~dl) * res
     end
 
+  fun erfcxLargeRaw y =
+    let
+      val ysq = 1.0 / (y * y)
+      fun loop (i, xnum, xden) =
+        if i >= 4 then (xnum, xden)
+        else
+          loop (i + 1,
+                (xnum + Vector.sub (codyP, i)) * ysq,
+                (xden + Vector.sub (codyQ, i)) * ysq)
+      val (xnum, xden) = loop (0, Vector.sub (codyP, 5) * ysq, ysq)
+      val r = ysq * (xnum + Vector.sub (codyP, 4)) / (xden + Vector.sub (codyQ, 4))
+    in
+      (invSqrtPi - r) / y
+    end
+
   fun erfcLarge y =
     if y > 26.543 then 0.0
     else
       let
-        val ysq = 1.0 / (y * y)
-        fun loop (i, xnum, xden) =
-          if i >= 4 then (xnum, xden)
-          else
-            loop (i + 1,
-                  (xnum + Vector.sub (codyP, i)) * ysq,
-                  (xden + Vector.sub (codyQ, i)) * ysq)
-        val (xnum, xden) = loop (0, Vector.sub (codyP, 5) * ysq, ysq)
-        val r = ysq * (xnum + Vector.sub (codyP, 4)) / (xden + Vector.sub (codyQ, 4))
-        val res = (invSqrtPi - r) / y
+        val res = erfcxLargeRaw y
         val ysq16 = Real.realFloor (y * 16.0) / 16.0
         val dl = (y - ysq16) * (y + ysq16)
       in
         Math.exp (~(ysq16 * ysq16)) * Math.exp (~dl) * res
       end
+
+  fun erfcx x =
+    if Real.isNan x then nan
+    else if not (Real.isFinite x) then (if x > 0.0 then 0.0 else Real.posInf)
+    else if x < 0.0 then
+      let val ax = ~x
+      in if ax >= 27.0 then Real.posInf else 2.0 * Math.exp (ax * ax) - erfcx ax end
+    else if x <= 0.46875 then Math.exp (x * x) * (1.0 - erfSmall x)
+    else if x <= 4.0 then erfcxMediumRaw x
+    else erfcxLargeRaw x
 
   fun erf x =
     if Real.isNan x then nan
@@ -199,6 +254,21 @@ struct
         else
           let val r = erfcLarge y
           in if x < 0.0 then 2.0 - r else r end
+      end
+
+  fun logNdtr x =
+    if Real.isNan x then nan
+    else if not (Real.isFinite x) then (if x > 0.0 then 0.0 else Real.negInf)
+    else if x > 0.0 then log1p (~0.5 * erfc (x / sqrtTwo))
+    else if x >= ~20.0 then Math.ln (0.5 * erfc (~x / sqrtTwo))
+    else
+      let
+        val z = ~x / sqrtTwo
+        val logEx =
+          if z > 1.0e100 then Math.ln invSqrtPi - Math.ln z
+          else Math.ln (erfcx z)
+      in
+        ~0.5 * x * x - lnTwo + logEx
       end
 
   (* ---- erfinv via shared Wichura AS 241 + Halley refinement ---- *)
@@ -319,6 +389,156 @@ struct
            - 1.0 / 120.0) * inv2 + 1.0 / 12.0
       in
         acc + Math.ln v - 0.5 * inv - inv2 * tail
+      end
+
+  (* Even Bernoulli numbers B_2, B_4, ..., B_24 *)
+  val bernoulliEven : real vector = Vector.fromList [
+    1.0 / 6.0,
+    ~1.0 / 30.0,
+    1.0 / 42.0,
+    ~1.0 / 30.0,
+    5.0 / 66.0,
+    ~691.0 / 2730.0,
+    7.0 / 6.0,
+    ~3617.0 / 510.0,
+    43867.0 / 798.0,
+    ~174611.0 / 330.0,
+    854513.0 / 138.0,
+    ~236364091.0 / 2730.0
+  ]
+
+  fun trigamma x =
+    if Real.isNan x then nan
+    else if not (Real.isFinite x) then (if x > 0.0 then 0.0 else nan)
+    else if x <= 0.0 then
+      if Real.== (x, Real.realFloor x) then nan
+      else
+        let
+          val f = x - Real.realFloor x
+          val s = Math.sin (Math.pi * f)
+          val csc = Math.pi / s
+        in
+          ~(trigamma (1.0 - x)) + csc * csc
+        end
+    else
+      let
+        fun shift (v, acc) =
+          if v >= 10.0 then (v, acc)
+          else shift (v + 1.0, acc + 1.0 / (v * v))
+        val (v, acc) = shift (x, 0.0)
+        val inv = 1.0 / v
+        val inv2 = inv * inv
+        val tail =
+          (((((((Vector.sub (bernoulliEven, 7) * inv2 + Vector.sub (bernoulliEven, 6)) * inv2
+                 + Vector.sub (bernoulliEven, 5)) * inv2 + Vector.sub (bernoulliEven, 4)) * inv2
+               + Vector.sub (bernoulliEven, 3)) * inv2 + Vector.sub (bernoulliEven, 2)) * inv2
+             + Vector.sub (bernoulliEven, 1)) * inv2 + Vector.sub (bernoulliEven, 0))
+      in
+        acc + inv * (1.0 + 0.5 * inv + inv2 * tail)
+      end
+
+  (* Evaluate Q_n(t) = pi^(n+1) * (d^n/du^n cot u)|_{cot u = t}, where
+     Q_0(t) = pi * t and Q_{k+1}(t) = -pi * (1 + t^2) * Q_k'(t). *)
+  fun cotDerivPoly (n : int, t : real) : real =
+    let
+      (* Polynomial coefficients c[0..deg] for Q_k(t) *)
+      val c = Array.array (n + 2, 0.0)
+      val () = Array.update (c, 1, Math.pi)
+      fun step (k, deg) =
+        if k >= n then deg
+        else
+          let
+            (* Compute Q_{k+1}(t) = -pi * (1 + t^2) * sum_{j=1}^deg j * c[j] * t^(j-1) *)
+            val next = Array.array (deg + 2, 0.0)
+            fun accum j =
+              if j > deg then ()
+              else
+                let val d = ~(Math.pi) * Real.fromInt j * Array.sub (c, j)
+                in
+                  Array.update (next, j - 1, Array.sub (next, j - 1) + d);
+                  Array.update (next, j + 1, Array.sub (next, j + 1) + d);
+                  accum (j + 1)
+                end
+            val () = accum 1
+            val deg' = deg + 1
+            fun copy i =
+              if i > deg' then ()
+              else (Array.update (c, i, Array.sub (next, i)); copy (i + 1))
+          in
+            copy 0;
+            step (k + 1, deg')
+          end
+      val degFinal = step (0, 1)
+      fun horner (i, acc) =
+        if i < 0 then acc
+        else horner (i - 1, acc * t + Array.sub (c, i))
+    in
+      horner (degFinal, 0.0)
+    end
+
+  fun polygamma (n : int, x : real) : real =
+    if n < 0 orelse Real.isNan x then nan
+    else if n = 0 then digamma x
+    else if n = 1 then trigamma x
+    else if not (Real.isFinite x) then (if x > 0.0 then 0.0 else nan)
+    else if x <= 0.0 then
+      if Real.== (x, Real.realFloor x) then nan
+      else
+        let
+          val f = x - Real.realFloor x
+          val cotPi =
+            if Real.== (f, 0.5) then 0.0
+            else Math.cos (Math.pi * f) / Math.sin (Math.pi * f)
+          val sgnRef = if (n mod 2) = 0 then 1.0 else ~1.0
+        in
+          sgnRef * polygamma (n, 1.0 - x) - cotDerivPoly (n, cotPi)
+        end
+    else
+      let
+        val fnr = Real.fromInt n
+        val sgn = if (n mod 2) = 1 then 1.0 else ~1.0
+        val logFactN = lgammaPos (fnr + 1.0)
+        val logFactNm1 = lgammaPos fnr
+        val targetV = Real.max (10.0, 0.6 * fnr + 6.0)
+        fun shift (v, acc) =
+          if v >= targetV then (v, acc, false)
+          else
+            let val lp = logFactN - (fnr + 1.0) * Math.ln v
+            in
+              if lp > 709.78 then (v, Real.posInf, true)
+              else shift (v + 1.0, acc + Math.exp lp)
+            end
+        val (v, shiftSum, overflowed) = shift (x, 0.0)
+      in
+        if overflowed then sgn * Real.posInf
+        else
+          let
+            val inv = 1.0 / v
+            val inv2 = inv * inv
+            val nBern = Vector.length bernoulliEven
+            fun asympLoop (k, binom, invPow, sum) =
+              if k > nBern then sum
+              else
+                let
+                  val fk2 = Real.fromInt (2 * k)
+                  val binom' =
+                    binom * (fnr + fk2 - 2.0) * (fnr + fk2 - 1.0)
+                    / ((fk2 - 1.0) * fk2)
+                  val invPow' = invPow * inv2
+                  val term = Vector.sub (bernoulliEven, k - 1) * binom' * invPow'
+                  val sum' = sum + term
+                in
+                  if Real.abs term <= 1.0e~16 * Real.abs sum' then sum'
+                  else asympLoop (k + 1, binom', invPow', sum')
+                end
+            val asymp = asympLoop (1, 1.0, 1.0, 1.0 + 0.5 * fnr * inv)
+            val logPref = logFactNm1 - fnr * Math.ln v
+            val asympVal =
+              if logPref > 709.78 then Real.posInf
+              else Math.exp logPref * asymp
+          in
+            sgn * (shiftSum + asympVal)
+          end
       end
 
   fun lbeta (a, b) =
@@ -482,6 +702,79 @@ struct
         if res < 0.0 then 0.0 else if res > 1.0 then 1.0 else res
       end
 
+  (* ---- Owen's T function ---- *)
+
+  val gl24Half : (real * real) vector = Vector.fromList [
+    (6.40568928626056300e~02, 1.27938195346752215e~01),
+    (1.91118867473616311e~01, 1.25837456346828303e~01),
+    (3.15042679696163397e~01, 1.21670472927803419e~01),
+    (4.33793507626045127e~01, 1.15505668053725613e~01),
+    (5.45421471388839563e~01, 1.07444270115965607e~01),
+    (6.48093651936975546e~01, 9.76186521041140648e~02),
+    (7.40124191578554358e~01, 8.61901615319532882e~02),
+    (8.20001985973902947e~01, 7.33464814110804109e~02),
+    (8.86415527004400960e~01, 5.92985849154367417e~02),
+    (9.38274552002732798e~01, 4.42774388174195510e~02),
+    (9.74728555971309474e~01, 2.85313886289337432e~02),
+    (9.95187219997021311e~01, 1.23412297999870909e~02)
+  ]
+
+  fun owensTUnit (hv : real, av : real) : real =
+    let
+      val h2 = 0.5 * hv * hv
+    in
+      if h2 > 750.0 then 0.0
+      else
+        let
+          val upper = Real.min (av, 9.0 / hv)
+          val half = 0.5 * upper
+          val factorOut = h2 < 700.0
+          val e0 = if factorOut then Math.exp (~h2) else 1.0
+          fun evalT t =
+            let val t2 = t * t
+            in
+              if factorOut then Math.exp (~h2 * t2) / (1.0 + t2)
+              else Math.exp (~h2 * (1.0 + t2)) / (1.0 + t2)
+            end
+          fun loop (i, acc) =
+            if i >= 12 then acc
+            else
+              let
+                val (xi, wi) = Vector.sub (gl24Half, i)
+                val t1 = half * (1.0 + xi)
+                val t2 = half * (1.0 - xi)
+              in
+                loop (i + 1, acc + wi * (evalT t1 + evalT t2))
+              end
+          val integral = half * e0 * loop (0, 0.0)
+        in
+          integral / (2.0 * Math.pi)
+        end
+    end
+
+  fun owensT (h : real, a : real) : real =
+    if Real.isNan h orelse Real.isNan a then nan
+    else if Real.== (a, 0.0) then 0.0
+    else
+      let
+        val sgn = if a < 0.0 then ~1.0 else 1.0
+        val ah = Real.abs h
+        val aa = Real.abs a
+      in
+        if not (Real.isFinite ah) then 0.0
+        else if not (Real.isFinite aa) then sgn * 0.25 * erfc (ah / sqrtTwo)
+        else if Real.== (ah, 0.0) then sgn * Math.atan aa / (2.0 * Math.pi)
+        else if aa <= 1.0 then sgn * owensTUnit (ah, aa)
+        else
+          let
+            val qh = 0.5 * erfc (ah / sqrtTwo)
+            val qah = 0.5 * erfc ((aa * ah) / sqrtTwo)
+            val raw = 0.5 * (qh + qah) - qh * qah - owensTUnit (aa * ah, 1.0 / aa)
+          in
+            sgn * Real.max (0.0, raw)
+          end
+      end
+
   (* ---- Bessel J_0, J_1, J_n (Miller backward recurrence + Hankel asymptotic) ---- *)
 
   fun besselHankel (n : int, x : real) : real =
@@ -615,6 +908,390 @@ struct
                 end
             val s = asymp (1, 1.0, 1.0, 1.0)
           in (Math.exp ax / Math.sqrt (2.0 * Math.pi * ax)) * s end
+      end
+
+  (* ---- Modified Bessel functions I_nu, I_nu^e, K_nu, K_nu^e ---- *)
+
+  (* Maclaurin coefficients of 1 / Gamma(1 + t) for Temme K_mu series on |mu| <= 0.5 *)
+  val invGammaCoeffs : real vector = Vector.fromList [
+    1.0,
+    0.57721566490153286061,
+    ~0.65587807152025388108,
+    ~0.042002635034095235529,
+    0.1665386113822914895,
+    ~0.042197734555544336748,
+    ~0.0096219715278769735621,
+    0.0072189432466630995424,
+    ~0.0011651675918590651121,
+    ~0.00021524167411495097282,
+    0.00012805028238811618615,
+    ~0.000020134854780788238656,
+    ~1.2504934821426706573e~6,
+    1.1330272319816958824e~6,
+    ~2.0563384169776071035e~7,
+    6.1160951044814158179e~9,
+    5.0020076444692229301e~9,
+    ~1.1812745704870201446e~9,
+    1.0434267116911005105e~10,
+    7.782263439905071254e~12,
+    ~3.6968056186422057082e~12,
+    5.100370287454475979e~13,
+    ~2.0583260535665067832e~14
+  ]
+
+  fun temmeGammaPair (mu : real) : real * real * real * real =
+    let
+      val mu2 = mu * mu
+      fun evenLoop (m, p, acc) =
+        let val idx = 2 * m
+        in
+          if idx >= Vector.length invGammaCoeffs then acc
+          else evenLoop (m + 1, p * mu2, acc + Vector.sub (invGammaCoeffs, idx) * p)
+        end
+      fun oddLoop (m, p, acc) =
+        let val idx = 2 * m + 1
+        in
+          if idx >= Vector.length invGammaCoeffs then acc
+          else oddLoop (m + 1, p * mu2, acc + Vector.sub (invGammaCoeffs, idx) * p)
+        end
+      val gam2 = evenLoop (0, 1.0, 0.0)
+      val gam1 = ~(oddLoop (0, 1.0, 0.0))
+      val g1p = gam2 - mu * gam1
+      val g1m = gam2 + mu * gam1
+    in
+      (gam1, gam2, g1p, g1m)
+    end
+
+  fun temmeKSmall (mu : real, x : real) : real * real =
+    let
+      val x2 = 0.5 * x
+      val x22 = x2 * x2
+      val b = Math.ln (2.0 / x)
+      val d = mu * b
+      val (gam1, gam2, g1p, g1m) = temmeGammaPair mu
+      val shMu =
+        if Real.abs mu > 1.0e~7 then 0.5 * (Math.exp d - Math.exp (~d)) / mu
+        else b * (1.0 + d * d / 6.0 + d * d * d * d / 120.0)
+      val fact =
+        if Real.abs mu > 1.0e~7 then (mu * Math.pi) / Math.sin (mu * Math.pi)
+        else
+          let val s = mu * Math.pi
+          in 1.0 + s * s / 6.0 + 7.0 * s * s * s * s / 360.0 end
+      val f0 = fact * (0.5 * (Math.exp d + Math.exp (~d)) * gam1 + shMu * gam2)
+      val p0 = 0.5 * Math.exp d / g1p
+      val q0 = 0.5 * Math.exp (~d) / g1m
+      fun loop (k, f, p, q, c, sumK, sum1) =
+        if k > 80 then (sumK, 2.0 * sum1 / x)
+        else
+          let
+            val fk = Real.fromInt k
+            val f' = (fk * f + p + q) / (fk * fk - mu * mu)
+            val c' = c * x22 / fk
+            val p' = p / (fk - mu)
+            val q' = q / (fk + mu)
+            val termK = c' * f'
+            val sumK' = sumK + termK
+            val sum1' = sum1 + c' * (p' - fk * f')
+          in
+            if Real.abs termK <= 1.0e~16 * Real.abs sumK' then
+              (sumK', 2.0 * sum1' / x)
+            else
+              loop (k + 1, f', p', q', c', sumK', sum1')
+          end
+    in
+      loop (1, f0, p0, q0, 1.0, f0, p0)
+    end
+
+  fun steedKLarge (mu : real, x : real) : real * real =
+    let
+      val tiny = 1.0e~300
+      val xmu2 = mu * mu
+      val b0 = 2.0 * (1.0 + x)
+      val d0 = 1.0 / b0
+      val a1 = 0.25 - xmu2
+      fun loop (i, a, b, c, d, delh, h, q1, q2, qc, s) =
+        if i > 1000 then (h, s)
+        else
+          let
+            val a' = a - Real.fromInt (2 * (i - 1))
+            val c' = ~a' * c / Real.fromInt i
+            val qnew = (q1 - b * q2) / a'
+            val qc' = qc + c' * qnew
+            val b' = b + 2.0
+            val denom = b' + a' * d
+            val d' = 1.0 / (if Real.abs denom < tiny then tiny else denom)
+            val delh' = (b' * d' - 1.0) * delh
+            val h' = h + delh'
+            val dels = qc' * delh'
+            val s' = s + dels
+          in
+            if Real.abs dels <= 1.0e~16 * Real.abs s' then (h', s')
+            else loop (i + 1, a', b', c', d', delh', h', q2, qnew, qc', s')
+          end
+      val (hRaw, sFinal) =
+        if Real.== (a1, 0.0) then (d0, 1.0)
+        else loop (2, ~a1, b0, a1, d0, d0, d0, 0.0, 1.0, a1, 1.0 + a1 * d0)
+      val h = a1 * hRaw
+      val kMuE = Math.sqrt (Math.pi / (2.0 * x)) / sFinal
+      val kMu1E = kMuE * (mu + x + 0.5 - h) / x
+    in
+      (kMuE, kMu1E)
+    end
+
+  fun cf1BesselI (nu : real, x : real) : real =
+    let
+      val tiny = 1.0e~300
+      val maxIt = Int.max (10000, Real.ceil (2.0 * x) + 500)
+      fun loop (k, c, d, f) =
+        if k > maxIt then f
+        else
+          let
+            val bk = 2.0 * (nu + Real.fromInt k) / x
+            val dDen = bk + d
+            val d' = 1.0 / (if Real.abs dDen < tiny then tiny else dDen)
+            val c' = bk + 1.0 / (if Real.abs c < tiny then tiny else c)
+            val delta = c' * d'
+            val f' = f * delta
+          in
+            if k > 1 andalso Real.abs (delta - 1.0) <= 1.0e~16 then f'
+            else loop (k + 1, c', d', f')
+          end
+    in
+      loop (1, tiny, 0.0, tiny)
+    end
+
+  fun hankelIKLog (nu : real, x : real) : real * real =
+    let
+      val mu = 4.0 * nu * nu
+      val x8 = 8.0 * x
+      fun loop (k, term, sgn, sK, sI) =
+        if k > 80 then (sI, sK)
+        else
+          let
+            val odd = Real.fromInt (2 * k - 1)
+            val term' = term * (mu - odd * odd) / (Real.fromInt k * x8)
+            val sgn' = ~sgn
+            val sK' = sK + term'
+            val sI' = sI + sgn' * term'
+          in
+            if Real.abs term' <= 1.0e~16 * Real.min (Real.abs sK', Real.abs sI') then (sI', sK')
+            else loop (k + 1, term', sgn', sK', sI')
+          end
+      val (sI, sK) = loop (1, 1.0, 1.0, 1.0, 1.0)
+      val logIe = Math.ln sI - 0.5 * Math.ln (2.0 * Math.pi * x)
+      val logKe = 0.5 * Math.ln (Math.pi / (2.0 * x)) + Math.ln sK
+    in
+      (logIe, logKe)
+    end
+
+  fun debyeIKLog (nu : real, x : real) : real * real =
+    let
+      val z = x / nu
+      val sq = Math.sqrt (1.0 + z * z)
+      val lnz = Math.ln (z / (1.0 + sq))
+      val etaMinusZ = 1.0 / (z + sq) + lnz
+      val p = 1.0 / sq
+      val p2 = p * p
+      val p4 = p2 * p2
+      val u1 = (3.0 * p - 5.0 * p * p2) / 24.0
+      val u2 = p2 * (81.0 - 462.0 * p2 + 385.0 * p4) / 1152.0
+      val u3 = p * p2 * (30375.0 - 369603.0 * p2 + 765765.0 * p4 - 425425.0 * p4 * p2) / 414720.0
+      val u4 = p4 * (4465125.0 - 94121676.0 * p2 + 349922430.0 * p4
+                     - 446185740.0 * p4 * p2 + 185910725.0 * p4 * p4) / 39813120.0
+      val u5 = p * p4 * (1519035525.0 - 49286948607.0 * p2 + 284499769554.0 * p4
+                         - 614135872350.0 * p4 * p2 + 566098157625.0 * p4 * p4
+                         - 188699385875.0 * p4 * p4 * p2) / 6688604160.0
+      val inv1 = 1.0 / nu
+      val inv2 = inv1 * inv1
+      val inv3 = inv2 * inv1
+      val inv4 = inv2 * inv2
+      val inv5 = inv4 * inv1
+      val oddTerms = u1 * inv1 + u3 * inv3 + u5 * inv5
+      val evenTerms = 1.0 + u2 * inv2 + u4 * inv4
+      val sI = evenTerms + oddTerms
+      val sK = evenTerms - oddTerms
+      val logIe = nu * etaMinusZ - 0.5 * Math.ln (2.0 * Math.pi * nu * sq) + Math.ln sI
+      val logKe = ~(nu * etaMinusZ) + 0.5 * Math.ln (Math.pi / (2.0 * nu * sq)) + Math.ln sK
+    in
+      (logIe, logKe)
+    end
+
+  (* Returns (logIe, logKe) for nu >= 0 and finite x > 0. *)
+  fun besselIKPosLog (nu : real, x : real) : real * real =
+    if x >= 60.0 andalso 4.0 * x >= nu * nu then
+      hankelIKLog (nu, x)
+    else if nu >= 100.0 andalso x > 2000.0 then
+      debyeIKLog (nu, x)
+    else if x <= 2.0 then
+      let
+        (* Power series for I_nu(x) *)
+        val x22 = 0.25 * x * x
+        fun iSeries (k, term, sum) =
+          if k > 100 then sum
+          else
+            let
+              val fk = Real.fromInt k
+              val term' = term * x22 / (fk * (nu + fk))
+              val sum' = sum + term'
+            in
+              if term' <= 1.0e~16 * sum' then sum'
+              else iSeries (k + 1, term', sum')
+            end
+        val sumI = iSeries (1, 1.0, 1.0)
+        val logIe = nu * Math.ln (0.5 * x) - lgammaPos (nu + 1.0) - x + Math.ln sumI
+
+        (* Temme K_mu + forward recurrence *)
+        val nInt = Real.round nu
+        val mu = nu - Real.fromInt nInt
+        val (kMu, kMu1) = temmeKSmall (mu, x)
+        val ex = Math.exp x
+        fun kUp (m, km1, kcur, logSc) =
+          if m >= nInt then
+            if km1 <= 0.0 then Real.negInf
+            else Math.ln km1 + logSc
+          else
+            let
+              val twoNuX = 2.0 * (mu + Real.fromInt (m + 1)) / x
+              val kp1 = twoNuX * kcur + km1
+            in
+              if kp1 > 1.0e100 then
+                kUp (m + 1, kcur * 1.0e~100, kp1 * 1.0e~100, logSc + 100.0 * Math.ln 10.0)
+              else
+                kUp (m + 1, kcur, kp1, logSc)
+            end
+        val logKe = kUp (0, kMu * ex, kMu1 * ex, 0.0)
+      in
+        (logIe, logKe)
+      end
+    else
+      let
+        val nInt = Real.round nu
+        val mu = nu - Real.fromInt nInt
+        val rNu = cf1BesselI (nu, x)
+        val (kMuE, kMu1E) = steedKLarge (mu, x)
+        fun kUp (m, km1, kcur, logSc) =
+          if m >= nInt then
+            if km1 <= 0.0 then Real.negInf
+            else Math.ln km1 + logSc
+          else
+            let
+              val twoNuX = 2.0 * (mu + Real.fromInt (m + 1)) / x
+              val kp1 = twoNuX * kcur + km1
+            in
+              if kp1 > 1.0e100 then
+                kUp (m + 1, kcur * 1.0e~100, kp1 * 1.0e~100, logSc + 100.0 * Math.ln 10.0)
+              else
+                kUp (m + 1, kcur, kp1, logSc)
+            end
+        val logKe = kUp (0, kMuE, kMu1E, 0.0)
+
+        fun iDown (m, icur, ip1, logSc) =
+          if m <= 0 then (icur, ip1, logSc)
+          else
+            let
+              val twoNuX = 2.0 * (mu + Real.fromInt m) / x
+              val im1 = twoNuX * icur + ip1
+            in
+              if im1 > 1.0e100 then
+                iDown (m - 1, im1 * 1.0e~100, icur * 1.0e~100, logSc + 100.0 * Math.ln 10.0)
+              else
+                iDown (m - 1, im1, icur, logSc)
+            end
+        val (iMu, iMu1, logScaleI) = iDown (nInt, 1.0, rNu, 0.0)
+        val iMuE = 1.0 / (x * (kMu1E + (iMu1 / iMu) * kMuE))
+        val logIe = Math.ln iMuE - Math.ln iMu - logScaleI
+      in
+        (logIe, logKe)
+      end
+
+  fun safeExp logv =
+    if Real.isNan logv then nan
+    else if logv > 709.78 then Real.posInf
+    else if logv < ~745.2 then 0.0
+    else Math.exp logv
+
+  fun besselK (nu : real, x : real) : real =
+    if Real.isNan nu orelse Real.isNan x orelse not (Real.isFinite nu) orelse x < 0.0 then nan
+    else if Real.== (x, 0.0) then Real.posInf
+    else if not (Real.isFinite x) then 0.0
+    else
+      let val (_, logKe) = besselIKPosLog (Real.abs nu, x)
+      in safeExp (logKe - x) end
+
+  fun besselKe (nu : real, x : real) : real =
+    if Real.isNan nu orelse Real.isNan x orelse not (Real.isFinite nu) orelse x < 0.0 then nan
+    else if Real.== (x, 0.0) then Real.posInf
+    else if not (Real.isFinite x) then 0.0
+    else
+      let val (_, logKe) = besselIKPosLog (Real.abs nu, x)
+      in safeExp logKe end
+
+  fun isIntReal r = Real.isFinite r andalso Real.== (r, Real.realFloor r)
+
+  fun besselI (nu : real, x : real) : real =
+    if Real.isNan nu orelse Real.isNan x orelse not (Real.isFinite nu) then nan
+    else if Real.== (x, 0.0) then
+      if Real.== (nu, 0.0) then 1.0
+      else if nu > 0.0 orelse isIntReal nu then 0.0
+      else Real.posInf
+    else if x < 0.0 then
+      if not (isIntReal nu) then nan
+      else
+        let
+          val ki = Real.round (Real.realRound nu) handle Overflow => 0
+          val sgn = if (ki mod 2) = 0 then 1.0 else ~1.0
+        in
+          sgn * besselI (nu, ~x)
+        end
+    else if not (Real.isFinite x) then Real.posInf
+    else if nu >= 0.0 then
+      let val (logIe, _) = besselIKPosLog (nu, x)
+      in safeExp (logIe + x) end
+    else if isIntReal nu then
+      let val (logIe, _) = besselIKPosLog (~nu, x)
+      in safeExp (logIe + x) end
+    else
+      let
+        val mu = ~nu
+        val (logIe, logKe) = besselIKPosLog (mu, x)
+        val iPart = safeExp (logIe + x)
+        val s = sinPiReal mu
+      in
+        if Real.== (s, 0.0) then iPart
+        else iPart + (2.0 / Math.pi) * s * safeExp (logKe - x)
+      end
+
+  fun besselIe (nu : real, x : real) : real =
+    if Real.isNan nu orelse Real.isNan x orelse not (Real.isFinite nu) then nan
+    else if Real.== (x, 0.0) then
+      if Real.== (nu, 0.0) then 1.0
+      else if nu > 0.0 orelse isIntReal nu then 0.0
+      else Real.posInf
+    else if x < 0.0 then
+      if not (isIntReal nu) then nan
+      else
+        let
+          val ki = Real.round (Real.realRound nu) handle Overflow => 0
+          val sgn = if (ki mod 2) = 0 then 1.0 else ~1.0
+        in
+          sgn * besselIe (nu, ~x)
+        end
+    else if not (Real.isFinite x) then 0.0
+    else if nu >= 0.0 then
+      let val (logIe, _) = besselIKPosLog (nu, x)
+      in safeExp logIe end
+    else if isIntReal nu then
+      let val (logIe, _) = besselIKPosLog (~nu, x)
+      in safeExp logIe end
+    else
+      let
+        val mu = ~nu
+        val (logIe, logKe) = besselIKPosLog (mu, x)
+        val iPart = safeExp logIe
+        val s = sinPiReal mu
+      in
+        if Real.== (s, 0.0) then iPart
+        else iPart + (2.0 / Math.pi) * s * safeExp (logKe - 2.0 * x)
       end
 
   (* ---- Unnormalized cardinal sine sin(x) / x ---- *)

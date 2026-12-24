@@ -1,0 +1,230 @@
+{
+ "signatures": {
+  "STATS_PLOT": {
+   "doc": "Publication-ready statistical, survival, time-series, and ArviZ/bayesplot\nBayesian diagnostic visualizations over `lib/stats`, `lib/plot`, and\n`lib/viz`.\n\n",
+   "page": "sig/STATS_PLOT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "plot_opts",
+     "spec": "type plot_opts = {\n  title : string option,\n  xLabel : string option,\n  yLabel : string option,\n  widthPt : real,\n  heightPt : real,\n  theme : StatsPlotTheme.t\n}",
+     "doc": "Shared figure layout, label overrides, and theme options for all `StatsPlot` charts.\n\n",
+     "page": "sig/STATS_PLOT.md#type-plot_opts"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOpts",
+     "spec": "val defaultOpts : plot_opts",
+     "doc": "Default `plot_opts` (`432 x 288 pt`, `StatsPlotTheme.publication`, automatic labels).\n\n**Example** `Real.== (#widthPt defaultOpts, 432.0)`\n\n",
+     "page": "sig/STATS_PLOT.md#val-defaultopts"
+    },
+    {
+     "kind": "val",
+     "name": "regressionDiagnostics4Panel",
+     "spec": "val regressionDiagnostics4Panel : plot_opts -> Regression.ols_fit -> Plot.figure",
+     "doc": "`regressionDiagnostics4Panel opts fit` plots a 2x2 OLS residual, Q-Q, scale-location, and Cook's distance figure.\n\n**Raises** `StatsError.Error` on invalid `opts`, insufficient degrees of freedom, or non-finite diagnostics.\n\n",
+     "page": "sig/STATS_PLOT.md#val-regressiondiagnostics4panel"
+    },
+    {
+     "kind": "val",
+     "name": "coefForestPlot",
+     "spec": "val coefForestPlot : plot_opts -> {\n  rows : Regression.coef_row vector,\n  dropIntercept : bool,\n  nullValue : real\n} -> Plot.figure",
+     "doc": "`coefForestPlot opts spec` plots a horizontal forest of regression estimates and CIs around `nullValue`.\n\n**Raises** `StatsError.Error` on invalid `opts`, empty `rows`, or non-finite estimates or bounds.\n\n",
+     "page": "sig/STATS_PLOT.md#val-coefforestplot"
+    },
+    {
+     "kind": "val",
+     "name": "caterpillarPlot",
+     "spec": "val caterpillarPlot : plot_opts -> {\n  block : MixedEffects.random_effect_block,\n  colIdx : int,\n  zCrit : real,\n  maxDisplay : int option\n} -> Plot.figure",
+     "doc": "`caterpillarPlot opts spec` plots sorted random-effect BLUPs and posterior intervals for column `colIdx`.\n\n**Raises** `StatsError.Error` on invalid `opts`, out-of-range `colIdx`, invalid `zCrit`/`maxDisplay`, or shape mismatch.\n\n",
+     "page": "sig/STATS_PLOT.md#val-caterpillarplot"
+    },
+    {
+     "kind": "val",
+     "name": "gamSmoothPlot",
+     "spec": "val gamSmoothPlot : plot_opts -> {\n  fit : Gam.gam_fit,\n  smoothIdx : int,\n  xGrid : Tensor.f64,\n  xParametricNew : Tensor.f64 option,\n  otherSmooths : Gam.predict_smooth list option,\n  rugX : Tensor.f64 option,\n  zCrit : real\n} -> Plot.figure",
+     "doc": "`gamSmoothPlot opts spec` plots a fitted GAM smooth term over `xGrid` with confidence band and optional rug.\n\n**Raises** `StatsError.Error` on invalid `opts`, invalid `smoothIdx`/`zCrit`, shape mismatch, or prediction error.\n\n",
+     "page": "sig/STATS_PLOT.md#val-gamsmoothplot"
+    },
+    {
+     "kind": "val",
+     "name": "eventStudyPlot",
+     "spec": "val eventStudyPlot : plot_opts -> Causal.event_study_result -> Plot.figure",
+     "doc": "`eventStudyPlot opts res` plots dynamic event-study ATT estimates, CIs, and pre-trend p-value.\n\n**Raises** `StatsError.Error` on invalid `opts`, empty `res`, shape mismatch, or non-finite entries.\n\n",
+     "page": "sig/STATS_PLOT.md#val-eventstudyplot"
+    },
+    {
+     "kind": "val",
+     "name": "rddPlot",
+     "spec": "val rddPlot : plot_opts -> {\n  y : Tensor.f64,\n  running : Tensor.f64,\n  cutoff : real,\n  result : Causal.rdd_result,\n  nBins : int\n} -> Plot.figure",
+     "doc": "`rddPlot opts spec` plots binned outcome means, local-linear fits, and cutoff jump for an RDD design.\n\n**Raises** `StatsError.Error` on invalid `opts`, empty/non-finite inputs, `nBins < 2`, or shape mismatch.\n\n",
+     "page": "sig/STATS_PLOT.md#val-rddplot"
+    },
+    {
+     "kind": "val",
+     "name": "kaplanMeierPlot",
+     "spec": "val kaplanMeierPlot : plot_opts -> {\n  curves : (string * Survival.km_fit) list,\n  showCi : bool,\n  showCensorTicks : bool,\n  pValue : real option,\n  showRiskTable : bool\n} -> Plot.figure",
+     "doc": "`kaplanMeierPlot opts spec` plots step Kaplan-Meier survival curves with optional CI bands, censor ticks, and risk table.\n\n**Raises** `StatsError.Error` on invalid `opts`, empty `curves`, invalid `pValue`, or non-finite fit tensors.\n\n**Example** `let val t = Tensor.fromRealVector ([4], RealVector.fromList [1.0, 2.0, 3.0, 4.0]) val e = Tensor.fromList TensorDtype.i64 ([4], [1, 0, 1, 1]) val km = Survival.kaplanMeier {time = t, event = e, entry = NONE, weights = NONE, confLevel = 0.95} val sc = Plot.toDraw (FontBook.default ()) (kaplanMeierPlot defaultOpts {curves = [(\"Arm A\", km)], showCi = true, showCensorTicks = true, pValue = NONE, showRiskTable = true}) in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/STATS_PLOT.md#val-kaplanmeierplot"
+    },
+    {
+     "kind": "val",
+     "name": "competingRisksPlot",
+     "spec": "val competingRisksPlot : plot_opts -> {\n  fit : Survival.aalen_johansen_fit,\n  causeNames : string vector option,\n  showCi : bool\n} -> Plot.figure",
+     "doc": "`competingRisksPlot opts spec` plots Aalen-Johansen cumulative incidence step curves across competing causes.\n\n**Raises** `StatsError.Error` on invalid `opts`, `causeNames` length mismatch, or non-finite fit tensors.\n\n",
+     "page": "sig/STATS_PLOT.md#val-competingrisksplot"
+    },
+    {
+     "kind": "val",
+     "name": "schoenfeldPlot",
+     "spec": "val schoenfeldPlot : plot_opts -> {\n  zph : Survival.cox_zph_result,\n  varIdx : int,\n  showSmooth : bool\n} -> Plot.figure",
+     "doc": "`schoenfeldPlot opts spec` plots scaled Schoenfeld residuals against transformed event time with trend smooth.\n\n**Raises** `StatsError.Error` on invalid `opts`, out-of-range `varIdx`, empty events, or non-finite residuals.\n\n",
+     "page": "sig/STATS_PLOT.md#val-schoenfeldplot"
+    },
+    {
+     "kind": "val",
+     "name": "correlogramPlot",
+     "spec": "val correlogramPlot : plot_opts -> {\n  y : Tensor.f64,\n  maxLag : int,\n  alpha : real,\n  pacfMethod : string\n} -> Plot.figure",
+     "doc": "`correlogramPlot opts spec` plots stacked ACF and PACF impulse stems with Bartlett and white-noise bands.\n\n**Raises** `StatsError.Error` on invalid `opts`, invalid `maxLag`/`alpha`/`pacfMethod`, or non-finite `y`.\n\n",
+     "page": "sig/STATS_PLOT.md#val-correlogramplot"
+    },
+    {
+     "kind": "val",
+     "name": "stlPlot",
+     "spec": "val stlPlot : plot_opts -> {\n  observed : Tensor.f64,\n  trend : Tensor.f64,\n  seasonal : Tensor.f64,\n  resid : Tensor.f64\n} -> Plot.figure",
+     "doc": "`stlPlot opts spec` plots a 4-panel vertical stack of observed, trend, seasonal, and remainder components.\n\n**Raises** `StatsError.Error` on invalid `opts`, empty series, or mismatched component shapes.\n\n",
+     "page": "sig/STATS_PLOT.md#val-stlplot"
+    },
+    {
+     "kind": "val",
+     "name": "forecastFanPlot",
+     "spec": "val forecastFanPlot : plot_opts -> {\n  history : Tensor.f64,\n  mean : Tensor.f64,\n  se : Tensor.f64\n} -> Plot.figure",
+     "doc": "`forecastFanPlot opts spec` plots historical series followed by mean forecast and 80%/95% fan intervals.\n\n**Raises** `StatsError.Error` on invalid `opts`, empty/non-finite inputs, negative `se`, or shape mismatch.\n\n",
+     "page": "sig/STATS_PLOT.md#val-forecastfanplot"
+    },
+    {
+     "kind": "val",
+     "name": "irfGridPlot",
+     "spec": "val irfGridPlot : plot_opts -> {\n  irf : Tensor.f64,\n  ciLo : Tensor.f64 option,\n  ciHi : Tensor.f64 option,\n  varNames : string vector option\n} -> Plot.figure",
+     "doc": "`irfGridPlot opts spec` plots a k-by-k grid of impulse response functions with optional confidence ribbons.\n\n**Raises** `StatsError.Error` on invalid `opts`, non-3-D `irf`, `varNames` mismatch, or non-finite entries.\n\n",
+     "page": "sig/STATS_PLOT.md#val-irfgridplot"
+    },
+    {
+     "kind": "val",
+     "name": "volatilityPlot",
+     "spec": "val volatilityPlot : plot_opts -> {\n  returns : Tensor.f64,\n  volatility : Tensor.f64,\n  forecastVol : Tensor.f64 option\n} -> Plot.figure",
+     "doc": "`volatilityPlot opts spec` plots returns with +/- 2\\*sigma envelope above conditional volatility and optional forecast.\n\n**Raises** `StatsError.Error` on invalid `opts`, empty/non-finite inputs, negative volatility, or shape mismatch.\n\n",
+     "page": "sig/STATS_PLOT.md#val-volatilityplot"
+    },
+    {
+     "kind": "val",
+     "name": "tracePlot",
+     "spec": "val tracePlot : plot_opts -> {\n  idata : Mcmc.inference_data,\n  params : string list option,\n  maxParams : int\n} -> Plot.figure",
+     "doc": "`tracePlot opts spec` plots multi-chain MCMC parameter trace lines with optional divergence tick marks.\n\n**Raises** `StatsError.Error` on invalid `opts`, empty/unknown `params`, invalid `maxParams`, or non-finite draws.\n\n",
+     "page": "sig/STATS_PLOT.md#val-traceplot"
+    },
+    {
+     "kind": "val",
+     "name": "rankHistPlot",
+     "spec": "val rankHistPlot : plot_opts -> {\n  idata : Mcmc.inference_data,\n  param : string,\n  nBins : int\n} -> Plot.figure",
+     "doc": "`rankHistPlot opts spec` plots per-chain Vehtari rank histograms with uniform expectation band for `param`.\n\n**Raises** `StatsError.Error` on invalid `opts`, unknown `param`, `nBins < 2`, or non-finite draws.\n\n",
+     "page": "sig/STATS_PLOT.md#val-rankhistplot"
+    },
+    {
+     "kind": "val",
+     "name": "posteriorRidgePlot",
+     "spec": "val posteriorRidgePlot : plot_opts -> {\n  idata : Mcmc.inference_data,\n  params : string list option,\n  overlap : real,\n  maxParams : int\n} -> Plot.figure",
+     "doc": "`posteriorRidgePlot opts spec` plots overlapping posterior density ridges across selected parameters.\n\n**Raises** `StatsError.Error` on invalid `opts`, empty/unknown `params`, invalid `maxParams`, or non-finite draws.\n\n",
+     "page": "sig/STATS_PLOT.md#val-posteriorridgeplot"
+    },
+    {
+     "kind": "val",
+     "name": "posteriorForestPlot",
+     "spec": "val posteriorForestPlot : plot_opts -> {\n  summaries : McmcDiag.param_summary vector,\n  maxDisplay : int option,\n  refValue : real option\n} -> Plot.figure",
+     "doc": "`posteriorForestPlot opts spec` plots posterior medians, means, 90% quantile intervals, and HDIs across parameters.\n\n**Raises** `StatsError.Error` on invalid `opts`, empty `summaries`, invalid `maxDisplay`, or non-finite values.\n\n",
+     "page": "sig/STATS_PLOT.md#val-posteriorforestplot"
+    },
+    {
+     "kind": "val",
+     "name": "pairDivergencePlot",
+     "spec": "val pairDivergencePlot : plot_opts -> {\n  idata : Mcmc.inference_data,\n  params : string list option,\n  maxParams : int\n} -> Plot.figure",
+     "doc": "`pairDivergencePlot opts spec` plots a bivariate scatter/KDE matrix highlighting NUTS divergent transitions.\n\n**Raises** `StatsError.Error` on invalid `opts`, fewer than 2 selected parameters, or non-finite draws.\n\n",
+     "page": "sig/STATS_PLOT.md#val-pairdivergenceplot"
+    },
+    {
+     "kind": "val",
+     "name": "energyBfmiPlot",
+     "spec": "val energyBfmiPlot : plot_opts -> {\n  idata : Mcmc.inference_data\n} -> Plot.figure",
+     "doc": "`energyBfmiPlot opts spec` plots overlaid marginal energy and energy transition densities with E-BFMI summary.\n\n**Raises** `StatsError.Error` on invalid `opts`, missing `sampleStats`, insufficient draws, or non-finite energy.\n\n",
+     "page": "sig/STATS_PLOT.md#val-energybfmiplot"
+    },
+    {
+     "kind": "val",
+     "name": "ppcOverlayPlot",
+     "spec": "val ppcOverlayPlot : plot_opts -> {\n  yObs : Tensor.f64,\n  yRep : Tensor.f64,\n  maxDraws : int\n} -> Plot.figure",
+     "doc": "`ppcOverlayPlot opts spec` plots posterior predictive `yRep` densities overlaid with the observed `yObs` density.\n\n**Raises** `StatsError.Error` on invalid `opts`, invalid `maxDraws`, shape mismatch, or non-finite inputs.\n\n",
+     "page": "sig/STATS_PLOT.md#val-ppcoverlayplot"
+    },
+    {
+     "kind": "val",
+     "name": "paretoKPlot",
+     "spec": "val paretoKPlot : plot_opts -> {\n  loo : McmcDiag.loo_result\n} -> Plot.figure",
+     "doc": "`paretoKPlot opts spec` plots PSIS-LOO Pareto-k diagnostics with 0.5 and 0.7 reliability threshold lines.\n\n**Raises** `StatsError.Error` on invalid `opts`, empty `paretoK`, or non-finite values.\n\n**Example** `let val loo : McmcDiag.loo_result = {elpdLoo = ~10.0, se = 1.2, pLoo = 1.5, looIc = 20.0, paretoK = Tensor.fromRealVector ([4], RealVector.fromList [0.1, 0.3, 0.6, 0.8]), badKCount = 1, pointwiseElpd = Tensor.fromRealVector ([4], RealVector.fromList [~2.0, ~2.5, ~2.5, ~3.0])} val sc = Plot.toDraw (FontBook.default ()) (paretoKPlot defaultOpts {loo = loo}) in #widthPt sc > 0.0 end`\n\n",
+     "page": "sig/STATS_PLOT.md#val-paretokplot"
+    }
+   ]
+  },
+  "STATS_PLOT_THEME": {
+   "doc": "Visual themes, colorblind-safe series palettes, sequential/diverging\ncolormaps, and divergence/confidence styling for statistical diagnostic\nfigures (`lib/stats/plot`).\n\n",
+   "page": "sig/STATS_PLOT_THEME.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  plotTheme : PlotTheme.t,\n  palette : Color.t vector,\n  sequentialCmap : (real * Color.t) list,\n  divergingCmap : (real * Color.t) list,\n  divergenceColor : Color.t,\n  baselineColor : Color.t,\n  ciFillAlpha : real,\n  highlightColor : Color.t\n}",
+     "doc": "Visual theme record extending `PlotTheme.t` with statistical palettes and colormaps.\n\n",
+     "page": "sig/STATS_PLOT_THEME.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "publication",
+     "spec": "val publication : t",
+     "doc": "Clean light journal-ready theme built over `PlotTheme.publication` and Okabe-Ito.\n\n",
+     "page": "sig/STATS_PLOT_THEME.md#val-publication"
+    },
+    {
+     "kind": "val",
+     "name": "dark",
+     "spec": "val dark : t",
+     "doc": "High-contrast dark theme built over `PlotTheme.dark` and Plasma colormaps.\n\n",
+     "page": "sig/STATS_PLOT_THEME.md#val-dark"
+    },
+    {
+     "kind": "val",
+     "name": "bayesplotTheme",
+     "spec": "val bayesplotTheme : t",
+     "doc": "`bayesplot`\\-inspired slate-blue theme with crimson NUTS divergence highlights.\n\n",
+     "page": "sig/STATS_PLOT_THEME.md#val-bayesplottheme"
+    },
+    {
+     "kind": "val",
+     "name": "withPlotTheme",
+     "spec": "val withPlotTheme : PlotTheme.t -> t -> t",
+     "doc": "`withPlotTheme pt theme` returns `theme` with its underlying `PlotTheme.t` replaced by `pt`.\n\n**Example** `Real.== (#widthPt (#plotTheme (withPlotTheme (PlotTheme.withBase VizTheme.classic PlotTheme.classic) publication)), #widthPt PlotTheme.classic)`\n\n",
+     "page": "sig/STATS_PLOT_THEME.md#val-withplottheme"
+    },
+    {
+     "kind": "val",
+     "name": "withSizePt",
+     "spec": "val withSizePt : real * real -> t -> t",
+     "doc": "`withSizePt (w, h) theme` returns `theme` with canvas dimensions updated to `(w, h)` points.\n\n**Example** `Real.== (#widthPt (#plotTheme (withSizePt (500.0, 320.0) publication)), 500.0)`\n\n",
+     "page": "sig/STATS_PLOT_THEME.md#val-withsizept"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "StatsPlot": "STATS_PLOT",
+  "StatsPlotTheme": "STATS_PLOT_THEME"
+ }
+}

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 20 of 20 entries documented |
+| Documentation | 33 of 33 entries documented |
 | Tests | not listed |
 | Source | [lib/math/float/special\_sig.sml](../../../../../lib/math/float/special_sig.sml) |
 
@@ -21,8 +21,8 @@ structure Special :> SPECIAL
 | --- | --- | --- |
 | [`Special`](../str/Special.md) |  | [lib/math/float/special.sml](../../../../../lib/math/float/special.sml) |
 
-Special mathematical functions: error functions, gamma/beta families,
-regularized incomplete gamma and beta, Bessel J, and sinc.
+Special mathematical functions: error functions, gamma/beta/polygamma families,
+regularized incomplete gamma and beta, Owen's T, Bessel J/I/K, and log-exp helpers.
 
 ## Interface
 
@@ -31,23 +31,36 @@ signature SPECIAL =
 sig
   val <a href="#val-erf">erf</a> : real -&gt; real
   val <a href="#val-erfc">erfc</a> : real -&gt; real
+  val <a href="#val-erfcx">erfcx</a> : real -&gt; real
   val <a href="#val-erfinv">erfinv</a> : real -&gt; real
+  val <a href="#val-logndtr">logNdtr</a> : real -&gt; real
   val <a href="#val-gamma">gamma</a> : real -&gt; real
   val <a href="#val-lgamma">lgamma</a> : real -&gt; real
   val <a href="#val-digamma">digamma</a> : real -&gt; real
+  val <a href="#val-trigamma">trigamma</a> : real -&gt; real
+  val <a href="#val-polygamma">polygamma</a> : int * real -&gt; real
   val <a href="#val-beta">beta</a> : real * real -&gt; real
   val <a href="#val-lbeta">lbeta</a> : real * real -&gt; real
   val <a href="#val-reggammap">regGammaP</a> : real * real -&gt; real
   val <a href="#val-reggammaq">regGammaQ</a> : real * real -&gt; real
   val <a href="#val-regbetai">regBetaI</a> : real * real * real -&gt; real
+  val <a href="#val-owenst">owensT</a> : real * real -&gt; real
   val <a href="#val-besselj0">besselJ0</a> : real -&gt; real
   val <a href="#val-besselj1">besselJ1</a> : real -&gt; real
   val <a href="#val-besseljn">besselJn</a> : int * real -&gt; real
   val <a href="#val-besseli0">besselI0</a> : real -&gt; real
+  val <a href="#val-besseli">besselI</a> : real * real -&gt; real
+  val <a href="#val-besselie">besselIe</a> : real * real -&gt; real
+  val <a href="#val-besselk">besselK</a> : real * real -&gt; real
+  val <a href="#val-besselke">besselKe</a> : real * real -&gt; real
   val <a href="#val-sinc">sinc</a> : real -&gt; real
   val <a href="#val-sincpi">sincPi</a> : real -&gt; real
   val <a href="#val-expm1">expm1</a> : real -&gt; real
   val <a href="#val-log1p">log1p</a> : real -&gt; real
+  val <a href="#val-log1mexp">log1mexp</a> : real -&gt; real
+  val <a href="#val-log1pexp">log1pexp</a> : real -&gt; real
+  val <a href="#val-logit">logit</a> : real -&gt; real
+  val <a href="#val-expit">expit</a> : real -&gt; real
   val <a href="#val-hypot">hypot</a> : real * real -&gt; real
 end
 </pre>
@@ -72,6 +85,16 @@ val erfc : real -> real
 
 **Example** `Real.abs (erfc 0.0 - 1.0) < 1.0e~15`
 
+### <a name="val-erfcx"></a>`erfcx`
+
+```sml
+val erfcx : real -> real
+```
+
+`erfcx x` evaluates the scaled complementary error function `exp(x^2) * erfc x` without intermediate overflow or underflow.
+
+**Example** `Real.abs (erfcx 100.0 - 0.005641613782989433) < 1.0e~15`
+
 ### <a name="val-erfinv"></a>`erfinv`
 
 ```sml
@@ -81,6 +104,16 @@ val erfinv : real -> real
 `erfinv y` evaluates the inverse error function on `(-1, 1)` via Wichura AS 241 rational initialization and Halley refinement.
 
 **Example** `Real.abs (erf (erfinv 0.5) - 0.5) < 1.0e~14`
+
+### <a name="val-logndtr"></a>`logNdtr`
+
+```sml
+val logNdtr : real -> real
+```
+
+`logNdtr x` evaluates `ln Phi(x)`, the log standard normal CDF, accurately across the entire real line without underflow.
+
+**Example** `Real.abs (logNdtr ~1000.0 + 500007.8266948122) < 1.0e~9`
 
 ### <a name="val-gamma"></a>`gamma`
 
@@ -107,6 +140,26 @@ val digamma : real -> real
 ```
 
 `digamma x` evaluates the logarithmic derivative `psi(x) = Gamma'(x) / Gamma(x)`.
+
+### <a name="val-trigamma"></a>`trigamma`
+
+```sml
+val trigamma : real -> real
+```
+
+`trigamma x` evaluates the trigamma function `psi'(x) = d^2/dx^2 ln Gamma(x)` via recurrence, reflection, and Bernoulli series.
+
+**Example** `Real.abs (trigamma 1.0 - Math.pi * Math.pi / 6.0) < 1.0e~14`
+
+### <a name="val-polygamma"></a>`polygamma`
+
+```sml
+val polygamma : int * real -> real
+```
+
+`polygamma (n, x)` evaluates the `n`\-th derivative of `digamma x` (`psi^(n)(x)`), returning `nan` for `n < 0` or at non-positive integers.
+
+**Example** `Real.abs (polygamma (1, 2.0) - (Math.pi * Math.pi / 6.0 - 1.0)) < 1.0e~14`
 
 ### <a name="val-beta"></a>`beta`
 
@@ -152,6 +205,16 @@ val regBetaI : real * real * real -> real
 
 **Example** `Real.abs (regBetaI (2.0, 3.0, 0.5) - 0.6875) < 1.0e~14`
 
+### <a name="val-owenst"></a>`owensT`
+
+```sml
+val owensT : real * real -> real
+```
+
+`owensT (h, a)` evaluates Owen's T function `T(h, a)` to high accuracy across all finite and infinite arguments.
+
+**Example** `Real.abs (owensT (0.0, 1.0) - 0.125) < 1.0e~15`
+
 ### <a name="val-besselj0"></a>`besselJ0`
 
 ```sml
@@ -187,6 +250,46 @@ val besselI0 : real -> real
 `besselI0 x` evaluates the modified Bessel function of the first kind of order zero `I_0(x)`.
 
 **Example** `Real.abs (besselI0 0.0 - 1.0) < 1.0e~15 andalso Real.abs (besselI0 1.0 - 1.2660658777520084) < 1.0e~14`
+
+### <a name="val-besseli"></a>`besselI`
+
+```sml
+val besselI : real * real -> real
+```
+
+`besselI (nu, x)` evaluates the modified Bessel function of the first kind `I_nu(x)` for real order `nu`.
+
+**Example** `Real.abs (besselI (0.5, 1.0) - Math.sqrt (2.0 / Math.pi) * Math.sinh 1.0) < 1.0e~13`
+
+### <a name="val-besselie"></a>`besselIe`
+
+```sml
+val besselIe : real * real -> real
+```
+
+`besselIe (nu, x)` evaluates the exponentially scaled modified Bessel function `exp(-|x|) * I_nu(x)` for real order `nu`.
+
+**Example** `Real.abs (besselIe (0.0, 100.0) - 0.03994437929909668) < 1.0e~13`
+
+### <a name="val-besselk"></a>`besselK`
+
+```sml
+val besselK : real * real -> real
+```
+
+`besselK (nu, x)` evaluates the modified Bessel function of the second kind `K_nu(x)` for real order `nu` and `x > 0`.
+
+**Example** `Real.abs (besselK (0.5, 1.0) - Math.sqrt (0.5 * Math.pi) * Math.exp ~1.0) < 1.0e~13`
+
+### <a name="val-besselke"></a>`besselKe`
+
+```sml
+val besselKe : real * real -> real
+```
+
+`besselKe (nu, x)` evaluates the exponentially scaled modified Bessel function `exp(x) * K_nu(x)` for real order `nu` and `x > 0`.
+
+**Example** `Real.abs (besselKe (0.5, 100.0) - Math.sqrt (0.5 * Math.pi / 100.0)) < 1.0e~13`
 
 ### <a name="val-sinc"></a>`sinc`
 
@@ -227,6 +330,46 @@ val log1p : real -> real
 `log1p x` evaluates `ln(1 + x)` accurately without cancellation near `0.0`.
 
 **Example** `Real.abs (log1p 1.0e~12 - 1.0e~12) <= 1.0e~24`
+
+### <a name="val-log1mexp"></a>`log1mexp`
+
+```sml
+val log1mexp : real -> real
+```
+
+`log1mexp x` evaluates `ln(1 - exp(-x))` accurately for `x >= 0` (`nan` for `x < 0`).
+
+**Example** `Real.abs (log1mexp (Math.ln 2.0) - Math.ln 0.5) < 1.0e~15`
+
+### <a name="val-log1pexp"></a>`log1pexp`
+
+```sml
+val log1pexp : real -> real
+```
+
+`log1pexp x` evaluates `ln(1 + exp(x))` without overflow or underflow across the real line.
+
+**Example** `Real.abs (log1pexp 50.0 - 50.0) < 1.0e~15`
+
+### <a name="val-logit"></a>`logit`
+
+```sml
+val logit : real -> real
+```
+
+`logit p` evaluates `ln(p / (1 - p))` on `[0, 1]`, returning `negInf` at `0.0`, `posInf` at `1.0`, and `nan` outside `[0, 1]`.
+
+**Example** `Real.== (logit 0.5, 0.0)`
+
+### <a name="val-expit"></a>`expit`
+
+```sml
+val expit : real -> real
+```
+
+`expit x` evaluates the logistic sigmoid `1 / (1 + exp(-x))` without overflow for large `|x|`.
+
+**Example** `Real.== (expit 0.0, 0.5)`
 
 ### <a name="val-hypot"></a>`hypot`
 

@@ -1,6 +1,6 @@
 # Index: J
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) **j** [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) **j** [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `j2000Jd` (val): [ASTRO_CONST](../astro/sig/ASTRO_CONST.md#val-j2000jd) (`astro`)
 - `j2000TDB` (val): [ASTRO_TIME](../astro/sig/ASTRO_TIME.md#val-j2000tdb) (`astro`)
@@ -10,6 +10,8 @@
 - `jaccard_stats` (type): [BIO_INTERVAL](../bio/sig/BIO_INTERVAL.md#type-jaccard_stats) (`bio`)
 - `jaccardScore` (val): [ML_METRICS](../ml/sig/ML_METRICS.md#val-jaccardscore) (`ml`)
 - `jacfwd` (val): [TENSOR_DUAL](../autograd/sig/TENSOR_DUAL.md#val-jacfwd) (`autograd`)
+- `jackknife` (val): [RESAMPLE](../stats/sig/RESAMPLE.md#val-jackknife) (`stats`)
+- `jackknife_result` (type): [RESAMPLE](../stats/sig/RESAMPLE.md#type-jackknife_result) (`stats`)
 - `jacobi` (val): [QUAD_FORM](../math/linalg/sig/QUAD_FORM.md#val-jacobi) (`math/linalg`)
 - `jacobiP` (val): [REAL_INF](../math/realinf/sig/REAL_INF.md#val-jacobip) (`math/realinf`), [SPECIAL_BALL](../math/realinf/sig/SPECIAL_BALL.md#val-jacobip) (`math/realinf`)
 - `jacobiTheta` (val): [COMPLEX_INF](../math/realinf/sig/COMPLEX_INF.md#val-jacobitheta) (`math/realinf`), [SPECIAL_BALL](../math/realinf/sig/SPECIAL_BALL.md#val-jacobitheta) (`math/realinf`)
@@ -23,6 +25,7 @@
 - `jaro` (val): [NLP_SIMILARITY](../nlp/sig/NLP_SIMILARITY.md#val-jaro) (`nlp`)
 - `jaroWinkler` (val): [NLP_SIMILARITY](../nlp/sig/NLP_SIMILARITY.md#val-jarowinkler) (`nlp`)
 - `jaroWinklerWith` (val): [NLP_SIMILARITY](../nlp/sig/NLP_SIMILARITY.md#val-jarowinklerwith) (`nlp`)
+- `jarqueBera` (val): [HYPOTHESIS_TEST](../stats/sig/HYPOTHESIS_TEST.md#val-jarquebera) (`stats`)
 - `Java` (con): [LHA_FORMAT](../lha/sig/LHA_FORMAT.md#con-java) (`lha`)
 - `Jc69` (con): [BIO_PHYLO_INFER](../bio/sig/BIO_PHYLO_INFER.md#con-jc69) (`bio`)
 - `Jcc` (con): [X64](../x64/sig/X64.md#con-jcc) (`x64`)
@@ -40,6 +43,7 @@
 - `jmpM` (val): [NATIVE_ASM](../native/sig/NATIVE_ASM.md#val-jmpm) (`native`)
 - `jmpR` (val): [NATIVE_ASM](../native/sig/NATIVE_ASM.md#val-jmpr) (`native`)
 - `job` (type): [SCHEDULER](../test/runner/sig/SCHEDULER.md#type-job) (`test/runner`)
+- `johansenTest` (val): [TIME_SERIES](../stats/sig/TIME_SERIES.md#val-johansentest) (`stats`)
 - `johnsonApsp` (val): [GRAPH_PATH](../graph/sig/GRAPH_PATH.md#val-johnsonapsp) (`graph`)
 - `Join` (con): [BIO_GENBANK](../bio/sig/BIO_GENBANK.md#con-join) (`bio`)
 - `join` (val): [CL_SOURCE](../language/lisp/sig/CL_SOURCE.md#val-join) (`language/lisp`), [CORE_UNITS](../language/haskell/sig/CORE_UNITS.md#val-join) (`language/haskell`), [HS_LINT](../language/haskell/sig/HS_LINT.md#val-join) (`language/haskell`), [HS_SOURCE](../language/haskell/sig/HS_SOURCE.md#val-join) (`language/haskell`), [OPTION](../basis/sig/OPTION.md#val-join) (`basis`), [PL_SOURCE](../language/prolog/sig/PL_SOURCE.md#val-join) (`language/prolog`), [SCM_SOURCE](../language/scheme/sig/SCM_SOURCE.md#val-join) (`language/scheme`), [UDP](../net/sig/UDP.md#val-join) (`net`)

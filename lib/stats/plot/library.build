@@ -1,0 +1,11 @@
+(* Publication-grade statistical, survival, time-series, and ArviZ/bayesplot
+   Bayesian diagnostic visualizations over lib/plot and lib/viz (docs/plans/lib/stats.md). *)
+requires collections color geom2d font image draw viz plot tensor math/float math/stats stats end
+exports (signature STATS_PLOT_THEME, structure StatsPlotTheme,
+         signature STATS_PLOT, structure StatsPlot)
+annotate "demand" in
+  stats_plot_theme_sig.sml
+  stats_plot_theme.sml
+  stats_plot_sig.sml
+  stats_plot.sml
+end

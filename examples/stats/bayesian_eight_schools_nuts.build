@@ -1,0 +1,2 @@
+libraries random tensor autograd font svg svg/draw viz plot stats stats/io stats/plot end
+files bayesian_eight_schools_nuts.sml end

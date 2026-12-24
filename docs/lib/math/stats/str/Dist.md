@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`DIST`](../sig/DIST.md) |
 | Status | required |
-| Members | 9 |
+| Members | 25 |
 | Tests | not listed |
 | Source | [lib/math/stats/dist.sml](../../../../../lib/math/stats/dist.sml) |
 
@@ -22,13 +22,29 @@ What each means is on [`DIST`](../sig/DIST.md); the types are this structure's o
 
 |  | Member | Is |
 | --- | --- | --- |
-| datatype | [`t`](../sig/DIST.md#type-t) | `Normal` &#124; `Uniform` &#124; `StudentT` &#124; `ChiSquare` &#124; `FisherF` &#124; `Exponential` &#124; `GammaDist` &#124; `BetaDist` &#124; `LogNormal` &#124; `Weibull` |
+| datatype | [`discrete_t`](../sig/DIST.md#type-discrete_t) | `Bernoulli` &#124; `Binomial` &#124; `Poisson` &#124; `Geometric` &#124; `NegativeBinomial` &#124; `Hypergeometric` &#124; `DiscreteUniform` &#124; `Categorical` |
+| datatype | [`t`](../sig/DIST.md#type-t) | `Normal` &#124; `Uniform` &#124; `StudentT` &#124; `ChiSquare` &#124; `FisherF` &#124; `Exponential` &#124; `GammaDist` &#124; `BetaDist` &#124; `LogNormal` &#124; `Weibull` &#124; `Cauchy` &#124; `Laplace` &#124; `Logistic` &#124; `Pareto` &#124; `HalfNormal` &#124; `HalfCauchy` &#124; `HalfStudentT` &#124; `InverseGamma` &#124; `InverseGaussian` &#124; `Gumbel` |
 | exception | [`DomainError`](../sig/DIST.md#exn-domainerror) | `of string` |
 | val | [`cdf`](../sig/DIST.md#val-cdf) | `t -> real -> real` |
+| val | [`discreteCdf`](../sig/DIST.md#val-discretecdf) | `discrete_t -> int -> real` |
+| val | [`discreteLogCdf`](../sig/DIST.md#val-discretelogcdf) | `discrete_t -> int -> real` |
+| val | [`discreteLogSf`](../sig/DIST.md#val-discretelogsf) | `discrete_t -> int -> real` |
+| val | [`discreteMean`](../sig/DIST.md#val-discretemean) | `discrete_t -> real` |
+| val | [`discreteQuantile`](../sig/DIST.md#val-discretequantile) | `discrete_t -> real -> int` |
+| val | [`discreteSf`](../sig/DIST.md#val-discretesf) | `discrete_t -> int -> real` |
+| val | [`discreteVariance`](../sig/DIST.md#val-discretevariance) | `discrete_t -> real` |
+| val | [`logCdf`](../sig/DIST.md#val-logcdf) | `t -> real -> real` |
 | val | [`logPdf`](../sig/DIST.md#val-logpdf) | `t -> real -> real` |
+| val | [`logPmf`](../sig/DIST.md#val-logpmf) | `discrete_t -> int -> real` |
+| val | [`logSf`](../sig/DIST.md#val-logsf) | `t -> real -> real` |
 | val | [`mean`](../sig/DIST.md#val-mean) | `t -> real option` |
 | val | [`pdf`](../sig/DIST.md#val-pdf) | `t -> real -> real` |
+| val | [`pmf`](../sig/DIST.md#val-pmf) | `discrete_t -> int -> real` |
 | val | [`quantile`](../sig/DIST.md#val-quantile) | `t -> real -> real` |
+| val | [`sample`](../sig/DIST.md#val-sample) | `t -> Random.gen -> real * Random.gen` |
+| val | [`sampleDiscrete`](../sig/DIST.md#val-samplediscrete) | `discrete_t -> Random.gen -> int * Random.gen` |
+| val | [`sampleDiscreteN`](../sig/DIST.md#val-samplediscreten) | `discrete_t -> int * Random.gen -> int vector * Random.gen` |
+| val | [`sampleN`](../sig/DIST.md#val-samplen) | `t -> int * Random.gen -> RealVector.vector * Random.gen` |
 | val | [`sf`](../sig/DIST.md#val-sf) | `t -> real -> real` |
 | val | [`variance`](../sig/DIST.md#val-variance) | `t -> real option` |
 

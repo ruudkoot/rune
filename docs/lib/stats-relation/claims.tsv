@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+STATS_REL	signature			required	declared	lib/stats/relation/stats_rel_sig.sml
+StatsRel	structure	STATS_REL		required	claimed	lib/stats/relation/stats_rel.sml

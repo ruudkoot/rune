@@ -1,0 +1,14 @@
+(* Bomb-bounded model persistence (.rstat), streaming CmdStan CSV draws codec,
+   and ArviZ-compatible InferenceData JSON/.npz interchange (docs/plans/lib/stats.md). *)
+requires collections binary unicode io json tensor tensor/io math/float math/stats stats end
+exports (signature STATS_PERSIST, structure StatsPersist,
+         signature STATS_STAN_CSV, structure StatsStanCsv,
+         signature STATS_ARVIZ_JSON, structure StatsArvizJson)
+annotate "demand" in
+  stats_persist_sig.sml
+  stats_persist.sml
+  stats_stan_csv_sig.sml
+  stats_stan_csv.sml
+  stats_arviz_json_sig.sml
+  stats_arviz_json.sml
+end

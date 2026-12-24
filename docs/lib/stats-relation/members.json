@@ -1,0 +1,251 @@
+{
+ "signatures": {
+  "STATS_REL": {
+   "doc": "Relational DataFrame bridge between `lib/relation` (`Rel.t`),\n`lib/calendar` (`CalendarSeries`), and `lib/stats`: Wilkinson formula\nmaterialization, chronological time-series extraction, formula-driven\nmodel wrappers, and `broom`\\-style `tidy`, `glance`, and `augment` tables.\n\nExternal equivalents: R `stats::model.matrix` \\+ `broom::{tidy,glance,augment}`,\nPython patsy / formulaic on pandas DataFrame, Julia StatsModels.jl.\n\n",
+   "page": "sig/STATS_REL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "na_action",
+     "spec": "datatype na_action =\n    DropNa\n  | FailNa",
+     "doc": "Missing-value handling policy for formula materialization and extraction.\n\n",
+     "page": "sig/STATS_REL.md#type-na_action"
+    },
+    {
+     "kind": "val",
+     "name": "modelMatrix",
+     "spec": "val modelMatrix : {\n  formula : StatsFormula.formula,\n  contrasts : (string * StatsFormula.contrast_kind) list,\n  naAction : na_action\n} -> Rel.t -> {\n  y : Tensor.f64 option,\n  x : Tensor.f64,\n  offset : Tensor.f64 option,\n  featureNames : string vector,\n  keptRows : Tensor.i64\n}",
+     "doc": "`modelMatrix spec rel` materializes a Wilkinson formula over `rel` into response, design matrix, and offset tensors.\n\nSupports numeric (`KInt`, `KInt64`, `KReal`, `KBool`) and categorical\n(`KString`) columns, `StatsFormula.contrast_kind`, interactions (`:`, `*`,\n`/`, `^`), `- 1` / `+ 0`, `.`, `poly`, `bs`, `ns`, `I`, and `offset`, using\na zero-copy `RelCol.toRealVector` fast path where applicable.\n\n**Raises** `StatsError.Error` on missing columns, invalid formulas, empty data, non-finite inputs, or resource limit violations.\n\n**Example** `let val r = Rel.fromColumns [RelCol.fromList (RelCol.real \"y\") [1.0, 2.0, 3.0], RelCol.fromList (RelCol.real \"x\") [0.0, 1.0, 2.0]] val mm = modelMatrix {formula = StatsFormula.parse \"y ~ x\", contrasts = [], naAction = DropNa} r in Tensor.shape (#x mm) = [3, 2] end`\n\n",
+     "page": "sig/STATS_REL.md#val-modelmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "mixedModelData",
+     "spec": "val mixedModelData : {\n  formula : StatsFormula.formula,\n  contrasts : (string * StatsFormula.contrast_kind) list,\n  naAction : na_action\n} -> Rel.t -> {\n  y : Tensor.f64 option,\n  x : Tensor.f64,\n  offset : Tensor.f64 option,\n  random : MixedEffects.random_spec list,\n  featureNames : string vector,\n  keptRows : Tensor.i64\n}",
+     "doc": "`mixedModelData spec rel` extracts fixed-effect and `lme4`\\-style random-effect design inputs from `rel`.\n\n**Raises** `StatsError.Error` on missing columns, invalid formulas, missing data, or limit violations.\n\n",
+     "page": "sig/STATS_REL.md#val-mixedmodeldata"
+    },
+    {
+     "kind": "val",
+     "name": "survivalData",
+     "spec": "val survivalData : {\n  formula : StatsFormula.formula,\n  contrasts : (string * StatsFormula.contrast_kind) list,\n  naAction : na_action\n} -> Rel.t -> {\n  startTime : Tensor.f64 option,\n  time : Tensor.f64,\n  event : Tensor.i64,\n  x : Tensor.f64,\n  offset : Tensor.f64 option,\n  featureNames : string vector,\n  keptRows : Tensor.i64\n}",
+     "doc": "`survivalData spec rel` extracts survival times, event indicators, and covariate matrix from `rel`.\n\nRequires a `Surv(time, event)` or `Surv(start, stop, event)` formula left-hand side.\n\n**Raises** `StatsError.Error` on missing `Surv(...)` LHS, missing columns, empty data, or non-finite inputs.\n\n",
+     "page": "sig/STATS_REL.md#val-survivaldata"
+    },
+    {
+     "kind": "val",
+     "name": "panelData",
+     "spec": "val panelData : {\n  formula : StatsFormula.formula,\n  entityCol : string,\n  timeCol : string option,\n  contrasts : (string * StatsFormula.contrast_kind) list,\n  naAction : na_action\n} -> Rel.t -> {\n  y : Tensor.f64 option,\n  x : Tensor.f64,\n  entityIds : Tensor.i64,\n  timeIds : Tensor.i64 option,\n  entityLabels : string vector,\n  featureNames : string vector,\n  keptRows : Tensor.i64\n}",
+     "doc": "`panelData spec rel` extracts panel response, regressors, entity IDs, and optional time IDs from `rel`.\n\n**Raises** `StatsError.Error` on missing columns, invalid formulas, empty data, or non-finite inputs.\n\n",
+     "page": "sig/STATS_REL.md#val-paneldata"
+    },
+    {
+     "kind": "val",
+     "name": "timeSeriesColumn",
+     "spec": "val timeSeriesColumn : {\n  timeCol : string,\n  valueCol : string,\n  naAction : na_action\n} -> Rel.t -> {\n  values : Tensor.f64,\n  order : Tensor.i64,\n  timed : real CalendarSeries.timed vector option\n}",
+     "doc": "`timeSeriesColumn spec rel` orders `valueCol` by a `KDate`, `KInstant`, `KInt`, `KInt64`, or `KReal` column.\n\nFor `KDate` and `KInstant` time columns, also returns a chronologically\nordered `real CalendarSeries.timed vector` for calendar resampling.\n\n**Raises** `StatsError.Error` on missing columns, unsupported time column kind, empty data, or non-finite inputs.\n\n",
+     "page": "sig/STATS_REL.md#val-timeseriescolumn"
+    },
+    {
+     "kind": "val",
+     "name": "fromCalendarTimed",
+     "spec": "val fromCalendarTimed : {\n  dateCol : string,\n  valueCol : string\n} -> real CalendarSeries.timed vector -> Rel.t",
+     "doc": "`fromCalendarTimed cols xs` builds a `Rel.t` with `KDate` and `KReal` columns from `CalendarSeries.timed` observations.\n\n**Raises** `StatsError.Error` on duplicate column names or non-finite values.\n\n",
+     "page": "sig/STATS_REL.md#val-fromcalendartimed"
+    },
+    {
+     "kind": "val",
+     "name": "lmRel",
+     "spec": "val lmRel : {\n  formula : StatsFormula.formula,\n  contrasts : (string * StatsFormula.contrast_kind) list,\n  naAction : na_action,\n  weights : string option,\n  covType : Regression.cov_type,\n  alpha : real\n} -> Rel.t -> Regression.ols_fit",
+     "doc": "`lmRel spec rel` fits an OLS or WLS linear model specified by `#formula spec` over `rel`.\n\n**Raises** `StatsError.Error` on missing response, invalid formula/weights, or estimation failure.\n\n",
+     "page": "sig/STATS_REL.md#val-lmrel"
+    },
+    {
+     "kind": "val",
+     "name": "glmRel",
+     "spec": "val glmRel : {\n  formula : StatsFormula.formula,\n  family : Glm.family,\n  link : Glm.link,\n  contrasts : (string * StatsFormula.contrast_kind) list,\n  naAction : na_action,\n  trials : string option,\n  weights : string option,\n  covType : Regression.cov_type,\n  maxIter : int,\n  tol : real,\n  alpha : real\n} -> Rel.t -> Glm.glm_fit",
+     "doc": "`glmRel spec rel` fits a generalized linear model specified by `#formula spec` over `rel`.\n\n**Raises** `StatsError.Error` on missing response, invalid family/link/trials/weights, or estimation failure.\n\n",
+     "page": "sig/STATS_REL.md#val-glmrel"
+    },
+    {
+     "kind": "val",
+     "name": "gamRel",
+     "spec": "val gamRel : {\n  formula : StatsFormula.formula,\n  family : Glm.family,\n  link : Glm.link,\n  contrasts : (string * StatsFormula.contrast_kind) list,\n  naAction : na_action,\n  weights : string option,\n  criterion : Gam.criterion,\n  maxIter : int,\n  tol : real,\n  alpha : real\n} -> Rel.t -> Gam.gam_fit",
+     "doc": "`gamRel spec rel` fits a penalized spline generalized additive model specified by `#formula spec` over `rel`.\n\n**Raises** `StatsError.Error` on missing response, absent smooth terms, invalid columns, or estimation failure.\n\n",
+     "page": "sig/STATS_REL.md#val-gamrel"
+    },
+    {
+     "kind": "val",
+     "name": "lmerRel",
+     "spec": "val lmerRel : {\n  formula : StatsFormula.formula,\n  contrasts : (string * StatsFormula.contrast_kind) list,\n  naAction : na_action,\n  reml : bool,\n  weights : string option,\n  maxIter : int,\n  tol : real,\n  alpha : real\n} -> Rel.t -> MixedEffects.lmer_fit",
+     "doc": "`lmerRel spec rel` fits a linear mixed-effects model specified by `#formula spec` over `rel`.\n\n**Raises** `StatsError.Error` on missing response or random-effect terms, invalid data, or estimation failure.\n\n",
+     "page": "sig/STATS_REL.md#val-lmerrel"
+    },
+    {
+     "kind": "val",
+     "name": "glmerRel",
+     "spec": "val glmerRel : {\n  formula : StatsFormula.formula,\n  family : Glm.family,\n  link : Glm.link,\n  nAgq : int,\n  contrasts : (string * StatsFormula.contrast_kind) list,\n  naAction : na_action,\n  trials : string option,\n  weights : string option,\n  maxIter : int,\n  tol : real,\n  alpha : real\n} -> Rel.t -> MixedEffects.glmer_fit",
+     "doc": "`glmerRel spec rel` fits a generalized linear mixed-effects model specified by `#formula spec` over `rel`.\n\n**Raises** `StatsError.Error` on missing response or random-effect terms, invalid options, or estimation failure.\n\n",
+     "page": "sig/STATS_REL.md#val-glmerrel"
+    },
+    {
+     "kind": "val",
+     "name": "coxPhRel",
+     "spec": "val coxPhRel : {\n  formula : StatsFormula.formula,\n  contrasts : (string * StatsFormula.contrast_kind) list,\n  naAction : na_action,\n  strata : string option,\n  weights : string option,\n  cluster : string option,\n  robust : bool,\n  tieMethod : Survival.tie_method,\n  ridge : real,\n  alpha : real,\n  maxIter : int,\n  tol : real\n} -> Rel.t -> Survival.cox_fit",
+     "doc": "`coxPhRel spec rel` fits a Cox proportional hazards model specified by `Surv(...)` formula `#formula spec`.\n\n**Raises** `StatsError.Error` on invalid `Surv(...)` formula, zero covariates, invalid options, or estimation failure.\n\n",
+     "page": "sig/STATS_REL.md#val-coxphrel"
+    },
+    {
+     "kind": "val",
+     "name": "kmRel",
+     "spec": "val kmRel : {\n  formula : StatsFormula.formula,\n  naAction : na_action,\n  weights : string option,\n  confLevel : real\n} -> Rel.t -> (string * Survival.km_fit) vector",
+     "doc": "`kmRel spec rel` fits overall or group-stratified Kaplan-Meier survival curves from `Surv(...)` formula `#formula spec`.\n\n**Raises** `StatsError.Error` on invalid `Surv(...)` formula, invalid options, or empty strata.\n\n",
+     "page": "sig/STATS_REL.md#val-kmrel"
+    },
+    {
+     "kind": "val",
+     "name": "tidyOls",
+     "spec": "val tidyOls : Regression.ols_fit -> Rel.t",
+     "doc": "`tidyOls fit` converts OLS regression coefficients and inference statistics into a typed `Rel.t` table.\n\n",
+     "page": "sig/STATS_REL.md#val-tidyols"
+    },
+    {
+     "kind": "val",
+     "name": "tidyGlm",
+     "spec": "val tidyGlm : Glm.glm_fit -> Rel.t",
+     "doc": "`tidyGlm fit` converts GLM coefficients and inference statistics into a typed `Rel.t` table.\n\n",
+     "page": "sig/STATS_REL.md#val-tidyglm"
+    },
+    {
+     "kind": "val",
+     "name": "tidyGam",
+     "spec": "val tidyGam : Gam.gam_fit -> Rel.t",
+     "doc": "`tidyGam fit` converts GAM parametric and smooth term summaries into a typed `Rel.t` table.\n\n",
+     "page": "sig/STATS_REL.md#val-tidygam"
+    },
+    {
+     "kind": "val",
+     "name": "tidyLmer",
+     "spec": "val tidyLmer : MixedEffects.df_method -> MixedEffects.lmer_fit -> Rel.t",
+     "doc": "`tidyLmer dfMethod fit` converts mixed-model fixed effects and variance components into a typed `Rel.t` table.\n\n**Raises** `StatsError.Error` if degrees-of-freedom covariance computation fails.\n\n",
+     "page": "sig/STATS_REL.md#val-tidylmer"
+    },
+    {
+     "kind": "val",
+     "name": "tidyCoxPh",
+     "spec": "val tidyCoxPh : Survival.cox_fit -> Rel.t",
+     "doc": "`tidyCoxPh fit` converts Cox PH log-hazard coefficients and hazard ratios into a typed `Rel.t` table.\n\n",
+     "page": "sig/STATS_REL.md#val-tidycoxph"
+    },
+    {
+     "kind": "val",
+     "name": "tidyAft",
+     "spec": "val tidyAft : Survival.aft_fit -> Rel.t",
+     "doc": "`tidyAft fit` converts parametric AFT coefficients and inference statistics into a typed `Rel.t` table.\n\n",
+     "page": "sig/STATS_REL.md#val-tidyaft"
+    },
+    {
+     "kind": "val",
+     "name": "tidyArima",
+     "spec": "val tidyArima : TimeSeries.arima_fit -> Rel.t",
+     "doc": "`tidyArima fit` converts ARIMA parameter estimates and standard errors into a typed `Rel.t` table.\n\n",
+     "page": "sig/STATS_REL.md#val-tidyarima"
+    },
+    {
+     "kind": "val",
+     "name": "tidyGarch",
+     "spec": "val tidyGarch : TimeSeries.garch_fit -> Rel.t",
+     "doc": "`tidyGarch fit` converts GARCH parameter estimates, classical SEs, and QML SEs into a typed `Rel.t` table.\n\n",
+     "page": "sig/STATS_REL.md#val-tidygarch"
+    },
+    {
+     "kind": "val",
+     "name": "tidyMcmc",
+     "spec": "val tidyMcmc : {hdiProb : real} -> Mcmc.inference_data -> Rel.t",
+     "doc": "`tidyMcmc opts idata` summarizes posterior MCMC draws into a typed `Rel.t` table with HDI, ESS, and split-R-hat.\n\n**Raises** `StatsError.Error` if `hdiProb` is outside `(0, 1)` or `idata` has invalid draws.\n\n",
+     "page": "sig/STATS_REL.md#val-tidymcmc"
+    },
+    {
+     "kind": "val",
+     "name": "glanceOls",
+     "spec": "val glanceOls : Regression.ols_fit -> Rel.t",
+     "doc": "`glanceOls fit` returns a single-row `Rel.t` summary of OLS goodness-of-fit and information criteria.\n\n",
+     "page": "sig/STATS_REL.md#val-glanceols"
+    },
+    {
+     "kind": "val",
+     "name": "glanceGlm",
+     "spec": "val glanceGlm : Glm.glm_fit -> Rel.t",
+     "doc": "`glanceGlm fit` returns a single-row `Rel.t` summary of GLM deviance, dispersion, and information criteria.\n\n",
+     "page": "sig/STATS_REL.md#val-glanceglm"
+    },
+    {
+     "kind": "val",
+     "name": "glanceGam",
+     "spec": "val glanceGam : Gam.gam_fit -> Rel.t",
+     "doc": "`glanceGam fit` returns a single-row `Rel.t` summary of GAM effective df, deviance, and REML/GCV scores.\n\n",
+     "page": "sig/STATS_REL.md#val-glancegam"
+    },
+    {
+     "kind": "val",
+     "name": "glanceLmer",
+     "spec": "val glanceLmer : MixedEffects.lmer_fit -> Rel.t",
+     "doc": "`glanceLmer fit` returns a single-row `Rel.t` summary of mixed-model REML/ML criterion and dimensions.\n\n",
+     "page": "sig/STATS_REL.md#val-glancelmer"
+    },
+    {
+     "kind": "val",
+     "name": "glanceCoxPh",
+     "spec": "val glanceCoxPh : Survival.cox_fit -> Rel.t",
+     "doc": "`glanceCoxPh fit` returns a single-row `Rel.t` summary of Cox PH likelihood tests and concordance.\n\n",
+     "page": "sig/STATS_REL.md#val-glancecoxph"
+    },
+    {
+     "kind": "val",
+     "name": "glanceAft",
+     "spec": "val glanceAft : Survival.aft_fit -> Rel.t",
+     "doc": "`glanceAft fit` returns a single-row `Rel.t` summary of parametric AFT scale, likelihood, and criteria.\n\n",
+     "page": "sig/STATS_REL.md#val-glanceaft"
+    },
+    {
+     "kind": "val",
+     "name": "glanceArima",
+     "spec": "val glanceArima : TimeSeries.arima_fit -> Rel.t",
+     "doc": "`glanceArima fit` returns a single-row `Rel.t` summary of ARIMA orders, variance, and information criteria.\n\n",
+     "page": "sig/STATS_REL.md#val-glancearima"
+    },
+    {
+     "kind": "val",
+     "name": "glanceGarch",
+     "spec": "val glanceGarch : TimeSeries.garch_fit -> Rel.t",
+     "doc": "`glanceGarch fit` returns a single-row `Rel.t` summary of GARCH orders, persistence, and information criteria.\n\n",
+     "page": "sig/STATS_REL.md#val-glancegarch"
+    },
+    {
+     "kind": "val",
+     "name": "augmentOls",
+     "spec": "val augmentOls : Regression.ols_fit -> Rel.t -> Rel.t",
+     "doc": "`augmentOls fit rel` attaches `.fitted`, `.resid`, and influence columns onto `rel`.\n\n**Raises** `StatsError.Error` on row count mismatch.\n\n",
+     "page": "sig/STATS_REL.md#val-augmentols"
+    },
+    {
+     "kind": "val",
+     "name": "augmentGlm",
+     "spec": "val augmentGlm : Glm.glm_fit -> Rel.t -> Rel.t",
+     "doc": "`augmentGlm fit rel` attaches `.resid`, `.pearson_resid`, `.deviance_resid`, and `.working_resid` onto `rel`.\n\n**Raises** `StatsError.Error` on row count mismatch.\n\n",
+     "page": "sig/STATS_REL.md#val-augmentglm"
+    },
+    {
+     "kind": "val",
+     "name": "augmentLmer",
+     "spec": "val augmentLmer : MixedEffects.lmer_fit -> Rel.t -> Rel.t",
+     "doc": "`augmentLmer fit rel` attaches conditional `.fitted` and `.resid` columns onto `rel`.\n\n**Raises** `StatsError.Error` on row count mismatch.\n\n",
+     "page": "sig/STATS_REL.md#val-augmentlmer"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "StatsRel": "STATS_REL"
+ }
+}

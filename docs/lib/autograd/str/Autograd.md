@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`AUTOGRAD`](../sig/AUTOGRAD.md) |
 | Status | required |
-| Members | 132 |
+| Members | 138 |
 | Tests | not listed |
 | Source | [lib/autograd/autograd.sml](../../../../lib/autograd/autograd.sml) |
 
@@ -64,11 +64,13 @@ What each means is on [`AUTOGRAD`](../sig/AUTOGRAD.md); the types are this struc
 | val | [`customVjpHigherOrder`](../sig/AUTOGRAD.md#val-customvjphigherorder) | `{forward : 'a Tensor.t list -> 'b Tensor.t * ('b Tensor.t -> 'a Tensor.t list), forwardVar : ('a var list -> 'b var * ('b var -> 'a var list)) option} -> 'a var list -> 'b var` |
 | val | [`customVjpMulti`](../sig/AUTOGRAD.md#val-customvjpmulti) | `{forward : 'a Tensor.t list -> 'b Tensor.t list * ('b Tensor.t list -> 'a Tensor.t list)} -> 'a var list -> 'b var list` |
 | val | [`customVjpMultiHigherOrder`](../sig/AUTOGRAD.md#val-customvjpmultihigherorder) | `{forward : 'a Tensor.t list -> 'b Tensor.t list * ('b Tensor.t list -> 'a Tensor.t list), forwardVar : ('a var list -> 'b var list * ('b var list -> 'a var list)) option} -> 'a var list -> 'b var list` |
+| val | [`digamma`](../sig/AUTOGRAD.md#val-digamma) | `'a var -> 'a var` |
 | val | [`divOp`](../sig/AUTOGRAD.md#val-divop) | `'a var * 'a var -> 'a var` |
 | val | [`dtype`](../sig/AUTOGRAD.md#val-dtype) | `'a var -> 'a TensorDtype.dtype` |
 | val | [`einsum`](../sig/AUTOGRAD.md#val-einsum) | `string * 'a var list -> 'a var` |
 | val | [`enableGrad`](../sig/AUTOGRAD.md#val-enablegrad) | `(unit -> 'a) -> 'a` |
 | val | [`erf`](../sig/AUTOGRAD.md#val-erf) | `'a var -> 'a var` |
+| val | [`erfc`](../sig/AUTOGRAD.md#val-erfc) | `'a var -> 'a var` |
 | val | [`exp`](../sig/AUTOGRAD.md#val-exp) | `'a var -> 'a var` |
 | val | [`expm1`](../sig/AUTOGRAD.md#val-expm1) | `'a var -> 'a var` |
 | val | [`flip`](../sig/AUTOGRAD.md#val-flip) | `'a var * int list -> 'a var` |
@@ -93,9 +95,13 @@ What each means is on [`AUTOGRAD`](../sig/AUTOGRAD.md); the types are this struc
 | val | [`isGradEnabled`](../sig/AUTOGRAD.md#val-isgradenabled) | `unit -> bool` |
 | val | [`isTracked`](../sig/AUTOGRAD.md#val-istracked) | `'a var -> bool` |
 | val | [`jacrev`](../sig/AUTOGRAD.md#val-jacrev) | `('a var -> 'a var) -> 'a Tensor.t -> 'a Tensor.t` |
+| val | [`lbeta`](../sig/AUTOGRAD.md#val-lbeta) | `'a var * 'a var -> 'a var` |
+| val | [`lgamma`](../sig/AUTOGRAD.md#val-lgamma) | `'a var -> 'a var` |
 | val | [`ln`](../sig/AUTOGRAD.md#val-ln) | `'a var -> 'a var` |
 | val | [`log1p`](../sig/AUTOGRAD.md#val-log1p) | `'a var -> 'a var` |
+| val | [`logNdtr`](../sig/AUTOGRAD.md#val-logndtr) | `'a var -> 'a var` |
 | val | [`logSoftmax`](../sig/AUTOGRAD.md#val-logsoftmax) | `{axis : int} -> 'a var -> 'a var` |
+| val | [`logit`](../sig/AUTOGRAD.md#val-logit) | `'a var -> 'a var` |
 | val | [`logsumexp`](../sig/AUTOGRAD.md#val-logsumexp) | `{axes : int list option, keepdims : bool} -> 'a var -> 'a var` |
 | val | [`makeComplex128`](../sig/AUTOGRAD.md#val-makecomplex128) | `f64 * f64 -> c128` |
 | val | [`makeComplex64`](../sig/AUTOGRAD.md#val-makecomplex64) | `f32 * f32 -> c64` |

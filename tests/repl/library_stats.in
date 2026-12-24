@@ -1,0 +1,23 @@
+(* lib/stats REPL session: :mark, :load stats, idempotent :load stats,
+   automatic StatsRepl pretty-printing on opaque model types, explicit
+   StatsPretty.stargazer / StatsPretty.render, private symbol invisibility,
+   and :reload! *);
+:mark
+:load stats
+:load stats
+val norris = StatsDataset.nistNorris ();
+val olsFit = Regression.fitOls {x = #x norris, y = #y norris, weights = NONE, featureNames = SOME (#featureNames norris), covType = Regression.CovClassical, alpha = 0.05};
+val xPois = Tensor.fromList TensorDtype.f64 ([6, 2], [1.0, 0.0, 1.0, 1.0, 1.0, 2.0, 1.0, 3.0, 1.0, 4.0, 1.0, 5.0]);
+val yPois = Tensor.fromList TensorDtype.f64 ([6], [2.0, 3.0, 5.0, 7.0, 10.0, 14.0]);
+val glmFit = Glm.fit {family = Glm.FamPoisson, link = Glm.LinkCanonical, x = xPois, y = yPois, trials = NONE, weights = NONE, offset = NONE, xInflate = NONE, featureNames = SOME (Vector.fromList ["(Intercept)", "x"]), covType = Regression.CovClassical, maxIter = 50, tol = 1.0e~10, alpha = 0.05};
+val vet = StatsDataset.veteranSurvival ();
+val coxFit = Survival.fitCoxPh {time = #time vet, event = #event vet, x = Tensor.reshape (#karno vet, [Tensor.dim (#time vet, 0), 1]), startTime = NONE, strata = NONE, offset = NONE, weights = NONE, cluster = NONE, robust = false, tieMethod = Survival.TieEfron, ridge = 0.0, featureNames = SOME (Vector.fromList ["karno"]), alpha = 0.05, maxIter = 50, tol = 1.0e~9};
+StatsPretty.stargazer StatsPretty.FormatMarkdown [("Norris OLS", StatsPretty.StargazerOls olsFit), ("Poisson GLM", StatsPretty.StargazerGlm glmFit), ("Veteran Cox", StatsPretty.StargazerCox coxFit)];
+StatsPretty.render 80 (StatsPretty.docOls StatsPretty.defaultOptions olsFit);
+StatsRepl.setPrintOptions {precision = 2, maxWidth = 80, showStars = false, showCi = false};
+olsFit;
+glmFit;
+coxFit;
+StatsFft.rfft;
+:reload!
+StatsDataset.nistNorris;

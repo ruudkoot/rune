@@ -1,18 +1,24 @@
 # Floating-point numerical mathematics
 
 Pure Standard ML floating-point numerical analysis, special mathematical
-functions, dense linear algebra, nonlinear optimization, piecewise cubic and
-monotone splines, and adaptive stiff and non-stiff ODE solvers.
+functions, adaptive numerical integration, dense linear algebra, nonlinear
+optimization, piecewise cubic and monotone splines, and adaptive stiff and
+non-stiff ODE solvers.
 
 Provides [`Complex`](str/Complex.md) for overflow-safe complex arithmetic, principal elementary
 functions, Lanczos complex Gamma, and Borwein complex Riemann Zeta; [`Special`](str/Special.md)
-for Cody `erf`/`erfc`, `erfinv`, `gamma`/`lgamma`/`digamma`/`beta`/`lbeta`,
-regularized incomplete gamma and beta functions, Bessel `J0`/`J1`/`Jn`, `sinc`,
-and normalized `sincPi`; [`LinAlg`](str/LinAlg.md) for dense real linear algebra backed by unboxed
-`Tensor.f64` (`lib/tensor`) with partial-pivot LU, SPD Cholesky, Householder QR
-least squares, exact 2x2 and 3x3 SVD, general symmetric eigendecomposition, PSD
-lower factorization, Thomas tridiagonal solving, and zero-copy `toTensor`/`fromTensor`
-interop; [`Optimize`](str/Optimize.md) for safeguarded Brent root finding, L-BFGS,
+for Cody `erf`/`erfc`/`erfcx`, `logNdtr`, `erfinv`, `gamma`/`lgamma`/`digamma`/
+`trigamma`/`polygamma`/`beta`/`lbeta`, regularized incomplete gamma and beta
+functions, Owen's `T`, Bessel `J0`/`J1`/`Jn` and modified Bessel `I`/`Ie`/`K`/
+`Ke`, `sinc`/`sincPi`, and overflow-safe `expm1`/`log1p`/`log1mexp`/`log1pexp`/
+`logit`/`expit`/`hypot`; [`Integrate`](str/Integrate.md) for adaptive 21-point Gauss-Kronrod
+QUADPACK `QAGS`/`QAGI` quadrature with Wynn epsilon extrapolation and
+Golub-Welsch `gaussLegendre`/`gaussHermite`/`gaussLaguerre` rules; [`LinAlg`](str/LinAlg.md) for
+dense real linear algebra backed by unboxed `Tensor.f64` (`lib/tensor`) with
+partial-pivot LU, SPD Cholesky, Householder QR least squares, exact 2x2 and 3x3
+SVD, general symmetric eigendecomposition, PSD lower factorization, Thomas
+tridiagonal solving, and zero-copy `toTensor`/`fromTensor` interop; [`Optimize`](str/Optimize.md)
+for safeguarded Brent root finding, L-BFGS, L-BFGS-B, OWL-QN,
 nonlinear conjugate gradient, Levenberg-Marquardt nonlinear least squares, and
 Nelder-Mead simplex optimization; [`Spline`](str/Spline.md) for natural, clamped, and not-a-knot
 cubic splines, monotone Fritsch-Carlson PCHIP, and Akima interpolation; and [`Ode`](str/Ode.md)
@@ -30,10 +36,11 @@ host compiler shims.
 | Signature |  |
 | --- | --- |
 | [`COMPLEX`](sig/COMPLEX.md) | Overflow-safe complex arithmetic, principal elementary functions, Lanczos complex Gamma, and Borwein complex Riemann Zeta. |
+| [`INTEGRATE`](sig/INTEGRATE.md) | Adaptive QUADPACK-style numerical integration (QAGS/QAGI) and Golub-Welsch Gaussian quadrature rules (Legendre, Hermite, generalized Laguerre). |
 | [`LIN_ALG`](sig/LIN_ALG.md) | Dense small-to-medium real linear algebra: LU, Cholesky, Householder QR, 2x2/3x3 SVD and 3x3 determinant, general symmetric Jacobi eigensolver, PSD factor, and Thomas tridiagonal solver. |
 | [`ODE`](sig/ODE.md) | Adaptive initial-value ordinary differential equation solvers: FSAL Dormand-Prince RK45 with 4th-order dense output and stiff Rosenbrock23. |
 | [`OPTIMIZE`](sig/OPTIMIZE.md) | 1D root-finding and nonlinear optimization: Brent, Levenberg-Marquardt, Nelder-Mead, L-BFGS, L-BFGS-B, OWL-QN, conjugate gradient, and Tensor.f64 solvers. |
-| [`SPECIAL`](sig/SPECIAL.md) | Special mathematical functions: error functions, gamma/beta families, regularized incomplete gamma and beta, Bessel J, and sinc. |
+| [`SPECIAL`](sig/SPECIAL.md) | Special mathematical functions: error functions, gamma/beta/polygamma families, regularized incomplete gamma and beta, Owen's T, Bessel J/I/K, and log-exp helpers. |
 | [`SPLINE`](sig/SPLINE.md) | Piecewise cubic, monotone Fritsch-Carlson PCHIP, and Akima splines with first and second derivatives. |
 
 ---

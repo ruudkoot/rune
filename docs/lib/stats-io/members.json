@@ -1,0 +1,587 @@
+{
+ "signatures": {
+  "STATS_ARVIZ_JSON": {
+   "doc": "ArviZ-compatible `InferenceData` JSON and `.npz` archive interchange over\n`lib/json` and `lib/tensor/io` with pre-allocation `StatsError.limits`\nenforcement (`maxJsonDepth`, `maxChains`, `maxDraws`, `maxBytes`).\n\nExternal equivalents: Python ArviZ InferenceData JSON and NetCDF/NPZ\narchive interchange.\n\n",
+   "page": "sig/STATS_ARVIZ_JSON.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : Mcmc.inference_data -> string",
+     "doc": "`encode idata` serializes `idata` as compact ArviZ-compatible `InferenceData` JSON.\n\n**Raises** `StatsError.Error` on non-finite values, invalid shapes, or serialization failure.\n\n**Example** `let val idata = {nChains = 1, nDraws = 2, posterior = [(\"mu\", Tensor.fromList TensorDtype.f64 ([1, 2], [1.0, 2.0]))], logLikelihood = NONE, posteriorPredictive = [], sampleStats = NONE} val back = decode StatsError.defaultLimits (encode idata) in #nChains back = 1 andalso #nDraws back = 2 end`\n\n",
+     "page": "sig/STATS_ARVIZ_JSON.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodePretty",
+     "spec": "val encodePretty : Mcmc.inference_data -> string",
+     "doc": "`encodePretty idata` serializes `idata` as indented human-readable ArviZ JSON.\n\n**Raises** `StatsError.Error` on non-finite values, invalid shapes, or serialization failure.\n\n",
+     "page": "sig/STATS_ARVIZ_JSON.md#val-encodepretty"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : StatsError.limits -> string -> Mcmc.inference_data",
+     "doc": "`decode lim json` parses ArviZ-compatible `InferenceData` JSON `json` under `lim`.\n\nEnforces `maxBytes`, `maxJsonDepth`, `maxChains`, `maxDraws`, and `maxFeatures`\nbefore allocating tensor storage and rejects non-finite numeric entries.\n\n**Raises** `StatsError.Error` on malformed JSON, exceeded limits, non-finite values, or shape mismatch.\n\n",
+     "page": "sig/STATS_ARVIZ_JSON.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : StatsError.limits -> string -> Mcmc.inference_data",
+     "doc": "`readFile lim path` reads and decodes an ArviZ JSON file at `path` under `lim`.\n\n**Raises** `StatsError.Error` on invalid or oversized input, or `IO.Io` if `path` cannot be opened.\n\n",
+     "page": "sig/STATS_ARVIZ_JSON.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string * Mcmc.inference_data -> unit",
+     "doc": "`writeFile (path, idata)` atomically encodes and writes `idata` as ArviZ JSON to `path`.\n\n**Raises** `StatsError.Error` on serialization failure, or `IO.Io` if `path` cannot be written.\n\n",
+     "page": "sig/STATS_ARVIZ_JSON.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "encodeNpz",
+     "spec": "val encodeNpz : {compress : bool} -> Mcmc.inference_data -> {\n  json : string,\n  npz : Word8Vector.vector\n}",
+     "doc": "`encodeNpz opts idata` serializes `idata` into paired ArviZ JSON metadata and a `.npz` tensor archive.\n\nUses Deflate compression in `.npz` when `#compress opts` is `true` and Store otherwise.\n\n**Raises** `StatsError.Error` on non-finite values, invalid shapes, or encoding failure.\n\n",
+     "page": "sig/STATS_ARVIZ_JSON.md#val-encodenpz"
+    },
+    {
+     "kind": "val",
+     "name": "decodeNpz",
+     "spec": "val decodeNpz : StatsError.limits -> {\n  json : string,\n  npz : Word8Vector.vector\n} -> Mcmc.inference_data",
+     "doc": "`decodeNpz lim bundle` decodes paired ArviZ JSON metadata and `.npz` bytes under `lim`.\n\n**Raises** `StatsError.Error` on invalid format, ZIP/JSON bombs, exceeded limits, or non-finite tensors.\n\n",
+     "page": "sig/STATS_ARVIZ_JSON.md#val-decodenpz"
+    },
+    {
+     "kind": "val",
+     "name": "readNpzFiles",
+     "spec": "val readNpzFiles : StatsError.limits -> {\n  jsonPath : string,\n  npzPath : string\n} -> Mcmc.inference_data",
+     "doc": "`readNpzFiles lim paths` reads and decodes paired `{jsonPath, npzPath}` files under `lim`.\n\n**Raises** `StatsError.Error` on invalid or oversized inputs, or `IO.Io` if either file cannot be opened.\n\n",
+     "page": "sig/STATS_ARVIZ_JSON.md#val-readnpzfiles"
+    },
+    {
+     "kind": "val",
+     "name": "writeNpzFiles",
+     "spec": "val writeNpzFiles : {compress : bool} -> {\n  jsonPath : string,\n  npzPath : string\n} * Mcmc.inference_data -> unit",
+     "doc": "`writeNpzFiles opts (paths, idata)` atomically writes paired ArviZ JSON and `.npz` archive files.\n\n**Raises** `StatsError.Error` on serialization failure, or `IO.Io` if either file cannot be written.\n\n",
+     "page": "sig/STATS_ARVIZ_JSON.md#val-writenpzfiles"
+    },
+    {
+     "kind": "val",
+     "name": "encodeArchive",
+     "spec": "val encodeArchive : {compress : bool} -> Mcmc.inference_data -> Word8Vector.vector",
+     "doc": "`encodeArchive opts idata` serializes `idata` into a self-contained `.npz` archive with embedded ArviZ metadata.\n\n**Raises** `StatsError.Error` on non-finite values, invalid shapes, or encoding failure.\n\n",
+     "page": "sig/STATS_ARVIZ_JSON.md#val-encodearchive"
+    },
+    {
+     "kind": "val",
+     "name": "decodeArchive",
+     "spec": "val decodeArchive : StatsError.limits -> Word8Vector.vector -> Mcmc.inference_data",
+     "doc": "`decodeArchive lim bytes` decodes a self-contained `.npz` `InferenceData` archive under `lim`.\n\n**Raises** `StatsError.Error` on invalid format, ZIP/shape bombs, exceeded limits, or non-finite tensors.\n\n",
+     "page": "sig/STATS_ARVIZ_JSON.md#val-decodearchive"
+    },
+    {
+     "kind": "val",
+     "name": "readArchiveFile",
+     "spec": "val readArchiveFile : StatsError.limits -> string -> Mcmc.inference_data",
+     "doc": "`readArchiveFile lim path` reads and decodes a `.npz` `InferenceData` archive from `path` under `lim`.\n\n**Raises** `StatsError.Error` on invalid or oversized input, or `IO.Io` if `path` cannot be opened.\n\n",
+     "page": "sig/STATS_ARVIZ_JSON.md#val-readarchivefile"
+    },
+    {
+     "kind": "val",
+     "name": "writeArchiveFile",
+     "spec": "val writeArchiveFile : {compress : bool} -> string * Mcmc.inference_data -> unit",
+     "doc": "`writeArchiveFile opts (path, idata)` atomically writes a self-contained `.npz` `InferenceData` archive to `path`.\n\n**Raises** `StatsError.Error` on serialization failure, or `IO.Io` if `path` cannot be written.\n\n",
+     "page": "sig/STATS_ARVIZ_JSON.md#val-writearchivefile"
+    }
+   ]
+  },
+  "STATS_PERSIST": {
+   "doc": "Bomb-bounded versioned `.rstat` persistence combining RFC 8785 canonical JSON\nmetadata with `.safetensors` tensor payloads across `lib/stats` models and\n`Mcmc.inference_data`.\n\nExternal equivalents: Python `skops`, `safetensors`, `arviz` persistence.\n\n",
+   "page": "sig/STATS_PERSIST.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "ols_snapshot",
+     "spec": "type ols_snapshot = {\n  coefTable : Regression.coef_row vector,\n  params : Tensor.f64,\n  covParams : Tensor.f64,\n  fittedValues : Tensor.f64,\n  residuals : Tensor.f64,\n  summary : {\n    n : int,\n    rank : int,\n    dfModel : int,\n    dfResid : int,\n    rSquared : real,\n    adjRSquared : real,\n    fStat : real,\n    fPValue : real,\n    logLik : real,\n    aic : real,\n    aicc : real,\n    bic : real,\n    sigma : real\n  }\n}",
+     "doc": "Snapshot of a fitted OLS, WLS, or GLS linear regression model (`Regression.ols_fit`).\n\n",
+     "page": "sig/STATS_PERSIST.md#type-ols_snapshot"
+    },
+    {
+     "kind": "type",
+     "name": "glm_snapshot",
+     "spec": "type glm_snapshot = {\n  coefTable : Regression.coef_row vector,\n  residuals : Tensor.f64,\n  summary : {\n    n : int,\n    dfNull : int,\n    dfResid : int,\n    deviance : real,\n    nullDeviance : real,\n    pearsonChi2 : real,\n    dispersion : real,\n    theta : real option,\n    logLik : real,\n    aic : real,\n    aicc : real,\n    bic : real,\n    pseudoR2McFadden : real,\n    pseudoR2Nagelkerke : real,\n    iterations : int,\n    converged : bool\n  }\n}",
+     "doc": "Snapshot of a fitted generalized linear model (`Glm.glm_fit`).\n\n",
+     "page": "sig/STATS_PERSIST.md#type-glm_snapshot"
+    },
+    {
+     "kind": "type",
+     "name": "gam_snapshot",
+     "spec": "type gam_snapshot = {\n  coefTable : Regression.coef_row vector,\n  smoothTable : Gam.smooth_row vector,\n  effectiveDf : real,\n  summary : {\n    n : int,\n    edf : real,\n    dfResid : real,\n    deviance : real,\n    nullDeviance : real,\n    devianceExplained : real,\n    scale : real,\n    gcv : real,\n    ubre : real,\n    reml : real,\n    logLik : real,\n    aic : real,\n    bic : real,\n    iterations : int,\n    converged : bool\n  }\n}",
+     "doc": "Snapshot of a fitted penalized spline generalized additive model (`Gam.gam_fit`).\n\n",
+     "page": "sig/STATS_PERSIST.md#type-gam_snapshot"
+    },
+    {
+     "kind": "type",
+     "name": "lmer_snapshot",
+     "spec": "type lmer_snapshot = {\n  fixedEffects : MixedEffects.fixed_effect_row vector,\n  randomEffects : MixedEffects.random_effect_block vector,\n  varianceComponents : MixedEffects.var_comp_row vector,\n  icc : {adjusted : real, unadjusted : real},\n  params : Tensor.f64,\n  covParams : Tensor.f64,\n  fitted : Tensor.f64,\n  residuals : Tensor.f64,\n  summary : {\n    n : int,\n    p : int,\n    q : int,\n    nGroups : int vector,\n    reml : bool,\n    sigma : real,\n    logLik : real,\n    deviance : real,\n    aic : real,\n    bic : real,\n    remlGradientNorm : real,\n    iterations : int,\n    converged : bool\n  }\n}",
+     "doc": "Snapshot of a fitted linear mixed-effects model (`MixedEffects.lmer_fit`).\n\n",
+     "page": "sig/STATS_PERSIST.md#type-lmer_snapshot"
+    },
+    {
+     "kind": "type",
+     "name": "glmer_snapshot",
+     "spec": "type glmer_snapshot = {\n  fixedEffects : MixedEffects.fixed_effect_row vector,\n  randomEffects : MixedEffects.random_effect_block vector,\n  varianceComponents : MixedEffects.var_comp_row vector,\n  summary : {\n    n : int,\n    p : int,\n    q : int,\n    nGroups : int vector,\n    nAgq : int,\n    dispersion : real,\n    logLik : real,\n    deviance : real,\n    aic : real,\n    bic : real,\n    iterations : int,\n    converged : bool\n  }\n}",
+     "doc": "Snapshot of a fitted generalized linear mixed-effects model (`MixedEffects.glmer_fit`).\n\n",
+     "page": "sig/STATS_PERSIST.md#type-glmer_snapshot"
+    },
+    {
+     "kind": "type",
+     "name": "cox_snapshot",
+     "spec": "type cox_snapshot = {\n  coefTable : Regression.coef_row vector,\n  params : Tensor.f64,\n  covParams : Tensor.f64,\n  linearPredictors : Tensor.f64,\n  summary : {\n    n : int,\n    nEvents : int,\n    rank : int,\n    logLik : real,\n    nullLogLik : real,\n    lrtStat : real,\n    lrtPValue : real,\n    scoreStat : real,\n    scorePValue : real,\n    waldStat : real,\n    waldPValue : real,\n    concordance : real,\n    concordanceSe : real,\n    scoreNorm : real,\n    iterations : int,\n    converged : bool\n  }\n}",
+     "doc": "Snapshot of a fitted Cox proportional hazards model (`Survival.cox_fit`).\n\n",
+     "page": "sig/STATS_PERSIST.md#type-cox_snapshot"
+    },
+    {
+     "kind": "type",
+     "name": "aft_snapshot",
+     "spec": "type aft_snapshot = {\n  coefTable : Regression.coef_row vector,\n  params : Tensor.f64,\n  scale : real,\n  shape : real option,\n  covParams : Tensor.f64,\n  summary : {\n    dist : Survival.aft_dist,\n    n : int,\n    nEvents : int,\n    scale : real,\n    scaleSe : real,\n    shape : real option,\n    logLik : real,\n    nullLogLik : real,\n    lrtStat : real,\n    lrtPValue : real,\n    aic : real,\n    bic : real,\n    scoreNorm : real,\n    iterations : int,\n    converged : bool\n  }\n}",
+     "doc": "Snapshot of a fitted parametric AFT survival model (`Survival.aft_fit`).\n\n",
+     "page": "sig/STATS_PERSIST.md#type-aft_snapshot"
+    },
+    {
+     "kind": "type",
+     "name": "arima_snapshot",
+     "spec": "type arima_snapshot = {\n  coefTable : Regression.coef_row vector,\n  params : {\n    ar : Tensor.f64,\n    ma : Tensor.f64,\n    sar : Tensor.f64,\n    sma : Tensor.f64,\n    trend : real option,\n    exog : Tensor.f64 option\n  },\n  residuals : Tensor.f64,\n  fitted : Tensor.f64,\n  summary : {\n    order : TimeSeries.arima_order,\n    seasonal : TimeSeries.seasonal_order,\n    n : int,\n    nEff : int,\n    sigma2 : real,\n    logLik : real,\n    aic : real,\n    aicc : real,\n    bic : real,\n    converged : bool\n  }\n}",
+     "doc": "Snapshot of a fitted ARIMA or SARIMAX model (`TimeSeries.arima_fit`).\n\n",
+     "page": "sig/STATS_PERSIST.md#type-arima_snapshot"
+    },
+    {
+     "kind": "type",
+     "name": "var_snapshot",
+     "spec": "type var_snapshot = {\n  coefs : {\n    coefs : Tensor.f64,\n    intercept : Tensor.f64 option,\n    cov : Tensor.f64\n  },\n  residuals : Tensor.f64,\n  summary : {\n    lags : int,\n    k : int,\n    nObs : int,\n    logLik : real,\n    aic : real,\n    bic : real,\n    hqic : real,\n    fpe : real,\n    isStable : bool\n  }\n}",
+     "doc": "Snapshot of a fitted VAR or VARX model (`TimeSeries.var_fit`).\n\n",
+     "page": "sig/STATS_PERSIST.md#type-var_snapshot"
+    },
+    {
+     "kind": "type",
+     "name": "garch_snapshot",
+     "spec": "type garch_snapshot = {\n  coefTable : Regression.coef_row vector,\n  qmlCoefTable : Regression.coef_row vector,\n  volatility : Tensor.f64,\n  residuals : Tensor.f64,\n  stdResiduals : Tensor.f64,\n  summary : {\n    model : TimeSeries.garch_model,\n    dist : TimeSeries.garch_dist,\n    p : int,\n    q : int,\n    n : int,\n    logLik : real,\n    aic : real,\n    bic : real,\n    persistence : real,\n    converged : bool\n  }\n}",
+     "doc": "Snapshot of a fitted univariate GARCH-family model (`TimeSeries.garch_fit`).\n\n",
+     "page": "sig/STATS_PERSIST.md#type-garch_snapshot"
+    },
+    {
+     "kind": "datatype",
+     "name": "model",
+     "spec": "datatype model =\n    Ols of ols_snapshot\n  | Glm of glm_snapshot\n  | Gam of gam_snapshot\n  | Lmer of lmer_snapshot\n  | Glmer of glmer_snapshot\n  | Cox of cox_snapshot\n  | Aft of aft_snapshot\n  | Arima of arima_snapshot\n  | Var of var_snapshot\n  | Garch of garch_snapshot\n  | InferenceData of Mcmc.inference_data",
+     "doc": "Persistable statistical model snapshots and Bayesian `Mcmc.inference_data` values.\n\n",
+     "page": "sig/STATS_PERSIST.md#type-model"
+    },
+    {
+     "kind": "type",
+     "name": "rstat_header",
+     "spec": "type rstat_header = {\n  version : int,\n  modelType : string,\n  metadata : (string * string) list,\n  tensors : TensorSafetensors.entry_info list\n}",
+     "doc": "Parsed `.rstat` container header metadata and tensor directory without payload decoding.\n\n",
+     "page": "sig/STATS_PERSIST.md#type-rstat_header"
+    },
+    {
+     "kind": "val",
+     "name": "formatVersion",
+     "spec": "val formatVersion : int",
+     "doc": "Current `.rstat` binary container format version (`1`).\n\n",
+     "page": "sig/STATS_PERSIST.md#val-formatversion"
+    },
+    {
+     "kind": "val",
+     "name": "modelTypeName",
+     "spec": "val modelTypeName : model -> string",
+     "doc": "`modelTypeName m` returns the canonical string identifier for `m`.\n\n**Example** `let val idata = {nChains = 1, nDraws = 1, posterior = [(\"mu\", Tensor.ones TensorDtype.f64 [1, 1])], logLikelihood = NONE, posteriorPredictive = [], sampleStats = NONE} in modelTypeName (InferenceData idata) = \"InferenceData\" end`\n\n",
+     "page": "sig/STATS_PERSIST.md#val-modeltypename"
+    },
+    {
+     "kind": "val",
+     "name": "inspectHeader",
+     "spec": "val inspectHeader : StatsError.limits -> Word8Vector.vector -> rstat_header",
+     "doc": "`inspectHeader lim bytes` parses and validates the `.rstat` header and tensor directory without decoding payloads.\n\n**Raises** `StatsError.Error` on invalid container header, malformed JSON, or exceeded limits.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-inspectheader"
+    },
+    {
+     "kind": "val",
+     "name": "inspectSource",
+     "spec": "val inspectSource : StatsError.limits -> ByteSource.source -> rstat_header",
+     "doc": "`inspectSource lim src` reads and validates only the `.rstat` header and `.safetensors` directory from `src`.\n\n**Raises** `StatsError.Error` on invalid format or exceeded limits, or `IO.Io` on read error.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-inspectsource"
+    },
+    {
+     "kind": "val",
+     "name": "inspectFile",
+     "spec": "val inspectFile : StatsError.limits -> string -> rstat_header",
+     "doc": "`inspectFile lim path` inspects the `.rstat` header at `path` in bounded memory.\n\n**Raises** `StatsError.Error` on invalid format or exceeded limits, or `IO.Io` if `path` cannot be opened.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-inspectfile"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : model -> Word8Vector.vector",
+     "doc": "`encode m` serializes `m` as a versioned `.rstat` byte vector combining canonical JSON and `.safetensors` weights.\n\n**Raises** `StatsError.Error` if `m` contains non-finite values or cannot be serialized.\n\n**Example** `let val idata = {nChains = 1, nDraws = 2, posterior = [(\"mu\", Tensor.fromList TensorDtype.f64 ([1, 2], [1.0, 2.0]))], logLikelihood = NONE, posteriorPredictive = [], sampleStats = NONE} val bytes = encode (InferenceData idata) val hdr = inspectHeader StatsError.defaultLimits bytes in #version hdr = 1 andalso #modelType hdr = \"InferenceData\" end`\n\n",
+     "page": "sig/STATS_PERSIST.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : StatsError.limits -> Word8Vector.vector -> model",
+     "doc": "`decode lim bytes` validates limits and reconstructs a `model` from `.rstat` `bytes`.\n\n**Raises** `StatsError.Error` on invalid format, exceeded limits, non-finite weights, or shape mismatch.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "readSource",
+     "spec": "val readSource : StatsError.limits -> ByteSource.source -> model",
+     "doc": "`readSource lim src` validates limits and reconstructs a `model` from random-access `src`.\n\n**Raises** `StatsError.Error` on invalid or oversized payload, or `IO.Io` on truncated input.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-readsource"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : StatsError.limits -> string -> model",
+     "doc": "`readFile lim path` reads and reconstructs a `model` from `.rstat` file `path` under `lim`.\n\n**Raises** `StatsError.Error` on invalid or oversized payload, or `IO.Io` if `path` cannot be opened.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : string * model -> unit",
+     "doc": "`writeFile (path, m)` atomically encodes and writes `m` as `.rstat` to `path`.\n\n**Raises** `StatsError.Error` on serialization failure, or `IO.Io` if `path` cannot be written.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "snapshotOls",
+     "spec": "val snapshotOls : Regression.ols_fit -> ols_snapshot",
+     "doc": "`snapshotOls fit` extracts a serializable `ols_snapshot` from `fit`.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-snapshotols"
+    },
+    {
+     "kind": "val",
+     "name": "snapshotGlm",
+     "spec": "val snapshotGlm : Glm.glm_fit -> glm_snapshot",
+     "doc": "`snapshotGlm fit` extracts a serializable `glm_snapshot` from `fit`.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-snapshotglm"
+    },
+    {
+     "kind": "val",
+     "name": "snapshotGam",
+     "spec": "val snapshotGam : Gam.gam_fit -> gam_snapshot",
+     "doc": "`snapshotGam fit` extracts a serializable `gam_snapshot` from `fit`.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-snapshotgam"
+    },
+    {
+     "kind": "val",
+     "name": "snapshotLmer",
+     "spec": "val snapshotLmer : MixedEffects.lmer_fit -> lmer_snapshot",
+     "doc": "`snapshotLmer fit` extracts a serializable `lmer_snapshot` from `fit`.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-snapshotlmer"
+    },
+    {
+     "kind": "val",
+     "name": "snapshotGlmer",
+     "spec": "val snapshotGlmer : MixedEffects.glmer_fit -> glmer_snapshot",
+     "doc": "`snapshotGlmer fit` extracts a serializable `glmer_snapshot` from `fit`.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-snapshotglmer"
+    },
+    {
+     "kind": "val",
+     "name": "snapshotCox",
+     "spec": "val snapshotCox : Survival.cox_fit -> cox_snapshot",
+     "doc": "`snapshotCox fit` extracts a serializable `cox_snapshot` from `fit`.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-snapshotcox"
+    },
+    {
+     "kind": "val",
+     "name": "snapshotAft",
+     "spec": "val snapshotAft : Survival.aft_fit -> aft_snapshot",
+     "doc": "`snapshotAft fit` extracts a serializable `aft_snapshot` from `fit`.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-snapshotaft"
+    },
+    {
+     "kind": "val",
+     "name": "snapshotArima",
+     "spec": "val snapshotArima : TimeSeries.arima_fit -> arima_snapshot",
+     "doc": "`snapshotArima fit` extracts a serializable `arima_snapshot` from `fit`.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-snapshotarima"
+    },
+    {
+     "kind": "val",
+     "name": "snapshotVar",
+     "spec": "val snapshotVar : TimeSeries.var_fit -> var_snapshot",
+     "doc": "`snapshotVar fit` extracts a serializable `var_snapshot` from `fit`.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-snapshotvar"
+    },
+    {
+     "kind": "val",
+     "name": "snapshotGarch",
+     "spec": "val snapshotGarch : TimeSeries.garch_fit -> garch_snapshot",
+     "doc": "`snapshotGarch fit` extracts a serializable `garch_snapshot` from `fit`.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-snapshotgarch"
+    },
+    {
+     "kind": "val",
+     "name": "encodeOls",
+     "spec": "val encodeOls : Regression.ols_fit -> Word8Vector.vector",
+     "doc": "`encodeOls fit` encodes `fit` directly into `.rstat` bytes.\n\n**Raises** `StatsError.Error` on non-finite values or serialization failure.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-encodeols"
+    },
+    {
+     "kind": "val",
+     "name": "decodeOls",
+     "spec": "val decodeOls : StatsError.limits -> Word8Vector.vector -> ols_snapshot",
+     "doc": "`decodeOls lim bytes` decodes an OLS `.rstat` payload into `ols_snapshot`.\n\n**Raises** `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-decodeols"
+    },
+    {
+     "kind": "val",
+     "name": "encodeGlm",
+     "spec": "val encodeGlm : Glm.glm_fit -> Word8Vector.vector",
+     "doc": "`encodeGlm fit` encodes `fit` directly into `.rstat` bytes.\n\n**Raises** `StatsError.Error` on non-finite values or serialization failure.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-encodeglm"
+    },
+    {
+     "kind": "val",
+     "name": "decodeGlm",
+     "spec": "val decodeGlm : StatsError.limits -> Word8Vector.vector -> glm_snapshot",
+     "doc": "`decodeGlm lim bytes` decodes a GLM `.rstat` payload into `glm_snapshot`.\n\n**Raises** `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-decodeglm"
+    },
+    {
+     "kind": "val",
+     "name": "encodeGam",
+     "spec": "val encodeGam : Gam.gam_fit -> Word8Vector.vector",
+     "doc": "`encodeGam fit` encodes `fit` directly into `.rstat` bytes.\n\n**Raises** `StatsError.Error` on non-finite values or serialization failure.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-encodegam"
+    },
+    {
+     "kind": "val",
+     "name": "decodeGam",
+     "spec": "val decodeGam : StatsError.limits -> Word8Vector.vector -> gam_snapshot",
+     "doc": "`decodeGam lim bytes` decodes a GAM `.rstat` payload into `gam_snapshot`.\n\n**Raises** `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-decodegam"
+    },
+    {
+     "kind": "val",
+     "name": "encodeLmer",
+     "spec": "val encodeLmer : MixedEffects.lmer_fit -> Word8Vector.vector",
+     "doc": "`encodeLmer fit` encodes `fit` directly into `.rstat` bytes.\n\n**Raises** `StatsError.Error` on non-finite values or serialization failure.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-encodelmer"
+    },
+    {
+     "kind": "val",
+     "name": "decodeLmer",
+     "spec": "val decodeLmer : StatsError.limits -> Word8Vector.vector -> lmer_snapshot",
+     "doc": "`decodeLmer lim bytes` decodes an `lmer` `.rstat` payload into `lmer_snapshot`.\n\n**Raises** `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-decodelmer"
+    },
+    {
+     "kind": "val",
+     "name": "encodeGlmer",
+     "spec": "val encodeGlmer : MixedEffects.glmer_fit -> Word8Vector.vector",
+     "doc": "`encodeGlmer fit` encodes `fit` directly into `.rstat` bytes.\n\n**Raises** `StatsError.Error` on non-finite values or serialization failure.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-encodeglmer"
+    },
+    {
+     "kind": "val",
+     "name": "decodeGlmer",
+     "spec": "val decodeGlmer : StatsError.limits -> Word8Vector.vector -> glmer_snapshot",
+     "doc": "`decodeGlmer lim bytes` decodes a `glmer` `.rstat` payload into `glmer_snapshot`.\n\n**Raises** `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-decodeglmer"
+    },
+    {
+     "kind": "val",
+     "name": "encodeCox",
+     "spec": "val encodeCox : Survival.cox_fit -> Word8Vector.vector",
+     "doc": "`encodeCox fit` encodes `fit` directly into `.rstat` bytes.\n\n**Raises** `StatsError.Error` on non-finite values or serialization failure.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-encodecox"
+    },
+    {
+     "kind": "val",
+     "name": "decodeCox",
+     "spec": "val decodeCox : StatsError.limits -> Word8Vector.vector -> cox_snapshot",
+     "doc": "`decodeCox lim bytes` decodes a Cox PH `.rstat` payload into `cox_snapshot`.\n\n**Raises** `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-decodecox"
+    },
+    {
+     "kind": "val",
+     "name": "encodeAft",
+     "spec": "val encodeAft : Survival.aft_fit -> Word8Vector.vector",
+     "doc": "`encodeAft fit` encodes `fit` directly into `.rstat` bytes.\n\n**Raises** `StatsError.Error` on non-finite values or serialization failure.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-encodeaft"
+    },
+    {
+     "kind": "val",
+     "name": "decodeAft",
+     "spec": "val decodeAft : StatsError.limits -> Word8Vector.vector -> aft_snapshot",
+     "doc": "`decodeAft lim bytes` decodes an AFT `.rstat` payload into `aft_snapshot`.\n\n**Raises** `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-decodeaft"
+    },
+    {
+     "kind": "val",
+     "name": "encodeArima",
+     "spec": "val encodeArima : TimeSeries.arima_fit -> Word8Vector.vector",
+     "doc": "`encodeArima fit` encodes `fit` directly into `.rstat` bytes.\n\n**Raises** `StatsError.Error` on non-finite values or serialization failure.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-encodearima"
+    },
+    {
+     "kind": "val",
+     "name": "decodeArima",
+     "spec": "val decodeArima : StatsError.limits -> Word8Vector.vector -> arima_snapshot",
+     "doc": "`decodeArima lim bytes` decodes an ARIMA/SARIMAX `.rstat` payload into `arima_snapshot`.\n\n**Raises** `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-decodearima"
+    },
+    {
+     "kind": "val",
+     "name": "encodeVar",
+     "spec": "val encodeVar : TimeSeries.var_fit -> Word8Vector.vector",
+     "doc": "`encodeVar fit` encodes `fit` directly into `.rstat` bytes.\n\n**Raises** `StatsError.Error` on non-finite values or serialization failure.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-encodevar"
+    },
+    {
+     "kind": "val",
+     "name": "decodeVar",
+     "spec": "val decodeVar : StatsError.limits -> Word8Vector.vector -> var_snapshot",
+     "doc": "`decodeVar lim bytes` decodes a VAR/VARX `.rstat` payload into `var_snapshot`.\n\n**Raises** `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-decodevar"
+    },
+    {
+     "kind": "val",
+     "name": "encodeGarch",
+     "spec": "val encodeGarch : TimeSeries.garch_fit -> Word8Vector.vector",
+     "doc": "`encodeGarch fit` encodes `fit` directly into `.rstat` bytes.\n\n**Raises** `StatsError.Error` on non-finite values or serialization failure.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-encodegarch"
+    },
+    {
+     "kind": "val",
+     "name": "decodeGarch",
+     "spec": "val decodeGarch : StatsError.limits -> Word8Vector.vector -> garch_snapshot",
+     "doc": "`decodeGarch lim bytes` decodes a GARCH `.rstat` payload into `garch_snapshot`.\n\n**Raises** `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-decodegarch"
+    },
+    {
+     "kind": "val",
+     "name": "encodeInferenceData",
+     "spec": "val encodeInferenceData : Mcmc.inference_data -> Word8Vector.vector",
+     "doc": "`encodeInferenceData idata` encodes `idata` directly into `.rstat` bytes.\n\n**Raises** `StatsError.Error` on non-finite values, shape mismatch, or serialization failure.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-encodeinferencedata"
+    },
+    {
+     "kind": "val",
+     "name": "decodeInferenceData",
+     "spec": "val decodeInferenceData : StatsError.limits -> Word8Vector.vector -> Mcmc.inference_data",
+     "doc": "`decodeInferenceData lim bytes` decodes an `InferenceData` `.rstat` payload into `Mcmc.inference_data`.\n\n**Raises** `StatsError.Error` on invalid format, wrong model type, exceeded limits, or non-finite values.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-decodeinferencedata"
+    },
+    {
+     "kind": "val",
+     "name": "readInferenceDataFile",
+     "spec": "val readInferenceDataFile : StatsError.limits -> string -> Mcmc.inference_data",
+     "doc": "`readInferenceDataFile lim path` reads and decodes `Mcmc.inference_data` from `.rstat` file `path`.\n\n**Raises** `StatsError.Error` on invalid or oversized payload, or `IO.Io` if `path` cannot be opened.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-readinferencedatafile"
+    },
+    {
+     "kind": "val",
+     "name": "writeInferenceDataFile",
+     "spec": "val writeInferenceDataFile : string * Mcmc.inference_data -> unit",
+     "doc": "`writeInferenceDataFile (path, idata)` atomically writes `idata` as `.rstat` to `path`.\n\n**Raises** `StatsError.Error` on serialization failure, or `IO.Io` if `path` cannot be written.\n\n",
+     "page": "sig/STATS_PERSIST.md#val-writeinferencedatafile"
+    }
+   ]
+  },
+  "STATS_STAN_CSV": {
+   "doc": "Constant-memory streaming CmdStan-compatible CSV draws codec preserving `#`\nadaptation metadata comments, sampler diagnostics (`lp__`, `accept_stat__`,\n`stepsize__`, `treedepth__`, `n_leapfrog__`, `divergent__`, `energy__`), and\nmulti-dimensional `param.1.2` parameter tensors.\n\nExternal equivalents: CmdStan, R posterior `read_cmdstan_csv`, and ArviZ\n`from_cmdstan`.\n\n",
+   "page": "sig/STATS_STAN_CSV.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "stan_csv",
+     "spec": "type stan_csv = {\n  comments : string list list,\n  paramNames : string list,\n  nLeapfrog : Tensor.i64 option,\n  stepSizes : Tensor.f64 option,\n  idata : Mcmc.inference_data\n}",
+     "doc": "Parsed CmdStan CSV draws and metadata across one or more chains.\n\n",
+     "page": "sig/STATS_STAN_CSV.md#type-stan_csv"
+    },
+    {
+     "kind": "val",
+     "name": "readSource",
+     "spec": "val readSource : StatsError.limits -> ByteSource.source -> stan_csv",
+     "doc": "`readSource lim src` streams a single-chain CmdStan CSV from `src` directly into unboxed `RealArray` column buffers.\n\nEnforces `lim` (`maxBytes`, `maxFeatures`, `maxDraws`, `maxChains`) during\nstreaming and rejects non-finite draws without buffering lines or rows.\n\n**Raises** `StatsError.Error` on invalid syntax, non-finite draws, empty data, or exceeded limits, or `IO.Io` on read error.\n\n**Example** `let val csv = \"# model = demo\\nlp__,accept_stat__,mu\\n-1.0,0.9,1.5\\n-1.2,0.8,1.7\\n\" val src = ByteSource.fromBytes (Byte.stringToBytes csv) val res = readSource StatsError.defaultLimits src in #nChains (#idata res) = 1 andalso #nDraws (#idata res) = 2 end`\n\n",
+     "page": "sig/STATS_STAN_CSV.md#val-readsource"
+    },
+    {
+     "kind": "val",
+     "name": "readSources",
+     "spec": "val readSources : StatsError.limits -> ByteSource.source list -> stan_csv",
+     "doc": "`readSources lim srcs` streams multi-chain CmdStan CSV draws from `srcs` into `[nChains, nDraws, ...]` tensors.\n\n**Raises** `StatsError.Error` on empty sources, header/draw-count mismatch across chains, non-finite draws, or exceeded limits, or `IO.Io` on read error.\n\n",
+     "page": "sig/STATS_STAN_CSV.md#val-readsources"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : StatsError.limits -> string -> stan_csv",
+     "doc": "`readFile lim path` streams a single-chain CmdStan CSV file at `path` under `lim`.\n\n**Raises** `StatsError.Error` on invalid or oversized data, or `IO.Io` if `path` cannot be opened.\n\n",
+     "page": "sig/STATS_STAN_CSV.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "readFiles",
+     "spec": "val readFiles : StatsError.limits -> string list -> stan_csv",
+     "doc": "`readFiles lim paths` streams multi-chain CmdStan CSV files at `paths` under `lim`.\n\n**Raises** `StatsError.Error` on invalid, mismatched, or oversized data, or `IO.Io` if a file cannot be opened.\n\n",
+     "page": "sig/STATS_STAN_CSV.md#val-readfiles"
+    },
+    {
+     "kind": "val",
+     "name": "writeChainSink",
+     "spec": "val writeChainSink : {comments : string list, chain : int} -> ByteSink.sink * Mcmc.inference_data -> unit",
+     "doc": "`writeChainSink opts (sink, idata)` streams chain `#chain opts` of `idata` in CmdStan CSV format to `sink`.\n\n**Raises** `StatsError.Error` on out-of-range chain index, non-finite values, or invalid `idata` shapes.\n\n",
+     "page": "sig/STATS_STAN_CSV.md#val-writechainsink"
+    },
+    {
+     "kind": "val",
+     "name": "writeSink",
+     "spec": "val writeSink : {comments : string list} -> ByteSink.sink * Mcmc.inference_data -> unit",
+     "doc": "`writeSink opts (sink, idata)` streams single-chain `idata` (`nChains = 1`) in CmdStan CSV format to `sink`.\n\n**Raises** `StatsError.Error` if `nChains <> 1`, values are non-finite, or `idata` shapes are invalid.\n\n",
+     "page": "sig/STATS_STAN_CSV.md#val-writesink"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : {comments : string list} -> string * Mcmc.inference_data -> unit",
+     "doc": "`writeFile opts (path, idata)` atomically writes single-chain `idata` (`nChains = 1`) in CmdStan CSV format to `path`.\n\n**Raises** `StatsError.Error` if `nChains <> 1` or values are non-finite, or `IO.Io` if `path` cannot be written.\n\n",
+     "page": "sig/STATS_STAN_CSV.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFiles",
+     "spec": "val writeFiles : {comments : string list} -> string list * Mcmc.inference_data -> unit",
+     "doc": "`writeFiles opts (paths, idata)` atomically writes one CmdStan CSV file per chain of `idata` to `paths`.\n\n**Raises** `StatsError.Error` if `List.length paths <> #nChains idata` or values are non-finite, or `IO.Io` on write failure.\n\n",
+     "page": "sig/STATS_STAN_CSV.md#val-writefiles"
+    },
+    {
+     "kind": "val",
+     "name": "writeStanCsvFile",
+     "spec": "val writeStanCsvFile : string * stan_csv -> unit",
+     "doc": "`writeStanCsvFile (path, csv)` atomically writes single-chain `csv` preserving its `#` comments and `nLeapfrog`/`stepSizes`.\n\n**Raises** `StatsError.Error` if `nChains <> 1` or values are non-finite, or `IO.Io` on write failure.\n\n",
+     "page": "sig/STATS_STAN_CSV.md#val-writestancsvfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeStanCsvFiles",
+     "spec": "val writeStanCsvFiles : string list * stan_csv -> unit",
+     "doc": "`writeStanCsvFiles (paths, csv)` atomically writes multi-chain `csv` preserving per-chain `#` comments.\n\n**Raises** `StatsError.Error` if `List.length paths <> #nChains (#idata csv)` or values are non-finite, or `IO.Io` on write failure.\n\n",
+     "page": "sig/STATS_STAN_CSV.md#val-writestancsvfiles"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "StatsArvizJson": "STATS_ARVIZ_JSON",
+  "StatsPersist": "STATS_PERSIST",
+  "StatsStanCsv": "STATS_STAN_CSV"
+ }
+}

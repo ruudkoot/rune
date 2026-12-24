@@ -7,8 +7,10 @@ Provides [`AutogradError`](str/AutogradError.md) for structured differentiation 
 first- and second-order scalar dual and hyper-dual numbers; [`TensorDual`](str/TensorDual.md) for
 forward-mode Jacobian-vector products (`jvp`) and forward-mode Jacobians
 (`jacfwd`) over `'a Tensor.t`; and [`Autograd`](str/Autograd.md) for witness-typed `'a var`
-(`F64`, `F32`, `F16`, `BF16`) dynamic reverse-mode differentiation (`grad`,
-`valueAndGrad`, `vjp`, `noGrad`, `stopGradient`, and `customVjp`).
+(`F64`, `F32`, `F16`, `BF16`) dynamic reverse-mode and higher-order
+differentiation (`grad`, `valueAndGrad`, `vjp`, `gradWithGraph`, `hvp`,
+`hessian`, `noGrad`, `stopGradient`, `customVjp`, and special-function adjoints
+`lgamma`, `digamma`, `lbeta`, `erfc`, `logit`, `logNdtr`).
 
 This library is Rune-only: compiled, documented, and executed exclusively with
 `rune` and `runevm` without non-Rune host compiler shims.
