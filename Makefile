@@ -10,7 +10,8 @@
 #                   bin/runedoc, which the compiler compiles
 #   make mlton|smlnj-legacy|smlnj32|smlnj-dev|polyml|mlkit   build the compiler with one of them
 #                   (make hosts HOSTS=NAME installs it)
-#   make host-builds  build the compiler with all six (make hosts HOSTS=all)
+#   make host-builds  build the compiler with MLton and Poly/ML, which must
+#                   build it (make hosts HOSTS="mlton polyml")
 #   make vm         build bin/runevm (runtime/register, the register bytecode's VM) and bin/runevm-stack
 #   make boot       bin/rune.rbc (the compiler compiled by the stage-0 image on
 #                   runevm), the bin/rune-boot wrapper that runs it on runevm,
@@ -27,13 +28,16 @@
 #   make uninstall  remove them again
 #   make dist       write dist/rune-<version>-linux.tar.gz and
 #                   dist/rune-<version>-windows.zip
-#   make check-hosts  every host's test (the level nightly less the
-#                   campaign and measure): the hosts' suites (tagged host:NAME), each
+#   make check-hosts  the hosts' tests (the level nightly less the
+#                   campaign and measure): the suites of MLton and Poly/ML
+#                   (tagged host:NAME), each
 #                   host's build compiling and running the tests, the
-#                   outside oracles, and cross/*, which verifies that all
-#                   seven builds emit byte-identical bytecode; each host's
+#                   outside oracles, and cross/*, which verifies that the
+#                   three builds emit byte-identical bytecode; each host's
 #                   matrix with its report (matrix/report/HOST);
-#                   HOSTS=mlton runs one suite; never part of make check
+#                   HOSTS=mlton runs one suite, HOSTS=all those of SML/NJ
+#                   and MLKit too, which build Rune no more; never part of
+#                   make check
 #   make check-positions  verify every instruction names a line that exists
 #   make check-docs verify docs/language.md, tests and .def files are in sync
 #   make test-basis run the Basis Library suite (tests/basis) with bin/rune
@@ -821,7 +825,7 @@ polyml: bin/rune-polyml
 
 mlkit: bin/rune-mlkit
 
-host-builds: mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit
+host-builds: mlton polyml
 
 bin/rune-mlton.bin: $(BUILDGEN) $(SOURCES) $(GEN_SML) src/main/mlton-main.sml | build/.doctor-mlton
 	@mkdir -p bin
@@ -1307,8 +1311,8 @@ bin/runevm-int64: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(JI
 # the word must not keep across a collection; division by a constant on
 # dividends of 64 bits (tests/lang/rt.div_constant.sml); and a box at a
 # SWITCHINT and a SWITCHWORD, which goes past the table
-# (tests/register/int64-switch.sml, big-adts F3). In no level: the tier
-# test-int64 alone.
+# (tests/register/int64-switch.sml, big-adts F3). The tier test-int64, whose
+# tests of the first VM are in the level campaign too.
 test-int64: bin/runevm-int64 bin/runevm-rawhomes $(RUNE) bin/rune-test
 	$(RUNE_TEST) --tier test-int64
 bin/runevm-realboxed: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) $(GMP_DIR)/config.mk build/gmp/selected | build/.doctor-vm
@@ -2977,10 +2981,13 @@ hosts: | $(if $(filter-out rune,$(HOSTS)),build/.doctor-matrix)
 # HOSTS=mlton`), whose tests run with what they wait for: a host's matrix
 # report too (matrix/report/HOST), which waits for its configurations and
 # Rune's alone. The runner makes what the tests need, a host's builds among
-# it. Strict: a missing host is an ERROR here, not a SKIP.
+# it. Strict: a missing host is an ERROR here, not a SKIP. Without HOSTS the
+# suites of the hosts that no longer build Rune are left out (DROPPED_HOSTS;
+# docs/building.md); HOSTS=all, or their names, runs them.
+DROPPED_HOSTS := smlnj-legacy smlnj32 smlnj-dev mlkit
 .PHONY: check-hosts
 check-hosts: all bin/rune-test | build/.doctor-check
-	$(RUNE_TEST) --level nightly --strict $(if $(filter-out all,$(HOSTS)),$(foreach h,$(HOSTS),tag:host:$(h)),'!tag:campaign & !tag:measure')
+	$(RUNE_TEST) --level nightly --strict $(if $(filter-out all,$(HOSTS)),$(foreach h,$(HOSTS),tag:host:$(h)),'!tag:campaign & !tag:measure$(if $(HOSTS),,$(foreach h,$(DROPPED_HOSTS), & !tag:host:$(h)))')
 
 MATRIX_DOCTOR := build/.doctor-mlton build/.doctor-smlnj-legacy build/.doctor-smlnj32 build/.doctor-smlnj-dev build/.doctor-polyml build/.doctor-mlkit build/.doctor-check
 

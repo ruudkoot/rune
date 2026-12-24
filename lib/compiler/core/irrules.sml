@@ -59,8 +59,11 @@ struct
       fun exact (tc : Types.tycon) = fn s => s = #stamp tc
     in
       case c of
-        Literal.CInt i => kind (exact Types.intTycon, within (i, int63Min, int63Max))
-      | Literal.CWord w => kind (exact Types.wordTycon, within (w, zero, int64Max))
+        (* (an int's and a word's bits are the target's: 63, or 64 with --int-bits=64) *)
+        Literal.CInt i =>
+          kind (exact Types.intTycon, if !Target.intBits = 64 then within (i, int64Min, int64Max) else within (i, int63Min, int63Max))
+      | Literal.CWord w =>
+          kind (exact Types.wordTycon, within (w, zero, if !Target.intBits = 64 then word64Max else int64Max))
       | Literal.CInt64 i => kind (Types.isInt64Stamp, within (i, int64Min, int64Max))
       | Literal.CWord64 w => kind (Types.isWord64Stamp, within (w, zero, word64Max))
       | Literal.CReal _ => kind (exact Types.realTycon, true)

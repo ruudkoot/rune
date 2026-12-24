@@ -76,9 +76,7 @@ struct
     in
       case d of
         Val (g, sc, e) => Val (g, sc, exp e)
-      | Funs fs => Funs (List.map (fn {name, label, tyvars, params, result, body} =>
-                                     {name = name, label = label, tyvars = tyvars, params = params, result = result,
-                                      body = exp body}) fs)
+      | Funs fs => Funs (List.map (fn f => withBody (f, exp (#body f))) fs)
       | Do (gs, e) => Do (gs, exp e)
     end
 
@@ -213,15 +211,15 @@ struct
           val sub = Ty.subst inst
         in
           case pd of
-            PFun (i, {label, params, result, body, ...}) =>
+            PFun (i, {label, place, params, result, body, ...}) =>
               let
                 val ps = List.map (fn (x, t) => (x, Stamp.fresh (), sub t)) params
                 val renamed = List.foldl (fn ((x, y, _), s) => IntMap.insert (s, x, y)) IntMap.empty ps
                 val body' = rewrite (Simplify.copyAt (renamed, sub, Simplify.substTypes inst body))
               in
                 Array.update (newFuns, i,
-                              {name = g', label = label, tyvars = [], params = List.map (fn (_, y, t) => (y, t)) ps,
-                               result = sub result, body = body'} :: Array.sub (newFuns, i))
+                              {name = g', label = label, place = place, tyvars = [],
+                               params = List.map (fn (_, y, t) => (y, t)) ps, result = sub result, body = body'} :: Array.sub (newFuns, i))
               end
           | PVal (i, (_, t), e) =>
               let val e' = rewrite (Simplify.copyAt (IntMap.empty, sub, Simplify.substTypes inst e))

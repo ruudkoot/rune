@@ -71,13 +71,13 @@ struct
          stamps are given *)
       val rhs = mapRhsWith {ty = ty, atom = atom, global = stamp}
       fun params ps = List.map (fn (x, t) => let val x' = stamp x in (x', ty t) end) ps
-      fun fundef ({name, label, tyvars, params = ps, result, body} : fundef) : fundef =
+      fun fundef ({name, label, place, tyvars, params = ps, result, body} : fundef) : fundef =
         let
           val name' = stamp name
           val tyvars' = List.map tvar tyvars
           val ps' = params ps
           val result' = ty result
-        in {name = name', label = label, tyvars = tyvars', params = ps', result = result', body = exp body} end
+        in {name = name', label = label, place = place, tyvars = tyvars', params = ps', result = result', body = exp body} end
       and fundefs fs =
         (* the names first, which the bodies call one another by *)
         (List.app (fn (f : fundef) => ignore (stamp (#name f))) fs; List.map fundef fs)
@@ -316,7 +316,7 @@ struct
         | _ => bug "a right-hand side of another kind"
       fun params (ps, ps') = lists (fn ((x, t), (x', t')) => (stamp (x, x'); ty (t, t'))) (ps, ps')
       fun fundef (f : fundef, f' : fundef) =
-        (stamp (#name f, #name f'); lists tvar (#tyvars f, #tyvars f'); params (#params f, #params f');
+        (stamp (#name f, #name f'); same (#place f, #place f') "a function's place changed"; lists tvar (#tyvars f, #tyvars f'); params (#params f, #params f');
          ty (#result f, #result f'); exp (#body f, #body f'))
       and exp (e, e') =
         case (e, e') of

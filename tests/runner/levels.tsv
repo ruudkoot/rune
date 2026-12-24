@@ -5048,7 +5048,7 @@ catch	incremental/flag-functor-budget-0	7.2	K6
 catch	incremental/store-damage	10.3	C5,C14
 catch	levels/pat.const_literals	7.9	K01
 catch	levels/rt.equality_work-limit	5.4	K02
-# pair PATH CPU: a program in a way of E3's greedy cover of the runtime
+# pair PATH CPU: a program in a way of E3's greedy cover of the runtime, and of what the coverage guard missed since
 pair	lang/register-gc-throughput/basis.intinf_arith	0.0
 pair	lang/gc-low-pause-cycles/basis.runeforeign_callbacks	0.0
 pair	lang/register-opt/exp.tuple_nested	0.0
@@ -5265,6 +5265,25 @@ pair	lang/register-gcbits-stress/basis.real_stored	0.5
 pair	lang/register-gcbits-stress/rt.size_read-long	0.4
 pair	lang/register-escape-interp/rt.size_primitives	0.8
 pair	lang/register-escape-compact/rt.div_constant	2.5
+pair	lang/register-gcbits/rt.int64_unknown-arguments	0.1
+pair	lang/test/rt.int64_unknown-arguments	0.1
+pair	lang/register-escape-mark/rt.gc_pointer-homes	0.1
+pair	lang/register-verify/rt.equality_interrupt-budget	0.1
+pair	lang/register-jit/rt.equality_interrupt-budget	0.2
+pair	lang/register-opt/basis.unix_pipes	0.1
+pair	lang/test/rt.restore_real-homes	0.1
+pair	lang/test/rt.closure_apply-stack-end	0.2
+pair	lang/test/dec.fun_alias-more-arguments	0.0
+pair	lang/register-gcbits-stress/rt.gc_large-frame	0.2
+pair	lang/register-gc-low-pause-stress/rt.limit_stack	0.1
+pair	lang/register-gc-low-pause/rt.closure_apply-paths	0.1
+pair	lang/stack-escape/ty.overload.string_wide	0.0
+pair	lang/stack-escape/basis.os.filesys_unicode	0.0
+pair	lang/stack-escape/basis.array_ops	0.0
+pair	lang/stack-escape/basis.word64_ops	0.0
+pair	lang/register-gcbits/mod.dynamic.functor_virtual	0.0
+pair	lang/register-gcbits/rt.div_constant	0.3
+pair	lang/register-gcbits/exp.case_word_switch	0.0
 # order PROGRAM CPU: E3's greedy order of the differential checks, first first
 order	rt.equality_interrupt	83.0
 order	mod.dynamic.functor_export	73.0

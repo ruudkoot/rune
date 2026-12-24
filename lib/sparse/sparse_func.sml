@@ -38,14 +38,14 @@ struct
   val defaultExpmvOptions : expmv_options = {
     tol = 1.0e~12,
     traceShift = true,
-    seed = 0wx9E3779B97F4A7C15
+    seed = (0wx9E3779B97F4A7C15 : Word64.word)
   }
 
   val defaultActionOptions : action_options = {
     tol = 1.0e~10,
     krylovDim = 30,
     maxRestarts = 20,
-    seed = 0wx9E3779B97F4A7C15
+    seed = (0wx9E3779B97F4A7C15 : Word64.word)
   }
 
   (* ---- Validation & Numeric Helpers ---- *)

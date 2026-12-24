@@ -2771,7 +2771,7 @@ struct
         end
     end
 
-  (* ---- Multilevel Nested Dissection (HEM + König Vertex Separator + FM) ---- *)
+  (* ---- Multilevel Nested Dissection (HEM + Koenig Vertex Separator + FM) ---- *)
 
   fun inducedSubgraph (verts : int vector, xadj : int vector, adjncy : int vector)
       : int * int vector * int vector =
@@ -3021,7 +3021,7 @@ struct
        Array.vector cmap)
     end
 
-  (* Convert edge bisection (inA[u]) to minimum vertex separator via König cover on boundary (EA, EB) *)
+  (* Convert edge bisection (inA[u]) to minimum vertex separator via Koenig cover on boundary (EA, EB) *)
   fun konigSeparator (g : wgraph, inA : bool array) : int array * int * int * int =
     let
       val n = #nv g

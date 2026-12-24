@@ -15,8 +15,9 @@
                                              TAG: 0, 1, ... in order
      def     := (val GLOBAL : SCHEME EXP) | (funs FUNDEF FUNDEF ...)
               | (do ((GLOBAL : SCHEME) ...) EXP)
-     fundef  := (fn VAR [TYVARS] ((VAR : TYPE) ...) : TYPE [STRING] EXP)
-                                             STRING: its label (Mid.fundef)
+     fundef  := (fn VAR [TYVARS] ((VAR : TYPE) ...) : TYPE [STRING] [(from STRING INT INT)] EXP)
+                                             STRING: its label (Mid.fundef);
+                                             from: its place, a file's bytes
      exp     := (let (VAR : SCHEME) RHS EXP) | (fun FUNDEF FUNDEF ... EXP)
               | (join LABEL ((VAR : TYPE) ...) EXP EXP) | (jump LABEL ATOM ...)
               | (joinrec LABEL ((VAR : TYPE) ...) EXP EXP)
@@ -247,11 +248,17 @@ struct
                exp (n, a); emit ")")
             else exp (n, a)
       and fundef (n, f) = fundefNamed (n, v, f)
-      and fundefNamed (n, named, {name, label, tyvars, params = ps, result, body} : fundef) =
+      and fundefNamed (n, named, {name, label, place, tyvars, params = ps, result, body} : fundef) =
         let val name = named name val tvs = tyvarList tyvars val ps = params ps
         in
           nl n; emit ("(fn " ^ name ^ " " ^ tvs ^ ps ^ " : " ^ ty result);
           (case label of SOME l => emit (" \"" ^ String.toString l ^ "\"") | NONE => ());
+          (case place of
+             SOME {file, start, stop} =>
+               if marks then
+                 emit (" (from \"" ^ String.toString file ^ "\" " ^ Int.toString start ^ " " ^ Int.toString stop ^ ")")
+               else ()
+           | NONE => ());
           exp (n + 2, body); emit ")"
         end
 
@@ -684,8 +691,15 @@ struct
           val () = eat COLON
           val result = valueTy ()
           val label = case peek () of SOME (STR _) => SOME (str ()) | _ => NONE
+          val place =
+            if peek () = SOME LP andalso peek2 () = SOME (ID "from") then
+              let
+                val () = (eat LP; ignore (next ()))
+                val file = str () val start = int () val stop = int ()
+              in eat RP; SOME {file = file, start = start, stop = stop} end
+            else NONE
           val body = exp ()
-        in eat RP; {name = name, label = label, tyvars = tvs, params = ps, result = result, body = body} end
+        in eat RP; {name = name, label = label, place = place, tyvars = tvs, params = ps, result = result, body = body} end
 
       and exp () : exp =
         let

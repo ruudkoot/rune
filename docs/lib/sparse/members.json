@@ -2610,7 +2610,7 @@
      "kind": "val",
      "name": "ndOrder",
      "spec": "val ndOrder : 'a SparseMat.t -> int vector",
-     "doc": "`ndOrder a` computes a multilevel Nested Dissection vertex-separator ordering of `A + A^T`.\n\nCoarsens via Heavy-Edge Matching, computes a bipartite König vertex\nseparator, refines via Fiduccia-Mattheyses passes, and orders leaves with AMD.\n\n**Raises** `SparseError.SparseError` (`NotSquare`) if `a` is not square.\n\n",
+     "doc": "`ndOrder a` computes a multilevel Nested Dissection vertex-separator ordering of `A + A^T`.\n\nCoarsens via Heavy-Edge Matching, computes a bipartite Koenig vertex\nseparator, refines via Fiduccia-Mattheyses passes, and orders leaves with AMD.\n\n**Raises** `SparseError.SparseError` (`NotSquare`) if `a` is not square.\n\n",
      "page": "sig/SPARSE_ORDER.md#val-ndorder"
     },
     {

@@ -199,6 +199,30 @@ struct
                            let val at = addressOf (id, entryOf id)
                            in require (not (isSome (placeAt at)) orelse floorOf (begins, at, IntInf.<) = SOME (at, ()),
                                        "no row of a line table says that " ^ symbolName (id, name) ^ " begins there") end) functions
+      (* and it begins where it is declared: on a line with its name, or at
+         the fn of a function given one. Of the others, `=` is a datatype's
+         equality, which a pass makes and no line declares, and fn may be a
+         closure that a pass makes of a function with a name. *)
+      val sources : (string * string vector) list ref = ref []
+      fun textAt (file, line, col) =
+        let
+          val ls = case List.find (fn (f, _) => f = file) (!sources) of
+                     SOME (_, ls) => ls
+                   | NONE => let val ls = Vector.fromList (String.fields (fn c => c = #"\n") (read file)) in sources := (file, ls) :: !sources; ls end
+          val l = Vector.sub (ls, numberAt line - 1)
+        in (l, String.extract (l, numberAt col - 1, NONE)) end
+      val () = List.app (fn (id, name, _, _) =>
+                 let val name' = List.last ("?" :: String.tokens (fn c => c = #"." orelse Char.isSpace c) name)
+                 in
+                   case placeAt (addressOf (id, entryOf id)) of
+                     NONE => ()
+                   | SOME p =>
+                       if name = "=" orelse name = "fn" orelse String.isPrefix "<" name then ()
+                       else
+                         let val (l, at) = textAt p
+                         in require (String.isSubstring name' l orelse String.isPrefix "fn" at,
+                                     symbolName (id, name) ^ " begins at " ^ placeOf p ^ ", which does not declare it") end
+                 end) functions
       val begun = List.mapPartial (fn (id, _, _, _) => Option.map placeOf (placeAt (addressOf (id, entryOf id)))) functions
       val known = Vector.fromList (List.map (fn p => (p, ())) (sort (collapse (Vector.foldr (fn ((_, p), ps) => p :: ps) begun places))))
       fun isKnown p = case floorOf (known, p, op <) of SOME (q, ()) => p = q | NONE => false
@@ -495,13 +519,30 @@ struct
       holds ("mixed", "--jit=all --jit-tier=2", SOME "rune_jit", "where one is the JIT's")
     end
 
+  (* The names of the instructions of the functions of a name in an
+     executable, the functions being those of its dump (the compiler may
+     make two of one: the function and what calls it with its arguments
+     apart). *)
+  fun instructions (tool, dir, binutils, exe, functions) name =
+    let
+      fun one (id, _, _, _) =
+        (tool (name, [binutils ^ "objdump", "--disassemble=" ^ name ^ "#" ^ Int.toString id, "--no-show-raw-insn", exe]);
+         List.mapPartial (fn l => case String.tokens Char.isSpace l of at :: oper :: _ => if String.isSuffix ":" at then SOME oper else NONE | _ => NONE)
+                         (lines (read (dir ^ "/" ^ name ^ ".out"))))
+      val code = List.concat (List.map one (List.filter (fn (_, n, _, _) => n = name) functions))
+    in require (List.length code > 20, "objdump shows no code of " ^ name); code end
+
   (* ---- switches of ten thousand cases ---- *)
   (* The program: a datatype of 10,000 constructors, and functions of them
      and of ints, by a case for each but one in seven, or in eleven. What
      each gives is worked out again of its argument, and the functions and
      the first argument it is not right for printed. A loop over them all
-     follows, for the run with the heap checked. *)
+     follows, for the run with the heap checked. Beside them a function of
+     200 constructors of 1,000, five apart (sparse), the match of
+     tests/perf/dispatch_sparse.sml, and one of the fewest cases that go
+     through a table (least). *)
   val cases = 10000
+  val leastTable = 5   (* tableMin of lib/native/backend/select.sml *)
   fun caseValue k = (k * 7919) mod 10007
   fun number k = if k < 0 then "~" ^ Int.toString (~ k) else Int.toString k
   fun switchesProgram () =
@@ -520,6 +561,13 @@ struct
          "fun int x = case x of 0 => ", number (caseValue half),
          broken (List.mapPartial (fn k => if k = half orelse k mod 11 = 5 then NONE else SOME (" | " ^ number (k - half) ^ " => " ^ number (caseValue k))) all),
          " | _ => ~1\n",
+         "datatype s = S0", broken (List.tabulate (999, fn k => " | S" ^ Int.toString (k + 1))), "\n",
+         "fun sparse x = case x of ",
+         broken (List.tabulate (200, fn k => (if k = 0 then "S" else " | S") ^ Int.toString (5 * k) ^ " => " ^ number (caseValue (5 * k)))),
+         " | _ => ~1\n",
+         "datatype few = ", String.concatWith " | " (List.tabulate (leastTable + 2, fn k => "D" ^ Int.toString k)), "\n",
+         "fun least x = case x of ",
+         String.concatWith " | " (List.tabulate (leastTable, fn k => "D" ^ Int.toString k ^ " => " ^ number (caseValue k))), " | _ => ~1\n",
          "val ts = Vector.fromList [C0", broken (List.map (fn k => ", C" ^ Int.toString k) (tl all)), "]\n",
          "fun value k = (k * 7919) mod 10007\n",
          "fun right (what, f, n) =\n",
@@ -527,10 +575,15 @@ struct
          "  in go 0 end\n",
          "val n = ", Int.toString cases, "\n",
          "val () = right (\"constructors\", fn k => tag (Vector.sub (ts, k)) = (if k mod 7 = 3 then ~1 else value k), n)\n",
+         "val ss = Vector.fromList [S0", broken (List.tabulate (999, fn k => ", S" ^ Int.toString (k + 1))), "]\n",
+         "val () = right (\"sparse\", fn k => sparse (Vector.sub (ss, k)) = (if k mod 5 = 0 then value k else ~1), 1000)\n",
+         "val ds = Vector.fromList [", String.concatWith ", " (List.tabulate (leastTable + 2, fn k => "D" ^ Int.toString k)), "]\n",
+         "val () = right (\"least\", fn k => least (Vector.sub (ds, k)) = (if k < ", Int.toString leastTable, " then value k else ~1), Vector.length ds)\n",
          "val () = right (\"ints\", fn k => int (k - n div 2) = (if k mod 11 = 5 then ~1 else value k), n)\n",
          "val () = right (\"ints below\", fn k => int (~ (n div 2) - 1 - k) = ~1, n)\n",
          "val () = right (\"ints above\", fn k => int (n - n div 2 + k) = ~1, n)\n",
-         "fun run (k, l, s) = if k = 50000 then s else let val l' = tag (Vector.sub (ts, k * 31 mod n)) :: int (k * 17 mod n - n div 2) :: l\n",
+         "fun run (k, l, s) = if k = 50000 then s else let val l' = tag (Vector.sub (ts, k * 31 mod n)) :: int (k * 17 mod n - n div 2)\n",
+         "    :: sparse (Vector.sub (ss, k * 13 mod 1000)) :: least (Vector.sub (ds, k mod Vector.length ds)) :: l\n",
          "  in run (k + 1, if k mod 100 = 0 then [] else l', if k mod 100 = 0 then (List.foldl op+ s l') mod 1000003 else s) end\n",
          "val () = print (Int.toString (run (0, [], 0)) ^ \"\\n\")\n"]
     end
@@ -538,7 +591,8 @@ struct
      checked at every collection; and its tables are data to who reads the
      executable: a symbol of data of the size the dump says after the code
      of each function that has some, and on AArch64 the names by which its
-     ABI tells the code after them from data. *)
+     ABI tells the code after them from data. sparse and least have tables,
+     and no comparisons but the few that every function may have. *)
   fun switches machine () =
     let
       val dir = directory (case machine of Here => "switches" | AArch64 => "switches-aarch64")
@@ -550,7 +604,8 @@ struct
       val () = tool ("native", ["bin/rune", native, "--dump-after=native", src, "-o", exe])
       val () = tool ("bytecode", ["bin/rune", src, "-o", dir ^ "/program.rbc"])
       val () = tool ("vm", ["bin/runevm", dir ^ "/program.rbc"])
-      val () = require (List.take (lines (read (dir ^ "/vm.out")), 4) = ["constructors: right", "ints: right", "ints below: right", "ints above: right"],
+      val () = require (List.take (lines (read (dir ^ "/vm.out")), 6)
+                        = ["constructors: right", "sparse: right", "least: right", "ints: right", "ints below: right", "ints above: right"],
                         "the VM prints " ^ firstNonEmpty (dir ^ "/vm.out"))
       fun ran (name, options) =
         (require (execute (setEnv ("RUNEVM_OPTIONS", options)) dir name (by @ [exe]) "" = 0, name ^ " failed: " ^ firstNonEmpty (dir ^ "/" ^ name ^ ".err"));
@@ -563,6 +618,21 @@ struct
                                                        numberAt (after ", " (after " bytes at " l)))
                                             else NONE) dump
       val () = require (List.length (List.filter (fn (_, _, _, n) => n > 4 * (cases - cases div 5)) tables) >= 2, "no two functions of large tables in the dump")
+      (* a function by a table of so many entries, and by no comparisons beside *)
+      val (functions, _) = nativeDump (read (dir ^ "/native.out"))
+      fun byTable (name, entries) =
+        let
+          val ids = List.mapPartial (fn (id, n, _, _) => if n = name then SOME id else NONE) functions
+          val size = List.foldl (fn ((id, _, _, n), s) => if List.exists (fn k => k = id) ids then s + n else s) 0 tables
+          val compares = List.filter (fn oper => String.isPrefix "cmp" oper orelse oper = "cmn")
+                                     (instructions (tool, dir, case machine of Here => "" | AArch64 => "aarch64-linux-gnu-", exe, functions) name)
+        in
+          (* (with the bytes before it that place it at a multiple of 4) *)
+          require (size div 4 = entries, name ^ " has " ^ Int.toString size ^ " bytes of tables, not " ^ Int.toString (4 * entries));
+          require (List.length compares <= 8, Int.toString (List.length compares) ^ " comparisons in the code of " ^ name)
+        end
+      val () = byTable ("sparse", 996)
+      val () = byTable ("least", leastTable)
       val () = tool ("symbols", ["readelf", "--symbols", "--wide", exe])
       (* a symbol's place, size, type and name *)
       val symbols = List.mapPartial (fn l => case String.tokens Char.isSpace l of
@@ -582,6 +652,55 @@ struct
              else require (List.exists (fn (a, _, _, name) => name = "$d" andalso hexAt a = hexAt at') symbols,
                            "no $d where the tables of function " ^ Int.toString id ^ " begin"))
         | _ => raise Check ("function " ^ Int.toString id ^ " has no symbol, or its tables have none")) tables
+    end
+
+  (* What the JIT's code of a match has, by the same rule (switch_few,
+     runtime/register/jit/emit.c): of tests/lang/exp.case_small_switch.sml's
+     matches of one case fewer than leastTable, comparisons and no jump
+     through a register, and of leastTable's, such a jump, in the code of
+     the SWITCH of functions four and five as --jit-dump gives it. Every
+     tier has one emitter, so tier 2 stands for both. *)
+  fun jitSwitches machine () =
+    let
+      val dir = directory (case machine of Here => "switches-jit" | AArch64 => "switches-jit-aarch64")
+      val (vm, objdump) =
+        case machine of
+          Here => ("bin/runevm", ["objdump", "-m", "i386:x86-64"])
+        | AArch64 => ("bin/runevm-aarch64", ["aarch64-linux-gnu-objdump", "-m", "aarch64"])
+      val src = "tests/lang/exp.case_small_switch" and rbc = dir ^ "/program.rbc" and dump = dir ^ "/dump"
+      fun tool (name, command) = require (call dir name command = 0, name ^ " failed: " ^ firstNonEmpty (dir ^ "/" ^ name ^ ".err"))
+      val () = (rmTree dump; mkdirs dump)
+      val () = tool ("bytecode", ["bin/rune", src ^ ".sml", "-o", rbc])
+      val () = tool ("run", [vm, "--jit=all", "--jit-tier=2", "--jit-dump=" ^ dump, rbc])
+      val () = sameFiles ("the program prints differently", src ^ ".expected", dir ^ "/run.out")
+      fun columns l = String.fields (fn c => c = #"\t") l
+      val index = List.map columns (lines (read (dump ^ "/index.tsv")))
+      (* the names of the instructions of the first SWITCH of a function, and what each is of *)
+      fun switchOf name =
+        let
+          val file = case List.find (fn row => List.last row = name) index of
+                       SOME (n :: _) => dump ^ "/" ^ n | _ => raise Check ("no code of " ^ name ^ " in the JIT's dump")
+          (* (a part's line: its offset, the instruction's pc, its role and its text) *)
+          fun parts ((at :: pc :: _ :: text :: _) :: rest) =
+                if String.isPrefix "SWITCH " text then
+                  (numberAt at, Option.map (numberAt o hd) (List.find (fn row => List.nth (row, 1) <> pc) rest))
+                else parts rest
+            | parts _ = raise Check ("no SWITCH in the code of " ^ name)
+          val (from, to) = parts (List.map columns (lines (read (file ^ ".lst"))))
+          val range = ("--start-address=" ^ Int.toString from) :: (case to of SOME k => ["--stop-address=" ^ Int.toString k] | NONE => [])
+          val () = tool (name, objdump @ ["-D", "-b", "binary", "--no-show-raw-insn"] @ range @ [file ^ ".bin"])
+        in
+          List.mapPartial (fn l => case String.tokens Char.isSpace l of
+                                     at :: oper :: operands => if String.isSuffix ":" at then SOME (oper, String.concat operands) else NONE | _ => NONE)
+                          (lines (read (dir ^ "/" ^ name ^ ".out")))
+        end
+      fun compares code = List.length (List.filter (fn (oper, _) => oper = "cmp") code)
+      fun throughTable code = List.exists (fn (oper, to) => oper = "br" orelse oper = "jmp" andalso String.isPrefix "*%" to) code
+      val few = switchOf "four" and more = switchOf "five"
+    in
+      require (not (throughTable few), "the code of " ^ Int.toString (leastTable - 1) ^ " cases jumps through a table");
+      require (compares few >= 2, "the code of " ^ Int.toString (leastTable - 1) ^ " cases has " ^ Int.toString (compares few) ^ " comparisons");
+      require (throughTable more, "the code of " ^ Int.toString leastTable ^ " cases does not jump through a table")
     end
 
   (* ---- divisions by a constant ---- *)
@@ -643,18 +762,9 @@ struct
       val () = tool ("vm", ["bin/runevm", dir ^ "/program.rbc"])
       val () = tool ("run", by @ [exe])
       val () = sameFiles ("the program prints differently", dir ^ "/vm.out", dir ^ "/run.out")
-      (* the instructions of the functions of a name (the compiler may make
-         two of one: the function and what calls it with its arguments apart) *)
       val (functions, _) = nativeDump (read (dir ^ "/native.out"))
-      fun codeOf name =
-        let
-          fun one (id, _, _, _) =
-            (tool (name, [binutils ^ "objdump", "--disassemble=" ^ name ^ "#" ^ Int.toString id, "--no-show-raw-insn", exe]);
-             List.mapPartial (fn l => case String.tokens Char.isSpace l of at :: oper :: _ => if String.isSuffix ":" at then SOME oper else NONE | _ => NONE)
-                             (lines (read (dir ^ "/" ^ name ^ ".out"))))
-          val code = List.concat (List.map one (List.filter (fn (_, n, _, _) => n = name) functions))
-        in require (List.length code > 20, "objdump shows no code of " ^ name); code end
-      fun count (opers, name) = List.length (List.filter (fn oper => List.exists (fn d => d = oper) opers) (codeOf name))
+      fun count (opers, name) =
+        List.length (List.filter (fn oper => List.exists (fn d => d = oper) opers) (instructions (tool, dir, binutils, exe, functions) name))
       val divides = ["idiv", "idivq", "div", "divq", "sdiv", "udiv"]
       fun numbered (n, what) = Int.toString n ^ " divisions in the code of " ^ what
       val constants = count (divides, "constants") val variables = count (divides, "variables") val edges = count (divides, "edges")
@@ -675,6 +785,8 @@ struct
     | command ["native-exe-backtraces", "--aarch64", debugger] = SOME (protect debugger (exeBacktraces (AArch64, debugger)))
     | command ["native-switches"] = SOME (protect "switches" (switches Here))
     | command ["native-switches", "--aarch64"] = SOME (protect "switches-aarch64" (switches AArch64))
+    | command ["native-switches-jit"] = SOME (protect "switches-jit" (jitSwitches Here))
+    | command ["native-switches-jit", "--aarch64"] = SOME (protect "switches-jit-aarch64" (jitSwitches AArch64))
     | command ["native-divisions"] = SOME (protect "divisions" (divisions Here))
     | command ["native-divisions", "--aarch64"] = SOME (protect "divisions-aarch64" (divisions AArch64))
     | command ["native-templates"] = SOME (protect "templates" templates)

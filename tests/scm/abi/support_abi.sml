@@ -413,7 +413,7 @@ struct
           val tup = fresh ()
           val tupTy = Ty.tuple [kTy, scmTy]
         in
-          M.Fun ([{name = f, label = SOME "kproc", tyvars = [], params = [(tup, tupTy)],
+          M.Fun ([{name = f, label = SOME "kproc", place = NONE, tyvars = [], params = [(tup, tupTy)],
                    result = Ty.unit,
                    body = let1 (scmTy, M.Select (1, aVar tup), fn av => fBody av)}],
                  let1 (procTy, M.Con (tagProc1, procTy, aVar f), fn pv =>
@@ -425,7 +425,7 @@ struct
           val f = fresh ()
           val kv = fresh ()
         in
-          M.Fun ([{name = f, label = SOME "p0", tyvars = [], params = [(kv, kTy)],
+          M.Fun ([{name = f, label = SOME "p0", place = NONE, tyvars = [], params = [(kv, kTy)],
                    result = Ty.unit, body = fnBody (aVar kv)}],
                  let1 (procTy, M.Con (tagProc0, procTy, aVar f), fn pv =>
                    let1 (scmTy, M.Con (tagProc, scmTy, pv), cont)))
@@ -437,7 +437,7 @@ struct
           val tup = fresh ()
           val tupTy = Ty.tuple [kTy, scmTy]
         in
-          M.Fun ([{name = f, label = SOME "p1", tyvars = [], params = [(tup, tupTy)],
+          M.Fun ([{name = f, label = SOME "p1", place = NONE, tyvars = [], params = [(tup, tupTy)],
                    result = Ty.unit,
                    body = let1 (kTy, M.Select (0, aVar tup), fn kv =>
                             let1 (scmTy, M.Select (1, aVar tup), fn av =>
@@ -452,7 +452,7 @@ struct
           val tup = fresh ()
           val tupTy = Ty.tuple [kTy, scmTy, scmTy]
         in
-          M.Fun ([{name = f, label = SOME "p2", tyvars = [], params = [(tup, tupTy)],
+          M.Fun ([{name = f, label = SOME "p2", place = NONE, tyvars = [], params = [(tup, tupTy)],
                    result = Ty.unit,
                    body = let1 (kTy, M.Select (0, aVar tup), fn kv =>
                             let1 (scmTy, M.Select (1, aVar tup), fn a1 =>
@@ -467,7 +467,7 @@ struct
           val argV = fresh ()
           val tupTy = Ty.tuple [kTy, vecScmTy]
         in
-          M.Fun ([{name = fBad, label = SOME "pn_bad", tyvars = [], params = [(argV, tupTy)],
+          M.Fun ([{name = fBad, label = SOME "pn_bad", place = NONE, tyvars = [], params = [(argV, tupTy)],
                    result = Ty.unit, body = M.Return (M.Atom cUnit)}],
                  let1 (procTy, M.Con (tagProcN, procTy, aVar fBad), fn pn =>
                    mkConN (tagCaseLam, procTy,

@@ -56,13 +56,17 @@ struct
 
   (* What the translation of an expression is in:
      * scope: the generic variables the binders around it abstract over;
-     * env: the scheme of each local variable. *)
-  type state = {scope : unit IntMap.map, env : M.scheme StampTable.table}
+     * env: the scheme of each local variable;
+     * place: of the innermost mark around it, the place of a function that
+       has no mark of its own (a curried function's second, a primitive
+       bound to a name). *)
+  type state = {scope : unit IntMap.map, env : M.scheme StampTable.table, place : Source.span option}
 
   (* one table for the program, since each variable is bound once *)
   fun bindLocal (st : state, x, s) : state = (StampTable.insert (#env st, x, s); st)
-  fun inFunction ({scope, env, ...} : state, tyvars) : state =
-    {scope = List.foldl (fn (a, m) => IntMap.insert (m, a, ())) scope tyvars, env = env}
+  fun inFunction ({scope, env, place} : state, tyvars) : state =
+    {scope = List.foldl (fn (a, m) => IntMap.insert (m, a, ())) scope tyvars, env = env, place = place}
+  fun at (sp, {scope, env, ...} : state) : state = {scope = scope, env = env, place = SOME sp}
 
   (* The variables a binder of type t abstracts over. *)
   fun own ({scope, ...} : state, t : Ty.ty) : int list =
@@ -186,7 +190,7 @@ struct
                type no binder around it binds, which its use gives as
                themselves *)
             let val f = fresh () val tvs = own (st, t)
-            in M.Fun ([fundef (st, f, tvs, x, t, b)], deliver (ctx, bindLocal (st, f, (tvs, t)), A (M.Var (f, List.map Ty.gen tvs), t))) end
+            in M.Fun ([fundef (NONE, st, f, tvs, x, t, b)], deliver (ctx, bindLocal (st, f, (tvs, t)), A (M.Var (f, List.map Ty.gen tvs), t))) end
         | L.App (f, a) =>
             atom (f, st, fn (fa, ft) => atom (a, st, fn (aa, _) => deliver (ctx, st, R (M.App (fa, [aa]), codomain ft))))
         | L.Let (x, a, b) =>
@@ -195,7 +199,7 @@ struct
                  let
                    val s = scheme (st, x, t, true)
                    val st' = bindLocal (st, x, s)
-                 in M.Fun ([markDef (sp, fundef (st, x, #1 s, p, t, body))], exp (b, st', ctx)) end
+                 in M.Fun ([fundef (sp, st, x, #1 s, p, t, body)], exp (b, st', ctx)) end
              | NONE => exp (a, st, Bind (x, fn s => exp (b, bindLocal (st, x, s), ctx))))
         | L.LetRec (bs, b) =>
             let
@@ -203,7 +207,7 @@ struct
               val st' = List.foldl (fn ((x, t, tvs, _), st) => bindLocal (st, x, (tvs, t))) st defs
               fun one (x, t, tvs, r) =
                 case fnOf r of
-                  SOME (sp, p, _, body) => markDef (sp, fundef (st', x, tvs, p, t, body))
+                  SOME (sp, p, _, body) => fundef (sp, st', x, tvs, p, t, body)
                 | NONE => bug "a letrec of what is no function"
             in M.Fun (List.map one defs, exp (b, st', ctx)) end
         | L.Seq (a, b) =>
@@ -299,7 +303,7 @@ struct
                                    | ("ptr_eq", [(a, _), _]) => Ty.arrow (Ty.tuple [a, a], Ty.bool)
                                    | _ => bug ("primitive " ^ p ^ " without a type")
                                in deliver (ctx, st, R (M.Prim (p, t, xs), codomain t)) end)
-        | L.Mark (sp, a) => mark (sp, exp (a, st, ctx))
+        | L.Mark (sp, a) => mark (sp, exp (a, at (sp, st), ctx))
         | L.Rest _ => bug "the rest of the program inside an expression"
 
       (* (D4) a constructor whose layout a functor's
@@ -345,7 +349,7 @@ struct
           [] => k ([], [])
         | e :: rest => atom (e, st, fn (a, t) => atoms (rest, st, fn (xs, ts) => k (a :: xs, t :: ts)))
 
-      (* A function of Lambda, under its marks. *)
+      (* A function of Lambda, under its marks: with the innermost, its place. *)
       and fnOf e =
         let
           fun go (e, sp) =
@@ -355,18 +359,17 @@ struct
             | _ => NONE
         in go (e, NONE) end
 
-      and markDef (NONE, f : M.fundef) = f
-        | markDef (SOME sp, {name, label, tyvars, params, result, body}) =
-            {name = name, label = label, tyvars = tyvars, params = params, result = result, body = mark (sp, body)}
+      (* The function named f under the mark sp, if it is under one,
+         abstracting over tyvars, of parameter x and type t; st has f in it
+         where f is recursive. *)
+      and fundef (sp, st, f, tyvars, x, t, body) : M.fundef =
+        let
+          val st = case sp of SOME sp => at (sp, st) | NONE => st
+          val body = exp (body, bindLocal (inFunction (st, tyvars), x, ([], domain t)), Ret)
+        in {name = f, label = IntMap.find (!Translate.funNames, x), place = #place st, tyvars = tyvars, params = [(x, domain t)],
+            result = codomain t, body = case sp of SOME sp => mark (sp, body) | NONE => body} end
 
-      (* The function named f, abstracting over tyvars, of parameter x and
-         type t; st has f in it where f is recursive. *)
-      and fundef (st, f, tyvars, x, t, body) : M.fundef =
-        let val st' = bindLocal (inFunction (st, tyvars), x, ([], domain t))
-        in {name = f, label = IntMap.find (!Translate.funNames, x), tyvars = tyvars, params = [(x, domain t)], result = codomain t,
-            body = exp (body, st', Ret)} end
-
-      val top : state = {scope = IntMap.empty, env = StampTable.table 4096}
+      val top : state = {scope = IntMap.empty, env = StampTable.table 4096, place = NONE}
 
       (* ---- the top level ---- *)
 
@@ -446,7 +449,7 @@ struct
             let val s as (tyvars, t) = globalScheme g
             in
               case fnOf v of
-                SOME (sp, p, _, body) => (true, M.Funs [markDef (sp, fundef (inFunction (top, tyvars), g, tyvars, p, t, body))])
+                SOME (sp, p, _, body) => (true, M.Funs [fundef (sp, inFunction (top, tyvars), g, tyvars, p, t, body)])
               | NONE => (false, M.Val (g, s, exp (v, inFunction (top, tyvars), Ret)))
             end
           fun group ([], acc) = List.rev acc

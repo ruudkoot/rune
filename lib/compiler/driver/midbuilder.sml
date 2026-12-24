@@ -43,6 +43,15 @@ sig
   (* `fitsFixnum z` reports whether `z` fits in `[fixMin (), fixMax ()]`. *)
   val fitsFixnum : IntInf.int -> bool
 
+  (* ---- Places ---- *)
+
+  (* `placeAt {file, line, col}` is the place at a line and a column, both from 1, of a source, for a function's `place` or a `Mark`.
+
+     It is `NONE` where the source is not registered (`Source.register`),
+     since a place is by its offset in the text, or where `line` is 0, which
+     the front ends give what no source has. *)
+  val placeAt : {file : string, line : int, col : int} -> Source.span option
+
   (* ---- Small Mid AST builder combinators ---- *)
 
   (* `fresh ()` allocates a fresh Mid variable/label stamp. *)
@@ -219,6 +228,14 @@ struct
   fun fitsFixnum (z : IntInf.int) : bool =
     IntInf.>= (z, fixMin ()) andalso IntInf.<= (z, fixMax ())
 
+  fun placeAt {file : string, line : int, col : int} : Source.span option =
+    if line < 1 then NONE
+    else
+      Option.map (fn ({lineStarts, ...} : Source.file) =>
+                    let val at = Vector.sub (lineStarts, Int.min (line, Vector.length lineStarts) - 1) + Int.max (col - 1, 0)
+                    in {file = file, start = at, stop = at} end)
+                 (Source.findFile file)
+
   fun fresh () : int = Stamp.fresh ()
   fun aVar v = M.Var (v, [])
   fun aGlob g = M.Global (g, [])
@@ -273,7 +290,7 @@ struct
       val f = fresh ()
       val p = fresh ()
       val fd : M.fundef = {
-        name = f, label = labelOpt, tyvars = [], params = [(p, pTy)],
+        name = f, label = labelOpt, place = NONE, tyvars = [], params = [(p, pTy)],
         result = rTy, body = mkBody (aVar p)
       }
     in

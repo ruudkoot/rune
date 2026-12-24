@@ -13,7 +13,7 @@
 * **Scheme** (R7RS-small, R6RS, R5RS, R4RS and IEEE Std 1178-1990, with opt-in SRFIs), with **rscheme**;
 * **ANSI Common Lisp** (ANSI INCITS 226-1994 / CLHS, with opt-in modern extensions), with **rlisp**.
 
-All five compilers are written in Standard ML. Rune builds unchanged with **MLton** and **Poly/ML**, and compiles itself; its SML/NJ and MLKit builds are kept while they work. The bytecode runs on a virtual
+All five compilers are written in Standard ML. Rune builds unchanged with **MLton** and **Poly/ML**, and compiles itself; SML/NJ and MLKit no longer build it. The bytecode runs on a virtual
 machine in C, which compiles the code that gets hot to machine code as the
 program runs. Its generational garbage collector comes in two kinds, chosen
 per run: a throughput collector, the default, and a low-pause collector that

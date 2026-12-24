@@ -343,7 +343,8 @@ The level milestone is, of the campaign's tests that are of `check` too:
   mutant of E2 the rest does not, and E3's pairs of a program and a way,
   which reach every line and branch of the runtime that `tests/lang`'s 27
   ways reach (195 of its 196: the last, `rt.limit_heap` in a way of the
-  collector, is nightly, and the others reach what it did);
+  collector, is nightly, and the others reach what it did), with 19 more
+  since, for what they reach no longer (*The coverage guard*);
 - *the programs*, each with its differential checks (`levels/P`,
   `units/P`, `units-stack/P`, `positions/P`, `register/P`,
   `jit/tests_lang_P`, or `levels/P@compiles` where the whole is nightly)
@@ -785,8 +786,8 @@ and keeps its events and summary for 14 days.
 | `nightly.yml` (every night), `build` | the Rune release, `make check-tools portability`, and what else the campaign's tests need | 1 | 11 min |
 | `nightly.yml`, `archives` | beside `build`, the archives of the hosts' releases (`scripts/fetch-hosts.sh --archives all`) in a cache keyed by the pins alone, which `hosts` and `cross` restore where their own caches miss; a fetch that fails fails no job, and nothing is saved | 1 | under 1 min; 2-3 where it fetches |
 | `nightly.yml`, `rune` | the level campaign, a group of components to a job: `rhc` in two shards, `compiler`, `lang` (the language, the runtime, native code), `tools` (rscheme, rprolog and the servers), `rest` | 6 | 23-51 min |
-| `nightly.yml`, `hosts` | a host's suite (`tag:host:NAME`, *Hosts*) with what it waits for, strict, a job for each SML host: the host and the Rune release (`rune-X.Y`, which every make runs) from a cache of their own (`make hosts HOSTS="rune NAME"`; where it has none, from `cross`'s, or built from `archives`'), its builds, which this job makes (MLton's one at a time, before the run), and its matrix's report (`report-NAME.md`) | 6 | MLKit 55 min, MLton 35, SML/NJ 2026.2 26, SML/NJ 110.99.9 15 (both), Poly/ML 12 |
-| `nightly.yml`, `cross` | `cross/*` (`tag:host:cross`), strict, with every host and the release from one cache (`make hosts HOSTS=all`) and their twelve builds, which it makes (MLton's one at a time); beside the jobs `hosts`, not after them (the testing-time roadmap's D6), as nothing passes between them, so as not to add to MLKit's time | 1 | 30 min |
+| `nightly.yml`, `hosts` | a host's suite (`tag:host:NAME`, *Hosts*) with what it waits for, strict, a job for each SML host that must build Rune, MLton and Poly/ML: the host and the Rune release (`rune-X.Y`, which every make runs) from a cache of their own (`make hosts HOSTS="rune NAME"`; where it has none, from `cross`'s, or built from `archives`'), its builds, which this job makes (MLton's one at a time, before the run), and its matrix's report (`report-NAME.md`) | 2 | MLton 35 min, Poly/ML 12 |
+| `nightly.yml`, `cross` | `cross/*` (`tag:host:cross`), strict, with both hosts and the release from one cache (`make hosts HOSTS="rune mlton polyml"`) and their four builds, which it makes (MLton's one at a time); beside the jobs `hosts`, not after them (the testing-time roadmap's D6), as nothing passes between them, so as not to add to MLton's time | 1 | 30 min with six hosts |
 | `nightly.yml`, `oracles` | the hosts' tests of no SML host and not `cross/*`: the outside oracles (the other Prologs and Schemes, Pillow, LittleCMS, ImageMagick, Matplotlib, fontTools, Batik, librsvg, xmllint), whose packages only this job installs, strict, `--no-build`, with the release fetched as the jobs `rune` fetch it | 1 | 10 min |
 | `nightly.yml`, `compiler-mutants` | `make test-compiler-mutants`, a fourth of the mutants each (`COMPILER_MUTANTS_SHARD`, *Mutants of the compiler*) | 4 | 45-60 min |
 | `nightly.yml`, `sdl` | the pinned SDL3 and its make targets | 1 | 5 min |
@@ -931,10 +932,12 @@ a test outside the hosts' suites that has a host's build made.
 
 Which hosts must pass (the owner's rule, 2026-12-20): MLton and Poly/ML
 must build the compiler and the libraries it needs, and their suites run
-at a campaign's close (`make check-hosts HOSTS='mlton polyml'`). SML/NJ's
-and MLKit's suites, and `cross/*`, which needs all six hosts, run each
-night while their builds work; a build of theirs that breaks is dropped,
-not worked around, until a newer release brings it back. What a host's
+at a campaign's close (`make check-hosts HOSTS='mlton polyml'`). `cross/*`,
+which needs both, runs each night with their suites. SML/NJ's and MLKit's
+suites ran each night, and their builds were of `cross/*`, until those
+builds of Rune broke (dropped 2026-12-24); a build of theirs is not worked
+around, and comes back with a release that makes it again. `make check-hosts
+HOSTS=smlnj-dev` runs one of them by hand, `HOSTS=all` every one. What a host's
 suite runs of anything else (`lib-hosts/*` of a library the compiler does
 not need, the FFI model's host builds) is informational: a failure there is
 a `HOST-BUG` deviation, never a change to the library.
@@ -978,7 +981,7 @@ nightly, 2026-12-13):
 | Suite | Tests | What |
 |---|---|---|
 | `host:mlton`, `host:smlnj-legacy`, `host:smlnj32`, `host:smlnj-dev`, `host:polyml`, `host:mlkit` | 2,070 to 2,074 each | the host's build of the compiler (`compiler/HOST`) compiling `tests/lang` and `tests/errors` (`compile/HOST/*`, `errors/HOST/*`) and running `tests/lang` (`lang/host-HOST/*`); the Basis Library suite on the host (`matrix/...`, 972) and the libraries (`lib-hosts/*`); the FFI model's, generator's and shims' host builds; for `mlton` and `smlnj-legacy`, their builds installed (`scenarios/install/HOST`); for `mlton`, `runeisa` as it builds it (`isa/mlton`) |
-| `host:cross` | 698 | `cross/*`: the seven builds of the compiler (Rune's and the six hosts'), and of `runedoc` compile every program, example and suite to the same bytes, and the builds of the compiler make the same native code (`cross/@native`); it needs all six hosts |
+| `host:cross` | 698 | `cross/*`: the three builds of the compiler (Rune's, MLton's and Poly/ML's), and of `runedoc` compile every program, example and suite to the same bytes, and the builds of the compiler make the same native code (`cross/@native`); it needs both hosts |
 | `host:swipl`, `host:gprolog` | 7, 1 | rprolog's comparisons (*rprolog's tests*), and `pl/repl/transcript_differential` |
 | `host:guile`, `host:chezscheme`, `host:plt-r5rs`, `host:plt-r6rs`, `host:chibi-scheme` | 8, 10, 2, 9, 3 | rscheme's comparisons (*rscheme's tests*), and `scm/unit/expand_differential`, `scm/unit/library_r6rs_differential` and `scm/r6rs/num_bv_uni_differential` |
 | `host:pillow`, `host:lcms2`, `host:imagemagick`, `host:matplotlib` | 2, 1, 1, 1 | the oracles of `lib/image`, `lib/jpeg` and `lib/plot` |
@@ -3974,8 +3977,13 @@ dropped, a representation swapped, a fix reverted -- built with
 and in units (`--units`, and `--units --whole -O2`), `tests/errors` for the
 mutants of the elaborator and Translate, a dynamic module and the program
 that loads it (`tests/compiler/mutants`), a functor of an earlier unit
-inlined (`tests/units/functor-earlier`), a functor's function kept in its
-unit (`mod.functor.functions_capture`, in units), and the bootstrap. An
+inlined and functors given its functions (`tests/units/functor-earlier`), a
+functor's function kept in its unit (`mod.functor.functions_capture`, in
+units at `-O1` and `-O2`), and the bootstrap. A mutant that one program
+alone shows is lost to the next pass that makes that program better: M19
+and L10 were so (ir-and-optimization M9's copies of small functions, M3's
+second Simplify), and are now shown by a program whose size keeps it from
+being copied and by one at `-O0` (`pat.wild_unmade-tuple`) too. An
 item whose bytes differ exercises the mutant; up to 160 of those are
 compiled again at level 2 and run in each of their ways against
 `bin/rune.rbc`'s runs (run twice; an unstable run gives no verdict). Where
@@ -4054,9 +4062,9 @@ the campaign alone (D11 as ruled on 2026-12-13):
   that failed then by today's names), is caught by a set that holds one of
   its tests (of the campaign, its tests of `check`; a fault only its other
   tests catch is said); with `--replay`, a fault with a patch under
-  `tests/guard/faults/` (its fix reverted on today's compiler: G31's
-  reverts cleanly, C17's is ported by hand) is built and run as a mutant,
-  its own tests first.
+  `tests/guard/faults/` (its fix reverted on today's compiler, by hand
+  where the code around it has changed, as it has for both) is built and
+  run as a mutant, its own tests first.
 
 Each runs the tests through the runner in a tree of its own under
 `build/guard/trees` (links to this tree's files, its own `bin/` and
@@ -4128,6 +4136,24 @@ catches: in C3t without `lang/register/rt.tailcall_ref-given-on`, M14 lived
 (`FAIL guard: mutant M14: the milestone set 0, the baseline 1`); in the
 level without `make/check-docs-generated`, T02 and G02 are missed (`FAIL
 guard: fault T02: the milestone set 0, the baseline 1`).
+
+The gap grows without a test leaving the level: with the
+ir-and-optimization roadmap the milestone missed 7 lines and 83 arcs of
+what the campaign's tests of `check` reach, where it had missed a line and
+52 arcs the night before. The compiler works out more of what a program
+computes (no program of the milestone's ways of the stack VM called the
+primitive of `Word.xorb`), the collector makes fewer minor collections in
+a small heap, and new programs reach new lines in ways the milestone does
+not hold. It was closed, on 2026-12-24, by 19 pairs of
+`tests/runner/levels.tsv`, the cheapest that reach every line and arc of
+`build/guard/out/unreached.txt`, 2 s of CPU in all, two of them of
+`tests/lang/rt.int64_unknown-arguments.sml`: its operations on ints and
+words are of numbers from refs, which no pass knows, and it reaches 46 of
+the 49 arcs of a read of an object's kind in the register VM's loop, most
+of the gap of the first baseline. The baseline allows no gap since, but its
+tolerance of 5 lines and 5 arcs for another machine. To find such pairs, run the campaign's
+tests one at a time, each with a `GCOV_PREFIX` of its own on the VM
+`build/guard/VARIANT/runevm`, and read which reach the missing lines.
 
 What it costs, at `-j 6` on a 16-processor machine (2026-12-13, under a
 load of 5 to 14 beside other jobs): the nightly part 3,522 CPU-s (808 s;

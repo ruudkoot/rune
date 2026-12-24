@@ -616,7 +616,7 @@ struct
                               rest)))
             val w = freshStamp ()
             val worker =
-              {name = w, label = SOME "=", tyvars = [], params = (x, t) :: (y, t) :: (if loops then [(f, Ty.int)] else []),
+              {name = w, label = SOME "=", place = NONE, tyvars = [], params = (x, t) :: (y, t) :: (if loops then [(f, Ty.int)] else []),
                result = if loops then Ty.int else Ty.bool, body = body}
             (* identity first, in a wrapper small enough to be put where it
                is called; the rest in the worker, which, with a budget, is
@@ -640,7 +640,7 @@ struct
                           If (Var (out, []), Return (Prim ("eq_walk", eqTy t, args)),
                               Return (Prim ("int_ge", intCmpTy, [Var (r, []), intAtom 0])))))
             val wrapper =
-              {name = h, label = SOME "=", tyvars = [], params = [(a, t), (b, t)], result = Ty.bool,
+              {name = h, label = SOME "=", place = NONE, tyvars = [], params = [(a, t), (b, t)], result = Ty.bool,
                body = Let (same, ([], Ty.bool), Prim ("ptr_eq", eqTy t, args),
                            If (Var (same, []), Return (Atom (boolAtom true)), compare))}
             (* with a budget, what the callers call: identity first, the
@@ -652,7 +652,7 @@ struct
                   let
                     val a = freshStamp () val b = freshStamp () val g = freshStamp () val s = freshStamp ()
                   in
-                    [{name = hi, label = SOME "=", tyvars = [], params = [(a, t), (b, t), (g, Ty.int)], result = Ty.int,
+                    [{name = hi, label = SOME "=", place = NONE, tyvars = [], params = [(a, t), (b, t), (g, Ty.int)], result = Ty.int,
                       body = Let (s, ([], Ty.bool), Prim ("ptr_eq", eqTy t, [Var (a, []), Var (b, [])]),
                                   If (Var (s, []), Return (Atom (Var (g, []))),
                                       Return (App (Global (w, []), [Var (a, []), Var (b, []), Var (g, [])]))))}]
@@ -780,9 +780,9 @@ struct
      and f applied to every atom outside the steps, and ty to every type. *)
   fun mapExpWith (f : atom -> atom, ty : Ty.ty -> Ty.ty, rhs : rhs -> rhs) (e : exp) : exp =
     let
-      fun fundef ({name, label, tyvars, params, result, body} : fundef) =
-        {name = name, label = label, tyvars = tyvars, params = List.map (fn (x, t) => (x, ty t)) params, result = ty result,
-         body = exp body}
+      fun fundef ({name, label, place, tyvars, params, result, body} : fundef) =
+        {name = name, label = label, place = place, tyvars = tyvars, params = List.map (fn (x, t) => (x, ty t)) params,
+         result = ty result, body = exp body}
       and exp e =
         case e of
           Let (x, (tvs, t), r, b) => Let (x, (tvs, ty t), rhs r, exp b)
@@ -809,9 +809,7 @@ struct
         case e of
           Let (x, s, r, b) => Let (x, s, f r, go b)
         | Fun (fs, b) =>
-            Fun (List.map (fn {name, label, tyvars, params, result, body} =>
-                             {name = name, label = label, tyvars = tyvars, params = params, result = result, body = go body}) fs,
-                 go b)
+            Fun (List.map (fn f => withBody (f, go (#body f))) fs, go b)
         | Join (j, ps, jb, sc) => Join (j, ps, go jb, go sc)
         | JoinRec (j, ps, jb, sc) => JoinRec (j, ps, go jb, go sc)
         | Jump _ => e
@@ -908,11 +906,11 @@ struct
         | Fun (fs, b) =>
             let
               val () = List.app (fn f => ignore (fresh (#name f))) fs
-              fun fundef ({name = f, label, tyvars, params = ps, result, body} : fundef) =
+              fun fundef ({name = f, label, place, tyvars, params = ps, result, body} : fundef) =
                 let
                   val ps' = params ps
                 in
-                  {name = name f, label = label, tyvars = tyvars, params = ps', result = result, body = exp body}
+                  {name = name f, label = label, place = place, tyvars = tyvars, params = ps', result = result, body = exp body}
                 end
             in Fun (List.map fundef fs, exp b) end
         | Join (j, ps, body, sc) =>
@@ -1556,7 +1554,7 @@ struct
                 mapSteps (fn r as Select (i, Var (y, _)) => if y = p then Atom (Var (#2 (List.nth (ps', i)), [])) else r
                          | r => r) body'
             | NONE => body'
-          val f' = {name = g, label = SOME (nameOf f), tyvars = [], params = params', result = result, body = body'}
+          val f' = {name = g, label = SOME (nameOf f), place = #place f, tyvars = [], params = params', result = result, body = body'}
           val l = (g, Option.map #2 flat)
         in
           StampTable.insert (!liftedFuns, name, l);
@@ -1569,7 +1567,7 @@ struct
 
   (* f's copy named h', at the types ts, with the static parameters fixed
      given those atoms, and its calls of itself calls of the copy. *)
-  fun makeCopy (f as {name, label, tyvars, params, result, body} : fundef, h' : var, ts : Ty.ty list,
+  fun makeCopy (f as {name, label, place, tyvars, params, result, body} : fundef, h' : var, ts : Ty.ty list,
                 fixed : (int * fix) list) : fundef =
     let
       val inst = ListPair.foldl (fn (a, t, s) => IntMap.insert (s, a, t)) IntMap.empty (tyvars, ts)
@@ -1613,9 +1611,7 @@ struct
         case e of
           Let (x, sc, r, b) => call (r, fn r' => Let (x, sc, r', exp b))
         | Fun (fs, b) =>
-            Fun (List.map (fn {name, label, tyvars, params, result, body} =>
-                             {name = name, label = label, tyvars = tyvars, params = params, result = result, body = exp body}) fs,
-                 exp b)
+            Fun (List.map (fn f => withBody (f, exp (#body f))) fs, exp b)
         | Join (j, ps, jb, sc) => Join (j, ps, exp jb, exp sc)
         | JoinRec (j, ps, jb, sc) => JoinRec (j, ps, exp jb, exp sc)
         | If (a, t, e) => If (a, exp t, exp e)
@@ -1642,14 +1638,14 @@ struct
                                    let val z = freshStamp () val w = freshStamp ()
                                    in
                                      StampTable.insert (!wrapperFuns, w, ());
-                                     SOME (p, {name = w, label = NONE, tyvars = [], params = [(z, a)], result = b,
+                                     SOME (p, {name = w, label = NONE, place = place, tyvars = [], params = [(z, a)], result = b,
                                                body = call (App (Var (p, []), [Var (z, [])]), Return)})
                                    end
                                | _ => NONE
                              end) extra
     in
       (* named as f, for traces *)
-      {name = h', label = if null kept then NONE else SOME (nameOf f), tyvars = [],
+      {name = h', label = if null kept then NONE else SOME (nameOf f), place = place, tyvars = [],
        params = List.map (fn (_, y, t) => (y, t)) kept @ extraParams, result = Ty.subst inst result,
        body = List.foldl (fn ((p, w), e) => Fun ([w], substVar (p, Var (#name w, [])) e)) body wrappers}
     end
@@ -2474,8 +2470,7 @@ struct
           in Cse.outFunction (); inHandler := saved; tagFacts := facts; b end
         end
       val fs =
-        List.map (fn {name, label, tyvars, params, result, body = b} =>
-                    {name = name, label = label, tyvars = tyvars, params = params, result = result, body = inside b}) fs
+        List.map (fn f => withBody (f, inside (#body f))) fs
       (* one alone in its group, which a copy may be specialised on *)
       val () =
         case fs of
@@ -2489,8 +2484,13 @@ struct
           List.app (fn f => if sizeAtMost (#body f, !inlineSize) andalso not (usesItself f) andalso not (raises (#body f))
                             then StampTable.insert (!inlinable, #name f, f) else ()) fs
         else ()
+      val body = simp (c, env, body)
     in
-      Fun (fs, simp (c, env, body))
+      (* and no longer than in its scope: the next round may take a variable
+         that one captures out of the program, and make the function too large
+         to be registered again, or something else than a function kept here *)
+      List.app (fn f => (StampTable.remove (!localFuns, #name f); StampTable.remove (!inlinable, #name f))) fs;
+      Fun (fs, body)
     end
 
   (* The one function of fs, where it abstracts over no type variables and
@@ -3341,7 +3341,7 @@ struct
         (roundParams := []; budget := budgetOf (size e); here := (Source.noSpan, []); inHandler := 1; rounds (roundsN, e))
       (* a function is put where it is called as it is simplified, where it
          still may be, and specialised as it is, where it may be *)
-      fun fundef ({name, label, tyvars, params, result, body} : fundef) =
+      fun fundef (f as {name, tyvars, params, body, ...} : fundef) =
         let
           val () = roundParams := params
           val () = currentDepth := (case StampTable.find (!closureDepth, name) of SOME d => d | NONE => 0)
@@ -3351,9 +3351,9 @@ struct
              goes in, in a round more, where that one is not small without
              it (leftToCopies) *)
           val () = (leaving := (!fspecOn andalso onceOn andalso not (null tyvars)); left := false)
-          val f' = {name = name, label = label, tyvars = tyvars, params = params, result = result, body = simplify body}
+          val f' = withBody (f, simplify body)
           val f' = if !left andalso (leaving := false; size (#body f') > inlineLimit f')
-                   then {name = name, label = label, tyvars = tyvars, params = params, result = result, body = rounds (1, #body f')}
+                   then withBody (f, rounds (1, #body f'))
                    else f'
           val () = leaving := false
           val () = currentFun := ~1

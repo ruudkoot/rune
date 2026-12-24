@@ -51,6 +51,22 @@ struct
   fun glob (lib, slot) = C.Global (lib, slot)
   fun setGlob (lib, slot, e) = C.SetGlobal (lib, slot, e)
 
+  (* the functions made of a procedure say where it is written, where its source is registered (MidBuilder.placeAt) *)
+  fun testPlaces () : unit =
+    let
+      val x = nv ()
+      val twice = C.Lam {id = nl (), name = SOME "twice", clauses = [(C.Fixed 1, [x], prim ("+", [C.Var x, C.Var x]))],
+                         span = {file = "twice.scm", line = 2, col = 3}}
+      fun placed () =
+        String.isSubstring "(from \"twice.scm\" 16 16)"
+                           (MidText.showAll (#mid (M2M.lower (M2M.defaultOptions, {globals = [], init = prim ("cons", [twice, litNull])}))))
+    in
+      check ("no place in a source not registered", not (placed ()));
+      Source.register (Source.fromString ("twice.scm", "(define twice\n  (lambda (x) (+ x x)))\n"));
+      check ("the place of its line and column", placed ());
+      Source.unregister "twice.scm"
+    end
+
   (* ---- Shell & temp-dir helpers (mirrors tests/scm/abi/support_abi.sml) ---- *)
 
   val tempDirs : string list ref = ref []
@@ -1508,7 +1524,8 @@ structure ScmLowerTestMain = Main (struct
          SOME "(5050 3.0 30 12 1)");
        ScmLowerTest.cleanupTempDirs ())
       handle e => (ScmLowerTest.cleanupTempDirs (); raise e)),
-    Test.it "fixnum-target-bounds" ScmLowerTest.testFixnumTargetBounds
+    Test.it "fixnum-target-bounds" ScmLowerTest.testFixnumTargetBounds,
+    Test.it "places" ScmLowerTest.testPlaces
   ]
 end)
 val () = ScmLowerTestMain.main ()

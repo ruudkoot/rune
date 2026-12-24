@@ -1,0 +1,13 @@
+(* run: alone *)
+(* A function that says where it is declared, in a file and between two of its bytes, before its body, with a
+   label and without, and one that does not (Mid.fundef's place; docs/ir.md, The text form). *)
+(funs
+  (fn g1 ((v1 : int)) : int "twice" (from "place.sml" 10 42)
+    (return (prim int_add v1 v1 : ((int * int) -> int))))
+  (fn g2 ((v2 : int)) : int (from "place.sml" 50 60) (return (app g1 v2)))
+  (fn g3 ((v3 : int)) : int (return (app g2 v3))))
+(do ()
+  (let (v4 : int) (app g3 21)
+  (let (v5 : string) (prim int_to_string v4 : (int -> string))
+  (let (v6 : unit) (prim print v5 : (string -> unit))
+  (return (prim print "\n" : (string -> unit)))))))

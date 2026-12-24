@@ -81,6 +81,15 @@ struct
        restore ())
       handle e => (restore (); raise e);
 
+      (* a place by its line and column, in a source that is registered *)
+      Source.register (Source.fromString ("places.txt", "one\n  two\nthree"));
+      assert (MB.placeAt {file = "places.txt", line = 2, col = 3} = SOME {file = "places.txt", start = 6, stop = 6}, "placeAt a line and a column");
+      assert (Option.mapPartial Source.lineColOf (MB.placeAt {file = "places.txt", line = 3, col = 1}) = SOME ("places.txt", 3, 1),
+              "placeAt read back");
+      assert (MB.placeAt {file = "places.txt", line = 0, col = 0} = NONE, "placeAt of no line");
+      Source.unregister "places.txt";
+      assert (MB.placeAt {file = "places.txt", line = 2, col = 3} = NONE, "placeAt of no source");
+
       (* Check IntInf base-30 limb emission and Real emission don't raise *)
       let
         val big = IntInf.pow (IntInf.fromInt 2, 100)
@@ -121,6 +130,7 @@ struct
       val fdef : M.fundef = {
         name = fnSt,
         label = SOME "TestSup.add_ten",
+        place = NONE,
         tyvars = [],
         params = [(pSt, Ty.int)],
         result = Ty.int,

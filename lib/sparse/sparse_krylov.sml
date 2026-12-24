@@ -2259,7 +2259,7 @@ struct
           else
             let
               (* Build sDim orthonormal shadow vectors P[0..sDim-1] *)
-              val rng = ref 0wx9E3779B97F4A7C15
+              val rng = ref (0wx9E3779B97F4A7C15 : Word64.word)
               val pMat = Array.tabulate (sDim, fn k =>
                 let val arr = vZeros (isCpx, n)
                 in

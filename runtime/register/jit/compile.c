@@ -635,7 +635,7 @@ enum { REAL_TO_SLOT = 7, REAL_FROM_SLOT = 8 };
    a real's, less what it would cost, times times, added to gain: with one, a
    double made or read is a move and a word made or wanted a conversion;
    without, the double is the conversion and the word a load or a store. */
-static void real_gain(const Program *p, uint32_t pc, uint32_t n, int times, int64_t *gain) {
+static void real_gain(const Program *p, uint32_t pc, uint32_t n, int64_t times, int64_t *gain) {
     const uint8_t *code = p->code;
     uint8_t op = code[pc];
     uint64_t uses, def;

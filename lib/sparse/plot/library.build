@@ -1,7 +1,7 @@
 (* Publication-grade sparsity spy plots, fill-in comparisons, elimination trees,
    Krylov convergence curves, eigenvalue spectra, and AMG hierarchy diagnostics
    over lib/plot and lib/viz (docs/plans/lib/sparse.md). *)
-requires collections color geom2d font image draw viz plot tensor sparse end
+requires color viz plot tensor sparse end
 exports (signature SPARSE_PLOT_THEME, structure SparsePlotTheme,
          signature SPARSE_PLOT, structure SparsePlot)
 annotate "demand" in

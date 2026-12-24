@@ -370,25 +370,11 @@ struct
             case Source.lineColOf sp of
               SOME (name, line, col) => (fileOf name, line, col)
             | NONE => (1, 0, 0)
-      (* A function begins at a place of its own. Low has what comes before
-         the first position of its body where its closure is made (Lower,
-         closures), for a function of the top level a place in the
-         declaration before it, or has it at none, which gdb would take for
-         the last line of the function before. So that code is put at the
-         first place after it, and where the code there is an inlined
-         function's, at the call of it in this one, the outermost's site. *)
-      fun ownPlace (SOME (_, frames as _ :: _) : L.pos option) = Option.map (fn site => (site, [])) (#site (List.last frames))
-        | ownPlace place = place
-      fun begun [] = []
-        | begun (rows as (at, made) :: rest) =
-            let
-              fun first [] = NONE
-                | first ((_, p) :: rest) = case if p = made then NONE else ownPlace p of NONE => first rest | own => own
-            in
-              case first rest of
-                NONE => rows
-              | own => (at, own) :: List.map (fn (at, p) => (at, if isSome p andalso p = made then own else p)) rest
-            end
+      (* A function begins at the place of its declaration (Lower.placeOf),
+         or, where it has none, at the first place after it, or gdb would
+         take its beginning for the last line of the function before. *)
+      fun begun ((at, NONE) :: (_, SOME p) :: rest) = (at, SOME p) :: rest
+        | begun rows = rows
       val rows = List.foldl (fn ((start, {rows, regEntry, ...} : 'fixup fnOut), acc) =>
                                List.foldl (fn ((at, p), acc) => row ((start + Int.max (at, regEntry), place p), acc))
                                           (if regEntry > 0 then row ((start, (1, 0, 0)), acc) else acc) (begun rows)) [] placed

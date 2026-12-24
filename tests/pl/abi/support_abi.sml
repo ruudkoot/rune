@@ -1337,6 +1337,17 @@ struct
       (runTarget "registers"; runTarget "stack")
       handle e => (restore (); raise e)
     end
+
+  (* a predicate says where its first clause is, where its source is registered (MidBuilder.placeAt) *)
+  fun testPlaces () : unit =
+    let
+      fun placed () = String.isSubstring "(from \"nrev.pl\" 8 8)" (MidText.showAll (#mid (WamToMid.lower (WamToMid.defaultOptions, buildNrevDirectProg ()))))
+    in
+      Expect.that ("no place in a source not registered", not (placed ()));
+      Source.register (Source.fromString ("nrev.pl", "a.\nb.\n\n\nnrev.\n"));
+      Expect.that ("the place of its line and column", placed ());
+      Source.unregister "nrev.pl"
+    end
 end
 
 structure SupportAbiTestMain = Main (struct
@@ -1353,7 +1364,8 @@ structure SupportAbiTestMain = Main (struct
       handle e => (SupportAbiTest.cleanupTempDirs (); raise e)),
     Test.it "multi-unit-prolog-link" (fn () =>
       (SupportAbiTest.testMultiUnitProlog (); SupportAbiTest.cleanupTempDirs ())
-      handle e => (SupportAbiTest.cleanupTempDirs (); raise e))
+      handle e => (SupportAbiTest.cleanupTempDirs (); raise e)),
+    Test.it "places" SupportAbiTest.testPlaces
   ]
 end)
 val () = SupportAbiTestMain.main ()

@@ -30,7 +30,7 @@
      it, relinked and loaded, the same bytes and the same runs, each
      compiled with the program's .cargs after the level (check-units.sh);
    - positions: every instruction's position names a line that exists
-     (check-positions.sh);
+     (check-positions.sh), and a function begins where it is declared;
    - cross: every program, the compiler and runedoc compiled by every
      host's build to the same bytes, and native code and executables by
      those that must build Rune (check-cross.sh): the host suite cross,
@@ -1518,8 +1518,77 @@ struct
         end
     end
 
-  (* ---- cross: every host's build makes the same bytes *)
-  val hostBuilds = ["mlton", "smlnj-legacy", "smlnj32", "smlnj-dev", "polyml", "mlkit"]
+  (* Where functions begin: in tests/compiler/places.sml, each on a line of
+     its own, every copy of one that the passes make -- those of each pass
+     alone with what shows it, for both targets -- begins on that line, and
+     none of the library's functions on a line of the program. With each
+     list of passes, how many functions of a name it makes at least. *)
+  fun positionsFunctions () =
+    let
+      val src = "tests/compiler/places.sml"
+      val out = run ^ "/positions"
+      val () = mkdirs out
+      val text = Vector.fromList (String.fields (fn c => c = #"\n") (read src))
+      fun declares name l =
+        if name = "fn" then String.isSubstring "fn (" l
+        else List.exists (fn word => String.isSubstring (word ^ " " ^ name ^ " ") l) ["fun", "functor"]
+      fun one (way, flags, wanted) (rune, vm) =
+        let
+          val f = out ^ "/places-" ^ way ^ "-" ^ OS.Path.file vm
+          fun failed what = say ("FAIL places (" ^ String.concatWith " " (rune :: flags) ^ "): " ^ what ^ "\n")
+          fun sh (cmd, stdout) = exec {cmd = cmd, dir = NONE, stdin = "", stdout = stdout, stderr = f ^ ".err", timeout = 300} = 0
+          (* each function's name and the line its first instruction is of, where it is the program's *)
+          fun begins (l, (name, found)) =
+            if String.isPrefix "function " l then
+              case String.tokens (fn c => c = #" ") l of
+                _ :: _ :: rest => (SOME (String.concatWith " " (List.take (rest, List.length rest - 2))), found)
+              | _ => (NONE, found)
+            else
+              case name of
+                SOME name =>
+                  (NONE, (name, case String.fields (fn c => c = #":") l of
+                                  [file, line, _] => if String.isSuffix src file then Int.fromString line else NONE
+                                | _ => NONE) :: found)
+              | NONE => (NONE, found)
+        in
+          if not (sh ([rune] @ flags @ [src, "-o", f ^ ".rbc"], f ^ ".log") andalso sh ([vm, "--disasm", f ^ ".rbc"], f ^ ".disasm"))
+          then failed (firstLine (f ^ ".err"))
+          else
+            let
+              val functions =
+                List.mapPartial (fn (name, line) =>
+                                   if String.isPrefix "<" name then NONE   (* the top level, the runtime's *)
+                                   else SOME (List.last (String.tokens (fn c => c = #" " orelse c = #".") name), line))
+                                (#2 (List.foldl begins (NONE, []) (lines (read (f ^ ".disasm")))))
+            in
+              List.app (fn (name, line) =>
+                          case (name <> "fn" andalso Vector.exists (declares name) text, line) of
+                            (true, NONE) => failed (name ^ " begins on no line of the program")
+                          | (false, NONE) => ()
+                          | (_, SOME k) => if declares name (Vector.sub (text, k - 1)) then ()
+                                           else failed (name ^ " begins on line " ^ Int.toString k)) functions;
+              List.app (fn (name, n) =>
+                          let val got = List.length (List.filter (fn (x, _) => x = name) functions)
+                          in if got >= n then () else failed (Int.toString got ^ " functions " ^ name ^ ", not " ^ Int.toString n) end)
+                       wanted
+            end
+        end
+    in
+      List.app (fn way => List.app (one way) [("bin/rune", "bin/runevm"), ("bin/rune-stack", "bin/runevm-stack")])
+        [("O0", ["-O0"], [("fold", 3)]),
+         ("workers", ["--passes=shake,workers"], [("fold", 1), ("pair", 1), ("twice", 2)]),
+         ("lift", ["--passes=shake,lift,workers"], [("inner", 1), ("outer", 1)]),
+         ("mono", ["--passes=shake,mono,workers"], [("fold", 3), ("same", 3)]),
+         ("expand", ["--passes=expand,workers"], [("twice", 4)]),
+         ("refs", ["--passes=shake,lift,workers,simplify,refs"], [("count", 2)]),
+         ("specialise", ["--passes=shake,workers,simplify,specialise"], [("fold", 3)]),
+         ("fspec", ["--passes=shake,lift,workers,simplify,inline,specialise,fspec,once"], [("fold", 2)]),
+         ("O1", ["-O1"], [("fold", 1)]), ("O2", ["-O2"], [("fold", 1)])]
+    end
+
+  (* ---- cross: every host's build makes the same bytes, of the hosts that
+     must build Rune (docs/building.md) *)
+  val hostBuilds = ["mlton", "polyml"]
   fun builds tool = hostBuilds @ (if exists ("bin/" ^ tool ^ "-boot") then ["boot"] else [])
 
   (* A host's build that may fail a check now and then, where the fault is
@@ -1989,6 +2058,7 @@ struct
   fun crossDeviationChecks () =
     let
       val planted = Expectations.parse ("planted", "smlnj32 | basis-word | HOST-FLAKY | planted\n")
+      (* (names alone: builds that nothing here makes) *)
       val builds = ["mlton", "smlnj-legacy", "smlnj32", "polyml"]
       fun verdict (n, results, sameBytes, refusedAlike, mayFail) =
         crossVerdict {n = n, results = results, sameBytes = sameBytes, refusedAlike = refusedAlike, why = fn _ => "planted",
@@ -2019,7 +2089,7 @@ struct
                        (Expectations.parse ("planted", "nohost | basis-word | HOST-FLAKY | x\nsmlnj32 | nocheck | HOST-FLAKY | x\n"
                                                        ^ "smlnj32 | basis-word | HOST-BUG | x\nsmlnj32 | basis-word::l | HOST-FLAKY | x\n"
                                                        ^ "smlnj* | basis-w* | HOST-FLAKY | x\n"),
-                        hostBuilds @ ["boot"], ["basis-word", "rune"])) = 4)
+                        builds @ ["boot"], ["basis-word", "rune"])) = 4)
     end
 
   (* tests/cross/deviations.txt parses, and names builds and checks that
@@ -2078,6 +2148,7 @@ struct
     | ["units-one", variant, rune, vm, src] => SOME (fn () => unitsOne (variant, rune, vm, src, true))
     | ["units-one", "--compiles", variant, rune, vm, src] => SOME (fn () => unitsOne (variant, rune, vm, src, false))
     | ["positions-one", src] => SOME (fn () => positionsOne src)
+    | ["positions-functions"] => SOME positionsFunctions
     | ["cross-one", x] => SOME (fn () => crossOne x)
     | ["cross-deviation-checks"] => SOME crossDeviationChecks
     | ["cross-deviations"] => SOME crossDeviations
@@ -2302,10 +2373,11 @@ struct
                                                1, 600, 3600)))
                                  langPerf)))
                       [("units", "bin/rune", "bin/runevm"), ("units-stack", "bin/rune-stack", "bin/runevm-stack")])),
-       tagged ["check", "check-positions", "component:compiler"]
-         (Test.describe "positions" (perProgram ("positions-one", positionsSrcs, [], name))),
-       (* the seven builds compared, which need every host: a suite of its
-          own, host:cross, nightly where all six are built and at a
+       tagged ["check-positions", "component:compiler"]
+         (Test.describe "positions" (nightlyOnly (job ("@functions", ["positions-functions"], [], 1, 300, 600))
+                                     :: List.map (Test.tag "check") (perProgram ("positions-one", positionsSrcs, [], name)))),
+       (* the three builds compared, which need both hosts: a suite of its
+          own, host:cross, nightly where they are built and at a
           campaign's close (make check-hosts; D6 of
           docs/plans/testing/testing-time.md) *)
        Test.requires hostBuilds (tagged ["nightly", "host:cross", "check-cross", "component:hosts"]
@@ -2350,12 +2422,13 @@ struct
              Test.tag "check"
                (functorGen ("@regressions", ["regressions", "--known", "tests/functors/known.txt", "tests/functors"], "functors-regressions",
                             1800))]),
+       (* (runevm-rawhomes is a VM for measurements, in no level) *)
        tagged ["test-int64", "component:runtime/register"]
          (Test.describe "int64"
-           (job ("compile", ["int64-compile"], [], 1, 600, 900) ::
-            List.concat (List.map (fn vm => List.map (fn mode =>
-              job (vm ^ "/" ^ mode,["int64-home",vm,mode],["int64/compile"],1,300,180))
-              ["off","baseline","opt","all"]) ["runevm-int64","runevm-rawhomes"]))),
+           (Test.tag "nightly" (job ("compile", ["int64-compile"], [], 1, 600, 900)) ::
+            List.concat (List.map (fn (vm, level) => List.map (fn mode =>
+              level (Test.needs ["bin/" ^ vm] (job (vm ^ "/" ^ mode,["int64-home",vm,mode],["int64/compile"],1,300,180))))
+              ["off","baseline","opt","all"]) [("runevm-int64", Test.tag "nightly"), ("runevm-rawhomes", fn t => t)]))),
        tagged ["check", "bootstrap", "component:compiler"]
          (Test.describe "bootstrap" [job ("register", ["bootstrap", "register"], [], 1, 1500, 3600),
                                       job ("stack", ["bootstrap", "stack"], [], 1, 1500, 3600)])]

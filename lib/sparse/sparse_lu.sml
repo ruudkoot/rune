@@ -3276,7 +3276,7 @@ struct
                 matmat = SOME (fn x => solveDense (fac, x)),
                 rmatmat = SOME (fn y => solveH (fac, y))
               }
-              val invNorm1 = LO.onenormest {t = 2, maxIter = 5, seed = 0wx9E3779B97F4A7C15} invOp
+              val invNorm1 = LO.onenormest {t = 2, maxIter = 5, seed = (0wx9E3779B97F4A7C15 : Word64.word)} invOp
             in
               norm1A * invNorm1
             end

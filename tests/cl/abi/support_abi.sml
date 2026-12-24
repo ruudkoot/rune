@@ -322,7 +322,7 @@ struct
           val fd : M.fundef = {
             name = fVar,
             label = SOME "abi_fn1",
-            tyvars = [],
+            place = NONE, tyvars = [],
             params = [(xVar, clTy)],
             result = clTy,
             body = bodyFn (aVar xVar)
@@ -342,7 +342,7 @@ struct
           val fd : M.fundef = {
             name = fVar,
             label = SOME "abi_fn2",
-            tyvars = [],
+            place = NONE, tyvars = [],
             params = [(pVar, Ty.tuple [clTy, clTy])],
             result = clTy,
             body =
@@ -403,15 +403,15 @@ struct
               NONE)
 
           val fdVal : M.fundef = {
-            name = fCheckVal, label = SOME "check_val_tag", tyvars = [],
+            name = fCheckVal, label = SOME "check_val_tag", place = NONE, tyvars = [],
             params = [(vArg, clTy)], result = Ty.bool, body = valBody
           }
           val fdReal : M.fundef = {
-            name = fCheckReal, label = SOME "check_real_tag", tyvars = [],
+            name = fCheckReal, label = SOME "check_real_tag", place = NONE, tyvars = [],
             params = [(rArg, rnTy)], result = Ty.bool, body = realBody
           }
           val fdFun : M.fundef = {
-            name = fCheckFun, label = SOME "mid_fun_tag", tyvars = [],
+            name = fCheckFun, label = SOME "mid_fun_tag", place = NONE, tyvars = [],
             params = [(fnArg, fnTy)], result = Ty.int, body = funBody
           }
         in
@@ -589,7 +589,7 @@ struct
                         val caughtVar = fresh ()
                         val f0Var = fresh ()
                         val fd0 : M.fundef = {
-                          name = f0Var, label = SOME "eval_thunk", tyvars = [],
+                          name = f0Var, label = SOME "eval_thunk", place = NONE, tyvars = [],
                           params = [(fresh (), Ty.unit)], result = clTy,
                           body =
                             let1 (clTy, M.Con (A.tagValFixnum, clTy, cInt 1), fn v1 =>

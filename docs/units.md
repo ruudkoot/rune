@@ -674,9 +674,11 @@ than compiling it again where nothing it depends on changed (`UnitCache`,
   positions, which a copy's line table takes from the source of the unit that
   declares it. An edit of its body compiles the units that name it again,
   and the units that name a function whose own kept body calls it, and so
-  does one that moves it a line; an edit beside it does not (S78, S83,
-  S132, `fact-body`). A unit that opens a structure, or makes another of it,
-  uses all of it, its kept bodies among the rest. A global that a kept body
+  does one that moves it a line; an edit beside it does not, nor a comment
+  above it that moves no line, though the Mid says where the function is
+  declared (S78, S83, S132, S134, `fact-body`). A unit that opens a
+  structure, or makes another of it, uses all of it, its kept bodies among
+  the rest. A global that a kept body
   names and no path reaches (what a signature hides) has its place in the
   functions that name it for a path, as has a type name so hidden, by which
   the code and the basis of a unit with a copy are loaded against the declaring

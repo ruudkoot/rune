@@ -417,6 +417,7 @@ program
         unit compiler:driver/unitstore.sml lib/compiler/driver/unitstore.sml ascii
         unit compiler:driver/storepolicy.sml lib/compiler/driver/storepolicy.sml ascii
         unit compiler:core/lambda.sml lib/compiler/core/lambda.sml ascii
+        unit compiler:core/target.sml lib/compiler/core/target.sml ascii
         unit compiler:core/irrules.sml lib/compiler/core/irrules.sml ascii
         unit compiler:core/mid.sml lib/compiler/core/mid.sml ascii
         unit compiler:core/effects.sml lib/compiler/core/effects.sml ascii
@@ -425,7 +426,6 @@ program
         unit compiler:core/midtext.sml lib/compiler/core/midtext.sml ascii
         unit compiler:core/midcodec.sml lib/compiler/core/midcodec.sml ascii
         unit compiler:core/midcanon.sml lib/compiler/core/midcanon.sml ascii
-        unit compiler:core/target.sml lib/compiler/core/target.sml ascii
         unit compiler:core/shake.sml lib/compiler/core/shake.sml ascii
         unit compiler:core/lift.sml lib/compiler/core/lift.sml ascii
         unit compiler:core/simplify.sml lib/compiler/core/simplify.sml ascii
@@ -521,7 +521,7 @@ provenance
   input rune.build f637fb68abc23730e920077ed121db2bee1e34e275ff4835cae25343ac9074b0
   input lib/compiler/internal.build e210e1580040535ecf4ed5a26bccc7affe2794db4cf64b4ca5d1744e2a8e48c1
   input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
-  input lib/compiler/mid.build 6cecbcdc32d0067bf4935722df8e8d5b992fe2d2bf5148fd9c2c9a84b2e887d1
+  input lib/compiler/mid.build c410d4af934c4d16ca64eca9b43b24585dd97b77875dcfe7cc5ee11fc8ddebb0
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
   input lib/native/backend/backend.build a2e840588791de38f6ad763fb82345687f8ad974dcd47f088f9c4ce830435351
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959

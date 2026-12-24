@@ -121,10 +121,14 @@ struct
                             ["--build", "tests/units/functor-earlier/p.build"], "tests/units/functor-earlier/none")
                      (* a functor's function kept in its unit, whose closure
                         must not capture what a tuple Lower does not make
-                        would hold (54a0d1928) *)
-                     @ [plain ("units/mod.functor.functions_capture@U2", "extra", ["--units", "--no-cache", "-O2"],
-                               ["tests/lang/mod.functor.functions_capture.sml"], SOME (runOf "tests/lang/mod.functor.functions_capture"),
-                               ["interp", "t2c"], "", "")])
+                        would hold (54a0d1928): at -O1, where Simplify's last
+                        round leaves such a tuple, and at -O2, whose second
+                        Simplify (3e12f86d74) takes it away *)
+                     @ List.map (fn (id, level) =>
+                                    plain ("units/mod.functor.functions_capture@" ^ id, "extra", ["--units", "--no-cache", level],
+                                           ["tests/lang/mod.functor.functions_capture.sml"],
+                                           SOME (runOf "tests/lang/mod.functor.functions_capture"), ["interp", "t2c"], "", ""))
+                                [("U1", "-O1"), ("U2", "-O2")])
       val items =
         levels ("tests/lang", "lang") @ levels ("tests/perf", "perf") @ List.map basis basisTests
         @ List.concat (List.map stack (evenSample (lang, 60)))

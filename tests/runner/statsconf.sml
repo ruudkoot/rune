@@ -21,7 +21,7 @@
        (`modelMatrix`, `tidy`/`glance`/`augment`, `CalendarSeries`), and
        `StatsPlot` SVG/PNG goldens
 
-   Tier 2 (Live local R 4.3.3 + Python 3 NumPy 1.26.4 / SciPy 1.11.4 — enforced
+   Tier 2 (Live local R 4.3.3 + Python 3 NumPy 1.26.4 / SciPy 1.11.4 -- enforced
    when `--require-oracles` is passed):
      - `tier2/scipy-special-quad-dist`: `scipy.special`, `scipy.integrate.quad`,
        `scipy.stats` discrete/continuous/noncentral/multivariate + GoF/rank tests
@@ -32,7 +32,7 @@
      - `tier2/r-survival-tsa`: R `survival::{survfit,survdiff,coxph,cox.zph,
        survreg}` and `stats::{acf,pacf,Box.test,stl,HoltWinters,arima}`
 
-   Tier 3 (Auto-detected optional oracles — skipped cleanly when absent
+   Tier 3 (Auto-detected optional oracles -- skipped cleanly when absent
    unless `--with-optional-oracles` is passed; NEVER fails `--require-oracles`
    when an optional Tier-3 package is absent, and NEVER installs packages):
      - `tier3/statsmodels`

@@ -85,6 +85,12 @@ it does under `runevm`.
   table often is, takes the low bits, a test and a mask for the division, on
   both machines as at tier 2. The primitive divides also by any other
   `Int64.int` or `Word64.word`.
+* **A match on many cases** goes through a table where the bytecode's does
+  (`SWITCH`, `SWITCHINT`, `SWITCHWORD`), as in the JIT's code: the compiler
+  judges once, as it makes `Low` ([ir.md](ir.md)), whether a table is worth its
+  holes. The exception, in both, is a table of two to four cases, which are
+  compared one after the other, since the one jump through a table is
+  mispredicted more often.
 
 ## What differs from runevm
 
@@ -333,7 +339,9 @@ a part):
   and interpreted.
 * **Switches:** `native/switches` (and `switches-aarch64`), of ten thousand
   constructors and ints, run with the heap checked too, whose tables `readelf`
-  must take for data; and `native/verify`, what the verifier refuses of a
+  must take for data, and in the code of two matches, one of 200 cases five
+  apart and one of the fewest that take a table, no comparisons but the
+  table's; and `native/verify`, what the verifier refuses of a
   table (`tests/compiler/native-verify.sml`).
 * **Divisions by a constant:** `native/divisions` (and `divisions-aarch64`),
   in whose code `objdump` must find no division, and in that of `mod` by a

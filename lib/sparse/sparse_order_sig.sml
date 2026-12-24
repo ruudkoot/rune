@@ -47,7 +47,7 @@ sig
 
   (* `ndOrder a` computes a multilevel Nested Dissection vertex-separator ordering of `A + A^T`.
 
-     Coarsens via Heavy-Edge Matching, computes a bipartite König vertex
+     Coarsens via Heavy-Edge Matching, computes a bipartite Koenig vertex
      separator, refines via Fiduccia-Mattheyses passes, and orders leaves with AMD.
 
      Raises: `SparseError.SparseError` (`NotSquare`) if `a` is not square. *)

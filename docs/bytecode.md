@@ -95,8 +95,10 @@ head, so a file made before them is refused.
 `--disasm` prints beside it and what a stack trace reads. Its entries are in
 order of `pc`, and each holds the position of the instructions from its `pc`
 up to the next entry's; the entry covering a `pc` is the last one that begins
-at or before it. Every function's code begins with an entry of its own, so an
-instruction is never attributed to whatever was compiled before it.
+at or before it. Every function's code begins with an entry of its own, where
+the function is declared if its first instruction has no position
+([ir.md](ir.md), *Positions*), so an instruction is never attributed to
+whatever was compiled before it.
 
 An entry is five numbers -- the difference in `pc`, in file, in line, in
 column and in inlined frame from the entry before it, counting from

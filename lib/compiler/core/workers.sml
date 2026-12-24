@@ -171,25 +171,28 @@ struct
   (* The levels of a curried function: each one's parameters -- the
      function's own, then one for each function inside -- and the type of
      what it returns, and the body of the innermost. A level's function
-     abstracts over no type variables and names itself nowhere. *)
-  fun levels (f : fundef) : ((var * Ty.ty) list * Ty.ty * string option) list * exp =
+     abstracts over no type variables and names itself nowhere. With each
+     goes what the function of the level is known by, its label and its
+     place. *)
+  type level = (var * Ty.ty) list * Ty.ty * (string option * Source.span option)
+  fun levels (f : fundef) : level list * exp =
     let
       fun mentions (x, e) =
         let val t = StampTable.table 16
         in count t e; isSome (StampTable.find (t, x)) end
       fun go (acc, e) =
         case unmark e of
-          Fun ([{name, label, tyvars = [], params = [p], result, body}], Return (Atom (Var (n, [])))) =>
-            if n = name andalso not (mentions (name, body)) then go (([p], result, label) :: acc, body)
+          Fun ([{name, label, place, tyvars = [], params = [p], result, body}], Return (Atom (Var (n, [])))) =>
+            if n = name andalso not (mentions (name, body)) then go (([p], result, (label, place)) :: acc, body)
             else (List.rev acc, e)
         | _ => (List.rev acc, e)
     in
-      go ([(#params f, #result f, #label f)], #body f)
+      go ([(#params f, #result f, (#label f, #place f))], #body f)
     end
 
   datatype shape =
       Flat of field list option list      (* for each parameter, its fields where it is flattened *)
-    | Curried of ((var * Ty.ty) list * Ty.ty * string option) list * exp  (* the levels, and the innermost body *)
+    | Curried of level list * exp     (* the levels, and the innermost body *)
 
   type worker = {worker : var, tyvars : int list, shape : shape}
   (* and what a call of the function gives it: the fields of each argument
@@ -530,13 +533,12 @@ struct
         | Jump _ => e
         | Raise _ => e
         | Return _ => e
-      and fundef ({name, label, tyvars, params, result, body} : fundef) : fundef =
-        {name = name, label = label, tyvars = tyvars, params = params, result = result, body = exp body}
+      and fundef (f : fundef) : fundef = withBody (f, exp (#body f))
 
       fun renamed (_ : var) : var = freshStamp ()
 
       (* A function with a worker: the worker and the wrapper. *)
-      fun split (f as {name, label, tyvars, params, result, body} : fundef) : fundef list =
+      fun split (f as {name, label, place, tyvars, params, result, body} : fundef) : fundef list =
         case IntMap.find (workers, name) of
           SOME {worker, shape = Flat specs, ...} =>
             let
@@ -582,9 +584,7 @@ struct
                      | NONE => Let (v, s, r, sel b))
                 | Let (v, s, r, b) => Let (v, s, r, sel b)
                 | Fun (fs, b) =>
-                    Fun (List.map (fn {name, label, tyvars, params, result, body} =>
-                                     {name = name, label = label, tyvars = tyvars, params = params, result = result, body = sel body}) fs,
-                         sel b)
+                    Fun (List.map (fn f => withBody (f, sel (#body f))) fs, sel b)
                 | Join (j, ps, jb, sc) => Join (j, ps, sel jb, sel sc)
                 | JoinRec (j, ps, jb, sc) => JoinRec (j, ps, sel jb, sel sc)
                 | If (c, t, e) => If (c, sel t, sel e)
@@ -606,7 +606,8 @@ struct
                 List.concat (List.map (fn ((x, t), NONE) => [(x, t)]
                                         | ((x, _), SOME fs) => ListPair.zip (partLeaves (valOf (StampTable.find (parts, x))), leaves fs))
                                       ps)
-              val workerDef = {name = worker, label = label, tyvars = tyvars, params = workerParams, result = result, body = sel (exp body)}
+              val workerDef = {name = worker, label = label, place = place, tyvars = tyvars, params = workerParams, result = result,
+                               body = sel (exp body)}
               (* the wrapper: a kept parameter renamed and passed on, a
                  flattened one taken apart *)
               val wrapperParams = List.map (fn ((x, t), NONE) => (renamed x, t) | ((x, t), SOME _) => (x, t)) ps
@@ -614,24 +615,29 @@ struct
                 takeApart (IntMap.empty, ListPair.map (fn ((x, _), spec) => (Var (x, []), spec)) (wrapperParams, specs))
               val call = App (Global (worker, List.map Ty.gen tyvars), List.rev args)
             in
-              [workerDef, {name = name, label = label, tyvars = tyvars, params = wrapperParams, result = result, body = lets (Return call)}]
+              [workerDef, {name = name, label = label, place = place, tyvars = tyvars, params = wrapperParams, result = result,
+                           body = lets (Return call)}]
             end
         | SOME {worker, shape = Curried (ls, inner), ...} =>
             let
               (* the worker has every level's parameters and the innermost
                  body; the wrapper takes them level by level again, in
                  closures of its own *)
-              val workerDef = {name = worker, label = label, tyvars = tyvars, params = List.concat (List.map #1 ls),
+              val workerDef = {name = worker, label = label, place = place, tyvars = tyvars, params = List.concat (List.map #1 ls),
                                result = #2 (List.last ls), body = exp inner}
               val ls' = List.map (fn (ps, r, l) => (List.map (fn (x, t) => (renamed x, t)) ps, r, l)) ls
               val call = App (Global (worker, List.map Ty.gen tyvars),
                               List.map (fn (x, _) => Var (x, [])) (List.concat (List.map #1 ls')))
               fun level [] = Return call
-                | level ((ps, r, l) :: rest) =
+                | level ((ps, r, (label, place)) :: rest) =
                     let val g = freshStamp ()
-                    in Fun ([{name = g, label = l, tyvars = [], params = ps, result = r, body = level rest}], Return (Atom (Var (g, [])))) end
+                    in
+                      Fun ([{name = g, label = label, place = place, tyvars = [], params = ps, result = r, body = level rest}],
+                           Return (Atom (Var (g, []))))
+                    end
             in
-              [workerDef, {name = name, label = label, tyvars = tyvars, params = #1 (hd ls'), result = #2 (hd ls'), body = level (tl ls')}]
+              [workerDef, {name = name, label = label, place = place, tyvars = tyvars, params = #1 (hd ls'), result = #2 (hd ls'),
+                           body = level (tl ls')}]
             end
         | NONE => [fundef f]
     in
@@ -712,7 +718,7 @@ struct
      | _ => false)
     andalso ofNoGlobal r
   (* mentions (x, e): whether the body e of the function x names x *)
-  fun levels (mentions : var * exp -> bool) (f : fundef) : ((var * Ty.ty) list * Ty.ty * string option) list * exp =
+  fun levels (mentions : var * exp -> bool) (f : fundef) : Workers.level list * exp =
     let
       fun wrap (steps, e) = List.foldr (fn (Step (x, s, r), e) => Let (x, s, r, e) | (At sp, e) => Mark (sp, e)) e steps
       (* acc the levels, the last first; done the steps after the levels
@@ -722,17 +728,17 @@ struct
         case e of
           Mark (sp, e') => go (acc, done, start, At sp :: pending, e')
         | Let (x, s, r, e') => if later r then go (acc, done, start, Step (x, s, r) :: pending, e') else stop (acc, done, start)
-        | Fun ([{name, label, tyvars = [], params = [p], result, body}], scope) =>
+        | Fun ([{name, label, place, tyvars = [], params = [p], result, body}], scope) =>
             (case Workers.unmark scope of
                Return (Atom (Var (n, []))) =>
                  if n = name andalso not (mentions (name, body))
-                 then go (([p], result, label) :: acc, done @ List.rev pending, body, [], body)
+                 then go (([p], result, (label, place)) :: acc, done @ List.rev pending, body, [], body)
                  else stop (acc, done, start)
              | _ => stop (acc, done, start))
         | _ => stop (acc, done, start)
       and stop (acc, done, start) = (List.rev acc, wrap (done, start))
     in
-      go ([(#params f, #result f, #label f)], [], #body f, [], #body f)
+      go ([(#params f, #result f, (#label f, #place f))], [], #body f, [], #body f)
     end
 
   (* a step that rewrite's chain may move before a call (its early), by its
@@ -841,7 +847,7 @@ struct
                       val ps' = List.map (fn (x, t) => (freshStamp (), t)) ps
                       val s = ListPair.foldl (fn ((x, _), (y, _), m) => IntMap.insert (m, x, y)) IntMap.empty (ps, ps')
                       val name = freshStamp ()
-                      val twin = {name = name, label = #label f, tyvars = #tyvars f, params = ps', result = #2 (List.last ls),
+                      val twin = {name = name, label = #label f, place = #place f, tyvars = #tyvars f, params = ps', result = #2 (List.last ls),
                                   body = Simplify.copyWith (s, inner)}
                     in
                       StampTable.insert (twins, #name f, (name, n, isSome (StampTable.find (globalFuns, #name f))));
@@ -885,8 +891,6 @@ struct
         | Jump _ => e
         | Raise _ => e
         | Return _ => e
-      and withBody ({name, label, tyvars, params, result, ...} : fundef, body) : fundef =
-        {name = name, label = label, tyvars = tyvars, params = params, result = result, body = body}
       val p =
         List.map (fn Val (g, s, e) => Val (g, s, twinsIn e)
                    | Funs fs => Funs (group fs)
@@ -1005,8 +1009,7 @@ struct
         | Return r => Return (rhs r)
         | Mark (sp, a) => Mark (sp, exp a)
         | Case (a, arms, d) => let val (arms, d) = mapCase exp (arms, d) in Case (twinAtom a, arms, d) end
-      and fundef ({name, label, tyvars, params, result, body} : fundef) : fundef =
-        {name = name, label = label, tyvars = tyvars, params = params, result = result, body = exp body}
+      and fundef (f : fundef) : fundef = withBody (f, exp (#body f))
       (* a group of local functions, each rewritten, and the scope after it,
          where every use of them is: one with a twin named no more goes, and
          a group left empty, its functions' twins global workers *)

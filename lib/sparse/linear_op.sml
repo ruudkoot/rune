@@ -681,7 +681,7 @@ struct
             end
           else
             let
-              val rngState = ref (S.splitMix64Mix (if seed = 0w0 then 0wx9E3779B97F4A7C15 else seed))
+              val rngState = ref (S.splitMix64Mix (if seed = 0w0 then (0wx9E3779B97F4A7C15 : Word64.word) else seed))
               fun nextSign () =
                 let val (s, st') = S.splitMix64Rademacher (!rngState)
                 in rngState := st'; s end

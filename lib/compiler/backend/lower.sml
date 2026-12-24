@@ -465,6 +465,13 @@ struct
 
   (* ---- lowering ---- *)
 
+  (* Where the code of f before the first position of its body came from:
+     where f is declared, or, of one that has no place (Mid.fundef), where
+     it is made in b, since the bytecode's line table, which says nothing
+     of code of no position, would put it down to the function before *)
+  fun placeOf (b : builder, f : M.fundef) : Source.span option =
+    case #place f of NONE => !(#span b) | place => place
+
   fun function (f : M.fundef, pos : Source.span option, group : int) : int =
     let
       val id = !nextFuncId
@@ -1343,9 +1350,6 @@ struct
      once all are made; the context with their names bound to them. *)
   and closures (b : builder, cx : cx, fs : M.fundef list) : cx =
     let
-      (* a function begins where it is made, so that what comes before the
-         first position of its body is not put down to what was made before *)
-      val pos = !(#span b)
       (* what a captured int or char is, for the Cases of it in the
          function's body (valueKinds), by its representation here; one this
          function captured itself was kept when its closure was made *)
@@ -1359,7 +1363,7 @@ struct
         | go (f :: rest, cx, patches) =
             let
               val () = List.app noteCaptured (capturesOf f)
-              val fid = function (f, pos, List.length fs)
+              val fid = function (f, placeOf (b, f), List.length fs)
               val later = List.map #name rest
               val cs = capturesOf f
               val (vs, ps, _) =
@@ -1622,7 +1626,7 @@ struct
           M.Val (g, _, e) => defining (e, fn v => ignore (def (b, L.SetGlobal (g, v))))
         | M.Funs fs =>
             List.app (fn f =>
-                        let val fid = function (f, !(#span b), 1)
+                        let val fid = function (f, placeOf (b, f), 1)
                         in
                           if null (capturesOf f) then ()
                           else bug "a global function that captures a variable";

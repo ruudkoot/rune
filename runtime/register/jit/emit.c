@@ -1212,6 +1212,54 @@ void emit_JUMPIFNOTTAG(Jit *j, uint32_t pc, int32_t a, int32_t b, int32_t c) {
     (void)pc;
     ms_jump_unless_tag(M, a, c, jit_label(j, (uint32_t)b), jit_fatal(j, FATAL_JUMPIFNOTTAG, 0, 0, 0));
 }
+/* A switch of few cases, at most SWITCH_FEW entries of its table of b
+   that do not go where the rest does: told apart by comparisons, as native
+   code tells them (select.sml, tableMin), one jump through a table being
+   mispredicted more often. R_S0 is the entry's number, unsigned, past the
+   table where it is b or more. The entries in order, each compared with;
+   where one is the least the number may be, one comparison with the next
+   number tells the two apart. What goes past the table runs what follows
+   it, a JUMP to the rest perhaps, which counts one instruction, and what
+   goes to the rest through the table does not run it. 0 where the entries
+   are more. */
+enum { SWITCH_FEW = 4 };
+static int switch_few(Jit *j, uint32_t table, int32_t b) {
+    const uint8_t *code = j->vm->prog.code;
+    uint32_t past = table + 5 * (uint32_t)b;
+    uint32_t rest = past < j->to && code[past] == ROP_JUMP ? (uint32_t)read_i32(code + past + 1) : past;
+    int32_t key[SWITCH_FEW];
+    uint32_t to[SWITCH_FEW];
+    int n = 0, over = 0;
+    /* where the table's holes go: to what follows it, or past that JUMP */
+    int holes = 0;
+    for (int32_t k = 0; k < b && !holes; k++) holes = (uint32_t)read_i32(code + table + 5 * (uint32_t)k + 1) == rest;
+    if (!holes) rest = past;
+    for (int32_t k = 0; k < b && !over; k++) {
+        uint32_t t = (uint32_t)read_i32(code + table + 5 * (uint32_t)k + 1);
+        if (t == rest) continue;
+        if (n == SWITCH_FEW) over = 1; else { key[n] = k; to[n++] = t; }
+    }
+    if (over) return 0;
+    int32_t low = 0;   /* the least the number may be, while the entries go on from 0 */
+    for (int i = 0; i < n; i++) {
+        if (key[i] == low && i + 1 < n && key[i + 1] == low + 1) {
+            as_cmp_ri(A, R_S0, key[i + 1]);
+            as_jcc(A, CC_B, jit_label(j, to[i]));
+            as_jcc(A, CC_E, jit_label(j, to[i + 1]));
+            low = key[++i] + 1;
+        } else {
+            as_cmp_ri(A, R_S0, key[i]);
+            as_jcc(A, CC_E, jit_label(j, to[i]));
+            if (key[i] == low) low++;
+        }
+    }
+    if (rest != past) {
+        as_cmp_ri(A, R_S0, b);
+        as_jcc(A, CC_B, jit_label(j, rest));
+    }
+    as_jmp(A, jit_label(j, past));
+    return 1;
+}
 /* the table of n JUMPs after the instruction is a table of offsets here:
    the tag's entry, from the table's start, added to it and jumped to */
 void emit_SWITCH(Jit *j, uint32_t pc, int32_t a, int32_t b) {
@@ -1219,6 +1267,7 @@ void emit_SWITCH(Jit *j, uint32_t pc, int32_t a, int32_t b) {
     uint32_t table = j->next;
     AsmLabel past, tbl; as_label_init(&past); as_label_init(&tbl);
     ms_load_tag_of_con(M, R_S0, a, jit_fatal(j, FATAL_SWITCH, 0, 0, 0));
+    if (switch_few(j, table, b)) { as_label_free(&past); as_label_free(&tbl); return; }
     as_cmp_ri(A, R_S0, b);
     as_jcc(A, CC_AE, &past);   /* unsigned: a negative tag is past it too */
     as_lea_label(A, R_S1, &tbl);
@@ -1255,6 +1304,9 @@ static void emit_switch_value(Jit *j, int32_t a, int32_t b, int32_t c, int tag, 
 #endif
     ms_load_payload(M, R_S0, a);
     if (c != 0) as_sub_ri(A, R_S0, c);
+#ifndef RUNE_INT64   /* (whose boxes go to past, bound below) */
+    if (switch_few(j, table, b)) { as_label_free(&past); as_label_free(&tbl); return; }
+#endif
     as_cmp_ri(A, R_S0, b);
     as_jcc(A, CC_AE, &past);
     as_lea_label(A, R_S1, &tbl);
