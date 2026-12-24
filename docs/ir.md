@@ -2034,7 +2034,10 @@ says that it returns and changes nothing (*Effects*, above).
   its parameters are not flattened ([plans/ir/mid-proposals.md](plans/ir/mid-proposals.md), M4); a function
   nothing uses goes, and one called once, where it is made and not from a
   function inside it, is put where the call is -- its returns jumps to a
-  join point for what followed the call; a function that only calls
+  join point for what followed the call; a small local function is put at
+  its calls as one of the top level is, as this round made it and in its
+  scope alone, since a variable that it captured in the round before may be
+  gone; a function that only calls
   another with its parameter is the other (eta). A join point that tests
   its one parameter, a bool, where a jump gives it a constant, becomes one
   for each branch, which those jumps go to (`andalso` and `orelse` as

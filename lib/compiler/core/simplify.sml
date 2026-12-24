@@ -2484,8 +2484,13 @@ struct
           List.app (fn f => if sizeAtMost (#body f, !inlineSize) andalso not (usesItself f) andalso not (raises (#body f))
                             then StampTable.insert (!inlinable, #name f, f) else ()) fs
         else ()
+      val body = simp (c, env, body)
     in
-      Fun (fs, simp (c, env, body))
+      (* and no longer than in its scope: the next round may take a variable
+         that one captures out of the program, and make the function too large
+         to be registered again, or something else than a function kept here *)
+      List.app (fn f => (StampTable.remove (!localFuns, #name f); StampTable.remove (!inlinable, #name f))) fs;
+      Fun (fs, body)
     end
 
   (* The one function of fs, where it abstracts over no type variables and
