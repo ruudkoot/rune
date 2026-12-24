@@ -1151,10 +1151,11 @@ has the JIT's tables grow and goes on (`nat_h_link`).
   the callee's frame down onto the caller's once it has allocated, the
   return word kept, so that a loop through it runs in constant stack
   (`tests/aot/tail.sml`).
-* **Switches** (`switchCode`, `lib/native/backend/select.sml`): fewer
-  than six cases are told apart by comparisons, two at a time where they
-  are the least there are; more, by a table after the function's code,
-  that has of each number from the least case's to the greatest's how
+* **Switches** (`switchCode`, `lib/native/backend/select.sml`): as in tier
+  2 a table for each `Switch` of `Low`, but where it has fewer than five
+  cases, which are told apart by comparisons, two at a time where they
+  are the least there are. The table lies after the function's code and
+  has of each number from the least case's to the greatest's how
   far its block is from the table's start, 32 bits, so that nothing in
   it is relocated. One unsigned comparison, of the number less the least
   case's, is for both ends. The tables are no instructions, and what

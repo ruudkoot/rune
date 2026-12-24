@@ -64,14 +64,17 @@ struct
        else storeSlot (env, #r e from, slot),
      copy = fn {from, slot} => fn env => (loadSlot (env, from, s0); storeSlot (env, s0, slot))}
 
-  (* A switch of tableMin cases or more, not too far apart, goes through a
-     table, whose first entry is number 0's where the first case's is at most
-     tableLead (no number to take off); up to fewCases are told apart one
-     after the other (switchCode). *)
-  val tableMin = 6
+  (* A switch goes through a table (switchCode), as it does in the
+     bytecode and in tier 2's code of it: Lower makes one only where the
+     table's holes are worth it (caseFrom, valueCaseOf), and nothing is
+     judged here again. But one of fewer than tableMin cases, two to four,
+     is told apart by comparisons, where tier 2 jumps through a table still:
+     the one jump is mispredicted more often than they are (by tables from
+     three cases on logic takes 5% more cycles, from four on raytrace 2 to 6%).
+     The table's first entry is number 0's where the first case's is at most
+     tableLead (no number to take off). *)
+  val tableMin = 5
   val tableLead = 8
-  val fewCases = 4
-  fun dense (span : IntInf.int, n) = IntInf.< (span, IntInf.fromInt (4 * n + 8))
 
   fun isImmRep r = case r of L.RInt => true | L.RWord => true | L.RChar => true | L.RCon0 => true | L.RUnit => true
                            | _ => false
@@ -1976,13 +1979,12 @@ struct
       and returns (Env e) = M.return (#ins e, BASE, ~vsize)
       (* A switch's code: x, kept, its value's word (tagged) or a
          constructor's tag, to the block of its case, or to dj; none is below
-         least, where given. Many cases that lie closely go through a table of
-         the code (Env's table): the number less the least case's, one
-         comparison, unsigned, for both ends, and the entry's distance from the
-         table's start added to it. Fewer, or some far apart, are told apart by
-         comparisons: in halves down to fewCases, then one after the other,
-         two at a time where they are the least the number may be. s0 and s1
-         are its own (s0 may be x). *)
+         least, where given. tableMin cases or more go through a table of the
+         code (Env's table): the number less the least case's, one comparison,
+         unsigned, for both ends, and the entry's distance from the table's
+         start added to it. Fewer are told apart one after the other, two at a
+         time where they are the least the number may be. s0 and s1 are its own
+         (s0 may be x). *)
       fun switchCode (env as Env e, x, isTagged, least : int option, cases : (int * int) list, dj) =
         let
           val seq = #seq e
@@ -1994,38 +1996,23 @@ struct
           (* unsigned where nothing is below least *)
           val below = if isSome least then N.Below else N.Less
           fun compare k = M.cmpImm (seq (), x, word k)
-          (* the cases from i to j - 1, for a number above low and at most
-             high, where known *)
-          fun halves (i, j, low : int option, high : int option) =
-            if j - i <= fewCases then inTurn (i, j, low, high)
+          (* the cases from i on, for a number not below low, where known:
+             where case i is the least the number may be, one comparison with
+             the next number tells the two apart *)
+          fun inTurn (i, low : int option) =
+            if i = n then #jmp e dj
             else
-              let val m = (i + j) div 2 val l = #lab e ()
+              let val lowest = low = SOME (key i)
               in
-                compare (key m);
-                #jcc e (below, l);
-                #jcc e (N.Equal, block m);
-                halves (m + 1, j, SOME (key m), high);
-                #bind e l;
-                halves (i, m, low, SOME (key m - 1))
-              end
-          (* from the first on: where that is the least the number may be,
-             one comparison with the next number tells the two apart *)
-          and inTurn (i, j, low, high) =
-            if i = j then #jmp e dj
-            else
-              let val lowest = case low of SOME l => l = key i - 1 | NONE => false
-              in
-                if lowest andalso high = SOME (key i) then #jmp e (block i)
-                else if lowest andalso i + 1 < j andalso key i = key (i + 1) - 1 then
+                if lowest andalso i + 1 < n andalso key i = key (i + 1) - 1 then
                   (compare (key (i + 1));
                    #jcc e (below, block i);
-                   if high = SOME (key (i + 1)) then #jmp e (block (i + 1))
-                   else (#jcc e (N.Equal, block (i + 1)); inTurn (i + 2, j, SOME (key (i + 1)), high)))
-                else (compare (key i); #jcc e (N.Equal, block i); inTurn (i + 1, j, if lowest then SOME (key i) else low, high))
+                   #jcc e (N.Equal, block (i + 1));
+                   inTurn (i + 2, SOME (key (i + 1) + 1)))
+                else (compare (key i); #jcc e (N.Equal, block i); inTurn (i + 1, if lowest then SOME (key i + 1) else low))
               end
         in
-          if n < tableMin orelse not (dense (IntInf.- (IntInf.fromInt (key (n - 1)), IntInf.fromInt (key 0)), n))
-          then halves (0, n, Option.map (fn k => k - 1) least, NONE)
+          if n < tableMin then inTurn (0, least)
           else
             let
               (* from 0 where the least is little more *)
