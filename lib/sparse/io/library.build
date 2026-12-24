@@ -1,7 +1,7 @@
 (* SciPy-compatible .npz sparse matrix archives and streaming Gzip/Zstd
    compressed Matrix Market, Harwell-Boeing, and FROSTT codecs
    (docs/plans/lib/sparse.md). *)
-requires binary collections unicode io compress zip tensor tensor/io sparse end
+requires binary io compress zip tensor sparse end
 exports (signature SPARSE_NPZ, structure SparseNpz,
          signature SPARSE_COMPRESS_IO, structure SparseCompressIo)
 annotate "demand" in
