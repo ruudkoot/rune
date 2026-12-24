@@ -1,0 +1,101 @@
+- = = = - marked: :reload! comes back here
+- loaded lib/collections, lib/binary, lib/unicode, lib/random, lib/rational, lib/geom2d, lib/geom3d, lib/pretty, lib/io, lib/tensor, lib/math/float, lib/sparse, lib/simplex, lib/fd, lib/graph, lib/source, lib/mesh
+- already loaded mesh
+- already loaded pretty
+- val m = Mesh "box": 24 vertices · 12 triangles
+        Bounds: (-1.000, -0.500, -0.500) .. (1.000, 0.500, 0.500)
+        Channels: normals, uv0 : Mesh.t
+- val pm = PolyMesh "polyBox": 8 vertices · 6 faces (quads) · 24 corners
+         Bounds: (-1.000, -0.500, -0.500) .. (1.000, 0.500, 0.500)
+         Channels: normals, uv : PolyMesh.t
+- val he = HalfEdge: 8V · 18E · 12F · 36H · chi=2 · closed
+         Genus: 0 : HalfEdge.t
+- val bvh = MeshBvh: 12 triangles · 9 nodes · 5 leaves · depth=4 · SAH=6.90
+          Bounds: (-1.000, -0.500, -0.500) .. (1.000, 0.500, 0.500) : MeshBvh.t
+- val pc = PointCloud: 24 points · normals
+         Bounds: (-1.000, -0.500, -0.500) .. (0.949, 0.500, 0.500)
+  : MeshPointCloud.t
+- val sc = {animations = #[],
+          cameras = #[],
+          images = #[],
+          lights = #[],
+          materials =
+            #[{alphaMode = ?,
+               baseColorFactor = (1.0, 1.0, 1.0, 1.0),
+               baseColorTexture = NONE,
+               clearcoatFactor = 0.0,
+               clearcoatRoughnessFactor = 0.0,
+               doubleSided = false,
+               emissiveFactor = (0.0, 0.0, 0.0),
+               emissiveStrength = 1.0,
+               emissiveTexture = NONE,
+               ior = 1.5,
+               metallicFactor = 0.0,
+               metallicRoughnessTexture = NONE,
+               name = NONE,
+               normalTexture = NONE,
+               occlusionTexture = NONE,
+               roughnessFactor = 1.0,
+               sheenColorFactor = (0.0, 0.0, 0.0),
+               sheenRoughnessFactor = 0.0,
+               specularColorFactor = (1.0, 1.0, 1.0),
+               specularFactor = 1.0,
+               transmissionFactor = 0.0,
+               unlit = false}],
+          meshes =
+            #[Mesh "box": 24 vertices · 12 triangles
+              Bounds: (-1.000, -0.500, -0.500) .. (1.000, 0.500, 0.500)
+              Channels: normals, uv0],
+          name = SOME "box",
+          nodes =
+            #[{cameraIndex = NONE,
+               children = #[],
+               instanceTransforms = NONE,
+               lightIndex = NONE,
+               meshIndex = SOME 0,
+               morphWeights = NONE,
+               name = SOME "box",
+               skinIndex = NONE,
+               transform = ?}],
+          roots = #[0],
+          samplers = #[],
+          skins = #[],
+          textures = #[]}
+  : {animations : {channels : {interp : MeshScene.anim_interp, path : MeshScene.anim_path, targetNode : int, times : LargeRealVector.vector, values : LargeRealVector.vector} vector, name : string option} vector, cameras : MeshScene.scene_camera vector, images : {mimeType : string option, name : string option, uri : string option} vector, lights : MeshScene.punctual_light vector, materials : {alphaMode : MeshScene.alpha_mode, baseColorFactor : real * real * real * real, baseColorTexture : {scale : real, texCoord : int, textureIndex : int, transform : {offset : real * real, rotationRad : real, scale : real * real, texCoord : int option} option} option, clearcoatFactor : real, clearcoatRoughnessFactor : real, doubleSided : bool, emissiveFactor : real * real * real, emissiveStrength : real, emissiveTexture : {scale : real, texCoord : int, textureIndex : int, transform : {offset : real * real, rotationRad : real, scale : real * real, texCoord : int option} option} option, ior : real, metallicFactor : real, metallicRoughnessTexture : {scale : real, texCoord : int, textureIndex : int, transform : {offset : real * real, rotationRad : real, scale : real * real, texCoord : int option} option} option, name : string option, normalTexture : {scale : real, texCoord : int, textureIndex : int, transform : {offset : real * real, rotationRad : real, scale : real * real, texCoord : int option} option} option, occlusionTexture : {scale : real, texCoord : int, textureIndex : int, transform : {offset : real * real, rotationRad : real, scale : real * real, texCoord : int option} option} option, roughnessFactor : real, sheenColorFactor : real * real * real, sheenRoughnessFactor : real, specularColorFactor : real * real * real, specularFactor : real, transmissionFactor : real, unlit : bool} vector, meshes : Mesh.t vector, name : string option, nodes : {cameraIndex : int option, children : int vector, instanceTransforms : Geom3d.mat4 vector option, lightIndex : int option, meshIndex : int option, morphWeights : real vector option, name : string option, skinIndex : int option, transform : MeshScene.node_transform} vector, roots : int vector, samplers : {magFilter : MeshScene.filter_mode option, minFilter : MeshScene.filter_mode option, wrapS : MeshScene.wrap_mode, wrapT : MeshScene.wrap_mode} vector, skins : {inverseBindMatrices : Geom3d.mat4 vector, joints : int vector, name : string option, skeletonRoot : int option} vector, textures : {imageIndex : int, name : string option, samplerIndex : int option} vector}
+- val it = "Scene \"box\": 1 nodes (1 roots) \194\183 1 meshes \194\183 1 materials \194\183 0 skins \194\183 0 animations\n\226\148\148\226\148\128 box (mesh=0)"
+  : string
+- val rep = {boundaryEdges = 24,
+           boundaryLoops = 6,
+           connectedComponents = 6,
+           degenerateTriangles = 0,
+           duplicateTriangles = 0,
+           edgeCount = 30,
+           eulerCharacteristic = 6,
+           genus = NONE,
+           isConsistentlyOriented = true,
+           isManifold = true,
+           isWatertight = false,
+           nonManifoldEdges = 0,
+           nonManifoldVertices = 0,
+           selfIntersections = NONE,
+           triangleCount = 12,
+           unreferencedVertices = 0,
+           vertexCount = 24}
+  : {boundaryEdges : int, boundaryLoops : int, connectedComponents : int, degenerateTriangles : int, duplicateTriangles : int, edgeCount : int, eulerCharacteristic : int, genus : int option, isConsistentlyOriented : bool, isManifold : bool, isWatertight : bool, nonManifoldEdges : int, nonManifoldVertices : int, selfIntersections : int option, triangleCount : int, unreferencedVertices : int, vertexCount : int}
+- val it = "MeshReport: 24V \194\183 30E \194\183 12T \194\183 6 comp(s)\n\226\148\156\226\148\128 manifold=yes \194\183 watertight=no \194\183 oriented=yes \194\183 chi=6 \194\183 genus=n/a\n\226\148\156\226\148\128 boundaryEdges=24 (6 loops) \194\183 nonManifoldE=0 \194\183 nonManifoldV=0\n\226\148\148\226\148\128 degen=0 \194\183 dup=0 \194\183 unrefV=0 \194\183 selfIsect=unchecked"
+  : string
+- val it = () : unit
+- val it = Mesh "box": 24 vertices | 12 triangles
+         Bounds: (-1.000, -0.500, -0.500) .. (1.000, 0.500, 0.500)
+         Channels: normals, uv0 : Mesh.t
+- val it = HalfEdge: 8V | 18E | 12F | 36H | chi=2 | closed
+         Genus: 0 : HalfEdge.t
+- val it = () : unit
+- val it = Mesh "box": 24 vertices | 12 triangles : Mesh.t
+- val it = MeshBvh: 12 triangles | 9 nodes | 5 leaves | depth=4 | SAH=6.90
+  : MeshBvh.t
+- val it = () : unit
+- val it = () : unit
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: MeshPrim.box
+- 

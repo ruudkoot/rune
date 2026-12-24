@@ -1,0 +1,2 @@
+libraries geom2d geom3d mesh mesh/io mesh/draw color font draw svg svg/draw viz end
+files csg_bracket_and_3mf_export.sml end

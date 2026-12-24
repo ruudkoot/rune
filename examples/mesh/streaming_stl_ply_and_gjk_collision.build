@@ -1,0 +1,2 @@
+libraries io geom3d mesh mesh/io end
+files streaming_stl_ply_and_gjk_collision.sml end

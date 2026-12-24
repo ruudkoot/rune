@@ -1,0 +1,29 @@
+(* Pure Standard ML '97 3D mesh and scene file format codecs: glTF 2.0 / GLB,
+   OBJ/MTL, streaming ASCII/binary STL and PLY, OFF, 3MF, EXT_meshopt_compression,
+   and Google Draco KHR_draco_mesh_compression (docs/plans/lib/mesh.md).
+   Rune-only (AGENTS.md). *)
+requires
+  collections binary unicode source io compress zip json xml image png jpeg geom3d mesh
+end
+exports (
+  signature MESH_STL,       structure MeshStl,
+  signature MESH_OBJ,       structure MeshObj,
+  signature MESH_PLY,       structure MeshPly,
+  signature MESH_OFF,       structure MeshOff,
+  signature MESH_3MF,       structure Mesh3mf,
+  signature MESH_OPT_CODEC, structure MeshOptCodec,
+  signature MESH_DRACO,     structure MeshDraco,
+  signature MESH_GLTF,      structure MeshGltf,
+  signature MESH_FORMAT,    structure MeshFormat
+)
+annotate "demand" in
+  mesh_stl_sig.sml       mesh_stl.sml
+  mesh_obj_sig.sml       mesh_obj.sml
+  mesh_ply_sig.sml       mesh_ply.sml
+  mesh_off_sig.sml       mesh_off.sml
+  mesh_3mf_sig.sml       mesh_3mf.sml
+  mesh_opt_codec_sig.sml mesh_opt_codec.sml
+  mesh_draco_sig.sml     mesh_draco.sml
+  mesh_gltf_sig.sml      mesh_gltf.sml
+  mesh_format_sig.sml    mesh_format.sml
+end

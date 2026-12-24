@@ -1,0 +1,16 @@
+(* Pure Standard ML '97 3D mesh visualization, Draw3d vector bridge, and
+   VizFigure inspection sheets (docs/plans/lib/mesh.md).
+   Rune-only (AGENTS.md). *)
+requires
+  collections random color geom2d geom3d font image draw viz mesh
+end
+exports (
+  signature MESH_DRAW_THEME, structure MeshDrawTheme,
+  signature MESH_DRAW,       structure MeshDraw,
+  signature MESH_RENDER,     structure MeshRender
+)
+annotate "demand" in
+  mesh_draw_theme_sig.sml mesh_draw_theme.sml
+  mesh_draw_sig.sml       mesh_draw.sml
+  mesh_render_sig.sml     mesh_render.sml
+end

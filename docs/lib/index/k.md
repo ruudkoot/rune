@@ -1,6 +1,6 @@
 # Index: K
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) **k** [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) **k** [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `K` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-k) (`language/haskell`)
 - `K33` (con): [GRAPH_PLANAR](../graph/sig/GRAPH_PLANAR.md#con-k33) (`graph`)
@@ -59,6 +59,7 @@
 - `kCore` (val): [GRAPH_COMMUNITY](../graph/sig/GRAPH_COMMUNITY.md#val-kcore) (`graph`)
 - `KCustom` (con): [REL_COL](../relation/sig/REL_COL.md#con-kcustom) (`relation`)
 - `KDate` (con): [CUBE_DIM](../cube/sig/CUBE_DIM.md#con-kdate) (`cube`), [REL_COL](../relation/sig/REL_COL.md#con-kdate) (`relation`)
+- `kdBounds` (val): [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#val-kdbounds) (`mesh`)
 - `kde` (val): [PLOT](../plot/sig/PLOT.md#val-kde) (`plot`)
 - `kde1d` (val): [STATS](../math/stats/sig/STATS.md#val-kde1d) (`math/stats`)
 - `kde2d` (val): [STATS](../math/stats/sig/STATS.md#val-kde2d) (`math/stats`)
@@ -69,7 +70,13 @@
 - `kdf_alg` (type): [ODF_CRYPTO](../odf-package/sig/ODF_CRYPTO.md#type-kdf_alg) (`odf/package`)
 - `kdf_limits` (type): [KDF](../crypto/sig/KDF.md#type-kdf_limits) (`crypto`)
 - `KdfLimitExceeded` (con): [SEVEN_ZIP](../7z/sig/SEVEN_ZIP.md#con-kdflimitexceeded) (`7z`)
+- `kdNearest` (val): [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#val-kdnearest) (`mesh`)
+- `kdNearestK` (val): [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#val-kdnearestk) (`mesh`)
+- `kdQueryBox` (val): [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#val-kdquerybox) (`mesh`)
+- `kdQueryRadius` (val): [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#val-kdqueryradius) (`mesh`)
+- `kdSize` (val): [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#val-kdsize) (`mesh`)
 - `KdTree` (con): [ML_NEIGHBORS](../ml/sig/ML_NEIGHBORS.md#con-kdtree) (`ml`)
+- `kdtree` (type): [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#type-kdtree) (`mesh`)
 - `Keep` (con): [YAML_SCHEMA](../yaml/sig/YAML_SCHEMA.md#con-keep) (`yaml`)
 - `keepAlive` (val): [SOCK_OPT](../net/sig/SOCK_OPT.md#val-keepalive) (`net`)
 - `Opt.keepAlive` (val): [NET_SYS](../basis/sig/NET_SYS.md#val-opt.keepalive) (`basis`)
@@ -83,6 +90,7 @@
 - `KeepFirstSection` (con): [INI_CONFIG](../ini/sig/INI_CONFIG.md#con-keepfirstsection) (`ini`)
 - `Opt.keepIdle` (val): [NET_SYS](../basis/sig/NET_SYS.md#val-opt.keepidle) (`basis`)
 - `Opt.keepInterval` (val): [NET_SYS](../basis/sig/NET_SYS.md#val-opt.keepinterval) (`basis`)
+- `keepLargestComponent` (val): [MESH_REPAIR](../mesh/sig/MESH_REPAIR.md#val-keeplargestcomponent) (`mesh`)
 - `KeepLast` (con): [INI_CONFIG](../ini/sig/INI_CONFIG.md#con-keeplast) (`ini`), [JSON_CONFIG](../json/sig/JSON_CONFIG.md#con-keeplast) (`json`), [SPARSE_BUILD](../sparse/sig/SPARSE_BUILD.md#con-keeplast) (`sparse`), [YAML_CONFIG](../yaml/sig/YAML_CONFIG.md#con-keeplast) (`yaml`)
 - `KeepLastSection` (con): [INI_CONFIG](../ini/sig/INI_CONFIG.md#con-keeplastsection) (`ini`)
 - `KeepRaw` (con): [ARJ_EDITOR](../arj/sig/ARJ_EDITOR.md#con-keepraw) (`arj`), [LHA_EDITOR](../lha/sig/LHA_EDITOR.md#con-keepraw) (`lha`), [SEVEN_ZIP_EDITOR](../7z/sig/SEVEN_ZIP_EDITOR.md#con-keepraw) (`7z`), [TAR_EDITOR](../tar/sig/TAR_EDITOR.md#con-keepraw) (`tar`), [ZIP_EDITOR](../zip/sig/ZIP_EDITOR.md#con-keepraw) (`zip`)

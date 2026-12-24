@@ -1,6 +1,6 @@
 # Index: L (la-lh)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) **la-lh** [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) **la-lh** [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `L` (con): [BIDI](../unicode/sig/BIDI.md#con-l) (`unicode`), [X64](../x64/sig/X64.md#con-l) (`x64`)
 - `L` (str): [POSIX_TTY](../basis/sig/POSIX_TTY.md#str-l) (`basis`)
@@ -87,6 +87,9 @@
 - `Lapack` (str): [`tensor`](../tensor/str/Lapack.md)
 - `laplace` (val): [POWER_SERIES_CTX](../math/poly/sig/POWER_SERIES_CTX.md#val-laplace) (`math/poly`)
 - `laplacian` (val): [GRAPH_SPARSE](../graph/sig/GRAPH_SPARSE.md#val-laplacian) (`graph`)
+- `laplacian_system` (type): [MESH_DIFF_GEOM](../mesh/sig/MESH_DIFF_GEOM.md#type-laplacian_system) (`mesh`)
+- `LaplacianCotangent` (con): [MESH_REMESH](../mesh/sig/MESH_REMESH.md#con-laplaciancotangent) (`mesh`)
+- `LaplacianUniform` (con): [MESH_REMESH](../mesh/sig/MESH_REMESH.md#con-laplacianuniform) (`mesh`)
 - `Large` (con): [HS_CHAR](../language/haskell/sig/HS_CHAR.md#con-large) (`language/haskell`)
 - `large` (val): [LFUN](../math/lfun/sig/LFUN.md#val-large) (`math/lfun`)
 - `LargeInt` (str): [`basis`](../basis/str/IntInf.md)
@@ -254,6 +257,7 @@
 - `LBrace` (con): [CSS_SYNTAX](../css/sig/CSS_SYNTAX.md#con-lbrace) (`css`), [DOT_LEX](../dot/sig/DOT_LEX.md#con-lbrace) (`dot`)
 - `LBRACKET` (con): [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#con-lbracket) (`language/haskell`)
 - `LBracket` (con): [CSS_SYNTAX](../css/sig/CSS_SYNTAX.md#con-lbracket) (`css`), [DOT_LEX](../dot/sig/DOT_LEX.md#con-lbracket) (`dot`)
+- `LbvhMorton` (con): [MESH_BVH](../mesh/sig/MESH_BVH.md#con-lbvhmorton) (`mesh`)
 - `lca` (val): [BIO_PHYLO](../bio/sig/BIO_PHYLO.md#val-lca) (`bio`), [GRAPH_HIERARCHY](../graph/sig/GRAPH_HIERARCHY.md#val-lca) (`graph`)
 - `lca_index` (type): [BIO_PHYLO](../bio/sig/BIO_PHYLO.md#type-lca_index) (`bio`)
 - `lca_table` (type): [GRAPH_TRAVERSE](../graph/sig/GRAPH_TRAVERSE.md#type-lca_table) (`graph`)

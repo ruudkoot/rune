@@ -1,0 +1,214 @@
+(* libraries: test/unit geom3d mesh *)
+(* Unit tests for MeshImplicit (SDFs, Marching Cubes 33, Dual Contouring,
+   voxelization) and MeshCsg (ExactCorefine booleans, VoxelSdf, plane slicing). *)
+structure MeshImplicitCsgTests =
+struct
+  val check = Expect.that
+
+  fun approx (eps, a, b) =
+    Real.isFinite a andalso Real.isFinite b andalso Real.abs (a - b) <= eps
+
+  fun checkClosedNoSelfIntersections (m : Mesh.t) : bool =
+    let
+      val rep = MeshRepair.inspect {checkSelfIntersections = true} m
+    in
+      #boundaryEdges rep = 0
+      andalso #selfIntersections rep = SOME 0
+    end
+
+  fun checkWatertightManifold (m : Mesh.t) : bool =
+    let
+      val rep = MeshRepair.inspect {checkSelfIntersections = true} m
+    in
+      #isWatertight rep andalso #isManifold rep
+      andalso #boundaryEdges rep = 0
+      andalso #nonManifoldEdges rep = 0
+      andalso #selfIntersections rep = SOME 0
+    end
+
+  fun testImplicitSdfAndExtraction () =
+    let
+      val sph = MeshImplicit.sdfSphere {center = Geom3d.origin3, radius = 1.0}
+      val bx = MeshImplicit.sdfBox {center = Geom3d.origin3, halfExtents = Geom3d.vec3 (1.0, 1.0, 1.0)}
+      val tor = MeshImplicit.sdfTorus {center = Geom3d.origin3, majorRadius = 1.5, minorRadius = 0.5}
+      val cap = MeshImplicit.sdfCapsule {a = Geom3d.pt3 (0.0, ~1.0, 0.0), b = Geom3d.pt3 (0.0, 1.0, 0.0), radius = 0.5}
+
+      val u = MeshImplicit.sdfUnion (sph, bx)
+      val i = MeshImplicit.sdfIntersect (sph, bx)
+      val d = MeshImplicit.sdfDiff (bx, sph)
+      val su = MeshImplicit.sdfSmoothUnion 0.25 (sph, bx)
+      val si = MeshImplicit.sdfSmoothIntersect 0.25 (sph, bx)
+      val sd = MeshImplicit.sdfSmoothDiff 0.25 (bx, sph)
+
+      val dom : Geom3d.box3 = {minX = ~1.6, minY = ~1.6, minZ = ~1.6, maxX = 1.6, maxY = 1.6, maxZ = 1.6}
+      val grid = MeshImplicit.sampleSdf {
+        limits = MeshLimits.default, bounds = dom, nx = 25, ny = 25, nz = 25
+      } sph
+      val evalCenter = MeshImplicit.evalGrid (grid, Geom3d.origin3)
+      val gradX = MeshImplicit.gradGrid (grid, Geom3d.pt3 (1.0, 0.0, 0.0))
+
+      (* Marching Cubes 33 on sphere SDF *)
+      val mcMesh = MeshImplicit.marchingCubes {isoLevel = 0.0} grid
+      val mcRep = MeshRepair.inspect {checkSelfIntersections = false} mcMesh
+      val mcVol = MeshRepair.signedVolume mcMesh
+      val expectedSphVol = 4.0 / 3.0 * Math.pi
+
+      (* Dual Contouring on box SDF (analytical + grid) *)
+      fun boxGrad p =
+        let
+          val eps = 1.0e~4
+          val gx = bx (Geom3d.pt3 (#x p + eps, #y p, #z p)) - bx (Geom3d.pt3 (#x p - eps, #y p, #z p))
+          val gy = bx (Geom3d.pt3 (#x p, #y p + eps, #z p)) - bx (Geom3d.pt3 (#x p, #y p - eps, #z p))
+          val gz = bx (Geom3d.pt3 (#x p, #y p, #z p + eps)) - bx (Geom3d.pt3 (#x p, #y p, #z p - eps))
+          val v = Geom3d.vec3 (gx, gy, gz)
+        in
+          if Geom3d.norm3 v > 1.0e~12 then Geom3d.normalize3 v else Geom3d.unitY
+        end
+      val dcBox = MeshImplicit.dualContouring {
+        limits = MeshLimits.default,
+        bounds = dom, nx = 18, ny = 18, nz = 18,
+        isoLevel = 0.0, svdThreshold = 0.1,
+        evalValue = bx, evalNormal = boxGrad
+      }
+      val dcRep = MeshRepair.inspect {checkSelfIntersections = false} dcBox
+      val dcGrid = MeshImplicit.dualContouringGrid {isoLevel = 0.0, svdThreshold = 0.1} grid
+      val dcGridRep = MeshRepair.inspect {checkSelfIntersections = false} dcGrid
+
+      (* meshToSdf & voxelize *)
+      val unitBox = MeshRepair.weldVertices {tolerance = 1.0e~9, preserveAttributes = false}
+                      (MeshPrim.box {width = 2.0, height = 2.0, depth = 2.0})
+      val bvh = MeshBvh.build MeshBvh.defaultMode unitBox
+      val sdfFromMesh = MeshImplicit.meshToSdf {
+        limits = MeshLimits.default, resolution = 16, padding = 0.3, bounds = NONE
+      } bvh
+      val vox = MeshImplicit.voxelize {limits = MeshLimits.default, resolution = 10, solid = true} unitBox
+      val voxMesh = MeshImplicit.voxelGridToMesh vox
+    in
+      check ("analytical SDF primitives & CSG combinators",
+        approx (1.0e~12, sph Geom3d.origin3, ~1.0)
+        andalso approx (1.0e~12, sph (Geom3d.pt3 (2.0, 0.0, 0.0)), 1.0)
+        andalso approx (1.0e~12, bx (Geom3d.pt3 (1.5, 0.0, 0.0)), 0.5)
+        andalso approx (1.0e~12, tor (Geom3d.pt3 (1.5, 0.0, 0.0)), ~0.5)
+        andalso approx (1.0e~12, cap (Geom3d.pt3 (0.0, 0.0, 0.0)), ~0.5)
+        andalso u (Geom3d.pt3 (1.0, 1.0, 1.0)) <= 0.0
+        andalso i (Geom3d.pt3 (1.0, 1.0, 1.0)) > 0.0
+        andalso d (Geom3d.origin3) > 0.0
+        andalso su Geom3d.origin3 <= u Geom3d.origin3
+        andalso si Geom3d.origin3 >= i Geom3d.origin3
+        andalso Real.isFinite (sd Geom3d.origin3));
+      check ("sampleSdf, evalGrid, gradGrid",
+        approx (0.05, evalCenter, ~1.0)
+        andalso Geom3d.dot3 (gradX, Geom3d.unitX) > 0.9);
+      check ("Marching Cubes 33 produces watertight manifold sphere",
+        #isWatertight mcRep andalso #isManifold mcRep
+        andalso #boundaryEdges mcRep = 0 andalso #nonManifoldEdges mcRep = 0
+        andalso Real.abs (mcVol - expectedSphVol) < 0.35);
+      check ("Dual Contouring (QEF SVD) produces watertight manifold surfaces",
+        #isWatertight dcRep andalso #isManifold dcRep
+        andalso #boundaryEdges dcRep = 0 andalso #nonManifoldEdges dcRep = 0
+        andalso Real.abs (MeshRepair.signedVolume dcBox - 8.0) < 0.2
+        andalso #isWatertight dcGridRep andalso #isManifold dcGridRep);
+      check ("meshToSdf & voxelize + voxelGridToMesh",
+        MeshImplicit.evalGrid (sdfFromMesh, Geom3d.origin3) < ~0.8
+        andalso MeshRepair.signedVolume voxMesh > 4.0)
+    end
+
+  fun checkCsgPair (label : string, expectManifoldUnion : bool, a : Mesh.t, b : Mesh.t, expInterVol : real) : unit =
+    let
+      val va = MeshRepair.signedVolume a
+      val vb = MeshRepair.signedVolume b
+      val mU = MeshCsg.union (a, b)
+      val mI = MeshCsg.intersect (a, b)
+      val mD = MeshCsg.difference (a, b)
+      val mX = MeshCsg.xor (a, b)
+      val vu = MeshRepair.signedVolume mU
+      val vi = MeshRepair.signedVolume mI
+      val vd = MeshRepair.signedVolume mD
+      val vx = MeshRepair.signedVolume mX
+    in
+      check (label ^ ": inclusion-exclusion & boolean volumes < 1e-9",
+        approx (1.0e~9, vi, expInterVol)
+        andalso approx (1.0e~9, vu, va + vb - vi)
+        andalso approx (1.0e~9, vd, va - vi)
+        andalso approx (1.0e~9, vx, va + vb - 2.0 * vi));
+      check (label ^ ": closed, 0 boundary edges & 0 self-intersections",
+        (if expectManifoldUnion then checkWatertightManifold mU else checkClosedNoSelfIntersections mU)
+        andalso (expInterVol < 1.0e~12 orelse checkWatertightManifold mI)
+        andalso checkWatertightManifold mD
+        andalso checkClosedNoSelfIntersections mX)
+    end
+
+  fun testExactCsgAndSlicing () =
+    let
+      fun unitBoxAt (x, y, z) =
+        MeshRepair.weldVertices {tolerance = 1.0e~9, preserveAttributes = false}
+          (Mesh.transform (Geom3d.translate4 (x, y, z),
+             MeshPrim.box {width = 2.0, height = 2.0, depth = 2.0}))
+
+      val boxA = unitBoxAt (0.0, 0.0, 0.0) (* [-1,1]^3, Vol=8 *)
+      (* 1. Overlapping box: [0,2] x [0,2] x [0,2] -> intersection [0,1]^3 Vol=1 *)
+      val boxOverlap = unitBoxAt (1.0, 1.0, 1.0)
+      (* 2. Coplanar face-touching box: [1,3] x [-1,1] x [-1,1] -> Vol(A^B)=0 *)
+      val boxFaceTouch = unitBoxAt (2.0, 0.0, 0.0)
+      (* 3. Coplanar-shifted overlapping: [0,2] x [-1,1] x [-1,1] -> Vol(A^B)=4 *)
+      val boxCoplanarOverlap = unitBoxAt (1.0, 0.0, 0.0)
+      (* 4. Edge-grazing box: [1,3] x [1,3] x [-1,1] -> shares edge x=1,y=1, Vol(A^B)=0 *)
+      val boxEdgeGraze = unitBoxAt (2.0, 2.0, 0.0)
+
+      val () = checkCsgPair ("overlapping", true, boxA, boxOverlap, 1.0)
+      val () = checkCsgPair ("coplanar-touching", true, boxA, boxFaceTouch, 0.0)
+      val () = checkCsgPair ("coplanar-overlapping", true, boxA, boxCoplanarOverlap, 4.0)
+      val () = checkCsgPair ("edge-grazing", false, boxA, boxEdgeGraze, 0.0)
+
+      (* Corefine *)
+      val cor = MeshCsg.corefine MeshLimits.default (boxA, boxOverlap)
+
+      (* CSG expression tree with CsgTransform & CsgOp *)
+      val expr = MeshCsg.CsgOp (MeshCsg.Difference, [
+        MeshCsg.CsgMesh boxA,
+        MeshCsg.CsgTransform (Geom3d.translate4 (1.0, 1.0, 1.0), MeshCsg.CsgMesh boxA)
+      ])
+      val exprMesh = MeshCsg.evaluate {mode = MeshCsg.ExactCorefine, limits = MeshLimits.default} expr
+
+      (* VoxelSdf fallback *)
+      val voxCsg = MeshCsg.boolean {
+        operation = MeshCsg.Union,
+        mode = MeshCsg.VoxelSdf {resolution = 20, dualContour = true},
+        limits = MeshLimits.default
+      } (boxA, boxOverlap)
+
+      (* Watertight plane slicing *)
+      val cutPlane : Geom3d.plane3 = {normal = Geom3d.normalize3 (Geom3d.vec3 (1.0, 0.3, 0.0)), d = ~0.2}
+      val contours = MeshCsg.slicePlane (cutPlane, boxA)
+      val splitRes = MeshCsg.splitByPlane {plane = cutPlane, cap = true} boxA
+      val clipped = MeshCsg.clipPlane {plane = cutPlane, cap = true} boxA
+      val vFront = MeshRepair.signedVolume (#front splitRes)
+      val vBack = MeshRepair.signedVolume (#back splitRes)
+    in
+      check ("corefine produces subdivided meshes and intersection polylines",
+        Mesh.triangleCount (#meshA cor) > Mesh.triangleCount boxA
+        andalso Mesh.triangleCount (#meshB cor) > Mesh.triangleCount boxOverlap
+        andalso not (List.null (#intersectionPolylines cor)));
+      check ("CSG expression tree matches difference volume = 7.0",
+        approx (1.0e~9, MeshRepair.signedVolume exprMesh, 7.0));
+      check ("VoxelSdf CSG fallback produces watertight solid",
+        #isWatertight (MeshRepair.inspect {checkSelfIntersections = false} voxCsg)
+        andalso Real.abs (MeshRepair.signedVolume voxCsg - 15.0) < 1.0);
+      check ("splitByPlane & clipPlane with earcut caps conserve volume = 8.0",
+        not (List.null contours)
+        andalso not (List.null (#sectionContours splitRes))
+        andalso #isWatertight (MeshRepair.inspect {checkSelfIntersections = false} (#front splitRes))
+        andalso #isWatertight (MeshRepair.inspect {checkSelfIntersections = false} (#back splitRes))
+        andalso approx (1.0e~9, vFront + vBack, 8.0)
+        andalso approx (1.0e~9, MeshRepair.signedVolume clipped, vFront))
+    end
+
+  val tests =
+    Test.describe "mesh/implicit_csg"
+      [Test.it "MeshImplicit-SDF-MC33-DualContouring" testImplicitSdfAndExtraction,
+       Test.it "MeshCsg-exact-corefine-and-plane-slicing" testExactCsgAndSlicing]
+end
+
+structure MeshImplicitCsgTestsMain =
+  Main (struct val name = "mesh/implicit_csg" val tests = MeshImplicitCsgTests.tests end)
+val () = MeshImplicitCsgTestsMain.main ()

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`GEOM2D_MESH`](../sig/GEOM2D_MESH.md) |
 | Status | required |
-| Members | 25 |
+| Members | 26 |
 | Tests | not listed |
 | Source | [lib/geom2d/geom2d\_mesh.sml](../../../../lib/geom2d/geom2d_mesh.sml) |
 
@@ -44,6 +44,7 @@ What each means is on [`GEOM2D_MESH`](../sig/GEOM2D_MESH.md); the types are this
 | val | [`segmentIntersections`](../sig/GEOM2D_MESH.md#val-segmentintersections) | `segment vector * segment vector -> seg_intersection list` |
 | val | [`simplifyDouglasPeucker`](../sig/GEOM2D_MESH.md#val-simplifydouglaspeucker) | `real * {x : real, y : real} vector -> {x : real, y : real} vector` |
 | val | [`simplifyVisvalingam`](../sig/GEOM2D_MESH.md#val-simplifyvisvalingam) | `real * {x : real, y : real} vector -> {x : real, y : real} vector` |
+| val | [`triangulatePolygon`](../sig/GEOM2D_MESH.md#val-triangulatepolygon) | `polygon_with_holes -> {points : {x : real, y : real} vector, triangles : (int * int * int) vector}` |
 | val | [`visibilityGraph`](../sig/GEOM2D_MESH.md#val-visibilitygraph) | `{obstacles : {x : real, y : real} vector vector, terminals : {x : real, y : real} vector} -> {edges : (int * int * real) vector, nodes : {x : real, y : real} vector}` |
 | val | [`voronoi`](../sig/GEOM2D_MESH.md#val-voronoi) | `{maxX : real, maxY : real, minX : real, minY : real} -> {x : real, y : real} vector -> {cells : {x : real, y : real} vector vector, edges : segment vector}` |
 | val | [`vpscSolve`](../sig/GEOM2D_MESH.md#val-vpscsolve) | `{sepConstraints : {gap : real, left : int, right : int} list, vars : {desired : real, weight : real} vector} -> real vector` |

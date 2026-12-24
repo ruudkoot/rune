@@ -1,0 +1,2890 @@
+{
+ "signatures": {
+  "HALF_EDGE": {
+   "doc": "Dense array-indexed topological half-edge surface mesh supporting O(1)\n1-ring adjacency circulation, boundary-loop traversal, manifold validation,\nand link-condition-guarded Euler operators.\n\n",
+   "page": "sig/HALF_EDGE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Dense topological half-edge mesh with explicit boundary half-edges (`face = ~1`).\n\n",
+     "page": "sig/HALF_EDGE.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "vert_id",
+     "spec": "type vert_id = int",
+     "doc": "Opaque 0-based vertex identifier.\n\n",
+     "page": "sig/HALF_EDGE.md#type-vert_id"
+    },
+    {
+     "kind": "type",
+     "name": "halfedge_id",
+     "spec": "type halfedge_id = int",
+     "doc": "Opaque 0-based half-edge identifier.\n\n",
+     "page": "sig/HALF_EDGE.md#type-halfedge_id"
+    },
+    {
+     "kind": "type",
+     "name": "edge_id",
+     "spec": "type edge_id = int",
+     "doc": "Opaque 0-based undirected edge identifier.\n\n",
+     "page": "sig/HALF_EDGE.md#type-edge_id"
+    },
+    {
+     "kind": "type",
+     "name": "face_id",
+     "spec": "type face_id = int",
+     "doc": "Opaque 0-based face identifier (`~1` marks exterior boundary half-edges).\n\n",
+     "page": "sig/HALF_EDGE.md#type-face_id"
+    },
+    {
+     "kind": "type",
+     "name": "build_report",
+     "spec": "type build_report = {\n  mesh : t,\n  nonManifoldEdges : (int * int) list,\n  nonManifoldVertices : int list,\n  flippedFaces : int\n}",
+     "doc": "Report returned when converting an arbitrary polygon soup to a manifold half-edge mesh.\n\n",
+     "page": "sig/HALF_EDGE.md#type-build_report"
+    },
+    {
+     "kind": "val",
+     "name": "fromMesh",
+     "spec": "val fromMesh : Mesh.t -> t",
+     "doc": "`fromMesh m` builds a half-edge mesh from oriented manifold triangle mesh `m`.\n\n**Raises** `MeshError.NonManifold` or `MeshError.Topology` if `m` contains non-manifold edges/vertices or incompatible winding.\n\n",
+     "page": "sig/HALF_EDGE.md#val-frommesh"
+    },
+    {
+     "kind": "val",
+     "name": "fromPolyMesh",
+     "spec": "val fromPolyMesh : PolyMesh.t -> t",
+     "doc": "`fromPolyMesh pm` builds a half-edge mesh from an oriented manifold general polygon mesh `pm`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-frompolymesh"
+    },
+    {
+     "kind": "val",
+     "name": "fromMeshRepair",
+     "spec": "val fromMeshRepair : Mesh.t -> build_report",
+     "doc": "`fromMeshRepair m` constructs a manifold half-edge mesh by splitting non-manifold edges/vertices and re-orienting faces, returning diagnostics.\n\n",
+     "page": "sig/HALF_EDGE.md#val-frommeshrepair"
+    },
+    {
+     "kind": "val",
+     "name": "toMesh",
+     "spec": "val toMesh : t -> Mesh.t",
+     "doc": "`toMesh he` exports `he` to an indexed triangle `Mesh.t` (triangulating non-triangle faces via earcut).\n\n",
+     "page": "sig/HALF_EDGE.md#val-tomesh"
+    },
+    {
+     "kind": "val",
+     "name": "toPolyMesh",
+     "spec": "val toPolyMesh : t -> PolyMesh.t",
+     "doc": "`toPolyMesh he` exports `he` losslessly to a `PolyMesh.t` preserving all quad and N-gon faces.\n\n",
+     "page": "sig/HALF_EDGE.md#val-topolymesh"
+    },
+    {
+     "kind": "val",
+     "name": "vertexCount",
+     "spec": "val vertexCount : t -> int",
+     "doc": "`vertexCount he` returns the number of live vertices.\n\n",
+     "page": "sig/HALF_EDGE.md#val-vertexcount"
+    },
+    {
+     "kind": "val",
+     "name": "halfEdgeCount",
+     "spec": "val halfEdgeCount : t -> int",
+     "doc": "`halfEdgeCount he` returns the number of live directed half-edges (including boundary half-edges).\n\n",
+     "page": "sig/HALF_EDGE.md#val-halfedgecount"
+    },
+    {
+     "kind": "val",
+     "name": "edgeCount",
+     "spec": "val edgeCount : t -> int",
+     "doc": "`edgeCount he` returns the number of live undirected edges.\n\n",
+     "page": "sig/HALF_EDGE.md#val-edgecount"
+    },
+    {
+     "kind": "val",
+     "name": "faceCount",
+     "spec": "val faceCount : t -> int",
+     "doc": "`faceCount he` returns the number of live interior faces.\n\n",
+     "page": "sig/HALF_EDGE.md#val-facecount"
+    },
+    {
+     "kind": "val",
+     "name": "position",
+     "spec": "val position : t * vert_id -> Geom3d.point3",
+     "doc": "`position (he, v)` returns the 3D position of vertex `v`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-position"
+    },
+    {
+     "kind": "val",
+     "name": "setPosition",
+     "spec": "val setPosition : t * vert_id * Geom3d.point3 -> t",
+     "doc": "`setPosition (he, v, p)` returns an updated `t` with vertex `v` moved to `p`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-setposition"
+    },
+    {
+     "kind": "val",
+     "name": "origin",
+     "spec": "val origin : t * halfedge_id -> vert_id",
+     "doc": "`origin (he, h)` returns the source vertex of half-edge `h`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-origin"
+    },
+    {
+     "kind": "val",
+     "name": "target",
+     "spec": "val target : t * halfedge_id -> vert_id",
+     "doc": "`target (he, h)` returns the destination vertex of half-edge `h`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-target"
+    },
+    {
+     "kind": "val",
+     "name": "next",
+     "spec": "val next : t * halfedge_id -> halfedge_id",
+     "doc": "`next (he, h)` returns the next half-edge around the face or boundary loop of `h`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-next"
+    },
+    {
+     "kind": "val",
+     "name": "prev",
+     "spec": "val prev : t * halfedge_id -> halfedge_id",
+     "doc": "`prev (he, h)` returns the previous half-edge around the face or boundary loop of `h`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-prev"
+    },
+    {
+     "kind": "val",
+     "name": "twin",
+     "spec": "val twin : t * halfedge_id -> halfedge_id",
+     "doc": "`twin (he, h)` returns the oppositely oriented mate half-edge of `h`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-twin"
+    },
+    {
+     "kind": "val",
+     "name": "face",
+     "spec": "val face : t * halfedge_id -> face_id option",
+     "doc": "`face (he, h)` returns `SOME f` for an interior half-edge or `NONE` for a boundary half-edge.\n\n",
+     "page": "sig/HALF_EDGE.md#val-face"
+    },
+    {
+     "kind": "val",
+     "name": "edge",
+     "spec": "val edge : t * halfedge_id -> edge_id",
+     "doc": "`edge (he, h)` returns the undirected edge owning half-edge `h`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-edge"
+    },
+    {
+     "kind": "val",
+     "name": "vertexHalfEdge",
+     "spec": "val vertexHalfEdge : t * vert_id -> halfedge_id option",
+     "doc": "`vertexHalfEdge (he, v)` returns an outgoing half-edge from `v` (boundary outgoing if `v` lies on a boundary), or `NONE` if isolated.\n\n",
+     "page": "sig/HALF_EDGE.md#val-vertexhalfedge"
+    },
+    {
+     "kind": "val",
+     "name": "faceHalfEdge",
+     "spec": "val faceHalfEdge : t * face_id -> halfedge_id",
+     "doc": "`faceHalfEdge (he, f)` returns one half-edge on the boundary of face `f`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-facehalfedge"
+    },
+    {
+     "kind": "val",
+     "name": "edgeHalfEdges",
+     "spec": "val edgeHalfEdges : t * edge_id -> halfedge_id * halfedge_id",
+     "doc": "`edgeHalfEdges (he, e)` returns the twin pair `(h0, h1)` of undirected edge `e`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-edgehalfedges"
+    },
+    {
+     "kind": "val",
+     "name": "isBoundaryHalfEdge",
+     "spec": "val isBoundaryHalfEdge : t * halfedge_id -> bool",
+     "doc": "`isBoundaryHalfEdge (he, h)` is `true` iff `face (he, h) = NONE`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-isboundaryhalfedge"
+    },
+    {
+     "kind": "val",
+     "name": "isBoundaryEdge",
+     "spec": "val isBoundaryEdge : t * edge_id -> bool",
+     "doc": "`isBoundaryEdge (he, e)` is `true` iff either half-edge of `e` is on the boundary.\n\n",
+     "page": "sig/HALF_EDGE.md#val-isboundaryedge"
+    },
+    {
+     "kind": "val",
+     "name": "isBoundaryVertex",
+     "spec": "val isBoundaryVertex : t * vert_id -> bool",
+     "doc": "`isBoundaryVertex (he, v)` is `true` iff `v` lies on at least one boundary edge.\n\n",
+     "page": "sig/HALF_EDGE.md#val-isboundaryvertex"
+    },
+    {
+     "kind": "val",
+     "name": "vertexOutgoing",
+     "spec": "val vertexOutgoing : t * vert_id -> halfedge_id list",
+     "doc": "`vertexOutgoing (he, v)` returns all outgoing half-edges of `v` in counter-clockwise fan order.\n\n",
+     "page": "sig/HALF_EDGE.md#val-vertexoutgoing"
+    },
+    {
+     "kind": "val",
+     "name": "vertexNeighbors",
+     "spec": "val vertexNeighbors : t * vert_id -> vert_id list",
+     "doc": "`vertexNeighbors (he, v)` returns all 1-ring neighbor vertices of `v` in counter-clockwise order.\n\n",
+     "page": "sig/HALF_EDGE.md#val-vertexneighbors"
+    },
+    {
+     "kind": "val",
+     "name": "vertexFaces",
+     "spec": "val vertexFaces : t * vert_id -> face_id list",
+     "doc": "`vertexFaces (he, v)` returns all incident interior faces around `v` in counter-clockwise order.\n\n",
+     "page": "sig/HALF_EDGE.md#val-vertexfaces"
+    },
+    {
+     "kind": "val",
+     "name": "vertexValence",
+     "spec": "val vertexValence : t * vert_id -> int",
+     "doc": "`vertexValence (he, v)` returns the degree (number of incident edges) of `v`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-vertexvalence"
+    },
+    {
+     "kind": "val",
+     "name": "faceHalfEdges",
+     "spec": "val faceHalfEdges : t * face_id -> halfedge_id list",
+     "doc": "`faceHalfEdges (he, f)` returns the ordered cycle of half-edges around face `f`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-facehalfedges"
+    },
+    {
+     "kind": "val",
+     "name": "faceVertices",
+     "spec": "val faceVertices : t * face_id -> vert_id list",
+     "doc": "`faceVertices (he, f)` returns the ordered cycle of vertices around face `f`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-facevertices"
+    },
+    {
+     "kind": "val",
+     "name": "boundaryLoops",
+     "spec": "val boundaryLoops : t -> halfedge_id list list",
+     "doc": "`boundaryLoops he` returns every closed boundary loop as an ordered list of boundary half-edges.\n\n",
+     "page": "sig/HALF_EDGE.md#val-boundaryloops"
+    },
+    {
+     "kind": "val",
+     "name": "isClosed",
+     "spec": "val isClosed : t -> bool",
+     "doc": "`isClosed he` is `true` iff `he` has zero boundary edges.\n\n",
+     "page": "sig/HALF_EDGE.md#val-isclosed"
+    },
+    {
+     "kind": "val",
+     "name": "eulerCharacteristic",
+     "spec": "val eulerCharacteristic : t -> int",
+     "doc": "`eulerCharacteristic he` returns `V - E + F`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-eulercharacteristic"
+    },
+    {
+     "kind": "val",
+     "name": "genus",
+     "spec": "val genus : t -> int option",
+     "doc": "`genus he` returns the topological genus of a single closed connected orientable surface, or `NONE` if open or multi-component.\n\n",
+     "page": "sig/HALF_EDGE.md#val-genus"
+    },
+    {
+     "kind": "val",
+     "name": "verifyInvariants",
+     "spec": "val verifyInvariants : t -> unit",
+     "doc": "`verifyInvariants he` checks twin involution, `next`/`prev` inverse, face cycle closure, and vertex fan consistency.\n\n",
+     "page": "sig/HALF_EDGE.md#val-verifyinvariants"
+    },
+    {
+     "kind": "val",
+     "name": "canFlipEdge",
+     "spec": "val canFlipEdge : t * edge_id -> bool",
+     "doc": "`canFlipEdge (he, e)` is `true` iff `e` is an interior edge between two triangles whose opposite vertices are not already connected.\n\n",
+     "page": "sig/HALF_EDGE.md#val-canflipedge"
+    },
+    {
+     "kind": "val",
+     "name": "flipEdge",
+     "spec": "val flipEdge : t * edge_id -> t",
+     "doc": "`flipEdge (he, e)` performs a counter-clockwise diagonal flip on triangle-pair edge `e`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-flipedge"
+    },
+    {
+     "kind": "val",
+     "name": "splitEdge",
+     "spec": "val splitEdge : t * edge_id * Geom3d.point3 -> t * vert_id",
+     "doc": "`splitEdge (he, e, pos)` inserts a new vertex at `pos` splitting edge `e` and its adjacent triangles, returning `(he', newVert)`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-splitedge"
+    },
+    {
+     "kind": "val",
+     "name": "canCollapseEdge",
+     "spec": "val canCollapseEdge : t * edge_id -> bool",
+     "doc": "`canCollapseEdge (he, e)` tests the manifold link condition for safely collapsing triangle edge `e`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-cancollapseedge"
+    },
+    {
+     "kind": "val",
+     "name": "collapseEdge",
+     "spec": "val collapseEdge : t * edge_id * Geom3d.point3 -> t * vert_id",
+     "doc": "`collapseEdge (he, e, newPos)` collapses edge `e` to a single vertex at `newPos`, returning `(he', keptVert)`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-collapseedge"
+    },
+    {
+     "kind": "val",
+     "name": "splitFace",
+     "spec": "val splitFace : t * face_id * Geom3d.point3 -> t * vert_id",
+     "doc": "`splitFace (he, f, pos)` inserts a center vertex at `pos` splitting face `f` into triangles, returning `(he', newVert)`.\n\n",
+     "page": "sig/HALF_EDGE.md#val-splitface"
+    }
+   ]
+  },
+  "MESH": {
+   "doc": "Immutable densely-indexed 3D triangle mesh representation backed by unboxed\nfloat64 `RealVector.vector` coordinate and attribute arrays, with MikkTSpace\ntangent generation, coordinate-system conversion, and functional builders.\n\n",
+   "page": "sig/MESH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "An immutable validated indexed triangle mesh.\n\n",
+     "page": "sig/MESH.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "coord_system",
+     "spec": "datatype coord_system =\n    YUpRightHanded\n  | ZUpRightHanded\n  | YUpLeftHanded\n  | ZUpLeftHanded",
+     "doc": "Coordinate-system handedness and vertical axis convention.\n\n",
+     "page": "sig/MESH.md#type-coord_system"
+    },
+    {
+     "kind": "datatype",
+     "name": "normal_mode",
+     "spec": "datatype normal_mode =\n    AreaWeighted\n  | AngleWeighted\n  | UniformWeighted\n  | CreaseAngle of real",
+     "doc": "Vertex-normal weighting and hard-edge crease strategy.\n\n",
+     "page": "sig/MESH.md#type-normal_mode"
+    },
+    {
+     "kind": "type",
+     "name": "morph_target",
+     "spec": "type morph_target = {\n  name : string option,\n  positionDeltas : RealVector.vector,\n  normalDeltas : RealVector.vector option,\n  tangentDeltas : RealVector.vector option\n}",
+     "doc": "Named morph-target delta channels matching glTF 2.0 morph targets.\n\n",
+     "page": "sig/MESH.md#type-morph_target"
+    },
+    {
+     "kind": "datatype",
+     "name": "custom_attr",
+     "spec": "datatype custom_attr =\n    CustomReal of {components : int, data : RealVector.vector}\n  | CustomInt of {components : int, data : int vector}",
+     "doc": "Custom per-vertex or per-triangle attribute payload (PLY / glTF `_CUSTOM`).\n\n",
+     "page": "sig/MESH.md#type-custom_attr"
+    },
+    {
+     "kind": "type",
+     "name": "raw_mesh",
+     "spec": "type raw_mesh = {\n  name : string option,\n  positions : RealVector.vector,\n  indices : int vector,\n  normals : RealVector.vector option,\n  tangents : RealVector.vector option,\n  texcoords0 : RealVector.vector option,\n  texcoords1 : RealVector.vector option,\n  colors : RealVector.vector option,\n  joints : int vector option,\n  weights : RealVector.vector option,\n  materialIds : int vector option,\n  morphTargets : morph_target vector,\n  customVertexAttrs : (string * custom_attr) list,\n  customFaceAttrs : (string * custom_attr) list\n}",
+     "doc": "Complete validated mesh construction record.\n\n",
+     "page": "sig/MESH.md#type-raw_mesh"
+    },
+    {
+     "kind": "type",
+     "name": "builder",
+     "spec": "type builder",
+     "doc": "Scoped mutable triangle-mesh accumulator for incremental construction.\n\n",
+     "page": "sig/MESH.md#type-builder"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : t",
+     "doc": "The empty triangle mesh with zero vertices and zero triangles.\n\n",
+     "page": "sig/MESH.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromRaw",
+     "spec": "val fromRaw : raw_mesh -> t",
+     "doc": "`fromRaw raw` validates lengths, finite coordinates, and index bounds, returning an immutable `t`.\n\n**Raises** `MeshError.MeshError` with `InvalidAttribute`, `InvalidIndex`, or `Degenerate`.\n\n",
+     "page": "sig/MESH.md#val-fromraw"
+    },
+    {
+     "kind": "val",
+     "name": "toRaw",
+     "spec": "val toRaw : t -> raw_mesh",
+     "doc": "`toRaw m` returns the immutable underlying packed buffers and metadata of `m`.\n\n",
+     "page": "sig/MESH.md#val-toraw"
+    },
+    {
+     "kind": "val",
+     "name": "fromPointsAndTriangles",
+     "spec": "val fromPointsAndTriangles : {\n  positions : Geom3d.point3 vector,\n  triangles : (int * int * int) vector\n} -> t",
+     "doc": "`fromPointsAndTriangles {positions, triangles}` builds a triangle mesh from `Geom3d.point3` and `(i, j, k)` vectors.\n\n",
+     "page": "sig/MESH.md#val-frompointsandtriangles"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : t -> unit",
+     "doc": "`validate m` verifies all index bounds, channel lengths, finite coordinates, and unit normal/weight invariants.\n\n",
+     "page": "sig/MESH.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "newBuilder",
+     "spec": "val newBuilder : unit -> builder",
+     "doc": "`newBuilder ()` creates an empty incremental mesh builder.\n\n",
+     "page": "sig/MESH.md#val-newbuilder"
+    },
+    {
+     "kind": "val",
+     "name": "addVertex",
+     "spec": "val addVertex : builder * Geom3d.point3 -> int",
+     "doc": "`addVertex (b, p)` appends position `p` to `b` and returns its 0-based vertex index.\n\n",
+     "page": "sig/MESH.md#val-addvertex"
+    },
+    {
+     "kind": "val",
+     "name": "addVertexFull",
+     "spec": "val addVertexFull : builder -> {\n  pos : Geom3d.point3,\n  normal : Geom3d.vec3 option,\n  uv0 : Geom2d.point option,\n  color : (real * real * real * real) option\n} -> int",
+     "doc": "`addVertexFull b attr` appends a vertex with optional normal, UV0, and RGBA color, returning its index.\n\n",
+     "page": "sig/MESH.md#val-addvertexfull"
+    },
+    {
+     "kind": "val",
+     "name": "addTriangle",
+     "spec": "val addTriangle : builder * int * int * int -> unit",
+     "doc": "`addTriangle (b, i0, i1, i2)` appends triangle `(i0, i1, i2)` with default material ID `0`.\n\n",
+     "page": "sig/MESH.md#val-addtriangle"
+    },
+    {
+     "kind": "val",
+     "name": "addTriangleMat",
+     "spec": "val addTriangleMat : builder * int * int * int * int -> unit",
+     "doc": "`addTriangleMat (b, i0, i1, i2, matId)` appends triangle `(i0, i1, i2)` tagged with `matId`.\n\n",
+     "page": "sig/MESH.md#val-addtrianglemat"
+    },
+    {
+     "kind": "val",
+     "name": "finishBuilder",
+     "spec": "val finishBuilder : string option -> builder -> t",
+     "doc": "`finishBuilder name b` freezes `b` into a validated immutable `t`.\n\n",
+     "page": "sig/MESH.md#val-finishbuilder"
+    },
+    {
+     "kind": "val",
+     "name": "name",
+     "spec": "val name : t -> string option",
+     "doc": "`name m` returns the optional name of `m`.\n\n",
+     "page": "sig/MESH.md#val-name"
+    },
+    {
+     "kind": "val",
+     "name": "withName",
+     "spec": "val withName : t * string option -> t",
+     "doc": "`withName (m, name)` returns `m` with its optional name replaced.\n\n",
+     "page": "sig/MESH.md#val-withname"
+    },
+    {
+     "kind": "val",
+     "name": "vertexCount",
+     "spec": "val vertexCount : t -> int",
+     "doc": "`vertexCount m` returns the number of vertices `V` in `m`.\n\n",
+     "page": "sig/MESH.md#val-vertexcount"
+    },
+    {
+     "kind": "val",
+     "name": "triangleCount",
+     "spec": "val triangleCount : t -> int",
+     "doc": "`triangleCount m` returns the number of triangles `T` in `m`.\n\n",
+     "page": "sig/MESH.md#val-trianglecount"
+    },
+    {
+     "kind": "val",
+     "name": "isEmpty",
+     "spec": "val isEmpty : t -> bool",
+     "doc": "`isEmpty m` is `true` when `triangleCount m = 0`.\n\n",
+     "page": "sig/MESH.md#val-isempty"
+    },
+    {
+     "kind": "val",
+     "name": "positions",
+     "spec": "val positions : t -> RealVector.vector",
+     "doc": "`positions m` returns the flat packed `3 * V` position array `[x0, y0, z0, ...]`.\n\n",
+     "page": "sig/MESH.md#val-positions"
+    },
+    {
+     "kind": "val",
+     "name": "indices",
+     "spec": "val indices : t -> int vector",
+     "doc": "`indices m` returns the flat packed `3 * T` triangle vertex index array.\n\n",
+     "page": "sig/MESH.md#val-indices"
+    },
+    {
+     "kind": "val",
+     "name": "vertexPos",
+     "spec": "val vertexPos : t * int -> Geom3d.point3",
+     "doc": "`vertexPos (m, v)` returns vertex `v` as a `Geom3d.point3`.\n\n",
+     "page": "sig/MESH.md#val-vertexpos"
+    },
+    {
+     "kind": "val",
+     "name": "triangleIndices",
+     "spec": "val triangleIndices : t * int -> int * int * int",
+     "doc": "`triangleIndices (m, f)` returns `(i0, i1, i2)` for triangle `f`.\n\n",
+     "page": "sig/MESH.md#val-triangleindices"
+    },
+    {
+     "kind": "val",
+     "name": "trianglePositions",
+     "spec": "val trianglePositions : t * int -> Geom3d.point3 * Geom3d.point3 * Geom3d.point3",
+     "doc": "`trianglePositions (m, f)` returns `(p0, p1, p2)` for triangle `f`.\n\n",
+     "page": "sig/MESH.md#val-trianglepositions"
+    },
+    {
+     "kind": "val",
+     "name": "normals",
+     "spec": "val normals : t -> RealVector.vector option",
+     "doc": "`normals m` returns the optional flat packed `3 * V` unit vertex normal array.\n\n",
+     "page": "sig/MESH.md#val-normals"
+    },
+    {
+     "kind": "val",
+     "name": "tangents",
+     "spec": "val tangents : t -> RealVector.vector option",
+     "doc": "`tangents m` returns the optional flat packed `4 * V` MikkTSpace tangent array `(tx, ty, tz, sign)`.\n\n",
+     "page": "sig/MESH.md#val-tangents"
+    },
+    {
+     "kind": "val",
+     "name": "texcoords0",
+     "spec": "val texcoords0 : t -> RealVector.vector option",
+     "doc": "`texcoords0 m` returns the optional flat packed `2 * V` primary UV array.\n\n",
+     "page": "sig/MESH.md#val-texcoords0"
+    },
+    {
+     "kind": "val",
+     "name": "texcoords1",
+     "spec": "val texcoords1 : t -> RealVector.vector option",
+     "doc": "`texcoords1 m` returns the optional flat packed `2 * V` secondary UV array.\n\n",
+     "page": "sig/MESH.md#val-texcoords1"
+    },
+    {
+     "kind": "val",
+     "name": "colors",
+     "spec": "val colors : t -> RealVector.vector option",
+     "doc": "`colors m` returns the optional flat packed `4 * V` linear RGBA vertex color array.\n\n",
+     "page": "sig/MESH.md#val-colors"
+    },
+    {
+     "kind": "val",
+     "name": "joints",
+     "spec": "val joints : t -> int vector option",
+     "doc": "`joints m` returns the optional flat packed `4 * V` skeletal joint index array.\n\n",
+     "page": "sig/MESH.md#val-joints"
+    },
+    {
+     "kind": "val",
+     "name": "weights",
+     "spec": "val weights : t -> RealVector.vector option",
+     "doc": "`weights m` returns the optional flat packed `4 * V` skeletal blend weight array.\n\n",
+     "page": "sig/MESH.md#val-weights"
+    },
+    {
+     "kind": "val",
+     "name": "materialIds",
+     "spec": "val materialIds : t -> int vector option",
+     "doc": "`materialIds m` returns the optional `T`\\-length per-triangle material index array.\n\n",
+     "page": "sig/MESH.md#val-materialids"
+    },
+    {
+     "kind": "val",
+     "name": "morphTargets",
+     "spec": "val morphTargets : t -> morph_target vector",
+     "doc": "`morphTargets m` returns the vector of morph targets attached to `m`.\n\n",
+     "page": "sig/MESH.md#val-morphtargets"
+    },
+    {
+     "kind": "val",
+     "name": "customVertexAttr",
+     "spec": "val customVertexAttr : t * string -> custom_attr option",
+     "doc": "`customVertexAttr (m, key)` looks up named custom per-vertex attribute `key`.\n\n",
+     "page": "sig/MESH.md#val-customvertexattr"
+    },
+    {
+     "kind": "val",
+     "name": "customFaceAttr",
+     "spec": "val customFaceAttr : t * string -> custom_attr option",
+     "doc": "`customFaceAttr (m, key)` looks up named custom per-triangle attribute `key`.\n\n",
+     "page": "sig/MESH.md#val-customfaceattr"
+    },
+    {
+     "kind": "val",
+     "name": "bounds",
+     "spec": "val bounds : t -> Geom3d.bbox3",
+     "doc": "`bounds m` returns the tight axis-aligned `Geom3d.bbox3` of `m`.\n\n",
+     "page": "sig/MESH.md#val-bounds"
+    },
+    {
+     "kind": "val",
+     "name": "withNormals",
+     "spec": "val withNormals : t * RealVector.vector option -> t",
+     "doc": "`withNormals (m, ns)` replaces the vertex normal channel after length validation.\n\n",
+     "page": "sig/MESH.md#val-withnormals"
+    },
+    {
+     "kind": "val",
+     "name": "withTangents",
+     "spec": "val withTangents : t * RealVector.vector option -> t",
+     "doc": "`withTangents (m, ts)` replaces the 4-component tangent channel after length validation.\n\n",
+     "page": "sig/MESH.md#val-withtangents"
+    },
+    {
+     "kind": "val",
+     "name": "withTexcoords0",
+     "spec": "val withTexcoords0 : t * RealVector.vector option -> t",
+     "doc": "`withTexcoords0 (m, uvs)` replaces the primary 2-component UV channel.\n\n",
+     "page": "sig/MESH.md#val-withtexcoords0"
+    },
+    {
+     "kind": "val",
+     "name": "withTexcoords1",
+     "spec": "val withTexcoords1 : t * RealVector.vector option -> t",
+     "doc": "`withTexcoords1 (m, uvs)` replaces the secondary 2-component UV channel.\n\n",
+     "page": "sig/MESH.md#val-withtexcoords1"
+    },
+    {
+     "kind": "val",
+     "name": "withColors",
+     "spec": "val withColors : t * RealVector.vector option -> t",
+     "doc": "`withColors (m, cols)` replaces the 4-component linear RGBA vertex color channel.\n\n",
+     "page": "sig/MESH.md#val-withcolors"
+    },
+    {
+     "kind": "val",
+     "name": "withMaterialIds",
+     "spec": "val withMaterialIds : t * int vector option -> t",
+     "doc": "`withMaterialIds (m, ids)` replaces per-triangle material IDs.\n\n",
+     "page": "sig/MESH.md#val-withmaterialids"
+    },
+    {
+     "kind": "val",
+     "name": "withCustomVertexAttr",
+     "spec": "val withCustomVertexAttr : t * string * custom_attr -> t",
+     "doc": "`withCustomVertexAttr (m, key, attr)` adds or replaces named custom vertex attribute `key`.\n\n",
+     "page": "sig/MESH.md#val-withcustomvertexattr"
+    },
+    {
+     "kind": "val",
+     "name": "withCustomFaceAttr",
+     "spec": "val withCustomFaceAttr : t * string * custom_attr -> t",
+     "doc": "`withCustomFaceAttr (m, key, attr)` adds or replaces named custom face attribute `key`.\n\n",
+     "page": "sig/MESH.md#val-withcustomfaceattr"
+    },
+    {
+     "kind": "val",
+     "name": "transform",
+     "spec": "val transform : Geom3d.mat4 * t -> t",
+     "doc": "`transform (xform, m)` applies `xform` to positions, inverse-transpose normal matrix to normals/tangents, and flips winding if `det4 xform < 0`.\n\n",
+     "page": "sig/MESH.md#val-transform"
+    },
+    {
+     "kind": "val",
+     "name": "convertCoordinateSystem",
+     "spec": "val convertCoordinateSystem : {from : coord_system, to : coord_system} -> t -> t",
+     "doc": "`convertCoordinateSystem {from, to} m` converts positions, normals, tangents, and winding between coordinate conventions.\n\n",
+     "page": "sig/MESH.md#val-convertcoordinatesystem"
+    },
+    {
+     "kind": "val",
+     "name": "flipWinding",
+     "spec": "val flipWinding : t -> t",
+     "doc": "`flipWinding m` swaps `(i1, i2)` in every triangle and negates vertex normals if present.\n\n",
+     "page": "sig/MESH.md#val-flipwinding"
+    },
+    {
+     "kind": "val",
+     "name": "flipV",
+     "spec": "val flipV : t -> t",
+     "doc": "`flipV m` maps `v -> 1.0 - v` on `texcoords0` and `texcoords1` when present.\n\n",
+     "page": "sig/MESH.md#val-flipv"
+    },
+    {
+     "kind": "val",
+     "name": "computeFaceNormals",
+     "spec": "val computeFaceNormals : t -> Geom3d.vec3 vector",
+     "doc": "`computeFaceNormals m` returns one unit face normal per triangle (or `zeroVec3` for degenerate triangles).\n\n",
+     "page": "sig/MESH.md#val-computefacenormals"
+    },
+    {
+     "kind": "val",
+     "name": "computeVertexNormals",
+     "spec": "val computeVertexNormals : normal_mode -> t -> t",
+     "doc": "`computeVertexNormals mode m` computes vertex normals using `mode`, splitting hard crease vertices when `CreaseAngle` is selected.\n\n",
+     "page": "sig/MESH.md#val-computevertexnormals"
+    },
+    {
+     "kind": "val",
+     "name": "computeTangents",
+     "spec": "val computeTangents : t -> t",
+     "doc": "`computeTangents m` generates glTF 2.0 / MikkTSpace 4-component vertex tangents `(tx, ty, tz, sign)` from positions, normals, and `texcoords0`.\n\nComputes angle-weighted vertex normals first if `normals m = NONE`; raises `InvalidAttribute` if `texcoords0 m = NONE`.\n\n",
+     "page": "sig/MESH.md#val-computetangents"
+    },
+    {
+     "kind": "val",
+     "name": "merge",
+     "spec": "val merge : t list -> t",
+     "doc": "`merge meshes` concatenates `meshes` into one `t`, intersecting present attribute channels cleanly.\n\n",
+     "page": "sig/MESH.md#val-merge"
+    },
+    {
+     "kind": "val",
+     "name": "extractSubmesh",
+     "spec": "val extractSubmesh : t * int vector -> t",
+     "doc": "`extractSubmesh (m, triIndices)` extracts a compact submesh containing only the selected triangles and referenced vertices.\n\n",
+     "page": "sig/MESH.md#val-extractsubmesh"
+    },
+    {
+     "kind": "val",
+     "name": "splitByMaterial",
+     "spec": "val splitByMaterial : t -> (int * t) list",
+     "doc": "`splitByMaterial m` partitions `m` into `(materialId, submesh)` pairs sorted by `materialId`.\n\n",
+     "page": "sig/MESH.md#val-splitbymaterial"
+    }
+   ]
+  },
+  "MESH_BVH": {
+   "doc": "Surface Area Heuristic (SAH) and Morton LBVH Bounding Volume Hierarchy for\nwatertight ray-triangle intersection, closest-point queries, generalized\nwinding-number signed distance, frustum culling, and BVH-vs-BVH overlap.\n\n",
+   "page": "sig/MESH_BVH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "An immutable cache-friendly flat-array BVH over a triangle `Mesh.t`.\n\n",
+     "page": "sig/MESH_BVH.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "build_mode",
+     "spec": "datatype build_mode =\n    BinnedSah of {buckets : int, maxLeafSize : int}\n  | LbvhMorton of {maxLeafSize : int}",
+     "doc": "BVH construction strategy.\n\n",
+     "page": "sig/MESH_BVH.md#type-build_mode"
+    },
+    {
+     "kind": "type",
+     "name": "bvh_stats",
+     "spec": "type bvh_stats = {\n  triangleCount : int,\n  nodeCount : int,\n  leafCount : int,\n  maxDepth : int,\n  sahCost : real\n}",
+     "doc": "Diagnostic statistics of a compiled BVH tree.\n\n",
+     "page": "sig/MESH_BVH.md#type-bvh_stats"
+    },
+    {
+     "kind": "type",
+     "name": "ray_hit",
+     "spec": "type ray_hit = {\n  triIndex : int,\n  t : real,\n  u : real,\n  v : real,\n  point : Geom3d.point3,\n  geometricNormal : Geom3d.vec3,\n  shadingNormal : Geom3d.vec3,\n  frontFace : bool\n}",
+     "doc": "Detailed watertight ray-triangle intersection hit record.\n\n",
+     "page": "sig/MESH_BVH.md#type-ray_hit"
+    },
+    {
+     "kind": "type",
+     "name": "closest_hit",
+     "spec": "type closest_hit = {\n  triIndex : int,\n  point : Geom3d.point3,\n  bary : real * real * real,\n  dist : real,\n  normal : Geom3d.vec3\n}",
+     "doc": "Detailed closest-point query result on a triangle mesh.\n\n",
+     "page": "sig/MESH_BVH.md#type-closest_hit"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMode",
+     "spec": "val defaultMode : build_mode",
+     "doc": "Default binned SAH build configuration (`buckets = 16`, `maxLeafSize = 4`).\n\n",
+     "page": "sig/MESH_BVH.md#val-defaultmode"
+    },
+    {
+     "kind": "val",
+     "name": "build",
+     "spec": "val build : build_mode -> Mesh.t -> t",
+     "doc": "`build mode m` constructs a BVH over triangle mesh `m` using `mode`.\n\n",
+     "page": "sig/MESH_BVH.md#val-build"
+    },
+    {
+     "kind": "val",
+     "name": "buildWithLimits",
+     "spec": "val buildWithLimits : MeshLimits.limits -> build_mode -> Mesh.t -> t",
+     "doc": "`buildWithLimits limits mode m` constructs a BVH enforcing `MeshLimits.limits`.\n\n",
+     "page": "sig/MESH_BVH.md#val-buildwithlimits"
+    },
+    {
+     "kind": "val",
+     "name": "mesh",
+     "spec": "val mesh : t -> Mesh.t",
+     "doc": "`mesh bvh` returns the underlying `Mesh.t` indexed by `bvh`.\n\n",
+     "page": "sig/MESH_BVH.md#val-mesh"
+    },
+    {
+     "kind": "val",
+     "name": "bounds",
+     "spec": "val bounds : t -> Geom3d.bbox3",
+     "doc": "`bounds bvh` returns the root `Geom3d.bbox3` of `bvh`.\n\n",
+     "page": "sig/MESH_BVH.md#val-bounds"
+    },
+    {
+     "kind": "val",
+     "name": "stats",
+     "spec": "val stats : t -> bvh_stats",
+     "doc": "`stats bvh` returns node, leaf, depth, and SAH cost metrics of `bvh`.\n\n",
+     "page": "sig/MESH_BVH.md#val-stats"
+    },
+    {
+     "kind": "val",
+     "name": "nodeBoxes",
+     "spec": "val nodeBoxes : {maxDepth : int} -> t -> (int * Geom3d.box3) list",
+     "doc": "`nodeBoxes {maxDepth} bvh` returns `(depth, box3)` pairs up to `maxDepth` for diagnostic visualization.\n\n",
+     "page": "sig/MESH_BVH.md#val-nodeboxes"
+    },
+    {
+     "kind": "val",
+     "name": "rayCast",
+     "spec": "val rayCast : {\n  ray : Geom3d.ray3,\n  tMin : real,\n  tMax : real,\n  cullBackface : bool\n} -> t -> ray_hit option",
+     "doc": "`rayCast cfg bvh` returns the nearest watertight ray-triangle hit within `[tMin, tMax]`, or `NONE`.\n\n",
+     "page": "sig/MESH_BVH.md#val-raycast"
+    },
+    {
+     "kind": "val",
+     "name": "rayAnyHit",
+     "spec": "val rayAnyHit : {\n  ray : Geom3d.ray3,\n  tMin : real,\n  tMax : real,\n  cullBackface : bool\n} -> t -> bool",
+     "doc": "`rayAnyHit cfg bvh` tests whether any triangle intersects `ray` within `[tMin, tMax]` with early termination.\n\n",
+     "page": "sig/MESH_BVH.md#val-rayanyhit"
+    },
+    {
+     "kind": "val",
+     "name": "rayAllHits",
+     "spec": "val rayAllHits : {\n  ray : Geom3d.ray3,\n  tMin : real,\n  tMax : real,\n  cullBackface : bool\n} -> t -> ray_hit list",
+     "doc": "`rayAllHits cfg bvh` returns all ray-triangle intersections within `[tMin, tMax]`, sorted by ascending `t`.\n\n",
+     "page": "sig/MESH_BVH.md#val-rayallhits"
+    },
+    {
+     "kind": "val",
+     "name": "closestPoint",
+     "spec": "val closestPoint : t * Geom3d.point3 -> closest_hit option",
+     "doc": "`closestPoint (bvh, p)` finds the globally closest point on the mesh surface to `p`, or `NONE` if empty.\n\n",
+     "page": "sig/MESH_BVH.md#val-closestpoint"
+    },
+    {
+     "kind": "val",
+     "name": "closestPointWithin",
+     "spec": "val closestPointWithin : t * Geom3d.point3 * real -> closest_hit option",
+     "doc": "`closestPointWithin (bvh, p, maxDist)` finds the closest point within `maxDist`, pruning distant branches.\n\n",
+     "page": "sig/MESH_BVH.md#val-closestpointwithin"
+    },
+    {
+     "kind": "val",
+     "name": "windingNumber",
+     "spec": "val windingNumber : t * Geom3d.point3 -> real",
+     "doc": "`windingNumber (bvh, p)` evaluates the exact Jacobson et al. (2013) solid-angle generalized winding number at `p`.\n\nEquals `+1.0` inside a watertight outward-oriented solid, `0.0` outside, and degrades gracefully on open/noisy meshes.\n\n",
+     "page": "sig/MESH_BVH.md#val-windingnumber"
+    },
+    {
+     "kind": "val",
+     "name": "signedDistance",
+     "spec": "val signedDistance : t * Geom3d.point3 -> real",
+     "doc": "`signedDistance (bvh, p)` computes signed distance (negative inside, positive outside) using closest point + generalized winding number.\n\n",
+     "page": "sig/MESH_BVH.md#val-signeddistance"
+    },
+    {
+     "kind": "val",
+     "name": "pointInMesh",
+     "spec": "val pointInMesh : t * Geom3d.point3 -> bool",
+     "doc": "`pointInMesh (bvh, p)` returns `true` iff `windingNumber (bvh, p) >= 0.5`.\n\n",
+     "page": "sig/MESH_BVH.md#val-pointinmesh"
+    },
+    {
+     "kind": "val",
+     "name": "queryBox",
+     "spec": "val queryBox : t * Geom3d.box3 -> int list",
+     "doc": "`queryBox (bvh, box)` returns sorted indices of all triangles whose bounding boxes overlap `box`.\n\n",
+     "page": "sig/MESH_BVH.md#val-querybox"
+    },
+    {
+     "kind": "val",
+     "name": "querySphere",
+     "spec": "val querySphere : t * Geom3d.point3 * real -> int list",
+     "doc": "`querySphere (bvh, center, radius)` returns indices of all triangles within `radius` of `center`.\n\n",
+     "page": "sig/MESH_BVH.md#val-querysphere"
+    },
+    {
+     "kind": "val",
+     "name": "queryFrustum",
+     "spec": "val queryFrustum : t * Geom3d.mat4 -> int list",
+     "doc": "`queryFrustum (bvh, viewProj)` returns indices of triangles whose bounds intersect the 6 homogeneous frustum planes of `viewProj`.\n\n",
+     "page": "sig/MESH_BVH.md#val-queryfrustum"
+    },
+    {
+     "kind": "val",
+     "name": "intersectBvh",
+     "spec": "val intersectBvh : {bvhA : t, bvhB : t, bToA : Geom3d.mat4} -> (int * int) list",
+     "doc": "`intersectBvh {bvhA, bvhB, bToA}` returns all intersecting triangle index pairs `(triA, triB)` where `bvhB` is transformed by `bToA`.\n\n",
+     "page": "sig/MESH_BVH.md#val-intersectbvh"
+    },
+    {
+     "kind": "val",
+     "name": "selfIntersections",
+     "spec": "val selfIntersections : t -> (int * int) list",
+     "doc": "`selfIntersections bvh` finds all non-adjacent intersecting triangle pairs `(i, j)` (`i < j`) within `bvh`.\n\n",
+     "page": "sig/MESH_BVH.md#val-selfintersections"
+    }
+   ]
+  },
+  "MESH_CSG": {
+   "doc": "Exact corefinement and mesh-arrangement CSG boolean operations (Zhou/Cherchi/CGAL\nstyle using adaptive-exact `orient3d`, `Rational.t` exact intersection points,\n2D CDT coplanar retriangulation, and generalized winding-number classification),\nwatertight plane slicing/clipping, and optional SDF/voxel CSG for non-manifold soups.\n\n",
+   "page": "sig/MESH_CSG.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "bool_op",
+     "spec": "datatype bool_op =\n    Union\n  | Intersection\n  | Difference\n  | Xor",
+     "doc": "Boolean set operation on 3D solid regions.\n\n",
+     "page": "sig/MESH_CSG.md#type-bool_op"
+    },
+    {
+     "kind": "datatype",
+     "name": "csg_mode",
+     "spec": "datatype csg_mode =\n    ExactCorefine\n  | VoxelSdf of {resolution : int, dualContour : bool}",
+     "doc": "CSG evaluation backend.\n\n",
+     "page": "sig/MESH_CSG.md#type-csg_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "csg_expr",
+     "spec": "datatype csg_expr =\n    CsgMesh of Mesh.t\n  | CsgTransform of Geom3d.mat4 * csg_expr\n  | CsgOp of bool_op * csg_expr list",
+     "doc": "Composable N-ary CSG expression tree.\n\n",
+     "page": "sig/MESH_CSG.md#type-csg_expr"
+    },
+    {
+     "kind": "type",
+     "name": "corefine_result",
+     "spec": "type corefine_result = {\n  meshA : Mesh.t,\n  meshB : Mesh.t,\n  intersectionPolylines : Geom3d.point3 vector list\n}",
+     "doc": "Result of exact mutual corefinement without discarding patches.\n\n",
+     "page": "sig/MESH_CSG.md#type-corefine_result"
+    },
+    {
+     "kind": "type",
+     "name": "slice_result",
+     "spec": "type slice_result = {\n  front : Mesh.t,\n  back : Mesh.t,\n  sectionContours : Geom3d.point3 vector list\n}",
+     "doc": "Result of exact plane slicing and optional watertight half-space capping.\n\n",
+     "page": "sig/MESH_CSG.md#type-slice_result"
+    },
+    {
+     "kind": "val",
+     "name": "boolean",
+     "spec": "val boolean : {\n  operation : bool_op,\n  mode : csg_mode,\n  limits : MeshLimits.limits\n} -> Mesh.t * Mesh.t -> Mesh.t",
+     "doc": "`boolean cfg (a, b)` computes exact or SDF-backed boolean operation `operation` on `(a, b)`, enforcing `limits`.\n\n",
+     "page": "sig/MESH_CSG.md#val-boolean"
+    },
+    {
+     "kind": "val",
+     "name": "union",
+     "spec": "val union : Mesh.t * Mesh.t -> Mesh.t",
+     "doc": "`union (a, b)` is `boolean {operation = Union, mode = ExactCorefine, limits = MeshLimits.default} (a, b)`.\n\n",
+     "page": "sig/MESH_CSG.md#val-union"
+    },
+    {
+     "kind": "val",
+     "name": "intersect",
+     "spec": "val intersect : Mesh.t * Mesh.t -> Mesh.t",
+     "doc": "`intersect (a, b)` is `boolean {operation = Intersection, mode = ExactCorefine, limits = MeshLimits.default} (a, b)`.\n\n",
+     "page": "sig/MESH_CSG.md#val-intersect"
+    },
+    {
+     "kind": "val",
+     "name": "difference",
+     "spec": "val difference : Mesh.t * Mesh.t -> Mesh.t",
+     "doc": "`difference (a, b)` is `boolean {operation = Difference, mode = ExactCorefine, limits = MeshLimits.default} (a, b)`.\n\n",
+     "page": "sig/MESH_CSG.md#val-difference"
+    },
+    {
+     "kind": "val",
+     "name": "xor",
+     "spec": "val xor : Mesh.t * Mesh.t -> Mesh.t",
+     "doc": "`xor (a, b)` is `boolean {operation = Xor, mode = ExactCorefine, limits = MeshLimits.default} (a, b)`.\n\n",
+     "page": "sig/MESH_CSG.md#val-xor"
+    },
+    {
+     "kind": "val",
+     "name": "corefine",
+     "spec": "val corefine : MeshLimits.limits -> Mesh.t * Mesh.t -> corefine_result",
+     "doc": "`corefine limits (a, b)` mutually subdivides `a` and `b` along their exact intersection curves without discarding triangles.\n\n",
+     "page": "sig/MESH_CSG.md#val-corefine"
+    },
+    {
+     "kind": "val",
+     "name": "evaluate",
+     "spec": "val evaluate : {mode : csg_mode, limits : MeshLimits.limits} -> csg_expr -> Mesh.t",
+     "doc": "`evaluate {mode, limits} expr` evaluates an arbitrary N-ary `csg_expr` tree into a single watertight `Mesh.t`.\n\n",
+     "page": "sig/MESH_CSG.md#val-evaluate"
+    },
+    {
+     "kind": "val",
+     "name": "slicePlane",
+     "spec": "val slicePlane : Geom3d.plane3 * Mesh.t -> Geom3d.point3 vector list",
+     "doc": "`slicePlane (plane, m)` extracts all closed and open 3D intersection polylines where `plane` cuts `m`.\n\n",
+     "page": "sig/MESH_CSG.md#val-sliceplane"
+    },
+    {
+     "kind": "val",
+     "name": "splitByPlane",
+     "spec": "val splitByPlane : {plane : Geom3d.plane3, cap : bool} -> Mesh.t -> slice_result",
+     "doc": "`splitByPlane {plane, cap} m` splits `m` into front (`signedPlaneDist >= 0`) and back half-spaces, capping cross-sections via earcut when `cap = true`.\n\n",
+     "page": "sig/MESH_CSG.md#val-splitbyplane"
+    },
+    {
+     "kind": "val",
+     "name": "clipPlane",
+     "spec": "val clipPlane : {plane : Geom3d.plane3, cap : bool} -> Mesh.t -> Mesh.t",
+     "doc": "`clipPlane {plane, cap} m` keeps only the front half-space (`signedPlaneDist >= 0`) of `m`, capping the cut when `cap = true`.\n\n",
+     "page": "sig/MESH_CSG.md#val-clipplane"
+    }
+   ]
+  },
+  "MESH_DIFF_GEOM": {
+   "doc": "Discrete differential geometry over `lib/sparse`: cotangent Laplace-Beltrami\noperator, discrete Gaussian/mean/principal curvatures, Crane et al. Heat Method\ngeodesics, graph Dijkstra geodesics, Laplace-Beltrami spectral eigenmodes, and\nDirichlet harmonic scalar fields.\n\n",
+   "page": "sig/MESH_DIFF_GEOM.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "laplacian_system",
+     "spec": "type laplacian_system = {\n  stiffness : SparseMat.f64,\n  massDiag : RealVector.vector\n}",
+     "doc": "Discrete cotangent stiffness matrix `L` and lumped Voronoi/mixed mass vector `M`.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#type-laplacian_system"
+    },
+    {
+     "kind": "type",
+     "name": "curvature_result",
+     "spec": "type curvature_result = {\n  gaussian : RealVector.vector,\n  mean : RealVector.vector,\n  kMin : RealVector.vector,\n  kMax : RealVector.vector,\n  dirMin : Geom3d.vec3 vector,\n  dirMax : Geom3d.vec3 vector,\n  vertexArea : RealVector.vector\n}",
+     "doc": "Per-vertex discrete curvature tensors and Voronoi areas.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#type-curvature_result"
+    },
+    {
+     "kind": "type",
+     "name": "heat_solver",
+     "spec": "type heat_solver",
+     "doc": "Pre-factored Crane et al. (2013) Heat Method geodesic solver handle.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#type-heat_solver"
+    },
+    {
+     "kind": "type",
+     "name": "geodesic_path",
+     "spec": "type geodesic_path = {\n  vertices : int vector,\n  length : real\n}",
+     "doc": "Shortest-path edge geodesic result between two vertices.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#type-geodesic_path"
+    },
+    {
+     "kind": "val",
+     "name": "cotangentLaplacian",
+     "spec": "val cotangentLaplacian : Mesh.t -> laplacian_system",
+     "doc": "`cotangentLaplacian m` assembles the symmetric positive-semidefinite cotangent stiffness matrix `L` and mixed Voronoi vertex areas `M`.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-cotangentlaplacian"
+    },
+    {
+     "kind": "val",
+     "name": "curvature",
+     "spec": "val curvature : Mesh.t -> curvature_result",
+     "doc": "`curvature m` computes per-vertex Gaussian curvature (angle defect), mean curvature, and principal curvatures/directions.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-curvature"
+    },
+    {
+     "kind": "val",
+     "name": "totalGaussianCurvature",
+     "spec": "val totalGaussianCurvature : Mesh.t -> real",
+     "doc": "`totalGaussianCurvature m` returns the discrete Gauss-Bonnet integral `sum_i K_i * A_i` (equals `2 * pi * chi` on closed surfaces).\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-totalgaussiancurvature"
+    },
+    {
+     "kind": "val",
+     "name": "prepareHeatSolver",
+     "spec": "val prepareHeatSolver : {timeFactor : real} -> Mesh.t -> heat_solver",
+     "doc": "`prepareHeatSolver {timeFactor} m` builds and pre-validates the Heat Method solver with time step `t = timeFactor * meanEdgeLength^2`.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-prepareheatsolver"
+    },
+    {
+     "kind": "val",
+     "name": "heatDistances",
+     "spec": "val heatDistances : heat_solver * int list -> RealVector.vector",
+     "doc": "`heatDistances (solver, sourceVertices)` computes smooth geodesic distances from `sourceVertices` to every vertex in `O(n)` per solve.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-heatdistances"
+    },
+    {
+     "kind": "val",
+     "name": "dijkstraDistances",
+     "spec": "val dijkstraDistances : Mesh.t * int list -> RealVector.vector",
+     "doc": "`dijkstraDistances (m, sourceVertices)` computes exact edge-graph shortest-path distances from `sourceVertices` via `lib/graph`.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-dijkstradistances"
+    },
+    {
+     "kind": "val",
+     "name": "dijkstraPath",
+     "spec": "val dijkstraPath : Mesh.t * int * int -> geodesic_path option",
+     "doc": "`dijkstraPath (m, src, dst)` computes the shortest edge-graph path between `src` and `dst`, or `NONE` if disconnected.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-dijkstrapath"
+    },
+    {
+     "kind": "val",
+     "name": "spectralModes",
+     "spec": "val spectralModes : {\n  k : int,\n  tol : real,\n  maxIter : int,\n  seed : Word64.word\n} -> Mesh.t -> {\n  eigenvalues : real vector,\n  eigenfunctions : RealVector.vector vector,\n  converged : bool\n}",
+     "doc": "`spectralModes {k, tol, maxIter, seed} m` computes the `k` smallest nontrivial Laplace-Beltrami eigenpairs via `SparseEigen.eigsh`.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-spectralmodes"
+    },
+    {
+     "kind": "val",
+     "name": "harmonicField",
+     "spec": "val harmonicField : {constraints : (int * real) list} -> Mesh.t -> RealVector.vector",
+     "doc": "`harmonicField {constraints} m` solves `L * u = 0` subject to Dirichlet vertex constraints `(vertexIdx, value)`.\n\n",
+     "page": "sig/MESH_DIFF_GEOM.md#val-harmonicfield"
+    }
+   ]
+  },
+  "MESH_ERROR": {
+   "doc": "Structured diagnostic error categories, spans, and formatting for `lib/mesh`,\n`lib/mesh/io`, and `lib/mesh/draw`.\n\n",
+   "page": "sig/MESH_ERROR.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "category",
+     "spec": "datatype category =\n    Syntax\n  | Format\n  | Topology\n  | NonManifold\n  | Degenerate\n  | InvalidAttribute\n  | InvalidIndex\n  | Unsupported\n  | LimitExceeded\n  | Convergence\n  | CsgFailure\n  | Compression\n  | ExternalRef\n  | IoError",
+     "doc": "Structured error classification across geometry, topology, CSG, codecs, and rendering.\n\n",
+     "page": "sig/MESH_ERROR.md#type-category"
+    },
+    {
+     "kind": "type",
+     "name": "error",
+     "spec": "type error = {\n  category : category,\n  code : string,\n  message : string,\n  span : SourcePos.span option\n}",
+     "doc": "Diagnostic payload carried by `MeshError`.\n\n",
+     "page": "sig/MESH_ERROR.md#type-error"
+    },
+    {
+     "kind": "exception",
+     "name": "MeshError",
+     "spec": "exception MeshError of error",
+     "doc": "Unified exception raised by `lib/mesh`, `lib/mesh/io`, and `lib/mesh/draw`.\n\n",
+     "page": "sig/MESH_ERROR.md#exn-mesherror"
+    },
+    {
+     "kind": "val",
+     "name": "categoryToString",
+     "spec": "val categoryToString : category -> string",
+     "doc": "`categoryToString cat` returns a canonical short ASCII label for `cat`.\n\n",
+     "page": "sig/MESH_ERROR.md#val-categorytostring"
+    },
+    {
+     "kind": "val",
+     "name": "formatError",
+     "spec": "val formatError : error -> string",
+     "doc": "`formatError err` renders `err` as a single human-readable diagnostic line.\n\n",
+     "page": "sig/MESH_ERROR.md#val-formaterror"
+    },
+    {
+     "kind": "val",
+     "name": "formatErrorWithSource",
+     "spec": "val formatErrorWithSource : string * error -> string",
+     "doc": "`formatErrorWithSource (src, err)` renders `err` with source excerpt and caret underline when `#span err` is present.\n\n",
+     "page": "sig/MESH_ERROR.md#val-formaterrorwithsource"
+    },
+    {
+     "kind": "val",
+     "name": "fail",
+     "spec": "val fail : category * string * string -> 'a",
+     "doc": "`fail (cat, code, msg)` raises `MeshError` with `span = NONE`.\n\n",
+     "page": "sig/MESH_ERROR.md#val-fail"
+    },
+    {
+     "kind": "val",
+     "name": "failAt",
+     "spec": "val failAt : category * string * SourcePos.span * string -> 'a",
+     "doc": "`failAt (cat, code, span, msg)` raises `MeshError` with `span = SOME span`.\n\n",
+     "page": "sig/MESH_ERROR.md#val-failat"
+    }
+   ]
+  },
+  "MESH_HULL": {
+   "doc": "Exact 3D convex hull, 3D Bowyer-Watson Delaunay tetrahedralization, 3D alpha\nshapes, minimum bounding spheres, oriented bounding boxes (OBB), and\nGJK/EPA/SAT convex collision queries powered by adaptive-exact `orient3d`\nand `insphere`.\n\n",
+   "page": "sig/MESH_HULL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "convex_hull",
+     "spec": "type convex_hull = {\n  mesh : Mesh.t,\n  inputVertexIndices : int vector,\n  volume : real,\n  surfaceArea : real\n}",
+     "doc": "3D convex hull result pairing outward-oriented `Mesh.t` with input vertex indices.\n\n",
+     "page": "sig/MESH_HULL.md#type-convex_hull"
+    },
+    {
+     "kind": "type",
+     "name": "tet_mesh",
+     "spec": "type tet_mesh = {\n  points : Geom3d.point3 vector,\n  tetrahedra : (int * int * int * int) vector,\n  boundaryTriangles : (int * int * int) vector\n}",
+     "doc": "3D Delaunay tetrahedralization mesh with positively oriented tetrahedra `(i, j, k, l)`.\n\n",
+     "page": "sig/MESH_HULL.md#type-tet_mesh"
+    },
+    {
+     "kind": "type",
+     "name": "bounding_sphere",
+     "spec": "type bounding_sphere = {\n  center : Geom3d.point3,\n  radius : real\n}",
+     "doc": "Bounding sphere defined by center and non-negative radius.\n\n",
+     "page": "sig/MESH_HULL.md#type-bounding_sphere"
+    },
+    {
+     "kind": "type",
+     "name": "obb",
+     "spec": "type obb = {\n  center : Geom3d.point3,\n  axisX : Geom3d.vec3,\n  axisY : Geom3d.vec3,\n  axisZ : Geom3d.vec3,\n  halfExtents : Geom3d.vec3\n}",
+     "doc": "Oriented bounding box defined by center, orthonormal local axes, and non-negative half-extents.\n\n",
+     "page": "sig/MESH_HULL.md#type-obb"
+    },
+    {
+     "kind": "type",
+     "name": "gjk_result",
+     "spec": "type gjk_result = {\n  intersecting : bool,\n  distance : real,\n  pointA : Geom3d.point3,\n  pointB : Geom3d.point3\n}",
+     "doc": "GJK closest-feature distance result between two convex point sets.\n\n",
+     "page": "sig/MESH_HULL.md#type-gjk_result"
+    },
+    {
+     "kind": "type",
+     "name": "epa_result",
+     "spec": "type epa_result = {\n  penetrationDepth : real,\n  normal : Geom3d.vec3,\n  contactA : Geom3d.point3,\n  contactB : Geom3d.point3\n}",
+     "doc": "EPA penetration manifold result for two overlapping convex shapes.\n\n",
+     "page": "sig/MESH_HULL.md#type-epa_result"
+    },
+    {
+     "kind": "val",
+     "name": "convexHull",
+     "spec": "val convexHull : Geom3d.point3 vector -> convex_hull",
+     "doc": "`convexHull pts` computes the exact 3D convex hull of `pts` using QuickHull with `Geom3d.orient3d`.\n\n**Raises** `MeshError.Degenerate` if fewer than 4 non-coplanar points exist.\n\n",
+     "page": "sig/MESH_HULL.md#val-convexhull"
+    },
+    {
+     "kind": "val",
+     "name": "convexHullMesh",
+     "spec": "val convexHullMesh : Mesh.t -> convex_hull",
+     "doc": "`convexHullMesh m` computes the exact 3D convex hull of the vertices of `m`.\n\n",
+     "page": "sig/MESH_HULL.md#val-convexhullmesh"
+    },
+    {
+     "kind": "val",
+     "name": "delaunay3d",
+     "spec": "val delaunay3d : Geom3d.point3 vector -> tet_mesh",
+     "doc": "`delaunay3d pts` computes the exact Bowyer-Watson 3D Delaunay tetrahedralization of `pts`.\n\nUses `Geom3d.orient3d` and `Geom3d.insphere` with Simulation-of-Simplicity perturbation for cospherical degeneracies.\n\n",
+     "page": "sig/MESH_HULL.md#val-delaunay3d"
+    },
+    {
+     "kind": "val",
+     "name": "alphaShape",
+     "spec": "val alphaShape : {alpha : real} -> Geom3d.point3 vector -> Mesh.t",
+     "doc": "`alphaShape {alpha} pts` extracts the watertight 3D alpha-shape boundary `Mesh.t` from `delaunay3d pts` keeping tetrahedra with circumradius `<= alpha`.\n\n",
+     "page": "sig/MESH_HULL.md#val-alphashape"
+    },
+    {
+     "kind": "val",
+     "name": "alphaShapeFromTets",
+     "spec": "val alphaShapeFromTets : {alpha : real} -> tet_mesh -> Mesh.t",
+     "doc": "`alphaShapeFromTets {alpha} tets` extracts the boundary `Mesh.t` directly from a precomputed `tet_mesh`.\n\n",
+     "page": "sig/MESH_HULL.md#val-alphashapefromtets"
+    },
+    {
+     "kind": "val",
+     "name": "minBoundingSphere",
+     "spec": "val minBoundingSphere : Word64.word -> Geom3d.point3 vector -> bounding_sphere option",
+     "doc": "`minBoundingSphere seed pts` computes the exact minimum enclosing sphere via randomized Welzl's algorithm.\n\nReturns `NONE` if `pts` is empty.\n\n",
+     "page": "sig/MESH_HULL.md#val-minboundingsphere"
+    },
+    {
+     "kind": "val",
+     "name": "orientedBoundingBox",
+     "spec": "val orientedBoundingBox : Geom3d.point3 vector -> obb option",
+     "doc": "`orientedBoundingBox pts` computes a tight oriented bounding box via convex hull + DiTO-14 / PCA refinement.\n\nReturns `NONE` if `pts` is empty.\n\n",
+     "page": "sig/MESH_HULL.md#val-orientedboundingbox"
+    },
+    {
+     "kind": "val",
+     "name": "obbCorners",
+     "spec": "val obbCorners : obb -> Geom3d.point3 vector",
+     "doc": "`obbCorners box` returns the 8 world-space corner points of `box`.\n\n",
+     "page": "sig/MESH_HULL.md#val-obbcorners"
+    },
+    {
+     "kind": "val",
+     "name": "obbToMesh",
+     "spec": "val obbToMesh : obb -> Mesh.t",
+     "doc": "`obbToMesh box` converts `box` into a watertight 12-triangle `Mesh.t`.\n\n",
+     "page": "sig/MESH_HULL.md#val-obbtomesh"
+    },
+    {
+     "kind": "val",
+     "name": "gjkDistance",
+     "spec": "val gjkDistance : {\n  vertsA : Geom3d.point3 vector,\n  xformA : Geom3d.mat4,\n  vertsB : Geom3d.point3 vector,\n  xformB : Geom3d.mat4\n} -> gjk_result",
+     "doc": "`gjkDistance cfg` computes exact Euclidean distance and closest witness points between convex point sets `vertsA` (transformed by `xformA`) and `vertsB` (`xformB`).\n\n",
+     "page": "sig/MESH_HULL.md#val-gjkdistance"
+    },
+    {
+     "kind": "val",
+     "name": "gjkEpa",
+     "spec": "val gjkEpa : {\n  vertsA : Geom3d.point3 vector,\n  xformA : Geom3d.mat4,\n  vertsB : Geom3d.point3 vector,\n  xformB : Geom3d.mat4\n} -> epa_result option",
+     "doc": "`gjkEpa cfg` runs GJK followed by Expanding Polytope Algorithm (EPA) returning `SOME epa_result` when intersecting, or `NONE` when disjoint.\n\n",
+     "page": "sig/MESH_HULL.md#val-gjkepa"
+    },
+    {
+     "kind": "val",
+     "name": "satBoxTriangle",
+     "spec": "val satBoxTriangle : Geom3d.box3 * (Geom3d.point3 * Geom3d.point3 * Geom3d.point3) -> bool",
+     "doc": "`satBoxTriangle (box, (a, b, c))` performs exact Akenine-Moeller 13-axis Separating Axis Theorem overlap test between `box` and triangle `(a, b, c)`.\n\n",
+     "page": "sig/MESH_HULL.md#val-satboxtriangle"
+    },
+    {
+     "kind": "val",
+     "name": "satObbObb",
+     "spec": "val satObbObb : obb * obb -> bool",
+     "doc": "`satObbObb (a, b)` performs the exact 15-axis Separating Axis Theorem overlap test between two OBBs.\n\n",
+     "page": "sig/MESH_HULL.md#val-satobbobb"
+    }
+   ]
+  },
+  "MESH_IMPLICIT": {
+   "doc": "Volumetric signed-distance grids, analytical SDF combinators, mesh-to-SDF\nvoxelization, topologically consistent Chernyaev/Lewiner Marching Cubes 33,\nsharp-feature QEF Dual Contouring, and greedy binary voxel meshing.\n\n",
+   "page": "sig/MESH_IMPLICIT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "sdf_grid",
+     "spec": "type sdf_grid = {\n  bounds : Geom3d.box3,\n  nx : int,\n  ny : int,\n  nz : int,\n  values : RealVector.vector\n}",
+     "doc": "Regular 3D scalar field grid stored flat in X-major order `x + nx * (y + ny * z)`.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#type-sdf_grid"
+    },
+    {
+     "kind": "type",
+     "name": "voxel_grid",
+     "spec": "type voxel_grid = {\n  bounds : Geom3d.box3,\n  nx : int,\n  ny : int,\n  nz : int,\n  occupied : Word8Vector.vector\n}",
+     "doc": "Binary 3D occupancy grid stored flat in X-major order.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#type-voxel_grid"
+    },
+    {
+     "kind": "val",
+     "name": "sdfSphere",
+     "spec": "val sdfSphere : {center : Geom3d.point3, radius : real} -> Geom3d.point3 -> real",
+     "doc": "`sdfSphere {center, radius} p` evaluates the exact signed distance from `p` to the sphere.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-sdfsphere"
+    },
+    {
+     "kind": "val",
+     "name": "sdfBox",
+     "spec": "val sdfBox : {center : Geom3d.point3, halfExtents : Geom3d.vec3} -> Geom3d.point3 -> real",
+     "doc": "`sdfBox {center, halfExtents} p` evaluates the exact signed distance from `p` to an axis-aligned box.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-sdfbox"
+    },
+    {
+     "kind": "val",
+     "name": "sdfTorus",
+     "spec": "val sdfTorus : {center : Geom3d.point3, majorRadius : real, minorRadius : real} -> Geom3d.point3 -> real",
+     "doc": "`sdfTorus {center, majorRadius, minorRadius} p` evaluates the exact signed distance to an XZ torus.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-sdftorus"
+    },
+    {
+     "kind": "val",
+     "name": "sdfCapsule",
+     "spec": "val sdfCapsule : {a : Geom3d.point3, b : Geom3d.point3, radius : real} -> Geom3d.point3 -> real",
+     "doc": "`sdfCapsule {a, b, radius} p` evaluates the exact signed distance to capsule segment `(a, b)` of `radius`.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-sdfcapsule"
+    },
+    {
+     "kind": "val",
+     "name": "sdfUnion",
+     "spec": "val sdfUnion : (Geom3d.point3 -> real) * (Geom3d.point3 -> real) -> Geom3d.point3 -> real",
+     "doc": "`sdfUnion (f, g) p` returns `Real.min (f p, g p)`.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-sdfunion"
+    },
+    {
+     "kind": "val",
+     "name": "sdfIntersect",
+     "spec": "val sdfIntersect : (Geom3d.point3 -> real) * (Geom3d.point3 -> real) -> Geom3d.point3 -> real",
+     "doc": "`sdfIntersect (f, g) p` returns `Real.max (f p, g p)`.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-sdfintersect"
+    },
+    {
+     "kind": "val",
+     "name": "sdfDiff",
+     "spec": "val sdfDiff : (Geom3d.point3 -> real) * (Geom3d.point3 -> real) -> Geom3d.point3 -> real",
+     "doc": "`sdfDiff (f, g) p` returns `Real.max (f p, ~(g p))`.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-sdfdiff"
+    },
+    {
+     "kind": "val",
+     "name": "sdfSmoothUnion",
+     "spec": "val sdfSmoothUnion : real -> (Geom3d.point3 -> real) * (Geom3d.point3 -> real) -> Geom3d.point3 -> real",
+     "doc": "`sdfSmoothUnion k (f, g) p` evaluates polynomial smooth-minimum union with blend radius `k > 0`.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-sdfsmoothunion"
+    },
+    {
+     "kind": "val",
+     "name": "sdfSmoothIntersect",
+     "spec": "val sdfSmoothIntersect : real -> (Geom3d.point3 -> real) * (Geom3d.point3 -> real) -> Geom3d.point3 -> real",
+     "doc": "`sdfSmoothIntersect k (f, g) p` evaluates smooth-maximum intersection with blend radius `k > 0`.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-sdfsmoothintersect"
+    },
+    {
+     "kind": "val",
+     "name": "sdfSmoothDiff",
+     "spec": "val sdfSmoothDiff : real -> (Geom3d.point3 -> real) * (Geom3d.point3 -> real) -> Geom3d.point3 -> real",
+     "doc": "`sdfSmoothDiff k (f, g) p` evaluates smooth difference with blend radius `k > 0`.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-sdfsmoothdiff"
+    },
+    {
+     "kind": "val",
+     "name": "sampleSdf",
+     "spec": "val sampleSdf : {\n  limits : MeshLimits.limits,\n  bounds : Geom3d.box3,\n  nx : int,\n  ny : int,\n  nz : int\n} -> (Geom3d.point3 -> real) -> sdf_grid",
+     "doc": "`sampleSdf cfg f` evaluates `f` at every vertex of an `(nx, ny, nz)` regular grid over `bounds`, enforcing `limits`.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-samplesdf"
+    },
+    {
+     "kind": "val",
+     "name": "evalGrid",
+     "spec": "val evalGrid : sdf_grid * Geom3d.point3 -> real",
+     "doc": "`evalGrid (grid, p)` trilinearly interpolates `grid` at `p` (clamping to grid bounds).\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-evalgrid"
+    },
+    {
+     "kind": "val",
+     "name": "gradGrid",
+     "spec": "val gradGrid : sdf_grid * Geom3d.point3 -> Geom3d.vec3",
+     "doc": "`gradGrid (grid, p)` estimates the central-difference gradient of `grid` at `p`.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-gradgrid"
+    },
+    {
+     "kind": "val",
+     "name": "meshToSdf",
+     "spec": "val meshToSdf : {\n  limits : MeshLimits.limits,\n  resolution : int,\n  padding : real,\n  bounds : Geom3d.box3 option\n} -> MeshBvh.t -> sdf_grid",
+     "doc": "`meshToSdf cfg bvh` computes an exact signed-distance grid of `bvh` over `bounds` (padded automatically when `NONE`).\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-meshtosdf"
+    },
+    {
+     "kind": "val",
+     "name": "voxelize",
+     "spec": "val voxelize : {\n  limits : MeshLimits.limits,\n  resolution : int,\n  solid : bool\n} -> Mesh.t -> voxel_grid",
+     "doc": "`voxelize cfg m` rasterizes `m` into a binary solid or surface `voxel_grid`.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-voxelize"
+    },
+    {
+     "kind": "val",
+     "name": "voxelGridToMesh",
+     "spec": "val voxelGridToMesh : voxel_grid -> Mesh.t",
+     "doc": "`voxelGridToMesh vg` converts occupied voxels of `vg` into a greedy-merged outward-oriented `Mesh.t`.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-voxelgridtomesh"
+    },
+    {
+     "kind": "val",
+     "name": "marchingCubes",
+     "spec": "val marchingCubes : {isoLevel : real} -> sdf_grid -> Mesh.t",
+     "doc": "`marchingCubes {isoLevel} grid` extracts a topologically consistent crack-free manifold isosurface `Mesh.t` via Chernyaev/Lewiner Marching Cubes 33.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-marchingcubes"
+    },
+    {
+     "kind": "val",
+     "name": "dualContouring",
+     "spec": "val dualContouring : {\n  limits : MeshLimits.limits,\n  bounds : Geom3d.box3,\n  nx : int,\n  ny : int,\n  nz : int,\n  isoLevel : real,\n  svdThreshold : real,\n  evalValue : Geom3d.point3 -> real,\n  evalNormal : Geom3d.point3 -> Geom3d.vec3\n} -> Mesh.t",
+     "doc": "`dualContouring cfg` extracts a sharp-feature-preserving surface `Mesh.t` via Ju et al. (2002) QEF Dual Contouring solved by `LinAlg.svd3x3`.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-dualcontouring"
+    },
+    {
+     "kind": "val",
+     "name": "dualContouringGrid",
+     "spec": "val dualContouringGrid : {isoLevel : real, svdThreshold : real} -> sdf_grid -> Mesh.t",
+     "doc": "`dualContouringGrid {isoLevel, svdThreshold} grid` runs Dual Contouring directly on a sampled `sdf_grid` using grid-interpolated gradients.\n\n",
+     "page": "sig/MESH_IMPLICIT.md#val-dualcontouringgrid"
+    }
+   ]
+  },
+  "MESH_LIMITS": {
+   "doc": "Pre-allocation, recursion, and algorithmic complexity budgets protecting\nparsers, CSG, voxelization, and compressed bitstream decoders against\nadversarial inputs and out-of-memory bombs.\n\n",
+   "page": "sig/MESH_LIMITS.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "limits",
+     "spec": "type limits = {\n  maxVertices : int,\n  maxTriangles : int,\n  maxPolygons : int,\n  maxPolygonArity : int,\n  maxAttributes : int,\n  maxMorphTargets : int,\n  maxSceneNodes : int,\n  maxSceneDepth : int,\n  maxBuffers : int,\n  maxBufferBytes : IntInf.int,\n  maxDecompressedBytes : IntInf.int,\n  maxTextureBytes : IntInf.int,\n  maxZipEntries : int,\n  maxDracoSymbols : int,\n  maxBvhDepth : int,\n  maxOctreeDepth : int,\n  maxCsgTriangles : int,\n  maxVoxelCells : int\n}",
+     "doc": "Hard resource caps enforced before allocating buffers or expanding graphs.\n\n",
+     "page": "sig/MESH_LIMITS.md#type-limits"
+    },
+    {
+     "kind": "val",
+     "name": "default",
+     "spec": "val default : limits",
+     "doc": "Balanced default safety limits suitable for desktop and server asset processing.\n\n",
+     "page": "sig/MESH_LIMITS.md#val-default"
+    },
+    {
+     "kind": "val",
+     "name": "strict",
+     "spec": "val strict : limits",
+     "doc": "Conservative limits intended for untrusted network or sandboxed uploads.\n\n",
+     "page": "sig/MESH_LIMITS.md#val-strict"
+    },
+    {
+     "kind": "val",
+     "name": "permissive",
+     "spec": "val permissive : limits",
+     "doc": "Raised limits for large scientific, photogrammetry, or high-poly CAD meshes.\n\n",
+     "page": "sig/MESH_LIMITS.md#val-permissive"
+    },
+    {
+     "kind": "val",
+     "name": "unlimited",
+     "spec": "val unlimited : limits",
+     "doc": "Unbounded limits (only bounded by host memory) for trusted local offline tools.\n\n",
+     "page": "sig/MESH_LIMITS.md#val-unlimited"
+    },
+    {
+     "kind": "val",
+     "name": "checkVertices",
+     "spec": "val checkVertices : limits * int -> unit",
+     "doc": "`checkVertices (lim, n)` raises `MeshError.LimitExceeded` if `n < 0` or `n > #maxVertices lim`.\n\n",
+     "page": "sig/MESH_LIMITS.md#val-checkvertices"
+    },
+    {
+     "kind": "val",
+     "name": "checkTriangles",
+     "spec": "val checkTriangles : limits * int -> unit",
+     "doc": "`checkTriangles (lim, n)` raises `MeshError.LimitExceeded` if `n < 0` or `n > #maxTriangles lim`.\n\n",
+     "page": "sig/MESH_LIMITS.md#val-checktriangles"
+    },
+    {
+     "kind": "val",
+     "name": "checkPolygons",
+     "spec": "val checkPolygons : limits * int -> unit",
+     "doc": "`checkPolygons (lim, n)` raises `MeshError.LimitExceeded` if `n < 0` or `n > #maxPolygons lim`.\n\n",
+     "page": "sig/MESH_LIMITS.md#val-checkpolygons"
+    },
+    {
+     "kind": "val",
+     "name": "checkPolygonArity",
+     "spec": "val checkPolygonArity : limits * int -> unit",
+     "doc": "`checkPolygonArity (lim, arity)` raises `MeshError.LimitExceeded` if `arity < 3` or `arity > #maxPolygonArity lim`.\n\n",
+     "page": "sig/MESH_LIMITS.md#val-checkpolygonarity"
+    },
+    {
+     "kind": "val",
+     "name": "checkBufferBytes",
+     "spec": "val checkBufferBytes : limits * IntInf.int -> unit",
+     "doc": "`checkBufferBytes (lim, bytes)` raises `MeshError.LimitExceeded` if `bytes < 0` or `bytes > #maxBufferBytes lim`.\n\n",
+     "page": "sig/MESH_LIMITS.md#val-checkbufferbytes"
+    },
+    {
+     "kind": "val",
+     "name": "checkDecompressedBytes",
+     "spec": "val checkDecompressedBytes : limits * IntInf.int -> unit",
+     "doc": "`checkDecompressedBytes (lim, bytes)` raises `MeshError.LimitExceeded` if `bytes < 0` or `bytes > #maxDecompressedBytes lim`.\n\n",
+     "page": "sig/MESH_LIMITS.md#val-checkdecompressedbytes"
+    },
+    {
+     "kind": "val",
+     "name": "checkSceneDepth",
+     "spec": "val checkSceneDepth : limits * int -> unit",
+     "doc": "`checkSceneDepth (lim, depth)` raises `MeshError.LimitExceeded` if `depth > #maxSceneDepth lim`.\n\n",
+     "page": "sig/MESH_LIMITS.md#val-checkscenedepth"
+    },
+    {
+     "kind": "val",
+     "name": "checkVoxelCells",
+     "spec": "val checkVoxelCells : limits * int * int * int -> unit",
+     "doc": "`checkVoxelCells (lim, nx, ny, nz)` checks overflow-safe `nx * ny * nz <= #maxVoxelCells lim`.\n\n",
+     "page": "sig/MESH_LIMITS.md#val-checkvoxelcells"
+    },
+    {
+     "kind": "val",
+     "name": "checkDracoSymbols",
+     "spec": "val checkDracoSymbols : limits * int -> unit",
+     "doc": "`checkDracoSymbols (lim, n)` raises `MeshError.LimitExceeded` if `n < 0` or `n > #maxDracoSymbols lim`.\n\n",
+     "page": "sig/MESH_LIMITS.md#val-checkdracosymbols"
+    }
+   ]
+  },
+  "MESH_OPT": {
+   "doc": "GPU-ready and storage mesh optimization algorithms: attribute-aware vertex\nreindexing, Forsyth post-transform vertex-cache optimization, overdraw\nreduction, linear vertex-fetch reordering, and spatial meshlet generation.\n\n",
+   "page": "sig/MESH_OPT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "cache_stats",
+     "spec": "type cache_stats = {\n  cacheSize : int,\n  verticesTransformed : int,\n  acmr : real,\n  atvr : real,\n  fetchBytesRatio : real\n}",
+     "doc": "Post-transform vertex cache and fetch locality metrics.\n\n",
+     "page": "sig/MESH_OPT.md#type-cache_stats"
+    },
+    {
+     "kind": "type",
+     "name": "meshlet",
+     "spec": "type meshlet = {\n  vertexIndices : int vector,\n  localTriangles : (int * int * int) vector,\n  boundCenter : Geom3d.point3,\n  boundRadius : real,\n  coneApex : Geom3d.point3,\n  coneAxis : Geom3d.vec3,\n  coneCutoff : real\n}",
+     "doc": "Spatial GPU triangle cluster (meshlet) with bounding sphere and backface culling cone.\n\n",
+     "page": "sig/MESH_OPT.md#type-meshlet"
+    },
+    {
+     "kind": "val",
+     "name": "reindex",
+     "spec": "val reindex : Mesh.t -> Mesh.t",
+     "doc": "`reindex m` deduplicates vertices with bit-identical positions and present attribute channels, remapping all triangle indices.\n\n",
+     "page": "sig/MESH_OPT.md#val-reindex"
+    },
+    {
+     "kind": "val",
+     "name": "optimizeVertexCache",
+     "spec": "val optimizeVertexCache : {cacheSize : int} -> Mesh.t -> Mesh.t",
+     "doc": "`optimizeVertexCache {cacheSize} m` reorders triangles via Forsyth's linear-speed vertex-cache optimization algorithm.\n\n",
+     "page": "sig/MESH_OPT.md#val-optimizevertexcache"
+    },
+    {
+     "kind": "val",
+     "name": "optimizeOverdraw",
+     "spec": "val optimizeOverdraw : {threshold : real} -> Mesh.t -> Mesh.t",
+     "doc": "`optimizeOverdraw {threshold} m` reorders vertex-cache clusters to minimize pixel overdraw while bounding ACMR increase by `threshold` (e.g. `1.05`).\n\n",
+     "page": "sig/MESH_OPT.md#val-optimizeoverdraw"
+    },
+    {
+     "kind": "val",
+     "name": "optimizeVertexFetch",
+     "spec": "val optimizeVertexFetch : Mesh.t -> Mesh.t",
+     "doc": "`optimizeVertexFetch m` reorders the vertex buffer in first-reference index order for sequential cache-line fetches.\n\n",
+     "page": "sig/MESH_OPT.md#val-optimizevertexfetch"
+    },
+    {
+     "kind": "val",
+     "name": "optimizeAll",
+     "spec": "val optimizeAll : {cacheSize : int, overdrawThreshold : real} -> Mesh.t -> Mesh.t",
+     "doc": "`optimizeAll {cacheSize, overdrawThreshold} m` runs `reindex -> optimizeVertexCache -> optimizeOverdraw -> optimizeVertexFetch`.\n\n",
+     "page": "sig/MESH_OPT.md#val-optimizeall"
+    },
+    {
+     "kind": "val",
+     "name": "buildMeshlets",
+     "spec": "val buildMeshlets : {\n  maxVertices : int,\n  maxTriangles : int,\n  coneWeight : real\n} -> Mesh.t -> meshlet vector",
+     "doc": "`buildMeshlets {maxVertices, maxTriangles, coneWeight} m` partitions `m` into spatial GPU meshlets (typical limits `maxVertices = 64`, `maxTriangles = 126`).\n\n",
+     "page": "sig/MESH_OPT.md#val-buildmeshlets"
+    },
+    {
+     "kind": "val",
+     "name": "computeCacheStats",
+     "spec": "val computeCacheStats : {cacheSize : int} -> Mesh.t -> cache_stats",
+     "doc": "`computeCacheStats {cacheSize} m` simulates a FIFO post-transform vertex cache of `cacheSize` entries and computes ACMR and ATVR.\n\n",
+     "page": "sig/MESH_OPT.md#val-computecachestats"
+    }
+   ]
+  },
+  "MESH_PARAM": {
+   "doc": "UV parameterization and atlas generation: Tutte barycentric/cotangent disk\nembedding, Levy et al. Least-Squares Conformal Maps (LSCM), automatic chart\nsegmentation and seam cutting, skyline rectangle atlas packing, and conformal\nand area stretch distortion diagnostics.\n\n",
+   "page": "sig/MESH_PARAM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "tutte_weight",
+     "spec": "datatype tutte_weight =\n    TutteUniform\n  | TutteCotangent",
+     "doc": "Weighting scheme for Tutte fixed-boundary disk parameterization.\n\n",
+     "page": "sig/MESH_PARAM.md#type-tutte_weight"
+    },
+    {
+     "kind": "type",
+     "name": "uv_chart",
+     "spec": "type uv_chart = {\n  chartId : int,\n  triIndices : int vector,\n  mesh : Mesh.t\n}",
+     "doc": "One segmented topological-disk UV chart extracted by `autoSeamCut`.\n\n",
+     "page": "sig/MESH_PARAM.md#type-uv_chart"
+    },
+    {
+     "kind": "type",
+     "name": "unwrap_options",
+     "spec": "type unwrap_options = {\n  angleThresholdRad : real,\n  maxCharts : int option,\n  paddingPx : int,\n  resolutionPx : int,\n  allowRotate90 : bool\n}",
+     "doc": "Configuration for automatic UV unwrapping and atlas packing.\n\n",
+     "page": "sig/MESH_PARAM.md#type-unwrap_options"
+    },
+    {
+     "kind": "type",
+     "name": "distortion_report",
+     "spec": "type distortion_report = {\n  flippedTriangles : int,\n  zeroAreaUvTriangles : int,\n  meanConformalError : real,\n  maxConformalError : real,\n  meanAreaStretch : real,\n  atlasEfficiency : real\n}",
+     "doc": "UV parameterization distortion and overlap quality report.\n\n",
+     "page": "sig/MESH_PARAM.md#type-distortion_report"
+    },
+    {
+     "kind": "val",
+     "name": "tutteEmbed",
+     "spec": "val tutteEmbed : {weight : tutte_weight, circleBoundary : bool} -> Mesh.t -> Mesh.t",
+     "doc": "`tutteEmbed {weight, circleBoundary} diskMesh` maps a single topological-disk `Mesh.t` into `[0, 1]^2` (`texcoords0`) via Tutte embedding.\n\n",
+     "page": "sig/MESH_PARAM.md#val-tutteembed"
+    },
+    {
+     "kind": "val",
+     "name": "lscm",
+     "spec": "val lscm : {\n  pinA : (int * Geom2d.point) option,\n  pinB : (int * Geom2d.point) option\n} -> Mesh.t -> Mesh.t",
+     "doc": "`lscm {pinA, pinB} diskMesh` computes a free-boundary Least-Squares Conformal Map via `lib/sparse`, auto-picking extremal pins when `NONE`.\n\n",
+     "page": "sig/MESH_PARAM.md#val-lscm"
+    },
+    {
+     "kind": "val",
+     "name": "autoSeamCut",
+     "spec": "val autoSeamCut : {angleThresholdRad : real, maxCharts : int option} -> Mesh.t -> uv_chart vector",
+     "doc": "`autoSeamCut {angleThresholdRad, maxCharts} m` partitions `m` into disk-topology UV charts along sharp creases and cut-graphs.\n\n",
+     "page": "sig/MESH_PARAM.md#val-autoseamcut"
+    },
+    {
+     "kind": "val",
+     "name": "packAtlas",
+     "spec": "val packAtlas : {\n  paddingPx : int,\n  resolutionPx : int,\n  allowRotate90 : bool\n} -> Mesh.t vector -> {mesh : Mesh.t, efficiency : real}",
+     "doc": "`packAtlas {paddingPx, resolutionPx, allowRotate90} charts` packs parameterized UV charts into `[0, 1]^2` and reassembles a single `Mesh.t`.\n\n",
+     "page": "sig/MESH_PARAM.md#val-packatlas"
+    },
+    {
+     "kind": "val",
+     "name": "unwrap",
+     "spec": "val unwrap : unwrap_options -> Mesh.t -> {\n  mesh : Mesh.t,\n  chartCount : int,\n  distortion : distortion_report\n}",
+     "doc": "`unwrap opts m` executes end-to-end automatic UV unwrapping (`autoSeamCut -> lscm -> packAtlas`).\n\n",
+     "page": "sig/MESH_PARAM.md#val-unwrap"
+    },
+    {
+     "kind": "val",
+     "name": "uvDistortion",
+     "spec": "val uvDistortion : Mesh.t -> distortion_report",
+     "doc": "`uvDistortion m` evaluates flipped UV triangles, conformal angle distortion, area stretch, and atlas occupancy of `texcoords0 m`.\n\n",
+     "page": "sig/MESH_PARAM.md#val-uvdistortion"
+    }
+   ]
+  },
+  "MESH_POINT_CLOUD": {
+   "doc": "3D point-cloud containers, PCA normal estimation with MST consistent orientation,\nvoxel/outlier filtering, Ball-Pivoting and Screened Poisson surface reconstruction,\nand Point-to-Point / Point-to-Plane Iterative Closest Point (ICP) registration.\n\n",
+   "page": "sig/MESH_POINT_CLOUD.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable 3D point cloud backed by unboxed flat `RealVector.vector` arrays.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "raw_cloud",
+     "spec": "type raw_cloud = {\n  positions : RealVector.vector,\n  normals : RealVector.vector option,\n  colors : RealVector.vector option,\n  intensities : RealVector.vector option,\n  customAttrs : (string * Mesh.custom_attr) list\n}",
+     "doc": "Construction record for a point cloud with optional normals, RGBA colors, intensities, and custom fields.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#type-raw_cloud"
+    },
+    {
+     "kind": "datatype",
+     "name": "icp_metric",
+     "spec": "datatype icp_metric =\n    PointToPoint\n  | PointToPlane",
+     "doc": "ICP objective variant.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#type-icp_metric"
+    },
+    {
+     "kind": "type",
+     "name": "icp_options",
+     "spec": "type icp_options = {\n  metric : icp_metric,\n  maxIterations : int,\n  tolerance : real,\n  maxCorrespondenceDist : real option,\n  trimFraction : real,\n  initialTransform : Geom3d.mat4\n}",
+     "doc": "Configuration for rigid ICP alignment.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#type-icp_options"
+    },
+    {
+     "kind": "type",
+     "name": "icp_result",
+     "spec": "type icp_result = {\n  transform : Geom3d.mat4,\n  rmse : real,\n  inlierCount : int,\n  iterations : int,\n  converged : bool\n}",
+     "doc": "Outcome of rigid ICP point-cloud registration.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#type-icp_result"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : t",
+     "doc": "Empty point cloud with zero points.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromRaw",
+     "spec": "val fromRaw : raw_cloud -> t",
+     "doc": "`fromRaw raw` validates finite coordinates and consistent channel lengths.\n\n**Raises** `MeshError.MeshError` with `Degenerate` or `InvalidAttribute` on invalid data.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-fromraw"
+    },
+    {
+     "kind": "val",
+     "name": "toRaw",
+     "spec": "val toRaw : t -> raw_cloud",
+     "doc": "`toRaw pc` returns the underlying flat buffers of `pc`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-toraw"
+    },
+    {
+     "kind": "val",
+     "name": "fromPoints",
+     "spec": "val fromPoints : Geom3d.point3 vector -> t",
+     "doc": "`fromPoints pts` constructs a point cloud from `Geom3d.point3 vector`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-frompoints"
+    },
+    {
+     "kind": "val",
+     "name": "fromMeshVertices",
+     "spec": "val fromMeshVertices : Mesh.t -> t",
+     "doc": "`fromMeshVertices m` extracts the vertices (and normals/colors if present) of `m` as a point cloud.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-frommeshvertices"
+    },
+    {
+     "kind": "val",
+     "name": "sampleMeshSurface",
+     "spec": "val sampleMeshSurface : {count : int, seed : Word64.word} -> Mesh.t -> t",
+     "doc": "`sampleMeshSurface {count, seed} m` draws `count` area-weighted uniform random points with interpolated normals from `m`.\n\n**Raises** `MeshError.MeshError` with `Degenerate` if `count < 0` or `m` has zero total surface area when `count > 0`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-samplemeshsurface"
+    },
+    {
+     "kind": "val",
+     "name": "pointCount",
+     "spec": "val pointCount : t -> int",
+     "doc": "`pointCount pc` returns the number of points in `pc`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-pointcount"
+    },
+    {
+     "kind": "val",
+     "name": "pointAt",
+     "spec": "val pointAt : t * int -> Geom3d.point3",
+     "doc": "`pointAt (pc, i)` returns point `i` as a `Geom3d.point3`.\n\n**Raises** `MeshError.MeshError` with `InvalidIndex` if `i` is out of bounds.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-pointat"
+    },
+    {
+     "kind": "val",
+     "name": "bounds",
+     "spec": "val bounds : t -> Geom3d.bbox3",
+     "doc": "`bounds pc` returns the tight `Geom3d.bbox3` enclosing `pc`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-bounds"
+    },
+    {
+     "kind": "val",
+     "name": "transform",
+     "spec": "val transform : Geom3d.mat4 * t -> t",
+     "doc": "`transform (xform, pc)` transforms positions and normals (if present) by `xform`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-transform"
+    },
+    {
+     "kind": "val",
+     "name": "voxelDownsample",
+     "spec": "val voxelDownsample : {voxelSize : real} -> t -> t",
+     "doc": "`voxelDownsample {voxelSize} pc` merges points inside each cubic voxel cell of side `voxelSize` by centroid averaging.\n\n**Raises** `MeshError.MeshError` with `Degenerate` if `voxelSize <= 0.0` or non-finite.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-voxeldownsample"
+    },
+    {
+     "kind": "val",
+     "name": "statisticalOutlierRemoval",
+     "spec": "val statisticalOutlierRemoval : {kNeighbors : int, stdRatio : real} -> t -> t",
+     "doc": "`statisticalOutlierRemoval {kNeighbors, stdRatio} pc` drops points whose mean k-NN distance exceeds `mean + stdRatio * stddev`.\n\n**Raises** `MeshError.MeshError` with `Degenerate` if `kNeighbors < 1` or `stdRatio` is negative or non-finite.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-statisticaloutlierremoval"
+    },
+    {
+     "kind": "val",
+     "name": "radiusOutlierRemoval",
+     "spec": "val radiusOutlierRemoval : {radius : real, minNeighbors : int} -> t -> t",
+     "doc": "`radiusOutlierRemoval {radius, minNeighbors} pc` drops points with fewer than `minNeighbors` neighbors inside `radius`.\n\n**Raises** `MeshError.MeshError` with `Degenerate` if `radius < 0.0`, non-finite, or `minNeighbors < 0`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-radiusoutlierremoval"
+    },
+    {
+     "kind": "val",
+     "name": "estimateNormals",
+     "spec": "val estimateNormals : {kNeighbors : int, orientMst : bool} -> t -> t",
+     "doc": "`estimateNormals {kNeighbors, orientMst} pc` estimates unit normals via k-NN PCA and optionally orients them via Hoppe's MST.\n\n**Raises** `MeshError.MeshError` with `Degenerate` if `kNeighbors < 3`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-estimatenormals"
+    },
+    {
+     "kind": "val",
+     "name": "ballPivoting",
+     "spec": "val ballPivoting : {radii : real list, maxAngleRad : real} -> t -> Mesh.t",
+     "doc": "`ballPivoting {radii, maxAngleRad} pc` reconstructs a triangle `Mesh.t` via Bernardini et al. (1999) multi-radius Ball-Pivoting.\n\nRequires `normals` on `pc`; raises `MeshError.MeshError` with `InvalidAttribute` if absent or `Degenerate` on invalid parameters.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-ballpivoting"
+    },
+    {
+     "kind": "val",
+     "name": "screenedPoisson",
+     "spec": "val screenedPoisson : {\n  limits : MeshLimits.limits,\n  depth : int,\n  pointWeight : real,\n  samplesPerNode : real,\n  isoTrimDensity : real option\n} -> t -> Mesh.t",
+     "doc": "`screenedPoisson cfg pc` reconstructs a watertight `Mesh.t` via Kazhdan &amp; Hoppe (2013) Screened Poisson reconstruction.\n\nSolves the screened Poisson system over `lib/sparse` and extracts the surface with `MeshImplicit.marchingCubes`, optionally trimming low-density faces.\nRaises: `MeshError.MeshError` with `InvalidAttribute` if normals are absent or `LimitExceeded` if grid cells exceed `limits`.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-screenedpoisson"
+    },
+    {
+     "kind": "val",
+     "name": "icp",
+     "spec": "val icp : icp_options -> {source : t, target : t} -> icp_result",
+     "doc": "`icp opts {source, target}` rigidly registers `source` onto `target` via iterative closest-point minimization.\n\n**Raises** `MeshError.MeshError` with `InvalidAttribute` if `PointToPlane` is selected without target normals.\n\n",
+     "page": "sig/MESH_POINT_CLOUD.md#val-icp"
+    }
+   ]
+  },
+  "MESH_PRIM": {
+   "doc": "Procedural 3D primitive mesh generators, Platonic solids, quad meshes,\nand 2D-to-3D extrusion, lathe revolution, and sweep constructors with\nanalytical normals and clean UV parameterizations.\n\n",
+   "page": "sig/MESH_PRIM.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "platonic_solid",
+     "spec": "datatype platonic_solid =\n    Tetrahedron\n  | Cube\n  | Octahedron\n  | Dodecahedron\n  | Icosahedron",
+     "doc": "The five regular convex Platonic solids.\n\n",
+     "page": "sig/MESH_PRIM.md#type-platonic_solid"
+    },
+    {
+     "kind": "datatype",
+     "name": "sweep_frame",
+     "spec": "datatype sweep_frame =\n    BishopFrame\n  | FrenetFrame",
+     "doc": "Sweep frame propagation strategy along a 3D spine curve.\n\n",
+     "page": "sig/MESH_PRIM.md#type-sweep_frame"
+    },
+    {
+     "kind": "val",
+     "name": "box",
+     "spec": "val box : {width : real, height : real, depth : real} -> Mesh.t",
+     "doc": "`box {width, height, depth}` creates a centered outward-oriented box with face normals and per-face UVs.\n\n",
+     "page": "sig/MESH_PRIM.md#val-box"
+    },
+    {
+     "kind": "val",
+     "name": "boxSubdivided",
+     "spec": "val boxSubdivided : {\n  width : real, height : real, depth : real,\n  segX : int, segY : int, segZ : int\n} -> Mesh.t",
+     "doc": "`boxSubdivided {width, height, depth, segX, segY, segZ}` creates a subdivided box grid.\n\n",
+     "page": "sig/MESH_PRIM.md#val-boxsubdivided"
+    },
+    {
+     "kind": "val",
+     "name": "uvSphere",
+     "spec": "val uvSphere : {radius : real, slices : int, stacks : int} -> Mesh.t",
+     "doc": "`uvSphere {radius, slices, stacks}` creates a latitude-longitude sphere with smooth normals and equirectangular UVs.\n\n",
+     "page": "sig/MESH_PRIM.md#val-uvsphere"
+    },
+    {
+     "kind": "val",
+     "name": "icoSphere",
+     "spec": "val icoSphere : {radius : real, subdivisions : int} -> Mesh.t",
+     "doc": "`icoSphere {radius, subdivisions}` creates a geodesically subdivided icosahedron sphere with uniform triangle area.\n\n",
+     "page": "sig/MESH_PRIM.md#val-icosphere"
+    },
+    {
+     "kind": "val",
+     "name": "cylinder",
+     "spec": "val cylinder : {\n  radiusBottom : real,\n  radiusTop : real,\n  height : real,\n  slices : int,\n  stacks : int,\n  capped : bool\n} -> Mesh.t",
+     "doc": "`cylinder {radiusBottom, radiusTop, height, slices, stacks, capped}` creates a Y-axis cylinder or frustum with optional end caps.\n\n",
+     "page": "sig/MESH_PRIM.md#val-cylinder"
+    },
+    {
+     "kind": "val",
+     "name": "cone",
+     "spec": "val cone : {radius : real, height : real, slices : int, capped : bool} -> Mesh.t",
+     "doc": "`cone {radius, height, slices, capped}` creates a Y-axis cone of base `radius` and `height`.\n\n",
+     "page": "sig/MESH_PRIM.md#val-cone"
+    },
+    {
+     "kind": "val",
+     "name": "capsule",
+     "spec": "val capsule : {\n  radius : real,\n  cylinderHeight : real,\n  slices : int,\n  hemiStacks : int\n} -> Mesh.t",
+     "doc": "`capsule {radius, cylinderHeight, slices, hemiStacks}` creates a watertight hemispherical-capped capsule along the Y axis.\n\n",
+     "page": "sig/MESH_PRIM.md#val-capsule"
+    },
+    {
+     "kind": "val",
+     "name": "torus",
+     "spec": "val torus : {\n  majorRadius : real,\n  minorRadius : real,\n  majorSegments : int,\n  minorSegments : int\n} -> Mesh.t",
+     "doc": "`torus {majorRadius, minorRadius, majorSegments, minorSegments}` creates a watertight genus-1 torus in the XZ plane.\n\n",
+     "page": "sig/MESH_PRIM.md#val-torus"
+    },
+    {
+     "kind": "val",
+     "name": "plane",
+     "spec": "val plane : {width : real, depth : real, segX : int, segZ : int} -> Mesh.t",
+     "doc": "`plane {width, depth, segX, segZ}` creates a horizontal XZ grid plane facing `+Y`.\n\n",
+     "page": "sig/MESH_PRIM.md#val-plane"
+    },
+    {
+     "kind": "val",
+     "name": "platonic",
+     "spec": "val platonic : {solid : platonic_solid, radius : real} -> Mesh.t",
+     "doc": "`platonic {solid, radius}` creates the specified Platonic solid inscribed in a sphere of `radius`.\n\n",
+     "page": "sig/MESH_PRIM.md#val-platonic"
+    },
+    {
+     "kind": "val",
+     "name": "polyBox",
+     "spec": "val polyBox : {width : real, height : real, depth : real} -> PolyMesh.t",
+     "doc": "`polyBox {width, height, depth}` creates a pure-quad 6-face `PolyMesh.t` cube/box.\n\n",
+     "page": "sig/MESH_PRIM.md#val-polybox"
+    },
+    {
+     "kind": "val",
+     "name": "polyTorus",
+     "spec": "val polyTorus : {\n  majorRadius : real,\n  minorRadius : real,\n  majorSegments : int,\n  minorSegments : int\n} -> PolyMesh.t",
+     "doc": "`polyTorus {majorRadius, minorRadius, majorSegments, minorSegments}` creates a pure-quad `PolyMesh.t` torus.\n\n",
+     "page": "sig/MESH_PRIM.md#val-polytorus"
+    },
+    {
+     "kind": "val",
+     "name": "extrude2d",
+     "spec": "val extrude2d : {\n  polygon : Geom2dMesh.polygon_with_holes,\n  depth : real,\n  bevelSize : real,\n  bevelSegments : int,\n  capped : bool\n} -> Mesh.t",
+     "doc": "`extrude2d cfg` extrudes a 2D polygon with holes along `+Z` by `depth`, with optional end caps and bevel chamfer.\n\n",
+     "page": "sig/MESH_PRIM.md#val-extrude2d"
+    },
+    {
+     "kind": "val",
+     "name": "revolve2d",
+     "spec": "val revolve2d : {\n  profile : Geom2d.point vector,\n  segments : int,\n  angleRad : real,\n  weldPoles : bool\n} -> Mesh.t",
+     "doc": "`revolve2d cfg` revolves a 2D profile `(r, y)` around the Y axis over `angleRad` (`2*pi` for closed lathe) in `segments` steps.\n\n",
+     "page": "sig/MESH_PRIM.md#val-revolve2d"
+    },
+    {
+     "kind": "val",
+     "name": "sweepPolyline",
+     "spec": "val sweepPolyline : {\n  profile : Geom2d.point vector,\n  spine : Geom3d.point3 vector,\n  closedSpine : bool,\n  frame : sweep_frame,\n  capped : bool\n} -> Mesh.t",
+     "doc": "`sweepPolyline cfg` sweeps a closed 2D cross-section along a 3D spine polyline using `frame`.\n\n",
+     "page": "sig/MESH_PRIM.md#val-sweeppolyline"
+    }
+   ]
+  },
+  "MESH_REMESH": {
+   "doc": "Mesh decimation (Garland-Heckbert QEM with boundary and attribute preservation),\nsubdivision surfaces (Loop, Catmull-Clark, Sqrt(3), Midpoint), Botsch-Kobbelt\nisotropic remeshing, and Laplacian / Taubin / implicit / bilateral smoothing.\n\n",
+   "page": "sig/MESH_REMESH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "decimate_options",
+     "spec": "type decimate_options = {\n  targetTriangles : int option,\n  maxError : real option,\n  preserveBoundary : bool,\n  boundaryWeight : real,\n  preserveAttributes : bool,\n  attributeWeight : real,\n  checkFoldover : bool\n}",
+     "doc": "Configuration for Garland-Heckbert Quadric Error Metric (QEM) simplification.\n\n",
+     "page": "sig/MESH_REMESH.md#type-decimate_options"
+    },
+    {
+     "kind": "type",
+     "name": "decimate_result",
+     "spec": "type decimate_result = {\n  mesh : Mesh.t,\n  collapses : int,\n  maxCollapseError : real\n}",
+     "doc": "Result of QEM simplification reporting final quadric error and collapse counts.\n\n",
+     "page": "sig/MESH_REMESH.md#type-decimate_result"
+    },
+    {
+     "kind": "type",
+     "name": "isotropic_options",
+     "spec": "type isotropic_options = {\n  targetEdgeLength : real,\n  iterations : int,\n  preserveBoundary : bool,\n  featureAngleRad : real option,\n  reproject : bool\n}",
+     "doc": "Configuration for Botsch-Kobbelt incremental isotropic surface remeshing.\n\n",
+     "page": "sig/MESH_REMESH.md#type-isotropic_options"
+    },
+    {
+     "kind": "datatype",
+     "name": "smooth_mode",
+     "spec": "datatype smooth_mode =\n    LaplacianUniform of {lambda : real, iterations : int, preserveBoundary : bool}\n  | LaplacianCotangent of {lambda : real, iterations : int, preserveBoundary : bool}\n  | Taubin of {lambda : real, mu : real, iterations : int, preserveBoundary : bool}\n  | ImplicitMeanCurvature of {timeStep : real, iterations : int}\n  | Bilateral of {sigmaC : real, sigmaS : real, iterations : int}",
+     "doc": "Surface smoothing and denoising kernel.\n\n",
+     "page": "sig/MESH_REMESH.md#type-smooth_mode"
+    },
+    {
+     "kind": "val",
+     "name": "defaultDecimateOptions",
+     "spec": "val defaultDecimateOptions : decimate_options",
+     "doc": "Default QEM simplification preset preserving boundaries and rejecting normal foldovers.\n\n",
+     "page": "sig/MESH_REMESH.md#val-defaultdecimateoptions"
+    },
+    {
+     "kind": "val",
+     "name": "decimate",
+     "spec": "val decimate : decimate_options -> Mesh.t -> decimate_result",
+     "doc": "`decimate opts m` simplifies `m` via QEM edge collapses until `targetTriangles` or `maxError` is reached.\n\n",
+     "page": "sig/MESH_REMESH.md#val-decimate"
+    },
+    {
+     "kind": "val",
+     "name": "subdivideLoop",
+     "spec": "val subdivideLoop : {levels : int, preserveBoundary : bool} -> Mesh.t -> Mesh.t",
+     "doc": "`subdivideLoop {levels, preserveBoundary} m` applies `levels` iterations of Loop triangle subdivision.\n\n",
+     "page": "sig/MESH_REMESH.md#val-subdivideloop"
+    },
+    {
+     "kind": "val",
+     "name": "subdivideCatmullClark",
+     "spec": "val subdivideCatmullClark : {levels : int, preserveBoundary : bool} -> PolyMesh.t -> PolyMesh.t",
+     "doc": "`subdivideCatmullClark {levels, preserveBoundary} pm` applies `levels` iterations of Catmull-Clark subdivision on general `PolyMesh.t`.\n\n",
+     "page": "sig/MESH_REMESH.md#val-subdividecatmullclark"
+    },
+    {
+     "kind": "val",
+     "name": "subdivideSqrt3",
+     "spec": "val subdivideSqrt3 : {levels : int} -> Mesh.t -> Mesh.t",
+     "doc": "`subdivideSqrt3 {levels} m` applies `levels` iterations of Kobbelt Sqrt(3) subdivision on triangle `Mesh.t`.\n\n",
+     "page": "sig/MESH_REMESH.md#val-subdividesqrt3"
+    },
+    {
+     "kind": "val",
+     "name": "subdivideMidpoint",
+     "spec": "val subdivideMidpoint : {levels : int} -> Mesh.t -> Mesh.t",
+     "doc": "`subdivideMidpoint {levels} m` splits every triangle into 4 linear midpoint sub-triangles without vertex smoothing.\n\n",
+     "page": "sig/MESH_REMESH.md#val-subdividemidpoint"
+    },
+    {
+     "kind": "val",
+     "name": "remeshIsotropic",
+     "spec": "val remeshIsotropic : isotropic_options -> Mesh.t -> Mesh.t",
+     "doc": "`remeshIsotropic opts m` executes Botsch-Kobbelt split/collapse/flip/tangential-relax/reproject remeshing.\n\n",
+     "page": "sig/MESH_REMESH.md#val-remeshisotropic"
+    },
+    {
+     "kind": "val",
+     "name": "smooth",
+     "spec": "val smooth : smooth_mode -> Mesh.t -> Mesh.t",
+     "doc": "`smooth mode m` denoises or fairs vertex positions of `m` under `mode`.\n\n",
+     "page": "sig/MESH_REMESH.md#val-smooth"
+    }
+   ]
+  },
+  "MESH_REPAIR": {
+   "doc": "Topological inspection, mesh repair, vertex welding, consistent winding\norientation, Liepa minimum-dihedral hole filling, and exact Mirtich/Eberly\npolyhedral mass and inertia tensor properties.\n\n",
+   "page": "sig/MESH_REPAIR.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "mesh_report",
+     "spec": "type mesh_report = {\n  vertexCount : int,\n  triangleCount : int,\n  edgeCount : int,\n  connectedComponents : int,\n  boundaryEdges : int,\n  boundaryLoops : int,\n  nonManifoldEdges : int,\n  nonManifoldVertices : int,\n  degenerateTriangles : int,\n  duplicateTriangles : int,\n  unreferencedVertices : int,\n  selfIntersections : int option,\n  eulerCharacteristic : int,\n  genus : int option,\n  isManifold : bool,\n  isWatertight : bool,\n  isConsistentlyOriented : bool\n}",
+     "doc": "Comprehensive topological and geometric health report produced by `inspect`.\n\n",
+     "page": "sig/MESH_REPAIR.md#type-mesh_report"
+    },
+    {
+     "kind": "type",
+     "name": "mass_properties",
+     "spec": "type mass_properties = {\n  surfaceArea : real,\n  signedVolume : real,\n  centerOfMass : Geom3d.point3,\n  inertiaOrigin : LinAlg.mat,\n  inertiaCentroid : LinAlg.mat,\n  principalMoments : real * real * real,\n  principalAxes : Geom3d.vec3 * Geom3d.vec3 * Geom3d.vec3\n}",
+     "doc": "Exact closed-form polyhedral volume, centroid, and inertia tensor properties.\n\n",
+     "page": "sig/MESH_REPAIR.md#type-mass_properties"
+    },
+    {
+     "kind": "type",
+     "name": "repair_options",
+     "spec": "type repair_options = {\n  weldTolerance : real option,\n  removeDegenerates : bool,\n  removeDuplicates : bool,\n  removeUnreferenced : bool,\n  fixWinding : bool,\n  orientOutward : bool,\n  fillHolesMaxEdges : int option,\n  fairFilledHoles : bool\n}",
+     "doc": "Configuration for the one-shot `repair` pipeline.\n\n",
+     "page": "sig/MESH_REPAIR.md#type-repair_options"
+    },
+    {
+     "kind": "val",
+     "name": "inspect",
+     "spec": "val inspect : {checkSelfIntersections : bool} -> Mesh.t -> mesh_report",
+     "doc": "`inspect {checkSelfIntersections} m` analyzes topology, boundaries, manifoldness, degeneracies, and optional BVH self-intersections.\n\n",
+     "page": "sig/MESH_REPAIR.md#val-inspect"
+    },
+    {
+     "kind": "val",
+     "name": "surfaceArea",
+     "spec": "val surfaceArea : Mesh.t -> real",
+     "doc": "`surfaceArea m` returns the total non-negative surface area of all triangles in `m`.\n\n",
+     "page": "sig/MESH_REPAIR.md#val-surfacearea"
+    },
+    {
+     "kind": "val",
+     "name": "signedVolume",
+     "spec": "val signedVolume : Mesh.t -> real",
+     "doc": "`signedVolume m` computes the signed enclosed volume of `m` via the divergence theorem (exact for watertight meshes).\n\n",
+     "page": "sig/MESH_REPAIR.md#val-signedvolume"
+    },
+    {
+     "kind": "val",
+     "name": "massProperties",
+     "spec": "val massProperties : {density : real} -> Mesh.t -> mass_properties",
+     "doc": "`massProperties {density} m` computes exact Mirtich/Eberly surface area, signed volume, center of mass, 3x3 inertia tensors, and principal axes.\n\n",
+     "page": "sig/MESH_REPAIR.md#val-massproperties"
+    },
+    {
+     "kind": "val",
+     "name": "defaultRepairOptions",
+     "spec": "val defaultRepairOptions : repair_options",
+     "doc": "Default repair configuration (weld `1e~9`, remove degenerates/duplicates/unreferenced, fix winding outward, fill holes up to 64 edges).\n\n",
+     "page": "sig/MESH_REPAIR.md#val-defaultrepairoptions"
+    },
+    {
+     "kind": "val",
+     "name": "weldVertices",
+     "spec": "val weldVertices : {tolerance : real, preserveAttributes : bool} -> Mesh.t -> Mesh.t",
+     "doc": "`weldVertices {tolerance, preserveAttributes} m` merges coincident vertices within `tolerance` using `Geom3dSpatial`.\n\n",
+     "page": "sig/MESH_REPAIR.md#val-weldvertices"
+    },
+    {
+     "kind": "val",
+     "name": "removeDegenerateFaces",
+     "spec": "val removeDegenerateFaces : {areaEps : real} -> Mesh.t -> Mesh.t",
+     "doc": "`removeDegenerateFaces {areaEps} m` drops triangles with repeated vertex indices or area `<= areaEps`.\n\n",
+     "page": "sig/MESH_REPAIR.md#val-removedegeneratefaces"
+    },
+    {
+     "kind": "val",
+     "name": "removeDuplicateFaces",
+     "spec": "val removeDuplicateFaces : Mesh.t -> Mesh.t",
+     "doc": "`removeDuplicateFaces m` removes duplicate triangles sharing identical sorted vertex index triples.\n\n",
+     "page": "sig/MESH_REPAIR.md#val-removeduplicatefaces"
+    },
+    {
+     "kind": "val",
+     "name": "removeUnreferencedVertices",
+     "spec": "val removeUnreferencedVertices : Mesh.t -> Mesh.t",
+     "doc": "`removeUnreferencedVertices m` compacts `m` to retain only vertices referenced by at least one triangle.\n\n",
+     "page": "sig/MESH_REPAIR.md#val-removeunreferencedvertices"
+    },
+    {
+     "kind": "val",
+     "name": "splitConnectedComponents",
+     "spec": "val splitConnectedComponents : Mesh.t -> Mesh.t list",
+     "doc": "`splitConnectedComponents m` decomposes `m` into face-connected component submeshes sorted by descending triangle count.\n\n",
+     "page": "sig/MESH_REPAIR.md#val-splitconnectedcomponents"
+    },
+    {
+     "kind": "val",
+     "name": "keepLargestComponent",
+     "spec": "val keepLargestComponent : Mesh.t -> Mesh.t",
+     "doc": "`keepLargestComponent m` returns the face-connected component with the most triangles (or `Mesh.empty`).\n\n",
+     "page": "sig/MESH_REPAIR.md#val-keeplargestcomponent"
+    },
+    {
+     "kind": "val",
+     "name": "fixWinding",
+     "spec": "val fixWinding : {orientOutward : bool} -> Mesh.t -> Mesh.t",
+     "doc": "`fixWinding {orientOutward} m` establishes consistent face winding per connected component and flips closed components outward when `orientOutward` is true.\n\n",
+     "page": "sig/MESH_REPAIR.md#val-fixwinding"
+    },
+    {
+     "kind": "val",
+     "name": "fillHoles",
+     "spec": "val fillHoles : {maxHoleEdges : int, fair : bool} -> Mesh.t -> Mesh.t",
+     "doc": "`fillHoles {maxHoleEdges, fair} m` triangulates open boundary loops up to `maxHoleEdges` via Liepa minimum-dihedral DP with optional fairing.\n\n",
+     "page": "sig/MESH_REPAIR.md#val-fillholes"
+    },
+    {
+     "kind": "val",
+     "name": "repair",
+     "spec": "val repair : repair_options -> Mesh.t -> {mesh : Mesh.t, report : mesh_report}",
+     "doc": "`repair opts m` executes the configured repair pipeline deterministically and returns the repaired mesh and post-repair report.\n\n",
+     "page": "sig/MESH_REPAIR.md#val-repair"
+    }
+   ]
+  },
+  "MESH_REPL": {
+   "doc": "Display-only REPL configuration and automatic `Compiler.addPrettyPrinter`\nhooks for `Mesh.t`, `PolyMesh.t`, `HalfEdge.t`, `MeshBvh.t`,\n`MeshPointCloud.t`, and `MeshScene.scene` activated upon\n`rune-repl --library mesh` or `:load mesh`.\n\n",
+   "page": "sig/MESH_REPL.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "maxItems",
+     "spec": "val maxItems : int ref",
+     "doc": "Maximum scene nodes or components expanded in REPL pretty output (default `16`).\n\n",
+     "page": "sig/MESH_REPL.md#val-maxitems"
+    },
+    {
+     "kind": "val",
+     "name": "ascii",
+     "spec": "val ascii : bool ref",
+     "doc": "When `true`, render 7-bit ASCII symbols instead of UTF-8 formatting (default `false`).\n\n",
+     "page": "sig/MESH_REPL.md#val-ascii"
+    },
+    {
+     "kind": "val",
+     "name": "showDetails",
+     "spec": "val showDetails : bool ref",
+     "doc": "When `true`, include bounding box and present attribute channels in mesh summaries (default `true`).\n\n",
+     "page": "sig/MESH_REPL.md#val-showdetails"
+    },
+    {
+     "kind": "val",
+     "name": "prettyMesh",
+     "spec": "val prettyMesh : Mesh.t -> unit Pretty.doc",
+     "doc": "`prettyMesh m` formats `m` as a compact `unit Pretty.doc` summary.\n\n",
+     "page": "sig/MESH_REPL.md#val-prettymesh"
+    },
+    {
+     "kind": "val",
+     "name": "prettyPolyMesh",
+     "spec": "val prettyPolyMesh : PolyMesh.t -> unit Pretty.doc",
+     "doc": "`prettyPolyMesh pm` formats `pm` as a compact `unit Pretty.doc` summary.\n\n",
+     "page": "sig/MESH_REPL.md#val-prettypolymesh"
+    },
+    {
+     "kind": "val",
+     "name": "prettyHalfEdge",
+     "spec": "val prettyHalfEdge : HalfEdge.t -> unit Pretty.doc",
+     "doc": "`prettyHalfEdge he` formats `he` with vertex/edge/face/Euler counts as a `unit Pretty.doc`.\n\n",
+     "page": "sig/MESH_REPL.md#val-prettyhalfedge"
+    },
+    {
+     "kind": "val",
+     "name": "prettyBvh",
+     "spec": "val prettyBvh : MeshBvh.t -> unit Pretty.doc",
+     "doc": "`prettyBvh bvh` formats `bvh` tree statistics as a `unit Pretty.doc`.\n\n",
+     "page": "sig/MESH_REPL.md#val-prettybvh"
+    },
+    {
+     "kind": "val",
+     "name": "prettyPointCloud",
+     "spec": "val prettyPointCloud : MeshPointCloud.t -> unit Pretty.doc",
+     "doc": "`prettyPointCloud pc` formats `pc` point count and attributes as a `unit Pretty.doc`.\n\n",
+     "page": "sig/MESH_REPL.md#val-prettypointcloud"
+    },
+    {
+     "kind": "val",
+     "name": "prettyScene",
+     "spec": "val prettyScene : MeshScene.scene -> unit Pretty.doc",
+     "doc": "`prettyScene sc` formats `sc` hierarchy, materials, skins, and animations as a `unit Pretty.doc`.\n\n",
+     "page": "sig/MESH_REPL.md#val-prettyscene"
+    },
+    {
+     "kind": "val",
+     "name": "prettyReport",
+     "spec": "val prettyReport : MeshRepair.mesh_report -> unit Pretty.doc",
+     "doc": "`prettyReport rep` formats a `MeshRepair.mesh_report` as a tabular `unit Pretty.doc`.\n\n",
+     "page": "sig/MESH_REPL.md#val-prettyreport"
+    },
+    {
+     "kind": "val",
+     "name": "installPrinters",
+     "spec": "val installPrinters : unit -> unit",
+     "doc": "`installPrinters ()` registers `Compiler.addPrettyPrinter` hooks for mesh types (no-op in batch builds).\n\n",
+     "page": "sig/MESH_REPL.md#val-installprinters"
+    }
+   ]
+  },
+  "MESH_SCENE": {
+   "doc": "Image-free glTF 2.0-complete 3D scene graph, Metallic-Roughness PBR and\nKhronos extension material descriptors, cameras, punctual lights, skeletal\nskins with CPU linear-blend skinning, and keyframe animations.\n\nTextures are referenced by integer index slots so `lib/mesh` remains completely\nfree of `lib/image`, `lib/png`, `lib/jpeg`, and `lib/draw` dependencies.\n\n",
+   "page": "sig/MESH_SCENE.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "rgba",
+     "spec": "type rgba = real * real * real * real",
+     "doc": "Linear RGBA color quadruple `(r, g, b, a)`.\n\n",
+     "page": "sig/MESH_SCENE.md#type-rgba"
+    },
+    {
+     "kind": "type",
+     "name": "rgb",
+     "spec": "type rgb = real * real * real",
+     "doc": "Linear RGB triple `(r, g, b)`.\n\n",
+     "page": "sig/MESH_SCENE.md#type-rgb"
+    },
+    {
+     "kind": "datatype",
+     "name": "wrap_mode",
+     "spec": "datatype wrap_mode =\n    WrapRepeat\n  | WrapClampToEdge\n  | WrapMirroredRepeat",
+     "doc": "Texture address wrap mode matching glTF 2.0 / OpenGL.\n\n",
+     "page": "sig/MESH_SCENE.md#type-wrap_mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "filter_mode",
+     "spec": "datatype filter_mode =\n    FilterNearest\n  | FilterLinear\n  | FilterNearestMipmapNearest\n  | FilterLinearMipmapNearest\n  | FilterNearestMipmapLinear\n  | FilterLinearMipmapLinear",
+     "doc": "Texture magnification/minification filter mode.\n\n",
+     "page": "sig/MESH_SCENE.md#type-filter_mode"
+    },
+    {
+     "kind": "type",
+     "name": "sampler",
+     "spec": "type sampler = {\n  magFilter : filter_mode option,\n  minFilter : filter_mode option,\n  wrapS : wrap_mode,\n  wrapT : wrap_mode\n}",
+     "doc": "Texture sampling configuration.\n\n",
+     "page": "sig/MESH_SCENE.md#type-sampler"
+    },
+    {
+     "kind": "type",
+     "name": "texture_transform",
+     "spec": "type texture_transform = {\n  offset : real * real,\n  rotationRad : real,\n  scale : real * real,\n  texCoord : int option\n}",
+     "doc": "`KHR_texture_transform` 2D UV affine offset, rotation, and scale.\n\n",
+     "page": "sig/MESH_SCENE.md#type-texture_transform"
+    },
+    {
+     "kind": "type",
+     "name": "texture_info",
+     "spec": "type texture_info = {\n  textureIndex : int,\n  texCoord : int,\n  scale : real,\n  transform : texture_transform option\n}",
+     "doc": "Reference to an indexed texture slot with UV set index and optional scale/transform.\n\n",
+     "page": "sig/MESH_SCENE.md#type-texture_info"
+    },
+    {
+     "kind": "type",
+     "name": "image_slot",
+     "spec": "type image_slot = {\n  name : string option,\n  uri : string option,\n  mimeType : string option\n}",
+     "doc": "Metadata for an image slot referenced by textures (actual image pixels live in `lib/mesh/io` or `lib/mesh/draw`).\n\n",
+     "page": "sig/MESH_SCENE.md#type-image_slot"
+    },
+    {
+     "kind": "type",
+     "name": "texture_slot",
+     "spec": "type texture_slot = {\n  name : string option,\n  imageIndex : int,\n  samplerIndex : int option\n}",
+     "doc": "Logical texture pairing an `image_slot` index with an optional `sampler` index.\n\n",
+     "page": "sig/MESH_SCENE.md#type-texture_slot"
+    },
+    {
+     "kind": "datatype",
+     "name": "alpha_mode",
+     "spec": "datatype alpha_mode =\n    AlphaOpaque\n  | AlphaMask of real\n  | AlphaBlend",
+     "doc": "Alpha compositing mode for PBR materials.\n\n",
+     "page": "sig/MESH_SCENE.md#type-alpha_mode"
+    },
+    {
+     "kind": "type",
+     "name": "pbr_material",
+     "spec": "type pbr_material = {\n  name : string option,\n  baseColorFactor : rgba,\n  baseColorTexture : texture_info option,\n  metallicFactor : real,\n  roughnessFactor : real,\n  metallicRoughnessTexture : texture_info option,\n  normalTexture : texture_info option,\n  occlusionTexture : texture_info option,\n  emissiveFactor : rgb,\n  emissiveStrength : real,\n  emissiveTexture : texture_info option,\n  alphaMode : alpha_mode,\n  doubleSided : bool,\n  unlit : bool,\n  ior : real,\n  specularFactor : real,\n  specularColorFactor : rgb,\n  transmissionFactor : real,\n  clearcoatFactor : real,\n  clearcoatRoughnessFactor : real,\n  sheenColorFactor : rgb,\n  sheenRoughnessFactor : real\n}",
+     "doc": "Complete glTF 2.0 Metallic-Roughness PBR material plus Khronos material extensions.\n\n",
+     "page": "sig/MESH_SCENE.md#type-pbr_material"
+    },
+    {
+     "kind": "datatype",
+     "name": "scene_camera",
+     "spec": "datatype scene_camera =\n    CameraPerspective of {\n      name : string option,\n      fovYRad : real,\n      aspect : real option,\n      zNear : real,\n      zFar : real option\n    }\n  | CameraOrthographic of {\n      name : string option,\n      xMag : real,\n      yMag : real,\n      zNear : real,\n      zFar : real\n    }",
+     "doc": "Scene camera descriptor matching glTF 2.0 cameras.\n\n",
+     "page": "sig/MESH_SCENE.md#type-scene_camera"
+    },
+    {
+     "kind": "datatype",
+     "name": "punctual_light",
+     "spec": "datatype punctual_light =\n    LightDirectional of {name : string option, color : rgb, intensity : real}\n  | LightPoint of {name : string option, color : rgb, intensity : real, range : real option}\n  | LightSpot of {\n      name : string option,\n      color : rgb,\n      intensity : real,\n      range : real option,\n      innerConeRad : real,\n      outerConeRad : real\n    }",
+     "doc": "`KHR_lights_punctual` light source definition.\n\n",
+     "page": "sig/MESH_SCENE.md#type-punctual_light"
+    },
+    {
+     "kind": "datatype",
+     "name": "node_transform",
+     "spec": "datatype node_transform =\n    TransformTrs of {translation : Geom3d.vec3, rotation : Geom3d.quat, scale : Geom3d.vec3}\n  | TransformMatrix of Geom3d.mat4",
+     "doc": "Local node transform representation (TRS or explicit 4x4 matrix).\n\n",
+     "page": "sig/MESH_SCENE.md#type-node_transform"
+    },
+    {
+     "kind": "type",
+     "name": "scene_node",
+     "spec": "type scene_node = {\n  name : string option,\n  transform : node_transform,\n  children : int vector,\n  meshIndex : int option,\n  skinIndex : int option,\n  cameraIndex : int option,\n  lightIndex : int option,\n  morphWeights : real vector option,\n  instanceTransforms : Geom3d.mat4 vector option\n}",
+     "doc": "One node in the acyclic scene transform hierarchy.\n\n",
+     "page": "sig/MESH_SCENE.md#type-scene_node"
+    },
+    {
+     "kind": "type",
+     "name": "skin",
+     "spec": "type skin = {\n  name : string option,\n  skeletonRoot : int option,\n  joints : int vector,\n  inverseBindMatrices : Geom3d.mat4 vector\n}",
+     "doc": "Skeletal skin binding joints to inverse-bind matrices.\n\n",
+     "page": "sig/MESH_SCENE.md#type-skin"
+    },
+    {
+     "kind": "datatype",
+     "name": "anim_interp",
+     "spec": "datatype anim_interp =\n    AnimStep\n  | AnimLinear\n  | AnimCubicSpline",
+     "doc": "Keyframe interpolation mode.\n\n",
+     "page": "sig/MESH_SCENE.md#type-anim_interp"
+    },
+    {
+     "kind": "datatype",
+     "name": "anim_path",
+     "spec": "datatype anim_path =\n    AnimTranslation\n  | AnimRotation\n  | AnimScale\n  | AnimWeights",
+     "doc": "Animated node property target.\n\n",
+     "page": "sig/MESH_SCENE.md#type-anim_path"
+    },
+    {
+     "kind": "type",
+     "name": "anim_channel",
+     "spec": "type anim_channel = {\n  targetNode : int,\n  path : anim_path,\n  interp : anim_interp,\n  times : RealVector.vector,\n  values : RealVector.vector\n}",
+     "doc": "Single keyframe animation track driving one property of `targetNode`.\n\n",
+     "page": "sig/MESH_SCENE.md#type-anim_channel"
+    },
+    {
+     "kind": "type",
+     "name": "animation",
+     "spec": "type animation = {\n  name : string option,\n  channels : anim_channel vector\n}",
+     "doc": "Named keyframe animation clip.\n\n",
+     "page": "sig/MESH_SCENE.md#type-animation"
+    },
+    {
+     "kind": "type",
+     "name": "scene",
+     "spec": "type scene = {\n  name : string option,\n  meshes : Mesh.t vector,\n  materials : pbr_material vector,\n  images : image_slot vector,\n  textures : texture_slot vector,\n  samplers : sampler vector,\n  cameras : scene_camera vector,\n  lights : punctual_light vector,\n  nodes : scene_node vector,\n  roots : int vector,\n  skins : skin vector,\n  animations : animation vector\n}",
+     "doc": "Complete validated 3D scene graph.\n\n",
+     "page": "sig/MESH_SCENE.md#type-scene"
+    },
+    {
+     "kind": "type",
+     "name": "pose",
+     "spec": "type pose = {\n  localTransforms : node_transform vector,\n  worldTransforms : Geom3d.mat4 vector,\n  morphWeights : real vector option vector\n}",
+     "doc": "Evaluated pose state at a given animation timestamp.\n\n",
+     "page": "sig/MESH_SCENE.md#type-pose"
+    },
+    {
+     "kind": "val",
+     "name": "defaultMaterial",
+     "spec": "val defaultMaterial : pbr_material",
+     "doc": "Default neutral glTF 2.0 Metallic-Roughness PBR material (`baseColor = white`, `metallic = 0`, `roughness = 1`).\n\n",
+     "page": "sig/MESH_SCENE.md#val-defaultmaterial"
+    },
+    {
+     "kind": "val",
+     "name": "defaultSampler",
+     "spec": "val defaultSampler : sampler",
+     "doc": "Default linear repeat texture sampler.\n\n",
+     "page": "sig/MESH_SCENE.md#val-defaultsampler"
+    },
+    {
+     "kind": "val",
+     "name": "identityTransform",
+     "spec": "val identityTransform : node_transform",
+     "doc": "Identity TRS node transform.\n\n",
+     "page": "sig/MESH_SCENE.md#val-identitytransform"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : scene",
+     "doc": "Empty 3D scene with zero nodes and zero meshes.\n\n",
+     "page": "sig/MESH_SCENE.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromMesh",
+     "spec": "val fromMesh : Mesh.t -> scene",
+     "doc": "`fromMesh m` wraps a single `Mesh.t` with `defaultMaterial` into a one-node scene.\n\n",
+     "page": "sig/MESH_SCENE.md#val-frommesh"
+    },
+    {
+     "kind": "val",
+     "name": "fromMeshWithMaterial",
+     "spec": "val fromMeshWithMaterial : Mesh.t * pbr_material -> scene",
+     "doc": "`fromMeshWithMaterial (m, mat)` wraps `m` with `mat` into a one-node scene.\n\n",
+     "page": "sig/MESH_SCENE.md#val-frommeshwithmaterial"
+    },
+    {
+     "kind": "val",
+     "name": "nodeToMat4",
+     "spec": "val nodeToMat4 : node_transform -> Geom3d.mat4",
+     "doc": "`nodeToMat4 xform` converts a `node_transform` to its equivalent `Geom3d.mat4`.\n\n",
+     "page": "sig/MESH_SCENE.md#val-nodetomat4"
+    },
+    {
+     "kind": "val",
+     "name": "validate",
+     "spec": "val validate : MeshLimits.limits -> scene -> unit",
+     "doc": "`validate limits sc` verifies index bounds, single-parent tree structure, acyclicity, and `maxSceneDepth`.\n\n",
+     "page": "sig/MESH_SCENE.md#val-validate"
+    },
+    {
+     "kind": "val",
+     "name": "restPose",
+     "spec": "val restPose : scene -> pose",
+     "doc": "`restPose sc` computes local and world transforms of `sc` at bind/rest pose.\n\n",
+     "page": "sig/MESH_SCENE.md#val-restpose"
+    },
+    {
+     "kind": "val",
+     "name": "evaluateAnimation",
+     "spec": "val evaluateAnimation : {\n  animIndex : int,\n  timeSec : real,\n  loop : bool\n} -> scene -> pose",
+     "doc": "`evaluateAnimation {animIndex, timeSec, loop} sc` evaluates animation `animIndex` at `timeSec` and updates all world transforms.\n\n",
+     "page": "sig/MESH_SCENE.md#val-evaluateanimation"
+    },
+    {
+     "kind": "val",
+     "name": "evaluateSkin",
+     "spec": "val evaluateSkin : {\n  mesh : Mesh.t,\n  skin : skin option,\n  pose : pose,\n  morphWeights : real vector option\n} -> Mesh.t",
+     "doc": "`evaluateSkin {mesh, skin, pose, morphWeights}` applies morph targets and CPU linear-blend skinning returning a posed `Mesh.t`.\n\n",
+     "page": "sig/MESH_SCENE.md#val-evaluateskin"
+    },
+    {
+     "kind": "val",
+     "name": "flattenToMesh",
+     "spec": "val flattenToMesh : pose -> scene -> Mesh.t",
+     "doc": "`flattenToMesh pose sc` bakes every visible instanced/skinned mesh node in `sc` into one world-space `Mesh.t`.\n\n",
+     "page": "sig/MESH_SCENE.md#val-flattentomesh"
+    },
+    {
+     "kind": "val",
+     "name": "bounds",
+     "spec": "val bounds : pose -> scene -> Geom3d.bbox3",
+     "doc": "`bounds pose sc` returns the tight world-space `Geom3d.bbox3` across all positioned mesh nodes in `sc`.\n\n",
+     "page": "sig/MESH_SCENE.md#val-bounds"
+    },
+    {
+     "kind": "val",
+     "name": "toGeom3dCamera",
+     "spec": "val toGeom3dCamera : {\n  camera : scene_camera,\n  worldTransform : Geom3d.mat4,\n  aspectFallback : real\n} -> Geom3d.camera",
+     "doc": "`toGeom3dCamera {camera, worldTransform, aspectFallback}` converts a scene camera node into a `Geom3d.camera`.\n\n",
+     "page": "sig/MESH_SCENE.md#val-togeom3dcamera"
+    }
+   ]
+  },
+  "MESH_SPATIAL": {
+   "doc": "3D balanced KD-tree for point-cloud k-NN/radius search and adaptive 3D\noctree for hierarchical spatial partitioning of points and triangles.\n\n",
+   "page": "sig/MESH_SPATIAL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "kdtree",
+     "spec": "type kdtree",
+     "doc": "An immutable balanced 3D KD-tree indexing `(id, point3)` records.\n\n",
+     "page": "sig/MESH_SPATIAL.md#type-kdtree"
+    },
+    {
+     "kind": "type",
+     "name": "octree",
+     "spec": "type octree",
+     "doc": "An immutable adaptive 3D octree indexing `(id, box3)` or point entries.\n\n",
+     "page": "sig/MESH_SPATIAL.md#type-octree"
+    },
+    {
+     "kind": "type",
+     "name": "octree_config",
+     "spec": "type octree_config = {\n  maxDepth : int,\n  leafCapacity : int,\n  padEps : real\n}",
+     "doc": "Octree build parameters.\n\n",
+     "page": "sig/MESH_SPATIAL.md#type-octree_config"
+    },
+    {
+     "kind": "type",
+     "name": "octree_stats",
+     "spec": "type octree_stats = {\n  itemCount : int,\n  nodeCount : int,\n  leafCount : int,\n  maxDepthReached : int\n}",
+     "doc": "Summary statistics of a built octree.\n\n",
+     "page": "sig/MESH_SPATIAL.md#type-octree_stats"
+    },
+    {
+     "kind": "val",
+     "name": "buildKdTree",
+     "spec": "val buildKdTree : (int * Geom3d.point3) vector -> kdtree",
+     "doc": "`buildKdTree pts` builds a balanced median-split 3D KD-tree over `(id, point3)` pairs.\n\n",
+     "page": "sig/MESH_SPATIAL.md#val-buildkdtree"
+    },
+    {
+     "kind": "val",
+     "name": "kdSize",
+     "spec": "val kdSize : kdtree -> int",
+     "doc": "`kdSize tree` returns the number of indexed points in `tree`.\n\n",
+     "page": "sig/MESH_SPATIAL.md#val-kdsize"
+    },
+    {
+     "kind": "val",
+     "name": "kdBounds",
+     "spec": "val kdBounds : kdtree -> Geom3d.bbox3",
+     "doc": "`kdBounds tree` returns the tight `Geom3d.bbox3` of all points in `tree`.\n\n",
+     "page": "sig/MESH_SPATIAL.md#val-kdbounds"
+    },
+    {
+     "kind": "val",
+     "name": "kdNearest",
+     "spec": "val kdNearest : kdtree * Geom3d.point3 -> (int * real) option",
+     "doc": "`kdNearest (tree, p)` returns `SOME (id, dist)` for the closest point to `p`, or `NONE` if empty.\n\n",
+     "page": "sig/MESH_SPATIAL.md#val-kdnearest"
+    },
+    {
+     "kind": "val",
+     "name": "kdNearestK",
+     "spec": "val kdNearestK : kdtree * Geom3d.point3 * int -> (int * real) list",
+     "doc": "`kdNearestK (tree, p, k)` returns up to `k` nearest `(id, dist)` pairs sorted by ascending distance.\n\n",
+     "page": "sig/MESH_SPATIAL.md#val-kdnearestk"
+    },
+    {
+     "kind": "val",
+     "name": "kdQueryRadius",
+     "spec": "val kdQueryRadius : kdtree * Geom3d.point3 * real -> (int * real) list",
+     "doc": "`kdQueryRadius (tree, center, radius)` returns all `(id, dist)` pairs with `dist <= radius`, sorted by ascending distance.\n\n",
+     "page": "sig/MESH_SPATIAL.md#val-kdqueryradius"
+    },
+    {
+     "kind": "val",
+     "name": "kdQueryBox",
+     "spec": "val kdQueryBox : kdtree * Geom3d.box3 -> int list",
+     "doc": "`kdQueryBox (tree, box)` returns the caller IDs of all points inside or on `box`.\n\n",
+     "page": "sig/MESH_SPATIAL.md#val-kdquerybox"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOctreeConfig",
+     "spec": "val defaultOctreeConfig : octree_config",
+     "doc": "Default octree configuration (`maxDepth = 10`, `leafCapacity = 16`, `padEps = 1.0e~6`).\n\n",
+     "page": "sig/MESH_SPATIAL.md#val-defaultoctreeconfig"
+    },
+    {
+     "kind": "val",
+     "name": "buildPointOctree",
+     "spec": "val buildPointOctree : octree_config -> (int * Geom3d.point3) vector -> octree",
+     "doc": "`buildPointOctree cfg pts` builds an adaptive octree over `(id, point3)` entries.\n\n",
+     "page": "sig/MESH_SPATIAL.md#val-buildpointoctree"
+    },
+    {
+     "kind": "val",
+     "name": "buildBoxOctree",
+     "spec": "val buildBoxOctree : octree_config -> (int * Geom3d.box3) vector -> octree",
+     "doc": "`buildBoxOctree cfg items` builds an adaptive octree over `(id, box3)` entries.\n\n",
+     "page": "sig/MESH_SPATIAL.md#val-buildboxoctree"
+    },
+    {
+     "kind": "val",
+     "name": "buildMeshOctree",
+     "spec": "val buildMeshOctree : octree_config -> Mesh.t -> octree",
+     "doc": "`buildMeshOctree cfg m` builds an adaptive octree indexing all triangles of `m`.\n\n",
+     "page": "sig/MESH_SPATIAL.md#val-buildmeshoctree"
+    },
+    {
+     "kind": "val",
+     "name": "octreeBounds",
+     "spec": "val octreeBounds : octree -> Geom3d.bbox3",
+     "doc": "`octreeBounds oct` returns the root `Geom3d.bbox3` of `oct`.\n\n",
+     "page": "sig/MESH_SPATIAL.md#val-octreebounds"
+    },
+    {
+     "kind": "val",
+     "name": "octreeStats",
+     "spec": "val octreeStats : octree -> octree_stats",
+     "doc": "`octreeStats oct` returns node, leaf, and depth statistics of `oct`.\n\n",
+     "page": "sig/MESH_SPATIAL.md#val-octreestats"
+    },
+    {
+     "kind": "val",
+     "name": "octreeLeafBoxes",
+     "spec": "val octreeLeafBoxes : octree -> (int * Geom3d.box3) list",
+     "doc": "`octreeLeafBoxes oct` returns `(depth, box3)` for every non-empty octree leaf cell.\n\n",
+     "page": "sig/MESH_SPATIAL.md#val-octreeleafboxes"
+    },
+    {
+     "kind": "val",
+     "name": "octreeQueryBox",
+     "spec": "val octreeQueryBox : octree * Geom3d.box3 -> int list",
+     "doc": "`octreeQueryBox (oct, box)` returns deduplicated sorted item IDs overlapping `box`.\n\n",
+     "page": "sig/MESH_SPATIAL.md#val-octreequerybox"
+    },
+    {
+     "kind": "val",
+     "name": "octreeQuerySphere",
+     "spec": "val octreeQuerySphere : octree * Geom3d.point3 * real -> int list",
+     "doc": "`octreeQuerySphere (oct, center, radius)` returns deduplicated sorted item IDs whose cells/bounds overlap the sphere.\n\n",
+     "page": "sig/MESH_SPATIAL.md#val-octreequerysphere"
+    },
+    {
+     "kind": "val",
+     "name": "octreeQueryRay",
+     "spec": "val octreeQueryRay : octree * Geom3d.ray3 * (real * real) -> int list",
+     "doc": "`octreeQueryRay (oct, ray, (tMin, tMax))` returns candidate item IDs in leaf cells intersected by `ray`.\n\n",
+     "page": "sig/MESH_SPATIAL.md#val-octreequeryray"
+    }
+   ]
+  },
+  "POLY_MESH": {
+   "doc": "Lossless general polygonal mesh representation preserving triangles, quads,\nand arbitrary N-gons with split per-corner attribute indices (OBJ, PLY, OFF,\nCatmull-Clark subdivision) and deterministic earcut/fan triangulation.\n\n",
+   "page": "sig/POLY_MESH.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "An immutable general polygonal mesh with CSR face offsets and split corner indices.\n\n",
+     "page": "sig/POLY_MESH.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "triangulate_mode",
+     "spec": "datatype triangulate_mode =\n    Earcut\n  | Fan\n  | MinArea",
+     "doc": "Triangulation strategy used by `toMesh`.\n\n",
+     "page": "sig/POLY_MESH.md#type-triangulate_mode"
+    },
+    {
+     "kind": "type",
+     "name": "raw_poly",
+     "spec": "type raw_poly = {\n  name : string option,\n  positions : RealVector.vector,\n  normals : RealVector.vector option,\n  texcoords : RealVector.vector option,\n  colors : RealVector.vector option,\n  faceOffsets : int vector,\n  facePositions : int vector,\n  faceNormals : int vector option,\n  faceTexcoords : int vector option,\n  faceColors : int vector option,\n  faceMaterialIds : int vector option,\n  faceSmoothingGroups : int vector option\n}",
+     "doc": "Raw polygonal mesh construction record with split position/normal/UV/color corner indices.\n\n",
+     "page": "sig/POLY_MESH.md#type-raw_poly"
+    },
+    {
+     "kind": "val",
+     "name": "empty",
+     "spec": "val empty : t",
+     "doc": "The empty polygonal mesh with zero vertices and zero faces.\n\n",
+     "page": "sig/POLY_MESH.md#val-empty"
+    },
+    {
+     "kind": "val",
+     "name": "fromRaw",
+     "spec": "val fromRaw : raw_poly -> t",
+     "doc": "`fromRaw raw` validates CSR offsets, polygon arities (`>= 3`), and split index bounds.\n\n",
+     "page": "sig/POLY_MESH.md#val-fromraw"
+    },
+    {
+     "kind": "val",
+     "name": "toRaw",
+     "spec": "val toRaw : t -> raw_poly",
+     "doc": "`toRaw pm` returns the underlying CSR polygonal representation of `pm`.\n\n",
+     "page": "sig/POLY_MESH.md#val-toraw"
+    },
+    {
+     "kind": "val",
+     "name": "fromMesh",
+     "spec": "val fromMesh : Mesh.t -> t",
+     "doc": "`fromMesh m` wraps triangle mesh `m` losslessly as a 3-gon `PolyMesh.t`.\n\n",
+     "page": "sig/POLY_MESH.md#val-frommesh"
+    },
+    {
+     "kind": "val",
+     "name": "toMesh",
+     "spec": "val toMesh : triangulate_mode -> t -> Mesh.t",
+     "doc": "`toMesh mode pm` triangulates every polygon using `mode` and unifies split corner attributes into an indexed `Mesh.t`.\n\n",
+     "page": "sig/POLY_MESH.md#val-tomesh"
+    },
+    {
+     "kind": "val",
+     "name": "vertexCount",
+     "spec": "val vertexCount : t -> int",
+     "doc": "`vertexCount pm` returns the number of unique position vertices in `pm`.\n\n",
+     "page": "sig/POLY_MESH.md#val-vertexcount"
+    },
+    {
+     "kind": "val",
+     "name": "faceCount",
+     "spec": "val faceCount : t -> int",
+     "doc": "`faceCount pm` returns the number of polygonal faces in `pm`.\n\n",
+     "page": "sig/POLY_MESH.md#val-facecount"
+    },
+    {
+     "kind": "val",
+     "name": "cornerCount",
+     "spec": "val cornerCount : t -> int",
+     "doc": "`cornerCount pm` returns the total number of face corners across all faces.\n\n",
+     "page": "sig/POLY_MESH.md#val-cornercount"
+    },
+    {
+     "kind": "val",
+     "name": "faceArity",
+     "spec": "val faceArity : t * int -> int",
+     "doc": "`faceArity (pm, f)` returns the number of vertices of face `f`.\n\n",
+     "page": "sig/POLY_MESH.md#val-facearity"
+    },
+    {
+     "kind": "val",
+     "name": "faceVertexIndices",
+     "spec": "val faceVertexIndices : t * int -> int vector",
+     "doc": "`faceVertexIndices (pm, f)` returns the ordered position indices around face `f`.\n\n",
+     "page": "sig/POLY_MESH.md#val-facevertexindices"
+    },
+    {
+     "kind": "val",
+     "name": "faceNormal",
+     "spec": "val faceNormal : t * int -> Geom3d.vec3",
+     "doc": "`faceNormal (pm, f)` computes the unit Newell plane normal of polygonal face `f`.\n\n",
+     "page": "sig/POLY_MESH.md#val-facenormal"
+    },
+    {
+     "kind": "val",
+     "name": "isPureTriangles",
+     "spec": "val isPureTriangles : t -> bool",
+     "doc": "`isPureTriangles pm` is `true` iff every face has arity 3.\n\n",
+     "page": "sig/POLY_MESH.md#val-ispuretriangles"
+    },
+    {
+     "kind": "val",
+     "name": "isPureQuads",
+     "spec": "val isPureQuads : t -> bool",
+     "doc": "`isPureQuads pm` is `true` iff every face has arity 4.\n\n",
+     "page": "sig/POLY_MESH.md#val-ispurequads"
+    },
+    {
+     "kind": "val",
+     "name": "bounds",
+     "spec": "val bounds : t -> Geom3d.bbox3",
+     "doc": "`bounds pm` returns the tight `Geom3d.bbox3` enclosing all positions of `pm`.\n\n",
+     "page": "sig/POLY_MESH.md#val-bounds"
+    },
+    {
+     "kind": "val",
+     "name": "transform",
+     "spec": "val transform : Geom3d.mat4 * t -> t",
+     "doc": "`transform (xform, pm)` transforms positions and normals by `xform`, reversing face winding when `det4 xform < 0`.\n\n",
+     "page": "sig/POLY_MESH.md#val-transform"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "HalfEdge": "HALF_EDGE",
+  "Mesh": "MESH",
+  "MeshBvh": "MESH_BVH",
+  "MeshCsg": "MESH_CSG",
+  "MeshDiffGeom": "MESH_DIFF_GEOM",
+  "MeshError": "MESH_ERROR",
+  "MeshHull": "MESH_HULL",
+  "MeshImplicit": "MESH_IMPLICIT",
+  "MeshLimits": "MESH_LIMITS",
+  "MeshOpt": "MESH_OPT",
+  "MeshParam": "MESH_PARAM",
+  "MeshPointCloud": "MESH_POINT_CLOUD",
+  "MeshPrim": "MESH_PRIM",
+  "MeshRemesh": "MESH_REMESH",
+  "MeshRepair": "MESH_REPAIR",
+  "MeshRepl": "MESH_REPL",
+  "MeshScene": "MESH_SCENE",
+  "MeshSpatial": "MESH_SPATIAL",
+  "PolyMesh": "POLY_MESH"
+ }
+}

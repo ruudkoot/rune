@@ -1,0 +1,164 @@
+# signature MESH_OFF
+
+[3D Asset and Mesh I/O](../README.md) &rsaquo; Graphics &rsaquo; **MESH_OFF**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 10 of 10 entries documented |
+| Tests | not listed |
+| Source | [lib/mesh/io/mesh\_off\_sig.sml](../../../../lib/mesh/io/mesh_off_sig.sml) |
+
+## Synopsis
+
+```sml
+signature MESH_OFF
+structure MeshOff :> MESH_OFF
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`MeshOff`](../str/MeshOff.md) |  | [lib/mesh/io/mesh\_off.sml](../../../../lib/mesh/io/mesh_off.sml) |
+
+Princeton / CGAL / Thingi10K Object File Format (OFF, COFF, NOFF, CNOFF,
+STOFF, and binary OFF) reader and writer for [`Mesh.t`](../../mesh/sig/MESH.md#type-t) and [`PolyMesh.t`](../../mesh/sig/POLY_MESH.md#type-t).
+
+## Contents
+
+[Types](#types) &middot;
+[Codecs](#codecs)
+
+## Interface
+
+<pre>
+signature MESH_OFF =
+sig
+  type <a href="#type-read_options">read_options</a> = {
+    <a href="#fld-read_options.limits">limits</a> : MeshLimits.limits,
+    <a href="#fld-read_options.triangulatemode">triangulateMode</a> : PolyMesh.triangulate_mode
+  }
+  type <a href="#type-write_options">write_options</a> = {
+    <a href="#fld-write_options.binary">binary</a> : bool,
+    <a href="#fld-write_options.writenormals">writeNormals</a> : bool,
+    <a href="#fld-write_options.writecolors">writeColors</a> : bool,
+    <a href="#fld-write_options.writetexcoords">writeTexcoords</a> : bool
+  }
+  val <a href="#val-defaultreadoptions">defaultReadOptions</a> : read_options
+  val <a href="#val-defaultwriteoptions">defaultWriteOptions</a> : write_options
+  val <a href="#val-decodepoly">decodePoly</a> : read_options -&gt; Word8Vector.vector -&gt; PolyMesh.t
+  val <a href="#val-decodemesh">decodeMesh</a> : read_options -&gt; Word8Vector.vector -&gt; Mesh.t
+  val <a href="#val-encodepoly">encodePoly</a> : write_options -&gt; PolyMesh.t -&gt; Word8Vector.vector
+  val <a href="#val-encodemesh">encodeMesh</a> : write_options -&gt; Mesh.t -&gt; Word8Vector.vector
+  val <a href="#val-readfile">readFile</a> : read_options -&gt; string -&gt; Mesh.t
+  val <a href="#val-writefile">writeFile</a> : write_options -&gt; string -&gt; Mesh.t -&gt; unit
+end
+</pre>
+
+## Types
+
+### <a name="type-read_options"></a>`read_options`
+
+```sml
+type read_options = {
+  limits : MeshLimits.limits,
+  triangulateMode : PolyMesh.triangulate_mode
+}
+```
+
+OFF format read configuration.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-read_options.limits"></a>`limits` | `MeshLimits.limits` |  |
+| <a name="fld-read_options.triangulatemode"></a>`triangulateMode` | `PolyMesh.triangulate_mode` |  |
+
+### <a name="type-write_options"></a>`write_options`
+
+```sml
+type write_options = {
+  binary : bool,
+  writeNormals : bool,
+  writeColors : bool,
+  writeTexcoords : bool
+}
+```
+
+OFF format write configuration.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-write_options.binary"></a>`binary` | `bool` |  |
+| <a name="fld-write_options.writenormals"></a>`writeNormals` | `bool` |  |
+| <a name="fld-write_options.writecolors"></a>`writeColors` | `bool` |  |
+| <a name="fld-write_options.writetexcoords"></a>`writeTexcoords` | `bool` |  |
+
+## Codecs
+
+### <a name="val-defaultreadoptions"></a>`defaultReadOptions`
+
+```sml
+val defaultReadOptions : read_options
+```
+
+Default OFF read options ([`MeshLimits.default`](../../mesh/sig/MESH_LIMITS.md#val-default), `Earcut`).
+
+### <a name="val-defaultwriteoptions"></a>`defaultWriteOptions`
+
+```sml
+val defaultWriteOptions : write_options
+```
+
+Default ASCII OFF write options.
+
+### <a name="val-decodepoly"></a>`decodePoly`
+
+```sml
+val decodePoly : read_options -> Word8Vector.vector -> PolyMesh.t
+```
+
+`decodePoly opts bytes` decodes ASCII or binary OFF/COFF/NOFF/CNOFF/STOFF into [`PolyMesh.t`](../../mesh/sig/POLY_MESH.md#type-t).
+
+### <a name="val-decodemesh"></a>`decodeMesh`
+
+```sml
+val decodeMesh : read_options -> Word8Vector.vector -> Mesh.t
+```
+
+`decodeMesh opts bytes` decodes and triangulates OFF bytes into [`Mesh.t`](../../mesh/sig/MESH.md#type-t).
+
+### <a name="val-encodepoly"></a>`encodePoly`
+
+```sml
+val encodePoly : write_options -> PolyMesh.t -> Word8Vector.vector
+```
+
+`encodePoly opts pm` serializes [`PolyMesh.t`](../../mesh/sig/POLY_MESH.md#type-t) to OFF bytes.
+
+### <a name="val-encodemesh"></a>`encodeMesh`
+
+```sml
+val encodeMesh : write_options -> Mesh.t -> Word8Vector.vector
+```
+
+`encodeMesh opts m` serializes [`Mesh.t`](../../mesh/sig/MESH.md#type-t) to OFF bytes.
+
+### <a name="val-readfile"></a>`readFile`
+
+```sml
+val readFile : read_options -> string -> Mesh.t
+```
+
+`readFile opts path` loads an OFF file from disk into [`Mesh.t`](../../mesh/sig/MESH.md#type-t).
+
+### <a name="val-writefile"></a>`writeFile`
+
+```sml
+val writeFile : write_options -> string -> Mesh.t -> unit
+```
+
+`writeFile opts path m` writes `m` to disk as an OFF file.
+
+---
+
+<sub>Generated by runedoc from lib/mesh/io/mesh\_off\_sig.sml; do not edit.</sub>

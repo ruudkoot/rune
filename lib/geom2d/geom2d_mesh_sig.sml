@@ -231,4 +231,12 @@ sig
     angleRad : real,
     area : real
   } option
+
+  (* `triangulatePolygon poly` triangulates a simple polygon with zero or more holes via constrained earcut using exact `orient2d`.
+
+     Returns vertex positions `points` and counter-clockwise triangle index triples `triangles`. *)
+  val triangulatePolygon : polygon_with_holes -> {
+    points : Geom2d.point vector,
+    triangles : (int * int * int) vector
+  }
 end
