@@ -19,9 +19,9 @@ structure MlMatrix :> ML_MATRIX
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`MlMatrix`](../str/MlMatrix.md) | Design matrix abstraction (`Tensor.f64` dense or `SparseLinAlg.csr_mat` sparse), dataset/label/target/weight validators, and row indexing utilities. | [lib/ml/ml\_matrix.sml](../../../../lib/ml/ml_matrix.sml) |
+| [`MlMatrix`](../str/MlMatrix.md) | Design matrix abstraction (`Tensor.f64` dense or `SparseMat.f64` sparse), dataset/label/target/weight validators, and row indexing utilities. | [lib/ml/ml\_matrix.sml](../../../../lib/ml/ml_matrix.sml) |
 
-Design matrix abstraction ([`Tensor.f64`](../../tensor/sig/TENSOR.md#type-f64) dense or [`SparseLinAlg.csr_mat`](../../math/float/sig/SPARSE_LIN_ALG.md#type-csr_mat)
+Design matrix abstraction ([`Tensor.f64`](../../tensor/sig/TENSOR.md#type-f64) dense or [`SparseMat.f64`](../../sparse/sig/SPARSE_MAT.md#type-f64)
 sparse), dataset/label/target/weight validators, and row indexing utilities.
 
 ## Interface
@@ -31,12 +31,12 @@ signature ML_MATRIX =
 sig
   datatype <a href="#type-design">design</a> =
       <a href="#con-dense">Dense</a> of Tensor.f64
-    | <a href="#con-sparse">Sparse</a> of SparseLinAlg.csr_mat
+    | <a href="#con-sparse">Sparse</a> of SparseMat.f64
   val <a href="#val-nsamples">nSamples</a> : design -&gt; int
   val <a href="#val-nfeatures">nFeatures</a> : design -&gt; int
   val <a href="#val-todense">toDense</a> : design -&gt; Tensor.f64
   val <a href="#val-validatedense2d">validateDense2d</a> : {<a href="#fld-validatedense2d.allownan">allowNaN</a> : bool} -&gt; Tensor.f64 -&gt; int * int
-  val <a href="#val-validatesparse">validateSparse</a> : SparseLinAlg.csr_mat -&gt; int * int
+  val <a href="#val-validatesparse">validateSparse</a> : SparseMat.f64 -&gt; int * int
   val <a href="#val-validatelabels">validateLabels</a> : int * Tensor.i64 -&gt; {<a href="#fld-validatelabels.classes">classes</a> : Tensor.i64, <a href="#fld-validatelabels.counts">counts</a> : Tensor.i64}
   val <a href="#val-validatetarget1d">validateTarget1d</a> : int * Tensor.f64 -&gt; unit
   val <a href="#val-validatetarget2d">validateTarget2d</a> : int * Tensor.f64 -&gt; int
@@ -53,7 +53,7 @@ end
 ```sml
 datatype design =
     Dense of Tensor.f64
-  | Sparse of SparseLinAlg.csr_mat
+  | Sparse of SparseMat.f64
 ```
 
 Unified feature design matrix accepting dense tensors or sparse CSR matrices.
@@ -61,7 +61,7 @@ Unified feature design matrix accepting dense tensors or sparse CSR matrices.
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-dense"></a>`Dense` | `Tensor.f64` | Dense `[nSamples, nFeatures]` `Tensor.f64` matrix. |
-| <a name="con-sparse"></a>`Sparse` | `SparseLinAlg.csr_mat` | Sparse `[nSamples, nFeatures]` CSR matrix. |
+| <a name="con-sparse"></a>`Sparse` | `SparseMat.f64` | Sparse `[nSamples, nFeatures]` matrix. |
 
 ### <a name="val-nsamples"></a>`nSamples`
 
@@ -110,7 +110,7 @@ val validateDense2d : {allowNaN : bool} -> Tensor.f64 -> int * int
 ### <a name="val-validatesparse"></a>`validateSparse`
 
 ```sml
-val validateSparse : SparseLinAlg.csr_mat -> int * int
+val validateSparse : SparseMat.f64 -> int * int
 ```
 
 `validateSparse a` verifies `a` is non-empty, within resource limits, and has finite entries.

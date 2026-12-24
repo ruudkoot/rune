@@ -1,0 +1,111 @@
+{
+ "signatures": {
+  "SPARSE_PLOT": {
+   "doc": "Publication-grade sparse matrix and solver `Plot.figure` builders over\n`lib/plot` and `lib/viz`: sparsity spy plots, ordering fill-in comparisons,\nelimination trees, Krylov convergence traces, spectra, and AMG hierarchies.\n\n",
+   "page": "sig/SPARSE_PLOT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "plot_opts",
+     "spec": "type plot_opts = {\n  title : string option,\n  xLabel : string option,\n  yLabel : string option,\n  widthPt : real,\n  heightPt : real,\n  theme : SparsePlotTheme.t\n}",
+     "doc": "Figure configuration options shared across all sparse diagnostic plot builders.\n\n",
+     "page": "sig/SPARSE_PLOT.md#type-plot_opts"
+    },
+    {
+     "kind": "val",
+     "name": "defaultOpts",
+     "spec": "val defaultOpts : plot_opts",
+     "doc": "Default sparse plot options (`widthPt = 432.0`, `heightPt = 288.0`, `SparsePlotTheme.publication`).\n\n",
+     "page": "sig/SPARSE_PLOT.md#val-defaultopts"
+    },
+    {
+     "kind": "val",
+     "name": "spyPlot",
+     "spec": "val spyPlot : plot_opts -> {bins : int option} -> 'a SparseMat.t -> Plot.figure",
+     "doc": "`spyPlot opts {bins} a` builds a sparsity pattern figure for `a`.\n\nUses direct scatter markers when `bins = NONE`, `max(rows a, cols a) <= 2000`,\nand `nnz a <= 50000`, and a density-binned heatmap otherwise.\n\n",
+     "page": "sig/SPARSE_PLOT.md#val-spyplot"
+    },
+    {
+     "kind": "val",
+     "name": "orderingComparePlot",
+     "spec": "val orderingComparePlot : plot_opts -> {\n  orderings : (string * SparseOrder.ordering) list,\n  showCholFill : bool\n} -> 'a SparseMat.t -> Plot.figure",
+     "doc": "`orderingComparePlot opts {orderings, showCholFill} a` compares reordered sparsity patterns side-by-side.\n\nAnnotates each panel with `nnz` and, when `showCholFill = true` on a square matrix,\nsymbolic Cholesky factor fill counts from `SparseOrder.symbolicCholesky`.\n\n",
+     "page": "sig/SPARSE_PLOT.md#val-orderingcompareplot"
+    },
+    {
+     "kind": "val",
+     "name": "eliminationTreePlot",
+     "spec": "val eliminationTreePlot : plot_opts -> {\n  parent : int vector,\n  colCounts : int vector option\n} -> Plot.figure",
+     "doc": "`eliminationTreePlot opts {parent, colCounts}` plots an elimination forest and optional column counts.\n\n",
+     "page": "sig/SPARSE_PLOT.md#val-eliminationtreeplot"
+    },
+    {
+     "kind": "val",
+     "name": "krylovConvergencePlot",
+     "spec": "val krylovConvergencePlot : plot_opts -> {\n  curves : {label : string, history : real vector} list\n} -> Plot.figure",
+     "doc": "`krylovConvergencePlot opts {curves}` plots semilogy residual convergence traces across solvers.\n\n",
+     "page": "sig/SPARSE_PLOT.md#val-krylovconvergenceplot"
+    },
+    {
+     "kind": "val",
+     "name": "spectrumPlot",
+     "spec": "val spectrumPlot : plot_opts -> {\n  eigenvalues : Tensor.c128 option,\n  singularValues : Tensor.f64 option\n} -> Plot.figure",
+     "doc": "`spectrumPlot opts {eigenvalues, singularValues}` plots complex eigenvalues and/or a singular-value scree curve.\n\n",
+     "page": "sig/SPARSE_PLOT.md#val-spectrumplot"
+    },
+    {
+     "kind": "val",
+     "name": "amgHierarchyPlot",
+     "spec": "val amgHierarchyPlot : plot_opts -> 'a SparsePrecond.amg_hierarchy -> Plot.figure",
+     "doc": "`amgHierarchyPlot opts h` plots per-level unknowns and matrix nonzeros across AMG hierarchy `h`.\n\n",
+     "page": "sig/SPARSE_PLOT.md#val-amghierarchyplot"
+    }
+   ]
+  },
+  "SPARSE_PLOT_THEME": {
+   "doc": "Visual themes for sparse matrix spy plots, fill-in comparisons, Krylov\nconvergence traces, eigenvalue spectra, and AMG hierarchy diagnostics.\n\n",
+   "page": "sig/SPARSE_PLOT_THEME.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t = {\n  plotTheme : PlotTheme.t,\n  palette : Color.t vector,\n  densityCmap : (real * Color.t) list,\n  spyColor : Color.t,\n  fillColor : Color.t,\n  spectrumColor : Color.t,\n  highlightColor : Color.t\n}",
+     "doc": "Visual theme pairing a `PlotTheme.t` with sparse-specific colors and density colormap.\n\n",
+     "page": "sig/SPARSE_PLOT_THEME.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "publication",
+     "spec": "val publication : t",
+     "doc": "Clean light-background publication theme derived from `PlotTheme.publication`.\n\n",
+     "page": "sig/SPARSE_PLOT_THEME.md#val-publication"
+    },
+    {
+     "kind": "val",
+     "name": "dark",
+     "spec": "val dark : t",
+     "doc": "High-contrast dark-background theme derived from `PlotTheme.dark`.\n\n",
+     "page": "sig/SPARSE_PLOT_THEME.md#val-dark"
+    },
+    {
+     "kind": "val",
+     "name": "withPlotTheme",
+     "spec": "val withPlotTheme : PlotTheme.t -> t -> t",
+     "doc": "`withPlotTheme pt th` replaces the underlying `PlotTheme.t` of `th` with `pt`.\n\n",
+     "page": "sig/SPARSE_PLOT_THEME.md#val-withplottheme"
+    },
+    {
+     "kind": "val",
+     "name": "withSizePt",
+     "spec": "val withSizePt : real * real -> t -> t",
+     "doc": "`withSizePt (w, h) th` updates the default figure size of `th`'s `plotTheme` to `(w, h)` points.\n\n",
+     "page": "sig/SPARSE_PLOT_THEME.md#val-withsizept"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "SparsePlot": "SPARSE_PLOT",
+  "SparsePlotTheme": "SPARSE_PLOT_THEME"
+ }
+}

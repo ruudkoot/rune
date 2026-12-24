@@ -498,7 +498,7 @@ struct
           let
             val cnt = Int.min (batchSize, nRows - start)
             val idxVec = Vector.tabulate (cnt, fn i => start + i)
-            val xb = SparseLinAlg.sliceRows (x, idxVec)
+            val xb = SparseMat.sliceRows (x, idxVec)
             val yb = T.fromVector D.i64 ([cnt], Vector.tabulate (cnt, fn i =>
               Int64.fromInt (Real.round (RealVector.sub (yRv, start + i)))))
             val m' = MlLinear.partialFitSgdClassifier sgdCfg modelOpt {x = MlMatrix.Sparse xb, y = yb, classes = SOME cls}
@@ -506,14 +506,14 @@ struct
             trainBatches (start + cnt, SOME m')
           end
       val fitted = trainBatches (0, NONE)
-      val probe = SparseLinAlg.fromTriplets {
+      val probe = SparseMat.fromTriplets TensorDtype.f64 {
         rows = 2,
         cols = nFeatures,
         entries = [(0, 0, 1.0), (0, 2, 0.5), (1, 1, 1.0), (1, 3, 0.5)]
       }
       val preds = T.toList (MlLinear.predictSgdClassifier fitted (MlMatrix.Sparse probe))
     in
-      SparseLinAlg.rows x = nRows
+      SparseMat.rows x = nRows
       andalso nFeatures = 4
       andalso preds = [Int64.fromInt 0, Int64.fromInt 1]
     end

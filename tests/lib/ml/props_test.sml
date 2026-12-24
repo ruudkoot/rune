@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property collections random tensor math/float math/stats ml *)
+(* libraries: test/unit test/property collections random tensor sparse math/float math/stats ml *)
 (* QuickCheck algebraic laws and invariance properties for lib/ml:
    1. Preprocessing round-trip invertibility (inverseTransform o transform = id)
       across StandardScaler, MinMaxScaler, RobustScaler, MaxAbsScaler (dense &
@@ -111,7 +111,7 @@ struct
                 (MlPreproc.transformMaxAbsScaler maD (MlMatrix.Dense xGen)))
             val maDOk = Tensor.allClose {rtol = 1.0e~11, atol = 1.0e~11, equalNan = false} (xGen, xMaDInv)
 
-            val sp = SparseLinAlg.fromTensor {tol = 0.0} xGen
+            val sp = SparseMat.fromTensor {tol = 0.0} xGen
             val maS = MlPreproc.fitMaxAbsScaler (MlMatrix.Sparse sp)
             val xMaSInv = MlMatrix.toDense
               (MlPreproc.inverseTransformMaxAbsScaler maS

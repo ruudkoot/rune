@@ -1,5 +1,5 @@
 (* Node overlap removal and topology-preserving compaction: VPSC, FTA,
-   Graphviz PRISM over Delaunay/SparseLinAlg, Gephi Noverlap, and Spore compaction.
+   Graphviz PRISM over Delaunay and `SparseKrylov.cg`, Gephi Noverlap, and Spore compaction.
 
    Implements: GRAPH_OVERLAP *)
 structure GraphOverlap :> GRAPH_OVERLAP =
@@ -547,14 +547,27 @@ struct
                       addDiag 0
                     end
 
-                  val lMat = SparseLinAlg.fromTriplets {rows = n, cols = n, entries = !triplets}
-                  val bxVec = Vector.tabulate (n, fn i => Array.sub (rhsX, i))
-                  val byVec = Vector.tabulate (n, fn i => Array.sub (rhsY, i))
-                  val x0 = Vector.tabulate (n, fn i => !(#cx (Vector.sub (sts, i))))
-                  val y0 = Vector.tabulate (n, fn i => !(#cy (Vector.sub (sts, i))))
-                  val cgOpts = {tol = 1.0e~7, maxIter = Int.max (60, 4 * n), precond = SparseLinAlg.PrecondJacobi}
-                  val solX = #solution (SparseLinAlg.solveCg cgOpts (lMat, bxVec, SOME x0))
-                  val solY = #solution (SparseLinAlg.solveCg cgOpts (lMat, byVec, SOME y0))
+                  val lMat = SparseMat.fromTriplets TensorDtype.f64 {rows = n, cols = n, entries = !triplets}
+                  val bxVec = Tensor.fromVector TensorDtype.f64 ([n], Vector.tabulate (n, fn i => Array.sub (rhsX, i)))
+                  val byVec = Tensor.fromVector TensorDtype.f64 ([n], Vector.tabulate (n, fn i => Array.sub (rhsY, i)))
+                  val x0 = Tensor.fromVector TensorDtype.f64 ([n], Vector.tabulate (n, fn i => !(#cx (Vector.sub (sts, i)))))
+                  val y0 = Tensor.fromVector TensorDtype.f64 ([n], Vector.tabulate (n, fn i => !(#cy (Vector.sub (sts, i)))))
+                  val dOpts = SparseKrylov.defaultOptions
+                  val cgOpts : SparseKrylov.options = {
+                    rtol = 1.0e~7, atol = 0.0, maxIter = Int.max (60, 4 * n),
+                    restart = #restart dOpts, outerK = #outerK dOpts,
+                    s = #s dOpts, ell = #ell dOpts, damp = #damp dOpts,
+                    btol = #btol dOpts, conlim = #conlim dOpts,
+                    precondSide = #precondSide dOpts, callback = NONE
+                  }
+                  val opL = LinearOp.fromSparse lMat
+                  val precond = SparsePrecond.build SparsePrecond.PrecondJacobi lMat
+                  val solX = Tensor.toVector (#solution (SparseKrylov.cg cgOpts {
+                    a = opL, b = bxVec, x0 = SOME x0, precond = SOME precond
+                  }))
+                  val solY = Tensor.toVector (#solution (SparseKrylov.cg cgOpts {
+                    a = opL, b = byVec, x0 = SOME y0, precond = SOME precond
+                  }))
                 in
                   Vector.appi (fn (i, st) =>
                     (#cx st := Vector.sub (solX, i);

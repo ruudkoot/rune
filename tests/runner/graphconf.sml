@@ -2,7 +2,7 @@
    Graph Format Conformance Runner (`bin/rune-external graphconf`,
    docs/plans/lib/graphviz.md M21).
 
-   Cross-checks lib/math (SparseLinAlg), lib/geom2d (Geom2dMesh), lib/graph,
+   Cross-checks lib/sparse (SparseMat/SparseOrder/SparseChol/SparsePrecond/SparseKrylov/SparseEigen), lib/geom2d (Geom2dMesh), lib/graph,
    and lib/graphio against:
      1. Golden KAT fixtures under tests/lib/graph/fixtures/ and
         tests/lib/graphio/fixtures/ (Graph6/Sparse6/Digraph6, Matrix Market,
@@ -343,7 +343,7 @@ struct
 
   (* ---- Section 2: Python NumPy + SciPy Differential Oracle ---- *)
 
-  fun makeGridSpd (gx : int, gy : int) : SparseLinAlg.csr_mat * (int * int * real) list =
+  fun makeGridSpd (gx : int, gy : int) : SparseMat.f64 * (int * int * real) list =
     let
       val n = gx * gy
       val entries = ref ([] : (int * int * real) list)
@@ -367,7 +367,7 @@ struct
       val () = if n > 0 then entries := (0, 0, 1.0) :: !entries else ()
       val es = !entries
     in
-      (SparseLinAlg.fromTriplets {rows = n, cols = n, entries = es}, es)
+      (SparseMat.fromTriplets TensorDtype.f64 {rows = n, cols = n, entries = es}, es)
     end
 
   fun runScipyOracle (c : ctx) : unit =
@@ -388,7 +388,7 @@ struct
         withWorkDir (#keep c) "graphconf-scipy" (fn dir =>
           let
             (* Prepare deterministic test instances in SML and serialize spec for SciPy *)
-            (* 1. SparseLinAlg: 12x12 = 144 SPD grid Laplacian + 20-node barbell Laplacian *)
+            (* 1. lib/sparse: 12x12 = 144 SPD grid Laplacian + 20-node barbell Laplacian *)
             val nGrid = 12 * 12
             val (aSpd, spdTriplets) = makeGridSpd (12, 12)
             val rhsSpd = Vector.tabulate (nGrid, fn i => Real.fromInt ((i mod 7) - 3) * 0.5 + 1.0)
@@ -403,7 +403,7 @@ struct
             ]
             val lapEntries =
               List.concat (List.map (fn (u, v) => [(u, v, ~1.0), (v, u, ~1.0), (u, u, 1.0), (v, v, 1.0)]) eigEdges)
-            val aLap = SparseLinAlg.fromTriplets {rows = 20, cols = 20, entries = lapEntries}
+            val aLap = SparseMat.fromTriplets TensorDtype.f64 {rows = 20, cols = 20, entries = lapEntries}
 
             (* 2. Geom2dMesh: deterministic 32 points *)
             val meshPts = Vector.tabulate (32, fn i =>
@@ -577,17 +577,32 @@ struct
                 fun getInt k =
                   Option.getOpt (Int.fromString (getStr k), ~1)
 
-                (* 2a. SparseLinAlg solveCg & solveSparseSym *)
+                (* 2a. SparseKrylov.cg & SparseChol.solve *)
                 val () =
                   if not (wantSection (c, "scipy/sparse-cg-ldl")) then ()
                   else
                     let
-                      val rJac = SparseLinAlg.solveCg {tol = 1.0e~12, maxIter = 500, precond = SparseLinAlg.PrecondJacobi} (aSpd, rhsSpd, NONE)
-                      val rIc0 = SparseLinAlg.solveCg {tol = 1.0e~12, maxIter = 500, precond = SparseLinAlg.PrecondIc0} (aSpd, rhsSpd, NONE)
-                      val xLdl = SparseLinAlg.solveSparseSym (aSpd, rhsSpd)
-                      fun maxErr v =
-                        Vector.foldli (fn (i, x, mx) =>
-                          Real.max (mx, Real.abs (x - getReal ("spd_x_" ^ Int.toString i)))) 0.0 v
+                      val dOpts = SparseKrylov.defaultOptions
+                      val cgOpts : SparseKrylov.options = {
+                        rtol = 1.0e~12, atol = 0.0, maxIter = 500,
+                        restart = #restart dOpts, outerK = #outerK dOpts,
+                        s = #s dOpts, ell = #ell dOpts, damp = #damp dOpts,
+                        btol = #btol dOpts, conlim = #conlim dOpts,
+                        precondSide = #precondSide dOpts, callback = NONE
+                      }
+                      val bTen = Tensor.fromVector TensorDtype.f64 ([nGrid], rhsSpd)
+                      val opSpd = LinearOp.fromSparse aSpd
+                      val pJac = SparsePrecond.build SparsePrecond.PrecondJacobi aSpd
+                      val pIc0 = SparsePrecond.build SparsePrecond.PrecondIc0 aSpd
+                      val rJac = SparseKrylov.cg cgOpts {a = opSpd, b = bTen, x0 = NONE, precond = SOME pJac}
+                      val rIc0 = SparseKrylov.cg cgOpts {a = opSpd, b = bTen, x0 = NONE, precond = SOME pIc0}
+                      val xLdl = SparseChol.solve SparseChol.defaultOptions (aSpd, bTen)
+                      fun maxErr (t : Tensor.f64) =
+                        let val v = Tensor.toVector t
+                        in
+                          Vector.foldli (fn (i, x, mx) =>
+                            Real.max (mx, Real.abs (x - getReal ("spd_x_" ^ Int.toString i)))) 0.0 v
+                        end
                       val eJac = maxErr (#solution rJac)
                       val eIc0 = maxErr (#solution rIc0)
                       val eLdl = maxErr xLdl
@@ -595,21 +610,27 @@ struct
                         andalso eJac < 1.0e~8 andalso eIc0 < 1.0e~8 andalso eLdl < 1.0e~8
                     in
                       recordBool (c, "scipy/sparse-cg-ldl", ok,
-                        "144x144 SPD maxErr Jacobi=" ^ fmtSci eJac ^ ", IC0=" ^ fmtSci eIc0 ^ ", LDL^T=" ^ fmtSci eLdl)
+                        "144x144 SPD maxErr Jacobi=" ^ fmtSci eJac ^ ", IC0=" ^ fmtSci eIc0 ^ ", Chol=" ^ fmtSci eLdl)
                     end
 
-                (* 2b. SparseLinAlg symEigenSmallest, symEigenLargest, rcmOrder *)
+                (* 2b. SparseEigen.eigsh & SparseOrder.rcmOrder *)
                 val () =
                   if not (wantSection (c, "scipy/sparse-eigen-rcm")) then ()
                   else
                     let
-                      val eMin = SparseLinAlg.symEigenSmallest {k = 4, tol = 1.0e~11, maxIter = 400, seed = 0w42} aLap
-                      val eMax = SparseLinAlg.symEigenLargest {k = 4, tol = 1.0e~11, maxIter = 400, seed = 0w42} aLap
+                      val eMin = SparseEigen.eigsh {
+                        k = 4, which = SparseEigen.SmallestAlg, tol = 1.0e~11,
+                        maxIter = 400, ncv = NONE, mode = SparseEigen.ModeRegular, seed = 0w42
+                      } {a = aLap, b = NONE}
+                      val eMax = SparseEigen.eigsh {
+                        k = 4, which = SparseEigen.LargestAlg, tol = 1.0e~11,
+                        maxIter = 400, ncv = NONE, mode = SparseEigen.ModeRegular, seed = 0w42
+                      } {a = aLap, b = NONE}
                       val minOk = #converged eMin andalso
-                        List.all (fn i => approxAbs (1.0e~7, Vector.sub (#values eMin, i), getReal ("eig_min_" ^ Int.toString i))) [0, 1, 2, 3]
+                        List.all (fn i => approxAbs (1.0e~7, Tensor.get (#values eMin, [i]), getReal ("eig_min_" ^ Int.toString i))) [0, 1, 2, 3]
                       val maxOk = #converged eMax andalso
-                        List.all (fn i => approxAbs (1.0e~7, Vector.sub (#values eMax, i), getReal ("eig_max_" ^ Int.toString i))) [0, 1, 2, 3]
-                      val perm = SparseLinAlg.rcmOrder aLap
+                        List.all (fn i => approxAbs (1.0e~7, Tensor.get (#values eMax, [i]), getReal ("eig_max_" ^ Int.toString i))) [0, 1, 2, 3]
+                      val perm = SparseOrder.rcmOrder aLap
                       val nL = Vector.length perm
                       val inv = Array.array (nL, ~1)
                       val () = Vector.appi (fn (newIdx, oldIdx) =>
@@ -743,16 +764,19 @@ struct
                       val sccRes = GraphTraverse.sccTarjan (GraphCsr.fullView gScc)
                       val sccOk = #count sccRes = getInt "n_scc"
 
-                      val lapEig = SparseLinAlg.symEigenSmallest {k = 2, tol = 1.0e~11, maxIter = 400, seed = 0w1} aLap
+                      val lapEig = SparseEigen.eigsh {
+                        k = 2, which = SparseEigen.SmallestAlg, tol = 1.0e~11,
+                        maxIter = 400, ncv = NONE, mode = SparseEigen.ModeRegular, seed = 0w1
+                      } {a = aLap, b = NONE}
                       val lapOk = #converged lapEig
-                        andalso approxAbs (1.0e~8, Vector.sub (#values lapEig, 0), 0.0)
-                        andalso approxAbs (1.0e~7, Vector.sub (#values lapEig, 1), getReal "eig_min_1")
+                        andalso approxAbs (1.0e~8, Tensor.get (#values lapEig, [0]), 0.0)
+                        andalso approxAbs (1.0e~7, Tensor.get (#values lapEig, [1]), getReal "eig_min_1")
                     in
                       recordBool (c, "scipy/csgraph-flow-match-scc",
                         flowOk andalso bipOk andalso assignOk andalso sccOk andalso lapOk,
                         "Dinic=" ^ fmtSci dinicVal ^ ", HopcroftKarp=" ^ Int.toString bipSize
                         ^ ", Hungarian=" ^ fmtSci hCost ^ ", SCC=" ^ Int.toString (#count sccRes)
-                        ^ ", Fiedler=" ^ fmtSci (Vector.sub (#values lapEig, 1)))
+                        ^ ", Fiedler=" ^ fmtSci (Tensor.get (#values lapEig, [1])))
                     end
               in
                 ()

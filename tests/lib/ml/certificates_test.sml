@@ -1,4 +1,4 @@
-(* libraries: test/unit collections random tensor math/float math/stats ml *)
+(* libraries: test/unit collections random tensor sparse math/float math/stats ml *)
 (* Exact mathematical optimality certificates for lib/ml:
    1. SVM KKT & dual feasibility certificates across Svc, NuSvc, Svr, NuSvr,
       and OneClassSvm (kktViolation <= tol, sum y_i alpha_i = 0, box bounds,
@@ -361,12 +361,12 @@ struct
       }
       val xBin = #x blobsBin
       val yBin = #y blobsBin
-      val xBinSp = SparseLinAlg.fromTensor {tol = 0.0} xBin
+      val xBinSp = SparseMat.fromTensor {tol = 0.0} xBin
 
       val iris = MlDataset.loadIris ()
       val xIris = #x iris
       val yIris = #y iris
-      val xIrisSp = SparseLinAlg.fromTensor {tol = 0.0} xIris
+      val xIrisSp = SparseMat.fromTensor {tol = 0.0} xIris
 
       fun checkLogisticGradNorm (d : MlMatrix.design, y : Tensor.i64, cVal : real,
                                  fitInt : bool, optTol : real, checkTol : real) : bool =
@@ -487,7 +487,7 @@ struct
       fun checkRidgeNormalEq (x : Tensor.f64, y : Tensor.f64, alpha : real,
                               fitInt : bool, useSparse : bool, tol : real) : bool =
         let
-          val d = if useSparse then MlMatrix.Sparse (SparseLinAlg.fromTensor {tol = 0.0} x)
+          val d = if useSparse then MlMatrix.Sparse (SparseMat.fromTensor {tol = 0.0} x)
                   else MlMatrix.Dense x
           val m = MlLinear.fitRidge {
             alpha = alpha, fitIntercept = fitInt, tol = 1.0e~12, maxIter = 2000

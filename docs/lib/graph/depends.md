@@ -7,7 +7,7 @@ five of `Int8`), with a structure and the sole signature it implements merged in
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 104 requirements across 40 files become 20 nodes and 22 arrows.
+that what is left is the shape of the library and not a wall of lines: the 109 requirements across 42 files become 21 nodes and 23 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,7 +23,7 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Mathematics, time, and finance<br>(20)"]
+  a0["Mathematics, time, and finance<br>(21)"]
 ```
 
 ## Mathematics, time, and finance
@@ -33,45 +33,47 @@ flowchart TD
   n0["GraphError : GRAPH_ERROR"]
   n1["GraphLimits : GRAPH_LIMITS"]
   n2["GraphCsr : GRAPH_CSR"]
-  n3["Graph : GRAPH"]
-  n4["GraphBuilder : GRAPH_BUILDER"]
-  n5["GraphEmbed : GRAPH_EMBED"]
-  n6["GraphHierarchy : GRAPH_HIERARCHY"]
-  n7["GraphHyper : GRAPH_HYPER"]
-  n8["GraphDynamic : GRAPH_DYNAMIC"]
-  n9["GraphTraverse : GRAPH_TRAVERSE"]
-  n10["GraphPath : GRAPH_PATH"]
-  n11["GraphFlow : GRAPH_FLOW"]
-  n12["GraphMatch : GRAPH_MATCH"]
-  n13["GraphPlanar : GRAPH_PLANAR"]
-  n14["GraphStruct : GRAPH_STRUCT"]
-  n15["GraphCentrality : GRAPH_CENTRALITY"]
-  n16["GraphCommunity : GRAPH_COMMUNITY"]
-  n17["GraphIso : GRAPH_ISO"]
-  n18["GraphExact : GRAPH_EXACT"]
-  n19["GraphGen : GRAPH_GEN"]
+  n3["GraphSparse : GRAPH_SPARSE"]
+  n4["Graph : GRAPH"]
+  n5["GraphBuilder : GRAPH_BUILDER"]
+  n6["GraphEmbed : GRAPH_EMBED"]
+  n7["GraphHierarchy : GRAPH_HIERARCHY"]
+  n8["GraphHyper : GRAPH_HYPER"]
+  n9["GraphDynamic : GRAPH_DYNAMIC"]
+  n10["GraphTraverse : GRAPH_TRAVERSE"]
+  n11["GraphPath : GRAPH_PATH"]
+  n12["GraphFlow : GRAPH_FLOW"]
+  n13["GraphMatch : GRAPH_MATCH"]
+  n14["GraphPlanar : GRAPH_PLANAR"]
+  n15["GraphStruct : GRAPH_STRUCT"]
+  n16["GraphCentrality : GRAPH_CENTRALITY"]
+  n17["GraphCommunity : GRAPH_COMMUNITY"]
+  n18["GraphIso : GRAPH_ISO"]
+  n19["GraphExact : GRAPH_EXACT"]
+  n20["GraphGen : GRAPH_GEN"]
   n1 --> n0
   n2 --> n1
   n3 --> n2
-  n4 --> n3
-  n5 --> n3
-  n6 --> n2
-  n7 --> n3
-  n8 --> n3
-  n9 --> n2
-  n10 --> n9
-  n11 --> n2
-  n12 --> n11
-  n13 --> n5
-  n14 --> n2
+  n4 --> n2
+  n5 --> n4
+  n6 --> n4
+  n7 --> n2
+  n8 --> n4
+  n9 --> n4
+  n10 --> n2
+  n11 --> n10
+  n12 --> n2
+  n13 --> n12
+  n14 --> n6
   n15 --> n2
-  n16 --> n15
-  n16 --> n6
-  n16 --> n9
-  n17 --> n2
-  n18 --> n14
-  n18 --> n9
-  n19 --> n2
+  n16 --> n3
+  n17 --> n16
+  n17 --> n7
+  n17 --> n10
+  n18 --> n2
+  n19 --> n15
+  n19 --> n10
+  n20 --> n2
 ```
 
 ---

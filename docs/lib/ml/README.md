@@ -5,7 +5,7 @@ design-matrix validation, benchmark and synthetic datasets, comprehensive
 evaluation metrics, and composable estimator pipelines.
 
 Provides [`MlError`](str/MlError.md) for structured error codes and pre-allocation resource
-limits; [`MlMatrix`](str/MlMatrix.md) for dense `Tensor.f64` and sparse `SparseLinAlg.csr_mat`
+limits; [`MlMatrix`](str/MlMatrix.md) for dense `Tensor.f64` and sparse `SparseMat.f64`
 design matrices, label/target/weight validation, and row indexing; [`MlDataset`](str/MlDataset.md)
 for embedded Iris and Wine benchmarks and deterministic synthetic generators;
 [`MlMetrics`](str/MlMetrics.md) for classification, regression, clustering, ranking, and calibration
@@ -35,7 +35,7 @@ This library is Rune-only: compiled, documented, and executed exclusively with
 | [`ML_GP`](sig/ML_GP.md) | Gaussian process regression and Laplace-approximated classification over a composable kernel algebra with ARD length scales and analytical marginal likelihood gradients. |
 | [`ML_HPO`](sig/ML_HPO.md) | Hyperparameter optimization over [`MlPipe`](str/MlPipe.md) specs and [`MlSelect`](str/MlSelect.md) CV splits: grid search, random search, successive halving, and GP-surrogate Bayesian optimization with `Optimize.lbfgsBTensor` acquisition maximization. |
 | [`ML_LINEAR`](sig/ML_LINEAR.md) | Linear models for regression and classification, coordinate-descent sparse regularization paths, discriminant analysis, online SGD learners, and Naive Bayes classifiers with dense and sparse CSR support. |
-| [`ML_MATRIX`](sig/ML_MATRIX.md) | Design matrix abstraction (`Tensor.f64` dense or `SparseLinAlg.csr_mat` sparse), dataset/label/target/weight validators, and row indexing utilities. |
+| [`ML_MATRIX`](sig/ML_MATRIX.md) | Design matrix abstraction (`Tensor.f64` dense or `SparseMat.f64` sparse), dataset/label/target/weight validators, and row indexing utilities. |
 | [`ML_METRICS`](sig/ML_METRICS.md) | Classification, regression, clustering, ranking, and probability calibration evaluation metrics plus composable scorer objects for cross-validation and hyperparameter optimization. |
 | [`ML_NEIGHBORS`](sig/ML_NEIGHBORS.md) | Spatial neighbor search indexes (`Brute`, `KdTree`, `BallTree`) across dense and sparse designs, k-NN and radius classifiers/regressors, and Nearest Centroid with optional shrinkage. |
 | [`ML_PIPE`](sig/ML_PIPE.md) | First-class open value-level estimator and transformer composition: pipelines, feature unions, column transformers, target transforms, multiclass/multioutput wrappers, voting, stacking, and bagging. |

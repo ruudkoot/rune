@@ -605,7 +605,7 @@ sig
   val spectralEmbedding : spectral_embed_result -> Tensor.f64
 
   (* `spectralEmbedAffinity res` returns the symmetric sparse affinity matrix used by `res`. *)
-  val spectralEmbedAffinity : spectral_embed_result -> SparseLinAlg.csr_mat
+  val spectralEmbedAffinity : spectral_embed_result -> SparseMat.f64
 
   (* `fitTsne cfg x` computes 2-D/3-D t-SNE via exact `O(n^2)` or Barnes-Hut quadtree/octree forces.
 
@@ -632,7 +632,7 @@ sig
   val umapEmbedding : umap_model -> Tensor.f64
 
   (* `umapInfo m` returns training embedding, fitted curve parameters `(a, b)`, and fuzzy simplicial graph. *)
-  val umapInfo : umap_model -> {embedding : Tensor.f64, a : real, b : real, graph : SparseLinAlg.csr_mat}
+  val umapInfo : umap_model -> {embedding : Tensor.f64, a : real, b : real, graph : SparseMat.f64}
 
   (* ---- First-Class `MlPipe` Adapters ---- *)
 

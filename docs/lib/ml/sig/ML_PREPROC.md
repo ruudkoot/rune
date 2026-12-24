@@ -131,7 +131,7 @@ sig
   val <a href="#val-fromlabelencoderspec">fromLabelEncoderSpec</a> : string vector -&gt; label_encoder
   val <a href="#val-fitonehot">fitOneHot</a> : {<a href="#fld-fitonehot.handleunknown">handleUnknown</a> : string} -&gt; Tensor.f64 -&gt; one_hot_encoder
   val <a href="#val-transformonehotdense">transformOneHotDense</a> : one_hot_encoder -&gt; Tensor.f64 -&gt; Tensor.f64
-  val <a href="#val-transformonehotsparse">transformOneHotSparse</a> : one_hot_encoder -&gt; Tensor.f64 -&gt; SparseLinAlg.csr_mat
+  val <a href="#val-transformonehotsparse">transformOneHotSparse</a> : one_hot_encoder -&gt; Tensor.f64 -&gt; SparseMat.f64
   val <a href="#val-inversetransformonehot">inverseTransformOneHot</a> : one_hot_encoder -&gt; Tensor.f64 -&gt; Tensor.f64
   val <a href="#val-onehotcategories">oneHotCategories</a> : one_hot_encoder -&gt; Tensor.f64 vector
   val <a href="#val-fromonehotspec">fromOneHotSpec</a> : {<a href="#fld-fromonehotspec.categories">categories</a> : Tensor.f64 vector, <a href="#fld-fromonehotspec.handleunknown">handleUnknown</a> : string} -&gt; one_hot_encoder
@@ -1141,7 +1141,7 @@ val transformOneHotDense : one_hot_encoder -> Tensor.f64 -> Tensor.f64
 ### <a name="val-transformonehotsparse"></a>`transformOneHotSparse`
 
 ```sml
-val transformOneHotSparse : one_hot_encoder -> Tensor.f64 -> SparseLinAlg.csr_mat
+val transformOneHotSparse : one_hot_encoder -> Tensor.f64 -> SparseMat.f64
 ```
 
 `transformOneHotSparse enc x` encodes rows of `x` into a sparse CSR binary indicator matrix.

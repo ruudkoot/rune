@@ -1,0 +1,2 @@
+libraries sparse sparse/plot plot draw svg svg/draw font color geom2d image viz tensor end
+files poisson_amg_vs_chol.sml end

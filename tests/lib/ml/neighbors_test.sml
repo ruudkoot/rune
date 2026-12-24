@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor math/float math/stats ml *)
+(* libraries: test/unit random tensor sparse math/float math/stats ml *)
 (* Unit tests for MlNeighbors: Brute/KdTree/BallTree parity, all distance
    metrics, sparse CSR queries, kneighborsGraph, k-NN/radius/NearestCentroid
    estimators, MlPipe adapters, and error handling. *)
@@ -206,7 +206,7 @@ struct
 
   fun testSparseCsrQueriesAndGraph () =
     let
-      val spTrain = SparseLinAlg.fromTriplets {
+      val spTrain = SparseMat.fromTriplets TensorDtype.f64 {
         rows = 6, cols = 5,
         entries = [
           (0, 0, 1.0), (0, 3, 2.0),
@@ -217,7 +217,7 @@ struct
           (5, 0, 0.0) (* empty/zero row *)
         ]
       }
-      val spQuery = SparseLinAlg.fromTriplets {
+      val spQuery = SparseMat.fromTriplets TensorDtype.f64 {
         rows = 3, cols = 5,
         entries = [
           (0, 0, 1.0), (0, 3, 2.0),
@@ -225,8 +225,8 @@ struct
           (2, 2, 3.5)
         ]
       }
-      val denseTrain = SparseLinAlg.toTensor spTrain
-      val denseQuery = SparseLinAlg.toTensor spQuery
+      val denseTrain = SparseMat.toTensor spTrain
+      val denseQuery = SparseMat.toTensor spQuery
       val metrics = [
         ("Sparse Euclidean", MlNeighbors.MetricEuclidean, 1.5),
         ("Sparse SqEuclidean", MlNeighbors.MetricSqEuclidean, 2.0),
@@ -249,6 +249,20 @@ struct
 
           val refRad = MlNeighbors.radiusNeighbors dIdx {x = MlMatrix.Dense denseQuery, radius = rad}
           val ssRad = MlNeighbors.radiusNeighbors sIdx {x = MlMatrix.Sparse spQuery, radius = rad}
+          val dsRad = MlNeighbors.radiusNeighbors dIdx {x = MlMatrix.Sparse spQuery, radius = rad}
+
+          (* Non-CSR (COO / CSC) sparse inputs against Dense Brute and Sparse Brute *)
+          val spQueryCoo = SparseMat.toCoo spQuery
+          val spQueryCsc = SparseMat.toCsc spQuery
+          val spTrainCoo = SparseMat.toCoo spTrain
+          val sCooIdx = MlNeighbors.fitIndex {algo = MlNeighbors.AutoAlgo, metric = met, leafSize = 10}
+                          (MlMatrix.Sparse spTrainCoo)
+          val dsCooKnn = MlNeighbors.kneighbors dIdx {x = MlMatrix.Sparse spQueryCoo, nNeighbors = 3}
+          val dsCscKnn = MlNeighbors.kneighbors dIdx {x = MlMatrix.Sparse spQueryCsc, nNeighbors = 3}
+          val dsCooRad = MlNeighbors.radiusNeighbors dIdx {x = MlMatrix.Sparse spQueryCoo, radius = rad}
+          val dsCscRad = MlNeighbors.radiusNeighbors dIdx {x = MlMatrix.Sparse spQueryCsc, radius = rad}
+          val ssCooKnn = MlNeighbors.kneighbors sCooIdx {x = MlMatrix.Sparse spQueryCsc, nNeighbors = 3}
+          val ssCooRad = MlNeighbors.radiusNeighbors sCooIdx {x = MlMatrix.Sparse spQueryCsc, radius = rad}
         in
           check (name ^ " sparse-sparse indices",
             Tensor.toList (#indices refKnn) = Tensor.toList (#indices ssKnn));
@@ -259,9 +273,26 @@ struct
             Tensor.toList (#indices refKnn) = Tensor.toList (#indices sdKnn));
           check (name ^ " dense-sparse indices",
             Tensor.toList (#indices refKnn) = Tensor.toList (#indices dsKnn));
+          check (name ^ " dense-sparse COO/CSC kneighbors indices & distances",
+            Tensor.toList (#indices refKnn) = Tensor.toList (#indices dsCooKnn)
+            andalso Tensor.toList (#indices refKnn) = Tensor.toList (#indices dsCscKnn)
+            andalso Tensor.allClose {rtol = 1.0e~11, atol = 1.0e~11, equalNan = false}
+                      (#distances refKnn, #distances dsCooKnn)
+            andalso Tensor.allClose {rtol = 1.0e~11, atol = 1.0e~11, equalNan = false}
+                      (#distances refKnn, #distances dsCscKnn));
+          check (name ^ " sparse-sparse COO/CSC kneighbors indices",
+            Tensor.toList (#indices refKnn) = Tensor.toList (#indices ssCooKnn));
           check (name ^ " sparse radius row 0 indices",
             Tensor.toList (Vector.sub (#indices refRad, 0)) =
-            Tensor.toList (Vector.sub (#indices ssRad, 0)))
+            Tensor.toList (Vector.sub (#indices ssRad, 0))
+            andalso Tensor.toList (Vector.sub (#indices refRad, 0)) =
+                    Tensor.toList (Vector.sub (#indices dsRad, 0))
+            andalso Tensor.toList (Vector.sub (#indices refRad, 0)) =
+                    Tensor.toList (Vector.sub (#indices dsCooRad, 0))
+            andalso Tensor.toList (Vector.sub (#indices refRad, 0)) =
+                    Tensor.toList (Vector.sub (#indices dsCscRad, 0))
+            andalso Tensor.toList (Vector.sub (#indices refRad, 0)) =
+                    Tensor.toList (Vector.sub (#indices ssCooRad, 0)))
         end) metrics;
 
       (* kneighborsGraph connectivity and distance modes *)
@@ -269,21 +300,21 @@ struct
         val idx = MlNeighbors.fitIndex MlNeighbors.defaultIndexConfig (MlMatrix.Dense denseTrain)
         val gConn = MlNeighbors.kneighborsGraph idx {x = MlMatrix.Dense denseTrain, nNeighbors = 2, mode = "connectivity"}
         val gDist = MlNeighbors.kneighborsGraph idx {x = MlMatrix.Dense denseTrain, nNeighbors = 2, mode = "distance"}
-        val gConnT = SparseLinAlg.toTensor gConn
+        val gConnT = SparseMat.toTensor gConn
         val rowSums = Tensor.sum {axes = SOME [1], keepdims = false} gConnT
       in
         check ("kneighborsGraph connectivity shape and nnz",
-          SparseLinAlg.rows gConn = 6
-          andalso SparseLinAlg.cols gConn = 6
-          andalso SparseLinAlg.nnz gConn = 12
+          SparseMat.rows gConn = 6
+          andalso SparseMat.cols gConn = 6
+          andalso SparseMat.nnz gConn = 12
           andalso Tensor.allClose {rtol = 0.0, atol = 1.0e~12, equalNan = false}
                   (rowSums, Tensor.full TensorDtype.f64 ([6], 2.0)));
         check ("kneighborsGraph distance preserves zero self-edge",
-          SparseLinAlg.rows gDist = 6
-          andalso SparseLinAlg.cols gDist = 6
-          andalso SparseLinAlg.nnz gDist = 12
-          andalso approx (1.0e~12, Tensor.get (SparseLinAlg.toTensor gDist, [0, 0]), 0.0)
-          andalso Tensor.get (SparseLinAlg.toTensor gDist, [0, 2]) > 0.0)
+          SparseMat.rows gDist = 6
+          andalso SparseMat.cols gDist = 6
+          andalso SparseMat.nnz gDist = 12
+          andalso approx (1.0e~12, Tensor.get (SparseMat.toTensor gDist, [0, 0]), 0.0)
+          andalso Tensor.get (SparseMat.toTensor gDist, [0, 2]) > 0.0)
       end
     end
 
@@ -429,7 +460,7 @@ struct
         1.0, 1.0, 1.0
       ])
       val y = Tensor.fromList TensorDtype.i64 ([4], List.map Int64.fromInt [0, 1, 0, 1])
-      val sp = SparseLinAlg.fromTensor {tol = 0.0} x
+      val sp = SparseMat.fromTensor {tol = 0.0} x
       val idx = MlNeighbors.fitIndex MlNeighbors.defaultIndexConfig (MlMatrix.Dense x)
       val nonSpd = Tensor.fromList TensorDtype.f64 ([3, 3], [
         1.0, 2.0, 0.0,

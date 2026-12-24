@@ -1,12 +1,12 @@
 (* Floating-point numerical mathematics: complex arithmetic, special functions,
-   dense and sparse linear algebra, nonlinear optimization, cubic and monotone
-   splines, and adaptive stiff and non-stiff ODE solvers (docs/plans/lib/plot.md,
-   M2-M3; tensor & sparse upgrade in docs/plans/lib/tensor.md). *)
+   dense linear algebra, nonlinear optimization, cubic and monotone splines, and
+   adaptive stiff and non-stiff ODE solvers (docs/plans/lib/plot.md, M2-M3;
+   tensor & sparse unification in docs/plans/lib/tensor.md and
+   docs/plans/lib/sparse.md). *)
 requires collections tensor end
 exports (structure Complex, signature COMPLEX,
          structure Special, signature SPECIAL,
          structure LinAlg, signature LIN_ALG,
-         structure SparseLinAlg, signature SPARSE_LIN_ALG,
          structure Optimize, signature OPTIMIZE,
          structure Spline, signature SPLINE,
          structure Ode, signature ODE)
@@ -18,8 +18,6 @@ annotate "demand" in
   special.sml
   linalg_sig.sml
   linalg.sml
-  sparse_linalg_sig.sml
-  sparse_linalg.sml
   optimize_sig.sml
   optimize.sml
   spline_sig.sml

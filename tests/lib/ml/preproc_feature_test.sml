@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor math/float math/stats ml *)
+(* libraries: test/unit random tensor sparse math/float math/stats ml *)
 (* Unit tests for MlPreproc (scalers, power/quantile, poly/splines, encoders,
    imputers/MICE) and MlFeature (VarianceThreshold, ANOVA F, chi2, Kraskov/Ross
    KdTree MI, SelectKBest/Percentile/FromModel, RFE/RFECV) plus MlPipe integration. *)
@@ -55,7 +55,7 @@ struct
       val rsRT = MlPreproc.fromRobustScalerSpec {center = #center rsP, scale = #scale rsP}
 
       (* MaxAbsScaler dense + sparse *)
-      val sp = SparseLinAlg.fromTriplets {
+      val sp = SparseMat.fromTriplets TensorDtype.f64 {
         rows = 3, cols = 3,
         entries = [(0, 0, ~4.0), (1, 1, 2.0), (2, 0, 2.0)]
       }
@@ -109,12 +109,12 @@ struct
       check ("MaxAbsScaler dense and sparse preserves nnz",
         approx (1.0e~12, Tensor.get (xMaDense, [3, 0]), 1.0)
         andalso Tensor.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false} (x, xMaDenseInv)
-        andalso SparseLinAlg.nnz spScaled = 3
-        andalso approx (1.0e~12, Tensor.get (SparseLinAlg.toTensor spScaled, [0, 0]), ~1.0)
+        andalso SparseMat.nnz spScaled = 3
+        andalso approx (1.0e~12, Tensor.get (SparseMat.toTensor spScaled, [0, 0]), ~1.0)
         andalso Tensor.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false}
-                 (SparseLinAlg.toTensor sp, spInv)
+                 (SparseMat.toTensor sp, spInv)
         andalso Tensor.allClose {rtol = 1.0e~12, atol = 1.0e~12, equalNan = false}
-                 (SparseLinAlg.toTensor spScaled,
+                 (SparseMat.toTensor spScaled,
                   MlMatrix.toDense (MlPreproc.transformMaxAbsScaler maRT (MlMatrix.Sparse sp))));
       check ("Normalizer L2/L1/Max dense and sparse",
         approx (1.0e~12, Tensor.get (xL2, [0, 0]), 0.6)
@@ -122,7 +122,7 @@ struct
         andalso approx (1.0e~12, Tensor.get (xL2, [1, 0]), 0.0)
         andalso approx (1.0e~12, Tensor.get (xL1, [2, 0]), ~1.0 / 3.0)
         andalso approx (1.0e~12, Tensor.get (xMax, [2, 1]), 1.0)
-        andalso approx (1.0e~12, Tensor.get (SparseLinAlg.toTensor spNorm, [0, 0]), ~1.0));
+        andalso approx (1.0e~12, Tensor.get (SparseMat.toTensor spNorm, [0, 0]), ~1.0));
       Expect.raises ("MinMaxScaler invalid range raises", isMlErr MlError.InvalidConfig,
         fn () => MlPreproc.fitMinMaxScaler {featureRange = (2.0, 1.0)} x);
       Expect.raises ("RobustScaler invalid quantileRange raises", isMlErr MlError.InvalidConfig,
@@ -169,7 +169,7 @@ struct
       (* Binarizer dense + sparse *)
       val xBinIn = Tensor.fromList TensorDtype.f64 ([2, 3], [0.2, 0.8, ~0.5, 1.5, 0.5, 0.6])
       val xBinOut = MlMatrix.toDense (MlPreproc.binarize {threshold = 0.5} (MlMatrix.Dense xBinIn))
-      val spBin = SparseLinAlg.fromTriplets {rows = 2, cols = 3, entries = [(0, 1, 0.8), (1, 0, 1.5), (1, 1, 0.3)]}
+      val spBin = SparseMat.fromTriplets TensorDtype.f64 {rows = 2, cols = 3, entries = [(0, 1, 0.8), (1, 0, 1.5), (1, 1, 0.3)]}
       val spBinOut =
         case MlPreproc.binarize {threshold = 0.5} (MlMatrix.Sparse spBin) of
           MlMatrix.Sparse s => s
@@ -220,7 +220,7 @@ struct
       check ("Binarizer dense and sparse",
         Tensor.allClose {rtol = 0.0, atol = 1.0e~12, equalNan = false}
           (xBinOut, Tensor.fromList TensorDtype.f64 ([2, 3], [0.0, 1.0, 0.0, 1.0, 0.0, 1.0]))
-        andalso SparseLinAlg.nnz spBinOut = 2);
+        andalso SparseMat.nnz spBinOut = 2);
       Expect.raises ("Binarizer sparse negative threshold rejected", isMlErr MlError.UnsupportedOperation,
         fn () => MlPreproc.binarize {threshold = ~0.1} (MlMatrix.Sparse spBin));
       check ("PolynomialFeatures values, interactionOnly, spec round-trip",
@@ -317,7 +317,7 @@ struct
         fn () => MlPreproc.encodeLabels le (Vector.fromList ["fish"]));
       check ("OneHotEncoder dense/sparse parity, ignore unknown, inverse",
         Tensor.shape xOheD = [4, 5]
-        andalso Tensor.allClose {rtol = 0.0, atol = 1.0e~12, equalNan = false} (xOheD, SparseLinAlg.toTensor xOheS)
+        andalso Tensor.allClose {rtol = 0.0, atol = 1.0e~12, equalNan = false} (xOheD, SparseMat.toTensor xOheS)
         andalso Tensor.allClose {rtol = 0.0, atol = 1.0e~12, equalNan = false} (xCat, xOheInv)
         andalso Tensor.allClose {rtol = 0.0, atol = 1.0e~12, equalNan = false}
                   (xOheUnk, Tensor.fromList TensorDtype.f64 ([1, 5], [0.0, 0.0, 0.0, 0.0, 1.0]))

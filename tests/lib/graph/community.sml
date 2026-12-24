@@ -1,4 +1,4 @@
-(* libraries: test/unit graph collections random math/float *)
+(* libraries: test/unit graph collections random tensor sparse *)
 (* Unit, Zachary Karate Club, SBM, Leiden connectivity, differential triangle,
    k-core/k-truss, spectral clustering, and link prediction tests for GraphCommunity. *)
 structure GraphCommunityTests =
@@ -185,7 +185,7 @@ struct
       } tvw
       val gn = GraphCommunity.girvanNewman {k = SOME 2, weighted = false} tvw
 
-      (* Larger > 64 node graph testing Thick-Restart Lanczos path in SparseLinAlg *)
+      (* Larger > 64 node graph testing Thick-Restart Lanczos path in SparseEigen.eigsh *)
       val (sbm80, truth80) = makeSbm (0w999, 2, 40, 0.55, 0.02)
       val sp80 = GraphCommunity.spectralBipartition {
         normalized = true, tol = 1.0e~9, maxIter = 800, seed = 0w7, weighted = false

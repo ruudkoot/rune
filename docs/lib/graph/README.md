@@ -39,6 +39,7 @@ documented, and executed exclusively with `rune` and `runevm`.
 | [`GRAPH_MATCH`](sig/GRAPH_MATCH.md) | Bipartite and general graph matching: Hopcroft-Karp, Hungarian, Jonker-Volgenant, Edmonds' Blossom (cardinality and max-weight), and Gale-Shapley stable matching. |
 | [`GRAPH_PATH`](sig/GRAPH_PATH.md) | Shortest paths, all-pairs paths, k-shortest paths, iFub diameter, minimum spanning trees, arborescences, and 2-approximate Steiner trees. |
 | [`GRAPH_PLANAR`](sig/GRAPH_PLANAR.md) | Boyer-Myrvold O(V) planarity testing, Kuratowski witness extraction, combinatorial embedding, maximal planar subgraphs, and crossing planarization. |
+| [`GRAPH_SPARSE`](sig/GRAPH_SPARSE.md) | Bridges between [`GraphCsr.view`](sig/GRAPH_CSR.md#type-view) graph projections and `SparseMat.f64` matrices for adjacency, combinatorial and normalized Laplacians, incidence, and Markov transition matrices, plus graph construction from sparse adjacency. |
 | [`GRAPH_STRUCT`](sig/GRAPH_STRUCT.md) | Structural graph classes and decompositions: series-parallel recognition, chordal PEO/LexBFS/MCS, vertex and edge coloring, cliques, cover, and MIS. |
 | [`GRAPH_TRAVERSE`](sig/GRAPH_TRAVERSE.md) | Iterative graph traversals, topological ordering, connectivity, BC/SPQR decomposition, Lengauer-Tarjan dominators, O(1) LCA, Eulerian trails, and FAS. |
 

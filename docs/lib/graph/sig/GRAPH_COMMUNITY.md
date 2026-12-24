@@ -375,7 +375,7 @@ val spectralBipartition : {
 } -> GraphCsr.view -> partition_result
 ```
 
-`spectralBipartition opts vw` partitions `vw` into two communities via the Laplacian Fiedler vector and [`SparseLinAlg`](../../math/float/str/SparseLinAlg.md).
+`spectralBipartition opts vw` partitions `vw` into two communities via the Laplacian Fiedler vector and [`SparseEigen.eigsh`](../../sparse/sig/SPARSE_EIGEN.md#val-eigsh).
 
 **Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) with `InvalidArgument` on invalid options or negative weights.
 

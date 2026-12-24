@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor math/float math/stats ml *)
+(* libraries: test/unit random tensor sparse math/float math/stats ml *)
 (* Unit tests for MlError, MlMatrix, and MlDataset. *)
 structure MlCoreTests =
 struct
@@ -44,7 +44,7 @@ struct
       val posInf = 1.0 / 0.0
       val xNan = Tensor.fromList TensorDtype.f64 ([2, 2], [1.0, nan, 2.0, 3.0])
       val xInf = Tensor.fromList TensorDtype.f64 ([2, 2], [1.0, posInf, 2.0, 3.0])
-      val sp = SparseLinAlg.fromTriplets {
+      val sp = SparseMat.fromTriplets TensorDtype.f64 {
         rows = 3, cols = 2,
         entries = [(0, 0, 2.0), (1, 1, ~1.5), (2, 0, 4.0)]
       }
@@ -66,7 +66,7 @@ struct
         andalso MlMatrix.nSamples dSparse = 3 andalso MlMatrix.nFeatures dSparse = 2);
       check ("toDense matches sparse",
         Tensor.allClose {rtol = 0.0, atol = 1.0e~12, equalNan = false}
-          (MlMatrix.toDense dSparse, SparseLinAlg.toTensor sp));
+          (MlMatrix.toDense dSparse, SparseMat.toTensor sp));
       check ("validateDense2d valid and allowNaN",
         MlMatrix.validateDense2d {allowNaN = false} x = (4, 2)
         andalso MlMatrix.validateDense2d {allowNaN = true} xNan = (2, 2));

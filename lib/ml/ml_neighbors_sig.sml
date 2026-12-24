@@ -107,7 +107,7 @@ sig
   (* `kneighborsGraph idx {x, nNeighbors, mode}` builds a `[nQueries, nTrain]` CSR graph (`"connectivity"` or `"distance"`).
 
      Raises: `MlError.MlError` on invalid `mode`, invalid `nNeighbors`, or shape mismatch. *)
-  val kneighborsGraph : index -> {x : MlMatrix.design, nNeighbors : int, mode : string} -> SparseLinAlg.csr_mat
+  val kneighborsGraph : index -> {x : MlMatrix.design, nNeighbors : int, mode : string} -> SparseMat.f64
 
   (* ---- k-Nearest Neighbors Estimators ---- *)
 

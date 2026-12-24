@@ -106,7 +106,7 @@ Orthogonal, planar straight-line, visibility, series-parallel, or metro algorith
 | <a name="con-orthokandinsky"></a>`OrthoKandinsky` |  | Arbitrary-degree Kandinsky cage/grid min-cost-flow orthogonalization. |
 | <a name="con-straightschnyder"></a>`StraightSchnyder` |  | Schnyder grid wood straight-line drawing for planar graphs. |
 | <a name="con-straightfpp"></a>`StraightFpp` |  | Fraysseix-Pach-Pollack canonical-ordering straight-line grid drawing. |
-| <a name="con-straighttutte"></a>`StraightTutte` |  | Tutte barycentric convex-polygon drawing via SparseLinAlg. |
+| <a name="con-straighttutte"></a>`StraightTutte` |  | Tutte barycentric convex-polygon drawing via `SparseKrylov.cg`. |
 | <a name="con-upwardplanar"></a>`UpwardPlanar` |  | Upward planar drawing for planar st-DAGs. |
 | <a name="con-visibilityrep"></a>`VisibilityRep` |  | Tamassia-Tollis horizontal-bar and vertical-segment visibility layout. |
 | <a name="con-seriesparallel"></a>`SeriesParallel` |  | Recursive SP-tree layout via GraphStruct.seriesParallel. |

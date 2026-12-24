@@ -741,21 +741,21 @@
      "kind": "val",
      "name": "hits",
      "spec": "val hits : eigen_options -> GraphCsr.view -> hits_result",
-     "doc": "`hits opts vw` computes Kleinberg hub and authority vectors via `SparseLinAlg`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `tol <= 0.0`, `maxIter < 0`, or weights are negative.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Directed, nodeCount = 3, edges = [(0, 1), (0, 2)]} val r = hits defaultEigen (GraphCsr.fullView g) in #converged r andalso Vector.sub (#hubs r, 0) > Vector.sub (#hubs r, 1) end`\n\n",
+     "doc": "`hits opts vw` computes Kleinberg hub and authority vectors via `GraphSparse` and `SparseMat`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `tol <= 0.0`, `maxIter < 0`, or weights are negative.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Directed, nodeCount = 3, edges = [(0, 1), (0, 2)]} val r = hits defaultEigen (GraphCsr.fullView g) in #converged r andalso Vector.sub (#hubs r, 0) > Vector.sub (#hubs r, 1) end`\n\n",
      "page": "sig/GRAPH_CENTRALITY.md#val-hits"
     },
     {
      "kind": "val",
      "name": "eigenvectorCentrality",
      "spec": "val eigenvectorCentrality : eigen_options -> GraphCsr.view -> iterative_result",
-     "doc": "`eigenvectorCentrality opts vw` computes dominant eigenvector centrality via `SparseLinAlg`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` on invalid options or negative weights.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 3, edges = [(0, 1), (1, 2), (0, 2)]} val r = eigenvectorCentrality defaultEigen (GraphCsr.fullView g) in #converged r andalso Real.abs (Vector.sub (#scores r, 0) - Vector.sub (#scores r, 1)) < 1.0e~8 end`\n\n",
+     "doc": "`eigenvectorCentrality opts vw` computes dominant eigenvector centrality via `GraphSparse` and `SparseMat`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` on invalid options or negative weights.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 3, edges = [(0, 1), (1, 2), (0, 2)]} val r = eigenvectorCentrality defaultEigen (GraphCsr.fullView g) in #converged r andalso Real.abs (Vector.sub (#scores r, 0) - Vector.sub (#scores r, 1)) < 1.0e~8 end`\n\n",
      "page": "sig/GRAPH_CENTRALITY.md#val-eigenvectorcentrality"
     },
     {
      "kind": "val",
      "name": "katzCentrality",
      "spec": "val katzCentrality : katz_options -> GraphCsr.view -> iterative_result",
-     "doc": "`katzCentrality opts vw` computes Katz centrality solving `(I - alpha * A^T) x = beta` via `SparseLinAlg`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if options are invalid or the series diverges.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 3, edges = [(0, 1), (1, 2)]} val r = katzCentrality defaultKatz (GraphCsr.fullView g) in #converged r andalso Vector.sub (#scores r, 1) > Vector.sub (#scores r, 0) end`\n\n",
+     "doc": "`katzCentrality opts vw` computes Katz centrality solving `(I - alpha * A^T) x = beta` via `SparseKrylov.cg`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if options are invalid or the series diverges.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 3, edges = [(0, 1), (1, 2)]} val r = katzCentrality defaultKatz (GraphCsr.fullView g) in #converged r andalso Vector.sub (#scores r, 1) > Vector.sub (#scores r, 0) end`\n\n",
      "page": "sig/GRAPH_CENTRALITY.md#val-katzcentrality"
     },
     {
@@ -922,7 +922,7 @@
      "kind": "val",
      "name": "spectralBipartition",
      "spec": "val spectralBipartition : {\n  normalized : bool,\n  tol : real,\n  maxIter : int,\n  seed : Word64.word,\n  weighted : bool\n} -> GraphCsr.view -> partition_result",
-     "doc": "`spectralBipartition opts vw` partitions `vw` into two communities via the Laplacian Fiedler vector and `SparseLinAlg`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` on invalid options or negative weights.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 6, edges = [(0, 1), (1, 2), (0, 2), (3, 4), (4, 5), (3, 5), (2, 3)]} val r = spectralBipartition {normalized = true, tol = 1.0e~10, maxIter = 500, seed = 0w1, weighted = false} (GraphCsr.fullView g) in #count r = 2 andalso Vector.sub (#communityOf r, 0) <> Vector.sub (#communityOf r, 3) end`\n\n",
+     "doc": "`spectralBipartition opts vw` partitions `vw` into two communities via the Laplacian Fiedler vector and `SparseEigen.eigsh`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` on invalid options or negative weights.\n\n**Example** `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 6, edges = [(0, 1), (1, 2), (0, 2), (3, 4), (4, 5), (3, 5), (2, 3)]} val r = spectralBipartition {normalized = true, tol = 1.0e~10, maxIter = 500, seed = 0w1, weighted = false} (GraphCsr.fullView g) in #count r = 2 andalso Vector.sub (#communityOf r, 0) <> Vector.sub (#communityOf r, 3) end`\n\n",
      "page": "sig/GRAPH_COMMUNITY.md#val-spectralbipartition"
     },
     {
@@ -3146,6 +3146,61 @@
     }
    ]
   },
+  "GRAPH_SPARSE": {
+   "doc": "Bridges between `GraphCsr.view` graph projections and `SparseMat.f64` matrices\nfor adjacency, combinatorial and normalized Laplacians, incidence, and\nMarkov transition matrices, plus graph construction from sparse adjacency.\n\nExternal equivalents: NetworkX `to_scipy_sparse_array`, `laplacian_matrix`,\n`normalized_laplacian_matrix`, `incidence_matrix`, `from_scipy_sparse_array`,\nigraph `get_adjacency_sparse`.\n\n",
+   "page": "sig/GRAPH_SPARSE.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "adjacencyMatrix",
+     "spec": "val adjacencyMatrix : {weighted : bool, transpose : bool} -> GraphCsr.view -> SparseMat.f64",
+     "doc": "`adjacencyMatrix {weighted, transpose} vw` builds the `[n, n]` CSR adjacency matrix of `vw`.\n\nUndirected visible edges are symmetrized across `(u, v)` and `(v, u)`; directed\nedges emit `(u, v)` (or `(v, u)` when `transpose` is `true`). Parallel edges\nare summed.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge has a non-finite weight.\n\n",
+     "page": "sig/GRAPH_SPARSE.md#val-adjacencymatrix"
+    },
+    {
+     "kind": "val",
+     "name": "laplacian",
+     "spec": "val laplacian : {normalized : bool, weighted : bool} -> GraphCsr.view -> SparseMat.f64",
+     "doc": "`laplacian {normalized, weighted} vw` builds the combinatorial (`D - A`) or normalized graph Laplacian.\n\nWhen `normalized` is `true`, delegates to `normalizedLaplacian {weighted} vw`.\nSelf-loops cancel in `D - A`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge weight is negative or non-finite.\n\n",
+     "page": "sig/GRAPH_SPARSE.md#val-laplacian"
+    },
+    {
+     "kind": "val",
+     "name": "normalizedLaplacian",
+     "spec": "val normalizedLaplacian : {weighted : bool} -> GraphCsr.view -> SparseMat.f64",
+     "doc": "`normalizedLaplacian {weighted} vw` builds the symmetric normalized Laplacian `I - D^(-1/2) A D^(-1/2)`.\n\nNon-isolated vertices have diagonal `1.0` and off-diagonal entries `-w / sqrt(d_u * d_v)`;\nisolated vertices have zero rows (Chung convention).\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge weight is negative or non-finite.\n\n",
+     "page": "sig/GRAPH_SPARSE.md#val-normalizedlaplacian"
+    },
+    {
+     "kind": "val",
+     "name": "randomWalkLaplacian",
+     "spec": "val randomWalkLaplacian : {weighted : bool} -> GraphCsr.view -> SparseMat.f64",
+     "doc": "`randomWalkLaplacian {weighted} vw` builds the random-walk Laplacian `I - D^(-1) A`.\n\nNon-isolated vertices have diagonal `1.0` and off-diagonal entries `-w / d_u`;\nisolated vertices have zero rows.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge weight is negative or non-finite.\n\n",
+     "page": "sig/GRAPH_SPARSE.md#val-randomwalklaplacian"
+    },
+    {
+     "kind": "val",
+     "name": "incidenceMatrix",
+     "spec": "val incidenceMatrix : {weighted : bool} -> GraphCsr.view -> SparseMat.f64",
+     "doc": "`incidenceMatrix {weighted} vw` builds the `[n, m]` oriented node-by-edge incidence matrix of `vw`.\n\nEach visible non-loop edge `e` between `u` and `v` contributes `-s` at source `u`\nand `+s` at target `v` where `s = sqrt(w)` if `weighted` else `1.0`.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge weight is negative or non-finite.\n\n",
+     "page": "sig/GRAPH_SPARSE.md#val-incidencematrix"
+    },
+    {
+     "kind": "val",
+     "name": "transitionMatrix",
+     "spec": "val transitionMatrix : {weighted : bool} -> GraphCsr.view -> SparseMat.f64",
+     "doc": "`transitionMatrix {weighted} vw` builds the row-stochastic Markov transition matrix `D^(-1) A`.\n\nVertices with zero outgoing weight have zero rows.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if any visible edge weight is negative or non-finite.\n\n",
+     "page": "sig/GRAPH_SPARSE.md#val-transitionmatrix"
+    },
+    {
+     "kind": "val",
+     "name": "fromSparseAdjacency",
+     "spec": "val fromSparseAdjacency : {direction : GraphCsr.direction, tol : real} -> SparseMat.f64 -> GraphCsr.t",
+     "doc": "`fromSparseAdjacency {direction, tol} mat` constructs a `GraphCsr.t` from square sparse matrix `mat`.\n\nEntries with `|v| > tol` become weighted edges. For `GraphCsr.Undirected`,\nsymmetric `(r, c)` / `(c, r)` pairs are deduplicated into one undirected edge.\n\n**Raises** `GraphError.GraphError` with `InvalidArgument` if `mat` is not square,\n`tol < 0.0`, or any stored entry is non-finite.\n\n",
+     "page": "sig/GRAPH_SPARSE.md#val-fromsparseadjacency"
+    }
+   ]
+  },
   "GRAPH_STRUCT": {
    "doc": "Structural graph classes and decompositions: series-parallel recognition,\nchordal PEO/LexBFS/MCS, vertex and edge coloring, cliques, cover, and MIS.\n\n",
    "page": "sig/GRAPH_STRUCT.md",
@@ -3598,6 +3653,7 @@
   "GraphMatch": "GRAPH_MATCH",
   "GraphPath": "GRAPH_PATH",
   "GraphPlanar": "GRAPH_PLANAR",
+  "GraphSparse": "GRAPH_SPARSE",
   "GraphStruct": "GRAPH_STRUCT",
   "GraphTraverse": "GRAPH_TRAVERSE"
  }

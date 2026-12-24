@@ -1,5 +1,5 @@
 (* Node overlap removal and topology-preserving compaction: VPSC, FTA,
-   Graphviz PRISM over Delaunay/SparseLinAlg, Gephi Noverlap, and Spore compaction.
+   Graphviz PRISM over Delaunay and `SparseKrylov.cg`, Gephi Noverlap, and Spore compaction.
 
    Area: Graphics *)
 signature GRAPH_OVERLAP =
@@ -78,7 +78,7 @@ sig
   datatype algorithm =
       OverlapVpsc     (* Dwyer-Marriott-Stuckey active-set VPSC separation constraints. *)
     | OverlapFta      (* Force-Transfer Algorithm preserving X/Y relative ordering. *)
-    | OverlapPrism    (* Graphviz PRISM proximity stress model over Delaunay + SparseLinAlg. *)
+    | OverlapPrism    (* Graphviz PRISM proximity stress model over Delaunay + `SparseKrylov.cg`. *)
     | OverlapNoverlap (* Gephi iterative R-tree overlap-force repulsion. *)
     | CompactionSpore (* Eclipse `elk.sporeCompaction` topology-preserving area reduction. *)
 

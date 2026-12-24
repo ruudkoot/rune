@@ -103,7 +103,7 @@ sig
     levels : {count : int, modularity : real, communityOf : int vector} list
   }
 
-  (* `spectralBipartition opts vw` partitions `vw` into two communities via the Laplacian Fiedler vector and `SparseLinAlg`.
+  (* `spectralBipartition opts vw` partitions `vw` into two communities via the Laplacian Fiedler vector and `SparseEigen.eigsh`.
 
      Raises: `GraphError.GraphError` with `InvalidArgument` on invalid options or negative weights.
 

@@ -17,7 +17,7 @@ structure GraphOverlap :> GRAPH_OVERLAP
 ```
 
 Node overlap removal and topology-preserving compaction: VPSC, FTA,
-Graphviz PRISM over Delaunay/SparseLinAlg, Gephi Noverlap, and Spore compaction.
+Graphviz PRISM over Delaunay and [`SparseKrylov.cg`](../../sparse/sig/SPARSE_KRYLOV.md#val-cg), Gephi Noverlap, and Spore compaction.
 
 ## Members
 

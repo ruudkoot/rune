@@ -17,6 +17,7 @@ GRAPH_LIMITS	signature			required	declared	lib/graph/graph_limits_sig.sml
 GRAPH_MATCH	signature			required	declared	lib/graph/graph_match_sig.sml
 GRAPH_PATH	signature			required	declared	lib/graph/graph_path_sig.sml
 GRAPH_PLANAR	signature			required	declared	lib/graph/graph_planar_sig.sml
+GRAPH_SPARSE	signature			required	declared	lib/graph/graph_sparse_sig.sml
 GRAPH_STRUCT	signature			required	declared	lib/graph/graph_struct_sig.sml
 GRAPH_TRAVERSE	signature			required	declared	lib/graph/graph_traverse_sig.sml
 Graph	structure	GRAPH		required	claimed	lib/graph/graph.sml
@@ -37,5 +38,6 @@ GraphLimits	structure	GRAPH_LIMITS		required	claimed	lib/graph/graph_limits.sml
 GraphMatch	structure	GRAPH_MATCH		required	claimed	lib/graph/graph_match.sml
 GraphPath	structure	GRAPH_PATH		required	claimed	lib/graph/graph_path.sml
 GraphPlanar	structure	GRAPH_PLANAR		required	claimed	lib/graph/graph_planar.sml
+GraphSparse	structure	GRAPH_SPARSE		required	claimed	lib/graph/graph_sparse.sml
 GraphStruct	structure	GRAPH_STRUCT		required	claimed	lib/graph/graph_struct.sml
 GraphTraverse	structure	GRAPH_TRAVERSE		required	claimed	lib/graph/graph_traverse.sml

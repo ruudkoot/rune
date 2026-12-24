@@ -581,47 +581,44 @@ struct
         end
     end
 
-  (* ---- Sparse Adjacency Matrix Builder for SparseLinAlg ---- *)
+  (* ---- Sparse Adjacency Matrix Builder via GraphSparse ---- *)
 
   fun buildSparseAdj (vw : GraphCsr.view, weighted : bool, transposeMat : bool)
-      : SparseLinAlg.csr_mat * real =
+      : SparseMat.f64 * real =
     let
-      val n = GraphCsr.viewNodeCount vw
       val m = GraphCsr.viewEdgeCount vw
-      val entries = ref ([] : (int * int * real) list)
-      val rowSums = Array.array (n, 0.0)
-      fun addEntry (r, c, w) =
-        (entries := (r, c, w) :: !entries;
-         Array.update (rowSums, r, Array.sub (rowSums, r) + Real.abs w))
-      fun loop e =
+      fun checkEdges e =
         if e >= m then ()
         else
           (if GraphCsr.viewHasEdge (vw, e) then
-             let
-               val (u, v) = GraphCsr.viewEdgeEndpoints (vw, e)
-               val isD = GraphCsr.viewEdgeDirected (vw, e)
-               val w = if weighted then GraphCsr.viewEdgeWeight (vw, e) else 1.0
-             in
-               checkNonNegWeight w;
-               if w > 0.0 then
-                 if not isD then
-                   (addEntry (u, v, w);
-                    if u <> v then addEntry (v, u, w) else ())
-                 else if transposeMat then addEntry (v, u, w)
-                 else addEntry (u, v, w)
-               else ()
-             end
+             checkNonNegWeight (if weighted then GraphCsr.viewEdgeWeight (vw, e) else 1.0)
            else ();
-           loop (e + 1))
-      val () = loop 0
-      val maxRow = Array.foldl Real.max 0.0 rowSums
-      val mat = SparseLinAlg.fromTriplets {rows = n, cols = n, entries = !entries}
+           checkEdges (e + 1))
+      val () = checkEdges 0
+      val mat = GraphSparse.adjacencyMatrix {weighted = weighted, transpose = transposeMat} vw
+      val maxRow = SparseMat.normInf mat
     in
       (mat, maxRow)
     end
 
+  fun rvToVec (rv : RealVector.vector) : real vector =
+    Vector.tabulate (RealVector.length rv, fn i => RealVector.sub (rv, i))
+
+  fun vecToRv (v : real vector) : RealVector.vector =
+    RealVector.tabulate (Vector.length v, fn i => Vector.sub (v, i))
+
   fun l2NormVec (v : real vector) : real =
     Math.sqrt (Vector.foldl (fn (x, acc) => acc + x * x) 0.0 v)
+
+  fun l2NormRv (v : RealVector.vector) : real =
+    let
+      val n = RealVector.length v
+      fun lp (i, acc) =
+        if i >= n then Math.sqrt acc
+        else let val x = RealVector.sub (v, i) in lp (i + 1, acc + x * x) end
+    in
+      lp (0, 0.0)
+    end
 
   fun normalizeL2 (v : real vector) : real vector =
     let val nm = l2NormVec v
@@ -630,13 +627,20 @@ struct
       else Vector.map (fn x => x / nm) v
     end
 
-  fun l2Diff (a : real vector, b : real vector) : real =
+  fun normalizeL2Rv (v : RealVector.vector) : RealVector.vector =
+    let val nm = l2NormRv v
+    in
+      if nm <= 1.0e~300 then v
+      else RealVector.tabulate (RealVector.length v, fn i => RealVector.sub (v, i) / nm)
+    end
+
+  fun l2DiffRv (a : RealVector.vector, b : RealVector.vector) : real =
     let
-      val n = Vector.length a
+      val n = RealVector.length a
       fun loop (i, acc) =
         if i >= n then Math.sqrt acc
         else
-          let val d = Vector.sub (a, i) - Vector.sub (b, i)
+          let val d = RealVector.sub (a, i) - RealVector.sub (b, i)
           in loop (i + 1, acc + d * d) end
     in
       loop (0, 0.0)
@@ -658,28 +662,28 @@ struct
       val (active, _, nAct) = activeInfo vw
       val (matA, _) = buildSparseAdj (vw, true, false)
     in
-      if nAct = 0 orelse SparseLinAlg.nnz matA = 0 then
+      if nAct = 0 orelse SparseMat.nnz matA = 0 then
         let val zeros = Vector.tabulate (n, fn _ => 0.0)
         in {hubs = zeros, authorities = zeros, iterations = 0, converged = true} end
       else
         let
           val initVal = 1.0 / Math.sqrt (Real.fromInt nAct)
-          val a0 = Vector.tabulate (n, fn u => if Array.sub (active, u) then initVal else 0.0)
-          val h0 = Vector.tabulate (n, fn _ => 0.0)
+          val a0 = RealVector.tabulate (n, fn u => if Array.sub (active, u) then initVal else 0.0)
+          val h0 = RealVector.tabulate (n, fn _ => 0.0)
           fun loop (iter, hCur, aCur) =
             if iter >= maxIter then
-              {hubs = hCur, authorities = aCur, iterations = iter, converged = false}
+              {hubs = rvToVec hCur, authorities = rvToVec aCur, iterations = iter, converged = false}
             else
               let
-                val hRaw = SparseLinAlg.matVec (matA, aCur)
-                val hNext = normalizeL2 hRaw
-                val aRaw = SparseLinAlg.matVecT (matA, hNext)
-                val aNext = normalizeL2 aRaw
-                val dh = l2Diff (hNext, hCur)
-                val da = l2Diff (aNext, aCur)
+                val hRaw = SparseMat.matVecReal (matA, aCur)
+                val hNext = normalizeL2Rv hRaw
+                val aRaw = SparseMat.matVecTReal (matA, hNext)
+                val aNext = normalizeL2Rv aRaw
+                val dh = l2DiffRv (hNext, hCur)
+                val da = l2DiffRv (aNext, aCur)
               in
                 if dh < tol andalso da < tol then
-                  {hubs = hNext, authorities = aNext, iterations = iter + 1, converged = true}
+                  {hubs = rvToVec hNext, authorities = rvToVec aNext, iterations = iter + 1, converged = true}
                 else
                   loop (iter + 1, hNext, aNext)
               end
@@ -705,7 +709,7 @@ struct
       val (active, _, nAct) = activeInfo vw
       val (matM, maxRow) = buildSparseAdj (vw, true, true)
     in
-      if nAct = 0 orelse SparseLinAlg.nnz matM = 0 then
+      if nAct = 0 orelse SparseMat.nnz matM = 0 then
         {scores = Vector.tabulate (n, fn _ => 0.0), iterations = 0, residual = 0.0, converged = true}
       else
         let
@@ -713,49 +717,49 @@ struct
              diagonal shift handles bipartite / periodic spectra cleanly. *)
           val shift = 0.25 * maxRow + 0.5
           val rng0 = ref (Random.fromSeed seed)
-          val x0Raw = Vector.tabulate (n, fn u =>
+          val x0Raw = RealVector.tabulate (n, fn u =>
             if not (Array.sub (active, u)) then 0.0
             else
               let val (r, g') = Random.real (!rng0)
               in rng0 := g'; 1.0 + 0.05 * r end)
-          val x0 = normalizeL2 x0Raw
+          val x0 = normalizeL2Rv x0Raw
           fun stepVec x =
-            let val mx = SparseLinAlg.matVec (matM, x)
+            let val mx = SparseMat.matVecReal (matM, x)
             in
-              Vector.tabulate (n, fn i =>
+              RealVector.tabulate (n, fn i =>
                 if not (Array.sub (active, i)) then 0.0
-                else Vector.sub (mx, i) + shift * Vector.sub (x, i))
+                else RealVector.sub (mx, i) + shift * RealVector.sub (x, i))
             end
           fun loop (iter, xCur, prevRes) =
             let
-              val mx = SparseLinAlg.matVec (matM, xCur)
+              val mx = SparseMat.matVecReal (matM, xCur)
               val rayleigh =
                 let
                   fun dot (i, acc) =
                     if i >= n then acc
-                    else dot (i + 1, acc + Vector.sub (xCur, i) * Vector.sub (mx, i))
+                    else dot (i + 1, acc + RealVector.sub (xCur, i) * RealVector.sub (mx, i))
                 in dot (0, 0.0) end
               val res =
                 let
                   fun sq (i, acc) =
                     if i >= n then Math.sqrt acc
                     else
-                      let val d = Vector.sub (mx, i) - rayleigh * Vector.sub (xCur, i)
+                      let val d = RealVector.sub (mx, i) - rayleigh * RealVector.sub (xCur, i)
                       in sq (i + 1, acc + d * d) end
                 in sq (0, 0.0) end
             in
               if res < tol then
-                {scores = xCur, iterations = iter, residual = res, converged = true}
+                {scores = rvToVec xCur, iterations = iter, residual = res, converged = true}
               else if iter >= maxIter then
-                {scores = xCur, iterations = iter, residual = res, converged = false}
+                {scores = rvToVec xCur, iterations = iter, residual = res, converged = false}
               else
                 let
                   val y = stepVec xCur
-                  val xNext = normalizeL2 y
-                  val d = l2Diff (xNext, xCur)
+                  val xNext = normalizeL2Rv y
+                  val d = l2DiffRv (xNext, xCur)
                 in
                   if d < tol * 0.1 andalso res < tol then
-                    {scores = xNext, iterations = iter + 1, residual = res, converged = true}
+                    {scores = rvToVec xNext, iterations = iter + 1, residual = res, converged = true}
                   else
                     loop (iter + 1, xNext, res)
                 end
@@ -807,61 +811,57 @@ struct
       if nAct = 0 then
         finalize (Vector.tabulate (n, fn _ => 0.0), 0, 0.0, true)
       else if dir = GraphCsr.Undirected andalso alpha * maxRow < 0.99 then
-        (* Symmetric strictly diagonally dominant -> SPD: solve (I - alpha * A) x = beta via SparseLinAlg.solveCg *)
+        (* Symmetric strictly diagonally dominant -> SPD: solve (I - alpha * A) x = beta via SparseKrylov.cg *)
         let
-          val m = GraphCsr.viewEdgeCount vw
-          val entries = ref ([] : (int * int * real) list)
-          fun addIdent u =
-            if u >= n then ()
-            else (entries := (u, u, 1.0) :: !entries; addIdent (u + 1))
-          val () = addIdent 0
-          fun addEdges e =
-            if e >= m then ()
-            else
-              (if GraphCsr.viewHasEdge (vw, e) then
-                 let
-                   val (u, v) = GraphCsr.viewEdgeEndpoints (vw, e)
-                   val w = GraphCsr.viewEdgeWeight (vw, e)
-                 in
-                   checkNonNegWeight w;
-                   if w > 0.0 then
-                     (entries := (u, v, ~(alpha * w)) :: !entries;
-                      if u <> v then entries := (v, u, ~(alpha * w)) :: !entries else ())
-                   else ()
-                 end
-               else ();
-               addEdges (e + 1))
-          val () = addEdges 0
-          val sysMat = SparseLinAlg.fromTriplets {rows = n, cols = n, entries = !entries}
-          val cgRes = SparseLinAlg.solveCg
-            {tol = tol, maxIter = maxIter, precond = SparseLinAlg.PrecondJacobi}
-            (sysMat, betaVec, NONE)
+          val sysMat = SparseMat.axpby {
+            alpha = 1.0,
+            a = SparseMat.eye TensorDtype.f64 n,
+            beta = ~alpha,
+            b = matM
+          }
+          val dOpts = SparseKrylov.defaultOptions
+          val cgOpts : SparseKrylov.options = {
+            rtol = tol, atol = 0.0, maxIter = maxIter,
+            restart = #restart dOpts, outerK = #outerK dOpts,
+            s = #s dOpts, ell = #ell dOpts, damp = #damp dOpts,
+            btol = #btol dOpts, conlim = #conlim dOpts,
+            precondSide = #precondSide dOpts, callback = NONE
+          }
+          val precond = SparsePrecond.build SparsePrecond.PrecondJacobi sysMat
+          val bTen = Tensor.fromVector TensorDtype.f64 ([n], betaVec)
+          val cgRes = SparseKrylov.cg cgOpts {
+            a = LinearOp.fromSparse sysMat,
+            b = bTen,
+            x0 = NONE,
+            precond = SOME precond
+          }
         in
-          finalize (#solution cgRes, #iterations cgRes, #residualNorm cgRes, #converged cgRes)
+          finalize (Tensor.toVector (#solution cgRes), #iterations cgRes, #residualNorm cgRes, #converged cgRes)
         end
       else
         let
+          val betaRv = vecToRv betaVec
           fun computeResidual x =
             let
-              val mx = SparseLinAlg.matVec (matM, x)
+              val mx = SparseMat.matVecReal (matM, x)
               fun sq (i, acc) =
                 if i >= n then Math.sqrt acc
                 else
-                  let val d = Vector.sub (x, i) - alpha * Vector.sub (mx, i) - Vector.sub (betaVec, i)
+                  let val d = RealVector.sub (x, i) - alpha * RealVector.sub (mx, i) - RealVector.sub (betaRv, i)
                   in sq (i + 1, acc + d * d) end
             in sq (0, 0.0) end
           fun loop (iter, xCur) =
             let val res = computeResidual xCur
             in
-              if res < tol then finalize (xCur, iter, res, true)
-              else if iter >= maxIter then finalize (xCur, iter, res, false)
+              if res < tol then finalize (rvToVec xCur, iter, res, true)
+              else if iter >= maxIter then finalize (rvToVec xCur, iter, res, false)
               else
                 let
-                  val mx = SparseLinAlg.matVec (matM, xCur)
-                  val xNext = Vector.tabulate (n, fn i =>
-                    if Array.sub (active, i) then alpha * Vector.sub (mx, i) + Vector.sub (betaVec, i)
+                  val mx = SparseMat.matVecReal (matM, xCur)
+                  val xNext = RealVector.tabulate (n, fn i =>
+                    if Array.sub (active, i) then alpha * RealVector.sub (mx, i) + RealVector.sub (betaRv, i)
                     else 0.0)
-                  val nm = l2NormVec xNext
+                  val nm = l2NormRv xNext
                 in
                   if not (Real.isFinite nm) orelse nm > 1.0e100 then
                     GraphError.fail (GraphError.InvalidArgument, "katzCentrality: alpha exceeds spectral radius bound")
@@ -870,7 +870,7 @@ struct
                 end
             end
         in
-          loop (0, betaVec)
+          loop (0, betaRv)
         end
     end
 

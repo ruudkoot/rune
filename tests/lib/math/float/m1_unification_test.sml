@@ -1,6 +1,6 @@
 (* libraries: test/unit tensor math/float *)
-(* Tests for M1b lower-layer unification in lib/math: unboxed SparseLinAlg
-   CSR operations/tensor bridges, L-BFGS-B, OWL-QN, and Tensor.f64 optimizers. *)
+(* Tests for M1b lower-layer unification in lib/math: L-BFGS-B, OWL-QN, and
+   Tensor.f64 optimizers. *)
 structure MathM1UnificationTests =
 struct
   val check = Expect.that
@@ -13,174 +13,12 @@ struct
     andalso List.all (fn i => approx (eps, Vector.sub (u, i), Vector.sub (v, i)))
       (List.tabulate (Vector.length u, fn i => i))
 
-  fun rvApprox (eps : real, u : RealVector.vector, v : RealVector.vector) : bool =
-    RealVector.length u = RealVector.length v
-    andalso List.all (fn i => approx (eps, RealVector.sub (u, i), RealVector.sub (v, i)))
-      (List.tabulate (RealVector.length u, fn i => i))
-
-  fun entriesApprox (eps : real, actual : (int * real) list, expected : (int * real) list) : bool =
-    List.length actual = List.length expected
-    andalso ListPair.all (fn ((c1, v1), (c2, v2)) => c1 = c2 andalso approx (eps, v1, v2)) (actual, expected)
-
   fun tensorApprox (eps : real, a : Tensor.f64, b : Tensor.f64) : bool =
     Tensor.shape a = Tensor.shape b
     andalso Tensor.allClose {rtol = 0.0, atol = eps, equalNan = false} (a, b)
 
   fun isOptError (Optimize.OptimizationError _) = true
     | isOptError _ = false
-
-  fun isDimMismatch (LinAlg.DimensionMismatch _) = true
-    | isDimMismatch _ = false
-
-  fun testSparseUnboxedAndTensorOps () =
-    let
-      (* 1. fromCsrReal (canonical and non-canonical) + accessors *)
-      val valsRv = RealVector.fromList [2.0, ~1.5, 4.0, 3.0]
-      val a = SparseLinAlg.fromCsrReal {
-        rows = 3, cols = 4,
-        rowPtr = Vector.fromList [0, 2, 2, 4],
-        colIdx = Vector.fromList [0, 3, 1, 2],
-        values = valsRv
-      }
-      val aNonCanon = SparseLinAlg.fromCsrReal {
-        rows = 2, cols = 3,
-        rowPtr = Vector.fromList [0, 3, 4],
-        colIdx = Vector.fromList [2, 0, 2, 1],
-        values = RealVector.fromList [1.5, 5.0, 2.5, ~3.0]
-      }
-      val nan = 0.0 / 0.0
-
-      (* 2. rowEntries and sliceRows *)
-      val r0 = SparseLinAlg.rowEntries (a, 0)
-      val r1 = SparseLinAlg.rowEntries (a, 1)
-      val r2 = SparseLinAlg.rowEntries (a, 2)
-      val sliced = SparseLinAlg.sliceRows (a, Vector.fromList [2, 0, 2])
-      val emptySlice = SparseLinAlg.sliceRows (a, Vector.fromList [])
-
-      (* 3. scaleRows, scaleCols, colNormsSq *)
-      val rowW = Tensor.fromList TensorDtype.f64 ([3], [2.0, ~3.0, 0.5])
-      (* Non-contiguous 1-D tensor view with step 2 *)
-      val colWRaw = Tensor.fromList TensorDtype.f64 ([8], [1.0, 99.0, 2.0, 99.0, ~1.0, 99.0, 4.0, 99.0])
-      val colW = Tensor.slice (colWRaw, [Tensor.Range {start = NONE, stop = NONE, step = SOME 2}])
-      val scaledR = SparseLinAlg.scaleRows (a, rowW)
-      val scaledC = SparseLinAlg.scaleCols (a, colW)
-      val normsSq = SparseLinAlg.colNormsSq a
-      val expectedNormsSq = Tensor.fromList TensorDtype.f64 ([4], [4.0, 16.0, 9.0, 2.25])
-
-      (* 4. toTensor and fromTensor *)
-      val aDense = SparseLinAlg.toTensor a
-      val expectedDense = Tensor.fromList TensorDtype.f64 ([3, 4], [
-        2.0, 0.0, 0.0, ~1.5,
-        0.0, 0.0, 0.0,  0.0,
-        0.0, 4.0, 3.0,  0.0
-      ])
-      val roundtrip = SparseLinAlg.fromTensor {tol = 0.0} aDense
-      val thresholded = SparseLinAlg.fromTensor {tol = 2.5} aDense
-      (* Non-contiguous 2-D transposed tensor *)
-      val tBase = Tensor.fromList TensorDtype.f64 ([3, 2], [1.0, 0.0, 2.0, ~4.0, 0.0, 5.0])
-      val tView = Tensor.transpose2d tBase
-      val fromView = SparseLinAlg.fromTensor {tol = 0.0} tView
-
-      (* 5. matMulDense and matMulDenseT (including non-contiguous RHS) *)
-      val xMat = Tensor.fromList TensorDtype.f64 ([4, 2], [
-        1.0, 2.0,
-        ~1.0, 0.5,
-        3.0, ~2.0,
-        4.0, 1.0
-      ])
-      val ax = SparseLinAlg.matMulDense (a, xMat)
-      val expectedAx = Blas.matmul (aDense, xMat)
-
-      val yBase = Tensor.fromList TensorDtype.f64 ([2, 3], [
-        1.0, ~2.0, 0.5,
-        3.0,  4.0, ~1.0
-      ])
-      val yMat = Tensor.transpose2d yBase (* shape [3, 2], non-contiguous *)
-      val aty = SparseLinAlg.matMulDenseT (a, yMat)
-      val expectedAty = Blas.matmul (Tensor.transpose2d aDense, yMat)
-
-      (* Zero-column dense RHS *)
-      val xZeroK = Tensor.zeros TensorDtype.f64 [4, 0]
-      val axZeroK = SparseLinAlg.matMulDense (a, xZeroK)
-    in
-      check ("rowPtr accessor", SparseLinAlg.rowPtr a = Vector.fromList [0, 2, 2, 4]);
-      check ("colIdx accessor", SparseLinAlg.colIdx a = Vector.fromList [0, 3, 1, 2]);
-      check ("valuesReal accessor", rvApprox (1.0e~15, SparseLinAlg.valuesReal a, valsRv));
-      check ("fromCsrReal canonicalizes duplicates",
-        SparseLinAlg.nnz aNonCanon = 3
-        andalso entriesApprox (1.0e~15, SparseLinAlg.rowEntries (aNonCanon, 0), [(0, 5.0), (2, 4.0)])
-        andalso entriesApprox (1.0e~15, SparseLinAlg.rowEntries (aNonCanon, 1), [(1, ~3.0)]));
-      check ("rowEntries",
-        entriesApprox (1.0e~15, r0, [(0, 2.0), (3, ~1.5)])
-        andalso entriesApprox (1.0e~15, r1, [])
-        andalso entriesApprox (1.0e~15, r2, [(1, 4.0), (2, 3.0)]));
-      check ("sliceRows preserves order and duplicates",
-        SparseLinAlg.rows sliced = 3
-        andalso SparseLinAlg.cols sliced = 4
-        andalso SparseLinAlg.nnz sliced = 6
-        andalso entriesApprox (1.0e~15, SparseLinAlg.rowEntries (sliced, 0), [(1, 4.0), (2, 3.0)])
-        andalso entriesApprox (1.0e~15, SparseLinAlg.rowEntries (sliced, 1), [(0, 2.0), (3, ~1.5)])
-        andalso entriesApprox (1.0e~15, SparseLinAlg.rowEntries (sliced, 2), [(1, 4.0), (2, 3.0)]));
-      check ("sliceRows empty",
-        SparseLinAlg.rows emptySlice = 0
-        andalso SparseLinAlg.cols emptySlice = 4
-        andalso SparseLinAlg.nnz emptySlice = 0);
-      check ("scaleRows",
-        tensorApprox (1.0e~14, SparseLinAlg.toTensor scaledR,
-          Tensor.fromList TensorDtype.f64 ([3, 4], [
-            4.0, 0.0, 0.0, ~3.0,
-            0.0, 0.0, 0.0,  0.0,
-            0.0, 2.0, 1.5,  0.0
-          ])));
-      check ("scaleCols with non-contiguous weights",
-        tensorApprox (1.0e~14, SparseLinAlg.toTensor scaledC,
-          Tensor.fromList TensorDtype.f64 ([3, 4], [
-            2.0, 0.0,  0.0, ~6.0,
-            0.0, 0.0,  0.0,  0.0,
-            0.0, 8.0, ~3.0,  0.0
-          ])));
-      check ("colNormsSq", tensorApprox (1.0e~14, normsSq, expectedNormsSq));
-      check ("toTensor", tensorApprox (1.0e~14, aDense, expectedDense));
-      check ("fromTensor roundtrip",
-        SparseLinAlg.nnz roundtrip = 4
-        andalso tensorApprox (1.0e~14, SparseLinAlg.toTensor roundtrip, aDense));
-      check ("fromTensor tol=2.5",
-        SparseLinAlg.nnz thresholded = 2
-        andalso entriesApprox (1.0e~15, SparseLinAlg.rowEntries (thresholded, 0), [])
-        andalso entriesApprox (1.0e~15, SparseLinAlg.rowEntries (thresholded, 2), [(1, 4.0), (2, 3.0)]));
-      check ("fromTensor handles transposed view",
-        tensorApprox (1.0e~14, SparseLinAlg.toTensor fromView, tView));
-      check ("matMulDense matches Blas.matmul",
-        Tensor.shape ax = [3, 2] andalso tensorApprox (1.0e~13, ax, expectedAx));
-      check ("matMulDenseT matches Blas.matmul on transposed view",
-        Tensor.shape aty = [4, 2] andalso tensorApprox (1.0e~13, aty, expectedAty));
-      check ("matMulDense k=0", Tensor.shape axZeroK = [3, 0]);
-      Expect.raises ("rowEntries negative index", fn Subscript => true | _ => false,
-        fn () => SparseLinAlg.rowEntries (a, ~1));
-      Expect.raises ("rowEntries out of range", fn Subscript => true | _ => false,
-        fn () => SparseLinAlg.rowEntries (a, 3));
-      Expect.raises ("sliceRows out of range", fn Subscript => true | _ => false,
-        fn () => SparseLinAlg.sliceRows (a, Vector.fromList [0, 3]));
-      Expect.raises ("fromCsrReal NaN raises Domain", fn Domain => true | _ => false,
-        fn () => SparseLinAlg.fromCsrReal {
-          rows = 1, cols = 1,
-          rowPtr = Vector.fromList [0, 1],
-          colIdx = Vector.fromList [0],
-          values = RealVector.fromList [nan]
-        });
-      Expect.raises ("scaleRows length mismatch", isDimMismatch,
-        fn () => SparseLinAlg.scaleRows (a, Tensor.ones TensorDtype.f64 [2]));
-      Expect.raises ("scaleCols NaN raises Domain", fn Domain => true | _ => false,
-        fn () => SparseLinAlg.scaleCols (a, Tensor.fromList TensorDtype.f64 ([4], [1.0, nan, 1.0, 1.0])));
-      Expect.raises ("matMulDense wrong rank", isDimMismatch,
-        fn () => SparseLinAlg.matMulDense (a, Tensor.ones TensorDtype.f64 [4]));
-      Expect.raises ("matMulDenseT NaN raises Domain", fn Domain => true | _ => false,
-        fn () => SparseLinAlg.matMulDenseT (a, Tensor.fromList TensorDtype.f64 ([3, 1], [1.0, nan, 2.0])));
-      Expect.raises ("fromTensor negative tol raises Domain", fn Domain => true | _ => false,
-        fn () => SparseLinAlg.fromTensor {tol = ~0.1} aDense);
-      Expect.raises ("fromTensor rank-1 raises DimensionMismatch", isDimMismatch,
-        fn () => SparseLinAlg.fromTensor {tol = 0.0} (Tensor.ones TensorDtype.f64 [4]))
-    end
 
   fun rosenObj (v : real vector) : real =
     let
@@ -593,8 +431,7 @@ struct
 
   val tests =
     Test.describe "math/m1_unification"
-      [Test.it "sparse-unboxed-and-tensor-ops" testSparseUnboxedAndTensorOps,
-       Test.it "lbfgs-b" testLbfgsB,
+      [Test.it "lbfgs-b" testLbfgsB,
        Test.it "owlqn" testOwlqn,
        Test.it "tensor-optimizers" testTensorOptimizers]
 end

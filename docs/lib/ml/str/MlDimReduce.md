@@ -140,7 +140,7 @@ What each means is on [`ML_DIM_REDUCE`](../sig/ML_DIM_REDUCE.md); the types are 
 | val | [`pcaExplainedVariance`](../sig/ML_DIM_REDUCE.md#val-pcaexplainedvariance) | `pca_model -> real Tensor.t` |
 | val | [`pcaInfo`](../sig/ML_DIM_REDUCE.md#val-pcainfo) | `pca_model -> {components : real Tensor.t, explainedVariance : real Tensor.t, explainedVarianceRatio : real Tensor.t, mean : real Tensor.t, nComponents : int, singularValues : real Tensor.t}` |
 | val | [`pcaWhiten`](../sig/ML_DIM_REDUCE.md#val-pcawhiten) | `pca_model -> bool` |
-| val | [`spectralEmbedAffinity`](../sig/ML_DIM_REDUCE.md#val-spectralembedaffinity) | `spectral_embed_result -> SparseLinAlg.csr_mat` |
+| val | [`spectralEmbedAffinity`](../sig/ML_DIM_REDUCE.md#val-spectralembedaffinity) | `spectral_embed_result -> real SparseMat.t` |
 | val | [`spectralEmbedding`](../sig/ML_DIM_REDUCE.md#val-spectralembedding) | `spectral_embed_result -> real Tensor.t` |
 | val | [`transformDictionaryLearning`](../sig/ML_DIM_REDUCE.md#val-transformdictionarylearning) | `dict_learning_model -> real Tensor.t -> real Tensor.t` |
 | val | [`transformFactorAnalysis`](../sig/ML_DIM_REDUCE.md#val-transformfactoranalysis) | `factor_analysis_model -> real Tensor.t -> real Tensor.t` |
@@ -158,7 +158,7 @@ What each means is on [`ML_DIM_REDUCE`](../sig/ML_DIM_REDUCE.md); the types are 
 | val | [`tsneEmbedding`](../sig/ML_DIM_REDUCE.md#val-tsneembedding) | `tsne_result -> real Tensor.t` |
 | val | [`tsneInfo`](../sig/ML_DIM_REDUCE.md#val-tsneinfo) | `tsne_result -> {embedding : real Tensor.t, klDivergence : real, nIter : int}` |
 | val | [`umapEmbedding`](../sig/ML_DIM_REDUCE.md#val-umapembedding) | `umap_model -> real Tensor.t` |
-| val | [`umapInfo`](../sig/ML_DIM_REDUCE.md#val-umapinfo) | `umap_model -> {a : real, b : real, embedding : real Tensor.t, graph : SparseLinAlg.csr_mat}` |
+| val | [`umapInfo`](../sig/ML_DIM_REDUCE.md#val-umapinfo) | `umap_model -> {a : real, b : real, embedding : real Tensor.t, graph : real SparseMat.t}` |
 
 ---
 
