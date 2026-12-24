@@ -11,15 +11,17 @@
 #   hosts' tests), in a job for each group of components: rhc in two
 #   shards, the compiler, the language and runtime, the tools, the rest;
 # - hosts, cross, oracles: the hosts' tests (the level nightly less the
-#   campaign and measure), a job for each SML host (its suite host:NAME),
-#   one for cross/* (host:cross, which needs all six) and one for the
+#   campaign and measure), a job for each SML host that must build Rune,
+#   MLton and Poly/ML (its suite host:NAME), one for cross/* (host:cross,
+#   which needs both) and one for the
 #   outside oracles (the other Prologs and Schemes, the Python, image, font
 #   and SVG libraries), each test run once more when it fails
 #   (docs/testing.md, Flaky tests); their failure fails none of the jobs
-#   rune. MLton and Poly/ML must build Rune: a failure of their builds of
-#   the compiler is a defect to fix. SML/NJ's and MLKit's jobs, and cross's
-#   use of them, stay while their builds work and go when one breaks (the
-#   owner's rule, 2026-12-20; docs/building.md);
+#   rune. A failure of MLton's or Poly/ML's build of the compiler is a
+#   defect to fix. SML/NJ (110.99.9 for 64 and 32 bits, and 2026.2) and
+#   MLKit had jobs here, and a part in cross, until their builds of Rune
+#   broke (dropped 2026-12-24 by the owner's rule of 2026-12-20;
+#   docs/building.md); make check-hosts HOSTS=NAME still runs their suites;
 # - compiler-mutants: the mutants of the compiler and of the cache, in
 #   four shards;
 # - sdl: headless SDL and the shared Win32 behaviour;
@@ -95,7 +97,7 @@ jobs:
         continue-on-error: true
         run: |
           touch "$RUNNER_TEMP/archives-start"
-          sh scripts/fetch-hosts.sh --archives all
+          sh scripts/fetch-hosts.sh --archives rune mlton polyml
           find ~/.local/rune-hosts/src -maxdepth 1 -type f \( -name '*.tgz' -o -name '*.tar.gz' \) \
             ! -newer "$RUNNER_TEMP/archives-start" -print -delete
 
@@ -328,10 +330,9 @@ jobs:
   # end date (docs/testing.md, Flaky tests). Strict: a host that did not
   # install is an error, not a skip. The job makes what its tests need that
   # the build did not: the host's own builds, which make check-tools leaves
-  # out since the testing-time roadmap's M6. MLKit's, the longest, first.
-  # Its failure fails none of the jobs rune: report lists it apart. Of the
-  # hosts only MLton and Poly/ML must build Rune (docs/building.md); the
-  # others' entries stay while their builds work.
+  # out since the testing-time roadmap's M6. MLton's, the longer, first.
+  # Its failure fails none of the jobs rune: report lists it apart. The
+  # hosts are the two that must build Rune (docs/building.md).
   hosts:
     needs: [build, archives]
     runs-on: ubuntu-24.04
@@ -339,16 +340,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        host: [mlkit, mlton, smlnj-dev, smlnj32, smlnj-legacy, polyml]
+        host: [mlton, polyml]
     steps:
       - uses: actions/checkout@v4
 
       - name: The sources' times
         run: find . -path ./.git -prune -o -exec touch -h -d @946684800 {} +
 
-      # What the hosts' builds and runs take (the compiler-mutants' set):
-      # gcc-multilib for SML/NJ's 32-bit build, cmake and g++ for SML/NJ
-      # 2026.2's LLVM where it is built here (no cache).
+      # What the hosts' builds and runs take (the compiler-mutants' set).
       - name: Packages
         run: |
           sudo apt-get update -q
@@ -357,12 +356,12 @@ jobs:
 
       # The host and the Rune release, a cache of their own: fetch-hosts.sh's
       # <prefix>/<host>-<version> and the link <prefix>/<host> it reads back
-      # (and SML/NJ 110.99.9's other link, smlnj), and the release in its
+      # and the release in its
       # versioned directory, <prefix>/rune-X.Y, which every make here runs
       # (bin/rune-build, stage 0's choice: scripts/boot-host.sh), not the
       # link <prefix>/rune. Where there is no entry yet (a first run, or one
-      # GitHub evicted), the cache of every host that the job cross keeps,
-      # so that no job builds SML/NJ 2026.2's LLVM again when one has, and
+      # GitHub evicted), the cache of both hosts that the job cross keeps,
+      # so that no job builds Poly/ML again when one has, and
       # the archives (the job archives), so that what is built here is
       # built with no fetch; this job's entry is then saved with its host
       # and the release alone, as soon as make hosts has installed them
@@ -376,7 +375,6 @@ jobs:
             ~/.local/rune-hosts/${{ matrix.host }}
             ~/.local/rune-hosts/${{ matrix.host }}-[0-9]*
             ~/.local/rune-hosts/rune-[0-9]*
-            ${{ matrix.host == 'smlnj-legacy' && '~/.local/rune-hosts/smlnj' || '' }}
           key: rune-hosts-${{ runner.os }}-${{ runner.arch }}-${{ matrix.host }}-${{ hashFiles('scripts/fetch-hosts.sh') }}
 
       - name: Every host (cache, where the host has none)
@@ -398,9 +396,6 @@ jobs:
           key: ${{ needs.archives.outputs.key }}
           restore-keys: rune-archives-${{ runner.os }}-${{ runner.arch }}-
 
-      # fetch-hosts.sh puts SIGPIPE back at its default before SML/NJ links
-      # its heap. The heap records the disposition and restores it on
-      # startup, which would undo the flag on the run of the tests.
       - name: make hosts HOSTS="rune ${{ matrix.host }}"
         run: make hosts HOSTS="rune ${{ matrix.host }}"
 
@@ -415,7 +410,6 @@ jobs:
             ~/.local/rune-hosts/${{ matrix.host }}
             ~/.local/rune-hosts/${{ matrix.host }}-[0-9]*
             ~/.local/rune-hosts/rune-[0-9]*
-            ${{ matrix.host == 'smlnj-legacy' && '~/.local/rune-hosts/smlnj' || '' }}
           key: ${{ steps.host-cache.outputs.cache-primary-key }}
 
       - name: The build (download)
@@ -551,13 +545,14 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # cross/*, the seven builds of the compiler and runedoc making
+  # cross/*, the three builds of the compiler (Rune's, MLton's and
+  # Poly/ML's) and runedoc making
   # the same bytes (host:cross): beside the jobs hosts, not after them as
   # the testing-time roadmap's D6 has it, since it installs every host
   # from a cache of its own and makes their builds itself, and nothing
-  # passes between the jobs; after them would add its wall to MLKit's.
-  # Up to 3 h, as theirs: a run with no cache builds every host first
-  # (SML/NJ 2026.2's LLVM the longest). Flaky and strict as theirs; its
+  # passes between the jobs; after them would add its wall to MLton's.
+  # Up to 3 h, as theirs: a run with no cache builds both hosts first.
+  # Flaky and strict as theirs; its
   # failure fails none of the jobs rune.
   cross:
     needs: [build, archives]
@@ -599,8 +594,8 @@ jobs:
           key: ${{ needs.archives.outputs.key }}
           restore-keys: rune-archives-${{ runner.os }}-${{ runner.arch }}-
 
-      - name: make hosts HOSTS=all
-        run: make hosts HOSTS=all
+      - name: make hosts HOSTS="rune mlton polyml"
+        run: make hosts HOSTS="rune mlton polyml"
 
       - name: Every host (cache, save)
         if: steps.all-cache.outputs.cache-hit != 'true'
@@ -1162,8 +1157,7 @@ jobs:
             echo
             echo "guard: ${{ needs.guard.result }} (apart; its figures are the artefact guard)"
             echo
-            table "The hosts' tests (apart: they fail none of Rune's)" nightly-hosts-mlkit nightly-hosts-mlton \
-              nightly-hosts-smlnj-dev nightly-hosts-smlnj32 nightly-hosts-smlnj-legacy nightly-hosts-polyml \
+            table "The hosts' tests (apart: they fail none of Rune's)" nightly-hosts-mlton nightly-hosts-polyml \
               nightly-hosts-cross nightly-hosts-oracles
           } >> "$GITHUB_STEP_SUMMARY"
 

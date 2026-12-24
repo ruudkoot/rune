@@ -2,9 +2,11 @@
 
 Rune consists of the compiler `rune` (written in portable Standard ML) and the
 virtual machine `runevm` (C17, and C99 with a switch). The compiler builds unchanged with **MLton**
-and **Poly/ML**, as it must (the owner's rule, 2026-12-20), and, while they work, with **SML/NJ**
-110.99.9 (for 64 and for 32 bits), **SML/NJ** 2026.2 and **MLKit**, which are no longer required:
-a build of theirs that breaks is dropped, not worked around. All these builds produce byte-identical
+and **Poly/ML**, as it must (the owner's rule, 2026-12-20). It built with **SML/NJ** 110.99.9 (for 64 and for 32
+bits), **SML/NJ** 2026.2 and **MLKit** too, which are no longer required: a build of theirs that
+breaks is dropped, not worked around, and all four are (2026-12-24: SML/NJ refuses flexible records
+in `lib/aarch64` and `lib/binfmt` that MLton and Poly/ML take, and MLKit fails in signature matching). Their targets stay,
+for a release that builds Rune again. The builds produce byte-identical
 bytecode (`cross/*`, a suite of `make check-hosts`, verifies this). Nothing but the compiler and the
 libraries it needs has to build with a compiler other than Rune (*Portability rules for compiler
 sources*).
@@ -13,7 +15,7 @@ The compiler Rune ships is the one it compiled itself: **`bin/rune`** is
 `bin/rune.rbc` running on `runevm`. The host builds `bin/rune-mlton`,
 `bin/rune-smlnj-legacy`, `bin/rune-smlnj32`, `bin/rune-smlnj-dev`, `bin/rune-polyml` and `bin/rune-mlkit` have two jobs — to
 bootstrap that one, and to check it: they are the hosts' suites (`make
-check-hosts`), which run each night, and MLton's and Poly/ML's at a campaign's close, never in
+check-hosts`), of which MLton's and Poly/ML's run each night and at a campaign's close, never in
 `make check` ([testing.md](testing.md), *Hosts*). Everything that runs,
 tests or measures the compiler goes through `bin/rune`, and building and
 testing it needs no host but the Rune release that stage 0 starts from.
@@ -243,7 +245,7 @@ name the tools to check.
 | `make hosts` | install the Rune 0.3 release under `${RUNE_HOSTS:-~/.local/rune-hosts}` (`make` does too, where it is missing); `make hosts HOSTS=all` adds MLton 20241230, SML/NJ 110.99.9 (64- and 32-bit), SML/NJ 2026.2, Poly/ML 5.9.2 and MLKit 4.7.25, which only the hosts' suites need, and `HOSTS=mlton` (or several names) installs some |
 | `make` | `bin/rune` (the self-hosted compiler), `bin/runevm`, `bin/runevm-stack` and `bin/runedoc` |
 | `make mlton` / `make smlnj-legacy` / `make smlnj32` / `make smlnj-dev` / `make polyml` / `make mlkit` | `bin/rune-mlton`, `bin/rune-smlnj-legacy`, `bin/rune-smlnj32`, `bin/rune-smlnj-dev`, `bin/rune-polyml`, `bin/rune-mlkit`; none of them is `bin/rune` |
-| `make host-builds` | all six host builds of the compiler (`make check-hosts` makes what its tests need itself) |
+| `make host-builds` | MLton's and Poly/ML's builds of the compiler (`make check-hosts` makes what its tests need itself) |
 | `make runedoc` | `bin/runedoc`, the documentation generator ([docs/plans/docgen.md](plans/docgen.md)) compiled by `bin/rune` (Rune-only): `bin/runedoc.rbc` and the wrapper `bin/runedoc-boot` (`bin/runedoc.stack.rbc` is the stack-bytecode build) |
 | `make rhc` | `bin/rhc`, the Haskell compiler of the haskell98 roadmap ([docs/plans/language/haskell98.md](plans/language/haskell98.md)) and the haskell2010 roadmap, of Haskell 2010 by default and of Haskell 98 by `--language=haskell98` ([rhc.md](rhc.md), *A module's language*), compiled by `bin/rune` from `rhc.build` with its own identity (*The compiler's identity*, below): `bin/rhc.rbc` and its wrapper. Rune alone builds it (D42). The runner makes it for the tests that need it. `make test-rhc` runs its tests (`tests/hs/core`; [testing.md](testing.md), *rhc's Core*), which the level campaign runs (the tag `check`, most of them in `make check`, and `nightly`) |
 | `make vm` | `bin/runevm-stack`, and `bin/runevm`, `runtime/register`'s loop for the register bytecode |

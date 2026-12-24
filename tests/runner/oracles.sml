@@ -1586,8 +1586,9 @@ struct
          ("O1", ["-O1"], [("fold", 1)]), ("O2", ["-O2"], [("fold", 1)])]
     end
 
-  (* ---- cross: every host's build makes the same bytes *)
-  val hostBuilds = ["mlton", "smlnj-legacy", "smlnj32", "smlnj-dev", "polyml", "mlkit"]
+  (* ---- cross: every host's build makes the same bytes, of the hosts that
+     must build Rune (docs/building.md) *)
+  val hostBuilds = ["mlton", "polyml"]
   fun builds tool = hostBuilds @ (if exists ("bin/" ^ tool ^ "-boot") then ["boot"] else [])
 
   (* A host's build that may fail a check now and then, where the fault is
@@ -2057,6 +2058,7 @@ struct
   fun crossDeviationChecks () =
     let
       val planted = Expectations.parse ("planted", "smlnj32 | basis-word | HOST-FLAKY | planted\n")
+      (* (names alone: builds that nothing here makes) *)
       val builds = ["mlton", "smlnj-legacy", "smlnj32", "polyml"]
       fun verdict (n, results, sameBytes, refusedAlike, mayFail) =
         crossVerdict {n = n, results = results, sameBytes = sameBytes, refusedAlike = refusedAlike, why = fn _ => "planted",
@@ -2087,7 +2089,7 @@ struct
                        (Expectations.parse ("planted", "nohost | basis-word | HOST-FLAKY | x\nsmlnj32 | nocheck | HOST-FLAKY | x\n"
                                                        ^ "smlnj32 | basis-word | HOST-BUG | x\nsmlnj32 | basis-word::l | HOST-FLAKY | x\n"
                                                        ^ "smlnj* | basis-w* | HOST-FLAKY | x\n"),
-                        hostBuilds @ ["boot"], ["basis-word", "rune"])) = 4)
+                        builds @ ["boot"], ["basis-word", "rune"])) = 4)
     end
 
   (* tests/cross/deviations.txt parses, and names builds and checks that
@@ -2374,8 +2376,8 @@ struct
        tagged ["check-positions", "component:compiler"]
          (Test.describe "positions" (nightlyOnly (job ("@functions", ["positions-functions"], [], 1, 300, 600))
                                      :: List.map (Test.tag "check") (perProgram ("positions-one", positionsSrcs, [], name)))),
-       (* the seven builds compared, which need every host: a suite of its
-          own, host:cross, nightly where all six are built and at a
+       (* the three builds compared, which need both hosts: a suite of its
+          own, host:cross, nightly where they are built and at a
           campaign's close (make check-hosts; D6 of
           docs/plans/testing/testing-time.md) *)
        Test.requires hostBuilds (tagged ["nightly", "host:cross", "check-cross", "component:hosts"]
