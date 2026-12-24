@@ -4349,6 +4349,29 @@ and receipts, with original program verdict lines printed after collection.
 The pinned MLton compiler scenario remains an explicit expensive command,
 `bin/rune-incremental mlton CHECKOUT [OUT]`, with its memory availability guard.
 
+**MLton made by Rune** (`mlton-made/O1` and `mlton-made/O2`, of the tag
+`nightly` and so in the level campaign; `tests/runner/mltonmade.sml`):
+MLton's compiler, 606 files that nobody wrote for Rune, compiled whole by
+`bin/rune` at `-O1` and at `-O2`, the second with `--lint=2`, and each
+compiler that comes out put to work. It type-checks `one.sml` without a
+Basis Library, whose basis `-show-basis` prints, and compiles `hello.sml`
+with MLton's own through all of its passes to assembly (`-stop g`); the
+basis and the assembly's digest are held to those in
+`tests/external/mlton-made`, and the basis and the assembly with its numbers
+masked are also what a MLton that MLton built makes. No MLton, C compiler or
+GMP is needed: what MLton would ask of its installation, a target's
+description that its runtime writes on amd64-linux, is there too, in
+`target`. It is the largest program of others' making that a test compiles
+and runs, and has found what no other did: a call that lost an argument at
+`-O1` (`dec.fun_alias-more-arguments`). It needs MLton's sources at
+`5fe943391` in `MLTON_SOURCES`, or in the submodule `corpus/mlton/mlton`,
+with the order of its files (`bin/rune-build setup-mlton DIR` makes both),
+and is skipped where they are not. The first takes about 110 s of CPU and 7
+GB, the second 400 s and 11 GB. A failure names its stage -- the sources,
+the compile, the lint, the start, the basis, the run or the digest -- with
+the first line of the error. By hand: `bin/rune-external mlton-made [--rune
+FILE.rbc] [--lint N] [--out DIR] -O1`.
+
 
 The full Basis controller is SML: bin/rune-matrix retains configurations,
 standalone program/input/data modes, timing, refresh and resolution output.
