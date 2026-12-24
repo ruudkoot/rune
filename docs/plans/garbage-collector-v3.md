@@ -83,6 +83,24 @@ on its last tip (*Where we ended* there):
   rather than an array of every frame; and a header the walk does not have
   to step through to find a frame's size and liveness.
 
+## Left by the IR and optimisation roadmap
+
+[ir-and-optimization.md](performance/ir-and-optimization.md), closed on
+2026-12-24, made the code faster again and left the collector as it was.
+Counted instructions of the compiler compiling itself, as a native
+executable made at `-O1`, on `a6f1537eec`:
+
+* **The collector takes 42.4%** of them, in a heap that begins at 1 GiB;
+  over MLton's 49 benchmark programs the mean is 10.6%.
+* **85% of that is the nursery's**: 30% of the bytes the compiler
+  allocates live long enough to be copied out of it.
+* **The heap as shipped**, which begins at 64 MiB, adds nine full
+  collections: the same compile runs 34.2G instructions in it, and 26.4G in
+  a heap of 3 GB.
+* **When the full collections fall** moves a program that allocates much by
+  up to 7% ([../performance.md](../performance.md), *Who runs more than
+  before*).
+
 ## Interesting references
 - https://go.dev/blog/greenteagc
 - https://github.com/UBMLtonGroup/RTMLton
