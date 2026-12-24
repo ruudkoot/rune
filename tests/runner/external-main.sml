@@ -100,6 +100,7 @@ struct
         val vm = fromRoot "bin/runevm"
     in Posix.Process.exece (vm,[vm,fromRoot "bin/rune-external.rbc","--run"],environment) end
   fun main ["--run"] = run ()
+    | main ("mlton-made" :: args) = MLtonMade.main args
     | main ("xmlconf" :: args) = XmlConfRunner.run args
     | main ("xinclude" :: args) = XIncludeConfRunner.run args
     | main ("xsdtests" :: args) = XsdConfRunner.run args
