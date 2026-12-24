@@ -529,8 +529,9 @@ struct
   (* ---- divisions by a constant ---- *)
   (* The program: each operation of division on ints, words, Int64.ints,
      Word64.words and small IntInf.ints, by constants (constants), by numbers
-     that are read (variables), and by 0 and ~1 (edges); each function on a
-     few dividends. *)
+     that are read (variables), and by 0 and ~1 (edges), each function on a
+     few dividends; and the remainder alone by a number that is read, powers
+     of two among them (remainder). *)
   fun divisionsProgram () =
     let
       fun all (f, oper) by = String.concatWith ", " (List.map (fn c => f ^ " (" ^ oper c ^ ")") by)
@@ -554,17 +555,21 @@ struct
          "val r = ref 10 val s = ref 0w10 val t = ref (10 : Int64.int) val u = ref (0w10 : Word64.word) val x = ref (10 : IntInf.int)\n",
          function ("variables", (["!r"], ["!s"], ["!t"], ["!u"], ["!x"])),
          function ("edges", (["~1"], ["0w3"], ["~1"], ["0w3"], ["~1"])),
+         "fun remainder (a : int) = a mod !r\n",
+         "val ms = [remainder, fn a => a]\n",
          "fun zero (a : int) = (a div 0) handle Div => ~1\n",
          "val fs = [constants, variables, edges]\n",
          "fun small k = (k, Word.fromInt k, Int64.fromInt k, Word64.fromInt k, IntInf.fromInt k)\n",
          "val () = List.app (fn f => List.app (fn k => print (String.concatWith \" \" (f (small k)) ^ \"\\n\"))\n",
          "                    [0, 1, 9, 10, 12345678901, 4611686018427387903, ~1, ~10, ~11, ~12345678901, ~4611686018427387903]) fs\n",
          "val () = print (Int.toString (List.foldl (fn (k, s) => s + zero k) 0 [1, 2, 3]) ^ \"\\n\")\n",
+         "val () = List.app (fn c => (r := c; List.app (fn f => print (String.concatWith \" \" (List.map (i o f) [0, 1, c - 1, ~1, ~10, 12345678901]) ^ \"\\n\")) ms))\n",
+         "                    [1, 2, 1024, 1073741824, 2147483648, 2305843009213693952, 3, 1000, ~8]\n",
          "val () = print (i (valOf Int.minInt div ~1) handle Overflow => \"Overflow\\n\")\n"]
     end
   (* It prints natively what it prints on the VM, and the code of constants
      has no instruction that divides, where that of variables, and of edges
-     for ~1, has. *)
+     for ~1, has; and that of remainder has the mask of a power of two. *)
   fun divisions machine () =
     let
       val dir = directory (case machine of Here => "divisions" | AArch64 => "divisions-aarch64")
@@ -598,7 +603,9 @@ struct
     in
       require (constants = 0, numbered (constants, "constants"));
       require (variables >= 8, numbered (variables, "variables"));
-      require (edges >= 4, numbered (edges, "edges"))
+      require (edges >= 4, numbered (edges, "edges"));
+      require (count (divides, "remainder") > 0, "no division in the code of remainder");
+      require (count (["and", "andq"], "remainder") > 0, "no mask in the code of remainder: a power of two is divided by")
     end
 
   fun protect name f () = f () handle Check message => say ("FAIL native " ^ name ^ ": " ^ message ^ "\n")

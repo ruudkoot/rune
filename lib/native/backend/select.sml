@@ -837,11 +837,25 @@ struct
                N.cmpRI (seq (), s1, ~1); #jcc e (N.Equal, sl);
                movRR (env, ra, s0); N.sarRI (seq (), s0, 1)
             end
-          (* SML's div and mod (to minus infinity) *)
+          (* SML's div and mod (to minus infinity). The remainder by a power
+             of two, which the size of a hash table often is, is the
+             dividend's low bits, a negative one's too, and needs no
+             division, as at tier 2 (emit.c); no negative divisor passes for
+             one, a payload being 63 bits. *)
           fun idivmod isDiv =
             let val (a, b) = g2 () val d = newG ()
             in withSlow (p, p, [FV a, FV b], d, true, fn (env as Env e, sl) =>
-                 (divisors (env, #r e a, #r e b, sl); M.divFloor (#seq e (), #ins e, isDiv); retag (env, s0, #d e d)));
+                 (divisors (env, #r e a, #r e b, sl);
+                  if isDiv then M.divFloor (#seq e (), #ins e, true)
+                  else
+                    let val seq = #seq e val low = #d e d val general = #lab e () val done = #lab e ()
+                    in
+                      N.lea (seq (), low, s1, ~1); N.testRR (seq (), low, s1); #jcc e (N.NotEqual, general);
+                      N.andRR (seq (), s0, low); #jmp e done;
+                      #bind e general; M.divFloor (seq (), #ins e, false);
+                      #bind e done
+                    end;
+                  retag (env, s0, #d e d)));
                setVar (x, d)
             end
           (* = in line where it is decided without a walk: the same word

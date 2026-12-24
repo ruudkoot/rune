@@ -81,8 +81,10 @@ it does under `runevm`.
   of `word` and `Word64.word`, and `IntInf`'s `quot` and `rem` of small
   numbers. By an `int` or a `word` that is no constant the machine divides
   (`idiv`, `sdiv`), after a test for 0 and ~1, by which the primitive does, in
-  C, since it may raise. The primitive divides also by any other `Int64.int`
-  or `Word64.word`.
+  C, since it may raise; but `mod` by a power of two, as the size of a hash
+  table often is, takes the low bits, a test and a mask for the division, on
+  both machines as at tier 2. The primitive divides also by any other
+  `Int64.int` or `Word64.word`.
 
 ## What differs from runevm
 
@@ -330,7 +332,8 @@ a part):
   must take for data; and `native/verify`, what the verifier refuses of a
   table (`tests/compiler/native-verify.sml`).
 * **Divisions by a constant:** `native/divisions` (and `divisions-aarch64`),
-  in whose code `objdump` must find no division; and in `native/verify` the
+  in whose code `objdump` must find no division, and in that of `mod` by a
+  variable the mask of a power of two; and in `native/verify` the
   steps against `IntInf`'s division (`tests/compiler/native-divide.sml`).
 * **The compiler as an executable** compiles itself to `bin/rune.rbc`'s bytes
   (`exe/@bootstrap`).
