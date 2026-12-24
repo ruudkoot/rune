@@ -1,6 +1,6 @@
 # Index: J
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) **j** [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) **j** [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `j2000Jd` (val): [ASTRO_CONST](../astro/sig/ASTRO_CONST.md#val-j2000jd) (`astro`)
 - `j2000TDB` (val): [ASTRO_TIME](../astro/sig/ASTRO_TIME.md#val-j2000tdb) (`astro`)
@@ -18,6 +18,7 @@
 - `jacrev` (val): [AUTOGRAD](../autograd/sig/AUTOGRAD.md#val-jacrev) (`autograd`)
 - `JamesClarkXmlTest` (con): [XML](../xml/sig/XML.md#con-jamesclarkxmltest) (`xml`)
 - `Jan` (con): [DATE](../basis/sig/DATE.md#con-jan) (`basis`)
+- `jansky` (val): [SI_UNITS](../units/sig/SI_UNITS.md#val-jansky) (`units`)
 - `Japanese` (con): [CALENDAR_SYSTEM](../calendar/sig/CALENDAR_SYSTEM.md#con-japanese) (`calendar`)
 - `japanese_era` (type): [CALENDAR_SYSTEM](../calendar/sig/CALENDAR_SYSTEM.md#type-japanese_era) (`calendar`)
 - `japaneseEraOf` (val): [CALENDAR_SYSTEM](../calendar/sig/CALENDAR_SYSTEM.md#val-japaneseeraof) (`calendar`)
@@ -79,6 +80,8 @@
 - `JoinU` (con): [IDNA_TABLE](../idna/sig/IDNA_TABLE.md#con-joinu) (`idna`), [SCRIPT](../unicode/sig/SCRIPT.md#con-joinu) (`unicode`)
 - `joinUnion` (val): [BUSINESS_CALENDAR](../calendar/sig/BUSINESS_CALENDAR.md#val-joinunion) (`calendar`)
 - `jonkerVolgenant` (val): [GRAPH_MATCH](../graph/sig/GRAPH_MATCH.md#val-jonkervolgenant) (`graph`)
+- `joule` (val): [SI_UNITS](../units/sig/SI_UNITS.md#val-joule) (`units`)
+- `joules` (val): [STATIC_QTY](../units/sig/STATIC_QTY.md#val-joules) (`units`)
 - `journal_header` (type): [SQLITE_FORMAT](../sqlite/sig/SQLITE_FORMAT.md#type-journal_header) (`sqlite`)
 - `journal_mode` (type): [SQLITE_PAGER](../sqlite/sig/SQLITE_PAGER.md#type-journal_mode) (`sqlite`)
 - `JournalDelete` (con): [SQLITE_PAGER](../sqlite/sig/SQLITE_PAGER.md#con-journaldelete) (`sqlite`)
@@ -158,6 +161,7 @@
 - `Julian` (con): [CALENDAR_SYSTEM](../calendar/sig/CALENDAR_SYSTEM.md#con-julian) (`calendar`)
 - `julianCenturyDays` (val): [ASTRO_CONST](../astro/sig/ASTRO_CONST.md#val-juliancenturydays) (`astro`)
 - `JulianGregorian` (con): [CALENDAR_SYSTEM](../calendar/sig/CALENDAR_SYSTEM.md#con-juliangregorian) (`calendar`)
+- `julianYear` (val): [SI_UNITS](../units/sig/SI_UNITS.md#val-julianyear) (`units`)
 - `julianYearDays` (val): [ASTRO_CONST](../astro/sig/ASTRO_CONST.md#val-julianyeardays) (`astro`)
 - `Jump` (con): [WAM](../language/prolog/sig/WAM.md#con-jump) (`language/prolog`)
 - `jump` (val): [X64_BUFFER](../x64/sig/X64_BUFFER.md#val-jump) (`x64`)

@@ -1,0 +1,8 @@
+(* Unit-tagged columnar DataFrames and unit-aligned relational queries
+   over `lib/units` and `lib/relation` (docs/plans/lib/units.md). *)
+requires units collections pretty relation end
+exports (signature UNIT_REL, structure UnitRel)
+annotate "demand" in
+  unit_rel_sig.sml
+  unit_rel.sml
+end

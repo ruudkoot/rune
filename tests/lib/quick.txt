@@ -53,5 +53,6 @@ unit-core  (4.6, 3.7)
 tensor/dtype_test  (2.5)
 toml/datetime  (3.5, 4.7)
 unicode/ascii  (4.1, 3.3)
+units/core_test
 viz/scale  (1.3)
 xdm/decimal  (3.9, 3.8)

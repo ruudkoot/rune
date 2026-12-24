@@ -7,7 +7,7 @@ and a rounded node is a direct dependency in another area. A solid arrow points 
 in the same area, and a dashed arrow points to a dependency in another area.
 
 Every library other than `basis` implicitly depends on `basis`. An arrow that a path of other arrows already implies is left out, so that what
-is left is the shape of the libraries rather than a wall of lines: the 1445 requirements between the 199 libraries become 464 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
+is left is the shape of the libraries rather than a wall of lines: the 1475 requirements between the 204 libraries become 475 arrows, leaving libraries with no other dependencies pointing directly to `basis`.
 
 ## The areas
 
@@ -34,7 +34,7 @@ flowchart LR
   a15["Machine learning, NLP, and vision<br>(11)"]
   a16["Compiler and languages<br>(13)"]
   a17["Foreign interfaces<br>(9)"]
-  a18["Science and engineering<br>(8)"]
+  a18["Science and engineering<br>(13)"]
   a9 -- 1 --> a7
   a9 -- 1 --> a4
   a9 -- 3 --> a1
@@ -125,9 +125,11 @@ flowchart LR
   a6 -- 1 --> a5
   a18 -- 3 --> a8
   a18 -- 3 --> a4
-  a18 -- 2 --> a12
-  a18 -- 4 --> a10
-  a18 -- 6 --> a13
+  a18 -- 1 --> a1
+  a18 -- 3 --> a12
+  a18 -- 5 --> a10
+  a18 -- 9 --> a13
+  a18 -- 1 --> a3
   a18 -- 3 --> a5
   a2 -- 1 --> a4
   a2 -- 1 --> a1
@@ -1078,6 +1080,13 @@ flowchart TD
   n192["bio/graph"]
   n193["bio/rel"]
   n194["chem"]
+  n199["units"]
+  n200["units/tensor"]
+  n201["units/realinf"]
+  n202["units/relation"]
+  n203["units/plot"]
+  n4(["source"])
+  n14(["pretty"])
   n18(["json"])
   n39(["xml"])
   n72(["compress"])
@@ -1088,6 +1097,8 @@ flowchart TD
   n124(["math/float"])
   n125(["math/stats"])
   n126(["graph"])
+  n128(["math/realinf"])
+  n144(["autograd"])
   n145(["fft"])
   n148(["calendar"])
   n188 --> n187
@@ -1095,6 +1106,10 @@ flowchart TD
   n191 --> n190
   n192 --> n190
   n193 --> n190
+  n200 --> n199
+  n201 --> n199
+  n202 --> n199
+  n203 --> n199
   n187 -.-> n72
   n187 -.-> n18
   n187 -.-> n39
@@ -1116,6 +1131,13 @@ flowchart TD
   n194 -.-> n72
   n194 -.-> n18
   n194 -.-> n39
+  n199 -.-> n14
+  n199 -.-> n4
+  n199 -.-> n148
+  n200 -.-> n144
+  n201 -.-> n128
+  n202 -.-> n120
+  n203 -.-> n103
 ```
 
 ---

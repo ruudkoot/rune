@@ -1,0 +1,2 @@
+libraries units units/plot plot viz draw font color geom2d svg svg/draw end
+files spectroscopy_and_cgs_gaussian.sml end

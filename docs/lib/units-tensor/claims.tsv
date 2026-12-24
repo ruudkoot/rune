@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+UNIT_AUTOGRAD	signature			required	declared	lib/units/tensor/unit_autograd_sig.sml
+UNIT_TENSOR	signature			required	declared	lib/units/tensor/unit_tensor_sig.sml
+UnitAutograd	structure	UNIT_AUTOGRAD		required	claimed	lib/units/tensor/unit_autograd.sml
+UnitTensor	structure	UNIT_TENSOR		required	claimed	lib/units/tensor/unit_tensor.sml

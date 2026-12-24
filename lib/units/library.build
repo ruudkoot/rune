@@ -1,0 +1,71 @@
+(* Pure Standard ML '97 physical units, dimensional analysis, UCUM v2.1,
+   UDUNITS-2 / CF-Conventions, CODATA 2022 constants, GUM uncertainty
+   propagation, exact rational and concrete-phantom static quantities,
+   and Buckingham Pi dimensional analysis (docs/plans/lib/units.md). *)
+requires collections unicode rational pretty source calendar end
+exports (signature UNIT_ERROR, structure UnitError,
+         signature UNIT_LIMITS, structure UnitLimits,
+         signature DIMENSION, structure Dimension,
+         signature UNIT, structure Unit,
+         signature UNIT_REGISTRY, structure UnitRegistry,
+         signature UNIT_CONVERT, structure UnitConvert,
+         signature UNIT_SCALAR, signature QUANTITY_POLY,
+         functor QuantityFn, structure Quantity, structure ExactQuantity,
+         signature UNCERTAIN_QUANTITY, structure UncertainQuantity,
+         signature QUANTITY_VEC, structure QuantityVec,
+         signature SI_UNITS, structure SiUnits,
+         signature PHYS_CONST, structure PhysConst,
+         signature STATIC_DIM_QTY, signature STATIC_AFFINE_QTY,
+         signature STATIC_QTY,
+         functor StaticDimFn, functor StaticAffineFn, structure StaticQty,
+         signature UCUM, structure Ucum,
+         signature UDUNITS, structure Udunits,
+         signature UNIT_FORMAT, structure UnitFormat,
+         signature DIM_ANALYSIS, structure DimAnalysis,
+         signature UNITS_REPL, structure UnitsRepl)
+annotate "demand" in
+  unit_error_sig.sml
+  unit_error.sml
+  unit_limits_sig.sml
+  unit_limits.sml
+  dimension_sig.sml
+  dimension.sml
+  unit_sig.sml
+  unit.sml
+  unit_registry_sig.sml
+  unit_registry.sml
+  unit_convert_sig.sml
+  unit_convert.sml
+  unit_scalar_sig.sml
+  quantity_poly_sig.sml
+  quantity_fn.sml
+  quantity.sml
+  exact_quantity.sml
+  uncertain_quantity_sig.sml
+  uncertain_quantity.sml
+  quantity_vec_sig.sml
+  quantity_vec.sml
+  si_units_sig.sml
+  si_units.sml
+  phys_const_data.sml
+  phys_const_sig.sml
+  phys_const.sml
+  static_dim_qty_sig.sml
+  static_affine_qty_sig.sml
+  static_dim_fn.sml
+  static_affine_fn.sml
+  static_qty_sig.sml
+  static_qty.sml
+  ucum_data.sml
+  ucum_sig.sml
+  ucum.sml
+  udunits_data.sml
+  udunits_sig.sml
+  udunits.sml
+  unit_format_sig.sml
+  unit_format.sml
+  dim_analysis_sig.sml
+  dim_analysis.sml
+  units_repl_sig.sml
+  units_repl.sml
+end

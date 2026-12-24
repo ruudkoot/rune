@@ -1,0 +1,188 @@
+{
+ "signatures": {
+  "UNIT_REL": {
+   "doc": "Unit-tagged columnar DataFrames and unit-aligned relational operations\nbridging `lib/units` and `lib/relation` (`Rel.t`, `RelCol.col`).\n\n",
+   "page": "sig/UNIT_REL.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "unit_schema",
+     "spec": "type unit_schema",
+     "doc": "Immutable schema mapping column names to their physical `Unit.t`.\n\n",
+     "page": "sig/UNIT_REL.md#type-unit_schema"
+    },
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable columnar `Rel.t` paired with its validated `unit_schema`.\n\n",
+     "page": "sig/UNIT_REL.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "emptySchema",
+     "spec": "val emptySchema : unit_schema",
+     "doc": "Empty unit schema with no column unit bindings.\n\n",
+     "page": "sig/UNIT_REL.md#val-emptyschema"
+    },
+    {
+     "kind": "val",
+     "name": "bindUnit",
+     "spec": "val bindUnit : string * Unit.t * unit_schema -> unit_schema",
+     "doc": "`bindUnit (colName, u, schema)` associates column `colName` with `u` in `schema`.\n\n",
+     "page": "sig/UNIT_REL.md#val-bindunit"
+    },
+    {
+     "kind": "val",
+     "name": "unbindUnit",
+     "spec": "val unbindUnit : string * unit_schema -> unit_schema",
+     "doc": "`unbindUnit (colName, schema)` removes any unit binding for `colName`.\n\n",
+     "page": "sig/UNIT_REL.md#val-unbindunit"
+    },
+    {
+     "kind": "val",
+     "name": "lookupUnit",
+     "spec": "val lookupUnit : unit_schema * string -> Unit.t option",
+     "doc": "`lookupUnit (schema, colName)` returns the bound `Unit.t` for `colName`, if any.\n\n",
+     "page": "sig/UNIT_REL.md#val-lookupunit"
+    },
+    {
+     "kind": "val",
+     "name": "schemaBindings",
+     "spec": "val schemaBindings : unit_schema -> (string * Unit.t) list",
+     "doc": "`schemaBindings schema` returns all `(colName, unit)` bindings in deterministic sorted order.\n\n",
+     "page": "sig/UNIT_REL.md#val-schemabindings"
+    },
+    {
+     "kind": "val",
+     "name": "attach",
+     "spec": "val attach : Rel.t * unit_schema -> t",
+     "doc": "`attach (r, schema)` pairs relation `r` with `schema`, verifying every bound column exists in `r`.\n\n",
+     "page": "sig/UNIT_REL.md#val-attach"
+    },
+    {
+     "kind": "val",
+     "name": "rel",
+     "spec": "val rel : t -> Rel.t",
+     "doc": "`rel ur` returns the underlying `Rel.t`.\n\n",
+     "page": "sig/UNIT_REL.md#val-rel"
+    },
+    {
+     "kind": "val",
+     "name": "schema",
+     "spec": "val schema : t -> unit_schema",
+     "doc": "`schema ur` returns the `unit_schema` of `ur`.\n\n",
+     "page": "sig/UNIT_REL.md#val-schema"
+    },
+    {
+     "kind": "val",
+     "name": "fromQuantityVec",
+     "spec": "val fromQuantityVec : real RelCol.col * QuantityVec.t -> t",
+     "doc": "`fromQuantityVec (col, qv)` creates a single-column `UnitRel.t` from `qv` bound to `col`.\n\n",
+     "page": "sig/UNIT_REL.md#val-fromquantityvec"
+    },
+    {
+     "kind": "val",
+     "name": "toQuantityVec",
+     "spec": "val toQuantityVec : t * real RelCol.col -> QuantityVec.t",
+     "doc": "`toQuantityVec (ur, col)` extracts real column `col` with its bound unit as a `QuantityVec.t`.\n\n",
+     "page": "sig/UNIT_REL.md#val-toquantityvec"
+    },
+    {
+     "kind": "val",
+     "name": "toQuantities",
+     "spec": "val toQuantities : t * real RelCol.col -> Quantity.t option vector",
+     "doc": "`toQuantities (ur, col)` extracts real column `col` as a `Quantity.t option vector` preserving nulls.\n\n",
+     "page": "sig/UNIT_REL.md#val-toquantities"
+    },
+    {
+     "kind": "val",
+     "name": "convertCol",
+     "spec": "val convertCol : t * real RelCol.col * Unit.t -> t",
+     "doc": "`convertCol (ur, col, dst)` converts all non-null values in `col` to `dst` and updates `schema ur`.\n\n",
+     "page": "sig/UNIT_REL.md#val-convertcol"
+    },
+    {
+     "kind": "val",
+     "name": "convertColWith",
+     "spec": "val convertColWith : UnitConvert.policy -> t * real RelCol.col * Unit.t -> t",
+     "doc": "`convertColWith policy (ur, col, dst)` converts `col` to `dst` under `policy` (e.g., equivalency context).\n\n",
+     "page": "sig/UNIT_REL.md#val-convertcolwith"
+    },
+    {
+     "kind": "val",
+     "name": "deriveAdd",
+     "spec": "val deriveAdd : {ur : t, left : real RelCol.col, right : real RelCol.col, dst : real RelCol.col} -> t",
+     "doc": "`deriveAdd {ur, left, right, dst}` computes `dst = left + right` (converting `right` to `left`'s unit) and records the unit on `dst`.\n\n",
+     "page": "sig/UNIT_REL.md#val-deriveadd"
+    },
+    {
+     "kind": "val",
+     "name": "deriveSub",
+     "spec": "val deriveSub : {ur : t, left : real RelCol.col, right : real RelCol.col, dst : real RelCol.col} -> t",
+     "doc": "`deriveSub {ur, left, right, dst}` computes `dst = left - right` with automatic unit conversion.\n\n",
+     "page": "sig/UNIT_REL.md#val-derivesub"
+    },
+    {
+     "kind": "val",
+     "name": "deriveMul",
+     "spec": "val deriveMul : {ur : t, left : real RelCol.col, right : real RelCol.col, dst : real RelCol.col} -> t",
+     "doc": "`deriveMul {ur, left, right, dst}` computes `dst = left * right` with product unit `Unit.mul (uL, uR)`.\n\n",
+     "page": "sig/UNIT_REL.md#val-derivemul"
+    },
+    {
+     "kind": "val",
+     "name": "deriveDiv",
+     "spec": "val deriveDiv : {ur : t, left : real RelCol.col, right : real RelCol.col, dst : real RelCol.col} -> t",
+     "doc": "`deriveDiv {ur, left, right, dst}` computes `dst = left / right` with quotient unit `Unit.divOp (uL, uR)`.\n\n",
+     "page": "sig/UNIT_REL.md#val-derivediv"
+    },
+    {
+     "kind": "val",
+     "name": "alignJoin",
+     "spec": "val alignJoin : {\n  left : t,\n  right : t,\n  leftKey : real RelCol.col,\n  rightKey : real RelCol.col\n} -> t",
+     "doc": "`alignJoin {left, right, leftKey, rightKey}` aligns `rightKey` to `leftKey`'s unit before performing an equi-join and merges both schemas.\n\n",
+     "page": "sig/UNIT_REL.md#val-alignjoin"
+    },
+    {
+     "kind": "val",
+     "name": "sumCol",
+     "spec": "val sumCol : t * real RelCol.col -> Quantity.t",
+     "doc": "`sumCol (ur, col)` computes the sum of non-null entries in `col` as a `Quantity.t`.\n\n",
+     "page": "sig/UNIT_REL.md#val-sumcol"
+    },
+    {
+     "kind": "val",
+     "name": "meanCol",
+     "spec": "val meanCol : t * real RelCol.col -> Quantity.t",
+     "doc": "`meanCol (ur, col)` computes the mean of non-null entries in `col` as a `Quantity.t`.\n\n",
+     "page": "sig/UNIT_REL.md#val-meancol"
+    },
+    {
+     "kind": "val",
+     "name": "fromUdunitsMeta",
+     "spec": "val fromUdunitsMeta : (string * string) list -> unit_schema",
+     "doc": "`fromUdunitsMeta pairs` parses `(colName, udunitsSpec)` metadata pairs into a `unit_schema`.\n\n",
+     "page": "sig/UNIT_REL.md#val-fromudunitsmeta"
+    },
+    {
+     "kind": "val",
+     "name": "toUdunitsMeta",
+     "spec": "val toUdunitsMeta : unit_schema -> (string * string) list",
+     "doc": "`toUdunitsMeta schema` exports `schema` as `(colName, udunitsSpec)` metadata pairs.\n\n",
+     "page": "sig/UNIT_REL.md#val-toudunitsmeta"
+    },
+    {
+     "kind": "val",
+     "name": "pretty",
+     "spec": "val pretty : {maxRows : int, fmtConfig : UnitFormat.fmt_config} -> t -> unit Pretty.doc",
+     "doc": "`pretty {maxRows, fmtConfig} ur` renders `ur` as a `unit Pretty.doc` table showing unit annotations in column headers.\n\n",
+     "page": "sig/UNIT_REL.md#val-pretty"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "UnitRel": "UNIT_REL"
+ }
+}

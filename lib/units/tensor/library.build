@@ -1,0 +1,12 @@
+(* Unit-checked N-dimensional tensors and forward/reverse automatic
+   differentiation over `lib/units`, `lib/tensor`, `lib/autograd`, and
+   `lib/math/float` (docs/plans/lib/units.md). *)
+requires units rational tensor autograd math/float end
+exports (signature UNIT_TENSOR, structure UnitTensor,
+         signature UNIT_AUTOGRAD, structure UnitAutograd)
+annotate "demand" in
+  unit_tensor_sig.sml
+  unit_tensor.sml
+  unit_autograd_sig.sml
+  unit_autograd.sml
+end
