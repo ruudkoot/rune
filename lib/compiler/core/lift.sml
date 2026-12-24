@@ -269,8 +269,7 @@ struct
         | Jump _ => e
         | Raise _ => e
         | Return _ => e
-      and fundef ({name, label, tyvars, params, result, body} : fundef) : fundef =
-        {name = name, label = label, tyvars = tyvars, params = params, result = result, body = exp body}
+      and fundef (f : fundef) : fundef = withBody (f, exp (#body f))
       fun def d =
         case d of
           Val (g, s, e) => Val (g, s, exp e)
@@ -442,9 +441,7 @@ struct
             case e of
               Let (x, sc, r, b) => Let (x, sc, r' r, go b)
             | Fun (fs, b) =>
-                Fun (List.map (fn {name, label, tyvars, params, result, body} =>
-                                 {name = name, label = label, tyvars = tyvars, params = params, result = result, body = go body}) fs,
-                     go b)
+                Fun (List.map (fn f => withBody (f, go (#body f))) fs, go b)
             | Join (j, ps, body, sc) => Join (j, ps, go body, go sc)
             | JoinRec (j, ps, body, sc) => JoinRec (j, ps, go body, go sc)
             | Jump (j, xs) => Jump (j, List.map atom xs)
@@ -474,12 +471,11 @@ struct
         | Return r => Return (rhs r)
         | Mark (sp, a) => Mark (sp, exp a)
         | Case (a, arms, d) => let val a = atom a val (arms, d) = mapCase exp (arms, d) in Case (a, arms, d) end
-      and fundef ({name, label, tyvars, params, result, body} : fundef) : fundef =
-        {name = name, label = label, tyvars = tyvars, params = params, result = result, body = exp body}
+      and fundef (f : fundef) : fundef = withBody (f, exp (#body f))
 
       (* a member of a lifted group, as a function of the top level: what it
          is given its first parameters, renamed in its body *)
-      and lift ({name, label, tyvars, params, result, body} : fundef) : fundef =
+      and lift ({name, label, place, tyvars, params, result, body} : fundef) : fundef =
         let
           val {global, extra, outer} = valOf (StampTable.find (lifted, name))
           val fresh = List.map (fn x => (x, freshStamp ())) extra
@@ -489,7 +485,8 @@ struct
           val s = List.foldl (fn ((x, y), m) => IntMap.insert (m, x, y)) IntMap.empty fresh
           val ps = List.map (fn (x, y) => (y, case StampTable.find (schemes, x) of SOME (_, t) => t | NONE => Ty.unit)) fresh
         in
-          {name = global, label = label, tyvars = outer @ tyvars, params = ps @ params, result = result, body = rename s (exp body)}
+          {name = global, label = label, place = place, tyvars = outer @ tyvars, params = ps @ params, result = result,
+           body = rename s (exp body)}
         end
 
       fun def d =

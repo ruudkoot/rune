@@ -1293,6 +1293,26 @@ call's frame does. The line table carries them (the frames of
 [bytecode.md](bytecode.md)), so that a trace shows the frames the calls
 would have left.
 
+A function says where it is declared (`place` of `Mid.fundef`): the name in
+`fun f`, the `fn` of one that has none, the name in a functor's declaration.
+A constructor, a selector or a primitive given as a value, which the
+translation makes a function of, is declared at the expression around it,
+and the functions inside a curried one where it is. What a pass makes of a function keeps
+its place -- a worker and its wrapper, a twin, a copy at types or for the
+functions it is given, one lifted or taken out of another -- and one it
+makes of none, a datatype's equality, has none, as has one of a front end
+that knows no places. `Lower` puts a function's code before the first mark
+of its body down to it (`placeOf`): a test of an argument that `workers`
+moved out of a curried function's marks, which would otherwise be put down
+to the declaration before the function. So a function begins on its own line
+in the bytecode's line table and in an executable's `.debug_line`. A
+function of no place begins where it is made, since the line table has no
+way to say that code is of no position. An inlined body leaves the place
+behind: what it has before its first mark is of the call's position.
+`positions/@functions` holds what each pass makes of the functions of
+`tests/compiler/places.sml` to their lines, and `native/exe/debug/*` the
+first line of every function of an executable to declaring it.
+
 **Types.** Mid is System F (plans/correctness/linting.md, D17, M5): every
 binder says its type, and a polymorphic one the type variables it
 abstracts over, or a forall (*Types another front end makes*, below);
@@ -1733,7 +1753,9 @@ program written by hand. The grammar is at the head of
   abbreviations (performance M4).
 * Positions are written only with `--mid-roundtrip`, as `(at FILE START STOP
   FRAME ... EXP)`, where a frame is `(in "NAME" "FILE" START STOP)`, or `(in
-  "NAME")` for one called in tail position; comments are SML's.
+  "NAME")` for one called in tail position; and with them where a function
+  is declared, `(from FILE START STOP)` after its result's type and its
+  label, which the reader takes or does without. Comments are SML's.
 * A `Case` is `(case ATOM (TAG EXP) ... (else EXP))`, the default left
   out where it has none.
 * A function's label (*What a front end gives Mid*, below) is written after
@@ -1775,6 +1797,7 @@ checker, and what they do not see is said here.
 | Constants | a `Literal.const` (`lib/compiler/util/literal.sml`, which Lambda, Mid and Low share) of its type's kind, as `Ty.constAt` makes it for the 64-bit kinds, and in range | `IrRules.const` |
 | Labels | `fundef`'s `label`, the name the function table and a trace show; none is `fn`. A label that begins `functor ` is a functor's function to `Simplify` and `Expand`, which treat it so | none |
 | Marks | a `Mark`'s place and frames, for traces; optional | none |
+| Places | `fundef`'s `place`, where the function is declared (*Positions*, above); optional. Rune's `ToMid` gives every function one. Scheme's, Common Lisp's and Prolog's lowering give the place of a procedure, a function or a predicate by its line and column (`MidBuilder.placeAt`) where its source is registered (`Source.register`), which their drivers do not do: their units' stores know a source by its text, not by its path. Haskell's Core has no positions | none |
 
 **What it declares** in the tables of `Ty` before the program is linted:
 each datatype, by `Ty.bindDatatypeDirect` (as `MidText.parse` does), and a

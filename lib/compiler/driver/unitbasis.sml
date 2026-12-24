@@ -3257,7 +3257,7 @@ struct
                          MidCodec.write (w, {stamp = fn s => name (ea, kStamp, s), tycon = fn c => name (ea, kTycon, c),
                                              tvar = fn v => name (ea, kTvar, v), file = fn _ => P.option P.string (w, NONE),
                                              offset = fn n => P.nat (w, n), position = fn _ => ()})
-                                        {name = g, label = NONE, tyvars = vs, params = [], result = t,
+                                        {name = g, label = NONE, place = NONE, tyvars = vs, params = [], result = t,
                                          body = Mid.Return (Mid.Atom Mid.Unit)})
                       (a, #schemes k)
       val () = abiTables ea

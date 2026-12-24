@@ -1447,15 +1447,11 @@ the runtime's own:
   function's code is of its own source; code of no position, and what a
   function does before the place every call of it passes, is of line 0, and
   of the file of the row before, since gdb leaves the lines of that file
-  open where line 0 is of another). A function begins at a place of its own,
-  the first in it, or where the code there is an inlined function's, the
-  place of that call; not where its closure is made, which is what Low, and
-  the bytecode's table, say of code before the first position in the
-  function: for one of the top level a line of what is declared before it.
-  The row there is written twice, the second time with `prologue_end`, since
-  lldb, and gdb on AArch64, else put a breakpoint on the name where the line
-  changes, which may be past a branch (two rows of one place say it to a gdb
-  before 15);
+  open where line 0 is of another). A function begins where it is declared,
+  as in the bytecode's table (`docs/ir.md`, *Positions*). The row there is
+  written twice, the second time with `prologue_end`, since lldb, and gdb on
+  AArch64, else put a breakpoint on the name where the line changes, which
+  may be past a branch (two rows of one place say it to a gdb before 15);
   and `.debug_info`, a compilation unit, named after the program's last
   file and with the directory the compiler ran in, which its files' names
   are relative to, and in it each function, by its symbol's name, from the

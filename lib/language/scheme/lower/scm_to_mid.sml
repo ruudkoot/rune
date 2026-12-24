@@ -548,7 +548,7 @@ struct
       let1 (arrScmTy, prim2 ("array_new", Ty.int, scmTy, arrScmTy, cntAtom, primary), fn arr =>
         M.Fun ([{
           name = fillF,
-          label = SOME "mv_fill",
+          label = SOME "mv_fill", place = NONE,
           tyvars = [],
           params = [(arrV, arrScmTy), (idxV, Ty.int)],
           result = vecScmTy,
@@ -864,7 +864,7 @@ struct
     in
       M.Fun ([{
         name = f,
-        label = SOME "kproc",
+        label = SOME "kproc", place = NONE,
         tyvars = [],
         params = [(tup, tupTy)],
         result = Ty.unit,
@@ -938,7 +938,7 @@ struct
     in
       M.Fun ([{
         name = loopF,
-        label = SOME "rest_list",
+        label = SOME "rest_list", place = NONE,
         tyvars = [],
         params = [(idxV, Ty.int), (accV, scmTy)],
         result = scmTy,
@@ -2295,6 +2295,7 @@ struct
       val isEsc = #escaping info
       val baseLabel = case #name info of SOME nm => nm | NONE => "lam" ^ Int.toString lamId
       val clList = #clauses ll
+      val place = MidBuilder.placeAt (#span info)
 
       fun aFun (st : int) = if #isGlobal ll then aGlob st else aVar st
 
@@ -2313,7 +2314,7 @@ struct
                   | _ => List.map (fn (_, mp) => (mp, scmTy)) ps'
                 val mBody = withNewFunEpoch (cx, fn () => buildDirectBody (cx, env', lamId, NONE, aFun dSt, ar, ps', body))
               in
-                [{name = dSt, label = SOME (baseLabel ^ "$d" ^ Int.toString idx),
+                [{name = dSt, label = SOME (baseLabel ^ "$d" ^ Int.toString idx), place = place,
                   tyvars = [], params = midParams, result = scmTy, body = mBody}]
               end
           | (NONE, SOME cSt) =>
@@ -2322,7 +2323,7 @@ struct
                 val midParams = (kVar, kTy) :: List.map (fn (_, mp) => (mp, scmTy)) ps'
                 val mBody = withNewFunEpoch (cx, fn () => lowerCps (cx, env', body, aVar kVar))
               in
-                [{name = cSt, label = SOME (baseLabel ^ "$c" ^ Int.toString idx),
+                [{name = cSt, label = SOME (baseLabel ^ "$c" ^ Int.toString idx), place = place,
                   tyvars = [], params = midParams, result = Ty.unit, body = mBody}]
               end
           | (SOME dSt, SOME cSt) =>
@@ -2333,7 +2334,7 @@ struct
                   | _ => List.map (fn (_, mp) => (mp, scmTy)) ps'
                 val dirBody = withNewFunEpoch (cx, fn () => buildDirectBody (cx, env', lamId, NONE, aFun dSt, ar, ps', body))
                 val dirDef = {
-                  name = dSt, label = SOME (baseLabel ^ "$d" ^ Int.toString idx),
+                  name = dSt, label = SOME (baseLabel ^ "$d" ^ Int.toString idx), place = place,
                   tyvars = [], params = midDirParams, result = scmTy, body = dirBody
                 }
                 val kVar = fresh ()
@@ -2353,7 +2354,7 @@ struct
                             emitCpsRaisePendingErr (cx, aVar kVar),
                             M.Return (M.App (aVar kVar, [res]))))))
                 val cpsDef = {
-                  name = cSt, label = SOME (baseLabel ^ "$c" ^ Int.toString idx),
+                  name = cSt, label = SOME (baseLabel ^ "$c" ^ Int.toString idx), place = place,
                   tyvars = [], params = (kVar, kTy) :: cpsArgPs, result = Ty.unit, body = cpsBody
                 }
               in
@@ -2374,7 +2375,7 @@ struct
                   (C.Fixed 0, []) => [(fresh (), Ty.unit)]
                 | _ => List.map (fn (_, mp) => (mp, scmTy)) ps'
             in
-              [{name = tSt, label = SOME (baseLabel ^ "$t"), tyvars = [], params = midParams,
+              [{name = tSt, label = SOME (baseLabel ^ "$t"), place = place, tyvars = [], params = midParams,
                 result = resultsTy (cx, n),
                 body = withNewFunEpoch (cx, fn () => lowerResults (cx, env', body, n))}]
             end
@@ -2464,7 +2465,7 @@ struct
               emitPrimSlowCall (cx, SOME kv, "$case-lambda-error", [], fn r =>
                 M.Return (M.App (kv, [r]))))
         in
-          M.Fun ([{name = fErr, label = SOME (baseLabel ^ "$err"), tyvars = [],
+          M.Fun ([{name = fErr, label = SOME (baseLabel ^ "$err"), place = place, tyvars = [],
                    params = [(tup, tupTy)], result = Ty.unit, body = body}],
                  let1 (procTy, M.Con (tagProcN, procTy, aVar fErr), cont))
         end
@@ -2481,7 +2482,7 @@ struct
                    val wf = fresh ()
                    val kv = fresh ()
                  in
-                   M.Fun ([{name = wf, label = SOME (baseLabel ^ "$p0"), tyvars = [],
+                   M.Fun ([{name = wf, label = SOME (baseLabel ^ "$p0"), place = place, tyvars = [],
                             params = [(kv, kTy)], result = Ty.unit,
                             body = emitInvokeClause (ce, aVar kv, [])}],
                           let1 (procTy, M.Con (tagProc0, procTy, aVar wf), cont))
@@ -2506,7 +2507,7 @@ struct
                 let1 (kTy, M.Select (0, aVar tup), fn kv =>
                   selArgs (1, [], fn aList => emitInvokeClause (ce, kv, aList)))
             in
-              M.Fun ([{name = wf, label = SOME (baseLabel ^ "$p" ^ Int.toString argc), tyvars = [],
+              M.Fun ([{name = wf, label = SOME (baseLabel ^ "$p" ^ Int.toString argc), place = place, tyvars = [],
                        params = [(tup, tupTy)], result = Ty.unit, body = wBody}],
                      let1 (procTy, M.Con (tag, procTy, aVar wf), cont))
             end
@@ -2537,7 +2538,7 @@ struct
                 let1 (Ty.int, prim1 ("vector_length", vecScmTy, Ty.int, vec), fn len =>
                   dispatch (kv, vec, len, clausesList))))
         in
-          M.Fun ([{name = wf, label = SOME (baseLabel ^ "$pN"), tyvars = [],
+          M.Fun ([{name = wf, label = SOME (baseLabel ^ "$pN"), place = place, tyvars = [],
                    params = [(tup, tupTy)], result = Ty.unit, body = wBody}],
                  let1 (procTy, M.Con (tagProcN, procTy, aVar wf), cont))
         end
@@ -3091,7 +3092,7 @@ struct
             val f = fresh ()
             val u = fresh ()
           in
-            M.Fun ([{name = f, label = SOME "cwv_producer", tyvars = [], params = [(u, Ty.unit)],
+            M.Fun ([{name = f, label = SOME "cwv_producer", place = NONE, tyvars = [], params = [(u, Ty.unit)],
                      result = tupTy,
                      body = withNewFunEpoch (cx, fn () => lowerResults (clearActiveLoop cx, env, body, n))}],
                    callAndTake (aVar f, isTotal id))
@@ -3461,7 +3462,7 @@ struct
       val uArg = fresh ()
       val scmTy = #scmTy (#st cx)
     in
-      M.Fun ([{name = fDir, label = SOME "dir_eval", tyvars = [],
+      M.Fun ([{name = fDir, label = SOME "dir_eval", place = NONE, tyvars = [],
                params = [(uArg, Ty.unit)], result = scmTy,
                body = withNewFunEpoch (cx, fn () =>
                  lowerDirect (clearActiveLoop (withBail (cx, valueBail cx)), env, e, false, fn res => M.Return (M.Atom res)))}],
@@ -3500,7 +3501,7 @@ struct
                     if isSing then cont (aVar argV)
                     else emitMvCountSet (cx, cInt 1, cont (aVar argV)))
               in
-                M.Fun ([{name = kVar, label = SOME "k_dir", tyvars = [],
+                M.Fun ([{name = kVar, label = SOME "k_dir", place = NONE, tyvars = [],
                          params = [(argV, scmTy)], result = Ty.unit, body = kBody}],
                        runDirectInUnit (cx, env, e, aVar kVar, isTot, fn res =>
                          M.Return (M.App (aVar kVar, [res]))))
@@ -3512,7 +3513,7 @@ struct
         val argV = fresh ()
         val scmTy = #scmTy (#st cx)
       in
-        M.Fun ([{name = kVar, label = SOME "k_cont", tyvars = [],
+        M.Fun ([{name = kVar, label = SOME "k_cont", place = NONE, tyvars = [],
                  params = [(argV, scmTy)], result = Ty.unit,
                  body = withNewFunEpoch (cx, fn () => emitMvCountSet (cx, cInt 1, cont (aVar argV)))}],
                lowerCps (cx, env, e, aVar kVar))
@@ -3786,7 +3787,7 @@ struct
                              emitVectorFromMvBuf (cx, aVar resV, cnt, fn vec =>
                                emitMvCountSet (cx, cInt 1, emitDynamicCallVec (cx, cVal, vec, kAtom)))))))
                    in
-                     M.Fun ([{name = kCwv, label = SOME "k_cwv", tyvars = [],
+                     M.Fun ([{name = kCwv, label = SOME "k_cwv", place = NONE, tyvars = [],
                               params = [(resV, scmTy)], result = Ty.unit, body = cwvBody}],
                             emitMvCountSet (cx, cInt 1, emitDynamicCall (cx, pVal, [], aVar kCwv)))
                    end)))
@@ -4205,6 +4206,7 @@ struct
             val ps' = List.map (fn p => (p, fresh ())) ps
             val env' = List.foldl (fn ((p, mp), m) => bindVar (m, p, VBAtom (aVar mp))) emptyEnv ps'
             val baseLabel = case #name info of SOME nm => nm | NONE => "exp" ^ Int.toString id
+            val place = MidBuilder.placeAt (#span info)
             val funDefs =
               case dStOpt of
                 SOME dSt =>
@@ -4217,7 +4219,7 @@ struct
                       withNewFunEpoch (cx, fn () =>
                         buildDirectBody (cx, env', id, SOME (lib, slot), aGlob dSt, ar, ps', body))
                     val dirDef : M.fundef = {
-                      name = dSt, label = SOME (baseLabel ^ "$d0"),
+                      name = dSt, label = SOME (baseLabel ^ "$d0"), place = place,
                       tyvars = [], params = midDirParams, result = scmTy, body = dirBody
                     }
                     val kVar = fresh ()
@@ -4236,7 +4238,7 @@ struct
                                 emitCpsRaisePendingErr (cx, aVar kVar),
                                 M.Return (M.App (aVar kVar, [res]))))))
                     val cpsDef : M.fundef = {
-                      name = cSt, label = SOME (baseLabel ^ "$c0"),
+                      name = cSt, label = SOME (baseLabel ^ "$c0"), place = place,
                       tyvars = [], params = (kVar, kTy) :: cpsArgPs, result = Ty.unit, body = cpsBody
                     }
                   in
@@ -4248,7 +4250,7 @@ struct
                     val midParams = (kVar, kTy) :: List.map (fn (_, mp) => (mp, scmTy)) ps'
                     val cpsBody = withNewFunEpoch (cx, fn () => lowerCps (cx, env', body, aVar kVar))
                   in
-                    [{name = cSt, label = SOME (baseLabel ^ "$c0"),
+                    [{name = cSt, label = SOME (baseLabel ^ "$c0"), place = place,
                       tyvars = [], params = midParams, result = Ty.unit, body = cpsBody}]
                   end
           in
@@ -4287,7 +4289,7 @@ struct
       val kTopArg = fresh ()
       val kTopDef : M.fundef = {
         name = kTopFun,
-        label = SOME "scm$top_k",
+        label = SOME "scm$top_k", place = NONE,
         tyvars = [],
         params = [(kTopArg, scmTy)],
         result = Ty.unit,

@@ -474,27 +474,27 @@ struct
   fun midRules () =
     let
       val add = M.Prim ("int_add", pairToInt, [one, one])
-      val two : M.fundef = {name = 43, label = NONE, tyvars = [], params = [(44, Ty.int), (45, Ty.int)], result = Ty.int, body = M.Return add}
+      val two : M.fundef = {name = 43, label = NONE, place = NONE, tyvars = [], params = [(44, Ty.int), (45, Ty.int)], result = Ty.int, body = M.Return add}
       val unitRet = M.Return (M.Atom M.Unit)
       fun setting x = M.Let (x, ([], Ty.unit), M.SetGlobal (48, one), unitRet)
       val raising = M.Let (51, ([], Ty.exnCon), M.BuiltinExn 0,
                            M.Let (52, ([], Ty.exn), M.MkExn (M.Var (51, []), M.Unit), M.Raise (M.Var (52, []))))
       val g48 = [(48, ([], Ty.int))]
       val yes = M.Con0 (1, Ty.bool)
-      val setter : M.fundef = {name = 50, label = NONE, tyvars = [], params = [(54, Ty.unit)], result = Ty.unit, body = setting 55}
-      fun ident f : M.fundef = {name = f, label = NONE, tyvars = [77], params = [(f + 1, ga)], result = ga, body = M.Return (M.Atom (M.Var (f + 1, [])))}
+      val setter : M.fundef = {name = 50, label = NONE, place = NONE, tyvars = [], params = [(54, Ty.unit)], result = Ty.unit, body = setting 55}
+      fun ident f : M.fundef = {name = f, label = NONE, place = NONE, tyvars = [77], params = [(f + 1, ga)], result = ga, body = M.Return (M.Atom (M.Var (f + 1, [])))}
       (* a type with no constructors, as a lazy value's is, and a function
          of one parameter *)
       val susp = Ty.con (900002, "susp", [Ty.int])
       fun inc f : M.fundef =
-        {name = f, label = NONE, tyvars = [], params = [(f + 1, Ty.int)], result = Ty.int,
+        {name = f, label = NONE, place = NONE, tyvars = [], params = [(f + 1, Ty.int)], result = Ty.int,
          body = M.Return (M.Prim ("int_add", pairToInt, [M.Var (f + 1, []), one]))}
       fun castBack t =
         [M.Val (46, ([], t), M.Let (47, ([], Ty.any), M.Prim ("functor_cast", Ty.arrow (Ty.int, Ty.any), [one]),
                                     M.Return (M.Prim ("functor_cast", Ty.arrow (Ty.any, t), [M.Var (47, [])]))))]
     in
       midP ("a global defined twice", [valR (41, Ty.int, M.Atom one), valR (41, Ty.int, M.Atom one)], "is defined twice");
-      midP ("a function of no parameter", [M.Funs [{name = 42, label = NONE, tyvars = [], params = [], result = Ty.int, body = M.Return (M.Atom one)}]],
+      midP ("a function of no parameter", [M.Funs [{name = 42, label = NONE, place = NONE, tyvars = [], params = [], result = Ty.int, body = M.Return (M.Atom one)}]],
             "has no parameter");
       midP ("a function of two parameters given both", [M.Funs [two], valR (46, Ty.int, M.App (M.Global (43, []), [one, one]))], "");
       midP ("a function of two parameters given one argument", [M.Funs [two], valR (46, Ty.int, M.App (M.Global (43, []), [one]))],
@@ -531,7 +531,7 @@ struct
       midP ("a type of a variable no binder binds", [valR (46, Ty.arrow (ga, ga), M.Atom (M.Global (51, [ga]))), M.Funs [ident 51]],
             "names 'a77, which no binder around it binds");
       midP ("a function's variable bound again inside it",
-            [M.Funs [{name = 51, label = NONE, tyvars = [77], params = [(52, ga)], result = ga,
+            [M.Funs [{name = 51, label = NONE, place = NONE, tyvars = [77], params = [(52, ga)], result = ga,
                       body = M.Let (53, ([77], ga), M.Atom (M.Var (52, [])), M.Return (M.Atom (M.Var (53, [ga]))))}]],
             "v53 binds 'a77 again");
       (* D5's (the haskell98 roadmap's M7): a tag only of a datatype, which
@@ -555,12 +555,12 @@ struct
       midP ("a call of a function defined after it", [valR (46, Ty.int, M.App (M.Global (43, []), [one])), M.Funs [inc 43]], "");
       midP ("a global read after its definition", [valR (47, Ty.int, M.Atom one), valR (46, Ty.int, M.Atom (M.Global (47, [])))], "");
       midP ("a function that reads a global defined after it",
-            [M.Funs [{name = 43, label = NONE, tyvars = [], params = [(44, Ty.int)], result = Ty.int,
+            [M.Funs [{name = 43, label = NONE, place = NONE, tyvars = [], params = [(44, Ty.int)], result = Ty.int,
                       body = M.Return (M.Atom (M.Global (47, [])))}],
              valR (47, Ty.int, M.Atom one)], "");
       midP ("a local function that reads a global defined after it",
             [M.Val (46, ([], Ty.arrow (Ty.int, Ty.int)),
-                    M.Fun ([{name = 58, label = NONE, tyvars = [], params = [(59, Ty.int)], result = Ty.int,
+                    M.Fun ([{name = 58, label = NONE, place = NONE, tyvars = [], params = [(59, Ty.int)], result = Ty.int,
                              body = M.Return (M.Atom (M.Global (47, [])))}], M.Return (M.Atom (M.Var (58, []))))),
              valR (47, Ty.int, M.Atom one)], "");
       suspensions ()
@@ -574,7 +574,7 @@ struct
       val susp = Ty.con (#stamp Types.suspTycon, "susp", [Ty.int])
       val unitToInt = Ty.arrow (Ty.unit, Ty.int)
       fun code f : M.fundef =
-        {name = f, label = NONE, tyvars = [], params = [(f + 1, Ty.unit)], result = Ty.int,
+        {name = f, label = NONE, place = NONE, tyvars = [], params = [(f + 1, Ty.unit)], result = Ty.int,
          body = M.Let (f + 2, ([], Ty.unit), M.Prim ("thunk_blackhole", Ty.arrow (Ty.unit, Ty.unit), [M.Unit]),
                        M.Let (f + 3, ([], Ty.unit), M.Prim ("thunk_self_update", Ty.arrow (Ty.int, Ty.unit), [one]),
                               M.Return (M.Atom one)))}
@@ -591,7 +591,7 @@ struct
       midP ("thunk_self_update outside a function",
             [valR (71, Ty.unit, M.Prim ("thunk_self_update", Ty.arrow (Ty.int, Ty.unit), [one]))], "outside a function");
       midP ("thunk_make of a closure a function is given",
-            [M.Funs [{name = 80, label = NONE, tyvars = [], params = [(81, unitToInt)], result = susp, body = M.Return (make (M.Var (81, [])))}]], "");
+            [M.Funs [{name = 80, label = NONE, place = NONE, tyvars = [], params = [(81, unitToInt)], result = susp, body = M.Return (make (M.Var (81, [])))}]], "");
       midP ("a cast into a suspension", [valR (76, susp, M.Prim ("unsafe_cast", Ty.arrow (Ty.int, susp), [one]))], "");
       midP ("a cast of a suspension to what is none, a force forgotten",
             [made, valR (75, Ty.int, M.Prim ("unsafe_cast", Ty.arrow (susp, Ty.int), [M.Global (70, [])]))], "a force forgotten");
@@ -648,7 +648,7 @@ struct
       val nilB = M.Con0 (Types.nilTag (), listB)
       val susp = Ty.con (#stamp Types.suspTycon, "susp", [listB])
       fun unitTo (f, result, body) : M.fundef =
-        {name = f, label = NONE, tyvars = [80], params = [(f + 1, Ty.unit)], result = result, body = body}
+        {name = f, label = NONE, place = NONE, tyvars = [80], params = [(f + 1, Ty.unit)], result = result, body = body}
       (* code: fn ['c] (_ : unit) : 'c list = nil, a function of unit over
          a variable of its own *)
       val code = unitTo (60, Ty.list (Ty.gen 80), M.Return (M.Atom (M.Con0 (Types.nilTag (), Ty.list (Ty.gen 80)))))
@@ -658,7 +658,7 @@ struct
       (* an open constructor's function (Translate.openFuns), each result an
          open_cast's, and one that returns its argument *)
       fun conFun (f, opened) : M.fundef =
-        {name = f, label = NONE, tyvars = [81], params = [(f + 1, Ty.list (Ty.gen 81))], result = Ty.unit,
+        {name = f, label = NONE, place = NONE, tyvars = [81], params = [(f + 1, Ty.list (Ty.gen 81))], result = Ty.unit,
          body = if opened then M.Return (M.Prim ("open_cast", Ty.arrow (Ty.list (Ty.gen 81), Ty.unit), [M.Var (f + 1, [])]))
                 else M.Let (f + 2, ([], Ty.unit), M.Prim ("print", Ty.arrow (Ty.string, Ty.unit), [M.Const (Literal.CString "", Ty.string)]),
                             M.Return (M.Atom M.Unit))}
@@ -712,10 +712,10 @@ struct
       val idTy = Ty.forall ([79], Ty.arrow (gb, gb))                    (* forall 'b. 'b -> 'b *)
       val dict = Ty.tuple [idTy]
       fun ident f : M.fundef =
-        {name = f, label = NONE, tyvars = [77], params = [(f + 1, ga)], result = ga, body = M.Return (M.Atom (M.Var (f + 1, [])))}
+        {name = f, label = NONE, place = NONE, tyvars = [77], params = [(f + 1, ga)], result = ga, body = M.Return (M.Atom (M.Var (f + 1, [])))}
       (* over a type variable applied: fn ['m 'a] (x : 'a 'm) : 'a 'm *)
       val over : M.fundef =
-        {name = 63, label = NONE, tyvars = [78, 77], params = [(64, Ty.app (gm, [ga]))], result = Ty.app (gm, [ga]),
+        {name = 63, label = NONE, place = NONE, tyvars = [78, 77], params = [(64, Ty.app (gm, [ga]))], result = Ty.app (gm, [ga]),
          body = M.Return (M.Atom (M.Var (64, [])))}
       (* a dictionary of the identity, its method taken at a scheme and used
          at int; the function over 'm at list *)
@@ -726,7 +726,7 @@ struct
       val nilInt = M.Con0 (Types.nilTag (), Ty.list Ty.int)
       val overP = [M.Funs [over], valR (66, Ty.list Ty.int, M.App (M.Global (63, [listOf, Ty.int]), [nilInt]))]
       fun fn1 (f, tyvars, ps, result) : M.fundef =
-        {name = f, label = NONE, tyvars = tyvars, params = ps, result = result, body = M.Return (M.Atom (M.Var (#1 (hd ps), [])))}
+        {name = f, label = NONE, place = NONE, tyvars = tyvars, params = ps, result = result, body = M.Return (M.Atom (M.Var (#1 (hd ps), [])))}
       (* a function through MidCodec and back, each name a number *)
       fun codec (f : M.fundef) : M.fundef =
         let
@@ -798,7 +798,7 @@ struct
                            | _ => false)
               | NONE => false, "");
       sameThrough ("the arrow given one type",
-                   {name = 84, label = NONE, tyvars = [], params = [(85, Ty.arrow (Ty.int, Ty.int))], result = Ty.arrow (Ty.int, Ty.int),
+                   {name = 84, label = NONE, place = NONE, tyvars = [], params = [(85, Ty.arrow (Ty.int, Ty.int))], result = Ty.arrow (Ty.int, Ty.int),
                     body = M.Return (M.App (M.Global (63, [Ty.arrowName [Ty.int], Ty.int]), [M.Var (85, [])]))});
       (* the lazy arrow (ruling 65): given both, `a susp -> b` *)
       midP ("the lazy arrow given one type where a value's type is wanted", [valR (67, Ty.lazyArrowName [Ty.int], M.Atom M.Unit)],
@@ -812,7 +812,7 @@ struct
                 SOME m => (case IntMap.find (m, 78) of SOME t => Ty.equal (t, Ty.lazyArrowName [Ty.int]) | NONE => false)
               | NONE => false, "");
       sameThrough ("the lazy arrow given one type",
-                   {name = 86, label = NONE, tyvars = [], params = [(87, Ty.arrow (Ty.con (#stamp Types.suspTycon, "susp", [Ty.int]), Ty.int))],
+                   {name = 86, label = NONE, place = NONE, tyvars = [], params = [(87, Ty.arrow (Ty.con (#stamp Types.suspTycon, "susp", [Ty.int]), Ty.int))],
                     result = Ty.arrow (Ty.con (#stamp Types.suspTycon, "susp", [Ty.int]), Ty.int),
                     body = M.Return (M.App (M.Global (63, [Ty.lazyArrowName [Ty.int], Ty.int]), [M.Var (87, [])]))});
       checked ("forms: the arrow as a type name through Mid's text",
@@ -829,7 +829,7 @@ struct
          where a forall it puts there binds one (Ty.under) *)
       let
         fun both (body : M.exp) : M.fundef =
-          {name = 88, label = NONE, tyvars = [], params = [(89, idTy)], result = Ty.int, body = body}
+          {name = 88, label = NONE, place = NONE, tyvars = [], params = [(89, idTy)], result = Ty.int, body = body}
         val atInt = M.Return (M.App (M.Var (89, [Ty.int]), [one]))
         fun call g = valR (90, Ty.int, M.App (M.Global (88, []), [g]))
         (* forall 'b. 'b -> (forall 'b. 'b -> 'b), by hand and by a
@@ -898,15 +898,15 @@ struct
       val consTag = Types.consTag ()
       (* fn (x : int list) : int, by x's tag *)
       fun byTag (arms, d) : M.fundef =
-        {name = 90, label = NONE, tyvars = [], params = [(91, intList)], result = Ty.int,
+        {name = 90, label = NONE, place = NONE, tyvars = [], params = [(91, intList)], result = Ty.int,
          body = M.Case (M.Var (91, []), arms, d)}
       (* fn (x : int) : int, by x's value *)
       fun byValue (arms, d) : M.fundef =
-        {name = 90, label = NONE, tyvars = [], params = [(91, Ty.int)], result = Ty.int,
+        {name = 90, label = NONE, place = NONE, tyvars = [], params = [(91, Ty.int)], result = Ty.int,
          body = M.Case (M.Var (91, []), arms, d)}
       (* fn (x : word) : int, by x's value (big-adts F3) *)
       fun byWord (arms, d) : M.fundef =
-        {name = 90, label = NONE, tyvars = [], params = [(91, Ty.con (#stamp Types.wordTycon, "word", []))], result = Ty.int,
+        {name = 90, label = NONE, place = NONE, tyvars = [], params = [(91, Ty.con (#stamp Types.wordTycon, "word", []))], result = Ty.int,
          body = M.Case (M.Var (91, []), arms, d)}
       val zero = M.Return (M.Atom (M.Const (Literal.CInt (IntInf.fromInt 0), Ty.int)))
       val oneRet = M.Return (M.Atom one)
@@ -924,13 +924,24 @@ struct
     in
       midP ("a case of every tag, no default", fnP both, "");
       midP ("a case of one tag and a default", fnP withDefault, "");
-      checked ("cases: a case through Mid's text", fn () => MidText.roundTrip (fnP both @ [M.Funs [{name = 92, label = NONE, tyvars = [], params = [(93, intList)], result = Ty.int, body = M.Case (M.Var (93, []), [(consTag, oneRet)], SOME zero)}]]), "");
+      checked ("cases: a case through Mid's text", fn () => MidText.roundTrip (fnP both @ [M.Funs [{name = 92, label = NONE, place = NONE, tyvars = [], params = [(93, intList)], result = Ty.int, body = M.Case (M.Var (93, []), [(consTag, oneRet)], SOME zero)}]]), "");
+      (* where a function is declared: in Mid's text where that says
+         positions, and nowhere else, and in a unit's file *)
+      let
+        val {name, label, tyvars, params, result, body, ...} = both
+        val placed : M.fundef = {name = name, label = label, place = SOME {file = "a.sml", start = 3, stop = 9}, tyvars = tyvars,
+                                 params = params, result = result, body = body}
+      in
+        checked ("places: a function's through Mid's text", fn () => MidText.roundTrip [M.Funs [placed]], "");
+        report ("places: a function's in no dump", MidText.show [M.Funs [placed]] = MidText.show [M.Funs [both]], MidText.show [M.Funs [placed]]);
+        report ("places: a function's through the codec", #place (codec placed) = SOME {file = "", start = 3, stop = 9}, "")
+      end;
       report ("cases: a case through the codec", MidText.show [M.Funs [codec both]] = MidText.show [M.Funs [both]],
               MidText.show [M.Funs [codec both]]);
       report ("cases: a case and its default through the codec",
               MidText.show [M.Funs [codec withDefault]] = MidText.show [M.Funs [withDefault]], MidText.show [M.Funs [codec withDefault]]);
       midP ("a case of what is no datatype, int or char",
-            [M.Funs [{name = 90, label = NONE, tyvars = [], params = [(91, Ty.string)], result = Ty.int,
+            [M.Funs [{name = 90, label = NONE, place = NONE, tyvars = [], params = [(91, Ty.string)], result = Ty.int,
                       body = M.Case (M.Var (91, []), [(0, zero)], SOME oneRet)}]], "a case of what has type string");
       (* of an int's value (big-adts M9): each arm a value, once, and a
          default *)
@@ -966,7 +977,7 @@ struct
     let
       val zero = M.Return (M.Atom (M.Const (Literal.CInt (IntInf.fromInt 0), Ty.int)))
       fun byTag (tags, d) =
-        [M.Funs [{name = 94, label = NONE, tyvars = [], params = [(95, bigTy)], result = Ty.int,
+        [M.Funs [{name = 94, label = NONE, place = NONE, tyvars = [], params = [(95, bigTy)], result = Ty.int,
                   body = M.Case (M.Var (95, []), List.map (fn t => (t, zero)) tags, d)}]]
       val upTo = List.tabulate
     in
@@ -1247,7 +1258,7 @@ struct
       val yes = M.Con0 (1, Ty.bool)
       (* fn (n : int) : int, a loop j100 of one parameter v96 *)
       fun counting (body : M.exp, scope : M.exp) : M.fundef =
-        {name = 94, label = NONE, tyvars = [], params = [(95, Ty.int)], result = Ty.int,
+        {name = 94, label = NONE, place = NONE, tyvars = [], params = [(95, Ty.int)], result = Ty.int,
          body = M.JoinRec (100, [(96, Ty.int)], body, scope)}
       (* the loop's body: its parameter at 0, else a jump back with it less one *)
       val down =
@@ -1291,11 +1302,11 @@ struct
       sameThrough ("a loop under a handler", handled);
       sameThrough ("a loop that never jumps back", once);
       midP ("a jump to a loop from outside its scope",
-            [M.Funs [{name = 94, label = NONE, tyvars = [], params = [(95, Ty.int)], result = Ty.int,
+            [M.Funs [{name = 94, label = NONE, place = NONE, tyvars = [], params = [(95, Ty.int)], result = Ty.int,
                       body = M.If (yes, M.JoinRec (100, [(96, Ty.int)], down, M.Jump (100, [v 95])), M.Jump (100, [v 95]))}]],
             "join point j100 is not in scope");
       midP ("a jump to a loop from a function made in its body",
-            [M.Funs [counting (M.Fun ([{name = 103, label = NONE, tyvars = [], params = [(104, Ty.int)], result = Ty.int,
+            [M.Funs [counting (M.Fun ([{name = 103, label = NONE, place = NONE, tyvars = [], params = [(104, Ty.int)], result = Ty.int,
                                          body = M.Jump (100, [v 104])}],
                                       M.Return (M.App (M.Var (103, []), [v 96]))),
                                M.Jump (100, [v 95]))]],

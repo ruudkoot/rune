@@ -236,6 +236,14 @@ exactly the units X and nothing else.
   same places, whose Mid is the same, and `b.sml`'s code then names that one;
   one that changes the places compiles both. Every build is the bytes of one
   without the cache.
+* **S134, a comment above a function.** A function's Mid says where it is
+  declared, as a mark in its body says where its code is. A comment on the
+  empty line above `A.twice`, which `c.sml` has a copy of, moves its bytes and
+  no line: `a.sml` alone is compiled. So it is with one on a line of its own
+  above `A.large`, which is too large to be kept, though `d.sml` calls it.
+  One on a line more above `A.twice` compiles `a.sml` and `c.sml`, whose line
+  table has the copy's lines (S132). Every build is the bytes of one without
+  the cache.
 
 ## Failure and concurrency
 

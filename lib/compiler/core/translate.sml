@@ -465,7 +465,9 @@ struct
                      (case primAliasOf e of
                         SOME (prim, _) => primAliases := IntMap.insert (!primAliases, stamp, prim)
                       | NONE => ();
-                      let val e' = transExp e
+                      (* a primitive given a name is a function declared
+                         here, though transExp leaves it unmarked *)
+                      let val e' = case transExp e of f as Fn _ => Mark (spanOfExp e, f) | e' => e'
                       in nameFun (vname, e'); MatchComp.bindVar (stamp, g, e', k ()) end)
                  | _ => general (p, e, k))
             | PWild (_, _) => Seq (transExp e, k ())

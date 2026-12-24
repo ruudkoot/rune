@@ -199,6 +199,30 @@ struct
                            let val at = addressOf (id, entryOf id)
                            in require (not (isSome (placeAt at)) orelse floorOf (begins, at, IntInf.<) = SOME (at, ()),
                                        "no row of a line table says that " ^ symbolName (id, name) ^ " begins there") end) functions
+      (* and it begins where it is declared: on a line with its name, or at
+         the fn of a function given one. Of the others, `=` is a datatype's
+         equality, which a pass makes and no line declares, and fn may be a
+         closure that a pass makes of a function with a name. *)
+      val sources : (string * string vector) list ref = ref []
+      fun textAt (file, line, col) =
+        let
+          val ls = case List.find (fn (f, _) => f = file) (!sources) of
+                     SOME (_, ls) => ls
+                   | NONE => let val ls = Vector.fromList (String.fields (fn c => c = #"\n") (read file)) in sources := (file, ls) :: !sources; ls end
+          val l = Vector.sub (ls, numberAt line - 1)
+        in (l, String.extract (l, numberAt col - 1, NONE)) end
+      val () = List.app (fn (id, name, _, _) =>
+                 let val name' = List.last ("?" :: String.tokens (fn c => c = #"." orelse Char.isSpace c) name)
+                 in
+                   case placeAt (addressOf (id, entryOf id)) of
+                     NONE => ()
+                   | SOME p =>
+                       if name = "=" orelse name = "fn" orelse String.isPrefix "<" name then ()
+                       else
+                         let val (l, at) = textAt p
+                         in require (String.isSubstring name' l orelse String.isPrefix "fn" at,
+                                     symbolName (id, name) ^ " begins at " ^ placeOf p ^ ", which does not declare it") end
+                 end) functions
       val begun = List.mapPartial (fn (id, _, _, _) => Option.map placeOf (placeAt (addressOf (id, entryOf id)))) functions
       val known = Vector.fromList (List.map (fn p => (p, ())) (sort (collapse (Vector.foldr (fn ((_, p), ps) => p :: ps) begun places))))
       fun isKnown p = case floorOf (known, p, op <) of SOME (q, ()) => p = q | NONE => false

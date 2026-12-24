@@ -256,6 +256,21 @@ struct
       verifyCompiledBackendsWithExpected (name, prog, expected)
     end
 
+  (* a function says where it is written, where its source is registered (MidBuilder.placeAt) *)
+  fun testPlaces () : unit =
+    let
+      val x = freshId ()
+      val twice : C.cl_lam = {id = freshId (), name = SOME (C.FunSym (usrSym "TWICE")), spec = simpleSpec [x],
+                              body = prim ("+", [C.LexRef x, C.LexRef x]), span = {file = "twice.lisp", line = 1, col = 8}}
+      val prog = mkProg (C.PrimOp ("$defun", [litSym (usrSym "TWICE"), C.Lam twice], sp))
+      fun placed () = String.isSubstring "(from \"twice.lisp\" 7 7)" (MidText.showAll (#mid (M2M.lower (M2M.defaultOptions, prog))))
+    in
+      Expect.that ("no place in a source not registered", not (placed ()));
+      Source.register (Source.fromString ("twice.lisp", "(defun twice (x) (+ x x))\n"));
+      Expect.that ("the place of its line and column", placed ());
+      Source.unregister "twice.lisp"
+    end
+
   (* ---- ClOpt unit tests ---- *)
 
   fun testClOpt () : unit =
@@ -1304,7 +1319,8 @@ structure ClLowerTestMain = Main (struct
     Test.it "separate-units" ClLowerTest.testSeparateUnits,
     Test.it "m5-arrays-and-struct" ClLowerTest.testM5ArraysAndStructLowering,
     Test.it "m5-fun-unwrap-clopt" ClLowerTest.testM5FunUnwrapAndClOpt,
-    Test.it "m5-joinrec-unboxed-ovf" ClLowerTest.testM5JoinRecUnboxedAndOverflow
+    Test.it "m5-joinrec-unboxed-ovf" ClLowerTest.testM5JoinRecUnboxedAndOverflow,
+    Test.it "places" ClLowerTest.testPlaces
   ]
 end)
 val () = ClLowerTestMain.main ()

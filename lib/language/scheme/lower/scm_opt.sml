@@ -43,7 +43,8 @@ struct
     canDirect : bool,
     escaping : bool,
     clauses : (C.arity * int list) list,
-    results : int option
+    results : int option,
+    span : C.span
   }
 
   type opt_result = {
@@ -1900,7 +1901,7 @@ struct
   fun analyzeProgram (opts : options, {globals, init} : C.program)
       : lam_info IntMap.map * int IntMap.map * bool * bool =
     let
-      val lamDefs : {id : int, name : string option, clauses : (C.arity * int list * C.core_exp) list} IntMap.map ref =
+      val lamDefs : {id : int, name : string option, clauses : (C.arity * int list * C.core_exp) list, span : C.span} IntMap.map ref =
         ref IntMap.empty
       val varToLam : int IntMap.map ref = ref IntMap.empty
       val escaping : IntSet.set ref = ref IntSet.empty
@@ -1923,8 +1924,8 @@ struct
         | C.Global _ => ()
         | C.SetVar (_, r) => collect r
         | C.SetGlobal (_, _, r) => collect r
-        | C.Lam {id, name, clauses, ...} => (
-            lamDefs := IntMap.insert (!lamDefs, id, {id = id, name = name, clauses = clauses});
+        | C.Lam {id, name, clauses, span} => (
+            lamDefs := IntMap.insert (!lamDefs, id, {id = id, name = name, clauses = clauses, span = span});
             List.app (fn (_, _, b) => collect b) clauses
           )
         | C.App (f, args, _) => (collect f; List.app collect args)
@@ -2255,7 +2256,7 @@ struct
         | clauseEligible (C.AtLeast n, _, _) = n >= 0 andalso n <= 16
 
       val infoMap : lam_info IntMap.map =
-        IntMap.map (fn {id, name, clauses} =>
+        IntMap.map (fn {id, name, clauses, span} =>
           let
             val cf = getCf id
             val tot = getTot id
@@ -2269,7 +2270,8 @@ struct
               canDirect = canDir,
               escaping = IntSet.member (!escaping, id),
               clauses = List.map (fn (ar, ps, _) => (ar, ps)) clauses,
-              results = if IntSet.member (!twinned, id) then IntMap.find (resultsMap, id) else NONE
+              results = if IntSet.member (!twinned, id) then IntMap.find (resultsMap, id) else NONE,
+              span = span
             }
           end
         ) (!lamDefs)

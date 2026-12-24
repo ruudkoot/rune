@@ -137,8 +137,7 @@ struct
         | Return r => Return (rhs r)
         | Mark (sp, a) => Mark (sp, exp a)
         | Case (a, arms, d) => let val a = atom a val (arms, d) = mapCase exp (arms, d) in Case (a, arms, d) end
-      and fundef {name, label, tyvars, params, result, body} =
-        {name = name, label = label, tyvars = tyvars, params = params, result = result, body = exp body}
+      and fundef f = withBody (f, exp (#body f))
     in
       if any andalso Pass.spend () then SOME {alias = fn g => isSome (StampTable.find (direct, g)), rename = exp} else NONE
     end
@@ -199,10 +198,10 @@ struct
       val () = walk ()
       fun keep g = not (isSome (StampTable.find (waiting, g)))
       fun body (g, e) = getOpt (StampTable.find (made, g), e)
-      fun fundef (f as {name, label, tyvars, params, result, body = e} : fundef) =
+      fun fundef (f : fundef) =
         case renaming of
           NONE => f
-        | SOME _ => {name = name, label = label, tyvars = tyvars, params = params, result = result, body = body (name, e)}
+        | SOME _ => withBody (f, body (#name f, #body f))
       fun def d =
         case d of
           Val (g, s, e) => if keep g then SOME (Val (g, s, body (g, e))) else NONE

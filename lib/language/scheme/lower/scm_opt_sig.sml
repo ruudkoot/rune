@@ -52,8 +52,9 @@ sig
     canDirect : bool,
     escaping : bool,
     clauses : (ScmCore.arity * int list) list,
-    results : int option          (* n, 2 to 16, when every return of its one fixed clause gives n values
+    results : int option,         (* n, 2 to 16, when every return of its one fixed clause gives n values
                                      and a fused `call-with-values` reaches it, for its twin *)
+    span : ScmCore.span           (* where it is written *)
   }
 
   (* Result of optimizing a `ScmCore.program`. *)

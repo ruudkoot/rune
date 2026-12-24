@@ -186,7 +186,7 @@ function 0 <toplevel> (locals 1)
     UNIT 
     RET 
 function 1 mk (locals 1)
-  ; 0:8:10
+  ; 0:11:5
   L2:
   ; 0:12:61
     LOCAL 0

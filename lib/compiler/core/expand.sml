@@ -536,9 +536,9 @@ struct
         | Return r => Return (rhs r)
         | Mark (pos, b) => Mark (pos, exp b)
         | Case (a, arms, d) => let val a = atom a val (arms, d) = mapCase exp (arms, d) in Case (a, arms, d) end
-      and fundef ({label, tyvars, params, result, body, ...} : fundef, name') : fundef =
+      and fundef ({label, place, tyvars, params, result, body, ...} : fundef, name') : fundef =
         let val ps = List.map param params
-        in {name = name', label = label, tyvars = tyvars, params = ps, result = ty result, body = exp body} end
+        in {name = name', label = label, place = place, tyvars = tyvars, params = ps, result = ty result, body = exp body} end
       val e = exp e0
       val () =
         List.app (fn (c, c') =>
@@ -824,8 +824,7 @@ struct
             in case primCall st r' of SOME (steps, r'') => withSteps (steps, Return r'') | NONE => Return r' end
         | Mark (pos, b) => Mark (pos, exp b)
         | Case (a, arms, d) => let val a = atom a val (arms, d) = mapCase exp (arms, d) in Case (a, arms, d) end
-      and fundef ({name, label, tyvars, params, result, body} : fundef) : fundef =
-        {name = name, label = label, tyvars = tyvars, params = params, result = result, body = exp body}
+      and fundef (f : fundef) : fundef = withBody (f, exp (#body f))
     in exp e end
 
   (* ---- the declarations of a copy as definitions ---- *)
@@ -945,7 +944,7 @@ struct
               val schemes = List.map (fn (f : fundef) => globalScheme (#name f, (#tyvars f, funTy f))) fs
             in
               emit (Funs (ListPair.map (fn (f : fundef, (tvs, _)) =>
-                                          {name = #name f, label = #label f, tyvars = tvs, params = #params f,
+                                          {name = #name f, label = #label f, place = #place f, tyvars = tvs, params = #params f,
                                            result = #result f, body = rewrite st (#body f)}) (fs, schemes)));
               go (mark, b)
             end
@@ -1077,8 +1076,8 @@ struct
             | Return r => Return (rhs r)
             | Mark (pos, b) => Mark (pos, exp b)
             | Case (a, arms, d) => let val a = atom a val (arms, d) = mapCase exp (arms, d) in Case (a, arms, d) end
-          and fundef ({name = f, label, tyvars, params, result, body} : fundef) : fundef =
-            {name = name f, label = label, tyvars = tyvars, params = params, result = result, body = exp body}
+          and fundef ({name = f, label, place, tyvars, params, result, body} : fundef) : fundef =
+            {name = name f, label = label, place = place, tyvars = tyvars, params = params, result = result, body = exp body}
         in
           List.mapPartial (fn d =>
                              case d of
@@ -1116,8 +1115,7 @@ struct
         | Return r => Return (rhs r)
         | Mark (pos, b) => Mark (pos, exp b)
         | Case (a, arms, d) => let val a = fa a val (arms, d) = mapCase exp (arms, d) in Case (a, arms, d) end
-      and fundef ({name, label, tyvars, params, result, body} : fundef) : fundef =
-        {name = name, label = label, tyvars = tyvars, params = params, result = result, body = exp body}
+      and fundef (f : fundef) : fundef = withBody (f, exp (#body f))
       fun def d =
         case d of
           Val (g, s, e) => Val (g, s, exp e)
@@ -1319,8 +1317,8 @@ struct
             val ps = List.map (fn (x, t) => (x, fresh (), t)) (#params f)
             val body = copyExp (st, IntMap.empty, List.map (fn (x, x', _) => (x, Var (x', []))) ps, #body f)
           in
-            Funs [{name = g', label = #label f, tyvars = #tyvars f, params = List.map (fn (_, x', t) => (x', t)) ps, result = #result f,
-                   body = body}]
+            Funs [{name = g', label = #label f, place = #place f, tyvars = #tyvars f, params = List.map (fn (_, x', t) => (x', t)) ps,
+                   result = #result f, body = body}]
           end
         (* the copies, each one's own marked functions copied in turn *)
         fun drain acc =
@@ -1371,8 +1369,7 @@ struct
       fun rewriteDef d =
         case d of
           Val (g, s, e) => Val (g, s, rewrite st e)
-        | Funs fs => Funs (List.map (fn (f : fundef) => {name = #name f, label = #label f, tyvars = #tyvars f, params = #params f,
-                                                         result = #result f, body = rewrite st (#body f)}) fs)
+        | Funs fs => Funs (List.map (fn f => withBody (f, rewrite st (#body f))) fs)
         | Do (gs, e) => Do (gs, rewrite st e)
       (* the definitions left, each with its root, its depth and whether it
          is the program's (else a copy's, or a definition's flattened): each

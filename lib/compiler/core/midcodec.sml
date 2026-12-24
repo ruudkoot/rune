@@ -163,21 +163,23 @@ struct
 
   and fundef (c : wctx, v : Mid.fundef) : unit =
     case v of
-      {name = name', label = label', tyvars = tyvars', params = params', result = result', body = body'} =>
+      {name = name', label = label', place = place', tyvars = tyvars', params = params', result = result', body = body'} =>
         (#stamp c name';
          P.option (fn (_, x_1) => P.string (#w c, x_1)) (#w c, label');
-         P.list (fn (_, x_2) => #tvar c x_2) (#w c, tyvars');
-         P.list (fn (_, x_3) => (case x_3 of (x_4, x_5) => (#stamp c x_4; ty (c, x_5)))) (#w c, params');
+         P.option (fn (_, x_2) => span (c, x_2)) (#w c, place');
+         P.list (fn (_, x_3) => #tvar c x_3) (#w c, tyvars');
+         P.list (fn (_, x_4) => (case x_4 of (x_5, x_6) => (#stamp c x_5; ty (c, x_6)))) (#w c, params');
          ty (c, result');
          exp (c, body'))
 
   and topfun (c : wctx, v : Mid.fundef) : unit =
     case v of
-      {name = name', label = label', tyvars = tyvars', params = params', result = result', body = body'} =>
+      {name = name', label = label', place = place', tyvars = tyvars', params = params', result = result', body = body'} =>
         (#global c name';
          P.option (fn (_, x_1) => P.string (#w c, x_1)) (#w c, label');
-         P.list (fn (_, x_2) => #tvar c x_2) (#w c, tyvars');
-         P.list (fn (_, x_3) => (case x_3 of (x_4, x_5) => (#stamp c x_4; ty (c, x_5)))) (#w c, params');
+         P.option (fn (_, x_2) => span (c, x_2)) (#w c, place');
+         P.list (fn (_, x_3) => #tvar c x_3) (#w c, tyvars');
+         P.list (fn (_, x_4) => (case x_4 of (x_5, x_6) => (#stamp c x_5; ty (c, x_6)))) (#w c, params');
          ty (c, result');
          exp (c, body'))
 
@@ -314,21 +316,23 @@ struct
     let
       val name' = #stamp c ()
       val label' = P.roption (fn _ => P.rstring (#r c)) (#r c)
+      val place' = P.roption (fn _ => rspan c) (#r c)
       val tyvars' = P.rlist (fn _ => #tvar c ()) (#r c)
       val params' = P.rlist (fn _ => let val x_1 = #stamp c () val x_2 = rty c in (x_1, x_2) end) (#r c)
       val result' = rty c
       val body' = rexp c
-    in {name = name', label = label', tyvars = tyvars', params = params', result = result', body = body'} end
+    in {name = name', label = label', place = place', tyvars = tyvars', params = params', result = result', body = body'} end
 
   and rtopfun (c : rctx) : Mid.fundef =
     let
       val name' = #global c ()
       val label' = P.roption (fn _ => P.rstring (#r c)) (#r c)
+      val place' = P.roption (fn _ => rspan c) (#r c)
       val tyvars' = P.rlist (fn _ => #tvar c ()) (#r c)
       val params' = P.rlist (fn _ => let val x_1 = #stamp c () val x_2 = rty c in (x_1, x_2) end) (#r c)
       val result' = rty c
       val body' = rexp c
-    in {name = name', label = label', tyvars = tyvars', params = params', result = result', body = body'} end
+    in {name = name', label = label', place = place', tyvars = tyvars', params = params', result = result', body = body'} end
 
   and rdef (c : rctx) : Mid.def =
     case P.rbyte (#r c) of
@@ -372,14 +376,14 @@ struct
 
   and bindsFundef (t : unit StampTable.table, v : Mid.fundef) : unit =
     case v of
-      {name = name', label = _, tyvars = _, params = params', result = _, body = body'} =>
+      {name = name', label = _, place = _, tyvars = _, params = params', result = _, body = body'} =>
         (StampTable.insert (t, name', ());
          List.app (fn x_1 => (case x_1 of (x_2, _) => StampTable.insert (t, x_2, ()))) params';
          bindsExp (t, body'))
 
   and bindsTopfun (t : unit StampTable.table, v : Mid.fundef) : unit =
     case v of
-      {name = _, label = _, tyvars = _, params = params', result = _, body = body'} =>
+      {name = _, label = _, place = _, tyvars = _, params = params', result = _, body = body'} =>
         (List.app (fn x_1 => (case x_1 of (x_2, _) => StampTable.insert (t, x_2, ()))) params';
          bindsExp (t, body'))
   (* ---- end of codecs of Mid ---- *)

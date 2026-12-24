@@ -910,7 +910,7 @@ struct
                   val w = freshVar ()
                   val x = freshVar ()
                   val body = letv (valTy env r, M.App (a, [var x]), fn y => deliver (env, returning r', y, r))
-                  val f = {name = w, label = SOME "fn", tyvars = [], params = [(x, slotTy env p)], result = valTy env r',
+                  val f = {name = w, label = SOME "fn", place = NONE, tyvars = [], params = [(x, slotTy env p)], result = valTy env r',
                            body = body}
                 in M.Fun ([f], #k c (var w)) end
             | _ => raise Fail ("CoreToMid: a value of " ^ Ty.toString (valTy env from) ^ " where "
@@ -945,7 +945,7 @@ struct
                 val unitParam = freshVar ()
                 val body = letv (V, forceSusp (V, withTypes (s, typeArgs (atomName s, List.map Ty.gen tvsC))),
                                  fn a => M.Return (M.Atom a))
-                val f = {name = code, label = SOME x, tyvars = tvsC, params = [(unitParam, Ty.unit)], result = V, body = body}
+                val f = {name = code, label = SOME x, place = NONE, tyvars = tvsC, params = [(unitParam, Ty.unit)], result = V, body = body}
                 val call = M.App (withTypes (var code, typeArgs (atomName (var code), List.map Ty.gen tvsL)), [M.Unit])
                 val scheme = (tvsL, valTy envL wantL)
               in
@@ -1380,7 +1380,7 @@ struct
                              let val (def, inner) = fundef (env'', NONE, label, rest, body, r)
                              in M.Fun ([def], M.Return (M.Atom (var inner))) end
                    in
-                     ({name = name, label = SOME label, tyvars = tvs, params = [(p, slotTy env'' t)], result = valTy env'' r,
+                     ({name = name, label = SOME label, place = NONE, tyvars = tvs, params = [(p, slotTy env'' t)], result = valTy env'' r,
                        body = code},
                       name)
                    end
@@ -1411,7 +1411,7 @@ struct
           val v = freshVar ()
           val unitParam = freshVar ()
           val VC = valTy envC wantC
-          val f = {name = code, label = SOME label, tyvars = tvsC, params = [(unitParam, Ty.unit)], result = VC,
+          val f = {name = code, label = SOME label, place = NONE, tyvars = tvsC, params = [(unitParam, Ty.unit)], result = VC,
                    body = exp (envC, body, returning wantC)}
           val call = M.App (withTypes (var code, typeArgs (atomName (var code), List.map Ty.gen tvsL)), [M.Unit])
         in
@@ -1497,7 +1497,7 @@ struct
           val body = thunkEntry (exp (env, rhs, {dup = true, tail = false, want = stripEval t, k = fn a => thunkExit (V, a)}))
           val unitParam = freshVar ()
         in
-          ({name = code, label = SOME label, tyvars = tyvars, params = [(unitParam, Ty.unit)], result = V, body = body}, code)
+          ({name = code, label = SOME label, place = NONE, tyvars = tyvars, params = [(unitParam, Ty.unit)], result = V, body = body}, code)
         end
 
       (* a binding of a polymorphic type: a polymorphic function, or a

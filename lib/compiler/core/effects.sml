@@ -216,7 +216,7 @@ struct
                    | Val (_, _, e) => ignore (walk e)
                    | Do (_, e) => ignore (walk e)) p
       val n = !count
-      val dummy = ({name = ~1, label = NONE, tyvars = [], params = [], result = Ty.unit, body = Return (Atom Unit)} : fundef,
+      val dummy = ({name = ~1, label = NONE, place = NONE, tyvars = [], params = [], result = Ty.unit, body = Return (Atom Unit)} : fundef,
                    {fx = 0, reads = 0, writes = 0, calls = []} : own)
       val funs = Array.array (n, dummy)
       val () = List.app (fn (i, f, ow) => Array.update (funs, i, (f, ow))) (!found)

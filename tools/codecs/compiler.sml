@@ -247,11 +247,12 @@ struct
           (* a recursive join point, a loop (mid-proposals M4) *)
           args ("Mid.JoinRec", [field ("j", Leaf "binder"), field ("ps", params), field ("b", Type "exp"), field ("sc", Type "exp")])])
 
-  (* label: the name a person knows the function by (Mid.fundef) *)
+  (* label: the name a person knows the function by; place: where it is
+     declared, a position as a Mark's is (Mid.fundef) *)
   val fundef =
     midRecord ("fundef", "Mid.fundef",
                record ("", [field ("name", Leaf "binder"), field ("label", Option (Leaf "string")),
-                            field ("tyvars", List (Leaf "tvar")), field ("params", params),
+                            field ("place", Option (Type "span")), field ("tyvars", List (Leaf "tvar")), field ("params", params),
                             field ("result", Type "irty"), field ("body", Type "exp")]))
 
   (* a function a basis keeps: its name is a global, the caller's *)

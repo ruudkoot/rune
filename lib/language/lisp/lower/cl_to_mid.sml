@@ -1108,7 +1108,7 @@ struct
               let1 (clTy, M.Select (i, aVar tupVar), fn si => sels (i + 1, si :: acc))
           val wrapDef : M.fundef = {
             name = wrapId,
-            label = SOME "cl$wrap_tup",
+            label = SOME "cl$wrap_tup", place = NONE,
             tyvars = [],
             params = [(tupVar, tupTy)],
             result = clTy,
@@ -1143,7 +1143,7 @@ struct
                     fn ev => M.Return (M.App (aGlob (rtPrimCall cx), [ev]))))))
           val wrapDef : M.fundef = {
             name = wrapId,
-            label = SOME "cl$wrap_vec",
+            label = SOME "cl$wrap_vec", place = NONE,
             tyvars = [],
             params = [(vecVar, vecTy)],
             result = clTy,
@@ -1173,7 +1173,7 @@ struct
         | NONE => let1 (fnTy, M.Con (Abi.tagFunN, fnTy, fnAtom), fn f => wrapNamed (f, k))
     end
 
-  and compileFundef (cx : ctx, env : env, allowLift : bool, lam as {id, name, spec, body, ...} : C.cl_lam,
+  and compileFundef (cx : ctx, env : env, allowLift : bool, lam as {id, name, spec, body, span} : C.cl_lam,
                      stamp : int, isGlobal : bool) : M.fundef * int option * bool =
     let
       val clTy = #clTy (#st cx)
@@ -1186,6 +1186,7 @@ struct
         case name of
           SOME nm => SOME ("cl$fn$" ^ C.funNameToString nm)
         | NONE => SOME ("cl$lam$" ^ Int.toString id)
+      val place = MidBuilder.placeAt span
 
       fun compileSimple () : M.fundef * int option * bool =
         let
@@ -1210,7 +1211,7 @@ struct
                 bindTupleParams (0, paramStamps, enterFunEnv env, fn bodyEnv =>
                   lowerExp cx bodyEnv allowLift touchesMV body (fn res => M.Return (M.Atom res)))
             in
-              ({name = stamp, label = labelStr, tyvars = [], params = [(tupVar, tupTy)], result = clTy, body = b},
+              ({name = stamp, label = labelStr, place = place, tyvars = [], params = [(tupVar, tupTy)], result = clTy, body = b},
                SOME arity, false)
             end
           else
@@ -1222,7 +1223,7 @@ struct
                 bindParams (paramStamps, enterFunEnv env, fn bodyEnv =>
                   lowerExp cx bodyEnv allowLift touchesMV body (fn res => M.Return (M.Atom res)))
             in
-              ({name = stamp, label = labelStr, tyvars = [], params = mpList, result = clTy, body = b},
+              ({name = stamp, label = labelStr, place = place, tyvars = [], params = mpList, result = clTy, body = b},
                SOME arity, false)
             end
         end
@@ -1290,7 +1291,7 @@ struct
               val tupRefTy = Ty.tuple [refClTy, refClTy]
               val loopDef : M.fundef = {
                 name = loopF,
-                label = SOME "cl$rest_list",
+                label = SOME "cl$rest_list", place = NONE,
                 tyvars = [],
                 params = [(idxV, Ty.int), (accV, clTy)],
                 result = clTy,
@@ -1320,7 +1321,7 @@ struct
           fun buildFindKwFun (nArgsAtom : M.atom) : M.fundef =
             {
               name = findKwFun,
-              label = SOME "cl$find_kw",
+              label = SOME "cl$find_kw", place = NONE,
               tyvars = [],
               params = [(findKwIdxVar, Ty.int), (findKwSymVar, clTy)],
               result = Ty.int,
@@ -1357,7 +1358,7 @@ struct
                 val allKws = allowOtherKwAtom :: knownKwAtoms
                 val chkDef : M.fundef = {
                   name = chkFun,
-                  label = SOME "cl$check_kws",
+                  label = SOME "cl$check_kws", place = NONE,
                   tyvars = [],
                   params = [(chkIdx, Ty.int)],
                   result = Ty.unit,
@@ -1462,7 +1463,7 @@ struct
                     M.If (okMin, checkMax (fn () => checkKwParity jArityOk), raiseProgErr "Too few arguments")))
               end)
         in
-          ({name = stamp, label = labelStr, tyvars = [], params = [(argVecVar, vecTy)], result = clTy, body = funBody},
+          ({name = stamp, label = labelStr, place = place, tyvars = [], params = [(argVecVar, vecTy)], result = clTy, body = funBody},
            NONE, true)
         end
     in
@@ -2871,7 +2872,7 @@ struct
                          val cntV = fresh ()
                          val loopDef : M.fundef = {
                            name = loopF,
-                           label = SOME "cl$fast_length",
+                           label = SOME "cl$fast_length", place = NONE,
                            tyvars = [],
                            params = [(curV, clTy), (cntV, Ty.int)],
                            result = clTy,
@@ -3645,7 +3646,7 @@ struct
                 val fnTy = #clFunTy st
                 val thunkDef : M.fundef = {
                   name = thunkId,
-                  label = SOME "cl$progv_body",
+                  label = SOME "cl$progv_body", place = NONE,
                   tyvars = [],
                   params = [(dummyArg, Ty.unit)],
                   result = clTy,
@@ -4377,7 +4378,7 @@ struct
                     val sBody = lowerExp cx slowSegEnv allowLift false segBody (fn _ => mkNextExp ())
                     val fdef : M.fundef = {
                       name = sf,
-                      label = SOME ("cl$tb_seg$" ^ Int.toString i),
+                      label = SOME ("cl$tb_seg$" ^ Int.toString i), place = NONE,
                       tyvars = [],
                       params = [(dummyP, Ty.unit)],
                       result = clTy,
@@ -4895,7 +4896,7 @@ struct
                           val sBody = lowerExp cx tbEnv allowLift false segBody (fn _ => mkNextExp ())
                           val fdef : M.fundef = {
                             name = sf,
-                            label = SOME ("cl$tb_eseg$" ^ Int.toString i),
+                            label = SOME ("cl$tb_eseg$" ^ Int.toString i), place = NONE,
                             tyvars = [],
                             params = [(dummyP, Ty.unit)],
                             result = clTy,
@@ -4907,7 +4908,7 @@ struct
 
                     val runFromDef : M.fundef = {
                       name = runFromF,
-                      label = SOME "cl$tb_runfrom",
+                      label = SOME "cl$tb_runfrom", place = NONE,
                       tyvars = [],
                       params = [(runIdxV, Ty.int)],
                       result = clTy,
@@ -4923,7 +4924,7 @@ struct
 
                     val driverDef : M.fundef = {
                       name = driverF,
-                      label = SOME "cl$tb_driver",
+                      label = SOME "cl$tb_driver", place = NONE,
                       tyvars = [],
                       params = [(startIdxV, Ty.int)],
                       result = clTy,
@@ -5044,7 +5045,7 @@ struct
             val dummyP = fresh ()
             val cleanDef : M.fundef = {
               name = cleanFun,
-              label = SOME "cl$cleanup",
+              label = SOME "cl$cleanup", place = NONE,
               tyvars = [],
               params = [(dummyP, Ty.unit)],
               result = Ty.unit,
@@ -5347,7 +5348,7 @@ struct
                         val cntV = fresh ()
                         val loopDef : M.fundef = {
                           name = loopF,
-                          label = SOME "cl$print_mv",
+                          label = SOME "cl$print_mv", place = NONE,
                           tyvars = [],
                           params = [(idxV, Ty.int), (cntV, Ty.int)],
                           result = Ty.unit,
@@ -5401,7 +5402,7 @@ struct
                           lowerExp cx emptyEnv true false x (fn _ => lowerChunk xs)
                     val fdef : M.fundef = {
                       name = fnId,
-                      label = SOME ("cl$init_chunk$" ^ Int.toString idx),
+                      label = SOME ("cl$init_chunk$" ^ Int.toString idx), place = NONE,
                       tyvars = [],
                       params = [(argP, Ty.unit)],
                       result = Ty.unit,
@@ -5449,7 +5450,7 @@ struct
                     val argP = fresh ()
                     val fdef : M.fundef = {
                       name = fnId,
-                      label = SOME ("cl$ltv_chunk$" ^ Int.toString idx),
+                      label = SOME ("cl$ltv_chunk$" ^ Int.toString idx), place = NONE,
                       tyvars = [],
                       params = [(argP, Ty.unit)],
                       result = Ty.unit,

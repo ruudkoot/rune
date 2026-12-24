@@ -13,6 +13,7 @@ function 0 <toplevel> (locals 1)
     UNIT 
     RET 
 function 1 add (locals 1)
+  ; 0:6:5
   L1:
   ; 0:6:5
     LOCAL 0

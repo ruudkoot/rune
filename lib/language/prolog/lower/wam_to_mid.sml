@@ -978,7 +978,7 @@ struct
           val params = List.map (fn t => (fresh (), t)) ps
           val atoms = List.map (fn (v, _) => aVar v) params
         in
-          {name = name, label = SOME lbl, tyvars = [], params = params, result = res, body = mkBody atoms}
+          {name = name, label = SOME lbl, place = NONE, tyvars = [], params = params, result = res, body = mkBody atoms}
         end
       fun fd1 (n, l, ps, r, k) = fd (n, l, ps, r, fn [a] => k a | _ => raise LowerError "fd1")
       fun fd2 (n, l, ps, r, k) = fd (n, l, ps, r, fn [a, b] => k (a, b) | _ => raise LowerError "fd2")
@@ -995,7 +995,7 @@ struct
           val loopFn = fresh ()
           val iVar = fresh ()
           val loopDef : M.fundef = {
-            name = loopFn, label = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.unit,
+            name = loopFn, label = NONE, place = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.unit,
             body =
               let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, aVar iVar, n), fn done =>
                 M.If (done, M.Return (M.Atom M.Unit),
@@ -1161,7 +1161,7 @@ struct
                         val clrFn = fresh ()
                         val kVar = fresh ()
                         val clrDef : M.fundef = {
-                          name = clrFn, label = NONE, tyvars = [], params = [(kVar, Ty.int)], result = Ty.unit,
+                          name = clrFn, label = NONE, place = NONE, tyvars = [], params = [(kVar, Ty.int)], result = Ty.unit,
                           body =
                             let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, aVar kVar, top), fn done =>
                               M.If (done, M.Return (M.Atom M.Unit),
@@ -1194,7 +1194,7 @@ struct
                         val loopFn = fresh ()
                         val iVar = fresh ()
                         val loopDef : M.fundef = {
-                          name = loopFn, label = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.unit,
+                          name = loopFn, label = NONE, place = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.unit,
                           body =
                             let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, aVar iVar, rawLen), fn done =>
                               M.If (done, M.Return (M.Atom M.Unit),
@@ -1219,7 +1219,7 @@ struct
             val loopFn = fresh ()
             val iVar = fresh ()
             val loopDef : M.fundef = {
-              name = loopFn, label = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.unit,
+              name = loopFn, label = NONE, place = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.unit,
               body =
                 let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, aVar iVar, len), fn done =>
                   M.If (done, M.Return (M.Atom M.Unit),
@@ -1286,7 +1286,7 @@ struct
                          val lFn = fresh ()
                          val iVar = fresh ()
                          val lDef : M.fundef = {
-                           name = lFn, label = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.bool,
+                           name = lFn, label = NONE, place = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.bool,
                            body =
                              let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, aVar iVar, len), fn done =>
                                M.If (done, M.Return (M.Atom (cBool false)),
@@ -1311,7 +1311,7 @@ struct
                                val lFn = fresh ()
                                val iVar = fresh ()
                                val lDef : M.fundef = {
-                                 name = lFn, label = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.bool,
+                                 name = lFn, label = NONE, place = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.bool,
                                  body =
                                    let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, aVar iVar, len), fn done =>
                                      M.If (done, M.Return (M.Atom (cBool false)),
@@ -2112,7 +2112,7 @@ struct
             val lFn = fresh ()
             val xsVar = fresh ()
             val lDef : M.fundef = {
-              name = lFn, label = NONE, tyvars = [], params = [(xsVar, varMapTy)], result = termTy,
+              name = lFn, label = NONE, place = NONE, tyvars = [], params = [(xsVar, varMapTy)], result = termTy,
               body =
                 M.Case (aVar xsVar, [
                   (nilTag,
@@ -2169,7 +2169,7 @@ struct
                            val lFn = fresh ()
                            val iVar = fresh ()
                            val lDef : M.fundef = {
-                             name = lFn, label = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.unit,
+                             name = lFn, label = NONE, place = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.unit,
                              body =
                                let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, aVar iVar, len), fn done =>
                                  M.If (done, M.Return (M.Atom M.Unit),
@@ -2196,7 +2196,7 @@ struct
                                  val lFn = fresh ()
                                  val iVar = fresh ()
                                  val lDef : M.fundef = {
-                                   name = lFn, label = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.unit,
+                                   name = lFn, label = NONE, place = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.unit,
                                    body =
                                      let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, aVar iVar, len), fn done =>
                                        M.If (done, M.Return (M.Atom M.Unit),
@@ -2229,7 +2229,7 @@ struct
           val mFn = fresh ()
           val lVar = fresh ()
           val mDef : M.fundef = {
-            name = mFn, label = NONE, tyvars = [], params = [(lVar, termListTy)], result = Ty.bool,
+            name = mFn, label = NONE, place = NONE, tyvars = [], params = [(lVar, termListTy)], result = Ty.bool,
             body =
               M.Case (aVar lVar, [
                 (nilTag, M.Return (M.Atom (cBool false))),
@@ -2284,7 +2284,7 @@ struct
                          val lFn = fresh ()
                          val iVar = fresh ()
                          val lDef : M.fundef = {
-                           name = lFn, label = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.bool,
+                           name = lFn, label = NONE, place = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.bool,
                            body =
                              let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, aVar iVar, len), fn done =>
                                M.If (done, M.Return (M.Atom (cBool true)),
@@ -2310,7 +2310,7 @@ struct
                                val lFn = fresh ()
                                val iVar = fresh ()
                                val lDef : M.fundef = {
-                                 name = lFn, label = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.bool,
+                                 name = lFn, label = NONE, place = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.bool,
                                  body =
                                    let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, aVar iVar, len), fn done =>
                                      M.If (done, M.Return (M.Atom (cBool true)),
@@ -2352,7 +2352,7 @@ struct
                         val updFn = fresh ()
                         val aVar' = fresh ()
                         val updDef : M.fundef = {
-                          name = updFn, label = NONE, tyvars = [], params = [(aVar', attrTy)], result = attrTy,
+                          name = updFn, label = NONE, place = NONE, tyvars = [], params = [(aVar', attrTy)], result = attrTy,
                           body =
                             M.Case (aVar aVar', [
                               (tagAttrNil,
@@ -2390,7 +2390,7 @@ struct
                         val fFn = fresh ()
                         val aVar' = fresh ()
                         val fDef : M.fundef = {
-                          name = fFn, label = NONE, tyvars = [], params = [(aVar', attrTy)],
+                          name = fFn, label = NONE, place = NONE, tyvars = [], params = [(aVar', attrTy)],
                           result = Ty.tuple [Ty.bool, termTy],
                           body =
                             M.Case (aVar aVar', [
@@ -2420,7 +2420,7 @@ struct
                         val dFn = fresh ()
                         val aVar' = fresh ()
                         val dDef : M.fundef = {
-                          name = dFn, label = NONE, tyvars = [], params = [(aVar', attrTy)], result = attrTy,
+                          name = dFn, label = NONE, place = NONE, tyvars = [], params = [(aVar', attrTy)], result = attrTy,
                           body =
                             M.Case (aVar aVar', [
                               (tagAttrNil, M.Return (M.Atom (aGlob (#gAttrNil rt)))),
@@ -2534,7 +2534,7 @@ struct
           val xsVar = fresh ()
           val baseIdVar = fresh ()
           val goDef : M.fundef = {
-            name = goFn, label = NONE, tyvars = [],
+            name = goFn, label = NONE, place = NONE, tyvars = [],
             params = [(xsVar, Ty.list (#catcherTy ct))],
             result = Ty.list (#catcherTy ct),
             body =
@@ -2650,7 +2650,7 @@ struct
                       val fkVar2 = fresh ()
                       (* runAttrs(attrs, boundVal, restWs, curFk) *)
                       val runAttrsDef : M.fundef = {
-                        name = runAttrs, label = NONE, tyvars = [],
+                        name = runAttrs, label = NONE, place = NONE, tyvars = [],
                         params = [(aVar', attrTy), (vTermVar, termTy), (restWsVar, Ty.list (#wakeupTy ct)), (fkVar2, fkTy)],
                         result = Ty.unit,
                         body =
@@ -2666,7 +2666,7 @@ struct
                           ], NONE)
                       }
                       and runWsDef : M.fundef = {
-                        name = runWs, label = NONE, tyvars = [],
+                        name = runWs, label = NONE, place = NONE, tyvars = [],
                         params = [(remVar, Ty.list (#wakeupTy ct)), (curFkVar, fkTy)],
                         result = Ty.unit,
                         body =
@@ -2754,7 +2754,7 @@ struct
                               val padFn = fresh ()
                               val sVar = fresh ()
                               val padDef : M.fundef = {
-                                name = padFn, label = NONE, tyvars = [], params = [(sVar, Ty.string)], result = Ty.string,
+                                name = padFn, label = NONE, place = NONE, tyvars = [], params = [(sVar, Ty.string)], result = Ty.string,
                                 body =
                                   let1 (Ty.int, prim1 ("string_size", Ty.string, Ty.int, aVar sVar), fn sz =>
                                     let1 (Ty.bool, prim2 ("int_lt", Ty.int, Ty.int, Ty.bool, sz, cInt 9), fn need =>
@@ -2867,7 +2867,7 @@ struct
                              val lFn = fresh ()
                              val iVar = fresh ()
                              val lDef : M.fundef = {
-                               name = lFn, label = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.unit,
+                               name = lFn, label = NONE, place = NONE, tyvars = [], params = [(iVar, Ty.int)], result = Ty.unit,
                                body =
                                  let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, aVar iVar, len), fn done =>
                                    M.If (done, M.Return (M.Atom M.Unit),
@@ -3192,7 +3192,7 @@ struct
                         val remVar = fresh ()
                         val curFkVar = fresh ()
                         val runWsDef : M.fundef = {
-                          name = runWs, label = NONE, tyvars = [],
+                          name = runWs, label = NONE, place = NONE, tyvars = [],
                           params = [(remVar, termTy), (curFkVar, fkTy)],
                           result = Ty.unit,
                           body =
@@ -3224,7 +3224,7 @@ struct
                             val remVar = fresh ()
                             val curFkVar = fresh ()
                             val runWsDef : M.fundef = {
-                              name = runWs, label = NONE, tyvars = [],
+                              name = runWs, label = NONE, place = NONE, tyvars = [],
                               params = [(remVar, termTy), (curFkVar, fkTy)],
                               result = Ty.unit,
                               body =
@@ -4109,17 +4109,20 @@ struct
 
   (* Resolve a Span to a Mid.Mark position *)
   fun spanToPos (file : string, line : int, col : int) : M.pos =
-    case Source.findFile file of
-      SOME f =>
-        let
-          val ls = #lineStarts f
-          val li = Int.max (0, Int.min (line - 1, Vector.length ls - 1))
-          val off = Vector.sub (ls, li) + Int.max (0, col - 1)
-        in
-          ({file = file, start = off, stop = off}, [])
-        end
+    case MidBuilder.placeAt {file = file, line = line, col = col} of
+      SOME sp => (sp, [])
     | NONE =>
         ({file = file, start = Int.max (0, line), stop = Int.max (0, col)}, [])
+
+  (* The place of a procedure: of its first clause, the first position in its blocks. *)
+  fun placeOfProc (proc : Wam.proc) : Source.span option =
+    let
+      fun inInstrs [] = NONE
+        | inInstrs (Wam.Span (file, line, col) :: _) = SOME {file = file, line = line, col = col}
+        | inInstrs (_ :: rest) = inInstrs rest
+      fun inBlocks [] = NONE
+        | inBlocks ((b : Wam.block) :: rest) = case inInstrs (#instrs b) of NONE => inBlocks rest | found => found
+    in Option.mapPartial MidBuilder.placeAt (inBlocks (#blocks proc)) end
 
   (* ---- Shared builtin lowering (works for both CPS and Direct mode!) ---- *)
 
@@ -4985,7 +4988,7 @@ struct
                             val kpV = fresh ()
                             val kkV = fresh ()
                             val innerDef : M.fundef = {
-                              name = innerFn, label = NONE, tyvars = [],
+                              name = innerFn, label = NONE, place = NONE, tyvars = [],
                               params = [(jV, Ty.int), (kpV, kvTy), (kkV, Ty.int)],
                               result = Ty.unit,
                               body =
@@ -5005,7 +5008,7 @@ struct
                                               M.Return (prim3 ("array_update", arrayTy kvTy, Ty.int, kvTy, Ty.unit, arr, j1, aVar kpV)))))))))
                             }
                             val outerDef : M.fundef = {
-                              name = outerFn, label = NONE, tyvars = [], params = [(iV, Ty.int)], result = Ty.unit,
+                              name = outerFn, label = NONE, place = NONE, tyvars = [], params = [(iV, Ty.int)], result = Ty.unit,
                               body =
                                 let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, aVar iV, cInt n), fn done =>
                                   M.If (done, M.Return (M.Atom M.Unit),
@@ -6390,7 +6393,7 @@ struct
                                                   val ballRefTy = Ty.refTy termTy
                                                   val dummyInv = fresh ()
                                                   val dummyInvDef : M.fundef = {
-                                                    name = dummyInv, label = NONE, tyvars = [],
+                                                    name = dummyInv, label = NONE, place = NONE, tyvars = [],
                                                     params = [(fresh (), termTy)], result = Ty.unit,
                                                     body = M.Return (M.Atom M.Unit)
                                                   }
@@ -6442,7 +6445,7 @@ struct
                                                   val ballRefTy = Ty.refTy termTy
                                                   val dummyInv = fresh ()
                                                   val dummyInvDef : M.fundef = {
-                                                    name = dummyInv, label = NONE, tyvars = [],
+                                                    name = dummyInv, label = NONE, place = NONE, tyvars = [],
                                                     params = [(fresh (), termTy)], result = Ty.unit,
                                                     body = M.Return (M.Atom M.Unit)
                                                   }
@@ -6558,7 +6561,7 @@ struct
                                                         val ballRefTy = Ty.refTy termTy
                                                         val dummyInv = fresh ()
                                                         val dummyInvDef : M.fundef = {
-                                                          name = dummyInv, label = NONE, tyvars = [],
+                                                          name = dummyInv, label = NONE, place = NONE, tyvars = [],
                                                           params = [(fresh (), termTy)], result = Ty.unit,
                                                           body = M.Return (M.Atom M.Unit)
                                                         }
@@ -6615,7 +6618,7 @@ struct
                                                         val ballRefTy = Ty.refTy termTy
                                                         val dummyInv = fresh ()
                                                         val dummyInvDef : M.fundef = {
-                                                          name = dummyInv, label = NONE, tyvars = [],
+                                                          name = dummyInv, label = NONE, place = NONE, tyvars = [],
                                                           params = [(fresh (), termTy)], result = Ty.unit,
                                                           body = M.Return (M.Atom M.Unit)
                                                         }
@@ -7206,7 +7209,7 @@ struct
 
       val entryDef : M.fundef = {
         name = entryStamp,
-        label = SOME (Wam.piToString (#pi proc)),
+        label = SOME (Wam.piToString (#pi proc)), place = placeOfProc proc,
         tyvars = [],
         params = entryParams,
         result = Ty.unit,
@@ -7250,7 +7253,7 @@ struct
                                 #instrs (blockOf lbl), regStateFromEnv env0, aVar skV, aVar fkV, b0Val))
                val bfDef : M.fundef = {
                  name = bfStamp,
-                 label = SOME (Wam.piToString (#pi proc) ^ "$b" ^ Int.toString lbl),
+                 label = SOME (Wam.piToString (#pi proc) ^ "$b" ^ Int.toString lbl), place = placeOfProc proc,
                  tyvars = [],
                  params = liveParams @ b0Params @ [(skV, skTy), (fkV, fkTy)],
                  result = Ty.unit,
@@ -8048,7 +8051,7 @@ struct
 
           val entryDef : M.fundef = {
             name = varStamp,
-            label = SOME (Wam.piToString (#pi proc) ^ labelSuffix),
+            label = SOME (Wam.piToString (#pi proc) ^ labelSuffix), place = placeOfProc proc,
             tyvars = [],
             params = entryParams,
             result = resTy,
@@ -8098,7 +8101,7 @@ struct
                                     #instrs (blockOf lbl), st0, ost0, false, directProcFail))
                    val bfDef : M.fundef = {
                      name = bfStamp,
-                     label = SOME (Wam.piToString (#pi proc) ^ labelSuffix ^ "_b" ^ Int.toString lbl),
+                     label = SOME (Wam.piToString (#pi proc) ^ labelSuffix ^ "_b" ^ Int.toString lbl), place = placeOfProc proc,
                      tyvars = [],
                      params = liveParams,
                      result = resTy,
@@ -8135,7 +8138,7 @@ struct
       val ballRefTy = Ty.refTy termTy
       val dummyInv = fresh ()
       val dummyInvDef : M.fundef = {
-        name = dummyInv, label = NONE, tyvars = [],
+        name = dummyInv, label = NONE, place = NONE, tyvars = [],
         params = [(fresh (), termTy)], result = Ty.unit,
         body = M.Return (M.Atom M.Unit)
       }
@@ -8231,7 +8234,7 @@ struct
 
       val cpsDef : M.fundef = {
         name = cpsStamp,
-        label = SOME (Wam.piToString (#pi proc)),
+        label = SOME (Wam.piToString (#pi proc)), place = placeOfProc proc,
         tyvars = [],
         params = cpsParams,
         result = Ty.unit,
@@ -8316,7 +8319,7 @@ struct
                                 M.Raise (aVar exV)))))))))))))
     in
       {name = directStamp,
-       label = SOME (Wam.piToString (#pi proc) ^ (if isDet then "$det" else "$semidet")),
+       label = SOME (Wam.piToString (#pi proc) ^ (if isDet then "$det" else "$semidet")), place = placeOfProc proc,
        tyvars = [],
        params = dirParams,
        result = resTy,
@@ -8626,7 +8629,7 @@ struct
                                   M.Return (appG (#cpsStamp pe, callArgs @ [sk, fk]))))
                             end)))
                   val wDef : M.fundef = {
-                    name = wSt, label = NONE, tyvars = [],
+                    name = wSt, label = NONE, place = NONE, tyvars = [],
                     params = [(gV, termTy)], result = Ty.unit, body = wBody
                   }
                 in
@@ -8683,7 +8686,7 @@ struct
                           val cSt = fresh ()
                           val cBody = List.foldr emitRegPredItem (M.Return (M.Atom M.Unit)) ch
                           val cDef : M.fundef = {
-                            name = cSt, label = NONE, tyvars = [],
+                            name = cSt, label = NONE, place = NONE, tyvars = [],
                             params = [(fresh (), Ty.unit)], result = Ty.unit, body = cBody
                           }
                         in
@@ -8717,7 +8720,7 @@ struct
                           val cSt = fresh ()
                           val cBody = List.foldr emitRegAliasItem (M.Return (M.Atom M.Unit)) ch
                           val cDef : M.fundef = {
-                            name = cSt, label = NONE, tyvars = [],
+                            name = cSt, label = NONE, place = NONE, tyvars = [],
                             params = [(fresh (), Ty.unit)], result = Ty.unit, body = cBody
                           }
                         in
@@ -8759,7 +8762,7 @@ struct
                       let1 (Ty.int, prim2 ("int_add", Ty.int, Ty.int, Ty.int, aVar iA, cInt 1), fn i1 =>
                         M.Return (M.App (aVar loopA, [i1]))))
                   val loopADef : M.fundef = {
-                    name = loopA, label = NONE, tyvars = [], params = [(iA, Ty.int)], result = Ty.unit,
+                    name = loopA, label = NONE, place = NONE, tyvars = [], params = [(iA, Ty.int)], result = Ty.unit,
                     body =
                       let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, aVar iA, cInt numAtoms), fn done =>
                         M.If (done, M.Return (M.Atom M.Unit),
@@ -8776,7 +8779,7 @@ struct
                       let1 (Ty.int, prim2 ("int_add", Ty.int, Ty.int, Ty.int, aVar iF, cInt 1), fn i1 =>
                         M.Return (M.App (aVar loopF, [i1]))))
                   val loopFDef : M.fundef = {
-                    name = loopF, label = NONE, tyvars = [], params = [(iF, Ty.int)], result = Ty.unit,
+                    name = loopF, label = NONE, place = NONE, tyvars = [], params = [(iF, Ty.int)], result = Ty.unit,
                     body =
                       let1 (Ty.bool, prim2 ("int_ge", Ty.int, Ty.int, Ty.bool, aVar iF, cInt numFuncs), fn done =>
                         M.If (done, M.Return (M.Atom M.Unit),
@@ -8931,7 +8934,7 @@ struct
 
       val repeatDef : M.fundef =
         let val skV = fresh () val fkV = fresh () in
-          {name = repeatSt, label = SOME "system:$repeat/0", tyvars = [],
+          {name = repeatSt, label = SOME "system:$repeat/0", place = NONE, tyvars = [],
            params = [(skV, skTy), (fkV, fkTy)], result = Ty.unit,
            body =
              mkFun1 (NONE, Ty.unit, Ty.unit, fn _ =>
@@ -8941,7 +8944,7 @@ struct
 
       val metaCall1Def : M.fundef =
         let val g0V = fresh () val skV = fresh () val fkV = fresh () in
-          {name = metaCall1St, label = SOME "system:$meta_call/1", tyvars = [],
+          {name = metaCall1St, label = SOME "system:$meta_call/1", place = NONE, tyvars = [],
            params = [(g0V, termTy), (skV, skTy), (fkV, fkTy)], result = Ty.unit,
            body =
              emitDeref (rt, aVar g0V, fn goal =>
@@ -8979,7 +8982,7 @@ struct
 
       fun mkOpaqueDef (fnSt : int, nextSt : int, lbl : string) : M.fundef =
         let val mV = fresh () val gV = fresh () val skV = fresh () val fkV = fresh () in
-          {name = fnSt, label = SOME lbl, tyvars = [],
+          {name = fnSt, label = SOME lbl, place = NONE, tyvars = [],
            params = [(mV, termTy), (gV, termTy), (skV, skTy), (fkV, fkTy)], result = Ty.unit,
            body =
              let1 (Ty.int, appG (#rtAllocCut ps, [aVar fkV]), fn cid =>
@@ -9002,7 +9005,7 @@ struct
         let
           val m0V = fresh () val g0V = fresh () val cutV = fresh () val skV = fresh () val fkV = fresh ()
         in
-          {name = fnSt, label = SOME lbl, tyvars = [],
+          {name = fnSt, label = SOME lbl, place = NONE, tyvars = [],
            params = [(m0V, termTy), (g0V, termTy), (cutV, termTy), (skV, skTy), (fkV, fkTy)],
            result = Ty.unit,
            body =
@@ -9393,7 +9396,7 @@ struct
 
       val callCompiled2Def : M.fundef =
         let val mV = fresh () val gV = fresh () val skV = fresh () val fkV = fresh () in
-          {name = callCompiled2St, label = SOME "user:$call_compiled/2", tyvars = [],
+          {name = callCompiled2St, label = SOME "user:$call_compiled/2", place = NONE, tyvars = [],
            params = [(mV, termTy), (gV, termTy), (skV, skTy), (fkV, fkTy)], result = Ty.unit,
            body = M.Return (appG (opaque2St, [aVar mV, aVar gV, aVar skV, aVar fkV]))}
         end

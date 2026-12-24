@@ -696,6 +696,29 @@ struct
           val () = a ("m2 := !m2 + 1", "m2 := !m2 + 1; m1 := 7", true)
           val () = checkBuild s [] "a.sml b.sml"
         in prints s "1103" end
+    (* A comment above a function, whose Mid says where it is declared
+       (Mid.fundef's place): one that moves no line, only the bytes after
+       it, compiles its unit alone, A.twice's client c.sml taken from the
+       cache with the code it has; and so does one on a line more above a
+       function that no unit after copies, A.large, though the client d.sml
+       names it. Above A.twice that is S132's line more *)
+    | "S134" =>
+        let
+          val () = own s "a.sml c.sml d.sml"
+          fun terms k = String.concatWith " + " (List.tabulate (k, fn i => "(if n > " ^ Int.toString i ^ " then f (n - " ^ Int.toString i ^ ") else n)"))
+          val () = put s "a.sml" ("structure A = struct\nfun beside x = x\n\nfun twice f [] = [] | twice f (x :: xs) = f (f x) :: twice f xs\n\n\
+                                  \fun large n [] = (n : int) | large n (f :: fs) = " ^ terms 12 ^ " + large (n - 1) fs\nend")
+          val () = put s "c.sml" "val () = print (Int.toString (length (A.twice (fn x => x + 1) [3, 4])) ^ \" \")"
+          val () = put s "d.sml" "val () = print (Int.toString (A.large 2 [fn x => x + 1]) ^ \"\\n\")"
+          val () = checkBuild s [] "a.sml c.sml d.sml"
+          val () = prints s "2 26"
+          val () = edit s "a.sml" "\n\nfun twice" "\n(* f after f, of each *)\nfun twice"
+          val () = checkBuild s [] "a.sml"
+          val () = edit s "a.sml" "\n\nfun large" "\n\n(* more than a unit keeps *)\nfun large"
+          val () = checkBuild s [] "a.sml"
+          val () = edit s "a.sml" "\n(* f after f" "\n\n(* f after f"
+          val () = checkBuild s [] "a.sml c.sml"
+        in prints s "2 26" end
     | "S58" => parallel s
     | n => if String.isPrefix CacheFacts.prefix n then CacheFacts.one s
            else if String.isPrefix CacheFlags.prefix n then CacheFlags.one s
@@ -706,7 +729,7 @@ struct
     end
   val cases = ["S1", "S2", "S3", "S5", "S6", "S8", "S17", "S18", "S19", "S29", "S13", "S24", "S31", "S33", "S34", "S36", "S28", "S40",
                "S4", "S7", "S9", "S10", "S11", "S12", "S14", "S15", "S16", "S20", "S21", "S22", "S23", "S25", "S26", "S30", "S32", "S35",
-               "S57", "S56", "S49", "S50", "S51", "S52", "S53", "S54", "S55", "S58", "S59", "S60", "S61", "S62", "S63", "S64", "S65", "S66", "S67", "S68", "S69", "S70", "S71", "S72", "S73", "S74", "S75", "S76", "S77", "S78", "S79", "S80", "S81", "S82", "S83", "S84", "S85", "S86", "S87", "S88", "S89", "S90", "S91", "S92", "S93", "S94", "S95", "S96", "S97", "S121", "S122", "S123", "S124", "S125", "S126", "S127", "S128", "S129", "S130", "S131", "S132", "S133"] @ CacheFacts.cases @ CacheFlags.cases @ CacheChecks.cases
+               "S57", "S56", "S49", "S50", "S51", "S52", "S53", "S54", "S55", "S58", "S59", "S60", "S61", "S62", "S63", "S64", "S65", "S66", "S67", "S68", "S69", "S70", "S71", "S72", "S73", "S74", "S75", "S76", "S77", "S78", "S79", "S80", "S81", "S82", "S83", "S84", "S85", "S86", "S87", "S88", "S89", "S90", "S91", "S92", "S93", "S94", "S95", "S96", "S97", "S121", "S122", "S123", "S124", "S125", "S126", "S127", "S128", "S129", "S130", "S131", "S132", "S133", "S134"] @ CacheFacts.cases @ CacheFlags.cases @ CacheChecks.cases
               @ WarmChecks.cases @ StoreChecks.cases
   fun runCase name compiler =
     let val s = create name compiler
