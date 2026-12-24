@@ -62,7 +62,22 @@ struct
       | ("funnest",[d,m,b]) => join ([applications (nested (d,m)),argument,"functor F0 (X : ARG) = struct"] @ body b @ exports @ ["end"] @
                 List.concat (List.map (fn level => ["functor F" ^ Int.toString level ^ " (X : ARG) = struct"] @ List.map (fn i => "  structure N" ^ Int.toString i ^ " = F" ^ Int.toString (level-1) ^ " (X)") (upto m) @ body b @ exports @ ["end"]) (upto d)) @ ["structure R = F" ^ minus (Int.toString d) ^ " (" ^ argumentValue 1 ^ ")"])
       | ("expo",[n]) => "fun f x = x\nfun toy () =\n   let\n      fun g y = " ^ String.concatWith " " (List.map (fn _ => "f") (indices n)) ^ " y\n   in g 3; g 4\n   end\nval _ = toy ()"
-      | _ => raise Usage "perf sig S | inst/share/shareall/sharenest S K | where S W | funapp/funsig B A | funnest D M B | expo N"
+      (* one function of n values that all live at once: the registers it is given (Regs) *)
+      | ("live",[n]) =>
+          "fun f (a : int array) =\n  let\n" ^ join (List.map (fn i => "    val x" ^ Int.toString i ^ " = Array.sub (a, " ^ Int.toString i ^ ")") (indices n))
+          ^ "\n  in " ^ String.concatWith "\n     + " (List.map (fn i => "x" ^ Int.toString i) (indices n)) ^ " end\n"
+          ^ "val () = if f (Array.array (" ^ Int.toString n ^ ", 1)) = " ^ Int.toString n ^ " then () else raise Match"
+      (* a function of n steps that calls a small recursion, given on through Option.map, which the inliner unrolls while the
+         function may grow: positions of as many inlined frames as times it went round (Code.inlineIdx) *)
+      | ("unroll",[n]) =>
+          "datatype dat = Dat of int * int * int * dat option\n"
+          ^ "fun next k (Dat (n, a, b, d)) = Dat (n + k, a, b, Option.map (next k) d)\n"
+          ^ "fun f (a : int array, k, d) =\n  let\n"
+          ^ join (List.map (fn i => "    val () = Array.update (a, " ^ Int.toString i ^ ", Array.sub (a, " ^ Int.toString (i + 1) ^ ") + 1)") (indices n))
+          ^ "\n  in next k d end\nval a = Array.array (" ^ Int.toString (n + 1) ^ ", 1)\n"
+          ^ "val () = case (f (a, 1, Dat (1, 0, 0, NONE)), f (a, 2, Dat (2, 0, 0, SOME (Dat (3, 0, 0, NONE))))) of\n"
+          ^ "           (Dat (2, _, _, NONE), Dat (4, _, _, SOME (Dat (5, _, _, NONE)))) => ()\n         | _ => raise Match"
+      | _ => raise Usage "perf sig S | inst/share/shareall/sharenest S K | where S W | funapp/funsig B A | funnest D M B | expo N | live N | unroll N"
     end
   fun main (kind::args)=(say (generate kind (List.map integer args) ^ "\n");0)
     | main _=raise Usage "perf KIND PARAMS..."

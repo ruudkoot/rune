@@ -52,25 +52,11 @@ struct
   fun posKey ((sp, frames) : L.pos) : string option =
     let
       fun file name = StringMap.find (!Code.fileIndex, name)
-      fun inline [] = SOME 0
-        | inline ({name, site} :: rest) =
-            case inline rest of
-              NONE => NONE
-            | SOME parent =>
-                let
-                  fun row (f, line, col) = StringMap.find (!Code.inlineIndex, Code.inlineKey (name, f, line, col, parent))
-                in
-                  case site of
-                    NONE => row (0, 0, 0)
-                  | SOME s => (case Source.lineColOf s of
-                                 NONE => SOME parent
-                               | SOME (fl, line, col) => (case file fl of SOME f => row (f, line, col) | NONE => NONE))
-                end
     in
       case Source.lineColOf sp of
         NONE => NONE
       | SOME (fl, line, col) =>
-          case (file fl, inline frames) of
+          case (file fl, Code.inlineFound frames) of
             (SOME f, SOME i) => SOME (keyOf (f, line, col, i))
           | _ => NONE
     end

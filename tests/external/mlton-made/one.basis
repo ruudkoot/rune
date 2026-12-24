@@ -1,0 +1,13 @@
+val r: S.t (* @ one.sml 2.5-2.5 *)
+structure S:
+   sig
+      datatype t = A | B of S.t (* = datatype S.t *)
+      val f: S.t -> S.t
+      val x: S.t
+   end
+   (* @ one.sml 1.11-1.11 *)
+datatype S.t = A | B of S.t (* = datatype S.t *) (* @ one.sml 1.31-1.31 *)
+con S.A: S.t (* @ one.sml 1.35-1.35 *)
+con S.B: S.t -> S.t (* @ one.sml 1.39-1.39 *)
+val S.f: S.t -> S.t (* @ one.sml 1.66-1.66 *)
+val S.x: S.t (* @ one.sml 1.50-1.50 *)
