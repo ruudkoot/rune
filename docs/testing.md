@@ -3976,8 +3976,13 @@ dropped, a representation swapped, a fix reverted -- built with
 and in units (`--units`, and `--units --whole -O2`), `tests/errors` for the
 mutants of the elaborator and Translate, a dynamic module and the program
 that loads it (`tests/compiler/mutants`), a functor of an earlier unit
-inlined (`tests/units/functor-earlier`), a functor's function kept in its
-unit (`mod.functor.functions_capture`, in units), and the bootstrap. An
+inlined and functors given its functions (`tests/units/functor-earlier`), a
+functor's function kept in its unit (`mod.functor.functions_capture`, in
+units at `-O1` and `-O2`), and the bootstrap. A mutant that one program
+alone shows is lost to the next pass that makes that program better: M19
+and L10 were so (ir-and-optimization M9's copies of small functions, M3's
+second Simplify), and are now shown by a program whose size keeps it from
+being copied and by one at `-O0` (`pat.wild_unmade-tuple`) too. An
 item whose bytes differ exercises the mutant; up to 160 of those are
 compiled again at level 2 and run in each of their ways against
 `bin/rune.rbc`'s runs (run twice; an unstable run gives no verdict). Where
