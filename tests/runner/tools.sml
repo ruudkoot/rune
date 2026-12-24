@@ -1603,10 +1603,10 @@ struct
         exec {cmd = ["bin/rune", "--build", "tests/compiler/" ^ b ^ ".build", "-o", f (b ^ ".rbc")], dir = NONE, stdin = "",
               stdout = f (b ^ ".cerr"), stderr = f (b ^ ".cerr"), timeout = 600}
       val lists =
-        [("none", "shake lift mono workers simplify lift reworkers valfun resimplify refs uncurry shake", []),
-         ("remove", "shake lift mono simplify lift reworkers valfun resimplify uncurry shake", []),
-         ("insert", "shake lift client mono workers simplify lift reworkers valfun resimplify refs uncurry shake", ["client saw 2 functions"]),
-         ("replace", "shake lift mono workers simplify lift reworkers valfun resimplify refs uncurry shake", [])]
+        [("none", "shake lift mono workers simplify shake lift reworkers valfun resimplify refs uncurry shake", []),
+         ("remove", "shake lift mono simplify shake lift reworkers valfun resimplify uncurry shake", []),
+         ("insert", "shake lift client mono workers simplify shake lift reworkers valfun resimplify refs uncurry shake", ["client saw 2 functions"]),
+         ("replace", "shake lift mono workers simplify shake lift reworkers valfun resimplify refs uncurry shake", [])]
       fun client (b, e) =
         exec {cmd = ["/usr/bin/env", "RUNE_LINT=3", "bin/runevm", f (b ^ ".rbc"), e, f (b ^ "-" ^ e ^ ".rbc")], dir = NONE,
               stdin = "", stdout = f (b ^ "-" ^ e ^ ".out"), stderr = f (b ^ "-" ^ e ^ ".err"), timeout = 300}

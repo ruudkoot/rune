@@ -2,8 +2,8 @@
 (* The pass valfun (ir-and-optimization M3, D2 A), md5's FF: ff is step
    given mix, which simplify puts in place, leaving the function step's
    outer function made, which the second lift makes a function of the top
-   level (g5), so that ff's value (g6) is that function. valfun makes each
-   use of ff a use of it, so that ff's calls are known calls of g5; ff is
+   level (g1), so that ff's value (g2) is that function. valfun makes each
+   use of ff a use of it, so that ff's calls are known calls of g1; ff is
    left for shake. *)
 fun step f (a, b, c) =
   let
