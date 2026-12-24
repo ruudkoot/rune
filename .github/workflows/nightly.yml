@@ -130,7 +130,7 @@ jobs:
           # with gcc-multilib, which the 32-bit VM needs.
           v=$(gcc -dumpversion | cut -d. -f1)
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
-            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 gdb lldb dwarfdump valgrind \
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 gdb lldb dwarfdump llvm valgrind \
             python3-jupyter-client python3-zmq zstd \
             qemu-user clang \
             libc6-dev-ppc64-cross binutils-powerpc64-linux-gnu \
@@ -235,7 +235,7 @@ jobs:
           sudo apt-get update -q
           v=$(gcc -dumpversion | cut -d. -f1)
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
-            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 gdb lldb dwarfdump valgrind \
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 gdb lldb dwarfdump llvm valgrind \
             python3-jupyter-client python3-zmq zstd \
             qemu-user clang \
             libc6-dev-ppc64-cross binutils-powerpc64-linux-gnu \
@@ -965,7 +965,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
-            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 gdb lldb dwarfdump valgrind \
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 gdb lldb dwarfdump llvm valgrind \
             python3-jupyter-client python3-zmq clang zstd
 
       - name: The build (download)
@@ -1046,7 +1046,7 @@ jobs:
         run: |
           sudo apt-get update -q
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
-            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 gdb lldb dwarfdump valgrind \
+            libgmp-dev libffi-dev pkg-config gcc-multilib cmake g++ python3 gdb lldb dwarfdump llvm valgrind \
             python3-jupyter-client python3-zmq zstd clang
 
       - name: The build (download)

@@ -65,7 +65,7 @@ Distribution packaging verifies the canonical PNG/ICO pair and needs no Pillow.
 
 Optional (the debug-information checks of the native code generator):
 
-    apt-get install -y dwarfdump linux-tools-generic
+    apt-get install -y dwarfdump llvm linux-tools-generic
 
 `perf` comes with the `linux-tools` package of the running kernel. A
 kernel that Ubuntu has no such package for (the Firecracker kernel of
