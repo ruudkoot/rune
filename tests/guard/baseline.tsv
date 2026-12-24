@@ -12,7 +12,9 @@
 # 1,520 CPU-s in 301 s, the check's 11,151 others 1,467 in 321 s, the rest the makes, gcov's reading and the
 # catalogue), guard coverage-nightly 908 s and 5,193 CPU-s (the 3,361 runs of the campaign's tests not of check and
 # the compiles they wait for, 5,108 in 890 s). The milestone reached the same lines, arcs and positions as in the run
-# against the whole campaign before; the tolerance of 5 lines and 5 arcs is for another machine. A change that lowers
+# against the whole campaign before; the tolerance of 5 lines and 5 arcs is for another machine. The rows of coverage
+# are of 2026-12-24, when the milestone missed nothing: its gap of 53 arcs was taken away then (the owner's word), and
+# a new one shows at once. A change that lowers
 # a figure needs the owner's word (guard check --write writes the figures and keeps the tolerances).
 kind	name	milestone	campaign	tolerance	by
 mutant	E09	-	0	0	-
@@ -22,9 +24,6 @@ mutant	M17	-	0	0	-
 mutant	M19	-	0	0	-
 mutant	L10	-	0	0	-
 mutant	R05	-	0	0	-
-coverage	runtime-lines	12849	12849	5	of 17528
-coverage	runtime-branches	11812	11865	5	of 24666
-coverage	compiler-positions	25254	25254	0	of 39943
 nightly	runtime-lines	-	14	-	of the campaign's 12863
 nightly	runtime-branches	-	25	-	of the campaign's 11890
 nightly	compiler-positions	-	0	-	of the campaign's 25254
@@ -89,6 +88,11 @@ mutant	X02	1	1	0	errors/register/err.flex_later_file_units
 mutant	X03	1	1	0	errors/stack/err.flex_two_labels_units
 mutant	K01	1	1	0	levels/pat.const_literals
 mutant	K02	1	1	0	levels/rt.equality_work-limit
+replay	C17	1	1	0	lang/typecheck/mod.functor.functions_where
+replay	G31	1	1	0	compile/stack/exp.case_known_in_closure
+coverage	runtime-lines	13872	13872	5	of 19666
+coverage	runtime-branches	12943	12943	5	of 27641
+coverage	compiler-positions	35696	35696	0	of 58095
 fault	C02	1	1	0	doc/lawerrors.lib
 fault	T01	0	0	0	-
 fault	C07	1	1	0	doc/annot.lib
@@ -133,5 +137,3 @@ fault	T03	1	1	0	bootstrap/stack
 fault	G45	1	1	0	runner/migration-inventory
 fault	G46	1	1	0	budgets/register/fib
 fault	T02	1	1	0	make/check-docs-generated
-replay	C17	1	1	0	lang/typecheck/mod.functor.functions_where
-replay	G31	1	1	0	compile/stack/exp.case_known_in_closure
