@@ -10,8 +10,11 @@ here is planned or built.
 They would work, for at most 3% of the instructions of the programs measured
 (`nucleic`; under 1% of the others). The JIT keeps most of these numbers raw
 already. What it pays for is elsewhere: reals stored as words in records and
-arrays, loops that convert a real each time round, and reals passed as
-arguments and results.
+arrays, and reals passed as arguments and results.
+
+*Corrected on 2026-12-24,* after the same ten programs were counted as native
+code, instruction by instruction: the first version blamed loops for what
+global variables and the results of calls cost (*What the native count says*).
 
 ## What was measured
 
@@ -47,12 +50,43 @@ upper bound**: storing a number raw still takes a load or a store.
 - *Arrays and refs* is `Array.sub`, `Array.update` and their like on a
   `real array`, whose elements are words.
 - *Other arithmetic* is an operand that arrives as a word, or a result that
-  leaves as one. Which of them could stay raw was not looked into.
+  leaves as one, which this counter cannot say more of. The next section
+  does.
 - Calls into C and allocations come to 0.1% at most.
 
 These programs convert less than they did. `docs/plans/performance-64bit.md`
 (*Experiments 1 and 5, run*) counted 1,883M conversions in `tsp` on 2026-10-04
 and 499M in `raytrace`; now they are 1,229M and 378M.
+
+## What the native count says
+
+For native code the compiler knows what each conversion is of, and
+`callgrind` counts how often each instruction runs. These are counts, not
+estimates, on 3417c92d8e at `-O1`, as shares of the native instructions, which
+are fewer than tier 2's. They are upper bounds in the same sense.
+
+| Program | Fields of records | Arrays and refs | Arguments and results | Loops | Globals | All |
+|---|---:|---:|---:|---:|---:|---:|
+| `nucleic` | 38.8% | 0 | 3.4% | 0.5% | 0 | 43% |
+| `raytrace` | 16.8% | 15.4% | 8.5% | 0 | 0 | 41% |
+| `ray` | 35.3% | 0 | 4.1% | 0 | 0 | 39% |
+| `mandelbrot` | 0 | 0 | 0 | 22.0% | 11.0% | 33% |
+| `tsp` | 21.5% | 0 | 10.7% | 0 | 0.1% | 32% |
+| `barnes-hut` | 22.1% | 2.2% | 6.2% | 0 | 0.1% | 31% |
+| `fft` | 0 | 22.4% | 1.8% | 1.5% | 0 | 26% |
+| `simple` | 0.3% | 4.0% | 14.5% | 0 | 0 | 19% |
+| `matrix-multiply` | 0 | 0 | 12.8% | 0 | 0 | 13% |
+| `tensor` | 7.8% | 0 | 1.3% | 0 | 0 | 9% |
+
+The same operations run on tier 2, so this says what its *other arithmetic*
+is [inferred]:
+
+- in `nucleic`, `ray` and `barnes-hut`, mostly reals read from fields;
+- in `mandelbrot`, a global variable read once for each pixel. The 22% that
+  its loops cost was a fault of native code alone, since mended;
+- in `simple`, arguments and results;
+- in `matrix-multiply`, one of the two factors, which are results of calls,
+  and the sum, which tier 2 does convert each time round (6.7%).
 
 ## Why native code gained more
 
@@ -75,35 +109,36 @@ time round. None of the ten programs above does.
 
 ## What could be done
 
-In the order of what the table says they are worth:
+In the order of what the tables say they are worth:
 
 1. **Reals stored raw in records and arrays.** Up to 14 to 21% of five
-   programs, and 11 to 16% of the two that use a `real array`. Native code
-   reads the same objects, so it should gain as well (not measured). It is the
+   programs, more in three of them with what the first table could not place,
+   and 11 to 16% of the two that use a `real array`. Native code reads the same
+   objects: up to 17 to 39% of the five and 15 to 22% of the two. It is the
    largest piece of work: the collector has to know which fields are raw, and
    polymorphic code that reads a field has to ask. `performance-64bit.md` has
    the costs, as its remedies C and E, and an estimate with that test in it: 8
    to 12% of the instructions of `raytrace`, `ray` and `barnes-hut`. The owner
    deferred raw fields then (2026-10-04). They are option C of the
    ir-and-optimization roadmap's D16, which took B.
-2. **Loops that keep their reals raw.** Up to 10.5% of `matrix-multiply`, 14%
-   of `simple` and 8% of `mandelbrot`. `matrix-multiply` decodes both factors and
-   the sum, and encodes the sum again, on every round. It is the JIT's work
-   alone (`choose_homes` in `runtime/register/jit/compile.c`), and the first
-   step is to find why those reals are words there.
-3. **Reals passed raw between compiled functions.** Up to 7.5% of `raytrace`,
-   6.4% of `tsp`, 3.8% of `matrix-multiply`. Tier 2 passes arguments in
-   registers, but a function with one parameter whose home is raw gets none of
-   its arguments so (`param_homes`, the same file), and a real is returned as a
-   word.
+2. **Reals passed raw between compiled functions.** Up to 7.5% of `raytrace`,
+   7.6% of `matrix-multiply`, 6.4% of `tsp`, and most of the 17% of `simple`.
+   Tier 2 passes arguments in registers, but a function with one parameter
+   whose home is raw gets none of its arguments so (`param_homes` in
+   `runtime/register/jit/compile.c`), and a real is returned as a word.
+3. **Loops that keep their reals raw.** 6.7% of `matrix-multiply`, for its sum;
+   no other program of the ten has much here. It is the JIT's work alone
+   (`choose_homes`, the same file), and the first step is to find why that real
+   is a word there.
 4. **Raw slots for what is kept across a call.** Up to 3.3% of `nucleic`, and
    the boxes of numbers past 63 bits.
 
-The last two are harder in the JIT than in native code. Compiled code may leave
-for the interpreter after any instruction, and the interpreter, the debugger,
-an image and the frames' walk read every slot as a word. A frame with raw slots
-would need a record, for each call, of which registers are raw and where, and
-something to make them words again when anyone but its own code looks.
+The second and the last are harder in the JIT than in native code. Compiled
+code may leave for the interpreter after any instruction, and the interpreter,
+the debugger, an image and the frames' walk read every slot as a word. A frame
+with raw slots would need a record, for each call, of which registers are raw
+and where, and something to make them words again when anyone but its own code
+looks.
 
 ## Measuring it again
 
@@ -113,4 +148,5 @@ follows, and a function's arguments under its first instruction, so that the
 calls look cheaper than they are. The split above comes from a scratch copy
 that counts those apart. Its patch, the raw counts and the script that makes
 the table are in the campaign's drafts
-(`~/.cache/claude-rune-drafts/ir-and-optimization/impl/jitconv/`).
+(`~/.cache/claude-rune-drafts/ir-and-optimization/impl/jitconv/`), and what
+made the native table in `impl/M22/c/reals/` beside it.
