@@ -13,6 +13,12 @@ bytecode, byte for byte. Where a native figure is of `a6f1537eec` too, its
 section says so. *Before* is `d7adf87ad3`: master at `74e5f1bd76`, where the
 work began, with one crash mended.
 
+Two changes came after, and the tables do not have them: native code takes a
+table for a match wherever the JIT does, and both compare one after the other
+where the cases are two to four. In executed instructions they move MLton's
+programs by 0.02% natively and by -0.06% on the JIT, where `logic` gains 1.8%,
+and `tests/perf` by -0.75% natively.
+
 In short, in executed machine instructions, by geometric mean:
 
 * **Running a program** by Rune's JIT takes 0.834 of what it took, over MLton's
@@ -178,15 +184,13 @@ Why, from the counts:
   at.
 * **Natively** no program runs over 1% more instructions than on tier 2, at
   `-O1` or at `-O2`.
-* **In cycles**, which instructions do not show, one is behind:
-  `dispatch_sparse` takes 1.7 times tier 2's natively, though it runs 0.76 of
-  the instructions. Its `case` names 200 constructors, every fifth of 1,000. The
-  JIT finds the case in a table with holes; native code takes a table only where
-  it has fewer than about four places for each case, and here compares in
-  halves, which the processor cannot foresee: it mispredicts 6.3 million
-  branches, for 0.5 million on tier 2. The six other programs of `tests/perf`
-  that divide most take 0.73 to 0.95 of tier 2's cycles. (`cycles:u`, the least
-  of 15 runs, pinned, with other work on the machine; the other 98 programs were
+* **In cycles**, which instructions do not show, the seven programs of
+  `tests/perf` that divide most take 0.73 to 0.95 of tier 2's natively.
+  `dispatch_sparse`, whose `case` names 200 constructors, every fifth of 1,000,
+  is the one that took 1.7 times tier 2's on `7e1589d2bb`: native code compared
+  in halves there, which the processor cannot foresee, where the JIT has a
+  table. It takes the table too since, and 0.79. (`cycles:u`, the least of 15 to
+  21 runs, pinned, with other work on the machine; the other 98 programs were
   not measured so, but in none does native code make over 0.13 divisions more
   than tier 2 for 1,000 instructions.)
 

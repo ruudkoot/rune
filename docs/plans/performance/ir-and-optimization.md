@@ -12927,14 +12927,13 @@ selector over the per-target description and the neutral level generated from `m
 second target (M21). *Goal:* selection rules with mechanical verification (ISLE's model, S2), peephole beyond
 the emitter's, scheduling where a target needs it (not before allocation on x86-64, S2), SLP vectorisation for the
 programs E5 found (zern, tensor, fft-realarray, checksum), and the decision whether to generate the C encoders too
-(R31). *First measurement:* the selector code shared between x86-64 and AArch64. *Its first step, decided by the owner
-(2026-12-24), right after this roadmap is merged:* native code takes a table for a match where the JIT does.
-`dispatch_sparse`, which names every fifth of a datatype's 1,000 constructors, takes 1.7 times tier 2's cycles natively
-for 0.76 of its instructions [counted]. `Lower` allows a table of up to eight places for a case from 32 cases on; the
-native back end judges again by a limit of its own, about four (`dense`, `lib/native/backend/select.sml`), compares in
-halves, and the processor mispredicts 6.3M branches for tier 2's 0.5M. A place costs four bytes in both, so that limit
-goes. A table from three cases on, as at tier 2, instead of six is tried with it, and kept if it costs no cycles: from
-four, five, six or eight cases on, MLton's programs differ by 0.01% of their instructions (M18).
+(R31). *First measurement:* the selector code shared between x86-64 and AArch64. *Its first step is done* (R65,
+2026-12-24, after this roadmap was merged): native code takes a table for a match wherever the JIT does, from five cases
+on. `dispatch_sparse`, which names every fifth of a datatype's 1,000 constructors, had taken 1.7 times tier 2's cycles
+natively, since the native back end judged again what `Lower` had judged, and compared in halves; it takes 0.79 now
+[counted]. Tables from three cases on, as tier 2 had, cost `logic` 4.4% of its cycles natively, and from four `raytrace`
+6.0%, by mispredicted jumps. So tier 2 compares with two to four cases too now, which gives `logic` 4.6% and `raytrace`
+1.7% there [counted].
 
 **F3. Representation and unboxing** (D16, D17, D4, D3). *Starts from:* M8's unboxed returns and its
 `flat` variant, the GC kinds on Low (D3), and the native back end's frames (M14). *Goal:* raw real and
@@ -12976,14 +12975,12 @@ producer bytes, 9.5% of the bootstrap's (E5), and `docs/performance-deepdive.md`
 
 **F9. Debug information** (D33). *Starts from:* symbols, the line table and CFI (M17). *Goal:* variables
 (location lists through the passes), CodeView/PDB, a GDB JIT interface for tier 2 (it writes only perf's map,
-`runtime/register/jit.c:178-184`). *Its first step, decided by the owner (2026-12-24), right after this roadmap is
-merged:* every function of Mid carries the place of its declaration, through the passes, the units' codec and every
-front end that makes Mid. Now `Lower.closures` gives a function's first instructions the place where its closure is
-made: `foldl` begins at a line of `int.sml`, and at most 17,615 of the compiler's 34,254 functions, units and all, begin
-with instructions, 3.6 of them on the average, at a place that may not be their own [counted, an upper bound]. They are
-moves and tests: no trace of an exception or of a full heap was found wrong; a profile by lines and a debugger on the VM
-are. Native code begins a function at its own first line since M17's second part, by a rule in
-`lib/native/backend/native.sml` that this step makes needless.
+`runtime/register/jit.c:178-184`). *Its first step is done* (R64, 2026-12-24, after this roadmap was merged):
+every function of Mid carries the place of its declaration, through the passes and the units' codec, and its code begins
+there in the bytecode's line table and in an executable's (`docs/ir.md`, *Positions*). Before, `foldl` began at a line of
+`int.sml`. *Left to it:* rhc's Core has no positions, so that Haskell's functions have no place; Scheme's, Common Lisp's
+and Prolog's lowering give one, but their drivers do not register the source, and whether the key of Scheme's store has
+the source's path is to be looked at first; and `DW_AT_decl_line`.
 
 **F10. Profile-guided optimisation** (D23, D31). *Starts from:* F4's heuristics and a count per block behind a flag (D31
 C). *Goal:* profile-guided inlining, layout and levels.
@@ -13785,5 +13782,5 @@ owner took them.
 | R61 | rhc's `core-let-case` runs by default at -O1 and -O2 (D20, M11) | the owner, 2026-12-23 |
 | R62 | `once` and `results` run from -O1, kept with the cost to the compiler's own compile known: 6.0% as `make` builds it, 9.7% as one program (D23, M2, M8, M22) | the owner, 2026-12-23 |
 | R63 | Two faults of native code found at the close are mended before this roadmap's PR: division by a constant with `idiv`, and two places for a function's name in a debugger (M17, M18) | the owner, 2026-12-24 |
-| R64 | Every function carries its declaration's place through Mid, the units and the front ends, not a rule in `Lower` alone; right after this roadmap's PR (D33, F9) | the owner, 2026-12-24 |
-| R65 | Native code follows the compiler's choice of a table for a match, as the JIT does, so that the two compare like for like; right after this roadmap's PR (D26, F2) | the owner, 2026-12-24 |
+| R64 | Every function carries its declaration's place through Mid, the units and the front ends, not a rule in `Lower` alone; right after this roadmap's PR, and done (D33, F9) | the owner, 2026-12-24 |
+| R65 | Native code follows the compiler's choice of a table for a match, as the JIT does, so that the two compare like for like; right after this roadmap's PR, and done, with tier 2 comparing with two to four cases as native code does (D26, F2) | the owner, 2026-12-24 |
