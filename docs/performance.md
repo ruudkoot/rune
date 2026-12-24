@@ -6,22 +6,25 @@ code, and against MLton, Poly/ML, SML/NJ and MLKit, and GHC for Haskell. The
 plan and the record of that work is
 [plans/performance/ir-and-optimization.md](plans/performance/ir-and-optimization.md).
 
-Measured on 2026-12-24. *Now* is the commit `a6f1537eec`. *Before* is
-`d7adf87ad3`: master at `74e5f1bd76`, where the work began, with one crash
-mended.
+Measured on 2026-12-24. *Now* is the commit `7e1589d2bb` for native code and
+`a6f1537eec` for the rest: between the two only the making of native code
+changed, and both compile every program of the three sets below to the same
+bytecode, byte for byte. Where a native figure is of `a6f1537eec` too, its
+section says so. *Before* is `d7adf87ad3`: master at `74e5f1bd76`, where the
+work began, with one crash mended.
 
 In short, in executed machine instructions, by geometric mean:
 
 * **Running a program** by Rune's JIT takes 0.834 of what it took, over MLton's
   49 benchmark programs at the default level, and as native code, which Rune
-  makes by itself now, 0.574.
+  makes by itself now, 0.573.
 * **Against MLton's code** for the same programs, that is 3.75 times the
   instructions by the JIT and 2.58 natively, where it was 4.50.
 * **Compiling a program** takes 0.967 of the VM's instructions that it took, and
   1.070 of the machine's: the compiler has grown, and the JIT has more of it to
   compile.
 * **Rune's compiler compiling itself** runs 2.5% fewer instructions than before,
-  and 18.4% fewer as native code; the kernel of the theorem prover HOL4 at work,
+  and 19.1% fewer as native code; the kernel of the theorem prover HOL4 at work,
   31.5% fewer.
 * **Haskell**, by rhc, runs in 0.40 of the instructions it took at the default
   level, which is 4.8 times those of GHC's `-O1`.
@@ -108,8 +111,8 @@ In parentheses the programs that are better and worse by over 1%:
 | Tier 2, `-O0` | 0.852 (39, 1) | 0.446 (16, 0) | 0.890 (34, 0) |
 | As shipped, `-O1` | 0.836 (43, 0) | 0.930 (5, 0) | 0.824 (32, 2) |
 | As shipped, `-O2` | 0.808 (45, 0) | 0.928 (5, 0) | 0.814 (31, 2) |
-| Native, `-O1`, against tier 2 before at `-O1` | 0.574 (49, 0) | 0.765 (12, 4) | 0.608 (39, 0) |
-| Native, `-O2`, against tier 2 before at `-O2` | 0.555 (49, 0) | 0.764 (12, 4) | 0.597 (39, 0) |
+| Native, `-O1`, against tier 2 before at `-O1` | 0.573 (49, 0) | 0.667 (16, 0) | 0.609 (39, 0) |
+| Native, `-O2`, against tier 2 before at `-O2` | 0.555 (49, 0) | 0.666 (16, 0) | 0.599 (39, 0) |
 
 What that costs and saves besides:
 
@@ -134,15 +137,15 @@ And within Rune now, the levels and the two engines:
 |---|---:|---:|---:|
 | The run, `-O2` against `-O1`, tier 2 | 0.961 | 0.997 | 0.980 |
 | The run, `-O2` against `-O1`, native | 0.955 | 0.999 | 0.971 |
-| The run, native against tier 2, `-O1` | 0.688 | 0.817 | 0.736 |
-| The run, native against tier 2, `-O2` | 0.684 | 0.819 | 0.729 |
+| The run, native against tier 2, `-O1` | 0.688 | 0.713 | 0.738 |
+| The run, native against tier 2, `-O2` | 0.683 | 0.714 | 0.731 |
 | The run, `-O0` against `-O1`, tier 2 | 2.384 | 2.089 | 2.228 |
-| The run, `-O0` against `-O1`, native | 2.394 | 1.870 | 2.297 |
+| The run, `-O0` against `-O1`, native | 2.395 | 2.013 | 2.295 |
 | The compile, VM instructions, `-O2` against `-O1` | 1.067 | 1.029 | 1.099 |
 | The compile, VM instructions, `-O0` against `-O1` | 0.899 | 0.932 | 0.904 |
 | The bytecode, `-O2` against `-O1` | 1.053 | 1.003 | 1.133 |
 | The bytecode, `-O0` against `-O1` | 2.446 | 3.290 | 2.649 |
-| The compile, VM instructions, to an executable against to bytecode, `-O1` | 2.689 | 2.748 | 1.693 |
+| The compile, VM instructions, to an executable against to bytecode, `-O1` | 2.692 | 2.746 | 1.696 |
 
 ### Who runs more than before
 
@@ -152,9 +155,8 @@ Programs that run over 1% more instructions than before:
   `last-piece-strict` +5.0%, `black-scholes@large` +1.5%.
 * tier 2 at `-O2`: MLton's: `pidigits` +3.7%; `tests/perf`: none; the sample:
   `black-scholes@large` +3.7%, `last-piece-strict` +2.3%.
-* native code against tier 2 now, at `-O1`: MLton's: none; `tests/perf`:
-  `dispatch_ofchar` +9.1%, `dispatch_negint` +5.5%, `dispatch_sparse` +4.8%,
-  `dispatch_ofint` +3.8%; the sample: none.
+* native code against tier 2 now, at `-O1`: MLton's: none; `tests/perf`: none;
+  the sample: none.
 * `-O2` against `-O1` now, on tier 2: MLton's: `pidigits` +12.7%,
   `raytrace-realarray` +9.5%, `raytrace` +8.8%, `barnes-hut` +3.5%, `nucleic`
   +3.3%, `fxp` +1.8%; `tests/perf`: none; the sample: `map_add@large` +6.6%,
@@ -174,23 +176,19 @@ Why, from the counts:
   `reworkers`, which passes the fields of a tuple in its place, and without
   which they run 2 to 6% fewer instructions at `-O2`. The others were not looked
   at.
-* **Natively**, `dispatch_ofchar`, `dispatch_negint`, `dispatch_sparse` and
-  `dispatch_ofint` run 4 to 9% more than on tier 2, all by one cause: division.
-  Each match computes its number with one `div` and two `mod`, and native code
-  divides with the machine's `idiv` every time, 55 instructions for the three.
-  Tier 2 makes shifts and a mask of a division by a constant power of two, a
-  multiplication of one by another constant, and tests whether a divisor that it
-  reads is a power of two, in 27 to 34 instructions. The rest of the loop is
-  shorter natively, by 4 to 21 instructions.
-* **In cycles that costs much more**, and here this page's instructions mislead:
-  an `idiv` takes some 30 to 45 cycles. The four take 1.7 to 2.7 times tier 2's
-  cycles natively, `dispatch_word` 2.4 and `hash_mod` about 3, though these two
-  run fewer instructions, and `list_ops` 1.1 to 1.2. Two thirds of the native
-  cycles of `dispatch_ofchar` and three quarters of `hash_mod`'s fall on its
-  divisions. (`cycles:u`, the least of 15 runs, pinned, with other work on the
-  machine; an indication for `dispatch_sparse`, `hash_mod` and `list_ops`, whose
-  median is 10 to 32% over their least.) In the other 98 programs native code
-  makes at most 2.5 divisions more than tier 2 for 1,000 instructions.
+* **Natively** no program runs over 1% more instructions than on tier 2, at
+  `-O1` or at `-O2`.
+* **In cycles**, which instructions do not show, one is behind:
+  `dispatch_sparse` takes 1.7 times tier 2's natively, though it runs 0.76 of
+  the instructions. Its `case` names 200 constructors, every fifth of 1,000. The
+  JIT finds the case in a table with holes; native code takes a table only where
+  it has fewer than about four places for each case, and here compares in
+  halves, which the processor cannot foresee: it mispredicts 6.3 million
+  branches, for 0.5 million on tier 2. The six other programs of `tests/perf`
+  that divide most take 0.73 to 0.95 of tier 2's cycles. (`cycles:u`, the least
+  of 15 runs, pinned, with other work on the machine; the other 98 programs were
+  not measured so, but in none does native code make over 0.13 divisions more
+  than tier 2 for 1,000 instructions.)
 
 ### Program by program
 
@@ -204,7 +202,7 @@ MLton's programs:
 | `life` | 106G | 0.647 | 0.232 | 0.197 | 0.123 | 0.098 | 1.160 | 0.607 |
 | `output1` | 614G | 0.993 | 0.458 | 0.458 | 0.345 | 0.345 | 0.000 | 0.000 |
 | `zebra` | 24.8G | 1.000 | 0.578 | 0.548 | 0.424 | 0.413 | 0.516 | 0.455 |
-| `md5` | 373G | 1.000 | 0.582 | 0.545 | 0.380 | 0.371 | 0.669 | 0.370 |
+| `md5` | 373G | 1.000 | 0.582 | 0.545 | 0.379 | 0.370 | 0.669 | 0.370 |
 | `checksum` | 1.11G | 1.000 | 0.618 | 0.618 | 0.498 | 0.498 | 1.000 | 1.000 |
 | `psdes-random` | 328G | 1.000 | 0.640 | 0.592 | 0.396 | 0.365 | 1.000 | 0.000 |
 | `boyer` | 1.87G | 0.867 | 0.710 | 0.689 | 0.570 | 0.552 | 0.885 | 0.885 |
@@ -215,30 +213,30 @@ MLton's programs:
 | `vector32-concat` | 27.8G | 1.000 | 0.776 | 0.776 | 0.474 | 0.474 | 1.000 | 1.000 |
 | `DLXSimulator` | 115G | 1.000 | 0.818 | 0.780 | 0.715 | 0.674 | 1.000 | 1.000 |
 | `even-odd` | 19.6G | 1.000 | 0.825 | 0.825 | 0.452 | 0.452 | 0.945 | 0.945 |
-| `fft` | 25.0G | 1.000 | 0.831 | 0.831 | 0.628 | 0.628 | 1.000 | 1.000 |
+| `fft` | 25.0G | 1.000 | 0.831 | 0.831 | 0.620 | 0.620 | 1.000 | 1.000 |
 | `barnes-hut` | 697M | 1.001 | 0.834 | 0.863 | 0.635 | 0.594 | 1.186 | 0.740 |
 | `model-elimination` | 124G | 0.975 | 0.856 | 0.763 | 0.738 | 0.665 | 0.826 | 0.592 |
 | `simple` | 884M | 1.000 | 0.859 | 0.851 | 0.517 | 0.513 | 1.001 | 0.910 |
-| `fft-realarray` | 18.2G | 1.000 | 0.859 | 0.859 | 0.628 | 0.628 | 1.000 | 1.000 |
+| `fft-realarray` | 18.2G | 1.000 | 0.859 | 0.859 | 0.615 | 0.615 | 1.000 | 1.000 |
 | `merge` | 2.31G | 1.000 | 0.870 | 0.870 | 0.764 | 0.764 | 1.000 | 1.000 |
 | `raytrace-realarray` | 8.68G | 1.000 | 0.882 | 0.966 | 0.582 | 0.677 | 0.990 | 0.748 |
 | `raytrace` | 9.29G | 1.000 | 0.890 | 0.968 | 0.597 | 0.685 | 0.990 | 0.748 |
 | `tyan` | 975M | 1.000 | 0.894 | 0.847 | 0.592 | 0.551 | 0.986 | 0.828 |
 | `vector-rev` | 47.6G | 1.000 | 0.898 | 0.436 | 0.545 | 0.301 | 0.500 | 0.500 |
 | `pidigits` | 43.2M | 1.000 | 0.921 | 1.037 | 0.480 | 0.482 | 1.002 | 0.978 |
-| `mlyacc` | 1.69G | 0.964 | 0.924 | 0.918 | 0.629 | 0.621 | 0.989 | 0.952 |
+| `mlyacc` | 1.69G | 0.964 | 0.924 | 0.918 | 0.628 | 0.620 | 0.989 | 0.952 |
 | `tensor` | 177M | 1.001 | 0.929 | 0.880 | 0.527 | 0.473 | 0.850 | 0.368 |
 | `imp-for` | 1.95G | 1.000 | 0.931 | 0.931 | 0.550 | 0.550 | 1.000 | 1.000 |
 | `knuth-bendix` | 352M | 0.999 | 0.932 | 0.799 | 0.655 | 0.534 | 0.917 | 0.405 |
 | `ratio-regions` | 779M | 1.000 | 0.936 | 0.928 | 0.770 | 0.760 | 1.000 | 1.000 |
 | `nucleic` | 1.77G | 1.000 | 0.940 | 0.970 | 0.612 | 0.649 | 0.989 | 0.930 |
 | `fxp` | 2.37G | 1.000 | 0.942 | 0.959 | 0.473 | 0.472 | 1.013 | 0.949 |
-| `vliw` | 743M | 1.000 | 0.948 | 0.912 | 0.630 | 0.589 | 0.900 | 0.900 |
+| `vliw` | 743M | 1.000 | 0.948 | 0.912 | 0.628 | 0.588 | 0.900 | 0.900 |
 | `logic` | 1.40G | 1.000 | 0.949 | 0.863 | 0.732 | 0.657 | 0.990 | 0.645 |
 | `matrix-multiply` | 27.5G | 1.000 | 0.950 | 0.894 | 0.567 | 0.516 | 1.000 | 0.399 |
 | `mandelbrot` | 114G | 1.000 | 0.953 | 0.953 | 0.565 | 0.565 | 1.027 | 1.006 |
 | `smith-normal-form` | 580M | 1.000 | 0.958 | 0.946 | 0.795 | 0.789 | 1.000 | 0.757 |
-| `tsp` | 37.2G | 1.000 | 0.961 | 0.959 | 0.675 | 0.674 | 1.000 | 1.000 |
+| `tsp` | 37.2G | 1.000 | 0.961 | 0.959 | 0.674 | 0.673 | 1.000 | 1.000 |
 | `fib` | 31.9G | 1.000 | 0.966 | 0.966 | 0.660 | 0.660 | 1.000 | 1.000 |
 | `lexgen` | 1.70G | 1.000 | 0.968 | 0.972 | 0.806 | 0.805 | 1.000 | 1.000 |
 | `tailmerge` | 1.51G | 1.000 | 0.977 | 0.977 | 0.921 | 0.921 | 1.000 | 1.000 |
@@ -255,20 +253,20 @@ MLton's programs:
 
 | Program | Before, tier 2 `-O1` | before `-O2` | now, tier 2 `-O1` | now `-O2` | native `-O1` | native `-O2` | bytes `-O1` | bytes `-O2` |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| `list_ops` | 257M | 1.000 | 0.538 | 0.538 | 0.465 | 0.465 | 1.000 | 1.000 |
-| `string_ops` | 775M | 1.000 | 0.789 | 0.771 | 0.719 | 0.709 | 0.885 | 0.885 |
+| `list_ops` | 257M | 1.000 | 0.538 | 0.538 | 0.436 | 0.436 | 1.000 | 1.000 |
+| `string_ops` | 775M | 1.000 | 0.789 | 0.771 | 0.718 | 0.709 | 0.885 | 0.885 |
 | `word_bits` | 178M | 1.000 | 0.948 | 0.948 | 0.466 | 0.466 | 0.806 | 0.806 |
 | `net_echo` | 295M | 1.000 | 0.951 | 0.938 | 0.763 | 0.762 | 0.999 | 0.999 |
 | `intinf_fact` | 19.5M | 1.000 | 0.966 | 0.966 | 0.665 | 0.665 | 0.999 | 0.999 |
-| `array_sieve` | 125M | 1.000 | 0.982 | 0.982 | 0.689 | 0.689 | 1.000 | 1.000 |
-| `dispatch_sparse` | 213M | 1.000 | 0.988 | 0.988 | 1.036 | 1.036 | 1.000 | 1.000 |
+| `array_sieve` | 125M | 1.000 | 0.982 | 0.982 | 0.688 | 0.688 | 1.000 | 1.000 |
+| `dispatch_sparse` | 213M | 1.000 | 0.988 | 0.988 | 0.754 | 0.754 | 1.000 | 1.000 |
 | `tak` | 63.5M | 1.000 | 0.993 | 0.993 | 0.842 | 0.842 | 1.000 | 1.000 |
-| `dispatch_wide` | 160M | 1.000 | 0.995 | 0.982 | 0.886 | 0.885 | 0.961 | 0.917 |
-| `dispatch_word` | 201M | 1.000 | 0.996 | 0.996 | 0.966 | 0.966 | 1.000 | 1.000 |
-| `dispatch_ofint` | 176M | 1.000 | 0.996 | 0.996 | 1.034 | 1.034 | 1.000 | 1.000 |
-| `dispatch_negint` | 179M | 1.000 | 0.996 | 0.996 | 1.051 | 1.051 | 1.000 | 1.000 |
-| `dispatch_ofchar` | 178M | 1.000 | 0.997 | 0.997 | 1.088 | 1.088 | 0.507 | 0.507 |
-| `hash_mod` | 563M | 1.000 | 0.997 | 0.998 | 0.941 | 0.941 | 1.000 | 1.000 |
+| `dispatch_wide` | 160M | 1.000 | 0.995 | 0.982 | 0.882 | 0.881 | 0.961 | 0.917 |
+| `dispatch_word` | 201M | 1.000 | 0.996 | 0.996 | 0.628 | 0.628 | 1.000 | 1.000 |
+| `dispatch_ofint` | 176M | 1.000 | 0.996 | 0.996 | 0.693 | 0.693 | 1.000 | 1.000 |
+| `dispatch_negint` | 179M | 1.000 | 0.996 | 0.996 | 0.671 | 0.671 | 1.000 | 1.000 |
+| `dispatch_ofchar` | 178M | 1.000 | 0.997 | 0.997 | 0.661 | 0.661 | 0.507 | 0.507 |
+| `hash_mod` | 563M | 1.000 | 0.997 | 0.998 | 0.916 | 0.916 | 1.000 | 1.000 |
 | `real_nbody` | 176M | 1.000 | 0.998 | 0.998 | 0.441 | 0.441 | 0.763 | 0.763 |
 | `fib` | 198M | 1.000 | 0.998 | 0.998 | 0.689 | 0.689 | 1.000 | 1.000 |
 
@@ -285,30 +283,30 @@ The sample (`@large`: the suite's large input):
 | `kitqsort_no_basislib@large` | 687M | 1.000 | 0.666 | 0.514 | 0.524 | 0.375 | 1.000 | 0.510 |
 | `clausify-strict` | 11.6G | 1.000 | 0.701 | 0.686 | 0.637 | 0.636 | 1.000 | 0.964 |
 | `rec_seq_evenodd@large` | 19.6G | 1.000 | 0.825 | 0.825 | 0.452 | 0.452 | 0.983 | 0.964 |
-| `gcd-strict@large` | 689M | 1.002 | 0.841 | 0.846 | 0.685 | 0.683 | 1.000 | 1.000 |
+| `gcd-strict@large` | 689M | 1.002 | 0.841 | 0.846 | 0.686 | 0.682 | 1.000 | 1.000 |
 | `kitdangle3@large` | 556M | 1.000 | 0.855 | 0.864 | 0.600 | 0.600 | 1.000 | 0.999 |
 | `nbody` | 6.28G | 1.000 | 0.870 | 0.871 | 0.653 | 0.653 | 1.000 | 1.000 |
-| `professor_game-mlkit@large` | 1.64G | 1.000 | 0.882 | 0.884 | 0.702 | 0.702 | 0.833 | 0.833 |
-| `tyan-mlkit` | 1.90G | 1.000 | 0.898 | 0.847 | 0.606 | 0.564 | 0.986 | 0.828 |
+| `professor_game-mlkit@large` | 1.64G | 1.000 | 0.882 | 0.884 | 0.697 | 0.698 | 0.833 | 0.833 |
+| `tyan-mlkit` | 1.90G | 1.000 | 0.898 | 0.847 | 0.605 | 0.564 | 0.986 | 0.828 |
 | `logic-smlnj` | 86.7G | 1.000 | 0.899 | 0.812 | 0.716 | 0.642 | 0.990 | 0.645 |
 | `knuth-bendix-smlnj` | 1.02G | 0.998 | 0.908 | 0.764 | 0.683 | 0.562 | 0.917 | 0.406 |
 | `kitsimple@large` | 2.77G | 1.000 | 0.910 | 0.917 | 0.593 | 0.590 | 0.953 | 0.949 |
 | `simple-smlnj@large` | 69.6G | 1.000 | 0.916 | 0.840 | 0.669 | 0.626 | 0.947 | 0.955 |
 | `happy-strict` | 28.4G | 1.000 | 0.916 | 0.893 | 0.738 | 0.720 | 0.977 | 0.931 |
-| `primes-strict` | 1.05G | 1.000 | 0.920 | 0.925 | 0.732 | 0.732 | 1.000 | 1.000 |
+| `primes-strict` | 1.05G | 1.000 | 0.920 | 0.925 | 0.766 | 0.766 | 1.000 | 1.000 |
 | `map_add_duplicate` | 684M | 1.000 | 0.923 | 0.974 | 0.575 | 0.572 | 1.000 | 1.000 |
-| `mlyacc-smlnj` | 474M | 0.985 | 0.933 | 0.961 | 0.354 | 0.341 | 0.989 | 0.952 |
-| `lazy_primes` | 842M | 1.000 | 0.935 | 0.940 | 0.864 | 0.864 | 1.000 | 1.000 |
+| `mlyacc-smlnj` | 474M | 0.985 | 0.933 | 0.961 | 0.353 | 0.340 | 0.989 | 0.952 |
+| `lazy_primes` | 842M | 1.000 | 0.935 | 0.940 | 0.866 | 0.866 | 1.000 | 1.000 |
 | `rewrite-strict` | 32.9G | 1.000 | 0.936 | 0.890 | 0.805 | 0.763 | 0.906 | 0.882 |
-| `spellcheck-strict@large` | 4.05G | 1.000 | 0.940 | 0.890 | 0.743 | 0.720 | 1.000 | 1.000 |
+| `spellcheck-strict@large` | 4.05G | 1.000 | 0.940 | 0.890 | 0.743 | 0.719 | 1.000 | 1.000 |
 | `map_add@large` | 5.58G | 1.000 | 0.942 | 1.004 | 0.640 | 0.635 | 1.000 | 1.000 |
 | `bspt-strict` | 69.0G | 1.000 | 0.946 | 0.946 | 0.493 | 0.493 | 1.000 | 1.000 |
 | `mandel2-strict` | 5.26G | 1.000 | 0.954 | 0.945 | 0.830 | 0.824 | 0.957 | 0.913 |
 | `ratio-regions-smlnj@large` | 122G | 1.000 | 0.963 | 0.949 | 0.910 | 0.898 | 1.000 | 1.000 |
-| `simple-nofib-strict` | 38.0G | 1.000 | 0.965 | 0.954 | 0.763 | 0.752 | 0.975 | 0.907 |
+| `simple-nofib-strict` | 38.0G | 1.000 | 0.965 | 0.954 | 0.758 | 0.747 | 0.975 | 0.907 |
 | `rec_seq_fib@large` | 39.4G | 1.000 | 0.966 | 0.966 | 0.659 | 0.659 | 0.984 | 0.968 |
 | `zarith_fib-natint@large` | 11.1G | 1.000 | 0.985 | 0.985 | 0.700 | 0.700 | 0.986 | 0.956 |
-| `vector-concat_smlnj@large` | 15.7G | 1.000 | 0.995 | 0.995 | 0.789 | 0.789 | 1.000 | 1.000 |
+| `vector-concat_smlnj@large` | 15.7G | 1.000 | 0.995 | 0.995 | 0.827 | 0.827 | 1.000 | 1.000 |
 | `kronecker` | 938M | 1.000 | 0.998 | 1.007 | 0.690 | 0.690 | 1.000 | 1.000 |
 | `pidigits-smlnj@large` | 33.6G | 1.000 | 0.999 | 0.999 | 0.997 | 0.997 | 1.000 | 1.000 |
 | `string_compare@large` | 4.40G | 1.000 | 0.999 | 1.000 | 0.746 | 0.746 | 0.999 | 0.997 |
@@ -334,10 +332,10 @@ with the same output:
 | now, tier 2 `-O2` | `tests/perf` | 1.46 (15) | 0.97 (14) | 1.29 (14) | 0.77 (12) |
 | now, tier 2 `-O2` | the sample | 2.41 (40) | 1.25 (40) | 0.55 (37) | 0.64 (39) |
 | now, native `-O1` | MLton's programs | 2.58 (49) | 1.10 (44) | 0.56 (44) | 0.61 (48) |
-| now, native `-O1` | `tests/perf` | 1.20 (15) | 0.79 (14) | 1.05 (14) | 0.60 (12) |
+| now, native `-O1` | `tests/perf` | 1.04 (15) | 0.68 (14) | 0.90 (14) | 0.54 (12) |
 | now, native `-O1` | the sample | 1.81 (40) | 0.94 (40) | 0.42 (37) | 0.48 (39) |
 | now, native `-O2` | MLton's programs | 2.46 (49) | 1.05 (44) | 0.53 (44) | 0.58 (48) |
-| now, native `-O2` | `tests/perf` | 1.20 (15) | 0.79 (14) | 1.05 (14) | 0.60 (12) |
+| now, native `-O2` | `tests/perf` | 1.04 (15) | 0.68 (14) | 0.90 (14) | 0.54 (12) |
 | now, native `-O2` | the sample | 1.76 (40) | 0.91 (40) | 0.40 (37) | 0.47 (39) |
 
 MLton's default `int` has 32 bits and refuses the constants of `tests/perf`'s
@@ -354,36 +352,36 @@ of it.
 | `tailmerge` | 1.48G | 1.39G | 222M | 2.45G | 1.88G | 884M | 6.28 |
 | `checksum` | 685M | 552M | 100M | 410M | 718M | 1.04G | 5.51 |
 | `merge` | 2.01G | 1.76G | 327M | 1.88G | 4.46G | 684M | 5.39 |
-| `md5` | 217G | 138G | 26.3G | 55.0G | 246G | 135G | 5.27 |
+| `md5` | 217G | 138G | 26.3G | 55.0G | 246G | 135G | 5.26 |
 | `matrix-multiply` | 26.1G | 14.2G | 3.02G | 27.8G | 25.6G | 40.0G | 4.70 |
 | `psdes-random` | 210G | 119G | 41.6G | 26.7G | 104G | n/a | 4.47 |
 | `vector64-concat` | 20.0G | 13.2G | 3.21G | n/a | 109G | 90.1G | 4.11 |
 | `vector32-concat` | 21.6G | 13.2G | 3.21G | 10.1G | 137G | 90.1G | 4.11 |
 | `tensor` | 164M | 83.6M | 21.5M | n/a | 158M | 273M | 3.89 |
-| `tsp` | 35.7G | 25.1G | 6.60G | 90.0G | 109G | 20.5G | 3.80 |
+| `tsp` | 35.7G | 25.0G | 6.60G | 90.0G | 109G | 20.5G | 3.79 |
 | `DLXSimulator` | 94.0G | 77.5G | 24.4G | 20.5G | 124G | 27.9G | 3.78 |
 | `zebra` | 14.3G | 10.2G | 2.77G | 3.42G | 46.4G | 13.2G | 3.69 |
 | `ray` | 884M | 437M | 136M | 366M | 236M | 1.37G | 3.21 |
 | `wc-input1` | 1.24G | 932M | 336M | 5.18G | 3.35G | 331M | 2.82 |
 | `vector-rev` | 42.8G | 14.3G | 5.21G | 8.07G | 571G | 12.6G | 2.75 |
-| `wc-scanStream` | 1.12G | 830M | 331M | 8.13G | 3.09G | 1.73G | 2.51 |
-| `fft` | 20.7G | 15.7G | 6.34G | 157G | 1.03T | 72.4G | 2.47 |
+| `wc-scanStream` | 1.12G | 829M | 331M | 8.13G | 3.09G | 1.73G | 2.51 |
+| `fft` | 20.7G | 15.5G | 6.34G | 157G | 1.03T | 72.4G | 2.44 |
 | `string-concat` | 1.83G | 1.34G | 556M | 853M | 4.25G | 2.31G | 2.42 |
 | `ratio-regions` | 729M | 592M | 245M | 401M | 1.11G | 823M | 2.42 |
 | `barnes-hut` | 581M | 414M | 173M | 689M | n/a | 698M | 2.40 |
 | `imp-for` | 1.82G | 1.07G | 455M | 851M | 2.76G | 1.86G | 2.36 |
 | `count-graphs` | 59.1G | 41.3G | 18.0G | 32.0G | 41.5G | 47.7G | 2.30 |
-| `raytrace` | 8.26G | 6.37G | 2.77G | 6.64G | 8.80G | 6.88G | 2.30 |
+| `raytrace` | 8.26G | 6.37G | 2.77G | 6.64G | 8.80G | 6.88G | 2.29 |
 | `mpuz` | 7.16G | 5.33G | 2.38G | 4.01G | 9.62G | 6.25G | 2.24 |
 | `raytrace-realarray` | 7.65G | 5.87G | 2.77G | 6.46G | 8.51G | 6.75G | 2.12 |
 | `nucleic` | 1.66G | 1.15G | 570M | 1.04G | 704M | 1.03G | 2.01 |
-| `model-elimination` | 106G | 82.6G | 51.5G | 43.4G | 139G | 239G | 1.90 |
+| `model-elimination` | 106G | 82.5G | 51.5G | 43.4G | 139G | 239G | 1.90 |
 | `life` | 24.5G | 10.3G | 6.66G | 5.66G | 10.1G | 21.8G | 1.82 |
 | `lexgen` | 1.65G | 1.37G | 756M | 1.08G | n/a | 1.72G | 1.81 |
-| `fft-realarray` | 15.6G | 11.4G | 6.34G | 158G | 13.0G | 583G | 1.80 |
 | `knuth-bendix` | 328M | 188M | 107M | 156M | 239M | 609M | 1.76 |
+| `fft-realarray` | 15.6G | 11.2G | 6.34G | 158G | 13.0G | 583G | 1.76 |
 | `boyer` | 1.33G | 1.03G | 588M | 1.10G | 1.66G | 2.18G | 1.76 |
-| `vliw` | 704M | 438M | 249M | 257M | 482M | 715M | 1.76 |
+| `vliw` | 704M | 437M | 249M | 257M | 482M | 715M | 1.75 |
 | `zern` | 217M | 152M | 88.0M | n/a | 231M | 236M | 1.73 |
 | `mandelbrot` | 108G | 64.2G | 39.5G | 71.3G | 85.1G | 75.0G | 1.63 |
 | `mlyacc` | 1.56G | 1.05G | 689M | 970M | n/a | 1.32G | 1.52 |
@@ -395,35 +393,35 @@ of it.
 | `tak` | 20.7G | 13.3G | 11.4G | 11.2G | 21.8G | 12.5G | 1.19 |
 | `hamlet` | 3.29G | 1.97G | 1.68G | 1.86G | n/a | 6.60G | 1.17 |
 | `logic` | 1.33G | 920M | 877M | 813M | 1.27G | 2.78G | 1.13 |
-| `tyan` | 872M | 538M | 488M | 509M | 598M | 901M | 1.10 |
+| `tyan` | 872M | 537M | 488M | 509M | 598M | 901M | 1.10 |
 | `even-odd` | 16.1G | 8.86G | 18.0G | 10.0G | 11.0G | 18.0G | 0.89 |
 | `intinf_fact` | 18.8M | 13.0M | 866k | 4.85M | 12.7M | 28.4M | 14.98 |
-| `dispatch_wide` | 159M | 141M | 11.6M | n/a | n/a | n/a | 12.19 |
-| `dispatch_sparse` | 210M | 220M | 85.0M | 162M | 114M | 338M | 2.59 |
-| `string_ops` | 611M | 550M | 232M | 234M | 435M | 394M | 2.37 |
-| `hash_mod` | 561M | 529M | 234M | 341M | 480M | 811M | 2.27 |
-| `dispatch_ofchar` | 177M | 194M | 92.3M | 178M | 104M | 318M | 2.10 |
-| `dispatch_negint` | 178M | 188M | 2.41G | 2.48G | 108M | n/a | 1.74 |
-| `dispatch_ofint` | 175M | 182M | 2.08G | 162M | 112M | n/a | 1.63 |
-| `dispatch_word` | 200M | 194M | 2.26G | 2.33G | 120M | 297M | 1.61 |
-| `array_sieve` | 123M | 86.1M | 55.2M | 53.7M | 107M | 123M | 1.60 |
+| `dispatch_wide` | 159M | 141M | 11.6M | n/a | n/a | n/a | 12.14 |
+| `string_ops` | 611M | 549M | 232M | 234M | 435M | 394M | 2.37 |
+| `hash_mod` | 561M | 516M | 234M | 341M | 480M | 811M | 2.21 |
+| `dispatch_sparse` | 210M | 160M | 85.0M | 162M | 114M | 338M | 1.89 |
+| `array_sieve` | 123M | 86.0M | 55.2M | 53.7M | 107M | 123M | 1.60 |
 | `word_bits` | 168M | 82.7M | 53.4M | 96.0M | 92.7M | 145M | 1.55 |
 | `real_nbody` | 176M | 77.6M | 54.5M | 320M | 88.2M | 1.16G | 1.42 |
+| `dispatch_ofchar` | 177M | 118M | 92.3M | 178M | 104M | 318M | 1.27 |
 | `fib` | 198M | 136M | 128M | 112M | 230M | 192M | 1.21 |
 | `tak` | 63.1M | 53.5M | 44.8M | 47.4M | 94.5M | 49.4M | 1.19 |
-| `list_ops` | 138M | 120M | 109M | 149M | 295M | 115M | 1.10 |
+| `dispatch_negint` | 178M | 120M | 2.41G | 2.48G | 108M | n/a | 1.11 |
+| `dispatch_ofint` | 175M | 122M | 2.08G | 162M | 112M | n/a | 1.09 |
+| `dispatch_word` | 200M | 126M | 2.26G | 2.33G | 120M | 297M | 1.05 |
+| `list_ops` | 138M | 112M | 109M | 149M | 295M | 115M | 1.03 |
 | `net_echo` | 280M | 224M | n/a | n/a | n/a | n/a | n/a |
 | `pidigits-smlnj@large` | 33.5G | 33.5G | 581M | 533M | 95.2G | 699G | 62.78 |
 | `hashtbl_filter_map@large` | 28.4G | 24.2G | 4.40G | 5.25G | 5.47G | 7.24G | 5.50 |
 | `kitdangle3@large` | 476M | 334M | 60.8M | 20.9G | 617M | 1.12G | 5.49 |
-| `lazy_primes` | 787M | 727M | 148M | 3.12G | 1.09G | 943M | 4.90 |
+| `lazy_primes` | 787M | 729M | 148M | 3.12G | 1.09G | 943M | 4.91 |
 | `ratio-regions-smlnj@large` | 118G | 110G | 33.2G | 65.7G | 232G | 117G | 3.31 |
 | `zarith_tak-natint@large` | 11.7G | 11.0G | 3.50G | 4.20G | 15.3G | 11.5G | 3.15 |
 | `black-scholes@large` | 71.8G | 50.9G | 16.8G | 267G | n/a | 75.4G | 3.03 |
 | `vector-rev-mlkit@large` | 29.3G | 22.7G | 8.52G | 9.49G | 131G | 87.7G | 2.66 |
 | `last-piece-strict` | 2.92G | 2.40G | 1.07G | 7.43G | 5.75G | 5.05G | 2.25 |
 | `rewrite-strict` | 30.8G | 25.1G | 17.7G | 11.3G | 34.1G | n/a | 2.21 |
-| `professor_game-mlkit@large` | 1.45G | 1.15G | 906M | 528M | 5.13G | 1.28G | 2.18 |
+| `professor_game-mlkit@large` | 1.45G | 1.15G | 906M | 528M | 5.13G | 1.28G | 2.17 |
 | `mandel2-strict` | 5.02G | 4.34G | 2.02G | 4.14G | n/a | 4.05G | 2.15 |
 | `nbody` | 5.46G | 4.10G | 2.03G | 5.15G | 2.01G | 12.4G | 2.04 |
 | `knuth-bendix-smlnj` | 928M | 574M | 301M | 579M | 1.24G | 1.74G | 1.91 |
@@ -433,20 +431,20 @@ of it.
 | `kitreynolds3_no_basislib@large` | 453M | 313M | 182M | 399M | 2.04G | 409M | 1.72 |
 | `kitqsort_no_basislib@large` | 458M | 258M | 152M | 1.01G | 427M | 727M | 1.70 |
 | `kitsimple@large` | 2.53G | 1.64G | 974M | 1.28G | 2.03G | 1.82G | 1.68 |
-| `simple-nofib-strict` | 36.7G | 28.6G | 17.3G | 31.9G | 50.4G | 30.5G | 1.65 |
+| `simple-nofib-strict` | 36.7G | 28.4G | 17.3G | 31.9G | 50.4G | 30.5G | 1.64 |
 | `mlyacc-smlnj` | 442M | 161M | 102M | 142M | 332M | 257M | 1.58 |
 | `spellcheck-strict@large` | 3.81G | 2.91G | 1.93G | 33.0G | 8.30G | 5.04G | 1.51 |
 | `simple-smlnj@large` | 63.8G | 43.6G | 29.1G | 119G | 155G | 91.4G | 1.50 |
 | `clausify-strict` | 8.14G | 7.38G | 5.07G | 6.38G | 37.1G | 7.08G | 1.46 |
 | `logic-smlnj` | 78.0G | 55.7G | 61.3G | 38.7G | 75.9G | 221G | 1.44 |
+| `vector-concat_smlnj@large` | 15.6G | 13.0G | 9.13G | 10.4G | 73.2G | 106G | 1.42 |
 | `vector-rev_smlnj@large` | 14.5G | 9.24G | 6.51G | 6.80G | 83.8G | 74.8G | 1.42 |
 | `bspt-strict` | 65.2G | 34.0G | 25.9G | 24.0G | 50.6G | 88.3G | 1.42 |
 | `zarith_fib-natint@large` | 11.0G | 7.78G | 5.63G | 5.88G | 13.3G | 9.27G | 1.38 |
-| `vector-concat_smlnj@large` | 15.6G | 12.4G | 9.13G | 10.4G | 73.2G | 106G | 1.35 |
 | `gcd-strict@large` | 579M | 470M | 356M | 1.63G | 4.49G | 8.76G | 1.32 |
 | `map_add_duplicate` | 631M | 391M | 374M | 298M | 602M | 1.17G | 1.31 |
+| `primes-strict` | 967M | 805M | 1.06G | 632M | 1.81G | 1.12G | 1.27 |
 | `happy-strict` | 26.0G | 20.5G | 16.7G | 32.7G | 56.6G | 88.2G | 1.23 |
-| `primes-strict` | 967M | 770M | 1.06G | 632M | 1.81G | 1.12G | 1.22 |
 | `rec_seq_fib@large` | 38.1G | 26.0G | 26.0G | 21.7G | 41.3G | 30.6G | 1.20 |
 | `string_compare@large` | 4.40G | 3.28G | 2.84G | 2.88G | 12.5G | 6.10G | 1.15 |
 | `tyan-mlkit` | 1.71G | 1.07G | 974M | 1.23G | 1.19G | 1.77G | 1.10 |
@@ -461,16 +459,17 @@ others, natively at `-O2`, and what takes most of them. The cause is read from
 counts: where the native run's instructions go, by function; how many of the
 VM's instructions the program takes for one machine instruction of MLton's; the
 bytes it allocates against MLton's; and the calls it makes through a closure.
+The shares below are of profiles of `a6f1537eec`.
 
 | What most of it is | Programs | Native `-O2` / the least | Before, tier 2 `-O1` / the least | Which |
 |---|---:|---:|---:|---:|
-| the back end: what an operation of the loop costs | 15 | 2.9 | 4.5 | `psdes-random` 4.5, `vector64-concat` 4.1, `vector32-concat` 4.1, `zebra` 3.7, `ratio-regions-smlnj@large` 3.3, `zarith_tak-natint@large` 3.1, `vector-rev` 2.8, `vector-rev-mlkit@large` 2.7, `dispatch_sparse` 2.6, `string-concat` 2.4, `ratio-regions` 2.4, `imp-for` 2.4, `hash_mod` 2.3, `mpuz` 2.2, `dispatch_ofchar` 2.1 |
+| the back end: what an operation of the loop costs | 13 | 3.0 | 5.0 | `psdes-random` 4.5, `vector64-concat` 4.1, `vector32-concat` 4.1, `zebra` 3.7, `ratio-regions-smlnj@large` 3.3, `zarith_tak-natint@large` 3.1, `vector-rev` 2.8, `vector-rev-mlkit@large` 2.7, `string-concat` 2.4, `ratio-regions` 2.4, `imp-for` 2.4, `mpuz` 2.2, `hash_mod` 2.2 |
 | the collector, and its walk of the stack's frames | 7 | 3.7 | 5.1 | `tailmerge` 6.3, `merge` 5.4, `lazy_primes` 4.9, `DLXSimulator` 3.8, `wc-input1` 2.8, `wc-scanStream` 2.5, `last-piece-strict` 2.2 |
-| reals kept as words in records and arrays | 7 | 2.7 | 4.4 | `tensor` 3.9, `tsp` 3.8, `black-scholes@large` 3.0, `fft` 2.5, `barnes-hut` 2.4, `nbody` 2.0, `nucleic` 2.0 |
-| a call of C for each character, word, comparison or rounding of a real | 6 | 5.2 | 10.3 | `dispatch_wide` 12.2, `output1` 8.1, `checksum` 5.5, `md5` 5.3, `ray` 3.2, `mandel2-strict` 2.1 |
+| reals kept as words in records and arrays | 7 | 2.7 | 4.4 | `tensor` 3.9, `tsp` 3.8, `black-scholes@large` 3.0, `fft` 2.4, `barnes-hut` 2.4, `nbody` 2.0, `nucleic` 2.0 |
+| a call of C for each character, word, comparison or rounding of a real | 6 | 5.2 | 10.3 | `dispatch_wide` 12.1, `output1` 8.1, `checksum` 5.5, `md5` 5.3, `ray` 3.2, `mandel2-strict` 2.1 |
 | integers past 63 bits: GMP, and the conversion of a number to its limbs and back at every operation | 5 | 17.5 | 23.8 | `pidigits-smlnj@large` 62.8, `smith-normal-form` 22.4, `intinf_fact` 15.0, `pidigits` 14.2, `hashtbl_filter_map@large` 5.5 |
 | a small function called for each element | 3 | 2.8 | 4.6 | `matrix-multiply` 4.7, `raytrace` 2.3, `raytrace-realarray` 2.1 |
-| strings: made, compared and copied by the runtime | 3 | 2.3 | 3.1 | `string_ops` 2.4, `rewrite-strict` 2.2, `professor_game-mlkit@large` 2.2 |
+| strings: made, compared and copied by the runtime | 3 | 2.2 | 3.1 | `string_ops` 2.4, `rewrite-strict` 2.2, `professor_game-mlkit@large` 2.2 |
 | a function known only at run time, called through its closure | 1 | 2.3 | 3.3 | `count-graphs` 2.3 |
 | data that MLton never makes | 1 | 5.5 | 9.1 | `kitdangle3@large` 5.5 |
 
@@ -491,8 +490,7 @@ bytes it allocates against MLton's; and the calls it makes through a closure.
 * **Reals** in records and arrays: *Reals and 64-bit numbers kept as words*,
   below, has what that is worth.
 * **The back end** has what is left where MLton's loop and Rune's are the same:
-  two to four instructions for one. Native code also divides by a constant with
-  the machine's division, where tier 2 does not (*Who runs more than before*).
+  two to four instructions for one.
 
 Some causes that were on this list before are gone. Equality at a type that is
 not known made `life` run 15.8 times MLton's instructions, and it runs 1.5 times
@@ -675,9 +673,9 @@ How much work the compiler does, and how good the code is that it runs on, since
 Rune's compiler is a program that Rune compiles. In short:
 
 * **Compiling itself**, as shipped, Rune's compiler takes 2.5% fewer
-  instructions than before by the JIT, and as native code 18.4% fewer.
+  instructions than before by the JIT, and as native code 19.1% fewer.
 * **In units**, file by file, it takes 6.0% more by the JIT, since more is
-  optimised across files, and 13.5% fewer natively.
+  optimised across files, and 14.5% fewer natively.
 * **It keeps less alive**: 303 MB at most before, 222 now.
 * **Against MLton**: built by itself, the compiler takes 2.4 times the
   instructions by the JIT, and 2.0 times natively, that the same compiler takes
@@ -709,20 +707,22 @@ there, and at 1 MB before.
 The compiler is Rune's, now's or before's, each built by itself at `-O1`.
 *Before* and *Now* run on the JIT; the last two columns are now's compiler as
 native code, against *before* on the JIT too. (Native code was made by another
-program then, `runeopt`, and took more instructions than the JIT here.) As
-shipped:
+program then, `runeopt`, and took more instructions than the JIT here.) The
+native figures of the rows on MLton's compiler, in this table and the next, are
+`a6f1537eec`'s, whose native code runs about 1% more instructions than now's in
+the other rows. As shipped:
 
 | What is compiled | Before | Now | Change | Now, natively | Against before |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Rune 3417c92d8e, from its files | 41.90G | 40.87G | -2.5% | 34.19G | -18.4% |
-| Rune 3417c92d8e, as `make` builds it | 71.45G | 70.84G | -0.9% | 58.48G | -18.1% |
-| Rune 3417c92d8e, in units | 44.60G | 47.29G | +6.0% | 38.57G | -13.5% |
-| Rune d7adf87ad3, from its files | 30.51G | 29.98G | -1.7% | 24.74G | -18.9% |
-| Rune d7adf87ad3, as `make` builds it | 52.54G | 51.42G | -2.1% | 42.07G | -19.9% |
-| Rune d7adf87ad3, in units | 33.16G | 34.27G | +3.4% | 27.68G | -16.5% |
+| Rune 3417c92d8e, from its files | 41.90G | 40.87G | -2.5% | 33.91G | -19.1% |
+| Rune 3417c92d8e, as `make` builds it | 71.45G | 70.84G | -0.9% | 57.83G | -19.1% |
+| Rune 3417c92d8e, in units | 44.60G | 47.29G | +6.0% | 38.15G | -14.5% |
+| Rune d7adf87ad3, from its files | 30.51G | 29.98G | -1.7% | 24.53G | -19.6% |
+| Rune d7adf87ad3, as `make` builds it | 52.54G | 51.42G | -2.1% | 41.60G | -20.8% |
+| Rune d7adf87ad3, in units | 33.16G | 34.27G | +3.4% | 27.37G | -17.5% |
 | MLton 5fe943391, from its files | 327.34G | 329.29G | +0.6% | 294.11G | -10.2% |
 | MLton 5fe943391, in units | 424.00G | 412.64G | -2.7% | 345.42G | -18.5% |
-| `hello`, one line | 1.10G | 1.15G | +4.1% | 0.53G | -52.2% |
+| `hello`, one line | 1.10G | 1.15G | +4.1% | 0.53G | -52.1% |
 
 In a heap of 3 GB, where no collection is full (for MLton's compiler 10 GB,
 where one is when it is compiled in units, and every function compiled by tier
@@ -730,28 +730,28 @@ where one is when it is compiled in units, and every function compiled by tier
 
 | What is compiled | Before | Now | Change | Now, natively | Against before |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Rune 3417c92d8e, from its files | 34.62G | 32.98G | -4.7% | 26.39G | -23.8% |
-| Rune 3417c92d8e, as `make` builds it | 60.70G | 59.83G | -1.4% | 47.59G | -21.6% |
-| Rune 3417c92d8e, in units | 38.09G | 38.96G | +2.3% | 30.31G | -20.4% |
-| Rune d7adf87ad3, from its files | 25.38G | 24.38G | -4.0% | 19.19G | -24.4% |
-| Rune d7adf87ad3, as `make` builds it | 43.57G | 43.46G | -0.3% | 34.18G | -21.6% |
-| Rune d7adf87ad3, in units | 27.80G | 28.70G | +3.2% | 21.99G | -20.9% |
+| Rune 3417c92d8e, from its files | 34.62G | 32.98G | -4.7% | 26.11G | -24.6% |
+| Rune 3417c92d8e, as `make` builds it | 60.70G | 59.83G | -1.4% | 46.95G | -22.7% |
+| Rune 3417c92d8e, in units | 38.09G | 38.96G | +2.3% | 29.90G | -21.5% |
+| Rune d7adf87ad3, from its files | 25.38G | 24.38G | -4.0% | 18.99G | -25.2% |
+| Rune d7adf87ad3, as `make` builds it | 43.57G | 43.46G | -0.3% | 33.71G | -22.6% |
+| Rune d7adf87ad3, in units | 27.80G | 28.70G | +3.2% | 21.68G | -22.0% |
 | MLton 5fe943391, from its files | 188.28G | 185.83G | -1.3% | 149.78G | -20.4% |
 | MLton 5fe943391, in units | 347.52G | 338.26G | -2.7% | 270.95G | -22.0% |
-| `hello`, one line | 1.10G | 1.15G | +4.1% | 0.53G | -52.2% |
+| `hello`, one line | 1.10G | 1.15G | +4.1% | 0.53G | -52.1% |
 
 The compilers built at `-O2` instead, in 3 GB; what they compile is still
 compiled at `-O1`:
 
 | What is compiled | Before | Now | Change | Now, natively | Against before |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Rune 3417c92d8e, from its files | 34.57G | 32.94G | -4.7% | 26.25G | -24.1% |
-| Rune 3417c92d8e, as `make` builds it | 60.49G | 59.98G | -0.8% | 47.58G | -21.3% |
-| Rune 3417c92d8e, in units | 37.95G | 38.87G | +2.4% | 30.10G | -20.7% |
-| Rune d7adf87ad3, from its files | 25.35G | 24.40G | -3.8% | 19.10G | -24.7% |
-| Rune d7adf87ad3, as `make` builds it | 43.44G | 43.58G | +0.3% | 34.13G | -21.4% |
-| Rune d7adf87ad3, in units | 27.72G | 28.73G | +3.7% | 21.89G | -21.0% |
-| `hello`, one line | 1.11G | 1.23G | +10.6% | 0.53G | -51.9% |
+| Rune 3417c92d8e, from its files | 34.57G | 32.94G | -4.7% | 25.96G | -24.9% |
+| Rune 3417c92d8e, as `make` builds it | 60.49G | 59.98G | -0.8% | 46.93G | -22.4% |
+| Rune 3417c92d8e, in units | 37.95G | 38.87G | +2.4% | 29.69G | -21.8% |
+| Rune d7adf87ad3, from its files | 25.35G | 24.40G | -3.8% | 18.89G | -25.5% |
+| Rune d7adf87ad3, as `make` builds it | 43.44G | 43.58G | +0.3% | 33.66G | -22.5% |
+| Rune d7adf87ad3, in units | 27.72G | 28.73G | +3.7% | 21.58G | -22.1% |
+| `hello`, one line | 1.11G | 1.23G | +10.6% | 0.53G | -51.8% |
 
 ### Work, memory and size
 
@@ -820,10 +820,10 @@ Two compiler programs, by what built them, on two inputs and at work in HOL4
 
 | The compiler | What built it | Heap | Compiling Rune 3417c92d8e | Compiling MLton 5fe943391 | HOL4 at work |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Rune's | Rune, natively | as shipped | 34.19G | 294.11G | no image |
+| Rune's | Rune, natively | as shipped | 33.91G | 294.11G | no image |
 | Rune's | Rune, on the JIT | as shipped | 40.87G | 329.29G | 26.00G |
 | Rune's | MLton 20241230 | MLton's own | 17.00G | 90.94G | no loop |
-| Rune's | Rune, natively | nothing fully collected | 26.39G | 149.78G | no image |
+| Rune's | Rune, natively | nothing fully collected | 26.11G | 149.78G | no image |
 | Rune's | Rune, on the JIT | nothing fully collected | 32.98G | 185.83G |  |
 | Rune's | MLton 20241230 | nothing collected | 13.26G |  | no loop |
 | Rune's, before | Rune, before, on the JIT | as shipped | 41.90G | 327.34G | 37.97G |
@@ -836,9 +836,10 @@ Two compiler programs, by what built them, on two inputs and at work in HOL4
 No Rune but the one on the JIT runs HOL4: it works in an image, a running VM
 saved to a file, which native code cannot save or start from yet, and a Rune
 built by MLton has no interactive loop. MLton cannot run it at all. MLton's
-compiler as Rune builds it was not run on its own sources, about an hour each. A
-program that MLton built also moves with its own collector: the row where
-nothing is collected has the program's work alone.
+compiler as Rune builds it was not run on its own sources, about an hour each.
+The native figures on MLton's compiler, here and in the next table, are
+`a6f1537eec`'s. A program that MLton built also moves with its own collector:
+the row where nothing is collected has the program's work alone.
 
 MLton's compiler, built by each, compiling HAMLET, an SML interpreter of 22,901
 lines:
@@ -887,10 +888,10 @@ rewrite, down to `uncurry`; `lower` makes Low, closer to the machine, from which
 | `lower` | 396.9 | 328.0 | 453.6 | 468.6 | 457.6 | 514.8 | 468.6 | 514.8 |
 | `gvn` |  |  |  | 66.9 |  | 78.7 | 66.9 | 78.7 |
 | `registers` | 585.4 | 196.7 | 699.0 | 337.4 | 701.6 | 388.0 | 337.4 | 388.0 |
-| `native` |  |  |  |  |  |  | 3026.3 | 3586.4 |
+| `native` |  |  |  |  |  |  | 3023.4 | 3583.6 |
 | `emit` | 92.0 | 71.1 | 110.2 | 107.2 | 111.0 | 119.4 | 107.2 | 119.4 |
 | the checks | 13.3 | 11.2 | 22.5 | 23.7 | 22.7 | 24.4 | 23.7 | 24.4 |
-| Total | 2541.4 | 2070.8 | 3955.7 | 3782.5 | 3969.5 | 4640.7 | 7012.8 | 8451.2 |
+| Total | 2541.4 | 2070.8 | 3955.7 | 3782.5 | 3969.5 | 4640.7 | 7009.9 | 8448.3 |
 
 The same compile in units at `-O1`; only the stages that moved by 10 million or
 more:
@@ -920,9 +921,9 @@ operation of Low, for now's compiler compiling its own source; the budget is
 
 | Level | Operations of Low | x86-64 | AArch64 |
 | --- | ---: | ---: | ---: |
-| -O0 | 348,247 | 11,990 | 13,018 |
-| -O1 | 411,735 | 8,041 | 8,081 |
-| -O2 | 460,393 | 8,412 | 8,017 |
+| -O0 | 350,071 | 11,958 | 12,985 |
+| -O1 | 415,379 | 8,043 | 8,086 |
+| -O2 | 464,345 | 8,430 | 8,016 |
 
 ### Single changes, on the compiler
 
@@ -1051,7 +1052,9 @@ are what `runevm --count` counts, and for GHC what its runtime reports.
 
 The native columns are against before as shipped, which had no native code of
 Haskell. They are close to the JIT's, because a function that makes or forces a
-suspension is still left to the JIT.
+suspension is still left to the JIT. Haskell's native figures, here and below,
+are `a6f1537eec`'s: five programs of nofib that divide, compiled and run again
+on `7e1589d2bb`, moved by less than 0.01%.
 
 - **`-O1` optimises Core now**, which before only `-O2` did. Without that it
   would run 0.86 of before's instructions on nofib. `-O2` runs 0.89 of `-O1`'s,
@@ -1168,7 +1171,8 @@ layer stays bytecode, which the JIT compiles.
 The programs are small and well known: in Prolog the naive reversal of a list,
 the queens' problem, Takeuchi's function, the zebra puzzle and symbolic
 derivatives; in Scheme Fibonacci with the queens, and five of the R7RS
-benchmarks. Each is compiled at its compiler's default level and run as shipped.
+benchmarks. Each is compiled at its compiler's default level and run as shipped,
+on `a6f1537eec`; on `7e1589d2bb` each moves by less than 0.01%.
 
 | Program | Tier 2 | Native | Native / tier 2 | Bytecode still run by the VM |
 | --- | ---: | ---: | ---: | ---: |
@@ -1218,8 +1222,8 @@ JIT passes them as words too.
 
 The table gives what these conversions take of all the instructions of ten
 programs that compute with reals, at `-O1`, by where the real lies as a word.
-The native shares are exact counts of the instructions of each executable; the
-JIT's, at tier 2, are those of
+The native shares are exact counts of the instructions of each executable, on
+`a6f1537eec`; the JIT's, at tier 2, are those of
 [plans/performance/jit.md](plans/performance/jit.md), counted conversions at a
 weight. All are upper bounds of what storing the reals raw would save.
 
@@ -1306,6 +1310,9 @@ The first figure is the mean of MLton's programs, the second the compiler's:
 
 Of MLton's programs, the 21 longest were counted over their first 2 to 13
 billion instructions. The compiler ran whole, in a heap that begins at 1 GiB.
+The counts are of `a6f1537eec`. Native code still divided by a constant with the
+machine's division there, which was a part of the arithmetic of `tests/perf`:
+those programs run 0.87 of its instructions now, and MLton's 0.999.
 
 **What a perfect pass would save.** An *oracle* is a VM that watches every value
 a program computes and counts what a pass that knew all of them could have
