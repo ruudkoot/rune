@@ -122,9 +122,11 @@ In the order of what the tables say they are worth:
    deferred raw fields then (2026-10-04). They are option C of the
    ir-and-optimization roadmap's D16, which took B.
 2. **Reals passed raw between compiled functions.** Up to 7.5% of `raytrace`,
-   7.6% of `matrix-multiply`, 6.4% of `tsp`, and most of the 17% of `simple`.
-   Tier 2 passes arguments in registers, but a function with one parameter
-   whose home is raw gets none of its arguments so (`param_homes` in
+   6.4% of `tsp`, and most of the 17% of `simple`. The 7.6% that
+   `matrix-multiply` pays on results of calls needs the first item too: the
+   function it calls reads them from an array of words. Tier 2 passes
+   arguments in registers, but a function with one parameter whose home is raw
+   gets none of its arguments so (`param_homes` in
    `runtime/register/jit/compile.c`), and a real is returned as a word.
 3. **Loops that keep their reals raw.** 6.7% of `matrix-multiply`, for its sum;
    no other program of the ten has much here. It is the JIT's work alone
