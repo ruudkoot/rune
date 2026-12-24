@@ -1,6 +1,6 @@
 # signature ML_DIM_REDUCE
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning and AI &rsaquo; **ML_DIM_REDUCE**
+[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_DIM_REDUCE**
 
 |  |  |
 | --- | --- |
@@ -335,14 +335,14 @@ sig
   val <a href="#val-llereconstructionerror">lleReconstructionError</a> : lle_model -&gt; real
   val <a href="#val-fitspectralembedding">fitSpectralEmbedding</a> : spectral_embed_config -&gt; Tensor.f64 -&gt; spectral_embed_result
   val <a href="#val-spectralembedding">spectralEmbedding</a> : spectral_embed_result -&gt; Tensor.f64
-  val <a href="#val-spectralembedaffinity">spectralEmbedAffinity</a> : spectral_embed_result -&gt; SparseLinAlg.csr_mat
+  val <a href="#val-spectralembedaffinity">spectralEmbedAffinity</a> : spectral_embed_result -&gt; SparseMat.f64
   val <a href="#val-fittsne">fitTsne</a> : tsne_config -&gt; Tensor.f64 -&gt; tsne_result
   val <a href="#val-tsneembedding">tsneEmbedding</a> : tsne_result -&gt; Tensor.f64
   val <a href="#val-tsneinfo">tsneInfo</a> : tsne_result -&gt; {<a href="#fld-tsneinfo.embedding">embedding</a> : Tensor.f64, <a href="#fld-tsneinfo.kldivergence">klDivergence</a> : real, <a href="#fld-tsneinfo.niter">nIter</a> : int}
   val <a href="#val-fitumap">fitUmap</a> : umap_config -&gt; Tensor.f64 -&gt; umap_model
   val <a href="#val-transformumap">transformUmap</a> : umap_model -&gt; Tensor.f64 -&gt; Tensor.f64
   val <a href="#val-umapembedding">umapEmbedding</a> : umap_model -&gt; Tensor.f64
-  val <a href="#val-umapinfo">umapInfo</a> : umap_model -&gt; {<a href="#fld-umapinfo.embedding">embedding</a> : Tensor.f64, <a href="#fld-umapinfo.a">a</a> : real, <a href="#fld-umapinfo.b">b</a> : real, <a href="#fld-umapinfo.graph">graph</a> : SparseLinAlg.csr_mat}
+  val <a href="#val-umapinfo">umapInfo</a> : umap_model -&gt; {<a href="#fld-umapinfo.embedding">embedding</a> : Tensor.f64, <a href="#fld-umapinfo.a">a</a> : real, <a href="#fld-umapinfo.b">b</a> : real, <a href="#fld-umapinfo.graph">graph</a> : SparseMat.f64}
   val <a href="#val-aspca">asPca</a> : pca_config -&gt; MlPipe.transformer_spec
   val <a href="#val-asincrementalpca">asIncrementalPca</a> : ipca_config -&gt; MlPipe.transformer_spec
   val <a href="#val-astruncatedsvd">asTruncatedSvd</a> : truncated_svd_config -&gt; MlPipe.transformer_spec
@@ -1808,7 +1808,7 @@ val spectralEmbedding : spectral_embed_result -> Tensor.f64
 ### <a name="val-spectralembedaffinity"></a>`spectralEmbedAffinity`
 
 ```sml
-val spectralEmbedAffinity : spectral_embed_result -> SparseLinAlg.csr_mat
+val spectralEmbedAffinity : spectral_embed_result -> SparseMat.f64
 ```
 
 `spectralEmbedAffinity res` returns the symmetric sparse affinity matrix used by `res`.
@@ -1876,7 +1876,7 @@ val umapEmbedding : umap_model -> Tensor.f64
 ### <a name="val-umapinfo"></a>`umapInfo`
 
 ```sml
-val umapInfo : umap_model -> {embedding : Tensor.f64, a : real, b : real, graph : SparseLinAlg.csr_mat}
+val umapInfo : umap_model -> {embedding : Tensor.f64, a : real, b : real, graph : SparseMat.f64}
 ```
 
 `umapInfo m` returns training embedding, fitted curve parameters `(a, b)`, and fuzzy simplicial graph.
@@ -1886,7 +1886,7 @@ val umapInfo : umap_model -> {embedding : Tensor.f64, a : real, b : real, graph 
 | <a name="fld-umapinfo.embedding"></a>`embedding` | `Tensor.f64` |  |
 | <a name="fld-umapinfo.a"></a>`a` | `real` |  |
 | <a name="fld-umapinfo.b"></a>`b` | `real` |  |
-| <a name="fld-umapinfo.graph"></a>`graph` | `SparseLinAlg.csr_mat` |  |
+| <a name="fld-umapinfo.graph"></a>`graph` | `SparseMat.f64` |  |
 
 ## First-Class \`MlPipe\` Adapters
 

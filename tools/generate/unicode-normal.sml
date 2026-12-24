@@ -3,9 +3,9 @@
 structure GenerateUnicodeNormal =
 struct
   open GenerateUnicodeBase
-  type model={ccc:int array,dec:(bool*int list) array,comp:(int*int) list array,canonical:(int*int list) list}
+  type model={ccc:int array,dec:(bool*int list) array,comp:(int*int) list array,canonical:(int*int list) list,compat:(int*int list) list}
   fun readModel directory : model =
-    let val ccc=Array.array (top,0) val dec=Array.array (top,(false,[])) val canonical=ref [] : (int*int list) list ref
+    let val ccc=Array.array (top,0) val dec=Array.array (top,(false,[])) val canonical=ref [] : (int*int list) list ref val compatList=ref [] : (int*int list) list ref
         val stream=TextIO.openIn (directory ^ "/UnicodeData.txt")
         fun loop ()=case TextIO.inputLine stream of NONE => () | SOME line =>
           let val cols=fields #";" (String.translate (fn #"\n" => "" | c => str c) line) val cp=hex (hd cols)
@@ -14,7 +14,7 @@ struct
               val compat=not (null parts) andalso String.isPrefix "<" (hd parts)
               val mapping=List.map hex (if compat then tl parts else parts)
               val ()=Array.update (dec,cp,(compat,mapping))
-          in if null mapping orelse compat then () else canonical:=(cp,mapping):: !canonical;loop () end
+          in if null mapping then () else if compat then compatList:=(cp,mapping):: !compatList else canonical:=(cp,mapping):: !canonical;loop () end
         val ()=loop () val ()=TextIO.closeIn stream
         val excluded=Word8Array.array (top,0w0)
         val ()=List.app (fn (a,b,_) => rangeEach a b (fn c => Word8Array.update (excluded,c,0w1))) (records (directory ^ "/CompositionExclusions.txt"))
@@ -24,7 +24,7 @@ struct
         val ()=rangeEach 0 (top-1) (fn c => need (Word8Array.sub (excluded,c)=Word8Array.sub (derived,c),"Full_Composition_Exclusion differs at " ^ hx c))
         val comp=Array.array (top,[]) : (int*int) list array
         val ()=List.app (fn (cp,m) => if Word8Array.sub (excluded,cp)<>0w0 then () else case m of [a,b] => Array.update (comp,a,(b,cp)::Array.sub (comp,a)) | _ => raise Failed "nonbinary primary composition") (!canonical)
-    in {ccc=ccc,dec=dec,comp=comp,canonical=List.rev (!canonical)} end
+    in {ccc=ccc,dec=dec,comp=comp,canonical=List.rev (!canonical),compat=List.rev (!compatList)} end
   fun normalize (m:model) form cps =
     let val compat=form="NFKC" orelse form="NFKD"
         fun decompose cp =

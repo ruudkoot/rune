@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+A64	signature			required	declared	lib/aarch64/a64_sig.sml
+A64_BUFFER	signature			required	declared	lib/aarch64/a64_buffer_sig.sml
+A64	structure	A64		required	claimed	lib/aarch64/a64.sml
+A64Buffer	structure	A64_BUFFER		required	claimed	lib/aarch64/a64_buffer.sml

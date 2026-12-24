@@ -6,7 +6,7 @@
    scipy.cluster.hierarchy, `hdbscan`, R `stats::kmeans`/`hclust`/`mclust`,
    Julia Clustering.jl, Rust `linfa-clustering`.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_CLUSTER =
 sig
   (* Initialization strategy for `KMeans`. *)
@@ -471,7 +471,7 @@ sig
 
   (* ---- Spectral, MeanShift, AffinityPropagation & BIRCH ---- *)
 
-  (* `fitSpectral cfg x` clusters `x` via `SparseLinAlg.symEigenSmallest` on the normalized graph Laplacian.
+  (* `fitSpectral cfg x` clusters `x` via `SparseEigen.eigsh` on the normalized graph Laplacian.
 
      Raises: `MlError.MlError` on invalid configuration, non-finite input, or eigensolver failure. *)
   val fitSpectral : spectral_config -> Tensor.f64 -> spectral_result
@@ -480,7 +480,7 @@ sig
   val spectralLabels : spectral_result -> Tensor.i64
 
   (* `spectralAffinityMatrix res` returns the symmetric sparse affinity matrix used by spectral clustering. *)
-  val spectralAffinityMatrix : spectral_result -> SparseLinAlg.csr_mat
+  val spectralAffinityMatrix : spectral_result -> SparseMat.f64
 
   (* `estimateBandwidth {quantile, nSamples, seed} x` estimates MeanShift kernel bandwidth from pairwise k-NN quantiles.
 

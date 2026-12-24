@@ -234,7 +234,7 @@ Force-directed, stress, spectral, and multilevel layout algorithms.
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-kamadakawai"></a>`KamadaKawai` |  | Neato-style Kamada-Kawai spring model via damped 2x2 Newton sweeps. |
-| <a name="con-stressmajorization"></a>`StressMajorization` |  | Gansner-Koren-North stress majorization via SparseLinAlg. |
+| <a name="con-stressmajorization"></a>`StressMajorization` |  | Gansner-Koren-North stress majorization via `SparseKrylov`/`SparseChol`. |
 | <a name="con-pivotmds"></a>`PivotMds` |  | Brandes-Pich landmark PivotMDS spectral distance projection. |
 | <a name="con-ipsepcola"></a>`IpsepCola` |  | IPSep-CoLa stress majorization with VPSC separation constraints. |
 | <a name="con-spectralhall"></a>`SpectralHall` |  | Hall spectral layout via smallest Laplacian eigenvectors. |
@@ -257,8 +257,8 @@ Sparse linear solver backend for stress majorization.
 
 | Constructor | Argument | Description |
 | --- | --- | --- |
-| <a name="con-solvecg"></a>`SolveCg` |  | Jacobi-preconditioned Conjugate Gradient (`SparseLinAlg.solveCg`). |
-| <a name="con-solvesparsesym"></a>`SolveSparseSym` |  | Direct RCM + sparse LDL^T factorization (`SparseLinAlg.solveSparseSym`). |
+| <a name="con-solvecg"></a>`SolveCg` |  | Jacobi-preconditioned Conjugate Gradient (`SparseKrylov.cg`). |
+| <a name="con-solvesparsesym"></a>`SolveSparseSym` |  | Direct AMD + sparse Cholesky factorization (`SparseChol.solve`). |
 
 ### <a name="type-constraint"></a>`constraint`
 

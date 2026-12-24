@@ -346,6 +346,12 @@ static inline const Home *ms_home(const Masm *m, int32_t s) {
 /* the VM */
 void ms_sync(Masm *m, uint32_t pc, int pushed);
 void ms_reload(Masm *m);
+/* the same of the frame's own registers alone, r14 and the allocation
+   pointer, and no home: after a helper that has left the function's frame
+   -- a raise, for the handler's code --, whose slots are not this
+   function's homes. A path on which the code is left to the driver
+   (ms_handback) wants not even these. */
+void ms_reload_frame(Masm *m);
 /* a helper the code calls into: any function, cast to this type */
 typedef void (*MsHelper)(void);
 /* where a helper's address is looked for first in a table of trampolines of mask + 1 entries */
@@ -402,6 +408,15 @@ void ms_store_field(Masm *m, int obj, uint32_t i, int32_t s);       /* field i o
 void ms_need_unmarked(Masm *m, AsmLabel *slow);                     /* to slow while the low-pause collector's cycle marks (the barrier's flag; before a store) */
 void ms_set_field(Masm *m, int obj, uint32_t i, int32_t s);         /* a store into an object that exists, through the barrier: field i of the object in obj := R(s); obj is not kept; R_S2, R_S3 and R_S6 clobbered */
 void ms_set_element(Masm *m, int obj, int index, int32_t s);        /* the same for element index (a register, its payload) of the array in obj := R(s); neither is kept; R_S2, R_S3 and R_S6 clobbered */
+/* the native back end's (M13 of the ir-and-optimization roadmap): the
+   value in register r, which the barrier tests there, imm where it is an
+   immediate whatever it holds (no barrier); index left holding the
+   element's address; R_S2, R_S3 and R_S6 clobbered */
+void ms_set_field_reg(Masm *m, int obj, uint32_t i, int r, int imm);
+void ms_set_element_reg(Masm *m, int obj, int index, int r, int imm);
+void ms_encode_real(Masm *m, int xmm, AsmLabel *fail);              /* R_S2 := the word of the real in xmm; to fail where it is neither an immediate nor zero (a box to make); R_S3 clobbered */
+void ms_decode_real(Masm *m, int xmm, AsmLabel *unless);            /* xmm := the real of the word in R_S2 (unless NULL: trusted); R_S2 and R_S3 clobbered */
+void ms_tag_of_con_reg(Masm *m, int r);                             /* r := the tag of the constructor value in r */
 void ms_load_field(Masm *m, int32_t d, int obj, uint32_t i);        /* R(d) := field i of the object in obj (a program's object: its length tested by the caller) */
 void ms_load_len(Masm *m, int r, int obj);                          /* r := the length of the object in obj (fields, or bytes of a string) */
 void ms_check_len(Masm *m, int obj, uint32_t n, AsmLabel *unless);  /* to unless where the object in obj has not exactly n fields */
@@ -412,6 +427,8 @@ void ms_load_field_payload(Masm *m, int r, int obj, uint32_t i);    /* r := the 
 void ms_load_field_bits(Masm *m, int r, int obj, uint32_t i);       /* r := the word of field i of the object in obj */
 void ms_element(Masm *m, int obj, int index);                       /* obj := the address of element index of the object in obj (a vector or an array), index clobbered */
 void ms_string_byte(Masm *m, int r, int obj, int index);            /* r := byte index of the string in obj; obj clobbered */
+void ms_load_element(Masm *m, int r, int obj, int index);           /* r := element index (a payload) of the vector or array in obj */
+void ms_check_index(Masm *m, int obj, int index, int t, AsmLabel *unless);  /* to unless where the payload index is not below the object's length; t clobbered */
 /* `=` and the order of strings in line (docs/plans/performance.md, M5;
    D7 A), as values_equal and str_cmp have them (runtime/runtime.c,
    runtime/prims.c): */

@@ -4,7 +4,7 @@
    External equivalents: safetensors.torch.save_file + JSON training state,
    HuggingFace Trainer checkpoints.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature NN_CHECKPOINT =
 sig
   (* `save opts` atomically writes `<path>.safetensors` weights and `<path>.json` metadata.

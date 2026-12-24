@@ -5,7 +5,7 @@
    External equivalents: scikit-learn sklearn.preprocessing and
    sklearn.impute, R `recipes`/`mice`, Julia `MLJModels`/`FeatureTransforms`.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_PREPROC =
 sig
   (* ---- Configuration Datatypes & Opaque Transformer Types ---- *)
@@ -352,7 +352,7 @@ sig
   (* `transformOneHotSparse enc x` encodes rows of `x` into a sparse CSR binary indicator matrix.
 
      Raises: `MlError.MlError` on feature mismatch, unseen categories with `"error"`, or non-finite inputs. *)
-  val transformOneHotSparse : one_hot_encoder -> Tensor.f64 -> SparseLinAlg.csr_mat
+  val transformOneHotSparse : one_hot_encoder -> Tensor.f64 -> SparseMat.f64
 
   (* `inverseTransformOneHot enc x` decodes one-hot indicator rows back into original category values.
 

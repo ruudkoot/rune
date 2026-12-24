@@ -1,0 +1,91 @@
+(* after lift *)
+(funs
+  (fn g1 ((v1 : int list * int)) : int "go"
+    (join j1 ()
+      (join j2 ()
+        (let (v2 : exncon) (builtinexn 0)
+        (let (v3 : exn) (mkexn v2 ())
+        (raise v3)))
+      (let (v4 : int list) (select 0 v1)
+      (case v4
+        (1
+          (let (v5 : int * int list) (decon 1 v4 : int list)
+          (let (v6 : int) (select 0 v5)
+          (let (v7 : int) v6
+          (let (v8 : int list) (select 1 v5)
+          (let (v9 : int list) v8
+          (let (v10 : int) (select 1 v1)
+          (let (v11 : int) v10
+          (let (v12 : int) (prim int_add v11 v7 : (int * int) -> int)
+          (let (v13 : int list * int) (tuple v9 v12)
+          (return (app g1 v13))))))))))))
+        (else
+          (jump j2)))))
+    (let (v14 : int list) (select 0 v1)
+    (case v14
+      (0
+        (let (v15 : int) (select 1 v1)
+        (let (v16 : int) v15
+        (return v16))))
+      (else
+        (jump j1)))))))
+(funs
+  (fn g2 ((v17 : int list)) : int "sum"
+    (let (v18 : int list) v17
+    (let (v19 : int list * int) (tuple v18 0)
+    (return (app g1 v19))))))
+(funs
+  (fn g3 ((v20 : bool * int)) : int "pick"
+    (let (v21 : bool) (select 0 v20)
+    (let (v22 : bool) v21
+    (let (v23 : int) (select 1 v20)
+    (let (v24 : int) v23
+    (join j3 ((v25 : int))
+      (let (v26 : int) v25
+      (let (v27 : int) (prim int_mul v26 v24 : (int * int) -> int)
+      (return (prim int_add v27 v26 : (int * int) -> int))))
+    (if v22
+      (jump j3 1)
+      (jump j3 2)))))))))
+(funs
+  (fn g4 ((v28 : int) (v29 : int)) : int "inc"
+    (let (v30 : int) v29
+    (return (prim int_add v30 v28 : (int * int) -> int)))))
+(funs
+  (fn g5 ((v31 : int)) : int "twice"
+    (let (v32 : int) v31
+    (let (v33 : int) (app g4 v32 0)
+    (return (app g4 v32 v33))))))
+(funs
+  (fn g6 ((v34 : int) (v35 : int)) : int "r"
+    (let (v36 : int) v35
+    (let (v37 : bool) (prim poly_eq v36 0 : (int * int) -> bool)
+    (if v37
+      (let (v38 : exncon) (builtinexn 3)
+      (let (v39 : exn) (mkexn v38 ())
+      (raise v39)))
+      (return (prim int_add v36 v34 : (int * int) -> int)))))))
+(funs
+  (fn g7 ((v40 : int)) : int "h"
+    (let (v41 : int) v40
+    (handle v42
+      (return (app g6 v41 1))
+      (join j4 ()
+        (raise v42)
+      (let (v43 : exncon) (exncon v42)
+      (let (v44 : exncon) (builtinexn 3)
+      (let (v45 : bool) (prim ptr_eq v43 v44 : (exncon * exncon) -> bool)
+      (if v45
+        (return 0)
+        (jump j4))))))))))
+(val g8 : int * int * int * int
+  (let (v46 : int * int list) (tuple 2 (con0 0 : int list))
+  (let (v47 : int list) (con 1 v46 : int list)
+  (let (v48 : int * int list) (tuple 1 v47)
+  (let (v49 : int list) (con 1 v48 : int list)
+  (let (v50 : int) (app g2 v49)
+  (let (v51 : bool * int) (tuple (con0 1 : bool) 3)
+  (let (v52 : int) (app g3 v51)
+  (let (v53 : int) (app g5 4)
+  (let (v54 : int) (app g7 5)
+  (return (tuple v50 v52 v53 v54))))))))))))

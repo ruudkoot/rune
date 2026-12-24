@@ -3,7 +3,9 @@
    elements or bytes or more takes it, its length in its huge chunk's header, and the output is the same as on
    every other VM. Each kind of object at 2^21 and 2^21 + 1 (the escape's first lengths), made, read, copied,
    sliced and compared, one at a time and with few allocations while it lives: the ways that verify the heap
-   at every forced collection walk all of it each time (rt.gc_huge-chunks). *)
+   at every forced collection walk all of it each time (rt.gc_huge-chunks). Compiled at -O2 (.cargs) for that:
+   -O1, which puts no function called once at its call, makes a pair for each element of two of its folds,
+   4.2 million of them, and a collection at each took over 900 s. *)
 val e = 2097152
 fun h (acc, x) = (acc * 31 + x) mod 1000000007
 fun say s = print (s ^ "\n")
@@ -15,10 +17,13 @@ fun strings n =
   let val a = CharVector.tabulate (n, fn i => Char.chr (97 + i mod 26))
       val b = a ^ "!"
       val c = String.concat [a, "x", a]
+      val j = a ^ "x" ^ a            (* a chain, joined at once *)
+      val k = "<" ^ a ^ "x" ^ a
       val d = String.substring (c, n + 1, n)
       val g = CharVector.tabulate (n, fn i => if i = n - 1 then #"!" else Char.chr (97 + i mod 26))
   in say ("string " ^ i2s n ^ " sizes " ^ i2s (size a) ^ " " ^ i2s (size b) ^ " " ^ i2s (size c) ^ " " ^ i2s (size d)
           ^ " last " ^ str (String.sub (b, n)) ^ " tail " ^ String.extract (a, n - 3, NONE)
+          ^ " chain " ^ b2s (j = c) ^ " " ^ i2s (size k) ^ " " ^ b2s (String.extract (k, 1, NONE) = c)
           ^ " eq " ^ b2s (a = d) ^ " " ^ b2s (a = g) ^ " " ^ b2s (a = b)
           ^ " cmp " ^ (case String.compare (a, g) of LESS => "<" | EQUAL => "=" | GREATER => ">")
           ^ " " ^ b2s (a < b) ^ " " ^ b2s (g > a)

@@ -2,7 +2,7 @@
    limits shared across `lib/ml`, `lib/ml/io`, `lib/ml/relation`, and
    `lib/ml/plot`.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_ERROR =
 sig
   (* Diagnostic error classification for machine learning operations and codecs. *)

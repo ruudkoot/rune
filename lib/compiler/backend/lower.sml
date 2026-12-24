@@ -121,6 +121,16 @@ struct
   datatype carry = CWhole of int | CVirt of int * virt
   val loopCarries : carry list StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Lower.loopCarries", loopCarries, StampTable.copy)
+  (* Of a variable of Mid bound to a call of a function that returns its
+     datatype in globals (a virt Sum), that function, whose constructors
+     returned as their tuples' fields (Results.sumNest) its deconstructions
+     read so (ir-and-optimization D4 A) *)
+  val sumCalls : int StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Lower.sumCalls", sumCalls, StampTable.copy)
+  fun nestedOf (a : M.atom, tag : int) : int option =
+    case a of
+      M.Var (y, _) => (case StampTable.find (!sumCalls, y) of SOME g => nestTag (g, tag) | NONE => NONE)
+    | _ => NONE
 
   val int32Max : IntInf.int = IntInf.fromInt 1073741823
 
@@ -490,12 +500,14 @@ struct
       val () = binds := (if !debugInfo then List.rev bound else [])
       val outerSlots = !currentSlots
       val outerSum = !currentSum
+      val outerResult = !currentResult
       val () = currentSlots := IntMap.find (!slotFuns, #name f)
       val () = currentSum := IntMap.find (!sumFuns, #name f)
+      val () = currentResult := #result f
       val () = exp (b, #body f, {ret = FunRet, depth = 0, labels = IntMap.empty,
                                  subst = let val t = StampTable.table 64
                                          in List.app (fn (x, v) => StampTable.insert (t, x, v)) bound; t end})
-      val () = (currentSlots := outerSlots; currentSum := outerSum)
+      val () = (currentSlots := outerSlots; currentSum := outerSum; currentResult := outerResult)
       (* what it returns: a datatype's tag where it returns the datatype in
          globals, the first field where it returns a tuple so *)
       val result =
@@ -561,6 +573,9 @@ struct
       | M.Prim ("open_cast", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
       | M.Prim ("functor_marker", _, xs) => L.Prim ("unsafe_cast", List.map at xs)
       | M.Prim ("open_boxed", _, xs) => L.Prim ("imm_eq", List.map at xs)
+      (* the runtime's walk, which an equality function of Simplify gives a
+         comparison whose budget ran out *)
+      | M.Prim ("eq_walk", _, xs) => L.Prim ("poly_eq", List.map at xs)
       | M.Prim ("open_layout", t, [M.Const (Literal.CInt tag, _)]) => L.Const (Literal.CInt (IntInf.fromInt (openLayout (t, IntInf.toInt tag))))
       (* BLACKHOLE takes no operand: the unit is not made *)
       | M.Prim ("thunk_blackhole", _, _) => L.Prim ("thunk_blackhole", [])
@@ -667,9 +682,10 @@ struct
     | M.Decon (tag, t, a) =>
         (case virtualOf (b, a) of
            SOME (Sum (_, vs)) =>
-             (case Rep.fields (t, tag) of
-                NONE => hd vs
-              | SOME n => def (b, L.Tuple (List.take (vs, n))))
+             (case (Rep.fields (t, tag), nestedOf (a, tag)) of
+                (SOME n, _) => def (b, L.Tuple (List.take (vs, n)))
+              | (NONE, SOME k) => def (b, L.Tuple (List.take (vs, k)))
+              | (NONE, NONE) => hd vs)
          | _ => tyOfRhs (b, defAs (b, oper (b, cx, r), repOfRhs r), r))
     | _ => tyOfRhs (b, defAs (b, oper (b, cx, r), repOfRhs r), r)
 
@@ -740,7 +756,12 @@ struct
         (case virtualOf (b, a) of
            SOME (v as Parts _) => usesOf x = 1 andalso (setVirtual (b, x, v); true)
          | SOME (v as Fields _) => usesOf x = selectsOf x andalso (setVirtual (b, x, v); true)
-         | SOME (v as Sum _) => (setVirtual (b, x, v); true)
+         | SOME (v as Sum _) =>
+             (setVirtual (b, x, v);
+              (case a of
+                 M.Var (y, _) => (case StampTable.find (!sumCalls, y) of SOME g => StampTable.insert (!sumCalls, x, g) | NONE => ())
+               | _ => ());
+              true)
          | NONE => false)
     | _ => false
 
@@ -766,13 +787,23 @@ struct
                                        fn i => if i >= read then v0
                                                else if !areaOn then defAny (b, L.Extra (i + 1))
                                                else defAny (b, L.Slot (List.nth (sumsOf stamp, i))))
-             in setVirtual (b, x, Sum (v0, vs)); exp (b, body, cx) end
+             in
+               (* a call that needs the value whole makes it here *)
+               if isSome (StampTable.find (!rebuildCalls, x)) then
+                 exp (b, body, bindAs (cx, x, rebuildSum (b, #2 scheme, g, v0, vs)))
+               else (StampTable.insert (!sumCalls, x, g); setVirtual (b, x, Sum (v0, vs)); exp (b, body, cx))
+             end
          | (M.Decon (tag, t, a), _) =>
              (case virtualOf (b, a) of
                 SOME (Sum (_, vs)) =>
-                  (case Rep.fields (t, tag) of
-                     NONE => (noteKind (x, #2 scheme); exp (b, body, bindAs (cx, x, hd vs)))
-                   | SOME n => (setVirtual (b, x, Parts (List.take (vs, n))); exp (b, body, cx)))
+                  (case (Rep.fields (t, tag), nestedOf (a, tag)) of
+                     (SOME n, _) => (setVirtual (b, x, Parts (List.take (vs, n))); exp (b, body, cx))
+                   (* a tuple that came back as its fields: not made where
+                      each use takes a field, else made once here *)
+                   | (NONE, SOME k) =>
+                       if usesOf x = selectsOf x then (setVirtual (b, x, Parts (List.take (vs, k))); exp (b, body, cx))
+                       else exp (b, body, bindAs (cx, x, defAs (b, L.Tuple (List.take (vs, k)), L.RPtr)))
+                   | (NONE, NONE) => (noteKind (x, #2 scheme); exp (b, body, bindAs (cx, x, hd vs))))
               | _ => letRest (b, cx, x, scheme, r, body))
          | _ => letRest (b, cx, x, scheme, r, body))
     | M.Fun (fs, body) => exp (b, body, closures (b, cx, fs))
@@ -970,18 +1001,32 @@ struct
      constructor's tag, its argument in the globals -- on the register
      target, of its fields as many as some call reads, with the tag, in the
      return area (a call reads more of a constructor of more fields, which
-     it does not take apart) *)
+     it does not take apart); an argument the function returns as its
+     tuple's fields (Results.sumNest), those fields *)
   and returnSum (b, cx, r : M.rhs) =
     case (r, !currentSum, #ret cx) of
       (M.Con (tag, t, a), SOME stamp, FunRet) =>
         let
-          val m = if !areaOn then Int.min (sumPlacesOf stamp, case Rep.fields (t, tag) of NONE => 1 | SOME n => n)
+          val nested = case (Rep.fields (t, tag), #self b) of (NONE, SOME f) => nestTag (f, tag) | _ => NONE
+          val m = if !areaOn then Int.min (sumPlacesOf stamp, case (Rep.fields (t, tag), nested) of
+                                                                (SOME n, _) => n
+                                                              | (NONE, SOME k) => k
+                                                              | (NONE, NONE) => 1)
                   else ~1
           val parts =
             if m = 0 then []
             else
             case Rep.fields (t, tag) of
-              NONE => [atom (b, cx, a)]
+              NONE =>
+                (case nested of
+                   NONE => [atom (b, cx, a)]
+                 | SOME k =>
+                     let val k = if m < 0 then k else m
+                     in
+                       case virtualOf (b, a) of
+                         SOME (Parts vs) => List.take (vs, k)
+                       | _ => let val v = atom (b, cx, a) in List.tabulate (k, fn i => def (b, L.Select (i, v))) end
+                     end)
             | SOME n =>
                 let val n = if m < 0 then n else m
                 in
@@ -1007,7 +1052,60 @@ struct
         else
           let val v = defAs (b, L.CallK (g, List.map (fn a => atom (b, cx, a)) xs), L.RCon0)
           in pops (b, #depth cx); finish (b, L.Return v) end
+    (* one from a function that returns otherwise: a call, and the value
+       made after it from the tag and every place it fills, returned *)
+    | (M.App (M.Global (g, _), xs), _, FunRet) =>
+        (case IntMap.find (!sumFuns, g) of
+           SOME stamp =>
+             let
+               val v0 = defAs (b, L.CallK (g, List.map (fn a => atom (b, cx, a)) xs), L.RCon0)
+               val vs = List.tabulate (widthOf g, fn i => if !areaOn then defAny (b, L.Extra (i + 1))
+                                                          else defAny (b, L.Slot (List.nth (sumsOf stamp, i))))
+               val v = rebuildSum (b, !currentResult, g, v0, vs)
+             in pops (b, #depth cx); finish (b, L.Return v) end
+         | NONE => returnTuple (b, cx, r))
     | _ => returnTuple (b, cx, r)
+
+  (* The value of a datatype that a call of g returned in globals, made
+     whole from its tag and the places: a test of the tag, each constructor
+     made in a block of its own, and a block after them whose parameter it
+     is (Results, rebuildCalls) *)
+  and rebuildSum (b, t : Ty.ty, g : int, v0 : L.var, vs : L.var list) : L.var =
+    let
+      val cons = case Ty.view t of
+                   Ty.Con (stamp, _, _) =>
+                     (case Ty.datatypeOf stamp of SOME info => Ty.consOf info | NONE => bug "a value made after a call of no datatype")
+                 | _ => bug "a value made after a call of no datatype"
+      val rep = repOfTy t
+      val lj = newLabel b
+      fun make (tag, arg) =
+        let
+          val c =
+            case arg of
+              NONE => defAs (b, L.Con0 tag, rep)
+            | SOME _ =>
+                (case (Rep.fields (t, tag), nestTag (g, tag)) of
+                   (SOME n, _) => defAs (b, L.Con (tag, List.take (vs, n)), rep)
+                 | (NONE, SOME k) => defAs (b, L.Con (tag, [defAs (b, L.Tuple (List.take (vs, k)), L.RPtr)]), rep)
+                 | (NONE, NONE) => defAs (b, L.Con (tag, [hd vs]), rep))
+        in setTy (b, c, t); finish (b, L.Goto (lj, [c])) end
+      val arms = List.map (fn (tag, _, arg) => (tag, arg)) cons
+      val () =
+        case arms of
+          [one] => make one
+        | _ =>
+            let
+              val ls = List.map (fn arm => (arm, newLabel b)) (List.take (arms, List.length arms - 1))
+              val ld = newLabel b
+            in
+              (case ls of
+                 [((tag, _), l)] => finish (b, L.IfTag (v0, tag, l, ld))
+               | _ => finish (b, L.Switch (v0, List.map (fn ((tag, _), l) => (tag, l)) ls, ld)));
+              List.app (fn (arm, l) => (start (b, l, []); make arm)) ls;
+              start (b, ld, []); make (List.last arms)
+            end
+      val r = newVar b
+    in setRep (b, r, rep); setTy (b, r, t); start (b, lj, [r]); r end
 
   and letRest (b, cx, x, scheme, r, body) =
              case (slotCall r, Ty.view (#2 scheme)) of
@@ -1051,11 +1149,12 @@ struct
      forward to its head, then the head and its body, whose jumps to it go
      back. What the body reads of the function's variables bound before it
      is carried round the loop as parameters of the head after its own, so
-     that only the head's parameters live across a jump back, as Regs and
-     Stack assume of every loop: a variable, as it is (one not made, a tuple
-     some use needs whole, made at each way in), or the parts of one not
-     made (virt), which the body takes as its own. A captured value, a
-     global and the function itself are read again where they are used.
+     that nothing else it reads lives across a jump back, as Regs and
+     Stack assume of every loop (Regs; LowLint, loops): a variable, as it
+     is (one not made, a tuple some use needs whole, made at each way in),
+     or the parts of one not made (virt), which the body takes as its own. A
+     captured value, a global and the function itself are read again where
+     they are used.
      The head's parameters are of their types' representations, as a join
      point's are, and a carried one of what it carries. *)
   and joinRecOf (b, cx, j, ps, jbody, scope) =
@@ -1332,7 +1431,15 @@ struct
     end
 
   (* The ids of the functions known calls call, now that each has one; and
-     the tags f names held to the loaders' (checkTags) *)
+     the tags f names held to the loaders' (checkTags). An operation that
+     makes nothing (Low.idle) and whose value nothing reads -- a part of a
+     tuple not made, the unit a definition ends in -- is left out, and so is
+     a parameter of a block that nothing reads, with what the jumps to it
+     give it (a payload no handler takes): the stack target gives an idle
+     operation where its value is used, so never one nothing reads, where
+     the register target made each, and so a string nothing reads a constant
+     of the program, an object of its heap (ir-and-optimization M7). But -g
+     keeps them, for the debugger to find each variable (Regs). *)
   fun resolve (f : L.func) : L.func =
     let
       val past = ref false
@@ -1349,16 +1456,28 @@ struct
               | NONE =>
                   let val i = !nextFuncId + IntMap.size (!imported)
                   in imported := IntMap.insert (!imported, g, i); i end
-      fun instr (L.Def (x, L.CallK (g, vs))) = L.Def (x, L.CallK (fid g, vs))
-        | instr (i as L.Def (_, L.Con0 t)) = (tag t; i)
-        | instr (i as L.Def (_, L.Con (t, _))) = (boxed t; i)
-        | instr (i as L.Def (_, L.Decon (t, _))) = (boxed t; i)
-        | instr (i as L.Def (_, L.Field (t, _, _))) = (boxed t; i)
-        | instr i = i
+      val {read, params = paramsOf} = L.reads f
+      fun isRead x = Array.sub (read, x) orelse !debugInfo
+      fun instrsOf [] = []
+        | instrsOf (i :: rest) =
+            case i of
+              L.Def (x, L.CallK (g, vs)) => let val i = L.Def (x, L.CallK (fid g, vs)) in i :: instrsOf rest end
+            | L.Def (x, oper) =>
+                (case oper of
+                   L.Con0 t => tag t
+                 | L.Con (t, _) => boxed t
+                 | L.Decon (t, _) => boxed t
+                 | L.Field (t, _, _) => boxed t
+                 | _ => ();
+                 if L.idle oper andalso not (isRead x) then instrsOf rest else i :: instrsOf rest)
+            | _ => i :: instrsOf rest
+      fun given (p :: ps, x :: xs) = if isRead p then x :: given (ps, xs) else given (ps, xs)
+        | given (_, xs) = xs
       fun block ({label, params, instrs, transfer} : L.block) : L.block =
-        {label = label, params = params, instrs = List.map instr instrs,
+        {label = label, params = List.filter isRead params, instrs = instrsOf instrs,
          transfer = case transfer of
-                      L.TailCallK (g, vs) => L.TailCallK (fid g, vs)
+                      L.Goto (l, xs as _ :: _) => L.Goto (l, given (Array.sub (paramsOf, l), xs))
+                    | L.TailCallK (g, vs) => L.TailCallK (fid g, vs)
                     | t as L.IfTag (_, k, _, _) => (tag k; t)
                     | t as L.Switch (_, cases, _) => (List.app (fn (k, _) => if k >= maxSwitch then past := true else ()) cases; t)
                     | t => t}
@@ -1418,6 +1537,29 @@ struct
       IntMap.filteri (fn (g, ()) => IntMap.member (nary, g)) (!acc)
     end
 
+  (* What Lower keeps of the program it is given for itself alone, its own
+     tables and those of Results, empty, of the size given for each: reset,
+     before the program, and forget, once its Low is made, since nothing
+     after reads them (docs/ir.md, What a compile keeps). What the stages
+     after Lower do read stays until the next program's: what each global
+     holds (globalReps), the functions' ids (globalFids, imported), what the
+     debugger asks (debugVars), the facts of results in globals, for their
+     check, and the types of the variables where the shapes are checked,
+     which LowShapes lets go of. *)
+  fun tables (size : int -> int) : unit =
+    let
+      fun table n = StampTable.table (size n)
+    in
+      useCounts := table 4096; selectUses := table 1024; selectFields := table 1024;
+      sumUses := table 1024; sumRead := table 1024; deconOf := table 1024;
+      binderFn := table 4096; lazyCalls := table 64; rebuildCalls := table 1;
+      captures := IntMap.empty; selfRefs := IntMap.empty; valueKinds := table 64; closureSites := IntMap.empty;
+      virtuals := table 1024; loopCarries := table 16; sumCalls := table 64;
+      funcs := []; knownFuns := IntMap.empty; binds := []
+    end
+  fun reset () = tables (fn n => n)
+  fun forget () = tables (fn _ => 1)
+
   fun program {results : bool, area : bool} (p : M.program) : L.program =
     let
       val naryAsValues = naryValues p
@@ -1425,10 +1567,8 @@ struct
       val () = areaOn := (area andalso !resultsOn)
       (* the types of the variables, kept where their shapes are checked *)
       val () = (keepTys := !shapesChecked (); lastTys := StampTable.table (if !keepTys then 256 else 1))
-      val () = (useCounts := StampTable.table 4096; captures := IntMap.empty; selfRefs := IntMap.empty; funcs := [];
-                valueKinds := StampTable.table 64;
-                closureSites := IntMap.empty;
-                globalReps :=
+      val () = reset ()
+      val () = (globalReps :=
                   List.foldl (fn (M.Val (g, (_, t), _), m) => IntMap.insert (m, g, repOfTy t)
                                | (M.Funs fs, m) =>
                                    List.foldl (fn (f, m) => case #params f of
@@ -1436,9 +1576,8 @@ struct
                                                             | _ => if IntMap.member (naryAsValues, #name f) then IntMap.insert (m, #name f, L.RPtr) else m) m fs
                                | (M.Do (gs, _), m) => List.foldl (fn ((g, (_, t)), m) => IntMap.insert (m, g, repOfTy t)) m gs)
                              IntMap.empty p;
-                selectUses := StampTable.table 1024; selectFields := StampTable.table 1024; sumUses := StampTable.table 1024; sumRead := StampTable.table 1024; binderFn := StampTable.table 4096; nextFn := 0; virtuals := StampTable.table 1024; loopCarries := StampTable.table 16;
-                nextFuncId := 0; globalFids := IntMap.empty; imported := IntMap.empty;
-                debugVars := []; binds := [];
+                nextFn := 0; nextFuncId := 0; globalFids := IntMap.empty; imported := IntMap.empty;
+                debugVars := [];
                 knownFuns := List.foldl (fn (M.Funs fs, m) => List.foldl (fn (f, m) => IntMap.insert (m, #name f, ())) m fs
                                           | (_, m) => m)
                                         (if !Pass.whole then IntMap.empty else !knownBefore) p)
@@ -1448,7 +1587,7 @@ struct
       val () = List.app (fn M.Val (_, _, e) => countSelects e
                           | M.Funs fs => List.app (countSelects o #body) fs
                           | M.Do (_, e) => countSelects e) p
-      val () = (slotGlobals := IntMap.empty; currentSlots := NONE; lazyCalls := StampTable.table 64; findSlotFuns p)
+      val () = (slotGlobals := IntMap.empty; currentSlots := NONE; findSlotFuns p)
       val id = !nextFuncId
       val () = nextFuncId := id + 1
       val b : builder = {fid = id, blocks = ref [], label = ref 0, params = ref [], instrs = ref [], open' = ref false,
@@ -1505,7 +1644,9 @@ struct
                               result = L.RUnit, captures = []}
       val byId = List.foldl (fn (f : L.func, m) => IntMap.insert (m, #id f, f)) IntMap.empty (topFunc :: !funcs)
       fun repsOf id = Option.map #reps (IntMap.find (byId, id))
+      val low = IntMap.values (IntMap.map (resolve o withCaptures repsOf) byId)
+      val () = forget ()
     in
-      IntMap.values (IntMap.map (resolve o withCaptures repsOf) byId)
+      low
     end
 end

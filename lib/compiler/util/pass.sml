@@ -8,11 +8,36 @@
    program (bin/rune-measure bisect-fuel). *)
 structure Pass =
 struct
-  (* The optimisation level, -O0 to -O2, and the options of the passes. *)
+  (* The optimisation level, -O0 to -O4, and the options of the passes.
+     The levels are the owner's (ir-and-optimization D23, R38; docs/ir.md,
+     The optimisation levels, whose first table this is): each a rule for
+     the passes it adds and a budget against -O1's compile of the same
+     input, its whole compile time and its code, its passes judged as a
+     set by what the set gains at tier 2.
+
+       level  what it is              a pass is there if          compile  code
+       0      the fastest compile     it makes the compile        less     -
+                                      faster than -O1's
+       1      the baseline, the       it is cheap for a high      1        1
+              default, which Rune     gain; never judged
+              builds itself with      against -O0
+       2      more for the run        it adds to -O2's gain       <= 4     <= 2
+       3      more still              it adds to -O3's gain       <= 16    <= 4
+       4      past -O3's budget, or   -                           -        -
+              experimental; today -O3
+
+     A pass or part says the level it runs from (Pipeline.parts,
+     MidPipeline.parts, standardPasses), and Simplify's limits are the
+     level's (MidOptions.atLevel). One that gains well on some programs and
+     not enough over the set for any level says noLevel, and runs where
+     --with-passes names it (R58). *)
   val level = ref 1
   val () = CompilerState.cellRoot ("Pass.level", level)
   val only : string list option ref = ref NONE     (* --passes: the optional passes to run *)
   val () = CompilerState.cellRoot ("Pass.only", only)
+  (* --with-passes: passes to run beside those of the level, or of --passes *)
+  val also : string list ref = ref []
+  val () = CompilerState.cellRoot ("Pass.also", also)
   val dumpBefore : string list ref = ref []
   val () = CompilerState.cellRoot ("Pass.dumpBefore", dumpBefore)
   val dumpAfter : string list ref = ref []
@@ -92,18 +117,35 @@ struct
   (* Whether the passes see the whole program (docs/plans/incremental-
      compilation.md, M2). With --units they see one unit at a time, after
      the units before it, and every top-level binding may be named by a unit
-     after it: Shake does not run, and neither Workers nor Simplify drops a
+     after it (but laterNames): neither Workers nor Simplify drops a
      function of the top level it no longer names. *)
   val whole = ref true
   val () = CompilerState.cellRoot ("Pass.whole", whole)
 
+  (* In a unit, whether a unit after it may name a global of its top level:
+     NONE where nothing has said, as at the start of every program's passes
+     (MidPipeline.lowOfMid), and then each may be. Expand says it, once what
+     the unit's basis names is settled: one the unit defines then, but not
+     its own copies of earlier units' functions, nor any that a pass after it
+     makes a global -- a function Lift or Workers made, a copy of Mono's or of
+     Simplify's. Those go
+     where nothing uses them, in a unit too (Shake, and Workers of the
+     wrappers; ir-and-optimization M9). *)
+  val laterNames : (int -> bool) option ref = ref NONE
+  val () = CompilerState.cellRoot ("Pass.laterNames", laterNames)
+
+  (* the level of a pass that no level runs, past them all *)
+  val noLevel = 1000
+
   (* Whether an optional pass runs at the level given: --passes names the
      ones to run, whatever the level; otherwise a pass runs from its level
-     up. *)
+     up; and --with-passes names others besides, `all` every one that no
+     level runs. *)
   fun enabled (name : string, fromLevel : int) : bool =
-    case !only of
-      SOME names => List.exists (fn n => n = name) names
-    | NONE => !level >= fromLevel
+    (case !only of
+       SOME names => List.exists (fn n => n = name) names
+     | NONE => !level >= fromLevel)
+    orelse List.exists (fn n => n = name orelse n = "all" andalso fromLevel = noLevel) (!also)
 
   (* Whether a rewrite may be made: always, unless --fuel has run out. *)
   fun spend () : bool =

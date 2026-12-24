@@ -4,25 +4,42 @@ struct
   open GenerateUnicodeBase
   fun normal cfg directory (model:GenerateUnicodeNormal.model) checked =
     let val canonical= #canonical model
+        val compat=sorted (fn ((a,_),(b,_)) => a<b) (#compat model)
         val index=Array.array (top,~1) val ()=List.app (fn ((cp,_),i) => Array.update (index,cp,i)) (ListPair.zip (canonical,List.tabulate (length canonical,fn i => i)))
         (* A composition's first point need not itself be decomposable. *)
         val primary=let val result=ref [] in rangeEach 0 (top-1) (fn a => List.app (fn (b,cp) => result:=(a,b,cp):: !result) (Array.sub (#comp model,a)));
                 sorted (fn ((a,b,_),(c,d,_)) => a<c orelse (a=c andalso b<d)) (!result) end
         fun mapping [] _ acc=List.rev acc | mapping ((cp,m)::rest) previous acc=
               mapping rest cp ((if length m>1 then List.nth (m,1) else 0)::hd m::(cp-previous)::acc)
-        val qc=merge (List.mapPartial (fn (a,b,f) => if hd f="NFC_QC" then SOME (a,b,case List.nth (f,1) of "N" => 1 | "M" => 2 | _ => raise Failed "invalid NFC quick check") else NONE) (records (directory ^ "/DerivedNormalizationProps.txt")))
+        fun compatMapping [] _ acc=List.rev acc
+          | compatMapping ((cp,m)::rest) previous acc=
+              (need (cp>previous orelse (previous=0 andalso cp=0),"duplicate/unsorted compat decomposition at " ^ hx cp);
+               compatMapping rest cp (length m::(cp-previous)::acc))
+        val compatPool=List.concat (List.map #2 compat)
+        val normProps=records (directory ^ "/DerivedNormalizationProps.txt")
+        val qc=merge (List.mapPartial (fn (a,b,f) => if hd f="NFC_QC" then SOME (a,b,case List.nth (f,1) of "N" => 1 | "M" => 2 | _ => raise Failed "invalid NFC quick check") else NONE) normProps)
+        val qckc=merge (List.mapPartial (fn (a,b,f) => if hd f="NFKC_QC" then SOME (a,b,case List.nth (f,1) of "N" => 1 | "M" => 2 | _ => raise Failed "invalid NFKC quick check") else NONE) normProps)
         val classes=List.filter (fn (_,_,v) => v<>0) (runs (fn c => Array.sub (#ccc model,c)) top)
         fun minimum xs=List.foldl Int.min (hd xs) (tl xs)
-        val data=[header cfg true "The canonical decompositions, the combining classes and the quick\n   check of normalisation (lib/unicode/normalize.sml), UAX #15." ["UnicodeData.txt","CompositionExclusions.txt","DerivedNormalizationProps.txt"]] @
+        val data=[header cfg true "The canonical and compatibility decompositions, the combining classes\n   and the quick checks of normalisation (lib/unicode/normalize.sml), UAX #15." ["UnicodeData.txt","CompositionExclusions.txt","DerivedNormalizationProps.txt"]] @
              beginModule cfg "UnicodeNormalizeData" @
-             ["  (* no code point below the first of these has a canonical decomposition,\n     a combining class other than 0, an NFC_Quick_Check other than Yes, or\n     is the second of a primary composite: what ASCII and Latin-1 need of\n     no table *)",
-              "  val firstDecomposed = 0x" ^ hx (#1 (hd canonical)),"  val firstCombining = 0x" ^ hx (#1 (hd classes)),"  val firstQuickCheck = 0x" ^ hx (#1 (hd qc)),"  val firstSecond = 0x" ^ hx (minimum (List.map #2 primary)),"",text (field "NUMBERS" cfg),
+             ["  (* no code point below the first of these has a canonical decomposition,\n     a compatibility decomposition, a combining class other than 0, an\n     NFC_Quick_Check or NFKC_Quick_Check other than Yes, or is the second\n     of a primary composite: what ASCII needs of no table *)",
+              "  val firstDecomposed = 0x" ^ hx (#1 (hd canonical)),
+              "  val firstCompatDecomposed = 0x" ^ hx (#1 (hd compat)),
+              "  val firstCombining = 0x" ^ hx (#1 (hd classes)),
+              "  val firstQuickCheck = 0x" ^ hx (#1 (hd qc)),
+              "  val firstQuickCheckNFKC = 0x" ^ hx (#1 (hd qckc)),
+              "  val firstSecond = 0x" ^ hx (minimum (List.map #2 primary)),"",text (field "NUMBERS" cfg),
               "  (* decompositions, each written as three numbers: the distance of its\n     code point from the one before, the first code point it maps to,\n     and the second (0 where it maps to one); built as the triples code\n     point, first, second *)\n  fun decompositions (s : string) () : int vector =\n    let\n      val v = numbers s ()\n      fun go (i, prev, acc) =\n        if i >= Vector.length v then Vector.fromList (rev acc)\n        else\n          let val c = prev + Vector.sub (v, i)\n          in go (i + 3, c, Vector.sub (v, i + 2) :: Vector.sub (v, i + 1) :: c :: acc) end\n    in\n      go (0, 0, [])\n    end\n",
+              "  (* compatibility decompositions index, each written as two numbers: the\n     distance of its code point from the one before, and the length of\n     its mapping in compatPool; built as the triples code point, offset,\n     length *)\n  fun compatDecompositions (s : string) () : int vector =\n    let\n      val v = numbers s ()\n      fun go (i, prev, off, acc) =\n        if i >= Vector.length v then Vector.fromList (rev acc)\n        else\n          let\n            val c = prev + Vector.sub (v, i)\n            val len = Vector.sub (v, i + 1)\n          in\n            go (i + 2, c, off + len, len :: off :: c :: acc)\n          end\n    in\n      go (0, 0, 0, [])\n    end\n",
               numberTable "combiningClass" (deltaRanges classes) "Canonical_Combining_Class other than 0: lo, hi, class" "ranges","",
               numberTable "decomposition" (mapping canonical 0 []) "the canonical decomposition mappings, but Hangul's: code point,\n     first, second (0 for a singleton), in order of code point" "decompositions","",
+              numberTable "compatDecomposition" (compatMapping compat 0 []) "the compatibility decomposition mappings: code point, offset in\n     compatPool, length, in order of code point" "compatDecompositions","",
+              numberTable "compatPool" compatPool "concatenated target scalars for compatDecomposition" "numbers","",
               numberTable "composition" (List.map (fn (_,_,cp) => Array.sub (index,cp)) primary) "the primary composites, but Hangul's: the index in decomposition of\n     each mapping to two code points that composes again, in order of\n     first and second" "numbers","",
-              numberTable "quickCheck" (deltaRanges qc) "NFC_Quick_Check: lo, hi, 1 for No, 2 for Maybe" "ranges","end",""]
-        val summary="ccc " ^ Int.toString (length classes) ^ " ranges, decomposition " ^ Int.toString (length canonical) ^ ", composition " ^ Int.toString (length primary) ^ ", quick check " ^ Int.toString (length qc) ^ " ranges; NormalizationTest " ^ Int.toString checked ^ " lines checked"
+              numberTable "quickCheck" (deltaRanges qc) "NFC_Quick_Check: lo, hi, 1 for No, 2 for Maybe" "ranges","",
+              numberTable "quickCheckNFKC" (deltaRanges qckc) "NFKC_Quick_Check: lo, hi, 1 for No, 2 for Maybe" "ranges","end",""]
+        val summary="ccc " ^ Int.toString (length classes) ^ " ranges, decomposition " ^ Int.toString (length canonical) ^ ", compat " ^ Int.toString (length compat) ^ " (" ^ Int.toString (length compatPool) ^ " scalars), composition " ^ Int.toString (length primary) ^ ", quick check " ^ Int.toString (length qc) ^ "/" ^ Int.toString (length qckc) ^ " ranges; NormalizationTest " ^ Int.toString checked ^ " lines checked"
     in (String.concatWith "\n" data,summary) end
   fun widths cfg directory =
     let val categories=records (directory ^ "/DerivedGeneralCategory.txt")
@@ -535,6 +552,102 @@ struct
         ^ Int.toString (length (!extOrdered) - 1) ^ " ext sets in " ^ Int.toString (length extRanges) ^ " ranges, "
         ^ Int.toString (length jtRanges) ^ " joining ranges, "
         ^ Int.toString (length blocksSorted) ^ " blocks"
+    in
+      (String.concatWith "\n" data, summary)
+    end
+
+  fun wordBreak cfg directory =
+    let
+      val wbNames = List.map text (array (field "WB" cfg))
+      fun wbIndex s =
+        let
+          fun go [] _ = raise Failed ("unknown Word_Break property: " ^ s)
+            | go (x :: xs) i = if x = s then i else go xs (i + 1)
+        in
+          go wbNames 0
+        end
+      val otherIdx = wbIndex "Other"
+      val () = need (otherIdx = 0, "Word_Break Other must be index 0")
+      val wbArr = Array.array (top, otherIdx)
+      val () = List.app (fn (a, b, f) =>
+        let val v = wbIndex (hd f)
+        in rangeEach a b (fn c => Array.update (wbArr, c, v)) end)
+        (records (directory ^ "/WordBreakProperty.txt"))
+      val wbRanges = List.filter (fn (_, _, v) => v <> otherIdx) (runs (fn c => Array.sub (wbArr, c)) top)
+      val latin1 = String.implode (List.tabulate (256, fn c => Char.chr (48 + Array.sub (wbArr, c))))
+      val pict = merge (List.mapPartial (fn (a, b, f) =>
+        if hd f = "Extended_Pictographic" then SOME (a, b, 0) else NONE)
+        (records (directory ^ "/emoji-data.txt")))
+      fun encodeSpans [] _ acc = List.rev acc
+        | encodeSpans ((lo, hi, _) :: rest) next acc =
+            encodeSpans rest (hi + 1) ((hi - lo) :: (lo - next) :: acc)
+      val spansDecoder =
+        "  (* spans of code points, each written as delta from previous end + 1\n" ^
+        "     and length less one; built as the pairs lo, hi *)\n" ^
+        "  fun spans (s : string) () : int vector =\n" ^
+        "    let\n" ^
+        "      val v = numbers s ()\n" ^
+        "      fun go (i, next, acc) =\n" ^
+        "        if i >= Vector.length v then Vector.fromList (rev acc)\n" ^
+        "        else\n" ^
+        "          let\n" ^
+        "            val lo = next + Vector.sub (v, i)\n" ^
+        "            val hi = lo + Vector.sub (v, i + 1)\n" ^
+        "          in\n" ^
+        "            go (i + 2, hi + 1, hi :: lo :: acc)\n" ^
+        "          end\n" ^
+        "    in\n" ^
+        "      go (0, 0, [])\n" ^
+        "    end\n"
+      val data =
+        [headerBy "bin/rune-generate unicode" cfg true
+           "The Word_Break property values and Extended_Pictographic spans of UAX #29\n   (lib/unicode/word_break.sml)."
+           ["WordBreakProperty.txt", "emoji-data.txt"]]
+        @ beginModule cfg "UnicodeWordBreakData"
+        @ [text (field "NUMBERS" cfg), spansDecoder,
+           stringTable "latin1" latin1
+             "Word_Break property of each code point below 0x100, as \"0\" + property code", "",
+           numberTable "wordBreak" (deltaRanges wbRanges)
+             "Word_Break property other than Other (0): lo, hi, value" "ranges", "",
+           numberTable "pictographic" (encodeSpans pict 0 [])
+             "Extended_Pictographic code point spans: lo, hi" "spans",
+           "end", ""]
+      val summary = "word break: " ^ Int.toString (length wbRanges) ^ " ranges, " ^ Int.toString (length pict) ^ " pictographic spans"
+    in
+      (String.concatWith "\n" data, summary)
+    end
+
+  fun sentenceBreak cfg directory =
+    let
+      val sbNames = List.map text (array (field "SB" cfg))
+      fun sbIndex s =
+        let
+          fun go [] _ = raise Failed ("unknown Sentence_Break property: " ^ s)
+            | go (x :: xs) i = if x = s then i else go xs (i + 1)
+        in
+          go sbNames 0
+        end
+      val otherIdx = sbIndex "Other"
+      val () = need (otherIdx = 0, "Sentence_Break Other must be index 0")
+      val sbArr = Array.array (top, otherIdx)
+      val () = List.app (fn (a, b, f) =>
+        let val v = sbIndex (hd f)
+        in rangeEach a b (fn c => Array.update (sbArr, c, v)) end)
+        (records (directory ^ "/SentenceBreakProperty.txt"))
+      val sbRanges = List.filter (fn (_, _, v) => v <> otherIdx) (runs (fn c => Array.sub (sbArr, c)) top)
+      val latin1 = String.implode (List.tabulate (256, fn c => Char.chr (48 + Array.sub (sbArr, c))))
+      val data =
+        [headerBy "bin/rune-generate unicode" cfg true
+           "The Sentence_Break property values of UAX #29\n   (lib/unicode/sentence_break.sml)."
+           ["SentenceBreakProperty.txt"]]
+        @ beginModule cfg "UnicodeSentenceBreakData"
+        @ [text (field "NUMBERS" cfg),
+           stringTable "latin1" latin1
+             "Sentence_Break property of each code point below 0x100, as \"0\" + property code", "",
+           numberTable "sentenceBreak" (deltaRanges sbRanges)
+             "Sentence_Break property other than Other (0): lo, hi, value" "ranges",
+           "end", ""]
+      val summary = "sentence break: " ^ Int.toString (length sbRanges) ^ " ranges"
     in
       (String.concatWith "\n" data, summary)
     end

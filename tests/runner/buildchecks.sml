@@ -319,7 +319,7 @@ struct
         in (status, read output, read errors) end
       val committed = sort (List.filter (String.isSuffix ".plan") (entries root))
       val () = List.app (fn p => if List.exists (fn c => c = p) committed then () else say ("FAIL plans: no " ^ p ^ "\n"))
-                 ["rune.plan", "runedoc.plan", "runeopt.plan", "runeisa.plan", "runeffi.plan"]
+                 ["rune.plan", "runedoc.plan", "runeisa.plan", "runeffi.plan"]
       (* what is wrong with TEXT as the plan of BUILD *)
       fun wrong (label, build, text) =
         let val (status, printed, errors) = invoke label [rune, "--plan", build]
@@ -363,7 +363,7 @@ struct
     let
       val dir = run ^ "/identity"
       val tree = dir ^ "/tree"
-      val () = (rmTree dir; List.app (fn d => mkdirs (tree ^ "/" ^ d)) ["lib/unicode", "lib/compiler", "runtime", "toy"])
+      val () = (rmTree dir; List.app (fn d => mkdirs (tree ^ "/" ^ d)) ["lib/unicode", "lib/compiler", "lib/native", "runtime", "toy"])
       fun need (true, _) = () | need (false, message) = raise Fail ("identity: " ^ message)
       (* what the test is about: said, and the test goes on *)
       val failed = ref 0
@@ -373,12 +373,13 @@ struct
          edits, lib/compiler/config.sml, which gen-version.sh writes, and
          lib/compiler/library.build, whose header names the toy a friend too,
          since a second compiler's build reaches into the compiler's library
-         as rune.build does (docs/build.md, Reaching in); the rest is the
-         checkout's, its scripts among them *)
+         as rune.build does (docs/build.md, Reaching in), and lib/native's
+         for the same reason; the rest is the checkout's, its scripts among
+         them *)
       val () = List.app link ["scripts", "src", "lib/basis", "lib/collections", "lib/json", "lib/digest", "lib/binary"]
       val () = List.app (fn (d, own) => List.app (fn f => if List.exists (fn o' => o' = f) own then () else link (d ^ "/" ^ f))
                                                  (entries (fromRoot d)))
-                 [("lib/unicode", ["utf8.sml"]), ("lib/compiler", ["config.sml", "library.build"])]
+                 [("lib/unicode", ["utf8.sml"]), ("lib/compiler", ["config.sml", "library.build"]), ("lib/native", ["library.build"])]
       val utf8 = read (fromRoot "lib/unicode/utf8.sml")
       val () = write (tree ^ "/lib/unicode/utf8.sml", utf8)
       val compilerBuild = read (fromRoot "lib/compiler/library.build")
@@ -387,6 +388,13 @@ struct
       val () = write (tree ^ "/lib/compiler/library.build",
                       Substring.string before' ^ "\nfriends\n  ../../toy.build\n"
                       ^ Substring.string (Substring.triml (size "\nfriends\n") after'))
+      val nativeBuild = read (fromRoot "lib/native/library.build")
+      val friend = "\nfriends ../../rune.build "
+      val (before', after') = Substring.position friend (Substring.full nativeBuild)
+      val () = need (Substring.size after' > 0, "lib/native/library.build names its friends otherwise than " ^ friend)
+      val () = write (tree ^ "/lib/native/library.build",
+                      Substring.string before' ^ friend ^ "../../toy.build "
+                      ^ Substring.string (Substring.triml (size friend) after'))
       val written = String.fields (fn c => c = #"\n") (read (fromRoot "rune.build"))
       val through =
         if List.exists (String.isPrefix "libraries ") written then written
@@ -1015,7 +1023,8 @@ struct
       "Logic and solvers",
       "Compiler and languages",
       "Foreign interfaces",
-      "Science and engineering"
+      "Science and engineering",
+      "Machine learning, NLP, and vision"
     ]
 
     fun extractAreaComment (text : string) : string option =
@@ -1410,7 +1419,60 @@ struct
       end
   end
 
+  (* the tools of the Makefile: each bin/NAME.rbc its text has a rule for *)
+  fun makefileTools () =
+    let
+      fun targets line =
+        let val (head,rest)=Substring.splitl (fn c => c <> #":") (Substring.full line)
+        in if String.isPrefix "bin/" line andalso not (Substring.isEmpty rest)
+           then List.filter (String.isSuffix ".rbc") (String.tokens Char.isSpace (Substring.string head)) else [] end
+      fun add (t,ts)=if List.exists (fn u => u=t) ts then ts else t :: ts
+    in List.rev (List.foldl add [] (List.concat (List.map targets (lines (read (fromRoot "Makefile")))))) end
+  (* a tool compiled as its rule in the Makefile says, into the run's
+     directory and at RUNE_LINT=2, whatever made the tree's own: the line of
+     the recipe that writes it (make -n, bin/rune.rbc taken as new, so that
+     every tool's is printed), with another -o *)
+  fun toolLint target =
+    let
+      val name=OS.Path.base (OS.Path.file target)
+      val out=run ^ "/tools/" ^ name
+      val ()=(rmTree out;mkdirs out)
+      fun failed why=say ("FAIL tools/" ^ name ^ ": " ^ why ^ "\n")
+      val flag=" -o " ^ target
+      fun joined (l :: m :: rest)=if String.isSuffix "\\" l then joined (String.substring (l,0,size l-1) ^ m :: rest) else l :: joined (m :: rest)
+        | joined ls=ls
+      fun redirected line=
+        let val (before',found)=Substring.position flag (Substring.full line)
+            val after'=if Substring.isEmpty found then found else Substring.triml (size flag) found
+        in if Substring.isEmpty found orelse not (Substring.isEmpty after' orelse Char.isSpace (Substring.sub (after',0))) then NONE
+           else SOME (Substring.string before' ^ " -o " ^ quote (out ^ "/" ^ name ^ ".rbc") ^ Substring.string after') end
+      val asked=exec {cmd=[env ("MAKE","make"),"-n","--no-print-directory","-W","bin/rune.rbc",target],dir=SOME root,stdin="",
+                      stdout=out ^ "/recipe",stderr=out ^ "/recipe.err",timeout=120}
+    in
+      if asked<>0 then failed ("make -n " ^ target ^ ": " ^ firstNonEmpty (out ^ "/recipe.err"))
+      else case List.mapPartial redirected (joined (lines (read (out ^ "/recipe")))) of
+        [compile] =>
+          let
+            val status=execEnv (setEnv ("RUNE_LINT","2"))
+              {cmd=["/bin/sh","-c",compile],dir=SOME root,stdin="",stdout=out ^ "/out",stderr=out ^ "/err",timeout=1500}
+            val said=lines (read (out ^ "/err"))
+            val error=case List.find (String.isSubstring "error") said of SOME l => l | NONE => firstNonEmpty (out ^ "/err")
+          in if status=0 then () else failed ("does not compile at RUNE_LINT=2: " ^ error ^ "\n  RUNE_LINT=2 " ^ compile) end
+      | found => failed (Int.toString (length found) ^ " lines of its recipe write it with -o, not one: make -n -W bin/rune.rbc " ^ target)
+    end
+  (* tools/NAME, a test of each tool of the Makefile, of the level campaign
+     and not the milestone's: what compiles a tool a test names is make's to
+     say, with the lints or without. Not the compiler, whose rule has it lint
+     itself, and which is there before anything else is made. Where the Makefile's text shows no tool
+     at all, tools/@none says so and fails *)
+  fun tools () =
+    tagged ["nightly","campaign-only","component:build","component:compiler"]
+      (Test.describe "tools" (case List.filter (fn t => t <> "bin/rune.rbc") (makefileTools ()) of
+          [] => [job "@none" ["build-tool-none"] []]
+        | all => List.map (fn t => job (OS.Path.base (OS.Path.file t)) ["build-tool-lint",t] []) all))
   fun command ["build-asm-check"]=SOME asmCheck
+    | command ["build-tool-lint",target]=SOME (fn () => toolLint target)
+    | command ["build-tool-none"]=SOME (fn () => say "FAIL tools: no rule of a bin/NAME.rbc in the Makefile's text (BuildChecks.makefileTools)\n")
     | command ["build-asm-faults"]=SOME asmFaults
     | command ["build-jit-compile"]=SOME compile
     | command ["build-jit-deep",name]=SOME (fn () => deep name)

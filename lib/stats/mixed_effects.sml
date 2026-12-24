@@ -9,7 +9,24 @@ struct
   structure D = TensorDtype
   structure L = Lapack
   structure B = Blas
-  structure S = SparseLinAlg
+  structure S =
+  struct
+    type csr_mat = SparseMat.f64
+    type spd_factor = real SparseChol.factor
+    val fromCsrReal = SparseMat.fromCsrReal
+    fun factorSparseSpd (a : csr_mat) : spd_factor =
+      SparseChol.factorize (SparseChol.analyze SparseChol.defaultOptions a, a)
+    val logDetFactor = SparseChol.logdet
+    val solveFactorMat = SparseChol.solveDense
+    fun solveFactor (fac : spd_factor, b : real vector) : real vector =
+      let
+        val n = Vector.length b
+        val rv = RealVector.tabulate (n, fn i => Vector.sub (b, i))
+        val sol = T.toRealVector (SparseChol.solveVec (fac, T.fromRealVector ([n], rv)))
+      in
+        Vector.tabulate (n, fn i => RealVector.sub (sol, i))
+      end
+  end
 
   datatype cov_struct =
       CovUnstructured
@@ -254,6 +271,24 @@ struct
                  | TensorError.SingularMatrix => StatsError.SingularMatrix
                  | TensorError.ConvergenceFailure => StatsError.ConvergenceFailure
                  | TensorError.LimitExceeded => StatsError.LimitExceeded
+                 | _ => StatsError.InvalidInput
+             in
+               StatsError.fail (sc, message)
+             end
+         | SparseError.SparseError {code, message} =>
+             let
+               val sc =
+                 case code of
+                   SparseError.NonFiniteInput => StatsError.NonFiniteInput
+                 | SparseError.DimensionMismatch => StatsError.ShapeMismatch
+                 | SparseError.IndexOutOfBounds => StatsError.ShapeMismatch
+                 | SparseError.NotSquare => StatsError.ShapeMismatch
+                 | SparseError.NotPositiveDefinite => StatsError.SingularMatrix
+                 | SparseError.SingularMatrix => StatsError.SingularMatrix
+                 | SparseError.Breakdown => StatsError.SingularMatrix
+                 | SparseError.ConvergenceFailure => StatsError.ConvergenceFailure
+                 | SparseError.LimitExceeded => StatsError.LimitExceeded
+                 | SparseError.FillLimitExceeded => StatsError.LimitExceeded
                  | _ => StatsError.InvalidInput
              in
                StatsError.fail (sc, message)

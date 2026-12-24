@@ -1,6 +1,6 @@
 # structure NnTokenizer
 
-[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning and AI &rsaquo; [Structures](../structures.md) &rsaquo; **NnTokenizer**
+[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **NnTokenizer**
 
 |  |  |
 | --- | --- |

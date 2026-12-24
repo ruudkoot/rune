@@ -1,0 +1,17 @@
+(* lib/sparse REPL session: :mark, :load sparse, idempotency, :reload!,
+   export boundary, and SparseRepl automatic pretty-printing across
+   SparseMat.t (F64 and C128), DynSparse.t, and SparseTensor.t *);
+:mark
+:load sparse
+:load sparse
+val f = SparseMat.fromTriplets TensorDtype.f64 {rows = 2, cols = 3, entries = [(0, 0, 1.0), (0, 2, ~2.5), (1, 1, 3.25)]};
+val c = DynSparse.pack (SparseMat.fromTriplets TensorDtype.c128 {rows = 2, cols = 2, entries = [(0, 0, {re = 1.0, im = ~0.5}), (1, 1, {re = 0.0, im = 2.0})]});
+DynSparse.pack f;
+val st = SparseTensor.fromEntries TensorDtype.f64 {shape = [2, 2, 2], entries = [([0, 0, 1], 1.5), ([1, 1, 0], ~0.75)]};
+SparseRepl.setPrintOptions {precision = 2, threshold = 3, edgeItems = 1, lineWidth = 80, spyWidth = 20, spyHeight = 10, showShape = true, showFormat = true, showDtype = true, unicode = false};
+SparseMat.eye TensorDtype.f64 5;
+SparseStorage.sub;
+:reload!
+SparseMat.eye TensorDtype.f64 2;
+:load sparse
+SparseMat.eye TensorDtype.i64 2;

@@ -25,7 +25,7 @@ This library is Rune-only: compiled, documented, and executed exclusively with
 | [`AUTOGRAD_ERROR`](sig/AUTOGRAD_ERROR.md) | Structured diagnostic error codes, payload type, exception, and failure helpers for `lib/autograd`. |
 | [`AUTOGRAD_REPL`](sig/AUTOGRAD_REPL.md) | REPL display formatters and automatic `Compiler.addPrettyPrinter` hooks for [`Dual.t`](sig/DUAL.md#type-t), [`Dual.hyper`](sig/DUAL.md#type-hyper), `'a TensorDual.t`, and `'a Autograd.var`. |
 | [`DUAL`](sig/DUAL.md) | First-order dual numbers (`t`) and second-order hyper-dual numbers (`hyper`) for exact forward-mode scalar differentiation. |
-| [`GRAD_CHECK`](sig/GRAD_CHECK.md) | Central finite-difference gradient and Hessian verification utilities for `'a Autograd.var` functions across `F64`, `F32`, `F16`, and `BF16`. |
+| [`GRAD_CHECK`](sig/GRAD_CHECK.md) | Central finite-difference gradient and Hessian verification utilities for `'a Autograd.var` functions across `F64`, `F32`, `F16`, `BF16`, `C128`, and `C64`. |
 | [`GRAD_LAPACK`](sig/GRAD_LAPACK.md) | Differentiable dense linear algebra primitives over `Lapack` with exact first- and higher-order reverse-mode adjoints and degeneracy broadening. |
 | [`TENSOR_DUAL`](sig/TENSOR_DUAL.md) | Forward-mode dual tensors pairing primal and tangent `'a Tensor.t` values for exact Jacobian-vector products (`jvp`) and forward-mode Jacobians (`jacfwd`). |
 

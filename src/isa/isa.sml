@@ -71,9 +71,8 @@ struct
      `code`, `fr` (the frame), `op`, `a` and `b` (the operands) are in scope;
      runeisa ends the case with break, and the body may leave the loop with
      return. A shared body is instead a function of runtime/stack/ops.h,
-     `op_<NAME> (vm, a, b)`, which the case calls and so does the code of
-     runeopt (runtime/native/native.c): it has only `vm`, `p`, `a` and `b`, and ends
-     with return. *)
+     `op_<NAME> (vm, a, b)`, which the case calls: it has only `vm`, `p`, `a`
+     and `b`, and ends with return. *)
   type instruction =
     {name : string,
      operands : (string * kind) list,    (* each operand's letter and kind *)
@@ -93,7 +92,14 @@ struct
       Raises                (* raises an exception of the program *)
     | ReadsHeap             (* reads a mutable object: a ref, an array *)
     | WritesHeap            (* writes one *)
-    | Allocates             (* makes an object *)
+    | Allocates             (* makes an object no primitive changes: a
+                               string, a vector, a tuple of results *)
+    | AllocatesMutable      (* makes one a primitive may change: a ref, an
+                               array, a bytearray, a realarray, a
+                               suspension. Two calls make two objects, so
+                               that neither may stand for the other, where
+                               two of Allocates' may be one
+                               (ir-and-optimization D5, D10; Runtime.same) *)
     | RoundingMode          (* its result depends on the rounding mode, which
                                real_set_round changes: it is not moved across
                                that call *)
@@ -180,6 +186,73 @@ struct
      program resumed at RESULT finds it there and the loop takes the
      program again after it (src/isa/regs.sml). *)
   fun imagePrimitive (p : primitive) = hasEffect (p, SavesImage) orelse hasEffect (p, NewWorld)
+
+  (* What the compiler's passes are told of a primitive's effects
+     (Prims.effectsAt, and Effects in lib/compiler/core; ir-and-optimization
+     D5, M4): its effects as bits of an int, and the kinds of mutable object
+     it may read and write, so that a pass may share a read of one kind past
+     a write of another. The bits: *)
+  val bitRaises = 1
+  val bitReads = 2
+  val bitWrites = 4
+  val bitAllocates = 8
+  val bitAllocatesMutable = 16
+  val bitRoundingMode = 32
+  val bitSystem = 64          (* System, SavesImage, NewWorld: anything at all *)
+  (* The kinds, each a type of the descriptions -- a ref, an array, a
+     bytearray, a realarray -- and the rest of what a primitive may change
+     (a suspension, the runtime's state); the rounding mode is a kind of its
+     own, which RoundingMode reads and real_set_round, a System primitive,
+     writes. *)
+  val kindRef = 1
+  val kindArray = 2
+  val kindBytes = 4
+  val kindReals = 8
+  val kindOther = 16
+  val kindRounding = 32
+  val allKinds = 63
+
+  fun effectBits (p : primitive) : int =
+    List.foldl (fn (e, b) =>
+                  let
+                    val bit =
+                      case e of
+                        Raises => bitRaises | ReadsHeap => bitReads | WritesHeap => bitWrites
+                      | Allocates => bitAllocates | AllocatesMutable => bitAllocatesMutable
+                      | RoundingMode => bitRoundingMode | System => bitSystem | SavesImage => bitSystem
+                      | NewWorld => bitSystem
+                  in
+                    if (b div bit) mod 2 = 1 then b else b + bit
+                  end)
+               0 (#effects p)
+
+  (* the kinds of mutable object among a primitive's parameters: those it
+     reads or writes, where it does (a description that reads or writes
+     names the object as a parameter); the rest where it names none *)
+  fun argumentKinds (params : ty list) : int =
+    let
+      fun kind t =
+        case t of
+          TCon ("ref", [_]) => kindRef
+        | TCon ("array", [_]) => kindArray
+        | TCon ("bytearray", []) => kindBytes
+        | TCon ("realarray", []) => kindReals
+        | _ => 0
+      fun add (t, k) = let val b = kind t in if b = 0 orelse (k div b) mod 2 = 1 then k else k + b end
+      val k = List.foldl add 0 params
+    in
+      if k = 0 then kindOther else k
+    end
+
+  (* the kinds it may read and those it may write *)
+  fun readKinds (params : ty list, p : primitive) : int =
+    if hasEffect (p, System) orelse hasEffect (p, SavesImage) orelse hasEffect (p, NewWorld) then allKinds
+    else (if hasEffect (p, ReadsHeap) then argumentKinds params else 0)
+         + (if hasEffect (p, RoundingMode) then kindRounding else 0)
+  fun writeKinds (params : ty list, p : primitive) : int =
+    if hasEffect (p, System) orelse hasEffect (p, SavesImage) orelse hasEffect (p, NewWorld) then allKinds
+    else if hasEffect (p, WritesHeap) then argumentKinds params
+    else 0
 
   (* An instruction after which control does not go on to the next. *)
   fun ends (i : instruction) =
@@ -316,9 +389,29 @@ struct
             (Branch, NONE) => raise Bad ("instruction " ^ #name i ^ " branches without a label")
           | (Jump, NONE) => raise Bad ("instruction " ^ #name i ^ " jumps without a label")
           | _ => ()))
+      (* a type a primitive may change after it is made (AllocatesMutable) *)
+      fun mutable t =
+        case t of
+          TCon ("ref", [_]) => true
+        | TCon ("array", [_]) => true
+        | TCon ("bytearray", []) => true
+        | TCon ("realarray", []) => true
+        | TCon ("susp", [_]) => true
+        | _ => false
       fun prim (p : primitive) =
         (if #arity p < 0 orelse #arity p > 255 then raise Bad ("primitive " ^ #name p ^ " has an arity out of range") else ();
-         ignore (primType p))
+         let val (_, result) = primType p
+         in
+           (* a mutable object made is AllocatesMutable, never Allocates,
+              which a pass may share (ir-and-optimization D5) *)
+           if hasEffect (p, Allocates) andalso hasEffect (p, AllocatesMutable) then
+             raise Bad ("primitive " ^ #name p ^ " says both Allocates and AllocatesMutable")
+           else if hasEffect (p, Allocates) andalso mutable result andalso not (hasEffect (p, System)) then
+             raise Bad ("primitive " ^ #name p ^ " makes a mutable object: AllocatesMutable, not Allocates")
+           else if hasEffect (p, AllocatesMutable) andalso not (mutable result) then
+             raise Bad ("primitive " ^ #name p ^ " says AllocatesMutable of a result no primitive changes")
+           else ()
+         end)
     in
       unique ("instruction", List.map #name instrs);
       unique ("primitive", List.map #name prims);

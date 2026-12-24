@@ -21,6 +21,7 @@ struct
 
   (* the stages there are, for --dump-after: rhc's, then those from Mid on *)
   val stages = ["read", "desugar"] @ RhcSimplify.names () @ ["coretomid"] @ MidPipeline.stageNames MidPipeline.standardPasses
+               @ ["native"]
 
   fun version () = print ("rhc " ^ Config.version ^ " (identity " ^ Config.identity ^ ")\n")
 
@@ -124,27 +125,31 @@ struct
     end
     handle CoreInterp.Stuck msg => (flush (); eprint ("rhc: the Core interpreter is stuck: " ^ msg ^ "\n"); 1)
 
-  (* the bytecode of p, written to out: Core to Mid's text, read as Mid,
-     the passes any front end may run (MidPipeline.standardPasses: Rune's,
-     with no expand, which is SML's), Lower and the target *)
+  (* no native code to be made of the program, or no executable (--native) *)
+  exception NoNative of string
+
+  (* the bytecode of p, written to out: Core to Mid's Mid, the passes any
+     front end may run (MidPipeline.standardPasses: Rune's, with no
+     expand, which is SML's), Lower and the target *)
   fun compile (opts : RhcOptions.options, files : string list, p : Core.program, out : string) : int =
     let
       val () = CoreToMid.checking := Pass.linting' 2
-      val text =
-        Pass.stage {name = "coretomid", showIn = NONE, show = fn s => s, check = fn _ => (), size = String.size}
-                   (fn p => CoreToMid.program ({fault = #fault opts}, p)) p
-      (* Mid's text that Mid's reader refuses is a bug of Core to Mid *)
-      fun parse text =
-        MidText.parse text
-        handle MidText.Syntax msg => raise Error.Bug ("Mid's reader refuses what Core to Mid wrote: " ^ msg)
-      val mid = MidPipeline.midStage NONE parse text
+      val mid =
+        MidPipeline.midStage NONE (fn p => p)
+          (Pass.stage {name = "coretomid", showIn = NONE, show = MidText.show, check = fn _ => (), size = Mid.size}
+                      (fn p => CoreToMid.program ({fault = #fault opts}, p)) p)
       val low = MidPipeline.lowOfMid MidPipeline.standardPasses mid
       (* the register machine's names in a dump of its code, as rune's
          driver sets them; the stack machine's are Code's own *)
       val () = if !CompilerSettings.target = "registers" then Code.opcodeNames := RegCodes.names else ()
       val code = MidPipeline.targetStage low
-    in Emit.writeFileAs (MidPipeline.fingerprint (), out, code); 0 end
-    handle CoreToMid.Unsupported msg =>
+    in
+      Emit.writeFileAs (MidPipeline.fingerprint (), out, code);
+      MidNative.write (out, NoNative);
+      0
+    end
+    handle NoNative msg => (eprint ("rhc: error: " ^ msg ^ "\n"); 1)
+         | CoreToMid.Unsupported msg =>
              (eprint (String.concatWith ", " files ^ ": error: rhc cannot compile this yet: " ^ msg ^ "\n"); 1)
          | CoreToMid.Breach msg => (eprint ("rhc: lint after coretomid: internal compiler error: " ^ msg ^ "\n"); 1)
 
@@ -312,9 +317,11 @@ struct
                   :: List.map (fn f => let val text = readFile f in (OS.Path.base (OS.Path.file f), text, fn () => parsed (f, text)) end)
                               (#readCore opts)
       val (built, cores) = List.foldl build ([], []) units
-      (* M21's C: the units' Core joined, what main reaches compiled whole,
-         its bytecode kept by the hash of that Core (the link memo), which
-         covers all the back end reads *)
+      (* M21's C: the units' Core joined, what main reaches compiled whole
+         as a whole compile compiles it, the Core simplifier's passes of the
+         level and all (RhcSimplify.run), its bytecode kept by the hash of
+         that Core and the simplifier's options that the configuration does
+         not hold (the link memo), which covers all the link reads *)
       fun linkWhole () =
         let
           val reached = CoreUnits.reach (CoreUnits.join cores, ["main"])
@@ -322,17 +329,25 @@ struct
                      [] => ()
                    | xs => raise RhcUnits.Error ("imported and defined by no unit: " ^ String.concatWith ", " xs)
           val () = check ("the program", reached)
-          val key = RhcStore.key ("link", [("core", Pickle.hash (CoreText.show reached))])
+          val simplifier = String.concatWith ","
+                             [case !RhcOptions.eta of CoreSimplify.Pedantic => "pedantic" | CoreSimplify.Ghc => "ghc",
+                              if !RhcOptions.cheap then "cheap" else "no-cheap",
+                              if !CoreStrict.enabled then "strictness" else "no-strictness"]
+          val key = RhcStore.key ("link", [("core", Pickle.hash (CoreText.show reached)), ("simplifier", simplifier)])
           fun bytesOf f = Byte.bytesToString (FileIo.readBytes f)
           fun write (f, b) = FileIo.writeBytes (f, Byte.stringToBytes b)
           fun said what = if #showUnits opts then eprint ("rhc: link: " ^ what ^ "\n") else ()
+          (* with --native the program is compiled, for its native code, and
+             what is in out may be its executable *)
+          val memo = not (!CompilerSettings.native)
         in
-          case lookup key (RhcStore.holds {level = RhcStoreConfig.codeLevel (), current = fn _ => "?"}) of
+          case if memo then lookup key (RhcStore.holds {level = RhcStoreConfig.codeLevel (), current = fn _ => "?"}) else NONE of
             SOME (UnitStore.Found ({sections, ...}, _)) => (said "taken"; write (out, #parts sections 0); 0)
           | _ =>
-              let val status = compile (opts, #readCore opts, reached, out)
+              let val status = compile (opts, #readCore opts, RhcSimplify.run (#readCore opts, true, reached), out)
               in
-                if status = 0 then (keep (key, [], RhcStoreConfig.codeLevel (), {iface = "", parts = fn _ => bytesOf out, count = 1}); said "compiled") else ();
+                if status = 0 then (if memo then keep (key, [], RhcStoreConfig.codeLevel (), {iface = "", parts = fn _ => bytesOf out, count = 1}) else ();
+                                     said "compiled") else ();
                 status
               end
         end
@@ -455,14 +470,16 @@ struct
      and compile, after those --layer names in units *)
   val snapshot : string option ref = ref NONE
 
-  (* --share DIR, where rhc's libraries are, and --snapshot DIR, which the
-     wrapper bin/rhc gives; and --language=EDITION, which selects the
+  (* --share DIR, where rhc's libraries are, --snapshot DIR and --runtime
+     DIR, what --native links an executable with, which the wrapper bin/rhc
+     gives; and --language=EDITION, which selects the
      library DIR/EDITION (the haskell2010 roadmap's D1), the last one given,
      and which RhcSyntax reads as the edition every module starts from *)
   fun share args =
     case args of
       "--share" :: d :: rest => (RhcLibrary.share := SOME d; share rest)
     | "--snapshot" :: d :: rest => (snapshot := SOME d; share rest)
+    | "--runtime" :: d :: rest => (CompilerSettings.runtimeDir := SOME d; share rest)
     | ["--share"] => raise RhcOptions.Usage "--share takes a directory"
     | "--language=haskell98" :: rest => (RhcLibrary.select HsLanguage.Haskell98; "--language=haskell98" :: share rest)
     | "--language=haskell2010" :: rest => (RhcLibrary.select HsLanguage.Haskell2010; "--language=haskell2010" :: share rest)

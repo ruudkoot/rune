@@ -438,6 +438,8 @@ struct
     else Int.min (Array.maxLen, Vector.maxLen)
   val maxString = rt_max_length 1
   fun string_concat (a, b) = if String.size a > maxString - String.size b then raise Size else a ^ b
+  fun string_concat3 (a, b, c) = string_concat (string_concat (a, b), c)
+  fun string_concat4 (a, b, c, d) = string_concat (string_concat3 (a, b, c), d)
   fun string_extract (s, i, n) = String.substring (s, i, n)
   val string_lt = String.<
   val string_le = String.<=
@@ -501,6 +503,39 @@ struct
     else ArraySlice.copy {src = ArraySlice.slice (src, si, SOME n), dst = dst, di = di}
   fun vector_from_list l = if longer (l, maxLen) then raise Size else Vector.fromList l
   fun array_to_vector a = Array.vector a
+  (* the host has no array to make a vector in place: a copy is the same
+     vector, and nothing holds the array after it *)
+  fun array_freeze a = Array.vector a
+  (* ---- PackWord's words: element i of a run of bytes as a word of a form,
+     the element's width w in bytes, 1 to 8, plus 16 where its most
+     significant byte comes first ---- *)
+  local
+    fun form f =
+      if f < 1 orelse f > 24 orelse f mod 16 < 1 orelse f mod 16 > 8 then raise Fail "word form"
+      else (f mod 16, f > 16)
+    (* element i of width w lies in len bytes, found without the product *)
+    fun inside (i, w, len) = i >= 0 andalso len >= w andalso i <= (len - w) div w
+    fun read (byte, len) (i, f) =
+      let
+        val (w, big) = form f
+        fun go (k, acc) =
+          if k >= w then acc
+          else go (k + 1, Word64.orb (Word64.<< (acc, 0w8),
+                                      Word64.fromInt (byte (w * i + (if big then k else w - 1 - k)))))
+      in if inside (i, w, len) then go (0, 0w0) else raise Subscript end
+  in
+    fun bytes_sub_word (a, i, f) = read (fn j => Word8.toInt (Word8Array.sub (a, j)), Word8Array.length a) (i, f)
+    fun string_sub_word (s, i, f) = read (fn j => Char.ord (String.sub (s, j)), String.size s) (i, f)
+    fun bytes_update_word (a, i, f, x) =
+      let
+        val (w, big) = form f
+        fun go (k, x) =
+          if k >= w then ()
+          else (Word8Array.update (a, w * i + (if big then w - 1 - k else k),
+                                   Word8.fromInt (Word64.toInt (Word64.andb (x, 0wxFF))));
+                go (k + 1, Word64.>> (x, 0w8)))
+      in if inside (i, w, Word8Array.length a) then go (0, x) else raise Subscript end
+  end
   val vector_length = Vector.length
   val vector_sub = Vector.sub
   fun vector_concat (a, b) =
@@ -794,6 +829,7 @@ struct
          SOME (Writer fd) => (writeAll (fd, s); true)
        | _ => (lastError := OS.errorMsg Posix.Error.badf; false))
       handle OS.SysErr (msg, e) => (lastError := msg; noteError e; false)
+  fun file_write_char (h, c) = file_write (h, String.str c)
 
   (* false where the system's flush fails (a full device), its error kept;
      a file's writer writes at once, so it has nothing to flush *)

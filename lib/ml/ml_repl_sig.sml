@@ -8,7 +8,7 @@
    `MlCluster.kmeans_model`, and `MlDimReduce.pca_model`. In batch programs
    compiled by `rune`, printer registration is a zero-cost no-op.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_REPL =
 sig
   (* Global mutable reference holding the active REPL ML print options. *)

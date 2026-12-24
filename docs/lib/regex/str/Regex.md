@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`REGEX`](../sig/REGEX.md) |
 | Status | required |
-| Members | 16 |
+| Members | 18 |
 | Tests | not listed |
 | Source | [lib/regex/regex.sml](../../../../lib/regex/regex.sml) |
 
@@ -23,7 +23,7 @@ What each means is on [`REGEX`](../sig/REGEX.md); the types are this structure's
 |  | Member | Is |
 | --- | --- | --- |
 | datatype | [`analyze_part`](../sig/REGEX.md#type-analyze_part) | `NonMatch` &#124; `Match` |
-| datatype | [`dialect`](../sig/REGEX.md#type-dialect) | `Xsd1_1` &#124; `XPath3_1` &#124; `IRegexp` &#124; `IRegexpSearch` |
+| datatype | [`dialect`](../sig/REGEX.md#type-dialect) | `Xsd1_1` &#124; `XPath3_1` &#124; `IRegexp` &#124; `IRegexpSearch` &#124; `PcreLite` |
 | type | [`flags`](../sig/REGEX.md#type-flags) | `{caseInsensitive : bool, dotAll : bool, ignoreWhitespace : bool, literal : bool, multiLine : bool}` |
 | type | [`match_result`](../sig/REGEX.md#type-match_result) | `{groups : span option vector, whole : span}` |
 | type | [`regex`](../sig/REGEX.md#type-regex) | *a type of its own* |
@@ -34,6 +34,8 @@ What each means is on [`REGEX`](../sig/REGEX.md); the types are this structure's
 | val | [`defaultFlags`](../sig/REGEX.md#val-defaultflags) | `flags` |
 | val | [`findAll`](../sig/REGEX.md#val-findall) | `regex * string -> match_result list` |
 | val | [`findFirst`](../sig/REGEX.md#val-findfirst) | `regex * string -> match_result option` |
+| val | [`findFrom`](../sig/REGEX.md#val-findfrom) | `regex * string * int -> match_result option` |
+| val | [`groupNames`](../sig/REGEX.md#val-groupnames) | `regex -> (string * int) list` |
 | val | [`isMatch`](../sig/REGEX.md#val-ismatch) | `regex * string -> bool` |
 | val | [`matchesZeroLength`](../sig/REGEX.md#val-matcheszerolength) | `regex -> bool` |
 | val | [`replace`](../sig/REGEX.md#val-replace) | `regex * string * string -> string` |

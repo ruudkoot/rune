@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor math/float math/stats ml *)
+(* libraries: test/unit random tensor sparse math/float math/stats ml *)
 (* Unit tests for MlDimReduce: PCA (Full/Auto/Randomized SVD + whitening +
    fromPcaSpec), IncrementalPCA (streaming partialFit), TruncatedSVD (dense +
    sparse CSR + fromTruncatedSvdSpec), KernelPCA (linear/RBF/poly/sigmoid/
@@ -153,7 +153,7 @@ struct
       val x = MlDataset.makeLowRankMatrix {
         nSamples = 50, nFeatures = 10, effectiveRank = 3, tailStrength = 0.02, seed = 0w21
       }
-      val xSp = SparseLinAlg.fromTensor {tol = 0.0} x
+      val xSp = SparseMat.fromTensor {tol = 0.0} x
       val cfg : MlDimReduce.truncated_svd_config = {nComponents = 3, nIter = 5, seed = 0w19}
       val mDense = MlDimReduce.fitTruncatedSvd cfg (MlMatrix.Dense x)
       val mSparse = MlDimReduce.fitTruncatedSvd cfg (MlMatrix.Sparse xSp)
@@ -450,7 +450,7 @@ struct
       check ("SpectralEmbedding KNN & RBF shapes",
         Tensor.shape (MlDimReduce.spectralEmbedding mSpecKnn) = [45, 2] andalso
         Tensor.shape (MlDimReduce.spectralEmbedding mSpecRbf) = [45, 2] andalso
-        SparseLinAlg.rows (MlDimReduce.spectralEmbedAffinity mSpecKnn) = 45)
+        SparseMat.rows (MlDimReduce.spectralEmbedAffinity mSpecKnn) = 45)
     end
 
   fun testTsneAndUmap () =

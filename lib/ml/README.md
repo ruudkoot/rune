@@ -1,13 +1,13 @@
 # Classical machine learning
 
-<!-- Area: Machine learning and AI -->
+<!-- Area: Machine learning, NLP, and vision -->
 
 Pure Standard ML '97 classical machine learning foundations, dense and sparse
 design-matrix validation, benchmark and synthetic datasets, comprehensive
 evaluation metrics, and composable estimator pipelines.
 
 Provides `MlError` for structured error codes and pre-allocation resource
-limits; `MlMatrix` for dense `Tensor.f64` and sparse `SparseLinAlg.csr_mat`
+limits; `MlMatrix` for dense `Tensor.f64` and sparse `SparseMat.f64`
 design matrices, label/target/weight validation, and row indexing; `MlDataset`
 for embedded Iris and Wine benchmarks and deterministic synthetic generators;
 `MlMetrics` for classification, regression, clustering, ranking, and calibration

@@ -1,0 +1,517 @@
+{
+ "signatures": {
+  "GRAD_FFT": {
+   "doc": "Differentiable Fourier, trigonometric, STFT, Mel, FFT convolution, and\nwavelet primitives over native complex and real `lib/autograd` variables.\n\nSupports both first-order and higher-order (`withCreateGraph true`, `hvp`,\n`hessian`) conjugate-Wirtinger reverse-mode differentiation via\n`Autograd.customVjpHigherOrder`.\n\n**Equivalents** `torch.fft`, `jax.numpy.fft`, `ChainRules.jl`\n\n",
+   "page": "sig/GRAD_FFT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "log_mel_opts",
+     "spec": "type log_mel_opts = {\n  mel : Stft.mel_spectrogram_opts,\n  refVal : real,\n  amin : real,\n  topDb : real option\n}",
+     "doc": "Configuration for `logMelSpectrogram` specifying Mel spectrogram options, reference power, floor, and dynamic-range clamp.\n\n",
+     "page": "sig/GRAD_FFT.md#type-log_mel_opts"
+    },
+    {
+     "kind": "val",
+     "name": "defaultLogMelOpts",
+     "spec": "val defaultLogMelOpts : log_mel_opts",
+     "doc": "Default `logMelSpectrogram` options (`refVal = 1.0`, `amin = 1.0e~10`, `topDb = SOME 80.0`).\n\n**Example** `#amin defaultLogMelOpts > 0.0`\n\n",
+     "page": "sig/GRAD_FFT.md#val-defaultlogmelopts"
+    },
+    {
+     "kind": "val",
+     "name": "fft",
+     "spec": "val fft : Autograd.c128 -> Autograd.c128",
+     "doc": "`fft x` computes the differentiable 1-D forward DFT along the last axis of `x` (`Backward` norm).\n\n**Equivalents** `torch.fft.fft`, `jax.numpy.fft.fft`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n**Example** `Tensor.shape (Autograd.primal (fft (Autograd.const (Tensor.zeros TensorDtype.c128 [4])))) = [4]`\n\n",
+     "page": "sig/GRAD_FFT.md#val-fft"
+    },
+    {
+     "kind": "val",
+     "name": "ifft",
+     "spec": "val ifft : Autograd.c128 -> Autograd.c128",
+     "doc": "`ifft x` computes the differentiable 1-D inverse DFT along the last axis of `x` (`Backward` norm).\n\n**Equivalents** `torch.fft.ifft`, `jax.numpy.fft.ifft`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-ifft"
+    },
+    {
+     "kind": "val",
+     "name": "fftOpts",
+     "spec": "val fftOpts : Fft.opts1d -> Autograd.c128 -> Autograd.c128",
+     "doc": "`fftOpts opts x` computes the differentiable 1-D forward DFT of `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-fftopts"
+    },
+    {
+     "kind": "val",
+     "name": "ifftOpts",
+     "spec": "val ifftOpts : Fft.opts1d -> Autograd.c128 -> Autograd.c128",
+     "doc": "`ifftOpts opts x` computes the differentiable 1-D inverse DFT of `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-ifftopts"
+    },
+    {
+     "kind": "val",
+     "name": "fft2",
+     "spec": "val fft2 : Autograd.c128 -> Autograd.c128",
+     "doc": "`fft2 x` computes the differentiable 2-D forward DFT over the last two axes of `x`.\n\n**Equivalents** `torch.fft.fft2`, `jax.numpy.fft.fft2`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-fft2"
+    },
+    {
+     "kind": "val",
+     "name": "ifft2",
+     "spec": "val ifft2 : Autograd.c128 -> Autograd.c128",
+     "doc": "`ifft2 x` computes the differentiable 2-D inverse DFT over the last two axes of `x`.\n\n**Equivalents** `torch.fft.ifft2`, `jax.numpy.fft.ifft2`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-ifft2"
+    },
+    {
+     "kind": "val",
+     "name": "fftn",
+     "spec": "val fftn : Fft.optsNd -> Autograd.c128 -> Autograd.c128",
+     "doc": "`fftn opts x` computes the differentiable N-D forward DFT of `x` over `axes` and `s` in `opts`.\n\n**Equivalents** `torch.fft.fftn`, `jax.numpy.fft.fftn`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-fftn"
+    },
+    {
+     "kind": "val",
+     "name": "ifftn",
+     "spec": "val ifftn : Fft.optsNd -> Autograd.c128 -> Autograd.c128",
+     "doc": "`ifftn opts x` computes the differentiable N-D inverse DFT of `x` over `axes` and `s` in `opts`.\n\n**Equivalents** `torch.fft.ifftn`, `jax.numpy.fft.ifftn`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-ifftn"
+    },
+    {
+     "kind": "val",
+     "name": "fftC64",
+     "spec": "val fftC64 : Autograd.c64 -> Autograd.c64",
+     "doc": "`fftC64 x` computes the differentiable 1-D forward DFT of `c64` variable `x` along its last axis.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-fftc64"
+    },
+    {
+     "kind": "val",
+     "name": "ifftC64",
+     "spec": "val ifftC64 : Autograd.c64 -> Autograd.c64",
+     "doc": "`ifftC64 x` computes the differentiable 1-D inverse DFT of `c64` variable `x` along its last axis.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-ifftc64"
+    },
+    {
+     "kind": "val",
+     "name": "fftOptsC64",
+     "spec": "val fftOptsC64 : Fft.opts1d -> Autograd.c64 -> Autograd.c64",
+     "doc": "`fftOptsC64 opts x` computes the differentiable 1-D forward DFT of `c64` variable `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-fftoptsc64"
+    },
+    {
+     "kind": "val",
+     "name": "ifftOptsC64",
+     "spec": "val ifftOptsC64 : Fft.opts1d -> Autograd.c64 -> Autograd.c64",
+     "doc": "`ifftOptsC64 opts x` computes the differentiable 1-D inverse DFT of `c64` variable `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-ifftoptsc64"
+    },
+    {
+     "kind": "val",
+     "name": "fftnC64",
+     "spec": "val fftnC64 : Fft.optsNd -> Autograd.c64 -> Autograd.c64",
+     "doc": "`fftnC64 opts x` computes the differentiable N-D forward DFT of `c64` variable `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-fftnc64"
+    },
+    {
+     "kind": "val",
+     "name": "ifftnC64",
+     "spec": "val ifftnC64 : Fft.optsNd -> Autograd.c64 -> Autograd.c64",
+     "doc": "`ifftnC64 opts x` computes the differentiable N-D inverse DFT of `c64` variable `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-ifftnc64"
+    },
+    {
+     "kind": "val",
+     "name": "rfft",
+     "spec": "val rfft : Autograd.f64 -> Autograd.c128",
+     "doc": "`rfft x` computes the differentiable 1-D real-to-complex forward DFT along the last axis of `x`.\n\n**Equivalents** `torch.fft.rfft`, `jax.numpy.fft.rfft`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n**Example** `Tensor.shape (Autograd.primal (rfft (Autograd.const (Tensor.zeros TensorDtype.f64 [6])))) = [4]`\n\n",
+     "page": "sig/GRAD_FFT.md#val-rfft"
+    },
+    {
+     "kind": "val",
+     "name": "irfft",
+     "spec": "val irfft : int option -> Autograd.c128 -> Autograd.f64",
+     "doc": "`irfft nOpt z` computes the differentiable 1-D complex-to-real inverse DFT along the last axis of `z`.\n\n**Equivalents** `torch.fft.irfft`, `jax.numpy.fft.irfft`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-irfft"
+    },
+    {
+     "kind": "val",
+     "name": "rfftOpts",
+     "spec": "val rfftOpts : Fft.opts1d -> Autograd.f64 -> Autograd.c128",
+     "doc": "`rfftOpts opts x` computes the differentiable 1-D real-to-complex DFT of `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-rfftopts"
+    },
+    {
+     "kind": "val",
+     "name": "irfftOpts",
+     "spec": "val irfftOpts : Fft.opts1d -> Autograd.c128 -> Autograd.f64",
+     "doc": "`irfftOpts opts z` computes the differentiable 1-D complex-to-real inverse DFT of `z` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-irfftopts"
+    },
+    {
+     "kind": "val",
+     "name": "rfft2",
+     "spec": "val rfft2 : Autograd.f64 -> Autograd.c128",
+     "doc": "`rfft2 x` computes the differentiable 2-D real-to-complex DFT over the last two axes of `x`.\n\n**Equivalents** `torch.fft.rfft2`, `jax.numpy.fft.rfft2`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-rfft2"
+    },
+    {
+     "kind": "val",
+     "name": "irfft2",
+     "spec": "val irfft2 : (int * int) option -> Autograd.c128 -> Autograd.f64",
+     "doc": "`irfft2 sOpt z` computes the differentiable 2-D complex-to-real inverse DFT over the last two axes of `z`.\n\n**Equivalents** `torch.fft.irfft2`, `jax.numpy.fft.irfft2`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-irfft2"
+    },
+    {
+     "kind": "val",
+     "name": "rfftn",
+     "spec": "val rfftn : Fft.optsNd -> Autograd.f64 -> Autograd.c128",
+     "doc": "`rfftn opts x` computes the differentiable N-D real-to-complex DFT of `x` using `opts`.\n\n**Equivalents** `torch.fft.rfftn`, `jax.numpy.fft.rfftn`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-rfftn"
+    },
+    {
+     "kind": "val",
+     "name": "irfftn",
+     "spec": "val irfftn : Fft.optsNd -> Autograd.c128 -> Autograd.f64",
+     "doc": "`irfftn opts z` computes the differentiable N-D complex-to-real inverse DFT of `z` using `opts`.\n\n**Equivalents** `torch.fft.irfftn`, `jax.numpy.fft.irfftn`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-irfftn"
+    },
+    {
+     "kind": "val",
+     "name": "rfftF32",
+     "spec": "val rfftF32 : Autograd.f32 -> Autograd.c64",
+     "doc": "`rfftF32 x` computes the differentiable 1-D real-to-complex DFT of `f32` variable `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-rfftf32"
+    },
+    {
+     "kind": "val",
+     "name": "irfftF32",
+     "spec": "val irfftF32 : int option -> Autograd.c64 -> Autograd.f32",
+     "doc": "`irfftF32 nOpt z` computes the differentiable 1-D complex-to-real inverse DFT of `c64` variable `z`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-irfftf32"
+    },
+    {
+     "kind": "val",
+     "name": "rfftOptsF32",
+     "spec": "val rfftOptsF32 : Fft.opts1d -> Autograd.f32 -> Autograd.c64",
+     "doc": "`rfftOptsF32 opts x` computes the differentiable 1-D real-to-complex DFT of `f32` variable `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-rfftoptsf32"
+    },
+    {
+     "kind": "val",
+     "name": "irfftOptsF32",
+     "spec": "val irfftOptsF32 : Fft.opts1d -> Autograd.c64 -> Autograd.f32",
+     "doc": "`irfftOptsF32 opts z` computes the differentiable 1-D complex-to-real inverse DFT of `c64` variable `z` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-irfftoptsf32"
+    },
+    {
+     "kind": "val",
+     "name": "rfftnF32",
+     "spec": "val rfftnF32 : Fft.optsNd -> Autograd.f32 -> Autograd.c64",
+     "doc": "`rfftnF32 opts x` computes the differentiable N-D real-to-complex DFT of `f32` variable `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-rfftnf32"
+    },
+    {
+     "kind": "val",
+     "name": "irfftnF32",
+     "spec": "val irfftnF32 : Fft.optsNd -> Autograd.c64 -> Autograd.f32",
+     "doc": "`irfftnF32 opts z` computes the differentiable N-D complex-to-real inverse DFT of `c64` variable `z` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-irfftnf32"
+    },
+    {
+     "kind": "val",
+     "name": "hfft",
+     "spec": "val hfft : Fft.opts1d -> Autograd.c128 -> Autograd.f64",
+     "doc": "`hfft opts z` computes the differentiable real DFT of Hermitian-symmetric `c128` spectrum `z`.\n\n**Equivalents** `torch.fft.hfft`, `jax.numpy.fft.hfft`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-hfft"
+    },
+    {
+     "kind": "val",
+     "name": "ihfft",
+     "spec": "val ihfft : Fft.opts1d -> Autograd.f64 -> Autograd.c128",
+     "doc": "`ihfft opts x` computes the differentiable inverse of `hfft` returning a Hermitian-symmetric spectrum.\n\n**Equivalents** `torch.fft.ihfft`, `jax.numpy.fft.ihfft`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-ihfft"
+    },
+    {
+     "kind": "val",
+     "name": "hfftC64",
+     "spec": "val hfftC64 : Fft.opts1d -> Autograd.c64 -> Autograd.f32",
+     "doc": "`hfftC64 opts z` computes the differentiable single-precision real DFT of Hermitian-symmetric `c64` spectrum `z`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-hfftc64"
+    },
+    {
+     "kind": "val",
+     "name": "ihfftF32",
+     "spec": "val ihfftF32 : Fft.opts1d -> Autograd.f32 -> Autograd.c64",
+     "doc": "`ihfftF32 opts x` computes the differentiable single-precision inverse of `hfftC64`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-ihfftf32"
+    },
+    {
+     "kind": "val",
+     "name": "dct",
+     "spec": "val dct : Autograd.f64 -> Autograd.f64",
+     "doc": "`dct x` computes the differentiable 1-D Type-II forward DCT along the last axis of `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n**Example** `Tensor.shape (Autograd.primal (dct (Autograd.const (Tensor.ones TensorDtype.f64 [4])))) = [4]`\n\n",
+     "page": "sig/GRAD_FFT.md#val-dct"
+    },
+    {
+     "kind": "val",
+     "name": "idct",
+     "spec": "val idct : Autograd.f64 -> Autograd.f64",
+     "doc": "`idct x` computes the differentiable 1-D Type-II inverse DCT along the last axis of `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-idct"
+    },
+    {
+     "kind": "val",
+     "name": "dctOpts",
+     "spec": "val dctOpts : Dct.opts1d -> Autograd.f64 -> Autograd.f64",
+     "doc": "`dctOpts opts x` computes the differentiable 1-D forward DCT (Types I-IV) of `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-dctopts"
+    },
+    {
+     "kind": "val",
+     "name": "idctOpts",
+     "spec": "val idctOpts : Dct.opts1d -> Autograd.f64 -> Autograd.f64",
+     "doc": "`idctOpts opts x` computes the differentiable 1-D inverse DCT (Types I-IV) of `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-idctopts"
+    },
+    {
+     "kind": "val",
+     "name": "dct2",
+     "spec": "val dct2 : Autograd.f64 -> Autograd.f64",
+     "doc": "`dct2 x` computes the differentiable 2-D Type-II forward DCT over the last two axes of `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-dct2"
+    },
+    {
+     "kind": "val",
+     "name": "idct2",
+     "spec": "val idct2 : Autograd.f64 -> Autograd.f64",
+     "doc": "`idct2 x` computes the differentiable 2-D Type-II inverse DCT over the last two axes of `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-idct2"
+    },
+    {
+     "kind": "val",
+     "name": "dctn",
+     "spec": "val dctn : Dct.optsNd -> Autograd.f64 -> Autograd.f64",
+     "doc": "`dctn opts x` computes the differentiable N-D forward DCT of `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-dctn"
+    },
+    {
+     "kind": "val",
+     "name": "idctn",
+     "spec": "val idctn : Dct.optsNd -> Autograd.f64 -> Autograd.f64",
+     "doc": "`idctn opts x` computes the differentiable N-D inverse DCT of `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-idctn"
+    },
+    {
+     "kind": "val",
+     "name": "dctF32",
+     "spec": "val dctF32 : Autograd.f32 -> Autograd.f32",
+     "doc": "`dctF32 x` computes the differentiable 1-D Type-II forward DCT of `f32` variable `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-dctf32"
+    },
+    {
+     "kind": "val",
+     "name": "idctF32",
+     "spec": "val idctF32 : Autograd.f32 -> Autograd.f32",
+     "doc": "`idctF32 x` computes the differentiable 1-D Type-II inverse DCT of `f32` variable `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-idctf32"
+    },
+    {
+     "kind": "val",
+     "name": "dctOptsF32",
+     "spec": "val dctOptsF32 : Dct.opts1d -> Autograd.f32 -> Autograd.f32",
+     "doc": "`dctOptsF32 opts x` computes the differentiable 1-D forward DCT of `f32` variable `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-dctoptsf32"
+    },
+    {
+     "kind": "val",
+     "name": "idctOptsF32",
+     "spec": "val idctOptsF32 : Dct.opts1d -> Autograd.f32 -> Autograd.f32",
+     "doc": "`idctOptsF32 opts x` computes the differentiable 1-D inverse DCT of `f32` variable `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-idctoptsf32"
+    },
+    {
+     "kind": "val",
+     "name": "dctnF32",
+     "spec": "val dctnF32 : Dct.optsNd -> Autograd.f32 -> Autograd.f32",
+     "doc": "`dctnF32 opts x` computes the differentiable N-D forward DCT of `f32` variable `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-dctnf32"
+    },
+    {
+     "kind": "val",
+     "name": "idctnF32",
+     "spec": "val idctnF32 : Dct.optsNd -> Autograd.f32 -> Autograd.f32",
+     "doc": "`idctnF32 opts x` computes the differentiable N-D inverse DCT of `f32` variable `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-idctnf32"
+    },
+    {
+     "kind": "val",
+     "name": "dst",
+     "spec": "val dst : Autograd.f64 -> Autograd.f64",
+     "doc": "`dst x` computes the differentiable 1-D Type-II forward DST along the last axis of `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n**Example** `Tensor.shape (Autograd.primal (dst (Autograd.const (Tensor.ones TensorDtype.f64 [4])))) = [4]`\n\n",
+     "page": "sig/GRAD_FFT.md#val-dst"
+    },
+    {
+     "kind": "val",
+     "name": "idst",
+     "spec": "val idst : Autograd.f64 -> Autograd.f64",
+     "doc": "`idst x` computes the differentiable 1-D Type-II inverse DST along the last axis of `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-idst"
+    },
+    {
+     "kind": "val",
+     "name": "dstOpts",
+     "spec": "val dstOpts : Dct.opts1d -> Autograd.f64 -> Autograd.f64",
+     "doc": "`dstOpts opts x` computes the differentiable 1-D forward DST (Types I-IV) of `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-dstopts"
+    },
+    {
+     "kind": "val",
+     "name": "idstOpts",
+     "spec": "val idstOpts : Dct.opts1d -> Autograd.f64 -> Autograd.f64",
+     "doc": "`idstOpts opts x` computes the differentiable 1-D inverse DST (Types I-IV) of `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-idstopts"
+    },
+    {
+     "kind": "val",
+     "name": "dst2",
+     "spec": "val dst2 : Autograd.f64 -> Autograd.f64",
+     "doc": "`dst2 x` computes the differentiable 2-D Type-II forward DST over the last two axes of `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-dst2"
+    },
+    {
+     "kind": "val",
+     "name": "idst2",
+     "spec": "val idst2 : Autograd.f64 -> Autograd.f64",
+     "doc": "`idst2 x` computes the differentiable 2-D Type-II inverse DST over the last two axes of `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-idst2"
+    },
+    {
+     "kind": "val",
+     "name": "dstn",
+     "spec": "val dstn : Dct.optsNd -> Autograd.f64 -> Autograd.f64",
+     "doc": "`dstn opts x` computes the differentiable N-D forward DST of `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-dstn"
+    },
+    {
+     "kind": "val",
+     "name": "idstn",
+     "spec": "val idstn : Dct.optsNd -> Autograd.f64 -> Autograd.f64",
+     "doc": "`idstn opts x` computes the differentiable N-D inverse DST of `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-idstn"
+    },
+    {
+     "kind": "val",
+     "name": "dstF32",
+     "spec": "val dstF32 : Autograd.f32 -> Autograd.f32",
+     "doc": "`dstF32 x` computes the differentiable 1-D Type-II forward DST of `f32` variable `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-dstf32"
+    },
+    {
+     "kind": "val",
+     "name": "idstF32",
+     "spec": "val idstF32 : Autograd.f32 -> Autograd.f32",
+     "doc": "`idstF32 x` computes the differentiable 1-D Type-II inverse DST of `f32` variable `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-idstf32"
+    },
+    {
+     "kind": "val",
+     "name": "dstOptsF32",
+     "spec": "val dstOptsF32 : Dct.opts1d -> Autograd.f32 -> Autograd.f32",
+     "doc": "`dstOptsF32 opts x` computes the differentiable 1-D forward DST of `f32` variable `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-dstoptsf32"
+    },
+    {
+     "kind": "val",
+     "name": "idstOptsF32",
+     "spec": "val idstOptsF32 : Dct.opts1d -> Autograd.f32 -> Autograd.f32",
+     "doc": "`idstOptsF32 opts x` computes the differentiable 1-D inverse DST of `f32` variable `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-idstoptsf32"
+    },
+    {
+     "kind": "val",
+     "name": "dstnF32",
+     "spec": "val dstnF32 : Dct.optsNd -> Autograd.f32 -> Autograd.f32",
+     "doc": "`dstnF32 opts x` computes the differentiable N-D forward DST of `f32` variable `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-dstnf32"
+    },
+    {
+     "kind": "val",
+     "name": "idstnF32",
+     "spec": "val idstnF32 : Dct.optsNd -> Autograd.f32 -> Autograd.f32",
+     "doc": "`idstnF32 opts x` computes the differentiable N-D inverse DST of `f32` variable `x` using `opts`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidAxis`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-idstnf32"
+    },
+    {
+     "kind": "val",
+     "name": "stft",
+     "spec": "val stft : Stft.stft_opts -> Autograd.f64 -> Autograd.c128",
+     "doc": "`stft opts x` computes the differentiable Short-Time Fourier Transform of `x` (`[..., L] -> [..., nBins, numFrames]`).\n\n**Equivalents** `torch.stft`, `jax.scipy.signal.stft`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.InvalidArgument`, `FftError.NonFiniteInput`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-stft"
+    },
+    {
+     "kind": "val",
+     "name": "istft",
+     "spec": "val istft : Stft.istft_opts -> Autograd.c128 -> Autograd.f64",
+     "doc": "`istft opts z` computes the differentiable inverse Short-Time Fourier Transform of `z` (`[..., nBins, numFrames] -> [..., L]`).\n\n**Equivalents** `torch.istft`, `jax.scipy.signal.istft`\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.InvalidArgument`, `FftError.ShapeMismatch`, `FftError.NonFiniteInput`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-istft"
+    },
+    {
+     "kind": "val",
+     "name": "melSpectrogram",
+     "spec": "val melSpectrogram : Stft.mel_spectrogram_opts -> Autograd.f64 -> Autograd.f64",
+     "doc": "`melSpectrogram opts x` computes the differentiable Mel spectrogram `[..., nMels, numFrames]` of `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.InvalidArgument`, `FftError.NonFiniteInput`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-melspectrogram"
+    },
+    {
+     "kind": "val",
+     "name": "logMelSpectrogram",
+     "spec": "val logMelSpectrogram : log_mel_opts -> Autograd.f64 -> Autograd.f64",
+     "doc": "`logMelSpectrogram opts x` computes the differentiable log-decibel Mel spectrogram `[..., nMels, numFrames]` of `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.InvalidArgument`, `FftError.NonFiniteInput`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-logmelspectrogram"
+    },
+    {
+     "kind": "val",
+     "name": "fftConvolve",
+     "spec": "val fftConvolve : FftConv.conv_mode -> Autograd.f64 * Autograd.f64 -> Autograd.f64",
+     "doc": "`fftConvolve mode (a, b)` computes the differentiable N-D FFT convolution of `a` and `b` under `mode`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n**Example** `Tensor.shape (Autograd.primal (fftConvolve FftConv.Full (Autograd.const (Tensor.ones TensorDtype.f64 [3]), Autograd.const (Tensor.ones TensorDtype.f64 [2])))) = [4]`\n\n",
+     "page": "sig/GRAD_FFT.md#val-fftconvolve"
+    },
+    {
+     "kind": "val",
+     "name": "fftConvolve2d",
+     "spec": "val fftConvolve2d : FftConv.conv_mode -> Autograd.f64 * Autograd.f64 -> Autograd.f64",
+     "doc": "`fftConvolve2d mode (a, b)` computes the differentiable 2-D FFT convolution of `a` and `b` under `mode`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.ShapeMismatch`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-fftconvolve2d"
+    },
+    {
+     "kind": "val",
+     "name": "dwt",
+     "spec": "val dwt : {wavelet : Wavelet.family, mode : Wavelet.border_mode, limits : FftError.limits}\n          -> Autograd.f64 -> {cA : Autograd.f64, cD : Autograd.f64}",
+     "doc": "`dwt opts x` computes the differentiable single-level 1-D DWT along the last axis of `x`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-dwt"
+    },
+    {
+     "kind": "val",
+     "name": "idwt",
+     "spec": "val idwt : {wavelet : Wavelet.family, mode : Wavelet.border_mode, limits : FftError.limits}\n           -> {cA : Autograd.f64 option, cD : Autograd.f64 option} -> Autograd.f64",
+     "doc": "`idwt opts {cA, cD}` computes the differentiable single-level 1-D inverse DWT from `cA` and `cD`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidArgument`, `FftError.ShapeMismatch`, `FftError.InvalidLength`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-idwt"
+    },
+    {
+     "kind": "val",
+     "name": "wavedec",
+     "spec": "val wavedec : {wavelet : Wavelet.family, mode : Wavelet.border_mode, level : int option, limits : FftError.limits}\n              -> Autograd.f64 -> Autograd.f64 list",
+     "doc": "`wavedec opts x` computes the differentiable multilevel 1-D DWT returning `[cA_n, cD_n, ..., cD_1]`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidShape`, `FftError.InvalidLength`, `FftError.InvalidArgument`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-wavedec"
+    },
+    {
+     "kind": "val",
+     "name": "waverec",
+     "spec": "val waverec : {wavelet : Wavelet.family, mode : Wavelet.border_mode, limits : FftError.limits}\n              -> Autograd.f64 list -> Autograd.f64",
+     "doc": "`waverec opts coeffs` computes the differentiable multilevel 1-D inverse DWT from `[cA_n, cD_n, ..., cD_1]`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidArgument`, `FftError.ShapeMismatch`, `FftError.InvalidLength`, `FftError.UnsupportedWavelet`, or `FftError.LimitExceeded`).\n\n",
+     "page": "sig/GRAD_FFT.md#val-waverec"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "GradFft": "GRAD_FFT"
+ }
+}

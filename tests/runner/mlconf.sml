@@ -5,7 +5,7 @@
    Tier 1 (`--no-oracle`, always runs):
      - Deterministic golden KATs across `MlDataset`, `Tensor.cdist` (`DistCosine`
        on zero-norm rows = 1.0), `Tensor.pdist`, `Tensor.randChoice`,
-       `SparseLinAlg.matMulDense`, `Optimize.lbfgsB`, and `Optimize.owlqn`
+       `SparseMat.matMulDense`, `Optimize.lbfgsB`, and `Optimize.owlqn`
      - Mathematical optimality certificates: SVM KKT `<= tol`, Lasso & ElasticNet
        subdifferential + `dualGap <= tol`, exact `TreeShap` conservation +
        O(2^p) brute-force parity, PAVA isotonic KKT, GBDT global monotonicity,
@@ -18,7 +18,7 @@
        Minkowski; plus `DistCosine` on non-zero rows only since SciPy returns NaN
        on zero-norm rows)
      - `Optimize.lbfgsB` / `lbfgsBTensor` vs `scipy.optimize.minimize('L-BFGS-B')`
-     - `SparseLinAlg.matMulDense` / `matMulDenseT` vs `scipy.sparse.csr_matrix`
+     - `SparseMat.matMulDense` / `matMulDenseT` vs `scipy.sparse.csr_matrix`
      - `MlNeighbors.KdTree` kNN queries vs `scipy.spatial.KDTree`
      - `MlCluster.fitAgglomerative` (`Single`, `Complete`, `Average`, `Ward`)
        linkage matrix vs `scipy.cluster.hierarchy.linkage`
@@ -51,7 +51,7 @@ structure MlConf : sig val run : string list -> unit end =
 struct
   structure TD = TensorDtype
   structure T = Tensor
-  structure S = SparseLinAlg
+  structure S = SparseMat
   structure Opt = Optimize
   structure B = Blas
 
@@ -490,7 +490,7 @@ struct
         andalso List.length rcList = 3
         andalso List.all (fn idx => idx = Int64.fromInt 0 orelse idx = Int64.fromInt 2 orelse idx = Int64.fromInt 4) rcList
 
-      (* 4. SparseLinAlg.matMulDense & matMulDenseT *)
+      (* 4. SparseMat.matMulDense & matMulDenseT *)
       val aDense = T.fromList TD.f64 ([3, 4], [
         1.0, 0.0, ~2.0, 0.0,
         0.0, 3.5, 0.0, 4.0,
@@ -547,14 +547,14 @@ struct
         andalso approx (1.0e~9, Vector.sub (#params oRes, 1), 0.0)
     in
       if dsOk andalso cosZeroOk andalso pdistOk andalso randChoiceOk andalso sparseOk andalso lbfgsBOk andalso owlqnOk then
-        (true, "MlDataset + cdist(DistCosine zero-norm=1.0) + pdist + randChoice + SparseLinAlg.matMulDense + lbfgsB + owlqn PASS")
+        (true, "MlDataset + cdist(DistCosine zero-norm=1.0) + pdist + randChoice + SparseMat.matMulDense + lbfgsB + owlqn PASS")
       else
         (false, "failed:"
           ^ (if dsOk then "" else " MlDataset")
           ^ (if cosZeroOk then "" else " cdist(DistCosine zero-norm)")
           ^ (if pdistOk then "" else " pdist")
           ^ (if randChoiceOk then "" else " randChoice")
-          ^ (if sparseOk then "" else " SparseLinAlg")
+          ^ (if sparseOk then "" else " SparseMat")
           ^ (if lbfgsBOk then "" else " lbfgsB")
           ^ (if owlqnOk then "" else " owlqn"))
     end
@@ -942,7 +942,7 @@ struct
         historySize = 8, gradTol = 1.0e~10, stepTol = 1.0e~12, maxIter = 200
       }
 
-      (* 3. SparseLinAlg.matMulDense / matMulDenseT *)
+      (* 3. SparseMat.matMulDense / matMulDenseT *)
       val spA = S.fromTensor {tol = 0.0} (T.fromList TD.f64 ([3, 4], [
         1.2, 0.0, ~0.5, 0.0,
         0.0, 2.3, 0.0, ~1.4,

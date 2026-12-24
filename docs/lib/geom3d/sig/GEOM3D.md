@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 86 of 86 entries documented |
+| Documentation | 104 of 104 entries documented |
 | Tests | not listed |
 | Source | [lib/geom3d/geom3d\_sig.sml](../../../../lib/geom3d/geom3d_sig.sml) |
 
@@ -35,7 +35,10 @@ homogeneous transforms, perspective/orthographic/isometric cameras,
 [Cameras and projections](#cameras-and-projections) &middot;
 [Viewport projection, unprojection, and 6-plane frustum clipping](#viewport-projection-unprojection-and-6-plane-frustum-clipping) &middot;
 [3D planes and BSP plane splitting](#3d-planes-and-bsp-plane-splitting) &middot;
-[Angles, rotations, and Kabsch alignment](#angles-rotations-and-kabsch-alignment)
+[Angles, rotations, and Kabsch alignment](#angles-rotations-and-kabsch-alignment) &middot;
+[Adaptive-exact 3D geometric predicates](#adaptive-exact-3d-geometric-predicates) &middot;
+[4x4 matrix construction, decomposition, and normal transforms](#4x4-matrix-construction-decomposition-and-normal-transforms) &middot;
+[3D primitive geometry and ray/closest-point queries](#3d-primitive-geometry-and-rayclosest-point-queries)
 
 ## Interface
 
@@ -152,6 +155,36 @@ sig
     <a href="#fld-kabschalign.quat">quat</a> : quat,
     <a href="#fld-kabschalign.translation">translation</a> : vec3,
     <a href="#fld-kabschalign.rmsd">rmsd</a> : real
+  }
+  val <a href="#val-orient3d">orient3d</a> : point3 * point3 * point3 * point3 -&gt; real
+  val <a href="#val-insphere">insphere</a> : point3 * point3 * point3 * point3 * point3 -&gt; real
+  val <a href="#val-fromcols4">fromCols4</a> : real vector -&gt; mat4
+  val <a href="#val-tocols4">toCols4</a> : mat4 -&gt; real vector
+  val <a href="#val-transpose4">transpose4</a> : mat4 -&gt; mat4
+  val <a href="#val-det4">det4</a> : mat4 -&gt; real
+  val <a href="#val-mat4compose">mat4Compose</a> : {<a href="#fld-mat4compose.translation">translation</a> : vec3, <a href="#fld-mat4compose.rotation">rotation</a> : quat, <a href="#fld-mat4compose.scale">scale</a> : vec3} -&gt; mat4
+  val <a href="#val-mat4decompose">mat4Decompose</a> : mat4 -&gt; {<a href="#fld-mat4decompose.translation">translation</a> : vec3, <a href="#fld-mat4decompose.rotation">rotation</a> : quat, <a href="#fld-mat4decompose.scale">scale</a> : vec3} option
+  val <a href="#val-normalmatrix4">normalMatrix4</a> : mat4 -&gt; mat4 option
+  val <a href="#val-quatfrommat4">quatFromMat4</a> : mat4 -&gt; quat
+  val <a href="#val-boxsurfacearea3">boxSurfaceArea3</a> : box3 -&gt; real
+  val <a href="#val-boxvolume3">boxVolume3</a> : box3 -&gt; real
+  val <a href="#val-trianglenormal3">triangleNormal3</a> : point3 * point3 * point3 -&gt; vec3
+  val <a href="#val-trianglearea3">triangleArea3</a> : point3 * point3 * point3 -&gt; real
+  val <a href="#val-barycentric3">barycentric3</a> : (point3 * point3 * point3) * point3 -&gt; real * real * real
+  val <a href="#val-raybox3">rayBox3</a> : ray3 * box3 * (real * real) -&gt; (real * real) option
+  val <a href="#val-raytriangle3">rayTriangle3</a> : {
+    <a href="#fld-raytriangle3.ray">ray</a> : ray3,
+    <a href="#fld-raytriangle3.v0">v0</a> : point3,
+    <a href="#fld-raytriangle3.v1">v1</a> : point3,
+    <a href="#fld-raytriangle3.v2">v2</a> : point3,
+    <a href="#fld-raytriangle3.tmin">tMin</a> : real,
+    <a href="#fld-raytriangle3.tmax">tMax</a> : real,
+    <a href="#fld-raytriangle3.cullbackface">cullBackface</a> : bool
+  } -&gt; {t : real, u : real, v : real, frontFace : bool} option
+  val <a href="#val-closestpointtriangle3">closestPointTriangle3</a> : (point3 * point3 * point3) * point3 -&gt; {
+    <a href="#fld-closestpointtriangle3.point">point</a> : point3,
+    <a href="#fld-closestpointtriangle3.bary">bary</a> : real * real * real,
+    <a href="#fld-closestpointtriangle3.distsq">distSq</a> : real
   }
 end
 </pre>
@@ -1191,6 +1224,206 @@ Returns `{rotation = identity4, quat = quatIdentity, translation = zeroVec3, rms
 | <a name="fld-kabschalign.quat"></a>`quat` | `quat` |  |
 | <a name="fld-kabschalign.translation"></a>`translation` | `vec3` |  |
 | <a name="fld-kabschalign.rmsd"></a>`rmsd` | `real` |  |
+
+## Adaptive-exact 3D geometric predicates
+
+### <a name="val-orient3d"></a>`orient3d`
+
+```sml
+val orient3d : point3 * point3 * point3 * point3 -> real
+```
+
+`orient3d (a, b, c, d)` returns the signed 6x volume `det(a - d, b - d, c - d)`.
+
+Positive when `d` lies below the oriented plane `(a, b, c)` (looking from `d`, `(a, b, c)` appears counter-clockwise),
+negative when above, and `0.0` when coplanar, using an adaptive floating-point filter with exact dyadic [`IntInf`](../../basis/str/IntInf.md) fallback.
+
+### <a name="val-insphere"></a>`insphere`
+
+```sml
+val insphere : point3 * point3 * point3 * point3 * point3 -> real
+```
+
+`insphere (a, b, c, d, e)` tests whether `e` lies inside the circumsphere of tetrahedron `(a, b, c, d)`.
+
+For positively oriented `(a, b, c, d)` (`orient3d (a, b, c, d) > 0`), positive means strictly inside,
+negative outside, and `0.0` cospherical, with exact dyadic [`IntInf`](../../basis/str/IntInf.md) fallback on near-zero cases.
+
+## 4x4 matrix construction, decomposition, and normal transforms
+
+### <a name="val-fromcols4"></a>`fromCols4`
+
+```sml
+val fromCols4 : real vector -> mat4
+```
+
+`fromCols4 cols` builds a column-major [`mat4`](#type-mat4) from 16 column-major entries (OpenGL / glTF layout).
+
+**Raises** [`Domain`](../../basis/sig/GENERAL.md#exn-domain) if `Vector.length cols <> 16`.
+
+### <a name="val-tocols4"></a>`toCols4`
+
+```sml
+val toCols4 : mat4 -> real vector
+```
+
+`toCols4 m` extracts the 16 column-major entries of `m` (OpenGL / glTF layout).
+
+### <a name="val-transpose4"></a>`transpose4`
+
+```sml
+val transpose4 : mat4 -> mat4
+```
+
+`transpose4 m` returns the transpose of 4x4 matrix `m`.
+
+### <a name="val-det4"></a>`det4`
+
+```sml
+val det4 : mat4 -> real
+```
+
+`det4 m` returns the determinant of 4x4 matrix `m`.
+
+### <a name="val-mat4compose"></a>`mat4Compose`
+
+```sml
+val mat4Compose : {translation : vec3, rotation : quat, scale : vec3} -> mat4
+```
+
+`mat4Compose {translation, rotation, scale}` builds `T * R * S` with `rotation` normalized.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-mat4compose.translation"></a>`translation` | `vec3` |  |
+| <a name="fld-mat4compose.rotation"></a>`rotation` | `quat` |  |
+| <a name="fld-mat4compose.scale"></a>`scale` | `vec3` |  |
+
+### <a name="val-mat4decompose"></a>`mat4Decompose`
+
+```sml
+val mat4Decompose : mat4 -> {translation : vec3, rotation : quat, scale : vec3} option
+```
+
+`mat4Decompose m` decomposes affine TRS matrix `m` into `{translation, rotation, scale}`, or `NONE` if singular or projective.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-mat4decompose.translation"></a>`translation` | `vec3` |  |
+| <a name="fld-mat4decompose.rotation"></a>`rotation` | `quat` |  |
+| <a name="fld-mat4decompose.scale"></a>`scale` | `vec3` |  |
+
+### <a name="val-normalmatrix4"></a>`normalMatrix4`
+
+```sml
+val normalMatrix4 : mat4 -> mat4 option
+```
+
+`normalMatrix4 m` computes the inverse-transpose of the upper-left 3x3 linear part of `m`, or `NONE` if singular.
+
+### <a name="val-quatfrommat4"></a>`quatFromMat4`
+
+```sml
+val quatFromMat4 : mat4 -> quat
+```
+
+`quatFromMat4 m` extracts a unit quaternion from the orthonormalized upper-left 3x3 rotation part of `m`.
+
+## 3D primitive geometry and ray/closest-point queries
+
+### <a name="val-boxsurfacearea3"></a>`boxSurfaceArea3`
+
+```sml
+val boxSurfaceArea3 : box3 -> real
+```
+
+`boxSurfaceArea3 b` returns the surface area `2 * (dx*dy + dy*dz + dz*dx)` of `b`.
+
+### <a name="val-boxvolume3"></a>`boxVolume3`
+
+```sml
+val boxVolume3 : box3 -> real
+```
+
+`boxVolume3 b` returns the volume `(maxX - minX) * (maxY - minY) * (maxZ - minZ)` of `b`.
+
+### <a name="val-trianglenormal3"></a>`triangleNormal3`
+
+```sml
+val triangleNormal3 : point3 * point3 * point3 -> vec3
+```
+
+`triangleNormal3 (a, b, c)` returns the unnormalized right-handed normal `(b - a) x (c - a)`.
+
+### <a name="val-trianglearea3"></a>`triangleArea3`
+
+```sml
+val triangleArea3 : point3 * point3 * point3 -> real
+```
+
+`triangleArea3 (a, b, c)` returns the non-negative area `0.5 * ||(b - a) x (c - a)||`.
+
+### <a name="val-barycentric3"></a>`barycentric3`
+
+```sml
+val barycentric3 : (point3 * point3 * point3) * point3 -> real * real * real
+```
+
+`barycentric3 ((a, b, c), p)` computes barycentric coordinates `(u, v, w)` of `p` with respect to `(a, b, c)` (`u + v + w = 1`).
+
+### <a name="val-raybox3"></a>`rayBox3`
+
+```sml
+val rayBox3 : ray3 * box3 * (real * real) -> (real * real) option
+```
+
+`rayBox3 (ray, box, (tMin, tMax))` intersects `ray` against `box` within `[tMin, tMax]`, returning `SOME (tEnter, tExit)` or `NONE`.
+
+### <a name="val-raytriangle3"></a>`rayTriangle3`
+
+```sml
+val rayTriangle3 : {
+  ray : ray3,
+  v0 : point3,
+  v1 : point3,
+  v2 : point3,
+  tMin : real,
+  tMax : real,
+  cullBackface : bool
+} -> {t : real, u : real, v : real, frontFace : bool} option
+```
+
+`rayTriangle3 cfg` performs watertight Woop (2013) ray-triangle intersection within `[tMin, tMax]`.
+
+Returns `SOME {t, u, v, frontFace}` where hit point is `(1 - u - v) * v0 + u * v1 + v * v2`, or `NONE` on miss.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-raytriangle3.ray"></a>`ray` | `ray3` |  |
+| <a name="fld-raytriangle3.v0"></a>`v0` | `point3` |  |
+| <a name="fld-raytriangle3.v1"></a>`v1` | `point3` |  |
+| <a name="fld-raytriangle3.v2"></a>`v2` | `point3` |  |
+| <a name="fld-raytriangle3.tmin"></a>`tMin` | `real` |  |
+| <a name="fld-raytriangle3.tmax"></a>`tMax` | `real` |  |
+| <a name="fld-raytriangle3.cullbackface"></a>`cullBackface` | `bool` |  |
+
+### <a name="val-closestpointtriangle3"></a>`closestPointTriangle3`
+
+```sml
+val closestPointTriangle3 : (point3 * point3 * point3) * point3 -> {
+  point : point3,
+  bary : real * real * real,
+  distSq : real
+}
+```
+
+`closestPointTriangle3 ((a, b, c), p)` returns the exact closest point on triangle `(a, b, c)` to `p`, its barycentrics, and squared distance.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-closestpointtriangle3.point"></a>`point` | `point3` |  |
+| <a name="fld-closestpointtriangle3.bary"></a>`bary` | `real * real * real` |  |
+| <a name="fld-closestpointtriangle3.distsq"></a>`distSq` | `real` |  |
 
 ---
 

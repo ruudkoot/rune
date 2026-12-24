@@ -24,7 +24,6 @@ the signature names and no others.
 | [`CoreSimplify`](str/CoreSimplify.md) | : | [`CORE_SIMPLIFY`](sig/CORE_SIMPLIFY.md) |  |  | [lib/language/haskell/coresimplify.sml](../../../../lib/language/haskell/coresimplify.sml) |
 | [`CoreStrict`](str/CoreStrict.md) | : | [`CORE_STRICT`](sig/CORE_STRICT.md) |  |  | [lib/language/haskell/corestrict.sml](../../../../lib/language/haskell/corestrict.sml) |
 | [`CoreText`](str/CoreText.md) | : | [`CORE_TEXT`](sig/CORE_TEXT.md) |  |  | [lib/language/haskell/coretext.sml](../../../../lib/language/haskell/coretext.sml) |
-| [`CoreToMid`](str/CoreToMid.md) | : | [`CORE_TO_MID`](sig/CORE_TO_MID.md) |  |  | [lib/language/haskell/coretomid.sml](../../../../lib/language/haskell/coretomid.sml) |
 | [`CoreUnits`](str/CoreUnits.md) | :> | [`CORE_UNITS`](sig/CORE_UNITS.md) |  |  | [lib/language/haskell/coreunits.sml](../../../../lib/language/haskell/coreunits.sml) |
 | [`HsAst`](str/HsAst.md) | :> | [`HS_AST`](sig/HS_AST.md) |  |  | [lib/language/haskell/ast.sml](../../../../lib/language/haskell/ast.sml) |
 | [`HsChar`](str/HsChar.md) | :> | [`HS_CHAR`](sig/HS_CHAR.md) |  |  | [lib/language/haskell/char.sml](../../../../lib/language/haskell/char.sml) |

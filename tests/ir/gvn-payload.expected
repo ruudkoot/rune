@@ -1,0 +1,116 @@
+(* after gvn *)
+function f0 <toplevel> (v1, 0 captured)
+  b0:
+    v2 = newexn A
+    v3 = setglobal g1 v2
+    v4 = newexn B
+    v5 = setglobal g2 v4
+    v6 = closure f1 
+    v7 = setglobal g3 v6
+    v8 = closure f2 
+    v9 = setglobal g4 v8
+    v10 = closure f3 
+    v11 = setglobal g5 v10
+    v12 = const 1
+    v13 = const 2
+    v14 = con 0 v12 v13
+    v15 = global g1
+    v16 = mkexn v15 v14
+    v17 = const 3
+    v18 = const 4
+    v19 = con 0 v17 v18
+    v20 = global g2
+    v21 = mkexn v20 v19
+    v22 = tuple v16 v21
+    v23 = callk f3 v22
+    v24 = const 5
+    v25 = const 6
+    v26 = con 0 v24 v25
+    v27 = global g2
+    v28 = mkexn v27 v26
+    v29 = const 7
+    v30 = const 8
+    v31 = con 0 v29 v30
+    v32 = mkexn v27 v31
+    v33 = tuple v28 v32
+    v34 = callk f3 v33
+    v35 = prim int_add v23 v34
+    v36 = setglobal g6 v35
+    v37 = ()
+    return v37
+  reps v2:ptr v4:ptr v12:int v13:int v14:ptr v16:ptr v17:int v18:int v19:ptr v21:ptr v23:int v24:int v25:int v26:ptr v28:ptr v29:int v30:int v31:ptr v32:ptr v34:int v35:int
+function f1 left (v1, 0 captured)
+  b0:
+    v2 = field 0 0 v1
+    return v2
+  reps v1:ptr v2:int
+function f2 right (v1, 0 captured)
+  b0:
+    v2 = field 0 1 v1
+    return v2
+  reps v1:ptr v2:int
+function f3 same (v1, 0 captured)
+  b0:
+    v2 = select 0 v1
+    v3 = select 1 v1
+    v4 = tuple v2 v3
+    v5 = select 0 v4
+    v6 = select 1 v4
+    v7 = exncon v5
+    v8 = global g1
+    v9 = prim ptr_eq v7 v8
+    if v9 b3 b4
+  b3:
+    v10 = exnarg v5
+    v11 = exncon v6
+    v12 = global g1
+    v13 = prim ptr_eq v11 v12
+    if v13 b5 b6
+  b5:
+    v14 = exnarg v6
+    v15 = callk f1 v10
+    v16 = callk f1 v14
+    v17 = prim int_add v15 v16
+    return v17
+  b6:
+    v18 = global g2
+    v19 = prim ptr_eq v7 v18
+    if v19 b7 b8
+  b7:
+    v20 = exnarg v5
+    v21 = global g2
+    v22 = prim ptr_eq v11 v21
+    if v22 b9 b10
+  b9:
+    v23 = exnarg v6
+    goto b1 v20 v23
+  b10:
+    goto b2
+  b8:
+    goto b2
+  b4:
+    v24 = global g2
+    v25 = prim ptr_eq v7 v24
+    if v25 b11 b12
+  b11:
+    v26 = exnarg v5
+    v27 = exncon v6
+    v28 = global g2
+    v29 = prim ptr_eq v27 v28
+    if v29 b13 b14
+  b13:
+    v30 = exnarg v6
+    goto b1 v26 v30
+  b14:
+    goto b2
+  b12:
+    goto b2
+  b2:
+    v31 = const 0
+    return v31
+  b1(v32 v33):
+    v34 = callk f2 v32
+    v35 = callk f2 v33
+    v36 = prim int_add v34 v35
+    return v36
+  reps v1:ptr v2:ptr v3:ptr v4:ptr v5:ptr v6:ptr v7:ptr v9:con0 v10:ptr v11:ptr v13:con0 v14:ptr v15:int v16:int v17:int v19:con0 v20:ptr v22:con0 v23:ptr v25:con0 v26:ptr v27:ptr v29:con0 v30:ptr v31:int v32:ptr v33:ptr v34:int v35:int v36:int

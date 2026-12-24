@@ -90,9 +90,11 @@ library unicode lib/unicode
   export signature LINE_BREAK
   export signature NORMALIZE
   export signature SCRIPT
+  export signature SENTENCE_BREAK
   export signature UNICODE_CASE_FOLD
   export signature UNICODE_SECURITY
   export signature UTF8
+  export signature WORD_BREAK
   export structure Ascii
   export structure Bcp47
   export structure Bidi
@@ -104,8 +106,10 @@ library unicode lib/unicode
   export structure LineBreak
   export structure Normalize
   export structure Script
+  export structure SentenceBreak
   export structure UnicodeSecurity
   export structure Utf8
+  export structure WordBreak
   unit unicode:unicode_util.sml lib/unicode/unicode_util.sml ascii demand
   unit unicode:utf8_sig.sml lib/unicode/utf8_sig.sml ascii demand
   unit unicode:utf8.sml lib/unicode/utf8.sml ascii demand
@@ -144,6 +148,12 @@ library unicode lib/unicode
   unit unicode:script.sml lib/unicode/script.sml ascii demand
   unit unicode:bcp47_sig.sml lib/unicode/bcp47_sig.sml ascii demand
   unit unicode:bcp47.sml lib/unicode/bcp47.sml ascii demand
+  unit unicode:word_break_data.sml lib/unicode/word_break_data.sml ascii demand
+  unit unicode:word_break_sig.sml lib/unicode/word_break_sig.sml ascii demand
+  unit unicode:word_break.sml lib/unicode/word_break.sml ascii demand
+  unit unicode:sentence_break_data.sml lib/unicode/sentence_break_data.sml ascii demand
+  unit unicode:sentence_break_sig.sml lib/unicode/sentence_break_sig.sml ascii demand
+  unit unicode:sentence_break.sml lib/unicode/sentence_break.sml ascii demand
 end
 library pretty lib/pretty
   form header
@@ -455,7 +465,7 @@ end
 provenance
   input runeffi.build 07b034bfd58717f39ab26877939d3db56d4f6b91ef55cdcf9e0b7c4cc301fd20
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
-  input lib/unicode/library.build cf085ad28da3535d51ac3196342e9b5b8d7828e5fee6021e392619e660af7ff5
+  input lib/unicode/library.build 53ac47e38234bf437d92758cf48e6664ce95b131cf46777ffe109d1244689609
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
   input lib/source/library.build e94a0f1d0a7c3309920ece9121d869e79d09cf46f99d61f7256cfab4e240b6a1
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa

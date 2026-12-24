@@ -381,8 +381,8 @@ struct
                 in
                   build (0, [])
                 end
-              val mat = SparseLinAlg.fromTriplets {rows = n, cols = n, entries = triplets}
-              val ordVec = SparseLinAlg.rcmOrder mat
+              val mat = SparseMat.fromTriplets TensorDtype.f64 {rows = n, cols = n, entries = triplets}
+              val ordVec = SparseOrder.rcmOrder mat
             in
               Vector.foldr (op ::) [] ordVec
             end
@@ -429,14 +429,19 @@ struct
                   in
                     addDiag 0
                   end
-                val lap = SparseLinAlg.fromTriplets {rows = n, cols = n, entries = !entriesRef}
-                val eig = SparseLinAlg.symEigenSmallest {
-                  k = Int.min (2, n), tol = 1.0e~8, maxIter = Int.max (200, 4 * n), seed = 0w17
-                } lap
-                val vecs = #vectors eig
+                val lap = SparseMat.fromTriplets TensorDtype.f64 {rows = n, cols = n, entries = !entriesRef}
+                val kReq = Int.min (2, n)
+                val eig = SparseEigen.eigsh {
+                  k = kReq, which = SparseEigen.SmallestAlg, tol = 1.0e~8,
+                  maxIter = Int.max (200, 4 * n), ncv = NONE,
+                  mode = SparseEigen.ModeRegular, seed = 0w17
+                } {a = lap, b = NONE}
+                val vecsTen = #vectors eig
                 val fiedler =
-                  if Vector.length vecs >= 2 then Vector.sub (vecs, 1)
-                  else Vector.sub (vecs, 0)
+                  if kReq >= 2 then
+                    Tensor.toVector (Tensor.contiguous (Tensor.slice (vecsTen, [Tensor.All, Tensor.Idx 1])))
+                  else
+                    Tensor.toVector (Tensor.contiguous (Tensor.slice (vecsTen, [Tensor.All, Tensor.Idx 0])))
               in
                 ListSort.sort (fn (a, b) =>
                   let val fa = Vector.sub (fiedler, a)

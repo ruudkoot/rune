@@ -2,7 +2,7 @@
    deterministic synthetic generators for classification, regression, manifold
    learning, and low-rank decomposition.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_DATASET =
 sig
   (* Loaded classification dataset with features, class labels, and metadata names. *)

@@ -113,7 +113,7 @@ compiler library then check what every pass makes as `--lint` does, and
 stop at the first breach, which is a bug of the compiler. That includes
 the check of the register code (`RegVerify`, at level 1; [ir.md](ir.md),
 *The register target*), whose own negative tests are
-`register/@regverify-*`: the eleven corruptions its switch
+`register/@regverify-*`: the twelve corruptions its switch
 `RUNE_REGVERIFY_INJECT` makes, each refused with its own message;
 `register/@call-index` holds tier 2 to testing `CALL`'s function index in a
 register it trusts; the link's check of the units' interfaces is held to its refusals by S80 of
@@ -135,7 +135,12 @@ check never changes what the compiler makes, so that a test linted tests
 the compiler a user runs: `levels/*` compiles every program of
 `tests/lang` and `tests/perf` to the register bytecode at level 2 and at
 level 0, at `-O2` and in units, and fails where the two differ by a byte,
-a unit's files and their bases too; `compiler/*` compares a program's
+a unit's files and their bases too (its builds at `-O0` and `-O3` are
+held to the same output, not bytes); `with-passes/*`, which the level
+campaign has and the milestone has not, compiles each at `-O2` with every
+pass that no level runs besides ([ir.md](ir.md), *Passes that no level
+runs*), and holds it to what `-O2`'s build prints, so that such a pass
+does not rot; `compiler/*` compares a program's
 units with `--mid-roundtrip` and without; and `Pass.checkAt` stops a
 compile whose check moved a counter of the compiler's names
 ([ir.md](ir.md), *Options*). Every rule of every lint has a negative
@@ -239,7 +244,7 @@ output: beside MLKit, which writes `[reading source file: F`, `]` and the
 line's end apart, that line began in the middle of another, and a target
 made was taken as not (nightly 49151800718; the test `runner/make-report`). That make has the runner's
 environment without the programs a test gives the commands it runs
-(`RUNE`, `RUNEVM`, `RUNEVM_REGISTER`, `RUNEDOC`, `RUNEOPT`, `RUNE_HEAP`), so
+(`RUNE`, `RUNEVM`, `RUNEVM_REGISTER`, `RUNEDOC`, `RUNE_HEAP`), so
 that a run inside a test (the matrix of `native/basis-stress` or
 `portability/matrix`, with `RUNE=bin/rune-stack`) makes its targets as
 the Makefile does, and the scripts the Makefile writes from them
@@ -257,6 +262,17 @@ check-tools` built that no other test runs is a test of its own that it
 builds, `built/NAME` (the builder compiled by Rune, the server's contexts
 tool, the VMs `runevm-jit` and `runevm-opt`, the benchmarks' counter).
 Ctrl-C during the make ends the run.
+
+Each tool of the Makefile, a `bin/NAME.rbc` it has a rule for, but the
+compiler, whose own rule lints it, has a test of the level campaign that
+compiles it at `RUNE_LINT=2`, `tools/NAME` (`nightly` and `campaign-only`:
+not the milestone's). What makes a tool for the tests that need it is the
+runner, with the lints, or `make` and `make check-tools`, without them, as
+in CI's job `build`, where a lint that refused a tool would not show. The
+test takes the line of the rule that writes the tool from `make -n` and
+runs it into the run's directory, whatever made the tree's own. The runner
+reads the Makefile for them (`BuildChecks.tools`), so that a tool added
+there has a test and nobody keeps a list.
 
 With `--no-build` the run makes nothing: a target that is missing or out
 of date is an error of the tests that need it, which prints `make TARGET`.
@@ -290,7 +306,7 @@ holding the one before (the testing-time roadmap's D1, D4 and D5):
 | Level | When | What it holds | Budget |
 |---|---|---|---|
 | `quick` | while editing (`make quick`) | the tag `quick` (*Tiers, profiles and what changed*, below) | a smoke test |
-| `milestone` | after each milestone's commit (`make check`) | the base, the tests that caught a fault, and differential checks as the budget leaves (below) | 11,500 s of CPU, 15 minutes with this machine to itself |
+| `milestone` | after each milestone's commit (`make check`) | the base, the tests that caught a fault, and differential checks as the budget leaves (below) | 12,000 s of CPU, about 16 minutes with this machine to itself |
 | `campaign` | at a campaign's close and for a pull request (`make check-campaign`) | every test of the tags `check` and `nightly` but the hosts' and `measure` | about 115,000 s of CPU, 2.7 h here |
 | `nightly` | every night | every test of the tags `check` and `nightly`, the hosts' among them | about an hour a job, in jobs at once in CI (*CI*) |
 
@@ -317,10 +333,11 @@ The level milestone is, of the campaign's tests that are of `check` too:
 
 - *the base*: the compiles of `tests/lang` and `tests/errors`
   (`compile/*`, `errors/*`, `lang/typecheck/*`), `tests/lang` in its
-  default way (`lang/register/*`), and every other test that takes,
-  with the tests it waits for outside the base, less than the threshold
-  of CPU, 4 s, but `tests/lang`'s other ways and each program's
-  differential checks;
+  default way (`lang/register/*`) and as native code (`lang/native/*`,
+  which `compile/register/*` makes beside the bytecode), and every other
+  test that takes, with the tests it waits for outside the base, less than
+  the threshold of CPU, 4 s, but `tests/lang`'s other ways and each
+  program's differential checks;
 - *the tests named*: every test of `check` that failed in a catalogued
   fault (the testing-time roadmap's E1.3), the cheapest that killed each
   mutant of E2 the rest does not, and E3's pairs of a program and a way,
@@ -344,7 +361,11 @@ The base's threshold is 4 s, not the roadmap's 10 s: under 10 s the base
 alone was 12,164 s of CPU on 2026-12-12, over the budget, once the suites
 of `lib` and `scale` had joined it. Under 4 s it is 8,065 s, and the
 budget leaves, after the tests named, E3's 14 programs and a window of 32
-of the 411 others (11,265 s in all, 2026-12-13). Its file,
+of the 411 others (11,265 s in all, 2026-12-13). The budget was 11,500 s
+until 2026-12-21, when the owner raised it to 12,000 s: the tests of the
+ir-and-optimization roadmap's M2 and M10 to M13 had taken the milestone's
+prediction to 11,510 s, and the base and the tests named no longer left
+room. Its file,
 `tests/runner/levels.tsv`, holds the budget and threshold, the small tests
 that take the threshold or more (`slow`), every other test of 10 s or more
 (`cpu`), the tests named (`fault`, `catch`, `pair`, with why), the
@@ -385,7 +406,7 @@ A tier or a profile is a tag (`--tier T`, `--profile P`, the old names of
 |---|---|
 | `quick` | a smoke test of under a minute (*The tier quick* below; `make quick`): `tests/lang` and `tests/errors` compiled by `bin/rune-stack` and run on `bin/runevm-stack`, each library's cheapest suite, a sample of rhc's programs, the documentation generator's tests, the canaries, and every test that failed last time or whose verdict changed among its last five runs (the history; `--informed` adds those to any selection) |
 | `check` | all that `make check` ran until the levels; with `--level`, `--tier` or `--profile`, the level campaign besides (*Levels*) |
-| `test`, `test-heap`, `test-gc`, `test-all`, `test-native`, `test-register`, `test-register-jit` | the ways of `tests/lang` of that make target |
+| `test`, `test-heap`, `test-gc`, `test-all`, `test-register`, `test-register-jit`, `test-register-native` | the ways of `tests/lang` of that make target |
 | `vm` | `make test-register-asan`, `test-stress`, `test-windows` and `test-portability`, for a change to `runtime/register` or the VMs |
 | `layout` | `tests/lang` in `test-heap`'s ways, `make test-heap-steps` and `check-layouts`, for the heap, the headers and the emitters |
 | `library` | the Basis Library suite on Rune and on Rune's library compiled by each host (`make matrix-quick`) and the libraries on the hosts (`make test-lib-hosts`): but for Rune's configuration of the matrix (`matrix/rune/*`), the hosts' suites (*Hosts*), which need the hosts (`make hosts HOSTS=all`); after a change to a library, `--level milestone --changed` runs its suites |
@@ -532,7 +553,7 @@ tracked path matches. The components are:
 | `compiler` | `lib/compiler`, `src/driver`, `src/front`, `rune.build` and its tests (`tests/compiler`, `tests/incremental`, `tests/units`, ...) |
 | `lang` | the programs of `tests/lang` and `tests/errors` and their files of expectations |
 | `basis`, `runtime`, `runtime/gc`, `runtime/register`, `runtime/jit`, `runtime/stack` | the Basis and its tests; the VM and its parts |
-| `opt-native`, `isa` | runeopt and native code; the description of the instruction sets |
+| `native`, `isa` | native code (`lib/native`, `lib/x64`, `lib/link`, `runtime/native`) and its tests; the description of the instruction sets and the reader of the stack bytecode |
 | `rhc`, `rprolog`, `rscheme`, `rlisp` | each language: `src/NAME`, `lib/language/...`, `share/NAME`, its build file and its tests |
 | `lsp`, `doc`, `repl`, `ffi`, `perf`, `dist`, `hosts`, `windows` | the language server, runedoc and the documents, the REPL and its protocols, the foreign functions, the measurements, the distribution, the other compilers, Windows |
 | `test`, `runner` | `lib/test/unit` and `lib/test/property`; `lib/test/runner` |
@@ -623,14 +644,31 @@ plants omissions, duplicates and missing replacements. Both run in `check`
 and `quick`. `bin/rune-test migration-baseline DIR` records the source state,
 tool identities, callers and tier/profile selections before a migration.
 
-Native generator checks are individual `native/opt/*` and `native/code/*`
-cases (`tests/runner/nativechecks.sml`), with producer edges for the programs
-they inspect. `bin/runevm-native` is a thin entrypoint to the SML translation
-and cache policy in `tests/runner/nativevm.sml`. DWARF, binutils, gdb and lldb
-requirements are recorded separately. Stack, register, JIT and native stress
+The checks of native code are individual `native/*` cases
+(`tests/runner/nativechecks.sml`, `native.sml` and `nativefaults.sml`), with
+producer edges for the programs they inspect: the debug information of the
+executables of `rune --native -o PROG` is held by `native/exe/*`, whose
+DWARF, binutils, gdb and lldb requirements are recorded separately. Those for
+Windows (`--native=x86_64-windows`) are `windows/exe/*`
+(`tests/runner/windowschecks.sml`, in the tier `test-windows`): `tests/aot`,
+`tests/perf` and `tests/lang` against the VM here, the headers, Windows' own
+walk of the stack (`tests/windows/unwind.c`) and the compiler compiling
+itself. AArch64's code (`--native=aarch64-linux`) is `aot-aarch64/*` and
+`exe-aarch64/*` (`tests/runner/oracles.sml`, in the tier `test-portability`):
+images of `tests/aot`, `tests/perf` and `tests/lang` and executables, the
+compiler one of them, run under qemu, or by the machine where it is such a
+one (`.github/workflows/aarch64.yml`), against the VM; and
+`native/exe/debug-aarch64/*` reads their debug information by AArch64's
+binutils. `native/exe/backtraces/*` and `native/exe/backtraces-aarch64/*` hold
+what gdb and lldb show of a program's waiting functions to its source, by name
+and line, and each function's name to one place, at its first line, the
+second through qemu's stub for a debugger (gdb-multiarch, lldb).
+What the reader of the stack bytecode refuses
+(`stack/@rbc-refusals`) and the program that runs every instruction of the
+stack set (`stack/@every-opcode`) are checks of the oracle `stack`. Stack,
+register, JIT and native stress
 and sanitizer runs use the language suite's way model; select them with
-`--tier test-stress`, `test-register-asan`, `test-native-stress` or
-`test-native-asan`. The Basis stress selections use the SML matrix controller.
+`--tier test-stress`, `test-register-asan` or `test-register-native`. The Basis stress selections use the SML matrix controller.
 
 Census, simulator, layout, gcbench and JIT-dump checks are `heap/*` cases
 (`tests/runner/heap.sml`). Trace producers publish a successful recipe before
@@ -740,7 +778,7 @@ and keeps its events and summary for 14 days.
 
 | Workflow, job | What | Jobs | Predicted |
 |---|---|---|---|
-| `check.yml` (each pull request and push to master), `build` | the Rune release (`make hosts`, no other host), `make gmp-dep doctor check-tools` with the pinned GMP (`GMP=yes`), `make portability GMP=auto` (the VMs of other machines without their GMPs, as the nightly builds them), and what else the campaign's tests need | 1 | 15 min |
+| `check.yml` (each pull request and push to master), `build` | the Rune release (`make hosts`, no other host), `make gmp-dep doctor check-tools` with the pinned GMP (`GMP=yes`), `make portability native-runtime-aarch64 GMP=auto` (the VMs of other machines, and what AArch64's native executables are linked with, without their GMPs, as the nightly builds them), and what else the campaign's tests need | 1 | 15 min |
 | `check.yml`, `test` | the level campaign, `bin/rune-test run --no-build --level campaign --shard I/8`, without the hosts, the VMs of other machines under qemu | 8 | 28-30 min each, 3 of them set-up |
 | `check.yml`, `ffi-disabled` | the build without the FFI (`make FFI=no all`), of its own, with the pinned GMP (`make gmp-dep`) | 1 | |
 | `check.yml`, `check` | the shards' summaries in one table, and a failure if a job failed: what a pull request waits for | 1 | |
@@ -916,7 +954,7 @@ the host did not run, and explains the host's alone; the reports take turns
 selection of `bin/rune-matrix` (`make matrix`) has one report of every
 configuration it selects, `tests/out/matrix/report.md`
 ([basis-compat.md](basis-compat.md)). The runner makes what they need, the
-hosts' builds among it (`bin/rune-mlton`, `bin/runeopt-mlton`, ...; MLton's
+hosts' builds among it (`bin/rune-mlton`, `bin/runeisa-mlton`, ...; MLton's
 take about 10 GB, so on a machine of less than about 32 GB make them first,
 one at a time: `make -j1 host-builds bin/runeisa-mlton`). Every commit
 remakes them, since `build/config.sml`, which they compile, names it. With
@@ -940,7 +978,7 @@ nightly, 2026-12-13):
 | Suite | Tests | What |
 |---|---|---|
 | `host:mlton`, `host:smlnj-legacy`, `host:smlnj32`, `host:smlnj-dev`, `host:polyml`, `host:mlkit` | 2,070 to 2,074 each | the host's build of the compiler (`compiler/HOST`) compiling `tests/lang` and `tests/errors` (`compile/HOST/*`, `errors/HOST/*`) and running `tests/lang` (`lang/host-HOST/*`); the Basis Library suite on the host (`matrix/...`, 972) and the libraries (`lib-hosts/*`); the FFI model's, generator's and shims' host builds; for `mlton` and `smlnj-legacy`, their builds installed (`scenarios/install/HOST`); for `mlton`, `runeisa` as it builds it (`isa/mlton`) |
-| `host:cross` | 698 | `cross/*`: the seven builds of the compiler (Rune's and the six hosts'), of `runedoc` and of `runeopt` compile every program, example and suite to the same bytes, and the builds of `runeopt` print and translate the same; it needs all six hosts |
+| `host:cross` | 698 | `cross/*`: the seven builds of the compiler (Rune's and the six hosts'), and of `runedoc` compile every program, example and suite to the same bytes, and the builds of the compiler make the same native code (`cross/@native`); it needs all six hosts |
 | `host:swipl`, `host:gprolog` | 7, 1 | rprolog's comparisons (*rprolog's tests*), and `pl/repl/transcript_differential` |
 | `host:guile`, `host:chezscheme`, `host:plt-r5rs`, `host:plt-r6rs`, `host:chibi-scheme` | 8, 10, 2, 9, 3 | rscheme's comparisons (*rscheme's tests*), and `scm/unit/expand_differential`, `scm/unit/library_r6rs_differential` and `scm/r6rs/num_bv_uni_differential` |
 | `host:pillow`, `host:lcms2`, `host:imagemagick`, `host:matplotlib` | 2, 1, 1, 1 | the oracles of `lib/image`, `lib/jpeg` and `lib/plot` |
@@ -953,8 +991,7 @@ name and level, and its comparison is a test of the host's suite named
 `NAME_differential`, each a part of the unit suite (`--filter
 !differential`, `--filter differential`): `pl/repl/transcript`,
 `scm/unit/expand`, `scm/unit/library_r6rs` and `scm/r6rs/num_bv_uni`.
-The tools the tests run are Rune's builds: `runeopt` of the native tests,
-`runeisa` of `isa/rune` and `make isa`, and the compiler that
+The tools the tests run are Rune's builds: `runeisa` of `isa/rune` and `make isa`, and the compiler that
 `runner/matrix-cache-faults` compiles with; MLton's builds are the host
 suites' (`cross/*`, `isa/mlton`).
 
@@ -1071,6 +1108,17 @@ runner gives three ways to find one and two to live with it:
   until the date, and fails again after it, so that a quarantine is never
   forgotten.
 
+A Windows program that WSL does not reach is not a test's failure: under
+load WSL's wait for the program's connection ends, and it writes
+`<3>WSL (...) ERROR: UtilAcceptVsock` in the program's place and exits
+with 1. The runner starts such a program again, three times at most, and
+writes each such start to `windows/wsl-retries` of the run's directory
+(`WindowsDir.reached`); a program that wrote anything, or failed in
+any other way, is not started again. The Windows VMs run from a copy on
+Windows' own disk (`WindowsDir.program`): from the Linux side each start,
+and each `fork`, reads the VM through WSL's file server, and a test that
+forks often then runs past its limit on a loaded machine.
+
 The hosts' tests (*Levels*: a host's test) are `flaky`, all of them, as
 the runner tags them (`Levels.tag`), and nothing else is: the nine faults
 of a host in the testing-time roadmap's catalogue were all SML/NJ's,
@@ -1112,7 +1160,7 @@ A category means one of four things:
 | skip | `HOST-ABSENT`, `HOST-HANG`, `XC1-NA`, `XC2-NA`, `UNTESTED`, `UNSUPPORTED` | the test is not run, and is reported as skipped with the reason; a line that names no test is stale |
 | quarantine | `QUARANTINE`, with `until YYYY-MM-DD:` | the test runs, and its failure fails nothing until the date; after it the line is stale |
 
-The files stay where they are: `tests/opt-skip.txt`, `tests/windows-skip.txt`,
+The files stay where they are: `tests/native-skip.txt`, `tests/windows-skip.txt`,
 `tests/portability-skip.txt`, `tests/escape-skip.txt`, `tests/external/mlton-skip.txt`,
 `tests/lib/deviations.txt` and `tests/cross/deviations.txt` are in this
 format, and `make check` holds each to parse and to name programs that
@@ -2017,13 +2065,14 @@ that `report/order`, `report/lazy` and `report/newtype` catch (HM01 to
 HM03 of rhc's mutants).
 
 **rhc's Core simplifier** (`tests/runner/hssimplify.sml`, `hs/simplify/*`; the
-roadmap's M23, D48, D49). rhc's optimiser on Core runs at `-O2`: its passes
-(`core-simplify`, `core-specialise`, `core-eta`, `core-cheap`,
-`core-simplify-2`) each
-through `Pass.stage`, with CoreLint and HsLint's target check after each at
-level 2 and Core's text read back at level 3. Each program of
-`tests/hs/simplify` runs on Core's interpreter at `-O0` and `-O2` and on the
-VM at both (`hs/simplify/run/NAME`), printing `NAME.expected` and ending as
+roadmap's M23, D48, D49). rhc's optimiser on Core runs from `-O1`:
+`core-simplify`, `core-specialise` and `core-let-case` from `-O1`,
+`core-eta`, `core-strict`, `core-cheap` and `core-simplify-2` from `-O2`
+(ir-and-optimization M2, R61), each through `Pass.stage`, with CoreLint
+and HsLint's target check after each at level 2 and Core's text read back at
+level 3. Each program of `tests/hs/simplify` runs on Core's interpreter at
+`-O0` and `-O2` and on the VM at both (`hs/simplify/run/NAME`), printing
+`NAME.expected` and ending as
 `NAME.exitcode` says, with `NAME.stdin` as its input; one with a line `--
 fuel:` is compiled at `-O2` with its rewrites stopped after each of several
 counts (`--fuel=N`), every lint holding and the output the same
@@ -2069,9 +2118,14 @@ at `-O2` without it too (`--no-cheap-eagerness`), on the interpreter and the
 VM, and so does each sharing budget. `cheapnewtype.hs` holds a cheap let of
 a newtype's type a let, which CoreLint finds made a case (a case on a
 newtype).
+`generators.hs`, a comprehension of 24 generators and a derived `Read` of a
+record of eight fields, holds `core-strict` to reading a nest of recursive
+functions a few times, not twice for each function around it, which no
+compile of it at `-O2` would end.
 Over the run programs of `tests/hs/lang` (nightly, held while their rows
 are `Planned`), the VM prints at `-O2` what it prints at `-O0` and ends
-alike (`hs/simplify/lang/NAME`), and so it does over the 188 vendored
+alike (`hs/simplify/lang/NAME`), at `-O2` with every pass that no level runs
+too (`--with-passes=all`), and so it does at the two levels over the 188 vendored
 programs of the corpus and the ready lazy ports, prepared as
 `hs-corpus-run` and `hs-lazy-ports` prepare them
 (`tests/runner/hssimplifyfigures.sml`, `hs/simplify/corpus/ID` and
@@ -2389,7 +2443,8 @@ each says in its header what it pins and that GHC 9.4.7 prints the same, or refu
 names (`derive.*`): DeriveAnyClass's instances and their contexts, DeriveFunctor's `fmap` over each shape of field
 and its refusals, DerivingStrategies' several clauses and each strategy, StandaloneDeriving's declarations with
 their contexts as written, and each name off; GeneralizedNewtypeDeriving's (`derive.gnd.*`) and DerivingVia's
-(`derive.via.*`) instances, a newtype's field's or a written type's dictionary cast whole (D37), over a newtype
+(`derive.via.*`) instances, a newtype's field's or a written type's methods (D37) with the type's own
+superclasses (`derive.*.superclass`), over a newtype
 its unit would box, made transparent, and their refusals; a class of several parameters given its types before
 the data type in a clause (`derive.*.mptc`, GHC's tcrun031 among them, and `derive.kinded.mptc` with the class's
 parameters bound at their kinds, KindSignatures), its refusals and the clause without MultiParamTypeClasses
@@ -3038,8 +3093,8 @@ under `tests/lib/terminal/`, run by `make test-rprolog` (of the tag `check` but 
   with TC1/TC2/TC3 (`clause6_syntax_unicode.pl`, `clause7_control_luv.pl`,
   `clause8_terms_db_allsol.pl`, `clause8_io.pl`, `clause9_arith.pl`), ISO
   13211-2:2000 modules (`part2_modules.pl`), ISO TS 13211-3:2025 DCGs
-  (`part3_dcg.pl`), negative rejection cases (`reject/`), standalone `runeopt`
-  native verification (`bench_native.pl`), and differential runs (`diff_core.pl`,
+  (`part3_dcg.pl`), negative rejection cases (`reject/`), native executables
+  (`rprolog --native`, `bench_native.pl`), and differential runs (`diff_core.pl`,
   `diff_swi.pl`) comparing `WamInterp`, compiled `runevm` Tier 2,
   `runevm-stack`, `swipl 9.0.4`, and `gprolog 1.4.5`. Since it needs
   `swipl` and `gprolog`, `pl/iso/conformance` is a host suite (tags `nightly`,
@@ -3089,7 +3144,7 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   `runtime.sml` (numeric tower, branch cuts, Adams–Dybvig cycle-safe `equal?`,
   GC-safe `obj_id`, ports/transcoders, bytevectors, records, conditions),
   `lower.sml` (`ScmOpt` and `ScmToMid` equivalence across `ScmInterp`,
-  `runevm`, `runevm-stack`, and `runeopt`), `driver.sml` (CLI options and batch
+  `runevm`, `runevm-stack`, and native code), `driver.sml` (CLI options and batch
   modes), `eval_layer.sml` (on-demand `bin/rscheme.eval.layer` linking and
   cross-boundary `call/cc`), `library_r7rs.sml` and `library_r6rs.sml`
   (R7RS `define-library` and R6RS `(library ...)` / phase resolution), and
@@ -3118,7 +3173,7 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   Jaffer's `r4rstest.scm` and `r5rstest.scm`, Chibi's `r7rs_tests.scm`, the
   PLT/Larceny R6RS suite, and SRFI suites, enforcing output agreement across
   `ScmInterp`, `runevm` (Tiers 0/1/2, `--jit=all`, `--jit-stress`,
-  `--deopt-stress`), `runevm-stack`, `runeopt`, `-O0` vs. `-O2`, and `--whole`
+  `--deopt-stress`), `runevm-stack`, native code, `-O0` vs. `-O2`, and `--whole`
   vs. `bin/rscheme.layer`, plus live differential checks against `chezscheme`,
   `plt-r5rs`, `plt-r6rs`, `guile`, and optional `chibi-scheme` (`Test.requires`).
   Those checks are host suites, tagged `nightly` and `host:NAME` for each Scheme
@@ -3135,7 +3190,7 @@ library upgrades under `tests/lib/{unicode,rational}`, run by `make test-rscheme
   The four largest, the PLT/Larceny R6RS suite, Chibi's `r7rs_tests.scm` and
   the two SRFI suites, hold the engines to that agreement in the tier
   `nightly` (`scm/r6rs/plt_larceny_r6rs`, `scm/r7rs/r7rs_tests`,
-  `scm/srfi/r7rs`, `scm/srfi/r6rs`: four compiles of the suite, `runeopt` and
+  `scm/srfi/r7rs`, `scm/srfi/r6rs`: five compiles of the suite and
   up to ten runs, 350 to 910 s of CPU each); the tag `check` holds each
   one's interpreter alone (`NAME@interp`), the suite's own checks. So are the nine
   suites of IEEE, R4RS and R5RS whose compiles and engines took a minute or
@@ -3178,7 +3233,7 @@ runs in `nightly`) and `make test-lib`:
   streams, conditions/restarts), `subtypep_tests.sml` (`subtypep` / `typep`
   subtyping lattice and `upgraded-array-element-type`), `lower_tests.sml`
   (`ClToMid` direct lowering across `ClInterp`, `runevm`, `runevm-stack`, and
-  `runeopt`, with `@short` in `check`), `eval_layer_tests.sml` (on-demand
+  native code, with `@short` in `check`), `eval_layer_tests.sml` (on-demand
   `bin/rlisp.eval.layer` linking for runtime `eval`/`compile`/`load`), and
   `store_tests.sml` (`ClStore`, `.rlf` FASLs, `--verify-store`, `--whole` vs.
   4-layer cache equivalence, with `@short` in `check`).
@@ -3199,7 +3254,7 @@ runs in `nightly`) and `make test-lib`:
   `tests/cl/{ansi,clos,mop,ext}/` run `@interp` smoke checks in `check`, and in
   `nightly` enforce output agreement across `ClInterp`, `runevm` (Tiers 0/2,
   `--jit=all`, `--jit-stress`, `--deopt-stress`), `-O0` vs. `-O2`, `runevm-stack`,
-  `runeopt` native code, and `--whole` vs. the 4-layer store, plus live
+  native code (`rlisp --native`), and `--whole` vs. the 4-layer store, plus live
   differential checks (`cl/oracles/*`, `nightly` + `host:{sbcl,clisp,ecl}`)
   against `sbcl`, GNU `clisp -ansi`, and optional `ecl`.
 * **Conformance table, readings, and external runner (`tests/cl/`, `bin/rune-external clconf`):**
@@ -3469,8 +3524,9 @@ before Lower and Registers.
 
 Each shape is compiled at 2,000 and at 8,000 on each path: the whole
 program at `-O0`, `-O1`, `-O2` and `-O1` without the decision trees
-(`notrees`), in units, at `--lint=2` at `-O1` and at `-O0` (`lint2`,
-`O0lint2`), loaded by the REPL (`repl`), and analysed by the language
+(`notrees`), in units, at `--lint=2` at `-O1` and with no optional pass
+but `shake` (`lint2`, `O0lint2`: `-O0` before the decision trees came down
+to it, ir-and-optimization M2), loaded by the REPL (`repl`), and analysed by the language
 server's oracle (`lsp`: `tools/lsp/oracle.sml`, a cold check, a comment
 appended and its check, the comment taken away and its check), always
 without a store (`RUNE_CACHE` empty) and with no `RUNE_LINT` but the
@@ -3684,16 +3740,16 @@ run there with one command, and reports one line that the owner retypes. Its sou
 |---|---|
 | `big.sml` | the cases: one program, `big CASE SIZES`, which prints one line (`OK`, `SKIP`, `NO`, `EXN`) |
 | `run.sh` | the runner, POSIX sh, since the machine the kit goes to has `/bin/sh` and nothing of Rune's but the kit (the shell scripts' inventory, `tests/runner/migration.tsv`, keeps it as an installer under test): each case on each engine as its own process, under `ulimit -v`, `--heap-limit` and `timeout`, then the summary line |
-| `kit.sml` | the kit's tool, which the Makefile compiles into `build/airgap/kit.rbc`: `make` lays out the tarball, the Linux x86-64 part of `make dist`'s archive (`runtime/x86_64/runevm`, `lib/rune/rune.rbc`, `lib/basis`), `runevm-stack`, the case program in both bytecodes and as runeopt's native program, its source, and the manifest `KIT` (the digest of every file); `test` is `make test-airgap-kit`; `check-line` says whether a retyped summary line's two check characters match it |
+| `kit.sml` | the kit's tool, which the Makefile compiles into `build/airgap/kit.rbc`: `make` lays out the tarball, the Linux x86-64 part of `make dist`'s archive (`runtime/x86_64/runevm`, `lib/rune/rune.rbc`, `lib/basis`, and `lib/rune/runtime`, what `rune --native` links an executable with), `runevm-stack`, the case program in both bytecodes and as an executable of `rune --native`, its source, and the manifest `KIT` (the digest of every file); `test` is `make test-airgap-kit`; `check-line` says whether a retyped summary line's two check characters match it |
 | `expected` | the line `make test-airgap-kit` expects |
 | `README.md` | the kit's instructions, shipped in it: the cases, the options, the codes of the summary |
 
-`make airgap-kit` writes `dist/rune-big-<version>.tar.gz` (about 3 MB), and `make test-airgap-kit` makes it, runs it
+`make airgap-kit` writes `dist/rune-big-<version>.tar.gz` (about 5 MB), and `make test-airgap-kit` makes it, runs it
 here at 1/1024 of its sizes believing 4 GiB free (`run.sh --scale 1024 --mem-gb 4`), and holds its summary line,
 without the commit and the check characters, to the first line of `tools/airgap/expected` that is not a comment.
 That line is what the tree gives today: the cases that fail at today's limits are expected to fail, each with the
 milestone that changes it written above the line. A change that moves a case changes the line in the same commit,
-and says which cases moved; with the lifting-limits roadmap implemented it is `s1024 m4 49/49 F:- S:B02i:P` (B02
+and says which cases moved; it is `s1024 m4 50/50 F:- S:B02i:P N:B10n:r` (B02
 tries each maxLen itself, above the 1.8 GiB it is given at that scale, and skips).
 
 Each case checks the maxLen it is about against its full-size target before it makes anything (`NO cap`, code `c`),
@@ -3704,9 +3760,10 @@ so a length or an index narrowed to 32 bits gives a wrong answer (`w`) rather th
 elements needs 40 GiB, so B07 and B11 run past 2^32 only on the owner's machine.
 
 The engines: `i` the register VM's interpreter (`runevm --jit=off`), `j` and `o` its JIT's tiers (`--jit=all`, every
-function compiled at load, and `--jit-tier=2`), `s` the stack VM, `n` runeopt's native program, made when the kit
-is made, since the machine it goes to has no C compiler. Every binary in the kit needs at most glibc 2.34
-(`runtime/sys/glibc_floor.h`; [building.md](building.md), *Distribution*): `kit.sml` refuses one that needs
+function compiled at load, and `--jit-tier=2`), `s` the stack VM, `n` the executable of `rune --native`, made when the kit
+is made; B13 makes one there, by the kit's compiler, which needs no C compiler or linker for it. Every binary in the
+kit needs at most glibc 2.34 (`runtime/sys/glibc_floor.h`; [building.md](building.md), *Distribution*), and so does an
+executable made there: `kit.sml` refuses a binary, or a runtime's table (`native-link.txt`), that needs
 more and names the symbols. The VMs link `libgmp.so.10` (`AIRGAP_VM=bin/dist/runevm` links GMP in) and
 `libffi.so.8`, as the native program does; RHEL 9 has both.
 
@@ -3719,11 +3776,11 @@ kit has run on the owner's machine. The kit tests objects to 2^46 bytes: `String
 roadmap's milestones landed on, and again whenever a later change touches them.
 
 **Before it is carried.**
-1. Make the kit from that master: `make airgap-kit` (about 3 MB). It stops if a binary needs a glibc newer than 2.34
+1. Make the kit from that master: `make airgap-kit` (about 5 MB). It stops if a binary needs a glibc newer than 2.34
    and names the symbols.
 2. Run it here first: `make test-airgap-kit`, which must pass with the line of `tools/airgap/expected`,
-   `s1024 m4 49/49 F:- S:B02i:P`. B10's string does not take the escape at 1/1024, so it is saved and restored
-   there; `N:B10*:r` appears at full scale. Any other line is a bug to fix before the trip: the kit cannot be
+   `s1024 m4 50/50 F:- S:B02i:P N:B10n:r`. B10's string does not take the escape at 1/1024, so the VMs save and
+   restore it there, and only the native program, which writes no image, refuses; `N:B10*:r` appears at full scale. Any other line is a bug to fix before the trip: the kit cannot be
    debugged there.
 3. Check `KIT` in the tarball: its line `glibc-needs` says 2.34 or less.
 
@@ -3794,18 +3851,18 @@ B07 640 s, B10 396 s); every case at its timeout would be about ten hours.
 **What to send back:** the last line, retyped exactly. With every case passing and B09 run it is
 
 ```
-RUNE-BIG VERSION s1 mNNNN 49/49 F:- S:B02i:P N:B10*:r #cc
+RUNE-BIG VERSION s1 mNNNN 50/50 F:- S:B02i:P N:B10*:r #cc
 ```
 
-for example `RUNE-BIG f86b0468f s1 m1348 49/49 F:- S:B02i:P N:B10*:r #n6`: 59 characters. B02 skips (`P`) at full
+for example `RUNE-BIG f86b0468f s1 m1348 50/50 F:- S:B02i:P N:B10*:r #94`: 59 characters. B02 skips (`P`) at full
 scale, and B10 passes by refusing its image cleanly (`r`). With less than 1,211 GiB available B09 is skipped too:
-`RUNE-BIG f86b0468f s1 m1100 48/48 F:- S:B02i:P,B09i:M N:B10*:r #wy`. Each failing group adds about 9 characters, as
-in `RUNE-BIG f86b0468f s1 m1348 48/49 F:B07n:w S:B02i:P N:B10*:r #pj`. On a second message, if asked: the three
+`RUNE-BIG f86b0468f s1 m1100 49/49 F:- S:B02i:P,B09i:M N:B10*:r #yp`. Each failing group adds about 9 characters, as
+in `RUNE-BIG f86b0468f s1 m1348 49/50 F:B07n:w S:B02i:P N:B10*:r #j0`. On a second message, if asked: the three
 lines of one case from the log, `grep -A3 '== B07n' work/run.log`.
 
 **How it is read:**
 1. Check the line, in the tree after `make airgap-kit`: `bin/runevm build/airgap/kit.rbc check-line 'THE LINE'`
-   (`check ok: n6`, or `check differs: ...`; the two characters after `#` are each byte times its place, mod 1296,
+   (`check ok: 94`, or `check differs: ...`; the two characters after `#` are each byte times its place, mod 1296,
    in base 36). A mismatch means a slip in copying: ask again before reading anything.
 2. Check the run: the version is the kit's; `s1`, a full-scale run; `m` 1,211 or more for B09 to have run (1,210
    may or may not); no `K:` (no file of the kit changed); `N:B10*:r` present.
@@ -4206,12 +4263,15 @@ E15's plan memo did, not by the fixity before it: S131 sees the program take
 the Basis Library's file a parse that failed before named, and `warm-plan` a
 fixity edit read one file where it should read those after it; random edits
 of `tests/incremental/fixity` with `--verify` see it too, 9 builds of 50.
-The 13 that survived E18:
+F15 to F18 take out of a value's fingerprint what a call of it does, the
+body a client copies, how its worker takes its arguments and the constant it is
+(ir-and-optimization M4 and M9: `fact-effects`, `fact-body`, `fact-worker`,
+`fact-constant`, `fp-oracle`). The 13 that survived E18:
 
 | Mutant | What it drops | Issue | What became of it |
 |---|---|---:|---|
-| F1 | `valFacts`: `Translate.primAliases` | | Harmless to a compile: a value bound to a primitive is a function that applies it, so `Expand.primGlobals`, which the fingerprint also hashes, says the same. `F14` drops both, and `fact-primfunction` and `fact-primdirect` catch it; since M5, `fp-oracle`, which changes the fact alone |
-| F4 | `valFacts`: `Expand.primGlobals` | | `fact-primfunction`: the client reaches the function by a structure's other name, so that its usage is the structure, and no `inlv` says what the function is |
+| F1 | `valFacts`: `Translate.primAliases` | | Harmless to a compile: a value bound to a primitive is a function that applies it, so `Expand.primGlobals`, which the fingerprint also hashes, says the same. `F14` drops both, with the body of the function that applies the primitive, which a client copies (since ir-and-optimization M9), and `fact-primfunction` and `fact-primdirect` catch it; since M5, `fp-oracle`, which changes the fact alone |
+| F4 | `valFacts`: `Expand.primGlobals` | | `fact-primfunction`: the client reaches the function by a structure's other name, so that its usage is the structure; since ir-and-optimization M9 the hash of the function's body, which a client copies, says what it is too, and `fp-oracle` alone catches it |
 | F5 | `fpAnchored`: which value, the anchor | 8 | `fact-anchor`: a structure's other name made to reach another value of the type, which a remap by the old path would find wrongly |
 | F6 | `fpConinfo`: a constructor's tag | | Harmless to a compile: a constructor's scheme names its type, and the definition holds the constructors in order, which is what a tag is; since M5, `fp-oracle`, which changes the tag alone |
 | F9 | a definition: a type name's equality | 16 | `fact-eqname`: an abstract type, whose definition is nothing else |
@@ -4290,6 +4350,29 @@ updates, data staging and VM options. Results use the common SML supervisor
 and receipts, with original program verdict lines printed after collection.
 The pinned MLton compiler scenario remains an explicit expensive command,
 `bin/rune-incremental mlton CHECKOUT [OUT]`, with its memory availability guard.
+
+**MLton made by Rune** (`mlton-made/O1` and `mlton-made/O2`, of the tag
+`nightly` and so in the level campaign; `tests/runner/mltonmade.sml`):
+MLton's compiler, 606 files that nobody wrote for Rune, compiled whole by
+`bin/rune` at `-O1` and at `-O2`, the second with `--lint=2`, and each
+compiler that comes out put to work. It type-checks `one.sml` without a
+Basis Library, whose basis `-show-basis` prints, and compiles `hello.sml`
+with MLton's own through all of its passes to assembly (`-stop g`); the
+basis and the assembly's digest are held to those in
+`tests/external/mlton-made`, and the basis and the assembly with its numbers
+masked are also what a MLton that MLton built makes. No MLton, C compiler or
+GMP is needed: what MLton would ask of its installation, a target's
+description that its runtime writes on amd64-linux, is there too, in
+`target`. It is the largest program of others' making that a test compiles
+and runs, and has found what no other did: a call that lost an argument at
+`-O1` (`dec.fun_alias-more-arguments`). It needs MLton's sources at
+`5fe943391` in `MLTON_SOURCES`, or in the submodule `corpus/mlton/mlton`,
+with the order of its files (`bin/rune-build setup-mlton DIR` makes both),
+and is skipped where they are not. The first takes about 110 s of CPU and 7
+GB, the second 400 s and 11 GB. A failure names its stage -- the sources,
+the compile, the lint, the start, the basis, the run or the digest -- with
+the first line of the error. By hand: `bin/rune-external mlton-made [--rune
+FILE.rbc] [--lint N] [--out DIR] -O1`.
 
 
 The full Basis controller is SML: bin/rune-matrix retains configurations,

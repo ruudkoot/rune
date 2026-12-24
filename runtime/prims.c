@@ -798,6 +798,29 @@ static int p_string_concat(VM *vm) {
     memcpy(obj_bytes(r) + la, obj_bytes(b), lb);
     return ret(vm, 2, mk_ptr(r));
 }
+/* A chain of ^ of k strings, made at once (Simplify's part concat). */
+static int concat_all(VM *vm, int k, const char *name) {
+    uint64_t n = 0;
+    for (int i = k - 1; i >= 0; i--) n += obj_len(check_obj(vm, ARG(i), K_STRING, name));
+    /* by the headers' lengths, as p_string_concat */
+    int escaped = n >= LEN_ESCAPE;
+    if (escaped) {
+        n = 0;
+        for (int i = k - 1; i >= 0; i--) n += obj_length(val_ptr(ARG(i)));
+    }
+    Obj *r = n > MAX_STRING ? NULL : vm_try_alloc(vm, K_STRING, 0, n);
+    if (!r) return raise_with(vm, k, EXN_SIZE);
+    char *to = obj_bytes(r);
+    for (int i = k - 1; i >= 0; i--) {
+        Obj *s = val_ptr(ARG(i));   /* may have moved */
+        uint64_t len = escaped ? obj_length(s) : obj_len(s);
+        memcpy(to, obj_bytes(s), len);
+        to += len;
+    }
+    return ret(vm, k, mk_ptr(r));
+}
+static int p_string_concat3(VM *vm) { return concat_all(vm, 3, "string_concat3"); }
+static int p_string_concat4(VM *vm) { return concat_all(vm, 4, "string_concat4"); }
 static int p_string_extract(VM *vm) {
     Obj *s = check_obj(vm, ARG(2), K_STRING, "string_extract");
     check_tag(vm, ARG(1), T_INT, "string_extract");
@@ -1962,6 +1985,13 @@ static int p_array_to_vector(VM *vm) {
     for (uint64_t i = 0; i < n; i++) obj_fill_field(v, i, obj_field(a, i));
     return ret(vm, 1, mk_ptr(v));
 }
+/* The array Vector.tabulate has filled, which nothing else holds, made its
+   vector in place (obj_freeze): no copy, and no second allocation */
+static int p_array_freeze(VM *vm) {
+    Obj *a = check_obj(vm, ARG(0), K_ARRAY, "array_freeze");
+    obj_freeze(a);
+    return ret(vm, 1, mk_ptr(a));
+}
 static int p_vector_length(VM *vm) { Obj *a = check_obj(vm, ARG(0), K_TUPLE, "vector_length"); return ret(vm, 1, mk_int(obj_length(a))); }
 static int p_vector_sub(VM *vm) {
     Obj *a = check_obj(vm, ARG(1), K_TUPLE, "vector_sub");
@@ -2237,6 +2267,17 @@ static int p_file_write(VM *vm) {
     file_turn(vm, ARG(1), FILE_WROTE);
     if (f == stderr) fflush(stdout);
     if (fwrite(obj_bytes(s), 1, obj_length(s), f) != obj_length(s)) { vm->io_errno = errno; return ret(vm, 2, mk_bool(0)); }
+    return ret(vm, 2, mk_bool(1));
+}
+/* file_write of one character, which TextIO.output1 writes with no string
+   made */
+static int p_file_write_char(VM *vm) {
+    FILE *f = file_of(vm, ARG(1), "file_write_char");
+    check_tag(vm, ARG(0), T_CHAR, "file_write_char");
+    if (!f) { vm->io_errno = EBADF; return ret(vm, 2, mk_bool(0)); }
+    file_turn(vm, ARG(1), FILE_WROTE);
+    if (f == stderr) fflush(stdout);
+    if (putc((int)(val_imm(ARG(0)) & 255), f) == EOF) { vm->io_errno = errno; return ret(vm, 2, mk_bool(0)); }
     return ret(vm, 2, mk_bool(1));
 }
 /* false where fflush fails (a full device), io_errno saying why; true for
@@ -2783,10 +2824,10 @@ static int p_rt_raise_trace(VM *vm) {
 /* rt_debug_hook f: f the hook, and <debug>, which calls it, made the first
    time -- a function more in the program, which PRIM_NEW_WORLD, after the
    result is pushed, makes the loop and the JIT take again, as rt_link's
-   does; false where the VM has none (runevm-stack, a program of native
-   code) */
+   does; false where the VM has none (runevm-stack, and a run with native
+   code: dbg_get) */
 static int p_rt_debug_hook(VM *vm) {
-    Debugger *d = vm->native ? NULL : dbg_get(vm);
+    Debugger *d = dbg_get(vm);
     if (!d) return ret(vm, 1, mk_bool(0));
     int grew = 0;
     if (d->func == UINT32_MAX) {
@@ -2806,12 +2847,18 @@ static int p_rt_debug_hook(VM *vm) {
 }
 
 static int dbg_flags(const Debugger *d) {
-    return (d->on ? 1 : 0) | (d->raise_mode == 1 ? 2 : 0) | (d->raise_mode == 2 ? 4 : 0) | (d->pauses ? 8 : 0);
+    return (d->on ? 1 : 0) | (d->raise_mode == 1 ? 2 : 0) | (d->raise_mode == 2 ? 4 : 0) | (d->pauses ? 8 : 0)
+           | (d->pending ? 16 : 0);
 }
 
 /* rt_debug_mode m: debug mode (1), a stop at every raise (2) or at a raise
-   the REPL's handler takes (4) -- which only the debug loop makes --, and
-   the user's interrupt a pause (8); the mode it replaces */
+   the REPL's handler takes (4) -- which only the debug loop makes --, the
+   user's interrupt a pause (8), and, with 8 and while the hook does not
+   run, a pause asked for (16): the program stops at the first instruction
+   of a line of the user's files that it runs, and a mode without 16
+   withdraws a pause so asked for that it has not made -- the REPL's, for
+   an interrupt that waited for the code it runs (src/repl/debug.sml,
+   pauseAhead); the mode it replaces */
 static int p_rt_debug_mode(VM *vm) {
     INT1("rt_debug_mode");
     if (vm->callback_depth) return ret(vm, 1, mk_int(-1));
@@ -2820,9 +2867,12 @@ static int p_rt_debug_mode(VM *vm) {
     int was = dbg_flags(d);
     d->raise_mode = (x & 2) ? 1 : (x & 4) ? 2 : 0;
     d->pauses = (x & 8) != 0;
-    int on = (x & 1) || d->raise_mode;
+    int pause = (x & 16) && d->pauses && !d->in_hook;
+    int on = (x & 1) || d->raise_mode || pause;
     int began = on && !d->on;
     if (on != d->on) dbg_set_on(vm, on);
+    if (pause) d->pending = 2;
+    else if (d->pending == 2) d->pending = 0;
     dbg_update(d);
     ret(vm, 1, mk_int(was));
     /* debug mode put on: the loop gives the program to the driver (PRIMPUSH) */
@@ -2978,7 +3028,11 @@ static int p_rt_debug_live(VM *vm) {
     int64_t r = val_imm(ARG(0));
     if (!found || r < 0 || (uint64_t)r >= vm->prog.funcs[fr.func].nlocals) return ret(vm, 2, mk_int(0));
     uint64_t live = vm->frame_live ? vm->frame_live(vm, fr.func, fr.pc) : ~(uint64_t)0;
-    if (r < 64 && !((live >> r) & 1)) return ret(vm, 2, mk_int(0));
+    if (r >= 64) {   /* a dead one past the 64th is as another: the collector made it unit (vm_frame_far) */
+        const uint64_t *more = vm->frame_live ? vm->frame_more(vm, fr.func, fr.pc) : NULL;
+        live = more ? more[(r >> 6) - 1] : ~(uint64_t)0;
+    }
+    if (!((live >> (r & 63)) & 1)) return ret(vm, 2, mk_int(0));
     /* an immediate is what a register holds before it is written, and what
        the collector leaves in one dead where its frame waited: the REPL
        reads one only at a type an immediate may be */
@@ -3037,8 +3091,12 @@ static int p_rt_debug_return(VM *vm) {
     d->event = 0;
     d->resume = DBG_GO;
     dbg_update(d);
-    if (resume == DBG_ABORT && vm->interrupt_exn) exn = mk_ptr(vm->interrupt_exn);
-    else if (event != DBG_RAISE && event != DBG_UNCAUGHT) return 1;
+    if (resume == DBG_ABORT && vm->interrupt_exn) {
+        exn = mk_ptr(vm->interrupt_exn);
+        /* raised in the instruction it stopped at, which a trace reads as
+           a raise's, before the pc (p_rt_raise_trace) */
+        if (event != DBG_RAISE && event != DBG_UNCAUGHT) vm->pc = at + 1;
+    } else if (event != DBG_RAISE && event != DBG_UNCAUGHT) return 1;
     d->skip_raise = 1;
     vm_raise(vm, exn);
     d->skip_raise = 0;
@@ -3162,7 +3220,7 @@ static int p_rt_linked_units(VM *vm) {
 static int p_rt_interrupt_catch(VM *vm) {
     Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_interrupt_catch");
     vm->interrupt_exn = e;
-    sys_interrupt_limit(&vm->stack_room);   /* the calls' poll (vm.h, M6) */
+    sys_interrupt_limit(&vm->stack_room, &vm->alloc_limit);   /* the calls' poll (vm.h, M6), and native code's allocations' (D30 B) */
     return ret(vm, 1, mk_bool(sys_interrupt_catch(&vm->interrupt) == 0));
 }
 
@@ -3190,25 +3248,21 @@ static int p_rt_interrupt_is(VM *vm) {
 /* The limits a program catches (docs/runtime.md, Limits a program catches;
    the lifting-limits roadmap's M7, D6 C). rt_limit_stack e: the next time
    the stack passes --stack-size, e is raised at the next call rather than
-   the run ending, once; false in a program runeopt made, whose code has no
-   poll to raise it at (docs/native.md), where the limit ends the run as
-   before. */
+   the run ending, once. */
 static int p_rt_limit_stack(VM *vm) {
     Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_limit_stack");
-    if (vm->native) return ret(vm, 1, mk_bool(0));
     vm_limit_rearm(vm, LIMIT_STACK, e);
     return ret(vm, 1, mk_bool(1));
 }
 /* rt_limit_heap (n, e): the next time a full collection leaves more than n
    bytes live, e is raised at the next call, once; the heap may then grow
    past n, to --heap-limit where one is given. false, and nothing armed,
-   where n is not positive or not below --heap-limit, and in a program
-   runeopt made. */
+   where n is not positive or not below --heap-limit. */
 static int p_rt_limit_heap(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "rt_limit_heap");
     Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_limit_heap");
     int64_t n = val_imm(ARG(1));
-    if (vm->native || n <= 0 || (uint64_t)n > SIZE_MAX || (vm->heap_limit && (size_t)n >= vm->heap_limit))
+    if (n <= 0 || (uint64_t)n > SIZE_MAX || (vm->heap_limit && (size_t)n >= vm->heap_limit))
         return ret(vm, 2, mk_bool(0));
     vm->heap_soft = (size_t)n;
     vm_limit_rearm(vm, LIMIT_HEAP, e);
@@ -3277,6 +3331,51 @@ static int p_bytes_extract(VM *vm) {
     a = val_ptr(ARG(2));   /* may have moved */
     if (n) memcpy(obj_bytes(r), obj_bytes(a) + i, (size_t)n);
     return ret(vm, 3, mk_ptr(r));
+}
+
+/* The words of PackWord<N>Big and PackWord<N>Little (lib/basis/pack_word.sml):
+   element i of a run of bytes read or written as a word of a form, the
+   element's width w in bytes, 1 to 8, plus 16 where its most significant
+   byte comes first. Another form is a bytecode error. */
+static unsigned word_form(VM *vm, Value form, const char *name, int *big) {
+    check_tag(vm, form, T_INT, name);
+    int64_t f = val_imm(form);
+    if (f < 1 || f > 24 || (f & 15) < 1 || (f & 15) > 8) vm_fatal(vm, "primitive %s: bad form", name);
+    *big = (f & 16) != 0;
+    return (unsigned)(f & 15);
+}
+/* element i of width w lies in a run of len bytes: i >= 0 and w * (i + 1)
+   <= len, worked out without the product, which may overflow */
+static int word_in(int64_t i, unsigned w, uint64_t len) { return i >= 0 && len >= w && (uint64_t)i <= (len - w) / w; }
+static uint64_t word_read(const unsigned char *p, unsigned w, int big) {
+    uint64_t r = 0;
+    for (unsigned k = 0; k < w; k++) r = r << 8 | p[big ? k : w - 1 - k];
+    return r;
+}
+static int sub_word(VM *vm, int kind, const char *name) {
+    Obj *s = check_obj(vm, ARG(2), kind, name);
+    check_tag(vm, ARG(1), T_INT, name);
+    int big;
+    unsigned w = word_form(vm, ARG(0), name, &big);
+    int64_t i = val_imm(ARG(1));
+    if (!word_in(i, w, obj_length(s))) return raise_with(vm, 3, EXN_SUBSCRIPT);
+    uint64_t x = word_read((const unsigned char *)obj_bytes(s) + (uint64_t)i * w, w, big);
+    return ret(vm, 3, mk_word64(x));   /* may collect: s is not read again */
+}
+static int p_bytes_sub_word(VM *vm) { return sub_word(vm, K_BYTES, "bytes_sub_word"); }
+static int p_string_sub_word(VM *vm) { return sub_word(vm, K_STRING, "string_sub_word"); }
+static int p_bytes_update_word(VM *vm) {
+    Obj *a = check_obj(vm, ARG(3), K_BYTES, "bytes_update_word");
+    check_tag(vm, ARG(2), T_INT, "bytes_update_word");
+    check_tag(vm, ARG(0), T_WORD64, "bytes_update_word");
+    int big;
+    unsigned w = word_form(vm, ARG(1), "bytes_update_word", &big);
+    int64_t i = val_imm(ARG(2));
+    if (!word_in(i, w, obj_length(a))) return raise_with(vm, 4, EXN_SUBSCRIPT);
+    unsigned char *p = (unsigned char *)obj_bytes(a) + (uint64_t)i * w;
+    uint64_t x = val_word64(ARG(0));
+    for (unsigned k = 0; k < w; k++, x >>= 8) p[big ? w - 1 - k : k] = (unsigned char)(x & 255);
+    return ret(vm, 4, mk_unit());
 }
 
 static int p_reals_new(VM *vm) {

@@ -76,7 +76,7 @@ struct
                          andalso String.isPrefix " " suffix | _ => false)
                 | _ => false
         in check (correct, "manual title must name the program alone: " ^ path) end
-      val () = List.app man ["rune", "runedoc", "runeopt", "runevm"]
+      val () = List.app man ["rune", "runedoc", "runevm"]
       val host = SmlScan.code (read (fromRoot "tests/basis/host/rune-prim.sml"))
       fun defines name =
         let fun scan (kind :: identifier :: rest) =
@@ -363,6 +363,8 @@ struct
       val libName =
         case committedRel of
           "gis-viz" => "gis/viz"
+        | "nlp-viz" => "nlp/viz"
+        | "mesh-draw" => "mesh/draw"
         | s => s
       fun docDirOf dep =
         if isDir (fromRoot ("docs/lib/" ^ dep)) then dep
@@ -542,6 +544,6 @@ struct
       ["check", "docs", "docs-consistency", "component:doc", "component:basis"]
   val figuresTree = List.foldl (fn (tag, tree) => Test.tag tag tree)
       (Test.describe "docs" [job ("figures", ["docs-figures"], [])])
-      ["check", "docs", "docs-consistency", "component:doc", "component:viz", "component:plot", "component:graphviz", "component:draw", "component:svg", "component:font", "component:gis", "component:gis/viz"]
+      ["check", "docs", "docs-consistency", "component:doc", "component:viz", "component:plot", "component:graphviz", "component:draw", "component:svg", "component:font", "component:gis", "component:gis/viz", "component:nlp", "component:nlp/speech", "component:nlp/viz", "component:mesh", "component:mesh/draw"]
   val tree = Test.describe "" [documentationTree, figuresTree]
 end

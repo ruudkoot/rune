@@ -50,6 +50,19 @@ struct
   fun outOfRange (ctx, msg) = fail (AstroError.OutOfRange, ctx, msg)
   fun formatErr (ctx, msg) = fail (AstroError.FormatError, ctx, msg)
 
+  fun withFftError (ctx : string) (f : unit -> 'a) : 'a =
+    f ()
+    handle FftError.FftError {code, context = fftCtx, message} =>
+      let
+        val astroCode =
+          case code of
+            FftError.LimitExceeded => AstroError.LimitExceeded
+          | _ => AstroError.InvalidArgument
+        val fullMsg = if fftCtx = "" then message else fftCtx ^ ": " ^ message
+      in
+        fail (astroCode, ctx, fullMsg)
+      end
+
   (* ---- 64-bit Bit-Twiddling & Resolution Helpers ---- *)
 
   val maxNside64 : Int64.int = Int64.fromLarge (Word64.toLargeInt (Word64.<< (0w1, 0w29))) (* 536870912 *)
@@ -1707,7 +1720,7 @@ struct
       (curVal0, curScale0)
     end
 
-  fun map2almPass (nside : Int64.int, lmax : int, ringMap : real vector) : alm =
+  fun map2almPass (ctx : string, nside : Int64.int, lmax : int, ringMap : real vector) : alm =
     let
       val (invD, cOverD) = precomputeYlmRec lmax
       val total = almNumCoeffs lmax
@@ -1716,12 +1729,13 @@ struct
       val omegaPix = nsideToPixAreaSr nside
       val nl2 = Int64.toInt (Int64.* (2, nside))
       val nl4 = 2 * nl2
-      val eqPlan = AstroFft.makePlan nl4
+      val eqPlan = withFftError ctx (fn () => FftPlan.planC128 nl4)
+      val eqScratch = withFftError ctx (fn () => FftPlan.allocScratch eqPlan)
       val maxRingLen = nl4
-      val reN = Array.array (maxRingLen, 0.0)
-      val imN = Array.array (maxRingLen, 0.0)
-      val reS = Array.array (maxRingLen, 0.0)
-      val imS = Array.array (maxRingLen, 0.0)
+      val reN = RealArray.array (maxRingLen, 0.0)
+      val imN = RealArray.array (maxRingLen, 0.0)
+      val reS = RealArray.array (maxRingLen, 0.0)
+      val imS = RealArray.array (maxRingLen, 0.0)
       val fPlusRe = Array.array (lmax + 1, 0.0)
       val fPlusIm = Array.array (lmax + 1, 0.0)
       val fMinusRe = Array.array (lmax + 1, 0.0)
@@ -1732,7 +1746,7 @@ struct
         let fun lp i = if i >= len then () else (Array.update (arr, i, 0.0); lp (i + 1))
         in lp 0 end
 
-      fun loadRing (sp : int, nr : int, reA, imA) =
+      fun loadRing (sp : int, nr : int, reA : RealArray.array, imA : RealArray.array) =
         let
           fun lp j =
             if j >= nr then ()
@@ -1740,15 +1754,15 @@ struct
               let
                 val v = Vector.sub (ringMap, sp + j)
               in
-                Array.update (reA, j, if isValidMapVal v then v else 0.0);
-                Array.update (imA, j, 0.0);
+                RealArray.update (reA, j, if isValidMapVal v then v else 0.0);
+                RealArray.update (imA, j, 0.0);
                 lp (j + 1)
               end
         in
           lp 0
         end
 
-      fun phaseShiftRing (nr : int, phi0 : real, reA : real array, imA : real array,
+      fun phaseShiftRing (nr : int, phi0 : real, reA : RealArray.array, imA : RealArray.array,
                           outRe : real array, outIm : real array) =
         let
           fun lp m =
@@ -1756,8 +1770,8 @@ struct
             else
               let
                 val k = m mod nr
-                val fr = Array.sub (reA, k)
-                val fi = Array.sub (imA, k)
+                val fr = RealArray.sub (reA, k)
+                val fi = RealArray.sub (imA, k)
                 val ang = ~(Real.fromInt m) * phi0
                 val c = Math.cos ang
                 val s = Math.sin ang
@@ -1779,9 +1793,17 @@ struct
             val nr = Int64.toInt (#ringPix infoN)
             val spN = Word64.toInt (#startPix infoN)
             val phi0 = if #shifted infoN then pi / Real.fromInt nr else 0.0
-            val pl = if nr = nl4 then eqPlan else AstroFft.makePlan nr
+            val (pl, sc) =
+              if nr = nl4 then (eqPlan, eqScratch)
+              else
+                withFftError ctx (fn () =>
+                  let val p = FftPlan.planC128 nr
+                  in (p, FftPlan.allocScratch p) end)
             val () = loadRing (spN, nr, reN, imN)
-            val () = AstroFft.execUnnormalized (pl, true, reN, imN)
+            val () =
+              withFftError ctx (fn () =>
+                FftPlan.execC128SplitInPlace (pl, sc)
+                  {forward = true, norm = FftPlan.Unnormalized} (reN, imN))
             val isEq = (ir = nl2)
             val () =
               if isEq then
@@ -1791,7 +1813,10 @@ struct
                   val infoS = ringInfo (nside, Int64.fromInt (nl4 - ir))
                   val spS = Word64.toInt (#startPix infoS)
                   val () = loadRing (spS, nr, reS, imS)
-                  val () = AstroFft.execUnnormalized (pl, true, reS, imS)
+                  val () =
+                    withFftError ctx (fn () =>
+                      FftPlan.execC128SplitInPlace (pl, sc)
+                        {forward = true, norm = FftPlan.Unnormalized} (reS, imS))
                   fun combine m =
                     if m > lmax then ()
                     else
@@ -1800,10 +1825,10 @@ struct
                         val ang = ~(Real.fromInt m) * phi0
                         val c = Math.cos ang
                         val s = Math.sin ang
-                        val nrR = Array.sub (reN, k)
-                        val nrI = Array.sub (imN, k)
-                        val srR = Array.sub (reS, k)
-                        val srI = Array.sub (imS, k)
+                        val nrR = RealArray.sub (reN, k)
+                        val nrI = RealArray.sub (imN, k)
+                        val srR = RealArray.sub (reS, k)
+                        val srI = RealArray.sub (imS, k)
                         val nPr = nrR * c - nrI * s
                         val nPi = nrR * s + nrI * c
                         val sPr = srR * c - srI * s
@@ -1877,15 +1902,16 @@ struct
       val (invD, cOverD) = precomputeYlmRec lmax
       val nl2 = Int64.toInt (Int64.* (2, ns))
       val nl4 = 2 * nl2
-      val eqPlan = AstroFft.makePlan nl4
-      val reN = Array.array (nl4, 0.0)
-      val imN = Array.array (nl4, 0.0)
-      val reS = Array.array (nl4, 0.0)
-      val imS = Array.array (nl4, 0.0)
+      val eqPlan = withFftError ctx (fn () => FftPlan.planC128 nl4)
+      val eqScratch = withFftError ctx (fn () => FftPlan.allocScratch eqPlan)
+      val reN = RealArray.array (nl4, 0.0)
+      val imN = RealArray.array (nl4, 0.0)
+      val reS = RealArray.array (nl4, 0.0)
+      val imS = RealArray.array (nl4, 0.0)
       val yCol = Array.array (lmax + 1, 0.0)
 
-      fun clearArr (arr, len) =
-        let fun lp i = if i >= len then () else (Array.update (arr, i, 0.0); lp (i + 1))
+      fun clearArr (arr : RealArray.array, len : int) =
+        let fun lp i = if i >= len then () else (RealArray.update (arr, i, 0.0); lp (i + 1))
         in lp 0 end
 
       fun processPair ir =
@@ -1897,7 +1923,12 @@ struct
             val nr = Int64.toInt (#ringPix infoN)
             val spN = Word64.toInt (#startPix infoN)
             val phi0 = if #shifted infoN then pi / Real.fromInt nr else 0.0
-            val pl = if nr = nl4 then eqPlan else AstroFft.makePlan nr
+            val (pl, sc) =
+              if nr = nl4 then (eqPlan, eqScratch)
+              else
+                withFftError ctx (fn () =>
+                  let val p = FftPlan.planC128 nr
+                  in (p, FftPlan.allocScratch p) end)
             val isEq = (ir = nl2)
             val cth = #z infoN
             val sth = Math.sqrt (Real.max (0.0, (1.0 - cth) * (1.0 + cth)))
@@ -1935,34 +1966,40 @@ struct
                   val nIm = nRe0 * sn + nIm0 * cs
                   val k = m mod nr
                 in
-                  Array.update (reN, k, Array.sub (reN, k) + nRe);
-                  Array.update (imN, k, Array.sub (imN, k) + nIm);
+                  RealArray.update (reN, k, RealArray.sub (reN, k) + nRe);
+                  RealArray.update (imN, k, RealArray.sub (imN, k) + nIm);
                   if not isEq then
                     let
                       val sRe = sRe0 * cs - sIm0 * sn
                       val sIm = sRe0 * sn + sIm0 * cs
                     in
-                      Array.update (reS, k, Array.sub (reS, k) + sRe);
-                      Array.update (imS, k, Array.sub (imS, k) + sIm)
+                      RealArray.update (reS, k, RealArray.sub (reS, k) + sRe);
+                      RealArray.update (imS, k, RealArray.sub (imS, k) + sIm)
                     end
                   else ();
                   loopM (m + 1, dv', ds')
                 end
             val () = loopM (0, 0.0, 0)
-            val () = AstroFft.execUnnormalized (pl, false, reN, imN)
+            val () =
+              withFftError ctx (fn () =>
+                FftPlan.execC128SplitInPlace (pl, sc)
+                  {forward = false, norm = FftPlan.Unnormalized} (reN, imN))
             fun storeN j =
               if j >= nr then ()
-              else (Array.update (outMap, spN + j, Array.sub (reN, j)); storeN (j + 1))
+              else (Array.update (outMap, spN + j, RealArray.sub (reN, j)); storeN (j + 1))
             val () = storeN 0
             val () =
               if not isEq then
                 let
                   val infoS = ringInfo (ns, Int64.fromInt (nl4 - ir))
                   val spS = Word64.toInt (#startPix infoS)
-                  val () = AstroFft.execUnnormalized (pl, false, reS, imS)
+                  val () =
+                    withFftError ctx (fn () =>
+                      FftPlan.execC128SplitInPlace (pl, sc)
+                        {forward = false, norm = FftPlan.Unnormalized} (reS, imS))
                   fun storeS j =
                     if j >= nr then ()
-                    else (Array.update (outMap, spS + j, Array.sub (reS, j)); storeS (j + 1))
+                    else (Array.update (outMap, spS + j, RealArray.sub (reS, j)); storeS (j + 1))
                 in
                   storeS 0
                 end
@@ -1988,7 +2025,7 @@ struct
         else if iter < 0 then
           invalidArg (ctx, "iter must be >= 0")
         else ()
-      val a0 = map2almPass (ns, lmax, ringMap)
+      val a0 = map2almPass (ctx, ns, lmax, ringMap)
       fun refine (k, curAlm : alm) =
         if k >= iter then curAlm
         else
@@ -1997,7 +2034,7 @@ struct
             val resMap = Vector.tabulate (Vector.length ringMap, fn i =>
               let val v = Vector.sub (ringMap, i)
               in if isValidMapVal v then v - Vector.sub (synth, i) else 0.0 end)
-            val delta = map2almPass (ns, lmax, resMap)
+            val delta = map2almPass (ctx, ns, lmax, resMap)
             val dCur = #data curAlm
             val dDel = #data delta
             val nextData = Vector.tabulate (Vector.length dCur, fn i =>

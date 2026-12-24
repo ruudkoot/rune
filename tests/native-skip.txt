@@ -1,0 +1,21 @@
+# Programs that the ways of native code leave out (rune --native, runevm
+# --native): what a run with native code does not do (docs/native.md). An
+# expectation to a line, in the one format (docs/testing.md, Expectations):
+#
+#   WAY-GLOB | PROGRAM | CATEGORY | reason
+#
+# The ways are the runner's (tests/runner/lang.sml). The oracles aot, exe and
+# levels leave the same programs out (nativeRuns, tests/runner/oracles.sml).
+# A category is here only with a program to go under it.
+*native* | rt.args_name | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
+*native* | rt.fork_image | UNSUPPORTED | image: the emulated fork hands the child its world as one (docs/native.md, Images)
+*native* | rt.gc_cap-image | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
+*native* | rt.restore_real-homes | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
+*native* | rt.restore_world | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
+*native* | rt.save_first | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
+*native* | rt.save_interrupt | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
+*native* | rt.save_large-frame | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
+*native* | rt.save_restore | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
+*native* | rt.save_restore-arguments | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
+*native* | rt.save_restore_cross | UNSUPPORTED | image: a run with native code writes none (EBUSY: docs/native.md, Images)
+*native* | basis.runtime | UNSUPPORTED | count: it prints what it reads of the count of instructions, which native code does not keep (docs/native.md, Counting)

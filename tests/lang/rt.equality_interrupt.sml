@@ -5,7 +5,10 @@
    in the handler around it, not at the next poll after it. Masked, the walk
    runs to its end, and the mask going raises it. The right value is read
    from a ref after the interrupt, so that no compile moves the comparison
-   before it. *)
+   before it. Compiled at -O1 without `equality` (its .cargs), where = is
+   the runtime's walk: with it, = of a datatype is a function of its own
+   (docs/ir.md, equality), compiled code, which is interrupted at its next
+   poll. *)
 fun interrupt () = Posix.Process.kill (Posix.Process.K_PROC (Posix.ProcEnv.getpid ()), Posix.Signal.int)
 datatype tree = Leaf | Node of tree * tree
 fun make 0 = Leaf | make n = let val t = make (n - 1) in Node (t, t) end

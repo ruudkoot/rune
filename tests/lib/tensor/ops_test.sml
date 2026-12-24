@@ -27,6 +27,11 @@ struct
   fun i64s xs = List.map Int64.fromInt xs
   fun r32 x = Real32.fromLarge IEEEReal.TO_NEAREST x
 
+  fun expectTensorErr (label, expectedCode, f) =
+    Expect.raises (label,
+      fn E.TensorError {code, ...} => code = expectedCode | _ => false,
+      f)
+
   fun testStructuralAndPadding () =
     let
       val a = T.fromList D.i64 ([2, 2], i64s [1, 2, 3, 4])
@@ -429,6 +434,87 @@ struct
         andalso T.toList bc = i64s [1, 0, 2, 1, 0])
     end
 
+  fun testComplex128RealVectorAndAngleC64 () =
+    let
+      fun rvToList rv = List.tabulate (RealVector.length rv, fn i => RealVector.sub (rv, i))
+      val raw = [1.0, ~2.0, 3.5, 4.5, ~5.0, 6.0, 7.25, ~8.75, 9.0, 0.0, ~11.0, 12.5]
+      val rv = RealVector.fromList raw
+      val t2d = T.fromComplex128RealVector ([2, 3], rv)
+      val rvRound = T.toComplex128RealVector t2d
+      val tScalar = T.fromComplex128RealVector ([], RealVector.fromList [1.25, ~3.5])
+      val rvScalar = T.toComplex128RealVector tScalar
+      (* Non-zero offset contiguous slice: row 1, cols 1..2 -> elements 4, 5 *)
+      val sOff = T.slice (t2d, [T.Idx 1, T.Range {start = SOME 1, stop = SOME 3, step = SOME 1}])
+      val rvOff = T.toComplex128RealVector sOff
+      (* Strided slice: step 2 along cols -> cols 0 and 2 of each row *)
+      val sStride = T.slice (t2d, [T.All, T.Range {start = NONE, stop = NONE, step = SOME 2}])
+      val rvStride = T.toComplex128RealVector sStride
+      (* Transposed 2D view -> col-major order becomes row-major *)
+      val tTrans = T.transpose t2d
+      val rvTrans = T.toComplex128RealVector tTrans
+      (* Flipped view *)
+      val tFlip = T.flip (t2d, [0])
+      val rvFlip = T.toComplex128RealVector tFlip
+      (* Empty 0-size tensors *)
+      val e0 = T.fromComplex128RealVector ([0], RealVector.fromList [])
+      val eNd = T.fromComplex128RealVector ([2, 0, 3], RealVector.fromList [])
+      val eSlice = T.slice (t2d, [T.Idx 0, T.Range {start = SOME 2, stop = SOME 2, step = NONE}])
+
+      (* angleC64 across quadrants, axes, zero, NaN, and strided slice *)
+      val nan32 = r32 (Real.posInf - Real.posInf)
+      val reVals = [1.0, ~1.0, ~1.0, 1.0, 1.0, 0.0, ~1.0, 0.0, 0.0, 3.0]
+      val imVals = [1.0,  1.0, ~1.0, ~1.0, 0.0, 1.0,  0.0, ~1.0, 0.0, 4.0]
+      val z64 = T.makeComplex64 (
+        T.fromList D.f32 ([10], List.map r32 reVals),
+        T.fromList D.f32 ([10], List.map r32 imVals))
+      val z128 = T.makeComplex128 (
+        T.fromList D.f64 ([10], reVals),
+        T.fromList D.f64 ([10], imVals))
+      val ang64 = T.angleC64 z64
+      val ang128 = T.angleC128 z128
+      val ang64Reals = List.map Real32.toLarge (T.toList ang64)
+      val ang128Reals = T.toList ang128
+      val z64Slice = T.slice (z64, [T.Range {start = SOME 1, stop = SOME 8, step = SOME 2}])
+      val ang64Slice = List.map Real32.toLarge (T.toList (T.angleC64 z64Slice))
+      val ang64Nan = T.angleC64 (T.makeComplex64 (
+        T.fromList D.f32 ([2], [nan32, r32 1.0]),
+        T.fromList D.f32 ([2], [r32 1.0, nan32])))
+      val ang64NanList = T.toList ang64Nan
+    in
+      check ("fromComplex128RealVector / toComplex128RealVector round-trip",
+        T.shape t2d = [2, 3]
+        andalso T.dtypeId t2d = D.C128
+        andalso realListEq (rvToList rvRound, raw)
+        andalso realListEq (T.toList (T.realPartC128 t2d), [1.0, 3.5, ~5.0, 7.25, 9.0, ~11.0])
+        andalso realListEq (T.toList (T.imagPartC128 t2d), [~2.0, 4.5, 6.0, ~8.75, 0.0, 12.5])
+        andalso T.isScalar tScalar
+        andalso realListEq (rvToList rvScalar, [1.25, ~3.5]));
+      check ("toComplex128RealVector non-zero offset, strided, transposed & flipped views",
+        realListEq (rvToList rvOff, [9.0, 0.0, ~11.0, 12.5])
+        andalso realListEq (rvToList rvStride, [1.0, ~2.0, ~5.0, 6.0, 7.25, ~8.75, ~11.0, 12.5])
+        andalso realListEq (rvToList rvTrans, [1.0, ~2.0, 7.25, ~8.75, 3.5, 4.5, 9.0, 0.0, ~5.0, 6.0, ~11.0, 12.5])
+        andalso realListEq (rvToList rvFlip, [7.25, ~8.75, 9.0, 0.0, ~11.0, 12.5, 1.0, ~2.0, 3.5, 4.5, ~5.0, 6.0]));
+      check ("fromComplex128RealVector / toComplex128RealVector empty 0-size tensors",
+        T.shape e0 = [0] andalso T.isEmpty e0 andalso null (rvToList (T.toComplex128RealVector e0))
+        andalso T.shape eNd = [2, 0, 3] andalso T.isEmpty eNd andalso null (rvToList (T.toComplex128RealVector eNd))
+        andalso T.isEmpty eSlice andalso null (rvToList (T.toComplex128RealVector eSlice)));
+      expectTensorErr ("fromComplex128RealVector shape mismatch raises ShapeMismatch",
+        E.ShapeMismatch, fn () => T.fromComplex128RealVector ([2, 2], rv));
+      expectTensorErr ("fromComplex128RealVector odd RealVector length raises ShapeMismatch",
+        E.ShapeMismatch, fn () => T.fromComplex128RealVector ([1], RealVector.fromList [1.0, 2.0, 3.0]));
+      expectTensorErr ("fromComplex128RealVector negative dim raises InvalidShape",
+        E.InvalidShape, fn () => T.fromComplex128RealVector ([2, ~1], RealVector.fromList []));
+      check ("angleC64 quadrants, axes, zero & parity with angleC128",
+        T.dtypeId ang64 = D.F32
+        andalso T.shape ang64 = [10]
+        andalso listApprox (1.0e~6, ang64Reals, ang128Reals)
+        andalso listApprox (1.0e~6, ang64Slice, [3.0 * Math.pi / 4.0, ~Math.pi / 4.0, Math.pi / 2.0, ~Math.pi / 2.0]));
+      check ("angleC64 NaN propagation",
+        List.length ang64NanList = 2
+        andalso Real32.isNan (List.nth (ang64NanList, 0))
+        andalso Real32.isNan (List.nth (ang64NanList, 1)))
+    end
+
   val tests =
     Test.describe "tensor/ops"
       [Test.it "structural-and-padding" testStructuralAndPadding,
@@ -437,7 +523,8 @@ struct
        Test.it "random-and-nn-initializers" testRandomAndInitializers,
        Test.it "elementwise-ufuncs-and-nan" testElementwiseUfuncsAndNanPropagation,
        Test.it "elementary-and-softmax" testElementaryAndSoftmax,
-       Test.it "reductions-norms-and-sorting" testReductionsNormsAndSorting]
+       Test.it "reductions-norms-and-sorting" testReductionsNormsAndSorting,
+       Test.it "complex128-realvector-and-angleC64" testComplex128RealVectorAndAngleC64]
 end
 
 structure TensorOpsTestsMain =

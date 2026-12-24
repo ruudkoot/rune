@@ -5,7 +5,7 @@
    External equivalents: llama.cpp / `gguf-py` (`GGUFReader`, `GGUFWriter`),
    `candle-core::quantized::gguf_file`.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature GGUF =
 sig
   (* GGML tensor storage and quantization format tag shared with `GgufQuant.ggml_type`. *)

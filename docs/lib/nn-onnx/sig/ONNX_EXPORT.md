@@ -1,6 +1,6 @@
 # signature ONNX_EXPORT
 
-[ONNX Codec and Graph Optimizer](../README.md) &rsaquo; Machine learning and AI &rsaquo; **ONNX_EXPORT**
+[ONNX Codec and Graph Optimizer](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ONNX_EXPORT**
 
 |  |  |
 | --- | --- |

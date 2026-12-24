@@ -9619,12 +9619,14 @@ struct
   fun compileUnitWithMeta ({identity, lower = opts} : unit_options, umeta : unit_meta, prog : Wam.program)
       : Link.unitCode * exported_proc list =
     let
-      val lowered = lowerWithMeta (opts, umeta, prog)
+      (* taken apart, so that nothing here keeps the unit's Mid while its
+         passes make it anew *)
+      val {mid, imports, exports, procExports, ...} = lowerWithMeta (opts, umeta, prog)
       val u = B.compileMidUnit {
         identity = identity,
-        mid = #mid lowered,
-        imports = #imports lowered,
-        exports = #exports lowered,
+        mid = mid,
+        imports = imports,
+        exports = exports,
         onError = LowerError
       }
       val procKeys : exported_proc list =
@@ -9633,7 +9635,7 @@ struct
                      cpsKey = {unit = identity, number = exportNumber cpsName},
                      directKey = Option.map (fn n => {unit = identity, number = exportNumber n}) directName,
                      det = det})
-                 (#procExports lowered)
+                 procExports
     in
       (u, procKeys)
     end
@@ -9645,12 +9647,12 @@ struct
   fun compileWholeWithSupport
       ({identity : string, lower = opts : options, config : config_spec}, prog : Wam.program) : Link.unitCode =
     let
-      val lowered = lowerInternal (opts, emptyUnitMeta, true, SOME config, prog)
+      val {mid, imports, ...} = lowerInternal (opts, emptyUnitMeta, true, SOME config, prog)
     in
       B.compileMidUnit {
         identity = identity,
-        mid = #mid lowered,
-        imports = #imports lowered,
+        mid = mid,
+        imports = imports,
         exports = [],
         onError = LowerError
       }

@@ -1,6 +1,6 @@
 # signature NN_CHECKPOINT
 
-[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning and AI &rsaquo; **NN_CHECKPOINT**
+[Quantized GGUF &amp; LLM Inference](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NN_CHECKPOINT**
 
 |  |  |
 | --- | --- |

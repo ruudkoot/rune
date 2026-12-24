@@ -605,6 +605,132 @@
      "spec": "val kabschAlign : point3 vector * point3 vector -> {\n  rotation : mat4,\n  quat : quat,\n  translation : vec3,\n  rmsd : real\n}",
      "doc": "`kabschAlign (mobile, target)` finds the optimal proper rotation and translation aligning `mobile` onto `target`.\n\nSolves Horn's 4x4 symmetric quaternion eigensystem by cyclic Jacobi iteration so `det rotation = +1` and\n`transformPoint4 (mul4 (translate4 (#dx translation, #dy translation, #dz translation), rotation), mobile[i])` aligns onto `target`.\nReturns `{rotation = identity4, quat = quatIdentity, translation = zeroVec3, rmsd = 0.0}` when both vectors are empty.\n\n**Raises** `Domain` when `mobile` and `target` differ in length or contain non-finite coordinates.\n\n**Example** `let val pts = Vector.fromList [pt3 (1.0, 0.0, 0.0), pt3 (0.0, 1.0, 0.0), pt3 (0.0, 0.0, 1.0)] val r = kabschAlign (pts, pts) in Real.abs (#rmsd r) < 1.0e~12 end`\n\n",
      "page": "sig/GEOM3D.md#val-kabschalign"
+    },
+    {
+     "kind": "val",
+     "name": "orient3d",
+     "spec": "val orient3d : point3 * point3 * point3 * point3 -> real",
+     "doc": "`orient3d (a, b, c, d)` returns the signed 6x volume `det(a - d, b - d, c - d)`.\n\nPositive when `d` lies below the oriented plane `(a, b, c)` (looking from `d`, `(a, b, c)` appears counter-clockwise),\nnegative when above, and `0.0` when coplanar, using an adaptive floating-point filter with exact dyadic `IntInf` fallback.\n\n",
+     "page": "sig/GEOM3D.md#val-orient3d"
+    },
+    {
+     "kind": "val",
+     "name": "insphere",
+     "spec": "val insphere : point3 * point3 * point3 * point3 * point3 -> real",
+     "doc": "`insphere (a, b, c, d, e)` tests whether `e` lies inside the circumsphere of tetrahedron `(a, b, c, d)`.\n\nFor positively oriented `(a, b, c, d)` (`orient3d (a, b, c, d) > 0`), positive means strictly inside,\nnegative outside, and `0.0` cospherical, with exact dyadic `IntInf` fallback on near-zero cases.\n\n",
+     "page": "sig/GEOM3D.md#val-insphere"
+    },
+    {
+     "kind": "val",
+     "name": "fromCols4",
+     "spec": "val fromCols4 : real vector -> mat4",
+     "doc": "`fromCols4 cols` builds a column-major `mat4` from 16 column-major entries (OpenGL / glTF layout).\n\n**Raises** `Domain` if `Vector.length cols <> 16`.\n\n",
+     "page": "sig/GEOM3D.md#val-fromcols4"
+    },
+    {
+     "kind": "val",
+     "name": "toCols4",
+     "spec": "val toCols4 : mat4 -> real vector",
+     "doc": "`toCols4 m` extracts the 16 column-major entries of `m` (OpenGL / glTF layout).\n\n",
+     "page": "sig/GEOM3D.md#val-tocols4"
+    },
+    {
+     "kind": "val",
+     "name": "transpose4",
+     "spec": "val transpose4 : mat4 -> mat4",
+     "doc": "`transpose4 m` returns the transpose of 4x4 matrix `m`.\n\n",
+     "page": "sig/GEOM3D.md#val-transpose4"
+    },
+    {
+     "kind": "val",
+     "name": "det4",
+     "spec": "val det4 : mat4 -> real",
+     "doc": "`det4 m` returns the determinant of 4x4 matrix `m`.\n\n",
+     "page": "sig/GEOM3D.md#val-det4"
+    },
+    {
+     "kind": "val",
+     "name": "mat4Compose",
+     "spec": "val mat4Compose : {translation : vec3, rotation : quat, scale : vec3} -> mat4",
+     "doc": "`mat4Compose {translation, rotation, scale}` builds `T * R * S` with `rotation` normalized.\n\n",
+     "page": "sig/GEOM3D.md#val-mat4compose"
+    },
+    {
+     "kind": "val",
+     "name": "mat4Decompose",
+     "spec": "val mat4Decompose : mat4 -> {translation : vec3, rotation : quat, scale : vec3} option",
+     "doc": "`mat4Decompose m` decomposes affine TRS matrix `m` into `{translation, rotation, scale}`, or `NONE` if singular or projective.\n\n",
+     "page": "sig/GEOM3D.md#val-mat4decompose"
+    },
+    {
+     "kind": "val",
+     "name": "normalMatrix4",
+     "spec": "val normalMatrix4 : mat4 -> mat4 option",
+     "doc": "`normalMatrix4 m` computes the inverse-transpose of the upper-left 3x3 linear part of `m`, or `NONE` if singular.\n\n",
+     "page": "sig/GEOM3D.md#val-normalmatrix4"
+    },
+    {
+     "kind": "val",
+     "name": "quatFromMat4",
+     "spec": "val quatFromMat4 : mat4 -> quat",
+     "doc": "`quatFromMat4 m` extracts a unit quaternion from the orthonormalized upper-left 3x3 rotation part of `m`.\n\n",
+     "page": "sig/GEOM3D.md#val-quatfrommat4"
+    },
+    {
+     "kind": "val",
+     "name": "boxSurfaceArea3",
+     "spec": "val boxSurfaceArea3 : box3 -> real",
+     "doc": "`boxSurfaceArea3 b` returns the surface area `2 * (dx*dy + dy*dz + dz*dx)` of `b`.\n\n",
+     "page": "sig/GEOM3D.md#val-boxsurfacearea3"
+    },
+    {
+     "kind": "val",
+     "name": "boxVolume3",
+     "spec": "val boxVolume3 : box3 -> real",
+     "doc": "`boxVolume3 b` returns the volume `(maxX - minX) * (maxY - minY) * (maxZ - minZ)` of `b`.\n\n",
+     "page": "sig/GEOM3D.md#val-boxvolume3"
+    },
+    {
+     "kind": "val",
+     "name": "triangleNormal3",
+     "spec": "val triangleNormal3 : point3 * point3 * point3 -> vec3",
+     "doc": "`triangleNormal3 (a, b, c)` returns the unnormalized right-handed normal `(b - a) x (c - a)`.\n\n",
+     "page": "sig/GEOM3D.md#val-trianglenormal3"
+    },
+    {
+     "kind": "val",
+     "name": "triangleArea3",
+     "spec": "val triangleArea3 : point3 * point3 * point3 -> real",
+     "doc": "`triangleArea3 (a, b, c)` returns the non-negative area `0.5 * ||(b - a) x (c - a)||`.\n\n",
+     "page": "sig/GEOM3D.md#val-trianglearea3"
+    },
+    {
+     "kind": "val",
+     "name": "barycentric3",
+     "spec": "val barycentric3 : (point3 * point3 * point3) * point3 -> real * real * real",
+     "doc": "`barycentric3 ((a, b, c), p)` computes barycentric coordinates `(u, v, w)` of `p` with respect to `(a, b, c)` (`u + v + w = 1`).\n\n",
+     "page": "sig/GEOM3D.md#val-barycentric3"
+    },
+    {
+     "kind": "val",
+     "name": "rayBox3",
+     "spec": "val rayBox3 : ray3 * box3 * (real * real) -> (real * real) option",
+     "doc": "`rayBox3 (ray, box, (tMin, tMax))` intersects `ray` against `box` within `[tMin, tMax]`, returning `SOME (tEnter, tExit)` or `NONE`.\n\n",
+     "page": "sig/GEOM3D.md#val-raybox3"
+    },
+    {
+     "kind": "val",
+     "name": "rayTriangle3",
+     "spec": "val rayTriangle3 : {\n  ray : ray3,\n  v0 : point3,\n  v1 : point3,\n  v2 : point3,\n  tMin : real,\n  tMax : real,\n  cullBackface : bool\n} -> {t : real, u : real, v : real, frontFace : bool} option",
+     "doc": "`rayTriangle3 cfg` performs watertight Woop (2013) ray-triangle intersection within `[tMin, tMax]`.\n\nReturns `SOME {t, u, v, frontFace}` where hit point is `(1 - u - v) * v0 + u * v1 + v * v2`, or `NONE` on miss.\n\n",
+     "page": "sig/GEOM3D.md#val-raytriangle3"
+    },
+    {
+     "kind": "val",
+     "name": "closestPointTriangle3",
+     "spec": "val closestPointTriangle3 : (point3 * point3 * point3) * point3 -> {\n  point : point3,\n  bary : real * real * real,\n  distSq : real\n}",
+     "doc": "`closestPointTriangle3 ((a, b, c), p)` returns the exact closest point on triangle `(a, b, c)` to `p`, its barycentrics, and squared distance.\n\n",
+     "page": "sig/GEOM3D.md#val-closestpointtriangle3"
     }
    ]
   },

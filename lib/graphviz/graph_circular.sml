@@ -489,8 +489,8 @@ struct
                 List.foldl (fn ((u, v), acc) =>
                   if u = v then acc
                   else (u, v, 1.0) :: (v, u, 1.0) :: acc) [] edges
-              val mat = SparseLinAlg.fromTriplets {rows = k, cols = k, entries = triplets}
-              val ordVec = SparseLinAlg.rcmOrder mat
+              val mat = SparseMat.fromTriplets TensorDtype.f64 {rows = k, cols = k, entries = triplets}
+              val ordVec = SparseOrder.rcmOrder mat
             in
               Vector.foldr (op ::) [] ordVec
             end

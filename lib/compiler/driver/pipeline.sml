@@ -104,9 +104,16 @@ struct
      build in units, of the unit's own functors and those marked to be
      inlined), then the passes of any front end (MidPipeline). A client of
      the compiler changes this list before it compiles. *)
+  (* the most nodes of a function whose Mid a unit's basis keeps for the
+     units after it to specialise, Simplify's of a function it copies for
+     the functions it is given; and of one that goes with it because it calls
+     it, Simplify's of a function it puts where it is called *)
+  fun expandOptions () : Expand.options =
+    let val {specialiseSize, inlineSize, ...} = MidOptions.limits (!Pass.level)
+    in {bodySize = specialiseSize, calleeSize = inlineSize} end
   val midPasses : midPass list ref =
     ref (pass ("expand", fn m => (Expand.knownFunction := (fn g => IntMap.member (!Lower.knownBefore, g));
-                                  Expand.program m))
+                                  Expand.program (expandOptions ()) m))
          :: standardPasses)
   val () = CompilerState.cellRoot ("Pipeline.midPasses", midPasses)
   fun passNames () : string list = MidPipeline.passNames (!midPasses)
@@ -117,12 +124,15 @@ struct
 
   (* What a stage of Rune's does inside it, by the names --passes and the
      levels go by: `trees`, how translate compiles a match, which MatchComp
-     asks of Pass itself, and the parts of the stages from Mid on *)
-  val parts : (string * string * int) list = ("translate", "trees", 1) :: MidPipeline.parts
+     asks of Pass itself, from -O0, where it makes the compile cheaper too
+     (ir-and-optimization D23, E4), and the parts of the stages from Mid on *)
+  val parts : (string * string * int) list = ("translate", "trees", 0) :: MidPipeline.parts
   (* The names --passes may give, and the stages from Lambda to the
      target's code, which --dump-before and --dump-after may give *)
   fun optionalNames () : string list = distinct (passNames () @ List.map #2 parts)
   fun stageNames () : string list = "translate" :: MidPipeline.stageNames (!midPasses)
+  (* those of them that no level runs, with what programs each is for *)
+  fun byRequest () : (string * string) list = MidPipeline.byRequest (!midPasses)
 
   fun lowOfMid (mid : Mid.program) : Low.program = MidPipeline.lowOfMid (!midPasses) mid
 
@@ -137,7 +147,8 @@ struct
 
   (* A unit, elaborated, made into its code and what the linker needs of it
      (Link.sessionCode), with Pass.whole false; the units after it may call
-     its functions by name (Lower.knownBefore). *)
+     its functions by name (Lower.knownBefore), knowing what each does
+     (Effects.imported). *)
   fun unitOf (decs : Ast.dec list) : Link.sessionCode =
     let
       val lam = Pass.stage {name = "translate", showIn = NONE, show = Lambda.show, check = Pass.checkAt ("translate", 1) LambdaLint.check,
@@ -147,14 +158,14 @@ struct
       (* what its functors' and applications' code was made of, which no
          later unit's needs *)
       val () = Elaborate.forgetUnitCode ()
-      val code = targetStage low
-      val u : Link.sessionCode =
-        {code = code, globals = IntMap.toList (!Code.globals), defines = Link.defines low,
-         imports = List.map (fn (s, i) => (i, s)) (IntMap.toList (!Lower.imported)),
-         exports = IntMap.toList (!Lower.globalFids)}
+      val u = sessionCode low
     in
       Lower.knownBefore := IntMap.foldli (fn (s, _, m) => IntMap.insert (m, s, ())) (!Lower.knownBefore)
                                          (!Lower.globalFids);
+      (* and what a call of each does, where Simplify worked it out *)
+      IntMap.appi (fn (s, _) => Option.app (fn e => StampTable.insert (!Effects.imported, s, e)) (StampTable.find (!Effects.table, s)))
+                  (!Lower.globalFids);
+      Effects.clear ();
       u
     end
 

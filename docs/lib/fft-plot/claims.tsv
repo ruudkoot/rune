@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+FFT_PLOT	signature			required	declared	lib/fft/plot/fft_plot_sig.sml
+FFT_PLOT_THEME	signature			required	declared	lib/fft/plot/fft_plot_theme_sig.sml
+FftPlot	structure	FFT_PLOT		required	claimed	lib/fft/plot/fft_plot.sml
+FftPlotTheme	structure	FFT_PLOT_THEME		required	claimed	lib/fft/plot/fft_plot_theme.sml

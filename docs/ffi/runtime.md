@@ -24,12 +24,10 @@ when available, or an explicit static `FFI_PREFIX`. `FFI=yes` requires a complet
 prefix or the system development library; `FFI=no` selects deterministic
 unavailable operations and introduces no libffi dependency. `SYS=none`
 selects unavailable support. The feature selection stamp invalidates native
-archives and diagnostic VM variants. `build/foreign-libs` records the
-native archive's link dependencies; `runeopt` and installation carry that
-metadata with the archive. VM provenance records include FFI flags.
-An installed static-prefix runtime carries a verified `libffi.a` beside
-`librune.a`; its `@RUNTIME@/libffi.a` metadata follows the runtime directory when
-it moves. `runeopt` resolves that token before quoting linker arguments.
+archives and diagnostic VM variants. `build/native-link.txt` records what
+a native executable is linked with, and the archive beside it,
+`build/librunevm.a`, holds a static libffi itself; installation carries
+both. VM provenance records include FFI flags.
 
 Windows cross builds use separate target prefixes:
 
@@ -156,7 +154,7 @@ once a primitive of the raw-address family has run, fails with `EBUSY`
 before opening/truncating an image or flushing/changing process state.
 Closed SML tombstones can enter portable images and remain stale
 after restore in another process. The restored VM starts with an empty
-native registry. Native `runeopt` programs use the same primitive and rules.
+native registry. Native programs (`rune --native`) use the same primitive and rules.
 REPL code can use the Basis bridge, but must explicitly release resources
 before requesting an image or unloading their owner library.
 

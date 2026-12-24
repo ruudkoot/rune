@@ -5,9 +5,7 @@
       logit/expit, owensT, besselI/besselIe/besselK/besselKe (Wronskian, half-int).
    2. Integrate: adaptive Gauss-Kronrod quad (finite, singular, semi-infinite,
       infinite, sign flip, a=b, invalid opts), gaussLegendre, gaussHermite,
-      gaussLaguerre polynomial exactness up to degree 2n - 1.
-   3. SparseLinAlg: factorSparseSpd, solveFactor, solveFactorMat, logDetFactor
-      (matching Lapack.slogdet), 0x0 empty matrix, non-SPD/asymmetric/mismatch. *)
+      gaussLaguerre polynomial exactness up to degree 2n - 1. *)
 structure MathIntegrateSpecialTests =
 struct
   val check = Expect.that
@@ -443,111 +441,11 @@ struct
         fn () => Integrate.gaussLaguerre (4, ~1.0))
     end
 
-  fun testSparseFactorSpd () =
-    let
-      (* 6x6 symmetric positive-definite matrix *)
-      val n = 6
-      val entries = [
-        (0, 0, 5.0), (0, 1, ~1.0), (1, 0, ~1.0), (0, 4, 0.5), (4, 0, 0.5),
-        (1, 1, 4.0), (1, 2, ~1.0), (2, 1, ~1.0),
-        (2, 2, 6.0), (2, 3, ~1.5), (3, 2, ~1.5), (2, 5, 0.25), (5, 2, 0.25),
-        (3, 3, 5.5), (3, 4, ~1.0), (4, 3, ~1.0),
-        (4, 4, 4.5), (4, 5, ~0.8), (5, 4, ~0.8),
-        (5, 5, 3.8)
-      ]
-      val a = SparseLinAlg.fromTriplets {rows = n, cols = n, entries = entries}
-      val fac = SparseLinAlg.factorSparseSpd a
-      val bVec = Vector.fromList [1.0, ~2.0, 3.5, 0.5, ~1.5, 2.0]
-      val xVec = SparseLinAlg.solveFactor (fac, bVec)
-      val xSym = SparseLinAlg.solveSparseSym (a, bVec)
-      val axVec = SparseLinAlg.matVec (a, xVec)
-
-      (* Multiple RHS matrix solve *)
-      val bMat = Tensor.fromList TensorDtype.f64 ([6, 3], [
-        1.0, 2.0, ~1.0,
-        ~2.0, 0.5, 3.0,
-        3.5, ~1.0, 0.0,
-        0.5, 4.0, 2.0,
-        ~1.5, 1.5, ~2.5,
-        2.0, ~3.0, 1.0
-      ])
-      val xMat = SparseLinAlg.solveFactorMat (fac, bMat)
-      val axMat = SparseLinAlg.matMulDense (a, xMat)
-      val aDense = SparseLinAlg.toTensor a
-      val xDense = Lapack.solve (aDense, bMat)
-      val {sign = _, logabsdet = logDetDense} = Lapack.slogdet aDense
-      val logDetSparse = SparseLinAlg.logDetFactor fac
-
-      (* 0x0 empty matrix *)
-      val empty0 = SparseLinAlg.fromTriplets {rows = 0, cols = 0, entries = []}
-      val facEmpty = SparseLinAlg.factorSparseSpd empty0
-      val xEmpty = SparseLinAlg.solveFactor (facEmpty, Vector.fromList [])
-      val xMatEmpty = SparseLinAlg.solveFactorMat (facEmpty, Tensor.zeros TensorDtype.f64 [0, 3])
-
-      (* Invalid matrices *)
-      val indef = SparseLinAlg.fromTriplets {
-        rows = 2, cols = 2,
-        entries = [(0, 0, 1.0), (0, 1, 3.0), (1, 0, 3.0), (1, 1, 1.0)]
-      }
-      val negDiag = SparseLinAlg.fromTriplets {
-        rows = 2, cols = 2,
-        entries = [(0, 0, ~2.0), (1, 1, 2.0)]
-      }
-      val nonSym = SparseLinAlg.fromTriplets {
-        rows = 2, cols = 2,
-        entries = [(0, 0, 2.0), (0, 1, 1.0), (1, 0, ~1.0), (1, 1, 2.0)]
-      }
-      val rect = SparseLinAlg.fromTriplets {rows = 2, cols = 3, entries = [(0, 0, 1.0)]}
-      val nan = 0.0 / 0.0
-    in
-      check ("solveFactor matches solveSparseSym & A*x = b",
-        vecApprox (1.0e~12, xVec, xSym) andalso vecApprox (1.0e~12, axVec, bVec));
-      check ("solveFactorMat matches dense Lapack.solve & A*X = B",
-        Tensor.shape xMat = [6, 3]
-        andalso tensorApprox (1.0e~11, xMat, xDense)
-        andalso tensorApprox (1.0e~11, axMat, bMat));
-      check ("logDetFactor matches Lapack.slogdet",
-        approx (1.0e~12, logDetSparse, Tensor.item logDetDense));
-      check ("0x0 empty factorSparseSpd",
-        approx (0.0, SparseLinAlg.logDetFactor facEmpty, 0.0)
-        andalso Vector.length xEmpty = 0
-        andalso Tensor.shape xMatEmpty = [0, 3]);
-      Expect.raises ("factorSparseSpd indefinite raises SingularMatrix",
-        fn LinAlg.SingularMatrix _ => true | _ => false,
-        fn () => SparseLinAlg.factorSparseSpd indef);
-      Expect.raises ("factorSparseSpd negative pivot raises SingularMatrix",
-        fn LinAlg.SingularMatrix _ => true | _ => false,
-        fn () => SparseLinAlg.factorSparseSpd negDiag);
-      Expect.raises ("factorSparseSpd asymmetric raises SingularMatrix",
-        fn LinAlg.SingularMatrix _ => true | _ => false,
-        fn () => SparseLinAlg.factorSparseSpd nonSym);
-      Expect.raises ("factorSparseSpd non-square raises DimensionMismatch",
-        fn LinAlg.DimensionMismatch _ => true | _ => false,
-        fn () => SparseLinAlg.factorSparseSpd rect);
-      Expect.raises ("solveFactor length mismatch raises DimensionMismatch",
-        fn LinAlg.DimensionMismatch _ => true | _ => false,
-        fn () => SparseLinAlg.solveFactor (fac, Vector.fromList [1.0, 2.0]));
-      Expect.raises ("solveFactor NaN rhs raises Domain",
-        fn Domain => true | _ => false,
-        fn () => SparseLinAlg.solveFactor (fac, Vector.fromList [1.0, nan, 0.0, 0.0, 0.0, 0.0]));
-      Expect.raises ("solveFactorMat wrong rows raises DimensionMismatch",
-        fn LinAlg.DimensionMismatch _ => true | _ => false,
-        fn () => SparseLinAlg.solveFactorMat (fac, Tensor.ones TensorDtype.f64 [4, 2]));
-      Expect.raises ("solveFactorMat wrong rank raises DimensionMismatch",
-        fn LinAlg.DimensionMismatch _ => true | _ => false,
-        fn () => SparseLinAlg.solveFactorMat (fac, Tensor.ones TensorDtype.f64 [6]));
-      Expect.raises ("solveFactorMat NaN raises Domain",
-        fn Domain => true | _ => false,
-        fn () => SparseLinAlg.solveFactorMat (fac,
-          Tensor.fromList TensorDtype.f64 ([6, 1], [1.0, 2.0, nan, 4.0, 5.0, 6.0])))
-    end
-
   val tests =
     Test.describe "math/float/integrate_special"
       [Test.it "special-polygamma-and-tail-fns" testSpecialPolygammaAndTailFns,
        Test.it "special-owensT-and-bessel" testSpecialOwensTAndBessel,
-       Test.it "integrate-quad-and-orthogonal-rules" testIntegrateQuadAndOrthogonalRules,
-       Test.it "sparse-factor-spd" testSparseFactorSpd]
+       Test.it "integrate-quad-and-orthogonal-rules" testIntegrateQuadAndOrthogonalRules]
 end
 
 structure MathIntegrateSpecialTestsMain =

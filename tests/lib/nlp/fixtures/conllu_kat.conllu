@@ -1,0 +1,15 @@
+# newdoc id = kat1
+# sent_id = s1
+# text = I'm going.
+1-2	I'm	_	_	_	_	_	_	_	_
+1	I	I	PRON	PRP	Case=Nom|Number=Sing	3	nsubj	3:nsubj	_
+2	'm	be	AUX	VBP	Mood=Ind|Tense=Pres	3	aux	3:aux	_
+3	going	go	VERB	VBG	VerbForm=Part	0	root	0:root|3.1:xcomp	SpaceAfter=No
+3.1	_	_	VERB	_	_	_	_	3:xcomp	_
+4	.	.	PUNCT	.	_	3	punct	3:punct	_
+
+# sent_id = s2
+# text = Dogs bark.
+1	Dogs	dog	NOUN	NNS	Number=Plur	2	nsubj	2:nsubj	_
+2	bark	bark	VERB	VBP	Mood=Ind|Tense=Pres	0	root	0:root	SpaceAfter=No
+3	.	.	PUNCT	.	_	2	punct	2:punct	_

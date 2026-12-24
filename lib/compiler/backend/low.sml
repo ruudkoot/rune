@@ -163,6 +163,26 @@ struct
     | TailCallK (_, vs) => vs
     | Raise v => [v]
 
+  (* Whether what an operation reads of an object never changes once the
+     operation can run (ir-and-optimization M4, D3 A): Lower makes no
+     object whose fields change but a closure, whose fields of its group
+     not made yet (Closure's NONE) its group's SetEnv gives, before any
+     function of the group runs -- so a field of a tuple, a constructor or
+     an exception, a tag, and what the running closure captured (Env) are
+     the same wherever they are read. A ref, an array, a bytearray, a
+     realarray and a suspension change by primitives alone, whose
+     effects say so (Isa.effect). The value numbering (Gvn) reads this. *)
+  fun fixedRead (oper : operation) : bool =
+    case oper of
+      Select _ => true
+    | Field _ => true
+    | Decon _ => true
+    | ConTag _ => true
+    | ExnCon _ => true
+    | ExnArg _ => true
+    | Env _ => true
+    | _ => false
+
   (* An operation and a transfer with each variable they read given by f. *)
   fun mapOperation (f : var -> var) (oper : operation) : operation =
     case oper of
@@ -206,6 +226,28 @@ struct
     | TailCallN (c, xs) => TailCallN (f c, List.map f xs)
     | TailCallK (k, vs) => TailCallK (k, List.map f vs)
     | Raise v => Raise (f v)
+
+  (* A unit's Low with its functions and its globals renumbered, as Link
+     renumbers the code made of it. *)
+  fun renumber {func : int -> int, global : int -> int} (p : program) : program =
+    let
+      fun operation oper =
+        case oper of
+          Global g => Global (global g)
+        | Slot g => Slot (global g)
+        | SetGlobal (g, v) => SetGlobal (global g, v)
+        | CallK (k, vs) => CallK (func k, vs)
+        | Closure (k, vs) => Closure (func k, vs)
+        | _ => oper
+      fun instr i = case i of Def (x, oper) => Def (x, operation oper) | _ => i
+      fun transfer t = case t of TailCallK (k, vs) => TailCallK (func k, vs) | _ => t
+      fun block ({label, params, instrs, transfer = t} : block) : block =
+        {label = label, params = params, instrs = List.map instr instrs, transfer = transfer t}
+    in
+      List.map (fn ({id, name, params, ncaptured, nvars, blocks, pos, reps, result, captures} : func) =>
+                  {id = func id, name = name, params = params, ncaptured = ncaptured, nvars = nvars,
+                   blocks = List.map block blocks, pos = pos, reps = reps, result = result, captures = captures}) p
+    end
 
   (* Whether a function is a suspension's code (docs/ir.md, Suspensions):
      one that says thunk_blackhole in its entry block, where it goes under
@@ -264,6 +306,55 @@ struct
          pos = #pos f, reps = #reps f, result = #result f, captures = #captures f}
       end
 
+  (* An operation of no effect that makes nothing in the heap, whose value
+     the stack target gives where it is used and never keeps (Stack.remat);
+     but a captured value, since a function reads each it captures
+     (LowLint). Where nothing reads its value, Lower leaves it out
+     (Lower.resolve). *)
+  fun idle (oper : operation) : bool =
+    case oper of
+      Const _ => true | Unit => true | Con0 _ => true | Global _ => true | Self => true
+    | _ => false
+
+  (* Which variables of a function something reads: an operation, a
+     transfer, or a jump that gives one to a parameter something reads --
+     so not a loop's that only its own jump back reads -- and a handler's
+     exception, which its block takes, read or not. And the parameters of
+     each block, by its label. *)
+  fun reads (f : func) : {read : bool array, params : var list array} =
+    let
+      val blocks = #blocks f
+      val read : bool array = Array.array (Int.max (#nvars f, 1), false)
+      fun mark [] = ()
+        | mark (x :: xs) = (Array.update (read, x, true); mark xs)
+      val params : var list array =
+        Array.array (1 + List.foldl (fn ({label, ...} : block, m) => Int.max (label, m)) 0 blocks, [])
+      val () = List.app (fn {label, params = ps, ...} : block => Array.update (params, label, ps)) blocks
+      fun instrs [] = ()
+        | instrs (Def (_, oper) :: rest) = (mark (uses oper); instrs rest)
+        | instrs (Push l :: rest) = (mark (Array.sub (params, l)); instrs rest)
+        | instrs (_ :: rest) = instrs rest
+      (* the jumps that give something, the last first *)
+      fun walk ([], jumps) = jumps
+        | walk (({instrs = is, transfer, ...} : block) :: rest, jumps) =
+            (instrs is;
+             case transfer of
+               Goto (_, []) => walk (rest, jumps)
+             | Goto (l, xs) => walk (rest, (Array.sub (params, l), xs) :: jumps)
+             | t => (mark (transferUses t); walk (rest, jumps)))
+      (* what one gives a parameter read, until none marks a variable: once
+         round, but for a jump back to a loop's head *)
+      fun give ([], _, more) = more
+        | give (_, [], more) = more
+        | give (p :: ps, x :: xs, more) =
+            if Array.sub (read, p) andalso not (Array.sub (read, x)) then (Array.update (read, x, true); give (ps, xs, true))
+            else give (ps, xs, more)
+      fun round jumps = if List.foldl (fn ((ps, xs), more) => give (ps, xs, more)) false jumps then round jumps else ()
+      val () = round (walk (blocks, []))
+    in
+      {read = read, params = params}
+    end
+
   fun size (p : program) : int =
     List.foldl (fn ({blocks, ...} : func, n) =>
                   List.foldl (fn ({instrs, ...} : block, n) => n + 1 + List.length instrs) n blocks) 0 p
@@ -283,6 +374,7 @@ struct
       fun restart () = (#1 vars := IntMap.empty; #2 vars := 0)
       val globals = counter ()
       fun v x = "v" ^ Int.toString (number (vars, x))
+      fun numbered x = isSome (IntMap.find (!(#1 vars), x))
       fun g x = "g" ^ Int.toString (number (globals, x))
       fun l x = "b" ^ Int.toString x
       fun vs xs = String.concatWith " " (List.map v xs)
@@ -346,10 +438,11 @@ struct
           val () = restart ()
           val head = "function f" ^ Int.toString id ^ " " ^ name ^ " (" ^ vs params ^ ", " ^ Int.toString ncaptured ^ " captured)"
           val body = List.concat (List.map block blocks)
-          (* each variable's representation, where it is not any: after the
-             blocks, which number the variables as they did *)
+          (* each variable's representation, where it is not any and the
+             variable is there (one hoistEnv or Lower left out is not):
+             after the blocks, which number the variables as they did *)
           val typed =
-            Vector.foldri (fn (x, r, acc) => if r = RAny then acc else (v x ^ ":" ^ repName r) :: acc) [] reps
+            Vector.foldri (fn (x, r, acc) => if r = RAny orelse not (numbered x) then acc else (v x ^ ":" ^ repName r) :: acc) [] reps
         in
           head :: body @ (if null typed then [] else ["  reps " ^ String.concatWith " " typed])
         end

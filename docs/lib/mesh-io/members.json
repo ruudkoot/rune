@@ -1,0 +1,1042 @@
+{
+ "signatures": {
+  "MESH_3MF": {
+   "doc": "3MF (3D Manufacturing Format Core 1.3 + Materials &amp; Properties + Production\nextensions) reader and writer over `lib/zip` and `lib/xml` with strict\nZIP-bomb, entry-count, and XML entity expansion defenses.\n\n",
+   "page": "sig/MESH_3MF.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "unit_3mf",
+     "spec": "datatype unit_3mf =\n    Micron\n  | Millimeter\n  | Centimeter\n  | Inch\n  | Foot\n  | Meter",
+     "doc": "3MF model physical length unit.\n\n",
+     "page": "sig/MESH_3MF.md#type-unit_3mf"
+    },
+    {
+     "kind": "type",
+     "name": "read_options",
+     "spec": "type read_options = {\n  limits : MeshLimits.limits,\n  scaleToMeters : bool,\n  loadTextures : bool\n}",
+     "doc": "Options controlling 3MF package decoding.\n\n",
+     "page": "sig/MESH_3MF.md#type-read_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  unit : unit_3mf,\n  title : string option,\n  designer : string option,\n  compressLevel : int\n}",
+     "doc": "Options controlling 3MF package encoding.\n\n",
+     "page": "sig/MESH_3MF.md#type-write_options"
+    },
+    {
+     "kind": "type",
+     "name": "model_3mf",
+     "spec": "type model_3mf = {\n  unit : unit_3mf,\n  metadata : (string * string) list,\n  scene : MeshScene.scene,\n  images : Image.t option vector\n}",
+     "doc": "Decoded 3MF model package pairing unit, metadata, scene graph, and optional textures.\n\n",
+     "page": "sig/MESH_3MF.md#type-model_3mf"
+    },
+    {
+     "kind": "val",
+     "name": "defaultReadOptions",
+     "spec": "val defaultReadOptions : read_options",
+     "doc": "Default 3MF read options (`MeshLimits.default`, `scaleToMeters = false`, `loadTextures = true`).\n\n",
+     "page": "sig/MESH_3MF.md#val-defaultreadoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default 3MF write options (`unit = Millimeter`, default Deflate compression).\n\n",
+     "page": "sig/MESH_3MF.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "unitToMeters",
+     "spec": "val unitToMeters : unit_3mf -> real",
+     "doc": "`unitToMeters u` returns the exact scale factor converting 3MF unit `u` into meters.\n\n",
+     "page": "sig/MESH_3MF.md#val-unittometers"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : read_options -> Word8Vector.vector -> model_3mf",
+     "doc": "`decode opts bytes` validates and decodes a zipped `.3mf` package into `model_3mf`.\n\n",
+     "page": "sig/MESH_3MF.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeMesh",
+     "spec": "val decodeMesh : read_options -> Word8Vector.vector -> Mesh.t",
+     "doc": "`decodeMesh opts bytes` decodes a `.3mf` package and flattens its `<build>` items into a single `Mesh.t`.\n\n",
+     "page": "sig/MESH_3MF.md#val-decodemesh"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : write_options -> model_3mf -> Word8Vector.vector",
+     "doc": "`encode opts model` writes `model` as a spec-compliant zipped `.3mf` OPC package.\n\n",
+     "page": "sig/MESH_3MF.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMesh",
+     "spec": "val encodeMesh : write_options -> Mesh.t -> Word8Vector.vector",
+     "doc": "`encodeMesh opts m` packages a single `Mesh.t` as a valid `.3mf` archive.\n\n",
+     "page": "sig/MESH_3MF.md#val-encodemesh"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : read_options -> string -> model_3mf",
+     "doc": "`readFile opts path` loads a `.3mf` file from disk.\n\n",
+     "page": "sig/MESH_3MF.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : write_options -> string -> model_3mf -> unit",
+     "doc": "`writeFile opts path model` writes a `.3mf` archive to disk.\n\n",
+     "page": "sig/MESH_3MF.md#val-writefile"
+    }
+   ]
+  },
+  "MESH_DRACO": {
+   "doc": "Pure Standard ML '97 Google Draco (`.drc` bitstream v2.2 and glTF 2.0\n`KHR_draco_mesh_compression`) decoder and encoder supporting EdgeBreaker\nand sequential connectivity, rANS 8/16-bit entropy coding, octahedral normals,\nquantization, Delta/Parallelogram/Multi-Parallelogram/TexCoord prediction,\nand KD-tree point clouds.\n\n",
+   "page": "sig/MESH_DRACO.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "geometry_kind",
+     "spec": "datatype geometry_kind =\n    DracoPointCloud\n  | DracoTriMesh",
+     "doc": "Encoded Draco geometry kind stored in the 10-byte `DRACO` bitstream header.\n\n",
+     "page": "sig/MESH_DRACO.md#type-geometry_kind"
+    },
+    {
+     "kind": "datatype",
+     "name": "encoding_method",
+     "spec": "datatype encoding_method =\n    MethodSequential\n  | MethodEdgeBreaker\n  | MethodKdTree",
+     "doc": "Draco connectivity / spatial encoding method.\n\n",
+     "page": "sig/MESH_DRACO.md#type-encoding_method"
+    },
+    {
+     "kind": "datatype",
+     "name": "prediction_scheme",
+     "spec": "datatype prediction_scheme =\n    PredNone\n  | PredDifference\n  | PredParallelogram\n  | PredMultiParallelogram\n  | PredConstrainedMultiParallelogram\n  | PredTexCoordsPortable\n  | PredGeometricNormal",
+     "doc": "Draco attribute prediction scheme.\n\n",
+     "page": "sig/MESH_DRACO.md#type-prediction_scheme"
+    },
+    {
+     "kind": "datatype",
+     "name": "attr_kind",
+     "spec": "datatype attr_kind =\n    AttrPosition\n  | AttrNormal\n  | AttrColor\n  | AttrTexCoord\n  | AttrGeneric",
+     "doc": "Semantic attribute role matching Draco `GeometryAttribute::Type`.\n\n",
+     "page": "sig/MESH_DRACO.md#type-attr_kind"
+    },
+    {
+     "kind": "type",
+     "name": "draco_attribute",
+     "spec": "type draco_attribute = {\n  uniqueId : int,\n  kind : attr_kind,\n  components : int,\n  normalized : bool,\n  data : Mesh.custom_attr\n}",
+     "doc": "Decoded or encoded Draco attribute channel carrying its unique ID for glTF \"KHR\\_draco\\_mesh\\_compression.attributes\".\n\n",
+     "page": "sig/MESH_DRACO.md#type-draco_attribute"
+    },
+    {
+     "kind": "type",
+     "name": "draco_header",
+     "spec": "type draco_header = {\n  majorVersion : int,\n  minorVersion : int,\n  geometryKind : geometry_kind,\n  method : encoding_method,\n  hasMetadata : bool\n}",
+     "doc": "Parsed Draco bitstream header metadata.\n\n",
+     "page": "sig/MESH_DRACO.md#type-draco_header"
+    },
+    {
+     "kind": "type",
+     "name": "draco_payload",
+     "spec": "type draco_payload = {\n  header : draco_header,\n  vertexCount : int,\n  indices : int vector option,\n  attributes : draco_attribute vector\n}",
+     "doc": "Complete decoded Draco payload preserving attribute unique IDs for glTF mapping.\n\n",
+     "page": "sig/MESH_DRACO.md#type-draco_payload"
+    },
+    {
+     "kind": "type",
+     "name": "encode_options",
+     "spec": "type encode_options = {\n  method : encoding_method,\n  useValenceEdgeBreaker : bool,\n  positionBits : int,\n  normalBits : int,\n  texcoordBits : int,\n  colorBits : int,\n  genericBits : int,\n  octahedralNormals : bool,\n  prediction : prediction_scheme\n}",
+     "doc": "Quantization and compression configuration for Draco encoding.\n\n",
+     "page": "sig/MESH_DRACO.md#type-encode_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultEncodeOptions",
+     "spec": "val defaultEncodeOptions : encode_options",
+     "doc": "Default balanced Draco encode options (valence EdgeBreaker, 14-bit pos, 10-bit octahedral normal, 12-bit UV).\n\n",
+     "page": "sig/MESH_DRACO.md#val-defaultencodeoptions"
+    },
+    {
+     "kind": "val",
+     "name": "inspectHeader",
+     "spec": "val inspectHeader : Word8Vector.vector -> draco_header",
+     "doc": "`inspectHeader bytes` parses and validates the 10-byte `DRACO` bitstream header without decoding payload.\n\n",
+     "page": "sig/MESH_DRACO.md#val-inspectheader"
+    },
+    {
+     "kind": "val",
+     "name": "decodePayload",
+     "spec": "val decodePayload : MeshLimits.limits -> Word8Vector.vector -> draco_payload",
+     "doc": "`decodePayload limits bytes` decodes a `.drc` bitstream into `draco_payload`, enforcing `MeshLimits.limits`.\n\n",
+     "page": "sig/MESH_DRACO.md#val-decodepayload"
+    },
+    {
+     "kind": "val",
+     "name": "decodeMesh",
+     "spec": "val decodeMesh : MeshLimits.limits -> Word8Vector.vector -> Mesh.t",
+     "doc": "`decodeMesh limits bytes` decodes a `.drc` triangle-mesh bitstream directly into `Mesh.t`.\n\n",
+     "page": "sig/MESH_DRACO.md#val-decodemesh"
+    },
+    {
+     "kind": "val",
+     "name": "decodePointCloud",
+     "spec": "val decodePointCloud : MeshLimits.limits -> Word8Vector.vector -> MeshPointCloud.t",
+     "doc": "`decodePointCloud limits bytes` decodes a `.drc` point-cloud bitstream directly into `MeshPointCloud.t`.\n\n",
+     "page": "sig/MESH_DRACO.md#val-decodepointcloud"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMesh",
+     "spec": "val encodeMesh : encode_options -> Mesh.t -> {\n  bytes : Word8Vector.vector,\n  attrIds : (string * int) list\n}",
+     "doc": "`encodeMesh opts m` encodes `Mesh.t` into a Draco v2.2 `.drc` bitstream and returns its attribute unique-ID mapping.\n\n",
+     "page": "sig/MESH_DRACO.md#val-encodemesh"
+    },
+    {
+     "kind": "val",
+     "name": "encodePointCloud",
+     "spec": "val encodePointCloud : encode_options -> MeshPointCloud.t -> Word8Vector.vector",
+     "doc": "`encodePointCloud opts pc` encodes `MeshPointCloud.t` into a Draco v2.2 `.drc` point-cloud bitstream.\n\n",
+     "page": "sig/MESH_DRACO.md#val-encodepointcloud"
+    },
+    {
+     "kind": "val",
+     "name": "readMeshFile",
+     "spec": "val readMeshFile : MeshLimits.limits -> string -> Mesh.t",
+     "doc": "`readMeshFile limits path` loads a standalone `.drc` file from disk into `Mesh.t`.\n\n",
+     "page": "sig/MESH_DRACO.md#val-readmeshfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeMeshFile",
+     "spec": "val writeMeshFile : encode_options -> string -> Mesh.t -> unit",
+     "doc": "`writeMeshFile opts path m` writes `m` as a standalone `.drc` file.\n\n",
+     "page": "sig/MESH_DRACO.md#val-writemeshfile"
+    }
+   ]
+  },
+  "MESH_FORMAT": {
+   "doc": "Unified auto-detecting 3D mesh and scene format dispatcher across glTF/GLB,\nOBJ, STL, PLY, OFF, 3MF, and standalone Draco (`.drc`) with transparent\n`.gz` and `.zst` decompression via `lib/compress`.\n\n",
+   "page": "sig/MESH_FORMAT.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "format",
+     "spec": "datatype format =\n    FmtGltf\n  | FmtGlb\n  | FmtObj\n  | FmtStlAscii\n  | FmtStlBinary\n  | FmtPly\n  | FmtOff\n  | Fmt3mf\n  | FmtDraco",
+     "doc": "Supported 3D asset container and mesh file formats.\n\n",
+     "page": "sig/MESH_FORMAT.md#type-format"
+    },
+    {
+     "kind": "type",
+     "name": "loaded_asset",
+     "spec": "type loaded_asset = {\n  format : format,\n  scene : MeshScene.scene,\n  images : Image.t option vector\n}",
+     "doc": "Unified loaded 3D asset wrapper returned by `loadScene` / `loadSceneFile`.\n\n",
+     "page": "sig/MESH_FORMAT.md#type-loaded_asset"
+    },
+    {
+     "kind": "val",
+     "name": "formatName",
+     "spec": "val formatName : format -> string",
+     "doc": "`formatName fmt` returns the canonical lowercase name of `fmt` (e.g. `\"glb\"`, `\"obj\"`, `\"stl\"`, `\"3mf\"`).\n\n",
+     "page": "sig/MESH_FORMAT.md#val-formatname"
+    },
+    {
+     "kind": "val",
+     "name": "detectByExtension",
+     "spec": "val detectByExtension : string -> format option",
+     "doc": "`detectByExtension path` infers `format` from filename extension (stripping trailing `.gz` or `.zst`), or `NONE`.\n\n",
+     "page": "sig/MESH_FORMAT.md#val-detectbyextension"
+    },
+    {
+     "kind": "val",
+     "name": "detectBytes",
+     "spec": "val detectBytes : {filenameHint : string option} -> Word8Vector.vector -> format option",
+     "doc": "`detectBytes {filenameHint} bytes` sniffs magic headers (GLB, ZIP/3MF, PLY, DRACO, OFF, JSON glTF, STL, OBJ) after transparent `.gz`/`.zst` detection.\n\n",
+     "page": "sig/MESH_FORMAT.md#val-detectbytes"
+    },
+    {
+     "kind": "val",
+     "name": "loadMesh",
+     "spec": "val loadMesh : {limits : MeshLimits.limits, formatHint : format option} -> Word8Vector.vector -> Mesh.t",
+     "doc": "`loadMesh {limits, formatHint} bytes` auto-detects format (decompressing `.gz`/`.zst` under `limits`) and decodes into a single `Mesh.t`.\n\n",
+     "page": "sig/MESH_FORMAT.md#val-loadmesh"
+    },
+    {
+     "kind": "val",
+     "name": "loadScene",
+     "spec": "val loadScene : {\n  limits : MeshLimits.limits,\n  formatHint : format option,\n  resolver : MeshGltf.resolver\n} -> Word8Vector.vector -> loaded_asset",
+     "doc": "`loadScene {limits, formatHint, resolver} bytes` auto-detects format and decodes full scene hierarchy, PBR materials, and images.\n\n",
+     "page": "sig/MESH_FORMAT.md#val-loadscene"
+    },
+    {
+     "kind": "val",
+     "name": "saveMesh",
+     "spec": "val saveMesh : format -> Mesh.t -> Word8Vector.vector",
+     "doc": "`saveMesh fmt m` encodes `m` using the default write configuration of `fmt`.\n\n",
+     "page": "sig/MESH_FORMAT.md#val-savemesh"
+    },
+    {
+     "kind": "val",
+     "name": "saveScene",
+     "spec": "val saveScene : format -> {scene : MeshScene.scene, images : Image.t option vector} -> Word8Vector.vector",
+     "doc": "`saveScene fmt asset` encodes `asset` in a scene-capable format (`FmtGltf`, `FmtGlb`, `Fmt3mf`, or flattened `FmtObj`/`FmtStl*`/`FmtPly`/`FmtOff`/`FmtDraco`).\n\n",
+     "page": "sig/MESH_FORMAT.md#val-savescene"
+    },
+    {
+     "kind": "val",
+     "name": "loadMeshFile",
+     "spec": "val loadMeshFile : MeshLimits.limits -> string -> Mesh.t",
+     "doc": "`loadMeshFile limits path` reads and decodes any supported 3D file (including `.gz`/`.zst` compressed files) from disk into `Mesh.t`.\n\n",
+     "page": "sig/MESH_FORMAT.md#val-loadmeshfile"
+    },
+    {
+     "kind": "val",
+     "name": "loadSceneFile",
+     "spec": "val loadSceneFile : MeshLimits.limits -> string -> loaded_asset",
+     "doc": "`loadSceneFile limits path` reads and decodes any supported 3D scene file from disk with sandboxed sibling-file resolution.\n\n",
+     "page": "sig/MESH_FORMAT.md#val-loadscenefile"
+    },
+    {
+     "kind": "val",
+     "name": "saveMeshFile",
+     "spec": "val saveMeshFile : string -> Mesh.t -> unit",
+     "doc": "`saveMeshFile path m` infers format from `path` extension and writes `m` to disk.\n\n",
+     "page": "sig/MESH_FORMAT.md#val-savemeshfile"
+    }
+   ]
+  },
+  "MESH_GLTF": {
+   "doc": "Complete Khronos glTF 2.0 and GLB reader, validator, and writer supporting\nall accessor types, sparse accessors, embedded/external PNG and JPEG textures,\nPBR Metallic-Roughness + Khronos material/lighting/quantization/instancing\nextensions, `EXT_meshopt_compression`, and `KHR_draco_mesh_compression`.\n\n",
+   "page": "sig/MESH_GLTF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "resolver",
+     "spec": "type resolver = string -> Word8Vector.vector option",
+     "doc": "Sandboxed caller-supplied URI resolver for external `.bin` buffers and textures.\n\n",
+     "page": "sig/MESH_GLTF.md#type-resolver"
+    },
+    {
+     "kind": "datatype",
+     "name": "image_codec",
+     "spec": "datatype image_codec =\n    EncodePng\n  | EncodeJpeg of {quality : int}",
+     "doc": "Texture image compression format when writing glTF/GLB assets.\n\n",
+     "page": "sig/MESH_GLTF.md#type-image_codec"
+    },
+    {
+     "kind": "datatype",
+     "name": "compression_mode",
+     "spec": "datatype compression_mode =\n    CompressNone\n  | CompressMeshopt of {filterNormals : bool}\n  | CompressDraco of MeshDraco.encode_options",
+     "doc": "Geometry compression option when writing glTF/GLB assets.\n\n",
+     "page": "sig/MESH_GLTF.md#type-compression_mode"
+    },
+    {
+     "kind": "type",
+     "name": "read_options",
+     "spec": "type read_options = {\n  limits : MeshLimits.limits,\n  resolver : resolver,\n  decodeImages : bool,\n  decodeCompressed : bool,\n  strictSpec : bool\n}",
+     "doc": "Options controlling glTF 2.0 / GLB decoding.\n\n",
+     "page": "sig/MESH_GLTF.md#type-read_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  binaryGlb : bool,\n  embedDataUris : bool,\n  prettyJson : bool,\n  imageCodec : image_codec,\n  compression : compression_mode,\n  quantizePositions : bool,\n  generator : string\n}",
+     "doc": "Options controlling glTF 2.0 / GLB encoding.\n\n",
+     "page": "sig/MESH_GLTF.md#type-write_options"
+    },
+    {
+     "kind": "type",
+     "name": "gltf_asset",
+     "spec": "type gltf_asset = {\n  scene : MeshScene.scene,\n  images : Image.t option vector,\n  extensionsUsed : string list,\n  extensionsRequired : string list,\n  assetVersion : string,\n  generator : string option,\n  copyright : string option,\n  extras : Json.value option\n}",
+     "doc": "Complete loaded glTF 2.0 asset pairing `MeshScene.scene`, decoded `Image.t` textures, and metadata.\n\n",
+     "page": "sig/MESH_GLTF.md#type-gltf_asset"
+    },
+    {
+     "kind": "type",
+     "name": "validation_issue",
+     "spec": "type validation_issue = {\n  severity : string,\n  code : string,\n  pointer : string,\n  message : string\n}",
+     "doc": "Validation finding emitted by `validateAsset`.\n\n",
+     "page": "sig/MESH_GLTF.md#type-validation_issue"
+    },
+    {
+     "kind": "val",
+     "name": "denyExternal",
+     "spec": "val denyExternal : resolver",
+     "doc": "Default URI resolver denying all external filesystem or network accesses (data URIs still permitted).\n\n",
+     "page": "sig/MESH_GLTF.md#val-denyexternal"
+    },
+    {
+     "kind": "val",
+     "name": "sandboxDirResolver",
+     "spec": "val sandboxDirResolver : string -> resolver",
+     "doc": "`sandboxDirResolver baseDir` returns a resolver permitting relative paths strictly inside `baseDir`.\n\n",
+     "page": "sig/MESH_GLTF.md#val-sandboxdirresolver"
+    },
+    {
+     "kind": "val",
+     "name": "defaultReadOptions",
+     "spec": "val defaultReadOptions : read_options",
+     "doc": "Default glTF read options (`MeshLimits.default`, `denyExternal`, `decodeImages = true`, `decodeCompressed = true`, `strictSpec = false`).\n\n",
+     "page": "sig/MESH_GLTF.md#val-defaultreadoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default binary GLB write options (`binaryGlb = true`, `EncodePng`, `CompressNone`).\n\n",
+     "page": "sig/MESH_GLTF.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "isGlb",
+     "spec": "val isGlb : Word8Vector.vector -> bool",
+     "doc": "`isGlb bytes` returns `true` iff `bytes` begins with the 4-byte `\"glTF\"` binary magic (`0x46546C67`).\n\n",
+     "page": "sig/MESH_GLTF.md#val-isglb"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : read_options -> Word8Vector.vector -> gltf_asset",
+     "doc": "`decode opts bytes` decodes a `.glb` binary container or UTF-8 `.gltf` JSON buffer into `gltf_asset`.\n\n",
+     "page": "sig/MESH_GLTF.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeString",
+     "spec": "val decodeString : read_options -> string -> gltf_asset",
+     "doc": "`decodeString opts jsonText` decodes a `.gltf` JSON document string into `gltf_asset`.\n\n",
+     "page": "sig/MESH_GLTF.md#val-decodestring"
+    },
+    {
+     "kind": "val",
+     "name": "decodeMesh",
+     "spec": "val decodeMesh : read_options -> Word8Vector.vector -> Mesh.t",
+     "doc": "`decodeMesh opts bytes` decodes a `.gltf`/`.glb` asset and flattens its default scene rest pose into a single `Mesh.t`.\n\n",
+     "page": "sig/MESH_GLTF.md#val-decodemesh"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : write_options -> gltf_asset -> Word8Vector.vector",
+     "doc": "`encode opts asset` encodes `gltf_asset` into `.glb` bytes (`binaryGlb = true`) or `.gltf` UTF-8 JSON bytes (`binaryGlb = false`).\n\n",
+     "page": "sig/MESH_GLTF.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMesh",
+     "spec": "val encodeMesh : write_options -> Mesh.t -> Word8Vector.vector",
+     "doc": "`encodeMesh opts m` wraps `m` in a default PBR scene and encodes it as `.glb` or `.gltf` bytes.\n\n",
+     "page": "sig/MESH_GLTF.md#val-encodemesh"
+    },
+    {
+     "kind": "val",
+     "name": "validateAsset",
+     "spec": "val validateAsset : gltf_asset -> validation_issue list",
+     "doc": "`validateAsset asset` checks glTF 2.0 structural invariants (accessor bounds, unit normals/quaternions, tree acyclicity, material/texture refs).\n\n",
+     "page": "sig/MESH_GLTF.md#val-validateasset"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : read_options -> string -> gltf_asset",
+     "doc": "`readFile opts path` loads a `.gltf` or `.glb` file from disk using `sandboxDirResolver` on its parent directory.\n\n",
+     "page": "sig/MESH_GLTF.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : write_options -> string -> gltf_asset -> unit",
+     "doc": "`writeFile opts path asset` writes a `.gltf` or `.glb` file to disk.\n\n",
+     "page": "sig/MESH_GLTF.md#val-writefile"
+    }
+   ]
+  },
+  "MESH_OBJ": {
+   "doc": "Wavefront OBJ and MTL reader, writer, and line-streaming parser preserving\nquads/N-gons (`PolyMesh.t`), smoothing groups, material libraries, PBR MTL\nextensions, vertex colors, and sandboxed external URI resolution.\n\n",
+   "page": "sig/MESH_OBJ.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "resolver",
+     "spec": "type resolver = string -> Word8Vector.vector option",
+     "doc": "Caller-supplied sandboxed resolver for external `.mtl` and texture image references.\n\n",
+     "page": "sig/MESH_OBJ.md#type-resolver"
+    },
+    {
+     "kind": "type",
+     "name": "mtl_material",
+     "spec": "type mtl_material = {\n  name : string,\n  ambient : MeshScene.rgb,\n  diffuse : MeshScene.rgb,\n  specular : MeshScene.rgb,\n  emissive : MeshScene.rgb,\n  shininess : real,\n  opacity : real,\n  ior : real,\n  metallic : real option,\n  roughness : real option,\n  illumModel : int,\n  mapDiffuse : string option,\n  mapBump : string option,\n  mapNormal : string option,\n  mapMetallic : string option,\n  mapRoughness : string option,\n  mapEmissive : string option\n}",
+     "doc": "Parsed Wavefront `.mtl` material entry (classic Phong + PBR extensions).\n\n",
+     "page": "sig/MESH_OBJ.md#type-mtl_material"
+    },
+    {
+     "kind": "type",
+     "name": "read_options",
+     "spec": "type read_options = {\n  limits : MeshLimits.limits,\n  resolver : resolver,\n  triangulateMode : PolyMesh.triangulate_mode,\n  flipV : bool,\n  loadTextures : bool\n}",
+     "doc": "Options controlling OBJ/MTL decoding.\n\n",
+     "page": "sig/MESH_OBJ.md#type-read_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  mtlFilename : string option,\n  writeNormals : bool,\n  writeTexcoords : bool,\n  writeVertexColors : bool,\n  flipV : bool\n}",
+     "doc": "Options controlling OBJ/MTL encoding.\n\n",
+     "page": "sig/MESH_OBJ.md#type-write_options"
+    },
+    {
+     "kind": "type",
+     "name": "loaded_obj",
+     "spec": "type loaded_obj = {\n  scene : MeshScene.scene,\n  images : Image.t option vector,\n  materials : mtl_material list\n}",
+     "doc": "Loaded OBJ scene pairing `MeshScene.scene`, decoded textures, and raw `.mtl` records.\n\n",
+     "page": "sig/MESH_OBJ.md#type-loaded_obj"
+    },
+    {
+     "kind": "val",
+     "name": "denyExternal",
+     "spec": "val denyExternal : resolver",
+     "doc": "Resolver that denies all external `.mtl` and texture reads (default safe policy for untrusted buffers).\n\n",
+     "page": "sig/MESH_OBJ.md#val-denyexternal"
+    },
+    {
+     "kind": "val",
+     "name": "sandboxDirResolver",
+     "spec": "val sandboxDirResolver : string -> resolver",
+     "doc": "`sandboxDirResolver baseDir` returns a resolver permitting reads strictly within `baseDir` (rejecting `..` traversal and symlinks).\n\n",
+     "page": "sig/MESH_OBJ.md#val-sandboxdirresolver"
+    },
+    {
+     "kind": "val",
+     "name": "defaultReadOptions",
+     "spec": "val defaultReadOptions : read_options",
+     "doc": "Default OBJ read options (`MeshLimits.default`, `denyExternal`, `Earcut`, `flipV = false`).\n\n",
+     "page": "sig/MESH_OBJ.md#val-defaultreadoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default OBJ write options.\n\n",
+     "page": "sig/MESH_OBJ.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "decodePoly",
+     "spec": "val decodePoly : read_options -> string -> PolyMesh.t",
+     "doc": "`decodePoly opts text` parses OBJ text losslessly into a `PolyMesh.t` preserving quads and arbitrary N-gons.\n\n",
+     "page": "sig/MESH_OBJ.md#val-decodepoly"
+    },
+    {
+     "kind": "val",
+     "name": "decodeMesh",
+     "spec": "val decodeMesh : read_options -> string -> Mesh.t",
+     "doc": "`decodeMesh opts text` parses and triangulates OBJ text into a single `Mesh.t`.\n\n",
+     "page": "sig/MESH_OBJ.md#val-decodemesh"
+    },
+    {
+     "kind": "val",
+     "name": "decodeScene",
+     "spec": "val decodeScene : read_options -> string -> loaded_obj",
+     "doc": "`decodeScene opts text` parses OBJ objects, groups, and referenced `.mtl`/textures into `loaded_obj`.\n\n",
+     "page": "sig/MESH_OBJ.md#val-decodescene"
+    },
+    {
+     "kind": "val",
+     "name": "decodeMtl",
+     "spec": "val decodeMtl : MeshLimits.limits -> string -> mtl_material list",
+     "doc": "`decodeMtl limits text` parses a Wavefront `.mtl` library into `mtl_material list`.\n\n",
+     "page": "sig/MESH_OBJ.md#val-decodemtl"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMesh",
+     "spec": "val encodeMesh : write_options -> Mesh.t -> string",
+     "doc": "`encodeMesh opts m` serializes triangle `Mesh.t` to Wavefront OBJ text.\n\n",
+     "page": "sig/MESH_OBJ.md#val-encodemesh"
+    },
+    {
+     "kind": "val",
+     "name": "encodePoly",
+     "spec": "val encodePoly : write_options -> PolyMesh.t -> string",
+     "doc": "`encodePoly opts pm` serializes `PolyMesh.t` to Wavefront OBJ text preserving all quads and N-gons.\n\n",
+     "page": "sig/MESH_OBJ.md#val-encodepoly"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMtl",
+     "spec": "val encodeMtl : mtl_material list -> string",
+     "doc": "`encodeMtl mats` serializes `mtl_material list` to Wavefront `.mtl` text.\n\n",
+     "page": "sig/MESH_OBJ.md#val-encodemtl"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : read_options -> string -> loaded_obj",
+     "doc": "`readFile opts path` loads an OBJ file from disk using `sandboxDirResolver` on its parent directory.\n\n",
+     "page": "sig/MESH_OBJ.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : write_options -> string -> Mesh.t -> unit",
+     "doc": "`writeFile opts path m` writes `m` to an OBJ file at `path`.\n\n",
+     "page": "sig/MESH_OBJ.md#val-writefile"
+    }
+   ]
+  },
+  "MESH_OFF": {
+   "doc": "Princeton / CGAL / Thingi10K Object File Format (OFF, COFF, NOFF, CNOFF,\nSTOFF, and binary OFF) reader and writer for `Mesh.t` and `PolyMesh.t`.\n\n",
+   "page": "sig/MESH_OFF.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "read_options",
+     "spec": "type read_options = {\n  limits : MeshLimits.limits,\n  triangulateMode : PolyMesh.triangulate_mode\n}",
+     "doc": "OFF format read configuration.\n\n",
+     "page": "sig/MESH_OFF.md#type-read_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  binary : bool,\n  writeNormals : bool,\n  writeColors : bool,\n  writeTexcoords : bool\n}",
+     "doc": "OFF format write configuration.\n\n",
+     "page": "sig/MESH_OFF.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultReadOptions",
+     "spec": "val defaultReadOptions : read_options",
+     "doc": "Default OFF read options (`MeshLimits.default`, `Earcut`).\n\n",
+     "page": "sig/MESH_OFF.md#val-defaultreadoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default ASCII OFF write options.\n\n",
+     "page": "sig/MESH_OFF.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "decodePoly",
+     "spec": "val decodePoly : read_options -> Word8Vector.vector -> PolyMesh.t",
+     "doc": "`decodePoly opts bytes` decodes ASCII or binary OFF/COFF/NOFF/CNOFF/STOFF into `PolyMesh.t`.\n\n",
+     "page": "sig/MESH_OFF.md#val-decodepoly"
+    },
+    {
+     "kind": "val",
+     "name": "decodeMesh",
+     "spec": "val decodeMesh : read_options -> Word8Vector.vector -> Mesh.t",
+     "doc": "`decodeMesh opts bytes` decodes and triangulates OFF bytes into `Mesh.t`.\n\n",
+     "page": "sig/MESH_OFF.md#val-decodemesh"
+    },
+    {
+     "kind": "val",
+     "name": "encodePoly",
+     "spec": "val encodePoly : write_options -> PolyMesh.t -> Word8Vector.vector",
+     "doc": "`encodePoly opts pm` serializes `PolyMesh.t` to OFF bytes.\n\n",
+     "page": "sig/MESH_OFF.md#val-encodepoly"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMesh",
+     "spec": "val encodeMesh : write_options -> Mesh.t -> Word8Vector.vector",
+     "doc": "`encodeMesh opts m` serializes `Mesh.t` to OFF bytes.\n\n",
+     "page": "sig/MESH_OFF.md#val-encodemesh"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : read_options -> string -> Mesh.t",
+     "doc": "`readFile opts path` loads an OFF file from disk into `Mesh.t`.\n\n",
+     "page": "sig/MESH_OFF.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : write_options -> string -> Mesh.t -> unit",
+     "doc": "`writeFile opts path m` writes `m` to disk as an OFF file.\n\n",
+     "page": "sig/MESH_OFF.md#val-writefile"
+    }
+   ]
+  },
+  "MESH_OPT_CODEC": {
+   "doc": "Pure Standard ML '97 `EXT_meshopt_compression` (meshoptimizer v0/v1) vertex,\ntriangle-index, index-sequence, and octahedral/quaternion/exponential filter\nencoder and decoder for bit-exact glTF 2.0 buffer-view compression.\n\n",
+   "page": "sig/MESH_OPT_CODEC.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "mode",
+     "spec": "datatype mode =\n    ModeAttributes\n  | ModeTriangles\n  | ModeIndices",
+     "doc": "`EXT_meshopt_compression` buffer coding mode.\n\n",
+     "page": "sig/MESH_OPT_CODEC.md#type-mode"
+    },
+    {
+     "kind": "datatype",
+     "name": "filter",
+     "spec": "datatype filter =\n    FilterNone\n  | FilterOctahedral\n  | FilterQuaternion\n  | FilterExponential",
+     "doc": "Optional reversible post-decode / pre-encode attribute filter.\n\n",
+     "page": "sig/MESH_OPT_CODEC.md#type-filter"
+    },
+    {
+     "kind": "val",
+     "name": "decodeBuffer",
+     "spec": "val decodeBuffer : {\n  limits : MeshLimits.limits,\n  count : int,\n  byteStride : int,\n  mode : mode,\n  filter : filter\n} -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decodeBuffer cfg bytes` decompresses a meshopt buffer view into `count * byteStride` bytes, enforcing `limits`.\n\n",
+     "page": "sig/MESH_OPT_CODEC.md#val-decodebuffer"
+    },
+    {
+     "kind": "val",
+     "name": "encodeBuffer",
+     "spec": "val encodeBuffer : {\n  count : int,\n  byteStride : int,\n  mode : mode,\n  filter : filter,\n  version : int\n} -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`encodeBuffer cfg bytes` compresses raw `count * byteStride` bytes using `mode` and `filter`.\n\n",
+     "page": "sig/MESH_OPT_CODEC.md#val-encodebuffer"
+    },
+    {
+     "kind": "val",
+     "name": "decodeVertexBuffer",
+     "spec": "val decodeVertexBuffer : {limits : MeshLimits.limits, count : int, byteStride : int} -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decodeVertexBuffer {limits, count, byteStride} bytes` decodes a `ModeAttributes` stream without filter.\n\n",
+     "page": "sig/MESH_OPT_CODEC.md#val-decodevertexbuffer"
+    },
+    {
+     "kind": "val",
+     "name": "encodeVertexBuffer",
+     "spec": "val encodeVertexBuffer : {count : int, byteStride : int} -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`encodeVertexBuffer {count, byteStride} bytes` encodes a `ModeAttributes` stream without filter.\n\n",
+     "page": "sig/MESH_OPT_CODEC.md#val-encodevertexbuffer"
+    },
+    {
+     "kind": "val",
+     "name": "decodeIndexBuffer",
+     "spec": "val decodeIndexBuffer : {limits : MeshLimits.limits, indexCount : int, indexSize : int} -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`decodeIndexBuffer {limits, indexCount, indexSize} bytes` decodes a `ModeTriangles` stream (`indexSize` \\= 2 or 4).\n\n",
+     "page": "sig/MESH_OPT_CODEC.md#val-decodeindexbuffer"
+    },
+    {
+     "kind": "val",
+     "name": "encodeIndexBuffer",
+     "spec": "val encodeIndexBuffer : {indexCount : int, indexSize : int} -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`encodeIndexBuffer {indexCount, indexSize} bytes` encodes a `ModeTriangles` stream (`indexSize` \\= 2 or 4).\n\n",
+     "page": "sig/MESH_OPT_CODEC.md#val-encodeindexbuffer"
+    },
+    {
+     "kind": "val",
+     "name": "applyFilter",
+     "spec": "val applyFilter : {filter : filter, count : int, byteStride : int} -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`applyFilter {filter, count, byteStride} bytes` applies the forward meshopt filter in place into a fresh vector.\n\n",
+     "page": "sig/MESH_OPT_CODEC.md#val-applyfilter"
+    },
+    {
+     "kind": "val",
+     "name": "unapplyFilter",
+     "spec": "val unapplyFilter : {filter : filter, count : int, byteStride : int} -> Word8Vector.vector -> Word8Vector.vector",
+     "doc": "`unapplyFilter {filter, count, byteStride} bytes` applies the inverse meshopt filter returning decoded attributes.\n\n",
+     "page": "sig/MESH_OPT_CODEC.md#val-unapplyfilter"
+    }
+   ]
+  },
+  "MESH_PLY": {
+   "doc": "Stanford PLY (`ascii 1.0`, `binary_little_endian 1.0`, `binary_big_endian 1.0`)\nreader, writer, generic property-preserving codec, and O(1)-memory streaming\nparser/serializer for triangle meshes, polygon meshes, and point clouds.\n\n",
+   "page": "sig/MESH_PLY.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "ply_format",
+     "spec": "datatype ply_format =\n    PlyAscii\n  | PlyBinaryLittle\n  | PlyBinaryBig",
+     "doc": "PLY wire encoding format.\n\n",
+     "page": "sig/MESH_PLY.md#type-ply_format"
+    },
+    {
+     "kind": "datatype",
+     "name": "scalar_type",
+     "spec": "datatype scalar_type =\n    PlyInt8\n  | PlyUInt8\n  | PlyInt16\n  | PlyUInt16\n  | PlyInt32\n  | PlyUInt32\n  | PlyFloat32\n  | PlyFloat64",
+     "doc": "PLY primitive scalar type tag.\n\n",
+     "page": "sig/MESH_PLY.md#type-scalar_type"
+    },
+    {
+     "kind": "datatype",
+     "name": "property_decl",
+     "spec": "datatype property_decl =\n    PropScalar of {name : string, ty : scalar_type}\n  | PropList of {name : string, countTy : scalar_type, itemTy : scalar_type}",
+     "doc": "Typed PLY property declaration inside an element header.\n\n",
+     "page": "sig/MESH_PLY.md#type-property_decl"
+    },
+    {
+     "kind": "type",
+     "name": "element_decl",
+     "spec": "type element_decl = {\n  name : string,\n  count : int,\n  properties : property_decl list\n}",
+     "doc": "Element block declaration in a PLY header.\n\n",
+     "page": "sig/MESH_PLY.md#type-element_decl"
+    },
+    {
+     "kind": "type",
+     "name": "ply_header",
+     "spec": "type ply_header = {\n  format : ply_format,\n  comments : string list,\n  objInfo : string list,\n  elements : element_decl list\n}",
+     "doc": "Parsed PLY header metadata.\n\n",
+     "page": "sig/MESH_PLY.md#type-ply_header"
+    },
+    {
+     "kind": "datatype",
+     "name": "prop_value",
+     "spec": "datatype prop_value =\n    ValInt of int\n  | ValReal of real\n  | ValIntList of int vector\n  | ValRealList of RealVector.vector",
+     "doc": "Runtime typed scalar value in a generic `ply_document`.\n\n",
+     "page": "sig/MESH_PLY.md#type-prop_value"
+    },
+    {
+     "kind": "type",
+     "name": "ply_document",
+     "spec": "type ply_document = {\n  header : ply_header,\n  elements : (string * prop_value vector vector) list\n}",
+     "doc": "Generic lossless PLY document preserving arbitrary custom elements and properties.\n\n",
+     "page": "sig/MESH_PLY.md#type-ply_document"
+    },
+    {
+     "kind": "type",
+     "name": "read_options",
+     "spec": "type read_options = {\n  limits : MeshLimits.limits,\n  triangulateMode : PolyMesh.triangulate_mode\n}",
+     "doc": "Options controlling PLY decoding.\n\n",
+     "page": "sig/MESH_PLY.md#type-read_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  format : ply_format,\n  doublePrecision : bool,\n  comments : string list\n}",
+     "doc": "Options controlling PLY encoding.\n\n",
+     "page": "sig/MESH_PLY.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultReadOptions",
+     "spec": "val defaultReadOptions : read_options",
+     "doc": "Default PLY read options (`MeshLimits.default`, `Earcut`).\n\n",
+     "page": "sig/MESH_PLY.md#val-defaultreadoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default binary little-endian float32 PLY write options.\n\n",
+     "page": "sig/MESH_PLY.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "readHeader",
+     "spec": "val readHeader : MeshLimits.limits -> ByteSource.source -> {header : ply_header, dataOffset : IntInf.int}",
+     "doc": "`readHeader limits src` parses only the PLY header in O(1) memory, returning the header and byte offset of the payload.\n\n",
+     "page": "sig/MESH_PLY.md#val-readheader"
+    },
+    {
+     "kind": "val",
+     "name": "decodeMesh",
+     "spec": "val decodeMesh : read_options -> Word8Vector.vector -> Mesh.t",
+     "doc": "`decodeMesh opts bytes` decodes a PLY buffer (triangles, N-gons, or `tristrips`) into `Mesh.t`.\n\n",
+     "page": "sig/MESH_PLY.md#val-decodemesh"
+    },
+    {
+     "kind": "val",
+     "name": "decodePoly",
+     "spec": "val decodePoly : read_options -> Word8Vector.vector -> PolyMesh.t",
+     "doc": "`decodePoly opts bytes` decodes a PLY buffer losslessly into `PolyMesh.t`.\n\n",
+     "page": "sig/MESH_PLY.md#val-decodepoly"
+    },
+    {
+     "kind": "val",
+     "name": "decodePointCloud",
+     "spec": "val decodePointCloud : MeshLimits.limits -> Word8Vector.vector -> MeshPointCloud.t",
+     "doc": "`decodePointCloud limits bytes` decodes vertex positions, normals, colors, and custom properties into `MeshPointCloud.t`.\n\n",
+     "page": "sig/MESH_PLY.md#val-decodepointcloud"
+    },
+    {
+     "kind": "val",
+     "name": "decodeDocument",
+     "spec": "val decodeDocument : MeshLimits.limits -> Word8Vector.vector -> ply_document",
+     "doc": "`decodeDocument limits bytes` decodes an arbitrary PLY file losslessly into `ply_document`.\n\n",
+     "page": "sig/MESH_PLY.md#val-decodedocument"
+    },
+    {
+     "kind": "val",
+     "name": "encodeMesh",
+     "spec": "val encodeMesh : write_options -> Mesh.t -> Word8Vector.vector",
+     "doc": "`encodeMesh opts m` encodes `Mesh.t` (positions, normals, UVs, colors, custom attrs) to PLY bytes.\n\n",
+     "page": "sig/MESH_PLY.md#val-encodemesh"
+    },
+    {
+     "kind": "val",
+     "name": "encodePoly",
+     "spec": "val encodePoly : write_options -> PolyMesh.t -> Word8Vector.vector",
+     "doc": "`encodePoly opts pm` encodes `PolyMesh.t` to PLY bytes preserving quads and N-gons.\n\n",
+     "page": "sig/MESH_PLY.md#val-encodepoly"
+    },
+    {
+     "kind": "val",
+     "name": "encodePointCloud",
+     "spec": "val encodePointCloud : write_options -> MeshPointCloud.t -> Word8Vector.vector",
+     "doc": "`encodePointCloud opts pc` encodes `MeshPointCloud.t` to PLY bytes.\n\n",
+     "page": "sig/MESH_PLY.md#val-encodepointcloud"
+    },
+    {
+     "kind": "val",
+     "name": "encodeDocument",
+     "spec": "val encodeDocument : ply_document -> Word8Vector.vector",
+     "doc": "`encodeDocument doc` serializes a generic `ply_document` according to `#format (#header doc)`.\n\n",
+     "page": "sig/MESH_PLY.md#val-encodedocument"
+    },
+    {
+     "kind": "val",
+     "name": "readMeshFile",
+     "spec": "val readMeshFile : read_options -> string -> Mesh.t",
+     "doc": "`readMeshFile opts path` reads a PLY file from disk into `Mesh.t`.\n\n",
+     "page": "sig/MESH_PLY.md#val-readmeshfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeMeshFile",
+     "spec": "val writeMeshFile : write_options -> string -> Mesh.t -> unit",
+     "doc": "`writeMeshFile opts path m` writes `m` to disk as a PLY file.\n\n",
+     "page": "sig/MESH_PLY.md#val-writemeshfile"
+    },
+    {
+     "kind": "val",
+     "name": "streamRead",
+     "spec": "val streamRead : read_options -> ByteSource.source -> {\n  onHeader : ply_header -> unit,\n  onVertex : Geom3d.point3 * Geom3d.vec3 option * (real * real * real * real) option -> unit,\n  onFace : int vector -> unit\n} -> unit",
+     "doc": "`streamRead opts src callbacks` streams vertex and face records from a `ByteSource.source` in O(1) memory.\n\n",
+     "page": "sig/MESH_PLY.md#val-streamread"
+    },
+    {
+     "kind": "val",
+     "name": "streamWriteMesh",
+     "spec": "val streamWriteMesh : write_options -> {\n  vertexCount : int,\n  faceCount : int,\n  hasNormals : bool,\n  hasColors : bool,\n  writeVertices : (Geom3d.point3 * Geom3d.vec3 option * (real * real * real * real) option -> unit) -> unit,\n  writeFaces : (int vector -> unit) -> unit\n} -> ByteSink.sink -> unit",
+     "doc": "`streamWriteMesh opts cfg sink` writes a binary or ASCII PLY mesh into `ByteSink.sink` in O(1) memory.\n\n",
+     "page": "sig/MESH_PLY.md#val-streamwritemesh"
+    }
+   ]
+  },
+  "MESH_STL": {
+   "doc": "ASCII and binary little-endian STL reader, writer, validator, and O(1)-memory\nstreaming codec with VisCAM/Materialise 15-bit per-facet color support and\nstrict binary-vs-ASCII auto-detection.\n\n",
+   "page": "sig/MESH_STL.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "stl_format",
+     "spec": "datatype stl_format =\n    StlAscii\n  | StlBinary",
+     "doc": "STL serialization encoding.\n\n",
+     "page": "sig/MESH_STL.md#type-stl_format"
+    },
+    {
+     "kind": "type",
+     "name": "facet",
+     "spec": "type facet = {\n  normal : Geom3d.vec3,\n  v0 : Geom3d.point3,\n  v1 : Geom3d.point3,\n  v2 : Geom3d.point3,\n  attr : Word16.word\n}",
+     "doc": "Single raw STL triangle facet with stored normal and 16-bit binary attribute word.\n\n",
+     "page": "sig/MESH_STL.md#type-facet"
+    },
+    {
+     "kind": "type",
+     "name": "read_options",
+     "spec": "type read_options = {\n  limits : MeshLimits.limits,\n  weldTolerance : real option,\n  decodeVisCamColors : bool,\n  strictCounts : bool\n}",
+     "doc": "Options controlling STL reading.\n\n",
+     "page": "sig/MESH_STL.md#type-read_options"
+    },
+    {
+     "kind": "type",
+     "name": "write_options",
+     "spec": "type write_options = {\n  format : stl_format,\n  header : string,\n  encodeVisCamColors : bool\n}",
+     "doc": "Options controlling STL writing.\n\n",
+     "page": "sig/MESH_STL.md#type-write_options"
+    },
+    {
+     "kind": "val",
+     "name": "defaultReadOptions",
+     "spec": "val defaultReadOptions : read_options",
+     "doc": "Default STL read options (`MeshLimits.default`, exact vertex welding `SOME 0.0`, `strictCounts = true`).\n\n",
+     "page": "sig/MESH_STL.md#val-defaultreadoptions"
+    },
+    {
+     "kind": "val",
+     "name": "defaultWriteOptions",
+     "spec": "val defaultWriteOptions : write_options",
+     "doc": "Default binary STL write options.\n\n",
+     "page": "sig/MESH_STL.md#val-defaultwriteoptions"
+    },
+    {
+     "kind": "val",
+     "name": "detectFormat",
+     "spec": "val detectFormat : Word8Vector.vector -> stl_format",
+     "doc": "`detectFormat bytes` determines whether `bytes` is `StlAscii` or `StlBinary` (handling binary headers beginning with `\"solid \"`).\n\n",
+     "page": "sig/MESH_STL.md#val-detectformat"
+    },
+    {
+     "kind": "val",
+     "name": "decode",
+     "spec": "val decode : read_options -> Word8Vector.vector -> Mesh.t",
+     "doc": "`decode opts bytes` parses an ASCII or binary STL buffer into `Mesh.t`.\n\n",
+     "page": "sig/MESH_STL.md#val-decode"
+    },
+    {
+     "kind": "val",
+     "name": "decodeString",
+     "spec": "val decodeString : read_options -> string -> Mesh.t",
+     "doc": "`decodeString opts text` parses an ASCII STL string into `Mesh.t`.\n\n",
+     "page": "sig/MESH_STL.md#val-decodestring"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : write_options -> Mesh.t -> Word8Vector.vector",
+     "doc": "`encode opts m` encodes `m` to ASCII or binary STL bytes.\n\n",
+     "page": "sig/MESH_STL.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encodeString",
+     "spec": "val encodeString : {solidName : string} -> Mesh.t -> string",
+     "doc": "`encodeString {solidName} m` encodes `m` to an ASCII STL string.\n\n",
+     "page": "sig/MESH_STL.md#val-encodestring"
+    },
+    {
+     "kind": "val",
+     "name": "readFile",
+     "spec": "val readFile : read_options -> string -> Mesh.t",
+     "doc": "`readFile opts path` loads an STL file via `ByteSource.fromFile`.\n\n",
+     "page": "sig/MESH_STL.md#val-readfile"
+    },
+    {
+     "kind": "val",
+     "name": "writeFile",
+     "spec": "val writeFile : write_options -> string -> Mesh.t -> unit",
+     "doc": "`writeFile opts path m` writes `m` to `path` via `ByteSink.toFile`.\n\n",
+     "page": "sig/MESH_STL.md#val-writefile"
+    },
+    {
+     "kind": "val",
+     "name": "streamRead",
+     "spec": "val streamRead : read_options -> ByteSource.source -> (facet * 'a -> 'a) -> 'a -> 'a",
+     "doc": "`streamRead opts src f acc` folds over every facet of an ASCII or binary STL `ByteSource.source` in O(1) memory.\n\n",
+     "page": "sig/MESH_STL.md#val-streamread"
+    },
+    {
+     "kind": "val",
+     "name": "streamWrite",
+     "spec": "val streamWrite : write_options -> {\n  triangleCount : int option,\n  writeFacets : (facet -> unit) -> unit\n} -> ByteSink.sink -> unit",
+     "doc": "`streamWrite opts {triangleCount, writeFacets} sink` streams STL facets into `ByteSink.sink` in O(1) memory, backpatching the binary count if needed.\n\n",
+     "page": "sig/MESH_STL.md#val-streamwrite"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "Mesh3mf": "MESH_3MF",
+  "MeshDraco": "MESH_DRACO",
+  "MeshFormat": "MESH_FORMAT",
+  "MeshGltf": "MESH_GLTF",
+  "MeshObj": "MESH_OBJ",
+  "MeshOff": "MESH_OFF",
+  "MeshOptCodec": "MESH_OPT_CODEC",
+  "MeshPly": "MESH_PLY",
+  "MeshStl": "MESH_STL"
+ }
+}

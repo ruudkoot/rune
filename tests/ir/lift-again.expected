@@ -1,0 +1,82 @@
+(* after lift *)
+(funs
+  (fn g1 ((v1 : int)) : (int * int) list -> int "finder"
+    (let (v2 : int) v1
+    (fun
+      (fn v3 ((v4 : (int * int) list)) : int "find"
+        (join j1 ()
+          (join j2 ()
+            (let (v5 : exncon) (builtinexn 0)
+            (let (v6 : exn) (mkexn v5 ())
+            (raise v6)))
+          (case v4
+            (1
+              (let (v7 : (int * int) * (int * int) list) (decon 1 v4 : (int * int) list)
+              (let (v8 : int * int) (select 0 v7)
+              (let (v9 : int) (select 0 v8)
+              (let (v10 : int) v9
+              (let (v11 : int) (select 1 v8)
+              (let (v12 : int) v11
+              (let (v13 : (int * int) list) (select 1 v7)
+              (let (v14 : (int * int) list) v13
+              (let (v15 : bool) (prim poly_eq v2 v10 : (int * int) -> bool)
+              (if v15
+                (return v12)
+                (return (app v3 v14)))))))))))))
+            (else
+              (jump j2))))
+        (case v4
+          (0
+            (return 0))
+          (else
+            (jump j1)))))
+    (return v3)))))
+(funs
+  (fn g2 ((v16 : int * (int * int) list)) : int "get"
+    (let (v17 : int) (select 0 v16)
+    (let (v18 : int) v17
+    (let (v19 : (int * int) list) (select 1 v16)
+    (let (v20 : (int * int) list) v19
+    (let (v21 : (int * int) list -> int) (app g1 v18)
+    (let (v22 : int) (app v21 v20)
+    (return (prim int_add v22 1 : (int * int) -> int))))))))))
+(val g3 : int ref
+  (return (prim ref_new 2 : int -> int ref)))
+(val g4 : int
+  (let (v23 : int) (prim ref_get g3 : int ref -> int)
+  (let (v24 : int * int) (tuple 1 10)
+  (let (v25 : int * int) (tuple 2 20)
+  (let (v26 : (int * int) * (int * int) list) (tuple v25 (con0 0 : (int * int) list))
+  (let (v27 : (int * int) list) (con 1 v26 : (int * int) list)
+  (let (v28 : (int * int) * (int * int) list) (tuple v24 v27)
+  (let (v29 : (int * int) list) (con 1 v28 : (int * int) list)
+  (let (v30 : int * (int * int) list) (tuple v23 v29)
+  (return (app g2 v30)))))))))))
+(* after lift *)
+(val g1 : int ref
+  (return (prim ref_new 2 : int -> int ref)))
+(funs
+  (fn g2 ((v1 : int) (v2 : (int * int) list)) : int "find"
+    (case v2
+      (0
+        (return 0))
+      (else
+        (let (v3 : (int * int) * (int * int) list) (decon 1 v2 : (int * int) list)
+        (let (v4 : int * int) (select 0 v3)
+        (let (v5 : int) (select 0 v4)
+        (let (v6 : int) (select 1 v4)
+        (let (v7 : (int * int) list) (select 1 v3)
+        (let (v8 : bool) (prim imm_eq v1 v5 : (int * int) -> bool)
+        (if v8
+          (return v6)
+          (return (app g2 v1 v7)))))))))))))
+(val g3 : int
+  (let (v9 : int) (prim ref_get g1 : int ref -> int)
+  (let (v10 : int * int) (tuple 1 10)
+  (let (v11 : int * int) (tuple 2 20)
+  (let (v12 : (int * int) * (int * int) list) (tuple v11 (con0 0 : (int * int) list))
+  (let (v13 : (int * int) list) (con 1 v12 : (int * int) list)
+  (let (v14 : (int * int) * (int * int) list) (tuple v10 v13)
+  (let (v15 : (int * int) list) (con 1 v14 : (int * int) list)
+  (let (v16 : int) (app g2 v9 v15)
+  (return (prim int_add v16 1 : (int * int) -> int)))))))))))

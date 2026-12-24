@@ -298,7 +298,7 @@ struct
               c = NONE
             }
         | MlMatrix.Sparse a =>
-            SparseLinAlg.matMulDense (a, Tensor.transpose2d w)
+            SparseMat.matMulDense (a, Tensor.transpose2d w)
       val kOut = Tensor.dim (b, 0)
     in
       Tensor.add (base, Tensor.reshape (b, [1, kOut]))
@@ -616,13 +616,14 @@ struct
         end
     end
 
-  fun solveSparseRidgeCg (a : SparseLinAlg.csr_mat, yMat : Tensor.f64,
+  fun solveSparseRidgeCg (a0 : SparseMat.f64, yMat : Tensor.f64,
                           alpha : real, fitIntercept : bool,
                           tol : real, maxIter : int, wOpt : Tensor.f64 option)
                          : Tensor.f64 * Tensor.f64 =
     let
-      val n = SparseLinAlg.rows a
-      val p = SparseLinAlg.cols a
+      val a = SparseMat.toCsr a0
+      val n = SparseMat.rows a
+      val p = SparseMat.cols a
       val t = Tensor.dim (yMat, 1)
       val yRv = Tensor.toRealVector (Tensor.contiguous yMat)
       val wRv =
@@ -633,9 +634,9 @@ struct
         let
           fun lp (i, acc) = if i >= n then acc else lp (i + 1, acc + RealVector.sub (wRv, i))
         in lp (0, 0.0) end
-      val rp = SparseLinAlg.rowPtr a
-      val ci = SparseLinAlg.colIdx a
-      val vs = SparseLinAlg.valuesReal a
+      val rp = SparseMat.rowPtr a
+      val ci = SparseMat.colIdx a
+      val vs = SparseMat.valuesReal a
       val xMeanRv =
         if fitIntercept then
           let
@@ -1907,7 +1908,7 @@ struct
                   c = NONE
                 }
             | MlMatrix.Sparse a =>
-                SparseLinAlg.matMulDense (a, Tensor.transpose2d wMat)
+                SparseMat.matMulDense (a, Tensor.transpose2d wMat)
         in
           if fitB then
             let
@@ -1934,7 +1935,7 @@ struct
                   c = NONE
                 }
             | MlMatrix.Sparse a =>
-                Tensor.contiguous (Tensor.transpose2d (SparseLinAlg.matMulDenseT (a, gradZ)))
+                Tensor.contiguous (Tensor.transpose2d (SparseMat.matMulDenseT (a, gradZ)))
           val gWRv = Tensor.toRealVector (Tensor.contiguous gW)
           val gB =
             if fitB then
@@ -3087,11 +3088,12 @@ struct
             rowStep 0;
             !lossAcc / Real.fromInt (n * nModels)
           end
-      | MlMatrix.Sparse a =>
+      | MlMatrix.Sparse a0 =>
           let
-            val rp = SparseLinAlg.rowPtr a
-            val ci = SparseLinAlg.colIdx a
-            val vs = SparseLinAlg.valuesReal a
+            val a = SparseMat.toCsr a0
+            val rp = SparseMat.rowPtr a
+            val ci = SparseMat.colIdx a
+            val vs = SparseMat.valuesReal a
             (* Lazy scaling factor s for L2 + epoch-end L1/L2 flush for sparse rows *)
             val wScale = Array.array (nModels, 1.0)
             fun flushModel m =
@@ -3405,11 +3407,12 @@ struct
             rowStep 0;
             !lossAcc / Real.fromInt n
           end
-      | MlMatrix.Sparse a =>
+      | MlMatrix.Sparse a0 =>
           let
-            val rp = SparseLinAlg.rowPtr a
-            val ci = SparseLinAlg.colIdx a
-            val vs = SparseLinAlg.valuesReal a
+            val a = SparseMat.toCsr a0
+            val rp = SparseMat.rowPtr a
+            val ci = SparseMat.colIdx a
+            val vs = SparseMat.valuesReal a
             val wScale = ref 1.0
             fun flush () =
               let
@@ -3646,11 +3649,12 @@ struct
                 rLp 0;
                 !mistakes
               end
-          | MlMatrix.Sparse a =>
+          | MlMatrix.Sparse a0 =>
               let
-                val rp = SparseLinAlg.rowPtr a
-                val ci = SparseLinAlg.colIdx a
-                val vs = SparseLinAlg.valuesReal a
+                val a = SparseMat.toCsr a0
+                val rp = SparseMat.rowPtr a
+                val ci = SparseMat.colIdx a
+                val vs = SparseMat.valuesReal a
                 fun rLp idx =
                   if idx >= n then ()
                   else
@@ -3819,11 +3823,12 @@ struct
                 rLp 0;
                 !lossAcc / Real.fromInt (n * nMod)
               end
-          | MlMatrix.Sparse a =>
+          | MlMatrix.Sparse a0 =>
               let
-                val rp = SparseLinAlg.rowPtr a
-                val ci = SparseLinAlg.colIdx a
-                val vs = SparseLinAlg.valuesReal a
+                val a = SparseMat.toCsr a0
+                val rp = SparseMat.rowPtr a
+                val ci = SparseMat.colIdx a
+                val vs = SparseMat.valuesReal a
                 fun rLp idx =
                   if idx >= n then ()
                   else
@@ -4681,11 +4686,12 @@ struct
             rLp 0;
             (sums, counts)
           end
-      | MlMatrix.Sparse a =>
+      | MlMatrix.Sparse a0 =>
           let
-            val rp = SparseLinAlg.rowPtr a
-            val ci = SparseLinAlg.colIdx a
-            val vs = SparseLinAlg.valuesReal a
+            val a = SparseMat.toCsr a0
+            val rp = SparseMat.rowPtr a
+            val ci = SparseMat.colIdx a
+            val vs = SparseMat.valuesReal a
             val implicitOnes =
               case binarizeOpt of
                 SOME thr => 0.0 > thr
@@ -5020,24 +5026,25 @@ struct
                        in
                          MlMatrix.Dense (Tensor.fromRealVector ([n, p], binRv))
                        end
-                   | MlMatrix.Sparse a =>
+                   | MlMatrix.Sparse a0 =>
                        if thr >= 0.0 then
                          let
-                           val vs = SparseLinAlg.valuesReal a
+                           val a = SparseMat.toCsr a0
+                           val vs = SparseMat.valuesReal a
                            val binVs = RealVector.tabulate (RealVector.length vs, fn i =>
                              if RealVector.sub (vs, i) > thr then 1.0 else 0.0)
                          in
-                           MlMatrix.Sparse (SparseLinAlg.fromCsrReal {
-                             rows = SparseLinAlg.rows a,
-                             cols = SparseLinAlg.cols a,
-                             rowPtr = SparseLinAlg.rowPtr a,
-                             colIdx = SparseLinAlg.colIdx a,
+                           MlMatrix.Sparse (SparseMat.fromCsrReal {
+                             rows = SparseMat.rows a,
+                             cols = SparseMat.cols a,
+                             rowPtr = SparseMat.rowPtr a,
+                             colIdx = SparseMat.colIdx a,
                              values = binVs
                            })
                          end
                        else
                          let
-                           val xDense = MlMatrix.toDense (MlMatrix.Sparse a)
+                           val xDense = MlMatrix.toDense (MlMatrix.Sparse a0)
                            val xRv = Tensor.toRealVector xDense
                            val binRv = RealVector.tabulate (n * p, fn i =>
                              if RealVector.sub (xRv, i) > thr then 1.0 else 0.0)

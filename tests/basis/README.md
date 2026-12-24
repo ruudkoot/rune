@@ -54,7 +54,7 @@ MLton, SML/NJ 110.99.9 built for 64 and for 32 bits (its 31-bit `int` and
 line, 64-bit only), Poly/ML and MLKit (63-bit `int` and `word`), never the
 machine's own.
 The levels run the suite in Rune's four configurations, `rune`, `rune:new`,
-`rune:jit` and `rune:opt`, on the runner (`tests/runner/basis.sml`, which
+`rune:jit` and `rune:native`, on the runner (`tests/runner/basis.sml`, which
 judges the programs and reads `deviations.txt` as the retired
 `run-matrix.sh` did; `make test-basis` is the first), with the examples of the library's documentation
 that are equations (`docs/doc-comments.md`): `runedoc --examples` writes a

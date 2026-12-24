@@ -1,6 +1,6 @@
 # structure MlLibsvm
 
-[Machine learning persistence and interchange](../README.md) &rsaquo; Machine learning and AI &rsaquo; [Structures](../structures.md) &rsaquo; **MlLibsvm**
+[Machine learning persistence and interchange](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **MlLibsvm**
 
 |  |  |
 | --- | --- |
@@ -29,11 +29,11 @@ What each means is on [`ML_LIBSVM`](../sig/ML_LIBSVM.md); the types are this str
 | val | [`decodeSvrModel`](../sig/ML_LIBSVM.md#val-decodesvrmodel) | `{maxBins : int, maxBytes : IntInf.int, maxClasses : int, maxClusters : int, maxComponents : int, maxFeatures : int, maxIter : int, maxJsonDepth : int, maxNodes : int, maxPmmlDepth : int, maxSamples : int, maxSupportVectors : int, maxTreeDepth : int, maxTrees : int} -> string -> MlSvm.svr_model` |
 | val | [`encodeSvcModel`](../sig/ML_LIBSVM.md#val-encodesvcmodel) | `MlSvm.svc_model -> string` |
 | val | [`encodeSvrModel`](../sig/ML_LIBSVM.md#val-encodesvrmodel) | `MlSvm.svr_model -> string` |
-| val | [`readSparseFile`](../sig/ML_LIBSVM.md#val-readsparsefile) | `{maxBins : int, maxBytes : IntInf.int, maxClasses : int, maxClusters : int, maxComponents : int, maxFeatures : int, maxIter : int, maxJsonDepth : int, maxNodes : int, maxPmmlDepth : int, maxSamples : int, maxSupportVectors : int, maxTreeDepth : int, maxTrees : int} -> string -> {nFeatures : int, x : SparseLinAlg.csr_mat, y : real Tensor.t}` |
-| val | [`readSparseSource`](../sig/ML_LIBSVM.md#val-readsparsesource) | `{maxBins : int, maxBytes : IntInf.int, maxClasses : int, maxClusters : int, maxComponents : int, maxFeatures : int, maxIter : int, maxJsonDepth : int, maxNodes : int, maxPmmlDepth : int, maxSamples : int, maxSupportVectors : int, maxTreeDepth : int, maxTrees : int} -> ByteSource.source -> {nFeatures : int, x : SparseLinAlg.csr_mat, y : real Tensor.t}` |
+| val | [`readSparseFile`](../sig/ML_LIBSVM.md#val-readsparsefile) | `{maxBins : int, maxBytes : IntInf.int, maxClasses : int, maxClusters : int, maxComponents : int, maxFeatures : int, maxIter : int, maxJsonDepth : int, maxNodes : int, maxPmmlDepth : int, maxSamples : int, maxSupportVectors : int, maxTreeDepth : int, maxTrees : int} -> string -> {nFeatures : int, x : real SparseMat.t, y : real Tensor.t}` |
+| val | [`readSparseSource`](../sig/ML_LIBSVM.md#val-readsparsesource) | `{maxBins : int, maxBytes : IntInf.int, maxClasses : int, maxClusters : int, maxComponents : int, maxFeatures : int, maxIter : int, maxJsonDepth : int, maxNodes : int, maxPmmlDepth : int, maxSamples : int, maxSupportVectors : int, maxTreeDepth : int, maxTrees : int} -> ByteSource.source -> {nFeatures : int, x : real SparseMat.t, y : real Tensor.t}` |
 | val | [`readSvcModelFile`](../sig/ML_LIBSVM.md#val-readsvcmodelfile) | `{maxBins : int, maxBytes : IntInf.int, maxClasses : int, maxClusters : int, maxComponents : int, maxFeatures : int, maxIter : int, maxJsonDepth : int, maxNodes : int, maxPmmlDepth : int, maxSamples : int, maxSupportVectors : int, maxTreeDepth : int, maxTrees : int} -> string -> MlSvm.svc_model` |
 | val | [`readSvrModelFile`](../sig/ML_LIBSVM.md#val-readsvrmodelfile) | `{maxBins : int, maxBytes : IntInf.int, maxClasses : int, maxClusters : int, maxComponents : int, maxFeatures : int, maxIter : int, maxJsonDepth : int, maxNodes : int, maxPmmlDepth : int, maxSamples : int, maxSupportVectors : int, maxTreeDepth : int, maxTrees : int} -> string -> MlSvm.svr_model` |
-| val | [`writeSparseFile`](../sig/ML_LIBSVM.md#val-writesparsefile) | `string * {x : SparseLinAlg.csr_mat, y : real Tensor.t} -> unit` |
+| val | [`writeSparseFile`](../sig/ML_LIBSVM.md#val-writesparsefile) | `string * {x : real SparseMat.t, y : real Tensor.t} -> unit` |
 | val | [`writeSvcModelFile`](../sig/ML_LIBSVM.md#val-writesvcmodelfile) | `string * MlSvm.svc_model -> unit` |
 | val | [`writeSvrModelFile`](../sig/ML_LIBSVM.md#val-writesvrmodelfile) | `string * MlSvm.svr_model -> unit` |
 

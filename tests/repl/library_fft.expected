@@ -1,0 +1,132 @@
+- = = = - marked: :reload! comes back here
+- loaded lib/unicode, lib/pretty, lib/random, lib/collections, lib/binary, lib/rational, lib/io, lib/tensor, lib/math/float, lib/fft
+- already loaded fft
+- val cp = C128Plan(n=24, alg=MixedRadix, factors=[8 * 3], mem=384 B)
+  : FftPlan.c128_plan
+- val rp = RfftPlan(n=16, alg=MixedRadix, factors=[8 * 2], mem=208 B)
+  : FftPlan.rfft_plan
+- val it = NttModulus(p=998244353, root=3, bits=30, arith=Word64) : Ntt.modulus
+- val wpt = WaveletPacketTree(depth=2, rootLen=8, leaves=4)
+            L0: 1 node (len=8) [""]
+            L1: 2 nodes (len=4) [a, d]
+            L2: 4 nodes (len=2) [aa, ad, dd, da] : Wavelet.wp_tree
+- val pc = PartitionedConv.state(<streaming FDL convolver>)
+  : FftConv.PartitionedConv.state
+- val sa = StftStream.analyzer(<streaming STFT analyzer>)
+  : Stft.StftStream.analyzer
+- val ss = StftStream.synthesizer(<streaming ISTFT synthesizer>)
+  : Stft.StftStream.synthesizer
+- val nu1 = NufftPlan1D(<precomputed>) : Nufft.plan1d
+- val cz = CztPlan(n=8, m=4, fftLen=12, a=1+0i, w=0-1i) : Harmonic.czt_plan
+- val defaultOpts1d = {axis = ~1,
+                     limits =
+                       {maxElements = 134217728,
+                        maxNufftGrid = 67108864,
+                        maxPlanBytes = 536870912,
+                        maxRank = 32,
+                        maxSegments = 1048576,
+                        maxWaveletLevel = 64},
+                     n = NONE,
+                     norm = ?}
+  : {axis : int, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, n : int option, norm : norm}
+val defaultOptsNd = {axes = NONE,
+                     limits =
+                       {maxElements = 134217728,
+                        maxNufftGrid = 67108864,
+                        maxPlanBytes = 536870912,
+                        maxRank = 32,
+                        maxSegments = 1048576,
+                        maxWaveletLevel = 64},
+                     norm = ?,
+                     s = NONE}
+  : {axes : int list option, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, norm : norm, s : int list option}
+val fft = fn
+  : {im : real, re : real} Tensor.t -> {im : real, re : real} Tensor.t
+val fft2 = fn
+  : {im : real, re : real} Tensor.t -> {im : real, re : real} Tensor.t
+val fftC64 = fn
+  : {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t
+val fftOpts = fn
+  : {axis : int, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, n : int option, norm : norm} -> {im : real, re : real} Tensor.t -> {im : real, re : real} Tensor.t
+val fftOptsC64 = fn
+  : {axis : int, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, n : int option, norm : norm} -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t
+val fftfreq = fn : {d : real, n : int} -> real Tensor.t
+val fftn = fn
+  : {axes : int list option, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, norm : norm, s : int list option} -> {im : real, re : real} Tensor.t -> {im : real, re : real} Tensor.t
+val fftnC64 = fn
+  : {axes : int list option, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, norm : norm, s : int list option} -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t
+val fftshift = fn : int list option -> 'a Tensor.t -> 'a Tensor.t
+val hfft = fn
+  : {axis : int, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, n : int option, norm : norm} -> {im : real, re : real} Tensor.t -> real Tensor.t
+val hfftC64 = fn
+  : {axis : int, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, n : int option, norm : norm} -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t -> PackReal32Big.real Tensor.t
+val ifft = fn
+  : {im : real, re : real} Tensor.t -> {im : real, re : real} Tensor.t
+val ifft2 = fn
+  : {im : real, re : real} Tensor.t -> {im : real, re : real} Tensor.t
+val ifftC64 = fn
+  : {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t
+val ifftOpts = fn
+  : {axis : int, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, n : int option, norm : norm} -> {im : real, re : real} Tensor.t -> {im : real, re : real} Tensor.t
+val ifftOptsC64 = fn
+  : {axis : int, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, n : int option, norm : norm} -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t
+val ifftn = fn
+  : {axes : int list option, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, norm : norm, s : int list option} -> {im : real, re : real} Tensor.t -> {im : real, re : real} Tensor.t
+val ifftnC64 = fn
+  : {axes : int list option, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, norm : norm, s : int list option} -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t
+val ifftshift = fn : int list option -> 'a Tensor.t -> 'a Tensor.t
+val ihfft = fn
+  : {axis : int, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, n : int option, norm : norm} -> real Tensor.t -> {im : real, re : real} Tensor.t
+val ihfftF32 = fn
+  : {axis : int, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, n : int option, norm : norm} -> PackReal32Big.real Tensor.t -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t
+val irfft = fn : int option -> {im : real, re : real} Tensor.t -> real Tensor.t
+val irfft2 = fn
+  : (int * int) option -> {im : real, re : real} Tensor.t -> real Tensor.t
+val irfftF32 = fn
+  : int option -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t -> PackReal32Big.real Tensor.t
+val irfftOpts = fn
+  : {axis : int, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, n : int option, norm : norm} -> {im : real, re : real} Tensor.t -> real Tensor.t
+val irfftOptsF32 = fn
+  : {axis : int, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, n : int option, norm : norm} -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t -> PackReal32Big.real Tensor.t
+val irfftn = fn
+  : {axes : int list option, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, norm : norm, s : int list option} -> {im : real, re : real} Tensor.t -> real Tensor.t
+val irfftnF32 = fn
+  : {axes : int list option, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, norm : norm, s : int list option} -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t -> PackReal32Big.real Tensor.t
+val nextFastLen = fn : int -> int
+val prevFastLen = fn : int -> int
+val rfft = fn : real Tensor.t -> {im : real, re : real} Tensor.t
+val rfft2 = fn : real Tensor.t -> {im : real, re : real} Tensor.t
+val rfftF32 = fn
+  : PackReal32Big.real Tensor.t -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t
+val rfftOpts = fn
+  : {axis : int, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, n : int option, norm : norm} -> real Tensor.t -> {im : real, re : real} Tensor.t
+val rfftOptsF32 = fn
+  : {axis : int, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, n : int option, norm : norm} -> PackReal32Big.real Tensor.t -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t
+val rfftfreq = fn : {d : real, n : int} -> real Tensor.t
+val rfftn = fn
+  : {axes : int list option, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, norm : norm, s : int list option} -> real Tensor.t -> {im : real, re : real} Tensor.t
+val rfftnF32 = fn
+  : {axes : int list option, limits : {maxElements : IntInf.int, maxNufftGrid : IntInf.int, maxPlanBytes : IntInf.int, maxRank : int, maxSegments : int, maxWaveletLevel : int}, norm : norm, s : int list option} -> PackReal32Big.real Tensor.t -> {im : PackReal32Big.real, re : PackReal32Big.real} Tensor.t
+datatype norm = Backward | Ortho | Forward | Unnormalized
+type opts1d
+type optsNd
+- val it = tensor([ 1.0000,  0.0000, -1.0000,  0.0000], shape=[4], dtype=float64)
+  : real Tensor.t
+- val it = tensor([20.0000, -6.3086,  0.0000, -0.4483], shape=[4], dtype=float64)
+  : real Tensor.t
+- val it = "WindowMetrics(name=\"Hann (Periodic)\",\n              len=16,\n              CG=0.5000,\n              ENBW=1.5000 bins,\n              PG=10.2803 dB,\n              SL=1.4235 dB)"
+  : string
+- val it = () : unit
+- val it = C128Plan(n=24, alg=MixedRadix, factors=[8 * 3], mem=384 B)
+  : FftPlan.c128_plan
+- val it = PrettyBlock
+           (0,
+            false,
+            [ContextProperty ("role", "repl.ui")],
+            [PrettyString "..."]) : Compiler.pretty
+- stdIn:1:1: error: unbound variable or constructor: FftKernels.factorize
+- back to the mark
+- stdIn:1:1: error: unbound variable or constructor: FftPlan.planC128
+- loaded lib/unicode, lib/pretty, lib/random, lib/collections, lib/binary, lib/rational, lib/io, lib/tensor, lib/math/float, lib/fft
+- val it = 8 : int
+- 

@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor math/float math/stats ml *)
+(* libraries: test/unit random tensor sparse math/float math/stats ml *)
 (* Unit tests for MlSvm (LIBSVM SMO Svc/NuSvc/Svr/NuSvr/OneClassSvm across
    all 5 kernels + Platt calibration + KKT certificates, LIBLINEAR LinearSvc/
    LinearSvr over dense & sparse CSR, from*Spec round-trips, NonFiniteInput
@@ -315,7 +315,7 @@ struct
       val {x = xBin, y = yBin, ...} = MlDataset.makeBlobs {
         nSamples = 60, nFeatures = 4, centers = 2, clusterStd = 0.6, seed = 0w31
       }
-      val xBinCsr = SparseLinAlg.fromTensor {tol = 0.0} xBin
+      val xBinCsr = SparseMat.fromTensor {tol = 0.0} xBin
       val cfgs = [
         ("L1Hinge/L2", MlSvm.L1Hinge, MlSvm.PenaltyL2),
         ("L2SqHinge/L2", MlSvm.L2SquaredHinge, MlSvm.PenaltyL2),
@@ -348,7 +348,7 @@ struct
       val {x = xMulti, y = yMulti, ...} = MlDataset.makeBlobs {
         nSamples = 90, nFeatures = 4, centers = 3, clusterStd = 0.5, seed = 0w44
       }
-      val xMultiCsr = SparseLinAlg.fromTensor {tol = 0.0} xMulti
+      val xMultiCsr = SparseMat.fromTensor {tol = 0.0} xMulti
       val mMulti = MlSvm.fitLinearSvc MlSvm.defaultLinearConfig (MlMatrix.Dense xMulti, yMulti)
       val mMultiS = MlSvm.fitLinearSvc MlSvm.defaultLinearConfig (MlMatrix.Sparse xMultiCsr, yMulti)
       val lp = MlSvm.linearSvcParams mMulti
@@ -358,7 +358,7 @@ struct
         nSamples = 60, nFeatures = 5, nInformative = 4, nTargets = 1,
         bias = 3.0, noise = 0.0, seed = 0w61
       }
-      val xRegCsr = SparseLinAlg.fromTensor {tol = 0.0} xReg
+      val xRegCsr = SparseMat.fromTensor {tol = 0.0} xReg
       val svrCfg = {c = 50.0, epsilon = 0.001, fitIntercept = true, tol = 1.0e~5, maxIter = 10000, seed = 0w61}
       val mSvrD = MlSvm.fitLinearSvr svrCfg (MlMatrix.Dense xReg, yReg)
       val mSvrS = MlSvm.fitLinearSvr svrCfg (MlMatrix.Sparse xRegCsr, yReg)

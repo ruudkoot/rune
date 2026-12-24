@@ -91,7 +91,7 @@ struct
   (* ---- Streaming LIBSVM Sparse Dataset Reader ---- *)
 
   fun readSparseSource (lim : MlError.limits) (src : ByteSource.source)
-      : {x : SparseLinAlg.csr_mat, y : Tensor.f64, nFeatures : int} =
+      : {x : SparseMat.f64, y : Tensor.f64, nFeatures : int} =
     let
       val totalBytes = ByteSource.size src
       val () =
@@ -288,24 +288,26 @@ struct
       val ciVec = Vector.tabulate (!nnz, fn i => Array.sub (!colIdxArr, i))
       val vVec = RealVector.tabulate (!nnz, fn i => RealArray.sub (!valArr, i))
       val yVec = RealVector.tabulate (rows, fn i => RealArray.sub (!yArr, i))
+      val () =
+        RealVector.app (fn v =>
+          if Real.isFinite v then ()
+          else MlError.fail (MlError.NonFiniteInput, "non-finite value in LIBSVM stream")) vVec
       val mat =
-        SparseLinAlg.fromCsrReal {
+        SparseMat.fromCsrReal {
           rows = rows,
           cols = cols,
           rowPtr = rpVec,
           colIdx = ciVec,
           values = vVec
         }
-        handle LinAlg.DimensionMismatch _ =>
+        handle SparseError.SparseError _ =>
           MlError.fail (MlError.InvalidFormat, "invalid CSR structure from LIBSVM stream")
-             | Domain =>
-          MlError.fail (MlError.NonFiniteInput, "non-finite value in LIBSVM stream")
     in
       {x = mat, y = Tensor.fromRealVector ([rows], yVec), nFeatures = cols}
     end
 
   fun readSparseFile (lim : MlError.limits) (path : string)
-      : {x : SparseLinAlg.csr_mat, y : Tensor.f64, nFeatures : int} =
+      : {x : SparseMat.f64, y : Tensor.f64, nFeatures : int} =
     let
       val src = ByteSource.fromFile path
       val res = readSparseSource lim src handle ex => (ByteSource.close src; raise ex)
@@ -314,7 +316,7 @@ struct
       res
     end
 
-  fun writeSparseFile (path : string, {x : SparseLinAlg.csr_mat, y : Tensor.f64}) : unit =
+  fun writeSparseFile (path : string, {x : SparseMat.f64, y : Tensor.f64}) : unit =
     let
       val (n, _) = MlMatrix.validateSparse x
       val () = MlMatrix.validateTarget1d (n, y)
@@ -326,7 +328,7 @@ struct
             if r >= n then ()
             else
               let
-                val entries = SparseLinAlg.rowEntries (x, r)
+                val entries = SparseMat.rowEntries (x, r)
                 val lineParts =
                   fmtReal (RealVector.sub (yv, r)) ::
                   List.map (fn (c, v) => Int.toString (c + 1) ^ ":" ^ fmtReal v) entries

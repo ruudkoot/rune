@@ -1,10 +1,12 @@
 (* Pattern match compilation, two ways:
    * rule by rule (backtracking): rules are tried in order, each the scope
      of a join point without parameters that is the rest (the next rule),
-     to which each of its tests that fails jumps (tried) -- at -O0, for a
-     match of one rule, and where a tree would grow too big;
-   * as a decision tree (M9, from -O1, the optional pass "trees"): see
-     `trees` below. *)
+     to which each of its tests that fails jumps (tried) -- where --passes
+     leaves out "trees", for a match of one rule, and where a tree would
+     grow too big;
+   * as a decision tree (M9, the optional pass "trees", from -O0 since
+     ir-and-optimization M2: it makes the compile cheaper as well as the
+     code faster, E4): see `trees` below. *)
 structure MatchComp =
 struct
   open Ast Lambda
@@ -982,7 +984,7 @@ struct
                    tree joins
     end
 
-  fun useTrees rules = List.length rules >= 2 andalso Pass.enabled ("trees", 1)
+  fun useTrees rules = List.length rules >= 2 andalso Pass.enabled ("trees", 0)
 
   (* A match with an or-pattern is a decision tree at every level. *)
   fun anyOr (rules : (pat list * lexp) list) = List.exists (fn (pats, _) => List.exists hasOr pats) rules

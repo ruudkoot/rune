@@ -4,7 +4,7 @@
    External equivalents: scikit-learn sklearn.tree and sklearn.ensemble,
    R `rpart`/`ranger`/`randomForest`/`adabag`, Julia DecisionTree.jl.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_TREE =
 sig
   (* Impurity criterion for classification trees and tree ensembles. *)

@@ -13,4 +13,4 @@ goto collect
 endlocal & "%~dp0rune-repl.cmd" %rest%
 exit /b %ERRORLEVEL%
 :compile
-endlocal & "%~dp0runevm.exe" --heap-size 67108864 "%~dp0..\lib\rune\rune.rbc" --lib "%~dp0..\lib\rune" %*
+endlocal & "%~dp0runevm.exe" --heap-size 67108864 "%~dp0..\lib\rune\rune.rbc" --lib "%~dp0..\lib\rune" --runtime "%~dp0..\lib\rune\runtime" %*

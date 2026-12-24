@@ -1,6 +1,6 @@
 # signature ML_PLOT_THEME
 
-[Machine learning diagnostic plots](../README.md) &rsaquo; Machine learning and AI &rsaquo; **ML_PLOT_THEME**
+[Machine learning diagnostic plots](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_PLOT_THEME**
 
 |  |  |
 | --- | --- |

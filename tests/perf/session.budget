@@ -1,0 +1,6 @@
+compile --units --no-cache --basis all examples/hello.sml
+nostack what a session keeps of its units is the compiler's, the same on both VMs: measured on Rune as shipped alone
+instructions 1289085196
+bytes 1764027029
+objects 48027481
+live 73264523

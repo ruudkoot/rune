@@ -40,7 +40,7 @@ struct
   val translationNames =
     List.map (fn n => ("v", "Prelude", n))
       ["fromInteger", "fromRational", "negate", "==", ">=", "-", "enumFrom", "enumFromThen", "enumFromTo",
-       "enumFromThenTo", "concatMap", ">>=", ">>", "fail", "True", "False"]
+       "enumFromThenTo", ">>=", ">>", "fail", "True", "False"]
     @ [("t", "Prelude", "Bool"), ("v", "Ratio", ":%"), ("t", "Ratio", "Ratio")]
 
   fun bug msg = raise Fail ("HsDesugar: " ^ msg)
@@ -867,39 +867,57 @@ struct
       go (env, ss)
     end
 
-  (* 3.11 *)
+  (* 3.11, by Wadler's translation (GHC's deListComp): the list is built
+     onto a tail, and a generator is a local recursive function over its
+     list, with no concatMap. The tail is made at the element type, which
+     the inner comprehension gives once it is made, so that nothing is
+     desugared twice *)
   and comprehension (env, elemWant, e, qs) =
+    onto (env, elemWant, e, qs, fn t => C.con ("[]", [t], []))
+
+  and onto (env, elemWant, e, qs, tail : Core.ty -> C.texp) : C.texp =
     case qs of
       [] =>
         let
           val x = exp (env, elemWant) e
           val t = C.lazyTy (#2 x)
         in
-          C.con (":", [t], [x, C.con ("[]", [t], [])])
+          C.con (":", [t], [x, tail t])
         end
     | A.S (_, A.SExp b) :: rest =>
-        let val t = comprehension (env, elemWant, e, rest)
-        in C.ifBool (exp (env, SOME boolTy) b, t, C.con ("[]", [elemOf (#2 t)], [])) end
-    | A.S (_, A.SLet ds) :: rest => localBindings (env, ds, fn env' => comprehension (env', elemWant, e, rest))
+        let
+          val test = exp (env, SOME boolTy) b
+          val r = onto (env, elemWant, e, rest, tail)
+        in
+          C.ifBool (test, r, tail (elemOf (#2 r)))
+        end
+    | A.S (_, A.SLet ds) :: rest => localBindings (env, ds, fn env' => onto (env', elemWant, e, rest, tail))
     | A.S (_, A.SBind (p, l)) :: rest =>
+        (* letrec h = \u1 -> case u1 of [] -> tail
+                                       u2 : u3 -> case u2 of p -> rest onto h u3
+                                                             _ -> h u3
+           in h l *)
         let
           val lx = exp (env, NONE) l handle Untyped _ => exp (env, SOME (listTy (patType env p))) l
           val a = elemOf (#2 lx)
-          val y = C.fresh "ok"
-          val ok =
-            C.lam ([Core.ValBinder (y, a)],
-                   Mt.clauses (env, [(Core.Var y, a)], [([p], fn (env', _) => comprehension (env', elemWant, e, rest))],
-                               fn t => C.con ("[]", [elemOf t], [])))
-          val (_, okTy) = ok
-          val b = elemOf (#2 (C.app (ok, [Core.ValArg (Core.Var y)])))
-          val cm = V.global (V.prelude ("v", "concatMap"))
-          val (ks, body) = peel (#2 cm)
-          val inst =
-            case V.matchType (body, List.map #1 ks, Core.TFun (okTy, Core.TFun (listTy a, listTy b))) of
-              SOME tys => tys
-            | NONE => bug "the Prelude's concatMap is of another type"
+          val la = listTy a
+          val h = C.fresh "h"
+          val u1 = C.fresh "u"
+          val u2 = C.fresh "f"
+          val u3 = C.fresh "f"
+          fun call (u, t) = C.app (C.var (h, Core.lamTy ([Core.ValBinder (u1, la)], listTy t)), [Core.ValArg (Core.Var u)])
+          val (cons, ct) =
+            Mt.clauses (env, [(Core.Var u2, a)],
+                        [([p], fn (env', _) => onto (env', elemWant, e, rest, fn t => call (u3, t)))],
+                        fn t => call (u3, elemOf t))
+          val b = elemOf ct
+          val body =
+            C.lam ([Core.ValBinder (u1, la)],
+                   (Core.Case (Core.Atom (Core.Var u1), C.fresh "c",
+                               [Core.AltCon ("[]", [], #1 (tail b)), Core.AltCon (":", [u2, u3], cons)]),
+                    C.lazyTy ct))
         in
-          C.appAtoms (C.app (cm, List.map Core.TyArg inst), [ok, lx])
+          C.letrec ([(h, #2 body, body)], C.force (lx, fn (v, _) => call (v, b)))
         end
 
   (* 3.15.2: C {bs}, a field not given undefined *)
@@ -2212,8 +2230,8 @@ struct
                    val (ks, body) = peel ty
                    val (dts0, _) = C.params (body, length (#ctx i))
                    val (record, records, isWritten, bindings) = instanceSource i
-                   (* GND's and DerivingVia's: the dictionary the instance's
-                      is, cast whole (D37) *)
+                   (* GND's and DerivingVia's: the dictionary whose methods
+                      the instance's are, the representation's (D37) *)
                    val via = List.find (fn E.Via _ => true | _ => false) records
                    val (vars, params, supers) =
                      case record of
@@ -2290,10 +2308,36 @@ struct
                          end
                    val methodValues =
                      ListPair.map methodValue (methods, List.drop (fields, length superClasses))
+                   (* D37: the representation's dictionary, cast to the
+                      instance's type, has the instance's methods but the
+                      representation's superclasses, where the instance's
+                      superclasses are its own type's, those the checker
+                      found. So only a class with none takes it whole;
+                      another gets a dictionary of its own, its methods
+                      selected from the cast one, each lazily, so that
+                      building it does not force the representation's (an
+                      instance may be recursive) *)
+                   fun reused d =
+                     let val whole = C.cast (V.dict env2 d, dictTy)
+                     in
+                       if null superClasses then whole
+                       else
+                         let
+                           val () = if isSome supers then () else bug ("no superclasses of " ^ name)
+                           val from = C.fresh "via"
+                           fun selected j =
+                             C.caseCon (Core.Var from, dictTy,
+                                        [(V.dictCon (#cls i), fn fs => C.var (List.nth (fs, length superClasses + j)))],
+                                        NONE)
+                         in
+                           C.let_ (from, dictTy, whole,
+                                   C.con (V.dictCon (#cls i), headTys,
+                                          superValues @ List.tabulate (length methods, selected)))
+                         end
+                     end
                    val dict =
                      case via of
-                       (* D37: the representation's dictionary, cast whole *)
-                       SOME (E.Via {dict = d, ...}) => C.cast (V.dict env2 d, dictTy)
+                       SOME (E.Via {dict = d, ...}) => reused d
                      | _ => C.con (V.dictCon (#cls i), headTys, superValues @ methodValues)
                  in
                    C.lam (List.map Core.TyBinder tks @ ListPair.map Core.ValBinder (params, dts),

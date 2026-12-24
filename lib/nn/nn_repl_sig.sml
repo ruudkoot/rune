@@ -7,7 +7,7 @@
 
    External equivalents: PyTorch Module/state_dict repr, Flax NNX pretty printing.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature NN_REPL =
 sig
   (* `prettyError depth args info` formats `NnError.info` for `Compiler.addPrettyPrinter`. *)

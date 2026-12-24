@@ -16,7 +16,8 @@
    switch), a Hackage candidate's cabal flags read first, its component's
    as Cabal resolves them on the host (Linux, x86_64, GHC 9.4.7, the
    package's flags at their defaults), each cpp-options word as the -optP
-   flag Cabal makes of it, so that the option rule refuses them. *)
+   flag Cabal makes of it, so that the option rule refuses them, all but a
+   plain macro's definition or undefinition (macroWord). *)
 structure HsFilter =
 struct
   val isWhite = HsSource.isWhite
@@ -165,10 +166,31 @@ struct
   (* ---- The filter ---- *)
 
   val untrustedExt = ["CApiFFI", "CPP", "QuasiQuotes", "TemplateHaskell", "TemplateHaskellQuotes"]
-  (* an option that names a preprocessor, a plugin or an option file *)
+  (* a word of cpp's that only defines or undefines a macro: a name, and of
+     -D a value of letters, digits and underscores, or none.  Such a word
+     reads no file and runs nothing, and does what a #define in the file
+     does, which D40's B admits; another value is refused, since it could
+     spell a pragma that GHC reads again after cpp (the owner's word of
+     2026-12-23) *)
+  fun macroWord w =
+    let
+      fun word s = CharVector.all (fn c => Char.isAlphaNum c orelse c = #"_") s
+      fun name s = s <> "" andalso not (Char.isDigit (String.sub (s, 0))) andalso word s
+      val rest = if size w < 7 then "" else String.extract (w, 7, NONE)
+    in
+      if String.isPrefix "-optP-U" w then name rest
+      else String.isPrefix "-optP-D" w
+           andalso (case String.fields (fn c => c = #"=") rest of
+                      [n] => name n
+                    | [n, v] => name n andalso word v
+                    | _ => false)
+    end
+  (* an option that names a preprocessor, a plugin or an option file, or
+     hands the preprocessor anything but a macro *)
   fun optionWord w =
     w = "-F" orelse w = "-i"
     orelse List.exists (fn p => String.isPrefix p w) ["-pgm", "-fplugin", "-opt", "-ghci-script", "-package-env"]
+           andalso not (macroWord w)
 
   (* why a module may go to no compiler, as E8 said it (CPP, CPP#include,
      TemplateHaskell, ..., capi, option:W), under FLAGS, the words its suite

@@ -1,0 +1,71 @@
+(* after reworkers *)
+(val g1 : exncon
+  (return (newexn "No")))
+(funs
+  (fn g2 ((v1 : int) (v2 : int) (v3 : int)) : int * int "find"
+    (let (v4 : bool) (prim imm_eq v1 0 : (int * int) -> bool)
+    (if v4
+      (let (v5 : int * int) (tuple v2 v3)
+      (return v5))
+      (let (v6 : int) v2
+      (let (v7 : bool) (prim imm_eq v1 v6 : (int * int) -> bool)
+      (if v7
+        (let (v8 : int * int) (tuple v2 v3)
+        (return v8))
+        (let (v9 : int) (prim int_sub v1 1 : (int * int) -> int)
+        (let (v10 : int) v2
+        (let (v11 : int) v3
+        (return (app g2 v9 v10 v11)))))))))))
+  (fn g3 ((v12 : int) (v13 : int * int)) : int * int "find"
+    (let (v14 : int) v12
+    (let (v15 : int * int) v13
+    (let (v16 : int) (select 0 v15)
+    (let (v17 : int) (select 1 v15)
+    (return (app g2 v14 v16 v17)))))))
+  (fn g4 ((v18 : int * (int * int))) : int * int "find"
+    (let (v19 : int) (select 0 v18)
+    (let (v20 : int * int) (select 1 v18)
+    (return (app g3 v19 v20))))))
+(funs
+  (fn g5 ((v21 : int) (v22 : int) (v23 : int)) : int * int "other"
+    (let (v24 : int * int) (tuple v22 v23)
+    (return v24)))
+  (fn g6 ((v25 : int) (v26 : int * int)) : int * int "other"
+    (let (v27 : int) v25
+    (let (v28 : int * int) v26
+    (let (v29 : int) (select 0 v28)
+    (let (v30 : int) (select 1 v28)
+    (return (app g5 v27 v29 v30)))))))
+  (fn g7 ((v31 : int * (int * int))) : int * int "other"
+    (let (v32 : int) (select 0 v31)
+    (let (v33 : int * int) (select 1 v31)
+    (return (app g6 v32 v33))))))
+(funs
+  (fn g8 ['a 'b 'c] ((v34 : ('a * (int * int)) -> 'b * 'c) (v35 : 'a)) : 'b "first"
+    (let (v36 : int * int) (tuple 3 1)
+    (let (v37 : 'a * (int * int)) (tuple v35 v36)
+    (let (v38 : 'b * 'c) (app v34 v37)
+    (return (select 0 v38)))))))
+(do ()
+  (let (v39 : int * int) (tuple 7 1)
+  (let (v40 : int) (select 0 v39)
+  (let (v41 : int) (select 1 v39)
+  (let (v42 : int * int) (app g2 10 v40 v41)
+  (let (v43 : int) (select 0 v42)
+  (let (v44 : int * int) (tuple 2 1)
+  (let (v45 : int) (select 0 v44)
+  (let (v46 : int) (select 1 v44)
+  (let (v47 : int * int) (app g2 5 v45 v46)
+  (let (v48 : int) (select 1 v47)
+  (let (v49 : bool) (prim imm_eq v48 3 : (int * int) -> bool)
+  (join j1 ((v50 : (int * (int * int)) -> int * int))
+    (let (v51 : int) (app g8[int, int, int] v50 4)
+    (let (v52 : int) (prim int_add v43 v51 : (int * int) -> int)
+    (let (v53 : bool) (prim imm_eq v52 0 : (int * int) -> bool)
+    (if v53
+      (let (v54 : exn) (mkexn g1 ())
+      (raise v54))
+      (return ())))))
+  (if v49
+    (jump j1 g4)
+    (jump j1 g7)))))))))))))))

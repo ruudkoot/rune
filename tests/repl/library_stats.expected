@@ -1,5 +1,5 @@
 - = = = - marked: :reload! comes back here
-- loaded lib/collections, lib/random, lib/unicode, lib/pretty, lib/binary, lib/rational, lib/io, lib/tensor, lib/math/float, lib/math/stats, lib/autograd, lib/stats
+- loaded lib/collections, lib/random, lib/unicode, lib/pretty, lib/binary, lib/rational, lib/io, lib/tensor, lib/sparse, lib/math/float, lib/math/stats, lib/autograd, lib/stats
 - already loaded stats
 - val norris = {beta = #[~0.262323073774, 1.00211681802],
               fStat = 5436385.5408,

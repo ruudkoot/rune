@@ -181,6 +181,7 @@ int vm_loop(VM *vm) {
     make_room(vm);
 #ifndef RUNE_ROOTS_ALL   /* the switch: every register a root, as before heap-layout M6 */
     vm->frame_live = reg_frame_live;
+    vm->frame_more = reg_frame_more;
 #endif
 #ifdef RUNE_BARRIER_CARDS
     heap_cards(vm);
@@ -257,6 +258,8 @@ int vm_jit_arg(const char *arg, JitOptions *jit, int *check) {
         return 0;
     }
     if (strcmp(arg, "--jit-check") == 0) { *check = 1; return 1; }
+    if (strcmp(arg, "--native") == 0) { jit->native = ""; return 1; }
+    if (strncmp(arg, "--native=", 9) == 0 && arg[9]) { jit->native = arg + 9; return 1; }
     if (strcmp(arg, "--jit-returns=jmp") == 0) { jit->returns = JIT_RET_JMP; return 1; }
     if (strcmp(arg, "--jit-returns=call") == 0) { jit->returns = JIT_RET_CALL; return 1; }
     if (strcmp(arg, "--jit=off") == 0) { jit->mode = JIT_OFF; return 1; }

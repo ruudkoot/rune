@@ -1,15 +1,15 @@
 (* The Basis Library suite on the runner (docs/plans/unit-testing.md, M7;
    tests/basis/README.md) in Rune's four configurations, rune, rune:new,
-   rune:jit and rune:opt (what the retired tests/basis/run-matrix.sh did in
+   rune:jit and rune:native (what the retired tests/basis/run-matrix.sh did in
    them; bin/rune-matrix runs every configuration), and the examples of the
    documentation that are equations (the retired
    tests/basis/run-examples.sh).
 
    A test of tests/basis is a program: harness.sml, the files its `uses`
    header names, the test and finish.sml, compiled once by each compiler
-   (`basis-compile/COMPILER/TEST`; the stack compiler serves rune and
-   rune:opt, and writes where test-opt reads, tests/out/matrix/rune; bin/rune
-   serves rune:new and rune:jit) and run in each configuration
+   (`basis-compile/COMPILER/TEST`; the stack compiler serves rune,
+   and writes in tests/out/matrix/rune; bin/rune serves rune:new, rune:jit
+   and rune:native) and run in each configuration
    (`basis/CONFIG/TEST`), in a directory of its own as prog.rbc, for at most
    RUNE_MATRIX_TIMEOUT seconds (120). It prints a line PASS, FAIL or SKIP
    for each check and a SUMMARY. Every failed check must be explained by a
@@ -62,20 +62,25 @@ struct
   val timeout = getOpt (Int.fromString (env ("RUNE_MATRIX_TIMEOUT", "120")), 120)
   val native = Lang.native
   (* a compiler: its name and command; a configuration: its id, its
-     directory's name, its compiler, its VM and the make target's tag *)
-  val compilers = [("stack", "bin/rune-stack"), ("register", "bin/rune")]
+     directory's name, its compiler, its VM and the make target's tag. The
+     register bytecode's compile makes native code beside it (`--native`,
+     lib/native: the ir-and-optimization roadmap's M14), which rune:native
+     runs: all but the tests that write an image (MatrixModel.testsOf) *)
+  val compilers = [("stack", "bin/rune-stack"), ("register", "bin/rune --native")]
   val configs =
     [("rune", "rune", "stack", env ("RUNEVM", "bin/runevm-stack"), "test-basis"),
      ("rune:new", "rune-new", "register", "bin/runevm", "test-register"),
-     ("rune:jit", "rune-jit", "register", "bin/runevm --jit=all --jit-tier=2", "test-register-jit")]
-    @ (if native then [("rune:opt", "rune-opt", "stack", "bin/runevm-native", "test-native")] else [])
+     ("rune:jit", "rune-jit", "register", "bin/runevm --jit=all --jit-tier=2", "test-register-jit"),
+     ("rune:native", "rune-native", "register", "bin/runevm --native", "test-register-native")]
+  fun testsOf id = MatrixModel.testsOf (id, tests)
 
   val tz = "TZ='NST3:30NDT,M3.2.0,M11.1.0'; export TZ; "
-  (* the stack compiler's bytecode where test-opt reads it, as run-matrix.sh
-     left it; the other's in the run's directory *)
+  (* the stack compiler's bytecode where run-matrix.sh left it; the other's in the run's directory *)
   fun rbcDir (compiler, t) =
     if compiler = "stack" then "\"$RUNE_TEST_ROOT\"/tests/out/matrix/rune/" ^ t ^ ".dir" else "\"$RUNE_TEST_RUN\"/b/" ^ compiler
   fun rbc (compiler, t) = rbcDir (compiler, t) ^ (if compiler = "stack" then "/prog.rbc" else "/" ^ t ^ ".rbc")
+  (* its native code, beside it *)
+  fun nat (compiler, t) = rbcDir (compiler, t) ^ "/" ^ t ^ ".nat"
 
   fun shell (script, dir, timeout, memory, after, judge) =
     {program = "/bin/sh", args = ["sh", "-c", script], env = NONE, dir = dir, stdin = NONE,
@@ -178,13 +183,15 @@ struct
 
   fun run (id, _, compiler, vm, _) t =
     Test.needs (made vm) (Test.it t
-      (shell (tz ^ "cp " ^ rbc (compiler, t) ^ " prog.rbc && exec \"$RUNE_TEST_ROOT\"/" ^ vm ^ " prog.rbc",
+      (shell (tz ^ "cp " ^ rbc (compiler, t) ^ " prog.rbc && "
+              ^ (if compiler = "stack" then "" else "cp " ^ nat (compiler, t) ^ " prog.nat && ")
+              ^ "exec \"$RUNE_TEST_ROOT\"/" ^ vm ^ " prog.rbc",
               NONE, LargeInt.fromInt timeout, 300, ["basis-compile/" ^ compiler ^ "/" ^ t], runJudge (id, t))))
 
   (* the stale lines of a configuration, once its programs ran *)
   fun stale (id, dir, _, _, _) =
     Test.it "@stale"
-      (shell ("true", SOME ".", 60, 10, List.map (fn t => "basis/" ^ dir ^ "/" ^ t) tests,
+      (shell ("true", SOME ".", 60, 10, List.map (fn t => "basis/" ^ dir ^ "/" ^ t) (testsOf id),
               fn _ =>
                 let
                   val mine = List.filter (fn l => Expectations.glob (#way l, id) andalso #category l <> "HOST-FLAKY") deviations
@@ -235,13 +242,10 @@ struct
     Test.describe ""
       [Test.describe "basis-compile"
          (List.map (fn (c, command) => tagged ("check" :: components) (Test.describe c (List.map (compile (c, command)) tests)))
-                   compilers
-          @ [tagged ("check" :: components)
-               (Test.it "stack-done"
-                  (shell ("true", SOME ".", 60, 10, List.map (fn t => "basis-compile/stack/" ^ t) tests, Run.exitZero)))]),
+                   compilers),
        Test.describe "basis"
          (List.map (fn cfg as (_, dir, _, _, tag) =>
-                      tagged (["check", tag] @ components) (Test.describe dir (List.map (run cfg) tests @ [stale cfg])))
+                      tagged (["check", tag] @ components) (Test.describe dir (List.map (run cfg) (testsOf (#1 cfg)) @ [stale cfg])))
                    configs),
        tagged ["check", "test-basis", "component:basis"] (Test.describe "basis-examples"
          (List.map example (files ("build/basis-examples", ".sml"))

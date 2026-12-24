@@ -256,8 +256,8 @@ struct
            and nothing else; an edit beside it, the declaring unit alone *)
         let
           val () = own s ""
-          val () = put s "a.sml" "structure A = struct fun inc x = x + 1 fun other x = x * 2 end"
-          val () = put s "b.sml" "val b = A.inc 41"
+          val () = put s "a.sml" "structure A = struct fun inc x = x + 1 fun other x = if x > 90 then x - 90 else if x > 50 then x - 50 else x * 2 end"
+          val () = put s "b.sml" "val b = A.inc (41 + length (CommandLine.arguments ()))"
           val () = put s "c.sml" "val c = A.other 3"
           val () = put s "main.sml" "val () = print (Int.toString b ^ \" \" ^ Int.toString c ^ \"\\n\")"
           val () = put s "p.build" "inline val A.inc end\nfiles a.sml b.sml c.sml main.sml end"
@@ -277,7 +277,7 @@ struct
           bld "a.sml b.sml c.sml main.sml" "42 6";
           edit s "a.sml" "fun inc x = x + 1" "fun inc x = x + 2";
           bld "a.sml b.sml" "43 6";
-          edit s "a.sml" "fun other x = x * 2" "fun other x = x * 2 + 0";
+          edit s "a.sml" "else x * 2" "else x * 2 + 0";
           bld "a.sml" "43 6"
         end
     | "S83" =>
@@ -398,24 +398,24 @@ struct
           val () = prints s "0 10"
           val () = buildFile s "p.build" ""
           val () = prints s "0 10"
-          val () = put s "x/util/u.sml" "structure A = struct val x = 1 end\nstructure Keep = A"
-          val () = put s "y/util/u.sml" "structure A = struct val x = 2 end"
-          val () = put s "u2.sml" "val () = print (Int.toString (Keep.x + 0) ^ \"\\n\")"
+          val () = put s "x/util/u.sml" "structure A = struct val x = ref 1 end\nstructure Keep = A"
+          val () = put s "y/util/u.sml" "structure A = struct val x = ref 2 end"
+          val () = put s "u2.sml" "val () = print (Int.toString (!Keep.x) ^ \"\\n\")"
           val () = put s "q.build" "x/util/u.sml y/util/u.sml u2.sml"
           val () = buildFile s "q.build" "x/util/u.sml y/util/u.sml u2.sml"
           val () = prints s "1"
-          val () = put s "x/util/u.sml" "structure A = struct val x = 1 val y = 2 end\nstructure Keep = A"
+          val () = put s "x/util/u.sml" "structure A = struct val x = ref 1 val y = 2 end\nstructure Keep = A"
           val () = buildFile s "q.build" "x/util/u.sml"
           val () = check s "the client was not taken across the edit"
                          (String.isSubstring "from the cache u2.sml, across util:u.sml changed" (#errors (!(#result s))))
           val () = prints s "1"
           (* a library's name leaves room for a version: no @, no : *)
           val () = put s "v@1/library.build" "files u.sml end"
-          val () = put s "v@1/u.sml" "structure Keep = struct val x = 1 end"
-          val () = put s "u3.sml" "val () = print (Int.toString Keep.x ^ \"\\n\")"
+          val () = put s "v@1/u.sml" "structure Keep = struct val x = ref 1 end"
+          val () = put s "u3.sml" "val () = print (Int.toString (!Keep.x) ^ \"\\n\")"
           val () = put s "r.build" "\"v@1/u.sml\" u3.sml"
           val () = buildFile s "r.build" "v@1/u.sml u3.sml"
-          val () = put s "v@1/u.sml" "structure Keep = struct val x = 1 val y = 2 end"
+          val () = put s "v@1/u.sml" "structure Keep = struct val x = ref 1 val y = 2 end"
           val () = buildFile s "r.build" "v@1/u.sml"
         in
           check s "a library's name holds an @" (String.isSubstring "across v_1:u.sml changed" (#errors (!(#result s))))
@@ -486,20 +486,20 @@ struct
            in nothing it names keeps its own, and what named it is exact *)
         let
           val () = own s ""
-          val () = put s "a.sml" "structure A = struct type t = int  val x : t = 1  val y = 2 end"
-          val () = put s "b.sml" "structure B = struct val v : A.t = A.x end"
-          val () = put s "c.sml" "val () = print (Int.toString B.v ^ \"\\n\")"
+          val () = put s "a.sml" "structure A = struct type t = int  val x : t ref = ref 1  val y = 2 end"
+          val () = put s "b.sml" "structure B = struct val v : A.t ref = A.x end"
+          val () = put s "c.sml" "val () = print (Int.toString (!B.v) ^ \"\\n\")"
           val () = put s "p.build" "a.sml b.sml c.sml"
           fun across wanted =
             check s ("what was taken across a change: " ^ #errors (!(#result s)))
                     (String.isSubstring "rune: from the cache b.sml, across " (#errors (!(#result s)))
                      andalso (String.isSubstring "rune: from the cache c.sml\n" (#errors (!(#result s)))) = wanted)
           val () = buildFile s "p.build" "a.sml b.sml c.sml"
-          val () = put s "a.sml" "structure A = struct type t = int  val x : t = 1  val y = \"two\" end"
+          val () = put s "a.sml" "structure A = struct type t = int  val x : t ref = ref 1  val y = \"two\" end"
           val () = buildFile s "p.build" "a.sml"
           val () = across true
           (* the numbers of A's names all move, and what they are does not *)
-          val () = put s "a.sml" "structure A = struct type n = bool  val m = true  type t = int  val x : t = 1  val y = 2 end"
+          val () = put s "a.sml" "structure A = struct type n = bool  val m = true  type t = int  val x : t ref = ref 1  val y = 2 end"
           val () = buildFile s "p.build" "a.sml"
           val () = across true
         in prints s "1" end
@@ -642,6 +642,60 @@ struct
           val () = infixed false
           val () = checkBuild s [] ""
         in prints s "3" end
+    (* The bodies a unit's basis keeps for the units after it to specialise,
+       through a unit between: B.four calls A.twice, and c.sml, which names
+       B.four alone, copies both. An edit of c.sml alone, whose compile takes
+       a.sml's and b.sml's from the cache and has never loaded them; one of
+       A.twice's body, which reaches c.sml through B.four's; one of a function
+       beside it; and a line more above it, which moves the lines a copy's
+       trace shows *)
+    | "S132" =>
+        let
+          val () = own s "a.sml b.sml c.sml d.sml"
+          val () = put s "a.sml" "structure A = struct fun beside x = x\nfun twice f x = f (f x) end"
+          val () = put s "b.sml" "structure B = struct fun four f x = A.twice (A.twice f) x  fun same x y = x = y end"
+          val () = put s "c.sml" "val () = print (Int.toString (B.four (fn x => x + 1) 3) ^ \" \")"
+          val () = put s "d.sml" "val () = print (Bool.toString (B.same (3, \"x\") (3, \"x\")) ^ \"\\n\")"
+          val () = checkBuild s [] "a.sml b.sml c.sml d.sml"
+          val () = prints s "7 true"
+          val () = edit s "c.sml" "x + 1" "x + 2"
+          val () = checkBuild s [] "c.sml"
+          val () = prints s "11 true"
+          val () = edit s "a.sml" "f (f x)" "f (f (f x))"
+          val () = checkBuild s [] "a.sml b.sml c.sml"
+          val () = prints s "21 true"
+          val () = edit s "a.sml" "beside x = x" "beside x = (x; x)"
+          val () = checkBuild s [] "a.sml"
+          val () = edit s "a.sml" "\nfun twice" "\n\nfun twice"
+          val () = checkBuild s [] "a.sml b.sml c.sml"
+        in prints s "21 true" end
+    (* What a copied body names and a signature hides: the client's code names
+       a.sml's `made` through its copy of A.twice, and no path reaches it. An
+       edit that moves a.sml's identity and leaves the function as it was
+       takes b.sml from the cache, its `made` found by its place in the
+       function; one that swaps the counter the function adds to for another
+       of the type, whose Mid is the same, finds that one; and one that
+       changes what another copied function names at its place compiles b.sml *)
+    | "S133" =>
+        let
+          val () = own s "a.sml b.sml"
+          fun a (twice, thrice, more) =
+            put s "a.sml" ("structure A :> sig val twice : ('a -> 'a) -> 'a -> 'a val thrice : ('a -> 'a) -> 'a -> 'a val n : unit -> int\n\
+                           \" ^ (if more then "val more : int" else "") ^ " end =\nstruct\nval m1 = ref 0 val m2 = ref 10\n\
+                           \fun twice f x = (" ^ twice ^ "; f (f x))\nfun thrice f x = (" ^ thrice ^ "; f (f (f x)))\n\
+                           \fun n () = if !m1 > 1000 orelse !m2 > 1000 orelse !m1 = 5 then 0 else !m1 + 100 * !m2 val more = 1 end")
+          val () = put s "b.sml" "val () = print (Int.toString (A.twice (fn x => x + 1) 1 + A.n ()) ^ \"\\n\")"
+          val () = a ("m1 := !m1 + 1", "m2 := !m2 + 1; m1 := 7", false)
+          val () = checkBuild s [] "a.sml b.sml"
+          val () = prints s "1004"
+          val () = a ("m1 := !m1 + 1", "m2 := !m2 + 1; m1 := 7", true)
+          val () = checkBuild s [] "a.sml"
+          val () = a ("m2 := !m2 + 1", "m1 := !m1 + 1; m2 := 7", true)
+          val () = checkBuild s [] "a.sml"
+          val () = prints s "1103"
+          val () = a ("m2 := !m2 + 1", "m2 := !m2 + 1; m1 := 7", true)
+          val () = checkBuild s [] "a.sml b.sml"
+        in prints s "1103" end
     | "S58" => parallel s
     | n => if String.isPrefix CacheFacts.prefix n then CacheFacts.one s
            else if String.isPrefix CacheFlags.prefix n then CacheFlags.one s
@@ -652,7 +706,7 @@ struct
     end
   val cases = ["S1", "S2", "S3", "S5", "S6", "S8", "S17", "S18", "S19", "S29", "S13", "S24", "S31", "S33", "S34", "S36", "S28", "S40",
                "S4", "S7", "S9", "S10", "S11", "S12", "S14", "S15", "S16", "S20", "S21", "S22", "S23", "S25", "S26", "S30", "S32", "S35",
-               "S57", "S56", "S49", "S50", "S51", "S52", "S53", "S54", "S55", "S58", "S59", "S60", "S61", "S62", "S63", "S64", "S65", "S66", "S67", "S68", "S69", "S70", "S71", "S72", "S73", "S74", "S75", "S76", "S77", "S78", "S79", "S80", "S81", "S82", "S83", "S84", "S85", "S86", "S87", "S88", "S89", "S90", "S91", "S92", "S93", "S94", "S95", "S96", "S97", "S121", "S122", "S123", "S124", "S125", "S126", "S127", "S128", "S129", "S130", "S131"] @ CacheFacts.cases @ CacheFlags.cases @ CacheChecks.cases
+               "S57", "S56", "S49", "S50", "S51", "S52", "S53", "S54", "S55", "S58", "S59", "S60", "S61", "S62", "S63", "S64", "S65", "S66", "S67", "S68", "S69", "S70", "S71", "S72", "S73", "S74", "S75", "S76", "S77", "S78", "S79", "S80", "S81", "S82", "S83", "S84", "S85", "S86", "S87", "S88", "S89", "S90", "S91", "S92", "S93", "S94", "S95", "S96", "S97", "S121", "S122", "S123", "S124", "S125", "S126", "S127", "S128", "S129", "S130", "S131", "S132", "S133"] @ CacheFacts.cases @ CacheFlags.cases @ CacheChecks.cases
               @ WarmChecks.cases @ StoreChecks.cases
   fun runCase name compiler =
     let val s = create name compiler

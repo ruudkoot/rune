@@ -4338,22 +4338,24 @@ struct
      global exports across Scheme units. *)
   fun compileUnit ({identity, lower = opts} : unit_options, prog0 : C.program) =
     let
-      val lowered = lower (opts, prog0)
+      (* taken apart, so that nothing here keeps the unit's Mid while its
+         passes make it anew *)
+      val {mid, imports, exports, procExports, globalExports, evalReachable, ...} = lower (opts, prog0)
       val allExports =
-        #exports lowered @
+        exports @
         List.map (fn (lib, slot, st) => (st, "scm$glob$" ^ globalKey (lib, slot)))
-          (#globalExports lowered)
+          globalExports
       val u = MB.compileMidUnit {
         identity = identity,
-        mid = #mid lowered,
-        imports = #imports lowered,
+        mid = mid,
+        imports = imports,
         exports = allExports,
         onError = LowerError
       }
       val gExports : exported_global list =
         List.map (fn (lib, slot, _) =>
           {lib = lib, slot = slot, key = {unit = identity, number = exportNumber ("scm$glob$" ^ globalKey (lib, slot))}})
-          (#globalExports lowered)
+          globalExports
       val pExports : exported_proc list =
         List.map (fn pe =>
           {lib = #lib pe,
@@ -4363,9 +4365,9 @@ struct
            arity = #arity pe,
            contFree = #contFree pe,
            total = #total pe})
-          (#procExports lowered)
+          procExports
     in
-      {unit = u, procs = pExports, globals = gExports, evalReachable = #evalReachable lowered}
+      {unit = u, procs = pExports, globals = gExports, evalReachable = evalReachable}
     end
 
   fun compileAndLinkWhole (opts : options, prog : C.program, outPath : string) : unit =

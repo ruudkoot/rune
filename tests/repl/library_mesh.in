@@ -1,0 +1,27 @@
+(* lib/mesh REPL session: :mark, :load mesh, idempotent :load mesh,
+   automatic MeshRepl pretty-printing for Mesh.t, PolyMesh.t, HalfEdge.t,
+   MeshBvh.t, and MeshPointCloud.t, explicit prettyScene/prettyReport
+   formatters, MeshRepl.ascii/showDetails toggles, and :reload! *);
+:mark
+:load mesh
+:load mesh
+:load pretty
+val m = MeshPrim.box {width = 2.0, height = 1.0, depth = 1.0};
+val pm = MeshPrim.polyBox {width = 2.0, height = 1.0, depth = 1.0};
+val he = HalfEdge.fromMesh (MeshRepair.weldVertices {tolerance = 1.0e~9, preserveAttributes = false} m);
+val bvh = MeshBvh.build MeshBvh.defaultMode m;
+val pc = MeshPointCloud.sampleMeshSurface {count = 24, seed = 0w42} m;
+val sc = MeshScene.fromMesh m;
+Pretty.render 80 (MeshRepl.prettyScene sc);
+val rep = MeshRepair.inspect {checkSelfIntersections = false} m;
+Pretty.render 80 (MeshRepl.prettyReport rep);
+MeshRepl.ascii := true;
+m;
+he;
+MeshRepl.showDetails := false;
+m;
+bvh;
+MeshRepl.ascii := false;
+MeshRepl.showDetails := true;
+:reload!
+MeshPrim.box;

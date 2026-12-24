@@ -1,6 +1,6 @@
 # signature ML_PMML
 
-[Machine learning persistence and interchange](../README.md) &rsaquo; Machine learning and AI &rsaquo; **ML_PMML**
+[Machine learning persistence and interchange](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_PMML**
 
 |  |  |
 | --- | --- |

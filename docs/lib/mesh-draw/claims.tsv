@@ -1,0 +1,7 @@
+name	kind	signature	realisations	status	origin	source
+MESH_DRAW	signature			required	declared	lib/mesh/draw/mesh_draw_sig.sml
+MESH_DRAW_THEME	signature			required	declared	lib/mesh/draw/mesh_draw_theme_sig.sml
+MESH_RENDER	signature			required	declared	lib/mesh/draw/mesh_render_sig.sml
+MeshDraw	structure	MESH_DRAW		required	claimed	lib/mesh/draw/mesh_draw.sml
+MeshDrawTheme	structure	MESH_DRAW_THEME		required	claimed	lib/mesh/draw/mesh_draw_theme.sml
+MeshRender	structure	MESH_RENDER		required	claimed	lib/mesh/draw/mesh_render.sml

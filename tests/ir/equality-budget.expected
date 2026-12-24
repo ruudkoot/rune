@@ -1,0 +1,146 @@
+(* after simplify *)
+(datatype shape () (0 "Box" : int * string) (1 "Dot"))
+(datatype tree () (0 "Leaf") (1 "Node" : tree * shape * tree))
+(funs
+  (fn g1 ((v1 : shape) (v2 : shape)) : bool "="
+    (let (v3 : int) (tag v1)
+    (let (v4 : int) (tag v2)
+    (let (v5 : bool) (prim imm_eq v3 v4 : (int * int) -> bool)
+    (if v5
+      (case v1
+        (0
+          (let (v6 : int * string) (decon 0 v1 : shape)
+          (let (v7 : int * string) (decon 0 v2 : shape)
+          (let (v8 : int) (select 0 v6)
+          (let (v9 : int) (select 0 v7)
+          (let (v10 : bool) (prim imm_eq v8 v9 : (int * int) -> bool)
+          (if v10
+            (let (v11 : string) (select 1 v6)
+            (let (v12 : string) (select 1 v7)
+            (return (prim string_eq v11 v12 : (string * string) -> bool))))
+            (return (con0 0 : bool)))))))))
+        (else
+          (return (con0 0 : bool))))
+      (return (con0 0 : bool)))))))
+  (fn g2 ((v13 : shape) (v14 : shape)) : bool "="
+    (let (v15 : bool) (prim ptr_eq v13 v14 : (shape * shape) -> bool)
+    (if v15
+      (return (con0 1 : bool))
+      (return (app g1 v13 v14))))))
+(funs
+  (fn g3 ((v16 : shape) (v17 : shape)) : bool "sameShape"
+    (let (v18 : bool) (prim ptr_eq v16 v17 : (shape * shape) -> bool)
+    (if v18
+      (return (con0 1 : bool))
+      (return (app g1 v16 v17))))))
+(funs
+  (fn g4 ((v19 : tree) (v20 : tree) (v21 : int)) : int "="
+    (let (v22 : bool) (prim imm_eq v21 0 : (int * int) -> bool)
+    (if v22
+      (return ~2)
+      (let (v23 : int) (prim int_sub_wrap v21 1 : (int * int) -> int)
+      (let (v24 : int) (tag v19)
+      (let (v25 : int) (tag v20)
+      (let (v26 : bool) (prim imm_eq v24 v25 : (int * int) -> bool)
+      (if v26
+        (case v19
+          (1
+            (let (v27 : tree * shape * tree) (decon 1 v19 : tree)
+            (let (v28 : tree * shape * tree) (decon 1 v20 : tree)
+            (let (v29 : tree) (select 0 v27)
+            (let (v30 : tree) (select 0 v28)
+            (join j1 ((v31 : int))
+              (let (v32 : bool) (prim int_lt v31 0 : (int * int) -> bool)
+              (if v32
+                (return v31)
+                (let (v33 : shape) (select 1 v27)
+                (let (v34 : shape) (select 1 v28)
+                (let (v35 : bool) (prim ptr_eq v33 v34 : (shape * shape) -> bool)
+                (if v35
+                  (let (v36 : tree) (select 2 v27)
+                  (let (v37 : tree) (select 2 v28)
+                  (let (v38 : bool) (prim ptr_eq v36 v37 : (tree * tree) -> bool)
+                  (if v38
+                    (return v31)
+                    (return (app g4 v36 v37 v31))))))
+                  (let (v39 : bool) (app g1 v33 v34)
+                  (if v39
+                    (let (v40 : tree) (select 2 v27)
+                    (let (v41 : tree) (select 2 v28)
+                    (let (v42 : bool) (prim ptr_eq v40 v41 : (tree * tree) -> bool)
+                    (if v42
+                      (return v31)
+                      (return (app g4 v40 v41 v31))))))
+                    (return ~1)))))))))
+            (let (v43 : bool) (prim ptr_eq v29 v30 : (tree * tree) -> bool)
+            (if v43
+              (jump j1 v23)
+              (let (v44 : int) (app g4 v29 v30 v23)
+              (jump j1 v44))))))))))
+          (else
+            (return ~1)))
+        (return ~1)))))))))
+  (fn g5 ((v45 : tree) (v46 : tree) (v47 : int)) : int "="
+    (let (v48 : bool) (prim ptr_eq v45 v46 : (tree * tree) -> bool)
+    (if v48
+      (return v47)
+      (return (app g4 v45 v46 v47)))))
+  (fn g6 ((v49 : tree) (v50 : tree)) : bool "="
+    (let (v51 : bool) (prim ptr_eq v49 v50 : (tree * tree) -> bool)
+    (if v51
+      (return (con0 1 : bool))
+      (let (v52 : int) (app g4 v49 v50 1048576)
+      (let (v53 : bool) (prim imm_eq v52 ~2 : (int * int) -> bool)
+      (if v53
+        (return (prim eq_walk v49 v50 : (tree * tree) -> bool))
+        (return (prim int_ge v52 0 : (int * int) -> bool)))))))))
+(funs
+  (fn g7 ((v54 : tree) (v55 : tree)) : bool "sameTree"
+    (let (v56 : bool) (prim ptr_eq v54 v55 : (tree * tree) -> bool)
+    (if v56
+      (return (con0 1 : bool))
+      (let (v57 : int) (app g4 v54 v55 1048576)
+      (let (v58 : bool) (prim imm_eq v57 ~2 : (int * int) -> bool)
+      (if v58
+        (return (prim eq_walk v54 v55 : (tree * tree) -> bool))
+        (return (prim int_ge v57 0 : (int * int) -> bool)))))))))
+(val g8 : bool * bool
+  (let (v59 : int * string) (tuple 1 "a")
+  (let (v60 : shape) (con 0 v59 : shape)
+  (let (v61 : int * string) (tuple 1 "a")
+  (let (v62 : shape) (con 0 v61 : shape)
+  (let (v63 : bool) (prim ptr_eq v60 v62 : (shape * shape) -> bool)
+  (if v63
+    (let (v64 : tree * shape * tree) (tuple (con0 0 : tree) (con0 1 : shape) (con0 0 : tree))
+    (let (v65 : tree) (con 1 v64 : tree)
+    (let (v66 : tree * shape * tree) (tuple (con0 0 : tree) (con0 1 : shape) (con0 0 : tree))
+    (let (v67 : tree) (con 1 v66 : tree)
+    (join j2 ((v68 : bool))
+      (return (tuple (con0 1 : bool) v68))
+    (let (v69 : bool) (prim ptr_eq v65 v67 : (tree * tree) -> bool)
+    (if v69
+      (return (tuple (con0 1 : bool) (con0 1 : bool)))
+      (let (v70 : int) (app g4 v65 v67 1048576)
+      (let (v71 : bool) (prim imm_eq v70 ~2 : (int * int) -> bool)
+      (if v71
+        (let (v72 : bool) (prim eq_walk v65 v67 : (tree * tree) -> bool)
+        (jump j2 v72))
+        (let (v73 : bool) (prim int_ge v70 0 : (int * int) -> bool)
+        (jump j2 v73))))))))))))
+    (let (v74 : bool) (app g1 v60 v62)
+    (let (v75 : tree * shape * tree) (tuple (con0 0 : tree) (con0 1 : shape) (con0 0 : tree))
+    (let (v76 : tree) (con 1 v75 : tree)
+    (let (v77 : tree * shape * tree) (tuple (con0 0 : tree) (con0 1 : shape) (con0 0 : tree))
+    (let (v78 : tree) (con 1 v77 : tree)
+    (join j3 ((v79 : bool))
+      (return (tuple v74 v79))
+    (let (v80 : bool) (prim ptr_eq v76 v78 : (tree * tree) -> bool)
+    (if v80
+      (return (tuple v74 (con0 1 : bool)))
+      (let (v81 : int) (app g4 v76 v78 1048576)
+      (let (v82 : bool) (prim imm_eq v81 ~2 : (int * int) -> bool)
+      (if v82
+        (let (v83 : bool) (prim eq_walk v76 v78 : (tree * tree) -> bool)
+        (jump j3 v83))
+        (let (v84 : bool) (prim int_ge v81 0 : (int * int) -> bool)
+        (jump j3 v84))))))))))))))))))))

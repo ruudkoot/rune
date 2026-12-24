@@ -1,6 +1,6 @@
 # structure MlExplain
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning and AI &rsaquo; [Structures](../structures.md) &rsaquo; **MlExplain**
+[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **MlExplain**
 
 |  |  |
 | --- | --- |

@@ -1,0 +1,5 @@
+name	kind	signature	realisations	status	origin	source
+X64	signature			required	declared	lib/x64/x64_sig.sml
+X64_BUFFER	signature			required	declared	lib/x64/x64_buffer_sig.sml
+X64	structure	X64		required	claimed	lib/x64/x64.sml
+X64Buffer	structure	X64_BUFFER		required	claimed	lib/x64/x64_buffer.sml

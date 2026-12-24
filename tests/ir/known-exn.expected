@@ -1,0 +1,99 @@
+(* after simplify *)
+(val g1 : exncon
+  (return (newexn "E")))
+(val g2 : exncon
+  (return (newexn "F")))
+(val g3 : int ref
+  (return (prim ref_new 0 : int -> int ref)))
+(funs
+  (fn g4 ((v1 : int)) : int "g"
+    (let (v2 : int) (prim int_mul v1 7 : (int * int) -> int)
+    (let (v3 : int) (prim ref_get g3 : int ref -> int)
+    (return (prim int_add v2 v3 : (int * int) -> int))))))
+(funs
+  (fn g5 ((v4 : int)) : int "guard"
+    (join j1 ((v5 : int))
+      (let (v6 : int) (prim int_mul v5 7 : (int * int) -> int)
+      (let (v7 : int) (prim ref_get g3 : int ref -> int)
+      (let (v8 : int) (prim int_add v6 v7 : (int * int) -> int)
+      (let (v9 : int) (prim int_add v5 1 : (int * int) -> int)
+      (let (v10 : int) (prim int_mul v9 7 : (int * int) -> int)
+      (let (v11 : int) (prim int_add v10 v7 : (int * int) -> int)
+      (return (prim int_add v8 v11 : (int * int) -> int))))))))
+    (handle v12
+      (let (v13 : int) (prim ref_get g3 : int ref -> int)
+      (let (v14 : bool) (prim imm_eq v4 v13 : (int * int) -> bool)
+      (if v14
+        (let (v15 : int) (prim int_add v4 1 : (int * int) -> int)
+        (jump j1 v15))
+        (let (v16 : bool) (prim imm_eq v4 1 : (int * int) -> bool)
+        (if v16
+          (return 4)
+          (let (v17 : bool) (prim imm_eq v4 2 : (int * int) -> bool)
+          (if v17
+            (return 5)
+            (return (prim int_mul v4 3 : (int * int) -> int)))))))))
+      (let (v18 : exncon) (exncon v12)
+      (let (v19 : bool) (prim ptr_eq v18 g1 : (exncon * exncon) -> bool)
+      (if v19
+        (let (v20 : int) (exnarg v12 : int)
+        (jump j1 v20))
+        (let (v21 : bool) (prim ptr_eq v18 g2 : (exncon * exncon) -> bool)
+        (if v21
+          (return 4)
+          (return 5))))))))))
+(funs
+  (fn g6 ((v22 : int)) : int "nested"
+    (join j2 ((v23 : exn))
+      (let (v24 : exncon) (exncon v23)
+      (let (v25 : bool) (prim ptr_eq v24 g2 : (exncon * exncon) -> bool)
+      (if v25
+        (return 77)
+        (raise v23))))
+    (handle v26
+      (handle v27
+        (let (v28 : int) (prim ref_get g3 : int ref -> int)
+        (let (v29 : bool) (prim imm_eq v22 v28 : (int * int) -> bool)
+        (if v29
+          (return 77)
+          (return (prim int_add v22 1 : (int * int) -> int)))))
+        (let (v30 : exncon) (exncon v27)
+        (let (v31 : bool) (prim ptr_eq v30 g1 : (exncon * exncon) -> bool)
+        (if v31
+          (let (v32 : int) (exnarg v27 : int)
+          (return v32))
+          (jump j2 v27)))))
+      (jump j2 v26)))))
+(funs
+  (fn g7 ((v33 : int)) : int "declared"
+    (let (v34 : exncon) (newexn "L")
+    (join j3 ((v35 : int))
+      (return (prim int_add v35 1 : (int * int) -> int))
+    (handle v36
+      (let (v37 : int) (prim ref_get g3 : int ref -> int)
+      (let (v38 : bool) (prim imm_eq v33 v37 : (int * int) -> bool)
+      (if v38
+        (let (v39 : int) (prim int_mul v33 2 : (int * int) -> int)
+        (jump j3 v39))
+        (return (prim int_add v33 2 : (int * int) -> int)))))
+      (let (v40 : exncon) (exncon v36)
+      (let (v41 : bool) (prim ptr_eq v40 v34 : (exncon * exncon) -> bool)
+      (if v41
+        (let (v42 : int) (exnarg v36 : int)
+        (jump j3 v42))
+        (raise v36)))))))))
+(val g8 : int * int * int
+  (let (v43 : int) (app g5 0)
+  (let (v44 : int) (app g5 1)
+  (let (v45 : int) (prim int_add v43 v44 : (int * int) -> int)
+  (let (v46 : int) (app g5 2)
+  (let (v47 : int) (prim int_add v45 v46 : (int * int) -> int)
+  (let (v48 : int) (app g5 3)
+  (let (v49 : int) (prim int_add v47 v48 : (int * int) -> int)
+  (let (v50 : int) (app g6 0)
+  (let (v51 : int) (app g6 1)
+  (let (v52 : int) (prim int_add v50 v51 : (int * int) -> int)
+  (let (v53 : int) (app g7 0)
+  (let (v54 : int) (app g7 5)
+  (let (v55 : int) (prim int_add v53 v54 : (int * int) -> int)
+  (return (tuple v49 v52 v55))))))))))))))))

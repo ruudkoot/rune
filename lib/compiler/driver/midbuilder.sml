@@ -421,15 +421,18 @@ struct
       val savedWhole = !Pass.whole
       val savedImp = !MidLint.importedScheme
       val savedKnown = !Lower.knownBefore
+      val savedEffects = !Effects.imported
       fun restore () =
         (Pass.whole := savedWhole;
          MidLint.importedScheme := savedImp;
-         Lower.knownBefore := savedKnown)
+         Lower.knownBefore := savedKnown;
+         Effects.imported := savedEffects)
     in
       (let
          val () = Pass.whole := true
          val () = MidLint.importedScheme := (fn _ => NONE)
          val () = Lower.knownBefore := IntMap.empty
+         val () = Effects.imported := StampTable.table 16
          val mid = MidPipeline.midStage NONE (fn m => m) midProg
          val low = MidPipeline.lowOfMid MidPipeline.standardPasses mid
          val code = MidPipeline.targetStage low
@@ -459,10 +462,13 @@ struct
       val savedWhole = !Pass.whole
       val savedImp = !MidLint.importedScheme
       val savedKnown = !Lower.knownBefore
+      val savedEffects = !Effects.imported
       fun restore () =
         (Pass.whole := savedWhole;
          MidLint.importedScheme := savedImp;
-         Lower.knownBefore := savedKnown)
+         Lower.knownBefore := savedKnown;
+         Effects.imported := savedEffects;
+         Effects.clear ())
     in
       (let
          val impSchemes =
@@ -477,16 +483,10 @@ struct
          val () = Pass.whole := false
          val () = MidLint.importedScheme := (fn g => IntMap.find (impSchemes, g))
          val () = Lower.knownBefore := known
+         val () = Effects.imported := StampTable.table 16
          val mid1 = MidPipeline.midStage NONE (fn m => m) mid
          val low = MidPipeline.lowOfMid passes mid1
-         val code = MidPipeline.targetStage low
-         val sc : Link.sessionCode = {
-           code = code,
-           globals = IntMap.toList (!Code.globals),
-           defines = Link.defines low,
-           imports = List.map (fn (s, i) => (i, s)) (IntMap.toList (!Lower.imported)),
-           exports = IntMap.toList (!Lower.globalFids)
-         }
+         val sc = MidNative.sessionCode {identity = identity, low = low}
          val privates : int IntMap.map ref = ref IntMap.empty
          fun keyOf (s : int) : Link.key =
            if s = Link.next then Link.nextKey

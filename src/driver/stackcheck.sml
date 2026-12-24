@@ -1,8 +1,8 @@
 (* The check of a program's stack code (the linting roadmap's D11 and M10):
    the code as its file has it (Emit.serialize), read back as runevm-stack's
    loader reads it, every refusal of the loader's at the same point and with
-   the same message (Rbc.read), and held to what runeopt relies on and the
-   loader does not promise (RbcCheck: the stack's height and the handlers'
+   the same message (Rbc.read), and held to what the target promises and the
+   loader does not check (RbcCheck: the stack's height and the handlers'
    depth the same on every path into an instruction, no jump out of a
    function, no RET or TAILCALL with a handler of the function installed,
    one arity for every function). Pipeline runs it after the stack stage of
@@ -11,10 +11,9 @@
    none where 0 does (Pipeline.checkStack, a check of Pass.checkAt,
    "rbccheck"); a refusal is Error.Bug.
 
-   Rbc and RbcCheck are runeopt's (src/opt), and the descriptions of the
-   instructions they read src/isa's: they are built with the driver, after
-   the compiler library, which they are not part of, and set
-   Pipeline.stackCheck.
+   Rbc and RbcCheck are src/isa's, as the descriptions of the instructions
+   they read are: they are built with the driver, after the compiler
+   library, which they are not part of, and set Pipeline.stackCheck.
 
    RUNE_RBCCHECK_INJECT=KIND or KIND@N corrupts the N-th place (from 0) of
    that kind in the code the check is given, not in the code written, for
@@ -97,7 +96,7 @@ struct
     in
       ignore (RbcCheck.check (Rbc.read bytes))
       handle Rbc.Bad why => Error.bug ("the loader refuses the stack code: " ^ why)
-           | RbcCheck.Refused why => Error.bug ("the stack code breaks what runeopt relies on: " ^ why)
+           | RbcCheck.Refused why => Error.bug ("the stack code breaks what its target promises: " ^ why)
     end
 
   val () = Pipeline.stackCheck := check

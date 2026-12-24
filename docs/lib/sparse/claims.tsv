@@ -1,0 +1,47 @@
+name	kind	signature	realisations	status	origin	source
+DYN_SPARSE	signature			required	declared	lib/sparse/dyn_sparse_sig.sml
+LINEAR_OP	signature			required	declared	lib/sparse/linear_op_sig.sml
+SPARSE_BACKEND	signature			required	declared	lib/sparse/sparse_backend_sig.sml
+SPARSE_BUILD	signature			required	declared	lib/sparse/sparse_build_sig.sml
+SPARSE_CHOL	signature			required	declared	lib/sparse/sparse_chol_sig.sml
+SPARSE_DIRECT	signature			required	declared	lib/sparse/sparse_direct_sig.sml
+SPARSE_EIGEN	signature			required	declared	lib/sparse/sparse_eigen_sig.sml
+SPARSE_ERROR	signature			required	declared	lib/sparse/sparse_error_sig.sml
+SPARSE_EXACT	signature			required	declared	lib/sparse/sparse_exact_sig.sml
+SPARSE_FUNC	signature			required	declared	lib/sparse/sparse_func_sig.sml
+SPARSE_HB	signature			required	declared	lib/sparse/sparse_hb_sig.sml
+SPARSE_KRYLOV	signature			required	declared	lib/sparse/sparse_krylov_sig.sml
+SPARSE_LDLT	signature			required	declared	lib/sparse/sparse_ldlt_sig.sml
+SPARSE_LU	signature			required	declared	lib/sparse/sparse_lu_sig.sml
+SPARSE_MAT	signature			required	declared	lib/sparse/sparse_mat_sig.sml
+SPARSE_MTX	signature			required	declared	lib/sparse/sparse_mtx_sig.sml
+SPARSE_ORDER	signature			required	declared	lib/sparse/sparse_order_sig.sml
+SPARSE_PRECOND	signature			required	declared	lib/sparse/sparse_precond_sig.sml
+SPARSE_PRETTY	signature			required	declared	lib/sparse/sparse_pretty_sig.sml
+SPARSE_QR	signature			required	declared	lib/sparse/sparse_qr_sig.sml
+SPARSE_REPL	signature			required	declared	lib/sparse/sparse_repl_sig.sml
+SPARSE_TENSOR	signature			required	declared	lib/sparse/sparse_tensor_sig.sml
+SPARSE_TNS	signature			required	declared	lib/sparse/sparse_tns_sig.sml
+DynSparse	structure	DYN_SPARSE		required	claimed	lib/sparse/dyn_sparse.sml
+LinearOp	structure	LINEAR_OP		required	claimed	lib/sparse/linear_op.sml
+SparseBackend	structure	SPARSE_BACKEND		required	claimed	lib/sparse/sparse_backend.sml
+SparseBuild	structure	SPARSE_BUILD		required	claimed	lib/sparse/sparse_build.sml
+SparseChol	structure	SPARSE_CHOL		required	claimed	lib/sparse/sparse_chol.sml
+SparseDirect	structure	SPARSE_DIRECT		required	claimed	lib/sparse/sparse_direct.sml
+SparseEigen	structure	SPARSE_EIGEN		required	claimed	lib/sparse/sparse_eigen.sml
+SparseError	structure	SPARSE_ERROR		required	claimed	lib/sparse/sparse_error.sml
+SparseExact	structure	SPARSE_EXACT		required	claimed	lib/sparse/sparse_exact.sml
+SparseFunc	structure	SPARSE_FUNC		required	claimed	lib/sparse/sparse_func.sml
+SparseHb	structure	SPARSE_HB		required	claimed	lib/sparse/sparse_hb.sml
+SparseKrylov	structure	SPARSE_KRYLOV		required	claimed	lib/sparse/sparse_krylov.sml
+SparseLdlt	structure	SPARSE_LDLT		required	claimed	lib/sparse/sparse_ldlt.sml
+SparseLu	structure	SPARSE_LU		required	claimed	lib/sparse/sparse_lu.sml
+SparseMat	structure	SPARSE_MAT		required	claimed	lib/sparse/sparse_mat.sml
+SparseMtx	structure	SPARSE_MTX		required	claimed	lib/sparse/sparse_mtx.sml
+SparseOrder	structure	SPARSE_ORDER		required	claimed	lib/sparse/sparse_order.sml
+SparsePrecond	structure	SPARSE_PRECOND		required	claimed	lib/sparse/sparse_precond.sml
+SparsePretty	structure	SPARSE_PRETTY		required	claimed	lib/sparse/sparse_pretty.sml
+SparseQr	structure	SPARSE_QR		required	claimed	lib/sparse/sparse_qr.sml
+SparseRepl	structure	SPARSE_REPL		required	claimed	lib/sparse/sparse_repl.sml
+SparseTensor	structure	SPARSE_TENSOR		required	claimed	lib/sparse/sparse_tensor.sml
+SparseTns	structure	SPARSE_TNS		required	claimed	lib/sparse/sparse_tns.sml

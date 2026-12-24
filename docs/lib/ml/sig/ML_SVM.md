@@ -1,6 +1,6 @@
 # signature ML_SVM
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning and AI &rsaquo; **ML_SVM**
+[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_SVM**
 
 |  |  |
 | --- | --- |

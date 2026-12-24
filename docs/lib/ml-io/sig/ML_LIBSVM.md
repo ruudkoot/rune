@@ -1,6 +1,6 @@
 # signature ML_LIBSVM
 
-[Machine learning persistence and interchange](../README.md) &rsaquo; Machine learning and AI &rsaquo; **ML_LIBSVM**
+[Machine learning persistence and interchange](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_LIBSVM**
 
 |  |  |
 | --- | --- |
@@ -25,7 +25,7 @@ Constant-memory streaming LIBSVM sparse dataset reader/writer and official
 `svm-train` `.model` text codec ([`MlSvm.svc_model`](../../ml/sig/ML_SVM.md#type-svc_model) and [`MlSvm.svr_model`](../../ml/sig/ML_SVM.md#type-svr_model)).
 
 1-based strictly ascending positive feature indices in LIBSVM text files
-translate to 0-based [`SparseLinAlg.csr_mat`](../../math/float/sig/SPARSE_LIN_ALG.md#type-csr_mat) column indices on read and back
+translate to 0-based [`SparseMat.f64`](../../sparse/sig/SPARSE_MAT.md#type-f64) column indices on read and back
 to 1-based indices on write.
 
 External equivalents: `LIBSVM` (`svm-train`/`svm-predict`), scikit-learn
@@ -37,16 +37,16 @@ sklearn.datasets.load\_svmlight\_file / dump\_svmlight\_file.
 signature ML_LIBSVM =
 sig
   val <a href="#val-readsparsesource">readSparseSource</a> : MlError.limits -&gt; ByteSource.source -&gt; {
-    <a href="#fld-readsparsesource.x">x</a> : SparseLinAlg.csr_mat,
+    <a href="#fld-readsparsesource.x">x</a> : SparseMat.f64,
     <a href="#fld-readsparsesource.y">y</a> : Tensor.f64,
     <a href="#fld-readsparsesource.nfeatures">nFeatures</a> : int
   }
   val <a href="#val-readsparsefile">readSparseFile</a> : MlError.limits -&gt; string -&gt; {
-    <a href="#fld-readsparsefile.x">x</a> : SparseLinAlg.csr_mat,
+    <a href="#fld-readsparsefile.x">x</a> : SparseMat.f64,
     <a href="#fld-readsparsefile.y">y</a> : Tensor.f64,
     <a href="#fld-readsparsefile.nfeatures">nFeatures</a> : int
   }
-  val <a href="#val-writesparsefile">writeSparseFile</a> : string * {<a href="#fld-writesparsefile.x">x</a> : SparseLinAlg.csr_mat, <a href="#fld-writesparsefile.y">y</a> : Tensor.f64} -&gt; unit
+  val <a href="#val-writesparsefile">writeSparseFile</a> : string * {<a href="#fld-writesparsefile.x">x</a> : SparseMat.f64, <a href="#fld-writesparsefile.y">y</a> : Tensor.f64} -&gt; unit
   val <a href="#val-encodesvcmodel">encodeSvcModel</a> : MlSvm.svc_model -&gt; string
   val <a href="#val-decodesvcmodel">decodeSvcModel</a> : MlError.limits -&gt; string -&gt; MlSvm.svc_model
   val <a href="#val-encodesvrmodel">encodeSvrModel</a> : MlSvm.svr_model -&gt; string
@@ -62,7 +62,7 @@ end
 
 ```sml
 val readSparseSource : MlError.limits -> ByteSource.source -> {
-  x : SparseLinAlg.csr_mat,
+  x : SparseMat.f64,
   y : Tensor.f64,
   nFeatures : int
 }
@@ -70,7 +70,7 @@ val readSparseSource : MlError.limits -> ByteSource.source -> {
 
 `readSparseSource lim src` streams a LIBSVM sparse dataset from `src` in bounded memory.
 
-Translates 1-based feature indices to 0-based [`SparseLinAlg.csr_mat`](../../math/float/sig/SPARSE_LIN_ALG.md#type-csr_mat)
+Translates 1-based feature indices to 0-based [`SparseMat.f64`](../../sparse/sig/SPARSE_MAT.md#type-f64)
 columns while enforcing `lim` pre-allocation bounds (`maxBytes`,
 `maxSamples`, `maxFeatures`).
 
@@ -78,7 +78,7 @@ columns while enforcing `lim` pre-allocation bounds (`maxBytes`,
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-readsparsesource.x"></a>`x` | `SparseLinAlg.csr_mat` |  |
+| <a name="fld-readsparsesource.x"></a>`x` | `SparseMat.f64` |  |
 | <a name="fld-readsparsesource.y"></a>`y` | `Tensor.f64` |  |
 | <a name="fld-readsparsesource.nfeatures"></a>`nFeatures` | `int` |  |
 
@@ -86,7 +86,7 @@ columns while enforcing `lim` pre-allocation bounds (`maxBytes`,
 
 ```sml
 val readSparseFile : MlError.limits -> string -> {
-  x : SparseLinAlg.csr_mat,
+  x : SparseMat.f64,
   y : Tensor.f64,
   nFeatures : int
 }
@@ -98,14 +98,14 @@ val readSparseFile : MlError.limits -> string -> {
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-readsparsefile.x"></a>`x` | `SparseLinAlg.csr_mat` |  |
+| <a name="fld-readsparsefile.x"></a>`x` | `SparseMat.f64` |  |
 | <a name="fld-readsparsefile.y"></a>`y` | `Tensor.f64` |  |
 | <a name="fld-readsparsefile.nfeatures"></a>`nFeatures` | `int` |  |
 
 ### <a name="val-writesparsefile"></a>`writeSparseFile`
 
 ```sml
-val writeSparseFile : string * {x : SparseLinAlg.csr_mat, y : Tensor.f64} -> unit
+val writeSparseFile : string * {x : SparseMat.f64, y : Tensor.f64} -> unit
 ```
 
 `writeSparseFile (path, {x, y})` atomically writes sparse matrix `x` and 1-D targets `y` in LIBSVM text format.
@@ -114,7 +114,7 @@ val writeSparseFile : string * {x : SparseLinAlg.csr_mat, y : Tensor.f64} -> uni
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-writesparsefile.x"></a>`x` | `SparseLinAlg.csr_mat` |  |
+| <a name="fld-writesparsefile.x"></a>`x` | `SparseMat.f64` |  |
 | <a name="fld-writesparsefile.y"></a>`y` | `Tensor.f64` |  |
 
 ### <a name="val-encodesvcmodel"></a>`encodeSvcModel`

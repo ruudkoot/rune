@@ -1,7 +1,9 @@
 (* rhc, the Haskell 98 compiler of the haskell98 roadmap
    (docs/plans/language/haskell98.md): its front end and Core from
    lib/language/haskell, the parts of the compiler's library it is written
-   on, which that library names it a friend to use (D41), and its driver.
+   on, which that library names it a friend to use (D41), Core to Mid,
+   which makes Mid and so comes after them (lib/language/haskell's
+   coretomid.build), and its driver.
    src/rhc/config.sml, rhc's own version and identity, is what make writes
    with `scripts/gen-version.sh --config rhc.plan src/rhc/config.sml`
    (docs/building.md, The compiler's identity), so that an edit of rhc's
@@ -9,9 +11,11 @@
    rhc.plan is read by no host. src/rhc/address.sml, the interpreter's
    door to C, is the one unit of the tree annotated `allowAddress`
    (docs/ffi/addresses.md, The interpreter's door). *)
-libraries language/haskell collections unicode io end
+libraries language/haskell collections unicode io binary digest x64 aarch64 binfmt native link end
 src/rhc/config.sml
 use lib/compiler/mid_lang.build
+use lib/native/backend/backend.build
+use lib/language/haskell/coretomid.build
 annotate "allowPrim" "allowAddress" in src/rhc/address.sml end
 files
   src/rhc/options.sml

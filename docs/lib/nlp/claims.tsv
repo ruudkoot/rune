@@ -1,0 +1,49 @@
+name	kind	signature	realisations	status	origin	source
+BPE_TOKENIZER	signature			required	declared	lib/nlp/bpe_tokenizer_sig.sml
+HUNSPELL	signature			required	declared	lib/nlp/hunspell_sig.sml
+LANG_DETECT	signature			required	declared	lib/nlp/lang_detect_sig.sml
+LEMMATIZER	signature			required	declared	lib/nlp/lemmatizer_sig.sml
+NLP_CORPUS	signature			required	declared	lib/nlp/nlp_corpus_sig.sml
+NLP_DOC	signature			required	declared	lib/nlp/nlp_doc_sig.sml
+NLP_ERROR	signature			required	declared	lib/nlp/nlp_error_sig.sml
+NLP_EVAL	signature			required	declared	lib/nlp/nlp_eval_sig.sml
+NLP_LIMITS	signature			required	declared	lib/nlp/nlp_limits_sig.sml
+NLP_PARSE	signature			required	declared	lib/nlp/nlp_parse_sig.sml
+NLP_PIPELINE	signature			required	declared	lib/nlp/nlp_pipeline_sig.sml
+NLP_REPL	signature			required	declared	lib/nlp/nlp_repl_sig.sml
+NLP_SEGMENT	signature			required	declared	lib/nlp/nlp_segment_sig.sml
+NLP_SIMILARITY	signature			required	declared	lib/nlp/nlp_similarity_sig.sml
+NLP_SPAN	signature			required	declared	lib/nlp/nlp_span_sig.sml
+NLP_STATS	signature			required	declared	lib/nlp/nlp_stats_sig.sml
+NLP_TAG	signature			required	declared	lib/nlp/nlp_tag_sig.sml
+NLP_TEXT	signature			required	declared	lib/nlp/nlp_text_sig.sml
+NLP_TRIE	signature			required	declared	lib/nlp/nlp_trie_sig.sml
+SENTENCE_PIECE	signature			required	declared	lib/nlp/sentence_piece_sig.sml
+SPELLCHECK	signature			required	declared	lib/nlp/spellcheck_sig.sml
+STEMMER	signature			required	declared	lib/nlp/stemmer_sig.sml
+TIKTOKEN	signature			required	declared	lib/nlp/tiktoken_sig.sml
+TOKENIZER	signature			required	declared	lib/nlp/tokenizer_sig.sml
+BpeTokenizer	structure	BPE_TOKENIZER		required	claimed	lib/nlp/bpe_tokenizer.sml
+Hunspell	structure	HUNSPELL		required	claimed	lib/nlp/hunspell.sml
+LangDetect	structure	LANG_DETECT		required	claimed	lib/nlp/lang_detect.sml
+Lemmatizer	structure	LEMMATIZER		required	claimed	lib/nlp/lemmatizer.sml
+NlpCorpus	structure	NLP_CORPUS		required	claimed	lib/nlp/nlp_corpus.sml
+NlpDoc	structure	NLP_DOC		required	claimed	lib/nlp/nlp_doc.sml
+NlpError	structure	NLP_ERROR		required	claimed	lib/nlp/nlp_error.sml
+NlpEval	structure	NLP_EVAL		required	claimed	lib/nlp/nlp_eval.sml
+NlpLimits	structure	NLP_LIMITS		required	claimed	lib/nlp/nlp_limits.sml
+NlpParse	structure	NLP_PARSE		required	claimed	lib/nlp/nlp_parse.sml
+NlpPipeline	structure	NLP_PIPELINE		required	claimed	lib/nlp/nlp_pipeline.sml
+NlpRepl	structure	NLP_REPL		required	claimed	lib/nlp/nlp_repl.sml
+NlpSegment	structure	NLP_SEGMENT		required	claimed	lib/nlp/nlp_segment.sml
+NlpSimilarity	structure	NLP_SIMILARITY		required	claimed	lib/nlp/nlp_similarity.sml
+NlpSpan	structure	NLP_SPAN		required	claimed	lib/nlp/nlp_span.sml
+NlpStats	structure	NLP_STATS		required	claimed	lib/nlp/nlp_stats.sml
+NlpTag	structure	NLP_TAG		required	claimed	lib/nlp/nlp_tag.sml
+NlpText	structure	NLP_TEXT		required	claimed	lib/nlp/nlp_text.sml
+NlpTrie	structure	NLP_TRIE		required	claimed	lib/nlp/nlp_trie.sml
+SentencePiece	structure	SENTENCE_PIECE		required	claimed	lib/nlp/sentence_piece.sml
+Spellcheck	structure	SPELLCHECK		required	claimed	lib/nlp/spellcheck.sml
+Stemmer	structure	STEMMER		required	claimed	lib/nlp/stemmer.sml
+Tiktoken	structure	TIKTOKEN		required	claimed	lib/nlp/tiktoken.sml
+Tokenizer	structure	TOKENIZER		required	claimed	lib/nlp/tokenizer.sml

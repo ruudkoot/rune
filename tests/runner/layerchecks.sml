@@ -132,7 +132,7 @@ struct
      ("prim", "", "structure A = struct val len = String.size end",
       "structure A = struct fun len s = if s = \"\" then len \"x\" - 1 else String.size s + 1 end",
       "val () = print (Int.toString (A.len \"abc\") ^ \"\\n\")", "3", "4"),
-     ("inlv", "inline val A.twice end\n", "structure A = struct fun twice x = x + x end",
+     ("body", "inline val A.twice end\n", "structure A = struct fun twice x = x + x end",
       "structure A = struct fun twice x = x + x + 1 end",
       "val () = print (Int.toString (A.twice 20) ^ \"\\n\")", "40", "41"),
      ("exn", "", "structure A = struct exception E  exception F end",
@@ -166,8 +166,7 @@ struct
       fun keys l = List.map #1 l
       val () = need (keys x = keys y, name ^ ": the edit changed the exports")
       val () = need (ListPair.all (fn ((_, s1, _), (_, s2, _)) => s1 = s2) (x, y), name ^ ": the edit moved the static layer")
-      (* a copied body is neither layer's: the usage "inlv" holds it *)
-      val () = need (name = "inlv" orelse ListPair.exists (fn ((_, _, f1), (_, _, f2)) => f1 <> f2) (x, y),
+      val () = need (ListPair.exists (fn ((_, _, f1), (_, _, f2)) => f1 <> f2) (x, y),
                      name ^ ": the edit moved neither layer")
     in say ("PASS the edit " ^ name ^ " holds the static layer and rebuilds the client\n") end
 

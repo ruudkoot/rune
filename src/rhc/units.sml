@@ -3,10 +3,10 @@
    and is linked with them, as Rune links its units (Link, UnitFile).
 
    A value of the top level is an entity, by its Core name: the session
-   gives each one stamp, which every unit that names it reads it at
-   (MidText.parseWith's named), and Link knows it by its owner's unit and a
-   number of its name. An import is in the unit's text as a placeholder of
-   its scheme (CoreToMid.unit), dropped once read, its scheme MidLint's,
+   gives each one stamp, which every unit that names it makes it at
+   (CoreToMid.unit's global), and Link knows it by its owner's unit and a
+   number of its name. An import is in the unit's Mid as a placeholder of
+   its scheme (CoreToMid.unit), dropped once made, its scheme MidLint's,
    and a function among them Lower's known (Lower.knownBefore). *)
 structure RhcUnits =
 struct
@@ -66,38 +66,30 @@ struct
                                             | NONE => found)
                                          NONE earlier
                           | _ => NONE) p
-      val {text, names, abi, boxed} =
-        CoreToMid.unit ({fault = fault, imports = importAbi, makesShared = makesShared, newtypes = copied}, p)
-      val exports = List.map #1 abi
-      (* the text's names of the entities, own and imported *)
-      val byText = List.foldl (fn ((x, g), m) => StringMap.insert (m, g, x)) StringMap.empty names
+      (* the unit's own values, which it exports: each of its values, and
+         the prelude's shared where it makes them *)
+      val exports = List.mapPartial (fn Core.Val (x, _, _) => SOME x | _ => NONE) p
+                    @ (if makesShared then CoreToMid.shared else [])
       fun isOwn x = List.exists (fn y => y = x) exports
       fun entity x = if isOwn x then stampOf (name, x) else stampOf (#name (ownerOf x), x)
-      fun named g = Option.map entity (StringMap.find (byText, g))
       val importStamps = List.map (fn x => (entity x, x)) imports
       fun isImport s = List.exists (fn (t, _) => t = s) importStamps
-      (* the text read, each import's placeholder dropped and its scheme
-         MidLint's *)
-      fun parse text =
+      (* each import's placeholder dropped, and its scheme MidLint's *)
+      fun dropImports prog =
         let
-          val prog = MidText.parseWith {stamp = Stamp.fresh, tycon = fn () => #stamp (Types.freshTycon ("", 0, true)),
-                                        named = named} text
-                     handle MidText.Syntax msg => raise Error.Bug ("Mid's reader refuses what Core to Mid wrote: " ^ msg)
           val schemes = List.foldl (fn (M.Val (g, s, _), m) => if isImport g then IntMap.insert (m, g, s) else m | (_, m) => m)
                                    IntMap.empty prog
           val () = MidLint.importedScheme := (fn g => IntMap.find (schemes, g))
         in List.filter (fn M.Val (g, _, _) => not (isImport g) | _ => true) prog end
+      val {program, abi, boxed} =
+        CoreToMid.unit ({fault = fault, imports = importAbi, makesShared = makesShared, newtypes = copied, global = entity}, p)
       val () = Pass.whole := false
       val () = Lower.knownBefore :=
                  List.foldl (fn (((s, _), (_, CoreToMid.Function)), m) => IntMap.insert (m, s, ()) | (_, m) => m)
                             IntMap.empty (ListPair.zip (importStamps, importAbi))
-      val mid = MidPipeline.midStage NONE parse text
+      val mid = MidPipeline.midStage NONE dropImports program
       val low = MidPipeline.lowOfMid MidPipeline.standardPasses mid
-      val code = MidPipeline.targetStage low
-      val sc : Link.sessionCode =
-        {code = code, globals = IntMap.toList (!Code.globals), defines = Link.defines low,
-         imports = List.map (fn (s, i) => (i, s)) (IntMap.toList (!Lower.imported)),
-         exports = IntMap.toList (!Lower.globalFids)}
+      val sc = MidPipeline.sessionCode low
       (* keys: an import by its owner and its number, an export by its
          number, a private global by its place *)
       val exportStamps = List.map (fn x => (entity x, x)) exports

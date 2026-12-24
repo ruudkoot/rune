@@ -1,6 +1,6 @@
 # structure MlNeighbors
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning and AI &rsaquo; [Structures](../structures.md) &rsaquo; **MlNeighbors**
+[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **MlNeighbors**
 
 |  |  |
 | --- | --- |
@@ -54,7 +54,7 @@ What each means is on [`ML_NEIGHBORS`](../sig/ML_NEIGHBORS.md); the types are th
 | val | [`fitRadiusClassifier`](../sig/ML_NEIGHBORS.md#val-fitradiusclassifier) | `radius_config -> real Tensor.t * Int64.int Tensor.t -> radius_classifier` |
 | val | [`fitRadiusRegressor`](../sig/ML_NEIGHBORS.md#val-fitradiusregressor) | `radius_config -> real Tensor.t * real Tensor.t -> radius_regressor` |
 | val | [`kneighbors`](../sig/ML_NEIGHBORS.md#val-kneighbors) | `index -> {nNeighbors : int, x : MlMatrix.design} -> {distances : real Tensor.t, indices : Int64.int Tensor.t}` |
-| val | [`kneighborsGraph`](../sig/ML_NEIGHBORS.md#val-kneighborsgraph) | `index -> {mode : string, nNeighbors : int, x : MlMatrix.design} -> SparseLinAlg.csr_mat` |
+| val | [`kneighborsGraph`](../sig/ML_NEIGHBORS.md#val-kneighborsgraph) | `index -> {mode : string, nNeighbors : int, x : MlMatrix.design} -> real SparseMat.t` |
 | val | [`predictKnnClassifier`](../sig/ML_NEIGHBORS.md#val-predictknnclassifier) | `knn_classifier -> real Tensor.t -> Int64.int Tensor.t` |
 | val | [`predictKnnRegressor`](../sig/ML_NEIGHBORS.md#val-predictknnregressor) | `knn_regressor -> real Tensor.t -> real Tensor.t` |
 | val | [`predictNearestCentroid`](../sig/ML_NEIGHBORS.md#val-predictnearestcentroid) | `nearest_centroid -> real Tensor.t -> Int64.int Tensor.t` |

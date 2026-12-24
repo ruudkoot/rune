@@ -29,7 +29,7 @@ Pure native with zero external file-format dependencies and Rune-only per
 | [`GRAPH_LABEL`](sig/GRAPH_LABEL.md) | Conflict-free label placement for internal/external node labels (including LaTeX math and DrawTable records), port labels, edge midpoint/head/tail/curved labels, and greedy/LabelAdjust/annealing overlap elimination. |
 | [`GRAPH_LAYERED`](sig/GRAPH_LAYERED.md) | Modular 5-phase Sugiyama hierarchical and layered layout engine with Network Simplex ranking, Brandes-Kopf coordinate assignment, ELK ports, compound hierarchies, hyperedges, and swimlanes. |
 | [`GRAPH_ORTHO`](sig/GRAPH_ORTHO.md) | Orthogonal, planar straight-line, upward planar, visibility, series-parallel, and octilinear metro-map graph layout engines. |
-| [`GRAPH_OVERLAP`](sig/GRAPH_OVERLAP.md) | Node overlap removal and topology-preserving compaction: VPSC, FTA, Graphviz PRISM over Delaunay/SparseLinAlg, Gephi Noverlap, and Spore compaction. |
+| [`GRAPH_OVERLAP`](sig/GRAPH_OVERLAP.md) | Node overlap removal and topology-preserving compaction: VPSC, FTA, Graphviz PRISM over Delaunay and `SparseKrylov.cg`, Gephi Noverlap, and Spore compaction. |
 | [`GRAPH_PORT`](sig/GRAPH_PORT.md) | First-class port model supporting ELK/yFiles port sides, ordering and ratio constraints, border offsets, and Graphviz compass point resolution. |
 | [`GRAPH_RELATIONAL`](sig/GRAPH_RELATIONAL.md) | Statistical relational graph layouts (ggraph): arc/linear diagrams, weighted chord diagrams with ribbon Bezier arcs, hive plots, seriated adjacency matrices, and focus/ego/centrality concentric rings. |
 | [`GRAPH_ROUTE`](sig/GRAPH_ROUTE.md) | Edge routing, self-loop, parallel-fan, visibility polyline, funnel spline, orthogonal channel/bus, octilinear routing, and Holten/FDEB edge bundling. |

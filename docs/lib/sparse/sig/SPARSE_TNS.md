@@ -1,0 +1,129 @@
+# signature SPARSE_TNS
+
+[Sparse Linear Algebra &amp; N-D Sparse Tensors](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPARSE_TNS**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 6 of 6 entries documented |
+| Tests | not listed |
+| Source | [lib/sparse/sparse\_tns\_sig.sml](../../../../lib/sparse/sparse_tns_sig.sml) |
+
+## Synopsis
+
+```sml
+signature SPARSE_TNS
+structure SparseTns :> SPARSE_TNS
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`SparseTns`](../str/SparseTns.md) | Streaming 1-based FROSTT `.tns` sparse tensor reader and writer with pre-allocation resource limits (`maxFormatBytes`, `maxTensorRank`, `maxDim`, `maxNnz`) and finite-input validation. | [lib/sparse/sparse\_tns.sml](../../../../lib/sparse/sparse_tns.sml) |
+
+Streaming 1-based FROSTT `.tns` sparse tensor reader and writer with
+pre-allocation resource limits (`maxFormatBytes`, `maxTensorRank`,
+`maxDim`, `maxNnz`) and finite-input validation.
+
+External equivalents: FROSTT `.tns` tensor format, SPLATT / TACO `.tns`
+readers.
+
+## Interface
+
+<pre>
+signature SPARSE_TNS =
+sig
+  type <a href="#type-header">header</a> = {
+    <a href="#fld-header.rank">rank</a> : int,
+    <a href="#fld-header.shape">shape</a> : int list,
+    <a href="#fld-header.nnz">nnz</a> : int
+  }
+  val <a href="#val-inspectsource">inspectSource</a> : SparseError.limits -&gt; ByteSource.source -&gt; header
+  val <a href="#val-readsource">readSource</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-readsource.shape">shape</a> : int list option} -&gt; ByteSource.source -&gt; 'a SparseTensor.t
+  val <a href="#val-readfile">readFile</a> : SparseError.limits -&gt; 'a TensorDtype.dtype -&gt; {<a href="#fld-readfile.shape">shape</a> : int list option} -&gt; string -&gt; 'a SparseTensor.t
+  val <a href="#val-writesink">writeSink</a> : ByteSink.sink * 'a SparseTensor.t -&gt; unit
+  val <a href="#val-writefile">writeFile</a> : string * 'a SparseTensor.t -&gt; unit
+end
+</pre>
+
+### <a name="type-header"></a>`header`
+
+```sml
+type header = {
+  rank : int,
+  shape : int list,
+  nnz : int
+}
+```
+
+Metadata header inferred from streaming a FROSTT `.tns` file.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-header.rank"></a>`rank` | `int` | Number of tensor modes (`0` if the file has no data lines). |
+| <a name="fld-header.shape"></a>`shape` | `int list` | Per-mode maximum 1-based coordinate extents. |
+| <a name="fld-header.nnz"></a>`nnz` | `int` | Total number of coordinate-value entries. |
+
+### <a name="val-inspectsource"></a>`inspectSource`
+
+```sml
+val inspectSource : SparseError.limits -> ByteSource.source -> header
+```
+
+`inspectSource lim src` streams `.tns` lines in O(1) entry memory to return [`header`](#type-header).
+
+**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`, `InvalidFormat`, or `IndexOutOfBounds`).
+
+### <a name="val-readsource"></a>`readSource`
+
+```sml
+val readSource : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list option} -> ByteSource.source -> 'a SparseTensor.t
+```
+
+`readSource lim dt {shape} src` streams a `.tns` source into a canonical [`SparseTensor.t`](../sig/SPARSE_TENSOR.md#type-t).
+
+When `shape` is `NONE`, mode extents are inferred from maximum 1-based coordinates.
+
+**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`LimitExceeded`, `InvalidFormat`, `IndexOutOfBounds`, `NonFiniteInput`, or `InvalidDtype`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-readsource.shape"></a>`shape` | `int list option` |  |
+
+### <a name="val-readfile"></a>`readFile`
+
+```sml
+val readFile : SparseError.limits -> 'a TensorDtype.dtype -> {shape : int list option} -> string -> 'a SparseTensor.t
+```
+
+`readFile lim dt {shape} path` reads a `.tns` file enforcing limits `lim`.
+
+**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on file, format, limit, or non-finite value errors.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-readfile.shape"></a>`shape` | `int list option` |  |
+
+### <a name="val-writesink"></a>`writeSink`
+
+```sml
+val writeSink : ByteSink.sink * 'a SparseTensor.t -> unit
+```
+
+`writeSink (sink, t)` writes sparse tensor `t` in 1-based FROSTT `.tns` text format to `sink`.
+
+**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) (`InvalidFormat` or `NonFiniteInput`).
+
+### <a name="val-writefile"></a>`writeFile`
+
+```sml
+val writeFile : string * 'a SparseTensor.t -> unit
+```
+
+`writeFile (path, t)` atomically writes sparse tensor `t` in 1-based FROSTT `.tns` format to `path`.
+
+**Raises** [`SparseError.SparseError`](../sig/SPARSE_ERROR.md#exn-sparseerror) or [`IO.Io`](../../basis/sig/IO.md#exn-io) on write, format, or non-finite value errors.
+
+---
+
+<sub>Generated by runedoc from lib/sparse/sparse\_tns\_sig.sml; do not edit.</sub>

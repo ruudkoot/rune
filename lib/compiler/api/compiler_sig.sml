@@ -63,7 +63,9 @@ sig
   (* `run unit` links and executes a unit with the runtime dependencies it
      needs.
 
-     Unrelated units are not executed. Dependencies run once per
+     Unrelated units are not executed, nor is one of which the unit
+     names no more than constants and small functions, which it has copies
+     of (docs/units.md). Dependencies run once per
      context; calling `run` again executes this unit again. User exceptions
      propagate unchanged, and a failed initializer can be retried.
 

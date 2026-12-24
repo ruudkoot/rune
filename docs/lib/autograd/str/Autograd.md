@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`AUTOGRAD`](../sig/AUTOGRAD.md) |
 | Status | required |
-| Members | 123 |
+| Members | 138 |
 | Tests | not listed |
 | Source | [lib/autograd/autograd.sml](../../../../lib/autograd/autograd.sml) |
 
@@ -26,13 +26,21 @@ What each means is on [`AUTOGRAD`](../sig/AUTOGRAD.md); the types are this struc
 |  | Member | Is |
 | --- | --- | --- |
 | type | [`bf16`](../sig/AUTOGRAD.md#type-bf16) | `TensorDtype.BFloat16.t var` |
+| type | [`c128`](../sig/AUTOGRAD.md#type-c128) | `{im : real, re : real} var` |
+| type | [`c64`](../sig/AUTOGRAD.md#type-c64) | `{im : Real32.real, re : Real32.real} var` |
 | type | [`f16`](../sig/AUTOGRAD.md#type-f16) | `TensorDtype.Float16.t var` |
 | type | [`f32`](../sig/AUTOGRAD.md#type-f32) | `Real32.real var` |
 | type | [`f64`](../sig/AUTOGRAD.md#type-f64) | `real var` |
 | type | [`tape`](../sig/AUTOGRAD.md#type-tape) | *a type of its own* |
 | type | [`var`](../sig/AUTOGRAD.md#type-var) | *a type of its own* |
 | val | [`abs`](../sig/AUTOGRAD.md#val-abs) | `'a var -> 'a var` |
+| val | [`absC128`](../sig/AUTOGRAD.md#val-absc128) | `c128 -> f64` |
+| val | [`absC64`](../sig/AUTOGRAD.md#val-absc64) | `c64 -> f32` |
+| val | [`absSqC128`](../sig/AUTOGRAD.md#val-abssqc128) | `c128 -> f64` |
+| val | [`absSqC64`](../sig/AUTOGRAD.md#val-abssqc64) | `c64 -> f32` |
 | val | [`add`](../sig/AUTOGRAD.md#val-add) | `'a var * 'a var -> 'a var` |
+| val | [`angleC128`](../sig/AUTOGRAD.md#val-anglec128) | `c128 -> f64` |
+| val | [`angleC64`](../sig/AUTOGRAD.md#val-anglec64) | `c64 -> f32` |
 | val | [`backward`](../sig/AUTOGRAD.md#val-backward) | `tape -> 'a var -> unit` |
 | val | [`backwardVar`](../sig/AUTOGRAD.md#val-backwardvar) | `tape -> 'a var -> unit` |
 | val | [`backwardVarWith`](../sig/AUTOGRAD.md#val-backwardvarwith) | `tape -> 'a var * 'a var -> unit` |
@@ -48,6 +56,7 @@ What each means is on [`AUTOGRAD`](../sig/AUTOGRAD.md); the types are this struc
 | val | [`col2im1d`](../sig/AUTOGRAD.md#val-col2im1d) | `{dilation : int, kernel : int, outputLen : int, padding : int, stride : int} -> 'a var -> 'a var` |
 | val | [`col2im3d`](../sig/AUTOGRAD.md#val-col2im3d) | `{dilation : int * int * int, kernel : int * int * int, outputSize : int * int * int, padding : int * int * int, stride : int * int * int} -> 'a var -> 'a var` |
 | val | [`concat`](../sig/AUTOGRAD.md#val-concat) | `{axis : int} -> 'a var list -> 'a var` |
+| val | [`conj`](../sig/AUTOGRAD.md#val-conj) | `'a var -> 'a var` |
 | val | [`const`](../sig/AUTOGRAD.md#val-const) | `'a Tensor.t -> 'a var` |
 | val | [`cos`](../sig/AUTOGRAD.md#val-cos) | `'a var -> 'a var` |
 | val | [`cosh`](../sig/AUTOGRAD.md#val-cosh) | `'a var -> 'a var` |
@@ -73,11 +82,13 @@ What each means is on [`AUTOGRAD`](../sig/AUTOGRAD.md); the types are this struc
 | val | [`gradOf`](../sig/AUTOGRAD.md#val-gradof) | `tape -> 'a var -> 'a Tensor.t` |
 | val | [`gradVarOf`](../sig/AUTOGRAD.md#val-gradvarof) | `tape -> 'a var -> 'a var` |
 | val | [`gradWithGraph`](../sig/AUTOGRAD.md#val-gradwithgraph) | `('a var -> 'b var) -> 'a var -> 'a var` |
-| val | [`hessian`](../sig/AUTOGRAD.md#val-hessian) | `('a var -> 'a var) -> 'a Tensor.t -> 'a Tensor.t` |
-| val | [`hvp`](../sig/AUTOGRAD.md#val-hvp) | `('a var -> 'a var) -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t` |
+| val | [`hessian`](../sig/AUTOGRAD.md#val-hessian) | `('a var -> 'b var) -> 'a Tensor.t -> 'a Tensor.t` |
+| val | [`hvp`](../sig/AUTOGRAD.md#val-hvp) | `('a var -> 'b var) -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t` |
 | val | [`im2col`](../sig/AUTOGRAD.md#val-im2col) | `{dilation : int * int, kernel : int * int, padding : int * int, stride : int * int} -> 'a var -> 'a var` |
 | val | [`im2col1d`](../sig/AUTOGRAD.md#val-im2col1d) | `{dilation : int, kernel : int, padding : int, stride : int} -> 'a var -> 'a var` |
 | val | [`im2col3d`](../sig/AUTOGRAD.md#val-im2col3d) | `{dilation : int * int * int, kernel : int * int * int, padding : int * int * int, stride : int * int * int} -> 'a var -> 'a var` |
+| val | [`imagPartC128`](../sig/AUTOGRAD.md#val-imagpartc128) | `c128 -> f64` |
+| val | [`imagPartC64`](../sig/AUTOGRAD.md#val-imagpartc64) | `c64 -> f32` |
 | val | [`indexSelect`](../sig/AUTOGRAD.md#val-indexselect) | `{axis : int} -> 'a var * int vector -> 'a var` |
 | val | [`isClosed`](../sig/AUTOGRAD.md#val-isclosed) | `tape -> bool` |
 | val | [`isCreateGraph`](../sig/AUTOGRAD.md#val-iscreategraph) | `unit -> bool` |
@@ -92,6 +103,8 @@ What each means is on [`AUTOGRAD`](../sig/AUTOGRAD.md); the types are this struc
 | val | [`logSoftmax`](../sig/AUTOGRAD.md#val-logsoftmax) | `{axis : int} -> 'a var -> 'a var` |
 | val | [`logit`](../sig/AUTOGRAD.md#val-logit) | `'a var -> 'a var` |
 | val | [`logsumexp`](../sig/AUTOGRAD.md#val-logsumexp) | `{axes : int list option, keepdims : bool} -> 'a var -> 'a var` |
+| val | [`makeComplex128`](../sig/AUTOGRAD.md#val-makecomplex128) | `f64 * f64 -> c128` |
+| val | [`makeComplex64`](../sig/AUTOGRAD.md#val-makecomplex64) | `f32 * f32 -> c64` |
 | val | [`matmul`](../sig/AUTOGRAD.md#val-matmul) | `'a var * 'a var -> 'a var` |
 | val | [`max`](../sig/AUTOGRAD.md#val-max) | `{axes : int list option, keepdims : bool} -> 'a var -> 'a var` |
 | val | [`maximum`](../sig/AUTOGRAD.md#val-maximum) | `'a var * 'a var -> 'a var` |
@@ -110,6 +123,8 @@ What each means is on [`AUTOGRAD`](../sig/AUTOGRAD.md); the types are this struc
 | val | [`pow`](../sig/AUTOGRAD.md#val-pow) | `'a var * 'a var -> 'a var` |
 | val | [`primal`](../sig/AUTOGRAD.md#val-primal) | `'a var -> 'a Tensor.t` |
 | val | [`rank`](../sig/AUTOGRAD.md#val-rank) | `'a var -> int` |
+| val | [`realPartC128`](../sig/AUTOGRAD.md#val-realpartc128) | `c128 -> f64` |
+| val | [`realPartC64`](../sig/AUTOGRAD.md#val-realpartc64) | `c64 -> f32` |
 | val | [`relu`](../sig/AUTOGRAD.md#val-relu) | `'a var -> 'a var` |
 | val | [`reshape`](../sig/AUTOGRAD.md#val-reshape) | `'a var * int list -> 'a var` |
 | val | [`scale`](../sig/AUTOGRAD.md#val-scale) | `'a * 'a var -> 'a var` |

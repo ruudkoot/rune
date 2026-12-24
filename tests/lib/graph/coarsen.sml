@@ -1,4 +1,4 @@
-(* libraries: test/unit graph collections random math/float *)
+(* libraries: test/unit graph collections random tensor sparse *)
 (* Tests for GraphCommunity.coarsen (HeavyEdgeMatching, WalshawHu, AlgebraicDistance). *)
 structure GraphCoarsenTests =
 struct

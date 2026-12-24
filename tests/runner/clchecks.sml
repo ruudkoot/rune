@@ -11,7 +11,7 @@
      - cl/abi/support-abi: frozen support ABI manifest and cross-unit Mid link.
      - cl/{ansi,clos,mop,ext}/*: @interp smoke checks in `check`, exhaustive
        multi-engine equivalence (ClInterp, runevm Tier 0/2/--jit-all/--jit-stress/
-       --deopt-stress, -O0/-O2, runevm-stack, runeopt native) in `nightlyOnly`.
+       --deopt-stress, -O0/-O2, runevm-stack, native code) in `nightlyOnly`.
      - cl/repl/{emulator,transcript(@short),pty}: interactive REPL & debugger.
      - cl/oracles/*: differential oracle suites vs sbcl, clisp (-ansi), ecl.
 
@@ -207,6 +207,8 @@ struct
      "lib/compiler/core/lambda.sml",
      "lib/compiler/core/irrules.sml",
      "lib/compiler/core/mid.sml",
+     "lib/compiler/core/effects.sml",
+     "lib/compiler/core/cse.sml",
      "lib/compiler/core/midlint.sml",
      "lib/compiler/core/midtext.sml",
      "lib/compiler/core/midcodec.sml",
@@ -215,6 +217,7 @@ struct
      "lib/compiler/core/shake.sml",
      "lib/compiler/core/lift.sml",
      "lib/compiler/core/simplify.sml",
+     "lib/compiler/core/mono.sml",
      "lib/compiler/core/workers.sml",
      "lib/compiler/core/refs.sml",
      "lib/compiler/backend/code.sml",
@@ -225,6 +228,8 @@ struct
      "lib/compiler/backend/results.sml",
      "lib/compiler/backend/lower.sml",
      "lib/compiler/backend/lowshapes.sml",
+     "lib/compiler/backend/gvn.sml",
+     "lib/compiler/backend/hoist.sml",
      "lib/compiler/backend/fault.sml",
      "lib/compiler/backend/stack.sml",
      "lib/compiler/backend/regcodes.sml",
@@ -235,6 +240,7 @@ struct
      "lib/compiler/backend/unitfile.sml",
      "lib/compiler/driver/midpipeline.sml",
      "lib/compiler/backend/rlb1.sml",
+     "lib/compiler/driver/midnative.sml",
      "lib/compiler/driver/midsupport.sml",
      "lib/compiler/driver/midbuilder.sml",
      "lib/compiler/driver/sectionedstore.sml",
@@ -273,7 +279,7 @@ struct
      "--library", "sexpr", "--library", "digest",
      "--library", "rational", "--library", "math/float", "--library", "random",
      "--library", "bdd", "--library", "json", "--library", "test/unit"]
-    @ compilerMidAndLowerSrcs
+    @ Native.backendLibraries @ compilerMidAndLowerSrcs @ Native.backendSources
 
   fun runUnit (which : string) : unit =
     case which of
@@ -490,18 +496,11 @@ struct
           if compileAndCheck ("reg-O2", ["-O2"], regO2Rbc) then
             runAndMatch ("runevm-O2", ["bin/runevm", "--heap-limit", heapLimit, regO2Rbc])
           else ();
+          if compileAndCheck ("native-O1", ["--native"], nativeExe) then
+            runAndMatch ("native", Native.limited (heapLimit, nativeExe))
+          else ();
           if compileAndCheck ("stack-O1", ["--target=stack"], stkRbc) then
-            (runAndMatch ("runevm-stack", ["bin/runevm-stack", "--heap-limit", heapLimit, stkRbc]);
-             let
-               val oCode = S.execEnv compileEnv
-                 {cmd = ["bin/runeopt", stkRbc, "-o", nativeExe],
-                  dir = NONE, stdin = "", stdout = cerr, stderr = cerr, timeout = 480}
-             in
-               if oCode = 0 then
-                 runAndMatch ("runeopt-native", [nativeExe])
-               else
-                 noteErr ("runeopt compile failed (" ^ Int.toString oCode ^ "): " ^ S.firstNonEmpty cerr)
-             end)
+            runAndMatch ("runevm-stack", ["bin/runevm-stack", "--heap-limit", heapLimit, stkRbc])
           else ();
           case List.rev (!errors) of
             [] => S.say ("PASS " ^ label ^ " (9 engines agree)\n")
@@ -928,7 +927,8 @@ struct
        memory = memory, pools = [], exclusive = false, after = [], judge = S.failLines})
 
   fun job (path : string, args : string list, memory : int, timeout : int) : Run.command Test.tree =
-    rawJob (["bin/rlisp", "bin/rune", "bin/runevm", "bin/runevm-stack", "bin/runeopt"], path, args, memory, timeout)
+    rawJob (["bin/rlisp", "bin/rune", "bin/runevm", "bin/runevm-stack", "build/librunevm.a", "build/native-link.txt"],
+            path, args, memory, timeout)
 
   fun oracleJob (path : string, args : string list, memory : int, timeout : int) : Run.command Test.tree =
     rawJob (["bin/rune", "bin/runevm"], path, args, memory, timeout)

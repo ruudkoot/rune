@@ -1,0 +1,31 @@
+name	kind	signature	realisations	status	origin	source
+DCT	signature			required	declared	lib/fft/dct_sig.sml
+FFT	signature			required	declared	lib/fft/fft_sig.sml
+FFT_BACKEND	signature			required	declared	lib/fft/fft_backend_sig.sml
+FFT_CONV	signature			required	declared	lib/fft/fft_conv_sig.sml
+FFT_ERROR	signature			required	declared	lib/fft/fft_error_sig.sml
+FFT_PLAN	signature			required	declared	lib/fft/fft_plan_sig.sml
+FFT_PRETTY	signature			required	declared	lib/fft/fft_pretty_sig.sml
+FFT_REPL	signature			required	declared	lib/fft/fft_repl_sig.sml
+HARMONIC	signature			required	declared	lib/fft/harmonic_sig.sml
+NTT	signature			required	declared	lib/fft/ntt_sig.sml
+NUFFT	signature			required	declared	lib/fft/nufft_sig.sml
+SPECTRAL	signature			required	declared	lib/fft/spectral_sig.sml
+SPECTRAL_WINDOW	signature			required	declared	lib/fft/spectral_window_sig.sml
+STFT	signature			required	declared	lib/fft/stft_sig.sml
+WAVELET	signature			required	declared	lib/fft/wavelet_sig.sml
+Dct	structure	DCT		required	claimed	lib/fft/dct.sml
+Fft	structure	FFT		required	claimed	lib/fft/fft.sml
+FftBackend	structure	FFT_BACKEND		required	claimed	lib/fft/fft_backend.sml
+FftConv	structure	FFT_CONV		required	claimed	lib/fft/fft_conv.sml
+FftError	structure	FFT_ERROR		required	claimed	lib/fft/fft_error.sml
+FftPlan	structure	FFT_PLAN		required	claimed	lib/fft/fft_plan.sml
+FftPretty	structure	FFT_PRETTY		required	claimed	lib/fft/fft_pretty.sml
+FftRepl	structure	FFT_REPL		required	claimed	lib/fft/fft_repl.sml
+Harmonic	structure	HARMONIC		required	claimed	lib/fft/harmonic.sml
+Ntt	structure	NTT		required	claimed	lib/fft/ntt.sml
+Nufft	structure	NUFFT		required	claimed	lib/fft/nufft.sml
+Spectral	structure	SPECTRAL		required	claimed	lib/fft/spectral.sml
+SpectralWindow	structure	SPECTRAL_WINDOW		required	claimed	lib/fft/spectral_window.sml
+Stft	structure	STFT		required	claimed	lib/fft/stft.sml
+Wavelet	structure	WAVELET		required	claimed	lib/fft/wavelet.sml

@@ -1,451 +1,399 @@
 # Native code
 
-`runeopt` translates a `.rbc` of the stack bytecode (`rune --target=stack`)
-into a program for Linux on x86-64, linked
-against the runtime `runevm-stack` is built from. This page is how it does that as
-built: the rules its code keeps, what the executable holds, and what has to
-change together when the runtime or the instruction set does. How it came
-to be, and what is left to revisit, is [plans/codegen.md](plans/codegen.md).
-How fast it is, and what would make it faster, is
-[plans/performance.md](plans/performance.md). What a program sees of it is
-under *A native program* in [runtime.md](runtime.md), and the modules are
-listed in [architecture.md](architecture.md).
+`rune --native` makes machine code of a whole program ahead of time, for the
+machine it runs on or for the one that `--native=TARGET` names (*The
+targets*). With `-o P.rbc` the code goes into an image beside the program,
+`P.nat`, which `runevm --native P.rbc` runs; with `-o PROG`, any other name,
+the program, its code and the register VM go into an executable:
 
-The runtime directory's `foreign-libs` metadata supplies the archive's foreign
-link dependencies. A flag beginning `@RUNTIME@/` resolves inside that directory
-before shell quoting, so an installed static `libffi.a` follows a relocated
-runtime, including paths with spaces. System libffi remains an external linker
-dependency. Installation retains the verified static archive when `FFI_PREFIX`
-selected it for the VM build.
+```sh
+rune --native fib.sml -o fib          # an executable
+./fib
+rune --native fib.sml -o fib.rbc      # fib.rbc and fib.nat
+runevm --native fib.rbc
+rune --native=x86_64-windows fib.sml -o fib.exe
+```
 
-## The contract
+No assembler, linker or C compiler is run for either, and no file of one is
+read. This page is what native code is and does, where its parts are, and what
+has to change together. How a program sees it is under *Native code made ahead
+of time* in [runtime.md](runtime.md); the register VM's side is in
+`runtime/register/README.md` (*Native code made ahead of time*, *Native
+executables*); the back end's stages are in [ir.md](ir.md) (*The native back
+end*); and why it is so is
+[plans/performance/ir-and-optimization.md](plans/performance/ir-and-optimization.md).
 
-**An instruction at a time.** Every instruction of the `.rbc` becomes a
-template of machine code, in the order of the bytecode. The template does
-what the instruction's case in `runtime/stack/interp.c` does. Nothing is reordered,
-merged or dropped, and every instruction the interpreter would count is
-counted. The one fused test, `JUMPIFNOTTAG`, is an opcode of the compiler,
-not something the translator merges.
+It took the place of `runeopt`, which translated the stack bytecode an
+instruction at a time into the text of an assembler, and needed `as` and `cc`
+where it ran ([plans/codegen.md](plans/codegen.md)). The stack bytecode and
+`runevm-stack`, the portable interpreter, stay.
 
-**The VM is exact where C can look.** The value stack, the frames and the
-handlers are the interpreter's own structures, so the collector, traces,
-`Runtime.stats` and images see the machine they see under `runevm-stack`. State
-may sit in registers between the points where it must be exact:
+## The targets
 
-* `vm->sp` and `vm->fp` before every call into C that reads them (all but
-  `vm_grow_stack`);
-* `vm->pc`, the instruction after this one, before every call into C that
-  can raise, collect, write an image or end the program;
-* `ret_pc` and the rest of a frame when a CALL pushes it;
-* no heap pointer is kept in a register across a call into C, and after one
-  the code reloads the base of the stack; the frames, the constants, the
-  globals and the closure are loaded afresh where they are used.
+| `TARGET` | What it makes | The runtime it links | Run by the tests |
+|---|---|---|---|
+| `x86_64-linux` | an ELF executable for Linux on x86-64 | `make native-runtime`, part of `make` there | here (`native/*`, `aot/*`, `exe/*`, `lang/native*`) |
+| `x86_64-windows` | a PE32+ executable for Windows on x86-64 | `make native-runtime-windows`, by mingw-w64 | on Windows (`windows/exe/*`, `make test-windows`) |
+| `aarch64-linux` | an ELF executable for Linux on AArch64 | `make native-runtime-aarch64`, by the machine's compiler or a cross one | under qemu or on such a machine (`aot-aarch64/*`, `exe-aarch64/*`, `make test-portability`) |
 
-**Foreign callbacks have a delimiter.** An FFI-enabled native executable
-retains the stack-bytecode callback interpreter. An owning-thread callback
-enters that bounded interpreter above its parked native caller and returns
-at the callback root frame; it never reenters `rune_enter`. The suspended
-native frames remain GC roots, and stack/frame relocation restores their
-addresses from stable identities. Nested foreign calls use the same bounded
-scope protocol. Exceptions return an annotated foreign failure first, then
-propagate after native return and cleanup. Loading, image operations and
-other lifecycle changes obey [the callback guards](ffi/callbacks.md).
+Every target is to be had on every machine that runs `rune`: the code is the
+same whichever makes it. `--native` alone is the target of the machine the
+compiler runs on. An image (`P.nat`) is for the VM of its target, which
+refuses another's. What each target has of its own -- the calls into C, the
+object, the link, what a debugger and an unwinder are told -- is in
+`runtime/register/README.md`: *Native code made ahead of time*, *For AArch64*,
+and *Native executables*, *For Windows* and *For AArch64*. What follows holds
+of all three but where it names one.
 
-**Three freedoms**, none of which changes what runs or what a counter says:
+## Another engine
 
-* the count is added once for each straight run of instructions (see
-  *Counting*);
-* 59 primitives are done inline, with the C primitive as the slow path (see
-  *Primitives done inline*);
-* the value a LOCAL pushes may stay in its local, for the instruction after
-  it to read there (see *A pushed local read in place*).
+Native code is an engine of the register VM, beside its interpreter and its
+JIT, not a runtime of its own. A program that has it also has its bytecode,
+whole: a function the back end leaves (`RUNE_NATIVE_STATS=2` says why of each)
+runs as it does under `runevm`, tiering up to the JIT, and the engines call
+each other. So the collector, traces, exceptions, the foreign interface and
+every primitive are the VM's, and a program prints, raises, traces and exits as
+it does under `runevm`.
 
-**What the translation relies on.** `src/opt/rbccheck.sml` checks it and
-refuses a file that breaks it, with a message. `runevm-stack` stays the place
-where any file its loader accepts can run. The compiler runs the same check
-on the stack code it makes, from level 2 of the lint ([ir.md](ir.md), *The
-stack target*). It checks:
+* **Frames** are in the VM's value stack, laid out as tier 2's: the collector
+  and a trace walk them as they walk any other. A value that lives across a
+  call is in its slot there; no heap pointer is in a machine register across
+  a call into C that may collect. The code tells the collector which slots
+  hold a live value, at each call it waits for and at each call into C it
+  runs in: a word of the first 64, and in a frame of more the set of the
+  others, which the image has by the frame's pc (`NativeImage.sync`). A dead
+  slot is no root, however large the frame.
+* **Registers:** on x86-64 `r13` holds the VM, `r14` the frame, `rbp` the
+  allocation pointer; AArch64 has registers of its own for them. The rest are
+  allocated in each function.
+* **Calls** between native functions pass up to six arguments in registers
+  (eight on AArch64), and results past the first too where every caller is native. Any other call
+  goes by the VM's protocol, through its table of calls. Calls and returns
+  are jumps: SML code leaves nothing on the machine stack from one call to
+  the next.
+* **The runtime's sequences** -- tagging, overflow, allocation, the write
+  barrier, an array's element, a real's word -- are those of the JIT's
+  macro-assembler, generated from its C (*Keeping it in step*).
+* **Division by a constant** divides nothing, as at tier 2: a power of two is a
+  shift or a mask, and any other divisor the high half of a product with a
+  number the compiler works out (`lib/native/backend/divide.sml`). This is so
+  of `div`, `mod`, `quot` and `rem` of `int` and `Int64.int`, `div` and `mod`
+  of `word` and `Word64.word`, and `IntInf`'s `quot` and `rem` of small
+  numbers. By an `int` or a `word` that is no constant the machine divides
+  (`idiv`, `sdiv`), after a test for 0 and ~1, by which the primitive does, in
+  C, since it may raise; but `mod` by a power of two, as the size of a hash
+  table often is, takes the low bits, a test and a mask for the division, on
+  both machines as at tier 2. The primitive divides also by any other
+  `Int64.int` or `Word64.word`.
 
-* on every path into an instruction, the stack height and the handler depth
-  agree: at a jump target, at a handler (its height and the exception), and
-  after a call;
-* no path underflows, jumps out of its function, or runs off the end of it;
-* no TAILCALL or RET happens with a handler of its own function installed;
-* every operand fits 31 bits, so that the 32-bit SML/NJ build of `runeopt`
-  reads what the others read;
-* every function is given one number of arguments: every known call of it
-  (CALLK, TAILCALLK) passes as many, a function made a closure one (or k,
-  where ARITY k follows its CLOSURE: an ARITY anywhere else is refused), the
-  top level one, and a function of the general path's (`<apply K R>`, added
-  where runeopt reads the program as the loader adds it) all its locals; its
-  entry sets the rest of its locals to unit.
+## What differs from runevm
 
-Since the height before every instruction is known, a slot is an address in
-the frame, and the room a function needs (its locals and its highest stack)
-is checked once at its entry, where `vm_push` checks at every push. A jump
-backwards within a function is allowed -- the compiler makes one of a self
-tail call (a loop, middle-end M8) -- and counting handles it, since a jump
-target starts a run.
+* **Counting.** Native code counts no instructions: `--count` and
+  `Runtime.stats` give what the interpreter ran. The bytes and the objects
+  allocated are counted.
+* **Images.** A run with native code writes no image: `Runtime.save` and the
+  emulated fork (`--emulate-fork`) fail with `EBUSY`, since its frames are not
+  the bytecode's. It reads one: an executable started with
+  `RUNEVM_OPTIONS="--restore FILE"` carries on the image of a VM, in native
+  code where the image is of its own program and that code gives no results in
+  registers, else in the JIT; and `Runtime.restore` in a run with native code
+  becomes the other world, of whatever program, which runs without native code
+  from there on and may be saved again.
+* **No debugger of Rune's:** the REPL and the debug adapter run programs
+  without native code. gdb and lldb debug an executable (*Debug
+  information*).
+* **Not with some options** of the JIT's, which native code refuses:
+  `--jit=off`, `--jit-stress` and `--jit-returns=call`.
 
-## Registers and the machine stack
+## Interrupts and limits
 
-| Register | Holds |
-|---|---|
-| `r12` | the VM |
-| `r13` | `vm->stack`, reloaded after every call into C |
-| `rbp` | the base of the current frame in bytes (its index times the size of a value), reloaded where the frame changes: at a return, at a handler, at an entry from C |
-| `r15` | the count of instructions executed |
+Native code looks at the user's interrupt (`Runtime.catchInterrupt`) and at
+the limits a program catches (`Runtime.catchStackLimit`,
+`Runtime.catchHeapLimit`) where the other engines do: at a call, and, for the
+interrupt, in every loop ([runtime.md](runtime.md), *Interrupts*, *Limits a
+program catches*). It costs next to nothing: a call's look is its check of the
+stack's room and an allocation's is its compare with the allocation's limit,
+both of which an interrupt sets to 0; only a loop that neither calls nor
+allocates tests the interrupt's flag of its own.
 
-A slot at height `k` is `16 * (nlocals + k)(%r13,%rbp)`. `rbx` and `r14` are
-saved by `rune_enter` but unused. The code never pushes onto the machine
-stack: every function runs in the frame of `rune_enter`, which its CFI
-describes, so a debugger unwinds from any SML function to `main`, and every
-call into C finds the stack aligned.
+## Foreign calls and callbacks
 
-## Calls, returns and raises
+A foreign call is a call into the runtime's C, as in every engine. A callback
+from C runs in the register VM's plain interpreter, over the bytecode the
+program carries: its frame is pushed above the parked native caller's, it runs
+to that frame's return with no JIT and no native code, and its result goes back
+to C ([ffi/callbacks.md](ffi/callbacks.md)). It never enters native code, whose
+suspended frames stay the collector's roots. So a callback that does much work
+does it at the interpreter's speed.
 
-The frames are the VM's (option B of the roadmap's D3). A frame is
-`{func, ret_pc, base, closure, native_ret}`; `native_ret`, the machine
-address the frame returns to, is never written into an image.
+## Executables
 
-* **CALL** checks that the value is a closure and that its function index is
-  in range, pushes the frame itself when the array of frames has room, moves
-  the argument into the closure's slot (the callee's local 0), sets `rbp` to
-  the new base and jumps to the callee's entry for calls.
-* **A function's entry for calls** is its symbol (and the second column of
-  `rune_functions`; the first is the glue's entry, a stub that takes `rbp`
-  from the frame and jumps there). It checks the room the frame needs
-  against `stack_cap`, calling `vm_grow_stack` if it must, and sets the
-  locals after its arguments to unit, a store each.
-* **TAILCALL** makes the same checks, keeps the frame (its `func` and
-  `closure` change), moves the argument into local 0 and jumps.
-* **A closure's parameters** (D15 C; [bytecode.md](bytecode.md), *Calls
-  through a closure*): CALL and TAILCALL take the glue (`native_call`,
-  `native_tailcall`) for a closure whose contag is not 0, of more
-  parameters or a partial application, which the general path does
-  (`stack_apply`); **ARITY**, **CALLN** and **TAILCALLN** call the glue
-  (`native_arity`, `native_calln`, `native_tailcalln`), the last two
-  through the general path, which enters a closure of as many parameters
-  at once. The program runeopt translates has the general path's functions
-  `<apply return>` and `<apply K R>` added as the loader adds them
-  (`Rbc.withApply`), so that each has its native code at the index the
-  loaded program gives it.
-* **CALLK f, n** (a known call, middle-end M8) checks nothing: it pushes the
-  frame, with no closure and its base at the first of the `n` arguments,
-  which are already the callee's first locals, and jumps straight to `f`'s
-  entry for calls. **TAILCALLK** keeps the frame, moves the arguments down
-  to its first locals and jumps there too. A full array of frames is
-  `native_callk`'s.
-* **DECON** and **FIELD** test the constructor's tag only under
-  `--checked`, out of line; FIELD tests its index against the object's
-  length always, as SELECT does. **CONN** allocates in line, as TUPLE
-  does, with the tag in the header.
-* **`imm_eq`** is inlined with no call and no tests of its operands' kinds:
-  the compiler gives it only values that are never in the heap.
-* **SWITCH** finds the tag as CONTAG does and jumps through a table of
-  the native addresses of its `JUMP`s' targets, which are never run
-  themselves (the checker finds them unreachable); a tag past the table
-  goes on after it.
-* **RET** puts the result in local 0, pops the frame and jumps through
-  `native_ret`. The code there reloads `r13` and `rbp` from the frame.
-* **The slow paths** are `runtime/native/native.c`'s `native_call`, `native_tailcall`
-  and `native_ret`, the interpreter's cases taken out of the loop, which
-  answer with the native code to go on at: for a value that is no closure,
-  an index out of range, a full array of frames, and the RET of the top
-  level, which ends the run.
-* **FORCE** (a suspension's, [ir.md](ir.md), *Suspensions*) takes what an
-  indirection holds in its place, or leaves a value that is no unevaluated
-  suspension as it is, and jumps; an unevaluated one goes on to `ENTER`,
-  which is `native_enter`, the interpreter's case taken out of the loop as
-  `native_call` is, and `BLACKHOLE` and `UPDATE` call the glue
-  (`native_blackhole`, `native_update`), which calls the bodies the
-  interpreter shares (`runtime/stack/ops.h`).
-* **RAISE** calls `native_raise`: `vm_raise` unwinds as it does for the
-  interpreter, and `native_handler` finds the handler's code by its pc in
-  `rune_handlers`. A handler's code reloads the frame.
-* **PRIM** calls through `prim_table`. It answers 0 (go on), 1 (it raised) or
-  2 (`Runtime.restore` made this another world); the last two go through
-  `rune_unusual` to `native_unusual`, which answers with a handler or the
-  place an image resumes at.
-* **A check that fails** (a SELECT of what is no tuple, a global read before
-  it is set) calls `native_fatal`, which stops with the interpreter's
-  message.
+An executable is position-independent, dynamically linked against the system's
+libraries -- on Linux libc, libm, libgmp and libffi, those of them that are
+shared; on Windows its own DLLs -- hardened as the distributions' compilers
+harden theirs, and needs no file beside it.
 
-## Allocation
+* **The runtime it is linked with** is two files that its target's make target
+  makes (*The targets*) and `make install` installs where they are built:
+  `librunevm.a`, the register VM as an archive, and `native-link.txt`, the
+  libraries it needs and what it imports of each. `rune` looks for them in
+  `build` beside its library, for a target other than `x86_64-linux` in the
+  directory of its name there; `--runtime DIR` names another directory than
+  `build`, which the wrapper of an installed `rune` does. A release (`make
+  dist`) carries those of all three targets, with GMP linked in
+  ([building.md](building.md), *Distribution*).
+* **The VM's options** come from the environment variable `RUNEVM_OPTIONS`,
+  as `runevm` takes them on its command line (`--heap-size`, `--heap-limit`,
+  `--stack-size`, `--gc`, `--stats`, `--gc-stress`, `--gc-log` and the rest),
+  since every argument is the program's.
+* **`RUNEVM_NAME`** is the name `CommandLine.name ()` gives, the executable's
+  own where it is not set.
+* **Both variables** are taken out of the environment, so that the program and
+  its children see the environment they would see under `runevm`.
+  `RUNEVM_JIT` and `RUNEVM_JIT_TIER` are not read.
+* **Messages** begin `runevm:`, as the runtime's always have.
+* **The bytecode it carries is trusted:** its code is read once as the program
+  starts, for what the runtime keeps of it beside it (each function's deepest
+  stack and whether it reads its closure, the widest call through a closure),
+  and not checked, which was two fifths of the start of a program as large as
+  the compiler (296 million instructions, now 167). It was written by the
+  `rune` that made the executable, in one file with the machine code made of it
+  and the runtime that reads it, which nobody checks either.
+  All else is checked as ever: a `.rbc`'s file, `RUNEVM_OPTIONS`' image
+  (`--restore`), a unit the program loads while it runs.
+  `RUNEVM_OPTIONS=--check-bytecode` has the executable's own checked too,
+  before anything runs; the suites give it to one run of each program.
+* **An executable that was damaged** is as any other program that was: no part
+  of it is checked against the rest. Where the damage is in the bytecode, it was
+  refused before anything ran (`runevm: PROG: bad operand for CONST at 1234`,
+  exit status 2) if the check saw it, which it does not of, say, another
+  character in a string; and is so still under `--check-bytecode`. Without it,
+  bytes that are no instruction are refused in the same way (`damaged bytecode
+  at 1234`), and so are tables that do not add up; any other damage to the code
+  is seen by nobody: it changes nothing where the function's native code runs,
+  and where its bytecode does -- a callback from C, a function the back end
+  left -- the program may do anything, crash among it, as it may where the
+  machine code itself is damaged.
 
-TUPLE, CON, CLOSURE, NEWEXN and MKEXN allocate in the template when
-`--gc-stress` is off and the object fits in the space left. They do what
-`vm_alloc` does:
-
-* bump `alloc.used` by 8 + 8 n bytes;
-* add to `bytes_allocated` and `objects_allocated`, which `--count` prints;
-* write the header in two stores (kind, pad and constructor tag; length);
-* write the fields from their slots.
-
-Otherwise they call the glue's `native_tuple` and the like, which call
-`vm_alloc` and may collect. MKEXN of a value that is no exception
-constructor also goes to the glue, which reports it after allocating, as the
-interpreter does.
-
-## A pushed local read in place
-
-A LOCAL emits nothing when the next instruction is in the same run, has no
-position of its own in the line table, and is in the list `reads` of
-`x64.sml`: an instruction that reads the top of the stack without writing it
-in place. That instruction reads the local itself (`rslot`, `rpayload`), and
-each of its slow paths first copies the value to its slot (`unforward`), so
-the VM is exact before C sees it.
-
-The rule this adds: an instruction in `reads` may read its top operand where
-a LOCAL left it but must never write it in place, or it writes into the
-local. That is why the primitives of one argument, which write their result
-over their argument, are not in the list.
-
-## Primitives done inline
-
-`fastPrim` in `x64.sml` (`runeopt --inlined`) does the common case of 73
-primitives:
-
-* the arithmetic and comparisons of ints, words, reals and chars, and the
-  conversions between them, and an int's arithmetic modulo its bits and its
-  bit operations (Haskell's `Int`);
-* `=` on two values that are neither pointers nor reals;
-* `!` and `:=`;
-* the length and elements of strings, vectors and arrays.
-
-Each one checks its arguments' tags (and kinds and bounds), does the
-operation, and tests for overflow, a zero divisor or an index out of
-bounds as the C code does. Anything else calls the C primitive, which then
-raises or stops with its own message, so a program cannot tell the
-difference and a PRIM still counts as one instruction. Reals use SSE2,
-whose MXCSR holds the rounding mode C uses. None of them allocates.
-
-`tests/opt/prims.sml` runs every one on its edge values, natively and on
-`runevm-stack`, and wants the same output and counts; `tests/opt` fails if the
-program stops using one of them.
-
-## Counting
-
-The count lives in `r15`. A run of instructions ends after a CALL, TAILCALL,
-CALLK, TAILCALLK, PRIM, RAISE, RET, JUMP, a conditional jump or HALT, and before a jump
-target or a handler; each run adds its length where it begins. That is
-exact: the interpreter counts an instruction before running it, and control
-leaves a run early only at a PRIM or a RAISE, which end runs.
-
-`r15` is written to `vm->instructions` before every PRIM and RAISE, before
-HALT and before the RET that ends the top level. No other path reaches a
-reader of the count. `vm_fatal` and running out of memory end the program
-without printing it. `r15` is reloaded after a primitive answers with a new
-world and when a program starts from an image.
-
-`tests/runner/nativechecks.sml` holds `--count` to `runevm-stack`'s for every program of
-`tests/lang`, and the Basis Library suite runs as `rune:opt`, so the bytes
-and objects agree only if every allocation is made as the interpreter makes
-it.
-
-## What the executable holds
-
-`runeopt` writes GNU assembler text (`runeopt -S` keeps it), which `cc`
-assembles and links with `build/librune.a`: `runtime/runtime.c`, `heap.c`,
-`loader.c`, `prims.c`, `image.c`, the system layer, and the glue
-`runtime/native/native.c`.
-
-* **Position independent.** Everything is reached through `%rip`, and the
-  tables hold 32-bit offsets from their own start. A
-  `.note.GNU-stack` section keeps the stack non-executable.
-* **Symbolic layout.** `runtime/native/native_offsets.c` prints the offsets and numbers
-  of the VM's layout as `build/rune-offsets.s`, which the code includes. The
-  translation writes names, never numbers, so it does not depend on the
-  layout, and the five builds of `runeopt` write the same text
-  (the oracle `cross` of `tests/runner/oracles.sml`).
-* **The `.rbc`**, whole (`.incbin`), loaded at start-up by the same loader.
-  So the constants are made in the same order, and the counts agree from the
-  first instruction; the names and the line table are there for traces; and
-  the bytecode is there for images.
-* **`rune_functions`**: three numbers for each function, its entry from C,
-  its entry for calls, and its highest stack above its locals.
-* **`rune_handlers`**: the code of every handler, by pc.
-* **`rune_resume`**: the places an image can stop at, by pc.
-* **`rune_options`**: what `runeopt --options` was given.
-* **Symbols**: each function has one, its name and its index
-  (`place#235`), since names repeat, with white space made `_`, which the
-  tools that print symbols (`nm`, `objdump`, perf, a backtrace) take for the
-  end of one: a functor's function, named `functor F`, is `functor_F#236`.
-
-## Images
-
-A native program writes the image `runevm-stack` writes, since its frames,
-handlers and pc are in bytecode terms. It resumes one, whoever wrote it, if
-the image's program is its own. That covers `RUNEVM_OPTIONS="--restore
-FILE"`, `Runtime.restore`, and the child of `--emulate-fork`.
-
-* **The places an image can stop at** are the instruction after a CALL or a
-  CALLK and
-  the instruction after `rt_save` and `posix_fork`, whose code (a `.Lr`
-  stub) reloads the frame first. Handlers are in `rune_handlers`.
-* **Restoring:** `same_program` compares the image's code, functions,
-  globals and constants with those carried. It reads the constants under
-  `FE_TONEAREST`, since `strtod` follows the rounding mode the image has
-  restored. `prepare_resume` then gives every frame its `native_ret` from
-  `rune_resume`, checks that every handler and the pc are places of this
-  code, and makes room on the stack.
-* **An image of another program** is refused. `Runtime.restore` raises
-  `OS.SysErr` with `ENOEXEC`, and `--restore` exits with a message.
-* **`runeopt --from-image`** makes the program of an image (`RbcImage`),
-  writing each real constant as C's hexadecimal notation from its bits.
-  Image version 15 includes the foreign identity allocator floor; native
-  restore preserves the same stale-resource rejection as interpretation.
-
-Images cross between native programs and every VM, of every width and byte
-order.
-
-## Interrupts
-
-Native code does not look at the user's interrupt: a program that asked
-for it with `Runtime.catchInterrupt` (docs/runtime.md, *Interrupts*) gets
-it where it masks and unmasks it, in a read from a terminal and in the walk
-of `=`, which are the runtime's own, and not at a jump back or a call, which the VM's
-engines poll at and native code does not. A program that loops without
-end in native code ends at Ctrl-C only as the system ends it, where it did
-not ask. `rt.interrupt_self` is left out of `make test-native` for it.
-
-The limits a program catches (`Runtime.catchStackLimit`,
-`Runtime.catchHeapLimit`; docs/runtime.md, *Limits a program catches*)
-are raised at a call's poll, which native code has none of: in a program
-`runeopt` made both calls are false, and the stack's limit ends the run
-with `stack overflow`, `--heap-limit` with `heap limit exceeded`, status 2,
-as where nothing was asked. `rt.limit_stack` and `rt.limit_heap` are left
-out of `make test-native` for it.
+* **How large one can be.** The machine code of a program is some two and a
+  half times its bytecode, nearly four times that of a Scheme program; the runtime
+  adds 3 MB. On x86-64 the bounds are 1 GiB for the object of the program and
+  2 GiB for the executable in memory, which its distances of 32 bits reach; on
+  AArch64 128 MB, which is as far as a call goes, there being no veneers
+  between the program's functions. A program past one of them is refused, with
+  an error that says which (`--native: N bytes of native code, more than the
+  machine's calls reach`). An image beside a `.rbc` has another, 64 MB, the
+  part of memory `runevm` keeps for the code it runs (*Another engine*): larger
+  is for an executable.
 
 ## Debug information
 
-A `.file` for each file of the `.rbc`, a `.loc` where each entry of its line
-table begins, CFI for every function, and a symbol for each. gdb and lldb
-stop at a line of an `.sml`, lldb names the function, and `addr2line` and
-perf name SML functions.
+An executable has a symbol for each function, `NAME#INDEX` (`List.go#13`: a
+name may repeat, an index does not), DWARF's line table and function names,
+and two tables of frames. So gdb and lldb stop at a line of an `.sml` and at
+a function's name and show every function that waits below, SML's by name and
+line, then C's down to `main`; `perf` and `nm` name SML functions,
+`addr2line` gives lines, and `perf --call-graph=dwarf` and libgcc's unwinder
+get from an SML function to the C below it. A function's name is one place to
+a debugger, where its body begins, at its own first line: every call comes to
+a breakpoint there. A few instructions before it, which only the VM's way of
+calling runs, have a symbol of their own, `NAME#INDEX.entry`, by which those
+tools name the function there too. `strip -g` takes the DWARF away, which
+leaves a backtrace its functions' names and no lines; `strip` takes the
+symbols too.
+
+```text
+(gdb) bt
+#0  0x00005555555def80 in p_print ()
+#1  0x00005555555688c5 in leaf#3 () at frames.sml:2
+#2  0x0000555555568917 in leaf#3 () at frames.sml:4
+#3  0x0000555555568b2d in middle#4 () at frames.sml:6
+#4  0x0000555555568fb7 in fn#6 () at frames.sml:9
+#5  0x0000555555568d89 in each#5 () at frames.sml:8
+#6  0x0000555555567651 in <toplevel>#0 () at frames.sml:10
+#7  0x00005555555691a8 in rune_native_entered ()
+#8  0x000055555558f685 in jit_run ()
+#9  0x000055555557b661 in vm_loop ()
+#10 0x000055555556a81f in vm_main.constprop ()
+#11 0x000055555556ae8c in main ()
+```
+
+The two tables answer the same question, who called this code, from two
+stacks. The frames of SML's functions are in the VM's value stack; on the
+machine stack there is one frame for all of them, that of the C which entered
+native code (`rune_native_entered` above stands for it).
+
+| Table | Says | Read by |
+|---|---|---|
+| `.debug_frame` | each SML function's caller, from the value stack | gdb, wherever a thread is; lldb, for every frame but the innermost |
+| `.eh_frame`, by its search table `.eh_frame_hdr`; on Windows `.pdata` | the C that entered the code, from the machine stack | `perf`, libgcc and the other unwinders of a running program, Windows' own |
+
+Where both have an entry of one place gdb takes `.debug_frame`'s. lldb takes
+`.eh_frame`'s for the function a thread has stopped in, not by the search
+table, so there `.eh_frame` has the first table's entries as well, before its
+own, and the search table leaves them out. `perf` gets the C frames alone
+because it can have no others: a sample holds bytes of the machine stack.
+Seen: gdb 15.1 and lldb 18.1.3 on x86-64; gdb 15.1 on AArch64 under qemu, and
+lldb 18.1.3 there from C (at a stop in SML code it shows one frame: qemu does
+not tell it which register `.eh_frame` means by the pc); gdb 17.1 and lldb 9
+on Windows.
 
 Its limits:
 
-* **A function's first row** is at its symbol, which is its entry for
-  calls, where every call enters: a breakpoint on the line is reached
-  however the function is called. The glue enters at a stub that takes the
-  frame's base first and jumps there.
-* **Entries without code.** An entry that covers only instructions that
-  emit no code (a POP) has no row, since two `.loc` at one address leave
-  one. A LOCAL left in its local is not left so before an instruction with
-  a position of its own, which keeps the LOCAL's row.
-* **Relative paths.** The `.rbc` records its files as the compiler was
-  given them, and a debugger resolves them against the directory the
-  program was assembled in (`DW_AT_comp_dir`). A program translated where
-  it was compiled finds its sources.
-* **Backtraces.** Since the frames are the VM's, `bt` shows only the
-  innermost SML function.
+* **An inlined function** is no frame of its own: the frame is the
+  function's it was put into, at the inlined function's line (`leaf#3` above,
+  in `say`).
+* **A function that is interpreted** has its name and line in a backtrace
+  like any other, and no breakpoint in it is ever reached. Where the
+  interpreter itself is what runs, or has called the C that runs, a backtrace
+  is C's alone, whatever waits below.
+* **A function of the JIT's** is a frame named `rune_jit`, with no name of its
+  own and no line; those it waits for and those that wait for it are whole.
+  Stopped at one of the few instructions by which its code takes the frame's
+  place from the VM again, or the runtime's enters or leaves it, it is all
+  that is shown.
+* **While the value stack grows**, from where C has moved it to where the
+  code takes its new place, the frames are read where they were, and the
+  outermost may be gone.
+* **`Runtime.trace`** and the trace of an uncaught exception show every SML
+  frame everywhere, inlined ones too.
+* **No variables** are described.
+* **Paths are relative** where the compiler was given relative ones, to the
+  directory it ran in, which the DWARF names.
+* **On Windows** a debugger that reads CodeView alone (Visual Studio) sees the
+  unwind data, which is one entry for all SML code, and no names.
 
-`tests/runner/nativechecks.sml` checks the line table as `llvm-dwarfdump` and
-`readelf` read it against the positions `runeopt --disasm` prints, checks
-`addr2line` on every function, and runs gdb and lldb.
+## The other front ends
 
-## The command line and the environment
+`rhc`, `rprolog`, `rscheme` and `rlisp` take `--native`, `--native=TARGET` and
+`--runtime` as `rune` does, with `-o`:
 
-* **The options of `runevm-stack`** (`--count`, `--stats`, `--heap-size`,
-  `--heap-limit`, `--stack-size`, `--heap-fill`, `--heap-stack`, `--nursery`, `--nursery-max`, `--gc`, `--old-space`, `--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--caf-tables`, `--gc-verify`, `--gc-compact`, `--gc-log`, `--checked`, `--emulate-fork`,
-  `--restore`)
-  come from `runeopt --options` and then the environment variable
-  `RUNEVM_OPTIONS`.
-* **`RUNEVM_NAME`** is the name `CommandLine.name ()` gives, a restored
-  world's too (`runevm --name`). The suites' wrapper sets it to the `.rbc`,
-  or to the name its `--name` gives.
-* **Both variables** are taken out of the environment, so the program and
-  its children see the environment they would see under `runevm-stack`.
-* **Messages** begin `runevm:`, as the runtime's always have.
-* **The child of an emulated fork** is started as `runevm-stack --resume TOKEN`.
-  A native program takes itself for one only when its `argv[0]` is
-  `runevm-stack`, which no shell gives a program.
+```sh
+rhc --native Main.hs -o main
+rprolog --native prog.pl -g main -o prog
+rscheme --native prog.scm -o prog
+rlisp --native prog.lisp -o prog
+```
+
+A function the back end does not take is the JIT's, as in a program of
+`rune`'s; which those are differs:
+
+* **`rhc`** compiles a program with what it uses of the libraries whole, so
+  every function goes to the back end, which leaves the ones that make, force
+  or update a suspension: it has no code for those.
+* **`rprolog`, `rscheme` and `rlisp`** compile a program to units, which are
+  linked with units kept as bytecode. The units compiled in this process are
+  native code and the others are the JIT's: their runtime in SML, and the
+  Common Lisp library, but with `rlisp --whole -O2`, which compiles that with
+  the program. The Prolog and the Scheme libraries a program uses are
+  compiled with it, where a compile to bytecode takes their units from the
+  layer beside the compiler (`rprolog.stdlib.layer`, `rscheme.stdlib.layer`)
+  or from the store: there is no `Low` in a unit's bytecode to make native code
+  of. For the same reason no program is linked on a base linked before
+  (`base*.rbl`).
+  A Prolog program compiled with `--standalone`, which has no runtime of SML,
+  is native code whole.
+
+The link memo of their stores is not used with `--native` either.
+
+## The parts
+
+| Part | Where | What it does |
+|---|---|---|
+| The hook | `lib/compiler/driver/midpipeline.sml` (`nativeHook`, `nativeWrite`) | gives the back end the `Low` and the register code of a whole program, and has it write once the program's file is written |
+| A program linked of units | `lib/compiler/driver/midnative.sml` | keeps the `Low` of the units compiled in the process, and gives it to the hook numbered as the link numbered their code: the front ends' above |
+| The back end | `lib/native/backend/` | `Low` to code: selection, a linear-scan register allocation and its checker, emission, the verifier, and the driver (`native.sml`), one text for both machines over what each gives it (`machine_sig.sml`; `x64_machine.sml`, `a64_machine.sml`) |
+| Its target level | `lib/native/` | the operations the code is made of (`NativeAsm`, `NativeAsmA64`), the generated sequences and layout, the image (`NativeImage`) and the object an executable is linked of (`NativeObject`) |
+| The toolchain | `lib/x64`, `lib/aarch64`, `lib/binfmt`, `lib/link` | the encoders, ELF, PE and DWARF, the linkers (`ElfLink`, `PeLink`) |
+| The loader and the helpers | `runtime/register/jit/aot.c` | reads the image or finds the code linked in, fills its slots, and is what native code calls in C |
+| The executable's start | `runtime/main.c` (`RUNE_EMBEDDED`), `runtime/native/start.c`, `scripts/native-link.sh`, `scripts/native-link-windows.sh` | its `main`, its entry point, and the table of the runtime's imports |
 
 ## Tests
 
-* **`make test-opt`** (`tests/runner/nativechecks.sml`):
-  * the loader's refusals with its messages, and the contract's with
-    `runeopt`'s;
-  * `--disasm` against `runevm-stack --disasm`;
-  * `every-opcode.rasm`, which runs every instruction;
-  * `prims.sml`;
-  * images crossing both ways, and the image of another program.
-* **`make test-native`**, part of `make check`:
-  * `tests/lang` and the Basis Library suite run through `bin/runevm-native`,
-    a wrapper that translates each `.rbc` once, keeping it by its checksum
-    (the Makefile empties that cache whenever it builds `runeopt` or the
-    runtime again), with `tests/opt-skip.txt`, which leaves out the one
-    program that wants an interrupt where native code does not poll;
-  * `--count` against `runevm-stack`;
-  * the native compiler compiling itself to `bin/rune.stack.rbc` byte for byte;
-  * the debug information.
-* **`make test-native-stress`** and **`make test-native-asan`**, outside
-  `make check`: the suites with a collection every 101st allocation, and
-  with the runtime built with ASan and UBSan. The stress run is what finds
-  a heap pointer kept across an allocation.
-* **`check-cross`** runs the oracle `cross` of `tests/runner/oracles.sml`, which wants the same
-  output from the five builds of `runeopt`.
+`make test-register-native` runs all but the nightly ones and those of the
+other two targets (the level campaign has every one but Windows', `make check`
+a part):
+
+* **`tests/lang` against its expectations:** the ways `native`, of the native
+  code that the suite's register compile makes beside each program's
+  bytecode (in the level milestone), and `native-cycles`, with a collection
+  at every 101st allocation and the low-pause collector always marking.
+  `tests/native-skip.txt` says which programs they leave out: those that
+  write an image or print the count.
+* **Runs against `runevm`**, output, errors, traces and exit status: the
+  oracles `aot` (an image, held to the bytes and objects `runevm` allocates
+  too) and `exe` (an executable) on `tests/aot`, whose programs take the
+  paths native code has of its own, `tests/perf`, the primitives' edge cases
+  (`tests/opt/prims.sml`) and, in the level campaign, `tests/lang`; the
+  oracle `levels`, at every level; the Basis Library suite (`rune:native`);
+  and the limits of `tests/runtime` that native code has a part in (`tags`,
+  `heap-stack`, `sizes`, `gc-log`).
+* **Calls both ways:** `exe` runs each program of `tests/aot` again with
+  every other function left out of its native code, those at tier 2, at tier 1
+  and interpreted.
+* **Switches:** `native/switches` (and `switches-aarch64`), of ten thousand
+  constructors and ints, run with the heap checked too, whose tables `readelf`
+  must take for data; and `native/verify`, what the verifier refuses of a
+  table (`tests/compiler/native-verify.sml`).
+* **Divisions by a constant:** `native/divisions` (and `divisions-aarch64`),
+  in whose code `objdump` must find no division, and in that of `mod` by a
+  variable the mask of a power of two; and in `native/verify` the
+  steps against `IntInf`'s division (`tests/compiler/native-divide.sml`).
+* **The compiler as an executable** compiles itself to `bin/rune.rbc`'s bytes
+  (`exe/@bootstrap`).
+* **Executables:** made with no toolchain on the path (`exe/@toolless`), run
+  alone in an empty directory, their headers and hardening (`exe/@alone`),
+  images (`exe/@images`), units loaded at run time (`exe/@load`), another
+  runtime directory (`exe/@runtime`), and the bytecode carried
+  (`exe/@bytecode`): what is read of it is what its check finds, of the
+  compiler too, and what each says of an executable and a unit that were
+  damaged. Every other executable is run once with its bytecode checked, but
+  AArch64's under qemu, and the way `native` of `tests/lang` holds what is
+  read of each program's bytecode to what the check finds.
+* **Debug information** (`native/exe/*`, `tests/runner/nativechecks.sml`):
+  the line table at every landing against the bytecode's, `readelf`,
+  `llvm-dwarfdump --verify` and `addr2line` against each other, the frames'
+  ranges, each function's symbol against `.debug_info`, and gdb and lldb at
+  lines, at functions' names and in C, with whole backtraces by name and line
+  through functions that are native, inlined, interpreted and the JIT's; on
+  AArch64 lldb's, of a program run by qemu.
+* **With stress and the sanitizers**, nightly: the ways `stress-native` (`make
+  test-stress`) and `register-asan-native` (`make test-register-asan`), and
+  the Basis Library suite with a collection every 1,009th allocation
+  (`native/basis-stress/native`).
+* **The other front ends:** the way `native` of the Haskell suites (`hs`,
+  `hs2010`, `hs/ext`), and a native run beside the other engines' in the
+  suites of `rprolog`, `rscheme` and `rlisp`.
+* **The other targets:** `windows/exe/*` (`make test-windows`) and
+  `aot-aarch64/*`, `exe-aarch64/*` and `native/exe/debug-aarch64/*` (`make
+  test-portability`) hold `tests/aot`, `tests/perf`, `tests/lang` and the
+  compiler to the same; `aot/@windows` makes and checks the code for Windows
+  without its runtime.
+* **The hosts:** the builds of the compiler by MLton and Poly/ML make the same
+  images and executables as `bin/rune` (`cross/@native`).
+
+From level 2 of the lint, which the tests run at, the compiler checks each
+allocation and the code made ([ir.md](ir.md)).
 
 ## Keeping it in step
 
-`AGENTS.md` has the short form of these rules.
-
-* **An opcode** has its description in `src/isa/stack.sml` -- its operands,
-  stack effect, flow and body, from which `runeisa` writes the interpreter's
-  case, the loader's and `Rbc`'s checks and `RbcCheck`'s effects -- its
-  template, which MLton's build refuses to go without, a helper in
-  `runtime/native/native.c` if it calls into C (for a shared body, `op_<NAME>` of the
-  generated `runtime/stack/ops.h`), its prose in [bytecode.md](bytecode.md), and a use
-  in `every-opcode.rasm`.
-* **A field of the VM** that the code touches is named in the table of
-  `runtime/native/native_offsets.h`, never written as a number.
-* **The layout of a value or an object** -- a tag test, a field, a
-  header, an allocation -- is `src/opt/x64_layout.sml`, generated from the
-  JIT's macro-assembler: `bin/runeopt-templates` (`runtime/register/jit/templates.c`)
-  runs each operation of `runtime/register/jit/masm.c` against the text backend of
-  the JIT's assembler (`asm_text.c`), which prints it as the assembler
-  lines runeopt writes, with the operation's parameters as holes, and
-  `x64.sml` is written over those templates as the JIT's emitters are
-  over the macro-assembler. So the three engines have one layout, in
-  `masm.c` and the runtime; `make templates` after a change there, and
-  `make check-templates` refuses a stale file (heap-layout D11, M3).
-* **A primitive done inline** changes with its C code, and `prims.sml` has
-  its edge cases.
-* **Frames:** the templates of CALL, TAILCALL, CALLK, TAILCALLK, RET and
-  the entry for calls do what `vm_push_frame`, `native_call`,
-  `native_callk` and `native_ret` do; RET lowers the stack's watermark to
-  the frame it returns to, as `vm_frame_pop` does. A change to
-  `Frame` or to how a frame is pushed or popped changes them too.
-* **Allocation:** the five allocating templates are the macro-assembler's
-  `ms_alloc` (the fast path of `vm_alloc`: when it collects, `--gc-stress`,
-  the size, the header, the counts), through `X64Layout.alloc`. A change to
-  the allocator changes `ms_alloc`, and the templates follow with `make
-  templates`; so does the write barrier, in `ms_set_field` and
-  `ms_set_element`: `:=` and `Array.update` store through their templates
-  (`X64Layout.setField`, `setElement`, which read the nursery's range and
-  mark a card in the object's chunk, [runtime.md](runtime.md), *The garbage
-  collector*), a fill of a fresh object through `storeField`.
-* **`reads`:** an instruction in it never writes its top operand in place.
-* **Resuming:** every place a frame returns to must be in `rune_resume`.
-
-What could still go wrong, and what would notice:
-
-* **The interpreter and the templates drift apart:** `--count` equality and
-  `every-opcode.rasm`.
-* **A template keeps a pointer across a call into C:** it works until the
-  first collection or growth at that point. `--gc-stress` and ASan find
-  it.
-* **The compiler emits what the contract forbids:** `runeopt` refuses the
-  file and `make test-native` fails. The fix then goes in deliberately.
-* **The hosts disagree** (an `i32` in a 31-bit `int`, a real printed
-  differently): `check-opt-cross`.
-* **A missing toolchain:** `runeopt` needs `cc` and `as` when it runs, and
-  the doctor's `native` scope reports them.
-
-
-The optional GMP dependency is linked into register VMs only. Native output
-continues to use the SML IntInf implementation in `librune.a`, including when
-`runeopt` itself runs on a GMP-enabled register VM. The installed runtime and
-wrapper remain relocatable; the register VM's GMP provenance and relinking
-material are described in [building.md](building.md#gmp-dependency).
+* **The layout and the sequences:** after a change to `runtime/value.h`, to a
+  field of the VM that native code reads (`runtime/native/native_offsets.h`,
+  `runtime/register/jit/native_layout.h`) or to the macro-assembler
+  (`runtime/register/jit/masm.c`), run `make templates`, which writes
+  `lib/native/native_sequences.sml`, `native_sequences_a64.sml`, their
+  signature and `native_layout.sml` with `bin/runenative-templates`
+  (`runtime/register/jit/templates.c`: each operation of the macro-assembler
+  run once against an assembler that prints SML). `make check-templates`
+  refuses a stale file, and an image names the layout it was made for, which
+  the loader compares.
+* **A machine** gives all that `lib/native/backend/machine_sig.sml` asks: an
+  operation one of them lacks is added there with both.
+* **A primitive done in line** (`lib/native/backend/select.sml`) gives what its
+  C in `runtime/prims.c` gives, or goes to it; `tests/opt/prims.sml` has its
+  edge cases, `tests/aot/fastpaths.sml` more.
+* **An operation of `Low`** the back end does not know leaves its function to
+  the JIT, and is a line of `RUNE_NATIVE_STATS=2`.
+* **A rule of the VM's frames** (`runtime/register/README.md`) that tier 2
+  keeps, native code keeps: the return barrier, the watermark, a landing's
+  live slots, the clean part of the stack.

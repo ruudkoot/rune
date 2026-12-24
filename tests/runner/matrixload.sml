@@ -122,8 +122,10 @@ struct
           let val extra = case #library config of MatrixModel.HostOnRune _ =>
                        ["--lib", #directory ctx ^ "/xc2/lib", "--allow-prim"] @ words (#directory ctx ^ "/xc2/flags")
                      | _ => []
-              val flags = if #standalone ctx andalso kind config = "rune" then
-                              String.tokens Char.isSpace (env ("RUNE_BENCH_COMPILE_OPTIONS", "")) else []
+              (* rune:native: native code made beside the bytecode, which the VM is told to run *)
+              val native = case #target config of MatrixModel.Native => ["--native"] | _ => []
+              val flags = native @ (if #standalone ctx andalso kind config = "rune" then
+                              String.tokens Char.isSpace (env ("RUNE_BENCH_COMPILE_OPTIONS", "")) else [])
               val output = work ^ "/prog.rbc"
               (* The prepared external library is a compilation input. Rune's
                  library is also guarded by the source/library mtimes below;
@@ -132,7 +134,7 @@ struct
               val key = if check then "" else "matrix-key-v2\n" ^ hash sources ^ "\n" ^ command ^ "\n"
                         ^ String.concatWith "\n" (extra @ flags) ^ "\n"
                         ^ (if size libkey >= 64 then String.substring (libkey, 0, 64) else libkey) ^ "\n"
-              val reuse = env ("RUNE_MATRIX_BYTECODE", "")
+              val reuse = if null native then env ("RUNE_MATRIX_BYTECODE", "") else ""
               val candidate = if reuse = "" then "" else fromRoot reuse ^ "/" ^ OS.Path.file work ^ "/prog.rbc"
               fun tree path = path :: (if isDir path andalso not (OS.FileSys.isLink path) then
                        List.concat (List.map (fn name => tree (path ^ "/" ^ name)) (entries path)) else [])
@@ -151,18 +153,18 @@ struct
           in if status <> 0 orelse check then result status else if not (exists output) orelse OS.FileSys.fileSize output = 0 then missing "bytecode"
              else
                let val () = write (work ^ "/prog.key", key)
-                   val runDirectory = case #target config of MatrixModel.Windows _ =>
+                   val (runDirectory, vm, start) = case #target config of MatrixModel.Windows _ =>
                      let val windows = WindowsDir.directory () handle WindowsDir.Unavailable why => raise Failed why
                          val dir = windows ^ "/matrix/" ^ OS.Path.file run ^ "/" ^ OS.Path.file (#directory ctx) ^ "/" ^ OS.Path.file work
                          val () = remove dir
                          val () = mkdirs dir
                          val () = copy (output, dir ^ "/prog.rbc")
                          val () = stage dir (#data ctx)
-                     in dir end
-                   | _ => work
+                     in (dir, WindowsDir.program windows (#vm config), WindowsDir.reached (OS.Path.file work) (stdout, log)) end
+                   | _ => (work, #vm config, fn start => start ())
                    val prior = read log
-                   val status = execute ctx runDirectory {args = [#vm config, "prog.rbc"], input = #input ctx,
-                                            output = stdout, errors = log, timeout = limit}
+                   val status = start (fn () => execute ctx runDirectory {args = [vm] @ native @ ["prog.rbc"], input = #input ctx,
+                                            output = stdout, errors = log, timeout = limit})
                    val () = write (log, prior ^ read log)
                in result status end
           end

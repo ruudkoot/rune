@@ -1,6 +1,6 @@
 # signature PARAM_TREE
 
-[Neural Networks](../README.md) &rsaquo; Machine learning and AI &rsaquo; **PARAM_TREE**
+[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **PARAM_TREE**
 
 |  |  |
 | --- | --- |

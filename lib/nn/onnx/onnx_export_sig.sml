@@ -3,7 +3,7 @@
 
    External equivalents: PyTorch torch.onnx.export, JAX `jax2onnx`.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ONNX_EXPORT =
 sig
   (* ---- Explicit Graph Builder DSL ---- *)

@@ -699,12 +699,13 @@ struct
             nFeatures = p
           }
         end
-    | MlMatrix.Sparse a =>
+    | MlMatrix.Sparse a0 =>
         let
-          val (_, p) = MlMatrix.validateSparse a
-          val cols = SparseLinAlg.colIdx a
-          val vals = SparseLinAlg.valuesReal a
-          val nnz = SparseLinAlg.nnz a
+          val (_, p) = MlMatrix.validateSparse a0
+          val a = SparseMat.toCsr a0
+          val cols = SparseMat.colIdx a
+          val vals = SparseMat.valuesReal a
+          val nnz = SparseMat.nnz a
           val maArr = RealArray.array (p, 0.0)
           fun lp k =
             if k >= nnz then ()
@@ -774,7 +775,7 @@ struct
               if invert then #scale m
               else Tensor.fromRealVector ([p], RealVector.tabulate (p, fn j => 1.0 / RealVector.sub (sv, j)))
           in
-            MlMatrix.Sparse (SparseLinAlg.scaleCols (a, mult))
+            MlMatrix.Sparse (SparseMat.scaleCols (a, mult))
           end
     end
 
@@ -858,11 +859,12 @@ struct
         in
           MlMatrix.Dense (Tensor.fromRealVector ([n, p], RealArray.vector out))
         end
-    | MlMatrix.Sparse a =>
+    | MlMatrix.Sparse a0 =>
         let
-          val (n, _) = MlMatrix.validateSparse a
-          val rp = SparseLinAlg.rowPtr a
-          val vals = SparseLinAlg.valuesReal a
+          val (n, _) = MlMatrix.validateSparse a0
+          val a = SparseMat.toCsr a0
+          val rp = SparseMat.rowPtr a
+          val vals = SparseMat.valuesReal a
           val rowInv = RealVector.tabulate (n, fn r =>
             let
               val start = Vector.sub (rp, r)
@@ -894,7 +896,7 @@ struct
               if rNorm <= 0.0 then 1.0 else 1.0 / rNorm
             end)
         in
-          MlMatrix.Sparse (SparseLinAlg.scaleRows (a, Tensor.fromRealVector ([n], rowInv)))
+          MlMatrix.Sparse (SparseMat.scaleRows (a, Tensor.fromRealVector ([n], rowInv)))
         end
 
   fun fitNormalizer (norm : norm_type) (d : MlMatrix.design) : normalizer =
@@ -1675,9 +1677,10 @@ struct
           else
             let
               val (n, p) = MlMatrix.validateSparse a
-              val rp = SparseLinAlg.rowPtr a
-              val ci = SparseLinAlg.colIdx a
-              val vs = SparseLinAlg.valuesReal a
+              val csr = SparseMat.toCsr a
+              val rp = SparseMat.rowPtr csr
+              val ci = SparseMat.colIdx csr
+              val vs = SparseMat.valuesReal csr
               val outRp = Array.array (n + 1, 0)
               val colsRev = ref ([] : int list)
               fun rowLp (r, count) =
@@ -1702,7 +1705,7 @@ struct
               val outCols = Vector.fromList (List.rev (!colsRev))
               val outVals = RealVector.tabulate (totalNnz, fn _ => 1.0)
             in
-              MlMatrix.Sparse (SparseLinAlg.fromCsrReal {
+              MlMatrix.Sparse (SparseMat.fromCsrReal {
                 rows = n,
                 cols = p,
                 rowPtr = Array.vector outRp,
@@ -2559,7 +2562,7 @@ struct
       Tensor.fromRealVector ([n, nOut], RealArray.vector out)
     end
 
-  fun transformOneHotSparse (enc : one_hot_encoder) (x : Tensor.f64) : SparseLinAlg.csr_mat =
+  fun transformOneHotSparse (enc : one_hot_encoder) (x : Tensor.f64) : SparseMat.f64 =
     let
       val (n, p, xv) = checkTransformInput (false, #nFeatures enc, x)
       val nOut = #nFeaturesOut enc
@@ -2606,7 +2609,7 @@ struct
       val outCols = Vector.fromList (List.rev (!colsRev))
       val outVals = RealVector.tabulate (totalNnz, fn _ => 1.0)
     in
-      SparseLinAlg.fromCsrReal {
+      SparseMat.fromCsrReal {
         rows = n,
         cols = nOut,
         rowPtr = Array.vector outRp,

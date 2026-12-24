@@ -200,7 +200,7 @@ Common Lisp `:keywords` or backquote unquotes:
 FILE.lisp ──► ClReader ──► ClExpand ──► ClCore ──► ClOpt ──► ClToMid ──► Mid ──► MidPipeline ──► Lower ──► Regs / Stack ──► Link ──► .rbc
               (Readtable,  (defmacro,   (14 core   (local     (100%       (MidLint, (Shake, Lift,            (bin/runevm,    ▲   ▲   ▲
                Packages,    macrolet,    nodes,     BLOCK/     Direct-     MidText)  Workers, Simplify,      runevm-stack,  │   │   │
-               #S/#A/#P,    symbol-mac,  ClCoreText, TAGBODY   Style +               Refs, Uncurry)           runeopt)      │   │   │
+               #S/#A/#P,    symbol-mac,  ClCoreText, TAGBODY   Style +               Refs, Uncurry)           native)       │   │   │
                #=/##, #.)   eval-when,   ClCoreLint, -> Join,  Mid.Handle/                                                  │   │   │
                             lambda-list) ClInterp)   MV fuse)  Mid.Raise)                                                   │   │   │
                                              │                                                                              │   │   │
@@ -381,10 +381,14 @@ Common Lisp standard and opt-in extension sources live under `share/rlisp/`:
 | `--lint[=LEVEL]` | check level: `off` or `0`..`3` (bare `--lint` is `2`; honors `RUNE_LINT`) |
 | `--fuel=N` | limit middle-end optimization rewrites to `N` |
 | `--passes=P,...` | run only these optional `Mid` passes |
+| `--with-passes=P,...` | run these optional `Mid` passes beside the level's: one the level goes without, or one that no level runs, all of which `all` names ([ir.md](ir.md), *Passes that no level runs*) |
 | `--int-bits=63\|64` | target immediate integer bit width (`63` default) |
 | `-O0`, `-O1`, `-O2` | middle-end optimization level (`-O1` default; `-O0` disables optional `ClOpt` and `Mid` passes) |
 | `--loopify=MODE` | where Mid's `simplify` puts a self-tail-recursive function called once at its call as a loop: `auto` (default) where it pays, `on` wherever it may be, `off` nowhere; a setting of Mid's optional optimisations shared by every front end ([ir.md](ir.md), *The optional optimisations' settings*), in the code configuration where it is not `auto`. It acts on a whole program only, and rlisp compiles a program a unit at a time, so today it changes no code |
-| `--target=registers\|stack` | target VM bytecode (`registers` default, or `stack` for `runevm-stack` / `runeopt`) |
+| `--target=registers\|stack` | target VM bytecode (`registers` default, or `stack` for `runevm-stack`) |
+| `--native` | with `-o`, make this machine's code of the program too, in `P.nat` beside `P.rbc`, for `runevm --native`, or, where the file is not `P.rbc`, an executable ([native.md](native.md), *The other front ends*) |
+| `--native=TARGET` | the same for another machine: `x86_64-linux`, `x86_64-windows` or `aarch64-linux` ([native.md](native.md), *The targets*) |
+| `--runtime DIR` | what an executable is linked with (`librunevm.a`, `native-link.txt`), which `bin/rlisp` names |
 
 **Libraries, support layers, store, and identity.**
 
@@ -452,8 +456,8 @@ Opt-in modern Common Lisp extensions are enabled via `--ext=...` or
   (`tests/cl/unit/`), support-layer ABI round-trip (`tests/cl/abi/support_abi.sml`),
   interactive REPL and condition debugger suites (`tests/cl/repl/`), ANSI/CLOS/
   AMOP/extension suites and multi-engine equivalence checks (`ClInterp` ==
-  `runevm` Tiers 0/1/2 / `--jit-stress` / `--deopt-stress` == `runevm-stack`
-  == `runeopt`, `-O0` == `-O2`, `--whole` == snapshot), and differential oracle
+  `runevm` Tiers 0/1/2 / `--jit-stress` / `--deopt-stress` == native code
+  == `runevm-stack`, `-O0` == `-O2`, `--whole` == snapshot), and differential oracle
   jobs. `make test-lib` runs `bin/rune-lib` over `lib/language/lisp`.
   `bin/rune-external clconf` runs the Tier 5 external runner (`tests/runner/clconf.sml`):
   strict in-tree conformance audit (`1024/1024` rows pinned to `tests/cl/`

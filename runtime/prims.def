@@ -327,7 +327,7 @@ rt_interrupt_catch 1  exn -> bool              From now on the user's interrupt 
 rt_interrupt_mask 1  bool -> bool             Whether an interrupt waits rather than being raised, set; what it was. One that waited is raised as the mask goes.
 rt_interrupt_is  1  exn -> bool              Whether the exception is the one the user's interrupt raises (rt_interrupt_catch), which a stream passes on as it is rather than as the cause of IO.Io.
 rt_debug_hook    1  (int -> unit) -> bool    The REPL's debugger: the function the VM calls where the program stops, with the event (1 a breakpoint, 2 a step, 3 a pause, 4 a raise, 5 a raise the REPL's handler takes), on the frames it stopped in; the frame of <debug> that calls it is made the first time, which grows the program. false where the VM has no debugger.
-rt_debug_mode    1  int -> int               The debugger's mode, set: 1 debug mode (the debug loop, every instruction interpreted), 2 a stop at every raise in the user's code, 4 at a raise the REPL's handler takes, 8 the user's interrupt a pause; the mode it replaces.
+rt_debug_mode    1  int -> int               The debugger's mode, set: 1 debug mode (the debug loop, every instruction interpreted), 2 a stop at every raise in the user's code, 4 at a raise the REPL's handler takes, 8 the user's interrupt a pause, 16 with 8 a pause asked for, at the first line of the user's files the program runs (a mode without 16 withdraws one not yet made); the mode it replaces.
 rt_debug_user    1  unit -> unit             The files the program has now are the library's: a step stops only in the files that come after.
 rt_debug_break   3  string * int * bool -> int   A breakpoint at the line of the file, as the program names it, set (true) or cleared; how many entries of the line table begin that line. With "" and false, every breakpoint cleared.
 rt_debug_step    1  int -> unit              How the stop ends, from the frame it stopped in: 0 on, 1 to the next line, 2 to the next line of that frame or one below it, 3 to where it returns, 4 the interrupt's exception raised there.
@@ -502,8 +502,8 @@ any_check        1  'a -> 'a                 Its argument, which a fatal error s
 thunk_selector   3  'a susp * 'b susp * int -> unit   Wadler's rule (the haskell98 roadmap's D17, C): the first, the suspension of a selector a pattern binding of a lazy front end made, of field i, the third, of the tuple the second holds, marked a selector (THUNK_SELECTOR + i, runtime/value.h), which a collection gives that field of the tuple once the tuple is evaluated; nothing where the suspension is not unevaluated or its first capture is not the tuple. SML makes none; last, so that no other primitive's number moves.
 
 # --- the limits a program catches (the lifting-limits roadmap's M7, D6 C; docs/runtime.md, Limits a program catches) ---
-rt_limit_stack   1  exn -> bool              The next time the stack passes --stack-size, the exception given is raised at the next call, once its frame's room is claimed, rather than the run ending; once, the program arming it again; masked as the interrupt is. false in a program runeopt made, whose code does not poll.
-rt_limit_heap    2  int * exn -> bool        The next time a full collection leaves more than n bytes live, the exception given is raised at the next call, once; the heap may grow past n, to --heap-limit. false, nothing armed, where n is not positive or not below --heap-limit, and in a program runeopt made.
+rt_limit_stack   1  exn -> bool              The next time the stack passes --stack-size, the exception given is raised at the next call, once its frame's room is claimed, rather than the run ending; once, the program arming it again; masked as the interrupt is.
+rt_limit_heap    2  int * exn -> bool        The next time a full collection leaves more than n bytes live, the exception given is raised at the next call, once; the heap may grow past n, to --heap-limit. false, nothing armed, where n is not positive or not below --heap-limit.
 
 # --- the longest objects (the lifting-limits roadmap's M5, D5 B; docs/runtime.md, What a program may have) ---
 rt_max_length    1  int -> int               The longest length the heap makes of an object whose elements take n bytes each: n = 1 for a string or a byte array, 8 for an array, a vector or an array of reals; 0 for an n below 1. 70,368,744,177,656 bytes and 8,796,093,022,207 elements of 8 bytes on a 64-bit machine (what 2^46 bytes hold with the header; a length past 2^32 - 2 takes the escape, runtime/value.h); on a 32-bit one what the largest huge chunk holds with the header, 2,147,418,104 bytes and 268,427,263 elements of 8 bytes. The Basis's maxLen and maxSize are these, read at load, and the primitives check them, so that the two agree. A shorter object may still be refused: Size under --heap-limit, or where the system refuses the mapping.
@@ -589,3 +589,18 @@ address_poke_bytes 2  Word64.word * string -> unit   A string's bytes, copied to
 address_of       1  Word64.word -> Word64.word   The native address of a live foreign identity of a pointer kind (an allocation, a view, a pointer, a symbol, a callback's thunk, a handle); a fatal error for any other identity.
 address_adopt    1  Word64.word -> Word64.word   A pointer identity of an address, of no extent known (one into a Rune allocation retains it, as a returned pointer does): what foreign's operation 8 prepares a call through a function pointer on; 0, which every operation refuses, where the registry gives none. An address in the null page or past the target's pointers is a fatal error.
 address_call     2  Word64.word * string -> bool * Word64.word * string * string * int * Word32.word   foreign's operation 9 with addresses: a pointer argument's word is the address, and a pointer result's is too, where operation 9 puts an identity; no lease is taken and no identity made. The reply is foreign's.
+
+# --- a character written (TextIO.output1; ir-and-optimization M10) ---
+file_write_char  2  int * char -> bool       file_write of one character, with no string made (handle, character): false where it fails, file_error and file_errno saying why.
+
+# --- words packed in bytes (PackWord<N>Big and PackWord<N>Little; ir-and-optimization M10) ---
+bytes_sub_word   3  bytearray * int * int -> Word64.word   Element i of an array of bytes read as a word of a form, the element's width w in bytes, 1 to 8, plus 16 where its most significant byte comes first (array, i, form): the bytes w * i to w * i + w - 1. Raises Subscript where i < 0 or the array is shorter than w * (i + 1); another form is a bytecode error.
+string_sub_word  3  string * int * int -> Word64.word   The same of a string (a Word8Vector's bytes).
+bytes_update_word 4  bytearray * int * int * Word64.word -> unit   Store the low w bytes of a word as element i of an array of bytes, of a form as bytes_sub_word's (array, i, form, word); raises Subscript as bytes_sub_word does.
+
+# --- vectors made in place (Vector.tabulate; ir-and-optimization M10) ---
+array_freeze     1  'a array -> 'a vector    The array made the vector of its elements in place, without a copy: what Vector.tabulate makes of the array it has filled, which nothing else holds. The array is the vector from here on and is never used as an array again.
+
+# --- strings joined at once (a chain of ^; ir-and-optimization M6) ---
+string_concat3   3  string * string * string -> string   Concatenation of three; raises Size as string_concat does.
+string_concat4   4  string * string * string * string -> string   Concatenation of four; raises Size as string_concat does.

@@ -160,11 +160,13 @@ struct
             |> writtenAs "last"])
     |> noFp |> noSame
 
-  (* a place in a source: its file as its family names files, and a function
-     of Mid told of each (MidCodec's line table of a copied body) *)
+  (* a place in a source: its file as its family names files, its offsets by
+     a hook of Mid's (of a function a later unit copies, from where it
+     begins; of its hash, not at all), and one
+     told of each (MidCodec's line table of a copied body) *)
   val span =
     recordType ("span", "Source.span",
-                record ("", [field ("file", Leaf "file"), field ("start", Leaf "nat"), field ("stop", Leaf "nat")]) |> noted "position")
+                record ("", [field ("file", Leaf "file"), field ("start", Leaf "offset"), field ("stop", Leaf "offset")]) |> noted "position")
     |> noFp |> noSame
 
   (* the types of the IRs, each type of Mid written once and then by its
@@ -348,7 +350,7 @@ struct
      fpparam = "", fparg = "", static = "", side = "", once = "", ronce = "", onceBy = "",
      bad = "P.Bad", binder = NONE,
      leaves = [("string", pickled ("string", "rstring", "")), ("nat", pickled ("nat", "rnat", "")),
-               ("file", pickled ("string", "rstring", ""))],
+               ("offset", pickled ("nat", "rnat", "")), ("file", pickled ("string", "rstring", ""))],
      notes = [("position", "")]}
 
   (* a function of Mid: every name by the caller's hooks (MidCodec.wctx,
@@ -361,7 +363,7 @@ struct
      fpparam = "", fparg = "", static = "", side = "", once = "", ronce = "", onceBy = "",
      bad = "Bad", binder = SOME "binder",
      leaves = [("stamp", hook "stamp"), ("binder", hook "stamp"), ("global", hook "global"), ("tyname", hook "tycon"),
-               ("tvar", hook "tvar"), ("file", hook "file"),
+               ("tvar", hook "tvar"), ("file", hook "file"), ("offset", hook "offset"),
                ("string", pickled ("string", "rstring", "")), ("nat", pickled ("nat", "rnat", "")),
                ("int", pickled ("int", "rint", "")),
                ("bigint", leaf ("P.string ({w}, IntInf.toString {x})", "bigint {d}", "", "", "", any))],

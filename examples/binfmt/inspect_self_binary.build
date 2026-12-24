@@ -1,4 +1,4 @@
-libraries binary json binfmt end
+libraries binary json binfmt binfmt/obj end
 files
   inspect_self_binary.sml
 end

@@ -1,0 +1,2 @@
+libraries geom3d mesh mesh/io mesh/draw color image png end
+files gltf_pbr_draco_and_render.sml end

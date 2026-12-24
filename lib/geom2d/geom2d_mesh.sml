@@ -3945,4 +3945,811 @@ struct
   fun polygonIntersect (a, b) = runPolygonBool (OpIntersect, a, b)
   fun polygonDiff (a, b) = runPolygonBool (OpDiff, a, b)
   fun polygonXor (a, b) = runPolygonBool (OpXor, a, b)
+
+  (* ---- Constrained earcut triangulation with holes ---- *)
+
+  fun triangulatePolygon ({exterior, holes} : polygon_with_holes) : {
+    points : Geom2d.point vector,
+    triangles : (int * int * int) vector
+  } =
+    let
+      fun ringSignedArea2 (pts : Geom2d.point list) : real =
+        case pts of
+          p0 :: p1 :: p2 :: rest =>
+            let
+              fun go (_, [], acc) = acc
+                | go (a, b :: bs, acc) = go (b, bs, acc + orient2d (p0, a, b))
+            in
+              go (p1, p2 :: rest, 0.0)
+            end
+        | _ => 0.0
+
+      fun cleanRing (wantCCW : bool, ring : Geom2d.point vector) : Geom2d.point list =
+        let
+          val n = Vector.length ring
+          fun collect (i, acc) =
+            if i >= n then List.rev acc
+            else
+              let val p = Vector.sub (ring, i)
+              in if Geom2d.isFinitePoint p then collect (i + 1, p :: acc) else collect (i + 1, acc) end
+          val pts = dedupPolyAdj (collect (0, []))
+        in
+          if List.length pts < 3 then []
+          else
+            let val a2 = ringSignedArea2 pts
+            in
+              if Real.== (a2, 0.0) then []
+              else if (wantCCW andalso a2 < 0.0) orelse ((not wantCCW) andalso a2 > 0.0) then
+                List.rev pts
+              else pts
+            end
+        end
+
+      val extPts = cleanRing (true, exterior)
+    in
+      if List.length extPts < 3 then
+        {points = Vector.fromList [], triangles = Vector.fromList []}
+      else
+        let
+          val numRawHoles = Vector.length holes
+          fun collectHoles (i, acc) =
+            if i >= numRawHoles then List.rev acc
+            else
+              let val hPts = cleanRing (false, Vector.sub (holes, i))
+              in
+                if List.length hPts < 3 then collectHoles (i + 1, acc)
+                else collectHoles (i + 1, hPts :: acc)
+              end
+          val cleanHoles = collectHoles (0, [])
+
+          fun gatherPts ([], idx, accPts, accRings) =
+                (Vector.fromList (List.rev accPts), List.rev accRings)
+            | gatherPts (ring :: rest, idx, accPts, accRings) =
+                let
+                  fun step ([], k, ap, ai) = (k, ap, List.rev ai)
+                    | step (p :: ps, k, ap, ai) = step (ps, k + 1, p :: ap, k :: ai)
+                  val (nextIdx, accPts', ringIdxs) = step (ring, idx, accPts, [])
+                in
+                  gatherPts (rest, nextIdx, accPts', ringIdxs :: accRings)
+                end
+
+          val (points, allRingIdxs) = gatherPts (extPts :: cleanHoles, 0, [], [])
+          val extIdxs = hd allRingIdxs
+          val holeIdxLists = tl allRingIdxs
+          val initCount = Vector.length points + 2 * List.length holeIdxLists + 32
+
+          val nCap = ref (Int.max (64, initCount))
+          val nPt = ref (Array.array (!nCap, 0))
+          val nPrev = ref (Array.array (!nCap, ~1))
+          val nNext = ref (Array.array (!nCap, ~1))
+          val nAlive = ref (Array.array (!nCap, false))
+          val nSize = ref 0
+
+          fun ensureNodeCap () =
+            if !nSize < !nCap then ()
+            else
+              let
+                val oldCap = !nCap
+                val newCap = oldCap * 2
+                val np = Array.array (newCap, 0)
+                val npr = Array.array (newCap, ~1)
+                val nnx = Array.array (newCap, ~1)
+                val nal = Array.array (newCap, false)
+                fun cp i =
+                  if i >= oldCap then ()
+                  else
+                    (Array.update (np, i, Array.sub (!nPt, i));
+                     Array.update (npr, i, Array.sub (!nPrev, i));
+                     Array.update (nnx, i, Array.sub (!nNext, i));
+                     Array.update (nal, i, Array.sub (!nAlive, i));
+                     cp (i + 1))
+              in
+                cp 0;
+                nCap := newCap;
+                nPt := np;
+                nPrev := npr;
+                nNext := nnx;
+                nAlive := nal
+              end
+
+          fun newNode (ptIdx : int) : int =
+            let
+              val () = ensureNodeCap ()
+              val id = !nSize
+            in
+              nSize := id + 1;
+              Array.update (!nPt, id, ptIdx);
+              Array.update (!nPrev, id, id);
+              Array.update (!nNext, id, id);
+              Array.update (!nAlive, id, true);
+              id
+            end
+
+          fun ptIdxOf u = Array.sub (!nPt, u)
+          fun ptOf u = Vector.sub (points, Array.sub (!nPt, u))
+          fun prevOf u = Array.sub (!nPrev, u)
+          fun nextOf u = Array.sub (!nNext, u)
+          fun setPrev (u, p) = Array.update (!nPrev, u, p)
+          fun setNext (u, n) = Array.update (!nNext, u, n)
+
+          fun removeNode u =
+            let
+              val p = prevOf u
+              val n = nextOf u
+            in
+              setNext (p, n);
+              setPrev (n, p);
+              Array.update (!nAlive, u, false)
+            end
+
+          fun buildCycle (idxs : int list) : int =
+            case idxs of
+              [] => ~1
+            | firstIdx :: rest =>
+                let
+                  val head = newNode firstIdx
+                  fun link (prevNode, []) = (setNext (prevNode, head); setPrev (head, prevNode); head)
+                    | link (prevNode, i :: is) =
+                        let val cur = newNode i
+                        in
+                          setNext (prevNode, cur);
+                          setPrev (cur, prevNode);
+                          link (cur, is)
+                        end
+                in
+                  link (head, rest)
+                end
+
+          fun distSq2 (a : Geom2d.point, b : Geom2d.point) : real =
+            let val dx = #x a - #x b val dy = #y a - #y b
+            in dx * dx + dy * dy end
+
+          fun dot2 (a : Geom2d.point, b : Geom2d.point, c : Geom2d.point) : real =
+            (#x b - #x a) * (#x c - #x b) + (#y b - #y a) * (#y c - #y b)
+
+          fun inConeStrict (prevP : Geom2d.point, p : Geom2d.point, nextP : Geom2d.point, q : Geom2d.point) : bool =
+            let val turn = orient2d (prevP, p, nextP)
+            in
+              if turn > 0.0 then
+                orient2d (prevP, p, q) > 0.0 andalso orient2d (p, nextP, q) > 0.0
+              else if turn < 0.0 then
+                orient2d (prevP, p, q) > 0.0 orelse orient2d (p, nextP, q) > 0.0
+              else if dot2 (prevP, p, nextP) > 0.0 then
+                orient2d (prevP, p, q) > 0.0
+              else false
+            end
+
+          fun inConeClosed (prevP : Geom2d.point, p : Geom2d.point, nextP : Geom2d.point, q : Geom2d.point) : bool =
+            let val turn = orient2d (prevP, p, nextP)
+            in
+              if turn > 0.0 then
+                orient2d (prevP, p, q) >= 0.0 andalso orient2d (p, nextP, q) >= 0.0
+              else if turn < 0.0 then
+                orient2d (prevP, p, q) >= 0.0 orelse orient2d (p, nextP, q) >= 0.0
+              else if dot2 (prevP, p, nextP) > 0.0 then
+                orient2d (prevP, p, q) >= 0.0
+              else
+                let
+                  val bx = #x prevP - #x p
+                  val by = #y prevP - #y p
+                  val qx = #x q - #x p
+                  val qy = #y q - #y p
+                in
+                  Real.== (orient2d (prevP, p, q), 0.0) andalso (bx * qx + by * qy >= 0.0)
+                end
+            end
+
+          fun pointInClosedTri (p : Geom2d.point, a : Geom2d.point, b : Geom2d.point, c : Geom2d.point) : bool =
+            let
+              val (t0, t1, t2) = if orient2d (a, b, c) >= 0.0 then (a, b, c) else (a, c, b)
+            in
+              orient2d (t0, t1, p) >= 0.0
+              andalso orient2d (t1, t2, p) >= 0.0
+              andalso orient2d (t2, t0, p) >= 0.0
+            end
+
+          val extHead = buildCycle extIdxs
+
+          (* Locate rightmost vertex of each hole and sort descending by (x, y). *)
+          fun rightmostInHole (hHead : int) : int * Geom2d.point =
+            let
+              fun scan (cur, bestN, bestP : Geom2d.point) =
+                let
+                  val p = ptOf cur
+                  val better =
+                    #x p > #x bestP orelse (Real.== (#x p, #x bestP) andalso #y p > #y bestP)
+                  val (bestN', bestP') = if better then (cur, p) else (bestN, bestP)
+                  val nxt = nextOf cur
+                in
+                  if nxt = hHead then (bestN', bestP')
+                  else scan (nxt, bestN', bestP')
+                end
+            in
+              scan (nextOf hHead, hHead, ptOf hHead)
+            end
+
+          val holeNodes =
+            mergeSort (fn ((_, p1 : Geom2d.point), (_, p2 : Geom2d.point)) =>
+              case Real.compare (#x p2, #x p1) of
+                EQUAL => Real.compare (#y p2, #y p1)
+              | ord => ord)
+              (List.map (fn hIdxs => rightmostInHole (buildCycle hIdxs)) holeIdxLists)
+
+          fun disambiguateNode (head : int, fallbackNode : int, towardsPt : Geom2d.point) : int =
+            let
+              val targetPt = ptOf fallbackNode
+              fun scan (cur, strictOpt, closedOpt) =
+                let
+                  val (strictOpt', closedOpt') =
+                    if samePt (ptOf cur, targetPt) then
+                      let
+                        val pp = ptOf (prevOf cur)
+                        val np = ptOf (nextOf cur)
+                        val s =
+                          case strictOpt of
+                            SOME _ => strictOpt
+                          | NONE => if inConeStrict (pp, targetPt, np, towardsPt) then SOME cur else NONE
+                        val c =
+                          case closedOpt of
+                            SOME _ => closedOpt
+                          | NONE => if inConeClosed (pp, targetPt, np, towardsPt) then SOME cur else NONE
+                      in
+                        (s, c)
+                      end
+                    else (strictOpt, closedOpt)
+                  val nxt = nextOf cur
+                in
+                  if nxt = head then (strictOpt', closedOpt')
+                  else scan (nxt, strictOpt', closedOpt')
+                end
+              val (strictOpt, closedOpt) = scan (head, NONE, NONE)
+            in
+              case strictOpt of
+                SOME w => w
+              | NONE => (case closedOpt of SOME w => w | NONE => fallbackNode)
+            end
+
+          datatype bridge_target =
+              BridgeVertex of int
+            | BridgeSplitEdge of int * int
+
+          fun findBridgeTarget (head : int, nodeM : int, ptM : Geom2d.point) : bridge_target =
+            let
+              val mx = #x ptM
+              val my = #y ptM
+
+              (* Check exact vertex coincidence first. *)
+              fun findSame cur =
+                if samePt (ptOf cur, ptM) then SOME cur
+                else
+                  let val nxt = nextOf cur
+                  in if nxt = head then NONE else findSame nxt end
+
+              (* Otherwise check if ptM lies strictly inside an existing edge (u, v). *)
+              fun findOnEdge (cur, fallbackOpt) =
+                let
+                  val nxt = nextOf cur
+                  val pu = ptOf cur
+                  val pv = ptOf nxt
+                in
+                  if not (samePt (ptM, pu)) andalso not (samePt (ptM, pv))
+                     andalso pointOnSeg (ptM, pu, pv) then
+                    let
+                      val mNextP = ptOf (nextOf nodeM)
+                      val mPrevP = ptOf (prevOf nodeM)
+                      val goodSide =
+                        orient2d (pu, pv, mNextP) >= 0.0
+                        andalso orient2d (pu, pv, mPrevP) >= 0.0
+                    in
+                      if goodSide then SOME (cur, nxt)
+                      else
+                        let val fb = case fallbackOpt of NONE => SOME (cur, nxt) | _ => fallbackOpt
+                        in if nxt = head then fb else findOnEdge (nxt, fb) end
+                    end
+                  else if nxt = head then fallbackOpt
+                  else findOnEdge (nxt, fallbackOpt)
+                end
+
+              fun scanUpwardEdges (cur, bestOpt) =
+                let
+                  val nxt = nextOf cur
+                  val pu = ptOf cur
+                  val pv = ptOf nxt
+                  val bestOpt' =
+                    if #y pu <= my andalso my <= #y pv andalso #y pu < #y pv
+                       andalso orient2d (pu, pv, ptM) >= 0.0 then
+                      let
+                        val ix =
+                          if Real.== (#y pu, my) then #x pu
+                          else if Real.== (#y pv, my) then #x pv
+                          else #x pu + (my - #y pu) * (#x pv - #x pu) / (#y pv - #y pu)
+                        val isVtxHit = Real.== (#y pu, my) orelse Real.== (#y pv, my)
+                      in
+                        case bestOpt of
+                          NONE => SOME (cur, nxt, ix, isVtxHit)
+                        | SOME (_, _, bIx, bVtx) =>
+                            if ix < bIx orelse (Real.== (ix, bIx) andalso isVtxHit andalso not bVtx) then
+                              SOME (cur, nxt, ix, isVtxHit)
+                            else bestOpt
+                      end
+                    else bestOpt
+                in
+                  if nxt = head then bestOpt'
+                  else scanUpwardEdges (nxt, bestOpt')
+                end
+            in
+              case findSame head of
+                SOME w => BridgeVertex (disambiguateNode (head, w, ptOf (nextOf nodeM)))
+              | NONE =>
+                  (case findOnEdge (head, NONE) of
+                     SOME (u, v) => BridgeSplitEdge (u, v)
+                   | NONE =>
+                       (case scanUpwardEdges (head, NONE) of
+                          SOME (u, v, ix, _) =>
+                            let
+                              val pu = ptOf u
+                              val pv = ptOf v
+                              val (ptI, candP) =
+                                if Real.== (#y pu, my) then (pu, u)
+                                else if Real.== (#y pv, my) then (pv, v)
+                                else (Geom2d.pt (ix, my), if #x pu >= #x pv then u else v)
+                              val ptP = ptOf candP
+                            in
+                              if samePt (ptI, ptP) then
+                                BridgeVertex (disambiguateNode (head, candP, ptM))
+                              else
+                                let
+                                  val upperSide = #y ptP > my
+                                  fun betterReflex (rNode, bestR) =
+                                    let
+                                      val pr = ptOf rNode
+                                      val pb = ptOf bestR
+                                      val oAngle = orient2d (ptM, pr, pb)
+                                    in
+                                      if Real.== (oAngle, 0.0) then
+                                        distSq2 (ptM, pr) < distSq2 (ptM, pb)
+                                      else if upperSide then oAngle > 0.0
+                                      else oAngle < 0.0
+                                    end
+                                  fun scanReflex (cur, bestOpt) =
+                                    let
+                                      val pr = ptOf cur
+                                      val bestOpt' =
+                                        if cur <> u andalso cur <> v
+                                           andalso not (samePt (pr, ptI))
+                                           andalso not (samePt (pr, ptP))
+                                           andalso not (samePt (pr, ptM)) then
+                                          let
+                                            val pp = ptOf (prevOf cur)
+                                            val np = ptOf (nextOf cur)
+                                          in
+                                            if orient2d (pp, pr, np) <= 0.0
+                                               andalso pointInClosedTri (pr, ptM, ptI, ptP) then
+                                              case bestOpt of
+                                                NONE => SOME cur
+                                              | SOME b => if betterReflex (cur, b) then SOME cur else bestOpt
+                                            else bestOpt
+                                          end
+                                        else bestOpt
+                                      val nxt = nextOf cur
+                                    in
+                                      if nxt = head then bestOpt'
+                                      else scanReflex (nxt, bestOpt')
+                                    end
+                                  val chosen =
+                                    case scanReflex (head, NONE) of
+                                      SOME r => r
+                                    | NONE => candP
+                                in
+                                  BridgeVertex (disambiguateNode (head, chosen, ptM))
+                                end
+                            end
+                        | NONE =>
+                            (* Fallback for malformed holes outside exterior: nearest vertex. *)
+                            let
+                              fun scanNearest (cur, bestN, bestD) =
+                                let
+                                  val d = distSq2 (ptOf cur, ptM)
+                                  val (bn, bd) = if d < bestD then (cur, d) else (bestN, bestD)
+                                  val nxt = nextOf cur
+                                in
+                                  if nxt = head then bn else scanNearest (nxt, bn, bd)
+                                end
+                            in
+                              BridgeVertex (disambiguateNode (head, scanNearest (nextOf head, head, distSq2 (ptOf head, ptM)), ptM))
+                            end))
+            end
+
+          fun bridgeHole (nodeM : int, ptM : Geom2d.point) : unit =
+            case findBridgeTarget (extHead, nodeM, ptM) of
+              BridgeSplitEdge (u, v) =>
+                let
+                  val mPrev = prevOf nodeM
+                  val mCopy = newNode (ptIdxOf nodeM)
+                in
+                  setNext (u, nodeM);
+                  setPrev (nodeM, u);
+                  setNext (mPrev, mCopy);
+                  setPrev (mCopy, mPrev);
+                  setNext (mCopy, v);
+                  setPrev (v, mCopy)
+                end
+            | BridgeVertex nodeP =>
+                let
+                  val pNext = nextOf nodeP
+                  val mPrev = prevOf nodeM
+                  val pCopy = newNode (ptIdxOf nodeP)
+                  val mCopy = newNode (ptIdxOf nodeM)
+                in
+                  setNext (nodeP, nodeM);
+                  setPrev (nodeM, nodeP);
+                  setNext (mPrev, mCopy);
+                  setPrev (mCopy, mPrev);
+                  setNext (mCopy, pCopy);
+                  setPrev (pCopy, mCopy);
+                  setNext (pCopy, pNext);
+                  setPrev (pNext, pCopy)
+                end
+
+          val () = List.app bridgeHole holeNodes
+
+          (* ---- Earcut triangulation with exact orient2d and multi-pass fallback ---- *)
+
+          val tris = ref ([] : (int * int * int) list)
+
+          fun emitTri (a, b, c) =
+            let
+              val ia = ptIdxOf a
+              val ib = ptIdxOf b
+              val ic = ptIdxOf c
+            in
+              if ia <> ib andalso ib <> ic andalso ic <> ia
+                 andalso orient2d (Vector.sub (points, ia), Vector.sub (points, ib), Vector.sub (points, ic)) > 0.0 then
+                tris := (ia, ib, ic) :: !tris
+              else ()
+            end
+
+          fun segsProperlyCross (a : Geom2d.point, b : Geom2d.point, c : Geom2d.point, d : Geom2d.point) : bool =
+            let
+              val o1 = orient2d (a, b, c)
+              val o2 = orient2d (a, b, d)
+              val o3 = orient2d (c, d, a)
+              val o4 = orient2d (c, d, b)
+            in
+              ((o1 > 0.0 andalso o2 < 0.0) orelse (o1 < 0.0 andalso o2 > 0.0))
+              andalso ((o3 > 0.0 andalso o4 < 0.0) orelse (o3 < 0.0 andalso o4 > 0.0))
+            end
+
+          fun isEar (ear : int) : bool =
+            let
+              val a = prevOf ear
+              val b = ear
+              val c = nextOf ear
+              val pa = ptOf a
+              val pb = ptOf b
+              val pc = ptOf c
+            in
+              if orient2d (pa, pb, pc) <= 0.0 then false
+              else
+                let
+                  val minX = Real.min (#x pa, Real.min (#x pb, #x pc))
+                  val maxX = Real.max (#x pa, Real.max (#x pb, #x pc))
+                  val minY = Real.min (#y pa, Real.min (#y pb, #y pc))
+                  val maxY = Real.max (#y pa, Real.max (#y pb, #y pc))
+                  val g = Geom2d.pt ((#x pa + #x pb + #x pc) / 3.0,
+                                   (#y pa + #y pb + #y pc) / 3.0)
+                  val g2 = Geom2d.pt ((#x pa + #x pb + 2.0 * #x pc) / 4.0,
+                                    (#y pa + #y pb + 2.0 * #y pc) / 4.0)
+                  val g3 = Geom2d.pt ((2.0 * #x pa + #x pb + #x pc) / 4.0,
+                                    (2.0 * #y pa + #y pb + #y pc) / 4.0)
+
+                  fun strictlyInTri (q : Geom2d.point) : bool =
+                    orient2d (pa, pb, q) > 0.0
+                    andalso orient2d (pb, pc, q) > 0.0
+                    andalso orient2d (pc, pa, q) > 0.0
+
+                  fun segEntersTri (pp : Geom2d.point, q : Geom2d.point) : bool =
+                    if samePt (pp, q) then false
+                    else if pointInClosedTri (q, pa, pb, pc) then
+                      strictlyInTri (Geom2d.pt (0.5 * (#x pp + #x q), 0.5 * (#y pp + #y q)))
+                    else
+                      segsProperlyCross (pp, q, pa, pb)
+                      orelse segsProperlyCross (pp, q, pb, pc)
+                      orelse segsProperlyCross (pp, q, pc, pa)
+                      orelse (not (samePt (pp, pa)) andalso pointOnSeg (pa, pp, q)
+                              andalso strictlyInTri (Geom2d.pt (0.5 * (#x pp + #x pa), 0.5 * (#y pp + #y pa))))
+                      orelse (not (samePt (pp, pb)) andalso pointOnSeg (pb, pp, q)
+                              andalso strictlyInTri (Geom2d.pt (0.5 * (#x pp + #x pb), 0.5 * (#y pp + #y pb))))
+                      orelse (not (samePt (pp, pc)) andalso pointOnSeg (pc, pp, q)
+                              andalso strictlyInTri (Geom2d.pt (0.5 * (#x pp + #x pc), 0.5 * (#y pp + #y pc))))
+
+                  fun checkRest p =
+                    if p = a then true
+                    else
+                      let val pp = ptOf p
+                      in
+                        if #x pp >= minX andalso #x pp <= maxX
+                           andalso #y pp >= minY andalso #y pp <= maxY then
+                          let
+                            val o1 = orient2d (pa, pb, pp)
+                            val o2 = orient2d (pb, pc, pp)
+                            val o3 = orient2d (pc, pa, pp)
+                          in
+                            if o1 >= 0.0 andalso o2 >= 0.0 andalso o3 >= 0.0 then
+                              if o1 > 0.0 andalso o2 > 0.0 andalso o3 > 0.0 then false
+                              else if Real.== (o3, 0.0)
+                                      andalso not (samePt (pp, pc) orelse samePt (pp, pa)) then false
+                              else
+                                let
+                                  val pPrev = ptOf (prevOf p)
+                                  val pNext = ptOf (nextOf p)
+                                  val hitsInside =
+                                    inConeStrict (pPrev, pp, pNext, g)
+                                    orelse inConeStrict (pPrev, pp, pNext, g2)
+                                    orelse inConeStrict (pPrev, pp, pNext, g3)
+                                    orelse segEntersTri (pp, pPrev)
+                                    orelse segEntersTri (pp, pNext)
+                                in
+                                  if hitsInside then false
+                                  else checkRest (nextOf p)
+                                end
+                            else checkRest (nextOf p)
+                          end
+                        else checkRest (nextOf p)
+                      end
+                in
+                  checkRest (nextOf c)
+                end
+            end
+
+          fun cleanDups (startNode : int) : int =
+            let
+              fun loop (cur, stop) =
+                if cur = nextOf cur orelse nextOf cur = prevOf cur then cur
+                else
+                  let val nxt = nextOf cur
+                  in
+                    if samePt (ptOf cur, ptOf nxt) then
+                      (removeNode cur;
+                       loop (nxt, nxt))
+                    else if nxt = stop then stop
+                    else loop (nxt, stop)
+                  end
+            in
+              loop (startNode, startNode)
+            end
+
+          fun cleanSpikes (startNode : int) : int =
+            let
+              fun loop (cur, stop) =
+                if cur = nextOf cur orelse nextOf cur = prevOf cur then cur
+                else
+                  let
+                    val p = prevOf cur
+                    val nxt = nextOf cur
+                    val pp = ptOf p
+                    val pc = ptOf cur
+                    val pn = ptOf nxt
+                  in
+                    if samePt (pc, pn) then
+                      (removeNode cur; loop (nxt, nxt))
+                    else if Real.== (orient2d (pp, pc, pn), 0.0) andalso dot2 (pp, pc, pn) <= 0.0 then
+                      (removeNode cur; loop (nxt, nxt))
+                    else if nxt = stop then stop
+                    else loop (nxt, stop)
+                  end
+            in
+              loop (startNode, startNode)
+            end
+
+          fun cureLocalIntersections (startNode : int) : int =
+            let
+              fun loop (cur, stop) =
+                let
+                  val a = cur
+                  val b = nextOf a
+                  val c = nextOf b
+                  val d = nextOf c
+                in
+                  if a = c orelse a = d then cur
+                  else if not (samePt (ptOf a, ptOf d))
+                          andalso segsProperlyCross (ptOf a, ptOf b, ptOf c, ptOf d) then
+                    (emitTri (prevOf a, a, b);
+                     removeNode a;
+                     loop (b, b))
+                  else if b = stop then stop
+                  else loop (b, stop)
+                end
+            in
+              loop (startNode, startNode)
+            end
+
+          fun diagonalValid (a : int, b : int) : bool =
+            let
+              val pa = ptOf a
+              val pb = ptOf b
+            in
+              if samePt (pa, pb) then false
+              else if not (inConeStrict (ptOf (prevOf a), pa, ptOf (nextOf a), pb)) then false
+              else if not (inConeStrict (ptOf (prevOf b), pb, ptOf (nextOf b), pa)) then false
+              else
+                let
+                  val minAx = Real.min (#x pa, #x pb)
+                  val maxAx = Real.max (#x pa, #x pb)
+                  val minAy = Real.min (#y pa, #y pb)
+                  val maxAy = Real.max (#y pa, #y pb)
+                  fun scanEdges cur =
+                    let
+                      val nxt = nextOf cur
+                      val ok =
+                        if cur = a orelse cur = b orelse nxt = a orelse nxt = b then true
+                        else
+                          let
+                            val pc = ptOf cur
+                            val pd = ptOf nxt
+                          in
+                            if samePt (pc, pa) orelse samePt (pc, pb) then
+                              not (pointOnSeg (pd, pa, pb) orelse (Real.== (orient2d (pa, pb, pd), 0.0) andalso pointOnSeg (pb, pa, pd)))
+                            else if samePt (pd, pa) orelse samePt (pd, pb) then
+                              not (pointOnSeg (pc, pa, pb) orelse (Real.== (orient2d (pa, pb, pc), 0.0) andalso pointOnSeg (pb, pa, pc)))
+                            else if Real.max (#x pc, #x pd) < minAx orelse Real.min (#x pc, #x pd) > maxAx
+                                    orelse Real.max (#y pc, #y pd) < minAy orelse Real.min (#y pc, #y pd) > maxAy then
+                              true
+                            else
+                              let
+                                val o1 = orient2d (pa, pb, pc)
+                                val o2 = orient2d (pa, pb, pd)
+                                val o3 = orient2d (pc, pd, pa)
+                                val o4 = orient2d (pc, pd, pb)
+                              in
+                                if Real.== (o1, 0.0) andalso Real.== (o2, 0.0)
+                                   andalso Real.== (o3, 0.0) andalso Real.== (o4, 0.0) then
+                                  false
+                                else
+                                  not (((o1 >= 0.0 andalso o2 <= 0.0) orelse (o1 <= 0.0 andalso o2 >= 0.0))
+                                       andalso ((o3 >= 0.0 andalso o4 <= 0.0) orelse (o3 <= 0.0 andalso o4 >= 0.0)))
+                              end
+                          end
+                    in
+                      if not ok then false
+                      else if nxt = a then true
+                      else scanEdges nxt
+                    end
+                in
+                  scanEdges a
+                end
+            end
+
+          fun findSplitPair (startNode : int) : (int * int) option =
+            let
+              fun outer a =
+                let
+                  fun inner b =
+                    if b = prevOf a then NONE
+                    else if diagonalValid (a, b) then SOME (a, b)
+                    else inner (nextOf b)
+                in
+                  case inner (nextOf (nextOf a)) of
+                    SOME pair => SOME pair
+                  | NONE =>
+                      let val na = nextOf a
+                      in if na = startNode then NONE else outer na end
+                end
+            in
+              if nextOf startNode = startNode orelse nextOf (nextOf startNode) = startNode then NONE
+              else outer startNode
+            end
+
+          fun loopAllCollinear (startNode : int) : bool =
+            let
+              fun scan cur =
+                let val nxt = nextOf cur
+                in
+                  if not (Real.== (orient2d (ptOf (prevOf cur), ptOf cur, ptOf nxt), 0.0)) then false
+                  else if nxt = startNode then true
+                  else scan nxt
+                end
+            in
+              scan startNode
+            end
+
+          fun forceBestConvexEar (startNode : int) : int =
+            let
+              fun scan (cur, bestOpt) =
+                let
+                  val a = prevOf cur
+                  val c = nextOf cur
+                  val area2 = orient2d (ptOf a, ptOf cur, ptOf c)
+                  val bestOpt' =
+                    if area2 > 0.0 then
+                      case bestOpt of
+                        NONE => SOME (cur, area2)
+                      | SOME (_, bArea) => if area2 < bArea then SOME (cur, area2) else bestOpt
+                    else bestOpt
+                  val nxt = nextOf cur
+                in
+                  if nxt = startNode then bestOpt'
+                  else scan (nxt, bestOpt')
+                end
+            in
+              case scan (startNode, NONE) of
+                SOME (ear, _) =>
+                  let val nxt = nextOf ear
+                  in
+                    emitTri (prevOf ear, ear, nxt);
+                    removeNode ear;
+                    nxt
+                  end
+              | NONE =>
+                  let val nxt = nextOf startNode
+                  in
+                    removeNode startNode;
+                    nxt
+                  end
+            end
+
+          fun earcutLoop (headNode : int, pass : int) : unit =
+            let
+              val start = cleanDups headNode
+            in
+              if start < 0 orelse nextOf start = start orelse nextOf (nextOf start) = start then ()
+              else if nextOf (nextOf (nextOf start)) = start then
+                emitTri (prevOf start, start, nextOf start)
+              else
+                let
+                  fun step (ear, stop) =
+                    let
+                      val prev = prevOf ear
+                      val nxt = nextOf ear
+                    in
+                      if prev = nxt then ()
+                      else if isEar ear then
+                        (emitTri (prev, ear, nxt);
+                         removeNode ear;
+                         earcutLoop (nxt, 0))
+                      else if nxt = stop then
+                        (* No strict ear found in full cycle: escalate passes. *)
+                        if pass = 0 then
+                          earcutLoop (cleanSpikes ear, 1)
+                        else if pass = 1 then
+                          earcutLoop (cureLocalIntersections ear, 2)
+                        else if pass = 2 then
+                          case findSplitPair ear of
+                            SOME (a, b) =>
+                              let
+                                val aPrev = prevOf a
+                                val bPrev = prevOf b
+                                val aCopy = newNode (ptIdxOf a)
+                                val bCopy = newNode (ptIdxOf b)
+                              in
+                                setNext (bPrev, bCopy);
+                                setPrev (bCopy, bPrev);
+                                setNext (bCopy, a);
+                                setPrev (a, bCopy);
+                                setNext (aPrev, aCopy);
+                                setPrev (aCopy, aPrev);
+                                setNext (aCopy, b);
+                                setPrev (b, aCopy);
+                                earcutLoop (a, 0);
+                                earcutLoop (b, 0)
+                              end
+                          | NONE =>
+                              if loopAllCollinear ear then ()
+                              else earcutLoop (forceBestConvexEar ear, 0)
+                        else
+                          if loopAllCollinear ear then ()
+                          else earcutLoop (forceBestConvexEar ear, 0)
+                      else
+                        step (nxt, stop)
+                    end
+                in
+                  step (start, start)
+                end
+            end
+
+          val () = earcutLoop (extHead, 0)
+        in
+          {points = points, triangles = Vector.fromList (List.rev (!tris))}
+        end
+    end
 end

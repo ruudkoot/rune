@@ -1,6 +1,6 @@
 # Machine learning diagnostic plots
 
-<!-- Area: Machine learning and AI -->
+<!-- Area: Machine learning, NLP, and vision -->
 
 Publication-ready machine learning diagnostic visualizations built over
 `lib/ml`, `lib/plot`, `lib/viz`, `lib/draw`, `lib/font`, `lib/image`,

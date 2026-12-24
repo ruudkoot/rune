@@ -7,7 +7,7 @@
    `RadiusNeighborsRegressor`, `NearestCentroid`, `KDTree`, `BallTree`),
    SciPy scipy.spatial.cKDTree, Julia NearestNeighbors.jl.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_NEIGHBORS =
 sig
   (* Spatial search backend algorithm for neighbor index construction. *)
@@ -107,7 +107,7 @@ sig
   (* `kneighborsGraph idx {x, nNeighbors, mode}` builds a `[nQueries, nTrain]` CSR graph (`"connectivity"` or `"distance"`).
 
      Raises: `MlError.MlError` on invalid `mode`, invalid `nNeighbors`, or shape mismatch. *)
-  val kneighborsGraph : index -> {x : MlMatrix.design, nNeighbors : int, mode : string} -> SparseLinAlg.csr_mat
+  val kneighborsGraph : index -> {x : MlMatrix.design, nNeighbors : int, mode : string} -> SparseMat.f64
 
   (* ---- k-Nearest Neighbors Estimators ---- *)
 

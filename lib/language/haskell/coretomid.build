@@ -1,0 +1,11 @@
+(* Core to Mid (coretomid_sig.sml, the haskell98 roadmap's M10): a Core
+   program made Mid's syntax, its types and its datatypes (the
+   ir-and-optimization roadmap's M11). It is rhc's, not the library's: it
+   is written on lib/language/haskell's Core and on lib/compiler's Mid, Ty
+   and MidText, which the library does not require, and rhc.build uses it
+   after `lib/compiler/mid_lang.build`, as rscheme.build uses
+   lib/language/scheme/lower/lower.build. *)
+files
+  coretomid_sig.sml
+  coretomid.sml
+end

@@ -9676,6 +9676,13 @@ soundness.
 
 ### Testing
 
+**Corrected (2026-12-23).** The whole-dictionary Cast is sound for a reused instance's methods and not for its
+superclasses: an instance's superclasses are its own type's instances, which the checker records (`E.Instance`'s
+`supers`), and the cast gave the representation's instead, so that a `deriving newtype Ord` compared by `Int`'s `Eq`
+under a hand-written one. A class with superclasses now gets a dictionary of its own, built from the checker's `supers`
+and the methods selected lazily from the cast dictionary (`desugar.sml`; `derive.gnd.superclass`,
+`derive.via.superclass`); a class with none still takes the cast whole.
+
 ### D38. The 2010 conformance table
 
 **Question.** How is conformance to the 2010 Report recorded and held? 98's table is `tests/hs/conformance.tsv`,
@@ -9870,6 +9877,12 @@ filter naming a cabal file's `-optP` flags too, as B requires. Until M20 lands t
 TemplateHaskell, QuasiQuotes, `capi`, the OPTIONS the filter names and CPP with `#include` stay out for good. M2 builds
 the filter with its CPP rule a switch, and M20 turns it (*Testing and conformance*, *The corpora and the untrusted-code
 filter*).
+
+**Amended (owner, 2026-12-23).** The option filter takes `-optP-U` and `-optP-D` with no value or a value of letters,
+digits and underscores (`HsFilter.macroWord`). Of the 19 Hackage components it kept out for such a flag this admits
+17; `sendfile`'s and `dhall`'s libraries stay out for a second one (`-D_LARGEFILE64_SOURCE.`, whose dot is the
+package's, and `-Wno-unicode-homoglyph`). The defines are given to no compiler: none of the 19's selected modules,
+nor one they import, uses CPP or names its package's macro.
 
 ### D41. The `make check` budget and HsLint parity
 
@@ -12321,14 +12334,15 @@ rhc's included, as in haskell98's list.
 - **The owner's decisions** (`impl/owner-list-1215.md`):
   1. a lane of the memory lock for the lead's tip checks, so that a check does not wait behind every agent's build;
   2. floatToDigits (A): R157's margin prints 447 powers of two differently from GHC, each read back right
-     (recommended: keep R157). B is done (*After the close*);
-  3. D40's guard: admitting `-optP-D` and `-optP-U` would bring about 19 of the 39 Hackage rows it filters into the
-     corpus; today each is a line of `oracles.txt`;
+     kept by the owner in 98 mode (2026-12-23), and 2010 mode takes base's margin (R165). B is done (*After
+     the close*);
+  3. D40's guard refused a macro's `-optP-D` and `-optP-U`. Admitted by the owner (2026-12-23; D40, *Amended*),
+     which brings 17 of the 39 Hackage rows it filtered into the corpus;
   4. the rank-N limits (M26b): a rank-3 lazy argument and a function whose result is a polymorphic value other than a
      function are refused by Core to Mid at -O0 and -O1; lifting them is a change of Mid. Lifted by the mid-proposals
      roadmap's M1 (`docs/plans/ir/mid-proposals.md`: D1 C, Mid impredicative; D2 A, an encoding in Core to Mid);
   5. `showGFloat` and `showFloat` print 0 as `0.0`, where 38.1's prose gives scientific notation outside 0.1 to
-     9,999,999; 98's code, base and GHC print `0.0`, and no reading records it.
+     9,999,999; 98's code, base and GHC print `0.0`. Recorded as R164 (the owner's word of 2026-12-23).
 - **The FFI beyond this machine.** G2's FFI line names Linux x86, AArch64 and PowerPC64 under `make
   test-ffi-portability` and the Windows builds, `stdcall` on 32-bit Windows. This machine has none of those
   capabilities, so rhc's FFI programs ran on x86-64 Linux's VMs and Core's interpreter only. And `stdcall` is chosen

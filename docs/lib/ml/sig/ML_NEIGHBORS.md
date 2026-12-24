@@ -1,6 +1,6 @@
 # signature ML_NEIGHBORS
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning and AI &rsaquo; **ML_NEIGHBORS**
+[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_NEIGHBORS**
 
 |  |  |
 | --- | --- |
@@ -93,7 +93,7 @@ sig
   val <a href="#val-fitindex">fitIndex</a> : index_config -&gt; MlMatrix.design -&gt; index
   val <a href="#val-kneighbors">kneighbors</a> : index -&gt; {<a href="#fld-kneighbors.x">x</a> : MlMatrix.design, <a href="#fld-kneighbors.nneighbors">nNeighbors</a> : int} -&gt; {distances : Tensor.f64, indices : Tensor.i64}
   val <a href="#val-radiusneighbors">radiusNeighbors</a> : index -&gt; {<a href="#fld-radiusneighbors.x">x</a> : MlMatrix.design, <a href="#fld-radiusneighbors.radius">radius</a> : real} -&gt; {distances : Tensor.f64 vector, indices : Tensor.i64 vector}
-  val <a href="#val-kneighborsgraph">kneighborsGraph</a> : index -&gt; {<a href="#fld-kneighborsgraph.x">x</a> : MlMatrix.design, <a href="#fld-kneighborsgraph.nneighbors">nNeighbors</a> : int, <a href="#fld-kneighborsgraph.mode">mode</a> : string} -&gt; SparseLinAlg.csr_mat
+  val <a href="#val-kneighborsgraph">kneighborsGraph</a> : index -&gt; {<a href="#fld-kneighborsgraph.x">x</a> : MlMatrix.design, <a href="#fld-kneighborsgraph.nneighbors">nNeighbors</a> : int, <a href="#fld-kneighborsgraph.mode">mode</a> : string} -&gt; SparseMat.f64
   val <a href="#val-fitknnclassifier">fitKnnClassifier</a> : knn_config -&gt; Tensor.f64 * Tensor.i64 -&gt; knn_classifier
   val <a href="#val-predictknnclassifier">predictKnnClassifier</a> : knn_classifier -&gt; Tensor.f64 -&gt; Tensor.i64
   val <a href="#val-predictprobaknn">predictProbaKnn</a> : knn_classifier -&gt; Tensor.f64 -&gt; Tensor.f64
@@ -358,7 +358,7 @@ val radiusNeighbors : index -> {x : MlMatrix.design, radius : real} -> {distance
 ### <a name="val-kneighborsgraph"></a>`kneighborsGraph`
 
 ```sml
-val kneighborsGraph : index -> {x : MlMatrix.design, nNeighbors : int, mode : string} -> SparseLinAlg.csr_mat
+val kneighborsGraph : index -> {x : MlMatrix.design, nNeighbors : int, mode : string} -> SparseMat.f64
 ```
 
 `kneighborsGraph idx {x, nNeighbors, mode}` builds a `[nQueries, nTrain]` CSR graph (`"connectivity"` or `"distance"`).

@@ -23,6 +23,38 @@ struct
      entry with them and one without do not share; off by default.
      RhcSyntax sets it, with the level, before the units are made *)
   val unfoldings = ref false
+  (* the level each pass of the Core simplifier (RhcSimplify) runs from
+     (ir-and-optimization D7 and D23, the owner's of 2026-12-20):
+     core-simplify and core-specialise from -O1, rhc's default, where nofib
+     ran 53.7% fewer VM instructions with them for 43.4% more compile (E12;
+     with core-specialise, which pays for itself in the compile, E4), and
+     core-let-case (R61, the owner's of 2026-12-23), where nofib ran 1.7%
+     fewer with it, and 2.0% at -O2, and 0.9% and 1.5% fewer of tier 2's
+     machine instructions, for nothing of the compile; the others from -O2,
+     each costing more of the compile than it saved of the run. -O0, which
+     runs none, is the Report's translation, the level of conformance (once
+     -O1's, which ran none of them: E4 found rhc's default giving up most of
+     what it can do, nofib 2.4 times -O2's run) *)
+  fun levelOf (name : string) : int =
+    if name = "core-simplify" orelse name = "core-specialise" orelse name = "core-let-case" then 1 else 2
+
+  (* what programs each pass of Core that no level runs is for (R58), as
+     MidPipeline.purposes says of Mid's: there is none now; and those
+     passes, Core's and Mid's, which --help lists *)
+  val purposes : (string * string) list = []
+  fun byRequest () : (string * string) list =
+    MidPipeline.unleveled purposes (List.map (fn (n, _) => (n, levelOf n)) (CoreSimplify.passes ()))
+    @ MidPipeline.byRequest MidPipeline.standardPasses
+
+  (* the options rhc shares with rune (BackendCli): --passes names the
+     Core simplifier's passes too, so that each can be measured alone
+     (ir-and-optimization, M1) *)
+  val backendConfig : BackendCli.config =
+    {allowPasses = SOME (BackendCli.validPasses @ MidPipeline.distinct (List.map #1 (CoreSimplify.passes ()))),
+     allowIntBits = #allowIntBits BackendCli.defaultConfig, onIntBits = #onIntBits BackendCli.defaultConfig,
+     allowCheckCasts = #allowCheckCasts BackendCli.defaultConfig,
+     allowMidRoundTrip = #allowMidRoundTrip BackendCli.defaultConfig,
+     allowDumpBefore = #allowDumpBefore BackendCli.defaultConfig, allowTwoArg = #allowTwoArg BackendCli.defaultConfig}
 
   type options =
     {readCore : string list,          (* --read-core FILE: Core text, read in order as one program *)
@@ -149,11 +181,17 @@ struct
     \  --link=whole|units    with --units, join the units' Core and compile what main\n\
     \                        reaches whole (whole), or link each unit's code (units, the\n\
     \                        default)\n\
-    \  -O0, -O1, -O2         the level of Mid's optional passes (default: 1); at -O2 the\n\
-    \                        Core simplifier too: core-simplify, core-specialise,\n\
-    \                        core-eta, core-strict, core-cheap, core-simplify-2 (M23, M24, D51),\n\
-    \                        and a match by Sestoft's trees (--match=sestoft, D34)\n" ^
-    MidOptions.help 24 ^
+    \  -O0 to -O4            the level of the optional passes, Core's and Mid's (default:\n\
+    \                        1; rune's levels, docs/ir.md): -O0 none, the Report's\n\
+    \                        translation taken literally, the level of conformance; from\n\
+    \                        -O1 Mid's and the Core simplifier's core-simplify,\n\
+    \                        core-specialise and core-let-case; from -O2 its core-eta,\n\
+    \                        core-strict, core-cheap and core-simplify-2 (M23, M24,\n\
+    \                        D51) and a match by Sestoft's trees (--match=sestoft, D34)\n\
+    \  --passes=P,...        run these optional passes, Core's and Mid's, whatever the\n\
+    \                        level (none, given none), as rune's --passes\n" ^
+    MidPipeline.withPassesHelp (24, byRequest ()) ^
+    MidOptions.help 24 ^ BackendCli.nativeHelp 24 ^
     "\
     \  --eta=E               the Core simplifier's eta-expansion (D48): pedantic, the default,\n\
     \                        the Report's, only where the expression is a value already; or\n\
@@ -274,12 +312,15 @@ struct
              | (_, _, _, SOME n, _) => (depth := count ("--depth", 1, n); go rest)
              | (_, _, _, _, SOME n) => (generate := SOME (count ("--generate-core", 0, n)); go rest)
              | (NONE, NONE, NONE, NONE, NONE) =>
-                 case BackendCli.step BackendCli.defaultConfig args of
+                 case BackendCli.step backendConfig args of
                    BackendCli.Handled rest' => go rest'
                  | BackendCli.Refused why => raise Usage why
                  | BackendCli.Other => raise Usage ("unknown option or argument: " ^ arg))
     in
       go args;
+      Option.app (fn why => raise Usage why) (BackendCli.nativeUsage (!output));
+      if !CompilerSettings.native andalso !units andalso not (!linkWhole)
+      then raise Usage "--native makes native code of a whole program: with --units, give --link=whole" else ();
       {readCore = !readCore, typecheckOnly = !typecheckOnly, steps = !steps, depth = !depth,
        lintRules = !lintRules, generate = !generate, output = !output, units = !units,
        store = if !noStore then NONE else (case !store of SOME "" => NONE | s => s),

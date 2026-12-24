@@ -1,0 +1,489 @@
+{
+ "signatures": {
+  "X64": {
+   "doc": "The x86-64 instruction set as SML constructors, its machine code and its\nAT&amp;T text (docs/plans/performance/ir-and-optimization.md, M12).\n\n**See also** `X64_BUFFER`, `BYTE_BUF`\n\n",
+   "page": "sig/X64.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "size",
+     "spec": "datatype size = B | W | L | Q",
+     "doc": "The width of an integer operation: 8, 16, 32 or 64 bits.\n\n",
+     "page": "sig/X64.md#type-size"
+    },
+    {
+     "kind": "type",
+     "name": "reg",
+     "spec": "type reg = int",
+     "doc": "A general register by its number, `0` (`%rax`) to `15` (`%r15`).\n\n",
+     "page": "sig/X64.md#type-reg"
+    },
+    {
+     "kind": "val",
+     "name": "rax",
+     "spec": "val rax : reg",
+     "doc": "`%rax`, register 0.\n\n",
+     "page": "sig/X64.md#val-rax"
+    },
+    {
+     "kind": "val",
+     "name": "rcx",
+     "spec": "val rcx : reg",
+     "doc": "`%rcx`, register 1.\n\n",
+     "page": "sig/X64.md#val-rcx"
+    },
+    {
+     "kind": "val",
+     "name": "rdx",
+     "spec": "val rdx : reg",
+     "doc": "`%rdx`, register 2.\n\n",
+     "page": "sig/X64.md#val-rdx"
+    },
+    {
+     "kind": "val",
+     "name": "rbx",
+     "spec": "val rbx : reg",
+     "doc": "`%rbx`, register 3.\n\n",
+     "page": "sig/X64.md#val-rbx"
+    },
+    {
+     "kind": "val",
+     "name": "rsp",
+     "spec": "val rsp : reg",
+     "doc": "`%rsp`, register 4.\n\n",
+     "page": "sig/X64.md#val-rsp"
+    },
+    {
+     "kind": "val",
+     "name": "rbp",
+     "spec": "val rbp : reg",
+     "doc": "`%rbp`, register 5.\n\n",
+     "page": "sig/X64.md#val-rbp"
+    },
+    {
+     "kind": "val",
+     "name": "rsi",
+     "spec": "val rsi : reg",
+     "doc": "`%rsi`, register 6.\n\n",
+     "page": "sig/X64.md#val-rsi"
+    },
+    {
+     "kind": "val",
+     "name": "rdi",
+     "spec": "val rdi : reg",
+     "doc": "`%rdi`, register 7.\n\n",
+     "page": "sig/X64.md#val-rdi"
+    },
+    {
+     "kind": "val",
+     "name": "r8",
+     "spec": "val r8 : reg",
+     "doc": "`%r8`, register 8.\n\n",
+     "page": "sig/X64.md#val-r8"
+    },
+    {
+     "kind": "val",
+     "name": "r9",
+     "spec": "val r9 : reg",
+     "doc": "`%r9`, register 9.\n\n",
+     "page": "sig/X64.md#val-r9"
+    },
+    {
+     "kind": "val",
+     "name": "r10",
+     "spec": "val r10 : reg",
+     "doc": "`%r10`, register 10.\n\n",
+     "page": "sig/X64.md#val-r10"
+    },
+    {
+     "kind": "val",
+     "name": "r11",
+     "spec": "val r11 : reg",
+     "doc": "`%r11`, register 11.\n\n",
+     "page": "sig/X64.md#val-r11"
+    },
+    {
+     "kind": "val",
+     "name": "r12",
+     "spec": "val r12 : reg",
+     "doc": "`%r12`, register 12.\n\n",
+     "page": "sig/X64.md#val-r12"
+    },
+    {
+     "kind": "val",
+     "name": "r13",
+     "spec": "val r13 : reg",
+     "doc": "`%r13`, register 13.\n\n",
+     "page": "sig/X64.md#val-r13"
+    },
+    {
+     "kind": "val",
+     "name": "r14",
+     "spec": "val r14 : reg",
+     "doc": "`%r14`, register 14.\n\n",
+     "page": "sig/X64.md#val-r14"
+    },
+    {
+     "kind": "val",
+     "name": "r15",
+     "spec": "val r15 : reg",
+     "doc": "`%r15`, register 15.\n\n",
+     "page": "sig/X64.md#val-r15"
+    },
+    {
+     "kind": "datatype",
+     "name": "cond",
+     "spec": "datatype cond = Ov | NoOv | Below | AboveEq | Equal | NotEqual | BelowEq | Above\n              | Sign | NoSign | Parity | NoParity | Less | GreaterEq | LessEq | Greater",
+     "doc": "The sixteen conditions, in the order of their encodings (`0` to `15`).\n\n",
+     "page": "sig/X64.md#type-cond"
+    },
+    {
+     "kind": "datatype",
+     "name": "modifier",
+     "spec": "datatype modifier = Plain | AtPlt | AtGotPcRel | AtTpOff | AtGotTpOff",
+     "doc": "How a symbol is reached: as itself, through the PLT, through the GOT, or as an offset into the thread's block (local-exec, or initial-exec through the GOT).\n\n",
+     "page": "sig/X64.md#type-modifier"
+    },
+    {
+     "kind": "type",
+     "name": "label",
+     "spec": "type label = int",
+     "doc": "A label of a code buffer, by the number `X64Buffer.newLabel` gives it.\n\n",
+     "page": "sig/X64.md#type-label"
+    },
+    {
+     "kind": "datatype",
+     "name": "value",
+     "spec": "datatype value = Int of IntInf.int\n               | Sym of {sym : string, add : IntInf.int, md : modifier}\n               | Lab of {label : label, add : IntInf.int}",
+     "doc": "A displacement or an immediate: a number, a symbol plus a number, or a label plus a number; the last two are left to a fixup.\n\n",
+     "page": "sig/X64.md#type-value"
+    },
+    {
+     "kind": "datatype",
+     "name": "mem",
+     "spec": "datatype mem = Base of {base : reg option, index : (reg * int) option, disp : value}\n             | Rip of value",
+     "doc": "A memory operand: base + index \\* scale + displacement, or relative to the next instruction (`%rip`).\n\n",
+     "page": "sig/X64.md#type-mem"
+    },
+    {
+     "kind": "datatype",
+     "name": "operand",
+     "spec": "datatype operand = R of reg\n                 | X of int\n                 | I of value\n                 | M of mem",
+     "doc": "An operand: a general register (its width the instruction's), an xmm register, an immediate, or memory.\n\n",
+     "page": "sig/X64.md#type-operand"
+    },
+    {
+     "kind": "datatype",
+     "name": "alu",
+     "spec": "datatype alu = ADD | OR | ADC | SBB | AND | SUB | XOR | CMP",
+     "doc": "The eight arithmetic and logic operations of the `00`\\-`3F` opcodes.\n\n",
+     "page": "sig/X64.md#type-alu"
+    },
+    {
+     "kind": "datatype",
+     "name": "shift",
+     "spec": "datatype shift = ROL | ROR | RCL | RCR | SHL | SHR | SAR",
+     "doc": "The shifts and rotations of group 2.\n\n",
+     "page": "sig/X64.md#type-shift"
+    },
+    {
+     "kind": "datatype",
+     "name": "unop",
+     "spec": "datatype unop = NOT | NEG | MUL | IMUL | DIV | IDIV",
+     "doc": "The one-operand operations of group 3.\n\n",
+     "page": "sig/X64.md#type-unop"
+    },
+    {
+     "kind": "datatype",
+     "name": "bitop",
+     "spec": "datatype bitop = BT | BTS | BTR | BTC",
+     "doc": "The bit tests.\n\n",
+     "page": "sig/X64.md#type-bitop"
+    },
+    {
+     "kind": "datatype",
+     "name": "count",
+     "spec": "datatype count = One | CL | Count of int",
+     "doc": "A shift's count: one, `%cl`, or an immediate.\n\n",
+     "page": "sig/X64.md#type-count"
+    },
+    {
+     "kind": "datatype",
+     "name": "sse",
+     "spec": "datatype sse = ADDSD | SUBSD | MULSD | DIVSD | SQRTSD | MINSD | MAXSD\n             | ADDSS | SUBSS | MULSS | DIVSS | SQRTSS\n             | UCOMISD | COMISD | UCOMISS | COMISS\n             | ANDPD | ANDNPD | ORPD | XORPD | ANDPS | XORPS | PXOR\n             | CVTSS2SD | CVTSD2SS | MOVAPD | MOVAPS | UNPCKLPD",
+     "doc": "SSE2 operations of the form op xmm/mem, xmm (SD scalar double, SS scalar single, PD/PS packed).\n\n",
+     "page": "sig/X64.md#type-sse"
+    },
+    {
+     "kind": "datatype",
+     "name": "target",
+     "spec": "datatype target = Near of value | Short of value | Ind of operand",
+     "doc": "The target of a call or a jump: `rel32`, `rel8`, or through a register or memory.\n\n",
+     "page": "sig/X64.md#type-target"
+    },
+    {
+     "kind": "datatype",
+     "name": "instr",
+     "spec": "datatype instr =\n    Alu of alu * size * operand * operand\n  | Mov of size * operand * operand\n  | MovAbs of IntInf.int * reg\n  | Movzx of size * size * operand * reg\n  | Movsx of size * size * operand * reg\n  | Lea of size * mem * reg\n  | Test of size * operand * operand\n  | Inc of size * operand\n  | Dec of size * operand\n  | Un of unop * size * operand\n  | Imul2 of size * operand * reg\n  | Imul3 of size * value * operand * reg\n  | Shift of shift * size * count * operand\n  | Bit of bitop * size * operand * operand\n  | Xchg of size * operand * operand\n  | Push of operand\n  | Pop of operand\n  | Call of target\n  | Jmp of target\n  | Jcc of cond * target\n  | Setcc of cond * operand\n  | Cmov of cond * size * operand * reg\n  | Ret | Ud2 | Nop | Hlt | Int3 | Leave\n  | Cqo | Cdq | Cltq | Cwtl\n  | Sse of sse * operand * int\n  | MovSd of operand * operand\n  | MovSs of operand * operand\n  | MovQ of operand * operand\n  | MovD of operand * operand\n  | Cvtsi2sd of size * operand * int\n  | Cvtsi2ss of size * operand * int\n  | Cvttsd2si of size * operand * reg\n  | Cvtsd2si of size * operand * reg\n  | Roundsd of int * operand * int",
+     "doc": "An instruction, its operands in AT&amp;T order: source first, destination last.\n\n",
+     "page": "sig/X64.md#type-instr"
+    },
+    {
+     "kind": "datatype",
+     "name": "fixkind",
+     "spec": "datatype fixkind = PC32 | PLT32 | GOTPCREL | GOTPCRELX | REX_GOTPCRELX\n                 | ABS8 | ABS16 | ABS32 | ABS32S | ABS64 | TPOFF32 | GOTTPOFF | PC8",
+     "doc": "The relocations an instruction asks for, as ELF's x86-64 types (`R_X86_64_PC32` ...).\n\n",
+     "page": "sig/X64.md#type-fixkind"
+    },
+    {
+     "kind": "datatype",
+     "name": "referent",
+     "spec": "datatype referent = ToSymbol of string | ToLabel of label",
+     "doc": "What a fixup names: a symbol, or a label of a code buffer.\n\n",
+     "page": "sig/X64.md#type-referent"
+    },
+    {
+     "kind": "type",
+     "name": "fixup",
+     "spec": "type fixup = {offset : int, kind : fixkind, referent : referent, addend : IntInf.int}",
+     "doc": "A field `offset` bytes into the buffer that holds `referent + addend`, minus the field's own address for the PC-relative kinds, as ELF's RELA wants.\n\n",
+     "page": "sig/X64.md#type-fixup"
+    },
+    {
+     "kind": "exception",
+     "name": "Encode",
+     "spec": "exception Encode of string",
+     "doc": "Raised for an instruction the encoder has no form of, or an operand out of its range.\n\n",
+     "page": "sig/X64.md#exn-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : ByteBuf.t * instr -> fixup list",
+     "doc": "`encode (buf, i)` appends the machine code of `i` to `buf` and returns the fields that name symbols or labels.\n\nIt chooses the forms GNU `as` chooses: the shortest immediate and\ndisplacement, the accumulator forms, `89` for a move between registers,\n`d1` for a shift by one. A `Jmp` or `Jcc` to a value is encoded as given\n(`Near` five or six bytes, `Short` two); `X64Buffer.emit` relaxes jumps\nto labels.\n\n",
+     "page": "sig/X64.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "maxLength",
+     "spec": "val maxLength : int",
+     "doc": "The most bytes one instruction takes: 15.\n\n",
+     "page": "sig/X64.md#val-maxlength"
+    },
+    {
+     "kind": "val",
+     "name": "encodeInto",
+     "spec": "val encodeInto : Word8Array.array * int * fixup list ref * instr -> int",
+     "doc": "`encodeInto (a, p, fixups, i)` writes the machine code of `i` into `a` from `p` and returns where it ends.\n\nThe fields that name symbols or labels go in front of `!fixups`, the\nlast first, with their offsets in `a`. The forms are `encode`'s. The caller leaves room for `maxLength` bytes;\nthe bytes of a field left for a fixup are written as zeros. It is how\n`X64Buffer` encodes, without a copy.\n\n",
+     "page": "sig/X64.md#val-encodeinto"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : instr -> string",
+     "doc": "`toString i` returns the AT&amp;T text of `i`, as GNU `as` reads it; a label is written `.L` and its number.\n\n**Example** `X64.toString (X64.Ret) = \"ret\"`\n\n",
+     "page": "sig/X64.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "imm",
+     "spec": "val imm : int -> value",
+     "doc": "`imm n` is the value `Int (IntInf.fromInt n)`.\n\n",
+     "page": "sig/X64.md#val-imm"
+    },
+    {
+     "kind": "val",
+     "name": "regName",
+     "spec": "val regName : size * reg -> string",
+     "doc": "`regName (size, r)` returns the AT&amp;T name of register `r` at `size`, `\"%eax\"` for `(L, 0)`.\n\n",
+     "page": "sig/X64.md#val-regname"
+    },
+    {
+     "kind": "val",
+     "name": "condName",
+     "spec": "val condName : cond -> string",
+     "doc": "`condName c` returns the mnemonic suffix of `c`, `\"ne\"` for `NotEqual`.\n\n",
+     "page": "sig/X64.md#val-condname"
+    },
+    {
+     "kind": "val",
+     "name": "condCode",
+     "spec": "val condCode : cond -> int",
+     "doc": "`condCode c` returns the encoding of `c`, `0` to `15`.\n\n",
+     "page": "sig/X64.md#val-condcode"
+    },
+    {
+     "kind": "val",
+     "name": "condOfCode",
+     "spec": "val condOfCode : int -> cond",
+     "doc": "`condOfCode n` returns the condition encoded `n`, `0` to `15`; raises `Subscript` otherwise.\n\n",
+     "page": "sig/X64.md#val-condofcode"
+    },
+    {
+     "kind": "val",
+     "name": "fitsS8",
+     "spec": "val fitsS8 : IntInf.int -> bool",
+     "doc": "`fitsS8 n` holds when `n` is in \\[-128, 127\\].\n\n",
+     "page": "sig/X64.md#val-fitss8"
+    },
+    {
+     "kind": "val",
+     "name": "fitsS32",
+     "spec": "val fitsS32 : IntInf.int -> bool",
+     "doc": "`fitsS32 n` holds when `n` is in \\[-2^31, 2^31 - 1\\].\n\n",
+     "page": "sig/X64.md#val-fitss32"
+    },
+    {
+     "kind": "val",
+     "name": "fixkindName",
+     "spec": "val fixkindName : fixkind -> string",
+     "doc": "`fixkindName k` returns the ELF name of `k`, `\"R_X86_64_PLT32\"` for `PLT32`.\n\n",
+     "page": "sig/X64.md#val-fixkindname"
+    },
+    {
+     "kind": "val",
+     "name": "fixkindCode",
+     "spec": "val fixkindCode : fixkind -> int",
+     "doc": "`fixkindCode k` returns the ELF x86-64 relocation number of `k`, `4` for `PLT32`.\n\n",
+     "page": "sig/X64.md#val-fixkindcode"
+    },
+    {
+     "kind": "val",
+     "name": "fixkindSize",
+     "spec": "val fixkindSize : fixkind -> int",
+     "doc": "`fixkindSize k` returns the width of `k`'s field in bytes: 1, 2, 4 or 8.\n\n",
+     "page": "sig/X64.md#val-fixkindsize"
+    },
+    {
+     "kind": "val",
+     "name": "pcRelative",
+     "spec": "val pcRelative : fixkind -> bool",
+     "doc": "`pcRelative k` holds for the kinds relative to the field's address (`PC32`, `PLT32`, the GOT ones, `PC8`).\n\n",
+     "page": "sig/X64.md#val-pcrelative"
+    }
+   ]
+  },
+  "X64_BUFFER": {
+   "doc": "A buffer of x86-64 code with labels: instructions, data and alignment go\nin; out comes the code with its jumps relaxed to the shortest form that\nreaches, its label references resolved, and the fixups left for a linker\n(docs/plans/performance/ir-and-optimization.md, M12, D32 B). The fixups\nare kept to the end, the code buffer variant M12 chose.\n\n**See also** `X64`, `BYTE_BUF`\n\n",
+   "page": "sig/X64_BUFFER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "A buffer of code being built.\n\n",
+     "page": "sig/X64_BUFFER.md#type-t"
+    },
+    {
+     "kind": "datatype",
+     "name": "fill",
+     "spec": "datatype fill = Nops | Zeros",
+     "doc": "How an alignment fills its gap: with NOP instructions (GNU as's\npatterns, longest first), or with zero bytes.\n\n",
+     "page": "sig/X64_BUFFER.md#type-fill"
+    },
+    {
+     "kind": "type",
+     "name": "fixup",
+     "spec": "type fixup = {offset : int, kind : X64.fixkind, referent : X64.referent, addend : IntInf.int, branch : bool}",
+     "doc": "A fixup that `finish` leaves, at its final offset in the code. `branch`\ntells that it is the target of a `call`, `jmp` or `jcc`.\n\n",
+     "page": "sig/X64_BUFFER.md#type-fixup"
+    },
+    {
+     "kind": "type",
+     "name": "result",
+     "spec": "type result = {code : Word8Vector.vector, fixups : fixup list, labelOffset : X64.label -> int option,\n               align : int, short : int, long : int, passes : int}",
+     "doc": "What `finish` makes: the code, the fixups it left, the labels' offsets and its counts.\n\nThe fixups it did not resolve are by offset; a label never bound has\nthe offset `NONE`; `align` is the largest alignment asked for; `short`\nand `long` count the branches it made short and long, and `passes` the\npasses it took to decide.\n\n",
+     "page": "sig/X64_BUFFER.md#type-result"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : unit -> t",
+     "doc": "`new ()` is an empty buffer.\n\n",
+     "page": "sig/X64_BUFFER.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "newLabel",
+     "spec": "val newLabel : t -> X64.label",
+     "doc": "`newLabel b` is a label of `b`, not yet bound to a place.\n\n",
+     "page": "sig/X64_BUFFER.md#val-newlabel"
+    },
+    {
+     "kind": "val",
+     "name": "bind",
+     "spec": "val bind : t * X64.label -> unit",
+     "doc": "`bind (b, l)` puts `l` at the end of `b`, where the next instruction or\ndatum goes. Raises `X64.Encode` if `l` is bound already.\n\n",
+     "page": "sig/X64_BUFFER.md#val-bind"
+    },
+    {
+     "kind": "val",
+     "name": "here",
+     "spec": "val here : t -> X64.label",
+     "doc": "`here b` is a new label bound at the end of `b`.\n\n",
+     "page": "sig/X64_BUFFER.md#val-here"
+    },
+    {
+     "kind": "val",
+     "name": "external",
+     "spec": "val external : t * X64.label -> unit",
+     "doc": "`external (b, l)` makes the references to `l` stay fixups and the jumps to it long.\n\nA linker may move what `l` names: a weak symbol. `l` may still be\nbound, and its offset is still known.\n\n",
+     "page": "sig/X64_BUFFER.md#val-external"
+    },
+    {
+     "kind": "val",
+     "name": "emit",
+     "spec": "val emit : t * X64.instr -> unit",
+     "doc": "`emit (b, i)` appends the instruction `i`.\n\nA `Lab` operand is resolved by `finish`; a `jmp` or `jcc` to one stays\nthe long form here, which `jump` would shorten.\n\n**Example** `let val b = X64Buffer.new () in X64Buffer.emit (b, X64.Ret); #code (X64Buffer.finish (b, fn _ => true)) = Word8Vector.fromList [0wxC3] end`\n\n",
+     "page": "sig/X64_BUFFER.md#val-emit"
+    },
+    {
+     "kind": "val",
+     "name": "jump",
+     "spec": "val jump : t * X64.cond option * X64.value -> unit",
+     "doc": "`jump (b, c, v)` appends a `jmp` (`c = NONE`) or `jcc` to `v`, as short as reaches when `v` is a label.\n\nTo a label (`Lab`) it is the shortest form that reaches, as GNU as\ndecides: each starts short and only grows. To anything else it is the\nnear form.\n\n**Example** `let val b = X64Buffer.new () val l = X64Buffer.newLabel b in X64Buffer.bind (b, l); X64Buffer.jump (b, NONE, X64.Lab {label = l, add = IntInf.fromInt 0}); #code (X64Buffer.finish (b, fn _ => true)) = Word8Vector.fromList [0wxEB, 0wxFE] end`\n\n",
+     "page": "sig/X64_BUFFER.md#val-jump"
+    },
+    {
+     "kind": "val",
+     "name": "bytes",
+     "spec": "val bytes : t * Word8Vector.vector -> unit",
+     "doc": "`bytes (b, v)` appends the bytes of `v` as data.\n\n",
+     "page": "sig/X64_BUFFER.md#val-bytes"
+    },
+    {
+     "kind": "val",
+     "name": "zeros",
+     "spec": "val zeros : t * int -> unit",
+     "doc": "`zeros (b, n)` appends `n` zero bytes as data.\n\n",
+     "page": "sig/X64_BUFFER.md#val-zeros"
+    },
+    {
+     "kind": "val",
+     "name": "data",
+     "spec": "val data : t * int * X64.value -> unit",
+     "doc": "`data (b, n, v)` appends `v` in `n` bytes (1, 2, 4 or 8), little-endian.\nA symbol or label leaves an absolute fixup (`ABS8` to `ABS64`).\n\n",
+     "page": "sig/X64_BUFFER.md#val-data"
+    },
+    {
+     "kind": "val",
+     "name": "align",
+     "spec": "val align : t * int * fill -> unit",
+     "doc": "`align (b, n, f)` pads `b` to a multiple of `n` bytes, a power of two, filling the gap by `f`.\n\nLike GNU as, a NOP fill right after data starts with a one-byte NOP.\nRaises `X64.Encode` unless `n` is a power of two.\n\n",
+     "page": "sig/X64_BUFFER.md#val-align"
+    },
+    {
+     "kind": "val",
+     "name": "finish",
+     "spec": "val finish : t * (fixup -> bool) -> result",
+     "doc": "`finish (b, resolve)` lays the code out and returns it with the fixups it did not resolve.\n\nIt resolves the PC-relative fixups (`PC32`, `PLT32`, `PC8`) to labels\nbound in `b`, not external, for which `resolve` holds. A jump to a label\nthat is unbound or external is long, its fixup `PLT32` with `branch`\nset. Raises `X64.Encode` if a short jump does not reach.\n\n",
+     "page": "sig/X64_BUFFER.md#val-finish"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "X64": "X64",
+  "X64Buffer": "X64_BUFFER"
+ }
+}

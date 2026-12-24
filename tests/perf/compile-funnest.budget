@@ -2,6 +2,6 @@ generate funnest 8 2 8
 compile @gen
 nostack the front end's cost on the module language, the same on both VMs: measured on Rune as shipped alone
 scale funnest 12 2 8 1.1
-instructions 146296097
-bytes 175231821
-objects 5617969
+instructions 133205622
+bytes 155797752
+objects 4897619

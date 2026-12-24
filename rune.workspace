@@ -6,4 +6,3 @@ target runedoc = runedoc.build end
 target runeffi = runeffi.build end
 target runeisa = runeisa.build end
 target runelsp = runelsp.build end
-target runeopt = runeopt.build end

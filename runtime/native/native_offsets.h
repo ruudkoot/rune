@@ -1,10 +1,9 @@
-/* runtime/native/native_offsets.h -- what code outside the VM's C needs to know of its
-   layout, by name: the offsets of the fields runeopt's code and the JIT's
-   templates read and write, the sizes, and the numbers of the tags and
-   kinds. One list (an X-macro), so that runtime/native/native_offsets.c, which prints
-   it as assembler directives for runeopt's programs, and the text backend
-   of the JIT's assembler (runtime/register/jit/asm_text.c), which prints the names
-   in the templates it renders, cannot disagree. NATIVE_OFFSETS(X) applies
+/* runtime/native/native_offsets.h -- what native code needs to know of the
+   VM's layout, by name: the offsets of the fields it reads and writes, the
+   sizes, and the numbers of the tags and kinds. One list (an X-macro), from
+   which bin/runenative-templates (runtime/register/jit/templates.c) writes
+   lib/native/native_layout.sml, with the register VM's own
+   (runtime/register/jit/native_layout.h). NATIVE_OFFSETS(X) applies
    X(name, value) to every entry. */
 #ifndef RUNE_NATIVE_OFFSETS_H
 #define RUNE_NATIVE_OFFSETS_H
@@ -37,12 +36,37 @@
     X("VM_OBJECTS_ALLOCATED", offsetof(VM, objects_allocated)) \
     X("VM_GC_STRESS", offsetof(VM, gc_stress)) \
     X("VM_REAL_ZERO", offsetof(VM, real_boxes)) \
+    X("VM_ALLOC_LIMIT", offsetof(VM, alloc_limit)) \
+    X("VM_STACK_ROOM", offsetof(VM, stack_room)) \
+    X("VM_RAW_DELTA", offsetof(VM, raw_delta)) \
+    X("VM_INTERRUPT", offsetof(VM, interrupt)) \
+    X("VM_TOP_LIVE", offsetof(VM, top_live)) \
+    X("VM_TOP_FRAME", offsetof(VM, top_frame)) \
+    X("VM_FUNC", offsetof(VM, func)) \
+    X("VM_JIT_CALLS", offsetof(VM, jit_calls)) \
+    X("VM_HANDLERS", offsetof(VM, handlers)) \
+    X("VM_HANDLERS_CAP", offsetof(VM, handlers_cap)) \
+    X("VM_DBG", offsetof(VM, dbg)) \
+    X("VM_RAISE_MARK", offsetof(VM, raise_mark)) \
+    X("VM_RETS", offsetof(VM, rets)) \
+    X("VM_FUNCS", offsetof(VM, prog.funcs)) \
+    X("VM_LINKED", offsetof(VM, linked)) \
+    X("VM_RET_WORD", offsetof(VM, ret_word)) \
+    X("VM_BARRIER_STUB", offsetof(VM, barrier_stub)) \
+    X("VM_BARRIER_WORD", offsetof(VM, barrier_word)) \
+    X("HANDLER_SIZE", sizeof(Handler)) \
+    X("HANDLER_PC", offsetof(Handler, pc)) \
+    X("HANDLER_FUNC", offsetof(Handler, func)) \
+    X("HANDLER_SP", offsetof(Handler, sp)) \
+    X("HANDLER_FP", offsetof(Handler, fp)) \
+    X("HANDLER_NATIVE", offsetof(Handler, native)) \
+    X("FUNCTION_SIZE", sizeof(Function)) \
+    X("FUNCTION_NLOCALS", offsetof(Function, nlocals)) \
     X("FRAME_SIZE", sizeof(Frame)) \
     X("FRAME_FUNC", offsetof(Frame, func)) \
     X("FRAME_RET_PC", offsetof(Frame, ret_pc)) \
     X("FRAME_BASE", offsetof(Frame, base)) \
     X("FRAME_CLOSURE", offsetof(Frame, closure)) \
-    X("FRAME_NATIVE_RET", offsetof(Frame, native_ret)) \
     X("OBJ_KIND", offsetof(Obj, kind)) \
     X("OBJ_CONTAG", offsetof(Obj, contag)) \
     X("OBJ_LEN", offsetof(Obj, len)) \

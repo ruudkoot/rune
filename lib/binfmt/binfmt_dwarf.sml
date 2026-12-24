@@ -1,5 +1,7 @@
 (* DWARF v2-v5 .debug_line, .debug_info/.debug_abbrev, and .eh_frame CFI
-   decoder, evaluator, and encoder (docs/plans/lib/binfmt.md, M7).
+   decoder, evaluator, and encoder (docs/plans/lib/binfmt.md, M7), the last
+   of v4, for addresses known or left to a linker (docs/plans/performance/
+   ir-and-optimization.md, M17).
 
    Implements: BINFMT_DWARF *)
 structure BinfmtDwarf :> BINFMT_DWARF =
@@ -19,7 +21,13 @@ struct
   datatype cfi_op =
       CfaAdvanceLoc of int | CfaDefCfa of int * int | CfaDefCfaRegister of int
     | CfaDefCfaOffset of int | CfaOffset of int * int | CfaSameValue of int
-    | CfaRestore of int | CfaNop
+    | CfaRestore of int | CfaNop | CfaUndefined of int
+    | CfaDefCfaExpression of Word8Vector.vector | CfaExpression of int * Word8Vector.vector
+    | CfaValExpression of int * Word8Vector.vector
+
+  datatype dw_op =
+      OpConst of int | OpRegister of int * int | OpPlusConst of int | OpDeref | OpDerefSize of int | OpDup | OpDrop | OpSwap
+    | OpAnd | OpMinus | OpMul | OpNeg | OpPlus | OpShl | OpShr | OpShra | OpEq | OpNe | OpChoose of dw_op list * dw_op list
 
   type cie = {offset : int, version : int, augmentation : string, codeAlign : int, dataAlign : int, retAddrReg : int, fdeEncoding : int, initialOps : cfi_op list}
   type fde = {offset : int, cieOffset : int, pcBegin : IntInf.int, pcRange : IntInf.int, ops : cfi_op list}
@@ -227,68 +235,139 @@ struct
 
   (* ---- DWARF v4 .debug_line Encoder ---- *)
 
-  fun encodeLineProgramV4 {order = ord, addressSize, directories, files, rows, endAddress} : Word8Vector.vector =
+  (* LEB128 of an int, which a line table is mostly made of (Leb128 takes an IntInf.int) *)
+  fun uleb (b, n) =
+    if n < 128 then ByteBuf.pushIntByte (b, n) else (ByteBuf.pushIntByte (b, n mod 128 + 128); uleb (b, n div 128))
+  fun sleb (b, n) =
+    let val low = n mod 128 val rest = n div 128
+    in
+      if (rest = 0 andalso low < 64) orelse (rest = ~1 andalso low >= 64) then ByteBuf.pushIntByte (b, low)
+      else (ByteBuf.pushIntByte (b, low + 128); sleb (b, rest))
+    end
+
+  (* the special opcodes GNU as uses: a line's advance from -5 to 8, and what is left for the address's *)
+  val lineBase = ~5
+  val lineRange = 14
+  val opcodeBase = 13
+  val constAdvance = (255 - opcodeBase) div lineRange   (* DW_LNS_const_add_pc's *)
+
+  (* one row: the address advanced by da >= 0 and the line by dl, in one byte where a special opcode says both *)
+  fun pushRow (prog, da, dl) =
+    let
+      val near = dl >= lineBase andalso dl < lineBase + lineRange
+      val () = if near then () else (ByteBuf.pushByte (prog, 0w3); sleb (prog, dl))
+      val base = opcodeBase - lineBase + (if near then dl else 0)
+      fun fits a = a <= constAdvance andalso base + lineRange * a <= 255
+      fun special a = ByteBuf.pushIntByte (prog, base + lineRange * a)
+    in
+      if fits da then special da
+      else if da >= constAdvance andalso fits (da - constAdvance) then (ByteBuf.pushByte (prog, 0w8); special (da - constAdvance))
+      else (ByteBuf.pushByte (prog, 0w2); uleb (prog, da); special 0)
+    end
+  fun pushFile (prog, f) = (ByteBuf.pushByte (prog, 0w4); uleb (prog, f))
+  fun pushColumn (prog, c) = (ByteBuf.pushByte (prog, 0w5); uleb (prog, c))
+  (* DW_LNE_set_address, its address by push *)
+  fun pushSetAddress (prog, addressSize, push) =
+    (ByteBuf.pushByte (prog, 0w0); uleb (prog, 1 + addressSize); ByteBuf.pushByte (prog, 0w2); push prog)
+  fun pushEndSequence prog = (ByteBuf.pushByte (prog, 0w0); ByteBuf.pushByte (prog, 0w1); ByteBuf.pushByte (prog, 0w1))
+
+  (* the unit of a line number program, and where in it the program begins *)
+  fun lineUnitV4 (ord, directories, files : (string * int) list, prog) : Word8Vector.vector * int =
     let
       val hdr = ByteBuf.new 128
+      fun str s = (ByteBuf.pushString (hdr, s); ByteBuf.pushByte (hdr, 0w0))
       val () = (
         ByteBuf.pushIntByte (hdr, 1);   (* minimum_instruction_length *)
         ByteBuf.pushIntByte (hdr, 1);   (* maximum_operations_per_instruction *)
         ByteBuf.pushIntByte (hdr, 1);   (* default_is_stmt *)
-        ByteBuf.pushIntByte (hdr, 251); (* line_base = -5 *)
-        ByteBuf.pushIntByte (hdr, 14);  (* line_range = 14 *)
-        ByteBuf.pushIntByte (hdr, 13);  (* opcode_base = 13 *)
+        ByteBuf.pushIntByte (hdr, lineBase + 256);
+        ByteBuf.pushIntByte (hdr, lineRange);
+        ByteBuf.pushIntByte (hdr, opcodeBase);
         List.app (fn l => ByteBuf.pushIntByte (hdr, l)) [0, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 1];
-        List.app (fn d => (ByteBuf.pushString (hdr, d); ByteBuf.pushByte (hdr, 0w0))) directories;
+        List.app str directories;
         ByteBuf.pushByte (hdr, 0w0);
-        List.app (fn (fnm, di) => (
-          ByteBuf.pushString (hdr, fnm); ByteBuf.pushByte (hdr, 0w0);
-          Leb128.pushUnsigned (hdr, IntInf.fromInt di);
-          Leb128.pushUnsigned (hdr, IntInf.fromInt 0);
-          Leb128.pushUnsigned (hdr, IntInf.fromInt 0)
-        )) files;
+        List.app (fn (fnm, di) => (str fnm; uleb (hdr, di); uleb (hdr, 0); uleb (hdr, 0))) files;
         ByteBuf.pushByte (hdr, 0w0)
       )
-      val hdrVec = ByteBuf.toVector hdr
+      val nhdr = ByteBuf.length hdr
+      val unitLen = 2 + 4 + nhdr + ByteBuf.length prog
+      val out = ByteBuf.new (4 + unitLen)
+    in
+      ByteBuf.pushU32 ord (out, Word32.fromInt unitLen);
+      ByteBuf.pushU16 ord (out, 4);
+      ByteBuf.pushU32 ord (out, Word32.fromInt nhdr);
+      ByteBuf.pushBytes (out, ByteBuf.toVector hdr);
+      ByteBuf.pushBytes (out, ByteBuf.toVector prog);
+      (ByteBuf.toVector out, 10 + nhdr)
+    end
+
+  fun encodeLineProgramV4 {order = ord, addressSize, directories, files, rows, endAddress} : Word8Vector.vector =
+    let
       val prog = ByteBuf.new 128
-      val curAddr = ref (IntInf.fromInt 0)
+      val zero = IntInf.fromInt 0
+      val curAddr = ref (NONE : IntInf.int option)
       val curFile = ref 1
       val curLine = ref 1
       val curCol = ref 0
       val curStmt = ref true
-      val setInitial = ref false
+      fun setAddress a =
+        pushSetAddress (prog, addressSize, fn b => if addressSize = 8 then ByteBuf.pushU64 ord (b, a)
+                                                   else ByteBuf.pushU32 ord (b, Word32.fromLargeInt a))
+      (* how far a is from the row before, set anew at first, where it lies before that or far past it *)
+      fun advanceTo a =
+        let
+          val near = case !curAddr of
+                       SOME c => let val d = IntInf.- (a, c)
+                                 in if IntInf.>= (d, zero) andalso IntInf.< (d, IntInf.fromInt 1048576)
+                                    then SOME (IntInf.toInt d) else NONE end
+                     | NONE => NONE
+        in curAddr := SOME a; case near of SOME d => d | NONE => (setAddress a; 0) end
+    in
+      List.app (fn {address, fileIndex, line, column, isStmt} =>
+                  let val da = advanceTo address
+                  in
+                    if fileIndex <> !curFile then (pushFile (prog, fileIndex); curFile := fileIndex) else ();
+                    if column <> !curCol then (pushColumn (prog, column); curCol := column) else ();
+                    if isStmt <> !curStmt then (ByteBuf.pushByte (prog, 0w6); curStmt := isStmt) else ();
+                    pushRow (prog, da, line - !curLine);
+                    curLine := line
+                  end) rows;
+      (case advanceTo endAddress of 0 => () | d => (ByteBuf.pushByte (prog, 0w2); uleb (prog, d)));
+      pushEndSequence prog;
+      #1 (lineUnitV4 (ord, directories, files, prog))
+    end
 
-      fun pushSetAddr a =
-        (ByteBuf.pushByte (prog, 0w0);
-         Leb128.pushUnsigned (prog, IntInf.fromInt (1 + addressSize));
-         ByteBuf.pushByte (prog, 0w2);
-         if addressSize = 8 then ByteBuf.pushU64 ord (prog, a) else ByteBuf.pushU32 ord (prog, Word32.fromLargeInt a))
+  (* ---- Sections of a relocatable object: the places left to a linker ---- *)
 
-      val () = List.app (fn {address, fileIndex, line, column, isStmt} => (
-        if not (!setInitial) then (pushSetAddr address; curAddr := address; setInitial := true)
-        else if IntInf.> (address, !curAddr) then (ByteBuf.pushByte (prog, 0w2); Leb128.pushUnsigned (prog, IntInf.- (address, !curAddr)); curAddr := address)
-        else if address <> !curAddr then (pushSetAddr address; curAddr := address)
-        else ();
-        if fileIndex <> !curFile then (ByteBuf.pushByte (prog, 0w4); Leb128.pushUnsigned (prog, IntInf.fromInt fileIndex); curFile := fileIndex) else ();
-        if line <> !curLine then (ByteBuf.pushByte (prog, 0w3); Leb128.pushSigned (prog, IntInf.fromInt (line - !curLine)); curLine := line) else ();
-        if column <> !curCol then (ByteBuf.pushByte (prog, 0w5); Leb128.pushUnsigned (prog, IntInf.fromInt column); curCol := column) else ();
-        if isStmt <> !curStmt then (ByteBuf.pushByte (prog, 0w6); curStmt := isStmt) else ();
-        ByteBuf.pushByte (prog, 0w1) (* DW_LNS_copy *)
-      )) rows
-      val () = (
-        if IntInf.> (endAddress, !curAddr) then (ByteBuf.pushByte (prog, 0w2); Leb128.pushUnsigned (prog, IntInf.- (endAddress, !curAddr))) else ();
-        ByteBuf.pushByte (prog, 0w0); ByteBuf.pushByte (prog, 0w1); ByteBuf.pushByte (prog, 0w1) (* DW_LNE_end_sequence *)
-      )
-      val progVec = ByteBuf.toVector prog
-      val unitLen = 2 + 4 + Word8Vector.length hdrVec + Word8Vector.length progVec
-      val out = ByteBuf.new (4 + unitLen)
-      val () = (
-        ByteBuf.pushU32 ord (out, Word32.fromInt unitLen);
-        ByteBuf.pushU16 ord (out, 4);
-        ByteBuf.pushU32 ord (out, Word32.fromInt (Word8Vector.length hdrVec));
-        ByteBuf.pushBytes (out, hdrVec);
-        ByteBuf.pushBytes (out, progVec)
-      )
-    in ByteBuf.toVector out end
+  datatype place = InCode of int | InLines | InAbbrevs | InFrames of int
+  type object_section = {bytes : Word8Vector.vector, places : (int * place) list}
+
+  fun objectLines {order = ord, addressSize, directories, files,
+                   rows : {at : int, file : int, line : int, column : int} list, begins, size} : object_section =
+    let
+      val prog = ByteBuf.new 4096
+      val from = case rows of {at, ...} :: _ => at | [] => 0
+      val () = pushSetAddress (prog, addressSize, fn b => ByteBuf.pushZeros (b, addressSize))
+      val addressAt = ByteBuf.length prog - addressSize
+      fun after (a, begins) = case begins of b :: later => if b < a then after (a, later) else begins | [] => []
+      fun go ([], _, at, _, _, _) = at
+        | go ({at = a, file, line, column} :: rest, begins, at, f, l, c) =
+            let val begins = after (a, begins)
+            in
+              if a < at then E.fail (E.InvalidDwarf, "DWARF-ROWS", "the rows of a line table not by address") else ();
+              if file <> f then pushFile (prog, file) else ();
+              if column <> c then pushColumn (prog, column) else ();
+              pushRow (prog, a - at, line - l);
+              (* DW_LNS_set_prologue_end, on the second, since lldb keeps the last row of an address *)
+              case begins of b :: _ => if b = a then (ByteBuf.pushByte (prog, 0w10); pushRow (prog, 0, 0)) else () | [] => ();
+              go (rest, begins, a, file, line, column)
+            end
+      val last = go (rows, begins, from, 1, 1, 0)
+      val () = if size < last then E.fail (E.InvalidDwarf, "DWARF-ROWS", "a line table's row past the code") else ()
+      val () = if size > last then (ByteBuf.pushByte (prog, 0w2); uleb (prog, size - last)) else ()
+      val () = pushEndSequence prog
+      val (bytes, start) = lineUnitV4 (ord, directories, files, prog)
+    in {bytes = bytes, places = [(start + addressAt, InCode from)]} end
 
   (* ---- .debug_info & .debug_abbrev Decoder & v4 Encoder ---- *)
 
@@ -415,62 +494,72 @@ struct
           in lpUnits (uEnd, cu :: acc) end
     in lpUnits (0, []) end
 
-  fun encodeCompileUnitV4 {order = ord, addressSize, cu : compile_unit} : {debugInfo : Word8Vector.vector, debugAbbrev : Word8Vector.vector} =
+  (* a compilation unit of version 4 with its functions, each address by
+     push, whose own word it is, and the line program's offset by lines *)
+  fun unitV4 {ord, addressSize, producer, name, compDir, low, size, lines, subs, push} :
+        {debugInfo : ByteBuf.t, debugAbbrev : Word8Vector.vector} =
     let
       val ab = ByteBuf.new 64
-      fun u b n = Leb128.pushUnsigned (b, IntInf.fromInt n)
-      val hasSubs = not (null (#subprograms cu))
-      val () = (
-        (* Abbrev 1: DW_TAG_compile_unit *)
-        u ab 1; u ab 0x11; ByteBuf.pushIntByte (ab, if hasSubs then 1 else 0);
-        u ab 0x25; u ab 0x08; (* producer string *)
-        u ab 0x03; u ab 0x08; (* name string *)
-        u ab 0x1B; u ab 0x08; (* comp_dir string *)
-        u ab 0x11; u ab 0x01; (* low_pc addr *)
-        u ab 0x12; u ab 0x06; (* high_pc data4 offset *)
-        (case #stmtListOffset cu of SOME _ => (u ab 0x10; u ab 0x17) | NONE => ());
-        u ab 0; u ab 0;
-        (* Abbrev 2: DW_TAG_subprogram *)
-        if hasSubs then (
-          u ab 2; u ab 0x2E; ByteBuf.pushByte (ab, 0w0);
-          u ab 0x03; u ab 0x08; (* name *)
-          u ab 0x11; u ab 0x01; (* low_pc *)
-          u ab 0x12; u ab 0x06; (* high_pc data4 *)
-          u ab 0; u ab 0
-        ) else ();
-        u ab 0
-      )
-      val body = ByteBuf.new 128
-      fun pushAddr a = if addressSize = 8 then ByteBuf.pushU64 ord (body, a) else ByteBuf.pushU32 ord (body, Word32.fromLargeInt a)
-      fun pushStr s = (ByteBuf.pushString (body, s); ByteBuf.pushByte (body, 0w0))
-      val () = (
-        ByteBuf.pushU16 ord (body, 4);
-        ByteBuf.pushU32 ord (body, 0w0); (* abbrev_offset *)
-        ByteBuf.pushIntByte (body, addressSize);
-        u body 1;
-        pushStr (#producer cu);
-        pushStr (#name cu);
-        pushStr (#compDir cu);
-        pushAddr (#lowPc cu);
-        ByteBuf.pushU32 ord (body, Word32.fromLargeInt (IntInf.- (#highPc cu, #lowPc cu)));
-        (case #stmtListOffset cu of SOME sl => ByteBuf.pushU32 ord (body, Word32.fromLargeInt sl) | NONE => ());
-        List.app (fn sp => (
-          u body 2;
-          pushStr (#name sp);
-          pushAddr (#lowPc sp);
-          ByteBuf.pushU32 ord (body, Word32.fromLargeInt (IntInf.- (#highPc sp, #lowPc sp)))
-        )) (#subprograms cu);
-        if hasSubs then ByteBuf.pushByte (body, 0w0) else ()
-      )
-      val bVec = ByteBuf.toVector body
-      val info = ByteBuf.new (4 + Word8Vector.length bVec)
-      val () = (ByteBuf.pushU32 ord (info, Word32.fromInt (Word8Vector.length bVec)); ByteBuf.pushBytes (info, bVec))
-    in {debugInfo = ByteBuf.toVector info, debugAbbrev = ByteBuf.toVector ab} end
+      val hasSubs = not (null subs)
+      fun abbrev (code, tag, children, attrs) =
+        (uleb (ab, code); uleb (ab, tag); ByteBuf.pushIntByte (ab, if children then 1 else 0);
+         List.app (fn (at, form) => (uleb (ab, at); uleb (ab, form))) attrs; uleb (ab, 0); uleb (ab, 0))
+      val () = abbrev (1, 0x11, hasSubs,   (* DW_TAG_compile_unit: producer, name, comp_dir as strings, low_pc an address, *)
+                       [(0x25, 0x08), (0x03, 0x08), (0x1B, 0x08), (0x11, 0x01), (0x12, 0x06)]   (* high_pc its size *)
+                       @ (if isSome lines then [(0x10, 0x17)] else []))
+      val () = if hasSubs then abbrev (2, 0x2E, false, [(0x03, 0x08), (0x11, 0x01), (0x12, 0x06)]) (* DW_TAG_subprogram *)
+               else ()
+      val () = uleb (ab, 0)
+      val out = ByteBuf.new (128 + 32 * length subs)
+      fun str s = (ByteBuf.pushString (out, s); ByteBuf.pushByte (out, 0w0))
+    in
+      ByteBuf.pushU32 ord (out, 0w0);   (* unit_length, below *)
+      ByteBuf.pushU16 ord (out, 4);
+      ByteBuf.pushU32 ord (out, 0w0);   (* the abbreviations' offset *)
+      ByteBuf.pushIntByte (out, addressSize);
+      uleb (out, 1); str producer; str name; str compDir; push (out, low); ByteBuf.pushU32 ord (out, size);
+      (case lines of SOME f => f out | NONE => ());
+      List.app (fn (nm, start, n) => (uleb (out, 2); str nm; push (out, start); ByteBuf.pushU32 ord (out, n))) subs;
+      if hasSubs then ByteBuf.pushByte (out, 0w0) else ();
+      let val len = ByteBuf.new 4
+      in
+        ByteBuf.pushU32 ord (len, Word32.fromInt (ByteBuf.length out - 4));
+        Word8Vector.appi (fn (i, w) => ByteBuf.update (out, i, w)) (ByteBuf.toVector len)
+      end;
+      {debugInfo = out, debugAbbrev = ByteBuf.toVector ab}
+    end
+
+  fun encodeCompileUnitV4 {order = ord, addressSize, cu : compile_unit} : {debugInfo : Word8Vector.vector, debugAbbrev : Word8Vector.vector} =
+    let
+      fun sizeOf (lo, hi) = Word32.fromLargeInt (IntInf.- (hi, lo))
+      val {debugInfo, debugAbbrev} =
+        unitV4 {ord = ord, addressSize = addressSize, producer = #producer cu, name = #name cu, compDir = #compDir cu,
+                low = #lowPc cu, size = sizeOf (#lowPc cu, #highPc cu),
+                lines = Option.map (fn sl => fn b => ByteBuf.pushU32 ord (b, Word32.fromLargeInt sl)) (#stmtListOffset cu),
+                subs = List.map (fn {name, lowPc, highPc} => (name, lowPc, sizeOf (lowPc, highPc))) (#subprograms cu),
+                push = fn (b, a) => if addressSize = 8 then ByteBuf.pushU64 ord (b, a) else ByteBuf.pushU32 ord (b, Word32.fromLargeInt a)}
+    in {debugInfo = ByteBuf.toVector debugInfo, debugAbbrev = debugAbbrev} end
+
+  fun objectUnit {order = ord, addressSize, producer, name, compDir, size,
+                  functions : {name : string, start : int, size : int} list} =
+    let
+      val places = ref [(6, InAbbrevs)]
+      fun leave (b, n, p) = (places := (ByteBuf.length b, p) :: !places; ByteBuf.pushZeros (b, n))
+      val {debugInfo, debugAbbrev} =
+        unitV4 {ord = ord, addressSize = addressSize, producer = producer, name = name, compDir = compDir, low = 0,
+                size = Word32.fromInt size, lines = SOME (fn b => leave (b, 4, InLines)),
+                subs = List.map (fn {name, start, size} => (name, start, Word32.fromInt size)) functions,
+                push = fn (b, a) => leave (b, addressSize, InCode a)}
+    in
+      {debugInfo = {bytes = ByteBuf.toVector debugInfo, places = List.rev (!places)} : object_section, debugAbbrev = debugAbbrev}
+    end
 
   (* ---- .eh_frame CFI Decoder, Evaluator & x86-64 Encoder ---- *)
 
   fun decodeCfiOps (v : Word8Vector.vector, start : int, stop : int, codeAl : int, dataAl : int) : cfi_op list =
     let
+      (* an expression: its length and its bytes *)
+      fun block p = let val (n, p1) = rdUleb (v, p) val n = IntInf.toInt n in (subVec (v, p1, n), p1 + n) end
       fun lp (p, acc) =
         if p >= stop then List.rev acc
         else
@@ -487,17 +576,26 @@ struct
                 0x00 => lp (p + 1, CfaNop :: acc)
               | 0x02 => lp (p + 2, CfaAdvanceLoc (Binary.getU8 (v, p + 1) * codeAl) :: acc)
               | 0x03 => lp (p + 3, CfaAdvanceLoc (Binary.getU16LE (v, p + 1) * codeAl) :: acc)
+              | 0x04 => lp (p + 5, CfaAdvanceLoc (Option.getOpt (Binary.u32ToInt (Binary.getU32LE (v, p + 1)), 0) * codeAl) :: acc)
+              | 0x07 => let val (r, p1) = rdUleb (v, p + 1) in lp (p1, CfaUndefined (IntInf.toInt r) :: acc) end
               | 0x08 => let val (r, p1) = rdUleb (v, p + 1) in lp (p1, CfaSameValue (IntInf.toInt r) :: acc) end
               | 0x0C =>
                   let val (r, p1) = rdUleb (v, p + 1) val (o1, p2) = rdUleb (v, p1)
                   in lp (p2, CfaDefCfa (IntInf.toInt r, IntInf.toInt o1) :: acc) end
               | 0x0D => let val (r, p1) = rdUleb (v, p + 1) in lp (p1, CfaDefCfaRegister (IntInf.toInt r) :: acc) end
               | 0x0E => let val (o1, p1) = rdUleb (v, p + 1) in lp (p1, CfaDefCfaOffset (IntInf.toInt o1) :: acc) end
+              | 0x0F => let val (e, p1) = block (p + 1) in lp (p1, CfaDefCfaExpression e :: acc) end
+              | 0x10 => let val (r, p1) = rdUleb (v, p + 1) val (e, p2) = block p1 in lp (p2, CfaExpression (IntInf.toInt r, e) :: acc) end
+              | 0x16 => let val (r, p1) = rdUleb (v, p + 1) val (e, p2) = block p1 in lp (p2, CfaValExpression (IntInf.toInt r, e) :: acc) end
               | _ => List.rev acc
           end
     in lp (start, []) end
 
-  fun decodeEhFrame {order = ord, addressSize, sectionVaddr} (v : Word8Vector.vector) : {cies : cie list, fdes : fde list} =
+  (* the records of .eh_frame, whose CIEs' id is 0 and whose FDEs say how
+     far before them theirs is, or of .debug_frame, where the id is
+     0xFFFFFFFF, an FDE says where its CIE is and from version 4 on a CIE has
+     the sizes of an address and of a segment's number *)
+  fun decodeFrames (debugFrame, {order = ord, addressSize, sectionVaddr}) (v : Word8Vector.vector) : {cies : cie list, fdes : fde list} =
     let
       val n = Word8Vector.length v
       val ciesRev = ref ([] : cie list)
@@ -528,12 +626,13 @@ struct
             else
               let
                 val recEnd = off + 4 + len
-                val cieId = Option.getOpt (Binary.u32ToInt (Binary.getU32 ord (v, off + 4)), 0)
+                val id = Binary.getU32 ord (v, off + 4)
                 val () =
-                  if cieId = 0 then (* CIE *)
+                  if id = (if debugFrame then 0wxFFFFFFFF else 0w0) then (* CIE *)
                     let
                       val ver = Binary.getU8 (v, off + 8)
                       val (aug, p1) = readCStr (v, off + 9)
+                      val p1 = if debugFrame andalso ver >= 4 then p1 + 2 else p1
                       val (ca, p2) = rdUleb (v, p1)
                       val (da, p3) = rdSleb (v, p2)
                       val (ra, p4) = if ver >= 3 then rdUleb (v, p3) else (IntInf.fromInt (Binary.getU8 (v, p3)), p3 + 1)
@@ -551,7 +650,8 @@ struct
                     end
                   else (* FDE *)
                     let
-                      val cieOff = (off + 4) - cieId
+                      val given = Option.getOpt (Binary.u32ToInt id, 0)
+                      val cieOff = if debugFrame then given else (off + 4) - given
                       val cieOpt = List.find (fn c => #offset c = cieOff) (!ciesRev)
                       val (enc, ca, da, hasZ) =
                         case cieOpt of
@@ -569,6 +669,8 @@ struct
           end
       val () = lp 0
     in {cies = List.rev (!ciesRev), fdes = List.rev (!fdesRev)} end
+  fun decodeEhFrame section = decodeFrames (false, section)
+  fun decodeDebugFrame {order, addressSize} = decodeFrames (true, {order = order, addressSize = addressSize, sectionVaddr = 0})
 
   fun evaluateUnwind (cie : cie, fde : fde, targetPc : IntInf.int) : unwind_row =
     let
@@ -581,6 +683,10 @@ struct
         | CfaOffset (r, o1) => (pc, reg, off, (r, o1) :: List.filter (fn (k, _) => k <> r) saved)
         | CfaSameValue r => (pc, reg, off, List.filter (fn (k, _) => k <> r) saved)
         | CfaRestore r => (pc, reg, off, List.filter (fn (k, _) => k <> r) saved)
+        | CfaUndefined r => (pc, reg, off, List.filter (fn (k, _) => k <> r) saved)
+        | CfaExpression (r, _) => (pc, reg, off, List.filter (fn (k, _) => k <> r) saved)
+        | CfaValExpression (r, _) => (pc, reg, off, List.filter (fn (k, _) => k <> r) saved)
+        | CfaDefCfaExpression _ => (pc, ~1, 0, saved)
         | CfaNop => (pc, reg, off, saved)
       val (pc0, reg0, off0, sav0) =
         List.foldl (fn (op1, (p, r, o1, s)) => applyOp (op1, p, r, o1, s)) (#pcBegin fde, 7, 8, []) (#initialOps cie)
@@ -591,11 +697,61 @@ struct
                else runFde (rest, p', r', o1', s') end
     in runFde (#ops fde, pc0, reg0, off0, sav0) end
 
+  (* an expression's bytes: a number in the shortest form, a choice as a
+     jump to its first operations, past the second and a jump over the first;
+     and where that is to the end, an operation there that does nothing,
+     since old lldbs (9) refuse a jump that is past the last *)
+  fun operations (ops : dw_op list) : Word8Vector.vector =
+    let
+      val b = ByteBuf.new 32
+      fun code k = ByteBuf.pushIntByte (b, k)
+      fun size (what, k) = if k < 32768 then ByteBuf.pushU16LE (b, k)
+                           else E.fail (E.InvalidDwarf, "DWARF-EXPRESSION", what ^ " too long for its jump")
+      fun one (OpConst k) =
+            if k >= 0 andalso k < 32 then code (0x30 + k)
+            else if k >= 0 andalso k < 256 then (code 0x08; code k)
+            else (code 0x11; sleb (b, k))
+        | one (OpRegister (r, k)) =
+            (if r < 32 then code (0x70 + r) else (code 0x92; uleb (b, r)); sleb (b, k))
+        | one (OpPlusConst k) =
+            if k < 0 then E.fail (E.InvalidDwarf, "DWARF-EXPRESSION", "DW_OP_plus_uconst of a negative number")
+            else if k = 0 then () else (code 0x23; uleb (b, k))
+        | one OpDeref = code 0x06
+        | one (OpDerefSize k) = (code 0x94; code k)
+        | one OpDup = code 0x12
+        | one OpDrop = code 0x13
+        | one OpSwap = code 0x16
+        | one OpAnd = code 0x1A
+        | one OpMinus = code 0x1C
+        | one OpMul = code 0x1E
+        | one OpNeg = code 0x1F
+        | one OpPlus = code 0x22
+        | one OpShl = code 0x24
+        | one OpShr = code 0x25
+        | one OpShra = code 0x26
+        | one OpEq = code 0x29
+        | one OpNe = code 0x2E
+        | one (OpChoose (yes, no)) =
+            let val y = operations yes val n = operations no
+            in
+              code 0x28; size ("a choice", Word8Vector.length n + 3); ByteBuf.pushBytes (b, n);
+              code 0x2F; size ("a choice", Word8Vector.length y); ByteBuf.pushBytes (b, y)
+            end
+    in List.app one ops; ByteBuf.toVector b end
+  fun expression ops =
+    case List.rev ops of
+      OpChoose _ :: _ => Word8Vector.concat [operations ops, Word8Vector.fromList [0wx96]]   (* DW_OP_nop *)
+    | _ => operations ops
+
+  fun pushBlock (b, e) = (uleb (b, Word8Vector.length e); ByteBuf.pushBytes (b, e))
   fun pushCfiOp (b : ByteBuf.t, dataAl : int, op1 : cfi_op) : unit =
     case op1 of
       CfaAdvanceLoc d =>
-        if d >= 0 andalso d < 64 then ByteBuf.pushIntByte (b, 0x40 + d)
-        else (ByteBuf.pushByte (b, 0wx02); ByteBuf.pushIntByte (b, d mod 256))
+        if d < 0 then E.fail (E.InvalidDwarf, "DWARF-CFI", "an advance of the location backwards")
+        else if d < 64 then ByteBuf.pushIntByte (b, 0x40 + d)
+        else if d < 256 then (ByteBuf.pushByte (b, 0wx02); ByteBuf.pushIntByte (b, d))
+        else if d < 65536 then (ByteBuf.pushByte (b, 0wx03); ByteBuf.pushU16LE (b, d))
+        else (ByteBuf.pushByte (b, 0wx04); ByteBuf.pushU32LE (b, Word32.fromInt d))
     | CfaDefCfa (r, o1) => (ByteBuf.pushByte (b, 0wx0C); Leb128.pushUnsigned (b, IntInf.fromInt r); Leb128.pushUnsigned (b, IntInf.fromInt o1))
     | CfaDefCfaRegister r => (ByteBuf.pushByte (b, 0wx0D); Leb128.pushUnsigned (b, IntInf.fromInt r))
     | CfaDefCfaOffset o1 => (ByteBuf.pushByte (b, 0wx0E); Leb128.pushUnsigned (b, IntInf.fromInt o1))
@@ -604,46 +760,97 @@ struct
         in ByteBuf.pushIntByte (b, 0x80 + (r mod 64)); Leb128.pushUnsigned (b, IntInf.fromInt fact) end
     | CfaSameValue r => (ByteBuf.pushByte (b, 0wx08); Leb128.pushUnsigned (b, IntInf.fromInt r))
     | CfaRestore r => ByteBuf.pushIntByte (b, 0xC0 + (r mod 64))
+    | CfaUndefined r => (ByteBuf.pushByte (b, 0wx07); uleb (b, r))
+    | CfaDefCfaExpression e => (ByteBuf.pushByte (b, 0wx0F); pushBlock (b, e))
+    | CfaExpression (r, e) => (ByteBuf.pushByte (b, 0wx10); uleb (b, r); pushBlock (b, e))
+    | CfaValExpression (r, e) => (ByteBuf.pushByte (b, 0wx16); uleb (b, r); pushBlock (b, e))
     | CfaNop => ByteBuf.pushByte (b, 0wx00)
+
+  (* a record of a section of frames, filled up to a multiple of 8 bytes,
+     so that what a linker puts after them is no gap, which would read as
+     .eh_frame's end; where it begins *)
+  fun frameRecord (out, body) =
+    let val () = while (4 + ByteBuf.length body) mod 8 <> 0 do pushCfiOp (body, ~8, CfaNop)
+        val at = ByteBuf.length out
+    in ByteBuf.pushU32LE (out, Word32.fromInt (ByteBuf.length body)); ByteBuf.pushBytes (out, ByteBuf.toVector body); at end
+
+  (* .eh_frame's records: a CIE for each of rules, of version 1,
+     "zR", code and data alignment 1 and -8, the return address in the
+     column ra and its FDEs' addresses 32 bits from where they stand
+     (DW_EH_PE_pcrel | DW_EH_PE_sdata4), its rules those given; then the
+     FDEs, each of the CIE of its number, its first address what start says
+     of the field's place. *)
+  fun ehFrame (ra, rules : cfi_op list list, fdes : (int * (int -> Word32.word) * Word32.word * cfi_op list) list) : ByteBuf.t =
+    let
+      val out = ByteBuf.new 256
+      fun record body = frameRecord (out, body)
+      fun cie ops =
+        let val b = ByteBuf.new 32
+        in
+          ByteBuf.pushU32LE (b, 0w0); ByteBuf.pushByte (b, 0w1); ByteBuf.pushString (b, "zR\000");
+          uleb (b, 1); sleb (b, ~8); uleb (b, ra); uleb (b, 1); ByteBuf.pushByte (b, 0wx1B);
+          List.app (fn op1 => pushCfiOp (b, ~8, op1)) ops;
+          record b
+        end
+      val cies = Vector.fromList (List.map cie rules)
+      fun fde (rule, start, size, ops) =
+        let val b = ByteBuf.new 32 val at = ByteBuf.length out
+        in
+          ByteBuf.pushU32LE (b, Word32.fromInt (at + 4 - Vector.sub (cies, rule)));
+          ByteBuf.pushU32LE (b, start (at + 8)); ByteBuf.pushU32LE (b, size); ByteBuf.pushByte (b, 0w0);
+          List.app (fn op1 => pushCfiOp (b, ~8, op1)) ops;
+          ignore (record b)
+        end
+    in List.app fde fdes; out end
 
   fun encodeEhFrameX64 {sectionVaddr, fdes} : Word8Vector.vector =
     let
-      val out = ByteBuf.new 256
-      (* CIE at offset 0: version 1, aug "zR", codeAl=1, dataAl=-8, retReg=16 (RIP), fdeEnc=0x1B (pcrel sdata4) *)
-      val cieBody = ByteBuf.new 32
-      val () = (
-        ByteBuf.pushU32LE (cieBody, 0w0); (* CIE_id = 0 *)
-        ByteBuf.pushByte (cieBody, 0w1);  (* version *)
-        ByteBuf.pushString (cieBody, "zR\000");
-        Leb128.pushUnsigned (cieBody, IntInf.fromInt 1);
-        Leb128.pushSigned (cieBody, IntInf.fromInt ~8);
-        Leb128.pushUnsigned (cieBody, IntInf.fromInt 16);
-        Leb128.pushUnsigned (cieBody, IntInf.fromInt 1);
-        ByteBuf.pushByte (cieBody, 0wx1B); (* DW_EH_PE_pcrel | DW_EH_PE_sdata4 *)
-        pushCfiOp (cieBody, ~8, CfaDefCfa (7, 8));
-        pushCfiOp (cieBody, ~8, CfaOffset (16, ~8));
-        ByteBuf.padAlign (cieBody, 8)
-      )
-      val cieVec = ByteBuf.toVector cieBody
-      val () = (ByteBuf.pushU32LE (out, Word32.fromInt (Word8Vector.length cieVec)); ByteBuf.pushBytes (out, cieVec))
+      fun from pcBegin at =
+        Word32.fromLargeInt (IntInf.mod (IntInf.- (pcBegin, IntInf.+ (sectionVaddr, IntInf.fromInt at)), IntInf.pow (IntInf.fromInt 2, 32)))
+      val out = ehFrame (16, [[CfaDefCfa (7, 8), CfaOffset (16, ~8)]],
+                         List.map (fn {pcBegin, pcRange, ops} => (0, from pcBegin, Word32.fromLargeInt pcRange, ops)) fdes)
+    in ByteBuf.pushU32LE (out, 0w0); ByteBuf.toVector out end
 
-      val () = List.app (fn {pcBegin, pcRange, ops} =>
-        let
-          val fdeStart = ByteBuf.length out
-          val fdeBody = ByteBuf.new 32
-          val ciePtr = fdeStart + 4
-          val pcFieldAddr = IntInf.+ (sectionVaddr, IntInf.fromInt (fdeStart + 8))
-          val relPc = IntInf.- (pcBegin, pcFieldAddr)
-          val () = (
-            ByteBuf.pushU32LE (fdeBody, Word32.fromInt ciePtr);
-            ByteBuf.pushU32LE (fdeBody, Word32.fromLargeInt (IntInf.mod (relPc, IntInf.pow (IntInf.fromInt 2, 32))));
-            ByteBuf.pushU32LE (fdeBody, Word32.fromLargeInt pcRange);
-            ByteBuf.pushByte (fdeBody, 0w0); (* aug len 0 *)
-            List.app (fn op1 => pushCfiOp (fdeBody, ~8, op1)) ops;
-            ByteBuf.padAlign (fdeBody, 8)
-          )
-          val fVec = ByteBuf.toVector fdeBody
-        in ByteBuf.pushU32LE (out, Word32.fromInt (Word8Vector.length fVec)); ByteBuf.pushBytes (out, fVec) end) fdes
-      val () = ByteBuf.pushU32LE (out, 0w0) (* zero terminator *)
-    in ByteBuf.toVector out end
+  (* what rules and functions say, refused where a function's rule is none *)
+  fun checkFrames (rules : cfi_op list list, functions : {rule : int, start : int, size : int, ops : cfi_op list} list) =
+    if List.exists (fn {rule, ...} => rule < 0 orelse rule >= length rules) functions
+    then E.fail (E.InvalidDwarf, "DWARF-CFI", "an FDE of no CIE") else ()
+
+  fun objectFrames {returnAddress, rules, functions : {rule : int, start : int, size : int, ops : cfi_op list} list} : object_section =
+    let
+      val places = ref ([] : (int * place) list)
+      val () = checkFrames (rules, functions)
+      val out = ehFrame (returnAddress, rules,
+                         List.map (fn {rule, start, size, ops} =>
+                                     (rule, fn at => (places := (at, InCode start) :: !places; 0w0), Word32.fromInt size, ops)) functions)
+    in {bytes = ByteBuf.toVector out, places = List.rev (!places)} end
+
+  (* .debug_frame's records (DWARF 4, 6.4.1): the CIEs, whose id is
+     0xFFFFFFFF, of version 4, with no augmentation, addresses of 8 bytes and
+     no segments; an FDE names its CIE by the offset in the section, and its
+     first address and its size are addresses *)
+  fun objectDebugFrames {returnAddress, rules, functions : {rule : int, start : int, size : int, ops : cfi_op list} list} : object_section =
+    let
+      val places = ref ([] : (int * place) list)
+      val () = checkFrames (rules, functions)
+      val out = ByteBuf.new 256
+      fun cie ops =
+        let val b = ByteBuf.new 32
+        in
+          ByteBuf.pushU32LE (b, 0wxFFFFFFFF); ByteBuf.pushByte (b, 0w4); ByteBuf.pushByte (b, 0w0);
+          ByteBuf.pushByte (b, 0w8); ByteBuf.pushByte (b, 0w0);
+          uleb (b, 1); sleb (b, ~8); uleb (b, returnAddress);
+          List.app (fn op1 => pushCfiOp (b, ~8, op1)) ops;
+          frameRecord (out, b)
+        end
+      val cies = Vector.fromList (List.map cie rules)
+      fun fde {rule, start, size, ops} =
+        let val b = ByteBuf.new 32 val at = ByteBuf.length out
+        in
+          places := (at + 8, InCode start) :: (at + 4, InFrames (Vector.sub (cies, rule))) :: !places;
+          ByteBuf.pushZeros (b, 12); ByteBuf.pushU64LE (b, IntInf.fromInt size);
+          List.app (fn op1 => pushCfiOp (b, ~8, op1)) ops;
+          ignore (frameRecord (out, b))
+        end
+    in List.app fde functions; {bytes = ByteBuf.toVector out, places = List.rev (!places)} end
 end

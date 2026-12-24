@@ -1,0 +1,28 @@
+(* lib/fft REPL session: :mark, :load fft, idempotent :load fft, automatic
+   FftRepl pretty-printing across FftPlan, Ntt, Wavelet, PartitionedConv,
+   StftStream, Nufft, and Harmonic, open Fft, FftPretty formatting, internal
+   symbol invisibility, and :reload! *);
+:mark
+:load fft
+:load fft
+val cp = FftPlan.planC128 24;
+val rp = FftPlan.planRfft 16;
+Ntt.prime998244353;
+val wpt = Wavelet.wpdec {wavelet = Wavelet.Haar, mode = Wavelet.Periodic, maxLevel = SOME 2, limits = FftError.defaultLimits} (Tensor.ones TensorDtype.f64 [8]);
+val pc = FftConv.PartitionedConv.init {ir = Tensor.ones TensorDtype.f64 [4], blockSize = 8, limits = FftError.defaultLimits};
+val sa = Stft.StftStream.initAnalyzer Stft.defaultStftOpts;
+val ss = Stft.StftStream.initSynthesizer Stft.defaultIstftOpts;
+val nu1 = Nufft.makePlan1d Nufft.defaultConfig {x = Tensor.fromList TensorDtype.f64 ([4], [0.0, 1.0, ~1.0, 2.0]), n = 8};
+val cz = Harmonic.cztPlan {n = 8, m = SOME 4, w = NONE, a = Complex.one, limits = FftError.defaultLimits};
+open Fft;
+irfft (SOME 4) (rfft (Tensor.fromList TensorDtype.f64 ([4], [1.0, 0.0, ~1.0, 0.0])));
+Dct.dct (Tensor.fromList TensorDtype.f64 ([4], [1.0, 2.0, 3.0, 4.0]));
+FftPretty.formatWindowSummary {kind = SpectralWindow.Hann, n = 16, sym = SpectralWindow.Periodic};
+FftRepl.setPrintOptions {precision = 2, maxRows = 10, lineWidth = 80, unicode = false};
+cp;
+FftRepl.prettyC128Plan 0 () cp;
+FftKernels.factorize 12;
+:reload!
+FftPlan.planC128 8;
+:load fft
+Fft.nextFastLen 7;

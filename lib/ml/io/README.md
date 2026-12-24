@@ -1,6 +1,6 @@
 # Machine learning persistence and interchange
 
-<!-- Area: Machine learning and AI -->
+<!-- Area: Machine learning, NLP, and vision -->
 
 Pure Standard ML '97 model persistence and external interchange codecs for
 `lib/ml` built over `lib/json`, `lib/xml`, `lib/tensor/io`, `lib/io`, and

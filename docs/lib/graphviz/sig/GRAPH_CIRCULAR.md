@@ -204,7 +204,7 @@ Vertex ordering heuristic around each circular ring.
 | <a name="con-orderbaurbrandessifting"></a>`OrderBaurBrandesSifting` |  | Baur-Brandes greedy circular placement followed by circular sifting. |
 | <a name="con-orderbaurbrandes"></a>`OrderBaurBrandes` |  | Baur-Brandes greedy two-ended placement only. |
 | <a name="con-ordersifting"></a>`OrderSifting` |  | Circular adjacent sifting from BFS/input order. |
-| <a name="con-orderrcm"></a>`OrderRcm` |  | Reverse Cuthill-McKee ordering via `SparseLinAlg.rcmOrder`. |
+| <a name="con-orderrcm"></a>`OrderRcm` |  | Reverse Cuthill-McKee ordering via `SparseOrder.rcmOrder`. |
 | <a name="con-orderdegree"></a>`OrderDegree` |  | Descending vertex degree ordering. |
 | <a name="con-orderbfs"></a>`OrderBfs` |  | Breadth-first traversal ordering. |
 | <a name="con-orderinput"></a>`OrderInput` |  | Ascending graph node identifier order. |

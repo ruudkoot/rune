@@ -1,6 +1,6 @@
 (* Pure-SML 3-Tier External Differential Conformance Runner for `lib/autograd`,
    `lib/nn`, `lib/nn/onnx`, and `lib/nn/llm` (`bin/rune-external nnconf`,
-   docs/plans/lib/nn.md §6).
+   docs/plans/lib/nn.md, 6).
 
    3-Tier Verification Architecture:
      - Tier 1 (`--no-oracle`): Offline mathematical & self-consistency suite

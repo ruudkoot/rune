@@ -6,7 +6,7 @@
    External equivalents: `XGBoost`, `LightGBM`, scikit-learn
    `HistGradientBoostingClassifier` / `HistGradientBoostingRegressor`.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_GBDT =
 sig
   (* Split-finding strategy for continuous numerical features. *)

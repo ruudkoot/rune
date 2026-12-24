@@ -1,8 +1,7 @@
 /* Compiling a function of the register bytecode to machine code, tier 1
    of runtime/register's JIT (docs/plans/jit.md, M4): one instruction at a time, in
    the order of the bytecode, each doing what its case in the interpreter
-   does, in the same frame, with every value in its slot -- runeopt's
-   contract (docs/native.md) for the register bytecode, at run time. The
+   does, in the same frame, with every value in its slot. The
    emitters (emit.c) are written over the macro-assembler (masm.h); this is
    what runs them: the scan of a function, its labels and its runs, the
    slow paths, the helpers the code calls into, and where the code goes. */
@@ -11,6 +10,13 @@
 
 #include "masm.h"
 #include "register/regvm.h"
+
+/* the convention of the calls into C that code makes: Windows's or not */
+#if defined(_WIN32)
+#define JIT_WIN 1
+#else
+#define JIT_WIN 0
+#endif
 
 /* The context of a function being compiled. */
 typedef struct Jit {
@@ -122,6 +128,7 @@ Site *jit_site(Jit *j, int kind, uint32_t pc);
 /* the primitives' helpers are given where in the code their operands are,
    not their address: a unit loaded may move the code (jit.c, jit_grow) */
 int jit_h_prim(VM *vm, int prim, int32_t d, uint32_t at);
+int jit_prim_double(int32_t p, int k);   /* whether the code in line of p takes argument k, or gives its result (k < 0), as a double (emit.c) */
 Obj *jit_h_alloc(VM *vm, int kind, int contag, uint32_t n);
 void jit_h_setenv(VM *vm, int32_t c, int32_t e, int32_t v);
 void jit_h_blackhole(VM *vm);

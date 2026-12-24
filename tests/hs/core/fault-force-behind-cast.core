@@ -1,4 +1,4 @@
-; refuse: --fault=force-behind-cast --read-core tests/hs/core/lib/base.core | which is no suspension: a force forgotten
+; refuse: -O0 --fault=force-behind-cast --read-core tests/hs/core/lib/base.core | which is no suspension: a force forgotten
 ; rhc's mutant of Core to Mid, a force behind a cast (the roadmap's rhc's
 ; mutants): each force made a cast from the suspension to its value, so the
 ; VM would take a suspension for the value it stands for. Form C's lint

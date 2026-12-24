@@ -1,0 +1,39 @@
+name	kind	signature	realisations	status	origin	source
+HALF_EDGE	signature			required	declared	lib/mesh/half_edge_sig.sml
+MESH	signature			required	declared	lib/mesh/mesh_sig.sml
+MESH_BVH	signature			required	declared	lib/mesh/mesh_bvh_sig.sml
+MESH_CSG	signature			required	declared	lib/mesh/mesh_csg_sig.sml
+MESH_DIFF_GEOM	signature			required	declared	lib/mesh/mesh_diff_geom_sig.sml
+MESH_ERROR	signature			required	declared	lib/mesh/mesh_error_sig.sml
+MESH_HULL	signature			required	declared	lib/mesh/mesh_hull_sig.sml
+MESH_IMPLICIT	signature			required	declared	lib/mesh/mesh_implicit_sig.sml
+MESH_LIMITS	signature			required	declared	lib/mesh/mesh_limits_sig.sml
+MESH_OPT	signature			required	declared	lib/mesh/mesh_opt_sig.sml
+MESH_PARAM	signature			required	declared	lib/mesh/mesh_param_sig.sml
+MESH_POINT_CLOUD	signature			required	declared	lib/mesh/mesh_point_cloud_sig.sml
+MESH_PRIM	signature			required	declared	lib/mesh/mesh_prim_sig.sml
+MESH_REMESH	signature			required	declared	lib/mesh/mesh_remesh_sig.sml
+MESH_REPAIR	signature			required	declared	lib/mesh/mesh_repair_sig.sml
+MESH_REPL	signature			required	declared	lib/mesh/mesh_repl_sig.sml
+MESH_SCENE	signature			required	declared	lib/mesh/mesh_scene_sig.sml
+MESH_SPATIAL	signature			required	declared	lib/mesh/mesh_spatial_sig.sml
+POLY_MESH	signature			required	declared	lib/mesh/poly_mesh_sig.sml
+HalfEdge	structure	HALF_EDGE		required	claimed	lib/mesh/half_edge.sml
+Mesh	structure	MESH		required	claimed	lib/mesh/mesh.sml
+MeshBvh	structure	MESH_BVH		required	claimed	lib/mesh/mesh_bvh.sml
+MeshCsg	structure	MESH_CSG		required	claimed	lib/mesh/mesh_csg.sml
+MeshDiffGeom	structure	MESH_DIFF_GEOM		required	claimed	lib/mesh/mesh_diff_geom.sml
+MeshError	structure	MESH_ERROR		required	claimed	lib/mesh/mesh_error.sml
+MeshHull	structure	MESH_HULL		required	claimed	lib/mesh/mesh_hull.sml
+MeshImplicit	structure	MESH_IMPLICIT		required	claimed	lib/mesh/mesh_implicit.sml
+MeshLimits	structure	MESH_LIMITS		required	claimed	lib/mesh/mesh_limits.sml
+MeshOpt	structure	MESH_OPT		required	claimed	lib/mesh/mesh_opt.sml
+MeshParam	structure	MESH_PARAM		required	claimed	lib/mesh/mesh_param.sml
+MeshPointCloud	structure	MESH_POINT_CLOUD		required	claimed	lib/mesh/mesh_point_cloud.sml
+MeshPrim	structure	MESH_PRIM		required	claimed	lib/mesh/mesh_prim.sml
+MeshRemesh	structure	MESH_REMESH		required	claimed	lib/mesh/mesh_remesh.sml
+MeshRepair	structure	MESH_REPAIR		required	claimed	lib/mesh/mesh_repair.sml
+MeshRepl	structure	MESH_REPL		required	claimed	lib/mesh/mesh_repl.sml
+MeshScene	structure	MESH_SCENE		required	claimed	lib/mesh/mesh_scene.sml
+MeshSpatial	structure	MESH_SPATIAL		required	claimed	lib/mesh/mesh_spatial.sml
+PolyMesh	structure	POLY_MESH		required	claimed	lib/mesh/poly_mesh.sml

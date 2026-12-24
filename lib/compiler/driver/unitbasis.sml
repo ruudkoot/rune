@@ -84,8 +84,22 @@ struct
      inlined that a basis keeps (mid-proposals M4, UnitMid's version 7);
      28: a functor summary's realization-only generated type names (`hidden`)
      written in the ABI layer rather than the static layer, keeping the
-     static layer independent of ABI realizations *)
-  val version = 28
+     static layer independent of ABI realizations; 29: what a call of a
+     function does (Effects' summary), beside its being known by name
+     (ir-and-optimization M4); 30: the functions kept for a later unit to
+     copy with their offsets from where each begins, which goes before the
+     basis's bytes (inlineValue), and their hashes after all of them
+     (valueHashes), those functions being now
+     its small polymorphic ones that take a function or test equality too
+     (Expand.keepValues), whose Mid names an earlier unit's function where the
+     unit has a copy of it (ir-and-optimization M9); 31: a function's summary
+     without whether a call of it never returns (Effects.pack), which nothing
+     reads since the cut after such a call went (M4); 32: a function's worker
+     and how that takes its arguments (Workers.across), and the constant a
+     global is (Simplify.constantsBefore), the functions kept being also those
+     of a few nodes and those that take a function and are not polymorphic
+     (M9 again) *)
+  val version = 32
   val magic = "RBI"
 
   (* ---- the kinds of names ---- *)
@@ -260,9 +274,7 @@ struct
      staticLoad := isSome (OS.Process.getEnv "RUNE_STATIC_LOAD");
      sigLocals := StringMap.empty; targetOrders := StringMap.empty; templates := StringMap.empty;
      MidLint.importedScheme := (fn g => SOME (ToMid.globalScheme g) handle Error.Bug _ => NONE);
-     (* a name of a function of an earlier unit's marked to be inlined is a
-        usage of its Mid too (Env.findVal; functors-units M10) *)
-     Env.inlinedValue := (fn g => isSome (Expand.inlinedValue g)))
+     MidLint.importedWorker := Workers.schemeOf)
 
   fun binderOf (key : string) : string = case StringMap.find (!binders, key) of SOME i => i | NONE => ""
 
@@ -337,17 +349,87 @@ struct
          it names, by sig:NAME and the path in it *)
       List.app (fn (n, sg : SigMatch.sigma) => walk ("sig:" ^ n ^ ".", #env sg)) sigs
     end
-  fun notePaths (u : loaded, delta : Env.env, sigs : (string * SigMatch.sigma) list) : unit =
+  (* The names that no path reaches (what a signature hides, a functor's
+     copy's own) and that a copy of f names, which a later unit makes, in the
+     order it meets them: f's globals and types, and those of the functions
+     among them that it copies in turn (bodies, the unit's), of the types of
+     the others and of the constructors of the datatypes *)
+  fun hiddenIn (hides : int * int -> bool, bodies : Mid.fundef StampTable.table, f : Mid.fundef) : (int * int) list =
+    let
+      val seen = Vector.tabulate (3, fn _ => StampTable.table 16)
+      val found : (int * int) list ref = ref []
+      (* what is still to be walked, the last first *)
+      val pending : (unit -> unit) list ref = ref []
+      val scratch = P.writer ()
+      fun meet (k, more) v =
+        let val t = Vector.sub (seen, k)
+        in
+          if not (hides (k, v)) orelse isSome (StampTable.find (t, v)) then ()
+          else (StampTable.insert (t, v, ()); found := (k, v) :: !found; more v)
+        end
+      fun later f = pending := f :: !pending
+      fun hooks () : MidCodec.namer =
+        {stamp = meet (kStamp, fn g => case StampTable.find (bodies, g) of
+                                         SOME h => later (fn () => MidCodec.write (scratch, hooks ()) h)
+                                       | NONE => Option.app (fn (_, t) => later (fn () => MidCodec.writeType (scratch, hooks ()) t))
+                                                            (StampTable.find (!ToMid.importedSchemes, g))),
+         tycon = meet (kTycon, fn c => Option.app (fn ({cons, ...} : Ty.datatypeInfo) =>
+                                                     Vector.app (fn (_, a) => Option.app (fn a => later (fn () =>
+                                                                   MidCodec.writeType (scratch, hooks ()) (Ty.argOf a))) a) cons)
+                                                  (IntMap.find (!Ty.datatypes, c))),
+         tvar = fn _ => (), file = fn _ => (), offset = fn _ => (), position = fn _ => ()}
+      fun drain () = case List.rev (!pending) of [] => () | fs => (pending := []; List.app (fn f => f ()) fs; drain ())
+    in MidCodec.write (scratch, hooks ()) f; drain (); List.rev (!found) end
+
+  (* bodies: the functions of the unit that a later one copies, as read *)
+  fun notePaths (u : loaded, delta : Env.env, sigs : (string * SigMatch.sigma) list, bodies : Mid.fundef StampTable.table) : unit =
     let
       fun own (k, s) = s >= Vector.sub (#base u, k) andalso s < Vector.sub (#base u, k) + Vector.sub (#count u, k)
       val reached = ref StringMap.empty
+      fun hasPath (k, s) = isSome (StampTable.find (Vector.sub (paths, k), s))
+      (* the functions a later unit copies, with the path that first reached
+         each, the last first *)
+      val copied : (Mid.fundef * string) list ref = ref []
       fun put (k, s, p) =
         if not (own (k, s)) then ()
         else
           (reached := StringMap.insert (!reached, pathKey (k, p), s);
-           if isSome (StampTable.find (Vector.sub (paths, k), s)) then () else StampTable.insert (Vector.sub (paths, k), s, p))
+           if hasPath (k, s) then ()
+           else (StampTable.insert (Vector.sub (paths, k), s, p);
+                 if k <> kStamp then ()
+                 else
+                   (Option.app (fn f => copied := (f, p) :: !copied) (StampTable.find (bodies, s));
+                    (* its worker, which a call of it in a later unit calls
+                       (Workers.across), and which nothing else names there *)
+                    Option.app (fn (w, _) => put (kStamp, w, p ^ " worker")) (StampTable.find (!Workers.across, s)))))
+      (* What no path reaches and a copy of one of those names, which the code
+         of a unit that has the copy names too, or its basis: by its place in
+         every one of them that names it (no path holds a space). So where the
+         unit has changed and such a unit is loaded against it, a name found by
+         its path is what the same function names at the same place, the
+         function being the same by its hash; and where another of them changed
+         in what it names there, it is not found, and the unit compiled. *)
+      fun hidden () =
+        let
+          val places : string list StampTable.table vector = Vector.tabulate (3, fn _ => StampTable.table 16)
+          val order : (int * int) list ref = ref []
+          fun hides (k, v) = own (k, v) andalso not (hasPath (k, v))
+          fun place p ((k, v), i) =
+            let val t = Vector.sub (places, k) val at = p ^ " " ^ Int.toString i
+            in
+              (case StampTable.find (t, v) of
+                 SOME ps => StampTable.insert (t, v, at :: ps)
+               | NONE => (order := (k, v) :: !order; StampTable.insert (t, v, [at])));
+              i + 1
+            end
+        in
+          List.app (fn (f, p) => ignore (List.foldl (place p) 0 (hiddenIn (hides, bodies, f)))) (List.rev (!copied));
+          List.app (fn (k, v) => put (k, v, String.concatWith ";" (List.rev (valOf (StampTable.find (Vector.sub (places, k), v))))))
+                   (List.rev (!order))
+        end
     in
       walkPaths (delta, sigs, put);
+      if null (!copied) then () else hidden ();
       byPath := StringMap.insert (!byPath, #identity u, !reached);
       (* and the signatures themselves, where a fingerprint finds the
          structure a specification's stamp is in (fpChild) *)
@@ -374,17 +456,31 @@ struct
                                    (List.tabulate (Vector.sub (#count u, k), fn i => i)))
                 [kStamp, kTycon])
 
+  (* A fingerprint of the static layer alone (docs/units.md, Layers): what
+     elaboration reads of a name, without what a client's code is built on:
+     no value's anchor or facts, no realisation of an opaque type. A compile's
+     key is the whole of it, a compile being a reader of both layers; a
+     compile that makes no code reads this one, and analysis and batch
+     give the same. *)
+  val staticLayer = ref false
+  val () = CompilerState.cellRoot ("UnitBasis.staticLayer", staticLayer)
+
   (* A name, the same from session to session: built in, or its unit's name
      and the path to it there -- its place among the unit's own where no
-     path reaches it, which may move as the unit changes *)
+     path reaches it, which may move as the unit changes. The static layer's
+     is that place where only the copied bodies reach it too (notePaths),
+     which an analysis has not: a compile and an analysis say the same. *)
   fun anchor (k : int, s : int) : string =
     if s < Vector.sub (!builtin, k) then "b" ^ Int.toString s
     else
       case rangeOf (k, s) of
         SOME (b, u) =>
-          #name u ^ ":" ^ (case StampTable.find (Vector.sub (paths, k), s) of
-                             SOME p => p
-                           | NONE => "#" ^ Int.toString (s - b))
+          let val place = "#" ^ Int.toString (s - b)
+          in
+            #name u ^ ":" ^ (case StampTable.find (Vector.sub (paths, k), s) of
+                               SOME p => if !staticLayer andalso CharVector.exists (fn c => c = #" ") p then place else p
+                             | NONE => place)
+          end
       | NONE => "?" ^ Int.toString s
   (* a type name's anchor, where it is built in or a loaded unit's *)
   fun typeAnchor (s : int) : string option =
@@ -467,15 +563,6 @@ struct
   val members : unit IntMap.map ref = ref IntMap.empty
   val () = CompilerState.cellRoot ("UnitBasis.members", members)
 
-  (* A fingerprint of the static layer alone (docs/units.md, Layers): what
-     elaboration reads of a name, without what a client's code is built on:
-     no value's anchor or facts, no realisation of an opaque type. A compile's
-     key is the whole of it, a compile being a reader of both layers; a
-     compile that makes no code reads this one, and analysis and batch
-     give the same. *)
-  val staticLayer = ref false
-  val () = CompilerState.cellRoot ("UnitBasis.staticLayer", staticLayer)
-
   (* f under the static layer, or as it is *)
   fun inStatic (f : unit -> 'a) : 'a =
     let
@@ -556,7 +643,10 @@ struct
      table holds it) *)
   fun fpAnchored (w : P.writer, stamp : int) : unit =
     P.string (w, if !anchorValues andalso not (!staticLayer) then anchor (kStamp, stamp) else "")
-  fun valFacts (w : P.writer, stamp : int) : unit =
+  (* what a call of the function of the stamp does (Effects' summary of
+     it), where a unit before gave one *)
+  fun effectsOf (s : int) : int option = Option.map Effects.pack (StampTable.find (!Effects.imported, s))
+  fun tableFacts (w : P.writer, stamp : int) : unit =
     ((case IntMap.find (!Translate.primAliases, stamp) of
         SOME p => (P.byte (w, 1); P.string (w, p))
       | NONE => P.byte (w, 0));
@@ -572,6 +662,40 @@ struct
               P.bool (w, IntMap.member (!Lower.knownBefore, h)))
          | NONE => P.byte (w, 0));
         P.option P.string (w, StampTable.find (!Expand.primGlobals, stamp)))
+     else ())
+  (* how its worker takes its arguments, and the constant it is *)
+  fun workerFact (w : P.writer, stamp : int) : unit =
+    let
+      fun part Workers.Whole = P.byte (w, 0)
+        | part (Workers.Apart ps) = (P.byte (w, 1); parts ps)
+      and parts ps = (P.nat (w, List.length ps); List.app part ps)
+    in
+      case StampTable.find (!Workers.across, stamp) of
+        NONE => P.byte (w, 0)
+      | SOME (_, Workers.Fields ps) => (P.byte (w, 1); parts ps)
+      | SOME (_, Workers.Levels n) => (P.byte (w, 2); P.nat (w, n))
+    end
+  (* the constant a global is: of a unit before, as its basis gave it, and of
+     the unit's own as Simplify found it *)
+  fun constantOf (v : int) : Mid.atom option = StampTable.find (!Simplify.constantsBefore, v)
+  fun constantFact (w : P.writer, stamp : int) : unit =
+    case constantOf stamp of
+      SOME (Mid.Const (c, _)) => (P.byte (w, 1); P.string (w, Literal.toString c))
+    | SOME (Mid.Con0 (tag, _)) => (P.byte (w, 2); P.nat (w, tag))
+    | _ => P.byte (w, 0)
+  (* and what a call of it does, and of the global it is (ir-and-optimization
+     M4), and the hash of the body a unit that names it copies, which is then
+     held however the unit names it: by its name, after an `open`, or as
+     another structure's (ir-and-optimization M9; until then by a usage of its
+     own, "inlv", which only the first made) *)
+  fun valFacts (w : P.writer, stamp : int) : unit =
+    (tableFacts (w, stamp);
+     P.option P.nat (w, effectsOf stamp);
+     if !anchorValues then
+       (P.option P.nat (w, Option.mapPartial effectsOf (StampTable.find (!Expand.globalAliases, stamp)));
+        List.app (fn s => (workerFact (w, s); constantFact (w, s)))
+                 [stamp, getOpt (StampTable.find (!Expand.globalAliases, stamp), stamp)];
+        P.option P.string (w, Option.mapPartial inlineHash (Expand.inlinedValue stamp)))
      else ())
 
   (* of a type: its generic variables numbered by first occurrence (tvs) *)
@@ -903,6 +1027,7 @@ struct
       val fromTyStr : unit IntMap.map ref = ref IntMap.empty
       fun isLocal (k : T.tycon) = IntMap.member (cl, #stamp k)
       fun factless (s : int) = not (IntMap.member (!Translate.primAliases, s)) andalso not (IntMap.member (!Lower.knownBefore, s))
+                               andalso not (isSome (StampTable.find (!Effects.imported, s)))
       fun sameStamp (a : int, b : int) = a = b orelse !staticLayer orelse (bare andalso factless a andalso factless b)
       fun tvPair (tv : (int * int) list ref) (a : int, e1 : bool, b : int, e2 : bool) : unit =
         if e1 <> e2 then raise NoMatch
@@ -1515,9 +1640,6 @@ struct
     (* a functor inlined where it is applied: the unit that bound it, and
        its Mid's hash where that unit is another *)
     else if String.isPrefix "inl " key then binderOf ("fun " ^ String.extract (key, 4, NONE))
-    (* a function inlined where it is named: the unit that bound the name,
-       as of the value's usage (functors-units M10) *)
-    else if String.isPrefix "inlv " key then binderOfKey ("v " ^ String.extract (key, 5, NONE))
     else
     case String.fields (fn c => c = #" ") key of
       [kind, name] =>
@@ -1555,11 +1677,6 @@ struct
       | "inl" => (case StringMap.find (!sessionFuns, name) of
                     SOME (Elaborate.FunInfo {code = g, ...}) => inlineHash g
                   | _ => NONE)
-      (* a function inlined where it is named: its Mid's hash, through the
-         globals that are it (functors-units M10) *)
-      | "inlv" => inStr (fn e => case StringMap.find (Env.vals e, last) of
-                                   SOME (Env.Val {stamp, ...}) => Option.mapPartial inlineHash (Expand.inlinedValue stamp)
-                                 | _ => NONE)
       | "fix" => SOME (hashAt ("fix", case StringMap.find (#table (!sessionFixity), name) of
                                         NONE => "nonfix"
                                       | SOME Fixity.Nonfix => "nonfix"
@@ -1576,7 +1693,6 @@ struct
      of a long name, its first structure's *)
   fun binderKey (key : string) : string =
     if String.isPrefix "inl " key then "fun " ^ String.extract (key, 4, NONE)
-    else if String.isPrefix "inlv " key then binderKey ("v " ^ String.extract (key, 5, NONE))
     else
       case String.fields (fn c => c = #" ") key of
         [kind, name] =>
@@ -1818,12 +1934,17 @@ struct
       fun withoutRange m = IntMap.foldRange (fn (stamp, _, kept) => IntMap.remove (kept, stamp)) m (t0, t1) m
     in
       Elaborate.restore (#snapshot s); Translate.primAliases := #primAliases s; Lower.knownBefore := #knownBefore s;
+      Expand.forget ();
       clearSealed T.sealedInt64; clearSealed T.sealedWord64; clearSealed T.sealedIntInf;
       StampTable.removeRange (Ty.binders, s0, s1);
       StampTable.removeRange (Ty.exnArgs, s0, s1);
       StampTable.removeRange (!Expand.globalAliases, s0, s1);
       StampTable.removeRange (!Expand.primGlobals, s0, s1);
       StampTable.removeRange (!Expand.importedValues, s0, s1);
+      StampTable.removeRange (!Effects.imported, s0, s1);
+      StampTable.removeRange (!Workers.across, s0, s1);
+      StampTable.removeRange (!Workers.functionOf, s0, s1);
+      StampTable.removeRange (!Simplify.constantsBefore, s0, s1);
       StampTable.removeRange (!ToMid.importedSchemes, s0, s1);
       StampTable.removeRange (!inlineHashes, s0, s1);
       StampTable.removeRange (Env.stampOrigins, s0, s1);
@@ -1851,6 +1972,10 @@ struct
       StampTable.removeRange (!Expand.globalAliases, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Expand.primGlobals, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!Expand.importedValues, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (!Effects.imported, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (!Workers.across, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (!Workers.functionOf, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
+      StampTable.removeRange (!Simplify.constantsBefore, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!ToMid.importedSchemes, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (!inlineHashes, Vector.sub (at, kStamp), Vector.sub (now, kStamp));
       StampTable.removeRange (Ty.realizations, Vector.sub (at, kTycon), Vector.sub (now, kTycon));
@@ -2533,7 +2658,8 @@ struct
      the line table of the copy names them by line, from the source of this
      unit (Code): what the offsets do not say, which an edit that keeps every
      offset moves. The hash of the lines and columns is kept with the body, so
-     that the unit's identity and the usages "inl" and "inlv" hold them. *)
+     that the unit's identity, the usage "inl" and the fingerprint of the value
+     (valFacts) hold them. *)
   fun linePosition (lines : P.writer) (sp : Source.span) : unit =
     case Source.lineColOf sp of
       SOME (_, line, column) => (P.nat (lines, line); P.nat (lines, column))
@@ -2564,6 +2690,7 @@ struct
                 (P.string (t, nameText (e, kStamp, g)); prim g;
                  P.option (fn (_, h) => (P.string (t, nameText (e, kStamp, h)); prim h)) (t, StampTable.find (!Expand.globalAliases, g));
                  P.bool (t, IntMap.member (!Lower.knownBefore, g));
+                 P.option P.nat (t, effectsOf g);
                  P.option P.string (t, inlineHash g)))
              (t, named);
       P.string (t, P.hash (P.contents lines));
@@ -2648,43 +2775,188 @@ struct
                   MidCodec.write (w, {stamp = global, tycon = fn c => name (e, kTycon, c),
                                       tvar = fn v => name (e, kTvar, v),
                                       file = fn f => P.option P.string (w, if f = #file e then NONE else SOME f),
-                                      position = linePosition lines}) f;
+                                      offset = fn n => P.nat (w, n), position = linePosition lines}) f;
                   P.list (fn (_, c) => name (e, kTycon, c))
                          (w, List.filter Ty.isOpen (List.map #stamp (#bound paramSig)));
                   keepHash (e, k, code, p0, List.rev (!named), lines)
                 end)
              (#w e, #body k code))
 
-  (* A function marked to be inlined (functors-units M10): its global, and
-     its Mid as a marked functor's function is written, and its hash (the
-     usage "inlv") *)
-  fun inlineValue (e : enc, k : writing, s : int, f : Mid.fundef) : unit =
+  (* A position's file, in a function a later unit copies: the unit's own by
+     nothing, another unit's source (a functor's whose copy the function is)
+     by that unit's name, which the reader makes where its source is then, so
+     that the bytes do not depend on the path a compile was given a source by
+     (S61) *)
+  fun fileName (e : enc) (f : string) : string option =
+    if f = #file e then NONE
+    else case List.find (fn (l : loaded) => #file l = f) (!units) of
+           SOME l => SOME ("\001" ^ #name l)
+         | NONE => SOME f
+
+  (* A function a later unit copies (Expand.keepValues; functors-units M10):
+     its global, and its Mid as a marked functor's function is written, but
+     that its offsets are from the first in each source, which goes to
+     offsets, the last first: they are written with what the basis's bytes and
+     the unit's identity leave out (write), so that text put above a function
+     moves neither, but by its lines (valueHashes), and no client is compiled
+     again nor its entry loaded against another unit *)
+  fun inlineValue (e : enc, offsets : int list ref) (s : int, f : Mid.fundef) : unit =
     let
       val w = #w e
-      val () = name (e, kStamp, s)
-      val p0 = !(#used w)
-      val named : int list ref = ref []
-      val seen : unit StampTable.table = StampTable.table 64
-      fun global g =
-        (if isSome (StampTable.find (seen, g)) then () else (StampTable.insert (seen, g, ()); named := g :: !named);
-         name (e, kStamp, g))
-      (* a position's file: the unit's own by nothing, another unit's source
-         (a functor's whose copy the function is) by that unit's name, which
-         the reader makes where its source is then, so that the bytes do not
-         depend on the path a compile was given a source by (S61) *)
-      fun fileName f =
-        if f = #file e then NONE
-        else case List.find (fn (l : loaded) => #file l = f) (!units) of
-               SOME l => SOME ("\001" ^ #name l)
-             | NONE => SOME f
-      val lines = P.writer ()
+      val here = ref ""
+      val firsts : int StringMap.map ref = ref StringMap.empty
+      fun offset n =
+        case StringMap.find (!firsts, !here) of
+          SOME first => P.int (w, n - first)
+        | NONE => (firsts := StringMap.insert (!firsts, !here, n); offsets := n :: !offsets; P.int (w, 0))
     in
-      MidCodec.write (w, {stamp = global, tycon = fn c => name (e, kTycon, c),
-                          tvar = fn v => name (e, kTvar, v),
-                          file = fn f => P.option P.string (w, fileName f),
-                          position = linePosition lines}) f;
-      keepHash (e, k, s, p0, List.rev (!named), lines)
+      name (e, kStamp, s);
+      MidCodec.write (w, {stamp = fn g => name (e, kStamp, g), tycon = fn c => name (e, kTycon, c),
+                          tvar = fn v => name (e, kTvar, v), file = fn f => (here := f; P.option P.string (w, fileName e f)),
+                          offset = offset, position = fn _ => ()}) f
     end
+
+  (* The hash of each function a later unit copies, which the value's
+     fingerprint holds (valFacts): of what a copy of it is, and of nothing
+     that an edit elsewhere in the source moves, a name's number or an
+     offset, so that such an edit compiles no client of it again.
+     * its Mid: a name of another unit's by its anchor, one of the unit's own
+       by the path that reaches it (pathOf) or, where none does, by its place
+       among the body's, a type variable by its place, and a position by its
+       line and column, which the copy's line table holds;
+     * of each global it names, what a client reads of it, as of a functor's
+       body (bodyHash);
+     * of each type it names, what defines it: another unit's by its
+       fingerprint, a datatype of the unit's own by its constructors and its
+       layout, and those of the datatypes it names, which decide what code
+       the copy is where the function's scheme does not name it;
+     * and the same of each function of the unit it calls that is kept too,
+       and of those that one calls, since the copy copies them. *)
+  fun valueHashes (e : enc, pathOf : int * int -> string option, values : (int * Mid.fundef) list,
+                   schemes : (int * Mid.scheme) list) : string list =
+    let
+      val () = scratch := StampTable.table 16
+      val typed : Mid.scheme StampTable.table = StampTable.table 16
+      val () = List.app (fn (g, s) => StampTable.insert (typed, g, s)) schemes
+      fun own (k, v) = v >= Vector.sub (#start e, k)
+      (* a writer of Mid and of types with names so, and the globals and the
+         type names it met, the last first *)
+      fun canonical (t : P.writer) =
+        let
+          (* of each kind, the names met and their places *)
+          val places : (int StampTable.table * int ref) vector = Vector.tabulate (3, fn _ => (StampTable.table 16, ref 0))
+          fun place (k, v) =
+            let val (seen, n) = Vector.sub (places, k)
+            in
+              case StampTable.find (seen, v) of
+                SOME i => (i, false)
+              | NONE => (n := !n + 1; StampTable.insert (seen, v, !n - 1); (!n - 1, true))
+            end
+          fun text (k, v) =
+            if not (own (k, v)) then anchor (k, v)
+            else case pathOf (k, v) of
+                   SOME p => ":" ^ p
+                 | NONE => "#" ^ Int.toString (#1 (place (k, v)))
+          val globals : int list ref = ref []
+          val tycons : int list ref = ref []
+          fun note (k, l) v = (if #2 (place (k, v)) then l := v :: !l else (); P.string (t, text (k, v)))
+          val hooks : MidCodec.namer =
+            {stamp = note (kStamp, globals), tycon = note (kTycon, tycons),
+             tvar = fn v => P.nat (t, #1 (place (kTvar, v))),
+             file = fn f => P.option P.string (t, fileName e f),
+             (* its line and column in place of its offsets, but where its
+                source is not there to say them *)
+             offset = fn _ => (),
+             position = fn sp =>
+                          (case Source.lineColOf sp of SOME _ => linePosition t sp | NONE => P.nat (t, #start sp);
+                           P.nat (t, #stop sp - #start sp))}
+        in {hooks = hooks, text = text, globals = globals, tycons = tycons} end
+      (* what defines a datatype of the unit's own, and the type names it
+         names *)
+      val defined : (string * int list) StampTable.table = StampTable.table 16
+      fun definitionOf (c : int) : string * int list =
+        case StampTable.find (defined, c) of
+          SOME d => d
+        | NONE =>
+            let
+              val t = P.writer ()
+              val {hooks, tycons, ...} = canonical t
+              val () =
+                P.option (fn (_, {params, cons, ...} : Ty.datatypeInfo) =>
+                            (List.app (#tvar hooks) params;
+                             P.nat (t, Vector.length cons);
+                             Vector.app (fn (n, a) => (P.string (t, n);
+                                                       P.option (fn (_, a) => MidCodec.writeType (t, hooks) (Ty.argOf a)) (t, a))) cons))
+                         (t, IntMap.find (!Ty.datatypes, c))
+              val () = P.option (P.list (fn (w, (g, n)) => (P.nat (w, g); P.option P.nat (w, n)))) (t, IntMap.find (!Ty.pinned, c))
+              val d = (P.hash (P.contents t), List.rev (!tycons))
+            in StampTable.insert (defined, c, d); d end
+      (* the kept function of the unit's own a global is, itself or through
+         the globals that are others *)
+      val kept : unit StampTable.table = StampTable.table 64
+      val () = List.app (fn (s, _) => StampTable.insert (kept, s, ())) values
+      fun keptOf (g, n) =
+        if isSome (StampTable.find (kept, g)) then SOME g
+        else case StampTable.find (!Expand.globalAliases, g) of
+               SOME h => if n > 16 orelse not (own (kStamp, h)) then NONE else keptOf (h, n + 1)
+             | NONE => NONE
+      (* of each, the hash of all but the kept functions it calls, and those *)
+      val alone : (string * int list) StampTable.table = StampTable.table 64
+      fun one (s, f) =
+        let
+          val t = P.writer ()
+          val {hooks, text, globals, tycons} = canonical t
+          val () = MidCodec.write (t, hooks) f
+          fun prim h = (P.option P.string (t, IntMap.find (!Translate.primAliases, h));
+                        P.option P.string (t, StampTable.find (!Expand.primGlobals, h)))
+          val named = List.rev (!globals)
+          val () =
+            List.app (fn g =>
+                        (prim g;
+                         P.option (fn (_, h) => (P.string (t, text (kStamp, h)); prim h; P.option P.nat (t, effectsOf h)))
+                                  (t, StampTable.find (!Expand.globalAliases, g));
+                         P.bool (t, IntMap.member (!Lower.knownBefore, g));
+                         P.option P.nat (t, effectsOf g); workerFact (t, g); constantFact (t, g);
+                         P.option P.string (t, Option.mapPartial inlineHash (Expand.inlinedValue g));
+                         (* the type of one that no path reaches, which no
+                            usage holds (of one kept too, its hash) *)
+                         if own (kStamp, g) andalso not (isSome (pathOf (kStamp, g))) then
+                           P.option (fn (_, (vs, u)) => (List.app (#tvar hooks) vs; MidCodec.writeType (t, hooks) u))
+                                    (t, case StampTable.find (typed, g) of
+                                          SOME s => SOME s
+                                        | NONE => SOME (ToMid.globalScheme g) handle Error.Bug _ => NONE)
+                         else ())) named
+          (* the type names, each datatype of the unit's own with those it
+             names in turn *)
+          val seen : unit StampTable.table = StampTable.table 16
+          fun types [] = ()
+            | types (c :: rest) =
+                if isSome (StampTable.find (seen, c)) then types rest
+                else
+                  (StampTable.insert (seen, c, ());
+                   if own (kTycon, c) then
+                     let val (h, more) = definitionOf c in P.string (t, h); types (more @ rest) end
+                   else
+                     (P.string (t, case StampTable.find (#records e, c) of
+                                     SOME r => fpTycon (IntMap.empty, r)
+                                   | NONE => fpStampOnly c);
+                      types rest))
+          val () = types (List.rev (!tycons))
+        in StampTable.insert (alone, s, (P.hash (P.contents t), List.mapPartial (fn g => keptOf (g, 0)) named)) end
+      val () = List.app one values
+      (* and with those *)
+      fun whole (s, _) =
+        let
+          val t = P.writer ()
+          val seen : unit StampTable.table = StampTable.table 16
+          fun go [] = ()
+            | go (g :: rest) =
+                if isSome (StampTable.find (seen, g)) then go rest
+                else
+                  let val (h, calls) = valOf (StampTable.find (alone, g))
+                  in StampTable.insert (seen, g, ()); P.string (t, h); go (calls @ rest) end
+        in go [s]; P.hash (P.contents t) end
+    in List.map whole values end
 
   (* ---- overloading ---- *)
 
@@ -2768,6 +3040,19 @@ struct
         end
     in drain (); P.byte (w, 0) end
 
+  (* how a function's worker takes its arguments (Workers.taking) *)
+  fun workerPart (w, Workers.Whole) = P.byte (w, 0)
+    | workerPart (w, Workers.Apart ps) = (P.byte (w, 1); P.list workerPart (w, ps))
+  fun workerTaking (w, Workers.Fields ps) = (P.byte (w, 0); P.list workerPart (w, ps))
+    | workerTaking (w, Workers.Levels n) = (P.byte (w, 1); P.nat (w, n))
+  fun rworkerPart r =
+    case P.rbyte r of 0 => Workers.Whole | 1 => Workers.Apart (P.rlist rworkerPart r) | _ => raise P.Bad "not a field of a worker's"
+  fun rworkerTaking r =
+    case P.rbyte r of
+      0 => Workers.Fields (P.rlist rworkerPart r)
+    | 1 => Workers.Levels (P.rnat r)
+    | _ => raise P.Bad "not what a worker takes"
+
   (* the ABI layer's: what it says of the type names the static layer entered,
      and then of each name as the writing met it, a type name no static layer
      names with what the static layer would have said of it *)
@@ -2785,9 +3070,17 @@ struct
            P.option (P.option (fn (_, t) => ty (e, t))) (w, StampTable.find (Ty.exnArgs, v));
            P.option P.string (w, IntMap.find (!Translate.primAliases, v));
            P.bool (w, IntMap.member (!Lower.knownBefore, v));
+           P.option P.nat (w, effectsOf v);
            (* the global it is (Expand.globalAliases) *)
            P.option (fn (_, h) => name (e, kStamp, h)) (w, StampTable.find (!Expand.globalAliases, v));
-           P.option P.string (w, StampTable.find (!Expand.primGlobals, v)))
+           P.option P.string (w, StampTable.find (!Expand.primGlobals, v));
+           (* its worker, and how that takes its arguments (Workers.across) *)
+           P.option (fn (w, (g, t)) => (name (e, kStamp, g); workerTaking (w, t))) (w, StampTable.find (!Workers.across, v));
+           (* the constant it is *)
+           P.option (fn (w, a) => MidCodec.writeAtom (w, {stamp = fn g => name (e, kStamp, g), tycon = fn c => name (e, kTycon, c),
+                                                          tvar = fn i => name (e, kTvar, i), file = fn _ => (), offset = fn _ => (),
+                                                          position = fn _ => ()}) a)
+                    (w, constantOf v))
         else if k = kTycon then
           (P.byte (w, 3); P.nat (w, ownNumber (e, k, v)); staticTycon (e, v); abiTycon (e, v))
         else ()
@@ -2826,7 +3119,9 @@ struct
             in
               P.string (w, anchor (kStamp, s)); prim s;
               P.bool (w, IntMap.member (!Lower.knownBefore, s));
-              P.option (fn (_, h) => (P.string (w, anchor (kStamp, h)); prim h; P.bool (w, IntMap.member (!Lower.knownBefore, h))))
+              P.option P.nat (w, effectsOf s);
+              P.option (fn (_, h) => (P.string (w, anchor (kStamp, h)); prim h; P.bool (w, IntMap.member (!Lower.knownBefore, h));
+                                      P.option P.nat (w, effectsOf h)))
                        (w, StampTable.find (!Expand.globalAliases, s));
               (* what a copy of it is: itself a function kept to be copied, or
                  one through the globals that are others *)
@@ -2931,16 +3226,37 @@ struct
                       funsDone = #funsDone e, bodies = #bodies e, sTycons = #sTycons e, stampLists = #stampLists e,
                       nstampLists = #nstampLists e, file = #file e}
       val () = List.app (functorBody (ea, k)) (List.rev (!(#bodies e)))
-      (* the functions it declares that are marked to be inlined, as its
-         expansion left them *)
-      val () = P.list (fn (_, (s, f)) => inlineValue (ea, k, s, f)) (a, #values k)
+      (* the functions it declares that a later unit copies, as its expansion
+         left them, and the hash of each, kept in the basis, as it was read
+         where it is written again (exportAgain) *)
+      val offsets : int list ref = ref []
+      val () = P.list (fn (_, v) => inlineValue (ea, offsets) v) (a, #values k)
+      val hashes =
+        if #again k then List.map (fn (s, _) => valOf (inlineHash s)) (#values k)
+        else if null (#values k) then []
+        else
+          let
+            val found = Vector.tabulate (3, fn _ => StampTable.table 64)
+            val walked = ref false
+            val sigNames = #sigs k
+            fun put (k, s, p) =
+              let val t = Vector.sub (found, k) in if isSome (StampTable.find (t, s)) then () else StampTable.insert (t, s, p) end
+            fun pathOf (k, s) =
+              (if !walked then ()
+               else (walked := true;
+                     walkPaths (delta, List.mapPartial (fn n => Option.map (fn sg => (n, sg)) (StringMap.find (!Elaborate.sigs, n)))
+                                                       sigNames, put));
+               StampTable.find (Vector.sub (found, k), s))
+          in valueHashes (ea, pathOf, #values k, #schemes k) end
+      val () = P.list P.string (a, hashes)
+      val () = ListPair.app (fn ((s, _), h) => StampTable.insert (!inlineHashes, s, h)) (#values k, hashes)
       (* the schemes of the unit's globals those name that nothing else
          types (a copy's own): each as a function of no parameter whose
          result is the global's type *)
       val () = P.list (fn (w, (g, (vs, t))) =>
                          MidCodec.write (w, {stamp = fn s => name (ea, kStamp, s), tycon = fn c => name (ea, kTycon, c),
                                              tvar = fn v => name (ea, kTvar, v), file = fn _ => P.option P.string (w, NONE),
-                                             position = fn _ => ()})
+                                             offset = fn n => P.nat (w, n), position = fn _ => ()})
                                         {name = g, label = NONE, tyvars = vs, params = [], result = t,
                                          body = Mid.Return (Mid.Atom Mid.Unit)})
                       (a, #schemes k)
@@ -2969,14 +3285,16 @@ struct
       (* what the compile used of each kind, which loading puts aside
          first, and the hash of the source and the mode it was read in, by
          which the compiler library checks a source it is given against
-         the basis (CompilerApi.readUnit, readMid): none is the basis's,
-         nor in its identity *)
+         the basis (CompilerApi.readUnit, readMid), and where in the
+         sources the functions a later unit copies are (inlineValue):
+         none is the basis's, nor in its identity *)
       val used = Vector.tabulate (3, fn k => !(counter k) - Vector.sub (#counters start, k))
       val sourceHash = hashAt ("source", text ())
       val u = P.writer ()
       val () = Vector.app (fn c => P.nat (u, c)) used
       val () = P.string (u, sourceHash)
       val () = P.string (u, Source.modeName mode)
+      val () = P.list P.nat (u, List.rev (!offsets))
       val identity = uname ^ "@" ^ digest
     in
       {pickle = P.contents u ^ hashed, sidecar = if !(#spans e) then P.contents (#side e) else "", identity = identity,
@@ -3074,16 +3392,46 @@ struct
                  and the templates of their structures (renamedEnv) *)
               sigsRead : SigMatch.sigma StringMap.map ref, hereTemplates : template StringMap.map ref}
 
-  fun rnameAt (r : P.reader, d : dec, k : int) : int =
+  fun rnameBy (base : int vector, imports : int vector vector) (r : P.reader, k : int) : int =
     (case P.rbyte r of
         0 => P.rint r
-      | 1 => Vector.sub (#base d, k) + P.rnat r
+      | 1 => Vector.sub (base, k) + P.rnat r
       | 2 =>
           let val i = P.rnat r
-          in if i >= Vector.length (Vector.sub (#imports d, k)) then raise P.Bad "an import out of range"
-             else Vector.sub (Vector.sub (#imports d, k), i)
+          in if i >= Vector.length (Vector.sub (imports, k)) then raise P.Bad "an import out of range"
+             else Vector.sub (Vector.sub (imports, k), i)
           end
       | _ => raise P.Bad "not a name")
+  fun rnameAt (r : P.reader, d : dec, k : int) : int = rnameBy (#base d, #imports d) (r, k)
+
+  (* A function that a later unit copies, from the bytes of the basis it is
+     in: its names by that basis's numbers and imports, its files by fileOf,
+     and the first offset of each from offsets, the rest from that one *)
+  fun rvalue (base : int vector, imports : int vector vector, fileOf : string option -> string)
+             (r : P.reader, offsets : int list ref) : Mid.fundef =
+    let
+      val name = rnameBy (base, imports)
+      val next = !privateNext
+      val most = ref 0
+      fun local' i = (if i > !most then most := i else (); next - i)
+      val here = ref ""
+      val firsts : int StringMap.map ref = ref StringMap.empty
+      fun offset () =
+        let val n = P.rint r
+        in
+          case StringMap.find (!firsts, !here) of
+            SOME first => first + n
+          | NONE =>
+              case !offsets of
+                [] => raise P.Bad "where a function is"
+              | first :: rest => (offsets := rest; firsts := StringMap.insert (!firsts, !here, first); first + n)
+        end
+      val body =
+        MidCodec.read (r, {stamp = fn () => name (r, kStamp), tycon = fn () => name (r, kTycon), tvar = fn () => name (r, kTvar),
+                           file = fn () => let val f = fileOf (P.roption P.rstring r) in here := f; f end,
+                           offset = offset, local' = local'})
+        handle MidCodec.Bad m => raise P.Bad m
+    in privateNext := next - !most - 1; body end
 
   fun rname (d : dec, k : int) : int = rnameAt (#r d, d, k)
 
@@ -3713,8 +4061,14 @@ struct
                 in
                   one ("primAliases", intMap (Translate.primAliases, stamp, "oracle"));
                   one ("knownBefore", intMap (Lower.knownBefore, stamp, ()));
+                  one ("effects", intTable (!Effects.imported, stamp, Effects.top));
                   one ("globalAliases", intTable (!Expand.globalAliases, stamp, stamp + 1));
-                  one ("primGlobals", intTable (!Expand.primGlobals, stamp, "oracle"))
+                  one ("primGlobals", intTable (!Expand.primGlobals, stamp, "oracle"));
+                  one ("across", intTable (!Workers.across, stamp, (stamp, Workers.Levels 2)));
+                  one ("constantsBefore", intTable (!Simplify.constantsBefore, stamp, Mid.Con0 (0, Ty.bool)));
+                  (* the body of a function the units after it copy *)
+                  if isSome (StampTable.find (!Expand.importedValues, stamp))
+                  then one ("inlineHashes", intTable (!inlineHashes, stamp, "oracle")) else ()
                 end
             | _ => ()
           (* of a type name the unit declares *)
@@ -3785,16 +4139,34 @@ struct
      miss (rname). *)
   type remap = (string * loaded * int IntMap.map vector) list   (* the old identity, the new unit, its names *)
 
+  (* What a pickle keeps before its basis and in no identity (write), for
+     whoever reads one, the compiler library among them: what its compile
+     used of each kind, the hash of its source, the mode that was read in,
+     and where in the sources the functions a later unit copies are. *)
+  fun preamble (r : P.reader) : {used : int vector, source : string, mode : string, offsets : int list} =
+    let
+      val used = Vector.tabulate (3, fn _ => P.rnat r)
+      val source = P.rstring r
+      val mode = P.rstring r
+      val offsets = P.rlist P.rnat r
+    in {used = used, source = source, mode = mode, offsets = offsets} end
+
+  (* how the basis after it begins: with this format, written by a compiler
+     whose hash gives this one's values, without which its identities and
+     fingerprints are not this one's (Pickle.probe) *)
+  fun begins (r : P.reader) : unit =
+    let
+      val () = if P.rbytes (r, 3) = magic then () else raise P.Bad "not a unit's basis"
+      val () = if P.rnat r = version then () else raise P.Bad "a basis of another version"
+      val () = if P.rstring r = P.probe () then () else raise P.Bad "a basis made by a compiler whose hash differs"
+    in () end
+
   (* the identities of the units a pickle names, from its header *)
   fun namedBy (pickle : string) : string list =
     let
       val r = P.reader pickle
-      val _ = Vector.tabulate (3, fn _ => P.rnat r)
-      val _ = P.rstring r   (* the hash of its source *)
-      val _ = P.rstring r   (* its mode *)
-      val () = if P.rbytes (r, 3) = magic then () else raise P.Bad "not a unit's basis"
-      val () = if P.rnat r = version then () else raise P.Bad "a basis of another version"
-      val () = if P.rstring r = P.probe () then () else raise P.Bad "a basis made by a compiler whose hash differs"
+      val _ = preamble r
+      val () = begins r
       val _ = P.rstring r   (* its name *)
       val _ = P.rstring r   (* its identity's hash *)
       val _ = P.rstring r   (* its static layer's *)
@@ -4085,14 +4457,9 @@ struct
       val r = P.reader pickle
       val side = if sidecar = "" then NONE else SOME (P.reader sidecar)
       val () = readingFile := file
-      val used = Vector.tabulate (3, fn _ => P.rnat r)
-      val _ = P.rstring r   (* the hash of its source, for the compiler library *)
-      val _ = P.rstring r   (* its mode *)
-      val () = if P.rbytes (r, 3) = magic then () else raise P.Bad "not a unit's basis"
-      val () = if P.rnat r = version then () else raise P.Bad "a basis of another version"
-      (* made by a compiler whose hash gives other values: its identities and
-         fingerprints are not this one's (Pickle.probe) *)
-      val () = if P.rstring r = P.probe () then () else raise P.Bad "a basis made by a compiler whose hash differs"
+      val {used, offsets = places, ...} = preamble r
+      val offsets = ref places
+      val () = begins r
       val uname = P.rstring r
       val digest = P.rstring r
       val staticDigest = P.rstring r
@@ -4216,7 +4583,7 @@ struct
                 val body =
                   MidCodec.read (a, {stamp = fn () => rname (da, kStamp), tycon = fn () => rname (da, kTycon),
                                      tvar = fn () => rname (da, kTvar),
-                                     file = fn () => getOpt (P.roption P.rstring a, file), local' = local'})
+                                     file = fn () => getOpt (P.roption P.rstring a, file), offset = fn () => P.rnat a, local' = local'})
                   handle MidCodec.Bad m => raise P.Bad m
                 (* linted at the next unit's passes, always on (Pipeline.functorBodies) *)
                 val () = if Pass.linting' 0 then MidLint.pendingBodies := body :: !MidLint.pendingBodies else ()
@@ -4242,38 +4609,47 @@ struct
                                                            result = result},
                                                 binding = binding, code = code}))
                    funs
-      (* its functions marked to be inlined: what a later unit that names
-         one copies (Expand.withInlined) *)
-      val values =
+      (* its functions that a later unit that names one copies
+         (Expand.withInlined): each read here for the names no path reaches
+         (notePaths), its types in no table that would keep them, and kept
+         as the bytes it is read from (Expand.importedValues) *)
+      val sourceOf : (string * string) list ref = ref []
+      fun fileOf NONE = file
+        | fileOf (SOME f) =
+            if String.isPrefix "\001" f then
+              case List.find (fn (f', _) => f' = f) (!sourceOf) of
+                SOME (_, path) => path
+              | NONE =>
+                  let
+                    val n = String.extract (f, 1, NONE)
+                    val path = case List.find (fn (l : loaded) => #name l = n) (!units) of SOME l => #file l | NONE => n
+                  in sourceOf := (f, path) :: !sourceOf; path end
+            else f
+      val readValue = rvalue (base, imports, fileOf)
+      val bodies : Mid.fundef StampTable.table = StampTable.table 16
+      val valuesAt = !(#pos a)
+      val found =
         if only then [] else
-        P.rlist (fn a =>
-                   let
-                     val s = rname (da, kStamp)
-                     val base = !privateNext
-                     val most = ref 0
-                     fun local' i = (if i > !most then most := i else (); base - i)
-                     fun fileOf NONE = file
-                       | fileOf (SOME f) =
-                           if String.isPrefix "\001" f
-                           then let val n = String.extract (f, 1, NONE)
-                                in case List.find (fn (l : loaded) => #name l = n) (!units) of
-                                     SOME l => #file l
-                                   | NONE => n
-                                end
-                           else f
-                     val body =
-                       MidCodec.read (a, {stamp = fn () => rname (da, kStamp), tycon = fn () => rname (da, kTycon),
-                                          tvar = fn () => rname (da, kTvar),
-                                          file = fn () => fileOf (P.roption P.rstring a), local' = local'})
-                       handle MidCodec.Bad m => raise P.Bad m
-                     val h = P.rstring a
-                   in
-                     privateNext := base - !most - 1;
-                     StampTable.insert (!Expand.importedValues, s, body);
-                     Expand.anyImported := true;
-                     StampTable.insert (!inlineHashes, s, h);
-                     s
-                   end) a
+        Ty.apart (fn () =>
+          P.rlist (fn a =>
+                     let
+                       val s = rname (da, kStamp)
+                       val (at, places) = (!(#pos a) - valuesAt, !offsets)
+                     in StampTable.insert (bodies, s, readValue (a, offsets)); (s, at, places) end) a)
+      val values = List.map #1 found
+      val () =
+        if null found then ()
+        else
+          let val bytes = String.substring (pickle, valuesAt, !(#pos a) - valuesAt)
+          in
+            List.app (fn (s, at, places) =>
+                        StampTable.insert (!Expand.importedValues, s,
+                                           Expand.Bytes (fn () => readValue ({s = bytes, pos = ref at}, ref places)))) found;
+            Expand.anyImported := true
+          end
+      val hashes = if only then [] else P.rlist P.rstring a
+      val () = if List.length hashes = List.length values then () else raise P.Bad "a function's hash for each"
+      val () = ListPair.app (fn (s, h) => StampTable.insert (!inlineHashes, s, h)) (values, hashes)
       val schemes =
         if only then [] else
         P.rlist (fn a =>
@@ -4281,6 +4657,7 @@ struct
                      val {name = g, tyvars, result, ...} =
                        MidCodec.read (a, {stamp = fn () => rname (da, kStamp), tycon = fn () => rname (da, kTycon),
                                           tvar = fn () => rname (da, kTvar), file = fn () => (P.roption P.rstring a; file),
+                                          offset = fn () => P.rnat a,
                                           local' = fn i => ~1 - i})
                        handle MidCodec.Bad m => raise P.Bad m
                    in StampTable.insert (!ToMid.importedSchemes, g, (tyvars, result)); g end) a
@@ -4325,17 +4702,26 @@ struct
               val exnArg = P.roption (P.roption (fn _ => rty da)) a
               val alias = P.roption P.rstring a
               val known = P.rbool a
+              val effects = P.roption P.rnat a
               val same = P.roption (fn _ => rname (da, kStamp)) a
               val prim = P.roption P.rstring a
+              val worker = P.roption (fn a => let val g = rname (da, kStamp) in (g, rworkerTaking a) end) a
+              val constant = P.roption (fn a => MidCodec.readAtom (a, {stamp = fn () => rname (da, kStamp), tycon = fn () => rname (da, kTycon),
+                                                                       tvar = fn () => rname (da, kTvar), file = fn () => "", offset = fn () => 0,
+                                                                       local' = fn i => i})
+                                                handle MidCodec.Bad m => raise P.Bad m) a
             in
               if blank then ()
               else
                 (Option.app (fn h => StampTable.insert (!Expand.globalAliases, v, h)) same;
                  Option.app (fn p => StampTable.insert (!Expand.primGlobals, v, p)) prim;
+                 Option.app (fn x => Workers.tell (v, x)) worker;
+                 Option.app (fn c => StampTable.insert (!Simplify.constantsBefore, v, c)) constant;
                  Option.app (fn t => Ty.bindVar (v, t)) binder;
                  Option.app (fn e => Ty.bindExn (v, e)) exnArg;
                  Option.app (fn p => Translate.primAliases := IntMap.insert (!Translate.primAliases, v, p)) alias;
-                 if known then Lower.knownBefore := IntMap.insert (!Lower.knownBefore, v, ()) else ());
+                 if known then Lower.knownBefore := IntMap.insert (!Lower.knownBefore, v, ()) else ();
+                 Option.app (fn e => StampTable.insert (!Effects.imported, v, Effects.unpack e)) effects);
               entries ()
             end
         | 2 => (rabi (Vector.sub (base, kTycon) + P.rnat a); entries ())
@@ -4354,7 +4740,7 @@ struct
     in
       lastBindings := {sigs = sigs, funs = funs, overloads = overloads};
       if !lateLoading then () else register u;
-      notePaths (u, delta, sigs);
+      notePaths (u, delta, sigs, bodies);
       (* a unit loaded late has its paths from its light load *)
       if !indexPaths andalso not (!lateLoading) then enterPaths (identity, unitPaths delta) else ();
       if !lazy then lazyUnits := StringMap.insert (!lazyUnits, identity, Materialised {delta = delta, sigs = sigs, funs = funs})
@@ -4390,12 +4776,8 @@ struct
   fun header (pickle : string) =
     let
       val r = P.reader pickle
-      val used = Vector.tabulate (3, fn _ => P.rnat r)
-      val _ = P.rstring r
-      val _ = P.rstring r
-      val () = if P.rbytes (r, 3) = magic then () else raise P.Bad "not a unit's basis"
-      val () = if P.rnat r = version then () else raise P.Bad "a basis of another version"
-      val () = if P.rstring r = P.probe () then () else raise P.Bad "a basis made by a compiler whose hash differs"
+      val {used, ...} = preamble r
+      val () = begins r
       val uname = P.rstring r
       val digest = P.rstring r
       val static = P.rstring r
@@ -4574,7 +4956,7 @@ struct
     List.foldl (fn (k, m) =>
                   case String.fields (fn c => c = #" ") k of
                     [kind, name] =>
-                      if List.exists (fn x => x = kind) ["v", "t", "s", "sig", "fun", "inl", "inlv"]
+                      if List.exists (fn x => x = kind) ["v", "t", "s", "sig", "fun", "inl"]
                       then StringMap.insert (m, hd (String.fields (fn c => c = #".") name), ()) else m
                   | _ => m) StringMap.empty keys
   (* what a unit loaded by need declared, loaded where it was not *)
@@ -4602,7 +4984,7 @@ struct
           [kind, name] => (kind, String.fields (fn c => c = #".") name)
         | kind :: rest => (kind, [String.concatWith " " rest])
         | [] => ("", [])
-      fun kindOf "inlv" = "v" | kindOf "inl" = "fun" | kindOf k = k
+      fun kindOf "inl" = "fun" | kindOf k = k
       val parsed = List.map (fn k => let val (kind, path) = parse k in (kindOf kind, path) end) keys
       val () = viewKeys := SOME (List.foldl (fn (k, m) => StringMap.insert (m, binderKey k, ())) StringMap.empty keys)
       val seeds = List.mapPartial (fn k => case binderOfKey k of "" => NONE | "on" => NONE | b => SOME b) keys
@@ -4765,20 +5147,24 @@ struct
      (sameAgain); of an entry loaded across a unit that changed it names the
      new unit, and is what compiling it would give. *)
   fun exportAgain ({start : start, name : string, file : string, mode : Source.mode}, l : result) : exported =
+    let
+      (* reading the functions that later units copy names their own (rvalue) *)
+      val next = !privateNext
+    in
       write ({sigs = #sigs l, funs = #funs l,
-              values = List.map (fn s => (s, valOf (StampTable.find (!Expand.importedValues, s)))) (#values l),
+              values = List.map (fn s => (s, Expand.read (valOf (StampTable.find (!Expand.importedValues, s))))) (#values l),
               schemes = List.map (fn g => (g, valOf (StampTable.find (!ToMid.importedSchemes, g)))) (#schemes l),
               body = fn g => StampTable.find (!Expand.imported, g), again = true},
              {start = start, name = name, file = file, text = fn () => "", mode = mode, delta = #delta l,
               fixity = Fixity.extend (#fixity start, #directives l)})
+      before privateNext := next
+    end
 
   (* a pickle's basis, past what its compile counted and its source's hash *)
   fun basisOf (pickle : string) : string =
     let
       val r = P.reader pickle
-      val _ = Vector.tabulate (3, fn _ => P.rnat r)
-      val _ = P.rstring r
-      val _ = P.rstring r
+      val _ = preamble r
     in String.extract (pickle, !(#pos r), NONE) end
 
   (* a level 2 check: a unit's basis is what writing what it loads as gives *)

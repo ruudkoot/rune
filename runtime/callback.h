@@ -6,6 +6,7 @@ typedef struct CallbackScope {
     struct CallbackScope *parent;
     size_t parked_frame;
     uint64_t parked_live;
+    const uint64_t *parked_more;
     int has_live;
     size_t hp; /* the parked frames' handlers, which a raise never takes */
 } CallbackScope;

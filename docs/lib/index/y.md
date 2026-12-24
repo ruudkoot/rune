@@ -1,6 +1,6 @@
 # Index: Y
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-cl](ca-cl.md) [cm-co](cm-co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [l](l.md) [ma-md](ma-md.md) [me-mz](me-mz.md) [n](n.md) [o](o.md) [pa-pl](pa-pl.md) [pm-pz](pm-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sf](sa-sf.md) [sg-ss](sg-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) **y** [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) **y** [z](z.md) [symbols](symbols.md)
 
 - `YamahaXgSystemOn` (con): [MIDI_SYSEX](../midi/sig/MIDI_SYSEX.md#con-yamahaxgsystemon) (`midi`)
 - `YAML` (sig): [`yaml`](../yaml/sig/YAML.md)
@@ -50,6 +50,7 @@
 - `yfilesToDiagram` (val): [GRAPH_IO_VIZ](../graphio-viz/sig/GRAPH_IO_VIZ.md#val-yfilestodiagram) (`graphio/viz`)
 - `yFromLParam` (val): [WIN32_VALUES](../ffi/win32/common/sig/WIN32_VALUES.md#val-yfromlparam) (`ffi/win32/common`)
 - `YFX` (con): [PL_OP](../language/prolog/sig/PL_OP.md#con-yfx) (`language/prolog`)
+- `Yiddish` (con): [STEMMER](../nlp/sig/STEMMER.md#con-yiddish) (`nlp`)
 - `YIELD_CURVE` (sig): [`finance`](../finance/sig/YIELD_CURVE.md)
 - `YieldCurve` (str): [`finance`](../finance/str/YieldCurve.md)
 - `yieldCurve` (val): [MARKET](../finance/sig/MARKET.md#val-yieldcurve) (`finance`)
@@ -58,6 +59,8 @@
 - `ymd` (type): [CIVIL_DATE](../calendar/sig/CIVIL_DATE.md#type-ymd) (`calendar`)
 - `Young1994` (con): [ASTRO_SPEC](../astro/sig/ASTRO_SPEC.md#con-young1994) (`astro`)
 - `ytd` (val): [CUBE_QUERY](../cube/sig/CUBE_QUERY.md#val-ytd) (`cube`)
+- `YUpLeftHanded` (con): [MESH](../mesh/sig/MESH.md#con-yuplefthanded) (`mesh`)
+- `YUpRightHanded` (con): [MESH](../mesh/sig/MESH.md#con-yuprighthanded) (`mesh`)
 
 ---
 

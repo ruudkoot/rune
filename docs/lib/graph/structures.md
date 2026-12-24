@@ -32,6 +32,7 @@ the signature names and no others.
 | [`GraphMatch`](str/GraphMatch.md) | :> | [`GRAPH_MATCH`](sig/GRAPH_MATCH.md) |  |  | [lib/graph/graph\_match.sml](../../../lib/graph/graph_match.sml) |
 | [`GraphPath`](str/GraphPath.md) | :> | [`GRAPH_PATH`](sig/GRAPH_PATH.md) |  |  | [lib/graph/graph\_path.sml](../../../lib/graph/graph_path.sml) |
 | [`GraphPlanar`](str/GraphPlanar.md) | :> | [`GRAPH_PLANAR`](sig/GRAPH_PLANAR.md) |  |  | [lib/graph/graph\_planar.sml](../../../lib/graph/graph_planar.sml) |
+| [`GraphSparse`](str/GraphSparse.md) | :> | [`GRAPH_SPARSE`](sig/GRAPH_SPARSE.md) |  |  | [lib/graph/graph\_sparse.sml](../../../lib/graph/graph_sparse.sml) |
 | [`GraphStruct`](str/GraphStruct.md) | :> | [`GRAPH_STRUCT`](sig/GRAPH_STRUCT.md) |  |  | [lib/graph/graph\_struct.sml](../../../lib/graph/graph_struct.sml) |
 | [`GraphTraverse`](str/GraphTraverse.md) | :> | [`GRAPH_TRAVERSE`](sig/GRAPH_TRAVERSE.md) |  |  | [lib/graph/graph\_traverse.sml](../../../lib/graph/graph_traverse.sml) |
 

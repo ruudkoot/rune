@@ -980,13 +980,17 @@ struct
     handle Error.Bug msg => raise Fail ("o0-alias Error.Bug: " ^ msg)
          | M2M.LowerError msg => raise Fail ("o0-alias LowerError: " ^ msg)
 
-  fun compileLowerProgram (tgt : string, level : int, prog : C.program, outPath : string) : unit =
+  (* way: a target's bytecode, or native code, an executable *)
+  fun compileLowerProgram (way : string, level : int, prog : C.program, outPath : string) : unit =
     let
+      val native = way = "native"
+      val tgt = if native then "registers" else way
       val savedTarget = !CompilerSettings.target
       val savedLevel = !Pass.level
       val savedLint = !Pass.lintGiven
       fun restore () =
         (CompilerSettings.target := savedTarget;
+         CompilerSettings.native := false;
          Pass.level := savedLevel;
          Pass.lintGiven := savedLint)
       val opts : M2M.options = {
@@ -1000,9 +1004,11 @@ struct
       }
     in
       (CompilerSettings.target := tgt;
+       CompilerSettings.native := native;
        Pass.level := level;
        Pass.lintGiven := SOME level;
        M2M.compileAndLinkWhole (opts, prog, outPath);
+       MidNative.write (outPath, Fail);
        restore ())
       handle e => (restore (); raise e)
     end
@@ -1031,6 +1037,7 @@ struct
       compileLowerProgram ("registers", 0, prog, regO0);
       compileLowerProgram ("stack", 2, prog, stkO2);
       compileLowerProgram ("stack", 0, prog, stkO0);
+      compileLowerProgram ("native", 2, prog, exe);
       Expect.eq (fn s => s) (name ^ " runevm -O2 jit=off", expected, fn () =>
         needCmd (name ^ " jit=off", "timeout 60 bin/runevm " ^ vmHeapLimitFlag ^ " --jit=off " ^ shellQuote regO2));
       Expect.eq (fn s => s) (name ^ " runevm -O2 jit=baseline", expected, fn () =>
@@ -1049,9 +1056,7 @@ struct
         needCmd (name ^ " stk -O2", "timeout 60 bin/runevm-stack " ^ vmHeapLimitFlag ^ " " ^ shellQuote stkO2));
       Expect.eq (fn s => s) (name ^ " runevm-stack -O0", expected, fn () =>
         needCmd (name ^ " stk -O0", "timeout 60 bin/runevm-stack " ^ vmHeapLimitFlag ^ " " ^ shellQuote stkO0));
-      ignore (needCmd (name ^ " runeopt",
-        "timeout 60 bin/runeopt " ^ shellQuote stkO2 ^ " -o " ^ shellQuote exe));
-      Expect.eq (fn s => s) (name ^ " runeopt native", expected, fn () =>
+      Expect.eq (fn s => s) (name ^ " native code", expected, fn () =>
         needCmd (name ^ " native", "timeout 60 " ^ shellQuote exe))
     end
     handle Error.Bug msg => raise Fail (name ^ " Error.Bug: " ^ msg)
@@ -1085,13 +1090,18 @@ struct
       val savedLint = !Pass.lintGiven
       fun restore () =
         (CompilerSettings.target := savedTarget;
+         CompilerSettings.native := false;
          Pass.level := savedLevel;
          Pass.lintGiven := savedLint)
 
-      fun buildAndRun (tgt : string, rbcOut : string) : unit =
+      (* way: a target's bytecode, or native code of both units, an executable *)
+      fun buildAndRun (way : string, out : string) : unit =
         let
+          val native = way = "native"
+          val tgt = if native then "registers" else way
           val layer = ScmSupportAbi.loadDir ("bin/rscheme.support.layer/" ^ tgt)
           val () = CompilerSettings.target := tgt
+          val () = CompilerSettings.native := native
           val () = Pass.level := 2
           val () = Pass.lintGiven := SOME 2
           val libRes = M2M.compileUnit ({
@@ -1122,14 +1132,17 @@ struct
             }
           }, mainProg)
           val () = restore ()
+          val () = CompilerSettings.native := native
         in
           ScmSupportAbi.linkWithSupport {
             supportUnits = ScmSupportAbi.units layer,
             evalUnits = [],
             schemeUnits = [#unit libRes, #unit mainRes],
             target = tgt,
-            out = rbcOut
-          }
+            out = out
+          };
+          MidNative.write (out, Fail);
+          restore ()
         end
         handle e => (restore (); raise e)
 
@@ -1139,13 +1152,12 @@ struct
     in
       buildAndRun ("registers", regRbc);
       buildAndRun ("stack", stkRbc);
+      buildAndRun ("native", exe);
       Expect.eq (fn s => s) ("sep runevm jit=all", "112", fn () =>
         needCmd ("sep runevm", "timeout 60 bin/runevm " ^ vmHeapLimitFlag ^ " --jit=all " ^ shellQuote regRbc));
       Expect.eq (fn s => s) ("sep runevm-stack", "112", fn () =>
         needCmd ("sep stk", "timeout 60 bin/runevm-stack " ^ vmHeapLimitFlag ^ " " ^ shellQuote stkRbc));
-      ignore (needCmd ("sep runeopt",
-        "timeout 60 bin/runeopt " ^ shellQuote stkRbc ^ " -o " ^ shellQuote exe));
-      Expect.eq (fn s => s) ("sep runeopt native", "112", fn () =>
+      Expect.eq (fn s => s) ("sep native code", "112", fn () =>
         needCmd ("sep native", "timeout 60 " ^ shellQuote exe))
     end
     handle Error.Bug msg => raise Fail ("sep Error.Bug: " ^ msg)

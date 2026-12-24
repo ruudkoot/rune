@@ -395,7 +395,7 @@ struct
         distMat : real vector,
         weightMat : real vector,
         targetMat : real vector,
-        lwMat : SparseLinAlg.csr_mat,
+        lwMat : SparseMat.f64,
         freeIndices : int vector,
         origToFree : int vector
       }
@@ -406,7 +406,7 @@ struct
         projected : bool,
         refineLeft : int,
         localPairs : (int * int * real * real) vector,
-        lwLocal : SparseLinAlg.csr_mat,
+        lwLocal : SparseMat.f64,
         freeIndices : int vector,
         origToFree : int vector
       }
@@ -1625,7 +1625,7 @@ struct
         in
           buildRow 0
         end
-      val lwMat = SparseLinAlg.fromTriplets {rows = nf, cols = nf, entries = !triplets}
+      val lwMat = SparseMat.fromTriplets TensorDtype.f64 {rows = nf, cols = nf, entries = !triplets}
       val e0 = computeStressEnergy (n, weightV, targetV, x, y)
     in
       (StStressMaj {
@@ -1638,27 +1638,39 @@ struct
       }, e0)
     end
 
-  fun solveReducedLinear (solver : linear_solver, tol : real, mat : SparseLinAlg.csr_mat,
+  fun solveReducedLinear (solver : linear_solver, tol : real, mat : SparseMat.f64,
                           rhs : real vector, x0 : real vector) : real vector =
     let
-      val nf = SparseLinAlg.rows mat
+      val nf = SparseMat.rows mat
+      val bTen = Tensor.fromVector TensorDtype.f64 ([nf], rhs)
     in
       if nf = 0 then Vector.fromList []
       else
         case solver of
           SolveCg =>
-            #solution (SparseLinAlg.solveCg {
-              tol = tol,
-              maxIter = Int.max (100, 4 * nf),
-              precond = SparseLinAlg.PrecondJacobi
-            } (mat, rhs, SOME x0))
+            let
+              val dOpts = SparseKrylov.defaultOptions
+              val cgOpts : SparseKrylov.options = {
+                rtol = tol, atol = 0.0, maxIter = Int.max (100, 4 * nf),
+                restart = #restart dOpts, outerK = #outerK dOpts,
+                s = #s dOpts, ell = #ell dOpts, damp = #damp dOpts,
+                btol = #btol dOpts, conlim = #conlim dOpts,
+                precondSide = #precondSide dOpts, callback = NONE
+              }
+              val precond = SparsePrecond.build SparsePrecond.PrecondJacobi mat
+              val x0Ten = Tensor.fromVector TensorDtype.f64 ([nf], x0)
+            in
+              Tensor.toVector (#solution (SparseKrylov.cg cgOpts {
+                a = LinearOp.fromSparse mat, b = bTen, x0 = SOME x0Ten, precond = SOME precond
+              }))
+            end
         | SolveSparseSym =>
-            SparseLinAlg.solveSparseSym (mat, rhs)
+            Tensor.toVector (SparseChol.solve SparseChol.defaultOptions (mat, bTen))
     end
 
   fun stepStressMaj (ctx : context, x0 : real vector, y0 : real vector, iter : int,
                      distMat : real vector, weightMat : real vector, targetMat : real vector,
-                     lwMat : SparseLinAlg.csr_mat, freeIndices : int vector, origToFree : int vector) =
+                     lwMat : SparseMat.f64, freeIndices : int vector, origToFree : int vector) =
     let
       val n = #n ctx
       val nf = Vector.length freeIndices
@@ -1931,7 +1943,7 @@ struct
           projected = true,
           refineLeft = 0,
           localPairs = Vector.fromList [],
-          lwLocal = SparseLinAlg.fromTriplets {rows = 0, cols = 0, entries = []},
+          lwLocal = SparseMat.empty TensorDtype.f64 (0, 0),
           freeIndices = Vector.fromList [],
           origToFree = Vector.fromList []
         }, 0.0)
@@ -2074,7 +2086,7 @@ struct
           val (localPairs, lwLocal, freeIndices, origToFree) =
             if refine <= 0 then
               (Vector.fromList [],
-               SparseLinAlg.fromTriplets {rows = 0, cols = 0, entries = []},
+               SparseMat.empty TensorDtype.f64 (0, 0),
                Vector.fromList [], Vector.fromList [])
             else
               let
@@ -2135,7 +2147,7 @@ struct
                   let fun addD fi = if fi >= nf then () else
                         (trips := (fi, fi, Array.sub (diagArr, fi)) :: !trips; addD (fi + 1))
                   in addD 0 end
-                val lw = SparseLinAlg.fromTriplets {rows = nf, cols = nf, entries = !trips}
+                val lw = SparseMat.fromTriplets TensorDtype.f64 {rows = nf, cols = nf, entries = !trips}
               in
                 (pairVec, lw, fVec, o2fVec)
               end
@@ -2170,7 +2182,7 @@ struct
                     pivots : int vector, pivDist : real vector, cMat : real vector,
                     projected : bool, refineLeft : int,
                     localPairs : (int * int * real * real) vector,
-                    lwLocal : SparseLinAlg.csr_mat,
+                    lwLocal : SparseMat.f64,
                     freeIndices : int vector, origToFree : int vector) =
     let
       val n = #n ctx
@@ -2912,16 +2924,21 @@ struct
                                 addRows (idx + 1, us)
                               end
                       in addRows (0, nodes) end
-                    val lap = SparseLinAlg.fromTriplets {rows = nc, cols = nc, entries = !trips}
+                    val lap = SparseMat.fromTriplets TensorDtype.f64 {rows = nc, cols = nc, entries = !trips}
                     val kReq = Int.min (nc, 4)
-                    val eig = SparseLinAlg.symEigenSmallest {
+                    val eig = SparseEigen.eigsh {
                       k = kReq,
+                      which = SparseEigen.SmallestAlg,
                       tol = #eigenTol sp,
-                      maxIter = #eigenMaxIter sp,
+                      maxIter = Int.max (1, #eigenMaxIter sp),
+                      ncv = NONE,
+                      mode = SparseEigen.ModeRegular,
                       seed = #seed (#opts ctx)
-                    } lap
-                    val vals = #values eig
-                    val vecs = #vectors eig
+                    } {a = lap, b = NONE}
+                    val vals = Tensor.toVector (#values eig)
+                    val vecsTen = #vectors eig
+                    val vecs = Vector.tabulate (kReq, fn j =>
+                      Tensor.toVector (Tensor.contiguous (Tensor.slice (vecsTen, [Tensor.All, Tensor.Idx j]))))
                     val lenV = Vector.length vals
                     fun unnorm (idx, v) =
                       if #normalized sp andalso Array.sub (deg, idx) > 1.0e~12 then

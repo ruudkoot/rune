@@ -300,6 +300,9 @@ Compiled Scheme programs combine up to three prebuilt artifacts:
    `base_r7rs_eval.rbl`, `base_r6rs_exp.rbl`, `base_r6rs_imp.rbl`,
    `base_r6rs_io_exp.rbl`, `base_r6rs_io_imp.rbl`) validated at link time via
    `EmitBase.baseHeaderMatches`.
+   They are the code of `-O1` and `-O2` without another option that changes it:
+   with one (`--inline-size` and its like), and with `--native`, the library's
+   units a program uses are compiled with it.
 
 - `--whole` bypasses all stores, snapshots, and `--stdlib` bases, compiling
   every standard and user unit from source while preserving the exact per-unit
@@ -418,7 +421,10 @@ Scheme standard and SRFI library sources live under `share/rscheme/`:
 | `--fuel=N` | limit middle-end optimization rewrites to `N` |
 | `-O0`, `-O1`, `-O2` | optimization level (`-O1` default; `-O0` disables `ScmOpt` folding/fusion/specialization and `Mid` optional passes) |
 | `--loopify=MODE` | where Mid's `simplify` puts a self-tail-recursive function called once at its call as a loop: `auto` (default) where it pays, `on` wherever it may be, `off` nowhere; a setting of Mid's optional optimisations shared by every front end ([ir.md](ir.md), *The optional optimisations' settings*), in the code configuration where it is not `auto`. It acts on a whole program only, and rscheme compiles a program a unit at a time, so today it changes no code |
-| `--target=registers\|stack` | target VM bytecode (`registers` default, or `stack` for `runevm-stack` / `runeopt`) |
+| `--target=registers\|stack` | target VM bytecode (`registers` default, or `stack` for `runevm-stack`) |
+| `--native` | with `-o`, make this machine's code of the program too, in `P.nat` beside `P.rbc`, for `runevm --native`, or, where the file is not `P.rbc`, an executable ([native.md](native.md), *The other front ends*) |
+| `--native=TARGET` | the same for another machine: `x86_64-linux`, `x86_64-windows` or `aarch64-linux` ([native.md](native.md), *The targets*) |
+| `--runtime DIR` | what an executable is linked with (`librunevm.a`, `native-link.txt`), which `bin/rscheme` names |
 
 **Libraries, support layer, store, and identity.**
 
@@ -497,7 +503,7 @@ directory (empty string disables the overlay store, as `--no-store`);
   support-layer ABI round-trip (`tests/scm/abi/support_abi.sml`), interactive
   REPL and debugger suites (`tests/scm/repl/`), all five standard suites and
   multi-engine equivalence checks (`ScmInterp` == `runevm` Tiers 0/1/2 /
-  `--jit-stress` / `--deopt-stress` == `runevm-stack` == `runeopt`, `-O0` ==
+  `--jit-stress` / `--deopt-stress` == native code == `runevm-stack`, `-O0` ==
   `-O2`, `--whole` == `bin/rscheme.layer`), and live differential oracle jobs;
   `make test-lib` and `make test-lib-hosts` test `lib/unicode` `CaseFold`, and
   `make test-lib` tests Rune-only `lib/rational` `rationalizeExact`;

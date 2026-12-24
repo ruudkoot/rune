@@ -133,9 +133,11 @@ library unicode lib/unicode
   export signature LINE_BREAK
   export signature NORMALIZE
   export signature SCRIPT
+  export signature SENTENCE_BREAK
   export signature UNICODE_CASE_FOLD
   export signature UNICODE_SECURITY
   export signature UTF8
+  export signature WORD_BREAK
   export structure Ascii
   export structure Bcp47
   export structure Bidi
@@ -147,8 +149,10 @@ library unicode lib/unicode
   export structure LineBreak
   export structure Normalize
   export structure Script
+  export structure SentenceBreak
   export structure UnicodeSecurity
   export structure Utf8
+  export structure WordBreak
   unit unicode:unicode_util.sml lib/unicode/unicode_util.sml ascii demand
   unit unicode:utf8_sig.sml lib/unicode/utf8_sig.sml ascii demand
   unit unicode:utf8.sml lib/unicode/utf8.sml ascii demand
@@ -187,6 +191,12 @@ library unicode lib/unicode
   unit unicode:script.sml lib/unicode/script.sml ascii demand
   unit unicode:bcp47_sig.sml lib/unicode/bcp47_sig.sml ascii demand
   unit unicode:bcp47.sml lib/unicode/bcp47.sml ascii demand
+  unit unicode:word_break_data.sml lib/unicode/word_break_data.sml ascii demand
+  unit unicode:word_break_sig.sml lib/unicode/word_break_sig.sml ascii demand
+  unit unicode:word_break.sml lib/unicode/word_break.sml ascii demand
+  unit unicode:sentence_break_data.sml lib/unicode/sentence_break_data.sml ascii demand
+  unit unicode:sentence_break_sig.sml lib/unicode/sentence_break_sig.sml ascii demand
+  unit unicode:sentence_break.sml lib/unicode/sentence_break.sml ascii demand
 end
 library rational lib/rational
   form header
@@ -298,7 +308,6 @@ library math/float lib/math/float
   export signature LIN_ALG
   export signature ODE
   export signature OPTIMIZE
-  export signature SPARSE_LIN_ALG
   export signature SPECIAL
   export signature SPLINE
   export structure Complex
@@ -306,7 +315,6 @@ library math/float lib/math/float
   export structure LinAlg
   export structure Ode
   export structure Optimize
-  export structure SparseLinAlg
   export structure Special
   export structure Spline
   unit math/float:math_internal.sml lib/math/float/math_internal.sml ascii demand
@@ -318,8 +326,6 @@ library math/float lib/math/float
   unit math/float:integrate.sml lib/math/float/integrate.sml ascii demand
   unit math/float:linalg_sig.sml lib/math/float/linalg_sig.sml ascii demand
   unit math/float:linalg.sml lib/math/float/linalg.sml ascii demand
-  unit math/float:sparse_linalg_sig.sml lib/math/float/sparse_linalg_sig.sml ascii demand
-  unit math/float:sparse_linalg.sml lib/math/float/sparse_linalg.sml ascii demand
   unit math/float:optimize_sig.sml lib/math/float/optimize_sig.sml ascii demand
   unit math/float:optimize.sml lib/math/float/optimize.sml ascii demand
   unit math/float:spline_sig.sml lib/math/float/spline_sig.sml ascii demand
@@ -539,6 +545,186 @@ library terminal lib/terminal
   unit terminal:line_edit.sml lib/terminal/line_edit.sml ascii demand host=no
   unit terminal:session.sml lib/terminal/session.sml ascii demand host=no
 end
+library digest lib/digest
+  form header
+  export functor HkdfFn
+  export functor HmacFn
+  export functor Pbkdf2Fn
+  export signature BLAKE2
+  export signature CONSTANT_TIME
+  export signature DIGEST
+  export signature HKDF
+  export signature HMAC
+  export signature PBKDF2
+  export signature XOF
+  export structure Blake2b
+  export structure Blake2b256
+  export structure Blake2b512
+  export structure Blake2s
+  export structure Blake2s256
+  export structure ConstantTime
+  export structure HkdfSha256
+  export structure HkdfSha384
+  export structure HkdfSha512
+  export structure HmacMd5
+  export structure HmacSha1
+  export structure HmacSha224
+  export structure HmacSha256
+  export structure HmacSha384
+  export structure HmacSha3_256
+  export structure HmacSha3_512
+  export structure HmacSha512
+  export structure Md5
+  export structure Pbkdf2Sha1
+  export structure Pbkdf2Sha256
+  export structure Pbkdf2Sha384
+  export structure Pbkdf2Sha512
+  export structure Sha1
+  export structure Sha224
+  export structure Sha256
+  export structure Sha384
+  export structure Sha3_224
+  export structure Sha3_256
+  export structure Sha3_384
+  export structure Sha3_512
+  export structure Sha512
+  export structure Shake128
+  export structure Shake256
+  unit digest:digest_util.sml lib/digest/digest_util.sml ascii demand
+  unit digest:digest_sig.sml lib/digest/digest_sig.sml ascii demand
+  unit digest:xof_sig.sml lib/digest/xof_sig.sml ascii demand
+  unit digest:blake2_sig.sml lib/digest/blake2_sig.sml ascii demand
+  unit digest:constant_time_sig.sml lib/digest/constant_time_sig.sml ascii demand
+  unit digest:constant_time.sml lib/digest/constant_time.sml ascii demand
+  unit digest:sha1.sml lib/digest/sha1.sml ascii demand
+  unit digest:sha256.sml lib/digest/sha256.sml ascii demand
+  unit digest:sha512.sml lib/digest/sha512.sml ascii demand
+  unit digest:sha3.sml lib/digest/sha3.sml ascii demand
+  unit digest:blake2.sml lib/digest/blake2.sml ascii demand
+  unit digest:md5.sml lib/digest/md5.sml ascii demand
+  unit digest:hmac_sig.sml lib/digest/hmac_sig.sml ascii demand
+  unit digest:hmac_fn.sml lib/digest/hmac_fn.sml ascii demand
+  unit digest:pbkdf2_sig.sml lib/digest/pbkdf2_sig.sml ascii demand
+  unit digest:pbkdf2_fn.sml lib/digest/pbkdf2_fn.sml ascii demand
+  unit digest:hkdf_sig.sml lib/digest/hkdf_sig.sml ascii demand
+  unit digest:hkdf_fn.sml lib/digest/hkdf_fn.sml ascii demand
+end
+library x64 lib/x64
+  form header
+  requires binary
+  export signature X64
+  export signature X64_BUFFER
+  export structure X64
+  export structure X64Buffer
+  unit x64:x64_sig.sml lib/x64/x64_sig.sml ascii demand
+  unit x64:x64.sml lib/x64/x64.sml ascii demand
+  unit x64:x64_buffer_sig.sml lib/x64/x64_buffer_sig.sml ascii demand
+  unit x64:x64_buffer.sml lib/x64/x64_buffer.sml ascii demand
+end
+library aarch64 lib/aarch64
+  form header
+  export signature A64
+  export signature A64_BUFFER
+  export structure A64
+  export structure A64Buffer
+  unit aarch64:a64_sig.sml lib/aarch64/a64_sig.sml ascii demand
+  unit aarch64:a64.sml lib/aarch64/a64.sml ascii demand
+  unit aarch64:a64_buffer_sig.sml lib/aarch64/a64_buffer_sig.sml ascii demand
+  unit aarch64:a64_buffer.sml lib/aarch64/a64_buffer.sml ascii demand
+end
+library binfmt lib/binfmt
+  form header
+  requires binary
+  requires unicode
+  requires digest
+  export signature BINFMT_AR
+  export signature BINFMT_ARCH
+  export signature BINFMT_DWARF
+  export signature BINFMT_ELF
+  export signature BINFMT_ERROR
+  export signature BINFMT_LIMITS
+  export signature BINFMT_MACHO
+  export signature BINFMT_PE
+  export structure BinfmtAr
+  export structure BinfmtArch
+  export structure BinfmtDwarf
+  export structure BinfmtElf
+  export structure BinfmtError
+  export structure BinfmtLimits
+  export structure BinfmtMacho
+  export structure BinfmtPe
+  unit binfmt:binfmt_error_sig.sml lib/binfmt/binfmt_error_sig.sml ascii demand
+  unit binfmt:binfmt_error.sml lib/binfmt/binfmt_error.sml ascii demand
+  unit binfmt:binfmt_limits_sig.sml lib/binfmt/binfmt_limits_sig.sml ascii demand
+  unit binfmt:binfmt_limits.sml lib/binfmt/binfmt_limits.sml ascii demand
+  unit binfmt:binfmt_arch_sig.sml lib/binfmt/binfmt_arch_sig.sml ascii demand
+  unit binfmt:binfmt_arch.sml lib/binfmt/binfmt_arch.sml ascii demand
+  unit binfmt:binfmt_elf_sig.sml lib/binfmt/binfmt_elf_sig.sml ascii demand
+  unit binfmt:binfmt_elf.sml lib/binfmt/binfmt_elf.sml ascii demand
+  unit binfmt:binfmt_pe_sig.sml lib/binfmt/binfmt_pe_sig.sml ascii demand
+  unit binfmt:binfmt_pe.sml lib/binfmt/binfmt_pe.sml ascii demand
+  unit binfmt:binfmt_macho_sig.sml lib/binfmt/binfmt_macho_sig.sml ascii demand
+  unit binfmt:binfmt_macho.sml lib/binfmt/binfmt_macho.sml ascii demand
+  unit binfmt:binfmt_ar_sig.sml lib/binfmt/binfmt_ar_sig.sml ascii demand
+  unit binfmt:binfmt_ar.sml lib/binfmt/binfmt_ar.sml ascii demand
+  unit binfmt:binfmt_dwarf_sig.sml lib/binfmt/binfmt_dwarf_sig.sml ascii demand
+  unit binfmt:binfmt_dwarf.sml lib/binfmt/binfmt_dwarf.sml ascii demand
+end
+library native lib/native
+  form header
+  requires binary
+  requires x64
+  requires aarch64
+  requires binfmt
+  export signature NATIVE_ASM
+  export signature NATIVE_IMAGE
+  export signature NATIVE_LAYOUT
+  export signature NATIVE_OBJECT
+  export signature NATIVE_SEQUENCES
+  export structure NativeAsm
+  export structure NativeAsmA64
+  export structure NativeImage
+  export structure NativeLayout
+  export structure NativeObject
+  export structure NativeSequences
+  export structure NativeSequencesA64
+  friend ../../rhc.build
+  friend ../../rlisp.build
+  friend ../../rprolog.build
+  friend ../../rscheme.build
+  friend ../../rune.build
+  friend ../../tests/cl/abi/support_abi.build
+  friend ../../tests/compiler/native-verify.build
+  friend ../../tests/pl/abi/support_abi.build
+  friend ../../tests/scm/abi/support_abi.build
+  unit native:native_asm_sig.sml lib/native/native_asm_sig.sml ascii demand
+  unit native:native_asm.sml lib/native/native_asm.sml ascii demand
+  unit native:native_asm_a64.sml lib/native/native_asm_a64.sml ascii demand
+  unit native:native_sequences_sig.sml lib/native/native_sequences_sig.sml ascii demand
+  unit native:native_sequences.sml lib/native/native_sequences.sml ascii demand
+  unit native:native_sequences_a64.sml lib/native/native_sequences_a64.sml ascii demand
+  unit native:native_layout.sml lib/native/native_layout.sml ascii demand
+  unit native:native_image_sig.sml lib/native/native_image_sig.sml ascii demand
+  unit native:native_image.sml lib/native/native_image.sml ascii demand
+  unit native:native_object_sig.sml lib/native/native_object_sig.sml ascii demand
+  unit native:native_object.sml lib/native/native_object.sml ascii demand
+end
+library link lib/link
+  form header
+  requires binary
+  requires collections
+  requires aarch64
+  requires binfmt
+  export signature ELF_LINK
+  export signature PE_LINK
+  export structure ElfLink
+  export structure PeLink
+  unit link:link_base.sml lib/link/link_base.sml ascii demand
+  unit link:elf_link_sig.sml lib/link/elf_link_sig.sml ascii demand
+  unit link:elf_link.sml lib/link/elf_link.sml ascii demand
+  unit link:pe_link_sig.sml lib/link/pe_link_sig.sml ascii demand
+  unit link:pe_link.sml lib/link/pe_link.sml ascii demand
+end
 program
   requires language/lisp
   requires unicode
@@ -548,6 +734,12 @@ program
   requires io
   requires terminal
   requires pretty
+  requires digest
+  requires x64
+  requires aarch64
+  requires binfmt
+  requires native
+  requires link
   unit src/rlisp/config.sml src/rlisp/config.sml ascii
   use lib/compiler/mid_lang.build
     use lib/compiler/mid.build
@@ -578,6 +770,8 @@ program
       unit compiler:core/lambda.sml lib/compiler/core/lambda.sml ascii
       unit compiler:core/irrules.sml lib/compiler/core/irrules.sml ascii
       unit compiler:core/mid.sml lib/compiler/core/mid.sml ascii
+      unit compiler:core/effects.sml lib/compiler/core/effects.sml ascii
+      unit compiler:core/cse.sml lib/compiler/core/cse.sml ascii
       unit compiler:core/midlint.sml lib/compiler/core/midlint.sml ascii
       unit compiler:core/midtext.sml lib/compiler/core/midtext.sml ascii
       unit compiler:core/midcodec.sml lib/compiler/core/midcodec.sml ascii
@@ -586,6 +780,7 @@ program
       unit compiler:core/shake.sml lib/compiler/core/shake.sml ascii
       unit compiler:core/lift.sml lib/compiler/core/lift.sml ascii
       unit compiler:core/simplify.sml lib/compiler/core/simplify.sml ascii
+      unit compiler:core/mono.sml lib/compiler/core/mono.sml ascii
       unit compiler:core/workers.sml lib/compiler/core/workers.sml ascii
       unit compiler:core/refs.sml lib/compiler/core/refs.sml ascii
       unit compiler:backend/code.sml lib/compiler/backend/code.sml ascii
@@ -596,6 +791,8 @@ program
       unit compiler:backend/results.sml lib/compiler/backend/results.sml ascii
       unit compiler:backend/lower.sml lib/compiler/backend/lower.sml ascii
       unit compiler:backend/lowshapes.sml lib/compiler/backend/lowshapes.sml ascii
+      unit compiler:backend/gvn.sml lib/compiler/backend/gvn.sml ascii
+      unit compiler:backend/hoist.sml lib/compiler/backend/hoist.sml ascii
       unit compiler:backend/fault.sml lib/compiler/backend/fault.sml ascii
       unit compiler:backend/stack.sml lib/compiler/backend/stack.sml ascii
       unit compiler:backend/regcodes.sml lib/compiler/backend/regcodes.sml ascii
@@ -607,10 +804,24 @@ program
       unit compiler:driver/midpipeline.sml lib/compiler/driver/midpipeline.sml ascii
     end
     unit compiler:backend/rlb1.sml lib/compiler/backend/rlb1.sml ascii
+    unit compiler:driver/midnative.sml lib/compiler/driver/midnative.sml ascii
     unit compiler:driver/midsupport.sml lib/compiler/driver/midsupport.sml ascii
     unit compiler:driver/midbuilder.sml lib/compiler/driver/midbuilder.sml ascii
     unit compiler:driver/sectionedstore.sml lib/compiler/driver/sectionedstore.sml ascii
     unit compiler:driver/cli.sml lib/compiler/driver/cli.sml ascii
+  end
+  use lib/native/backend/backend.build
+    unit native:backend/target.sml lib/native/backend/target.sml ascii
+    unit native:backend/divide.sml lib/native/backend/divide.sml ascii
+    unit native:backend/machine_sig.sml lib/native/backend/machine_sig.sml ascii
+    unit native:backend/x64_machine.sml lib/native/backend/x64_machine.sml ascii
+    unit native:backend/a64_machine.sml lib/native/backend/a64_machine.sml ascii
+    unit native:backend/items.sml lib/native/backend/items.sml ascii
+    unit native:backend/alloc.sml lib/native/backend/alloc.sml ascii
+    unit native:backend/select.sml lib/native/backend/select.sml ascii
+    unit native:backend/emit.sml lib/native/backend/emit.sml ascii
+    unit native:backend/verify.sml lib/native/backend/verify.sml ascii
+    unit native:backend/native.sml lib/native/backend/native.sml ascii
   end
   use lib/language/lisp/lower/lower.build
     unit language/lisp:lower/cl_support_abi_sig.sml lib/language/lisp/lower/cl_support_abi_sig.sml ascii
@@ -644,21 +855,22 @@ program
   unit src/main/rlisp-main.sml src/main/rlisp-main.sml ascii
 end
 provenance
-  input rlisp.build a30d928d35dc72063c08ad3aa7f299c8924f0f4020e4210df791f8e209cda8a7
-  input lib/compiler/mid_lang.build a370ce15529f6cffe246ebc21fd056ecdea714b4e9d50bd9a44c9aa411235f26
-  input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
+  input rlisp.build 59bc735fb6876e7a7ba21890d0de538195afa950f2ad5697f24ccd7b4f00b8a2
+  input lib/compiler/mid_lang.build c327b451bc1f5e14b7b0653bc4fb1d5f76921a1d3b21c59ebeb6c41c0b135532
+  input lib/compiler/mid.build 6cecbcdc32d0067bf4935722df8e8d5b992fe2d2bf5148fd9c2c9a84b2e887d1
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
+  input lib/native/backend/backend.build a2e840588791de38f6ad763fb82345687f8ad974dcd47f088f9c4ce830435351
   input lib/language/lisp/lower/lower.build 1ff2edf11f8febfe83c4dc6e467ce678e473f0ad9a6949a94d7c6a859551e0f9
   input src/repl/common/repl_common.build 37ea2f4be74fd0a714f07892d951994abc51710280a7b8845036dcd9e8705742
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
-  input lib/unicode/library.build cf085ad28da3535d51ac3196342e9b5b8d7828e5fee6021e392619e660af7ff5
+  input lib/unicode/library.build 53ac47e38234bf437d92758cf48e6664ce95b131cf46777ffe109d1244689609
   input lib/rational/library.build 678821a56e025375c702be22ee465802cd422c889365f6f57e61c13598b65b26
   input lib/random/library.build 92cf996dfaafe247bcedee5544bd0974211cfef6de8e4f7a0c015d2a52184307
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
   input lib/io/library.build b8cb8f28168d68142cbc2a14feef88f7e1ff160eb369e6f105f488fc2a6d3cef
   input lib/tensor/library.build cf7c5c165d2d1a426375dd7f593b5b1133d8a241c4c85979b6e870be0ee3f587
-  input lib/math/float/library.build 32b6c98a39b2bd483f153963ea6eb530f3da9008c8ecc9ebcd30cf6b9d4fcab2
+  input lib/math/float/library.build 018fc826b5b3ef7493771b62ce449e40822683e8c5bcd51e21db394912bd3cb9
   input lib/bdd/library.build 47f18a06aac7bb899a54c7333388fd3882009367df3147b1dd8a2d5b080cf212
   input lib/source/library.build e94a0f1d0a7c3309920ece9121d869e79d09cf46f99d61f7256cfab4e240b6a1
   input lib/sexpr/library.build a310c7ef1de23a4cf54759bdb497245aff419f51a94aa064c0f877394fdeea09
@@ -669,4 +881,10 @@ provenance
   input lib/language/lisp/expand/expand.build a0ab2b083161bafbca8592d84ac8dde169c4bcb9b5222658fdbdd22662d80cd6
   input lib/language/lisp/runtime/runtime.build d7b3bb7931867db396f700c4bdcf585754d9f67635a141b898e2ced20320bea6
   input lib/terminal/library.build ba32a83c33f71ae073bb23fdd1ec72af59a0a8e615c7585b184f2e49ae305a90
+  input lib/digest/library.build 84a1203b1a26b060154e51909ad3a517e4893155fa8d65382bfcd8534d44cb11
+  input lib/x64/library.build 5b45fa30408d832dfce80eef4319f9ac48f5cbc833c36a250128e98d3b051cbb
+  input lib/aarch64/library.build 04d2e6c61dd04f5d96356c467b4cfdffa4780802af4eed088a5484c63c706c61
+  input lib/binfmt/library.build 082b392c31a8f8e7b97de1b6149173e25568d22d2dd51170354fa2297a727dd4
+  input lib/native/library.build 9955175b58e1383d42a05ca6109bcb8e5456b6aef26cb84b4fb6f8d17fd5d525
+  input lib/link/library.build 7ca9897294bb6befe27bb0fb705d50959382cd04022df517498f261d7125e1bc
 end

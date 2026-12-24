@@ -1,0 +1,128 @@
+# signature NLP_REPL
+
+[Natural Language Processing](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NLP_REPL**
+
+|  |  |
+| --- | --- |
+| Status | required |
+| Implementations | 1 |
+| Documentation | 8 of 8 entries documented |
+| Tests | not listed |
+| Source | [lib/nlp/nlp\_repl\_sig.sml](../../../../lib/nlp/nlp_repl_sig.sml) |
+
+## Synopsis
+
+```sml
+signature NLP_REPL
+structure NlpRepl :> NLP_REPL
+```
+
+| Implementation |  | Source |
+| --- | --- | --- |
+| [`NlpRepl`](../str/NlpRepl.md) | Display-only REPL configuration and automatic `Compiler.addPrettyPrinter` hooks for [`NlpDoc.t`](../sig/NLP_DOC.md#type-t), [`Tokenizer.encoding`](../sig/TOKENIZER.md#type-encoding), and [`NlpParse.tree`](../sig/NLP_PARSE.md#type-tree), plus Wadler-Lindig formatters for [`NlpEval.classification_report`](../sig/NLP_EVAL.md#type-classification_report). | [lib/nlp/nlp\_repl.sml](../../../../lib/nlp/nlp_repl.sml) |
+
+Display-only REPL configuration and automatic [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter)
+hooks for [`NlpDoc.t`](../sig/NLP_DOC.md#type-t), [`Tokenizer.encoding`](../sig/TOKENIZER.md#type-encoding), and [`NlpParse.tree`](../sig/NLP_PARSE.md#type-tree), plus
+Wadler-Lindig formatters for [`NlpEval.classification_report`](../sig/NLP_EVAL.md#type-classification_report), activated upon
+`rune-repl --library nlp` or `:load nlp`.
+
+## Interface
+
+<pre>
+signature NLP_REPL =
+sig
+  val <a href="#val-maxtokens">maxTokens</a> : int ref
+  val <a href="#val-ascii">ascii</a> : bool ref
+  val <a href="#val-showspans">showSpans</a> : bool ref
+  val <a href="#val-prettydoc">prettyDoc</a> : NlpDoc.t -&gt; unit Pretty.doc
+  val <a href="#val-prettyencoding">prettyEncoding</a> : Tokenizer.encoding -&gt; unit Pretty.doc
+  val <a href="#val-prettyparsetree">prettyParseTree</a> : NlpParse.tree -&gt; unit Pretty.doc
+  val <a href="#val-prettyeval">prettyEval</a> : NlpEval.classification_report -&gt; unit Pretty.doc
+  val <a href="#val-installprinters">installPrinters</a> : unit -&gt; unit
+end
+</pre>
+
+### <a name="val-maxtokens"></a>`maxTokens`
+
+```sml
+val maxTokens : int ref
+```
+
+Maximum tokens or entries displayed in REPL pretty output (default `24`).
+
+### <a name="val-ascii"></a>`ascii`
+
+```sml
+val ascii : bool ref
+```
+
+When `true`, render 7-bit ASCII formatting instead of UTF-8 symbols (default `false`).
+
+### <a name="val-showspans"></a>`showSpans`
+
+```sml
+val showSpans : bool ref
+```
+
+When `true`, show byte spans on formatted tokens and entities (default `true`).
+
+### <a name="val-prettydoc"></a>`prettyDoc`
+
+```sml
+val prettyDoc : NlpDoc.t -> unit Pretty.doc
+```
+
+`prettyDoc doc` formats `doc` as a `unit Pretty.doc` using the current REPL display refs.
+
+**Example** `String.isSubstring "Doc:" (Pretty.render 80 (NlpRepl.prettyDoc (NlpSegment.segmentDoc NONE "Hello.")))`
+
+### <a name="val-prettyencoding"></a>`prettyEncoding`
+
+```sml
+val prettyEncoding : Tokenizer.encoding -> unit Pretty.doc
+```
+
+`prettyEncoding enc` formats `enc` as a `unit Pretty.doc` using `!ascii` and `!maxTokens`.
+
+**Example** `let val tok = Tokenizer.fromParts NlpLimits.strict {normalizer = NONE, preTokenizer = SOME Tokenizer.PreWhitespace, model = Tokenizer.ModelWordLevel {vocab = [("a", 0), ("<unk>", 1)], unkToken = "<unk>"}, postProcessor = NONE, decoder = NONE, addedTokens = [], truncation = NONE, padding = NONE} val enc = Tokenizer.encode (tok, Tokenizer.defaultEncodeOptions) "a" in String.isSubstring "Encoding:" (Pretty.render 80 (NlpRepl.prettyEncoding enc)) end`
+
+### <a name="val-prettyparsetree"></a>`prettyParseTree`
+
+```sml
+val prettyParseTree : NlpParse.tree -> unit Pretty.doc
+```
+
+`prettyParseTree tree` formats constituency `tree` as a `unit Pretty.doc` using `!ascii`.
+
+**Example** `String.isSubstring "NP" (Pretty.render 80 (NlpRepl.prettyParseTree (NlpParse.Node ("NP", [NlpParse.Leaf ("NN", "dog")]))))`
+
+### <a name="val-prettyeval"></a>`prettyEval`
+
+```sml
+val prettyEval : NlpEval.classification_report -> unit Pretty.doc
+```
+
+`prettyEval rep` formats classification report `rep` as a `unit Pretty.doc` using `!ascii`.
+
+**Example** `String.isSubstring "Eval:" (Pretty.render 80 (NlpRepl.prettyEval (NlpEval.classificationMetrics {gold = ["A", "B"], pred = ["A", "B"]})))`
+
+### <a name="val-installprinters"></a>`installPrinters`
+
+```sml
+val installPrinters : unit -> unit
+```
+
+`installPrinters ()` registers [`Compiler.addPrettyPrinter`](../../basis/sig/COMPILER.md#val-addprettyprinter) hooks for [`NlpDoc.t`](../sig/NLP_DOC.md#type-t),
+[`Tokenizer.encoding`](../sig/TOKENIZER.md#type-encoding), and [`NlpParse.tree`](../sig/NLP_PARSE.md#type-tree).
+
+In batch programs compiled by `rune` without a REPL, this is a zero-cost no-op.
+
+**Example** `(NlpRepl.installPrinters (); true)`
+
+## See also
+
+[`NLP_DOC`](../sig/NLP_DOC.md), [`TOKENIZER`](../sig/TOKENIZER.md), [`NLP_PARSE`](../sig/NLP_PARSE.md), [`NLP_EVAL`](../sig/NLP_EVAL.md), `Pretty`, `Compiler`
+
+---
+
+<sub>Generated by runedoc from lib/nlp/nlp\_repl\_sig.sml; do not edit.</sub>

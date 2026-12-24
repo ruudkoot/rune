@@ -329,7 +329,7 @@
     },
     {
       "id": "runtime-engines",
-      "requirement": "Stack/register interpretation, all JIT modes, suspended machine frames and separate runeopt callback entry",
+      "requirement": "Stack/register interpretation, all JIT modes, suspended machine frames and a callback's entry from a native executable",
       "milestones": [
         "M3",
         "M5",

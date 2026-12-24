@@ -99,7 +99,7 @@ fault	G05	1	1	0	reproducible/@compare
 fault	G06	1	1	0	budgets/register/bootstrap
 fault	G07	1	1	0	lib/compiler/api
 fault	G08	1	1	0	isa/rune
-fault	G09	1	1	0	basis/rune-opt/mono.int32
+fault	G09	1	1	0	basis/rune-native/mono.int32
 fault	G10	1	1	0	compiler-state/audit
 fault	G11	1	1	0	compiler/lint-rules
 fault	G12	1	1	0	budgets/register/bootstrap
@@ -107,7 +107,7 @@ fault	C17	0	0	0	-
 fault	G13	1	1	0	compiler/stack
 fault	G14	1	1	0	compiler-mutants/prepare
 fault	G15	1	1	0	compiler-state/audit
-fault	G16	1	1	0	native/code/debug/mod.dynamic.functor_export
+fault	G16	1	1	0	native/exe/debug/lang.mod.dynamic.functor_export
 fault	G17	1	1	0	budgets/register/compile-expo
 fault	G18	1	1	0	heap/replay/compile-sigs/validate
 fault	G19	1	1	0	lang/gc-low-pause-cycles/mod.dynamic.functor_none

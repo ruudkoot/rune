@@ -9,7 +9,7 @@ struct
 
   (* Valid stage names for `--dump-after=STAGE`. *)
   val stages : string list =
-    ["core", "clopt", "cltomid"] @ MidPipeline.stageNames MidPipeline.standardPasses
+    ["core", "clopt", "cltomid"] @ MidPipeline.stageNames MidPipeline.standardPasses @ ["native"]
 
   type options = {
     files : string list,
@@ -105,12 +105,16 @@ struct
     \  --pass-stats              print stage timing and IR sizes to stderr\n\
     \  --lint[=LEVEL]            check level: off, 0..3 (bare --lint is 2; honors RUNE_LINT)\n\
     \  --fuel=N                  limit middle-end optimization rewrites to N\n\
-    \  --passes=P,...            run only these optional Mid passes\n\
+    \  --passes=P,...            run only these optional Mid passes\n" ^
+    MidPipeline.withPassesHelp (28, MidPipeline.byRequest MidPipeline.standardPasses) ^
+    "\
     \  --int-bits=63|64          target immediate integer bit width (default: 63)\n\
-    \  -O0, -O1, -O2             Mid optimization level (default: -O1)\n" ^
+    \  -O0 to -O4                Mid optimization level (default: -O1; docs/ir.md)\n" ^
     MidOptions.help 28 ^
     "\
-    \  --target=registers|stack  target VM bytecode (default: registers)\n\
+    \  --target=registers|stack  target VM bytecode (default: registers)\n" ^
+    BackendCli.nativeHelp 28 ^
+    "\
     \\n\
     \Libraries, support layers & separate compilation store:\n\
     \  --share DIR               directory containing Common Lisp stdlib\n\
@@ -362,6 +366,9 @@ struct
                else
                  (files := !files @ [arg]; go rest))
       val () = go args
+      val () = Option.app (fn why => raise Usage why) (BackendCli.nativeUsage (!output))
+      val () = if !CompilerSettings.native andalso (!compileFile orelse Option.isSome (!emitStdlib))
+               then raise Usage "--native makes native code of a program: not with --compile-file or --emit-stdlib" else ()
       val storeSnap = StoreCli.snapshotOpts storeOpts
     in
       {files = !files,

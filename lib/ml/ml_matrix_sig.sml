@@ -1,13 +1,13 @@
-(* Design matrix abstraction (`Tensor.f64` dense or `SparseLinAlg.csr_mat`
+(* Design matrix abstraction (`Tensor.f64` dense or `SparseMat.f64`
    sparse), dataset/label/target/weight validators, and row indexing utilities.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_MATRIX =
 sig
   (* Unified feature design matrix accepting dense tensors or sparse CSR matrices. *)
   datatype design =
       Dense of Tensor.f64            (* Dense `[nSamples, nFeatures]` `Tensor.f64` matrix. *)
-    | Sparse of SparseLinAlg.csr_mat (* Sparse `[nSamples, nFeatures]` CSR matrix. *)
+    | Sparse of SparseMat.f64 (* Sparse `[nSamples, nFeatures]` matrix. *)
 
   (* `nSamples d` returns the sample count (row count) of design matrix `d`.
 
@@ -32,7 +32,7 @@ sig
   (* `validateSparse a` verifies `a` is non-empty, within resource limits, and has finite entries.
 
      Raises: `MlError.MlError` (`EmptyData`, `LimitExceeded`, or `NonFiniteInput`). *)
-  val validateSparse : SparseLinAlg.csr_mat -> int * int
+  val validateSparse : SparseMat.f64 -> int * int
 
   (* `validateLabels (n, y)` verifies `y` is 1-D `Tensor.i64` of length `n > 0` and returns sorted unique `classes` and `counts`.
 

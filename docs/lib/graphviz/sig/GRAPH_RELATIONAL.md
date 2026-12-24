@@ -271,8 +271,8 @@ Vertex ordering and seriation strategy.
 | <a name="con-orderinput"></a>`OrderInput` |  | Ascending graph node identifier order. |
 | <a name="con-orderdegree"></a>`OrderDegree` |  | Descending vertex weighted degree/strength. |
 | <a name="con-ordercommunity"></a>`OrderCommunity` |  | Louvain community grouping ordered by intra-cluster degree. |
-| <a name="con-orderrcm"></a>`OrderRcm` |  | Reverse Cuthill-McKee bandwidth-reducing seriation (`SparseLinAlg.rcmOrder`). |
-| <a name="con-orderspectral"></a>`OrderSpectral` |  | Spectral Fiedler vector seriation (`SparseLinAlg.symEigenSmallest`). |
+| <a name="con-orderrcm"></a>`OrderRcm` |  | Reverse Cuthill-McKee bandwidth-reducing seriation (`SparseOrder.rcmOrder`). |
+| <a name="con-orderspectral"></a>`OrderSpectral` |  | Spectral Fiedler vector seriation (`SparseEigen.eigsh`). |
 | <a name="con-ordercustom"></a>`OrderCustom` | `Graph.node_id -> real` | Ascending custom numeric key. |
 
 ### <a name="type-linear_axis"></a>`linear_axis`

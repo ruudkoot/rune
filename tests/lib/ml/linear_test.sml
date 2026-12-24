@@ -1,4 +1,4 @@
-(* libraries: test/unit random tensor math/float math/stats ml *)
+(* libraries: test/unit random tensor sparse math/float math/stats ml *)
 (* Unit tests and optimality certificates for MlLinear. *)
 structure MlLinearTests =
 struct
@@ -76,7 +76,7 @@ struct
       }
       val x = #x reg
       val y = #y reg
-      val xSp = SparseLinAlg.fromTensor {tol = 0.0} x
+      val xSp = SparseMat.fromTensor {tol = 0.0} x
       val mDense = MlLinear.fitRidge {alpha = 2.5, fitIntercept = true, tol = 1.0e~10, maxIter = 500}
                      (MlMatrix.Dense x, y)
       val mSparse = MlLinear.fitRidge {alpha = 2.5, fitIntercept = true, tol = 1.0e~10, maxIter = 500}
@@ -94,7 +94,7 @@ struct
       val mWide = MlLinear.fitRidge {alpha = 1.0, fitIntercept = true, tol = 1.0e~8, maxIter = 500}
                     (MlMatrix.Dense (#x wideReg), #y wideReg)
       val mWideSp = MlLinear.fitRidge {alpha = 1.0, fitIntercept = true, tol = 1.0e~8, maxIter = 500}
-                      (MlMatrix.Sparse (SparseLinAlg.fromTensor {tol = 0.0} (#x wideReg)), #y wideReg)
+                      (MlMatrix.Sparse (SparseMat.fromTensor {tol = 0.0} (#x wideReg)), #y wideReg)
       (* Golub-Heath-Wahba RidgeCV vs brute-force LOO CV *)
       val alphas = [0.01, 0.5, 5.0, 50.0]
       val {model = cvModel, bestAlpha, cvScores} =
@@ -262,7 +262,7 @@ struct
       val blobsBin = MlDataset.makeBlobs {nSamples = 80, nFeatures = 6, centers = 2, clusterStd = 0.8, seed = 0w404}
       val xB = #x blobsBin
       val yB = #y blobsBin
-      val xBSp = SparseLinAlg.fromTensor {tol = 0.0} xB
+      val xBSp = SparseMat.fromTensor {tol = 0.0} xB
       val cfgL2 = MlLinear.defaultLogisticConfig
       val mBinDense = MlLinear.fitLogistic cfgL2 (MlMatrix.Dense xB, yB)
       val mBinSparse = MlLinear.fitLogistic cfgL2 (MlMatrix.Sparse xBSp, yB)
@@ -285,7 +285,7 @@ struct
       val iris = MlDataset.loadIris ()
       val xIris = #x iris
       val yIris = #y iris
-      val xIrisSp = SparseLinAlg.fromTensor {tol = 0.0} xIris
+      val xIrisSp = SparseMat.fromTensor {tol = 0.0} xIris
       val cfgMulti = {penalty = MlLinear.PenaltyL2, c = 5.0, fitIntercept = true, tol = 1.0e~8, maxIter = 500}
       val mIris = MlLinear.fitLogistic cfgMulti (MlMatrix.Dense xIris, yIris)
       val mIrisSp = MlLinear.fitLogistic cfgMulti (MlMatrix.Sparse xIrisSp, yIris)
@@ -396,7 +396,7 @@ struct
       val blobs = MlDataset.makeBlobs {nSamples = 80, nFeatures = 4, centers = 3, clusterStd = 0.5, seed = 0w505}
       val x = #x blobs
       val y = #y blobs
-      val xSp = SparseLinAlg.fromTensor {tol = 0.0} x
+      val xSp = SparseMat.fromTensor {tol = 0.0} x
       val cfgClf = {
         loss = MlLinear.SgdLogLoss, penalty = MlLinear.PenaltyL2, alpha = 1.0e~4,
         eta0 = 0.05, learningRate = "invscaling", fitIntercept = true,
@@ -441,7 +441,7 @@ struct
       val binBlobs = MlDataset.makeBlobs {nSamples = 60, nFeatures = 3, centers = 2, clusterStd = 0.3, seed = 0w707}
       val xSep = #x binBlobs
       val ySep = #y binBlobs
-      val xSepSp = SparseLinAlg.fromTensor {tol = 0.0} xSep
+      val xSepSp = SparseMat.fromTensor {tol = 0.0} xSep
       val mPerc = MlLinear.fitPerceptron {alpha = 0.0, fitIntercept = true, maxIter = 50, tol = 1.0e~3, seed = 0w3}
                     (MlMatrix.Dense xSep, ySep)
       val mPa = MlLinear.fitPassiveAggressiveClassifier
@@ -506,7 +506,7 @@ struct
         0.0, 0.0, 4.0, 3.0
       ])
       val yCnt = Tensor.fromList TensorDtype.i64 ([6], List.map Int64.fromInt [0, 0, 0, 1, 1, 1])
-      val xCntSp = SparseLinAlg.fromTensor {tol = 0.0} xCnt
+      val xCntSp = SparseMat.fromTensor {tol = 0.0} xCnt
       val mnb = MlLinear.fitMultinomialNb {alpha = 1.0, fitPrior = true} (MlMatrix.Dense xCnt, yCnt)
       val mnbSp = MlLinear.fitMultinomialNb {alpha = 1.0, fitPrior = true} (MlMatrix.Sparse xCntSp, yCnt)
       val bnb = MlLinear.fitBernoulliNb {alpha = 1.0, binarize = SOME 0.5, fitPrior = true} (MlMatrix.Dense xCnt, yCnt)

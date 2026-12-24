@@ -100,10 +100,28 @@
     "BidiMirroring.txt": [
       "ucd/BidiMirroring.txt",
       "cd54810ebf52f0e61a730c8b9cb25975de6c85f6d788a559b416afd548923fd6"
+    ],
+    "WordBreakProperty.txt": [
+      "ucd/auxiliary/WordBreakProperty.txt",
+      "8dbfa17063e11084201f33c3e76d485d3b9166930c71db8e39ed1c9234171aec"
+    ],
+    "WordBreakTest.txt": [
+      "ucd/auxiliary/WordBreakTest.txt",
+      "3dd70c071781276067c680d87303f60434adce7b067bd063194af374edad86a5"
+    ],
+    "SentenceBreakProperty.txt": [
+      "ucd/auxiliary/SentenceBreakProperty.txt",
+      "0ac10c9d6dca3b33ac695ff0968f26356465a51626950c463b3dce8fa07e61cc"
+    ],
+    "SentenceBreakTest.txt": [
+      "ucd/auxiliary/SentenceBreakTest.txt",
+      "84ca7516e7bd1203ab7e8d888ae77f0a0af0a254d10e09a2847000588848885c"
     ]
   },
   "TEST_DATA": [
     "GraphemeBreakTest.txt",
+    "WordBreakTest.txt",
+    "SentenceBreakTest.txt",
     "NormalizationTest.txt",
     "DerivedCoreProperties.txt",
     "confusables.txt",
@@ -175,6 +193,44 @@
     "Linker",
     "Consonant",
     "Extend"
+  ],
+  "WB": [
+    "Other",
+    "CR",
+    "LF",
+    "Newline",
+    "Extend",
+    "ZWJ",
+    "Regional_Indicator",
+    "Format",
+    "Katakana",
+    "Hebrew_Letter",
+    "ALetter",
+    "Single_Quote",
+    "Double_Quote",
+    "MidNumLet",
+    "MidLetter",
+    "MidNum",
+    "Numeric",
+    "ExtendNumLet",
+    "WSegSpace"
+  ],
+  "SB": [
+    "Other",
+    "CR",
+    "LF",
+    "Extend",
+    "Sep",
+    "Format",
+    "Sp",
+    "Lower",
+    "Upper",
+    "OLetter",
+    "Numeric",
+    "ATerm",
+    "SContinue",
+    "STerm",
+    "Close"
   ],
   "ONCE": "  (* a table built at its first use: a program that never asks for it,\n     such as the compiler when it shows no excerpt, does not pay for it *)\n  fun once (build : unit -> int vector) : unit -> int vector =\n    let val made = ref NONE\n    in fn () => case !made of SOME v => v | NONE => let val v = build () in made := SOME v; v end end\n\n  (* the numbers of a string of six hexadecimal digits each *)\n  fun decode (s : string) () : int vector =\n    let\n      fun digit c = if c <= #\"9\" then Char.ord c - Char.ord #\"0\" else Char.ord c - Char.ord #\"A\" + 10\n      fun number i =\n        let fun go (k, n) = if k = 6 then n else go (k + 1, n * 16 + digit (String.sub (s, 6 * i + k)))\n        in go (0, 0) end\n    in\n      Vector.tabulate (String.size s div 6, number)\n    end\n",
   "NUMBERS": "  (* a value built at its first use: a program that never asks for it,\n     such as the compiler when it reads no name outside ASCII, does not pay\n     for it *)\n  fun once (build : unit -> 'a) : unit -> 'a =\n    let val made = ref NONE\n    in fn () => case !made of SOME v => v | NONE => let val v = build () in made := SOME v; v end end\n\n  (* the numbers of a string, each in base 32, most significant digit\n     first: a character from \"]\" to \"|\" is a digit (0 to 31) with more of\n     its number after it, and one from \"0\" to \"O\" the last digit (0 to 31) *)\n  fun numbers (s : string) () : int vector =\n    let\n      val n = String.size s\n      fun go (i, v, acc) =\n        if i = n then Vector.fromList (rev acc)\n        else\n          let val c = Char.ord (String.sub (s, i))\n          in if c >= 93 then go (i + 1, 32 * v + c - 93, acc) else go (i + 1, 0, (32 * v + c - 48) :: acc) end\n    in\n      go (0, 0, [])\n    end\n\n  (* ranges, each written as three numbers: the distance of its first code\n     point from the end of the range before it, its length less one, and\n     its value; built as the triples lo, hi, value *)\n  fun ranges (s : string) () : int vector =\n    let\n      val v = numbers s ()\n      fun go (i, next, acc) =\n        if i >= Vector.length v then Vector.fromList (rev acc)\n        else\n          let\n            val lo = next + Vector.sub (v, i)\n            val hi = lo + Vector.sub (v, i + 1)\n          in\n            go (i + 3, hi + 1, Vector.sub (v, i + 2) :: hi :: lo :: acc)\n          end\n    in\n      go (0, 0, [])\n    end\n",

@@ -1,6 +1,6 @@
 # signature ML_CLUSTER
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning and AI &rsaquo; **ML_CLUSTER**
+[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_CLUSTER**
 
 |  |  |
 | --- | --- |
@@ -264,7 +264,7 @@ sig
   }
   val <a href="#val-fitspectral">fitSpectral</a> : spectral_config -&gt; Tensor.f64 -&gt; spectral_result
   val <a href="#val-spectrallabels">spectralLabels</a> : spectral_result -&gt; Tensor.i64
-  val <a href="#val-spectralaffinitymatrix">spectralAffinityMatrix</a> : spectral_result -&gt; SparseLinAlg.csr_mat
+  val <a href="#val-spectralaffinitymatrix">spectralAffinityMatrix</a> : spectral_result -&gt; SparseMat.f64
   val <a href="#val-estimatebandwidth">estimateBandwidth</a> : {<a href="#fld-estimatebandwidth.quantile">quantile</a> : real, <a href="#fld-estimatebandwidth.nsamples">nSamples</a> : int option, <a href="#fld-estimatebandwidth.seed">seed</a> : Word64.word} -&gt; Tensor.f64 -&gt; real
   val <a href="#val-fitmeanshift">fitMeanShift</a> : meanshift_config -&gt; Tensor.f64 -&gt; meanshift_model
   val <a href="#val-predictmeanshift">predictMeanShift</a> : meanshift_model -&gt; Tensor.f64 -&gt; Tensor.i64
@@ -1424,7 +1424,7 @@ val bgmmParams : bgmm_model -> {
 val fitSpectral : spectral_config -> Tensor.f64 -> spectral_result
 ```
 
-`fitSpectral cfg x` clusters `x` via [`SparseLinAlg.symEigenSmallest`](../../math/float/sig/SPARSE_LIN_ALG.md#val-symeigensmallest) on the normalized graph Laplacian.
+`fitSpectral cfg x` clusters `x` via [`SparseEigen.eigsh`](../../sparse/sig/SPARSE_EIGEN.md#val-eigsh) on the normalized graph Laplacian.
 
 **Raises** [`MlError.MlError`](../sig/ML_ERROR.md#exn-mlerror) on invalid configuration, non-finite input, or eigensolver failure.
 
@@ -1439,7 +1439,7 @@ val spectralLabels : spectral_result -> Tensor.i64
 ### <a name="val-spectralaffinitymatrix"></a>`spectralAffinityMatrix`
 
 ```sml
-val spectralAffinityMatrix : spectral_result -> SparseLinAlg.csr_mat
+val spectralAffinityMatrix : spectral_result -> SparseMat.f64
 ```
 
 `spectralAffinityMatrix res` returns the symmetric sparse affinity matrix used by spectral clustering.

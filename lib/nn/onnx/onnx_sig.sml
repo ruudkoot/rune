@@ -4,7 +4,7 @@
    External equivalents: ONNX Python onnx.ModelProto / onnx.load /
    onnx.save / onnx.checker, Rust `tract-onnx` / `ort`.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ONNX =
 sig
   (* ---- ONNX IR Types & Schema AST ---- *)

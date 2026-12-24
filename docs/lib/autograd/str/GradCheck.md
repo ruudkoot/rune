@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`GRAD_CHECK`](../sig/GRAD_CHECK.md) |
 | Status | required |
-| Members | 6 |
+| Members | 9 |
 | Tests | not listed |
 | Source | [lib/autograd/grad\_check.sml](../../../../lib/autograd/grad_check.sml) |
 
@@ -17,7 +17,7 @@ structure GradCheck :> GRAD_CHECK
 ```
 
 Central finite-difference gradient and Hessian verification utilities for
-`'a Autograd.var` functions across `F64`, `F32`, `F16`, and `BF16`.
+`'a Autograd.var` functions across `F64`, `F32`, `F16`, `BF16`, `C128`, and `C64`.
 
 ## Members
 
@@ -28,6 +28,9 @@ What each means is on [`GRAD_CHECK`](../sig/GRAD_CHECK.md); the types are this s
 | type | [`opts`](../sig/GRAD_CHECK.md#type-opts) | `{atol : real, eps : real, nondetTol : real, rtol : real}` |
 | val | [`check`](../sig/GRAD_CHECK.md#val-check) | `opts -> ('a Autograd.var list -> 'a Autograd.var) -> 'a Tensor.t list -> {analytic : 'a Tensor.t list, maxAbsErr : real, maxRelErr : real, numeric : 'a Tensor.t list, ok : bool}` |
 | val | [`checkExn`](../sig/GRAD_CHECK.md#val-checkexn) | `opts -> ('a Autograd.var list -> 'a Autograd.var) -> 'a Tensor.t list -> unit` |
+| val | [`checkRealLoss`](../sig/GRAD_CHECK.md#val-checkrealloss) | `opts -> ('a Autograd.var list -> 'b Autograd.var) -> 'a Tensor.t list -> {analytic : 'a Tensor.t list, maxAbsErr : real, maxRelErr : real, numeric : 'a Tensor.t list, ok : bool}` |
+| val | [`checkRealLossExn`](../sig/GRAD_CHECK.md#val-checkreallossexn) | `opts -> ('a Autograd.var list -> 'b Autograd.var) -> 'a Tensor.t list -> unit` |
+| val | [`checkRealLossSecondOrder`](../sig/GRAD_CHECK.md#val-checkreallosssecondorder) | `opts -> ('a Autograd.var -> 'b Autograd.var) -> 'a Tensor.t -> {maxAbsErr : real, maxRelErr : real, ok : bool}` |
 | val | [`checkSecondOrder`](../sig/GRAD_CHECK.md#val-checksecondorder) | `opts -> (real Autograd.var -> real Autograd.var) -> real Tensor.t -> {maxAbsErr : real, maxRelErr : real, ok : bool}` |
 | val | [`defaultOpts`](../sig/GRAD_CHECK.md#val-defaultopts) | `opts` |
 | val | [`defaultSecondOrderOpts`](../sig/GRAD_CHECK.md#val-defaultsecondorderopts) | `opts` |

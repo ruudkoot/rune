@@ -1,0 +1,74 @@
+(* after mono *)
+(funs
+  (fn g1 ['a] ((v1 : 'a * 'a)) : bool "same"
+    (let (v2 : 'a) (select 0 v1)
+    (let (v3 : 'a) v2
+    (let (v4 : 'a) (select 1 v1)
+    (let (v5 : 'a) v4
+    (return (prim poly_eq v3 v5 : ('a * 'a) -> bool)))))))
+  (fn g2 ((v6 : int * int)) : bool "same"
+    (let (v7 : int) (select 0 v6)
+    (let (v8 : int) v7
+    (let (v9 : int) (select 1 v6)
+    (let (v10 : int) v9
+    (return (prim poly_eq v8 v10 : (int * int) -> bool)))))))
+  (fn g3 ((v11 : string * string)) : bool "same"
+    (let (v12 : string) (select 0 v11)
+    (let (v13 : string) v12
+    (let (v14 : string) (select 1 v11)
+    (let (v15 : string) v14
+    (return (prim poly_eq v13 v15 : (string * string) -> bool))))))))
+(funs
+  (fn g4 ['b] ((v16 : 'b * 'b)) : bool "has"
+    (let (v17 : 'b) (select 0 v16)
+    (let (v18 : 'b) v17
+    (let (v19 : 'b) (select 1 v16)
+    (let (v20 : 'b) v19
+    (let (v21 : 'b * 'b) (tuple v18 v20)
+    (let (v22 : bool) (app g1['b] v21)
+    (if v22
+      (return (con0 1 : bool))
+      (let (v23 : 'b * 'b) (tuple v20 v18)
+      (return (app g1['b] v23)))))))))))
+  (fn g5 ((v24 : int * int)) : bool "has"
+    (let (v25 : int) (select 0 v24)
+    (let (v26 : int) v25
+    (let (v27 : int) (select 1 v24)
+    (let (v28 : int) v27
+    (let (v29 : int * int) (tuple v26 v28)
+    (let (v30 : bool) (app g2 v29)
+    (if v30
+      (return (con0 1 : bool))
+      (let (v31 : int * int) (tuple v28 v26)
+      (return (app g2 v31)))))))))))
+  (fn g6 ((v32 : string * string)) : bool "has"
+    (let (v33 : string) (select 0 v32)
+    (let (v34 : string) v33
+    (let (v35 : string) (select 1 v32)
+    (let (v36 : string) v35
+    (let (v37 : string * string) (tuple v34 v36)
+    (let (v38 : bool) (app g3 v37)
+    (if v38
+      (return (con0 1 : bool))
+      (let (v39 : string * string) (tuple v36 v34)
+      (return (app g3 v39)))))))))))
+  (fn g7 ((v40 : char * char)) : bool "has"
+    (let (v41 : char) (select 0 v40)
+    (let (v42 : char) v41
+    (let (v43 : char) (select 1 v40)
+    (let (v44 : char) v43
+    (let (v45 : char * char) (tuple v42 v44)
+    (let (v46 : bool) (app g1[char] v45)
+    (if v46
+      (return (con0 1 : bool))
+      (let (v47 : char * char) (tuple v44 v42)
+      (return (app g1[char] v47))))))))))))
+(val g8 : bool
+  (let (v48 : int * int) (tuple 1 2)
+  (return (app g5 v48))))
+(val g9 : bool
+  (let (v49 : string * string) (tuple "a" "b")
+  (return (app g6 v49))))
+(val g10 : bool
+  (let (v50 : char * char) (tuple #"c" #"d")
+  (return (app g7 v50))))

@@ -41,6 +41,20 @@
     },
     {
      "kind": "type",
+     "name": "c128",
+     "spec": "type c128 = TensorDtype.complex128 var",
+     "doc": "128-bit double-precision complex traced variable.\n\n",
+     "page": "sig/AUTOGRAD.md#type-c128"
+    },
+    {
+     "kind": "type",
+     "name": "c64",
+     "spec": "type c64 = TensorDtype.complex64 var",
+     "doc": "64-bit single-precision complex traced variable.\n\n",
+     "page": "sig/AUTOGRAD.md#type-c64"
+    },
+    {
+     "kind": "type",
      "name": "tape",
      "spec": "type tape",
      "doc": "Dynamic reverse-mode Wengert tape recording operations in forward order.\n\n",
@@ -294,14 +308,14 @@
     {
      "kind": "val",
      "name": "hvp",
-     "spec": "val hvp : ('a var -> 'a var) -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
+     "spec": "val hvp : ('a var -> 'b var) -> 'a Tensor.t * 'a Tensor.t -> 'a Tensor.t",
      "doc": "`hvp f (x, v)` computes the exact Hessian-vector product `H_f(x) v` for scalar `f`.\n\n**Raises** `AutogradError` with `NotScalarLoss`, `ShapeMismatch`, or `DtypeMismatch`.\n\n",
      "page": "sig/AUTOGRAD.md#val-hvp"
     },
     {
      "kind": "val",
      "name": "hessian",
-     "spec": "val hessian : ('a var -> 'a var) -> 'a Tensor.t -> 'a Tensor.t",
+     "spec": "val hessian : ('a var -> 'b var) -> 'a Tensor.t -> 'a Tensor.t",
      "doc": "`hessian f x` computes the exact Hessian matrix `H_f(x)` of shape `shape @ shape`.\n\n**Raises** `AutogradError` with `NotScalarLoss` or `UnsupportedDtype`.\n\n",
      "page": "sig/AUTOGRAD.md#val-hessian"
     },
@@ -423,6 +437,97 @@
      "spec": "val whereOp : Tensor.mask * 'a var * 'a var -> 'a var",
      "doc": "`whereOp (cond, a, b)` selects `a` where `cond` is `true`, else `b`.\n\n",
      "page": "sig/AUTOGRAD.md#val-whereop"
+    },
+    {
+     "kind": "val",
+     "name": "conj",
+     "spec": "val conj : 'a var -> 'a var",
+     "doc": "`conj z` computes the complex conjugate of `z` (identity on real variables).\n\n",
+     "page": "sig/AUTOGRAD.md#val-conj"
+    },
+    {
+     "kind": "val",
+     "name": "realPartC128",
+     "spec": "val realPartC128 : c128 -> f64",
+     "doc": "`realPartC128 z` extracts the real part of `c128` variable `z` as `f64`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-realpartc128"
+    },
+    {
+     "kind": "val",
+     "name": "realPartC64",
+     "spec": "val realPartC64 : c64 -> f32",
+     "doc": "`realPartC64 z` extracts the real part of `c64` variable `z` as `f32`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-realpartc64"
+    },
+    {
+     "kind": "val",
+     "name": "imagPartC128",
+     "spec": "val imagPartC128 : c128 -> f64",
+     "doc": "`imagPartC128 z` extracts the imaginary part of `c128` variable `z` as `f64`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-imagpartc128"
+    },
+    {
+     "kind": "val",
+     "name": "imagPartC64",
+     "spec": "val imagPartC64 : c64 -> f32",
+     "doc": "`imagPartC64 z` extracts the imaginary part of `c64` variable `z` as `f32`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-imagpartc64"
+    },
+    {
+     "kind": "val",
+     "name": "makeComplex128",
+     "spec": "val makeComplex128 : f64 * f64 -> c128",
+     "doc": "`makeComplex128 (re, im)` combines broadcast `f64` parts into a `c128` variable.\n\n",
+     "page": "sig/AUTOGRAD.md#val-makecomplex128"
+    },
+    {
+     "kind": "val",
+     "name": "makeComplex64",
+     "spec": "val makeComplex64 : f32 * f32 -> c64",
+     "doc": "`makeComplex64 (re, im)` combines broadcast `f32` parts into a `c64` variable.\n\n",
+     "page": "sig/AUTOGRAD.md#val-makecomplex64"
+    },
+    {
+     "kind": "val",
+     "name": "absC128",
+     "spec": "val absC128 : c128 -> f64",
+     "doc": "`absC128 z` computes elementwise complex modulus `|z|` of `c128` as `f64`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-absc128"
+    },
+    {
+     "kind": "val",
+     "name": "absSqC128",
+     "spec": "val absSqC128 : c128 -> f64",
+     "doc": "`absSqC128 z` computes elementwise squared modulus `|z|^2` of `c128` as `f64`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-abssqc128"
+    },
+    {
+     "kind": "val",
+     "name": "angleC128",
+     "spec": "val angleC128 : c128 -> f64",
+     "doc": "`angleC128 z` computes elementwise phase angle `atan2(im, re)` of `c128` as `f64`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-anglec128"
+    },
+    {
+     "kind": "val",
+     "name": "absC64",
+     "spec": "val absC64 : c64 -> f32",
+     "doc": "`absC64 z` computes elementwise complex modulus `|z|` of `c64` as `f32`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-absc64"
+    },
+    {
+     "kind": "val",
+     "name": "absSqC64",
+     "spec": "val absSqC64 : c64 -> f32",
+     "doc": "`absSqC64 z` computes elementwise squared modulus `|z|^2` of `c64` as `f32`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-abssqc64"
+    },
+    {
+     "kind": "val",
+     "name": "angleC64",
+     "spec": "val angleC64 : c64 -> f32",
+     "doc": "`angleC64 z` computes elementwise phase angle `atan2(im, re)` of `c64` as `f32`.\n\n",
+     "page": "sig/AUTOGRAD.md#val-anglec64"
     },
     {
      "kind": "val",
@@ -1502,7 +1607,7 @@
    ]
   },
   "GRAD_CHECK": {
-   "doc": "Central finite-difference gradient and Hessian verification utilities for\n`'a Autograd.var` functions across `F64`, `F32`, `F16`, and `BF16`.\n\nExternal equivalents: PyTorch torch.autograd.gradcheck / gradgradcheck,\nJAX jax.test\\_util.check\\_grads.\n\n",
+   "doc": "Central finite-difference gradient and Hessian verification utilities for\n`'a Autograd.var` functions across `F64`, `F32`, `F16`, `BF16`, `C128`, and `C64`.\n\nExternal equivalents: PyTorch torch.autograd.gradcheck / gradgradcheck,\nJAX jax.test\\_util.check\\_grads.\n\n",
    "page": "sig/GRAD_CHECK.md",
    "members": [
     {
@@ -1546,6 +1651,27 @@
      "spec": "val checkSecondOrder :\n  opts -> (Autograd.f64 -> Autograd.f64) -> Tensor.f64\n  -> {ok : bool, maxAbsErr : real, maxRelErr : real}",
      "doc": "`checkSecondOrder opts f x` verifies `Autograd.hessian` and `Autograd.hvp` against 2nd-order finite differences.\n\n**Raises** `AutogradError` on non-scalar outputs or invalid inputs.\n\n",
      "page": "sig/GRAD_CHECK.md#val-checksecondorder"
+    },
+    {
+     "kind": "val",
+     "name": "checkRealLoss",
+     "spec": "val checkRealLoss :\n  opts -> ('a Autograd.var list -> 'b Autograd.var) -> 'a Tensor.t list\n  -> {ok : bool, maxAbsErr : real, maxRelErr : real,\n      analytic : 'a Tensor.t list, numeric : 'a Tensor.t list}",
+     "doc": "`checkRealLoss opts f xs` verifies conjugate-Wirtinger `Autograd.valueAndGradList` against finite differences.\n\nSupports real float and complex (`C128`, `C64`) inputs with real scalar loss outputs, perturbing real and imaginary parts independently.\n\n**Raises** `AutogradError` on unsupported dtypes, dtype mismatches, non-scalar outputs, or non-real loss dtypes.\n\n",
+     "page": "sig/GRAD_CHECK.md#val-checkrealloss"
+    },
+    {
+     "kind": "val",
+     "name": "checkRealLossExn",
+     "spec": "val checkRealLossExn : opts -> ('a Autograd.var list -> 'b Autograd.var) -> 'a Tensor.t list -> unit",
+     "doc": "`checkRealLossExn opts f xs` runs `checkRealLoss opts f xs` and raises `AutogradError` on failure.\n\n**Raises** `AutogradError` with `GradCheckFailed` if tolerances are exceeded.\n\n",
+     "page": "sig/GRAD_CHECK.md#val-checkreallossexn"
+    },
+    {
+     "kind": "val",
+     "name": "checkRealLossSecondOrder",
+     "spec": "val checkRealLossSecondOrder :\n  opts -> ('a Autograd.var -> 'b Autograd.var) -> 'a Tensor.t\n  -> {ok : bool, maxAbsErr : real, maxRelErr : real}",
+     "doc": "`checkRealLossSecondOrder opts f x` verifies 2nd-order `Autograd.hvp` and `Autograd.hessian` against finite differences.\n\nSupports `F64`, `C128`, and `C64` inputs with real scalar loss outputs.\n\n**Raises** `AutogradError` on unsupported dtypes, non-scalar outputs, or non-real loss dtypes.\n\n",
+     "page": "sig/GRAD_CHECK.md#val-checkreallosssecondorder"
     }
    ]
   },

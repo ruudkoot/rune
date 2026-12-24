@@ -1,0 +1,454 @@
+{
+ "signatures": {
+  "A64": {
+   "doc": "The AArch64 (A64) instruction set as SML constructors, its machine code\nand its text (docs/plans/performance/ir-and-optimization.md, M21).\n\n**See also** `A64_BUFFER`, `X64`\n\n",
+   "page": "sig/A64.md",
+   "members": [
+    {
+     "kind": "datatype",
+     "name": "size",
+     "spec": "datatype size = W | X",
+     "doc": "The width of an integer operation: 32 or 64 bits.\n\n",
+     "page": "sig/A64.md#type-size"
+    },
+    {
+     "kind": "datatype",
+     "name": "fsize",
+     "spec": "datatype fsize = S | D",
+     "doc": "The precision of a floating-point operation: single or double.\n\n",
+     "page": "sig/A64.md#type-fsize"
+    },
+    {
+     "kind": "type",
+     "name": "reg",
+     "spec": "type reg = int",
+     "doc": "A general register by its number, `0` to `30`; `31` is the stack pointer or zero, by the place in the instruction.\n\n",
+     "page": "sig/A64.md#type-reg"
+    },
+    {
+     "kind": "type",
+     "name": "vreg",
+     "spec": "type vreg = int",
+     "doc": "A SIMD and floating-point register by its number, `0` to `31`.\n\n",
+     "page": "sig/A64.md#type-vreg"
+    },
+    {
+     "kind": "val",
+     "name": "sp",
+     "spec": "val sp : reg",
+     "doc": "`sp`, the stack pointer, where an instruction has one: register 31.\n\n",
+     "page": "sig/A64.md#val-sp"
+    },
+    {
+     "kind": "val",
+     "name": "zr",
+     "spec": "val zr : reg",
+     "doc": "`xzr`, zero when read and nothing when written, where an instruction has it: register 31.\n\n",
+     "page": "sig/A64.md#val-zr"
+    },
+    {
+     "kind": "val",
+     "name": "fp",
+     "spec": "val fp : reg",
+     "doc": "`x29`, the frame pointer.\n\n",
+     "page": "sig/A64.md#val-fp"
+    },
+    {
+     "kind": "val",
+     "name": "lr",
+     "spec": "val lr : reg",
+     "doc": "`x30`, the link register.\n\n",
+     "page": "sig/A64.md#val-lr"
+    },
+    {
+     "kind": "datatype",
+     "name": "cond",
+     "spec": "datatype cond = EQ | NE | HS | LO | MI | PL | VS | VC | HI | LS | GE | LT | GT | LE | AL",
+     "doc": "The conditions, in the order of their encodings (`0` to `14`).\n\n",
+     "page": "sig/A64.md#type-cond"
+    },
+    {
+     "kind": "datatype",
+     "name": "shift",
+     "spec": "datatype shift = LSL | LSR | ASR | ROR",
+     "doc": "How a register operand is shifted.\n\n",
+     "page": "sig/A64.md#type-shift"
+    },
+    {
+     "kind": "datatype",
+     "name": "extend",
+     "spec": "datatype extend = UXTB | UXTH | UXTW | UXTX | SXTB | SXTH | SXTW | SXTX",
+     "doc": "How a register operand is extended, from its low 8, 16, 32 or 64 bits.\n\n",
+     "page": "sig/A64.md#type-extend"
+    },
+    {
+     "kind": "type",
+     "name": "label",
+     "spec": "type label = int",
+     "doc": "A label of a code buffer, by the number `A64Buffer.newLabel` gives it.\n\n",
+     "page": "sig/A64.md#type-label"
+    },
+    {
+     "kind": "datatype",
+     "name": "modifier",
+     "spec": "datatype modifier = Plain | AtGot | AtTprelHi | AtTprelLo",
+     "doc": "What of a symbol an instruction names: its address, its slot in the offset table, or the high or the low 12 bits of its offset in the thread's block.\n\n",
+     "page": "sig/A64.md#type-modifier"
+    },
+    {
+     "kind": "datatype",
+     "name": "value",
+     "spec": "datatype value = Int of int\n               | Sym of {sym : string, add : int, md : modifier}\n               | Lab of {label : label, add : int}",
+     "doc": "A distance or an offset: a number of bytes, or a symbol or a label plus a number, which are left to a fixup.\n\n",
+     "page": "sig/A64.md#type-value"
+    },
+    {
+     "kind": "datatype",
+     "name": "operand",
+     "spec": "datatype operand = Imm of int | ImmHi of int | Low of value | Mask of int\n                 | Reg of reg | Shifted of reg * shift * int | Extended of reg * extend * int",
+     "doc": "The second operand of an arithmetic or logical instruction.\n\n`Imm` is 0 to 4095 and `ImmHi` the same shifted left by 12; `Low` is\nthe low 12 bits of a symbol's address (an `ADD`'s alone); `Mask` is a\nlogical immediate in the form `bitmask` gives; `Reg` is a register,\n`Shifted` one shifted by a number, `Extended` one extended and shifted\nleft by 0 to 4 (arithmetic alone, which may then name `sp`).\n\n",
+     "page": "sig/A64.md#type-operand"
+    },
+    {
+     "kind": "datatype",
+     "name": "arith",
+     "spec": "datatype arith = ADD | ADDS | SUB | SUBS",
+     "doc": "The additions and subtractions; those with an `S` set the flags.\n\n",
+     "page": "sig/A64.md#type-arith"
+    },
+    {
+     "kind": "datatype",
+     "name": "logic",
+     "spec": "datatype logic = AND | ORR | EOR | ANDS | BIC | ORN | EON | BICS",
+     "doc": "The logical operations; the last four take the complement of their second operand, a register; `ANDS` and `BICS` set the flags.\n\n",
+     "page": "sig/A64.md#type-logic"
+    },
+    {
+     "kind": "datatype",
+     "name": "wide",
+     "spec": "datatype wide = MOVZ | MOVN | MOVK",
+     "doc": "The moves of 16 bits: into zeros, complemented, or into what the register has.\n\n",
+     "page": "sig/A64.md#type-wide"
+    },
+    {
+     "kind": "datatype",
+     "name": "field",
+     "spec": "datatype field = SBFM | BFM | UBFM",
+     "doc": "The bitfield moves, signed, into what the register has, or unsigned.\n\n",
+     "page": "sig/A64.md#type-field"
+    },
+    {
+     "kind": "datatype",
+     "name": "two",
+     "spec": "datatype two = UDIV | SDIV | LSLV | LSRV | ASRV | RORV",
+     "doc": "The operations of two registers.\n\n",
+     "page": "sig/A64.md#type-two"
+    },
+    {
+     "kind": "datatype",
+     "name": "one",
+     "spec": "datatype one = RBIT | REV16 | REV32 | REV | CLZ | CLS",
+     "doc": "The operations of one register.\n\n",
+     "page": "sig/A64.md#type-one"
+    },
+    {
+     "kind": "datatype",
+     "name": "mul",
+     "spec": "datatype mul = MADD | MSUB",
+     "doc": "The multiplications into an addition or a subtraction.\n\n",
+     "page": "sig/A64.md#type-mul"
+    },
+    {
+     "kind": "datatype",
+     "name": "high",
+     "spec": "datatype high = SMULH | UMULH",
+     "doc": "The high 64 bits of a product, signed or unsigned.\n\n",
+     "page": "sig/A64.md#type-high"
+    },
+    {
+     "kind": "datatype",
+     "name": "select",
+     "spec": "datatype select = CSEL | CSINC | CSINV | CSNEG",
+     "doc": "The conditional selections: the second register as it is, plus one, complemented, or negated.\n\n",
+     "page": "sig/A64.md#type-select"
+    },
+    {
+     "kind": "datatype",
+     "name": "ccmp",
+     "spec": "datatype ccmp = CCMP | CCMN",
+     "doc": "The conditional comparisons, with a second operand and with its negation.\n\n",
+     "page": "sig/A64.md#type-ccmp"
+    },
+    {
+     "kind": "datatype",
+     "name": "access",
+     "spec": "datatype access = LDRB | LDRH | LDRW | LDRX | LDRSBX | LDRSHX | LDRSW | STRB | STRH | STRW | STRX\n                | LDRS | LDRD | LDRQ | STRS | STRD | STRQ",
+     "doc": "What a load or a store moves: 1, 2, 4 or 8 bytes of a general register, or 4, 8 or 16 of a vector one.\n\nA load of less than 8 bytes into a general register extends it with\nzeros, or with its sign where the name has an `S` before the width.\n\n",
+     "page": "sig/A64.md#type-access"
+    },
+    {
+     "kind": "datatype",
+     "name": "pair",
+     "spec": "datatype pair = LDPW | LDPX | LDPD | LDPQ | STPW | STPX | STPD | STPQ",
+     "doc": "What a load or a store of a pair moves.\n\n",
+     "page": "sig/A64.md#type-pair"
+    },
+    {
+     "kind": "datatype",
+     "name": "address",
+     "spec": "datatype address = Off of reg * int | At of reg * value | Index of reg * reg * extend * bool\n                 | Pre of reg * int | Post of reg * int",
+     "doc": "A memory operand.\n\n`Off` is a base and an offset: a multiple of the width up to 4095\ntimes it, or -256 to 255; `At` a base and the low 12 bits of a\nsymbol's address; `Index` a base and a register extended (`UXTX`\nwhere it is whole), shifted by the width where the flag holds; `Pre`\nand `Post` a base moved on by the offset before or after.\n\n",
+     "page": "sig/A64.md#type-address"
+    },
+    {
+     "kind": "datatype",
+     "name": "fp2",
+     "spec": "datatype fp2 = FMUL | FDIV | FADD | FSUB | FMAX | FMIN | FMAXNM | FMINNM | FNMUL",
+     "doc": "The floating-point operations of two registers.\n\n",
+     "page": "sig/A64.md#type-fp2"
+    },
+    {
+     "kind": "datatype",
+     "name": "fp1",
+     "spec": "datatype fp1 = FMOV | FABS | FNEG | FSQRT | FRINTN | FRINTP | FRINTM | FRINTZ | FRINTA | FRINTX | FRINTI",
+     "doc": "The floating-point operations of one register: a move, a sign, a root, and the roundings to an integral value.\n\n",
+     "page": "sig/A64.md#type-fp1"
+    },
+    {
+     "kind": "datatype",
+     "name": "fp3",
+     "spec": "datatype fp3 = FMADD | FMSUB | FNMADD | FNMSUB",
+     "doc": "The fused multiplications into an addition.\n\n",
+     "page": "sig/A64.md#type-fp3"
+    },
+    {
+     "kind": "datatype",
+     "name": "fcvt",
+     "spec": "datatype fcvt = FCVTNS | FCVTNU | FCVTPS | FCVTPU | FCVTMS | FCVTMU | FCVTZS | FCVTZU",
+     "doc": "The conversions to an integer: to nearest, up, down or to zero, signed or unsigned.\n\n",
+     "page": "sig/A64.md#type-fcvt"
+    },
+    {
+     "kind": "datatype",
+     "name": "icvt",
+     "spec": "datatype icvt = SCVTF | UCVTF",
+     "doc": "The conversions from an integer, signed or unsigned.\n\n",
+     "page": "sig/A64.md#type-icvt"
+    },
+    {
+     "kind": "datatype",
+     "name": "instr",
+     "spec": "datatype instr =\n    Arith of arith * size * reg * reg * operand\n  | Logic of logic * size * reg * reg * operand\n  | Wide of wide * size * reg * int * int\n  | Field of field * size * reg * reg * int * int\n  | Extr of size * reg * reg * reg * int\n  | Two of two * size * reg * reg * reg\n  | One of one * size * reg * reg\n  | Mul of mul * size * reg * reg * reg * reg\n  | High of high * reg * reg * reg\n  | Select of select * size * reg * reg * reg * cond\n  | CondCompare of ccmp * size * reg * operand * int * cond\n  | Mem of access * reg * address\n  | Pair of pair * reg * reg * address\n  | Literal of access * reg * value\n  | Adr of reg * value\n  | Adrp of reg * value\n  | B of value\n  | Bl of value\n  | Bcond of cond * value\n  | Cbz of size * reg * value\n  | Cbnz of size * reg * value\n  | Tbz of reg * int * value\n  | Tbnz of reg * int * value\n  | Br of reg\n  | Blr of reg\n  | Ret of reg\n  | Nop\n  | Brk of int\n  | Hint of int\n  | Fp1 of fp1 * fsize * vreg * vreg\n  | Fp2 of fp2 * fsize * vreg * vreg * vreg\n  | Fp3 of fp3 * fsize * vreg * vreg * vreg * vreg\n  | Fcmp of fsize * vreg * vreg\n  | FcmpZero of fsize * vreg\n  | Fcsel of fsize * vreg * vreg * vreg * cond\n  | FmovImm of fsize * vreg * int\n  | FmovToV of fsize * vreg * reg\n  | FmovToG of fsize * reg * vreg\n  | FcvtFp of fsize * fsize * vreg * vreg\n  | Fcvt of fcvt * size * fsize * reg * vreg\n  | Icvt of icvt * size * fsize * vreg * reg",
+     "doc": "An instruction, its operands in the order of its text: destination first.\n\n",
+     "page": "sig/A64.md#type-instr"
+    },
+    {
+     "kind": "datatype",
+     "name": "fixkind",
+     "spec": "datatype fixkind = CALL26 | JUMP26 | CONDBR19 | TSTBR14 | LD_PREL_LO19 | ADR_PREL_LO21 | ADR_PREL_PG_HI21\n                 | ADD_ABS_LO12_NC | LDST8_ABS_LO12_NC | LDST16_ABS_LO12_NC | LDST32_ABS_LO12_NC | LDST64_ABS_LO12_NC\n                 | LDST128_ABS_LO12_NC | ADR_GOT_PAGE | LD64_GOT_LO12_NC | TLSLE_ADD_TPREL_HI12\n                 | TLSLE_ADD_TPREL_LO12_NC | ABS64 | ABS32 | PREL64 | PREL32",
+     "doc": "The relocations an instruction or a datum asks for, as ELF's AArch64 types (`R_AARCH64_CALL26` ...).\n\n",
+     "page": "sig/A64.md#type-fixkind"
+    },
+    {
+     "kind": "datatype",
+     "name": "referent",
+     "spec": "datatype referent = ToSymbol of string | ToLabel of label",
+     "doc": "What a fixup names: a symbol, or a label of a code buffer.\n\n",
+     "page": "sig/A64.md#type-referent"
+    },
+    {
+     "kind": "type",
+     "name": "fixup",
+     "spec": "type fixup = {offset : int, kind : fixkind, referent : referent, addend : int}",
+     "doc": "A field, of the instruction or datum `offset` bytes into the buffer, that is to hold a part of `referent + addend` or of its distance from there.\n\n",
+     "page": "sig/A64.md#type-fixup"
+    },
+    {
+     "kind": "exception",
+     "name": "Encode",
+     "spec": "exception Encode of string",
+     "doc": "Raised for an instruction the machine has no form of, or an operand out of its range.\n\n",
+     "page": "sig/A64.md#exn-encode"
+    },
+    {
+     "kind": "val",
+     "name": "encode",
+     "spec": "val encode : instr -> Word32.word * fixup option",
+     "doc": "`encode i` returns the machine code of `i`, and what its field that names a symbol or a label is to hold, that field zero.\n\nA load or a store at an offset takes the scaled form where the offset\nis a multiple of the width, else the unscaled one, as GNU `as` does.\nThe offset of the fixup is `0`.\n\n**Example** `#1 (A64.encode (A64.Ret 30)) = 0wxD65F03C0`\n\n",
+     "page": "sig/A64.md#val-encode"
+    },
+    {
+     "kind": "val",
+     "name": "load",
+     "spec": "val load : reg * IntInf.int -> instr list",
+     "doc": "`load (d, n)` is the instructions that put the 64 bits of `n`, which is below 2^64 and not below \\~2^63, into `d`.\n\nOne where the machine has one: a move of 16 of its bits into zeros or\nones, or a logical immediate; else a move for each 16 bits that are\nnot the filling.\n\n**Example** `List.map A64.toString (A64.load (3, IntInf.fromInt ~2)) = [\"movn x3, #1, lsl #0\"]`\n\n",
+     "page": "sig/A64.md#val-load"
+    },
+    {
+     "kind": "val",
+     "name": "bitmask",
+     "spec": "val bitmask : size * LargeWord.word -> int option",
+     "doc": "`bitmask (size, w)` is the operand of a logical instruction that means `w`, for `Mask`, or `NONE` where the machine has no immediate for it.\n\nOf `W` the high 32 bits are to be 0. 0 and all ones have none.\n\n**Example** `A64.bitmask (A64.X, 0w1) = SOME 0x1000`\n\n",
+     "page": "sig/A64.md#val-bitmask"
+    },
+    {
+     "kind": "val",
+     "name": "ofBitmask",
+     "spec": "val ofBitmask : size * int -> LargeWord.word",
+     "doc": "`ofBitmask (size, k)` is the number that `Mask k` means, which `bitmask` gave `k` for.\n\n",
+     "page": "sig/A64.md#val-ofbitmask"
+    },
+    {
+     "kind": "val",
+     "name": "relocate",
+     "spec": "val relocate : fixkind * Word32.word * IntInf.int * IntInf.int -> Word32.word",
+     "doc": "`relocate (kind, w, place, value)` is the 32 bits `w`, which lie at the address `place`, with the field that `kind` names filled for `value`.\n\n`value` is an address with its addend added; for `ADR_GOT_PAGE` and\n`LD64_GOT_LO12_NC` it is the slot's address, and for the two `TLSLE`\nkinds the offset from the thread's pointer. Raises `Encode` where it does\nnot reach, or is not a multiple of what the field counts in, and for the\nkinds of 64 bits, `ABS64` and `PREL64`, which are the caller's.\n\n",
+     "page": "sig/A64.md#val-relocate"
+    },
+    {
+     "kind": "val",
+     "name": "fill",
+     "spec": "val fill : fixkind * Word32.word * int * int -> Word32.word",
+     "doc": "`fill (kind, w, place, value)` is `relocate` of a place and an address that are offsets in one array, and so ints.\n\n",
+     "page": "sig/A64.md#val-fill"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : instr -> string",
+     "doc": "`toString i` returns the text of `i`, as GNU `as` and LLVM read it; a label is written `.L` and its number.\n\n**Example** `A64.toString (A64.Arith (A64.ADD, A64.X, 0, 1, A64.Imm 8)) = \"add x0, x1, #8\"`\n\n",
+     "page": "sig/A64.md#val-tostring"
+    },
+    {
+     "kind": "val",
+     "name": "condCode",
+     "spec": "val condCode : cond -> int",
+     "doc": "`condCode c` returns the encoding of `c`, `0` to `14`.\n\n",
+     "page": "sig/A64.md#val-condcode"
+    },
+    {
+     "kind": "val",
+     "name": "negate",
+     "spec": "val negate : cond -> cond",
+     "doc": "`negate c` is the condition that holds where `c` does not; raises `Encode` for `AL`.\n\n",
+     "page": "sig/A64.md#val-negate"
+    },
+    {
+     "kind": "val",
+     "name": "fixkindName",
+     "spec": "val fixkindName : fixkind -> string",
+     "doc": "`fixkindName k` returns the ELF name of `k`, `\"R_AARCH64_CALL26\"` for `CALL26`.\n\n",
+     "page": "sig/A64.md#val-fixkindname"
+    },
+    {
+     "kind": "val",
+     "name": "fixkindCode",
+     "spec": "val fixkindCode : fixkind -> int",
+     "doc": "`fixkindCode k` returns the ELF AArch64 relocation number of `k`, `283` for `CALL26`.\n\n",
+     "page": "sig/A64.md#val-fixkindcode"
+    },
+    {
+     "kind": "val",
+     "name": "fixkindOfCode",
+     "spec": "val fixkindOfCode : int -> fixkind option",
+     "doc": "`fixkindOfCode n` returns the kind with the ELF relocation number `n`, if it is one of these.\n\n",
+     "page": "sig/A64.md#val-fixkindofcode"
+    }
+   ]
+  },
+  "A64_BUFFER": {
+   "doc": "A buffer of AArch64 code with labels: instructions and data go in; out\ncomes the code with its label references resolved, each branch that does\nnot reach its label made one that does, and the fixups left for a linker\n(docs/plans/performance/ir-and-optimization.md, M21).\n\n**See also** `A64`, `X64_BUFFER`\n\n",
+   "page": "sig/A64_BUFFER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "A buffer of code being built.\n\n",
+     "page": "sig/A64_BUFFER.md#type-t"
+    },
+    {
+     "kind": "type",
+     "name": "result",
+     "spec": "type result = {code : Word8Vector.vector, fixups : A64.fixup list, labelOffset : A64.label -> int option,\n               grown : int, passes : int}",
+     "doc": "What `finish` makes: the code, the fixups it left by offset, the labels' offsets and its counts.\n\nA label never bound has the offset `NONE`. `grown` counts the\ninstructions made longer to reach their labels, and `passes` the\npasses it took to find them, 0 where every one reaches as it is.\n\n",
+     "page": "sig/A64_BUFFER.md#type-result"
+    },
+    {
+     "kind": "val",
+     "name": "new",
+     "spec": "val new : unit -> t",
+     "doc": "`new ()` is an empty buffer.\n\n",
+     "page": "sig/A64_BUFFER.md#val-new"
+    },
+    {
+     "kind": "val",
+     "name": "newLabel",
+     "spec": "val newLabel : t -> A64.label",
+     "doc": "`newLabel b` is a label of `b`, not yet bound to a place.\n\n",
+     "page": "sig/A64_BUFFER.md#val-newlabel"
+    },
+    {
+     "kind": "val",
+     "name": "bind",
+     "spec": "val bind : t * A64.label -> unit",
+     "doc": "`bind (b, l)` puts `l` at the end of `b`, where the next instruction or\ndatum goes. Raises `A64.Encode` if `l` is bound already.\n\n",
+     "page": "sig/A64_BUFFER.md#val-bind"
+    },
+    {
+     "kind": "val",
+     "name": "here",
+     "spec": "val here : t -> A64.label",
+     "doc": "`here b` is a new label bound at the end of `b`.\n\n",
+     "page": "sig/A64_BUFFER.md#val-here"
+    },
+    {
+     "kind": "val",
+     "name": "emit",
+     "spec": "val emit : t * A64.instr -> unit",
+     "doc": "`emit (b, i)` appends the instruction `i`.\n\nA label it names is resolved by `finish`. Where the label is out of\nits reach, `finish` puts a longer form in its place: for a conditional\nbranch (1 MB either way; 32 KB for one on a bit) the opposite one over\na `b`, and for an `adr` (1 MB) the distance made in `x16` and added,\nso a function's code that names a label by an `adr` keeps nothing in\n`x16` there. A `b` or a `bl` reaches 128 MB.\n\n**Example** `let val b = A64Buffer.new () val l = A64Buffer.here b in A64Buffer.emit (b, A64.B (A64.Lab {label = l, add = 0})); #code (A64Buffer.finish b) = Word8Vector.fromList [0wx00, 0wx00, 0wx00, 0wx14] end`\n\n",
+     "page": "sig/A64_BUFFER.md#val-emit"
+    },
+    {
+     "kind": "val",
+     "name": "last",
+     "spec": "val last : t -> Word32.word option",
+     "doc": "`last b` is the word of the instruction that ends `b`, where what is put after it may take its place.\n\n`NONE` where a label is bound at the end or the instruction names a\nsymbol or a label, and after data.\n\n",
+     "page": "sig/A64_BUFFER.md#val-last"
+    },
+    {
+     "kind": "val",
+     "name": "drop",
+     "spec": "val drop : t -> unit",
+     "doc": "`drop b` takes away the instruction that `last b` gave; raises `A64.Encode` where that is `NONE`.\n\n",
+     "page": "sig/A64_BUFFER.md#val-drop"
+    },
+    {
+     "kind": "val",
+     "name": "bytes",
+     "spec": "val bytes : t * Word8Vector.vector -> unit",
+     "doc": "`bytes (b, v)` appends the bytes of `v` as data, and zeros to a multiple of four bytes.\n\n",
+     "page": "sig/A64_BUFFER.md#val-bytes"
+    },
+    {
+     "kind": "val",
+     "name": "data",
+     "spec": "val data : t * A64.fixkind * A64.referent * int -> unit",
+     "doc": "`data (b, k, r, add)` appends a datum of the kind `k`, `ABS64`, `ABS32`, `PREL64` or `PREL32`, that holds `r + add` or its distance from there.\n\nOne of 32 bits relative to a label is resolved by `finish`.\n\n",
+     "page": "sig/A64_BUFFER.md#val-data"
+    },
+    {
+     "kind": "val",
+     "name": "finish",
+     "spec": "val finish : t -> result",
+     "doc": "`finish b` lays the code out and returns it with the fixups it did not resolve: those to symbols and to labels never bound.\n\n",
+     "page": "sig/A64_BUFFER.md#val-finish"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "A64": "A64",
+  "A64Buffer": "A64_BUFFER"
+ }
+}

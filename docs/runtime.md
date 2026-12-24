@@ -171,7 +171,7 @@ and the length itself is in the huge chunk's header (`runtime/value.h`,
 `LEN_ESCAPE`, `obj_length`; the lifting-limits roadmap's D3 B). What uses a
 length as a size reads the escape: the primitives, the collector where a huge
 chunk's object can be met, structural equality, the inline lengths of the JIT
-and of runeopt, which go to the primitive at 0xFFFFFFFF, and the JIT's inline
+and of native code, which go to the primitive at 0xFFFFFFFF, and the JIT's inline
 string equality, which leaves lengths of 2^31 or more to C (one test of the
 sign, the empty strings' test as it was). `bin/runevm-escape`
 and `bin/runevm-stack-escape` take the escape at 2^21 instead, and run
@@ -180,7 +180,7 @@ tested at 2 MiB.
 
 It has three spaces:
 
-* **The nursery,** 1 to 8 MiB as the heap's room allows, where every
+* **The nursery,** 4 to 8 MiB as the heap's room allows, where every
   object but a large one is made.
   Allocation is a bump of a pointer in it, in the VM's C and in line in
   compiled code.
@@ -197,13 +197,18 @@ the program's code are not in the heap.
 * The heap's first size is 4 MiB, and `runevm --heap-size N` sets it (at
   least 4096 bytes).
 * `runevm --nursery N` sets the nursery's first size and its least (at
-  least 4096 bytes, 1 MiB by default), and `--nursery-max N` its most (8
-  MiB by default): after every full collection the nursery is half of the
+  least 4096 bytes, 4 MiB by default: with the heap's room for it and
+  the full collections below, at tier 2 MLton's benchmarks ran in 0.969
+  of the instructions of 1 MiB, the default before, none of them more
+  than 1% slower, nofib's in 0.869, and the compiler compiling itself in
+  1.012, a full collection more where the heap's growth fell otherwise;
+  the ir-and-optimization roadmap's M10, D40 B), and `--nursery-max
+  N` its most (8 MiB by default): after every full collection the nursery is half of the
   room the heap has left, within the two, so that a program whose
   short-lived data is large has a nursery large enough not to promote it
   (`--nursery-max 0` keeps it at its first size, as `--gc low-pause` does
-  unless `--nursery-max` is given: a minor collection's pause is in
-  proportion to the nursery). Its size follows the
+  unless `--nursery-max` is given, at 1 MiB unless `--nursery` is: a
+  minor collection's pause is in proportion to the nursery). Its size follows the
   heap's, so the same run makes the same nurseries. A nursery smaller than
   32 KiB takes objects of a quarter of its size and more to the
   large-object space. `--nursery 0`
@@ -214,7 +219,15 @@ the program's code are not in the heap.
 * After a full collection the heap grows until the live data and the
   request are at most half of it. `runevm --heap-fill P` makes that *P*
   percent instead (1 to 100): a quarter makes about half the collections
-  for twice the memory. The two collectors, which collect the old space
+  for twice the memory. The throughput collector's heap also holds, beside
+  them, twice the nursery's least: room for the nursery, which its size
+  counts, and as much again for what the nursery promotes before the next
+  full collection. Without it, a heap twice the live data had no room for
+  the 4 MiB nursery while that was small, and every nursery filled was a
+  full collection: MLton's model-elimination at tier 2 made 9,316 full
+  collections and 513 minor ones, in 1.45 times the instructions of the
+  1 MiB nursery before (the ir-and-optimization roadmap's M10). The two
+  collectors, which collect the old space
   where it lies, grow it to that size by steps of 1 MiB; the copier
   (`--old-space copy`, `--nursery 0`), which copies the heap into a new
   one, grows it by doubling. A heap stops growing at three quarters of
@@ -222,7 +235,9 @@ the program's code are not in the heap.
   run ends with `runevm: out of memory`.
 * The value stack is not in the heap, but a full collection takes it all
   (*The roots*): a run a million frames deep pays for its frames' roots at
-  every full collection, however little its heap holds. `runevm
+  every full collection, however little its heap holds, and the throughput
+  collector counts them where it chooses between a full collection and a
+  minor one (*The garbage collector*). `runevm
   --heap-stack M` counts the stack as live data beside the heap's where the
   heap's size is worked out (not where `--heap-limit` is held to): `roots`,
   the slots the last full collection took as roots, a word each; `all`,
@@ -230,9 +245,10 @@ the program's code are not in the heap.
   sizes so -- the two, the copier, and the low-pause collector at the end
   of its cycle -- and a native program takes it from `RUNEVM_OPTIONS`. A
   deep stack then makes fewer full collections in a larger heap: a
-  recursion 10^6 deep that keeps 48 MB of lists live a while makes 37 full
-  collections in a heap of 48 MB, 26 in 63 MB with `roots`, and 7 in
-  208 MB with `all`. It is a run's setting, which an image does not keep.
+  recursion 10^6 deep at whose bottom two lists of 24 MB at a time are
+  live, forty made in all, makes 14 full collections in a heap of 139 MB,
+  12 in 158 MB with `roots`, and 5 in 277 MB with `all`. It is a run's
+  setting, which an image does not keep.
 * It never shrinks. With the copier the memory a run takes moves in
   doubling steps: the compiler compiling itself keeps 42 MB at most and
   runs in a heap of 134 MB, from the 64 MiB `bin/rune` starts it with
@@ -299,6 +315,33 @@ Both have the same nursery, barrier and large-object space, and:
   nothing marked, and the large objects it did not reach (`mark.c`,
   `los.c`). The throughput collector also moves the objects of its
   sparsest blocks into free ones, as many as the nursery holds (below).
+  It makes one in place of a minor collection too, where that costs less
+  (below).
+
+**A full collection in place of a minor one.** The throughput collector
+collects a full nursery by a full collection while the last minor one
+promoted more bytes than the last full one left live and took of the
+stack, a word for each of its roots (`heap.c`, `full_cheaper`). A lazy
+program's thunks, promoted and then updated, make a minor collection
+promote what of the nursery they point to, dead or not: nofib's
+imaginary_exp3_8 at tier 2 promoted 1.6 MB a minor collection where a full
+one left 88 KB live, in 2.1 times the instructions of full collections
+alone. A byte promoted and a byte marked cost the same (about 8
+instructions, in cells of 24 bytes). A full collection also takes every
+root of the stack, at what 2 bytes marked cost where it is an int and 11
+where it is a pointer; a minor one takes only those above the watermark
+(*The roots*). So a program that passes cells through a short queue at the
+bottom of a recursion 10^6 deep, which leaves 57 KB live and promotes
+263 KB a minor collection, is collected by minor ones: by full ones it
+took 2.5 times the instructions.
+
+What a minor collection would promote now is not known without making one,
+so the choice is not kept for ever: once the full collections chosen since
+the last minor one have cost as much as marking eight nurseries of live
+data, a minor one is tried again. A program that made a list of 3.6 MB,
+kept 2.9 MB of it and then made only garbage marked the list at every
+nursery before this, in 2.7 times the instructions it takes now (the
+ir-and-optimization roadmap's M10).
 
 The low-pause collector makes a full collection only where it must. Where
 the old space has filled half of the room the last collection left, a
@@ -471,14 +514,17 @@ read back marks every global that is set as written, so the first minor
 collection after it takes them all.
 
 On the register VM, at every tier, the stack is a root by what is live
-where that is known. A register of a frame that waits for a call is a root
-only if the frame needs it when the call returns; a dead one that holds a
-pointer is not copied and is made unit. So a list whose last use is before
-a call does not survive the collections the callee makes, however long the
-callee runs. The liveness is the one the JIT keeps its registers by
-(`runtime/register/live.c`), worked out from a function's code the first
-time a collection finds a frame of it waiting; nothing is added to the
-bytecode, to an image, or to the code that runs.
+where that is known. A register of a frame that waits for a call is a
+root only if the frame needs it when the call returns; a dead one that
+holds a pointer is not copied and is made unit. So a list whose last use
+is before a call does not survive the collections the callee makes,
+however long the callee runs. The liveness is the one the JIT keeps its
+registers by (`runtime/register/live.c`), and of the registers past a
+function's 64th, which the JIT leaves in the frame, one of their own
+there, both worked out from a function's code the first time a
+collection finds a frame of it waiting (native code made ahead of time
+has its slots' with it); nothing is added to the bytecode, to an image,
+or to the code that runs.
 
 **CAF tables.** In a program with suspensions -- one some function of which
 says `UPDATE` or `BLACKHOLE`: rhc's, and lazy ML's -- a full collection
@@ -529,22 +575,37 @@ expects:
   that waits -- since docs/plans/performance.md's M6, which leaves a
   frame's registers as an earlier frame wrote them rather than filling them
   with unit, a register not written yet may hold what is long dead.
-* **Registers past a function's 64th are roots.** The liveness follows 64
-  registers a function. Two of the compiler's 2,263 functions have more;
-  the top level of a program is one function and usually does (the
-  compiler's has 1,081), so a temporary of the top level may be kept until
-  the program ends.
-* **What any handler of a function needs is kept at every call of the
-  function,** in the handler's range or not, since a callee may raise into
-  a handler.
+* **The frame that runs in the JIT's code keeps the registers past its
+  function's 64th.** What compiled code tells is a word (`VM.top_live`).
+  Few functions have more registers, but the top level of a program is one
+  function and usually does (the compiler's has 1,081). A frame that waits
+  keeps of all of them only what is live there (`Function.live_more`), and
+  one of native code made ahead of time where it runs too. Until the
+  ir-and-optimization roadmap's M18 every slot past the 64th was a root
+  everywhere: the compiler, whose driver waits in a frame of 93 slots
+  natively while the program's stages run, held 529 MB live at its most
+  where it holds 454, and a temporary of the top level was kept until the
+  program ended.
+* **What a handler needs is kept at every call in its scope,** whether the
+  callee raises or not. On the register VM it is kept there alone: a call
+  outside every handler of its function keeps what its return needs, and one
+  inside several what the innermost needs, with what the outer ones need as
+  far as the innermost may raise again (`runtime/register/live.c`,
+  `inner_handlers`; of code that `lib/native` made, `NativeAlloc.innermost`).
+  Until the ir-and-optimization roadmap's M8 every call of a function kept
+  what any handler of the function needed: at `-O2`, which inlines the basis
+  library's functions with their handlers into their callers, a program that
+  read a file in pieces held all it had read, by a register that a handler
+  popped long before had used for another value; and the compiler as `-O2`
+  compiles it held 468 MB live at its most where it holds 387, and ran 4% more
+  instructions, marking them.
 * **A global is a root for the whole run** in a program without
   suspensions (all of SML's but lazy ML's). What is bound at the top level
   and used by a function is a global, whether or not anything will use it
   again; a program with suspensions keeps one only while live code may
   read it (*CAF tables*, above).
-* **The stack bytecode and native programs keep every slot.** On
-  `runevm-stack` and in a program `runeopt` made every slot of the stack
-  is a root. A slot there is reused by the next value of any kind, which
+* **The stack bytecode keeps every slot.** On `runevm-stack` every slot of
+  the stack is a root. A slot there is reused by the next value of any kind, which
   drops some of what is dead by accident and none by design.
 * **A value in an object is live while the object is.** A closure keeps
   what it captured and a record its fields, used again or not.
@@ -673,7 +734,7 @@ is a change to the collector and not to everything that touches the heap.
   uses them would turn on. An image does not hold them.
 * **A store into an object that exists goes through one operation,**
   `obj_set_field` in C and `ms_set_field` (`ms_set_element` for an
-  array's element) in compiled code (and `runeopt`'s `setField` and
+  array's element) in compiled code (and native code's `setField` and
   `setElement`, made from them), whose barrier is the nursery's (`gc_barrier`
   in `runtime/vm.h`, `barrier` in `runtime/register/jit/masm.c`). It sees the
   VM, the object, the field's address and the value. The stores are `:=`,
@@ -708,7 +769,7 @@ is a change to the collector and not to everything that touches the heap.
   that is a suspension or an indirection. The low-pause collector's cycle
   reduces none. `FORCE` applies the same rule where the program meets a
   selector (`vm_selected`, `runtime/heap.c`; every engine: the two loops,
-  the JIT's tiers and runeopt's code): one whose tuple is evaluated is
+  the JIT's tiers): one whose tuple is evaluated is
   given its field before it would be entered, so that a selector's code
   runs only where its tuple is not evaluated, which no collection can have
   reduced either. A program's `--count` is then the same wherever its
@@ -778,9 +839,12 @@ values, holds no more than N: past it the run ends with `runevm: stack
 overflow: the stack would exceed N bytes (--stack-size N raises the limit)`
 and status 2 (`tests/lang/rt.stack_limit`), unless the program caught the
 limit, which then raises its exception instead (*Limits a program
-catches*). Where the system refuses the memory for an array below that, the
-run ends with `runevm: out of memory (stack)` (or `(frames)`,
-`(handlers)`).
+catches*). Beside the values, native code that keeps reals across calls has
+an area of as many words, outside that bound (`VM.raw`;
+[runtime/register/README.md](../runtime/register/README.md), *Native code
+made ahead of time*). Where the system refuses the memory for an array
+below that, the run ends with `runevm: out of memory (stack)` (or
+`(frames)`, `(handlers)`).
 
 Tail calls do not grow the frame stack, so a tail-recursive loop runs in
 constant space -- except in the body of a `handle`, where the handler has to
@@ -849,15 +913,21 @@ D11):
   loop's body, and at a call, before either does anything: in the register
   loop and the stack loop (`POLL`, in the bodies of `src/isa/regs.sml` and
   `src/isa/stack.sml`), and in the code the JIT makes, a compare and a
-  branch to a slow path (`SLOW_INTERRUPT`, `runtime/register/jit/compile.c`).
-  Every run that does not end does one or the other without end, so every
-  one is interrupted;
+  branch to a slow path (`SLOW_INTERRUPT`, `runtime/register/jit/compile.c`);
+  in the code `rune --native` makes (`lib/native`), a call's room check and
+  an allocation's limit, both of which the flag's setter makes 0
+  (`sys_interrupt_limit`), and the same compare at a jump back -- a self
+  tail call's too -- that a run could take again and again without a call
+  or an allocation (`nat_h_poll`, `runtime/register/jit/aot.c`;
+  `runtime/register/README.md`, *Native code made ahead of time*).
+  Every run that does not end does one of these without end, so every one
+  is interrupted;
 * a poll that finds the flag set clears it and raises the exception at that
   instruction, as `RAISE` raises one (`vm_interrupt`): the handlers, the
   frames and `Runtime.trace` are what they would be, and the code of a
   handler finds what it needs where `RAISE` leaves it -- a jump back is a
-  point where every handler of its function may be entered, as a call is
-  (`runtime/register/live.c`);
+  point where the innermost handler of its function installed there may be
+  entered, as a call is (`runtime/register/live.c`);
 * a read from a terminal that the interrupt cuts short -- the REPL's
   prompt -- raises it too, in the primitive: a terminal is read through
   `poll` first, which a signal ends whatever `SA_RESTART` says, and the
@@ -894,9 +964,7 @@ D11):
 Uncaught, it ends the program as any exception does:
 `runevm: uncaught exception Interrupt`, status 1. A process started with
 the interrupt ignored, as a shell without job control starts one in the
-background, catches it all the same, since the program asked. The code of
-`runeopt` does not poll, and an interrupt comes to it only where the runtime
-raises it in a primitive ([native.md](native.md), *Interrupts*).
+background, catches it all the same, since the program asked.
 
 The REPL catches it ([repl.md](repl.md), *Interrupts*). `tests/lang`'s
 `rt.interrupt_self` and `rt.save_interrupt` interrupt themselves with
@@ -967,9 +1035,7 @@ Each is true where the limit is caught, and:
   (format 17), and the world started from it catches what its program
   caught.
 
-The code of `runeopt` does not poll, so both calls are false in a program
-it made and the limits end its run as before ([native.md](native.md),
-*Interrupts*). Without the call nothing changes: a stack past its limit
+Without the call nothing changes: a stack past its limit
 ends the run with `stack overflow`, a heap past `--heap-limit` with
 `heap limit exceeded`, status 2 both. `tests/lang`'s `rt.limit_stack`
 catches the stack's limit ten times, the last through a handler of `Div`
@@ -1017,7 +1083,11 @@ debug loop is a loop of its own.
   library's code goes on as if it had begun there. The user's interrupt
   pauses rather than raises where the mode says so (8): a poll, in any
   loop or in compiled code, leaves for the debug loop, which stops at the
-  instruction. A raise stops in `vm_raise`, before anything unwinds,
+  instruction. Where one waited for the code the REPL runs -- masked while
+  it compiled it -- the REPL takes it and asks for a pause (16), which
+  stops at the first instruction of a line of the user's files that runs
+  from there, and withdraws it at the end of the entry where none did. A
+  raise stops in `vm_raise`, before anything unwinds,
   where the mode says so -- every raise (2), or one the REPL's handler takes
   (4) -- in the debug loop only. A stop is only ever in the user's code: a
   frame above the one the REPL's handler is in (`rt_raise_mark`).
@@ -1028,6 +1098,10 @@ debug loop is a loop of its own.
   `rt_debug_local` and `rt_debug_env` a register of the frame and a slot of
   its closure, at any type, which the REPL reads at the type the compiler
   gave the variable. `rt_debug_exn` is the exception of a stop at a raise.
+* **Not with native code.** A run with native code made ahead of time
+  (`runevm --native`, a native executable) has no
+  debugger: debug mode has every frame return into the interpreter, which
+  cannot take up that code's.
 * **Not in an image.** The debugger is a process's: an image keeps none of
   it, and `runevm-stack`, which has no debug loop, refuses the hook.
 
@@ -1267,7 +1341,7 @@ floor ensures expired callback arguments or aliases left in the SML heap
 cannot become live again when a fresh process allocates foreign resources.
 The floor only advances after successful validation; identity exhaustion
 rejects allocation without wrapping. Version 14 images must be recreated;
-the bytecode format is unchanged. `runeopt --from-image` reads the same field.
+the bytecode format is unchanged.
 
 ## Asking from inside
 
@@ -1285,7 +1359,8 @@ the collector maintains, and `Runtime.catchInterrupt` and
 
 ## Loading a program
 
-`runevm` treats a `.rbc` file as untrusted input: every offset, length and
+`runevm` treats a `.rbc` file as untrusted input (a native executable the
+bytecode in itself not: [native.md](native.md), *Executables*): every offset, length and
 index is checked before anything runs, and a file that does not pass is
 refused with a message and status 2; `tests/runtime`, part of `make test`, is a
 suite of crafted files and command lines that must all be refused so. A file
@@ -1328,48 +1403,54 @@ than their address, so the tables and the code may move. A program that
 became another (`Runtime.restore`) has its view made again, every function
 compiled for the one before invalidated first. An image carries the units loaded -- they are part of
 the program -- and the table of their exports, so that a session saved after
-loading goes on loading. A program of native code (`runeopt`) loads no units.
+loading goes on loading. A native executable loads units as `runevm` does, and runs them without native code.
 
 The whole command line -- `--disasm`, `--trace`, `--stats`, `--count`,
-`--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--gc-verify`, `--checked`, `--heap-size`, `--heap-limit`,
+`--gc-stress`, `--gc-stress-cycles`, `--gc-stress-full`, `--gc-verify`, `--checked`, `--check-bytecode`, `--heap-size`, `--heap-limit`,
 `--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--caf-tables`, `--stack-size`, `--equality-work`, `--gc-log`,
 `--emulate-fork`, `--restore`, `--name`, `--version` -- is described in
 [bytecode.md](bytecode.md).
 
-## A native program
+## Native code made ahead of time
 
-`runeopt` ([native.md](native.md)) translates a `.rbc` into a
-program for Linux on x86-64 that runs on the same runtime, linked into it:
-the heap, the collector, the primitives and the system layer of this page are
-the ones `runevm` has, and so are the value stack, the frames and the
-handlers, which the translated code keeps where the interpreter keeps them.
-So everything above holds for it: the layout of a value, when the collector
-moves it, the limits, the counters of *The same run twice* -- the same numbers
-for the same run, which `make test-native` checks for every program of the
-suite -- the trace of a failure, the messages, which still begin `runevm:`,
-and the images, which name the places of the code by their bytecode, so
-that the one writes what the other reads.
+`rune --native` writes beside a whole program's `.rbc` machine code of its
+functions, x86-64's or AArch64's (`P.nat`, `lib/native`; [native.md](native.md)), and `runevm --native` runs it: an engine
+beside the interpreter and the JIT's two tiers, at tier 3, on the same
+runtime -- the heap, the collector, the value stack, the frames and their
+header, the handlers, the primitives -- so that everything on this page
+holds of it as it holds of tier 2, which it calls and is called by as tier
+2 calls itself. A function the image lacks stays with the JIT. What
+differs: native code keeps no count of instructions (`--count` and
+`Runtime.stats` count the interpreted ones alone; D31 B), so its counts are
+not the other engines'; an image of the run (`Runtime.save`, the emulated
+fork) is refused with `EBUSY`, since its frames are not the bytecode's; and
+the image belongs to one build of the VM and one program, and is refused
+for another (`runtime/register/README.md`, *Native code made ahead of
+time*, which says how it calls, returns, polls and is checked).
 
-What differs:
+`rune --native -o PROG`, where `PROG` is not a `P.rbc`, makes of the two an
+executable instead, the register VM linked into it with
+the program and its native code (`runtime/register/README.md`, *Native
+executables*): for the machine and the system the compiler runs on, or for
+`--native=TARGET`, one of `x86_64-linux`, `x86_64-windows` and
+`aarch64-linux`. It runs as `runevm --native PROG.rbc` would, but for its
+command line: every argument is the program's, the VM's options come from
+the environment variable `RUNEVM_OPTIONS` and `CommandLine.name ()` from
+`RUNEVM_NAME` (else the command's name), and both are taken out of the environment the program sees.
 
-* The options of `runevm` (`--count`, `--stats`, `--heap-size`,
-  `--heap-limit`, `--stack-size`, `--heap-fill`, `--heap-stack`, `--nursery`, `--gc`, `--old-space`, `--equality-work`, `--gc-stress`, `--gc-stress-cycles`,
-  `--gc-stress-full`, `--caf-tables`, `--gc-verify`, `--gc-log`, `--checked`) come from the environment
-  variable `RUNEVM_OPTIONS`, after
-  those the program was made with (`runeopt --options`), and the program takes
-  the variable out of its environment.
-* `CommandLine.name ()` is the name the program was started by.
-* A native program carries on an image of its own program, whoever wrote it:
-  `RUNEVM_OPTIONS="--restore FILE"`, `Runtime.restore`, and the child of a
-  fork emulated by `--emulate-fork`. `runeopt --from-image FILE` makes the
-  program of an image, and images cross between native programs and every
-  VM, of every width and byte order. An image of another program is refused:
-  `Runtime.restore` raises `OS.SysErr` with `ENOEXEC`, where `runevm` would
-  become the other world, since the native code is the translation of its
-  own program alone.
-* The program carries its line table as DWARF: a debugger stops at a line of
-  an SML source, and names a function by its name and its number.
-
+Such an executable carries its symbols, its line table as DWARF and call
+frame information (`runtime/register/README.md`, *What a debugger, a
+profiler and an unwinder read*): gdb and lldb stop at a line of an SML
+source (`break queens.sml:5`) or at a function by its name and its number
+(`break List.go#13`, which gdb completes), and their backtraces show every
+SML function that waits, by name and line, with the runtime's C above and
+below ([native.md](native.md), *Debug information*); `perf`, `addr2line` and
+`nm` name SML functions so too, `perf` the innermost alone, whose callers are
+in the VM's value stack.
+An executable for Windows has the same symbols and DWARF, which gdb and lldb
+read there too, and the unwind entries by which Windows itself, and a
+debugger of its own, walks from the runtime's C through SML code to `main`;
+it has no CodeView, so that Visual Studio names nothing in it.
 
 ## Owned pseudo-terminals
 

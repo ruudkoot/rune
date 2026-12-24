@@ -73,6 +73,8 @@ sig
   val fromVector : 'a dtype -> int list * 'a vector -> 'a t
   val fromRealVector : int list * RealVector.vector -> real t
   val toRealVector : real t -> RealVector.vector
+  val fromComplex128RealVector : int list * RealVector.vector -> TensorDtypeInternal.complex128 t
+  val toComplex128RealVector : TensorDtypeInternal.complex128 t -> RealVector.vector
   val fromBytes : 'a dtype -> {shape : int list, order : order, bytes : Word8Vector.vector} -> 'a t
   val toCompactBytes : 'a t -> Word8Vector.vector
   val tabulate : 'a dtype -> int list * (int list -> 'a) -> 'a t
@@ -630,6 +632,35 @@ struct
           if RealVector.length v = #size c then v
           else RealVector.tabulate (#size c, fn i => RealVector.sub (v, #offset c + i))
       | _ => TensorError.fail (TensorError.DtypeMismatch, "expected float64 tensor")
+    end
+
+  fun fromComplex128RealVector (shp : int list, v : RealVector.vector) : D.complex128 t =
+    let
+      val n = validateShape shp
+      val expectedLen = IntInf.* (IntInf.fromInt 2, IntInf.fromInt n)
+      val actualLen = IntInf.fromInt (RealVector.length v)
+    in
+      if actualLen <> expectedLen then
+        TensorError.fail (TensorError.ShapeMismatch,
+          "fromComplex128RealVector: expected " ^ IntInf.toString expectedLen
+          ^ " real elements, got " ^ IntInf.toString actualLen)
+      else
+        {dtype = D.c128, shape = shp, strides = cStrides shp, offset = 0, size = n, cap = n,
+         store = SReal64 v}
+    end
+
+  fun toComplex128RealVector (x : D.complex128 t) : RealVector.vector =
+    let
+      val c = contiguous x
+      val n = #size c
+    in
+      if n = 0 then RealVector.fromList []
+      else
+        case #store c of
+          SReal64 v =>
+            if #offset c = 0 andalso RealVector.length v = 2 * n then v
+            else RealVector.tabulate (2 * n, fn i => RealVector.sub (v, 2 * (#offset c) + i))
+        | _ => TensorError.fail (TensorError.DtypeMismatch, "expected complex128 tensor")
     end
 
   fun fromBytes (dt : 'a dtype) {shape = shp : int list, order = ord : order, bytes : Word8Vector.vector} : 'a t =

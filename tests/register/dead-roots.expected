@@ -1,3 +1,8 @@
 100000 dropped
 100000 kept
 kept
+in a handler's scope and after it: kept dropped, kept dropped
+before a handler's scope and in it: dropped kept, dropped kept
+in an inner handler's scope: kept, kept
+raised into the handler: 100000, 100000
+raised into the outer handler: 100000, 100000

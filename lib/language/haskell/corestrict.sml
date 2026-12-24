@@ -89,9 +89,21 @@ struct
         in hasWorld (result (strip ty)) end
     | NONE => false
 
-  (* the demand of evaluating e, given the signatures `sigs` of the
-     functions in scope *)
-  fun demand (fields : bool list StringMap.map, sigs : strictness StringMap.map) (e : exp) : demand =
+  (* What an expression is analysed in: the strict fields of the
+     constructors, the signatures of the functions in scope, and those last
+     found of the recursive functions inside it. A group's fixed point is
+     looked for again in each round of the group around it, whose signatures
+     only fall from one round to the next, so that what was found the round
+     before stands above it, and the search goes on from there: a group that
+     nothing changed for is read once. Started from the top each time, a
+     nest of N groups was read 2^N times, and a list comprehension of N
+     generators is such a nest, a derived Read's among them *)
+  type env = {fields : bool list StringMap.map, sigs : strictness StringMap.map, found : strictness StringMap.map ref}
+  fun envOf (fields, sigs) : env = {fields = fields, sigs = sigs, found = ref StringMap.empty}
+  fun withSigs (env : env, sigs) : env = {fields = #fields env, sigs = sigs, found = #found env}
+
+  (* the demand of evaluating e in env *)
+  fun demand (env as {fields, sigs, ...} : env) (e : exp) : demand =
     case e of
       Atom (Var x) => just x
     | Atom (Lit _) => none
@@ -113,34 +125,34 @@ struct
                      in if bottom then {strict = #strict given, div = true} else given end
                    else just g
                | NONE => just g)
-          | _ => demand (fields, sigs) f
+          | _ => demand env f
         end
     | Lam _ => none
     | Let (x, t, rhs, body) =>
         let
-          val sigs' = if isFunction rhs then StringMap.insert (sigs, x, signatureOf (fields, sigs) rhs) else sigs
-          val d = demand (fields, sigs') body
+          val sigs' = if isFunction rhs then StringMap.insert (sigs, x, signatureOf env rhs) else sigs
+          val d = demand (withSigs (env, sigs')) body
         in
-          if mem (x, #strict d) then both (bound (d, [x]), demand (fields, sigs) rhs) else bound (d, [x])
+          if mem (x, #strict d) then both (bound (d, [x]), demand env rhs) else bound (d, [x])
         end
     | LetRec (bs, body) =>
         let
-          val sigs' = recursive (fields, sigs) bs
-        in bound (demand (fields, sigs') body, List.map #1 bs) end
+          val sigs' = recursive env bs
+        in bound (demand (withSigs (env, sigs')) body, List.map #1 bs) end
     | Case (scrut, b, alts) =>
         let
-          val ds = demand (fields, sigs) scrut
+          val ds = demand env scrut
           fun alt a =
             case a of
               AltCon (c, xs, rhs) =>
                 let
-                  val d = demand (fields, sigs) rhs
+                  val d = demand env rhs
                   (* a strict field is evaluated already: nothing to say of it *)
                 in bound (d, b :: xs) end
-            | AltConEx (c, _, xs, rhs) => bound (demand (fields, sigs) rhs, b :: xs)
-            | AltLit (_, rhs) => bound (demand (fields, sigs) rhs, [b])
-            | AltUTuple (xs, rhs) => bound (demand (fields, sigs) rhs, b :: xs)
-            | AltDefault rhs => bound (demand (fields, sigs) rhs, [b])
+            | AltConEx (c, _, xs, rhs) => bound (demand env rhs, b :: xs)
+            | AltLit (_, rhs) => bound (demand env rhs, [b])
+            | AltUTuple (xs, rhs) => bound (demand env rhs, b :: xs)
+            | AltDefault rhs => bound (demand env rhs, [b])
           val da = case List.map alt alts of
                      [] => diverges
                    | d :: ds' => List.foldl either d ds'
@@ -160,27 +172,29 @@ struct
                                           (primParams p, atoms))
         in if p = "raise" then {strict = #strict d, div = true} else d end
     | UTuple _ => none
-    | Cast (e, _) => demand (fields, sigs) e
+    | Cast (e, _) => demand env e
 
   (* a function's signature: what its body does to its value parameters *)
-  and signatureOf (fields, sigs) (e : exp) : strictness =
+  and signatureOf (env : env) (e : exp) : strictness =
     let
       val (bs, body) = peel e
       val ps = valueParams bs
-      val d = demand (fields, sigs) body
+      val d = demand env body
     in {params = List.map (fn (x, t) => isEval t orelse mem (x, #strict d)) ps, bottom = #div d} end
 
-  (* the signatures of a recursive group's functions, from the most strict
-     down to what holds *)
-  and recursive (fields, sigs) (bs : (string * ty * exp) list) : strictness StringMap.map =
+  (* the signatures of a recursive group's functions, from the most strict,
+     or what was found of them before, down to what holds *)
+  and recursive (env as {sigs, found, ...} : env) (bs : (string * ty * exp) list) : strictness StringMap.map =
     let
       val funs = List.filter (fn (_, _, e) => isFunction e) bs
-      val top = List.foldl (fn ((x, _, e), m) =>
-                              StringMap.insert (m, x, {params = List.map (fn _ => true) (valueParams (#1 (peel e))), bottom = true}))
-                  sigs funs
+      fun first (x, _, e) =
+        case StringMap.find (!found, x) of
+          SOME s => s
+        | NONE => {params = List.map (fn _ => true) (valueParams (#1 (peel e))), bottom = true}
+      val top = List.foldl (fn (b, m) => StringMap.insert (m, #1 b, first b)) sigs funs
       fun iterate (m, n) =
         let
-          val next = List.map (fn (x, _, e) => (x, signatureOf (fields, m) e)) funs
+          val next = List.map (fn (x, _, e) => (x, signatureOf (withSigs (env, m)) e)) funs
           val changed = List.exists (fn (x, s) => StringMap.find (m, x) <> SOME s) next
           val m' = List.foldl (fn ((x, s), m) => StringMap.insert (m, x, s)) m next
         in
@@ -188,7 +202,9 @@ struct
           else if n = 0 then List.foldl (fn ((x, _, e), m) => StringMap.insert (m, x, lazy e)) sigs funs
           else iterate (m', n - 1)
         end
-    in iterate (top, 60) end
+      val m = iterate (top, 60)
+      val () = List.app (fn (x, _, _) => Option.app (fn s => found := StringMap.insert (!found, x, s)) (StringMap.find (m, x))) funs
+    in m end
 
   (* what is known of a function no fixed point was found for *)
   and lazy e : strictness = {params = List.map (fn (_, t) => isEval t) (valueParams (#1 (peel e))), bottom = false}
@@ -197,7 +213,7 @@ struct
     let
       val fields = fieldsOf p
       val vals = List.mapPartial (fn Val v => SOME v | _ => NONE) p
-    in recursive (fields, StringMap.empty) vals end
+    in recursive (envOf (fields, StringMap.empty)) vals end
 
   (* ---- Workers and wrappers ---- *)
 
@@ -334,7 +350,7 @@ struct
               val b' = go b
             in
               if isFunction r' then
-                case splitOf (dt, signatureOf (fields, sigs) r') (x, t, r') of
+                case splitOf (dt, signatureOf (envOf (fields, sigs)) r') (x, t, r') of
                   SOME (wty, worker, wrapper, _, _) =>
                     if B.tick "strict-worker-local" then Let (workerName x, wty, worker, Let (x, t, wrapper, b'))
                     else Let (x, t, r', b')
@@ -345,7 +361,7 @@ struct
             let
               val bs' = List.map (fn (x, t, r) => (x, t, go r)) bs
               val b' = go b
-              val gsigs = recursive (fields, sigs) bs'
+              val gsigs = recursive (envOf (fields, sigs)) bs'
               val made =
                 List.map (fn (x, t, r) =>
                             case (if isFunction r then StringMap.find (gsigs, x) else NONE) of

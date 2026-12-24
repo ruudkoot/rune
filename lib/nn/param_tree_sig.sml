@@ -4,7 +4,7 @@
 
    External equivalents: JAX PyTree, Equinox Module trees, PyTorch `state_dict`.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature PARAM_TREE =
 sig
   (* Immutable ordered map from dot-separated parameter paths to `'a Tensor.t` leaves. *)

@@ -41,7 +41,7 @@ struct
       }
       val elfZP = BinfmtElf.parse lim elfZ
       val bombSec = Option.valOf (BinfmtElf.findSection (".debug_bomb", elfZP))
-      val () = expectReject ("ELF SHF_COMPRESSED zip bomb", fn () => ignore (BinfmtElf.sectionDataDecompressed lim (elfZP, bombSec)))
+      val () = expectReject ("ELF SHF_COMPRESSED zip bomb", fn () => ignore (BinfmtElfCompressed.sectionDataDecompressed lim (elfZP, bombSec)))
 
       (* 5. Forged COFF NumberOfSections = 60000 *)
       val coffBomb =

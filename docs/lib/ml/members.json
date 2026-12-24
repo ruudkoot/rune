@@ -1133,7 +1133,7 @@
      "kind": "val",
      "name": "fitSpectral",
      "spec": "val fitSpectral : spectral_config -> Tensor.f64 -> spectral_result",
-     "doc": "`fitSpectral cfg x` clusters `x` via `SparseLinAlg.symEigenSmallest` on the normalized graph Laplacian.\n\n**Raises** `MlError.MlError` on invalid configuration, non-finite input, or eigensolver failure.\n\n",
+     "doc": "`fitSpectral cfg x` clusters `x` via `SparseEigen.eigsh` on the normalized graph Laplacian.\n\n**Raises** `MlError.MlError` on invalid configuration, non-finite input, or eigensolver failure.\n\n",
      "page": "sig/ML_CLUSTER.md#val-fitspectral"
     },
     {
@@ -1146,7 +1146,7 @@
     {
      "kind": "val",
      "name": "spectralAffinityMatrix",
-     "spec": "val spectralAffinityMatrix : spectral_result -> SparseLinAlg.csr_mat",
+     "spec": "val spectralAffinityMatrix : spectral_result -> SparseMat.f64",
      "doc": "`spectralAffinityMatrix res` returns the symmetric sparse affinity matrix used by spectral clustering.\n\n",
      "page": "sig/ML_CLUSTER.md#val-spectralaffinitymatrix"
     },
@@ -2229,7 +2229,7 @@
     {
      "kind": "val",
      "name": "spectralEmbedAffinity",
-     "spec": "val spectralEmbedAffinity : spectral_embed_result -> SparseLinAlg.csr_mat",
+     "spec": "val spectralEmbedAffinity : spectral_embed_result -> SparseMat.f64",
      "doc": "`spectralEmbedAffinity res` returns the symmetric sparse affinity matrix used by `res`.\n\n",
      "page": "sig/ML_DIM_REDUCE.md#val-spectralembedaffinity"
     },
@@ -2278,7 +2278,7 @@
     {
      "kind": "val",
      "name": "umapInfo",
-     "spec": "val umapInfo : umap_model -> {embedding : Tensor.f64, a : real, b : real, graph : SparseLinAlg.csr_mat}",
+     "spec": "val umapInfo : umap_model -> {embedding : Tensor.f64, a : real, b : real, graph : SparseMat.f64}",
      "doc": "`umapInfo m` returns training embedding, fitted curve parameters `(a, b)`, and fuzzy simplicial graph.\n\n",
      "page": "sig/ML_DIM_REDUCE.md#val-umapinfo"
     },
@@ -4217,13 +4217,13 @@
    ]
   },
   "ML_MATRIX": {
-   "doc": "Design matrix abstraction (`Tensor.f64` dense or `SparseLinAlg.csr_mat`\nsparse), dataset/label/target/weight validators, and row indexing utilities.\n\n",
+   "doc": "Design matrix abstraction (`Tensor.f64` dense or `SparseMat.f64`\nsparse), dataset/label/target/weight validators, and row indexing utilities.\n\n",
    "page": "sig/ML_MATRIX.md",
    "members": [
     {
      "kind": "datatype",
      "name": "design",
-     "spec": "datatype design =\n    Dense of Tensor.f64\n  | Sparse of SparseLinAlg.csr_mat",
+     "spec": "datatype design =\n    Dense of Tensor.f64\n  | Sparse of SparseMat.f64",
      "doc": "Unified feature design matrix accepting dense tensors or sparse CSR matrices.\n\n",
      "page": "sig/ML_MATRIX.md#type-design"
     },
@@ -4258,7 +4258,7 @@
     {
      "kind": "val",
      "name": "validateSparse",
-     "spec": "val validateSparse : SparseLinAlg.csr_mat -> int * int",
+     "spec": "val validateSparse : SparseMat.f64 -> int * int",
      "doc": "`validateSparse a` verifies `a` is non-empty, within resource limits, and has finite entries.\n\n**Raises** `MlError.MlError` (`EmptyData`, `LimitExceeded`, or `NonFiniteInput`).\n\n",
      "page": "sig/ML_MATRIX.md#val-validatesparse"
     },
@@ -4886,7 +4886,7 @@
     {
      "kind": "val",
      "name": "kneighborsGraph",
-     "spec": "val kneighborsGraph : index -> {x : MlMatrix.design, nNeighbors : int, mode : string} -> SparseLinAlg.csr_mat",
+     "spec": "val kneighborsGraph : index -> {x : MlMatrix.design, nNeighbors : int, mode : string} -> SparseMat.f64",
      "doc": "`kneighborsGraph idx {x, nNeighbors, mode}` builds a `[nQueries, nTrain]` CSR graph (`\"connectivity\"` or `\"distance\"`).\n\n**Raises** `MlError.MlError` on invalid `mode`, invalid `nNeighbors`, or shape mismatch.\n\n",
      "page": "sig/ML_NEIGHBORS.md#val-kneighborsgraph"
     },
@@ -5794,7 +5794,7 @@
     {
      "kind": "val",
      "name": "transformOneHotSparse",
-     "spec": "val transformOneHotSparse : one_hot_encoder -> Tensor.f64 -> SparseLinAlg.csr_mat",
+     "spec": "val transformOneHotSparse : one_hot_encoder -> Tensor.f64 -> SparseMat.f64",
      "doc": "`transformOneHotSparse enc x` encodes rows of `x` into a sparse CSR binary indicator matrix.\n\n**Raises** `MlError.MlError` on feature mismatch, unseen categories with `\"error\"`, or non-finite inputs.\n\n",
      "page": "sig/ML_PREPROC.md#val-transformonehotsparse"
     },

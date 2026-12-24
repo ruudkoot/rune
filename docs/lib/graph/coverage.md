@@ -24,9 +24,10 @@ documented when a comment describes it, alone or together with the entry before 
 | [`GRAPH_MATCH`](sig/GRAPH_MATCH.md) | 15 | 15 | 100% | 8 | 8 |
 | [`GRAPH_PATH`](sig/GRAPH_PATH.md) | 34 | 34 | 100% | 24 | 24 |
 | [`GRAPH_PLANAR`](sig/GRAPH_PLANAR.md) | 14 | 14 | 100% | 7 | 7 |
+| [`GRAPH_SPARSE`](sig/GRAPH_SPARSE.md) | 7 | 7 | 100% | 7 | 7 |
 | [`GRAPH_STRUCT`](sig/GRAPH_STRUCT.md) | 21 | 21 | 100% | 13 | 13 |
 | [`GRAPH_TRAVERSE`](sig/GRAPH_TRAVERSE.md) | 39 | 39 | 100% | 22 | 22 |
-| **all** | 494 | 494 | 100% | 355 | 355 |
+| **all** | 501 | 501 | 100% | 362 | 362 |
 
 ## Members a signature describes
 
@@ -35,7 +36,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-20 structures have a page, with 494 members, of which 494 (100%) are described by a signature.
+21 structures have a page, with 501 members, of which 501 (100%) are described by a signature.
 
 ## Examples that are run
 

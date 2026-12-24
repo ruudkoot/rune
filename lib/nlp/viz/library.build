@@ -1,0 +1,19 @@
+(* Pure Standard ML '97 linguistic and speech visualizations over lib/draw,
+   lib/viz, lib/plot, lib/svg, lib/nlp, and lib/nlp/speech (docs/plans/lib/nlp.md).
+   Rune-only (AGENTS.md). *)
+requires
+  unicode color geom2d font image draw svg viz
+  audio nlp nlp/speech
+end
+exports (
+  signature NLP_VIZ_THEME,  structure NlpVizTheme,
+  signature NLP_VIZ_PARSE,  structure NlpVizParse,
+  signature NLP_VIZ_TEXT,   structure NlpVizText,
+  signature NLP_VIZ_SPEECH, structure NlpVizSpeech
+)
+annotate "demand" in
+  nlp_viz_theme_sig.sml  nlp_viz_theme.sml
+  nlp_viz_parse_sig.sml  nlp_viz_parse.sml
+  nlp_viz_text_sig.sml   nlp_viz_text.sml
+  nlp_viz_speech_sig.sml nlp_viz_speech.sml
+end

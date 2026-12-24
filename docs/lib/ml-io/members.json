@@ -1,27 +1,27 @@
 {
  "signatures": {
   "ML_LIBSVM": {
-   "doc": "Constant-memory streaming LIBSVM sparse dataset reader/writer and official\n`svm-train` `.model` text codec (`MlSvm.svc_model` and `MlSvm.svr_model`).\n\n1-based strictly ascending positive feature indices in LIBSVM text files\ntranslate to 0-based `SparseLinAlg.csr_mat` column indices on read and back\nto 1-based indices on write.\n\nExternal equivalents: `LIBSVM` (`svm-train`/`svm-predict`), scikit-learn\nsklearn.datasets.load\\_svmlight\\_file / dump\\_svmlight\\_file.\n\n",
+   "doc": "Constant-memory streaming LIBSVM sparse dataset reader/writer and official\n`svm-train` `.model` text codec (`MlSvm.svc_model` and `MlSvm.svr_model`).\n\n1-based strictly ascending positive feature indices in LIBSVM text files\ntranslate to 0-based `SparseMat.f64` column indices on read and back\nto 1-based indices on write.\n\nExternal equivalents: `LIBSVM` (`svm-train`/`svm-predict`), scikit-learn\nsklearn.datasets.load\\_svmlight\\_file / dump\\_svmlight\\_file.\n\n",
    "page": "sig/ML_LIBSVM.md",
    "members": [
     {
      "kind": "val",
      "name": "readSparseSource",
-     "spec": "val readSparseSource : MlError.limits -> ByteSource.source -> {\n  x : SparseLinAlg.csr_mat,\n  y : Tensor.f64,\n  nFeatures : int\n}",
-     "doc": "`readSparseSource lim src` streams a LIBSVM sparse dataset from `src` in bounded memory.\n\nTranslates 1-based feature indices to 0-based `SparseLinAlg.csr_mat`\ncolumns while enforcing `lim` pre-allocation bounds (`maxBytes`,\n`maxSamples`, `maxFeatures`).\n\n**Raises** `MlError.MlError` on invalid syntax, non-positive or non-increasing indices, exceeded limits, or empty data, or `IO.Io` on read error.\n\n",
+     "spec": "val readSparseSource : MlError.limits -> ByteSource.source -> {\n  x : SparseMat.f64,\n  y : Tensor.f64,\n  nFeatures : int\n}",
+     "doc": "`readSparseSource lim src` streams a LIBSVM sparse dataset from `src` in bounded memory.\n\nTranslates 1-based feature indices to 0-based `SparseMat.f64`\ncolumns while enforcing `lim` pre-allocation bounds (`maxBytes`,\n`maxSamples`, `maxFeatures`).\n\n**Raises** `MlError.MlError` on invalid syntax, non-positive or non-increasing indices, exceeded limits, or empty data, or `IO.Io` on read error.\n\n",
      "page": "sig/ML_LIBSVM.md#val-readsparsesource"
     },
     {
      "kind": "val",
      "name": "readSparseFile",
-     "spec": "val readSparseFile : MlError.limits -> string -> {\n  x : SparseLinAlg.csr_mat,\n  y : Tensor.f64,\n  nFeatures : int\n}",
+     "spec": "val readSparseFile : MlError.limits -> string -> {\n  x : SparseMat.f64,\n  y : Tensor.f64,\n  nFeatures : int\n}",
      "doc": "`readSparseFile lim path` streams a LIBSVM sparse dataset from `path` under `lim`.\n\n**Raises** `MlError.MlError` on invalid or oversized data, or `IO.Io` if `path` cannot be opened.\n\n",
      "page": "sig/ML_LIBSVM.md#val-readsparsefile"
     },
     {
      "kind": "val",
      "name": "writeSparseFile",
-     "spec": "val writeSparseFile : string * {x : SparseLinAlg.csr_mat, y : Tensor.f64} -> unit",
+     "spec": "val writeSparseFile : string * {x : SparseMat.f64, y : Tensor.f64} -> unit",
      "doc": "`writeSparseFile (path, {x, y})` atomically writes sparse matrix `x` and 1-D targets `y` in LIBSVM text format.\n\n**Raises** `MlError.MlError` on shape mismatch, empty data, or non-finite values, or `IO.Io` if `path` cannot be written.\n\n",
      "page": "sig/ML_LIBSVM.md#val-writesparsefile"
     },

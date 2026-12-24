@@ -49,6 +49,7 @@ int sys_date_format(const char *format, const int32_t parts[9], int local, char 
 
 int sys_system(const char *command) { (void)command; return fail(); }
 const char *sys_getenv(const char *name) { (void)name; last = 0; return NULL; }
+void sys_unsetenv(const char *name) { (void)name; }
 
 int sys_mkdir(const char *path) { (void)path; return fail(); }
 int sys_rmdir(const char *path) { (void)path; return fail(); }
@@ -257,7 +258,7 @@ void sys_code_flush(void *code, size_t size) { (void)code; (void)size; }
 void sys_code_free(void *code, size_t size) { (void)code; (void)size; }
 int sys_code_marker(const char *path) { (void)path; last = ENOSYS; return -1; }
 int sys_interrupt_catch(volatile int *flag) { if (!flag) return 0; last = ENOSYS; return -1; }
-void sys_interrupt_limit(volatile uintptr_t *limit) { (void)limit; }
+void sys_interrupt_limit(volatile uintptr_t *limit, volatile uintptr_t *alloc) { (void)limit; (void)alloc; }
 int64_t sys_event_new(void) { last = ENOSYS; return -1; }
 int sys_event_set(int64_t handle) { (void)handle; last = ENOSYS; return -1; }
 int64_t sys_pty_spawn(const char *path, char *const argv[], char *const envp[], const char *dir,

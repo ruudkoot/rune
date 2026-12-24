@@ -134,7 +134,7 @@ struct
         root : ball_node option
       }
     | IdxSparseBrute of {
-        mat : SparseLinAlg.csr_mat,
+        mat : SparseMat.f64,
         rowNormsSq : RealVector.vector,
         n : int,
         d : int
@@ -1480,11 +1480,11 @@ struct
 
   (* ---- Sparse Row Distance Helpers ---- *)
 
-  fun sparseRowNormsSq (a : SparseLinAlg.csr_mat) : RealVector.vector =
+  fun sparseRowNormsSq (a : SparseMat.f64) : RealVector.vector =
     let
-      val nr = SparseLinAlg.rows a
-      val rp = SparseLinAlg.rowPtr a
-      val vs = SparseLinAlg.valuesReal a
+      val nr = SparseMat.rows a
+      val rp = SparseMat.rowPtr a
+      val vs = SparseMat.valuesReal a
     in
       RealVector.tabulate (nr, fn r =>
         let
@@ -1500,11 +1500,11 @@ struct
         end)
     end
 
-  fun sparseToDenseRow (a : SparseLinAlg.csr_mat, r : int, d : int) : RealVector.vector =
+  fun sparseToDenseRow (a : SparseMat.f64, r : int, d : int) : RealVector.vector =
     let
-      val rp = SparseLinAlg.rowPtr a
-      val ci = SparseLinAlg.colIdx a
-      val vs = SparseLinAlg.valuesReal a
+      val rp = SparseMat.rowPtr a
+      val ci = SparseMat.colIdx a
+      val vs = SparseMat.valuesReal a
       val arr = RealArray.array (d, 0.0)
       val s = Vector.sub (rp, r)
       val e = Vector.sub (rp, r + 1)
@@ -1519,19 +1519,19 @@ struct
     end
 
   fun rowDistSparseSparse (m : prepared_metric,
-                           a : SparseLinAlg.csr_mat, rA : int, normSqA : real,
-                           b : SparseLinAlg.csr_mat, rB : int, normSqB : real,
+                           a : SparseMat.f64, rA : int, normSqA : real,
+                           b : SparseMat.f64, rB : int, normSqB : real,
                            d : int) : real =
     let
-      val rpA = SparseLinAlg.rowPtr a
-      val ciA = SparseLinAlg.colIdx a
-      val vsA = SparseLinAlg.valuesReal a
+      val rpA = SparseMat.rowPtr a
+      val ciA = SparseMat.colIdx a
+      val vsA = SparseMat.valuesReal a
       val sA = Vector.sub (rpA, rA)
       val eA = Vector.sub (rpA, rA + 1)
 
-      val rpB = SparseLinAlg.rowPtr b
-      val ciB = SparseLinAlg.colIdx b
-      val vsB = SparseLinAlg.valuesReal b
+      val rpB = SparseMat.rowPtr b
+      val ciB = SparseMat.colIdx b
+      val vsB = SparseMat.valuesReal b
       val sB = Vector.sub (rpB, rB)
       val eB = Vector.sub (rpB, rB + 1)
     in
@@ -1710,13 +1710,13 @@ struct
     end
 
   fun rowDistSparseDense (m : prepared_metric,
-                          a : SparseLinAlg.csr_mat, rA : int, normSqA : real,
+                          a : SparseMat.f64, rA : int, normSqA : real,
                           denseVec : RealVector.vector, dOff : int, normSqD : real,
                           d : int) : real =
     let
-      val rp = SparseLinAlg.rowPtr a
-      val ci = SparseLinAlg.colIdx a
-      val vs = SparseLinAlg.valuesReal a
+      val rp = SparseMat.rowPtr a
+      val ci = SparseMat.colIdx a
+      val vs = SparseMat.valuesReal a
       val s = Vector.sub (rp, rA)
       val e = Vector.sub (rp, rA + 1)
     in
@@ -1875,8 +1875,8 @@ struct
               nSamples = n,
               nFeatures = d,
               backend = IdxSparseBrute {
-                mat = a,
-                rowNormsSq = sparseRowNormsSq a,
+                mat = SparseMat.toCsr a,
+                rowNormsSq = sparseRowNormsSq (SparseMat.toCsr a),
                 n = n,
                 d = d
               }
@@ -2186,8 +2186,9 @@ struct
         case (#backend idx, x) of
           (IdxDenseBrute {effX, ...}, MlMatrix.Dense q) =>
             bruteBatchDenseKnn (metric, q, effX, nTrain, d, nNeighbors, outDist, outIdx)
-        | (IdxDenseBrute {rawX, ...}, MlMatrix.Sparse qSp) =>
+        | (IdxDenseBrute {rawX, ...}, MlMatrix.Sparse qSp0) =>
             let
+              val qSp = SparseMat.toCsr qSp0
               val tv = Tensor.toRealVector rawX
               val qNorms = sparseRowNormsSq qSp
               val tNorms = denseRowNormsSq (tv, nTrain, d)
@@ -2241,8 +2242,9 @@ struct
             in
               doRow 0
             end
-        | (IdxSparseBrute {mat, rowNormsSq, ...}, MlMatrix.Sparse qSp) =>
+        | (IdxSparseBrute {mat, rowNormsSq, ...}, MlMatrix.Sparse qSp0) =>
             let
+              val qSp = SparseMat.toCsr qSp0
               val qNorms = sparseRowNormsSq qSp
               fun doRow r =
                 if r >= m then ()
@@ -2390,8 +2392,9 @@ struct
                     doRow 0
                   end
             end
-        | (IdxDenseBrute {rawX, ...}, MlMatrix.Sparse qSp) =>
+        | (IdxDenseBrute {rawX, ...}, MlMatrix.Sparse qSp0) =>
             let
+              val qSp = SparseMat.toCsr qSp0
               val tv = Tensor.toRealVector rawX
               val qNorms = sparseRowNormsSq qSp
               val tNorms = denseRowNormsSq (tv, nTrain, d)
@@ -2452,8 +2455,9 @@ struct
             in
               doRow 0
             end
-        | (IdxSparseBrute {mat, rowNormsSq, ...}, MlMatrix.Sparse qSp) =>
+        | (IdxSparseBrute {mat, rowNormsSq, ...}, MlMatrix.Sparse qSp0) =>
             let
+              val qSp = SparseMat.toCsr qSp0
               val qNorms = sparseRowNormsSq qSp
               fun doRow r =
                 if r >= m then ()
@@ -2511,7 +2515,7 @@ struct
     end
 
   fun kneighborsGraph (idx : index) ({x, nNeighbors, mode} : {x : MlMatrix.design, nNeighbors : int, mode : string})
-      : SparseLinAlg.csr_mat =
+      : SparseMat.f64 =
     let
       val isConn =
         if mode = "connectivity" then true
@@ -2558,7 +2562,7 @@ struct
           end
       val () = fillRow 0
     in
-      SparseLinAlg.fromCsrReal {
+      SparseMat.fromCsrReal {
         rows = m,
         cols = nTrain,
         rowPtr = rp,

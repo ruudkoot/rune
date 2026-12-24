@@ -26,7 +26,7 @@ struct
   (* ---- tests/ir *)
   (* A program of Mid's text that runs (the haskell98 roadmap's M5): read
      alone, or after another file of tests/ir (`after FILE`), at each level
-     to each bytecode, linted at level 3, and run on its VM -- the register
+     from -O0 to -O3 to each bytecode, linted at level 3, and run on its VM -- the register
      bytecode interpreted and at tier 2 of the JIT -- each run printing and
      exiting as NAME.expected says: what it prints, then `status N`. *)
   fun irRun (n : string, src : string, how : string, f : string -> string) : unit =
@@ -64,7 +64,7 @@ struct
                        (one (level, "registers", [("bin/runevm", ["--jit=off"], "interpreted"),
                                                   ("bin/runevm", ["--jit=all", "--jit-tier=2"], "tier2")]);
                         one (level, "stack", [("bin/runevm-stack", [], "stack")])))
-                    ["O0", "O1", "O2"])
+                    ["O0", "O1", "O2", "O3"])
     end
 
   fun irOne src =
@@ -939,6 +939,8 @@ struct
     ("lib-cube-bomb-bound", "cube", false, ["collections", "unicode", "pretty", "digest", "json", "xml", "calendar", "math/float", "math/stats", "rational", "sqlite", "csv", "relation", "formula", "cube"], "tests/runner/cube-bomb-bound.sml"),
     ("lib-realinf-bomb-bound", "math/realinf", false, ["rational", "collections", "math/algebra", "math/realinf"], "tests/runner/realinf-bomb-bound.sml"),
     ("lib-tensor-bomb-bound", "tensor", false, ["binary", "collections", "io", "zip", "json", "rational", "tensor", "tensor/io"], "tests/runner/tensor-bomb-bound.sml"),
+    ("lib-sparse-bomb-bound", "sparse", false, ["binary", "collections", "unicode", "rational", "random", "pretty", "io", "compress", "zip", "tensor", "tensor/io", "sparse", "sparse/io"], "tests/runner/sparse-bomb-bound.sml"),
+    ("lib-fft-bomb-bound", "fft", false, ["collections", "math/float", "tensor", "pretty", "fft"], "tests/runner/fft-bomb-bound.sml"),
     ("lib-nn-bomb-bound", "nn", false, ["binary", "collections", "unicode", "random", "pretty", "io", "json", "math/float", "tensor", "tensor/io", "autograd", "nn", "nn/onnx", "nn/llm"], "tests/runner/nn-bomb-bound.sml"),
     ("lib-yaml-bomb-bound", "yaml", false, ["yaml"], "tests/runner/yaml-bomb-bound.sml"),
     ("lib-yaml-stream-bound", "yaml", true, ["yaml"], "tests/runner/yaml-stream-bound.sml"),
@@ -972,15 +974,15 @@ struct
     ("lib-midi-bomb-bound", "midi", false, ["binary", "collections", "unicode", "encoding", "pretty", "json", "xml", "rational", "midi"], "tests/runner/midi-bomb-bound.sml"),
     ("lib-wav-bomb-bound", "wav", false, ["binary", "collections", "unicode", "encoding", "random", "rational", "riff", "audio", "wav"], "tests/runner/wav-bomb-bound.sml"),
     ("lib-flac-bomb-bound", "flac", false, ["binary", "collections", "unicode", "encoding", "digest", "compress", "random", "rational", "ogg", "audio", "flac"], "tests/runner/flac-bomb-bound.sml"),
-    ("lib-binfmt-bomb-bound", "binfmt", false, ["binary", "unicode", "digest", "compress", "pretty", "json", "binfmt"], "tests/runner/binfmt-bomb-bound.sml"),
+    ("lib-binfmt-bomb-bound", "binfmt", false, ["binary", "unicode", "digest", "compress", "pretty", "json", "binfmt", "binfmt/obj"], "tests/runner/binfmt-bomb-bound.sml"),
     ("lib-lisp-bomb-bound", "language/lisp", false, ["collections", "binary", "sexpr", "language/lisp"], "tests/runner/lisp-bomb-bound.sml"),
     ("lib-simplex-bomb-bound", "simplex", false, ["collections", "rational", "simplex"], "tests/runner/simplex-bomb-bound.sml"),
     ("lib-math-bomb-bound", "math", false, ["collections", "rational", "random", "color", "geom2d", "opentype", "image", "png", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "viz", "plot", "math/algebra", "math/float", "math/stats", "math/realinf", "math/nt", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun", "compat/pari", "compat/pari/plot"], "tests/runner/math-bomb-bound.sml"),
-    ("lib-graph-bomb-bound", "graph", false, ["collections", "random", "math/float", "simplex", "fd", "graph"], "tests/runner/graph-bomb-bound.sml"),
+    ("lib-graph-bomb-bound", "graph", false, ["collections", "random", "tensor", "sparse", "simplex", "fd", "graph"], "tests/runner/graph-bomb-bound.sml"),
     ("lib-dot-bomb-bound", "dot", false, ["collections", "unicode", "entities", "source", "pretty", "color", "graph", "dot"], "tests/runner/dot-bomb-bound.sml"),
     ("lib-graphio-bomb-bound", "graphio", false, ["collections", "unicode", "source", "io", "xml", "json", "csv", "pretty", "graph", "graphio"], "tests/runner/graphio-bomb-bound.sml"),
-    ("lib-graphviz-bomb-bound", "graphviz", false, ["collections", "random", "color", "geom2d", "geom3d", "math/float", "font", "image", "draw", "viz", "graph", "graphviz"], "tests/runner/graphviz-bomb-bound.sml"),
-    ("lib-astro-bomb-bound", "astro", false, ["collections", "binary", "unicode", "io", "compress", "checksum", "pretty", "json", "xml", "calendar", "math/float", "random", "astro"], "tests/runner/astro-bomb-bound.sml"),
+    ("lib-graphviz-bomb-bound", "graphviz", false, ["collections", "random", "color", "geom2d", "geom3d", "math/float", "tensor", "sparse", "font", "image", "draw", "viz", "graph", "graphviz"], "tests/runner/graphviz-bomb-bound.sml"),
+    ("lib-astro-bomb-bound", "astro", false, ["collections", "binary", "unicode", "io", "compress", "checksum", "pretty", "json", "xml", "calendar", "math/float", "random", "fft", "astro"], "tests/runner/astro-bomb-bound.sml"),
     ("lib-bio-bomb-bound", "bio", false, ["binary", "collections", "unicode", "checksum", "digest", "compress", "io", "math/float", "math/stats", "random", "pretty", "json", "xml", "bio"], "tests/runner/bio-bomb-bound.sml"),
     ("lib-chem-bomb-bound", "chem", false, ["collections", "binary", "io", "compress", "geom3d", "chem"], "tests/runner/chem-bomb-bound.sml"),
     ("lib-gis-bomb-bound", "gis", false, ["gis"], "tests/runner/gis-bomb-bound.sml"),
@@ -988,8 +990,10 @@ struct
     ("lib-gis-raster-bomb-bound", "gis/raster", false, ["binary", "tiff", "gis", "gis/raster"], "tests/runner/gis-raster-bomb-bound.sml"),
     ("lib-gis-sqlite-bomb-bound", "gis/sqlite", false, ["sqlite", "gis", "gis/sqlite"], "tests/runner/gis-sqlite-bomb-bound.sml"),
     ("lib-gis-geoip-bomb-bound", "gis/geoip", false, ["binary", "net/addr", "gis", "gis/geoip"], "tests/runner/gis-geoip-bomb-bound.sml"),
-    ("lib-ml-bomb-bound", "ml", false, ["collections", "random", "unicode", "pretty", "io", "json", "xml", "tensor", "tensor/io", "math/float", "math/stats", "ml", "ml/io"], "tests/runner/ml-bomb-bound.sml"),
-    ("lib-stats-bomb-bound", "stats", false, ["collections", "random", "unicode", "pretty", "io", "json", "tensor", "tensor/io", "math/float", "math/stats", "autograd", "stats", "stats/io"], "tests/runner/stats-bomb-bound.sml")
+    ("lib-ml-bomb-bound", "ml", false, ["collections", "random", "unicode", "pretty", "io", "json", "xml", "tensor", "tensor/io", "sparse", "math/float", "math/stats", "ml", "ml/io"], "tests/runner/ml-bomb-bound.sml"),
+    ("lib-stats-bomb-bound", "stats", false, ["collections", "random", "unicode", "pretty", "io", "json", "tensor", "tensor/io", "sparse", "math/float", "math/stats", "autograd", "stats", "stats/io"], "tests/runner/stats-bomb-bound.sml"),
+    ("lib-nlp-bomb-bound", "nlp", false, ["collections", "unicode", "regex", "json", "binary", "io", "compress", "xml", "audio", "math/float", "tensor", "tensor/io", "nlp", "nlp/speech"], "tests/runner/nlp-bomb-bound.sml"),
+    ("lib-mesh-bomb-bound", "mesh", false, ["collections", "binary", "unicode", "source", "pretty", "io", "compress", "zip", "json", "xml", "image", "png", "jpeg", "geom2d", "geom3d", "math/float", "tensor", "sparse", "graph", "rational", "random", "mesh", "mesh/io"], "tests/runner/mesh-bomb-bound.sml")
   ]
 
   fun runBound (key, lib, isStream, libs, src) =
@@ -1402,7 +1406,9 @@ struct
                       andalso same (f "plain.rbc", f "roundtrip.rbc"))
       (* --pass-stats counts each check at every depth, a line `check KEY: N
          runs, T s` (and its instructions on Rune's own build), the stages of
-         a unit, and their checks, running inside unit-passes *)
+         a unit, and their checks, running inside unit-passes: of two units
+         here, each checked once, and what results in globals keep after
+         lower and again after gvn *)
       fun checkLine l =
         case String.tokens (fn c => c = #" " orelse c = #":" orelse c = #",") l of
           "check" :: key :: runs :: _ => Option.map (fn n => (key, n)) (Int.fromString runs)
@@ -1412,8 +1418,8 @@ struct
                           "a.sml", "b.sml"], NONE) = 0
                       andalso
                       let val checked = List.mapPartial checkLine (lines (read (f "err")))
-                      in List.all (fn k => List.exists (fn (k', n) => k' = k andalso n = 2) checked)
-                                  ["translate", "mid", "mid-roundtrip", "lower", "results"]
+                      in List.all (fn (k, runs) => List.exists (fn (k', n) => k' = k andalso n = runs) checked)
+                                  [("translate", 2), ("mid", 2), ("mid-roundtrip", 2), ("lower", 2), ("gvn", 2), ("results", 4)]
                       end)
       (* --pass-stats accounts for the whole compile (docs/plans/performance.md, M1):
          a line `pass NAME: N nodes, T s` per stage, then
@@ -1534,7 +1540,7 @@ struct
         end
     end
 
-  (* ---- the names --passes, --dump-before and --dump-after give: one that
+  (* ---- the names --passes, --with-passes, --dump-before and --dump-after give: one that
      no optional pass or stage has is refused, with the names there are
      (the haskell98 roadmap's M4: it was accepted, and ran no optional pass
      or printed nothing), and the others are taken, none at all among them *)
@@ -1546,16 +1552,24 @@ struct
       fun rune (n, flags) =
         exec {cmd = ["bin/rune", "--no-prelude"] @ flags @ ["-o", f (n ^ ".rbc"), "tests/ir/mid.sml"], dir = NONE, stdin = "",
               stdout = f (n ^ ".out"), stderr = f (n ^ ".err"), timeout = 300}
-      val optional = "expand, shake, lift, workers, simplify, refs, uncurry, trees, inline, specialise, equality, results"
-      val stages = "lex, select, parse, elaborate, translate, mid, midcanon, expand, shake, lift, workers, simplify, refs, "
-                   ^ "uncurry, lower, stack, registers, emit, all"
+      val optional = "expand, shake, lift, mono, workers, simplify, reworkers, valfun, resimplify, refs, uncurry, trees, inline, "
+                     ^ "specialise, equality, once, fspec, cse, concat, results, gvn, hoist"
+      val stages = "lex, select, parse, elaborate, translate, mid, midcanon, expand, shake, lift, mono, workers, simplify, "
+                   ^ "reworkers, valfun, resimplify, refs, uncurry, lower, gvn, hoist, stack, registers, native, emit, all"
       val refused =
         [("passes", ["--passes=shake,nosuchpass"], "rune: --passes=P,... requires an optional pass of " ^ optional ^ ", not nosuchpass"),
          ("passes-stage", ["--passes=lower"], "rune: --passes=P,... requires an optional pass of " ^ optional ^ ", not lower"),
+         ("with-passes", ["--with-passes=shake,nosuchpass"],
+          "rune: --with-passes=P,... requires an optional pass of " ^ optional ^ ", all, not nosuchpass"),
          ("dump-after", ["--dump-after=nosuchpass"], "rune: --dump-after=P requires a stage of " ^ stages ^ ", not nosuchpass"),
          ("dump-before", ["--dump-before=nosuchpass"], "rune: --dump-before=P requires a stage of " ^ stages ^ ", not nosuchpass")]
       val taken = [("none", ["--passes="]), ("some", ["--passes=shake,simplify,inline"]), ("dump", ["--dump-after=simplify"]),
                    ("uncurry", ["--passes=uncurry", "--dump-after=uncurry"]),
+                   (* beside the level's, which goes without valfun, and beside
+                      those of --passes; and every pass that no level runs *)
+                   ("without", ["--dump-after=all"]), ("with", ["--with-passes=valfun", "--dump-after=all"]),
+                   ("with-only", ["--passes=shake", "--with-passes=valfun", "--dump-after=all"]),
+                   ("with-none", ["--with-passes="]), ("with-all", ["--with-passes=all"]),
                    ("all", ["--dump-before=all", "--dump-after=all"])]
     in
       List.app (fn (n, flags, msg) =>
@@ -1568,7 +1582,12 @@ struct
                   else fail ("compiler.pass-names: " ^ n ^ ": refused: " ^ firstLine (f (n ^ ".err"))))
                taken;
       if contains (f "dump.out", "(* after simplify *)") then () else fail "compiler.pass-names: --dump-after=simplify printed no dump";
-      if contains (f "uncurry.out", "(* after uncurry *)") then () else fail "compiler.pass-names: --dump-after=uncurry printed no dump"
+      if contains (f "uncurry.out", "(* after uncurry *)") then () else fail "compiler.pass-names: --dump-after=uncurry printed no dump";
+      List.app (fn (n, pass, runs) =>
+                  if contains (f (n ^ ".out"), "(* after " ^ pass ^ " *)") = runs then ()
+                  else fail ("compiler.pass-names: " ^ n ^ ": " ^ pass ^ (if runs then " did not run" else " ran")))
+               [("without", "valfun", false), ("without", "simplify", true), ("with", "valfun", true), ("with", "simplify", true),
+                ("with-only", "valfun", true), ("with-only", "simplify", false)]
     end
 
   (* ---- a client of the compiler from Mid on (the haskell98 roadmap's M4):
@@ -1587,9 +1606,10 @@ struct
         exec {cmd = ["bin/rune", "--build", "tests/compiler/" ^ b ^ ".build", "-o", f (b ^ ".rbc")], dir = NONE, stdin = "",
               stdout = f (b ^ ".cerr"), stderr = f (b ^ ".cerr"), timeout = 600}
       val lists =
-        [("none", "shake lift workers simplify refs uncurry shake", []), ("remove", "shake lift simplify uncurry shake", []),
-         ("insert", "shake lift client workers simplify refs uncurry shake", ["client saw 2 functions"]),
-         ("replace", "shake lift workers simplify refs uncurry shake", [])]
+        [("none", "shake lift mono workers simplify shake lift reworkers valfun resimplify refs uncurry shake", []),
+         ("remove", "shake lift mono simplify shake lift reworkers valfun resimplify uncurry shake", []),
+         ("insert", "shake lift client mono workers simplify shake lift reworkers valfun resimplify refs uncurry shake", ["client saw 2 functions"]),
+         ("replace", "shake lift mono workers simplify shake lift reworkers valfun resimplify refs uncurry shake", [])]
       fun client (b, e) =
         exec {cmd = ["/usr/bin/env", "RUNE_LINT=3", "bin/runevm", f (b ^ ".rbc"), e, f (b ^ "-" ^ e ^ ".rbc")], dir = NONE,
               stdin = "", stdout = f (b ^ "-" ^ e ^ ".out"), stderr = f (b ^ "-" ^ e ^ ".err"), timeout = 300}
@@ -1724,6 +1744,7 @@ struct
            ("nojump", "a jump to no block b999999937"), ("pop", "a pop with no handler"),
            ("push", "a return with a handler pushed"), ("callk", "parameters given"), ("closure", "values, given"),
            ("env", "env 7 of a function that captures"), ("rep", "is ptr where what makes it is int"),
+           ("loop", "is no parameter of its head"),
            ("select", "which is a tuple of")]
     end
   (* the check that refuses a fault where it is not the stage's own: a
@@ -1761,19 +1782,25 @@ struct
      default): an image keeps the cap it was saved with, a restore takes the
      smaller of that and its own, and an image saved with none has none, so
      that = of a shared value of 2^22 - 1 pairs as a tree, four times the
-     million that was once the default, answers. An image of format 16,
-     which wrote a million where no cap was given, is refused with a message
-     saying so. --stack-size is kept the same way, 0 for the default.
-     --count is not kept: a restore prints the counts where it is given it. *)
+     million that was once the default, answers. The programs of = are
+     compiled at -O0, where = is the runtime's walk, whose steps the cap
+     counts: from -O1 it is a function of its own for its first 2^20 steps,
+     which no cap counts (docs/ir.md, equality; ir-and-optimization M2). An
+     image of format 16, which wrote a million where no cap was given, is
+     refused with a message saying so. --stack-size is kept the same way, 0
+     for the default. --count is not kept: a restore prints the counts where
+     it is given it. *)
   fun limits (rune, vm) =
     let
       val dir = run ^ "/limits/" ^ String.translate (fn #"/" => "_" | c => str c) vm
       val () = (rmTree dir; mkdirs dir)
       fun f x = dir ^ "/" ^ x
       fun vmRun args = exec {cmd = [vm] @ args, dir = SOME dir, stdin = "", stdout = f "out", stderr = f "err", timeout = 60}
-      fun compile src = (write (f "limits.sml", src);
-                         exec {cmd = [fromRoot rune, "-o", f "limits.rbc", f "limits.sml"], dir = SOME dir, stdin = "",
-                               stdout = f "cerr", stderr = f "cerr", timeout = 60} = 0)
+      fun compileAt flags src =
+        (write (f "limits.sml", src);
+         exec {cmd = [fromRoot rune] @ flags @ ["-o", f "limits.rbc", f "limits.sml"], dir = SOME dir, stdin = "",
+               stdout = f "cerr", stderr = f "cerr", timeout = 60} = 0)
+      val compile = compileAt []
       fun check (what, ok) = if ok then () else fail ("limits." ^ what ^ ": " ^ firstLine (f "err"))
       val img = f "limits.img"
       (* a value shared n deep, Node (t, t): 2^(n+1) - 1 steps for = *)
@@ -1788,7 +1815,7 @@ struct
       fun stopped () = String.isPrefix "runevm: equality work limit exceeded\n" (read (f "err"))
       fun saved args = vmRun (args @ [f "limits.rbc"]) = 0 andalso read (f "out") = "saved\n"
     in
-      if not (compile (shared 4)) then fail ("limits: does not compile: " ^ firstLine (f "cerr"))
+      if not (compileAt ["-O0"] (shared 4)) then fail ("limits: does not compile: " ^ firstLine (f "cerr"))
       else
         List.app (fn (budget, status) =>
                     (check ("save at " ^ Int.toString budget, saved ["--equality-work", Int.toString budget]);
@@ -1799,7 +1826,7 @@ struct
                              check ("restore, stricter", vmRun ["--equality-work", "1", "--restore", img] = 2 andalso stopped ()))
                      end))
                  [(10, 2), (1000, 0)];
-      if not (compile (shared 21)) then fail ("limits: the shared value of 2^22 steps does not compile: " ^ firstLine (f "cerr"))
+      if not (compileAt ["-O0"] (shared 21)) then fail ("limits: the shared value of 2^22 steps does not compile: " ^ firstLine (f "cerr"))
       else
         (check ("save with no cap", saved []);
          check ("restore with no cap", vmRun ["--restore", img] = 0 andalso read (f "out") = "true\n");
@@ -1833,7 +1860,7 @@ struct
          check ("saved with a count", vmRun ["--count", "--heap-limit", "65536", "--heap-fill", "1", f "limits.rbc"] = 0);
          check ("no count on restore unasked", vmRun ["--restore", img] = 0 andalso not (contains (f "err", "runevm: count: "))));
       (* --stack-size as the heap limit (format 17): a recursion 100,000 deep, which 1 MiB of stack does not hold and
-         64 MiB does, after a restore; native programs take --stack-size as runevm does (M3) *)
+         64 MiB does, after a restore *)
       if not (compile (String.concatWith "\n"
                               ["fun deep 0 = 0 | deep n = 1 + deep (n - 1)",
                                "val phase = Runtime.save \"" ^ img ^ "\"",
@@ -1867,7 +1894,9 @@ struct
      collection make, on which union-find ends. Each is run by vm in each of
      the modes: the register VM's are the JIT oracle's (Oracles.jitModes),
      every one of which must print what it should and count as the others
-     do. *)
+     do. Compiled at -O0: from -O1 = of a datatype is a function of its own
+     for its first 2^20 steps (docs/ir.md, equality; ir-and-optimization
+     M2), which end the first of them before the walk begins. *)
   fun equality (rune, vm, modes) =
     let
       val dir = run ^ "/equality/" ^ String.translate (fn #"/" => "_" | c => str c) vm
@@ -1916,7 +1945,7 @@ struct
       fun one (name, flags, expected, src) =
         let
           val () = write (f (name ^ ".sml"), String.concatWith "\n" src ^ "\n")
-          val compiled = exec {cmd = [fromRoot rune, "-O1"] @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir,
+          val compiled = exec {cmd = [fromRoot rune, "-O0"] @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir,
                                stdin = "", stdout = f "cerr", stderr = f "cerr", timeout = 120} = 0
           fun runIn (mode, args) =
             let
@@ -1943,6 +1972,12 @@ struct
       List.app one programs
     end
 
+  (* rune and vm, here and below, are commands: a program, named from the
+     root, and its first options, as native code's are (nativePair) *)
+  fun compilerOf command = case String.tokens Char.isSpace command of c :: rest => fromRoot c :: rest | [] => []
+  val vmOf = String.tokens Char.isSpace
+  val nativePair = ("bin/rune --native", "bin/runevm --native")
+
   (* ---- tests/runtime: constructor tags past 65,535 (docs/ir.md, Tags by
      name; docs/plans/performance/big-adts.md, D10). A datatype of 65,600
      constructors, ten of them with an argument, numbers those first, by
@@ -1959,6 +1994,8 @@ struct
      the same, so that no use of one errs again. *)
   fun tags (rune, vm, modes) =
     let
+      (* a run with native code writes no image *)
+      val saves = not (List.exists (fn (_, args, _) => List.exists (fn a => a = "--native") args) modes)
       val dir = run ^ "/tags/" ^ String.translate (fn #"/" => "_" | c => str c) vm
       val () = (rmTree dir; mkdirs dir)
       fun f x = dir ^ "/" ^ x
@@ -1974,13 +2011,15 @@ struct
          "val y = if live then Z3 7 else C00001",
          "fun line () = name x ^ \" \" ^ name y ^ \" \" ^ name C65530 ^ \" \" ^ Bool.toString (x = C65589) ^ \" \"",
          "              ^ Bool.toString (y = Z3 7) ^ \"\\n\"",
-         "val () = print (line ())",
-         "val phase = Runtime.save \"" ^ img ^ "\"",
-         "val () = case phase of Runtime.Saved => () | Runtime.Restored => print (\"restored \" ^ line ())"]
+         "val () = print (line ())"]
+        @ (if saves then
+             ["val phase = Runtime.save \"" ^ img ^ "\"",
+              "val () = case phase of Runtime.Saved => () | Runtime.Restored => print (\"restored \" ^ line ())"]
+           else [])
       val expected = "C65589 Z3 7 C65530 true true\n"
       fun compile (name, flags, src) =
         (write (f (name ^ ".sml"), String.concatWith "\n" src ^ "\n");
-         exec {cmd = [fromRoot rune, "-O1"] @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir,
+         exec {cmd = compilerOf rune @ ["-O1"] @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir,
                stdin = "", stdout = f (name ^ ".cerr"), stderr = f (name ^ ".cerr"), timeout = 300})
       fun runIn (mode, args) =
         let
@@ -2026,7 +2065,7 @@ struct
               else fail ("tags: Mid's text (" ^ mode ^ ") printed " ^ firstLine (out ^ ".out") ^ ": " ^ firstLine (out ^ ".err"))
             end
         in
-          if exec {cmd = [fromRoot rune, "--lint=3", "--read-mid", f "tags.mid", "-o", f "mid.rbc"], dir = SOME dir, stdin = "",
+          if exec {cmd = compilerOf rune @ ["--lint=3", "--read-mid", f "tags.mid", "-o", f "mid.rbc"], dir = SOME dir, stdin = "",
                    stdout = f "mid.cerr", stderr = f "mid.cerr", timeout = 300} <> 0
           then fail ("tags: Mid's text does not compile: " ^ firstLine (f "mid.cerr"))
           else List.app (fn (mode, args, _) => runIn (mode, args)) modes
@@ -2039,7 +2078,7 @@ struct
              List.app (fn (mode, c') => if c' = c then () else fail ("tags: counts " ^ c' ^ " (" ^ mode ^ ") against " ^ c ^ " (" ^ first ^ ")"))
                       rest
          | [] => ();
-         restored ());
+         if saves then restored () else ());
       (case (compile ("refused", ["--typecheck-only"],
                       ["datatype t = " ^ String.concatWith " | " (List.tabulate (65537, fn i => "A" ^ padded i ^ " of int")),
                        "val v = A00001 5",
@@ -2059,10 +2098,10 @@ struct
      and fewer still counting all of it, the output the same *)
   fun heapStack (rune, vm) =
     let
-      val dir = run ^ "/heap-stack/" ^ String.translate (fn #"/" => "_" | c => str c) vm
+      val dir = run ^ "/heap-stack/" ^ String.translate (fn #"/" => "_" | #" " => "_" | c => str c) vm
       val () = (rmTree dir; mkdirs dir)
       fun f x = dir ^ "/" ^ x
-      fun vmRun (args, n) = exec {cmd = [vm] @ args, dir = SOME dir, stdin = "", stdout = f (n ^ ".out"), stderr = f (n ^ ".err"), timeout = 120}
+      fun vmRun (args, n) = exec {cmd = vmOf vm @ args, dir = SOME dir, stdin = "", stdout = f (n ^ ".out"), stderr = f (n ^ ".err"), timeout = 120}
       fun fulls n =
         case List.find (String.isSubstring " full collections") (lines (read (f (n ^ ".err")))) of
           SOME l => (case String.tokens (fn c => c = #" ") (Substring.string (#1 (Substring.position " full collections" (Substring.full l)))) of
@@ -2081,7 +2120,7 @@ struct
       val () = write (f "deep.sml", src)
       fun check (what, ok) = if ok then () else fail ("heap-stack " ^ vm ^ ": " ^ what)
     in
-      if exec {cmd = [fromRoot rune, "-o", f "deep.rbc", f "deep.sml"], dir = SOME dir, stdin = "",
+      if exec {cmd = compilerOf rune @ ["-o", f "deep.rbc", f "deep.sml"], dir = SOME dir, stdin = "",
                stdout = f "cerr", stderr = f "cerr", timeout = 120} <> 0
       then fail ("heap-stack: does not compile: " ^ firstLine (f "cerr"))
       else
@@ -2107,19 +2146,18 @@ struct
      whole under a heap limit of 4 MiB raises Size before a byte of it is
      read (a string of it is no longer past String.maxSize, M6, but past
      what the heap may hold), where the read's length once wrapped to 32
-     bits and gave 10 bytes. A native program is run once
-     unlimited first, so that its translation is not made under the limit. *)
+     bits and gave 10 bytes. *)
   fun sizes (rune, vm) =
     let
-      val dir = run ^ "/sizes/" ^ String.translate (fn #"/" => "_" | c => str c) vm
+      val dir = run ^ "/sizes/" ^ String.translate (fn #"/" => "_" | #" " => "_" | c => str c) vm
       val () = (rmTree dir; mkdirs dir)
       fun f x = dir ^ "/" ^ x
       fun compile (name, flags, src) =
         (write (f (name ^ ".sml"), src);
-         exec {cmd = [fromRoot rune] @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir, stdin = "",
+         exec {cmd = compilerOf rune @ flags @ ["-o", f (name ^ ".rbc"), f (name ^ ".sml")], dir = SOME dir, stdin = "",
                stdout = f "cerr", stderr = f "cerr", timeout = 120} = 0)
       fun vmRun (limits, args) =
-        execLimited limits (fn e => e) {cmd = [vm] @ args, dir = NONE, stdin = "", stdout = f "out", stderr = f "err", timeout = 120}
+        execLimited limits (fn e => e) {cmd = vmOf vm @ args, dir = NONE, stdin = "", stdout = f "out", stderr = f "err", timeout = 120}
       val limited = {addressSpace = SOME (900 * 1024 * 1024), cpuTime = SOME 120, fileSize = NONE, core = SOME 0}
       fun check (what, ok) = if ok then () else fail ("sizes " ^ vm ^ ": " ^ what ^ ": " ^ firstLine (f "err"))
       val mapping = String.concatWith "\n"
@@ -2168,10 +2206,10 @@ struct
 
   fun gcLog (rune, vm) =
     let
-      val dir = run ^ "/gc-log/" ^ String.translate (fn #"/" => "_" | c => str c) vm
+      val dir = run ^ "/gc-log/" ^ String.translate (fn #"/" => "_" | #" " => "_" | c => str c) vm
       val () = (rmTree dir; mkdirs dir)
       fun f x = dir ^ "/" ^ x
-      fun vmRun (args, n) = exec {cmd = [vm] @ args, dir = NONE, stdin = "", stdout = f (n ^ ".out"), stderr = f (n ^ ".err"), timeout = 120}
+      fun vmRun (args, n) = exec {cmd = vmOf vm @ args, dir = NONE, stdin = "", stdout = f (n ^ ".out"), stderr = f (n ^ ".err"), timeout = 120}
       exception Bad of string
       fun need (ok, what) = if ok then () else raise Bad what
       fun ints s = List.mapPartial Int.fromString (String.tokens (fn c => not (Char.isDigit c)) s)
@@ -2218,7 +2256,7 @@ struct
       val () = write (f "gclog.sml", src)
       fun check () =
         let
-          val () = need (exec {cmd = [rune, "-o", f "gclog.rbc", f "gclog.sml"], dir = NONE, stdin = "", stdout = f "cerr",
+          val () = need (exec {cmd = compilerOf rune @ ["-o", f "gclog.rbc", f "gclog.sml"], dir = NONE, stdin = "", stdout = f "cerr",
                                stderr = f "cerr", timeout = 60} = 0, "does not compile: " ^ firstLine (f "cerr"))
           val () = need (vmRun (["--count", "--nursery", "0", "--heap-size", "65536", f "gclog.rbc"], "plain") = 0
                          andalso vmRun (["--count", "--stats", "--nursery", "0", "--heap-size", "65536", "--gc-log", f "gclog.log",
@@ -2319,7 +2357,7 @@ struct
       val dir = run ^ "/generators"
       val () = (rmTree dir; mkdirs (dir ^ "/scripts"))
       val programs = [("rune", "polyml-build.sml"),
-                      ("runeopt", "runeopt-polyml-build.sml"), ("runeisa", "runeisa-polyml-build.sml"),
+                      ("runeisa", "runeisa-polyml-build.sml"),
                       ("runeffi", "runeffi-polyml-build.sml")]
       val () = List.app (fn n => write (dir ^ "/" ^ n, read (fromRoot n))) (List.map (fn (name, _) => name ^ ".plan") programs)
       val () = write (dir ^ "/scripts/plan-files.sh", read (fromRoot "scripts/plan-files.sh"))
@@ -2364,10 +2402,11 @@ struct
 
   (* ---- the tree *)
   (* the targets of make that a subcommand runs (Test.needs): those its
-     arguments name, and those its code names *)
+     arguments name, each perhaps with its first options (nativePair), and
+     those its code names *)
   fun made args =
     let
-      val named = List.filter (String.isPrefix "bin/") args
+      val named = List.map (fn a => hd (String.tokens Char.isSpace a)) (List.filter (String.isPrefix "bin/") args)
       val code =
         case args of
           ["ir-one", src] => if String.isSuffix ".mid" src then ["bin/rune-stack", "bin/rune", "bin/runevm", "bin/runevm-stack"]
@@ -2384,7 +2423,7 @@ struct
         | ["overloading-repl", _, _, _] => ["bin/rune-repl"]
         | ["equality", "stack"] => ["bin/rune-stack", "bin/runevm-stack"]
         | ["tags", "stack"] => ["bin/rune-stack", "bin/runevm-stack"]
-        | ["tags", "native"] => ["bin/rune-stack", "bin/runevm-native"]
+        | ["tags", "native"] => ["bin/rune", "bin/runevm"]
         | ["compiler", _] => ["bin/runevm"]
         | ["lib-net-sim-determinism"] => ["bin/rune", "bin/runevm", "bin/runevm-stack"]
         | ["build-generators"] => []
@@ -2453,7 +2492,7 @@ struct
     | ["equality", "register"] => SOME (fn () => equality ("bin/rune", "bin/runevm", Oracles.jitModes))
     | ["tags", "stack"] => SOME (fn () => tags ("bin/rune-stack", "bin/runevm-stack", [("stack", [], "")]))
     | ["tags", "register"] => SOME (fn () => tags ("bin/rune", "bin/runevm", Oracles.jitModes))
-    | ["tags", "native"] => SOME (fn () => tags ("bin/rune-stack", "bin/runevm-native", [("native", [], "")]))
+    | ["tags", "native"] => SOME (fn () => tags ("bin/rune --native", "bin/runevm", [("native", ["--native"], "")]))
     | ["gc-log", rune, vm] => SOME (fn () => gcLog (rune, vm))
     | ["heap-stack", rune, vm] => SOME (fn () => heapStack (rune, vm))
     | ["sizes", rune, vm] => SOME (fn () => sizes (rune, vm))
@@ -2477,7 +2516,8 @@ struct
      load. In two parts, sgml's, svg's and pdf's heaviest files fell in one,
      61 to 68 s *)
   val examplesParts = [("svg", 3), ("pdf", 4), ("sgml", 3), ("finance", 2), ("font", 2), ("chem", 4), ("chem/draw", 2),
-                       ("gis", 2), ("gis/io", 2), ("gis/sqlite", 2), ("gis/raster", 2), ("gis/viz", 2), ("gis/network", 2)]
+                       ("gis", 2), ("gis/io", 2), ("gis/sqlite", 2), ("gis/raster", 2), ("gis/viz", 2), ("gis/network", 2),
+                       ("nlp", 3), ("nlp/speech", 2), ("nlp/viz", 2)]
 
   (* what of the libraries it requires a library's examples use, which a
      header does not show a client: the client names them (docs/build.md, A
@@ -2529,10 +2569,10 @@ struct
     | "calendar" => ["unicode", "rational", "binary", "collections", "io"]
     | "viz" => ["collections", "color", "geom2d", "font", "image", "draw"]
     | "plot" => ["collections", "random", "color", "geom2d", "geom3d", "math/float", "math/stats", "font", "image", "draw", "viz", "calendar"]
-    | "graphviz" => ["collections", "random", "color", "geom2d", "geom3d", "math/float", "font", "image", "draw", "viz", "graph"]
+    | "graphviz" => ["collections", "random", "color", "geom2d", "geom3d", "math/float", "tensor", "sparse", "font", "image", "draw", "viz", "graph"]
     | "finance" => ["unicode", "random", "binary", "digest", "checksum", "collections", "math/float", "math/stats", "calendar"]
     | "logic" => ["collections", "binary", "unicode", "pretty", "digest", "rational", "bdd"]
-    | "graph" => ["collections", "random", "math/float", "simplex", "fd"]
+    | "graph" => ["collections", "random", "tensor", "sparse", "simplex", "fd"]
     | "dot" => ["collections", "unicode", "entities", "source", "pretty", "color", "graph"]
     | "dot/viz" => ["collections", "dot", "graphviz", "graph", "draw", "font", "color", "geom2d", "viz"]
     | "graphio" => ["collections", "unicode", "source", "io", "xml", "json", "csv", "pretty", "graph"]
@@ -2576,7 +2616,13 @@ struct
     | "math/realinf" => ["rational", "collections", "math/algebra"]
     | "tensor" => ["binary", "collections", "rational", "random", "pretty", "io"]
     | "tensor/io" => ["binary", "io", "zip", "json", "image", "audio", "relation", "math/realinf", "tensor"]
+    | "sparse" => ["binary", "collections", "unicode", "rational", "random", "pretty", "io", "tensor"]
+    | "sparse/io" => ["binary", "collections", "unicode", "io", "compress", "zip", "tensor", "tensor/io", "sparse"]
+    | "sparse/plot" => ["collections", "color", "geom2d", "font", "image", "draw", "viz", "plot", "tensor", "sparse"]
     | "autograd" => ["collections", "random", "pretty", "math/float", "tensor"]
+    | "fft" => ["collections", "pretty", "random", "math/float", "tensor"]
+    | "fft/autograd" => ["collections", "math/float", "tensor", "autograd", "fft"]
+    | "fft/plot" => ["collections", "color", "geom2d", "font", "image", "draw", "viz", "plot", "math/float", "tensor", "fft"]
     | "nn" => ["binary", "collections", "unicode", "random", "pretty", "io", "math/float", "tensor", "autograd"]
     | "nn/onnx" => ["binary", "collections", "unicode", "io", "math/float", "tensor", "nn"]
     | "nn/llm" => ["binary", "collections", "unicode", "random", "pretty", "io", "json", "tensor", "tensor/io", "nn"]
@@ -2624,7 +2670,12 @@ struct
     | "audio" => ["binary", "random", "rational", "math/float"]
     | "wav" => ["binary", "riff", "audio", "io"]
     | "flac" => ["binary", "unicode", "digest", "checksum", "ogg", "audio", "io"]
-    | "binfmt" => ["binary", "unicode", "digest", "compress", "pretty", "json"]
+    | "binfmt" => ["binary", "unicode", "digest"]
+    | "binfmt/obj" => ["binary", "unicode", "digest", "compress", "pretty", "json", "binfmt"]
+    | "x64" => ["binary"]
+    | "aarch64" => []
+    | "native" => ["binary", "unicode", "digest", "x64", "aarch64", "binfmt"]
+    | "link" => ["binary", "collections", "unicode", "digest", "aarch64", "binfmt"]
     | "net" => ["net/addr", "collections"]
     | "net/sim" => ["net/addr", "net", "random"]
     | "gis" => ["binary", "collections", "unicode", "pretty", "geom2d", "math/float"]
@@ -2641,17 +2692,24 @@ struct
     | "test/property/basis" => ["random", "test/property"]
     | "test/unit" => ["collections", "test/property"]
     | "test/runner" => ["collections", "json", "test/unit", "terminal", "io"]
-    | "astro" => ["binary", "collections", "unicode", "io", "compress", "checksum", "pretty", "json", "xml", "calendar", "math/float", "random"]
+    | "astro" => ["binary", "collections", "unicode", "io", "compress", "checksum", "pretty", "json", "xml", "calendar", "math/float", "random", "fft"]
     | "astro/plot" => ["collections", "color", "geom2d", "image", "font", "draw", "viz", "plot", "astro"]
     | "astro/relation" => ["collections", "calendar", "relation", "astro"]
-    | "ml" => ["collections", "random", "unicode", "pretty", "io", "tensor", "math"]
-    | "ml/io" => ["collections", "binary", "unicode", "io", "json", "xml", "tensor", "tensor/io", "math", "ml"]
-    | "ml/relation" => ["collections", "unicode", "tensor", "math", "relation", "ml"]
-    | "ml/plot" => ["collections", "color", "geom2d", "font", "image", "draw", "viz", "plot", "tensor", "math", "ml"]
-    | "stats" => ["collections", "random", "unicode", "pretty", "tensor", "math/float", "math/stats", "autograd"]
+    | "ml" => ["collections", "random", "pretty", "tensor", "sparse", "math/float", "math/stats"]
+    | "ml/io" => ["collections", "binary", "io", "json", "xml", "tensor", "tensor/io", "sparse", "math/float", "ml"]
+    | "ml/relation" => ["collections", "unicode", "tensor", "math/float", "math/stats", "relation", "ml"]
+    | "ml/plot" => ["collections", "color", "geom2d", "font", "image", "draw", "viz", "plot", "tensor", "math/float", "math/stats", "ml"]
+    | "stats" => ["collections", "random", "unicode", "pretty", "tensor", "sparse", "math/float", "math/stats", "autograd"]
     | "stats/relation" => ["collections", "unicode", "calendar", "tensor", "math/float", "math/stats", "relation", "stats"]
     | "stats/io" => ["collections", "binary", "unicode", "io", "json", "tensor", "tensor/io", "math/float", "math/stats", "stats"]
     | "stats/plot" => ["collections", "color", "geom2d", "font", "image", "draw", "viz", "plot", "tensor", "math/float", "math/stats", "stats"]
+    | "nlp" => ["collections", "unicode", "encoding", "binary", "random", "regex", "json", "pretty", "source", "io", "compress"]
+    | "nlp/speech" => ["collections", "unicode", "binary", "io", "xml", "json", "audio", "math/float", "tensor", "tensor/io", "nlp"]
+    | "nlp/viz" => ["unicode", "color", "geom2d", "font", "image", "draw", "svg", "viz", "audio", "nlp", "nlp/speech"]
+    | "nlp/rel" => ["collections", "relation", "nlp", "nlp/speech"]
+    | "mesh" => ["collections", "binary", "unicode", "random", "rational", "geom2d", "geom3d", "math/float", "tensor", "sparse", "graph", "pretty", "source"]
+    | "mesh/io" => ["collections", "binary", "unicode", "source", "io", "compress", "zip", "json", "xml", "image", "png", "jpeg", "geom3d", "mesh"]
+    | "mesh/draw" => ["collections", "random", "color", "geom2d", "geom3d", "font", "image", "draw", "viz", "mesh"]
     | _ => []
   (* the libraries' tests that took over a minute of CPU under make check's
      load (2026-12-12) and are not in parts: nightly, and the campaign's
@@ -2681,7 +2739,7 @@ struct
         Test.describe (lib ^ "/@examples")
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
-  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "color", "geom2d", "geom3d", "math/float", "math/stats", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "graphviz", "finance", "logic", "graph", "dot", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "math/algebra", "math/nt", "math/realinf", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun", "compat/pari", "compat/pari/plot", "tensor", "tensor/io", "autograd", "nn", "nn/onnx", "nn/llm", "ml", "ml/io", "ml/relation", "ml/plot", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html", "astro", "astro/plot", "astro/relation", "bio", "bio/viz", "bio/graph", "bio/rel", "chem", "chem/draw", "gis", "gis/io", "gis/sqlite", "gis/raster", "gis/viz", "gis/geoip", "gis/network", "stats", "stats/relation", "stats/io", "stats/plot"]
+  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "binfmt/obj", "x64", "aarch64", "native", "link", "color", "geom2d", "geom3d", "math/float", "math/stats", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "graphviz", "finance", "logic", "graph", "dot", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "math/algebra", "math/nt", "math/realinf", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun", "compat/pari", "compat/pari/plot", "tensor", "tensor/io", "sparse", "sparse/io", "sparse/plot", "autograd", "fft", "fft/autograd", "fft/plot", "nn", "nn/onnx", "nn/llm", "ml", "ml/io", "ml/relation", "ml/plot", "stats", "stats/relation", "stats/io", "stats/plot", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html", "astro", "astro/plot", "astro/relation", "bio", "bio/viz", "bio/graph", "bio/rel", "chem", "chem/draw", "gis", "gis/io", "gis/sqlite", "gis/raster", "gis/viz", "gis/geoip", "gis/network", "nlp", "nlp/speech", "nlp/viz", "nlp/rel", "mesh", "mesh/io", "mesh/draw"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which
@@ -2841,10 +2899,8 @@ struct
                       Lang.hosts)),
        tagged ["check", "component:runtime"]
          (Test.describe "limits"
-            ([tagged ["test"] (job ("stack", ["limits", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
-              tagged ["test-register"] (job ("register", ["limits", "bin/rune", "bin/runevm"], [], 300, 600))]
-             @ (if native then [tagged ["test-native"] (job ("native", ["limits", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
-                else []))),
+            [tagged ["test"] (job ("stack", ["limits", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
+              tagged ["test-register"] (job ("register", ["limits", "bin/rune", "bin/runevm"], [], 300, 600))]),
        tagged ["check", "component:compiler", "component:runtime"]
          (Test.describe "equality"
             [tagged ["test"] (job ("stack", ["equality", "stack"], [], 1200, 900)),
@@ -2853,23 +2909,23 @@ struct
          (Test.describe "tags"
             ([tagged ["test"] (job ("stack", ["tags", "stack"], [], 1200, 900)),
               tagged ["test-register-jit"] (job ("register", ["tags", "register"], [], 1200, 1800))]
-             @ (if native then [tagged ["test-native"] (job ("native", ["tags", "native"], [], 1200, 900))] else []))),
+             @ (if native then [tagged ["test-register-native"] (job ("native", ["tags", "native"], [], 1200, 900))] else []))),
        tagged ["check", "component:runtime/stack"]
          (Test.describe "heap-stack"
             ([tagged ["test"] (job ("stack", ["heap-stack", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["heap-stack", "bin/rune", "bin/runevm"], [], 300, 600))]
-             @ (if native then [tagged ["test-native"] (job ("native", ["heap-stack", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
+             @ (if native then [tagged ["test-register-native"] (job ("native", ["heap-stack", #1 nativePair, #2 nativePair], [], 500, 600))]
                 else []))),
        tagged ["check", "component:runtime"]
          (Test.describe "sizes"
             ([tagged ["test"] (job ("stack", ["sizes", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["sizes", "bin/rune", "bin/runevm"], [], 300, 600))]
-             @ (if native then [tagged ["test-native"] (job ("native", ["sizes", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
+             @ (if native then [tagged ["test-register-native"] (job ("native", ["sizes", #1 nativePair, #2 nativePair], [], 500, 600))]
                 else []))),
        tagged ["check", "component:runtime/gc"]
          (Test.describe "gc-log"
             ([tagged ["test"] (job ("stack", ["gc-log", "bin/rune-stack", "bin/runevm-stack"], [], 300, 600)),
               tagged ["test-register"] (job ("register", ["gc-log", "bin/rune", "bin/runevm"], [], 300, 600))]
-             @ (if native then [tagged ["test-native"] (job ("native", ["gc-log", "bin/rune-stack", "bin/runevm-native"], [], 500, 600))]
+             @ (if native then [tagged ["test-register-native"] (job ("native", ["gc-log", #1 nativePair, #2 nativePair], [], 500, 600))]
                 else [])))]
 end

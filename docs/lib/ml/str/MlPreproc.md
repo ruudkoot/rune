@@ -1,6 +1,6 @@
 # structure MlPreproc
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning and AI &rsaquo; [Structures](../structures.md) &rsaquo; **MlPreproc**
+[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **MlPreproc**
 
 |  |  |
 | --- | --- |
@@ -147,7 +147,7 @@ What each means is on [`ML_PREPROC`](../sig/ML_PREPROC.md); the types are this s
 | val | [`transformMinMaxScaler`](../sig/ML_PREPROC.md#val-transformminmaxscaler) | `min_max_scaler -> real Tensor.t -> real Tensor.t` |
 | val | [`transformNormalizer`](../sig/ML_PREPROC.md#val-transformnormalizer) | `normalizer -> MlMatrix.design -> MlMatrix.design` |
 | val | [`transformOneHotDense`](../sig/ML_PREPROC.md#val-transformonehotdense) | `one_hot_encoder -> real Tensor.t -> real Tensor.t` |
-| val | [`transformOneHotSparse`](../sig/ML_PREPROC.md#val-transformonehotsparse) | `one_hot_encoder -> real Tensor.t -> SparseLinAlg.csr_mat` |
+| val | [`transformOneHotSparse`](../sig/ML_PREPROC.md#val-transformonehotsparse) | `one_hot_encoder -> real Tensor.t -> real SparseMat.t` |
 | val | [`transformOrdinalEncoder`](../sig/ML_PREPROC.md#val-transformordinalencoder) | `ordinal_encoder -> real Tensor.t -> real Tensor.t` |
 | val | [`transformPolynomialFeatures`](../sig/ML_PREPROC.md#val-transformpolynomialfeatures) | `polynomial_features -> real Tensor.t -> real Tensor.t` |
 | val | [`transformPowerTransformer`](../sig/ML_PREPROC.md#val-transformpowertransformer) | `power_transformer -> real Tensor.t -> real Tensor.t` |

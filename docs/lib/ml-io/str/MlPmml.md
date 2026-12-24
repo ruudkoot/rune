@@ -1,6 +1,6 @@
 # structure MlPmml
 
-[Machine learning persistence and interchange](../README.md) &rsaquo; Machine learning and AI &rsaquo; [Structures](../structures.md) &rsaquo; **MlPmml**
+[Machine learning persistence and interchange](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **MlPmml**
 
 |  |  |
 | --- | --- |

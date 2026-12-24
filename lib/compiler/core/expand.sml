@@ -70,16 +70,26 @@ struct
   val imported : fundef StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Expand.imported", imported, StampTable.copy)
 
-  (* Functions inlined across units (functors-units M10;
-     Elaborate.inlineValues): the marked functions a unit declares, as its
-     expansion leaves them, by their globals, for its basis (UnitBasis);
-     and those of the units before it, as their bases gave them, with the
-     names of the functions each binds, which a unit that names one copies
-     (withInlined) *)
+  (* Functions copied across units (functors-units M10;
+     Elaborate.inlineValues; ir-and-optimization M9, D8 A): the functions a
+     unit declares whose Mid its basis keeps (keepValues), as its expansion
+     leaves them, by their globals, for its basis (UnitBasis); and those of
+     the units before it, which a unit that names one copies (withInlined).
+     Most are never copied, and a session keeps them all: so each is the
+     bytes its basis gave it in until the first unit that copies it, which
+     keeps it as read (toCopy) *)
   val declaredValues : fundef StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Expand.declaredValues", declaredValues, StampTable.copy)
-  val importedValues : fundef StampTable.table ref = ref (StampTable.table 16)
+  datatype kept = Bytes of unit -> fundef | Read of fundef
+  val importedValues : kept StampTable.table ref = ref (StampTable.table 16)
   val () = CompilerState.refRoot ("Expand.importedValues", importedValues, StampTable.copy)
+  fun read (Bytes f) = f ()
+    | read (Read f) = f
+  fun toCopy (g : int) : fundef =
+    case StampTable.find (!importedValues, g) of
+      SOME (Read f) => f
+    | SOME (Bytes f) => let val f = f () in StampTable.insert (!importedValues, g, Read f); f end
+    | NONE => bug "a function to copy that the session has not"
   (* whether the session has one: a unit that has none to copy is not walked *)
   val anyImported = ref false
   val () = CompilerState.cellRoot ("Expand.anyImported", anyImported)
@@ -102,8 +112,9 @@ struct
   val primGlobals : string StampTable.table ref = ref (StampTable.table 64)
   val () = CompilerState.refRoot ("Expand.primGlobals", primGlobals, StampTable.copy)
 
-  (* the marked function of an earlier unit a global is, itself or through
-     the globals that are others (`val map = map` in List) *)
+  (* the function of an earlier unit's a unit copies where it names this
+     global: itself, or through the globals that are others (`val map = map`
+     in List) *)
   fun inlinedValue (g : int) : int option =
     let
       fun go (g, n) =
@@ -1114,27 +1125,79 @@ struct
         | Do (gs, e) => Do (gs, exp e)
     in List.map def p end
 
-  (* the marked functions a unit declares, as its expansion left them, for
-     its basis (declaredOrder, declaredValues): each one's own definition,
-     or that of the global it is (Word32.+ of a copy of RuneWordNFn), with
-     the unit's functions it calls that a later unit cannot name (a copy's
-     own, `keep` of Word32.+) and those it can, while the group is under a
-     size (groupSize), so that a copy is the function whole -- `app`'s
-     loop, Word32.+'s mask -- for the copying unit's passes to make what a
-     whole program makes of it; one that calls more of the first kind is
-     not kept. And every function of the unit that applies a primitive to
-     its parameter (primOfFunction), marked or not: a later unit's copy of
-     it, put where it is called, keeps the frame of the function a trace
-     shows, as a whole program's does *)
+  (* The functions a unit declares whose Mid its basis keeps, as its
+     expansion left them, for the units after it to copy (declaredOrder,
+     declaredValues):
+     * the marked ones (Elaborate.inlineValues): each one's own definition,
+       or that of the global it is (Word32.+ of a copy of RuneWordNFn), with
+       the unit's functions it calls that a later unit cannot name (a copy's
+       own, `keep` of Word32.+) and those it can, while the group is under a
+       size (groupSize), so that a copy is the function whole -- Word32.+'s
+       mask -- for the copying unit's passes to make what a whole program
+       makes of it; one that calls more of the first kind is not kept;
+     * every function that applies a primitive to its parameter
+       (primOfFunction): a later unit's copy of it, put where it is called,
+       keeps the frame of the function a trace shows, as a whole program's
+       does;
+     * every polymorphic function that takes a function, or tests equality
+       at one of its type variables (Mono.testEquality), of no more than
+       bodySize nodes, which a caller in another unit specialises for the
+       function it gives it and the types it uses it at, as Mono and Simplify
+       do within a unit (ir-and-optimization M9, D8 A, D13 B): MLton's
+       string-concat, whose loop is CharVector.foldl's, ran 3.95 times the
+       instructions at tier 2 that it runs compiled whole, and with these
+       1.00. With each go the unit's functions it calls that are such
+       themselves, or of no more than calleeSize nodes -- CharVector.foldl's
+       `sub` --, which a whole program puts in place; what else it calls
+       stays a call.
+     In a body kept, a copy of an earlier unit's function is that function
+     (copiedFrom), which a unit that copies the body copies in its turn. *)
+  type options = {bodySize : int, calleeSize : int}
+  val copiedFrom : int StampTable.table ref = ref (StampTable.table 16)
+  val () = CompilerState.refRoot ("Expand.copiedFrom", copiedFrom, StampTable.copy)
+
+  (* Whether a function takes a function: its parameter is one or holds one
+     in a field, or the parameter of a function it gives back does (`fun
+     fold b f l`) *)
+  fun takesFunction ({params, result, ...} : fundef) : bool =
+    let
+      fun isFun t = case Ty.view t of Ty.Arrow _ => true | _ => false
+      fun given t = isFun t orelse (case Ty.view t of Ty.Tuple ts => List.exists isFun ts | _ => false)
+      fun later t = case Ty.view t of Ty.Arrow (d, r) => given d orelse later r | _ => false
+    in List.exists (fn (_, t) => given t) params orelse later result end
+
   val declaredOrder : int list ref = ref []
   val () = CompilerState.cellRoot ("Expand.declaredOrder", declaredOrder)
   (* and the schemes of the unit's globals they name that the basis types
      no other way (ToMid.importedSchemes) *)
   val declaredSchemes : (int * scheme) list ref = ref []
   val () = CompilerState.cellRoot ("Expand.declaredSchemes", declaredSchemes)
+  (* what a unit declares for its basis, once that is written: nothing reads
+     it again, and a session would keep it, unit after unit *)
+  fun forget () : unit =
+    (declaredBodies := StampTable.table 1; declaredValues := StampTable.table 1; declaredOrder := []; declaredSchemes := [])
   val groupSize = 400
-  fun keepValues (p : program) : unit =
+  fun keepValues ({bodySize, calleeSize} : options) (p : program) : unit =
     let
+      fun isCopy g = isSome (StampTable.find (!copiedFrom, g))
+      (* which test equality, those that do through a copy too *)
+      val polymorphic = Mono.polymorphic (Vector.fromList p)
+      val equality = Mono.testEquality polymorphic
+      (* a function kept, with the originals in place of the copies it names *)
+      fun declare (g, f) =
+        case mapAtoms (fn a => case a of
+                                 Global (g, ts) => (case StampTable.find (!copiedFrom, g) of SOME h => Global (h, ts) | NONE => a)
+                               | _ => a) [Funs [f]] of
+          [Funs [f]] => StampTable.insert (!declaredValues, g, f)
+        | _ => bug "a function kept became another definition"
+      (* whether the last rule above keeps f *)
+      fun specialisable (f : fundef) : bool =
+        let val n = Mid.weightOfExp (#body f)
+        in
+          not (isFunctor f)
+          andalso (n <= calleeSize div 2
+                   orelse (n <= bodySize andalso (takesFunction f orelse isSome (StampTable.find (equality, #name f)))))
+        end
       val defs : fundef StampTable.table = StampTable.table 256
       val own : scheme StampTable.table = StampTable.table 256
       val () = List.app (fn Funs fs => List.app (fn (f : fundef) => (StampTable.insert (defs, #name f, f);
@@ -1153,12 +1216,13 @@ struct
                    | NONE => NONE)
       val kept : unit StampTable.table = StampTable.table 16
       val order : int list ref = ref []
-      (* the unit's globals a function's body names *)
+      (* the unit's globals a function's body names, but for copies *)
       fun callees (f : fundef) : int list =
         let
           val found : int list ref = ref []
           fun atom (Global (g, _)) =
-                if isSome (StampTable.find (own, g)) andalso g <> #name f andalso not (List.exists (fn g' => g' = g) (!found))
+                if isSome (StampTable.find (own, g)) andalso g <> #name f andalso not (isCopy g)
+                   andalso not (List.exists (fn g' => g' = g) (!found))
                 then found := g :: !found else ()
             | atom _ = ()
           val _ = mapAtoms (fn a => (atom a; a)) [Funs [f]]
@@ -1197,25 +1261,35 @@ struct
           case group (m, f) of
             SOME members =>
               List.app (fn (g, h) => if isSome (StampTable.find (kept, g)) then ()
-                                     else (StampTable.insert (kept, g, ()); StampTable.insert (!declaredValues, g, h);
+                                     else (StampTable.insert (kept, g, ()); declare (g, h);
                                            order := g :: !order)) members
           | NONE => ()
+      fun keepSpecialisable (f : fundef) =
+        if isSome (StampTable.find (kept, #name f)) then ()
+        else
+          (StampTable.insert (kept, #name f, ()); declare (#name f, f); order := #name f :: !order;
+           List.app (fn g => case StampTable.find (defs, g) of
+                               SOME h => if specialisable h orelse Mid.weightOfExp (#body h) <= calleeSize then keepSpecialisable h
+                                         else typedOutside g
+                             | NONE => typedOutside g) (callees f))
+      fun ownFunctions f = List.app (fn Funs fs => List.app (fn (g : fundef) => if isCopy (#name g) then () else f g) fs | _ => ()) p
     in
       List.app (fn m => case defOf (m, 0) of
                           SOME (_, f) => keep (m, f)
                         | NONE => ()) (!Elaborate.markedList);
-      List.app (fn Funs fs => List.app (fn (f : fundef) => if isSome (primOfFunction f) then keep (#name f, f) else ()) fs
-                 | _ => ()) p;
+      ownFunctions (fn f => if isSome (primOfFunction f) then keep (#name f, f) else ());
+      ownFunctions (fn f => if nameable (#name f) andalso specialisable f then keepSpecialisable f else ());
       declaredOrder := List.rev (!order);
       declaredSchemes := List.rev (!schemes)
     end
 
-  (* A unit's program, in a build in units, with a copy of each marked
-     function of an earlier unit that it names, as a function of its own
-     top level, and each use of that function one of the copy: Simplify
-     puts a copy where it is called, or specialises it, by its own rules,
-     as it does a function of the unit's own; a copy's own uses of marked
-     functions are copies too. Its globals are those the basis named. *)
+  (* A unit's program, in a build in units, with a copy of each function of
+     an earlier unit whose Mid the session has and that it names, as a
+     function of its own top level, and each use of that function one of the
+     copy: Simplify puts a copy where it is called, or specialises it, by
+     its own rules, as it does a function of the unit's own, and Shake takes
+     a copy nothing uses then; a copy's own uses of such functions are copies
+     too. Its globals are those the basis named. *)
   fun withInlined (st : state, p : program) : program =
       let
         val copies : int StampTable.table = StampTable.table 16
@@ -1223,7 +1297,11 @@ struct
         fun copyOf (h : int) : int =
           case StampTable.find (copies, h) of
             SOME g' => g'
-          | NONE => let val g' = fresh () in StampTable.insert (copies, h, g'); pending := (h, g') :: !pending; g' end
+          | NONE =>
+              let val g' = fresh ()
+              in
+                StampTable.insert (copies, h, g'); StampTable.insert (!copiedFrom, g', h); pending := (h, g') :: !pending; g'
+              end
         fun atom a =
           case a of
             Global (g, ts) => (case inlinedValue g of SOME h => Global (copyOf h, ts) | NONE => a)
@@ -1237,7 +1315,7 @@ struct
         val p' = List.map (fn d => if alias d then d else hd (mapAtoms atom [d])) p
         fun copy (h, g') : def =
           let
-            val f = valOf (StampTable.find (!importedValues, h))
+            val f = toCopy h
             val ps = List.map (fn (x, t) => (x, fresh (), t)) (#params f)
             val body = copyExp (st, IntMap.empty, List.map (fn (x, x', _) => (x, Var (x', []))) ps, #body f)
           in
@@ -1252,8 +1330,9 @@ struct
         val made = drain []
       in made @ p' end
 
-  fun program (p : program) : program =
+  fun program (options : options) (p : program) : program =
     let
+      val () = copiedFrom := StampTable.table 16
       val () = (expanded := 0; kept := 0; partial := 0; overBudget := 0; most := 0; datatypeNames := StampTable.table 256)
       val st = newState ()
       val p = if !Pass.whole orelse not (!anyImported) then p else withInlined (st, p)
@@ -1441,8 +1520,19 @@ struct
                                          SOME p => StampTable.insert (!primGlobals, #name f, p)
                                        | NONE => ()) fs
                        | _ => ()) p';
-            (* its functions marked to be inlined, for its basis *)
-            keepValues p'
+            (* its functions the units after it copy, for its basis, which
+               names no global of the unit but those defined now, and no
+               copy *)
+            keepValues options p';
+            let
+              val named : unit StampTable.table = StampTable.table 256
+              fun name g = if isSome (StampTable.find (!copiedFrom, g)) then () else StampTable.insert (named, g, ())
+            in
+              List.app (fn Val (g, _, _) => name g
+                         | Funs fs => List.app (name o #name) fs
+                         | Do (gs, _) => List.app (name o #1) gs) p';
+              Pass.laterNames := SOME (fn g => isSome (StampTable.find (named, g)))
+            end
           end
       (* the datatypes the copies declared, entered *)
       val copied = List.rev (!(#copied st))

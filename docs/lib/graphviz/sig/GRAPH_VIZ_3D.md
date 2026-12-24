@@ -140,7 +140,7 @@ end
 | Constructor | Argument | Description |
 | --- | --- | --- |
 | <a name="con-forcefr3d"></a>`ForceFr3d` |  | 3D Fruchterman-Reingold spring-electrical layout with cooling. |
-| <a name="con-stressmajorization3d"></a>`StressMajorization3d` |  | 3D Gansner-Koren-North stress majorization via SparseLinAlg. |
+| <a name="con-stressmajorization3d"></a>`StressMajorization3d` |  | 3D Gansner-Koren-North stress majorization via `SparseKrylov.cg`. |
 | <a name="con-multilevel3d"></a>`Multilevel3d` |  | Coarsened multilevel 3D layout via GraphCommunity.coarsen. |
 | <a name="con-spherical3d"></a>`Spherical3d` |  | Geodesic Fibonacci-sphere embedding with neighbor smoothing. |
 

@@ -1,0 +1,9 @@
+name	kind	signature	realisations	status	origin	source
+BINFMT_ELF_COMPRESSED	signature			required	declared	lib/binfmt/obj/binfmt_elf_compressed_sig.sml
+BINFMT_OBJ	signature			required	declared	lib/binfmt/obj/binfmt_obj_sig.sml
+BINFMT_PRETTY	signature			required	declared	lib/binfmt/obj/binfmt_pretty_sig.sml
+BINFMT_WASM	signature			required	declared	lib/binfmt/obj/binfmt_wasm_sig.sml
+BinfmtElfCompressed	structure	BINFMT_ELF_COMPRESSED		required	claimed	lib/binfmt/obj/binfmt_elf_compressed.sml
+BinfmtObj	structure	BINFMT_OBJ		required	claimed	lib/binfmt/obj/binfmt_obj.sml
+BinfmtPretty	structure	BINFMT_PRETTY		required	claimed	lib/binfmt/obj/binfmt_pretty.sml
+BinfmtWasm	structure	BINFMT_WASM		required	claimed	lib/binfmt/obj/binfmt_wasm.sml

@@ -1,7 +1,7 @@
 (* Pure Standard ML '97 statistical modeling, hypothesis testing, GLMs, GAMs,
    mixed-effects (lme4), econometrics, causal inference, survival analysis,
    state-space & time series, and Bayesian MCMC/NUTS/ADVI (docs/plans/lib/stats.md). *)
-requires collections random unicode pretty tensor math/float math/stats autograd end
+requires collections random unicode pretty tensor sparse math/float math/stats autograd end
 exports (signature STATS_ERROR, structure StatsError,
          signature STATS_DATASET, structure StatsDataset,
          signature STATS_DIST, structure StatsDist,

@@ -21,7 +21,11 @@ Ty.realizations	basis	filled by each unit loaded from its basis, whose identity 
 Elaborate.dataCons	basis	filled by each unit loaded from its basis, whose identity a usage holds; what an identity hashes of an import that is a type name
 Translate.primAliases	basis	filled by each unit loaded from its basis, whose identity a usage holds
 Lower.knownBefore	basis	filled by each unit loaded from its basis, whose identity a usage holds
+Effects.imported	basis	filled by each unit loaded from its basis, whose identity a usage holds
 Expand.importedValues	basis	filled by each unit loaded from its basis, whose identity a usage holds
+Workers.across	basis	filled by each unit loaded from its basis; a value's fingerprint, which a usage holds, says how its worker takes its arguments
+Workers.functionOf	basis	Workers.across by the worker, for the lint of a level above 0
+Simplify.constantsBefore	basis	filled by each unit loaded from its basis; a value's fingerprint, which a usage holds, says the constant it is
 Expand.anyImported	basis	filled by each unit loaded from its basis, whose identity a usage holds
 Expand.imported	basis	filled by each unit loaded from its basis, whose identity a usage holds
 Expand.globalAliases	basis	filled by each unit loaded from its basis, whose identity a usage holds
@@ -29,5 +33,6 @@ Expand.primGlobals	basis	filled by each unit loaded from its basis, whose identi
 Overload.table	basis	filled by each unit loaded from its basis, whose identity a usage holds
 Elaborate.funs	basis	filled by each unit loaded from its basis, whose identity a usage holds
 Elaborate.sigs	basis	filled by each unit loaded from its basis, whose identity a usage holds
-Source.files	text	a unit's own text is in its key; another's lines reach a unit that copied its function, and the usage inlv holds their hash
+Source.files	text	a unit's own text is in its key; another's lines reach a unit that copied its function, and the hash of its body, in the fingerprint its usage holds, takes their lines and columns
 MidLint.importedScheme	basis	the lint of a level above 0 reads what loading a basis filled, and refuses what it cannot find
+MidLint.importedWorker	basis	the lint of a level above 0 reads what loading a basis filled, and refuses what it cannot find
