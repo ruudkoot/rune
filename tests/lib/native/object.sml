@@ -39,7 +39,7 @@ struct
   (* the program's bytecode is 40 bytes, of which 20 of the second function, which has no other code *)
   val source : NativeObject.source =
     {unit = "m.sml", directory = "/work", files = ["m.sml", "lib/list.sml"],
-     lines = [{at = 0, file = 1, line = 3, column = 5}, {at = 4, file = 2, line = 40, column = 1}],
+     lines = [{at = 0, file = 1, line = 0, column = 0}, {at = 1, file = 1, line = 3, column = 5}, {at = 4, file = 2, line = 40, column = 1}],
      bytecode = {size = 40, functions = [{name = "g#1", start = 20, size = 20}], files = ["m.sml"],
                  lines = [{at = 20, file = 1, line = 7, column = 2}, {at = 31, file = 1, line = 8, column = 4}]}}
   fun makeFor target (slotBase, slotRefs, pieces, source) =
@@ -250,7 +250,7 @@ struct
           (D.decodeCompileUnits {order = order, debugInfo = section, debugAbbrev = #data (sectionOf (e, ".debug_abbrev")),
                                  debugStr = Word8Vector.fromList []}))
     in
-      eqStr ("the lines, of the functions' code", "4096 m.sml 3 5; 4100 lib/list.sml 40 1; 4104 end", fn () => linesOf (nth (e, ".debug_line", 0)));
+      eqStr ("the lines, of the functions' code, twice where the function begins", "4096 m.sml 0 0; 4097 m.sml 3 5; 4097 m.sml 3 5; 4100 lib/list.sml 40 1; 4104 end", fn () => linesOf (nth (e, ".debug_line", 0)));
       eqStr ("the unit and its functions", "Rune m.sml /work 4096 4128: f#0 4097 4104, stub 4104 4108, again 4108 4111, rune_native_entered 4112 4128",
              fn () => unitsOf (nth (e, ".debug_info", 0)));
       (* .bss at 134217728, past the slots *)

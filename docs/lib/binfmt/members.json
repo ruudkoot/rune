@@ -390,8 +390,8 @@
     {
      "kind": "val",
      "name": "objectLines",
-     "spec": "val objectLines : {\n  order : Binary.order,\n  addressSize : int,\n  directories : string list,\n  files : (string * int) list,\n  rows : {at : int, file : int, line : int, column : int} list,\n  size : int\n} -> object_section",
-     "doc": "`objectLines {order, addressSize, directories, files, rows, size}` is the DWARF v4 `.debug_line` of an object's code of `size` bytes, one sequence.\n\nEach row holds from the offset `at` in the code to the next row's, so\nthe rows go by `at`; `file` counts from 1 in `files`, whose elements\nare as `encodeLineProgramV4`'s, and a line of 0 says that the code is\nof no line. Its one place is an address, of `addressSize` bytes.\n\nRaises `BinfmtError.Error` where the rows are not by `at` or pass `size`.\n\n",
+     "spec": "val objectLines : {\n  order : Binary.order,\n  addressSize : int,\n  directories : string list,\n  files : (string * int) list,\n  rows : {at : int, file : int, line : int, column : int} list,\n  begins : int list,\n  size : int\n} -> object_section",
+     "doc": "`objectLines {order, addressSize, directories, files, rows, begins, size}` is the DWARF v4 `.debug_line` of an object's code of `size` bytes, one sequence.\n\nEach row holds from the offset `at` in the code to the next row's, so\nthe rows go by `at`; `file` counts from 1 in `files`, whose elements\nare as `encodeLineProgramV4`'s, and a line of 0 says that the code is\nof no line. Its one place is an address, of `addressSize` bytes.\n\n`begins` are the offsets where the functions' bodies begin, in their\norder: a debugger puts a breakpoint on a function's name there. A row\nthat is at one is there twice, the second time as the end of the\nfunction's prologue; without it a debugger looks for that end where\nthe line changes, which a call may not come to. Two rows of one place\nsay the same to a gdb that does not read the mark, before 15.\n\nRaises `BinfmtError.Error` where the rows are not by `at` or pass `size`.\n\n",
      "page": "sig/BINFMT_DWARF.md#val-objectlines"
     },
     {

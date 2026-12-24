@@ -661,8 +661,8 @@ one (`.github/workflows/aarch64.yml`), against the VM; and
 `native/exe/debug-aarch64/*` reads their debug information by AArch64's
 binutils. `native/exe/backtraces/*` and `native/exe/backtraces-aarch64/*` hold
 what gdb and lldb show of a program's waiting functions to its source, by name
-and line, and each function's name to one place, the second through qemu's
-stub for a debugger (gdb-multiarch, lldb).
+and line, and each function's name to one place, at its first line, the
+second through qemu's stub for a debugger (gdb-multiarch, lldb).
 What the reader of the stack bytecode refuses
 (`stack/@rbc-refusals`) and the program that runs every instruction of the
 stack set (`stack/@every-opcode`) are checks of the oracle `stack`. Stack,

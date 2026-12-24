@@ -180,7 +180,8 @@ struct
       val stop = List.foldl (fn ((_, _, size, start), m) => IntInf.max (m, base + IntInf.fromInt (start + size))) base functions
 
       (* the tables of lines: one reading by two tools, of places of the
-         bytecode, but the few whose bytecode was folded away *)
+         bytecode, but the few whose bytecode was folded away and those
+         that functions begin at (below) *)
       val () = tool ("dwarf", [valOf (dwarfTool ()), "--debug-line", exe])
       val () = tool ("readelf", ["readelf", "--debug-dump=decodedline", exe])
       fun ours rows = List.filter (fn (a, _) => a >= base andalso a < stop) rows
@@ -189,7 +190,17 @@ struct
       val () = require (List.map (fn (a, (_, l, _)) => (a, l)) rows = ours (decodedRows (read (dir ^ "/readelf.out"))),
                         "readelf and llvm-dwarfdump read different lines")
       fun placeOf (file, line, col) = String.concatWith ":" [file, line, col]
-      val known = Vector.fromList (List.map (fn p => (p, ())) (sort (collapse (Vector.foldr (fn ((_, p), ps) => p :: ps) [] places))))
+      val byAddress = Vector.fromList rows
+      fun placeAt address = case floorOf (byAddress, address, IntInf.<) of SOME (_, p as (_, l, _)) => if l = "0" then NONE else SOME p | NONE => NONE
+      (* where a function begins its row says so, but where it has no line *)
+      val begins = Vector.fromList (List.mapPartial (fn l => if String.isPrefix "0x" l andalso String.isSubstring " prologue_end" l then SOME (hexAt l, ()) else NONE)
+                                                    (lines (read (dir ^ "/dwarf.out"))))
+      val () = List.app (fn (id, name, _, _) =>
+                           let val at = addressOf (id, entryOf id)
+                           in require (not (isSome (placeAt at)) orelse floorOf (begins, at, IntInf.<) = SOME (at, ()),
+                                       "no row of a line table says that " ^ symbolName (id, name) ^ " begins there") end) functions
+      val begun = List.mapPartial (fn (id, _, _, _) => Option.map placeOf (placeAt (addressOf (id, entryOf id)))) functions
+      val known = Vector.fromList (List.map (fn p => (p, ())) (sort (collapse (Vector.foldr (fn ((_, p), ps) => p :: ps) begun places))))
       fun isKnown p = case floorOf (known, p, op <) of SOME (q, ()) => p = q | NONE => false
       val foreign = List.filter (fn (_, p as (_, l, _)) => l <> "0" andalso not (isKnown (placeOf p))) rows
       val () = require (100 * List.length foreign <= List.length rows,
@@ -198,8 +209,6 @@ struct
 
       (* each landing, which a frame waits at, has the place its trace names,
          the instruction's before its pc; code of no position has none *)
-      val byAddress = Vector.fromList rows
-      fun placeAt address = case floorOf (byAddress, address, IntInf.<) of SOME (_, p as (_, l, _)) => if l = "0" then NONE else SOME p | NONE => NONE
       val () = List.app (fn (id, offset, pc) =>
                  case (placeAt (addressOf (id, offset)), floorOf (places, pc - 1, op <)) of
                    (SOME p, SOME (_, want)) =>
@@ -406,7 +415,7 @@ struct
                    | NONE => raise Check "no function middle"
       val path = case tool debugger of SOME path => path | NONE => raise Check (debugger ^ " is unavailable")
       val lldb = debugger = "lldb"
-      (* a function's name is one place *)
+      (* a function's name is one place, where its body begins, of its own first line *)
       val names = List.filter (fn name => case String.fields (fn c => c = #"#") name of
                                             [_, index] => CharVector.all Char.isDigit index
                                           | _ => false)
@@ -420,6 +429,10 @@ struct
                         debugger ^ " finds " ^ Int.toString (List.length answers) ^ " of " ^ Int.toString (List.length names) ^ " functions")
       val () = ListPair.app (fn (name, l) => require (not (String.isSubstring " locations" l), debugger ^ " has two places of " ^ name ^ ": " ^ l))
                             (names, answers)
+      fun begins line l = if lldb then String.isSubstring (" at frames.sml:" ^ Int.toString line ^ ":") l andalso not (String.isSubstring " + " l)
+                          else String.isSuffix ("/frames.sml, line " ^ Int.toString line ^ ".") l
+      val () = List.app (fn line => require (List.exists (begins line) answers, debugger ^ " has no function begin at line " ^ Int.toString line))
+                        [3, 5, 7, 9, 10]
       val () = make (setEnv ("RUNE_NATIVE_ONLY", "~" ^ Int.toString middle), "mixed")
       val atLine = not (lldb andalso machine = AArch64)
       val marker = if lldb then "(lldb) bt" else "a backtrace"

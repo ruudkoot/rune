@@ -311,13 +311,20 @@ struct
     end
 
   (* A place of a line table's rows, the last first: left out where it is
-     the row's before, and in that row's place where that has no code *)
-  fun row ((at, p as (file, line, column)), acc : NativeObject.line list) =
-    case acc of
-      {at = at', file = f, line = l, column = c} :: rest =>
-        if (f, l, c) = p then acc
-        else {at = at, file = file, line = line, column = column} :: (if at' = at then rest else acc)
-    | [] => [{at = at, file = file, line = line, column = column}]
+     the row's before, and in that row's place where that has no code. Line
+     0 is of the file before it: gdb, which passes over its rows, ends a
+     file's lines where it next sees another's, and would take one of
+     another file for that end and leave the lines before it without. *)
+  fun row ((at, (file, line, column)), acc : NativeObject.line list) =
+    let
+      val acc = case acc of {at = at', ...} :: rest => if at' = at then rest else acc | [] => []
+      fun after file = {at = at, file = file, line = line, column = column} :: acc
+    in
+      case acc of
+        {file = f, line = l, column = c, ...} :: _ =>
+          if l = line andalso c = column andalso (f = file orelse line = 0) then acc else after (if line = 0 then f else file)
+      | [] => after file
+    end
 
   (* what .debug_info says of the bytecode of the functions that have no
      native code (NativeObject.bytecode): their names and their lines, as
@@ -346,9 +353,7 @@ struct
      line and column its position starts at, an inlined function's in its
      own source, and line 0 for code of no position, and for what a
      function does before the place every call of it passes
-     (NativeObject.piece), where its first line begins, though its code
-     there have no position, since gdb would take it for the last line of
-     the function before; the files as the
+     (NativeObject.piece), where its first line begins; the files as the
      compiler was given them, relative to the directory it runs in, and the
      unit named after the last of them that is no library's: the program's
      files run in their order in its top level, function 0 *)
@@ -365,8 +370,25 @@ struct
             case Source.lineColOf sp of
               SOME (name, line, col) => (fileOf name, line, col)
             | NONE => (1, 0, 0)
-      fun begun ((at, NONE) :: (_, SOME p) :: rest) = (at, SOME p) :: rest
-        | begun rows = rows
+      (* A function begins at a place of its own. Low has what comes before
+         the first position of its body where its closure is made (Lower,
+         closures), for a function of the top level a place in the
+         declaration before it, or has it at none, which gdb would take for
+         the last line of the function before. So that code is put at the
+         first place after it, and where the code there is an inlined
+         function's, at the call of it in this one, the outermost's site. *)
+      fun ownPlace (SOME (_, frames as _ :: _) : L.pos option) = Option.map (fn site => (site, [])) (#site (List.last frames))
+        | ownPlace place = place
+      fun begun [] = []
+        | begun (rows as (at, made) :: rest) =
+            let
+              fun first [] = NONE
+                | first ((_, p) :: rest) = case if p = made then NONE else ownPlace p of NONE => first rest | own => own
+            in
+              case first rest of
+                NONE => rows
+              | own => (at, own) :: List.map (fn (at, p) => (at, if isSome p andalso p = made then own else p)) rest
+            end
       val rows = List.foldl (fn ((start, {rows, regEntry, ...} : 'fixup fnOut), acc) =>
                                List.foldl (fn ((at, p), acc) => row ((start + Int.max (at, regEntry), place p), acc))
                                           (if regEntry > 0 then row ((start, (1, 0, 0)), acc) else acc) (begun rows)) [] placed

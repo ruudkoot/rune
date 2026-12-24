@@ -381,10 +381,10 @@ struct
       (* a unit of size bytes, whose lines are of the first linesTo: what is
          after them is the runtime's, of no line, which gdb takes for the
          line of the code before it if a row says so *)
-      fun unitOf ({unit, directory, ...} : source, size, functions, files, lines, linesTo) =
+      fun unitOf ({unit, directory, ...} : source, size, functions, files, lines, begins, linesTo) =
         let
           val ls = D.objectLines {order = order, addressSize = 8, directories = [], files = List.map (fn f => (f, 0)) files,
-                                  rows = lines, size = linesTo}
+                                  rows = lines, begins = begins, size = linesTo}
           val {debugInfo, debugAbbrev} =
             D.objectUnit {order = order, addressSize = 8, producer = "Rune", name = unit, compDir = directory, size = size, functions = functions}
         in [(".debug_line", ls), (".debug_abbrev", {bytes = debugAbbrev, places = []}), (".debug_info", debugInfo)] end
@@ -395,7 +395,7 @@ struct
             unitOf (s, Word8Vector.length text,
                     List.map (fn {name, start, entry, size, ...} : piece => {name = name, start = start + entry, size = size - entry}) pieces
                     @ [{name = #name entered, start = enteredAt, size = #size entered}],
-                    files, lines, functionsEnd (pieces, slotBase))
+                    files, lines, List.map (fn p => #start p + #entry p) pieces, functionsEnd (pieces, slotBase))
       val slots = ncode - slotBase
       val (bytecodeSize, bytecodeDebug) =
         case source of
@@ -404,7 +404,7 @@ struct
              unitOf (s, spread * (size + #size added),
                      List.map (fn {name, start, size} => {name = name, start = spread * start, size = spread * size})
                               (functions @ [{name = #name added, start = size, size = #size added}]),
-                     files, List.map (fn {at, file, line, column} => {at = spread * at, file = file, line = line, column = column}) lines, spread * size))
+                     files, List.map (fn {at, file, line, column} => {at = spread * at, file = file, line = line, column = column}) lines, [], spread * size))
         | NONE => (0, [])
     in
       {text = text, rodata = ByteBuf.toVector b, slots = slots, enteredAt = enteredAt,

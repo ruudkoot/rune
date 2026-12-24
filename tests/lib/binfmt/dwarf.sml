@@ -37,21 +37,34 @@ struct
   val rows = [{at = 2, file = 1, line = 10, column = 3}, {at = 5, file = 1, line = 5, column = 3}, {at = 22, file = 1, line = 13, column = 9},
               {at = 39, file = 2, line = 200, column = 1}, {at = 73, file = 2, line = 0, column = 0}, {at = 74, file = 1, line = 7, column = 300},
               {at = 20000, file = 1, line = 7, column = 1}]
-  fun lines rows = D.objectLines {order = order, addressSize = 8, directories = ["lib"], files = [("a.sml", 0), ("b.sml", 1)], rows = rows, size = 20005}
+  fun linesOf (rows, begins) =
+    D.objectLines {order = order, addressSize = 8, directories = ["lib"], files = [("a.sml", 0), ("b.sml", 1)], rows = rows, begins = begins, size = 20005}
+  fun lines rows = linesOf (rows, [])
   fun row (r : D.line_row) =
     String.concatWith " " ([Int.toString (IntInf.toInt (#address r) - base)] @ (if #endSequence r then ["end"]
       else [#file r, Int.toString (#line r), Int.toString (#column r)]))
 
   fun testLines () =
-    let val section = lines rows
-        val bytes = filled (section, fn _ => 8, address)
+    let
+      val section = lines rows
+      val bytes = filled (section, fn _ => 8, address)
+      fun rowsOf bytes = String.concatWith "; " (List.concat (List.map (fn (p : D.line_program) => List.map row (#rows p))
+                                                                       (D.decodeLineProgram {order = order, addressSize = 8} bytes)))
+      (* two rows at places where functions begin, and a place that has no row *)
+      val marked = filled (linesOf (rows, [2, 30, 74]), fn _ => 8, address)
+      (* DW_LNS_set_prologue_end and the special opcode that moves neither the address nor the line *)
+      fun marks v = List.length (List.filter (fn i => Word8Vector.sub (v, i) = 0wx0A andalso Word8Vector.sub (v, i + 1) = 0wx12)
+                                             (List.tabulate (Word8Vector.length v - 1, fn i => i)))
     in
       eqStr ("one place, the first row's address", "2", fn () =>
              String.concatWith " " (List.map (fn (_, D.InCode k) => Int.toString k | _ => "?") (#places section)));
       eqStr ("the rows read back",
              "2 a.sml 10 3; 5 a.sml 5 3; 22 a.sml 13 9; 39 lib/b.sml 200 1; 73 lib/b.sml 0 0; 74 a.sml 7 300; 20000 a.sml 7 1; 20005 end",
-             fn () => String.concatWith "; " (List.concat (List.map (fn (p : D.line_program) => List.map row (#rows p))
-                                                                   (D.decodeLineProgram {order = order, addressSize = 8} bytes))));
+             fn () => rowsOf bytes);
+      eqStr ("twice where a function begins",
+             "2 a.sml 10 3; 2 a.sml 10 3; 5 a.sml 5 3; 22 a.sml 13 9; 39 lib/b.sml 200 1; 73 lib/b.sml 0 0; 74 a.sml 7 300; 74 a.sml 7 300; 20000 a.sml 7 1; 20005 end",
+             fn () => rowsOf marked);
+      eqStr ("the second as its prologue's end", "2, of 0", fn () => Int.toString (marks marked) ^ ", of " ^ Int.toString (marks bytes));
       eqStr ("an address between two rows is the first's", "lib/b.sml", fn () =>
              case D.lookupAddress (D.decodeLineProgram {order = order, addressSize = 8} bytes, I (base + 50)) of
                SOME r => #file r | NONE => "none")

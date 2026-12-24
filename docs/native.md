@@ -184,10 +184,11 @@ a function's name and show every function that waits below, SML's by name and
 line, then C's down to `main`; `perf` and `nm` name SML functions,
 `addr2line` gives lines, and `perf --call-graph=dwarf` and libgcc's unwinder
 get from an SML function to the C below it. A function's name is one place to
-a debugger. A few instructions before a function's own, which only the VM's
-way of calling runs, have a symbol of their own, `NAME#INDEX.entry`, by which
-those tools name the function there too. `strip -g` takes the DWARF away,
-which leaves a backtrace its functions' names and no lines; `strip` takes the
+a debugger, where its body begins, at its own first line: every call comes to
+a breakpoint there. A few instructions before it, which only the VM's way of
+calling runs, have a symbol of their own, `NAME#INDEX.entry`, by which those
+tools name the function there too. `strip -g` takes the DWARF away, which
+leaves a backtrace its functions' names and no lines; `strip` takes the
 symbols too.
 
 ```text
