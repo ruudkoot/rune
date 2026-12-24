@@ -1,6 +1,6 @@
 # signature NN_ATTENTION
 
-[Neural Networks](../README.md) &rsaquo; Machine learning and AI &rsaquo; **NN_ATTENTION**
+[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NN_ATTENTION**
 
 |  |  |
 | --- | --- |

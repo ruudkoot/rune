@@ -48,9 +48,10 @@
 
    Over the run programs of tests/hs/lang (nightly, held while their rows
    are Planned): what the VM prints at -O2 it printed at -O0, and both end
-   in a value or both in a bottom (hs/simplify/lang/NAME). Each run takes
-   the program's .vmargs on the VM and the depth they give on the
-   interpreter (HsLang.vmargsOf, HsLang.depthOf). *)
+   in a value or both in a bottom (hs/simplify/lang/NAME), and so with every
+   pass that no level runs besides (--with-passes=all). Each run takes the
+   program's .vmargs on the VM and the depth they give on the interpreter
+   (HsLang.vmargsOf, HsLang.depthOf). *)
 structure HsSimplifyJobs =
 struct
   open Sh
@@ -365,24 +366,32 @@ struct
     in if List.all (fn b => b) oks then rmTree w else () end
 
   (* a run program of tests/hs/lang at -O0 and -O2 on the VM: the same
-     output, and both a value or both a bottom. Each way's binary is
-     prog.rbc in a directory of its own, the runner's name (ruling 33), so
-     that getProgName answers the same both ways *)
+     output, and both a value or both a bottom; and so at -O2 with every
+     pass that no level runs. Each way's binary is prog.rbc in a directory of
+     its own, the runner's name (ruling 33), so that getProgName answers the
+     same every way *)
   fun langOne (p : Lang.program) () =
     let
       val w = workFor ("lang", #name p)
       val what = "hs/simplify/lang/" ^ #name p
       fun ends c = if c = 0 then "a value" else "a bottom"
-      val () = (mkdirs (w ^ "/O0"); mkdirs (w ^ "/O2"))
-    in
-      case (onVm (p, ["-O0"], [], w, "O0/prog", stdinOf p), onVm (p, ["-O2"], [], w, "O2/prog", stdinOf p)) of
-        (SOME (a, ca), SOME (b, cb)) =>
-          if a <> b then fail (what ^ ": -O2 prints otherwise than -O0 (" ^ w ^ "/O0/prog.out, O2/prog.out)")
-          else if (ca = 0) <> (cb = 0) then fail (what ^ ": -O0 ends in " ^ ends ca ^ ", -O2 in " ^ ends cb)
-          else rmTree w
-      | (NONE, _) => fail (what ^ ": rhc does not compile it at -O0: " ^ firstNonEmpty (w ^ "/O0/prog.c.err"))
-      | (_, NONE) => fail (what ^ ": rhc does not compile it at -O2: " ^ firstNonEmpty (w ^ "/O2/prog.c.err"))
-    end
+      val () = List.app (fn d => mkdirs (w ^ "/" ^ d)) ["O0", "O2", "with"]
+      fun ran (d, flags) =
+        case onVm (p, flags, [], w, d ^ "/prog", stdinOf p) of
+          NONE => (fail (what ^ ": rhc does not compile it at " ^ String.concatWith " " flags ^ ": " ^ firstNonEmpty (w ^ "/" ^ d ^ "/prog.c.err"));
+                   NONE)
+        | r => r
+      (* the second way's run against the first's *)
+      fun alike ((a, da, SOME (x, cx)), (b, db, SOME (y, cy))) =
+            if x <> y then
+              (fail (what ^ ": " ^ b ^ " prints otherwise than " ^ a ^ " (" ^ w ^ "/" ^ da ^ "/prog.out, " ^ db ^ "/prog.out)"); false)
+            else if (cx = 0) <> (cy = 0) then (fail (what ^ ": " ^ a ^ " ends in " ^ ends cx ^ ", " ^ b ^ " in " ^ ends cy); false)
+            else true
+        | alike _ = false
+      val o0 = ("-O0", "O0", ran ("O0", ["-O0"]))
+      val o2 = ("-O2", "O2", ran ("O2", ["-O2"]))
+      val all = ("-O2 --with-passes=all", "with", ran ("with", ["-O2", "--with-passes=all"]))
+    in if alike (o0, o2) andalso alike (o2, all) then rmTree w else () end
 
   fun programs () = Lang.programsOf (dir, [".hs"], ["Main.hs"])
   fun langPrograms () = Lang.programsOf ("tests/hs/lang", [".hs", ".lhs"], ["Main.hs", "Main.lhs"])

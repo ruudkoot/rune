@@ -76,6 +76,11 @@ struct
     val exnCon : ty
     val app : ty * ty list -> ty
     val forall : int list * ty -> ty
+    (* what f gives, the nodes it makes in a table of their own, which goes
+       when it is done: a type it makes and the same one made outside it are
+       two nodes. For what is read once and dropped (UnitBasis.load'), whose
+       types the table would keep for as long as the session lasts *)
+    val apart : (unit -> 'a) -> 'a
     val view : ty -> view
     (* whether a type has a forall in it, and an application: what no type
        of SML's has, so that a walk that asks the other forms alone can
@@ -164,6 +169,13 @@ struct
       end
 
     fun bucket h = let val a = !buckets in Array.sub (a, h mod Array.length a) end
+
+    fun apart f =
+      let
+        val (b, n) = (!buckets, !count)
+        fun back () = (buckets := b; count := n)
+        val () = (buckets := Array.array (256, []); count := 0)
+      in (f () before back ()) handle e => (back (); raise e) end
 
     (* a node not made yet, of its hash, its size, its variables, its
        forms and its view *)

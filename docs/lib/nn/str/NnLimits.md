@@ -1,6 +1,6 @@
 # structure NnLimits
 
-[Neural Networks](../README.md) &rsaquo; Machine learning and AI &rsaquo; [Structures](../structures.md) &rsaquo; **NnLimits**
+[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **NnLimits**
 
 |  |  |
 | --- | --- |

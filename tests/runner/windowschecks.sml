@@ -45,15 +45,18 @@ struct
   fun environment values =
     let val existing=String.fields (fn ch => ch = #":") (env ("WSLENV",""))
         fun present name=List.exists (fn entry => hd (String.fields (fn ch => ch = #"/") entry)=name) existing
-        val required=List.filter (not o present) ["TZ","RUNEVM_INTINF","RUNEVM_JIT"]
+        val required=List.filter (not o present) ["TZ","RUNEVM_INTINF","RUNEVM_JIT","RUNEVM_OPTIONS","RUNEVM_NAME"]
         val wslenv=String.concatWith ":" (required @ List.filter (fn field => field<>"") existing)
     in setEnv ("TZ","NST3:30NDT,M3.2.0,M11.1.0") (setEnv ("WSLENV",wslenv) (unsetEnv ["FORCE_COLOR","CLICOLOR_FORCE"] values)) end
-  fun execute name working input args =
+  fun executeIn values name working input args =
     let val dir=logs name
         val ()=mkdirs dir
-        val status=Children.exec {addressSpace=NONE,cpuTime=NONE,fileSize=SOME (64*1024*1024),core=SOME 0} environment
-           {cmd=args,dir=SOME working,stdin=input,stdout=dir ^ "/stdout",stderr=dir ^ "/stderr",timeout=900}
+        val status=WindowsDir.reached name (dir ^ "/stdout",dir ^ "/stderr") (fn () =>
+          Children.exec {addressSpace=NONE,cpuTime=NONE,fileSize=SOME (64*1024*1024),core=SOME 0} (environment o values)
+           {cmd=args,dir=SOME working,stdin=input,stdout=dir ^ "/stdout",stderr=dir ^ "/stderr",timeout=900})
     in (status,dir) end
+  fun execute name = executeIn (fn e => e) name
+  fun wanted' (status,dir)=need (status=0,OS.Path.file dir ^ ": exit " ^ Int.toString status ^ ": " ^ firstNonEmpty (dir ^ "/stderr"))
   fun compile id name () =
     let val f=valOf (List.find (fn f : family => #compilerID f=id) (families ()))
         val output=rbc id name
@@ -65,7 +68,7 @@ struct
        need (exists output,"Windows compiler produced no bytecode") end
   fun runCase familyName vm name () =
     let val f=family familyName
-        val vm=fromRoot vm
+        val vm=WindowsDir.program (directory ()) (fromRoot vm)
         val directory=directory () ^ "/" ^ familyName ^ "/" ^ OS.Path.file vm ^ "/" ^ name
         val ()=(rmTree directory;mkdirs (directory ^ "/tests/out"))
         val ()=MatrixLoad.copy (rbc (#compilerID f) name,directory ^ "/" ^ name ^ ".rbc")
@@ -77,16 +80,17 @@ struct
         val ()=if not (exists (base ^ ".restore")) orelse not (exists image) then () else
           let val restored=dir ^ "/restore"
               val ()=mkdirs restored
-              val status=Children.exec {addressSpace=NONE,cpuTime=NONE,fileSize=SOME (64*1024*1024),core=SOME 0} environment
+              val status=WindowsDir.reached (name ^ ", restored") (dir ^ "/restored",dir ^ "/restored.err") (fn () =>
+                Children.exec {addressSpace=NONE,cpuTime=NONE,fileSize=SOME (64*1024*1024),core=SOME 0} environment
                   {cmd=vm :: #options f @ words (base ^ ".restorevmargs") @ ["--restore","tests/out/" ^ name ^ ".img"]
                        @ (if exists (base ^ ".restoreargs") then "--" :: words (base ^ ".restoreargs") else []),
-                   dir=SOME directory,stdin="",stdout=dir ^ "/restored",stderr=dir ^ "/restored.err",timeout=900}
+                   dir=SOME directory,stdin="",stdout=dir ^ "/restored",stderr=dir ^ "/restored.err",timeout=900})
               val ()=write (dir ^ "/restored.code",Int.toString status ^ "\n")
           in mkdirs (dir ^ "/tests/out");MatrixLoad.copy (image,dir ^ "/tests/out/" ^ name ^ ".img") end
     in wanted (LangChecks.runJudge (false,"tests/lang/" ^ name)) status (dir ^ "/stdout") (dir ^ "/stderr") end
   val layoutCases=["rt.gc_stress","rt.deeprec_stack","rt.closure_capture","rt.equality_structural"]
   fun endpoint f vm suffix scope : VMOracles.endpoint =
-    {name=OS.Path.file vm ^ suffix,program=fromRoot vm,directory=directory () ^ "/oracle/" ^ #name (f : family) ^ "/" ^ scope ^ "/" ^ OS.Path.file vm ^ suffix,
+    {name=OS.Path.file vm ^ suffix,program=WindowsDir.program (directory ()) (fromRoot vm),directory=directory () ^ "/oracle/" ^ #name (f : family) ^ "/" ^ scope ^ "/" ^ OS.Path.file vm ^ suffix,
      windows=String.isSuffix ".exe" vm,options= #options f,environment=environment}
   fun count familyName vm name () =
     let val f=family familyName
@@ -101,8 +105,159 @@ struct
                   endpoint f vm "-windows-image" ("image/" ^ OS.Path.file vm)] end
   fun refusals familyName vm () =
     let val f=family familyName
-    in VMChecks.run {vm=vm,defs= #defs f,directory=directory () ^ "/refusals/" ^ familyName ^ "/" ^ OS.Path.file vm,
+    in VMChecks.run {vm=WindowsDir.program (directory ()) (fromRoot vm),defs= #defs f,directory=directory () ^ "/refusals/" ^ familyName ^ "/" ^ OS.Path.file vm,
                      logs=logs ("refusals/" ^ familyName ^ "/" ^ OS.Path.file vm)} end
+  (* ---- native executables for Windows (rune --native=x86_64-windows -o
+     PROG.exe; ir-and-optimization M20) ----
+     What the oracle exe (oracles.sml) holds of those for Linux: such a
+     program prints, exits and errs as its bytecode does on the register VM
+     here, traces included, its options from RUNEVM_OPTIONS and its name from
+     RUNEVM_NAME; mixed, again with every other function left out of its
+     native code and compiled at tier 2 before it starts, the second time
+     with the bytecode it carries checked. *)
+  fun exeLogs name=logs ("exe/" ^ name)
+  fun exeMake name env args =
+    let val (status,dir)=executeIn env ("exe/" ^ name) root "" (fromRoot "bin/rune" :: args)
+    in need (status=0,"rune: " ^ firstNonEmpty (dir ^ "/stderr")) end
+  fun runs path=Posix.FileSys.chmod (path,Posix.FileSys.S.flags [Posix.FileSys.S.irwxu]) handle OS.SysErr _ => ()
+  fun exeStage name =
+    let val stage=directory () ^ "/exe/" ^ name in rmTree stage;mkdirs (stage ^ "/tests/out");stage end
+  (* The language's programs that native code runs there: not one that
+     writes an image of its run, which it refuses -- a fork is one on
+     Windows -- nor one that prints the count of instructions, which it does
+     not keep (Oracles.nativeRuns). *)
+  fun exeRuns name =
+    let val base=fromRoot ("tests/lang/" ^ name)
+    in not (exists (base ^ ".restore")) andalso not (List.exists (fn word => word="--emulate-fork") (words (base ^ ".vmargs")))
+       andalso name<>"basis.runtime" andalso not (String.isSubstring "fork" (read (base ^ ".sml"))) andalso not (isSome (skipped name)) end
+  fun exeOne mixed source () =
+    let val name=basename source
+        val base=fromRoot (String.substring (source,0,size source-4))
+        val built=exeLogs name
+        val ()=(rmTree built;mkdirs built)
+        val ()=exeMake (name ^ "/rbc") (fn e => e) (words (base ^ ".cargs") @ [source,"-o",built ^ "/prog.rbc"])
+        val input=if exists (base ^ ".stdin") then base ^ ".stdin" else ""
+        val here=exeStage (name ^ "/vm")
+        val ()=MatrixLoad.copy (built ^ "/prog.rbc",here ^ "/prog.rbc")
+        val (wanted,vm)=executeIn (unsetEnv ["RUNEVM_OPTIONS","RUNEVM_NAME","RUNEVM_JIT"]) ("exe/" ^ name ^ "/vm") here input
+              (fromRoot "bin/runevm" :: words (base ^ ".vmargs") @ ["prog.rbc"] @ words (base ^ ".args"))
+        fun way (label,half,options) =
+          let val ()=exeMake (name ^ "/" ^ label ^ "-made") half
+                       (["--native=x86_64-windows"] @ words (base ^ ".cargs") @ [source,"-o",built ^ "/prog.exe"])
+              val stage=exeStage (name ^ "/" ^ label)
+              val ()=MatrixLoad.copy (built ^ "/prog.exe",stage ^ "/prog.exe")
+              val ()=runs (stage ^ "/prog.exe")
+              val (status,dir)=executeIn (setEnv ("RUNEVM_OPTIONS",String.concatWith " " (words (base ^ ".vmargs") @ options))
+                                          o setEnv ("RUNEVM_NAME","prog.rbc") o unsetEnv ["RUNEVM_JIT"])
+                    ("exe/" ^ name ^ "/" ^ label) stage input (stage ^ "/prog.exe" :: words (base ^ ".args"))
+              fun as' what = need (same (vm ^ "/" ^ what,dir ^ "/" ^ what),
+                                   label ^ ": " ^ what ^ " differs: " ^ difference (vm ^ "/" ^ what,dir ^ "/" ^ what))
+          in as' "stdout";
+             need (status=wanted,label ^ ": exits " ^ Int.toString status ^ ", not " ^ Int.toString wanted ^ ": " ^ firstNonEmpty (dir ^ "/stderr"));
+             as' "stderr";
+             OS.FileSys.remove (stage ^ "/prog.exe") handle OS.SysErr _ => () end
+        val ()=if exists (base ^ ".expected") then need (same (base ^ ".expected",vm ^ "/stdout"),"the VM prints other than " ^ base ^ ".expected") else ()
+    in way ("exe",unsetEnv ["RUNE_NATIVE_ONLY"],[]);
+       if mixed then List.app (fn (half,checked) => way (half,setEnv ("RUNE_NATIVE_ONLY",half),["--jit=all","--jit-tier=2"] @ checked))
+                              [("odd",[]),("even",["--check-bytecode"])] else () end
+
+  (* Its headers by llvm-readobj, which says nothing on the standard error;
+     what the loader is asked for, and no section writable and executable. *)
+  fun exeHeaders () =
+    let val built=exeLogs "@headers"
+        val ()=(rmTree built;mkdirs built)
+        val ()=exeMake "@headers/made" (fn e => e) ["--native=x86_64-windows","examples/hello.sml","-o",built ^ "/hello.exe"]
+        val (status,dir)=execute "exe/@headers/readobj" root ""
+              ["llvm-readobj","--file-header","--sections","--symbols","--coff-imports","--coff-basereloc","--coff-tls-directory","--unwind",built ^ "/hello.exe"]
+        val ()=need (status=0 andalso read (dir ^ "/stderr")="","llvm-readobj: " ^ firstNonEmpty (dir ^ "/stderr"))
+        val said=lines (read (dir ^ "/stdout"))
+        fun want word=need (List.exists (String.isSubstring word) said,"the executable has no " ^ word)
+        (* a section's flags are in its characteristics, one a line *)
+        fun writable ([],_)=() | writable (line :: rest,seen) =
+              if String.isSubstring "Section {" line then writable (rest,false)
+              else if String.isSubstring "IMAGE_SCN_MEM_EXECUTE" line then writable (rest,true)
+              else if seen andalso String.isSubstring "IMAGE_SCN_MEM_WRITE" line then raise Failed "a section writable and executable"
+              else writable (rest,seen)
+    in List.app want ["IMAGE_DLL_CHARACTERISTICS_DYNAMIC_BASE","IMAGE_DLL_CHARACTERISTICS_HIGH_ENTROPY_VA","IMAGE_DLL_CHARACTERISTICS_NX_COMPAT",
+                      "IMAGE_SUBSYSTEM_WINDOWS_CUI","Name: msvcrt.dll","Name: KERNEL32.dll","rune_program"];
+       need (not (List.exists (fn line => String.isSubstring "Name: lib" line andalso String.isSubstring ".dll" line) said),"a DLL of the toolchain's");
+       writable (said,false) end
+
+  (* The stack as Windows' unwinder walks it (tests/windows/unwind.c) from
+     a function of the runtime that SML code calls: the SML function whose
+     code it was called from, once for native code and once for the JIT's,
+     then the C that entered it, down to the start code, whatever of .pdata
+     and .xdata says how. *)
+  fun hex text=case StringCvt.scanString (Int.scan StringCvt.HEX) text of SOME n => n | NONE => raise Failed ("not a number: " ^ text)
+  fun exeUnwind () =
+    let val built=exeLogs "@unwind"
+        val ()=(rmTree built;mkdirs built)
+        val cc=env ("WINCC","x86_64-w64-mingw32-gcc")
+        fun tool name=(if String.isSuffix "gcc" cc then String.substring (cc,0,size cc-3) else "") ^ name
+        val ()=wanted' (execute "exe/@unwind/build" root ""
+              [cc,"-std=c17","-O2","-Wall","-Wextra","-Werror","-o",built ^ "/unwind.exe","tests/windows/unwind.c","-ldbghelp"])
+        fun walk (label,half,options,inner) =
+          let val exe=built ^ "/" ^ label ^ ".exe"
+              val ()=exeMake ("@unwind/" ^ label ^ "-made") half ["--native=x86_64-windows","tests/aot/unwind.sml","-o",exe]
+              val stage=exeStage ("@unwind/" ^ label)
+              val ()=List.app (fn (from,to) => MatrixLoad.copy (from,stage ^ "/" ^ to)) [(exe,"prog.exe"),(built ^ "/unwind.exe","unwind.exe")]
+              val ()=runs (stage ^ "/unwind.exe")
+              fun said (what,cmd)=let val (status,dir)=execute ("exe/@unwind/" ^ label ^ "-" ^ what) root "" (cmd @ [exe])
+                                  in wanted' (status,dir);List.map (String.tokens Char.isSpace) (lines (read (dir ^ "/stdout"))) end
+              (* addresses as the image is linked, from its base, 0x140000000 *)
+              val base=hex "140000000"
+              val code=List.mapPartial (fn [at,kind,name] => if kind="T" orelse kind="t" then SOME (hex at-base,name) else NONE | _ => NONE)
+                                       (said ("symbols",[tool "nm"]))
+              val at=case List.find (fn (_,name) => name="p_print") code of SOME (at,_) => at | NONE => raise Failed "no p_print"
+              val (jit,jitEnd)=case List.find (fn _ :: ".jit" :: _ => true | _ => false) (said ("sections",[tool "objdump","-h"])) of
+                        SOME (_ :: _ :: size :: from :: _) => (hex from-base,hex from-base+hex size) | _ => raise Failed "no .jit"
+              val (status,dir)=executeIn (setEnv ("RUNEVM_OPTIONS",options)) ("exe/@unwind/" ^ label) stage ""
+                    [stage ^ "/unwind.exe",Int.fmt StringCvt.HEX at,"1","prog.exe"]
+              val ()=need (status=0,label ^ ": " ^ firstNonEmpty (dir ^ "/stderr"))
+              (* the last symbol at or before an address *)
+              fun named line = case StringCvt.scanString (Int.scan StringCvt.HEX) line of
+                    NONE => line
+                  | SOME a => if a>=jit andalso a<jitEnd then "(jit)"
+                       else #1 (List.foldl (fn ((b,name),(found,best)) => if b<=a andalso b>=best then (name,b) else (found,best)) ("?",0) code)
+              val frames=List.map named (lines (read (dir ^ "/stdout")))
+              val ()=write (dir ^ "/frames",String.concatWith "\n" frames ^ "\n")
+              fun after (name : string) names = case names of [] => NONE | n :: rest => if n=name then SOME rest else after name rest
+          in need (case frames of "p_print" :: next :: _ => inner next | _ => false,label ^ ": the caller of p_print is not SML code: " ^ String.concatWith " " frames);
+             need (isSome (Option.mapPartial (after "main") (after "jit_run" frames)),label ^ ": the walk does not go on to jit_run and main: " ^ String.concatWith " " frames) end
+    in walk ("native",fn e => e,"",String.isSubstring "#");
+       walk ("jit",setEnv ("RUNE_NATIVE_ONLY","1-1"),"--jit=all --jit-tier=2",fn n => n="(jit)") end
+
+  (* what the build of the compiler reads: rune.plan's files, the build
+     files themselves and the basis library *)
+  fun exeBootstrapInputs () =
+    let fun path line=case String.tokens Char.isSpace line of
+              "unit" :: _ :: p :: _ => SOME p | "input" :: p :: _ => SOME p | _ => NONE
+        val listed=List.filter (fn p => exists (fromRoot p)) (List.mapPartial path (lines (read (fromRoot "rune.plan"))))
+    in "rune.build" :: "build/config.sml" :: "lib/basis" :: List.filter (fn p => not (String.isPrefix "lib/basis/" p)) listed end
+  (* the compiler as an executable for Windows compiles itself there, from
+     a copy of its sources and the library on Windows' disk, to the bytes of
+     bin/rune.rbc; and makes there, with the runtime and no tool, an
+     executable of Windows, which is what --native alone makes on it *)
+  fun exeBootstrap () =
+    let val built=exeLogs "@bootstrap"
+        val ()=(rmTree built;mkdirs built)
+        val ()=exeMake "@bootstrap/made" (fn e => e) ["--native=x86_64-windows","--build","rune.build","--whole","--no-cache","-o",built ^ "/rune.exe"]
+        val stage=exeStage "@bootstrap"
+        val ()=wanted' (execute "exe/@bootstrap/copy" root "" (["cp","-r","--parents"] @ exeBootstrapInputs () @ [stage]))
+        val ()=(mkdirs (stage ^ "/bin");MatrixLoad.copy (built ^ "/rune.exe",stage ^ "/bin/rune.exe");runs (stage ^ "/bin/rune.exe"))
+        val ()=wanted' (executeIn (setEnv ("RUNEVM_OPTIONS","--heap-size 67108864")) "exe/@bootstrap/run" stage ""
+              [stage ^ "/bin/rune.exe","--lib","bin/../lib","--build","rune.build","--whole","--no-cache","-o","rune.rbc"])
+        val ()=need (same (fromRoot "bin/rune.rbc",stage ^ "/rune.rbc"),"the compiler on Windows makes other bytes than bin/rune.rbc")
+        val ()=wanted' (execute "exe/@bootstrap/runtime" root ""
+              ["cp","--parents","build/x86_64-windows/librunevm.a","build/x86_64-windows/native-link.txt","examples/hello.sml",stage])
+        val ()=wanted' (execute "exe/@bootstrap/native" stage ""
+              [stage ^ "/bin/rune.exe","--lib","bin/../lib","--native","examples/hello.sml","-o","hello.exe"])
+        val ()=runs (stage ^ "/hello.exe")
+        val (status,dir)=execute "exe/@bootstrap/hello" stage "" [stage ^ "/hello.exe"]
+    in wanted' (status,dir);
+       need (read (dir ^ "/stdout")="Hello, world!\n","an executable made on Windows prints " ^ firstNonEmpty (dir ^ "/stdout"));
+       rmTree stage end
+
   (* The wide-API C helper remains an independent oracle. SML owns its
      build/staging, VM matrix, deadlines and verdicts. *)
   val textOutput=run ^ "/windows-text"

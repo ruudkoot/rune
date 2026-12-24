@@ -7,11 +7,9 @@ struct
            | first::rest => ((if String.isSuffix ".sml" first then String.substring (first,0,size first-4) else first),args)
            | [] => raise Usage "opt [-o EXE] FILE.sml ..."
         val ()=need (not (null sources),"opt requires sources")
+        val ()=need (not (String.isSuffix ".rbc" output),"opt makes an executable, not a .rbc")
         val compiler=tool "RUNE" (fromRoot "bin/rune")
-        val optimizer=tool "RUNEOPT" (fromRoot "bin/runeopt")
-        val cwd=OS.FileSys.getDir ()
-        val status=inherited cwd (compiler @ ["--target=stack"] @ sources @ ["-o",output ^ ".rbc"])
-    in if status=0 then inherited cwd (optimizer @ [output ^ ".rbc","-o",output]) else status end
+    in inherited (OS.FileSys.getDir ()) (compiler @ ["--native"] @ sources @ ["-o",output]) end
   fun bisect args =
     let val compiler=ref "bin/rune-stack" val vm=ref "bin/runevm-stack"
         fun parse ("--rune"::value::rest)=(compiler:=value;parse rest)
@@ -54,7 +52,7 @@ struct
             else "repository\t" ^ repository ^ "\nrevision\t" ^ git ["rev-parse","HEAD"] ^ "\ndirty\t" ^ Int.toString (length (lines (git ["status","--porcelain"]))) ^ "\nidentity_scope\tselected tool repository at measurement time; payload hashes identify actual bytes\n")
         val ()=write (bundle ^ "/" ^ role ^ "-repository.tsv",record)
         fun sum file=hash file ^ "  " ^ file ^ "\n"
-        val payloads=["rune.rbc","rune.stack.rbc","rune.new.rbc","rune-mlton.bin","rune-polyml.bin","runevm","runevm-stack","runevm-new","runevm-native","runeopt-mlton","runeopt-mlton.bin"]
+        val payloads=["rune.rbc","rune.stack.rbc","rune.new.rbc","rune-mlton.bin","rune-polyml.bin","runevm","runevm-stack","runevm-new"]
         val paths=if repository="" then [] else List.filter exists (List.map (fn name => repository ^ "/bin/" ^ name) payloads)
         val ()=write (bundle ^ "/" ^ role ^ "-payloads.sha256",String.concat (List.map sum paths))
         val ()=if role<>"compiler" orelse repository="" orelse not (exists (repository ^ "/lib/basis/library.build")) then () else

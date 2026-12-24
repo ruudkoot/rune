@@ -2894,7 +2894,11 @@ struct
       (!Pass.level = 1 orelse !Pass.level = 2)
       andalso not (Option.isSome (!Pass.fuel))
       andalso not (Option.isSome (!Pass.only))
+      andalso null (!Pass.also)
       andalso !Target.intBits = 63
+      andalso null (MidOptions.settings ())
+      (* --native makes its code of the units compiled here (MidNative) *)
+      andalso not (!CompilerSettings.native)
 
   fun unitCodeDigest (coreHash : string, impDigest : string, meta : If.code_meta) : string =
     Pickle.hash (coreHash ^ "\000" ^ impDigest ^ "\000" ^ If.encodeCodeMeta meta)
@@ -4105,8 +4109,10 @@ struct
                     val codeSettings = St.codeSettings (opts, supDigest, evalDigest)
                     val codeKey = St.key ("code:" ^ libKey, [("iface", fp), ("core", coreHash), ("imp", impDigest)])
 
+                    (* (nor is there Low to make native code of in a unit's
+                       bytecode, --native) *)
                     fun lookupCode () : (If.code_meta * string * string) option =
-                      if not canReadStore then NONE
+                      if not canReadStore orelse !CompilerSettings.native then NONE
                       else
                         let
                           val holdsCode = St.holds {level = St.codeLintLevel (), current = fn _ => "?"}
@@ -4878,7 +4884,8 @@ struct
         produce = produce,
         onMismatch = fn () => Error "--verify-store: linked bytecode differs from store entry",
         say = sayLink
-      }
+      };
+      MidNative.write (out, Error)
     end
 
   fun compileInputToBytecode
@@ -5158,7 +5165,7 @@ struct
 
           val plan = compilePlanPhase ()
         in
-          case plan of
+          (case plan of
             PlanCached b => (writeBytes (out, b); sayLink "cached")
           | PlanUseBase {basePath, prefixCount, mainUnit, codeConfig, codeSettings, linkKey, verifyFullOpt} =>
               let
@@ -5258,7 +5265,8 @@ struct
                   else storeLinkWith (codeConfig, codeSettings, linkKey, outBytes)
               in
                 sayLink (if verify then "compiled (verified)" else "compiled")
-              end
+              end);
+          MidNative.write (out, Error)
         end
     end
 

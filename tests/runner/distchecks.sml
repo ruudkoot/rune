@@ -23,6 +23,11 @@ struct
            ("lib/json/.rune/cfg/key/entry", "stale cache\n"), ("lib/json/MLB/RI_GC/json.sml", "mlkit\n"),
            ("lib/json/__pycache__/x.pyc", "pyc\n"), ("lib/json/stray.rbc", "bytecode\n"),
            ("lib/stray.sml", "not a library\n"), ("lib/cache/made", "cached\n"),
+           ("native/x86_64-linux/librunevm.a", "linux archive\n"), ("native/x86_64-linux/native-link.txt", "linux table\n"),
+           ("native/x86_64-windows/librunevm.a", "windows archive\n"), ("native/x86_64-windows/native-link.txt", "windows table\n"),
+           ("native/aarch64-linux/librunevm.a", "arm archive\n"), ("native/aarch64-linux/native-link.txt", "arm table\n"),
+           ("native/tableless/librunevm.a", "no table beside it\n"),
+           ("gmp-license/COPYING", "GMP's\n"), ("gmp-license/COPYING.LESSERv3", "LGPL\n"), ("gmp-license/other", "no licence\n"),
            ("rune.rbc", "compiler\n"), ("rune-repl.img", "repl\n"),
            ("nolibrary/lib/gone/gone.sml", "structure Gone = struct end\n"), ("script-vm", "#!/bin/sh\necho no\n")]
         val () = List.app (fn arch => put dir ("vm-" ^ arch) ("vm-" ^ arch ^ "\n")) linuxArchitectures
@@ -50,12 +55,25 @@ struct
     in InstallChecks.execute dir label root ""
        ([fromRoot "bin/rune-build", "make-dist", "--version", version, "--out", dir ^ (if fixture then "/archives" else "/checked-" ^ label), "--lib", library,
           "--license", fromRoot "LICENSE", "--compiler", dir ^ "/rune.rbc", "--repl", dir ^ "/rune-repl.img"]
-          @ (if fixture then ["--fixture"] else []) @ flags @ extra) end
+          @ (if fixture then ["--fixture"] else ["--gmp-license", dir ^ "/gmp-license"]) @ flags @ extra) end
   fun pack label fixture version library linux windows=packWith [] label fixture version library linux windows
   fun maps good =
     let val dir = directory ()
     in (List.map (fn arch => (arch, dir ^ (if good then "/good-" else "/vm-") ^ arch)) linuxArchitectures,
         List.map (fn arch => (arch, dir ^ (if good then if arch = "x86_64" then "/good-win64" else "/good-win32" else "/exe-" ^ arch))) windowsArchitectures) end
+  (* what rune --native links with, of each target (make-dist --native), and
+     where the archives have it *)
+  fun natives () = List.concat (List.map (fn target => ["--native", target ^ "=" ^ directory () ^ "/native/" ^ target])
+                                         ["x86_64-linux", "x86_64-windows", "aarch64-linux"])
+  val nativeMembers =
+    List.concat (List.map (fn (at, target) => [("lib/rune/runtime/" ^ at ^ "librunevm.a", target ^ "/librunevm.a"),
+                                               ("lib/rune/runtime/" ^ at ^ "native-link.txt", target ^ "/native-link.txt")])
+                          [("", "x86_64-linux"), ("x86_64-windows/", "x86_64-windows"), ("aarch64-linux/", "aarch64-linux")])
+  (* GMP's licence (make-dist --gmp-license): its texts, and what of the
+     archive has GMP in it *)
+  fun licenses () = ["--gmp-license", directory () ^ "/gmp-license"]
+  val licenseMembers = List.map (fn text => ("lib/rune/licenses/gmp/" ^ text, "gmp-license/" ^ text)) ["COPYING", "COPYING.LESSERv3"]
+  val licenseNotice = "lib/rune/licenses/gmp/NOTICE"
   val libraryMembers = ["LICENSE", "VERSION", "lib/rune/basis/library.build", "lib/rune/basis/README.md", "lib/rune/basis/list.sml",
        "lib/rune/json/library.build", "lib/rune/json/README.md", "lib/rune/json/json.sml", "lib/rune/json/pkg/extra.sml",
        "lib/rune/rune-repl.img", "lib/rune/rune.rbc"]
@@ -241,6 +259,12 @@ struct
           [("registers/units", "e1.rbu\n"), ("registers/e1.rbu", "eval-reg\n"),
            ("stack/units", "e1.rbu\n"), ("stack/e1.rbu", "eval-stk\n"),
            (".done", ""), ("registers/e1.tmp-x", "half\n")]
+        val std = dir ^ "/stdlib"
+        val () = List.app (fn (path, text) => put std path text)
+          [("stdlib.manifest", "scheme/base.sld\n"), ("ifaces/scheme_base.cli", "iface\n"),
+           ("registers/scheme_base.rbu", "std-reg\n"), ("registers/base_r7rs.rbl", "link-reg\n"),
+           ("stack/scheme_base.rbu", "std-stk\n"), ("stack/base_r7rs.rbl", "link-stk\n"),
+           (".done", ""), ("registers/scheme_base.tmp-x", "half\n")]
         val snap = dir ^ "/snap"
         val () = List.app (fn (path, text) => put snap path text)
           [("c1/k1/e1", "unit1\n"), ("c1/units/about", "tool rscheme\n"),
@@ -266,7 +290,7 @@ struct
                        "packaged --rscheme-share without base.sld")
         val () = Scenarios.success (runPack "pack-fixture"
           ["--rscheme", directory () ^ "/rune.rbc", "--rscheme-share", share,
-           "--rscheme-support", sup, "--rscheme-eval-support", evl, "--rscheme-snapshot", snap])
+           "--rscheme-support", sup, "--rscheme-eval-support", evl, "--rscheme-stdlib", std, "--rscheme-snapshot", snap])
         val tarfile = dir ^ "/archives/rune-rscheme1-linux.tar.gz"
         val tar = ArchiveCheck.tar (ArchiveCheck.decode dir "rscheme.tar" ["gzip", "-dc", tarfile])
         val top = "rune-rscheme1-linux/"
@@ -278,11 +302,15 @@ struct
            "lib/rscheme/rscheme.support.layer/stack/u1.rbu", "lib/rscheme/rscheme.support.layer/stack/units",
            "lib/rscheme/rscheme.eval.layer/registers/e1.rbu", "lib/rscheme/rscheme.eval.layer/registers/units",
            "lib/rscheme/rscheme.eval.layer/stack/e1.rbu", "lib/rscheme/rscheme.eval.layer/stack/units",
+           "lib/rscheme/rscheme.stdlib.layer/stdlib.manifest", "lib/rscheme/rscheme.stdlib.layer/ifaces/scheme_base.cli",
+           "lib/rscheme/rscheme.stdlib.layer/registers/scheme_base.rbu", "lib/rscheme/rscheme.stdlib.layer/registers/base_r7rs.rbl",
+           "lib/rscheme/rscheme.stdlib.layer/stack/scheme_base.rbu", "lib/rscheme/rscheme.stdlib.layer/stack/base_r7rs.rbl",
            "lib/rscheme/rscheme.layer/c1/k1/e1", "lib/rscheme/rscheme.layer/c1/units/about"] rsMembers
         val () = need (List.all (fn m : ArchiveCheck.member =>
           (not (String.isPrefix (top ^ "lib/rscheme/rscheme.layer/") (#name m))
            andalso not (String.isPrefix (top ^ "lib/rscheme/rscheme.support.layer/") (#name m))
-           andalso not (String.isPrefix (top ^ "lib/rscheme/rscheme.eval.layer/") (#name m)))
+           andalso not (String.isPrefix (top ^ "lib/rscheme/rscheme.eval.layer/") (#name m))
+           andalso not (String.isPrefix (top ^ "lib/rscheme/rscheme.stdlib.layer/") (#name m)))
           orelse #mode m = 292) tar,
           "rscheme layers in Linux tar are not read-only")
         val zipfile = dir ^ "/archives/rune-rscheme1-windows.zip"
@@ -297,18 +325,23 @@ struct
            "lib/rscheme/rscheme.support.layer/stack/u1.rbu", "lib/rscheme/rscheme.support.layer/stack/units",
            "lib/rscheme/rscheme.eval.layer/registers/e1.rbu", "lib/rscheme/rscheme.eval.layer/registers/units",
            "lib/rscheme/rscheme.eval.layer/stack/e1.rbu", "lib/rscheme/rscheme.eval.layer/stack/units",
+           "lib/rscheme/rscheme.stdlib.layer/stdlib.manifest", "lib/rscheme/rscheme.stdlib.layer/ifaces/scheme_base.cli",
+           "lib/rscheme/rscheme.stdlib.layer/registers/scheme_base.rbu", "lib/rscheme/rscheme.stdlib.layer/registers/base_r7rs.rbl",
+           "lib/rscheme/rscheme.stdlib.layer/stack/scheme_base.rbu", "lib/rscheme/rscheme.stdlib.layer/stack/base_r7rs.rbl",
            "lib/rscheme/rscheme.layer/c1/k1/e1", "lib/rscheme/rscheme.layer/c1/units/about",
            "wrappers/rscheme.cmd"] wrs
         val cmdData = ArchiveCheck.decode dir "rscheme-cmd" ["unzip", "-p", zipfile, wtop ^ "wrappers/rscheme.cmd"]
         val () = need (String.isSubstring "\r\n" cmdData andalso String.isSubstring "..\\lib\\rscheme\\rscheme.rbc" cmdData
                        andalso String.isSubstring "..\\lib\\rscheme\\rscheme.support.layer" cmdData
                        andalso String.isSubstring "..\\lib\\rscheme\\rscheme.eval.layer" cmdData
+                       andalso String.isSubstring "..\\lib\\rscheme\\rscheme.stdlib.layer" cmdData
                        andalso String.isSubstring "..\\lib\\rscheme\\rscheme.layer" cmdData,
                        "Windows rscheme.cmd is missing CRLF or launcher commands")
         (* real end-to-end check: pack real rscheme, share/rscheme, support/eval/snapshot layers and bin/runevm *)
         val () = need (exists (fromRoot "bin/rscheme.rbc")
                        andalso isDir (fromRoot "bin/rscheme.support.layer")
                        andalso isDir (fromRoot "bin/rscheme.eval.layer")
+                       andalso isDir (fromRoot "bin/rscheme.stdlib.layer")
                        andalso isDir (fromRoot "bin/rscheme.layer"),
                        "no built rscheme or layers to ship (make rscheme)")
         val result = InstallChecks.execute dir "pack-real" root ""
@@ -318,6 +351,7 @@ struct
             "--rscheme", fromRoot "bin/rscheme.rbc", "--rscheme-share", fromRoot "share/rscheme",
             "--rscheme-support", fromRoot "bin/rscheme.support.layer",
             "--rscheme-eval-support", fromRoot "bin/rscheme.eval.layer",
+            "--rscheme-stdlib", fromRoot "bin/rscheme.stdlib.layer",
             "--rscheme-snapshot", fromRoot "bin/rscheme.layer",
             "--fixture"]
            @ List.concat (List.map (fn (arch, file) => ["--linux", arch ^ "=" ^ (if arch = "x86_64" then fromRoot "bin/runevm" else file)]) linux)
@@ -337,6 +371,10 @@ struct
         val shipped = filesOf layer
         val () = need (not (List.null shipped) andalso List.all (fn f => not (OS.FileSys.access (f, [OS.FileSys.A_WRITE]))) shipped,
                        "installed rscheme.layer is missing or not read-only")
+        val stdlibLayer = prefix ^ "/lib/rscheme/rscheme.stdlib.layer"
+        val stdlibShipped = filesOf stdlibLayer
+        val () = need (not (List.null stdlibShipped) andalso List.all (fn f => not (OS.FileSys.access (f, [OS.FileSys.A_WRITE]))) stdlibShipped,
+                       "installed rscheme.stdlib.layer is missing or not read-only")
         val work = dir ^ "/work"
         val () = put work "main.scm" "(import (scheme base) (scheme write))\n(write (+ 20 22))\n(newline)\n"
         val () = Scenarios.success (InstallChecks.execute dir "rscheme-version" work "" [prefix ^ "/bin/rscheme", "--version"])
@@ -344,8 +382,9 @@ struct
           [prefix ^ "/bin/rscheme", "--language=r7rs-small", "--show-units", "--store", dir ^ "/own-store", "main.scm", "-o", "main.rbc"]
         val () = Scenarios.success compiled
         val () = need (String.isSubstring "cached" (#errors compiled) orelse String.isSubstring "cached" (#output compiled),
-                       "installed rscheme did not take R7RS library units from rscheme.layer")
-        val () = need (filesOf layer = shipped, "installed rscheme wrote into read-only rscheme.layer")
+                       "installed rscheme did not take R7RS library units from its layers")
+        val () = need (filesOf layer = shipped andalso filesOf stdlibLayer = stdlibShipped,
+                       "installed rscheme wrote into a read-only layer")
         val () = Scenarios.output (InstallChecks.execute dir "rscheme-run" work "" [prefix ^ "/bin/runevm", "main.rbc"]) "42\n"
         val () = Scenarios.output (InstallChecks.execute dir "rscheme-interp" work ""
           [prefix ^ "/bin/rscheme", "--language=r7rs-small", "--store", dir ^ "/own-store", "main.scm"]) "42\n"
@@ -461,11 +500,9 @@ struct
         val unitsData = ArchiveCheck.decode dir "rlisp-units" ["unzip", "-p", zipfile, wtop ^ "lib/rlisp/rlisp.support.layer/registers/units"]
         val () = need (unitsData = "u1.rbu\n", "rlisp support layer units manifest retained build-tree path")
         val cmdData = ArchiveCheck.decode dir "rlisp-cmd" ["unzip", "-p", zipfile, wtop ^ "wrappers/rlisp.cmd"]
-        val () = need (String.isSubstring "\r\n" cmdData andalso String.isSubstring "..\\lib\\rlisp\\rlisp.rbc" cmdData
-                       andalso String.isSubstring "..\\lib\\rlisp\\rlisp.support.layer" cmdData
-                       andalso String.isSubstring "..\\lib\\rlisp\\rlisp.eval.layer" cmdData
-                       andalso String.isSubstring "..\\lib\\rlisp\\rlisp.stdlib.layer" cmdData
-                       andalso String.isSubstring "..\\lib\\rlisp\\rlisp.layer" cmdData,
+        val () = need (List.all (fn text => String.isSubstring text cmdData)
+                         ["\r\n", "\"L=%~dp0..\\lib\\rlisp\"", "runevm.exe\" --heap-size 67108864 \"%L%\\rlisp.rbc\"", "%L%\\rlisp.support.layer",
+                          "%L%\\rlisp.eval.layer", "%L%\\rlisp.stdlib.layer", "%L%\\rlisp.layer"],
                        "Windows rlisp.cmd is missing CRLF or launcher commands")
         (* real end-to-end check: pack real rlisp, share/rlisp, support/eval/stdlib/snapshot layers and bin/runevm *)
         val () = need (exists (fromRoot "bin/rlisp.rbc")
@@ -527,7 +564,7 @@ struct
   fun archives () =
     let val dir = directory ()
         val (linux, windows) = maps false
-        val () = Scenarios.success (pack "fixture-pack" true "test1" (dir ^ "/lib") linux windows)
+        val () = Scenarios.success (packWith (natives () @ licenses ()) "fixture-pack" true "test1" (dir ^ "/lib") linux windows)
         val tarfile = dir ^ "/archives/rune-test1-linux.tar.gz"
         val zipfile = dir ^ "/archives/rune-test1-windows.zip"
         val () = need (exists tarfile andalso exists zipfile, "distribution archive names differ")
@@ -535,7 +572,7 @@ struct
         val tar = ArchiveCheck.tar raw
         val top = "rune-test1-linux/"
         val expected = sort (List.map (fn name => top ^ name)
-                 ("install.sh" :: libraryMembers @ List.map (fn arch => "runtime/" ^ arch ^ "/runevm") linuxArchitectures))
+                 ("install.sh" :: licenseNotice :: libraryMembers @ List.map #1 (nativeMembers @ licenseMembers) @ List.map (fn arch => "runtime/" ^ arch ^ "/runevm") linuxArchitectures))
         val () = ArchiveCheck.memberNames expected (List.map (fn m : ArchiveCheck.member => #name m) tar)
         fun rejects name f = need (((f (); false) handle ArchiveCheck.Invalid _ => true), "archive checker accepted planted " ^ name)
         val first = 512 + ((size (#data (hd tar)) + 511) div 512) * 512
@@ -551,11 +588,17 @@ struct
           in need (#mode m = (if executable then 493 else 420) andalso #uid m = 0 andalso #gid m = 0 andalso #mtime m = 0,
                    "noncanonical tar metadata: " ^ name);
              if String.isSuffix ".sh" name orelse String.isSuffix ".sml" name orelse name = "VERSION"
-             then need (not (String.isSubstring "\r" (#data m)), "CR in Unix archive text: " ^ name) else () end) tar
+             then need (not (String.isSubstring "\r" (#data m)), "CR in Unix archive text: " ^ name) else ();
+             case List.find (fn (member, _) => member = name) nativeMembers of
+               SOME (_, from) => need (#data m = read (dir ^ "/native/" ^ from), "wrong bytes of a native runtime: " ^ name)
+             | NONE => ();
+             case List.find (fn (member, _) => member = name) licenseMembers of
+               SOME (_, from) => need (#data m = read (dir ^ "/" ^ from), "wrong bytes of GMP's licence: " ^ name)
+             | NONE => () end) tar
         val entries = ArchiveCheck.zip (ArchiveCheck.binary zipfile)
         val top = "rune-test1-windows/"
         val expected = sort (List.map (fn name => top ^ name)
-           (libraryMembers @ ["install.bat", "uninstall.bat", "register.ps1", "share/rune.ico", "wrappers/rune.cmd", "wrappers/rune-repl.cmd"]
+           (libraryMembers @ List.map #1 (nativeMembers @ licenseMembers) @ [licenseNotice, "install.bat", "uninstall.bat", "register.ps1", "share/rune.ico", "wrappers/rune.cmd", "wrappers/rune-repl.cmd"]
             @ List.map (fn arch => "runtime/" ^ arch ^ "/runevm.exe") windowsArchitectures))
         val () = ArchiveCheck.memberNames expected (List.map (fn m : ArchiveCheck.zipped => #name m) entries)
         fun crlf text =
@@ -650,13 +693,153 @@ struct
                                      ["sh", tree ^ "/rune-frozen2-linux/install.sh", "--prefix", prefix, "--uninstall"])
         val () = need (not (exists prefix), "the uninstall left the frozen layer")
     in say "PASS distribution/frozen-layer\n" end
+  (* An executable made from an unpacked release (rune --native;
+     docs/building.md, Distribution), and run: the compiler, the Basis Library
+     and the runtimes that are built, packed, installed, and moved, so that
+     nothing of the place it was installed in is found by its old name; with
+     no other program in reach than the ones the wrapper runs, so that no
+     compiler, assembler or linker helps. For Linux on x86-64, where it is
+     run, and for each other target whose runtime this tree has built, of
+     which the kind of file is looked at (they are run by exe-aarch64/* and,
+     from a release installed on Windows, by dist/windows-native). A target
+     whose runtime the release lacks is refused by the name of what is
+     missing. *)
+  fun packRelease dir version runtimes (vm, exe) =
+    let val (linux, windows) = maps false
+        fun copyDir (from, to) =
+          if isDir from then (mkdirs to; List.app (fn n => copyDir (from ^ "/" ^ n, to ^ "/" ^ n)) (entries from))
+          else write (to, read from)
+        val () = InstallChecks.openTree dir
+        val () = rmTree dir
+        val () = mkdirs dir
+        val () = copyDir (fromRoot "lib/basis", dir ^ "/real-lib/basis")
+        fun real (map, option, file) = List.concat (List.map (fn (arch, other) =>
+              [option, arch ^ "=" ^ (if arch = "x86_64" then getOpt (Option.map fromRoot file, other) else other)]) map)
+    in Scenarios.success (InstallChecks.execute dir "pack-real" root ""
+         ([fromRoot "bin/rune-build", "make-dist", "--version", version, "--out", dir ^ "/real", "--lib", dir ^ "/real-lib",
+           "--license", fromRoot "LICENSE", "--compiler", fromRoot "bin/rune.rbc", "--repl", directory () ^ "/rune-repl.img", "--fixture"]
+          @ List.concat (List.map (fn (target, at) => ["--native", target ^ "=" ^ fromRoot at]) runtimes)
+          @ real (linux, "--linux", vm) @ real (windows, "--windows", exe))) end
+  val hello = "val () = print (\"Hello from a release: \" ^ IntInf.toString (IntInf.pow (3, 100)) ^ \"\\n\")\n"
+  val helloOutput = "Hello from a release: 515377520732011331036461129765621272702107522001\n"
+  fun native () =
+    let val dir = directory () ^ "/native-release"
+        val built = List.filter (fn (_, at) => exists (fromRoot (at ^ "/native-link.txt")))
+                                [("x86_64-linux", "build"), ("x86_64-windows", "build/x86_64-windows"), ("aarch64-linux", "build/aarch64-linux")]
+        fun has target = List.exists (fn (t, _) => t = target) built
+        val () = need (has "x86_64-linux", "no runtime of rune --native to ship (make native-runtime)")
+        val () = packRelease dir "native1" built (SOME "bin/runevm", NONE)
+        val tree = dir ^ "/tree"
+        val () = mkdirs tree
+        val () = Scenarios.success (InstallChecks.execute dir "extract" root "" ["tar", "-xzf", dir ^ "/real/rune-native1-linux.tar.gz", "-C", tree])
+        val () = Scenarios.success (InstallChecks.execute dir "install" root ""
+                   ["sh", tree ^ "/rune-native1-linux/install.sh", "--prefix", dir ^ "/first prefix", "--arch", "x86_64"])
+        val prefix = dir ^ "/moved prefix"
+        val () = OS.FileSys.rename {old = dir ^ "/first prefix", new = prefix}
+        val () = rmTree tree
+        val work = dir ^ "/work"
+        val () = put work "hello.sml" hello
+        (* the executables it makes start where its VM does: on glibc 2.34
+           (runtime/sys/glibc_floor.h), whatever it was built on *)
+        val table = read (prefix ^ "/lib/rune/runtime/native-link.txt")
+        val () = List.app (fn line => case String.tokens Char.isSpace line of
+            [_, symbol, _, version] =>
+              (case List.map Int.fromString (String.tokens (fn c => c = #".") (if String.isPrefix "GLIBC_" version then String.extract (version, 6, NONE) else "")) of
+                 SOME major :: SOME minor :: _ => need (major < 2 orelse (major = 2 andalso minor <= 34), "an executable would need " ^ symbol ^ "@" ^ version)
+               | _ => ())
+          | _ => ()) (String.fields (fn c => c = #"\n") table)
+        (* what the wrapper's shell asks for, and nothing else *)
+        val tools = dir ^ "/tools"
+        val () = mkdirs tools
+        val () = Scenarios.success (InstallChecks.execute dir "tools" root "" ["sh", "-c", "ln -s \"$(command -v dirname)\" \"$1/dirname\"", "sh", tools])
+        fun make label args = InstallChecks.execute dir label work ""
+              (["/usr/bin/env", "PATH=" ^ tools, "/bin/sh", prefix ^ "/bin/rune"] @ args)
+        val () = Scenarios.success (make "make-linux" ["--native", "hello.sml", "-o", "hello"])
+        val () = OS.FileSys.rename {old = prefix, new = dir ^ "/away"}
+        val () = Scenarios.output (InstallChecks.execute dir "run-linux" work "" [work ^ "/hello"]) helloOutput
+        val () = OS.FileSys.rename {old = dir ^ "/away", new = prefix}
+        fun other (target, file, kind) =
+          let val result = make ("make-" ^ target) ["--native=" ^ target, "hello.sml", "-o", file]
+          in if has target then (Scenarios.success result; need (kind (read (work ^ "/" ^ file)), "not an executable of " ^ target))
+             else need (#status result <> 0 andalso String.isSubstring ("/lib/rune/runtime/" ^ target) (#errors result),
+                        "a release without the runtime of " ^ target ^ " does not name it: " ^ #errors result) end
+        val () = other ("x86_64-windows", "hello.exe", fn s => String.isPrefix "MZ" s)
+        val () = other ("aarch64-linux", "hello-arm", fn s => String.isPrefix "\127ELF" s andalso String.sub (s, 18) = #"\183")
+    in say ("PASS distribution/native-executable: " ^ String.concatWith ", " (List.map #1 built) ^ "\n") end
+  (* the same on Windows, where the release is installed by install.bat and
+     its rune.cmd makes the executable of the machine it runs on; and what
+     the wrappers of the other front ends give theirs, with a program in the
+     place of each that prints it *)
+  fun windowsNative () =
+    let val dir = directory () ^ "/native-windows"
+        val () = packRelease dir "native2" [("x86_64-windows", "build/x86_64-windows")] (NONE, SOME "bin/runevm.exe")
+        val stage = WindowsDir.directory () ^ "/dist-native-" ^ SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
+        val () = need (not (exists stage), "Windows staging path already exists")
+        val () = mkdirs (stage ^ "/work")
+        val () = Scenarios.success (InstallChecks.execute dir "extract" root "" ["unzip", "-q", dir ^ "/real/rune-native2-windows.zip", "-d", stage])
+        val () = Scenarios.success (InstallChecks.execute dir "install" stage ""
+              ["cmd.exe", "/c", "set RUNE_INSTALL_PAUSE=1&& call rune-native2-windows\\install.bat --prefix prefix --arch x86_64 --no-register"])
+        val () = put stage "work/hello.sml" hello
+        val () = Scenarios.success (InstallChecks.execute dir "make" (stage ^ "/work") ""
+              ["cmd.exe", "/c", "call ..\\prefix\\bin\\rune.cmd --native hello.sml -o hello.exe"])
+        val () = put stage "work/words.sml" "val () = List.app (fn a => print (a ^ \"\\n\")) (CommandLine.arguments ())\n"
+        val () = Scenarios.success (InstallChecks.execute dir "words" (stage ^ "/work") ""
+              ["cmd.exe", "/c", "call ..\\prefix\\bin\\rune.cmd words.sml -o words.rbc"])
+        val () = List.app (fn name =>
+          let val lib = stage ^ "/prefix/lib/" ^ name
+              val cmd = stage ^ "/prefix/bin/" ^ name ^ ".cmd"
+              val () = mkdirs lib
+              val () = write (lib ^ "/" ^ name ^ ".rbc", read (stage ^ "/work/words.rbc"))
+              val () = write (cmd, String.translate (fn #"\n" => "\r\n" | c => str c) (read (fromRoot ("scripts/dist-" ^ name ^ ".cmd"))))
+              val given = InstallChecks.execute dir ("wrapper-" ^ name) (stage ^ "/work") ""
+                    ["cmd.exe", "/c", "call ..\\prefix\\bin\\" ^ name ^ ".cmd --native hello -o out"]
+              val () = Scenarios.success given
+              val words = String.tokens (fn c => c = #"\n" orelse c = #"\r") (#output given)
+              fun named option at = (case List.drop (words, at) of w :: dir :: _ => w = option andalso String.isSuffix (if at = 0 then "\\lib\\" ^ name else "\\lib\\rune\\runtime") dir
+                                                                 | _ => false) handle Subscript => false
+              val () = need (named "--share" 0 andalso named "--runtime" 2 andalso List.drop (words, 4) = ["--native", "hello", "-o", "out"],
+                             name ^ ".cmd gives " ^ String.concatWith " " words)
+              val () = OS.FileSys.remove cmd
+          in rmTree lib end) ["rhc", "rprolog", "rscheme", "rlisp"]
+        val () = Scenarios.success (InstallChecks.execute dir "uninstall" (stage ^ "/prefix") "" ["cmd.exe", "/c", "uninstall.bat"])
+        val ran = InstallChecks.execute dir "run" (stage ^ "/work") "" [stage ^ "/work/hello.exe"]
+        val () = Scenarios.success ran
+        val () = need (Hosts.trim (#output ran) = Hosts.trim helloOutput, "the executable of an installed release on Windows said " ^ #output ran)
+        val () = need (not (exists (stage ^ "/prefix")), "Windows uninstall left the runtime of rune --native")
+        val () = rmTree stage
+    in say "PASS distribution/windows-native-executable\n" end
   fun rejectedMetadata () =
     let val dir = directory ()
         val (linux, windows) = maps false
         val missing = pack "no-library" true "test1" (dir ^ "/nolibrary/lib") linux windows
         val () = need (#status missing <> 0 andalso String.isSubstring "no library.build" (#errors missing), "packaged libraries with no build")
         val version = pack "bad-version" true "../x" (dir ^ "/lib") linux windows
-    in need (#status version <> 0, "packaged an unsafe version") end
+        val () = need (#status version <> 0, "packaged an unsafe version")
+        fun rejects label fixture value message =
+          let val (linux, windows) = maps (not fixture)
+              val result = packWith ["--native", value] label fixture "test1" (dir ^ "/lib") linux windows
+          in need (#status result <> 0 andalso String.isSubstring message (#errors result), "accepted or misdiagnosed a native runtime: " ^ label) end
+        (* (a real one is an archive, and has GMP in it, as a VM is shipped) *)
+        val ar = "!<arch>\nintinf.o __gmpz_mul\n"
+        val () = List.app (fn (path, text) => put dir path text)
+          [("bad-native/text/librunevm.a", "no archive\n"), ("bad-native/text/native-link.txt", "needed libc.so.6\n"),
+           ("bad-native/shared/librunevm.a", ar), ("bad-native/shared/native-link.txt", "needed libgmp.so.10\nfunc __gmpz_mul\n"),
+           ("bad-native/none/librunevm.a", "!<arch>\nintinf.o\n"), ("bad-native/none/native-link.txt", "needed libc.so.6\n"),
+           ("good-native/librunevm.a", ar), ("good-native/native-link.txt", "needed libc.so.6\n")]
+    in rejects "native-target" true ("x86_64-macos=" ^ dir ^ "/native/x86_64-linux") "not of x86_64-macos";
+       rejects "native-table" true ("aarch64-linux=" ^ dir ^ "/native/tableless") "native-link.txt (make native-runtime-dist)";
+       rejects "native-text" false ("x86_64-linux=" ^ dir ^ "/bad-native/text") "is not an archive";
+       rejects "native-shared-gmp" false ("x86_64-linux=" ^ dir ^ "/bad-native/shared") "has no GMP linked in";
+       rejects "native-no-gmp" false ("x86_64-linux=" ^ dir ^ "/bad-native/none") "has no GMP linked in";
+       let val (linux, windows) = maps true
+       in Scenarios.success (packWith ["--native", "x86_64-linux=" ^ dir ^ "/good-native"] "native-good" false "test1" (dir ^ "/lib") linux windows) end;
+       (* GMP goes in no archive without its licence *)
+       List.app (fn (label, texts, message) =>
+                   let val (linux, windows) = maps true
+                       val result = packWith ["--gmp-license", texts] label false "test1" (dir ^ "/lib") linux windows
+                   in need (#status result <> 0 andalso String.isSubstring message (#errors result), "packaged GMP without its licence: " ^ label) end)
+                [("license-missing", "", "the archives have GMP in them"), ("license-none", dir ^ "/lib", "no texts of GMP's licence")];
+       say "PASS distribution/rejected-metadata\n" end
   fun binaryHeaders () =
     let val dir = directory ()
         val (linux, windows) = maps true
@@ -722,9 +905,14 @@ struct
         val () = need (not (String.isSubstring root wrapper) andalso not (String.isSubstring dir wrapper), "installed wrapper depends on archive/source tree")
         val () = need (String.isSubstring ("note: " ^ prefix ^ "/bin is not on your PATH") (#output installed), "installer omitted the PATH note")
         val expectedRune = "#!/bin/sh\nd=$(dirname \"$0\")\n[ \"$1\" = -i ] && shift && exec \"$d/rune-repl\" \"$@\"\n"
-                         ^ "exec \"$d/runevm\" --heap-size 67108864 \"$d/../lib/rune/rune.rbc\" --lib \"$d/../lib/rune\" \"$@\"\n"
+                         ^ "exec \"$d/runevm\" --heap-size 67108864 \"$d/../lib/rune/rune.rbc\" --lib \"$d/../lib/rune\" "
+                         ^ "--runtime \"$d/../lib/rune/runtime\" \"$@\"\n"
         val expectedRepl = "#!/bin/sh\nd=$(dirname \"$0\")\nexec \"$d/runevm\" --heap-size 67108864 --restore \"$d/../lib/rune/rune-repl.img\" -- \"$@\"\n"
         val () = need (wrapper = expectedRune andalso read (prefix ^ "/bin/rune-repl") = expectedRepl, "distribution wrapper bytes differ")
+        val () = List.app (fn (member, from) => need (same (dir ^ "/native/" ^ from, prefix ^ "/" ^ member), "installed native runtime differs: " ^ member))
+                          nativeMembers
+        val () = List.app (fn (member, from) => need (same (dir ^ "/" ^ from, prefix ^ "/" ^ member), "installed licence differs: " ^ member)) licenseMembers
+        val () = need (String.isSubstring "librunevm.a" (read (prefix ^ "/" ^ licenseNotice)), "the installed notice does not say what has GMP in it")
         val () = Scenarios.success (invoke "reinstall" (fn e => e) ["--prefix", prefix, "--arch", "ppc64"])
         val () = need (same (stage ^ "/runtime/ppc64/runevm", prefix ^ "/bin/runevm"), "reinstall did not replace the runtime")
         val () = Scenarios.success (invoke "uninstall" (fn e => e) ["--prefix", prefix, "--uninstall"])

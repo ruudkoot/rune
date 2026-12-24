@@ -1,0 +1,47 @@
+(* run: alone *)
+(* The tags of two values compared where the tag of one was taken long before: what gvn leaves of two uses of = at
+   one datatype on one value, `#ran o = SOME 124 orelse ... #ran r = #ran o` (FunctorGen.judge of the tests' runner;
+   ir-and-optimization M4). g5 tests v1 for tag 1, comes together again in j1, where v1 has another tag on two of the
+   ways, and compares v2's tag with the one of v1 it has; where they are the same and v2's is 1, both are taken apart.
+   RegVerify, from level 1 of the lint, read a comparison of tags only in the two instructions before it, and refused
+   the decon of v1: a test says not 1, of the way from g5's first test. It numbers the values, so that the comparison
+   is of v1's tag wherever that was taken, and a test of v2's tag there is one of v1's. *)
+(datatype t () (0 "N") (1 "S" : int))
+(funs
+  (fn g5 ((v1 : t) (v2 : t)) : int
+    (let (v3 : int) (tag v1)
+    (let (v4 : bool) (prim imm_eq v3 1 : (int * int) -> bool)
+    (join j1 ((v5 : bool))
+      (if v5
+        (return 1000)
+        (let (v6 : int) (tag v2)
+        (let (v7 : bool) (prim imm_eq v6 v3 : (int * int) -> bool)
+        (if v7
+          (case v2
+            (1
+              (let (v8 : int) (decon 1 v2 : t)
+              (let (v9 : int) (decon 1 v1 : t)
+              (return (prim int_sub v8 v9 : (int * int) -> int)))))
+            (else (return 2000)))
+          (return 3000)))))
+    (if v4
+      (let (v10 : int) (decon 1 v1 : t)
+      (let (v11 : bool) (prim imm_eq v10 124 : (int * int) -> bool)
+      (jump j1 v11)))
+      (jump j1 (con0 0 : bool))))))))
+(funs
+  (fn g6 ((v20 : t) (v21 : t)) : unit
+    (let (v22 : int) (app g5 v20 v21)
+    (let (v23 : string) (prim int_to_string v22 : int -> string)
+    (let (v24 : unit) (prim print v23 : string -> unit)
+    (return (prim print "\n" : string -> unit)))))))
+(val g1 : unit
+  (let (v30 : t) (con 1 5 : t)
+  (let (v31 : t) (con 1 9 : t)
+  (let (v32 : t) (con 1 124 : t)
+  (let (v33 : unit) (app g6 v30 v31)
+  (let (v34 : unit) (app g6 v31 v30)
+  (let (v35 : unit) (app g6 v32 v32)
+  (let (v36 : unit) (app g6 (con0 0 : t) (con0 0 : t))
+  (let (v37 : unit) (app g6 (con0 0 : t) v30)
+  (return (app g6 v30 (con0 0 : t))))))))))))

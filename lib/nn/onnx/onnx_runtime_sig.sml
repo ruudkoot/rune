@@ -5,7 +5,7 @@
    External equivalents: ONNX Runtime (onnxruntime.InferenceSession),
    Rust `ort::Session` / `tract`.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ONNX_RUNTIME =
 sig
   (* Compiled, topologically sorted ONNX execution session. *)

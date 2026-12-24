@@ -1872,7 +1872,12 @@ removes allocations.
 ### D11. `runeopt`
 
 **Decided (2026-10-12): B, as recommended.** Whether to retire `runeopt` (C)
-stays open.
+stayed open.
+
+**Now C (decided 2026-12-20).** The ir-and-optimization roadmap's D34 A
+([performance/ir-and-optimization.md](performance/ir-and-optimization.md))
+retires it once native code made from `Low` passes its tests: `rune --native`
+does ([native.md](../native.md)), and that roadmap's M19 removed `runeopt`.
 
 `runeopt` translates the stack bytecode to native code. The owner kept it
 in heap-layout's D11, against a recommendation to retire it. Measured
@@ -2636,7 +2641,8 @@ What fits no plan above:
      7, and its theories from 3.5 to 5.1 times to about 2.6 to 3.8.
    * MLton's and Poly/ML's 10 to 17 instructions per call are only
      reachable with native frames.
-7. **`runeopt` falls behind** under D11 B. That is the owner's call.
+7. **`runeopt` falls behind** under D11 B. That was the owner's call: it is
+   retired (D11 C).
 
 ## Measuring
 

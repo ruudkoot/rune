@@ -95,6 +95,7 @@ static void landings_forget(JitProgram *jit) {
     jit->nseen_used = 0;
 }
 static VM *the_vm;
+void nat_load(VM *vm, JitProgram *jit);
 
 static void jit_make(VM *vm, JitProgram *jit) {
     Program *p = &vm->prog;
@@ -138,9 +139,6 @@ static void jit_make(VM *vm, JitProgram *jit) {
     landings_forget(jit);
     jit->code_used = jit->code_mem ? jit->code_used : 0;
     memset(jit->apply_shared, 0, sizeof jit->apply_shared);   /* (the program's stubs may be others) */
-    /* what each function's calls must fill: worked out for all now, since
-       a call through a closure reads it from the table at run time */
-    if (jit->fill_from) for (uint32_t i = 0; i < p->nfuncs; i++) jit_fill_from(vm, jit, i);
     jit->all_meta = 1;
     for (uint32_t i = 0; i < p->nfuncs; i++) if (!p->funcs[i].has_meta) jit->all_meta = 0;
     jit->profile = vm->jit.profile;
@@ -156,6 +154,19 @@ static void jit_make(VM *vm, JitProgram *jit) {
     jit->work_threshold = vm->jit.work ? vm->jit.work : DEFAULT_WORK;
     jit->stress = vm->jit.stress;
     jit->deopt_stress = vm->jit.deopt_stress;
+    /* the native code made ahead of time (jit/aot.c: runevm --native, a
+       native executable's): once, into the program it was made of, and
+       before the JIT compiles a function, whose code jumps straight into a
+       callee's as it then is; and the ranges of the code are in the order
+       of their places (jit_landing_info), an executable's text below the
+       region in its bss */
+    static int native_loaded;
+    if (!native_loaded) { native_loaded = 1; nat_load(vm, jit); }
+    /* what each function's calls must fill, where one has no arity in the
+       section: worked out now for all that have no native code (which needs
+       nothing filled, nat_load), since a call through a closure then reads
+       it from the table at run time */
+    if (jit->fill_from && !jit->all_meta) for (uint32_t i = 0; i < p->nfuncs; i++) jit_fill_from(vm, jit, i);
     if (vm->jit.mode == JIT_ALL) {
         /* --jit-only=LO-HI compiles functions LO to HI alone: for finding,
            by halving, a function whose code is wrong; =odd or =even
@@ -176,8 +187,9 @@ static void jit_make(VM *vm, JitProgram *jit) {
 }
 
 /* --jit-perf-map: a line per function compiled, in the form perf reads
-   (tools/perf/Documentation/jit-interface.txt): start, size, name */
-static void perf_map(VM *vm, JitProgram *jit, uint32_t f) {
+   (tools/perf/Documentation/jit-interface.txt): start, size, name; the
+   native code's functions are named jit3 */
+void jit_perf_map(VM *vm, JitProgram *jit, uint32_t f) {
     static FILE *map;
     if (!map) {
         char name[64];
@@ -199,7 +211,7 @@ void jit_tier_up(VM *vm, JitProgram *jit, uint32_t f) {
     if (jit->full || jit->codes[f].entry) return;
     clock_t t0 = clock();
     if (!jit_compile_tier(vm, jit, f, tier_of(vm)) && jit->code_used + (1u << 20) > jit->code_top) jit->full = 1;
-    else if (vm->jit.perf_map && jit->codes[f].entry) perf_map(vm, jit, f);
+    else if (vm->jit.perf_map && jit->codes[f].entry) jit_perf_map(vm, jit, f);
     jit->compile_seconds += (double)(clock() - t0) / CLOCKS_PER_SEC;
 }
 
@@ -272,7 +284,7 @@ int jit_landing_info(VM *vm, Value w, uint32_t *func, uint32_t *pc) {
     *pc = co->land_pcs[x];
     if (!seen->word) jit->seen_used[jit->nseen_used++] = slot;   /* (at most JIT_SEEN: a slot once, till forgotten) */
     seen->word = w; seen->func = *func; seen->pc = *pc;
-    seen->below = REG_HEADER + vm->prog.funcs[*func].nlocals;
+    seen->below = REG_HEADER + vm_compiled_slots(&vm->prog.funcs[*func]);
     jit->walked_landings++;
     return 1;
 }
@@ -354,15 +366,22 @@ static void jit_grow(VM *vm, JitProgram *jit) {
     }
     jit->code = p->code;
     jit->nfuncs = n;
-    if (jit->fill_from) for (uint32_t i = old; i < n; i++) jit_fill_from(vm, jit, i);
     for (uint32_t i = old; i < n; i++) if (!p->funcs[i].has_meta) jit->all_meta = 0;
+    if (jit->fill_from && !jit->all_meta) for (uint32_t i = 0; i < n; i++) jit_fill_from(vm, jit, i);   /* (those it has are kept) */
     if (vm->jit.mode == JIT_ALL && !vm->jit.only)
         for (uint32_t i = old; i < n; i++) jit_tier_up(vm, jit, i);
 }
 
 JitProgram *jit_program(VM *vm) {
     if (vm->jit.mode == JIT_DEFAULT) vm->jit.mode = JIT_DEFAULT_MODE;
-    if (vm->jit.mode == JIT_OFF) return NULL;
+    if (vm->jit.mode == JIT_OFF) {
+        /* native code (runevm --native) is placed among the JIT's */
+        if (vm->jit.native || vm->linked) { fprintf(stderr, "runevm: --native: not with --jit=off\n"); exit(2); }
+        return NULL;
+    }
+    /* native code is never taken back: its frames are not the bytecode's,
+       which the interpreter would take them up as (jit_invalidate) */
+    if ((vm->jit.native || vm->linked) && vm->jit.stress) { fprintf(stderr, "runevm: --native: not with --jit-stress\n"); exit(2); }
     if (!the_program) {
         the_program = calloc(1, sizeof(JitProgram));
         if (!the_program) { fprintf(stderr, "runevm: out of memory (JIT)\n"); exit(2); }
@@ -515,3 +534,14 @@ int jit_check(void) {
     printf("jit-check: ok\n");
     return 0;
 }
+
+/* the native code made ahead of time (lib/native; ir-and-optimization
+   M13): x86-64 alone */
+#if defined(__x86_64__) || (defined(__aarch64__) && !defined(_WIN32))
+#include "jit/aot.c"
+#else
+void nat_load(VM *vm, JitProgram *jit) {
+    (void)jit;
+    if (vm->jit.native || vm->linked) { fprintf(stderr, "runevm: --native: no native code on this machine\n"); exit(2); }
+}
+#endif

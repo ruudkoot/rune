@@ -6,7 +6,7 @@
    sklearn.discriminant_analysis, sklearn.naive_bayes, sklearn.kernel_ridge,
    `LIBLINEAR`, R `glmnet`/`MASS::lda`, Julia MLJLinearModels.jl.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_LINEAR =
 sig
   (* ---- Configuration Types & Abstract Models ---- *)

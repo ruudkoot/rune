@@ -1,0 +1,42 @@
+(* after simplify *)
+(funs
+  (fn g1 ((v1 : int)) : int "sq"
+    (return (prim int_mul v1 v1 : (int * int) -> int))))
+(funs
+  (fn g2 ((v2 : int * int)) : int "first"
+    (let (v3 : int) (select 0 v2)
+    (return v3))))
+(funs
+  (fn g3 ((v4 : int * int * (int * int))) : int "f"
+    (let (v5 : int) (select 0 v4)
+    (let (v6 : int) (select 1 v4)
+    (let (v7 : int * int) (select 2 v4)
+    (let (v8 : int) (prim int_mul v5 v6 : (int * int) -> int)
+    (let (v9 : int) (prim int_div v5 v6 : (int * int) -> int)
+    (let (v10 : int) (prim int_add v8 v9 : (int * int) -> int)
+    (let (v11 : int) (select 0 v7)
+    (let (v12 : int) (prim int_add v10 v11 : (int * int) -> int)
+    (let (v13 : int) (app g1 v5)
+    (let (v14 : int) (prim int_add v13 v13 : (int * int) -> int)
+    (let (v15 : int) (prim int_add v12 v12 : (int * int) -> int)
+    (return (prim int_add v15 v14 : (int * int) -> int)))))))))))))))
+(funs
+  (fn g4 ((v16 : int ref)) : int "g"
+    (let (v17 : int) (prim ref_get v16 : int ref -> int)
+    (return (prim int_add v17 v17 : (int * int) -> int)))))
+(funs
+  (fn g5 ((v18 : int * int)) : (int * int) * (int * int) "t"
+    (let (v19 : int) (select 0 v18)
+    (let (v20 : int) (select 1 v18)
+    (let (v21 : int * int) (tuple v19 v20)
+    (return (tuple v21 v21)))))))
+(val g6 : int
+  (let (v22 : int * int) (tuple 5 6)
+  (let (v23 : int * int * (int * int)) (tuple 3 4 v22)
+  (let (v24 : int) (app g3 v23)
+  (let (v25 : int ref) (prim ref_new 7 : int -> int ref)
+  (let (v26 : int) (app g4 v25)
+  (return (prim int_add v24 v26 : (int * int) -> int))))))))
+(val g7 : (int * int) * (int * int)
+  (let (v27 : int * int) (tuple 8 9)
+  (return (app g5 v27))))

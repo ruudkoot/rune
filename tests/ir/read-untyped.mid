@@ -1,0 +1,30 @@
+(* run: alone *)
+(* A global read first as an argument, which Lower gives no type, and then matched, at its type (units/
+   mod.functor.functions_sets at -O0: IntSet.toList s, then a case of s). LowShapes takes the reads of g2 for one value
+   and kept what the test says of it by the first of them, of which it knew no datatype and so no tags, and refused the
+   decon after the test: where no test of its tag comes first. It keeps it by a read whose datatype it knows. *)
+(datatype t () (0 "N") (1 "S" : int))
+(val g2 : t
+  (let (v40 : int) (prim string_size "four" : string -> int)
+  (return (con 1 v40 : t))))
+(funs
+  (fn g5 ((v1 : t)) : int
+    (case v1
+      (1
+        (let (v2 : int) (decon 1 v1 : t)
+        (return (prim int_add v2 1 : (int * int) -> int))))
+      (else (return 0)))))
+(funs
+  (fn g6 ((v3 : unit)) : int
+    (let (v4 : int) (app g5 g2)
+    (let (v5 : t) g2
+    (case v5
+      (1
+        (let (v6 : int) (decon 1 v5 : t)
+        (return (prim int_mul v6 v4 : (int * int) -> int))))
+      (else (return v4)))))))
+(val g1 : unit
+  (let (v7 : int) (app g6 ())
+  (let (v8 : string) (prim int_to_string v7 : int -> string)
+  (let (v9 : unit) (prim print v8 : string -> unit)
+  (return (prim print "\n" : string -> unit))))))

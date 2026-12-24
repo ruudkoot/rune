@@ -26,7 +26,8 @@ default JIT level (tier 2), and `rune:stack` the stack bytecode on
 interpreter alone is `rune` with `RUNEVM_JIT=off` in the environment. Timing defaults to
 the four primary systems; counts and runtime statistics default to Rune's
 four engines, `rune`, `rune:jit` (the matrix's all-functions tier-2
-wrapper), `rune:stack` and `rune:opt`. Standalone `xc1` measurements
+wrapper), `rune:stack` and `rune:native`, the program's native code, which
+counts allocations and no instructions. Standalone `xc1` measurements
 remain unavailable pending an export adapter for its generated library;
 requests are recorded as missing configurations.
 

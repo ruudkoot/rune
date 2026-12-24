@@ -21,7 +21,7 @@ struct
         val ()=if action="time" then need (not (List.exists (fn option => List.exists (fn bad => bad=option) ["--count","--stats","--jit-stats","--trace"]) (CommandWords.split options)),"instrumented VM options require a separate count/stats run") else ()
         val ()=need (action="count" orelse not (!update),"budgets apply only to count runs")
         val ()=if !mode="fresh" then rounds:=1 else ()
-        val ()=if action="time" then () else (samples:=1;rounds:=1;mode:="fresh";if !configs="rune,native:mlton,native:smlnj-legacy,native:polyml" then configs:="rune,rune:jit,rune:stack,rune:opt" else ())
+        val ()=if action="time" then () else (samples:=1;rounds:=1;mode:="fresh";if !configs="rune,native:mlton,native:smlnj-legacy,native:polyml" then configs:="rune,rune:jit,rune:stack,rune:native" else ())
         val parent=fromRoot "tests/out/benchmarks" val ()=mkdirs parent
         val output=parent ^ "/measurement." ^ Date.fmt "%Y%m%d-%H%M%S" (Date.fromTimeUniv (Time.now ())) ^ "-" ^ SysWord.toString (Posix.Process.pidToWord (Posix.ProcEnv.getpid ()))
         val ()=mkdirs output val ()=say ("BENCH MEASUREMENT " ^ output ^ "\n")
@@ -116,14 +116,10 @@ struct
                     val baseEnv=setEnv ("RUNEVM_OPTIONS",options)
                     val (compile,runCommand,runFile,compilePhase)=
                      if kind="rune" then
-                       let val compiled=phase entry quota (bundle ^ "/compile") "" (compiler::("-O" ^ !level)::"--lint"::sourceList @ ["-o",bundle ^ "/prog.rbc"]) baseEnv
-                       in if host<>"opt" orelse #status compiled<>0 then (compiled,runtime,bundle ^ "/prog.rbc","compile") else
-                         let val category=MeasureCommon.category {status= #status compiled,output= #output compiled,errors= #errors compiled,failure="compile-error"}
-                             val ()=record name (!id) (bundle ^ "/compile") "compile" 0 0 category NONE ["-","-","-"]
-                             val opt=env ("RUNEOPT",fromRoot "bin/runeopt-mlton")
-                             val ()=write (bundle ^ "/native-compiler.sha256",sum opt) val _=MeasureBasics.provenance "native-compiler" opt bundle
-                             val native=phase entry quota (bundle ^ "/native-compile") "" [opt,bundle ^ "/prog.rbc","-o",bundle ^ "/prog"] baseEnv
-                         in (native,bundle ^ "/prog","","native-compile") end end
+                       if host="native" then
+                         (phase entry quota (bundle ^ "/compile") "" (compiler::("-O" ^ !level)::"--lint"::"--native"::sourceList @ ["-o",bundle ^ "/prog"]) baseEnv,bundle ^ "/prog","","compile")
+                       else
+                         (phase entry quota (bundle ^ "/compile") "" (compiler::("-O" ^ !level)::"--lint"::sourceList @ ["-o",bundle ^ "/prog.rbc"]) baseEnv,runtime,bundle ^ "/prog.rbc","compile")
                      else if host="mlton" orelse host="mlkit" then
                        let val mlb=bundle ^ "/prog.mlb" val ()=write (mlb,"$(SML_LIB)/basis/basis.mlb\n" ^ String.concat (List.map (fn file => file ^ "\n") sourceList))
                            val command=if host="mlton" then [compiler,"-output",bundle ^ "/prog",mlb] else [compiler,"--no_messages","-o",bundle ^ "/prog",mlb]
@@ -150,13 +146,13 @@ struct
                       fun process i=if i> !samples then () else
                         let val runPhase=if i=0 then "correctness" else !mode val directory=configDir ^ "/" ^ runPhase ^ "." ^ Int.toString i
                             val ()=mkdirs (directory ^ "/work") val ()=stage entry (directory ^ "/work")
-                            val (command,file)=if kind="rune" andalso host<>"opt" then
+                            val (command,file)=if kind="rune" andalso host<>"native" then
                                  (copy (bundle ^ "/prog.rbc") (directory ^ "/work/prog.rbc");(runCommand,"prog.rbc"))
                               else if exists (bundle ^ "/prog") then
                                  (copy (bundle ^ "/prog") (directory ^ "/work/prog");Posix.FileSys.chmod (directory ^ "/work/prog",Posix.FileSys.ST.mode (Posix.FileSys.stat (bundle ^ "/prog")));("./prog",runFile)) else (runCommand,runFile)
                             val flags=if action="count" then ["--count"] else if action="stats" then ["--stats"] else []
                             val command=[command] @ flags @ (if file="" then [] else [file])
-                            val (command,env)=if host="opt" then (["./prog"],setEnv ("RUNEVM_NAME","prog.rbc") o setEnv ("RUNEVM_OPTIONS",options ^ String.concat (List.map (fn flag => " " ^ flag) flags))) else (command,baseEnv)
+                            val (command,env)=if host="native" then (["./prog"],setEnv ("RUNEVM_NAME","prog.rbc") o setEnv ("RUNEVM_OPTIONS",options ^ String.concat (List.map (fn flag => " " ^ flag) flags))) else (command,baseEnv)
                             val command=if host="polyml" then command @ ["-H","16","--maxheap",Int.toString (#memory entry div 2048),"--stackspace","64"] else command
                             val result=phase entry quota directory input command env
                             val category=MeasureCommon.validate {status= #status result,output= #output result,errors= #errors result,rounds= !rounds}

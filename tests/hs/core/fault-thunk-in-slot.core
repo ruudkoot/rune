@@ -1,4 +1,4 @@
-; refuse: --fault=thunk-in-slot --read-core tests/hs/core/lib/base.core | lint after mid: internal compiler error: the value of
+; refuse: -O0 --fault=thunk-in-slot --read-core tests/hs/core/lib/base.core | lint after mid: internal compiler error: the value of
 ; rhc's mutant of Core to Mid, a thunk in a typed slot (the roadmap's rhc's
 ; mutants): a suspension given where its value is wanted, unforced. Tier 2
 ; trusts a typed slot, so the VM would read it blind (E2); MidLint, which

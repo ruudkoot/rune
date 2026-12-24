@@ -1,0 +1,72 @@
+(* after gvn *)
+function f0 <toplevel> (v1, 0 captured)
+  b0:
+    v2 = closure f1 
+    v3 = setglobal g1 v2
+    v4 = closure f2 
+    v5 = setglobal g2 v4
+    v6 = const 3
+    v7 = const 4
+    v8 = tuple v6 v7
+    v9 = callk f2 v8
+    v10 = const 5
+    v11 = tuple v9 v10
+    v12 = callk f1 v11
+    v13 = setglobal g3 v12
+    v14 = ()
+    return v14
+  reps v6:int v7:int v9:int v10:int
+function f1 loop (v1, 0 captured)
+  b0:
+    goto b1 v1
+  b1(v2):
+    v3 = select 0 v2
+    v4 = select 1 v2
+    v5 = const 1000
+    v6 = prim int_mod v3 v5
+    v7 = const 999
+    v8 = prim poly_eq v6 v7
+    if v8 b2 b3
+  b2:
+    return v4
+  b3:
+    v9 = const 0
+    v10 = prim poly_eq v4 v9
+    if v10 b4 b5
+  b4:
+    v11 = const 1
+    v12 = prim int_add v3 v11
+    v13 = tuple v12 v6
+    goto b1 v13
+  b5:
+    v14 = const 1
+    v15 = prim poly_eq v4 v14
+    if v15 b6 b7
+  b6:
+    v16 = const 1000
+    v17 = prim int_add v3 v16
+    v18 = prim int_add v4 v16
+    v19 = tuple v17 v18
+    goto b1 v19
+  b7:
+    v20 = const 1
+    v21 = prim int_add v3 v20
+    v22 = const 1000
+    v23 = prim int_sub v4 v22
+    v24 = tuple v21 v23
+    goto b1 v24
+  reps v1:ptr v2:ptr v3:int v4:int v5:int v6:int v7:int v8:con0 v9:int v10:con0 v11:int v12:int v14:int v15:con0 v16:int v17:int v18:int v20:int v21:int v22:int v23:int
+function f2 once (v1, 0 captured)
+  b0:
+    v2 = select 0 v1
+    v3 = select 1 v1
+    v4 = const 1000
+    v5 = prim int_gt v2 v4
+    if v5 b1 b2
+  b1:
+    v6 = prim int_add v3 v4
+    return v6
+  b2:
+    v7 = prim int_sub v3 v4
+    return v7
+  reps v1:ptr v2:int v3:int v4:int v5:con0 v6:int v7:int

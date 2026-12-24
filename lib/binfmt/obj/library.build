@@ -1,0 +1,19 @@
+(* lib/binfmt's Rune-only part (docs/plans/lib/binfmt.md, D4): WebAssembly,
+   SHF_COMPRESSED payloads decompressed, the unified BinfmtObj reader,
+   builder & mini linker, and readelf-style pretty and JSON dumps, over
+   lib/binfmt's formats. *)
+requires binary compress pretty json binfmt end
+exports (signature BINFMT_WASM, structure BinfmtWasm,
+         signature BINFMT_ELF_COMPRESSED, structure BinfmtElfCompressed,
+         signature BINFMT_OBJ, structure BinfmtObj,
+         signature BINFMT_PRETTY, structure BinfmtPretty)
+annotate "demand" in
+  binfmt_wasm_sig.sml
+  binfmt_wasm.sml
+  binfmt_elf_compressed_sig.sml
+  binfmt_elf_compressed.sml
+  binfmt_obj_sig.sml
+  binfmt_obj.sml
+  binfmt_pretty_sig.sml
+  binfmt_pretty.sml
+end

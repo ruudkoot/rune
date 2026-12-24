@@ -70,6 +70,15 @@ struct
      begins (UnitBasis.startSession), since it is ToMid's to say. *)
   val importedScheme : (int -> scheme option) ref = ref (fn _ => NONE)
   val () = CompilerState.cellRoot ("MidLint.importedScheme", importedScheme)
+  (* and of a worker of a function of a unit before (Workers.across), which
+     no front end declared: its scheme and the types of its parameters *)
+  val importedWorker : (int -> (scheme * Ty.ty list) option) ref = ref (fn _ => NONE)
+  val () = CompilerState.cellRoot ("MidLint.importedWorker", importedWorker)
+  (* the scheme of a global of an earlier unit's, and the parameters' types
+     of one of several *)
+  fun schemeBefore (g : int) : scheme option =
+    if !Pass.whole then NONE else case !importedWorker g of SOME (s, _) => SOME s | NONE => !importedScheme g
+  fun paramsBefore (g : int) : Ty.ty list option = if !Pass.whole then NONE else Option.map #2 (!importedWorker g)
 
   (* the functor bodies a unit's basis decoded (UnitBasis), the last first,
      to be linted at the next unit's passes (Pipeline.functorBodies) *)
@@ -966,10 +975,12 @@ struct
     end
 
   (* A whole program, or a unit's, whose globals of units before it are
-     ToMid's to say (importedScheme) *)
+     ToMid's to say (importedScheme); and at level 2 the summaries of its
+     functions that a pass made (Effects, ir-and-optimization M4), worked
+     out again, none of them purer than its body *)
   fun check (p : program) : unit =
-    checkWith {global = fn g => if !Pass.whole then NONE else !importedScheme g, nary = fn _ => NONE, sets = false,
-               setter = fn _ => false} p
+    (checkWith {global = schemeBefore, nary = paramsBefore, sets = false, setter = fn _ => false} p;
+     if Pass.linting' 2 then Option.app Error.bug (Effects.check p) else ())
 
   (* What a front end hands over, after the stage that makes Mid and after
      the expansion (MidPipeline): checked, and held to the value
@@ -1004,6 +1015,6 @@ struct
   fun checkIn ({schemes, nary, setters} : context) (part : program) : unit =
     checkWith {global = fn g => case StampTable.find (schemes, g) of
                                   SOME s => SOME s
-                                | NONE => if !Pass.whole then NONE else !importedScheme g,
-               nary = fn x => StampTable.find (nary, x), sets = true, setter = fn g => isSome (StampTable.find (setters, g))} part
+                                | NONE => schemeBefore g,
+               nary = fn x => (case StampTable.find (nary, x) of SOME ts => SOME ts | NONE => paramsBefore x), sets = true, setter = fn g => isSome (StampTable.find (setters, g))} part
 end

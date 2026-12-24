@@ -16,7 +16,6 @@ documented when a comment describes it, alone or together with the entry before 
 | [`CORE_SIMPLIFY`](sig/CORE_SIMPLIFY.md) | 9 | 9 | 100% | 7 | 7 |
 | [`CORE_STRICT`](sig/CORE_STRICT.md) | 6 | 6 | 100% | 4 | 4 |
 | [`CORE_TEXT`](sig/CORE_TEXT.md) | 9 | 9 | 100% | 8 | 8 |
-| [`CORE_TO_MID`](sig/CORE_TO_MID.md) | 10 | 10 | 100% | 2 | 2 |
 | [`CORE_UNITS`](sig/CORE_UNITS.md) | 10 | 10 | 100% | 8 | 8 |
 | [`HS_AST`](sig/HS_AST.md) | 54 | 54 | 100% | 10 | 10 |
 | [`HS_CHAR`](sig/HS_CHAR.md) | 4 | 4 | 100% | 3 | 3 |
@@ -51,7 +50,7 @@ documented when a comment describes it, alone or together with the entry before 
 | [`HS_TOKEN`](sig/HS_TOKEN.md) | 10 | 10 | 100% | 6 | 6 |
 | [`HS_TYPES`](sig/HS_TYPES.md) | 53 | 53 | 100% | 39 | 39 |
 | [`HS_USAGE`](sig/HS_USAGE.md) | 5 | 5 | 100% | 4 | 4 |
-| **all** | 604 | 604 | 100% | 396 | 396 |
+| **all** | 594 | 594 | 100% | 394 | 394 |
 
 ## Members a signature describes
 
@@ -60,7 +59,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-45 structures have a page, with 604 members, of which 604 (100%) are described by a signature.
+44 structures have a page, with 594 members, of which 594 (100%) are described by a signature.
 
 ## Examples that are run
 

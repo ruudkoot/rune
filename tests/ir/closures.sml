@@ -1,4 +1,4 @@
-(* dump: --passes=shake,workers,simplify,specialise,inline --dump-after=simplify *)
+(* dump: --passes=shake,workers,simplify,specialise,inline --rounds=3 --dump-after=simplify *)
 (* A function of the top level that passes its function on to itself,
    given a local function that captures a variable (performance M8): a
    copy of it calls the local function's code, made a function of the top

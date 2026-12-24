@@ -1,4 +1,5 @@
 compile @boot
-instructions 3027049491
-bytes 3764278029
-objects 141236513
+instructions 4019947204
+bytes 4458338165
+objects 159232689
+live 228942225

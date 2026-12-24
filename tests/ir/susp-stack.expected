@@ -103,6 +103,26 @@
 (val g6 : int
   (let (v14 : int) (prim thunk_force g5 : int susp -> int)
   (return (prim int_add v14 1 : (int * int) -> int))))
+(* after shake *)
+(val g1 : int ref
+  (return (prim ref_new 41 : int -> int ref)))
+(funs
+  (fn g2 ((v1 : int)) : int susp "mk"
+    (let (v2 : int) v1
+    (fun
+      (fn v3 ((v4 : unit)) : int
+        (let (v5 : unit) (prim thunk_blackhole () : unit -> unit)
+        (let (v6 : int) (prim ref_get g1 : int ref -> int)
+        (let (v7 : int) (prim int_add v6 v2 : (int * int) -> int)
+        (let (v8 : unit) (prim thunk_self_update v7 : int -> unit)
+        (return v7))))))
+    (return (prim thunk_make v3 : (unit -> int) -> int susp))))))
+(val g3 : int susp
+  (let (v9 : int) (prim ref_get g1 : int ref -> int)
+  (return (app g2 v9))))
+(val g4 : int
+  (let (v10 : int) (prim thunk_force g3 : int susp -> int)
+  (return (prim int_add v10 1 : (int * int) -> int))))
 (* after lower *)
 function f0 <toplevel> (v1, 0 captured)
   b0:
@@ -111,41 +131,25 @@ function f0 <toplevel> (v1, 0 captured)
     v4 = setglobal g1 v3
     v5 = closure f1 
     v6 = setglobal g2 v5
-    v7 = closure f2 
-    v8 = setglobal g3 v7
-    v9 = closure f3 
-    v10 = setglobal g4 v9
-    v11 = global g1
-    v12 = prim ref_get v11
-    v13 = callk f3 v12
-    v14 = setglobal g5 v13
-    v15 = global g5
-    v16 = prim thunk_force v15
-    v17 = const 1
-    v18 = prim int_add v16 v17
-    v19 = setglobal g6 v18
-    v20 = ()
-    return v20
-  reps v2:int v3:ptr v12:int v16:int v17:int v18:int
-function f1 get (v1, 0 captured)
+    v7 = global g1
+    v8 = prim ref_get v7
+    v9 = callk f1 v8
+    v10 = setglobal g3 v9
+    v11 = global g3
+    v12 = prim thunk_force v11
+    v13 = const 1
+    v14 = prim int_add v12 v13
+    v15 = setglobal g4 v14
+    v16 = ()
+    return v16
+  reps v2:int v3:ptr v8:int v12:int v13:int v14:int
+function f1 mk (v1, 0 captured)
   b0:
-    v2 = prim ref_get v1
-    return v2
-  reps v1:ptr v2:int
-function f2 add (v1, 0 captured)
-  b0:
-    v2 = select 0 v1
-    v3 = select 1 v1
-    v4 = prim int_add v2 v3
-    return v4
-  reps v1:ptr v2:int v3:int v4:int
-function f3 mk (v1, 0 captured)
-  b0:
-    v2 = closure f4 v1
+    v2 = closure f2 v1
     v3 = prim thunk_make v2
     return v3
   reps v1:int
-function f4 fn (v1, 1 captured)
+function f2 fn (v1, 1 captured)
   b0:
     v2 = env 0
     v3 = prim thunk_blackhole 
@@ -156,7 +160,7 @@ function f4 fn (v1, 1 captured)
     return v6
   reps v1:unit v3:unit v5:int v6:int v7:unit
 (* after stack *)
-globals 6
+globals 4
 function 0 <toplevel> (locals 1)
   L0:
   ; 0:8:10
@@ -165,52 +169,33 @@ function 0 <toplevel> (locals 1)
     SETGLOBAL 0
     CLOSURE 1 0
     SETGLOBAL 1
-    CLOSURE 2 0
-    SETGLOBAL 2
-    CLOSURE 3 0
-    SETGLOBAL 3
   ; 0:17:13
     GLOBAL 0
     PRIM 84
-    CALLK 3 1
-    SETGLOBAL 4
+    CALLK 1 1
+    SETGLOBAL 2
   ; 0:18:15
-    GLOBAL 4
+    GLOBAL 2
     FORCE L1
     UNIT 
     ENTER 
   L1:
     INT 1
     PRIM 2
-    SETGLOBAL 5
+    SETGLOBAL 3
     UNIT 
     RET 
-function 1 get (locals 1)
+function 1 mk (locals 1)
   ; 0:8:10
   L2:
-    LOCAL 0
-    PRIM 84
-    RET 
-function 2 add (locals 1)
-  ; 0:8:10
-  L3:
-    LOCAL 0
-    SELECT 0
-    LOCAL 0
-    SELECT 1
-    PRIM 2
-    RET 
-function 3 mk (locals 1)
-  ; 0:8:10
-  L4:
   ; 0:12:61
     LOCAL 0
-    CLOSURE 4 1
+    CLOSURE 2 1
     PRIM 432
     RET 
-function 4 fn (locals 2)
+function 2 fn (locals 2)
   ; 0:12:61
-  L5:
+  L3:
     ENV 0
     SETLOCAL 0
   ; 0:13:59

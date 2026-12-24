@@ -9,7 +9,7 @@ struct
         val ()= #sequence c := !(#sequence c)+1
         val prefix=path c (StringCvt.padLeft #"0" 3 (Int.toString (!(#sequence c))) ^ "-" ^ label)
         val ()=write (prefix ^ ".command.json",Json.encode (Json.Object [("argv",Json.Array (List.map Json.String args)),("cwd",Json.String working)]) ^ "\n")
-        val status=Children.exec {addressSpace=NONE,cpuTime=NONE,fileSize=SOME (64*1024*1024),core=SOME 0} (environment overrides o List.filter (fn value => not (String.isPrefix "RUNEOPT_" value)) o unsetEnv ["GMP","GMP_PREFIX","MAKEFLAGS","MFLAGS","MAKELEVEL"])
+        val status=Children.exec {addressSpace=NONE,cpuTime=NONE,fileSize=SOME (64*1024*1024),core=SOME 0} (environment overrides o unsetEnv ["GMP","GMP_PREFIX","MAKEFLAGS","MFLAGS","MAKELEVEL"])
              {cmd=args,dir=SOME working,stdin="",stdout=prefix ^ ".stdout",stderr=prefix ^ ".stderr",timeout=timeout}
         val ()=write (prefix ^ ".status",Int.toString status ^ "\n")
     in need (status<>124,"GMP process timed out: " ^ label);

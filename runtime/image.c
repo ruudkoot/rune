@@ -239,9 +239,8 @@ static void write_image(VM *vm, Stream *s, int kind) {
 
     /* a constant: what the bytecode said it is, the value as this VM has
        it, and its 64 bits as the bytecode has them -- the number, the bits
-       of the real -- for a reader that makes a bytecode file of the
-       program again (runeopt --from-image) and knows nothing of how a
-       value is laid out; a string's is its offset, as the value's */
+       of the real -- for a reader that knows nothing of how a value is
+       laid out; a string's is its offset, as the value's */
     put_u32(s, p->nconsts);
     for (uint32_t i = 0; i < p->nconsts; i++) {
         Value v = p->consts[i];
@@ -414,8 +413,12 @@ static int has_escaped(VM *vm) {
         if (obj_len(o) == LEN_ESCAPE) return 1;
     return 0;
 }
+/* A run with native code (runevm --native, runtime/register/jit/aot.c, or a
+   native executable's) is not one an image holds: its frames are laid out
+   by lib/native, not as the bytecode's, which a restored world takes them
+   up as. Refused as live foreign memory is, EBUSY. */
 int64_t vm_fork(VM *vm) {
-    if (foreign_live(vm->foreign) || vm->addresses_used) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return -1; }
+    if (foreign_live(vm->foreign) || vm->addresses_used || vm->jit.native || vm->linked) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return -1; }
     if (has_escaped(vm)) { vm->io_errno = EOVERFLOW; sys_set_errno(EOVERFLOW); return -1; }
     fflush(NULL);
     for (size_t i = 0; i < vm->nfiles; i++) {
@@ -434,7 +437,7 @@ int64_t vm_fork(VM *vm) {
    what the system layer holds -- sockets, directory streams, a pipe -- is not
    in the image, and the files that are come back by their path. */
 int vm_save(VM *vm, const char *path) {
-    if (foreign_live(vm->foreign) || vm->addresses_used) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
+    if (foreign_live(vm->foreign) || vm->addresses_used || vm->jit.native || vm->linked) { vm->io_errno = EBUSY; sys_set_errno(EBUSY); return 0; }
     /* an object past an image's 32 bits of length: OS.SysErr, "Value too
        large", before the file is made */
     if (has_escaped(vm)) { vm->io_errno = EOVERFLOW; return 0; }
@@ -1006,7 +1009,8 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
    and given back to the system where it did not */
 static void interrupt_again(VM *vm) {
     vm->interrupt = vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0;   /* a limit pending at the save (vm_limit_passed) */
-    sys_interrupt_limit(vm->interrupt_exn ? &vm->stack_room : NULL);   /* the calls' poll (vm.h, M6) */
+    /* the calls' poll (vm.h, M6), and native code's allocations' (D30 B) */
+    sys_interrupt_limit(vm->interrupt_exn ? &vm->stack_room : NULL, vm->interrupt_exn ? &vm->alloc_limit : NULL);
     sys_interrupt_catch(vm->interrupt_exn ? &vm->interrupt : NULL);
 }
 
@@ -1059,17 +1063,6 @@ int vm_become(VM *vm, const char *path) {
         free(next);
         vm->io_errno = EINVAL;
         return 0;
-    }
-    /* Native code runs its own program and no other (docs/native.md,
-       Images): an image of another is refused, and this world goes on. */
-    if (vm->native) {
-        if (!vm_same_program || !vm_same_program(next)) {
-            vm_release(next);
-            free(next);
-            sys_set_errno(ENOEXEC);
-            return 0;
-        }
-        next->native = 1;
     }
     /* the JIT's options are this process's, not the image's (runtime/register),
        and so are the collector's log and its check (runtime/gc/) */

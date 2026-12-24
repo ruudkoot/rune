@@ -1,0 +1,12 @@
+(* The AArch64 encoder and code buffer of the native back end
+   (docs/plans/performance/ir-and-optimization.md, M21). The compiler
+   links it: it builds with MLton and Poly/ML and assumes no more than a
+   31-bit int (R40, R41). *)
+exports (signature A64, structure A64,
+         signature A64_BUFFER, structure A64Buffer)
+annotate "demand" in
+  a64_sig.sml
+  a64.sml
+  a64_buffer_sig.sml
+  a64_buffer.sml
+end

@@ -153,6 +153,37 @@ struct
       val () = bad "wrong perf machine bytes" [(perfName, String.substring (perf, 0, size perf - 1) ^
                                      (if String.sub (perf, size perf - 1) = #"\000" then "\001" else "\000"))]
     in () end
+  (* The reals of tests/register/real-homes.sml that tier 2 gives a home
+     (choose_homes, runtime/register/jit/compile.c), by the index: those
+     only passed on or stored none, those a loop computes with all. *)
+  fun realHomes () =
+    let
+      val dir = directory "jit-real-homes"
+      val dump = dir ^ "/dump"
+      val () = (rmTree dump; mkdirs dump)
+      val rbc = dir ^ "/real-homes.rbc"
+      val _ = command dir "compile" ["bin/rune", "tests/register/real-homes.sml", "-o", rbc]
+      val printed = command dir "run" ["bin/runevm", "--jit=all", "--jit-tier=2", "--jit-dump=" ^ dump, rbc]
+      val () = need (printed = read "tests/register/real-homes.expected", "real-homes prints " ^ printed)
+      val rows = List.map (String.fields (fn c => c = #"\t")) (lines (read (dump ^ "/index.tsv")))
+      (* a function's reals (representation 3, runtime/vm.h) and those of them that have a home *)
+      fun reals name =
+        case List.filter (fn row => List.nth (row, 9) = name) rows of
+          [row] =>
+            let
+              val reps = List.nth (row, 7)
+              val homed = List.mapPartial (fn h => Int.fromString (hd (String.fields (fn c => c = #"=") h)))
+                                          (String.tokens (fn c => c = #",") (List.nth (row, 8)))
+              val all = List.filter (fn r => String.sub (reps, r) = #"3") (List.tabulate (size reps, fn r => r))
+            in (List.filter (fn r => List.exists (fn h => h = r) homed) all, all) end
+        | found => raise Failed ("real-homes has " ^ Int.toString (length found) ^ " functions " ^ name)
+      fun show rs = "[" ^ String.concatWith ", " (List.map Int.toString rs) ^ "]"
+      fun want (name, which) =
+        let val (homed, all) = reals name
+        in need (length all >= 3, name ^ " has too few reals to say anything: " ^ show all);
+           need (homed = which all, name ^ "'s reals " ^ show all ^ " have homes " ^ show homed ^ ", not " ^ show (which all))
+        end
+    in want ("pass", fn _ => []); want ("sum", fn all => all); want ("total", fn all => all) end
   (* The production analysis tool remains owned by P2.14. This assertion
      keeps its current CLI covered while its implementation is still Python. *)
   fun analysis () =

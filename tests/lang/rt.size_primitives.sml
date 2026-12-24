@@ -1,6 +1,8 @@
 (* Size from each primitive that makes an object of the size it is asked
    for, where the heap cannot hold it under --heap-limit (16 MiB, its
-   .vmargs): String.^ (string_concat), String.concat (string_concat_list),
+   .vmargs): String.^ (string_concat, and a chain of three and of four,
+   which -O1 joins at once: string_concat3 and string_concat4),
+   String.concat (string_concat_list),
    Vector.concat (vector_concat_list), Word8Array.array and
    CharVector.tabulate (bytes_new), RealArray.array (reals_new),
    Array.array (array_new). Each is caught; the
@@ -29,6 +31,8 @@ fun attempt (name, req : unit -> int, small : unit -> int) k =
 (* each request twice what is live: more than the heap holds beside it *)
 val cases =
   [("String.^", fn () => String.size (s ^ s), fn () => String.size (String.substring (s, 0, 500) ^ String.substring (s, 0, 500))),
+   ("three", fn () => String.size (s ^ "x" ^ s), fn () => String.size (String.substring (s, 0, 499) ^ "xy" ^ String.substring (s, 0, 499))),
+   ("four", fn () => String.size (s ^ "x" ^ s ^ "y"), fn () => String.size (String.substring (s, 0, 499) ^ "x" ^ String.substring (s, 0, 499) ^ "y")),
    ("String.concat", fn () => String.size (String.concat [s, "x", s]), fn () => String.size (String.concat [String.substring (s, 0, 999), "x"])),
    ("Vector.concat", fn () => Vector.length (Vector.concat [v, v]),
     fn () => Vector.length (Vector.concat [VectorSlice.vector (VectorSlice.slice (v, 0, SOME 500)), VectorSlice.vector (VectorSlice.slice (v, 0, SOME 500))])),

@@ -467,6 +467,7 @@ struct
               orelse String.isPrefix "--target=" a orelse String.isPrefix "-O" a
               orelse String.isPrefix "--thunks=" a orelse String.isPrefix "--dump-after=" a orelse a = "--pass-stats"
               orelse a = "--pass-stats=count"
+              orelse a = "--native" orelse String.isPrefix "--native=" a
               orelse String.isPrefix "--strings=" a orelse String.isPrefix "--steps=" a orelse String.isPrefix "--depth=" a
               orelse a = "--selectors=generalised" orelse a = "--selectors=monomorphic"
               orelse a = "--selector-shapes=on" orelse a = "--selector-shapes=off"
@@ -475,6 +476,7 @@ struct
               orelse a = "--canonical-core"
               orelse String.isPrefix "--eta=" a orelse String.isPrefix "--strictness=" a orelse a = "--simplify-stats"
               orelse a = "--no-cheap-eagerness" orelse String.isPrefix "--fuel=" a orelse a = "--show-units"
+              orelse String.isPrefix "--passes=" a orelse String.isPrefix "--with-passes=" a
               orelse a = "--unfoldings"
               orelse midOption a
               orelse option a
@@ -493,7 +495,8 @@ struct
                        List.foldl (fn ("--selectors=generalised", _) => true | ("--selectors=monomorphic", _) => false
                                     | (_, g) => g) (!HsDesugar.generalisedSelectors) args
             val lastMatch = List.foldl (fn (a, m) => if String.isPrefix "--match=" a then SOME a else m) NONE args
-            val level = List.foldl (fn ("-O0", _) => 0 | ("-O1", _) => 1 | ("-O2", _) => 2 | (_, l) => l) (!Pass.level) args
+            val level = List.foldl (fn ("-O0", _) => 0 | ("-O1", _) => 1 | ("-O2", _) => 2 | ("-O3", _) => 3 | ("-O4", _) => 4
+                                     | (_, l) => l) (!Pass.level) args
             val () = HsMatch.order := (case lastMatch of
                                          SOME "--match=sestoft" => HsMatch.Sestoft
                                        | SOME _ => HsMatch.Report
@@ -501,8 +504,12 @@ struct
             (* and whether the trees test pattern guards, the last --guards's *)
             val () = HsMatch.guardTests :=
                        List.foldl (fn ("--guards=tree", _) => true | ("--guards=opaque", _) => false | (_, g) => g) true args
-            (* --unfoldings at -O2, which the unit's configuration holds *)
-            val () = RhcOptions.unfoldings := (List.exists (fn a => a = "--unfoldings") args andalso level >= 2)
+            (* --unfoldings at -O2, which the unit's configuration holds;
+               not where --passes or --with-passes, which the configuration
+               does not hold, chooses the passes that make them *)
+            val () = RhcOptions.unfoldings := (List.exists (fn a => a = "--unfoldings") args andalso level >= 2
+                                               andalso not (List.exists (fn a => String.isPrefix "--passes=" a
+                                                                                 orelse String.isPrefix "--with-passes=" a) args))
             (* what is the compile's: the options not of the syntax, names
                and the language *)
             fun own a =

@@ -164,8 +164,11 @@ sig
      the comparison is of the values themselves, so `same (1, 1)` is true and
      `same (0.0, ~0.0)` is false because the two are different reals. Of the
      rest, whether two equal values are one object is whatever the compiler
-     shared: two equal string constants are one, and two lists written
-     separately are two, until `share` makes them one.
+     shared, and an optimisation may share more or less, at any level: two
+     equal string constants are one, two equal tuples or lists made by the
+     same steps may be one object or two, and a value may be made again
+     where it was one. `share` makes the equal ones one. A `ref` or an
+     `array` is never shared so: each made is one of its own.
 
      Example: `let val r = ref 0 in same (r, r) end = true` *)
   val same : 'a * 'a -> bool
@@ -274,11 +277,10 @@ sig
      from an image that `save` wrote catches it as the program that saved it
      did.
 
-     Implementation: `RUNTIME.catchInterrupt/polled`. The VM looks at the
-     interrupt at a jump back and at a call, in the interpreters and in the
-     code the JIT makes; the code of `runeopt` does not, and an interrupt
-     comes to it only where the runtime raises it: in `=`, in a read from a
-     terminal, and as the mask goes. *)
+     Implementation: `RUNTIME.catchInterrupt/polled`. The interrupt is
+     looked at at a jump back and at a call, in the interpreters, in the
+     code the JIT makes and in native code (`rune --native`), whose loops
+     that allocate look at it where they allocate. *)
   val catchInterrupt : unit -> bool
 
   (* `maskInterrupt b` says whether an interrupt waits rather than being
@@ -306,9 +308,8 @@ sig
   (* `catchStackLimit e` makes the stack's passing its limit raise `e`
      in the program, once, rather than end the run.
 
-     The limit is `runevm --stack-size`, 1 GiB by default. The call is true;
-     it is false in a program `runeopt` made, where the limit ends the run
-     as before. The stack may then take a reserve past the limit, an eighth of it and
+     The limit is `runevm --stack-size`, 1 GiB by default. The call is true.
+     The stack may then take a reserve past the limit, an eighth of it and
      at least 256 KiB, in which what passed the limit finishes and the
      handler runs; `e` is raised at the next call, once the room for the
      callee's frame is claimed and before the callee runs, as a `raise`
@@ -321,20 +322,18 @@ sig
      image that `save` wrote catches what the program that saved it
      caught.
 
-     Implementation: `RUNTIME.catchStackLimit/polled`. The interpreters
-     and the code the JIT makes look at the limit at the same calls, so a
-     run counts the same instructions under every engine; the code of
-     `runeopt` has no poll, and catches nothing (docs/native.md,
-     Interrupts). *)
+     Implementation: `RUNTIME.catchStackLimit/polled`. The interpreters,
+     the code the JIT makes and native code look at the limit at the same
+     calls, so a run of the VM counts the same instructions under every
+     engine. *)
   val catchStackLimit : exn -> bool
 
   (* `catchHeapLimit (n, e)` makes a full collection that leaves more
      than `n` bytes live raise `e` in the program, once.
 
      It is raised at the next call, and the call is true. It is false, and
-     nothing changes, where `n` is not positive, where `runevm
-     --heap-limit` is given and `n` is not below it, and in a program
-     `runeopt` made. `n` is the program's own number: the heap has no
+     nothing changes, where `n` is not positive, and where `runevm
+     --heap-limit` is given and `n` is not below it. `n` is the program's own number: the heap has no
      limit unless `--heap-limit` gives one. While the limit is caught and
      what lives fits under `n`, the heap's size is `n`, so that a full
      collection comes as the live data reaches it; once it is passed, the
@@ -345,8 +344,8 @@ sig
      and an image keeps the limit.
 
      Implementation: `RUNTIME.catchHeapLimit/polled`. Raised at a call's
-     poll, as `catchStackLimit`'s is, in the interpreters and the code the
-     JIT makes, and never in a program `runeopt` made.
+     poll, as `catchStackLimit`'s is, in the interpreters, the code the
+     JIT makes and native code.
 
      Example: `catchHeapLimit (0, Fail "heap") = false` *)
   val catchHeapLimit : int * exn -> bool

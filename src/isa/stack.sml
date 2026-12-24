@@ -1,5 +1,5 @@
-(* The stack bytecode of runevm-stack (runtime/stack) and of the programs runeopt
-   makes, in the language of src/isa/isa.sml. An opcode's number is its
+(* The stack bytecode of runevm-stack (runtime/stack), in the language of
+   src/isa/isa.sml. An opcode's number is its
    place in this list, from 0. docs/bytecode.md says what each does; the
    loader of the VM checks the operands by their kinds; the body of each is
    its case of the interpreter's loop (runtime/stack/interp_cases.h, which runeisa
@@ -30,8 +30,8 @@ struct
        that waits (vm_limit_due); POLL_BACK() the user's interrupt alone, at
        a jump back;
      * FATAL(...) and EXPECT(v, kind, what) stop the program where it is.
-     A shared body (sharedBody) is a function of runtime/stack/ops.h, which runeopt's
-     code calls too, and is written against the VM itself (vm_push, vm_pop,
+     A shared body (sharedBody) is a function of runtime/stack/ops.h, and is
+     written against the VM itself (vm_push, vm_pop,
      vm_top); the loop gives it the VM's state first and takes it back
      after. *)
 

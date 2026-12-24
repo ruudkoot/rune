@@ -1,6 +1,6 @@
 # Index: I (io-iz)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) **io-iz** [j](j.md) [k](k.md) [l](l.md) [ma-md](ma-md.md) [me-mz](me-mz.md) [n](n.md) [o](o.md) [pa-pl](pa-pl.md) [pm-pz](pm-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sf](sa-sf.md) [sg-ss](sg-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [ca-ch](ca-ch.md) [ci-cn](ci-cn.md) [co](co.md) [cp-cz](cp-cz.md) [da-de](da-de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fn](fa-fn.md) [fo-fz](fo-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) **io-iz** [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pc](pa-pc.md) [pd-po](pd-po.md) [pp-pz](pp-pz.md) [q](q.md) [ra-rd](ra-rd.md) [re](re.md) [rf-rz](rf-rz.md) [sa-sg](sa-sg.md) [sh-ss](sh-ss.md) [st-sz](st-sz.md) [ta-tn](ta-tn.md) [to-tz](to-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `IO` (sig): [`basis`](../basis/sig/IO.md)
 - `IO` (str): [`basis`](../basis/str/IO.md), [OS](../basis/sig/OS.md#str-io) (`basis`), [POSIX](../basis/sig/POSIX.md#str-io) (`basis`)
@@ -634,7 +634,7 @@
 - `isVariant` (val): [PL_TABLING](../language/prolog/sig/PL_TABLING.md#val-isvariant) (`language/prolog`)
 - `isVector` (val): [CL_ARRAY](../language/lisp/sig/CL_ARRAY.md#val-isvector) (`language/lisp`)
 - `isVertical` (val): [CRS](../gis/sig/CRS.md#val-isvertical) (`gis`)
-- `isWasm` (val): [BINFMT_WASM](../binfmt/sig/BINFMT_WASM.md#val-iswasm) (`binfmt`)
+- `isWasm` (val): [BINFMT_WASM](../binfmt-obj/sig/BINFMT_WASM.md#val-iswasm) (`binfmt/obj`)
 - `isWeakSigAlg` (val): [PKI_ALG](../pki/sig/PKI_ALG.md#val-isweaksigalg) (`pki`)
 - `isWeekend` (val): [BUSINESS_CALENDAR](../calendar/sig/BUSINESS_CALENDAR.md#val-isweekend) (`calendar`)
 - `isWellFormedQuad` (val): [RDF_TERM](../rdf/sig/RDF_TERM.md#val-iswellformedquad) (`rdf`)

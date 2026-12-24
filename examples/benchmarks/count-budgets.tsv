@@ -1,9 +1,9 @@
 benchmark	profile	config	level	instructions	bytes	objects
-primes-lazy	smoke	rune	O2	7553	20688	933
-primes-lazy	smoke	rune:jit	O2	7553	20688	933
-primes-lazy	smoke	rune:stack	O2	12524	20688	933
-primes-lazy	smoke	rune:opt	O2	12524	20688	933
-primes-strict	smoke	rune	O2	9474	19219	809
-primes-strict	smoke	rune:jit	O2	9474	19219	809
-primes-strict	smoke	rune:stack	O2	16286	19219	809
-primes-strict	smoke	rune:opt	O2	16286	19219	809
+primes-lazy	smoke	rune	O2	7504	20688	933
+primes-lazy	smoke	rune:jit	O2	7504	20688	933
+primes-lazy	smoke	rune:stack	O2	12522	20688	933
+primes-lazy	smoke	rune:native	O2	0	20688	933
+primes-strict	smoke	rune	O2	9424	19219	809
+primes-strict	smoke	rune:jit	O2	9424	19219	809
+primes-strict	smoke	rune:stack	O2	16284	19219	809
+primes-strict	smoke	rune:native	O2	0	19219	809

@@ -21,10 +21,7 @@ the signature names and no others.
 | [`BinfmtError`](str/BinfmtError.md) | :> | [`BINFMT_ERROR`](sig/BINFMT_ERROR.md) |  |  | [lib/binfmt/binfmt\_error.sml](../../../lib/binfmt/binfmt_error.sml) |
 | [`BinfmtLimits`](str/BinfmtLimits.md) | :> | [`BINFMT_LIMITS`](sig/BINFMT_LIMITS.md) |  |  | [lib/binfmt/binfmt\_limits.sml](../../../lib/binfmt/binfmt_limits.sml) |
 | [`BinfmtMacho`](str/BinfmtMacho.md) | :> | [`BINFMT_MACHO`](sig/BINFMT_MACHO.md) |  |  | [lib/binfmt/binfmt\_macho.sml](../../../lib/binfmt/binfmt_macho.sml) |
-| [`BinfmtObj`](str/BinfmtObj.md) | :> | [`BINFMT_OBJ`](sig/BINFMT_OBJ.md) |  |  | [lib/binfmt/binfmt\_obj.sml](../../../lib/binfmt/binfmt_obj.sml) |
 | [`BinfmtPe`](str/BinfmtPe.md) | :> | [`BINFMT_PE`](sig/BINFMT_PE.md) |  |  | [lib/binfmt/binfmt\_pe.sml](../../../lib/binfmt/binfmt_pe.sml) |
-| [`BinfmtPretty`](str/BinfmtPretty.md) | :> | [`BINFMT_PRETTY`](sig/BINFMT_PRETTY.md) |  |  | [lib/binfmt/binfmt\_pretty.sml](../../../lib/binfmt/binfmt_pretty.sml) |
-| [`BinfmtWasm`](str/BinfmtWasm.md) | :> | [`BINFMT_WASM`](sig/BINFMT_WASM.md) |  |  | [lib/binfmt/binfmt\_wasm.sml](../../../lib/binfmt/binfmt_wasm.sml) |
 
 ---
 

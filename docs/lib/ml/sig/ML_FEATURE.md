@@ -1,6 +1,6 @@
 # signature ML_FEATURE
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning and AI &rsaquo; **ML_FEATURE**
+[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_FEATURE**
 
 |  |  |
 | --- | --- |

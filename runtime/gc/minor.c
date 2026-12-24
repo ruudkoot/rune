@@ -220,8 +220,9 @@ static inline size_t minor_frames(VM *vm, const FrameRef *fr, size_t nf, size_t 
     for (size_t k = 0; k + 1 < nf; k++) {
         const FrameRef *f = &fr[k];
         size_t end = fr[k + 1].base < vm->sp ? fr[k + 1].base : vm->sp;
-        uint32_t n = vm->prog.funcs[f->func].nlocals;
-        uint64_t regs = vm_callback_live(vm, f);
+        uint32_t n;
+        uint64_t regs = vm_frame_slots(vm, f, f + 1, &n);
+        if (n > 64) vm_frame_far(vm, f, f + 1, n, end);
         GC_BELOW_FRAME(vm, f, at, end, MINOR_VISIT);
         for (uint32_t r = 0; r < n && at < end; r++, at++) {
             if (r >= 64 || ((regs >> r) & 1)) {
@@ -236,7 +237,8 @@ static inline size_t minor_frames(VM *vm, const FrameRef *fr, size_t nf, size_t 
         /* the frame that runs, where compiled code said what of it is live
            (VM.top_live, M6): as a frame that waits */
         const FrameRef *f = &fr[nf - 1];
-        uint32_t n = vm->prog.funcs[f->func].nlocals;
+        uint32_t n = vm_compiled_slots(&vm->prog.funcs[f->func]);
+        if (n > 64) vm_top_far(vm, f, n);
         GC_BELOW_FRAME(vm, f, at, vm->sp, MINOR_VISIT);
         for (uint32_t r = 0; r < n && at < vm->sp; r++, at++) {
             if (r >= 64 || ((vm->top_live >> r) & 1)) { live++; promote_value(vm, &vm->stack[at]); }   /* (above rec: no bits) */
@@ -449,6 +451,8 @@ static void minor_into(VM *vm) {
     vm->gc_count++;
     vm->gc.minors++;
     vm->gc.promoted += vm->gc_counts.promoted;
+    vm->gc.promoted_last = vm->gc_counts.promoted;
+    vm->gc.fulls_chosen = 0;
     vm->copied += vm->gc_counts.promoted;
     if (heap_used(vm) > vm->max_live) vm->max_live = heap_used(vm);
 }

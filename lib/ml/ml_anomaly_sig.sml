@@ -5,7 +5,7 @@
    `LocalOutlierFactor`, `EllipticEnvelope`, `OneClassSVM`), R `isotree` /
    `dbscan::lof` / `robustbase::covMcd`, Julia OutlierDetection.jl.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_ANOMALY =
 sig
   (* Single node in an Isolation Forest tree (`feature = ~1` denotes a leaf). *)

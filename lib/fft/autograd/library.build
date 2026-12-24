@@ -2,7 +2,7 @@
    spectrograms, FFT convolution, and Discrete Wavelet Transforms over native
    complex `lib/autograd` with exact first- and higher-order Wirtinger adjoints
    (docs/plans/lib/fft.md). *)
-requires collections math/float tensor autograd fft end
+requires tensor autograd fft end
 exports (signature GRAD_FFT, structure GradFft)
 annotate "demand" in
   grad_fft_sig.sml

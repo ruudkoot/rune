@@ -8,7 +8,7 @@
 # engine (docs/testing.md); `-` marks a program that does not run. A program
 # over 2 GB runs only with --all. --update rewrites the numbers after a
 # deliberate change to the compiler or the layout.
-DLXSimulator 1 21532297104 538261086 # 22 GB at n=1: --all runs it
+DLXSimulator 1 12915064336 538085622 # 13 GB at n=1: --all runs it
 barnes-hut 128 48010984 1802054
 boyer 24 241388888 10058289
 checksum 1 10000904 51
@@ -26,14 +26,14 @@ lexgen 6 259103416 10987515
 life 1 9122535408 189090682 # 9 GB at n=1: --all runs it
 logic 1 589095256 23243929
 mandelbrot 1 6352 269 # allocates under 1 MB per iteration: N by time, at most MLton's own
-matrix-multiply 1 5046109048 125751533 # 5 GB at n=1: --all runs it
-md5 1 177458239768 2023835595 # 177 GB at n=1: --all runs it
+matrix-multiply 1 10024712 250536
+md5 1 64822232120 1023425404 # 65 GB at n=1: --all runs it
 merge 25 124799744 5199996
 mlyacc 14 225280368 8975276
 model-elimination 1 78845926904 1882040395 # 79 GB at n=1: --all runs it; a deterministic Timer (model-elimination.shim.sml): its search is sliced by CPU time
 mpuz 1 7229334264 158286199 # 7 GB at n=1: --all runs it
 nucleic 12 194113760 4802106
-output1 1 144000017384 4000000429 # 144 GB at n=1: --all runs it
+output1 1 16000008272 1000000341 # 16 GB at n=1: --all runs it
 peek 1 984 52
 pidigits 1 928176 26941
 psdes-random 1 97200006360 2250000167 # 97 GB at n=1: --all runs it

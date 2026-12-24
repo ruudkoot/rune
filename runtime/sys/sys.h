@@ -323,6 +323,8 @@ int sys_win_dde_stop(int info);
 int sys_system(const char *command);            /* the exit status, or -1 */
 /* NULL with sys_errno() cleared when absent, NULL with an error on failure. */
 const char *sys_getenv(const char *name);
+/* a variable taken out of what the program and its children see */
+void sys_unsetenv(const char *name);
 
 /* Executable memory, for the code a JIT makes (runtime/register; docs/plans/jit.md).
    sys_code_alloc gives size bytes, page-aligned, readable and writable, or
@@ -352,12 +354,14 @@ int sys_code_marker(const char *path);
    EINTR (sys_read_fd). NULL: the interrupt ends the process again. 0, or
    -1 and the error (ENOSYS in sys_none, which has no interrupt). */
 int sys_interrupt_catch(volatile int *flag);
-/* where the interrupt is caught, it also makes *limit 0, after the flag
-   (NULL: nothing): a word that code compares with on its way, which then
-   finds the interrupt where it would otherwise poll for it (runtime/register's
-   compiled code: the limit of its room checks, VM.stack_room;
-   performance M6) */
-void sys_interrupt_limit(volatile uintptr_t *limit);
+/* where the interrupt is caught, it also makes *limit and *alloc 0, after
+   the flag (NULL: nothing): words that code compares with on its way, which
+   then finds the interrupt where it would otherwise poll for it
+   (runtime/register's compiled code: the limit of its room checks,
+   VM.stack_room, performance M6; and of its allocations, VM.alloc_limit,
+   which native code's loops that allocate take for their poll,
+   ir-and-optimization D30 B) */
+void sys_interrupt_limit(volatile uintptr_t *limit, volatile uintptr_t *alloc);
 /* An interrupt from another process on Windows, which has no SIGINT to
    send one (docs/repl.md; the REPL roadmap's M13): sys_event_new makes an
    event a child inherits, by its handle's number, and sys_event_set sets

@@ -4,7 +4,7 @@
    External equivalents: PyTorch torch.cuda.amp.GradScaler and train/eval modes,
    Flax nnx.Rngs, Optax mixed-precision state.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature NN_CONTEXT =
 sig
   (* Layer execution mode controlling stochastic layers and normalization statistics. *)

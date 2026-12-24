@@ -21,9 +21,8 @@
    Each run has a directory of its own, with `tests/out` in it for the
    images and files the programs write at fixed paths, and `tests/lang`
    for the one they read, so that the ways run at once. The stack
-   compiler's bytecode goes to tests/out/NAME.rbc, where test-opt and
-   test-native read it (`compile/stack-done` waits for all of it); the
-   others' to the run's directory. The six host compilers make the stack
+   compiler's bytecode goes to tests/out/NAME.rbc, the others' to the
+   run's directory. The six host compilers make the stack
    compiler's bytes (make check-cross holds them to it): a run of their
    bytecode that is those bytes is the stack way's run, and passes with it.
 
@@ -103,27 +102,31 @@ struct
      the tag of its programs of tests/errors *)
   val hosts = ["mlton", "smlnj-legacy", "smlnj32", "smlnj-dev", "polyml", "mlkit"]
   val selectedCompiler=env ("RUNE_SUITE_COMPILER","")
+  (* as the Makefile's NATIVE_HOST: this machine runs native code *)
+  val native = case OS.Process.getEnv "NATIVE_HOST" of
+                 SOME v => v = "yes"
+               | NONE => let val u = Posix.ProcEnv.uname ()
+                             fun f k = case List.find (fn (k', _) => k' = k) u of SOME (_, v) => v | NONE => ""
+                         in f "sysname" = "Linux" andalso f "machine" = "x86_64" end
+  (* the register compiler makes each program's native code too, P.nat
+     beside P.rbc, where this machine runs it: what the native ways run
+     (runevm --native) and nothing else reads. The programs of tests/errors,
+     which it refuses before that, are given to it without (errorCompilers) *)
+  val registerCompiler = ("register", "bin/rune", "test-register")
   val compilers =
-    [(stackCompiler, "bin/rune-stack", "test"), ("register", "bin/rune", "test-register")]
+    [(stackCompiler, "bin/rune-stack", "test"), if native then ("register", "bin/rune --native", "test-register") else registerCompiler]
     @ List.map (fn h => (h, "bin/rune-" ^ h ^ " --target=stack", "test-all")) hosts
     @ (if selectedCompiler="" then [] else [("suite","\"$RUNE_SUITE_COMPILER\"","suite-selected")])
 
   (* a way: its name, its compiler, its VM with the options before the
      program's, the tag of the make target it comes from, and the file of
-     its expectations, if it has one (native code's tests/opt-skip.txt, the
+     its expectations, if it has one (native code's tests/native-skip.txt, the
      other machines' tests/portability-skip.txt) *)
   type way = {name : string, compiler : string, vm : string, tag : string, skip : string option}
 
   val gcStress = env ("GC_STRESS", "101")
   val small = " --gc-verify --heap-size 65536 --nursery 8192 --nursery-max 0"
   fun way (name, compiler, vm, tag) = {name = name, compiler = compiler, vm = vm, tag = tag, skip = NONE} : way
-  (* as the Makefile's NATIVE_HOST: this machine runs native code (the
-     native ways need bin/runevm-native, which a run makes) *)
-  val native = case OS.Process.getEnv "NATIVE_HOST" of
-                 SOME v => v = "yes"
-               | NONE => let val u = Posix.ProcEnv.uname ()
-                             fun f k = case List.find (fn (k', _) => k' = k) u of SOME (_, v) => v | NONE => ""
-                         in f "sysname" = "Linux" andalso f "machine" = "x86_64" end
   val ways =
     [way ("test", stackCompiler, env ("RUNEVM", "bin/runevm-stack"), "test"),
      way ("register-gcbits", "register", "bin/runevm-gcbits", "test-heap"),
@@ -160,11 +163,23 @@ struct
      (* returning by ret (docs/plans/native-frames.md, M7) *)
      way ("register-callret", "register", "bin/runevm --jit=all --jit-tier=2 --jit-returns=call", "test-register-jit")]
     @ List.map (fn h => way ("host-" ^ h, h, "bin/runevm-stack", "test-all")) hosts
+    (* native code, as it is (and what is read of each program's bytecode in
+       an executable, which trusts it, held to what its check finds:
+       --check-bytecode), with a collection at every gcStress-th
+       allocation -- the low-pause collector's cycle always under way, or a
+       collection of the nursery (nightly, with the other stress ways) --
+       and on the VM with the sanitizers *)
     @ (if native then
-         [{name = "native", compiler = stackCompiler, vm = "bin/runevm-native", tag = "test-native", skip = SOME "tests/opt-skip.txt"},
-          {name = "native-cycles", compiler = stackCompiler,
-           vm = "bin/runevm-native --gc low-pause --nursery 4096 --gc-stress " ^ gcStress ^ " --gc-stress-cycles",
-           tag = "test-native", skip = SOME "tests/opt-skip.txt"}]
+         [{name = "native", compiler = "register", vm = "bin/runevm --native --check-bytecode", tag = "test-register-native",
+           skip = SOME "tests/native-skip.txt"},
+          {name = "native-cycles", compiler = "register",
+           vm = "bin/runevm --native --gc low-pause --nursery 4096 --gc-stress " ^ gcStress ^ " --gc-stress-cycles",
+           tag = "test-register-native", skip = SOME "tests/native-skip.txt"},
+          {name = "stress-native", compiler = "register",
+           vm = "bin/runevm --native --nursery 4096 --nursery-max 0 --gc-stress " ^ gcStress,
+           tag = "test-stress", skip = SOME "tests/native-skip.txt"},
+          {name = "register-asan-native", compiler = "register", vm = "bin/runevm-asan --native",
+           tag = "test-register-asan", skip = SOME "tests/native-skip.txt"}]
        else [])
     @ [way ("stress-stack", stackCompiler, "bin/runevm-stack --nursery 0 --gc-stress " ^ gcStress, "test-stress"),
        way ("stress-register", "register", "bin/runevm --nursery 0 --gc-stress " ^ gcStress, "test-stress"),
@@ -176,12 +191,6 @@ struct
        way ("register-asan-jit", "register", "bin/runevm-asan --jit=all", "test-register-asan"),
        way ("register-asan-opt", "register", "bin/runevm-asan --jit=all --jit-tier=2", "test-register-asan"),
        way ("register-asan-deopt", "register", "bin/runevm-asan --jit=all --jit-tier=2 --deopt-stress=1", "test-register-asan")]
-    @ (if native then
-         [{name = "native-stress", compiler = stackCompiler, vm = "bin/runevm-native --gc-stress " ^ gcStress,
-           tag = "test-native-stress", skip = SOME "tests/opt-skip.txt"},
-          {name = "native-asan", compiler = stackCompiler, vm = "bin/runevm-native",
-           tag = "test-native-asan", skip = SOME "tests/opt-skip.txt"}]
-       else [])
     (* the VMs of other machines (make test-portability), which are not
        make check's: a 32-bit x86, a big-endian PowerPC and an aarch64 under
        qemu, each also with a cycle of incremental marking always under way *)
@@ -225,8 +234,6 @@ struct
      - `writer`, `writerWay`: the compiler and the way whose output
        --accept writes;
      - `typecheck`: the command that checks a program without compiling it;
-     - `stackDone`: whether `compile/stack-done` waits for the stack
-       compiler's bytecode, which test-opt and test-native read;
      - `components`, the components each part tests (`compile/C`,
        `errors/C`, `lang/WAY`, `typecheck`, `accept`), the tags of each
        part (of a compiler's compiles, by its name), what a compiler and a
@@ -241,7 +248,7 @@ struct
      suffixes : string list, mains : string list, compilers : compiler list, errorCompilers : compiler list,
      ways : way list,
      out : string -> string, binary : string -> string, scratch : string, writer : string, writerWay : string,
-     typecheck : string option, stackDone : bool, components : string -> string list,
+     typecheck : string option, components : string -> string list,
      compileTags : string -> string list, errorTags : compiler -> string list, typecheckTags : string list,
      wayTags : way -> string list,
      needs : string -> Run.command Test.tree -> Run.command Test.tree,
@@ -321,13 +328,10 @@ struct
           ^ (if exists (base ^ ".restoreargs") then " --" ^ words (base ^ ".restoreargs") else "")
           ^ " < /dev/null > restored 2> restored.err; echo $? > restored.code; fi; exit $code"
         else ""
-      val asanEnv = if #name w = "native-asan" then
-        "RUNEOPT_RUNTIME=\"$RUNE_TEST_ROOT/build/asan\"; RUNEOPT_CC=\"$RUNE_TEST_ROOT/build/asan/cc\"; "
-        ^ "RUNEOPT_CACHE=\"$RUNE_TEST_RUN/native-asan-cache\"; export RUNEOPT_RUNTIME RUNEOPT_CC RUNEOPT_CACHE; " else ""
       (* tests/out for what it writes at fixed paths, and the suite's
          directory for what it reads *)
       val parent = OS.Path.dir (#lang s)
-      val start = tz ^ asanEnv ^ "mkdir -p tests/out" ^ (if parent = "tests" then "" else " " ^ parent)
+      val start = tz ^ "mkdir -p tests/out" ^ (if parent = "tests" then "" else " " ^ parent)
                   ^ " && ln -sfn \"$RUNE_TEST_ROOT\"/" ^ #lang s ^ " " ^ #lang s ^ " && "
       val isHost = List.exists (fn h => h = #compiler w) hosts
       (* the host compilers' bytes that are the stack compiler's: the stack
@@ -338,8 +342,7 @@ struct
       val stdin = if exists (base ^ ".stdin") then SOME (base ^ ".stdin") else NONE
       val after = path s ("compile/" ^ #compiler w ^ "/" ^ name)
                   :: (if isHost then [path s ("compile/" ^ stackCompiler ^ "/" ^ name), path s ("lang/test/" ^ name)] else [])
-                  @ (if #tag w = "test-register-asan" then ["native/prepare/asan"]
-                     else if #tag w = "test-native-asan" then ["native/prepare/native-asan"] else [])
+                  @ (if #tag w = "test-register-asan" then ["native/prepare/asan"] else [])
     in
       Test.it name
         ({program = "/bin/sh", args = ["sh", "-c", script], env = NONE, dir = NONE, stdin = stdin,
@@ -358,9 +361,9 @@ struct
   val langPrograms = List.filter (selectedName "lang") (programs "tests/lang")
   val errorPrograms = List.filter (selectedName "errors") (programs "tests/errors")
   (* the programs native code does not run (docs/testing.md, Expectations) *)
-  val optSkip = Expectations.read "tests/opt-skip.txt"
+  val nativeSkip = Expectations.read "tests/native-skip.txt"
   val portabilitySkip = Expectations.read "tests/portability-skip.txt"
-  fun expectationsOf file = if file = "tests/opt-skip.txt" then optSkip else if file="tests/portability-skip.txt" then portabilitySkip else Expectations.read file
+  fun expectationsOf file = if file = "tests/native-skip.txt" then nativeSkip else if file="tests/portability-skip.txt" then portabilitySkip else Expectations.read file
   fun selectedSkip name = case OS.Process.getEnv "RUNE_SUITE_SKIP" of NONE => NONE | SOME file =>
         List.find (fn row : Expectations.line => List.exists (fn kind => kind= #category row)
                       ["HOST-ABSENT","XC1-NA","XC2-NA","UNTESTED","UNSUPPORTED"] andalso Expectations.glob (#path row,name)) (Expectations.read file)
@@ -376,7 +379,7 @@ struct
     in
       if starts ["host-"] then "hosts"
       else if one ["typecheck"] then "compiler"
-      else if starts ["native"] then "opt-native"
+      else if one ["native", "native-cycles", "stress-native", "register-asan-native"] then "native"
       else if starts ["port-stack"] then "runtime/stack"
       else if starts ["port-"] then "runtime/register"
       else if starts ["gc-", "register-gc", "register-cards"]
@@ -413,7 +416,7 @@ struct
   fun extraTags tag = (if tag = "test-heap" then ["layout"] else [])
                       @ (if tag = "test-portability" then ["portability", "vm", "nightly"]
                          else if tag = "test-stress" orelse tag = "test-register-asan" then ["vm", "nightly"]
-                         else if tag = "test-native-stress" orelse tag = "test-native-asan" then ["nightly"] else [])
+                         else [])
   (* a way of another machine is not make check's, and one under qemu needs qemu *)
   fun portable (w : way) = #tag w = "test-portability"
   (* the ways that verify the heap at every collection or collect every
@@ -431,7 +434,7 @@ struct
   fun isGcWay (w : way) = List.exists (fn n => n = #name w) gcWays
   fun wayTags (w : way) =
     (if List.exists (fn tag => tag = #tag w)
-        ["test-portability", "test-stress", "test-register-asan", "test-native-stress", "test-native-asan"]
+        ["test-portability", "test-stress", "test-register-asan"]
         orelse isGcWay w
      then [] else tier (#compiler w)) @ [#tag w] @ extraTags (#tag w)
   (* a program's own tier in a way of gcWays: nightly where it is listed
@@ -443,13 +446,9 @@ struct
     else []
   fun wayNeeds (w : way) t =
     let
-      (* its VM, the first word of its command, made where it is the tree's;
-         native code's ways run what runeopt makes, over the runtime of
-         build/asan for the sanitizer's *)
+      (* its VM, the first word of its command, made where it is the tree's *)
       val vm = case String.tokens Char.isSpace (#vm w) of v :: _ => v | [] => ""
-      val made = (if String.isPrefix "bin/" vm then [vm] else [])
-                 @ (if String.isPrefix "native" (#name w) then ["bin/runeopt", "bin/runeopt-templates"] else [])
-                 @ (if #name w = "native-asan" then ["build/asan/librune.a"] else [])
+      val made = if String.isPrefix "bin/" vm then [vm] else []
       val t = Test.needs made t
     in
       if portable w andalso (String.isSubstring "ppc64" (#vm w) orelse String.isSubstring "aarch64" (#vm w))
@@ -458,7 +457,7 @@ struct
   (* the tags of a compiler's programs of tests/errors *)
   fun errorTags (c, _, tag) =
     tier c @ [tag]
-    @ (if c = stackCompiler then ["test-stress", "test-native-stress", "test-native-asan", "nightly", "vm"]
+    @ (if c = stackCompiler then ["test-stress", "nightly", "vm"]
        else if c = "register" then ["test-stress", "test-register-asan", "nightly", "vm"] else [])
     @ extraTags tag @ (if tag = "test" then ["quick"] else [])
 
@@ -509,13 +508,7 @@ struct
         ([Test.describe "compile"
             (List.map (fn (c, command, _) =>
                          #needs s c (tagged (#compileTags s c @ componentTags ("compile/" ^ c)) (Test.describe c (List.map (fn p => job ("compile/" ^ c) p (compile s (c, command) p)) langPrograms))))
-                      (#compilers s)
-             @ (if #stackDone s then
-                  [tagged (#compileTags s stackCompiler @ componentTags "compile")
-                     (Test.it "stack-done"
-                        (shell ("true", SOME ".", 60, 10, List.map (fn p => path s ("compile/" ^ stackCompiler ^ "/" ^ #name p)) langPrograms,
-                                Run.exitZero)))]
-                else [])),
+                      (#compilers s)),
           Test.describe "errors"
             (List.map (fn (c as (name, command, _)) =>
                          #needs s name (tagged (#errorTags s c @ componentTags ("errors/" ^ name))
@@ -541,9 +534,10 @@ struct
   (* Rune's programs: tests/lang and tests/errors *)
   val rune : suite =
     {group = "", lang = "tests/lang", errors = "tests/errors", accept = NONE,
-     suffixes = [".sml"], mains = [], compilers = compilers, errorCompilers = compilers, ways = ways,
+     suffixes = [".sml"], mains = [], compilers = compilers,
+     errorCompilers = List.map (fn c => if #1 c = "register" then registerCompiler else c) compilers, ways = ways,
      out = rbcDir, binary = fn name => name ^ ".rbc", scratch = "", writer = stackCompiler, writerWay = "test",
-     typecheck = SOME "bin/rune --typecheck-only", stackDone = true, components = runeComponents,
+     typecheck = SOME "bin/rune --typecheck-only", components = runeComponents,
      compileTags = tier, errorTags = errorTags, typecheckTags = ["check", "test"],
      wayTags = wayTags, needs = needs, wayNeeds = wayNeeds, selected = selectedName, pending = fn _ => NONE,
      requires = fn _ => fn _ => [], programTags = programTiers}

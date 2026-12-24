@@ -1,6 +1,6 @@
 # Neural Networks
 
-<!-- Area: Machine learning and AI -->
+<!-- Area: Machine learning, NLP, and vision -->
 
 Pure Standard ML deep learning foundations: structured diagnostics, resource
 bounds, accelerator hooks, hierarchical parameter trees, initializers, and contexts.

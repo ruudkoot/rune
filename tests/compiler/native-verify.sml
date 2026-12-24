@@ -1,0 +1,55 @@
+(* What the native back end's verifier refuses of a switch's table
+   (lib/native/backend/verify.sml): code made by hand, of a function that
+   jumps by a table to one of three blocks, taken as it is and then with one
+   thing wrong; and before them the tests of native-divide.sml. Each check
+   prints a line PASS or FAIL, and the program fails if one did. *)
+structure NativeVerifyTests =
+struct
+  open NativeItems
+  val failed = ref false
+  fun say (ok, what) = (if ok then () else failed := true; print ((if ok then "PASS " else "FAIL ") ^ what ^ "\n"))
+
+  val () = NativeDivideTests.all say
+
+  (* blocks 1, 2 and 3 at 16, 24 and 32, the last the default, and 4, which
+     the switch does not name, at 40; 48 bytes of code, then a table of four *)
+  val blocks = [(1, 16), (2, 24), (3, 32)]
+  fun block l = [Lab l, op' {name = "return", uses = [], defs = [], temps = [], early = false, clobAll = false, targets = [], exit = true, emit = fn () => ()}]
+  val items =
+    Vector.fromList
+      (op' {name = "switch", uses = [], defs = [], temps = [], early = false, clobAll = false, targets = [3, 1, 2], exit = true, emit = fn () => ()}
+       :: List.concat (List.map block [1, 2, 3, 4]))
+  fun codeOf (starts, more) =
+    let val a = Word8Array.array (48 + 4 * List.length starts + more, 0wx90)
+    in
+      ignore (List.foldl (fn (to, at) => (Binary.setU32LE (a, at, Word32.fromInt (to - 48)); at + 4)) 48 starts);
+      Word8Array.vector a
+    end
+  val good = [16, 32, 24, 16]
+  fun verify {code, tables, handlers} =
+    NativeVerify.func
+      {name = "f", items = items, nslots = 0, nraw = 0, handlers = handlers, nparams = 0, codeRange = (0, 100), maxFrame = 4000, oddLandings = true,
+       out = {fid = 0, code = code, fixups = [] : unit list, regEntry = 0, frame = 1, need = 73, lands = [], syncs = [], sets = [], told = [], rows = [], depths = [],
+              size = 48, tables = tables, blocks = blocks}}
+  fun table (at, entries) = {item = 0, at = at, entries = entries}
+  val asMade = {code = codeOf (good, 0), tables = [table (48, 4)], handlers = []}
+  fun accepts (what, f) = say ((verify f; true) handle Error.Bug _ => false, what)
+  fun refuses (what, f, why) =
+    let val said = (verify f; "nothing") handle Error.Bug m => m
+    in say (String.isSubstring why said, what ^ (if String.isSubstring why said then "" else ": " ^ said)) end
+  fun withStarts starts = {code = codeOf (starts, 0), tables = [table (48, List.length starts)], handlers = []}
+  val () = accepts ("a table as the emission makes it", asMade)
+  val () = accepts ("one without an entry to the default", withStarts [16, 24])
+  val () = refuses ("an entry a byte past its block", withStarts [16, 33, 24, 16], "its entry 1 at offset 33")
+  val () = refuses ("an entry to a block that the switch does not name", withStarts [16, 32, 24, 40], "its entry 3 at offset 40")
+  val () = refuses ("an entry past the code", withStarts [64, 32, 24, 16], "its entry 0 at offset 64")
+  val () = refuses ("an entry before the code", withStarts [16, 32, 24, ~8], "its entry 3 at offset ~8")
+  val () = refuses ("a case that no entry names", withStarts [16, 32, 16, 16], "without its case at offset 24")
+  val () = refuses ("a block that a handler begins", {code = #code asMade, tables = #tables asMade, handlers = [2]}, "of a handler's block")
+  val () = refuses ("a table within the code", {code = #code asMade, tables = [table (44, 5)], handlers = []}, "at offset 44")
+  val () = refuses ("a table past the end", {code = #code asMade, tables = [table (48, 5)], handlers = []}, "at offset 48 of 64")
+  val () = refuses ("a table not at a multiple of 4", {code = codeOf (good, 2), tables = [table (50, 4)], handlers = []}, "at offset 50")
+  val () = refuses ("bytes that are of no table", {code = codeOf (good, 4), tables = #tables asMade, handlers = []}, "bytes after its tables")
+  val () = refuses ("a table of an item that does not jump", {code = #code asMade, tables = [{item = 1, at = 48, entries = 4}], handlers = []}, "of no jump")
+  val () = OS.Process.exit (if !failed then OS.Process.failure else OS.Process.success)
+end

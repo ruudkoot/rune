@@ -41,15 +41,30 @@ struct
     case event of
       1 => "a breakpoint" | 2 => "a step" | 3 => "a pause" | 4 => "a raise" | _ => "an exception nothing handles"
 
+  (* the VM's mode as the debugger's is now (RuneRuntime.debugMode) *)
+  fun mode () : int =
+    (if null (!breaks) then 0 else 1) + (case !raises of 1 => 2 | 2 => 4 | _ => 0) + (if !pauses then 8 else 0)
+
+  (* a pause asked for (pauseAhead) that no stop has ended yet *)
+  val ahead = ref false
+
   (* the VM's mode and breakpoints as the debugger's are now *)
   fun apply () : unit =
-    let
-      val mode = (if null (!breaks) then 0 else 1) + (case !raises of 1 => 2 | 2 => 4 | _ => 0) + (if !pauses then 8 else 0)
-    in
-      ignore (RuneRuntime.debugMode mode);
-      ignore (RuneRuntime.debugBreak ("", 0, false));
-      List.app (fn (f, l) => ignore (RuneRuntime.debugBreak (f, l, true))) (!breaks)
-    end
+    (ignore (RuneRuntime.debugMode (mode () + (if !ahead then 16 else 0)));
+     ignore (RuneRuntime.debugBreak ("", 0, false));
+     List.app (fn (f, l) => ignore (RuneRuntime.debugBreak (f, l, true))) (!breaks))
+
+  (* `pauseAhead true`: an interrupt that waited for a run, while the REPL
+     compiled it, made a pause at the first line of the user's that runs
+     from there (16, a pause asked for), where Ctrl-C pauses and the
+     program is not at a stop, whose entries an interrupt interrupts; true
+     where it was made one. `pauseAhead false`, at the end of the entry:
+     the pause withdrawn where no line made it (ReplLoop.pauseHook) *)
+  fun pauseAhead (ask : bool) : bool =
+    if ask then
+      let val made = !pauses andalso not (isStopped ()) andalso RuneRuntime.debugMode (mode () + 16) >= 0
+      in if made then ahead := true else (); made end
+    else (if !ahead then (ahead := false; ignore (RuneRuntime.debugMode (mode ()))) else (); false)
 
   fun framesOf () : frame list =
     List.map (fn (k, f, file, l, c) => {k = k, function = f, file = file, line = l, column = c}) (RuneRuntime.debugFrames ())
@@ -58,7 +73,8 @@ struct
      program on as it says (on, where nothing does). Nothing escapes it: an
      exception out of the hook would leave the VM in it. *)
   fun stopped (event : int) : unit =
-    ((current := SOME {event = event, frames = framesOf ()};
+    ((ahead := false;
+      current := SOME {event = event, frames = framesOf ()};
       selected := 0;
       resume := NONE;
       (!stopHook event) handle _ => ();
@@ -394,7 +410,7 @@ struct
              | NONE => raise Fail ("no breakpoint " ^ arg ^ " (:break lists them)"))
         | NONE => raise Fail ":delete N, :delete raise or :delete all"
 
-  val () = (stopHook := terminal; ReplLoop.evalHook := evalIn;
+  val () = (stopHook := terminal; ReplLoop.evalHook := evalIn; ReplLoop.pauseHook := pauseAhead;
             (* a unit linked may have the lines of a breakpoint *)
             ReplSession.linkedHook := (fn () => if !installed then apply () else ()))
 end

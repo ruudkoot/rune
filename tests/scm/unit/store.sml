@@ -754,6 +754,19 @@ struct
       val r7O1Whole = checkLevelsR7 ("-O1", "o1")
       val _ = checkLevelsR7 ("-O0", "o0")
 
+      (* An option that changes the code (MidOptions) changes the library's
+         units too: they are not taken from the layer, compiled without it *)
+      val inlWhole = dir ^ "/r7_whole_inl.rbc"
+      val inlStd = dir ^ "/r7_std_inl.rbc"
+      val _ = needCmd ("r7 whole --inline-size",
+        "timeout 120 " ^ directRscheme ^ " -O1 --inline-size=0 --whole --no-store --no-stdlib -I "
+        ^ shellQuote libDir ^ " -o " ^ shellQuote inlWhole ^ " " ^ shellQuote r7Main)
+      val _ = needCmd ("r7 stdlib --inline-size",
+        "timeout 120 " ^ directRscheme ^ " -O1 --inline-size=0 --no-store --stdlib " ^ shellQuote stdDir
+        ^ " -I " ^ shellQuote libDir ^ " -o " ^ shellQuote inlStd ^ " " ^ shellQuote r7Main)
+      val () = assertBytesEq ("r7 --inline-size=0 whole==stdlib", inlWhole, inlStd)
+      val () = check ("--inline-size=0 changes the code", readBytes inlWhole <> readBytes r7O1Whole)
+
       (* Check -O2 stdlib + --verify-store on multi-unit transitive deps including (scheme char) *)
       val charMain = dir ^ "/m2_char.scm"
       val () = writeFile (charMain,

@@ -1,0 +1,19 @@
+- breakpoint 1 at tests/repl/lib/many.sml:2 (no code there yet: a file used from now on, compiled for the debugger, may have some)
+- val after = fn : int -> int
+val many = fn : int -> int
+val stop = fn : int -> int
+val it = () : unit
+- stopped at a breakpoint: in after at tests/repl/lib/many.sml:2:3
+    2 |   n + 1
+debug> > 0 in after at tests/repl/lib/many.sml:2:3
+  1 in many at tests/repl/lib/many.sml:24:6
+  2 in <toplevel> at stdIn#2:1:1
+debug> frame 1: in many at tests/repl/lib/many.sml:24:6
+   24 |   in stop n + k end
+debug> val it = [100] : int list
+debug> val it = [140] : int list
+debug> val it = [170] : int list
+debug> val it = [179] : int list
+debug> val it = 11160 : int
+debug> val it = 11261 : int
+- 

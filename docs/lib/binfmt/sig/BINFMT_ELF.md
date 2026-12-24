@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 55 of 55 entries documented |
+| Documentation | 127 of 127 entries documented |
 | Tests | not listed |
 | Source | [lib/binfmt/binfmt\_elf\_sig.sml](../../../../lib/binfmt/binfmt_elf_sig.sml) |
 
@@ -19,10 +19,10 @@ structure BinfmtElf :> BINFMT_ELF
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`BinfmtElf`](../str/BinfmtElf.md) | Complete ELF32 &amp; ELF64 (little- and big-endian) reader, SHF\_COMPRESSED decompressor, linkable ET\_REL and standalone ET\_EXEC writer (docs/plans/lib/binfmt.md, M3). | [lib/binfmt/binfmt\_elf.sml](../../../../lib/binfmt/binfmt_elf.sml) |
+| [`BinfmtElf`](../str/BinfmtElf.md) | Complete ELF32 &amp; ELF64 (little- and big-endian) reader, SHF\_COMPRESSED header reader, linkable ET\_REL and standalone ET\_EXEC writer (docs/plans/lib/binfmt.md, M3). | [lib/binfmt/binfmt\_elf.sml](../../../../lib/binfmt/binfmt_elf.sml) |
 
 Complete ELF32 and ELF64 (little- and big-endian) reader, `SHF_COMPRESSED`
-decompressor, linkable `ET_REL` and standalone `ET_EXEC` writer, and surgical
+header reader, linkable `ET_REL` and standalone `ET_EXEC` writer, and surgical
 section/note/symbol updater (docs/plans/lib/binfmt.md, M3).
 
 ## Contents
@@ -32,6 +32,8 @@ section/note/symbol updater (docs/plans/lib/binfmt.md, M3).
 [Reading, Inspection &amp; Decompression](#reading-inspection--decompression) &middot;
 [Relocation Code Conversion](#relocation-code-conversion) &middot;
 [Writing Linkable Objects (\`ET\_REL\`) &amp; Standalone Executables (\`ET\_EXEC\`)](#writing-linkable-objects-etrel--standalone-executables-etexec) &middot;
+[Relocatable Objects by Index (assemblers and compilers)](#relocatable-objects-by-index-assemblers-and-compilers) &middot;
+[Encoding ELF Records (linkers)](#encoding-elf-records-linkers) &middot;
 [Surgical Updates](#surgical-updates)
 
 ## Interface
@@ -134,6 +136,16 @@ sig
   val <a href="#val-shtnobits">shtNobits</a> : Word32.word
   val <a href="#val-shtrel">shtRel</a> : Word32.word
   val <a href="#val-shtdynsym">shtDynsym</a> : Word32.word
+  val <a href="#val-shthash">shtHash</a> : Word32.word
+  val <a href="#val-shtinitarray">shtInitArray</a> : Word32.word
+  val <a href="#val-shtfiniarray">shtFiniArray</a> : Word32.word
+  val <a href="#val-shtpreinitarray">shtPreinitArray</a> : Word32.word
+  val <a href="#val-shtgroup">shtGroup</a> : Word32.word
+  val <a href="#val-shtgnuhash">shtGnuHash</a> : Word32.word
+  val <a href="#val-shtgnuverdef">shtGnuVerdef</a> : Word32.word
+  val <a href="#val-shtgnuverneed">shtGnuVerneed</a> : Word32.word
+  val <a href="#val-shtgnuversym">shtGnuVersym</a> : Word32.word
+  val <a href="#val-shtx86_64unwind">shtX86_64Unwind</a> : Word32.word
   val <a href="#val-shfwrite">shfWrite</a> : IntInf.int
   val <a href="#val-shfalloc">shfAlloc</a> : IntInf.int
   val <a href="#val-shfexecinstr">shfExecInstr</a> : IntInf.int
@@ -141,23 +153,66 @@ sig
   val <a href="#val-shfstrings">shfStrings</a> : IntInf.int
   val <a href="#val-shfinfolink">shfInfoLink</a> : IntInf.int
   val <a href="#val-shfcompressed">shfCompressed</a> : IntInf.int
+  val <a href="#val-shfgroup">shfGroup</a> : IntInf.int
+  val <a href="#val-shftls">shfTls</a> : IntInf.int
+  val <a href="#val-shnundef">shnUndef</a> : int
+  val <a href="#val-shnabs">shnAbs</a> : int
+  val <a href="#val-shncommon">shnCommon</a> : int
   val <a href="#val-ptload">ptLoad</a> : Word32.word
   val <a href="#val-ptdynamic">ptDynamic</a> : Word32.word
   val <a href="#val-ptinterp">ptInterp</a> : Word32.word
   val <a href="#val-ptnote">ptNote</a> : Word32.word
+  val <a href="#val-ptphdr">ptPhdr</a> : Word32.word
+  val <a href="#val-pttls">ptTls</a> : Word32.word
   val <a href="#val-ptgnuehframe">ptGnuEhFrame</a> : Word32.word
   val <a href="#val-ptgnustack">ptGnuStack</a> : Word32.word
   val <a href="#val-ptgnurelro">ptGnuRelro</a> : Word32.word
+  val <a href="#val-ptgnuproperty">ptGnuProperty</a> : Word32.word
   val <a href="#val-pfx">pfX</a> : Word32.word
   val <a href="#val-pfw">pfW</a> : Word32.word
   val <a href="#val-pfr">pfR</a> : Word32.word
+  val <a href="#val-dtnull">dtNull</a> : IntInf.int
+  val <a href="#val-dtneeded">dtNeeded</a> : IntInf.int
+  val <a href="#val-dthash">dtHash</a> : IntInf.int
+  val <a href="#val-dtstrtab">dtStrtab</a> : IntInf.int
+  val <a href="#val-dtsymtab">dtSymtab</a> : IntInf.int
+  val <a href="#val-dtrela">dtRela</a> : IntInf.int
+  val <a href="#val-dtrelasz">dtRelasz</a> : IntInf.int
+  val <a href="#val-dtrelaent">dtRelaent</a> : IntInf.int
+  val <a href="#val-dtstrsz">dtStrsz</a> : IntInf.int
+  val <a href="#val-dtsyment">dtSyment</a> : IntInf.int
+  val <a href="#val-dtinit">dtInit</a> : IntInf.int
+  val <a href="#val-dtfini">dtFini</a> : IntInf.int
+  val <a href="#val-dtsoname">dtSoname</a> : IntInf.int
+  val <a href="#val-dtdebug">dtDebug</a> : IntInf.int
+  val <a href="#val-dtinitarray">dtInitArray</a> : IntInf.int
+  val <a href="#val-dtfiniarray">dtFiniArray</a> : IntInf.int
+  val <a href="#val-dtinitarraysz">dtInitArraysz</a> : IntInf.int
+  val <a href="#val-dtfiniarraysz">dtFiniArraysz</a> : IntInf.int
+  val <a href="#val-dtflags">dtFlags</a> : IntInf.int
+  val <a href="#val-dtpreinitarray">dtPreinitArray</a> : IntInf.int
+  val <a href="#val-dtpreinitarraysz">dtPreinitArraysz</a> : IntInf.int
+  val <a href="#val-dtgnuhash">dtGnuHash</a> : IntInf.int
+  val <a href="#val-dtversym">dtVersym</a> : IntInf.int
+  val <a href="#val-dtrelacount">dtRelacount</a> : IntInf.int
+  val <a href="#val-dtflags1">dtFlags1</a> : IntInf.int
+  val <a href="#val-dtverneed">dtVerneed</a> : IntInf.int
+  val <a href="#val-dtverneednum">dtVerneednum</a> : IntInf.int
   val <a href="#val-iself">isElf</a> : Word8Vector.vector -&gt; bool
   val <a href="#val-parse">parse</a> : BinfmtLimits.limits -&gt; Word8Vector.vector -&gt; elf
   val <a href="#val-findsection">findSection</a> : string * elf -&gt; section option
-  val <a href="#val-sectiondatadecompressed">sectionDataDecompressed</a> : BinfmtLimits.limits -&gt; elf * section -&gt; Word8Vector.vector
+  val <a href="#val-compressionheader">compressionHeader</a> : elf * section -&gt; {<a href="#fld-compressionheader.chtype">chType</a> : Word32.word, <a href="#fld-compressionheader.size">size</a> : IntInf.int, <a href="#fld-compressionheader.addralign">addrAlign</a> : IntInf.int, <a href="#fld-compressionheader.payload">payload</a> : Word8Vector.vector} option
   val <a href="#val-buildid">buildId</a> : elf -&gt; Word8Vector.vector option
   val <a href="#val-vaddrtooffset">vaddrToOffset</a> : elf * IntInf.int -&gt; IntInf.int option
   val <a href="#val-neededlibs">neededLibs</a> : elf -&gt; string list
+  val <a href="#val-soname">soname</a> : elf -&gt; string option
+  val <a href="#val-symbolversions">symbolVersions</a> : elf -&gt; int vector
+  type <a href="#type-version_def">version_def</a> = {<a href="#fld-version_def.index">index</a> : int, <a href="#fld-version_def.flags">flags</a> : int, <a href="#fld-version_def.name">name</a> : string}
+  val <a href="#val-versiondefinitions">versionDefinitions</a> : elf -&gt; version_def list
+  type <a href="#type-version_need">version_need</a> = {<a href="#fld-version_need.index">index</a> : int, <a href="#fld-version_need.flags">flags</a> : int, <a href="#fld-version_need.name">name</a> : string, <a href="#fld-version_need.hash">hash</a> : Word32.word}
+  val <a href="#val-versionneeds">versionNeeds</a> : elf -&gt; (string * version_need list) list
+  val <a href="#val-elfhash">elfHash</a> : string -&gt; Word32.word
+  val <a href="#val-reloctypename">relocTypeName</a> : BinfmtArch.arch * int -&gt; string
   val <a href="#val-relockindfromelf">relocKindFromElf</a> : BinfmtArch.arch * int -&gt; BinfmtArch.reloc_kind
   val <a href="#val-relockindtoelf">relocKindToElf</a> : BinfmtArch.arch * BinfmtArch.reloc_kind -&gt; int
   type <a href="#type-obj_section">obj_section</a> = {
@@ -200,6 +255,74 @@ sig
     <a href="#fld-encodeexecutable.symbols">symbols</a> : obj_symbol list,
     <a href="#fld-encodeexecutable.extrasections">extraSections</a> : obj_section list
   } -&gt; Word8Vector.vector
+  datatype <a href="#type-contents">contents</a> = <a href="#con-bytes">Bytes</a> of Word8Vector.vector | <a href="#con-nobits">NoBits</a> of IntInf.int
+  type <a href="#type-rel_section">rel_section</a> = {
+    <a href="#fld-rel_section.name">name</a> : string,
+    <a href="#fld-rel_section.shtype">shType</a> : Word32.word,
+    <a href="#fld-rel_section.flags">flags</a> : IntInf.int,
+    <a href="#fld-rel_section.addralign">addrAlign</a> : IntInf.int,
+    <a href="#fld-rel_section.entsize">entSize</a> : IntInf.int,
+    <a href="#fld-rel_section.contents">contents</a> : contents
+  }
+  datatype <a href="#type-sym_place">sym_place</a> = <a href="#con-undefined">Undefined</a> | <a href="#con-absolute">Absolute</a> | <a href="#con-common">Common</a> | <a href="#con-insection">InSection</a> of int
+  type <a href="#type-rel_symbol">rel_symbol</a> = {
+    <a href="#fld-rel_symbol.name">name</a> : string,
+    <a href="#fld-rel_symbol.bind">bind</a> : sym_bind,
+    <a href="#fld-rel_symbol.symtype">symType</a> : sym_type,
+    <a href="#fld-rel_symbol.visibility">visibility</a> : sym_vis,
+    <a href="#fld-rel_symbol.place">place</a> : sym_place,
+    <a href="#fld-rel_symbol.value">value</a> : IntInf.int,
+    <a href="#fld-rel_symbol.size">size</a> : IntInf.int
+  }
+  datatype <a href="#type-reloc_target">reloc_target</a> = <a href="#con-tosymbol">ToSymbol</a> of int | <a href="#con-tosection">ToSection</a> of int
+  type <a href="#type-rel_reloc">rel_reloc</a> = {
+    <a href="#fld-rel_reloc.offset">offset</a> : IntInf.int,
+    <a href="#fld-rel_reloc.rawtype">rawType</a> : int,
+    <a href="#fld-rel_reloc.target">target</a> : reloc_target,
+    <a href="#fld-rel_reloc.addend">addend</a> : IntInf.int
+  }
+  val <a href="#val-encoderelocatable">encodeRelocatable</a> : {
+    <a href="#fld-encoderelocatable.target">target</a> : BinfmtArch.target,
+    <a href="#fld-encoderelocatable.sections">sections</a> : rel_section list,
+    <a href="#fld-encoderelocatable.symbols">symbols</a> : rel_symbol list,
+    <a href="#fld-encoderelocatable.relocations">relocations</a> : (int * rel_reloc list) list
+  } -&gt; Word8Vector.vector
+  type <a href="#type-shdr">shdr</a> = {
+    <a href="#fld-shdr.nameoff">nameOff</a> : int,
+    <a href="#fld-shdr.shtype">shType</a> : Word32.word,
+    <a href="#fld-shdr.flags">flags</a> : IntInf.int,
+    <a href="#fld-shdr.addr">addr</a> : IntInf.int,
+    <a href="#fld-shdr.offset">offset</a> : IntInf.int,
+    <a href="#fld-shdr.size">size</a> : IntInf.int,
+    <a href="#fld-shdr.link">link</a> : int,
+    <a href="#fld-shdr.info">info</a> : int,
+    <a href="#fld-shdr.addralign">addrAlign</a> : IntInf.int,
+    <a href="#fld-shdr.entsize">entSize</a> : IntInf.int
+  }
+  type <a href="#type-sym_entry">sym_entry</a> = {
+    <a href="#fld-sym_entry.nameoff">nameOff</a> : int,
+    <a href="#fld-sym_entry.bind">bind</a> : sym_bind,
+    <a href="#fld-sym_entry.symtype">symType</a> : sym_type,
+    <a href="#fld-sym_entry.visibility">visibility</a> : sym_vis,
+    <a href="#fld-sym_entry.shndx">shndx</a> : int,
+    <a href="#fld-sym_entry.value">value</a> : IntInf.int,
+    <a href="#fld-sym_entry.size">size</a> : IntInf.int
+  }
+  type <a href="#type-rela_entry">rela_entry</a> = {
+    <a href="#fld-rela_entry.offset">offset</a> : IntInf.int,
+    <a href="#fld-rela_entry.symindex">symIndex</a> : int,
+    <a href="#fld-rela_entry.rawtype">rawType</a> : int,
+    <a href="#fld-rela_entry.addend">addend</a> : IntInf.int
+  }
+  val <a href="#val-encodeheader">encodeHeader</a> : header -&gt; Word8Vector.vector
+  val <a href="#val-encodeprogramheader">encodeProgramHeader</a> : BinfmtArch.bit_width * Binary.order -&gt; phdr -&gt; Word8Vector.vector
+  val <a href="#val-encodesectionheader">encodeSectionHeader</a> : BinfmtArch.bit_width * Binary.order -&gt; shdr -&gt; Word8Vector.vector
+  val <a href="#val-encodesymbol">encodeSymbol</a> : BinfmtArch.bit_width * Binary.order -&gt; sym_entry -&gt; Word8Vector.vector
+  val <a href="#val-encoderela">encodeRela</a> : BinfmtArch.bit_width * Binary.order -&gt; rela_entry -&gt; Word8Vector.vector
+  val <a href="#val-encodedynamicentry">encodeDynamicEntry</a> : BinfmtArch.bit_width * Binary.order -&gt; {<a href="#fld-encodedynamicentry.tag">tag</a> : IntInf.int, <a href="#fld-encodedynamicentry.value">value</a> : IntInf.int} -&gt; Word8Vector.vector
+  val <a href="#val-encodehashtable">encodeHashTable</a> : Binary.order -&gt; {<a href="#fld-encodehashtable.nbucket">nbucket</a> : int, <a href="#fld-encodehashtable.names">names</a> : string vector} -&gt; Word8Vector.vector
+  val <a href="#val-encodeversionsymbols">encodeVersionSymbols</a> : Binary.order -&gt; int vector -&gt; Word8Vector.vector
+  val <a href="#val-encodeversionneeds">encodeVersionNeeds</a> : Binary.order -&gt; {<a href="#fld-encodeversionneeds.fileoff">fileOff</a> : int, <a href="#fld-encodeversionneeds.versions">versions</a> : {index : int, flags : int, nameOff : int, hash : Word32.word} list} list -&gt; Word8Vector.vector
   val <a href="#val-encodenote">encodeNote</a> : note -&gt; Word8Vector.vector
   val <a href="#val-setbuildid">setBuildId</a> : Word8Vector.vector * Word8Vector.vector -&gt; Word8Vector.vector
 end
@@ -581,6 +704,86 @@ val shtDynsym : Word32.word
 
 `SHT_DYNSYM` dynamic symbol table section type (`11`).
 
+### <a name="val-shthash"></a>`shtHash`
+
+```sml
+val shtHash : Word32.word
+```
+
+`SHT_HASH` System V symbol hash table section type (`5`).
+
+### <a name="val-shtinitarray"></a>`shtInitArray`
+
+```sml
+val shtInitArray : Word32.word
+```
+
+`SHT_INIT_ARRAY` array of initialisers section type (`14`).
+
+### <a name="val-shtfiniarray"></a>`shtFiniArray`
+
+```sml
+val shtFiniArray : Word32.word
+```
+
+`SHT_FINI_ARRAY` array of finalisers section type (`15`).
+
+### <a name="val-shtpreinitarray"></a>`shtPreinitArray`
+
+```sml
+val shtPreinitArray : Word32.word
+```
+
+`SHT_PREINIT_ARRAY` array of pre-initialisers section type (`16`).
+
+### <a name="val-shtgroup"></a>`shtGroup`
+
+```sml
+val shtGroup : Word32.word
+```
+
+`SHT_GROUP` section group (COMDAT) section type (`17`).
+
+### <a name="val-shtgnuhash"></a>`shtGnuHash`
+
+```sml
+val shtGnuHash : Word32.word
+```
+
+`SHT_GNU_HASH` GNU symbol hash table section type (`0x6FFFFFF6`).
+
+### <a name="val-shtgnuverdef"></a>`shtGnuVerdef`
+
+```sml
+val shtGnuVerdef : Word32.word
+```
+
+`SHT_GNU_verdef` version definitions section type (`0x6FFFFFFD`).
+
+### <a name="val-shtgnuverneed"></a>`shtGnuVerneed`
+
+```sml
+val shtGnuVerneed : Word32.word
+```
+
+`SHT_GNU_verneed` versions needed section type (`0x6FFFFFFE`).
+
+### <a name="val-shtgnuversym"></a>`shtGnuVersym`
+
+```sml
+val shtGnuVersym : Word32.word
+```
+
+`SHT_GNU_versym` symbol version indices section type (`0x6FFFFFFF`).
+
+### <a name="val-shtx86_64unwind"></a>`shtX86_64Unwind`
+
+```sml
+val shtX86_64Unwind : Word32.word
+```
+
+`SHT_X86_64_UNWIND` x86-64 unwind tables (`.eh_frame`) section type (`0x70000001`).
+
 ### <a name="val-shfwrite"></a>`shfWrite`
 
 ```sml
@@ -637,6 +840,46 @@ val shfCompressed : IntInf.int
 
 `SHF_COMPRESSED` zlib/zstd compressed section flag (`0x800`).
 
+### <a name="val-shfgroup"></a>`shfGroup`
+
+```sml
+val shfGroup : IntInf.int
+```
+
+`SHF_GROUP` member of a section group flag (`0x200`).
+
+### <a name="val-shftls"></a>`shfTls`
+
+```sml
+val shfTls : IntInf.int
+```
+
+`SHF_TLS` thread-local storage section flag (`0x400`).
+
+### <a name="val-shnundef"></a>`shnUndef`
+
+```sml
+val shnUndef : int
+```
+
+`SHN_UNDEF` undefined symbol section index (`0`).
+
+### <a name="val-shnabs"></a>`shnAbs`
+
+```sml
+val shnAbs : int
+```
+
+`SHN_ABS` absolute symbol section index (`0xFFF1`).
+
+### <a name="val-shncommon"></a>`shnCommon`
+
+```sml
+val shnCommon : int
+```
+
+`SHN_COMMON` common symbol section index (`0xFFF2`).
+
 ### <a name="val-ptload"></a>`ptLoad`
 
 ```sml
@@ -669,6 +912,22 @@ val ptNote : Word32.word
 
 `PT_NOTE` auxiliary note segment type (`4`).
 
+### <a name="val-ptphdr"></a>`ptPhdr`
+
+```sml
+val ptPhdr : Word32.word
+```
+
+`PT_PHDR` program header table segment type (`6`).
+
+### <a name="val-pttls"></a>`ptTls`
+
+```sml
+val ptTls : Word32.word
+```
+
+`PT_TLS` thread-local storage template segment type (`7`).
+
 ### <a name="val-ptgnuehframe"></a>`ptGnuEhFrame`
 
 ```sml
@@ -693,6 +952,14 @@ val ptGnuRelro : Word32.word
 
 `PT_GNU_RELRO` read-only after relocation segment type (`0x6474E552`).
 
+### <a name="val-ptgnuproperty"></a>`ptGnuProperty`
+
+```sml
+val ptGnuProperty : Word32.word
+```
+
+`PT_GNU_PROPERTY` program properties segment type (`0x6474E553`).
+
 ### <a name="val-pfx"></a>`pfX`
 
 ```sml
@@ -716,6 +983,222 @@ val pfR : Word32.word
 ```
 
 `PF_R` readable segment permission flag (`4`).
+
+### <a name="val-dtnull"></a>`dtNull`
+
+```sml
+val dtNull : IntInf.int
+```
+
+`DT_NULL` end of the dynamic section tag (`0`).
+
+### <a name="val-dtneeded"></a>`dtNeeded`
+
+```sml
+val dtNeeded : IntInf.int
+```
+
+`DT_NEEDED` a needed shared object's name tag (`1`).
+
+### <a name="val-dthash"></a>`dtHash`
+
+```sml
+val dtHash : IntInf.int
+```
+
+`DT_HASH` System V hash table address tag (`4`).
+
+### <a name="val-dtstrtab"></a>`dtStrtab`
+
+```sml
+val dtStrtab : IntInf.int
+```
+
+`DT_STRTAB` dynamic string table address tag (`5`).
+
+### <a name="val-dtsymtab"></a>`dtSymtab`
+
+```sml
+val dtSymtab : IntInf.int
+```
+
+`DT_SYMTAB` dynamic symbol table address tag (`6`).
+
+### <a name="val-dtrela"></a>`dtRela`
+
+```sml
+val dtRela : IntInf.int
+```
+
+`DT_RELA` relocation table address tag (`7`).
+
+### <a name="val-dtrelasz"></a>`dtRelasz`
+
+```sml
+val dtRelasz : IntInf.int
+```
+
+`DT_RELASZ` relocation table size tag (`8`).
+
+### <a name="val-dtrelaent"></a>`dtRelaent`
+
+```sml
+val dtRelaent : IntInf.int
+```
+
+`DT_RELAENT` relocation entry size tag (`9`).
+
+### <a name="val-dtstrsz"></a>`dtStrsz`
+
+```sml
+val dtStrsz : IntInf.int
+```
+
+`DT_STRSZ` dynamic string table size tag (`10`).
+
+### <a name="val-dtsyment"></a>`dtSyment`
+
+```sml
+val dtSyment : IntInf.int
+```
+
+`DT_SYMENT` dynamic symbol entry size tag (`11`).
+
+### <a name="val-dtinit"></a>`dtInit`
+
+```sml
+val dtInit : IntInf.int
+```
+
+`DT_INIT` initialisation function address tag (`12`).
+
+### <a name="val-dtfini"></a>`dtFini`
+
+```sml
+val dtFini : IntInf.int
+```
+
+`DT_FINI` termination function address tag (`13`).
+
+### <a name="val-dtsoname"></a>`dtSoname`
+
+```sml
+val dtSoname : IntInf.int
+```
+
+`DT_SONAME` a shared object's own name tag (`14`).
+
+### <a name="val-dtdebug"></a>`dtDebug`
+
+```sml
+val dtDebug : IntInf.int
+```
+
+`DT_DEBUG` debugger hook tag (`21`).
+
+### <a name="val-dtinitarray"></a>`dtInitArray`
+
+```sml
+val dtInitArray : IntInf.int
+```
+
+`DT_INIT_ARRAY` initialiser array address tag (`25`).
+
+### <a name="val-dtfiniarray"></a>`dtFiniArray`
+
+```sml
+val dtFiniArray : IntInf.int
+```
+
+`DT_FINI_ARRAY` finaliser array address tag (`26`).
+
+### <a name="val-dtinitarraysz"></a>`dtInitArraysz`
+
+```sml
+val dtInitArraysz : IntInf.int
+```
+
+`DT_INIT_ARRAYSZ` initialiser array size tag (`27`).
+
+### <a name="val-dtfiniarraysz"></a>`dtFiniArraysz`
+
+```sml
+val dtFiniArraysz : IntInf.int
+```
+
+`DT_FINI_ARRAYSZ` finaliser array size tag (`28`).
+
+### <a name="val-dtflags"></a>`dtFlags`
+
+```sml
+val dtFlags : IntInf.int
+```
+
+`DT_FLAGS` flags tag (`30`); `DF_BIND_NOW` is `8`.
+
+### <a name="val-dtpreinitarray"></a>`dtPreinitArray`
+
+```sml
+val dtPreinitArray : IntInf.int
+```
+
+`DT_PREINIT_ARRAY` pre-initialiser array address tag (`32`).
+
+### <a name="val-dtpreinitarraysz"></a>`dtPreinitArraysz`
+
+```sml
+val dtPreinitArraysz : IntInf.int
+```
+
+`DT_PREINIT_ARRAYSZ` pre-initialiser array size tag (`33`).
+
+### <a name="val-dtgnuhash"></a>`dtGnuHash`
+
+```sml
+val dtGnuHash : IntInf.int
+```
+
+`DT_GNU_HASH` GNU hash table address tag (`0x6FFFFEF5`).
+
+### <a name="val-dtversym"></a>`dtVersym`
+
+```sml
+val dtVersym : IntInf.int
+```
+
+`DT_VERSYM` `.gnu.version` address tag (`0x6FFFFFF0`).
+
+### <a name="val-dtrelacount"></a>`dtRelacount`
+
+```sml
+val dtRelacount : IntInf.int
+```
+
+`DT_RELACOUNT` number of relative relocations tag (`0x6FFFFFF9`), which come first in the table.
+
+### <a name="val-dtflags1"></a>`dtFlags1`
+
+```sml
+val dtFlags1 : IntInf.int
+```
+
+`DT_FLAGS_1` more flags tag (`0x6FFFFFFB`); `DF_1_NOW` is `1`, `DF_1_PIE` `0x08000000`.
+
+### <a name="val-dtverneed"></a>`dtVerneed`
+
+```sml
+val dtVerneed : IntInf.int
+```
+
+`DT_VERNEED` `.gnu.version_r` address tag (`0x6FFFFFFE`).
+
+### <a name="val-dtverneednum"></a>`dtVerneednum`
+
+```sml
+val dtVerneednum : IntInf.int
+```
+
+`DT_VERNEEDNUM` number of `.gnu.version_r` entries tag (`0x6FFFFFFF`).
 
 ## Reading, Inspection &amp; Decompression
 
@@ -745,13 +1228,25 @@ val findSection : string * elf -> section option
 
 `findSection (name, elf)` returns the first section with matching `name`.
 
-### <a name="val-sectiondatadecompressed"></a>`sectionDataDecompressed`
+### <a name="val-compressionheader"></a>`compressionHeader`
 
 ```sml
-val sectionDataDecompressed : BinfmtLimits.limits -> elf * section -> Word8Vector.vector
+val compressionHeader : elf * section -> {chType : Word32.word, size : IntInf.int, addrAlign : IntInf.int, payload : Word8Vector.vector} option
 ```
 
-`sectionDataDecompressed limits (elf, sec)` returns `sec`'s payload, transparently decompressing `SHF_COMPRESSED` ([`Zlib`](../../compress/str/Zlib.md) or [`Zstd`](../../compress/str/Zstd.md)) sections.
+`compressionHeader (elf, sec)` reads the `Elf32_Chdr`/`Elf64_Chdr` of an `SHF_COMPRESSED` section: `NONE` for a section without the flag.
+
+The algorithm `chType` is `0w1` for zlib and `0w2` for zstd; [`size`](../../basis/sig/STRING.md#val-size) and
+`addrAlign` are the uncompressed section's, and `payload` is the
+compressed stream after the header. Decompressing it is
+BinfmtElfCompressed.sectionDataDecompressed's, in lib/binfmt/obj.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-compressionheader.chtype"></a>`chType` | `Word32.word` |  |
+| <a name="fld-compressionheader.size"></a>`size` | `IntInf.int` |  |
+| <a name="fld-compressionheader.addralign"></a>`addrAlign` | `IntInf.int` |  |
+| <a name="fld-compressionheader.payload"></a>`payload` | `Word8Vector.vector` |  |
 
 ### <a name="val-buildid"></a>`buildId`
 
@@ -776,6 +1271,92 @@ val neededLibs : elf -> string list
 ```
 
 `neededLibs elf` returns all `DT_NEEDED` shared library names in order.
+
+### <a name="val-soname"></a>`soname`
+
+```sml
+val soname : elf -> string option
+```
+
+`soname elf` returns a shared object's `DT_SONAME`, if it has one.
+
+### <a name="val-symbolversions"></a>`symbolVersions`
+
+```sml
+val symbolVersions : elf -> int vector
+```
+
+`symbolVersions elf` returns the `.gnu.version` index of each of `#dynSymbols elf`, in order.
+
+`0` is local, `1` global (unversioned), and `2` up a version of
+[`versionDefinitions`](#val-versiondefinitions) or [`versionNeeds`](#val-versionneeds); `0x8000` is set on a hidden
+(non-default) one. Without the section every index is `1`.
+
+### <a name="type-version_def"></a>`version_def`
+
+```sml
+type version_def = {index : int, flags : int, name : string}
+```
+
+A version a shared object defines (`Elf64_Verdef` and its first `Elf64_Verdaux`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-version_def.index"></a>`index` | `int` |  |
+| <a name="fld-version_def.flags"></a>`flags` | `int` |  |
+| <a name="fld-version_def.name"></a>`name` | `string` |  |
+
+### <a name="val-versiondefinitions"></a>`versionDefinitions`
+
+```sml
+val versionDefinitions : elf -> version_def list
+```
+
+`versionDefinitions elf` lists the versions `.gnu.version_d` defines, in order.
+
+### <a name="type-version_need"></a>`version_need`
+
+```sml
+type version_need = {index : int, flags : int, name : string, hash : Word32.word}
+```
+
+A version a file needs of a shared object (`Elf64_Vernaux`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-version_need.index"></a>`index` | `int` |  |
+| <a name="fld-version_need.flags"></a>`flags` | `int` |  |
+| <a name="fld-version_need.name"></a>`name` | `string` |  |
+| <a name="fld-version_need.hash"></a>`hash` | `Word32.word` |  |
+
+### <a name="val-versionneeds"></a>`versionNeeds`
+
+```sml
+val versionNeeds : elf -> (string * version_need list) list
+```
+
+`versionNeeds elf` lists, for each shared object `.gnu.version_r` names, the versions needed of it.
+
+### <a name="val-elfhash"></a>`elfHash`
+
+```sml
+val elfHash : string -> Word32.word
+```
+
+`elfHash name` returns the System V ABI hash of `name`, as `.hash`, `vd_hash` and `vna_hash` use it.
+
+**Example** `BinfmtElf.elfHash "GLIBC_2.2.5" = 0wx09691A75`
+
+### <a name="val-reloctypename"></a>`relocTypeName`
+
+```sml
+val relocTypeName : BinfmtArch.arch * int -> string
+```
+
+`relocTypeName (arch, raw)` names an ELF relocation type, `"R_X86_64_PLT32"` for `(BinfmtArch.X86_64, 4)`.
+
+A type it does not know, or of an architecture other than x86-64, is
+written with its number: `"R_X86_64_99"`, `"R_aarch64_257"`.
 
 ## Relocation Code Conversion
 
@@ -921,6 +1502,318 @@ val encodeExecutable : {
 | <a name="fld-encodeexecutable.symbols"></a>`symbols` | `obj_symbol list` |  |
 | <a name="fld-encodeexecutable.extrasections"></a>`extraSections` | `obj_section list` |  |
 
+## Relocatable Objects by Index (assemblers and compilers)
+
+### <a name="type-contents"></a>`contents`
+
+```sml
+datatype contents = Bytes of Word8Vector.vector | NoBits of IntInf.int
+```
+
+A section's bytes for [`encodeRelocatable`](#val-encoderelocatable): given, or `SHT_NOBITS` zeros of a size.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-bytes"></a>`Bytes` | `Word8Vector.vector` |  |
+| <a name="con-nobits"></a>`NoBits` | `IntInf.int` |  |
+
+### <a name="type-rel_section"></a>`rel_section`
+
+```sml
+type rel_section = {
+  name : string,
+  shType : Word32.word,
+  flags : IntInf.int,
+  addrAlign : IntInf.int,
+  entSize : IntInf.int,
+  contents : contents
+}
+```
+
+Section specification for [`encodeRelocatable`](#val-encoderelocatable).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-rel_section.name"></a>`name` | `string` |  |
+| <a name="fld-rel_section.shtype"></a>`shType` | `Word32.word` |  |
+| <a name="fld-rel_section.flags"></a>`flags` | `IntInf.int` |  |
+| <a name="fld-rel_section.addralign"></a>`addrAlign` | `IntInf.int` |  |
+| <a name="fld-rel_section.entsize"></a>`entSize` | `IntInf.int` |  |
+| <a name="fld-rel_section.contents"></a>`contents` | `contents` |  |
+
+### <a name="type-sym_place"></a>`sym_place`
+
+```sml
+datatype sym_place = Undefined | Absolute | Common | InSection of int
+```
+
+Where a symbol of [`encodeRelocatable`](#val-encoderelocatable) is defined: in a section by its index in the list given, or `SHN_UNDEF`, `SHN_ABS`, `SHN_COMMON`.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-undefined"></a>`Undefined` |  |  |
+| <a name="con-absolute"></a>`Absolute` |  |  |
+| <a name="con-common"></a>`Common` |  |  |
+| <a name="con-insection"></a>`InSection` | `int` |  |
+
+### <a name="type-rel_symbol"></a>`rel_symbol`
+
+```sml
+type rel_symbol = {
+  name : string,
+  bind : sym_bind,
+  symType : sym_type,
+  visibility : sym_vis,
+  place : sym_place,
+  value : IntInf.int,
+  size : IntInf.int
+}
+```
+
+Symbol specification for [`encodeRelocatable`](#val-encoderelocatable).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-rel_symbol.name"></a>`name` | `string` |  |
+| <a name="fld-rel_symbol.bind"></a>`bind` | `sym_bind` |  |
+| <a name="fld-rel_symbol.symtype"></a>`symType` | `sym_type` |  |
+| <a name="fld-rel_symbol.visibility"></a>`visibility` | `sym_vis` |  |
+| <a name="fld-rel_symbol.place"></a>`place` | `sym_place` |  |
+| <a name="fld-rel_symbol.value"></a>`value` | `IntInf.int` |  |
+| <a name="fld-rel_symbol.size"></a>`size` | `IntInf.int` |  |
+
+### <a name="type-reloc_target"></a>`reloc_target`
+
+```sml
+datatype reloc_target = ToSymbol of int | ToSection of int
+```
+
+What a relocation of [`encodeRelocatable`](#val-encoderelocatable) names: a symbol by its index in the list given, or a section's own `STT_SECTION` symbol by the section's index.
+
+| Constructor | Argument | Description |
+| --- | --- | --- |
+| <a name="con-tosymbol"></a>`ToSymbol` | `int` |  |
+| <a name="con-tosection"></a>`ToSection` | `int` |  |
+
+### <a name="type-rel_reloc"></a>`rel_reloc`
+
+```sml
+type rel_reloc = {
+  offset : IntInf.int,
+  rawType : int,
+  target : reloc_target,
+  addend : IntInf.int
+}
+```
+
+Relocation specification for [`encodeRelocatable`](#val-encoderelocatable): `rawType` is the machine's `R_*` number.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-rel_reloc.offset"></a>`offset` | `IntInf.int` |  |
+| <a name="fld-rel_reloc.rawtype"></a>`rawType` | `int` |  |
+| <a name="fld-rel_reloc.target"></a>`target` | `reloc_target` |  |
+| <a name="fld-rel_reloc.addend"></a>`addend` | `IntInf.int` |  |
+
+### <a name="val-encoderelocatable"></a>`encodeRelocatable`
+
+```sml
+val encodeRelocatable : {
+  target : BinfmtArch.target,
+  sections : rel_section list,
+  symbols : rel_symbol list,
+  relocations : (int * rel_reloc list) list
+} -> Word8Vector.vector
+```
+
+`encodeRelocatable {target, sections, symbols, relocations}` builds an `ET_REL` object whose symbols and relocations name each other by index.
+
+It takes time linear in the object's size. The object holds the null section, `sections` in order, a relocation
+section for each `(i, relocs)` of `relocations` that is not empty
+(`.rela` \+ the name of section `i`; `.rel` for i386), `.symtab`,
+`.strtab` and `.shstrtab`. Its symbol table is the null symbol, an
+`STT_SECTION` symbol for each section, the `STB_LOCAL` symbols of
+`symbols`, then the others, each group in the order given. A string is
+written once each time it is named: no table is searched.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-encoderelocatable.target"></a>`target` | `BinfmtArch.target` |  |
+| <a name="fld-encoderelocatable.sections"></a>`sections` | `rel_section list` |  |
+| <a name="fld-encoderelocatable.symbols"></a>`symbols` | `rel_symbol list` |  |
+| <a name="fld-encoderelocatable.relocations"></a>`relocations` | `(int * rel_reloc list) list` |  |
+
+## Encoding ELF Records (linkers)
+
+### <a name="type-shdr"></a>`shdr`
+
+```sml
+type shdr = {
+  nameOff : int,
+  shType : Word32.word,
+  flags : IntInf.int,
+  addr : IntInf.int,
+  offset : IntInf.int,
+  size : IntInf.int,
+  link : int,
+  info : int,
+  addrAlign : IntInf.int,
+  entSize : IntInf.int
+}
+```
+
+A section header as written: `nameOff` is an offset into `.shstrtab`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-shdr.nameoff"></a>`nameOff` | `int` |  |
+| <a name="fld-shdr.shtype"></a>`shType` | `Word32.word` |  |
+| <a name="fld-shdr.flags"></a>`flags` | `IntInf.int` |  |
+| <a name="fld-shdr.addr"></a>`addr` | `IntInf.int` |  |
+| <a name="fld-shdr.offset"></a>`offset` | `IntInf.int` |  |
+| <a name="fld-shdr.size"></a>`size` | `IntInf.int` |  |
+| <a name="fld-shdr.link"></a>`link` | `int` |  |
+| <a name="fld-shdr.info"></a>`info` | `int` |  |
+| <a name="fld-shdr.addralign"></a>`addrAlign` | `IntInf.int` |  |
+| <a name="fld-shdr.entsize"></a>`entSize` | `IntInf.int` |  |
+
+### <a name="type-sym_entry"></a>`sym_entry`
+
+```sml
+type sym_entry = {
+  nameOff : int,
+  bind : sym_bind,
+  symType : sym_type,
+  visibility : sym_vis,
+  shndx : int,
+  value : IntInf.int,
+  size : IntInf.int
+}
+```
+
+A symbol as written: `nameOff` is an offset into its string table, `shndx` a section index or an `SHN_*`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-sym_entry.nameoff"></a>`nameOff` | `int` |  |
+| <a name="fld-sym_entry.bind"></a>`bind` | `sym_bind` |  |
+| <a name="fld-sym_entry.symtype"></a>`symType` | `sym_type` |  |
+| <a name="fld-sym_entry.visibility"></a>`visibility` | `sym_vis` |  |
+| <a name="fld-sym_entry.shndx"></a>`shndx` | `int` |  |
+| <a name="fld-sym_entry.value"></a>`value` | `IntInf.int` |  |
+| <a name="fld-sym_entry.size"></a>`size` | `IntInf.int` |  |
+
+### <a name="type-rela_entry"></a>`rela_entry`
+
+```sml
+type rela_entry = {
+  offset : IntInf.int,
+  symIndex : int,
+  rawType : int,
+  addend : IntInf.int
+}
+```
+
+A relocation with an addend as written (`Elf64_Rela`, `Elf32_Rela`).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-rela_entry.offset"></a>`offset` | `IntInf.int` |  |
+| <a name="fld-rela_entry.symindex"></a>`symIndex` | `int` |  |
+| <a name="fld-rela_entry.rawtype"></a>`rawType` | `int` |  |
+| <a name="fld-rela_entry.addend"></a>`addend` | `IntInf.int` |  |
+
+### <a name="val-encodeheader"></a>`encodeHeader`
+
+```sml
+val encodeHeader : header -> Word8Vector.vector
+```
+
+`encodeHeader hdr` returns the 64- or 52-byte ELF header of `hdr`; its `phentsize` and `shentsize` follow `#width hdr`.
+
+### <a name="val-encodeprogramheader"></a>`encodeProgramHeader`
+
+```sml
+val encodeProgramHeader : BinfmtArch.bit_width * Binary.order -> phdr -> Word8Vector.vector
+```
+
+`encodeProgramHeader (width, order) ph` returns the 56- or 32-byte program header of `ph`.
+
+### <a name="val-encodesectionheader"></a>`encodeSectionHeader`
+
+```sml
+val encodeSectionHeader : BinfmtArch.bit_width * Binary.order -> shdr -> Word8Vector.vector
+```
+
+`encodeSectionHeader (width, order) sh` returns the 64- or 40-byte section header of `sh`.
+
+### <a name="val-encodesymbol"></a>`encodeSymbol`
+
+```sml
+val encodeSymbol : BinfmtArch.bit_width * Binary.order -> sym_entry -> Word8Vector.vector
+```
+
+`encodeSymbol (width, order) sym` returns the 24- or 16-byte symbol table entry of `sym`.
+
+### <a name="val-encoderela"></a>`encodeRela`
+
+```sml
+val encodeRela : BinfmtArch.bit_width * Binary.order -> rela_entry -> Word8Vector.vector
+```
+
+`encodeRela (width, order) r` returns the 24- or 12-byte relocation entry of `r`.
+
+### <a name="val-encodedynamicentry"></a>`encodeDynamicEntry`
+
+```sml
+val encodeDynamicEntry : BinfmtArch.bit_width * Binary.order -> {tag : IntInf.int, value : IntInf.int} -> Word8Vector.vector
+```
+
+`encodeDynamicEntry (width, order) {tag, value}` returns the 16- or 8-byte `.dynamic` entry.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-encodedynamicentry.tag"></a>`tag` | `IntInf.int` |  |
+| <a name="fld-encodedynamicentry.value"></a>`value` | `IntInf.int` |  |
+
+### <a name="val-encodehashtable"></a>`encodeHashTable`
+
+```sml
+val encodeHashTable : Binary.order -> {nbucket : int, names : string vector} -> Word8Vector.vector
+```
+
+`encodeHashTable order {nbucket, names}` returns the System V `.hash` section of the dynamic symbols named `names` (index 0, the null symbol, first).
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-encodehashtable.nbucket"></a>`nbucket` | `int` |  |
+| <a name="fld-encodehashtable.names"></a>`names` | `string vector` |  |
+
+### <a name="val-encodeversionsymbols"></a>`encodeVersionSymbols`
+
+```sml
+val encodeVersionSymbols : Binary.order -> int vector -> Word8Vector.vector
+```
+
+`encodeVersionSymbols order indices` returns the `.gnu.version` section: one 16-bit index per dynamic symbol.
+
+### <a name="val-encodeversionneeds"></a>`encodeVersionNeeds`
+
+```sml
+val encodeVersionNeeds : Binary.order -> {fileOff : int, versions : {index : int, flags : int, nameOff : int, hash : Word32.word} list} list -> Word8Vector.vector
+```
+
+`encodeVersionNeeds order files` returns the `.gnu.version_r` section: per needed file (its name's offset in `.dynstr`), the versions needed of it.
+
+Each version is `{index, flags, nameOff, hash}`: the `.gnu.version`
+index that names it, its `vna_flags`, its name's offset in `.dynstr`
+and [`elfHash`](#val-elfhash) of its name.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-encodeversionneeds.fileoff"></a>`fileOff` | `int` |  |
+| <a name="fld-encodeversionneeds.versions"></a>`versions` | `{index : int, flags : int, nameOff : int, hash : Word32.word} list` |  |
+
 ## Surgical Updates
 
 ### <a name="val-encodenote"></a>`encodeNote`
@@ -941,7 +1834,7 @@ val setBuildId : Word8Vector.vector * Word8Vector.vector -> Word8Vector.vector
 
 ## See also
 
-[`BINFMT_ARCH`](../sig/BINFMT_ARCH.md), [`BINFMT_OBJ`](../sig/BINFMT_OBJ.md), [`BINFMT_DWARF`](../sig/BINFMT_DWARF.md)
+[`BINFMT_ARCH`](../sig/BINFMT_ARCH.md), `BINFMT_OBJ`, [`BINFMT_DWARF`](../sig/BINFMT_DWARF.md)
 
 ---
 

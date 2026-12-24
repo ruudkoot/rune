@@ -2,9 +2,9 @@
    and 2^61 - 1 pairs as a tree. The walk remembers the pairs it compares
    past its first 2^20 steps (union-find, docs/bytecode.md), so it answers
    in time near the objects', equal and unequal at the last leaf, where a
-   walk of every pair would take centuries. Compiled at -O1: at -O2 = of a
-   datatype is a function of its own, which walks every pair (docs/ir.md,
-   equality). *)
+   walk of every pair would take centuries. Compiled at -O0: from -O1 = of
+   a datatype is a function of its own, which walks every pair (docs/ir.md,
+   equality; ir-and-optimization M2). *)
 datatype tree = Leaf | Leaf' | Node of tree * tree
 fun make (0, leaf) = leaf
   | make (n, leaf) = let val t = make (n - 1, leaf) in Node (t, t) end

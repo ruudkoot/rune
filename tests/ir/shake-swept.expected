@@ -1,0 +1,74 @@
+(* after lift *)
+(funs
+  (fn g1 ((v1 : int)) : int "halve"
+    (let (v2 : int) v1
+    (return (prim int_div v2 2 : (int * int) -> int)))))
+(funs
+  (fn g2 ((v3 : int * int)) : int "step"
+    (let (v4 : int) (select 0 v3)
+    (let (v5 : int) v4
+    (let (v6 : int) (select 1 v3)
+    (let (v7 : int) v6
+    (let (v8 : int) (prim int_mul v5 3 : (int * int) -> int)
+    (let (v9 : int) (prim int_add v8 v7 : (int * int) -> int)
+    (let (v10 : int) (prim int_mul v9 v9 : (int * int) -> int)
+    (let (v11 : int) (prim int_sub v10 v5 : (int * int) -> int)
+    (let (v12 : int) (app g1 v11)
+    (let (v13 : int) (prim int_mul v9 7 : (int * int) -> int)
+    (let (v14 : int) (prim int_add v12 v13 : (int * int) -> int)
+    (let (v15 : bool) (prim int_gt v14 1000 : (int * int) -> bool)
+    (if v15
+      (return (prim int_mod v14 1000 : (int * int) -> int))
+      (return (prim int_sub v14 v7 : (int * int) -> int)))))))))))))))))
+(funs
+  (fn g3 ((v16 : int * int)) : int "loop"
+    (join j1 ()
+      (let (v17 : int) (select 0 v16)
+      (let (v18 : int) v17
+      (let (v19 : int) (select 1 v16)
+      (let (v20 : int) v19
+      (let (v21 : int) (prim int_sub v18 1 : (int * int) -> int)
+      (let (v22 : int * int) (tuple v20 v18)
+      (let (v23 : int) (app g2 v22)
+      (let (v24 : int * int) (tuple v21 v23)
+      (return (app g3 v24))))))))))
+    (let (v25 : int) (select 0 v16)
+    (let (v26 : bool) (prim poly_eq v25 0 : (int * int) -> bool)
+    (if v26
+      (let (v27 : int) (select 1 v16)
+      (let (v28 : int) v27
+      (return v28)))
+      (jump j1)))))))
+(val g4 : int
+  (let (v29 : int * int) (tuple 10 1)
+  (return (app g3 v29))))
+(* after lift *)
+(funs
+  (fn g1 ((v1 : int * int)) : int "loop"
+    (let (v2 : int) (select 0 v1)
+    (let (v3 : bool) (prim imm_eq v2 0 : (int * int) -> bool)
+    (if v3
+      (let (v4 : int) (select 1 v1)
+      (return v4))
+      (let (v5 : int) (select 0 v1)
+      (let (v6 : int) (select 1 v1)
+      (let (v7 : int) (prim int_sub v5 1 : (int * int) -> int)
+      (join j1 ((v8 : int))
+        (let (v9 : int * int) (tuple v7 v8)
+        (return (app g1 v9)))
+      (let (v10 : int) (prim int_mul v6 3 : (int * int) -> int)
+      (let (v11 : int) (prim int_add v10 v5 : (int * int) -> int)
+      (let (v12 : int) (prim int_mul v11 v11 : (int * int) -> int)
+      (let (v13 : int) (prim int_sub v12 v6 : (int * int) -> int)
+      (let (v14 : int) (prim int_div v13 2 : (int * int) -> int)
+      (let (v15 : int) (prim int_mul v11 7 : (int * int) -> int)
+      (let (v16 : int) (prim int_add v14 v15 : (int * int) -> int)
+      (let (v17 : bool) (prim int_gt v16 1000 : (int * int) -> bool)
+      (if v17
+        (let (v18 : int) (prim int_mod v16 1000 : (int * int) -> int)
+        (jump j1 v18))
+        (let (v19 : int) (prim int_sub v16 v5 : (int * int) -> int)
+        (jump j1 v19))))))))))))))))))))
+(val g2 : int
+  (let (v20 : int * int) (tuple 10 1)
+  (return (app g1 v20))))

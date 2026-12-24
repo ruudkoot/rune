@@ -3,7 +3,10 @@
    but not to a function of other than one parameter (g2 to g1, as
    Uncurry leaves a twin used as a value, D15 C): g2 1 is a call through a
    closure, which g1's own name would make a known call of one argument
-   where it takes two. *)
+   where it takes two. Nor does a call follow it that gives a function of
+   one parameter more (g8 1 2, as Uncurry makes of (g8 1) 2): g7 1 2 would
+   be a known call of two arguments of a function that takes one. The call
+   of g8 with one argument, and g8 given as one, are g7's. *)
 (funs
   (fn g1 ((v1 : int) (v2 : int)) : int "add"
     (return (prim int_add v1 v2 : (int * int) -> int))))
@@ -19,3 +22,20 @@
 (val g6 : int
   (let (v4 : int) (app g5 2)
   (return (app g4 v4))))
+(funs
+  (fn g7 ((v5 : int)) : int -> int "curried"
+    (fun
+      (fn v6 ((v7 : int)) : int "inner"
+        (return (prim int_sub v5 v7 : (int * int) -> int)))
+    (return v6))))
+(val g8 : int -> int -> int
+  (return g7))
+(funs
+  (fn g9 ((v8 : int -> int -> int)) : int -> int "one"
+    (return (app v8 1))))
+(val g10 : int
+  (return (app g8 1 2)))
+(val g11 : int -> int
+  (return (app g8 1)))
+(val g12 : int -> int
+  (return (app g9 g8)))

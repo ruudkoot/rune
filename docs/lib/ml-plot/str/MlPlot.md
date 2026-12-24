@@ -1,6 +1,6 @@
 # structure MlPlot
 
-[Machine learning diagnostic plots](../README.md) &rsaquo; Machine learning and AI &rsaquo; [Structures](../structures.md) &rsaquo; **MlPlot**
+[Machine learning diagnostic plots](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **MlPlot**
 
 |  |  |
 | --- | --- |

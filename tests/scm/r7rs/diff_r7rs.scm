@@ -1,7 +1,7 @@
 ;;; R7RS-small Differential Equivalence Program (`--language=r7rs-small`)
 ;;; Covers all 16 R7RS-small standard libraries and executes identically across:
 ;;;   - rscheme (ScmInterp, runevm Tiers 0/1/2 + --jit-stress + --deopt-stress,
-;;;              runevm-stack, runeopt, -O0 and -O2)
+;;;              native code, runevm-stack, -O0 and -O2)
 ;;;   - GNU Guile 3.0.9 (`guile --no-auto-compile -q --r7rs`)
 ;;;   - Chibi Scheme (`chibi-scheme`, optional via Test.requires)
 

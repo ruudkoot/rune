@@ -104,6 +104,31 @@ struct
       handle e => (ignore (RuneRuntime.raiseMark (!prior)); lastTrace := RuneRuntime.raiseTrace (); raise e)
     end
 
+  (* where Ctrl-C pauses the program (ReplDebug.pauseAhead): `!pauseHook
+     true` makes the interrupt that waited for a run, while the REPL
+     compiled it, a pause at the first line of the user's code that runs
+     from there, true where it did; `!pauseHook false`, at the end of an
+     entry, withdraws one that no line of it made *)
+  val pauseHook : (bool -> bool) ref = ref (fn _ => false)
+
+  (* how many runs of declarations are under way: more than one inside a
+     declaration's that uses a file *)
+  val runDepth = ref 0
+
+  (* runUser run with the mask off, and on again after: an interrupt that
+     waited for it is the run's, raised as the mask goes, or a pause at its
+     first line where Ctrl-C pauses the program (pauseHook) *)
+  fun runUnmasked (run : unit -> unit) : unit =
+    let
+      val () = ignore (Runtime.maskInterrupt false)
+               handle SML90.Interrupt => if !pauseHook true then () else raise SML90.Interrupt
+      fun after () = (ignore (Runtime.maskInterrupt true); runDepth := !runDepth - 1)
+    in
+      runDepth := !runDepth + 1;
+      (runUser run before after ()) handle e => (after (); raise e)
+    end
+    handle e => (ignore (Runtime.maskInterrupt true); raise e)
+
   (* What a text is to the parser: declarations, more to read, or an error *)
   datatype parsed = Decs of Ast.dec list * Fixity.env | More | Wrong of Source.span * string
 
@@ -143,10 +168,18 @@ struct
      is the place of the first declaration in it and names what parsing it
      looked up; its units are then the text's, through the cache
      (ReplSession.compile). Masked but for the running, which may be inside
-     another declaration's (a nested use). *)
+     another declaration's (a nested use). A pause asked for while the
+     declarations compiled waits for a line of the user's until the text's
+     end, where it is not inside another declaration's run (pauseHook). *)
   fun run (decs : Ast.dec list, name : string, text : string, cached : (string * int * string list) option,
            stopping : bool) : bool =
-    (Lexer.report name; runGroups (topdecs decs, name, text, cached, stopping))
+    let
+      fun groups () = runGroups (topdecs decs, name, text, cached, stopping)
+      fun ended () = if !runDepth = 0 then ignore (!pauseHook false) else ()
+    in
+      Lexer.report name;
+      (groups () before ended ()) handle e => (ended (); raise e)
+    end
 
   (* The declarations as units: a top-level declaration each -- those to a
      `;` or the end -- where flexible records, overloading or the free type
@@ -196,7 +229,7 @@ struct
               case compiled of
                 NONE => false
               | SOME {run, delta, declared, bind} =>
-                  ((RuneReplFront.running (); timed running (fn () => unmasked (fn () => runUser run)); RuneReplFront.freshLine ();
+                  ((RuneReplFront.running (); timed running (fn () => runUnmasked run); RuneReplFront.freshLine ();
                     ReplSession.env := Env.plus (!ReplSession.env, delta);
                     bind ();
                     (* where its names were bound, for :info and :edit *)

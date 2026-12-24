@@ -1,11 +1,11 @@
-(* The primitives that runeopt does inline (runeopt --inlined;
-   docs/native.md) on their edge cases: tests/opt runs this under
-   runevm-stack and as native code and wants the same output and the same counts.
+(* The primitives that compiled code does inline (runtime/register/fastprim.h,
+   the JIT's prim_inline, lib/native/backend/select.sml) on their edge cases:
+   the oracles register, jit, aot and exe run this on every engine and want
+   the same output.
    Each result, or the exception raised, is printed; the inline code takes
    the common case and leaves the rest -- an overflow, a divisor of zero, an
    index out of bounds, a real or a pointer for `=` -- to the primitive, and
-   both are here. tests/opt also checks that the program has a PRIM of every
-   primitive runeopt inlines. *)
+   both are here. *)
 
 fun show (name : string) (f : unit -> string) =
   print (name ^ ": " ^ (f () handle Overflow => "Overflow" | Div => "Div" | Subscript => "Subscript"
@@ -39,7 +39,7 @@ val () = List.app (fn x => show ("~ " ^ Int.toString x) (fn () => Int.toString (
    compiled with --allow-prim (prims.cargs): int_add_wrap int_sub_wrap
    int_mul_wrap int_neg_wrap int_quot_wrap int_div_wrap int_andb int_orb
    int_xorb int_notb int_lsl int_lsr int_asr, and int_abs_wrap and
-   intinf_to_int_wrap, which runeopt leaves to C. A shift's count of the
+   intinf_to_int_wrap. A shift's count of the
    width or more, 64 or more, and a negative one. *)
 val addW = _prim "int_add_wrap" : int * int -> int
 val subW = _prim "int_sub_wrap" : int * int -> int
@@ -168,6 +168,11 @@ val () = show "ref string" (fn () => (sref := !sref ^ "b"; !sref))
 
 (* ---- string: string_size string_sub *)
 val s = "h\000\255llo"
+(* a chain of ^, which the compiler joins at once (ir-and-optimization M6):
+   string_concat3 and string_concat4, of strings of no length and more *)
+val () = List.app (fn (a, d) => show ("chain " ^ Int.toString (String.size a) ^ " " ^ Int.toString (String.size d))
+                                     (fn () => (a ^ s ^ d) ^ " " ^ (a ^ "" ^ s ^ d) ^ " " ^ (d ^ a ^ d ^ s ^ a)))
+                  [("", ""), ("a", ""), ("", "bc"), ("abcdefgh", "ijklmnopq")]
 val () = show "size" (fn () => Int.toString (String.size s) ^ " " ^ Int.toString (String.size ""))
 val () = List.app (fn i => show ("sub " ^ Int.toString i) (fn () => Int.toString (ord (String.sub (s, i)))))
                   [0, 1, 2, 5, 6, ~1, maxInt, minInt]

@@ -1,6 +1,6 @@
 # signature ML_DIM_REDUCE
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning and AI &rsaquo; **ML_DIM_REDUCE**
+[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **ML_DIM_REDUCE**
 
 |  |  |
 | --- | --- |

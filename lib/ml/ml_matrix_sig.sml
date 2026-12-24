@@ -1,7 +1,7 @@
 (* Design matrix abstraction (`Tensor.f64` dense or `SparseLinAlg.csr_mat`
    sparse), dataset/label/target/weight validators, and row indexing utilities.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_MATRIX =
 sig
   (* Unified feature design matrix accepting dense tensors or sparse CSR matrices. *)

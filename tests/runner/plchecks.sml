@@ -63,6 +63,8 @@ struct
     "lib/compiler/core/lambda.sml",
     "lib/compiler/core/irrules.sml",
     "lib/compiler/core/mid.sml",
+    "lib/compiler/core/effects.sml",
+    "lib/compiler/core/cse.sml",
     "lib/compiler/core/midlint.sml",
     "lib/compiler/core/midtext.sml",
     "lib/compiler/core/midcodec.sml",
@@ -71,6 +73,7 @@ struct
     "lib/compiler/core/shake.sml",
     "lib/compiler/core/lift.sml",
     "lib/compiler/core/simplify.sml",
+    "lib/compiler/core/mono.sml",
     "lib/compiler/core/workers.sml",
     "lib/compiler/core/refs.sml",
     "lib/compiler/backend/code.sml",
@@ -81,6 +84,8 @@ struct
     "lib/compiler/backend/results.sml",
     "lib/compiler/backend/lower.sml",
     "lib/compiler/backend/lowshapes.sml",
+    "lib/compiler/backend/gvn.sml",
+    "lib/compiler/backend/hoist.sml",
     "lib/compiler/backend/fault.sml",
     "lib/compiler/backend/stack.sml",
     "lib/compiler/backend/regcodes.sml",
@@ -91,6 +96,7 @@ struct
     "lib/compiler/backend/unitfile.sml",
     "lib/compiler/driver/midpipeline.sml",
     "lib/compiler/backend/rlb1.sml",
+    "lib/compiler/driver/midnative.sml",
     "lib/compiler/driver/midsupport.sml",
     "lib/compiler/driver/midbuilder.sml",
     "lib/compiler/driver/sectionedstore.sml",
@@ -445,7 +451,7 @@ struct
     List.foldl (fn (tag, acc) => Test.tag tag acc) t tags
 
   fun job (path : string, args : string list, memory : int, timeout : int) : Run.command Test.tree =
-    Test.needs ["bin/rune", "bin/runevm"] (Test.it path
+    Test.needs ["bin/rprolog", "bin/rune", "bin/runevm", "build/librunevm.a", "build/native-link.txt"] (Test.it path
       {program = "/bin/sh",
        args = ["sh", "-c", "exec \"$RUNE_TEST_ROOT\"/bin/rune-test " ^ String.concatWith " " (List.map S.quote args)],
        env = NONE, dir = SOME ".", stdin = NONE, timeout = Time.fromSeconds (LargeInt.fromInt timeout), cap = 0, cpus = 1,

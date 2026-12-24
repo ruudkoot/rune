@@ -20,7 +20,7 @@ struct
         val rune = case #compiler config of MatrixModel.Host _ => [] | _ =>
               List.filter exists [fromRoot "bin/rune.rbc", fromRoot "bin/rune.stack.rbc"]
         val engines = case #compiler config of MatrixModel.Host _ => [] | _ =>
-              List.filter exists [OS.FileSys.realPath (#vm config), fromRoot "bin/runevm-native.rbc", fromRoot "build/librune.a"]
+              List.filter exists [OS.FileSys.realPath (#vm config), fromRoot "build/librune.a"]
         val controller = List.map fromRoot ["tests/runner/matrixmodel.sml", "tests/runner/matrixprobe.sml",
                  "tests/runner/matrixload.sml", "tests/runner/matrixprepare.sml", "tests/runner/matrixsuite.sml"]
     in "matrix-controller-2:" ^ MatrixLoad.hash (sourceFiles @ helpers @ generator @ generatorData @ tools @ rune @ engines @ controller)

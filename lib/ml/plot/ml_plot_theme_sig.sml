@@ -2,7 +2,7 @@
    and SHAP diverging attribution palettes for machine learning diagnostic
    figures (`lib/ml/plot`).
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_PLOT_THEME =
 sig
   (* Visual theme record extending `PlotTheme.t` with ML-specific palettes and colormaps. *)

@@ -6,10 +6,7 @@ BINFMT_ELF	signature			required	declared	lib/binfmt/binfmt_elf_sig.sml
 BINFMT_ERROR	signature			required	declared	lib/binfmt/binfmt_error_sig.sml
 BINFMT_LIMITS	signature			required	declared	lib/binfmt/binfmt_limits_sig.sml
 BINFMT_MACHO	signature			required	declared	lib/binfmt/binfmt_macho_sig.sml
-BINFMT_OBJ	signature			required	declared	lib/binfmt/binfmt_obj_sig.sml
 BINFMT_PE	signature			required	declared	lib/binfmt/binfmt_pe_sig.sml
-BINFMT_PRETTY	signature			required	declared	lib/binfmt/binfmt_pretty_sig.sml
-BINFMT_WASM	signature			required	declared	lib/binfmt/binfmt_wasm_sig.sml
 BinfmtAr	structure	BINFMT_AR		required	claimed	lib/binfmt/binfmt_ar.sml
 BinfmtArch	structure	BINFMT_ARCH		required	claimed	lib/binfmt/binfmt_arch.sml
 BinfmtDwarf	structure	BINFMT_DWARF		required	claimed	lib/binfmt/binfmt_dwarf.sml
@@ -17,7 +14,4 @@ BinfmtElf	structure	BINFMT_ELF		required	claimed	lib/binfmt/binfmt_elf.sml
 BinfmtError	structure	BINFMT_ERROR		required	claimed	lib/binfmt/binfmt_error.sml
 BinfmtLimits	structure	BINFMT_LIMITS		required	claimed	lib/binfmt/binfmt_limits.sml
 BinfmtMacho	structure	BINFMT_MACHO		required	claimed	lib/binfmt/binfmt_macho.sml
-BinfmtObj	structure	BINFMT_OBJ		required	claimed	lib/binfmt/binfmt_obj.sml
 BinfmtPe	structure	BINFMT_PE		required	claimed	lib/binfmt/binfmt_pe.sml
-BinfmtPretty	structure	BINFMT_PRETTY		required	claimed	lib/binfmt/binfmt_pretty.sml
-BinfmtWasm	structure	BINFMT_WASM		required	claimed	lib/binfmt/binfmt_wasm.sml

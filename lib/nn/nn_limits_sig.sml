@@ -4,7 +4,7 @@
    External equivalents: TensorError.limits, ONNX Runtime / llama.cpp
    deserialization bounds.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature NN_LIMITS =
 sig
   (* Resource bounds enforced before decoding graphs, weights, or vocabularies. *)

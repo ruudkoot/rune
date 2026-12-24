@@ -299,8 +299,9 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
     for (size_t k = 0; k + 1 < nf; k++) {
         const FrameRef *f = &fr[k];
         size_t end = fr[k + 1].base < vm->sp ? fr[k + 1].base : vm->sp;
-        uint32_t n = vm->prog.funcs[f->func].nlocals;
-        uint64_t regs = vm_callback_live(vm, f);
+        uint32_t n;
+        uint64_t regs = vm_frame_slots(vm, f, f + 1, &n);
+        if (n > 64) vm_frame_far(vm, f, f + 1, n, end);
         GC_BELOW_FRAME(vm, f, at, end, STACK_VISIT);
         for (uint32_t r = 0; r < n && at < end; r++, at++) {
             if (r >= 64 || ((regs >> r) & 1)) {
@@ -317,7 +318,8 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
            a register it has not written may hold what an earlier frame there
            wrote, and none is filled with unit */
         const FrameRef *f = &fr[nf - 1];
-        uint32_t n = vm->prog.funcs[f->func].nlocals;
+        uint32_t n = vm_compiled_slots(&vm->prog.funcs[f->func]);
+        if (n > 64) vm_top_far(vm, f, n);
         GC_BELOW_FRAME(vm, f, at, vm->sp, STACK_VISIT);
         for (uint32_t r = 0; r < n && at < vm->sp; r++, at++) {
             if (r >= 64 || ((vm->top_live >> r) & 1)) { live++; visit(vm, &vm->stack[at]); }   /* (above rec: no bits) */
@@ -370,8 +372,8 @@ const char *gc_stack_check(VM *vm) {
                 return "a stale word of a frame's header, a pointer";
             at = f->base;
         }
-        uint32_t n = vm->prog.funcs[f->func].nlocals;
-        uint64_t live = vm_callback_live(vm, f);
+        uint32_t n;
+        uint64_t live = vm_frame_slots(vm, f, f + 1, &n);
         for (uint32_t r = 0; r < n && at < end && at < from; r++, at++) {
             int root = r >= 64 || ((live >> r) & 1);
             if (root != BIT(bits, at)) return "a register that the stack's summary has otherwise";
@@ -561,6 +563,20 @@ static size_t grown_to(const VM *vm, size_t size, size_t used, size_t needed) {
         size_t fill = vm->heap_fill ? vm->heap_fill : 50, total = used + needed;
         if (total < used) total = SIZE_MAX;
         size_t need = total / fill > HEAP_MOST / 100 ? HEAP_MOST : total / fill * 100 + total % fill * 100 / fill;
+        /* and the throughput collector's, which counts its nursery (D10),
+           at least what lives and is asked and twice the nursery's least:
+           room for the nursery and as much again for what it promotes
+           before the next full collection. A heap of twice the live data
+           alone had none while that was small -- the 4 MiB nursery in the
+           4 MiB heap a run starts with -- and every nursery filled was a
+           full collection: MLton's model-elimination made 9,316 of them
+           and 513 minor ones, in 1.45 times the instructions of a 1 MiB
+           nursery (the ir-and-optimization roadmap's M10). The low-pause
+           collector's heap is as it was. */
+        if (vm->gc.old_kind != OLD_SEGFIT && vm->gc.nursery_min <= HEAP_MOST / 4) {
+            size_t nurseries = 2 * vm->gc.nursery_min;
+            if (total < HEAP_MOST - nurseries && need < total + nurseries) need = total + nurseries;
+        }
         need = need > HEAP_MOST - ((size_t)1 << 20) ? HEAP_MOST : (need + ((size_t)1 << 20) - 1) & ~(((size_t)1 << 20) - 1);
         if (need > want) want = need;
         if (vm->heap_limit && want > vm->heap_limit) want = vm->heap_limit;

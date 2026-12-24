@@ -196,13 +196,13 @@ struct
          {name = "string_concat_list", arity = 1, ty = "string list -> string", effects = [Raises, Allocates],
           doc = "Concatenate a list of strings; raises Size above String.maxSize characters."}],
        group "ref / array / vector"
-        [{name = "ref_new", arity = 1, ty = "'a -> 'a ref", effects = [Allocates],
+        [{name = "ref_new", arity = 1, ty = "'a -> 'a ref", effects = [AllocatesMutable],
           doc = "Allocate a reference cell."},
          {name = "ref_get", arity = 1, ty = "'a ref -> 'a", effects = [ReadsHeap],
           doc = "Dereference."},
          {name = "ref_set", arity = 2, ty = "'a ref * 'a -> unit", effects = [WritesHeap],
           doc = "Assignment."},
-         {name = "array_new", arity = 2, ty = "int * 'a -> 'a array", effects = [Raises, Allocates],
+         {name = "array_new", arity = 2, ty = "int * 'a -> 'a array", effects = [Raises, AllocatesMutable],
           doc = "Allocate; raises Size if the length is negative or above Array.maxLen (rt_max_length)."},
          {name = "array_length", arity = 1, ty = "'a array -> int", effects = [],
           doc = "Length."},
@@ -210,7 +210,7 @@ struct
           doc = "Indexing; raises Subscript."},
          {name = "array_update", arity = 3, ty = "'a array * int * 'a -> unit", effects = [Raises, WritesHeap],
           doc = "Update; raises Subscript."},
-         {name = "array_from_list", arity = 1, ty = "'a list -> 'a array", effects = [Raises, Allocates],
+         {name = "array_from_list", arity = 1, ty = "'a list -> 'a array", effects = [Raises, AllocatesMutable],
           doc = "Build from a list; raises Size above Array.maxLen elements."},
          {name = "vector_from_list", arity = 1, ty = "'a list -> 'a vector", effects = [Raises, Allocates],
           doc = "Build from a list; raises Size above Vector.maxLen elements."},
@@ -643,7 +643,7 @@ struct
          {name = "rt_debug_hook", arity = 1, ty = "(int -> unit) -> bool", effects = NewWorld :: anything,
           doc = "The REPL's debugger: the function the VM calls where the program stops, with the event (1 a breakpoint, 2 a step, 3 a pause, 4 a raise, 5 a raise the REPL's handler takes), on the frames it stopped in; the frame of <debug> that calls it is made the first time, which grows the program. false where the VM has no debugger."},
          {name = "rt_debug_mode", arity = 1, ty = "int -> int", effects = NewWorld :: anything,
-          doc = "The debugger's mode, set: 1 debug mode (the debug loop, every instruction interpreted), 2 a stop at every raise in the user's code, 4 at a raise the REPL's handler takes, 8 the user's interrupt a pause; the mode it replaces."},
+          doc = "The debugger's mode, set: 1 debug mode (the debug loop, every instruction interpreted), 2 a stop at every raise in the user's code, 4 at a raise the REPL's handler takes, 8 the user's interrupt a pause, 16 with 8 a pause asked for, at the first line of the user's files the program runs (a mode without 16 withdraws one not yet made); the mode it replaces."},
          {name = "rt_debug_user", arity = 1, ty = "unit -> unit", effects = anything,
           doc = "The files the program has now are the library's: a step stops only in the files that come after."},
          {name = "rt_debug_break", arity = 3, ty = "string * int * bool -> int", effects = anything,
@@ -775,7 +775,7 @@ struct
          {name = "word64_from_int64", arity = 1, ty = "Int64.int -> Word64.word", effects = [],
           doc = "The same 64 bits as an unsigned number."}],
        group "arrays of bytes (a byte an element, C's layout behind the header; heap-layout M8)"
-        [{name = "bytes_new", arity = 2, ty = "int * int -> bytearray", effects = [Raises, Allocates],
+        [{name = "bytes_new", arity = 2, ty = "int * int -> bytearray", effects = [Raises, AllocatesMutable],
           doc = "An array of the length, every byte the low eight bits of the second argument; raises Size if the length is negative or above String.maxSize, which Word8Array.maxLen and CharArray.maxLen are."},
          {name = "bytes_length", arity = 1, ty = "bytearray -> int", effects = [],
           doc = "Length."},
@@ -790,7 +790,7 @@ struct
          {name = "bytes_extract", arity = 3, ty = "bytearray * int * int -> string", effects = [Raises, ReadsHeap, Allocates],
           doc = "A run of the bytes (start, count) as a new string; raises Subscript."}],
        group "arrays of reals (the doubles themselves side by side; heap-layout M8)"
-        [{name = "reals_new", arity = 2, ty = "int * real -> realarray", effects = [Raises, Allocates],
+        [{name = "reals_new", arity = 2, ty = "int * real -> realarray", effects = [Raises, AllocatesMutable],
           doc = "An array of the length, every element the real; raises Size if the length is negative or above RealArray.maxLen (rt_max_length)."},
          {name = "reals_length", arity = 1, ty = "realarray -> int", effects = [],
           doc = "Length."},
@@ -830,7 +830,7 @@ struct
          {name = "proc_kill", arity = 2, ty = "int * int -> int", effects = anything,
           doc = "Send a signal to a child's process group, or end its job on Windows; 0, or ~1."}],
        group "packed integer storage (arithmetic remains in SML)"
-        [{name = "intinf_unpack", arity = 2, ty = "string * int -> int array", effects = [Raises, Allocates],
+        [{name = "intinf_unpack", arity = 2, ty = "string * int -> int array", effects = [Raises, AllocatesMutable],
           doc = "Decode little-endian magnitude bytes into 15- or 30-bit digits; raises Size above Array.maxLen. Invalid digit width is a bytecode error."},
          {name = "intinf_pack", arity = 3, ty = "int array * int * int -> string", effects = [Raises, ReadsHeap, Allocates],
           doc = "Encode the first n 15- or 30-bit digits as canonical little-endian magnitude bytes; raises Size above String.maxSize. Invalid width, count or digit is a bytecode error."}],
@@ -919,7 +919,7 @@ struct
          {name = "intinf_make", arity = 2, ty = "bool * string -> IntInf.int", effects = [Raises, Allocates],
           doc = "The number of a sign and a canonical magnitude, an immediate where it fits; the empty magnitude is 0. Raises Size for a magnitude past the budget; a magnitude with a high zero byte is a bytecode error."}],
        group "suspensions of a lazy front end (docs/plans/language/haskell98.md, D3, D11, D13; docs/ir.md, Suspensions)"
-        [{name = "thunk_make", arity = 1, ty = "(unit -> 'a) -> 'a susp", effects = [Allocates],
+        [{name = "thunk_make", arity = 1, ty = "(unit -> 'a) -> 'a susp", effects = [AllocatesMutable],
           doc = "A suspension of the closure, unevaluated: the closure itself made a K_THUNK in place, which must be fresh and named by nothing else; a copy where it captures nothing. The closure's code says thunk_blackhole first and thunk_self_update last."},
          {name = "thunk_force", arity = 1, ty = "'a susp -> 'a", effects = anything,
           doc = "The value of a suspension: what an indirection holds, the suspension's code run where it is unevaluated, a value that is no suspension itself. Each target makes it FORCE, ENTER and RESULT; no primitive runs."},
@@ -933,9 +933,9 @@ struct
           doc = "Wadler's rule (the haskell98 roadmap's D17, C): the first, the suspension of a selector a pattern binding of a lazy front end made, of field i, the third, of the tuple the second holds, marked a selector (THUNK_SELECTOR + i, runtime/value.h), which a collection gives that field of the tuple once the tuple is evaluated; nothing where the suspension is not unevaluated or its first capture is not the tuple. SML makes none; last, so that no other primitive's number moves."}],
        group "the limits a program catches (the lifting-limits roadmap's M7, D6 C; docs/runtime.md, Limits a program catches)"
         [{name = "rt_limit_stack", arity = 1, ty = "exn -> bool", effects = anything,
-          doc = "The next time the stack passes --stack-size, the exception given is raised at the next call, once its frame's room is claimed, rather than the run ending; once, the program arming it again; masked as the interrupt is. false in a program runeopt made, whose code does not poll."},
+          doc = "The next time the stack passes --stack-size, the exception given is raised at the next call, once its frame's room is claimed, rather than the run ending; once, the program arming it again; masked as the interrupt is."},
          {name = "rt_limit_heap", arity = 2, ty = "int * exn -> bool", effects = anything,
-          doc = "The next time a full collection leaves more than n bytes live, the exception given is raised at the next call, once; the heap may grow past n, to --heap-limit. false, nothing armed, where n is not positive or not below --heap-limit, and in a program runeopt made."}],
+          doc = "The next time a full collection leaves more than n bytes live, the exception given is raised at the next call, once; the heap may grow past n, to --heap-limit. false, nothing armed, where n is not positive or not below --heap-limit."}],
        group "the longest objects (the lifting-limits roadmap's M5, D5 B; docs/runtime.md, What a program may have)"
         [{name = "rt_max_length", arity = 1, ty = "int -> int", effects = anything,
           doc = "The longest length the heap makes of an object whose elements take n bytes each: n = 1 for a string or a byte array, 8 for an array, a vector or an array of reals; 0 for an n below 1. 70,368,744,177,656 bytes and 8,796,093,022,207 elements of 8 bytes on a 64-bit machine (what 2^46 bytes hold with the header; a length past 2^32 - 2 takes the escape, runtime/value.h); on a 32-bit one what the largest huge chunk holds with the header, 2,147,418,104 bytes and 268,427,263 elements of 8 bytes. The Basis's maxLen and maxSize are these, read at load, and the primitives check them, so that the two agree. A shorter object may still be refused: Size under --heap-limit, or where the system refuses the mapping."}],
@@ -1097,7 +1097,32 @@ struct
          {name = "address_adopt", arity = 1, ty = "Word64.word -> Word64.word", effects = anything,
           doc = "A pointer identity of an address, of no extent known (one into a Rune allocation retains it, as a returned pointer does): what foreign's operation 8 prepares a call through a function pointer on; 0, which every operation refuses, where the registry gives none. An address in the null page or past the target's pointers is a fatal error."},
          {name = "address_call", arity = 2, ty = "Word64.word * string -> bool * Word64.word * string * string * int * Word32.word", effects = anything,
-          doc = "foreign's operation 9 with addresses: a pointer argument's word is the address, and a pointer result's is too, where operation 9 puts an identity; no lease is taken and no identity made. The reply is foreign's."}]]
+          doc = "foreign's operation 9 with addresses: a pointer argument's word is the address, and a pointer result's is too, where operation 9 puts an identity; no lease is taken and no identity made. The reply is foreign's."}],
+       (* TextIO.output1's and BinIO.output1's element, of which they made
+          a string to write (the ir-and-optimization roadmap's M10, D40 B) *)
+       group "a character written (TextIO.output1; ir-and-optimization M10)"
+        [{name = "file_write_char", arity = 2, ty = "int * char -> bool", effects = anything,
+          doc = "file_write of one character, with no string made (handle, character): false where it fails, file_error and file_errno saying why."}],
+       (* PackWord's words, which the Basis read and wrote a byte at a time
+          (M10) *)
+       group "words packed in bytes (PackWord<N>Big and PackWord<N>Little; ir-and-optimization M10)"
+        [{name = "bytes_sub_word", arity = 3, ty = "bytearray * int * int -> Word64.word", effects = [Raises, ReadsHeap],
+          doc = "Element i of an array of bytes read as a word of a form, the element's width w in bytes, 1 to 8, plus 16 where its most significant byte comes first (array, i, form): the bytes w * i to w * i + w - 1. Raises Subscript where i < 0 or the array is shorter than w * (i + 1); another form is a bytecode error."},
+         {name = "string_sub_word", arity = 3, ty = "string * int * int -> Word64.word", effects = [Raises],
+          doc = "The same of a string (a Word8Vector's bytes)."},
+         {name = "bytes_update_word", arity = 4, ty = "bytearray * int * int * Word64.word -> unit", effects = [Raises, WritesHeap],
+          doc = "Store the low w bytes of a word as element i of an array of bytes, of a form as bytes_sub_word's (array, i, form, word); raises Subscript as bytes_sub_word does."}],
+       (* Vector.tabulate's vector, which it copied from the array it had
+          filled (M10) *)
+       group "vectors made in place (Vector.tabulate; ir-and-optimization M10)"
+        [{name = "array_freeze", arity = 1, ty = "'a array -> 'a vector", effects = [WritesHeap],
+          doc = "The array made the vector of its elements in place, without a copy: what Vector.tabulate makes of the array it has filled, which nothing else holds. The array is the vector from here on and is never used as an array again."}],
+       (* a chain of ^, which Simplify joins at once (its part concat) *)
+       group "strings joined at once (a chain of ^; ir-and-optimization M6)"
+        [{name = "string_concat3", arity = 3, ty = "string * string * string -> string", effects = [Raises, Allocates],
+          doc = "Concatenation of three; raises Size as string_concat does."},
+         {name = "string_concat4", arity = 4, ty = "string * string * string * string -> string", effects = [Raises, Allocates],
+          doc = "Concatenation of four; raises Size as string_concat does."}]]
 
   (* The compiler's own primitives, which Translate makes for the code of
      functors, of dynamic modules' slots and of open constructors, and
@@ -1109,7 +1134,12 @@ struct
      unreachable, of no argument and of any result, is a branch a front end
      knows cannot happen, which Lower makes the raise of Match a failed
      match is (D12 of the mid-proposals roadmap): it raises, so it is not
-     removable (compilerOwnRaises) *)
-  val compilerOwn = ["functor_cast", "functor_marker", "open_boxed", "open_layout", "dynamic_cast", "open_cast", "unreachable"]
+     removable (compilerOwnRaises). eq_walk is poly_eq, the runtime's
+     walk, where Simplify's equality function of a type gives it a
+     comparison whose budget of steps ran out (docs/ir.md, equality;
+     ir-and-optimization M2): Simplify makes a call of that function of
+     every poly_eq at the type, and of no eq_walk *)
+  val compilerOwn = ["functor_cast", "functor_marker", "open_boxed", "open_layout", "dynamic_cast", "open_cast", "unreachable",
+                     "eq_walk"]
   val compilerOwnRaises = ["unreachable"]
 end

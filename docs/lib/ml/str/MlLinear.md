@@ -1,6 +1,6 @@
 # structure MlLinear
 
-[Classical machine learning](../README.md) &rsaquo; Machine learning and AI &rsaquo; [Structures](../structures.md) &rsaquo; **MlLinear**
+[Classical machine learning](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; [Structures](../structures.md) &rsaquo; **MlLinear**
 
 |  |  |
 | --- | --- |

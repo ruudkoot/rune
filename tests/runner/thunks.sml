@@ -13,10 +13,11 @@
    default tier and at tier 2) and the compacting one, on the VM whose
    collector sets the header's bits (runevm-gcbits) and on the census VM,
    which interprets and counts as runevm does; each stack build on
-   runevm-stack, under --checked, --gc-verify and the low-pause collector,
-   and as runeopt's native code (runevm-native) where the machine makes
-   it. Every run prints the
-   kernel's `.expected` with the arguments of its `.args`; every run of a
+   runevm-stack, under --checked, --gc-verify and the low-pause collector.
+   Native code has no part here: it leaves every function that makes,
+   forces or updates a suspension to the JIT (lib/native/backend/select.sml),
+   and the ways `native` of the Haskell suites run programs that mix the two.
+   Every run prints the kernel's `.expected` with the arguments of its `.args`; every run of a
    build counts the same instructions, bytes and objects; and the two
    bytecodes at -O1 allocate the same.
 
@@ -104,7 +105,6 @@ struct
      ("verify", "bin/runevm-stack", ["--gc-verify", "--heap-size", "65536", "--nursery", "4096"]),
      ("stress", "bin/runevm-stack", ["--gc-stress", "3"]),
      ("lowpause", "bin/runevm-stack", ["--gc", "low-pause", "--gc-stress", "2", "--gc-stress-cycles"])]
-    @ (if exists (fromRoot "bin/runevm-native") then [("native", "bin/runevm-native", [])] else [])
 
   fun fail (k, what) = say ("FAIL thunks." ^ k ^ ": " ^ what ^ "\n")
 

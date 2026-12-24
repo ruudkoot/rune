@@ -67,10 +67,19 @@ struct
   val rows : row list =
     [(* in the configuration *)
      key ("O0", "-O0", ["-O0"]), free ("O1", "-O1", ["-O1"]), key ("O2", "-O2", ["-O2"]),
-     key ("passes", "--passes", ["--passes=simplify"]),
+     key ("O3", "-O3", ["-O3"]), key ("O4", "-O4", ["-O4"]),
+     key ("passes", "--passes", ["--passes=simplify"]), key ("with-passes", "--with-passes", ["--with-passes=valfun"]),
      (* Mid's optional optimisations (MidOptions): a setting not its default *)
      key ("loopify-off", "--loopify", ["--loopify=off"]), key ("loopify-on", "--loopify", ["--loopify=on"]),
      free ("loopify-auto", "--loopify", ["--loopify=auto"]),
+     (* Simplify's limits, which the level sets and a flag in its place:
+        one given is in the key, even at the level's value *)
+     key ("inline-size", "--inline-size", ["--inline-size=0"]),
+     key ("specialise-size", "--specialise-size", ["--specialise-size=0"]),
+     key ("growth", "--growth", ["--growth=0"]), key ("rounds", "--rounds", ["--rounds=1"]),
+     key ("flatten-join", "--flatten-join", ["--flatten-join=off"]),
+     (* mono's, the same (ir-and-optimization M3) *)
+     key ("copy-budget", "--copy-budget", ["--copy-budget=0"]),
      key ("int-bits-64", "--int-bits", ["--int-bits=64"]), free ("int-bits-63", "--int-bits", ["--int-bits=63"]),
      key ("flex-records", "--flex-records", ["--flex-records=program"]),
      key ("overloading", "--overloading", ["--overloading=topdec"]),
@@ -166,6 +175,10 @@ struct
      apart ("RUNE_WARM", cacheItself),
      apart ("RUNE_", "the prefix of every variable an up-to-date compile's record is kept under (UnitMemo)"), apart ("RUNE_VERIFY_UNIT", cacheItself), apart ("RUNE_VERIFY_MASK", cacheItself),
      apart ("RUNE_PARALLEL_DEBUG", "says what -j did"),
+     apart ("--native", "makes native code of a whole program, which --units, what the cache is of, refuses"),
+     apart ("--runtime", "names what a native executable is linked with once its program is written, which no unit's compile reads"),
+     apart ("RUNE_NATIVE_STATS", "says what the native back end made of the program, not what it made"),
+     apart ("RUNE_NATIVE_ONLY", "leaves functions out of the native code of a whole program, which --units, what the cache is of, refuses"),
      apart ("RUNE_LAYER_DUMP", "says what each unit's exports hash to"),
      apart ("RUNE_FP_ORACLE", "checks each unit's fingerprints, and leaves the tables as they were"),
      apart ("RUNE_STATIC_LOAD", "a load where no code is made; a compile makes code"),
@@ -228,7 +241,7 @@ struct
          end's parser hands to MidOptions.option *)
       val options = distinct (optionsOf (read (fromRoot "src/driver/options.sml")) @ optionsOf (read (fromRoot "src/driver/serve.sml"))
                               @ optionsOf (read (fromRoot "lib/compiler/settings.sml")))
-      val sources = List.concat (List.map (sourcesUnder o fromRoot) ["src/driver", "src/main", "lib/compiler"])
+      val sources = List.concat (List.map (sourcesUnder o fromRoot) ["src/driver", "src/main", "lib/compiler", "lib/native"])
       val variables = distinct (List.concat (List.map (List.concat o List.map variablesIn o lines o read) sources))
       val found = options @ variables
       val named = distinct (List.map #name rows)

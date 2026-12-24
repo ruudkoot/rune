@@ -57,7 +57,4 @@
 (val g7 : int
   (return (app g6 10 0)))
 (val g8 : int
-  (fun
-    (fn v45 ((v46 : int)) : int
-      (return (prim int_mul v46 2 : (int * int) -> int)))
-  (return (app g2 v45 1))))
+  (return 8192))

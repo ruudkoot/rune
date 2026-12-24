@@ -1,4 +1,4 @@
-(* libraries: test/unit binary binfmt *)
+(* libraries: test/unit binary binfmt binfmt/obj *)
 (* Unit tests for BinfmtMacho (thin 64-bit, Universal Fat, ad-hoc SHA-256
    CodeDirectory), BinfmtAr (GNU & BSD archives with symbol index), BinfmtDwarf
    (.debug_line, .debug_info, .eh_frame CFI unwind), BinfmtWasm, BinfmtObj

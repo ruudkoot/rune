@@ -243,10 +243,13 @@ p.build: error: this build reaches into the library lib/thing (1 path), which ha
 
 A build file that the library names a friend may reach in either way, by
 naming files or by using a sub-build (*A library's header*, below): the
-programs the other SML systems build, `rune.build`, `runedoc.build`,
-`runeisa.build` and `runeopt.build`, list files of the compiler's library or
+programs the other SML systems build, `rune.build`, `runedoc.build` and
+`runeisa.build`, list files of the compiler's library or
 use its `internal.build` and `frontend.build`, which the other systems'
-lists keep to what each needs, and the library names them.
+lists keep to what each needs, and the library names them; `rune.build`
+uses `lib/native`'s `backend/backend.build` too, the native back end
+(`--native`), of which `lib/native`'s header names it a friend, as it does the build
+files of rhc, rprolog, rscheme and rlisp, which use it the same way.
 
 Reaching into a library with no header, which keeps the meaning it had (*A
 library with no header*, below), is a warning until the win32 work's
@@ -882,18 +885,23 @@ the group is under 400 Mid nodes, and a later unit that names it, by any
 name -- `List.app` is `app` -- has a copy of it as a function of its own
 top level. Simplify then puts the copy where it is called, or specialises
 it, by its own rules, as it does in a whole program. Such a unit depends on
-the body ([units.md](units.md), the usage `inlv NAME`): an edit of the
+the body ([units.md](units.md), *The cache*): an edit of the
 body, or of what it calls, compiles it again, and an edit beside it does
 not (S78 of `tests/incremental/SCENARIOS.md`). A whole compile and
 `--units --whole` are the same bytes with the marks and without. A
 function that only applies a primitive to its parameter (`fun sub (s, i)
 = RuneReals.sub (s, i)`) needs no mark: its unit's basis keeps every such
 function, and a later unit's copy is the primitive's application, which
-keeps the function's frame in a trace, as a whole program does.
+keeps the function's frame in a trace, as a whole program does. Nor does a
+function of up to 64 Mid nodes that takes a function or tests equality at a type
+variable (`List.map`, `Option.app`, a `member`), nor any of up to 6: every basis
+keeps those, for the units after to specialise and to inline
+(ir-and-optimization's M9; [units.md](units.md), *The export basis*). A mark is
+for a larger one.
 
 The Basis Library marks the functions that a profile of MLton's
 benchmarks built in units found called across units on their hot paths:
-`not`, `o`, `valOf`, `app`, `foldl` and `foldr`; `Word32.+`, `Word32.>>`,
+`not` and `valOf`; `Word32.+`, `Word32.>>`,
 `Word32.andb` and `Word32.fromLarge`; and `Word8Array.sub`,
 `PackWord32Little.subArr` and `PackWord32Big.subArr`. The index keeps them
 (`# inline val:`), every compile

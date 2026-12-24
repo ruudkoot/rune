@@ -165,6 +165,8 @@ struct
         changes the code, --type-work and --match-work whether there is any *)
      ("functor-budget", Int.toString (!Expand.budget)), ("type-work", Int.toString (!Types.workLimit)),
      ("match-work", Int.toString (!Exhaust.workLimit))]
+    (* the passes run beside the level's *)
+    @ (if null (!Pass.also) then [] else [("with-passes", String.concatWith "," (!Pass.also))])
     (* the checks of casts, which change the code where a program casts *)
     @ (if !Lower.checkCasts then [("check-casts", "1")] else [])
     (* the functors inlined across units: what a unit's basis keeps *)

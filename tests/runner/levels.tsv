@@ -13,22 +13,38 @@
 # of 2026-12-13 (884034fc44, -j 10, stopped after 85 minutes, the costliest first) measured, scaled by 1/1.20,
 # what that run's CPU is of E1's for the 1,067 tests both measured that moved less than twofold;
 # heap/layouts/prepare, a make that run found done, keeps its CPU. Over those, scaled by 1/1.154, M6's runs of
-# 2026-12-13 of what it changed: native/* and lang/native* on Rune's runeopt, runner/matrix-cache-faults on
-# Rune's compiler, isa/rune and isa/mlton, the Rune and the host parts of the tests it split
-# (pl/repl/transcript, scm/unit/expand and library_r6rs, scm/r6rs/num_bv_uni and their *_differential), and
+# 2026-12-13 of what it changed: runner/matrix-cache-faults on Rune's compiler, isa/rune and isa/mlton, the Rune
+# and the host parts of the tests it split (pl/repl/transcript, scm/unit/expand and library_r6rs,
+# scm/r6rs/num_bv_uni and their *_differential), and
 # lib/svg/diff_oracles (3,547 tests; the hosts hidden for the first, every host for the second); and, scaled
 # so too, runs of 2026-12-13 (-j 4, the machine shared) of the parts of cache-random/projects and of
 # scm/unit/store, each one test before (884034fc44's run cut the second off at its run's limit, and its CPU
 # was a floor). The runner's own small tests no run measured (runner/levels, runner/shards,
 # expectations/lib-quick) are in the base.
+# Native code's (the ir-and-optimization roadmap's M19, which put rune --native in runeopt's place): aot/*, exe/*,
+# native/*, lang/native/*, basis/rune-native/* and the like of its runs of 2026-12-22 (-j 3), scaled by 1/1.06, what
+# their CPU was of the file's for the 44 tests of two seconds or more both have; basis less runeopt's share of it;
+# and compile/register/* 0.1 s a test more, for the native code it makes. scm/srfi/r6rs and r7rs, scaled so too: 2026-12-23.
 # hs2010's lines (the haskell2010 roadmap's suites, which master's runs lack): the lead's runs of 2026-12-14 at
 # 40fb68ad91 (the milestone, then the campaign, -j 8 at load 40), their CPU scaled by 1/1.61, what that
 # milestone's CPU (17,979.5 s) was of the file's prediction of it (11,186.5 s).
-budget	11500.0
+# tools' line (every tool of the Makefile but the compiler, compiled at RUNE_LINT=2): 2026-12-22, -j 5 on the machine
+# shared, as measured.
+# with-passes' line (each program of tests/lang and tests/perf with every pass that no level runs): 2026-12-23, -j 5
+# on the machine shared, as measured with valfun made such a pass; while rune has none, each asks for its usage alone.
+# hs/simplify/{dump,run}/{generators,letcase}: 2026-12-23, by hand, their CPU scaled by 1/1.28, what
+# hs/simplify's of the same runs was of the file's.
+# lib's (the 126 small tests that master's PRs #115 to #124 added with no CPU of record, and the 25 of lib/fft, PR #125):
+# 2026-12-23, -j 2 on the machine all but idle, the first run of each on its compiler, their CPU divided by 0.52 and 0.54,
+# what that of 94 and 32 tests of lib with a line was of the file's; lib/math/realinf/{@bomb-bound,security} too. All are
+# run as the level campaign does, their integers GMP's, but lib/fft's as make check does (RUNEVM_INTINF=sml), to which
+# realinf's two alone matter: 17 times the CPU.
+budget	12000.0
 threshold	4.0
 # suite NAME, its tests in the base and their CPU, its tests of the level nightly with no line of their own and
 # their CPU
-suite	basis	904	199.8	904	199.8
+suite	aot	28	58.7	441	666.1
+suite	basis	903	90.7	903	90.7
 suite	basis-compile	452	690.0	452	690.0
 suite	basis-examples	66	79.8	66	79.8
 suite	benchmark-catalogue	17	35.8	17	35.8
@@ -37,7 +53,7 @@ suite	benchmarks	1	0.4	1	0.4
 suite	budgets	48	35.2	30	24.4
 suite	built	5	0.1	5	0.1
 suite	colour	2	4.8	2	4.8
-suite	compile	819	642.2	3272	1722.4
+suite	compile	819	687.0	3272	1722.4
 suite	compiler	2	5.5	7	34.0
 suite	compiler-mutants	1	3.0	0	0.0
 suite	compiler-state	10	1.9	0	0.0
@@ -47,6 +63,7 @@ suite	diagnostics	14	12.5	14	12.5
 suite	doc	34	26.3	29	20.0
 suite	documentation	3	0.2	3	0.2
 suite	errors	663	109.2	1989	233.5
+suite	exe	39	92.7	39	92.7
 suite	expectations	11	0.8	11	0.8
 suite	faults	88	80.1	88	80.1
 suite	ffi	8	7.7	22	27.6
@@ -55,7 +72,7 @@ suite	gc-log	3	4.5	3	4.5
 suite	gmp	2	0.6	2	0.6
 suite	heap	167	30.8	167	30.8
 suite	heap-stack	3	7.2	3	7.2
-suite	hs	4851	3621.7	13161	28573.6
+suite	hs	4853	3628.1	13163	28580.0
 suite	hs-corpus	3	4.8	4	4.8
 suite	hs-corpus-run	50	150.1	371	847.5
 suite	hs-lazy-ports	0	0.0	25	154.1
@@ -69,18 +86,18 @@ suite	ir	72	78.4	72	78.4
 suite	isa	1	0.2	1	0.1
 suite	jit	6	6.4	430	732.1
 suite	kernel	1	3.8	1	3.8
-suite	lang	818	194.1	22836	2665.0
+suite	lang	1241	203.7	22836	2665.0
 suite	laws	69	28.1	69	28.1
 suite	laws-compile	37	127.8	34	116.3
 suite	levels	0	0.0	229	1678.8
-suite	lib	363	753.2	2	11.8
+suite	lib	437	883.2	2	11.8
 suite	lib-hosts	0	0.0	92	524.5
 suite	low-level	20	8.5	20	8.5
 suite	lsp	18	8.4	18	8.4
 suite	make	1	2.7	2	2.7
 suite	matrix	0	0.0	5332	5314.5
 suite	measurement	1	0.1	1	0.1
-suite	native	1889	355.8	1886	355.9
+suite	native	20	42.5	18	36.4
 suite	overloading	154	171.6	154	171.6
 suite	pl	1	0.4	2	7.2
 suite	platform	2	0.1	2	0.1
@@ -94,17 +111,23 @@ suite	repl-protocol	7	4.4	7	4.4
 suite	reproducible	2	4.0	1	1.3
 suite	runner	11	9.3	9	8.3
 suite	scale	109	272.0	109	272.0
-suite	scenarios	109	85.6	108	85.3
+suite	scenarios	109	85.6	109	85.3
 suite	scm	9	17.2	11	31.3
 suite	serve	1	1.2	1	1.2
 suite	stack	9	9.9	9	9.9
 suite	terminal	0	0.0	29	0.0
 suite	thunks	2	4.1	2	4.1
+suite	tools	0	0.0	91	1282.2
 suite	units	1	2.8	358	2020.6
 suite	units-stack	1	2.1	361	1970.4
 suite	windows	0	0.0	2845	0.0
+suite	with-passes	0	0.0	443	1355.0
 # slow PATH CPU: a small test of check out of the base: its CPU, with what it waits for outside the base, is
 # the threshold or more
+slow	aot/fastpaths	5.7
+slow	aot/interrupt	9.2
+slow	aot/newarray	5.6
+slow	aot/results	4.6
 slow	basis-compile/register/mono.int	4.9
 slow	basis-compile/register/mono.int16	4.8
 slow	basis-compile/register/mono.int32	5.9
@@ -121,7 +144,6 @@ slow	basis-compile/register/mono.word	4.6
 slow	basis-compile/register/mono.word16	4.8
 slow	basis-compile/register/mono.word32	4.6
 slow	basis-compile/register/mono.word64	5.1
-slow	basis-compile/stack-done	0.0
 slow	basis-compile/stack/mono.int	5.9
 slow	basis-compile/stack/mono.int16	5.4
 slow	basis-compile/stack/mono.int32	6.1
@@ -155,6 +177,23 @@ slow	basis/rune-jit/mono.word	0.7
 slow	basis/rune-jit/mono.word16	0.9
 slow	basis/rune-jit/mono.word32	0.8
 slow	basis/rune-jit/mono.word64	1.3
+slow	basis/rune-native/@stale	0.0
+slow	basis/rune-native/mono.int	0.4
+slow	basis/rune-native/mono.int16	0.4
+slow	basis/rune-native/mono.int32	0.4
+slow	basis/rune-native/mono.int64	0.5
+slow	basis/rune-native/mono.int8	0.4
+slow	basis/rune-native/mono.largeint	0.4
+slow	basis/rune-native/mono.largereal	0.8
+slow	basis/rune-native/mono.largeword	0.4
+slow	basis/rune-native/mono.real	0.8
+slow	basis/rune-native/mono.real32	0.8
+slow	basis/rune-native/mono.real64	0.8
+slow	basis/rune-native/mono.widechar	0.3
+slow	basis/rune-native/mono.word	0.4
+slow	basis/rune-native/mono.word16	0.4
+slow	basis/rune-native/mono.word32	0.4
+slow	basis/rune-native/mono.word64	0.4
 slow	basis/rune-new/@stale	0.0
 slow	basis/rune-new/mono.int	0.5
 slow	basis/rune-new/mono.int16	0.5
@@ -172,23 +211,6 @@ slow	basis/rune-new/mono.word	0.6
 slow	basis/rune-new/mono.word16	0.5
 slow	basis/rune-new/mono.word32	0.6
 slow	basis/rune-new/mono.word64	1.0
-slow	basis/rune-opt/@stale	0.0
-slow	basis/rune-opt/mono.int	21.5
-slow	basis/rune-opt/mono.int16	19.0
-slow	basis/rune-opt/mono.int32	1.4
-slow	basis/rune-opt/mono.int64	17.8
-slow	basis/rune-opt/mono.int8	23.0
-slow	basis/rune-opt/mono.largeint	20.3
-slow	basis/rune-opt/mono.largereal	21.4
-slow	basis/rune-opt/mono.largeword	14.4
-slow	basis/rune-opt/mono.real	24.5
-slow	basis/rune-opt/mono.real32	19.6
-slow	basis/rune-opt/mono.real64	30.6
-slow	basis/rune-opt/mono.widechar	22.7
-slow	basis/rune-opt/mono.word	18.9
-slow	basis/rune-opt/mono.word16	19.7
-slow	basis/rune-opt/mono.word32	15.5
-slow	basis/rune-opt/mono.word64	19.4
 slow	basis/rune/@stale	0.0
 slow	basis/rune/mono.int	3.0
 slow	basis/rune/mono.int16	3.4
@@ -297,6 +319,10 @@ slow	documentation/features	10.0
 slow	documentation/signatures	8.0
 slow	equality/register	67.9
 slow	equality/stack	18.1
+slow	exe/@bootstrap	100.5
+slow	exe/aot.fastpaths	4.4
+slow	exe/aot.interrupt	4.9
+slow	exe/aot.newarray	5.2
 slow	faults/translate:dynamic-cast	4.1
 slow	ffi/generator/native	7.4
 slow	ffi/generator/safe	35.9
@@ -516,9 +542,11 @@ slow	hs/simplify/run/cheapnewtype	13.5
 slow	hs/simplify/run/dicts	28.2
 slow	hs/simplify/run/eta	7.1
 slow	hs/simplify/run/etavalue	8.3
+slow	hs/simplify/run/generators	17.9
 slow	hs/simplify/run/io	7.4
 slow	hs/simplify/run/keepnewtype	11.4
 slow	hs/simplify/run/lazy	9.0
+slow	hs/simplify/run/letcase	14.0
 slow	hs/simplify/run/literals	17.0
 slow	hs/simplify/run/local	12.4
 slow	hs/simplify/run/monad	10.0
@@ -841,6 +869,11 @@ slow	lib/astro/relation/@check	4.9
 slow	lib/astro/relation/astro_rel_test	25.6
 slow	lib/astro/vo_phot_solve	26.8
 slow	lib/audio/@examples	4.9
+slow	lib/autograd/autograd_ops_test	11.4
+slow	lib/autograd/complex_test	12.0
+slow	lib/autograd/dual_test	8.5
+slow	lib/autograd/grad_lapack_test	12.8
+slow	lib/autograd/higher_order_test	10.4
 slow	lib/binary/@examples	8.4
 slow	lib/binary/binary	4.2
 slow	lib/binfmt/@examples	10.1
@@ -988,6 +1021,14 @@ slow	lib/examples/cube/retail_445_fiscal_holap	6.6
 slow	lib/examples/dot/parse_edit_and_render	15.0
 slow	lib/examples/draw/scene_3d_projection	10.3
 slow	lib/examples/draw/vector_2d_svg_pdf	10.6
+slow	lib/examples/fft/audio_stft_cqt_mfcc	20.5
+slow	lib/examples/fft/autograd_fourier_filter	9.4
+slow	lib/examples/fft/image_fft_wiener_deconv	9.3
+slow	lib/examples/fft/ntt_exact_poly_mul	7.4
+slow	lib/examples/fft/nufft_mri_recon	9.6
+slow	lib/examples/fft/wavelet_denoise_scalogram	10.2
+slow	lib/examples/fft/welch_multitaper_lombscargle	9.6
+slow	lib/examples/fft/window_response_and_healpix	12.2
 slow	lib/examples/finance/contracts_mc_and_pde	16.3
 slow	lib/examples/finance/curves_surfaces_and_calibration	21.9
 slow	lib/examples/finance/portfolio_xva_and_risk	16.8
@@ -1023,10 +1064,24 @@ slow	lib/examples/math/number_fields_and_class_groups	55.5
 slow	lib/examples/mathml/office_omml_odf_bridge	7.0
 slow	lib/examples/mathml/parse_validate_and_render	7.1
 slow	lib/examples/midi/piano_roll_svg_png	4.4
+slow	lib/examples/ml/anomaly_detection_pmml	9.0
+slow	lib/examples/ml/clustering_hdbscan_dendrogram	9.6
+slow	lib/examples/ml/conformal_prediction_intervals	4.1
+slow	lib/examples/ml/gbdt_tabular_treeshap	19.9
+slow	lib/examples/ml/gp_bayes_hpo	13.0
+slow	lib/examples/ml/iris_pipeline_cv	11.7
+slow	lib/examples/ml/manifold_tsne_umap_pca	11.7
+slow	lib/examples/ml/svm_libsvm_sparse	5.5
 slow	lib/examples/nlp/nlp_viz_gallery	11.2
 slow	lib/examples/nlp/spacy_pipeline_conllu	5.6
 slow	lib/examples/nlp/speech_features_asr_whisper	8.0
 slow	lib/examples/nlp/speech_tts_ssml_wav	4.1
+slow	lib/examples/nn/autograd_pinn_hessian	5.2
+slow	lib/examples/nn/cnn_onnx_roundtrip	13.7
+slow	lib/examples/nn/ctc_sequence_rnn	5.1
+slow	lib/examples/nn/llm_gguf_safetensors	6.7
+slow	lib/examples/nn/quantization_ptq_qat	12.7
+slow	lib/examples/nn/transformer_lora_muon	6.5
 slow	lib/examples/odf/inspect_validate_and_sign	8.1
 slow	lib/examples/odf/odp_deck_and_flat_xml	6.9
 slow	lib/examples/odf/ods_stream_and_formula_eval	6.7
@@ -1072,6 +1127,19 @@ slow	lib/fd/props	5.5
 slow	lib/ffi/model/generate	6.3
 slow	lib/ffi/model/policy	4.0
 slow	lib/ffi/model/target	4.2
+slow	lib/fft/@bomb-bound	14.6
+slow	lib/fft/@examples	63.4
+slow	lib/fft/autograd/@examples	11.5
+slow	lib/fft/autograd/grad_fft_test	14.4
+slow	lib/fft/core_plan_test	11.0
+slow	lib/fft/dct_harmonic_test	9.6
+slow	lib/fft/nufft_ntt_test	7.4
+slow	lib/fft/plot/@examples	23.6
+slow	lib/fft/plot/plot_test	31.7
+slow	lib/fft/props_test	8.5
+slow	lib/fft/stft_spectral_test	17.9
+slow	lib/fft/wavelet_pretty_test	11.4
+slow	lib/fft/window_conv_test	10.0
 slow	lib/finance/@bomb-bound	10.1
 slow	lib/finance/@examples/1of2	31.1
 slow	lib/finance/@examples/2of2	29.2
@@ -1394,6 +1462,7 @@ slow	lib/math/curve/props	18.9
 slow	lib/math/float/@examples	15.3
 slow	lib/math/float/complex_special	4.4
 slow	lib/math/float/linalg_spline	6.0
+slow	lib/math/float/m1_unification_test	9.4
 slow	lib/math/float/ode	5.5
 slow	lib/math/float/optimize	4.5
 slow	lib/math/float/props	8.0
@@ -1423,7 +1492,7 @@ slow	lib/math/poly/factor_special_mpoly	43.5
 slow	lib/math/poly/poly_part1	82.5
 slow	lib/math/poly/props	9.5
 slow	lib/math/poly/ratfunc_series	6.6
-slow	lib/math/realinf/@bomb-bound	27.3
+slow	lib/math/realinf/@bomb-bound	20.3
 slow	lib/math/realinf/@examples	45.9
 slow	lib/math/realinf/analysis_lseries	266.1
 slow	lib/math/realinf/balls_const	34.0
@@ -1435,7 +1504,7 @@ slow	lib/math/realinf/props	12.0
 slow	lib/math/realinf/realinf_complexinf	26.8
 slow	lib/math/realinf/regressions	12.1
 slow	lib/math/realinf/regressions_layer12	9.8
-slow	lib/math/realinf/security	25.0
+slow	lib/math/realinf/security	19.5
 slow	lib/math/realinf/special_ext	275.4
 slow	lib/math/realinf/special_part1	11.8
 slow	lib/math/realinf/special_part2	42.7
@@ -1463,6 +1532,29 @@ slow	lib/midi/midi2_ump_clip	4.5
 slow	lib/midi/net/rtp_midi_simnet	6.6
 slow	lib/midi/props	6.3
 slow	lib/midi/smf_riff_timeline	4.0
+slow	lib/ml/@bomb-bound	29.7
+slow	lib/ml/calibrate_test	15.0
+slow	lib/ml/certificates_test	18.9
+slow	lib/ml/cluster_anomaly_test	14.1
+slow	lib/ml/core_test	10.1
+slow	lib/ml/dim_reduce_test	16.9
+slow	lib/ml/explain_test	13.1
+slow	lib/ml/gbdt_test	11.7
+slow	lib/ml/gp_test	15.7
+slow	lib/ml/io/io_test	27.7
+slow	lib/ml/io/overflow_regression_test	11.1
+slow	lib/ml/linear_test	15.1
+slow	lib/ml/metrics_test	9.3
+slow	lib/ml/neighbors_test	11.4
+slow	lib/ml/pipe_test	11.8
+slow	lib/ml/plot/plot_test	37.9
+slow	lib/ml/preproc_feature_test	15.2
+slow	lib/ml/pretty_repl_test	17.5
+slow	lib/ml/props_test	21.2
+slow	lib/ml/relation/rel_test	17.1
+slow	lib/ml/select_hpo_test	30.3
+slow	lib/ml/svm_test	14.3
+slow	lib/ml/tree_test	11.1
 slow	lib/net/@examples	12.1
 slow	lib/net/addr/@examples	8.2
 slow	lib/net/addr/props	4.5
@@ -1503,6 +1595,17 @@ slow	lib/nlp/viz/@check	4.8
 slow	lib/nlp/viz/@examples/1of2	38.6
 slow	lib/nlp/viz/@examples/2of2	32.2
 slow	lib/nlp/viz/viz	30.3
+slow	lib/nn/@bomb-bound	13.6
+slow	lib/nn/bench	19.4
+slow	lib/nn/foundation_test	12.6
+slow	lib/nn/layers_conv_norm_test	14.8
+slow	lib/nn/llm/gguf_quant_test	9.1
+slow	lib/nn/llm/llm_runtime_test	15.4
+slow	lib/nn/llm/tokenizer_test	8.9
+slow	lib/nn/loss_optim_quant_test	14.7
+slow	lib/nn/onnx/onnx_codec_opt_test	14.0
+slow	lib/nn/onnx/onnx_runtime_export_test	19.9
+slow	lib/nn/rnn_attn_lora_test	14.8
 slow	lib/odf/@bomb-bound	21.5
 slow	lib/odf/@examples	37.7
 slow	lib/odf/bench	15.3
@@ -1684,6 +1787,7 @@ slow	lib/tar/stream_editor_fs	6.7
 slow	lib/tensor/@bomb-bound	13.6
 slow	lib/tensor/bench	11.2
 slow	lib/tensor/blas_test	8.1
+slow	lib/tensor/cdist_pdist_test	6.4
 slow	lib/tensor/dtype_test	5.1
 slow	lib/tensor/einsum_test	7.8
 slow	lib/tensor/exact_linalg_test	8.0
@@ -1694,6 +1798,7 @@ slow	lib/tensor/lapack_core_test	11.6
 slow	lib/tensor/lapack_qz_func_test	12.0
 slow	lib/tensor/lapack_scaling_schur_regression_test	10.9
 slow	lib/tensor/lapack_spectral_test	11.9
+slow	lib/tensor/nn_ops_test	7.1
 slow	lib/tensor/npy_pretty_test	7.8
 slow	lib/tensor/ops_test	8.0
 slow	lib/tensor/views_test	8.9
@@ -1837,7 +1942,6 @@ slow	lib/zip/crypto	7.4
 slow	lib/zip/props	6.4
 slow	lib/zip/stream_editor_fs	6.6
 slow	lib/zmtp/simnet	5.4
-slow	limits/native	13.2
 slow	limits/register	6.7
 slow	limits/stack	7.0
 slow	low-level/compiler-api	105.7
@@ -1867,28 +1971,8 @@ slow	lsp/syntax-jit	7.4
 slow	lsp/worker-analysis	12.3
 slow	make/check-docs-generated	31.6
 slow	make/test-lsp-scale	120.1
-slow	native/code/bootstrap	100.8
-slow	native/code/counts/rt.size_escape	11.3
-slow	native/code/debug/compiler	35.7
-slow	native/code/dwarf/compiler	37.3
-slow	native/opt/disasm/basis/mono.int	1.5
-slow	native/opt/disasm/basis/mono.int16	1.7
-slow	native/opt/disasm/basis/mono.int32	1.6
-slow	native/opt/disasm/basis/mono.int64	1.5
-slow	native/opt/disasm/basis/mono.int8	1.6
-slow	native/opt/disasm/basis/mono.largeint	1.5
-slow	native/opt/disasm/basis/mono.largereal	1.7
-slow	native/opt/disasm/basis/mono.largeword	1.6
-slow	native/opt/disasm/basis/mono.real	1.6
-slow	native/opt/disasm/basis/mono.real32	1.6
-slow	native/opt/disasm/basis/mono.real64	1.6
-slow	native/opt/disasm/basis/mono.widechar	1.5
-slow	native/opt/disasm/basis/mono.word	1.8
-slow	native/opt/disasm/basis/mono.word16	1.6
-slow	native/opt/disasm/basis/mono.word32	1.6
-slow	native/opt/disasm/basis/mono.word64	1.6
-slow	native/opt/disasm/compiler	7.7
-slow	native/opt/disasm/extra-programs	0.5
+slow	native/exe/debuggers/gdb	3.9
+slow	native/exe/faults	4.8
 slow	overloading/cache	7.4
 slow	pl/abi/support-abi	77.0
 slow	pl/repl/emulator	40.9
@@ -2014,6 +2098,7 @@ slow	scenarios/buildfile/virtual-table-plugin	9.3
 slow	scenarios/buildfile/virtual-table-whole	7.2
 slow	scenarios/deps/wellformed-rune	35.2
 slow	scenarios/dist/frozen	126.2
+slow	scenarios/dist/native	13.2
 slow	scenarios/dist/rhc	32.4
 slow	scenarios/dist/rscheme	116.2
 slow	scenarios/dynamic/abstract-reload	7.3
@@ -2131,10 +2216,8 @@ slow	scm/unit/library_r7rs	21.6
 slow	scm/unit/lower	188.4
 slow	scm/unit/runtime	5.3
 slow	scm/unit/syntax	5.0
-slow	sizes/native	6.7
 slow	sizes/register	6.6
 slow	sizes/stack	4.1
-slow	tags/native	14.7
 slow	tags/register	11.6
 slow	tags/stack	11.5
 slow	terminal/edit-complete	0.1
@@ -2195,7 +2278,6 @@ cpu	cache-random/projects/shared	145.5
 cpu	cache-random/projects/virtual/1of2	574.2
 cpu	cache-random/projects/virtual/2of2	549.2
 cpu	compile/mlkit/ty.exhaustive_constructors-1000	14.6
-cpu	cross/@opt	54.7
 cpu	cross/basis-all	28.8
 cpu	cross/basis-array2	14.9
 cpu	cross/basis-arrayslice	12.6
@@ -2367,8 +2449,6 @@ cpu	cross/rune-stack	621.4
 cpu	cross/rune-units	127.5
 cpu	cross/runedoc	225.6
 cpu	cross/runedoc-stack	226.8
-cpu	cross/runeopt	29.3
-cpu	cross/runeopt-stack	29.2
 cpu	cross/ty.exhaustive_constructors-1000	42.8
 cpu	cross/virtual-libraries	25.8
 cpu	cross/virtual-table	79.2
@@ -4159,9 +4239,6 @@ cpu	matrix/xc1-smlnj32/collect/mono.word32	23.8
 cpu	matrix/xc1-smlnj32/collect/real_fmt	72.0
 cpu	matrix/xc1-smlnj32/collect/signatures	17.7
 cpu	matrix/xc1-smlnj32/prepare	114.8
-cpu	native/basis-stress/native	793.4
-cpu	native/basis-stress/stack	708.7
-cpu	native/prepare/asan	342.8
 cpu	pl/ext/ext_chr	59.6
 cpu	pl/ext/ext_clp	102.2
 cpu	pl/ext/ext_delimited_attvar	50.2
@@ -4219,8 +4296,8 @@ cpu	scm/r7rs/rejections	136.0
 cpu	scm/srfi/differential	263.2
 cpu	scm/srfi/differential-chibi	260.4
 cpu	scm/srfi/gating	252.2
-cpu	scm/srfi/r6rs	729.2
-cpu	scm/srfi/r7rs	322.7
+cpu	scm/srfi/r6rs	463.9
+cpu	scm/srfi/r7rs	197.0
 cpu	scm/unit/driver	327.4
 cpu	scm/unit/eval_layer	77.7
 cpu	scm/unit/expand_differential	27.6
@@ -4366,7 +4443,7 @@ cpu	units/ty.exhaustive_tuples-1000	11.7
 cpu	units/ty.overload.literal_cached_limits	14.2
 cpu	units/ty.overload.string_wide	11.7
 # fault PATH CPU IDS: a test of check that failed in the catalogued faults IDS
-fault	basis/rune-opt/mono.int32	1.4	G09
+fault	basis/rune-native/mono.int32	0.4	G09
 fault	bootstrap/stack	57.7	T03
 fault	budgets/register/bootstrap	23.4	G06,G12
 fault	budgets/register/compile-expo	0.2	G17,G21
@@ -4410,6 +4487,7 @@ fault	doc/elab.lib	0.5	C07
 fault	doc/laws.lib	3.1	C07
 fault	doc/notes.lib	0.6	C07
 fault	doc/onbasis.lib	1.5	C07
+fault	exe/@bootstrap	100.5	T03
 fault	heap/replay/compile-sigs/validate	45.7	G18
 fault	hs-rhc-corpus/vendored-ghc-legacy	19.7	G32
 fault	hs-rhc-corpus/vendored-jhc	11.8	G32
@@ -4864,11 +4942,8 @@ fault	lib/terminal/probe	5.2	G04
 fault	lib/terminal/prompt	7.4	G04
 fault	low-level/compiler-api	105.7	G07
 fault	make/check-docs-generated	31.6	G02,G17,T02
-fault	native/code/bootstrap	100.8	T03
-fault	native/code/debug/mod.dynamic.functor_export	0.2	G16
-fault	native/code/debug/mod.dynamic.functor_virtual	0.2	G16
-fault	native/code/dwarf/mod.dynamic.functor_export	0.3	G16
-fault	native/code/dwarf/mod.dynamic.functor_virtual	0.3	G16
+fault	native/exe/debug/lang.mod.dynamic.functor_export	2.9	G16
+fault	native/exe/debug/lang.mod.dynamic.functor_virtual	3.3	G16
 fault	register/@call-index	1.9	G38
 fault	reproducible/@compare	1.0	G05,T03
 fault	reproducible/counts	2.7	G22

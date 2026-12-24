@@ -46,3 +46,62 @@ jobs:
 
       - name: make bin/runevm
         run: make bin/runevm
+
+  # Native code for this machine (docs/testing.md; ir-and-optimization M21):
+  # the compiler built here, then what the campaign runs under qemu --
+  # tests/aot, tests/perf and tests/lang as images and as executables, the
+  # compiler as an executable compiling itself to the bytes of the VM's
+  # build, and executables of rscheme's, rprolog's and rlisp's -- run by the
+  # machine itself, and MLton's benchmark programs as executables, each held
+  # to what the VM prints, with the user time of both.
+  native:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Packages
+        run: |
+          sudo apt-get update -q
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q \
+            build-essential libgmp-dev pkg-config time zstd
+
+      - name: The compiler, the runtime of executables and the runner
+        run: make -j4 vm boot native-runtime-aarch64 bin/rune-test bin/rune-external bin/rscheme bin/rprolog bin/rlisp
+
+      - name: Images and executables
+        run: bin/rune-test run --no-build -j 4 'aot-aarch64/*' 'exe-aarch64/*'
+
+      # (the commit tests/perf/mlton-bench.txt was measured on; a program
+      # that allocates over 2 GB runs with its table's N as well)
+      - name: MLton's programs
+        run: |
+          git init -q "$RUNNER_TEMP/mlton"
+          git -C "$RUNNER_TEMP/mlton" fetch -q --depth 1 https://github.com/MLton/mlton b15e2d289c3d701131733665a74e2dd8438410b6
+          git -C "$RUNNER_TEMP/mlton" checkout -q FETCH_HEAD
+          bin/rune-external benchmark --dir "$RUNNER_TEMP/mlton/benchmark/tests" --prepare --all
+          cd tests/out/mlton-bench
+          bad=0
+          printf 'program\tvm s\tnative s\n' > times.tsv
+          for rbc in *.rbc; do
+            n=${rbc%.rbc}
+            args=$(cat "$n.args" 2>/dev/null || true)
+            ../../../bin/rune --native -o "$n.exe" "$n.sml" || { echo "FAIL $n: does not compile"; bad=1; continue; }
+            RUNEVM_INTINF=sml timeout 1800 time -f %U -o vm.time ../../../bin/runevm --name "$n" "$rbc" $args > vm.out 2> vm.err < /dev/null && v=0 || v=$?
+            RUNEVM_NAME=$n RUNEVM_INTINF=sml timeout 1800 time -f %U -o native.time "./$n.exe" $args > native.out 2> native.err < /dev/null && x=0 || x=$?
+            if [ "$v" = "$x" ] && cmp vm.out native.out && cmp vm.err native.err; then
+              printf '%s\t%s\t%s\n' "$n" "$(tail -1 vm.time)" "$(tail -1 native.time)" >> times.tsv
+            else echo "FAIL $n: exits $x, the VM $v"; bad=1; fi
+          done
+          cat times.tsv
+          { echo '```'; cat times.tsv; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $bad
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: aarch64-native
+          path: |
+            tests/out/mlton-bench/times.tsv
+            build/test-report.*
+          if-no-files-found: ignore

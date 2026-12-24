@@ -146,13 +146,17 @@ struct
     | I.Uncaught v => Expect.fail (name ^ " ClInterp uncaught: " ^ I.valueToString v)
     | I.StepLimit => Expect.fail (name ^ " ClInterp StepLimit")
 
-  fun compileLowerProgram (tgt : string, level : int, optOpts : O.options, prog : C.program, outPath : string) : unit =
+  (* way: a target's bytecode, or native code, an executable *)
+  fun compileLowerProgram (way : string, level : int, optOpts : O.options, prog : C.program, outPath : string) : unit =
     let
+      val native = way = "native"
+      val tgt = if native then "registers" else way
       val savedTarget = !CompilerSettings.target
       val savedLevel = !Pass.level
       val savedLint = !Pass.lintGiven
       fun restore () =
         (CompilerSettings.target := savedTarget;
+         CompilerSettings.native := false;
          Pass.level := savedLevel;
          Pass.lintGiven := savedLint)
       val opts : M2M.options = {
@@ -165,9 +169,11 @@ struct
       }
     in
       (CompilerSettings.target := tgt;
+       CompilerSettings.native := native;
        Pass.level := level;
        Pass.lintGiven := SOME 2;
        M2M.compileAndLinkWhole (opts, prog, outPath);
+       MidNative.write (outPath, Fail);
        restore ())
       handle e => (restore (); raise e)
     end
@@ -213,6 +219,7 @@ struct
       compileLowerProgram ("registers", 0, o0OptOptions, prog, regO0);
       compileLowerProgram ("stack", 2, O.defaultOptions, prog, stkO2);
       compileLowerProgram ("stack", 0, o0OptOptions, prog, stkO0);
+      compileLowerProgram ("native", 2, O.defaultOptions, prog, exe);
       Expect.eq (fn s => s) (name ^ " runevm -O2 jit=off", expected, fn () =>
         needCmd (name ^ " jit=off", "timeout 60 bin/runevm " ^ vmHeapLimitFlag ^ " --jit=off " ^ shellQuote regO2));
       Expect.eq (fn s => s) (name ^ " runevm -O2 jit=baseline", expected, fn () =>
@@ -231,9 +238,7 @@ struct
         needCmd (name ^ " stk -O2", "timeout 60 bin/runevm-stack " ^ vmHeapLimitFlag ^ " " ^ shellQuote stkO2));
       Expect.eq (fn s => s) (name ^ " runevm-stack -O0", expected, fn () =>
         needCmd (name ^ " stk -O0", "timeout 60 bin/runevm-stack " ^ vmHeapLimitFlag ^ " " ^ shellQuote stkO0));
-      ignore (needCmd (name ^ " runeopt",
-        "timeout 60 bin/runeopt " ^ shellQuote stkO2 ^ " -o " ^ shellQuote exe));
-      Expect.eq (fn s => s) (name ^ " runeopt native", expected, fn () =>
+      Expect.eq (fn s => s) (name ^ " native code", expected, fn () =>
         needCmd (name ^ " native", "timeout 60 " ^ shellQuote exe))
     end
     handle Error.Bug msg => raise Fail (name ^ " Error.Bug: " ^ msg)
@@ -811,17 +816,22 @@ struct
           prim ("funcall", [C.FunRef (C.FunSym mulAddSym), litFix 2, litFix 3, litFix 4])
         ]))
 
-      fun runForTarget (tgt : string, runner : string -> unit) : unit =
+      (* way: a target's bytecode, or native code of both units, an executable *)
+      fun runForTarget (way : string, runner : string -> unit) : unit =
         let
+          val native = way = "native"
+          val tgt = if native then "registers" else way
           val savedTarget = !CompilerSettings.target
           val savedLevel = !Pass.level
           val savedLint = !Pass.lintGiven
           fun restore () =
             (CompilerSettings.target := savedTarget;
+             CompilerSettings.native := false;
              Pass.level := savedLevel;
              Pass.lintGiven := savedLint)
         in
           (CompilerSettings.target := tgt;
+           CompilerSettings.native := native;
            Pass.level := 2;
            Pass.lintGiven := SOME 2;
            let
@@ -852,8 +862,8 @@ struct
              }
              val loweredB = M2M.lower (optsB, unitBProg)
              val resB = M2M.compileMidUnit {identity = "cl_unit_b", lower = optsB, lowered = loweredB}
-             val dir = mkTempDir ("cl_units_" ^ tgt)
-             val outPath = dir ^ "/multi.rbc"
+             val dir = mkTempDir ("cl_units_" ^ way)
+             val outPath = dir ^ (if native then "/multi" else "/multi.rbc")
              val () = Abi.linkWithSupport {
                supportUnits = Abi.units sup,
                evalUnits = [],
@@ -862,6 +872,7 @@ struct
                target = tgt,
                out = outPath
              }
+             val () = MidNative.write (outPath, Fail)
            in
              restore ();
              runner outPath
@@ -877,13 +888,11 @@ struct
          Expect.eq (fn s => s) ("multi-unit runevm default", "152", fn () =>
            needCmd ("multi runevm default", "timeout 60 bin/runevm " ^ vmHeapLimitFlag ^ " " ^ shellQuote rbcPath))));
       runForTarget ("stack", fn rbcPath =>
-        let val exe = rbcPath ^ ".native" in
-          Expect.eq (fn s => s) ("multi-unit runevm-stack", "152", fn () =>
-            needCmd ("multi stack", "timeout 60 bin/runevm-stack " ^ vmHeapLimitFlag ^ " " ^ shellQuote rbcPath));
-          ignore (needCmd ("multi runeopt", "timeout 60 bin/runeopt " ^ shellQuote rbcPath ^ " -o " ^ shellQuote exe));
-          Expect.eq (fn s => s) ("multi-unit runeopt native", "152", fn () =>
-            needCmd ("multi native", "timeout 60 " ^ shellQuote exe))
-        end)
+        Expect.eq (fn s => s) ("multi-unit runevm-stack", "152", fn () =>
+          needCmd ("multi stack", "timeout 60 bin/runevm-stack " ^ vmHeapLimitFlag ^ " " ^ shellQuote rbcPath)));
+      runForTarget ("native", fn exe =>
+        Expect.eq (fn s => s) ("multi-unit native code", "152", fn () =>
+          needCmd ("multi native", "timeout 60 " ^ shellQuote exe)))
     end
 
   (* ---- M5 Core Codegen Optimization Unit Tests ---- *)

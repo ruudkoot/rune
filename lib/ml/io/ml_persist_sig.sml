@@ -4,7 +4,7 @@
    External equivalents: Python `skops`, `joblib`/`safetensors`, Julia
    MLJ.save.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_PERSIST =
 sig
   (* Persistable `lib/ml` fitted model, transformer, or calibrator values. *)

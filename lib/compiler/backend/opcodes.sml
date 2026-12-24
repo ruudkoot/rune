@@ -4,8 +4,8 @@ struct
   (* the version of the layout of an .rbc, and the fingerprint of the
      instruction set, which an .rbc and an image carry *)
   val rbcVersion = 6
-  val fingerprint = 13046870
-  val fingerprintHex = "00c71456"
+  val fingerprint = 14558313
+  val fingerprintHex = "00de2469"
   val HALT = 0
   val CONST = 1
   val INT = 2
@@ -65,64 +65,4 @@ struct
   (* each opcode's operands by kind (the loader's numbers, as
      RegCodes.operandKinds): what reading the code back needs (UnitFile) *)
   val operandKinds : int list vector = Vector.fromList [[], [0], [2], [], [3], [4], [4], [5], [], [6], [6], [], [11], [12], [3], [3], [], [7, 11], [5], [], [], [], [8], [8], [8], [9], [], [], [1], [13], [], [], [], [10], [8, 3], [4], [7, 11], [11], [7, 11], [3, 11], [3, 12], [8], [], [], [], [11], [11], [11], [11, 2], [11, 2]]
-end
-
-(* The opcodes as a datatype, for code that says what it does with each
-   one: MLton's build of runeopt treats a match that leaves one out as an
-   error, so a new opcode cannot go without its template. *)
-structure Opcode =
-struct
-  datatype t =
-      HALT
-    | CONST
-    | INT
-    | UNIT
-    | CON0
-    | LOCAL
-    | SETLOCAL
-    | ENV
-    | SELF
-    | GLOBAL
-    | SETGLOBAL
-    | POP
-    | TUPLE
-    | SELECT
-    | CON
-    | DECON
-    | CONTAG
-    | CLOSURE
-    | SETENV
-    | CALL
-    | TAILCALL
-    | RET
-    | JUMP
-    | JUMPIFNOT
-    | JUMPIF
-    | PUSHHANDLER
-    | POPHANDLER
-    | RAISE
-    | NEWEXN
-    | BUILTINEXN
-    | MKEXN
-    | EXNCON
-    | EXNARG
-    | PRIM
-    | JUMPIFNOTTAG
-    | TEELOCAL
-    | CALLK
-    | SWITCH
-    | TAILCALLK
-    | CONN
-    | FIELD
-    | FORCE
-    | ENTER
-    | BLACKHOLE
-    | UPDATE
-    | ARITY
-    | CALLN
-    | TAILCALLN
-    | SWITCHINT
-    | SWITCHWORD
-  val all : t vector = Vector.fromList [HALT, CONST, INT, UNIT, CON0, LOCAL, SETLOCAL, ENV, SELF, GLOBAL, SETGLOBAL, POP, TUPLE, SELECT, CON, DECON, CONTAG, CLOSURE, SETENV, CALL, TAILCALL, RET, JUMP, JUMPIFNOT, JUMPIF, PUSHHANDLER, POPHANDLER, RAISE, NEWEXN, BUILTINEXN, MKEXN, EXNCON, EXNARG, PRIM, JUMPIFNOTTAG, TEELOCAL, CALLK, SWITCH, TAILCALLK, CONN, FIELD, FORCE, ENTER, BLACKHOLE, UPDATE, ARITY, CALLN, TAILCALLN, SWITCHINT, SWITCHWORD]
-  fun fromInt (n : int) : t = Vector.sub (all, n)
 end

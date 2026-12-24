@@ -4,7 +4,7 @@
    External equivalents: `scikit-learn` (sklearn.svm), `LIBSVM`, `LIBLINEAR`,
    R `e1071::svm`, Julia LIBSVM.jl, Rust `linfa-svm`.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_SVM =
 sig
   (* Kernel function family for nonlinear support vector machines. *)

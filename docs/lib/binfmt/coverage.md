@@ -8,16 +8,13 @@ documented when a comment describes it, alone or together with the entry before 
 | --- | --- | --- | --- | --- | --- |
 | [`BINFMT_AR`](sig/BINFMT_AR.md) | 9 | 9 | 100% | 5 | 5 |
 | [`BINFMT_ARCH`](sig/BINFMT_ARCH.md) | 23 | 23 | 100% | 6 | 6 |
-| [`BINFMT_DWARF`](sig/BINFMT_DWARF.md) | 16 | 16 | 100% | 8 | 8 |
-| [`BINFMT_ELF`](sig/BINFMT_ELF.md) | 55 | 55 | 100% | 13 | 13 |
+| [`BINFMT_DWARF`](sig/BINFMT_DWARF.md) | 25 | 25 | 100% | 14 | 14 |
+| [`BINFMT_ELF`](sig/BINFMT_ELF.md) | 127 | 127 | 100% | 29 | 29 |
 | [`BINFMT_ERROR`](sig/BINFMT_ERROR.md) | 6 | 6 | 100% | 3 | 3 |
 | [`BINFMT_LIMITS`](sig/BINFMT_LIMITS.md) | 4 | 4 | 100% | 0 | 0 |
 | [`BINFMT_MACHO`](sig/BINFMT_MACHO.md) | 19 | 19 | 100% | 8 | 8 |
-| [`BINFMT_OBJ`](sig/BINFMT_OBJ.md) | 18 | 18 | 100% | 8 | 8 |
-| [`BINFMT_PE`](sig/BINFMT_PE.md) | 30 | 30 | 100% | 9 | 9 |
-| [`BINFMT_PRETTY`](sig/BINFMT_PRETTY.md) | 2 | 2 | 100% | 2 | 2 |
-| [`BINFMT_WASM`](sig/BINFMT_WASM.md) | 8 | 8 | 100% | 3 | 3 |
-| **all** | 190 | 190 | 100% | 65 | 65 |
+| [`BINFMT_PE`](sig/BINFMT_PE.md) | 56 | 56 | 100% | 18 | 18 |
+| **all** | 269 | 269 | 100% | 83 | 83 |
 
 ## Members a signature describes
 
@@ -26,12 +23,12 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-11 structures have a page, with 190 members, of which 190 (100%) are described by a signature.
+8 structures have a page, with 269 members, of which 269 (100%) are described by a signature.
 
 ## Examples that are run
 
 Every example is a closed expression of type `bool` that is true, and every counterexample a closed claim
-that does not hold: each is elaborated when these pages are made and tried by the test suite: 8 of them, in [`BINFMT_AR`](sig/BINFMT_AR.md) (1), [`BINFMT_ARCH`](sig/BINFMT_ARCH.md) (2), [`BINFMT_ELF`](sig/BINFMT_ELF.md) (1), [`BINFMT_ERROR`](sig/BINFMT_ERROR.md) (1), [`BINFMT_LIMITS`](sig/BINFMT_LIMITS.md) (2), [`BINFMT_WASM`](sig/BINFMT_WASM.md) (1).
+that does not hold: each is elaborated when these pages are made and tried by the test suite: 11 of them, in [`BINFMT_AR`](sig/BINFMT_AR.md) (1), [`BINFMT_ARCH`](sig/BINFMT_ARCH.md) (2), [`BINFMT_DWARF`](sig/BINFMT_DWARF.md) (1), [`BINFMT_ELF`](sig/BINFMT_ELF.md) (2), [`BINFMT_ERROR`](sig/BINFMT_ERROR.md) (1), [`BINFMT_LIMITS`](sig/BINFMT_LIMITS.md) (2), [`BINFMT_PE`](sig/BINFMT_PE.md) (2).
 
 ---
 

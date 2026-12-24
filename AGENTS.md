@@ -93,33 +93,30 @@ keep these invariants:
   of the compiler's tables is written by hand (`valFacts`, `definition`): a
   fact added there gets its change in `UnitBasis.fpOracle` too, which the
   scenario `fp-oracle` holds to the fingerprint.
-* **Native code** (`runeopt`, `docs/native.md`): an instruction has,
-  beside its description and body in `src/isa/stack.sml` (from which the
-  interpreter's case and its stack effect are generated), a template in
-  `src/opt/x64.sml`, which MLton's build of `runeopt` refuses to go
-  without, and where it calls into C a helper in `runtime/native/native.c`, the shared
-  `op_<NAME>` of `runtime/stack/ops.h` where its body is shared; a change to what an
-  instruction does changes all of them, and a new one goes into
-  `tests/opt/every-opcode.rasm`, which runs every instruction. The `.rbc` format is read by `src/opt/rbc.sml` as well, with
-  the loader's messages. A field of the VM that the code touches is named in
-  the table of `runtime/native/native_offsets.h`, never written as a number. Whatever
-  the templates do to a value or an object -- a tag test, a field, a
-  header, an allocation -- they do through `src/opt/x64_layout.sml`, which
-  is generated from the JIT's macro-assembler (`runtime/register/jit/masm.c`, run
-  against the text backend of its assembler by `bin/runeopt-templates`):
-  never write a layout fact into `x64.sml`; after a change to `masm.c` run
-  `make templates`, since `check-templates` (in `make test-native`) refuses
-  a stale file. (The JIT's allocation with its pointer in a register,
-  `Masm.alloc_reg`, is the JIT's alone: the templates keep `alloc.used`.) `make test-native` runs the suites as native code and wants
-  `--count` to agree with `runevm-stack`. The primitives whose common case the
-  code does itself (`runeopt --inlined`, `fastPrim` in `src/opt/x64.sml`)
-  change with their C code in `runtime/prims.c`: `tests/opt/prims.sml` runs
-  each on its edge cases, natively and on `runevm-stack`, and must use every one
-  of them. The templates also copy the push and pop of a frame
-  (`vm_push_frame`, `native_call`, `native_ret`): a change to it changes
-  them too. An instruction in the list `reads` of `x64.sml` must never
-  write its top operand in place, since a LOCAL may have left it in its
-  local (`docs/native.md`).
+* **Native code** (`rune --native`, `docs/native.md`, *Keeping it in step*) is
+  made from `Low` by `lib/native/backend`, for x86-64 on Linux and on Windows
+  and for AArch64 (what a machine gives it is `machine_sig.sml`), and run by
+  `runevm`; `rhc`,
+  `rprolog`, `rscheme` and `rlisp` use the same hook. A field of the VM that
+  the code touches is named in the tables of `runtime/native/native_offsets.h`
+  and `runtime/register/jit/native_layout.h`, never written as a number.
+  Whatever the code does to a value or an object -- a tag test, a field, a
+  header, an allocation -- it does through
+  `lib/native/native_sequences.sml` (`native_sequences_a64.sml` for AArch64),
+  which is generated from the JIT's macro-assembler (`runtime/register/jit/masm.c`, run against an assembler
+  that prints SML by `bin/runenative-templates`): never write a layout fact
+  into the back end; after a change to `masm.c`, to `runtime/value.h` or to
+  those tables run `make templates`, since `check-templates` refuses a stale
+  file. A primitive the code does in line changes with its C code in
+  `runtime/prims.c`; `tests/opt/prims.sml` runs each on its edge cases. A rule
+  of the frames that tier 2 keeps, native code keeps. `make
+  test-register-native` holds it to what `runevm` prints.
+* **The stack bytecode** has a reader and a check of its own in the compiler
+  (`src/isa/rbc.sml`, with the loader's messages, and `src/isa/rbccheck.sml`,
+  `docs/bytecode.md`, *What the stack target promises*): a change to the
+  `.rbc` format or to what an instruction does to the stack changes them, and
+  a new instruction of the stack set goes into `tests/opt/every-opcode.rasm`,
+  which runs every instruction, and its `.expected`.
 * **A pass of the compiler** (docs/ir.md) runs through `Pass.stage`, with the
   printer and the size of what it makes and the lint of its representation;
   a pass that rewrites asks `Pass.spend` before each rewrite, and one that
@@ -128,8 +125,8 @@ keep these invariants:
   `docs/ir.md`. Code is made by `Lower` and a target (`Stack`, `Regs`) at
   every level, after the optimisations of Mid from `-O1` (`Shake`, `Lift`,
   `Workers`, `Simplify` with its inlining and specialisation): `make
-  check-levels` holds `-O0` (no optional pass) and `-O2` to the same
-  output, traces included, and exit status for every program. A pass that
+  check-levels` holds `-O0` (no optional pass but `trees` and `shake`),
+  `-O2` and `-O3` to the same output, traces included, and exit status for every program. A pass that
   moves code into another function keeps its frames for traces (`Mid.pos`,
   docs/ir.md, *Positions*). A rewrite must leave every lint satisfied at
   any `--fuel`: what it makes of several parts is one rewrite, or each part
@@ -153,8 +150,8 @@ keep these invariants:
   two instruction sets share), with the collector in `gc/`; `sys/` is the
   system layer; `stack/` is
   `runevm-stack`'s loop and instruction set and `register/` is `runevm`'s,
-  with its JIT in `register/jit/`; `native/` is what a program of `runeopt`
-  links; `census/` is the instrumented build. A file names a header of
+  with its JIT in `register/jit/`; `native/` is what native
+  code needs of its own (`rune --native`); `census/` is the instrumented build. A file names a header of
   another folder by its path from `runtime/` (`sys/sys.h`,
   `register/jit.h`), which the one include path `-Iruntime` finds, so a
   dependency across folders shows in the include. The shared files include
@@ -171,8 +168,8 @@ keep these invariants:
   written in the loop's words (`PUSH`, `POP`, `TOP`, `LOCALV`, `JUMP_TO`,
   and `SYNC()` before anything that reads the VM's stack pointer or pc --
   the collector, a raise, a primitive, a frame pushed -- with `RELOAD()`
-  after what may change them); a shared one (runtime/stack/ops.h, which runeopt's code
-  calls) is written against the VM. A push does not check: the loader works
+  after what may change them); a shared one (runtime/stack/ops.h) is written against
+  the VM. A push does not check: the loader works
   out each function's deepest stack (`runtime/stack/isa_stack.c`), so an instruction's
   `pops`/`pushes` must say what it does.
 * **runtime/register** (`runtime/register/`, `bin/runevm`; `runtime/register/README.md` is the
@@ -245,8 +242,7 @@ keep these invariants:
   `VM.fp_low` changes in C through the walk's functions alone
   (`vm_frames_mark_low`, and in `isa_regs.c` the return barrier that
   keeps it, native-frames.md M5: a reader of a frame's return word sees
-  through the barrier's; runeopt's code, which runs on the stack VM,
-  writes the field itself). Compiled code keeps the allocation pointer in
+  through the barrier's). Compiled code keeps the allocation pointer in
   `rbp` and writes `alloc.used` and `bytes_allocated` back at its syncs
   (native-frames.md, M8), so C that changes `alloc.from` or `alloc.size`
   ends with `vm_alloc_limit`, the limit the code compares with, and C
@@ -292,8 +288,7 @@ keep these invariants:
 * Compiler sources are listed in `rune.build` (ordered, after the libraries
   it names, through `lib/compiler/internal.build`, which the compiler's
   library names it a friend to use, and in its `files ... end` block;
-  docs/build.md), those of the native code generator `runeopt` in
-  `runeopt.build`, those of `runeisa` in `runeisa.build` and those of
+  docs/build.md), those of `runeisa` in `runeisa.build` and those of
   `runeffi` in `runeffi.build`; the MLton, SML/NJ, Poly/ML and MLKit build
   files are generated from the plans committed beside them (`rune.plan`, ...) —
   never edit `build/`, nor a plan by hand. Those of the documentation
@@ -352,7 +347,7 @@ keep these invariants:
   | When | Run | What it is |
   |---|---|---|
   | While editing, any time | `bin/rune-test run --level milestone --changed`, or `make quick` | the level milestone's tests of the components a change since `HEAD` touched (`tests/runner/components.tsv`) and of those whose build files reach it; `--component NAME` keeps one component's, and a filter any test (`bin/rune-test list` names them). `make quick` is the level quick, a smoke test of under a minute: `tests/lang` in its first way, a smoke test of each library, `tests/doc` and the canaries, no test of 5 s or more and no host's build |
-  | Before finishing any change, and after each milestone's commit | `make check` | `make`, then the level milestone, about 15 minutes with the machine to itself: the compiles of `tests/lang` and its default way, every test under 4 s of CPU, every test that caught a catalogued fault, and differential checks as its budget leaves |
+  | Before finishing any change, and after each milestone's commit | `make check` | `make`, then the level milestone, about 16 minutes with the machine to itself: the compiles of `tests/lang` and its default way, every test under 4 s of CPU, every test that caught a catalogued fault, and differential checks as its budget leaves |
   | At a campaign's close, before it merges | `make check-campaign`, then `make check-hosts HOSTS='mlton polyml'` | the level campaign, every test of the tags `check` and `nightly` but the hosts' and `measure` (about 2.7 h here); then the suites of the two hosts that must build Rune (`host:mlton`, `host:polyml`): their builds of the compiler compiling and running the tests, their matrices of the Basis and the libraries on them, with what those wait for (a library the compiler does not need that fails there is marked `HOST-BUG`, never worked around). `make check-hosts` alone runs every host's suite and `cross/*`, the level nightly less the campaign and `measure` (`bin/rune-test run --level nightly --strict '!tag:campaign & !tag:measure'`), with the hosts that `make hosts HOSTS=all` installs (5.4 h here at `-j 8` on 2026-12-13, most of it MLKit's suites); `make check-hosts HOSTS=NAME` runs one host's suite and what it waits for |
   | Each pull request and push to `master` (CI) | `.github/workflows/check.yml` | the level campaign, built once, with the Rune release kept in the Actions cache and no other host, and run in eight shards at `-j 2` (`bin/rune-test run --no-build --level campaign --shard I/8`), each with the runner's history (`build/test-history.tsv`) kept there too; a pull request is not ready until it passes there |
   | Every night (CI) | `.github/workflows/nightly.yml` | the level campaign, a job for each group of components; the hosts' suites in a job for each SML host (with its host and the release alone, `make hosts HOSTS="rune NAME"`), one for `cross/*` (with every host) and one for the outside oracles, whose failure fails none of Rune's (a failure of MLton's or Poly/ML's build of the compiler is still a defect to fix; SML/NJ's and MLKit's run while their builds work); the compiler's mutants in four shards; SDL; the tag `measure`, alone on its runner; and the coverage guard, `make guard`, with `make guard-weekly` on Sundays and after a day that changed the compiler: what the level milestone reaches, kills and catches, held to `tests/guard/baseline.tsv` (a change to the level that lowers it needs the owner's word; `docs/testing.md`, *The coverage guard*) |
@@ -389,15 +384,15 @@ keep these invariants:
   into a file of expectations as a `HOST-FLAKY` line (`docs/testing.md`,
   *Flaky tests*). `bin/rune` is the self-hosted compiler, so it is what
   every test uses by default, and no test of the levels needs another
-  host: `runeopt`, `runeisa` and `runedoc` are Rune's builds too. For
+  host: `runeisa` and `runedoc` are Rune's builds too. For
   VM changes also run the suite with the
   sanitizer build, `make vm-asan && bin/rune-suite --vm bin/runevm-stack-asan`,
   and with a collection at (nearly) every allocation, `make test-stress`.
   A read of an object's kind is `obj_kind` in C and `kind_is` in the
   macro-assembler, and a store into an object that exists is `obj_set_field`
   (which takes the VM) in C and `ms_set_field` or `ms_set_element` in
-  compiled code, the store and the barrier together, which `runeopt`'s
-  templates are made from (a fill of a fresh
+  compiled code, the store and the barrier together, which native code's
+  sequences are made from (a fill of a fresh
   object is `obj_fill_field` and `ms_store_field`): the header's first byte
   holds four bits of the collector's beside the kind, zero in every build
   but the one that tests them, and the barrier marks the card of an old
@@ -442,7 +437,7 @@ keep these invariants:
   size and forwarding is a function there, and the rest of `runtime/` is
   written over those names) and `runtime/register/jit/masm.c` (the same operations
   as machine code, its numbers asserted against `value.h` at compile
-  time), from which runeopt's templates are generated. A new `.tag`,
+  time), from which native code's sequences are generated. A new `.tag`,
   `->kind`, `->len` or `OBJ_FIELDS` outside `value.h` is a mistake, and
   so is an offset or a size in an emitter (heap-layout M3). It needs a 32-bit libc, clang, a powerpc64 sysroot and
   qemu, which `make doctor --scope portability` reports. Two bugs it found
@@ -506,7 +501,7 @@ keep these invariants:
   `make test-lib-hosts`, the host builds and `make check-cross` leave them
   out. The same Rune-only policy applies to `lib/geom3d`, `lib/math/float`,
   `lib/math/stats`, `lib/font`, `lib/draw`, `lib/viz`, `lib/calendar`, `lib/plot`, `lib/graphviz`, `lib/finance`,
-  `lib/logic`, `lib/graph`, `lib/dot`, `lib/dot/viz`, `lib/graphio`, `lib/graphio/viz`, `lib/math/realinf`, `lib/math/algebra`, `lib/math/nt`, `lib/math/poly`, `lib/math/padic`, `lib/math/linalg`, `lib/math/nf`, `lib/math/csa`, `lib/math/curve`, `lib/math/modform`, `lib/math/lfun`, `lib/compat/pari`, `lib/compat/pari/plot`, `lib/tensor`, `lib/tensor/io`, `lib/autograd`, `lib/fft`, `lib/fft/autograd`, `lib/fft/plot`, `lib/nn`, `lib/nn/onnx`, `lib/nn/llm`, `lib/ml`, `lib/ml/io`, `lib/ml/relation`, `lib/ml/plot`, `lib/html`, `lib/yaml`, `lib/toml`, `lib/markdown/frontmatter`, `lib/asn1`, `lib/asn1/xer`, `lib/asn1/jer`, `lib/ini`, `lib/sgml`, `lib/archive`, `lib/zip`, `lib/arj`, `lib/lha`, `lib/7z`, `lib/tar`, `lib/crypto`, `lib/pki`, `lib/tls`, `lib/quic`, `lib/http`, `lib/zmtp`, `lib/jupyter`, `lib/xmldsig`, `lib/formula`, `lib/opc`, `lib/ooxml`, `lib/relaxng`, `lib/odf/package`, `lib/odf`, `lib/mathml`, `lib/mathml/draw`, `lib/mathml/eval`, `lib/rdf`, `lib/rdf/http`, `lib/rdf/sqlite`, `lib/sqlite`, `lib/relation`, `lib/cube`, `lib/svg/draw`, `lib/pdf/draw`, `lib/pdf/xmp`, `lib/riff`, `lib/ogg`, `lib/midi`, `lib/midi/net`, `lib/audio`, `lib/wav`, `lib/flac`, `lib/binfmt`, `lib/astro`, `lib/astro/plot`, `lib/astro/relation`, `lib/bio`, `lib/bio/viz`, `lib/bio/graph`, `lib/bio/rel`, `lib/chem`, `lib/chem/draw`, `lib/gis`, `lib/gis/io`, `lib/gis/sqlite`, `lib/gis/raster`, `lib/gis/viz`, `lib/gis/geoip`, `lib/gis/network`, `lib/nlp`, `lib/nlp/speech`, `lib/nlp/viz`, `lib/nlp/rel`, `lib/test/runner`, `lib/ffi/runtime`, `lib/sdl`, `lib/ffi/win32/sdldriver`, `lib/ffi/win32/native`, and their `RuneOnly` examples under
+  `lib/logic`, `lib/graph`, `lib/dot`, `lib/dot/viz`, `lib/graphio`, `lib/graphio/viz`, `lib/math/realinf`, `lib/math/algebra`, `lib/math/nt`, `lib/math/poly`, `lib/math/padic`, `lib/math/linalg`, `lib/math/nf`, `lib/math/csa`, `lib/math/curve`, `lib/math/modform`, `lib/math/lfun`, `lib/compat/pari`, `lib/compat/pari/plot`, `lib/tensor`, `lib/tensor/io`, `lib/autograd`, `lib/fft`, `lib/fft/autograd`, `lib/fft/plot`, `lib/nn`, `lib/nn/onnx`, `lib/nn/llm`, `lib/ml`, `lib/ml/io`, `lib/ml/relation`, `lib/ml/plot`, `lib/html`, `lib/yaml`, `lib/toml`, `lib/markdown/frontmatter`, `lib/asn1`, `lib/asn1/xer`, `lib/asn1/jer`, `lib/ini`, `lib/sgml`, `lib/archive`, `lib/zip`, `lib/arj`, `lib/lha`, `lib/7z`, `lib/tar`, `lib/crypto`, `lib/pki`, `lib/tls`, `lib/quic`, `lib/http`, `lib/zmtp`, `lib/jupyter`, `lib/xmldsig`, `lib/formula`, `lib/opc`, `lib/ooxml`, `lib/relaxng`, `lib/odf/package`, `lib/odf`, `lib/mathml`, `lib/mathml/draw`, `lib/mathml/eval`, `lib/rdf`, `lib/rdf/http`, `lib/rdf/sqlite`, `lib/sqlite`, `lib/relation`, `lib/cube`, `lib/svg/draw`, `lib/pdf/draw`, `lib/pdf/xmp`, `lib/riff`, `lib/ogg`, `lib/midi`, `lib/midi/net`, `lib/audio`, `lib/wav`, `lib/flac`, `lib/binfmt/obj`, `lib/astro`, `lib/astro/plot`, `lib/astro/relation`, `lib/bio`, `lib/bio/viz`, `lib/bio/graph`, `lib/bio/rel`, `lib/chem`, `lib/chem/draw`, `lib/gis`, `lib/gis/io`, `lib/gis/sqlite`, `lib/gis/raster`, `lib/gis/viz`, `lib/gis/geoip`, `lib/gis/network`, `lib/nlp`, `lib/nlp/speech`, `lib/nlp/viz`, `lib/nlp/rel`, `lib/test/runner`, `lib/ffi/runtime`, `lib/sdl`, `lib/ffi/win32/sdldriver`, `lib/ffi/win32/native`, and their `RuneOnly` examples under
   `examples/{font,draw,calendar,plot,finance,logic,graph,dot,graphio,graphviz,realinf,math,tensor,fft,nn,ml,html,yaml,toml,markdown,asn1,ini,sgml,zip,arj,lha,7z,tar,ooxml,relaxng,odf,crypto,pki,tls,quic,http,mathml,rdf,midi,audio,flac,binfmt,sqlite,relation,cube,net,astro,bio,chem,gis,nlp}/` (along with `bin/rune-external fftconf`, `tests/runner/fftconf.sml`, `bin/rune-external nnconf`, `tests/runner/nnconf.sml`, `bin/rune-external mlconf`, `tests/runner/mlconf.sml`, `bin/rune-external nlpconf`, `tests/runner/nlpconf.sml`)
   (`docs/plans/lib/plot.md`, D9; `docs/plans/lib/calendar.md`, D9;
   `docs/plans/lib/finance.md`, D11; `docs/plans/lib/logic.md`, D11;
@@ -524,7 +519,8 @@ keep these invariants:
   `docs/plans/lib/rdf.md`, D1; `docs/plans/lib/midi.md`, D1;
   `docs/plans/lib/audio.md`, D4; `docs/plans/lib/flac.md`, D4;
   `docs/plans/lib/relation.md`, D2/D12; `docs/plans/lib/cube.md`, D1/D12;
-  `docs/plans/lib/binfmt.md`, D4; `docs/plans/lib/astro.md`, D10; `docs/plans/lib/bio.md`, D2; `docs/plans/lib/chem.md`, D3; `docs/plans/lib/gis.md`, D1; `docs/plans/lib/nlp.md`, D1/D2): Rune alone
+  `docs/plans/lib/binfmt.md`, D4 (and `docs/plans/performance/ir-and-optimization.md`,
+  M12: the rest of `lib/binfmt` is one the compiler links); `docs/plans/lib/astro.md`, D10; `docs/plans/lib/bio.md`, D2; `docs/plans/lib/chem.md`, D3; `docs/plans/lib/gis.md`, D1; `docs/plans/lib/nlp.md`, D1/D2): Rune alone
   builds and tests them (`make test-lib`), while `make test-lib-hosts`, the
   host builds, and `make check-cross` leave them out.
   The same Rune-only rule applies to `lib/language/prolog` and rprolog

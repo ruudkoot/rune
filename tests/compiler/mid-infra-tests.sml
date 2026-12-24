@@ -387,6 +387,7 @@ struct
       val savedLevel = !Pass.level
       val savedFuel = !Pass.fuel
       val savedOnly = !Pass.only
+      val savedAlso = !Pass.also
       val savedTarget = !CompilerSettings.target
       val savedLint = !Pass.lintGiven
       val savedDump = !Pass.dumpAfter
@@ -400,6 +401,7 @@ struct
         (Pass.level := savedLevel;
          Pass.fuel := savedFuel;
          Pass.only := savedOnly;
+         Pass.also := savedAlso;
          CompilerSettings.target := savedTarget;
          Pass.lintGiven := savedLint;
          Pass.dumpAfter := savedDump;
@@ -436,7 +438,13 @@ struct
                | BackendCli.Other => a :: runB r
          val leftover = runB ["-O2", "--target=stack", "--fuel=7", "--passes=shake,lift",
                               "--int-bits=64", "--check-casts", "--mid-roundtrip",
-                              "--loopify=on", "file.sml"]
+                              "--loopify=on", "--inline-size=30", "--rounds=4", "--flatten-join=off", "--copy-budget=200",
+                              "file.sml"]
+         val two = MidOptions.atLevel 2
+         fun refused (arg, want) =
+           case BackendCli.step bCfg [arg] of
+             BackendCli.Refused msg => assertEqStr (msg, want, "BackendCli refuses " ^ arg)
+           | _ => raise TestFail ("BackendCli took " ^ arg)
        in
          assert (leftover = ["file.sml"], "BackendCli consumed all backend flags");
          assertEqInt (!Pass.level, 2, "BackendCli -O2");
@@ -444,7 +452,56 @@ struct
          assert (Option.isSome (!Pass.fuel) andalso Option.valOf (!Pass.fuel) = 7, "BackendCli --fuel=7");
          assert (!Lower.checkCasts, "BackendCli --check-casts");
          assert (!CompilerSettings.midRoundTrip, "BackendCli --mid-roundtrip");
-         assert (#loopify (!MidOptions.current) = MidOptions.On, "BackendCli --loopify=on")
+         assert (#loopify (!MidOptions.current) = MidOptions.On, "BackendCli --loopify=on");
+         (* Simplify's limits and mono's: the level's, but where a flag
+            set one (ir-and-optimization M2, M3) *)
+         assert (MidOptions.limits 2 = {inlineSize = 30, specialiseSize = #specialiseSize two, growth = #growth two,
+                                        rounds = 4, flattenJoin = false, copyBudget = 200}, "BackendCli Simplify's limits");
+         assert (List.exists (fn kv => kv = ("inline-size", "30")) (MidOptions.settings ()), "MidOptions.settings inline-size");
+         assert (List.exists (fn kv => kv = ("copy-budget", "200")) (MidOptions.settings ()), "MidOptions.settings copy-budget");
+         assert (#rounds (MidOptions.atLevel 1) < #rounds two, "-O1 has fewer rounds than -O2");
+         assert (#inlineSize (MidOptions.atLevel 1) < #inlineSize two, "-O1 inlines less than -O2");
+         assert (#inlineSize two <= #inlineSize (MidOptions.atLevel 3), "-O3 inlines at least what -O2 does");
+         refused ("--inline-size=12x", "--inline-size requires a number from 0 to 1000000, not 12x");
+         refused ("--rounds=0", "--rounds requires a number from 1 to 1000000, not 0");
+         refused ("--growth=1000001", "--growth requires a number from 0 to 1000000, not 1000001");
+         refused ("--flatten-join=yes", "--flatten-join requires on or off, not yes");
+         refused ("--copy-budget=-1", "--copy-budget requires a number from 0 to 1000000, not -1");
+         (* --native: an output of register bytecode, or a word why not *)
+         assert (BackendCli.nativeUsage NONE = NONE, "BackendCli.nativeUsage without --native");
+         assert (runB ["--native", "--runtime", "DIR", "a"] = ["a"], "BackendCli --native --runtime");
+         assert (!CompilerSettings.runtimeDir = SOME "DIR", "BackendCli --runtime");
+         assert (not (StoreCli.memoFits {whole = false}), "StoreCli.memoFits --native");
+         assertEqStr (valOf (BackendCli.nativeUsage (SOME "p")), "--native makes native code of register bytecode: not with --target=stack",
+                      "BackendCli.nativeUsage --target=stack");
+         assert (runB ["--target=registers"] = [], "BackendCli --target=registers");
+         assertEqStr (valOf (BackendCli.nativeUsage NONE), "--native compiles: give -o FILE", "BackendCli.nativeUsage without -o");
+         assert (BackendCli.nativeUsage (SOME "p") = NONE, "BackendCli.nativeUsage -o p");
+         assert (!CompilerSettings.nativeTarget = NONE, "BackendCli --native names no target");
+         assert (runB ["--native=aarch64-linux", "a"] = ["a"], "BackendCli --native=TARGET");
+         assert (!CompilerSettings.nativeTarget = SOME "aarch64-linux", "BackendCli --native=TARGET sets the target");
+         refused ("--native=vax", "--native=TARGET requires " ^ String.concatWith " or " CompilerSettings.nativeTargets ^ ", not vax");
+         CompilerSettings.native := false;
+         CompilerSettings.nativeTarget := NONE;
+         CompilerSettings.runtimeDir := NONE;
+         CompilerSettings.target := "stack";
+         (* passes beside those of --passes, or of the level; `all`, those
+            no level runs (R58) *)
+         assert (runB ["--with-passes=once", "--with-passes", "valfun,all"] = [], "BackendCli --with-passes");
+         assert (List.exists (fn kv => kv = ("with-passes", "once,valfun,all")) (MidPipeline.codeSettings ()),
+                 "codeSettings holds --with-passes");
+         assert (Pass.enabled ("once", 2) andalso Pass.enabled ("shake", 0) andalso not (Pass.enabled ("simplify", 1)),
+                 "--with-passes adds to --passes=shake,lift");
+         assert (Pass.enabled ("nothing", Pass.noLevel), "--with-passes=all runs what no level runs");
+         Pass.only := NONE; Pass.also := ["once"];
+         assert (Pass.enabled ("simplify", 1) andalso not (Pass.enabled ("nothing", Pass.noLevel)), "--with-passes adds to the level's");
+         assert (not (StoreCli.isDefaultCodeSettings ()), "--with-passes is no default setting");
+         Pass.also := [];
+         (case BackendCli.step bCfg ["--with-passes=nosuchpass"] of
+            BackendCli.Refused msg => assert (String.isPrefix "--with-passes: unknown pass nosuchpass (valid: " msg, "BackendCli refuses --with-passes")
+          | _ => raise TestFail "BackendCli took --with-passes=nosuchpass");
+         assert (runB ["-O3"] = [], "BackendCli -O3");
+         assertEqInt (!Pass.level, 3, "BackendCli -O3 sets the level")
        end;
 
        (* StoreCli flags & resolvePaths & filterDeltaEvalUnits & withLinkMemo *)

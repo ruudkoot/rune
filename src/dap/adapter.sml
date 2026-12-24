@@ -9,9 +9,13 @@
    engine's `debug/stopped`, at which the frames, the variables and the
    expressions an editor asks for are the engine's. What the program writes
    is `output`; a pause is SIGINT to the engine, which pauses rather than
-   interrupts (debug/configure). While the program runs the engine reads
-   nothing: what is for it waits until it stops or the program ends, and
-   `threads` and `pause` are answered here. There is one thread. *)
+   interrupts (debug/configure), once the engine has begun the `use`: one
+   asked before waits for that, since an interrupt is lost to an engine
+   that does not catch it yet or is idle (docs/repl-protocol.md,
+   Interrupts), and pauses the program at its first line. While the
+   program runs the engine reads nothing: what is for it waits until it
+   stops or the program ends, and `threads` and `pause` are answered here.
+   There is one thread. *)
 structure DapAdapter =
 struct
   structure R = JsonRpc
@@ -44,6 +48,12 @@ struct
   (* the program is running: a `use` awaited; stopped: at a stop of it *)
   val running = ref false
   val stopped = ref false
+  (* the `use`, by its number; whether the engine has begun it (its
+     `status` busy), from when its interrupt is the program's; and a pause
+     asked for before, which waits for that *)
+  val runId : R.id option ref = ref NONE
+  val begun = ref false
+  val pauseHeld = ref false
   (* what is for the engine, while it reads nothing *)
   val held : (unit -> unit) list ref = ref []
   val program : string option ref = ref NONE
@@ -78,19 +88,21 @@ struct
   (* the engine reads now: it is idle, or at a stop *)
   fun responsive () = not (!running) orelse !stopped
 
-  fun send (method : string, params : Json.value, k : R.outcome -> unit) : unit =
+  (* a request of the engine's, sent: its number *)
+  fun send (method : string, params : Json.value, k : R.outcome -> unit) : R.id =
     let
       val () = serial := !serial + 1
       val id = R.Number (IntInf.fromInt (!serial))
       val m = R.Request {id = id, method = method, params = SOME params}
     in
       awaited := !awaited @ [(id, k)];
-      #write (theEngine ()) (Framing.frame (Framing.Lines, Json.encode (R.toJson m)))
+      #write (theEngine ()) (Framing.frame (Framing.Lines, Json.encode (R.toJson m)));
+      id
     end
 
   (* a request of the engine's: now where it reads, else when it does *)
   fun call (method : string, params : Json.value, k : R.outcome -> unit) : unit =
-    if responsive () then send (method, params, k) else held := !held @ [fn () => send (method, params, k)]
+    if responsive () then ignore (send (method, params, k)) else held := !held @ [fn () => ignore (send (method, params, k))]
 
   fun flush () =
     if responsive () then
@@ -114,6 +126,9 @@ struct
   fun ranOut (outcome : R.outcome) : unit =
     (running := false;
      stopped := false;
+     runId := NONE;
+     begun := false;
+     pauseHeld := false;
      case outcome of
        R.Result v =>
          (List.app (fn d => output ("stderr", string ("rendered", d) ^ "\n")) (list ("diagnostics", v));
@@ -130,7 +145,8 @@ struct
       NONE => ()
     | SOME path =>
         (call ("debug/configure", Json.Object [("pause", Json.Bool true)], fn _ => ());
-         call ("use", Json.Object [("path", str path)], ranOut);
+         held := !held @ [fn () => runId := SOME (send ("use", Json.Object [("path", str path)], ranOut))];
+         flush ();
          running := true)
 
   (* ---- the editor's requests ---- *)
@@ -138,7 +154,7 @@ struct
   fun shutdown () : unit =
     (case !engine of
        SOME e =>
-         (if responsive () then (send ("shutdown", Json.Object [], fn _ => ()) handle _ => ())
+         (if responsive () then (ignore (send ("shutdown", Json.Object [], fn _ => ())) handle _ => ())
           else Posix.Process.kill (Posix.Process.K_PROC (#pid e), Posix.Signal.kill) handle OS.SysErr _ => ())
      | NONE => ();
      ended := true)
@@ -167,7 +183,7 @@ struct
           in call (method, params, answered (m, DapEngine.variablesBody)) end
       | "pause" =>
           (if !running andalso not (!stopped) then
-             #interrupt (theEngine ()) ()
+             (if !begun then #interrupt (theEngine ()) () else pauseHeld := true)
            else ();
            respond (m, Json.Object []))
       | "evaluate" =>
@@ -186,7 +202,7 @@ struct
   and go (m : Dap.message, mode : string) : unit =
     if not (!stopped) then refuse (m, "the program is not stopped")
     else
-      (send ("debug/continue", Json.Object [("mode", str mode)], fn _ => ());
+      (ignore (send ("debug/continue", Json.Object [("mode", str mode)], fn _ => ()));
        stopped := false;
        respond (m, if mode = "continue" then Json.Object [("allThreadsContinued", Json.Bool true)] else Json.Object []))
 
@@ -200,6 +216,13 @@ struct
          | NONE => ())
     | [R.Message (R.Notification {method = "debug/stopped", params = SOME p})] =>
         (stopped := true; event ("stopped", DapEngine.stoppedBody p); flush ())
+    | [R.Message (R.Notification {method = "status", params = SOME p})] =>
+        (* busy with the oldest request awaited, which the engine begins
+           next: where that is the `use`, a pause held is sent now *)
+        if string ("state", p) = "busy" andalso not (!begun) andalso isSome (!runId)
+           andalso (case !awaited of (i, _) :: _ => SOME i = !runId | [] => false)
+        then (begun := true; if !pauseHeld then (pauseHeld := false; #interrupt (theEngine ()) ()) else ())
+        else ()
     | [R.Message (R.Request {id, method = "input", ...})] =>
         (* the program reads its input, which an editor's debugger has
            none of to give: the end of it *)
@@ -252,7 +275,7 @@ struct
       val e = EngineClient.start (vm, image, err)
     in
       engine := SOME e;
-      send ("initialize", Json.Object [("protocol", num 1)], fn _ => ());
+      ignore (send ("initialize", Json.Object [("protocol", num 1)], fn _ => ()));
       loop ();
       EngineClient.finish e
     end

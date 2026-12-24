@@ -1,6 +1,6 @@
 # signature NN_ERROR
 
-[Neural Networks](../README.md) &rsaquo; Machine learning and AI &rsaquo; **NN_ERROR**
+[Neural Networks](../README.md) &rsaquo; Machine learning, NLP, and vision &rsaquo; **NN_ERROR**
 
 |  |  |
 | --- | --- |

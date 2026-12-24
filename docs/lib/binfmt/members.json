@@ -306,9 +306,23 @@
     {
      "kind": "datatype",
      "name": "cfi_op",
-     "spec": "datatype cfi_op =\n    CfaAdvanceLoc of int\n  | CfaDefCfa of int * int\n  | CfaDefCfaRegister of int\n  | CfaDefCfaOffset of int\n  | CfaOffset of int * int\n  | CfaSameValue of int\n  | CfaRestore of int\n  | CfaNop",
+     "spec": "datatype cfi_op =\n    CfaAdvanceLoc of int\n  | CfaDefCfa of int * int\n  | CfaDefCfaRegister of int\n  | CfaDefCfaOffset of int\n  | CfaOffset of int * int\n  | CfaSameValue of int\n  | CfaRestore of int\n  | CfaNop\n  | CfaUndefined of int\n  | CfaDefCfaExpression of Word8Vector.vector\n  | CfaExpression of int * Word8Vector.vector\n  | CfaValExpression of int * Word8Vector.vector",
      "doc": "Call Frame Information (`DW_CFA_*`) unwind bytecode operation.\n\n",
      "page": "sig/BINFMT_DWARF.md#type-cfi_op"
+    },
+    {
+     "kind": "datatype",
+     "name": "dw_op",
+     "spec": "datatype dw_op =\n    OpConst of int\n  | OpRegister of int * int\n  | OpPlusConst of int\n  | OpDeref\n  | OpDerefSize of int\n  | OpDup\n  | OpDrop\n  | OpSwap\n  | OpAnd\n  | OpMinus\n  | OpMul\n  | OpNeg\n  | OpPlus\n  | OpShl\n  | OpShr\n  | OpShra\n  | OpEq\n  | OpNe\n  | OpChoose of dw_op list * dw_op list",
+     "doc": "An operation of an expression: a stack of 64-bit words, whose top is the expression's value.\n\n`OpConst k` pushes `k`, `OpRegister (r, k)` what the register that the\nABI numbers `r` holds and `k`; `OpPlusConst k` adds `k`, from 0, to the\ntop; `OpDeref` takes the 64 bits at the address on the top in its place,\nand `OpDerefSize n` the `n` bytes there, with zeros above them. `OpDup`,\n`OpDrop` and `OpSwap` are of the top one or two. The binary ones take\ntwo words and push one, of which `OpMinus` takes the top from the other\nand `OpShl`, `OpShr` and `OpShra` move the other by the top, bringing\nzeros in, or for `OpShra` its sign;\n`OpEq` and `OpNe` give 1 or 0. `OpChoose (yes, no)` takes the top, and\ngoes on with `yes` where it is not 0, else with `no`, then with what is\nafter it.\n\n",
+     "page": "sig/BINFMT_DWARF.md#type-dw_op"
+    },
+    {
+     "kind": "val",
+     "name": "expression",
+     "spec": "val expression : dw_op list -> Word8Vector.vector",
+     "doc": "`expression ops` is the bytes of the DWARF expression that does `ops` in order.\n\nWhere it ends in a choice `DW_OP_nop` follows, which some readers want at\nthe place a jump goes to.\n\nRaises `BinfmtError.Error` where a choice's operations are of 32 KiB or\nmore, or an `OpPlusConst` is of a negative number.\n\n**Example** `BinfmtDwarf.expression [BinfmtDwarf.OpRegister (7, 8), BinfmtDwarf.OpDeref] = Word8Vector.fromList [0wx77, 0wx08, 0wx06]`\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-expression"
     },
     {
      "kind": "type",
@@ -340,9 +354,16 @@
     },
     {
      "kind": "val",
+     "name": "decodeDebugFrame",
+     "spec": "val decodeDebugFrame : {order : Binary.order, addressSize : int} -> Word8Vector.vector -> {cies : cie list, fdes : fde list}",
+     "doc": "`decodeDebugFrame {order, addressSize} bytes` parses those of a `.debug_frame` section, whose places a linker has filled.\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-decodedebugframe"
+    },
+    {
+     "kind": "val",
      "name": "evaluateUnwind",
      "spec": "val evaluateUnwind : cie * fde * IntInf.int -> unwind_row",
-     "doc": "`evaluateUnwind (cie, fde, targetPc)` evaluates CFI instructions up to `targetPc` to recover the CFA and saved register offsets.\n\n",
+     "doc": "`evaluateUnwind (cie, fde, targetPc)` evaluates CFI instructions up to `targetPc` to recover the CFA and saved register offsets.\n\nNo expression is evaluated: a CFA that is one gives `cfaReg` as `~1`,\nand a register whose rule is one is not among `savedRegs`.\n\n",
      "page": "sig/BINFMT_DWARF.md#val-evaluateunwind"
     },
     {
@@ -351,11 +372,53 @@
      "spec": "val encodeEhFrameX64 : {\n  sectionVaddr : IntInf.int,\n  fdes : {pcBegin : IntInf.int, pcRange : IntInf.int, ops : cfi_op list} list\n} -> Word8Vector.vector",
      "doc": "`encodeEhFrameX64 {sectionVaddr, fdes}` encodes a standard x86-64 `.eh_frame` section (`CIE` \\+ `FDE`s + zero terminator).\n\n",
      "page": "sig/BINFMT_DWARF.md#val-encodeehframex64"
+    },
+    {
+     "kind": "datatype",
+     "name": "place",
+     "spec": "datatype place = InCode of int | InLines | InAbbrevs | InFrames of int",
+     "doc": "What a field of an object's debug section names, which a linker puts there.\n\nA place in the code's section, by its offset in it; the start of the\nobject's `.debug_line`; or of its `.debug_abbrev`; or a place in the\nsection itself, `.debug_frame`, by its offset in it.\n\n",
+     "page": "sig/BINFMT_DWARF.md#type-place"
+    },
+    {
+     "kind": "type",
+     "name": "object_section",
+     "spec": "type object_section = {bytes : Word8Vector.vector, places : (int * place) list}",
+     "doc": "A section of a relocatable object: its bytes, and the fields that name a place, by their offsets, which hold zeros.\n\n",
+     "page": "sig/BINFMT_DWARF.md#type-object_section"
+    },
+    {
+     "kind": "val",
+     "name": "objectLines",
+     "spec": "val objectLines : {\n  order : Binary.order,\n  addressSize : int,\n  directories : string list,\n  files : (string * int) list,\n  rows : {at : int, file : int, line : int, column : int} list,\n  begins : int list,\n  size : int\n} -> object_section",
+     "doc": "`objectLines {order, addressSize, directories, files, rows, begins, size}` is the DWARF v4 `.debug_line` of an object's code of `size` bytes, one sequence.\n\nEach row holds from the offset `at` in the code to the next row's, so\nthe rows go by `at`; `file` counts from 1 in `files`, whose elements\nare as `encodeLineProgramV4`'s, and a line of 0 says that the code is\nof no line. Its one place is an address, of `addressSize` bytes.\n\n`begins` are the offsets where the functions' bodies begin, in their\norder: a debugger puts a breakpoint on a function's name there. A row\nthat is at one is there twice, the second time as the end of the\nfunction's prologue; without it a debugger looks for that end where\nthe line changes, which a call may not come to. Two rows of one place\nsay the same to a gdb that does not read the mark, before 15.\n\nRaises `BinfmtError.Error` where the rows are not by `at` or pass `size`.\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-objectlines"
+    },
+    {
+     "kind": "val",
+     "name": "objectUnit",
+     "spec": "val objectUnit : {\n  order : Binary.order,\n  addressSize : int,\n  producer : string,\n  name : string,\n  compDir : string,\n  size : int,\n  functions : {name : string, start : int, size : int} list\n} -> {debugInfo : object_section, debugAbbrev : Word8Vector.vector}",
+     "doc": "`objectUnit {order, addressSize, producer, name, compDir, size, functions}` is the DWARF v4 compilation unit of an object's code, and its abbreviations.\n\nThe code has `size` bytes; the unit has a `DW_TAG_subprogram` for each\nfunction, whose `start` is its offset in the code. The places are the\naddresses, of `addressSize` bytes, and the offsets of the\nabbreviations and of the line program, of 4.\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-objectunit"
+    },
+    {
+     "kind": "val",
+     "name": "objectFrames",
+     "spec": "val objectFrames : {\n  returnAddress : int,\n  rules : cfi_op list list,\n  functions : {rule : int, start : int, size : int, ops : cfi_op list} list\n} -> object_section",
+     "doc": "`objectFrames {returnAddress, rules, functions}` is the `.eh_frame` of an object's code, but for the zeros that end the section.\n\nA linker puts those after every object's. The return address is in\nthe register the ABI numbers `returnAddress`: 16 (`rip`) on x86-64, 30\n(`x30`) on AArch64. It has a CIE for each\nelement of `rules`, its instructions that element, and an FDE for each\nfunction, of the CIE that `rule` counts to from 0, its own instructions\n`ops`. The places are the functions' starts, each\nin 32 bits the distance from its own field. Every record is a multiple\nof 8 bytes.\n\nRaises `BinfmtError.Error` where a `rule` is of no CIE.\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-objectframes"
+    },
+    {
+     "kind": "val",
+     "name": "objectDebugFrames",
+     "spec": "val objectDebugFrames : {\n  returnAddress : int,\n  rules : cfi_op list list,\n  functions : {rule : int, start : int, size : int, ops : cfi_op list} list\n} -> object_section",
+     "doc": "`objectDebugFrames {returnAddress, rules, functions}` is the same as a `.debug_frame` of DWARF v4, which is not loaded, for addresses of 8 bytes.\n\nThe places are, of each function, the offset in the section of its\nCIE, in 32 bits (`InFrames`), and its start, an address.\n\nRaises `BinfmtError.Error` where a `rule` is of no CIE.\n\n",
+     "page": "sig/BINFMT_DWARF.md#val-objectdebugframes"
     }
    ]
   },
   "BINFMT_ELF": {
-   "doc": "Complete ELF32 and ELF64 (little- and big-endian) reader, `SHF_COMPRESSED`\ndecompressor, linkable `ET_REL` and standalone `ET_EXEC` writer, and surgical\nsection/note/symbol updater (docs/plans/lib/binfmt.md, M3).\n\n**See also** `BINFMT_ARCH`, `BINFMT_OBJ`, `BINFMT_DWARF`\n\n",
+   "doc": "Complete ELF32 and ELF64 (little- and big-endian) reader, `SHF_COMPRESSED`\nheader reader, linkable `ET_REL` and standalone `ET_EXEC` writer, and surgical\nsection/note/symbol updater (docs/plans/lib/binfmt.md, M3).\n\n**See also** `BINFMT_ARCH`, `BINFMT_OBJ`, `BINFMT_DWARF`\n\n",
    "page": "sig/BINFMT_ELF.md",
    "members": [
     {
@@ -514,6 +577,76 @@
     },
     {
      "kind": "val",
+     "name": "shtHash",
+     "spec": "val shtHash : Word32.word",
+     "doc": "`SHT_HASH` System V symbol hash table section type (`5`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-shthash"
+    },
+    {
+     "kind": "val",
+     "name": "shtInitArray",
+     "spec": "val shtInitArray : Word32.word",
+     "doc": "`SHT_INIT_ARRAY` array of initialisers section type (`14`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-shtinitarray"
+    },
+    {
+     "kind": "val",
+     "name": "shtFiniArray",
+     "spec": "val shtFiniArray : Word32.word",
+     "doc": "`SHT_FINI_ARRAY` array of finalisers section type (`15`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-shtfiniarray"
+    },
+    {
+     "kind": "val",
+     "name": "shtPreinitArray",
+     "spec": "val shtPreinitArray : Word32.word",
+     "doc": "`SHT_PREINIT_ARRAY` array of pre-initialisers section type (`16`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-shtpreinitarray"
+    },
+    {
+     "kind": "val",
+     "name": "shtGroup",
+     "spec": "val shtGroup : Word32.word",
+     "doc": "`SHT_GROUP` section group (COMDAT) section type (`17`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-shtgroup"
+    },
+    {
+     "kind": "val",
+     "name": "shtGnuHash",
+     "spec": "val shtGnuHash : Word32.word",
+     "doc": "`SHT_GNU_HASH` GNU symbol hash table section type (`0x6FFFFFF6`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-shtgnuhash"
+    },
+    {
+     "kind": "val",
+     "name": "shtGnuVerdef",
+     "spec": "val shtGnuVerdef : Word32.word",
+     "doc": "`SHT_GNU_verdef` version definitions section type (`0x6FFFFFFD`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-shtgnuverdef"
+    },
+    {
+     "kind": "val",
+     "name": "shtGnuVerneed",
+     "spec": "val shtGnuVerneed : Word32.word",
+     "doc": "`SHT_GNU_verneed` versions needed section type (`0x6FFFFFFE`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-shtgnuverneed"
+    },
+    {
+     "kind": "val",
+     "name": "shtGnuVersym",
+     "spec": "val shtGnuVersym : Word32.word",
+     "doc": "`SHT_GNU_versym` symbol version indices section type (`0x6FFFFFFF`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-shtgnuversym"
+    },
+    {
+     "kind": "val",
+     "name": "shtX86_64Unwind",
+     "spec": "val shtX86_64Unwind : Word32.word",
+     "doc": "`SHT_X86_64_UNWIND` x86-64 unwind tables (`.eh_frame`) section type (`0x70000001`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-shtx86_64unwind"
+    },
+    {
+     "kind": "val",
      "name": "shfWrite",
      "spec": "val shfWrite : IntInf.int",
      "doc": "`SHF_WRITE` writable section flag (`0x1`).\n\n",
@@ -563,6 +696,41 @@
     },
     {
      "kind": "val",
+     "name": "shfGroup",
+     "spec": "val shfGroup : IntInf.int",
+     "doc": "`SHF_GROUP` member of a section group flag (`0x200`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-shfgroup"
+    },
+    {
+     "kind": "val",
+     "name": "shfTls",
+     "spec": "val shfTls : IntInf.int",
+     "doc": "`SHF_TLS` thread-local storage section flag (`0x400`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-shftls"
+    },
+    {
+     "kind": "val",
+     "name": "shnUndef",
+     "spec": "val shnUndef : int",
+     "doc": "`SHN_UNDEF` undefined symbol section index (`0`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-shnundef"
+    },
+    {
+     "kind": "val",
+     "name": "shnAbs",
+     "spec": "val shnAbs : int",
+     "doc": "`SHN_ABS` absolute symbol section index (`0xFFF1`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-shnabs"
+    },
+    {
+     "kind": "val",
+     "name": "shnCommon",
+     "spec": "val shnCommon : int",
+     "doc": "`SHN_COMMON` common symbol section index (`0xFFF2`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-shncommon"
+    },
+    {
+     "kind": "val",
      "name": "ptLoad",
      "spec": "val ptLoad : Word32.word",
      "doc": "`PT_LOAD` loadable program segment type (`1`).\n\n",
@@ -591,6 +759,20 @@
     },
     {
      "kind": "val",
+     "name": "ptPhdr",
+     "spec": "val ptPhdr : Word32.word",
+     "doc": "`PT_PHDR` program header table segment type (`6`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-ptphdr"
+    },
+    {
+     "kind": "val",
+     "name": "ptTls",
+     "spec": "val ptTls : Word32.word",
+     "doc": "`PT_TLS` thread-local storage template segment type (`7`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-pttls"
+    },
+    {
+     "kind": "val",
      "name": "ptGnuEhFrame",
      "spec": "val ptGnuEhFrame : Word32.word",
      "doc": "`PT_GNU_EH_FRAME` unwind header segment type (`0x6474E550`).\n\n",
@@ -609,6 +791,13 @@
      "spec": "val ptGnuRelro : Word32.word",
      "doc": "`PT_GNU_RELRO` read-only after relocation segment type (`0x6474E552`).\n\n",
      "page": "sig/BINFMT_ELF.md#val-ptgnurelro"
+    },
+    {
+     "kind": "val",
+     "name": "ptGnuProperty",
+     "spec": "val ptGnuProperty : Word32.word",
+     "doc": "`PT_GNU_PROPERTY` program properties segment type (`0x6474E553`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-ptgnuproperty"
     },
     {
      "kind": "val",
@@ -633,6 +822,195 @@
     },
     {
      "kind": "val",
+     "name": "dtNull",
+     "spec": "val dtNull : IntInf.int",
+     "doc": "`DT_NULL` end of the dynamic section tag (`0`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtnull"
+    },
+    {
+     "kind": "val",
+     "name": "dtNeeded",
+     "spec": "val dtNeeded : IntInf.int",
+     "doc": "`DT_NEEDED` a needed shared object's name tag (`1`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtneeded"
+    },
+    {
+     "kind": "val",
+     "name": "dtHash",
+     "spec": "val dtHash : IntInf.int",
+     "doc": "`DT_HASH` System V hash table address tag (`4`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dthash"
+    },
+    {
+     "kind": "val",
+     "name": "dtStrtab",
+     "spec": "val dtStrtab : IntInf.int",
+     "doc": "`DT_STRTAB` dynamic string table address tag (`5`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtstrtab"
+    },
+    {
+     "kind": "val",
+     "name": "dtSymtab",
+     "spec": "val dtSymtab : IntInf.int",
+     "doc": "`DT_SYMTAB` dynamic symbol table address tag (`6`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtsymtab"
+    },
+    {
+     "kind": "val",
+     "name": "dtRela",
+     "spec": "val dtRela : IntInf.int",
+     "doc": "`DT_RELA` relocation table address tag (`7`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtrela"
+    },
+    {
+     "kind": "val",
+     "name": "dtRelasz",
+     "spec": "val dtRelasz : IntInf.int",
+     "doc": "`DT_RELASZ` relocation table size tag (`8`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtrelasz"
+    },
+    {
+     "kind": "val",
+     "name": "dtRelaent",
+     "spec": "val dtRelaent : IntInf.int",
+     "doc": "`DT_RELAENT` relocation entry size tag (`9`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtrelaent"
+    },
+    {
+     "kind": "val",
+     "name": "dtStrsz",
+     "spec": "val dtStrsz : IntInf.int",
+     "doc": "`DT_STRSZ` dynamic string table size tag (`10`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtstrsz"
+    },
+    {
+     "kind": "val",
+     "name": "dtSyment",
+     "spec": "val dtSyment : IntInf.int",
+     "doc": "`DT_SYMENT` dynamic symbol entry size tag (`11`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtsyment"
+    },
+    {
+     "kind": "val",
+     "name": "dtInit",
+     "spec": "val dtInit : IntInf.int",
+     "doc": "`DT_INIT` initialisation function address tag (`12`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtinit"
+    },
+    {
+     "kind": "val",
+     "name": "dtFini",
+     "spec": "val dtFini : IntInf.int",
+     "doc": "`DT_FINI` termination function address tag (`13`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtfini"
+    },
+    {
+     "kind": "val",
+     "name": "dtSoname",
+     "spec": "val dtSoname : IntInf.int",
+     "doc": "`DT_SONAME` a shared object's own name tag (`14`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtsoname"
+    },
+    {
+     "kind": "val",
+     "name": "dtDebug",
+     "spec": "val dtDebug : IntInf.int",
+     "doc": "`DT_DEBUG` debugger hook tag (`21`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtdebug"
+    },
+    {
+     "kind": "val",
+     "name": "dtInitArray",
+     "spec": "val dtInitArray : IntInf.int",
+     "doc": "`DT_INIT_ARRAY` initialiser array address tag (`25`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtinitarray"
+    },
+    {
+     "kind": "val",
+     "name": "dtFiniArray",
+     "spec": "val dtFiniArray : IntInf.int",
+     "doc": "`DT_FINI_ARRAY` finaliser array address tag (`26`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtfiniarray"
+    },
+    {
+     "kind": "val",
+     "name": "dtInitArraysz",
+     "spec": "val dtInitArraysz : IntInf.int",
+     "doc": "`DT_INIT_ARRAYSZ` initialiser array size tag (`27`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtinitarraysz"
+    },
+    {
+     "kind": "val",
+     "name": "dtFiniArraysz",
+     "spec": "val dtFiniArraysz : IntInf.int",
+     "doc": "`DT_FINI_ARRAYSZ` finaliser array size tag (`28`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtfiniarraysz"
+    },
+    {
+     "kind": "val",
+     "name": "dtFlags",
+     "spec": "val dtFlags : IntInf.int",
+     "doc": "`DT_FLAGS` flags tag (`30`); `DF_BIND_NOW` is `8`.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtflags"
+    },
+    {
+     "kind": "val",
+     "name": "dtPreinitArray",
+     "spec": "val dtPreinitArray : IntInf.int",
+     "doc": "`DT_PREINIT_ARRAY` pre-initialiser array address tag (`32`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtpreinitarray"
+    },
+    {
+     "kind": "val",
+     "name": "dtPreinitArraysz",
+     "spec": "val dtPreinitArraysz : IntInf.int",
+     "doc": "`DT_PREINIT_ARRAYSZ` pre-initialiser array size tag (`33`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtpreinitarraysz"
+    },
+    {
+     "kind": "val",
+     "name": "dtGnuHash",
+     "spec": "val dtGnuHash : IntInf.int",
+     "doc": "`DT_GNU_HASH` GNU hash table address tag (`0x6FFFFEF5`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtgnuhash"
+    },
+    {
+     "kind": "val",
+     "name": "dtVersym",
+     "spec": "val dtVersym : IntInf.int",
+     "doc": "`DT_VERSYM` `.gnu.version` address tag (`0x6FFFFFF0`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtversym"
+    },
+    {
+     "kind": "val",
+     "name": "dtRelacount",
+     "spec": "val dtRelacount : IntInf.int",
+     "doc": "`DT_RELACOUNT` number of relative relocations tag (`0x6FFFFFF9`), which come first in the table.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtrelacount"
+    },
+    {
+     "kind": "val",
+     "name": "dtFlags1",
+     "spec": "val dtFlags1 : IntInf.int",
+     "doc": "`DT_FLAGS_1` more flags tag (`0x6FFFFFFB`); `DF_1_NOW` is `1`, `DF_1_PIE` `0x08000000`.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtflags1"
+    },
+    {
+     "kind": "val",
+     "name": "dtVerneed",
+     "spec": "val dtVerneed : IntInf.int",
+     "doc": "`DT_VERNEED` `.gnu.version_r` address tag (`0x6FFFFFFE`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtverneed"
+    },
+    {
+     "kind": "val",
+     "name": "dtVerneednum",
+     "spec": "val dtVerneednum : IntInf.int",
+     "doc": "`DT_VERNEEDNUM` number of `.gnu.version_r` entries tag (`0x6FFFFFFF`).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-dtverneednum"
+    },
+    {
+     "kind": "val",
      "name": "isElf",
      "spec": "val isElf : Word8Vector.vector -> bool",
      "doc": "`isElf bytes` returns `true` iff `bytes` begins with `\\x7FELF`.\n\n**Example** `BinfmtElf.isElf (Word8Vector.fromList [0wx7F, 0wx45, 0wx4C, 0wx46])`\n\n",
@@ -654,10 +1032,10 @@
     },
     {
      "kind": "val",
-     "name": "sectionDataDecompressed",
-     "spec": "val sectionDataDecompressed : BinfmtLimits.limits -> elf * section -> Word8Vector.vector",
-     "doc": "`sectionDataDecompressed limits (elf, sec)` returns `sec`'s payload, transparently decompressing `SHF_COMPRESSED` (`Zlib` or `Zstd`) sections.\n\n",
-     "page": "sig/BINFMT_ELF.md#val-sectiondatadecompressed"
+     "name": "compressionHeader",
+     "spec": "val compressionHeader : elf * section -> {chType : Word32.word, size : IntInf.int, addrAlign : IntInf.int, payload : Word8Vector.vector} option",
+     "doc": "`compressionHeader (elf, sec)` reads the `Elf32_Chdr`/`Elf64_Chdr` of an `SHF_COMPRESSED` section: `NONE` for a section without the flag.\n\nThe algorithm `chType` is `0w1` for zlib and `0w2` for zstd; `size` and\n`addrAlign` are the uncompressed section's, and `payload` is the\ncompressed stream after the header. Decompressing it is\nBinfmtElfCompressed.sectionDataDecompressed's, in lib/binfmt/obj.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-compressionheader"
     },
     {
      "kind": "val",
@@ -679,6 +1057,62 @@
      "spec": "val neededLibs : elf -> string list",
      "doc": "`neededLibs elf` returns all `DT_NEEDED` shared library names in order.\n\n",
      "page": "sig/BINFMT_ELF.md#val-neededlibs"
+    },
+    {
+     "kind": "val",
+     "name": "soname",
+     "spec": "val soname : elf -> string option",
+     "doc": "`soname elf` returns a shared object's `DT_SONAME`, if it has one.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-soname"
+    },
+    {
+     "kind": "val",
+     "name": "symbolVersions",
+     "spec": "val symbolVersions : elf -> int vector",
+     "doc": "`symbolVersions elf` returns the `.gnu.version` index of each of `#dynSymbols elf`, in order.\n\n`0` is local, `1` global (unversioned), and `2` up a version of\n`versionDefinitions` or `versionNeeds`; `0x8000` is set on a hidden\n(non-default) one. Without the section every index is `1`.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-symbolversions"
+    },
+    {
+     "kind": "type",
+     "name": "version_def",
+     "spec": "type version_def = {index : int, flags : int, name : string}",
+     "doc": "A version a shared object defines (`Elf64_Verdef` and its first `Elf64_Verdaux`).\n\n",
+     "page": "sig/BINFMT_ELF.md#type-version_def"
+    },
+    {
+     "kind": "val",
+     "name": "versionDefinitions",
+     "spec": "val versionDefinitions : elf -> version_def list",
+     "doc": "`versionDefinitions elf` lists the versions `.gnu.version_d` defines, in order.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-versiondefinitions"
+    },
+    {
+     "kind": "type",
+     "name": "version_need",
+     "spec": "type version_need = {index : int, flags : int, name : string, hash : Word32.word}",
+     "doc": "A version a file needs of a shared object (`Elf64_Vernaux`).\n\n",
+     "page": "sig/BINFMT_ELF.md#type-version_need"
+    },
+    {
+     "kind": "val",
+     "name": "versionNeeds",
+     "spec": "val versionNeeds : elf -> (string * version_need list) list",
+     "doc": "`versionNeeds elf` lists, for each shared object `.gnu.version_r` names, the versions needed of it.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-versionneeds"
+    },
+    {
+     "kind": "val",
+     "name": "elfHash",
+     "spec": "val elfHash : string -> Word32.word",
+     "doc": "`elfHash name` returns the System V ABI hash of `name`, as `.hash`, `vd_hash` and `vna_hash` use it.\n\n**Example** `BinfmtElf.elfHash \"GLIBC_2.2.5\" = 0wx09691A75`\n\n",
+     "page": "sig/BINFMT_ELF.md#val-elfhash"
+    },
+    {
+     "kind": "val",
+     "name": "relocTypeName",
+     "spec": "val relocTypeName : BinfmtArch.arch * int -> string",
+     "doc": "`relocTypeName (arch, raw)` names an ELF relocation type, `\"R_X86_64_PLT32\"` for `(BinfmtArch.X86_64, 4)`.\n\nA type it does not know, or of an architecture other than x86-64, is\nwritten with its number: `\"R_X86_64_99\"`, `\"R_aarch64_257\"`.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-reloctypename"
     },
     {
      "kind": "val",
@@ -728,6 +1162,139 @@
      "spec": "val encodeExecutable : {\n  target : BinfmtArch.target,\n  baseAddr : IntInf.int,\n  entryOffset : IntInf.int,\n  code : Word8Vector.vector,\n  rodata : Word8Vector.vector,\n  data : Word8Vector.vector,\n  symbols : obj_symbol list,\n  extraSections : obj_section list\n} -> Word8Vector.vector",
      "doc": "`encodeExecutable spec` builds a standalone runnable static ELF64 `ET_EXEC` binary.\n\n",
      "page": "sig/BINFMT_ELF.md#val-encodeexecutable"
+    },
+    {
+     "kind": "datatype",
+     "name": "contents",
+     "spec": "datatype contents = Bytes of Word8Vector.vector | NoBits of IntInf.int",
+     "doc": "A section's bytes for `encodeRelocatable`: given, or `SHT_NOBITS` zeros of a size.\n\n",
+     "page": "sig/BINFMT_ELF.md#type-contents"
+    },
+    {
+     "kind": "type",
+     "name": "rel_section",
+     "spec": "type rel_section = {\n  name : string,\n  shType : Word32.word,\n  flags : IntInf.int,\n  addrAlign : IntInf.int,\n  entSize : IntInf.int,\n  contents : contents\n}",
+     "doc": "Section specification for `encodeRelocatable`.\n\n",
+     "page": "sig/BINFMT_ELF.md#type-rel_section"
+    },
+    {
+     "kind": "datatype",
+     "name": "sym_place",
+     "spec": "datatype sym_place = Undefined | Absolute | Common | InSection of int",
+     "doc": "Where a symbol of `encodeRelocatable` is defined: in a section by its index in the list given, or `SHN_UNDEF`, `SHN_ABS`, `SHN_COMMON`.\n\n",
+     "page": "sig/BINFMT_ELF.md#type-sym_place"
+    },
+    {
+     "kind": "type",
+     "name": "rel_symbol",
+     "spec": "type rel_symbol = {\n  name : string,\n  bind : sym_bind,\n  symType : sym_type,\n  visibility : sym_vis,\n  place : sym_place,\n  value : IntInf.int,\n  size : IntInf.int\n}",
+     "doc": "Symbol specification for `encodeRelocatable`.\n\n",
+     "page": "sig/BINFMT_ELF.md#type-rel_symbol"
+    },
+    {
+     "kind": "datatype",
+     "name": "reloc_target",
+     "spec": "datatype reloc_target = ToSymbol of int | ToSection of int",
+     "doc": "What a relocation of `encodeRelocatable` names: a symbol by its index in the list given, or a section's own `STT_SECTION` symbol by the section's index.\n\n",
+     "page": "sig/BINFMT_ELF.md#type-reloc_target"
+    },
+    {
+     "kind": "type",
+     "name": "rel_reloc",
+     "spec": "type rel_reloc = {\n  offset : IntInf.int,\n  rawType : int,\n  target : reloc_target,\n  addend : IntInf.int\n}",
+     "doc": "Relocation specification for `encodeRelocatable`: `rawType` is the machine's `R_*` number.\n\n",
+     "page": "sig/BINFMT_ELF.md#type-rel_reloc"
+    },
+    {
+     "kind": "val",
+     "name": "encodeRelocatable",
+     "spec": "val encodeRelocatable : {\n  target : BinfmtArch.target,\n  sections : rel_section list,\n  symbols : rel_symbol list,\n  relocations : (int * rel_reloc list) list\n} -> Word8Vector.vector",
+     "doc": "`encodeRelocatable {target, sections, symbols, relocations}` builds an `ET_REL` object whose symbols and relocations name each other by index.\n\nIt takes time linear in the object's size. The object holds the null section, `sections` in order, a relocation\nsection for each `(i, relocs)` of `relocations` that is not empty\n(`.rela` \\+ the name of section `i`; `.rel` for i386), `.symtab`,\n`.strtab` and `.shstrtab`. Its symbol table is the null symbol, an\n`STT_SECTION` symbol for each section, the `STB_LOCAL` symbols of\n`symbols`, then the others, each group in the order given. A string is\nwritten once each time it is named: no table is searched.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-encoderelocatable"
+    },
+    {
+     "kind": "type",
+     "name": "shdr",
+     "spec": "type shdr = {\n  nameOff : int,\n  shType : Word32.word,\n  flags : IntInf.int,\n  addr : IntInf.int,\n  offset : IntInf.int,\n  size : IntInf.int,\n  link : int,\n  info : int,\n  addrAlign : IntInf.int,\n  entSize : IntInf.int\n}",
+     "doc": "A section header as written: `nameOff` is an offset into `.shstrtab`.\n\n",
+     "page": "sig/BINFMT_ELF.md#type-shdr"
+    },
+    {
+     "kind": "type",
+     "name": "sym_entry",
+     "spec": "type sym_entry = {\n  nameOff : int,\n  bind : sym_bind,\n  symType : sym_type,\n  visibility : sym_vis,\n  shndx : int,\n  value : IntInf.int,\n  size : IntInf.int\n}",
+     "doc": "A symbol as written: `nameOff` is an offset into its string table, `shndx` a section index or an `SHN_*`.\n\n",
+     "page": "sig/BINFMT_ELF.md#type-sym_entry"
+    },
+    {
+     "kind": "type",
+     "name": "rela_entry",
+     "spec": "type rela_entry = {\n  offset : IntInf.int,\n  symIndex : int,\n  rawType : int,\n  addend : IntInf.int\n}",
+     "doc": "A relocation with an addend as written (`Elf64_Rela`, `Elf32_Rela`).\n\n",
+     "page": "sig/BINFMT_ELF.md#type-rela_entry"
+    },
+    {
+     "kind": "val",
+     "name": "encodeHeader",
+     "spec": "val encodeHeader : header -> Word8Vector.vector",
+     "doc": "`encodeHeader hdr` returns the 64- or 52-byte ELF header of `hdr`; its `phentsize` and `shentsize` follow `#width hdr`.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-encodeheader"
+    },
+    {
+     "kind": "val",
+     "name": "encodeProgramHeader",
+     "spec": "val encodeProgramHeader : BinfmtArch.bit_width * Binary.order -> phdr -> Word8Vector.vector",
+     "doc": "`encodeProgramHeader (width, order) ph` returns the 56- or 32-byte program header of `ph`.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-encodeprogramheader"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSectionHeader",
+     "spec": "val encodeSectionHeader : BinfmtArch.bit_width * Binary.order -> shdr -> Word8Vector.vector",
+     "doc": "`encodeSectionHeader (width, order) sh` returns the 64- or 40-byte section header of `sh`.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-encodesectionheader"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSymbol",
+     "spec": "val encodeSymbol : BinfmtArch.bit_width * Binary.order -> sym_entry -> Word8Vector.vector",
+     "doc": "`encodeSymbol (width, order) sym` returns the 24- or 16-byte symbol table entry of `sym`.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-encodesymbol"
+    },
+    {
+     "kind": "val",
+     "name": "encodeRela",
+     "spec": "val encodeRela : BinfmtArch.bit_width * Binary.order -> rela_entry -> Word8Vector.vector",
+     "doc": "`encodeRela (width, order) r` returns the 24- or 12-byte relocation entry of `r`.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-encoderela"
+    },
+    {
+     "kind": "val",
+     "name": "encodeDynamicEntry",
+     "spec": "val encodeDynamicEntry : BinfmtArch.bit_width * Binary.order -> {tag : IntInf.int, value : IntInf.int} -> Word8Vector.vector",
+     "doc": "`encodeDynamicEntry (width, order) {tag, value}` returns the 16- or 8-byte `.dynamic` entry.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-encodedynamicentry"
+    },
+    {
+     "kind": "val",
+     "name": "encodeHashTable",
+     "spec": "val encodeHashTable : Binary.order -> {nbucket : int, names : string vector} -> Word8Vector.vector",
+     "doc": "`encodeHashTable order {nbucket, names}` returns the System V `.hash` section of the dynamic symbols named `names` (index 0, the null symbol, first).\n\n",
+     "page": "sig/BINFMT_ELF.md#val-encodehashtable"
+    },
+    {
+     "kind": "val",
+     "name": "encodeVersionSymbols",
+     "spec": "val encodeVersionSymbols : Binary.order -> int vector -> Word8Vector.vector",
+     "doc": "`encodeVersionSymbols order indices` returns the `.gnu.version` section: one 16-bit index per dynamic symbol.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-encodeversionsymbols"
+    },
+    {
+     "kind": "val",
+     "name": "encodeVersionNeeds",
+     "spec": "val encodeVersionNeeds : Binary.order -> {fileOff : int, versions : {index : int, flags : int, nameOff : int, hash : Word32.word} list} list -> Word8Vector.vector",
+     "doc": "`encodeVersionNeeds order files` returns the `.gnu.version_r` section: per needed file (its name's offset in `.dynstr`), the versions needed of it.\n\nEach version is `{index, flags, nameOff, hash}`: the `.gnu.version`\nindex that names it, its `vna_flags`, its name's offset in `.dynstr`\nand `elfHash` of its name.\n\n",
+     "page": "sig/BINFMT_ELF.md#val-encodeversionneeds"
     },
     {
      "kind": "val",
@@ -966,138 +1533,6 @@
     }
    ]
   },
-  "BINFMT_OBJ": {
-   "doc": "Unified cross-platform binary reader, debugger symbol/source lookup,\ncross-platform relocatable object builder (ELF, COFF, Mach-O), and mini\nstatic linker/relocator (docs/plans/lib/binfmt.md, M8).\n\n**See also** `BINFMT_ARCH`, `BINFMT_ELF`, `BINFMT_PE`, `BINFMT_MACHO`, `BINFMT_AR`, `BINFMT_DWARF`\n\n",
-   "page": "sig/BINFMT_OBJ.md",
-   "members": [
-    {
-     "kind": "datatype",
-     "name": "obj_kind",
-     "spec": "datatype obj_kind = Object | Executable | SharedLibrary | CoreDump | Archive",
-     "doc": "High-level binary artifact role.\n\n",
-     "page": "sig/BINFMT_OBJ.md#type-obj_kind"
-    },
-    {
-     "kind": "datatype",
-     "name": "section_kind",
-     "spec": "datatype section_kind = Code | ReadOnlyData | Data | Bss | Debug | Metadata | OtherSection",
-     "doc": "High-level semantic classification of a binary section.\n\n",
-     "page": "sig/BINFMT_OBJ.md#type-section_kind"
-    },
-    {
-     "kind": "type",
-     "name": "section",
-     "spec": "type section = {\n  name : string,\n  kind : section_kind,\n  addr : IntInf.int,\n  size : IntInf.int,\n  align : int,\n  data : Word8Vector.vector\n}",
-     "doc": "Format-independent section record.\n\n",
-     "page": "sig/BINFMT_OBJ.md#type-section"
-    },
-    {
-     "kind": "type",
-     "name": "symbol",
-     "spec": "type symbol = {\n  name : string,\n  sectionName : string option,\n  address : IntInf.int,\n  size : IntInf.int,\n  isGlobal : bool,\n  isDefined : bool,\n  isFunction : bool\n}",
-     "doc": "Format-independent symbol record.\n\n",
-     "page": "sig/BINFMT_OBJ.md#type-symbol"
-    },
-    {
-     "kind": "type",
-     "name": "relocation",
-     "spec": "type relocation = {\n  sectionName : string,\n  offset : IntInf.int,\n  symbolName : string,\n  kind : BinfmtArch.reloc_kind,\n  addend : IntInf.int\n}",
-     "doc": "Format-independent relocation record.\n\n",
-     "page": "sig/BINFMT_OBJ.md#type-relocation"
-    },
-    {
-     "kind": "type",
-     "name": "binary",
-     "spec": "type binary = {\n  target : BinfmtArch.target,\n  kind : obj_kind,\n  entryPoint : IntInf.int option,\n  sections : section list,\n  symbols : symbol list,\n  relocations : relocation list,\n  imports : string list,\n  exports : string list,\n  buildId : Word8Vector.vector option,\n  linePrograms : BinfmtDwarf.line_program list,\n  ehFrame : {cies : BinfmtDwarf.cie list, fdes : BinfmtDwarf.fde list} option\n}",
-     "doc": "Unified view of any ELF, PE/COFF, Mach-O/Fat, `ar`, or WASM file.\n\n",
-     "page": "sig/BINFMT_OBJ.md#type-binary"
-    },
-    {
-     "kind": "val",
-     "name": "parse",
-     "spec": "val parse : BinfmtLimits.limits -> Word8Vector.vector -> binary",
-     "doc": "`parse limits bytes` auto-detects ELF, PE/COFF, Mach-O/Fat, `ar`, or WASM and returns a unified `binary`.\n\n",
-     "page": "sig/BINFMT_OBJ.md#val-parse"
-    },
-    {
-     "kind": "val",
-     "name": "parseFile",
-     "spec": "val parseFile : BinfmtLimits.limits -> string -> binary",
-     "doc": "`parseFile limits path` reads `path` from disk and parses it via `parse`.\n\n",
-     "page": "sig/BINFMT_OBJ.md#val-parsefile"
-    },
-    {
-     "kind": "val",
-     "name": "findSection",
-     "spec": "val findSection : string * binary -> section option",
-     "doc": "`findSection (name, bin)` looks up section `name` in `bin`.\n\n",
-     "page": "sig/BINFMT_OBJ.md#val-findsection"
-    },
-    {
-     "kind": "val",
-     "name": "findSymbol",
-     "spec": "val findSymbol : string * binary -> symbol option",
-     "doc": "`findSymbol (name, bin)` looks up symbol `name` in `bin`.\n\n",
-     "page": "sig/BINFMT_OBJ.md#val-findsymbol"
-    },
-    {
-     "kind": "val",
-     "name": "symbolAtAddress",
-     "spec": "val symbolAtAddress : binary * IntInf.int -> symbol option",
-     "doc": "`symbolAtAddress (bin, addr)` finds the defined symbol enclosing `addr` (for disassemblers and stack traces).\n\n",
-     "page": "sig/BINFMT_OBJ.md#val-symbolataddress"
-    },
-    {
-     "kind": "val",
-     "name": "sourceLocationAtAddress",
-     "spec": "val sourceLocationAtAddress : binary * IntInf.int -> BinfmtDwarf.line_row option",
-     "doc": "`sourceLocationAtAddress (bin, addr)` resolves machine PC `addr` via DWARF `.debug_line` to its source `line_row`.\n\n",
-     "page": "sig/BINFMT_OBJ.md#val-sourcelocationataddress"
-    },
-    {
-     "kind": "type",
-     "name": "build_section",
-     "spec": "type build_section = {\n  name : string,\n  kind : section_kind,\n  align : int,\n  data : Word8Vector.vector\n}",
-     "doc": "Section specification for `buildObject`.\n\n",
-     "page": "sig/BINFMT_OBJ.md#type-build_section"
-    },
-    {
-     "kind": "type",
-     "name": "build_symbol",
-     "spec": "type build_symbol = {\n  name : string,\n  sectionName : string option,\n  offset : IntInf.int,\n  size : IntInf.int,\n  isGlobal : bool,\n  isFunction : bool\n}",
-     "doc": "Symbol specification for `buildObject`.\n\n",
-     "page": "sig/BINFMT_OBJ.md#type-build_symbol"
-    },
-    {
-     "kind": "type",
-     "name": "build_reloc",
-     "spec": "type build_reloc = {\n  sectionName : string,\n  offset : IntInf.int,\n  symName : string,\n  kind : BinfmtArch.reloc_kind,\n  addend : IntInf.int\n}",
-     "doc": "Relocation specification for `buildObject`.\n\n",
-     "page": "sig/BINFMT_OBJ.md#type-build_reloc"
-    },
-    {
-     "kind": "type",
-     "name": "object_spec",
-     "spec": "type object_spec = {\n  target : BinfmtArch.target,\n  sections : build_section list,\n  symbols : build_symbol list,\n  relocations : build_reloc list\n}",
-     "doc": "Complete platform-neutral object file specification for `buildObject`.\n\n",
-     "page": "sig/BINFMT_OBJ.md#type-object_spec"
-    },
-    {
-     "kind": "val",
-     "name": "buildObject",
-     "spec": "val buildObject : object_spec -> Word8Vector.vector",
-     "doc": "`buildObject spec` emits a native linkable object file (ELF `.o`, Windows COFF `.obj`, or macOS Mach-O `.o`) matching `#target spec`.\n\n",
-     "page": "sig/BINFMT_OBJ.md#val-buildobject"
-    },
-    {
-     "kind": "val",
-     "name": "linkElf64",
-     "spec": "val linkElf64 : {\n  target : BinfmtArch.target,\n  baseAddr : IntInf.int,\n  entrySymbol : string,\n  objects : Word8Vector.vector list,\n  archives : Word8Vector.vector list\n} -> Word8Vector.vector",
-     "doc": "`linkElf64 {target, baseAddr, entrySymbol, objects, archives}` links multiple ELF64 `.o` objects and `.a` archives into a standalone runnable static ELF64 executable.\n\nMerges `.text`, `.rodata`, and `.data` sections, pulls archive members\nsatisfying undefined references, resolves all symbol addresses, and patches\nrelocations using `BinfmtArch.applyRelocation`.\n\n",
-     "page": "sig/BINFMT_OBJ.md#val-linkelf64"
-    }
-   ]
-  },
   "BINFMT_PE": {
    "doc": "Complete Windows COFF (`.obj`) and PE32/PE32+ (`.exe`/`.dll`) reader,\nwriter, RFC 1071 image checksum, and RVA/offset mapper\n(docs/plans/lib/binfmt.md, M4).\n\n**See also** `BINFMT_ARCH`, `BINFMT_OBJ`, `BINFMT_AR`\n\n",
    "page": "sig/BINFMT_PE.md",
@@ -1133,7 +1568,7 @@
     {
      "kind": "type",
      "name": "symbol",
-     "spec": "type symbol = {\n  index : int,\n  name : string,\n  value : Word32.word,\n  sectionNumber : int,\n  symType : int,\n  storageClass : int\n}",
+     "spec": "type symbol = {\n  index : int,\n  name : string,\n  value : Word32.word,\n  sectionNumber : int,\n  symType : int,\n  storageClass : int,\n  aux : Word8Vector.vector\n}",
      "doc": "Parsed COFF symbol (`IMAGE_SYMBOL`).\n\n",
      "page": "sig/BINFMT_PE.md#type-symbol"
     },
@@ -1230,6 +1665,34 @@
     },
     {
      "kind": "val",
+     "name": "scnLnkComdat",
+     "spec": "val scnLnkComdat : Word32.word",
+     "doc": "`IMAGE_SCN_LNK_COMDAT`, a section of which a link keeps one (`0x1000`).\n\n",
+     "page": "sig/BINFMT_PE.md#val-scnlnkcomdat"
+    },
+    {
+     "kind": "val",
+     "name": "scnLnkInfo",
+     "spec": "val scnLnkInfo : Word32.word",
+     "doc": "`IMAGE_SCN_LNK_INFO`, a section for the linker, such as `.drectve` (`0x200`).\n\n",
+     "page": "sig/BINFMT_PE.md#val-scnlnkinfo"
+    },
+    {
+     "kind": "val",
+     "name": "scnLnkRemove",
+     "spec": "val scnLnkRemove : Word32.word",
+     "doc": "`IMAGE_SCN_LNK_REMOVE`, a section no image has (`0x800`).\n\n",
+     "page": "sig/BINFMT_PE.md#val-scnlnkremove"
+    },
+    {
+     "kind": "val",
+     "name": "scnMemDiscardable",
+     "spec": "val scnMemDiscardable : Word32.word",
+     "doc": "`IMAGE_SCN_MEM_DISCARDABLE`, a section needed at load alone (`0x2000000`).\n\n",
+     "page": "sig/BINFMT_PE.md#val-scnmemdiscardable"
+    },
+    {
+     "kind": "val",
      "name": "isPe",
      "spec": "val isPe : Word8Vector.vector -> bool",
      "doc": "`isPe bytes` returns `true` iff `bytes` is a DOS MZ + `PE\\0\\0` image.\n\n",
@@ -1311,88 +1774,160 @@
      "spec": "val encodePe64 : {\n  arch : BinfmtArch.arch,\n  imageBase : IntInf.int,\n  entryOffset : Word32.word,\n  subsystem : int,\n  code : Word8Vector.vector,\n  rdata : Word8Vector.vector,\n  data : Word8Vector.vector\n} -> Word8Vector.vector",
      "doc": "`encodePe64 spec` emits a valid Windows PE32+ (`.exe`) image with DOS MZ stub, Optional Header, section alignment, and computed PE checksum.\n\n",
      "page": "sig/BINFMT_PE.md#val-encodepe64"
-    }
-   ]
-  },
-  "BINFMT_PRETTY": {
-   "doc": "`readelf`/`objdump`/`nm`\\-style pretty printing (`lib/pretty`) and structured\nJSON export (`lib/json`) for `lib/binfmt` (docs/plans/lib/binfmt.md, M8).\n\n**See also** `BINFMT_OBJ`, `PRETTY`, `JSON`\n\n",
-   "page": "sig/BINFMT_PRETTY.md",
-   "members": [
-    {
-     "kind": "val",
-     "name": "toPretty",
-     "spec": "val toPretty : int -> BinfmtObj.binary -> string",
-     "doc": "`toPretty width bin` renders a human-readable header, section, symbol, relocation, and DWARF summary of `bin`.\n\n",
-     "page": "sig/BINFMT_PRETTY.md#val-topretty"
     },
     {
      "kind": "val",
-     "name": "toJson",
-     "spec": "val toJson : BinfmtObj.binary -> Json.value",
-     "doc": "`toJson bin` converts `bin` into a structured `Json.value` object.\n\n",
-     "page": "sig/BINFMT_PRETTY.md#val-tojson"
-    }
-   ]
-  },
-  "BINFMT_WASM": {
-   "doc": "WebAssembly binary module and LLVM relocatable object (linking / reloc\ncustom sections) reader and writer (docs/plans/lib/binfmt.md, M8).\n\n**See also** `BINFMT_ARCH`, `BINFMT_OBJ`, `BINARY`\n\n",
-   "page": "sig/BINFMT_WASM.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "section",
-     "spec": "type section = {\n  id : int,\n  customName : string option,\n  data : Word8Vector.vector\n}",
-     "doc": "One WebAssembly binary section (ID `0` custom or `1..12` standard).\n\n",
-     "page": "sig/BINFMT_WASM.md#type-section"
+     "name": "sectionAlign",
+     "spec": "val sectionAlign : Word32.word -> int",
+     "doc": "`sectionAlign flags` returns the alignment the characteristics `flags` of an object's section ask for, 16 where they ask for none.\n\n**Example** `BinfmtPe.sectionAlign 0wx00700000 = 64`\n\n",
+     "page": "sig/BINFMT_PE.md#val-sectionalign"
     },
     {
-     "kind": "type",
-     "name": "import_entry",
-     "spec": "type import_entry = {\n  moduleName : string,\n  fieldName : string,\n  kind : int\n}",
-     "doc": "Parsed WebAssembly import entry (`section 2`).\n\n",
-     "page": "sig/BINFMT_WASM.md#type-import_entry"
-    },
-    {
-     "kind": "type",
-     "name": "export_entry",
-     "spec": "type export_entry = {\n  name : string,\n  kind : int,\n  index : int\n}",
-     "doc": "Parsed WebAssembly export entry (`section 7`).\n\n",
-     "page": "sig/BINFMT_WASM.md#type-export_entry"
-    },
-    {
-     "kind": "type",
-     "name": "linking_symbol",
-     "spec": "type linking_symbol = {\n  name : string,\n  kind : int,\n  flags : int\n}",
-     "doc": "Parsed symbol from an LLVM/lld relocatable `linking` custom section.\n\n",
-     "page": "sig/BINFMT_WASM.md#type-linking_symbol"
-    },
-    {
-     "kind": "type",
-     "name": "wasm",
-     "spec": "type wasm = {\n  version : int,\n  sections : section list,\n  imports : import_entry list,\n  exports : export_entry list,\n  linkingSymbols : linking_symbol list\n}",
-     "doc": "Complete decoded WebAssembly module or relocatable object.\n\n",
-     "page": "sig/BINFMT_WASM.md#type-wasm"
+     "kind": "datatype",
+     "name": "selection",
+     "spec": "datatype selection = NoDuplicates | Any | SameSize | ExactMatch | Associative of int | Largest",
+     "doc": "How a linker picks among the COMDAT sections of one name (`IMAGE_COMDAT_SELECT_*`): the first, or `Associative` with the section of that index.\n\n",
+     "page": "sig/BINFMT_PE.md#type-selection"
     },
     {
      "kind": "val",
-     "name": "isWasm",
-     "spec": "val isWasm : Word8Vector.vector -> bool",
-     "doc": "`isWasm bytes` returns `true` iff `bytes` begins with `\\0asm`.\n\n**Example** `BinfmtWasm.isWasm (Word8Vector.fromList [0w0, 0wx61, 0wx73, 0wx6D, 0w1, 0w0, 0w0, 0w0])`\n\n",
-     "page": "sig/BINFMT_WASM.md#val-iswasm"
+     "name": "comdat",
+     "spec": "val comdat : symbol -> selection option",
+     "doc": "`comdat sym` returns the selection of the COMDAT section whose own symbol (static, value 0, with an auxiliary record) is `sym`.\n\n",
+     "page": "sig/BINFMT_PE.md#val-comdat"
     },
     {
      "kind": "val",
-     "name": "parse",
-     "spec": "val parse : BinfmtLimits.limits -> Word8Vector.vector -> wasm",
-     "doc": "`parse limits bytes` parses a WebAssembly binary module or `.o` relocatable object.\n\n",
-     "page": "sig/BINFMT_WASM.md#val-parse"
+     "name": "weakDefault",
+     "spec": "val weakDefault : symbol -> int option",
+     "doc": "`weakDefault sym` returns the index of the symbol that stands in for the weak external `sym` where nothing else defines it.\n\n",
+     "page": "sig/BINFMT_PE.md#val-weakdefault"
+    },
+    {
+     "kind": "datatype",
+     "name": "contents",
+     "spec": "datatype contents = Bytes of Word8Vector.vector | NoBits of int",
+     "doc": "A section's bytes for `encodeObject`: given, or uninitialized data of a size.\n\n",
+     "page": "sig/BINFMT_PE.md#type-contents"
+    },
+    {
+     "kind": "type",
+     "name": "object_section",
+     "spec": "type object_section = {name : string, characteristics : Word32.word, align : int, contents : contents}",
+     "doc": "Section specification for `encodeObject`: `align` is a power of two up to 8192, which its characteristics are given.\n\n",
+     "page": "sig/BINFMT_PE.md#type-object_section"
+    },
+    {
+     "kind": "datatype",
+     "name": "sym_place",
+     "spec": "datatype sym_place = Undefined | Absolute | InSection of int",
+     "doc": "Where a symbol of `encodeObject` is defined: in a section by its index in the list given, or nowhere (`IMAGE_SYM_UNDEFINED`), or a number.\n\n",
+     "page": "sig/BINFMT_PE.md#type-sym_place"
+    },
+    {
+     "kind": "type",
+     "name": "object_symbol",
+     "spec": "type object_symbol = {name : string, place : sym_place, value : int, function : bool, external : bool}",
+     "doc": "Symbol specification for `encodeObject`.\n\n",
+     "page": "sig/BINFMT_PE.md#type-object_symbol"
+    },
+    {
+     "kind": "datatype",
+     "name": "reloc_target",
+     "spec": "datatype reloc_target = ToSymbol of int | ToSection of int",
+     "doc": "What a relocation of `encodeObject` names: a symbol by its index in the list given, or a section's own symbol by the section's index.\n\n",
+     "page": "sig/BINFMT_PE.md#type-reloc_target"
+    },
+    {
+     "kind": "type",
+     "name": "object_reloc",
+     "spec": "type object_reloc = {offset : int, rawType : int, target : reloc_target, addend : IntInf.int}",
+     "doc": "Relocation specification for `encodeObject`: `rawType` is the machine's `IMAGE_REL_*` number.\n\nThe addend is written over the field, of eight bytes for\n`IMAGE_REL_AMD64_ADDR64`, two for `IMAGE_REL_AMD64_SECTION` and four for\nthe others.\n\n",
+     "page": "sig/BINFMT_PE.md#type-object_reloc"
     },
     {
      "kind": "val",
-     "name": "encode",
-     "spec": "val encode : section list -> Word8Vector.vector",
-     "doc": "`encode sections` encodes a WebAssembly v1 binary module from section definitions.\n\n",
-     "page": "sig/BINFMT_WASM.md#val-encode"
+     "name": "encodeObject",
+     "spec": "val encodeObject : {\n  arch : BinfmtArch.arch,\n  file : string,\n  sections : object_section list,\n  symbols : object_symbol list,\n  relocations : (int * object_reloc list) list\n} -> Word8Vector.vector",
+     "doc": "`encodeObject {arch, file, sections, symbols, relocations}` builds a COFF object whose symbols and relocations name each other by index.\n\nIt takes time linear in the object's size. Its symbol table is the\nsource `file`'s name (none where it is empty), a symbol for each section\nwith its auxiliary record, then `symbols` in the order given; a section of more than\n65,534 relocations has their count as COFF has it\n(`IMAGE_SCN_LNK_NRELOC_OVFL`).\n\n",
+     "page": "sig/BINFMT_PE.md#val-encodeobject"
+    },
+    {
+     "kind": "type",
+     "name": "image_section",
+     "spec": "type image_section = {\n  name : string,\n  virtualSize : int,\n  rva : int,\n  rawSize : int,\n  rawOffset : int,\n  characteristics : Word32.word\n}",
+     "doc": "A section header as written: `name` has at most eight characters (`/N`, an offset in the string table, for a longer one).\n\n",
+     "page": "sig/BINFMT_PE.md#type-image_section"
+    },
+    {
+     "kind": "type",
+     "name": "image",
+     "spec": "type image = {\n  arch : BinfmtArch.arch,\n  characteristics : int,\n  dllCharacteristics : int,\n  imageBase : IntInf.int,\n  entryRva : int,\n  subsystem : int,\n  stack : int * int,\n  heap : int * int,\n  directories : (int * int * int) list,\n  symbols : int * int,\n  sections : image_section list\n}",
+     "doc": "What `encodeImageHeaders` writes of an image.\n\n`characteristics` and `dllCharacteristics` are the file header's and\nthe optional header's flags; a stack or heap of\n`(reserve, commit)` bytes; `directories` the data directories there\nare, each its number, its address and its size; `symbols` where the file's\nsymbol table is and how many records it has, `(0, 0)` for none.\n\n",
+     "page": "sig/BINFMT_PE.md#type-image"
+    },
+    {
+     "kind": "val",
+     "name": "imageHeadersSize",
+     "spec": "val imageHeadersSize : int -> int",
+     "doc": "`imageHeadersSize n` returns the bytes of the headers of an image of `n` sections, in whole units of `fileAlignment`.\n\n",
+     "page": "sig/BINFMT_PE.md#val-imageheaderssize"
+    },
+    {
+     "kind": "val",
+     "name": "fileAlignment",
+     "spec": "val fileAlignment : int",
+     "doc": "`fileAlignment` is the unit of an image's file `encodeImageHeaders` writes, 512,\n\n",
+     "page": "sig/BINFMT_PE.md#val-filealignment"
+    },
+    {
+     "kind": "val",
+     "name": "sectionAlignment",
+     "spec": "val sectionAlignment : int",
+     "doc": "and `sectionAlignment` that of its memory, 4096.\n\n",
+     "page": "sig/BINFMT_PE.md#val-sectionalignment"
+    },
+    {
+     "kind": "val",
+     "name": "encodeImageHeaders",
+     "spec": "val encodeImageHeaders : image -> Word8Vector.vector",
+     "doc": "`encodeImageHeaders image` returns the DOS header and stub, the PE signature, the file header, the PE32+ optional header and the section headers of `image`.\n\nThe sections are in the order of their addresses, the first at the\nfirst unit of memory after the headers. No time and no checksum is\nwritten, so that the same image has the same bytes.\n\n",
+     "page": "sig/BINFMT_PE.md#val-encodeimageheaders"
+    },
+    {
+     "kind": "datatype",
+     "name": "symbol_name",
+     "spec": "datatype symbol_name = Short of string | Long of int",
+     "doc": "A symbol's name as a record has it: itself, or its offset in the string table.\n\n",
+     "page": "sig/BINFMT_PE.md#type-symbol_name"
+    },
+    {
+     "kind": "val",
+     "name": "encodeSymbol",
+     "spec": "val encodeSymbol : {name : symbol_name, value : Word32.word, section : int, function : bool, storageClass : int} -> Word8Vector.vector",
+     "doc": "`encodeSymbol {name, value, section, function, storageClass}` returns the 18-byte symbol record.\n\nA name of more than eight characters is given by its offset in the\nstring table.\n\n",
+     "page": "sig/BINFMT_PE.md#val-encodesymbol"
+    },
+    {
+     "kind": "val",
+     "name": "encodeBaseRelocations",
+     "spec": "val encodeBaseRelocations : int list -> Word8Vector.vector",
+     "doc": "`encodeBaseRelocations rvas` returns the `.reloc` section of the 64-bit words at `rvas`, which rise.\n\n",
+     "page": "sig/BINFMT_PE.md#val-encodebaserelocations"
+    },
+    {
+     "kind": "datatype",
+     "name": "unwind_op",
+     "spec": "datatype unwind_op = Push of int | Allocate of int | SaveXmm of int * int",
+     "doc": "One step of a prologue that an unwinder takes back (`UNWIND_CODE`), registers by their numbers.\n\n`Push r` a register pushed; `Allocate n` room of `n` bytes made on the\nstack; `SaveXmm (r, k)` the 128 bits of an xmm register kept `k` bytes\nabove the stack's pointer as it is after the prologue.\n\n",
+     "page": "sig/BINFMT_PE.md#type-unwind_op"
+    },
+    {
+     "kind": "val",
+     "name": "encodeUnwindInfo",
+     "spec": "val encodeUnwindInfo : unwind_op list -> Word8Vector.vector",
+     "doc": "`encodeUnwindInfo ops` returns the `UNWIND_INFO` of code that runs, from its first byte, after the prologue `ops`, given in the order it was run.\n\nSo has code that is entered with its frame made: the size of its\nown prologue is 0.\n\n**Example** `BinfmtPe.encodeUnwindInfo [BinfmtPe.Push 3, BinfmtPe.Allocate 32] = Word8Vector.fromList [0w1, 0w0, 0w2, 0w0, 0w0, 0wx32, 0w0, 0wx30]`\n\n",
+     "page": "sig/BINFMT_PE.md#val-encodeunwindinfo"
     }
    ]
   }
@@ -1405,9 +1940,6 @@
   "BinfmtError": "BINFMT_ERROR",
   "BinfmtLimits": "BINFMT_LIMITS",
   "BinfmtMacho": "BINFMT_MACHO",
-  "BinfmtObj": "BINFMT_OBJ",
-  "BinfmtPe": "BINFMT_PE",
-  "BinfmtPretty": "BINFMT_PRETTY",
-  "BinfmtWasm": "BINFMT_WASM"
+  "BinfmtPe": "BINFMT_PE"
  }
 }

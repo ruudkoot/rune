@@ -1,4 +1,4 @@
-(* libraries: test/unit binfmt *)
+(* libraries: test/unit binfmt binfmt/obj *)
 (* Deterministic micro-benchmark for lib/binfmt (docs/plans/lib/binfmt.md, M9). *)
 structure BinfmtBench =
 struct

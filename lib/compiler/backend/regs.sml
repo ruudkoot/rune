@@ -2,12 +2,16 @@
    register bytecode of runtime/register (src/isa/regs.sml) from Low.
 
    * Every variable has a register, shared by linear scan as the stack
-     target shares locals: every edge of Low goes forward, but the jump back
-     to the head of a loop, across which only the head's parameters live, so
-     a variable lives from where it is made to its last use in the order of
-     the blocks. The parameters are registers 0 to n-1. One more register,
-     the scratch, takes what nothing reads (a call's result, a primitive's)
-     and breaks a cycle of moves.
+     target shares locals: it is the variable's from where it is made to its
+     last use in the order of the blocks, and is then given again. That is
+     as long as the variable lives where every edge of Low goes forward,
+     and past a jump back to the head of a loop only if the loop reads
+     nothing made before it but its head's parameters and what is read at
+     that jump, or after it in that order, too. Lower makes loops so, no
+     pass on Low may break it, and LowLint checks it (loops). The
+     parameters are registers 0 to n-1. One more register, the scratch,
+     takes what nothing reads (a call's result, a primitive's) and breaks a
+     cycle of moves.
    * A call is CALL, or CALLK of a known function, and then RESULT, which
      takes what it returns; a primitive that saves or restores an image is
      PRIMPUSH and RESULT, so that an image resumes at RESULT; a handler's
@@ -116,7 +120,6 @@ struct
       fun born x = if Array.sub (first, x) >= 0 then () else Array.update (first, x, !pos)
       fun seen x = Array.update (last, x, !pos)
       val () = List.app (fn x => (born x; seen x)) (#params f)
-      fun isParam x = List.exists (fn p => p = x) (#params f)
       val () =
         Vector.app (fn ({params, instrs, transfer, ...} : L.block) =>
                       (pos := !pos + 1;
@@ -144,48 +147,40 @@ struct
           val debugging = !Lower.debugInfo
           val () =
             Array.appi (fn (x, s) =>
-                          if s < 0 orelse isParam x orelse (usesOf x = 0 andalso not debugging) then ()
+                          if s < 0 orelse Array.sub (regs, x) >= 0 orelse (usesOf x = 0 andalso not debugging) then ()
                           else Array.update (buckets, s, x :: Array.sub (buckets, s)))
                        first
           val byStart = Array.foldr (fn (xs, acc) => List.revAppend (xs, acc)) [] buckets
-          fun insert (k, []) = [k]
-            | insert (k, k' :: rest) = if k < k' then k :: k' :: rest else k' :: insert (k, rest)
-          val params = #1 (List.foldl (fn (x, (ps, k)) => ((Int.max (Array.sub (last, x), 0), k) :: ps, k + 1))
-                                      ([], 0) (#params f))
           (* a register is given again only after the instruction that last
              reads it: a register instruction may write its destination
              before it has read every operand (PRIM, TUPLE read theirs first,
              but a list and a result must not share) *)
-          (* the free registers, each with what it holds: one is given
-             again only to a variable of the same representation *)
-          val repOfReg : L.rep array ref = ref (Array.fromList (List.rev (!regReps)))
-          fun regRep k = Array.sub (!repOfReg, k)
-          fun take (r, []) = NONE
-            | take (r, k :: more) = if regRep k = r then SOME (k, more)
-                                    else case take (r, more) of SOME (k', rest) => SOME (k', k :: rest) | NONE => NONE
-          fun alloc ([], _, _) = ()
-            | alloc (x :: rest, free, active) =
-                let
-                  val s = Array.sub (first, x)
-                  val (expired, still) = List.partition (fn (e, _) => e < s) active
-                  val free = if debugging then free else List.foldl (fn ((_, k), fr) => insert (k, fr)) free expired
-                  val (r, free) =
-                    case take (repOf x, free) of
-                      SOME (k, more) => (k, more)
-                    | NONE =>
-                        let val k = !nregs
-                        in
-                          nregs := k + 1;
-                          regReps := repOf x :: !regReps;
-                          repOfReg := Array.tabulate (k + 1, fn i => if i < k then Array.sub (!repOfReg, i) else repOf x);
-                          (k, free)
-                        end
-                  val e = let val e = Array.sub (last, x) in if e < 0 then s else e end
-                in
-                  Array.update (regs, x, r);
-                  alloc (rest, free, (e, r) :: still)
-                end
-        in alloc (byStart, [], params) end
+          (* the registers in use, by the place each is last read at, all
+             before `freed` given back; and the free ones, by what each
+             holds: one is given again only to a variable of the same
+             representation, the lowest first. Neither is walked, since a
+             function put together of many may have thousands in use at
+             once *)
+          val ends : (int * int) list array = Array.array (!pos + 1, [])
+          val freed = ref 0
+          val free : IntSet.set array = Array.array (Vector.length bits, IntSet.empty)
+          fun give (k, r) = Array.update (free, r, IntSet.add (Array.sub (free, r), k))
+          fun freeTo s =
+            if !freed >= s then ()
+            else (if debugging then () else List.app give (Array.sub (ends, !freed)); freed := !freed + 1; freeTo s)
+          fun hold (x, k) =
+            let val e = Int.max (Array.sub (last, x), Int.max (Array.sub (first, x), 0))
+            in Array.update (ends, e, (k, L.repCode (repOf x)) :: Array.sub (ends, e)) end
+          val () = List.app (fn x => hold (x, Array.sub (regs, x))) (#params f)
+          fun alloc x =
+            let
+              val () = freeTo (Array.sub (first, x))
+              val r = L.repCode (repOf x)
+              val k = case IntSet.minView (Array.sub (free, r)) of
+                        SOME (k, rest) => (Array.update (free, r, rest); k)
+                      | NONE => !nregs before (nregs := !nregs + 1; regReps := repOf x :: !regReps)
+            in Array.update (regs, x, k); hold (x, k) end
+        in List.app alloc byStart end
       val scratch = !nregs
       val nlocals = scratch + 1
       fun reg x = let val r = Array.sub (regs, x) in if r < 0 then scratch else r end
@@ -283,23 +278,49 @@ struct
         end
 
       (* Moves in parallel: each destination from its source, none read
-         after it is written, a cycle broken through the scratch. *)
+         after it is written, a cycle broken through the scratch. The first
+         of the list that nothing left reads goes next; where every one is
+         read, the first is put in the scratch, for those that read it.
+         readers counts those left that read a register, writer is the place
+         in the list of the one that writes it, both as they were between
+         two jumps: a jump into a block of many parameters costs what they
+         are, not their square. *)
+      val readers : int array = Array.array (nlocals, 0)
+      val writer : int array = Array.array (nlocals, ~1)
       fun moves (pairs : (int * int) list) =
-        let
-          val pairs = List.filter (fn (d, s) => d <> s) pairs
-          fun go [] = ()
-            | go ps =
-                case List.find (fn (d, _) => not (List.exists (fn (_, s) => s = d) ps)) ps of
-                  SOME (d, s) => (op' (R.MOVE, [d, s]); go (List.filter (fn (d', _) => d' <> d) ps))
-                | NONE =>
-                    (* every destination is still read: a cycle, broken by
-                       keeping one destination's value in the scratch *)
-                    let val (d, _) = hd ps
-                    in
-                      op' (R.MOVE, [scratch, d]);
-                      go (List.map (fn (d', s') => if s' = d then (d', scratch) else (d', s')) ps)
-                    end
-        in go pairs end
+        case List.filter (fn (d, s) => d <> s) pairs of
+          [] => ()
+        | [move] => op' (R.MOVE, [#1 move, #2 move])
+        | pairs =>
+            let
+              val v = Vector.fromList pairs
+              val n = Vector.length v
+              fun read (s, by) = Array.update (readers, s, Array.sub (readers, s) + by)
+              val () = Vector.appi (fn (i, (d, s)) => (read (s, 1); Array.update (writer, d, i))) v
+              val ready = Vector.foldli (fn (i, (d, _), set) => if Array.sub (readers, d) = 0 then IntSet.add (set, i) else set) IntSet.empty v
+              (* those left after i, i the first that may be left; and the
+                 register the scratch holds the value of *)
+              fun go (left, i, ready, saved) =
+                if left = 0 then ()
+                else
+                  case IntSet.minView ready of
+                    SOME (j, ready) =>
+                      let
+                        val (d, s) = Vector.sub (v, j)
+                        val () = (op' (R.MOVE, [d, if s = saved then scratch else s]); Array.update (writer, d, ~1))
+                        val ready =
+                          if s = saved then ready
+                          else (read (s, ~1);
+                                if Array.sub (readers, s) = 0 andalso Array.sub (writer, s) >= 0
+                                then IntSet.add (ready, Array.sub (writer, s)) else ready)
+                      in go (left - 1, i, ready, saved) end
+                  | NONE =>
+                      let val (d, _) = Vector.sub (v, i)
+                      in
+                        if Array.sub (writer, d) < 0 then go (left, i + 1, ready, saved)
+                        else (op' (R.MOVE, [scratch, d]); Array.update (readers, d, 0); go (left, i, IntSet.singleton i, d))
+                      end
+            in go (n, 0, ready, ~1) end
 
       fun jump (from, l, vs) =
         let val i = target (blockIndex l)
@@ -432,6 +453,7 @@ struct
                 funcArity := List.foldl (fn (f : L.func, m) => IntMap.insert (m, #id f, List.length (#params f))) IntMap.empty p;
                 importCalls := IntMap.empty; globalReads := IntMap.empty)
       val funcs = List.map func p
+      val () = (ownFuncs := IntMap.empty; funcArity := IntMap.empty)
       val sorted = IntMap.values (List.foldl (fn (f : C.func, m) => IntMap.insert (m, #id f, f)) IntMap.empty funcs)
       (* what each global holds, as Lower declares it, by its index here *)
       val greps = Array.array (!C.nglobals, L.repCode L.RAny)

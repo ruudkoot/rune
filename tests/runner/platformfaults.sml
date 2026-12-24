@@ -30,8 +30,47 @@ struct
         val ()=need (rejected,"shared staging planted fault was not detected")
         val ()=scenario "isolated" VMOracles.count
     in say "PASS interleaved VM oracle staging and shared-directory planted fault\n" end
+  (* a Windows program WSL did not reach is started again, three times at
+     most, and one that fails by itself is not *)
+  fun unreached () =
+    let val dir=run ^ "/unreached"
+        val ()=(mkdirs dir;mkdirs (run ^ "/windows"))
+        fun starts label text =
+          let val program=dir ^ "/" ^ label and count=dir ^ "/" ^ label ^ ".count"
+              val ()=(write (count,"");executable program ("printf x >> " ^ count ^ "\n" ^ text))
+              val files=(dir ^ "/" ^ label ^ ".out",dir ^ "/" ^ label ^ ".err")
+              val status=WindowsDir.reached ("planted " ^ label) files (fn () =>
+                exec {cmd=[program],dir=NONE,stdin="",stdout= #1 files,stderr= #2 files,timeout=60})
+          in (status,size (read count)) end
+        val wsl="printf '<3>WSL (1 - ) ERROR: UtilAcceptVsock:281: accept4 failed 110\\n' >&2; exit 1"
+        val ()=need (starts "late" ("[ $(wc -c < " ^ dir ^ "/late.count) -ge 3 ] && exit 0\n" ^ wsl)=(0,3),"a program reached at the third start failed")
+        val ()=need (starts "never" wsl=(1,3),"a program never reached was not given up after three starts")
+        val ()=need (starts "own" "echo 'runevm: a failure of its own' >&2; exit 1"=(1,1),"a program that failed by itself was started again")
+        val ()=need (starts "spoke" ("echo output; " ^ wsl)=(1,1),"a program that had run was started again")
+    in () end
+  (* a Windows program runs from one copy on Windows' disk, made again when
+     the program has changed, and what is no Windows program is left alone *)
+  fun copied () =
+    let val dir=run ^ "/copied"
+        val ()=(rmTree dir;mkdirs dir)
+        val vm=dir ^ "/vm.exe" and staging=dir ^ "/staging"
+        val program=WindowsDir.program staging
+        val ()=write (vm,"first")
+        val first=program vm
+        val ()=need (first<>vm andalso OS.Path.file first="vm.exe" andalso read first="first","a Windows program was not copied whole")
+        val ()=need (OS.FileSys.access (first,[OS.FileSys.A_EXEC]),"the copy of a Windows program cannot be started")
+        val ()=write (first,"marked")
+        val ()=need (program vm=first andalso read first="marked","an unchanged program was copied again")
+        val ()=write (vm,"second build")
+        val second=program vm
+        val ()=need (second<>first andalso read second="second build","a program built again ran as its old copy")
+        val ()=need (List.all (fn name => name="vm.exe") (entries (OS.Path.dir second)),"copying a program left a part of it")
+        val ()=write (dir ^ "/vm","native")
+    in need (program (dir ^ "/vm")=dir ^ "/vm" andalso program (dir ^ "/none.exe")=dir ^ "/none.exe","what is no Windows program was copied") end
   fun one () =
-    let val dir=run ^ "/platform-faults"
+    let val ()=unreached ()
+        val ()=copied ()
+        val dir=run ^ "/platform-faults"
         val ()=mkdirs dir
         val compiler=dir ^ "/compiler with spaces"
         val ()=executable compiler "output=''; while [ $# -gt 0 ]; do case $1 in -o) output=$2; shift 2 ;; *) shift ;; esac; done\nprintf fixture > \"$output\""

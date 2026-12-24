@@ -5,7 +5,7 @@
    External equivalents: scikit-learn sklearn.preprocessing and
    sklearn.impute, R `recipes`/`mice`, Julia `MLJModels`/`FeatureTransforms`.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_PREPROC =
 sig
   (* ---- Configuration Datatypes & Opaque Transformer Types ---- *)

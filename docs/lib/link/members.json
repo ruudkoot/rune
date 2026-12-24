@@ -1,0 +1,118 @@
+{
+ "signatures": {
+  "ELF_LINK": {
+   "doc": "A linker of ELF objects for x86-64 or AArch64, all for one, into a\ndynamically linked executable, the\nnative back end's (docs/plans/performance/ir-and-optimization.md, M12,\nM16, M21, D32 C, from E14's prototype), on `BinfmtElf` and `BinfmtAr`. It reads\nrelocatable objects and `ar` archives (a member is pulled for each strong\nsymbol still undefined, until none is, from the first archive that has it) and a table of what they import:\nno shared object, linker script or start file. The objects are\nposition-independent and reach what is imported through the global offset\ntable (`gcc -fPIC -fno-plt`), which the linker takes away again where the\nthing turns out to be the objects' own (the x86-64 psABI's relaxation of\n`GOTPCRELX`).\n\nWhat it makes is a position-independent executable, bound when it is\nloaded and read-only after that but for `.data` and `.bss` (full RELRO),\nwith symbol versions, local-exec TLS, the search table of its frame\ndescriptions (`.eh_frame_hdr`), the control-flow properties that all of\nits objects keep to (`.note.gnu.property`) and a build-id, a hash of the\ninputs and of the file's headers; and after its segments the inputs'\nsymbols (`.symtab`) and, where asked, their debug sections. It does not\nmake a static executable or merge `SHF_MERGE` sections.\n\nIt is pure: the caller reads the inputs and writes the result, and the\nsame inputs give the same bytes. It builds with MLton and Poly/ML and\nassumes no more than a 31-bit int (R40, R41): addresses, values and\naddends are `IntInf.int`.\n\n**See also** `BINFMT_ELF`, `BINFMT_AR`\n\n",
+   "page": "sig/ELF_LINK.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of string",
+     "doc": "An input the linker cannot use, a symbol left undefined or defined\ntwice, a relocation it does not apply or that does not reach.\n\nAn executable of 2 GiB in memory or more is one whose distances do not.\n\n",
+     "page": "sig/ELF_LINK.md#exn-error"
+    },
+    {
+     "kind": "type",
+     "name": "input",
+     "spec": "type input = {name : string, bytes : Word8Vector.vector, digest : string option, made : bool}",
+     "doc": "An object or an archive: its name, for messages, and its bytes.\n\n`digest` is one of the bytes where the caller has it, by which the\nbuild-id then knows the input. `made` says that the bytes are an object\nthe caller has itself just made: a file is read under the limits of\n`BinfmtLimits.defaults`, 256 MiB, such an object up to 1 GiB.\n\n",
+     "page": "sig/ELF_LINK.md#type-input"
+    },
+    {
+     "kind": "type",
+     "name": "import",
+     "spec": "type import = {name : string, function : bool, version : (string * string) option}",
+     "doc": "A symbol the executable takes from a shared library, and whether it is a function.\n\n`version` is the library (its soname) and the version it is bound to,\nwhere the library has versions.\n\n",
+     "page": "sig/ELF_LINK.md#type-import"
+    },
+    {
+     "kind": "type",
+     "name": "table",
+     "spec": "type table = {interp : string, needed : string list, imports : import list, digest : string option}",
+     "doc": "What a runtime built for this linker needs beside its archive.\n\nThe dynamic loader's path, the sonames of the shared libraries in the\norder the loader is to look in, what is taken from them, and the\narchive's digest: `build/native-link.txt`, whose lines\nscripts/native-link.sh describes.\n\n",
+     "page": "sig/ELF_LINK.md#type-table"
+    },
+    {
+     "kind": "val",
+     "name": "table",
+     "spec": "val table : string -> table",
+     "doc": "`table text` reads a table from its text.\n\n**Raises** `Error` if a line is not one of a table, or no loader is named.\n\n**Example** `#needed (ElfLink.table \"interp /ld.so\\nneeded libc.so.6\\nfunc exit libc.so.6 GLIBC_2.2.5\\n\") = [\"libc.so.6\"]`\n\n",
+     "page": "sig/ELF_LINK.md#val-table"
+    },
+    {
+     "kind": "type",
+     "name": "stats",
+     "spec": "type stats = {objects : int, members : int, relocations : int, relaxed : int, imports : int, pltEntries : int,\n              gotSlots : int, dynamicRelocations : int, relativeRelocations : int, frames : int, outputBytes : int,\n              textBytes : int, symbols : int, debugBytes : int, relocationTypes : (string * int) list}",
+     "doc": "What one link made, counted.\n\nThe objects linked and of them the archive members; the relocations\napplied and of them those relaxed; the imports used, the PLT stubs and\nGOT slots made; the relocations left to the loader and of them the\nrelative ones; the frame descriptions; the size of the file and of\n`.text`; the symbols of `.symtab` and the size of the debug sections;\nand the count of each relocation type.\n\n",
+     "page": "sig/ELF_LINK.md#type-stats"
+    },
+    {
+     "kind": "val",
+     "name": "link",
+     "spec": "val link : {inputs : input list, table : table, entry : string, debug : bool} -> Word8Vector.vector * stats",
+     "doc": "`link {inputs, table, entry, debug}` links the inputs in order, with what the table says they import, and returns the executable's bytes.\n\nIt starts at the symbol `entry`. With `debug`, it has the inputs' debug\nsections (`.debug_*`), each those of its name in the inputs' order,\nrelocated; an object that has them compressed goes without.\n\n",
+     "page": "sig/ELF_LINK.md#val-link"
+    }
+   ]
+  },
+  "PE_LINK": {
+   "doc": "A linker of x86-64 COFF objects into a PE32+ console executable for\nWindows, the native back end's (docs/plans/performance/ir-and-optimization.md,\nM20, D32), on `BinfmtPe` and `BinfmtAr`: `ELF_LINK`'s twin. It reads the objects\nand `ar` archives of mingw-w64's compiler (a member is pulled for each\nstrong symbol still undefined, until none is) and a table of what they\nimport from Windows' DLLs: no import library, linker script or start file.\n\nOf what such objects ask for it does: sections joined by their names\nbefore a `$` and in the order of what follows it (`.CRT$XCA`,\n`.tls$ZZZ`), one COMDAT section kept of each name (`.rdata$.refptr.X`),\nweak externals with their default, the lists of constructors and\ndestructors (`.ctors`, `.dtors`) between the words the C start code\nlooks for, the thread-local storage directory where the C runtime\ndefines `_tls_used`, and the names a linker defines (`__image_base__`,\n`__CTOR_LIST__` and the others). A function of a DLL is reached through\nits slot, `__imp_NAME`, or by a stub that jumps through it, `NAME`; a\nDLL's data by its slot alone (mingw's pseudo-relocations are not made).\n\nWhat it makes may be moved: a base relocation for each 64-bit address\n(`DYNAMIC_BASE`, `HIGH_ENTROPY_VA`), no section writable and executable\n(`NX_COMPAT`), its import table read-only once loaded, the unwind\nentries of its functions (`.pdata`) sorted as Windows searches them; and\nits symbols, and where asked its debug sections, as mingw's linker\nwrites them. It has no resources, exports, checksum or time.\n\nIt is pure: the caller reads the inputs and writes the result, and the\nsame inputs give the same bytes. It builds with MLton and Poly/ML and\nassumes no more than a 31-bit int (R40, R41): an address in the image is\nan int from its base on, and the base, which is past 2^32, an `IntInf.int`.\n\n**See also** `BINFMT_PE`, `BINFMT_AR`, `ELF_LINK`\n\n",
+   "page": "sig/PE_LINK.md",
+   "members": [
+    {
+     "kind": "exception",
+     "name": "Error",
+     "spec": "exception Error of string",
+     "doc": "An input the linker cannot use, a symbol left undefined or defined\ntwice, a relocation it does not apply or that does not reach.\n\nAn executable of 2 GiB in memory or more is one whose distances do not.\n\n",
+     "page": "sig/PE_LINK.md#exn-error"
+    },
+    {
+     "kind": "type",
+     "name": "input",
+     "spec": "type input = {name : string, bytes : Word8Vector.vector, made : bool}",
+     "doc": "An object or an archive: its name, for messages, and its bytes.\n\n`made` says that the bytes are an object the caller has itself just\nmade: a file is read under the limits of `BinfmtLimits.defaults`,\n256 MiB, such an object up to 1 GiB.\n\n",
+     "page": "sig/PE_LINK.md#type-input"
+    },
+    {
+     "kind": "type",
+     "name": "import",
+     "spec": "type import = {name : string, function : bool, dll : string, export : string}",
+     "doc": "What the executable takes from a DLL: the name the objects have for it, whether it is a function, the DLL and the DLL's own name for it.\n\nThe two names differ where the C library's import library renames one\n(strdup is msvcrt.dll's \\_strdup). Data has its slot alone,\n`__imp_NAME`.\n\n",
+     "page": "sig/PE_LINK.md#type-import"
+    },
+    {
+     "kind": "type",
+     "name": "table",
+     "spec": "type table = {entry : string, imports : import list}",
+     "doc": "What a runtime built for this linker needs beside its archive: the symbol the executable begins at and what is taken from the DLLs.\n\nIt is `native-link.txt`, whose lines scripts/native-link-windows.sh describes.\n\n",
+     "page": "sig/PE_LINK.md#type-table"
+    },
+    {
+     "kind": "val",
+     "name": "table",
+     "spec": "val table : string -> table",
+     "doc": "`table text` reads a table from its text.\n\n**Raises** `Error` if a line is not one of a table, or no entry is named.\n\n**Example** `#imports (PeLink.table \"entry main\\nimport strdup msvcrt.dll _strdup\\nimport exit msvcrt.dll\\n\") = [{name = \"strdup\", function = true, dll = \"msvcrt.dll\", export = \"_strdup\"}, {name = \"exit\", function = true, dll = \"msvcrt.dll\", export = \"exit\"}]`\n\n",
+     "page": "sig/PE_LINK.md#val-table"
+    },
+    {
+     "kind": "type",
+     "name": "stats",
+     "spec": "type stats = {objects : int, members : int, relocations : int, imports : int, dlls : int, stubs : int, dropped : int,\n              baseRelocations : int, unwindEntries : int, outputBytes : int, textBytes : int, symbols : int, debugBytes : int,\n              relocationTypes : (string * int) list}",
+     "doc": "What one link made, counted.\n\nThe objects linked and of them the archive members; the relocations\napplied; the imports used, of how many DLLs, and the stubs made; the\nCOMDAT sections left out; the words the loader moves; the unwind\nentries; the size of the file and of `.text`; the symbols and the size\nof the debug sections; and the count of each relocation type.\n\n",
+     "page": "sig/PE_LINK.md#type-stats"
+    },
+    {
+     "kind": "val",
+     "name": "link",
+     "spec": "val link : {inputs : input list, table : table, debug : bool} -> Word8Vector.vector * stats",
+     "doc": "`link {inputs, table, debug}` links the inputs in order, with what the table says they import, and returns the executable's bytes.\n\nInputs that are archives are searched after every object is read, in\norder, until no member is pulled. `debug` keeps the inputs' debug\nsections (`.debug_*`, DWARF), each joined in order.\n\n**Raises** `Error` if they do not link.\n\n",
+     "page": "sig/PE_LINK.md#val-link"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "ElfLink": "ELF_LINK",
+  "PeLink": "PE_LINK"
+ }
+}

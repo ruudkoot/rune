@@ -250,11 +250,13 @@ struct
   (* device: the file of the VM of a stream of mkOutstreamOver, or NONE.
      Its write answers what the writer would raise, as the cause of the Io
      that output raises, rather than raising it, so that an output pushes
-     no handler (docs/plans/performance.md, M5: output1 was 37 times MLton) *)
+     no handler (docs/plans/performance.md, M5: output1 was 37 times MLton);
+     its put does the same for one element, which output1 hands it with no
+     vector made (ir-and-optimization M10: output1 was 23.7 times MLton) *)
   datatype outstream =
     Out of {writer : writer, augmented : writer, mode : IO.buffer_mode ref,
             buffer : vector list ref, buffered : int ref, status : status ref,
-            device : {write : vector -> exn option, flush : unit -> unit} option,
+            device : {write : vector -> exn option, put : elem -> exn option, flush : unit -> unit} option,
             held : int option ref}
   type out_pos = {stream : outstream, position : pos}
 
@@ -292,8 +294,8 @@ struct
     Out {writer = writer, augmented = PIO.augmentWriter writer, mode = ref mode, buffer = ref [],
          buffered = ref 0, status = ref Active, device = NONE, held = ref NONE}
 
-  (* A stream over a file of the VM: write hands a vector to the VM, flush
-     makes the VM write what it holds. Not in STREAM_IO. *)
+  (* A stream over a file of the VM: write hands a vector to the VM, put an
+     element, flush makes the VM write what it holds. Not in STREAM_IO. *)
   fun mkOutstreamOver (writer, mode, device) =
     Out {writer = writer, augmented = PIO.augmentWriter writer, mode = ref mode, buffer = ref [],
          buffered = ref 0, status = ref Active, device = SOME device, held = ref NONE}
@@ -304,7 +306,7 @@ struct
     if !status <> Active then ioError (writerName writer, function, IO.ClosedStream)
     else
       case device of
-        SOME {write, flush} =>
+        SOME {write, flush, ...} =>
           ((case write v of NONE => () | SOME cause => ioError (writerName writer, function, cause));
            case !mode of
              IO.NO_BUF => guarded (writerName writer, function) flush ()
@@ -326,7 +328,18 @@ struct
           end
 
   fun output (strm, v) = outputWith (strm, v, "output")
-  fun output1 (strm, e) = outputWith (strm, V.fromList [e], "output1")
+  (* a stream over a file of the VM hands the element to the VM as it is *)
+  fun output1 (strm as Out {writer, mode, status, device, ...}, e) =
+    case device of
+      SOME {put, flush, ...} =>
+        if !status <> Active then ioError (writerName writer, "output1", IO.ClosedStream)
+        else
+          ((case put e of NONE => () | SOME cause => ioError (writerName writer, "output1", cause));
+           case !mode of
+             IO.NO_BUF => guarded (writerName writer, "output1") flush ()
+           | IO.LINE_BUF => if isNewline e then guarded (writerName writer, "output1") flush () else ()
+           | IO.BLOCK_BUF => ())
+    | NONE => outputWith (strm, V.fromList [e], "output1")
 
   (* "flushes any output in f's buffer to the underlying writer; it is a
      no-op on terminated streams" *)

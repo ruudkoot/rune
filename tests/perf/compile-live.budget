@@ -1,0 +1,6 @@
+generate live 1000
+compile @gen
+nostack the register target's own bookkeeping: the registers of values that all live at once (Regs)
+instructions 35804484
+bytes 37527450
+objects 1334887

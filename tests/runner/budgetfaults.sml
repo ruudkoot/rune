@@ -62,5 +62,14 @@ struct
       val () = write (file, "runevm: count: 1 instructions, 2 bytes, 3 objects\n")
       val () = Budgets.update file [11, 20, 0]
       val () = need ("explicit update uses integer margin", read file = "runevm: count: 1 instructions, 2 bytes, 3 objects\ninstructions 12\nbytes 22\nobjects 0\n")
+      (* what lived most after a full collection, by the log's columns: a
+         minor collection's row, the larger, holds garbage too *)
+      val () = write (file, "# rune-gc-log 1 nursery=1\n# seq kind live_after heap_size\n1 full 300 9\n2 minor 900 9\n3 full 500 9\n4 full 400 9\n# end bytes 1\n")
+      val () = need ("most live after a full collection", Budgets.mostLive file = 500)
+      val () = write (file, "# rune-gc-log 1 nursery=1\n# seq kind live_after heap_size\n1 minor 900 9\n")
+      val () = need ("no full collection", ((Budgets.mostLive file; false) handle Budgets.Failed _ => true))
+      val () = write (file, "compile @boot\ninstructions 1\nlive 1\n")
+      val () = Budgets.update file [11, 20, 0, 500]
+      val () = need ("update of what lives", read file = "compile @boot\ninstructions 12\nbytes 22\nobjects 0\nlive 550\n")
     in () end
 end

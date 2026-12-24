@@ -18,6 +18,8 @@ files
   core/lambda.sml
   core/irrules.sml
   core/mid.sml
+  core/effects.sml
+  core/cse.sml
   core/midlint.sml
   core/midtext.sml
   core/midcodec.sml
@@ -26,6 +28,7 @@ files
   core/shake.sml
   core/lift.sml
   core/simplify.sml
+  core/mono.sml
   core/workers.sml
   core/refs.sml
   backend/code.sml
@@ -36,6 +39,8 @@ files
   backend/results.sml
   backend/lower.sml
   backend/lowshapes.sml
+  backend/gvn.sml
+  backend/hoist.sml
   backend/fault.sml
   backend/stack.sml
   backend/regcodes.sml

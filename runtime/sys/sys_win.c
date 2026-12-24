@@ -512,6 +512,14 @@ const char *sys_getenv(const char *name) {
         return value;
     }
 }
+/* both the process's, which its children have, and the C library's copy */
+void sys_unsetenv(const char *name) {
+    WCHAR *key = text16(name, strlen(name), NULL);
+    if (!key) return;
+    SetEnvironmentVariableW(key, NULL);
+    _wputenv_s(key, L"");
+    free(key);
+}
 
 /* ---------------------------------------------------------------- paths */
 /* Paths returned to SML retain Windows drive/UNC syntax and separators.
@@ -1683,6 +1691,19 @@ static int access_of(HANDLE h) {
     return r && w ? 2 : w ? 1 : 0;
 }
 
+/* Whether a path is a device's: NUL, CON or a serial port, by whatever name
+   (nul, a directory's NUL, \\.\NUL). Windows makes \\.\NAME of it, and so
+   of a file of a drive given that way, \\.\C:\x, which is none. The
+   errors of what was asked before are kept. */
+static int is_device(const char *path) {
+    int kept = last;
+    DWORD e = GetLastError();
+    WCHAR *w = path16(path), *full = w ? full_path16(w) : NULL;
+    int device = full && wcsncmp(full, L"\\\\.\\", 4) == 0 && full[4] && !(full[5] == L':' && full[6] == L'\\');
+    free(w); free(full);
+    last = kept; SetLastError(e);
+    return device;
+}
 /* open, with the flags of Linux (sys_const): the file is opened with
    CreateFile, shared for removal (open_existing), and given to msvcrt as a
    descriptor, in binary mode, because a stream of the library counts bytes.
@@ -1702,9 +1723,14 @@ static int open_fd(const char *path, int flags, int mode, int crt_append) {
     } else {
         DWORD want = access == 0 ? GENERIC_READ : access == 1 ? GENERIC_WRITE : GENERIC_READ | GENERIC_WRITE;
         DWORD disposition, attributes = FILE_ATTRIBUTE_NORMAL;
-        if (a != INVALID_FILE_ATTRIBUTES) {
+        /* a device is there, though \\.\NUL has no attributes, and has
+           nothing to truncate, which Windows refuses, and no end to append
+           at, which msvcrt seeks on the console in vain */
+        int device = (a == INVALID_FILE_ATTRIBUTES || truncate || append) && is_device(path);
+        if (device) append = crt_append = 0;
+        if (device || a != INVALID_FILE_ATTRIBUTES) {
             if (create && exclusive) { last = EEXIST; return -1; }
-            disposition = truncate ? TRUNCATE_EXISTING : OPEN_EXISTING;
+            disposition = truncate && !device ? TRUNCATE_EXISTING : OPEN_EXISTING;
         } else {
             if (!create) return win_failed(path);
             disposition = CREATE_NEW;
@@ -4654,8 +4680,9 @@ FILE *sys_fork_start(void) {
     if (!ok) { free(self); win_failed(NULL); CloseHandle(wr); return NULL; }
     char token[32];
     snprintf(token, sizeof token, "%llu", (unsigned long long)(uintptr_t)inherited);
-    char resume[] = "--resume";
-    char *argv[] = { self, resume, token, NULL };
+    /* (started as runevm, which a native executable knows its own child by: runtime/main.c) */
+    char name[] = "runevm", resume[] = "--resume";
+    char *argv[] = { name, resume, token, NULL };
     int fds[3] = { -1, -1, -1 };
     int64_t pid = spawn(self, argv, NULL, 0, fds, NULL, NULL, inherited, NULL, 0, NULL);
     free(self);
@@ -5163,14 +5190,15 @@ int sys_code_marker(const char *path) { (void)path; last = ENOSYS; return -1; }
    Ctrl-C and Ctrl-Break at the console, by a handler that Windows runs on a
    thread of its own; the flag is all it touches. NULL takes the handler
    away, and the console ends the process again. */
-static volatile uintptr_t *interrupt_limit;
-void sys_interrupt_limit(volatile uintptr_t *limit) { interrupt_limit = limit; }
+static volatile uintptr_t *interrupt_limit, *interrupt_alloc;
+void sys_interrupt_limit(volatile uintptr_t *limit, volatile uintptr_t *alloc) { interrupt_limit = limit; interrupt_alloc = alloc; }
 /* the user's interrupt: the flag, then the limit, each seen by the
    program's thread in that order (the handlers' threads are others) */
 static void interrupt_now(void) {
     *interrupt_flag = 1;
     MemoryBarrier();
     if (interrupt_limit) *interrupt_limit = 0;
+    if (interrupt_alloc) *interrupt_alloc = 0;
 }
 static BOOL WINAPI on_interrupt(DWORD event) {
     if ((event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT) && interrupt_flag) { interrupt_now(); return TRUE; }

@@ -1,4 +1,8 @@
-/* runevm: portable interpreter for Rune bytecode. */
+/* runevm: portable interpreter for Rune bytecode. Built with RUNE_EMBEDDED,
+   the main of a native executable instead (rune --native -o PROG;
+   runtime/register/README.md, Native executables): its program is the one
+   linked into it (LinkedProgram, vm.h), every argument is the program's,
+    and the runtime's options come from RUNEVM_OPTIONS. */
 #include "version.h"
 #include "vm.h"
 #include "intinf.h"
@@ -8,6 +12,9 @@
 #endif
 
 #include <errno.h>
+#ifdef RUNE_EMBEDDED
+#include <fenv.h>
+#endif
 
 #ifdef RUNE_PCCOV
 /* the coverage guard's VM (runtime/census/census.h): the map of the
@@ -55,8 +62,9 @@ static void usage(void) {
         "                  other; off, roots; on, kept by the tables in any program (testing them)\n"
         "  --gc-stress-cycles  make --gc-stress's collection a minor one, which begins the low-pause\n"
         "                  collector's cycle or marks a little of it (testing the collector)\n"
-        "  --nursery N     a nursery of N bytes, at least 4096, before the old space (default 1048576;\n"
-        "                  0: none, every object made in the old space as the copier had it); after a\n"
+        "  --nursery N     a nursery of N bytes, at least 4096, before the old space (default 4194304,\n"
+        "                  1048576 under --gc low-pause; 0: none, every object made in the old space as\n"
+        "                  the copier had it); after a\n"
         "                  full collection the nursery is half the room the heap has, from N to\n"
         "  --nursery-max N the most (default 8388608; 0: the nursery stays N)\n"
         "  --gc G          the collector: throughput (the default: the least memory and time, its\n"
@@ -69,6 +77,8 @@ static void usage(void) {
         "                  collection slides down (measured beside them)\n"
         "  --checked       DECON tests the tag it is given, which a match that names\n"
         "                  every constructor leaves untested (for testing the compiler)\n"
+        "  --check-bytecode  check the bytecode a native executable carries, trusted otherwise, as a\n"
+        "                  file's is; and hold what is read of trusted code to what the check finds\n"
         "  --emulate-fork  fork as on Windows, which has none: by a second runevm that\n"
         "                  is handed this one's state (testing that path)\n"
         "  --resume TOKEN  carry on as the child of such a fork; runevm gives this itself\n"
@@ -92,6 +102,8 @@ static void usage(void) {
         "  --jit-profile   register VM: count what compiled code calls, branches and loops on (--jit-stats shows them)\n"
         "  --jit-check     register VM: run a few bytes of code from executable memory and exit\n"
         "  --jit-returns=R register VM: jmp or call, how compiled code returns (docs/plans/native-frames.md, M7)\n"
+        "  --native[=FILE] register VM: run the native code `rune --native` made of the program (FILE, else\n"
+        "                  the program's name with .nat for .rbc), the JIT the functions it lacks\n"
         "  --intinf=MODE   auto (default), gmp or sml; explicit GMP requires a supported library\n"
         "  --intinf-max-bits N  magnitude budget, 64..1073741822 (default 134217728)\n"
         "  --intinf-gmp-memory N  tracked GMP allocation budget in bytes (default 268435456)\n"
@@ -121,16 +133,59 @@ static int size_arg(const char *text, size_t *out) {
     return 1;
 }
 
-int main(int argc, char **argv) {
-    if (sys_init_args(&argc, &argv) < 0) {
-        fprintf(stderr, "runevm: arguments: %s\n", sys_error_msg(sys_errno()));
-        return 2;
+#ifdef RUNE_EMBEDDED
+/* Whether a world read from an image runs the program a native executable
+   carries: the same code, functions, globals and constants, which its
+   native code is made of, and code that gives no results in registers (its table's flag 1, jit/aot.c),
+   which the frames of a world begun in the interpreter would not read. An
+   image of another program, or of this one where its code does, is carried
+   on without the native code. */
+static int linked_same(const VM *world, const LinkedProgram *lp) {
+    uint32_t flags = 0;
+    if (lp->table_size >= 44) memcpy(&flags, LINKED_AT(lp, table) + 40, 4);   /* little-endian: x86-64 alone */
+    if (flags & 1) return 0;
+    VM *mine = calloc(1, sizeof(VM));
+    if (!mine) return 0;
+    vm_init(mine, 1u << 16);
+    mine->check_bytecode = world->check_bytecode;
+    char err[256];
+    /* the constants as a program starts with them: a real is read by
+       strtod, which rounds as the mode is, and the image has put its own */
+    int mode = fegetround();
+    fesetround(FE_TONEAREST);
+    int same = load_program_mem(mine, LINKED_AT(lp, rbc), (size_t)lp->rbc_size, 1, err, sizeof err);
+    fesetround(mode);
+    const Program *a = &mine->prog, *b = &world->prog;
+    same = same && a->nconsts == b->nconsts && a->nglobals == b->nglobals && a->nfuncs <= b->nfuncs
+        && a->code_len == b->code_len && memcmp(a->code, b->code, a->code_len) == 0;
+    for (uint32_t i = 0; same && i < a->nfuncs; i++)
+        same = a->funcs[i].code_offset == b->funcs[i].code_offset && a->funcs[i].code_end == b->funcs[i].code_end
+            && strcmp(a->funcs[i].name, b->funcs[i].name) == 0;
+    for (uint32_t i = 0; same && i < a->nconsts; i++) {
+        Value x = a->consts[i], y = b->consts[i];
+        if (a->const_kinds[i] != b->const_kinds[i] || val_tag(x) != val_tag(y)) same = 0;
+        else if (val_is(x, T_PTR))
+            same = obj_kind(val_ptr(x)) == K_STRING && obj_kind(val_ptr(y)) == K_STRING && obj_length(val_ptr(x)) == obj_length(val_ptr(y))
+                && memcmp(obj_bytes(val_ptr(x)), obj_bytes(val_ptr(y)), obj_length(val_ptr(x))) == 0;
+        /* a number by what it is, not by its word: a box is another address in each VM */
+        else if (a->const_kinds[i] == CONST_REAL) same = real_bits(val_real(x)) == real_bits(val_real(y));
+        else if (a->const_kinds[i] == CONST_INT64 || a->const_kinds[i] == CONST_WORD64) same = val_word64(x) == val_word64(y);
+        else same = val_word(x) == val_word(y);
     }
+    vm_destroy(mine);
+    return same;
+}
+#endif
+
+/* The VM's command line, argv[0] its name: its options, then the program's
+   file and the program's arguments; or, for a native executable, the
+   options alone, the program linked and its arguments pargc and pargv. */
+static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc, char **pargv) {
     size_t heap = 4u << 20, gc_stress = 0, heap_fill = 50, stack = (size_t)1 << 30;
-    size_t heap_limit = 0, equality_work = 0, nursery = (size_t)1 << 20, nursery_max = (size_t)8 << 20;
-    int old_kind = OLD_IMMIX, gc_compact = 0, gc_stress_cycles = 0, low_pause = 0, nursery_max_set = 0;   /* --gc throughput, the default (docs/plans/garbage-collector-v2.md, D3) */
+    size_t heap_limit = 0, equality_work = 0, nursery = NURSERY_DEFAULT, nursery_max = (size_t)8 << 20;
+    int old_kind = OLD_IMMIX, gc_compact = 0, gc_stress_cycles = 0, low_pause = 0, nursery_max_set = 0, nursery_set = 0;   /* --gc throughput, the default (docs/plans/garbage-collector-v2.md, D3) */
     int gc_stress_full = 0, caf_mode = CAF_MODE_AUTO, heap_stack = HEAP_STACK_OFF;
-    int disasm = 0, trace = 0, stats = 0, count = 0, emulate_fork = 0, checked = 0, gc_verify = 0;
+    int disasm = 0, trace = 0, stats = 0, count = 0, emulate_fork = 0, checked = 0, gc_verify = 0, check_bytecode = 0;
     size_t intinf_bits = 0, intinf_memory = 0;
     int intinf_mode = INTINF_AUTO, intinf_given = 0, intinf_stats = 0;
     int stack_given = 0;   /* --stack-size given: an image restored keeps the smaller of it and its own, else its own */
@@ -170,6 +225,7 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--count") == 0) count = 1;
         else if (strcmp(argv[i], "--emulate-fork") == 0) emulate_fork = 1;
         else if (strcmp(argv[i], "--checked") == 0) checked = 1;
+        else if (strcmp(argv[i], "--check-bytecode") == 0) check_bytecode = 1;
         else if (strcmp(argv[i], "--resume") == 0 && i + 1 < argc) resume = argv[++i];
         else if (strcmp(argv[i], "--restore") == 0 && i + 1 < argc) restore = argv[++i];
         else if (strcmp(argv[i], "--name") == 0 && i + 1 < argc) name = argv[++i];
@@ -194,6 +250,7 @@ int main(int argc, char **argv) {
         }
         else if (strcmp(argv[i], "--nursery") == 0 && i + 1 < argc) {
             if (!size_arg(argv[++i], &nursery)) { usage(); return 2; }
+            nursery_set = 1;
         }
         else if (strcmp(argv[i], "--gc") == 0 && i + 1 < argc) {
             i++;
@@ -220,7 +277,8 @@ int main(int argc, char **argv) {
         else if (strcmp(argv[i], "--heap-fill") == 0 && i + 1 < argc) {
             if (!size_arg(argv[++i], &heap_fill) || heap_fill < 1 || heap_fill > 100) { usage(); return 2; }
         }
-        else if (strncmp(argv[i], "--jit", 5) == 0 || strncmp(argv[i], "--deopt-stress=", 15) == 0) {
+        else if (strncmp(argv[i], "--jit", 5) == 0 || strncmp(argv[i], "--deopt-stress=", 15) == 0
+                 || strcmp(argv[i], "--native") == 0 || strncmp(argv[i], "--native=", 9) == 0) {
             if (!vm_jit_arg(argv[i], &jit, &jit_check)) { usage(); return 2; }
             if (strncmp(argv[i], "--jit=", 6) == 0) jit_given = 1;
         }
@@ -248,11 +306,13 @@ int main(int argc, char **argv) {
         else if (argv[i][0] == '-' && argv[i][1] != 0) { usage(); return 2; }
         else break;
     }
+    if (linked && i < argc) { fprintf(stderr, "runevm: RUNEVM_OPTIONS: %s is not an option\n", argv[i]); return 2; }
     /* RUNEVM_JIT names the mode where no --jit= does: for the test runners,
-       which start a VM they cannot give options (runtime/register; docs/bytecode.md) */
-    if (!jit_given && sys_getenv("RUNEVM_JIT") && !vm_jit_env(sys_getenv("RUNEVM_JIT"), &jit.mode)) return 2;
+       which start a VM they cannot give options (runtime/register; docs/bytecode.md),
+       and not a native executable, which they give RUNEVM_OPTIONS */
+    if (!linked && !jit_given && sys_getenv("RUNEVM_JIT") && !vm_jit_env(sys_getenv("RUNEVM_JIT"), &jit.mode)) return 2;
     /* and RUNEVM_JIT_TIER the tier, where no --jit-tier= does (M9) */
-    if (!jit.tier && sys_getenv("RUNEVM_JIT_TIER")) {
+    if (!linked && !jit.tier && sys_getenv("RUNEVM_JIT_TIER")) {
         const char *t = sys_getenv("RUNEVM_JIT_TIER");
         if (strcmp(t, "1") == 0) jit.tier = 1;
         else if (strcmp(t, "2") == 0) jit.tier = 2;
@@ -267,9 +327,11 @@ int main(int argc, char **argv) {
     arithmetic.intinf_mode = intinf_mode;
     if (!vm_intinf_configure(&arithmetic)) return 2;
     if (jit_check) return vm_jit_check();
-    /* the low-pause collector's nursery stays --nursery N: a minor
-       collection's pause is in proportion to it (docs/runtime.md) */
+    /* the low-pause collector's nursery stays --nursery N, 1 MiB unless it
+       is given: a minor collection's pause is in proportion to it
+       (docs/runtime.md) */
     if (low_pause && !nursery_max_set) nursery_max = 0;
+    if (low_pause && !nursery_set) nursery = NURSERY_LOW_PAUSE;
     if (restore) {
         /* a world Runtime.save wrote: it carries on from that call, which
            gives it `Restored` */
@@ -288,6 +350,10 @@ int main(int argc, char **argv) {
         }
         vm->checked = checked;
         vm->jit = jit;
+        vm->check_bytecode = check_bytecode;
+#ifdef RUNE_EMBEDDED
+        vm->linked = linked && linked_same(vm, linked) ? linked : NULL;
+#endif
         vm->gc_verify = gc_verify;
         /* --count as without --restore: the command line's, not the
            image's; the counts go on from those the image was saved with */
@@ -296,7 +362,11 @@ int main(int argc, char **argv) {
         /* arguments after the file take the place of those the world was
            saved with (CommandLine.arguments), and after `--` even none: a
            REPL's boot image is started with the files it is to use
-           (docs/repl.md) */
+           (docs/repl.md); a native executable's, after a first `--` too */
+        if (linked && pargc > 0) {
+            int skip = strcmp(pargv[0], "--") == 0;
+            argv = pargv + skip - 1; argc = pargc + 1 - skip; i = 1; args_given = 1;
+        }
         if (i < argc || args_given) {
             char **args = calloc((size_t)(argc - i) + 1, sizeof(char *));
             if (!args) { fprintf(stderr, "runevm: out of memory\n"); return 2; }
@@ -342,9 +412,13 @@ int main(int argc, char **argv) {
             return 2;
         }
         vm->jit = jit;
+        vm->check_bytecode = check_bytecode;
+#ifdef RUNE_EMBEDDED
+        vm->linked = linked && linked_same(vm, linked) ? linked : NULL;
+#endif
         vm_exit(vm, vm_loop(vm));   /* does not return */
     }
-    if (i >= argc) { usage(); return 2; }
+    if (!linked && i >= argc) { usage(); return 2; }
 
     VM *vm = calloc(1, sizeof(VM));
     vm->trace = trace;
@@ -356,9 +430,12 @@ int main(int argc, char **argv) {
     vm->emulate_fork = emulate_fork;
     vm->checked = checked;
     vm->jit = jit;
-    vm->progname = name ? name : argv[i];
-    vm->argc = argc - i - 1;
-    vm->argv = argv + i + 1;
+    vm->linked = linked;
+    vm->check_bytecode = check_bytecode;
+    vm->jit.native_rbc = linked ? NULL : argv[i];
+    vm->progname = name ? name : linked ? argv[0] : argv[i];
+    vm->argc = linked ? pargc : argc - i - 1;
+    vm->argv = linked ? pargv : argv + i + 1;
     vm->stack_limit = stack;
     vm->heap_limit = heap_limit;
     vm->equality_work = equality_work;
@@ -390,8 +467,9 @@ int main(int argc, char **argv) {
 #endif
 
     char err[256];
-    if (!load_program(vm, argv[i], err, sizeof err)) {
-        fprintf(stderr, "runevm: %s: %s\n", argv[i], err);
+    if (linked ? !load_program_mem(vm, LINKED_AT(linked, rbc), (size_t)linked->rbc_size, 1, err, sizeof err)
+               : !load_program(vm, argv[i], err, sizeof err)) {
+        fprintf(stderr, "runevm: %s: %s\n", linked ? argv[0] : argv[i], err);
         vm_destroy(vm);
         return 2;
     }
@@ -406,3 +484,48 @@ int main(int argc, char **argv) {
     vm_exit(vm, vm_run(vm));   /* does not return */
     return 0;
 }
+
+#ifdef RUNE_EMBEDDED
+extern const LinkedProgram rune_program;   /* the executable's program (lib/native's NativeObject) */
+
+/* a variable of the environment, a copy: NULL where there is none */
+static char *option_text(const char *name) {
+    const char *s = sys_getenv(name);
+    if (!s) return NULL;
+    char *text = malloc(strlen(s) + 1);
+    if (!text) { fprintf(stderr, "runevm: out of memory\n"); exit(2); }
+    return strcpy(text, s);
+}
+
+/* A native executable: the options of RUNEVM_OPTIONS, and RUNEVM_NAME's
+   name (runevm --name), both taken out
+   of the environment that the program and its children see; every argument
+   the program's, but for the child of a fork by a second VM (sys_fork_start),
+   which is started as `runevm --resume TOKEN`. */
+int main(int argc, char **argv) {
+    if (sys_init_args(&argc, &argv) < 0) {
+        fprintf(stderr, "runevm: arguments: %s\n", sys_error_msg(sys_errno()));
+        return 2;
+    }
+    if (argc == 3 && strcmp(argv[0], "runevm") == 0 && strcmp(argv[1], "--resume") == 0)
+        return vm_main(argc, argv, &rune_program, 0, NULL);
+    char *text = option_text("RUNEVM_OPTIONS"), *named = option_text("RUNEVM_NAME");
+    char **opts = calloc((text ? strlen(text) : 0) / 2 + 4, sizeof *opts);   /* (kept for the run: the options point into text) */
+    if (!opts) { fprintf(stderr, "runevm: out of memory\n"); return 2; }
+    int n = 0;
+    opts[n++] = argv[0];
+    for (char *t = text ? strtok(text, " \t\n") : NULL; t; t = strtok(NULL, " \t\n")) opts[n++] = t;
+    if (named) { opts[n++] = "--name"; opts[n++] = named; }
+    sys_unsetenv("RUNEVM_OPTIONS");
+    sys_unsetenv("RUNEVM_NAME");
+    return vm_main(n, opts, &rune_program, argc - 1, argv + 1);
+}
+#else
+int main(int argc, char **argv) {
+    if (sys_init_args(&argc, &argv) < 0) {
+        fprintf(stderr, "runevm: arguments: %s\n", sys_error_msg(sys_errno()));
+        return 2;
+    }
+    return vm_main(argc, argv, NULL, 0, NULL);
+}
+#endif

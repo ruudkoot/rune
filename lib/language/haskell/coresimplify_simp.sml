@@ -52,9 +52,16 @@ struct
     | KLam of binder list * exp                  (* bound to the lambda, in the output *)
     | KCast of exp                               (* bound to a value cast, in the output *)
 
+  (* a case of the output, summarised for the case whose default it is
+     (Merging a chain of cases, below) *)
+  type summary = {binder : string, vars : int StringMap.map, heads : int StringMap.map,
+                  defaults : int, others : int, first : alt option}
+
   type env = {sub : atom StringMap.map,            (* a variable of the input: the atom it is *)
               tys : (string * ty) list,           (* a type variable of the input: its type *)
-              inl : (exp * bool ref) StringMap.map, (* a variable of the input: the expression put where it is used *)
+              inl : (exp * bool ref * summary option) StringMap.map,
+                                                  (* a variable of the input: the expression put where it is used, and
+                                                     the summary of the case it is, where one was made *)
               known : known StringMap.map,          (* a variable of the output: what it is *)
               types : ty StringMap.map,             (* a variable of the output: its type, where it is known *)
               rename : bool,                      (* whether every binder is given a fresh name *)
@@ -156,8 +163,6 @@ struct
      as `mentions` finds them, each head's alternatives, its defaults and
      the rest, and the first of the rest. general makes it where the case
      above asks for it by a token, and leaves it in `made` *)
-  type summary = {binder : string, vars : int StringMap.map, heads : int StringMap.map,
-                  defaults : int, others : int, first : alt option}
   val made = ref (NONE : (unit ref * summary) option)
 
   fun countOf (m, x) = getOpt (StringMap.find (m, x), 0)
@@ -258,8 +263,8 @@ struct
   fun setTy (env : env, a, t) : env =
     {sub = #sub env, tys = (a, t) :: #tys env, inl = #inl env, known = #known env, types = #types env,
      rename = #rename env, stack = #stack env}
-  fun setInl (env : env, x, e) : env =
-    {sub = #sub env, tys = #tys env, inl = StringMap.insert (#inl env, x, (e, ref false)), known = #known env,
+  fun setInl (env : env, x, e, sum : summary option) : env =
+    {sub = #sub env, tys = #tys env, inl = StringMap.insert (#inl env, x, (e, ref false, sum)), known = #known env,
      types = #types env, rename = #rename env, stack = #stack env}
   fun setKnown (env : env, x, k) : env =
     if x = "_" then env
@@ -585,7 +590,7 @@ struct
   (* a variable where an expression may stand *)
   and var (env : env, x : string) : exp =
     case StringMap.find (#inl env, x) of
-      SOME (rhs, placed) => if !placed then copy (env, rhs) else (placed := true; rhs)
+      SOME (rhs, placed, _) => if !placed then copy (env, rhs) else (placed := true; rhs)
     | NONE => Atom (atom env (Var x))
 
   (* a copy of the output e, its binders renamed *)
@@ -715,21 +720,45 @@ struct
     end
 
   (* let x : t = r in body, of the input *)
-  and letE (env : env, x, t, r, body) : exp = letK (env, x, t, r, fn (env, _) => exp env body)
+  and letE (env : env, x, t, r, body) : exp = letK (env, x, t, r, fn (env, _) => exp env body, isDefaultOf (x, body))
+
+  (* whether body, of the input, is a case whose default is x: the Report's
+     translation of a match, each clause's failure a let of the next
+     clause's case, used in its default (D34) *)
+  and isDefaultOf (x : string, body : exp) : bool =
+    case body of
+      Case (_, _, alts as _ :: _) => (case List.last alts of AltDefault (Atom (Var y)) => y = x | _ => false)
+    | _ => false
+
+  (* whether r, of the input, is lets around a case of a variable *)
+  and endsInCase (r : exp) : bool =
+    case r of
+      Let (_, _, _, b) => endsInCase b
+    | Case (Atom (Var _), _, _) => true
+    | _ => false
+
+  (* r, of the input, lets around a case of a variable, the case made as
+     exp makes it, summarised in `made` for tok *)
+  and expTail (env : env, r : exp, tok : unit ref) : exp =
+    case r of
+      Let (y, yt, ry, by) => letK (env, y, yt, ry, fn (env', _) => expTail (env', by, tok), isDefaultOf (y, by))
+    | Case (s, b, alts) => expCase (env, s, b, alts, SOME tok)
+    | _ => exp env r
 
   (* let x : t = r of the input, and what `under` makes under it, given the
      environment there and whether a let of the output was made on the way
-     (x's, or one floated out of r) *)
-  and letK (env : env, x, t, r, under : env * bool -> exp) : exp =
+     (x's, or one floated out of r); dflt, whether x is the default of the
+     case under it *)
+  and letK (env : env, x, t, r, under : env * bool -> exp, dflt : bool) : exp =
     let val oc = occ x
     in
       if #n oc = 0 andalso B.tick "dead" then under (env, false)
       else
         case r of
           Let (y, yt, ry, by) =>
-            if conSpine by then letK (env, y, yt, ry, fn (env', lets) => floated (env', x, t, by, under, oc, lets))
-            else letPlain (env, x, t, r, under, oc)
-        | _ => letPlain (env, x, t, r, under, oc)
+            if conSpine by then letK (env, y, yt, ry, fn (env', lets) => floated (env', x, t, by, under, oc, lets), false)
+            else letPlain (env, x, t, r, under, oc, dflt)
+        | _ => letPlain (env, x, t, r, under, oc, dflt)
     end
 
   (* the rest r of the lets of x's expression, which end in a constructor,
@@ -745,13 +774,13 @@ struct
   and floated (env : env, x, t, r, under, oc : B.occ, lets : bool) : exp =
     case r of
       Let (y, yt, ry, by) =>
-        letK (env, y, yt, ry, fn (env', lets') => floated (env', x, t, by, under, oc, lets orelse lets'))
+        letK (env, y, yt, ry, fn (env', lets') => floated (env', x, t, by, under, oc, lets orelse lets'), false)
     | _ =>
         let
           val t' = ty env t
           val c = exp env r
           val _ = lets andalso B.tick "let-let"
-        in letCore (env, x, t', c, fn (env', lets') => under (env', lets orelse lets'), oc) end
+        in letCore (env, x, t', c, fn (env', lets') => under (env', lets orelse lets'), oc, NONE) end
 
   (* whether e is lets, not recursive, around a constructor *)
   and conSpine (e : exp) : bool =
@@ -760,20 +789,36 @@ struct
     | Con _ => true
     | _ => false
 
-  and letPlain (env : env, x, t, r, under, oc : B.occ) : exp =
+  (* where x is the default of the case under it and r ends in a case of a
+     variable, r's case is summarised, so that the case x is put in, as
+     inline-once puts it, merges with it in time of its own alternatives
+     (Merging a chain of cases, above): a match of N clauses in the Report's
+     order, a derived instance's of a type of N constructors, its cases
+     each in the default of the one before through the lets of their
+     failures, simplified in time linear in N, where it took N^2
+     (ir-and-optimization M2, which put core-simplify at -O1, where the
+     matches are the Report's: scale/hs-show/O1) *)
+  and letPlain (env : env, x, t, r, under, oc : B.occ, dflt : bool) : exp =
     let
       val t' = ty env t
-      val r' = exp env r
+      val tok = ref ()
+      val summarise = dflt andalso endsInCase r
+      val r' = if summarise then expTail (env, r, tok) else exp env r
+      val sum =
+        case (summarise, r', !made) of
+          (true, Case (Atom (Var _), b2, _), SOME (tk, sm)) => if tk = tok andalso #binder sm = b2 then SOME sm else NONE
+        | _ => NONE
     in
       case B.peelLets r' of
         (ls as _ :: _, c) =>
           if B.isValue c andalso B.tick "let-let"
-          then B.wrapLets (ls, letCore (knownOfLets (env, ls), x, t', c, fn (env', _) => under (env', true), oc))
-          else letCore (env, x, t', r', under, oc)
-      | _ => letCore (env, x, t', r', under, oc)
+          then B.wrapLets (ls, letCore (knownOfLets (env, ls), x, t', c, fn (env', _) => under (env', true), oc, NONE))
+          else letCore (env, x, t', r', under, oc, NONE)
+      | _ => letCore (env, x, t', r', under, oc, sum)
     end
 
-  and letCore (env : env, x, t', r', under : env * bool -> exp, oc : B.occ) : exp =
+  (* sum: r''s summary, a case's, where letPlain made one *)
+  and letCore (env : env, x, t', r', under : env * bool -> exp, oc : B.occ, sum : summary option) : exp =
     let
       fun keep () =
         let
@@ -786,7 +831,7 @@ struct
         Atom a => if canSubst (env, x, t', a) andalso B.tick "let-atom" then under (setSub (env, x, a), false) else keep ()
       | _ =>
           if #n oc = 1 andalso not (#arg oc) andalso (not (#lam oc) orelse B.isValue r') andalso B.tick "inline-once"
-          then under (setType (setInl (env, x, r'), x, t'), false)
+          then under (setType (setInl (env, x, r', sum), x, t'), false)
           else keep ()
     end
 
@@ -895,6 +940,16 @@ struct
                 in Case (s, b', [AltDefault (wrap (exp (setKnown (env'', b', fact b')) r))]) end
         end
       fun gen () = general (env, s, b, alts, req)
+      (* a known scrutinee whose one alternative is a default, its binder
+         used and held by no variable, is left the case it was, its binder
+         told what it is: that is no rewrite, so that a round that makes
+         only it is the last (the ir-and-optimization roadmap's M11;
+         counted, it ran every simplification it was in to its last round,
+         which doubled core-specialise on spectral_awards) *)
+      fun stays (alt, holder) =
+        (case (alt, alts) of (AltDefault _, [_]) => true | _ => false)
+        andalso used b andalso (case holder of NONE => true | SOME h => h = "_")
+      fun known (alt, holder) = stays (alt, holder) orelse B.tick "case-known"
     in
       (* M25: no known constructor is taken apart where an alternative binds
          hidden types, which would need their types substituted *)
@@ -902,7 +957,7 @@ struct
       case s of
         Con (c, tys, xs) =>
           (case pickCon (c, alts) of
-             SOME alt => if B.tick "case-known" then chosen (alt, xs, NONE, fn _ => KCon (c, tys, xs), B.fieldTys (!dt) (c, tys))
+             SOME alt => if known (alt, NONE) then chosen (alt, xs, NONE, fn _ => KCon (c, tys, xs), B.fieldTys (!dt) (c, tys))
                          else gen ()
            | NONE => gen ())
       | Atom (Lit l) =>
@@ -913,12 +968,12 @@ struct
           (case knownOf (env, x) of
              SOME (KCon (c, tys, xs)) =>
                (case pickCon (c, alts) of
-                  SOME alt => if B.tick "case-known" then chosen (alt, xs, NONE, fn _ => KCon (c, tys, xs), B.fieldTys (!dt) (c, tys))
+                  SOME alt => if known (alt, NONE) then chosen (alt, xs, NONE, fn _ => KCon (c, tys, xs), B.fieldTys (!dt) (c, tys))
                               else gen ()
                 | NONE => gen ())
            | SOME (KIs (c, xs, h)) =>
                (case pickCon (c, alts) of
-                  SOME alt => if B.tick "case-known" then chosen (alt, xs, SOME h, fn _ => KIs (c, xs, h), NONE) else gen ()
+                  SOME alt => if known (alt, SOME h) then chosen (alt, xs, SOME h, fn _ => KIs (c, xs, h), NONE) else gen ()
                 | NONE => gen ())
            | SOME (KEval h) =>
                (case alts of
@@ -1032,6 +1087,15 @@ struct
                 val xs' = named xs'
             in AltUTuple (xs', exp (setKnown (env2, b', KUTuple (List.map Var xs'))) r) end
         | AltDefault (Case (s2 as Atom (Var _), b2, alts2)) => AltDefault (expCase (know (env1, KEval b'), s2, b2, alts2, SOME token))
+        | AltDefault (r as Atom (Var x)) =>
+            (* a variable put here, as var puts it, that is a case letPlain
+               summarised: the summary this case's, as for a case of the
+               input in the default *)
+            (case StringMap.find (#inl env1, x) of
+               SOME (rhs, placed, SOME sum) =>
+                 if !placed then AltDefault (exp (know (env1, KEval b')) r)
+                 else (placed := true; made := SOME (token, sum); AltDefault rhs)
+             | _ => AltDefault (exp (know (env1, KEval b')) r))
         | AltDefault r => AltDefault (exp (know (env1, KEval b')) r)
       val alts' = List.map alt alts
       (* the case in the last alternative, a default, summarised for this

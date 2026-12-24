@@ -13,6 +13,7 @@ struct
     | made ("heap-produce" :: _) = ["bin/rune", "bin/runevm", "bin/runevm-census", "bin/rune.rbc", "bin/runedoc.rbc"]
     | made ("heap-replay" :: _) = ["bin/heapsim", "bin/rune-measure", "bin/rune.rbc", "bin/runedoc.rbc"]
     | made ("heap-jitdump" :: _) = ["bin/rune", "bin/runevm"]
+    | made ("heap-jit-real-homes" :: _) = ["bin/rune", "bin/runevm"]
     | made ("heap-jitdump-analysis" :: _) = ["bin/rune-measure"]
     | made _ = []
   fun jobIn pools (name, args, after, memory) =
@@ -50,6 +51,7 @@ struct
     | command ("heap-validate" :: names) = SOME (public "trace replay" (fn () => CensusTrace.validate "tests/out/heapsim" names))
     | command ["heap-jitdump"] = SOME (HeapChecks.protect "JIT dump" JitDumpCheck.produce)
     | command ["heap-jitdump-analysis"] = SOME (HeapChecks.protect "JIT analysis" JitDumpCheck.analysis)
+    | command ["heap-jit-real-homes"] = SOME (HeapChecks.protect "JIT homes of reals" JitDumpCheck.realHomes)
     | command ["heap-jitdump-faults"] = SOME (HeapChecks.protect "JIT dump faults" JitDumpCheck.faults)
     | command _ = NONE
   val capabilities = [{name = "objdump", probe = "command -v objdump", hint = "install binutils for the JIT disassembly check"},
@@ -91,5 +93,6 @@ struct
      Test.requires ["jit"] (tagged ["check", "test-register-jit", "component:runtime/jit"]
        (Test.describe "jitdump" [job ("binary", ["heap-jitdump"], [], 300),
           Test.requires ["objdump"] (job ("analysis", ["heap-jitdump-analysis"], ["heap/jitdump/binary"], 300)),
-          job ("faults", ["heap-jitdump-faults"], [], 300)]))]
+          job ("faults", ["heap-jitdump-faults"], [], 300),
+          job ("real-homes", ["heap-jit-real-homes"], [], 300)]))]
 end

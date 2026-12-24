@@ -3,7 +3,7 @@
    External equivalents: PyTorch RuntimeError / ValueError diagnostics,
    JAX / Flax / ONNX Runtime status codes.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature NN_ERROR =
 sig
   (* Diagnostic error classification for neural networks, codecs, and runtimes. *)

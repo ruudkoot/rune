@@ -505,6 +505,8 @@ program
         unit compiler:core/lambda.sml lib/compiler/core/lambda.sml ascii
         unit compiler:core/irrules.sml lib/compiler/core/irrules.sml ascii
         unit compiler:core/mid.sml lib/compiler/core/mid.sml ascii
+        unit compiler:core/effects.sml lib/compiler/core/effects.sml ascii
+        unit compiler:core/cse.sml lib/compiler/core/cse.sml ascii
         unit compiler:core/midlint.sml lib/compiler/core/midlint.sml ascii
         unit compiler:core/midtext.sml lib/compiler/core/midtext.sml ascii
         unit compiler:core/midcodec.sml lib/compiler/core/midcodec.sml ascii
@@ -513,6 +515,7 @@ program
         unit compiler:core/shake.sml lib/compiler/core/shake.sml ascii
         unit compiler:core/lift.sml lib/compiler/core/lift.sml ascii
         unit compiler:core/simplify.sml lib/compiler/core/simplify.sml ascii
+        unit compiler:core/mono.sml lib/compiler/core/mono.sml ascii
         unit compiler:core/workers.sml lib/compiler/core/workers.sml ascii
         unit compiler:core/refs.sml lib/compiler/core/refs.sml ascii
         unit compiler:backend/code.sml lib/compiler/backend/code.sml ascii
@@ -523,6 +526,8 @@ program
         unit compiler:backend/results.sml lib/compiler/backend/results.sml ascii
         unit compiler:backend/lower.sml lib/compiler/backend/lower.sml ascii
         unit compiler:backend/lowshapes.sml lib/compiler/backend/lowshapes.sml ascii
+        unit compiler:backend/gvn.sml lib/compiler/backend/gvn.sml ascii
+        unit compiler:backend/hoist.sml lib/compiler/backend/hoist.sml ascii
         unit compiler:backend/fault.sml lib/compiler/backend/fault.sml ascii
         unit compiler:backend/stack.sml lib/compiler/backend/stack.sml ascii
         unit compiler:backend/regcodes.sml lib/compiler/backend/regcodes.sml ascii
@@ -573,8 +578,8 @@ program
   end
   unit src/isa/isa.sml src/isa/isa.sml ascii
   unit src/isa/stack.sml src/isa/stack.sml ascii
-  unit src/opt/rbc.sml src/opt/rbc.sml ascii
-  unit src/opt/rbccheck.sml src/opt/rbccheck.sml ascii
+  unit src/isa/rbc.sml src/isa/rbc.sml ascii
+  unit src/isa/rbccheck.sml src/isa/rbccheck.sml ascii
   unit src/driver/stackcheck.sml src/driver/stackcheck.sml ascii
   unit src/driver/options.sml src/driver/options.sml ascii
   unit src/driver/parallel.sml src/driver/parallel.sml ascii
@@ -604,10 +609,10 @@ program
   unit src/main/repl-main.sml src/main/repl-main.sml ascii
 end
 provenance
-  input rune-repl.build abbffc4fc70cd6a104ef6d4bf88a82c4829552107387f2cb8546ecf311cf6baa
+  input rune-repl.build ffc3ec4e91406d0d5799340fed9de927dc4c5c89cd97c88c574444d0379d1bee
   input lib/compiler/internal.build e210e1580040535ecf4ed5a26bccc7affe2794db4cf64b4ca5d1744e2a8e48c1
   input lib/compiler/frontend.build 14001be378193caea3b031df859199381269894f1909e9eb266913a0d4b2ead8
-  input lib/compiler/mid.build 3457b8d2776d3c493c09d63ea2ee5df01b4dfe1a92dc0195f2922a10ea3587cf
+  input lib/compiler/mid.build 6cecbcdc32d0067bf4935722df8e8d5b992fe2d2bf5148fd9c2c9a84b2e887d1
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
   input src/repl/common/repl_common.build 37ea2f4be74fd0a714f07892d951994abc51710280a7b8845036dcd9e8705742
   input lib/collections/library.build 484d1bc129a8c4c24ceb05e9ad7eaeb7a53f3b34a5af23ea12d5a578f44eb959

@@ -462,6 +462,25 @@ static void mark_selector(Jit *j, int32_t d, int32_t x, int32_t y, int32_t z, As
     ms_set(M, d, T_UNIT, 0);
     as_label_free(&done);
 }
+/* Whether the code in line of primitive p, below, takes its argument k, a
+   real, as the double (two_real, ms_load_real), and, for k < 0, whether it
+   gives its result as one: what tier 2 asks before it gives a real a home
+   (compile.c, real_gain). Anything else wants the real's word: a primitive
+   called in C, or one that holds any value, a ref's or an array's. A
+   primitive of reals added below is added here. */
+int jit_prim_double(int32_t p, int k) {
+    switch (p) {
+    case PRIM_real_add: case PRIM_real_sub: case PRIM_real_mul: case PRIM_real_div: case PRIM_real_neg: case PRIM_real_sqrt:
+    case PRIM_real_abs: case PRIM_real_exp: case PRIM_real_ln: case PRIM_real_sin: case PRIM_real_cos: case PRIM_real_tan:
+    case PRIM_real_atan: case PRIM_real_sinh: case PRIM_real_cosh: case PRIM_real_tanh:
+    case PRIM_real_atan2: case PRIM_real_pow: return 1;
+    case PRIM_real_lt: case PRIM_real_le: case PRIM_real_gt: case PRIM_real_ge: case PRIM_real_eq:
+    case PRIM_real_trunc: case PRIM_real_floor: case PRIM_real_ceil: return k >= 0;
+    case PRIM_int_to_real: case PRIM_reals_sub: return k < 0;
+    case PRIM_reals_update: return k == 2;
+    default: return 0;
+    }
+}
 static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t n) {
     if (n == 0 || n > 3) return 0;
     int32_t x = read_i32(L), y = n > 1 ? read_i32(L + 4) : x, z = n > 2 ? read_i32(L + 8) : x;
@@ -1012,18 +1031,19 @@ void emit_PRIM(Jit *j, uint32_t pc, int32_t a, int32_t b, const uint8_t *L, uint
     for (uint32_t i = 0; i < n; i++) ms_copy(M, (int32_t)(j->m.nlocals + i), read_i32(L + 4 * i));
     ms_sync(M, j->next, (int)n);
     ms_call(M, (MsHelper)prim_table[a]);
+    as_cmp_ri(A, R_S0, 1);
+    as_jcc(A, CC_E, &raised);
     ms_reload(M);
     if (a == PRIM_foreign || a == PRIM_address_call) {   /* a callback's instructions */
         as_ld64(A, COUNTR, VMR, OFF(instructions));
         if (M->ahead) as_add_ri(A, COUNTR, (int32_t)M->ahead);
     }
-    as_cmp_ri(A, R_S0, 1);
-    as_jcc(A, CC_E, &raised);
     as_test_rr(A, R_S0, R_S0);
     as_jcc(A, CC_NE, jit_fatal(j, FATAL_NEW_WORLD, 0, 0, 0));
     ms_copy(M, b, (int32_t)j->m.nlocals);
     as_jmp(A, &done);
     as_bind(A, &raised);
+    ms_reload_frame(M);   /* the handler's */
     as_ld64(A, R_S1, VMR, OFF(hp));
     as_mov_ri(A, R_S0, (int64_t)sizeof(Handler));
     as_mul_rr(A, R_S1, R_S0);
@@ -1594,10 +1614,12 @@ static void called(Jit *j, uint32_t pc) {
        and across the homes' loading, which decodes through rdx: a push
        keeps the machine stack aligned (asm.h) */
     as_push(A, R_S1); as_push(A, R_S2); as_push(A, R_S6);
+    as_call_room(A, M->win, 1);
     as_mov_ri(A, ms_arg(M, 1), (int64_t)(intptr_t)s);
     as_mov_rr(A, ms_arg(M, 2), R_S6);
     as_shr_ri(A, ms_arg(M, 2), 1);   /* the function's word (2f + 1) its number (M6) */
     ms_call(M, (MsHelper)jit_h_called);
+    as_call_room(A, M->win, 0);
     ms_reload_clobbered(M, pc);   /* written back at the instruction's start (M9) */
     as_pop(A, R_S6); as_pop(A, R_S2); as_pop(A, R_S1);
 }
@@ -2476,11 +2498,11 @@ void emit_PRIMPUSH(Jit *j, uint32_t pc, int32_t a, const uint8_t *L, uint32_t n)
     as_mov_ri(A, ms_arg(M, 1), a);
     as_mov_ri(A, ms_arg(M, 2), (int64_t)(L - j->vm->prog.code));
     ms_call(M, (MsHelper)jit_h_primpush);
-    ms_reload(M);
     as_test_rr(A, R_S0, R_S0);
     as_jcc(A, CC_E, &done);
-    ms_handback_rax(M);
+    ms_handback_rax(M);   /* the frame a handler's, or another world's (Runtime.restore) */
     as_bind(A, &done);
+    ms_reload(M);
     as_label_free(&done);
 }
 /* PUSHHANDLER in line where the table has room (M5): the handler written
@@ -2590,7 +2612,7 @@ void emit_RAISE(Jit *j, uint32_t pc, int32_t a) {
     ms_sync(M, j->next, 0);
     as_mov_ri(A, ms_arg(M, 1), a);
     ms_call(M, (MsHelper)jit_h_raise);
-    ms_reload(M);
+    ms_reload_frame(M);
     as_test_rr(A, R_S0, R_S0);
     as_jcc(A, CC_E, &hand);
     as_ld64(A, COUNTR, VMR, OFF(instructions));   /* the count the sync gave (D9 B) */

@@ -4,7 +4,7 @@
    External equivalents: PyTorch torch.ao.quantization (`FakeQuantize`,
    `HistogramObserver`), TensorRT INT8 entropy calibration, JAX AQT.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature NN_QUANT =
 sig
   (* Quantized integer target precision. *)

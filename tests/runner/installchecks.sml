@@ -73,7 +73,7 @@ struct
         val version = List.nth (String.fields (fn c => c = #"\"") versionLine, 1)
         val () = List.app (fn name => need (String.isSubstring ("\"" ^ name ^ " " ^ version ^ "\"")
                       (firstLine (prefix ^ "/share/man/man1/" ^ name ^ ".1")), "installed manual has no matching version: " ^ name))
-                      ["rune", "runevm", "runedoc", "runeopt"]
+                      ["rune", "runevm", "runedoc"]
         val () = List.app (fn name => let val text = read (bin ^ "/" ^ name)
                  in if String.isPrefix "#!" text then need (not (String.isSubstring root text), "installed wrapper names source tree: " ^ name) else () end)
                        (entries bin)
@@ -90,9 +90,23 @@ struct
         val () = Scenarios.output (command "stack" "" [bin ^ "/runevm-stack", "stack.rbc"]) "hello\n"
         val () = compile "compile-library" ["--library", "test/property/basis", "--library", "test/property"] "property.sml" "property.rbc"
         val () = Scenarios.output (command "library" "" [bin ^ "/runevm", "property.rbc"]) "property\n"
-        val () = Scenarios.success (command "translate-native" "" [bin ^ "/runeopt", "stack.rbc", "-o", "hello-native"])
-        val () = Scenarios.bytecode (work ^ "/hello-native")
-        val () = Scenarios.output (command "native" "" [work ^ "/hello-native"]) "hello\n"
+        (* an executable by the compiler alone, from the runtime installed
+           with it, where one is built (make native-runtime: Linux on x86-64):
+           a path with no C compiler, assembler or linker on it *)
+        val () =
+          if not (exists (fromRoot "build/librunevm.a")) then ()
+          else
+            let
+              val tools = work ^ "/tools"
+              val () = mkdirs tools
+              val () = List.app (fn t => case List.find (fn d => exists (d ^ "/" ^ t)) ["/bin", "/usr/bin"] of
+                                           SOME d => Posix.FileSys.symlink {old = d ^ "/" ^ t, new = tools ^ "/" ^ t}
+                                         | NONE => ()) ["sh", "dirname"]
+              fun alone label args = command label "" (["env", "PATH=" ^ tools] @ args)
+            in
+              Scenarios.success (alone "compile-executable" [bin ^ "/rune", "--native", "hello.sml", "-o", "hello-executable"]);
+              Scenarios.output (alone "executable" [work ^ "/hello-executable"]) "hello\n"
+            end
         (* json is written on collections, unicode, pretty, source and io: as `make docs`, name where their pages are *)
         val () = Scenarios.success (command "runedoc" "" ([bin ^ "/runedoc", "--library", "json"]
                    @ List.concat (List.map (fn l => ["--library-docs", l, "../" ^ l]) ["collections", "unicode", "pretty", "source", "io"])

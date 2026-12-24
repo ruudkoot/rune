@@ -10,7 +10,7 @@ _rune() {
             COMPREPLY=($(compgen -W 'demand all' -- "$cur"))
             return
             ;;
-        --lib)
+        --lib|--runtime)
             COMPREPLY=($(compgen -d -- "$cur"))
             return
             ;;
@@ -24,7 +24,7 @@ _rune() {
         COMPREPLY=($(compgen -W '-o -i --lib --no-prelude --basis --basis-deps --basis-check --allow-prim --or-patterns
             --default-type=int --default-type=int64 --default-type=word --default-type=word64
             --typecheck-only --flex-records= --overloading= --free-tyvars= --units --emit-units --cache-dir --no-cache --cache-trim --cache-max-age --cache-max-size --explain-rebuild --color=always --color=never --color=auto --diagnostics=full --diagnostics=short --diagnostics-json -j --jobs --serve --verify-cache --whole --build --build-list --plan --path --basis-index --deps --deps-dot -I --no-warnings --dump-tokens --dump-ast --dump-witnesses
-            --dump-lambda --dump-code --target=registers --target=stack --version --help' -- "$cur"))
+            --dump-lambda --dump-code --target=registers --target=stack --native --native=x86_64-linux --native=x86_64-windows --native=aarch64-linux --runtime --version --help' -- "$cur"))
         return
     fi
 
@@ -53,7 +53,7 @@ _runevm() {
 
     if [[ $cur == -* ]]; then
         COMPREPLY=($(compgen -W '--heap-size --heap-fill --heap-stack --disasm --trace --stats --count
-            --gc-stress --emulate-fork --restore --name --jit=off --jit=baseline --jit=opt --jit=all
+            --gc-stress --check-bytecode --emulate-fork --restore --name --jit=off --jit=baseline --jit=opt --jit=all
             --version --help' -- "$cur"))
         return
     fi

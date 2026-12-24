@@ -246,18 +246,40 @@ int load_program(VM *vm, const char *path, char *err, size_t errlen) {
     uint8_t *data = read_file(f, &size);
     fclose(f);
     if (!data) return fail(err, errlen, "cannot read file");
-    int ok = load_program_mem(vm, data, size, err, errlen);
+    int ok = load_program_mem(vm, data, size, 0, err, errlen);
     free(data);
     return ok;
 }
 
-/* A program from the bytes of a .rbc, which stay the caller's: what
-   load_program does with a file, and a program of runeopt's with the .rbc
-   it carries (docs/native.md). */
+/* --check-bytecode: what the check found of a program, which has been
+   checked, is what program_facts reads of its code alone. 0 and which
+   differs. */
+static int facts_agree(const Program *p, char *err, size_t errlen) {
+    Program q = *p;
+    q.funcs = malloc(p->nfuncs * sizeof *q.funcs);
+    if (!q.funcs) return fail(err, errlen, "out of memory");
+    memcpy(q.funcs, p->funcs, p->nfuncs * sizeof *q.funcs);
+    /* (nothing of the check's left to read) */
+    for (uint32_t i = 0; i < q.nfuncs; i++) { q.funcs[i].maxstack = UINT32_MAX; q.funcs[i].reads_closure = -1; }
+    q.reruns = q.suspends = -1;
+    q.apply_amax = q.apply_nmax = 0;
+    int ok = program_facts(&q, err, errlen);
+    if (ok && (q.reruns != p->reruns || q.suspends != p->suspends || q.apply_amax != p->apply_amax || q.apply_nmax != p->apply_nmax))
+        ok = fail(err, errlen, "--check-bytecode: the program's code read and checked are not the same");
+    for (uint32_t i = 0; ok && i < q.nfuncs; i++)
+        if (q.funcs[i].maxstack != p->funcs[i].maxstack || q.funcs[i].reads_closure != p->funcs[i].reads_closure) {
+            snprintf(err, errlen, "--check-bytecode: the code of %s read and checked are not the same", p->funcs[i].name);
+            ok = 0;
+        }
+    free(q.funcs);
+    return ok;
+}
+
+/* (vm.h says of whom data may be, and when it is trusted) */
 static int unit_export(VM *vm, uint32_t session, int32_t stamp, uint32_t kind, uint32_t index);
 static int unit_session(VM *vm, const uint8_t *s, uint32_t n, uint32_t *out);
 
-int load_program_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_t errlen) {
+int load_program_mem(VM *vm, const uint8_t *data, size_t size, int trusted, char *err, size_t errlen) {
     Reader r = { data, size, 0, 0 };
     Program *p = &vm->prog;
     memset(p, 0, sizeof *p);
@@ -357,9 +379,14 @@ int load_program_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_t
     }
     program_epoch(vm);
 
-    uint8_t *starts = validate_program(p, err, errlen);
-    if (!starts) return 0;
-    free(starts);
+    if (trusted && !vm->check_bytecode) {
+        if (!program_facts(p, err, errlen)) return 0;
+    } else {
+        uint8_t *starts = validate_program(p, err, errlen);
+        if (!starts) return 0;
+        free(starts);
+        if (vm->check_bytecode && !facts_agree(p, err, errlen)) return 0;
+    }
     return vm_isa_after_load(vm, err, errlen);
 }
 
@@ -406,8 +433,9 @@ void program_free_meta(Program *p) {
         free(fn->loops);
         free(fn->live_pc);
         free(fn->live_at);
+        free(fn->live_more);
         fn->reps = NULL; fn->blocks = NULL; fn->loops = NULL;
-        fn->live_pc = NULL; fn->live_at = NULL;
+        fn->live_pc = NULL; fn->live_at = NULL; fn->live_more = NULL;
         fn->nblocks = fn->nloops = fn->nlive = 0;
         fn->has_meta = fn->live_made = 0;
     }
@@ -515,7 +543,7 @@ static void undo(VM *vm, Mark m) {
     Program *p = &vm->prog;
     for (uint32_t i = m.nfuncs; i < p->nfuncs; i++) {
         Function *fn = &p->funcs[i];
-        free(fn->name); free(fn->reps); free(fn->loops); free(fn->live_pc); free(fn->live_at);
+        free(fn->name); free(fn->reps); free(fn->loops); free(fn->live_pc); free(fn->live_at); free(fn->live_more);
         for (uint32_t b = 0; fn->blocks && b < fn->nblocks; b++) free(fn->blocks[b].params);
         free(fn->blocks);
     }
@@ -586,7 +614,6 @@ static int unit_return_function(VM *vm, char *err, size_t errlen) {
 
 int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_t errlen) {
     if (vm->callback_depth) { snprintf(err, errlen, "cannot load a unit inside a foreign callback"); return -1; }
-    if (vm->native) { fail(err, errlen, "a program of native code loads no units"); return -1; }
     Reader r = { data, size, 0, 0 };
     Program *p = &vm->prog;
     if (!need(&r, 8) || memcmp(data, "RUNU", 4) != 0) { fail(err, errlen, "not a unit of Rune bytecode"); return -1; }

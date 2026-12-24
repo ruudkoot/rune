@@ -8,7 +8,7 @@
    External equivalents: `LIBSVM` (`svm-train`/`svm-predict`), scikit-learn
    sklearn.datasets.load_svmlight_file / dump_svmlight_file.
 
-   Area: Machine learning and AI *)
+   Area: Machine learning, NLP, and vision *)
 signature ML_LIBSVM =
 sig
   (* `readSparseSource lim src` streams a LIBSVM sparse dataset from `src` in bounded memory.

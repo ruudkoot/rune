@@ -2,15 +2,18 @@
    build/airgap/kit.rbc and runs on bin/runevm:
 
      kit make --out DIR --version V --vm RUNEVM --vm-stack RUNEVM-STACK --compiler RUNE.RBC --lib LIBDIR
-              --rbc BIG.RBC --stack-rbc BIG-STACK.RBC [--native BIG-NATIVE] [--glibc-max 2.34] [--source DIR]
+              --rbc BIG.RBC --stack-rbc BIG-STACK.RBC [--native BIG-NATIVE] [--runtime DIR] [--glibc-max 2.34]
+              [--source DIR]
      kit test KIT.tar.gz EXPECTED WORKDIR
      kit check-line 'RUNE-BIG ... #cc'
 
    `make` lays out what `make dist` puts in the Linux archive for x86-64 (runtime/x86_64/runevm,
-   lib/rune/rune.rbc, the Basis Library's sources; docs/building.md, Distribution), with what the cases need
-   beside it: the stack VM, the case program for each bytecode and as runeopt's native program, its source,
+   lib/rune/rune.rbc, the Basis Library's sources, and DIR's two files that rune --native links an executable
+   with, lib/rune/runtime; docs/building.md, Distribution), with what the cases need
+   beside it: the stack VM, the case program for each bytecode and as a native executable (rune --native), its source,
    run.sh and README.md from --source (tools/airgap), and the manifest KIT; it writes DIR/rune-big-V.tar.gz. It
-   refuses a binary that asks for a GLIBC_ symbol version above --glibc-max (RHEL 9's 2.34, where the kit runs;
+   refuses a binary that asks for a GLIBC_ symbol version above --glibc-max, or a runtime whose executables
+   would (RHEL 9's 2.34, where the kit runs;
    runtime/sys/glibc_floor.h keeps the VMs there) and names the symbols.
    `test` is make test-airgap-kit: the kit unpacked into WORKDIR and run at 1/1024 of its sizes believing 4 GiB
    free, its summary line, without the version and the check characters, held to the first line of EXPECTED that
@@ -101,6 +104,11 @@ struct
             end
         | _ => NONE
       end) (lines (capture tmp ["objdump", "-T", bin]))
+  (* and of each that an executable linked with a runtime asks for: "func NAME SONAME VERSION" in its table *)
+  fun tableSymbols table =
+    List.mapPartial (fn l => case String.tokens Char.isSpace l of
+                               [_, sym, _, v] => if String.isPrefix "GLIBC_" v then SOME (String.extract (v, 6, NONE), sym) else NONE
+                             | _ => NONE) (lines (readText table))
   fun needed tmp bin =
     List.mapPartial (fn l => case String.tokens Char.isSpace l of ["NEEDED", lib] => SOME lib | _ => NONE)
       (lines (capture tmp ["objdump", "-p", bin]))
@@ -115,7 +123,7 @@ struct
   fun make args =
     let
       val known = ["--out", "--version", "--vm", "--vm-stack", "--compiler", "--lib", "--rbc", "--stack-rbc",
-                   "--native", "--glibc-max", "--source"]
+                   "--native", "--runtime", "--glibc-max", "--source"]
       fun checkOptions (k :: _ :: rest) =
             if List.exists (fn n => n = k) known then checkOptions rest else raise Refused ("unknown option " ^ k)
         | checkOptions [k] = raise Refused (k ^ " needs a value")
@@ -126,11 +134,14 @@ struct
       val compiler = required args "--compiler" and lib = required args "--lib"
       val rbc = required args "--rbc" and stackRbc = required args "--stack-rbc"
       val native = option args "--native"
+      val runtimeFiles = case option args "--runtime" of
+                           SOME dir => List.map (fn n => (dir ^ "/" ^ n, "rune/lib/rune/runtime/" ^ n)) ["librunevm.a", "native-link.txt"]
+                         | NONE => []
       val glibcMax = getOpt (option args "--glibc-max", "2.34")
       val source = getOpt (option args "--source", "tools/airgap")
       val () = List.app (fn f => if exists f then () else raise Refused (f ^ " is missing"))
                  ([vm, vmStack, compiler, rbc, stackRbc, source ^ "/run.sh", source ^ "/README.md", source ^ "/big.sml"]
-                  @ (case native of SOME n => [n] | NONE => []))
+                  @ (case native of SOME n => [n] | NONE => []) @ List.map #1 runtimeFiles)
       val () = if isDir (lib ^ "/basis") then () else raise Refused (lib ^ "/basis is missing")
       val name = "rune-big-" ^ kitVersion
       val () = mkdirs out
@@ -146,6 +157,7 @@ struct
           val () = put (vm, "rune/runtime/x86_64/runevm", SOME 0w493)
           val () = put (vmStack, "rune/runtime/x86_64/runevm-stack", SOME 0w493)
           val () = put (compiler, "rune/lib/rune/rune.rbc", NONE)
+          val () = List.app (fn (src, dst) => (mkdirs (OS.Path.dir (k ^ "/" ^ dst)); put (src, dst, NONE))) runtimeFiles
           val () = copyTree (lib ^ "/basis", k ^ "/rune/lib/basis")
           val () = put (rbc, "progs/big.rbc", NONE)
           val () = put (stackRbc, "progs/big-stack.rbc", NONE)
@@ -157,6 +169,8 @@ struct
                      @ (case native of SOME _ => ["progs/big-native"] | NONE => [])
           (* every binary against the glibc of the machine the kit goes to *)
           val versions = List.map (fn b => (b, glibcSymbols tmp (k ^ "/" ^ b))) bins
+                         @ List.mapPartial (fn (_, f) => if String.isSuffix "native-link.txt" f then SOME (f, tableSymbols (k ^ "/" ^ f)) else NONE)
+                             runtimeFiles
           val over = List.concat (List.map (fn (b, vs) =>
                        List.mapPartial (fn (v, sym) => if above (v, glibcMax) then SOME ("  " ^ b ^ ": " ^ sym ^ "@GLIBC_" ^ v) else NONE) vs)
                        versions)

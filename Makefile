@@ -7,7 +7,7 @@
 #                   bits, SML/NJ 2026.2, Poly/ML, MLKit), HOSTS=mlton one of
 #                   them: only make check-hosts needs them
 #   make            build bin/rune (the self-hosted compiler), bin/runevm, bin/runevm-stack, and
-#                   bin/runedoc and bin/runeopt, which the compiler compiles
+#                   bin/runedoc, which the compiler compiles
 #   make mlton|smlnj-legacy|smlnj32|smlnj-dev|polyml|mlkit   build the compiler with one of them
 #                   (make hosts HOSTS=NAME installs it)
 #   make host-builds  build the compiler with all six (make hosts HOSTS=all)
@@ -21,7 +21,7 @@
 #   make check-campaign  the level campaign: what a campaign's close and a
 #                   pull request run, every test of the tags check and
 #                   nightly but the hosts' and measure
-#   make install    install rune, runevm, runevm-stack, runedoc, runeopt and the basis library under PREFIX
+#   make install    install rune, runevm, runevm-stack, runedoc and the basis library under PREFIX
 #                   (/usr/local as root, ~/.local otherwise); as root nothing
 #                   is built, so run `make` as yourself first
 #   make uninstall  remove them again
@@ -63,8 +63,8 @@
 #                   one is read by the others
 #   make perf       the wall-clock times of tests/perf in the configurations of
 #                   the matrix
-#   make test-native  the suites with every program translated to native code
-#                   by runeopt (docs/native.md); of the tag check: in the
+#   make test-register-native  the native code `rune --native` makes, beside the
+#                   program and in executables (docs/native.md); of the tag check: in the
 #                   level campaign, and a part in make check
 #   make test-register   the suites through runtime/register's first loop and the register
 #                   bytecode (docs/bytecode.md); of the tag check: in the
@@ -133,7 +133,6 @@ RUNEVM  ?= bin/runevm-stack
 # script with RUNE=bin/rune-stack RUNEVM=bin/runevm-stack.
 RUNEVM_REGISTER ?= bin/runevm
 RUNEDOC ?= bin/runedoc
-RUNEOPT ?= bin/runeopt
 
 # The files of the programs the other SML systems build, from the plans
 # committed beside their build files (docs/building.md, How a host gets its
@@ -141,7 +140,7 @@ RUNEOPT ?= bin/runeopt
 # prints them again after an edit of a build file, which scripts/gen-version.sh
 # refuses to build past. Each list is without build/config.sml, which each
 # program loads first, and the program's entry point, which is each system's own.
-PLANS    := rune.plan runeopt.plan runeisa.plan runeffi.plan
+PLANS    := rune.plan runeisa.plan runeffi.plan
 # the plans of the programs Rune alone builds, which no host reads: runedoc,
 # rune-repl, rhc, rprolog, rscheme and rlisp (over which
 # scripts/gen-version.sh --config works out their identities)
@@ -152,14 +151,13 @@ GEN_SML  := lib/compiler/backend/opcodes.sml lib/compiler/backend/prims.sml lib/
 GEN_C    := runtime/isa.h runtime/stack/opcodes.h runtime/prims_table.h runtime/stack/interp_cases.h runtime/stack/interp_labels.h runtime/stack/ops.h runtime/register/regops.h runtime/register/reg_cases.h
 SOURCES_DOC := $(call plan-sources,runedoc.plan)
 SOURCES_REPL := $(call plan-sources,rune-repl.plan)
-SOURCES_OPT := $(call plan-sources,runeopt.plan)
 SOURCES_ISA := $(call plan-sources,runeisa.plan)
 SOURCES_FFI := $(call plan-sources,runeffi.plan)
 SOURCES_RHC := $(call plan-sources,rhc.plan)
 SOURCES_RPROLOG := $(call plan-sources,rprolog.plan)
 SOURCES_RSCHEME := $(call plan-sources,rscheme.plan)
 SOURCES_RLISP := $(call plan-sources,rlisp.plan)
-BUILDFILES := build/rune.mlb build/rune.cm build/polyml-build.sml build/rune-mlkit.mlb build/runeopt.mlb build/runeopt.cm build/runeopt-polyml-build.sml build/runeopt-mlkit.mlb build/runeisa.mlb build/runeisa.cm build/runeisa-polyml-build.sml build/runeisa-mlkit.mlb build/runeffi.mlb build/runeffi.cm build/runeffi-polyml-build.sml build/runeffi-mlkit.mlb
+BUILDFILES := build/rune.mlb build/rune.cm build/polyml-build.sml build/rune-mlkit.mlb build/runeisa.mlb build/runeisa.cm build/runeisa-polyml-build.sml build/runeisa-mlkit.mlb build/runeffi.mlb build/runeffi.cm build/runeffi-polyml-build.sml build/runeffi-mlkit.mlb
 VERSIONGEN := build/config.sml runtime/version.h lib/compiler/config.sml
 BUILDGEN := $(BUILDFILES) $(VERSIONGEN)
 
@@ -169,8 +167,8 @@ BUILDGEN := $(BUILDFILES) $(VERSIONGEN)
 #
 # A VM is the runtime, RT_SRCS and a system layer, with the dispatch loop and
 # the command line on top (runtime/stack/interp.c, runtime/main.c). The runtime is also
-# build/librune.a, which bin/runevm-stack links, and so will a program runeopt
-# makes (docs/native.md); the other VMs compile the same list.
+# build/librune.a, which bin/runevm-stack and bin/runevm link; the other VMs
+# compile the same list.
 #
 # Under MSYS2 the compiler of a MinGW environment (UCRT64, MINGW64,
 # CLANG64) makes programs of Windows, so the VMs are built there as `make
@@ -300,7 +298,7 @@ build/gmp/selected: gmp-force
 	@mkdir -p build/gmp
 	@t=$@.tmp.$$$$; printf '%s\n' '$(GMP_KEY)' > $$t && { cmp -s $$t $@ && rm -f $$t || mv -f $$t $@; }
 gmp-dep: bin/rune-build
-	bin/rune-build build-gmp $(if $(filter x86_64 i686 i386,$(shell uname -m)),--enable-fat) --jobs $(JOBS)
+	bin/rune-build build-gmp $(if $(filter x86_64 i686 i386,$(shell uname -m)),--enable-fat) --with-pic --jobs $(JOBS)
 $(GMP_DIR)/intinf.o: runtime/intinf.c $(RT_HDRS) $(GMP_DIR)/config.mk
 	$(CC) $(CFLAGS) $(RT_INC) $(GMP_FLAGS) -c -o $@ runtime/intinf.c
 
@@ -357,16 +355,16 @@ RUNE_HEAP ?= 67108864
 # bin/rune-repl (docs/repl.md), with ARGS
 RUNE_I = [ "$$1" = -i ] && shift && exec "$$d/rune-repl" "$$@"\n
 
-.PHONY: check-docs-generated test-mutants test-compiler-mutants guard guard-vms guard-weekly test-cache-mutants test-rhc-mutants test-cache-random isa check-isa codecs check-codecs test-ir check-levels check-units test-incremental test-layers test-deps test-dynamic test-build test-install test-dist check-reproducible test-serve basis-cache repl test-repl test-terminal test-diagnostics test-repl-protocol kernel test-kernel dap test-dap test-register test-register-jit test-register-asan vm-census test-census test-gc heapsim check-heapsim check-gcsim check-layouts gcbench check-gcbench templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws runeopt runeopt-host-builds test-opt test-native test-native-stress test-native-asan all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check check-tools quick check-units-steps test-steps test-heap-steps test-native-steps test-register-jit-steps clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall dist test-int64 test-laws-hosts check-hs98 hs-manifest
+.PHONY: check-docs-generated test-mutants test-compiler-mutants guard guard-vms guard-weekly test-cache-mutants test-rhc-mutants test-cache-random isa check-isa codecs check-codecs test-ir check-levels check-units test-incremental test-layers test-deps test-dynamic test-build test-install test-dist check-reproducible test-serve basis-cache repl test-repl test-terminal test-diagnostics test-repl-protocol kernel test-kernel dap test-dap test-register test-register-jit test-register-asan vm-census test-census test-gc heapsim check-heapsim check-gcsim check-layouts gcbench check-gcbench templates check-templates mlkit windows test-windows portability test-portability docs test-doc test-lib test-lib-hosts test-laws all mlton smlnj-legacy smlnj32 smlnj-dev polyml host-builds runedoc vm vm-asan gen test test-all check-cross check-positions check-docs boot bootstrap check check-tools quick check-units-steps test-steps test-heap-steps test-register-jit-steps clean doctor envcheck test-basis perf-check test-stress hosts matrix-quick matrix perf install uninstall dist test-int64 test-laws-hosts check-hs98 hs-manifest
 
-all: vm boot runedoc runeopt runeffi basis-cache
+all: vm boot runedoc runeffi basis-cache
 
 # A library's index, what each of its files provides and requires, is no
 # file: every compile derives it from the library's build file and its
 # sources, and keeps it in its store (LibraryIndex; docs/build.md).
 # the libraries of docs/plans/repl.md (The libraries)
-REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt color geom2d geom3d math/float math/stats css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot graphviz finance logic rational math/algebra math/nt math/realinf math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari compat/pari/plot tensor tensor/io autograd fft fft/autograd fft/plot nn nn/onnx nn/llm ml ml/io ml/relation ml/plot bdd simplex fd graph dot dot/viz graphio graphio/viz sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html astro astro/plot astro/relation bio bio/viz bio/graph bio/rel chem chem/draw gis gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network nlp nlp/speech nlp/viz nlp/rel
-DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval math/algebra math/nt math/float math/stats math/realinf math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari compat/pari/plot dot/viz graphio/viz tensor/io fft/autograd fft/plot nn/onnx nn/llm ml/io ml/relation ml/plot astro/plot astro/relation bio/viz bio/graph bio/rel chem/draw gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network nlp/speech nlp/viz nlp/rel
+REPL_LIBS := collections binary source checksum io unicode encoding idna uri entities random json json/path yaml toml ini sexpr asn1 asn1/xer asn1/jer sgml terminal digest crypto pki tls quic http jsonrpc dap pretty markdown markdown/frontmatter xml regex xlink xinclude xdm xpath xsd relaxng xquery xslt xproc compress archive zip arj lha 7z tar xmldsig formula opc ooxml odf/package odf mathml mathml/draw mathml/eval rdf rdf/http rdf/sqlite riff ogg midi midi/net audio wav flac binfmt binfmt/obj x64 aarch64 native link color geom2d geom3d math/float math/stats css icc exif image png jpeg tiff opentype font draw svg svg/draw pdf pdf/draw pdf/xmp calendar viz plot graphviz finance logic rational math/algebra math/nt math/realinf math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari compat/pari/plot tensor tensor/io autograd fft fft/autograd fft/plot nn nn/onnx nn/llm ml ml/io ml/relation ml/plot bdd simplex fd graph dot dot/viz graphio graphio/viz sqlite csv relation cube zmtp jupyter lsp net/addr net net/sim html astro astro/plot astro/relation bio bio/viz bio/graph bio/rel chem chem/draw gis gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network nlp nlp/speech nlp/viz nlp/rel
+DOCS_DEDICATED_LIBS := random rational bdd simplex fd net/addr net net/sim rdf/http rdf/sqlite midi/net json/path asn1/xer asn1/jer markdown/frontmatter odf/package svg/draw pdf/draw pdf/xmp mathml/draw mathml/eval math/algebra math/nt math/float math/stats math/realinf math/poly math/padic math/linalg math/nf math/csa math/curve math/modform math/lfun compat/pari compat/pari/plot dot/viz graphio/viz binfmt/obj tensor/io fft/autograd fft/plot nn/onnx nn/llm ml/io ml/relation ml/plot astro/plot astro/relation bio/viz bio/graph bio/rel chem/draw gis/io gis/sqlite gis/raster gis/viz gis/geoip gis/network nlp/speech nlp/viz nlp/rel
 DOC_LIBS := $(filter-out $(DOCS_DEDICATED_LIBS),$(REPL_LIBS)) compiler
 ARTIFACT_LIBS := viz plot graphviz gis/viz nlp/viz
 
@@ -411,6 +409,10 @@ bin/rune-compiler-store-tests.rbc: $(RUNE) $(STORE_TEST_SRCS) FORCE
 # the syntax's node ids, the elaborator's witnesses and SourceTy (the linting roadmap's M11)
 bin/rune-compiler-witness-tests.rbc: $(RUNE) tests/compiler/witness-tests.build FORCE
 	$(RUNE) --build tests/compiler/witness-tests.build -o $@
+	touch $@
+# the verifier of the native back end (the ir-and-optimization roadmap's M18)
+bin/rune-native-verify-tests.rbc: $(RUNE) tests/compiler/native-verify.build FORCE
+	$(RUNE) --build tests/compiler/native-verify.build -o $@
 	touch $@
 # Its programs are tests of the runner now (tests/runner/main.sml), which makes
 # what they need: this target is their alias, for one release.
@@ -819,7 +821,7 @@ polyml: bin/rune-polyml
 
 mlkit: bin/rune-mlkit
 
-host-builds: mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit runeopt-host-builds
+host-builds: mlton smlnj-legacy smlnj32 smlnj-dev polyml mlkit
 
 bin/rune-mlton.bin: $(BUILDGEN) $(SOURCES) $(GEN_SML) src/main/mlton-main.sml | build/.doctor-mlton
 	@mkdir -p bin
@@ -836,10 +838,9 @@ bin/rune-smlnj-legacy: $(BUILDGEN) $(SOURCES) $(GEN_SML) Makefile | build/.docto
 	chmod +x $@
 
 # The 32-bit SML/NJ (31-bit int and word) catches code that depends on the
-# width of int. SML/NJ 110.99.9's four builds take turns, since CM keeps the
-# 64-bit's and the 32-bit's in the same .cm directories: rune-smlnj-legacy,
-# rune-smlnj32, runeopt-smlnj-legacy, runeopt-smlnj32, each after the one
-# before it whose SML/NJ is installed, so that where one width alone is
+# width of int. SML/NJ 110.99.9's two builds take turns, since CM keeps the
+# 64-bit's and the 32-bit's in the same .cm directories: rune-smlnj32 after
+# rune-smlnj-legacy where its SML/NJ is installed, so that where one width alone is
 # (make hosts HOSTS=smlnj32, the nightly's job of that host) its builds do
 # not wait for the other's, which could not be made.
 SMLNJ_LEGACY_HERE := $(wildcard $(MLBUILD))
@@ -853,7 +854,6 @@ bin/rune-smlnj32: $(BUILDGEN) $(SOURCES) $(GEN_SML) Makefile | build/.doctor-sml
 # 2026.2 writes CM metadata in .cm, as 110.99.9 does, and that name is fixed
 # in its heap. The group it compiles is a copy under build/smlnj-dev-root
 # whose sources are symlinks, so the binfiles are not the legacy compilers'.
-# The three dev artifacts share that tree and so come one after another.
 bin/rune-smlnj-dev: $(BUILDGEN) $(SOURCES) $(GEN_SML) Makefile | build/.doctor-smlnj-dev
 	@mkdir -p bin
 	cm=$$(sh scripts/smlnj-dev-root.sh build/rune.cm); \
@@ -879,7 +879,7 @@ bin/rune-polyml: bin/rune-polyml.bin Makefile
 
 # MLKit finds its library through SML_LIB and keeps its object files in MLB/
 # beside every source and in the directory it runs from, so its builds of the
-# compiler, runedoc and runeopt come one after another, as SML/NJ's do.
+# compiler and of the other programs come one after another, as SML/NJ's do.
 MLKIT_BUILD = SML_LIB=$(MLKIT_LIB) $(MLKIT) -j $(JOBS)
 
 bin/rune-mlkit.bin: $(BUILDGEN) $(SOURCES) $(GEN_SML) src/main/mlkit-main.sml scripts/mlkit-build-root.sh | build/.doctor-mlkit
@@ -949,7 +949,7 @@ bin/rhc.layer: bin/rhc.rbc bin/runevm $(RHC_SHARE)
 	bin/runevm bin/rhc.rbc --prune-store $@
 	touch $@
 bin/rhc: bin/rhc.rbc bin/rhc.layer bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nif [ -d "$$d/rhc.layer" ]; then exec "$$d/runevm" "$$d/rhc.rbc" --share "$$d/../share/rhc" --snapshot "$$d/rhc.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rhc.rbc" --share "$$d/../share/rhc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nif [ -d "$$d/rhc.layer" ]; then exec "$$d/runevm" "$$d/rhc.rbc" --share "$$d/../share/rhc" --runtime "$$d/../build" --snapshot "$$d/rhc.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rhc.rbc" --share "$$d/../share/rhc" --runtime "$$d/../build" "$$@"\n' > $@
 	chmod +x $@
 check-tools: bin/rhc
 
@@ -988,7 +988,7 @@ bin/rprolog.layer: bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.s
 	bin/runevm --heap-limit 536870912 bin/rprolog.rbc --prune-store $@
 	touch $@
 bin/rprolog: bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.stdlib.layer/.done bin/rprolog.layer bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rprolog" --support "$$d/rprolog.support.layer" "$$@"\nif [ -d "$$d/rprolog.stdlib.layer" ]; then set -- --stdlib "$$d/rprolog.stdlib.layer" "$$@"; fi\nif [ -d "$$d/rprolog.layer" ]; then set -- --snapshot "$$d/rprolog.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rprolog.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rprolog" --runtime "$$d/../build" --support "$$d/rprolog.support.layer" "$$@"\nif [ -d "$$d/rprolog.stdlib.layer" ]; then set -- --stdlib "$$d/rprolog.stdlib.layer" "$$@"; fi\nif [ -d "$$d/rprolog.layer" ]; then set -- --snapshot "$$d/rprolog.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rprolog.rbc" "$$@"\n' > $@
 	chmod +x $@
 check-tools: bin/rprolog
 
@@ -1042,7 +1042,7 @@ bin/rscheme.layer/.done: bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rsc
 	bin/runevm --heap-limit 536870912 bin/rscheme.rbc --prune-store bin/rscheme.layer
 	touch $@
 bin/rscheme: bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.stdlib.layer/.done bin/rscheme.layer/.done bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rscheme" --support "$$d/rscheme.support.layer" --eval-support "$$d/rscheme.eval.layer" "$$@"\nif [ -d "$$d/rscheme.stdlib.layer" ]; then set -- --stdlib "$$d/rscheme.stdlib.layer" "$$@"; fi\nif [ -d "$$d/rscheme.layer" ]; then set -- --snapshot "$$d/rscheme.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rscheme.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rscheme" --runtime "$$d/../build" --support "$$d/rscheme.support.layer" --eval-support "$$d/rscheme.eval.layer" "$$@"\nif [ -d "$$d/rscheme.stdlib.layer" ]; then set -- --stdlib "$$d/rscheme.stdlib.layer" "$$@"; fi\nif [ -d "$$d/rscheme.layer" ]; then set -- --snapshot "$$d/rscheme.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rscheme.rbc" "$$@"\n' > $@
 	chmod +x $@
 check-tools: bin/rscheme
 
@@ -1097,7 +1097,7 @@ bin/rlisp.layer/.done: bin/rlisp.rbc bin/rlisp.support.layer/.done bin/rlisp.eva
 	bin/runevm --heap-limit 536870912 bin/rlisp.rbc --prune-store bin/rlisp.layer
 	touch $@
 bin/rlisp: bin/rlisp.rbc bin/rlisp.support.layer/.done bin/rlisp.eval.layer/.done bin/rlisp.stdlib.layer/.done bin/rlisp.layer/.done bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rlisp" --support "$$d/rlisp.support.layer" "$$@"\nif [ -d "$$d/rlisp.eval.layer" ]; then set -- --eval-support "$$d/rlisp.eval.layer" "$$@"; fi\nif [ -d "$$d/rlisp.stdlib.layer" ]; then set -- --stdlib "$$d/rlisp.stdlib.layer" "$$@"; fi\nif [ -d "$$d/rlisp.layer" ]; then set -- --snapshot "$$d/rlisp.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rlisp.rbc" "$$@"\n' > $@
+	printf '#!/bin/sh\nd=$$(cd "$$(dirname "$$0")" && pwd -P)\nset -- --share "$$d/../share/rlisp" --runtime "$$d/../build" --support "$$d/rlisp.support.layer" "$$@"\nif [ -d "$$d/rlisp.eval.layer" ]; then set -- --eval-support "$$d/rlisp.eval.layer" "$$@"; fi\nif [ -d "$$d/rlisp.stdlib.layer" ]; then set -- --stdlib "$$d/rlisp.stdlib.layer" "$$@"; fi\nif [ -d "$$d/rlisp.layer" ]; then set -- --snapshot "$$d/rlisp.layer" "$$@"; fi\nexec "$$d/runevm" "$$d/rlisp.rbc" "$$@"\n' > $@
 	chmod +x $@
 check-tools: bin/rlisp
 
@@ -1141,7 +1141,7 @@ bin/rune-ffi-generator-check: bin/rune-ffi-generator-check.rbc bin/runevm Makefi
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-ffi-generator-check.rbc" "$$@"\n' > $@
 	chmod +x $@
 .PHONY: test-ffi-generator test-ffi-generator-hosts test-ffi-generator-windows
-test-ffi-generator: $(RUNE) vm $(RUNEOPT) bin/runeffi bin/rune-ffi-generator-check bin/rune-test
+test-ffi-generator: $(RUNE) vm bin/runeffi bin/rune-ffi-generator-check bin/rune-test
 	$(RUNE_TEST) --tier test-ffi-generator
 test-ffi-generator-windows: $(RUNE) windows bin/runeffi bin/rune-ffi-generator-check bin/rune-windows bin/rune-test
 	$(RUNE_TEST) --tier test-ffi-generator-windows
@@ -1168,62 +1168,6 @@ test-ffi-performance-model: $(RUNE) vm FORCE
 	$(RUNE) --library json --library test/unit tests/ffi/performance-model.sml tests/ffi/performance-model-tests.sml -o build/ffi-performance-model.rbc
 	$(RUNEVM_REGISTER) build/ffi-performance-model.rbc
 
-# ---------------------------------------------------------------- runeopt
-# The native code generator (docs/native.md): the sources of
-# runeopt.build, built like the compiler by every host and by the compiler
-# itself (bin/runeopt, on runevm). It reads no library; its wrappers pass
-# instead the directory of the runtime a program is linked with
-# (build/librune.a and build/rune-offsets.s). The SML/NJ builds come after
-# the compiler's: CM keeps them all in the same .cm directories.
-runeopt-host-builds: bin/runeopt-mlton bin/runeopt-smlnj-legacy bin/runeopt-smlnj32 bin/runeopt-smlnj-dev bin/runeopt-polyml bin/runeopt-mlkit
-
-# The translations bin/runevm-native keeps are by the checksum of the bytecode
-# alone: a new runeopt or runtime empties them, or the suites would run the
-# programs the old ones made.
-bin/runeopt-mlton.bin: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) src/main/runeopt-mlton-main.sml | build/.doctor-mlton build/librune.a
-	@mkdir -p bin
-	$(MLTON) -output $@ build/runeopt.mlb
-	rm -rf tests/out/opt-cache tests/out/opt-cache-asan
-
-bin/runeopt-mlton: bin/runeopt-mlton.bin Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runeopt-mlton.bin" --runtime "$$d/../build" "$$@"\n' > $@
-	chmod +x $@
-
-bin/runeopt-smlnj-legacy: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj-legacy $(if $(SMLNJ32_HERE),bin/rune-smlnj32,bin/rune-smlnj-legacy)
-	@mkdir -p bin
-	$(MLBUILD) build/runeopt.cm OptMain.main bin/runeopt-smlnj-legacy.heap
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runeopt-smlnj-legacy.heap" --runtime "$$d/../build" "$$@"\n' "$(SMLNJ)" > $@
-	chmod +x $@
-
-bin/runeopt-smlnj32: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj32 $(if $(SMLNJ_LEGACY_HERE),bin/runeopt-smlnj-legacy,bin/rune-smlnj32)
-	@mkdir -p bin
-	$(MLBUILD32) build/runeopt.cm OptMain.main bin/runeopt-smlnj32.heap
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runeopt-smlnj32.heap" --runtime "$$d/../build" "$$@"\n' "$(SMLNJ32)" > $@
-	chmod +x $@
-
-bin/runeopt-smlnj-dev: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) Makefile | build/.doctor-smlnj-dev bin/rune-smlnj-dev
-	@mkdir -p bin
-	cm=$$(sh scripts/smlnj-dev-root.sh build/runeopt.cm); \
-	  $(MLBUILD_DEV) "$$cm" OptMain.main bin/runeopt-smlnj-dev.heap
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "%s" @SMLload="$$d/runeopt-smlnj-dev.heap" --runtime "$$d/../build" "$$@"\n' "$(SMLNJ_DEV)" > $@
-	chmod +x $@
-
-bin/runeopt-polyml.bin: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) src/main/runeopt-polyml-main.sml | build/.doctor-polyml
-	@mkdir -p bin
-	$(POLYC) -o $@ build/runeopt-polyml-build.sml
-
-bin/runeopt-polyml: bin/runeopt-polyml.bin Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runeopt-polyml.bin" -H $(POLYML_HEAP) --runtime "$$d/../build" "$$@"\n' > $@
-	chmod +x $@
-
-bin/runeopt-mlkit.bin: $(BUILDGEN) $(SOURCES_OPT) $(GEN_SML) src/main/runeopt-mlkit-main.sml scripts/mlkit-build-root.sh | build/.doctor-mlkit bin/rune-mlkit.bin
-	@mkdir -p bin
-	mlb=$$(sh scripts/mlkit-build-root.sh build/runeopt-mlkit.mlb); $(MLKIT_BUILD) -o $@ "$$mlb"
-
-bin/runeopt-mlkit: bin/runeopt-mlkit.bin Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runeopt-mlkit.bin" --runtime "$$d/../build" "$$@"\n' > $@
-	chmod +x $@
-
 # ---------------------------------------------------------------- VM
 vm: bin/runevm-stack bin/runevm
 
@@ -1232,7 +1176,7 @@ build/librune/%.o: runtime/%.c $(RT_HDRS) build/foreign-selected | build/.doctor
 	$(CC) $(CFLAGS) $(RT_INC) $(FFI_FLAGS) -c -o $@ $<
 build/librune/prims.o: runtime/version.h
 
-# Publish metadata atomically: a nested test build can overlap runeopt's read.
+# Publish metadata atomically: a nested test build can overlap a read.
 define foreign_metadata
 	@set -e; rune_ffi_meta=$$(mktemp $(1).XXXXXX); \
 	printf '%s\n' '$(2)' > "$$rune_ffi_meta"; \
@@ -1242,25 +1186,12 @@ endef
 foreign-select:
 	@mkdir -p build
 	$(call foreign_metadata,build/foreign-selected,$(CC) $(CFLAGS) $(FFI_FLAGS) $(FFI_LIBS))
-	$(call foreign_metadata,build/foreign-libs,$(FFI_LIBS))
 build/foreign-selected: foreign-select
 	@:
 
-# native.o is the main of a program runeopt makes and what its code calls
-# (runtime/native/native.c): it is in the library, but nothing of runevm-stack refers to it,
-# so no VM links it. rune-offsets.s is the layout of the VM for the code.
-# Under MinGW the library goes without it: a program of runeopt is for Linux
-# on x86-64, and native.c is written against POSIX.
-NATIVE_OBJ := $(if $(MINGW),,build/librune/native/native.o)
-build/librune.a: $(RT_OBJS) $(NATIVE_OBJ) build/rune-offsets.s
+build/librune.a: $(RT_OBJS)
 	rm -f $@
-	$(AR) rcs $@ $(RT_OBJS) $(NATIVE_OBJ)
-	rm -rf tests/out/opt-cache
-
-build/rune-offsets.s: runtime/native/native_offsets.c runtime/native/native_offsets.h $(RT_HDRS) | build/.doctor-vm
-	@mkdir -p build/librune
-	$(CC) $(CFLAGS) $(RT_INC) -o build/librune/native-offsets runtime/native/native_offsets.c
-	build/librune/native-offsets > $@
+	$(AR) rcs $@ $(RT_OBJS)
 
 bin/runevm-stack: runtime/main.c runtime/stack/interp.c build/librune.a $(VM_HDRS) | build/.doctor-vm
 	@mkdir -p bin
@@ -1282,6 +1213,8 @@ JIT_SRCS_A64 := runtime/register/jit.c runtime/register/jit/a64.c runtime/regist
 HOST_AARCH64 := $(shell [ "$$(uname -s) $$(uname -m)" = "Linux aarch64" ] && echo yes)
 JIT_SRCS := $(if $(filter yes,$(HOST_AARCH64)),$(JIT_SRCS_A64),$(JIT_SRCS_X64))
 JIT_HDRS := runtime/register/jit.h runtime/register/jit/x64.h runtime/register/jit/asm.h runtime/register/jit/masm.h runtime/register/jit/compile.h runtime/register/jit_emit.h runtime/register/jit_cases.h
+# the loader of lib/native's images, which jit.c includes (M13 of the ir-and-optimization roadmap)
+JIT_HDRS += runtime/register/jit/aot.c runtime/register/jit/native_layout.h
 JIT_HDRS += $(if $(filter yes,$(HOST_AARCH64)),runtime/register/jit/a64.h)
 NEW_LOOP := runtime/main.c runtime/register/interp.c runtime/register/debug_loop.c runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS)
 bin/runevm: $(NEW_LOOP) $(GMP_DIR)/intinf.o build/gmp/selected build/librune.a $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) bin/rune-build | build/.doctor-vm
@@ -1292,6 +1225,54 @@ bin/runevm: $(NEW_LOOP) $(GMP_DIR)/intinf.o build/gmp/selected build/librune.a $
 
 bin/runevm-sml: $(NEW_LOOP) build/librune.a $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) | build/.doctor-vm
 	$(CC) $(CFLAGS) -DRUNE_JIT=$(RUNE_JIT) $(RT_INC) -o $@ $(NEW_LOOP) build/librune.a $(VM_LIBS)
+
+# What a native executable is linked with (rune --native -o PROG; lib/native,
+# docs/native.md, Native executables; ir-and-optimization M15, M16):
+# bin/runevm as an archive, build/librunevm.a -- runtime/main.c built as the
+# main of a program linked in (RUNE_EMBEDDED), the register VM's loop and
+# JIT, GMP's arithmetic, the runtime of build/librune.a but the stack's
+# instruction set and the arithmetic without GMP, the entry point
+# (runtime/native/start.c) and what the VM links statically -- and
+# build/native-link.txt, the libraries it needs and what it imports of each
+# (scripts/native-link.sh), so that the compiler links an executable with
+# lib/link from the two alone: no C compiler, assembler or linker is run and
+# no C development file read. For Linux on x86-64. Its objects are compiled
+# apart from the VMs': position-independent and reaching what is not theirs
+# through the global offset table alone (-fPIC -fno-plt), which lib/link
+# undoes for what the archive defines; the VM's own names hidden, so that the
+# compiler may inline and call them directly; the one thread-local variable
+# at its place in the executable; and marked for the shadow stack, which the
+# native code and the JIT's keep to (docs/native.md), not for tracked indirect
+# branches, which they do not.
+EXE_FLAGS := -fPIC -fno-plt -fvisibility=hidden -ftls-model=local-exec -fcf-protection=return
+EXE_SRCS := runtime/main.c runtime/native/start.c runtime/register/interp.c runtime/register/debug_loop.c \
+            runtime/register/isa_regs.c runtime/register/live.c $(JIT_SRCS) \
+            $(filter-out runtime/stack/isa_stack.c,$(RT_SRCS)) runtime/sys/sys_$(SYS).c
+EXE_OBJS := $(patsubst runtime/%.c,build/librunevm/%.o,$(EXE_SRCS))
+build/librunevm/main.o: EXE_FLAGS += -DRUNE_EMBEDDED=1
+build/librunevm/%.o: runtime/%.c $(RT_HDRS) $(NEW_HDRS) $(JIT_HDRS) build/foreign-selected build/gmp/selected $(GMP_DIR)/config.mk | build/.doctor-vm
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) $(EXE_FLAGS) -DRUNE_JIT=$(RUNE_JIT) $(RT_INC) $(GMP_FLAGS) $(FFI_FLAGS) -c -o $@ $<
+build/librunevm/main.o build/librunevm/prims.o: runtime/version.h
+build/librunevm/foreign.o: $(FFI_INPUTS)
+# The archive's recipe and the table's, which AArch64's and make dist's take
+# too: $(1) the compiler, $(2) the libraries.
+define librunevm-a
+rm -f $@
+$(AR) rcs $@ $(filter %.o,$^)
+sh scripts/native-link.sh --static '$(1)' $(2) | while read -r a; do \
+  printf 'open %s\naddlib %s\nsave\nend\n' $@ "$$a" | $(AR) -M || exit 1; done
+endef
+define native-link-txt
+sh scripts/native-link.sh '$(1)' $< $(2) > $@.tmp
+mv $@.tmp $@
+endef
+build/librunevm.a: $(EXE_OBJS) scripts/native-link.sh
+	$(call librunevm-a,$(CC),$(GMP_LDLIBS) $(VM_LIBS))
+build/native-link.txt: build/librunevm.a scripts/native-link.sh
+	$(call native-link-txt,$(CC),$(GMP_LDLIBS) $(VM_LIBS))
+.PHONY: native-runtime
+native-runtime: build/librunevm.a build/native-link.txt
 
 vm-asan: bin/runevm-stack-asan bin/runevm-asan
 
@@ -1433,18 +1414,22 @@ gcbench:
 check-gcbench: bin/rune-test bin/rune-heap-check
 	$(RUNE_TEST) --tier check-gcbench
 
-# runeopt's templates for the layout of values and objects, generated from
-# the JIT's macro-assembler run against the text backend of its assembler
-# (runtime/register/jit/templates.c, asm_text.c; docs/plans/heap-layout.md D11, M3):
-# `make templates` remakes src/opt/x64_layout.sml after a change to masm.c;
-# check-templates (part of test-native) refuses a stale file.
-TEMPLATES_SRCS := runtime/register/jit/templates.c runtime/register/jit/masm.c runtime/register/jit/asm_text.c
-bin/runeopt-templates: $(TEMPLATES_SRCS) runtime/register/jit/masm.h runtime/register/jit/asm.h runtime/register/jit/asm_text.h runtime/native/native_offsets.h $(RT_HDRS) | build/.doctor-vm
+# The runtime's sequences as the native back end makes them, their
+# signature and the register VM's layout, generated from the JIT's
+# macro-assembler run against the SML backend of its assembler
+# (runtime/register/jit/templates.c, asm_sml.c; M13 of the
+# ir-and-optimization roadmap, R32): `make templates` remakes them after a
+# change to masm.c or to a layout; check-templates refuses a stale file.
+NATIVE_TEMPLATES_SRCS := runtime/register/jit/templates.c runtime/register/jit/masm.c runtime/register/jit/asm_sml.c
+bin/runenative-templates: $(NATIVE_TEMPLATES_SRCS) runtime/register/jit/masm.h runtime/register/jit/asm.h runtime/register/jit/asm_sml.h runtime/register/jit/native_layout.h runtime/native/native_offsets.h $(RT_HDRS) $(NEW_HDRS) | build/.doctor-vm
 	@mkdir -p bin
-	$(CC) $(CFLAGS) -DRUNE_ASM_TEXT -DRUNE_JIT=1 $(RT_INC) -o $@ $(TEMPLATES_SRCS)
-templates: bin/runeopt-templates
-	bin/runeopt-templates > src/opt/x64_layout.sml
-check-templates: bin/runeopt-templates bin/rune-test bin/rune-native-check
+	$(CC) $(CFLAGS) -DRUNE_ASM_SML -DRUNE_JIT=1 $(RT_INC) -o $@ $(NATIVE_TEMPLATES_SRCS)
+templates: bin/runenative-templates
+	bin/runenative-templates > lib/native/native_sequences.sml
+	bin/runenative-templates --aarch64 > lib/native/native_sequences_a64.sml
+	bin/runenative-templates --signature > lib/native/native_sequences_sig.sml
+	bin/runenative-templates --layout > lib/native/native_layout.sml
+check-templates: bin/runenative-templates bin/rune-test bin/rune-native-check
 	$(RUNE_TEST) --tier check-templates
 
 # ---------------------------------------------------------- Windows (apart)
@@ -1546,6 +1531,40 @@ bin/runevm32.exe: $(WIN_NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(GMP_CROSS_TOOL) build
 	  --cflags='$(WINCFLAGS) $(WINCFLAGS32) $(FFI_WIN32_FLAGS)' --ldlibs='$(WIN_LIBS) $(FFI_WIN32_LIBS)' --config build/gmp/windows32 --out $@ --windows \
 	  --objects build/runevm-x86.o \
 	  --sources $(WIN_NEW_SRCS) --headers $(VM_HDRS) $(NEW_HDRS) Makefile
+
+# What a native executable for Windows is linked with (rune
+# --native=x86_64-windows -o PROG; ir-and-optimization M20), in
+# build/x86_64-windows: librunevm.a, bin/runevm.exe as an archive, with its
+# main that of a program linked in (RUNE_EMBEDDED) and in it the start file
+# and the members of mingw-w64's libraries that it needs; and native-link.txt,
+# what it imports of Windows' DLLs (scripts/native-link-windows.sh), so that
+# the compiler links an executable with lib/link from the two alone, on Linux
+# as on Windows. GMP and libffi as bin/runevm.exe has them.
+WIN_EXE := build/x86_64-windows
+WIN_EXE_OBJS := $(patsubst runtime/%.c,$(WIN_EXE)/librunevm/%.o,$(WIN_NEW_SRCS))
+# (read when a recipe runs, once configure-gmp has written it)
+win_exe_gmp = $(shell sed -n 's/^$(1) := //p' $(WIN_EXE)/gmp/config.mk)
+$(WIN_EXE)/gmp/config.mk: $(GMP_CROSS_TOOL) $(wildcard $(GMP_WIN64_PREFIX)/include/gmp.h $(GMP_WIN64_PREFIX)/lib/libgmp.a $(GMP_WIN64_PREFIX)/rune-gmp.json) | build/.doctor-windows
+	bin/rune-build configure-gmp --mode '$(GMP)' --prefix '$(GMP_WIN64_PREFIX)' --cc '$(WINCC)' --cflags '$(WINCFLAGS)' --out $(WIN_EXE)/gmp
+# (the table's recipe, which makes the archive too, touched last, or it would
+# be older than what it waits for; make dist's takes it: $(1) GMP's library)
+define native-link-windows-txt
+rm -f $(@D)/librunevm.a
+$(patsubst %gcc,%ar,$(WINCC)) rcsD $(@D)/librunevm.a $(filter %.o,$^)
+sh scripts/native-link-windows.sh '$(WINCC)' $(@D)/librunevm.a $(1) $(WIN_LIBS) $(FFI_WIN64_LIBS) > $@.tmp
+mv $@.tmp $@
+touch $(@D)/librunevm.a
+endef
+$(WIN_EXE)/librunevm/main.o: WINCFLAGS += -DRUNE_EMBEDDED=1
+$(WIN_EXE)/librunevm/%.o: runtime/%.c $(RT_HDRS) $(NEW_HDRS) $(JIT_HDRS) build/foreign-win64-selected $(WIN_EXE)/gmp/config.mk | build/.doctor-windows
+	@mkdir -p $(dir $@)
+	$(WINCC) $(WINCFLAGS) -DRUNE_JIT=1 $(RT_INC) $(call win_exe_gmp,GMP_CPPFLAGS) -include $(WIN_EXE)/gmp/config.h $(FFI_WIN64_FLAGS) -c -o $@ $<
+$(WIN_EXE)/librunevm/main.o $(WIN_EXE)/librunevm/prims.o: runtime/version.h
+$(WIN_EXE)/native-link.txt: $(WIN_EXE_OBJS) $(FFI_WIN64_LIBS) scripts/native-link-windows.sh
+	$(call native-link-windows-txt,$(call win_exe_gmp,GMP_LDLIBS))
+$(WIN_EXE)/librunevm.a: $(WIN_EXE)/native-link.txt ;
+.PHONY: native-runtime-windows
+native-runtime-windows: $(WIN_EXE)/librunevm.a $(WIN_EXE)/native-link.txt
 
 # The suites on the Windows VMs of both bytecodes: the stack one compiled
 # by bin/rune-stack, the register one by bin/rune, each on its two VMs
@@ -1668,6 +1687,45 @@ bin/runevm-aarch64: bin/runevm-aarch64.bin Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec %s "$$d/runevm-aarch64.bin" "$$@"\n' '$(QEMUA64) -L $(A64ROOT)' > $@
 	chmod +x $@
 
+# What a native executable for AArch64 is linked with (rune
+# --native=aarch64-linux -o PROG; ir-and-optimization M21), as
+# build/librunevm.a and build/native-link.txt are for x86-64, in
+# build/aarch64-linux: on such a machine by its own compiler, elsewhere with
+# the cross toolchain and the GMP of bin/runevm-aarch64 (and as it, without
+# libffi). Its calls of the shared libraries go through lib/link's stubs, not
+# the global offset table (no -fno-plt), and it asks libgcc for nothing
+# (-mno-outline-atomics; runtime/native/start.c has __clear_cache).
+A64EXE := build/aarch64-linux
+A64EXE_FLAGS := -fPIC -fvisibility=hidden -ftls-model=local-exec -mno-outline-atomics
+A64EXE_SRCS := runtime/native/start.c $(NEW_SRCS_A64)
+A64EXE_OBJS := $(patsubst runtime/%.c,$(A64EXE)/librunevm/%.o,$(A64EXE_SRCS))
+ifeq ($(HOST_AARCH64),yes)
+A64EXE_CC = $(CC)
+A64EXE_GMP := $(GMP_DIR)
+A64EXE_DEFS = -DRUNE_JIT=$(RUNE_JIT) $(FFI_FLAGS)
+A64EXE_LIBS = $(VM_LIBS)
+A64EXE_NEEDS := $(GMP_DIR)/config.mk build/gmp/selected build/foreign-selected | build/.doctor-vm
+else
+A64EXE_CC = $(A64CC) -Qunused-arguments $(A64FLAGS)
+A64EXE_GMP := build/gmp/aarch64
+A64EXE_DEFS = -DRUNE_JIT=1
+A64EXE_LIBS = -lm
+A64EXE_NEEDS := | bin/runevm-aarch64.bin
+endif
+# (GMP's configuration is made with the VM: read when a recipe runs)
+a64exe-gmp = $$(sed -n 's/^GMP_$(1) := //p' $(A64EXE_GMP)/config.mk)
+$(A64EXE)/librunevm/main.o: A64EXE_FLAGS += -DRUNE_EMBEDDED=1
+$(A64EXE)/librunevm/main.o $(A64EXE)/librunevm/prims.o: runtime/version.h
+$(A64EXE)/librunevm/%.o: runtime/%.c $(RT_HDRS) $(NEW_HDRS) $(JIT_HDRS) runtime/register/jit/a64.h Makefile $(A64EXE_NEEDS)
+	@mkdir -p $(dir $@)
+	$(A64EXE_CC) $(CFLAGS) $(A64EXE_FLAGS) $(A64EXE_DEFS) $(RT_INC) $(call a64exe-gmp,CPPFLAGS) -include $(A64EXE_GMP)/config.h -c -o $@ $<
+$(A64EXE)/librunevm.a: $(A64EXE_OBJS) scripts/native-link.sh
+	$(call librunevm-a,$(A64EXE_CC),$(call a64exe-gmp,LDLIBS) $(A64EXE_LIBS))
+$(A64EXE)/native-link.txt: $(A64EXE)/librunevm.a scripts/native-link.sh
+	$(call native-link-txt,$(A64EXE_CC),$(call a64exe-gmp,LDLIBS) $(A64EXE_LIBS))
+.PHONY: native-runtime-aarch64
+native-runtime-aarch64: $(A64EXE)/librunevm.a $(A64EXE)/native-link.txt
+
 # Explicit FFI acceptance VMs have independent configurations. They always use
 # the pinned target library; ordinary portability and FFI=no builds stay usable
 # without provisioning it. CrossVM hashes both archive and ownership receipt.
@@ -1746,6 +1804,38 @@ bin/dist/runevm-ppc64: $(NEW_SRCS_X64) $(VM_HDRS) $(NEW_HDRS) Makefile $(GMP_CRO
 	  --cflags='$(CFLAGS) $(DIST_PPCFLAGS)' --runner '$(QEMUPPC) -L $(PPCROOT)' --config build/gmp/ppc64-dist --out $@ \
 	  --sources $(NEW_SRCS_X64) --headers $(VM_HDRS) $(NEW_HDRS) Makefile
 
+# What an installed release makes native executables with (rune --native;
+# docs/native.md; docs/building.md, Distribution): the runtimes above for the
+# three targets, each in build/dist/TARGET with the GMP of the VM make dist
+# ships for that machine linked in, since an executable, like the VM, has to
+# run where there is no libgmp. Only GMP's arithmetic is compiled again.
+DIST_EXE := build/dist
+DIST_NATIVE := x86_64-linux x86_64-windows aarch64-linux
+# (what the VM's build found of GMP: read when a recipe runs)
+dist-gmp = $$(sed -n 's/^GMP_$(2) := //p' build/gmp/$(1)-dist/config.mk)
+$(DIST_EXE)/x86_64-linux/intinf.o: runtime/intinf.c $(RT_HDRS) bin/dist/runevm
+	@mkdir -p $(@D)
+	$(CC) $(CFLAGS) $(EXE_FLAGS) -DRUNE_JIT=$(RUNE_JIT) $(RT_INC) $(call dist-gmp,native,CPPFLAGS) -include build/gmp/native-dist/config.h $(FFI_FLAGS) -c -o $@ $<
+$(DIST_EXE)/x86_64-linux/librunevm.a: $(filter-out %/intinf.o,$(EXE_OBJS)) $(DIST_EXE)/x86_64-linux/intinf.o scripts/native-link.sh
+	$(call librunevm-a,$(CC),$(call dist-gmp,native,LDLIBS) $(VM_LIBS))
+$(DIST_EXE)/x86_64-linux/native-link.txt: $(DIST_EXE)/x86_64-linux/librunevm.a scripts/native-link.sh
+	$(call native-link-txt,$(CC),$(call dist-gmp,native,LDLIBS) $(VM_LIBS))
+$(DIST_EXE)/x86_64-windows/intinf.o: runtime/intinf.c $(RT_HDRS) bin/dist/runevm.exe
+	@mkdir -p $(@D)
+	$(WINCC) $(WINCFLAGS) -DRUNE_JIT=1 $(RT_INC) $(call dist-gmp,windows64,CPPFLAGS) -include build/gmp/windows64-dist/config.h $(FFI_WIN64_FLAGS) -c -o $@ $<
+$(DIST_EXE)/x86_64-windows/native-link.txt: $(filter-out %/intinf.o,$(WIN_EXE_OBJS)) $(DIST_EXE)/x86_64-windows/intinf.o $(FFI_WIN64_LIBS) scripts/native-link-windows.sh
+	$(call native-link-windows-txt,$(call dist-gmp,windows64,LDLIBS))
+$(DIST_EXE)/x86_64-windows/librunevm.a: $(DIST_EXE)/x86_64-windows/native-link.txt ;
+$(DIST_EXE)/aarch64-linux/intinf.o: runtime/intinf.c $(RT_HDRS) bin/dist/runevm-aarch64
+	@mkdir -p $(@D)
+	$(A64EXE_CC) $(CFLAGS) $(A64EXE_FLAGS) $(A64EXE_DEFS) $(RT_INC) $(call dist-gmp,aarch64,CPPFLAGS) -include build/gmp/aarch64-dist/config.h -c -o $@ $<
+$(DIST_EXE)/aarch64-linux/librunevm.a: $(filter-out %/intinf.o,$(A64EXE_OBJS)) $(DIST_EXE)/aarch64-linux/intinf.o scripts/native-link.sh
+	$(call librunevm-a,$(A64EXE_CC),$(call dist-gmp,aarch64,LDLIBS) $(A64EXE_LIBS))
+$(DIST_EXE)/aarch64-linux/native-link.txt: $(DIST_EXE)/aarch64-linux/librunevm.a scripts/native-link.sh
+	$(call native-link-txt,$(A64EXE_CC),$(call dist-gmp,aarch64,LDLIBS) $(A64EXE_LIBS))
+.PHONY: native-runtime-dist
+native-runtime-dist: $(foreach t,$(DIST_NATIVE),$(DIST_EXE)/$(t)/librunevm.a $(DIST_EXE)/$(t)/native-link.txt)
+
 # The PowerPC VM runs under an emulator and is about ten times slower, so the
 # Basis suite gets longer than the two minutes a program is otherwise given:
 # the largest of the monomorphic tests takes 34 s here and about six minutes
@@ -1812,14 +1902,14 @@ test-gc: $(RUNE) vm bin/rune-test | build/.doctor-check
 	$(RUNE_TEST) --tier test-gc
 
 # tests/lang with bin/rune and with each of the six host builds, and the
-# bytecode of every program, the compiler, runedoc and runeopt from all
+# bytecode of every program, the compiler and runedoc from all
 # seven builds compared (cross/*). They need the six hosts (make hosts
 # HOSTS=all): the host builds' tests are of the hosts' suites (make
 # check-hosts; cross/* is HOSTS=cross), never part of make check.
 test-all: host-builds vm bin/rune-test | build/.doctor-check
 	$(RUNE_TEST) --tier test-all
 
-check-cross: host-builds bin/rune-boot bin/runedoc-boot bin/runeopt-boot bin/rune.stack.rbc bin/runedoc.stack.rbc bin/runeopt.stack.rbc bin/runevm-stack bin/rune-test | build/.doctor-check
+check-cross: host-builds bin/rune-boot bin/runedoc-boot bin/rune.stack.rbc bin/runedoc.stack.rbc bin/runevm-stack bin/rune-test | build/.doctor-check
 	$(RUNE_TEST) --tier check-cross
 
 # Every instruction says where it came from, and the line is one the file has.
@@ -1965,7 +2055,7 @@ check-docs: check-docs-generated bin/rune-test bin/rune-doc-check
 
 check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNE_STACK) --basis-check
-	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/cpp/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/language/lisp/*/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml lib/net/*.sml lib/net/addr/*.sml lib/net/sim/*.sml lib/rdf/http/*.sml lib/rdf/sqlite/*.sml lib/midi/net/*.sml lib/json/path/*.sml lib/asn1/xer/*.sml lib/asn1/jer/*.sml lib/markdown/frontmatter/*.sml lib/odf/package/*.sml lib/svg/draw/*.sml lib/pdf/draw/*.sml lib/pdf/xmp/*.sml lib/mathml/draw/*.sml lib/mathml/eval/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
+	$(RUNEDOC) --lint lib/basis/*.sml lib/random/*.sml lib/rational/*.sml lib/bdd/*.sml lib/simplex/*.sml lib/fd/*.sml lib/test/property/*.sml lib/test/property/basis/*.sml lib/test/property/basis/*/*.sml lib/test/unit/*.sml lib/test/runner/*.sml lib/language/c/*.sml lib/language/cpp/*.sml lib/language/haskell/*.sml lib/language/prolog/*/*.sml lib/language/scheme/*/*.sml lib/language/lisp/*/*.sml lib/ffi/model/*.sml lib/ffi/marshal/*.sml lib/ffi/runtime/*.sml lib/sdl/*.sml lib/ffi/win32/common/*.sml lib/ffi/win32/native/*.sml lib/ffi/win32/sdldriver/*.sml lib/ffi/win32/model/*.sml lib/ffi/win32/mock/*.sml lib/net/*.sml lib/net/addr/*.sml lib/net/sim/*.sml lib/rdf/http/*.sml lib/rdf/sqlite/*.sml lib/midi/net/*.sml lib/json/path/*.sml lib/asn1/xer/*.sml lib/asn1/jer/*.sml lib/markdown/frontmatter/*.sml lib/odf/package/*.sml lib/svg/draw/*.sml lib/pdf/draw/*.sml lib/pdf/xmp/*.sml lib/mathml/draw/*.sml lib/mathml/eval/*.sml $(foreach l,$(REPL_LIBS),lib/$(l)/*.sml) lib/compiler/*.sml lib/compiler/*/*.sml lib/native/backend/*.sml src/*/*.sml && echo "lint-docs: OK (the comments of the libraries and of src are in the language of doc comments)"
 	$(RUNEDOC) $(DOCS_BASIS) --check
 	$(RUNEDOC) $(DOCS_RANDOM) --check
 	$(RUNEDOC) $(DOCS_RATIONAL) --check
@@ -1998,6 +2088,7 @@ check-docs-generated: $(RUNE) $(RUNEDOC) FORCE
 	$(RUNEDOC) $(DOCS_RDF_SQLITE) --check
 	$(RUNEDOC) $(DOCS_MIDI_NET) --check
 	$(RUNEDOC) $(DOCS_JSON_PATH) --check
+	$(RUNEDOC) $(DOCS_BINFMT_OBJ) --check
 	$(RUNEDOC) $(DOCS_ASN1_XER) --check
 	$(RUNEDOC) $(DOCS_ASN1_JER) --check
 	$(RUNEDOC) $(DOCS_MARKDOWN_FRONTMATTER) --check
@@ -2097,6 +2188,9 @@ DOCS_RDF_SQLITE := --lib lib --library rdf/sqlite --out docs/lib/rdf-sqlite --ba
 DOCS_MIDI_NET := --lib lib --library midi/net --out docs/lib/midi-net --basis-docs ../basis \
                  --library-docs binary ../binary --library-docs net/addr ../net-addr --library-docs net ../net --library-docs midi ../midi \
                  --conventions ../conventions.md
+DOCS_BINFMT_OBJ := --lib lib --library binfmt/obj --out docs/lib/binfmt-obj --basis-docs ../basis \
+                   --library-docs binary ../binary --library-docs unicode ../unicode --library-docs digest ../digest --library-docs compress ../compress --library-docs pretty ../pretty --library-docs json ../json --library-docs binfmt ../binfmt \
+                   --conventions ../conventions.md
 DOCS_JSON_PATH := --lib lib --library json/path --out docs/lib/json-path --basis-docs ../basis \
                   --library-docs collections ../collections --library-docs unicode ../unicode --library-docs regex ../regex --library-docs json ../json \
                   --conventions ../conventions.md
@@ -2328,7 +2422,10 @@ docs_lib = --lib lib --library $(1) --out docs/lib/$(1) --basis-docs ../basis \
            $(if $(filter audio,$(1)),--library-docs binary ../binary --library-docs random ../random --library-docs rational ../rational --library-docs math/float ../math/float) \
            $(if $(filter wav,$(1)),--library-docs binary ../binary --library-docs io ../io --library-docs riff ../riff --library-docs audio ../audio) \
            $(if $(filter flac,$(1)),--library-docs binary ../binary --library-docs io ../io --library-docs unicode ../unicode --library-docs digest ../digest --library-docs checksum ../checksum --library-docs ogg ../ogg --library-docs audio ../audio) \
-           $(if $(filter binfmt,$(1)),--library-docs binary ../binary --library-docs unicode ../unicode --library-docs digest ../digest --library-docs compress ../compress --library-docs pretty ../pretty --library-docs json ../json) \
+           $(if $(filter binfmt,$(1)),--library-docs binary ../binary --library-docs unicode ../unicode --library-docs digest ../digest) \
+           $(if $(filter x64,$(1)),--library-docs binary ../binary) \
+           $(if $(filter native,$(1)),--library-docs binary ../binary --library-docs x64 ../x64 --library-docs aarch64 ../aarch64) \
+           $(if $(filter link,$(1)),--library-docs binary ../binary --library-docs collections ../collections --library-docs aarch64 ../aarch64 --library-docs binfmt ../binfmt) \
            $(if $(filter exif,$(1)),--library-docs binary ../binary --library-docs collections ../collections) \
            $(if $(filter xml,$(1)),--library-docs collections ../collections --library-docs unicode ../unicode --library-docs encoding ../encoding --library-docs uri ../uri --library-docs entities ../entities --library-docs pretty ../pretty --library-docs source ../source --library-docs io ../io --library-docs css ../css) \
            $(if $(filter xlink,$(1)),--library-docs uri ../uri --library-docs xml ../xml) \
@@ -2561,6 +2658,11 @@ DOCS_OVERVIEW := --lib lib --overview docs/lib \
 	--library-page ml/plot ml-plot \
 	--library-page compiler \
 	--library-page binfmt \
+	--library-page binfmt/obj binfmt-obj \
+	--library-page x64 \
+	--library-page aarch64 \
+	--library-page native \
+	--library-page link \
 	--library-page language/c \
 	--library-page language/cpp \
 	--library-page language/haskell \
@@ -2622,6 +2724,7 @@ docs: $(RUNEDOC) $(RUNE) $(RUNEVM_REGISTER) FORCE
 	$(RUNEDOC) $(DOCS_RDF_SQLITE)
 	$(RUNEDOC) $(DOCS_MIDI_NET)
 	$(RUNEDOC) $(DOCS_JSON_PATH)
+	$(RUNEDOC) $(DOCS_BINFMT_OBJ)
 	$(RUNEDOC) $(DOCS_ASN1_XER)
 	$(RUNEDOC) $(DOCS_ASN1_JER)
 	$(RUNEDOC) $(DOCS_MARKDOWN_FRONTMATTER)
@@ -2732,11 +2835,6 @@ test-lib-hosts: FORCE bin/rune-test
 test-laws-hosts: $(RUNEDOC) FORCE bin/rune-test bin/rune-laws-hosts
 	RUNEDOC=$(RUNEDOC) bin/rune-laws-hosts
 
-# The native code generator's own tests (tests/opt): after the suites, whose
-# programs it checks and disassembles.
-test-opt: $(RUNEOPT) $(RUNE) vm build/librune.a bin/rune.stack.rbc bin/runedoc.stack.rbc bin/rune-native-check bin/rune-test
-	RUNEOPT=$(RUNEOPT) $(RUNE_TEST) --tier test-opt
-
 # The scaling guard (tests/runner/scale.sml; docs/testing.md, The scaling
 # guard): each shape of big datatype and match compiled at 2,000 and 8,000
 # on each path, each stage's instructions and bytes held to growing less
@@ -2772,58 +2870,31 @@ test-stress: $(RUNE) vm bin/rune-matrix bin/rune-test | build/.doctor-check
 	GC_STRESS_BASIS=$(GC_STRESS_BASIS) $(RUNE_TEST) --tier test-stress
 
 # ------------------------------------------------------------- native code
-# The suites with every program translated by runeopt and run as native
-# code (docs/native.md, Tests). bin/runevm-native takes what runevm-stack takes and
-# does so (tests/runner/nativevm.sml), keeping each translation by the checksum
-# of its bytecode, so every runner takes it as --vm. test-native runs
-# tests/lang (tests/opt-skip.txt lists what native code does not do yet, and
-# why) and the Basis Library suite (the rune:opt configuration) that way,
-# checks that every program of tests/lang counts what runevm-stack counts, that
-# the compiler, translated, compiles itself to bin/rune.stack.rbc, and that the
-# debug information of those programs and the compiler is their line table
-# (tests/runner/nativechecks.sml), and gdb and lldb stop where it says. Programs of
-# runeopt are for Linux on x86-64: elsewhere it says so and does nothing.
+# Native code is made for Linux on x86-64 (docs/native.md). Its tests, of the
+# tag test-register-native, are beside the register VM's.
 NATIVE_HOST := $(shell [ "$$(uname -s) $$(uname -m)" = "Linux x86_64" ] && echo yes)
 
-NATIVE_VM_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/nativevm.sml tests/runner/nativevm-main.sml
-bin/runevm-native.rbc: $(RUNE) $(NATIVE_VM_SRCS) FORCE
-	$(RUNE) --library test/runner --library binary --library digest $(NATIVE_VM_SRCS) -o $@
-bin/runevm-native: bin/runevm-native.rbc bin/runevm Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" "$$d/runevm-native.rbc" "$$d/.." "$$@"\n' > $@
-	chmod +x $@
-
 ifeq ($(NATIVE_HOST),yes)
-# test-native-steps reads the stack compiler's bytecode of every program of
-# tests/lang in tests/out, which the runner's tier makes first.
-test-native: bin/runevm-native bin/runeopt bin/runeopt-templates bin/rune-native-check build/librune.a $(RUNE) vm bin/rune.stack.rbc bin/rune-test | build/.doctor-native
-	$(RUNE_TEST) --tier test-native
-# Compatibility entry point for the native generator's count/debug/bootstrap checks.
-test-native-steps: bin/runevm-native bin/runeopt bin/runeopt-templates bin/rune-native-check build/librune.a $(RUNE) vm bin/rune.stack.rbc bin/rune-test | build/.doctor-native
-	$(RUNE_TEST) 'native/code/*'
+# what `rune --native -o PROG` links an executable with (docs/native.md,
+# Native executables)
+all: native-runtime
 
-# Extra stress ways use the same cases and limits as the normal native way.
-test-native-stress: bin/runevm-native bin/runeopt build/librune.a $(RUNE) vm bin/rune-matrix bin/rune-test | build/.doctor-native
-	GC_STRESS_BASIS=$(GC_STRESS_BASIS) $(RUNE_TEST) --tier test-native-stress
-
-ASAN_CFLAGS := -std=c17 -g -O1 -Wall -Wextra -fsanitize=address,undefined -fno-omit-frame-pointer
-
-build/asan/librune.a: build/foreign-selected $(RT_SRCS) runtime/sys/sys_$(SYS).c runtime/native/native.c build/rune-offsets.s $(VM_HDRS) | build/.doctor-asan
-	@mkdir -p build/asan/obj
-	for f in $(RT_SRCS) runtime/sys/sys_$(SYS).c runtime/native/native.c; do \
-	  $(CC) $(ASAN_CFLAGS) $(RT_INC) $(FFI_FLAGS) -c -o build/asan/obj/$$(basename $$f .c).o $$f || exit 1; done
-	cp build/rune-offsets.s build/asan/rune-offsets.s
-	cp build/foreign-libs build/asan/foreign-libs
-	rm -f $@
-	$(AR) rcs $@ build/asan/obj/*.o
-	rm -rf tests/out/opt-cache-asan
-
-test-native-asan: bin/runevm-native bin/runeopt build/asan/librune.a $(RUNE) vm bin/rune-test | build/.doctor-native
-	$(RUNE_TEST) --tier test-native-asan
-
-else
-test-native test-native-steps test-native-stress test-native-asan:
-	@echo "$@: runeopt makes programs for Linux on x86-64, and this is not one: nothing to test"
+# rune's native code (rune --native), as an image beside the program and in
+# executables: every program of tests/lang, tests/perf and the Basis Library
+# suite against runevm, their debug information, and the compiler as an
+# executable compiling itself to bin/rune.rbc's bytes. Of the tag check: in
+# the level campaign, and a part of it in make check.
+.PHONY: test-register-native
+test-register-native: $(RUNE) vm native-runtime bin/rune-test bin/rune-native-check | build/.doctor-native
+	$(RUNE_TEST) --tier test-register-native
 endif
+
+# runeopt, the translator of the stack bytecode to native code through as and
+# cc, is gone (ir-and-optimization M19): what still asks for it is told what
+# took its place.
+.PHONY: runeopt test-opt test-native
+runeopt bin/runeopt bin/runevm-native test-opt test-native:
+	@echo "$@: runeopt is gone; rune --native makes native code, and --native of rhc, rprolog, rscheme and rlisp (docs/native.md); make test-register-native tests it" >&2; exit 1
 
 # HOSTS names what `make hosts` installs: the Rune release by default, `all`
 # for it and the six SML hosts, or some of rune mlton smlnj-legacy smlnj32
@@ -2954,7 +3025,7 @@ bin/rune.rbc: $(BOOTSTRAP_RUNE) $(BOOT_SRCS) rune.plan $(wildcard lib/basis/*.sm
 	@mkdir -p build/bootstrap && cat $(ISA_OUT) | cksum > build/bootstrap/previous.isa
 
 # The same compiler in the stack bytecode, which runevm-stack runs: what the
-# suites of the stack VM, runeopt's translations and its budgets are made of.
+# suites of the stack VM and its budgets are made of.
 bin/rune.stack.rbc: $(BOOTSTRAP_RUNE) $(BOOT_SRCS) rune.plan $(wildcard lib/basis/*.sml lib/basis/library.build)
 	$(BOOTSTRAP_RUNE) --target=stack --lint --mid-roundtrip --build rune.build --whole --no-cache -o $@
 
@@ -3028,7 +3099,7 @@ bin/runedoc.rbc: bin/rune bin/rune.rbc $(DOC_SRCS)
 	bin/rune -o $@ $(DOC_SRCS)
 
 # runedoc in the stack bytecode, which the budgets of runevm-stack measure
-# (bin/rune-budget --stack) and runeopt translates (tests/opt).
+# (bin/rune-budget --stack).
 bin/runedoc.stack.rbc: bin/rune bin/rune.rbc $(DOC_SRCS)
 	bin/rune --target=stack -o $@ $(DOC_SRCS)
 
@@ -3041,39 +3112,18 @@ bin/runedoc: bin/runedoc-boot
 
 runedoc: bin/runedoc
 
-# runeopt compiled by the self-hosted compiler.
-OPT_SRCS := build/config.sml $(SOURCES_OPT) src/main/runeopt-rune-main.sml
-
-bin/runeopt.rbc: bin/rune bin/rune.rbc $(OPT_SRCS)
-	bin/rune -o $@ $(OPT_SRCS)
-
-# runeopt in the stack bytecode, which runeopt itself translates in the
-# cross-check of its builds (tests/runner/oracles.sml (cross)).
-bin/runeopt.stack.rbc: bin/rune bin/rune.rbc $(OPT_SRCS)
-	bin/rune --target=stack -o $@ $(OPT_SRCS)
-
-bin/runeopt-boot: bin/runeopt.rbc Makefile
-	printf '#!/bin/sh\nd=$$(dirname "$$0")\nexec "$$d/runevm" --heap-size $(RUNE_HEAP) "$$d/runeopt.rbc" --runtime "$$d/../build" "$$@"\n' > $@
-	chmod +x $@
-	rm -rf tests/out/opt-cache tests/out/opt-cache-asan
-
-bin/runeopt: bin/runeopt-boot
-	ln -sf runeopt-boot $@
-
-runeopt: bin/runeopt
-
 bootstrap: bin/rune-boot bin/rune.stack.rbc bin/rune-test
 	$(RUNE_TEST) --tier bootstrap
 
-check test test-all test-opt test-native test-register test-register-jit test-stress test-heap test-windows test-portability perf-check: export RUNEVM_INTINF = sml
+check test test-all test-register test-register-jit test-stress test-heap test-windows test-portability perf-check: export RUNEVM_INTINF = sml
 # The test runner (docs/plans/unit-testing.md, M3; docs/testing.md, Running
 # the tests): the inventory of tests/runner over lib/test/runner, compiled
 # by $(RUNE) and run on the register VM with its JIT.
-RUNNER_SRCS := tests/runner/sh.sml tests/runner/canary.sml tests/runner/langchecks.sml tests/runner/lang.sml tests/runner/basis.sml tests/runner/laws.sml \
-               tests/runner/hosts.sml tests/runner/hostsuites.sml tests/runner/hostoutputs.sml tests/runner/libhosts.sml tests/runner/hostchecks.sml \
+RUNNER_SRCS := tests/runner/sh.sml tests/runner/canary.sml tests/runner/langchecks.sml tests/runner/lang.sml tests/runner/hosts.sml tests/runner/children.sml tests/runner/matrixmodel.sml tests/runner/basis.sml tests/runner/laws.sml \
+               tests/runner/hostsuites.sml tests/runner/hostoutputs.sml tests/runner/libhosts.sml tests/runner/hostchecks.sml \
                tests/runner/migration.sml \
-               tests/runner/children.sml tests/runner/librarymodel.sml tests/runner/buildchecks.sml tests/runner/bytecode.sml tests/runner/windowsdir.sml tests/runner/nativevm.sml tests/runner/nativechecks.sml tests/runner/nativefaults.sml tests/runner/native.sml \
-               tests/runner/matrixmodel.sml tests/runner/matrixprobe.sml tests/runner/matrixhost.sml tests/runner/smlscan.sml tests/runner/programselect.sml tests/runner/hostlaws.sml tests/runner/matrixfaults.sml \
+               tests/runner/librarymodel.sml tests/runner/buildchecks.sml tests/runner/bytecode.sml tests/runner/windowsdir.sml tests/runner/nativechecks.sml tests/runner/nativefaults.sml tests/runner/native.sml \
+               tests/runner/matrixprobe.sml tests/runner/matrixhost.sml tests/runner/smlscan.sml tests/runner/programselect.sml tests/runner/hostlaws.sml tests/runner/matrixfaults.sml \
                tests/runner/docchecks.sml tests/runner/mutants.sml tests/runner/docfaults.sml \
                tests/runner/matrixload.sml tests/runner/matrixprepare.sml tests/runner/matrixsuite.sml tests/runner/matrixprogram.sml tests/runner/matrixperf.sml tests/runner/matrixexecutionfaults.sml tests/runner/matrixcachefaults.sml tests/runner/matrix.sml \
                tests/runner/tracecheck.sml tests/runner/heapchecks.sml tests/runner/censustrace.sml tests/runner/heapfaults.sml tests/runner/jitdumpcheck.sml tests/runner/heap.sml \
@@ -3130,7 +3180,7 @@ test-hs-syntax: $(RUNE) vm bin/rune-hs-syntax bin/rune-test
 # Individual SML native checks avoid rebuilding the complete test inventory
 # in every worker process. Scheduling and requirements remain in rune-test.
 NATIVE_CHECK_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/bytecode.sml \
-                     tests/runner/nativevm.sml tests/runner/nativechecks.sml tests/runner/nativechecks-main.sml
+                     tests/runner/nativechecks.sml tests/runner/nativechecks-main.sml
 bin/rune-native-check.rbc: $(RUNE) $(NATIVE_CHECK_SRCS) FORCE
 	$(RUNE) --library test/runner --library binary --library digest $(NATIVE_CHECK_SRCS) -o $@
 bin/rune-native-check: bin/rune-native-check.rbc bin/runevm Makefile
@@ -3276,7 +3326,7 @@ bin/rune-matrix: $(RUNE) $(MATRIX_DEPS) bin/runevm Makefile bin/rune-generate bi
 # the runner makes now, each test naming the targets it needs (Test.needs;
 # docs/testing.md, What a test needs made). The check-tools: lines beside the
 # tools add theirs. No host's build: those are the hosts' suites'.
-CHECK_TOOLS := vm boot runedoc runeopt basis-cache all repl dap kernel \
+CHECK_TOOLS := vm boot runedoc basis-cache all repl dap kernel \
                bin/runelsp bin/rune-lsp-tests.rbc bin/rune-lsp-wire-tests.rbc bin/rune-lsp-documents-tests.rbc \
                bin/rune-lsp-workspace-tests.rbc bin/rune-lsp-controller-tests.rbc bin/rune-lsp-bench bin/rune-lsp-bench-tests.rbc \
                bin/rune-compiler-syntax-tests.rbc bin/rune-lsp-syntax-tests.rbc \
@@ -3284,12 +3334,12 @@ CHECK_TOOLS := vm boot runedoc runeopt basis-cache all repl dap kernel \
                bin/rune-lsp-worker-wire-tests.rbc bin/rune-lsp-worker-process-tests.rbc bin/rune-lsp-worker-echo.rbc \
                bin/rune-lsp-worker-analysis-tests.rbc bin/rune-lsp-analysis-worker.rbc bin/rune-lsp-jobs-tests.rbc bin/rune-lsp-semantic-tests.rbc \
                bin/rune-compiler-state-audit bin/rune-compiler-state-model.rbc bin/rune-compiler-state-duplicate.rbc bin/rune-compiler-state-tests.rbc \
-               bin/rune-compiler-witness-tests.rbc bin/rune-compiler-store-tests.rbc bin/rune-migrate \
-               bin/rune-boot bin/rune.rbc bin/rune.stack.rbc bin/runedoc.rbc bin/runedoc.stack.rbc bin/runeopt.stack.rbc \
+               bin/rune-compiler-witness-tests.rbc bin/rune-native-verify-tests.rbc bin/rune-compiler-store-tests.rbc bin/rune-migrate \
+               bin/rune-boot bin/rune.rbc bin/rune.stack.rbc bin/runedoc.rbc bin/runedoc.stack.rbc \
                build/librune.a bin/runevm-gcbits bin/runevm-cards bin/runevm-escape bin/runevm-stack-escape \
                bin/runevm-census heapsim bin/runeisa.rbc build/bench-catalog.rbc \
                build/.doctor-check bin/rune-test build/basis-examples/.done build/laws/.done \
-               $(if $(filter yes,$(NATIVE_HOST)),bin/runevm-native bin/runeopt-templates build/.doctor-native)
+               $(if $(filter yes,$(NATIVE_HOST)),native-runtime build/.doctor-native)
 check-tools: $(LOW_LEVEL_BINS) bin/runevm-jit bin/runevm-opt bin/rune-build bin/rune-build.rbc bin/rune-generate bin/rune-inventory bin/rune-measure $(CHECK_TOOLS) bin/runevm-sml build/intinf-alloc-test bin/rune-native-check bin/rune-heap-check bin/rune-laws-hosts bin/rune-doc-check bin/rune-matrix bin/rune-budget bin/rune-bench-check bin/rune-scenarios bin/rune-incremental bin/rune-functor-gen bin/rune-external bin/rune-intinf bin/rune-windows bin/rune-suite bin/rune-protocol-check bin/rune-terminal bin/rune-ffi-check build/bench-counts.rbc
 
 # The tier quick: tests/lang in its first way, the libraries, tests/doc and
@@ -3341,7 +3391,7 @@ install:
 	@if [ "$$(id -u)" -eq 0 ]; then \
 	  echo "install: running as root, installing what is in bin/ as it stands"; \
 	else \
-	  $(MAKE) --no-print-directory $(if $(HOST),vm $(HOST) boot bin/runedoc bin/runedoc.rbc $(if $(filter smlnj-legacy,$(HOST)),bin/runeopt-smlnj-legacy,bin/runeopt-$(HOST)) build/librune.a,all repl bin/rune-build bin/rune-build.rbc); \
+	  $(MAKE) --no-print-directory $(if $(HOST),vm $(HOST) boot bin/runedoc bin/runedoc.rbc $(if $(filter yes,$(NATIVE_HOST)),native-runtime),all repl bin/rune-build bin/rune-build.rbc); \
 	fi
 	RUNE_HEAP=$(RUNE_HEAP) SMLNJ=$(SMLNJ) sh scripts/install.sh $(INSTALL_FLAGS)
 
@@ -3353,7 +3403,7 @@ uninstall:
 # land in the dist/ directory, whose stamp is not the archives'.
 dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.img bin/runeffi.rbc bin/rhc.rbc bin/rhc.layer bin/rprolog.rbc bin/rprolog.support.layer/.done bin/rprolog.stdlib.layer/.done bin/rprolog.layer bin/rscheme.rbc bin/rscheme.support.layer/.done bin/rscheme.eval.layer/.done bin/rscheme.stdlib.layer/.done bin/rscheme.layer/.done bin/rlisp.rbc bin/rlisp.support.layer/.done bin/rlisp.eval.layer/.done bin/rlisp.stdlib.layer/.done bin/rlisp.layer/.done basis-cache \
       bin/dist/runevm bin/dist/runevm32 bin/dist/runevm-aarch64 bin/dist/runevm-ppc64 \
-      bin/dist/runevm.exe bin/dist/runevm32.exe
+      bin/dist/runevm.exe bin/dist/runevm32.exe native-runtime-dist
 	@mkdir -p dist
 	bin/rune-build make-dist --out dist \
 	  --version "$$(sed -n 's/^#define RUNE_VERSION "\(.*\)"$$/\1/p' runtime/version.h)" \
@@ -3366,17 +3416,21 @@ dist: dist-vscode bin/rune-build runtime/version.h bin/rune.rbc bin/rune-repl.im
 	  --cache lib/cache \
 	  --linux x86_64=bin/dist/runevm --linux i686=bin/dist/runevm32 \
 	  --linux aarch64=bin/dist/runevm-aarch64 --linux ppc64=bin/dist/runevm-ppc64 \
-	  --windows x86_64=bin/dist/runevm.exe --windows i686=bin/dist/runevm32.exe
+	  --windows x86_64=bin/dist/runevm.exe --windows i686=bin/dist/runevm32.exe \
+	  $(foreach t,$(DIST_NATIVE),--native $(t)=$(DIST_EXE)/$(t)) \
+	  --gmp-license '$(GMP_DIST_NATIVE_PREFIX)/share/licenses/gmp'
 
 # The air-gap kit (docs/testing.md, The air-gap kit): the Linux x86-64 part of
 # the archive above, with the stack VM and the case program compiled for both
-# bytecodes and by runeopt, as dist/rune-big-VERSION.tar.gz. It needs only the
+# bytecodes and to a native executable, as dist/rune-big-VERSION.tar.gz. It needs only the
 # x86-64 VMs, not dist's cross-builds; AIRGAP_VM=bin/dist/runevm takes dist's
-# VM, with GMP linked in. The kit's tool (tools/airgap/kit.sml) refuses a binary
+# VM, with GMP linked in, and AIRGAP_RUNTIME=build/dist/x86_64-linux dist's
+# runtime of rune --native. The kit's tool (tools/airgap/kit.sml) refuses a binary
 # that needs a glibc newer than AIRGAP_GLIBC_MAX (RHEL 9's; runtime/sys/glibc_floor.h).
 .PHONY: airgap-kit test-airgap-kit
 AIRGAP_VM ?= bin/runevm
 AIRGAP_VMSTACK ?= bin/runevm-stack
+AIRGAP_RUNTIME ?= build
 AIRGAP_GLIBC_MAX ?= 2.34
 AIRGAP_VERSION = $$(sed -n 's/^\#define RUNE_VERSION "\(.*\)"$$/\1/p' runtime/version.h)
 build/airgap/kit.rbc: tools/airgap/kit.sml $(RUNE)
@@ -3388,13 +3442,15 @@ build/airgap/big.rbc: tools/airgap/big.sml $(RUNE)
 build/airgap/big-stack.rbc: tools/airgap/big.sml $(RUNE)
 	@mkdir -p build/airgap
 	$(RUNE) --target=stack tools/airgap/big.sml -o $@
-build/airgap/big-native: build/airgap/big-stack.rbc $(RUNEOPT) build/librune.a
-	$(RUNEOPT) build/airgap/big-stack.rbc -o $@
+build/airgap/big-native: tools/airgap/big.sml $(RUNE) build/librunevm.a build/native-link.txt
+	$(RUNE) --native tools/airgap/big.sml -o $@
 airgap-kit: $(AIRGAP_VM) $(AIRGAP_VMSTACK) bin/runevm bin/rune.rbc runtime/version.h build/airgap/kit.rbc build/airgap/big.rbc \
-            build/airgap/big-stack.rbc build/airgap/big-native tools/airgap/run.sh tools/airgap/README.md
+            build/airgap/big-stack.rbc build/airgap/big-native $(AIRGAP_RUNTIME)/librunevm.a $(AIRGAP_RUNTIME)/native-link.txt \
+            tools/airgap/run.sh tools/airgap/README.md
 	bin/runevm build/airgap/kit.rbc make --out dist --version "$(AIRGAP_VERSION)" \
 	  --vm $(AIRGAP_VM) --vm-stack $(AIRGAP_VMSTACK) --compiler bin/rune.rbc --lib lib \
 	  --rbc build/airgap/big.rbc --stack-rbc build/airgap/big-stack.rbc --native build/airgap/big-native \
+	  --runtime $(AIRGAP_RUNTIME) \
 	  --glibc-max $(AIRGAP_GLIBC_MAX) --source tools/airgap
 # the kit made, then run here at 1/1024 of its sizes, its line held to tools/airgap/expected
 test-airgap-kit: airgap-kit tools/airgap/expected
@@ -3450,7 +3506,7 @@ BENCH_PROFILE ?= $(if $(filter bench bench-count bench-stats,$(MAKECMDGOALS)),no
 # timed: `rune` is Rune as shipped (bin/rune-measure benchmarks); the stack
 # VM is rune:stack
 BENCH_TIMING_CONFIGS = rune,native:mlton,native:smlnj-legacy,native:polyml
-BENCH_COUNT_CONFIGS = rune,rune:jit,rune:stack,rune:opt
+BENCH_COUNT_CONFIGS = rune,rune:jit,rune:stack,rune:native
 BENCH_CHECK_CONFIGS = rune,hosts
 BENCH_CONFIGS ?= $(if $(filter bench-count bench-stats,$(MAKECMDGOALS)),$(BENCH_COUNT_CONFIGS),$(if $(filter bench,$(MAKECMDGOALS)),$(BENCH_TIMING_CONFIGS),$(BENCH_CHECK_CONFIGS)))
 BENCH_FILTER ?=
@@ -3499,7 +3555,7 @@ build/intinf-alloc-test: tests/intinf/alloc-failure.c runtime/intinf.c build/lib
 	$(CC) $(CFLAGS) $(RT_INC) $(GMP_FLAGS) -o $@ tests/intinf/alloc-failure.c build/librune.a $(GMP_LDLIBS) $(VM_LIBS)
 
 .PHONY: test-intinf-hardening
-test-intinf-hardening: $(RUNE) $(RUNEOPT) vm bin/runevm-sml build/intinf-alloc-test bin/rune-intinf bin/rune-test
+test-intinf-hardening: $(RUNE) vm bin/runevm-sml build/intinf-alloc-test bin/rune-intinf bin/rune-test
 	INTINF_RUNE=$(abspath $(RUNE)) NATIVE_HOST=$(NATIVE_HOST) $(RUNE_TEST) --tier test-intinf-hardening
 
 
@@ -3553,9 +3609,9 @@ test-nlp: $(RUNE) $(RUNEDOC) vm FORCE bin/rune-test
 nlpconf: bin/rune-external
 	bin/rune-external nlpconf
 
-EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/confharness_sig.sml tests/runner/confharness.sml tests/runner/xmlconf.sml tests/runner/xincludeconf.sml tests/runner/xsdconf.sml tests/runner/qt3conf.sml tests/runner/xqutsconf.sml tests/runner/xqfttsconf.sml tests/runner/xslt30conf.sml tests/runner/xproc30conf.sml tests/runner/svgconf.sml tests/runner/pngconf.sml tests/runner/jpegconf.sml tests/runner/iccconf.sml tests/runner/tiffconf.sml tests/runner/otfconf.sml tests/runner/pdfconf.sml tests/runner/fontconf.sml tests/runner/drawconf.sml tests/runner/plotconf.sml tests/runner/calendarconf.sml tests/runner/financeconf.sml tests/runner/logicconf.sml tests/runner/realinfconf.sml tests/runner/pariconf.sml tests/runner/tensorconf.sml tests/runner/fftconf.sml tests/runner/nnconf.sml tests/runner/mlconf.sml tests/runner/plconf.sml tests/runner/sqliteconf.sml tests/runner/relconf.sml tests/runner/cubeconf.sml tests/runner/scmconf.sml tests/runner/clconf.sml tests/runner/yamlconf.sml tests/runner/tomlconf.sml tests/runner/mdconf.sml tests/runner/jsonconf.sml tests/runner/asn1conf.sml tests/runner/iniconf.sml tests/runner/sgmlconf.sml tests/runner/idnaconf.sml tests/runner/zipconf.sml tests/runner/arjconf.sml tests/runner/lhaconf.sml tests/runner/sevenzipconf.sml tests/runner/tarconf.sml tests/runner/ooxmlconf.sml tests/runner/rngconf.sml tests/runner/odfconf.sml tests/runner/pkiconf.sml tests/runner/tlsconf.sml tests/runner/quicconf.sml tests/runner/httpconf.sml tests/runner/mathmlconf.sml tests/runner/rdfconf.sml tests/runner/midiconf.sml tests/runner/wavconf.sml tests/runner/flacconf.sml tests/runner/binfmtconf.sml tests/runner/html5libconf.sml tests/runner/graphconf.sml tests/runner/graphvizconf.sml tests/runner/astroconf.sml tests/runner/bioconf.sml tests/runner/chemconf.sml tests/runner/gisconf.sml tests/runner/nlpconf.sml tests/runner/external-main.sml
+EXTERNAL_SRCS := $(INCREMENTAL_BASE_SRCS) tests/runner/externalchecks.sml tests/runner/mltonmade.sml tests/runner/confharness_sig.sml tests/runner/confharness.sml tests/runner/xmlconf.sml tests/runner/xincludeconf.sml tests/runner/xsdconf.sml tests/runner/qt3conf.sml tests/runner/xqutsconf.sml tests/runner/xqfttsconf.sml tests/runner/xslt30conf.sml tests/runner/xproc30conf.sml tests/runner/svgconf.sml tests/runner/pngconf.sml tests/runner/jpegconf.sml tests/runner/iccconf.sml tests/runner/tiffconf.sml tests/runner/otfconf.sml tests/runner/pdfconf.sml tests/runner/fontconf.sml tests/runner/drawconf.sml tests/runner/plotconf.sml tests/runner/calendarconf.sml tests/runner/financeconf.sml tests/runner/logicconf.sml tests/runner/realinfconf.sml tests/runner/pariconf.sml tests/runner/tensorconf.sml tests/runner/fftconf.sml tests/runner/nnconf.sml tests/runner/mlconf.sml tests/runner/plconf.sml tests/runner/sqliteconf.sml tests/runner/relconf.sml tests/runner/cubeconf.sml tests/runner/scmconf.sml tests/runner/clconf.sml tests/runner/yamlconf.sml tests/runner/tomlconf.sml tests/runner/mdconf.sml tests/runner/jsonconf.sml tests/runner/asn1conf.sml tests/runner/iniconf.sml tests/runner/sgmlconf.sml tests/runner/idnaconf.sml tests/runner/zipconf.sml tests/runner/arjconf.sml tests/runner/lhaconf.sml tests/runner/sevenzipconf.sml tests/runner/tarconf.sml tests/runner/ooxmlconf.sml tests/runner/rngconf.sml tests/runner/odfconf.sml tests/runner/pkiconf.sml tests/runner/tlsconf.sml tests/runner/quicconf.sml tests/runner/httpconf.sml tests/runner/mathmlconf.sml tests/runner/rdfconf.sml tests/runner/midiconf.sml tests/runner/wavconf.sml tests/runner/flacconf.sml tests/runner/binfmtconf.sml tests/runner/html5libconf.sml tests/runner/graphconf.sml tests/runner/graphvizconf.sml tests/runner/astroconf.sml tests/runner/bioconf.sml tests/runner/chemconf.sml tests/runner/gisconf.sml tests/runner/nlpconf.sml tests/runner/external-main.sml
 bin/rune-external.rbc: $(RUNE) $(EXTERNAL_SRCS) FORCE
-	$(RUNE) --library test/runner --library json --library json/path --library test/unit --library collections --library binary --library source --library io --library unicode --library random --library digest --library checksum --library crypto --library encoding --library idna --library uri --library entities --library pretty --library xml --library regex --library xinclude --library xdm --library xpath --library xsd --library relaxng --library xquery --library xslt --library xproc --library compress --library archive --library zip --library arj --library lha --library 7z --library tar --library color --library geom2d --library geom3d --library math/float --library math/stats --library css --library icc --library exif --library image --library png --library jpeg --library tiff --library opentype --library font --library draw --library svg --library svg/draw --library pdf --library pdf/draw --library pdf/xmp --library calendar --library viz --library plot --library finance --library rational --library bdd --library simplex --library fd --library 'math/algebra' --library logic --library math/realinf --library math/nt --library math/poly --library math/padic --library math/linalg --library math/nf --library math/csa --library math/curve --library math/modform --library math/lfun --library compat/pari --library compat/pari/plot --library tensor --library tensor/io --library autograd --library fft --library fft/autograd --library fft/plot --library nn --library nn/onnx --library nn/llm --library ml --library ml/io --library ml/relation --library ml/plot --library graph --library dot --library graphviz --library dot/viz --library graphio --library graphio/viz --library sqlite --library csv --library relation --library cube --library yaml --library toml --library markdown --library markdown/frontmatter --library asn1 --library asn1/xer --library asn1/jer --library ini --library sgml --library net/addr --library net --library net/sim --library pki --library tls --library quic --library http --library xmldsig --library formula --library opc --library ooxml --library odf/package --library odf --library mathml --library mathml/draw --library mathml/eval --library rdf --library rdf/http --library rdf/sqlite --library riff --library ogg --library midi --library midi/net --library audio --library wav --library flac --library binfmt --library astro --library astro/plot --library astro/relation --library bio --library html --library chem --library chem/draw --library gis --library gis/io --library gis/sqlite --library gis/raster --library gis/viz --library gis/geoip --library gis/network --library nlp --library nlp/speech --library nlp/viz --library nlp/rel $(EXTERNAL_SRCS) -o $@
+	$(RUNE) --library test/runner --library json --library json/path --library test/unit --library collections --library binary --library source --library io --library unicode --library random --library digest --library checksum --library crypto --library encoding --library idna --library uri --library entities --library pretty --library xml --library regex --library xinclude --library xdm --library xpath --library xsd --library relaxng --library xquery --library xslt --library xproc --library compress --library archive --library zip --library arj --library lha --library 7z --library tar --library color --library geom2d --library geom3d --library math/float --library math/stats --library css --library icc --library exif --library image --library png --library jpeg --library tiff --library opentype --library font --library draw --library svg --library svg/draw --library pdf --library pdf/draw --library pdf/xmp --library calendar --library viz --library plot --library finance --library rational --library bdd --library simplex --library fd --library 'math/algebra' --library logic --library math/realinf --library math/nt --library math/poly --library math/padic --library math/linalg --library math/nf --library math/csa --library math/curve --library math/modform --library math/lfun --library compat/pari --library compat/pari/plot --library tensor --library tensor/io --library autograd --library fft --library fft/autograd --library fft/plot --library nn --library nn/onnx --library nn/llm --library ml --library ml/io --library ml/relation --library ml/plot --library graph --library dot --library graphviz --library dot/viz --library graphio --library graphio/viz --library sqlite --library csv --library relation --library cube --library yaml --library toml --library markdown --library markdown/frontmatter --library asn1 --library asn1/xer --library asn1/jer --library ini --library sgml --library net/addr --library net --library net/sim --library pki --library tls --library quic --library http --library xmldsig --library formula --library opc --library ooxml --library odf/package --library odf --library mathml --library mathml/draw --library mathml/eval --library rdf --library rdf/http --library rdf/sqlite --library riff --library ogg --library midi --library midi/net --library audio --library wav --library flac --library binfmt --library binfmt/obj --library astro --library astro/plot --library astro/relation --library bio --library html --library chem --library chem/draw --library gis --library gis/io --library gis/sqlite --library gis/raster --library gis/viz --library gis/geoip --library gis/network --library nlp --library nlp/speech --library nlp/viz --library nlp/rel $(EXTERNAL_SRCS) -o $@
 bin/rune-external: bin/rune-external.rbc bin/runevm Makefile bin/rune-generate bin/rune-inventory
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-external.rbc" "$$@"\n' > $@
 	chmod +x $@
@@ -3624,7 +3680,7 @@ bin/rune-ffi-shim-check: bin/rune-ffi-shim-check.rbc bin/runevm Makefile
 	printf '#!/bin/sh\nd=$$(dirname "$$0")\nif [ -z "$${RUNE_TEST_ROOT:-}" ]; then RUNE_TEST_ROOT=$$(CDPATH= cd "$$d/.." && pwd); export RUNE_TEST_ROOT; fi\nexec "$$d/runevm" "$$d/rune-ffi-shim-check.rbc" "$$@"\n' > $@
 	chmod +x $@
 .PHONY: test-ffi-shims test-ffi-shims-hosts
-test-ffi-shims: $(RUNE) $(RUNEOPT) vm windows bin/rune-ffi-shim-check bin/rune-test bin/rune-windows
+test-ffi-shims: $(RUNE) vm windows bin/rune-ffi-shim-check bin/rune-test bin/rune-windows
 	$(RUNE_TEST) --tier test-ffi-shims
 test-ffi-shims-hosts: $(RUNE) vm bin/rune-ffi-shim-check bin/rune-test
 	$(RUNE_TEST) --tier test-ffi-shims-hosts
@@ -3678,7 +3734,7 @@ test-ffi-libffi: $(RUNE) vm bin/rune-ffi-check bin/rune-test
 	$(RUNE_TEST) --tier test-ffi-libffi
 
 .PHONY: test-ffi-runtime test-ffi-runtime-asan test-ffi-runtime-windows
-test-ffi-runtime: $(RUNE) $(RUNEOPT) vm bin/rune-ffi-check bin/rune-test
+test-ffi-runtime: $(RUNE) vm bin/rune-ffi-check bin/rune-test
 	$(RUNE_TEST) --tier test-ffi-runtime
 test-ffi-runtime-asan: $(RUNE) vm vm-asan bin/rune-ffi-check bin/rune-test
 	$(RUNE_TEST) --tier test-ffi-runtime-asan
