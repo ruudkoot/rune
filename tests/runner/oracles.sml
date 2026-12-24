@@ -2420,12 +2420,13 @@ struct
              Test.tag "check"
                (functorGen ("@regressions", ["regressions", "--known", "tests/functors/known.txt", "tests/functors"], "functors-regressions",
                             1800))]),
+       (* (runevm-rawhomes is a VM for measurements, in no level) *)
        tagged ["test-int64", "component:runtime/register"]
          (Test.describe "int64"
-           (job ("compile", ["int64-compile"], [], 1, 600, 900) ::
-            List.concat (List.map (fn vm => List.map (fn mode =>
-              job (vm ^ "/" ^ mode,["int64-home",vm,mode],["int64/compile"],1,300,180))
-              ["off","baseline","opt","all"]) ["runevm-int64","runevm-rawhomes"]))),
+           (Test.tag "nightly" (job ("compile", ["int64-compile"], [], 1, 600, 900)) ::
+            List.concat (List.map (fn (vm, level) => List.map (fn mode =>
+              level (Test.needs ["bin/" ^ vm] (job (vm ^ "/" ^ mode,["int64-home",vm,mode],["int64/compile"],1,300,180))))
+              ["off","baseline","opt","all"]) [("runevm-int64", Test.tag "nightly"), ("runevm-rawhomes", fn t => t)]))),
        tagged ["check", "bootstrap", "component:compiler"]
          (Test.describe "bootstrap" [job ("register", ["bootstrap", "register"], [], 1, 1500, 3600),
                                       job ("stack", ["bootstrap", "stack"], [], 1, 1500, 3600)])]

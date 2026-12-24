@@ -1307,8 +1307,8 @@ bin/runevm-int64: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(JI
 # the word must not keep across a collection; division by a constant on
 # dividends of 64 bits (tests/lang/rt.div_constant.sml); and a box at a
 # SWITCHINT and a SWITCHWORD, which goes past the table
-# (tests/register/int64-switch.sml, big-adts F3). In no level: the tier
-# test-int64 alone.
+# (tests/register/int64-switch.sml, big-adts F3). The tier test-int64, whose
+# tests of the first VM are in the level campaign too.
 test-int64: bin/runevm-int64 bin/runevm-rawhomes $(RUNE) bin/rune-test
 	$(RUNE_TEST) --tier test-int64
 bin/runevm-realboxed: build/foreign-selected $(NEW_SRCS) $(VM_HDRS) $(NEW_HDRS) $(JIT_HDRS) $(GMP_DIR)/config.mk build/gmp/selected | build/.doctor-vm

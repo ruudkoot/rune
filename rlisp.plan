@@ -768,6 +768,7 @@ program
       unit compiler:driver/unitstore.sml lib/compiler/driver/unitstore.sml ascii
       unit compiler:driver/storepolicy.sml lib/compiler/driver/storepolicy.sml ascii
       unit compiler:core/lambda.sml lib/compiler/core/lambda.sml ascii
+      unit compiler:core/target.sml lib/compiler/core/target.sml ascii
       unit compiler:core/irrules.sml lib/compiler/core/irrules.sml ascii
       unit compiler:core/mid.sml lib/compiler/core/mid.sml ascii
       unit compiler:core/effects.sml lib/compiler/core/effects.sml ascii
@@ -776,7 +777,6 @@ program
       unit compiler:core/midtext.sml lib/compiler/core/midtext.sml ascii
       unit compiler:core/midcodec.sml lib/compiler/core/midcodec.sml ascii
       unit compiler:core/midcanon.sml lib/compiler/core/midcanon.sml ascii
-      unit compiler:core/target.sml lib/compiler/core/target.sml ascii
       unit compiler:core/shake.sml lib/compiler/core/shake.sml ascii
       unit compiler:core/lift.sml lib/compiler/core/lift.sml ascii
       unit compiler:core/simplify.sml lib/compiler/core/simplify.sml ascii
@@ -857,7 +857,7 @@ end
 provenance
   input rlisp.build 59bc735fb6876e7a7ba21890d0de538195afa950f2ad5697f24ccd7b4f00b8a2
   input lib/compiler/mid_lang.build c327b451bc1f5e14b7b0653bc4fb1d5f76921a1d3b21c59ebeb6c41c0b135532
-  input lib/compiler/mid.build 6cecbcdc32d0067bf4935722df8e8d5b992fe2d2bf5148fd9c2c9a84b2e887d1
+  input lib/compiler/mid.build c410d4af934c4d16ca64eca9b43b24585dd97b77875dcfe7cc5ee11fc8ddebb0
   input lib/compiler/util.build 4546fc619e9b1802b83252ed3d829829a0787b225268ddffadcc2106ae3e129a
   input lib/native/backend/backend.build a2e840588791de38f6ad763fb82345687f8ad974dcd47f088f9c4ce830435351
   input lib/language/lisp/lower/lower.build 1ff2edf11f8febfe83c4dc6e467ce678e473f0ad9a6949a94d7c6a859551e0f9

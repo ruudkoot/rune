@@ -16,6 +16,7 @@ files
   driver/unitstore.sml
   driver/storepolicy.sml
   core/lambda.sml
+  core/target.sml
   core/irrules.sml
   core/mid.sml
   core/effects.sml
@@ -24,7 +25,6 @@ files
   core/midtext.sml
   core/midcodec.sml
   core/midcanon.sml
-  core/target.sml
   core/shake.sml
   core/lift.sml
   core/simplify.sml
