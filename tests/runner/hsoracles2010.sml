@@ -1058,7 +1058,19 @@ struct
       val () = eq ("a cabal file's flags, an executable's", flags ("executable:e", cabal), "-O2 -optP-Ievil")
       val () = eq ("a component no cabal file has: every field's", flags ("test-suite:t", cabal),
                    "-optP-DX -optP-include -optPevil.h -O2 -optP-Ievil")
-      val () = eq ("a cabal file's -optP, the switch on", on (cppOnly, HsFilter.cabalFlags ("library", [cabal])), "option:-optP-DX")
+      val () = eq ("a cabal file's -optP, the switch on", on (cppOnly, HsFilter.cabalFlags ("library", [cabal])), "option:-optP-include")
+      (* a macro's definition or undefinition is admitted, a plain one *)
+      val () = eq ("macros defined and undefined",
+                   on (cppOnly, ["-optP-DX", "-optP-DY=1", "-optP-DCALLCONV=ccall", "-optP-DE=", "-optP-U__B__"]), "")
+      fun refused (what, word) = eq (what, on (cppOnly, [word]), "option:" ^ word)
+      val () = refused ("a macro's value that spells a pragma", "-optP-DP={-# LANGUAGE TemplateHaskell #-}")
+      val () = refused ("a macro of arguments", "-optP-Df(x)=x")
+      val () = refused ("a macro of no name", "-optP-D=1")
+      val () = refused ("-D apart from its name", "-optP-D")
+      val () = refused ("an undefinition with a value", "-optP-UX=1")
+      val () = refused ("an include path of the preprocessor", "-optP-I/x")
+      val () = refused ("another option of the preprocessor", "-optP-Wno-nonportable-include-path")
+      val () = refused ("an option of the C compiler", "-optc-DX")
       val conds = String.concatWith "\n"
         ["flag fast", "  default: False", "flag Docs", "  description: d", "common warnings", "  ghc-options: -Wall", "",
          "library", "  import: warnings", "  if os(windows)", "    cpp-options: -DWINDOWS", "  elif os(Linux) && arch(x86_64)",

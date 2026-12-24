@@ -111,11 +111,11 @@ that explains no failure of a job that ran. Every departure E8 recorded on a pro
 shim or oracle cannot move a limit silently: g10's eight limits, with L22, which agrees by reading (below); gbase's
 ten and L22; Hugs's four, nhc98's five and MicroHs's five. `make check` holds the lines to the record
 (`hs2010-corpus/data`: each names something with a record of its oracle under its label and an outcome other than the
-one it is held to, and each recorded departure of a probe has its line). With D40's switch on, 41 Hackage components
-that E8 judged stay out of every oracle for an option of their own cabal flags that the filter does not take (an
-`-optP` or `-optc` flag, or `-pgmL markdown-unlit`): each is a `filtered` line in g10, gbase, gext and Hugs,
-`RUNE-DEV`, a harness gap (the lead's rulings of 2026-12-15), as it is in `../rhc-corpus2010.txt` for the 39 of them
-that are rhc's rows (crypton's and cryptonite's libraries are not).
+one it is held to, and each recorded departure of a probe has its line). With D40's switch on, 24 Hackage components
+that E8 judged stay out of every oracle for an option of their own cabal flags that the filter does not take
+(`-pgmL markdown-unlit`, an `-optc` flag, or an `-optP` flag that is no macro's `-D` or `-U`): each is a `filtered`
+line in g10, gbase, gext and Hugs, `RUNE-DEV`, a harness gap (the lead's rulings of 2026-12-15), as it is in
+`../rhc-corpus2010.txt` for the 22 of them that are rhc's rows (crypton's and cryptonite's libraries are not).
 
 ### The shim: `ghc2010-shim/`
 

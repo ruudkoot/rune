@@ -75,7 +75,7 @@ sig
       (* beside it, an instance derived by GeneralizedNewtypeDeriving or
          DerivingVia: the type whose instance it reuses, its
          representation at the head's variables, and that instance's
-         dictionary, which the instance's is, cast whole (D37) *)
+         dictionary, whose methods, cast (D37), are the instance's *)
     | Via of {ty : HsTypes.ty, dict : dict}
       (* beside it, a method the instance leaves out whose default has a
          context of its own (DefaultSignatures): the method, the rigid

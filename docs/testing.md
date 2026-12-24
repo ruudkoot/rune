@@ -2443,7 +2443,8 @@ each says in its header what it pins and that GHC 9.4.7 prints the same, or refu
 names (`derive.*`): DeriveAnyClass's instances and their contexts, DeriveFunctor's `fmap` over each shape of field
 and its refusals, DerivingStrategies' several clauses and each strategy, StandaloneDeriving's declarations with
 their contexts as written, and each name off; GeneralizedNewtypeDeriving's (`derive.gnd.*`) and DerivingVia's
-(`derive.via.*`) instances, a newtype's field's or a written type's dictionary cast whole (D37), over a newtype
+(`derive.via.*`) instances, a newtype's field's or a written type's methods (D37) with the type's own
+superclasses (`derive.*.superclass`), over a newtype
 its unit would box, made transparent, and their refusals; a class of several parameters given its types before
 the data type in a clause (`derive.*.mptc`, GHC's tcrun031 among them, and `derive.kinded.mptc` with the class's
 parameters bound at their kinds, KindSignatures), its refusals and the clause without MultiParamTypeClasses

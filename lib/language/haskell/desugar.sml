@@ -2230,8 +2230,8 @@ struct
                    val (ks, body) = peel ty
                    val (dts0, _) = C.params (body, length (#ctx i))
                    val (record, records, isWritten, bindings) = instanceSource i
-                   (* GND's and DerivingVia's: the dictionary the instance's
-                      is, cast whole (D37) *)
+                   (* GND's and DerivingVia's: the dictionary whose methods
+                      the instance's are, the representation's (D37) *)
                    val via = List.find (fn E.Via _ => true | _ => false) records
                    val (vars, params, supers) =
                      case record of
@@ -2308,10 +2308,36 @@ struct
                          end
                    val methodValues =
                      ListPair.map methodValue (methods, List.drop (fields, length superClasses))
+                   (* D37: the representation's dictionary, cast to the
+                      instance's type, has the instance's methods but the
+                      representation's superclasses, where the instance's
+                      superclasses are its own type's, those the checker
+                      found. So only a class with none takes it whole;
+                      another gets a dictionary of its own, its methods
+                      selected from the cast one, each lazily, so that
+                      building it does not force the representation's (an
+                      instance may be recursive) *)
+                   fun reused d =
+                     let val whole = C.cast (V.dict env2 d, dictTy)
+                     in
+                       if null superClasses then whole
+                       else
+                         let
+                           val () = if isSome supers then () else bug ("no superclasses of " ^ name)
+                           val from = C.fresh "via"
+                           fun selected j =
+                             C.caseCon (Core.Var from, dictTy,
+                                        [(V.dictCon (#cls i), fn fs => C.var (List.nth (fs, length superClasses + j)))],
+                                        NONE)
+                         in
+                           C.let_ (from, dictTy, whole,
+                                   C.con (V.dictCon (#cls i), headTys,
+                                          superValues @ List.tabulate (length methods, selected)))
+                         end
+                     end
                    val dict =
                      case via of
-                       (* D37: the representation's dictionary, cast whole *)
-                       SOME (E.Via {dict = d, ...}) => C.cast (V.dict env2 d, dictTy)
+                       SOME (E.Via {dict = d, ...}) => reused d
                      | _ => C.con (V.dictCon (#cls i), headTys, superValues @ methodValues)
                  in
                    C.lam (List.map Core.TyBinder tks @ ListPair.map Core.ValBinder (params, dts),

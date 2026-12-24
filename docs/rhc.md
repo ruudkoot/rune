@@ -478,8 +478,9 @@ Three more need more of its classes, off in both editions too:
 - GeneralizedNewtypeDeriving (or GeneralisedNewtypeDeriving): a newtype's
   instance is its field's type's, the field less the newtype's last
   parameters that the class's argument takes (a field that does not end in
-  them is refused), its dictionary that type's cast whole (Core's `Cast` of
-  a dictionary, D37), its context what that instance needs. With no
+  them is refused): its methods are those of that type's dictionary (Core's
+  `Cast` of a dictionary, D37), its superclasses' dictionaries the newtype's
+  own instances, and its context what that instance needs. With no
   strategy named, the scheme's classes stay stock's (E5's P18n) but Enum,
   which the scheme derives for an enumeration alone; with DeriveAnyClass on
   too, a class the scheme has not is anyclass's, with GHC's warning (C6).
@@ -497,8 +498,8 @@ Under MultiParamTypeClasses a deriving clause gives a class of several
 parameters its types before the data type, `deriving (C t1 ... tn)` in
 parentheses, and a deriving declaration `deriving instance C t1 ... tn T`,
 for the instance `C t1 ... tn (T a1 ... ak)`, found by matching: by a
-newtype's field or a `via` type, whose instance at the same types is
-cast whole, or as anyclass's. The types may name the type's parameters
+newtype's field or a `via` type, whose instance at the same types gives
+the methods, or as anyclass's. The types may name the type's parameters
 the head keeps and variables of their own, none it drops. Without the
 extension a type there is refused as before, with 2010's hint.
 
@@ -723,7 +724,7 @@ a polytype is given whole where a polytype is wanted, an erased newtype's
 constructor's field or its selector's result, forced at each type where
 it is lazy. Two limits that the haskell2010 roadmap recorded are so
 lifted; of GHC's 28 rank-N tests made programs, with every value
-compiled, all but `tc146` (a kind error of the desugarer's) run at every
+compiled, all run at every
 level. A refusal of Core to Mid names the file and the value of the top
 level it met it in (`Main.hs: error: rhc cannot compile this yet: in val
 Main.f: ...`), not yet its line: Core's declarations carry no position. A

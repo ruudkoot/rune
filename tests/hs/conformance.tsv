@@ -2893,7 +2893,7 @@ lib.r.numeric.showhex	14.1	showHex shows in base 16	library	run	lower-case digit
 lib.r.numeric.showffloat	14.1	showFFloat uses standard decimal notation, e.g. 245000, 0.0015	library	run	`showFFloat Nothing 245000 ""`; the code prints "245000.0": see readings.md	hand	Supported	R49 R150	
 lib.r.numeric.showefloat	14.1	showEFloat uses scientific notation, e.g. 2.45e2, 1.5e-3	library	run	the code's output compared with the text's	hand	Supported		
 lib.r.numeric.showgfloat.mid	14.1	showGFloat uses decimal notation for absolute values from 0.1 to 9,999,999	library	run	boundary values	hand	Supported		
-lib.r.numeric.showgfloat.out	14.1	showGFloat uses scientific notation otherwise	library	run	0.09 and 1.0e7	hand	Supported		
+lib.r.numeric.showgfloat.out	14.1	showGFloat uses scientific notation otherwise	library	run	0.09 and 1.0e7	hand	Supported	R164	
 lib.r.numeric.digs.nothing	14.1	digs = Nothing shows full precision	library	run	for each of the three functions	hand	Supported		
 lib.r.numeric.digs.just	14.1	digs = Just d shows at most d digits after the decimal point	library	run	for each of the three functions, with rounding	hand	Supported		
 lib.r.numeric.signed.float	14.1	The three functions show signed RealFloat values	library	run	negative values and negative zero	hand	Supported		

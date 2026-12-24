@@ -162,7 +162,7 @@ A record.
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-instance.vars"></a>`vars` | `string list` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-instance.params"></a>`params` | `string list` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-instance.supers"></a>`supers` | `dict list` |  |
-| <a name="con-via"></a>`Via` | `{ty : HsTypes.ty, dict : dict}` | beside it, an instance derived by GeneralizedNewtypeDeriving or DerivingVia: the type whose instance it reuses, its representation at the head's variables, and that instance's dictionary, which the instance's is, cast whole (D37) |
+| <a name="con-via"></a>`Via` | `{ty : HsTypes.ty, dict : dict}` | beside it, an instance derived by GeneralizedNewtypeDeriving or DerivingVia: the type whose instance it reuses, its representation at the head's variables, and that instance's dictionary, whose methods, cast (D37), are the instance's |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-via.ty"></a>`ty` | `HsTypes.ty` |  |
 | &nbsp;&nbsp;&nbsp;&nbsp;<a name="fld-via.dict"></a>`dict` | `dict` |  |
 | <a name="con-defaultmethod"></a>`DefaultMethod` | `{method : string, vars : string list, params : string list, dicts : dict list}` | beside it, a method the instance leaves out whose default has a context of its own (DefaultSignatures): the method, the rigid variables and dictionary parameters its own type binds, and the dictionaries of the default's context at the instance's types |

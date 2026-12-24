@@ -84,7 +84,7 @@ sig
     | ForeignFunctionInterface   (* `foreign` declarations (2010's chapter 8) *)
     | FunctionalDependencies     (* a class's functional dependencies, `| a -> b` (M23) *)
     | GADTSyntax                 (* `data T a where { C :: t -> T a }`, a constructor by its signature, the Report's *)
-    | GeneralizedNewtypeDeriving (* a newtype's instance that is its field's type's, the dictionary cast whole *)
+    | GeneralizedNewtypeDeriving (* a newtype's instance with the methods of its field's type's *)
     | HexFloatLiterals           (* `0x1.8p4`, a hexadecimal floating literal, its exponent of 2 *)
     | HierarchicalModules        (* a module name with dots (2010's 5.1), and --dotted-names in 98 (98's D35) *)
     | ImplicitPrelude            (* the Prelude's implicit import (2010's 5.6.1); its No form leaves it out *)

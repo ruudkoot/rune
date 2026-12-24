@@ -1107,6 +1107,22 @@ struct
       (* the value of the top level being made, and its facts once worked
          out, where a suspension of it has a selector's shape *)
       val current : (exp * facts option) ref = ref (Atom (Lit (LInt (IntInf.fromInt 0))), NONE)
+
+      (* e, of the polytype t and no lambda (RankNTypes: a newtype's field a
+         cast takes out; a method of a dictionary, GND's or DerivingVia's,
+         which simplification may float to the top level), as a lambda of
+         the forall's types, e at them; NONE where t is no forall *)
+      fun atForalls (t, e) =
+        let
+          fun binders (TForall (b, kd, w), acc) =
+                let val a = b ^ "'v" ^ Int.toString (tick ())
+                in binders (stripEval (substTy ([(b, TVar a)], w)), (a, kd) :: acc) end
+            | binders (_, acc) = List.rev acc
+        in
+          case binders (stripEval t, []) of
+            [] => NONE
+          | bs => SOME (Lam (List.map TyBinder bs, App (e, List.map (fn (a, _) => TyArg (TVar a)) bs)))
+        end
       fun factsNow () =
         case !current of
           (_, SOME f) => f
@@ -1535,20 +1551,11 @@ struct
                 | _ => unlowered ("the polymorphic " ^ x ^ ", a suspension at some of its types")
             end
         | _ =>
-            (* any other expression of a polytype (RankNTypes, M26: a
-               newtype's field a cast takes out, say): a lambda of the
-               forall's types, the expression at them, a polymorphic
-               suspension as above *)
-            let
-              fun binders (TForall (b, kd, w), acc) =
-                    let val a = b ^ "'v" ^ Int.toString (tick ())
-                    in binders (stripEval (substTy ([(b, TVar a)], w)), (a, kd) :: acc) end
-                | binders (_, acc) = List.rev acc
-              val bs = binders (stripEval t, [])
-            in
-              if null bs then unlowered ("the polymorphic " ^ x ^ ", bound to what is no type lambda")
-              else polyBind (env, x, t, Lam (List.map TyBinder bs, App (rhs, List.map (fn (a, _) => TyArg (TVar a)) bs)), k)
-            end
+            (* any other expression of a polytype (RankNTypes, M26): a
+               polymorphic suspension, as a type lambda's above *)
+            (case atForalls (t, rhs) of
+               SOME lam => polyBind (env, x, t, lam, k)
+             | NONE => unlowered ("the polymorphic " ^ x ^ ", bound to what is no type lambda"))
 
       (* a letrec: its functions one group, its values suspensions made
          through cells (D6's A), each cell set once all are made *)
@@ -2337,7 +2344,10 @@ struct
                           | go ([], env, want, tvs) = (env, want, List.rev tvs, body)
                           | go _ = unlowered ("the polymorphic CAF " ^ x)
                       in go (bs, genv, t, []) end
-                  | peel (e, TForall _) = unlowered ("the polymorphic " ^ x ^ ", bound to what is no type lambda")
+                  | peel (e, t as TForall _) =
+                      (case atForalls (t, e) of
+                         SOME lam => peel (lam, t)
+                       | NONE => unlowered ("the polymorphic " ^ x ^ ", bound to what is no type lambda"))
                   | peel (e, t) = (genv, t, [], e)
                 val (env, t', tvs, rhs) = peel (e, t)
                 val V = valTy env t'
