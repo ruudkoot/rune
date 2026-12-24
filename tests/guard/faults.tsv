@@ -3,7 +3,7 @@
 # that failed then, by today's names (E1's make:test-doc is doc/lawerrors.lib; a make step the runner's tests have
 # replaced is those tests: make:check-isa isa/*, make:test-compiler-state compiler-state/*, make:test-lsp-protocol the
 # tests of the tag test-lsp-protocol; a test gone since is left out), and the patch under tests/guard/ that puts the
-# fault back where its fix reverts on today's tree (C17's by hand).
+# fault back where its fix reverts on today's tree (by hand where the code has changed since: C17, G31).
 # A set catches a fault when it holds one of its tests, or, replayed, when one of its tests fails on the patch.
 # A new fault a test found gets a line here (and a patch where its fix reverts), and the guard's faults are measured.
 id	first	class	tests	patch	fix	what

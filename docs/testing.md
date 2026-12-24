@@ -4061,9 +4061,9 @@ the campaign alone (D11 as ruled on 2026-12-13):
   that failed then by today's names), is caught by a set that holds one of
   its tests (of the campaign, its tests of `check`; a fault only its other
   tests catch is said); with `--replay`, a fault with a patch under
-  `tests/guard/faults/` (its fix reverted on today's compiler: G31's
-  reverts cleanly, C17's is ported by hand) is built and run as a mutant,
-  its own tests first.
+  `tests/guard/faults/` (its fix reverted on today's compiler, by hand
+  where the code around it has changed, as it has for both) is built and
+  run as a mutant, its own tests first.
 
 Each runs the tests through the runner in a tree of its own under
 `build/guard/trees` (links to this tree's files, its own `bin/` and

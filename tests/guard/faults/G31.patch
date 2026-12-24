@@ -1,8 +1,8 @@
 diff --git a/lib/compiler/core/simplify.sml b/lib/compiler/core/simplify.sml
-index d12e4341c1..7c3406806a 100644
+index 7b40270..163b100 100644
 --- a/lib/compiler/core/simplify.sml
 +++ b/lib/compiler/core/simplify.sml
-@@ -1479,18 +1479,10 @@ struct
+@@ -2455,19 +2455,14 @@ struct
  
    and keepFun (c, env, fs, body) =
      let
@@ -15,11 +15,13 @@ index d12e4341c1..7c3406806a 100644
        fun inside b =
          let val saved = !inHandler
 -            val facts = !tagFacts
--        in
+         in
 -          inHandler := 0; tagFacts := IntMap.empty;
--          let val b = simp (c, env, b) in inHandler := saved; tagFacts := facts; b end
--        end
-+        in inHandler := 0; let val b = simp (c, env, b) in inHandler := saved; b end end
++          inHandler := 0;
+           Cse.inFunction ();
+           let val b = simp (c, env, b)
+-          in Cse.outFunction (); inHandler := saved; tagFacts := facts; b end
++          in Cse.outFunction (); inHandler := saved; b end
+         end
        val fs =
-         List.map (fn {name, label, tyvars, params, result, body = b} =>
-                     {name = name, label = label, tyvars = tyvars, params = params, result = result, body = inside b}) fs
+         List.map (fn f => withBody (f, inside (#body f))) fs
