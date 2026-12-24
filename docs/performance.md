@@ -570,6 +570,8 @@ keeps*).
 | Functor applications (`funapp 40 80`) | Register | 48,445,775 | 63,087,112 | 2,043,606 |
 | Nested functors (`funnest 8 2 8`) | Register | 133,790,974 | 159,229,728 | 5,105,474 |
 | Exponential functor input (`expo 20`) | Register | 2,272,157 | 3,539,488 | 91,317 |
+| Values that live at once (`live 1000`) | Register | 33,073,944 | 35,080,264 | 1,250,704 |
+| A recursion the inliner unrolls (`unroll 500`, `-O2`) | Register | 49,995,827 | 50,906,408 | 1,818,619 |
 
 ## HOL4
 

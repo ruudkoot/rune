@@ -1,0 +1,6 @@
+generate unroll 500
+compile -O2 @gen
+nostack the positions of a recursion the inliner unrolls, a chain of inlined frames for each time round (Code.inlineIdx), the same for both targets
+instructions 54995409
+bytes 55997048
+objects 2000480
