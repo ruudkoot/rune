@@ -1044,7 +1044,7 @@ struct
       val yRef = T.reshape (B.matmul (expDense, T.reshape (v10, [10, 1])), [10])
       val expErr = frobResidual (yExp, yRef)
 
-      (* Unitary Schrödinger evolution e^{-i t H} v preserves ||v||_2 *)
+      (* Unitary Schroedinger evolution e^{-i t H} v preserves ||v||_2 *)
       val h16 = makeHpdC128 16
       val minusIH = SM.scale ({re = 0.0, im = ~1.0}, h16)
       val psi0 = makeRhsC128 16
@@ -1262,7 +1262,7 @@ struct
        "COO/CSF mttkrp/ttm/contract, .mtx/.hb/.tns/.npz/.gz/.zst round-trips, GraphSparse B*B^T=L, SparsePlot")
     end
 
-  (* ---- Case 7: Oracle 1 — SciPy Ops, Orderings, Direct & Krylov ---- *)
+  (* ---- Case 7: Oracle 1 -- SciPy Ops, Orderings, Direct & Krylov ---- *)
 
   fun case7SciPyOpsOrderSolvers (c : ctx) () : bool * string =
     let
@@ -1410,7 +1410,7 @@ struct
       else runPythonScript (c, "case7_scipy", pyData, pyScript)
     end
 
-  (* ---- Case 8: Oracle 1 — SciPy eigsh/eigs/svds, expm_multiply & Bidirectional .mtx/.hb/.npz ---- *)
+  (* ---- Case 8: Oracle 1 -- SciPy eigsh/eigs/svds, expm_multiply & Bidirectional .mtx/.hb/.npz ---- *)
 
   fun case8SciPyEigenIo (c : ctx) () : bool * string =
     let
@@ -1576,7 +1576,7 @@ struct
         end
     end
 
-  (* ---- Case 9: Oracle 2 — R Matrix 1.6.5 (SuiteSparse CHOLMOD/CXSparse/AMD/COLAMD/SPQR) ---- *)
+  (* ---- Case 9: Oracle 2 -- R Matrix 1.6.5 (SuiteSparse CHOLMOD/CXSparse/AMD/COLAMD/SPQR) ---- *)
 
   fun case9RMatrix (c : ctx) () : bool * string =
     let
@@ -1676,7 +1676,7 @@ struct
         end
     end
 
-  (* ---- Case 10: Oracle 3 — SymPy 1.12 + PARI/GP Exact Algebra ---- *)
+  (* ---- Case 10: Oracle 3 -- SymPy 1.12 + PARI/GP Exact Algebra ---- *)
 
   fun case10SympyPariExact (c : ctx) () : bool * string =
     let
