@@ -152,8 +152,8 @@ struct
   val order = Binary.LittleEndian
 
   fun testSymbols () =
-    eqStr ("a local function symbol for each piece, after its file's, by its section",
-           "m.sml file; f#0 .text 0 8; stub .text 8 4; again .text 12 3; __morestack .text 16 16; rune_jit .bss.rune.jit 0 67108864",
+    eqStr ("a local function symbol for each piece from its way in, and one of what is before that, after its file's, by its section",
+           "m.sml file; f#0.entry .text 0 1; f#0 .text 1 7; stub .text 8 4; again .text 12 3; __morestack .text 16 16; rune_jit .bss.rune.jit 0 67108864",
            fn () => String.concatWith "; " (List.mapPartial (fn (s : E.symbol) =>
                       case (#bind s, #symType s) of
                         (E.StbLocal, E.SttFile) => SOME (#name s ^ " file")
@@ -163,12 +163,12 @@ struct
                       | _ => NONE) (#symbols (elf ()))))
   (* tables after a function's code: data by a symbol of their own, and on
      AArch64 by the names its ABI gives the places where data and code
-     begin; not of the function to its symbol *)
+     begin; not of the function to its symbol, nor what is before its way in *)
   fun testTables () =
     let
       val pieces : NativeObject.piece list =
         [{name = "f#0", start = 0, entry = 0, size = 4, tables = 4, stack = NativeObject.Entered []},
-         {name = "g#1", start = 8, entry = 0, size = 4, tables = 0, stack = NativeObject.Entered []},
+         {name = "g#1", start = 8, entry = 1, size = 4, tables = 0, stack = NativeObject.Entered []},
          {name = "stub", start = 12, entry = 0, size = 4, tables = 0, stack = NativeObject.Called {makesBase = false}}]
       fun shown (s : E.symbol) =
         #name s ^ (case #symType s of E.SttFunc => " code " | E.SttObject => " data " | _ => " ") ^ Int.toString (int (#value s)) ^ " " ^ Int.toString (int (#size s))
@@ -181,10 +181,10 @@ struct
           if String.isSuffix ".tables" (#name s) then SOME (#name s ^ " " ^ Int.toString (Word32.toInt (#value s))) else NONE)
           (#symbols (P.parse BinfmtLimits.strict (makeFor NativeObject.windowsX86_64 (16, [], pieces, NONE)))))
     in
-      eqStr ("a function's tables are data, after its code", "f#0 code 0 4; g#1 code 8 4; stub code 12 4; f#0.tables data 4 4",
+      eqStr ("a function's tables are data, after its code", "f#0 code 0 4; g#1.entry code 8 1; g#1 code 9 3; stub code 12 4; f#0.tables data 4 4",
              fn () => symbols NativeObject.linuxX86_64);
       eqStr ("and the places where data and code begin on AArch64",
-             "f#0 code 0 4; g#1 code 8 4; stub code 12 4; f#0.tables data 4 4; $x 0 0; $d 4 0; $x 8 0", fn () => symbols NativeObject.linuxAArch64);
+             "f#0 code 0 4; g#1.entry code 8 1; g#1 code 9 3; stub code 12 4; f#0.tables data 4 4; $x 0 0; $d 4 0; $x 8 0", fn () => symbols NativeObject.linuxAArch64);
       eqStr ("in COFF too", "f#0.tables 4", inCoff)
     end
 
@@ -528,7 +528,7 @@ struct
              fn () => String.concatWith " " (List.map (fn at => Int.toString (i32 (".pdata", at))) [0, 4, 12, 16]));
       eqStr ("the frame: no prologue of its own, ten registers of 128 bits, the room, eight registers", "1 0 30 0",
              fn () => String.concatWith " " (List.map (fn i => Int.toString (Word8.toInt (Word8Vector.sub (data ".xdata", i)))) [0, 1, 2, 3]));
-      eqStr ("the symbols", "rune_program 2 2 0; f#0 1 3 0; stub 1 3 8; again 1 3 12; __morestack 1 3 16; rune_jit 4 3 0",
+      eqStr ("the symbols", "rune_program 2 2 0; f#0.entry 1 3 0; f#0 1 3 1; stub 1 3 8; again 1 3 12; __morestack 1 3 16; rune_jit 4 3 0",
              fn () => String.concatWith "; " (List.mapPartial (fn s : P.symbol =>
                         if #storageClass s = 103 orelse Word8Vector.length (#aux s) > 0 then NONE
                         else SOME (#name s ^ " " ^ Int.toString (#sectionNumber s) ^ " " ^ Int.toString (#storageClass s) ^ " "

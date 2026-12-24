@@ -183,7 +183,10 @@ and two tables of frames. So gdb and lldb stop at a line of an `.sml` and at
 a function's name and show every function that waits below, SML's by name and
 line, then C's down to `main`; `perf` and `nm` name SML functions,
 `addr2line` gives lines, and `perf --call-graph=dwarf` and libgcc's unwinder
-get from an SML function to the C below it. `strip -g` takes the DWARF away,
+get from an SML function to the C below it. A function's name is one place to
+a debugger. A few instructions before a function's own, which only the VM's
+way of calling runs, have a symbol of their own, `NAME#INDEX.entry`, by which
+those tools name the function there too. `strip -g` takes the DWARF away,
 which leaves a backtrace its functions' names and no lines; `strip` takes the
 symbols too.
 
@@ -334,9 +337,10 @@ a part):
 * **Debug information** (`native/exe/*`, `tests/runner/nativechecks.sml`):
   the line table at every landing against the bytecode's, `readelf`,
   `llvm-dwarfdump --verify` and `addr2line` against each other, the frames'
-  ranges, and gdb and lldb at lines and in C, with whole backtraces by name
-  and line through functions that are native, inlined, interpreted and the
-  JIT's; on AArch64 lldb's, of a program run by qemu.
+  ranges, each function's symbol against `.debug_info`, and gdb and lldb at
+  lines, at functions' names and in C, with whole backtraces by name and line
+  through functions that are native, inlined, interpreted and the JIT's; on
+  AArch64 lldb's, of a program run by qemu.
 * **With stress and the sanitizers**, nightly: the ways `stress-native` (`make
   test-stress`) and `register-asan-native` (`make test-register-asan`), and
   the Basis Library suite with a collection every 1,009th allocation

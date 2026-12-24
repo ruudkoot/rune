@@ -118,36 +118,63 @@ struct
       val () = tool ("disasm", ["bin/runevm", "--disasm", rbc])
       val (functions, landings) = nativeDump (read (dir ^ "/native.out"))
       val () = require (not (null functions), "the dump of the native code has no function")
+      val entries = Vector.fromList (List.mapPartial (fn l =>
+        if not (String.isPrefix "function " l) then NONE
+        else SOME (numberAt (after "function " l), if String.isSubstring ", register entry +" l then numberAt (after ", register entry +" l) else 0))
+        (lines (read (dir ^ "/native.out"))))
+      fun entryOf id = case floorOf (entries, id, op <) of SOME (_, k) => k | NONE => 0
       (* the bytecode's place of each pc: "\t; FILE:LINE:COLUMN", an inlined function's frames after it *)
       val places = Vector.fromList (List.mapPartial (fn l =>
         if String.isPrefix " " l andalso String.isSubstring "\t; " l then
           Option.map (fn pc => (pc, hd (String.tokens Char.isSpace (after "\t; " l) @ [""]))) (StringCvt.scanString (Int.scan StringCvt.DEC) l)
         else NONE) (lines (read (dir ^ "/disasm.out"))))
 
-      (* .symtab: a symbol for each function, its name and index, at its place and of its size *)
+      (* .symtab: one symbol for each function, its name and index, from
+         where every call of it passes to its end; and one of what comes
+         before, NAME.entry, where something does *)
       val () = tool ("nm", [binutils ^ "nm", "--numeric-sort", "--print-size", exe])
       val symbols = Vector.fromList (List.mapPartial (fn l => case String.tokens Char.isSpace l of
           address :: size :: kind :: rest => if kind = "t" then SOME (String.concatWith " " rest, (hexAt address, hexAt size)) else NONE
         | _ => NONE) (lines (read (dir ^ "/nm.out"))))
       val byName = Vector.fromList (sortBy (fn ((a, _), (b, _)) => a < b) (Vector.foldr op:: [] symbols))
       fun symbolName (id, name) = String.translate (fn c => if Char.isSpace c then "_" else str c) name ^ "#" ^ Int.toString id
-      fun symbolOf (id, name) =
-        let val wanted = symbolName (id, name)
-        in case floorOf (byName, wanted, fn (a, b) => a < b) of
-             SOME (n, at) => if n = wanted then at else raise Check ("no symbol " ^ wanted)
-           | NONE => raise Check ("no symbol " ^ wanted)
-        end
-      val base = case functions of (id, name, _, start) :: _ => #1 (symbolOf (id, name)) - IntInf.fromInt start | [] => 0
+      fun namedIn (table, wanted) = case floorOf (table, wanted, fn (a : string, b) => a < b) of
+                                      SOME (n, at) => if n = wanted then SOME at else NONE
+                                    | NONE => NONE
+      fun symbolOf name = case namedIn (byName, name) of SOME at => at | NONE => raise Check ("no symbol " ^ name)
+      val () = Vector.appi (fn (k, (name, _)) =>
+                              require (k = 0 orelse #1 (Vector.sub (byName, k - 1)) <> name orelse not (Char.contains name #"#"),
+                                       "two symbols " ^ name)) byName
+      val base = case functions of
+                   (id, name, _, start) :: _ => #1 (symbolOf (symbolName (id, name))) - IntInf.fromInt (start + entryOf id)
+                 | [] => 0
       val () = List.app (fn (id, name, size, start) =>
-                           let val (address, n) = symbolOf (id, name)
-                           in require (address = base + IntInf.fromInt start andalso n = IntInf.fromInt size,
-                                       "the symbol of function " ^ Int.toString id ^ " (" ^ name ^ ") is not at its code") end) functions
+                 let
+                   val name = symbolName (id, name) and entry = entryOf id
+                   val at = base + IntInf.fromInt start and size = IntInf.fromInt size and first = IntInf.fromInt entry
+                 in
+                   require (symbolOf name = (at + first, size - first), "the symbol " ^ name ^ " is not at its code");
+                   require (namedIn (byName, name ^ ".entry") = (if entry = 0 then NONE else SOME (at, first)),
+                            "the symbol " ^ name ^ ".entry is not of what comes before its code")
+                 end) functions
+
+      (* .debug_info has each function where its symbol is, or a debugger
+         takes them for two of one name and stops at both, which the lines
+         about them decide *)
+      val () = tool ("info", [valOf (dwarfTool ()), "--debug-info", exe])
+      val told =
+        let
+          fun quoted l = case String.fields (fn c => c = #"\"") l of _ :: name :: _ => name | _ => ""
+          fun one (l, (name, from, found)) =
+            if String.isSubstring "DW_AT_name" l then (quoted l, from, found)
+            else if String.isSubstring "DW_AT_low_pc" l then (name, hexAt (after "(" l), found)
+            else if String.isSubstring "DW_AT_high_pc" l then (name, from, (name, (from, hexAt (after "(" l) - from)) :: found)
+            else (name, from, found)
+        in Vector.fromList (sortBy (fn ((a, _), (b, _)) => a < b) (#3 (List.foldl one ("", 0, []) (lines (read (dir ^ "/info.out")))))) end
+      val () = List.app (fn (id, name, _, _) =>
+                           let val name = symbolName (id, name)
+                           in require (namedIn (told, name) = SOME (symbolOf name), ".debug_info has " ^ name ^ " where its symbol is not") end) functions
       val starts = Vector.fromList (List.map (fn (id, _, size, start) => (id, (start, size))) functions)
-      val entries = Vector.fromList (List.mapPartial (fn l =>
-        if not (String.isPrefix "function " l) then NONE
-        else SOME (numberAt (after "function " l), if String.isSubstring ", register entry +" l then numberAt (after ", register entry +" l) else 0))
-        (lines (read (dir ^ "/native.out"))))
-      fun entryOf id = case floorOf (entries, id, op <) of SOME (_, k) => k | NONE => 0
       fun addressOf (id, offset) = case floorOf (starts, id, op <) of
                                      SOME (_, (start, _)) => base + IntInf.fromInt (start + offset) | NONE => base
       val stop = List.foldl (fn ((_, _, size, start), m) => IntInf.max (m, base + IntInf.fromInt (start + size))) base functions
@@ -183,8 +210,9 @@ struct
 
       (* addr2line names the function and the line of the place in each
          function that every call passes, where its first line begins, and
-         of each landing *)
+         of each landing, and what comes before that place *)
       val asked = List.map (fn (id, _, _, _) => (id, entryOf id)) functions @ List.map (fn (id, offset, _) => (id, offset)) landings
+                  @ List.mapPartial (fn (id, _, _, _) => if entryOf id = 0 then NONE else SOME (id, 0)) functions
       val () = write (dir ^ "/addresses", String.concat (List.map (fn a => "0x" ^ IntInf.fmt StringCvt.HEX (addressOf a) ^ "\n") asked))
       val () = require (execute (fn e => e) dir "addr2line" [binutils ^ "addr2line", "-f", "-e", exe] (dir ^ "/addresses") = 0, "addr2line failed")
       fun pairs (a :: b :: rest) = (a, b) :: pairs rest | pairs _ = []
@@ -194,7 +222,7 @@ struct
       val () = ListPair.app (fn ((id, offset), (name, location)) =>
                  let
                    val location = Substring.string (#1 (Substring.position " (discriminator" (Substring.full location)))
-                   val want = case floorOf (names, id, op <) of SOME (_, n) => n | NONE => "?"
+                   val want = (case floorOf (names, id, op <) of SOME (_, n) => n | NONE => "?") ^ (if offset < entryOf id then ".entry" else "")
                  in
                    require (name = want, "addr2line names " ^ name ^ " where " ^ want ^ " is");
                    case placeAt (addressOf (id, offset)) of
@@ -295,10 +323,11 @@ struct
         let
           val () = require (call dir "gdb" [path, "-nx", "-batch", "-ex", "break nqueens.sml:5", "-ex", "run", "-ex", "info line *$pc",
                                             "-ex", "bt", "-ex", "delete", "-ex", "break p_print", "-ex", "continue", "-ex", "bt", exe] = 0, "gdb failed")
-          (* a breakpoint on a function's name, and on its first line, reached by a call from native code *)
+          (* a breakpoint on a function's name, one place, and on its first line, reached by a call from native code *)
           fun named (exe, name) =
             let val () = require (call dir "nm" ["nm", exe] = 0, "nm failed")
-            in case List.find (String.isPrefix (name ^ "#")) (List.map (List.last o String.tokens Char.isSpace) (lines (read (dir ^ "/nm.out")))) of
+            in case List.find (fn s => String.isPrefix (name ^ "#") s andalso not (String.isSuffix ".entry" s))
+                              (List.map (List.last o String.tokens Char.isSpace) (lines (read (dir ^ "/nm.out")))) of
                  SOME s => s
                | NONE => raise Check ("no function " ^ name)
             end
@@ -357,7 +386,8 @@ struct
      at the line that prints it and in the C that does: every SML frame by
      name and line, then C's to main -- where every function is native, where
      middle is not and the interpreter runs it, and where middle is tier 2's
-     code, whose frame has no name but the region's.
+     code, whose frame has no name but the region's; and where it puts a
+     breakpoint on each function's name.
 
      AArch64's program is run by qemu, which the debugger talks to:
      gdb-multiarch, or lldb, which does not get from qemu what it would need at
@@ -374,9 +404,23 @@ struct
       val middle = case List.find (String.isSubstring " middle#") (lines (read (dir ^ "/nm.out"))) of
                      SOME l => numberAt (after "middle#" l)
                    | NONE => raise Check "no function middle"
-      val () = make (setEnv ("RUNE_NATIVE_ONLY", "~" ^ Int.toString middle), "mixed")
       val path = case tool debugger of SOME path => path | NONE => raise Check (debugger ^ " is unavailable")
       val lldb = debugger = "lldb"
+      (* a function's name is one place *)
+      val names = List.filter (fn name => case String.fields (fn c => c = #"#") name of
+                                            [_, index] => CharVector.all Char.isDigit index
+                                          | _ => false)
+                              (List.map (fn l => List.last ("" :: String.tokens Char.isSpace l)) (lines (read (dir ^ "/nm.out"))))
+      val () = require (call dir "places" ([path] @ (if lldb then ["-b"] else ["-nx", "-batch"])
+                                           @ List.concat (List.map (fn name => if lldb then ["-o", "breakpoint set -n '" ^ name ^ "'"]
+                                                                               else ["-ex", "break '" ^ name ^ "'"]) names)
+                                           @ [dir ^ "/frames"]) = 0, debugger ^ " failed on the names")
+      val answers = List.filter (String.isPrefix "Breakpoint ") (lines (read (dir ^ "/places.out")))
+      val () = require (List.length answers = List.length names andalso List.length names >= 6,
+                        debugger ^ " finds " ^ Int.toString (List.length answers) ^ " of " ^ Int.toString (List.length names) ^ " functions")
+      val () = ListPair.app (fn (name, l) => require (not (String.isSubstring " locations" l), debugger ^ " has two places of " ^ name ^ ": " ^ l))
+                            (names, answers)
+      val () = make (setEnv ("RUNE_NATIVE_ONLY", "~" ^ Int.toString middle), "mixed")
       val atLine = not (lldb andalso machine = AArch64)
       val marker = if lldb then "(lldb) bt" else "a backtrace"
       val backtrace = if lldb then ["bt"] else ["echo a backtrace\\n", "bt"]
@@ -518,7 +562,8 @@ struct
       List.app (fn (id, _, codeSize, n) =>
         case (symbolOf "FUNC" ("#" ^ Int.toString id), symbolOf "OBJECT" ("#" ^ Int.toString id ^ ".tables")) of
           (SOME (at, size, _, _), SOME (at', size', _, _)) =>
-            (require (sizeOf size = codeSize andalso sizeOf size' = n andalso hexAt at' = hexAt at + IntInf.fromInt codeSize,
+            (require (sizeOf size + (case symbolOf "FUNC" ("#" ^ Int.toString id ^ ".entry") of SOME (_, size, _, _) => sizeOf size | NONE => 0) = codeSize
+                      andalso sizeOf size' = n andalso hexAt at' = hexAt at + IntInf.fromInt (sizeOf size),
                       "the symbols of function " ^ Int.toString id ^ " are not of its code and its tables");
              if machine = Here then ()
              else require (List.exists (fn (a, _, _, name) => name = "$d" andalso hexAt a = hexAt at') symbols,

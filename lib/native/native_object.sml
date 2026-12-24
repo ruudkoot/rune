@@ -157,6 +157,14 @@ struct
     {target = BinfmtArch.linuxAArch64, address = 257, offset = 258, distance64 = 260, distance32 = 261,   (* R_AARCH64_ABS64, _ABS32, _PREL64, _PREL32 *)
      page = 65536, unwind = E.shtProgbits, note = NONE, mapping = true}
 
+  (* The functions' symbols: a piece's is where every call of it passes,
+     where .debug_info has it begin, since a debugger takes a symbol of the
+     name at another address for a second function; what comes before it,
+     which only the VM's protocol runs, has one of its own. *)
+  fun functionsOf (pieces : piece list) =
+    List.concat (List.map (fn {name, start, entry, size, ...} =>
+                             (if entry = 0 then [] else [{name = name ^ ".entry", value = start, size = entry}])
+                             @ [{name = name, value = start + entry, size = size - entry}]) pieces)
   (* the tables after the pieces' code: a symbol of data for those of each,
      which objdump and debuggers then do not take for instructions *)
   fun tablesOf (pieces : piece list) =
@@ -522,8 +530,8 @@ struct
          symbols = symbolOf (symbol, E.StbGlobal, E.SttObject, E.InSection rodataIx, 0, descSize)
                    (* the file the local symbols after it are of, then theirs *)
                    :: symbolOf (unitName source, E.StbLocal, E.SttFile, E.Absolute, 0, 0)
-                   :: List.map (fn {name, start, size, ...} : piece =>
-                                  symbolOf (name, E.StbLocal, E.SttFunc, E.InSection textIx, start, size)) pieces
+                   :: List.map (fn {name, value, size} => symbolOf (name, E.StbLocal, E.SttFunc, E.InSection textIx, value, size))
+                               (functionsOf pieces)
                    @ List.map (fn {name, value, size} => symbolOf (name, E.StbLocal, E.SttObject, E.InSection textIx, value, size))
                               (tablesOf pieces)
                    @ (if mapping then List.map (fn (name, value) => symbolOf (name, E.StbLocal, E.SttNotype, E.InSection textIx, value, 0))
@@ -584,8 +592,8 @@ struct
                      section (".pdata", readOnly, 4, P.Bytes pdata)]
                     @ List.map (fn {name, bytes, ...} => section (name, Word32.orb (readOnly, P.scnMemDiscardable), 1, P.Bytes bytes)) debugSections,
          symbols = {name = symbol, place = P.InSection rdataIx, value = 0, function = false, external = true}
-                   :: List.map (fn {name, start, ...} : piece =>
-                                  {name = name, place = P.InSection textIx, value = start, function = true, external = false}) pieces
+                   :: List.map (fn {name, value, ...} => {name = name, place = P.InSection textIx, value = value, function = true, external = false})
+                               (functionsOf pieces)
                    @ List.map (fn {name, value, ...} => {name = name, place = P.InSection textIx, value = value, function = false, external = false})
                               (tablesOf pieces)
                    @ List.map (fn {name, section, value, ...} => {name = name, place = P.InSection section, value = value, function = true, external = false})
