@@ -2,6 +2,6 @@ generate funnest 8 1 8
 compile --units --no-cache @gen
 nostack the expansion's growth with nested functors, the same on both VMs: measured on Rune as shipped alone
 scale funnest 16 1 8 1.25
-instructions 18797615
-bytes 25882964
-objects 723833
+instructions 18698830
+bytes 25877896
+objects 715819

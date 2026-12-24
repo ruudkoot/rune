@@ -1,4 +1,4 @@
 runedoc --page tests/basis/spec-sigs/*.sml
-instructions 38278616
-bytes 48371954
-objects 1668949
+instructions 38274270
+bytes 48370784
+objects 1668905

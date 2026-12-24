@@ -1,4 +1,4 @@
 runedoc --dump-ir tests/basis/spec-sigs/*.sml
-instructions 26780183
-bytes 27753598
-objects 985876
+instructions 26775837
+bytes 27752428
+objects 985832

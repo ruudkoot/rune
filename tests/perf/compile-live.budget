@@ -1,6 +1,6 @@
 generate live 1000
 compile @gen
 nostack the register target's own bookkeeping: the registers of values that all live at once (Regs)
-instructions 36381338
-bytes 38588290
-objects 1375774
+instructions 35749113
+bytes 37500689
+objects 1334878

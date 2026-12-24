@@ -1,6 +1,6 @@
 generate funsig 200 40
 compile --typecheck-only @gen
 nostack the front end's cost on the module language, the same on both VMs: measured on Rune as shipped alone
-instructions 25229101
-bytes 21994816
-objects 699727
+instructions 25226876
+bytes 21995142
+objects 699718

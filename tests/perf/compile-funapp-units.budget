@@ -2,6 +2,6 @@ generate funapp 40 80
 compile --units --no-cache @gen
 nostack the expansion's growth with nested functors, the same on both VMs: measured on Rune as shipped alone
 scale funapp 40 320 1.1
-instructions 242209349
-bytes 331822708
-objects 9689716
+instructions 243419971
+bytes 332936903
+objects 9647266

@@ -1,6 +1,6 @@
 generate share 200 16
 compile --typecheck-only @gen
 nostack the front end's cost on the module language, the same on both VMs: measured on Rune as shipped alone
-instructions 24244739
-bytes 19577509
-objects 531755
+instructions 24242513
+bytes 19577835
+objects 531746

@@ -1,6 +1,6 @@
 generate sig 2000
 compile --typecheck-only @gen
 nostack the front end's cost on the module language, the same on both VMs: measured on Rune as shipped alone
-instructions 15949183
-bytes 18169624
-objects 557779
+instructions 15946958
+bytes 18169949
+objects 557770
