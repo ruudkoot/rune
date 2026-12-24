@@ -2371,9 +2371,9 @@ struct
                                                1, 600, 3600)))
                                  langPerf)))
                       [("units", "bin/rune", "bin/runevm"), ("units-stack", "bin/rune-stack", "bin/runevm-stack")])),
-       tagged ["check", "check-positions", "component:compiler"]
-         (Test.describe "positions" (job ("@functions", ["positions-functions"], [], 1, 300, 600)
-                                     :: perProgram ("positions-one", positionsSrcs, [], name))),
+       tagged ["check-positions", "component:compiler"]
+         (Test.describe "positions" (nightlyOnly (job ("@functions", ["positions-functions"], [], 1, 300, 600))
+                                     :: List.map (Test.tag "check") (perProgram ("positions-one", positionsSrcs, [], name)))),
        (* the seven builds compared, which need every host: a suite of its
           own, host:cross, nightly where all six are built and at a
           campaign's close (make check-hosts; D6 of

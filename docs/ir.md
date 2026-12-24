@@ -1294,24 +1294,24 @@ call's frame does. The line table carries them (the frames of
 would have left.
 
 A function says where it is declared (`place` of `Mid.fundef`): the name in
-`fun f`, the `fn` of one that has none, the name in a functor's declaration.
-A constructor, a selector or a primitive given as a value, which the
-translation makes a function of, is declared at the expression around it,
-and the functions inside a curried one where it is. What a pass makes of a function keeps
-its place -- a worker and its wrapper, a twin, a copy at types or for the
-functions it is given, one lifted or taken out of another -- and one it
-makes of none, a datatype's equality, has none, as has one of a front end
-that knows no places. `Lower` puts a function's code before the first mark
-of its body down to it (`placeOf`): a test of an argument that `workers`
-moved out of a curried function's marks, which would otherwise be put down
-to the declaration before the function. So a function begins on its own line
-in the bytecode's line table and in an executable's `.debug_line`. A
-function of no place begins where it is made, since the line table has no
-way to say that code is of no position. An inlined body leaves the place
-behind: what it has before its first mark is of the call's position.
-`positions/@functions` holds what each pass makes of the functions of
-`tests/compiler/places.sml` to their lines, and `native/exe/debug/*` the
-first line of every function of an executable to declaring it.
+`fun f`, the `fn` of one that has none, the name in a functor's declaration. A
+constructor, a selector or a primitive given as a value, which the translation
+makes a function of, is declared at the expression around it, and the
+functions inside a curried one where it is. What a pass makes of a function
+keeps its place -- a worker and its wrapper, a twin, a copy at types or for
+the functions it is given, one lifted or taken out of another -- and one it
+makes of none, a datatype's equality, has none, as has one of a front end that
+knows no places. `Lower` puts a function's code before the first mark of its
+body down to it (`placeOf`): a test of an argument that `workers` moved out of
+a curried function's marks, which would otherwise be put down to the
+declaration before the function. So a function begins on its own line in the
+bytecode's line table and in an executable's `.debug_line`. A function of no
+place begins where it is made, since the line table has no way to say that
+code is of no position. An inlined body leaves the place behind: what it has
+before its first mark is of the call's position. `positions/@functions` holds
+what each pass makes of the functions of `tests/compiler/places.sml` to their
+lines, and `native/exe/debug/*` the first line of every function of an
+executable to declaring it.
 
 **Types.** Mid is System F (plans/correctness/linting.md, D17, M5): every
 binder says its type, and a polymorphic one the type variables it
