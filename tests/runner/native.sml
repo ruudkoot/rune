@@ -137,6 +137,12 @@ struct
        (Test.requires ["readelf"] (exeJob ("switches", ["native-switches"], 1500))),
      tagged ["campaign-only", "nightly", "test-portability", "portability", "component:native"]
        (Test.requires ["readelf", "qemu", "aarch64-binutils"] (exeJobA64 ("switches-aarch64", "native-switches", [], 1500))),
+     (* the JIT's switches, by the same rule as native code's *)
+     tagged ["check", "test-register-jit", "test-register-native", "component:native", "component:runtime/jit"]
+       (Test.requires ["objdump"] (exeJob ("switches-jit", ["native-switches-jit"], 300))),
+     tagged ["campaign-only", "nightly", "test-portability", "portability", "component:native", "component:runtime/jit"]
+       (Test.requires ["qemu", "aarch64-binutils"]
+          (Test.needs ["bin/runevm-aarch64"] (exeJobA64 ("switches-jit-aarch64", "native-switches-jit", [], 300)))),
      (* no division left by a constant, on either machine *)
      tagged ["check", "test-register-native", "component:native"]
        (Test.requires ["objdump"] (exeJob ("divisions", ["native-divisions"], 300))),

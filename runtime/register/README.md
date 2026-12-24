@@ -1005,7 +1005,13 @@ alone is its immediate, so `JUMPIFNOTTAG` compares the word with the
 tag's; one whose constructors all carry a value is a pointer, whose tag
 is loaded with no test of the word; a mixed one is tested for its low
 bit and then compared as the immediate it is or by its object's tag,
-with no kind tested. At either tier, the test of a constructor's tag
+with no kind tested. At either tier, a `SWITCH`, a `SWITCHINT` and a
+`SWITCHWORD` go through a table of offsets in the code, but where four
+entries of the instruction's table or fewer go elsewhere than to the
+rest: those are compared with (`switch_few`), and the count is kept as
+the interpreter has it, a hole of the table going to the rest at once
+and what is past the table by the `JUMP` that follows. Also at either
+tier, the test of a constructor's tag
 under `--checked` (`FIELD`, `DECON`) is compiled in only when the VM runs
 under it, which the command line says before any code is made; and
 `int_mod` by a positive power of two -- the size of a hash table -- is an
@@ -1151,21 +1157,21 @@ has the JIT's tables grow and goes on (`nat_h_link`).
   the callee's frame down onto the caller's once it has allocated, the
   return word kept, so that a loop through it runs in constant stack
   (`tests/aot/tail.sml`).
-* **Switches** (`switchCode`, `lib/native/backend/select.sml`): as in tier
-  2 a table for each `Switch` of `Low`, but where it has fewer than five
-  cases, which are told apart by comparisons, two at a time where they
-  are the least there are. The table lies after the function's code and
-  has of each number from the least case's to the greatest's how
-  far its block is from the table's start, 32 bits, so that nothing in
-  it is relocated. One unsigned comparison, of the number less the least
-  case's, is for both ends. The tables are no instructions, and what
-  reads the code is told so: a function's symbol and what the debug
-  sections say of it end before its tables, whose own symbol,
-  `NAME#N.tables`, is of data (on AArch64 there are the ABI's `$d` and
-  `$x` too), and the dump says how large they are. The verifier holds
-  each entry to the start of a block that the switch goes to
-  (`tests/aot/switch.sml`; `native/switches`, of ten thousand cases;
-  `native/verify`).
+* **Switches** (`switchCode`, `lib/native/backend/select.sml`): as in
+  tier 2 a table for each `Switch` of `Low`, but where it has fewer
+  than five cases, which are told apart by comparisons there too
+  (`switch_few`), two at a time where they are the least there are. The
+  table lies after the function's code and has of each number from the
+  least case's to the greatest's how far its block is from the table's
+  start, 32 bits, so that nothing in it is relocated. One unsigned
+  comparison, of the number less the least case's, is for both ends.
+  The tables are no instructions, and what reads the code is told so: a
+  function's symbol and what the debug sections say of it end before
+  its tables, whose own symbol, `NAME#N.tables`, is of data (on AArch64
+  there are the ABI's `$d` and `$x` too), and the dump says how large
+  they are. The verifier holds each entry to the start of a block that
+  the switch goes to (`tests/aot/switch.sml`; `native/switches`, of ten
+  thousand cases; `native/verify`).
 * **Reals across a call** (D27 B): no register survives one, and a frame's
   slots hold values, so a value that waits in the frame is in its slot. A
   real does not: its 64 bits go to a *raw slot*, in the area beside the

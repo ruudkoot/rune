@@ -654,6 +654,55 @@ struct
         | _ => raise Check ("function " ^ Int.toString id ^ " has no symbol, or its tables have none")) tables
     end
 
+  (* What the JIT's code of a match has, by the same rule (switch_few,
+     runtime/register/jit/emit.c): of tests/lang/exp.case_small_switch.sml's
+     matches of one case fewer than leastTable, comparisons and no jump
+     through a register, and of leastTable's, such a jump, in the code of
+     the SWITCH of functions four and five as --jit-dump gives it. Every
+     tier has one emitter, so tier 2 stands for both. *)
+  fun jitSwitches machine () =
+    let
+      val dir = directory (case machine of Here => "switches-jit" | AArch64 => "switches-jit-aarch64")
+      val (vm, objdump) =
+        case machine of
+          Here => ("bin/runevm", ["objdump", "-m", "i386:x86-64"])
+        | AArch64 => ("bin/runevm-aarch64", ["aarch64-linux-gnu-objdump", "-m", "aarch64"])
+      val src = "tests/lang/exp.case_small_switch" and rbc = dir ^ "/program.rbc" and dump = dir ^ "/dump"
+      fun tool (name, command) = require (call dir name command = 0, name ^ " failed: " ^ firstNonEmpty (dir ^ "/" ^ name ^ ".err"))
+      val () = (rmTree dump; mkdirs dump)
+      val () = tool ("bytecode", ["bin/rune", src ^ ".sml", "-o", rbc])
+      val () = tool ("run", [vm, "--jit=all", "--jit-tier=2", "--jit-dump=" ^ dump, rbc])
+      val () = sameFiles ("the program prints differently", src ^ ".expected", dir ^ "/run.out")
+      fun columns l = String.fields (fn c => c = #"\t") l
+      val index = List.map columns (lines (read (dump ^ "/index.tsv")))
+      (* the names of the instructions of the first SWITCH of a function, and what each is of *)
+      fun switchOf name =
+        let
+          val file = case List.find (fn row => List.last row = name) index of
+                       SOME (n :: _) => dump ^ "/" ^ n | _ => raise Check ("no code of " ^ name ^ " in the JIT's dump")
+          (* (a part's line: its offset, the instruction's pc, its role and its text) *)
+          fun parts ((at :: pc :: _ :: text :: _) :: rest) =
+                if String.isPrefix "SWITCH " text then
+                  (numberAt at, Option.map (numberAt o hd) (List.find (fn row => List.nth (row, 1) <> pc) rest))
+                else parts rest
+            | parts _ = raise Check ("no SWITCH in the code of " ^ name)
+          val (from, to) = parts (List.map columns (lines (read (file ^ ".lst"))))
+          val range = ("--start-address=" ^ Int.toString from) :: (case to of SOME k => ["--stop-address=" ^ Int.toString k] | NONE => [])
+          val () = tool (name, objdump @ ["-D", "-b", "binary", "--no-show-raw-insn"] @ range @ [file ^ ".bin"])
+        in
+          List.mapPartial (fn l => case String.tokens Char.isSpace l of
+                                     at :: oper :: operands => if String.isSuffix ":" at then SOME (oper, String.concat operands) else NONE | _ => NONE)
+                          (lines (read (dir ^ "/" ^ name ^ ".out")))
+        end
+      fun compares code = List.length (List.filter (fn (oper, _) => oper = "cmp") code)
+      fun throughTable code = List.exists (fn (oper, to) => oper = "br" orelse oper = "jmp" andalso String.isPrefix "*%" to) code
+      val few = switchOf "four" and more = switchOf "five"
+    in
+      require (not (throughTable few), "the code of " ^ Int.toString (leastTable - 1) ^ " cases jumps through a table");
+      require (compares few >= 2, "the code of " ^ Int.toString (leastTable - 1) ^ " cases has " ^ Int.toString (compares few) ^ " comparisons");
+      require (throughTable more, "the code of " ^ Int.toString leastTable ^ " cases does not jump through a table")
+    end
+
   (* ---- divisions by a constant ---- *)
   (* The program: each operation of division on ints, words, Int64.ints,
      Word64.words and small IntInf.ints, by constants (constants), by numbers
@@ -736,6 +785,8 @@ struct
     | command ["native-exe-backtraces", "--aarch64", debugger] = SOME (protect debugger (exeBacktraces (AArch64, debugger)))
     | command ["native-switches"] = SOME (protect "switches" (switches Here))
     | command ["native-switches", "--aarch64"] = SOME (protect "switches-aarch64" (switches AArch64))
+    | command ["native-switches-jit"] = SOME (protect "switches-jit" (jitSwitches Here))
+    | command ["native-switches-jit", "--aarch64"] = SOME (protect "switches-jit-aarch64" (jitSwitches AArch64))
     | command ["native-divisions"] = SOME (protect "divisions" (divisions Here))
     | command ["native-divisions", "--aarch64"] = SOME (protect "divisions-aarch64" (divisions AArch64))
     | command ["native-templates"] = SOME (protect "templates" templates)

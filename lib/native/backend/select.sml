@@ -68,9 +68,10 @@ struct
      bytecode and in tier 2's code of it: Lower makes one only where the
      table's holes are worth it (caseFrom, valueCaseOf), and nothing is
      judged here again. But one of fewer than tableMin cases, two to four,
-     is told apart by comparisons, where tier 2 jumps through a table still:
-     the one jump is mispredicted more often than they are (by tables from
-     three cases on logic takes 5% more cycles, from four on raytrace 2 to 6%).
+     is told apart by comparisons, as tier 2 tells it (switch_few,
+     runtime/register/jit/emit.c): the one jump through a table is
+     mispredicted more often than they are (by tables from three cases on
+     logic takes 5% more cycles, from four on raytrace 2 to 6%).
      The table's first entry is number 0's where the first case's is at most
      tableLead (no number to take off). *)
   val tableMin = 5

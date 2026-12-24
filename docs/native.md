@@ -86,12 +86,11 @@ it does under `runevm`.
   both machines as at tier 2. The primitive divides also by any other
   `Int64.int` or `Word64.word`.
 * **A match on many cases** goes through a table where the bytecode's does
-  (`SWITCH`, `SWITCHINT`, `SWITCHWORD`), and so where the JIT's code does: the
-  compiler judges once, as it makes `Low` ([ir.md](ir.md)), whether a table is
-  worth its holes. The exception is a table of two to four cases, which native
-  code compares one after the other: the JIT keeps the table, whose one jump
-  the machine mispredicts more often. So a program that spends its time in
-  such matches is not a fair comparison of the two engines.
+  (`SWITCH`, `SWITCHINT`, `SWITCHWORD`), as in the JIT's code: the compiler
+  judges once, as it makes `Low` ([ir.md](ir.md)), whether a table is worth its
+  holes. The exception, in both, is a table of two to four cases, which are
+  compared one after the other, since the one jump through a table is
+  mispredicted more often.
 
 ## What differs from runevm
 
