@@ -3732,7 +3732,11 @@ portability` (`io/portability/*`), in the profile `vm` and the nightly. A new
 backend adds its name here and nothing to the test. By hand it is `build/io_test --backend
 NAME --only TEST` (`--list` names the tests), and `build/io_test --count WHAT
 N` does one thing N times (`timer`, `read`, `helped-read`, `echo`, `wake`), for
-a measure from outside: `strace -f -c`, `perf stat`.
+a measure from outside: `strace -f -c`, `perf stat`. `--count serve:C N` is a
+server that echoes N messages on C connections, with its client in a process
+of its own, so that `strace -c` and `perf stat --no-inherit` count the server
+alone; `serve-tried:C` and `serve-lazy:C` are the same with receives that say
+`IO_TRIED`, or `IO_LAZY` and `IO_REPEATS`.
 
 ### The protocol models
 

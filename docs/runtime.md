@@ -1695,6 +1695,26 @@ What a caller can tell from `epoll`:
   interface, and not another context. So a record that says `IO_REPEATS` and
   `IO_LAZY` keeps the receiving on its descriptor to one context.
 
+What the two cost, counted on Linux 6.18.58 on x86-64 by `build/io_test
+--count` ([testing.md](testing.md), *Operations that wait*), in calls of the
+system and in instructions of the process itself; the kernel's own are not
+in them:
+
+| | the ring | `epoll` |
+|---|---|---|
+| a server echoes a message of 64 bytes, 1 connection | 2.00 calls, 2630 instructions | 2.1 to 2.9 calls, 1100 instructions; 4.00, 1520 where its receives say `IO_TRIED` |
+| the same, 100 connections | 0.03 calls, 1500 instructions | 2.1 to 2.8 calls, 1180 instructions |
+| the same, 1000 connections | 0.00 to 0.03 calls, 1490 instructions | 2.2 to 3.0 calls, 1190 instructions |
+| its receives say `IO_LAZY` and `IO_REPEATS`, 1000 connections | 0.00 to 0.02 calls, 1550 instructions | 2.2 to 2.4 calls, 1550 instructions |
+| a block of a file that is in memory | 1.00 calls, 1340 instructions | 1.00 calls, 340 instructions |
+| two contexts wake each other, a wake and the wait for it | 1.2 calls, 330 instructions | 1.6 calls, 280 instructions |
+
+So the ring is for many at once. Where a context waits for one thing at a
+time it saves a call or none, and costs twice the instructions and more: the
+operation goes through the list, the queue and a completion where `epoll`'s
+is one call that succeeds. A caller that expects its bytes to be there tries
+first (`IO_TRIED`), and reads a file that is in memory by the call itself.
+
 What the ring and the port need of the core is there: `start` may leave an
 operation in flight whose completion says how many bytes went (`io_finish`,
 which starts the rest of an `IO_ALL`); a completion of -`ECANCELED` that was

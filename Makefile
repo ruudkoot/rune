@@ -1959,9 +1959,10 @@ build/heap_test-cards: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SY
 # (docs/runtime.md, Operations that wait): on the runtime's files they stand
 # on, IO_TEST_RT, with no VM; with a ring of 4 entries and 2 buffers that
 # knows no more than the oldest kernel it is used on; under the address
-# sanitizer and, in vm-tsan, the thread sanitizer, both with the test's own backend beside the system's
-# (IO_LATE_RT); as in a build without threads, on io_none.c and
-# threads_none.c; for Windows; and for the machines of make portability.
+# sanitizer and, in vm-tsan, the thread sanitizer, both with the test's own
+# backend beside the system's (IO_LATE_RT); as in a build without threads, on
+# io_none.c and threads_none.c; for Windows; and for the machines of make
+# portability.
 LOW_LEVEL_BINS += build/timer_test build/io_test build/io_test-small build/io_test-alone
 build/timer_test: tests/runtime/timer_test.c runtime/timer.c runtime/timer.h Makefile
 	@mkdir -p build

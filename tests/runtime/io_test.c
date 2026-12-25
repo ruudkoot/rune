@@ -4,7 +4,9 @@
    directory it runs in, which it leaves as it was.
 
      io_test [--backend NAME] [--old] [--only TEST] [--list]
-     io_test [--backend NAME] --count WHAT N     one thing so many times, for a measure from outside
+     io_test [--backend NAME] --count WHAT N     one thing so many times, for a measure from outside: timer,
+                                                 read, helped-read, echo, wake, serve:C, serve-tried:C, serve-lazy:C
+     io_test --ask PORT C N                      the client of --count serve:C
      io_test --child                             a child that ends once its standard input does
 
    --old: on Linux, without the calls of the system that not every version of
@@ -1993,9 +1995,81 @@ static void partner(SysThread *self, void *arg) {
     io_wake(arg, mine);
     while (__atomic_load_n(&partner_goes, __ATOMIC_SEQ_CST)) if (io_wait(mine, TIME_NEVER) & IO_WOKEN) io_wake(arg, mine);
 }
+/* a server that echoes n messages of 64 bytes on so many connections, and its
+   client, a process of its own that is not to be counted with it (strace
+   without -f, perf stat --no-inherit); each connection has one message under
+   way. serve-tried: a receive says that it would wait; serve-lazy: it has no
+   buffer of its own and is asked for again as it is */
+static void more_files(void) {
+#if UNIX
+    struct rlimit l;
+    if (getrlimit(RLIMIT_NOFILE, &l) == 0 && l.rlim_cur < l.rlim_max) { l.rlim_cur = l.rlim_max; setrlimit(RLIMIT_NOFILE, &l); }
+#endif
+}
+static int ask(int port, int conns, int64_t n) {
+    char addr[7] = { 4, (char)(port >> 8), (char)port, 127, 0, 0, 1 };
+    int64_t sent = 0;
+    IoOp **all = malloc(sizeof *all * (size_t)conns);
+    more_files();
+    for (int i = 0; i < conns; i++) {
+        IoOp *r = all[i] = op_on(IO_RECV, sys_net_socket(NET_INET, NET_STREAM, 0, 0), 64), *w = op_on(IO_SEND, r->h, 64);
+        r->how = w->how = IO_ALL;
+        r->who = (uint64_t)(uintptr_t)w;
+        SAME("connected", whole_free(connecting(r->h, addr, 7)), 0);
+    }
+    for (int i = 0; i < conns; i++) {
+        io_submit(io, all[i]);
+        if (sent < n) { io_submit(io, (IoOp *)(uintptr_t)all[i]->who); sent++; }
+    }
+    for (int64_t came = 0; came < n;) {
+        IoOp *r = next();
+        if (!r->who) continue;
+        if (r->result != 64) { SAME("answered", r->result, 64); break; }
+        came++;
+        io_submit(io, r);
+        if (sent < n) { io_submit(io, (IoOp *)(uintptr_t)r->who); sent++; }
+    }
+    exit(fails != 0);   /* which closes them all */
+}
+static int serve(const char *what, int64_t n) {
+    char addr[NET_ADDR_MAX], port[12], many[12], times[24];
+    int an = 0, conns = atoi(strchr(what, ':') + 1), lazily = strstr(what, "lazy") != NULL, fds[3] = { -1, -1, -1 };
+    more_files();
+    int l = listener(addr, &an, 1024);
+    snprintf(port, sizeof port, "%d", (addr[1] & 255) << 8 | (addr[2] & 255));
+    snprintf(many, sizeof many, "%d", conns);
+    snprintf(times, sizeof times, "%lld", (long long)n);
+    char *argv[] = { (char *)self, (char *)"--ask", port, many, times, NULL };
+    int64_t pid = sys_spawn(self, argv, NULL, 0, fds), out[3] = { 0, 1, 1 }, echoed = 0;
+    if (pid <= 0) { FAIL("no client"); return 1; }
+    IoOp *a = op_on(IO_ACCEPT, l, 0);
+    int came = io_submit(io, a);
+    for (int open = 0; echoed < n || open < conns;) {
+        IoOp *op = came ? a : next(), *w = (IoOp *)(uintptr_t)op->who;
+        if (op == a) {
+            int s = (int)a->result;
+            IoOp *r = lazily ? lazy_on(s, 64, IO_REPEATS) : op_on(IO_RECV, s, 64);
+            w = op_on(IO_SEND, s, 64);
+            r->who = (uint64_t)(uintptr_t)w;
+            came = ++open < conns ? io_submit(io, a) : 0;
+            op = r;
+            if (!io_submit(io, op)) continue;
+            if (strstr(what, "tried")) r->how |= IO_TRIED;
+        } else if (!w) { echoed++; continue; }
+        do {
+            if (op->result == 0) break;   /* the client has all it wanted */
+            if (op->result != 64) { SAME("a message", op->result, 64); return 1; }
+            memcpy(w->data, op->data, 64);
+            echoed += io_submit(io, w);
+        } while (io_submit(io, op));
+    }
+    sys_waitpid(pid, 0, out);
+    return out[2] != 0;
+}
 static int count(const char *what, int64_t n) {
     char block[4096] = { 0 };
     Timer t = { 0 };
+    if (strncmp(what, "serve", 5) == 0 && strchr(what, ':')) return serve(what, n);
     if (strcmp(what, "timer") == 0) {
         for (int64_t i = 0; i < n; i++) {
             io_timer_set(io, &t, io_now(io) + 1);
@@ -2052,7 +2126,7 @@ static void old_system(void) {
 int main(int argc, char **argv) {
     const char *only = NULL, *what = NULL;
     int64_t n = 0;
-    int old = 0;
+    int old = 0, asks = 0;
     self = argv[0];
 #if defined(_WIN32)
     self = _pgmptr;   /* argv[0] is no path there */
@@ -2069,6 +2143,7 @@ int main(int argc, char **argv) {
         if (strcmp(argv[i], "--backend") == 0 && i + 1 < argc) backend = argv[++i];
         else if (strcmp(argv[i], "--only") == 0 && i + 1 < argc) only = argv[++i];
         else if (strcmp(argv[i], "--old") == 0) old = 1;
+        else if (strcmp(argv[i], "--ask") == 0 && i + 3 < argc) { asks = i; i += 3; }
         else if (strcmp(argv[i], "--count") == 0 && i + 2 < argc) { what = argv[i + 1]; n = atoll(argv[i + 2]); i += 2; }
         else { printf("FAIL io_test: %s?\n", argv[i]); return 2; }
     }
@@ -2078,6 +2153,7 @@ int main(int argc, char **argv) {
     io = hub ? io_new(hub, NULL) : NULL;
     if (!io && backend && strcmp(backend, "uring") == 0 && !makes_ring()) { printf("no ring here: %s\n", strerror(errno)); return 0; }
     if (!io) { printf("FAIL io_test: no backend %s: %s\n", backend ? backend : "", strerror(errno)); return 1; }
+    if (asks) return ask(atoi(argv[asks + 1]), atoi(argv[asks + 2]), atoll(argv[asks + 3]));
     if (what) return count(what, n) || fails;
     for (size_t k = 0; k < sizeof tests / sizeof *tests; k++)
         if (!only || strcmp(only, tests[k].name) == 0) {
