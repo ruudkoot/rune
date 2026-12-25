@@ -468,7 +468,7 @@ void sys_mem_release(void *p, size_t size);
 
 /* Shared memory-mapped file regions (M1 of docs/plans/lib/sqlite.md).
    Handles are small non-negative ints indexing a bounded table, which is
-   the caller's (VM.shm): NULL before its first region, and given back with
+   the caller's (VMShared.shm): NULL before its first region, and given back with
    what is still mapped by sys_shm_free. Negative return values report
    failure with sys_errno() set. */
 typedef struct SysShm SysShm;

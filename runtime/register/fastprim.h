@@ -69,8 +69,8 @@ static inline int fast_equal(Value a, Value b) {
         double d_ = (d); \
         if (!mk_real_imm(d_, &r)) { \
             int k_ = real_box_of(real_bits(d_)); \
-            if (k_ < 0 || !vm->real_boxes[k_]) return 0; \
-            r = mk_ptr(vm->real_boxes[k_]); \
+            if (k_ < 0 || !vm->shared->real_boxes[k_]) return 0; \
+            r = mk_ptr(vm->shared->real_boxes[k_]); \
         } \
     } while (0)
 

@@ -470,7 +470,7 @@ What it is and is not:
 
 The roots are the value stack, the globals, the constants of the program,
 the closure of each frame, the built-in exception constructors, the
-register VM's return area (`VM.rets`; [bytecode.md](bytecode.md), *Calls*) and the
+register VM's return area (`VM.rets`, a worker's; [bytecode.md](bytecode.md), *Calls*) and the
 VM's boxes of zero, the infinities and NaN (`runtime/gc/gc.h` lists them
 once, for the collector and for an image whose heap moved). From those the
 whole live graph is copied, so anything unreachable disappears without
@@ -746,9 +746,9 @@ is a change to the collector and not to everything that touches the heap.
   has none. `bin/runevm-cards` is a VM whose barrier also marks a card of a
   table of the process's, to measure a barrier by itself: on a loop of
   `:=` it ran 4.7% more instructions, on the compiler compiling itself 0.3%.
-* **Young and old are told apart by address** (`heap_is_young`): alloc's
-  room, the nursery's range. With `--nursery 0` it is the old space's last
-  chunk.
+* **Young and old are told apart by address** (`heap_is_young`): the
+  nursery's range, whichever part of it an object was made in. With
+  `--nursery 0` nothing is young.
 * **An object can become an indirection in place** (`obj_become_ind`), its
   first field the value, and the collector follows that field alone: a
   lazy language's update of a suspension. No program of SML does it. A
@@ -779,12 +779,12 @@ is a change to the collector and not to everything that touches the heap.
   collections fall, which differs between the engines (tier 2 boxes reals
   otherwise, and fills its nursery otherwise) and with `--nursery`
   (`hs/selectors`; D17's count).
-* **The collector's state is the VM's** (`GcState`, and `GcRun`, what one
-  collection remembers from its beginning to its end), and where the next
-  object goes is the allocating thread's (`AllocState`): no variable of
-  the collector is the process's, so two VMs of a process collect each by
-  itself (*The process's state*), and a thread's own allocation buffer is
-  one struct to change.
+* **The collector's state is the program's** (`GcState`, and `GcRun`, what
+  one collection remembers from its beginning to its end, in `VMShared`),
+  where the next object goes is a worker's (`AllocState`), and what the
+  collector remembers of a stack is its fiber's (`StackSeen`; *The state,
+  in three*): no variable of the collector is the process's, so two VMs of
+  a process collect each by itself.
 
 ### What C can hold
 
@@ -1506,6 +1506,53 @@ refused. The tests `vm-state/copies*` run programs of
 `examples/benchmarks` in this way under both collectors with the heap
 checked, interpreted and compiled, on both VMs, and
 `concurrency/tsan/vms` runs them under the thread sanitizer.
+
+### The state, in three
+
+What the runtime keeps of one program is in three structs, by who owns it
+(`runtime/vm.h`, whose comments give each field's owner):
+
+* **`VM`, a worker's:** what one thread that runs the program's code changes
+  at every instruction -- where its next object goes, the count of
+  instructions and of what it allocated, the word its polls read, the
+  scratch of its calls into C and of compiled code, the return area. Every
+  function of the runtime is given it, and compiled code has it in its
+  pinned register; the other two are reached from it.
+* **`Fiber`, a line of control's:** its stack and where it stands in it, its
+  handlers, the watermark and the return barrier, the interrupt's mask and
+  the limit it passed, and the collector's summary of its stack.
+* **`VMShared`, the program's:** its code, constants and globals, the roots
+  C holds by value and the handles, the heap and the collector's state, the
+  JIT's state and tables, the options, the open files.
+
+There is one of each today: one worker, which runs one fiber. Two things a
+worker holds are not its own:
+
+* **The running fiber's fields that the loops and compiled code read at
+  every instruction** are in the `VM` while the fiber runs, so that they
+  cost what they did, and in the `Fiber` while it waits. `FIBER_RUNNING`
+  lists them: what makes a worker run another fiber moves these, makes
+  `stack_room` and `raw_delta` again, and nothing else.
+* **Copies of what is the program's** (`View`): the addresses of the
+  globals, the constants, the functions and the table of calls, the
+  nursery's range, whether a cycle of the low-pause collector marks, and a
+  few more words, which the program's code would else read through a second
+  load. They change only where no worker runs the program's code -- a
+  program or a unit loaded, an image read, a collection, the JIT's region
+  made -- and whoever changes one ends with `vm_view`, which makes every
+  worker's copies again. `--gc-verify` finds a copy that is not what it
+  copies. None is a root: what the collector moves has one home.
+
+What is each worker's and yet for everyone to see is taken through the list
+of the workers (`FOR_WORKERS`): a collection takes the return area of each
+for roots, empties the room each allocates in, and makes the copies of each
+again; `--count`, `--stats`, `Runtime.stats` and an image have the sum of
+their counts (`vm_totals`). An open file stays where it is from the first
+use of its handle on, so that a worker may use one while another opens the
+next (`vm_file`).
+
+What compiled code reads of the other two apart from these costs it a load
+more: the constructors of the built-in exceptions, when it raises one.
 
 ## Operations that wait
 

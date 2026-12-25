@@ -636,9 +636,11 @@ refuses the other's file and image.
   an image at a `RESULT` takes its value from the stack as before. A
   function whose results go through the return area ([ir.md](ir.md),
   *Results in globals*; plans/ir/mid-proposals.md, M6) returns its first
-  value so and the others with it, `RETN n s...`, into the VM's return
-  area (`VM.rets`, 16 places, roots of the collector, `unit` at the start
-  and after an image is loaded): places 1 to `n-1`, which the `RESULTX d
+  value so and the others with it, `RETN n s...`, into the return area
+  (`VM.rets`: a worker's, 16 places, roots of the collector, `unit` at the
+  start and after an image is loaded; no fiber keeps them, since nothing
+  comes between a `RETN` and the `RESULTX`s that read what it wrote):
+  places 1 to `n-1`, which the `RESULTX d
   i` right after the caller's `RESULT` take into registers. Those are
   counted, in the loop and in compiled code alike; nothing else writes the
   area, so a place no `RETN` wrote since holds what one wrote before. The
@@ -730,7 +732,7 @@ refuses the other's file and image.
 | `CALLK f n a...` / `TAILCALLK f n a...` | function, count, registers | Call function `f` with the registers `a...` as its registers 0 to `n-1`, and no closure (replacing the frame for `TAILCALLK`). |
 | `RESULT d` | register | `d :=` what the call or `PRIMPUSH` before it left. |
 | `RET s` | register | Return `s` to the caller. |
-| `RETN n s...` / `RESULTX d i` | count, registers / register, place | Return the first of the `n` registers `s...`, `n` from 2 to 16, as `RET` does, and the others in places 1 to `n-1` of the VM's return area / `d :=` place `i` of the return area, `i` from 1 to 15 (*Calls*, above). |
+| `RETN n s...` / `RESULTX d i` | count, registers / register, place | Return the first of the `n` registers `s...`, `n` from 2 to 16, as `RET` does, and the others in places 1 to `n-1` of the return area / `d :=` place `i` of the return area, `i` from 1 to 15 (*Calls*, above). |
 | `PRIM p d a...` | primitive, register, registers | `d :=` primitive `p` of the registers `a...`, or raise; the common case of some in the loop. |
 | `PRIMPUSH p a...` | primitive, registers | Primitive `p` of `a...`, its result left for `RESULT`. |
 | `TUPLE d n a...` | register, count, registers | `d :=` a tuple of `a...`; `n = 0` gives `()`. |

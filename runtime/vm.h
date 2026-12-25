@@ -145,7 +145,7 @@ void program_free_meta(Program *p);
 /* What a unit loaded into the program exports (runtime/loader.c,
    load_unit_mem; docs/units.md, Loading): a function or a global another
    unit may name, by the compile it came from (an index of
-   VM.unit_sessions) and its stamp there, and its number in the program. */
+   VMShared.unit_sessions) and its stamp there, and its number in the program. */
 typedef struct UnitExport {
     uint32_t session;
     int32_t stamp;
@@ -238,8 +238,8 @@ typedef struct LinkedProgram {
    them (VM.rets; mid-proposals M6) */
 #define VM_RETS 16
 
-/* Where the next object goes: the state of the thread that allocates. There
-   is one thread, and one of these, in the VM; a nursery of a thread's own or
+/* Where the next object goes: the state of the thread that allocates, one of
+   these a worker (VM); a nursery of a thread's own or
    a buffer it bumps in is this struct and the fast path of vm_alloc, of the
    JIT's ms_alloc, changed together
    (docs/plans/heap-layout.md, M7; D6, D8). It is the room the fast paths
@@ -270,6 +270,21 @@ typedef struct SfClass {
 
 /* --heap-stack's ways (GcState.heap_stack) */
 enum { HEAP_STACK_OFF = 0, HEAP_STACK_ROOTS = 1, HEAP_STACK_ALL = 2 };
+/* What the pass in progress has counted (--gc-log, --stats) */
+typedef struct GcCounts {
+    uint64_t objects;    /* objects copied */
+    uint64_t slots;      /* slots of the value stack looked at */
+    uint64_t live_slots; /* of them, the ones that were roots (the rest were dead registers) */
+    uint64_t frames;     /* waiting frames whose live registers were asked for */
+    uint64_t other_roots;
+    uint64_t promoted;   /* bytes copied out of the nursery */
+    uint64_t cards_dirty;    /* a minor's dirty cards, */
+    uint64_t cards_scanned;  /* and the cards of the dirty blocks it looked at */
+    uint64_t remembered;     /* large objects scanned whole */
+    uint64_t cards_young;    /* dirty cards that held a pointer into the nursery */
+    uint64_t fields;         /* fields scanned in dirty cards and remembered objects */
+} GcCounts;
+
 /* The collector's own (runtime/gc/), with what one collection keeps for
    itself (GcRun, below): nothing of it is a variable of the file, so every
    VM of a process collects by itself (tests/runtime/state.tsv). The heap is
@@ -284,7 +299,7 @@ typedef struct GcState {
     size_t pooled;
     void *hint;          /* where the next chunk is asked for (sys_mem_reserve) */
     size_t to_used;      /* during a collection: the bytes copied */
-    size_t to_boxes;     /* of them, the boxes (box_bytes_live) */
+    size_t to_boxes;     /* of them, the boxes (old_boxes, once the collection is over) */
     size_t to_used_stock;   /* the census VM's count of to_used by the stock sizes */
     int reloc_ok;        /* heap_relocate */
     /* The nursery (runtime/gc/minor.c; docs/plans/garbage-collector-v2.md,
@@ -318,14 +333,13 @@ typedef struct GcState {
        1 from the cycle's start to its end; the
        objects marked whose fields are still to be marked; the bytes it has
        marked, the most it may mark (the heap's at its start), and of what
-       it marked the boxes (box_bytes_live) */
+       it marked the boxes (old_boxes, once it ends) */
     uint64_t marking;
     int cycle_cafs;        /* the cycle keeps its globals by the CAF tables (runtime/gc/caf.c, caf_cycle_begin) */
     Obj **gray;
     size_t ngray, gray_cap;
     size_t cycle_marked, cycle_work, cycle_boxes;
     double cycle_rate;     /* the bytes a slice marks for every byte allocated since the last (cycle.c) */
-    size_t slice_from;     /* alloc.used at the last slice point or minor collection */
     size_t slice_every;    /* the bytes allocated between two slices, less where they fall behind */
     uint64_t cycle_alloc;  /* the bytes the program had allocated at the last minor collection */
     Obj *gray_part;        /* an object of many fields scanned in part, from field gray_at */
@@ -347,21 +361,7 @@ typedef struct GcState {
     size_t nqueue, queue_cap;
     uint64_t minors, fulls, promoted, large_objects, large_bytes;
     size_t promoted_last;   /* the bytes the last minor collection promoted (heap.c, full_cheaper) */
-    size_t old_boxes;    /* of box_bytes_live, the old space's (the nursery's die with it) */
-    /* The stack's summary (runtime/gc/copy.c, gc_stack_roots): which slots
-       the collections' walks of the stack found roots, a bit a slot, below
-       the frame that ran then. The frames below the lowest that has run
-       since are as those walks left them, so the next walk takes their
-       roots from the bits and decodes only the frames above: a full
-       collection does not decode a deep recursion again.
-       stack_valid: the slots [0, stack_valid) the bits describe;
-       stack_low: the frame that ran when they were made, or the lowest
-       watermark since of a minor collection that did not make them again
-       (minor.c); stack_aside: a bit a slot, the closure of a frame, which
-       the CAF tables take last (caf.c), for the slots
-       [0, stack_aside_valid) */
-    uint64_t *stack_roots, *stack_aside;
-    size_t stack_words, stack_valid, stack_aside_valid, stack_low;
+    size_t old_boxes;    /* the old space's bytes that are boxes (heap_boxes) */
     /* --heap-stack (runtime/gc/copy.c, grown's callers): what of the stack
        the heap's sizing counts as live data beside the heap's -- nothing
        (HEAP_STACK_OFF, the default), the slots the last walk of the whole
@@ -370,12 +370,11 @@ typedef struct GcState {
        take a deep stack makes fewer of them, for a larger heap */
     int heap_stack;
     uint32_t fulls_chosen;   /* the full collections made in place of a minor one since the last minor one (heap.c, full_cheaper) */
-    size_t stack_root_bytes;
     HeapSeg *segs;       /* an image read back, until heap_relocate */
     size_t nsegs, segs_cap;
 } GcState;
 
-enum { PROCESSORS_CORES = -1, PROCESSORS_MAX = 1 << 20 };   /* VM.processors */
+enum { PROCESSORS_CORES = -1, PROCESSORS_MAX = 1 << 20 };   /* VMShared.processors */
 
 /* What one collection keeps for itself, from its beginning to its end or
    from one to the next only as room (runtime/gc/): one a VM, whose
@@ -389,7 +388,7 @@ typedef struct GcRun {
     /* the frames' closures set aside until the rest is marked (caf_frames,
        caf_back, caf_aside), and the closures of the frames below the slot
        aside_below set aside by the stack's summary's bits, not in the list
-       (GcState.stack_aside): caf_frames to caf_end, 0 where none is */
+       (StackSeen.aside): caf_frames to caf_end, 0 where none is */
     struct CafAside *aside;
     size_t naside, capaside, aside_below;
     /* the frames caf_frames walked, and where their slots begin, for
@@ -426,6 +425,139 @@ typedef struct VMHost {
     void (*over)(struct VMHost *host, struct VM *vm, int status, int ended);
 } VMHost;
 
+/* ------------------------------------------- the state, in three (concurrent-runtime M5)
+
+   What the runtime keeps of a program is in three structs, by who owns it:
+
+   - VM, a WORKER's: what one thread that runs the program's code changes at
+     every instruction -- where its next object goes, its counts, the word
+     its polls read, the scratch of its calls into C -- with the state of
+     the fiber it runs and copies of what it reads of the shared part. It is
+     the context compiled code has in its pinned register, and what every
+     function of the runtime is given: from it the other two are reached.
+   - Fiber, a line of control's: its stack and where it stands in it, its
+     handlers, the watermark, the interrupt's mask, what the collector
+     remembers of its stack.
+   - VMShared, the program's: its code and constants, its globals, the heap
+     and the collector's state, the open files, the JIT's tables, the
+     options.
+
+   There is one of each today: one worker, which runs one fiber.
+
+   A field is written vm->shared->NAME or vm->fiber->NAME; the names that
+   are a word of nothing else in the runtime are kept short by the macros
+   after the structs (vm->gc, vm->prog, vm->interrupt_mask).
+
+   Two things a worker holds that are not its own, each with one list, so
+   that what has to be moved or made again is written down once:
+
+   - FIBER_RUNNING: the running fiber's fields that the loops and compiled
+     code read at every instruction. They are in the VM while the fiber
+     runs and in the Fiber while it waits; a switch moves these and no
+     others, and makes stack_room and raw_delta again (vm_room, vm_raw_area).
+   - View: copies of what the program's code reads of the shared part. That
+     changes only where no worker runs the program's code (a program or a
+     unit loaded, an image read, a collection, the JIT's region made), and
+     whoever changes it calls vm_view, which makes every worker's copies
+     again. --gc-verify holds them to their homes (runtime/gc/check.c). */
+
+/* What the switch moves, by type and name. runevm-stack's frames are not
+   among them: fibers are the register VM's. */
+#define FIBER_RUNNING(X) \
+    X(Value *, stack) \
+    X(size_t, sp) \
+    X(size_t, stack_cap) \
+    X(size_t, stack_clean) \
+    X(size_t, fp) \
+    X(size_t, fp_low) \
+    X(uint32_t, func) \
+    X(uint32_t, pc) \
+    X(int, frames_active) \
+    X(Handler *, handlers) \
+    X(size_t, hp) \
+    X(size_t, handlers_cap) \
+    X(size_t, barrier_at) \
+    X(Value, barrier_word) \
+    X(uint32_t, barrier_step) \
+    X(uint64_t *, raw) \
+    X(size_t, raise_mark)
+
+/* The stack's summary (runtime/gc/copy.c, gc_stack_roots): which slots
+   the collections' walks of the stack found roots, a bit a slot, below
+   the frame that ran then. The frames below the lowest that has run
+   since are as those walks left them, so the next walk takes their
+   roots from the bits and decodes only the frames above: a full
+   collection does not decode a deep recursion again. */
+typedef struct StackSeen {
+    uint64_t *roots;
+    uint64_t *aside;     /* a bit a slot, the closure of a frame, which the CAF tables take last (caf.c) */
+    size_t words;        /* the room of each */
+    size_t valid;        /* roots describes the slots [0, valid) */
+    size_t aside_valid;  /* and aside the slots [0, aside_valid) */
+    size_t low;          /* the frame that ran when they were made, or the lowest watermark since of a
+                            minor collection that did not make them again (minor.c) */
+    size_t root_bytes;   /* the bytes of the slots the last walk of the whole stack found roots (HEAP_STACK_ROOTS) */
+} StackSeen;
+
+/* the most frames a raise records for a REPL's :bt (Fiber.raise_frames) */
+#define RAISE_FRAMES 64
+
+typedef struct Fiber {
+#define X(type, name) type name;
+    FIBER_RUNNING(X)
+#undef X
+    /* while it is not 0, the polls leave the user's interrupt and a passed
+       limit waiting (VM.interrupt); an image keeps it */
+    int interrupt_mask;
+    /* The limits a program catches (VMShared.limit_exn): the one this fiber
+       passed whose exception is pending until its next call's poll
+       (vm_limit_raise), the mask holding it as it holds the interrupt; an
+       image keeps the bits. While the stack's is pending or being handled,
+       stack_lent: the stack may take a reserve past --stack-size, given back
+       once it is below the limit again. */
+    int limit_pending;
+    int stack_lent;
+    int io_errno;            /* errno of the last failed file_open / file_write */
+    /* the frames the last raise to the REPL's handler left (VM.raise_mark),
+       innermost first, by function and pc (rt_raise_trace) */
+    uint32_t raise_n;
+    struct { uint32_t func, pc; } raise_frames[RAISE_FRAMES];
+    StackSeen seen;          /* the collector's summary of its stack */
+} Fiber;
+
+/* A worker's copies (above): vm_view makes them, and nothing else writes
+   them. In the order of what compiled code reads most, and with no room
+   between two (vm_view_stale compares the bytes). */
+typedef struct View {
+    Value *globals;
+    uint8_t *global_set;
+    Value *consts;           /* prog.consts, prog.funcs, prog.nfuncs, prog.code */
+    Function *funcs;
+    const void *jit_calls;
+    /* the nursery's room, which the barrier asks of a pointer (gc_barrier,
+       and compiled code): where it begins and its bytes, 0 where there is
+       no nursery, so that no pointer is in it */
+    const char *young_from;
+    size_t young_size;
+    const uint8_t *code;
+    Value ret_word, barrier_stub;
+    struct Debugger *dbg;    /* which every raise asks for its raise_mode */
+    uint32_t nfuncs;
+    int marking;             /* gc.marking: a cycle of the low-pause collector marks */
+    int checked;
+} View;
+
+/* A file the program opened, by its handle (vm_file) */
+typedef struct OpenFile {
+    FILE *f;                 /* NULL once closed */
+    char *path;              /* what it was opened by, for an image that a process does not inherit
+                                descriptors from (Runtime.save); NULL for the standard streams */
+    uint8_t mode;            /* its mode of file_open, which an image of the VM carries */
+} OpenFile;
+#define FILE_BLOCKS 40       /* 8 files in the first block, twice as many in each after it */
+
+struct VMShared;
+
 typedef struct VM {
     /* First what compiled code reads and writes most, in 128 bytes:
        runtime/register's JIT (and native code) names a field by its
@@ -434,23 +566,24 @@ typedef struct VM {
        code the compiler compiles to was those bytes. The order of the
        rest is nothing's concern. */
     uint64_t instructions;   /* executed so far */
+    /* ---- the running fiber's (FIBER_RUNNING), here and below */
     uint32_t pc;
-    int checked;             /* --checked: DECON tests its tag (decision D14), for the test suites */
-    Frame *frames;
+    uint32_t func;           /* the running frame's function (runtime/register) */
     /* the running frame's id (vm_frame_id): the index of its record in
        frames (runevm-stack), the first slot of its registers
        (runtime/register, whose frames are in the value stack:
        native-frames.md, M4) */
     size_t fp;
-    /* the limit of compiled code's room checks (the calls' poll, M6): the
-       address of the end of the stack's clean part (stack_clean, below)
-       less ROOM_SLACK values, so that a call whose frame wants no more
-       than those compares the frame's own base with it (native-frames.md,
-       M4); 0 where an interrupt waits (vm_room) */
+    /* (made again at a switch) the limit of compiled code's room checks (the
+       calls' poll, M6): the address of the end of the stack's clean part
+       (stack_clean, below) less ROOM_SLACK values, so that a call whose
+       frame wants no more than those compares the frame's own base with it
+       (native-frames.md, M4); 0 where an interrupt waits (vm_room) */
     uintptr_t stack_room;
     Value *stack;
     size_t sp, stack_cap;
-    AllocState alloc;        /* where the next object goes (runtime/gc/) */
+    /* ---- the worker's: where the next object goes, and what it made */
+    AllocState alloc;        /* (runtime/gc/) */
     /* where runtime/register's compiled code may allocate up to: the
        address of alloc's room's end, or 0 where every allocation is to go
        to C (--gc-stress); the code keeps alloc's pointer in a register of
@@ -459,20 +592,18 @@ typedef struct VM {
     uintptr_t alloc_limit;
     uint64_t bytes_allocated;  /* not size_t: --count prints the same where it is 32 bits */
     uint64_t objects_allocated;
-    /* the stack's watermark (runtime/gc/minor.c; docs/plans/garbage-collector-v2.md,
-       D9): no frame below it has run since the last minor collection, so
-       its slots hold no young pointer; every pop of a frame lowers it to
-       the frame it returns to (vm_frame_pop) */
+    /* the running fiber's: the stack's watermark (runtime/gc/minor.c;
+       docs/plans/garbage-collector-v2.md, D9): no frame below it has run
+       since the last minor collection, so its slots hold no young pointer;
+       every pop of a frame lowers it to the frame it returns to
+       (vm_frame_pop) */
     size_t fp_low;
-    size_t gc_stress;        /* --gc-stress N: collect before every Nth allocation; 0 = off */
-    Value *globals;
-    uint8_t *global_set;
-    int gc_verify;           /* --gc-verify: the heap checked before and after every collection (runtime/gc/check.c) */
+    /* ---- the other two structs */
+    struct VMShared *shared;
+    Fiber *fiber;            /* the one that runs */
+    View view;               /* the copies of the shared part's */
 
-    Program prog;
-
-    size_t stack_limit;      /* the most bytes the value stack, the frames or the handlers may take (--stack-size): a runaway recursion stops here, not at the machine's memory */
-    size_t frames_cap;       /* the frames' capacity (runevm-stack's) */
+    /* ---- the running fiber's (FIBER_RUNNING), the rest */
     /* The stack's clean part (docs/plans/performance.md, M6): the slots
        from sp up to here hold unit, or a value written since the last
        collection -- never what a collection left behind -- so that a
@@ -498,14 +629,38 @@ typedef struct VM {
        made anew wherever either moves (vm_raw_area). NULL, and 0, until
        native code with such slots is loaded (register/jit/aot.c). */
     uint64_t *raw;
-    uintptr_t raw_delta;
-    /* runtime/register's JIT (performance M6): where compiled code's RET
-       goes for a caller that is not compiled code, the interpreter's
-       return stub, which VM.ret_word names in a frame's header
-       (native-frames.md, M4); NULL until the JIT's region is made, and in
-       every other VM */
-    const void *ret_tramp;
-    const void *jit_calls;   /* runtime/register's JIT: the table of where calls go (CallInfo, register/jit.h; M6) */
+    uintptr_t raw_delta;     /* (made again at a switch) */
+    int frames_active;       /* 1 once the toplevel frame exists */
+    Handler *handlers;
+    size_t hp, handlers_cap;
+    /* The raises that leave the code a REPL runs, for its :bt (the REPL
+       roadmap's D22, its first stage): the number of handlers there were
+       when the REPL marked its own (rt_raise_mark), 0 for none, which every
+       raise asks; one that takes that handler records the frames it leaves
+       (Fiber.raise_frames). An image keeps none of it. */
+    size_t raise_mark;
+    /* runtime/register's watermark by a return barrier (native-frames.md,
+       M5; runtime/register/isa_regs.c): the base of the frame at the
+       watermark, whose return word is the word of the barrier's stub in
+       the JIT's region (VMShared.barrier_stub; 0: no frame's); that frame's
+       own return word; and the frames a return through it lowers the
+       watermark by, doubling from 1 after a collection */
+    size_t barrier_at;
+    Value barrier_word;
+    uint32_t barrier_step;
+
+    /* ---- the worker's: the word its polls read */
+    /* The user's interrupt (docs/runtime.md, Interrupts; the incremental
+       roadmap's D11): interrupt is 1 from when the handler that
+       rt_interrupt_catch installed ran (sys_interrupt_catch) until a poll
+       takes it -- a jump back or a call, in either loop and in compiled
+       code -- and raises VMShared.interrupt_exn there (vm_interrupt); while
+       the fiber's interrupt_mask is not 0, the polls leave it waiting. An
+       image keeps the exception and the mask, and its world catches the
+       interrupt again. */
+    volatile int interrupt;   /* bit 1 the user's; bit 2 the debugger's (runtime/debug.c), which compiled code leaves at; INTERRUPT_LIMIT; written by vm_interrupt_bits */
+
+    /* ---- the worker's: the scratch of a call into C, and compiled code's */
     /* runtime/register's JIT (M6): the registers live at the instruction
        compiled code made the VM exact at (a sync, before a call into C),
        and its frame's record. Where that frame is the one that runs, a
@@ -516,86 +671,52 @@ typedef struct VM {
        forgets it whenever compiled code hands back (jit_run). */
     uint64_t top_live;
     const void *top_frame;   /* the address of that frame's registers (native-frames.md, M4) */
-    /* runtime/register's frames (native-frames.md, M4): the running
-       frame's function; the return word the interpreter and the runtime
-       give a frame they push, VM.ret_tramp's address once there is one
-       (an odd number: an immediate to the collector), else an immediate of
-       their own; and a value the interpreter hands to compiled code's
-       landing with the VM (the enter stub takes it into the result's
-       register) */
-    uint32_t func;
-    Value ret_word;
+    /* a value the interpreter hands to compiled code's landing with the VM
+       (the enter stub takes it into the result's register; native-frames.md,
+       M4) */
     Value ret_value;
-    /* runtime/register's watermark by a return barrier (native-frames.md,
-       M5; runtime/register/isa_regs.c): the word of the barrier's stub in
-       the JIT's region (0 while there is none), the base of the frame at
-       the watermark whose return word it is (0: none), that frame's own
-       return word, and the returns through it (--jit-stats) */
-    Value barrier_stub;
-    size_t barrier_at;
-    Value barrier_word;
-    uint64_t barrier_runs;
-    uint32_t barrier_step;   /* the frames a return through it lowers the watermark by, doubling from 1 after a collection */
-    /* the frames vm_frames_from gives, walked into a buffer of the VM's (native-frames.md, M3) */
-    struct FrameRef *frame_buf;
-    size_t frame_buf_cap;
-
-    int frames_active;       /* 1 once the toplevel frame exists */
-
-    Handler *handlers;
-    size_t hp, handlers_cap;
-
-    Obj *builtin_exns[NUM_BUILTIN_EXNS];
-    /* the built-in exceptions as raised, each its constructor applied to
-       unit: made once as a program begins and when an image is read
-       (vm_builtin_packets), so that a primitive that raises one allocates
-       nothing -- Size where the heap has no room (vm_raise_builtin). An
-       exception is immutable and no equality type, so one serves every
-       raise. Roots; no image keeps them. */
-    Obj *builtin_packets[NUM_BUILTIN_EXNS];
-    /* Loop, the exception ENTER raises of a suspension under evaluation (a
-       loop: docs/bytecode.md, ENTER; the haskell98 roadmap's D12 and ruling
-       58), which rhc's top level takes for NonTermination: a constructor of
-       the VM's own, of no SML name, made at the first loop (vm_raise_loop)
-       and a root from then on; no image keeps it */
-    Obj *loop_exn;
-
-    GcState gc;              /* the collector's own */
-#ifdef RUNE_CENSUS
-    size_t census_used_stock;  /* alloc.used as the stock VM would count it (8-byte headers): the collector's trigger */
-#endif
-    size_t gc_count;
     /* --gc-verify and --gc-stress, runtime/register's code (M7): the collections and the
        frame's record at its last sync, which the reload after the call
        into C compares (masm.c, ms_reload) */
     size_t verify_gc;
     const void *verify_frame;   /* the address of the frame's registers there (native-frames.md, M4) */
-    size_t live_last;        /* bytes the last collection kept, and the one before it: */
-    size_t live_before;      /* vm_gc guesses from them whether the heap must grow */
-    int64_t gc_user_us;      /* processor time spent collecting, in microseconds */
-    int64_t gc_sys_us;
-    int64_t gc_longest_us;   /* the longest of the collections, both times together (--stats): what the program waited at once */
-    /* What --gc-log and RUNE_MEMSTAT report (runtime/heap.c; docs/runtime.md):
-       the log, the calls of vm_gc, the monotonic time of every collection in
-       all and of the longest, and what the pass in progress has counted */
-    FILE *gc_log;
-    int64_t gc_log_t0;       /* sys_clock_ns when the log was opened */
-    uint64_t gc_calls;
-    int64_t gc_ns;
-    int64_t gc_longest_ns;
-    struct {
-        uint64_t objects;    /* objects copied */
-        uint64_t slots;      /* slots of the value stack looked at */
-        uint64_t live_slots; /* of them, the ones that were roots (the rest were dead registers) */
-        uint64_t frames;     /* waiting frames whose live registers were asked for */
-        uint64_t other_roots;
-        uint64_t promoted;   /* bytes copied out of the nursery */
-        uint64_t cards_dirty;    /* a minor's dirty cards, */
-        uint64_t cards_scanned;  /* and the cards of the dirty blocks it looked at */
-        uint64_t remembered;     /* large objects scanned whole */
-        uint64_t cards_young;    /* dirty cards that held a pointer into the nursery */
-        uint64_t fields;         /* fields scanned in dirty cards and remembered objects */
-    } gc_counts;
+    /* the frames vm_frames_from gives, walked into a buffer of the VM's (native-frames.md, M3) */
+    struct FrameRef *frame_buf;
+    size_t frame_buf_cap;
+    uint64_t jit_fspill[32]; /* tier 2's reals in their homes, raw, across the helper that boxes one: a cell for each of the machine's registers, by its number (jit/masm.c) */
+    uint64_t jit_gspill[32]; /* and its general homes, an int's or a word's 64 bits among them, and the number being boxed where it is in no home */
+    /* The return area (docs/bytecode.md, Calls; mid-proposals M6, D6 E):
+       the values after the first that a RETN of the register bytecode
+       returns, at 1 to n - 1, which a RESULTX after its caller's RESULT
+       reads; the area results-in-globals' values go through on the register
+       target, where they went through globals. A value stays until another
+       RETN writes its place, and a caller may read a place that the RETN
+       before did not write (a datatype's constructor of fewer fields than
+       another's), so the places are roots, as the globals were, unit when
+       the VM begins and when an image is restored (no RESULTX waits across
+       a primitive, so no switch comes between a RETN and its RESULTXs:
+       they are the worker's, and no fiber keeps them). */
+    Value rets[VM_RETS];
+    /* The arguments' words that a call through a closure in compiled code
+       hands the general path's cases shared by every call of as many (the
+       haskell98 roadmap's item 24; register/jit/emit.c, apply_shared):
+       read at once by code that calls nothing and collects nothing, so no
+       root. */
+    Value apply_args[VM_APPLY_ARGS];
+    /* an equality's pairs of the length escape, their fields past the first
+       LEN_ESCAPE, which the walk takes when nothing else waits (runtime.c) */
+    struct EqTail *eq_tails;
+    size_t eq_ntails, eq_tails_cap;
+    /* a callback from C, which runs on this thread's stack to its end: no
+       switch while there is one (callback_depth) */
+    struct CallbackScope *callback_scope; /* bounded foreign callback delimiter */
+    size_t callback_frame; /* frame whose RET returns to the delimiter */
+    Value callback_result;
+    unsigned callback_depth;
+    int telling;             /* the fatal errors being told (vm_fatal) */
+
+    /* ---- the worker's: its counts */
+    size_t gc_stress;        /* --gc-stress N: collect before every Nth allocation; 0 = off (set aside where the runtime begins) */
     /* The boxes of the representation -- a real with no immediate, an int
        or a word past 63 bits under RUNE_INT64 -- are counted apart: they
        are the layout's, not the program's, and where one is made is the
@@ -604,64 +725,47 @@ typedef struct VM {
        same on every engine and under every layout; --stats reports them. */
     uint64_t boxes_allocated;
     uint64_t box_bytes_allocated;
-    size_t box_bytes_live;     /* of alloc.used, what is boxes: Runtime.stats's live leaves them out, as its bytes do */
-    uint64_t copied;         /* bytes every collection copied, in all (--stats) */
-    size_t max_live;         /* the most a collection kept (--stats) */
-    unsigned heap_fill;      /* --heap-fill P: the heap grows until at most P% of it is in use
-                                after a collection; 50 unless the option says otherwise */
-    int processors;          /* what Runtime.processors says: 0 until it is asked, which reads the machine
-                                (runtime/topology.h); PROCESSORS_CORES the same, a core counting once;
-                                else the number, read or --processors' */
-    size_t heap_limit;       /* maximum semispace size; 0 = unlimited */
-    size_t equality_work;    /* comparison steps; 0 = no limit (the default) */
-
-    size_t intinf_max_bits, intinf_gmp_memory; /* zero selects finite defaults */
-    int intinf_mode, intinf_stats; /* resolved from this VM, never from an image */
-    size_t intinf_gmp_live, intinf_gmp_peak;
+    uint64_t barrier_runs;   /* the returns through the return barrier (--jit-stats) */
+    size_t intinf_gmp_live, intinf_gmp_peak;   /* GMP's memory (runtime/intinf.c) */
     uint64_t intinf_gmp_allocated, intinf_gmp_allocations, intinf_gmp_calls;
-
-    int trace;
-    int stats;
-    int count;               /* --count: report the deterministic counters at exit */
-    int emulate_fork;        /* --emulate-fork: fork as Windows must, by a second VM (runtime/image.c) */
-    JitOptions jit;          /* the --jit options, runtime/register's (runtime/register/jit.h); all 0 in runevm-stack */
-    uint64_t jit_fspill[32]; /* tier 2's reals in their homes, raw, across the helper that boxes one: a cell for each of the machine's registers, by its number (jit/masm.c) */
-    uint64_t jit_gspill[32]; /* and its general homes, an int's or a word's 64 bits among them, and the number being boxed where it is in no home */
-
-    int argc;
-    char **argv;             /* arguments after the bytecode file */
-    const char *progname;
-    int owns_args;           /* argv and progname were read from an image (runtime/image.c) */
-
-    /* open files indexed by handle: 0 stdin, 1 stdout, 2 stderr (never closed);
-       handles are never reused, a closed slot is NULL */
-    FILE **files;
-    uint8_t *file_modes;     /* each file's mode of file_open, which an image of the VM carries */
-    char **file_paths;       /* the path each was opened by, for an image that a process does not
-                                inherit descriptors from (Runtime.save); NULL for the standard streams */
-    size_t nfiles, files_cap;
-    int io_errno;            /* errno of the last failed file_open / file_write */
-    Obj *real_boxes[REAL_BOXES];   /* the boxes of the reals that have no immediate and are everywhere
-                                      (value.h): made as the VM starts, roots, in an image */
-    /* Which registers of function FUNC are live while a frame of it waits
-       for the call that returns to RET_PC (bit r for register r), for the
-       collector's roots (heap.c). NULL where the engine does not say, and
-       every slot of the stack is a root: the stack bytecode. frame_more
-       gives, of a function of more than 64, the words for the others, 64 to
-       each, NULL where they are not known and all live. */
-    uint64_t (*frame_live)(struct VM *vm, uint32_t func, uint32_t ret_pc);
-    const uint64_t *(*frame_more)(struct VM *vm, uint32_t func, uint32_t ret_pc);
-    /* The values that C holds across a collection (docs/plans/heap-layout.md,
-       D9 and M8): a handle is an index here, the table is a root, and what a
-       handle names is found again after the object moved. The free entries
-       are a list through the table (each holds the next one's number as an
-       immediate; handles_free is the first's, plus one, 0 for none). An
-       image has no handles: they are a process's. */
-    Value *handles;
-    size_t nhandles, handles_cap, handles_free;
-#ifdef RUNE_BARRIER_CARDS
-    uint8_t *jit_cards;      /* the measuring barrier's table, where compiled code finds it (value.h, BARRIER) */
+    ApplyCounts apply;
+    /* ---- the worker's: of its alloc, what compiled code does not read */
+    size_t young_boxes;      /* the bytes of the boxes alloc took since the last collection (heap_boxes) */
+    size_t alloc_room;       /* the bytes alloc has: alloc.size, or more while a slice point comes first (gc/cycle.c, slice_point) */
+    size_t slice_from;       /* alloc.used at the last slice point or minor collection */
+#ifdef RUNE_CENSUS
+    size_t census_used_stock;  /* alloc.used as the stock VM would count it (8-byte headers): the collector's trigger */
 #endif
+    /* ---- the worker's: its cache of return words (JitProgram.seen), which
+       the walk of the frames reads in line; NULL with VMShared.jit_program */
+    struct LandingSeen *jit_seen;
+
+    struct VM *next_worker;  /* (FOR_WORKERS) */
+
+    /* ---- runevm-stack's, which runs no fibers */
+    Frame *frames;
+    size_t frames_cap;
+} VM;
+
+typedef struct VMShared {
+    VM *workers;             /* every worker of the program's (FOR_WORKERS); one today */
+
+    /* ---- the program */
+    Program prog;
+    Value *globals;          /* (each worker's View has these, and all below that View names) */
+    uint8_t *global_set;
+    /* Which program this is: a new number each time one is read, from a
+       .rbc or from an image (program_epoch), and the same while units are
+       appended to it -- what tells the JIT a program that grew from one
+       that became another (runtime/register/jit.c, jit_grow) */
+    uint64_t prog_epoch;
+    /* The constants a minor collection has taken as roots, from 0: they
+       never change, so those below it point into the old space and are not
+       taken again (runtime/gc/gc.h, MINOR_ROOTS); a unit loaded adds above
+       it. The globals' own mark is global_set: 1 written since the last
+       minor collection, which every engine's SETGLOBAL stores, 2 taken since,
+       0 never written. */
+    uint32_t consts_minor;
     /* The units loaded into the program (runtime/loader.c, load_unit_mem;
        docs/units.md, Loading): the compiles they came from, what they
        export, found by a table of their hashes (an index of unit_exports
@@ -685,131 +789,256 @@ typedef struct VM {
        name, made again when the program has another number of functions. */
     uint32_t *apply_stubs;   /* apply_kmax * apply_rmax, row k - 1; UINT32_MAX for none */
     uint32_t apply_kmax, apply_rmax, apply_return, apply_nfuncs;
-    /* The constants a minor collection has taken as roots, from 0: they
-       never change, so those below it point into the old space and are not
-       taken again (runtime/gc/gc.h, MINOR_ROOTS); a unit loaded adds above
-       it. The globals' own mark is global_set: 1 written since the last
-       minor collection, which every engine's SETGLOBAL stores, 2 taken since,
-       0 never written. */
-    uint32_t consts_minor;
-    /* Which program this is: a new number each time one is read, from a
-       .rbc or from an image (program_epoch), and the same while units are
-       appended to it -- what tells the JIT a program that grew from one
-       that became another (runtime/register/jit.c, jit_grow) */
-    uint64_t prog_epoch;
-    /* The user's interrupt (docs/runtime.md, Interrupts; the incremental
-       roadmap's D11): interrupt is 1 from when the handler that
-       rt_interrupt_catch installed ran (sys_interrupt_catch) until a poll
-       takes it -- a jump back or a call, in either loop and in compiled
-       code -- and raises interrupt_exn there (vm_interrupt); while
-       interrupt_mask is not 0, the polls leave it waiting. An image keeps
-       the exception and the mask, and its world catches the interrupt
-       again. */
-    volatile int interrupt;   /* bit 1 the user's; bit 2 the debugger's (runtime/debug.c), which compiled code leaves at; INTERRUPT_LIMIT; written by vm_interrupt_bits */
-    int interrupt_mask;
-    Obj *interrupt_exn;
+    /* A native executable's own program (LinkedProgram, above), which jit/aot.c
+       places in place of an image; NULL for none. */
+    const LinkedProgram *linked;
+
+    /* ---- the roots held by value, here and nowhere else, and C's handles */
+    Obj *builtin_exns[NUM_BUILTIN_EXNS];
+    /* the built-in exceptions as raised, each its constructor applied to
+       unit: made once as a program begins and when an image is read
+       (vm_builtin_packets), so that a primitive that raises one allocates
+       nothing -- Size where the heap has no room (vm_raise_builtin). An
+       exception is immutable and no equality type, so one serves every
+       raise. Roots; no image keeps them. */
+    Obj *builtin_packets[NUM_BUILTIN_EXNS];
+    /* Loop, the exception ENTER raises of a suspension under evaluation (a
+       loop: docs/bytecode.md, ENTER; the haskell98 roadmap's D12 and ruling
+       58), which rhc's top level takes for NonTermination: a constructor of
+       the VM's own, of no SML name, made at the first loop (vm_raise_loop)
+       and a root from then on; no image keeps it */
+    Obj *loop_exn;
+    Obj *real_boxes[REAL_BOXES];   /* the boxes of the reals that have no immediate and are everywhere
+                                      (value.h): made as the VM starts, roots, in an image */
+    Obj *interrupt_exn;      /* what the user's interrupt raises (VM.interrupt); NULL where the program does not catch it */
     /* The limits a program catches (docs/runtime.md, Limits a program
        catches; the lifting-limits roadmap's M7, D6 C): the stack's
        (LIMIT_STACK, --stack-size) and a soft heap limit of its own
        (LIMIT_HEAP, heap_soft bytes live after a full collection), each
        armed by the program's call with the exception to raise
        (rt_limit_stack, rt_limit_heap) and disarmed when it is passed, its
-       exception then pending until the next call's poll (vm_limit_raise),
-       the mask holding it as it holds the interrupt. limit_exn are roots;
-       an image keeps them, the bits and heap_soft. While the stack's is
-       pending or being handled, stack_lent: the stack may take a reserve
-       past --stack-size, given back once it is below the limit again. */
+       exception then pending in the fiber that passed it
+       (Fiber.limit_pending). limit_exn are roots; an image keeps them, the
+       bits and heap_soft. */
     Obj *limit_exn[2];
-    int limit_armed, limit_pending;
+    int limit_armed;
     size_t heap_soft;
-    int stack_lent;
-    /* The raises that leave the code a REPL runs, for its :bt (the REPL
-       roadmap's D22, its first stage): raise_mark is the number of
-       handlers there were when the REPL marked its own (rt_raise_mark), 0
-       for none; a raise that takes that handler records the frames it
-       leaves, innermost first, by function and pc (rt_raise_trace). An
-       image keeps none of it. */
-    size_t raise_mark;
-    uint32_t raise_n;
-    struct { uint32_t func, pc; } raise_frames[64];
-    /* The debugger (the REPL roadmap's D22, M12; runtime/debug.c): NULL
-       until the REPL asks for it */
-    struct Debugger *dbg;
-    struct Foreign *foreign; /* process-local native resources; never part of an image */
-    struct CallbackScope *callback_scope; /* bounded foreign callback delimiter */
-    size_t callback_frame; /* frame whose RET returns to the delimiter */
-    Value callback_result;
-    unsigned callback_depth;
-    int (*callback_loop)(struct VM *); /* process-local engine entry, never serialized */
+    /* The values that C holds across a collection (docs/plans/heap-layout.md,
+       D9 and M8): a handle is an index here, the table is a root, and what a
+       handle names is found again after the object moved. The free entries
+       are a list through the table (each holds the next one's number as an
+       immediate; handles_free is the first's, plus one, 0 for none). An
+       image has no handles: they are a process's. Shared, since what holds
+       one is: the debugger's hook, a callback's closure. */
+    Value *handles;
+    size_t nhandles, handles_cap, handles_free;
+
+    /* ---- the heap's and the collector's */
+    GcState gc;
+    GcRun gc_run;            /* the one collection's */
+    size_t gc_count;
+    size_t live_last;        /* bytes the last collection kept, and the one before it: */
+    size_t live_before;      /* vm_gc guesses from them whether the heap must grow */
+    int64_t gc_user_us;      /* processor time spent collecting, in microseconds */
+    int64_t gc_sys_us;
+    int64_t gc_longest_us;   /* the longest of the collections, both times together (--stats): what the program waited at once */
+    /* What --gc-log and RUNE_MEMSTAT report (runtime/heap.c; docs/runtime.md):
+       the log, the calls of vm_gc, the monotonic time of every collection in
+       all and of the longest, and what the pass in progress has counted */
+    FILE *gc_log;
+    int64_t gc_log_t0;       /* sys_clock_ns when the log was opened */
+    uint64_t gc_calls;
+    int64_t gc_ns;
+    int64_t gc_longest_ns;
+    GcCounts gc_counts;
+    uint64_t copied;         /* bytes every collection copied, in all (--stats) */
+    size_t max_live;         /* the most a collection kept (--stats) */
+    /* a full collection's objects of the length escape (value.h), scanned
+       apart (gc_queue_huge) */
+    Obj **gc_huge;
+    size_t gc_nhuge, gc_huge_cap;
+    /* Which registers of function FUNC are live while a frame of it waits
+       for the call that returns to RET_PC (bit r for register r), for the
+       collector's roots (heap.c). NULL where the engine does not say, and
+       every slot of the stack is a root: the stack bytecode. frame_more
+       gives, of a function of more than 64, the words for the others, 64 to
+       each, NULL where they are not known and all live. */
+    uint64_t (*frame_live)(struct VM *vm, uint32_t func, uint32_t ret_pc);
+    const uint64_t *(*frame_more)(struct VM *vm, uint32_t func, uint32_t ret_pc);
     /* CAF tables (runtime/gc/caf.c): made at the first full collection of a
        program with suspensions, NULL before; and --caf-tables's mode */
     struct CafTables *caf;
     int caf_mode;
-    /* The arguments' words that a call through a closure in compiled code
-       hands the general path's cases shared by every call of as many (the
-       haskell98 roadmap's item 24; register/jit/emit.c, apply_shared):
-       read at once by code that calls nothing and collects nothing, so no
-       root. */
-    Value apply_args[VM_APPLY_ARGS];
-    /* a full collection's objects of the length escape (value.h), scanned
-       apart (gc_queue_huge): last, so that no field before moves */
-    Obj **gc_huge;
-    size_t gc_nhuge, gc_huge_cap;
-    /* an equality's pairs of the length escape, their fields past the first
-       LEN_ESCAPE, which the walk takes when nothing else waits (runtime.c) */
-    struct EqTail *eq_tails;
-    size_t eq_ntails, eq_tails_cap;
     /* a primitive of the address family ran (runtime/address_prim.h): the
        heap may hold native addresses, which no image carries, so save,
-       restore and fork refuse from then on (image.c); last, so that no
-       field before moves */
+       restore and fork refuse from then on (image.c) */
     int addresses_used;
-    /* The return area (docs/bytecode.md, Calls; mid-proposals M6, D6 E):
-       the values after the first that a RETN of the register bytecode
-       returns, at 1 to n - 1, which a RESULTX after its caller's RESULT
-       reads; the area results-in-globals' values go through on the register
-       target, where they went through globals. A value stays until another
-       RETN writes its place, and a caller may read a place that the RETN
-       before did not write (a datatype's constructor of fewer fields than
-       another's), so the places are roots, as the globals were, unit when
-       the VM begins and when an image is restored (no RESULTX waits across
-       a primitive). One VM's: a worker's own when there are workers.
-       Last, so that no field before moves. */
-    Value rets[VM_RETS];
-    /* A native executable's own program (LinkedProgram, above), which jit/aot.c
-       places in place of an image; NULL for none. Last, so that no field
-       before moves. */
-    const LinkedProgram *linked;
-    /* --check-bytecode: that program's bytecode checked as a file's is
-       (load_program_mem), and what the check finds of any program held to
-       what is read of a trusted one (after linked, for the same reason) */
-    int check_bytecode;
-    /* The rest after check_bytecode for the same reason. The one
-       collection's of this VM: */
-    GcRun gc_run;
+#ifdef RUNE_BARRIER_CARDS
+    uint8_t *jit_cards;      /* the measuring barrier's table, where compiled code finds it (value.h, BARRIER) */
+#endif
+
+    /* ---- the JIT's: its state and what of its region the frames hold */
+    JitOptions jit;          /* the --jit options, runtime/register's (runtime/register/jit.h); all 0 in runevm-stack */
     /* the state of its JIT (runtime/register/jit.h; NULL until its first
        function is asked for, and always in runevm-stack), kept where an
-       image takes the VM's place (vm_become); and its cache of return
-       words (JitProgram.seen), which the walk of the frames reads in line */
+       image takes the VM's place (vm_become) */
     struct JitProgram *jit_program;
-    struct LandingSeen *jit_seen;
-    ApplyCounts apply;
-    struct SysShm *shm;      /* the files mapped by OS primitives' shm_map, by number (runtime/sys/sys.h); NULL before the first */
-    VMHost *host;            /* NULL where the process is this VM's: its end the process's (vm_stop) */
-    int telling;             /* the fatal errors being told (vm_fatal) */
-} VM;
+    const void *jit_calls;   /* the table of where calls go (CallInfo, register/jit.h; M6) */
+    /* where compiled code's RET goes for a caller that is not compiled code
+       (performance M6), the interpreter's return stub, which ret_word names
+       in a frame's header (native-frames.md, M4); NULL until the JIT's
+       region is made, and in every other VM */
+    const void *ret_tramp;
+    /* the return word the interpreter and the runtime give a frame they
+       push (native-frames.md, M4): ret_tramp's address once there is one
+       (an odd number: an immediate to the collector), else an immediate of
+       their own */
+    Value ret_word;
+    Value barrier_stub;      /* the word of the return barrier's stub in the JIT's region, 0 while there is none (VM.barrier_at) */
 
-/* Whether p points into the room objects are made in (alloc). Young and
-   old are told apart by address, not by a bit of the header
-   (docs/plans/heap-layout.md, D7): this is the test a nursery will make, of
-   its own range, when alloc is the nursery (docs/plans/garbage-collector-v2.md,
-   M3). Nothing asks it yet. */
+    /* ---- the options */
+    size_t stack_limit;      /* the most bytes the value stack, the frames or the handlers may take (--stack-size): a runaway recursion stops here, not at the machine's memory */
+    size_t heap_limit;       /* maximum semispace size; 0 = unlimited */
+    unsigned heap_fill;      /* --heap-fill P: the heap grows until at most P% of it is in use
+                                after a collection; 50 unless the option says otherwise */
+    size_t equality_work;    /* comparison steps; 0 = no limit (the default) */
+    size_t intinf_max_bits, intinf_gmp_memory; /* zero selects finite defaults */
+    int intinf_mode, intinf_stats; /* resolved from this VM, never from an image */
+    int processors;          /* what Runtime.processors says: 0 until it is asked, which reads the machine
+                                (runtime/topology.h); PROCESSORS_CORES the same, a core counting once;
+                                else the number, read or --processors' */
+    int checked;             /* --checked: DECON tests its tag (decision D14), for the test suites */
+    int gc_verify;           /* --gc-verify: the heap checked before and after every collection (runtime/gc/check.c) */
+    int trace;
+    int stats;
+    int count;               /* --count: report the deterministic counters at exit */
+    int emulate_fork;        /* --emulate-fork: fork as Windows must, by a second VM (runtime/image.c) */
+    /* --check-bytecode: a linked program's bytecode checked as a file's is
+       (load_program_mem), and what the check finds of any program held to
+       what is read of a trusted one */
+    int check_bytecode;
+
+    /* ---- the process's, as the program sees it */
+    int argc;
+    char **argv;             /* arguments after the bytecode file */
+    const char *progname;
+    int owns_args;           /* argv and progname were read from an image (runtime/image.c) */
+    /* The open files by handle (vm_file): 0 stdin, 1 stdout, 2 stderr (never
+       closed); handles are never reused. In blocks, each twice the one
+       before, that stay where they are once made, so that a worker uses a
+       file while another opens one. */
+    OpenFile *files[FILE_BLOCKS];
+    size_t nfiles;           /* the handles given */
+    struct Foreign *foreign; /* process-local native resources; never part of an image */
+    int (*callback_loop)(struct VM *); /* process-local engine entry, never serialized */
+    struct SysShm *shm;      /* the files mapped by OS primitives' shm_map, by number (runtime/sys/sys.h); NULL before the first */
+    /* The debugger (the REPL roadmap's D22, M12; runtime/debug.c): NULL
+       until the REPL asks for it */
+    struct Debugger *dbg;
+    VMHost *host;            /* NULL where the process is this VM's: its end the process's (vm_stop) */
+} VMShared;
+
+/* The names of the other two structs that are a word of nothing else in the
+   runtime, kept short: vm->gc is the shared part's. One that compiled code
+   names is none of them, since it is then a member's name in offsetof too
+   (OFF and SHARED_OFF of register/jit/masm.h). */
+#define prog             shared->prog
+#define prog_epoch       shared->prog_epoch
+#define consts_minor     shared->consts_minor
+#define unit_sessions    shared->unit_sessions
+#define nunit_sessions   shared->nunit_sessions
+#define unit_exports     shared->unit_exports
+#define nunit_exports    shared->nunit_exports
+#define unit_exports_cap shared->unit_exports_cap
+#define unit_table       shared->unit_table
+#define unit_slots       shared->unit_slots
+#define unit_return      shared->unit_return
+#define unit_error       shared->unit_error
+#define apply_stubs      shared->apply_stubs
+#define apply_kmax       shared->apply_kmax
+#define apply_rmax       shared->apply_rmax
+#define apply_return     shared->apply_return
+#define apply_nfuncs     shared->apply_nfuncs
+#define builtin_packets  shared->builtin_packets
+#define loop_exn         shared->loop_exn
+#define interrupt_exn    shared->interrupt_exn
+#define limit_exn        shared->limit_exn
+#define limit_armed      shared->limit_armed
+#define gc               shared->gc
+#define gc_run           shared->gc_run
+#define live_last        shared->live_last
+#define live_before      shared->live_before
+#define gc_user_us       shared->gc_user_us
+#define gc_sys_us        shared->gc_sys_us
+#define gc_longest_us    shared->gc_longest_us
+#define gc_log_t0        shared->gc_log_t0
+#define gc_calls         shared->gc_calls
+#define gc_ns            shared->gc_ns
+#define gc_longest_ns    shared->gc_longest_ns
+#define gc_counts        shared->gc_counts
+#define max_live         shared->max_live
+#define gc_huge          shared->gc_huge
+#define gc_nhuge         shared->gc_nhuge
+#define gc_huge_cap      shared->gc_huge_cap
+#define addresses_used   shared->addresses_used
+#define progname         shared->progname
+#define owns_args        shared->owns_args
+#define callback_loop    shared->callback_loop
+#define interrupt_mask   fiber->interrupt_mask
+#define limit_pending    fiber->limit_pending
+#define stack_lent       fiber->stack_lent
+#define io_errno         fiber->io_errno
+#define raise_n          fiber->raise_n
+#define raise_frames     fiber->raise_frames
+
+/* A VM made: a worker with the shared part and the fiber of its own that a
+   program begins with, zero but for the pointers between them; NULL with no
+   memory. One piece of memory, which free gives back. */
+VM *vm_new(void);
+/* every worker's View made again: what it copies has changed; the heap's part
+   of one (runtime/gc/chunk.c); and whether one is not what it copies */
+void vm_view(VM *vm);
+void heap_view(const VM *vm, View *view);
+int vm_view_stale(const VM *vm);
+/* The file of a handle, NULL where it is none; and a new one, its handle in
+   *handle, NULL where there is no memory. */
+OpenFile *vm_file(const VM *vm, uint64_t handle);
+OpenFile *vm_file_new(VM *vm, size_t *handle);
+
+/* Every worker of the program's: what is each one's own and yet the
+   collector's or the statistics' to see -- the roots a worker holds by
+   value, the objects its alloc holds, its counts -- is taken through this,
+   and so is every worker's View. */
+#define FOR_WORKERS(vm, w) for (VM *w = (vm)->shared->workers; w; w = w->next_worker)
+/* The workers' counts, summed: what --count, --stats, the collector's log
+   and Runtime.stats report, and an image keeps. */
+typedef struct Totals {
+    uint64_t instructions, bytes, objects;
+    uint64_t boxes, box_bytes, barrier_runs;
+} Totals;
+Totals vm_totals(const VM *vm);
+
+/* Whether p points into the nursery: nothing does where there is none.
+   Young and old are told apart by address, not by a bit of the header
+   (docs/plans/heap-layout.md, D7), and by the nursery's own room, not by
+   that of a worker's alloc, which is a part of it. */
 static inline int heap_is_young(const VM *vm, const void *p) {
-    return (uintptr_t)((const char *)p - vm->alloc.from) < (uintptr_t)vm->alloc.size;
+    return (uintptr_t)p - (uintptr_t)vm->view.young_from < vm->view.young_size;
 }
 /* The bytes of objects in the heap (boxes too), as the collector counts them:
-   the old space's chunks, the large objects and alloc's room */
-static inline size_t heap_used(const VM *vm) { return vm->gc.closed + vm->gc.los_bytes + vm->alloc.used; }
+   the old space's chunks, the large objects and what is in the workers' allocs */
+static inline size_t allocs_used(const VM *vm) {
+    size_t used = 0;
+    FOR_WORKERS(vm, w) used += w->alloc.used;
+    return used;
+}
+static inline size_t heap_used(const VM *vm) { return vm->gc.closed + vm->gc.los_bytes + allocs_used(vm); }
+/* of them, the boxes', which Runtime.stats's live leaves out, as its bytes do */
+static inline size_t heap_boxes(const VM *vm) {
+    size_t boxes = vm->gc.old_boxes;
+    FOR_WORKERS(vm, w) boxes += w->young_boxes;
+    return boxes;
+}
 
 /* THE BARRIER's body (runtime/value.h, obj_set_field;
    docs/plans/garbage-collector-v2.md, D6, D7): where there is a nursery, a
@@ -829,8 +1058,8 @@ static inline void gc_barrier(VM *vm, Obj *o, Value *f, Value v) {
     /* while the low-pause collector's cycle marks: the value overwritten,
        which the snapshot it marks may reach by this field alone, marked
        (runtime/gc/cycle.c) */
-    if (vm->gc.marking) gc_shade_old(vm, o, *f);
-    if (vm->gc.nursery && val_is_ptr(v) && heap_is_young(vm, val_ptr(v)) && !heap_is_young(vm, o)) gc_write(o, f);
+    if (vm->view.marking) gc_shade_old(vm, o, *f);
+    if (val_is_ptr(v) && heap_is_young(vm, val_ptr(v)) && !heap_is_young(vm, o)) gc_write(o, f);
 }
 /* THE BARRIER's part for code, while a cycle of the low-pause collector
    keeps the globals by the CAF tables (runtime/gc/caf.c): a suspension
@@ -841,14 +1070,14 @@ static inline void gc_barrier(VM *vm, Obj *o, Value *f, Value v) {
    (D19's B under --gc low-pause). Every engine's BLACKHOLE and UPDATE come
    here while a cycle marks (the JIT's through SLOW_THUNK). */
 static inline void gc_barrier_code(VM *vm, Obj *o) {
-    if (vm->gc.marking && vm->gc.cycle_cafs) gc_shade_code(vm, o);
+    if (vm->view.marking && vm->gc.cycle_cafs) gc_shade_code(vm, o);
 }
 /* A suspension goes under evaluation (BLACKHOLE): what it captured is let
    go as if each field were overwritten, which the snapshot of the
    low-pause collector's cycle may reach by those fields alone; and the
    globals its code reads taken (gc_barrier_code). */
 static inline void vm_blackhole(VM *vm, Obj *o) {
-    if (vm->gc.marking) {
+    if (vm->view.marking) {
         gc_barrier_code(vm, o);
         for (uint32_t i = 1; i < obj_scanned_fields(o); i++) gc_shade_old(vm, o, obj_field(o, i));
     }
@@ -916,7 +1145,7 @@ const char *heap_check(VM *vm, const void **at);
    frames, length bytes at at overlap, or NULL (runtime/gc/check.c; the
    raw-address family's guard, runtime/address_prim.h) */
 const char *heap_overlap(const VM *vm, uintptr_t at, uint64_t length);
-/* The handles (VM.handles): a value kept for C across collections. */
+/* The handles (VMShared.handles): a value kept for C across collections. */
 size_t vm_handle_new(VM *vm, Value v);            /* a handle for the value */
 Value vm_handle_get(const VM *vm, size_t h);      /* the value, where it is now */
 void vm_handle_set(VM *vm, size_t h, Value v);
@@ -1129,16 +1358,16 @@ VM_NORETURN void vm_stop(VM *vm, int status);
 VM_NORETURN void vm_no_memory(VM *vm, const char *what);
 int vm_raise(VM *vm, Value exn);            /* unwinds; returns 1 (never returns on uncaught) */
 int vm_raise_builtin(VM *vm, int k);        /* k's packet raised: allocates nothing */
-void vm_builtin_packets(VM *vm);            /* the built-in exceptions' packets made, where they are not (VM.builtin_packets) */
+void vm_builtin_packets(VM *vm);            /* the built-in exceptions' packets made, where they are not (VMShared.builtin_packets) */
 int vm_raise_loop(VM *vm);
 int vm_interrupt(VM *vm);                   /* the interrupt waiting raised, the VM exact (VM.interrupt) */
 /* VM.interrupt's bits, these cleared and then those set: how the VM writes
    it, beside the system's handler, which sets the user's bit from a signal
    or on a thread of its own (sys_interrupt_catch) */
 void vm_interrupt_bits(VM *vm, int clear, int set);
-/* The limits a program catches (VM.limit_exn): bit 4 of VM.interrupt says
+/* The limits a program catches (VMShared.limit_exn): bit 4 of VM.interrupt says
    that one is pending and not masked, so that the polls go to their slow
-   paths; VM.limit_pending says which. Only a call's poll raises one
+   paths; Fiber.limit_pending says which. Only a call's poll raises one
    (vm_limit_due), at the call once the callee's room is claimed and before
    the callee runs -- where compiled code's call polls -- never a jump
    back's. */
@@ -1224,7 +1453,7 @@ int dbg_in_user(const VM *vm);               /* the user's code runs: a frame ab
 /* whether a poll leaves for the debug loop (bit 2), or makes the user's
    interrupt a pause */
 static inline int vm_debug_leaves(VM *vm) {
-    return (vm->interrupt & 2) || ((vm->interrupt & 1) && vm->dbg && vm->dbg->pauses && !vm->interrupt_mask && dbg_pause(vm));
+    return (vm->interrupt & 2) || ((vm->interrupt & 1) && vm->shared->dbg && vm->shared->dbg->pauses && !vm->interrupt_mask && dbg_pause(vm));
 }
 /* The code of <debug>, in the VM's instruction set, at out (64 bytes);
    its length, 0 where the VM has no debugger (runtime/stack) */
@@ -1247,7 +1476,7 @@ int vm_callback_apply(VM *vm, size_t closure, const char *input, size_t length, 
    many (*n), at its base -- and which of the first 64 are live, bit r for
    register r (runtime/callback.c). Those past them, which few frames have,
    are all taken for live, once vm_frame_far has made unit the ones among
-   them, before the slot end, that are not (VM.frame_more): the walk of all
+   them, before the slot end, that are not (VMShared.frame_more): the walk of all
    the frames a deep recursion has is as short as without them. */
 uint64_t vm_frame_slots(VM *vm, const FrameRef *f, const FrameRef *above, uint32_t *n);
 void vm_frame_far(VM *vm, const FrameRef *f, const FrameRef *above, uint32_t n, size_t end);
@@ -1282,7 +1511,7 @@ int load_program(VM *vm, const char *path, char *err, size_t errlen);
    machine code it made of them and the runtime that reads them, neither of
    which anybody checks; whoever can change the one can change the others.
    What the check works out besides is read from the code of a trusted
-   program alone (program_facts), and --check-bytecode (VM.check_bytecode)
+   program alone (program_facts), and --check-bytecode (VMShared.check_bytecode)
    has it checked all the same. */
 int load_program_mem(VM *vm, const uint8_t *data, size_t size, int trusted, char *err, size_t errlen);
 /* Where every instruction begins, or NULL: a program from a .rbc or from an
@@ -1301,7 +1530,7 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
 int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_t errlen);
 /* the exports of the units loaded, found again after an image was read */
 int unit_exports_rehash(VM *vm);
-/* the program is another (VM.prog_epoch: past every number this VM's
+/* the program is another (VMShared.prog_epoch: past every number this VM's
    programs had, the image's that takes its place too, vm_become) */
 void program_epoch(VM *vm);
 
@@ -1332,7 +1561,7 @@ int vm_isa_after_load(VM *vm, char *err, size_t errlen);
 /* what the instruction set tells at the end of a run (--jit-stats,
    RUNE_APPLY_STATS), its last message; and what of it outlives its VM --
    the JIT's state, whose code the VM's thread may still have frames of
-   while it ends -- given back once that thread is gone (VM.jit_program) */
+   while it ends -- given back once that thread is gone (VMShared.jit_program) */
 void vm_isa_report(VM *vm);
 void vm_isa_release(struct JitProgram *jit);
 /* The stack bytecode's general path of a call through a closure (D15 C;

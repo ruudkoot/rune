@@ -17,7 +17,7 @@ sig
 
   (* `VM_STACK` is `offsetof(VM, stack)`. *)
   val VM_STACK : int
-  (* `VM_CHECKED` is `offsetof(VM, checked)`. *)
+  (* `VM_CHECKED` is `offsetof(VM, view.checked)`. *)
   val VM_CHECKED : int
   (* `VM_SP` is `offsetof(VM, sp)`. *)
   val VM_SP : int
@@ -33,14 +33,12 @@ sig
   val VM_FP_LOW : int
   (* `VM_HP` is `offsetof(VM, hp)`. *)
   val VM_HP : int
-  (* `VM_CONSTS` is `offsetof(VM, prog.consts)`. *)
+  (* `VM_CONSTS` is `offsetof(VM, view.consts)`. *)
   val VM_CONSTS : int
-  (* `VM_GLOBALS` is `offsetof(VM, globals)`. *)
+  (* `VM_GLOBALS` is `offsetof(VM, view.globals)`. *)
   val VM_GLOBALS : int
-  (* `VM_GLOBAL_SET` is `offsetof(VM, global_set)`. *)
+  (* `VM_GLOBAL_SET` is `offsetof(VM, view.global_set)`. *)
   val VM_GLOBAL_SET : int
-  (* `VM_BUILTIN_EXNS` is `offsetof(VM, builtin_exns)`. *)
-  val VM_BUILTIN_EXNS : int
   (* `VM_INSTRUCTIONS` is `offsetof(VM, instructions)`. *)
   val VM_INSTRUCTIONS : int
   (* `VM_PC` is `offsetof(VM, pc)`. *)
@@ -51,9 +49,11 @@ sig
   val VM_HEAP_SIZE : int
   (* `VM_HEAP_USED` is `offsetof(VM, alloc.used)`. *)
   val VM_HEAP_USED : int
-  (* `VM_GC_NURSERY` is `offsetof(VM, gc.nursery)`. *)
-  val VM_GC_NURSERY : int
-  (* `VM_GC_MARKING` is `offsetof(VM, gc.marking)`. *)
+  (* `VM_YOUNG_FROM` is `offsetof(VM, view.young_from)`. *)
+  val VM_YOUNG_FROM : int
+  (* `VM_YOUNG_SIZE` is `offsetof(VM, view.young_size)`. *)
+  val VM_YOUNG_SIZE : int
+  (* `VM_GC_MARKING` is `offsetof(VM, view.marking)`. *)
   val VM_GC_MARKING : int
   (* `VM_BYTES_ALLOCATED` is `offsetof(VM, bytes_allocated)`. *)
   val VM_BYTES_ALLOCATED : int
@@ -61,8 +61,6 @@ sig
   val VM_OBJECTS_ALLOCATED : int
   (* `VM_GC_STRESS` is `offsetof(VM, gc_stress)`. *)
   val VM_GC_STRESS : int
-  (* `VM_REAL_ZERO` is `offsetof(VM, real_boxes)`. *)
-  val VM_REAL_ZERO : int
   (* `VM_ALLOC_LIMIT` is `offsetof(VM, alloc_limit)`. *)
   val VM_ALLOC_LIMIT : int
   (* `VM_STACK_ROOM` is `offsetof(VM, stack_room)`. *)
@@ -77,28 +75,34 @@ sig
   val VM_TOP_FRAME : int
   (* `VM_FUNC` is `offsetof(VM, func)`. *)
   val VM_FUNC : int
-  (* `VM_JIT_CALLS` is `offsetof(VM, jit_calls)`. *)
+  (* `VM_JIT_CALLS` is `offsetof(VM, view.jit_calls)`. *)
   val VM_JIT_CALLS : int
   (* `VM_HANDLERS` is `offsetof(VM, handlers)`. *)
   val VM_HANDLERS : int
   (* `VM_HANDLERS_CAP` is `offsetof(VM, handlers_cap)`. *)
   val VM_HANDLERS_CAP : int
-  (* `VM_DBG` is `offsetof(VM, dbg)`. *)
-  val VM_DBG : int
-  (* `VM_RAISE_MARK` is `offsetof(VM, raise_mark)`. *)
-  val VM_RAISE_MARK : int
   (* `VM_RETS` is `offsetof(VM, rets)`. *)
   val VM_RETS : int
-  (* `VM_FUNCS` is `offsetof(VM, prog.funcs)`. *)
+  (* `VM_FUNCS` is `offsetof(VM, view.funcs)`. *)
   val VM_FUNCS : int
-  (* `VM_LINKED` is `offsetof(VM, linked)`. *)
-  val VM_LINKED : int
-  (* `VM_RET_WORD` is `offsetof(VM, ret_word)`. *)
+  (* `VM_RET_WORD` is `offsetof(VM, view.ret_word)`. *)
   val VM_RET_WORD : int
-  (* `VM_BARRIER_STUB` is `offsetof(VM, barrier_stub)`. *)
+  (* `VM_BARRIER_STUB` is `offsetof(VM, view.barrier_stub)`. *)
   val VM_BARRIER_STUB : int
   (* `VM_BARRIER_WORD` is `offsetof(VM, barrier_word)`. *)
   val VM_BARRIER_WORD : int
+  (* `VM_SHARED` is `offsetof(VM, shared)`. *)
+  val VM_SHARED : int
+  (* `VM_DBG` is `offsetof(VM, view.dbg)`. *)
+  val VM_DBG : int
+  (* `VM_RAISE_MARK` is `offsetof(VM, raise_mark)`. *)
+  val VM_RAISE_MARK : int
+  (* `SHARED_BUILTIN_EXNS` is `offsetof(VMShared, builtin_exns)`. *)
+  val SHARED_BUILTIN_EXNS : int
+  (* `SHARED_REAL_BOXES` is `offsetof(VMShared, real_boxes)`. *)
+  val SHARED_REAL_BOXES : int
+  (* `SHARED_LINKED` is `offsetof(VMShared, linked)`. *)
+  val SHARED_LINKED : int
   (* `HANDLER_SIZE` is `sizeof(Handler)`. *)
   val HANDLER_SIZE : int
   (* `HANDLER_PC` is `offsetof(Handler, pc)`. *)
@@ -226,49 +230,51 @@ end
 
 structure NativeLayout : NATIVE_LAYOUT =
 struct
-  val layoutKey = 699796251
-  val VM_STACK = 40
-  val VM_CHECKED = 12
-  val VM_SP = 48
-  val VM_STACK_CAP = 56
-  val VM_FRAMES = 16
-  val VM_FP = 24
-  val VM_FRAMES_CAP = 280
-  val VM_FP_LOW = 112
-  val VM_HP = 440
-  val VM_CONSTS = 160
+  val layoutKey = 562214382
+  val VM_STACK = 32
+  val VM_CHECKED = 224
+  val VM_SP = 40
+  val VM_STACK_CAP = 48
+  val VM_FRAMES = 1344
+  val VM_FP = 16
+  val VM_FRAMES_CAP = 1352
+  val VM_FP_LOW = 104
+  val VM_HP = 272
+  val VM_CONSTS = 144
   val VM_GLOBALS = 128
   val VM_GLOBAL_SET = 136
-  val VM_BUILTIN_EXNS = 456
   val VM_INSTRUCTIONS = 0
   val VM_PC = 8
-  val VM_HEAP_FROM = 64
-  val VM_HEAP_SIZE = 72
-  val VM_HEAP_USED = 80
-  val VM_GC_NURSERY = 680
-  val VM_GC_MARKING = 5232
-  val VM_BYTES_ALLOCATED = 96
-  val VM_OBJECTS_ALLOCATED = 104
-  val VM_GC_STRESS = 120
-  val VM_REAL_ZERO = 6616
-  val VM_ALLOC_LIMIT = 88
-  val VM_STACK_ROOM = 32
-  val VM_RAW_DELTA = 304
-  val VM_INTERRUPT = 7056
-  val VM_TOP_LIVE = 328
-  val VM_TOP_FRAME = 336
-  val VM_FUNC = 344
-  val VM_JIT_CALLS = 320
-  val VM_HANDLERS = 432
-  val VM_HANDLERS_CAP = 448
-  val VM_DBG = 7640
-  val VM_RAISE_MARK = 7112
-  val VM_RETS = 7832
-  val VM_FUNCS = 184
-  val VM_LINKED = 7960
-  val VM_RET_WORD = 352
-  val VM_BARRIER_STUB = 368
-  val VM_BARRIER_WORD = 384
+  val VM_HEAP_FROM = 56
+  val VM_HEAP_SIZE = 64
+  val VM_HEAP_USED = 72
+  val VM_YOUNG_FROM = 168
+  val VM_YOUNG_SIZE = 176
+  val VM_GC_MARKING = 220
+  val VM_BYTES_ALLOCATED = 88
+  val VM_OBJECTS_ALLOCATED = 96
+  val VM_GC_STRESS = 1136
+  val VM_ALLOC_LIMIT = 80
+  val VM_STACK_ROOM = 24
+  val VM_RAW_DELTA = 248
+  val VM_INTERRUPT = 316
+  val VM_TOP_LIVE = 320
+  val VM_TOP_FRAME = 328
+  val VM_FUNC = 12
+  val VM_JIT_CALLS = 160
+  val VM_HANDLERS = 264
+  val VM_HANDLERS_CAP = 280
+  val VM_RETS = 888
+  val VM_FUNCS = 152
+  val VM_RET_WORD = 192
+  val VM_BARRIER_STUB = 200
+  val VM_BARRIER_WORD = 304
+  val VM_SHARED = 112
+  val VM_DBG = 208
+  val VM_RAISE_MARK = 288
+  val SHARED_BUILTIN_EXNS = 496
+  val SHARED_REAL_BOXES = 632
+  val SHARED_LINKED = 488
   val HANDLER_SIZE = 32
   val HANDLER_PC = 0
   val HANDLER_FUNC = 4

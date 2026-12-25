@@ -142,7 +142,7 @@ static uint32_t parts_of(const Jit *j, Part *out) {
 void jit_dump_function(Jit *j, const uint8_t *at) {
     VM *vm = j->vm;
     JitProgram *jit = j->jit;
-    JitDump *d = jit->dump ? jit->dump : dump_open(jit, vm->jit.dump);
+    JitDump *d = jit->dump ? jit->dump : dump_open(jit, vm->shared->jit.dump);
     if (!d || !j->m.marks) return;
     const Function *fn = &vm->prog.funcs[j->f];
     uint32_t k = d->seq++;

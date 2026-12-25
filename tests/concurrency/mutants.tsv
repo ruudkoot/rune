@@ -16,12 +16,12 @@
 #                test on Windows
 #   runs, run    how many runs may be needed; the program, whose .args and .expected are beside it, and the options of runevm
 mutant	rule	state	model	file	text	replacement	tier	runs	run	note
-card-mark	a pointer into the nursery stored in an old object marks the card of its field	killed	-	runtime/vm.h	if (vm->gc.nursery && val_is_ptr(v) && heap_is_young(vm, val_ptr(v)) && !heap_is_young(vm, o)) gc_write(o, f);	(void)v;	heap	1	tests/thunks/barrier.sml --jit=off --gc-verify --heap-size 65536 --nursery 8192 --nursery-max 0	V4 is the same rule in a compare-and-swap
+card-mark	a pointer into the nursery stored in an old object marks the card of its field	killed	-	runtime/vm.h	if (val_is_ptr(v) && heap_is_young(vm, val_ptr(v)) && !heap_is_young(vm, o)) gc_write(o, f);	(void)v;	heap	1	tests/thunks/barrier.sml --jit=off --gc-verify --heap-size 65536 --nursery 8192 --nursery-max 0	V4 is the same rule in a compare-and-swap
 gmp-hooks	GMP's hooks allocate for the VM of the thread they run on	killed	-	runtime/intinf.c	static _Thread_local VM *active;	static VM *active;	suite	3	tests/concurrency/hooks.sml --copies 2 --intinf=auto	two VMs of one process, which nothing else shares
 blackhole-shade	what a suspension captured is shaded as it goes under evaluation while a cycle marks	killed	Thunk seed-no_shade	runtime/vm.h	for (uint32_t i = 1; i < obj_scanned_fields(o); i++) gc_shade_old(vm, o, obj_field(o, i));	;	heap	1	tests/thunks/captured.sml --jit=off --gc low-pause --gc-stress 5 --gc-stress-cycles --gc-verify	-
 release-order	an owner that gives its claim back restores the function's index before the state	model	Owner mw-death-release-ct-first	-	-	-	-	-	-	the runtime gives no claim back: a suspension whose owner is gone stays under evaluation (D41, rule (a))
 release-recheck	a waiter that looks again takes a claim given back for a reason to start again	model	Thunk death-P-release-old, Owner mw-death-release-no-recheck	-	-	-	-	-	-	the same
-V9-stale-roots	a root that the VM holds by value has one home, or is copied at the end of a stop	M5	-	-	-	-	workers	-	-	seen in a program with large objects, at four workers and more
+V9-stale-roots	what a worker copies of the shared part is copied again at the end of the stop that changed it	killed	-	runtime/gc/minor.c	    alloc_view(vm);\n    vm_view(vm);\n}	    alloc_view(vm);\n}	heap	1	tests/lang/rt.gc_stress.sml --gc-verify	the prototype copied roots into each worker: here a root held by value has one home (VMShared), and no copy (View) is one
 fiber-minor-stacks	a minor collection scans the stacks of the fibers that ran	M7	-	-	-	-	heap	-	-	-
 fiber-full-stacks	a full collection scans the stacks of all fibers	M7	-	-	-	-	heap	-	-	-
 fiber-minor-local	a fiber's local value is a root of a minor collection	M7	-	-	-	-	heap	-	-	-

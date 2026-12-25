@@ -18,7 +18,7 @@
    image's flag 1; the return barrier keeps them, masm.c). A
    function the image lacks -- one the back end refused -- stays with the
    JIT. A native executable (rune --native -o PROG) carries the same table
-   linked into it (VM.linked, LinkedProgram): its code is where it was
+   linked into it (VMShared.linked, LinkedProgram): its code is where it was
    linked, in the executable's text, and the slots its code reads are
    in its bss, filled here; nothing is copied. Included by jit.c on x86-64
    and AArch64 (M21): the VM's layout is the same on both, so that the key
@@ -46,7 +46,7 @@ static void nat_h_fatal(VM *vm, int64_t code) {
 }
 static Value nat_h_mkreal(VM *vm, uint64_t bits) { return mk_real(vm, real_of_bits(bits)); }
 /* the box of a 64-bit number whose bits no immediate holds, and Overflow
-   (the third of VM.builtin_packets) raised of one, as the primitives do:
+   (the third of VMShared.builtin_packets) raised of one, as the primitives do:
    1, raised */
 static Value nat_h_mkint64(VM *vm, int64_t bits) { return mk_int64_vm(vm, bits); }
 static Value nat_h_mkword64(VM *vm, uint64_t bits) { return mk_word64_vm(vm, bits); }
@@ -72,7 +72,7 @@ static uint64_t nat_h_apply(VM *vm, int64_t cbo, int64_t nt) {
     size_t cb = vm->fp + (size_t)cbo, old_sp = vm->sp;
     uint32_t n = (uint32_t)(nt >> 1), target;
     int tail = (int)(nt & 1);
-    const CallInfo *calls = (const CallInfo *)vm->jit_calls;
+    const CallInfo *calls = (const CallInfo *)vm->shared->jit_calls;
     /* a new frame's header words Values while C runs (the code writes the return word after), the arguments roots */
     vm->stack[cb - 1] = mk_unit(); vm->stack[cb - 3] = mk_unit();
     vm->sp = cb + n;
@@ -288,13 +288,13 @@ enum { NAT_VERSION = 3, NAT_HEADER = 44, NAT_AARCH64 = 4, NAT_RAW = 8, NAT_ALIGN
 static uint32_t nat_words(uint32_t frame) { return frame > 64 ? (frame - 1) / 64 : 0; }
 
 void nat_load(VM *vm, JitProgram *jit) {
-    const LinkedProgram *lp = vm->linked;
-    const char *path = lp ? (vm->progname ? vm->progname : "the executable") : vm->jit.native;
+    const LinkedProgram *lp = vm->shared->linked;
+    const char *path = lp ? (vm->progname ? vm->progname : "the executable") : vm->shared->jit.native;
     if (!path) return;
     char derived[4096];
     if (!lp && !*path) {
         /* beside the program: P.nat for P.rbc, else the program's name and .nat */
-        const char *rbc = vm->jit.native_rbc ? vm->jit.native_rbc : "";
+        const char *rbc = vm->shared->jit.native_rbc ? vm->shared->jit.native_rbc : "";
         size_t n = strlen(rbc);
         if (n >= 4 && strcmp(rbc + n - 4, ".rbc") == 0) n -= 4;
         if (n + 5 > sizeof derived) nat_refuse(vm, rbc, "a name too long");
@@ -311,7 +311,7 @@ void nat_load(VM *vm, JitProgram *jit) {
     if (rd32(f + 8) != native_layout_key()) nat_refuse(vm, path, "made for another build of the VM (its layout's key)");
     if (((rd32(f + 40) & 2) != 0) != JIT_WIN) nat_refuse(vm, path, JIT_WIN ? "made for Linux" : "made for Windows");
     if (!lp) {
-        uint8_t *rbc = vm->jit.native_rbc ? nat_read(vm->jit.native_rbc, &rlen) : NULL;
+        uint8_t *rbc = vm->shared->jit.native_rbc ? nat_read(vm->shared->jit.native_rbc, &rlen) : NULL;
         if (!rbc || rd32(f + 16) != (uint32_t)rlen || rd32(f + 12) != nat_hash(rbc, rlen)) nat_refuse(vm, path, "made of another program");
         free(rbc);
     }
@@ -474,7 +474,7 @@ void nat_load(VM *vm, JitProgram *jit) {
         if (jit->fill_from) jit->fill_from[fid] = fn->nlocals;
         reg_frame_live_set(vm, fid, (uint32_t)rows, pcs, masks, set_of, nsets, sets);
         free(pcs); free(masks); free(set_of); free(sets);
-        if (vm->jit.perf_map) jit_perf_map(vm, jit, fid);
+        if (vm->shared->jit.perf_map) jit_perf_map(vm, jit, fid);
     }
     /* flag 1: some functions give results past the first in registers to
        their callers' native code (D29 B), which a frame the interpreter

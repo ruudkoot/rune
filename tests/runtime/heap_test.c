@@ -22,11 +22,16 @@ static int fails;
 #define CHECK(what, cond) do { if (!(cond)) { printf("FAIL %s (%s:%d)\n", what, __FILE__, __LINE__); fails++; } } while (0)
 
 static VM *new_vm(size_t heap) {
-    VM *vm = calloc(1, sizeof(VM));
+    VM *vm = vm_new();
     if (!vm) exit(2);
     vm_init(vm, heap);
     vm_grow_stack(vm, 64);
     return vm;
+}
+
+/* whether p points into the room objects are made in: the last chunk's, or the nursery's */
+static int in_room(const VM *vm, const void *p) {
+    return (uintptr_t)p - (uintptr_t)vm->alloc.from < vm->alloc.size;
 }
 
 static Value tuple(VM *vm, uint32_t n, int64_t first) {
@@ -98,50 +103,50 @@ int main(void) {
 #ifdef RUNE_GC_BITS
     CHECK("with the bits it had", (obj_gc_bits(th) & OBJ_GC_AGE) == OBJ_GC_AGE_ONE);
 #endif
-    size_t before = vm->copied;
+    size_t before = vm->shared->copied;
     vm_gc(vm, 0);
     Obj *ind = val_ptr(vm->stack[0]), *val = val_ptr(vm->stack[1]);
     CHECK("the indirection moved, the same size", obj_kind(ind) == K_IND && obj_len(ind) == 3);
     CHECK("its first field is the value, moved", obj_field(ind, 0) == mk_ptr(val) && obj_field(val, 0) == mk_imm(30));
     CHECK("what its other fields held was not followed", !obj_forwarded(dead));
     CHECK("the collection copied the two and the VM's boxes alone",
-          vm->copied - before == obj_size(ind) + obj_size(val) + (size_t)REAL_BOXES * obj_size_of(K_REAL, 1));
+          vm->shared->copied - before == obj_size(ind) + obj_size(val) + (size_t)REAL_BOXES * obj_size_of(K_REAL, 1));
 
-    /* young, by address */
+    /* where a collection puts them, by address */
     static char elsewhere[64];
-    CHECK("an object of the heap is young", heap_is_young(vm, ind) && heap_is_young(vm, val));
-    CHECK("the space left behind is not", !heap_is_young(vm, th));
-    CHECK("nor is what is not of the heap", !heap_is_young(vm, elsewhere) && !heap_is_young(vm, vm));
-    CHECK("nor the end of the space", !heap_is_young(vm, vm->alloc.from + vm->alloc.size) && heap_is_young(vm, vm->alloc.from));
+    CHECK("an object of the heap is in its last chunk", in_room(vm, ind) && in_room(vm, val));
+    CHECK("the space left behind is not", !in_room(vm, th));
+    CHECK("nor is what is not of the heap", !in_room(vm, elsewhere) && !in_room(vm, vm));
+    CHECK("nothing is young where there is no nursery", !heap_is_young(vm, ind) && !heap_is_young(vm, vm->alloc.from) && !heap_is_young(vm, NULL));
 
     /* every root of the list: a global, a constant, a frame's closure,
        a built-in exception's constructor, the VM's boxes */
     Value g = tuple(vm, 1, 50), k = tuple(vm, 1, 60);
-    vm->globals = &g; vm->prog.nglobals = 1;
+    vm->shared->globals = &g; vm->prog.nglobals = 1;
     vm->prog.consts = &k; vm->prog.nconsts = 1;
     Obj *clo = vm_alloc_fields(vm, K_CLOSURE, 0, 1);
     vm->frames = calloc(1, sizeof(Frame)); vm->frames_active = 1; vm->fp = 0;
     vm->frames[0].closure = clo;
     Obj *exn = vm_alloc_fields(vm, K_EXNCON, 0, 1);
-    vm->builtin_exns[0] = exn;
-    Obj *zero = vm->real_boxes[REAL_BOX_ZERO];
+    vm->shared->builtin_exns[0] = exn;
+    Obj *zero = vm->shared->real_boxes[REAL_BOX_ZERO];
     vm->sp = 0;
     vm_gc(vm, 0);
-    CHECK("a global is a root", val_ptr(g) != NULL && obj_field(val_ptr(g), 0) == mk_imm(50) && heap_is_young(vm, val_ptr(g)));
-    CHECK("a constant is a root", obj_field(val_ptr(k), 0) == mk_imm(60) && heap_is_young(vm, val_ptr(k)));
+    CHECK("a global is a root", val_ptr(g) != NULL && obj_field(val_ptr(g), 0) == mk_imm(50) && in_room(vm, val_ptr(g)));
+    CHECK("a constant is a root", obj_field(val_ptr(k), 0) == mk_imm(60) && in_room(vm, val_ptr(k)));
     CHECK("a frame's closure is a root", vm->frames[0].closure != clo && obj_kind(vm->frames[0].closure) == K_CLOSURE);
-    CHECK("a built-in exception is a root", vm->builtin_exns[0] != exn && obj_kind(vm->builtin_exns[0]) == K_EXNCON);
-    CHECK("the VM's boxes are roots", vm->real_boxes[REAL_BOX_ZERO] != zero && obj_kind(vm->real_boxes[REAL_BOX_ZERO]) == K_REAL);
-    vm->frames_active = 0; vm->prog.nglobals = 0; vm->prog.nconsts = 0; vm->builtin_exns[0] = NULL;
+    CHECK("a built-in exception is a root", vm->shared->builtin_exns[0] != exn && obj_kind(vm->shared->builtin_exns[0]) == K_EXNCON);
+    CHECK("the VM's boxes are roots", vm->shared->real_boxes[REAL_BOX_ZERO] != zero && obj_kind(vm->shared->real_boxes[REAL_BOX_ZERO]) == K_REAL);
+    vm->frames_active = 0; vm->prog.nglobals = 0; vm->prog.nconsts = 0; vm->shared->builtin_exns[0] = NULL;
 
     /* two VMs: the one's collection is not the other's */
     VM *other = new_vm(1 << 16);
     vm_push(other, tuple(other, 2, 70));
     vm_push(vm, tuple(vm, 2, 80));
     Obj *mine = val_ptr(vm->stack[0]), *theirs = val_ptr(other->stack[0]);
-    size_t n0 = vm->gc_count, m0 = other->gc_count;
+    size_t n0 = vm->shared->gc_count, m0 = other->shared->gc_count;
     vm_gc(other, 0);
-    CHECK("the other VM collected and this one did not", other->gc_count == m0 + 1 && vm->gc_count == n0);
+    CHECK("the other VM collected and this one did not", other->shared->gc_count == m0 + 1 && vm->shared->gc_count == n0);
     CHECK("this VM's object is where it was", val_ptr(vm->stack[0]) == mine && obj_field(mine, 0) == mk_imm(80));
     CHECK("the other's moved, whole", val_ptr(other->stack[0]) != theirs && obj_field(val_ptr(other->stack[0]), 1) == mk_imm(71));
     vm_gc(vm, 0);
@@ -180,9 +185,9 @@ int main(void) {
         size_t again = vm_handle_new(vm, mk_imm(9));
         CHECK("a freed handle is given again", again == hb && vm_handle_get(vm, again) == mk_imm(9));
         vm_handle_free(vm, hr); vm_handle_free(vm, again);
-        uint64_t copied = vm->copied;
+        uint64_t copied = vm->shared->copied;
         vm_gc(vm, 0);
-        CHECK("a freed handle keeps nothing", vm->copied - copied == (uint64_t)REAL_BOXES * obj_size_of(K_REAL, 1));
+        CHECK("a freed handle keeps nothing", vm->shared->copied - copied == (uint64_t)REAL_BOXES * obj_size_of(K_REAL, 1));
     }
 
     /* --gc-verify (heap_check): a sound heap passes, and a pointer that is
@@ -191,6 +196,8 @@ int main(void) {
         vm_push(vm, tuple(vm, 2, 90));
         vm_push(vm, tuple(vm, 2, 92));
         const void *at = NULL;
+        CHECK("copies of the shared part that are not what they copy are found", vm_view_stale(vm) && heap_check(vm, NULL) != NULL);
+        vm_view(vm);
         CHECK("a sound heap passes heap_check", heap_check(vm, &at) == NULL);
         Obj *a = val_ptr(vm->stack[vm->sp - 2]), *b = val_ptr(vm->stack[vm->sp - 1]);
         Obj *inside = (Obj *)(void *)((char *)b + 8);
@@ -218,6 +225,8 @@ int main(void) {
         vm_push(nv, tuple(nv, 2, 100));
         Obj *young = val_ptr(nv->stack[0]);
         CHECK("an object is made in the nursery", heap_is_young(nv, young) && nv->gc.nursery);
+        CHECK("which is its whole room and no more", heap_is_young(nv, nv->alloc.from) && heap_is_young(nv, nv->alloc.from + nv->gc.nursery_size - 1)
+              && !heap_is_young(nv, nv->alloc.from + nv->gc.nursery_size) && !heap_is_young(nv, elsewhere) && !heap_is_young(nv, NULL));
         collect_minor(nv);
         Obj *old = val_ptr(nv->stack[0]);
         CHECK("a minor collection promotes it, whole", old != young && !heap_is_young(nv, old) && obj_field(old, 1) == mk_imm(101));
@@ -682,10 +691,10 @@ int main(void) {
         for (int i = 0; i < 200000; i++) vm_push(sv, mk_imm(i));
         vm_gc(sv, 0);
         CHECK("a full collection counts the stack's roots, a word each",
-              sv->gc.stack_root_bytes == 200000 * sizeof(Value) && sv->live_last < ((size_t)1 << 16));
+              sv->fiber->seen.root_bytes == 200000 * sizeof(Value) && sv->live_last < ((size_t)1 << 16));
         list_onto(sv, 50000);
         CHECK("a minor collection promotes less than the stack's roots", sv->gc.minors == 1
-              && sv->gc.promoted_last > ((size_t)3 << 20) / 4 && sv->gc.promoted_last < sv->gc.stack_root_bytes);
+              && sv->gc.promoted_last > ((size_t)3 << 20) / 4 && sv->gc.promoted_last < sv->fiber->seen.root_bytes);
         sv->stack[sv->sp - 1] = mk_imm(0);
         uint64_t fulls = sv->gc.fulls, minors = sv->gc.minors;
         for (int i = 0; i < 1 << 17; i++) (void)tuple(sv, 2, i);   /* 3 MiB of garbage */
@@ -740,6 +749,61 @@ int main(void) {
         CHECK("and no bytes are no access", heap_overlap(gv, (uintptr_t)&gv->stack[0], 0) == NULL);
         CHECK("a range ending before the stack does not", heap_overlap(gv, (uintptr_t)gv->stack - 4, 4) == NULL);
         free(mine);
+    }
+
+    {
+        /* Two workers of one program (vm.h, The state, in three): what each
+           holds of its own -- its result slots, its counts, its alloc -- is
+           seen by the collector, the totals and the check, and what each
+           copies of the shared part is made again for both */
+        VM *one = new_vm(1 << 20), *two = calloc(1, sizeof *two);
+        if (!two) return 2;
+        two->shared = one->shared;
+        for (int i = 0; i < VM_RETS; i++) two->rets[i] = mk_unit();
+        one->next_worker = two;
+        heap_nursery(one, 1 << 14);
+        CHECK("both workers have the nursery's range", two->view.young_from == one->view.young_from && two->view.young_size == 1 << 14);
+        two->view.marking = 1;
+        CHECK("a copy of the second that is not what it copies is found", vm_view_stale(one) && heap_check(one, NULL) != NULL);
+        vm_view(one);
+        CHECK("and vm_view makes it again", heap_check(one, NULL) == NULL);
+        one->rets[1] = tuple(one, 2, 100);
+        two->rets[1] = tuple(one, 2, 200);
+        Obj *mine = val_ptr(one->rets[1]), *its = val_ptr(two->rets[1]);
+        collect_minor(one);
+        CHECK("a minor collection takes the result slots of each",
+              val_ptr(one->rets[1]) != mine && val_ptr(two->rets[1]) != its && !heap_is_young(one, val_ptr(two->rets[1])));
+        vm_gc(one, 0);
+        CHECK("and so does a full one, each its own",
+              obj_field(val_ptr(one->rets[1]), 0) == mk_imm(100) && obj_field(val_ptr(two->rets[1]), 0) == mk_imm(200));
+        CHECK("the check takes them", heap_check(one, NULL) == NULL);
+        Value was = two->rets[1];
+        two->rets[1] = mk_ptr((Obj *)((char *)val_ptr(was) + 8));
+        CHECK("and finds one that is no object's", heap_check(one, NULL) != NULL);
+        two->rets[1] = was;
+        size_t boxes = heap_boxes(one), used = heap_used(one);
+        Totals before = vm_totals(one);
+        two->instructions += 3;
+        two->bytes_allocated += 16;
+        two->objects_allocated += 1;
+        two->young_boxes += 16;
+        two->alloc.used += 16;
+        Totals after = vm_totals(one);
+        CHECK("the counts are summed", after.instructions == before.instructions + 3 && after.bytes == before.bytes + 16
+                                       && after.objects == before.objects + 1);
+        CHECK("and what their allocs hold", heap_boxes(one) == boxes + 16 && heap_used(one) == used + 16);
+        two->alloc.used = 0;
+        collect_minor(one);
+        CHECK("which a collection empties", two->young_boxes == 0 && heap_boxes(one) == boxes);
+        /* a file the program opened is where it was while others are opened */
+        size_t h;
+        OpenFile *out = vm_file(one, 1), *first = vm_file_new(one, &h);
+        int kept = first && h == 3;
+        for (size_t i = 4; i < 100; i++) kept = kept && vm_file_new(one, &h) == vm_file(one, i) && h == i;
+        CHECK("the files stay where they are", kept && vm_file(one, 1) == out && out->f == stdout && vm_file(one, 3) == first);
+        CHECK("and no other handle is one", !vm_file(one, 100) && !vm_file(one, UINT64_MAX));
+        one->next_worker = NULL;
+        free(two);
     }
 
 #ifdef RUNE_BARRIER_CARDS

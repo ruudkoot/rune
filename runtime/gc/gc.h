@@ -179,6 +179,7 @@ void heap_chunks_release(VM *vm);           /* every chunk the VM has, at its en
    the nursery's, or, with none, the heap's last chunk's, as far as the
    heap's size allows */
 void alloc_view(VM *vm);
+void alloc_emptied(VM *vm);   /* a collection over: nothing in any worker's alloc */
 /* with no nursery: the heap's last chunk is full; the next, or a run of its
    own for an object larger than a chunk; the object's place, or NULL and
    nothing changed where may_fail and the run cannot be had (vm_try_alloc) */
@@ -218,7 +219,13 @@ static inline size_t chunk_extent(const VM *vm, const Chunk *c) { return c->kind
    (copy.c), and the large-object space (los.c), which it marks. */
 void nursery_start(VM *vm, size_t bytes);   /* the nursery made, of bytes; 0: none */
 void collect_minor(VM *vm);
-void gc_queue(VM *vm, Obj *o);              /* an old object whose fields a collection is to scan */
+void gc_queue_grow(VM *vm);
+/* an old object whose fields a collection is to scan */
+static inline void gc_queue(VM *vm, Obj *o) {
+    GcState *g = &vm->gc;
+    if (g->nqueue == g->queue_cap) gc_queue_grow(vm);
+    g->queue[g->nqueue++] = o;
+}
 void gc_queue_huge(VM *vm, Obj *o);         /* ... one of the length escape (value.h): the huge queue, which a full collection's
                                                scan takes when the queue is empty, so that the queue's objects are counted by
                                                their headers alone */
@@ -236,9 +243,6 @@ void gc_queue_huge(VM *vm, Obj *o);         /* ... one of the length escape (val
    reruns, a lazy ML suspension's code may outlive its own update (copy.c) */
 void gc_pin_running(VM *vm, size_t low);
 void gc_born(VM *vm, Obj *o);               /* a large object with fields, made: scanned whole by the next minor */
-static inline int gc_in_nursery(const VM *vm, const void *p) {
-    return vm->gc.nursery && (uintptr_t)((const char *)p - vm->alloc.from) < (uintptr_t)vm->alloc.size;
-}
 /* Wadler's rule (the haskell98 roadmap's D17, C): a selector o (K_THUNK,
    contag THUNK_SELECTOR + i, runtime/value.h) whose first capture, the
    tuple, is evaluated -- a constructor of tag 0, or an indirection to one
@@ -282,7 +286,7 @@ static void gc_shortcut_walk(const VM *vm, Value *v, int inds, int young, int gu
     Value tortoise = *v;
     while (val_is_ptr(*v)) {
         Obj *o = val_ptr(*v);
-        if (young && !gc_in_nursery(vm, o)) return;
+        if (young && !heap_is_young(vm, o)) return;
         int k = obj_kind(o);
         Value to;
         if (k == K_IND) {
@@ -349,7 +353,7 @@ void collect_pass(VM *vm, size_t new_size);
    frame's registers as far as they are live, a dead one that holds a
    pointer made unit (copy.c) */
 void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *));
-/* The stack's summary (vm.h, GcState.stack_roots; copy.c). The frames a
+/* The stack's summary (vm.h, Fiber.seen; copy.c). The frames a
    walk of the whole stack decodes, in vm_frames_from's buffer: those from
    the lowest that has run since the summary was made, where it describes
    the slots below them, at most bound of them (*from: where their slots
@@ -369,11 +373,11 @@ int gc_stack_room(VM *vm, size_t n);
 size_t gc_stack_record(VM *vm, const FrameRef *fr, size_t nf, size_t from);
 static inline void gc_stack_bit(VM *vm, const Value *v, size_t rec) {
     size_t i = (size_t)(v - vm->stack);
-    if (i < rec) vm->gc.stack_roots[i >> 6] |= (uint64_t)1 << (i & 63);
+    if (i < rec) vm->fiber->seen.roots[i >> 6] |= (uint64_t)1 << (i & 63);
 }
 static inline void gc_stack_recorded(VM *vm, size_t rec) {
-    vm->gc.stack_valid = rec;
-    vm->gc.stack_low = vm_frame_id(vm);
+    vm->fiber->seen.valid = rec;
+    vm->fiber->seen.low = vm_frame_id(vm);
 }
 void caf_record(VM *vm, const FrameRef *f, size_t n, size_t from, size_t rec);
 size_t caf_aside_made(VM *vm);
@@ -422,15 +426,16 @@ static inline void ix_lines_mark(Chunk *c, size_t off, size_t size) {
 }
 /* immix_place's fast path, in line: a bump in the hole it fills */
 static inline Obj *immix_place_fast(VM *vm, size_t size) {
-    char *p = vm->gc.ix_cursor;
-    if (!p || size > (size_t)(vm->gc.ix_limit - p)) return immix_place(vm, size);
-    vm->gc.ix_cursor = p + size;
+    GcState *g = &vm->gc;
+    char *p = g->ix_cursor;
+    if (!p || size > (size_t)(g->ix_limit - p)) return immix_place(vm, size);
+    g->ix_cursor = p + size;
     Chunk *c = chunk_of(p);
     size_t off = (size_t)(p - (char *)c);
     chunk_bit_set(c, off);
     ix_lines_mark(c, off, size);
     c->used += size;
-    vm->gc.closed += size;
+    g->closed += size;
     return (Obj *)p;
 }
 /* segfit.c: the segregated old space (--old-space segfit; M4 B) */
@@ -466,7 +471,8 @@ void gc_after_cycle(VM *vm);     /* copy.c: after a cycle's end, the heap's size
 
 /* segfit_place's fast path, in line: the next cell of the class's block, where it is free */
 static inline Obj *segfit_place_fast(VM *vm, size_t size) {
-    SfClass *cl = &vm->gc.sf[vm->gc.sf_class_of[size >> 3]];
+    GcState *g = &vm->gc;
+    SfClass *cl = &g->sf[g->sf_class_of[size >> 3]];
     if (cl->block && cl->next < cl->cells) {
         char *cell = cl->first + (size_t)cl->next * cl->size;
         Chunk *c = chunk_of(cell);
@@ -475,7 +481,7 @@ static inline Obj *segfit_place_fast(VM *vm, size_t size) {
             cl->next++;
             chunk_bit_set(c, off);
             c->used += size;
-            vm->gc.closed += size;
+            g->closed += size;
             return (Obj *)cell;
         }
     }
@@ -588,17 +594,17 @@ int isa_caf_walk(const Program *p, CafRoom *room, uint32_t fi, uint32_t pc, void
    at every minor collection (docs/runtime.md, The roots). The marks are
    looked at eight at a time: 1 is the one with its low bit set. */
 static inline void minor_globals(VM *vm, void (*take)(VM *, Value *)) {
-    uint8_t *set = vm->global_set;
+    uint8_t *set = vm->shared->global_set;
     uint32_t n = vm->prog.nglobals, i = 0;
     for (; i + 8 <= n; i += 8) {
         uint64_t w;
         memcpy(&w, set + i, 8);
         if (!(w & 0x0101010101010101ull)) continue;
         for (uint32_t k = i; k < i + 8; k++)
-            if (set[k] == 1) { take(vm, &vm->globals[k]); set[k] = 2; }
+            if (set[k] == 1) { take(vm, &vm->shared->globals[k]); set[k] = 2; }
     }
     for (; i < n; i++)
-        if (set[i] == 1) { take(vm, &vm->globals[i]); set[i] = 2; }
+        if (set[i] == 1) { take(vm, &vm->shared->globals[i]); set[i] = 2; }
 }
 #define MINOR_ROOTS(vm, V, O, take_global, frame0) \
     do { \
@@ -610,20 +616,20 @@ static inline void minor_globals(VM *vm, void (*take)(VM *, Value *)) {
           for (size_t i_ = 0; i_ < n_; i_++) \
               if (f_[i_].closure_root && *f_[i_].closure_root) O(f_[i_].closure_root); } \
         for (int i_ = 0; i_ < NUM_BUILTIN_EXNS; i_++) { \
-            if ((vm)->builtin_exns[i_]) O(&(vm)->builtin_exns[i_]); \
+            if ((vm)->shared->builtin_exns[i_]) O(&(vm)->shared->builtin_exns[i_]); \
             if ((vm)->builtin_packets[i_]) O(&(vm)->builtin_packets[i_]); } \
         for (int i_ = 0; i_ < REAL_BOXES; i_++) \
-            if ((vm)->real_boxes[i_]) O(&(vm)->real_boxes[i_]); \
+            if ((vm)->shared->real_boxes[i_]) O(&(vm)->shared->real_boxes[i_]); \
         if ((vm)->interrupt_exn) O(&(vm)->interrupt_exn); \
         for (int i_ = 0; i_ < 2; i_++) \
             if ((vm)->limit_exn[i_]) O(&(vm)->limit_exn[i_]); \
         if ((vm)->loop_exn) O(&(vm)->loop_exn); \
-        for (size_t i_ = 0; i_ < (vm)->nhandles; i_++) V(&(vm)->handles[i_]); \
-        for (int i_ = 0; i_ < VM_RETS; i_++) V(&(vm)->rets[i_]); \
+        for (size_t i_ = 0; i_ < (vm)->shared->nhandles; i_++) V(&(vm)->shared->handles[i_]); \
+        FOR_WORKERS((vm), w_) for (int i_ = 0; i_ < VM_RETS; i_++) V(&w_->rets[i_]); \
     } while (0)
 #define OTHER_ROOTS_FROM(vm, V, O, frame0) \
     do { \
-        for (uint32_t g_ = 0; g_ < (vm)->prog.nglobals; g_++) V(&(vm)->globals[g_]); \
+        for (uint32_t g_ = 0; g_ < (vm)->prog.nglobals; g_++) V(&(vm)->shared->globals[g_]); \
         OTHER_ROOTS_BUT_GLOBALS(vm, V, O, frame0); \
     } while (0)
 /* the roots but the globals: a full collection that keeps a global only
@@ -636,16 +642,16 @@ static inline void minor_globals(VM *vm, void (*take)(VM *, Value *)) {
           for (size_t i_ = 0; i_ < n_; i_++) \
               if (f_[i_].closure_root && *f_[i_].closure_root) O(f_[i_].closure_root); } \
         for (int i_ = 0; i_ < NUM_BUILTIN_EXNS; i_++) { \
-            if ((vm)->builtin_exns[i_]) O(&(vm)->builtin_exns[i_]); \
+            if ((vm)->shared->builtin_exns[i_]) O(&(vm)->shared->builtin_exns[i_]); \
             if ((vm)->builtin_packets[i_]) O(&(vm)->builtin_packets[i_]); } \
         for (int i_ = 0; i_ < REAL_BOXES; i_++) \
-            if ((vm)->real_boxes[i_]) O(&(vm)->real_boxes[i_]); \
+            if ((vm)->shared->real_boxes[i_]) O(&(vm)->shared->real_boxes[i_]); \
         if ((vm)->interrupt_exn) O(&(vm)->interrupt_exn); \
         for (int i_ = 0; i_ < 2; i_++) \
             if ((vm)->limit_exn[i_]) O(&(vm)->limit_exn[i_]); \
         if ((vm)->loop_exn) O(&(vm)->loop_exn); \
-        for (size_t i_ = 0; i_ < (vm)->nhandles; i_++) V(&(vm)->handles[i_]); \
-        for (int i_ = 0; i_ < VM_RETS; i_++) V(&(vm)->rets[i_]); \
+        for (size_t i_ = 0; i_ < (vm)->shared->nhandles; i_++) V(&(vm)->shared->handles[i_]); \
+        FOR_WORKERS((vm), w_) for (int i_ = 0; i_ < VM_RETS; i_++) V(&w_->rets[i_]); \
     } while (0)
 
 #endif
