@@ -175,7 +175,13 @@ struct
       val held = length all
       val report =
         ["The base: " ^ fact base "tree" ^ ", " ^ fact base "commit" ^ ".",
-         "The change: " ^ fact this "tree" ^ ", " ^ fact this "commit" ^ ".", ""]
+         "The change: " ^ fact this "tree" ^ ", " ^ fact this "commit" ^ "."]
+        (* counts hold for every machine, instructions for one processor and C compiler *)
+        @ List.mapPartial (fn (key, name) =>
+            if fact base key = fact this key then NONE
+            else SOME ("The " ^ name ^ " is another, so that machine instructions do not compare: " ^ fact base key ^ " was, " ^ fact this key ^ " is."))
+            [("processor", "processor"), ("cc", "C compiler")]
+        @ [""]
         @ table #ratio (groups, "User-mode instructions, the change over the base:")
         @ section ("Over 1% more, by name:", losers)
         @ (if null constants then [] else ["What a run costs whatever it does, in user instructions: " ^ String.concatWith "; " constants ^ ".", ""])
@@ -222,6 +228,8 @@ struct
          ("a run that costs more whatever it does", verdict [] (user ["hello"] 1.5), true, "tier2 +500000 of 1000000"),
          ("a program that was not measured", verdict [] (record (tl good)), false, "hello on tier2 has no figures of the change"),
          ("nothing measured", verdict [] (record []), false, "no program was measured on both sides"),
+         ("a record of another machine", judge (settings []) ({about = [("processor", "p")], rows = good}, record good), true,
+          "The processor is another"),
          ("a run that failed", judge {programs = programs, budget = 1.0, moves = [], state = "", failures = ["a on tier2: exit 1"]}
                                      (record good, record good), false, "* a on tier2: exit 1")]
       val wrong = List.filter (fn (_, (report, reasons), passes, text) => null reasons <> passes orelse not (says (report, text))) cases

@@ -1530,9 +1530,17 @@ engines.
 Every tree's compiler compiles the same files with the same version string, and in
 a directory of `/tmp` whose path is as long in every run, because the compiler's
 counts follow the lengths of the paths above it; what it leaves is moved to the
-run's own directory at the end. So a record holds for a run in another tree. A tree
-against itself gives ratios within a few parts in 10^5, but for a native program
-that ends within milliseconds.
+run's own directory at the end. So a record holds for a run in another tree. Its
+machine instructions hold for its processor and C compiler, and the report says
+where those are others. A tree against itself gives ratios within a few parts in
+10^5, but for a native program that ends within milliseconds.
+
+`tests/perf/gate/base.tsv` is the record of the tree that the concurrent runtime
+set out from, the full set with five runs a side. What a change costs is held
+against it, and not against the change before, so that small costs add up in
+view:
+
+    bin/rune-measure standing-gate tests/perf/gate/base.tsv
 
 ### The Haskell base
 
