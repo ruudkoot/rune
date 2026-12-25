@@ -96,7 +96,7 @@ struct
     fun outstreamOf (fd, name) =
       let
         val (w, write) = writer (fd, name)
-        val array = Word8Array.array (RuneFile.chunkSize, 0w0)
+        val array = Word8Array.array (RuneFile.chunkSize, RuneFile.zeroByte)
         val waiting = ref 0
       in
         RuneFile.buffer (fd, Word8Array.bytes array, waiting);
