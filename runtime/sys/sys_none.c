@@ -154,6 +154,7 @@ int sys_close_fd(int fd) { (void)fd; return fail(); }
 int sys_dup(int fd) { (void)fd; return fail(); }
 int sys_dup2(int fd, int to) { (void)fd; (void)to; return fail(); }
 int sys_pipe(int out[2]) { (void)out; return fail(); }
+int sys_pipe_kept(int out[2], int kept) { (void)out; (void)kept; return fail(); }
 int64_t sys_read_fd(int fd, char *buf, int64_t n, const volatile int *interrupt) {
     (void)fd; (void)buf; (void)n; (void)interrupt; return fail();
 }

@@ -54,6 +54,9 @@ sys_win.c	locks	windows	under table_lock	The ranges of files locked, which POSIX
 sys_win.c	alarm_timer	windows	under table_lock	The process's one alarm.
 sys_win.c	alarm_due	windows	under table_lock	When it rings.
 sys_win.c	fd_flags	windows	atomic	What POSIX keeps of a descriptor and Windows does not, a word a descriptor.
+sys_win.c	numbers_given	windows	atomic	How many numbers of sockets and descriptors were given out.
+sys_win.c	fd_given	windows	atomic	Which of them a descriptor's is, so that one given again is told from the last.
+sys_win.c	fd_reads	windows	atomic	How many threads wait in a read of a descriptor that no other call can look into meanwhile.
 sys_win.c	creation_mask	windows	atomic	The process's umask.
 sys_win.c	interrupt_lock	windows	lock	Who catches the user's interrupt.
 sys_win.c	catchers	windows	under interrupt_lock	Which VMs do.

@@ -1261,6 +1261,7 @@ int sys_close_fd(int fd) { return close(fd); }
 int sys_dup(int fd) { return dup(fd); }
 int sys_dup2(int fd, int to) { return dup2(fd, to); }
 int sys_pipe(int out[2]) { return pipe(out); }
+int sys_pipe_kept(int out[2], int kept) { (void)kept; return pipe(out); }
 
 /* errno is cleared first, as for sys_recv: nothing read is the end of the
    file when it is still 0 afterwards. Where the interrupt is caught, a

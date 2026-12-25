@@ -240,6 +240,10 @@ int sys_close_fd(int fd);
 int sys_dup(int fd);
 int sys_dup2(int fd, int to);
 int sys_pipe(int out[2]);
+/* The same, where the reading end (kept & 1), the writing end (2) or both
+   are for this process alone and never given to a child: on Windows an
+   operation that waits (io_ops.h) on such an end takes no thread. */
+int sys_pipe_kept(int out[2], int kept);
 /* Read into buf, or write from it; the number of bytes, or -1. A read of a
    terminal is ended by the user's interrupt, EINTR, where the caller
    catches it at *interrupt (sys_poll). */
