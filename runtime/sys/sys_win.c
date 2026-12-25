@@ -1878,6 +1878,39 @@ int64_t sys_write_fd(int fd, const char *buf, int64_t n) {
     if (f & FD_SYNC) _commit(fd);
     return r;
 }
+/* ReadFile and WriteFile take an offset, and leave the handle's position
+   after what went: it is put back. Another thread that reads or writes by
+   the position meanwhile is not served right. */
+static int64_t at_offset(int fd, char *buf, int64_t n, int64_t offset, int write) {
+    if (sock_of(fd)) { errno = ESPIPE; return -1; }
+    HANDLE h = (HANDLE)_get_osfhandle(fd);
+    if (h == INVALID_HANDLE_VALUE) { errno = EBADF; return -1; }
+    if (GetFileType(h) != FILE_TYPE_DISK) { errno = ESPIPE; return -1; }
+    if (offset < 0 || n < 0) { errno = EINVAL; return -1; }
+    LARGE_INTEGER none, was;
+    none.QuadPart = 0;
+    if (!SetFilePointerEx(h, none, &was, FILE_CURRENT)) return win_failed(NULL);
+    OVERLAPPED at;
+    memset(&at, 0, sizeof at);
+    at.Offset = (DWORD)(offset & 0xFFFFFFFF);
+    at.OffsetHigh = (DWORD)(offset >> 32);
+    DWORD went = 0, want = (DWORD)(n > 0x7fffffff ? 0x7fffffff : n);
+    BOOL ok = write ? WriteFile(h, buf, want, &went, &at) : ReadFile(h, buf, want, &went, &at);
+    DWORD error = ok ? 0 : GetLastError();
+    SetFilePointerEx(h, was, NULL, FILE_BEGIN);
+    if (!ok && error == ERROR_HANDLE_EOF) return 0;
+    if (!ok) { errno = errno_of_win(error); return -1; }
+    return went;
+}
+int64_t sys_try_fd(int fd, char *buf, int64_t n, int write) {
+    (void)fd; (void)buf; (void)n; (void)write; errno = ENOSYS; return -1;
+}
+int64_t sys_pread_fd(int fd, char *buf, int64_t n, int64_t offset) { return at_offset(fd, buf, n, offset, 0); }
+int64_t sys_pwrite_fd(int fd, const char *buf, int64_t n, int64_t offset) {
+    int64_t r = at_offset(fd, (char *)buf, n, offset, 1);
+    if (r >= 0 && (flags_of(fd) & FD_SYNC)) _commit(fd);
+    return r;
+}
 int64_t sys_lseek_fd(int fd, int64_t offset, int whence) {
     if (sock_of(fd)) { errno = ESPIPE; return -1; }
     HANDLE h = (HANDLE)_get_osfhandle(fd);
@@ -3007,6 +3040,22 @@ int sys_net_bind(int h, const char *addr, int n) {
 
 int sys_net_listen(int h, int backlog) { return sys_listen(h, backlog) == 0 ? 0 : net_last(); }
 
+int sys_net_dontwait(void) { return 0; }
+int sys_net_addr_system(const char *addr, int n, SysAddr *out) {
+    struct sockaddr_storage ss;
+    int len, r = net_addr_in(addr, n, &ss, &len);
+    if (r < 0) return r;
+    out->length = len;
+    memcpy(out->bytes, &ss, (size_t)len);
+    return 0;
+}
+int sys_net_addr_encoded(const char *sockaddr, int n, char *addr, int cap) {
+    struct sockaddr_storage ss;
+    if (n < 0 || (size_t)n > sizeof ss) return -EINVAL;
+    memset(&ss, 0, sizeof ss);
+    memcpy(&ss, sockaddr, (size_t)n);
+    return net_addr_out((struct sockaddr *)&ss, n, addr, cap);
+}
 int sys_net_connect(int h, const char *addr, int n) {
     struct sockaddr_storage ss;
     int len, r = net_addr_in(addr, n, &ss, &len);
@@ -4408,6 +4457,15 @@ static int ended(int64_t pid, int nohang, Child **out) {
         if (i == -2 && nohang) return 0;
         if (i == -2 && many) Sleep(10);
     }
+}
+int sys_child_ended(int64_t pid, int wait) {
+    Child *c = child_find(pid);
+    if (!c) { errno = ECHILD; return -1; }
+    DWORD r = WaitForSingleObject(c->process, wait ? INFINITE : 0);
+    int e = r == WAIT_FAILED ? errno_of_win(GetLastError()) : 0;
+    child_drop(c);
+    if (e) { errno = e; return -1; }
+    return r == WAIT_OBJECT_0;
 }
 int sys_waitpid(int64_t pid, int flags, int64_t out[3]) {
     Child *c;
