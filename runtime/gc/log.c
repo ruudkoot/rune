@@ -54,7 +54,7 @@ void log_pass_end(VM *vm, const PassMark *m, const char *kind, int64_t pause) {
 
 void heap_log_open(VM *vm, const char *path) {
     vm->gc_log = fopen(path, "w");
-    if (!vm->gc_log) { fprintf(stderr, "runevm: --gc-log %s: cannot open\n", path); exit(2); }
+    if (!vm->gc_log) { fprintf(stderr, "runevm: --gc-log %s: cannot open\n", path); vm_stop(vm, 2); }
     fprintf(vm->gc_log, "# rune-gc-log 1 nursery=%zu heap=%zu fill=%u limit=%zu\n", vm->gc.nursery_size, vm->gc.size, vm->heap_fill, vm->heap_limit);
     fprintf(vm->gc_log, "# seq kind vmgc bytes objects instrs boxes box_bytes used_before copied copied_objs promoted "
             "slots live_slots frames other_roots cards_dirty cards_scanned remembered live_after heap_size "

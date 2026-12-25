@@ -66,7 +66,7 @@ uint8_t *rune_cards;   /* the measuring barrier's table (value.h): written, neve
    finds it: a VM that an image became has not been through heap_init */
 void heap_cards(VM *vm) {
     if (!rune_cards) rune_cards = calloc(CARD_COUNT, 1);
-    if (!rune_cards) { fprintf(stderr, "runevm: cannot allocate the cards\n"); exit(2); }
+    if (!rune_cards) { fprintf(stderr, "runevm: cannot allocate the cards\n"); vm_stop(vm, 2); }
     vm->jit_cards = rune_cards;
 }
 #endif
@@ -342,7 +342,7 @@ size_t vm_handle_new(VM *vm, Value v) {
     if (vm->nhandles == vm->handles_cap) {
         size_t cap = vm->handles_cap ? vm->handles_cap * 2 : 16;
         Value *t = realloc(vm->handles, cap * sizeof *t);
-        if (!t) { fprintf(stderr, "runevm: out of memory\n"); exit(2); }
+        if (!t) vm_no_memory(vm, NULL);
         vm->handles = t; vm->handles_cap = cap;
     }
     vm->handles[vm->nhandles] = v;

@@ -938,13 +938,25 @@ size_t foreign_quarantined(void) { return (size_t)ID_LOAD(&quarantine_count); }
 #include <stdlib.h>
 #include <string.h>
 struct Foreign { ForeignError error; };
+/* the process's, as next_identity is; an atomic where the compiler has the
+   operations, and this file is to build with any */
 static uint64_t identity_floor = 1;
+#if defined(__GNUC__) || defined(__clang__)
+uint64_t foreign_identity_floor(void) { return __atomic_load_n(&identity_floor, __ATOMIC_SEQ_CST); }
+int foreign_restore_identity_floor(uint64_t floor) {
+    if (!floor) { errno = EINVAL; return -1; }
+    uint64_t old = foreign_identity_floor();
+    while (old < floor && !__atomic_compare_exchange_n(&identity_floor, &old, floor, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) {}
+    return 0;
+}
+#else
 uint64_t foreign_identity_floor(void) { return identity_floor; }
 int foreign_restore_identity_floor(uint64_t floor) {
     if (!floor) { errno = EINVAL; return -1; }
     if (floor > identity_floor) identity_floor = floor;
     return 0;
 }
+#endif
 static int unavailable(Foreign *f) {
     f->error.error_number = ENOSYS;
     f->error.native_error = 0;

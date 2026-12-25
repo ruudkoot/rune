@@ -268,13 +268,14 @@ typedef struct SfClass {
 } SfClass;
 #define SF_CLASSES 64
 
-/* The collector's own (runtime/gc/): nothing of it is a variable of the
-   file, so every VM of a process collects by itself. The heap is a list of
-   chunks of 2 MiB, the one alloc fills last; its size is what a semispace
-   was, the bytes of objects it may hold before it is collected, and
-   collected into a list of its own (runtime/gc/copy.c). */
 /* --heap-stack's ways (GcState.heap_stack) */
 enum { HEAP_STACK_OFF = 0, HEAP_STACK_ROOTS = 1, HEAP_STACK_ALL = 2 };
+/* The collector's own (runtime/gc/), with what one collection keeps for
+   itself (GcRun, below): nothing of it is a variable of the file, so every
+   VM of a process collects by itself (tests/runtime/state.tsv). The heap is
+   a list of chunks of 2 MiB, the one alloc fills last; its size is what a
+   semispace was, the bytes of objects it may hold before it is collected,
+   and collected into a list of its own (runtime/gc/copy.c). */
 typedef struct GcState {
     Chunk *first, *last; /* the heap's chunks, in the order they were filled; last is alloc's */
     size_t closed;       /* the bytes of objects in every chunk but last */
@@ -375,6 +376,56 @@ typedef struct GcState {
 } GcState;
 
 enum { PROCESSORS_CORES = -1, PROCESSORS_MAX = 1 << 20 };   /* VM.processors */
+
+/* What one collection keeps for itself, from its beginning to its end or
+   from one to the next only as room (runtime/gc/): one a VM, whose
+   collections are one at a time. */
+typedef struct CafFast { uint32_t nfuncs; const uint32_t *scc; const uint64_t *sccepoch; uint64_t epoch; } CafFast;
+/* the room of a walk of a function's code (isa_caf_walk, runtime/gc/gc.h) */
+typedef struct CafRoom { uint8_t *seen; uint32_t *work; uint32_t room; } CafRoom;
+typedef struct GcRun {
+    CafFast caf_fast;           /* what the collector's loop asks of the CAF tables (runtime/gc/gc.h, caf_code_due) */
+    CafRoom caf_room;
+    /* the frames' closures set aside until the rest is marked (caf_frames,
+       caf_back, caf_aside), and the closures of the frames below the slot
+       aside_below set aside by the stack's summary's bits, not in the list
+       (GcState.stack_aside): caf_frames to caf_end, 0 where none is */
+    struct CafAside *aside;
+    size_t naside, capaside, aside_below;
+    /* the frames caf_frames walked, and where their slots begin, for
+       gc_stack_roots's walk after it in the same collection (once) */
+    struct FrameRef *reuse_f;
+    size_t reuse_n, reuse_from;
+    int reuse_on;
+    struct Compact *compaction; /* runtime/gc/compact.c's, for its visitors */
+    struct Share *share;        /* runtime/gc/share.c's, for its visitors */
+} GcRun;
+
+/* The general path of a call through a closure, counted
+   (runtime/register/isa_regs.c, reg_apply): its uses, saturated, partial,
+   over-applied and of a partial application, always; and, where
+   RUNE_APPLY_STATS asks (stats 1, or 2 for the sites too), those of
+   compiled code (jit/emit.c): a partial application made, one entered with
+   the arguments it wants by a call and by a tail call, a closure of one
+   over-applied through its stub by a call and by a tail call, and a
+   partial application made of one given fewer than it wants. */
+typedef struct ApplyCounts {
+    uint64_t general[4], fast[6];
+    int stats;
+    struct ApplySite *sites;   /* of the general path, by site (a table of APPLY_SITES); NULL before the first */
+} ApplyCounts;
+
+/* What runs a VM that is one of several in its process (runtime/copies.c),
+   told on the VM's own thread: ready, the VM made and its program loaded,
+   before its first instruction; and over, its run over -- ended in order
+   with status, the VM whole, or stopped where it was, by an error, the VM
+   as the error found it -- in place of the process's end. over does not
+   return: it ends the thread. */
+typedef struct VMHost {
+    void (*ready)(struct VMHost *host, struct VM *vm);
+    void (*over)(struct VMHost *host, struct VM *vm, int status, int ended);
+} VMHost;
+
 typedef struct VM {
     /* First what compiled code reads and writes most, in 128 bytes:
        runtime/register's JIT (and native code) names a field by its
@@ -433,7 +484,7 @@ typedef struct VM {
        no further than CLEAN_AHEAD past sp, and an image's stack is clean
        to its sp. It is also the poll of the calls of compiled code: the
        user's interrupt, and the debugger's, make stack_room 0
-       (sys_interrupt_limit, vm_poll_soon), so that the next room check
+       (sys_interrupt_catch, vm_poll_soon), so that the next room check
        goes to its slow path, which looks at VM.interrupt. */
     size_t stack_clean;
     /* The raw area of native code's frames (ir-and-optimization D27 B): as
@@ -654,7 +705,7 @@ typedef struct VM {
        interrupt_mask is not 0, the polls leave it waiting. An image keeps
        the exception and the mask, and its world catches the interrupt
        again. */
-    volatile int interrupt;   /* bit 1 the user's; bit 2 the debugger's (runtime/debug.c), which compiled code leaves at; INTERRUPT_LIMIT */
+    volatile int interrupt;   /* bit 1 the user's; bit 2 the debugger's (runtime/debug.c), which compiled code leaves at; INTERRUPT_LIMIT; written by vm_interrupt_bits */
     int interrupt_mask;
     Obj *interrupt_exn;
     /* The limits a program catches (docs/runtime.md, Limits a program
@@ -733,6 +784,19 @@ typedef struct VM {
        (load_program_mem), and what the check finds of any program held to
        what is read of a trusted one (after linked, for the same reason) */
     int check_bytecode;
+    /* The rest after check_bytecode for the same reason. The one
+       collection's of this VM: */
+    GcRun gc_run;
+    /* the state of its JIT (runtime/register/jit.h; NULL until its first
+       function is asked for, and always in runevm-stack), kept where an
+       image takes the VM's place (vm_become); and its cache of return
+       words (JitProgram.seen), which the walk of the frames reads in line */
+    struct JitProgram *jit_program;
+    struct LandingSeen *jit_seen;
+    ApplyCounts apply;
+    struct SysShm *shm;      /* the files mapped by OS primitives' shm_map, by number (runtime/sys/sys.h); NULL before the first */
+    VMHost *host;            /* NULL where the process is this VM's: its end the process's (vm_stop) */
+    int telling;             /* the fatal errors being told (vm_fatal) */
 } VM;
 
 /* Whether p points into the room objects are made in (alloc). Young and
@@ -1055,11 +1119,23 @@ void vm_frames_to_interpreter(VM *vm);
 /* Every normal end of a run (halt, the exit primitive, an uncaught exception)
    goes through vm_exit, which flushes and prints what --count and --stats ask for. */
 VM_NORETURN void vm_exit(VM *vm, int status);
+/* Every other end of the runtime's, after its message, wherever it is met:
+   what the instruction set counted told (vm_isa_report), and the process
+   ended with status -- or the VM's host told, where it has one (VMHost). No
+   other function outside runtime/sys calls exit once there is a VM. */
+VM_NORETURN void vm_stop(VM *vm, int status);
+/* ... with status 2 and the message "out of memory", and of what, where
+   what is not NULL */
+VM_NORETURN void vm_no_memory(VM *vm, const char *what);
 int vm_raise(VM *vm, Value exn);            /* unwinds; returns 1 (never returns on uncaught) */
 int vm_raise_builtin(VM *vm, int k);        /* k's packet raised: allocates nothing */
 void vm_builtin_packets(VM *vm);            /* the built-in exceptions' packets made, where they are not (VM.builtin_packets) */
 int vm_raise_loop(VM *vm);
 int vm_interrupt(VM *vm);                   /* the interrupt waiting raised, the VM exact (VM.interrupt) */
+/* VM.interrupt's bits, these cleared and then those set: how the VM writes
+   it, beside the system's handler, which sets the user's bit from a signal
+   or on a thread of its own (sys_interrupt_catch) */
+void vm_interrupt_bits(VM *vm, int clear, int set);
 /* The limits a program catches (VM.limit_exn): bit 4 of VM.interrupt says
    that one is pending and not masked, so that the polls go to their slow
    paths; VM.limit_pending says which. Only a call's poll raises one
@@ -1225,7 +1301,8 @@ uint8_t *validate_program_from(Program *p, uint32_t first, char *err, size_t err
 int64_t load_unit_mem(VM *vm, const uint8_t *data, size_t size, char *err, size_t errlen);
 /* the exports of the units loaded, found again after an image was read */
 int unit_exports_rehash(VM *vm);
-/* the program is another (VM.prog_epoch) */
+/* the program is another (VM.prog_epoch: past every number this VM's
+   programs had, the image's that takes its place too, vm_become) */
 void program_epoch(VM *vm);
 
 /* What each instruction set gives the loading of a unit (runtime/stack/isa_stack.c,
@@ -1252,6 +1329,12 @@ uint32_t return_function_code(uint8_t *out, uint32_t *nlocals);
    of more arguments, those it has not already: after a program is loaded,
    and after each unit (load_unit_mem). 1, or 0 and why. */
 int vm_isa_after_load(VM *vm, char *err, size_t errlen);
+/* what the instruction set tells at the end of a run (--jit-stats,
+   RUNE_APPLY_STATS), its last message; and what of it outlives its VM --
+   the JIT's state, whose code the VM's thread may still have frames of
+   while it ends -- given back once that thread is gone (VM.jit_program) */
+void vm_isa_report(VM *vm);
+void vm_isa_release(struct JitProgram *jit);
 /* The stack bytecode's general path of a call through a closure (D15 C;
    runtime/stack/isa_stack.c), for its loop: the closure and n arguments
    on the stack's top; a frame made (pushed at the closure, returning to

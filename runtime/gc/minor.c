@@ -11,16 +11,11 @@
 
 void gc_write(Obj *o, Value *f) { gc_remember(o, f); }
 
-static void out_of_memory(void) {
-    fprintf(stderr, "runevm: out of memory\n");
-    exit(2);
-}
-
 void gc_queue(VM *vm, Obj *o) {
     if (vm->gc.nqueue == vm->gc.queue_cap) {
         size_t cap = vm->gc.queue_cap ? 2 * vm->gc.queue_cap : 64;
         Obj **q = realloc(vm->gc.queue, cap * sizeof *q);
-        if (!q) out_of_memory();
+        if (!q) vm_no_memory(vm, NULL);
         vm->gc.queue = q;
         vm->gc.queue_cap = cap;
     }
@@ -31,7 +26,7 @@ void gc_queue_huge(VM *vm, Obj *o) {
     if (vm->gc_nhuge == vm->gc_huge_cap) {
         size_t cap = vm->gc_huge_cap ? 2 * vm->gc_huge_cap : 16;
         Obj **q = realloc(vm->gc_huge, cap * sizeof *q);
-        if (!q) out_of_memory();
+        if (!q) vm_no_memory(vm, NULL);
         vm->gc_huge = q;
         vm->gc_huge_cap = cap;
     }
@@ -42,7 +37,7 @@ void gc_born(VM *vm, Obj *o) {
     if (vm->gc.nborn == vm->gc.born_cap) {
         size_t cap = vm->gc.born_cap ? 2 * vm->gc.born_cap : 64;
         Obj **b = realloc(vm->gc.born, cap * sizeof *b);
-        if (!b) out_of_memory();
+        if (!b) vm_no_memory(vm, NULL);
         vm->gc.born = b;
         vm->gc.born_cap = cap;
     }

@@ -30,6 +30,17 @@ static void free_tables(JitProgram *jit) {
     free(jit->names);
     jit->names = NULL;
 }
+void jit_release(JitProgram *jit) {
+    if (!jit) return;
+    free_tables(jit);
+    free(jit->codes); free(jit->calls); free(jit->fill_from);
+    free(jit->fatals); free(jit->ranges); free(jit->prim_calls);
+    free(jit->tramp_from); free(jit->tramp_to);
+    if (jit->perf_map) fclose(jit->perf_map);
+    sys_mem_release(jit->seen, JIT_SEEN_BYTES);
+    if (jit->code_ours) sys_code_free(jit->code_mem, jit->code_cap);
+    free(jit);
+}
 
 void jit_h_called(VM *vm, Site *s, uint32_t f) {
     (void)vm;
@@ -86,15 +97,12 @@ void jit_depend(JitProgram *jit, uint32_t callee, uint32_t caller) {
     co->callers[co->ncallers++] = caller;
 }
 
-static JitProgram *the_program;   /* one VM per process, for --jit-stats */
-struct LandingSeen *jit_landing_seen;
-/* every slot of the cache forgotten (jit.h, jit_landing_seen): those
+/* every slot of the cache forgotten (JitProgram.seen): those
    written since the last time, emptied */
 static void landings_forget(JitProgram *jit) {
     for (uint32_t i = 0; i < jit->nseen_used; i++) jit->seen[jit->seen_used[i]].word = 0;
     jit->nseen_used = 0;
 }
-static VM *the_vm;
 void nat_load(VM *vm, JitProgram *jit);
 
 static void jit_make(VM *vm, JitProgram *jit) {
@@ -121,14 +129,14 @@ static void jit_make(VM *vm, JitProgram *jit) {
     free(jit->fill_from);
     jit->fill_from = malloc((p->nfuncs ? p->nfuncs : 1) * sizeof *jit->fill_from);
     if (jit->fill_from) for (uint32_t i = 0; i < p->nfuncs; i++) jit->fill_from[i] = UINT32_MAX;
-    if (!jit->codes) { fprintf(stderr, "runevm: out of memory (code objects)\n"); exit(2); }
+    if (!jit->codes) vm_no_memory(vm, "code objects");
     jit->code = p->code;
     jit->nfuncs = p->nfuncs;
     jit->compiled = 0;
     /* where calls go (M6): every function interpreted, its room */
     free(jit->calls);
     jit->calls = malloc((p->nfuncs ? p->nfuncs : 1) * sizeof *jit->calls);
-    if (!jit->calls) { fprintf(stderr, "runevm: out of memory (code objects)\n"); exit(2); }
+    if (!jit->calls) vm_no_memory(vm, "code objects");
     for (uint32_t i = 0; i < p->nfuncs; i++) {
         jit->calls[i].entry = jit->call_interp;
         jit->calls[i].need = (uint64_t)p->funcs[i].nlocals + p->funcs[i].maxstack;
@@ -160,8 +168,7 @@ static void jit_make(VM *vm, JitProgram *jit) {
        callee's as it then is; and the ranges of the code are in the order
        of their places (jit_landing_info), an executable's text below the
        region in its bss */
-    static int native_loaded;
-    if (!native_loaded) { native_loaded = 1; nat_load(vm, jit); }
+    if (!jit->native_loaded) { jit->native_loaded = 1; nat_load(vm, jit); }
     /* what each function's calls must fill, where one has no arity in the
        section: worked out now for all that have no native code (which needs
        nothing filled, nat_load), since a call through a closure then reads
@@ -190,15 +197,14 @@ static void jit_make(VM *vm, JitProgram *jit) {
    (tools/perf/Documentation/jit-interface.txt): start, size, name; the
    native code's functions are named jit3 */
 void jit_perf_map(VM *vm, JitProgram *jit, uint32_t f) {
-    static FILE *map;
-    if (!map) {
+    if (!jit->perf_map) {
         char name[64];
         snprintf(name, sizeof name, "/tmp/perf-%lld.map", (long long)sys_getpid());
-        map = fopen(name, "w");
-        if (!map) return;
+        jit->perf_map = fopen(name, "w");
+        if (!jit->perf_map) return;
     }
-    fprintf(map, "%llx %x jit%u:%s\n", (unsigned long long)(uintptr_t)jit->codes[f].code, (unsigned)jit->codes[f].size, (unsigned)jit->codes[f].tier, vm->prog.funcs[f].name);
-    fflush(map);
+    fprintf(jit->perf_map, "%llx %x jit%u:%s\n", (unsigned long long)(uintptr_t)jit->codes[f].code, (unsigned)jit->codes[f].size, (unsigned)jit->codes[f].tier, vm->prog.funcs[f].name);
+    fflush(jit->perf_map);
 }
 
 /* the tier a function is compiled at: --jit-tier=N, else tier 2 under
@@ -238,11 +244,11 @@ static void range_dies(JitProgram *jit, uintptr_t lo) {
     if (a < jit->nranges && jit->ranges[a].lo == lo) jit->ranges[a].func = UINT32_MAX;
     landings_forget(jit);
 }
-void jit_code_placed(JitProgram *jit, uint32_t f, const void *at, size_t size) {
+void jit_code_placed(VM *vm, JitProgram *jit, uint32_t f, const void *at, size_t size) {
     if (jit->nranges == jit->ranges_cap) {
         uint32_t cap = jit->ranges_cap ? 2 * jit->ranges_cap : 256;
         struct CodeRange *r = realloc(jit->ranges, cap * sizeof *r);
-        if (!r) { fprintf(stderr, "runevm: out of memory (code objects)\n"); exit(2); }
+        if (!r) vm_no_memory(vm, "code objects");
         jit->ranges = r;
         jit->ranges_cap = cap;
     }
@@ -256,7 +262,7 @@ void jit_code_placed(JitProgram *jit, uint32_t f, const void *at, size_t size) {
    the call by the code's landings; the last asked kept, each in its slot
    of the JIT_SEEN (jit.h) */
 int jit_landing_info(VM *vm, Value w, uint32_t *func, uint32_t *pc) {
-    JitProgram *jit = the_program;
+    JitProgram *jit = vm->jit_program;
     if (!jit || !jit->nranges) return 0;
     uint32_t slot = jit_seen_slot(w);
     struct LandingSeen *seen = &jit->seen[slot];
@@ -337,11 +343,11 @@ static void jit_grow(VM *vm, JitProgram *jit) {
     Program *p = &vm->prog;
     uint32_t old = jit->nfuncs, n = p->nfuncs;
     CodeObject *codes = realloc(jit->codes, n * sizeof(CodeObject));
-    if (!codes) { fprintf(stderr, "runevm: out of memory (code objects)\n"); exit(2); }
+    if (!codes) vm_no_memory(vm, "code objects");
     jit->codes = codes;
     memset(codes + old, 0, (n - old) * sizeof(CodeObject));
     CallInfo *calls = realloc(jit->calls, n * sizeof(CallInfo));
-    if (!calls) { fprintf(stderr, "runevm: out of memory (code objects)\n"); exit(2); }
+    if (!calls) vm_no_memory(vm, "code objects");
     jit->calls = calls;
     for (uint32_t i = old; i < n; i++) {
         calls[i].entry = jit->call_interp;
@@ -350,13 +356,13 @@ static void jit_grow(VM *vm, JitProgram *jit) {
     vm->jit_calls = calls;
     if (jit->fill_from) {
         uint32_t *fill = realloc(jit->fill_from, n * sizeof *fill);
-        if (!fill) { fprintf(stderr, "runevm: out of memory (code objects)\n"); exit(2); }
+        if (!fill) vm_no_memory(vm, "code objects");
         jit->fill_from = fill;
         for (uint32_t i = old; i < n; i++) fill[i] = UINT32_MAX;
     }
     if (jit->names) {
         char **names = realloc(jit->names, n * sizeof *names);
-        if (!names) { fprintf(stderr, "runevm: out of memory (code objects)\n"); exit(2); }
+        if (!names) vm_no_memory(vm, "code objects");
         jit->names = names;
         for (uint32_t i = old; i < n; i++) {
             size_t len = strlen(p->funcs[i].name);
@@ -376,36 +382,36 @@ JitProgram *jit_program(VM *vm) {
     if (vm->jit.mode == JIT_DEFAULT) vm->jit.mode = JIT_DEFAULT_MODE;
     if (vm->jit.mode == JIT_OFF) {
         /* native code (runevm --native) is placed among the JIT's */
-        if (vm->jit.native || vm->linked) { fprintf(stderr, "runevm: --native: not with --jit=off\n"); exit(2); }
+        if (vm->jit.native || vm->linked) { fprintf(stderr, "runevm: --native: not with --jit=off\n"); vm_stop(vm, 2); }
         return NULL;
     }
     /* native code is never taken back: its frames are not the bytecode's,
        which the interpreter would take them up as (jit_invalidate) */
-    if ((vm->jit.native || vm->linked) && vm->jit.stress) { fprintf(stderr, "runevm: --native: not with --jit-stress\n"); exit(2); }
-    if (!the_program) {
-        the_program = calloc(1, sizeof(JitProgram));
-        if (!the_program) { fprintf(stderr, "runevm: out of memory (JIT)\n"); exit(2); }
+    if ((vm->jit.native || vm->linked) && vm->jit.stress) { fprintf(stderr, "runevm: --native: not with --jit-stress\n"); vm_stop(vm, 2); }
+    JitProgram *jit = vm->jit_program;
+    if (!jit) {
+        jit = vm->jit_program = calloc(1, sizeof(JitProgram));
+        if (!jit) vm_no_memory(vm, "JIT");
         /* the cache and its list of slots written, pages of their own from
            the system, zeroed, each touched when first written: not
            malloc's, whose arena a block this size would rearrange for
            everything the compiler allocates after it (jit.h) */
-        size_t seen_bytes = (size_t)JIT_SEEN * sizeof *the_program->seen;
-        char *seen = sys_mem_reserve(seen_bytes + (size_t)JIT_SEEN * sizeof *the_program->seen_used, JIT_SEEN_ALIGN, NULL);
-        if (!seen) { fprintf(stderr, "runevm: out of memory (JIT)\n"); exit(2); }
-        the_program->seen = (struct LandingSeen *)seen;
-        the_program->seen_used = (uint32_t *)(seen + seen_bytes);
-        jit_landing_seen = the_program->seen;
-        if (vm->jit.stats) the_program->prim_calls = calloc(PRIM__COUNT, sizeof(uint64_t));
-        the_vm = vm;
-        if (vm->jit.stats) atexit(jit_print_stats);
+        char *seen = sys_mem_reserve(JIT_SEEN_BYTES, JIT_SEEN_ALIGN, NULL);
+        if (!seen) vm_no_memory(vm, "JIT");
+        jit->seen = (struct LandingSeen *)seen;
+        jit->seen_used = (uint32_t *)(seen + (size_t)JIT_SEEN * sizeof *jit->seen);
+        vm->jit_seen = jit->seen;
+        if (vm->jit.stats) jit->prim_calls = calloc(PRIM__COUNT, sizeof(uint64_t));
+        const char *fast = getenv("RUNE_JIT_APPLY_FAST");
+        jit->apply_fast = !(fast && *fast == '0');
     }
-    if (the_program->epoch == vm->prog_epoch && the_program->nfuncs < vm->prog.nfuncs) jit_grow(vm, the_program);
-    else if (the_program->epoch != vm->prog_epoch || the_program->code != vm->prog.code
-             || the_program->nfuncs != vm->prog.nfuncs) {
-        jit_make(vm, the_program);
-        the_program->epoch = vm->prog_epoch;
+    if (jit->epoch == vm->prog_epoch && jit->nfuncs < vm->prog.nfuncs) jit_grow(vm, jit);
+    else if (jit->epoch != vm->prog_epoch || jit->code != vm->prog.code
+             || jit->nfuncs != vm->prog.nfuncs) {
+        jit_make(vm, jit);
+        jit->epoch = vm->prog_epoch;
     }
-    return the_program;
+    return jit;
 }
 
 int jit_run(VM *vm, JitProgram *jit, const void *at) {
@@ -417,8 +423,8 @@ int jit_run(VM *vm, JitProgram *jit, const void *at) {
     return r;
 }
 
-void jit_print_stats(void) {
-    JitProgram *jit = the_program;
+void jit_print_stats(VM *vm) {
+    JitProgram *jit = vm->jit_program;
     if (!jit) return;
 #ifdef RUNE_JIT_CONV
     {   /* the conversions compiled code made, by the instruction that made them (masm.c) */
@@ -454,8 +460,8 @@ void jit_print_stats(void) {
                 (unsigned long long)jit_alloc_runs[0], (unsigned long long)jit_alloc_runs[1]);
     }
 #endif
-    if (the_vm && the_vm->barrier_runs)
-        fprintf(stderr, "runevm: jit: the stack's return barrier: %llu returns through it\n", (unsigned long long)the_vm->barrier_runs);
+    if (vm->barrier_runs)
+        fprintf(stderr, "runevm: jit: the stack's return barrier: %llu returns through it\n", (unsigned long long)vm->barrier_runs);
     if (jit->homes_wanted[0] | jit->homes_wanted[1] | jit->homes_too_large) {
         static const char *const kinds[2] = { "general", "real" };
         for (int k = 0; k < 2; k++)
@@ -518,10 +524,11 @@ int jit_check(void) {
     return 0;
 #endif
     size_t size = 4096;
+    char said[SYS_ERROR_MSG];
     unsigned char *mem = sys_code_alloc(size);
-    if (!mem) { printf("jit-check: cannot allocate executable memory: %s\n", sys_error_msg(sys_errno())); return 1; }
+    if (!mem) { sys_error_msg(sys_errno(), said, sizeof said); printf("jit-check: cannot allocate executable memory: %s\n", said); return 1; }
     for (size_t i = 0; i < sizeof code; i++) mem[i] = code[i];
-    if (!sys_code_protect(mem, size, 1)) { printf("jit-check: cannot make the memory executable: %s\n", sys_error_msg(sys_errno())); return 1; }
+    if (!sys_code_protect(mem, size, 1)) { sys_error_msg(sys_errno(), said, sizeof said); printf("jit-check: cannot make the memory executable: %s\n", said); return 1; }
     sys_code_flush(mem, size);
     /* an object pointer is not a function pointer in ISO C: the bytes of
        one become the other through memcpy */
@@ -542,6 +549,6 @@ int jit_check(void) {
 #else
 void nat_load(VM *vm, JitProgram *jit) {
     (void)jit;
-    if (vm->jit.native || vm->linked) { fprintf(stderr, "runevm: --native: no native code on this machine\n"); exit(2); }
+    if (vm->jit.native || vm->linked) { fprintf(stderr, "runevm: --native: no native code on this machine\n"); vm_stop(vm, 2); }
 }
 #endif

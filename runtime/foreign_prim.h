@@ -128,9 +128,7 @@ static void foreign_result(const ForeignValue *result, uint64_t *result_id, unsi
 static int foreign_reply(VM *vm, int arity, int ok, uint64_t result_id, unsigned char *output, size_t noutput,
                          int own_output, ForeignError *error) {
     if (!ok && !error->message[0]) {
-        const char *message = sys_error_msg(error->error_number);
-        size_t n = strlen(message); if (n >= sizeof error->message) n = sizeof error->message - 1;
-        memcpy(error->message, message, n); error->message[n] = 0;
+        sys_error_msg(error->error_number, error->message, sizeof error->message);
     }
     if (!ok) noutput = 0;
     vm_push(vm, mk_bool(ok));

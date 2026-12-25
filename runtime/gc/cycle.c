@@ -70,16 +70,11 @@
 #define CYCLE_FIELD_WORK 8                    /* the work of a field scanned, in bytes of a field */
 #define CYCLE_OBJECT_WORK 64                  /* the work of an object marked */
 
-static void out_of_memory(void) {
-    fprintf(stderr, "runevm: out of memory\n");
-    exit(2);
-}
-
 static void push_gray(VM *vm, Obj *o) {
     if (vm->gc.ngray == vm->gc.gray_cap) {
         size_t cap = vm->gc.gray_cap ? 2 * vm->gc.gray_cap : 256;
         Obj **g = realloc(vm->gc.gray, cap * sizeof *g);
-        if (!g) out_of_memory();
+        if (!g) vm_no_memory(vm, NULL);
         vm->gc.gray = g;
         vm->gc.gray_cap = cap;
     }
@@ -158,7 +153,7 @@ static inline size_t mark_some_as(VM *vm, size_t want, size_t most, int cafs) {
         else break;
         /* where the cycle keeps its globals by the CAF tables, an object
            whose code may run takes its function's table (caf.c) */
-        if (cafs && i == 0 && caf_runs(o) && caf_code_due(o)) caf_code(vm, o, shade_value);
+        if (cafs && i == 0 && caf_runs(o) && caf_code_due(vm, o)) caf_code(vm, o, shade_value);
         Value *f = obj_fields(o);
         uint64_t n = obj_scanned_fields_huge(o);   /* of one made an indirection since, the first (of any length: value.h) */
         if (i >= n) continue;
@@ -192,7 +187,7 @@ static void cycle_begin(VM *vm) {
        taken now and their closures with the stack */
     vm->gc.cycle_cafs = caf_cycle_begin(vm, shade_value);
     gc_stack_roots(vm, shade_value);
-    caf_frames_forget();
+    caf_frames_forget(vm);
     if (vm->gc.cycle_cafs) caf_roots(vm, shade_value, shade_obj);
     else {
 #define SHADE_VALUE(v) (vm->gc_counts.other_roots++, shade_value(vm, (v)))

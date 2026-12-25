@@ -282,3 +282,15 @@ val () = show "eq boxes" (fn () => b (big = big) ^ b (big = Int64.fromInt maxInt
                                    ^ b (big = 1) ^ b (Int64.fromInt 1 = 1))
 fun exn (e : exn) = (raise e) handle Fail _ => "Fail" | Div => "Div" | Subscript => "Subscript" | Overflow => "Overflow" | _ => "other"
 val () = show "exceptions" (fn () => String.concatWith " " (List.map exn [Fail "x", Div, Subscript, Overflow, Size, Chr]))
+
+(* ---- a primitive of two arguments that fails takes both from the VM's
+   stack: a call whose failure left one there (the concurrent-runtime
+   roadmap, M4) gave what is computed around it another operand, and ran
+   the stack full where it was made again and again *)
+val inetAddr = _prim "socket_inet_addr" : string * int -> string
+val inet6Addr = _prim "socket_inet6_addr" : string * int -> string
+val () = show "no address" (fn () => Int.toString (100 + size (inetAddr ("not an address", 1)))
+                                     ^ " " ^ Int.toString (200 + size (inet6Addr ("not an address", 2))))
+val () = show "no addresses" (fn () =>
+  let fun go (0, n) = n | go (k, n) = go (k - 1, n + size (inetAddr ("not an address", k)))
+  in Int.toString (go (1000, 7)) end)

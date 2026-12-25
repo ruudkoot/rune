@@ -188,7 +188,7 @@ static inline void caf_late_value(VM *vm, Value *v, int guard) {
     mark_field(vm, v, guard);
     if (val_is_ptr(*v)) {
         Obj *o = val_ptr(*v);
-        if (caf_only_take(o) && caf_code_due(o)) caf_code(vm, o, caf_late_global);
+        if (caf_only_take(o) && caf_code_due(vm, o)) caf_code(vm, o, caf_late_global);
     }
 }
 /* The large objects of the length escape (value.h), from the huge queue,
@@ -197,8 +197,8 @@ static inline void caf_late_value(VM *vm, Value *v, int guard) {
    mark_full's (2). Out of line, called after the loop, so that the loops
    are compiled as they were (a call in them cost a register). */
 static inline void mark_fields_of(VM *vm, Obj *o, uint64_t n, int mode, int guard) {
-    if (mode == 0 && caf_runs(o) && caf_code_due(o)) caf_code(vm, o, mark_value);
-    if (mode == 1 && caf_runs(o) && !caf_only_has(o) && caf_code_due(o)) caf_code(vm, o, caf_late_global);
+    if (mode == 0 && caf_runs(o) && caf_code_due(vm, o)) caf_code(vm, o, mark_value);
+    if (mode == 1 && caf_runs(o) && !caf_only_has(o) && caf_code_due(vm, o)) caf_code(vm, o, caf_late_global);
     Value *f = obj_fields(o);
     for (uint64_t i = 0; i < n; i++)
         if (mode == 1) caf_late_value(vm, &f[i], guard); else mark_field(vm, &f[i], guard);
@@ -222,14 +222,14 @@ __attribute__((always_inline))
 static inline void mark_with_tables_as(VM *vm, int guard) {
     while (vm->gc.nqueue) {
         Obj *o = vm->gc.queue[--vm->gc.nqueue];
-        if (caf_runs(o) && caf_code_due(o)) caf_code(vm, o, mark_value);
+        if (caf_runs(o) && caf_code_due(vm, o)) caf_code(vm, o, mark_value);
         Value *f = obj_fields(o);
         uint32_t n = obj_scanned_fields(o);
         for (uint32_t i = 0; i < n; i++) mark_field(vm, &f[i], guard);
     }
     if (vm->gc_nhuge) mark_huge(vm, 0, guard);   /* large objects of the length escape */
     CafAside *a;
-    size_t na = caf_aside(&a);
+    size_t na = caf_aside(vm, &a);
     for (size_t i = 0; i < na; i++) {
         Obj *o;
         if (a[i].slot) { mark_value(vm, a[i].slot); o = val_is_ptr(*a[i].slot) ? val_ptr(*a[i].slot) : NULL; }
@@ -239,7 +239,7 @@ static inline void mark_with_tables_as(VM *vm, int guard) {
     caf_aside_bits(vm, mark_value);
     while (vm->gc.nqueue) {
         Obj *o = vm->gc.queue[--vm->gc.nqueue];
-        if (caf_runs(o) && !caf_only_has(o) && caf_code_due(o)) caf_code(vm, o, caf_late_global);
+        if (caf_runs(o) && !caf_only_has(o) && caf_code_due(vm, o)) caf_code(vm, o, caf_late_global);
         Value *f = obj_fields(o);
         uint32_t n = obj_scanned_fields(o);
         for (uint32_t i = 0; i < n; i++) caf_late_value(vm, &f[i], guard);
@@ -309,7 +309,7 @@ void mark_full(VM *vm) {
            reaches it (caf.c), the frames' closures last */
         caf_frames(vm, mark_value, 1);
         gc_stack_roots(vm, mark_value);   /* the frames caf_frames walked, their closures set aside */
-        caf_frames_forget();
+        caf_frames_forget(vm);
         caf_roots(vm, mark_value, mark_objp);   /* (the stack VM's frames' closures set aside too) */
         caf_back(vm);
         mark_with_tables(vm);

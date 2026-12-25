@@ -1799,16 +1799,10 @@ static void fill_unit_dynamic(Jit *j) {
    to C as before. Under --jit-returns=call (whose landing follows its call), for
    a program without every arity in the section, and with
    RUNE_JIT_APPLY_FAST=0 (the measurement before), none. */
-static int apply_fast_on(Jit *j) {
-    static int on = -1;
-    if (on < 0) { const char *e = getenv("RUNE_JIT_APPLY_FAST"); on = !(e && *e == '0'); }
-    return on && !j->callret && j->jit->all_meta;
-}
-/* jit_apply_fast_counts[k] += 1, where RUNE_APPLY_STATS asks (r scratch) */
-static void apply_counted(Jit *j, int k, int r) {
-    if (!reg_apply_stats) return;
-    as_mov_ri(A, r, (int64_t)(intptr_t)&jit_apply_fast_counts[k]);
-    as_add_mi(A, r, 0, 1);
+static int apply_fast_on(Jit *j) { return j->jit->apply_fast && !j->callret && j->jit->all_meta; }
+/* VM.apply.fast[k] += 1, where RUNE_APPLY_STATS asks */
+static void apply_counted(const VM *vm, Asm *a, int k) {
+    if (vm->apply.stats) as_add_mi(a, VMR, (int32_t)(OFF(apply.fast) + 8 * k), 1);
 }
 /* the word of the function of the closure in rdx into r11, checked as
    closure_function checks it (r8 clobbered); rcx := the table of calls.
@@ -1899,7 +1893,7 @@ static void apply_fast(Jit *j, int32_t a, uint32_t n, const int32_t *args, AsmLa
     as_jmp(A, general);
     /* a partial application made: the call's value */
     as_bind(A, &make);
-    apply_counted(j, 0, R_S6);
+    apply_counted(j->vm, A, 0);
     make_pap(j, n, args, general);
     ms_count(M, 1);   /* the RESULT the interpreter runs after the general path's value, which the landing passes over */
     as_add_ri(A, BASER, (int32_t)sizeof(Value) * (int32_t)above);   /* as the landing finds a callee's base */
@@ -1911,7 +1905,7 @@ static void apply_fast(Jit *j, int32_t a, uint32_t n, const int32_t *args, AsmLa
     as_cmp_ri(A, R_S3, (int32_t)n);
     as_jcc(A, CC_A, &more);
     as_jcc(A, CC_NE, general);
-    apply_counted(j, 1, R_S3);
+    apply_counted(j->vm, A, 1);
     ms_load_field_bits(M, R_S2, R_S2, 1);
     function_word(j);
     ms_role(M, MR_ROOM);
@@ -1931,7 +1925,7 @@ static void apply_fast(Jit *j, int32_t a, uint32_t n, const int32_t *args, AsmLa
     /* a partial application given fewer than it wants: another, of what it
        holds and the arguments, the call's value */
     as_bind(A, &more);
-    apply_counted(j, 5, R_S6);
+    apply_counted(j->vm, A, 5);
     more_pap(j, n, args, general);
     ms_count(M, 1);
     as_add_ri(A, BASER, (int32_t)sizeof(Value) * (int32_t)above);
@@ -1940,7 +1934,7 @@ static void apply_fast(Jit *j, int32_t a, uint32_t n, const int32_t *args, AsmLa
     if (stub != UINT32_MAX) {
         const Function *fn = &j->vm->prog.funcs[stub];
         as_bind(A, &over);
-        apply_counted(j, 3, R_S3);
+        apply_counted(j->vm, A, 3);
         ms_role(M, MR_ROOM);
         room(j, above + fn->nlocals + fn->maxstack);
         ms_role(M, MR_ARGS);
@@ -1973,7 +1967,7 @@ static void apply_fast_tail(Jit *j, int32_t a, uint32_t n, const int32_t *args, 
     as_jmp(A, general);
     /* a partial application made: the frame's value, returned */
     as_bind(A, &make);
-    apply_counted(j, 0, R_S6);
+    apply_counted(j->vm, A, 0);
     make_pap(j, n, args, general);
     ms_count(M, 1);   /* the RET of <apply return>, which the general path enters with it */
     ms_role(M, MR_RET);
@@ -1987,7 +1981,7 @@ static void apply_fast_tail(Jit *j, int32_t a, uint32_t n, const int32_t *args, 
     as_cmp_ri(A, R_S3, (int32_t)n);
     as_jcc(A, CC_A, &more);
     as_jcc(A, CC_NE, general);
-    apply_counted(j, 2, R_S3);
+    apply_counted(j->vm, A, 2);
     ms_role(M, MR_ARGS);
     if (n == 1) ms_store_nth(M, BASER, nl, args[0]);
     ms_load_field_bits(M, R_S2, R_S2, 1);
@@ -2015,7 +2009,7 @@ static void apply_fast_tail(Jit *j, int32_t a, uint32_t n, const int32_t *args, 
     as_jmp_r(A, R_S5);
     /* a partial application given fewer than it wants: another, returned */
     as_bind(A, &more);
-    apply_counted(j, 5, R_S6);
+    apply_counted(j->vm, A, 5);
     more_pap(j, n, args, general);
     ms_count(M, 1);
     ms_role(M, MR_RET);
@@ -2027,7 +2021,7 @@ static void apply_fast_tail(Jit *j, int32_t a, uint32_t n, const int32_t *args, 
         uint32_t need = nl + n + 1;
         if (fn->nlocals + fn->maxstack > need) need = fn->nlocals + fn->maxstack;
         as_bind(A, &over);
-        apply_counted(j, 4, R_S3);
+        apply_counted(j->vm, A, 4);
         ms_role(M, MR_ARGS);
         ms_store_nth(M, BASER, nl + n, a);
         /* the room by the grow that makes the call again (grow_slow), as
@@ -2073,11 +2067,6 @@ static void apply_fast_tail(Jit *j, int32_t a, uint32_t n, const int32_t *args, 
    short goes to the general path, which claims it. */
 #define APPLY_ARG(i) ((int32_t)(OFF(apply_args) + sizeof(Value) * (i)))
 enum { REC_AFTER = 0, REC_BACK = 4, REC_ABOVE = 8 };
-static void shared_counted(Asm *a, int k, int r) {
-    if (!reg_apply_stats) return;
-    as_mov_ri(a, r, (int64_t)(intptr_t)&jit_apply_fast_counts[k]);
-    as_add_mi(a, r, 0, 1);
-}
 /* rd := the address of the record's (r8) entry at k */
 static void shared_rec(Masm *m, int rd, int k) {
     as_ld32s(&m->a, rd, R_S3, k);
@@ -2150,7 +2139,7 @@ static void emit_apply_shared(VM *vm, Masm *m, uint32_t n, int tail) {
     as_jmp_r(a, R_S6);
     /* a closure of more parameters: a partial application made, the call's value */
     as_bind(a, &make);
-    shared_counted(a, 0, R_S6);
+    apply_counted(vm, a, 0);
     ms_alloc(m, K_CLOSURE, 0, n + 2, &fail);   /* rax */
     as_sub_ri(a, R_S1, (int32_t)n);
     ms_set_kind_contag(m, R_S0, K_CLOSURE, R_S1);   /* what it still wants */
@@ -2171,7 +2160,7 @@ static void emit_apply_shared(VM *vm, Masm *m, uint32_t n, int tail) {
     as_cmp_ri(a, R_S1, (int32_t)n);
     as_jcc(a, CC_A, &more);
     as_jcc(a, CC_NE, &back);
-    shared_counted(a, tail ? 2 : 1, R_S1);
+    apply_counted(vm, a, tail ? 2 : 1);
     ms_load_field_bits(m, R_S1, R_S2, 1);   /* the closure it holds, of more than one parameter */
     shared_function_word(m, R_S6, R_S1, R_S0, &back);
     shared_room(m, tail, &back);
@@ -2195,7 +2184,7 @@ static void emit_apply_shared(VM *vm, Masm *m, uint32_t n, int tail) {
        holds and the arguments, the call's value; the homes free once it is
        made (r9 one) */
     as_bind(a, &more);
-    shared_counted(a, 5, R_S6);
+    apply_counted(vm, a, 5);
     ms_load_len(m, R_S6, R_S2);
     as_add_ri(a, R_S6, (int32_t)n);   /* its fields */
     as_mov_rr(a, R_S1, R_S6);
@@ -2223,7 +2212,7 @@ static void emit_apply_shared(VM *vm, Masm *m, uint32_t n, int tail) {
        closure and the arguments */
     if (stub != UINT32_MAX) {
         as_bind(a, &over);
-        shared_counted(a, tail ? 4 : 3, R_S1);
+        apply_counted(vm, a, tail ? 4 : 3);
         as_mov_ri(a, R_S6, 2 * (int64_t)stub + 1);
         shared_room(m, tail, &back);
         shared_frame(m, tail);

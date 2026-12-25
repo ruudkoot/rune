@@ -17,16 +17,11 @@
 
 #define LINES_PER_BLOCK ((size_t)1 << (IX_BLOCK_SHIFT - IX_LINE_SHIFT))
 
-static void out_of_memory(void) {
-    fprintf(stderr, "runevm: out of memory\n");
-    exit(2);
-}
-
-static void push(char ***list, size_t *n, size_t *cap, char *block) {
+static void push(VM *vm, char ***list, size_t *n, size_t *cap, char *block) {
     if (*n == *cap) {
         size_t c = *cap ? 2 * *cap : 64;
         char **l = realloc(*list, c * sizeof *l);
-        if (!l) out_of_memory();
+        if (!l) vm_no_memory(vm, NULL);
         *list = l;
         *cap = c;
     }
@@ -57,10 +52,10 @@ static int list_blocks(VM *vm, Chunk *c) {
         size_t f = free_lines(c, b), all = (b + 1) * LINES_PER_BLOCK - first_line(c, b);
         blocks[b].free = (uint16_t)f;
         blocks[b].candidate = 0;
-        if (f == all) push(&vm->gc.ix_free, &vm->gc.ix_nfree, &vm->gc.ix_free_cap, (char *)c + (b << IX_BLOCK_SHIFT));
+        if (f == all) push(vm, &vm->gc.ix_free, &vm->gc.ix_nfree, &vm->gc.ix_free_cap, (char *)c + (b << IX_BLOCK_SHIFT));
         else {
             used++;
-            if (f) push(&vm->gc.ix_recycle, &vm->gc.ix_nrecycle, &vm->gc.ix_recycle_cap, (char *)c + (b << IX_BLOCK_SHIFT));
+            if (f) push(vm, &vm->gc.ix_recycle, &vm->gc.ix_nrecycle, &vm->gc.ix_recycle_cap, (char *)c + (b << IX_BLOCK_SHIFT));
         }
     }
     return used != 0;
@@ -82,7 +77,7 @@ static void new_chunk(VM *vm) {
     /* in order, so that the last pushed, the first taken, is its first block */
     size_t nb = c->size >> IX_BLOCK_SHIFT;
     for (size_t b = nb; b-- > (c->payload >> IX_BLOCK_SHIFT); )
-        push(&vm->gc.ix_free, &vm->gc.ix_nfree, &vm->gc.ix_free_cap, (char *)c + (b << IX_BLOCK_SHIFT));
+        push(vm, &vm->gc.ix_free, &vm->gc.ix_nfree, &vm->gc.ix_free_cap, (char *)c + (b << IX_BLOCK_SHIFT));
 }
 
 /* a free block, whole: its first line to its end */
@@ -197,7 +192,7 @@ void immix_full_begin(VM *vm) {
             if (n == cap) {
                 cap = cap ? 2 * cap : 256;
                 IxBlock **m = realloc(cand, cap * sizeof *m);
-                if (!m) out_of_memory();
+                if (!m) vm_no_memory(vm, NULL);
                 cand = m;
             }
             cand[n++] = &blocks[b];

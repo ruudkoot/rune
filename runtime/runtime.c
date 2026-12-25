@@ -44,8 +44,7 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
     /* a fatal error met in telling of one -- frames found broken by the
        walk that names the function and prints the trace -- is told
        alone, without the frames */
-    static int telling;
-    int first = !telling++;
+    int first = !vm->telling++;
     va_list ap;
     fflush(stdout);
     FrameRef top;
@@ -58,7 +57,17 @@ void vm_fatal(VM *vm, const char *fmt, ...) {
     va_end(ap);
     fprintf(stderr, "\n");
     if (first) vm_print_trace(vm, stderr);
-    exit(2);
+    vm_stop(vm, 2);
+}
+
+void vm_stop(VM *vm, int status) {
+    vm_isa_report(vm);
+    if (vm->host) vm->host->over(vm->host, vm, status, 0);
+    exit(status);
+}
+void vm_no_memory(VM *vm, const char *what) {
+    fprintf(stderr, "runevm: out of memory%s%s%s\n", what ? " (" : "", what ? what : "", what ? ")" : "");
+    vm_stop(vm, 2);
 }
 
 /* A stack that would exceed --stack-size: a recursion without end, most
@@ -96,7 +105,7 @@ void vm_limit(VM *vm, const char *message) {
     fflush(stdout);
     fprintf(stderr, "runevm: %s\n", message);
     vm_print_trace(vm, stderr);
-    exit(2);
+    vm_stop(vm, 2);
 }
 static void stack_overflow(VM *vm) {
     if (vm->stack_lent)
@@ -104,7 +113,7 @@ static void stack_overflow(VM *vm) {
                 "(--stack-size N raises the limit)\n", stack_limit(vm), stack_bound(vm) - stack_limit(vm));
     else
         fprintf(stderr, "runevm: stack overflow: the stack would exceed %zu bytes (--stack-size N raises the limit)\n", stack_limit(vm));
-    exit(2);
+    vm_stop(vm, 2);
 }
 /* The capacity for need elements (stack_grown); where that passes the
    limit and the program armed the stack's limit (rt_limit_stack), its
@@ -129,7 +138,7 @@ static size_t stack_capacity(VM *vm, size_t cap, size_t first, size_t need, size
 static void raw_area(VM *vm, size_t had) {
     uint64_t *r = realloc(vm->raw, vm->stack_cap * sizeof *r);
     if (r) vm->raw = r;
-    else if (vm->stack_cap > had) { fprintf(stderr, "runevm: out of memory (stack)\n"); exit(2); }
+    else if (vm->stack_cap > had) vm_no_memory(vm, "stack");
     vm->raw_delta = (uintptr_t)vm->raw - (uintptr_t)vm->stack;
 }
 void vm_raw_area(VM *vm) { raw_area(vm, 0); }
@@ -140,7 +149,7 @@ void vm_grow_stack(VM *vm, size_t need) {
     size_t had = vm->stack_cap;
     size_t ncap = stack_capacity(vm, vm->stack_cap, 1024, need, sizeof(Value));
     Value *ns = realloc(vm->stack, ncap * sizeof(Value));
-    if (!ns) { fprintf(stderr, "runevm: out of memory (stack)\n"); exit(2); }
+    if (!ns) vm_no_memory(vm, "stack");
     vm->stack = ns;
     vm->stack_cap = ncap;
     if (vm->stack_room) { vm->stack_room = vm_room(vm, vm->stack_clean); clean_written(vm); }   /* where the clean part ends now */
@@ -150,7 +159,7 @@ void vm_grow_stack(VM *vm, size_t need) {
 void vm_grow_frames(VM *vm) {
     size_t ncap = stack_capacity(vm, vm->frames_cap, 256, vm->frames_cap + 1, sizeof(Frame));
     Frame *nf = realloc(vm->frames, ncap * sizeof(Frame));
-    if (!nf) { fprintf(stderr, "runevm: out of memory (frames)\n"); exit(2); }
+    if (!nf) vm_no_memory(vm, "frames");
     vm->frames = nf;
     vm->frames_cap = ncap;
 }
@@ -169,24 +178,17 @@ void vm_poll_soon(VM *vm) {
     vm->stack_room = 0;
 }
 
+void vm_interrupt_bits(VM *vm, int clear, int set) {
+#if defined(__GNUC__)
+    __atomic_fetch_and(&vm->interrupt, ~clear, __ATOMIC_SEQ_CST);
+    __atomic_fetch_or(&vm->interrupt, set, __ATOMIC_SEQ_CST);
+#else
+    vm->interrupt = (vm->interrupt & ~clear) | set;
+#endif
+}
+
 /* --- the limits a program catches (vm.h, VM.limit_exn; docs/runtime.md,
    Limits a program catches; the lifting-limits roadmap's M7) --- */
-/* VM.interrupt's bits set and cleared beside the system's handler, which
-   writes the user's bit from a signal or a thread */
-static void interrupt_or(VM *vm, int bits) {
-#if defined(__GNUC__)
-    __atomic_fetch_or(&vm->interrupt, bits, __ATOMIC_SEQ_CST);
-#else
-    vm->interrupt |= bits;
-#endif
-}
-static void interrupt_and(VM *vm, int bits) {
-#if defined(__GNUC__)
-    __atomic_fetch_and(&vm->interrupt, bits, __ATOMIC_SEQ_CST);
-#else
-    vm->interrupt &= bits;
-#endif
-}
 /* limit k passed: where the program armed it, disarmed and its exception
    pending, the polls of calls looking at it from now on unless the mask
    holds it */
@@ -195,7 +197,7 @@ void vm_limit_passed(VM *vm, int k) {
     vm->limit_armed &= ~(1 << k);
     vm->limit_pending |= 1 << k;
     if (!vm->interrupt_mask) {
-        interrupt_or(vm, INTERRUPT_LIMIT);
+        vm_interrupt_bits(vm, 0, INTERRUPT_LIMIT);
         vm->stack_room = 0;   /* compiled code's calls see it at their room checks (vm.h, M6) */
     }
 }
@@ -263,7 +265,7 @@ static void stack_give_back(VM *vm) {
 int vm_limit_raise(VM *vm) {
     int k = (vm->limit_pending & (1 << LIMIT_STACK)) ? LIMIT_STACK : LIMIT_HEAP;
     vm->limit_pending &= ~(1 << k);
-    if (!vm->limit_pending) interrupt_and(vm, ~INTERRUPT_LIMIT);
+    if (!vm->limit_pending) vm_interrupt_bits(vm, INTERRUPT_LIMIT, 0);
     Obj *e = vm->limit_exn[k];
     if (!e) vm_fatal(vm, "a limit's exception with none to raise");
     int r = vm_raise(vm, mk_ptr(e));
@@ -289,8 +291,8 @@ void vm_limit_rearm(VM *vm, int k, Obj *exn) {
 /* the mask set (rt_interrupt_mask): a pending limit no longer makes the
    polls slow while it holds it, and does again once it goes */
 void vm_limit_mask(VM *vm, int masked) {
-    if (masked) interrupt_and(vm, ~INTERRUPT_LIMIT);
-    else if (vm->limit_pending) { interrupt_or(vm, INTERRUPT_LIMIT); vm->stack_room = 0; }
+    if (masked) vm_interrupt_bits(vm, INTERRUPT_LIMIT, 0);
+    else if (vm->limit_pending) { vm_interrupt_bits(vm, 0, INTERRUPT_LIMIT); vm->stack_room = 0; }
 }
 void vm_claim_stack(VM *vm, size_t need) {
     vm_grow_stack(vm, need);
@@ -320,7 +322,7 @@ void vm_push_handler(VM *vm, uint32_t pc) {
     if (vm->hp >= vm->handlers_cap) {
         size_t ncap = stack_capacity(vm, vm->handlers_cap, 64, vm->handlers_cap + 1, sizeof(Handler));
         Handler *nh = realloc(vm->handlers, ncap * sizeof(Handler));
-        if (!nh) { fprintf(stderr, "runevm: out of memory (handlers)\n"); exit(2); }
+        if (!nh) vm_no_memory(vm, "handlers");
         vm->handlers = nh;
         vm->handlers_cap = ncap;
     }
@@ -854,7 +856,7 @@ int vm_raise_loop(VM *vm) {
    handler but the one installed with the exception, so there is one. */
 int vm_interrupt(VM *vm) {
     /* the debugger's bit stays, and a pending limit's (vm_limit_passed) */
-    vm->interrupt = (vm->dbg && vm->dbg->on ? 2 : 0) | (vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0);
+    vm_interrupt_bits(vm, ~0, (vm->dbg && vm->dbg->on ? 2 : 0) | (vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0));
     vm_alloc_limit(vm);   /* the allocations' limit, which the interrupt made 0 (D30 B) */
     if (!vm->interrupt_exn) vm_fatal(vm, "an interrupt with no exception to raise");
     return vm_raise(vm, mk_ptr(vm->interrupt_exn));
@@ -934,6 +936,7 @@ int vm_release(VM *vm) {
     free(vm->handlers);
     free(vm->handles);
     heap_chunks_release(vm);
+    sys_shm_free(&vm->shm);
     for (size_t i = 3; i < vm->nfiles; i++) if (vm->files[i]) fclose(vm->files[i]);
     for (size_t i = 0; vm->file_paths && i < vm->nfiles; i++) free(vm->file_paths[i]);
     free(vm->files);
@@ -948,6 +951,7 @@ int vm_release(VM *vm) {
 }
 
 int vm_destroy(VM *vm) {
+    if (vm->interrupt_exn) sys_interrupt_leave(&vm->interrupt);   /* an interrupt writes the VM no more */
     if (vm_release(vm)) return -1;
     free(vm);
     return 0;
@@ -985,7 +989,7 @@ void vm_exit(VM *vm, int status) {
                 (unsigned long long)vm->boxes_allocated, (unsigned long long)vm->box_bytes_allocated);
     /* for measuring the collector: the process's peaks, and the
        collector's time on the monotonic clock (docs/runtime.md) */
-    const char *memstat = sys_getenv("RUNE_MEMSTAT");
+    char *memstat = sys_getenv("RUNE_MEMSTAT");
     if (vm->stats && memstat && strcmp(memstat, "1") == 0) {
         uint64_t resident, peak_resident, peak_virtual;
         sys_mem_usage(&resident, &peak_resident, &peak_virtual);
@@ -993,9 +997,15 @@ void vm_exit(VM *vm, int status) {
                 (unsigned long long)(peak_virtual / 1024), (unsigned long long)(peak_resident / 1024),
                 (long long)vm->gc_ns, (long long)vm->gc_longest_ns);
     }
+    free(memstat);
     heap_log_close(vm);
+    vm_isa_report(vm);
     fflush(stderr);
+    if (vm->host) vm->host->over(vm->host, vm, status, 1);
+    /* the process's end takes what outlives the VM (vm_isa_release), for
+       nothing; the leak checker finds it here */
+    struct JitProgram *volatile left = vm->jit_program;
+    (void)left;
     if (vm_destroy(vm)) foreign_abandon(vm->foreign);
-    sys_shm_cleanup_all();
     exit(status);
 }

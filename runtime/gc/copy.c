@@ -112,7 +112,7 @@ static inline void copy_late_value(VM *vm, Value *v) {
     copy_value(vm, v);
     if (val_is_ptr(*v)) {
         Obj *o = val_ptr(*v);
-        if (caf_only_take(o) && caf_code_due(o)) caf_code(vm, o, copy_late_global);
+        if (caf_only_take(o) && caf_code_due(vm, o)) caf_code(vm, o, copy_late_global);
     }
 }
 static void copy_late_global(VM *vm, Value *v) { copy_late_value(vm, v); }
@@ -125,9 +125,9 @@ __attribute__((noinline, cold))
 static void copy_fields_long(VM *vm, Obj *o, int mode) {
     uint64_t n = obj_scanned_fields_huge(o);
     Value *f = obj_fields(o);
-    if (mode == 1 && caf_runs(o) && caf_code_due(o)) caf_code(vm, o, copy_value);
+    if (mode == 1 && caf_runs(o) && caf_code_due(vm, o)) caf_code(vm, o, copy_value);
     if (mode == 2) {
-        if (caf_runs(o) && !caf_only_has(o) && caf_code_due(o)) caf_code(vm, o, copy_late_global);
+        if (caf_runs(o) && !caf_only_has(o) && caf_code_due(vm, o)) caf_code(vm, o, copy_late_global);
         for (uint64_t i = 0; i < n; i++) copy_late_value(vm, &f[i]);
     } else
         for (uint64_t i = 0; i < n; i++) copy_value(vm, &f[i]);
@@ -135,9 +135,9 @@ static void copy_fields_long(VM *vm, Obj *o, int mode) {
 static inline void copy_fields(VM *vm, Obj *o, int mode) {
     Value *f = obj_fields(o);
     uint32_t n = obj_scanned_fields(o);   /* every field; of an indirection, the first */
-    if (mode == 1 && caf_runs(o) && caf_code_due(o)) caf_code(vm, o, copy_value);
+    if (mode == 1 && caf_runs(o) && caf_code_due(vm, o)) caf_code(vm, o, copy_value);
     if (mode == 2) {
-        if (caf_runs(o) && !caf_only_has(o) && caf_code_due(o)) caf_code(vm, o, copy_late_global);
+        if (caf_runs(o) && !caf_only_has(o) && caf_code_due(vm, o)) caf_code(vm, o, copy_late_global);
         for (uint32_t i = 0; i < n; i++) copy_late_value(vm, &f[i]);
     } else
         for (uint32_t i = 0; i < n; i++) copy_value(vm, &f[i]);
@@ -283,7 +283,7 @@ void gc_stack_roots(VM *vm, void (*visit)(VM *, Value *)) {
     FrameRef *fr = NULL;
     int cafs = 0;
     if (!vm->frame_live) vm->gc.stack_valid = 0;   /* every slot a root: no summary */
-    else if (!(cafs = caf_frames_reuse(&fr, &nf, &from, &below)))
+    else if (!(cafs = caf_frames_reuse(vm, &fr, &nf, &from, &below)))
         nf = gc_stack_frames(vm, &fr, &from, SIZE_MAX);   /* the frames, the top level's first (native-frames.md, M3), from the lowest that ran */
     /* the summary made again of the slots below the frame that runs; the
        CAF tables' part (caf_frames) for no slot past those below from,
@@ -412,12 +412,12 @@ static void collect_into(VM *vm, size_t new_size) {
            reaches it (caf.c), the frames' closures last */
         caf_frames(vm, copy_value, 1);
         gc_stack_roots(vm, copy_value);   /* the frames caf_frames walked, their closures set aside */
-        caf_frames_forget();
+        caf_frames_forget(vm);
         caf_roots(vm, copy_value, copy_objp);   /* (the stack VM's frames' closures set aside too) */
         caf_back(vm);
         copy_scan(vm, &c, &at, 1);
         CafAside *a;
-        size_t na = caf_aside(&a);
+        size_t na = caf_aside(vm, &a);
         for (size_t i = 0; i < na; i++) {
             Obj *o;
             if (a[i].slot) { copy_value(vm, a[i].slot); o = val_is_ptr(*a[i].slot) ? val_ptr(*a[i].slot) : NULL; }
@@ -589,7 +589,7 @@ static size_t grown_to(const VM *vm, size_t size, size_t used, size_t needed) {
            percent a step, to a multiple of 1 MiB, where the heap doubles. */
         size_t step = want / 100 * RUNE_HEAP_GROW;
         step = (step + 1048575) / 1048576 * 1048576;
-        if (step > SIZE_MAX - want) { fprintf(stderr, "runevm: out of memory\n"); exit(2); }
+        if (step > SIZE_MAX - want) vm_no_memory(vm, NULL);
         if (vm->heap_limit && want + step > vm->heap_limit) return vm->heap_limit;
         want += step;
 #else

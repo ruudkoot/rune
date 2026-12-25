@@ -1309,6 +1309,7 @@ int jit_region_init(VM *vm, JitProgram *jit) {
     if (a.failed || a.n > cap) { as_free(&a); free(from); free(to); return 0; }
     memcpy(mem, a.buf, a.n);
     jit->code_mem = mem;
+    jit->code_ours = !lp || mem != LINKED_AT(lp, region);
     jit->code_cap = cap;
     jit->code_top = cap;
     jit->code_used = (a.n + 15) & ~(size_t)15;
@@ -1530,7 +1531,7 @@ int jit_compile_tier(VM *vm, JitProgram *jit, uint32_t f, int tier) {
                     co->reg_entry = (int32_t)j.labels[0].at;
                     co->reg_call = j.callret ? (int32_t)j.reg_call_entry.at : co->reg_entry;
                 }
-                jit_code_placed(jit, f, at, j.m.a.n);
+                jit_code_placed(vm, jit, f, at, j.m.a.n);
                 co->tier = (uint32_t)j.tier;
                 co->size = (uint32_t)j.m.a.n;
                 co->code = at;

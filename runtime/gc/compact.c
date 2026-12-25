@@ -17,11 +17,6 @@
 
 #define GRAIN_SHIFT 7   /* 128 bytes a table entry */
 
-static void out_of_memory(void) {
-    fprintf(stderr, "runevm: out of memory\n");
-    exit(2);
-}
-
 /* the place after d for an object of size: d, or the next chunk's payload
    where the object does not fit the room left in d's chunk */
 static char *fwd_next(char *d, size_t size) {
@@ -62,15 +57,12 @@ static char *compact_forward(Compact *k, Chunk *c, char *o) {
     }
 }
 
-static Compact *the_compaction;   /* for the visitors below; one VM collects at a time on a thread */
-
 static void forward_value(VM *vm, Value *v) {
-    (void)vm;
     if (!val_is_ptr(*v)) return;
     char *o = (char *)val_ptr(*v);
     Chunk *c = chunk_of(o);
     if (c->kind != CHUNK_MARK) return;
-    *v = mk_ptr((Obj *)compact_forward(the_compaction, c, o));
+    *v = mk_ptr((Obj *)compact_forward(vm->gc_run.compaction, c, o));
 }
 static void forward_obj(VM *vm, Obj **o) {
     if (!*o) return;
@@ -93,14 +85,14 @@ void compact_old(VM *vm) {
     for (Chunk *c = vm->gc.first; c; c = c->next) c->base = k.nchunks++;
     if (!k.nchunks) return;
     k.fwd = calloc(k.nchunks, sizeof *k.fwd);
-    if (!k.fwd) out_of_memory();
+    if (!k.fwd) vm_no_memory(vm, NULL);
 
     /* the places: the table of each chunk, the first object's in each 128 bytes */
     char *d = chunk_payload(vm->gc.first);
     for (Chunk *c = vm->gc.first; c; c = c->next) {
         size_t grains = c->size >> GRAIN_SHIFT;
         char **t = k.fwd[index_of(c)] = malloc(grains * sizeof *t);
-        if (!t) out_of_memory();
+        if (!t) vm_no_memory(vm, NULL);
         size_t next = 0;
         for (size_t at = chunk_bits_next(c, 0); at != CHUNK_END; ) {
             size_t size = obj_size((Obj *)(chunk_payload(c) + at));
@@ -114,7 +106,7 @@ void compact_old(VM *vm) {
 
     /* every pointer made its object's place: the roots, the live objects,
        the large objects reached */
-    the_compaction = &k;
+    vm->gc_run.compaction = &k;
     gc_stack_roots(vm, forward_value);
     OTHER_ROOTS(vm, FORWARD_VALUE, FORWARD_OBJ);
     for (Chunk *c = vm->gc.first; c; c = c->next)
@@ -131,10 +123,10 @@ void compact_old(VM *vm) {
     /* the objects moved, in order, each to a place no later than its own;
        the new bits kept apart until every chunk is walked */
     uint64_t **bits = calloc(k.nchunks, sizeof *bits);
-    if (!bits) out_of_memory();
+    if (!bits) vm_no_memory(vm, NULL);
     for (Chunk *c = vm->gc.first; c; c = c->next) {
         bits[index_of(c)] = calloc(c->size >> 9, sizeof(uint64_t));
-        if (!bits[index_of(c)]) out_of_memory();
+        if (!bits[index_of(c)]) vm_no_memory(vm, NULL);
         c->used = 0;
     }
     d = chunk_payload(vm->gc.first);
@@ -161,7 +153,7 @@ void compact_old(VM *vm) {
     }
     free(bits);
     free(k.fwd);
-    the_compaction = NULL;
+    vm->gc_run.compaction = NULL;
 
     /* the chunks after the last that holds anything given back; the last
        that does is where promotion bumps on */

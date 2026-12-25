@@ -183,7 +183,7 @@ typedef struct JitProgram {
     const void *apply_shared[2][VM_APPLY_ARGS + 1];
     const void *enter_at, *leave_at;
     const void *fatal_at;       /* the stub of the fatal errors, beside them */
-    JitFatalSite *fatals;           /* the fatal errors of the code, by the number it gives the stub; the process's */
+    JitFatalSite *fatals;           /* the fatal errors of the code, by the number it gives the stub */
     uint32_t nfatals, fatals_cap;
     uint64_t *tramp_from;       /* the trampolines of the calls into C, beside the stubs: helper to trampoline (masm.h) */
     const void **tramp_to;
@@ -243,24 +243,31 @@ typedef struct JitProgram {
        and a cache of the return words it was asked of last (JIT_SEEN_BITS) */
     struct CodeRange { uintptr_t lo, hi; uint32_t func; } *ranges;
     uint32_t nranges, ranges_cap;
-    struct LandingSeen *seen;   /* JIT_SEEN of them (jit_landing_seen) */
+    struct LandingSeen *seen;   /* JIT_SEEN of them (VM.jit_seen is it) */
     uint32_t *seen_used, nseen_used;   /* the slots written since they were last forgotten, each once */
     uint64_t walked_landings;   /* --jit-stats: the return words of compiled code the walks of the frames read */
+    int native_loaded;          /* the native code made ahead of time was asked for (jit/aot.c), once */
+    int apply_fast;             /* the general path's common cases compiled (jit/emit.c; RUNE_JIT_APPLY_FAST=0: not) */
+    int code_ours;              /* code_mem is sys_code_alloc's, not an executable's own */
+    FILE *perf_map;             /* --jit-perf-map's file; NULL until the first function */
 } JitProgram;
 /* the lowest register of function f a call must fill with unit */
 uint32_t jit_fill_from(VM *vm, JitProgram *jit, uint32_t f);
 
-/* The state of the VM's JIT, or NULL where the VM is built without one
-   (RUNE_JIT=0). */
+/* The state of the VM's JIT (VM.jit_program), made of its program where it
+   is not yet, or NULL where the VM is built without one (RUNE_JIT=0). */
 JitProgram *jit_program(VM *vm);
+/* Everything of it given back: its VM is gone, and no thread runs its code
+   or has a frame of it. */
+void jit_release(JitProgram *jit);
 /* The entry of function f, or NULL while it is interpreted. */
 static inline const void *jit_entry(JitProgram *jit, uint32_t f) {
     return jit ? jit->codes[f].entry : NULL;
 }
 /* Run the frame on top in its native code: what it says on handing back. */
 int jit_run(VM *vm, JitProgram *jit, const void *at);
-/* --jit-stats at exit */
-void jit_print_stats(void);
+/* --jit-stats at the end of the run (vm_isa_report) */
+void jit_print_stats(VM *vm);
 /* --jit-check: executable memory, and code in it, work on this machine */
 int jit_check(void);
 /* tier 1: function f compiled, or not (runtime/register/jit/compile.c) */
@@ -282,8 +289,8 @@ void jit_depend(JitProgram *jit, uint32_t callee, uint32_t caller);
    RESULT of the call (the walk of the frames, runtime/register/isa_regs.c);
    0 where it is none */
 int jit_landing_info(VM *vm, Value w, uint32_t *func, uint32_t *pc);
-/* The return words it was asked of last (JitProgram.seen; NULL while there
-   is no program), by jit_seen_slot, one slot a word: looked at in line by
+/* The return words it was asked of last (JitProgram.seen, VM.jit_seen; NULL
+   while there is no program), by jit_seen_slot, one slot a word: looked at in line by
    the walk first. Code that dies (jit_invalidate), and a program made
    again (jit_make), forget them: the slots written since the last time
    (JitProgram.seen_used) are emptied, not the whole cache, which a memset
@@ -291,7 +298,7 @@ int jit_landing_info(VM *vm, Value w, uint32_t *func, uint32_t *pc);
    tests the word alone, as it did (an epoch's test cost a deep stack's
    walk 0.5%: rec, 100,000 frames).
    JIT_SEEN_BITS is 16, 65536 slots (1.5 MiB, 24 bytes a slot, one cache a
-   process): with 256 (8 bits), two landings a program's frames return to
+   VM): with 256 (8 bits), two landings a program's frames return to
    often shared a slot as the code's layout fell -- the build's, and the
    region's address in each run -- and then a walk of the frames read the
    code's ranges for most frames, a collection of a deep stack the slower
@@ -305,10 +312,10 @@ int jit_landing_info(VM *vm, Value w, uint32_t *func, uint32_t *pc);
 #define JIT_SEEN (1u << JIT_SEEN_BITS)
 #define JIT_SEEN_ALIGN 65536   /* for sys_mem_reserve: a page and Windows' granularity, which any multiple of JIT_SEEN is a multiple of */
 struct LandingSeen { Value word; uint32_t func, pc; size_t below; };   /* below: how far below the frame its caller's base is, the caller's registers and the header; word 0: empty */
-extern struct LandingSeen *jit_landing_seen;
+#define JIT_SEEN_BYTES ((size_t)JIT_SEEN * (sizeof(struct LandingSeen) + sizeof(uint32_t)))   /* with the list of the slots written */
 static inline uint32_t jit_seen_slot(Value w) { return (uint32_t)((w >> 1) * 0x9E3779B97F4A7C15u >> (64 - JIT_SEEN_BITS)); }
 /* function f's code is placed at at, size bytes: its range, for jit_landing_info */
-void jit_code_placed(JitProgram *jit, uint32_t f, const void *at, size_t size);
+void jit_code_placed(VM *vm, JitProgram *jit, uint32_t f, const void *at, size_t size);
 /* --jit-perf-map: function f's code named in /tmp/perf-PID.map */
 void jit_perf_map(VM *vm, JitProgram *jit, uint32_t f);
 /* runtime/register/isa_regs.c: the frames whose return word is a landing

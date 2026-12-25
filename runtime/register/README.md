@@ -83,7 +83,7 @@ stores into the heap are `SETENV`, the primitives `ref_set` and
 `runtime/vm.h`) marks the card of an old object's field given a pointer
 into the nursery, and `ms_set_field` or `ms_set_element` in compiled
 code. The collector's state and the allocation
-state are structs of the VM (`GcState`, `AllocState`, `runtime/vm.h`): the
+state are structs of the VM (`GcState`, `GcRun`, `AllocState`, `runtime/vm.h`): the
 fast path bumps `alloc.used` against `alloc.size` -- in compiled code a
 pointer in a register of its own against `VM.alloc_limit`, below.
 
@@ -188,7 +188,7 @@ address at least); every collection makes the slots above the stack
 pointer `unit` and keeps claimed no more than `CLEAN_AHEAD` of them
 (`vm_clean_stack`), and an image's stack is clean to its pointer. The
 clean part is the calls' poll too: the user's interrupt and the
-debugger's make `VM.stack_room` 0 (`sys_interrupt_limit`,
+debugger's make `VM.stack_room` 0 (`sys_interrupt_catch`,
 `vm_poll_soon`), so that the next room check goes to its slow path,
 which claims and then looks at `VM.interrupt`. The user's makes
 `VM.alloc_limit` 0 too, for the code made ahead of time (*Native code made
@@ -314,7 +314,14 @@ last, with one store. `--jit=off` runs the interpreter alone, `--jit=all`
 gives every function an entry at load, `--jit=baseline` compiles a
 function at tier 1 when its counters say so, `--jit=opt` (the default
 since M10) at tier 2 (M9);
-`--jit-stats` prints at exit what the JIT did.
+`--jit-stats` prints at exit what the JIT did. All of it is the VM's
+(`VM.jit_program`): its code region, its tables, its counts and the cache of
+return words (`VM.jit_seen`), so several VMs of a process compile each by
+itself (docs/runtime.md, *The process's state*). It outlives the end of the
+run, which may come from inside compiled code: `vm_exit` and `vm_stop`
+(`runtime/runtime.c`) print the statistics (`vm_isa_report`) and end the
+process, or tell the VM's host, whose thread that joins the VM's gives the
+code back (`vm_isa_release`).
 
 **Tiering (M6).** Tier 0 counts, per function, its calls (in
 `HANDOVER`, at every call) and its work -- the iterations of its loops

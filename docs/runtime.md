@@ -60,10 +60,13 @@ digits of `IntInf.int`'s primitives), floor division for `div`/`mod`, and
 truncation for `quot`/`rem`. Zero divisors are rejected before entering GMP. Each returning
 primitive clears all its GMP objects, a refusal with `Size` included; allocation hooks enforce
 `--intinf-gmp-memory` and terminate through the runtime-limit path (status 2) on its exhaustion
-or an allocation failure, since a hook cannot unwind GMP. They never return NULL or unwind through `longjmp`. Hooks are
-process-global, installed before any arithmetic object; the current runtime
-has one executing VM and no concurrent native arithmetic. Future embedding
-with other GMP users needs an allocator ownership protocol.
+or an allocation failure, since a hook cannot unwind GMP. They never return NULL or unwind through `longjmp`. The hooks are
+the process's, installed once, before any arithmetic object and before a
+second thread runs a VM (`vm_intinf_prepare`); GMP hands them no argument of
+the caller's, so the VM they charge is a variable each thread has of its own
+(*The process's state*), and VMs on several threads compute at once.
+Embedding with other users of GMP needs a protocol of who owns its
+allocator.
 
 Decimal conversion uses the selected arithmetic backend too: GMP supplies
 unsigned decimal digits and SML supplies the sign. The independent SML
@@ -776,10 +779,12 @@ is a change to the collector and not to everything that touches the heap.
   collections fall, which differs between the engines (tier 2 boxes reals
   otherwise, and fills its nursery otherwise) and with `--nursery`
   (`hs/selectors`; D17's count).
-* **The collector's state is the VM's** (`GcState`), and where the next
+* **The collector's state is the VM's** (`GcState`, and `GcRun`, what one
+  collection remembers from its beginning to its end), and where the next
   object goes is the allocating thread's (`AllocState`): no variable of
   the collector is the process's, so two VMs of a process collect each by
-  itself, and a thread's own allocation buffer is one struct to change.
+  itself (*The process's state*), and a thread's own allocation buffer is
+  one struct to change.
 
 ### What C can hold
 
@@ -916,7 +921,7 @@ D11):
   branch to a slow path (`SLOW_INTERRUPT`, `runtime/register/jit/compile.c`);
   in the code `rune --native` makes (`lib/native`), a call's room check and
   an allocation's limit, both of which the flag's setter makes 0
-  (`sys_interrupt_limit`), and the same compare at a jump back -- a self
+  (`VM.stack_room`, `VM.alloc_limit`), and the same compare at a jump back -- a self
   tail call's too -- that a run could take again and again without a call
   or an allocation (`nat_h_poll`, `runtime/register/jit/aot.c`;
   `runtime/register/README.md`, *Native code made ahead of time*).
@@ -1436,6 +1441,71 @@ of `tests/topology` are such recordings, most of them made from hwloc's
 tests and its collection of machines, each with what hwloc makes of the same
 files; `bin/rune-test run topology` holds the reader to them, and
 `tests/topology/differences.txt` lists where the two differ and why.
+
+## The process's state
+
+A process may hold several VMs, each run by a thread of its own. So what a
+VM knows is in its `VM`, passed to whatever needs it, and a variable of the
+process is one of a few that are the process's by nature:
+
+* what the system keeps for the process and not for a VM: who catches the
+  user's interrupt, the terminal and the state it is put back to, the alarm,
+  the children that may be waited for, and on Windows what POSIX has a
+  process keep (the umask, the locks of files, the flags of a descriptor);
+* the tables behind the numbers the system layer gives out for what is a
+  pointer inside it (directory streams, pseudo-terminals, pollers, Windows'
+  sockets and keys), so that a number means one thing in the process;
+* what is found out once and is the same whoever finds it (whether GMP can
+  be used, a function of a library of the system's);
+* the identities of foreign resources, never given twice in a process, and
+  the callbacks that outlive their VM ([ffi/callbacks.md](ffi/callbacks.md)).
+
+Each is an atomic, or behind a lock of its file, or written before the
+process has a second thread. A lock is held for a look at a table or a
+change of it and across no call that waits; a signal's handler, which may
+stop the thread that holds one, shares nothing with the program but words it
+reads and writes atomically and what one lock guards whose holder holds the
+signals back (`signals_hold`, `sys_posix.c`). A thread's own variable is no
+place for a VM's state, which is passed: a lookup costs an instruction or
+two on Linux and a call on Windows, whose compiler emulates such variables.
+There are two, where C that is not the runtime's calls back and passes
+nothing: GMP's allocation hooks (`active`, `intinf.c`), and the entry of a
+foreign callback (`thread_marker`, `foreign.c`).
+
+`tests/runtime/state.tsv` lists every one of them with why it may be the
+process's, and `tests/runtime/state.sml` holds the list to what was built:
+the variables in the symbol tables of `runevm`, `runevm-stack`, the runtime
+of native executables and the VMs for Windows (`bin/rune-test run
+'vm-state/census*'`). A new variable fails until it is moved into the VM or
+reviewed. The instrumented VMs, the census's and the coverage guard's, keep
+their counts in variables and run one VM a process.
+
+The end of a run is the VM's as well. `vm_exit` and `vm_stop`, the only
+places of the VM that end the process, tell the VM's *host* instead where it
+has one (`VMHost`), a program's `Posix.Process.exit` apart, which ends the
+process as it says.
+
+`runevm --copies N` holds all of this to what it claims, and is no way to run
+a program: `--help` leaves it out, and its options come first.
+
+    runevm --copies N [--copies-in FILE] [--copies-out PREFIX] [options] file.rbc [args ...]
+
+runs the command line after its own options N times at once, in N VMs of one
+process, a thread each (`runtime/copies.c`), which wait for each other before
+the first instruction. Each reads FILE as its standard input (nothing without
+the option) and writes its standard output to PREFIX.0, PREFIX.1, ... (the
+process's without it, in whatever order they come). It ends with the copies'
+status where they are alike -- status, instructions, bytes, objects and
+collections -- and says so on standard error, and with status 2 and a line
+for each where they are not. A program has no way to see that it runs so but
+for what is the process's: its descriptors, directory, environment and
+children are shared, so a program that changes one of them, or forks, is none
+to run so. An option that names one file or one world for all of them
+(`--gc-log`, `--jit-dump`, `--jit-perf-map`, `--disasm`, `--restore`) is
+refused. The tests `vm-state/copies*` run programs of
+`examples/benchmarks` in this way under both collectors with the heap
+checked, interpreted and compiled, on both VMs, and
+`concurrency/tsan/vms` runs them under the thread sanitizer.
 
 ## Asking from inside
 

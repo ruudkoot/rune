@@ -441,7 +441,11 @@ prerequisites to replace the collector. Packed immutable values remain
 ordinary managed objects; GMP memory is separately accounted and temporary.
 General FFI, new collectors, multithreading, and formal verification remain
 outside this roadmap. Revisit allocation-hook ownership and synchronization
-before embedding concurrent VMs or adding runtime threads.
+before embedding concurrent VMs or adding runtime threads. *Revisited by the
+concurrent-runtime roadmap (M4, D54 b): the hooks are installed once, before a
+second thread runs a VM, and the VM they charge is a variable of each thread,
+so several VMs of a process compute with GMP at once, each held to its own
+`--intinf-gmp-memory` (docs/runtime.md, The process's state).*
 
 ## M0 delivery evidence
 
