@@ -1507,6 +1507,218 @@ refused. The tests `vm-state/copies*` run programs of
 checked, interpreted and compiled, on both VMs, and
 `concurrency/tsan/vms` runs them under the thread sanitizer.
 
+## Operations that wait
+
+A read of a socket, a connection, the end of a child or a call that blocks
+takes the thread that makes it. `runtime/io_ops.h` has them asked for and
+answered later, so that the thread runs something else meanwhile. It is what
+the workers of the concurrent runtime stand on
+([plans/concurrent-runtime/concurrent-runtime.md](plans/concurrent-runtime/concurrent-runtime.md),
+M11 to M14); no primitive calls it yet, and a program sees nothing of it.
+The interface is one, shaped as *completions* -- say what is to be done, and
+hear when it is done -- since that is what Linux' ring and Windows'
+completion port give and what readiness (`epoll`) can be made into, and not
+the other way round. What a system does with it is a *backend* behind it
+(`runtime/io_backend.h`); this section says what each call is on each.
+
+* **A record** (`IoOp`, made by `io_op`) says what is asked: a kind
+  (`IO_RECV`, `IO_ACCEPT`, `IO_CHILD`, ...), a descriptor, how many bytes, an
+  absolute deadline. It owns the buffer the system reads or writes, which is
+  the runtime's memory and never the heap's, so a collection may move what
+  it likes.
+* **A context** (`Io`, `io_new`) is one thread's, a worker's: its records in
+  flight, those that are over, its timers and its part of the system (an
+  epoll set, a ring, a port). It is passed to every call, there may be many
+  in a process, and none knows a `VM`. Its owner alone calls with it, but
+  for `io_wake`.
+* **The hub** (`IoHub`, `io_hub_new`) is what the contexts of a process
+  share: the helper threads, and which context has used which descriptor.
+  Records may go from one context to another between two submissions.
+
+### Asking, waiting and ending
+
+`io_submit` gives a record to the interface. Its answer is 1 where the
+operation is over already -- a socket that had data, a file, a mistake --
+and the record is the caller's again, with nothing more to come: the usual
+case on a busy connection costs no wait and no wake. It is 0 where the
+operation is in flight; then record and buffer are the interface's until
+`io_take` gives the record back, once.
+
+`io_wait` is where a thread with nothing to do sleeps. It returns when there
+is something to say, and says it in one word: a record is over (`IO_OVER`),
+a timer is due (`IO_DUE`), another thread called `io_wake` (`IO_WOKEN`), the
+time given has come (`IO_ELAPSED`), a signal ended the sleep (`IO_SIGNAL`).
+It looks at the system each time, also with a time of 0, which only looks.
+
+An operation ends once, in one of four ways (`op->ended`), and `op->result`
+is what the system's call would have given, or `-errno`:
+
+| | |
+|---|---|
+| `IO_RAN` | the system's answer, a failure too. Also what a cancel, a deadline or a close came too late for |
+| `IO_TIMED_OUT` | `op->deadline` came first, `-ETIMEDOUT`. A deadline that has passed when the record is submitted ends it untried |
+| `IO_CANCELLED` | `io_cancel` came first, `-ECANCELED` |
+| `IO_CLOSED` | the descriptor was closed under it, or was being closed when it was asked, `-EBADF` |
+
+`op->moved` counts the bytes that went, whichever of the four it is: a
+receive for all of 100 bytes (`IO_ALL`) that its deadline ends after 40 has
+those 40, and they are lost only to a caller that does not look. A deadline
+is an entry in the context's heap of timers (`runtime/timer.c`, a binary
+heap that its owner alone touches) that cancels the operation as `io_cancel`
+does; a timer of the caller's (`io_timer_set`, `io_due`) is an entry in the
+same heap, and so is a sleep.
+
+*A cancel is a request.* A system may have the operation done, or half done,
+when it hears of it, so who cancels waits on for the record, which comes in
+a bounded time and says how it ended. Who does not want to wait calls
+`io_abandon`: the record is then nobody's, stays where it is with its buffer
+until the system has let go of it, and is freed with what it brought -- an
+accepted socket and an opened file are closed, a call's result is given to
+its `drop`. Nothing that was in flight can write into memory that was freed,
+nor leak.
+
+A few more things a record can say (`op->how`): that its caller has just
+tried and it would have waited (`IO_TRIED`), that it holds no buffer until
+there is something to put into it (`IO_LAZY`: ten thousand idle connections
+hold records alone), that it will be submitted again as it is (`IO_REPEATS`,
+which a ring makes one multishot operation of).
+
+### Closing
+
+`IO_CLOSE` is an operation as the others are, and the only right way to
+close a descriptor that another operation was asked on: a number that is
+closed is given again at once, and whatever still waited on it would wait on
+a stranger's. So a close first bars the number: an operation on it is over at
+once as `IO_CLOSED`, in the context that closes it and in any that had not
+used it. Then every context that had used it is told, ends what it has in
+flight there and forgets it, and the last of them closes it. While the system
+does that, and may be giving the number to another thread's new descriptor,
+who submits an operation on that number waits until it is done, and has it on
+whatever the number then is. A close is over, then, once each of those
+contexts has looked at what it was sent, in `io_wait`; one whose caller need
+not know is submitted and abandoned. It has no deadline and cannot be
+cancelled. An operation a helper is in the middle of is waited for.
+
+### Waking
+
+`io_wake` may be called by any thread and by a signal's handler: it takes no
+lock and allocates nothing. It is never lost: called before the owner's
+`io_wait`, it ends the next one at once. The owner says that it is about to
+sleep and then looks at what it was sent; a sender writes and then looks
+whether the owner sleeps; the orders are sequentially consistent, so one of
+the two sees the other. A wake costs a call of the system only where the
+owner sleeps, and one for all who find it asleep. What helpers and other
+contexts have for a context goes the same way, into a list it empties with
+one exchange (its *inbox*).
+
+### Helpers
+
+What the system has no other way for blocks a thread of the hub's pool
+instead: an `IO_CALL`, which is any C function on the record's buffer (a
+name lookup, a foreign call), and a file's operation that is said to take
+long (`IO_SLOW`). There are 16 at most (`IoHubOptions`), started as they are
+needed; what finds none waits in one queue, in order. A helper touches no
+VM. A call that has begun cannot be stopped. One that says so
+(`IO_MAY_LEAVE`) is over for its caller at the cancel or the deadline while
+the helper goes on; its buffer is then the helper's. Without helpers, and
+where no thread can be had, the calls are made in place.
+
+### What each system does
+
+| The interface | Linux, `epoll` | Linux, the ring (M12) | Windows, the port (M13) | in place, `place` |
+|---|---|---|---|---|
+| a context | an epoll set and an eventfd in it | a ring (one issuer, completions run when it waits), and an eventfd the ring reads | a completion port | a bell (an eventfd, a pipe, an event) |
+| which it is | wherever there is Linux | `open` tries the ring and what it needs of it; where it is refused, the hub asks the next, `epoll` | wherever there is Windows of 64 bits | what every other system, a VM without threads and one for Windows of 32 bits have, and Windows until M13 |
+| `io_submit` of a socket's kind | a call that does not wait; if it would have, the descriptor is armed for one event and the call is made again when it comes | an entry of the queue, handed over by the next `io_wait` or `io_flush`; its `user_data` is the record. It may try the call first, as `epoll` does | the overlapped call, whose `OVERLAPPED`, addresses and the socket `AcceptEx` wants beforehand are in the backend's part of the record (`op->own`) | the call, which waits as long as it does, to the deadline or the user's interrupt; always over at once |
+| `IO_READ`, `IO_WRITE` of a file | the call, in place: a file is always ready, and what the page cache has is quicker read than handed over (the roadmap's D30); `IO_SLOW` goes to a helper | `READ`, `WRITE` | overlapped, at an offset; a descriptor's own position is the runtime's to keep | the call |
+| of a pipe, a terminal | as a socket, by a call that does not wait whatever the descriptor's mode (`sys_try_fd`) | `READ`, `WRITE` | a pipe this process made: overlapped; one it was given, and a console: a helper | the call |
+| files' and paths' other kinds (`IO_OPEN`, `IO_STAT`, ...) | as a file's read | the operation of the same name; those that a kernel lacks as with `epoll` | a helper | the call |
+| `IO_POLL` | the event | `POLL_ADD` | what a port does not have: a receive of no bytes, or a helper in `WSAPoll`; M13's to choose | `sys_net_wait`, `sys_poll` |
+| `IO_CHILD` | the process' descriptor in the set; before Linux 5.3 it is asked every 5 ms | `WAITID`, or as with `epoll` | a wait on its handle by a thread of the system's pool (`RegisterWaitForSingleObject`), which posts to the port | the wait |
+| `IO_CALL` | a helper | a helper | a helper | a helper, or here where there is none |
+| `io_cancel` | the record is over at once: nothing of it is in the kernel | `ASYNC_CANCEL`; the record comes with its completion | `CancelIoEx`; the same | nothing is in flight but what a helper has |
+| `io_wait` | `epoll_pwait2` (`epoll_wait` before Linux 5.11, in milliseconds) | one `io_uring_enter` that submits and waits, with the time as its argument | `GetQueuedCompletionStatusEx`; the source of its short times is M13's to find | the bell |
+| `io_wake` | a write to the eventfd | `MSG_RING`, where the caller has a ring too (`from`); else a write to the eventfd | `PostQueuedCompletionStatus` | the bell |
+| `IO_LAZY` | a buffer is made for a try, and given back if there was nothing | a buffer of the ring's own, given back when the record is submitted again or freed (`release`) | a receive of no bytes first | a buffer |
+| `IO_REPEATS` | nothing: the descriptor stays in the set in any case | multishot `ACCEPT` and `RECV`; what comes before the record does is kept, and closed if it never does | nothing | nothing |
+| `IO_CLOSE` | the system takes it out of the set | the core cancels each; a registered file is let go of (`forget`) | the same as `CancelIoEx` for each | the call; it waits for a call another thread is in |
+| the end of a context (`io_free`) | what is in flight ends at once | waits until the kernel has let go of every record | the same | nothing to do |
+
+A context may be refused what the first one of the hub was given. Then it
+has the next backend on the list, and the contexts work together all the
+same: they share descriptors through the hub, not through their backends.
+Who wants them all alike (the roadmap's D25) looks at `io_backend` and makes
+the hub anew by the name of the one that all can have.
+
+What the ring and the port need of the core is there: `start` may leave an
+operation in flight whose completion says how many bytes went (`io_finish`,
+which starts the rest of an `IO_ALL`); a completion of -`ECANCELED` that was
+asked for says who asked; a completion that arrives at another context's
+port -- a handle belongs to the port of the context that used it first,
+`IoDesc.first` -- is handed to its owner by `io_finish` too; and
+`sys_net_addr_system` and `sys_net_addr_encoded` are the addresses in the
+form the kernel wants.
+
+### What is settled by it
+
+Four things that a thread that waited by `sys_poll`, `sys_read_fd` and the
+rest had wrong or open, and that a context has not:
+
+* *A signal does not wake a wait on another thread.* The system runs the
+  handler on whichever thread it likes. So the handler calls `io_wake` for
+  the context that is to hear of it; that is why it may. Where the signal
+  does meet the waiting thread, `io_wait` says `IO_SIGNAL`. Until the
+  interrupt's handler does so (M11's second part) a wait of the old calls is
+  as it was ([Interrupts](#interrupts)).
+* *A descriptor closed while another thread uses it* was its caller's fault,
+  and what waited could end up on a stranger's. By `IO_CLOSE` it is an end
+  like the others. A descriptor closed past the interface (`sys_close_fd`)
+  is still the caller's fault: `epoll` finds it out only when the number is
+  used again, and then ends what waited with `-EBADF`.
+* *Two threads on one socket disturb each other on Windows*, where a call
+  that is not to wait (`NET_MSG_DONTWAIT`) switches the mode of the socket
+  and back. A context never does that: the hub makes a socket non-blocking
+  once for the process (`io_nonblocking`), or the call is overlapped.
+  `sys_net_dontwait` says which systems have the flag.
+* *A wait for nothing but a time could not be ended on Windows* (`sys_poll`
+  of no descriptors sleeps). `io_wait` waits at its port or its bell,
+  whatever is in flight.
+
+What it does not settle: a context whose owner runs on without looking. It
+hears of a wake, a completion and a close only when it next calls
+`io_wait`, so a program that computes for a second holds up a close of a
+socket it used. Another thread cannot take over its set or its ring; what a
+watchdog does about it is M15's.
+
+### Fork
+
+The child of a fork has the thread that called it alone. `io_fork_begin`
+takes the hub's lock, so that no other thread is in the middle of something
+there; `io_fork_parent` gives it back. In the child `io_fork_child` gives up
+every context without a word to the system, since the epoll set, the ring and
+the descriptors are the parent's too, and begins the caller's again, empty:
+what was in flight is in flight in the parent alone, its records are freed
+here, and the caller's timers stay.
+
+### Its tests
+
+`tests/runtime/io_test.c` asks all of this of the interface alone -- each
+kind, a cancel before, during and after, a completion against its deadline
+again and again, a wake at every moment of a sleep, a hundred connections, a
+full pool, a descriptor closed under operations of several threads -- and
+says nothing of a backend but its name (`--backend`), so that the ring and
+the port are held to the same file. `io/*` runs it on each backend, on an old
+Linux (`--old`, whose filter takes the newer calls away), without threads,
+and under the sanitizers; `tests/runtime/timer_test.c` holds the heap of
+timers to a plain list.
+
+What epoll never does and those two do, the core is held to before they are
+there, by a backend of the tests (`late`, `tests/runtime/io_late.c`): nothing
+is over as it is submitted, a completion comes some looks after its
+operation, that of a cancelled one too, the system touches the buffer until
+then, some completions come to another context than their operation's, and the
+buffer of a lazy record is the backend's.
+
 ## Asking from inside
 
 Most of this page is visible to a program through `Runtime`, which is Rune's

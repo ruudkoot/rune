@@ -1,0 +1,1705 @@
+/* Operations that wait, by their interface alone (runtime/io_ops.h): what a
+   backend has to answer, run on the one that --backend names, or the first
+   that the system gives. Every address is the loopback's or a file's in the
+   directory it runs in, which it leaves as it was.
+
+     io_test [--backend NAME] [--old] [--only TEST] [--list]
+     io_test [--backend NAME] --count WHAT N     one thing so many times, for a measure from outside
+     io_test --child                             a child that ends once its standard input does
+
+   --old: on Linux, without the calls of the system that not every version of
+   it has, or lets a program make.
+
+   A backend that makes its calls in place has nothing in flight but what a
+   helper has, and is not asked what needs more. Nor is any asked whether an
+   operation is over as it is submitted, or later, where the interface leaves
+   that to it. */
+#define _XOPEN_SOURCE 700   /* setitimer */
+#include "io_ops.h"
+
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#if defined(__linux__)
+#include <stddef.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+#endif
+#if !defined(_WIN32) && !defined(NO_SIGNALS)
+#define UNIX 1
+#include <signal.h>
+#include <sys/time.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#else
+#define UNIX 0
+#endif
+
+static int fails;   /* atomic */
+#define FAIL(...) do { printf("FAIL "); printf(__VA_ARGS__); printf(" (%s:%d)\n", __FILE__, __LINE__); fflush(stdout); \
+                       __atomic_add_fetch(&fails, 1, __ATOMIC_SEQ_CST); } while (0)
+#define CHECK(what, cond) do { if (!(cond)) FAIL("%s: %s", running, what); } while (0)
+#define SAME(what, got, want) do { int64_t g_ = (got), w_ = (want); \
+    if (g_ != w_) FAIL("%s: %s: %lld, not %lld", running, what, (long long)g_, (long long)w_); } while (0)
+#define MS INT64_C(1000000)
+
+static const char *running = "", *backend, *self;
+static IoHub *hub;
+static Io *io;
+
+static int flies(void) { return strcmp(io_backend(io), "place") != 0; }
+
+/* ---- what the tests are written with */
+static IoOp *op_on(int kind, int h, int64_t room) {
+    IoOp *op = io_op(io, kind, room);
+    if (!op) { FAIL("no memory"); exit(1); }
+    op->h = h;
+    return op;
+}
+/* what was over while another of io's was waited for (whole) */
+static IoOp *aside[64];
+static int asides;
+/* the next that is over, waiting for ten seconds at most */
+static IoOp *next_on(Io *c) {
+    int64_t until = io_now(c) + 10000 * MS;
+    if (c == io && asides > 0) {
+        IoOp *op = aside[0];
+        memmove(aside, aside + 1, (size_t)--asides * sizeof *aside);
+        return op;
+    }
+    for (;;) {
+        IoOp *op = io_take(c);
+        if (op) return op;
+        if (io_wait(c, until) & IO_ELAPSED) { FAIL("%s: nothing is over after ten seconds", running); exit(1); }
+    }
+}
+static IoOp *next(void) { return next_on(io); }
+/* op, in flight, until it is over; what is over before it is kept for next */
+static IoOp *until_over(IoOp *op) {
+    int n = asides;
+    for (int i = 0; i < n; i++) { IoOp *got = next(); if (got == op) return op; aside[asides++] = got; }
+    for (asides = 0;;) {
+        IoOp *got = next();
+        if (got == op) { asides = n; return op; }
+        if (n == (int)(sizeof aside / sizeof *aside)) { FAIL("%s: too much is over", running); exit(1); }
+        aside[n++] = got;
+    }
+}
+/* op, submitted, until it is over */
+static int64_t whole(IoOp *op) {
+    if (!io_submit(io, op)) until_over(op);
+    return op->result;
+}
+static int64_t whole_free(IoOp *op) { int64_t r = whole(op); io_op_free(op); return r; }
+/* nothing is over, and nothing comes for so many milliseconds */
+static void quiet(int ms) {
+    int64_t until = io_now(io) + ms * MS;
+    while (!(io_wait(io, until) & IO_ELAPSED)) { }
+    CHECK("nothing is over", asides == 0 && io_take(io) == NULL);
+}
+static void pair(int kind, int s[2]) { SAME("a pair of sockets", sys_net_socketpair(NET_UNIX, kind, 0, s), 0); }
+static int64_t shut(int h) { return whole_free(op_on(IO_CLOSE, h, 0)); }
+static void put(int h, const char *text) {
+    IoOp *op = op_on(IO_SEND, h, (int64_t)strlen(text));
+    memcpy(op->data, text, strlen(text));
+    SAME("a send", whole_free(op), (int64_t)strlen(text));
+}
+/* the same by the system's call, so that nothing else of io's is looked at */
+static void put_past(int h, const char *text) {
+    SAME("a send past the interface", sys_net_send(h, text, (int64_t)strlen(text), 0), (int64_t)strlen(text));
+}
+static IoOp *path_op(int kind, const char *a, const char *b) {
+    size_t n = strlen(a) + 1, m = b ? strlen(b) + 1 : 0;
+    IoOp *op = op_on(kind, -1, (int64_t)(n + m < 256 ? 256 : n + m));
+    memcpy(op->data, a, n);
+    if (b) memcpy(op->data + n, b, m);
+    return op;
+}
+/* a listener on the loopback, and its address */
+static int listener(char *addr, int *an, int backlog) {
+    static const char any[7] = { 4, 0, 0, 127, 0, 0, 1 };
+    int l = sys_net_socket(NET_INET, NET_STREAM, 0, 0);
+    SAME("bind", sys_net_bind(l, any, 7), 0);
+    SAME("listen", sys_net_listen(l, backlog), 0);
+    *an = sys_net_local(l, addr, NET_ADDR_MAX);
+    CHECK("the listener's address", *an == 7);
+    return l;
+}
+static IoOp *connecting(int s, const char *addr, int an) {
+    IoOp *op = op_on(IO_CONNECT, s, 0);
+    memcpy(op->addr, addr, (size_t)an);
+    op->alen = an;
+    return op;
+}
+static void settled(void) { SAME("nothing is left in flight", io_in_flight(io), 0); }
+
+/* ---- sockets */
+static void sockets(void) {
+    int s[2];
+    pair(NET_STREAM, s);
+    put(s[0], "hello");
+    IoOp *r = op_on(IO_RECV, s[1], 64);
+    SAME("a receive of what is there", whole(r), 5);
+    CHECK("its bytes", memcmp(r->data, "hello", 5) == 0 && r->moved == 5 && r->ended == IO_RAN);
+    if (flies()) {
+        SAME("a receive of what is not", io_submit(io, r), 0);
+        SAME("is in flight", io_in_flight(io), 1);
+        quiet(5);
+        put(s[0], "later");
+        CHECK("it comes", next() == r && r->result == 5 && memcmp(r->data, "later", 5) == 0);
+        /* told that it has been tried, it is not tried again */
+        put(s[0], "tried");
+        r->how = IO_TRIED;
+        SAME("not tried", io_submit(io, r), 0);
+        CHECK("but found", next() == r && r->result == 5);
+        r->how = 0;
+    }
+    SAME("shut", sys_net_shutdown(s[0], 1), 0);
+    SAME("the end", whole(r), 0);
+    io_op_free(r);
+    IoOp *w = op_on(IO_SEND, s[1], 1);
+    SAME("the close of an end", shut(s[0]), 0);
+    /* (Windows, whose pair is a connection of the loopback, hears of it later, as a reset) */
+    for (int i = 0; whole(w) > 0 && i < 100; i++) sys_time_sleep(1000);
+    CHECK("a send to nobody", w->result == -EPIPE || (!UNIX && (w->result == -ECONNRESET || w->result == -ECONNABORTED)));
+    io_op_free(w);
+    SAME("the close of the other", shut(s[1]), 0);
+    SAME("a receive of no socket", whole_free(op_on(IO_RECV, -1, 1)), -EBADF);
+    settled();
+}
+/* all the bytes, however they come; more than the system holds at once */
+static void all_bytes(void) {
+    enum { N = 1 << 20 };
+    int s[2];
+    if (!flies()) return;
+    pair(NET_STREAM, s);
+    IoOp *w = op_on(IO_SEND, s[0], N), *r = op_on(IO_RECV, s[1], N);
+    for (int i = 0; i < N; i++) w->data[i] = (char)(i * 7 + (i >> 9));
+    w->how = r->how = IO_ALL;
+    SAME("a send that does not fit", io_submit(io, w), 0);
+    if (!io_submit(io, r)) until_over(r);
+    until_over(w);
+    SAME("all went", w->result, N);
+    SAME("all came", r->result, N);
+    CHECK("the same", memcmp(w->data, r->data, N) == 0);
+    /* cut short by the end */
+    SAME("shut", sys_net_shutdown(s[0], 1), 0);
+    whole(r);
+    CHECK("the end cuts it short", r->result == 0 && r->moved == 0);
+    io_op_free(w);
+    io_op_free(r);
+    shut(s[0]); shut(s[1]);
+    settled();
+}
+/* no buffer while nothing is there */
+static void lazy(void) {
+    int s[2];
+    if (!flies()) return;
+    pair(NET_STREAM, s);
+    IoOp *r = io_op(io, IO_RECV, 0);
+    r->h = s[1];
+    r->n = r->room = 100;
+    r->how = IO_LAZY;
+    for (int i = 0; i < 3; i++) {
+        SAME("in flight", io_submit(io, r), 0);
+        CHECK("with no buffer", r->data == NULL);
+        put(s[0], "data");
+        CHECK("it comes with one", next() == r && r->result == 4 && r->data && memcmp(r->data, "data", 4) == 0);
+    }
+    put(s[0], "now");
+    CHECK("there already", whole(r) == 3 && memcmp(r->data, "now", 3) == 0);
+    io_submit(io, r);
+    io_cancel(io, r);
+    CHECK("cancelled without one", next() == r && r->result == -ECANCELED && !r->data);
+    io_op_free(r);
+    shut(s[0]); shut(s[1]);
+}
+/* two receives on one socket are served in turn */
+static void in_turn(void) {
+    int s[2];
+    if (!flies()) return;
+    pair(NET_DGRAM, s);
+    IoOp *r[4];
+    for (int i = 0; i < 4; i++) { r[i] = op_on(IO_RECV, s[1], 8); SAME("in flight", io_submit(io, r[i]), 0); }
+    for (int i = 0; i < 4; i++) { char t[2] = { (char)('a' + i), 0 }; put(s[0], t); }
+    for (int i = 0; i < 4; i++) {
+        IoOp *op = next();
+        int at = 0;
+        while (at < 4 && r[at] != op) at++;
+        CHECK("one of the four", at < 4 && op->result == 1);
+        /* on epoll in the order they were asked, which nobody is promised */
+        if (strcmp(io_backend(io), "epoll") == 0) CHECK("the first first", at == i && op->data[0] == 'a' + i);
+        io_op_free(op);
+    }
+    shut(s[0]); shut(s[1]);
+}
+static void datagrams(void) {
+    static const char any[7] = { 4, 0, 0, 127, 0, 0, 1 };
+    char a[NET_ADDR_MAX], b[NET_ADDR_MAX], meta[600];
+    int s = sys_net_socket(NET_INET, NET_DGRAM, 0, 0), t = sys_net_socket(NET_INET, NET_DGRAM, 0, 0);
+    SAME("bind", sys_net_bind(s, any, 7), 0);
+    SAME("bind", sys_net_bind(t, any, 7), 0);
+    sys_net_local(s, a, sizeof a);
+    sys_net_local(t, b, sizeof b);
+    IoOp *w = op_on(IO_SENDTO, s, 3), *r = op_on(IO_RECVFROM, t, 100);
+    memcpy(w->data, "one", 3);
+    memcpy(w->addr, b, 7);
+    w->alen = 7;
+    int now = flies() ? io_submit(io, r) : 1;
+    if (flies()) SAME("nothing yet", now, 0);
+    SAME("a datagram", whole(w), 3);
+    if (flies()) CHECK("comes", next() == r); else whole(r);
+    CHECK("from where it was sent", r->result == 3 && memcmp(r->data, "one", 3) == 0 && r->alen == 7 && memcmp(r->addr, a, 7) == 0);
+    io_op_free(w);
+    io_op_free(r);
+    w = op_on(IO_SENDMSG, s, 3);
+    r = op_on(IO_RECVMSG, t, 100);
+    memcpy(w->data, "two", 3);
+    w->meta = b;
+    w->mlen = 7;
+    r->meta = meta;
+    r->mroom = sizeof meta;
+    SAME("a message", whole(w), 3);
+    SAME("comes", whole(r), 3);
+    CHECK("with its address", r->mlen >= 9 && memcmp(meta + 2, a, 7) == 0 && memcmp(r->data, "two", 3) == 0);
+    io_op_free(w);
+    io_op_free(r);
+    SAME("closed", shut(s) | shut(t), 0);
+}
+static void connections(void) {
+    char addr[NET_ADDR_MAX], me[NET_ADDR_MAX];
+    int an, l = listener(addr, &an, 16), c = sys_net_socket(NET_INET, NET_STREAM, 0, 0);
+    IoOp *a = op_on(IO_ACCEPT, l, 0);
+    a->flags = 1;
+    if (flies()) SAME("nobody yet", io_submit(io, a), 0);
+    IoOp *o = connecting(c, addr, an);
+    if (flies()) {
+        int left = 2 - io_submit(io, o);
+        while (left--) next();
+        SAME("connected", o->result, 0);
+    } else {
+        SAME("connected", whole(o), 0);
+        whole(a);
+    }
+    CHECK("accepted", a->result >= 0 && a->alen >= 0);
+    CHECK("the peer is the one that connected", sys_net_local(c, me, sizeof me) == 7 && memcmp(me, a->addr, 7) == 0);
+    int s = (int)a->result;
+    SAME("it does not wait, as asked", sys_net_nonblocking(s, -1), 1);
+    put(c, "over there");
+    IoOp *r = op_on(IO_RECV, s, 100);
+    SAME("heard", whole_free(r), 10);
+    SAME("closed", shut(s) | shut(c) | shut(l), 0);
+    /* nobody listens there any more */
+    c = sys_net_socket(NET_INET, NET_STREAM, 0, 0);
+    o->h = c;
+    memcpy(o->addr, addr, 7);
+    SAME("refused", whole(o), -ECONNREFUSED);
+    CHECK("by the system", o->ended == IO_RAN);
+    shut(c);
+    io_op_free(a);
+    io_op_free(o);
+    settled();
+}
+/* a listener of the Unix domain whose queue is full: what connects waits */
+static void full_queue(void) {
+    enum { N = 6 };
+    char addr[64] = { 1, 0, 9, 'i', 'o', '_', 't', 'e', 's', 't', '.', 's' };
+    int c[N], l = sys_net_socket(NET_UNIX, NET_STREAM, 0, 0), up = 0;
+    IoOp *o[N];
+    if (!flies() || !UNIX) { sys_net_close(l); return; }
+    sys_remove("io_test.s");
+    SAME("bind", sys_net_bind(l, addr, 12), 0);
+    SAME("listen", sys_net_listen(l, 1), 0);
+    for (int i = 0; i < N; i++) {
+        c[i] = sys_net_socket(NET_UNIX, NET_STREAM, 0, 0);
+        o[i] = connecting(c[i], addr, 12);
+        if (i == N - 1) o[i]->deadline = io_now(io) + 100 * MS;
+        up += io_submit(io, o[i]);
+    }
+    CHECK("some wait", up < N - 1);
+    SAME("the last until its deadline", until_over(o[N - 1])->result, -ETIMEDOUT);
+    io_cancel(io, o[N - 2]);
+    SAME("the last but one until it is cancelled", until_over(o[N - 2])->result, -ECANCELED);
+    for (int i = 0; i < N - 2; i++) {
+        IoOp *a = op_on(IO_ACCEPT, l, 0);
+        int64_t s = -1;
+        for (int over = io_submit(io, a); s < 0;) {
+            if (!over) { IoOp *op = next(); if (op != a) { SAME("connected", op->result, 0); up++; continue; } }
+            s = a->result;
+            CHECK("accepted", s >= 0);
+        }
+        io_op_free(a);
+        shut((int)s);
+    }
+    while (up < N - 2) { SAME("connected at last", next()->result, 0); up++; }
+    for (int i = 0; i < N; i++) { io_op_free(o[i]); shut(c[i]); }
+    shut(l);
+    sys_remove("io_test.s");
+    settled();
+}
+static void readiness(void) {
+    int s[2];
+    pair(NET_STREAM, s);
+    IoOp *p = op_on(IO_POLL, s[1], 0);
+    p->events = NET_EV_WRITE;
+    SAME("ready to be written to", whole(p), NET_EV_WRITE);
+    p->events = NET_EV_READ;
+    if (flies()) {
+        IoOp *r = op_on(IO_RECV, s[1], 8);
+        SAME("nothing to read", io_submit(io, p), 0);
+        put(s[0], "x");
+        CHECK("ready", next() == p && p->result == NET_EV_READ);
+        SAME("which took nothing", whole_free(r), 1);
+        SAME("nothing again", io_submit(io, p), 0);
+        sys_net_shutdown(s[0], 1);
+        CHECK("the end is something to read", next() == p && (p->result & NET_EV_READ));
+    } else {
+        p->deadline = io_now(io) + 5 * MS;
+        SAME("nothing to read in time", whole(p), -ETIMEDOUT);
+        CHECK("said so", p->ended == IO_TIMED_OUT);
+        p->deadline = TIME_NEVER;
+        put(s[0], "x");
+        SAME("ready", whole(p), NET_EV_READ);
+    }
+    shut(s[0]);
+    CHECK("the peer is gone", whole(p) & NET_EV_READ);
+    shut(s[1]);
+    io_op_free(p);
+}
+
+/* ---- descriptors, files and paths */
+static void pipes(void) {
+    enum { N = 200000 };
+    int p[2];
+    SAME("a pipe", sys_pipe(p), 0);
+    IoOp *r = op_on(IO_READ, p[0], N), *w = op_on(IO_WRITE, p[1], N);
+    memcpy(w->data, "pipe", 4);
+    w->n = 4;
+    if (flies()) SAME("nothing to read", io_submit(io, r), 0);
+    SAME("written", whole(w), 4);
+    if (flies()) CHECK("read", next() == r); else whole(r);
+    CHECK("the same", r->result == 4 && memcmp(r->data, "pipe", 4) == 0);
+    if (flies()) {
+        for (int i = 0; i < N; i++) w->data[i] = (char)(i % 251);
+        w->n = N;
+        w->how = r->how = IO_ALL;
+        SAME("more than a pipe holds", io_submit(io, w), 0);
+        for (int left = 2 - io_submit(io, r); left--;) next();
+        CHECK("all of it", w->result == N && r->result == N && memcmp(r->data, w->data, N) == 0);
+    }
+    SAME("the writer goes", shut(p[1]), 0);
+    SAME("the end", whole(r), 0);
+    io_op_free(r);
+    SAME("the reader goes", shut(p[0]), 0);
+    SAME("a pipe", sys_pipe(p), 0);
+    shut(p[0]);
+    w->h = p[1];
+    w->n = 1;
+    SAME("a write to nobody", whole(w), -EPIPE);
+    io_op_free(w);
+    shut(p[1]);
+    settled();
+}
+static void files_as(int how) {
+    char *big = malloc(100000);
+    IoOp *o = path_op(IO_MKDIR, "io_test.d", NULL);
+    o->mode = 0777;
+    o->how = how;
+    SAME("a directory", whole(o), 0);
+    SAME("which is there now", whole_free(o) < 0, 1);
+    o = path_op(IO_OPEN, "io_test.d/a", NULL);
+    o->flags = (int)(sys_const("O_RDWR") | sys_const("O_CREAT"));
+    o->mode = 0666;
+    o->how = how;
+    int fd = (int)whole_free(o);
+    CHECK("a file", fd >= 0);
+    IoOp *w = op_on(IO_WRITE, fd, 100000), *r = op_on(IO_READ, fd, 100000);
+    for (int i = 0; i < 100000; i++) w->data[i] = big[i] = (char)(i * 13 + i / 251);
+    w->how = r->how = how | IO_ALL;
+    SAME("written", whole(w), 100000);
+    SAME("the end is where it stands", whole(r), 0);
+    r->offset = 0;
+    SAME("read from the front", whole(r), 100000);
+    CHECK("the same", memcmp(r->data, big, 100000) == 0);
+    r->offset = 99990;
+    SAME("cut short by the end", whole(r), 10);
+    CHECK("the last ten", memcmp(r->data, big + 99990, 10) == 0);
+    w->offset = 5;
+    w->n = 3;
+    memcpy(w->data, "XYZ", 3);
+    SAME("in the middle", whole(w), 3);
+    r->offset = 4;
+    r->n = 5;
+    SAME("read there", whole(r), 5);
+    CHECK("changed in the middle", r->data[0] == big[4] && memcmp(r->data + 1, "XYZ", 3) == 0 && r->data[4] == big[8]);
+    r->offset = -1;
+    r->n = 100000;
+    SAME("the descriptor stands where it stood", whole(r), 0);
+    o = op_on(IO_SYNC, fd, 0);
+    o->how = how;
+    SAME("synced", whole_free(o), 0);
+    o = op_on(IO_TRUNCATE, fd, 0);
+    o->n = 1234;
+    o->how = how;
+    SAME("cut", whole_free(o), 0);
+    o = op_on(IO_STAT, fd, IO_STAT_ROOM);
+    o->how = how;
+    SAME("asked", whole(o), 0);
+    int64_t facts[11];
+    memcpy(facts, o->data, sizeof facts);
+    CHECK("a file of so many bytes", facts[0] == 0 && facts[7] == 1234);
+    io_op_free(o);
+    io_op_free(r);
+    io_op_free(w);
+    SAME("closed", shut(fd), 0);
+    o = path_op(IO_RENAME, "io_test.d/a", "io_test.d/b");
+    o->how = how;
+    SAME("renamed", whole_free(o), 0);
+    o = path_op(IO_STAT, "io_test.d/b", NULL);
+    o->flags = 1;
+    o->how = how;
+    SAME("found by its name", whole(o), 0);
+    memcpy(facts, o->data, sizeof facts);
+    CHECK("the same file", facts[0] == 0 && facts[7] == 1234);
+    memcpy(o->data, "io_test.d/a", 12);
+    SAME("and not by the old one", whole_free(o), -ENOENT);
+    if (UNIX) {
+        o = path_op(IO_LINK, "io_test.d/b", "io_test.d/c");
+        SAME("linked", whole_free(o), 0);
+        o = path_op(IO_SYMLINK, "b", "io_test.d/d");
+        SAME("linked by name", whole_free(o), 0);
+        o = path_op(IO_STAT, "io_test.d/d", NULL);
+        SAME("a link", whole(o), 0);
+        memcpy(facts, o->data, sizeof facts);
+        CHECK("itself", facts[0] == 2);
+        io_op_free(o);
+        SAME("gone", whole_free(path_op(IO_UNLINK, "io_test.d/c", NULL)) | whole_free(path_op(IO_UNLINK, "io_test.d/d", NULL)), 0);
+    }
+    o = path_op(IO_UNLINK, "io_test.d/b", NULL);
+    o->how = how;
+    SAME("gone", whole_free(o), 0);
+    o = path_op(IO_RMDIR, "io_test.d", NULL);
+    o->how = how;
+    SAME("the directory too", whole_free(o), 0);
+    free(big);
+    settled();
+}
+static void files(void) { files_as(0); }
+static void files_by_helpers(void) { files_as(IO_SLOW); }
+/* a device that has no readiness */
+static void devices(void) {
+    if (!UNIX) return;
+    int fd = sys_openf("/dev/null", (int)sys_const("O_RDWR"), 0);
+    IoOp *op = op_on(IO_READ, fd, 10);
+    SAME("the end", whole(op), 0);
+    op->how = IO_TRIED;
+    SAME("tried or not", whole_free(op), 0);
+    op = op_on(IO_WRITE, fd, 10);
+    SAME("written", whole_free(op), 10);
+    op = op_on(IO_POLL, fd, 0);
+    op->events = NET_EV_READ | NET_EV_WRITE;
+    op->how = IO_TRIED;
+    SAME("always ready", whole_free(op), NET_EV_READ | NET_EV_WRITE);
+    shut(fd);
+}
+/* a child that runs until *end is closed */
+static int child_until(int *end) {
+    char *argv[3];
+    int p[2], fds[3] = { -1, -1, -1 };
+    SAME("a pipe", sys_pipe(p), 0);
+    SAME("not the child's", sys_fcntl(p[1], (int)sys_const("F_SETFD"), (int)sys_const("FD_CLOEXEC")), 0);
+    fds[0] = p[0];
+    argv[0] = (char *)self; argv[1] = (char *)"--child"; argv[2] = NULL;
+    int64_t pid = sys_spawn(self, argv, NULL, 0, fds);
+    CHECK("a child", pid > 0);
+    sys_close_fd(p[0]);
+    *end = p[1];
+    return (int)pid;
+}
+static void children(void) {
+    int64_t out[3];
+    int end, pid = child_until(&end);
+    IoOp *op = op_on(IO_CHILD, pid, 0);
+    if (flies()) {
+        SAME("it runs", io_submit(io, op), 0);
+        quiet(20);
+        sys_close_fd(end);
+        CHECK("until it ends", next() == op);
+    } else {
+        sys_close_fd(end);
+        whole(op);
+    }
+    SAME("as it does", op->result, 0);
+    SAME("and again, as it has ended before", whole(op), 0);
+    SAME("it is there to be waited for", sys_waitpid(pid, 1, out), 0);
+    CHECK("with its status", out[0] == pid && out[1] == 0 && out[2] == 7);
+    SAME("and once only", whole(op), -ECHILD);
+    pid = child_until(&end);
+    op->h = pid;
+    op->deadline = io_now(io) + 10 * MS;
+    SAME("one that runs on", whole(op), -ETIMEDOUT);
+    op->deadline = TIME_NEVER;
+    if (flies()) {
+        SAME("still", io_submit(io, op), 0);
+        io_cancel(io, op);
+        CHECK("cancelled", next() == op && op->result == -ECANCELED);
+    }
+    sys_kill(pid, 9);
+    SAME("killed", whole(op), 0);
+    sys_waitpid(pid, 0, out);
+    sys_close_fd(end);
+    io_op_free(op);
+    settled();
+}
+
+/* ---- calls on helpers */
+typedef struct { int open, began; } Gate;   /* atomic */
+static int64_t through_gate(void *data, int64_t room) {
+    Gate *g;
+    memcpy(&g, data, sizeof g);
+    __atomic_add_fetch(&g->began, 1, __ATOMIC_SEQ_CST);
+    while (!__atomic_load_n(&g->open, __ATOMIC_SEQ_CST)) sys_time_sleep(200);
+    ((char *)data)[room - 1] = 'z';
+    return 42;
+}
+static int64_t doubled(void *data, int64_t room) {
+    int64_t n;
+    (void)room;
+    memcpy(&n, data, sizeof n);
+    n *= 2;
+    memcpy(data, &n, sizeof n);
+    return n;
+}
+static int dropped;   /* atomic */
+static void count_drop(int64_t result, void *data, int64_t room) {
+    (void)data; (void)room;
+    __atomic_add_fetch(&dropped, (int)result, __ATOMIC_SEQ_CST);
+}
+static IoOp *gated(Gate *g) {
+    IoOp *op = op_on(IO_CALL, -1, 64);
+    memcpy(op->data, &g, sizeof g);
+    op->call = through_gate;
+    return op;
+}
+static void until_began(Gate *g, int n) {
+    int64_t until = sys_clock_ns() + 10000 * MS;
+    while (__atomic_load_n(&g->began, __ATOMIC_SEQ_CST) < n) {
+        if (sys_clock_ns() > until) { FAIL("%s: no helper began", running); exit(1); }
+        sys_time_sleep(200);
+    }
+}
+static void calls(void) {
+    for (int64_t i = 0; i < 50; i++) {
+        IoOp *op = op_on(IO_CALL, -1, 8);
+        memcpy(op->data, &i, 8);
+        op->call = doubled;
+        SAME("a call's result", whole(op), 2 * i);
+        int64_t n;
+        memcpy(&n, op->data, 8);
+        SAME("and what it wrote", n, 2 * i);
+        io_op_free(op);
+    }
+    settled();
+}
+static void full_pool(void) {
+    enum { N = 7, HELPERS = 2 };
+    IoHubOptions options = { backend, HELPERS };
+    IoHub *h = io_hub_new(&options);
+    Io *was = io;
+    if (!flies()) { io_hub_free(h); return; }
+    io = io_new(h, NULL);
+    Gate g = { 0, 0 };
+    IoOp *op[N];
+    for (int i = 0; i < N; i++) { op[i] = gated(&g); SAME("a call that waits", io_submit(io, op[i]), 0); }
+    until_began(&g, HELPERS);
+    quiet(5);
+    SAME("no more than there are helpers", __atomic_load_n(&g.began, __ATOMIC_SEQ_CST), HELPERS);
+    /* one in the queue ends at once, and never begins */
+    io_cancel(io, op[4]);
+    CHECK("cancelled in the queue", io_take(io) == op[4] && op[4]->result == -ECANCELED && op[4]->ended == IO_CANCELLED);
+    op[N - 1]->deadline = io_now(io);   /* (too late: it is submitted) */
+    /* one that a helper is in ends when it ends, unless nobody needs to know */
+    io_cancel(io, op[0]);
+    quiet(5);
+    /* sockets go on while every helper is taken */
+    int s[2];
+    pair(NET_STREAM, s);
+    put(s[0], "on");
+    SAME("what needs no helper goes on", whole_free(op_on(IO_RECV, s[1], 8)), 2);
+    shut(s[0]); shut(s[1]);
+    __atomic_store_n(&g.open, 1, __ATOMIC_SEQ_CST);
+    for (int i = 0; i < N - 1; i++) {
+        IoOp *o = next();
+        SAME("each ends, the cancelled one that ran too", o->result, 42);
+        CHECK("as it ran", o->ended == IO_RAN && o->data[63] == 'z');
+    }
+    SAME("all but the one", __atomic_load_n(&g.began, __ATOMIC_SEQ_CST), N - 1);
+    for (int i = 0; i < N; i++) io_op_free(op[i]);
+    settled();
+    io_free(io);
+    io_hub_free(h);
+    io = was;
+}
+/* a call that nobody needs to know the end of, and one nobody waits for */
+static void left_calls(void) {
+    if (!flies()) return;
+    static Gate g;
+    g.open = g.began = 0;
+    __atomic_store_n(&dropped, 0, __ATOMIC_SEQ_CST);
+    IoOp *a = gated(&g), *b = gated(&g), *c = gated(&g);
+    a->how = b->how = IO_MAY_LEAVE;
+    a->drop = b->drop = c->drop = count_drop;
+    io_submit(io, a);
+    io_submit(io, c);
+    until_began(&g, 2);
+    b->deadline = io_now(io) + 100 * MS;
+    SAME("submitted in time", io_submit(io, b), 0);
+    until_began(&g, 3);
+    io_cancel(io, a);
+    CHECK("over at once", io_take(io) == a && a->result == -ECANCELED && a->data == NULL);
+    CHECK("at its deadline", next() == b && b->result == -ETIMEDOUT && b->ended == IO_TIMED_OUT && b->data == NULL);
+    io_abandon(io, c);
+    settled();
+    io_op_free(a);
+    io_op_free(b);
+    SAME("nothing dropped yet", __atomic_load_n(&dropped, __ATOMIC_SEQ_CST), 0);
+    __atomic_store_n(&g.open, 1, __ATOMIC_SEQ_CST);
+    for (int i = 0; i < 20000 && __atomic_load_n(&dropped, __ATOMIC_SEQ_CST) < 3 * 42; i++) sys_time_sleep(200);
+    SAME("each result is given back once", __atomic_load_n(&dropped, __ATOMIC_SEQ_CST), 3 * 42);
+    /* on memory of the caller's, which no helper may keep: the record, and
+       what waits for it, stay until the helper is done */
+    char mine[64];
+    Gate *own = &g;
+    g.open = g.began = 0;
+    IoOp *d = op_on(IO_CALL, -1, 0);
+    memcpy(mine, &own, sizeof own);
+    d->data = mine;
+    d->room = sizeof mine;
+    d->call = through_gate;
+    d->how = IO_MAY_LEAVE;
+    io_submit(io, d);
+    until_began(&g, 1);
+    io_cancel(io, d);
+    quiet(2);
+    SAME("in flight still", io_in_flight(io), 1);
+    __atomic_store_n(&g.open, 1, __ATOMIC_SEQ_CST);
+    CHECK("until it is done", next() == d && d->result == 42 && mine[63] == 'z');
+    io_op_free(d);
+    quiet(1);
+}
+
+/* ---- ends that are asked for */
+static void cancels(void) {
+    int s[2];
+    if (!flies()) return;
+    pair(NET_STREAM, s);
+    IoOp *r = op_on(IO_RECV, s[1], 8);
+    /* before anything is looked at */
+    io_submit(io, r);
+    io_cancel(io, r);
+    CHECK("before", next() == r && r->result == -ECANCELED && r->ended == IO_CANCELLED);
+    /* while the owner has slept on it */
+    io_submit(io, r);
+    quiet(3);
+    io_cancel(io, r);
+    io_cancel(io, r);
+    CHECK("during", next() == r && r->ended == IO_CANCELLED);
+    quiet(1);
+    /* the data is there and the end is known, but not taken */
+    io_submit(io, r);
+    put_past(s[0], "first");
+    int64_t until = io_now(io) + 10000 * MS;
+    while (!(io_wait(io, until) & (IO_OVER | IO_ELAPSED))) { }
+    io_cancel(io, r);
+    CHECK("after: it stays as it ended", next() == r && r->result == 5 && r->ended == IO_RAN);
+    io_cancel(io, r);
+    quiet(1);
+    /* the data has come and nobody has looked: one of the two, and no byte
+       lost */
+    io_submit(io, r);
+    put(s[0], "second");
+    io_cancel(io, r);
+    CHECK("between", next() == r);
+    if (r->ended == IO_CANCELLED) SAME("the bytes are there still", whole(r), 6);
+    else SAME("the bytes came", r->result, 6);
+    /* the other operations of the socket go on */
+    IoOp *q = op_on(IO_RECV, s[1], 8);
+    io_submit(io, r);
+    io_submit(io, q);
+    io_cancel(io, r);
+    CHECK("the one", next() == r);
+    put(s[0], "third");
+    CHECK("and not the other", next() == q && q->result == 5);
+    io_op_free(r);
+    io_op_free(q);
+    shut(s[0]); shut(s[1]);
+    settled();
+}
+static void deadlines(void) {
+    int s[2];
+    pair(NET_STREAM, s);
+    IoOp *r = op_on(IO_RECV, s[1], 100);
+    /* one that has passed fails what would not have waited */
+    put(s[0], "ready");
+    r->deadline = io_now(io) - 1;
+    SAME("past already", io_submit(io, r), 1);
+    CHECK("not tried", r->result == -ETIMEDOUT && r->ended == IO_TIMED_OUT);
+    r->deadline = io_now(io) + 10000 * MS;
+    SAME("the bytes are there still", whole(r), 5);
+    int64_t t = io_now(io);
+    r->deadline = t + 20 * MS;
+    SAME("in time", whole(r), -ETIMEDOUT);
+    t = io_now(io) - t;
+    CHECK("not before its time", t >= 20 * MS);
+    CHECK("nor long after", t < 5000 * MS);
+    /* some of what was asked for has come: it is not lost */
+    if (flies()) {
+        r->how = IO_ALL;
+        r->deadline = io_now(io) + 100 * MS;
+        SAME("not all", io_submit(io, r), 0);
+        put(s[0], "some");
+        CHECK("late", next() == r && r->result == -ETIMEDOUT);
+        CHECK("with what had come", r->moved == 4 && memcmp(r->data, "some", 4) == 0);
+        r->how = 0;
+        /* a deadline that is not met is taken back */
+        r->deadline = io_now(io) + 2000 * MS;
+        io_submit(io, r);
+        put(s[0], "early");
+        CHECK("in time", next() == r && r->result == 5);
+        quiet(5);
+    }
+    io_op_free(r);
+    shut(s[0]); shut(s[1]);
+    settled();
+}
+/* a completion against a deadline and a cancel, again and again: an
+   operation ends once, and every byte sent is received once */
+static void races(void) {
+    int s[2];
+    int64_t sent = 0, came = 0;
+    uint32_t seed = 7;
+    int timed = 0, ran = 0;
+    if (!flies()) return;
+    pair(NET_STREAM, s);
+    IoOp *r = op_on(IO_RECV, s[1], 100);
+    for (int i = 0; i < 3000; i++) {
+        seed = seed * 1664525u + 1013904223u;
+        uint32_t k = seed >> 16;
+        r->deadline = io_now(io) + k % 40 * 1000;
+        int over = io_submit(io, r);
+        if (k & 64) { put(s[0], "x"); sent++; }
+        if (!over && (k & 128) && (k & 1)) io_cancel(io, r);
+        if (!over) CHECK("one end", next() == r);
+        CHECK("and no other", io_take(io) == NULL);
+        if (r->ended == IO_RAN) { came += r->result; ran++; } else { SAME("nothing with it", r->moved, 0); timed++; }
+    }
+    r->deadline = TIME_NEVER;
+    if (came < sent) came += whole(r);
+    SAME("every byte once", came, sent);
+    CHECK("both ways", timed > 10 && ran > 10);
+    io_op_free(r);
+    shut(s[0]); shut(s[1]);
+    settled();
+}
+/* who asked has gone: the record stays until the system lets go of it */
+static void abandoned(void) {
+    int s[2], an;
+    char addr[NET_ADDR_MAX];
+    if (!flies()) return;
+    pair(NET_STREAM, s);
+    IoOp *r = op_on(IO_RECV, s[1], 1000);
+    io_submit(io, r);
+    io_abandon(io, r);
+    quiet(2);
+    put(s[0], "for the next");
+    SAME("the next one gets it", whole_free(op_on(IO_RECV, s[1], 100)), 12);
+    /* over, and not taken */
+    r = op_on(IO_RECV, s[1], 1000);
+    io_submit(io, r);
+    put_past(s[0], "x");
+    while (!(io_wait(io, TIME_NEVER) & IO_OVER)) { }
+    io_abandon(io, r);
+    CHECK("not given", io_take(io) == NULL);
+    shut(s[0]); shut(s[1]);
+    /* a socket that was accepted for nobody is closed */
+    int l = listener(addr, &an, 4), c = sys_net_socket(NET_INET, NET_STREAM, 0, 0);
+    IoOp *a = op_on(IO_ACCEPT, l, 0), *o = connecting(c, addr, an);
+    io_submit(io, a);
+    io_submit(io, o);
+    /* both are over, and only the connection is taken */
+    while (io_in_flight(io) > 0) if (io_wait(io, io_now(io) + 10000 * MS) & IO_ELAPSED) { FAIL("no connection"); exit(1); }
+    io_abandon(io, a);
+    IoOp *left = io_take(io);
+    CHECK("only the connection is left", left == NULL || left == o);
+    SAME("connected", o->result, 0);
+    io_op_free(o);
+    r = op_on(IO_RECV, c, 1);
+    shut(l);
+    int64_t got = whole_free(r);
+    CHECK("its peer hears so", got == 0 || got == -ECONNRESET);
+    shut(c);
+    settled();
+}
+
+/* ---- the closing of a descriptor that something waits for */
+static void closes(void) {
+    int s[2];
+    if (!flies()) return;
+    pair(NET_STREAM, s);
+    IoOp *r = op_on(IO_RECV, s[1], 8), *p = op_on(IO_POLL, s[1], 0), *c = op_on(IO_CLOSE, s[1], 0);
+    p->events = NET_EV_READ;
+    io_submit(io, r);
+    io_submit(io, p);
+    int over = io_submit(io, c), n = 0;
+    for (int left = 3 - over; left--;) {
+        IoOp *op = next();
+        if (op == c) { SAME("closed last", n, 2); continue; }
+        CHECK("under it", op->result == -EBADF && op->ended == IO_CLOSED);
+        n++;
+    }
+    SAME("closed", c->result, 0);
+    IoOp *w = op_on(IO_SEND, s[0], 1);
+    SAME("the peer finds it gone", whole_free(w), -EPIPE);
+    /* the number is another socket's now, and its operations are its own */
+    int t[2];
+    pair(NET_STREAM, t);
+    int again = t[0] == s[1] ? 0 : t[1] == s[1] ? 1 : -1;
+    if (again >= 0) {
+        r->h = t[again];
+        io_submit(io, r);
+        put(t[1 - again], "new");
+        CHECK("the new one's", next() == r && r->result == 3);
+    }
+    shut(t[0]); shut(t[1]); shut(s[0]);
+    /* what is not open */
+    c->h = 1000000;
+    CHECK("no descriptor", whole(c) < 0);
+    io_op_free(r); io_op_free(p); io_op_free(c);
+    settled();
+}
+/* a copy keeps what was closed open, and the number is given again: what the
+   system still says of the old one is nobody's */
+static void copies(void) {
+    int p[2], q[2];
+    if (!flies() || !UNIX) return;
+    SAME("a pipe", sys_pipe(p), 0);
+    IoOp *r = op_on(IO_READ, p[0], 8), *w;
+    io_submit(io, r);
+    int copy = sys_dup(p[0]);
+    SAME("closed", shut(p[0]), 0);
+    CHECK("under it", next() == r && r->ended == IO_CLOSED);
+    SAME("a pipe", sys_pipe(q), 0);
+    CHECK("the number again", q[0] == p[0]);
+    r->h = q[0];
+    SAME("nothing there", io_submit(io, r), 0);
+    w = op_on(IO_WRITE, p[1], 1);
+    IoOp *q0 = op_on(IO_POLL, q[0], 0);
+    q0->events = NET_EV_READ;
+    SAME("nor for a wait", io_submit(io, q0), 0);
+    SAME("to the old one", whole(w), 1);
+    quiet(5);
+    io_cancel(io, q0);
+    CHECK("which waits on", next() == q0 && q0->ended == IO_CANCELLED);
+    io_op_free(q0);
+    w->h = q[1];
+    SAME("to the new one", whole(w), 1);
+    CHECK("comes", next() == r && r->result == 1);
+    shut(copy); shut(p[1]);
+    /* closed by who does not know better: what waits is told once the number
+       is used again, and the new one is served */
+    IoOp *old = op_on(IO_READ, q[0], 8);
+    io_submit(io, old);
+    sys_close_fd(q[0]);
+    SAME("a pipe", sys_pipe(p), 0);
+    CHECK("the number again", p[0] == q[0]);
+    r->h = p[0];
+    r->how = IO_TRIED;
+    if (strcmp(io_backend(io), "epoll") == 0) {
+        SAME("nothing there", io_submit(io, r), 0);
+        CHECK("the old one is told", next() == old && old->result == -EBADF);
+        w->h = p[1];
+        SAME("to the new one", whole(w), 1);
+        CHECK("comes", next() == r && r->result == 1);
+    } else { io_cancel(io, old); next(); }
+    io_op_free(old); io_op_free(r); io_op_free(w);
+    shut(p[0]); shut(p[1]); shut(q[1]);
+    settled();
+}
+/* a helper is at work on it: the close waits for that, and for what is in the
+   queue only until it has been taken out */
+static void close_waits(void) {
+    if (!flies()) return;
+    IoHubOptions options = { backend, 1 };
+    IoHub *h = io_hub_new(&options);
+    Io *was = io;
+    int p[2];
+    SAME("a pipe", sys_pipe(p), 0);
+    io = io_new(h, NULL);
+    Gate g = { 0, 0 };
+    IoOp *in = gated(&g), *sync[3];
+    io_submit(io, in);
+    until_began(&g, 1);
+    for (int i = 0; i < 3; i++) { sync[i] = op_on(IO_SYNC, p[0], 0); sync[i]->how = IO_SLOW; SAME("queued", io_submit(io, sync[i]), 0); }
+    IoOp *shuts = op_on(IO_CLOSE, p[0], 0);
+    SAME("the queue is given up", io_submit(io, shuts), 1);
+    SAME("and it is closed", shuts->result, 0);
+    io_op_free(shuts);
+    for (int i = 0; i < 3; i++) {
+        CHECK("in the order they were asked", io_take(io) == sync[i] && sync[i]->ended == IO_CLOSED);
+        io_op_free(sync[i]);
+    }
+    __atomic_store_n(&g.open, 1, __ATOMIC_SEQ_CST);
+    CHECK("the helper goes on", next() == in && in->result == 42);
+    io_op_free(in);
+    shut(p[1]);
+    io_free(io);
+    io_hub_free(h);
+    io = was;
+
+    IoOp *o = path_op(IO_OPEN, "io_test.f", NULL);
+    o->flags = (int)(sys_const("O_RDWR") | sys_const("O_CREAT"));
+    o->mode = 0666;
+    int fd = (int)whole_free(o), n = 0;
+    enum { N = 40 };
+    IoOp *w[N], *c = op_on(IO_CLOSE, fd, 0);
+    for (int i = 0; i < N; i++) {
+        w[i] = op_on(IO_WRITE, fd, 50000);
+        memset(w[i]->data, 'a', 50000);
+        w[i]->offset = i * 50000;
+        w[i]->how = IO_SLOW;
+        SAME("a helper's", io_submit(io, w[i]), 0);
+    }
+    int over = io_submit(io, c), late = 0;
+    for (int left = N + 1 - over; left--;) {
+        IoOp *op = next();
+        if (op == c) { SAME("the close is last", n, N); continue; }
+        n++;
+        if (op->ended == IO_CLOSED) late++; else SAME("written before it was closed", op->result, 50000);
+    }
+    SAME("closed", c->result, 0);
+    CHECK("some of each, or all of one", late >= 0 && late <= N);
+    for (int i = 0; i < N; i++) io_op_free(w[i]);
+    io_op_free(c);
+    SAME("gone", whole_free(path_op(IO_UNLINK, "io_test.f", NULL)), 0);
+    settled();
+}
+
+/* ---- timers and wakes */
+static void timers(void) {
+    Timer t[6] = { { 0 } };
+    int64_t begin = io_now(io);
+    static const int after[6] = { 30, 10, 20, 10, 5, 40 };
+    static const int order[4] = { 1, 3, 2, 0 };
+    for (int i = 0; i < 6; i++) SAME("set", io_timer_set(io, &t[i], begin + after[i] * MS), 0);
+    io_timer_clear(io, &t[4]);
+    io_timer_set(io, &t[5], begin + 50 * MS);
+    for (int i = 0; i < 4;) {
+        int got = io_wait(io, TIME_NEVER);
+        Timer *d = io_due(io);
+        CHECK("due", (got & IO_DUE) && d);
+        for (; d; d = io_due(io), i++) {
+            CHECK("in order", i < 4 && d == &t[order[i]]);
+            CHECK("not before its time", io_now(io) >= d->at);
+        }
+    }
+    io_timer_clear(io, &t[5]);
+    SAME("until", io_wait(io, io_now(io) + 2 * MS), IO_ELAPSED);
+    SAME("only to look", io_wait(io, 0), IO_ELAPSED);
+    /* due, and taken back before it is given; and set again */
+    io_timer_set(io, &t[0], io_now(io));
+    io_timer_set(io, &t[1], io_now(io));
+    CHECK("due", io_wait(io, 0) & IO_DUE);
+    io_timer_clear(io, &t[0]);
+    io_timer_set(io, &t[1], io_now(io) + 3 * MS);
+    CHECK("neither", io_due(io) == NULL);
+    CHECK("the one that was set again", (io_wait(io, TIME_NEVER) & IO_DUE) && io_due(io) == &t[1] && !io_due(io));
+}
+typedef struct { Io *io; int n, done, said, heard; } Caller;   /* said, heard: atomic */
+static void caller(SysThread *self, void *arg) {
+    Caller *c = arg;
+    (void)self;
+    for (int i = 1; i <= c->n; i++) {
+        __atomic_store_n(&c->said, i, __ATOMIC_SEQ_CST);
+        io_wake(c->io, NULL);
+        /* now and then once the owner is asleep, else as it goes to sleep */
+        if (i % 64 == 0) sys_time_sleep(300);
+        while (__atomic_load_n(&c->heard, __ATOMIC_SEQ_CST) < i) { }
+    }
+}
+/* no wake is lost: each is said once the one before has been heard, and who
+   waits, waits for that alone */
+static void wakes(void) {
+    io_wake(io, NULL);
+    io_wake(io, NULL);
+    SAME("before the wait", io_wait(io, TIME_NEVER), IO_WOKEN);
+    SAME("and heard once", io_wait(io, 0), IO_ELAPSED);
+    Caller c = { io, 20000, 0, 0, 0 };
+    SysThread *t = sys_thread_start(caller, &c, 1 << 16);
+    if (!t) return;
+    while (c.done < c.n) {
+        int got = io_wait(io, io_now(io) + 20000 * MS);
+        if (got & IO_ELAPSED) { FAIL("wakes: lost, after %d", c.done); exit(1); }
+        int said = __atomic_load_n(&c.said, __ATOMIC_SEQ_CST);
+        if (said > c.done) { c.done = said; __atomic_store_n(&c.heard, said, __ATOMIC_SEQ_CST); }
+    }
+    sys_thread_join(t);
+    io_wait(io, 0);
+}
+/* many threads at once, each with a word of its own */
+enum { CALLERS = 6 };
+static void many_wakes(void) {
+    static Caller c[CALLERS];
+    SysThread *t[CALLERS];
+    int left = CALLERS;
+    memset(c, 0, sizeof c);
+    for (int i = 0; i < CALLERS; i++) {
+        c[i].io = io;
+        c[i].n = 2000;
+        t[i] = sys_thread_start(caller, &c[i], 1 << 16);
+        if (!t[i]) return;
+    }
+    while (left) {
+        if (io_wait(io, io_now(io) + 20000 * MS) & IO_ELAPSED) { FAIL("many wakes: lost"); exit(1); }
+        left = 0;
+        for (int i = 0; i < CALLERS; i++) {
+            int said = __atomic_load_n(&c[i].said, __ATOMIC_SEQ_CST);
+            if (said > c[i].done) { c[i].done = said; __atomic_store_n(&c[i].heard, said, __ATOMIC_SEQ_CST); }
+            left += c[i].done < c[i].n;
+        }
+    }
+    for (int i = 0; i < CALLERS; i++) sys_thread_join(t[i]);
+    io_wait(io, 0);
+}
+#if UNIX
+static Io *signalled;
+static volatile sig_atomic_t signals;
+static void on_signal(int n) { (void)n; signals++; if (signalled) io_wake(signalled, NULL); }
+static void send_signal(SysThread *self, void *arg) { (void)self; (void)arg; sys_time_sleep(20000); raise(SIGUSR1); }
+#endif
+/* a signal ends the wait it comes to; and one that another thread takes
+   ends it too, where its handler wakes the context */
+static void signals_wake(void) {
+#if UNIX
+    struct sigaction a, old;
+    memset(&a, 0, sizeof a);
+    a.sa_handler = on_signal;
+    a.sa_flags = SA_RESTART;
+    sigaction(SIGALRM, &a, &old);
+    sigaction(SIGUSR1, &a, NULL);
+    signals = 0;
+    signalled = NULL;
+    /* (again and again, so that one finds the wait) */
+    struct itimerval in = { { 0, 20000 }, { 0, 20000 } }, none = { { 0, 0 }, { 0, 0 } };
+    SysBell *b = sys_bell_new();
+    if (sys_bell_wait(b, 0) != -ENOSYS) {   /* else a nap at a time, which tells of none */
+        setitimer(ITIMER_REAL, &in, NULL);
+        CHECK("the wait's own", io_wait(io, io_now(io) + 10000 * MS) == IO_SIGNAL && signals > 0);
+        setitimer(ITIMER_REAL, &none, NULL);
+    }
+    sys_bell_free(b);
+    signals = 1;
+    signalled = io;
+    SysThread *t = sys_thread_start(send_signal, NULL, 1 << 16);   /* raise: that thread takes it */
+    if (t) {
+        CHECK("another thread's", io_wait(io, io_now(io) + 10000 * MS) == IO_WOKEN && signals == 2);
+        sys_thread_join(t);
+    }
+    sigaction(SIGALRM, &old, NULL);
+    signal(SIGUSR1, SIG_DFL);
+#endif
+}
+
+/* ---- a hundred connections, both ends of each here */
+static void hundred(void) {
+    enum { N = 100, ROUNDS = 20 };
+    char addr[NET_ADDR_MAX];
+    int an, l, c[N], s[N], up = 0, in = 0, rounds[2 * N];
+    if (!flies()) return;
+    l = listener(addr, &an, N);
+    IoOp *a = op_on(IO_ACCEPT, l, 0), *o[N], *r[2 * N], *w[2 * N];
+    a->how = IO_REPEATS;
+    for (int i = 0; i < N; i++) {
+        c[i] = sys_net_socket(NET_INET, NET_STREAM, 0, 0);
+        o[i] = connecting(c[i], addr, an);
+        if (io_submit(io, o[i])) { SAME("connected", o[i]->result, 0); up++; }
+    }
+    int over = io_submit(io, a);
+    while (up < N || in < N) {
+        IoOp *op = over ? a : next();
+        over = 0;
+        if (op == a) {
+            CHECK("accepted", a->result >= 0);
+            s[in++] = (int)a->result;
+            if (in < N) over = io_submit(io, a);
+        } else { SAME("connected", op->result, 0); up++; }
+    }
+    /* what one end hears it says back, until each has heard so often; the
+       ends at c speak first. What it says may be heard before it is known to
+       have gone, and what it hears then stays until that is known (held) */
+    int64_t total = 0, want = 0;
+    int sending[2 * N] = { 0 }, held[2 * N] = { 0 };
+    int left = 0, ndone = 0;
+    static IoOp *done[4 * N];   /* over as they were submitted */
+#define SUBMIT(op) do { if (io_submit(io, (op))) done[ndone++] = (op); left++; } while (0)
+    for (int i = 0; i < 2 * N; i++) {
+        int h = i < N ? c[i] : s[i - N];
+        r[i] = op_on(IO_RECV, h, 64);
+        w[i] = op_on(IO_SEND, h, 64);
+        r[i]->who = w[i]->who = (uint64_t)i;
+        r[i]->how = i % 2 ? 0 : IO_REPEATS;
+        r[i]->deadline = i % 3 ? TIME_NEVER : io_now(io) + 60000 * MS;
+        rounds[i] = 0;
+        want += ROUNDS;
+    }
+    for (int i = 0; i < 2 * N; i++) {
+        if (i < N) { w[i]->n = 1 + i % 64; sending[i] = 1; SUBMIT(w[i]); }
+        SUBMIT(r[i]);
+    }
+    while (left > 0) {
+        IoOp *op = ndone ? done[--ndone] : next();
+        int i = (int)op->who;
+        left--;
+        if (op == w[i]) {
+            SAME("all of a message", op->result, op->n);
+            sending[i] = 0;
+            if (!held[i]) continue;
+            held[i] = 0;
+            op = r[i];
+        } else if (sending[i]) { held[i] = 1; continue; }
+        if (op->result <= 0) { SAME("a message", op->result, 1); continue; }
+        total++;
+        rounds[i]++;
+        if (i >= N || rounds[i] < ROUNDS) {
+            w[i]->n = op->result;
+            memcpy(w[i]->data, op->data, (size_t)op->result);
+            sending[i] = 1;
+            SUBMIT(w[i]);
+        }
+        if (rounds[i] < ROUNDS) SUBMIT(op);
+    }
+#undef SUBMIT
+    SAME("every message", total, want);
+    for (int i = 0; i < 2 * N; i++) { SAME("each its own", rounds[i], ROUNDS); io_op_free(r[i]); io_op_free(w[i]); }
+    for (int i = 0; i < N; i++) { io_op_free(o[i]); shut(c[i]); shut(s[i]); }
+    io_op_free(a);
+    shut(l);
+    settled();
+}
+
+/* ---- several contexts */
+typedef struct { int h, state; SysThread *thread; int64_t result; int ended; } Waiter;   /* state: atomic */
+static void waiter(SysThread *self, void *arg) {
+    Waiter *w = arg;
+    (void)self;
+    Io *mine = io_new(hub, NULL);
+    IoOp *op = io_op(mine, IO_RECV, 8);
+    op->h = w->h;
+    int over = io_submit(mine, op);
+    __atomic_store_n(&w->state, 1, __ATOMIC_SEQ_CST);
+    if (!over) next_on(mine);
+    w->result = op->result;
+    w->ended = op->ended;
+    io_op_free(op);
+    io_free(mine);
+    __atomic_store_n(&w->state, 2, __ATOMIC_SEQ_CST);
+}
+/* a socket that other contexts wait on is closed: they are told first */
+static void closed_elsewhere(void) {
+    enum { N = 3 };
+    if (!flies()) return;
+    for (int round = 0; round < 20; round++) {
+        int s[2];
+        Waiter w[N];
+        pair(NET_STREAM, s);
+        for (int i = 0; i < N; i++) {
+            w[i].h = s[1];
+            w[i].state = 0;
+            w[i].thread = sys_thread_start(waiter, &w[i], 1 << 17);
+        }
+        for (int i = 0; i < N; i++) while (!__atomic_load_n(&w[i].state, __ATOMIC_SEQ_CST)) sys_time_sleep(50);
+        IoOp *r = op_on(IO_RECV, s[1], 8), *c = op_on(IO_CLOSE, s[1], 0);
+        if (round % 2) io_submit(io, r);
+        int over = io_submit(io, c);
+        if (round % 2) CHECK("its own first", next() == r && r->ended == IO_CLOSED);
+        if (!over) CHECK("then the close", next() == c);
+        SAME("closed", c->result, 0);
+        io_op_free(r);
+        io_op_free(c);
+        for (int i = 0; i < N; i++) {
+            sys_thread_join(w[i].thread);
+            CHECK("its operation ended for that", w[i].ended == IO_CLOSED && w[i].result == -EBADF);
+        }
+        shut(s[0]);
+    }
+    settled();
+}
+/* from when it is to be closed on, a descriptor is closed for everybody, and
+   the close waits for every context that has used it to hear so, or to go.
+   (Both contexts are this thread's, so that each step is seen.) */
+static void closing(void) {
+    if (!flies()) return;
+    for (int goes = 0; goes < 2; goes++) {
+        int s[2];
+        pair(NET_STREAM, s);
+        Io *mine = io, *other = io_new(hub, NULL), *third = io_new(hub, NULL);
+        IoOp *r = op_on(IO_RECV, s[1], 8), *c = op_on(IO_CLOSE, s[1], 0), *c2 = op_on(IO_CLOSE, s[1], 0);
+        io = other;
+        IoOp *theirs = op_on(IO_RECV, s[1], 8);
+        SAME("in flight in the other context", io_submit(other, theirs), 0);
+        io = mine;
+        SAME("and in this one", io_submit(io, r), 0);   /* so that it has used it, and lets go of it first */
+        io_cancel(io, r);
+        CHECK("cancelled", next() == r && r->ended == IO_CANCELLED);
+        SAME("a close that waits", io_submit(io, c), 0);
+        io_cancel(io, c);
+        SAME("a second one", io_submit(io, c2), 1);
+        CHECK("finds it closed", c2->result == -EBADF && c2->ended == IO_CLOSED);
+        SAME("an operation", io_submit(io, r), 1);
+        CHECK("finds it closed", r->result == -EBADF && r->ended == IO_CLOSED);
+        SAME("in a context new to it", io_submit(third, r), 1);
+        CHECK("as well", r->result == -EBADF && r->ended == IO_CLOSED);
+        quiet(2);
+        if (goes) io_free(other);
+        else {
+            CHECK("the other's ends", next_on(other) == theirs && theirs->ended == IO_CLOSED && theirs->moved == 0);
+            io_op_free(theirs);
+        }
+        CHECK("then it is closed", next() == c && c->result == 0 && c->ended == IO_RAN);
+        if (!goes) io_free(other);
+        io_free(third);
+        io_op_free(r); io_op_free(c); io_op_free(c2);
+        shut(s[0]);
+    }
+    settled();
+}
+/* threads that open and close at once, so that a number one has closed is
+   another's at once: what is new is never taken for what was closed */
+enum { OPENERS = 4 };
+static void opener(SysThread *self, void *arg) {
+    (void)self; (void)arg;
+    Io *mine = io_new(hub, NULL);
+    IoOp *r = io_op(mine, IO_RECV, 8), *w = io_op(mine, IO_SEND, 1), *c = io_op(mine, IO_CLOSE, 0);
+    for (int i = 0; i < 1000; i++) {
+        int s[2];
+        if (sys_net_socketpair(NET_UNIX, NET_STREAM, 0, s) != 0) { FAIL("numbers: no pair"); break; }
+        r->h = s[1];
+        w->h = s[0];
+        int over = i % 2 && io_submit(mine, r);
+        if (!io_submit(mine, w)) next_on(mine);
+        SAME("sent on a new one", w->result, 1);
+        if (i % 2 == 0) over = io_submit(mine, r);
+        if (!over) next_on(mine);
+        SAME("received on a new one", r->result, 1);
+        for (int k = 0; k < 2; k++) {
+            c->h = s[k];
+            if (!io_submit(mine, c)) next_on(mine);
+            SAME("closed", c->result, 0);
+        }
+    }
+    io_op_free(r); io_op_free(w); io_op_free(c);
+    io_free(mine);
+}
+static void numbers(void) {
+    SysThread *t[OPENERS];
+    if (!flies()) return;
+    for (int i = 0; i < OPENERS; i++) t[i] = sys_thread_start(opener, NULL, 1 << 17);
+    for (int i = 0; i < OPENERS; i++) sys_thread_join(t[i]);
+}
+/* a record goes with who holds it, from one context to another */
+static void moves(void) {
+    int s[2];
+    if (!flies()) return;
+    pair(NET_STREAM, s);
+    Io *other = io_new(hub, NULL), *at[2];
+    IoOp *r = op_on(IO_RECV, s[1], 8);
+    at[0] = io;
+    at[1] = other;
+    r->how = IO_LAZY;
+    for (int i = 0; i < 10; i++) {
+        SAME("in flight", io_submit(at[i % 2], r), 0);
+        put(s[0], i % 3 ? "to" : "fro");
+        CHECK("over where it was submitted", next_on(at[i % 2]) == r && r->result == (i % 3 ? 2 : 3));
+    }
+    io_op_free(r);
+    io_free(other);
+    shut(s[0]); shut(s[1]);
+    settled();
+}
+/* each thread with a context of its own, all on the same sockets: some send,
+   some receive, some cancel, and whoever is last closes */
+enum { SHARERS = 4, SHARED = 8 };
+typedef struct { int (*s)[2]; int me; int64_t sent, came; int *barrier; } Sharer;
+static void sharer(SysThread *self, void *arg) {
+    Sharer *a = arg;
+    (void)self;
+    Io *mine = io_new(hub, NULL);
+    uint32_t seed = (uint32_t)a->me * 77 + 5;
+    IoOp *r[SHARED];
+    int flying = 0;
+    for (int i = 0; i < SHARED; i++) { r[i] = io_op(mine, IO_RECV, 16); r[i]->h = a->s[i][1]; r[i]->who = 0; }
+    for (int step = 0; step < 1500; step++) {
+        seed = seed * 1664525u + 1013904223u;
+        uint32_t k = seed >> 12;
+        int i = (int)(k % SHARED);
+        switch (k >> 8 & 3) {
+        case 0: case 1: {
+            IoOp *w = io_op(mine, IO_SEND, 1);
+            w->h = a->s[i][0];
+            if (io_submit(mine, w)) { a->sent += w->result > 0; io_op_free(w); }
+            else { w->who = 2; flying++; }
+            break;
+        }
+        case 2:
+            if (r[i]->who) { io_cancel(mine, r[i]); break; }
+            r[i]->deadline = k & 4096 ? TIME_NEVER : io_now(mine) + (k >> 16) * 100;
+            if (io_submit(mine, r[i])) a->came += r[i]->result > 0 ? r[i]->result : 0;
+            else { r[i]->who = 1; flying++; }
+            break;
+        default:
+            io_wait(mine, 0);
+        }
+        for (IoOp *op; (op = io_take(mine));) {
+            flying--;
+            if (op->result > 0) *(op->who == 2 ? &a->sent : &a->came) += op->result;
+            if (op->who == 2) io_op_free(op); else op->who = 0;
+        }
+    }
+    for (int i = 0; i < SHARED; i++) if (r[i]->who) io_cancel(mine, r[i]);
+    while (flying) {
+        IoOp *op = next_on(mine);
+        flying--;
+        if (op->result > 0) *(op->who == 2 ? &a->sent : &a->came) += op->result;
+        if (op->who == 2) io_op_free(op);
+    }
+    /* everybody closes what is his to close while the others still wait on
+       it, or have done with it */
+    for (int i = 0; i < SHARED; i++) { r[i]->deadline = TIME_NEVER; r[i]->who = 0; }
+    __atomic_add_fetch(a->barrier, 1, __ATOMIC_SEQ_CST);
+    while (__atomic_load_n(a->barrier, __ATOMIC_SEQ_CST) < SHARERS) sys_time_sleep(50);
+    int open = 0;
+    for (int i = 0; i < SHARED; i++)
+        if (i % SHARERS != a->me) {
+            /* (nobody closes it before it is submitted: the barrier below) */
+            if (io_submit(mine, r[i])) a->came += r[i]->result > 0 ? r[i]->result : 0; else open++;
+        }
+    __atomic_add_fetch(a->barrier, 1, __ATOMIC_SEQ_CST);
+    while (__atomic_load_n(a->barrier, __ATOMIC_SEQ_CST) < 2 * SHARERS) {
+        io_wait(mine, io_now(mine) + MS / 10);
+    }
+    for (int i = 0; i < SHARED; i++)
+        if (i % SHARERS == a->me) {
+            /* what is left in it is counted */
+            for (;;) {
+                char some[64];
+                int64_t n = sys_net_recv(a->s[i][1], some, sizeof some, NET_MSG_DONTWAIT);
+                if (n <= 0) break;
+                a->came += n;
+            }
+            IoOp *c = io_op(mine, IO_CLOSE, 0);
+            c->h = a->s[i][1];
+            c->who = 3;
+            if (io_submit(mine, c)) io_op_free(c); else open++;
+        }
+    while (open) {
+        IoOp *op = next_on(mine);
+        open--;
+        if (op->who == 3) { SAME("closed", op->result, 0); io_op_free(op); }
+        else if (op->ended == IO_RAN) a->came += op->result;
+        else CHECK("under it", op->ended == IO_CLOSED);
+    }
+    for (int i = 0; i < SHARED; i++) io_op_free(r[i]);
+    io_free(mine);
+}
+static void shared(void) {
+    if (!flies()) return;
+    for (int round = 0; round < 4; round++) {
+        int s[SHARED][2], barrier = 0;
+        int64_t sent = 0, came = 0;
+        Sharer a[SHARERS];
+        SysThread *t[SHARERS];
+        for (int i = 0; i < SHARED; i++) pair(NET_STREAM, s[i]);
+        for (int i = 0; i < SHARERS; i++) {
+            a[i].s = s; a[i].me = i; a[i].sent = a[i].came = 0; a[i].barrier = &barrier;
+            t[i] = sys_thread_start(sharer, &a[i], 1 << 18);
+        }
+        for (int i = 0; i < SHARERS; i++) { sys_thread_join(t[i]); sent += a[i].sent; came += a[i].came; }
+        SAME("every byte once", came, sent);
+        for (int i = 0; i < SHARED; i++) shut(s[i][0]);
+    }
+}
+/* a context goes with things in flight, of every sort */
+static void ends(void) {
+    if (!flies()) return;
+    static Gate g;
+    g.open = g.began = 0;
+    __atomic_store_n(&dropped, 0, __ATOMIC_SEQ_CST);
+    int s[2], end, pid = child_until(&end);
+    int64_t out[3];
+    pair(NET_STREAM, s);
+    Io *was = io;
+    io = io_new(hub, NULL);
+    Timer t = { 0 };
+    io_timer_set(io, &t, io_now(io) + 10000 * MS);
+    for (int i = 0; i < 5; i++) { IoOp *r = op_on(IO_RECV, s[1], 100); r->deadline = io_now(io) + 10000 * MS; io_submit(io, r); }
+    IoOp *op = gated(&g);
+    op->drop = count_drop;
+    io_submit(io, op);
+    until_began(&g, 1);
+    io_submit(io, op_on(IO_CHILD, pid, 0));
+    op = op_on(IO_RECV, s[1], 100);
+    io_submit(io, op);
+    io_cancel(io, op);
+    io_free(io);
+    io = was;
+    SAME("the call is still in it", __atomic_load_n(&dropped, __ATOMIC_SEQ_CST), 0);
+    __atomic_store_n(&g.open, 1, __ATOMIC_SEQ_CST);
+    for (int i = 0; i < 20000 && !__atomic_load_n(&dropped, __ATOMIC_SEQ_CST); i++) sys_time_sleep(200);
+    SAME("and gives back what it had", __atomic_load_n(&dropped, __ATOMIC_SEQ_CST), 42);
+    put(s[0], "still open");
+    SAME("the socket is not closed", whole_free(op_on(IO_RECV, s[1], 100)), 10);
+    shut(s[0]); shut(s[1]);
+    sys_close_fd(end);
+    sys_waitpid(pid, 0, out);
+}
+/* a context may go as soon as it has heard of the last thing it waited for,
+   while who told it is still about to ring. (Several threads do so at once,
+   whose helpers then wait for the hub's lock when they have rung: nothing but
+   the context's own count puts the ring before its end) */
+static void brief(SysThread *self, void *arg) {
+    (void)self; (void)arg;
+    for (int64_t i = 0; i < 1000; i++) {
+        Io *mine = io_new(hub, NULL);
+        IoOp *op = io_op(mine, IO_CALL, 8);
+        memcpy(op->data, &i, 8);
+        op->call = doubled;
+        if (!io_submit(mine, op)) while (!io_take(mine)) io_wait(mine, 0);
+        SAME("a call's result", op->result, 2 * i);
+        io_op_free(op);
+        io_free(mine);
+    }
+}
+static void short_lived(void) {
+    SysThread *t[OPENERS];
+    if (!flies()) return;
+    for (int i = 0; i < OPENERS; i++) t[i] = sys_thread_start(brief, NULL, 1 << 17);
+    for (int i = 0; i < OPENERS; i++) sys_thread_join(t[i]);
+}
+/* the child of a fork has what the calling thread has, and nothing is in
+   flight there; what the parent waits for comes to the parent */
+static void forks(void) {
+#if UNIX
+    int s[2], t[2];
+    if (!flies()) return;
+    pair(NET_STREAM, s);
+    pair(NET_STREAM, t);
+    static Gate g;
+    g.open = g.began = 0;
+    Io *other = io_new(hub, NULL);
+    IoOp *theirs = io_op(other, IO_RECV, 8), *r = op_on(IO_RECV, s[1], 8), *slow = gated(&g);
+    theirs->h = s[1];
+    io_submit(other, theirs);
+    io_submit(io, r);
+    io_submit(io, slow);
+    until_began(&g, 1);
+    fflush(stdout);
+    int before = fails;
+    io_fork_begin(hub);
+    int pid = sys_fork();
+    if (pid == 0) {
+        int r0 = io_fork_child(hub, io);
+        int64_t v = 21;
+        SAME("the child begins again", r0, 0);
+        settled();
+        CHECK("nothing is over there", !(io_wait(io, 0) & IO_OVER));
+        IoOp *m = op_on(IO_RECV, t[1], 8), *c = op_on(IO_CALL, -1, 8);
+        SAME("it waits for what is its own", io_submit(io, m), 0);
+        put(t[0], "child");
+        CHECK("which comes", next() == m && m->result == 5);
+        memcpy(c->data, &v, 8);
+        c->call = doubled;
+        SAME("a helper of its own", whole(c), 42);
+        io_op_free(m);
+        io_op_free(c);
+        shut(s[1]);   /* its copy */
+        fflush(stdout);
+        _exit(fails != before);
+    }
+    io_fork_parent(hub);
+    int64_t out[3];
+    SAME("waited for", sys_waitpid(pid, 0, out), 0);
+    CHECK("the child found it so", out[1] == 0 && out[2] == 0);
+    quiet(2);
+    put(s[0], "mine");
+    CHECK("the parent's", next() == r && r->result == 4);
+    put(s[0], "yours");
+    CHECK("the other context's", next_on(other) == theirs && theirs->result == 5);
+    __atomic_store_n(&g.open, 1, __ATOMIC_SEQ_CST);
+    CHECK("the helper's", next() == slow && slow->result == 42);
+    io_op_free(theirs);
+    io_free(other);
+    io_op_free(r);
+    io_op_free(slow);
+    shut(s[0]); shut(s[1]); shut(t[0]); shut(t[1]);
+    settled();
+#endif
+}
+/* what is asked wrongly, or cannot be had */
+static void refusals(void) {
+    IoHubOptions options = { "no such", 0 };
+    errno = 0;
+    CHECK("no backend of the name", io_hub_new(&options) == NULL && errno == EINVAL);
+    errno = 0;
+    CHECK("no kind of the number", io_op(io, IO_KINDS, 0) == NULL && errno == EINVAL);
+    IoOp *op = op_on(IO_STAT, 0, 8);
+    SAME("no room for the answer", whole_free(op), -EINVAL);
+    /* no helpers: a call is made where it stands */
+    options.backend = backend;
+    options.helpers = -1;
+    IoHub *h = io_hub_new(&options);
+    Io *was = io;
+    io = io_new(h, NULL);
+    int64_t v = 4;
+    op = op_on(IO_CALL, -1, 8);
+    memcpy(op->data, &v, 8);
+    op->call = doubled;
+    SAME("at once", io_submit(io, op), 1);
+    SAME("here", op->result, 8);
+    io_op_free(op);
+    io_free(io);
+    io_hub_free(h);
+    io = was;
+}
+
+typedef struct { const char *name; void (*run)(void); } Test;
+static const Test tests[] = {
+    { "sockets", sockets }, { "all", all_bytes }, { "lazy", lazy }, { "in-turn", in_turn }, { "datagrams", datagrams },
+    { "connections", connections }, { "full-queue", full_queue }, { "readiness", readiness }, { "pipes", pipes },
+    { "files", files }, { "files-by-helpers", files_by_helpers }, { "devices", devices }, { "children", children },
+    { "calls", calls }, { "full-pool", full_pool }, { "left-calls", left_calls }, { "cancels", cancels },
+    { "deadlines", deadlines }, { "races", races }, { "abandoned", abandoned }, { "closes", closes }, { "copies", copies },
+    { "close-waits", close_waits }, { "timers", timers }, { "wakes", wakes }, { "many-wakes", many_wakes },
+    { "signals", signals_wake }, { "hundred", hundred }, { "closed-elsewhere", closed_elsewhere }, { "closing", closing }, { "numbers", numbers },
+    { "moves", moves },
+    { "shared", shared },
+    { "ends", ends }, { "short-lived", short_lived }, { "forks", forks }, { "refusals", refusals }
+};
+
+/* ---- measures: N times one thing, and what the process does for it is
+   counted from outside, less what 0 times costs */
+static int partner_goes;   /* atomic */
+static void partner(SysThread *self, void *arg) {
+    Io **both = arg;
+    (void)self;
+    while (__atomic_load_n(&partner_goes, __ATOMIC_SEQ_CST)) if (io_wait(both[1], TIME_NEVER) & IO_WOKEN) io_wake(both[0], both[1]);
+}
+static int count(const char *what, int64_t n) {
+    char block[4096] = { 0 };
+    Timer t = { 0 };
+    if (strcmp(what, "timer") == 0) {
+        for (int64_t i = 0; i < n; i++) {
+            io_timer_set(io, &t, io_now(io) + 1);
+            while (io_due(io) != &t) io_wait(io, TIME_NEVER);
+        }
+    } else if (strcmp(what, "read") == 0 || strcmp(what, "helped-read") == 0) {
+        IoOp *o = path_op(IO_OPEN, "io_test.f", NULL);
+        o->flags = (int)(sys_const("O_RDWR") | sys_const("O_CREAT"));
+        o->mode = 0666;
+        int fd = (int)whole_free(o);
+        SAME("written", sys_write_fd(fd, block, sizeof block), sizeof block);
+        o = op_on(IO_READ, fd, sizeof block);
+        o->offset = 0;
+        o->how = what[0] == 'h' ? IO_SLOW : 0;
+        for (int64_t i = 0; i < n; i++) SAME("read", whole(o), sizeof block);
+        io_op_free(o);
+        shut(fd);
+        whole_free(path_op(IO_UNLINK, "io_test.f", NULL));
+    } else if (strcmp(what, "echo") == 0) {
+        int s[2];
+        pair(NET_STREAM, s);
+        IoOp *r[2] = { op_on(IO_RECV, s[0], 64), op_on(IO_RECV, s[1], 64) }, *w = op_on(IO_SEND, s[0], 64);
+        for (int64_t i = 0; i < n; i++) {
+            int to = (int)(i & 1);
+            if (io_submit(io, r[1 - to])) FAIL("nothing was sent");
+            w->h = s[to];
+            SAME("sent", whole(w), 64);
+            CHECK("received", next() == r[1 - to] && r[1 - to]->result == 64);
+        }
+        for (int i = 0; i < 2; i++) { io_op_free(r[i]); shut(s[i]); }
+        io_op_free(w);
+    } else if (strcmp(what, "wake") == 0) {
+        Io *both[2] = { io, io_new(hub, NULL) };
+        partner_goes = 1;
+        SysThread *p = sys_thread_start(partner, both, 1 << 18);
+        for (int64_t i = 0; i < n; i++) { io_wake(both[1], io); while (!(io_wait(io, TIME_NEVER) & IO_WOKEN)) { } }
+        __atomic_store_n(&partner_goes, 0, __ATOMIC_SEQ_CST);
+        io_wake(both[1], io);
+        sys_thread_join(p);
+        io_free(both[1]);
+    } else return 2;
+    return 0;
+}
+
+/* the calls that came late to Linux, or that a sandbox forbids: as if this
+   were a system without them */
+static void old_system(void) {
+#if defined(__linux__)
+    struct sock_filter f[] = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(struct seccomp_data, nr)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_epoll_pwait2, 4, 0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_pidfd_open, 3, 0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_preadv2, 2, 0),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_pwritev2, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | ENOSYS)
+    };
+    struct sock_fprog p = { sizeof f / sizeof *f, f };
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 || prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &p) != 0)
+        FAIL("no filter: %s", strerror(errno));
+#endif
+}
+
+int main(int argc, char **argv) {
+    const char *only = NULL, *what = NULL;
+    int64_t n = 0;
+    int old = 0;
+    self = argv[0];
+#if defined(_WIN32)
+    self = _pgmptr;   /* argv[0] is no path there */
+#endif
+#if UNIX
+    signal(SIGPIPE, SIG_IGN);   /* which ends a program that writes to a pipe nobody reads */
+#endif
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--child") == 0) { while (getchar() != EOF) { } return 7; }
+        if (strcmp(argv[i], "--list") == 0) {
+            for (size_t k = 0; k < sizeof tests / sizeof *tests; k++) printf("%s\n", tests[k].name);
+            return 0;
+        }
+        if (strcmp(argv[i], "--backend") == 0 && i + 1 < argc) backend = argv[++i];
+        else if (strcmp(argv[i], "--only") == 0 && i + 1 < argc) only = argv[++i];
+        else if (strcmp(argv[i], "--old") == 0) old = 1;
+        else if (strcmp(argv[i], "--count") == 0 && i + 2 < argc) { what = argv[i + 1]; n = atoll(argv[i + 2]); i += 2; }
+        else { printf("FAIL io_test: %s?\n", argv[i]); return 2; }
+    }
+    if (old) old_system();
+    IoHubOptions options = { backend, 0 };
+    hub = io_hub_new(&options);
+    io = hub ? io_new(hub, NULL) : NULL;
+    if (!io) { printf("FAIL io_test: no backend %s: %s\n", backend ? backend : "", strerror(errno)); return 1; }
+    if (what) return count(what, n) || fails;
+    for (size_t k = 0; k < sizeof tests / sizeof *tests; k++)
+        if (!only || strcmp(only, tests[k].name) == 0) {
+            running = tests[k].name;
+            tests[k].run();
+        }
+    running = "at the end";
+    settled();
+    printf("%s io on %s%s\n", fails ? "FAIL" : "PASS", io_backend(io), old ? ", an old system" : "");
+    io_free(io);
+    io_hub_free(hub);
+    return fails != 0;
+}

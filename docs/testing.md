@@ -3650,9 +3650,10 @@ with `-fsanitize=thread -O1` (`TSAN_CC` names another clang), and `make
 test-tsan` runs the tag `test-tsan`: `tests/lang` interpreted and with
 every function compiled at tier 2 (`lang/register-tsan/*`,
 `lang/register-tsan-opt/*`), the C tests of `tests/runtime`
-(`concurrency/tsan/heap`, `ffi/runtime-tsan`), the refusals of the loader
-and the options (`concurrency/tsan/refusals`), two VMs of one process
-(`concurrency/tsan/vms/*`, below), and `concurrency/tsan/planted-race`. The tests are in the profile `vm` and the
+(`concurrency/tsan/heap`, `concurrency/tsan/io/*`, `ffi/runtime-tsan`), the
+refusals of the loader and the options (`concurrency/tsan/refusals`), two VMs
+of one process (`concurrency/tsan/vms/*`, below), and
+`concurrency/tsan/planted-race`. The tests are in the profile `vm` and the
 nightly, not in the tag `check`, and need the capability `tsan`, clang with
 its sanitizers' runtime (`make doctor` reports it).
 
@@ -3707,6 +3708,24 @@ sizes at which they do.
 prototype, `vm-state/copies-windows/*` on the VMs for Windows, and
 `concurrency/tsan/vms/*` under the thread sanitizer. By hand it is
 `bin/rune-test vm-state-copies short zebra-jit-all`.
+
+### Operations that wait
+
+`io/*` (`tests/runner/iotests.sml`) runs the C tests of
+[runtime.md](runtime.md), *Operations that wait*: `tests/runtime/timer_test.c`
+holds the heap of timers to a plain list, and `tests/runtime/io_test.c` asks
+everything of the interface alone, once for each backend: `io/epoll`,
+`io/place`, `io/first` (what the system gives when nobody says), `io/epoll-old`
+(a filter answers `ENOSYS` to the calls that came late to Linux) and `io/alone`
+(a build without threads), all of the tag `check`; under the address and the
+thread sanitizer (`io/asan/*`, `concurrency/tsan/io/*`), where the tests' own
+backend `late` (`tests/runtime/io_late.c`) completes as a ring or a port does;
+on Windows (`io/windows/*`) and on the machines of `make portability`
+(`io/portability/*`), in the profile `vm` and the nightly. A new backend adds
+its name here and nothing to the test. By hand it is `build/io_test --backend
+NAME --only TEST` (`--list` names the tests), and `build/io_test --count WHAT
+N` does one thing N times (`timer`, `read`, `helped-read`, `echo`, `wake`), for
+a measure from outside: `strace -f -c`, `perf stat`.
 
 ### The protocol models
 

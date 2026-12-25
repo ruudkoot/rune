@@ -78,6 +78,8 @@ struct
               ["bin/rune-windows", "bin/runevm-tsan"], 600, LangChecks.tsanJudge failLines),
        (* several VMs of one process (VMState) *)
        VMState.tsan (),
+       (* operations that wait, on contexts of several threads (IoTests) *)
+       IoTests.tsan (),
        pending ("workers", "M16", "the suite on several workers, with no report")]))
 
   (* ---- the tiers of tests for workers, in the order in which a change is
