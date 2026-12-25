@@ -108,7 +108,7 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 
 ## Status
 
-**In execution since 25 December 2026,** on branch `concurrent-runtime`; M3 has landed. Written 28 November 2026 and
+**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 and M3 have landed. Written 28 November 2026 and
 decided on 25 December: the owner took every decision as recommended but D48 (C) and D67 (A), so gate G0 is passed, and
 nothing is open with the owner. What landed, and where it differs from what is planned here, stands at the end of a
 milestone's section, under **Done**.
@@ -116,7 +116,7 @@ milestone's section, under **Done**.
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
 | The owner's calls | | G0 | passed 2026-12-25 |
-| T, tests and measurement | M1 to M3 | | M3 done; M1 and M2 in work; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
+| T, tests and measurement | M1 to M3 | | M1 and M3 done; M2 in work; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
 | R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | M4 in work; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
 | F, fibers on one worker | M7, M8, M10, M9, M23 | | not started; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2). None in native code (M23) |
 | I, asynchronous I/O on one worker | M11 to M14 | G1 | not started; prototypes in C outside Rune (E4) |
@@ -14942,6 +14942,23 @@ sections below are in the order of their numbers.
   - `bin/rune-test list` shows the tree's inventory unchanged but for the new jobs; no `.sh` or `.py` lands.
 * **Touches:** `examples/benchmarks/manifest.tsv` and new programs beside it, `tests/perf/`, new files in
   `tests/runner/`, `tools/measure/`, `Makefile`, `docs/testing.md`, `docs/performance.md`.
+
+**Done** (2026-12-25, `d636ec4aab` to `b465e1e02d`), but for the ceiling's figures on an idle machine, which are still to
+be taken.
+- *Where it is:* `bin/rune-measure standing-gate`, `operations`, `ceiling` and `suspensions`; `docs/performance.md`.
+- *The gate* compares two built trees, or a tree with a record, over 105 programs of which 25 are the quick set, on the
+  interpreter, both tiers and native code. It judges the median of five runs, not the least, and names each program more
+  than 1% over. The base's record is `tests/perf/gate/base.tsv`: every later milestone is held to it. The base against
+  itself gives the same counts and outputs in 420 of 420 and strict medians of 1.00000 `[counted]`. Thirteen of the 420
+  ratios lie outside the 0.99999 to 1.00005 asked for above, from 0.99987 to 1.00074, all of runs that are short. Three
+  planted faults, an instruction in the loop among them, are each reported.
+- *An operation's cost* is what E6 measured: a call of `fib` at 7.5 bytecode instructions, 344 machine instructions
+  interpreted and 26 at tier 2, a line through `TextIO.output` at 46 `[counted]`. New since the pin: `output1` costs 289 at
+  tier 2 where E6 had 636.
+- *The Haskell base,* at the `-O1` that rhc ships with: in the median of the 26 programs 61% of the objects are
+  suspensions, and 31% of the bytecode instructions make, force, enter, blacken or update one `[counted]`.
+- *The thirteen programs* have their sequential forms, right on every engine, each with a count budget. The modulus of
+  `pipeline`'s checksum was made to fit 31 bits.
 
 ### M2. The topology reader as a tool; `Runtime.processors` put right (T, N; L, about 1,600 lines of C [estimate]; at once)
 
