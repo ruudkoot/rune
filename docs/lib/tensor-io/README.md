@@ -1,10 +1,8 @@
-# Tensor I/O &amp; Bridges
+# Tensor I/O &amp; Containers
 
-Multi-array NumPy `.npz` archives ([`TensorNpz`](str/TensorNpz.md)), HuggingFace `.safetensors`
-serialization ([`TensorSafetensors`](str/TensorSafetensors.md)), and lossless cross-library bridges
-([`TensorBridge`](str/TensorBridge.md)) connecting `lib/tensor` to `lib/image`, `lib/audio`,
-`lib/relation` (`RelCol`), and `lib/realinf` (`RealBall`, `ComplexBall`,
-`BallLinAlg`).
+NumPy `.npy` single-array codecs ([`TensorNpy`](str/TensorNpy.md)), multi-array `.npz` archives
+([`TensorNpz`](str/TensorNpz.md)), HuggingFace `.safetensors` serialization ([`TensorSafetensors`](str/TensorSafetensors.md)),
+and bomb-bounded single-file JSON + `.safetensors` containers ([`TensorBundle`](str/TensorBundle.md)).
 
 All codecs enforce `TensorError.limits` pre-allocation bounds against
 shape-overflow, ZIP-bomb, and header-bomb payloads.
@@ -15,7 +13,8 @@ shape-overflow, ZIP-bomb, and header-bomb payloads.
 
 | Signature |  |
 | --- | --- |
-| [`TENSOR_BRIDGE`](sig/TENSOR_BRIDGE.md) | Lossless cross-library tensor bridges between `lib/tensor` and `Image.t`, `Audio.t`, zero-copy `RelCol.col_data`, and certified `RealBall.t` / `ComplexBall.t` matrices (`BallLinAlg`). |
+| [`TENSOR_BUNDLE`](sig/TENSOR_BUNDLE.md) | Bomb-bounded single-file JSON + `.safetensors` model container codec with a fixed 24-byte header (`4-byte magic \| u32 version \| u64 jsonLen \| u64 safetensorsLen`), RFC 8785 JCS canonical JSON metadata, and streaming header inspection. |
+| [`TENSOR_NPY`](sig/TENSOR_NPY.md) | Pure-SML NumPy `.npy` v1.0/v2.0/v3.0 codec with pre-allocation resource bomb protection, big/little-endian byte swapping, and C/Fortran order preservation across all 15 unboxed dtypes. |
 | [`TENSOR_NPZ`](sig/TENSOR_NPZ.md) | Pure-SML multi-array NumPy `.npz` archive reader and writer backed by `lib/zip` with ZIP-bomb and shape-overflow pre-allocation protection. |
 | [`TENSOR_SAFETENSORS`](sig/TENSOR_SAFETENSORS.md) | Pure-SML HuggingFace `.safetensors` codec with strict JSON header validation, zero-overlap/no-hole span verification, and pre-allocation bomb bounds supporting `F64`, `F32`, `F16`, `BF16`, `I64`..`I8`, `U64`..`U8`, and `BOOL`. |
 

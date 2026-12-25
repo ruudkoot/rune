@@ -1,6 +1,6 @@
 # Index: U
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) **u** [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) **u** [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `U16` (con): [DYN_SPARSE](../sparse/sig/DYN_SPARSE.md#con-u16) (`sparse`), [DYN_TENSOR](../tensor/sig/DYN_TENSOR.md#con-u16) (`tensor`), [GEO_RASTER](../gis-raster/sig/GEO_RASTER.md#con-u16) (`gis/raster`), [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#con-u16) (`tensor`)
 - `u16` (val): [TENSOR_DTYPE](../tensor/sig/TENSOR_DTYPE.md#val-u16) (`tensor`)
@@ -276,7 +276,8 @@
 - `unitCore` (type): [CORE_UNITS](../language/haskell/sig/CORE_UNITS.md#type-unitcore) (`language/haskell`)
 - `unitCount` (val): [UNIT_REGISTRY](../units/sig/UNIT_REGISTRY.md#val-unitcount) (`units`)
 - `UnitDiag` (con): [BLAS](../tensor/sig/BLAS.md#con-unitdiag) (`tensor`)
-- `unitDocToPretty` (val): [REL_REPL](../relation/sig/REL_REPL.md#val-unitdoctopretty) (`relation`)
+- `unitDocToPretty` (val): [PRETTY_REPL](../pretty-repl/sig/PRETTY_REPL.md#val-unitdoctopretty) (`pretty/repl`), [REL_REPL](../relation/sig/REL_REPL.md#val-unitdoctopretty) (`relation`)
+- `unitDocToPrettyWith` (val): [PRETTY_REPL](../pretty-repl/sig/PRETTY_REPL.md#val-unitdoctoprettywith) (`pretty/repl`)
 - `UnitError` (str): [`units`](../units/str/UnitError.md)
 - `UnitFormat` (str): [`units`](../units/str/UnitFormat.md)
 - `unitFrom` (val): [HS_DESUGAR](../language/haskell/sig/HS_DESUGAR.md#val-unitfrom) (`language/haskell`)
@@ -442,6 +443,7 @@
 - `UnsupportedExtension` (con): [TLS_ERROR](../tls/sig/TLS_ERROR.md#con-unsupportedextension) (`tls`)
 - `UnsupportedFeature` (con): [ASTRO_ERROR](../astro/sig/ASTRO_ERROR.md#con-unsupportedfeature) (`astro`), [GRAPH_IO_ERROR](../graphio/sig/GRAPH_IO_ERROR.md#con-unsupportedfeature) (`graphio`), [TAR](../tar/sig/TAR.md#con-unsupportedfeature) (`tar`)
 - `UnsupportedFormat` (con): [BINFMT_ERROR](../binfmt/sig/BINFMT_ERROR.md#con-unsupportedformat) (`binfmt`), [FLAC](../flac/sig/FLAC.md#con-unsupportedformat) (`flac`), [OPENTYPE](../opentype/sig/OPENTYPE.md#con-unsupportedformat) (`opentype`)
+- `UnsupportedGroup` (con): [PROTO_WIRE](../protobuf/sig/PROTO_WIRE.md#con-unsupportedgroup) (`protobuf`)
 - `UnsupportedHierarchicalMode` (con): [JPEG](../jpeg/sig/JPEG.md#con-unsupportedhierarchicalmode) (`jpeg`)
 - `UnsupportedImageLayout` (con): [JPEG](../jpeg/sig/JPEG.md#con-unsupportedimagelayout) (`jpeg`), [PNG](../png/sig/PNG.md#con-unsupportedimagelayout) (`png`)
 - `UnsupportedLegacyJpeg6` (con): [TIFF](../tiff/sig/TIFF.md#con-unsupportedlegacyjpeg6) (`tiff`)

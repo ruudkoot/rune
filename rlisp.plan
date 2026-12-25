@@ -220,26 +220,6 @@ library pretty lib/pretty
   unit pretty:pretty_sig.sml lib/pretty/pretty_sig.sml ascii demand
   unit pretty:pretty.sml lib/pretty/pretty.sml ascii demand
 end
-library io lib/io
-  form header
-  requires binary
-  export signature BYTE_SINK
-  export signature BYTE_SOURCE
-  export signature FILE_IO
-  export signature PULL_BUF
-  export structure ByteSink
-  export structure ByteSource
-  export structure FileIo
-  export structure PullBuf
-  unit io:byte_source_sig.sml lib/io/byte_source_sig.sml ascii demand
-  unit io:byte_source.sml lib/io/byte_source.sml ascii demand
-  unit io:byte_sink_sig.sml lib/io/byte_sink_sig.sml ascii demand
-  unit io:byte_sink.sml lib/io/byte_sink.sml ascii demand
-  unit io:file_io_sig.sml lib/io/file_io_sig.sml ascii demand
-  unit io:file_io.sml lib/io/file_io.sml ascii demand
-  unit io:pull_buf_sig.sml lib/io/pull_buf_sig.sml ascii demand
-  unit io:pull_buf.sml lib/io/pull_buf.sml ascii demand
-end
 library tensor lib/tensor
   form header
   requires binary
@@ -247,7 +227,6 @@ library tensor lib/tensor
   requires rational
   requires random
   requires pretty
-  requires io
   export signature BLAS
   export signature DYN_TENSOR
   export signature EINSUM
@@ -256,7 +235,6 @@ library tensor lib/tensor
   export signature TENSOR
   export signature TENSOR_DTYPE
   export signature TENSOR_ERROR
-  export signature TENSOR_NPY
   export signature TENSOR_PRETTY
   export signature TENSOR_REPL
   export structure Blas
@@ -267,7 +245,6 @@ library tensor lib/tensor
   export structure Tensor
   export structure TensorDtype
   export structure TensorError
-  export structure TensorNpy
   export structure TensorPretty
   export structure TensorRepl
   unit tensor:tensor_error_sig.sml lib/tensor/tensor_error_sig.sml ascii demand
@@ -292,8 +269,6 @@ library tensor lib/tensor
   unit tensor:lapack.sml lib/tensor/lapack.sml ascii demand
   unit tensor:exact_linalg_sig.sml lib/tensor/exact_linalg_sig.sml ascii demand
   unit tensor:exact_linalg.sml lib/tensor/exact_linalg.sml ascii demand
-  unit tensor:tensor_npy_sig.sml lib/tensor/tensor_npy_sig.sml ascii demand
-  unit tensor:tensor_npy.sml lib/tensor/tensor_npy.sml ascii demand
   unit tensor:tensor_pretty_sig.sml lib/tensor/tensor_pretty_sig.sml ascii demand
   unit tensor:tensor_pretty.sml lib/tensor/tensor_pretty.sml ascii demand
   unit tensor:tensor_repl_sig.sml lib/tensor/tensor_repl_sig.sml ascii demand
@@ -340,6 +315,26 @@ library bdd lib/bdd
   export structure Bdd
   unit bdd:bdd_sig.sml lib/bdd/bdd_sig.sml ascii demand
   unit bdd:bdd.sml lib/bdd/bdd.sml ascii demand
+end
+library io lib/io
+  form header
+  requires binary
+  export signature BYTE_SINK
+  export signature BYTE_SOURCE
+  export signature FILE_IO
+  export signature PULL_BUF
+  export structure ByteSink
+  export structure ByteSource
+  export structure FileIo
+  export structure PullBuf
+  unit io:byte_source_sig.sml lib/io/byte_source_sig.sml ascii demand
+  unit io:byte_source.sml lib/io/byte_source.sml ascii demand
+  unit io:byte_sink_sig.sml lib/io/byte_sink_sig.sml ascii demand
+  unit io:byte_sink.sml lib/io/byte_sink.sml ascii demand
+  unit io:file_io_sig.sml lib/io/file_io_sig.sml ascii demand
+  unit io:file_io.sml lib/io/file_io.sml ascii demand
+  unit io:pull_buf_sig.sml lib/io/pull_buf_sig.sml ascii demand
+  unit io:pull_buf.sml lib/io/pull_buf.sml ascii demand
 end
 library source lib/source
   form header
@@ -868,10 +863,10 @@ provenance
   input lib/rational/library.build 678821a56e025375c702be22ee465802cd422c889365f6f57e61c13598b65b26
   input lib/random/library.build 92cf996dfaafe247bcedee5544bd0974211cfef6de8e4f7a0c015d2a52184307
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f
-  input lib/io/library.build b8cb8f28168d68142cbc2a14feef88f7e1ff160eb369e6f105f488fc2a6d3cef
-  input lib/tensor/library.build cf7c5c165d2d1a426375dd7f593b5b1133d8a241c4c85979b6e870be0ee3f587
+  input lib/tensor/library.build f3d4577af15739ec58713b54cb7d1a091f36672b397813a135e3367886928f54
   input lib/math/float/library.build 018fc826b5b3ef7493771b62ce449e40822683e8c5bcd51e21db394912bd3cb9
   input lib/bdd/library.build 47f18a06aac7bb899a54c7333388fd3882009367df3147b1dd8a2d5b080cf212
+  input lib/io/library.build b8cb8f28168d68142cbc2a14feef88f7e1ff160eb369e6f105f488fc2a6d3cef
   input lib/source/library.build e94a0f1d0a7c3309920ece9121d869e79d09cf46f99d61f7256cfab4e240b6a1
   input lib/sexpr/library.build a310c7ef1de23a4cf54759bdb497245aff419f51a94aa064c0f877394fdeea09
   input lib/language/lisp/library.build 011978d3ac253dad397f1e810bea6196a7aa2789bdd213f66e24578d6c2b8e12

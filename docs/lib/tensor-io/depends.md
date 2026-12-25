@@ -1,13 +1,13 @@
 # What depends on what
 
-[Tensor I/O &amp; Bridges](README.md)
+[Tensor I/O &amp; Containers](README.md)
 
 A node is a source file of the library (named by the modules it declares, or a family such as the
 five of `Int8`), with a structure and the sole signature it implements merged into one node
 `Str : SIG` (or `Name` when both have the same name) whenever merging keeps the graph acyclic.
 An arrow from one node to another means that the first needs the second to compile, as the
 library's index records it. An arrow that a path of other arrows already implies is left out, so
-that what is left is the shape of the library and not a wall of lines: the 3 requirements across 6 files become 3 nodes and 0 arrows.
+that what is left is the shape of the library and not a wall of lines: the 6 requirements across 8 files become 4 nodes and 2 arrows.
 The graph is acyclic.
 
 A square node is a structure, a functor, or a merged structure-signature pair; a rounded node
@@ -23,16 +23,19 @@ node of the other.
 
 ```mermaid
 flowchart LR
-  a0["Mathematics, time, and finance<br>(3)"]
+  a0["Mathematics, time, and finance<br>(4)"]
 ```
 
 ## Mathematics, time, and finance
 
 ```mermaid
 flowchart TD
-  n0["TensorNpz : TENSOR_NPZ"]
-  n1["TensorSafetensors : TENSOR_SAFETENSORS"]
-  n2["TensorBridge : TENSOR_BRIDGE"]
+  n0["TensorNpy : TENSOR_NPY"]
+  n1["TensorNpz : TENSOR_NPZ"]
+  n2["TensorSafetensors : TENSOR_SAFETENSORS"]
+  n3["TensorBundle : TENSOR_BUNDLE"]
+  n1 --> n0
+  n3 --> n2
 ```
 
 ---

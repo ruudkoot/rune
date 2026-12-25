@@ -7,7 +7,6 @@ LAPACK	signature			required	declared	lib/tensor/lapack_sig.sml
 TENSOR	signature			required	declared	lib/tensor/tensor_sig.sml
 TENSOR_DTYPE	signature			required	declared	lib/tensor/tensor_dtype_sig.sml
 TENSOR_ERROR	signature			required	declared	lib/tensor/tensor_error_sig.sml
-TENSOR_NPY	signature			required	declared	lib/tensor/tensor_npy_sig.sml
 TENSOR_PRETTY	signature			required	declared	lib/tensor/tensor_pretty_sig.sml
 TENSOR_REPL	signature			required	declared	lib/tensor/tensor_repl_sig.sml
 Blas	structure	BLAS		required	claimed	lib/tensor/blas.sml
@@ -18,6 +17,5 @@ Lapack	structure	LAPACK		required	claimed	lib/tensor/lapack.sml
 Tensor	structure	TENSOR		required	claimed	lib/tensor/tensor.sml
 TensorDtype	structure	TENSOR_DTYPE		required	claimed	lib/tensor/tensor_dtype.sml
 TensorError	structure	TENSOR_ERROR		required	claimed	lib/tensor/tensor_error.sml
-TensorNpy	structure	TENSOR_NPY		required	claimed	lib/tensor/tensor_npy.sml
 TensorPretty	structure	TENSOR_PRETTY		required	claimed	lib/tensor/tensor_pretty.sml
 TensorRepl	structure	TENSOR_REPL		required	claimed	lib/tensor/tensor_repl.sml

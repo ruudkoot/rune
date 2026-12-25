@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`GEOM3D_SPATIAL`](../sig/GEOM3D_SPATIAL.md) |
 | Status | required |
-| Members | 10 |
+| Members | 23 |
 | Tests | not listed |
 | Source | [lib/geom3d/geom3d\_spatial.sml](../../../../lib/geom3d/geom3d_spatial.sml) |
 
@@ -24,10 +24,23 @@ What each means is on [`GEOM3D_SPATIAL`](../sig/GEOM3D_SPATIAL.md); the types ar
 | --- | --- | --- |
 | type | [`cell_box`](../sig/GEOM3D_SPATIAL.md#type-cell_box) | `{a : {dx : real, dy : real, dz : real}, b : {dx : real, dy : real, dz : real}, c : {dx : real, dy : real, dz : real}, periodic : bool * bool * bool}` |
 | type | [`cell_grid`](../sig/GEOM3D_SPATIAL.md#type-cell_grid) | *a type of its own* |
+| type | [`kdtree`](../sig/GEOM3D_SPATIAL.md#type-kdtree) | *a type of its own* |
+| type | [`octree`](../sig/GEOM3D_SPATIAL.md#type-octree) | *a type of its own* |
 | type | [`periodic_grid`](../sig/GEOM3D_SPATIAL.md#type-periodic_grid) | *a type of its own* |
 | val | [`buildCellGrid`](../sig/GEOM3D_SPATIAL.md#val-buildcellgrid) | `real -> (int * {x : real, y : real, z : real}) vector -> cell_grid` |
+| val | [`buildKdTree`](../sig/GEOM3D_SPATIAL.md#val-buildkdtree) | `(int * {x : real, y : real, z : real}) vector -> kdtree` |
+| val | [`buildOctree`](../sig/GEOM3D_SPATIAL.md#val-buildoctree) | `{maxDepth : int, maxLeafItems : int} -> (int * {maxX : real, maxY : real, maxZ : real, minX : real, minY : real, minZ : real}) vector -> octree` |
 | val | [`buildPeriodicGrid`](../sig/GEOM3D_SPATIAL.md#val-buildperiodicgrid) | `cell_box * real -> (int * {x : real, y : real, z : real}) vector -> periodic_grid` |
+| val | [`kdNearest`](../sig/GEOM3D_SPATIAL.md#val-kdnearest) | `kdtree * {x : real, y : real, z : real} -> (int * real) option` |
+| val | [`kdNearestK`](../sig/GEOM3D_SPATIAL.md#val-kdnearestk) | `kdtree * {x : real, y : real, z : real} * int -> (int * real) list` |
+| val | [`kdQueryBox`](../sig/GEOM3D_SPATIAL.md#val-kdquerybox) | `kdtree * {maxX : real, maxY : real, maxZ : real, minX : real, minY : real, minZ : real} -> int list` |
+| val | [`kdQueryRadius`](../sig/GEOM3D_SPATIAL.md#val-kdqueryradius) | `kdtree * {x : real, y : real, z : real} * real -> (int * real) list` |
+| val | [`kdSize`](../sig/GEOM3D_SPATIAL.md#val-kdsize) | `kdtree -> int` |
 | val | [`nearestK`](../sig/GEOM3D_SPATIAL.md#val-nearestk) | `cell_grid * {x : real, y : real, z : real} * int -> (int * real) list` |
+| val | [`octreeBounds`](../sig/GEOM3D_SPATIAL.md#val-octreebounds) | `octree -> {maxX : real, maxY : real, maxZ : real, minX : real, minY : real, minZ : real} option` |
+| val | [`octreeQueryBox`](../sig/GEOM3D_SPATIAL.md#val-octreequerybox) | `octree * {maxX : real, maxY : real, maxZ : real, minX : real, minY : real, minZ : real} -> int list` |
+| val | [`octreeQueryRay`](../sig/GEOM3D_SPATIAL.md#val-octreequeryray) | `octree * {x : real, y : real, z : real} * {dx : real, dy : real, dz : real} * real -> int list` |
+| val | [`octreeQuerySphere`](../sig/GEOM3D_SPATIAL.md#val-octreequerysphere) | `octree * {x : real, y : real, z : real} * real -> int list` |
 | val | [`queryBox`](../sig/GEOM3D_SPATIAL.md#val-querybox) | `cell_grid * {maxX : real, maxY : real, maxZ : real, minX : real, minY : real, minZ : real} -> int list` |
 | val | [`queryPairsWithin`](../sig/GEOM3D_SPATIAL.md#val-querypairswithin) | `cell_grid * real -> (int * int * real) list` |
 | val | [`queryPeriodicPairs`](../sig/GEOM3D_SPATIAL.md#val-queryperiodicpairs) | `periodic_grid * real -> {dist : real, i : int, j : int, shift : int * int * int} list` |

@@ -14,10 +14,9 @@ documented when a comment describes it, alone or together with the entry before 
 | [`TENSOR`](sig/TENSOR.md) | 256 | 256 | 100% | 234 | 234 |
 | [`TENSOR_DTYPE`](sig/TENSOR_DTYPE.md) | 73 | 73 | 100% | 40 | 40 |
 | [`TENSOR_ERROR`](sig/TENSOR_ERROR.md) | 8 | 8 | 100% | 3 | 3 |
-| [`TENSOR_NPY`](sig/TENSOR_NPY.md) | 11 | 11 | 100% | 10 | 10 |
 | [`TENSOR_PRETTY`](sig/TENSOR_PRETTY.md) | 7 | 7 | 100% | 5 | 5 |
 | [`TENSOR_REPL`](sig/TENSOR_REPL.md) | 9 | 9 | 100% | 8 | 8 |
-| **all** | 528 | 528 | 100% | 439 | 439 |
+| **all** | 517 | 517 | 100% | 429 | 429 |
 
 ## Members a signature describes
 
@@ -26,7 +25,7 @@ sends the reader to the signature that says what each means. A member that no si
 is one a program can name and nothing explains: it is a name beyond the signature, which
 [structures.md](structures.md) lists, or the structure matches no signature of the library.
 
-14 structures have a page, with 528 members, of which 528 (100%) are described by a signature.
+13 structures have a page, with 517 members, of which 517 (100%) are described by a signature.
 
 ---
 

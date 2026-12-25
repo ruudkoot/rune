@@ -1,6 +1,6 @@
 # Index: K
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) **k** [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) **k** [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `K` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-k) (`language/haskell`)
 - `K33` (con): [GRAPH_PLANAR](../graph/sig/GRAPH_PLANAR.md#con-k33) (`graph`)
@@ -77,13 +77,13 @@
 - `kdf_alg` (type): [ODF_CRYPTO](../odf-package/sig/ODF_CRYPTO.md#type-kdf_alg) (`odf/package`)
 - `kdf_limits` (type): [KDF](../crypto/sig/KDF.md#type-kdf_limits) (`crypto`)
 - `KdfLimitExceeded` (con): [SEVEN_ZIP](../7z/sig/SEVEN_ZIP.md#con-kdflimitexceeded) (`7z`)
-- `kdNearest` (val): [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#val-kdnearest) (`mesh`)
-- `kdNearestK` (val): [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#val-kdnearestk) (`mesh`)
-- `kdQueryBox` (val): [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#val-kdquerybox) (`mesh`)
-- `kdQueryRadius` (val): [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#val-kdqueryradius) (`mesh`)
-- `kdSize` (val): [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#val-kdsize) (`mesh`)
+- `kdNearest` (val): [GEOM3D_SPATIAL](../geom3d/sig/GEOM3D_SPATIAL.md#val-kdnearest) (`geom3d`), [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#val-kdnearest) (`mesh`)
+- `kdNearestK` (val): [GEOM3D_SPATIAL](../geom3d/sig/GEOM3D_SPATIAL.md#val-kdnearestk) (`geom3d`), [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#val-kdnearestk) (`mesh`)
+- `kdQueryBox` (val): [GEOM3D_SPATIAL](../geom3d/sig/GEOM3D_SPATIAL.md#val-kdquerybox) (`geom3d`), [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#val-kdquerybox) (`mesh`)
+- `kdQueryRadius` (val): [GEOM3D_SPATIAL](../geom3d/sig/GEOM3D_SPATIAL.md#val-kdqueryradius) (`geom3d`), [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#val-kdqueryradius) (`mesh`)
+- `kdSize` (val): [GEOM3D_SPATIAL](../geom3d/sig/GEOM3D_SPATIAL.md#val-kdsize) (`geom3d`), [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#val-kdsize) (`mesh`)
 - `KdTree` (con): [ML_NEIGHBORS](../ml/sig/ML_NEIGHBORS.md#con-kdtree) (`ml`)
-- `kdtree` (type): [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#type-kdtree) (`mesh`)
+- `kdtree` (type): [GEOM3D_SPATIAL](../geom3d/sig/GEOM3D_SPATIAL.md#type-kdtree) (`geom3d`), [MESH_SPATIAL](../mesh/sig/MESH_SPATIAL.md#type-kdtree) (`mesh`)
 - `Keep` (con): [YAML_SCHEMA](../yaml/sig/YAML_SCHEMA.md#con-keep) (`yaml`)
 - `keepAlive` (val): [SOCK_OPT](../net/sig/SOCK_OPT.md#val-keepalive) (`net`)
 - `Opt.keepAlive` (val): [NET_SYS](../basis/sig/NET_SYS.md#val-opt.keepalive) (`basis`)

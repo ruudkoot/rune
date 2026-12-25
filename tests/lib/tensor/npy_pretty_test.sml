@@ -1,4 +1,4 @@
-(* libraries: test/unit binary io pretty rational tensor *)
+(* libraries: test/unit binary io pretty rational tensor tensor/io *)
 (* Black-box acceptance tests for TensorNpy (.npy v1.0/v2.0/v3.0, all 15
    unboxed dtypes, 0-D, zero-size, FOrder, BigEndian, ByteSource/ByteSink
    streaming, inspectHeader/inspectSource, malformed/bomb rejections) and

@@ -1,7 +1,9 @@
 name	kind	signature	realisations	status	origin	source
-TENSOR_BRIDGE	signature			required	declared	lib/tensor/io/tensor_bridge_sig.sml
+TENSOR_BUNDLE	signature			required	declared	lib/tensor/io/tensor_bundle_sig.sml
+TENSOR_NPY	signature			required	declared	lib/tensor/io/tensor_npy_sig.sml
 TENSOR_NPZ	signature			required	declared	lib/tensor/io/tensor_npz_sig.sml
 TENSOR_SAFETENSORS	signature			required	declared	lib/tensor/io/tensor_safetensors_sig.sml
-TensorBridge	structure	TENSOR_BRIDGE		required	claimed	lib/tensor/io/tensor_bridge.sml
+TensorBundle	structure	TENSOR_BUNDLE		required	claimed	lib/tensor/io/tensor_bundle.sml
+TensorNpy	structure	TENSOR_NPY		required	claimed	lib/tensor/io/tensor_npy.sml
 TensorNpz	structure	TENSOR_NPZ		required	claimed	lib/tensor/io/tensor_npz.sml
 TensorSafetensors	structure	TENSOR_SAFETENSORS		required	claimed	lib/tensor/io/tensor_safetensors.sml

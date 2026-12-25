@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+TENSOR_IMAGE	signature			required	declared	lib/tensor/image/tensor_image_sig.sml
+TensorImage	structure	TENSOR_IMAGE		required	claimed	lib/tensor/image/tensor_image.sml

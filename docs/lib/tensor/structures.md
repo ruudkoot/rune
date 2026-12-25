@@ -25,7 +25,6 @@ the signature names and no others.
 | [`TensorDtype.BFloat16`](str/TensorDtype.BFloat16.md) | *in* | [`TENSOR_DTYPE`](sig/TENSOR_DTYPE.md) |  |  | [lib/tensor/tensor\_dtype.sml](../../../lib/tensor/tensor_dtype.sml) |
 | [`TensorDtype.Float16`](str/TensorDtype.Float16.md) | *in* | [`TENSOR_DTYPE`](sig/TENSOR_DTYPE.md) |  |  | [lib/tensor/tensor\_dtype.sml](../../../lib/tensor/tensor_dtype.sml) |
 | [`TensorError`](str/TensorError.md) | :> | [`TENSOR_ERROR`](sig/TENSOR_ERROR.md) |  |  | [lib/tensor/tensor\_error.sml](../../../lib/tensor/tensor_error.sml) |
-| [`TensorNpy`](str/TensorNpy.md) | :> | [`TENSOR_NPY`](sig/TENSOR_NPY.md) |  |  | [lib/tensor/tensor\_npy.sml](../../../lib/tensor/tensor_npy.sml) |
 | [`TensorPretty`](str/TensorPretty.md) | :> | [`TENSOR_PRETTY`](sig/TENSOR_PRETTY.md) |  |  | [lib/tensor/tensor\_pretty.sml](../../../lib/tensor/tensor_pretty.sml) |
 | [`TensorRepl`](str/TensorRepl.md) | :> | [`TENSOR_REPL`](sig/TENSOR_REPL.md) |  |  | [lib/tensor/tensor\_repl.sml](../../../lib/tensor/tensor_repl.sml) |
 

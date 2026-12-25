@@ -394,11 +394,246 @@ struct
         samePeriodicPairs 1.0e~12 (gotSlab, refSlab) andalso List.length gotSlab = 1)
     end
 
+  fun kdTreeTests () =
+    let
+      fun raisesDomain f = (ignore (f ()); false) handle Domain => true
+      val emptyKd = S.buildKdTree (Vector.fromList [])
+      val unitBox : G.box3 = {minX = ~1.0, minY = ~1.0, minZ = ~1.0, maxX = 1.0, maxY = 1.0, maxZ = 1.0}
+
+      val singlePts = Vector.fromList [(42, G.pt3 (1.0, 2.0, 3.0))]
+      val singleKd = S.buildKdTree singlePts
+
+      val dupPts = Vector.fromList [
+        (50, G.pt3 (1.0, 2.0, 3.0)),
+        (10, G.pt3 (1.0, 2.0, 3.0)),
+        (10, G.pt3 (1.0, 2.0, 3.0)),
+        (20, G.pt3 (1.0, 2.0, 3.0)),
+        (30, G.pt3 (4.0, 2.0, 3.0))
+      ]
+      val dupKd = S.buildKdTree dupPts
+
+      (* Planar / collinear / clustered distribution *)
+      val planarPts = Vector.tabulate (80, fn i =>
+        (i, G.pt3 (Real.fromInt (i mod 9), Real.fromInt (i div 9), 0.0)))
+      val planarKd = S.buildKdTree planarPts
+
+      val rand = makeRng 0wxCAFEBABE
+      val cloud = Vector.tabulate (200, fn idx =>
+        let val cid = if idx mod 5 = 0 then ~(idx + 10) else idx * 2 + 1
+        in (cid, G.pt3 (rand () * 40.0 - 20.0, rand () * 40.0 - 20.0, rand () * 40.0 - 20.0)) end)
+      val kd = S.buildKdTree cloud
+      val q1 = G.pt3 (3.5, ~7.25, 11.0)
+      val q2 = G.pt3 (500.0, ~500.0, 500.0)
+      val qbox : G.box3 = {minX = ~8.0, minY = ~5.0, minZ = ~12.0, maxX = 10.0, maxY = 12.0, maxZ = 6.0}
+      val halfSpaceBox : G.box3 = {
+        minX = 0.0, minY = Real.negInf, minZ = Real.negInf,
+        maxX = Real.posInf, maxY = Real.posInf, maxZ = Real.posInf
+      }
+
+      (* Overflow-safe large coordinates *)
+      val hugePts = Vector.fromList [
+        (1, G.pt3 (1.0e150, 0.0, 0.0)),
+        (2, G.pt3 (0.0, 2.0e150, 0.0))
+      ]
+      val hugeKd = S.buildKdTree hugePts
+    in
+      check ("buildKdTree rejects NaN and Inf points",
+        raisesDomain (fn () => S.buildKdTree (Vector.fromList [(1, G.pt3 (0.0 / 0.0, 0.0, 0.0))]))
+        andalso raisesDomain (fn () => S.buildKdTree (Vector.fromList [(1, G.pt3 (0.0, 1.0 / 0.0, 0.0))])));
+      check ("kdNearest/kdNearestK/kdQueryRadius/kdQueryBox validate inputs",
+        raisesDomain (fn () => S.kdNearest (emptyKd, G.pt3 (0.0 / 0.0, 0.0, 0.0)))
+        andalso raisesDomain (fn () => S.kdNearestK (dupKd, G.origin3, ~1))
+        andalso raisesDomain (fn () => S.kdNearestK (dupKd, G.pt3 (1.0 / 0.0, 0.0, 0.0), 1))
+        andalso raisesDomain (fn () => S.kdQueryRadius (dupKd, G.origin3, ~0.01))
+        andalso raisesDomain (fn () => S.kdQueryRadius (dupKd, G.origin3, 1.0 / 0.0))
+        andalso raisesDomain (fn () => S.kdQueryRadius (dupKd, G.pt3 (0.0, 0.0 / 0.0, 0.0), 1.0))
+        andalso raisesDomain (fn () => S.kdQueryBox (dupKd, {minX = 0.0 / 0.0, minY = 0.0, minZ = 0.0, maxX = 1.0, maxY = 1.0, maxZ = 1.0})));
+      check ("empty kdtree queries",
+        S.kdSize emptyKd = 0
+        andalso not (isSome (S.kdNearest (emptyKd, G.origin3)))
+        andalso List.null (S.kdNearestK (emptyKd, G.origin3, 5))
+        andalso List.null (S.kdQueryRadius (emptyKd, G.origin3, 10.0))
+        andalso List.null (S.kdQueryBox (emptyKd, unitBox)));
+      check ("single point kdtree",
+        S.kdSize singleKd = 1
+        andalso (case S.kdNearest (singleKd, G.pt3 (1.0, 2.0, 3.0)) of SOME (42, d) => approx 1.0e~12 (d, 0.0) | _ => false)
+        andalso List.null (S.kdNearestK (singleKd, G.origin3, 0))
+        andalso List.length (S.kdNearestK (singleKd, G.origin3, 5)) = 1);
+      check ("coincident tie-breaking and duplicate IDs",
+        (case S.kdNearest (dupKd, G.pt3 (1.0, 2.0, 3.0)) of SOME (10, d) => approx 1.0e~12 (d, 0.0) | _ => false)
+        andalso sameIdDistList 1.0e~12 (S.kdNearestK (dupKd, G.pt3 (1.0, 2.0, 3.0), 4),
+          [(10, 0.0), (10, 0.0), (20, 0.0), (50, 0.0)])
+        andalso sameIdDistList 1.0e~12 (S.kdQueryRadius (dupKd, G.pt3 (1.0, 2.0, 3.0), 0.0),
+          [(10, 0.0), (10, 0.0), (20, 0.0), (50, 0.0)])
+        andalso S.kdQueryBox (dupKd, {minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 2.0, maxY = 3.0, maxZ = 4.0}) = [10, 10, 20, 50]);
+      check ("planar zero-Z distribution matches oracle",
+        sameIdDistList 1.0e~12 (S.kdNearestK (planarKd, G.pt3 (4.2, 4.1, 0.0), 7),
+          bruteNearestK (planarPts, G.pt3 (4.2, 4.1, 0.0), 7)));
+      check ("random 200-point kdtree matches brute-force oracles",
+        S.kdSize kd = 200
+        andalso (case (S.kdNearest (kd, q1), bruteNearestK (cloud, q1, 1)) of
+                   (SOME (i1, d1), [(i2, d2)]) => i1 = i2 andalso approx 1.0e~12 (d1, d2)
+                 | _ => false)
+        andalso sameIdDistList 1.0e~12 (S.kdNearestK (kd, q1, 15), bruteNearestK (cloud, q1, 15))
+        andalso sameIdDistList 1.0e~12 (S.kdNearestK (kd, q2, 12), bruteNearestK (cloud, q2, 12))
+        andalso sameIdDistList 1.0e~12 (S.kdNearestK (kd, q1, 250), bruteNearestK (cloud, q1, 250))
+        andalso sameIdDistList 1.0e~12 (S.kdQueryRadius (kd, q1, 14.5), bruteRadius (cloud, q1, 14.5))
+        andalso S.kdQueryBox (kd, qbox) = bruteBox (cloud, qbox)
+        andalso S.kdQueryBox (kd, halfSpaceBox) = bruteBox (cloud, halfSpaceBox)
+        andalso List.null (S.kdQueryBox (kd, {minX = 5.0, minY = 0.0, minZ = 0.0, maxX = 1.0, maxY = 1.0, maxZ = 1.0})));
+      check ("overflow-safe 1e150 coordinates in kdtree",
+        case S.kdNearest (hugeKd, G.origin3) of
+          SOME (1, d) => Real.abs (d - 1.0e150) / 1.0e150 < 1.0e~12
+        | _ => false)
+    end
+
+  fun octreeTests () =
+    let
+      fun raisesDomain f = (ignore (f ()); false) handle Domain => true
+
+      fun sortUniqueInt xs =
+        let
+          val s = mergeSort Int.compare xs
+          fun dedup ([], acc) = List.rev acc
+            | dedup (x :: r, []) = dedup (r, [x])
+            | dedup (x :: r, acc as prev :: _) =
+                if x = prev then dedup (r, acc) else dedup (r, x :: acc)
+        in
+          dedup (s, [])
+        end
+
+      fun boxOverlaps (a : G.box3, b : G.box3) : bool =
+        #minX a <= #maxX b andalso #maxX a >= #minX b
+        andalso #minY a <= #maxY b andalso #maxY a >= #minY b
+        andalso #minZ a <= #maxZ b andalso #maxZ a >= #minZ b
+
+      fun ptBoxDist ({x, y, z} : G.point3, b : G.box3) : real =
+        let
+          val dx = if x < #minX b then #minX b - x else if x > #maxX b then x - #maxX b else 0.0
+          val dy = if y < #minY b then #minY b - y else if y > #maxY b then y - #maxY b else 0.0
+          val dz = if z < #minZ b then #minZ b - z else if z > #maxZ b then z - #maxZ b else 0.0
+        in
+          G.norm3 {dx = dx, dy = dy, dz = dz}
+        end
+
+      fun bruteOctBox (items : (int * G.box3) vector, q : G.box3) =
+        sortUniqueInt (Vector.foldl (fn ((id, b), acc) =>
+          if boxOverlaps (b, q) then id :: acc else acc) [] items)
+
+      fun bruteOctSphere (items : (int * G.box3) vector, c : G.point3, r : real) =
+        sortUniqueInt (Vector.foldl (fn ((id, b), acc) =>
+          if ptBoxDist (c, b) <= r then id :: acc else acc) [] items)
+
+      fun bruteOctRay (items : (int * G.box3) vector, orig : G.point3, dir : G.vec3, tMax : real) =
+        let val ray : G.ray3 = {origin = orig, dir = dir}
+        in
+          sortUniqueInt (Vector.foldl (fn ((id, b), acc) =>
+            case G.rayBox3 (ray, b, (0.0, tMax)) of
+              SOME _ => id :: acc
+            | NONE => acc) [] items)
+        end
+
+      val emptyOct = S.buildOctree {maxDepth = 8, maxLeafItems = 4} (Vector.fromList [])
+      val sampleItems = Vector.fromList [
+        (1, {minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 2.0, maxY = 2.0, maxZ = 2.0}),
+        (2, {minX = 5.0, minY = 5.0, minZ = 5.0, maxX = 7.0, maxY = 7.0, maxZ = 7.0})
+      ]
+      val sampleOct = S.buildOctree {maxDepth = 4, maxLeafItems = 1} sampleItems
+
+      (* Overlapping boxes + duplicate IDs + planar boxes *)
+      val dupPlanar = Vector.fromList [
+        (7, {minX = ~2.0, minY = ~2.0, minZ = 0.0, maxX = 2.0, maxY = 2.0, maxZ = 0.0}),
+        (7, {minX = 1.0, minY = 1.0, minZ = 0.0, maxX = 4.0, maxY = 4.0, maxZ = 0.0}),
+        (3, {minX = ~1.0, minY = ~1.0, minZ = 0.0, maxX = 1.0, maxY = 1.0, maxZ = 0.0}),
+        (9, {minX = 10.0, minY = 10.0, minZ = 0.0, maxX = 12.0, maxY = 12.0, maxZ = 0.0})
+      ]
+      val dupOct = S.buildOctree {maxDepth = 6, maxLeafItems = 1} dupPlanar
+
+      (* Random 150 boxes of mixed sizes (points, small boxes, straddling boxes) *)
+      val rand = makeRng 0wxBEEF1234
+      val randItems = Vector.tabulate (150, fn idx =>
+        let
+          val x = rand () * 40.0 - 20.0
+          val y = rand () * 40.0 - 20.0
+          val z = rand () * 40.0 - 20.0
+          val sx = if idx mod 10 = 0 then 0.0 else rand () * 5.0
+          val sy = if idx mod 10 = 0 then 0.0 else rand () * 5.0
+          val sz = if idx mod 10 = 0 then 0.0 else rand () * 5.0
+          val cid = (idx mod 97) - 20 (* deliberately exercises deduplication *)
+        in
+          (cid, {minX = x, minY = y, minZ = z, maxX = x + sx, maxY = y + sy, maxZ = z + sz})
+        end)
+      val randOct = S.buildOctree {maxDepth = 6, maxLeafItems = 4} randItems
+
+      val qBox1 : G.box3 = {minX = ~5.0, minY = ~5.0, minZ = ~5.0, maxX = 8.0, maxY = 8.0, maxZ = 8.0}
+      val qBox2 : G.box3 = {minX = ~100.0, minY = ~100.0, minZ = ~100.0, maxX = 100.0, maxY = 100.0, maxZ = 100.0}
+      val sCenter = G.pt3 (3.0, ~4.0, 2.0)
+
+      val rayTests = [
+        (G.pt3 (~30.0, 0.0, 0.0), G.vec3 (1.0, 0.0, 0.0), 60.0),
+        (G.pt3 (~30.0, 0.0, 0.0), G.vec3 (1.0, 0.0, 0.0), 15.0),
+        (G.pt3 (~30.0, 0.0, 0.0), G.vec3 (1.0, 0.0, 0.0), Real.posInf),
+        (G.pt3 (~30.0, 0.0, 0.0), G.vec3 (1.0, 0.0, 0.0), ~1.0),
+        (G.pt3 (1.0, 1.0, 1.0), G.vec3 (0.0, 0.0, 0.0), 10.0),
+        (G.pt3 (~18.0, ~15.0, ~12.0), G.normalize3 (G.vec3 (1.2, 0.9, 0.7)), 55.0),
+        (G.pt3 (25.0, 25.0, 25.0), G.normalize3 (G.vec3 (~1.0, ~1.0, ~1.0)), 80.0)
+      ]
+    in
+      check ("buildOctree rejects invalid config and bad boxes",
+        raisesDomain (fn () => S.buildOctree {maxDepth = 0, maxLeafItems = 4} sampleItems)
+        andalso raisesDomain (fn () => S.buildOctree {maxDepth = ~2, maxLeafItems = 4} sampleItems)
+        andalso raisesDomain (fn () => S.buildOctree {maxDepth = 4, maxLeafItems = 0} sampleItems)
+        andalso raisesDomain (fn () => S.buildOctree {maxDepth = 4, maxLeafItems = ~1} sampleItems)
+        andalso raisesDomain (fn () => S.buildOctree {maxDepth = 4, maxLeafItems = 4}
+          (Vector.fromList [(1, {minX = 0.0 / 0.0, minY = 0.0, minZ = 0.0, maxX = 1.0, maxY = 1.0, maxZ = 1.0})]))
+        andalso raisesDomain (fn () => S.buildOctree {maxDepth = 4, maxLeafItems = 4}
+          (Vector.fromList [(1, {minX = 2.0, minY = 0.0, minZ = 0.0, maxX = 1.0, maxY = 1.0, maxZ = 1.0})])));
+      check ("octreeQueryBox/octreeQuerySphere validate inputs",
+        raisesDomain (fn () => S.octreeQueryBox (sampleOct,
+          {minX = 0.0, minY = 0.0 / 0.0, minZ = 0.0, maxX = 1.0, maxY = 1.0, maxZ = 1.0}))
+        andalso raisesDomain (fn () => S.octreeQuerySphere (sampleOct, G.origin3, ~0.5))
+        andalso raisesDomain (fn () => S.octreeQuerySphere (sampleOct, G.origin3, 1.0 / 0.0))
+        andalso raisesDomain (fn () => S.octreeQuerySphere (sampleOct, G.pt3 (1.0 / 0.0, 0.0, 0.0), 1.0)));
+      check ("empty octree",
+        not (isSome (S.octreeBounds emptyOct))
+        andalso List.null (S.octreeQueryBox (emptyOct, qBox1))
+        andalso List.null (S.octreeQuerySphere (emptyOct, G.origin3, 10.0))
+        andalso List.null (S.octreeQueryRay (emptyOct, G.origin3, G.unitX, 100.0)));
+      check ("tight octreeBounds",
+        case S.octreeBounds sampleOct of
+          SOME b =>
+            approx 1.0e~12 (#minX b, 0.0) andalso approx 1.0e~12 (#minY b, 0.0) andalso approx 1.0e~12 (#minZ b, 0.0)
+            andalso approx 1.0e~12 (#maxX b, 7.0) andalso approx 1.0e~12 (#maxY b, 7.0) andalso approx 1.0e~12 (#maxZ b, 7.0)
+        | NONE => false);
+      check ("planar duplicate boxes sorted and deduplicated",
+        S.octreeQueryBox (dupOct, {minX = ~0.5, minY = ~0.5, minZ = ~1.0, maxX = 2.0, maxY = 2.0, maxZ = 1.0}) = [3, 7]
+        andalso S.octreeQuerySphere (dupOct, G.pt3 (1.0, 1.0, 0.0), 0.0) = [3, 7]
+        andalso S.octreeQueryRay (dupOct, G.pt3 (~5.0, 1.0, 0.0), G.unitX, 10.0) = [3, 7]
+        andalso S.octreeQueryRay (dupOct, G.pt3 (~5.0, 1.5, 0.0), G.unitX, 10.0) = [7]
+        andalso List.null (S.octreeQueryBox (dupOct, {minX = 5.0, minY = 0.0, minZ = 0.0, maxX = 1.0, maxY = 1.0, maxZ = 1.0})));
+      check ("maxDepth=1 octree matches oracle",
+        let val shallow = S.buildOctree {maxDepth = 1, maxLeafItems = 1} randItems
+        in
+          S.octreeQueryBox (shallow, qBox1) = bruteOctBox (randItems, qBox1)
+          andalso S.octreeQuerySphere (shallow, sCenter, 9.0) = bruteOctSphere (randItems, sCenter, 9.0)
+        end);
+      check ("random 150-box octreeBox and octreeSphere match oracle",
+        S.octreeQueryBox (randOct, qBox1) = bruteOctBox (randItems, qBox1)
+        andalso S.octreeQueryBox (randOct, qBox2) = bruteOctBox (randItems, qBox2)
+        andalso S.octreeQuerySphere (randOct, sCenter, 8.5) = bruteOctSphere (randItems, sCenter, 8.5)
+        andalso S.octreeQuerySphere (randOct, sCenter, 0.0) = bruteOctSphere (randItems, sCenter, 0.0));
+      check ("random 150-box octreeRay matches Geom3d.rayBox3 oracle",
+        List.all (fn (orig, dir, tMax) =>
+          S.octreeQueryRay (randOct, orig, dir, tMax) = bruteOctRay (randItems, orig, dir, tMax)) rayTests)
+    end
+
   val tests =
     Test.describe "geom3d/spatial"
       [Test.it "validation-and-edge-cases" validationAndEdgeCases,
        Test.it "cell-grid-queries-vs-oracle" cellGridQueriesVsOracle,
-       Test.it "periodic-self-images-and-triclinic" periodicSelfImagesAndTriclinic]
+       Test.it "periodic-self-images-and-triclinic" periodicSelfImagesAndTriclinic,
+       Test.it "kdtree-oracle-and-edge-cases" kdTreeTests,
+       Test.it "octree-oracle-and-edge-cases" octreeTests]
 end
 
 structure Geom3dSpatialTestsMain =

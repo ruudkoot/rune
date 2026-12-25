@@ -1,4 +1,5 @@
-(* 3D uniform spatial hash grid, 3D KD-tree k-NN, and periodic triclinic neighbor indexing. *)
+(* 3D uniform spatial hash grid, balanced 3D KD-tree, adaptive 3D Octree,
+   and periodic triclinic neighbor indexing. *)
 
 (* Implements: GEOM3D_SPATIAL *)
 structure Geom3dSpatial :> GEOM3D_SPATIAL =
@@ -17,6 +18,27 @@ struct
 
   fun isFiniteVec3 ({dx, dy, dz} : Geom3d.vec3) : bool =
     Real.isFinite dx andalso Real.isFinite dy andalso Real.isFinite dz
+
+  fun isFiniteBox3 ({minX, minY, minZ, maxX, maxY, maxZ} : Geom3d.box3) : bool =
+    Real.isFinite minX andalso Real.isFinite minY andalso Real.isFinite minZ
+    andalso Real.isFinite maxX andalso Real.isFinite maxY andalso Real.isFinite maxZ
+    andalso minX <= maxX andalso minY <= maxY andalso minZ <= maxZ
+
+  fun isNanBox3 ({minX, minY, minZ, maxX, maxY, maxZ} : Geom3d.box3) : bool =
+    Real.isNan minX orelse Real.isNan minY orelse Real.isNan minZ
+    orelse Real.isNan maxX orelse Real.isNan maxY orelse Real.isNan maxZ
+
+  fun isEmptyOrderBox3 ({minX, minY, minZ, maxX, maxY, maxZ} : Geom3d.box3) : bool =
+    minX > maxX orelse minY > maxY orelse minZ > maxZ
+
+  fun boxOverlaps3 (a : Geom3d.box3, b : Geom3d.box3) : bool =
+    #minX a <= #maxX b andalso #maxX a >= #minX b
+    andalso #minY a <= #maxY b andalso #maxY a >= #minY b
+    andalso #minZ a <= #maxZ b andalso #maxZ a >= #minZ b
+
+  fun sameBox3 (a : Geom3d.box3, b : Geom3d.box3) : bool =
+    Real.== (#minX a, #minX b) andalso Real.== (#minY a, #minY b) andalso Real.== (#minZ a, #minZ b)
+    andalso Real.== (#maxX a, #maxX b) andalso Real.== (#maxY a, #maxY b) andalso Real.== (#maxZ a, #maxZ b)
 
   fun vecFromPt ({x, y, z} : Geom3d.point3) : Geom3d.vec3 =
     {dx = x, dy = y, dz = z}
@@ -78,6 +100,18 @@ struct
       sort xs
     end
 
+  fun sortUniqueInt (xs : int list) : int list =
+    let
+      val sorted = mergeSort Int.compare xs
+      fun dedup ([], acc) = List.rev acc
+        | dedup (x :: rest, []) = dedup (rest, [x])
+        | dedup (x :: rest, acc as prev :: _) =
+            if x = prev then dedup (rest, acc)
+            else dedup (rest, x :: acc)
+    in
+      dedup (sorted, [])
+    end
+
   (* ---- Spatial hash helpers (31-bit safe) ---- *)
 
   val maxHashSpanAxis = 128
@@ -129,14 +163,23 @@ struct
           end
       end
 
-  (* ---- 3D KD-tree and min-heap for exact nearestK ---- *)
+  (* ---- Balanced 3D KD-tree ---- *)
 
   datatype kd_node =
-      KdLeaf of Geom3d.box3 * int list
-    | KdSplit of Geom3d.box3 * kd_node * kd_node
+      KdEmpty
+    | KdNode of {
+        id : int,
+        pt : Geom3d.point3,
+        axis : int,
+        box : Geom3d.box3,
+        left : kd_node,
+        right : kd_node
+      }
 
-  fun kdNodeBox (KdLeaf (b, _)) = b
-    | kdNodeBox (KdSplit (b, _, _)) = b
+  datatype kdtree = KdTree of {
+    size : int,
+    root : kd_node
+  }
 
   fun coordAxis (p : Geom3d.point3, axis : int) : real =
     case axis of
@@ -144,227 +187,505 @@ struct
     | 1 => #y p
     | _ => #z p
 
-  fun computeIndicesBox (pts : Geom3d.point3 vector, idxs : int list) : Geom3d.box3 =
-    case idxs of
-      [] => {minX = 0.0, minY = 0.0, minZ = 0.0, maxX = 0.0, maxY = 0.0, maxZ = 0.0}
-    | i0 :: rest =>
-        let
-          val p0 = Vector.sub (pts, i0)
-          fun go ([], minX, minY, minZ, maxX, maxY, maxZ) =
-                {minX = minX, minY = minY, minZ = minZ, maxX = maxX, maxY = maxY, maxZ = maxZ}
-            | go (i :: is, minX, minY, minZ, maxX, maxY, maxZ) =
-                let val p = Vector.sub (pts, i)
-                in
-                  go (is,
-                    Real.min (minX, #x p), Real.min (minY, #y p), Real.min (minZ, #z p),
-                    Real.max (maxX, #x p), Real.max (maxY, #y p), Real.max (maxZ, #z p))
-                end
-        in
-          go (rest, #x p0, #y p0, #z p0, #x p0, #y p0, #z p0)
-        end
-
-  val kdLeafCap = 16
-
-  fun buildKdTree (pts : Geom3d.point3 vector) : kd_node option =
+  fun buildKdTree (entries : (int * Geom3d.point3) vector) : kdtree =
     let
-      val n = Vector.length pts
-      fun splitHalf xs =
-        let
-          val len = List.length xs
-          val half = len div 2
-          fun takeDrop (0, ys, acc) = (List.rev acc, ys)
-            | takeDrop (_, [], acc) = (List.rev acc, [])
-            | takeDrop (k, y :: ys, acc) = takeDrop (k - 1, ys, y :: acc)
-        in
-          takeDrop (half, xs, [])
-        end
-      fun build (idxs : int list, cnt : int) : kd_node =
-        let
-          val box = computeIndicesBox (pts, idxs)
-        in
-          if cnt <= kdLeafCap then KdLeaf (box, idxs)
-          else
-            let
-              val dx = #maxX box - #minX box
-              val dy = #maxY box - #minY box
-              val dz = #maxZ box - #minZ box
-              val maxSpan = Real.max (dx, Real.max (dy, dz))
-            in
-              if maxSpan <= 0.0 then KdLeaf (box, idxs)
-              else
-                let
-                  val axis =
-                    if dx >= dy andalso dx >= dz then 0
-                    else if dy >= dz then 1
-                    else 2
-                  val mid =
-                    case axis of
-                      0 => 0.5 * (#minX box + #maxX box)
-                    | 1 => 0.5 * (#minY box + #maxY box)
-                    | _ => 0.5 * (#minZ box + #maxZ box)
-                  fun part ([], ls, rs, lc, rc) = (ls, rs, lc, rc)
-                    | part (i :: is, ls, rs, lc, rc) =
-                        if coordAxis (Vector.sub (pts, i), axis) <= mid then
-                          part (is, i :: ls, rs, lc + 1, rc)
-                        else
-                          part (is, ls, i :: rs, lc, rc + 1)
-                  val (ls, rs, lc, rc) = part (idxs, [], [], 0, 0)
-                  val (lList, rList, lCnt, rCnt) =
-                    if lc > 0 andalso rc > 0 then (ls, rs, lc, rc)
-                    else
-                      let
-                        val sorted =
-                          mergeSort (fn (a, b) =>
-                            Real.compare (coordAxis (Vector.sub (pts, a), axis),
-                                          coordAxis (Vector.sub (pts, b), axis))) idxs
-                        val (l2, r2) = splitHalf sorted
-                        val lc2 = List.length l2
-                      in
-                        (l2, r2, lc2, cnt - lc2)
-                      end
-                in
-                  KdSplit (box, build (lList, lCnt), build (rList, rCnt))
-                end
-            end
-        end
+      val n = Vector.length entries
     in
-      if n = 0 then NONE
-      else SOME (build (List.tabulate (n, fn i => i), n))
-    end
-
-  datatype kd_item =
-      KdItemNode of kd_node
-    | KdItemPt of int * int (* internal index, caller id *)
-
-  fun cmpKdHeap ((k1 : real, it1 : kd_item), (k2 : real, it2 : kd_item)) : order =
-    if k1 < k2 then LESS
-    else if k1 > k2 then GREATER
-    else
-      case (it1, it2) of
-        (KdItemNode _, KdItemPt _) => LESS
-      | (KdItemPt _, KdItemNode _) => GREATER
-      | (KdItemPt (_, id1), KdItemPt (_, id2)) => Int.compare (id1, id2)
-      | (KdItemNode _, KdItemNode _) => EQUAL
-
-  type kd_heap = {
-    keys : real array ref,
-    vals : kd_item array ref,
-    len : int ref
-  }
-
-  fun newKdHeap () : kd_heap = {
-    keys = ref (Array.array (16, 0.0)),
-    vals = ref (Array.array (16, KdItemPt (0, 0))),
-    len = ref 0
-  }
-
-  fun kdHeapPush (h : kd_heap, k : real, v : kd_item) : unit =
-    let
-      val n = !(#len h)
-      val ka = !(#keys h)
-      val va = !(#vals h)
-      val cap = Array.length ka
-      val (ka', va') =
-        if n < cap then (ka, va)
-        else
-          let
-            val newCap = cap * 2
-            val nka = Array.array (newCap, 0.0)
-            val nva = Array.array (newCap, v)
-            fun copy i =
-              if i >= n then ()
-              else (
-                Array.update (nka, i, Array.sub (ka, i));
-                Array.update (nva, i, Array.sub (va, i));
-                copy (i + 1)
-              )
-          in
-            copy 0;
-            #keys h := nka;
-            #vals h := nva;
-            (nka, nva)
-          end
-      fun siftUp i =
-        if i <= 0 then
-          (Array.update (ka', 0, k); Array.update (va', 0, v))
-        else
-          let
-            val p = (i - 1) div 2
-            val pk = Array.sub (ka', p)
-            val pv = Array.sub (va', p)
-          in
-            case cmpKdHeap ((k, v), (pk, pv)) of
-              LESS =>
-                (Array.update (ka', i, pk);
-                 Array.update (va', i, pv);
-                 siftUp p)
-            | _ =>
-                (Array.update (ka', i, k);
-                 Array.update (va', i, v))
-          end
-    in
-      Array.update (ka', n, k);
-      Array.update (va', n, v);
-      #len h := n + 1;
-      siftUp n
-    end
-
-  fun kdHeapPop (h : kd_heap) : (real * kd_item) option =
-    let val n = !(#len h)
-    in
-      if n = 0 then NONE
+      if n = 0 then
+        KdTree {size = 0, root = KdEmpty}
       else
         let
-          val ka = !(#keys h)
-          val va = !(#vals h)
-          val topK = Array.sub (ka, 0)
-          val topV = Array.sub (va, 0)
-          val last = n - 1
-          val () = #len h := last
-        in
-          if last > 0 then
-            let
-              val lk = Array.sub (ka, last)
-              val lv = Array.sub (va, last)
-              fun siftDown i =
-                let
-                  val l = 2 * i + 1
-                  val r = l + 1
-                in
-                  if l >= last then
-                    (Array.update (ka, i, lk); Array.update (va, i, lv))
-                  else
-                    let
-                      val lKey = Array.sub (ka, l)
-                      val lVal = Array.sub (va, l)
-                      val (bestIdx, bestKey, bestVal) =
-                        if r < last then
-                          let
-                            val rKey = Array.sub (ka, r)
-                            val rVal = Array.sub (va, r)
-                          in
-                            case cmpKdHeap ((rKey, rVal), (lKey, lVal)) of
-                              LESS => (r, rKey, rVal)
-                            | _ => (l, lKey, lVal)
-                          end
-                        else (l, lKey, lVal)
-                    in
-                      case cmpKdHeap ((bestKey, bestVal), (lk, lv)) of
-                        LESS =>
-                          (Array.update (ka, i, bestKey);
-                           Array.update (va, i, bestVal);
-                           siftDown bestIdx)
-                      | _ =>
-                          (Array.update (ka, i, lk); Array.update (va, i, lv))
-                    end
-                end
+          val arr = Array.tabulate (n, fn i =>
+            let val (id, p) = Vector.sub (entries, i)
             in
-              siftDown 0
+              if isFinitePt3 p then (id, p) else raise Domain
+            end)
+          val tmp = Array.array (n, Array.sub (arr, 0))
+
+          fun sortSlice (lo : int, hi : int, axis : int) : unit =
+            let
+              fun cmp ((id1, p1), (id2, p2)) =
+                case Real.compare (coordAxis (p1, axis), coordAxis (p2, axis)) of
+                  EQUAL => Int.compare (id1, id2)
+                | ord => ord
+              fun insertionSort (i : int) =
+                if i >= hi then ()
+                else
+                  let
+                    val v = Array.sub (arr, i)
+                    fun shift j =
+                      if j <= lo then Array.update (arr, lo, v)
+                      else
+                        let val prev = Array.sub (arr, j - 1)
+                        in
+                          case cmp (v, prev) of
+                            LESS => (Array.update (arr, j, prev); shift (j - 1))
+                          | _ => Array.update (arr, j, v)
+                        end
+                  in
+                    shift i;
+                    insertionSort (i + 1)
+                  end
+              fun go (l : int, r : int) : unit =
+                if r - l <= 16 then
+                  let
+                    fun ins i =
+                      if i >= r then ()
+                      else
+                        let
+                          val v = Array.sub (arr, i)
+                          fun sh j =
+                            if j <= l then Array.update (arr, l, v)
+                            else
+                              let val prev = Array.sub (arr, j - 1)
+                              in
+                                case cmp (v, prev) of
+                                  LESS => (Array.update (arr, j, prev); sh (j - 1))
+                                | _ => Array.update (arr, j, v)
+                              end
+                        in
+                          sh i;
+                          ins (i + 1)
+                        end
+                  in
+                    ins (l + 1)
+                  end
+                else
+                  let
+                    val m = l + (r - l) div 2
+                    val () = go (l, m)
+                    val () = go (m, r)
+                    fun mergeOut (i, a, b) =
+                      if a < m andalso b < r then
+                        let
+                          val av = Array.sub (arr, a)
+                          val bv = Array.sub (arr, b)
+                        in
+                          case cmp (av, bv) of
+                            GREATER => (Array.update (tmp, i, bv); mergeOut (i + 1, a, b + 1))
+                          | _ => (Array.update (tmp, i, av); mergeOut (i + 1, a + 1, b))
+                        end
+                      else if a < m then
+                        (Array.update (tmp, i, Array.sub (arr, a)); mergeOut (i + 1, a + 1, b))
+                      else if b < r then
+                        (Array.update (tmp, i, Array.sub (arr, b)); mergeOut (i + 1, a, b + 1))
+                      else ()
+                    fun copyBack i =
+                      if i >= r then ()
+                      else (Array.update (arr, i, Array.sub (tmp, i)); copyBack (i + 1))
+                  in
+                    mergeOut (l, l, m);
+                    copyBack l
+                  end
+            in
+              if hi - lo <= 16 then insertionSort (lo + 1)
+              else go (lo, hi)
             end
-          else ();
-          SOME (topK, topV)
+
+          fun sliceBounds (lo : int, hi : int) : Geom3d.box3 =
+            let
+              val (_, p0) = Array.sub (arr, lo)
+              fun loop (i, minX, minY, minZ, maxX, maxY, maxZ) =
+                if i >= hi then
+                  {minX = minX, minY = minY, minZ = minZ,
+                   maxX = maxX, maxY = maxY, maxZ = maxZ}
+                else
+                  let val (_, p) = Array.sub (arr, i)
+                  in
+                    loop (i + 1,
+                      Real.min (minX, #x p), Real.min (minY, #y p), Real.min (minZ, #z p),
+                      Real.max (maxX, #x p), Real.max (maxY, #y p), Real.max (maxZ, #z p))
+                  end
+            in
+              loop (lo + 1, #x p0, #y p0, #z p0, #x p0, #y p0, #z p0)
+            end
+
+          fun build (lo : int, hi : int) : kd_node =
+            if lo >= hi then KdEmpty
+            else if hi - lo = 1 then
+              let
+                val (id, p) = Array.sub (arr, lo)
+                val b : Geom3d.box3 = {
+                  minX = #x p, minY = #y p, minZ = #z p,
+                  maxX = #x p, maxY = #y p, maxZ = #z p
+                }
+              in
+                KdNode {id = id, pt = p, axis = 0, box = b, left = KdEmpty, right = KdEmpty}
+              end
+            else
+              let
+                val box = sliceBounds (lo, hi)
+                val dx = #maxX box - #minX box
+                val dy = #maxY box - #minY box
+                val dz = #maxZ box - #minZ box
+                val axis =
+                  if dx >= dy andalso dx >= dz then 0
+                  else if dy >= dz then 1
+                  else 2
+                val () = sortSlice (lo, hi, axis)
+                val mid = lo + (hi - lo) div 2
+                val (id, p) = Array.sub (arr, mid)
+              in
+                KdNode {
+                  id = id,
+                  pt = p,
+                  axis = axis,
+                  box = box,
+                  left = build (lo, mid),
+                  right = build (mid + 1, hi)
+                }
+              end
+        in
+          KdTree {size = n, root = build (0, n)}
         end
     end
+
+  fun kdSize (KdTree {size, ...}) : int = size
+
+  fun kdNearest (KdTree {size, root}, query : Geom3d.point3) : (int * real) option =
+    if not (isFinitePt3 query) then raise Domain
+    else if size = 0 then NONE
+    else
+      let
+        fun visit (KdEmpty, best) = best
+          | visit (KdNode {id, pt, axis, box, left, right}, best) =
+              let
+                val prune =
+                  case best of
+                    NONE => false
+                  | SOME (_, bd) => pointToBoxDist3 (query, box) > bd * (1.0 + 1.0e~13)
+              in
+                if prune then best
+                else
+                  let
+                    val d = Geom3d.dist3 (query, pt)
+                    val best1 =
+                      case best of
+                        NONE => SOME (id, d)
+                      | SOME (bid, bd) =>
+                          if d < bd orelse (Real.== (d, bd) andalso id < bid) then SOME (id, d)
+                          else best
+                    val qv = coordAxis (query, axis)
+                    val sv = coordAxis (pt, axis)
+                    val (first, second) = if qv <= sv then (left, right) else (right, left)
+                    val best2 = visit (first, best1)
+                  in
+                    visit (second, best2)
+                  end
+              end
+      in
+        visit (root, NONE)
+      end
+
+  fun betterPair ((id1 : int, d1 : real), (id2 : int, d2 : real)) : bool =
+    d1 < d2 orelse (Real.== (d1, d2) andalso id1 < id2)
+
+  fun worsePair (a, b) = betterPair (b, a)
+
+  fun kdNearestK (KdTree {size, root}, query : Geom3d.point3, k : int) : (int * real) list =
+    if k < 0 orelse not (isFinitePt3 query) then raise Domain
+    else if k = 0 orelse size = 0 then []
+    else
+      let
+        val cap = Int.min (k, size)
+        val heap = Array.array (cap, (0, 0.0))
+        val lenRef = ref 0
+
+        fun siftUp i =
+          if i <= 0 then ()
+          else
+            let
+              val parent = (i - 1) div 2
+              val cur = Array.sub (heap, i)
+              val par = Array.sub (heap, parent)
+            in
+              if worsePair (cur, par) then (
+                Array.update (heap, i, par);
+                Array.update (heap, parent, cur);
+                siftUp parent
+              ) else ()
+            end
+
+        fun siftDown (i, n) =
+          let
+            val l = 2 * i + 1
+            val r = l + 1
+          in
+            if l >= n then ()
+            else
+              let
+                val cur = Array.sub (heap, i)
+                val lv = Array.sub (heap, l)
+                val (bestIdx, bestVal) =
+                  if r < n andalso worsePair (Array.sub (heap, r), lv) then
+                    (r, Array.sub (heap, r))
+                  else (l, lv)
+              in
+                if worsePair (bestVal, cur) then (
+                  Array.update (heap, i, bestVal);
+                  Array.update (heap, bestIdx, cur);
+                  siftDown (bestIdx, n)
+                ) else ()
+              end
+          end
+
+        fun offer (id : int, d : real) : unit =
+          let val n = !lenRef
+          in
+            if n < cap then (
+              Array.update (heap, n, (id, d));
+              lenRef := n + 1;
+              siftUp n
+            ) else if betterPair ((id, d), Array.sub (heap, 0)) then (
+              Array.update (heap, 0, (id, d));
+              siftDown (0, cap)
+            ) else ()
+          end
+
+        fun visit KdEmpty : unit = ()
+          | visit (KdNode {id, pt, axis, box, left, right}) =
+              let
+                val n = !lenRef
+                val prune =
+                  if n < cap then false
+                  else
+                    let val (_, worstD) = Array.sub (heap, 0)
+                    in pointToBoxDist3 (query, box) > worstD * (1.0 + 1.0e~13) end
+              in
+                if prune then ()
+                else
+                  let
+                    val () = offer (id, Geom3d.dist3 (query, pt))
+                    val qv = coordAxis (query, axis)
+                    val sv = coordAxis (pt, axis)
+                    val (first, second) = if qv <= sv then (left, right) else (right, left)
+                  in
+                    visit first;
+                    visit second
+                  end
+              end
+
+        val () = visit root
+        val count = !lenRef
+        val raw = List.tabulate (count, fn i => Array.sub (heap, i))
+      in
+        mergeSort (fn ((id1, d1), (id2, d2)) =>
+          case Real.compare (d1, d2) of
+            EQUAL => Int.compare (id1, id2)
+          | ord => ord) raw
+      end
+
+  fun kdQueryRadius (KdTree {size, root}, center : Geom3d.point3, radius : real) : (int * real) list =
+    if not (isFinitePt3 center) orelse not (Real.isFinite radius) orelse radius < 0.0 then
+      raise Domain
+    else if size = 0 then []
+    else
+      let
+        val limit = radius * (1.0 + 1.0e~13)
+        fun visit (KdEmpty, acc) = acc
+          | visit (KdNode {id, pt, box, left, right, ...}, acc) =
+              if pointToBoxDist3 (center, box) > limit then acc
+              else
+                let
+                  val d = Geom3d.dist3 (center, pt)
+                  val acc1 = if d <= radius then (id, d) :: acc else acc
+                in
+                  visit (right, visit (left, acc1))
+                end
+      in
+        mergeSort (fn ((id1, d1), (id2, d2)) =>
+          case Real.compare (d1, d2) of
+            EQUAL => Int.compare (id1, id2)
+          | ord => ord) (visit (root, []))
+      end
+
+  fun kdQueryBox (KdTree {size, root}, box : Geom3d.box3) : int list =
+    if isNanBox3 box then raise Domain
+    else if size = 0 orelse isEmptyOrderBox3 box then []
+    else
+      let
+        fun visit (KdEmpty, acc) = acc
+          | visit (KdNode {id, pt, box = nBox, left, right, ...}, acc) =
+              if not (boxOverlaps3 (nBox, box)) then acc
+              else
+                let
+                  val acc1 = if Geom3d.containsPoint3 (box, pt) then id :: acc else acc
+                in
+                  visit (right, visit (left, acc1))
+                end
+      in
+        mergeSort Int.compare (visit (root, []))
+      end
+
+  (* ---- Adaptive 3D Octree ---- *)
+
+  datatype oct_node =
+      OctLeaf of {
+        box : Geom3d.box3,
+        items : (int * Geom3d.box3) vector
+      }
+    | OctInternal of {
+        box : Geom3d.box3,
+        children : oct_node list
+      }
+
+  datatype octree = Octree of {
+    bounds : Geom3d.box3 option,
+    root : oct_node option
+  }
+
+  fun childOctBoxes (b : Geom3d.box3) : Geom3d.box3 list =
+    let
+      fun splitAxis (lo : real, hi : real) : (real * real) list =
+        if hi <= lo then [(lo, hi)]
+        else
+          let val mid = 0.5 * (lo + hi)
+          in
+            if lo < mid andalso mid < hi then [(lo, mid), (mid, hi)]
+            else [(lo, hi)]
+          end
+      val xs = splitAxis (#minX b, #maxX b)
+      val ys = splitAxis (#minY b, #maxY b)
+      val zs = splitAxis (#minZ b, #maxZ b)
+    in
+      List.concat (List.map (fn (x0, x1) =>
+        List.concat (List.map (fn (y0, y1) =>
+          List.map (fn (z0, z1) =>
+            {minX = x0, minY = y0, minZ = z0, maxX = x1, maxY = y1, maxZ = z1}) zs) ys)) xs)
+    end
+
+  fun buildOctree {maxDepth : int, maxLeafItems : int}
+                  (items : (int * Geom3d.box3) vector) : octree =
+    if maxDepth <= 0 orelse maxLeafItems <= 0 then raise Domain
+    else
+      let
+        val n = Vector.length items
+      in
+        if n = 0 then
+          Octree {bounds = NONE, root = NONE}
+        else
+          let
+            val itemList = List.tabulate (n, fn i =>
+              let val (id, b) = Vector.sub (items, i)
+              in
+                if isFiniteBox3 b then (id, b) else raise Domain
+              end)
+            val (_, firstB) = hd itemList
+            val rootBox = List.foldl (fn ((_, b), acc : Geom3d.box3) => {
+              minX = Real.min (#minX acc, #minX b),
+              minY = Real.min (#minY acc, #minY b),
+              minZ = Real.min (#minZ acc, #minZ b),
+              maxX = Real.max (#maxX acc, #maxX b),
+              maxY = Real.max (#maxY acc, #maxY b),
+              maxZ = Real.max (#maxZ acc, #maxZ b)
+            }) firstB (tl itemList)
+
+            fun buildNode (box : Geom3d.box3, depth : int, elems : (int * Geom3d.box3) list, cnt : int) : oct_node =
+              if cnt <= maxLeafItems orelse depth >= maxDepth then
+                OctLeaf {box = box, items = Vector.fromList elems}
+              else
+                let
+                  val octBoxes = childOctBoxes box
+                in
+                  if List.length octBoxes <= 1 then
+                    OctLeaf {box = box, items = Vector.fromList elems}
+                  else
+                    let
+                      val buckets = List.map (fn ob =>
+                        let
+                          fun collect ([], acc, c) = (ob, List.rev acc, c)
+                            | collect ((it as (_, ib)) :: rest, acc, c) =
+                                if boxOverlaps3 (ib, ob) then collect (rest, it :: acc, c + 1)
+                                else collect (rest, acc, c)
+                        in
+                          collect (elems, [], 0)
+                        end) octBoxes
+                      val nonEmpty = List.filter (fn (_, _, c) => c > 0) buckets
+                      val totalRefs = List.foldl (fn ((_, _, c), s) => s + c) 0 nonEmpty
+                    in
+                      if List.null nonEmpty orelse totalRefs > 4 * cnt
+                         orelse (List.length nonEmpty = 1 andalso sameBox3 (#1 (hd nonEmpty), box))
+                      then
+                        OctLeaf {box = box, items = Vector.fromList elems}
+                      else
+                        OctInternal {
+                          box = box,
+                          children = List.map (fn (ob, es, c) =>
+                            buildNode (ob, depth + 1, es, c)) nonEmpty
+                        }
+                    end
+                end
+
+            val root = buildNode (rootBox, 0, itemList, n)
+          in
+            Octree {bounds = SOME rootBox, root = SOME root}
+          end
+      end
+
+  fun octreeBounds (Octree {bounds, ...}) : Geom3d.box3 option = bounds
+
+  fun octreeQueryBox (Octree {root, ...}, box : Geom3d.box3) : int list =
+    if isNanBox3 box then raise Domain
+    else if isEmptyOrderBox3 box then []
+    else
+      case root of
+        NONE => []
+      | SOME r =>
+          let
+            fun go (OctLeaf {box = nBox, items}, acc) =
+                  if not (boxOverlaps3 (nBox, box)) then acc
+                  else
+                    Vector.foldl (fn ((id, ib), cur) =>
+                      if boxOverlaps3 (ib, box) then id :: cur else cur) acc items
+              | go (OctInternal {box = nBox, children}, acc) =
+                  if not (boxOverlaps3 (nBox, box)) then acc
+                  else List.foldl go acc children
+          in
+            sortUniqueInt (go (r, []))
+          end
+
+  fun octreeQuerySphere (Octree {root, ...}, center : Geom3d.point3, radius : real) : int list =
+    if not (isFinitePt3 center) orelse not (Real.isFinite radius) orelse radius < 0.0 then
+      raise Domain
+    else
+      case root of
+        NONE => []
+      | SOME r =>
+          let
+            val limit = radius * (1.0 + 1.0e~13)
+            fun go (OctLeaf {box = nBox, items}, acc) =
+                  if pointToBoxDist3 (center, nBox) > limit then acc
+                  else
+                    Vector.foldl (fn ((id, ib), cur) =>
+                      if pointToBoxDist3 (center, ib) <= radius then id :: cur else cur) acc items
+              | go (OctInternal {box = nBox, children}, acc) =
+                  if pointToBoxDist3 (center, nBox) > limit then acc
+                  else List.foldl go acc children
+          in
+            sortUniqueInt (go (r, []))
+          end
+
+  fun octreeQueryRay (Octree {root, ...}, origin : Geom3d.point3, dir : Geom3d.vec3, tMax : real) : int list =
+    case root of
+      NONE => []
+    | SOME r =>
+        let
+          val ray : Geom3d.ray3 = {origin = origin, dir = dir}
+          fun go (OctLeaf {box = nBox, items}, acc) =
+                (case Geom3d.rayBox3 (ray, nBox, (0.0, tMax)) of
+                   NONE => acc
+                 | SOME _ =>
+                     Vector.foldl (fn ((id, ib), cur) =>
+                       case Geom3d.rayBox3 (ray, ib, (0.0, tMax)) of
+                         NONE => cur
+                       | SOME _ => id :: cur) acc items)
+            | go (OctInternal {box = nBox, children}, acc) =
+                (case Geom3d.rayBox3 (ray, nBox, (0.0, tMax)) of
+                   NONE => acc
+                 | SOME _ => List.foldl go acc children)
+        in
+          sortUniqueInt (go (r, []))
+        end
 
   (* ---- Cell grid ---- *)
 
@@ -380,7 +701,7 @@ struct
     mask : Word32.word,
     buckets : int list array,
     overflow : int list,
-    kdRoot : kd_node option
+    kd : kdtree
   }
 
   fun buildCellGrid (cellSize : real) (entries : (int * Geom3d.point3) vector) : cell_grid =
@@ -436,7 +757,7 @@ struct
           mask = mask,
           buckets = buckets,
           overflow = List.rev (!overflow),
-          kdRoot = buildKdTree pts
+          kd = buildKdTree entries
         }
       end
 
@@ -736,39 +1057,8 @@ struct
           end
       end
 
-  fun nearestK (CGrid {ids, pts, kdRoot, ...}, center : Geom3d.point3, k : int) : (int * real) list =
-    if k < 0 orelse not (isFinitePt3 center) then raise Domain
-    else if k = 0 then []
-    else
-      case kdRoot of
-        NONE => []
-      | SOME root =>
-          let
-            val heap = newKdHeap ()
-            val () = kdHeapPush (heap, pointToBoxDist3 (center, kdNodeBox root), KdItemNode root)
-            fun loop (acc, count) =
-              if count >= k then List.rev acc
-              else
-                case kdHeapPop heap of
-                  NONE => List.rev acc
-                | SOME (d, KdItemPt (_, id)) =>
-                    loop ((id, d) :: acc, count + 1)
-                | SOME (_, KdItemNode (KdLeaf (_, idxs))) =>
-                    (List.app (fn idx =>
-                       let
-                         val d = Geom3d.dist3 (center, Vector.sub (pts, idx))
-                         val id = Vector.sub (ids, idx)
-                       in
-                         kdHeapPush (heap, d, KdItemPt (idx, id))
-                       end) idxs;
-                     loop (acc, count))
-                | SOME (_, KdItemNode (KdSplit (_, left, right))) =>
-                    (kdHeapPush (heap, pointToBoxDist3 (center, kdNodeBox left), KdItemNode left);
-                     kdHeapPush (heap, pointToBoxDist3 (center, kdNodeBox right), KdItemNode right);
-                     loop (acc, count))
-          in
-            loop ([], 0)
-          end
+  fun nearestK (CGrid {kd, ...}, center : Geom3d.point3, k : int) : (int * real) list =
+    kdNearestK (kd, center, k)
 
   (* ---- Periodic triclinic grid ---- *)
 

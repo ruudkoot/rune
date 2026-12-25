@@ -99,7 +99,7 @@ struct
         end)
 
       (* 1. Bridge Audio.t -> Tensor.f64 ([2, 512] Planar) *)
-      val sigT = TensorBridge.fromAudioF64 aud
+      val sigT = TensorAudio.fromAudioF64 aud
       val () = need (Tensor.shape sigT = [2, nSamples], "planar audio tensor shape [2, 512]")
 
       (* 2. Overlapping sliding windows via O(1) Tensor.unfold + Einsum energy *)

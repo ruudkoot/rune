@@ -1,6 +1,6 @@
 # signature TENSOR_SAFETENSORS
 
-[Tensor I/O &amp; Bridges](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **TENSOR_SAFETENSORS**
+[Tensor I/O &amp; Containers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **TENSOR_SAFETENSORS**
 
 |  |  |
 | --- | --- |

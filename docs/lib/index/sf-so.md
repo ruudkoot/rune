@@ -1,6 +1,6 @@
 # Index: S (sf-so)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) **sf-so** [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) **sf-so** [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `sf` (val): [DIST](../math/stats/sig/DIST.md#val-sf) (`math/stats`)
 - `sfdp_options` (type): [GRAPH_FORCE](../graphviz/sig/GRAPH_FORCE.md#type-sfdp_options) (`graphviz`)
@@ -538,6 +538,7 @@
 - `skip` (val): [BYTE_READER](../binary/sig/BYTE_READER.md#val-skip) (`binary`)
 - `skipEntry` (val): [ARJ_STREAM](../arj/sig/ARJ_STREAM.md#val-skipentry) (`arj`), [LHA_STREAM](../lha/sig/LHA_STREAM.md#val-skipentry) (`lha`), [SEVEN_ZIP_STREAM](../7z/sig/SEVEN_ZIP_STREAM.md#val-skipentry) (`7z`), [TAR_STREAM](../tar/sig/TAR_STREAM.md#val-skipentry) (`tar`), [ZIP_STREAM](../zip/sig/ZIP_STREAM.md#val-skipentry) (`zip`)
 - `SkipExisting` (con): [ARCHIVE_FS](../archive/sig/ARCHIVE_FS.md#con-skipexisting) (`archive`)
+- `skipField` (val): [PROTO_WIRE](../protobuf/sig/PROTO_WIRE.md#val-skipfield) (`protobuf`)
 - `skipgrams` (val): [NLP_STATS](../nlp/sig/NLP_STATS.md#val-skipgrams) (`nlp`)
 - `skipped` (val): [EXPECTATIONS](../test/runner/sig/EXPECTATIONS.md#val-skipped) (`test/runner`)
 - `SkippedGap` (con): [TIME_ZONE](../calendar/sig/TIME_ZONE.md#con-skippedgap) (`calendar`)

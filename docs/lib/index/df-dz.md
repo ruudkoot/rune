@@ -1,6 +1,6 @@
 # Index: D (df-dz)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) **df-dz** [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) **df-dz** [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `df_method` (type): [MIXED_EFFECTS](../stats/sig/MIXED_EFFECTS.md#type-df_method) (`stats`)
 - `dfa` (type): [XML_DTD](../xml/sig/XML_DTD.md#type-dfa) (`xml`)
@@ -539,7 +539,7 @@
 - `docTest` (val): [STATS_PRETTY](../stats/sig/STATS_PRETTY.md#val-doctest) (`stats`)
 - `docTobit` (val): [STATS_PRETTY](../stats/sig/STATS_PRETTY.md#val-doctobit) (`stats`)
 - `docToConllu` (val): [NLP_CORPUS](../nlp/sig/NLP_CORPUS.md#val-doctoconllu) (`nlp`)
-- `docToPrettyWith` (val): [REL_REPL](../relation/sig/REL_REPL.md#val-doctoprettywith) (`relation`)
+- `docToPrettyWith` (val): [PRETTY_REPL](../pretty-repl/sig/PRETTY_REPL.md#val-doctoprettywith) (`pretty/repl`), [REL_REPL](../relation/sig/REL_REPL.md#val-doctoprettywith) (`relation`)
 - `docTreatmentEffect` (val): [STATS_PRETTY](../stats/sig/STATS_PRETTY.md#val-doctreatmenteffect) (`stats`)
 - `Doctype` (con): [HTML_STREAM](../html/sig/HTML_STREAM.md#con-doctype) (`html`), [SGML_CATALOG](../sgml/sig/SGML_CATALOG.md#con-doctype) (`sgml`), [SGML_STREAM](../sgml/sig/SGML_STREAM.md#con-doctype) (`sgml`), [XML_STREAM](../xml/sig/XML_STREAM.md#con-doctype) (`xml`)
 - `doctype` (type): [HTML](../html/sig/HTML.md#type-doctype) (`html`)

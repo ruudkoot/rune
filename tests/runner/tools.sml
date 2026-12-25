@@ -2615,8 +2615,15 @@ struct
     | "bio/graph" => ["collections", "graph", "bio"]
     | "bio/rel" => ["collections", "relation", "bio"]
     | "math/realinf" => ["rational", "collections", "math/algebra"]
-    | "tensor" => ["binary", "collections", "rational", "random", "pretty", "io"]
-    | "tensor/io" => ["binary", "io", "zip", "json", "image", "audio", "relation", "math/realinf", "tensor"]
+    | "tensor" => ["binary", "collections", "rational", "random", "pretty"]
+    | "tensor/io" => ["binary", "io", "zip", "json", "tensor"]
+    | "tensor/image" => ["tensor", "image"]
+    | "tensor/audio" => ["tensor", "audio"]
+    | "tensor/relation" => ["tensor", "relation"]
+    | "tensor/realinf" => ["tensor", "math/realinf"]
+    | "protobuf" => ["binary", "io"]
+    | "suffix" => ["collections", "unicode"]
+    | "pretty/repl" => ["unicode", "pretty"]
     | "sparse" => ["binary", "collections", "unicode", "rational", "random", "pretty", "io", "tensor"]
     | "sparse/io" => ["binary", "collections", "unicode", "io", "compress", "zip", "tensor", "tensor/io", "sparse"]
     | "sparse/plot" => ["collections", "color", "geom2d", "font", "image", "draw", "viz", "plot", "tensor", "sparse"]
@@ -2624,7 +2631,7 @@ struct
     | "fft" => ["collections", "pretty", "random", "math/float", "tensor"]
     | "fft/autograd" => ["collections", "math/float", "tensor", "autograd", "fft"]
     | "fft/plot" => ["collections", "color", "geom2d", "font", "image", "draw", "viz", "plot", "math/float", "tensor", "fft"]
-    | "nn" => ["binary", "collections", "unicode", "random", "pretty", "io", "math/float", "tensor", "autograd"]
+    | "nn" => ["binary", "collections", "unicode", "random", "pretty", "io", "math/float", "tensor", "tensor/io", "autograd"]
     | "nn/onnx" => ["binary", "collections", "unicode", "io", "math/float", "tensor", "nn"]
     | "nn/llm" => ["binary", "collections", "unicode", "random", "pretty", "io", "json", "tensor", "tensor/io", "nn"]
     | "yaml" => ["collections", "binary", "unicode", "encoding", "json", "pretty", "calendar", "source", "io"]
@@ -2745,7 +2752,7 @@ struct
         Test.describe (lib ^ "/@examples")
           (List.tabulate (n, fn i => let val k = Int.toString (i + 1) and m = Int.toString n
                                      in job (k ^ "of" ^ m, ["lib-examples-part", lib, "guarded", k, m] @ exampleLibraries lib, [], 300, 600) end))
-  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "binfmt/obj", "x64", "aarch64", "native", "link", "color", "geom2d", "geom3d", "math/float", "math/stats", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "graphviz", "finance", "logic", "graph", "dot", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "math/algebra", "math/nt", "math/realinf", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun", "compat/pari", "compat/pari/plot", "tensor", "tensor/io", "sparse", "sparse/io", "sparse/plot", "autograd", "fft", "fft/autograd", "fft/plot", "nn", "nn/onnx", "nn/llm", "ml", "ml/io", "ml/relation", "ml/plot", "stats", "stats/relation", "stats/io", "stats/plot", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html", "astro", "astro/plot", "astro/relation", "bio", "bio/viz", "bio/graph", "bio/rel", "chem", "chem/draw", "gis", "gis/io", "gis/sqlite", "gis/raster", "gis/viz", "gis/geoip", "gis/network", "nlp", "nlp/speech", "nlp/viz", "nlp/rel", "mesh", "mesh/io", "mesh/draw", "units", "units/tensor", "units/realinf", "units/relation", "units/plot"]
+  val replLibs = ["random", "collections", "binary", "source", "checksum", "io", "suffix", "unicode", "encoding", "idna", "uri", "entities", "json", "json/path", "yaml", "toml", "ini", "sexpr", "asn1", "asn1/xer", "asn1/jer", "sgml", "terminal", "digest", "crypto", "pki", "tls", "quic", "http", "jsonrpc", "dap", "pretty", "pretty/repl", "markdown", "markdown/frontmatter", "xml", "regex", "xlink", "xinclude", "xdm", "xpath", "xsd", "relaxng", "xquery", "xslt", "xproc", "compress", "archive", "zip", "arj", "lha", "7z", "tar", "xmldsig", "formula", "opc", "ooxml", "odf/package", "odf", "mathml", "mathml/draw", "mathml/eval", "rdf", "rdf/http", "rdf/sqlite", "riff", "ogg", "midi", "midi/net", "audio", "wav", "flac", "binfmt", "binfmt/obj", "x64", "aarch64", "native", "link", "color", "geom2d", "geom3d", "math/float", "math/stats", "css", "icc", "exif", "image", "png", "jpeg", "tiff", "opentype", "font", "draw", "svg", "svg/draw", "pdf", "pdf/draw", "pdf/xmp", "calendar", "viz", "plot", "graphviz", "finance", "logic", "graph", "dot", "dot/viz", "graphio", "graphio/viz", "sqlite", "csv", "protobuf", "relation", "cube", "zmtp", "jupyter", "lsp", "rational", "math/algebra", "math/nt", "math/realinf", "math/poly", "math/padic", "math/linalg", "math/nf", "math/csa", "math/curve", "math/modform", "math/lfun", "compat/pari", "compat/pari/plot", "tensor", "tensor/io", "tensor/image", "tensor/audio", "tensor/relation", "tensor/realinf", "sparse", "sparse/io", "sparse/plot", "autograd", "fft", "fft/autograd", "fft/plot", "nn", "nn/onnx", "nn/llm", "ml", "ml/io", "ml/relation", "ml/plot", "stats", "stats/relation", "stats/io", "stats/plot", "bdd", "simplex", "fd", "language/c", "language/cpp", "language/haskell", "language/prolog", "language/scheme", "language/lisp", "ffi/model", "ffi/marshal", "ffi/runtime", "ffi/win32/common", "net/addr", "net", "net/sim", "html", "astro", "astro/plot", "astro/relation", "bio", "bio/viz", "bio/graph", "bio/rel", "chem", "chem/draw", "gis", "gis/io", "gis/sqlite", "gis/raster", "gis/viz", "gis/geoip", "gis/network", "nlp", "nlp/speech", "nlp/viz", "nlp/rel", "mesh", "mesh/io", "mesh/draw", "units", "units/tensor", "units/realinf", "units/relation", "units/plot"]
   val native = Lang.native
 
   (* the libraries' suites that compare with programs of other systems, which

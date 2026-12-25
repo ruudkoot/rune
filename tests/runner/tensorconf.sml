@@ -44,7 +44,7 @@ struct
   structure NPY = TensorNpy
   structure NPZ = TensorNpz
   structure ST = TensorSafetensors
-  structure TB = TensorBridge
+  structure TR = TensorRealInf
   structure R = Rational
   structure RB = RealBall
   structure BL = BallLinAlg
@@ -1658,7 +1658,7 @@ struct
       (* Non-normal matrix exponential [[0, 1e-4], [1e4, 0]]: exp(A) has cosh(1), 1e-4*sinh(1), 1e4*sinh(1), cosh(1) *)
       val nonNorm = T.fromList TD.f64 ([2, 2], [0.0, 1e~4, 1e4, 0.0])
       val expNN = L.expm nonNorm
-      val ballNN = TB.toBallMat (T.fromList (TB.realBallDtype prec) ([2, 2], [
+      val ballNN = TR.toBallMat (T.fromList (TR.realBallDtype prec) ([2, 2], [
         RB.zero, RB.fromRational prec (R.make (IntInf.fromInt 1, IntInf.fromInt 10000)),
         RB.fromInt 10000, RB.zero
       ]))

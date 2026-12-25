@@ -735,22 +735,36 @@
    ]
   },
   "GEOM3D_SPATIAL": {
-   "doc": "3D uniform spatial hash grid and periodic triclinic neighbor indexing.\n\nAll spatial hash keys use `Word32` / bounded 31-bit-safe integers so\n`lib/geom3d` remains portable across 31-bit and 64-bit Standard ML hosts.\n\n",
+   "doc": "3D spatial acceleration structures: uniform spatial hash grid, periodic\ntriclinic neighbor grid, exact median-split 3D KD-tree, and adaptive 3D\npoint/bounding-box Octree shared by `lib/geom3d`, `lib/mesh`, `lib/astro`,\nand `lib/chem`.\n\nAll spatial hash keys use `Word32` / bounded 31-bit-safe integers so\n`lib/geom3d` remains portable across 31-bit and 64-bit Standard ML hosts.\n\n**Equivalents** SciPy `scipy.spatial.cKDTree`; CGAL `Kd_tree` / `Octree`;\nnanoflann; `lib/geom2d` `Geom2dSpatial`.\n\n",
    "page": "sig/GEOM3D_SPATIAL.md",
    "members": [
     {
      "kind": "type",
      "name": "cell_grid",
      "spec": "type cell_grid",
-     "doc": "A 3D spatial index over `(id, point3)` pairs supporting radius, box, pair, and k-NN queries.\n\n",
+     "doc": "Uniform voxel hash grid over 3D `(id, point3)` items.\n\n",
      "page": "sig/GEOM3D_SPATIAL.md#type-cell_grid"
     },
     {
      "kind": "type",
      "name": "periodic_grid",
      "spec": "type periodic_grid",
-     "doc": "A 3D periodic spatial index over `(id, point3)` pairs in a triclinic unit cell.\n\n",
+     "doc": "Periodic triclinic neighbor grid over 3D `(id, point3)` items.\n\n",
      "page": "sig/GEOM3D_SPATIAL.md#type-periodic_grid"
+    },
+    {
+     "kind": "type",
+     "name": "kdtree",
+     "spec": "type kdtree",
+     "doc": "Balanced 3D KD-tree over `(id, point3)` items supporting exact k-NN and radius queries.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#type-kdtree"
+    },
+    {
+     "kind": "type",
+     "name": "octree",
+     "spec": "type octree",
+     "doc": "Adaptive 3D Octree over `(id, box3)` items supporting ray, box, and sphere queries.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#type-octree"
     },
     {
      "kind": "type",
@@ -807,6 +821,83 @@
      "spec": "val queryPeriodicPairs : periodic_grid * real -> {\n  i : int, j : int, shift : int * int * int, dist : real\n} list",
      "doc": "`queryPeriodicPairs (grid, cutoff)` returns canonical periodic half-pairs `{i, j, shift, dist}` within `cutoff`.\n\nEach pair satisfies `dist = ||(pos[j] + sx*a + sy*b + sz*c) - pos[i]|| <= cutoff` and preserves self-images\nwhen `cutoff` reaches across a periodic cell boundary without double-counting.\n\n**Raises** `Domain` if `cutoff < 0.0` or is non-finite.\n\n**Example** `let val box : cell_box = {a = Geom3d.vec3 (3.0, 0.0, 0.0), b = Geom3d.vec3 (0.0, 10.0, 0.0), c = Geom3d.vec3 (0.0, 0.0, 10.0), periodic = (true, false, false)} val g = buildPeriodicGrid (box, 1.5) (Vector.fromList [(1, Geom3d.origin3)]) in case queryPeriodicPairs (g, 3.2) of [{i = 1, j = 1, shift = (1, 0, 0), dist}] => Real.abs (dist - 3.0) < 1.0e~12 | _ => false end`\n\n",
      "page": "sig/GEOM3D_SPATIAL.md#val-queryperiodicpairs"
+    },
+    {
+     "kind": "val",
+     "name": "buildKdTree",
+     "spec": "val buildKdTree : (int * Geom3d.point3) vector -> kdtree",
+     "doc": "`buildKdTree pts` builds a balanced median-split 3D KD-tree over `(id, point3)` items.\n\n**Raises** `Domain` if any point contains non-finite coordinates.\n\n**Equivalents** SciPy `scipy.spatial.cKDTree`; nanoflann `KDTreeSingleIndexAdaptor`.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-buildkdtree"
+    },
+    {
+     "kind": "val",
+     "name": "kdSize",
+     "spec": "val kdSize : kdtree -> int",
+     "doc": "`kdSize tree` returns the number of indexed points in `tree`.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-kdsize"
+    },
+    {
+     "kind": "val",
+     "name": "kdNearest",
+     "spec": "val kdNearest : kdtree * Geom3d.point3 -> (int * real) option",
+     "doc": "`kdNearest (tree, query)` returns `SOME (id, dist)` for the closest point to `query`, or `NONE` if `tree` is empty.\n\n**Raises** `Domain` if `query` has non-finite coordinates.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-kdnearest"
+    },
+    {
+     "kind": "val",
+     "name": "kdNearestK",
+     "spec": "val kdNearestK : kdtree * Geom3d.point3 * int -> (int * real) list",
+     "doc": "`kdNearestK (tree, query, k)` returns up to `k` nearest `(id, dist)` pairs sorted ascending by distance.\n\n**Raises** `Domain` if `k < 0` or `query` is non-finite.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-kdnearestk"
+    },
+    {
+     "kind": "val",
+     "name": "kdQueryRadius",
+     "spec": "val kdQueryRadius : kdtree * Geom3d.point3 * real -> (int * real) list",
+     "doc": "`kdQueryRadius (tree, center, radius)` returns all `(id, dist)` pairs with Euclidean distance `<= radius` sorted ascending.\n\n**Raises** `Domain` if `radius < 0.0`, `radius` is non-finite, or `center` is non-finite.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-kdqueryradius"
+    },
+    {
+     "kind": "val",
+     "name": "kdQueryBox",
+     "spec": "val kdQueryBox : kdtree * Geom3d.box3 -> int list",
+     "doc": "`kdQueryBox (tree, box)` returns sorted caller IDs of all points contained in `box`.\n\n**Raises** `Domain` if any coordinate of `box` is NaN.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-kdquerybox"
+    },
+    {
+     "kind": "val",
+     "name": "buildOctree",
+     "spec": "val buildOctree : {maxDepth : int, maxLeafItems : int} -> (int * Geom3d.box3) vector -> octree",
+     "doc": "`buildOctree {maxDepth, maxLeafItems} items` builds an adaptive 3D Octree over `(id, box3)` items.\n\n**Raises** `Domain` if `maxDepth <= 0`, `maxLeafItems <= 0`, or any box contains non-finite or inverted coordinates.\n\n**Equivalents** CGAL `Octree`; PCL `OctreePointCloud`.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-buildoctree"
+    },
+    {
+     "kind": "val",
+     "name": "octreeBounds",
+     "spec": "val octreeBounds : octree -> Geom3d.box3 option",
+     "doc": "`octreeBounds tree` returns the root bounding box of `tree`, or `NONE` if empty.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-octreebounds"
+    },
+    {
+     "kind": "val",
+     "name": "octreeQueryBox",
+     "spec": "val octreeQueryBox : octree * Geom3d.box3 -> int list",
+     "doc": "`octreeQueryBox (tree, box)` returns sorted deduplicated caller IDs whose bounds intersect `box`.\n\n**Raises** `Domain` if any coordinate of `box` is NaN.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-octreequerybox"
+    },
+    {
+     "kind": "val",
+     "name": "octreeQuerySphere",
+     "spec": "val octreeQuerySphere : octree * Geom3d.point3 * real -> int list",
+     "doc": "`octreeQuerySphere (tree, center, radius)` returns sorted deduplicated caller IDs whose bounds intersect `(center, radius)`.\n\n**Raises** `Domain` if `radius < 0.0`, `radius` is non-finite, or `center` is non-finite.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-octreequerysphere"
+    },
+    {
+     "kind": "val",
+     "name": "octreeQueryRay",
+     "spec": "val octreeQueryRay : octree * Geom3d.point3 * Geom3d.vec3 * real -> int list",
+     "doc": "`octreeQueryRay (tree, origin, dir, tMax)` returns candidate caller IDs whose boxes are hit by ray `origin + t * dir` for `0 <= t <= tMax`.\n\n",
+     "page": "sig/GEOM3D_SPATIAL.md#val-octreequeryray"
     }
    ]
   }

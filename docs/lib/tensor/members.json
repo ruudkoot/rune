@@ -3555,89 +3555,6 @@
     }
    ]
   },
-  "TENSOR_NPY": {
-   "doc": "Pure-SML NumPy `.npy` v1.0/v2.0/v3.0 codec with pre-allocation resource\nbomb protection, big/little-endian byte swapping, and C/Fortran order\npreservation across all 15 unboxed dtypes.\n\nExternal equivalents: NumPy numpy.save / numpy.load / numpy.lib.format.\n\n",
-   "page": "sig/TENSOR_NPY.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "header",
-     "spec": "type header = {\n  version : int * int,\n  dtype : TensorDtype.dtype_id,\n  fortranOrder : bool,\n  byteOrder : Binary.order,\n  shape : int list,\n  dataOffset : IntInf.int,\n  dataBytes : IntInf.int\n}",
-     "doc": "Parsed `.npy` header metadata without allocating payload data.\n\n",
-     "page": "sig/TENSOR_NPY.md#type-header"
-    },
-    {
-     "kind": "val",
-     "name": "inspectHeader",
-     "spec": "val inspectHeader : TensorError.limits -> Word8Vector.vector -> header",
-     "doc": "`inspectHeader lim bytes` parses and validates the `.npy` header of `bytes`.\n\nEnforces `lim` (`maxHeaderBytes`, `maxRank`, `maxElements`, `maxBytes`)\nand checks payload completeness without copying tensor data.\n\n**Raises** `TensorError` with `InvalidFormat`, `UnsupportedDtype`, or `LimitExceeded`.\n\n",
-     "page": "sig/TENSOR_NPY.md#val-inspectheader"
-    },
-    {
-     "kind": "val",
-     "name": "inspectSource",
-     "spec": "val inspectSource : TensorError.limits -> ByteSource.source -> header",
-     "doc": "`inspectSource lim src` inspects the `.npy` header from `src` in O(header) memory.\n\nReads only the preamble and header dictionary from `src` without loading\npayload bytes.\n\n**Raises** `TensorError` with `InvalidFormat`, `UnsupportedDtype`, or `LimitExceeded`.\n\n",
-     "page": "sig/TENSOR_NPY.md#val-inspectsource"
-    },
-    {
-     "kind": "val",
-     "name": "decode",
-     "spec": "val decode : TensorError.limits -> Word8Vector.vector -> DynTensor.t",
-     "doc": "`decode lim bytes` parses an `.npy` payload from `bytes` into a `DynTensor.t`.\n\n**Raises** `TensorError` with `InvalidFormat`, `UnsupportedDtype`, or `LimitExceeded`.\n\n",
-     "page": "sig/TENSOR_NPY.md#val-decode"
-    },
-    {
-     "kind": "val",
-     "name": "decodeAs",
-     "spec": "val decodeAs : TensorError.limits -> 'a TensorDtype.dtype -> Word8Vector.vector -> 'a Tensor.t",
-     "doc": "`decodeAs lim dt bytes` decodes `bytes` and validates that its dtype matches `dt`.\n\n**Raises** `TensorError` with `DtypeMismatch`, `InvalidFormat`, `UnsupportedDtype`, or `LimitExceeded`.\n\n",
-     "page": "sig/TENSOR_NPY.md#val-decodeas"
-    },
-    {
-     "kind": "val",
-     "name": "encode",
-     "spec": "val encode : DynTensor.t -> Word8Vector.vector",
-     "doc": "`encode dyn` serializes unboxed `dyn` as a NumPy `.npy` byte vector.\n\n**Raises** `TensorError` with `UnsupportedDtype` for `IntInf`, `Rational`, or `Boxed`.\n\n",
-     "page": "sig/TENSOR_NPY.md#val-encode"
-    },
-    {
-     "kind": "val",
-     "name": "encodeTyped",
-     "spec": "val encodeTyped : 'a Tensor.t -> Word8Vector.vector",
-     "doc": "`encodeTyped t` serializes statically-typed unboxed tensor `t` as `.npy` bytes.\n\n**Raises** `TensorError` with `UnsupportedDtype` for boxed dtypes.\n\n",
-     "page": "sig/TENSOR_NPY.md#val-encodetyped"
-    },
-    {
-     "kind": "val",
-     "name": "readFile",
-     "spec": "val readFile : TensorError.limits -> string -> DynTensor.t",
-     "doc": "`readFile lim path` reads and decodes an `.npy` file at `path` under limits `lim`.\n\n**Raises** `TensorError` or `IO.Io` if the file cannot be opened.\n\n",
-     "page": "sig/TENSOR_NPY.md#val-readfile"
-    },
-    {
-     "kind": "val",
-     "name": "writeFile",
-     "spec": "val writeFile : string * DynTensor.t -> unit",
-     "doc": "`writeFile (path, dyn)` encodes and writes `dyn` to `.npy` file `path`.\n\n**Raises** `TensorError` or `IO.Io` if the file cannot be written.\n\n",
-     "page": "sig/TENSOR_NPY.md#val-writefile"
-    },
-    {
-     "kind": "val",
-     "name": "readSource",
-     "spec": "val readSource : TensorError.limits -> ByteSource.source -> DynTensor.t",
-     "doc": "`readSource lim src` reads and decodes an `.npy` stream from `src` under `lim`.\n\n**Raises** `TensorError` with `InvalidFormat`, `UnsupportedDtype`, or `LimitExceeded`.\n\n",
-     "page": "sig/TENSOR_NPY.md#val-readsource"
-    },
-    {
-     "kind": "val",
-     "name": "writeSink",
-     "spec": "val writeSink : ByteSink.sink * DynTensor.t -> unit",
-     "doc": "`writeSink (sink, dyn)` encodes and writes `dyn` in `.npy` format into `sink`.\n\n**Raises** `TensorError` with `UnsupportedDtype` for boxed dtypes.\n\n",
-     "page": "sig/TENSOR_NPY.md#val-writesink"
-    }
-   ]
-  },
   "TENSOR_PRETTY": {
    "doc": "NumPy-style Pretty-printing for statically-typed `'a Tensor.t` and\ndynamically-typed `DynTensor.t` using `lib/pretty` layout documents.\n\nExternal equivalents: NumPy numpy.array2string / numpy.set\\_printoptions,\nPyTorch torch.set\\_printoptions.\n\n",
    "page": "sig/TENSOR_PRETTY.md",
@@ -3772,7 +3689,6 @@
   "Tensor": "TENSOR",
   "TensorDtype": "TENSOR_DTYPE",
   "TensorError": "TENSOR_ERROR",
-  "TensorNpy": "TENSOR_NPY",
   "TensorPretty": "TENSOR_PRETTY",
   "TensorRepl": "TENSOR_REPL"
  }

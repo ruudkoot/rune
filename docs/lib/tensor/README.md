@@ -3,8 +3,8 @@
 Pure Standard ML N-dimensional strided unboxed and exact/boxed tensors,
 NumPy-compatible broadcasting and views, Einstein summation contraction with
 path optimization, pure-SML BLAS Levels 1-3 and LAPACK with pluggable backend
-hooks, exact field and `IntInf` Hermite/Smith normal forms, NumPy `.npy`
-codecs, and REPL pretty-printing.
+hooks, exact field and `IntInf` Hermite/Smith normal forms, and REPL
+pretty-printing.
 
 Provides [`TensorError`](str/TensorError.md) for structured diagnostics and pre-allocation resource
 limits; [`TensorDtype`](str/TensorDtype.md) for IEEE-754 binary16 `Float16`, `BFloat16`, complex
@@ -30,7 +30,6 @@ This library is Rune-only: compiled, documented, and executed exclusively with
 | [`TENSOR`](sig/TENSOR.md) | Immutable N-dimensional strided unboxed/boxed tensors (`'a t`), explicit mutable tensor buffers (`'a Mut.t`), NumPy Array API indexing/broadcasting, elementwise ufuncs, pairwise-compensated reductions, sorting, random initializers, and shared numerical/ML helpers. |
 | [`TENSOR_DTYPE`](sig/TENSOR_DTYPE.md) | Static dtype witnesses, IEEE binary16 (`Float16`) and bfloat16 (`BFloat16`) scalars, complex scalar aliases (`complex128` definitionally equal to Complex.t), open boxed algebraic traits, and NEP-50 promotion rules. |
 | [`TENSOR_ERROR`](sig/TENSOR_ERROR.md) | Structured diagnostic error codes, exception, and pre-allocation resource limits shared across `lib/tensor` and `lib/tensor/io`. |
-| [`TENSOR_NPY`](sig/TENSOR_NPY.md) | Pure-SML NumPy `.npy` v1.0/v2.0/v3.0 codec with pre-allocation resource bomb protection, big/little-endian byte swapping, and C/Fortran order preservation across all 15 unboxed dtypes. |
 | [`TENSOR_PRETTY`](sig/TENSOR_PRETTY.md) | NumPy-style Pretty-printing for statically-typed `'a Tensor.t` and dynamically-typed [`DynTensor.t`](sig/DYN_TENSOR.md#type-t) using `lib/pretty` layout documents. |
 | [`TENSOR_REPL`](sig/TENSOR_REPL.md) | REPL display options and automatic `Compiler.addPrettyPrinter` hooks for `'a Tensor.t`, `'a Tensor.Mut.t`, [`DynTensor.t`](sig/DYN_TENSOR.md#type-t), [`TensorDtype.Float16.t`](sig/TENSOR_DTYPE.md#type-float16.t), and [`TensorDtype.BFloat16.t`](sig/TENSOR_DTYPE.md#type-bfloat16.t). |
 

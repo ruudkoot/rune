@@ -1,0 +1,104 @@
+{
+ "signatures": {
+  "SUFFIX_ARRAY": {
+   "doc": "Linear-time O(n) SA-IS suffix array construction, Kasai O(n) LCP array,\nand Burrows-Wheeler Transform shared by `lib/bio` (`BioFmIndex`) and\n`lib/nlp` (`NlpTrie`).\n\n**Equivalents** Nong-Zhang-Chan SA-IS (`libdivsufsort`), Kasai et al. LCP,\nRust `suffix` / `bio::data_structures::suffix_array`.\n\n",
+   "page": "sig/SUFFIX_ARRAY.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "t",
+     "spec": "type t",
+     "doc": "Immutable suffix array and Kasai LCP index over an indexed sequence.\n\n",
+     "page": "sig/SUFFIX_ARRAY.md#type-t"
+    },
+    {
+     "kind": "val",
+     "name": "buildInt",
+     "spec": "val buildInt : int vector -> t",
+     "doc": "`buildInt syms` computes the 0-based suffix array and Kasai LCP array of `syms` in O(n) time via SA-IS with coordinate compression.\n\n**Complexity** O(n) time and space for bounded alphabets; O(n log n) when coordinate compression sorts an arbitrary integer alphabet.\n\n",
+     "page": "sig/SUFFIX_ARRAY.md#val-buildint"
+    },
+    {
+     "kind": "val",
+     "name": "buildBytes",
+     "spec": "val buildBytes : Word8Vector.vector -> t",
+     "doc": "`buildBytes bytes` builds a byte-level suffix array and LCP index over `bytes` in O(n) time.\n\n",
+     "page": "sig/SUFFIX_ARRAY.md#val-buildbytes"
+    },
+    {
+     "kind": "val",
+     "name": "buildString",
+     "spec": "val buildString : string -> t",
+     "doc": "`buildString s` builds a byte-level suffix array and LCP index over `s` in O(n) time.\n\n",
+     "page": "sig/SUFFIX_ARRAY.md#val-buildstring"
+    },
+    {
+     "kind": "val",
+     "name": "buildUtf8",
+     "spec": "val buildUtf8 : string -> t",
+     "doc": "`buildUtf8 s` builds a Unicode-scalar suffix array and LCP index over `s`.\n\n",
+     "page": "sig/SUFFIX_ARRAY.md#val-buildutf8"
+    },
+    {
+     "kind": "val",
+     "name": "length",
+     "spec": "val length : t -> int",
+     "doc": "`length idx` returns the number of symbols in the indexed sequence.\n\n",
+     "page": "sig/SUFFIX_ARRAY.md#val-length"
+    },
+    {
+     "kind": "val",
+     "name": "sa",
+     "spec": "val sa : t -> int vector",
+     "doc": "`sa idx` returns the 0-based suffix array `SA` of length `length idx`.\n\n",
+     "page": "sig/SUFFIX_ARRAY.md#val-sa"
+    },
+    {
+     "kind": "val",
+     "name": "lcp",
+     "spec": "val lcp : t -> int vector",
+     "doc": "`lcp idx` returns Kasai's LCP array where `lcp[0] = 0` and `lcp[i] = lcp(SA[i-1], SA[i])`.\n\n",
+     "page": "sig/SUFFIX_ARRAY.md#val-lcp"
+    },
+    {
+     "kind": "val",
+     "name": "rank",
+     "spec": "val rank : t -> int vector",
+     "doc": "`rank idx` returns the inverse suffix array `ISA` satisfying `rank[SA[i]] = i`.\n\n",
+     "page": "sig/SUFFIX_ARRAY.md#val-rank"
+    },
+    {
+     "kind": "val",
+     "name": "suffixArrayBytes",
+     "spec": "val suffixArrayBytes : Word8Vector.vector -> int vector",
+     "doc": "`suffixArrayBytes bytes` computes only the 0-based suffix array of `bytes` in O(n) time without allocating an LCP array.\n\n",
+     "page": "sig/SUFFIX_ARRAY.md#val-suffixarraybytes"
+    },
+    {
+     "kind": "val",
+     "name": "lcpArrayBytes",
+     "spec": "val lcpArrayBytes : Word8Vector.vector * int vector -> int vector",
+     "doc": "`lcpArrayBytes (bytes, sa)` computes Kasai's LCP array for `(bytes, sa)` in O(n) time.\n\n**Raises** `Size` if `Word8Vector.length bytes <> Vector.length sa`.\n\n",
+     "page": "sig/SUFFIX_ARRAY.md#val-lcparraybytes"
+    },
+    {
+     "kind": "val",
+     "name": "bwt",
+     "spec": "val bwt : Word8Vector.vector -> {bwt : Word8Vector.vector, primaryIndex : int}",
+     "doc": "`bwt bytes` computes the Burrows-Wheeler Transform and primary index of `bytes` in O(n) time.\n\n",
+     "page": "sig/SUFFIX_ARRAY.md#val-bwt"
+    },
+    {
+     "kind": "val",
+     "name": "invertBwt",
+     "spec": "val invertBwt : {bwt : Word8Vector.vector, primaryIndex : int} -> Word8Vector.vector",
+     "doc": "`invertBwt {bwt, primaryIndex}` reconstructs the original byte vector in O(n) time via LF-mapping.\n\n**Raises** `Domain` if `primaryIndex` is out of bounds for non-empty `bwt`.\n\n",
+     "page": "sig/SUFFIX_ARRAY.md#val-invertbwt"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "SuffixArray": "SUFFIX_ARRAY"
+ }
+}

@@ -1,0 +1,55 @@
+{
+ "signatures": {
+  "TENSOR_REALINF": {
+   "doc": "Certified arbitrary-precision ball linear algebra bridge between\n`lib/tensor` and `lib/math/realinf` (`RealBall.t`, `ComplexBall.t`,\nand `BallLinAlg`).\n\n**Equivalents** Arb `arb_mat_t` / `acb_mat_t` matrix wrappers; `mpmath` arbitrary-precision matrices.\n\n",
+   "page": "sig/TENSOR_REALINF.md",
+   "members": [
+    {
+     "kind": "val",
+     "name": "realBallDtype",
+     "spec": "val realBallDtype : int -> RealBall.t TensorDtype.dtype",
+     "doc": "`realBallDtype prec` constructs a `RealBall.t` field witness operating at `prec` bits.\n\n**Raises** `TensorError` with `InvalidShape` if `prec <= 0`.\n\n",
+     "page": "sig/TENSOR_REALINF.md#val-realballdtype"
+    },
+    {
+     "kind": "val",
+     "name": "complexBallDtype",
+     "spec": "val complexBallDtype : int -> ComplexBall.t TensorDtype.dtype",
+     "doc": "`complexBallDtype prec` constructs a `ComplexBall.t` field witness operating at `prec` bits.\n\n**Raises** `TensorError` with `InvalidShape` if `prec <= 0`.\n\n",
+     "page": "sig/TENSOR_REALINF.md#val-complexballdtype"
+    },
+    {
+     "kind": "val",
+     "name": "toBallMat",
+     "spec": "val toBallMat : RealBall.t Tensor.t -> BallLinAlg.real_mat",
+     "doc": "`toBallMat t` converts a non-empty 2-D `RealBall.t` tensor to `BallLinAlg.real_mat`.\n\n**Raises** `TensorError` with `ShapeMismatch` or `LimitExceeded`.\n\n",
+     "page": "sig/TENSOR_REALINF.md#val-toballmat"
+    },
+    {
+     "kind": "val",
+     "name": "fromBallMat",
+     "spec": "val fromBallMat : int -> BallLinAlg.real_mat -> RealBall.t Tensor.t",
+     "doc": "`fromBallMat prec m` converts `BallLinAlg.real_mat` `m` into a 2-D tensor at precision `prec`.\n\n",
+     "page": "sig/TENSOR_REALINF.md#val-fromballmat"
+    },
+    {
+     "kind": "val",
+     "name": "toComplexBallMat",
+     "spec": "val toComplexBallMat : ComplexBall.t Tensor.t -> BallLinAlg.complex_mat",
+     "doc": "`toComplexBallMat t` converts a non-empty 2-D `ComplexBall.t` tensor to `BallLinAlg.complex_mat`.\n\n**Raises** `TensorError` with `ShapeMismatch` or `LimitExceeded`.\n\n",
+     "page": "sig/TENSOR_REALINF.md#val-tocomplexballmat"
+    },
+    {
+     "kind": "val",
+     "name": "fromComplexBallMat",
+     "spec": "val fromComplexBallMat : int -> BallLinAlg.complex_mat -> ComplexBall.t Tensor.t",
+     "doc": "`fromComplexBallMat prec m` converts `BallLinAlg.complex_mat` `m` into a 2-D tensor at precision `prec`.\n\n",
+     "page": "sig/TENSOR_REALINF.md#val-fromcomplexballmat"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "TensorRealInf": "TENSOR_REALINF"
+ }
+}

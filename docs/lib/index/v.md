@@ -1,6 +1,6 @@
 # Index: V
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) **v** [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) **v** [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `V` (str): [POSIX_TTY](../basis/sig/POSIX_TTY.md#str-v) (`basis`)
 - `V1_0` (con): [GPX](../gis-io/sig/GPX.md#con-v1_0) (`gis/io`), [ODF_NS](../odf-package/sig/ODF_NS.md#con-v1_0) (`odf/package`), [TOML_CONFIG](../toml/sig/TOML_CONFIG.md#con-v1_0) (`toml`), [XML_NAME](../xml/sig/XML_NAME.md#con-v1_0) (`xml`)
@@ -57,7 +57,7 @@
 - `validateFragment` (val): [HTML_VALIDATE](../html/sig/HTML_VALIDATE.md#val-validatefragment) (`html`)
 - `ValidateIersTable` (con): [DATE_TIME](../calendar/sig/DATE_TIME.md#con-validateierstable) (`calendar`)
 - `validateLabels` (val): [ML_MATRIX](../ml/sig/ML_MATRIX.md#val-validatelabels) (`ml`)
-- `validateLimits` (val): [ASTRO_ERROR](../astro/sig/ASTRO_ERROR.md#val-validatelimits) (`astro`), [SPEECH_ERROR](../nlp-speech/sig/SPEECH_ERROR.md#val-validatelimits) (`nlp/speech`)
+- `validateLimits` (val): [ASTRO_ERROR](../astro/sig/ASTRO_ERROR.md#val-validatelimits) (`astro`), [PROTO_WIRE](../protobuf/sig/PROTO_WIRE.md#val-validatelimits) (`protobuf`), [SPEECH_ERROR](../nlp-speech/sig/SPEECH_ERROR.md#val-validatelimits) (`nlp/speech`)
 - `validateNode` (val): [MATHML_INTENT](../mathml/sig/MATHML_INTENT.md#val-validatenode) (`mathml`), [XSD](../xsd/sig/XSD.md#val-validatenode) (`xsd`)
 - `validateNodeWithMode` (val): [XSD](../xsd/sig/XSD.md#val-validatenodewithmode) (`xsd`)
 - `validateOrder` (val): [TERM_ORDER](../logic/sig/TERM_ORDER.md#val-validateorder) (`logic`)
@@ -206,6 +206,7 @@
 - `variation_axis` (type): [OPENTYPE_LAYOUT](../opentype/sig/OPENTYPE_LAYOUT.md#type-variation_axis) (`opentype`)
 - `variationAxes` (val): [OPENTYPE_LAYOUT](../opentype/sig/OPENTYPE_LAYOUT.md#val-variationaxes) (`opentype`)
 - `VARID` (con): [HS_TOKEN](../language/haskell/sig/HS_TOKEN.md#con-varid) (`language/haskell`)
+- `Varint` (con): [PROTO_WIRE](../protobuf/sig/PROTO_WIRE.md#con-varint) (`protobuf`)
 - `varIntSize` (val): [QUIC_TYPES](../quic/sig/QUIC_TYPES.md#val-varintsize) (`quic`)
 - `varKeys` (val): [PARAM_TREE](../nn/sig/PARAM_TREE.md#val-varkeys) (`nn`)
 - `varlower` (val): [PARI](../compat/pari/sig/PARI-p1.md#val-varlower) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1.md#val-varlower) (`compat/pari`)

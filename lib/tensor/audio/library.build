@@ -1,0 +1,8 @@
+(* Lossless bridge between `lib/tensor` and `lib/audio` (`Audio.t`)
+   preserving Interleaved `[frames, ch]` and Planar `[ch, frames]` layouts. *)
+requires tensor audio end
+exports (signature TENSOR_AUDIO, structure TensorAudio)
+annotate "demand" in
+  tensor_audio_sig.sml
+  tensor_audio.sml
+end

@@ -1,6 +1,6 @@
 # structure TensorNpz
 
-[Tensor I/O &amp; Bridges](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **TensorNpz**
+[Tensor I/O &amp; Containers](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; [Structures](../structures.md) &rsaquo; **TensorNpz**
 
 |  |  |
 | --- | --- |

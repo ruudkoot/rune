@@ -22,7 +22,7 @@ structure SparseNpz :> SPARSE_NPZ
 | [`SparseNpz`](../str/SparseNpz.md) | SciPy-compatible `.npz` sparse matrix and N-D sparse tensor archive codec built directly over `lib/zip` and `TensorNpy`, with zero-decompression header inspection and pre-allocation bomb limits. | [lib/sparse/io/sparse\_npz.sml](../../../../lib/sparse/io/sparse_npz.sml) |
 
 SciPy-compatible `.npz` sparse matrix and N-D sparse tensor archive codec
-built directly over `lib/zip` and [`TensorNpy`](../../tensor/str/TensorNpy.md), with zero-decompression
+built directly over `lib/zip` and [`TensorNpy`](../../tensor-io/str/TensorNpy.md), with zero-decompression
 header inspection and pre-allocation bomb limits.
 
 External equivalents: SciPy save\_npz and load\_npz, NumPy NPZ format.

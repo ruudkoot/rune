@@ -1,6 +1,6 @@
 (* Standalone Rune-only example: Image SVD/PCA low-rank compression.
    Generates a synthetic RGB image, bridges it to `Tensor.f64` via
-   `TensorBridge.fromImageF64`, compresses each channel via thin `Lapack.svd`,
+   `TensorImage.fromImageF64`, compresses each channel via thin `Lapack.svd`,
    measures Frobenius error and PSNR across ranks, and exports PNG + SVG
    outputs. Supports --out DIR (or --out=DIR) and -h/--help. *)
 structure SvdPcaCompressionExample =
@@ -113,8 +113,8 @@ struct
       val tU8 = Tensor.map TensorDtype.u8 (fn x =>
         Word8.fromInt (Int.max (0, Int.min (255, Real.round (clamp01 x * 255.0))))) tF64
     in
-      TensorBridge.toImageU8 {
-        order = TensorBridge.Hwc,
+      TensorImage.toImageU8 {
+        order = TensorImage.Hwc,
         colorSpace = Image.SRgb,
         alpha = Image.Opaque
       } tU8
@@ -138,7 +138,7 @@ struct
           (clamp01 wave, clamp01 ring, clamp01 grad, 1.0)
         end)
 
-      val tOrig = TensorBridge.fromImageF64 TensorBridge.Hwc img
+      val tOrig = TensorImage.fromImageF64 TensorImage.Hwc img
       val () = need (Tensor.shape tOrig = [h, w, 3], "expected [48, 64, 3]")
 
       val ranks = [4, 12, 24]

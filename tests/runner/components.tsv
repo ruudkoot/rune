@@ -570,8 +570,12 @@ tests/runner/plot*	plot
 lib/png/*	png
 tests/lib/png/*	png
 tests/runner/png*	png
+lib/pretty/repl/*	pretty/repl
+tests/lib/pretty/repl/*	pretty/repl
 lib/pretty/*	pretty
 tests/lib/pretty/*	pretty
+lib/protobuf/*	protobuf
+tests/lib/protobuf/*	protobuf
 lib/random/*	random
 tests/lib/random/*	random
 lib/rational/*	rational
@@ -621,6 +625,8 @@ tests/lib/stats/*	stats
 examples/stats/*	stats
 tests/runner/stats*	stats
 tests/repl/library_stats*	stats
+lib/suffix/*	suffix
+tests/lib/suffix/*	suffix
 lib/svg/draw/*	svg/draw
 lib/svg/*	svg
 tests/lib/svg/*	svg
@@ -632,6 +638,14 @@ examples/tar/*	tar
 tests/runner/tar*	tar
 lib/tensor/io/*	tensor/io
 tests/lib/tensor/io/*	tensor/io
+lib/tensor/image/*	tensor/image
+tests/lib/tensor/image/*	tensor/image
+lib/tensor/audio/*	tensor/audio
+tests/lib/tensor/audio/*	tensor/audio
+lib/tensor/relation/*	tensor/relation
+tests/lib/tensor/relation/*	tensor/relation
+lib/tensor/realinf/*	tensor/realinf
+tests/lib/tensor/realinf/*	tensor/realinf
 lib/tensor/*	tensor
 tests/lib/tensor/*	tensor
 examples/tensor/*	tensor

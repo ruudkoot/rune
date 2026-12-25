@@ -1,0 +1,3 @@
+name	kind	signature	realisations	status	origin	source
+TENSOR_AUDIO	signature			required	declared	lib/tensor/audio/tensor_audio_sig.sml
+TensorAudio	structure	TENSOR_AUDIO		required	claimed	lib/tensor/audio/tensor_audio.sml

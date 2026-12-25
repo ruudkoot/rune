@@ -1,6 +1,6 @@
 # Index: S (su-sz)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) **su-sz** [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) **su-sz** [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `SUB` (con): [A64](../aarch64/sig/A64.md#con-sub) (`aarch64`), [X64](../x64/sig/X64.md#con-sub) (`x64`)
 - `Sub` (con): [DOT_HTML](../dot/sig/DOT_HTML.md#con-sub) (`dot`), [SPEECH_SSML](../nlp-speech/sig/SPEECH_SSML.md#con-sub) (`nlp/speech`), [ZMTP](../zmtp/sig/ZMTP.md#con-sub) (`zmtp`)
@@ -170,8 +170,10 @@
 - `Success` (con): [WAM_INTERP](../language/prolog/sig/WAM_INTERP.md#con-success) (`language/prolog`)
 - `success` (val): [OS_PROCESS](../basis/sig/OS_PROCESS.md#val-success) (`basis`)
 - `Successful` (con): [X509_OCSP](../pki/sig/X509_OCSP.md#con-successful) (`pki`)
-- `SuffixArray` (str): [NLP_TRIE](../nlp/sig/NLP_TRIE.md#str-suffixarray) (`nlp`)
+- `SUFFIX_ARRAY` (sig): [`suffix`](../suffix/sig/SUFFIX_ARRAY.md)
+- `SuffixArray` (str): [`suffix`](../suffix/str/SuffixArray.md), [NLP_TRIE](../nlp/sig/NLP_TRIE.md#str-suffixarray) (`nlp`)
 - `suffixArray` (val): [BIO_FM_INDEX](../bio/sig/BIO_FM_INDEX.md#val-suffixarray) (`bio`)
+- `suffixArrayBytes` (val): [SUFFIX_ARRAY](../suffix/sig/SUFFIX_ARRAY.md#val-suffixarraybytes) (`suffix`)
 - `suggest` (val): [HUNSPELL](../nlp/sig/HUNSPELL.md#val-suggest) (`nlp`), [SPELLCHECK](../nlp/sig/SPELLCHECK.md#val-suggest) (`nlp`)
 - `SUITE` (sig): [`test/unit`](../test/unit/sig/SUITE.md)
 - `Suite` (str): [`test/unit`](../test/unit/str/Suite.md)

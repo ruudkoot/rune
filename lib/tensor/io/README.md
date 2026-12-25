@@ -1,12 +1,10 @@
-# Tensor I/O & Bridges
+# Tensor I/O & Containers
 
 <!-- Area: Mathematics, time, and finance -->
 
-Multi-array NumPy `.npz` archives (`TensorNpz`), HuggingFace `.safetensors`
-serialization (`TensorSafetensors`), and lossless cross-library bridges
-(`TensorBridge`) connecting `lib/tensor` to `lib/image`, `lib/audio`,
-`lib/relation` (`RelCol`), and `lib/realinf` (`RealBall`, `ComplexBall`,
-`BallLinAlg`).
+NumPy `.npy` single-array codecs (`TensorNpy`), multi-array `.npz` archives
+(`TensorNpz`), HuggingFace `.safetensors` serialization (`TensorSafetensors`),
+and bomb-bounded single-file JSON + `.safetensors` containers (`TensorBundle`).
 
 All codecs enforce `TensorError.limits` pre-allocation bounds against
 shape-overflow, ZIP-bomb, and header-bomb payloads.
