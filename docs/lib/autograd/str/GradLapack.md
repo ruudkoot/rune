@@ -25,14 +25,14 @@ What each means is on [`GRAD_LAPACK`](../sig/GRAD_LAPACK.md); the types are this
 
 |  | Member | Is |
 | --- | --- | --- |
-| val | [`cholesky`](../sig/GRAD_LAPACK.md#val-cholesky) | `'a Autograd.var -> 'a Autograd.var` |
+| val | [`cholesky`](../sig/GRAD_LAPACK.md#val-cholesky) | `{uplo : Lapack.uplo} -> 'a Autograd.var -> 'a Autograd.var` |
 | val | [`det`](../sig/GRAD_LAPACK.md#val-det) | `'a Autograd.var -> 'a Autograd.var` |
 | val | [`eigh`](../sig/GRAD_LAPACK.md#val-eigh) | `{broadening : real option} -> 'a Autograd.var -> 'a Autograd.var * 'a Autograd.var` |
 | val | [`inv`](../sig/GRAD_LAPACK.md#val-inv) | `'a Autograd.var -> 'a Autograd.var` |
 | val | [`slogdet`](../sig/GRAD_LAPACK.md#val-slogdet) | `'a Autograd.var -> {logabsdet : 'a Autograd.var, sign : 'a Tensor.t}` |
 | val | [`solve`](../sig/GRAD_LAPACK.md#val-solve) | `'a Autograd.var * 'a Autograd.var -> 'a Autograd.var` |
-| val | [`solveTriangular`](../sig/GRAD_LAPACK.md#val-solvetriangular) | `{trans : bool, unitDiag : bool, upper : bool} -> 'a Autograd.var * 'a Autograd.var -> 'a Autograd.var` |
-| val | [`svd`](../sig/GRAD_LAPACK.md#val-svd) | `{broadening : real option, fullMatrices : bool} -> 'a Autograd.var -> 'a Autograd.var * 'a Autograd.var * 'a Autograd.var` |
+| val | [`solveTriangular`](../sig/GRAD_LAPACK.md#val-solvetriangular) | `{trans : Blas.trans, unitDiag : bool, uplo : Lapack.uplo} -> 'a Autograd.var * 'a Autograd.var -> 'a Autograd.var` |
+| val | [`svd`](../sig/GRAD_LAPACK.md#val-svd) | `{broadening : real option, mode : Lapack.svd_mode} -> 'a Autograd.var -> 'a Autograd.var * 'a Autograd.var * 'a Autograd.var` |
 
 ---
 

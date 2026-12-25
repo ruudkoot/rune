@@ -1,4 +1,4 @@
-(* libraries: test/unit color font geom2d geom3d draw svg svg/draw pdf pdf/draw viz image mesh *)
+(* libraries: test/unit color font geom2d geom3d draw svg svg/draw pdf pdf/draw viz image mesh mesh/geom *)
 (* Unit tests for MeshDrawTheme and MeshDraw: all 6 curated themes, camera
    framing, Draw3d conversion across all 4 color_modes + InvalidAttribute errors,
    PolyMesh/MeshScene conversion, all 6 diagnostic overlays, toScene3d, toDraw

@@ -45,7 +45,7 @@ sig
     | <a href="#con-filterquaternion">FilterQuaternion</a>
     | <a href="#con-filterexponential">FilterExponential</a>
   val <a href="#val-decodebuffer">decodeBuffer</a> : {
-    <a href="#fld-decodebuffer.limits">limits</a> : MeshLimits.limits,
+    <a href="#fld-decodebuffer.limits">limits</a> : MeshIoLimits.limits,
     <a href="#fld-decodebuffer.count">count</a> : int,
     <a href="#fld-decodebuffer.bytestride">byteStride</a> : int,
     <a href="#fld-decodebuffer.mode">mode</a> : mode,
@@ -58,9 +58,9 @@ sig
     <a href="#fld-encodebuffer.filter">filter</a> : filter,
     <a href="#fld-encodebuffer.version">version</a> : int
   } -&gt; Word8Vector.vector -&gt; Word8Vector.vector
-  val <a href="#val-decodevertexbuffer">decodeVertexBuffer</a> : {<a href="#fld-decodevertexbuffer.limits">limits</a> : MeshLimits.limits, <a href="#fld-decodevertexbuffer.count">count</a> : int, <a href="#fld-decodevertexbuffer.bytestride">byteStride</a> : int} -&gt; Word8Vector.vector -&gt; Word8Vector.vector
+  val <a href="#val-decodevertexbuffer">decodeVertexBuffer</a> : {<a href="#fld-decodevertexbuffer.limits">limits</a> : MeshIoLimits.limits, <a href="#fld-decodevertexbuffer.count">count</a> : int, <a href="#fld-decodevertexbuffer.bytestride">byteStride</a> : int} -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-encodevertexbuffer">encodeVertexBuffer</a> : {<a href="#fld-encodevertexbuffer.count">count</a> : int, <a href="#fld-encodevertexbuffer.bytestride">byteStride</a> : int} -&gt; Word8Vector.vector -&gt; Word8Vector.vector
-  val <a href="#val-decodeindexbuffer">decodeIndexBuffer</a> : {<a href="#fld-decodeindexbuffer.limits">limits</a> : MeshLimits.limits, <a href="#fld-decodeindexbuffer.indexcount">indexCount</a> : int, <a href="#fld-decodeindexbuffer.indexsize">indexSize</a> : int} -&gt; Word8Vector.vector -&gt; Word8Vector.vector
+  val <a href="#val-decodeindexbuffer">decodeIndexBuffer</a> : {<a href="#fld-decodeindexbuffer.limits">limits</a> : MeshIoLimits.limits, <a href="#fld-decodeindexbuffer.indexcount">indexCount</a> : int, <a href="#fld-decodeindexbuffer.indexsize">indexSize</a> : int} -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-encodeindexbuffer">encodeIndexBuffer</a> : {<a href="#fld-encodeindexbuffer.indexcount">indexCount</a> : int, <a href="#fld-encodeindexbuffer.indexsize">indexSize</a> : int} -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-applyfilter">applyFilter</a> : {<a href="#fld-applyfilter.filter">filter</a> : filter, <a href="#fld-applyfilter.count">count</a> : int, <a href="#fld-applyfilter.bytestride">byteStride</a> : int} -&gt; Word8Vector.vector -&gt; Word8Vector.vector
   val <a href="#val-unapplyfilter">unapplyFilter</a> : {<a href="#fld-unapplyfilter.filter">filter</a> : filter, <a href="#fld-unapplyfilter.count">count</a> : int, <a href="#fld-unapplyfilter.bytestride">byteStride</a> : int} -&gt; Word8Vector.vector -&gt; Word8Vector.vector
@@ -111,7 +111,7 @@ Optional reversible post-decode / pre-encode attribute filter.
 
 ```sml
 val decodeBuffer : {
-  limits : MeshLimits.limits,
+  limits : MeshIoLimits.limits,
   count : int,
   byteStride : int,
   mode : mode,
@@ -123,7 +123,7 @@ val decodeBuffer : {
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-decodebuffer.limits"></a>`limits` | `MeshLimits.limits` |  |
+| <a name="fld-decodebuffer.limits"></a>`limits` | `MeshIoLimits.limits` |  |
 | <a name="fld-decodebuffer.count"></a>`count` | `int` |  |
 | <a name="fld-decodebuffer.bytestride"></a>`byteStride` | `int` |  |
 | <a name="fld-decodebuffer.mode"></a>`mode` | `mode` |  |
@@ -154,14 +154,14 @@ val encodeBuffer : {
 ### <a name="val-decodevertexbuffer"></a>`decodeVertexBuffer`
 
 ```sml
-val decodeVertexBuffer : {limits : MeshLimits.limits, count : int, byteStride : int} -> Word8Vector.vector -> Word8Vector.vector
+val decodeVertexBuffer : {limits : MeshIoLimits.limits, count : int, byteStride : int} -> Word8Vector.vector -> Word8Vector.vector
 ```
 
 `decodeVertexBuffer {limits, count, byteStride} bytes` decodes a [`ModeAttributes`](#con-modeattributes) stream without filter.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-decodevertexbuffer.limits"></a>`limits` | `MeshLimits.limits` |  |
+| <a name="fld-decodevertexbuffer.limits"></a>`limits` | `MeshIoLimits.limits` |  |
 | <a name="fld-decodevertexbuffer.count"></a>`count` | `int` |  |
 | <a name="fld-decodevertexbuffer.bytestride"></a>`byteStride` | `int` |  |
 
@@ -181,14 +181,14 @@ val encodeVertexBuffer : {count : int, byteStride : int} -> Word8Vector.vector -
 ### <a name="val-decodeindexbuffer"></a>`decodeIndexBuffer`
 
 ```sml
-val decodeIndexBuffer : {limits : MeshLimits.limits, indexCount : int, indexSize : int} -> Word8Vector.vector -> Word8Vector.vector
+val decodeIndexBuffer : {limits : MeshIoLimits.limits, indexCount : int, indexSize : int} -> Word8Vector.vector -> Word8Vector.vector
 ```
 
 `decodeIndexBuffer {limits, indexCount, indexSize} bytes` decodes a [`ModeTriangles`](#con-modetriangles) stream (`indexSize` \= 2 or 4).
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-decodeindexbuffer.limits"></a>`limits` | `MeshLimits.limits` |  |
+| <a name="fld-decodeindexbuffer.limits"></a>`limits` | `MeshIoLimits.limits` |  |
 | <a name="fld-decodeindexbuffer.indexcount"></a>`indexCount` | `int` |  |
 | <a name="fld-decodeindexbuffer.indexsize"></a>`indexSize` | `int` |  |
 

@@ -1,4 +1,4 @@
-(* libraries: test/unit test/property random geom2d geom3d math/float mesh *)
+(* libraries: test/unit test/property random geom2d geom3d math/float mesh mesh/csg mesh/geom *)
 (* QuickCheck property suites across lib/mesh covering:
    1. Mesh MikkTSpace tangent orthonormality & negative-det transform volume sign.
    2. PolyMesh.toMesh Earcut area conservation (< 1e-12).

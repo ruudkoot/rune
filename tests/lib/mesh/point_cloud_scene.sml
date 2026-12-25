@@ -1,4 +1,4 @@
-(* libraries: test/unit geom3d pretty mesh *)
+(* libraries: test/unit geom3d pretty mesh mesh/geom *)
 (* Unit tests for MeshPointCloud, MeshScene, and MeshRepl. *)
 structure MeshPointCloudSceneTests =
 struct

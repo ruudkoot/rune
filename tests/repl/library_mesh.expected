@@ -1,6 +1,6 @@
 - = = = - marked: :reload! comes back here
-- loaded lib/collections, lib/binary, lib/unicode, lib/random, lib/rational, lib/geom2d, lib/geom3d, lib/pretty, lib/math/algebra, lib/math/float, lib/tensor, lib/io, lib/sparse, lib/simplex, lib/fd, lib/graph, lib/source, lib/mesh
-- already loaded mesh
+- loaded lib/collections, lib/random, lib/unicode, lib/pretty, lib/pretty/repl, lib/geom2d, lib/geom3d, lib/binary, lib/rational, lib/math/algebra, lib/math/float, lib/tensor, lib/io, lib/sparse, lib/graph, lib/mesh, lib/mesh/geom
+- already loaded mesh/geom
 - already loaded pretty
 - val m = Mesh "box": 24 vertices · 12 triangles
         Bounds: (-1.000, -0.500, -0.500) .. (1.000, 0.500, 0.500)

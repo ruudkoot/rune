@@ -36,13 +36,13 @@ sig
   val <a href="#val-inv">inv</a> : 'a Autograd.var -&gt; 'a Autograd.var
   val <a href="#val-slogdet">slogdet</a> : 'a Autograd.var -&gt; {<a href="#fld-slogdet.sign">sign</a> : 'a Tensor.t, <a href="#fld-slogdet.logabsdet">logabsdet</a> : 'a Autograd.var}
   val <a href="#val-det">det</a> : 'a Autograd.var -&gt; 'a Autograd.var
-  val <a href="#val-cholesky">cholesky</a> : 'a Autograd.var -&gt; 'a Autograd.var
+  val <a href="#val-cholesky">cholesky</a> : {<a href="#fld-cholesky.uplo">uplo</a> : Lapack.uplo} -&gt; 'a Autograd.var -&gt; 'a Autograd.var
   val <a href="#val-solvetriangular">solveTriangular</a> :
-    {<a href="#fld-solvetriangular.upper">upper</a> : bool, <a href="#fld-solvetriangular.trans">trans</a> : bool, <a href="#fld-solvetriangular.unitdiag">unitDiag</a> : bool}
+    {<a href="#fld-solvetriangular.uplo">uplo</a> : Lapack.uplo, <a href="#fld-solvetriangular.trans">trans</a> : Blas.trans, <a href="#fld-solvetriangular.unitdiag">unitDiag</a> : bool}
     -&gt; 'a Autograd.var * 'a Autograd.var -&gt; 'a Autograd.var
   val <a href="#val-eigh">eigh</a> : {<a href="#fld-eigh.broadening">broadening</a> : real option} -&gt; 'a Autograd.var -&gt; 'a Autograd.var * 'a Autograd.var
   val <a href="#val-svd">svd</a> :
-    {<a href="#fld-svd.fullmatrices">fullMatrices</a> : bool, <a href="#fld-svd.broadening">broadening</a> : real option}
+    {<a href="#fld-svd.mode">mode</a> : Lapack.svd_mode, <a href="#fld-svd.broadening">broadening</a> : real option}
     -&gt; 'a Autograd.var -&gt; 'a Autograd.var * 'a Autograd.var * 'a Autograd.var
 end
 </pre>
@@ -95,18 +95,22 @@ val det : 'a Autograd.var -> 'a Autograd.var
 ### <a name="val-cholesky"></a>`cholesky`
 
 ```sml
-val cholesky : 'a Autograd.var -> 'a Autograd.var
+val cholesky : {uplo : Lapack.uplo} -> 'a Autograd.var -> 'a Autograd.var
 ```
 
-`cholesky a` computes lower-triangular Cholesky factor `L` (`A = L @ L^T`) with Murray's adjoint.
+`cholesky {uplo} a` computes the Cholesky factor (`L` with `A = L @ L^T` for [`Lapack.Lower`](../../tensor/sig/LAPACK.md#con-lower), or `U` with `A = U^T @ U` for [`Lapack.Upper`](../../tensor/sig/LAPACK.md#con-upper)) with Murray's adjoint.
 
 **Raises** [`AutogradError`](../str/AutogradError.md) on unsupported dtypes, non-square shapes, or non-SPD matrices.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-cholesky.uplo"></a>`uplo` | `Lapack.uplo` |  |
 
 ### <a name="val-solvetriangular"></a>`solveTriangular`
 
 ```sml
 val solveTriangular :
-  {upper : bool, trans : bool, unitDiag : bool}
+  {uplo : Lapack.uplo, trans : Blas.trans, unitDiag : bool}
   -> 'a Autograd.var * 'a Autograd.var -> 'a Autograd.var
 ```
 
@@ -116,8 +120,8 @@ val solveTriangular :
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-solvetriangular.upper"></a>`upper` | `bool` |  |
-| <a name="fld-solvetriangular.trans"></a>`trans` | `bool` |  |
+| <a name="fld-solvetriangular.uplo"></a>`uplo` | `Lapack.uplo` |  |
+| <a name="fld-solvetriangular.trans"></a>`trans` | `Blas.trans` |  |
 | <a name="fld-solvetriangular.unitdiag"></a>`unitDiag` | `bool` |  |
 
 ### <a name="val-eigh"></a>`eigh`
@@ -138,17 +142,17 @@ val eigh : {broadening : real option} -> 'a Autograd.var -> 'a Autograd.var * 'a
 
 ```sml
 val svd :
-  {fullMatrices : bool, broadening : real option}
+  {mode : Lapack.svd_mode, broadening : real option}
   -> 'a Autograd.var -> 'a Autograd.var * 'a Autograd.var * 'a Autograd.var
 ```
 
-`svd {fullMatrices, broadening} a` returns `(u, s, vh)` with rectangular and degeneracy terms.
+`svd {mode, broadening} a` returns `(u, s, vh)` with rectangular and degeneracy terms.
 
 **Raises** [`AutogradError`](../str/AutogradError.md) on unsupported dtypes or rank below 2.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-svd.fullmatrices"></a>`fullMatrices` | `bool` |  |
+| <a name="fld-svd.mode"></a>`mode` | `Lapack.svd_mode` |  |
 | <a name="fld-svd.broadening"></a>`broadening` | `real option` |  |
 
 ---

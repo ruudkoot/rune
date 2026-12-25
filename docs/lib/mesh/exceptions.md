@@ -5,7 +5,7 @@
 From the **Raises** paragraphs of the documented entries.
 
 - `MeshError.Degenerate`: [`convexHull`](sig/MESH_HULL.md#val-convexhull) of MESH_HULL
-- `MeshError.MeshError`: [`fromRaw`](sig/MESH.md#val-fromraw) of MESH, [`fromRaw`](sig/MESH_POINT_CLOUD.md#val-fromraw) of MESH_POINT_CLOUD, [`sampleMeshSurface`](sig/MESH_POINT_CLOUD.md#val-samplemeshsurface) of MESH_POINT_CLOUD, [`pointAt`](sig/MESH_POINT_CLOUD.md#val-pointat) of MESH_POINT_CLOUD, [`voxelDownsample`](sig/MESH_POINT_CLOUD.md#val-voxeldownsample) of MESH_POINT_CLOUD, [`statisticalOutlierRemoval`](sig/MESH_POINT_CLOUD.md#val-statisticaloutlierremoval) of MESH_POINT_CLOUD, [`radiusOutlierRemoval`](sig/MESH_POINT_CLOUD.md#val-radiusoutlierremoval) of MESH_POINT_CLOUD, [`estimateNormals`](sig/MESH_POINT_CLOUD.md#val-estimatenormals) of MESH_POINT_CLOUD, [`icp`](sig/MESH_POINT_CLOUD.md#val-icp) of MESH_POINT_CLOUD
+- `MeshError.MeshError`: [`fromRaw`](sig/MESH.md#val-fromraw) of MESH, [`marchingCubesAffine`](sig/MESH_IMPLICIT.md#val-marchingcubesaffine) of MESH_IMPLICIT, [`validate`](sig/MESH_LIMITS.md#val-validate) of MESH_LIMITS
 - `MeshError.NonManifold`: [`fromMesh`](sig/HALF_EDGE.md#val-frommesh) of HALF_EDGE
 
 ---

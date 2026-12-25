@@ -1,4 +1,4 @@
-(* libraries: test/unit random graph dot *)
+(* libraries: test/unit random graph dot dot/graph *)
 (* Property-based tests for DotParse, DotPrint, DotHtml, DotXdot, DotDoc, and DotGraph. *)
 structure DotPropsTests =
 struct

@@ -53,16 +53,16 @@ What each means is on [`UNIT_TENSOR`](../sig/UNIT_TENSOR.md); the types are this
 | val | [`mean`](../sig/UNIT_TENSOR.md#val-mean) | `f64 -> Quantity.t` |
 | val | [`mul`](../sig/UNIT_TENSOR.md#val-mul) | `f64 * f64 -> f64` |
 | val | [`neg`](../sig/UNIT_TENSOR.md#val-neg) | `f64 -> f64` |
-| val | [`norm`](../sig/UNIT_TENSOR.md#val-norm) | `Tensor.norm_kind * f64 -> Quantity.t` |
+| val | [`norm`](../sig/UNIT_TENSOR.md#val-norm) | `f64 * Tensor.norm_kind -> Quantity.t` |
 | val | [`pow`](../sig/UNIT_TENSOR.md#val-pow) | `f64 * int -> f64` |
 | val | [`powRat`](../sig/UNIT_TENSOR.md#val-powrat) | `f64 * Rational.t -> f64` |
 | val | [`rank`](../sig/UNIT_TENSOR.md#val-rank) | `'a t -> int` |
-| val | [`reshape`](../sig/UNIT_TENSOR.md#val-reshape) | `int list * 'a t -> 'a t` |
+| val | [`reshape`](../sig/UNIT_TENSOR.md#val-reshape) | `'a t * int list -> 'a t` |
 | val | [`scale`](../sig/UNIT_TENSOR.md#val-scale) | `real * f64 -> f64` |
 | val | [`shape`](../sig/UNIT_TENSOR.md#val-shape) | `'a t -> int list` |
 | val | [`sin`](../sig/UNIT_TENSOR.md#val-sin) | `f64 -> f64` |
 | val | [`size`](../sig/UNIT_TENSOR.md#val-size) | `'a t -> int` |
-| val | [`slice`](../sig/UNIT_TENSOR.md#val-slice) | `Tensor.slice_item list * 'a t -> 'a t` |
+| val | [`slice`](../sig/UNIT_TENSOR.md#val-slice) | `'a t * Tensor.slice_item list -> 'a t` |
 | val | [`solve`](../sig/UNIT_TENSOR.md#val-solve) | `f64 * f64 -> f64` |
 | val | [`sqrt`](../sig/UNIT_TENSOR.md#val-sqrt) | `f64 -> f64` |
 | val | [`sub`](../sig/UNIT_TENSOR.md#val-sub) | `f64 * f64 -> f64` |

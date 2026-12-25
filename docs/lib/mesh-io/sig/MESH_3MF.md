@@ -43,7 +43,7 @@ sig
     | <a href="#con-foot">Foot</a>
     | <a href="#con-meter">Meter</a>
   type <a href="#type-read_options">read_options</a> = {
-    <a href="#fld-read_options.limits">limits</a> : MeshLimits.limits,
+    <a href="#fld-read_options.limits">limits</a> : MeshIoLimits.limits,
     <a href="#fld-read_options.scaletometers">scaleToMeters</a> : bool,
     <a href="#fld-read_options.loadtextures">loadTextures</a> : bool
   }
@@ -100,7 +100,7 @@ datatype unit_3mf =
 
 ```sml
 type read_options = {
-  limits : MeshLimits.limits,
+  limits : MeshIoLimits.limits,
   scaleToMeters : bool,
   loadTextures : bool
 }
@@ -110,7 +110,7 @@ Options controlling 3MF package decoding.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-read_options.limits"></a>`limits` | `MeshLimits.limits` |  |
+| <a name="fld-read_options.limits"></a>`limits` | `MeshIoLimits.limits` |  |
 | <a name="fld-read_options.scaletometers"></a>`scaleToMeters` | `bool` |  |
 | <a name="fld-read_options.loadtextures"></a>`loadTextures` | `bool` |  |
 
@@ -162,7 +162,7 @@ Decoded 3MF model package pairing unit, metadata, scene graph, and optional text
 val defaultReadOptions : read_options
 ```
 
-Default 3MF read options ([`MeshLimits.default`](../../mesh/sig/MESH_LIMITS.md#val-default), `scaleToMeters = false`, `loadTextures = true`).
+Default 3MF read options ([`MeshIoLimits.default`](../sig/MESH_IO_LIMITS.md#val-default), `scaleToMeters = false`, `loadTextures = true`).
 
 ### <a name="val-defaultwriteoptions"></a>`defaultWriteOptions`
 

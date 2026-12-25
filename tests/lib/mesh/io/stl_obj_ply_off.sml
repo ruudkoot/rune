@@ -1,4 +1,4 @@
-(* libraries: test/unit collections binary io image png geom2d geom3d mesh *)
+(* libraries: test/unit collections binary io source image png geom2d geom3d mesh mesh/geom *)
 (* Unit tests for MeshStl, MeshObj, MeshPly, and MeshOff. *)
 structure MeshIoCoreFormatsTests =
 struct
@@ -93,7 +93,7 @@ struct
         encodeVisCamColors = true
       } colBox
       val decVis = MeshStl.decode {
-        limits = MeshLimits.default,
+        limits = MeshIoLimits.default,
         weldTolerance = NONE,
         decodeVisCamColors = true,
         strictCounts = true
@@ -215,9 +215,9 @@ struct
         "map_Kd gold_albedo.png\n",
         "norm gold_normal.png\n"
       ]
-      val mats = MeshObj.decodeMtl MeshLimits.default mtlText
+      val mats = MeshObj.decodeMtl MeshIoLimits.default mtlText
       val mtlReEnc = MeshObj.encodeMtl mats
-      val matsBack = MeshObj.decodeMtl MeshLimits.default mtlReEnc
+      val matsBack = MeshObj.decodeMtl MeshIoLimits.default mtlReEnc
 
       val texPng = makePngBytes (2, 2, 220, 180, 50)
       val normPng = makePngBytes (2, 2, 128, 128, 255)
@@ -238,7 +238,7 @@ struct
         | memResolver "gold_normal.png" = SOME normPng
         | memResolver _ = NONE
       val loaded = MeshObj.decodeScene {
-        limits = MeshLimits.default,
+        limits = MeshIoLimits.default,
         resolver = memResolver,
         triangulateMode = PolyMesh.Earcut,
         flipV = false,
@@ -305,7 +305,7 @@ struct
       (* Point cloud round-trip *)
       val pc0 = MeshPointCloud.sampleMeshSurface {count = 40, seed = 0w7} mesh0
       val plyPcBytes = MeshPly.encodePointCloud MeshPly.defaultWriteOptions pc0
-      val pcBack = MeshPly.decodePointCloud MeshLimits.default plyPcBytes
+      val pcBack = MeshPly.decodePointCloud MeshIoLimits.default plyPcBytes
 
       (* Generic ply_document preserving custom elements and list properties *)
       val doc0 : MeshPly.ply_document = {
@@ -340,7 +340,7 @@ struct
         ]
       }
       val docBytes = MeshPly.encodeDocument doc0
-      val docBack = MeshPly.decodeDocument MeshLimits.default docBytes
+      val docBack = MeshPly.decodeDocument MeshIoLimits.default docBytes
 
       (* Streaming write/read vs in-memory parity *)
       val (sink, getPlyBytes) = ByteSink.toBytes ()
@@ -386,7 +386,7 @@ struct
       val () = ByteSink.close sink
       val streamPlyBytes = getPlyBytes ()
       val srcHdr = ByteSource.fromBytes streamPlyBytes
-      val {header = hdrParsed, ...} = MeshPly.readHeader MeshLimits.default srcHdr
+      val {header = hdrParsed, ...} = MeshPly.readHeader MeshIoLimits.default srcHdr
       val () = ByteSource.close srcHdr
 
       val srcStream = ByteSource.fromBytes streamPlyBytes
@@ -478,9 +478,49 @@ struct
         PolyMesh.isPureQuads qBack andalso PolyMesh.faceCount qBack = 6)
     end
 
+  fun testMeshIoErrorAndLimits () =
+    let
+      val src = "v 0 0 0\nf 1 2 99\n"
+      val sp : SourcePos.span = {
+        source = SOME "test.obj",
+        startPos = {byteOffset = 8, bitOffset = 0, line = 2, column = 1},
+        endPos = {byteOffset = 16, bitOffset = 0, line = 2, column = 9}
+      }
+      val spanErr =
+        (MeshIoError.failAt (MeshError.InvalidIndex, "E_IDX", sp, "index out of range"); false)
+        handle MeshError.MeshError e =>
+          let val formatted = MeshIoError.formatErrorWithSource (src, e, sp)
+          in
+            String.isSubstring "E_IDX" formatted
+            andalso String.isSubstring "test.obj:2:1" formatted
+            andalso String.isSubstring "f 1 2 99" formatted
+          end
+
+      val strict = MeshIoLimits.strict
+      val badZeroIo : MeshIoLimits.limits = {
+        core = #core strict,
+        maxBufferBytes = IntInf.fromInt 0,
+        maxDecompressedBytes = #maxDecompressedBytes strict,
+        maxTextureBytes = #maxTextureBytes strict,
+        maxZipEntries = #maxZipEntries strict,
+        maxDracoSymbols = #maxDracoSymbols strict
+      }
+      val validateOk =
+        (MeshIoLimits.validate MeshIoLimits.strict;
+         MeshIoLimits.validate MeshIoLimits.default;
+         MeshIoLimits.validate MeshIoLimits.permissive;
+         MeshIoLimits.validate MeshIoLimits.unlimited;
+         true)
+        andalso expectMeshError (MeshError.LimitExceeded, fn () => MeshIoLimits.validate badZeroIo)
+    in
+      check ("MeshIoError failAt and formatErrorWithSource", spanErr);
+      check ("MeshIoLimits validate rejects zero/negative caps", validateOk)
+    end
+
   val tests =
     Test.describe "mesh/io/stl-obj-ply-off"
-      [Test.it "MeshStl" testMeshStl,
+      [Test.it "MeshIoError-and-MeshIoLimits" testMeshIoErrorAndLimits,
+       Test.it "MeshStl" testMeshStl,
        Test.it "MeshObj" testMeshObj,
        Test.it "MeshPly" testMeshPly,
        Test.it "MeshOff" testMeshOff]

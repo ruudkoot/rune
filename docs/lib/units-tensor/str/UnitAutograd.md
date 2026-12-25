@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`UNIT_AUTOGRAD`](../sig/UNIT_AUTOGRAD.md) |
 | Status | required |
-| Members | 38 |
+| Members | 45 |
 | Tests | not listed |
 | Source | [lib/units/tensor/unit\_autograd.sml](../../../../lib/units/tensor/unit_autograd.sml) |
 
@@ -48,17 +48,24 @@ What each means is on [`UNIT_AUTOGRAD`](../sig/UNIT_AUTOGRAD.md); the types are 
 | val | [`dualSqrt`](../sig/UNIT_AUTOGRAD.md#val-dualsqrt) | `dual_qty -> dual_qty` |
 | val | [`dualSub`](../sig/UNIT_AUTOGRAD.md#val-dualsub) | `dual_qty * dual_qty -> dual_qty` |
 | val | [`dualVar`](../sig/UNIT_AUTOGRAD.md#val-dualvar) | `Quantity.t -> dual_qty` |
-| val | [`gradTensor`](../sig/UNIT_AUTOGRAD.md#val-gradtensor) | `(Autograd.tape -> var_qty -> var_qty) -> real UnitTensor.t -> {grad : real UnitTensor.t, loss : Quantity.t}` |
+| val | [`gradTensor`](../sig/UNIT_AUTOGRAD.md#val-gradtensor) | `(var_qty -> var_qty) -> real UnitTensor.t -> {grad : real UnitTensor.t, loss : Quantity.t}` |
 | val | [`hyperAdd`](../sig/UNIT_AUTOGRAD.md#val-hyperadd) | `hyper_qty * hyper_qty -> hyper_qty` |
+| val | [`hyperConst`](../sig/UNIT_AUTOGRAD.md#val-hyperconst) | `Quantity.t -> hyper_qty` |
+| val | [`hyperCos`](../sig/UNIT_AUTOGRAD.md#val-hypercos) | `hyper_qty -> hyper_qty` |
 | val | [`hyperDiff2`](../sig/UNIT_AUTOGRAD.md#val-hyperdiff2) | `(hyper_qty * hyper_qty -> hyper_qty) -> Quantity.t * Quantity.t -> {d2fDxDy : Quantity.t, dfDx : Quantity.t, dfDy : Quantity.t, value : Quantity.t}` |
 | val | [`hyperDiv`](../sig/UNIT_AUTOGRAD.md#val-hyperdiv) | `hyper_qty * hyper_qty -> hyper_qty` |
+| val | [`hyperExp`](../sig/UNIT_AUTOGRAD.md#val-hyperexp) | `hyper_qty -> hyper_qty` |
+| val | [`hyperLn`](../sig/UNIT_AUTOGRAD.md#val-hyperln) | `hyper_qty -> hyper_qty` |
 | val | [`hyperMul`](../sig/UNIT_AUTOGRAD.md#val-hypermul) | `hyper_qty * hyper_qty -> hyper_qty` |
+| val | [`hyperNeg`](../sig/UNIT_AUTOGRAD.md#val-hyperneg) | `hyper_qty -> hyper_qty` |
 | val | [`hyperPow`](../sig/UNIT_AUTOGRAD.md#val-hyperpow) | `hyper_qty * int -> hyper_qty` |
+| val | [`hyperScale`](../sig/UNIT_AUTOGRAD.md#val-hyperscale) | `real * hyper_qty -> hyper_qty` |
+| val | [`hyperSin`](../sig/UNIT_AUTOGRAD.md#val-hypersin) | `hyper_qty -> hyper_qty` |
+| val | [`hyperSqrt`](../sig/UNIT_AUTOGRAD.md#val-hypersqrt) | `hyper_qty -> hyper_qty` |
 | val | [`hyperSub`](../sig/UNIT_AUTOGRAD.md#val-hypersub) | `hyper_qty * hyper_qty -> hyper_qty` |
 | val | [`varAdd`](../sig/UNIT_AUTOGRAD.md#val-varadd) | `var_qty * var_qty -> var_qty` |
 | val | [`varConst`](../sig/UNIT_AUTOGRAD.md#val-varconst) | `real UnitTensor.t -> var_qty` |
 | val | [`varDiv`](../sig/UNIT_AUTOGRAD.md#val-vardiv) | `var_qty * var_qty -> var_qty` |
-| val | [`varFromTensor`](../sig/UNIT_AUTOGRAD.md#val-varfromtensor) | `Autograd.tape -> real UnitTensor.t -> var_qty` |
 | val | [`varMatmul`](../sig/UNIT_AUTOGRAD.md#val-varmatmul) | `var_qty * var_qty -> var_qty` |
 | val | [`varMul`](../sig/UNIT_AUTOGRAD.md#val-varmul) | `var_qty * var_qty -> var_qty` |
 | val | [`varPrimal`](../sig/UNIT_AUTOGRAD.md#val-varprimal) | `var_qty -> real UnitTensor.t` |

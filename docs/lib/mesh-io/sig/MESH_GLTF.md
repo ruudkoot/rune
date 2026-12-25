@@ -46,7 +46,7 @@ sig
     | <a href="#con-compressmeshopt">CompressMeshopt</a> of {<a href="#fld-compressmeshopt.filternormals">filterNormals</a> : bool}
     | <a href="#con-compressdraco">CompressDraco</a> of MeshDraco.encode_options
   type <a href="#type-read_options">read_options</a> = {
-    <a href="#fld-read_options.limits">limits</a> : MeshLimits.limits,
+    <a href="#fld-read_options.limits">limits</a> : MeshIoLimits.limits,
     <a href="#fld-read_options.resolver">resolver</a> : resolver,
     <a href="#fld-read_options.decodeimages">decodeImages</a> : bool,
     <a href="#fld-read_options.decodecompressed">decodeCompressed</a> : bool,
@@ -141,7 +141,7 @@ Geometry compression option when writing glTF/GLB assets.
 
 ```sml
 type read_options = {
-  limits : MeshLimits.limits,
+  limits : MeshIoLimits.limits,
   resolver : resolver,
   decodeImages : bool,
   decodeCompressed : bool,
@@ -153,7 +153,7 @@ Options controlling glTF 2.0 / GLB decoding.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| <a name="fld-read_options.limits"></a>`limits` | `MeshLimits.limits` |  |
+| <a name="fld-read_options.limits"></a>`limits` | `MeshIoLimits.limits` |  |
 | <a name="fld-read_options.resolver"></a>`resolver` | `resolver` |  |
 | <a name="fld-read_options.decodeimages"></a>`decodeImages` | `bool` |  |
 | <a name="fld-read_options.decodecompressed"></a>`decodeCompressed` | `bool` |  |
@@ -257,7 +257,7 @@ val sandboxDirResolver : string -> resolver
 val defaultReadOptions : read_options
 ```
 
-Default glTF read options ([`MeshLimits.default`](../../mesh/sig/MESH_LIMITS.md#val-default), [`denyExternal`](#val-denyexternal), `decodeImages = true`, `decodeCompressed = true`, `strictSpec = false`).
+Default glTF read options ([`MeshIoLimits.default`](../sig/MESH_IO_LIMITS.md#val-default), [`denyExternal`](#val-denyexternal), `decodeImages = true`, `decodeCompressed = true`, `strictSpec = false`).
 
 ### <a name="val-defaultwriteoptions"></a>`defaultWriteOptions`
 

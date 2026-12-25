@@ -372,6 +372,8 @@ lib/dap/*	dap
 tests/lib/dap/*	dap
 lib/digest/*	digest
 tests/lib/digest/*	digest
+lib/dot/graph/*	dot/graph
+tests/lib/dot/graph/*	dot/graph
 lib/dot/viz/*	dot/viz
 tests/lib/dot/viz/*	dot/viz
 lib/dot/*	dot
@@ -433,6 +435,10 @@ lib/gis/*	gis
 tests/lib/gis/*	gis
 tests/runner/gis*	gis
 examples/gis/*	gis
+lib/graph/exact/*	graph/exact
+tests/lib/graph/exact/*	graph/exact
+lib/graph/sparse/*	graph/sparse
+tests/lib/graph/sparse/*	graph/sparse
 lib/graph/*	graph
 tests/lib/graph/*	graph
 examples/graph/*	graph
@@ -686,6 +692,8 @@ examples/ml/*	ml
 tests/runner/mlconf.sml	ml
 tests/runner/ml-bomb-bound.sml	ml
 tests/repl/library_ml*	ml
+lib/mesh/csg/*	mesh/csg
+lib/mesh/geom/*	mesh/geom
 lib/mesh/io/*	mesh/io
 tests/lib/mesh/io/*	mesh/io
 lib/mesh/draw/*	mesh/draw

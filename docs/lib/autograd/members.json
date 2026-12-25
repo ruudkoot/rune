@@ -1710,14 +1710,14 @@
     {
      "kind": "val",
      "name": "cholesky",
-     "spec": "val cholesky : 'a Autograd.var -> 'a Autograd.var",
-     "doc": "`cholesky a` computes lower-triangular Cholesky factor `L` (`A = L @ L^T`) with Murray's adjoint.\n\n**Raises** `AutogradError` on unsupported dtypes, non-square shapes, or non-SPD matrices.\n\n",
+     "spec": "val cholesky : {uplo : Lapack.uplo} -> 'a Autograd.var -> 'a Autograd.var",
+     "doc": "`cholesky {uplo} a` computes the Cholesky factor (`L` with `A = L @ L^T` for `Lapack.Lower`, or `U` with `A = U^T @ U` for `Lapack.Upper`) with Murray's adjoint.\n\n**Raises** `AutogradError` on unsupported dtypes, non-square shapes, or non-SPD matrices.\n\n",
      "page": "sig/GRAD_LAPACK.md#val-cholesky"
     },
     {
      "kind": "val",
      "name": "solveTriangular",
-     "spec": "val solveTriangular :\n  {upper : bool, trans : bool, unitDiag : bool}\n  -> 'a Autograd.var * 'a Autograd.var -> 'a Autograd.var",
+     "spec": "val solveTriangular :\n  {uplo : Lapack.uplo, trans : Blas.trans, unitDiag : bool}\n  -> 'a Autograd.var * 'a Autograd.var -> 'a Autograd.var",
      "doc": "`solveTriangular opts (a, b)` solves `op(A) @ X = B` with triangular gradient masking.\n\n**Raises** `AutogradError` on unsupported dtypes, shape mismatches, or zero diagonals.\n\n",
      "page": "sig/GRAD_LAPACK.md#val-solvetriangular"
     },
@@ -1731,8 +1731,8 @@
     {
      "kind": "val",
      "name": "svd",
-     "spec": "val svd :\n  {fullMatrices : bool, broadening : real option}\n  -> 'a Autograd.var -> 'a Autograd.var * 'a Autograd.var * 'a Autograd.var",
-     "doc": "`svd {fullMatrices, broadening} a` returns `(u, s, vh)` with rectangular and degeneracy terms.\n\n**Raises** `AutogradError` on unsupported dtypes or rank below 2.\n\n",
+     "spec": "val svd :\n  {mode : Lapack.svd_mode, broadening : real option}\n  -> 'a Autograd.var -> 'a Autograd.var * 'a Autograd.var * 'a Autograd.var",
+     "doc": "`svd {mode, broadening} a` returns `(u, s, vh)` with rectangular and degeneracy terms.\n\n**Raises** `AutogradError` on unsupported dtypes or rank below 2.\n\n",
      "page": "sig/GRAD_LAPACK.md#val-svd"
     }
    ]

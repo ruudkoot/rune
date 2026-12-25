@@ -465,7 +465,7 @@
 - `isotopicEnvelope` (val): [CHEM_ELEMENT](../chem/sig/CHEM_ELEMENT.md#val-isotopicenvelope) (`chem`)
 - `isotreeQ` (val): [ELL](../math/curve/sig/ELL.md#val-isotreeq) (`math/curve`)
 - `Isotropic` (con): [QUAD_FORM](../math/linalg/sig/QUAD_FORM.md#con-isotropic) (`math/linalg`)
-- `isotropic_options` (type): [MESH_REMESH](../mesh/sig/MESH_REMESH.md#type-isotropic_options) (`mesh`)
+- `isotropic_options` (type): [MESH_REMESH](../mesh-geom/sig/MESH_REMESH.md#type-isotropic_options) (`mesh/geom`)
 - `isOut` (val): [OS_IO](../basis/sig/OS_IO.md#val-isout) (`basis`)
 - `isOutputPort` (val): [SCM_PORTS](../language/scheme/sig/SCM_PORTS.md#val-isoutputport) (`language/scheme`)
 - `isoVersionOf` (val): [SGML_DECL](../sgml/sig/SGML_DECL.md#val-isoversionof) (`sgml`)

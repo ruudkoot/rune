@@ -27,16 +27,16 @@ sig
      Raises: `AutogradError` on unsupported dtypes or non-square matrices. *)
   val det : 'a Autograd.var -> 'a Autograd.var
 
-  (* `cholesky a` computes lower-triangular Cholesky factor `L` (`A = L @ L^T`) with Murray's adjoint.
+  (* `cholesky {uplo} a` computes the Cholesky factor (`L` with `A = L @ L^T` for `Lapack.Lower`, or `U` with `A = U^T @ U` for `Lapack.Upper`) with Murray's adjoint.
 
      Raises: `AutogradError` on unsupported dtypes, non-square shapes, or non-SPD matrices. *)
-  val cholesky : 'a Autograd.var -> 'a Autograd.var
+  val cholesky : {uplo : Lapack.uplo} -> 'a Autograd.var -> 'a Autograd.var
 
   (* `solveTriangular opts (a, b)` solves `op(A) @ X = B` with triangular gradient masking.
 
      Raises: `AutogradError` on unsupported dtypes, shape mismatches, or zero diagonals. *)
   val solveTriangular :
-    {upper : bool, trans : bool, unitDiag : bool}
+    {uplo : Lapack.uplo, trans : Blas.trans, unitDiag : bool}
     -> 'a Autograd.var * 'a Autograd.var -> 'a Autograd.var
 
   (* `eigh {broadening} a` returns `(values, vectors)` of symmetric `a` with optional Lorentzian guard.
@@ -44,10 +44,10 @@ sig
      Raises: `AutogradError` on unsupported dtypes or non-square matrices. *)
   val eigh : {broadening : real option} -> 'a Autograd.var -> 'a Autograd.var * 'a Autograd.var
 
-  (* `svd {fullMatrices, broadening} a` returns `(u, s, vh)` with rectangular and degeneracy terms.
+  (* `svd {mode, broadening} a` returns `(u, s, vh)` with rectangular and degeneracy terms.
 
      Raises: `AutogradError` on unsupported dtypes or rank below 2. *)
   val svd :
-    {fullMatrices : bool, broadening : real option}
+    {mode : Lapack.svd_mode, broadening : real option}
     -> 'a Autograd.var -> 'a Autograd.var * 'a Autograd.var * 'a Autograd.var
 end

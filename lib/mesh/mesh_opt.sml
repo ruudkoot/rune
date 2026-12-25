@@ -165,15 +165,15 @@ struct
 
           fun encodeVertex (v : int) : Word8Vector.vector =
             let
-              val off = ref 0
+              val slot = ref 0
               val () = List.app (fn (stride, rv) =>
                 let
                   val base = v * stride
                   fun loop k =
                     if k >= stride then ()
                     else
-                      (BinaryFloat.setF64LE (scratch, !off, RealVector.sub (rv, base + k));
-                       off := !off + 8;
+                      (PackRealLittle.update (scratch, !slot, RealVector.sub (rv, base + k));
+                       slot := !slot + 1;
                        loop (k + 1))
                 in
                   loop 0
@@ -184,8 +184,8 @@ struct
                   fun loop k =
                     if k >= stride then ()
                     else
-                      (Binary.setI64LE (scratch, !off, IntInf.fromInt (Vector.sub (iv, base + k)));
-                       off := !off + 8;
+                      (PackWord64Little.update (scratch, !slot, LargeWord.fromInt (Vector.sub (iv, base + k)));
+                       slot := !slot + 1;
                        loop (k + 1))
                 in
                   loop 0

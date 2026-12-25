@@ -18,7 +18,7 @@ struct
     | CompressDraco of MeshDraco.encode_options
 
   type read_options = {
-    limits : MeshLimits.limits,
+    limits : MeshIoLimits.limits,
     resolver : resolver,
     decodeImages : bool,
     decodeCompressed : bool,
@@ -69,177 +69,21 @@ struct
 
   fun asciiLower (s : string) : string = String.map Char.toLower s
 
-  fun hasNullByte (s : string) : bool =
-    let
-      val n = String.size s
-      fun loop i =
-        if i >= n then false
-        else if Char.ord (String.sub (s, i)) = 0 then true
-        else loop (i + 1)
-    in
-      loop 0
-    end
-
-  fun hasWindowsDrive (s : string) : bool =
-    String.size s >= 2
-    andalso Char.isAlpha (String.sub (s, 0))
-    andalso String.sub (s, 1) = #":"
-
-  fun hasUriScheme (s : string) : bool =
-    let
-      val n = String.size s
-      fun loop i =
-        if i >= n then false
-        else
-          let val c = String.sub (s, i)
-          in
-            if c = #":" then i > 0
-            else if c = #"/" orelse c = #"\\" orelse c = #"?" orelse c = #"#" then false
-            else loop (i + 1)
-          end
-    in
-      loop 0
-    end
-
-  fun hexVal (c : char) : int option =
-    if c >= #"0" andalso c <= #"9" then SOME (Char.ord c - Char.ord #"0")
-    else if c >= #"a" andalso c <= #"f" then SOME (10 + Char.ord c - Char.ord #"a")
-    else if c >= #"A" andalso c <= #"F" then SOME (10 + Char.ord c - Char.ord #"A")
-    else NONE
-
-  fun percentDecodeBytes (s : string, maxBytes : IntInf.int) : Word8Vector.vector =
-    let
-      val n = String.size s
-      val buf = ByteBuf.new (Int.min (n, 65536))
-      fun pushB w =
-        if IntInf.fromInt (ByteBuf.length buf + 1) > maxBytes then
-          failLim ("GLTF_URI_LIMIT", "decoded URI payload exceeds resource limit")
-        else
-          ByteBuf.pushByte (buf, w)
-      fun loop i =
-        if i >= n then ()
-        else
-          let val c = String.sub (s, i)
-          in
-            if c = #"%" andalso i + 2 < n then
-              case (hexVal (String.sub (s, i + 1)), hexVal (String.sub (s, i + 2))) of
-                (SOME h1, SOME h2) =>
-                  (pushB (Word8.fromInt (h1 * 16 + h2)); loop (i + 3))
-              | _ => (pushB (Byte.charToByte c); loop (i + 1))
-            else
-              (pushB (Byte.charToByte c); loop (i + 1))
-          end
-      val () = loop 0
-    in
-      ByteBuf.toVector buf
-    end
-
-  fun percentDecodeString (s : string) : string =
-    Byte.bytesToString (percentDecodeBytes (s, IntInf.fromInt 65536))
-
   (* ---- Resolvers ---- *)
 
   fun denyExternal (uri : string) : Word8Vector.vector option =
     failExt ("GLTF_EXTERNAL_DENIED",
       "external glTF URI '" ^ uri ^ "' denied by policy")
 
-  fun sandboxDirResolver (baseDir : string) : resolver =
-    let
-      val baseCanon =
-        OS.FileSys.fullPath baseDir
-        handle OS.SysErr (msg, _) =>
-          failExt ("GLTF_SANDBOX_BASE",
-            "invalid sandbox base directory '" ^ baseDir ^ "': " ^ msg)
-      val basePrefix =
-        if baseCanon = "/" then "/" else baseCanon ^ "/"
-      fun isInsideCanon (p : string) : bool =
-        String.isPrefix basePrefix p
-    in
-      fn (rawUri : string) =>
-        let
-          val decoded = percentDecodeString rawUri
-        in
-          if rawUri = "" orelse decoded = "" orelse hasNullByte decoded then
-            failExt ("GLTF_INVALID_PATH", "invalid external URI path")
-          else if OS.Path.isAbsolute decoded
-                  orelse String.sub (decoded, 0) = #"/"
-                  orelse String.sub (decoded, 0) = #"\\"
-                  orelse hasWindowsDrive decoded
-                  orelse hasUriScheme rawUri
-          then
-            failExt ("GLTF_ABS_PATH_REJECTED",
-              "absolute or scheme-qualified URI '" ^ rawUri ^ "' rejected by sandbox")
-          else
-            let
-              val arcsRaw = String.fields (fn c => c = #"/" orelse c = #"\\") decoded
-              fun norm ([], revAcc) = List.rev revAcc
-                | norm (a :: rest, revAcc) =
-                    if a = "" orelse a = "." then norm (rest, revAcc)
-                    else if a = ".." then
-                      (case revAcc of
-                         [] =>
-                           failExt ("GLTF_PATH_TRAVERSAL",
-                             "URI '" ^ rawUri ^ "' escapes sandbox base directory")
-                       | _ :: tl => norm (rest, tl))
-                    else norm (rest, a :: revAcc)
-              val safeArcs = norm (arcsRaw, [])
-              val () =
-                if null safeArcs then
-                  failExt ("GLTF_EMPTY_PATH",
-                    "empty relative URI '" ^ rawUri ^ "' rejected")
-                else ()
-              fun walkPrefix (curDir, []) = curDir
-                | walkPrefix (curDir, arc :: rest) =
-                    let
-                      val nextPath = OS.Path.joinDirFile {dir = curDir, file = arc}
-                      val isLnk = OS.FileSys.isLink nextPath handle OS.SysErr _ => false
-                      val () =
-                        if isLnk then
-                          let
-                            val target =
-                              OS.FileSys.fullPath nextPath
-                              handle OS.SysErr (msg, _) =>
-                                failExt ("GLTF_SYMLINK_ESCAPE",
-                                  "dangling or unreadable symlink '" ^ rawUri ^ "': " ^ msg)
-                          in
-                            if not (isInsideCanon target) then
-                              failExt ("GLTF_SYMLINK_ESCAPE",
-                                "symlink '" ^ rawUri ^ "' escapes sandbox base directory")
-                            else ()
-                          end
-                        else ()
-                    in
-                      walkPrefix (nextPath, rest)
-                    end
-              val candidate = walkPrefix (baseCanon, safeArcs)
-              val exists = OS.FileSys.access (candidate, []) handle OS.SysErr _ => false
-            in
-              if not exists then NONE
-              else
-                let
-                  val resolved =
-                    OS.FileSys.fullPath candidate
-                    handle OS.SysErr (msg, _) =>
-                      failExt ("GLTF_SYMLINK_ESCAPE",
-                        "cannot resolve URI '" ^ rawUri ^ "': " ^ msg)
-                in
-                  if not (isInsideCanon resolved) then
-                    failExt ("GLTF_SYMLINK_ESCAPE",
-                      "resolved URI '" ^ rawUri ^ "' escapes sandbox base directory")
-                  else if (OS.FileSys.isDir resolved handle OS.SysErr _ => false) then
-                    NONE
-                  else
-                    SOME (FileIo.readBytes resolved
-                          handle IO.Io {function, ...} =>
-                            failIo ("GLTF_READ_FAILED",
-                              "failed reading '" ^ rawUri ^ "' (" ^ function ^ ")"))
-                end
-            end
-        end
-    end
+  val sandboxDirResolver : string -> resolver =
+    MeshIoUtil.sandboxDirResolver {
+      prefix = "GLTF",
+      percentDecode = true,
+      rejectUriScheme = true
+    }
 
   val defaultReadOptions : read_options = {
-    limits = MeshLimits.default,
+    limits = MeshIoLimits.default,
     resolver = denyExternal,
     decodeImages = true,
     decodeCompressed = true,
@@ -302,7 +146,7 @@ struct
                     failFmt ("GLTF_DATA_URI_B64", "invalid base64 payload in data URI")
               end
             else
-              percentDecodeBytes (payload, maxBytes)
+              MeshIoUtil.percentDecodeBytes (payload, maxBytes)
         in
           (bytes, mimeOpt)
         end
@@ -347,7 +191,7 @@ struct
               val totalLen = IntInf.toInt declaredLenInf
               val jsonLenInf = Word32.toLargeInt (Binary.getU32LE (bytes, 12))
               val jsonType = Binary.getU32LE (bytes, 16)
-              val () = MeshLimits.checkBufferBytes (limits, jsonLenInf)
+              val () = MeshIoLimits.checkBufferBytes (limits, jsonLenInf)
               val () =
                 if jsonType <> glbJsonType then
                   failFmt ("GLB_FIRST_CHUNK", "first GLB chunk must be JSON")
@@ -366,7 +210,7 @@ struct
                   let
                     val cLenInf = Word32.toLargeInt (Binary.getU32LE (bytes, pos))
                     val cType = Binary.getU32LE (bytes, pos + 4)
-                    val () = MeshLimits.checkBufferBytes (limits, cLenInf)
+                    val () = MeshIoLimits.checkBufferBytes (limits, cLenInf)
                     val () =
                       if cLenInf mod IntInf.fromInt 4 <> IntInf.fromInt 0 then
                         failFmt ("GLB_CHUNK_ALIGN", "GLB chunk length is not 4-byte aligned")
@@ -542,11 +386,12 @@ struct
       val limits = #limits opts
       val bufJsons = optObjArray ("gltf", "buffers", root)
       val nBufs = Vector.length bufJsons
+      val maxBuffers = #maxBuffers (MeshIoLimits.core limits)
       val () =
-        if nBufs > #maxBuffers limits then
+        if nBufs > maxBuffers then
           failLim ("GLTF_MAX_BUFFERS",
             "buffer count (" ^ Int.toString nBufs ^ ") exceeds maxBuffers ("
-            ^ Int.toString (#maxBuffers limits) ^ ")")
+            ^ Int.toString maxBuffers ^ ")")
         else ()
       val totalBytes = ref (IntInf.fromInt 0)
     in
@@ -560,7 +405,7 @@ struct
             if byteLen < 0 then
               failFmt ("GLTF_NEG_BUFLEN", pfx ^ ".byteLength must be non-negative")
             else ()
-          val () = MeshLimits.checkBufferBytes (limits, IntInf.fromInt byteLen)
+          val () = MeshIoLimits.checkBufferBytes (limits, IntInf.fromInt byteLen)
           val isMeshoptFallback =
             case optField ("extensions", bj) of
               SOME exts =>
@@ -579,7 +424,7 @@ struct
                        ^ ") exceeds GLB BIN chunk (" ^ Int.toString (Word8Vector.length binBytes) ^ ")")
                    else
                      (totalBytes := IntInf.+ (!totalBytes, IntInf.fromInt byteLen);
-                      MeshLimits.checkBufferBytes (limits, !totalBytes);
+                      MeshIoLimits.checkBufferBytes (limits, !totalBytes);
                       SOME (sliceBytes (binBytes, 0, byteLen)))
                | _ =>
                    if isMeshoptFallback then NONE
@@ -602,7 +447,7 @@ struct
                     ^ ") is smaller than declared byteLength (" ^ Int.toString byteLen ^ ")")
                 else
                   (totalBytes := IntInf.+ (!totalBytes, IntInf.fromInt byteLen);
-                   MeshLimits.checkBufferBytes (limits, !totalBytes);
+                   MeshIoLimits.checkBufferBytes (limits, !totalBytes);
                    SOME (sliceBytes (raw, 0, byteLen)))
               end
         end)
@@ -679,7 +524,7 @@ struct
                     failFmt ("GLTF_MESHOPT_BOUNDS", mpfx ^ " range out of buffer bounds")
                   else ()
                 val outBytesInf = IntInf.* (IntInf.fromInt mCount, IntInf.fromInt mStride)
-                val () = MeshLimits.checkDecompressedBytes (limits, outBytesInf)
+                val () = MeshIoLimits.checkDecompressedBytes (limits, outBytesInf)
                 val compressedSlice = sliceBytes (srcBuf, srcOff, srcLen)
                 val decompressed = MeshOptCodec.decodeBuffer {
                   limits = limits,
@@ -708,7 +553,7 @@ struct
                   NONE =>
                     (* Fallback placeholder bufferView when EXT_meshopt_compression is present on bufferView *)
                     let
-                      val () = MeshLimits.checkBufferBytes (limits, IntInf.fromInt byteLen)
+                      val () = MeshIoLimits.checkBufferBytes (limits, IntInf.fromInt byteLen)
                     in
                       {bytes = Word8Vector.tabulate (byteLen, fn _ => 0w0), byteStride = strideOpt}
                     end
@@ -858,11 +703,11 @@ struct
         end)
     end
 
-  fun checkAccessorElementBounds (limits : MeshLimits.limits, count : int, numComps : int, csz : int) : unit =
+  fun checkAccessorElementBounds (limits : MeshIoLimits.limits, count : int, numComps : int, csz : int) : unit =
     let
       val bytesInf = IntInf.* (IntInf.fromInt count, IntInf.fromInt (numComps * csz))
     in
-      MeshLimits.checkBufferBytes (limits, bytesInf)
+      MeshIoLimits.checkBufferBytes (limits, bytesInf)
     end
 
   fun decodeAccessorRaw (opts : read_options,
@@ -1116,7 +961,7 @@ struct
       | _ => failFmt ("GLTF_JPEG_DECODE", message)
     end
 
-  fun decodeImageBytes (limits : MeshLimits.limits, bytes : Word8Vector.vector, mimeOpt : string option)
+  fun decodeImageBytes (limits : MeshIoLimits.limits, bytes : Word8Vector.vector, mimeOpt : string option)
       : Image.t option * string option =
     let
       val maxTexBytes = #maxTextureBytes limits
@@ -1185,7 +1030,7 @@ struct
       val nImgs = Vector.length imgJsons
       val nBvs = Vector.length bvs
       val () =
-        if nImgs > #maxBuffers limits then
+        if nImgs > #maxBuffers (MeshIoLimits.core limits) then
           failLim ("GLTF_MAX_IMAGES", "image count exceeds maxBuffers")
         else ()
       val totalDecodedBytes = ref (IntInf.fromInt 0)
@@ -1514,7 +1359,7 @@ struct
 
   (* ---- Primitive & Mesh decoding ---- *)
 
-  fun convertPrimitiveModeToTriangles (limits : MeshLimits.limits, mode : int, rawIdxs : int vector) : int vector =
+  fun convertPrimitiveModeToTriangles (limits : MeshIoLimits.limits, mode : int, rawIdxs : int vector) : int vector =
     let
       val n = Vector.length rawIdxs
       fun idx i = Vector.sub (rawIdxs, i)
@@ -1522,14 +1367,14 @@ struct
       case mode of
         0 => (* POINTS *)
           let
-            val () = MeshLimits.checkTriangles (limits, n)
+            val () = MeshIoLimits.checkTriangles (limits, n)
           in
             Vector.tabulate (3 * n, fn k => idx (k div 3))
           end
       | 1 => (* LINES *)
           let
             val nSegs = n div 2
-            val () = MeshLimits.checkTriangles (limits, nSegs)
+            val () = MeshIoLimits.checkTriangles (limits, nSegs)
           in
             Vector.tabulate (3 * nSegs, fn k =>
               let
@@ -1543,7 +1388,7 @@ struct
           if n < 2 then Vector.fromList []
           else
             let
-              val () = MeshLimits.checkTriangles (limits, n)
+              val () = MeshIoLimits.checkTriangles (limits, n)
             in
               Vector.tabulate (3 * n, fn k =>
                 let
@@ -1558,7 +1403,7 @@ struct
           else
             let
               val nSegs = n - 1
-              val () = MeshLimits.checkTriangles (limits, nSegs)
+              val () = MeshIoLimits.checkTriangles (limits, nSegs)
             in
               Vector.tabulate (3 * nSegs, fn k =>
                 let
@@ -1571,7 +1416,7 @@ struct
       | 4 => (* TRIANGLES *)
           let
             val nTris = n div 3
-            val () = MeshLimits.checkTriangles (limits, nTris)
+            val () = MeshIoLimits.checkTriangles (limits, nTris)
           in
             if n mod 3 = 0 then rawIdxs
             else Vector.tabulate (3 * nTris, idx)
@@ -1581,7 +1426,7 @@ struct
           else
             let
               val nTris = n - 2
-              val () = MeshLimits.checkTriangles (limits, nTris)
+              val () = MeshIoLimits.checkTriangles (limits, nTris)
             in
               Vector.tabulate (3 * nTris, fn k =>
                 let
@@ -1601,7 +1446,7 @@ struct
           else
             let
               val nTris = n - 2
-              val () = MeshLimits.checkTriangles (limits, nTris)
+              val () = MeshIoLimits.checkTriangles (limits, nTris)
             in
               Vector.tabulate (3 * nTris, fn k =>
                 let
@@ -1697,11 +1542,12 @@ struct
 
       val attrsObj = reqField (pfx, "attributes", pj)
       val attrsList = asObject (pfx ^ ".attributes", attrsObj)
+      val maxAttrs = #maxAttributes (MeshIoLimits.core limits)
       val () =
-        if List.length attrsList > #maxAttributes limits then
+        if List.length attrsList > maxAttrs then
           failLim ("GLTF_MAX_ATTRS",
             pfx ^ " attribute count (" ^ Int.toString (List.length attrsList)
-            ^ ") exceeds maxAttributes (" ^ Int.toString (#maxAttributes limits) ^ ")")
+            ^ ") exceeds maxAttributes (" ^ Int.toString maxAttrs ^ ")")
         else ()
 
       val dracoExtOpt =
@@ -1725,7 +1571,7 @@ struct
               val bvBytes = #bytes (Vector.sub (bvs, bvIdx))
               val payload = MeshDraco.decodePayload limits bvBytes
               val nv = #vertexCount payload
-              val () = (totalVerts := !totalVerts + nv; MeshLimits.checkVertices (limits, !totalVerts))
+              val () = (totalVerts := !totalVerts + nv; MeshIoLimits.checkVertices (limits, !totalVerts))
               val dAttrs = #attributes payload
               fun findByUid uid =
                 let
@@ -1813,7 +1659,7 @@ struct
                 if #numComps posMeta <> 3 then
                   failAttr ("GLTF_POS_COMPS", pfx ^ ".POSITION must be VEC3")
                 else ()
-              val () = (totalVerts := !totalVerts + posCount; MeshLimits.checkVertices (limits, !totalVerts))
+              val () = (totalVerts := !totalVerts + posCount; MeshIoLimits.checkVertices (limits, !totalVerts))
               val (posVec, _, _) = readAccessorReals (opts, bvs, accs, posAccIdx)
               val normR = ref (NONE : RealVector.vector option)
               val tangR = ref (NONE : RealVector.vector option)
@@ -1891,7 +1737,7 @@ struct
                   NONE =>
                     let
                       val estTris = estTrisForMode (mode, posCount)
-                      val () = MeshLimits.checkTriangles (limits, !totalTris + estTris)
+                      val () = MeshIoLimits.checkTriangles (limits, !totalTris + estTris)
                     in
                       Vector.tabulate (posCount, fn i => i)
                     end
@@ -1903,7 +1749,7 @@ struct
                           failAttr ("GLTF_IDX_COMPS", pfx ^ ".indices accessor must be SCALAR")
                         else ()
                       val estTris = estTrisForMode (mode, #count idxMeta)
-                      val () = MeshLimits.checkTriangles (limits, !totalTris + estTris)
+                      val () = MeshIoLimits.checkTriangles (limits, !totalTris + estTris)
                       val (iv, _, _) = readAccessorInts (opts, bvs, accs, idxAcc)
                     in
                       iv
@@ -1919,7 +1765,7 @@ struct
 
       val triIndices = convertPrimitiveModeToTriangles (limits, mode, rawIdxs)
       val triCount = Vector.length triIndices div 3
-      val () = (totalTris := !totalTris + triCount; MeshLimits.checkTriangles (limits, !totalTris))
+      val () = (totalTris := !totalTris + triCount; MeshIoLimits.checkTriangles (limits, !totalTris))
       val () =
         Vector.app (fn vi =>
           if vi < 0 orelse vi >= vCount then
@@ -1930,7 +1776,7 @@ struct
       val targetJsons = optObjArray (pfx, "targets", pj)
       val nTargets = Vector.length targetJsons
       val () =
-        if nTargets > #maxMorphTargets limits then
+        if nTargets > #maxMorphTargets (MeshIoLimits.core limits) then
           failLim ("GLTF_MAX_MORPH",
             pfx ^ " morph target count (" ^ Int.toString nTargets ^ ") exceeds maxMorphTargets")
         else ()
@@ -2185,11 +2031,12 @@ struct
       val limits = #limits opts
       val nodeJsons = optObjArray ("gltf", "nodes", root)
       val nNodes = Vector.length nodeJsons
+      val maxSceneNodes = #maxSceneNodes (MeshIoLimits.core limits)
       val () =
-        if nNodes > #maxSceneNodes limits then
+        if nNodes > maxSceneNodes then
           failLim ("GLTF_MAX_NODES",
             "node count (" ^ Int.toString nNodes ^ ") exceeds maxSceneNodes ("
-            ^ Int.toString (#maxSceneNodes limits) ^ ")")
+            ^ Int.toString maxSceneNodes ^ ")")
         else ()
     in
       Vector.tabulate (nNodes, fn i =>
@@ -2296,7 +2143,7 @@ struct
                                else ()) rest;
                              c0)
                       val () =
-                        if nInst > #maxSceneNodes limits then
+                        if nInst > #maxSceneNodes (MeshIoLimits.core limits) then
                           failLim ("GLTF_MAX_INSTANCES", gp ^ " instance count exceeds maxSceneNodes")
                         else ()
                       val tOpt = Option.map (fn (aIdx, _) => readAccessorReals (opts, bvs, accs, aIdx)) tChecked
@@ -2547,7 +2394,7 @@ struct
         skins = skins,
         animations = animations
       }
-      val () = MeshScene.validate (#limits opts) scene
+      val () = MeshScene.validate (MeshIoLimits.core (#limits opts)) scene
     in
       {
         scene = scene,
@@ -2562,24 +2409,29 @@ struct
     end
 
   fun decode (opts : read_options) (bytes : Word8Vector.vector) : gltf_asset =
-    if isGlb bytes then
-      let
-        val (jsonBytes, binOpt) = parseGlb (opts, bytes)
-        val root = parseJsonBytes jsonBytes
-      in
-        decodeFromJsonAndBin (opts, root, binOpt)
-      end
-    else
-      let
-        val () = MeshLimits.checkBufferBytes (#limits opts, IntInf.fromInt (Word8Vector.length bytes))
-        val root = parseJsonBytes bytes
-      in
-        decodeFromJsonAndBin (opts, root, NONE)
-      end
+    let
+      val () = MeshIoLimits.validate (#limits opts)
+    in
+      if isGlb bytes then
+        let
+          val (jsonBytes, binOpt) = parseGlb (opts, bytes)
+          val root = parseJsonBytes jsonBytes
+        in
+          decodeFromJsonAndBin (opts, root, binOpt)
+        end
+      else
+        let
+          val () = MeshIoLimits.checkBufferBytes (#limits opts, IntInf.fromInt (Word8Vector.length bytes))
+          val root = parseJsonBytes bytes
+        in
+          decodeFromJsonAndBin (opts, root, NONE)
+        end
+    end
 
   fun decodeString (opts : read_options) (jsonText : string) : gltf_asset =
     let
-      val () = MeshLimits.checkBufferBytes (#limits opts, IntInf.fromInt (String.size jsonText))
+      val () = MeshIoLimits.validate (#limits opts)
+      val () = MeshIoLimits.checkBufferBytes (#limits opts, IntInf.fromInt (String.size jsonText))
       val root =
         Json.parse jsonText
         handle JsonPos.JsonError err =>

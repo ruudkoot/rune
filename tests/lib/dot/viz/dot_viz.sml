@@ -1,4 +1,4 @@
-(* libraries: test/unit collections dot graphviz graph draw font color geom2d viz dot/viz *)
+(* libraries: test/unit collections dot dot/graph graphviz graph draw font color geom2d viz dot/viz *)
 (* Unit tests for DotViz: DOT -> GraphViz, HTML <TABLE>, record/Mrecord,
    ports/compasses, engines, arrowheads, renderDot, renderXdot, and
    toDotWithLayout round-trip. *)

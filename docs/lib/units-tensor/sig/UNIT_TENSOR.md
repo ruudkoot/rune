@@ -58,9 +58,9 @@ sig
   val <a href="#val-convertf32">convertF32</a> : f32 * Unit.t -&gt; f32
   val <a href="#val-convertexact">convertExact</a> : q_t * Unit.t -&gt; q_t
   val <a href="#val-tobase">toBase</a> : UnitRegistry.t * f64 -&gt; f64
-  val <a href="#val-reshape">reshape</a> : int list * 'a t -&gt; 'a t
+  val <a href="#val-reshape">reshape</a> : 'a t * int list -&gt; 'a t
   val <a href="#val-transpose">transpose</a> : 'a t -&gt; 'a t
-  val <a href="#val-slice">slice</a> : Tensor.slice_item list * 'a t -&gt; 'a t
+  val <a href="#val-slice">slice</a> : 'a t * Tensor.slice_item list -&gt; 'a t
   val <a href="#val-add">add</a> : f64 * f64 -&gt; f64
   val <a href="#val-sub">sub</a> : f64 * f64 -&gt; f64
   val <a href="#val-mul">mul</a> : f64 * f64 -&gt; f64
@@ -80,7 +80,7 @@ sig
   val <a href="#val-einsum">einsum</a> : string * f64 list -&gt; f64
   val <a href="#val-sum">sum</a> : f64 -&gt; Quantity.t
   val <a href="#val-mean">mean</a> : f64 -&gt; Quantity.t
-  val <a href="#val-norm">norm</a> : Tensor.norm_kind * f64 -&gt; Quantity.t
+  val <a href="#val-norm">norm</a> : f64 * Tensor.norm_kind -&gt; Quantity.t
   val <a href="#val-solve">solve</a> : f64 * f64 -&gt; f64
   val <a href="#val-det">det</a> : f64 -&gt; Quantity.t
   val <a href="#val-symeigen">symEigen</a> : f64 -&gt; {<a href="#fld-symeigen.values">values</a> : f64, <a href="#fld-symeigen.vectors">vectors</a> : Tensor.f64}
@@ -254,10 +254,10 @@ val toBase : UnitRegistry.t * f64 -> f64
 ### <a name="val-reshape"></a>`reshape`
 
 ```sml
-val reshape : int list * 'a t -> 'a t
+val reshape : 'a t * int list -> 'a t
 ```
 
-`reshape (shape, t)` returns a reshaped view preserving `unit t`.
+`reshape (t, shape)` returns a reshaped view preserving `unit t`.
 
 ### <a name="val-transpose"></a>`transpose`
 
@@ -270,10 +270,10 @@ val transpose : 'a t -> 'a t
 ### <a name="val-slice"></a>`slice`
 
 ```sml
-val slice : Tensor.slice_item list * 'a t -> 'a t
+val slice : 'a t * Tensor.slice_item list -> 'a t
 ```
 
-`slice (items, t)` extracts a strided sub-tensor view preserving `unit t`.
+`slice (t, items)` extracts a strided sub-tensor view preserving `unit t`.
 
 ## Broadcasted Elementwise Arithmetic &amp; Elementary Functions
 
@@ -434,10 +434,10 @@ val mean : f64 -> Quantity.t
 ### <a name="val-norm"></a>`norm`
 
 ```sml
-val norm : Tensor.norm_kind * f64 -> Quantity.t
+val norm : f64 * Tensor.norm_kind -> Quantity.t
 ```
 
-`norm (kind, t)` computes tensor norm `kind` returning a scalar [`Quantity.t`](../../units/sig/QUANTITY_POLY.md#type-t) in `unit t`.
+`norm (t, kind)` computes tensor norm `kind` returning a scalar [`Quantity.t`](../../units/sig/QUANTITY_POLY.md#type-t) in `unit t`.
 
 ### <a name="val-solve"></a>`solve`
 

@@ -1,0 +1,12 @@
+(* Pure Standard ML '97 exact 3D mesh CSG booleans, mutual corefinement, and
+   watertight plane slicing/clipping (docs/plans/lib/mesh.md).
+   Rune-only (AGENTS.md). *)
+requires
+  collections rational geom2d geom3d mesh
+end
+exports (
+  signature MESH_CSG, structure MeshCsg
+)
+annotate "demand" in
+  mesh_csg_sig.sml mesh_csg.sml
+end

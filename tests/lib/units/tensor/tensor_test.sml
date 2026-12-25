@@ -1,4 +1,4 @@
-(* libraries: test/unit units/tensor units rational tensor autograd math/float *)
+(* libraries: test/unit units/tensor units rational tensor autograd *)
 (* Unit tests for W5a (`lib/units/tensor`): UnitTensor and UnitAutograd. *)
 structure UnitsTensorTests =
 struct
@@ -46,9 +46,9 @@ struct
       val qTurnList = Tensor.toList (UnitTensor.values qTurn)
 
       (* Views *)
-      val utFlat = UnitTensor.reshape ([6], ut)
+      val utFlat = UnitTensor.reshape (ut, [6])
       val utTr = UnitTensor.transpose ut
-      val utSlice = UnitTensor.slice ([Tensor.Idx 1, Tensor.Range {start = SOME 1, stop = SOME 3, step = NONE}], ut)
+      val utSlice = UnitTensor.slice (ut, [Tensor.Idx 1, Tensor.Range {start = SOME 1, stop = SOME 3, step = NONE}])
 
       (* Kind policy conversion: N*m (Plain) -> J (Energy) vs Torque -> Energy *)
       val nmPlain = Unit.mul (SiUnits.newton, SiUnits.meter)
@@ -191,7 +191,7 @@ struct
       (* reductions *)
       val sumF = UnitTensor.sum fVec
       val meanF = UnitTensor.mean fVec
-      val normF = UnitTensor.norm (Tensor.NormL2, fVec)
+      val normF = UnitTensor.norm (fVec, Tensor.NormL2)
 
       (* solve: K * x = F where K in N/m, F in N => x in m *)
       val kMat = UnitTensor.make (Tensor.fromList TensorDtype.f64 ([2, 2], [4.0, 1.0, 1.0, 3.0]), nPerM)
@@ -238,7 +238,7 @@ struct
         Dimension.equal (UnitTensor.dimension solX, Dimension.length)
         andalso approx (1e~12, List.nth (Tensor.toList (UnitTensor.values solX), 0), 2.0)
         andalso approx (1e~12, List.nth (Tensor.toList (UnitTensor.values solX), 1), 1.0)
-        andalso Quantity.value (UnitTensor.norm (Tensor.NormL2, resid)) < 1e~12);
+        andalso Quantity.value (UnitTensor.norm (resid, Tensor.NormL2)) < 1e~12);
       check ("det(K) = 11 (N/m)^2",
         approx (1e~12, Quantity.value detK, 11.0)
         andalso Dimension.equal (Quantity.dimension detK, Dimension.pow (Dimension.divOp (Dimension.force, Dimension.length), 2)));
@@ -414,6 +414,38 @@ struct
          - evalAt (2.0 - hx, 3.0 + hy) + evalAt (2.0 - hx, 3.0 - hy))
         / (4.0 * hx * hy)
       val _ = (cConst, f, poly)
+      (* Also test hyperConst, hyperScale, hyperNeg, hyperSqrt, hyperSin, hyperCos, hyperExp, hyperLn *)
+      val kSpring = Quantity.make (10.0, SiUnits.newton)
+      (* g(x, theta) = kSpring * sqrt(x) * sin(theta) + exp(-0.5 * ln(1 + 0)) * kSpring * cos(theta) * sqrt(x)
+         Wait: simpler exact analytic check:
+         g(x, th) = 2 * kSpring * sqrt(x) * sin(th) - kSpring * sqrt(x) * cos(th) *)
+      fun gTrig (x, th) =
+        let
+          val cK = UnitAutograd.hyperConst kSpring
+          val sx = UnitAutograd.hyperSqrt x
+          val t1 = UnitAutograd.hyperScale (2.0,
+            UnitAutograd.hyperMul (cK, UnitAutograd.hyperMul (sx, UnitAutograd.hyperSin th)))
+          val t2 = UnitAutograd.hyperNeg
+            (UnitAutograd.hyperMul (cK, UnitAutograd.hyperMul (sx, UnitAutograd.hyperCos th)))
+        in
+          UnitAutograd.hyperAdd (t1, t2)
+        end
+      val gRes = UnitAutograd.hyperDiff2 gTrig
+        (Quantity.make (4.0, SiUnits.meter), Quantity.make (30.0, SiUnits.degree))
+      val degToRad = Math.pi / 180.0
+      val rad30 = Math.pi / 6.0
+      val s30 = Math.sin rad30
+      val c30 = Math.cos rad30
+      val expectedGVal = 10.0 * 2.0 * (2.0 * s30 - c30)
+      val expectedGDx = 10.0 * 0.25 * (2.0 * s30 - c30)
+      val expectedGDth = 10.0 * 2.0 * degToRad * (2.0 * c30 + s30)
+      val expectedGD2 = 10.0 * 0.25 * degToRad * (2.0 * c30 + s30)
+
+      (* h(u, v) = exp(u) * ln(v) on dimensionless quantities *)
+      fun hExpLn (u, v) =
+        UnitAutograd.hyperMul (UnitAutograd.hyperExp u, UnitAutograd.hyperLn v)
+      val hRes = UnitAutograd.hyperDiff2 hExpLn
+        (Quantity.make (1.0, Unit.dimensionless), Quantity.make (Math.e, Unit.dimensionless))
     in
       check ("hyperDiff2 value = 144 m^3*s^2",
         approx (1e~10, Quantity.value (#value res), 144.0)
@@ -428,7 +460,31 @@ struct
         approx (1e~10, Quantity.value (#d2fDxDy res), 144.0)
         andalso approx (1e~4, Quantity.value (#d2fDxDy res), fdMixed)
         andalso Dimension.equal (Quantity.dimension (#d2fDxDy res),
-          Dimension.divOp (Unit.dimension targetUnit, Dimension.mul (Dimension.length, Dimension.time))))
+          Dimension.divOp (Unit.dimension targetUnit, Dimension.mul (Dimension.length, Dimension.time))));
+      check ("hyperConst/Scale/Neg/Sqrt/Sin/Cos mixed partial and units",
+        approx (1e~10, Quantity.value (#value gRes), expectedGVal)
+        andalso approx (1e~10, Quantity.value (#dfDx gRes), expectedGDx)
+        andalso approx (1e~10, Quantity.value (#dfDy gRes), expectedGDth)
+        andalso approx (1e~10, Quantity.value (#d2fDxDy gRes), expectedGD2)
+        andalso Dimension.equal (Quantity.dimension (#value gRes),
+          Dimension.mul (Dimension.force, Dimension.powRat (Dimension.length, Rational.make (1, 2))))
+        andalso Unit.sameUnit (Quantity.unit (#d2fDxDy gRes),
+          Unit.divOp (Unit.mul (SiUnits.newton, Unit.powRat (SiUnits.meter, Rational.make (1, 2))),
+            Unit.mul (SiUnits.meter, SiUnits.degree))));
+      check ("hyperExp/hyperLn mixed partial",
+        approx (1e~10, Quantity.value (#value hRes), Math.e)
+        andalso approx (1e~10, Quantity.value (#dfDx hRes), Math.e)
+        andalso approx (1e~10, Quantity.value (#dfDy hRes), 1.0)
+        andalso approx (1e~10, Quantity.value (#d2fDxDy hRes), 1.0));
+
+      Expect.raises ("hyperSqrt negative fails", isUnitErr UnitError.InvalidArgument,
+        fn () => ignore (UnitAutograd.hyperSqrt (UnitAutograd.hyperConst (Quantity.make (~1.0, SiUnits.meter)))));
+      Expect.raises ("hyperSin non-angle fails", isUnitErr UnitError.DimensionMismatch,
+        fn () => ignore (UnitAutograd.hyperSin (UnitAutograd.hyperConst (Quantity.make (1.0, SiUnits.meter)))));
+      Expect.raises ("hyperExp degree fails with KindMismatch", isUnitErr UnitError.KindMismatch,
+        fn () => ignore (UnitAutograd.hyperExp (UnitAutograd.hyperConst (Quantity.make (1.0, SiUnits.degree)))));
+      Expect.raises ("hyperLn non-positive fails", isUnitErr UnitError.InvalidArgument,
+        fn () => ignore (UnitAutograd.hyperLn (UnitAutograd.hyperConst (Quantity.make (0.0, Unit.dimensionless)))))
     end
 
   fun testUnitAutogradReverse () =
@@ -446,17 +502,15 @@ struct
       val offsetCm = UnitTensor.make (Tensor.fromList TensorDtype.f64 ([], [100.0]),
         Unit.mul (SiUnits.newton, SiUnits.centimeter))
 
-      fun energyLoss _ xVar =
+      fun energyLoss xVar =
         let
           val kVar = UnitAutograd.varConst kUT
           val fVar = UnitAutograd.varConst fUT
           val halfVar = UnitAutograd.varConst halfUT
           val kx = UnitAutograd.varMatmul (kVar, xVar)
-          val xT = UnitAutograd.varFromTensor (* dummy not needed, use elementwise x * Kx! *)
           (* 0.5 * sum(x * (K * x)) - sum(F * x) + 100 N*cm *)
           val quad = UnitAutograd.varMul (halfVar, UnitAutograd.varSum (UnitAutograd.varMul (xVar, kx)))
           val lin = UnitAutograd.varSum (UnitAutograd.varMul (fVar, xVar))
-          val _ = xT
         in
           UnitAutograd.varAdd (UnitAutograd.varSub (quad, lin), UnitAutograd.varConst offsetCm)
         end
@@ -481,15 +535,16 @@ struct
       val fd0 = (evalLossAt (2.0 + h, 1.0) - evalLossAt (2.0 - h, 1.0)) / (2.0 * h)
       val fd1 = (evalLossAt (2.0, 1.0 + h) - evalLossAt (2.0, 1.0 - h)) / (2.0 * h)
 
-      (* Also test varDiv and varPrimal / varUnit *)
-      val divRes = Autograd.withTape (fn tape =>
+      (* Also test varDiv, varPrimal, varUnit inside gradTensor without tape *)
+      val divCaptured = ref ([], Unit.dimensionless)
+      val divGradRes = UnitAutograd.gradTensor (fn a =>
         let
-          val a = UnitAutograd.varFromTensor tape (UnitTensor.make (Tensor.fromList TensorDtype.f64 ([2], [6.0, 10.0]), SiUnits.meter))
           val b = UnitAutograd.varConst (UnitTensor.make (Tensor.fromList TensorDtype.f64 ([2], [2.0, 5.0]), SiUnits.second))
           val q = UnitAutograd.varDiv (a, b)
+          val () = divCaptured := (Tensor.toList (UnitTensor.values (UnitAutograd.varPrimal q)), UnitAutograd.varUnit q)
         in
-          (Tensor.toList (UnitTensor.values (UnitAutograd.varPrimal q)), UnitAutograd.varUnit q)
-        end)
+          UnitAutograd.varSum q
+        end) (UnitTensor.make (Tensor.fromList TensorDtype.f64 ([2], [6.0, 10.0]), SiUnits.meter))
     in
       check ("gradTensor loss = 8.5 N*m",
         approx (1e~12, Quantity.value loss, 8.5)
@@ -501,15 +556,17 @@ struct
         andalso approx (1e~6, List.nth (gradList, 0), fd0)
         andalso approx (1e~6, List.nth (gradList, 1), fd1)
         andalso Dimension.equal (UnitTensor.dimension grad, Dimension.force));
-      check ("varDiv primal and unit",
-        approxList (1e~12, #1 divRes, [3.0, 2.0])
-        andalso Dimension.equal (Unit.dimension (#2 divRes), Dimension.velocity));
+      check ("varDiv primal, unit, and gradTensor grad",
+        approxList (1e~12, #1 (!divCaptured), [3.0, 2.0])
+        andalso Dimension.equal (Unit.dimension (#2 (!divCaptured)), Dimension.velocity)
+        andalso approxList (1e~12, Tensor.toList (UnitTensor.values (#grad divGradRes)), [0.5, 0.2])
+        andalso Dimension.equal (UnitTensor.dimension (#grad divGradRes), Dimension.inv Dimension.time));
 
       Expect.raises ("varAdd incompatible units fails", isUnitErr UnitError.DimensionMismatch,
-        fn () => ignore (UnitAutograd.gradTensor (fn _ => fn v =>
+        fn () => ignore (UnitAutograd.gradTensor (fn v =>
           UnitAutograd.varAdd (v, UnitAutograd.varConst fUT)) xUT));
       Expect.raises ("gradTensor rejects non-scalar loss", isUnitErr UnitError.InvalidArgument,
-        fn () => ignore (UnitAutograd.gradTensor (fn _ => fn v => v) xUT))
+        fn () => ignore (UnitAutograd.gradTensor (fn v => v) xUT))
     end
 
   val suite = Test.describe "units/tensor" [

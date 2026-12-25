@@ -3,7 +3,7 @@
    Area: Data formats *)
 signature DOT_LIMITS =
 sig
-  (* Resource limits enforced across `DotLex`, `DotParse`, `DotHtml`, `DotXdot`, and `DotGraph`. *)
+  (* Resource limits enforced across `DotLex`, `DotParse`, `DotHtml`, `DotXdot`, and `lib/dot/graph`'s `DotGraph`. *)
   type limits = {
     maxInputBytes : int,
     maxNodes : int,

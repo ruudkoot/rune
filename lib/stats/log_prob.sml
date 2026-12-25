@@ -532,7 +532,7 @@ struct
     translateBoundary (fn () =>
       let
         val (d, nObs, diff2) = mvPrep ("mvNormalCholesky", mean, chol, x)
-        val z = GL.solveTriangular {upper = false, trans = false, unitDiag = false}
+        val z = GL.solveTriangular {uplo = Lapack.Lower, trans = Blas.NoTrans, unitDiag = false}
                   (chol, A.transpose2d diff2)
         val mahaSum = sumAll (A.mul (z, z))
         val diagL = extractDiagVar (chol, d)
@@ -554,7 +554,7 @@ struct
         val dfSc = A.reshape (df, [])
         val (d, nObs, diff2) = mvPrep ("mvStudentTCholesky", mean, chol, x)
         val fd = Real.fromInt d
-        val z = GL.solveTriangular {upper = false, trans = false, unitDiag = false}
+        val z = GL.solveTriangular {uplo = Lapack.Lower, trans = Blas.NoTrans, unitDiag = false}
                   (chol, A.transpose2d diff2)
         val qVec = A.sum {axes = SOME [0], keepdims = false} (A.mul (z, z)) (* [nObs] *)
         val halfDf = A.scale (0.5, dfSc)
@@ -655,7 +655,7 @@ struct
             StatsError.fail (StatsError.InvalidDistribution, "wishartCholesky requires finite df > d - 1")
           else ()
         val fd = Real.fromInt d
-        val w = GL.solveTriangular {upper = false, trans = false, unitDiag = false} (scaleChol, cholX)
+        val w = GL.solveTriangular {uplo = Lapack.Lower, trans = Blas.NoTrans, unitDiag = false} (scaleChol, cholX)
         val trVal = sumAll (A.mul (w, w))
         val diagS = extractDiagVar (scaleChol, d)
         val diagX = extractDiagVar (cholX, d)
@@ -681,7 +681,7 @@ struct
             StatsError.fail (StatsError.InvalidDistribution, "invWishartCholesky requires finite df > d - 1")
           else ()
         val fd = Real.fromInt d
-        val w = GL.solveTriangular {upper = false, trans = false, unitDiag = false} (cholX, scaleChol)
+        val w = GL.solveTriangular {uplo = Lapack.Lower, trans = Blas.NoTrans, unitDiag = false} (cholX, scaleChol)
         val trVal = sumAll (A.mul (w, w))
         val diagS = extractDiagVar (scaleChol, d)
         val diagX = extractDiagVar (cholX, d)

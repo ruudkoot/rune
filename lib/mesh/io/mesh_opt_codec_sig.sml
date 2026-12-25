@@ -24,7 +24,7 @@ sig
 
   (* `decodeBuffer cfg bytes` decompresses a meshopt buffer view into `count * byteStride` bytes, enforcing `limits`. *)
   val decodeBuffer : {
-    limits : MeshLimits.limits,
+    limits : MeshIoLimits.limits,
     count : int,
     byteStride : int,
     mode : mode,
@@ -41,13 +41,13 @@ sig
   } -> Word8Vector.vector -> Word8Vector.vector
 
   (* `decodeVertexBuffer {limits, count, byteStride} bytes` decodes a `ModeAttributes` stream without filter. *)
-  val decodeVertexBuffer : {limits : MeshLimits.limits, count : int, byteStride : int} -> Word8Vector.vector -> Word8Vector.vector
+  val decodeVertexBuffer : {limits : MeshIoLimits.limits, count : int, byteStride : int} -> Word8Vector.vector -> Word8Vector.vector
 
   (* `encodeVertexBuffer {count, byteStride} bytes` encodes a `ModeAttributes` stream without filter. *)
   val encodeVertexBuffer : {count : int, byteStride : int} -> Word8Vector.vector -> Word8Vector.vector
 
   (* `decodeIndexBuffer {limits, indexCount, indexSize} bytes` decodes a `ModeTriangles` stream (`indexSize` = 2 or 4). *)
-  val decodeIndexBuffer : {limits : MeshLimits.limits, indexCount : int, indexSize : int} -> Word8Vector.vector -> Word8Vector.vector
+  val decodeIndexBuffer : {limits : MeshIoLimits.limits, indexCount : int, indexSize : int} -> Word8Vector.vector -> Word8Vector.vector
 
   (* `encodeIndexBuffer {indexCount, indexSize} bytes` encodes a `ModeTriangles` stream (`indexSize` = 2 or 4). *)
   val encodeIndexBuffer : {indexCount : int, indexSize : int} -> Word8Vector.vector -> Word8Vector.vector

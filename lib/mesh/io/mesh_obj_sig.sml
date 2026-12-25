@@ -33,7 +33,7 @@ sig
 
   (* Options controlling OBJ/MTL decoding. *)
   type read_options = {
-    limits : MeshLimits.limits,
+    limits : MeshIoLimits.limits,
     resolver : resolver,
     triangulateMode : PolyMesh.triangulate_mode,
     flipV : bool,
@@ -64,7 +64,7 @@ sig
   (* `sandboxDirResolver baseDir` returns a resolver permitting reads strictly within `baseDir` (rejecting `..` traversal and symlinks). *)
   val sandboxDirResolver : string -> resolver
 
-  (* Default OBJ read options (`MeshLimits.default`, `denyExternal`, `Earcut`, `flipV = false`). *)
+  (* Default OBJ read options (`MeshIoLimits.default`, `denyExternal`, `Earcut`, `flipV = false`). *)
   val defaultReadOptions : read_options
 
   (* Default OBJ write options. *)
@@ -82,7 +82,7 @@ sig
   val decodeScene : read_options -> string -> loaded_obj
 
   (* `decodeMtl limits text` parses a Wavefront `.mtl` library into `mtl_material list`. *)
-  val decodeMtl : MeshLimits.limits -> string -> mtl_material list
+  val decodeMtl : MeshIoLimits.limits -> string -> mtl_material list
 
   (* `encodeMesh opts m` serializes triangle `Mesh.t` to Wavefront OBJ text. *)
   val encodeMesh : write_options -> Mesh.t -> string

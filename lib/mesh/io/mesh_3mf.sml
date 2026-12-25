@@ -14,7 +14,7 @@ struct
     | Meter
 
   type read_options = {
-    limits : MeshLimits.limits,
+    limits : MeshIoLimits.limits,
     scaleToMeters : bool,
     loadTextures : bool
   }
@@ -34,7 +34,7 @@ struct
   }
 
   val defaultReadOptions : read_options = {
-    limits = MeshLimits.default,
+    limits = MeshIoLimits.default,
     scaleToMeters = false,
     loadTextures = true
   }
@@ -132,7 +132,7 @@ struct
     end
     | mapZipError ex = raise ex
 
-  fun makeZipReadOptions (lim : MeshLimits.limits) : Zip.read_options =
+  fun makeZipReadOptions (lim : MeshIoLimits.limits) : Zip.read_options =
     let
       val base = Zip.defaultLimits
       val zlim : Zip.limits = {
@@ -230,7 +230,7 @@ struct
       | NONE => List.find eqLower all
     end
 
-  fun readEntryBounded (lim : MeshLimits.limits, totalInflatedRef : IntInf.int ref,
+  fun readEntryBounded (lim : MeshIoLimits.limits, totalInflatedRef : IntInf.int ref,
                         capBytes : IntInf.int, arch : Zip.archive, entry : Zip.entry) : Word8Vector.vector =
     let
       val uncomp = #uncompressedSize entry
@@ -267,14 +267,15 @@ struct
 
   (* ---- XML parsing & attribute helpers ---- *)
 
-  fun checkXmlDepth (lim : MeshLimits.limits, label : string, root : Xml.element) : unit =
+  fun checkXmlDepth (lim : MeshIoLimits.limits, label : string, root : Xml.element) : unit =
     let
-      val maxDepth = Int.max (10, #maxSceneDepth lim)
+      val maxSceneDepth = #maxSceneDepth (MeshIoLimits.core lim)
+      val maxDepth = Int.max (10, maxSceneDepth)
       fun walk (depth : int, elem : Xml.element) : unit =
         if depth > maxDepth then
           MeshError.fail (MeshError.LimitExceeded, "LIMIT_SCENE_DEPTH",
             "3MF XML element nesting depth (" ^ Int.toString depth
-            ^ ") exceeds maxSceneDepth (" ^ Int.toString (#maxSceneDepth lim) ^ ")")
+            ^ ") exceeds maxSceneDepth (" ^ Int.toString maxSceneDepth ^ ")")
         else
           List.app (fn node =>
             case node of
@@ -288,9 +289,9 @@ struct
       walk (1, root)
     end
 
-  fun parseXmlBytesBounded (lim : MeshLimits.limits, label : string, bytes : Word8Vector.vector) : Xml.document =
+  fun parseXmlBytesBounded (lim : MeshIoLimits.limits, label : string, bytes : Word8Vector.vector) : Xml.document =
     let
-      val () = MeshLimits.checkDecompressedBytes (lim, IntInf.fromInt (Word8Vector.length bytes))
+      val () = MeshIoLimits.checkDecompressedBytes (lim, IntInf.fromInt (Word8Vector.length bytes))
       val doc =
         Xml.parseBytes XmlConfig.default bytes
         handle XmlPos.XmlError {category, code, message, ...} =>
@@ -428,7 +429,7 @@ struct
 
   (* ---- Texture decoding ---- *)
 
-  fun decodeTextureBytes (lim : MeshLimits.limits, path : string, bytes : Word8Vector.vector) : Image.t option =
+  fun decodeTextureBytes (lim : MeshIoLimits.limits, path : string, bytes : Word8Vector.vector) : Image.t option =
     let
       val n = Word8Vector.length bytes
       val () =
@@ -512,7 +513,7 @@ struct
 
   (* ---- OPC discovery ---- *)
 
-  fun discoverRootModelPath (lim : MeshLimits.limits, totalInflatedRef : IntInf.int ref,
+  fun discoverRootModelPath (lim : MeshIoLimits.limits, totalInflatedRef : IntInf.int ref,
                              arch : Zip.archive) : string =
     let
       val relType3dModel = "http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"
@@ -589,7 +590,8 @@ struct
   fun decode (opts : read_options) (bytes : Word8Vector.vector) : model_3mf =
     let
       val lim = #limits opts
-      val () = MeshLimits.checkBufferBytes (lim, IntInf.fromInt (Word8Vector.length bytes))
+      val () = MeshIoLimits.validate lim
+      val () = MeshIoLimits.checkBufferBytes (lim, IntInf.fromInt (Word8Vector.length bytes))
       val zipOpts = makeZipReadOptions lim
       val arch =
         Zip.openBytesWith zipOpts bytes
@@ -884,9 +886,9 @@ struct
                       val nV = List.length vertNodes
                       val nT = List.length triNodes
                       val () = totalVertsRef := !totalVertsRef + nV
-                      val () = MeshLimits.checkVertices (lim, !totalVertsRef)
+                      val () = MeshIoLimits.checkVertices (lim, !totalVertsRef)
                       val () = totalTrisRef := !totalTrisRef + nT
-                      val () = MeshLimits.checkTriangles (lim, !totalTrisRef)
+                      val () = MeshIoLimits.checkTriangles (lim, !totalTrisRef)
 
                       val rawPosArr = RealArray.array (3 * nV, 0.0)
                       fun fillVert (i, []) = ()
@@ -1053,7 +1055,7 @@ struct
                                       val () =
                                         if vid >= nV then
                                           (totalVertsRef := !totalVertsRef + 1;
-                                           MeshLimits.checkVertices (lim, !totalVertsRef))
+                                           MeshIoLimits.checkVertices (lim, !totalVertsRef))
                                         else ()
                                     in
                                       StringTable.insert (cornerMap, key, vid);
@@ -1226,7 +1228,7 @@ struct
           fun buildNode (curModelPath : string, depth : int, stack : (string * int) list,
                          cref : comp_ref) : int =
             let
-              val () = MeshLimits.checkSceneDepth (lim, depth)
+              val () = MeshIoLimits.checkSceneDepth (lim, depth)
               val targetPath = Option.getOpt (#subPath cref, curModelPath)
               val targetOid = #objectId cref
               val () =
@@ -1248,11 +1250,12 @@ struct
                   NONE => MeshScene.identityTransform
                 | SOME m4 => MeshScene.TransformMatrix m4
               val nodeIdx = DynArray.length nodesDyn
+              val maxSceneNodes = #maxSceneNodes (MeshIoLimits.core lim)
               val () =
-                if nodeIdx >= #maxSceneNodes lim then
+                if nodeIdx >= maxSceneNodes then
                   MeshError.fail (MeshError.LimitExceeded, "LIMIT_SCENE_NODES",
                     "3MF scene node count exceeds maxSceneNodes ("
-                    ^ Int.toString (#maxSceneNodes lim) ^ ")")
+                    ^ Int.toString maxSceneNodes ^ ")")
                 else ()
             in
               case obj of
@@ -1320,7 +1323,7 @@ struct
             skins = Vector.fromList [],
             animations = Vector.fromList []
           }
-          val () = MeshScene.validate lim scene
+          val () = MeshScene.validate (MeshIoLimits.core lim) scene
         in
           {
             unit = #unit rootParsed,

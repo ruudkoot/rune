@@ -1,5 +1,6 @@
-(* Community detection, spectral clustering, k-core/k-truss, triangles,
-   structural cohesion, link prediction, and multilevel coarsening.
+(* Community detection, k-core/k-truss, triangles, structural cohesion,
+   link prediction, and multilevel coarsening (for Lanczos spectral clustering,
+   see `GraphCommunitySpectral` in `lib/graph/sparse`).
 
    Area: Mathematics, time, and finance *)
 signature GRAPH_COMMUNITY =
@@ -102,33 +103,6 @@ sig
     dendrogram : GraphHierarchy.t,
     levels : {count : int, modularity : real, communityOf : int vector} list
   }
-
-  (* `spectralBipartition opts vw` partitions `vw` into two communities via the Laplacian Fiedler vector and `SparseEigen.eigsh`.
-
-     Raises: `GraphError.GraphError` with `InvalidArgument` on invalid options or negative weights.
-
-     Example: `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 6, edges = [(0, 1), (1, 2), (0, 2), (3, 4), (4, 5), (3, 5), (2, 3)]} val r = spectralBipartition {normalized = true, tol = 1.0e~10, maxIter = 500, seed = 0w1, weighted = false} (GraphCsr.fullView g) in #count r = 2 andalso Vector.sub (#communityOf r, 0) <> Vector.sub (#communityOf r, 3) end` *)
-  val spectralBipartition : {
-    normalized : bool,
-    tol : real,
-    maxIter : int,
-    seed : Word64.word,
-    weighted : bool
-  } -> GraphCsr.view -> partition_result
-
-  (* `spectralKWay opts vw` partitions `vw` into `k` communities via Laplacian eigenvectors and k-means clustering.
-
-     Raises: `GraphError.GraphError` with `InvalidArgument` on `k <= 0`, invalid tolerances, or negative weights.
-
-     Example: `let val g = GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 6, edges = [(0, 1), (1, 2), (0, 2), (3, 4), (4, 5), (3, 5)]} val r = spectralKWay {k = 2, normalized = true, tol = 1.0e~10, maxIter = 500, seed = 0w1, weighted = false} (GraphCsr.fullView g) in #count r = 2 andalso Vector.sub (#communityOf r, 0) = Vector.sub (#communityOf r, 1) andalso Vector.sub (#communityOf r, 0) <> Vector.sub (#communityOf r, 3) end` *)
-  val spectralKWay : {
-    k : int,
-    normalized : bool,
-    tol : real,
-    maxIter : int,
-    seed : Word64.word,
-    weighted : bool
-  } -> GraphCsr.view -> partition_result
 
   (* `kCore vw` computes the O(V + E) Batagelj-Zaversnik core decomposition and shell lists.
 

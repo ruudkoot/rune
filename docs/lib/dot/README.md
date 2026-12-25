@@ -3,13 +3,12 @@
 Pure Standard ML Graphviz DOT format library providing a lexer ([`DotLex`](str/DotLex.md)),
 iterative depth-capped parser ([`DotParse`](str/DotParse.md)), full DOT syntax AST ([`DotAst`](str/DotAst.md)),
 HTML-like label parser with W3C entity decoding ([`DotHtml`](str/DotHtml.md)), typed attribute
-catalog with X11 and ColorBrewer palettes ([`DotAttr`](str/DotAttr.md)), `xdot` drawing operations
-parser and emitter ([`DotXdot`](str/DotXdot.md)), `Pretty` formatter ([`DotPrint`](str/DotPrint.md)), lossless
-span-preserving CST minimal-diff editor ([`DotDoc`](str/DotDoc.md)), and bidirectional `lib/graph`
-conversion ([`DotGraph`](str/DotGraph.md)).
+catalog with X11 and ColorBrewer palettes ([`DotAttr`](str/DotAttr.md)), `xdot` drawing operations parser and emitter ([`DotXdot`](str/DotXdot.md)), `Pretty` formatter
+([`DotPrint`](str/DotPrint.md)), and lossless span-preserving CST minimal-diff editor ([`DotDoc`](str/DotDoc.md)).
 
-This library is Rune-only and strictly non-graphical with zero graphics
-dependencies; visual layout and rendering live in `lib/dot/viz`.
+This library is Rune-only and strictly non-graphical with zero graph or
+graphics dependencies; `lib/graph` conversion lives in `lib/dot/graph` and
+visual layout and rendering live in `lib/dot/viz`.
 
 [How to read these pages](../conventions.md) &middot; [the structures](structures.md) &middot; [exceptions](exceptions.md) &middot; [what depends on what](depends.md) &middot; [what is documented](coverage.md)
 
@@ -21,7 +20,6 @@ dependencies; visual layout and rendering live in `lib/dot/viz`.
 | [`DOT_ATTR`](sig/DOT_ATTR.md) | Typed Graphviz DOT attribute catalog, geometry parsers, label macro expansion, and X11 / ColorBrewer colorscheme resolution. |
 | [`DOT_DOC`](sig/DOT_DOC.md) | Lossless span-preserving Concrete Syntax Tree (CST) for minimal-diff editing of Graphviz DOT documents. |
 | [`DOT_ERROR`](sig/DOT_ERROR.md) | Structured error codes, spans, and exceptions for `lib/dot`. |
-| [`DOT_GRAPH`](sig/DOT_GRAPH.md) | Bidirectional conversion between [`DotAst.graph`](sig/DOT_AST.md#type-graph) and `lib/graph`'s `(DotAttr.node_attrs, DotAttr.edge_attrs) Graph.t * GraphHierarchy.t`. |
 | [`DOT_HTML`](sig/DOT_HTML.md) | Graphviz HTML-like label AST and iterative depth-capped parser with W3C HTML entity decoding via `lib/entities`. |
 | [`DOT_LEX`](sig/DOT_LEX.md) | Lexer for the Graphviz DOT language supporting keywords, unquoted and UTF-8 identifiers, numerals, double-quoted strings with line continuation and escapes, balanced HTML-like strings, and C/C++/\# comments. |
 | [`DOT_LIMITS`](sig/DOT_LIMITS.md) | Resource caps and DoS guards for DOT lexing, parsing, HTML labels, and xdot. |

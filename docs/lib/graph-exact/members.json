@@ -1,0 +1,83 @@
+{
+ "signatures": {
+  "GRAPH_EXACT": {
+   "doc": "Budget-guarded exact branch-and-bound and ILP/FD combinatorial solvers for\nmaximum clique, chromatic coloring, traveling salesman, and minimum FAS.\n\n",
+   "page": "sig/GRAPH_EXACT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "node_id",
+     "spec": "type node_id = GraphCsr.node_id",
+     "doc": "Dense 0-based vertex identifier shared with `GraphCsr`.\n\n",
+     "page": "sig/GRAPH_EXACT.md#type-node_id"
+    },
+    {
+     "kind": "type",
+     "name": "edge_id",
+     "spec": "type edge_id = GraphCsr.edge_id",
+     "doc": "Dense 0-based edge identifier shared with `GraphCsr`.\n\n",
+     "page": "sig/GRAPH_EXACT.md#type-edge_id"
+    },
+    {
+     "kind": "type",
+     "name": "clique_result",
+     "spec": "type clique_result = {\n  size : int,\n  nodes : node_id list\n}",
+     "doc": "Result of exact maximum clique (`maxClique`).\n\n",
+     "page": "sig/GRAPH_EXACT.md#type-clique_result"
+    },
+    {
+     "kind": "type",
+     "name": "coloring_result",
+     "spec": "type coloring_result = {\n  numColors : int,\n  colors : int vector\n}",
+     "doc": "Result of exact chromatic vertex coloring (`exactColoring`).\n\n",
+     "page": "sig/GRAPH_EXACT.md#type-coloring_result"
+    },
+    {
+     "kind": "type",
+     "name": "tsp_result",
+     "spec": "type tsp_result = {\n  tour : node_id list,\n  edges : edge_id list,\n  cost : real\n}",
+     "doc": "Result of exact minimum-cost Hamiltonian cycle (`exactTsp`).\n\n",
+     "page": "sig/GRAPH_EXACT.md#type-tsp_result"
+    },
+    {
+     "kind": "type",
+     "name": "fas_result",
+     "spec": "type fas_result = {\n  order : node_id list,\n  removedEdges : edge_id list,\n  removedWeight : real\n}",
+     "doc": "Result of exact minimum feedback arc set (`exactMinFas`).\n\n",
+     "page": "sig/GRAPH_EXACT.md#type-fas_result"
+    },
+    {
+     "kind": "val",
+     "name": "maxClique",
+     "spec": "val maxClique : GraphLimits.limits -> GraphCsr.view -> clique_result",
+     "doc": "`maxClique lim vw` finds a maximum-cardinality clique using Tomita MCQ/MCS branch-and-bound.\n\n**Raises** `GraphError.GraphError` with `BudgetExceeded` if `#exactBudget lim` is exhausted or `InvalidArgument` on bad limits.\n\n**Example** `let val k4 = GraphCsr.fullView (GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 4, edges = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]}) in #size (maxClique GraphLimits.defaultLimits k4) = 4 end`\n\n",
+     "page": "sig/GRAPH_EXACT.md#val-maxclique"
+    },
+    {
+     "kind": "val",
+     "name": "exactColoring",
+     "spec": "val exactColoring : GraphLimits.limits -> GraphCsr.view -> coloring_result",
+     "doc": "`exactColoring lim vw` computes an optimal vertex coloring using DSATUR branch-and-bound and `FdSolver`.\n\n**Raises** `GraphError.GraphError` with `BudgetExceeded` if `#exactBudget lim` is exhausted or `InvalidArgument` on bad limits.\n\n**Example** `let val c5 = GraphCsr.fullView (GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Undirected, nodeCount = 5, edges = [(0, 1), (1, 2), (2, 3), (3, 4), (4, 0)]}) in #numColors (exactColoring GraphLimits.defaultLimits c5) = 3 end`\n\n",
+     "page": "sig/GRAPH_EXACT.md#val-exactcoloring"
+    },
+    {
+     "kind": "val",
+     "name": "exactTsp",
+     "spec": "val exactTsp : GraphLimits.limits -> GraphCsr.view -> tsp_result option",
+     "doc": "`exactTsp lim vw` finds a minimum-weight Hamiltonian cycle via Held-Karp DP or subtour-cut ILP.\n\nReturns `NONE` if no Hamiltonian cycle exists across the active vertices.\n\n**Raises** `GraphError.GraphError` with `BudgetExceeded` if `#exactBudget lim` is exhausted or `InvalidArgument` on non-finite weights.\n\n**Example** `let val g = GraphCsr.fullView (GraphCsr.fromEdges {direction = GraphCsr.Undirected, nodeCount = 4, edges = [{src = 0, dst = 1, weight = 1.0, directed = false}, {src = 1, dst = 2, weight = 1.0, directed = false}, {src = 2, dst = 3, weight = 1.0, directed = false}, {src = 3, dst = 0, weight = 1.0, directed = false}, {src = 0, dst = 2, weight = 10.0, directed = false}]}) in case exactTsp GraphLimits.defaultLimits g of SOME r => Real.== (#cost r, 4.0) | NONE => false end`\n\n",
+     "page": "sig/GRAPH_EXACT.md#val-exacttsp"
+    },
+    {
+     "kind": "val",
+     "name": "exactMinFas",
+     "spec": "val exactMinFas : GraphLimits.limits -> GraphCsr.view -> fas_result",
+     "doc": "`exactMinFas lim vw` computes a minimum-weight feedback arc set via cycle-cut ILP over `FloatSimplex`.\n\n**Raises** `GraphError.GraphError` if `vw` has undirected edges, negative/non-finite weights, or exceeds `#exactBudget lim`.\n\n**Example** `let val g = GraphCsr.fullView (GraphCsr.fromEdgesUnweighted {direction = GraphCsr.Directed, nodeCount = 3, edges = [(0, 1), (1, 2), (2, 0)]}) in length (#removedEdges (exactMinFas GraphLimits.defaultLimits g)) = 1 end`\n\n",
+     "page": "sig/GRAPH_EXACT.md#val-exactminfas"
+    }
+   ]
+  }
+ },
+ "structures": {
+  "GraphExact": "GRAPH_EXACT"
+ }
+}

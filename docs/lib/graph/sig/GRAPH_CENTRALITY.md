@@ -369,7 +369,7 @@ val pageRank : pagerank_options -> GraphCsr.view -> iterative_result
 val hits : eigen_options -> GraphCsr.view -> hits_result
 ```
 
-`hits opts vw` computes Kleinberg hub and authority vectors via [`GraphSparse`](../str/GraphSparse.md) and [`SparseMat`](../../sparse/str/SparseMat.md).
+`hits opts vw` computes Kleinberg hub and authority vectors via CSR power iteration.
 
 **Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) with `InvalidArgument` if `tol <= 0.0`, `maxIter < 0`, or weights are negative.
 
@@ -381,7 +381,7 @@ val hits : eigen_options -> GraphCsr.view -> hits_result
 val eigenvectorCentrality : eigen_options -> GraphCsr.view -> iterative_result
 ```
 
-`eigenvectorCentrality opts vw` computes dominant eigenvector centrality via [`GraphSparse`](../str/GraphSparse.md) and [`SparseMat`](../../sparse/str/SparseMat.md).
+`eigenvectorCentrality opts vw` computes dominant eigenvector centrality via shifted CSR power iteration.
 
 **Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) with `InvalidArgument` on invalid options or negative weights.
 
@@ -393,7 +393,9 @@ val eigenvectorCentrality : eigen_options -> GraphCsr.view -> iterative_result
 val katzCentrality : katz_options -> GraphCsr.view -> iterative_result
 ```
 
-`katzCentrality opts vw` computes Katz centrality solving `(I - alpha * A^T) x = beta` via [`SparseKrylov.cg`](../../sparse/sig/SPARSE_KRYLOV.md#val-cg).
+`katzCentrality opts vw` computes Katz centrality solving `(I - alpha * A^T) x = beta` over [`GraphCsr.view`](../sig/GRAPH_CSR.md#type-view).
+
+Uses Jacobi-preconditioned CSR conjugate gradient for undirected diagonally dominant systems and fixed-point CSR iteration otherwise.
 
 **Raises** [`GraphError.GraphError`](../sig/GRAPH_ERROR.md#exn-grapherror) with `InvalidArgument` if options are invalid or the series diverges.
 

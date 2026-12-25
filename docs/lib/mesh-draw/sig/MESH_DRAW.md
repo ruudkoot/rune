@@ -465,7 +465,7 @@ val obbOverlay : {color : Color.t, widthPt : real} -> MeshHull.obb -> Draw3d.nod
 val pointCloudOverlay : {color : Color.t, radiusPt : real} -> MeshPointCloud.t -> Draw3d.node3d
 ```
 
-`pointCloudOverlay {color, radiusPt} pc` converts [`MeshPointCloud.t`](../../mesh/sig/MESH_POINT_CLOUD.md#type-t) into [`Draw3d.Points3d`](../../draw/sig/DRAW3D.md#con-points3d).
+`pointCloudOverlay {color, radiusPt} pc` converts [`MeshPointCloud.t`](../../mesh-geom/sig/MESH_POINT_CLOUD.md#type-t) into [`Draw3d.Points3d`](../../draw/sig/DRAW3D.md#con-points3d).
 
 **Example** `let val pc = MeshPointCloud.fromPoints (Vector.fromList [Geom3d.origin3, Geom3d.pt3 (1.0, 0.0, 0.0)]) in case pointCloudOverlay {color = Color.black, radiusPt = 2.0} pc of Draw3d.Points3d {points} => Vector.length points = 2 | _ => false end`
 

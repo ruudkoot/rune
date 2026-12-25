@@ -1,4 +1,4 @@
-(* libraries: test/unit geom2d geom3d math/float sparse mesh *)
+(* libraries: test/unit geom2d geom3d math/float sparse mesh mesh/geom *)
 (* Unit tests for MeshRemesh, MeshDiffGeom, and MeshParam. *)
 structure MeshRemeshDiffParamTests =
 struct

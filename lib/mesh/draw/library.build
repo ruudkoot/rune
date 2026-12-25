@@ -2,7 +2,7 @@
    VizFigure inspection sheets (docs/plans/lib/mesh.md).
    Rune-only (AGENTS.md). *)
 requires
-  collections random color geom2d geom3d font image draw viz mesh
+  collections random color geom2d geom3d font image draw viz mesh mesh/geom
 end
 exports (
   signature MESH_DRAW_THEME, structure MeshDrawTheme,

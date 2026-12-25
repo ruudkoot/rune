@@ -1,5 +1,5 @@
-(* Structured diagnostic error categories, spans, and formatting for `lib/mesh`,
-   `lib/mesh/io`, and `lib/mesh/draw`.
+(* Structured diagnostic error categories and formatting for `lib/mesh`,
+   `lib/mesh/csg`, `lib/mesh/geom`, `lib/mesh/io`, and `lib/mesh/draw`.
 
    Area: Graphics *)
 signature MESH_ERROR =
@@ -27,11 +27,10 @@ sig
   type error = {
     category : category,
     code : string,
-    message : string,
-    span : SourcePos.span option
+    message : string
   }
 
-  (* Unified exception raised by `lib/mesh`, `lib/mesh/io`, and `lib/mesh/draw`. *)
+  (* Unified exception raised by `lib/mesh`, `lib/mesh/csg`, `lib/mesh/geom`, `lib/mesh/io`, and `lib/mesh/draw`. *)
   exception MeshError of error
 
   (* ---- Formatting and helpers ---- *)
@@ -42,12 +41,6 @@ sig
   (* `formatError err` renders `err` as a single human-readable diagnostic line. *)
   val formatError : error -> string
 
-  (* `formatErrorWithSource (src, err)` renders `err` with source excerpt and caret underline when `#span err` is present. *)
-  val formatErrorWithSource : string * error -> string
-
-  (* `fail (cat, code, msg)` raises `MeshError` with `span = NONE`. *)
+  (* `fail (cat, code, msg)` raises `MeshError`. *)
   val fail : category * string * string -> 'a
-
-  (* `failAt (cat, code, span, msg)` raises `MeshError` with `span = SOME span`. *)
-  val failAt : category * string * SourcePos.span * string -> 'a
 end

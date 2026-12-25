@@ -19,6 +19,7 @@ structure MeshBombBound =
 struct
   structure E = MeshError
   structure L = MeshLimits
+  structure IoL = MeshIoLimits
   structure BB = ByteBuf
 
   fun raisesMesh (name : string, cats : E.category list, f : unit -> 'a) : bool =
@@ -170,7 +171,7 @@ struct
         ^ BombHarness.repeatStr (" 1", arityStrict)
         ^ "\n"
       val strictOpts : MeshObj.read_options = {
-        limits = L.strict,
+        limits = IoL.strict,
         resolver = MeshObj.denyExternal,
         triangulateMode = PolyMesh.Earcut,
         flipV = false,
@@ -181,7 +182,7 @@ struct
         ^ "v 0 0 0\nv 1 0 0\nv 0 1 0\n"
         ^ "f 1 2 3\n"
       val sandboxOpts : MeshObj.read_options = {
-        limits = L.default,
+        limits = IoL.default,
         resolver = MeshObj.sandboxDirResolver "/tmp",
         triangulateMode = PolyMesh.Earcut,
         flipV = false,
@@ -330,23 +331,28 @@ struct
       val zipActualBomb = Zip.createBytes Zip.defaultWriteOptions [
         {header = Zip.makeEntryHeader "3D/3dmodel.model", data = bigZeros}
       ]
-      val tightLim : L.limits = {
-        maxVertices = 1000, maxTriangles = 1000, maxPolygons = 1000, maxPolygonArity = 64,
-        maxAttributes = 16, maxMorphTargets = 16, maxSceneNodes = 64, maxSceneDepth = 16,
-        maxBuffers = 16, maxBufferBytes = IntInf.fromInt 65536,
-        maxDecompressedBytes = IntInf.fromInt 65536, maxTextureBytes = IntInf.fromInt 65536,
-        maxZipEntries = 32, maxDracoSymbols = 1024, maxBvhDepth = 32, maxOctreeDepth = 8,
-        maxCsgTriangles = 100, maxVoxelCells = 1000
+      val tightLim : IoL.limits = {
+        core = {
+          maxVertices = 1000, maxTriangles = 1000, maxPolygons = 1000, maxPolygonArity = 64,
+          maxAttributes = 16, maxMorphTargets = 16, maxSceneNodes = 64, maxSceneDepth = 16,
+          maxBuffers = 16, maxBvhDepth = 32, maxOctreeDepth = 8,
+          maxCsgTriangles = 100, maxVoxelCells = 1000
+        },
+        maxBufferBytes = IntInf.fromInt 65536,
+        maxDecompressedBytes = IntInf.fromInt 65536,
+        maxTextureBytes = IntInf.fromInt 65536,
+        maxZipEntries = 32,
+        maxDracoSymbols = 1024
       }
       val tightOpts : Mesh3mf.read_options = {
         limits = tightLim, scaleToMeters = false, loadTextures = false
       }
       val strictOpts : Mesh3mf.read_options = {
-        limits = L.strict, scaleToMeters = false, loadTextures = false
+        limits = IoL.strict, scaleToMeters = false, loadTextures = false
       }
-      val entriesDefBomb = makeRawZipManyEntries (#maxZipEntries L.default + 1)
+      val entriesDefBomb = makeRawZipManyEntries (#maxZipEntries IoL.default + 1)
       val entriesStrict = Zip.createBytes Zip.defaultWriteOptions (
-        List.tabulate (#maxZipEntries L.strict + 1, fn i =>
+        List.tabulate (#maxZipEntries IoL.strict + 1, fn i =>
           {header = Zip.makeEntryHeader ("e" ^ Int.toString i ^ ".xml"),
            data = Byte.stringToBytes "<x/>"}))
       val deepXmlModel =
@@ -542,7 +548,7 @@ struct
     in
       raisesMesh ("meshopt-direct-overflow", [E.LimitExceeded], fn () =>
         MeshOptCodec.decodeBuffer {
-          limits = L.default,
+          limits = IoL.default,
           count = 100000000,
           byteStride = 16,
           mode = MeshOptCodec.ModeAttributes,
@@ -619,15 +625,15 @@ struct
       )
     in
       raisesMesh ("draco-huge-verts", [E.LimitExceeded], fn () =>
-        MeshDraco.decodeMesh L.default (BB.toVector bHugeVerts))
+        MeshDraco.decodeMesh IoL.default (BB.toVector bHugeVerts))
       andalso raisesMesh ("draco-huge-faces", [E.LimitExceeded], fn () =>
-        MeshDraco.decodeMesh L.default (BB.toVector bHugeFaces))
+        MeshDraco.decodeMesh IoL.default (BB.toVector bHugeFaces))
       andalso raisesMesh ("draco-huge-syms", [E.LimitExceeded], fn () =>
-        MeshDraco.decodeMesh L.default (BB.toVector bHugeSyms))
+        MeshDraco.decodeMesh IoL.default (BB.toVector bHugeSyms))
       andalso raisesMesh ("draco-bad-rans-table", [E.Compression], fn () =>
-        MeshDraco.decodeMesh L.default (BB.toVector bBadRans))
+        MeshDraco.decodeMesh IoL.default (BB.toVector bBadRans))
       andalso raisesMesh ("draco-trunc-eb-clers", [E.Compression], fn () =>
-        MeshDraco.decodeMesh L.default (BB.toVector bTruncEb))
+        MeshDraco.decodeMesh IoL.default (BB.toVector bTruncEb))
     end
 
   (* 11. CSG (maxCsgTriangles) & Voxel/SDF (maxVoxelCells) complexity bombs *)
@@ -638,9 +644,7 @@ struct
       val tightCsgLim : L.limits = {
         maxVertices = 1000, maxTriangles = 1000, maxPolygons = 1000, maxPolygonArity = 64,
         maxAttributes = 16, maxMorphTargets = 16, maxSceneNodes = 64, maxSceneDepth = 16,
-        maxBuffers = 16, maxBufferBytes = IntInf.fromInt 65536,
-        maxDecompressedBytes = IntInf.fromInt 65536, maxTextureBytes = IntInf.fromInt 65536,
-        maxZipEntries = 32, maxDracoSymbols = 1024, maxBvhDepth = 32, maxOctreeDepth = 8,
+        maxBuffers = 16, maxBvhDepth = 32, maxOctreeDepth = 8,
         maxCsgTriangles = 16, maxVoxelCells = 1000
       }
       val bigTriMesh = Mesh.fromRaw {
@@ -690,13 +694,18 @@ struct
       val zeros = Word8Vector.tabulate (131072, fn _ => 0wx20)
       val gzBomb = Gzip.compress Deflate.Best zeros
       val zstBomb = Zstd.compress Deflate.Best zeros
-      val tightLim : L.limits = {
-        maxVertices = 1000, maxTriangles = 1000, maxPolygons = 1000, maxPolygonArity = 64,
-        maxAttributes = 16, maxMorphTargets = 16, maxSceneNodes = 64, maxSceneDepth = 16,
-        maxBuffers = 16, maxBufferBytes = IntInf.fromInt 65536,
-        maxDecompressedBytes = IntInf.fromInt 65536, maxTextureBytes = IntInf.fromInt 65536,
-        maxZipEntries = 32, maxDracoSymbols = 1024, maxBvhDepth = 32, maxOctreeDepth = 8,
-        maxCsgTriangles = 100, maxVoxelCells = 1000
+      val tightLim : IoL.limits = {
+        core = {
+          maxVertices = 1000, maxTriangles = 1000, maxPolygons = 1000, maxPolygonArity = 64,
+          maxAttributes = 16, maxMorphTargets = 16, maxSceneNodes = 64, maxSceneDepth = 16,
+          maxBuffers = 16, maxBvhDepth = 32, maxOctreeDepth = 8,
+          maxCsgTriangles = 100, maxVoxelCells = 1000
+        },
+        maxBufferBytes = IntInf.fromInt 65536,
+        maxDecompressedBytes = IntInf.fromInt 65536,
+        maxTextureBytes = IntInf.fromInt 65536,
+        maxZipEntries = 32,
+        maxDracoSymbols = 1024
       }
     in
       raisesMesh ("format-gz-bomb", [E.LimitExceeded], fn () =>

@@ -972,7 +972,7 @@ slow	lib/digest/@examples	5.4
 slow	lib/dot/@bomb-bound	5.3
 slow	lib/dot/@examples	19.5
 slow	lib/dot/attr	4.8
-slow	lib/dot/graph	5.9
+slow	lib/dot/graph/dot_graph	5.9
 slow	lib/dot/props	6.4
 slow	lib/dot/security	5.2
 slow	lib/dot/viz/@examples	24.4
@@ -1283,7 +1283,8 @@ slow	lib/graph/csr	4.5
 slow	lib/graph/dominators	5.7
 slow	lib/graph/dynamic	5.3
 slow	lib/graph/embed	5.4
-slow	lib/graph/exact	5.5
+slow	lib/graph/exact/exact	5.5
+slow	lib/graph/exact/props	7.6
 slow	lib/graph/flows	43.0
 slow	lib/graph/generators	6.1
 slow	lib/graph/hierarchy	4.6
@@ -1293,6 +1294,7 @@ slow	lib/graph/matching	4.0
 slow	lib/graph/paths	4.8
 slow	lib/graph/planarity	4.3
 slow	lib/graph/props	7.6
+slow	lib/graph/sparse/community_spectral	4.8
 slow	lib/graph/struct	4.0
 slow	lib/graph/traverse	4.5
 slow	lib/graph/trees	5.7

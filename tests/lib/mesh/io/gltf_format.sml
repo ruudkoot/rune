@@ -489,9 +489,9 @@ struct
             | (MeshFormat.FmtStlAscii, SOME MeshFormat.FmtStlBinary) => true
             | (_, SOME s) => s = fmt
             | (_, NONE) => false
-          val decMesh = MeshFormat.loadMesh {limits = MeshLimits.default, formatHint = NONE} bytes
+          val decMesh = MeshFormat.loadMesh {limits = MeshIoLimits.default, formatHint = NONE} bytes
           val decScene = MeshFormat.loadScene {
-            limits = MeshLimits.default, formatHint = NONE, resolver = MeshGltf.denyExternal
+            limits = MeshIoLimits.default, formatHint = NONE, resolver = MeshGltf.denyExternal
           } bytes
         in
           sniffExpected
@@ -505,12 +505,12 @@ struct
       val sc3mf = MeshFormat.saveScene MeshFormat.Fmt3mf {scene = sc0, images = Vector.fromList []}
       val scObj = MeshFormat.saveScene MeshFormat.FmtObj {scene = sc0, images = Vector.fromList []}
       val scLoadedGlb = MeshFormat.loadScene {
-        limits = MeshLimits.default, formatHint = NONE, resolver = MeshGltf.denyExternal
+        limits = MeshIoLimits.default, formatHint = NONE, resolver = MeshGltf.denyExternal
       } scGlb
       val scLoaded3mf = MeshFormat.loadScene {
-        limits = MeshLimits.default, formatHint = NONE, resolver = MeshGltf.denyExternal
+        limits = MeshIoLimits.default, formatHint = NONE, resolver = MeshGltf.denyExternal
       } sc3mf
-      val scLoadedObj = MeshFormat.loadMesh {limits = MeshLimits.default, formatHint = NONE} scObj
+      val scLoadedObj = MeshFormat.loadMesh {limits = MeshIoLimits.default, formatHint = NONE} scObj
 
       (* Transparent .gz and .zst round-trip *)
       val plyBytes = MeshFormat.saveMesh MeshFormat.FmtPly box
@@ -518,33 +518,21 @@ struct
       val plyZst = Zstd.compress Deflate.Default plyBytes
       val sniffGz = MeshFormat.detectBytes {filenameHint = SOME "box.ply.gz"} plyGz
       val sniffZst = MeshFormat.detectBytes {filenameHint = SOME "box.ply.zst"} plyZst
-      val decGz = MeshFormat.loadMesh {limits = MeshLimits.default, formatHint = NONE} plyGz
-      val decZst = MeshFormat.loadMesh {limits = MeshLimits.default, formatHint = NONE} plyZst
+      val decGz = MeshFormat.loadMesh {limits = MeshIoLimits.default, formatHint = NONE} plyGz
+      val decZst = MeshFormat.loadMesh {limits = MeshIoLimits.default, formatHint = NONE} plyZst
 
       (* Bomb limits on .gz and .zst *)
       val bigZero = Word8Vector.tabulate (16384, fn _ => 0w0)
       val bombGz = Gzip.compress Deflate.Default bigZero
       val bombZst = Zstd.compress Deflate.Default bigZero
-      val baseLim = MeshLimits.strict
-      val tightLim : MeshLimits.limits = {
-        maxVertices = #maxVertices baseLim,
-        maxTriangles = #maxTriangles baseLim,
-        maxPolygons = #maxPolygons baseLim,
-        maxPolygonArity = #maxPolygonArity baseLim,
-        maxAttributes = #maxAttributes baseLim,
-        maxMorphTargets = #maxMorphTargets baseLim,
-        maxSceneNodes = #maxSceneNodes baseLim,
-        maxSceneDepth = #maxSceneDepth baseLim,
-        maxBuffers = #maxBuffers baseLim,
+      val baseLim = MeshIoLimits.strict
+      val tightLim : MeshIoLimits.limits = {
+        core = #core baseLim,
         maxBufferBytes = #maxBufferBytes baseLim,
         maxDecompressedBytes = IntInf.fromInt 1024,
         maxTextureBytes = #maxTextureBytes baseLim,
         maxZipEntries = #maxZipEntries baseLim,
-        maxDracoSymbols = #maxDracoSymbols baseLim,
-        maxBvhDepth = #maxBvhDepth baseLim,
-        maxOctreeDepth = #maxOctreeDepth baseLim,
-        maxCsgTriangles = #maxCsgTriangles baseLim,
-        maxVoxelCells = #maxVoxelCells baseLim
+        maxDracoSymbols = #maxDracoSymbols baseLim
       }
       val gzBombRejected = expectMeshError (MeshError.LimitExceeded, fn () =>
         MeshFormat.loadMesh {limits = tightLim, formatHint = NONE} bombGz)

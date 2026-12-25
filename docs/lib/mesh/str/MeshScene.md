@@ -57,7 +57,7 @@ What each means is on [`MESH_SCENE`](../sig/MESH_SCENE.md); the types are this s
 | val | [`nodeToMat4`](../sig/MESH_SCENE.md#val-nodetomat4) | `node_transform -> Geom3d.mat4` |
 | val | [`restPose`](../sig/MESH_SCENE.md#val-restpose) | `scene -> pose` |
 | val | [`toGeom3dCamera`](../sig/MESH_SCENE.md#val-togeom3dcamera) | `{aspectFallback : real, camera : scene_camera, worldTransform : Geom3d.mat4} -> {eye : {x : real, y : real, z : real}, projection : Geom3d.projection, target : {x : real, y : real, z : real}, up : {dx : real, dy : real, dz : real}}` |
-| val | [`validate`](../sig/MESH_SCENE.md#val-validate) | `{maxAttributes : int, maxBufferBytes : IntInf.int, maxBuffers : int, maxBvhDepth : int, maxCsgTriangles : int, maxDecompressedBytes : IntInf.int, maxDracoSymbols : int, maxMorphTargets : int, maxOctreeDepth : int, maxPolygonArity : int, maxPolygons : int, maxSceneDepth : int, maxSceneNodes : int, maxTextureBytes : IntInf.int, maxTriangles : int, maxVertices : int, maxVoxelCells : int, maxZipEntries : int} -> scene -> unit` |
+| val | [`validate`](../sig/MESH_SCENE.md#val-validate) | `{maxAttributes : int, maxBuffers : int, maxBvhDepth : int, maxCsgTriangles : int, maxMorphTargets : int, maxOctreeDepth : int, maxPolygonArity : int, maxPolygons : int, maxSceneDepth : int, maxSceneNodes : int, maxTriangles : int, maxVertices : int, maxVoxelCells : int} -> scene -> unit` |
 
 ---
 

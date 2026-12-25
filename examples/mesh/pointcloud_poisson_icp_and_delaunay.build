@@ -1,2 +1,2 @@
-libraries random geom3d mesh mesh/io mesh/draw color image png end
+libraries random geom3d mesh mesh/geom mesh/io mesh/draw color image png end
 files pointcloud_poisson_icp_and_delaunay.sml end

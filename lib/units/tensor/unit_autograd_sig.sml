@@ -1,7 +1,7 @@
-(* Unit-aware forward-mode (`Dual`) and reverse-mode (`Autograd` tape)
-   automatic differentiation automatically computing exact derivative units
-   `d(y)/d(x) : unit(y) / unit(x)` and second-derivative units
-   `d^2(y)/(d(x1) d(x2)) : unit(y) / (unit(x1) * unit(x2))`.
+(* Unit-aware forward-mode (`Dual`), second-order hyper-dual (`hyper_qty`), and
+   reverse-mode (`Autograd`) automatic differentiation automatically computing
+   exact derivative units `d(y)/d(x) : unit(y) / unit(x)` and second-derivative
+   units `d^2(y)/(d(x1) d(x2)) : unit(y) / (unit(x1) * unit(x2))`.
 
    Area: Science and engineering *)
 signature UNIT_AUTOGRAD =
@@ -73,13 +73,14 @@ sig
 
   (* ---- Second-Order Hyper-Dual Quantities ---- *)
 
-  (* `hyperDiff2 f (x, y)` evaluates mixed second partial `d^2 f / (dx dy)` with exact unit `unit(f) / (unit(x) * unit(y))`. *)
-  val hyperDiff2 : (hyper_qty * hyper_qty -> hyper_qty) -> Quantity.t * Quantity.t -> {
-    value : Quantity.t,
-    dfDx : Quantity.t,
-    dfDy : Quantity.t,
-    d2fDxDy : Quantity.t
-  }
+  (* `hyperConst q` lifts a constant physical quantity `q` with zero first and second derivatives. *)
+  val hyperConst : Quantity.t -> hyper_qty
+
+  (* `hyperScale (k, h)` scales `h` by dimensionless constant `k`. *)
+  val hyperScale : real * hyper_qty -> hyper_qty
+
+  (* `hyperNeg h` negates `h`. *)
+  val hyperNeg : hyper_qty -> hyper_qty
 
   (* `hyperAdd (a, b)` adds two hyper-dual quantities. *)
   val hyperAdd : hyper_qty * hyper_qty -> hyper_qty
@@ -96,10 +97,30 @@ sig
   (* `hyperPow (h, n)` raises hyper-dual quantity `h` to integer power `n`. *)
   val hyperPow : hyper_qty * int -> hyper_qty
 
-  (* ---- Reverse-Mode Traced Unit Tensors (`Autograd.tape`) ---- *)
+  (* `hyperSqrt h` computes `sqrt(h)` halving primal unit exponents. *)
+  val hyperSqrt : hyper_qty -> hyper_qty
 
-  (* `varFromTensor tape ut` registers `ut` as a tracked leaf variable on `tape`. *)
-  val varFromTensor : Autograd.tape -> UnitTensor.f64 -> var_qty
+  (* `hyperSin h` computes `sin(h)` for an angular or dimensionless hyper-dual quantity. *)
+  val hyperSin : hyper_qty -> hyper_qty
+
+  (* `hyperCos h` computes `cos(h)` for an angular or dimensionless hyper-dual quantity. *)
+  val hyperCos : hyper_qty -> hyper_qty
+
+  (* `hyperExp h` computes `exp(h)` for a plain dimensionless hyper-dual quantity. *)
+  val hyperExp : hyper_qty -> hyper_qty
+
+  (* `hyperLn h` computes `ln(h)` for a plain dimensionless hyper-dual quantity. *)
+  val hyperLn : hyper_qty -> hyper_qty
+
+  (* `hyperDiff2 f (x, y)` evaluates mixed second partial `d^2 f / (dx dy)` with exact unit `unit(f) / (unit(x) * unit(y))`. *)
+  val hyperDiff2 : (hyper_qty * hyper_qty -> hyper_qty) -> Quantity.t * Quantity.t -> {
+    value : Quantity.t,
+    dfDx : Quantity.t,
+    dfDy : Quantity.t,
+    d2fDxDy : Quantity.t
+  }
+
+  (* ---- Reverse-Mode Traced Unit Tensors ---- *)
 
   (* `varConst ut` wraps `ut` as an untracked constant variable. *)
   val varConst : UnitTensor.f64 -> var_qty
@@ -128,8 +149,10 @@ sig
   (* `varSum v` sums all elements of `v` into a rank-0 scalar `var_qty`. *)
   val varSum : var_qty -> var_qty
 
-  (* `gradTensor f x` runs reverse-mode AD on scalar-valued `f` returning `{loss : Quantity.t, grad : UnitTensor.f64}` with `unit(grad) = unit(loss) / unit(x)`. *)
-  val gradTensor : (Autograd.tape -> var_qty -> var_qty) -> UnitTensor.f64 -> {
+  (* `gradTensor f x` runs reverse-mode AD on scalar-valued `f` returning `{loss, grad}` with `unit(grad) = unit(loss) / unit(x)`.
+
+     Hides internal `Autograd.tape` handles from user callbacks. *)
+  val gradTensor : (var_qty -> var_qty) -> UnitTensor.f64 -> {
     loss : Quantity.t,
     grad : UnitTensor.f64
   }

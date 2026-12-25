@@ -228,13 +228,13 @@ struct
   fun toBase (reg : UnitRegistry.t, t : f64) : f64 =
     convert (t, UnitConvert.toBaseUnit (reg, #unit t))
 
-  fun reshape (shp : int list, t : 'a t) : 'a t =
+  fun reshape (t : 'a t, shp : int list) : 'a t =
     {tensor = Tensor.reshape (#tensor t, shp), unit = #unit t}
 
   fun transpose (t : 'a t) : 'a t =
     {tensor = Tensor.transpose (#tensor t), unit = #unit t}
 
-  fun slice (items : Tensor.slice_item list, t : 'a t) : 'a t =
+  fun slice (t : 'a t, items : Tensor.slice_item list) : 'a t =
     {tensor = Tensor.slice (#tensor t, items), unit = #unit t}
 
   (* ---- Broadcasted Elementwise Arithmetic & Elementary Functions ---- *)
@@ -377,7 +377,7 @@ struct
     else
       Quantity.make (Tensor.item (Tensor.mean {axes = NONE, keepdims = false} (#tensor t)), #unit t)
 
-  fun norm (kind : Tensor.norm_kind, t : f64) : Quantity.t =
+  fun norm (t : f64, kind : Tensor.norm_kind) : Quantity.t =
     Quantity.make (Tensor.item (Tensor.norm {kind = kind, axes = NONE, keepdims = false} (#tensor t)), #unit t)
 
   fun solve (a : f64, b : f64) : f64 =

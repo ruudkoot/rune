@@ -23,7 +23,7 @@ sig
 
   (* Options controlling STL reading. *)
   type read_options = {
-    limits : MeshLimits.limits,
+    limits : MeshIoLimits.limits,
     weldTolerance : real option,
     decodeVisCamColors : bool,
     strictCounts : bool
@@ -38,7 +38,7 @@ sig
 
   (* ---- Defaults and whole-buffer codecs ---- *)
 
-  (* Default STL read options (`MeshLimits.default`, exact vertex welding `SOME 0.0`, `strictCounts = true`). *)
+  (* Default STL read options (`MeshIoLimits.default`, exact vertex welding `SOME 0.0`, `strictCounts = true`). *)
   val defaultReadOptions : read_options
 
   (* Default binary STL write options. *)

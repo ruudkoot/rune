@@ -5,7 +5,7 @@
 structure MeshOff :> MESH_OFF =
 struct
   type read_options = {
-    limits : MeshLimits.limits,
+    limits : MeshIoLimits.limits,
     triangulateMode : PolyMesh.triangulate_mode
   }
 
@@ -17,7 +17,7 @@ struct
   }
 
   val defaultReadOptions : read_options = {
-    limits = MeshLimits.default,
+    limits = MeshIoLimits.default,
     triangulateMode = PolyMesh.Earcut
   }
 
@@ -120,7 +120,7 @@ struct
 
   (* ---- Binary OFF decoder ---- *)
 
-  fun decodeBinaryOff (lim : MeshLimits.limits, flags : off_flags,
+  fun decodeBinaryOff (lim : MeshIoLimits.limits, flags : off_flags,
                        bytes : Word8Vector.vector, startOff : int) : PolyMesh.t =
     let
       val len = Word8Vector.length bytes
@@ -134,8 +134,8 @@ struct
           val nVerts = Int32.toInt (Binary.getI32BE (bytes, startOff))
           val nFaces = Int32.toInt (Binary.getI32BE (bytes, startOff + 4))
           val _ = Int32.toInt (Binary.getI32BE (bytes, startOff + 8))
-          val () = MeshLimits.checkVertices (lim, nVerts)
-          val () = MeshLimits.checkPolygons (lim, nFaces)
+          val () = MeshIoLimits.checkVertices (lim, nVerts)
+          val () = MeshIoLimits.checkPolygons (lim, nFaces)
           val vertFloats =
             3 + (if #has4 flags then 1 else 0)
             + (if #hasN flags then 3 else 0)
@@ -229,7 +229,7 @@ struct
             else
               let
                 val k = Int32.toInt (Binary.getI32BE (bytes, cur))
-                val () = MeshLimits.checkPolygonArity (lim, k)
+                val () = MeshIoLimits.checkPolygonArity (lim, k)
                 val needBytes = 4 + 4 * k + 4
                 val () =
                   if cur + needBytes > len then
@@ -285,7 +285,7 @@ struct
 
   (* ---- ASCII OFF decoder ---- *)
 
-  fun decodeAsciiOff (lim : MeshLimits.limits, flags : off_flags,
+  fun decodeAsciiOff (lim : MeshIoLimits.limits, flags : off_flags,
                       bytes : Word8Vector.vector, posAfterHeader : int) : PolyMesh.t =
     let
       val (nVerts, nFaces, posAfterCounts) =
@@ -295,8 +295,8 @@ struct
               val nv = parseInt vS
               val nf = parseInt fS
             in
-              MeshLimits.checkVertices (lim, nv);
-              MeshLimits.checkPolygons (lim, nf);
+              MeshIoLimits.checkVertices (lim, nv);
+              MeshIoLimits.checkPolygons (lim, nf);
               (nv, nf, p1)
             end
         | _ =>
@@ -430,7 +430,7 @@ struct
                | kS :: rest =>
                    let
                      val k = parseInt kS
-                     val () = MeshLimits.checkPolygonArity (lim, k)
+                     val () = MeshIoLimits.checkPolygonArity (lim, k)
                      fun takeVerts (0, _) = ()
                        | takeVerts (rem, []) =
                            MeshError.fail (MeshError.Syntax, "OFF_BAD_FACE",
@@ -470,7 +470,8 @@ struct
   fun decodePoly (opts : read_options) (bytes : Word8Vector.vector) : PolyMesh.t =
     let
       val lim = #limits opts
-      val () = MeshLimits.checkBufferBytes (lim, IntInf.fromInt (Word8Vector.length bytes))
+      val () = MeshIoLimits.validate lim
+      val () = MeshIoLimits.checkBufferBytes (lim, IntInf.fromInt (Word8Vector.length bytes))
     in
       case nextDataLineToks (bytes, 0) of
         NONE => MeshError.fail (MeshError.Format, "OFF_EMPTY", "empty OFF input")
@@ -502,7 +503,7 @@ struct
       val pm = decodePoly opts bytes
       val m = PolyMesh.toMesh (#triangulateMode opts) pm
     in
-      MeshLimits.checkTriangles (lim, Mesh.triangleCount m);
+      MeshIoLimits.checkTriangles (lim, Mesh.triangleCount m);
       m
     end
 
@@ -661,6 +662,7 @@ struct
   fun readFile (opts : read_options) (path : string) : Mesh.t =
     let
       val lim = #limits opts
+      val () = MeshIoLimits.validate lim
       val bytes =
         FileIo.readBytesBounded (#maxBufferBytes lim, path)
         handle FileIo.FileTooLarge {limit, ...} =>

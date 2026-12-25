@@ -846,7 +846,7 @@ struct
       val objText = "mtllib test.mtl\nusemtl mat0\n" ^ MeshObj.encodePoly MeshObj.defaultWriteOptions pBox
       val objPoly = MeshObj.decodePoly MeshObj.defaultReadOptions objText
       val objSceneLoaded = MeshObj.decodeScene {
-        limits = MeshLimits.default,
+        limits = MeshIoLimits.default,
         resolver = MeshObj.sandboxDirResolver objDir,
         triangulateMode = PolyMesh.Earcut,
         flipV = false,
@@ -921,18 +921,18 @@ struct
       (* 6. MeshOptCodec bit-exactness across vertex/index/filters *)
       val vRaw = Word8Vector.tabulate (20 * 12, fn i => Word8.fromInt ((i * 37 + 13) mod 251))
       val vEnc = MeshOptCodec.encodeVertexBuffer {count = 20, byteStride = 12} vRaw
-      val vDec = MeshOptCodec.decodeVertexBuffer {limits = MeshLimits.default, count = 20, byteStride = 12} vEnc
+      val vDec = MeshOptCodec.decodeVertexBuffer {limits = MeshIoLimits.default, count = 20, byteStride = 12} vEnc
       val idxRaw = Word8Vector.tabulate (24 * 4, fn i =>
         if i mod 4 = 0 then Word8.fromInt ((i div 4) mod 16) else 0w0)
       val idxEnc = MeshOptCodec.encodeIndexBuffer {indexCount = 24, indexSize = 4} idxRaw
-      val idxDec = MeshOptCodec.decodeIndexBuffer {limits = MeshLimits.default, indexCount = 24, indexSize = 4} idxEnc
+      val idxDec = MeshOptCodec.decodeIndexBuffer {limits = MeshIoLimits.default, indexCount = 24, indexSize = 4} idxEnc
       val fOctEnc = MeshOptCodec.encodeBuffer {
         count = 16, byteStride = 4, mode = MeshOptCodec.ModeAttributes,
         filter = MeshOptCodec.FilterOctahedral, version = 1
       } (Word8Vector.tabulate (16 * 4, fn i =>
         if i mod 4 = 3 then 0w127 else Word8.fromInt ((i * 19 + 5) mod 100)))
       val fOctDec = MeshOptCodec.decodeBuffer {
-        limits = MeshLimits.default, count = 16, byteStride = 4,
+        limits = MeshIoLimits.default, count = 16, byteStride = 4,
         mode = MeshOptCodec.ModeAttributes, filter = MeshOptCodec.FilterOctahedral
       } fOctEnc
       val optCodecOk =
@@ -952,9 +952,9 @@ struct
         genericBits = 10, octahedralNormals = false,
         prediction = MeshDraco.PredDifference
       } sph
-      val mDrVal = MeshDraco.decodeMesh MeshLimits.default (#bytes dracoVal)
-      val mDrStd = MeshDraco.decodeMesh MeshLimits.default (#bytes dracoStd)
-      val mDrSeq = MeshDraco.decodeMesh MeshLimits.default (#bytes dracoSeq)
+      val mDrVal = MeshDraco.decodeMesh MeshIoLimits.default (#bytes dracoVal)
+      val mDrStd = MeshDraco.decodeMesh MeshIoLimits.default (#bytes dracoStd)
+      val mDrSeq = MeshDraco.decodeMesh MeshIoLimits.default (#bytes dracoSeq)
       val pcSph = MeshPointCloud.fromMeshVertices sph
       val drPcBytes = MeshDraco.encodePointCloud {
         method = MeshDraco.MethodKdTree, useValenceEdgeBreaker = false,
@@ -962,7 +962,7 @@ struct
         genericBits = 10, octahedralNormals = false,
         prediction = MeshDraco.PredNone
       } pcSph
-      val pcDec = MeshDraco.decodePointCloud MeshLimits.default drPcBytes
+      val pcDec = MeshDraco.decodePointCloud MeshIoLimits.default drPcBytes
       val dracoOk =
         Mesh.triangleCount mDrVal = Mesh.triangleCount sph
         andalso Mesh.triangleCount mDrStd = Mesh.triangleCount sph
@@ -997,15 +997,15 @@ struct
       val fmtGlb = MeshFormat.saveMesh MeshFormat.FmtGlb box
       val fmtStlGz = Gzip.compress Deflate.Default (MeshFormat.saveMesh MeshFormat.FmtStlBinary box)
       val fmtPlyZst = Zstd.compress Deflate.Default (MeshFormat.saveMesh MeshFormat.FmtPly box)
-      val mFmtGlb = MeshFormat.loadMesh {limits = MeshLimits.default, formatHint = NONE} fmtGlb
-      val mFmtGz = MeshFormat.loadMesh {limits = MeshLimits.default, formatHint = SOME MeshFormat.FmtStlBinary} fmtStlGz
-      val mFmtZst = MeshFormat.loadMesh {limits = MeshLimits.default, formatHint = NONE} fmtPlyZst
+      val mFmtGlb = MeshFormat.loadMesh {limits = MeshIoLimits.default, formatHint = NONE} fmtGlb
+      val mFmtGz = MeshFormat.loadMesh {limits = MeshIoLimits.default, formatHint = SOME MeshFormat.FmtStlBinary} fmtStlGz
+      val mFmtZst = MeshFormat.loadMesh {limits = MeshIoLimits.default, formatHint = NONE} fmtPlyZst
       val gzPath = joinPath (dir, "test.stl.gz")
       val zstPath = joinPath (dir, "test.ply.zst")
       val () = FileIo.writeBytes (gzPath, fmtStlGz)
       val () = FileIo.writeBytes (zstPath, fmtPlyZst)
-      val mFmtGzFile = MeshFormat.loadMeshFile MeshLimits.default gzPath
-      val mFmtZstFile = MeshFormat.loadMeshFile MeshLimits.default zstPath
+      val mFmtGzFile = MeshFormat.loadMeshFile MeshIoLimits.default gzPath
+      val mFmtZstFile = MeshFormat.loadMeshFile MeshIoLimits.default zstPath
       val formatOk =
         Mesh.triangleCount mFmtGlb = Mesh.triangleCount box
         andalso Mesh.triangleCount mFmtGz = Mesh.triangleCount box
@@ -1536,7 +1536,7 @@ struct
         (false, "draco CLI failed: " ^ trim (err1 ^ " " ^ err2))
       else
         let
-          val mFromGoogle = MeshDraco.readMeshFile MeshLimits.default gDrc
+          val mFromGoogle = MeshDraco.readMeshFile MeshIoLimits.default gDrc
           val mFromRune = #scene (MeshObj.readFile MeshObj.defaultReadOptions rDecObj)
           val mFromRuneMesh = MeshScene.flattenToMesh (MeshScene.restPose mFromRune) mFromRune
         in
@@ -1600,7 +1600,7 @@ struct
         val () = List.app (fn path =>
           let
             val () = count := !count + 1
-            val m = MeshFormat.loadMeshFile MeshLimits.default path
+            val m = MeshFormat.loadMeshFile MeshIoLimits.default path
             val rep = MeshRepair.inspect {checkSelfIntersections = false} m
             val _ = MeshBvh.build MeshBvh.defaultMode m
           in
@@ -1630,12 +1630,12 @@ struct
           let
             val () = count := !count + 1
             val bytes = FileIo.readBytes path
-            val payload = MeshDraco.decodePayload MeshLimits.default bytes
+            val payload = MeshDraco.decodePayload MeshIoLimits.default bytes
           in
             case (#geometryKind (#header payload), decOpt) of
               (MeshDraco.DracoTriMesh, SOME decBin) =>
                 let
-                  val m = MeshDraco.decodeMesh MeshLimits.default bytes
+                  val m = MeshDraco.decodeMesh MeshIoLimits.default bytes
                   val outObj = joinPath (dir, "drc_ref_" ^ Int.toString (!count) ^ ".obj")
                   val (ok, _, err) = runShellCapture (dir, "drc_ref_" ^ Int.toString (!count),
                     shQuote decBin ^ " -i " ^ shQuote path ^ " -o " ^ shQuote outObj)
