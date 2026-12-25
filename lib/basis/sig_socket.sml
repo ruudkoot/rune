@@ -249,6 +249,11 @@ sig
 
   (* `acceptNB sock` is `accept` that does not wait: `NONE` when no connection is there.
 
+     Implementation: `Socket.acceptNB/mode`. The socket is in the system's
+     non-blocking mode from the first `acceptNB` on, as it is after
+     `connectNB`, which `Posix.IO` on its descriptor meets. The functions of
+     `Socket` that wait do so in either mode.
+
      Raises: `OS.SysErr` if the socket is not listening. *)
   val acceptNB : ('af, passive stream) sock -> (('af, active stream) sock * 'af sock_addr) option
 

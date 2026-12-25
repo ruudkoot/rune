@@ -10079,7 +10079,7 @@
      "kind": "val",
      "name": "acceptNB",
      "spec": "val acceptNB : ('af, passive stream) sock -> (('af, active stream) sock * 'af sock_addr) option",
-     "doc": "`acceptNB sock` is `accept` that does not wait: `NONE` when no connection is there.\n\n**Raises** `OS.SysErr` if the socket is not listening.\n\n",
+     "doc": "`acceptNB sock` is `accept` that does not wait: `NONE` when no connection is there.\n\n> **Implementation** `Socket.acceptNB/mode`. The socket is in the system's\nnon-blocking mode from the first `acceptNB` on, as it is after\n`connectNB`, which `Posix.IO` on its descriptor meets. The functions of\n`Socket` that wait do so in either mode.\n\n**Raises** `OS.SysErr` if the socket is not listening.\n\n",
      "page": "sig/SOCKET.md#val-acceptnb"
     },
     {

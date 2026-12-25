@@ -859,6 +859,11 @@ val acceptNB : ('af, passive stream) sock -> (('af, active stream) sock * 'af so
 
 `acceptNB sock` is [`accept`](#val-accept) that does not wait: `NONE` when no connection is there.
 
+> **Implementation** `Socket.acceptNB/mode`. The socket is in the system's
+> non-blocking mode from the first [`acceptNB`](#val-acceptnb) on, as it is after
+> [`connectNB`](#val-connectnb), which [`Posix.IO`](../str/Posix.IO.md) on its descriptor meets. The functions of
+> [`Socket`](../str/Socket.md) that wait do so in either mode.
+
 **Raises** [`OS.SysErr`](../sig/OS.md#exn-syserr) if the socket is not listening.
 
 <details><summary>Tests (5)</summary>
