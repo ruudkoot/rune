@@ -882,8 +882,28 @@ static int push_string_value(VM *vm, const char *s) {
     return ret(vm, 1, mk_ptr(o));
 }
 
+/* a string of the system layer's, which is the caller's to free: the
+   program's, "" for NULL */
+static int push_owned(VM *vm, char *s, int arity) {
+    Obj *o = vm_string_from(vm, s ? s : "", s ? (uint32_t)strlen(s) : 0);
+    free(s);
+    return ret(vm, arity, mk_ptr(o));
+}
+/* and as an option, NONE for NULL */
+static int push_owned_option(VM *vm, char *s, int arity) {
+    if (!s) return ret(vm, arity, mk_con0(0));
+    Obj *o = vm_string_from(vm, s, (uint32_t)strlen(s));
+    free(s);
+    return ret(vm, arity, mk_some(vm, mk_ptr(o)));
+}
+
 static int p_sys_errno(VM *vm) { return ret(vm, 1, mk_int(sys_errno())); }
-static int p_sys_error_msg(VM *vm) { INT1("sys_error_msg"); return push_string_value(vm, sys_error_msg((int)x)); }
+static int push_error_msg(VM *vm, int e, int arity) {
+    char said[SYS_ERROR_MSG];
+    sys_error_msg(e, said, sizeof said);
+    return ret(vm, arity, mk_ptr(vm_string_from(vm, said, (uint32_t)strlen(said))));
+}
+static int p_sys_error_msg(VM *vm) { INT1("sys_error_msg"); return push_error_msg(vm, (int)x, 1); }
 static int p_sys_error_name(VM *vm) { INT1("sys_error_name"); return push_string_value(vm, sys_error_name((int)x)); }
 static int p_sys_error_of_name(VM *vm) {
     Obj *s = check_obj(vm, ARG(0), K_STRING, "sys_error_of_name");
@@ -1105,22 +1125,15 @@ PATH_INT(os_mod_time, sys_mod_time)
 #define PATH_STRING(name, call)                                \
     static int p_##name(VM *vm) {                              \
         char *path = c_string(vm, ARG(0), #name);              \
-        const char *r = call(path);                            \
+        char *r = call(path);                                  \
         free(path);                                            \
-        return push_string_value(vm, r ? r : "");              \
+        return push_owned(vm, r, 1);                           \
     }
 PATH_STRING(os_read_link, sys_read_link)
 PATH_STRING(os_real_path, sys_real_path)
 
-static int p_os_getcwd(VM *vm) {
-    const char *dir = sys_getcwd();
-    return push_string_value(vm, dir ? dir : "");
-}
-
-static int p_os_tmp_name(VM *vm) {
-    const char *name = sys_tmp_name();
-    return push_string_value(vm, name ? name : "");
-}
+static int p_os_getcwd(VM *vm) { return push_owned(vm, sys_getcwd(), 1); }
+static int p_os_tmp_name(VM *vm) { return push_owned(vm, sys_tmp_name(), 1); }
 
 static int p_os_rename(VM *vm) {
     char *from = c_string(vm, ARG(1), "os_rename");
@@ -1167,11 +1180,7 @@ static int p_os_open_dir(VM *vm) {
 
 static int p_os_read_dir(VM *vm) {
     INT1("os_read_dir");
-    const char *name = sys_read_dir((int)x);
-    if (!name) return ret(vm, 1, mk_con0(0));
-    Obj *o = vm_string_from(vm, name, (uint32_t)strlen(name));
-    Value r = mk_some(vm, mk_ptr(o));
-    return ret(vm, 1, r);
+    return push_owned_option(vm, sys_read_dir((int)x), 1);
 }
 
 static int p_os_rewind_dir(VM *vm) { INT1("os_rewind_dir"); return ret(vm, 1, mk_int(sys_rewind_dir((int)x))); }
@@ -1209,10 +1218,14 @@ static int p_posix_pipe(VM *vm) {
    the user's interrupt ended it (a terminal's, sys_read_fd), *raised says
    so: the interrupt raised, the caller's arity arguments popped, where the
    mask lets it, else the read again (docs/runtime.md, Interrupts) */
+/* the flag a wait of the system layer looks at, where the program catches
+   the user's interrupt */
+static const volatile int *wait_flag(const VM *vm) { return vm->interrupt_exn ? &vm->interrupt : NULL; }
+
 static int64_t read_fd(VM *vm, int fd, char *buf, int64_t n, int arity, int *raised) {
     int64_t got;
     *raised = 0;
-    while ((got = sys_read_fd(fd, buf, n)) < 0 && sys_errno() == EINTR && (vm->interrupt & 1))
+    while ((got = sys_read_fd(fd, buf, n, wait_flag(vm))) < 0 && sys_errno() == EINTR && (vm->interrupt & 1))
         if (!vm->interrupt_mask) { vm->sp -= (size_t)arity; *raised = 1; return vm_interrupt(vm); }
     return got;
 }
@@ -1424,24 +1437,26 @@ static int p_posix_getpw(VM *vm) {
     char *name = c_string(vm, ARG(1), "posix_getpw");
     check_tag(vm, ARG(0), T_INT, "posix_getpw");
     int64_t ids[2];
-    const char *packed = sys_getpw(name[0] ? name : NULL, val_imm(ARG(0)), ids);
+    char *packed = sys_getpw(name[0] ? name : NULL, val_imm(ARG(0)), ids);
     free(name);
     if (!packed) return push_int_list(vm, NULL, 0, 2);
-    return push_strings_and_ints(vm, packed, ids, 2, 2);
+    int r = push_strings_and_ints(vm, packed, ids, 2, 2);
+    free(packed);
+    return r;
 }
 
 static int p_posix_getgr(VM *vm) {
     char *name = c_string(vm, ARG(1), "posix_getgr");
     check_tag(vm, ARG(0), T_INT, "posix_getgr");
     int64_t id;
-    const char *packed = sys_getgr(name[0] ? name : NULL, val_imm(ARG(0)), &id);
+    char *packed = sys_getgr(name[0] ? name : NULL, val_imm(ARG(0)), &id);
     free(name);
     if (!packed) return push_int_list(vm, NULL, 0, 2);
     /* the name, the number, then the members */
-    const char *group_members = sys_group_members();
+    const char *group_members = packed + strlen(packed) + 1;
     vm_push(vm, mk_nil());
     int count = 0;
-    for (const char *p = group_members; p && *p; p += strlen(p) + 1) count++;
+    for (const char *p = group_members; *p; p += strlen(p) + 1) count++;
     for (int i = count; i > 0; i--) {
         const char *p = group_members;
         for (int k = 1; k < i; k++) p += strlen(p) + 1;
@@ -1454,6 +1469,7 @@ static int p_posix_getgr(VM *vm) {
     vm_cons(vm);
     vm_push(vm, mk_ptr(vm_string_from(vm, packed, (uint32_t)strlen(packed))));
     vm_cons(vm);
+    free(packed);
     Value l = vm_pop(vm);
     return ret(vm, 2, l);
 }
@@ -1474,6 +1490,13 @@ static int push_c_strings(VM *vm, const char *const *strs, int n, int arity) {
     size_t lens[8] = { 0 };
     for (int i = 0; i < n; i++) lens[i] = strlen(strs[i]);
     return push_byte_strings(vm, strs, lens, n, arity);
+}
+/* the list of the one string s, which is freed, or of none for NULL */
+static int push_owned_list(VM *vm, char *s, int arity) {
+    const char *one = s;
+    int r = push_c_strings(vm, &one, s ? 1 : 0, arity);
+    free(s);
+    return r;
 }
 static int p_win_reg_open(VM *vm) {
     check_tag(vm, ARG(3), T_INT, "win_reg_open");
@@ -1496,22 +1519,23 @@ static int p_win_reg_delete(VM *vm) {
 }
 static int p_win_reg_enum(VM *vm) {
     for (int i = 0; i < 3; i++) check_tag(vm, ARG(i), T_INT, "win_reg_enum");
-    const char *name = sys_win_reg_enum((int)val_imm(ARG(2)), (int)val_imm(ARG(1)), (int)val_imm(ARG(0)));
-    return push_c_strings(vm, &name, name ? 1 : 0, 3);
+    return push_owned_list(vm, sys_win_reg_enum((int)val_imm(ARG(2)), (int)val_imm(ARG(1)), (int)val_imm(ARG(0))), 3);
 }
 static int p_win_reg_query(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "win_reg_query");
     char *name = c_string(vm, ARG(0), "win_reg_query");
     int type = 0;
     int64_t length = 0;
-    const char *data = sys_win_reg_query((int)val_imm(ARG(1)), name, &type, &length);
+    char *data = sys_win_reg_query((int)val_imm(ARG(1)), name, &type, &length);
     free(name);
-    if (!data || length < 0) return push_c_strings(vm, NULL, 0, 2);
+    if (!data || length < 0) { free(data); return push_c_strings(vm, NULL, 0, 2); }
     char kind[16];
     snprintf(kind, sizeof kind, "%d", type);
     const char *strs[2] = { kind, data };
     size_t lens[2] = { strlen(kind), (size_t)length };
-    return push_byte_strings(vm, strs, lens, 2, 2);
+    int r = push_byte_strings(vm, strs, lens, 2, 2);
+    free(data);
+    return r;
 }
 static int p_win_reg_set(VM *vm) {
     check_tag(vm, ARG(3), T_INT, "win_reg_set");
@@ -1524,35 +1548,38 @@ static int p_win_reg_set(VM *vm) {
 }
 static int p_win_config(VM *vm) {
     INT1("win_config");
-    const char *s = sys_win_config((int)x);
-    return push_string_value(vm, s ? s : "");
+    return push_owned(vm, sys_win_config((int)x), 1);
 }
 static int p_win_version(VM *vm) {
     int64_t out[4];
-    const char *csd = sys_win_version(out);
+    char *csd = sys_win_version(out);
     if (!csd) return push_c_strings(vm, NULL, 0, 1);
     char n[4][24];
     for (int i = 0; i < 4; i++) snprintf(n[i], sizeof n[i], "%lld", (long long)out[i]);
     const char *strs[5] = { n[0], n[1], n[2], n[3], csd };
-    return push_c_strings(vm, strs, 5, 1);
+    int r = push_c_strings(vm, strs, 5, 1);
+    free(csd);
+    return r;
 }
 static int p_win_volume(VM *vm) {
     char *root = c_string(vm, ARG(0), "win_volume");
     int64_t out[2];
-    const char *names = sys_win_volume(root, out);
+    char *names = sys_win_volume(root, out);
     free(root);
     if (!names) return push_c_strings(vm, NULL, 0, 1);
     char serial[24], longest[24];
     snprintf(serial, sizeof serial, "%lld", (long long)out[0]);
     snprintf(longest, sizeof longest, "%lld", (long long)out[1]);
     const char *strs[4] = { names, names + strlen(names) + 1, serial, longest };
-    return push_c_strings(vm, strs, 4, 1);
+    int r = push_c_strings(vm, strs, 4, 1);
+    free(names);
+    return r;
 }
 static int p_win_find_executable(VM *vm) {
     char *name = c_string(vm, ARG(0), "win_find_executable");
-    const char *path = sys_win_find_executable(name);
+    char *path = sys_win_find_executable(name);
     free(name);
-    return push_c_strings(vm, &path, path ? 1 : 0, 1);
+    return push_owned_list(vm, path, 1);
 }
 static int p_win_shell_execute(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "win_shell_execute");
@@ -1602,9 +1629,9 @@ static int p_win_dde_execute(VM *vm) {
 static int p_win_dde_stop(VM *vm) { INT1("win_dde_stop"); return ret(vm, 1, mk_int(sys_win_dde_stop((int)x))); }
 
 /* ================================================================ sockets */
-static int push_last_addr(VM *vm, int ok, int arity) {
-    if (ok != 0) return push_string_value(vm, "");
-    Obj *o = vm_string_from(vm, sys_last_addr(), (uint32_t)sys_last_addr_len());
+/* the address a call gave, "" where it failed */
+static int push_addr(VM *vm, int ok, const SysAddr *a, int arity) {
+    Obj *o = vm_string_from(vm, a->bytes, ok == 0 ? (uint32_t)a->length : 0);
     return ret(vm, arity, mk_ptr(o));
 }
 
@@ -1689,11 +1716,12 @@ static int p_socket_recvfrom(VM *vm) {
     int64_t n = val_imm(ARG(1));
     char *buf = receive_buffer(&n);
     if (!buf) return raise_with(vm, 3, EXN_SIZE);
-    int64_t got = sys_recvfrom((int)val_imm(ARG(2)), buf, n, (int)val_imm(ARG(0)));
+    SysAddr from;
+    int64_t got = sys_recvfrom((int)val_imm(ARG(2)), buf, n, (int)val_imm(ARG(0)), &from);
     if (got < 0) { free(buf); return push_int_list(vm, NULL, 0, 3); }
     /* the bytes, then the address, built on the stack so the collector sees them */
     vm_push(vm, mk_nil());
-    vm_push(vm, mk_ptr(vm_string_from(vm, sys_last_addr(), (uint32_t)sys_last_addr_len())));
+    vm_push(vm, mk_ptr(vm_string_from(vm, from.bytes, (uint32_t)from.length)));
     vm_cons(vm);
     Obj *s = read_string(vm, buf, (size_t)got);
     if (!s) { vm_pop(vm); return raise_with(vm, 3, EXN_SIZE); }
@@ -1709,8 +1737,18 @@ static int p_socket_shutdown(VM *vm) {
     return ret(vm, 2, mk_int(sys_shutdown((int)val_imm(ARG(1)), (int)val_imm(ARG(0)))));
 }
 
-static int p_socket_name(VM *vm) { INT1("socket_name"); return push_last_addr(vm, sys_sock_name((int)x), 1); }
-static int p_socket_peer(VM *vm) { INT1("socket_peer"); return push_last_addr(vm, sys_sock_peer((int)x), 1); }
+static int p_socket_name(VM *vm) {
+    INT1("socket_name");
+    SysAddr a;
+    int ok = sys_sock_name((int)x, &a);
+    return push_addr(vm, ok, &a, 1);
+}
+static int p_socket_peer(VM *vm) {
+    INT1("socket_peer");
+    SysAddr a;
+    int ok = sys_sock_peer((int)x, &a);
+    return push_addr(vm, ok, &a, 1);
+}
 
 static int p_socket_getopt(VM *vm) {
     check_tag(vm, ARG(2), T_INT, "socket_getopt");
@@ -1731,24 +1769,27 @@ static int p_socket_setopt(VM *vm) {
 static int p_socket_inet_addr(VM *vm) {
     char *host = c_string(vm, ARG(1), "socket_inet_addr");
     check_tag(vm, ARG(0), T_INT, "socket_inet_addr");
-    int ok = sys_inet_addr(host, (int)val_imm(ARG(0)));
+    SysAddr a;
+    int ok = sys_inet_addr(host, (int)val_imm(ARG(0)), &a);
     free(host);
-    return push_last_addr(vm, ok, 2);
+    return push_addr(vm, ok, &a, 2);
 }
 
 static int p_socket_inet6_addr(VM *vm) {
     char *host = c_string(vm, ARG(1), "socket_inet6_addr");
     check_tag(vm, ARG(0), T_INT, "socket_inet6_addr");
-    int ok = sys_inet6_addr(host, (int)val_imm(ARG(0)));
+    SysAddr a;
+    int ok = sys_inet6_addr(host, (int)val_imm(ARG(0)), &a);
     free(host);
-    return push_last_addr(vm, ok, 2);
+    return push_addr(vm, ok, &a, 2);
 }
 
 static int p_socket_unix_addr(VM *vm) {
     char *path = c_string(vm, ARG(0), "socket_unix_addr");
-    int ok = sys_unix_addr(path);
+    SysAddr a;
+    int ok = sys_unix_addr(path, &a);
     free(path);
-    return push_last_addr(vm, ok, 1);
+    return push_addr(vm, ok, &a, 1);
 }
 
 static int p_socket_addr_family(VM *vm) {
@@ -1756,10 +1797,8 @@ static int p_socket_addr_family(VM *vm) {
     return ret(vm, 1, mk_int(sys_addr_family(obj_bytes(a), (int)obj_length(a))));
 }
 
-static int p_socket_inet_parts(VM *vm) {
-    Obj *a = check_obj(vm, ARG(0), K_STRING, "socket_inet_parts");
-    int port = 0;
-    const char *host = sys_inet_parts(obj_bytes(a), (int)obj_length(a), &port);
+/* the host and the port of an address, or nothing */
+static int push_parts(VM *vm, char *host, int port) {
     if (!host) return push_int_list(vm, NULL, 0, 1);
     char buffer[32];
     snprintf(buffer, sizeof buffer, "%d", port);
@@ -1768,30 +1807,28 @@ static int p_socket_inet_parts(VM *vm) {
     vm_cons(vm);
     vm_push(vm, mk_ptr(vm_string_from(vm, host, (uint32_t)strlen(host))));
     vm_cons(vm);
+    free(host);
     Value l = vm_pop(vm);
     return ret(vm, 1, l);
+}
+
+static int p_socket_inet_parts(VM *vm) {
+    Obj *a = check_obj(vm, ARG(0), K_STRING, "socket_inet_parts");
+    int port = 0;
+    char *host = sys_inet_parts(obj_bytes(a), (int)obj_length(a), &port);
+    return push_parts(vm, host, port);
 }
 
 static int p_socket_inet6_parts(VM *vm) {
     Obj *a = check_obj(vm, ARG(0), K_STRING, "socket_inet6_parts");
     int port = 0;
-    const char *host = sys_inet6_parts(obj_bytes(a), (int)obj_length(a), &port);
-    if (!host) return push_int_list(vm, NULL, 0, 1);
-    char buffer[32];
-    snprintf(buffer, sizeof buffer, "%d", port);
-    vm_push(vm, mk_nil());
-    vm_push(vm, mk_ptr(vm_string_from(vm, buffer, (uint32_t)strlen(buffer))));
-    vm_cons(vm);
-    vm_push(vm, mk_ptr(vm_string_from(vm, host, (uint32_t)strlen(host))));
-    vm_cons(vm);
-    Value l = vm_pop(vm);
-    return ret(vm, 1, l);
+    char *host = sys_inet6_parts(obj_bytes(a), (int)obj_length(a), &port);
+    return push_parts(vm, host, port);
 }
 
 static int p_socket_unix_path(VM *vm) {
     Obj *a = check_obj(vm, ARG(0), K_STRING, "socket_unix_path");
-    const char *path = sys_unix_path(obj_bytes(a), (int)obj_length(a));
-    return push_string_value(vm, path ? path : "");
+    return push_owned(vm, sys_unix_path(obj_bytes(a), (int)obj_length(a)), 1);
 }
 
 /* an entry of a database, malloc'd by the system layer: pushed as its
@@ -1812,12 +1849,7 @@ NETDB_NAME(netdb_host_byname, sys_host_byname)
 NETDB_NAME(netdb_host_byaddr, sys_host_byaddr)
 NETDB_NAME(netdb_proto_byname, sys_proto_byname)
 
-static int p_netdb_hostname(VM *vm) {
-    char *name = sys_hostname();
-    int r = push_string_value(vm, name ? name : "");
-    free(name);
-    return r;
-}
+static int p_netdb_hostname(VM *vm) { return push_owned(vm, sys_hostname(), 1); }
 
 static int p_netdb_proto_bynumber(VM *vm) {
     INT1("netdb_proto_bynumber");
@@ -1859,12 +1891,9 @@ static int p_os_getenv(VM *vm) {
     if (!name) vm_limit(vm, "out of memory");
     memcpy(name, obj_bytes(s), obj_length(s));
     name[obj_length(s)] = 0;
-    const char *value = sys_getenv(name);
+    char *value = sys_getenv(name);
     free(name);
-    if (!value) return ret(vm, 1, mk_con0(0));
-    Obj *o = vm_string_from(vm, value, (uint32_t)strlen(value));
-    Value r = mk_some(vm, mk_ptr(o));
-    return ret(vm, 1, r);
+    return push_owned_option(vm, value, 1);
 }
 
 static int p_string_implode(VM *vm) {
@@ -2520,10 +2549,7 @@ static int p_posix_getgroups(VM *vm) {
     return push_int_list(vm, groups, n < 0 ? 0 : n, 1);
 }
 
-static int p_posix_getlogin(VM *vm) {
-    const char *name = sys_getlogin();
-    return push_string_value(vm, name ? name : "");
-}
+static int p_posix_getlogin(VM *vm) { return push_owned(vm, sys_getlogin(), 1); }
 
 static int p_posix_getpgrp(VM *vm) { return ret(vm, 1, mk_int(sys_getpgrp())); }
 static int p_posix_setsid(VM *vm) { return ret(vm, 1, mk_int(sys_setsid())); }
@@ -2534,7 +2560,7 @@ static int p_posix_setpgid(VM *vm) {
     return ret(vm, 2, mk_int(sys_setpgid(val_imm(ARG(1)), val_imm(ARG(0)))));
 }
 
-static int p_posix_uname(VM *vm) { return push_strings(vm, sys_uname(), 1); }
+static int p_posix_uname(VM *vm) { return push_entry(vm, sys_uname(), 1); }
 
 static int p_posix_times(VM *vm) {
     int64_t out[5];
@@ -2542,12 +2568,9 @@ static int p_posix_times(VM *vm) {
     return push_int_list(vm, out, ok == 0 ? 5 : 0, 1);
 }
 
-static int p_posix_environ(VM *vm) { return push_strings(vm, sys_environ(), 1); }
+static int p_posix_environ(VM *vm) { return push_entry(vm, sys_environ(), 1); }
 
-static int p_posix_ctermid(VM *vm) {
-    const char *name = sys_ctermid();
-    return push_string_value(vm, name ? name : "");
-}
+static int p_posix_ctermid(VM *vm) { return push_owned(vm, sys_ctermid(), 1); }
 
 /* These four take a descriptor of the system, as Posix and the sockets have
    them; file_descriptor gives the one of a handle of the VM's table. */
@@ -2558,8 +2581,7 @@ static int p_file_descriptor(VM *vm) {
 static int p_posix_ttyname(VM *vm) {
     INT1("posix_ttyname");
     int fd = (int)x;
-    const char *name = fd < 0 ? NULL : sys_ttyname(fd);
-    return push_string_value(vm, name ? name : "");
+    return push_owned(vm, fd < 0 ? NULL : sys_ttyname(fd), 1);
 }
 
 static int p_posix_isatty(VM *vm) {
@@ -2610,7 +2632,7 @@ static int p_os_poll(VM *vm) {
     int64_t us = val_imm(ARG(0)), start = sys_clock_ns();
     int ready;
     for (;;) {
-        ready = sys_poll(wide_fds, wide_events, (int)n, wait_left(us, start));
+        ready = sys_poll(wide_fds, wide_events, (int)n, wait_left(us, start), wait_flag(vm));
         if (ready >= 0 || sys_errno() != EINTR) break;
         if ((vm->interrupt & 1) && !vm->interrupt_mask) {
             free(fds); free(events); free(wide_fds); free(wide_events);
@@ -2628,8 +2650,7 @@ static int p_os_poll(VM *vm) {
 }
 
 static int p_file_error(VM *vm) {
-    const char *m = strerror(vm->io_errno);
-    return ret(vm, 1, mk_ptr(vm_string_from(vm, m, (uint32_t)strlen(m))));
+    return push_error_msg(vm, vm->io_errno, 1);
 }
 static int p_exit(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "exit");
@@ -3220,8 +3241,8 @@ static int p_rt_linked_units(VM *vm) {
 static int p_rt_interrupt_catch(VM *vm) {
     Obj *e = check_obj(vm, ARG(0), K_EXN, "rt_interrupt_catch");
     vm->interrupt_exn = e;
-    sys_interrupt_limit(&vm->stack_room, &vm->alloc_limit);   /* the calls' poll (vm.h, M6), and native code's allocations' (D30 B) */
-    return ret(vm, 1, mk_bool(sys_interrupt_catch(&vm->interrupt) == 0));
+    /* the calls' poll too (vm.h, M6), and native code's allocations' (D30 B) */
+    return ret(vm, 1, mk_bool(sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit) == 0));
 }
 
 /* rt_interrupt_mask b: the mask set, what it was given back; an interrupt
@@ -3825,14 +3846,14 @@ static int p_shm_map(VM *vm) {
     int64_t writable = val_imm(ARG(0));
     if (writable < 0 || writable > 1) vm_fatal(vm, "primitive shm_map: invalid boolean");
     int fd = fd64 >= 0 && fd64 <= INT_MAX ? (int)fd64 : -1;
-    int token = sys_shm_map(fd, off, len, (int)writable);
+    int token = sys_shm_map(&vm->shm, fd, off, len, (int)writable);
     return ret(vm, 4, mk_int(token));
 }
 static int p_shm_unmap(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "shm_unmap");
     int64_t tok64 = val_imm(ARG(0));
     int tok = tok64 >= 0 && tok64 <= INT_MAX ? (int)tok64 : -1;
-    return ret(vm, 1, mk_int(sys_shm_unmap(tok)));
+    return ret(vm, 1, mk_int(sys_shm_unmap(vm->shm, tok)));
 }
 static int p_shm_read(VM *vm) {
     check_tag(vm, ARG(2), T_INT, "shm_read");
@@ -3845,7 +3866,7 @@ static int p_shm_read(VM *vm) {
     int tok = tok64 >= 0 && tok64 <= INT_MAX ? (int)tok64 : -1;
     char *buf = malloc(len > 0 ? (size_t)len : 1);
     if (!buf) return raise_with(vm, 3, EXN_SIZE);
-    int64_t n = sys_shm_read(tok, off, buf, len);
+    int64_t n = sys_shm_read(vm->shm, tok, off, buf, len);
     if (n < 0) {
         free(buf);
         return raise_with(vm, 3, EXN_SUBSCRIPT);
@@ -3866,7 +3887,7 @@ static int p_shm_write(VM *vm) {
         sys_set_errno(EINVAL);
         return ret(vm, 3, mk_int(-1));
     }
-    return ret(vm, 3, mk_int(sys_shm_write(tok, off, obj_bytes(s), (int64_t)len)));
+    return ret(vm, 3, mk_int(sys_shm_write(vm->shm, tok, off, obj_bytes(s), (int64_t)len)));
 }
 static int p_shm_load32(VM *vm) {
     check_tag(vm, ARG(1), T_INT, "shm_load32");
@@ -3875,7 +3896,7 @@ static int p_shm_load32(VM *vm) {
     int64_t off = val_imm(ARG(0));
     int tok = tok64 >= 0 && tok64 <= INT_MAX ? (int)tok64 : -1;
     uint32_t w = 0;
-    if (sys_shm_load32(tok, off, &w) < 0)
+    if (sys_shm_load32(vm->shm, tok, off, &w) < 0)
         return raise_with(vm, 2, (off < 0 || (off & 3) != 0) ? EXN_DOMAIN : EXN_SUBSCRIPT);
     return ret(vm, 2, mk_word((uint64_t)w));
 }
@@ -3887,7 +3908,7 @@ static int p_shm_store32(VM *vm) {
     int64_t off = val_imm(ARG(1));
     uint32_t w = (uint32_t)val_word(ARG(0));
     int tok = tok64 >= 0 && tok64 <= INT_MAX ? (int)tok64 : -1;
-    return ret(vm, 3, mk_int(sys_shm_store32(tok, off, w)));
+    return ret(vm, 3, mk_int(sys_shm_store32(vm->shm, tok, off, w)));
 }
 static int p_shm_fence(VM *vm) {
     check_tag(vm, ARG(0), T_UNIT, "shm_fence");
@@ -4144,7 +4165,7 @@ static int p_net_wait(VM *vm) {
     check_tag(vm, ARG(0), T_INT, "net_wait");
     int64_t us = val_imm(ARG(0)), start = sys_clock_ns();
     for (;;) {
-        int r = sys_net_wait(h, ev, wait_left(us, start));
+        int r = sys_net_wait(h, ev, wait_left(us, start), wait_flag(vm));
         if (r != -EINTR) return ret(vm, 3, mk_int(r));
         if ((vm->interrupt & 1) && !vm->interrupt_mask) { vm->sp -= 3; return vm_interrupt(vm); }
     }
@@ -4165,7 +4186,7 @@ static int p_net_poller_wait(VM *vm) {
     for (;;) {
         /* the records are gathered outside the heap, which the wait must not
            hold a pointer into, and copied in after */
-        int r = sys_net_poller_wait(p, records, cap, wait_left(us, start));
+        int r = sys_net_poller_wait(p, records, cap, wait_left(us, start), wait_flag(vm));
         if (r != -EINTR) {
             if (r > 0) memcpy(obj_bytes(val_ptr(ARG(1))), records, (size_t)r * 8);
             free(records);

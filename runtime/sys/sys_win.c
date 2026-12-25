@@ -45,7 +45,21 @@
 #include <ddeml.h>
 #include <wchar.h>
 
-static int last = 0;
+/* What the layer keeps is the process's (docs/runtime.md, State). What is
+   set before main and read after is behind no lock (the arguments, the
+   console's modes); a word on its own is an atomic; the rest is behind one
+   of these, and none is held across a call that waits, but the starting of
+   a fork's child:
+   - table_lock: the tables of the numbers this layer gives out (table.h),
+     the children, the locks of files and the alarm;
+   - interrupt_lock: who catches the user's interrupt;
+   - term_lock: a line editor's terminal. */
+static SRWLOCK table_lock = SRWLOCK_INIT;
+static SRWLOCK interrupt_lock = SRWLOCK_INIT;
+static SRWLOCK term_lock = SRWLOCK_INIT;
+#define TABLE_HOLD() AcquireSRWLockExclusive(&table_lock)
+#define TABLE_LET_GO() ReleaseSRWLockExclusive(&table_lock)
+#include "sys/table.h"
 
 /* WTF-8 is UTF-8 with isolated surrogate code points. A pair is encoded as
    one scalar, never as two surrogate sequences (canonical WTF-8). These
@@ -53,12 +67,12 @@ static int last = 0;
    No replacement, best-fit mapping, locale or Unicode normalization occurs. */
 static void *text_alloc(size_t n) {
     void *p = malloc(n ? n : 1);
-    if (!p) { last = ENOMEM; SetLastError(ERROR_NOT_ENOUGH_MEMORY); }
+    if (!p) { errno = ENOMEM; SetLastError(ERROR_NOT_ENOUGH_MEMORY); }
     return p;
 }
 static WCHAR *text16(const char *s, size_t n, size_t *length) {
     if (n > SIZE_MAX / sizeof(WCHAR) - 1) {
-        last = ENOMEM; SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL;
+        errno = ENOMEM; SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL;
     }
     WCHAR *out = text_alloc((n + 1) * sizeof *out);
     if (!out) return NULL;
@@ -93,11 +107,11 @@ static WCHAR *text16(const char *s, size_t n, size_t *length) {
     if (length) *length = used;
     return out;
 invalid:
-    free(out); last = EILSEQ; SetLastError(ERROR_NO_UNICODE_TRANSLATION); return NULL;
+    free(out); errno = EILSEQ; SetLastError(ERROR_NO_UNICODE_TRANSLATION); return NULL;
 }
 static char *text8(const WCHAR *s, size_t n, size_t *length) {
     if (n > (SIZE_MAX - 1) / 3) {
-        last = ENOMEM; SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL;
+        errno = ENOMEM; SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL;
     }
     char *out = text_alloc(n * 3 + 1);
     if (!out) return NULL;
@@ -121,6 +135,12 @@ static char *text8(const WCHAR *s, size_t n, size_t *length) {
     if (length) *length = used;
     return out;
 }
+/* a string for the caller to free; NULL with ENOMEM */
+static char *text(const char *s) {
+    size_t n = strlen(s) + 1;
+    char *r = text_alloc(n);
+    return r ? memcpy(r, s, n) : NULL;
+}
 static char **wide_args;
 static void free_args(void) {
     if (wide_args) {
@@ -131,9 +151,9 @@ static void free_args(void) {
 int sys_init_args(int *argc, char ***argv) {
     int count;
     WCHAR **args = CommandLineToArgvW(GetCommandLineW(), &count);
-    if (!args) { last = ENOMEM; return -1; }
+    if (!args) { errno = ENOMEM; return -1; }
     wide_args = calloc((size_t)count + 1, sizeof *wide_args);
-    if (!wide_args) { LocalFree(args); last = ENOMEM; return -1; }
+    if (!wide_args) { LocalFree(args); errno = ENOMEM; return -1; }
     for (int i = 0; i < count; i++) {
         wide_args[i] = text8(args[i], wcslen(args[i]), NULL);
         if (!wide_args[i]) { LocalFree(args); free_args(); wide_args = NULL; return -1; }
@@ -190,18 +210,17 @@ static void rune_console_vt(void) {
         vt_code_page = cp;
         vt_code_page_set = 1;
     }
-    if (refused && !sys_getenv("TERM")) {
-        SetEnvironmentVariableW(L"TERM", L"dumb");
+    if (refused) {
+        char *term = sys_getenv("TERM");
+        if (!term) SetEnvironmentVariableW(L"TERM", L"dumb");
+        free(term);
     }
     atexit(vt_restore);
 }
 
-static int fail(void) { last = ENOSYS; return -1; }
-/* the CRT left the reason in errno */
-static int failed(void) { last = errno; return -1; }
-
-int sys_errno(void) { return last; }
-void sys_set_errno(int e) { last = e; }
+static int fail(void) { errno = ENOSYS; return -1; }
+int sys_errno(void) { return errno; }
+void sys_set_errno(int e) { errno = e; }
 /* The errors of POSIX, as mingw numbers them: msvcrt's own below 100, the
    rest (the sockets' among them) from 100 as the later runtime of Microsoft
    has them. Three that mingw does not name get numbers of their own. The
@@ -258,9 +277,11 @@ static const struct { const char *name; int number; const char *text; } errors[]
 };
 #define N_ERRORS (sizeof errors / sizeof errors[0])
 
-const char *sys_error_msg(int e) {
-    for (size_t i = 0; i < N_ERRORS; i++) if (errors[i].number == e) return errors[i].text;
-    return strerror(e);
+void sys_error_msg(int e, char *out, size_t n) {
+    const char *said = NULL;
+    for (size_t i = 0; i < N_ERRORS && !said; i++) if (errors[i].number == e) said = errors[i].text;
+    /* msvcrt's strerror answers in a buffer of the thread's */
+    snprintf(out, n, "%s", said ? said : strerror(e));
 }
 const char *sys_error_name(int e) {
     for (size_t i = 0; i < N_ERRORS; i++) if (errors[i].number == e) return errors[i].name;
@@ -285,55 +306,37 @@ int sys_error_of_name(const char *name) {
 typedef struct { int level, name, value; } SockOption;
 typedef struct {
     SOCKET s;
-    int used, nonblocking, cloexec, reuseaddr;
+    int nonblocking, cloexec, reuseaddr;
     int domain, type, protocol, bound, noptions;
     int pair;                  /* made by sys_socketpair: its addresses are unnamed */
     int connected;             /* a datagram socket given a peer by sys_connect */
     SockOption options[SOCK_OPTIONS];
 } Sock;
-static Sock *socks = NULL;
-static int nsocks = 0, socks_cap = 0;
+static Table socks;
 
-static Sock *sock_of(int fd) {
-    if (fd < SOCKET_BASE || fd - SOCKET_BASE >= nsocks) return NULL;
-    Sock *s = &socks[fd - SOCKET_BASE];
-    return s->used ? s : NULL;
-}
+static Sock *sock_of(int fd) { return fd < SOCKET_BASE ? NULL : table_look(&socks, fd - SOCKET_BASE, 0); }
 /* the lowest free number, as POSIX gives descriptors */
 static int new_sock(SOCKET s) {
-    int i;
-    for (i = 0; i < nsocks; i++) if (!socks[i].used) break;
-    if (i == nsocks) {
-        if (nsocks == socks_cap) {
-            int cap = socks_cap ? socks_cap * 2 : 16;
-            Sock *bigger = realloc(socks, (size_t)cap * sizeof *socks);
-            if (!bigger) { closesocket(s); last = ENOMEM; return -1; }
-            socks = bigger;
-            socks_cap = cap;
-        }
-        nsocks++;
+    Sock *made = calloc(1, sizeof *made);
+    int i = -1;
+    if (made) {
+        made->s = s;
+        made->domain = made->type = made->protocol = -1;
+        i = table_put(&socks, -1, made);
     }
-    socks[i].s = s;
-    socks[i].used = 1;
-    socks[i].nonblocking = 0;
-    socks[i].cloexec = 0;
-    socks[i].reuseaddr = 0;
-    socks[i].domain = socks[i].type = socks[i].protocol = -1;
-    socks[i].bound = 0;
-    socks[i].noptions = 0;
-    socks[i].pair = 0;
-    socks[i].connected = 0;
+    if (i < 0) { free(made); closesocket(s); errno = ENOMEM; return -1; }
     return SOCKET_BASE + i;
 }
 
 /* Winsock is started the first time something of it is used: runtime/sys/sys.h has
    no call for starting. */
 static int winsock(void) {
+    /* two threads that come first both start it, which Winsock counts */
     static int started = 0;
-    if (!started) {
+    if (!__atomic_load_n(&started, __ATOMIC_ACQUIRE)) {
         WSADATA data;
-        if (WSAStartup(MAKEWORD(2, 2), &data) != 0) { last = ENOSYS; return -1; }
-        started = 1;
+        if (WSAStartup(MAKEWORD(2, 2), &data) != 0) { errno = ENOSYS; return -1; }
+        __atomic_store_n(&started, 1, __ATOMIC_RELEASE);
     }
     return 0;
 }
@@ -364,9 +367,9 @@ static int errno_of_wsa(int e) {
     default: return EIO;
     }
 }
-static int wsa_failed(void) { last = errno_of_wsa(WSAGetLastError()); return -1; }
+static int wsa_failed(void) { errno = errno_of_wsa(WSAGetLastError()); return -1; }
 /* the socket of fd, or ENOTSOCK */
-#define SOCK_OR_FAIL(s, fd) Sock *s = sock_of(fd); if (!s) { last = ENOTSOCK; return -1; }
+#define SOCK_OR_FAIL(s, fd) Sock *s = sock_of(fd); if (!s) { errno = ENOTSOCK; return -1; }
 
 int64_t sys_time_now(void) {
     FILETIME ft;
@@ -432,7 +435,7 @@ static int64_t cycles_for_time(int64_t seconds) {
 static int64_t cycles_for_year(int64_t tm_year) { return -floor_div(tm_year - 470, 400); }
 static int to_parts(const struct tm *tm, int64_t cycles, int32_t parts[9]) {
     int64_t year = (int64_t)tm->tm_year - 400 * cycles;
-    if (year > INT32_MAX || year < INT32_MIN) { last = EOVERFLOW; return -1; }
+    if (year > INT32_MAX || year < INT32_MIN) { errno = EOVERFLOW; return -1; }
     parts[0] = tm->tm_sec;  parts[1] = tm->tm_min;   parts[2] = tm->tm_hour;
     parts[3] = tm->tm_mday; parts[4] = tm->tm_mon;   parts[5] = (int32_t)year;
     parts[6] = tm->tm_wday; parts[7] = tm->tm_yday;  parts[8] = tm->tm_isdst;
@@ -453,17 +456,17 @@ int64_t sys_date_seconds(int32_t parts[9], int local) {
     tm.tm_mday = parts[3]; tm.tm_mon = parts[4]; tm.tm_year = (int)(parts[5] + 400 * k);
     tm.tm_isdst = local ? parts[8] : 0;
     __time64_t t = local ? _mktime64(&tm) : _mkgmtime64(&tm);
-    if (t == (__time64_t)-1) return failed();
+    if (t == (__time64_t)-1) return -1;
     if (to_parts(&tm, k, parts) != 0) return -1;
     return (int64_t)t - k * CYCLE_SECONDS;
 }
 int sys_date_offset(int64_t seconds, int32_t *offset) {
     __time64_t t = (__time64_t)(seconds + cycles_for_time(seconds) * CYCLE_SECONDS);
     struct tm local, utc;
-    if (_localtime64_s(&local, &t) != 0 || _gmtime64_s(&utc, &t) != 0) return failed();
+    if (_localtime64_s(&local, &t) != 0 || _gmtime64_s(&utc, &t) != 0) return -1;
     local.tm_isdst = 0; utc.tm_isdst = 0;
     __time64_t a = _mktime64(&local), b = _mktime64(&utc);
-    if (a == (__time64_t)-1 || b == (__time64_t)-1) return failed();
+    if (a == (__time64_t)-1 || b == (__time64_t)-1) return -1;
     *offset = (int32_t)(a - b);
     return 0;
 }
@@ -480,8 +483,7 @@ int sys_date_format(const char *format, const int32_t parts[9], int local, char 
 }
 
 int sys_system(const char *command);   /* with the processes, below */
-const char *sys_getenv(const char *name) {
-    static char *value;
+char *sys_getenv(const char *name) {
     WCHAR *key = text16(name, strlen(name), NULL);
     if (!key) return NULL;
     SetLastError(ERROR_SUCCESS);
@@ -489,9 +491,9 @@ const char *sys_getenv(const char *name) {
     if (!cap) {
         DWORD error = GetLastError();
         free(key);
-        if (error == ERROR_ENVVAR_NOT_FOUND) { last = 0; return NULL; }
-        if (error == ERROR_SUCCESS) { last = 0; return ""; }
-        last = error == ERROR_NOT_ENOUGH_MEMORY ? ENOMEM : EINVAL;
+        if (error == ERROR_ENVVAR_NOT_FOUND) { errno = 0; return NULL; }
+        if (error == ERROR_SUCCESS) { char *empty = text(""); if (empty) errno = 0; return empty; }
+        errno = error == ERROR_NOT_ENOUGH_MEMORY ? ENOMEM : EINVAL;
         return NULL;
     }
     for (;;) {
@@ -502,14 +504,14 @@ const char *sys_getenv(const char *name) {
         if (n >= cap) { free(wide); cap = n; continue; }
         if (!n && error != ERROR_SUCCESS) {
             free(key); free(wide);
-            last = error == ERROR_ENVVAR_NOT_FOUND ? 0 : EIO;
+            errno = error == ERROR_ENVVAR_NOT_FOUND ? 0 : EIO;
             return NULL;
         }
         char *bytes = text8(wide, n, NULL);
         free(key); free(wide);
         if (!bytes) return NULL;
-        free(value); value = bytes; last = 0;
-        return value;
+        errno = 0;
+        return bytes;
     }
 }
 /* both the process's, which its children have, and the C library's copy */
@@ -539,12 +541,12 @@ static const char *native(const char *path) {
 static int errno_of_win(DWORD e);
 static WCHAR *full_path16(const WCHAR *path) {
     DWORD cap = GetFullPathNameW(path, 0, NULL, NULL);
-    if (!cap) { last = errno_of_win(GetLastError()); return NULL; }
+    if (!cap) { errno = errno_of_win(GetLastError()); return NULL; }
     for (;;) {
         WCHAR *out = text_alloc((size_t)cap * sizeof *out);
         if (!out) return NULL;
         DWORD n = GetFullPathNameW(path, cap, out, NULL);
-        if (!n) { DWORD e = GetLastError(); free(out); last = errno_of_win(e); SetLastError(e); return NULL; }
+        if (!n) { DWORD e = GetLastError(); free(out); errno = errno_of_win(e); SetLastError(e); return NULL; }
         if (n < cap) return out;
         free(out); cap = n;
     }
@@ -566,7 +568,7 @@ static WCHAR *path16(const char *path) {
     int unc = full[0] == L'\\' && full[1] == L'\\';
     size_t extra = unc ? 6 : 4;
     if (n + extra >= 32767) {
-        free(full); last = ENAMETOOLONG; SetLastError(ERROR_FILENAME_EXCED_RANGE); return NULL;
+        free(full); errno = ENAMETOOLONG; SetLastError(ERROR_FILENAME_EXCED_RANGE); return NULL;
     }
     w = text_alloc((n + extra + 1) * sizeof *w);
     if (!w) { free(full); return NULL; }
@@ -575,7 +577,9 @@ static WCHAR *path16(const char *path) {
     free(full);
     return w;
 }
-static const char *store_path(char **slot, const WCHAR *wide, size_t n) {
+/* a path of Windows for the library, without the extended prefix, for the
+   caller to free */
+static char *path8(const WCHAR *wide, size_t n) {
     const WCHAR *p = wide;
     int unc = n >= 8 && wcsncmp(p, L"\\\\?\\UNC\\", 8) == 0;
     if (unc) { p += 6; n -= 6; } /* replace UNC's last two letters by slashes below */
@@ -583,12 +587,7 @@ static const char *store_path(char **slot, const WCHAR *wide, size_t n) {
     char *bytes = text8(p, n, NULL);
     if (!bytes) return NULL;
     if (unc) bytes[0] = bytes[1] = '\\';
-    size_t size = strlen(bytes);
-    char *out = text_alloc(size + 4);
-    if (!out) { free(bytes); return NULL; }
-    memcpy(out, bytes, size + 1); free(bytes);
-    free(*slot); *slot = out;
-    return out;
+    return bytes;
 }
 /* The narrow side of these small adapters is always WTF-8, never ACP. The
    owned wide arguments last through the call, including two-path calls. */
@@ -691,7 +690,7 @@ static int errno_of_win(DWORD e) {
 static int path_error(const char *path, int e) {
     if (e != ENOENT) return e;
     WCHAR *wide = path16(path);
-    if (!wide) return last;
+    if (!wide) return errno;
     size_t n = wcslen(wide), start = 0;
     for (size_t i = 0; i <= n; i++) {
         if (i < n && wide[i] != L'\\') continue;
@@ -708,8 +707,8 @@ static int path_error(const char *path, int e) {
     return ENOENT;
 }
 static int win_failed(const char *path) {
-    last = errno_of_win(GetLastError());
-    if (path) last = path_error(path, last);
+    errno = errno_of_win(GetLastError());
+    if (path) errno = path_error(path, errno);
     return -1;
 }
 
@@ -739,11 +738,7 @@ static DWORD reparse_tag(const char *path);
 /* The mask of the modes of new files and directories, as umask sets it. A
    file is made read-only when its mode leaves out the owner's write. */
 static int creation_mask = 022;
-int sys_umask(int mask) {
-    int old = creation_mask;
-    creation_mask = mask & 0777;
-    return old;
-}
+int sys_umask(int mask) { return __atomic_exchange_n(&creation_mask, mask & 0777, __ATOMIC_SEQ_CST); }
 
 int sys_mkdir(const char *path) {
     path = native(path);
@@ -753,7 +748,7 @@ int sys_mkdir(const char *path) {
 int sys_rmdir(const char *path) {
     path = native(path);
     DWORD a = path_attributes(path);
-    if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_REPARSE_POINT)) { last = ENOTDIR; return -1; }
+    if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_REPARSE_POINT)) { errno = ENOTDIR; return -1; }
     return path_rmdir(path) ? 0 : win_failed(path);
 }
 int sys_chdir(const char *path) {
@@ -762,14 +757,9 @@ int sys_chdir(const char *path) {
 }
 /* The directory as POSIX's getcwd gives it, with the links on the way to
    it followed: Windows keeps the path it was changed to. */
-const char *sys_getcwd(void) {
-    static char *cwd;
-    const char *real = sys_real_path(".");
-    if (real) {
-        char *copy = text_alloc(strlen(real) + 1);
-        if (!copy) return NULL;
-        strcpy(copy, real); free(cwd); cwd = copy; return copy;
-    }
+char *sys_getcwd(void) {
+    char *real = sys_real_path(".");
+    if (real) return real;
     DWORD cap = GetCurrentDirectoryW(0, NULL);
     if (!cap) { win_failed(NULL); return NULL; }
     for (;;) {
@@ -778,7 +768,7 @@ const char *sys_getcwd(void) {
         DWORD n = GetCurrentDirectoryW(cap, w);
         if (!n) { free(w); win_failed(NULL); return NULL; }
         if (n < cap) {
-            const char *out = store_path(&cwd, w, n); free(w); return out;
+            char *out = path8(w, n); free(w); return out;
         }
         free(w); cap = n;
     }
@@ -790,7 +780,7 @@ int sys_remove(const char *path) {
     DWORD a = path_attributes(path);
     if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)) {
         if (a & FILE_ATTRIBUTE_REPARSE_POINT) return path_rmdir(path) ? 0 : win_failed(path);
-        last = EISDIR;
+        errno = EISDIR;
         return -1;
     }
     if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_READONLY))
@@ -814,8 +804,8 @@ int sys_rename(const char *from, const char *to) {
         if (info_of_path(from, 0, &a) == 0 && info_of_path(to, 0, &b) == 0 && a.dev == b.dev && a.ino == b.ino)
             return 0;
         int from_dir = (fa & FILE_ATTRIBUTE_DIRECTORY) != 0, to_dir = (ta & FILE_ATTRIBUTE_DIRECTORY) != 0;
-        if (from_dir && !to_dir) { last = ENOTDIR; return -1; }
-        if (!from_dir && to_dir) { last = EISDIR; return -1; }
+        if (from_dir && !to_dir) { errno = ENOTDIR; return -1; }
+        if (!from_dir && to_dir) { errno = EISDIR; return -1; }
         if (to_dir && !path_rmdir(to)) return win_failed(to);
         if (!to_dir && (ta & FILE_ATTRIBUTE_READONLY)) path_set_attributes(to, ta & ~(DWORD)FILE_ATTRIBUTE_READONLY);
     }
@@ -827,7 +817,7 @@ int sys_rename(const char *from, const char *to) {
         size_t n = wcslen(a);
         int inside = _wcsnicmp(a, b, n) == 0 && b[n] == L'\\';
         free(a); free(b);
-        if (inside) { last = EINVAL; return -1; }
+        if (inside) { errno = EINVAL; return -1; }
     }
     return path_move(from, to) ? 0 : win_failed(to);
 }
@@ -838,17 +828,18 @@ int sys_rename(const char *from, const char *to) {
 static int executable(const char *path) {
     const char *dot = strrchr(path, '.'), *slash = strrchr(path, '/'), *back = strrchr(path, '\\');
     if (!dot || (slash && slash > dot) || (back && back > dot)) return 0;
-    const char *list = sys_getenv("PATHEXT");
-    if (!list) list = ".COM;.EXE;.BAT;.CMD";
+    char *list = sys_getenv("PATHEXT");
     size_t n = strlen(dot);
-    for (const char *p = list; *p; ) {
+    int found = 0;
+    for (const char *p = list ? list : ".COM;.EXE;.BAT;.CMD"; *p && !found; ) {
         const char *end = strchr(p, ';');
         size_t k = end ? (size_t)(end - p) : strlen(p);
-        if (k == n && _strnicmp(p, dot, n) == 0) return 1;
+        found = k == n && _strnicmp(p, dot, n) == 0;
         if (!end) break;
         p = end + 1;
     }
-    return 0;
+    free(list);
+    return found;
 }
 int sys_access(const char *path, int read, int write, int exec) {
     (void)read;
@@ -856,7 +847,7 @@ int sys_access(const char *path, int read, int write, int exec) {
     DWORD a = path_attributes(path);
     if (a == INVALID_FILE_ATTRIBUTES) {
         win_failed(path);
-        return last == EILSEQ || last == ENOMEM ? -1 : 0;
+        return errno == EILSEQ || errno == ENOMEM ? -1 : 0;
     }
     /* through a link to what it names, which may not be there */
     if ((a & FILE_ATTRIBUTE_REPARSE_POINT) && is_symlink(path)) {
@@ -867,8 +858,8 @@ int sys_access(const char *path, int read, int write, int exec) {
         CloseHandle(h);
     }
     int dir = (a & FILE_ATTRIBUTE_DIRECTORY) != 0;
-    if (write && !dir && (a & FILE_ATTRIBUTE_READONLY)) { last = EACCES; return 0; }
-    if (exec && !dir && !executable(path)) { last = EACCES; return 0; }
+    if (write && !dir && (a & FILE_ATTRIBUTE_READONLY)) { errno = EACCES; return 0; }
+    if (exec && !dir && !executable(path)) { errno = EACCES; return 0; }
     return 1;
 }
 
@@ -993,22 +984,21 @@ typedef struct {
     /* symbolic links only: ULONG flags, then the names */
     UCHAR rest[1];
 } ReparseData;
-static char *link_text;
 /* The target of the link at the native path, as the library reads it, or
    NULL with EINVAL when the file is no link. */
-static const char *read_link_text(const char *path) {
+static char *read_link_text(const char *path) {
     HANDLE h = open_existing(path, FILE_READ_ATTRIBUTES, 0);
     if (h == INVALID_HANDLE_VALUE) { win_failed(path); return NULL; }
-    static union { ReparseData data; char bytes[MAXIMUM_REPARSE_DATA_BUFFER_SIZE]; } buffer;
+    union { ReparseData data; char bytes[MAXIMUM_REPARSE_DATA_BUFFER_SIZE]; } buffer;   /* 16 KB */
     DWORD got = 0;
     BOOL ok = DeviceIoControl(h, FSCTL_GET_REPARSE_POINT, NULL, 0, &buffer, sizeof buffer, &got, NULL);
     CloseHandle(h);
-    if (!ok) { last = GetLastError() == ERROR_NOT_A_REPARSE_POINT ? EINVAL : errno_of_win(GetLastError()); return NULL; }
+    if (!ok) { errno = GetLastError() == ERROR_NOT_A_REPARSE_POINT ? EINVAL : errno_of_win(GetLastError()); return NULL; }
     const ReparseData *r = &buffer.data;
     const UCHAR *names;
     if (r->tag == IO_REPARSE_TAG_SYMLINK) names = r->rest + sizeof(ULONG);
     else if (r->tag == IO_REPARSE_TAG_MOUNT_POINT) names = r->rest;
-    else { last = EINVAL; return NULL; }
+    else { errno = EINVAL; return NULL; }
     USHORT offset = r->print_length ? r->print_offset : r->substitute_offset;
     USHORT length = r->print_length ? r->print_length : r->substitute_length;
     const WCHAR *w = (const WCHAR *)(names + offset);
@@ -1016,14 +1006,14 @@ static const char *read_link_text(const char *path) {
     if (n >= 4 && wcsncmp(w, L"\\??\\", 4) == 0) {
         w += 4; n -= 4;
         if (n >= 4 && wcsncmp(w, L"UNC\\", 4) == 0) {
-            /* store_path knows how to remove the extended UNC spelling. */
+            /* path8 knows how to remove the extended UNC spelling. */
             WCHAR *u = text_alloc((n + 5) * sizeof *u);
             if (!u) return NULL;
             wcscpy(u, L"\\\\?\\"); memcpy(u + 4, w, n * sizeof *u); u[n + 4] = 0;
-            const char *out = store_path(&link_text, u, n + 4); free(u); return out;
+            char *out = path8(u, n + 4); free(u); return out;
         }
     }
-    return store_path(&link_text, w, n);
+    return path8(w, n);
 }
 /* The tag of a reparse point, 0 for a file that is none. A link is a
    symbolic link or a junction; a socket of the Unix domain is a reparse
@@ -1044,10 +1034,12 @@ static int is_symlink(const char *path) {
 }
 /* lstat gives the length of the target as the size of a link */
 static int64_t link_text_length(const char *path) {
-    const char *t = read_link_text(path);
-    return t ? (int64_t)strlen(t) : 0;
+    char *t = read_link_text(path);
+    int64_t n = t ? (int64_t)strlen(t) : 0;
+    free(t);
+    return n;
 }
-const char *sys_read_link(const char *path) { return read_link_text(native(path)); }
+char *sys_read_link(const char *path) { return read_link_text(native(path)); }
 
 /* symlink: the link is made to a directory when its target is one now (a
    dangling link is made to a file); without the privilege it needs, which
@@ -1072,7 +1064,7 @@ int sys_symlink(const char *from, const char *to) {
         where = text_alloc(prefix + n + 1);
         if (where) { memcpy(where, dest, prefix); memcpy(where + prefix, source, n + 1); }
     }
-    if (!where) { free(target); free(link); last = ENOMEM; return -1; }
+    if (!where) { free(target); free(link); errno = ENOMEM; return -1; }
     DWORD flags = 0x2;
     if (is_directory(where)) flags |= SYMBOLIC_LINK_FLAG_DIRECTORY;
     BOOL ok = CreateSymbolicLinkW(link, target, flags);
@@ -1085,32 +1077,40 @@ int sys_symlink(const char *from, const char *to) {
 int sys_link(const char *from, const char *to) {
     from = native(from);
     to = native(to);
-    if (is_directory(from)) { last = EPERM; return -1; }
+    if (is_directory(from)) { errno = EPERM; return -1; }
     return path_link(from, to) ? 0 : win_failed(to);
 }
 int sys_mkfifo(const char *path, int mode) { (void)path; (void)mode; return fail(); }
 
 /* realpath: the path Windows opens the file by, links followed, as
    GetFinalPathNameByHandle gives it (\\?\C:\... or \\?\UNC\server\...). */
-const char *sys_real_path(const char *path) {
-    static char *resolved;
+char *sys_real_path(const char *path) {
     path = native(path);
     HANDLE h = open_existing(path, FILE_READ_ATTRIBUTES, 1);
     if (h == INVALID_HANDLE_VALUE) { win_failed(path); return NULL; }
     WCHAR *full = final_path16(h);
     DWORD error = GetLastError(); CloseHandle(h); SetLastError(error);
     if (!full) { win_failed(NULL); return NULL; }
-    const char *out = store_path(&resolved, full, wcslen(full));
+    char *out = path8(full, wcslen(full));
     free(full); return out;
+}
+/* A number of the process's random sequence (xorshift), which begins where
+   the clock and the process say. */
+static uint32_t next_random(void) {
+    static uint32_t drawn = 0;
+    uint32_t was = __atomic_load_n(&drawn, __ATOMIC_RELAXED), next;
+    do {
+        next = was ? was : (uint32_t)GetTickCount64() ^ ((uint32_t)GetCurrentProcessId() << 12) ^ 0x2545f491u;
+        next ^= next << 13; next ^= next >> 17; next ^= next << 5;
+    } while (!__atomic_compare_exchange_n(&drawn, &was, next, 0, __ATOMIC_RELAXED, __ATOMIC_RELAXED));
+    return next;
 }
 /* As mkstemp does for POSIX: a name in the directory Windows keeps for
    temporary files, and the file made so that the name is taken. The name
    is random, as mkstemp's is: GetTempFileName gives names in turn, so when
    programs remove the file to make a directory of the name, as the Basis
    suite does, a program started at the same time is given it again. */
-const char *sys_tmp_name(void) {
-    static uint32_t x = 0;
-    static char *previous;
+char *sys_tmp_name(void) {
     WCHAR *wide = temp_path16();
     if (!wide) { win_failed(NULL); return NULL; }
     char *dir = text8(wide, wcslen(wide), NULL); free(wide);
@@ -1118,19 +1118,17 @@ const char *sys_tmp_name(void) {
     size_t cap = strlen(dir) + 32;
     char *name = text_alloc(cap);
     if (!name) { free(dir); return NULL; }
-    if (x == 0) x = (uint32_t)GetTickCount64() ^ ((uint32_t)GetCurrentProcessId() << 12) ^ 0x2545f491u;
     for (int tries = 0; tries < 100; tries++) {
-        x ^= x << 13; x ^= x >> 17; x ^= x << 5;
-        snprintf(name, cap, "%srune%08lx.tmp", dir, (unsigned long)x);
+        snprintf(name, cap, "%srune%08lx.tmp", dir, (unsigned long)next_random());
         HANDLE h = path_create_file(name, GENERIC_WRITE, SHARE_ALL, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
         if (h != INVALID_HANDLE_VALUE) {
             CloseHandle(h); free(dir);
-            free(previous); previous = name; return name;
+            return name;
         }
         if (GetLastError() != ERROR_FILE_EXISTS) { win_failed(dir); free(dir); free(name); return NULL; }
     }
     free(dir); free(name);
-    last = EEXIST;
+    errno = EEXIST;
     return NULL;
 }
 /* Windows has no inode: the volume and the file index of the handle name a
@@ -1142,71 +1140,73 @@ int sys_file_id(const char *path, int64_t *device, int64_t *inode) {
     *inode = fi.ino;
     return 0;
 }
-/* Directories, on FindFirstFile: a stream is a slot of this table. "." and
+/* Directories, on FindFirstFile: a stream is a number of this table. "." and
    ".." are left out, as readdir's caller expects of OS.FileSys.readDir.
    reads counts the FindNextFile calls since the start, which a fork's
    child makes again. */
-#define DIRS 64
-static struct {
-    int used; HANDLE find; WIN32_FIND_DATAW data; int pending; int64_t reads; char *pattern;
-} dirs[DIRS];
+typedef struct { HANDLE find; WIN32_FIND_DATAW data; int pending; int64_t reads; char *pattern; } Dir;
+static Table dirs;
 
-static int dir_start(int i) {
-    dirs[i].find = path_find_first(dirs[i].pattern, &dirs[i].data);
-    if (dirs[i].find == INVALID_HANDLE_VALUE) return win_failed(NULL);
-    dirs[i].pending = 1;
-    dirs[i].reads = 0;
+static int dir_start(Dir *d) {
+    d->find = path_find_first(d->pattern, &d->data);
+    if (d->find == INVALID_HANDLE_VALUE) return win_failed(NULL);
+    d->pending = 1;
+    d->reads = 0;
     return 0;
 }
+static void dir_free(Dir *d) {
+    if (d->find != INVALID_HANDLE_VALUE) FindClose(d->find);
+    free(d->pattern);
+    free(d);
+}
+/* the stream of a pattern, malloc'd, which becomes its own, started in the
+   table as i or the lowest free number: its number, or -1 */
+static int add_dir(char *pattern, int i) {
+    Dir *d = pattern ? text_alloc(sizeof *d) : NULL;
+    if (!d) { free(pattern); return -1; }
+    d->pattern = pattern;
+    if (dir_start(d) != 0 || (i = table_put(&dirs, i, d)) < 0) { int e = errno; dir_free(d); errno = e; return -1; }
+    return i;
+}
 int sys_open_dir(const char *path) {
-    int i;
     path = native(path);
-    for (i = 0; i < DIRS; i++) if (!dirs[i].used) break;
-    if (i == DIRS) { last = EMFILE; return -1; }
     DWORD a = path_attributes(path);
     if (a == INVALID_FILE_ATTRIBUTES) return win_failed(path);
-    if (!(a & FILE_ATTRIBUTE_DIRECTORY)) { last = ENOTDIR; return -1; }
-    dirs[i].pattern = text_alloc(strlen(path) + 3);
-    if (!dirs[i].pattern) return -1;
-    sprintf(dirs[i].pattern, "%s\\*", path);
-    if (dir_start(i) != 0) { free(dirs[i].pattern); dirs[i].pattern = NULL; return -1; }
-    dirs[i].used = 1;
-    return i;
+    if (!(a & FILE_ATTRIBUTE_DIRECTORY)) { errno = ENOTDIR; return -1; }
+    char *pattern = text_alloc(strlen(path) + 3);
+    if (pattern) sprintf(pattern, "%s\\*", path);
+    return add_dir(pattern, -1);
 }
 
 /* The end of a directory is NULL with the error cleared, as POSIX's readdir
    leaves it: the library tells the end from a failure by it. */
-const char *sys_read_dir(int dir) {
-    last = 0;
-    if (dir < 0 || dir >= DIRS || !dirs[dir].used) { errno = EBADF; failed(); return NULL; }
+char *sys_read_dir(int dir) {
+    Dir *d = table_entry(&dirs, dir, 0);
+    if (!d) return NULL;
+    errno = 0;
     for (;;) {
-        if (!dirs[dir].pending) {
-            if (!FindNextFileW(dirs[dir].find, &dirs[dir].data)) {
+        if (!d->pending) {
+            if (!FindNextFileW(d->find, &d->data)) {
                 if (GetLastError() != ERROR_NO_MORE_FILES) win_failed(NULL);
                 return NULL;
             }
-            dirs[dir].reads++;
+            d->reads++;
         }
-        dirs[dir].pending = 0;
-        const WCHAR *name = dirs[dir].data.cFileName;
-        if (wcscmp(name, L".") != 0 && wcscmp(name, L"..") != 0) {
-            static char *entry;
-            char *out = text8(name, wcslen(name), NULL);
-            if (!out) return NULL;
-            free(entry); entry = out; return entry;
-        }
+        d->pending = 0;
+        const WCHAR *name = d->data.cFileName;
+        if (wcscmp(name, L".") != 0 && wcscmp(name, L"..") != 0) return text8(name, wcslen(name), NULL);
     }
 }
 int sys_rewind_dir(int dir) {
-    if (dir < 0 || dir >= DIRS || !dirs[dir].used) { errno = EBADF; return failed(); }
-    FindClose(dirs[dir].find);
-    return dir_start(dir);
+    Dir *d = table_entry(&dirs, dir, 0);
+    if (!d) return -1;
+    if (d->find != INVALID_HANDLE_VALUE) FindClose(d->find);
+    return dir_start(d);
 }
 int sys_close_dir(int dir) {
-    if (dir < 0 || dir >= DIRS || !dirs[dir].used) { errno = EBADF; return failed(); }
-    FindClose(dirs[dir].find);
-    free(dirs[dir].pattern); dirs[dir].pattern = NULL;
-    dirs[dir].used = 0;
+    Dir *d = table_entry(&dirs, dir, 1);
+    if (!d) return -1;
+    dir_free(d);
     return 0;
 }
 
@@ -1220,7 +1220,7 @@ static HANDLE console_of(int fd);
 int sys_desc_kind(int fd) {
     if (sock_of(fd)) return 5;
     HANDLE h = (HANDLE)_get_osfhandle(fd);
-    if (h == INVALID_HANDLE_VALUE) { errno = EBADF; return failed(); }
+    if (h == INVALID_HANDLE_VALUE) { errno = EBADF; return -1; }
     BY_HANDLE_FILE_INFORMATION info;
     switch (GetFileType(h)) {
         case FILE_TYPE_DISK:
@@ -1291,17 +1291,19 @@ static int ready_now(HANDLE h, int asked) {
     default: return 0;
     }
 }
-/* The flag the user's interrupt sets, where the program catches it
+/* whether the user's interrupt has set the flag of a caller that catches it
    (sys_interrupt_catch) */
-static volatile int *interrupt_flag;
+static int interrupted(const volatile int *flag) {
+    return flag && (__atomic_load_n(flag, __ATOMIC_SEQ_CST) & 1);
+}
 
-int sys_poll(const int *fds, int *events, int n, int64_t microseconds) {
+int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const volatile int *interrupt) {
     WSAPOLLFD *items = calloc((size_t)(n > 0 ? n : 1), sizeof *items);
     int *which = calloc((size_t)(n > 0 ? n : 1), sizeof *which);
     int *asked = calloc((size_t)(n > 0 ? n : 1), sizeof *asked);
     HANDLE *handles = calloc((size_t)(n > 0 ? n : 1), sizeof *handles);
     int nsock = 0, others = 0, result = -1;
-    if (!items || !which || !asked || !handles) { last = ENOMEM; goto done; }
+    if (!items || !which || !asked || !handles) { errno = ENOMEM; goto done; }
     for (int i = 0; i < n; i++) {
         asked[i] = events[i];
         Sock *s = sock_of(fds[i]);
@@ -1314,14 +1316,14 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds) {
             continue;
         }
         handles[i] = (HANDLE)_get_osfhandle(fds[i]);
-        if (handles[i] == INVALID_HANDLE_VALUE) { last = EBADF; goto done; }
+        if (handles[i] == INVALID_HANDLE_VALUE) { errno = EBADF; goto done; }
         others++;
     }
     ULONGLONG start = GetTickCount64();
     /* WSAPoll, which nothing interrupts, waits in slices of 50 ms where the
        user's interrupt is caught, which ends the wait (EINTR), as a signal
        ends poll on POSIX */
-    int was = interrupt_flag ? (*interrupt_flag & 1) : 0;
+    int was = interrupted(interrupt);
     for (;;) {
         int ready = 0;
         for (int i = 0; i < n; i++) {
@@ -1337,7 +1339,7 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds) {
         else if (others > 0) timeout = microseconds == 0 ? 0 : 10;
         else if (left < 0) timeout = microseconds < 0 ? -1 : 0;
         else timeout = (left + 999) / 1000 > 1000000000 ? 1000000000 : (int)((left + 999) / 1000);
-        if (interrupt_flag && timeout != 0 && (timeout < 0 || timeout > 50)) timeout = 50;
+        if (interrupt && timeout != 0 && (timeout < 0 || timeout > 50)) timeout = 50;
         if (nsock > 0) {
             for (int k = 0; k < nsock; k++) items[k].revents = 0;
             if (WSAPoll(items, (ULONG)nsock, timeout) == SOCKET_ERROR) { wsa_failed(); goto done; }
@@ -1354,7 +1356,7 @@ int sys_poll(const int *fds, int *events, int n, int64_t microseconds) {
             Sleep((DWORD)timeout);
         }
         int64_t spent = (int64_t)(GetTickCount64() - start) * 1000;
-        if (ready == 0 && interrupt_flag && (*interrupt_flag & 1) && !was) { last = EINTR; goto done; }
+        if (ready == 0 && !was && interrupted(interrupt)) { errno = EINTR; goto done; }
         if (ready > 0 || microseconds == 0 || (microseconds > 0 && spent >= microseconds)) {
             result = ready;
             goto done;
@@ -1428,7 +1430,7 @@ int64_t sys_getpid(void) { return (int64_t)GetCurrentProcessId(); }
 /* the process that made this one, from a snapshot of all of them */
 int64_t sys_getppid(void) {
     HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-    if (all == INVALID_HANDLE_VALUE) { last = EIO; return -1; }
+    if (all == INVALID_HANDLE_VALUE) { errno = EIO; return -1; }
     PROCESSENTRY32 e;
     e.dwSize = sizeof e;
     DWORD me = GetCurrentProcessId();
@@ -1436,7 +1438,7 @@ int64_t sys_getppid(void) {
     for (BOOL ok = Process32First(all, &e); ok; ok = Process32Next(all, &e))
         if (e.th32ProcessID == me) { parent = (int64_t)e.th32ParentProcessID; break; }
     CloseHandle(all);
-    if (parent < 0) last = ESRCH;
+    if (parent < 0) errno = ESRCH;
     return parent;
 }
 
@@ -1446,14 +1448,14 @@ int64_t sys_getppid(void) {
    of the process and the groups of its token can be asked for. */
 static void *token_info(TOKEN_INFORMATION_CLASS what) {
     HANDLE token;
-    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) { last = EACCES; return NULL; }
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) { errno = EACCES; return NULL; }
     DWORD size = 0;
     GetTokenInformation(token, what, NULL, 0, &size);
     void *info = size ? malloc(size) : NULL;
     if (!info || !GetTokenInformation(token, what, info, size, &size)) {
         free(info);
         CloseHandle(token);
-        last = EACCES;
+        errno = EACCES;
         return NULL;
     }
     CloseHandle(token);
@@ -1482,13 +1484,13 @@ int64_t sys_getegid(void) { return sys_getgid(); }
 int sys_setuid(int64_t uid) {
     int64_t me = sys_getuid();
     if (me < 0) return -1;
-    if (uid != me) { last = EPERM; return -1; }
+    if (uid != me) { errno = EPERM; return -1; }
     return 0;
 }
 int sys_setgid(int64_t gid) {
     int64_t me = sys_getgid();
     if (me < 0) return -1;
-    if (gid != me) { last = EPERM; return -1; }
+    if (gid != me) { errno = EPERM; return -1; }
     return 0;
 }
 /* the groups of the token, those it uses (enabled) */
@@ -1502,7 +1504,7 @@ int sys_getgroups(int64_t *out, int n) {
         k++;
     }
     free(g);
-    if (n > 0 && k > n) { last = EINVAL; return -1; }
+    if (n > 0 && k > n) { errno = EINVAL; return -1; }
     return k;
 }
 /* 0/1 directories, 2 NetBIOS computer name, 3 user, 4 DNS hostname. */
@@ -1519,7 +1521,7 @@ static WCHAR *config16(int what) {
         case 2: ok = GetComputerNameW(w, &n); break;
         case 3: ok = GetUserNameW(w, &n); break;
         case 4: ok = GetComputerNameExW(ComputerNameDnsHostname, w, &n); break;
-        default: free(w); last = EINVAL; return NULL;
+        default: free(w); errno = EINVAL; return NULL;
         }
         if (ok) return w;
         DWORD e = GetLastError(); free(w);
@@ -1529,15 +1531,15 @@ static WCHAR *config16(int what) {
         SetLastError(e); win_failed(NULL); return NULL;
     }
 }
-static char *user_name;
-static const char *current_user(void) {
-    WCHAR *w = config16(3);
-    if (!w) return NULL;
-    char *bytes = text8(w, wcslen(w), NULL); free(w);
-    if (!bytes) return NULL;
-    free(user_name); user_name = bytes; return bytes;
+/* one of them, for the caller to free */
+static char *config8(int what) {
+    WCHAR *w = config16(what);
+    char *bytes = w ? text8(w, wcslen(w), NULL) : NULL;
+    free(w);
+    return bytes;
 }
-const char *sys_getlogin(void) { return current_user(); }
+static char *current_user(void) { return config8(3); }
+char *sys_getlogin(void) { return current_user(); }
 int64_t sys_getpgrp(void) { return fail(); }
 int64_t sys_setsid(void) { return fail(); }
 int sys_setpgid(int64_t pid, int64_t pgid) { (void)pid; (void)pgid; return fail(); }
@@ -1546,11 +1548,8 @@ int sys_setpgid(int64_t pid, int64_t pgid) { (void)pid; (void)pgid; return fail(
    manifest asks for), its version the build, and the machine that of the
    processor, not of this process: a 32-bit VM on 64-bit Windows says x86_64,
    as a 32-bit program does on Linux. */
-static char *uname_strings;
-const char *sys_uname(void) {
-    WCHAR *wide_node = config16(4);
-    if (!wide_node) return NULL;
-    char *node = text8(wide_node, wcslen(wide_node), NULL); free(wide_node);
+char *sys_uname(void) {
+    char *node = config8(4);
     if (!node) return NULL;
     typedef LONG (WINAPI *RtlGetVersionFn)(PRTL_OSVERSIONINFOW);
     RtlGetVersionFn get = (RtlGetVersionFn)(void (*)(void))GetProcAddress(GetModuleHandleA("ntdll.dll"), "RtlGetVersion");
@@ -1571,40 +1570,40 @@ const char *sys_uname(void) {
     for (int i = 0; i < 5; i++) size += strlen(parts[i]) + 1;
     char *packed = text_alloc(size);
     if (!packed) { free(node); return NULL; }
-    free(uname_strings); uname_strings = packed;
     size_t at = 0;
     for (int i = 0; i < 5; i++) {
         size_t k = strlen(parts[i]);
-        memcpy(uname_strings + at, parts[i], k);
+        memcpy(packed + at, parts[i], k);
         at += k;
-        uname_strings[at++] = 0;
+        packed[at++] = 0;
     }
-    uname_strings[at] = 0;
+    packed[at] = 0;
     free(node);
-    return uname_strings;
+    return packed;
 }
 /* The processor time of the children the process has waited for, which
-   sys_waitpid adds to, in microseconds. */
+   sys_waitpid adds to, in microseconds; table_lock's. */
 static int64_t children_user = 0, children_sys = 0;
 int sys_times(int64_t out[5]) {
     FILETIME creation, exited, kernel, user;
-    if (!GetProcessTimes(GetCurrentProcess(), &creation, &exited, &kernel, &user)) { last = EIO; return -1; }
+    if (!GetProcessTimes(GetCurrentProcess(), &creation, &exited, &kernel, &user)) { errno = EIO; return -1; }
     out[0] = (int64_t)GetTickCount64() * 1000;
     out[1] = of_filetime(user);
     out[2] = of_filetime(kernel);
+    TABLE_HOLD();
     out[3] = children_user;
     out[4] = children_sys;
+    TABLE_LET_GO();
     return 0;
 }
 /* the variables, each NUL-terminated, then an empty one */
-static char *environ_buffer;
-const char *sys_environ(void) {
+char *sys_environ(void) {
     WCHAR *block = GetEnvironmentStringsW();
-    if (!block) { last = ENOMEM; return NULL; }
+    if (!block) { errno = ENOMEM; return NULL; }
     size_t units = 1;
     for (WCHAR *v = block; *v; v += wcslen(v) + 1) units += wcslen(v) + 1;
     char *out = units <= (SIZE_MAX - 2) / 3 ? text_alloc(units * 3 + 2) : NULL;
-    if (!out) { FreeEnvironmentStringsW(block); last = ENOMEM; return NULL; }
+    if (!out) { FreeEnvironmentStringsW(block); errno = ENOMEM; return NULL; }
     size_t at = 0;
     for (WCHAR *v = block; *v; v += wcslen(v) + 1) {
         if (*v == L'=') continue;
@@ -1615,8 +1614,7 @@ const char *sys_environ(void) {
     }
     out[at] = out[at + 1] = 0;
     FreeEnvironmentStringsW(block);
-    free(environ_buffer); environ_buffer = out;
-    last = 0;
+    errno = 0;
     return out;
 }
 /* A terminal is a console of Windows: msvcrt's _isatty says so of NUL too,
@@ -1628,17 +1626,17 @@ static HANDLE console_of(int fd) {
     return h != INVALID_HANDLE_VALUE && GetConsoleMode(h, &mode) ? h : NULL;
 }
 /* the terminal is /dev/tty, which the layer opens as the console, CON */
-const char *sys_ctermid(void) { return "/dev/tty"; }
-const char *sys_ttyname(int fd) {
-    if (!console_of(fd)) { last = ENOTTY; return NULL; }
-    return "/dev/tty";
+char *sys_ctermid(void) { return text("/dev/tty"); }
+char *sys_ttyname(int fd) {
+    if (!console_of(fd)) { errno = ENOTTY; return NULL; }
+    return text("/dev/tty");
 }
 int sys_isatty(int fd) { return console_of(fd) ? 1 : 0; }
 /* The limits of sysconf, as Linux gives them where Windows has no answer of
    its own; -1 with the error cleared is "no limit", and an option Windows
    does not have (job control, saved ids) is -1 too. */
 int64_t sys_sysconf(const char *name) {
-    last = 0;
+    errno = 0;
     if (strcmp(name, "ARG_MAX") == 0) return 32767;   /* the command line of CreateProcess */
     if (strcmp(name, "CHILD_MAX") == 0) return -1;
     if (strcmp(name, "CLK_TCK") == 0) return 100;
@@ -1654,7 +1652,7 @@ int64_t sys_sysconf(const char *name) {
         GetSystemInfo(&si);
         return (int64_t)si.dwPageSize;
     }
-    last = EINVAL;
+    errno = EINVAL;
     return -1;
 }
 
@@ -1664,26 +1662,30 @@ int64_t sys_sysconf(const char *name) {
    close-on-exec, which is the descriptor's own. The access mode is asked of
    Windows (access_of). crt_append is msvcrt's own append, which fopen's
    "a" asks for and msvcrt cannot be asked about: a fork's child opens the
-   descriptor again with it. */
+   descriptor again with it. A descriptor's are one word, an atomic. */
 #define FD_TABLE 2048
-typedef struct { int append, nonblocking, sync, cloexec, crt_append; } FdFlags;
-static FdFlags fd_flags[FD_TABLE];
-static FdFlags *flags_of(int fd) { return fd >= 0 && fd < FD_TABLE ? &fd_flags[fd] : NULL; }
-static void set_flags(int fd, int append, int nonblocking, int sync) {
-    FdFlags *f = flags_of(fd);
-    if (!f) return;
-    f->append = append;
-    f->nonblocking = nonblocking;
-    f->sync = sync;
-    f->cloexec = 0;
-    f->crt_append = 0;
+enum { FD_APPEND = 1, FD_NONBLOCKING = 2, FD_SYNC = 4, FD_CLOSE_ON_EXEC = 8, FD_CRT_APPEND = 16 };
+static int fd_flags[FD_TABLE];
+static int flags_of(int fd) { return fd >= 0 && fd < FD_TABLE ? __atomic_load_n(&fd_flags[fd], __ATOMIC_SEQ_CST) : 0; }
+static void set_flags(int fd, int flags) {
+    if (fd >= 0 && fd < FD_TABLE) __atomic_store_n(&fd_flags[fd], flags, __ATOMIC_SEQ_CST);
+}
+/* of these flags of fd, exactly those set */
+static void change_flags(int fd, int these, int set) {
+    int was = flags_of(fd);
+    if (fd < 0 || fd >= FD_TABLE) return;
+    while (!__atomic_compare_exchange_n(&fd_flags[fd], &was, (was & ~these) | set, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) { }
 }
 /* the access of a handle, O_RDONLY, O_WRONLY or O_RDWR, from the rights it
    was opened with (NtQueryInformationFile, FileAccessInformation) */
 static int access_of(HANDLE h) {
     typedef LONG (WINAPI *QueryFn)(HANDLE, void *, void *, ULONG, int);
-    static QueryFn query = NULL;
-    if (!query) query = (QueryFn)(void (*)(void))GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryInformationFile");
+    static QueryFn found = NULL;   /* the same whichever thread looks for it */
+    QueryFn query = __atomic_load_n(&found, __ATOMIC_RELAXED);
+    if (!query) {
+        query = (QueryFn)(void (*)(void))GetProcAddress(GetModuleHandleA("ntdll.dll"), "NtQueryInformationFile");
+        __atomic_store_n(&found, query, __ATOMIC_RELAXED);
+    }
     struct { void *status; ULONG_PTR information; } io;
     ACCESS_MASK mask = 0;
     if (!query || query(h, &io, &mask, sizeof mask, 8) != 0) return 2;
@@ -1696,12 +1698,12 @@ static int access_of(HANDLE h) {
    of a file of a drive given that way, \\.\C:\x, which is none. The
    errors of what was asked before are kept. */
 static int is_device(const char *path) {
-    int kept = last;
+    int kept = errno;
     DWORD e = GetLastError();
     WCHAR *w = path16(path), *full = w ? full_path16(w) : NULL;
     int device = full && wcsncmp(full, L"\\\\.\\", 4) == 0 && full[4] && !(full[5] == L':' && full[6] == L'\\');
     free(w); free(full);
-    last = kept; SetLastError(e);
+    errno = kept; SetLastError(e);
     return device;
 }
 /* open, with the flags of Linux (sys_const): the file is opened with
@@ -1717,8 +1719,8 @@ static int open_fd(const char *path, int flags, int mode, int crt_append) {
     DWORD a = path_attributes(path);
     HANDLE h;
     if (a != INVALID_FILE_ATTRIBUTES && (a & FILE_ATTRIBUTE_DIRECTORY)) {
-        if (create && exclusive) { last = EEXIST; return -1; }
-        if (access != 0 || truncate) { last = EISDIR; return -1; }
+        if (create && exclusive) { errno = EEXIST; return -1; }
+        if (access != 0 || truncate) { errno = EISDIR; return -1; }
         h = open_existing(path, GENERIC_READ, 1);
     } else {
         DWORD want = access == 0 ? GENERIC_READ : access == 1 ? GENERIC_WRITE : GENERIC_READ | GENERIC_WRITE;
@@ -1729,22 +1731,22 @@ static int open_fd(const char *path, int flags, int mode, int crt_append) {
         int device = (a == INVALID_FILE_ATTRIBUTES || truncate || append) && is_device(path);
         if (device) append = crt_append = 0;
         if (device || a != INVALID_FILE_ATTRIBUTES) {
-            if (create && exclusive) { last = EEXIST; return -1; }
+            if (create && exclusive) { errno = EEXIST; return -1; }
             disposition = truncate && !device ? TRUNCATE_EXISTING : OPEN_EXISTING;
         } else {
             if (!create) return win_failed(path);
             disposition = CREATE_NEW;
-            if (!((mode & ~creation_mask) & 0200)) attributes = FILE_ATTRIBUTE_READONLY;
+            if (!((mode & ~__atomic_load_n(&creation_mask, __ATOMIC_SEQ_CST)) & 0200)) attributes = FILE_ATTRIBUTE_READONLY;
         }
         h = path_create_file(path, want, SHARE_ALL, NULL, disposition, attributes, NULL);
     }
     if (h == INVALID_HANDLE_VALUE) return win_failed(path);
     int fd = _open_osfhandle((intptr_t)h, _O_BINARY | (crt_append ? _O_APPEND : 0) |
                              (access == 0 ? _O_RDONLY : access == 1 ? _O_WRONLY : _O_RDWR));
-    if (fd < 0) { CloseHandle(h); return failed(); }
+    if (fd < 0) { CloseHandle(h); return -1; }
     /* append is this layer's (sys_write_fd), so that fcntl can turn it off */
-    set_flags(fd, append && !crt_append, (flags & 04000) != 0, (flags & 04010000) == 04010000);
-    if (flags_of(fd)) flags_of(fd)->crt_append = crt_append;
+    set_flags(fd, (append && !crt_append ? FD_APPEND : 0) | ((flags & 04000) ? FD_NONBLOCKING : 0) |
+                  ((flags & 04010000) == 04010000 ? FD_SYNC : 0) | (crt_append ? FD_CRT_APPEND : 0));
     return fd;
 }
 int sys_openf(const char *path, int flags, int mode) { return open_fd(path, flags, mode, 0); }
@@ -1755,7 +1757,7 @@ FILE *sys_fopen(const char *path, const char *mode) {
     int flags = mode[0] == 'r' ? 0 : mode[0] == 'w' ? 1 | 0100 | 01000 : 1 | 0100 | 02000;
     if (strchr(mode, '+')) flags = (flags & ~3) | 2;
     int fd = open_fd(path, flags, 0666, mode[0] == 'a');
-    if (fd < 0) { errno = last; return NULL; }
+    if (fd < 0) return NULL;
     FILE *f = _fdopen(fd, mode);
     if (!f) { int e = errno; _close(fd); errno = e; }
     return f;
@@ -1764,7 +1766,7 @@ FILE *sys_fopen(const char *path, const char *mode) {
    is (OPEN_EXISTING, else CREATE_NEW: open_fd's OPEN_ALWAYS) */
 FILE *sys_fopen_rw(const char *path) {
     int fd = open_fd(path, 2 | 0100, 0666, 0);
-    if (fd < 0) { errno = last; return NULL; }
+    if (fd < 0) return NULL;
     FILE *f = _fdopen(fd, "r+b");
     if (!f) { int e = errno; _close(fd); errno = e; }
     return f;
@@ -1773,11 +1775,13 @@ static void drop_locks(int fd);
 int sys_close_fd(int fd) {
     Sock *s = sock_of(fd);
     if (s) {
-        s->used = 0;
-        return closesocket(s->s) == 0 ? 0 : wsa_failed();
+        table_look(&socks, fd - SOCKET_BASE, 1);
+        int r = closesocket(s->s) == 0 ? 0 : wsa_failed();
+        free(s);
+        return r;
     }
     drop_locks(fd);
-    return _close(fd) == 0 ? 0 : failed();
+    return _close(fd) == 0 ? 0 : -1;
 }
 /* A socket is duplicated as Winsock hands a socket to another process,
    here to this one. */
@@ -1795,38 +1799,36 @@ int sys_dup(int fd) {
         return r;
     }
     int r = _dup(fd);
-    if (r < 0) return failed();
-    if (flags_of(fd) && flags_of(r)) { *flags_of(r) = *flags_of(fd); flags_of(r)->cloexec = 0; }
+    if (r < 0) return -1;
+    set_flags(r, flags_of(fd) & ~FD_CLOSE_ON_EXEC);
     return r;
 }
 /* A socket cannot take the number of a descriptor of the C runtime, nor
    the other way round. */
 int sys_dup2(int fd, int to) {
-    if (sock_of(fd) || sock_of(to)) { last = EBADF; return -1; }
-    if (_dup2(fd, to) != 0) return failed();
-    if (fd != to && flags_of(fd) && flags_of(to)) { *flags_of(to) = *flags_of(fd); flags_of(to)->cloexec = 0; }
+    if (sock_of(fd) || sock_of(to)) { errno = EBADF; return -1; }
+    if (_dup2(fd, to) != 0) return -1;
+    if (fd != to) set_flags(to, flags_of(fd) & ~FD_CLOSE_ON_EXEC);
     return to;
 }
 /* A pipe's handles are not inherited by the programs this one starts
    unless it hands them on (M7). */
 int sys_pipe(int out[2]) {
-    if (_pipe(out, 65536, _O_BINARY | _O_NOINHERIT) != 0) return failed();
-    set_flags(out[0], 0, 0, 0);
-    set_flags(out[1], 0, 0, 0);
+    if (_pipe(out, 65536, _O_BINARY | _O_NOINHERIT) != 0) return -1;
+    set_flags(out[0], 0);
+    set_flags(out[1], 0);
     return 0;
 }
-static void interrupt_now(void);   /* the flag set, and the limit (below) */
 
 /* the end of a file is 0 bytes with the error cleared, as on POSIX */
 /* A pipe that does not block and has nothing in it says EAGAIN; one whose
    writer has gone says the end. A console's read that Ctrl-C ended, where
    the interrupt is caught, says EINTR, so that the VM raises it there and
    does not take it for the end (docs/runtime.md, Interrupts). */
-int64_t sys_read_fd(int fd, char *buf, int64_t n) {
-    last = 0;
+int64_t sys_read_fd(int fd, char *buf, int64_t n, const volatile int *interrupt) {
+    errno = 0;
     if (sock_of(fd)) return sys_recv(fd, buf, n, 0);
-    FdFlags *f = flags_of(fd);
-    if (f && f->nonblocking && n > 0) {
+    if ((flags_of(fd) & FD_NONBLOCKING) && n > 0) {
         HANDLE h = (HANDLE)_get_osfhandle(fd);
         DWORD avail = 0;
         if (h != INVALID_HANDLE_VALUE && GetFileType(h) == FILE_TYPE_PIPE) {
@@ -1834,85 +1836,89 @@ int64_t sys_read_fd(int fd, char *buf, int64_t n) {
                 if (GetLastError() == ERROR_BROKEN_PIPE) return 0;
                 return win_failed(NULL);
             }
-            if (avail == 0) { last = EAGAIN; return -1; }
+            if (avail == 0) { errno = EAGAIN; return -1; }
             if ((int64_t)avail < n) n = avail;
         }
     }
     int r = _read(fd, buf, (unsigned)(n > 0x7fffffff ? 0x7fffffff : n));
-    if (r <= 0 && interrupt_flag && sys_isatty(fd)) {
+    int e = r < 0 ? errno : 0;
+    if (r <= 0 && interrupt && sys_isatty(fd)) {
         /* the handler runs on a thread of its own, which may come after
            the read it ended */
-        for (int i = 0; i < 20 && !(*interrupt_flag & 1); i++) Sleep(5);
-        if (*interrupt_flag & 1) { last = EINTR; return -1; }   /* the user's; bit 2 is the debugger's */
+        for (int i = 0; i < 20 && !interrupted(interrupt); i++) Sleep(5);
+        if (interrupted(interrupt)) { errno = EINTR; return -1; }
     }
-    return r < 0 ? failed() : r;
+    errno = e;
+    return r < 0 ? -1 : r;
 }
 /* O_APPEND: every write goes to the end; O_SYNC: every write is on the
    disk before it returns. */
 int64_t sys_write_fd(int fd, const char *buf, int64_t n) {
     if (sock_of(fd)) return sys_send(fd, buf, n, 0);
-    FdFlags *f = flags_of(fd);
+    int f = flags_of(fd);
     HANDLE h = (HANDLE)_get_osfhandle(fd);
-    if (f && f->nonblocking && h != INVALID_HANDLE_VALUE && GetFileType(h) == FILE_TYPE_PIPE) {
+    if ((f & FD_NONBLOCKING) && h != INVALID_HANDLE_VALUE && GetFileType(h) == FILE_TYPE_PIPE) {
         DWORD written = 0;
         if (!WriteFile(h, buf, (DWORD)(n > 0x7fffffff ? 0x7fffffff : n), &written, NULL)) {
             DWORD error = GetLastError();
-            last = error == ERROR_NO_DATA ? EAGAIN : errno_of_win(error);
+            errno = error == ERROR_NO_DATA ? EAGAIN : errno_of_win(error);
             return -1;
         }
         /* PIPE_NOWAIT byte pipes may succeed with zero bytes when the
            requested write cannot fit. That is backpressure, not EOF. */
-        if (n > 0 && written == 0) { last = EAGAIN; return -1; }
+        if (n > 0 && written == 0) { errno = EAGAIN; return -1; }
         return written;
     }
-    if (f && f->append) _lseeki64(fd, 0, SEEK_END);
+    if (f & FD_APPEND) _lseeki64(fd, 0, SEEK_END);
     int r = _write(fd, buf, (unsigned)(n > 0x7fffffff ? 0x7fffffff : n));
     /* msvcrt has no errno for a pipe whose reader is gone (ERROR_NO_DATA) */
-    if (r < 0 && (_doserrno == ERROR_NO_DATA || _doserrno == ERROR_BROKEN_PIPE)) { last = EPIPE; return -1; }
-    if (r < 0) return failed();
-    if (f && f->sync) _commit(fd);
+    if (r < 0 && (_doserrno == ERROR_NO_DATA || _doserrno == ERROR_BROKEN_PIPE)) { errno = EPIPE; return -1; }
+    if (r < 0) return -1;
+    if (f & FD_SYNC) _commit(fd);
     return r;
 }
 int64_t sys_lseek_fd(int fd, int64_t offset, int whence) {
-    if (sock_of(fd)) { last = ESPIPE; return -1; }
+    if (sock_of(fd)) { errno = ESPIPE; return -1; }
     HANDLE h = (HANDLE)_get_osfhandle(fd);
-    if (h == INVALID_HANDLE_VALUE) { last = EBADF; return -1; }
+    if (h == INVALID_HANDLE_VALUE) { errno = EBADF; return -1; }
     /* msvcrt seeks on a pipe or a device without complaint */
-    if (GetFileType(h) != FILE_TYPE_DISK) { last = ESPIPE; return -1; }
+    if (GetFileType(h) != FILE_TYPE_DISK) { errno = ESPIPE; return -1; }
     __int64 r = _lseeki64(fd, offset, whence);
-    return r < 0 ? failed() : (int64_t)r;
+    return r < 0 ? -1 : (int64_t)r;
 }
 int sys_fsync(int fd) {
-    if (sock_of(fd)) { last = EINVAL; return -1; }
-    return _commit(fd) == 0 ? 0 : failed();
+    if (sock_of(fd)) { errno = EINVAL; return -1; }
+    return _commit(fd) == 0 ? 0 : -1;
 }
 /* The commands of fcntl, as Linux numbers them (sys_const). A socket is
    read and written (O_RDWR), and blocks or not as FIONBIO last said. */
 static int fcntl_fd(int fd, int command, int argument) {
     HANDLE h = (HANDLE)_get_osfhandle(fd);
-    FdFlags *f = flags_of(fd);
-    if (h == INVALID_HANDLE_VALUE || !f) { last = EBADF; return -1; }
+    int f = flags_of(fd);
+    if (h == INVALID_HANDLE_VALUE || fd >= FD_TABLE) { errno = EBADF; return -1; }
     switch (command) {
     case 0: {                                                    /* F_DUPFD */
-        if (argument < 0 || argument >= FD_TABLE) { last = EINVAL; return -1; }
+        if (argument < 0 || argument >= FD_TABLE) { errno = EINVAL; return -1; }
         for (int to = argument; to < FD_TABLE; to++)
             if ((HANDLE)_get_osfhandle(to) == INVALID_HANDLE_VALUE) return sys_dup2(fd, to);
-        last = EMFILE;
+        errno = EMFILE;
         return -1;
     }
-    case 1: return f->cloexec;                                   /* F_GETFD */
-    case 2: f->cloexec = argument & 1; return 0;                 /* F_SETFD */
+    case 1: return (f & FD_CLOSE_ON_EXEC) != 0;                  /* F_GETFD */
+    case 2:                                                      /* F_SETFD */
+        change_flags(fd, FD_CLOSE_ON_EXEC, (argument & 1) ? FD_CLOSE_ON_EXEC : 0);
+        return 0;
     case 3:                                                      /* F_GETFL */
-        return access_of(h) | (f->append ? 02000 : 0) | (f->nonblocking ? 04000 : 0) | (f->sync ? 04010000 : 0);
+        return access_of(h) | ((f & FD_APPEND) ? 02000 : 0) | ((f & FD_NONBLOCKING) ? 04000 : 0) | ((f & FD_SYNC) ? 04010000 : 0);
     case 4:                                                      /* F_SETFL */
         if (GetFileType(h) == FILE_TYPE_PIPE && access_of(h) != 0) {
             DWORD mode = (argument & 04000) ? PIPE_NOWAIT : PIPE_WAIT;
             if (!SetNamedPipeHandleState(h, &mode, NULL, NULL)) return win_failed(NULL);
         }
-        f->append = (argument & 02000) != 0;
-        f->nonblocking = (argument & 04000) != 0;
+        change_flags(fd, FD_APPEND | FD_NONBLOCKING,
+                     ((argument & 02000) ? FD_APPEND : 0) | ((argument & 04000) ? FD_NONBLOCKING : 0));
         return 0;
-    default: last = EINVAL; return -1;
+    default: errno = EINVAL; return -1;
     }
 }
 int sys_fcntl(int fd, int command, int argument) {
@@ -1928,7 +1934,7 @@ int sys_fcntl(int fd, int command, int argument) {
         s->nonblocking = (int)on;
         return 0;
     }
-    default: last = EINVAL; return -1;
+    default: errno = EINVAL; return -1;
     }
 }
 /* Locks. Windows locks a range of a file for a handle, and holds it
@@ -1940,7 +1946,7 @@ int sys_fcntl(int fd, int command, int argument) {
    by an unlock is taken again for what is left. */
 typedef struct { int used, fd, type; int64_t start, end; } Lock;   /* [start, end) */
 #define LOCKS 256
-static Lock locks[LOCKS];
+static Lock locks[LOCKS];   /* table_lock's */
 static int lock_range(HANDLE h, int type, int64_t start, int64_t end, int wait) {
     OVERLAPPED o;
     memset(&o, 0, sizeof o);
@@ -1960,6 +1966,7 @@ static void unlock_range(HANDLE h, int64_t start, int64_t end) {
 }
 /* take the process's locks of fd off [start, end), keeping what is left */
 static void release(int fd, HANDLE h, int64_t start, int64_t end) {
+    TABLE_HOLD();
     for (int i = 0; i < LOCKS; i++) {
         Lock *l = &locks[i];
         if (!l->used || l->fd != fd || l->end <= start || l->start >= end) continue;
@@ -1973,14 +1980,34 @@ static void release(int fd, HANDLE h, int64_t start, int64_t end) {
                 if (!locks[j].used) { locks[j] = keep; locks[j].start = s0; locks[j].end = e0; locks[j].used = 1; break; }
         }
     }
+    TABLE_LET_GO();
 }
 static void drop_locks(int fd) {
+    TABLE_HOLD();
     for (int i = 0; i < LOCKS; i++) if (locks[i].used && locks[i].fd == fd) locks[i].used = 0;
+    TABLE_LET_GO();
+}
+/* a lock written down; 0 where there is no room */
+static int keep_lock(Lock l) {
+    int i = 0;
+    TABLE_HOLD();
+    while (i < LOCKS && locks[i].used) i++;
+    if (i < LOCKS) locks[i] = l;
+    TABLE_LET_GO();
+    return i < LOCKS;
+}
+/* whether the process holds a lock that meets [start, end) */
+static int locked_here(int64_t start, int64_t end) {
+    int held = 0;
+    TABLE_HOLD();
+    for (int i = 0; i < LOCKS; i++) held |= locks[i].used && locks[i].end > start && locks[i].start < end;
+    TABLE_LET_GO();
+    return held;
 }
 int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t length, int64_t out[5]) {
-    if (sock_of(fd)) { last = EINVAL; return -1; }
+    if (sock_of(fd)) { errno = EINVAL; return -1; }
     HANDLE h = (HANDLE)_get_osfhandle(fd);
-    if (h == INVALID_HANDLE_VALUE) { last = EBADF; return -1; }
+    if (h == INVALID_HANDLE_VALUE) { errno = EBADF; return -1; }
     int64_t base = 0;
     if (whence == 1) base = _lseeki64(fd, 0, SEEK_CUR);
     else if (whence == 2) {
@@ -1990,12 +2017,11 @@ int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t l
     }
     int64_t from = base + start, to = length == 0 ? INT64_MAX : base + start + length;
     if (length < 0) { to = from; from = from + length; }
-    if (from < 0 || to < from) { last = EINVAL; return -1; }
+    if (from < 0 || to < from) { errno = EINVAL; return -1; }
     out[0] = type; out[1] = whence; out[2] = start; out[3] = length; out[4] = 0;
     if (command == 5) {                                          /* F_GETLK */
         out[0] = 2;                                              /* F_UNLCK */
-        for (int i = 0; i < LOCKS; i++)
-            if (locks[i].used && locks[i].end > from && locks[i].start < to) return 0;
+        if (locked_here(from, to)) return 0;
         HANDLE probe = ReOpenFile(h, GENERIC_READ, SHARE_ALL, 0);
         if (probe == INVALID_HANDLE_VALUE) return win_failed(NULL);
         if (lock_range(probe, type, from, to, 0) == 0) unlock_range(probe, from, to);
@@ -2003,34 +2029,33 @@ int sys_lock(int fd, int command, int type, int whence, int64_t start, int64_t l
         CloseHandle(probe);
         return 0;
     }
-    if (command != 6 && command != 7) { last = EINVAL; return -1; }
+    if (command != 6 && command != 7) { errno = EINVAL; return -1; }
     /* a read lock needs a descriptor open for reading, a write lock one open
        for writing, as POSIX has it; Windows locks for any handle */
     int access = access_of(h);
-    if ((type == 0 && access == 1) || (type == 1 && access == 0)) { last = EBADF; return -1; }
+    if ((type == 0 && access == 1) || (type == 1 && access == 0)) { errno = EBADF; return -1; }
     release(fd, h, from, to);
     if (type == 2) return 0;                                     /* F_UNLCK */
     if (lock_range(h, type, from, to, command == 7) != 0) {
-        last = GetLastError() == ERROR_LOCK_VIOLATION || GetLastError() == ERROR_IO_PENDING ? EAGAIN
+        errno = GetLastError() == ERROR_LOCK_VIOLATION || GetLastError() == ERROR_IO_PENDING ? EAGAIN
              : errno_of_win(GetLastError());
         return -1;
     }
-    for (int i = 0; i < LOCKS; i++)
-        if (!locks[i].used) { locks[i] = (Lock){ 1, fd, type, from, to }; return 0; }
+    if (keep_lock((Lock){ 1, fd, type, from, to })) return 0;
     unlock_range(h, from, to);
-    last = ENOLCK;
+    errno = ENOLCK;
     return -1;
 }
 /* The limits of pathconf, those of NTFS and of msvcrt; -1 is "no such
    property" (the options of synchronised, asynchronous and prioritised
    input and output, which Linux leaves undefined too). */
 int sys_pathconf(const char *path, int fd, const char *name, int64_t *out) {
-    last = 0;
+    errno = 0;
     path = native(path);
     if (path ? path_attributes(path) == INVALID_FILE_ATTRIBUTES
              : (!sock_of(fd) && (HANDLE)_get_osfhandle(fd) == INVALID_HANDLE_VALUE)) {
         if (path) return win_failed(path);
-        last = EBADF; return -1;
+        errno = EBADF; return -1;
     }
     static const struct { const char *name; int64_t value; } limits[] = {
         { "LINK_MAX", 1024 }, { "MAX_CANON", 255 }, { "MAX_INPUT", 255 }, { "NAME_MAX", 255 },
@@ -2039,7 +2064,7 @@ int sys_pathconf(const char *path, int fd, const char *name, int64_t *out) {
     };
     for (size_t i = 0; i < sizeof limits / sizeof limits[0]; i++)
         if (strcmp(limits[i].name, name) == 0) { *out = limits[i].value; return 0; }
-    last = EINVAL;
+    errno = EINVAL;
     return -1;
 }
 
@@ -2053,7 +2078,7 @@ int sys_nccs(void) { return TERMINAL_NCCS; }
 int sys_tcgetattr(int fd, int64_t *out) {
     HANDLE h = console_of(fd);
     DWORD mode;
-    if (!h || !GetConsoleMode(h, &mode)) { last = ENOTTY; return -1; }
+    if (!h || !GetConsoleMode(h, &mode)) { errno = ENOTTY; return -1; }
     out[0] = 0400 | 02000;                                          /* ICRNL IXON */
     out[1] = 01;                                                    /* OPOST */
     out[2] = 060 | 0200;                                            /* CS8 CREAD */
@@ -2072,22 +2097,22 @@ int sys_tcsetattr(int fd, int action, const int64_t *in) {
     (void)action;
     HANDLE h = console_of(fd);
     DWORD mode;
-    if (!h || !GetConsoleMode(h, &mode)) { last = ENOTTY; return -1; }
+    if (!h || !GetConsoleMode(h, &mode)) { errno = ENOTTY; return -1; }
     mode &= ~(DWORD)(ENABLE_ECHO_INPUT | ENABLE_LINE_INPUT | ENABLE_PROCESSED_INPUT);
     if (in[3] & 010) mode |= ENABLE_ECHO_INPUT;
     /* a console echoes only by lines */
     if (in[3] & 02) mode |= ENABLE_LINE_INPUT; else mode &= ~(DWORD)ENABLE_ECHO_INPUT;
     if (in[3] & 01) mode |= ENABLE_PROCESSED_INPUT;
-    return SetConsoleMode(h, mode) ? 0 : (last = EIO, -1);
+    return SetConsoleMode(h, mode) ? 0 : (errno = EIO, -1);
 }
 /* drain, flush, flow, break, get and set the group of the foreground */
 int64_t sys_tcop(int op, int fd, int64_t argument) {
     HANDLE h = console_of(fd);
-    if (!h) { last = ENOTTY; return -1; }
+    if (!h) { errno = ENOTTY; return -1; }
     switch (op) {
     case 0: return 0;
     case 1: if (argument != 1) FlushConsoleInputBuffer(h); return 0;   /* TCOFLUSH has nothing to flush */
-    default: last = ENOSYS; return -1;
+    default: errno = ENOSYS; return -1;
     }
 }
 /* SO_LINGER, as sys_posix.c has it: *seconds is -1 when off. */
@@ -2112,12 +2137,12 @@ int sys_socket_query(int fd, int what) {
     SOCK_OR_FAIL(s, fd);
     if (what == 0) return ioctlsocket(s->s, FIONREAD, &v) == 0 ? (int)v : wsa_failed();
     if (what == 1) return ioctlsocket(s->s, SIOCATMARK, &v) == 0 ? !v : wsa_failed();
-    last = EINVAL;
+    errno = EINVAL;
     return -1;
 }
 int sys_ftruncate(int fd, int64_t length) {
-    if (sock_of(fd)) { last = EINVAL; return -1; }
-    return _chsize_s(fd, length) == 0 ? 0 : failed();
+    if (sock_of(fd)) { errno = EINVAL; return -1; }
+    return _chsize_s(fd, length) == 0 ? 0 : -1;
 }
 /* kind, mode, inode, device, links, user, group, size, access, modification,
    change: the handle's file information (FileInfo). The owner of every file
@@ -2136,7 +2161,7 @@ int sys_stat_of(const char *path, int follow, int fd, int64_t out[11]) {
         if (info_of_path(native(path), follow, &fi) != 0) return -1;
     } else {
         HANDLE h = (HANDLE)_get_osfhandle(fd);
-        if (h == INVALID_HANDLE_VALUE) { last = EBADF; return -1; }
+        if (h == INVALID_HANDLE_VALUE) { errno = EBADF; return -1; }
         if (info_of(h, NULL, 0, &fi) != 0) return -1;
     }
     int64_t uid = sys_getuid(), gid = sys_getgid();
@@ -2161,7 +2186,7 @@ int sys_chmod(const char *path, int fd, int mode) {
     if (path) h = open_existing(native(path), FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES, 1);
     else {
         HANDLE own = sock_of(fd) ? INVALID_HANDLE_VALUE : (HANDLE)_get_osfhandle(fd);
-        if (own == INVALID_HANDLE_VALUE) { last = EBADF; return -1; }
+        if (own == INVALID_HANDLE_VALUE) { errno = EBADF; return -1; }
         h = ReOpenFile(own, FILE_READ_ATTRIBUTES | FILE_WRITE_ATTRIBUTES, SHARE_ALL, FILE_FLAG_BACKUP_SEMANTICS);
     }
     if (h == INVALID_HANDLE_VALUE) return win_failed(path ? native(path) : NULL);
@@ -2184,60 +2209,54 @@ int sys_chmod(const char *path, int fd, int mode) {
 int sys_chown(const char *path, int fd, int64_t uid, int64_t gid) {
     FileInfo fi;
     if (path) { if (info_of_path(native(path), 1, &fi) != 0) return -1; }
-    else if (!sock_of(fd) && (HANDLE)_get_osfhandle(fd) == INVALID_HANDLE_VALUE) { last = EBADF; return -1; }
+    else if (!sock_of(fd) && (HANDLE)_get_osfhandle(fd) == INVALID_HANDLE_VALUE) { errno = EBADF; return -1; }
     int64_t groups[256];
     int n = sys_getgroups(groups, 256);
     int group_ok = gid == -1 || gid == sys_getgid();
     for (int i = 0; i < n && !group_ok; i++) group_ok = groups[i] == gid;
-    if ((uid != -1 && uid != sys_getuid()) || !group_ok) { last = EPERM; return -1; }
+    if ((uid != -1 && uid != sys_getuid()) || !group_ok) { errno = EPERM; return -1; }
     return 0;
 }
 /* The user of the process, and no other: its name, its home (USERPROFILE)
    and its shell (COMSPEC), with the numbers of sys_getuid and sys_getgid.
    Another user is not found, with the error cleared, as getpwnam leaves it. */
-static char *pw_strings;
-const char *sys_getpw(const char *name, int64_t uid, int64_t out[2]) {
-    const char *me = current_user();
+char *sys_getpw(const char *name, int64_t uid, int64_t out[2]) {
     int64_t my_uid = sys_getuid(), my_gid = sys_getgid();
-    if (!me || my_uid < 0 || my_gid < 0) return NULL;
+    char *me = my_uid < 0 || my_gid < 0 ? NULL : current_user();
+    if (!me) return NULL;
+    int found = uid == my_uid;
     if (name) {
         WCHAR *wanted = text16(name, strlen(name), NULL), *actual = wanted ? text16(me, strlen(me), NULL) : NULL;
-        if (!wanted || !actual) { free(wanted); return NULL; }
-        int different = _wcsicmp(wanted, actual); free(wanted); free(actual);
-        if (different) { last = 0; return NULL; }
-    } else if (uid != my_uid) { last = 0; return NULL; }
-    const char *h = sys_getenv("USERPROFILE");
-    if (!h && last) return NULL;
-    char *home = text_alloc(strlen(h ? h : "") + 4);
-    if (!home) return NULL;
-    strcpy(home, h ? h : "");
-    const char *c = sys_getenv("COMSPEC");
-    if (!c && last) { free(home); return NULL; }
-    char *shell = text_alloc(strlen(c ? c : "") + 4);
-    if (!shell) { free(home); return NULL; }
-    strcpy(shell, c ? c : "");
-    const char *parts[3] = { me, home, shell };
-    size_t size = strlen(me) + strlen(home) + strlen(shell) + 4;
-    char *packed = text_alloc(size);
-    if (!packed) { free(home); free(shell); return NULL; }
-    size_t at = 0;
-    for (int i = 0; i < 3; i++) {
-        size_t k = strlen(parts[i]) + 1; memcpy(packed + at, parts[i], k); at += k;
+        if (!wanted || !actual) { free(wanted); free(me); return NULL; }
+        found = _wcsicmp(wanted, actual) == 0;
+        free(wanted); free(actual);
     }
-    packed[at] = 0;
-    free(home); free(shell); free(pw_strings); pw_strings = packed;
-    out[0] = my_uid; out[1] = my_gid; last = 0; return packed;
+    if (!found) { free(me); errno = 0; return NULL; }
+    char *home = sys_getenv("USERPROFILE");
+    if (!home && errno) { free(me); return NULL; }
+    char *shell = sys_getenv("COMSPEC");
+    if (!shell && errno) { free(me); free(home); return NULL; }
+    const char *parts[3] = { me, home ? home : "", shell ? shell : "" };
+    char *packed = text_alloc(strlen(parts[0]) + strlen(parts[1]) + strlen(parts[2]) + 4);
+    if (packed) {
+        size_t at = 0;
+        for (int i = 0; i < 3; i++) {
+            size_t k = strlen(parts[i]) + 1; memcpy(packed + at, parts[i], k); at += k;
+        }
+        packed[at] = 0;
+        out[0] = my_uid; out[1] = my_gid; errno = 0;
+    }
+    free(me); free(home); free(shell);
+    return packed;
 }
-/* A group of the process's token, by name or by number: its name and
-   number, and as its members the user of the process, the one member this
-   layer knows. Another group is not found, with the error cleared. */
-static char *gr_name, *gr_members;
-const char *sys_getgr(const char *name, int64_t gid, int64_t *id) {
+/* A group of the process's token, by name or by number: its name, and as its
+   members the user of the process, the one member this layer knows. Another group is not found, with the error cleared. */
+char *sys_getgr(const char *name, int64_t gid, int64_t *id) {
     TOKEN_GROUPS *g = token_info(TokenGroups);
     TOKEN_PRIMARY_GROUP *primary = token_info(TokenPrimaryGroup);
-    const char *me = current_user();
-    const char *found = NULL;
-    last = 0;
+    char *me = current_user();
+    char *found = NULL;
+    int e = 0;
     if (g && primary && me) {
         for (DWORD i = 0; i <= g->GroupCount && !found; i++) {
             PSID sid = i == 0 ? primary->PrimaryGroup : g->Groups[i - 1].Sid;
@@ -2245,39 +2264,35 @@ const char *sys_getgr(const char *name, int64_t gid, int64_t *id) {
             SID_NAME_USE use;
             LookupAccountSidW(NULL, sid, NULL, &an, NULL, &dn, &use);
             WCHAR *account = text_alloc((size_t)an * sizeof *account), *domain = text_alloc((size_t)dn * sizeof *domain);
-            if (!account || !domain) { free(account); free(domain); break; }
+            if (!account || !domain) { free(account); free(domain); e = ENOMEM; break; }
             if (!LookupAccountSidW(NULL, sid, account, &an, domain, &dn, &use)) { free(account); free(domain); continue; }
             free(domain);
             WCHAR *wanted = name ? text16(name, strlen(name), NULL) : NULL;
-            if (name && !wanted) { free(account); break; }
+            if (name && !wanted) { e = errno; free(account); break; }
             int match = name ? _wcsicmp(wanted, account) == 0 : gid == rid_of(sid);
             free(wanted);
             char *bytes = match ? text8(account, wcslen(account), NULL) : NULL;
             free(account);
             if (!match) continue;
-            if (!bytes) break;
-            size_t len = strlen(bytes);
-            char *gn = text_alloc(len + 2), *gm = text_alloc(strlen(me) + 2);
-            if (!gn || !gm) { free(gn); free(gm); free(bytes); break; }
-            memcpy(gn, bytes, len + 1); gn[len + 1] = 0; free(bytes);
-            strcpy(gm, me); gm[strlen(me) + 1] = 0;
-            free(gr_name); free(gr_members); gr_name = gn; gr_members = gm;
+            if (!bytes) { e = ENOMEM; break; }
+            size_t len = strlen(bytes), more = strlen(me);
+            found = text_alloc(len + more + 3);
+            if (!found) { free(bytes); e = ENOMEM; break; }
+            memcpy(found, bytes, len + 1); free(bytes);
+            memcpy(found + len + 1, me, more + 1);
+            found[len + more + 2] = 0;
             *id = rid_of(sid);
-            found = gr_name;
         }
     }
     free(g);
     free(primary);
+    free(me);
+    errno = e;
     return found;
 }
-const char *sys_group_members(void) { return gr_members; }
 
 /* The addresses of sockets are the bytes of a sockaddr of Winsock, which has
    the layout of POSIX's (family, then port and address). */
-static char address[128];
-static int address_length = 0;
-const char *sys_last_addr(void) { return address; }
-int sys_last_addr_len(void) { return address_length; }
 
 /* Sockets are made as socket() makes them, but not to be inherited by the
    programs this one starts (M7 hands on what a program asks for). A UDP
@@ -2308,9 +2323,10 @@ int sys_socket(int domain, int type, int protocol) {
    its name go again. Windows has no AF_UNIX datagrams, and POSIX no other
    families of pairs. */
 int sys_socketpair(int domain, int type, int protocol, int out[2]) {
-    static unsigned serial = 0;
-    if (domain != AF_UNIX) { last = EOPNOTSUPP; return -1; }
-    if (type != SOCK_STREAM) { last = EPROTONOSUPPORT; return -1; }
+    static unsigned pairs = 0;
+    unsigned serial = __atomic_fetch_add(&pairs, 1, __ATOMIC_RELAXED);
+    if (domain != AF_UNIX) { errno = EOPNOTSUPP; return -1; }
+    if (type != SOCK_STREAM) { errno = EPROTONOSUPPORT; return -1; }
     if (winsock() != 0) return -1;
     struct sockaddr_un name;
     memset(&name, 0, sizeof name);
@@ -2320,9 +2336,9 @@ int sys_socketpair(int domain, int type, int protocol, int out[2]) {
     char *dir = text8(temp, wcslen(temp), NULL); free(temp);
     if (!dir) return -1;
     int length = snprintf(name.sun_path, sizeof name.sun_path, "%srune-pair-%lu-%u", dir,
-                          (unsigned long)GetCurrentProcessId(), serial++);
+                          (unsigned long)GetCurrentProcessId(), serial);
     free(dir);
-    if (length < 0 || (size_t)length >= sizeof name.sun_path) { last = ENAMETOOLONG; return -1; }
+    if (length < 0 || (size_t)length >= sizeof name.sun_path) { errno = ENAMETOOLONG; return -1; }
     SOCKET listener = WSASocketW(AF_UNIX, SOCK_STREAM, protocol, NULL, 0, WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
     if (listener == INVALID_SOCKET) return wsa_failed();
     SOCKET a = INVALID_SOCKET, b = INVALID_SOCKET;
@@ -2358,12 +2374,6 @@ failed:
    lowest free port every time: a listener that closes and is made again
    gets the same port, and its connections meet those of the last one,
    which wait out TIME_WAIT (see sys_connect). */
-static unsigned next_random(void) {
-    static unsigned x = 0;
-    if (x == 0) x = (unsigned)GetTickCount() ^ ((unsigned)GetCurrentProcessId() << 16) ^ 0x9e3779b9u;
-    x ^= x << 13; x ^= x >> 17; x ^= x << 5;
-    return x;
-}
 int sys_bind(int fd, const char *addr, int n) {
     SOCK_OR_FAIL(s, fd);
     unsigned short family = 0, port = 1;
@@ -2462,7 +2472,7 @@ int sys_connect(int fd, const char *addr, int n) {
             }
             return 0;
         }
-        if (e == WSAEWOULDBLOCK) { last = EINPROGRESS; return -1; }
+        if (e == WSAEWOULDBLOCK) { errno = EINPROGRESS; return -1; }
         int again = e == WSAEADDRINUSE && !s->bound && s->domain >= 0 && tries < 16;
         if (e == WSAETIMEDOUT && bounded) e = WSAECONNREFUSED;
         if (again || (bounded && e == WSAECONNREFUSED)) {
@@ -2470,7 +2480,7 @@ int sys_connect(int fd, const char *addr, int n) {
             if (fresh != INVALID_SOCKET) { closesocket(s->s); s->s = fresh; }
             if (again && fresh != INVALID_SOCKET) continue;
         }
-        last = errno_of_wsa(e);
+        errno = errno_of_wsa(e);
         return -1;
     }
 }
@@ -2508,23 +2518,24 @@ static int64_t received(int r, int64_t n) {
     int e = WSAGetLastError();
     if (e == WSAESHUTDOWN) return 0;
     if (e == WSAEMSGSIZE) return clamp(n);
-    last = errno_of_wsa(e);
+    errno = errno_of_wsa(e);
     return -1;
 }
 int64_t sys_recv(int fd, char *buf, int64_t n, int flags) {
-    last = 0;
+    errno = 0;
     SOCK_OR_FAIL(s, fd);
     int64_t r = received(recv(s->s, buf, clamp(n), flags), n);
     /* the refusal a connected datagram socket hears, as POSIX names it */
-    if (r < 0 && s->type == SOCK_DGRAM && last == ECONNRESET) last = ECONNREFUSED;
+    if (r < 0 && s->type == SOCK_DGRAM && errno == ECONNRESET) errno = ECONNREFUSED;
     return r;
 }
-int64_t sys_recvfrom(int fd, char *buf, int64_t n, int flags) {
-    int len = sizeof address;
-    last = 0;
+int64_t sys_recvfrom(int fd, char *buf, int64_t n, int flags, SysAddr *from) {
+    int len = sizeof from->bytes;
+    from->length = 0;
+    errno = 0;
     SOCK_OR_FAIL(s, fd);
-    int64_t got = received(recvfrom(s->s, buf, clamp(n), flags, (struct sockaddr *)address, &len), n);
-    address_length = got < 0 ? 0 : len;
+    int64_t got = received(recvfrom(s->s, buf, clamp(n), flags, (struct sockaddr *)(void *)from->bytes, &len), n);
+    from->length = got < 0 ? 0 : len;
     return got;
 }
 int sys_shutdown(int fd, int how) {
@@ -2533,31 +2544,28 @@ int sys_shutdown(int fd, int how) {
 }
 /* the address of no name of the socket's family: what POSIX gives for a
    socket not yet bound, and for either end of a pair */
-static void unnamed(Sock *s) {
-    memset(address, 0, sizeof address);
+static void unnamed(const Sock *s, SysAddr *addr) {
+    memset(addr, 0, sizeof *addr);
     unsigned short family = (unsigned short)s->domain;
-    memcpy(address, &family, sizeof family);
-    address_length = s->domain == AF_INET ? (int)sizeof(struct sockaddr_in)
-                   : s->domain == AF_INET6 ? (int)sizeof(struct sockaddr_in6) : (int)sizeof family;
+    memcpy(addr->bytes, &family, sizeof family);
+    addr->length = s->domain == AF_INET ? (int)sizeof(struct sockaddr_in)
+                 : s->domain == AF_INET6 ? (int)sizeof(struct sockaddr_in6) : (int)sizeof family;
 }
-int sys_sock_name(int fd) {
-    int len = sizeof address;
+int sys_sock_name(int fd, SysAddr *addr) {
+    addr->length = sizeof addr->bytes;
     SOCK_OR_FAIL(s, fd);
-    if (s->pair) { unnamed(s); return 0; }
-    if (getsockname(s->s, (struct sockaddr *)address, &len) != 0) {
-        if (WSAGetLastError() == WSAEINVAL && s->domain >= 0) { unnamed(s); return 0; }
+    if (s->pair) { unnamed(s, addr); return 0; }
+    if (getsockname(s->s, (struct sockaddr *)(void *)addr->bytes, &addr->length) != 0) {
+        if (WSAGetLastError() == WSAEINVAL && s->domain >= 0) { unnamed(s, addr); return 0; }
         return wsa_failed();
     }
-    address_length = len;
     return 0;
 }
-int sys_sock_peer(int fd) {
-    int len = sizeof address;
+int sys_sock_peer(int fd, SysAddr *addr) {
+    addr->length = sizeof addr->bytes;
     SOCK_OR_FAIL(s, fd);
-    if (s->pair) { unnamed(s); return 0; }
-    if (getpeername(s->s, (struct sockaddr *)address, &len) != 0) return wsa_failed();
-    address_length = len;
-    return 0;
+    if (s->pair) { unnamed(s, addr); return 0; }
+    return getpeername(s->s, (struct sockaddr *)(void *)addr->bytes, &addr->length) == 0 ? 0 : wsa_failed();
 }
 
 /* SO_REUSEADDR of POSIX lets a socket bind an address that a connection
@@ -2598,78 +2606,78 @@ int sys_setsockopt(int fd, int level, int name, int value) {
     }
     return 0;
 }
-int sys_inet_addr(const char *host, int port) {
+int sys_inet_addr(const char *host, int port, SysAddr *addr) {
     struct sockaddr_in in;
     if (winsock() != 0) return -1;
     memset(&in, 0, sizeof in);
     in.sin_family = AF_INET;
     in.sin_port = htons((unsigned short)port);
     if (!host || !*host) in.sin_addr.s_addr = htonl(INADDR_ANY);
-    else if (inet_pton(AF_INET, host, &in.sin_addr) != 1) { last = EINVAL; return -1; }
-    memcpy(address, &in, sizeof in);
-    address_length = (int)sizeof in;
+    else if (inet_pton(AF_INET, host, &in.sin_addr) != 1) { errno = EINVAL; return -1; }
+    memcpy(addr->bytes, &in, sizeof in);
+    addr->length = (int)sizeof in;
     return 0;
 }
 /* no scope id is taken, as on POSIX */
-int sys_inet6_addr(const char *host, int port) {
+int sys_inet6_addr(const char *host, int port, SysAddr *addr) {
     struct sockaddr_in6 in6;
     if (winsock() != 0) return -1;
     memset(&in6, 0, sizeof in6);
     in6.sin6_family = AF_INET6;
     in6.sin6_port = htons((unsigned short)port);
     if (!host || !*host) in6.sin6_addr = in6addr_any;
-    else if (inet_pton(AF_INET6, host, &in6.sin6_addr) != 1) { last = EINVAL; return -1; }
-    memcpy(address, &in6, sizeof in6);
-    address_length = (int)sizeof in6;
+    else if (inet_pton(AF_INET6, host, &in6.sin6_addr) != 1) { errno = EINVAL; return -1; }
+    memcpy(addr->bytes, &in6, sizeof in6);
+    addr->length = (int)sizeof in6;
     return 0;
 }
-int sys_unix_addr(const char *path) {
+int sys_unix_addr(const char *path, SysAddr *addr) {
     struct sockaddr_un un;
     memset(&un, 0, sizeof un);
     un.sun_family = AF_UNIX;
     path = native(path);
-    if (strlen(path) >= sizeof un.sun_path) { last = ENAMETOOLONG; return -1; }
+    if (strlen(path) >= sizeof un.sun_path) { errno = ENAMETOOLONG; return -1; }
     strcpy(un.sun_path, path);
     size_t n = offsetof(struct sockaddr_un, sun_path) + strlen(path) + 1;
-    memcpy(address, &un, n);
-    address_length = (int)n;
+    memcpy(addr->bytes, &un, n);
+    addr->length = (int)n;
     return 0;
 }
 int sys_addr_family(const char *addr, int n) {
     unsigned short family;
-    if (n < (int)sizeof family) { last = EINVAL; return -1; }
+    if (n < (int)sizeof family) { errno = EINVAL; return -1; }
     memcpy(&family, addr, sizeof family);
     return family;
 }
-const char *sys_inet_parts(const char *addr, int n, int *port) {
-    static char result[INET_ADDRSTRLEN];
+char *sys_inet_parts(const char *addr, int n, int *port) {
+    char result[INET_ADDRSTRLEN];
     struct sockaddr_in in;
     if (n < (int)sizeof in || winsock() != 0) return NULL;
     memcpy(&in, addr, sizeof in);
     if (in.sin_family != AF_INET) return NULL;
     if (!inet_ntop(AF_INET, &in.sin_addr, result, sizeof result)) return NULL;
     *port = ntohs(in.sin_port);
-    return result;
+    return text(result);
 }
-const char *sys_inet6_parts(const char *addr, int n, int *port) {
-    static char result[INET6_ADDRSTRLEN];
+char *sys_inet6_parts(const char *addr, int n, int *port) {
+    char result[INET6_ADDRSTRLEN];
     struct sockaddr_in6 in6;
     if (n < (int)sizeof in6 || winsock() != 0) return NULL;
     memcpy(&in6, addr, sizeof in6);
     if (in6.sin6_family != AF_INET6) return NULL;
     if (!inet_ntop(AF_INET6, &in6.sin6_addr, result, sizeof result)) return NULL;
     *port = ntohs(in6.sin6_port);
-    return result;
+    return text(result);
 }
-const char *sys_unix_path(const char *addr, int n) {
+char *sys_unix_path(const char *addr, int n) {
     struct sockaddr_un un;
-    static char result[sizeof un.sun_path + 4];
+    char result[sizeof un.sun_path + 4];
     if (n < (int)offsetof(struct sockaddr_un, sun_path)) return NULL;
     memset(&un, 0, sizeof un);
     memcpy(&un, addr, (size_t)n < sizeof un ? (size_t)n : sizeof un);
     if (un.sun_family != AF_UNIX) return NULL;
     snprintf(result, sizeof result, "%s", un.sun_path);
-    return result;
+    return text(result);
 }
 /* The databases of hosts, protocols and services are Winsock's, which reads
    the files POSIX has under %SystemRoot%\System32\drivers\etc. An entry is
@@ -2695,7 +2703,7 @@ static void packed_text(Packed *b, const char *part) {
    there is no memory */
 static char *packed_done(Packed *b) {
     if (!b->bad && !b->p) { packed_text(b, ""); b->n = 0; }
-    if (b->bad) { free(b->p); last = ENOMEM; return NULL; }
+    if (b->bad) { free(b->p); errno = ENOMEM; return NULL; }
     b->p[b->n] = 0;
     return b->p;
 }
@@ -2711,7 +2719,7 @@ static char *pack_host(struct hostent *h) {
     if (!h) return NULL;
     size_t cap = 64, at = 0;
     char *dotted = malloc(cap);
-    if (!dotted) { last = ENOMEM; return NULL; }
+    if (!dotted) { errno = ENOMEM; return NULL; }
     dotted[0] = 0;
     if (h->h_addrtype == AF_INET && h->h_addr_list)
         for (char **a = h->h_addr_list; *a; a++) {
@@ -2720,7 +2728,7 @@ static char *pack_host(struct hostent *h) {
             size_t n = strlen(one);
             if (at + n + 2 > cap) {
                 char *bigger = realloc(dotted, cap = 2 * (at + n + 2));
-                if (!bigger) { free(dotted); last = ENOMEM; return NULL; }
+                if (!bigger) { free(dotted); errno = ENOMEM; return NULL; }
                 dotted = bigger;
             }
             if (at > 0) dotted[at++] = ' ';
@@ -2737,15 +2745,10 @@ char *sys_host_byname(const char *name) {
 char *sys_host_byaddr(const char *dotted) {
     struct in_addr in;
     if (winsock() != 0) return NULL;
-    if (inet_pton(AF_INET, dotted, &in) != 1) { last = EINVAL; return NULL; }
+    if (inet_pton(AF_INET, dotted, &in) != 1) { errno = EINVAL; return NULL; }
     return pack_host(gethostbyaddr((const char *)&in, sizeof in, AF_INET));
 }
-char *sys_hostname(void) {
-    WCHAR *w = config16(4);
-    if (!w) return NULL;
-    char *out = text8(w, wcslen(w), NULL); free(w);
-    return out;
-}
+char *sys_hostname(void) { return config8(4); }
 static char *pack_proto(struct protoent *p) {
     if (!p) return NULL;
     char number[32];
@@ -2785,7 +2788,7 @@ char *sys_serv_byport(int port, const char *protocol) {
    of them: the quirks this layer already irons out for the Basis (a pair,
    a bound port, a connect on the loopback interface) are ironed out the
    same way, by going through sys_socket, sys_bind and sys_connect. Every
-   call gives r >= 0 or -e and leaves `last` alone where it can. */
+   call gives r >= 0 or -e and leaves errno alone where it can. */
 /* The options of Winsock that mingw-w64's headers do not name, as ws2ipdef.h
    of the Windows SDK numbers them (IPPROTO_TCP; Windows 10 1709 and later
    for the counts and the interval) */
@@ -2810,8 +2813,8 @@ static int net_fail(int e) {
 }
 static int net_wsa(int e) { return net_fail(errno_of_wsa(e)); }
 #define NET_WSA() net_wsa(WSAGetLastError())
-/* what a call of this layer's left in last */
-static int net_last(void) { return net_fail(last); }
+/* what a call of this layer's left in errno */
+static int net_last(void) { return net_fail(errno); }
 #define NET_SOCK(s, h) Sock *s = sock_of(h); if (!s) return -ENOTSOCK
 
 static void net_put16(unsigned char *p, unsigned v) { p[0] = (unsigned char)(v >> 8); p[1] = (unsigned char)v; }
@@ -3147,11 +3150,13 @@ static void net_tlv_int(NetOut *o, int type, int value) {
 }
 /* WSARecvMsg, an extension of Winsock's, through its pointer */
 static LPFN_WSARECVMSG net_wsarecvmsg(SOCKET s) {
-    static LPFN_WSARECVMSG f = NULL;
+    static LPFN_WSARECVMSG found = NULL;   /* the same whichever thread asks for it */
+    LPFN_WSARECVMSG f = __atomic_load_n(&found, __ATOMIC_RELAXED);
     if (!f) {
         GUID g = WSAID_WSARECVMSG;
         DWORD bytes = 0;
-        if (WSAIoctl(s, SIO_GET_EXTENSION_FUNCTION_POINTER, &g, sizeof g, &f, sizeof f, &bytes, NULL, NULL) != 0) f = NULL;
+        if (WSAIoctl(s, SIO_GET_EXTENSION_FUNCTION_POINTER, &g, sizeof g, &f, sizeof f, &bytes, NULL, NULL) != 0) return NULL;
+        __atomic_store_n(&found, f, __ATOMIC_RELAXED);
     }
     return f;
 }
@@ -3570,10 +3575,10 @@ int sys_net_getopt_bytes(int h, int opt, char *out, int cap) {
 /* ---- waiting: WSAPoll, which nothing interrupts, in slices of 50 ms
    where the user's interrupt is caught */
 static int64_t net_now_us(void) { return sys_clock_ns() / 1000; }
-static int net_slice(int64_t deadline) {
+static int net_slice(int64_t deadline, const volatile int *interrupt) {
     int64_t left = deadline < 0 ? -1 : deadline - net_now_us();
     int ms = left < 0 && deadline < 0 ? -1 : left <= 0 ? 0 : left / 1000 >= INT_MAX ? INT_MAX : (int)((left + 999) / 1000);
-    if (interrupt_flag && (ms < 0 || ms > 50)) ms = 50;
+    if (interrupt && (ms < 0 || ms > 50)) ms = 50;
     return ms;
 }
 static short net_wsapoll_events(int events) {
@@ -3591,19 +3596,19 @@ static int net_wsapoll_seen(short r) {
     return e;
 }
 
-int sys_net_wait(int h, int events, int64_t microseconds) {
+int sys_net_wait(int h, int events, int64_t microseconds, const volatile int *interrupt) {
     WSAPOLLFD p;
     int64_t deadline = microseconds < 0 ? -1 : net_now_us() + microseconds;
-    int was = interrupt_flag ? (*interrupt_flag & 1) : 0;
+    int was = interrupted(interrupt);
     NET_SOCK(s, h);
     for (;;) {
         p.fd = s->s;
         p.events = net_wsapoll_events(events);
         p.revents = 0;
-        int k = WSAPoll(&p, 1, net_slice(deadline));
+        int k = WSAPoll(&p, 1, net_slice(deadline, interrupt));
         if (k == SOCKET_ERROR) return NET_WSA();
         if (k > 0) return net_wsapoll_seen(p.revents);
-        if (interrupt_flag && (*interrupt_flag & 1) && !was) return -EINTR;
+        if (!was && interrupted(interrupt)) return -EINTR;
         if (deadline >= 0 && net_now_us() >= deadline) return 0;
         s = sock_of(h);
         if (!s) return -EBADF;
@@ -3612,34 +3617,19 @@ int sys_net_wait(int h, int events, int64_t microseconds) {
 
 /* Pollers: the handles, their events and tokens, asked with WSAPoll at
    each wait (a socket may be made again under its handle: sys_connect) */
-typedef struct { int used, n, cap; int *hs, *events, *tokens; } NetPoller;
-static NetPoller *net_pollers;
-static int net_npollers, net_pollers_cap;
-static NetPoller *net_poller(int p) {
-    return p >= 0 && p < net_npollers && net_pollers[p].used ? &net_pollers[p] : NULL;
-}
+typedef struct { int n, cap; int *hs, *events, *tokens; } NetPoller;
+static Table net_pollers;
 
 int sys_net_poller_new(int portable) {
-    int i;
     (void)portable;
-    for (i = 0; i < net_npollers; i++) if (!net_pollers[i].used) break;
-    if (i == net_npollers) {
-        if (net_npollers == net_pollers_cap) {
-            int cap = net_pollers_cap ? net_pollers_cap * 2 : 8;
-            NetPoller *bigger = realloc(net_pollers, (size_t)cap * sizeof *bigger);
-            if (!bigger) return -ENOMEM;
-            net_pollers = bigger;
-            net_pollers_cap = cap;
-        }
-        net_pollers[net_npollers++].used = 0;
-    }
-    memset(&net_pollers[i], 0, sizeof net_pollers[i]);
-    net_pollers[i].used = 1;
+    NetPoller *q = calloc(1, sizeof *q);
+    int i = q ? table_put(&net_pollers, -1, q) : -1;
+    if (i < 0) { free(q); return -ENOMEM; }
     return i;
 }
 
 int sys_net_poller_ctl(int p, int h, int events, int token) {
-    NetPoller *q = net_poller(p);
+    NetPoller *q = table_look(&net_pollers, p, 0);
     int i;
     if (!q) return -EBADF;
     if (token < 0) return -EINVAL;
@@ -3671,12 +3661,12 @@ int sys_net_poller_ctl(int p, int h, int events, int token) {
     return 0;
 }
 
-int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds) {
-    NetPoller *q = net_poller(p);
+int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds, const volatile int *interrupt) {
+    NetPoller *q = table_look(&net_pollers, p, 0);
     unsigned char *o = (unsigned char *)out;
     int max = cap / 8;
     int64_t deadline = microseconds < 0 ? -1 : net_now_us() + microseconds;
-    int was = interrupt_flag ? (*interrupt_flag & 1) : 0;
+    int was = interrupted(interrupt);
     if (!q) return -EBADF;
     if (max <= 0) return -EINVAL;
     WSAPOLLFD *items = malloc((size_t)(q->n > 0 ? q->n : 1) * sizeof *items);
@@ -3697,7 +3687,7 @@ int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds) {
             which[m++] = i;
         }
         if (got > 0) { free(items); free(which); return got; }
-        int slice = net_slice(deadline), k;
+        int slice = net_slice(deadline, interrupt), k;
         if (m > 0) k = WSAPoll(items, (ULONG)m, slice);
         else { if (slice < 0) slice = 50; Sleep((DWORD)slice); k = 0; }
         if (k == SOCKET_ERROR) { int e = WSAGetLastError(); free(items); free(which); return net_wsa(e); }
@@ -3712,26 +3702,26 @@ int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds) {
             free(which);
             return got;
         }
-        if ((interrupt_flag && (*interrupt_flag & 1) && !was) || (deadline >= 0 && net_now_us() >= deadline)) {
-            int interrupted = interrupt_flag && (*interrupt_flag & 1) && !was;
+        int stopped = !was && interrupted(interrupt);
+        if (stopped || (deadline >= 0 && net_now_us() >= deadline)) {
             free(items);
             free(which);
-            return interrupted ? -EINTR : 0;
+            return stopped ? -EINTR : 0;
         }
     }
 }
 
 int sys_net_poller_close(int p) {
-    NetPoller *q = net_poller(p);
+    NetPoller *q = table_look(&net_pollers, p, 1);
     if (!q) return -EBADF;
     free(q->hs);
     free(q->events);
     free(q->tokens);
-    memset(q, 0, sizeof *q);
+    free(q);
     return 0;
 }
 
-int sys_net_poller_backend(int p) { return net_poller(p) ? 2 : -EBADF; }
+int sys_net_poller_backend(int p) { return table_look(&net_pollers, p, 0) ? 2 : -EBADF; }
 
 /* ---- names */
 typedef struct { unsigned char *p; size_t at, cap; int failed; } NetBuf;
@@ -4013,22 +4003,41 @@ int sys_net_icmp_echo(const char *addr, int an, const char *payload, int pn, int
 #define SIGNALLED_BY 0xE0520000u
 int sys_fork(void) { return fail(); }
 
-typedef struct { DWORD pid; HANDLE process; HANDLE job; } Child;   /* job: sys_spawn_with's group, or NULL */
-static Child *children = NULL;
-static int nchildren = 0, children_cap = 0;
-static int add_child(DWORD pid, HANDLE process) {
-    if (nchildren == children_cap) {
-        int cap = children_cap ? children_cap * 2 : 16;
-        Child *bigger = realloc(children, (size_t)cap * sizeof *children);
-        if (!bigger) return -1;
-        children = bigger;
-        children_cap = cap;
-    }
-    children[nchildren].pid = pid;
-    children[nchildren].process = process;
-    children[nchildren].job = NULL;
-    nchildren++;
-    return 0;
+typedef struct Child {
+    struct Child *next;
+    DWORD pid;
+    HANDLE process, job;   /* job: sys_spawn_with's group, or NULL */
+    int holds;             /* the list's, and one for each call that uses it now */
+} Child;
+static Child *children;    /* the latest first; table_lock's, with the holds */
+
+/* the child of that number, held, or NULL */
+static Child *child_find(int64_t pid) {
+    TABLE_HOLD();
+    Child *c = children;
+    while (c && (int64_t)c->pid != pid) c = c->next;
+    if (c) c->holds++;
+    TABLE_LET_GO();
+    return c;
+}
+static void child_drop(Child *c) {
+    TABLE_HOLD();
+    int holds = --c->holds;
+    TABLE_LET_GO();
+    if (holds > 0) return;
+    CloseHandle(c->process);
+    if (c->job) CloseHandle(c->job);
+    free(c);
+}
+/* off the list, the hold its caller's as before; 0 where another thread
+   was first */
+static int child_take(Child *c) {
+    int there = 0;
+    TABLE_HOLD();
+    for (Child **at = &children; *at; at = &(*at)->next)
+        if (*at == c) { *at = c->next; c->holds--; there = 1; break; }
+    TABLE_LET_GO();
+    return there;
 }
 
 /* The command line of Windows, which the program splits into arguments
@@ -4038,7 +4047,7 @@ static char *command_line(char *const argv[]) {
     size_t cap = 16;
     for (char *const *a = argv; *a; a++) {
         size_t n = strlen(*a);
-        if (n > (SIZE_MAX - cap - 3) / 2) { last = E2BIG; return NULL; }
+        if (n > (SIZE_MAX - cap - 3) / 2) { errno = E2BIG; return NULL; }
         cap += 2 * n + 3;
     }
     char *line = malloc(cap), *o = line;
@@ -4065,13 +4074,8 @@ static char *command_line(char *const argv[]) {
    has none; searched for on PATH when search is set and it has no
    directory. out gets it; 0, or -1 with ENOENT. */
 static char *env_copy(const char *key, const char *fallback) {
-    const char *v = sys_getenv(key);
-    if (!v && last) return NULL;
-    if (!v) v = fallback;
-    if (!v) return NULL;
-    char *out = text_alloc(strlen(v) + 1);
-    if (out) strcpy(out, v);
-    return out;
+    char *v = sys_getenv(key);
+    return v || errno || !fallback ? v : text(fallback);
 }
 static int find_program(const char *path, int search, char **out) {
     char *exts = env_copy("PATHEXT", ".COM;.EXE;.BAT;.CMD");
@@ -4114,7 +4118,7 @@ static int find_program(const char *path, int search, char **out) {
         if (!dirs || !end) break;
         d = end + 1;
     }
-    free(exts); free(dirs); last = error; return -1;
+    free(exts); free(dirs); errno = error; return -1;
 }
 /* CreateProcessW expects names in case-insensitive ordinal UTF-16 order.
    Compare names, not values, and keep the caller's order for duplicate names.
@@ -4132,7 +4136,7 @@ static WCHAR *environment_order(WCHAR *block, size_t units) {
     for (WCHAR *p = block; *p; p += wcslen(p) + 1) count++;
     if (count < 2) return block;
     if (count > SIZE_MAX / sizeof(EnvEntry)) {
-        free(block); last = ENOMEM; SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL;
+        free(block); errno = ENOMEM; SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL;
     }
     EnvEntry *entries = text_alloc(count * sizeof *entries);
     WCHAR *out = entries ? text_alloc(units * sizeof *out) : NULL;
@@ -4141,7 +4145,7 @@ static WCHAR *environment_order(WCHAR *block, size_t units) {
     for (size_t i = 0; i < count; i++) {
         WCHAR *equals = wcschr(p + (*p == L'='), L'=');
         size_t n = equals ? (size_t)(equals - p) : wcslen(p);
-        if (n > INT_MAX) { free(block); free(entries); free(out); last = E2BIG; return NULL; }
+        if (n > INT_MAX) { free(block); free(entries); free(out); errno = E2BIG; return NULL; }
         entries[i] = (EnvEntry){p, (int)n, i};
         p += wcslen(p) + 1;
     }
@@ -4161,52 +4165,53 @@ static HANDLE handle_of(int fd) {
     return s ? (HANDLE)s->s : (HANDLE)_get_osfhandle(fd);
 }
 /* Start the program; its process handle is kept as a child's, and a job,
-   when one is given, gets it before it runs. extra, when given, is an
-   inheritable handle the program inherits besides its standard ones. */
-static int64_t spawn(const char *path, char *const argv[], char *const envp[], int search,
+   when one is given, gets it before it runs and is the child's from then
+   on. extra, when given, is an inheritable handle the program inherits
+   besides its standard ones. The child, held, or NULL. */
+static Child *spawn(const char *path, char *const argv[], char *const envp[], int search,
                      const int fds[3], HANDLE job, const char *raw, HANDLE extra, const char *dir, DWORD more, HANDLE pseudoconsole) {
     /* raw: a command line given whole, for a program that reads it its own
        way (cmd.exe). Windows takes 32767 characters at most, which is
        E2BIG before the program is looked for, as execve counts the
        arguments before it opens the file. */
     char *line = raw ? _strdup(raw) : command_line(argv);
-    if (!line) { last = ENOMEM; return -1; }
+    if (!line) { errno = ENOMEM; return NULL; }
     size_t units;
     WCHAR *wline = text16(line, strlen(line), &units);
-    if (!wline) { free(line); return -1; }
-    if (units > 32766) { free(wline); free(line); last = E2BIG; return -1; }
+    if (!wline) { free(line); return NULL; }
+    if (units > 32766) { free(wline); free(line); errno = E2BIG; return NULL; }
     char *program = NULL;
-    if (find_program(native(path), search, &program) != 0) { free(wline); free(line); return -1; }
+    if (find_program(native(path), search, &program) != 0) { free(wline); free(line); return NULL; }
     const char *dot = strrchr(program, '.');
     int batch = !raw && dot && (_stricmp(dot, ".bat") == 0 || _stricmp(dot, ".cmd") == 0);
     char *comspec = NULL;
     if (batch) {
         comspec = env_copy("COMSPEC", "C:\\Windows\\System32\\cmd.exe");
         char *wrapped = comspec ? text_alloc(strlen(line) + strlen(program) + 32) : NULL;
-        if (!wrapped) { free(program); free(comspec); free(wline); free(line); return -1; }
+        if (!wrapped) { free(program); free(comspec); free(wline); free(line); return NULL; }
         sprintf(wrapped, "cmd /d /s /c \"\"%s\" %s\"", program, strchr(line, ' ') ? strchr(line, ' ') + 1 : "");
         free(line); line = wrapped; free(wline);
         wline = text16(line, strlen(line), &units);
         if (!wline || units > 32766) {
             free(program); free(comspec); free(wline); free(line);
-            if (wline) last = E2BIG;
-            return -1;
+            if (wline) errno = E2BIG;
+            return NULL;
         }
     }
     WCHAR *app = path16(comspec ? comspec : program);
     WCHAR *directory = app && dir ? path16(dir) : NULL;
     free(program); free(comspec); free(line);
-    if (!app || (dir && !directory)) { free(app); free(directory); free(wline); return -1; }
+    if (!app || (dir && !directory)) { free(app); free(directory); free(wline); return NULL; }
     WCHAR *block = NULL;
     if (envp) {
         size_t size = 2;
         for (char *const *e = envp; *e; e++) {
             size_t n = strlen(*e) + 1;
-            if (n > SIZE_MAX - size) { free(app); free(directory); free(wline); last = E2BIG; return -1; }
+            if (n > SIZE_MAX - size) { free(app); free(directory); free(wline); errno = E2BIG; return NULL; }
             size += n;
         }
         char *bytes = text_alloc(size);
-        if (!bytes) { free(app); free(directory); free(wline); return -1; }
+        if (!bytes) { free(app); free(directory); free(wline); return NULL; }
         char *o = bytes;
         for (char *const *e = envp; *e; e++) { strcpy(o, *e); o += strlen(*e) + 1; }
         *o++ = 0;
@@ -4215,7 +4220,7 @@ static int64_t spawn(const char *path, char *const argv[], char *const envp[], i
         block = text16(bytes, (size_t)(o - bytes), &block_units);
         if (block) block = environment_order(block, block_units);
         free(bytes);
-        if (!block) { free(app); free(directory); free(wline); return -1; }
+        if (!block) { free(app); free(directory); free(wline); return NULL; }
     }
     /* the three handles, as inheritable copies, and only they inherited --
        with the interrupt's event the child's environment names (sys.h,
@@ -4248,6 +4253,7 @@ static int64_t spawn(const char *path, char *const argv[], char *const envp[], i
     DWORD attribute_count = pseudoconsole ? 2 : 1;
     InitializeProcThreadAttributeList(NULL, attribute_count, 0, &size);
     LPPROC_THREAD_ATTRIBUTE_LIST attributes = malloc(size);
+    Child *child = text_alloc(sizeof *child);
     STARTUPINFOEXW si;
     memset(&si, 0, sizeof si);
     si.StartupInfo.cb = sizeof si;
@@ -4259,7 +4265,7 @@ static int64_t spawn(const char *path, char *const argv[], char *const envp[], i
     si.StartupInfo.hStdInput = pseudoconsole ? NULL : std[0];
     si.StartupInfo.hStdOutput = pseudoconsole ? NULL : std[1];
     si.StartupInfo.hStdError = pseudoconsole ? NULL : std[2];
-    int ok = attributes && InitializeProcThreadAttributeList(attributes, attribute_count, 0, &size);
+    int ok = child && attributes && InitializeProcThreadAttributeList(attributes, attribute_count, 0, &size);
     if (ok && nlist > 0)
         ok = UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, list,
                                        (SIZE_T)nlist * sizeof(HANDLE), NULL, NULL);
@@ -4276,19 +4282,34 @@ static int64_t spawn(const char *path, char *const argv[], char *const envp[], i
     if (attributes) { DeleteProcThreadAttributeList(attributes); free(attributes); }
     free(app); free(directory); free(wline); free(block);
     if (!ok) {
-        last = error == ERROR_BAD_EXE_FORMAT ? ENOEXEC : errno_of_win(error);
-        return -1;
+        free(child);
+        errno = error == ERROR_BAD_EXE_FORMAT ? ENOEXEC : errno_of_win(error);
+        return NULL;
     }
     if (job) {
         AssignProcessToJobObject(job, pi.hProcess);
         ResumeThread(pi.hThread);
     }
     CloseHandle(pi.hThread);
-    if (add_child(pi.dwProcessId, pi.hProcess) != 0) { last = ENOMEM; return -1; }
-    return (int64_t)pi.dwProcessId;
+    child->pid = pi.dwProcessId;
+    child->process = pi.hProcess;
+    child->job = job;
+    child->holds = 2;
+    TABLE_HOLD();
+    child->next = children;
+    children = child;
+    TABLE_LET_GO();
+    return child;
+}
+/* the number of a child just started, let go; -1 for none */
+static int64_t started(Child *c) {
+    if (!c) return -1;
+    int64_t pid = (int64_t)c->pid;
+    child_drop(c);
+    return pid;
 }
 int64_t sys_spawn(const char *path, char *const argv[], char *const envp[], int search, const int fds[3]) {
-    return spawn(path, argv, envp, search, fds, NULL, NULL, NULL, NULL, 0, NULL);
+    return started(spawn(path, argv, envp, search, fds, NULL, NULL, NULL, NULL, 0, NULL));
 }
 
 /* How a process ended, as waitpid tells it: 0 exited with a status, or 1
@@ -4307,58 +4328,92 @@ static void status_of(DWORD code, int64_t out[2]) {
     if (signal) { out[0] = 1; out[1] = signal; }
     else { out[0] = 0; out[1] = (int64_t)(code & 0xFF); }
 }
-/* a child that has ended: its status, its processor time added to the
-   children's, and its handle closed */
-static void reap_child(int i, int64_t out[3]) {
+/* a child that has ended and was taken: its status, all 32 bits of its code
+   too, its processor time added to the children's, and the hold given up */
+static DWORD reap_child(Child *it, int64_t out[3]) {
     DWORD code = 0;
-    GetExitCodeProcess(children[i].process, &code);
+    GetExitCodeProcess(it->process, &code);
     FILETIME c, e, k, u;
-    if (GetProcessTimes(children[i].process, &c, &e, &k, &u)) {
+    if (GetProcessTimes(it->process, &c, &e, &k, &u)) {
+        TABLE_HOLD();
         children_user += of_filetime(u);
         children_sys += of_filetime(k);
+        TABLE_LET_GO();
     }
-    out[0] = (int64_t)children[i].pid;
+    out[0] = (int64_t)it->pid;
     status_of(code, out + 1);
-    CloseHandle(children[i].process);
-    if (children[i].job) CloseHandle(children[i].job);
-    children[i] = children[--nchildren];
+    child_drop(it);
+    return code;
 }
 /* waitpid: a child by its number, or any (-1; a group, which Windows does
    not have, is taken for all of them); WNOHANG (1) does not wait, and says
    0 when none has ended. */
-/* the child that has ended, as an index: the one of that number, or any
-   (-1, or a group); -2 when none has and nohang, -1 on failure */
-static int ended(int64_t pid, int nohang) {
-    if (pid > 0) {
-        int i;
-        for (i = 0; i < nchildren; i++) if ((int64_t)children[i].pid == pid) break;
-        if (i == nchildren) { last = ECHILD; return -1; }
-        DWORD r = WaitForSingleObject(children[i].process, nohang ? 0 : INFINITE);
-        if (r == WAIT_TIMEOUT) return -2;
-        if (r != WAIT_OBJECT_0) return win_failed(NULL);
-        return i;
+/* one of these children has ended: its index; -2 when none has in the time,
+   -1 on failure. WaitForMultipleObjects takes 64 at a time. */
+static int any_ended(Child *const *list, int n, DWORD wait) {
+    if (n > MAXIMUM_WAIT_OBJECTS) wait = 0;
+    for (int from = 0; from < n; from += MAXIMUM_WAIT_OBJECTS) {
+        int k = n - from < MAXIMUM_WAIT_OBJECTS ? n - from : MAXIMUM_WAIT_OBJECTS;
+        HANDLE hs[MAXIMUM_WAIT_OBJECTS];
+        for (int i = 0; i < k; i++) hs[i] = list[from + i]->process;
+        DWORD r = WaitForMultipleObjects((DWORD)k, hs, FALSE, wait);
+        if (r < WAIT_OBJECT_0 + (DWORD)k) return from + (int)(r - WAIT_OBJECT_0);
+        if (r == WAIT_FAILED) return win_failed(NULL);
     }
-    if (nchildren == 0) { last = ECHILD; return -1; }
+    return -2;
+}
+/* the children there are now, held, malloc'd, and how many; the count is
+   -1 on failure */
+static Child **all_children(int *n) {
+    TABLE_HOLD();
+    int count = 0;
+    for (Child *c = children; c; c = c->next) count++;
+    Child **list = count > 0 ? malloc((size_t)count * sizeof *list) : NULL;
+    *n = count > 0 && !list ? -1 : 0;
+    if (list) for (Child *c = children; c; c = c->next) { c->holds++; list[(*n)++] = c; }
+    TABLE_LET_GO();
+    if (*n < 0) errno = ENOMEM;
+    return list;
+}
+/* the child that has ended, taken off the list and held: the one of that
+   number, or any (-1, or a group): 1; 0 when none has and nohang, -1 on
+   failure */
+static int ended(int64_t pid, int nohang, Child **out) {
+    if (pid > 0) {
+        Child *c = child_find(pid);
+        if (!c) { errno = ECHILD; return -1; }
+        DWORD r = WaitForSingleObject(c->process, nohang ? 0 : INFINITE);
+        int e = r == WAIT_TIMEOUT ? 0 : r != WAIT_OBJECT_0 ? errno_of_win(GetLastError()) : child_take(c) ? -1 : ECHILD;
+        if (e < 0) { *out = c; return 1; }
+        child_drop(c);
+        errno = e;
+        return e == 0 ? 0 : -1;
+    }
     for (;;) {
-        /* WaitForMultipleObjects takes 64 at a time */
-        for (int from = 0; from < nchildren; from += MAXIMUM_WAIT_OBJECTS) {
-            int n = nchildren - from < MAXIMUM_WAIT_OBJECTS ? nchildren - from : MAXIMUM_WAIT_OBJECTS;
-            HANDLE hs[MAXIMUM_WAIT_OBJECTS];
-            for (int k = 0; k < n; k++) hs[k] = children[from + k].process;
-            DWORD wait = nohang || nchildren > MAXIMUM_WAIT_OBJECTS ? 0 : INFINITE;
-            DWORD r = WaitForMultipleObjects((DWORD)n, hs, FALSE, wait);
-            if (r < WAIT_OBJECT_0 + (DWORD)n) return from + (int)(r - WAIT_OBJECT_0);
-            if (r == WAIT_FAILED) return win_failed(NULL);
-        }
-        if (nohang) return -2;
-        Sleep(10);
+        /* the wait ends each second, to look for a child that another
+           thread has started since */
+        int n;
+        Child **list = all_children(&n);
+        if (n <= 0) { if (n == 0) errno = ECHILD; return -1; }
+        int i = any_ended(list, n, nohang ? 0 : 1000);
+        int mine = i >= 0 && child_take(list[i]);
+        int e = errno;
+        for (int k = 0; k < n; k++) if (mine && k == i) *out = list[k]; else child_drop(list[k]);
+        int many = n > MAXIMUM_WAIT_OBJECTS;
+        free(list);
+        errno = e;
+        if (mine) return 1;
+        if (i == -1) return -1;
+        if (i == -2 && nohang) return 0;
+        if (i == -2 && many) Sleep(10);
     }
 }
 int sys_waitpid(int64_t pid, int flags, int64_t out[3]) {
-    int i = ended(pid, flags & 1);
-    if (i == -2) { out[0] = 0; out[1] = out[2] = 0; return 0; }
-    if (i < 0) return -1;
-    reap_child(i, out);
+    Child *c;
+    out[0] = out[1] = out[2] = 0;
+    int r = ended(pid, flags & 1, &c);
+    if (r <= 0) return r;
+    reap_child(c, out);
     return 0;
 }
 
@@ -4389,11 +4444,9 @@ int64_t sys_spawn_with(const char *path, char *const argv[], char *const envp[],
             return win_failed(NULL);
         }
     }
-    int64_t pid = spawn(path, argv, envp, search, fds, job, NULL, NULL, dir, group ? CREATE_NEW_PROCESS_GROUP : 0, NULL);
-    if (pid < 0) { if (job) CloseHandle(job); return -1; }
-    for (int i = 0; i < nchildren; i++) if ((int64_t)children[i].pid == pid) { children[i].job = job; job = NULL; break; }
-    if (job) CloseHandle(job);
-    return pid;
+    Child *c = spawn(path, argv, envp, search, fds, job, NULL, NULL, dir, group ? CREATE_NEW_PROCESS_GROUP : 0, NULL);
+    if (!c && job) CloseHandle(job);
+    return started(c);
 }
 
 /* ConPTY is resolved dynamically, so Windows without it still starts Rune
@@ -4403,35 +4456,22 @@ int64_t sys_spawn_with(const char *path, char *const argv[], char *const envp[],
 typedef HRESULT (WINAPI *PtyCreate)(COORD, HANDLE, HANDLE, DWORD, HANDLE *);
 typedef HRESULT (WINAPI *PtyResize)(HANDLE, COORD);
 typedef void (WINAPI *PtyClose)(HANDLE);
-static PtyCreate pty_create;
-static PtyResize pty_resize;
-static PtyClose pty_close;
+typedef struct { PtyCreate create; PtyResize resize; PtyClose close; } PtyCalls;
 typedef struct { HANDLE console; int reader, writer; } PtySession;
-static PtySession *pty_sessions;
-static int pty_length;
-static int pty_functions(void) {
+static Table pty_sessions;
+static int pty_functions(PtyCalls *pty) {
     HMODULE kernel = GetModuleHandleA("kernel32.dll");
-    pty_create = (PtyCreate)(void *)GetProcAddress(kernel, "CreatePseudoConsole");
-    pty_resize = (PtyResize)(void *)GetProcAddress(kernel, "ResizePseudoConsole");
-    pty_close = (PtyClose)(void *)GetProcAddress(kernel, "ClosePseudoConsole");
-    if (!pty_create || !pty_resize || !pty_close) { last = ENOSYS; return -1; }
+    pty->create = (PtyCreate)(void *)GetProcAddress(kernel, "CreatePseudoConsole");
+    pty->resize = (PtyResize)(void *)GetProcAddress(kernel, "ResizePseudoConsole");
+    pty->close = (PtyClose)(void *)GetProcAddress(kernel, "ClosePseudoConsole");
+    if (!pty->create || !pty->resize || !pty->close) { errno = ENOSYS; return -1; }
     return 0;
-}
-static int pty_slot(void) {
-    for (int i = 0; i < pty_length; i++) if (!pty_sessions[i].console) return i;
-    if (pty_length == INT_MAX) { last = EMFILE; return -1; }
-    PtySession *next = realloc(pty_sessions, (size_t)(pty_length + 1) * sizeof *next);
-    if (!next) { last = ENOMEM; return -1; }
-    pty_sessions = next;
-    memset(&pty_sessions[pty_length], 0, sizeof *next);
-    return pty_length++;
 }
 int64_t sys_pty_spawn(const char *path, char *const argv[], char *const envp[], const char *dir,
                       int columns, int rows, int out[3]) {
-    if (columns < 1 || columns > 32767 || rows < 1 || rows > 32767) { last = EINVAL; return -1; }
-    if (pty_functions() != 0) return -1;
-    int slot = pty_slot();
-    if (slot < 0) return -1;
+    if (columns < 1 || columns > 32767 || rows < 1 || rows > 32767) { errno = EINVAL; return -1; }
+    PtyCalls pty;
+    if (pty_functions(&pty) != 0) return -1;
     HANDLE input_read = NULL, input_write = NULL, output_read = NULL, output_write = NULL;
     if (!CreatePipe(&input_read, &input_write, NULL, 65536) ||
         !CreatePipe(&output_read, &output_write, NULL, 65536)) {
@@ -4440,76 +4480,92 @@ int64_t sys_pty_spawn(const char *path, char *const argv[], char *const envp[], 
         if (input_write) CloseHandle(input_write);
         if (output_read) CloseHandle(output_read);
         if (output_write) CloseHandle(output_write);
-        last = errno_of_win(error); return -1;
+        errno = errno_of_win(error); return -1;
     }
     COORD size = { (SHORT)columns, (SHORT)rows };
     HANDLE console = NULL;
-    HRESULT hr = pty_create(size, input_read, output_write, 0, &console);
+    HRESULT hr = pty.create(size, input_read, output_write, 0, &console);
     if (FAILED(hr)) {
         CloseHandle(input_read); CloseHandle(input_write); CloseHandle(output_read); CloseHandle(output_write);
-        last = EIO; return -1;
+        errno = EIO; return -1;
     }
     int reader = _open_osfhandle((intptr_t)output_read, _O_BINARY | _O_RDONLY);
     int writer = _open_osfhandle((intptr_t)input_write, _O_BINARY | _O_WRONLY);
     if (reader < 0 || writer < 0) {
         if (reader < 0) CloseHandle(output_read); else _close(reader);
         if (writer < 0) CloseHandle(input_write); else _close(writer);
-        CloseHandle(input_read); CloseHandle(output_write); pty_close(console);
-        last = EMFILE; return -1;
+        CloseHandle(input_read); CloseHandle(output_write); pty.close(console);
+        errno = EMFILE; return -1;
     }
-    set_flags(reader, 0, 0, 0);
-    set_flags(writer, 0, 0, 0);
+    set_flags(reader, 0);
+    set_flags(writer, 0);
     int fds[3] = { -1, -1, -1 };
-    int64_t pid = spawn(path, argv, envp, 0, fds, NULL, NULL, NULL, dir, 0, console);
+    /* the session has its number before the program starts, which could not
+       be taken back */
+    PtySession *session = text_alloc(sizeof *session);
+    int slot = -1;
+    if (session) {
+        *session = (PtySession){ console, reader, writer };
+        slot = table_put(&pty_sessions, -1, session);
+    }
+    int64_t pid = slot < 0 ? -1 : started(spawn(path, argv, envp, 0, fds, NULL, NULL, NULL, dir, 0, console));
+    int e = errno;
     CloseHandle(input_read); CloseHandle(output_write);
-    if (pid < 0) { _close(reader); _close(writer); pty_close(console); return -1; }
-    pty_sessions[slot].console = console;
-    pty_sessions[slot].reader = reader; pty_sessions[slot].writer = writer;
+    if (pid < 0) {
+        if (slot >= 0) table_look(&pty_sessions, slot, 1);
+        free(session);
+        _close(reader); _close(writer); pty.close(console);
+        errno = e;
+        return -1;
+    }
     out[0] = reader; out[1] = writer; out[2] = slot;
     return pid;
 }
 int sys_pty_resize(int token, int columns, int rows) {
-    if (token < 0 || token >= pty_length || !pty_sessions[token].console) { last = EBADF; return -1; }
-    if (columns < 1 || columns > 32767 || rows < 1 || rows > 32767) { last = EINVAL; return -1; }
+    PtyCalls pty;
+    PtySession *session = table_entry(&pty_sessions, token, 0);
+    if (!session || pty_functions(&pty) != 0) return -1;
+    if (columns < 1 || columns > 32767 || rows < 1 || rows > 32767) { errno = EINVAL; return -1; }
     COORD size = { (SHORT)columns, (SHORT)rows };
-    if (FAILED(pty_resize(pty_sessions[token].console, size))) { last = EIO; return -1; }
+    if (FAILED(pty.resize(session->console, size))) { errno = EIO; return -1; }
     return 0;
 }
 int sys_pty_close(int token) {
-    if (token < 0 || token >= pty_length || !pty_sessions[token].console) { last = EBADF; return -1; }
-    PtySession *session = &pty_sessions[token];
+    PtyCalls pty;
+    if (pty_functions(&pty) != 0) return -1;
+    PtySession *session = table_entry(&pty_sessions, token, 1);
+    if (!session) return -1;
     _close(session->reader); _close(session->writer);
-    pty_close(session->console);
-    session->console = NULL;
+    pty.close(session->console);
+    free(session);
     return 0;
 }
 
 int sys_wait_usage(int64_t pid, int flags, int64_t out[6]) {
-    int i = ended(pid, flags & 1);
+    Child *child;
     out[0] = out[1] = out[2] = out[3] = out[4] = out[5] = 0;
-    if (i == -2) return 0;
-    if (i < 0) return -1;
+    int r = ended(pid, flags & 1, &child);
+    if (r <= 0) return r;
     FILETIME c, e, k, u;
-    if (GetProcessTimes(children[i].process, &c, &e, &k, &u)) {
+    if (GetProcessTimes(child->process, &c, &e, &k, &u)) {
         out[3] = of_filetime(u);
         out[4] = of_filetime(k);
     }
     PROCESS_MEMORY_COUNTERS m;
-    if (GetProcessMemoryInfo(children[i].process, &m, sizeof m)) out[5] = (int64_t)(m.PeakWorkingSetSize / 1024);
+    if (GetProcessMemoryInfo(child->process, &m, sizeof m)) out[5] = (int64_t)(m.PeakWorkingSetSize / 1024);
     int64_t status[3];
-    reap_child(i, status);
+    reap_child(child, status);
     out[0] = status[0]; out[1] = status[1]; out[2] = status[2];
     return 0;
 }
 
 int sys_kill_group(int64_t pid, int signal) {
-    for (int i = 0; i < nchildren; i++)
-        if ((int64_t)children[i].pid == pid && children[i].job) {
-            if (signal == 0 || signal == 17 || signal == 18) return 0;
-            if (!TerminateJobObject(children[i].job, SIGNALLED_BY | (DWORD)signal)) return win_failed(NULL);
-            return 0;
-        }
-    return sys_kill(pid, signal);
+    Child *c = child_find(pid);
+    if (!c || !c->job) { if (c) child_drop(c); return sys_kill(pid, signal); }
+    int r = signal == 0 || signal == 17 || signal == 18 || TerminateJobObject(c->job, SIGNALLED_BY | (DWORD)signal)
+            ? 0 : win_failed(NULL);
+    child_drop(c);
+    return r;
 }
 
 int sys_processors(void) {
@@ -4522,34 +4578,36 @@ int sys_processors(void) {
    there; CHLD and CONT do nothing to a process that runs; the signals that
    stop one (STOP, TSTP, TTIN, TTOU) Windows cannot give; every other ends
    it. A process group is not a thing of Windows. */
+static int interrupt_now(void);   /* below: 0 where nobody catches it */
 int sys_kill(int64_t pid, int signal) {
-    if (signal < 0 || signal > 64) { last = EINVAL; return -1; }
-    if (pid <= 0) { last = ENOSYS; return -1; }
-    if (signal >= 19 && signal <= 22) { last = ENOSYS; return -1; }
+    if (signal < 0 || signal > 64) { errno = EINVAL; return -1; }
+    if (pid <= 0) { errno = ENOSYS; return -1; }
+    if (signal >= 19 && signal <= 22) { errno = ENOSYS; return -1; }
     HANDLE h = NULL;
-    int own = 0;
+    Child *own = NULL;
     if ((DWORD)pid == GetCurrentProcessId()) h = GetCurrentProcess();
-    for (int i = 0; !h && i < nchildren; i++) if ((int64_t)children[i].pid == pid) { h = children[i].process; own = 1; }
+    else if ((own = child_find(pid))) h = own->process;
     if (!h) {
         h = OpenProcess(PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE, (DWORD)pid);
-        if (!h) { last = GetLastError() == ERROR_ACCESS_DENIED ? EPERM : ESRCH; return -1; }
+        if (!h) { errno = GetLastError() == ERROR_ACCESS_DENIED ? EPERM : ESRCH; return -1; }
     }
     DWORD code = 0;
     int running = GetExitCodeProcess(h, &code) && code == STILL_ACTIVE;
     int r = 0;
-    if (!running && !own && h != GetCurrentProcess()) { last = ESRCH; r = -1; }
-    else if (signal == 2 && h == GetCurrentProcess() && interrupt_flag) interrupt_now();   /* SIGINT to itself, caught: as Ctrl-C */
+    if (!running && !own && h != GetCurrentProcess()) { errno = ESRCH; r = -1; }
+    else if (signal == 2 && h == GetCurrentProcess() && interrupt_now()) { }   /* SIGINT to itself, caught: as Ctrl-C */
     else if (running && signal != 0 && signal != 17 && signal != 18) {
         /* nothing is flushed, as nothing is when a signal ends a process */
         if (!TerminateProcess(h, SIGNALLED_BY | (DWORD)signal)) r = win_failed(NULL);
     }
-    if (!own && h != GetCurrentProcess()) CloseHandle(h);
+    if (own) { int e = errno; child_drop(own); errno = e; }
+    else if (h != GetCurrentProcess()) CloseHandle(h);
     return r;
 }
 
 /* alarm: a timer that ends the process as SIGALRM would, there being no
    handler; the seconds that were left of the one before. */
-static HANDLE alarm_timer = NULL;
+static HANDLE alarm_timer = NULL;   /* table_lock's, both */
 static ULONGLONG alarm_due = 0;
 __attribute__((force_align_arg_pointer))
 static VOID CALLBACK ring(PVOID data, BOOLEAN fired) {
@@ -4558,6 +4616,7 @@ static VOID CALLBACK ring(PVOID data, BOOLEAN fired) {
 }
 int sys_alarm(int seconds) {
     int left = 0;
+    TABLE_HOLD();
     if (alarm_timer) {
         ULONGLONG now = GetTickCount64();
         if (alarm_due > now) left = (int)((alarm_due - now + 999) / 1000);
@@ -4565,10 +4624,13 @@ int sys_alarm(int seconds) {
         alarm_timer = NULL;
     }
     if (seconds > 0) {
-        if (!CreateTimerQueueTimer(&alarm_timer, NULL, ring, NULL, (DWORD)seconds * 1000, 0, WT_EXECUTEONLYONCE))
-            return win_failed(NULL);
+        if (!CreateTimerQueueTimer(&alarm_timer, NULL, ring, NULL, (DWORD)seconds * 1000, 0, WT_EXECUTEONLYONCE)) {
+            left = win_failed(NULL);
+            alarm_timer = NULL;
+        }
         alarm_due = GetTickCount64() + (ULONGLONG)seconds * 1000;
     }
+    TABLE_LET_GO();
     return left;
 }
 /* _exit and _Exit end in ExitProcess, which lets msvcrt.dll flush every
@@ -4602,11 +4664,13 @@ int sys_exec(const char *path, char *const argv[], char *const envp[], int searc
         SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof limits);
     }
     int fds[3] = { -1, -1, -1 };
-    int64_t pid = spawn(path, argv, envp, search, fds, job, NULL, NULL, NULL, 0, NULL);
-    if (pid < 0) { if (job) CloseHandle(job); return -1; }
-    HANDLE process = children[nchildren - 1].process;
+    Child *program = spawn(path, argv, envp, search, fds, job, NULL, NULL, NULL, 0, NULL);
+    if (!program) { if (job) CloseHandle(job); return -1; }
+    HANDLE process = program->process;
     for (int fd = 3; fd < FD_TABLE; fd++) if (_get_osfhandle(fd) != -1) _close(fd);
-    for (int i = 0; i < nsocks; i++) if (socks[i].used) { closesocket(socks[i].s); socks[i].used = 0; }
+    TABLE_HOLD();
+    for (int i = 0; i < socks.length; i++) if (socks.at[i]) closesocket(((Sock *)socks.at[i])->s);
+    TABLE_LET_GO();
     WaitForSingleObject(process, INFINITE);
     DWORD code = 0;
     GetExitCodeProcess(process, &code);
@@ -4623,11 +4687,11 @@ int sys_system(const char *command) {
     char *comspec = env_copy("COMSPEC", "C:\\Windows\\System32\\cmd.exe");
     if (!comspec) return -1;
     char *line = malloc(strlen(command) + 32);
-    if (!line) { free(comspec); last = ENOMEM; return -1; }
+    if (!line) { free(comspec); errno = ENOMEM; return -1; }
     sprintf(line, "cmd /d /s /c \"%s\"", command);
     char *argv[] = { (char *)comspec, NULL };
     int fds[3] = { -1, -1, -1 };
-    int64_t pid = spawn(comspec, argv, NULL, 0, fds, NULL, line, NULL, NULL, 0, NULL);
+    int64_t pid = started(spawn(comspec, argv, NULL, 0, fds, NULL, line, NULL, NULL, 0, NULL));
     free(line); free(comspec);
     if (pid < 0) return -1;
     int64_t out[3];
@@ -4653,12 +4717,11 @@ int sys_system(const char *command) {
 int sys_has_fork(void) { return 0; }
 FILE *sys_fdopen(int fd, const char *mode) { return _fdopen(fd, mode); }
 
-typedef struct { int fd; uint64_t handle; FdFlags flags; } ForkFd;
+typedef struct { int fd, flags; uint64_t handle; } ForkFd;
 typedef struct { int slot; WSAPROTOCOL_INFOW info; Sock sock; } ForkSock;
 typedef struct { int slot, pending; int64_t reads; uint32_t length; } ForkDir;
-static int64_t fork_child = -1;
 
-FILE *sys_fork_start(void) {
+FILE *sys_fork_start(SysFork *f) {
     DWORD cap = 256;
     WCHAR *module;
     for (;;) {
@@ -4668,7 +4731,7 @@ FILE *sys_fork_start(void) {
         if (!n) { free(module); win_failed(NULL); return NULL; }
         if (n < cap) break;
         free(module);
-        if (cap > 32768) { last = ENAMETOOLONG; return NULL; }
+        if (cap > 32768) { errno = ENAMETOOLONG; return NULL; }
         cap *= 2;
     }
     char *self = text8(module, wcslen(module), NULL); free(module);
@@ -4684,19 +4747,21 @@ FILE *sys_fork_start(void) {
     char name[] = "runevm", resume[] = "--resume";
     char *argv[] = { name, resume, token, NULL };
     int fds[3] = { -1, -1, -1 };
-    int64_t pid = spawn(self, argv, NULL, 0, fds, NULL, NULL, inherited, NULL, 0, NULL);
+    Child *started_vm = spawn(self, argv, NULL, 0, fds, NULL, NULL, inherited, NULL, 0, NULL);
     free(self);
     CloseHandle(inherited);
-    if (pid < 0) { CloseHandle(wr); return NULL; }
-    HANDLE child = children[nchildren - 1].process;
+    if (!started_vm) { CloseHandle(wr); return NULL; }
+    HANDLE child = started_vm->process;
     int image = _open_osfhandle((intptr_t)wr, _O_BINARY | _O_WRONLY);
     FILE *out = image >= 0 ? _fdopen(image, "wb") : NULL;
     if (!out) {
         if (image >= 0) _close(image); else CloseHandle(wr);
-        last = ENOMEM;
+        child_drop(started_vm);
+        errno = ENOMEM;
         return NULL;
     }
-    fork_child = pid;
+    f->child = (int64_t)started_vm->pid;
+    f->pipe_held = 0;
     setvbuf(out, NULL, _IOFBF, 1 << 20);   /* the image is the whole heap */
 
     ForkFd *given = malloc(FD_TABLE * sizeof *given);
@@ -4708,47 +4773,54 @@ FILE *sys_fork_start(void) {
         if (!DuplicateHandle(GetCurrentProcess(), h, child, &copy, 0, FALSE, DUPLICATE_SAME_ACCESS)) continue;
         given[n].fd = fd;
         given[n].handle = (uint64_t)(uintptr_t)copy;
-        given[n].flags = fd_flags[fd];
+        given[n].flags = flags_of(fd);
         n++;
     }
     fwrite(&n, sizeof n, 1, out);
     if (n > 0) fwrite(given, sizeof *given, n, out);
     free(given);
 
+    /* the tables as one: what another thread opens now is in the child
+       whole, or not at all */
+    TABLE_HOLD();
     uint32_t nsock = 0;
-    for (int i = 0; i < nsocks; i++) if (socks[i].used) nsock++;
+    for (int i = 0; i < socks.length; i++) if (socks.at[i]) nsock++;
     fwrite(&nsock, sizeof nsock, 1, out);
-    for (int i = 0; i < nsocks; i++) {
-        if (!socks[i].used) continue;
-        ForkSock f;
-        memset(&f, 0, sizeof f);
-        f.slot = i;
-        f.sock = socks[i];
+    for (int i = 0; i < socks.length; i++) {
+        if (!socks.at[i]) continue;
+        ForkSock s;
+        memset(&s, 0, sizeof s);
+        s.slot = i;
+        s.sock = *(const Sock *)socks.at[i];
         /* one that cannot be handed on goes as a slot the child leaves closed */
-        if (WSADuplicateSocketW(socks[i].s, (DWORD)pid, &f.info) != 0) f.slot = -1;
-        fwrite(&f, sizeof f, 1, out);
+        if (WSADuplicateSocketW(s.sock.s, started_vm->pid, &s.info) != 0) s.slot = -1;
+        fwrite(&s, sizeof s, 1, out);
     }
 
     uint32_t ndirs = 0;
-    for (int i = 0; i < DIRS; i++) if (dirs[i].used) ndirs++;
+    for (int i = 0; i < dirs.length; i++) if (dirs.at[i]) ndirs++;
     fwrite(&ndirs, sizeof ndirs, 1, out);
-    for (int i = 0; i < DIRS; i++) {
-        if (!dirs[i].used) continue;
+    for (int i = 0; i < dirs.length; i++) {
+        const Dir *stream = dirs.at[i];
+        if (!stream) continue;
         ForkDir d = {0};
         d.slot = i;
-        d.pending = dirs[i].pending;
-        d.reads = dirs[i].reads;
-        d.length = (uint32_t)strlen(dirs[i].pattern);
+        d.pending = stream->pending;
+        d.reads = stream->reads;
+        d.length = (uint32_t)strlen(stream->pattern);
         fwrite(&d, sizeof d, 1, out);
-        fwrite(dirs[i].pattern, 1, d.length, out);
+        fwrite(stream->pattern, 1, d.length, out);
     }
-    fwrite(&creation_mask, sizeof creation_mask, 1, out);
+    TABLE_LET_GO();
+    int mask = __atomic_load_n(&creation_mask, __ATOMIC_SEQ_CST);
+    fwrite(&mask, sizeof mask, 1, out);
+    child_drop(started_vm);
     return out;
 }
 
-int64_t sys_fork_finish(FILE *image) {
+int64_t sys_fork_finish(const SysFork *f, FILE *image) {
     fclose(image);
-    return fork_child;
+    return f->child;
 }
 
 /* This layer's part is read from the pipe's handle itself, before any
@@ -4764,83 +4836,71 @@ static int read_exactly(HANDLE h, void *p, DWORD n) {
     }
     return 1;
 }
-/* the socket table with a slot i, the new ones unused */
-static int sock_slot(int i) {
-    while (nsocks <= i) {
-        if (nsocks == socks_cap) {
-            int cap = socks_cap ? socks_cap * 2 : 16;
-            Sock *bigger = realloc(socks, (size_t)cap * sizeof *socks);
-            if (!bigger) return -1;
-            socks = bigger;
-            socks_cap = cap;
-        }
-        socks[nsocks++].used = 0;
-    }
-    return 0;
-}
 FILE *sys_resume(const char *token) {
     char *end;
     unsigned long long value = strtoull(token, &end, 10);
-    if (end == token || *end != 0) { last = EINVAL; return NULL; }
+    if (end == token || *end != 0) { errno = EINVAL; return NULL; }
     HANDLE h = (HANDLE)(uintptr_t)value;
 
     uint32_t n = 0;
-    if (!read_exactly(h, &n, sizeof n) || n > FD_TABLE) { last = EIO; return NULL; }
+    if (!read_exactly(h, &n, sizeof n) || n > FD_TABLE) { errno = EIO; return NULL; }
     int have[3] = { 0, 0, 0 };
     for (uint32_t k = 0; k < n; k++) {
         ForkFd f;
-        if (!read_exactly(h, &f, sizeof f)) { last = EIO; return NULL; }
+        if (!read_exactly(h, &f, sizeof f)) { errno = EIO; return NULL; }
         if (f.fd < 0 || f.fd >= FD_TABLE) continue;
         HANDLE given = (HANDLE)(uintptr_t)f.handle;
-        int fd = _open_osfhandle((intptr_t)given, _O_BINARY | (f.flags.crt_append ? _O_APPEND : 0));
+        int fd = _open_osfhandle((intptr_t)given, _O_BINARY | ((f.flags & FD_CRT_APPEND) ? _O_APPEND : 0));
         if (fd < 0) { CloseHandle(given); continue; }
         if (fd != f.fd) {
             int moved = _dup2(fd, f.fd) == 0;
             _close(fd);
             if (!moved) continue;
         }
-        fd_flags[f.fd] = f.flags;
+        set_flags(f.fd, f.flags);
         if (f.fd < 3) have[f.fd] = 1;
     }
     /* a standard descriptor the parent had closed */
     for (int fd = 0; fd < 3; fd++) if (!have[fd]) _close(fd);
 
     uint32_t nsock = 0;
-    if (!read_exactly(h, &nsock, sizeof nsock)) { last = EIO; return NULL; }
+    if (!read_exactly(h, &nsock, sizeof nsock)) { errno = EIO; return NULL; }
     for (uint32_t k = 0; k < nsock; k++) {
         ForkSock f;
-        if (!read_exactly(h, &f, sizeof f)) { last = EIO; return NULL; }
-        if (f.slot < 0 || winsock() != 0 || sock_slot(f.slot) != 0) continue;
+        if (!read_exactly(h, &f, sizeof f)) { errno = EIO; return NULL; }
+        if (f.slot < 0 || winsock() != 0) continue;
         SOCKET s = WSASocketW(FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, FROM_PROTOCOL_INFO, &f.info, 0,
                               WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);
         if (s == INVALID_SOCKET) continue;
-        socks[f.slot] = f.sock;
-        socks[f.slot].s = s;
-        socks[f.slot].used = 1;
+        Sock *made = malloc(sizeof *made);
+        if (made) { *made = f.sock; made->s = s; }
+        if (!made || table_put(&socks, f.slot, made) < 0) { free(made); closesocket(s); }
     }
 
     uint32_t ndirs = 0;
-    if (!read_exactly(h, &ndirs, sizeof ndirs)) { last = EIO; return NULL; }
+    if (!read_exactly(h, &ndirs, sizeof ndirs)) { errno = EIO; return NULL; }
     for (uint32_t k = 0; k < ndirs; k++) {
         ForkDir d;
-        if (!read_exactly(h, &d, sizeof d)) { last = EIO; return NULL; }
-        if (d.slot < 0 || d.slot >= DIRS || d.length > 3 * 32768u) { last = EIO; return NULL; }
-        int i = d.slot;
-        dirs[i].pattern = text_alloc((size_t)d.length + 1);
-        if (!dirs[i].pattern) return NULL;
-        if (!read_exactly(h, dirs[i].pattern, d.length)) { free(dirs[i].pattern); dirs[i].pattern = NULL; last = EIO; return NULL; }
-        dirs[i].pattern[d.length] = 0;
-        if (dir_start(i) != 0) continue;
-        for (int64_t r = 0; r < d.reads && FindNextFileW(dirs[i].find, &dirs[i].data); r++) dirs[i].reads++;
-        dirs[i].pending = d.pending;
-        dirs[i].used = 1;
+        if (!read_exactly(h, &d, sizeof d)) { errno = EIO; return NULL; }
+        if (d.slot < 0 || d.length > 3 * 32768u) { errno = EIO; return NULL; }
+        char *pattern = text_alloc((size_t)d.length + 1);
+        if (!pattern) return NULL;
+        if (!read_exactly(h, pattern, d.length)) { free(pattern); errno = EIO; return NULL; }
+        pattern[d.length] = 0;
+        int i = add_dir(pattern, d.slot);
+        if (i < 0) continue;
+        Dir *stream = table_look(&dirs, i, 0);
+        for (int64_t r = 0; r < d.reads && FindNextFileW(stream->find, &stream->data); r++) stream->reads++;
+        stream->pending = d.pending;
     }
-    if (!read_exactly(h, &creation_mask, sizeof creation_mask)) { last = EIO; return NULL; }
+    int mask;
+    if (!read_exactly(h, &mask, sizeof mask)) { errno = EIO; return NULL; }
+    sys_umask(mask);
 
     int fd = _open_osfhandle((intptr_t)h, _O_BINARY | _O_RDONLY);
-    if (fd < 0) { last = EMFILE; return NULL; }
+    if (fd < 0) { errno = EMFILE; return NULL; }
     FILE *in = _fdopen(fd, "rb");
-    if (!in) { _close(fd); last = ENOMEM; return NULL; }
+    if (!in) { _close(fd); errno = ENOMEM; return NULL; }
     setvbuf(in, NULL, _IOFBF, 1 << 20);
     return in;
 }
@@ -4853,28 +4913,22 @@ FILE *sys_resume(const char *token) {
    currentUser, localMachine, users, performanceData, currentConfig,
    dynData), and are never closed. Names and text values cross this boundary
    as WTF-8; binary and numeric values remain bytes. */
-#define WIN_KEYS 256
-static HKEY win_keys[WIN_KEYS];
-static int win_key_used[WIN_KEYS];
+#define ROOT_KEYS 7
+static Table win_keys;   /* the keys from ROOT_KEYS on */
 static HKEY key_of(int k) {
-    static const HKEY roots[7] = {
+    static const HKEY roots[ROOT_KEYS] = {
         HKEY_CLASSES_ROOT, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, HKEY_USERS,
         HKEY_PERFORMANCE_DATA, HKEY_CURRENT_CONFIG, HKEY_DYN_DATA
     };
-    if (k >= 0 && k < 7) return roots[k];
-    if (k >= 7 && k < WIN_KEYS && win_key_used[k]) return win_keys[k];
-    return NULL;
+    return k < 0 ? NULL : k < ROOT_KEYS ? roots[k] : table_look(&win_keys, k - ROOT_KEYS, 0);
 }
 /* the error of a call of the registry, which returns it */
-static int reg_failed(LONG e) { last = errno_of_win((DWORD)e); return -1; }
+static int reg_failed(LONG e) { errno = errno_of_win((DWORD)e); return -1; }
 
 /* open or, when create is set, create: out[0] 1 made, 2 opened; out[1] the key */
 int sys_win_reg_open(int key, const char *name, int access, int create, int64_t out[2]) {
     HKEY parent = key_of(key), made;
-    if (!parent) { last = EBADF; return -1; }
-    int k;
-    for (k = 7; k < WIN_KEYS; k++) if (!win_key_used[k]) break;
-    if (k == WIN_KEYS) { last = EMFILE; return -1; }
+    if (!parent) { errno = EBADF; return -1; }
     DWORD disposition = REG_OPENED_EXISTING_KEY;
     WCHAR *wide = text16(name, strlen(name), NULL);
     if (!wide) return -1;
@@ -4882,23 +4936,22 @@ int sys_win_reg_open(int key, const char *name, int access, int create, int64_t 
                     : RegOpenKeyExW(parent, wide, 0, (REGSAM)access, &made);
     free(wide);
     if (r != ERROR_SUCCESS) return reg_failed(r);
-    win_keys[k] = made;
-    win_key_used[k] = 1;
+    int k = table_put(&win_keys, -1, made);
+    if (k < 0) { RegCloseKey(made); errno = ENOMEM; return -1; }
     out[0] = disposition == REG_CREATED_NEW_KEY ? 1 : 2;
-    out[1] = k;
+    out[1] = ROOT_KEYS + k;
     return 0;
 }
 int sys_win_reg_close(int key) {
-    if (key < 7) return 0;
-    HKEY h = key_of(key);
-    if (!h) { last = EBADF; return -1; }
-    win_key_used[key] = 0;
+    if (key < ROOT_KEYS) return 0;
+    HKEY h = table_entry(&win_keys, key - ROOT_KEYS, 1);
+    if (!h) return -1;
     LONG r = RegCloseKey(h);
     return r == ERROR_SUCCESS ? 0 : reg_failed(r);
 }
 int sys_win_reg_delete(int key, const char *name, int value) {
     HKEY h = key_of(key);
-    if (!h) { last = EBADF; return -1; }
+    if (!h) { errno = EBADF; return -1; }
     WCHAR *wide = text16(name, strlen(name), NULL);
     if (!wide) return -1;
     LONG r = value ? RegDeleteValueW(h, wide) : RegDeleteKeyW(h, wide);
@@ -4907,10 +4960,9 @@ int sys_win_reg_delete(int key, const char *name, int value) {
 }
 /* The name of the index-th subkey (or value): NULL with the error cleared
    when there are no more, NULL with an error on failure. */
-static char *reg_name;
-const char *sys_win_reg_enum(int key, int index, int value) {
+char *sys_win_reg_enum(int key, int index, int value) {
     HKEY h = key_of(key);
-    if (!h) { last = EBADF; return NULL; }
+    if (!h) { errno = EBADF; return NULL; }
     DWORD cap = 256;
     for (;;) {
         WCHAR *wide = text_alloc((size_t)cap * sizeof *wide);
@@ -4921,29 +4973,28 @@ const char *sys_win_reg_enum(int key, int index, int value) {
         if (r == ERROR_MORE_DATA && cap <= 32768) { free(wide); cap *= 2; continue; }
         if (r != ERROR_SUCCESS) {
             free(wide);
-            if (r == ERROR_NO_MORE_ITEMS) last = 0; else reg_failed(r);
+            if (r == ERROR_NO_MORE_ITEMS) errno = 0; else reg_failed(r);
             return NULL;
         }
         char *bytes = text8(wide, n, NULL); free(wide);
         if (!bytes) return NULL;
-        free(reg_name); reg_name = bytes; last = 0; return bytes;
+        errno = 0; return bytes;
     }
 }
 /* The value named: its type of the registry and its bytes, as the registry
-   keeps them (a string with its NUL). *length is -1 with the error cleared
-   when there is no such value. */
-static char *reg_data = NULL;
-const char *sys_win_reg_query(int key, const char *name, int *type, int64_t *length) {
+   keeps them (a string with its NUL). NULL with the error cleared, and
+   *length -1, when there is no such value. */
+char *sys_win_reg_query(int key, const char *name, int *type, int64_t *length) {
     HKEY h = key_of(key);
-    if (!h) { last = EBADF; return NULL; }
+    if (!h) { errno = EBADF; return NULL; }
     WCHAR *wide = text16(name, strlen(name), NULL);
     if (!wide) return NULL;
     DWORD t = 0, cap = 0;
     LONG r = RegQueryValueExW(h, wide, NULL, &t, NULL, &cap);
     for (;;) {
-        if (r == ERROR_FILE_NOT_FOUND) { free(wide); last = 0; *length = -1; return ""; }
+        if (r == ERROR_FILE_NOT_FOUND) { free(wide); errno = 0; *length = -1; return NULL; }
         if (r != ERROR_SUCCESS && r != ERROR_MORE_DATA) { free(wide); reg_failed(r); return NULL; }
-        if ((uint64_t)cap + 2 > SIZE_MAX) { free(wide); last = ENOMEM; return NULL; }
+        if ((uint64_t)cap + 2 > SIZE_MAX) { free(wide); errno = ENOMEM; return NULL; }
         char *data = text_alloc((size_t)cap + 2);
         if (!data) { free(wide); return NULL; }
         DWORD n = cap;
@@ -4953,19 +5004,18 @@ const char *sys_win_reg_query(int key, const char *name, int *type, int64_t *len
         free(wide);
         size_t bytes = n;
         if (t == REG_SZ || t == REG_EXPAND_SZ || t == REG_MULTI_SZ) {
-            if (n % sizeof(WCHAR)) { free(data); last = EILSEQ; return NULL; }
+            if (n % sizeof(WCHAR)) { free(data); errno = EILSEQ; return NULL; }
             char *converted = text8((const WCHAR *)data, n / sizeof(WCHAR), &bytes);
             free(data); data = converted;
             if (!data) return NULL;
         }
-        free(reg_data); reg_data = data;
-        *type = (int)t; *length = (int64_t)bytes; last = 0; return data;
+        *type = (int)t; *length = (int64_t)bytes; errno = 0; return data;
     }
 }
 int sys_win_reg_set(int key, const char *name, int type, const char *data, int64_t length) {
     HKEY h = key_of(key);
-    if (!h) { last = EBADF; return -1; }
-    if (length < 0 || (uint64_t)length > UINT32_MAX) { last = E2BIG; return -1; }
+    if (!h) { errno = EBADF; return -1; }
+    if (length < 0 || (uint64_t)length > UINT32_MAX) { errno = E2BIG; return -1; }
     WCHAR *wide = text16(name, strlen(name), NULL), *converted = NULL;
     if (!wide) return -1;
     size_t bytes = (size_t)length;
@@ -4973,7 +5023,7 @@ int sys_win_reg_set(int key, const char *name, int type, const char *data, int64
         size_t units;
         converted = text16(data, bytes, &units);
         if (!converted) { free(wide); return -1; }
-        if (units > UINT32_MAX / sizeof(WCHAR)) { free(wide); free(converted); last = E2BIG; return -1; }
+        if (units > UINT32_MAX / sizeof(WCHAR)) { free(wide); free(converted); errno = E2BIG; return -1; }
         bytes = units * sizeof(WCHAR); data = (const char *)converted;
     }
     LONG r = RegSetValueExW(h, wide, 0, (DWORD)type, (const BYTE *)data, (DWORD)bytes);
@@ -4984,34 +5034,23 @@ int sys_win_reg_set(int key, const char *name, int type, const char *data, int64
 /* Config: 0 the directory of Windows, 1 its system directory, 2 the name of
    the computer, 3 the name of the user; written as Windows writes them
    (C:\Windows), as the specification has it. */
-static char *win_string;
-const char *sys_win_config(int what) {
-    WCHAR *wide = config16(what);
-    if (!wide) return NULL;
-    char *bytes = text8(wide, wcslen(wide), NULL); free(wide);
-    if (!bytes) return NULL;
-    free(win_string); win_string = bytes; return bytes;
-}
+char *sys_win_config(int what) { return config8(what); }
 /* the version, as RtlGetVersion gives it (GetVersionEx gives what the
    program's manifest asks for): major, minor, build, platform; and the
    service pack */
-const char *sys_win_version(int64_t out[4]) {
+char *sys_win_version(int64_t out[4]) {
     typedef LONG (WINAPI *RtlGetVersionFn)(PRTL_OSVERSIONINFOW);
     RtlGetVersionFn get = (RtlGetVersionFn)(void (*)(void))GetProcAddress(GetModuleHandleA("ntdll.dll"), "RtlGetVersion");
     RTL_OSVERSIONINFOW v;
     memset(&v, 0, sizeof v);
     v.dwOSVersionInfoSize = sizeof v;
-    if (!get || get(&v) != 0) { last = ENOSYS; return NULL; }
+    if (!get || get(&v) != 0) { errno = ENOSYS; return NULL; }
     out[0] = v.dwMajorVersion; out[1] = v.dwMinorVersion; out[2] = v.dwBuildNumber; out[3] = v.dwPlatformId;
-    static char *service_pack;
-    char *bytes = text8(v.szCSDVersion, wcslen(v.szCSDVersion), NULL);
-    if (!bytes) return NULL;
-    free(service_pack); service_pack = bytes; return bytes;
+    return text8(v.szCSDVersion, wcslen(v.szCSDVersion), NULL);
 }
 /* the volume whose root is given: its name and the name of its file system,
    one after the other; out[0] the serial, out[1] the longest name */
-static char *volume_strings;
-const char *sys_win_volume(const char *root, int64_t out[2]) {
+char *sys_win_volume(const char *root, int64_t out[2]) {
     WCHAR *path = path16(root);
     if (!path) return NULL;
     size_t len = wcslen(path);
@@ -5028,23 +5067,21 @@ const char *sys_win_volume(const char *root, int64_t out[2]) {
     char *a = text8(name, wcslen(name), NULL), *b = a ? text8(system, wcslen(system), NULL) : NULL;
     if (!a || !b) { free(a); return NULL; }
     size_t an = strlen(a) + 1, bn = strlen(b) + 1;
-    char *packed = text_alloc(an + bn);
+    char *packed = text_alloc(an + bn + 1);
     if (!packed) { free(a); free(b); return NULL; }
-    memcpy(packed, a, an); memcpy(packed + an, b, bn); free(a); free(b);
-    free(volume_strings); volume_strings = packed;
+    memcpy(packed, a, an); memcpy(packed + an, b, bn); packed[an + bn] = 0; free(a); free(b);
     out[0] = (int64_t)serial; out[1] = (int64_t)longest; return packed;
 }
 /* the program Windows would open the file with (FindExecutable); NULL with
    the error cleared when there is none */
-const char *sys_win_find_executable(const char *name) {
-    static char *found;
+char *sys_win_find_executable(const char *name) {
     WCHAR *path = path16(name);
     if (!path) return NULL;
     /* FindExecutable itself has a MAX_PATH output contract. */
     WCHAR executable[MAX_PATH];
     HINSTANCE r = FindExecutableW(path, NULL, executable); free(path);
-    if ((INT_PTR)r > 32) return store_path(&found, executable, wcslen(executable));
-    last = (INT_PTR)r == SE_ERR_NOASSOC || (INT_PTR)r == ERROR_FILE_NOT_FOUND || (INT_PTR)r == ERROR_PATH_NOT_FOUND ? 0 : EIO;
+    if ((INT_PTR)r > 32) return path8(executable, wcslen(executable));
+    errno = (INT_PTR)r == SE_ERR_NOASSOC || (INT_PTR)r == ERROR_FILE_NOT_FOUND || (INT_PTR)r == ERROR_PATH_NOT_FOUND ? 0 : EIO;
     return NULL;
 }
 /* ShellExecute, "open": a program with its argument (launchApplication), or
@@ -5053,16 +5090,16 @@ int sys_win_shell_execute(const char *file, const char *arg, int document) {
     const char *f = native(file);
     WCHAR *path = path16(f), *arguments = path && !document ? text16(arg, strlen(arg), NULL) : NULL;
     if (!path || (!document && !arguments)) { free(path); return -1; }
-    if (!document && !executable(f)) { free(path); free(arguments); last = ENOEXEC; return -1; }
+    if (!document && !executable(f)) { free(path); free(arguments); errno = ENOEXEC; return -1; }
     HINSTANCE r = ShellExecuteW(NULL, L"open", path, arguments, NULL, SW_SHOWNORMAL);
     free(path); free(arguments);
     if ((INT_PTR)r > 32) return 0;
     switch ((INT_PTR)r) {
-    case ERROR_FILE_NOT_FOUND: case ERROR_PATH_NOT_FOUND: last = ENOENT; break;
-    case SE_ERR_ACCESSDENIED: last = EACCES; break;
-    case ERROR_BAD_FORMAT: last = ENOEXEC; break;
-    case SE_ERR_NOASSOC: case SE_ERR_ASSOCINCOMPLETE: last = ENOEXEC; break;
-    default: last = EIO;
+    case ERROR_FILE_NOT_FOUND: case ERROR_PATH_NOT_FOUND: errno = ENOENT; break;
+    case SE_ERR_ACCESSDENIED: errno = EACCES; break;
+    case ERROR_BAD_FORMAT: errno = ENOEXEC; break;
+    case SE_ERR_NOASSOC: case SE_ERR_ASSOCINCOMPLETE: errno = ENOEXEC; break;
+    default: errno = EIO;
     }
     return -1;
 }
@@ -5070,33 +5107,22 @@ int sys_win_shell_execute(const char *file, const char *arg, int document) {
    (Windows.execute and simpleExecute), and fds[] its standard streams. */
 int64_t sys_win_spawn(const char *command, const char *arg, const int fds[3]) {
     char *line = malloc(strlen(command) + strlen(arg) + 8);
-    if (!line) { last = ENOMEM; return -1; }
+    if (!line) { errno = ENOMEM; return -1; }
     sprintf(line, "\"%s\"%s%s", command, *arg ? " " : "", arg);
     char *argv[] = { (char *)command, NULL };
-    int64_t pid = spawn(command, argv, NULL, 0, fds, NULL, line, NULL, NULL, 0, NULL);
+    int64_t pid = started(spawn(command, argv, NULL, 0, fds, NULL, line, NULL, NULL, 0, NULL));
     free(line);
     return pid;
 }
 /* wait for a child and give the code it ended with, all 32 bits of it,
    which is what Windows.reap gives */
 int sys_win_wait(int64_t pid, int64_t *code) {
-    for (int i = 0; i < nchildren; i++) {
-        if ((int64_t)children[i].pid != pid) continue;
-        if (WaitForSingleObject(children[i].process, INFINITE) != WAIT_OBJECT_0) return win_failed(NULL);
-        DWORD c = 0;
-        GetExitCodeProcess(children[i].process, &c);
-        FILETIME a, e, k, u;
-        if (GetProcessTimes(children[i].process, &a, &e, &k, &u)) {
-            children_user += of_filetime(u);
-            children_sys += of_filetime(k);
-        }
-        CloseHandle(children[i].process);
-        children[i] = children[--nchildren];
-        *code = (int64_t)c;
-        return 0;
-    }
-    last = ECHILD;
-    return -1;
+    Child *c;
+    int64_t out[3];
+    if (pid <= 0) { errno = ECHILD; return -1; }
+    if (ended(pid, 0, &c) <= 0) return -1;
+    *code = (int64_t)reap_child(c, out);
+    return 0;
 }
 
 /* DDE, as a client: a conversation with a service on a topic, in which
@@ -5104,8 +5130,8 @@ int sys_win_wait(int64_t pid, int64_t *code) {
    and is a number of this table. A transaction waits for as long as the
    delay, and a busy service is asked again as many times as the retries
    say. */
-#define DDE_CONVERSATIONS 64
-static struct { int used; DWORD instance; HCONV conversation; } dde[DDE_CONVERSATIONS];
+typedef struct { DWORD instance; HCONV conversation; } Dde;
+static Table dde;
 __attribute__((force_align_arg_pointer))
 static HDDEDATA CALLBACK dde_callback(UINT type, UINT format, HCONV conversation, HSZ a, HSZ b,
                                       HDDEDATA data, ULONG_PTR x, ULONG_PTR y) {
@@ -5114,19 +5140,16 @@ static HDDEDATA CALLBACK dde_callback(UINT type, UINT format, HCONV conversation
 }
 static int dde_failed(DWORD instance) {
     UINT e = DdeGetLastError(instance);
-    last = e == DMLERR_NO_CONV_ESTABLISHED ? ECONNREFUSED : e == DMLERR_BUSY ? EBUSY
+    errno = e == DMLERR_NO_CONV_ESTABLISHED ? ECONNREFUSED : e == DMLERR_BUSY ? EBUSY
          : e == DMLERR_EXECACKTIMEOUT ? ETIMEDOUT : e == DMLERR_NOTPROCESSED ? EIO : EIO;
     return -1;
 }
 int sys_win_dde_start(const char *service, const char *topic) {
-    int i;
-    for (i = 0; i < DDE_CONVERSATIONS; i++) if (!dde[i].used) break;
-    if (i == DDE_CONVERSATIONS) { last = EMFILE; return -1; }
     DWORD instance = 0;
     WCHAR *ws = text16(service, strlen(service), NULL), *wt = ws ? text16(topic, strlen(topic), NULL) : NULL;
     if (!ws || !wt) { free(ws); return -1; }
     if (DdeInitializeW(&instance, dde_callback, APPCMD_CLIENTONLY, 0) != DMLERR_NO_ERROR) {
-        free(ws); free(wt); last = EIO; return -1;
+        free(ws); free(wt); errno = EIO; return -1;
     }
     HSZ s = DdeCreateStringHandleW(instance, ws, CP_WINUNICODE);
     HSZ t = DdeCreateStringHandleW(instance, wt, CP_WINUNICODE);
@@ -5136,40 +5159,43 @@ int sys_win_dde_start(const char *service, const char *topic) {
     DdeFreeStringHandle(instance, s);
     DdeFreeStringHandle(instance, t);
     if (!c) { DdeUninitialize(instance); return r; }
-    dde[i].used = 1;
-    dde[i].instance = instance;
-    dde[i].conversation = c;
+    Dde *made = text_alloc(sizeof *made);
+    int i = -1;
+    if (made) { *made = (Dde){ instance, c }; i = table_put(&dde, -1, made); }
+    if (i < 0) { free(made); DdeDisconnect(c); DdeUninitialize(instance); errno = ENOMEM; }
     return i;
 }
 int sys_win_dde_execute(int info, const char *command, int retries, int64_t delay_ms) {
-    if (info < 0 || info >= DDE_CONVERSATIONS || !dde[info].used) { last = EBADF; return -1; }
+    Dde *talk = table_entry(&dde, info, 0);
+    if (!talk) return -1;
     DWORD timeout = delay_ms <= 0 ? 1 : delay_ms > 0x7fffffff ? 0x7fffffff : (DWORD)delay_ms;
     size_t units;
     WCHAR *wide = text16(command, strlen(command), &units);
     if (!wide) return -1;
-    if (units >= UINT32_MAX / sizeof(WCHAR)) { free(wide); last = E2BIG; return -1; }
+    if (units >= UINT32_MAX / sizeof(WCHAR)) { free(wide); errno = E2BIG; return -1; }
     for (int attempt = 0; ; attempt++) {
         DWORD result = 0;
-        HDDEDATA r = DdeClientTransaction((LPBYTE)wide, (DWORD)((units + 1) * sizeof(WCHAR)), dde[info].conversation,
+        HDDEDATA r = DdeClientTransaction((LPBYTE)wide, (DWORD)((units + 1) * sizeof(WCHAR)), talk->conversation,
                                           NULL, 0, XTYP_EXECUTE, timeout, &result);
         if (r) { free(wide); return 0; }
-        UINT e = DdeGetLastError(dde[info].instance);
+        UINT e = DdeGetLastError(talk->instance);
         if ((e == DMLERR_BUSY || (result & DDE_FBUSY)) && attempt < retries) { Sleep(timeout); continue; }
-        free(wide); return dde_failed(dde[info].instance);
+        free(wide); return dde_failed(talk->instance);
     }
 }
 int sys_win_dde_stop(int info) {
-    if (info < 0 || info >= DDE_CONVERSATIONS || !dde[info].used) { last = EBADF; return -1; }
-    DdeDisconnect(dde[info].conversation);
-    DdeUninitialize(dde[info].instance);
-    dde[info].used = 0;
+    Dde *talk = table_entry(&dde, info, 1);
+    if (!talk) return -1;
+    DdeDisconnect(talk->conversation);
+    DdeUninitialize(talk->instance);
+    free(talk);
     return 0;
 }
 
 /* ---------------------------------------------------------- executable memory */
 void *sys_code_alloc(size_t size) {
     void *p = VirtualAlloc(NULL, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    if (!p) last = errno_of_win(GetLastError());
+    if (!p) errno = errno_of_win(GetLastError());
     return p;
 }
 size_t sys_code_page(void) {
@@ -5179,38 +5205,52 @@ size_t sys_code_page(void) {
 }
 int sys_code_protect(void *code, size_t size, int executable) {
     DWORD old;
-    if (!VirtualProtect(code, size, executable ? PAGE_EXECUTE_READ : PAGE_READWRITE, &old)) { last = errno_of_win(GetLastError()); return 0; }
+    if (!VirtualProtect(code, size, executable ? PAGE_EXECUTE_READ : PAGE_READWRITE, &old)) { errno = errno_of_win(GetLastError()); return 0; }
     return 1;
 }
 void sys_code_flush(void *code, size_t size) { FlushInstructionCache(GetCurrentProcess(), code, size); }
 void sys_code_free(void *code, size_t size) { (void)size; VirtualFree(code, 0, MEM_RELEASE); }
-int sys_code_marker(const char *path) { (void)path; last = ENOSYS; return -1; }
+int sys_code_marker(const char *path) { (void)path; errno = ENOSYS; return -1; }
 
 /* ---------------------------------------------------------- interrupts:
    Ctrl-C and Ctrl-Break at the console, by a handler that Windows runs on a
-   thread of its own; the flag is all it touches. NULL takes the handler
-   away, and the console ends the process again. */
-static volatile uintptr_t *interrupt_limit, *interrupt_alloc;
-void sys_interrupt_limit(volatile uintptr_t *limit, volatile uintptr_t *alloc) { interrupt_limit = limit; interrupt_alloc = alloc; }
-/* the user's interrupt: the flag, then the limit, each seen by the
-   program's thread in that order (the handlers' threads are others) */
-static void interrupt_now(void) {
-    *interrupt_flag = 1;
-    MemoryBarrier();
-    if (interrupt_limit) *interrupt_limit = 0;
-    if (interrupt_alloc) *interrupt_alloc = 0;
+   thread of its own; the words of who catches it are all it touches. The
+   handler stays once it is there, and where nobody catches the interrupt it
+   leaves it to the console, which ends the process. */
+typedef struct Catcher { struct Catcher *next; volatile int *flag; volatile uintptr_t *limit, *alloc; } Catcher;
+static Catcher *catchers;   /* interrupt_lock's */
+/* the user's interrupt: for each who catches it the flag, then the limits,
+   each seen by the program's threads in that order (the handlers' threads
+   are others); 0 where nobody does */
+static int interrupt_now(void) {
+    AcquireSRWLockExclusive(&interrupt_lock);
+    int caught = catchers != NULL;
+    for (Catcher *c = catchers; c; c = c->next) {
+        /* the other bits of the flag are the VM's own (VM.interrupt) */
+        __atomic_fetch_or(c->flag, 1, __ATOMIC_SEQ_CST);
+        if (c->limit) __atomic_store_n(c->limit, 0, __ATOMIC_SEQ_CST);
+        if (c->alloc) __atomic_store_n(c->alloc, 0, __ATOMIC_SEQ_CST);
+    }
+    ReleaseSRWLockExclusive(&interrupt_lock);
+    return caught;
 }
+/* whether it has come for one of them */
+static int interrupted_any(void) {
+    AcquireSRWLockExclusive(&interrupt_lock);
+    int come = 0;
+    for (Catcher *c = catchers; c; c = c->next) come |= interrupted(c->flag);
+    ReleaseSRWLockExclusive(&interrupt_lock);
+    return come;
+}
+__attribute__((force_align_arg_pointer))
 static BOOL WINAPI on_interrupt(DWORD event) {
-    if ((event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT) && interrupt_flag) { interrupt_now(); return TRUE; }
-    return FALSE;
+    return (event == CTRL_C_EVENT || event == CTRL_BREAK_EVENT) && interrupt_now();
 }
 /* the events of RUNE_INTERRUPT_EVENT and JPY_INTERRUPT_EVENT (sys.h),
    watched on a thread of their own from the first catch: each set is the
    user's interrupt, as the console's handler's Ctrl-C is, and is reset */
 static HANDLE event_of(const char *name) {
-    /* The watcher runs on another thread: do not use sys_getenv's borrowed
-       result or the layer's last-error slot here. These names and values
-       are Rune's own ASCII handle protocol. */
+    /* these names and values are Rune's own ASCII handle protocol */
     WCHAR key[32], value[32];
     size_t n = strlen(name);
     if (n >= sizeof key / sizeof *key) return NULL;
@@ -5236,18 +5276,41 @@ static DWORD WINAPI watch_events(LPVOID unused) {
         DWORD r = WaitForMultipleObjects(n, hs, FALSE, INFINITE);
         if (r >= WAIT_OBJECT_0 + n) return 0;   /* WAIT_OBJECT_0 is 0: a failure, or an abandoned wait */
         ResetEvent(hs[r - WAIT_OBJECT_0]);
-        if (interrupt_flag) interrupt_now();
+        interrupt_now();
     }
 }
-int sys_interrupt_catch(volatile int *flag) {
-    static int watching;
-    interrupt_flag = flag;
-    if (!SetConsoleCtrlHandler(on_interrupt, flag != NULL)) { errno = EINVAL; return failed(); }
-    if (flag && !watching && (event_of("RUNE_INTERRUPT_EVENT") || event_of("JPY_INTERRUPT_EVENT"))) {
+/* once, at the first catch: the handler, and the watcher where there is an
+   event */
+__attribute__((force_align_arg_pointer))
+static BOOL CALLBACK interrupt_begin(PINIT_ONCE once, PVOID unused, PVOID *result) {
+    (void)once; (void)unused; (void)result;
+    if (!SetConsoleCtrlHandler(on_interrupt, TRUE)) return FALSE;
+    if (event_of("RUNE_INTERRUPT_EVENT") || event_of("JPY_INTERRUPT_EVENT")) {
         HANDLE t = CreateThread(NULL, 0, watch_events, NULL, 0, NULL);
-        if (t) { watching = 1; CloseHandle(t); }
+        if (t) CloseHandle(t);
     }
+    return TRUE;
+}
+int sys_interrupt_catch(volatile int *flag, volatile uintptr_t *limit, volatile uintptr_t *alloc) {
+    static INIT_ONCE begun = INIT_ONCE_STATIC_INIT;
+    Catcher *c = text_alloc(sizeof *c), *known;
+    if (!c) return -1;
+    if (!InitOnceExecuteOnce(&begun, interrupt_begin, NULL, NULL)) { free(c); errno = EINVAL; return -1; }
+    AcquireSRWLockExclusive(&interrupt_lock);
+    for (known = catchers; known && known->flag != flag; known = known->next) { }
+    if (known) { known->limit = limit; known->alloc = alloc; }
+    else { *c = (Catcher){ catchers, flag, limit, alloc }; catchers = c; }
+    ReleaseSRWLockExclusive(&interrupt_lock);
+    if (known) free(c);
     return 0;
+}
+void sys_interrupt_leave(volatile int *flag) {
+    Catcher *gone = NULL;
+    AcquireSRWLockExclusive(&interrupt_lock);
+    for (Catcher **at = &catchers; *at; at = &(*at)->next)
+        if ((*at)->flag == flag) { gone = *at; *at = gone->next; break; }
+    ReleaseSRWLockExclusive(&interrupt_lock);
+    free(gone);
 }
 
 int64_t sys_event_new(void) {
@@ -5256,11 +5319,11 @@ int64_t sys_event_new(void) {
     sa.lpSecurityDescriptor = NULL;
     sa.bInheritHandle = TRUE;   /* a child started after has it, by the same number */
     HANDLE h = CreateEventA(&sa, TRUE, FALSE, NULL);
-    if (!h) { last = errno_of_win(GetLastError()); return -1; }
+    if (!h) { errno = errno_of_win(GetLastError()); return -1; }
     return (int64_t)(uintptr_t)h;
 }
 int sys_event_set(int64_t handle) {
-    if (!SetEvent((HANDLE)(uintptr_t)handle)) { last = errno_of_win(GetLastError()); return -1; }
+    if (!SetEvent((HANDLE)(uintptr_t)handle)) { errno = errno_of_win(GetLastError()); return -1; }
     return 0;
 }
 
@@ -5269,7 +5332,7 @@ BOOLEAN WINAPI SystemFunction036(PVOID buffer, ULONG length);
 int sys_random(void *out, size_t n) {
     while (n > 0) {
         ULONG k = n > 0x10000 ? 0x10000 : (ULONG)n;
-        if (!SystemFunction036(out, k)) { last = EIO; return -1; }
+        if (!SystemFunction036(out, k)) { errno = EIO; return -1; }
         out = (char *)out + k;
         n -= k;
     }
@@ -5284,31 +5347,33 @@ int sys_random(void *out, size_t n) {
    the character of an Alt key-up (the keypad's, and one from outside the
    layout), a surrogate pair as one code point, and a size record as a
    resize. Ctrl-C is a character like any other while raw. */
-static HANDLE term_in;
-static HANDLE term_out_handle;
-static DWORD term_in_before;
-static int term_saved;
-static volatile LONG term_raw_on;
-static char term_undo[256];
-static DWORD term_undo_n;
-static volatile LONG term_resize_count;
-static int term_last_cols, term_last_rows;
-/* bytes taken from records and not yet given out */
-static char term_queue[16384];
-static size_t term_head, term_tail;
-static WCHAR term_high;
-
+static struct {
+    HANDLE in, out;
+    DWORD before;               /* the input's mode as it was; saved: it is known */
+    int saved;
+    char undo[256];
+    DWORD undo_n;
+    int cols, rows;
+    /* bytes taken from records and not yet given out */
+    char queue[16384];
+    size_t head, tail;
+    WCHAR high;
+} term;                         /* term_lock's */
+/* whether it is raw: who makes it 0 puts it back, by what term says, which
+   changes only while it is 0; an exit puts it back without the lock, which
+   the thread that holds it may never give */
+static LONG term_raw_on;
+static int64_t term_resize_count;
 static void term_restore(void) {
     if (!InterlockedExchange(&term_raw_on, 0)) return;
-    if (term_undo_n > 0 && term_out_handle) {
+    if (term.undo_n > 0 && term.out) {
         DWORD wrote;
-        WriteFile(term_out_handle, term_undo, term_undo_n, &wrote, NULL);
+        WriteFile(term.out, term.undo, term.undo_n, &wrote, NULL);
     }
-    SetConsoleMode(term_in, term_in_before);
+    SetConsoleMode(term.in, term.before);
 }
 
 int sys_term_size(int fd, int *cols, int *rows) {
-    static HANDLE conout;
     CONSOLE_SCREEN_BUFFER_INFO info;
     HANDLE own = console_of(fd);
     HANDLE hs[3] = {own, GetStdHandle(STD_OUTPUT_HANDLE), GetStdHandle(STD_ERROR_HANDLE)};
@@ -5319,93 +5384,107 @@ int sys_term_size(int fd, int *cols, int *rows) {
             return 0;
         }
     /* the console of an input whose outputs go elsewhere */
-    if (own && !conout)
-        conout = CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                             NULL, OPEN_EXISTING, 0, NULL);
-    if (own && conout != INVALID_HANDLE_VALUE && GetConsoleScreenBufferInfo(conout, &info)) {
+    HANDLE conout = !own ? INVALID_HANDLE_VALUE
+                  : CreateFileW(L"CONOUT$", GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                NULL, OPEN_EXISTING, 0, NULL);
+    int known = conout != INVALID_HANDLE_VALUE && GetConsoleScreenBufferInfo(conout, &info);
+    if (conout != INVALID_HANDLE_VALUE) CloseHandle(conout);
+    if (known) {
         *cols = info.srWindow.Right - info.srWindow.Left + 1;
         *rows = info.srWindow.Bottom - info.srWindow.Top + 1;
         return 0;
     }
-    last = ENOTTY;
+    errno = ENOTTY;
     return -1;
 }
 
-int64_t sys_term_resizes(void) { return (int64_t)term_resize_count; }
+int64_t sys_term_resizes(void) { return __atomic_load_n(&term_resize_count, __ATOMIC_SEQ_CST); }
 
-int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet) {
+/* term_lock held: 0, or the error */
+static int term_enter(int in, int out, const char *undo, int64_t n, int quiet) {
     HANDLE h = console_of(in);
-    if (!h) { last = ENOTTY; return -1; }
-    if (n < 0 || (size_t)n > sizeof term_undo) { last = EINVAL; return -1; }
-    if (!term_saved) {
-        if (!GetConsoleMode(h, &term_in_before)) { last = ENOTTY; return -1; }
-        term_saved = 1;
+    if (!h) return ENOTTY;
+    if (n < 0 || (size_t)n > sizeof term.undo) return EINVAL;
+    if (!term.saved) {
+        if (!GetConsoleMode(h, &term.before)) return ENOTTY;
+        term.saved = 1;
         atexit(term_restore);
-        sys_term_size(in, &term_last_cols, &term_last_rows);
+        sys_term_size(in, &term.cols, &term.rows);
     }
     InterlockedExchange(&term_raw_on, 0);
-    memcpy(term_undo, undo, (size_t)n);
-    term_undo_n = (DWORD)n;
-    term_in = h;
-    term_out_handle = console_of(out);
+    memcpy(term.undo, undo, (size_t)n);
+    term.undo_n = (DWORD)n;
+    term.in = h;
+    term.out = console_of(out);
     /* quiet: Ctrl-C the console's control event, as the user's interrupt */
     DWORD mode = ENABLE_VIRTUAL_TERMINAL_INPUT | ENABLE_WINDOW_INPUT | ENABLE_EXTENDED_FLAGS |
                  (quiet ? ENABLE_PROCESSED_INPUT : 0) |
-                 (term_in_before & (ENABLE_QUICK_EDIT_MODE | ENABLE_INSERT_MODE));
-    if (!SetConsoleMode(h, mode)) { last = ENOTSUP; return -1; }
+                 (term.before & (ENABLE_QUICK_EDIT_MODE | ENABLE_INSERT_MODE));
+    if (!SetConsoleMode(h, mode)) return ENOTSUP;
     InterlockedExchange(&term_raw_on, 1);
     return 0;
 }
+int sys_term_enter(int in, int out, const char *undo, int64_t n, int quiet) {
+    AcquireSRWLockExclusive(&term_lock);
+    int e = term_enter(in, out, undo, n, quiet);
+    ReleaseSRWLockExclusive(&term_lock);
+    if (e == 0) return 0;
+    errno = e;
+    return -1;
+}
 
 int sys_term_leave(void) {
+    AcquireSRWLockExclusive(&term_lock);
     term_restore();
+    ReleaseSRWLockExclusive(&term_lock);
     return 0;
 }
 
+/* term_lock held, in these two */
 static void term_put(uint32_t c) {
-    char *q = term_queue + term_tail;
-    if (term_tail + 4 > sizeof term_queue) return;
-    if (c < 0x80) { q[0] = (char)c; term_tail += 1; }
-    else if (c < 0x800) { q[0] = (char)(0xC0 | c >> 6); q[1] = (char)(0x80 | (c & 0x3F)); term_tail += 2; }
+    char *q = term.queue + term.tail;
+    if (term.tail + 4 > sizeof term.queue) return;
+    if (c < 0x80) { q[0] = (char)c; term.tail += 1; }
+    else if (c < 0x800) { q[0] = (char)(0xC0 | c >> 6); q[1] = (char)(0x80 | (c & 0x3F)); term.tail += 2; }
     else if (c < 0x10000) {
         q[0] = (char)(0xE0 | c >> 12); q[1] = (char)(0x80 | (c >> 6 & 0x3F)); q[2] = (char)(0x80 | (c & 0x3F));
-        term_tail += 3;
+        term.tail += 3;
     } else {
         q[0] = (char)(0xF0 | c >> 18); q[1] = (char)(0x80 | (c >> 12 & 0x3F));
         q[2] = (char)(0x80 | (c >> 6 & 0x3F)); q[3] = (char)(0x80 | (c & 0x3F));
-        term_tail += 4;
+        term.tail += 4;
     }
 }
 /* a unit of UTF-16: a half of a pair waits for the other; a lone half is
    U+FFFD */
 static void term_put_unit(WCHAR u) {
     if (u >= 0xD800 && u < 0xDC00) {
-        if (term_high) term_put(0xFFFD);
-        term_high = u;
+        if (term.high) term_put(0xFFFD);
+        term.high = u;
     } else if (u >= 0xDC00 && u < 0xE000) {
-        if (term_high) term_put(0x10000 + ((uint32_t)(term_high - 0xD800) << 10) + (uint32_t)(u - 0xDC00));
+        if (term.high) term_put(0x10000 + ((uint32_t)(term.high - 0xD800) << 10) + (uint32_t)(u - 0xDC00));
         else term_put(0xFFFD);
-        term_high = 0;
+        term.high = 0;
     } else {
-        if (term_high) term_put(0xFFFD);
-        term_high = 0;
+        if (term.high) term_put(0xFFFD);
+        term.high = 0;
         term_put(u);
     }
 }
 
 int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms) {
     HANDLE h = console_of(in);
-    if (!h) { last = ENOTTY; return -1; }
+    if (!h) { errno = ENOTTY; return -1; }
     ULONGLONG deadline = ms < 0 ? 0 : GetTickCount64() + (ULONGLONG)ms;
     for (;;) {
-        if (term_head < term_tail) {
-            size_t k = term_tail - term_head;
-            if ((int64_t)k > n) k = (size_t)n;
-            memcpy(buf, term_queue + term_head, k);
-            term_head += k;
-            if (term_head == term_tail) term_head = term_tail = 0;
-            return (int64_t)k;
-        }
+        AcquireSRWLockExclusive(&term_lock);
+        size_t k = term.tail - term.head;
+        if ((int64_t)k > n) k = (size_t)n;
+        memcpy(buf, term.queue + term.head, k);
+        term.head += k;
+        if (term.head == term.tail) term.head = term.tail = 0;
+        ReleaseSRWLockExclusive(&term_lock);
+        if (k > 0) return (int64_t)k;
         DWORD wait = INFINITE;
         if (ms >= 0) {
             ULONGLONG now = GetTickCount64();
@@ -5413,15 +5492,16 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms) {
         }
         DWORD w = WaitForSingleObject(h, wait);
         if (w == WAIT_TIMEOUT) return 0;
-        if (w != WAIT_OBJECT_0) { last = errno_of_win(GetLastError()); return -1; }
-        if (interrupt_flag && (*interrupt_flag & 1)) return 0;
+        if (w != WAIT_OBJECT_0) { errno = errno_of_win(GetLastError()); return -1; }
+        if (interrupted_any()) return 0;
         DWORD waiting = 0;
-        if (!GetNumberOfConsoleInputEvents(h, &waiting)) { last = errno_of_win(GetLastError()); return -1; }
+        if (!GetNumberOfConsoleInputEvents(h, &waiting)) { errno = errno_of_win(GetLastError()); return -1; }
         if (waiting == 0) continue;
         INPUT_RECORD records[64];
         DWORD got = 0;
-        if (!ReadConsoleInputW(h, records, 64, &got)) { last = errno_of_win(GetLastError()); return -1; }
+        if (!ReadConsoleInputW(h, records, 64, &got)) { errno = errno_of_win(GetLastError()); return -1; }
         int resized = 0;
+        AcquireSRWLockExclusive(&term_lock);
         for (DWORD i = 0; i < got; i++) {
             if (records[i].EventType == WINDOW_BUFFER_SIZE_EVENT) { resized = 1; continue; }
             if (records[i].EventType != KEY_EVENT) continue;
@@ -5436,14 +5516,16 @@ int64_t sys_term_read(int in, char *buf, int64_t n, int64_t ms) {
             /* the console sends a size record for the buffer too: count a
                change of the window */
             int cols, rows;
-            if (sys_term_size(in, &cols, &rows) == 0 && (cols != term_last_cols || rows != term_last_rows)) {
-                term_last_cols = cols;
-                term_last_rows = rows;
-                InterlockedIncrement(&term_resize_count);
-                if (term_head == term_tail) return 0;
+            resized = sys_term_size(in, &cols, &rows) == 0 && (cols != term.cols || rows != term.rows);
+            if (resized) {
+                term.cols = cols;
+                term.rows = rows;
+                __atomic_fetch_add(&term_resize_count, 1, __ATOMIC_SEQ_CST);
             }
         }
-        if (ms >= 0 && term_head == term_tail && GetTickCount64() >= deadline) return 0;
+        int empty = term.head == term.tail;
+        ReleaseSRWLockExclusive(&term_lock);
+        if (empty && (resized || (ms >= 0 && GetTickCount64() >= deadline))) return 0;
     }
 }
 
@@ -5483,19 +5565,19 @@ void sys_mem_release(void *p, size_t size) { (void)size; VirtualFree(p, 0, MEM_R
 
 /* Dynamic native libraries use the same text boundary as other wide APIs. */
 void *sys_library_open(const char *path, size_t n) {
-    if (memchr(path, 0, n)) { last = EINVAL; SetLastError(ERROR_INVALID_NAME); return NULL; }
+    if (memchr(path, 0, n)) { errno = EINVAL; SetLastError(ERROR_INVALID_NAME); return NULL; }
     WCHAR *name = text16(path, n, NULL);
     if (!name) return NULL;
     HMODULE library = LoadLibraryW(name);
     DWORD error = GetLastError();
     free(name);
-    if (!library) { last = errno_of_win(error); SetLastError(error); }
+    if (!library) { errno = errno_of_win(error); SetLastError(error); }
     return library;
 }
 /* The program's namespace is this marker, no module: a name is looked up in
    the executable, then in each module loaded at that moment, in load order. */
-static char program_namespace;
-void *sys_library_program(void) { return &program_namespace; }
+static const char program_namespace;
+void *sys_library_program(void) { return (void *)(uintptr_t)&program_namespace; }
 static FARPROC program_symbol(const char *name) {
     HMODULE local[256], *modules = local;
     DWORD size = sizeof local, needed = 0;
@@ -5518,26 +5600,26 @@ static FARPROC program_symbol(const char *name) {
     return procedure;
 }
 void *sys_library_symbol(void *library, const char *symbol, size_t n) {
-    if (n == SIZE_MAX || memchr(symbol, 0, n)) { last = EINVAL; SetLastError(ERROR_INVALID_NAME); return NULL; }
+    if (n == SIZE_MAX || memchr(symbol, 0, n)) { errno = EINVAL; SetLastError(ERROR_INVALID_NAME); return NULL; }
     char *name = malloc(n + 1);
-    if (!name) { last = ENOMEM; SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL; }
+    if (!name) { errno = ENOMEM; SetLastError(ERROR_NOT_ENOUGH_MEMORY); return NULL; }
     memcpy(name, symbol, n); name[n] = 0;
     FARPROC procedure = library == &program_namespace ? program_symbol(name) : GetProcAddress((HMODULE)library, name);
     DWORD error = GetLastError();
     free(name);
     void *address = NULL;
-    if (sizeof address != sizeof procedure) { last = ENOSYS; SetLastError(ERROR_NOT_SUPPORTED); return NULL; }
+    if (sizeof address != sizeof procedure) { errno = ENOSYS; SetLastError(ERROR_NOT_SUPPORTED); return NULL; }
     memcpy(&address, &procedure, sizeof address);
-    if (!procedure) { last = errno_of_win(error); SetLastError(error); }
+    if (!procedure) { errno = errno_of_win(error); SetLastError(error); }
     return address;
 }
 int sys_library_close(void *library) {
     if (library == &program_namespace || FreeLibrary((HMODULE)library)) return 0;
-    DWORD error = GetLastError(); last = errno_of_win(error); SetLastError(error); return -1;
+    DWORD error = GetLastError(); errno = errno_of_win(error); SetLastError(error); return -1;
 }
 void sys_library_error(int *number, uint32_t *native, char *message, size_t capacity) {
     DWORD error = GetLastError();
-    *number = last; *native = error;
+    *number = errno; *native = error;
     const char *text = "Windows dynamic library operation failed";
     if (capacity) { size_t n = strlen(text); if (n >= capacity) n = capacity - 1; memcpy(message, text, n); message[n] = 0; }
 }
@@ -5558,64 +5640,64 @@ typedef struct {
     int64_t length;
 } ShmRegion;
 
-static ShmRegion shm_regions[MAX_SHM_REGIONS];
+struct SysShm { ShmRegion at[MAX_SHM_REGIONS]; };
 
-static ShmRegion *shm_slot(int token) {
-    if (token < 0 || token >= MAX_SHM_REGIONS || !shm_regions[token].used) {
-        last = EBADF;
+static ShmRegion *shm_slot(SysShm *shm, int token) {
+    if (!shm || token < 0 || token >= MAX_SHM_REGIONS || !shm->at[token].used) {
+        errno = EBADF;
         return NULL;
     }
-    return &shm_regions[token];
+    return &shm->at[token];
 }
 
 static int shm_bounds_ok(const ShmRegion *r, int64_t offset, int64_t length) {
     return offset >= 0 && length >= 0 && offset <= r->length && length <= r->length - offset;
 }
 
-int sys_shm_map(int fd, int64_t offset, int64_t length, int writable) {
-    if (fd < 0 || sock_of(fd)) { last = EBADF; return -1; }
+int sys_shm_map(SysShm **shm, int fd, int64_t offset, int64_t length, int writable) {
+    if (fd < 0 || sock_of(fd)) { errno = EBADF; return -1; }
     HANDLE h = (HANDLE)_get_osfhandle(fd);
-    if (h == INVALID_HANDLE_VALUE) { last = EBADF; return -1; }
-    if (offset < 0 || length <= 0) { last = EINVAL; return -1; }
-    if (offset > INT64_MAX - length) { last = EOVERFLOW; return -1; }
+    if (h == INVALID_HANDLE_VALUE) { errno = EBADF; return -1; }
+    if (offset < 0 || length <= 0) { errno = EINVAL; return -1; }
+    if (offset > INT64_MAX - length) { errno = EOVERFLOW; return -1; }
     SYSTEM_INFO si;
     GetSystemInfo(&si);
     int64_t gran = si.dwAllocationGranularity > 0 ? (int64_t)si.dwAllocationGranularity : 65536;
     int64_t delta = offset % gran;
     int64_t aligned_off = offset - delta;
     if ((uint64_t)length > (uint64_t)SIZE_MAX || (uint64_t)delta > (uint64_t)SIZE_MAX - (uint64_t)length) {
-        last = ENOMEM;
+        errno = ENOMEM;
         return -1;
     }
     size_t map_len = (size_t)((uint64_t)length + (uint64_t)delta);
-    int token = -1;
-    for (int i = 0; i < MAX_SHM_REGIONS; i++) {
-        if (!shm_regions[i].used) { token = i; break; }
-    }
-    if (token < 0) { last = EMFILE; return -1; }
+    if (!*shm && !(*shm = calloc(1, sizeof **shm))) { errno = ENOMEM; return -1; }
+    int token = 0;
+    while (token < MAX_SHM_REGIONS && (*shm)->at[token].used) token++;
+    if (token == MAX_SHM_REGIONS) { errno = EMFILE; return -1; }
     uint64_t end_off = (uint64_t)offset + (uint64_t)length;
     HANDLE m = CreateFileMappingW(h, NULL, writable ? PAGE_READWRITE : PAGE_READONLY,
                                   (DWORD)(end_off >> 32), (DWORD)end_off, NULL);
-    if (!m) { last = errno_of_win(GetLastError()); return -1; }
+    if (!m) { errno = errno_of_win(GetLastError()); return -1; }
     void *p = MapViewOfFile(m, writable ? FILE_MAP_ALL_ACCESS : FILE_MAP_READ,
                             (DWORD)((uint64_t)aligned_off >> 32), (DWORD)(uint64_t)aligned_off, map_len);
     if (!p) {
         DWORD error = GetLastError();
         CloseHandle(m);
-        last = errno_of_win(error);
+        errno = errno_of_win(error);
         return -1;
     }
-    shm_regions[token].used = 1;
-    shm_regions[token].writable = writable ? 1 : 0;
-    shm_regions[token].mapping = m;
-    shm_regions[token].map_base = (char *)p;
-    shm_regions[token].base = (char *)p + delta;
-    shm_regions[token].length = length;
+    ShmRegion *r = &(*shm)->at[token];
+    r->used = 1;
+    r->writable = writable ? 1 : 0;
+    r->mapping = m;
+    r->map_base = (char *)p;
+    r->base = (char *)p + delta;
+    r->length = length;
     return token;
 }
 
-int sys_shm_unmap(int token) {
-    ShmRegion *r = shm_slot(token);
+int sys_shm_unmap(SysShm *shm, int token) {
+    ShmRegion *r = shm_slot(shm, token);
     if (!r) return -1;
     char *mb = r->map_base;
     HANDLE m = r->mapping;
@@ -5623,33 +5705,33 @@ int sys_shm_unmap(int token) {
     int ok = UnmapViewOfFile(mb) != 0;
     DWORD error = ok ? 0 : GetLastError();
     if (!CloseHandle(m) && ok) { ok = 0; error = GetLastError(); }
-    if (!ok) { last = errno_of_win(error); return -1; }
+    if (!ok) { errno = errno_of_win(error); return -1; }
     return 0;
 }
 
-int64_t sys_shm_read(int token, int64_t offset, char *buf, int64_t length) {
-    ShmRegion *r = shm_slot(token);
+int64_t sys_shm_read(SysShm *shm, int token, int64_t offset, char *buf, int64_t length) {
+    ShmRegion *r = shm_slot(shm, token);
     if (!r) return -1;
-    if (!shm_bounds_ok(r, offset, length)) { last = EINVAL; return -1; }
+    if (!shm_bounds_ok(r, offset, length)) { errno = EINVAL; return -1; }
     if (length > 0) memcpy(buf, r->base + offset, (size_t)length);
     return length;
 }
 
-int sys_shm_write(int token, int64_t offset, const char *buf, int64_t length) {
-    ShmRegion *r = shm_slot(token);
+int sys_shm_write(SysShm *shm, int token, int64_t offset, const char *buf, int64_t length) {
+    ShmRegion *r = shm_slot(shm, token);
     if (!r) return -1;
-    if (!r->writable) { last = EACCES; return -1; }
-    if (!shm_bounds_ok(r, offset, length)) { last = EINVAL; return -1; }
+    if (!r->writable) { errno = EACCES; return -1; }
+    if (!shm_bounds_ok(r, offset, length)) { errno = EINVAL; return -1; }
     if (length > 0) memcpy(r->base + offset, buf, (size_t)length);
     return 0;
 }
 
-int sys_shm_load32(int token, int64_t offset, uint32_t *out) {
-    ShmRegion *r = shm_slot(token);
+int sys_shm_load32(SysShm *shm, int token, int64_t offset, uint32_t *out) {
+    ShmRegion *r = shm_slot(shm, token);
     if (!r) return -1;
     if (offset < 0 || (offset & 3) != 0 || 4 > r->length || offset > r->length - 4 ||
         ((uintptr_t)(r->base + offset) & 3) != 0) {
-        last = EINVAL;
+        errno = EINVAL;
         return -1;
     }
     /* A plain acquire load, as POSIX's: InterlockedCompareExchange (p, 0, 0)
@@ -5659,13 +5741,13 @@ int sys_shm_load32(int token, int64_t offset, uint32_t *out) {
     return 0;
 }
 
-int sys_shm_store32(int token, int64_t offset, uint32_t val) {
-    ShmRegion *r = shm_slot(token);
+int sys_shm_store32(SysShm *shm, int token, int64_t offset, uint32_t val) {
+    ShmRegion *r = shm_slot(shm, token);
     if (!r) return -1;
-    if (!r->writable) { last = EACCES; return -1; }
+    if (!r->writable) { errno = EACCES; return -1; }
     if (offset < 0 || (offset & 3) != 0 || 4 > r->length || offset > r->length - 4 ||
         ((uintptr_t)(r->base + offset) & 3) != 0) {
-        last = EINVAL;
+        errno = EINVAL;
         return -1;
     }
     (void)InterlockedExchange((volatile LONG *)(void *)(r->base + offset), (LONG)val);
@@ -5676,14 +5758,12 @@ void sys_shm_fence(void) {
     MemoryBarrier();
 }
 
-void sys_shm_cleanup_all(void) {
+void sys_shm_free(SysShm **shm) {
+    if (!*shm) return;
     for (int i = 0; i < MAX_SHM_REGIONS; i++) {
-        if (shm_regions[i].used) {
-            char *mb = shm_regions[i].map_base;
-            HANDLE m = shm_regions[i].mapping;
-            memset(&shm_regions[i], 0, sizeof shm_regions[i]);
-            UnmapViewOfFile(mb);
-            CloseHandle(m);
-        }
+        ShmRegion *r = &(*shm)->at[i];
+        if (r->used) { UnmapViewOfFile(r->map_base); CloseHandle(r->mapping); }
     }
+    free(*shm);
+    *shm = NULL;
 }

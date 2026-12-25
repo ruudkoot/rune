@@ -425,11 +425,12 @@ int64_t vm_fork(VM *vm) {
         FILE *f = vm->files[i];
         if (f && ((vm->file_modes[i] & 0x0f) == 0 || (vm->file_modes[i] & 0x0f) == 3) && sys_ftell(f) >= 0) sys_fseek(f, 0, SEEK_CUR);
     }
-    FILE *out = sys_fork_start();
+    SysFork child;
+    FILE *out = sys_fork_start(&child);
     if (!out) return -1;
     Stream s = { out, 1, 0, 0, {0} };
     write_image(vm, &s, IMAGE_FORK);
-    return sys_fork_finish(out);
+    return sys_fork_finish(&child, out);
 }
 
 /* Runtime.save: the whole VM in a file of its own, for a process that will
@@ -1008,10 +1009,10 @@ static int read_image(VM *vm, FILE *in, int want, uint64_t *foreign_floor, char 
    read into a world of its own is moved, vm_become), with none waiting;
    and given back to the system where it did not */
 static void interrupt_again(VM *vm) {
-    vm->interrupt = vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0;   /* a limit pending at the save (vm_limit_passed) */
+    vm_interrupt_bits(vm, ~0, vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0);   /* a limit pending at the save (vm_limit_passed) */
     /* the calls' poll (vm.h, M6), and native code's allocations' (D30 B) */
-    sys_interrupt_limit(vm->interrupt_exn ? &vm->stack_room : NULL, vm->interrupt_exn ? &vm->alloc_limit : NULL);
-    sys_interrupt_catch(vm->interrupt_exn ? &vm->interrupt : NULL);
+    if (vm->interrupt_exn) sys_interrupt_catch(&vm->interrupt, &vm->stack_room, &vm->alloc_limit);
+    else sys_interrupt_leave(&vm->interrupt);
 }
 
 int vm_resume(VM *vm, const char *token, char *err, size_t errlen) {
@@ -1092,7 +1093,6 @@ int vm_become(VM *vm, const char *path) {
         vm_destroy(next);
         return 0;
     }
-    sys_shm_cleanup_all();
     (void)foreign_restore_identity_floor(floor);
     *vm = *next;
     free(next);

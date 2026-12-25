@@ -4,8 +4,13 @@
    (`make vm SYS=none`), which fails every call with ENOSYS.
 
    A function that can fail returns a negative value, or NULL, and leaves the
-   reason in sys_errno(). The strings a function returns belong to the layer
-   and are valid until the next call of the same function. */
+   reason in sys_errno(), which is the calling thread's. A string a function
+   returns as `char *` is malloc'd for the caller, who frees it; several come
+   as one, each ended by a NUL, and a NUL after the last. No answer is left
+   in a buffer of the layer's, so threads that call it do not disturb each
+   other. What the layer keeps is the process's -- the tables behind the
+   numbers it gives out, the terminal, who catches the interrupt -- and
+   behind locks of its own (docs/runtime.md, State). */
 #ifndef RUNE_SYS_H
 #define RUNE_SYS_H
 
@@ -20,8 +25,9 @@ int sys_init_args(int *argc, char ***argv);
 /* The last failure, as an errno value, and its text and name. */
 int sys_errno(void);
 void sys_set_errno(int e);
-const char *sys_error_msg(int e);
-const char *sys_error_name(int e);      /* "ENOENT"; "" when it has no name here */
+void sys_error_msg(int e, char *out, size_t n);
+enum { SYS_ERROR_MSG = 1024 };          /* room for any of them */
+const char *sys_error_name(int e);      /* a literal: "ENOENT"; "" when it has no name here */
 int sys_error_of_name(const char *name); /* the number, or -1 */
 
 /* Generic dynamic libraries. Names are length-delimited and contain no
@@ -37,6 +43,7 @@ void *sys_library_open(const char *path, size_t length);
 void *sys_library_program(void);
 void *sys_library_symbol(void *library, const char *name, size_t length);
 int sys_library_close(void *library);
+/* the thread's last failure of these four, asked for before another call */
 void sys_library_error(int *number, uint32_t *native, char *message, size_t capacity);
 void sys_foreign_capture(int *number, uint32_t *native);
 
@@ -71,7 +78,7 @@ int sys_date_format(const char *format, const int32_t parts[9], int local, char 
 int sys_mkdir(const char *path);
 int sys_rmdir(const char *path);
 int sys_chdir(const char *path);
-const char *sys_getcwd(void);                 /* NULL on failure */
+char *sys_getcwd(void);                 /* NULL on failure */
 int sys_remove(const char *path);
 int sys_rename(const char *from, const char *to);
 int sys_access(const char *path, int read, int write, int exec);   /* 1, 0, or -1 */
@@ -82,15 +89,15 @@ int sys_link_kind(const char *path);
 int64_t sys_file_size(const char *path);      /* -1 on failure */
 int64_t sys_mod_time(const char *path);       /* seconds since the epoch, -1 on failure */
 int sys_set_time(const char *path, int64_t seconds, int now);
-const char *sys_read_link(const char *path);  /* NULL on failure */
-const char *sys_real_path(const char *path);  /* NULL on failure */
-const char *sys_tmp_name(void);               /* NULL on failure */
+char *sys_read_link(const char *path);  /* NULL on failure */
+char *sys_real_path(const char *path);  /* NULL on failure */
+char *sys_tmp_name(void);               /* NULL on failure */
 /* The device and inode of a file, which identify it. */
 int sys_file_id(const char *path, int64_t *device, int64_t *inode);
 
 /* Directories. A stream is an int; -1 means the call failed. */
 int sys_open_dir(const char *path);
-const char *sys_read_dir(int dir);            /* NULL at the end and on failure */
+char *sys_read_dir(int dir);            /* NULL at the end and on failure */
 int sys_rewind_dir(int dir);
 int sys_close_dir(int dir);
 
@@ -120,9 +127,10 @@ int sys_desc_kind(int fd);
    negative time waits without a limit). fds[] holds the descriptors and
    events[] their events, as bits: 1 read, 2 write, 4 urgent. On return
    events[] holds what happened. The number of ready descriptors, or -1:
-   EINTR where the user's interrupt, caught, ended the wait; a wait another
+   EINTR where the user's interrupt ended the wait, which the caller catches
+   at *interrupt (sys_interrupt_catch; NULL: it does not); a wait another
    signal ends goes on with the time that is left. */
-int sys_poll(const int *fds, int *events, int n, int64_t microseconds);
+int sys_poll(const int *fds, int *events, int n, int64_t microseconds, const volatile int *interrupt);
 
 /* The named constants of POSIX: errno values, signals, the flags of open,
    the bits of a file mode, and the rest. -1 when the name is not known. */
@@ -137,13 +145,15 @@ int sys_fork(void);
    descriptors and sockets and writes it this layer's own state (directory
    streams, close-on-exec), and returns the stream the core writes its
    image to, or NULL; sys_fork_finish closes that stream and returns the
-   child's process, or -1. In the child, sys_resume takes the TOKEN,
+   child's process, or -1, and the SysFork is the caller's, from the one
+   call to the other on the same thread. In the child, sys_resume takes the TOKEN,
    rebuilds this layer's state and returns the stream the core's image is
    read from, or NULL. sys_fdopen is fdopen, for the files of the core that
    the child opens again on the same descriptors. */
 int sys_has_fork(void);
-FILE *sys_fork_start(void);
-int64_t sys_fork_finish(FILE *image);
+typedef struct { int64_t child; int pipe_held; } SysFork;
+FILE *sys_fork_start(SysFork *f);
+int64_t sys_fork_finish(const SysFork *f, FILE *image);
 FILE *sys_resume(const char *token);
 FILE *sys_fdopen(int fd, const char *mode);
 int sys_exec(const char *path, char *const argv[], char *const envp[], int search);
@@ -200,16 +210,16 @@ int64_t sys_getegid(void);
 int sys_setuid(int64_t uid);
 int sys_setgid(int64_t gid);
 int sys_getgroups(int64_t *out, int n);        /* how many, or -1 */
-const char *sys_getlogin(void);
+char *sys_getlogin(void);
 int64_t sys_getpgrp(void);
 int64_t sys_setsid(void);
 int sys_setpgid(int64_t pid, int64_t pgid);
-/* The five strings of uname, each NUL-terminated, one after another. */
-const char *sys_uname(void);
+/* the five strings of uname */
+char *sys_uname(void);
 int sys_times(int64_t out[5]);                 /* elapsed, user, system, child user, child system */
-const char *sys_environ(void);                 /* the variables, each NUL-terminated, then an empty one */
-const char *sys_ctermid(void);
-const char *sys_ttyname(int fd);
+char *sys_environ(void);                 /* the variables */
+char *sys_ctermid(void);
+char *sys_ttyname(int fd);
 int sys_isatty(int fd);
 int64_t sys_sysconf(const char *name);
 
@@ -220,8 +230,10 @@ int sys_close_fd(int fd);
 int sys_dup(int fd);
 int sys_dup2(int fd, int to);
 int sys_pipe(int out[2]);
-/* Read into buf, or write from it; the number of bytes, or -1. */
-int64_t sys_read_fd(int fd, char *buf, int64_t n);
+/* Read into buf, or write from it; the number of bytes, or -1. A read of a
+   terminal is ended by the user's interrupt, EINTR, where the caller
+   catches it at *interrupt (sys_poll). */
+int64_t sys_read_fd(int fd, char *buf, int64_t n, const volatile int *interrupt);
 int64_t sys_write_fd(int fd, const char *buf, int64_t n);
 int64_t sys_lseek_fd(int fd, int64_t offset, int whence);
 int sys_fsync(int fd);
@@ -247,14 +259,16 @@ int sys_link(const char *from, const char *to);
 int sys_symlink(const char *from, const char *to);
 int sys_mkfifo(const char *path, int mode);
 int sys_umask(int mask);
-/* The fields of a user: name, password, home, shell, then the ids in out[].
-   The names come back one after another, as for uname. */
-const char *sys_getpw(const char *name, int64_t uid, int64_t out[2]);
-const char *sys_getgr(const char *name, int64_t gid, int64_t *id);
-const char *sys_group_members(void);
+/* A user: the name, the home and the shell, the ids in out[]; and a group:
+   the name, then its members, the number in *id. NULL with the error
+   cleared where there is none. */
+char *sys_getpw(const char *name, int64_t uid, int64_t out[2]);
+char *sys_getgr(const char *name, int64_t gid, int64_t *id);
 
 /* Sockets. An address is the bytes of a sockaddr, which the library keeps
-   as a string; a call that fails gives -1. */
+   as a string, and which a call that gives one writes into the caller's
+   SysAddr; a call that fails gives -1. */
+typedef struct { int length; char bytes[128]; } SysAddr;
 int sys_socket(int domain, int type, int protocol);
 int sys_socketpair(int domain, int type, int protocol, int out[2]);
 int sys_bind(int fd, const char *addr, int n);
@@ -264,28 +278,23 @@ int sys_accept(int fd);
 int64_t sys_send(int fd, const char *buf, int64_t n, int flags);
 int64_t sys_sendto(int fd, const char *buf, int64_t n, int flags, const char *addr, int addrlen);
 int64_t sys_recv(int fd, char *buf, int64_t n, int flags);
-/* recvfrom leaves the address in sys_last_addr, of sys_last_addr_len bytes. */
-int64_t sys_recvfrom(int fd, char *buf, int64_t n, int flags);
+int64_t sys_recvfrom(int fd, char *buf, int64_t n, int flags, SysAddr *from);
 int sys_shutdown(int fd, int how);
-/* getsockname and getpeername, likewise. */
-int sys_sock_name(int fd);
-int sys_sock_peer(int fd);
-const char *sys_last_addr(void);
-int sys_last_addr_len(void);
+int sys_sock_name(int fd, SysAddr *addr);       /* getsockname */
+int sys_sock_peer(int fd, SysAddr *addr);       /* getpeername */
 int sys_getsockopt(int fd, int level, int name);
 int sys_setsockopt(int fd, int level, int name, int value);
 /* Building and taking apart the addresses. */
-int sys_inet_addr(const char *host, int port);      /* into sys_last_addr */
-int sys_inet6_addr(const char *host, int port);     /* the same, for IPv6 */
-int sys_unix_addr(const char *path);
+int sys_inet_addr(const char *host, int port, SysAddr *addr);
+int sys_inet6_addr(const char *host, int port, SysAddr *addr);
+int sys_unix_addr(const char *path, SysAddr *addr);
 int sys_addr_family(const char *addr, int n);
 /* The host of an INET address, dotted, and its port; NULL when it is not one. */
-const char *sys_inet_parts(const char *addr, int n, int *port);
-const char *sys_inet6_parts(const char *addr, int n, int *port);
-const char *sys_unix_path(const char *addr, int n);
-/* The databases: the entries come back as strings one after another, as for
-   uname, malloc'd for the caller to free (no buffer of the layer's holds
-   one, and nothing is cut short), and NULL when there is none. */
+char *sys_inet_parts(const char *addr, int n, int *port);
+char *sys_inet6_parts(const char *addr, int n, int *port);
+char *sys_unix_path(const char *addr, int n);
+/* The databases: an entry's strings, nothing cut short, and NULL when there
+   is none. */
 char *sys_host_byname(const char *name);
 char *sys_host_byaddr(const char *dotted);
 char *sys_hostname(void);
@@ -301,17 +310,17 @@ char *sys_serv_byport(int port, const char *protocol);
 int sys_win_reg_open(int key, const char *name, int access, int create, int64_t out[2]);
 int sys_win_reg_close(int key);
 int sys_win_reg_delete(int key, const char *name, int value);
-const char *sys_win_reg_enum(int key, int index, int value);
+char *sys_win_reg_enum(int key, int index, int value);
 /* a value's bytes, its type in *type and its length in *length (-1: none) */
-const char *sys_win_reg_query(int key, const char *name, int *type, int64_t *length);
+char *sys_win_reg_query(int key, const char *name, int *type, int64_t *length);
 int sys_win_reg_set(int key, const char *name, int type, const char *data, int64_t length);
-const char *sys_win_config(int what);
+char *sys_win_config(int what);
 /* major, minor, build and platform in out[], and the service pack */
-const char *sys_win_version(int64_t out[4]);
+char *sys_win_version(int64_t out[4]);
 /* the name of the volume and of its file system, one after the other; the
    serial and the longest name in out[] */
-const char *sys_win_volume(const char *root, int64_t out[2]);
-const char *sys_win_find_executable(const char *name);
+char *sys_win_volume(const char *root, int64_t out[2]);
+char *sys_win_find_executable(const char *name);
 int sys_win_shell_execute(const char *file, const char *arg, int document);
 int64_t sys_win_spawn(const char *command, const char *arg, const int fds[3]);
 int sys_win_wait(int64_t pid, int64_t *code);
@@ -322,7 +331,7 @@ int sys_win_dde_stop(int info);
 /* Processes. */
 int sys_system(const char *command);            /* the exit status, or -1 */
 /* NULL with sys_errno() cleared when absent, NULL with an error on failure. */
-const char *sys_getenv(const char *name);
+char *sys_getenv(const char *name);
 /* a variable taken out of what the program and its children see */
 void sys_unsetenv(const char *name);
 
@@ -349,19 +358,23 @@ int sys_code_marker(const char *path);
 
 /* Interrupts (docs/runtime.md, Interrupts; the incremental roadmap's D11):
    from now on, the user's interrupt -- SIGINT, Ctrl-C at a console -- sets
-   *flag to 1 instead of ending the process, and the VM raises an exception
-   where it next polls the flag; a terminal's read it comes during fails,
-   EINTR (sys_read_fd). NULL: the interrupt ends the process again. 0, or
-   -1 and the error (ENOSYS in sys_none, which has no interrupt). */
-int sys_interrupt_catch(volatile int *flag);
-/* where the interrupt is caught, it also makes *limit and *alloc 0, after
-   the flag (NULL: nothing): words that code compares with on its way, which
-   then finds the interrupt where it would otherwise poll for it
-   (runtime/register's compiled code: the limit of its room checks,
-   VM.stack_room, performance M6; and of its allocations, VM.alloc_limit,
-   which native code's loops that allocate take for their poll,
-   ir-and-optimization D30 B) */
-void sys_interrupt_limit(volatile uintptr_t *limit, volatile uintptr_t *alloc);
+   bit 1 of *flag instead of ending the process, and the VM raises an
+   exception where it next polls the flag; a wait it comes during ends,
+   EINTR, where the caller gives the wait the flag (sys_poll). It also makes
+   *limit and *alloc 0, after the flag (NULL: nothing): words that code
+   compares with on its way, which then finds the interrupt where it would
+   otherwise poll for it (runtime/register's compiled code: the limit of its
+   room checks, VM.stack_room, performance M6; and of its allocations,
+   VM.alloc_limit, which native code's loops that allocate take for their
+   poll, ir-and-optimization D30 B). Every flag that catches it is told, from
+   whichever thread the interrupt comes on, so the words are changed as
+   atomics. 0, or -1 and the error (ENOSYS in sys_none, which has no
+   interrupt).
+   sys_interrupt_leave: *flag catches it no more, and nothing writes the
+   three words once the call is back; the interrupt ends the process again
+   when no flag catches it. */
+int sys_interrupt_catch(volatile int *flag, volatile uintptr_t *limit, volatile uintptr_t *alloc);
+void sys_interrupt_leave(volatile int *flag);
 /* An interrupt from another process on Windows, which has no SIGINT to
    send one (docs/repl.md; the REPL roadmap's M13): sys_event_new makes an
    event a child inherits, by its handle's number, and sys_event_set sets
@@ -431,21 +444,24 @@ void *sys_mem_reserve(size_t size, size_t align, void *hint);
 void sys_mem_release(void *p, size_t size);
 
 /* Shared memory-mapped file regions (M1 of docs/plans/lib/sqlite.md).
-   Handles are small non-negative ints indexing a bounded VM-local table;
-   negative return values report failure with sys_errno() set. */
-int sys_shm_map(int fd, int64_t offset, int64_t length, int writable);
-int sys_shm_unmap(int token);
-int64_t sys_shm_read(int token, int64_t offset, char *buf, int64_t length);
-int sys_shm_write(int token, int64_t offset, const char *buf, int64_t length);
-int sys_shm_load32(int token, int64_t offset, uint32_t *out);
-int sys_shm_store32(int token, int64_t offset, uint32_t val);
+   Handles are small non-negative ints indexing a bounded table, which is
+   the caller's (VM.shm): NULL before its first region, and given back with
+   what is still mapped by sys_shm_free. Negative return values report
+   failure with sys_errno() set. */
+typedef struct SysShm SysShm;
+int sys_shm_map(SysShm **shm, int fd, int64_t offset, int64_t length, int writable);
+int sys_shm_unmap(SysShm *shm, int token);
+int64_t sys_shm_read(SysShm *shm, int token, int64_t offset, char *buf, int64_t length);
+int sys_shm_write(SysShm *shm, int token, int64_t offset, const char *buf, int64_t length);
+int sys_shm_load32(SysShm *shm, int token, int64_t offset, uint32_t *out);
+int sys_shm_store32(SysShm *shm, int token, int64_t offset, uint32_t val);
 void sys_shm_fence(void);
-void sys_shm_cleanup_all(void);
+void sys_shm_free(SysShm **shm);
 
 /* Networking for NetSys (docs/plans/lib/net.md, Part A). A call returns
    r >= 0, or -e where e is the error as sys_errno numbers it (EWOULDBLOCK
    given as EAGAIN), so that a result carries its own error: none of these
-   reads or sets sys_errno, sys_last_addr or another buffer of the layer's.
+   reads or sets sys_errno.
    Handles are those of the sockets above: a descriptor on POSIX, a number
    of the socket table on Windows.
 
@@ -520,15 +536,16 @@ int sys_net_setopt(int h, int opt, int64_t value);
 int sys_net_setopt_bytes(int h, int opt, const char *value, int n);
 int sys_net_getopt_bytes(int h, int opt, char *out, int cap);
 /* the events seen, 0 when the time is up (microseconds < 0: no limit);
-   -EINTR when the user's interrupt, caught, ended the wait */
-int sys_net_wait(int h, int events, int64_t microseconds);
+   -EINTR when the user's interrupt, which the caller catches at *interrupt
+   (sys_poll), ended the wait */
+int sys_net_wait(int h, int events, int64_t microseconds, const volatile int *interrupt);
 /* A poller: a set of sockets waited on together (epoll on Linux, poll
    elsewhere, WSAPoll on Windows; portable: poll and WSAPoll). Its records
    are 8 bytes each, the token then the events, big-endian. A poller made
    before a fork is the parent's: the child's calls give -EBADF. */
 int sys_net_poller_new(int portable);
 int sys_net_poller_ctl(int p, int h, int events, int token);                  /* events 0: forget h */
-int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds);     /* how many records */
+int sys_net_poller_wait(int p, char *out, int cap, int64_t microseconds, const volatile int *interrupt);   /* how many records */
 int sys_net_poller_close(int p);
 int sys_net_poller_backend(int p);                                            /* 0 epoll, 1 poll, 2 WSAPoll */
 /* The name lookups: malloc'd answers of *n bytes, which begin with a

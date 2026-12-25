@@ -178,24 +178,17 @@ void vm_poll_soon(VM *vm) {
     vm->stack_room = 0;
 }
 
+void vm_interrupt_bits(VM *vm, int clear, int set) {
+#if defined(__GNUC__)
+    __atomic_fetch_and(&vm->interrupt, ~clear, __ATOMIC_SEQ_CST);
+    __atomic_fetch_or(&vm->interrupt, set, __ATOMIC_SEQ_CST);
+#else
+    vm->interrupt = (vm->interrupt & ~clear) | set;
+#endif
+}
+
 /* --- the limits a program catches (vm.h, VM.limit_exn; docs/runtime.md,
    Limits a program catches; the lifting-limits roadmap's M7) --- */
-/* VM.interrupt's bits set and cleared beside the system's handler, which
-   writes the user's bit from a signal or a thread */
-static void interrupt_or(VM *vm, int bits) {
-#if defined(__GNUC__)
-    __atomic_fetch_or(&vm->interrupt, bits, __ATOMIC_SEQ_CST);
-#else
-    vm->interrupt |= bits;
-#endif
-}
-static void interrupt_and(VM *vm, int bits) {
-#if defined(__GNUC__)
-    __atomic_fetch_and(&vm->interrupt, bits, __ATOMIC_SEQ_CST);
-#else
-    vm->interrupt &= bits;
-#endif
-}
 /* limit k passed: where the program armed it, disarmed and its exception
    pending, the polls of calls looking at it from now on unless the mask
    holds it */
@@ -204,7 +197,7 @@ void vm_limit_passed(VM *vm, int k) {
     vm->limit_armed &= ~(1 << k);
     vm->limit_pending |= 1 << k;
     if (!vm->interrupt_mask) {
-        interrupt_or(vm, INTERRUPT_LIMIT);
+        vm_interrupt_bits(vm, 0, INTERRUPT_LIMIT);
         vm->stack_room = 0;   /* compiled code's calls see it at their room checks (vm.h, M6) */
     }
 }
@@ -272,7 +265,7 @@ static void stack_give_back(VM *vm) {
 int vm_limit_raise(VM *vm) {
     int k = (vm->limit_pending & (1 << LIMIT_STACK)) ? LIMIT_STACK : LIMIT_HEAP;
     vm->limit_pending &= ~(1 << k);
-    if (!vm->limit_pending) interrupt_and(vm, ~INTERRUPT_LIMIT);
+    if (!vm->limit_pending) vm_interrupt_bits(vm, INTERRUPT_LIMIT, 0);
     Obj *e = vm->limit_exn[k];
     if (!e) vm_fatal(vm, "a limit's exception with none to raise");
     int r = vm_raise(vm, mk_ptr(e));
@@ -298,8 +291,8 @@ void vm_limit_rearm(VM *vm, int k, Obj *exn) {
 /* the mask set (rt_interrupt_mask): a pending limit no longer makes the
    polls slow while it holds it, and does again once it goes */
 void vm_limit_mask(VM *vm, int masked) {
-    if (masked) interrupt_and(vm, ~INTERRUPT_LIMIT);
-    else if (vm->limit_pending) { interrupt_or(vm, INTERRUPT_LIMIT); vm->stack_room = 0; }
+    if (masked) vm_interrupt_bits(vm, INTERRUPT_LIMIT, 0);
+    else if (vm->limit_pending) { vm_interrupt_bits(vm, 0, INTERRUPT_LIMIT); vm->stack_room = 0; }
 }
 void vm_claim_stack(VM *vm, size_t need) {
     vm_grow_stack(vm, need);
@@ -863,7 +856,7 @@ int vm_raise_loop(VM *vm) {
    handler but the one installed with the exception, so there is one. */
 int vm_interrupt(VM *vm) {
     /* the debugger's bit stays, and a pending limit's (vm_limit_passed) */
-    vm->interrupt = (vm->dbg && vm->dbg->on ? 2 : 0) | (vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0);
+    vm_interrupt_bits(vm, ~0, (vm->dbg && vm->dbg->on ? 2 : 0) | (vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0));
     vm_alloc_limit(vm);   /* the allocations' limit, which the interrupt made 0 (D30 B) */
     if (!vm->interrupt_exn) vm_fatal(vm, "an interrupt with no exception to raise");
     return vm_raise(vm, mk_ptr(vm->interrupt_exn));
@@ -943,6 +936,7 @@ int vm_release(VM *vm) {
     free(vm->handlers);
     free(vm->handles);
     heap_chunks_release(vm);
+    sys_shm_free(&vm->shm);
     for (size_t i = 3; i < vm->nfiles; i++) if (vm->files[i]) fclose(vm->files[i]);
     for (size_t i = 0; vm->file_paths && i < vm->nfiles; i++) free(vm->file_paths[i]);
     free(vm->files);
@@ -957,6 +951,7 @@ int vm_release(VM *vm) {
 }
 
 int vm_destroy(VM *vm) {
+    if (vm->interrupt_exn) sys_interrupt_leave(&vm->interrupt);   /* an interrupt writes the VM no more */
     if (vm_release(vm)) return -1;
     free(vm);
     return 0;
@@ -994,7 +989,7 @@ void vm_exit(VM *vm, int status) {
                 (unsigned long long)vm->boxes_allocated, (unsigned long long)vm->box_bytes_allocated);
     /* for measuring the collector: the process's peaks, and the
        collector's time on the monotonic clock (docs/runtime.md) */
-    const char *memstat = sys_getenv("RUNE_MEMSTAT");
+    char *memstat = sys_getenv("RUNE_MEMSTAT");
     if (vm->stats && memstat && strcmp(memstat, "1") == 0) {
         uint64_t resident, peak_resident, peak_virtual;
         sys_mem_usage(&resident, &peak_resident, &peak_virtual);
@@ -1002,11 +997,11 @@ void vm_exit(VM *vm, int status) {
                 (unsigned long long)(peak_virtual / 1024), (unsigned long long)(peak_resident / 1024),
                 (long long)vm->gc_ns, (long long)vm->gc_longest_ns);
     }
+    free(memstat);
     heap_log_close(vm);
     vm_isa_report(vm);
     fflush(stderr);
     if (vm->host) vm->host->over(vm->host, vm, status, 1);
     if (vm_destroy(vm)) foreign_abandon(vm->foreign);
-    sys_shm_cleanup_all();
     exit(status);
 }

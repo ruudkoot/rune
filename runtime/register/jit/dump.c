@@ -53,8 +53,9 @@ static void put64(FILE *o, uint64_t v) { fwrite(&v, 8, 1, o); }
 static JitDump *dump_open(JitProgram *jit, const char *dir) {
     JitDump *d = calloc(1, sizeof *d);
     if (!d) return NULL;
-    const char *cwd = dir[0] == '/' ? NULL : sys_getcwd();
+    char *cwd = dir[0] == '/' ? NULL : sys_getcwd();
     snprintf(d->dir, sizeof d->dir, "%s%s%s", cwd ? cwd : "", cwd ? "/" : "", dir);
+    free(cwd);
     char name[4200];
     snprintf(name, sizeof name, "%s/index.tsv", d->dir);
     d->index = fopen(name, "w");

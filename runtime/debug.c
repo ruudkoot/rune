@@ -57,11 +57,11 @@ void dbg_set_on(VM *vm, int on) {
            at its next poll; every register is a root (nothing dead points
            anywhere: the collector made what it found dead unit) */
         vm_frames_to_interpreter(vm);
-        vm->interrupt |= 2;
+        vm_interrupt_bits(vm, 0, 2);
         vm_poll_soon(vm);   /* compiled code's calls see it too (vm.h, M6) */
         if (!was) { d->frame_live = vm->frame_live; vm->frame_live = NULL; }
     } else {
-        vm->interrupt &= ~2;
+        vm_interrupt_bits(vm, 2, 0);
         if (was) vm->frame_live = d->frame_live;
         d->step = DBG_GO;
         d->step_fp = 0;
@@ -80,7 +80,7 @@ int dbg_pause(VM *vm) {
     if (d->in_hook || !dbg_in_user(vm)) return 0;
     d->pending = 1;
     dbg_set_on(vm, 1);
-    vm->interrupt = 2 | (vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0);   /* the user's taken; a pending limit's stays */
+    vm_interrupt_bits(vm, ~0, 2 | (vm->limit_pending && !vm->interrupt_mask ? INTERRUPT_LIMIT : 0));   /* the user's taken; a pending limit's stays */
     vm_poll_soon(vm);
     return 1;
 }

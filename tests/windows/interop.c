@@ -26,7 +26,7 @@ static void codec(void) {
     const char *bad[] = {"\x80", "\xc0\x80", "\xe0\x80\x80", "\xe2\x82", "\xf0\x80\x80\x80", "\xf4\x90\x80\x80", "\xed\xa0\x80\xed\xb0\x80"};
     int ok = 1;
     for (size_t i = 0; i < sizeof bad / sizeof *bad; i++) {
-        w = text16(bad[i], strlen(bad[i]), NULL); ok &= !w && last == EILSEQ; free(w);
+        w = text16(bad[i], strlen(bad[i]), NULL); ok &= !w && errno == EILSEQ; free(w);
     }
     check("reject-malformed-and-cesu8", ok);
     char embedded[] = {'a', 0, (char)0xce, (char)0xbb, 0, 0};
@@ -34,18 +34,17 @@ static void codec(void) {
     w = text16(embedded, sizeof embedded, &n); b = w ? text8(w, n, &n) : NULL;
     check("embedded-nuls", b && n == sizeof embedded && memcmp(b, embedded, n) == 0); free(w); free(b);
     const WCHAR drive[] = L"C:\\Users\\Name\\file.txt";
-    char *stored = NULL;
-    const char *native_path = store_path(&stored, drive, wcslen(drive));
+    char *native_path = path8(drive, wcslen(drive));
     check("native-drive-output", native_path && !strcmp(native_path, "C:\\Users\\Name\\file.txt"));
     const WCHAR network[] = L"\\\\?\\UNC\\Server\\Share\\file.txt";
-    native_path = store_path(&stored, network, wcslen(network));
+    free(native_path); native_path = path8(network, wcslen(network));
     check("native-unc-output", native_path && !strcmp(native_path, "\\\\Server\\Share\\file.txt"));
     const WCHAR target[] = L"..\\folder\\file.txt";
-    native_path = store_path(&stored, target, wcslen(target));
+    free(native_path); native_path = path8(target, wcslen(target));
     check("native-relative-link-output", native_path && !strcmp(native_path, "..\\folder\\file.txt"));
-    native_path = store_path(&stored, isolated16, 5);
+    free(native_path); native_path = path8(isolated16, 5);
     check("native-path-WTF8-output", native_path && !strcmp(native_path, isolated));
-    free(stored);
+    free(native_path);
     char unc[600] = "//server/share/";
     memset(unc + strlen(unc), 'a', 300); unc[315] = 0;
     w = path16(unc);
@@ -55,10 +54,10 @@ static void environment(void) {
     SetEnvironmentVariableW(L"RuneText\x3bb", isolated16);
     const char *v = sys_getenv("RuneText\xce\xbb");
     check("wide-environment", v && strcmp(v, isolated) == 0);
-    check("invalid-env-name", !sys_getenv("\xff") && last == EILSEQ);
-    check("absent-clears-error", !sys_getenv("RuneTextNeverSet") && last == 0);
+    check("invalid-env-name", !sys_getenv("\xff") && errno == EILSEQ);
+    check("absent-clears-error", !sys_getenv("RuneTextNeverSet") && errno == 0);
     SetEnvironmentVariableW(L"RuneTextEmpty", L"");
-    v = sys_getenv("RuneTextEmpty"); check("empty-environment", v && !*v && last == 0);
+    v = sys_getenv("RuneTextEmpty"); check("empty-environment", v && !*v && errno == 0);
     WCHAR *large = malloc(20001 * sizeof *large);
     for (int i = 0; i < 20000; i++) large[i] = 0x4e00;
     large[20000] = 0;
@@ -82,12 +81,12 @@ static void files(void) {
     int d = sys_open_dir("."), seen = 0; const char *entry;
     if (d >= 0) { while ((entry = sys_read_dir(d))) if (!strcmp(entry, file)) seen++; sys_close_dir(d); }
     check("directory-surrogates", seen == 1);
-    check("malformed-rename-source", sys_rename("bad\xff", file) < 0 && last == EILSEQ && sys_file_size(file) == 5);
-    check("malformed-rename-destination", sys_rename(file, "bad\xff") < 0 && last == EILSEQ && sys_file_size(file) == 5);
+    check("malformed-rename-source", sys_rename("bad\xff", file) < 0 && errno == EILSEQ && sys_file_size(file) == 5);
+    check("malformed-rename-destination", sys_rename(file, "bad\xff") < 0 && errno == EILSEQ && sys_file_size(file) == 5);
     int64_t bad_limit;
-    check("malformed-pathconf", sys_pathconf("bad\xff", -1, "PATH_MAX", &bad_limit) < 0 && last == EILSEQ);
-    check("malformed-shell-file", sys_win_shell_execute("bad\xff.exe", "", 0) < 0 && last == EILSEQ);
-    check("malformed-access", sys_access("bad\xff", 0, 0, 0) < 0 && last == EILSEQ);
+    check("malformed-pathconf", sys_pathconf("bad\xff", -1, "PATH_MAX", &bad_limit) < 0 && errno == EILSEQ);
+    check("malformed-shell-file", sys_win_shell_execute("bad\xff.exe", "", 0) < 0 && errno == EILSEQ);
+    check("malformed-access", sys_access("bad\xff", 0, 0, 0) < 0 && errno == EILSEQ);
     check("remove-native-file", sys_remove(file) == 0 && GetFileAttributesW(name) == INVALID_FILE_ATTRIBUTES);
     f = sys_fopen("bad\xff", "wb"); check("malformed-path-error", !f && errno == EILSEQ); if (f) fclose(f);
     char path[1800] = "long";
@@ -133,7 +132,7 @@ static void files(void) {
         check("absolute-link-native-path", expected && target && !strcmp(target, expected) && sys_file_size(target) == 4);
         check("absolute-link-remove", sys_remove(soft) == 0);
         free(expected);
-    } else if (last == EPERM) puts("SKIP windows.text/symbolic-link-privilege");
+    } else if (errno == EPERM) puts("SKIP windows.text/symbolic-link-privilege");
     else check("long-symbolic-link-create", 0);
     WCHAR *slash = wcsrchr(absolute, L'\\');
     *slash = 0;
@@ -151,7 +150,7 @@ static void files(void) {
     check("long-rename", sys_rename(path, renamed) == 0 && sys_file_size(renamed) == 4);
     check("long-remove", sys_remove(renamed) == 0);
     path[base] = 0;
-    d = sys_open_dir(path); check("long-directory", d >= 0 && !sys_read_dir(d) && last == 0); if (d >= 0) sys_close_dir(d);
+    d = sys_open_dir(path); check("long-directory", d >= 0 && !sys_read_dir(d) && errno == 0); if (d >= 0) sys_close_dir(d);
     int64_t limit = 0; check("path-max-indeterminate", sys_pathconf(path, -1, "PATH_MAX", &limit) == 0 && limit == -1);
     while (count-- > 0) { check("long-rmdir", sys_rmdir(path) == 0); *strrchr(path, '/') = 0; }
     check("root-rmdir", sys_rmdir(path) == 0);
@@ -179,8 +178,8 @@ static void devices(void) {
         static const char *const read[] = {"null-device-read", "null-device-read-NUL", "null-device-read-nul", "null-device-read-path"};
         check(read[i], ok);
     }
-    last = 0;
-    check("null-device-exclusive", sys_openf("/dev/null", 1 | 0100 | 0200, 0666) < 0 && last == EEXIST);
+    errno = 0;
+    check("null-device-exclusive", sys_openf("/dev/null", 1 | 0100 | 0200, 0666) < 0 && errno == EEXIST);
     FILE *f = sys_fopen("device.txt", "wb");
     check("file-write", f && fwrite("wide", 1, 4, f) == 4 && fclose(f) == 0 && sys_file_size("device.txt") == 4);
     const char *real = sys_real_path("device.txt");
@@ -289,7 +288,7 @@ static void processes(void) {
     free(large);
     large = malloc(100000); memset(large, 'x', 99999); large[99999] = 0;
     args[7] = large;
-    check("command-line-limit", sys_spawn("missing.exe", args, env, 0, fds) < 0 && last == E2BIG);
+    check("command-line-limit", sys_spawn("missing.exe", args, env, 0, fds) < 0 && errno == E2BIG);
     free(large);
     check("unicode-program-remove", DeleteFileW(L"program-\x3bb\\child-\x3bb.exe") && RemoveDirectoryW(L"program-\x3bb"));
 }

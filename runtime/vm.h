@@ -479,7 +479,7 @@ typedef struct VM {
        no further than CLEAN_AHEAD past sp, and an image's stack is clean
        to its sp. It is also the poll of the calls of compiled code: the
        user's interrupt, and the debugger's, make stack_room 0
-       (sys_interrupt_limit, vm_poll_soon), so that the next room check
+       (sys_interrupt_catch, vm_poll_soon), so that the next room check
        goes to its slow path, which looks at VM.interrupt. */
     size_t stack_clean;
     /* The raw area of native code's frames (ir-and-optimization D27 B): as
@@ -697,7 +697,7 @@ typedef struct VM {
        interrupt_mask is not 0, the polls leave it waiting. An image keeps
        the exception and the mask, and its world catches the interrupt
        again. */
-    volatile int interrupt;   /* bit 1 the user's; bit 2 the debugger's (runtime/debug.c), which compiled code leaves at; INTERRUPT_LIMIT */
+    volatile int interrupt;   /* bit 1 the user's; bit 2 the debugger's (runtime/debug.c), which compiled code leaves at; INTERRUPT_LIMIT; written by vm_interrupt_bits */
     int interrupt_mask;
     Obj *interrupt_exn;
     /* The limits a program catches (docs/runtime.md, Limits a program
@@ -786,6 +786,7 @@ typedef struct VM {
     struct JitProgram *jit_program;
     struct LandingSeen *jit_seen;
     ApplyCounts apply;
+    struct SysShm *shm;      /* the files mapped by OS primitives' shm_map, by number (runtime/sys/sys.h); NULL before the first */
     VMHost *host;            /* NULL where the process is this VM's: its end the process's (vm_stop) */
     int telling;             /* the fatal errors being told (vm_fatal) */
 } VM;
@@ -1123,6 +1124,10 @@ int vm_raise_builtin(VM *vm, int k);        /* k's packet raised: allocates noth
 void vm_builtin_packets(VM *vm);            /* the built-in exceptions' packets made, where they are not (VM.builtin_packets) */
 int vm_raise_loop(VM *vm);
 int vm_interrupt(VM *vm);                   /* the interrupt waiting raised, the VM exact (VM.interrupt) */
+/* VM.interrupt's bits, these cleared and then those set: how the VM writes
+   it, beside the system's handler, which sets the user's bit from a signal
+   or on a thread of its own (sys_interrupt_catch) */
+void vm_interrupt_bits(VM *vm, int clear, int set);
 /* The limits a program catches (VM.limit_exn): bit 4 of VM.interrupt says
    that one is pending and not masked, so that the polls go to their slow
    paths; VM.limit_pending says which. Only a call's poll raises one

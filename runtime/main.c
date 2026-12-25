@@ -310,19 +310,23 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     /* RUNEVM_JIT names the mode where no --jit= does: for the test runners,
        which start a VM they cannot give options (runtime/register; docs/bytecode.md),
        and not a native executable, which they give RUNEVM_OPTIONS */
-    if (!linked && !jit_given && sys_getenv("RUNEVM_JIT") && !vm_jit_env(sys_getenv("RUNEVM_JIT"), &jit.mode)) return 2;
+    char *named = linked || jit_given ? NULL : sys_getenv("RUNEVM_JIT");
+    if (named && !vm_jit_env(named, &jit.mode)) return 2;
+    free(named);
     /* and RUNEVM_JIT_TIER the tier, where no --jit-tier= does (M9) */
-    if (!linked && !jit.tier && sys_getenv("RUNEVM_JIT_TIER")) {
-        const char *t = sys_getenv("RUNEVM_JIT_TIER");
-        if (strcmp(t, "1") == 0) jit.tier = 1;
-        else if (strcmp(t, "2") == 0) jit.tier = 2;
-        else { fprintf(stderr, "runevm: RUNEVM_JIT_TIER=%s: 1 or 2\n", t); return 2; }
+    named = linked || jit.tier ? NULL : sys_getenv("RUNEVM_JIT_TIER");
+    if (named) {
+        if (strcmp(named, "1") == 0) jit.tier = 1;
+        else if (strcmp(named, "2") == 0) jit.tier = 2;
+        else { fprintf(stderr, "runevm: RUNEVM_JIT_TIER=%s: 1 or 2\n", named); return 2; }
     }
-    if (!resume && !intinf_given && sys_getenv("RUNEVM_INTINF") &&
-        !vm_intinf_mode(sys_getenv("RUNEVM_INTINF"), &intinf_mode)) {
+    free(named);
+    named = resume || intinf_given ? NULL : sys_getenv("RUNEVM_INTINF");
+    if (named && !vm_intinf_mode(named, &intinf_mode)) {
         fputs("runevm: RUNEVM_INTINF must be auto, gmp or sml\n", stderr);
         return 2;
     }
+    free(named);
     VM arithmetic = {0};
     arithmetic.intinf_mode = intinf_mode;
     if (!vm_intinf_configure(&arithmetic)) return 2;
@@ -485,17 +489,17 @@ static int vm_main(int argc, char **argv, const LinkedProgram *linked, int pargc
     return 0;
 }
 
+/* the arguments made the program's text (sys_init_args), or why not */
+static int arguments(int *argc, char ***argv) {
+    if (sys_init_args(argc, argv) == 0) return 1;
+    char said[SYS_ERROR_MSG];
+    sys_error_msg(sys_errno(), said, sizeof said);
+    fprintf(stderr, "runevm: arguments: %s\n", said);
+    return 0;
+}
+
 #ifdef RUNE_EMBEDDED
 extern const LinkedProgram rune_program;   /* the executable's program (lib/native's NativeObject) */
-
-/* a variable of the environment, a copy: NULL where there is none */
-static char *option_text(const char *name) {
-    const char *s = sys_getenv(name);
-    if (!s) return NULL;
-    char *text = malloc(strlen(s) + 1);
-    if (!text) { fprintf(stderr, "runevm: out of memory\n"); exit(2); }
-    return strcpy(text, s);
-}
 
 /* A native executable: the options of RUNEVM_OPTIONS, and RUNEVM_NAME's
    name (runevm --name), both taken out
@@ -503,13 +507,10 @@ static char *option_text(const char *name) {
    the program's, but for the child of a fork by a second VM (sys_fork_start),
    which is started as `runevm --resume TOKEN`. */
 int main(int argc, char **argv) {
-    if (sys_init_args(&argc, &argv) < 0) {
-        fprintf(stderr, "runevm: arguments: %s\n", sys_error_msg(sys_errno()));
-        return 2;
-    }
+    if (!arguments(&argc, &argv)) return 2;
     if (argc == 3 && strcmp(argv[0], "runevm") == 0 && strcmp(argv[1], "--resume") == 0)
         return vm_main(argc, argv, &rune_program, 0, NULL);
-    char *text = option_text("RUNEVM_OPTIONS"), *named = option_text("RUNEVM_NAME");
+    char *text = sys_getenv("RUNEVM_OPTIONS"), *named = sys_getenv("RUNEVM_NAME");
     char **opts = calloc((text ? strlen(text) : 0) / 2 + 4, sizeof *opts);   /* (kept for the run: the options point into text) */
     if (!opts) { fprintf(stderr, "runevm: out of memory\n"); return 2; }
     int n = 0;
@@ -522,10 +523,7 @@ int main(int argc, char **argv) {
 }
 #else
 int main(int argc, char **argv) {
-    if (sys_init_args(&argc, &argv) < 0) {
-        fprintf(stderr, "runevm: arguments: %s\n", sys_error_msg(sys_errno()));
-        return 2;
-    }
+    if (!arguments(&argc, &argv)) return 2;
     return vm_main(argc, argv, NULL, 0, NULL);
 }
 #endif

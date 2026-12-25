@@ -916,7 +916,7 @@ D11):
   branch to a slow path (`SLOW_INTERRUPT`, `runtime/register/jit/compile.c`);
   in the code `rune --native` makes (`lib/native`), a call's room check and
   an allocation's limit, both of which the flag's setter makes 0
-  (`sys_interrupt_limit`), and the same compare at a jump back -- a self
+  (`VM.stack_room`, `VM.alloc_limit`), and the same compare at a jump back -- a self
   tail call's too -- that a run could take again and again without a call
   or an allocation (`nat_h_poll`, `runtime/register/jit/aot.c`;
   `runtime/register/README.md`, *Native code made ahead of time*).

@@ -188,7 +188,7 @@ address at least); every collection makes the slots above the stack
 pointer `unit` and keeps claimed no more than `CLEAN_AHEAD` of them
 (`vm_clean_stack`), and an image's stack is clean to its pointer. The
 clean part is the calls' poll too: the user's interrupt and the
-debugger's make `VM.stack_room` 0 (`sys_interrupt_limit`,
+debugger's make `VM.stack_room` 0 (`sys_interrupt_catch`,
 `vm_poll_soon`), so that the next room check goes to its slow path,
 which claims and then looks at `VM.interrupt`. The user's makes
 `VM.alloc_limit` 0 too, for the code made ahead of time (*Native code made

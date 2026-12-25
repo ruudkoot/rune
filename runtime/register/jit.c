@@ -524,10 +524,11 @@ int jit_check(void) {
     return 0;
 #endif
     size_t size = 4096;
+    char said[SYS_ERROR_MSG];
     unsigned char *mem = sys_code_alloc(size);
-    if (!mem) { printf("jit-check: cannot allocate executable memory: %s\n", sys_error_msg(sys_errno())); return 1; }
+    if (!mem) { sys_error_msg(sys_errno(), said, sizeof said); printf("jit-check: cannot allocate executable memory: %s\n", said); return 1; }
     for (size_t i = 0; i < sizeof code; i++) mem[i] = code[i];
-    if (!sys_code_protect(mem, size, 1)) { printf("jit-check: cannot make the memory executable: %s\n", sys_error_msg(sys_errno())); return 1; }
+    if (!sys_code_protect(mem, size, 1)) { sys_error_msg(sys_errno(), said, sizeof said); printf("jit-check: cannot make the memory executable: %s\n", said); return 1; }
     sys_code_flush(mem, size);
     /* an object pointer is not a function pointer in ISO C: the bytes of
        one become the other through memcpy */
