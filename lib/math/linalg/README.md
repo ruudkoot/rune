@@ -36,9 +36,7 @@ linear algebra in pure Standard ML '97 over Rune's GMP-backed `IntInf`,
   `qfOrbits`), and Voronoi perfection rank (`qfPerfection`).
 - `QuadForm` (`QUAD_FORM`): General `n`-ary quadratic forms (`bil`, `eval`,
   `evalMat`, Lagrange/Gauss diagonalization `gaussRed`, Sylvester inertia
-  `sign`, certified `cholesky` and `jacobi`, local determinant `minimize`,
-  Denis Simon's `solve` and `param`), plus certified `BallLinAlg` wrappers
-  (`matQr`, `matHouseholder`, `matEigen`, `normL2`, `normLp`).
+  `sign`, local determinant `minimize`, and Denis Simon's `solve` and `param`).
 
 ## Quick start
 

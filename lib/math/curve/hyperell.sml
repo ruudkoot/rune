@@ -5049,10 +5049,10 @@ struct
                       if not isRealAll then acc
                       else
                         let
-                          val r0 = PolyFactor.bestAppr (ComplexBall.re (List.nth (normd, 0)), maxDen)
-                          val r1 = PolyFactor.bestAppr (ComplexBall.re (List.nth (normd, 1)), maxDen)
-                          val r2 = PolyFactor.bestAppr (ComplexBall.re (List.nth (normd, 2)), maxDen)
-                          val r3 = PolyFactor.bestAppr (ComplexBall.re (List.nth (normd, 3)), maxDen)
+                          val r0 = BallAnalysis.bestAppr (ComplexBall.re (List.nth (normd, 0)), maxDen)
+                          val r1 = BallAnalysis.bestAppr (ComplexBall.re (List.nth (normd, 1)), maxDen)
+                          val r2 = BallAnalysis.bestAppr (ComplexBall.re (List.nth (normd, 2)), maxDen)
+                          val r3 = BallAnalysis.bestAppr (ComplexBall.re (List.nth (normd, 3)), maxDen)
                         in
                           verifyRationalM (r0, r1, r2, r3, acc)
                         end

@@ -1,5 +1,5 @@
 (* REPL display options and automatic `Compiler.addPrettyPrinter` hooks for
-   FFT plans, NTT moduli, wavelet packet trees, streaming convolution/STFT
+   FFT plans, wavelet packet trees, streaming convolution/STFT
    state, NUFFT plans, and Chirp-Z plans.
 
    Implements: FFT_REPL *)
@@ -78,12 +78,6 @@ struct
       let val opts = !replOptions
       in unitDocToPretty (effWidth opts) (FftPretty.docRfftPlan opts pl) end
 
-  fun prettyNttModulus (depth : int) () (m : Ntt.modulus) : Compiler.pretty =
-    if depth <= 0 then dots
-    else
-      let val opts = !replOptions
-      in unitDocToPretty (effWidth opts) (FftPretty.docNttModulus opts m) end
-
   fun prettyWpTree (depth : int) () (tree : Wavelet.wp_tree) : Compiler.pretty =
     if depth <= 0 then dots
     else
@@ -135,7 +129,6 @@ struct
   fun installPrinters () : unit =
     (Compiler.addPrettyPrinter prettyC128Plan;
      Compiler.addPrettyPrinter prettyRfftPlan;
-     Compiler.addPrettyPrinter prettyNttModulus;
      Compiler.addPrettyPrinter prettyWpTree;
      Compiler.addPrettyPrinter prettyPartitionedConv;
      Compiler.addPrettyPrinter prettyStftAnalyzer;

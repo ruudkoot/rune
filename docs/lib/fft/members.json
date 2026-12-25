@@ -1199,7 +1199,7 @@
    ]
   },
   "FFT_PRETTY": {
-   "doc": "Structured `lib/pretty` layout formatters and string summaries for FFT\nplans, resource limits, backend descriptors, NTT moduli, window metrics,\nwavelet families and packet trees, streaming state, and spectral peak\ntables.\n\n**Equivalents** NumPy/SciPy plan and window repr summaries, FFTW\n`fftw_sprint_plan`, and PyWavelets `Wavelet` / `WaveletPacket` summaries.\n\n",
+   "doc": "Structured `lib/pretty` layout formatters and string summaries for FFT\nplans, resource limits, backend descriptors, window metrics,\nwavelet families and packet trees, streaming state, and spectral peak\ntables.\n\n**Equivalents** NumPy/SciPy plan and window repr summaries, FFTW\n`fftw_sprint_plan`, and PyWavelets `Wavelet` / `WaveletPacket` summaries.\n\n",
    "page": "sig/FFT_PRETTY.md",
    "members": [
     {
@@ -1428,20 +1428,6 @@
     },
     {
      "kind": "val",
-     "name": "docNttModulus",
-     "spec": "val docNttModulus : print_options -> Ntt.modulus -> unit Pretty.doc",
-     "doc": "`docNttModulus opts m` formats an `Ntt.modulus` showing prime, bit width, arithmetic tier, and primitive root.\n\n",
-     "page": "sig/FFT_PRETTY.md#val-docnttmodulus"
-    },
-    {
-     "kind": "val",
-     "name": "formatNttModulus",
-     "spec": "val formatNttModulus : Ntt.modulus -> string",
-     "doc": "`formatNttModulus m` renders `m` to a string using `defaultOptions`.\n\n**Example** `String.isSubstring \"998244353\" (formatNttModulus Ntt.prime998244353)`\n\n",
-     "page": "sig/FFT_PRETTY.md#val-formatnttmodulus"
-    },
-    {
-     "kind": "val",
      "name": "computeWindowMetrics",
      "spec": "val computeWindowMetrics : {\n  kind : SpectralWindow.window_kind,\n  n : int,\n  sym : SpectralWindow.symmetry,\n  noverlap : int option\n} -> window_metrics",
      "doc": "`computeWindowMetrics {kind, n, sym, noverlap}` generates a window and computes its figures of merit and optional COLA/NOLA checks.\n\n**Raises** `FftError.FftError` on invalid window length, parameters, or overlap.\n\n",
@@ -1604,7 +1590,7 @@
    ]
   },
   "FFT_REPL": {
-   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\nFFT plans, NTT moduli, wavelet packet trees, streaming convolution/STFT\nstate, NUFFT plans, and Chirp-Z plans.\n\nWhen `lib/fft` is loaded in `rune-repl`, `FftRepl` installs custom\npretty-printers automatically. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\n**Equivalents** NumPy/SciPy/PyWavelets/FINUFFT REPL `__repr__` formatters.\n\n",
+   "doc": "REPL display options and automatic `Compiler.addPrettyPrinter` hooks for\nFFT plans, wavelet packet trees, streaming convolution/STFT\nstate, NUFFT plans, and Chirp-Z plans.\n\nWhen `lib/fft` is loaded in `rune-repl`, `FftRepl` installs custom\npretty-printers automatically. In batch programs compiled by `rune`,\nprinter registration is a zero-cost no-op.\n\n**Equivalents** NumPy/SciPy/PyWavelets/FINUFFT REPL `__repr__` formatters.\n\n",
    "page": "sig/FFT_REPL.md",
    "members": [
     {
@@ -1641,13 +1627,6 @@
      "spec": "val prettyRfftPlan : int -> unit -> FftPlan.rfft_plan -> Compiler.pretty",
      "doc": "`prettyRfftPlan depth args plan` formats `FftPlan.rfft_plan` for `Compiler.addPrettyPrinter`.\n\n",
      "page": "sig/FFT_REPL.md#val-prettyrfftplan"
-    },
-    {
-     "kind": "val",
-     "name": "prettyNttModulus",
-     "spec": "val prettyNttModulus : int -> unit -> Ntt.modulus -> Compiler.pretty",
-     "doc": "`prettyNttModulus depth args m` formats `Ntt.modulus` for `Compiler.addPrettyPrinter`.\n\n",
-     "page": "sig/FFT_REPL.md#val-prettynttmodulus"
     },
     {
      "kind": "val",
@@ -1709,7 +1688,7 @@
      "kind": "val",
      "name": "installPrinters",
      "spec": "val installPrinters : unit -> unit",
-     "doc": "`installPrinters ()` registers all eleven `lib/fft` `Compiler.addPrettyPrinter` hooks.\n\n",
+     "doc": "`installPrinters ()` registers all ten `lib/fft` `Compiler.addPrettyPrinter` hooks.\n\n",
      "page": "sig/FFT_REPL.md#val-installprinters"
     }
    ]
@@ -1962,131 +1941,6 @@
      "spec": "val fhtOffset : {dln : real, mu : real, initial : real, bias : real} -> real",
      "doc": "`fhtOffset {dln, mu, initial, bias}` returns the low-ringing logarithmic offset closest to `initial`.\n\n**Equivalents** `scipy.fft.fhtoffset`\n\n**Raises** `FftError.FftError` (`FftError.InvalidArgument` if `dln <= 0.0` or any parameter is non-finite).\n\n**Example** `Real.abs (fhtOffset {dln = 0.1, mu = 0.0, initial = 0.0, bias = 0.0}) < 0.05`\n\n",
      "page": "sig/HARMONIC.md#val-fhtoffset"
-    }
-   ]
-  },
-  "NTT": {
-   "doc": "Exact modular Number-Theoretic Transforms (NTT) over prime fields and\nexact / arbitrary-modulus integer polynomial convolution via 3-prime CRT.\n\nProvides native zero-`IntInf`\\-allocation `Word64` modular arithmetic for\nprimes `< 2^62`, arbitrary-precision `IntInf` NTT for larger primes,\nmixed-radix support for any transform length dividing `p - 1`, and\nexact signed `IntInf` convolution via Garner CRT with automatic 24-bit\nlimb chunking for huge coefficients.\n\n**Equivalents** `sympy.ntt`, `sympy.intt`, FLINT `nmod_poly_mul_fft`, and\nPARI/GP `Flx_mul`.\n\n",
-   "page": "sig/NTT.md",
-   "members": [
-    {
-     "kind": "type",
-     "name": "modulus",
-     "spec": "type modulus",
-     "doc": "Opaque NTT prime modulus carrying validated prime, primitive root, and Word64 arithmetic metadata.\n\n",
-     "page": "sig/NTT.md#type-modulus"
-    },
-    {
-     "kind": "val",
-     "name": "prime998244353",
-     "spec": "val prime998244353 : modulus",
-     "doc": "Standard 30-bit NTT prime `998244353 = 119 * 2^23 + 1` with primitive root `3`.\n\n",
-     "page": "sig/NTT.md#val-prime998244353"
-    },
-    {
-     "kind": "val",
-     "name": "prime2281701377",
-     "spec": "val prime2281701377 : modulus",
-     "doc": "Standard 32-bit NTT prime `2281701377 = 17 * 2^27 + 1` with primitive root `3`.\n\n",
-     "page": "sig/NTT.md#val-prime2281701377"
-    },
-    {
-     "kind": "val",
-     "name": "prime2013265921",
-     "spec": "val prime2013265921 : modulus",
-     "doc": "Standard 31-bit NTT prime `2013265921 = 15 * 2^27 + 1` with primitive root `31`.\n\n",
-     "page": "sig/NTT.md#val-prime2013265921"
-    },
-    {
-     "kind": "val",
-     "name": "prime469762049",
-     "spec": "val prime469762049 : modulus",
-     "doc": "Standard 29-bit NTT prime `469762049 = 7 * 2^26 + 1` with primitive root `3`.\n\n",
-     "page": "sig/NTT.md#val-prime469762049"
-    },
-    {
-     "kind": "val",
-     "name": "prime60Bit",
-     "spec": "val prime60Bit : modulus",
-     "doc": "Standard 60-bit NTT prime `1152921504606830593 = 2^60 - 2^14 + 1` with primitive root `10`.\n\n",
-     "page": "sig/NTT.md#val-prime60bit"
-    },
-    {
-     "kind": "val",
-     "name": "makeModulus",
-     "spec": "val makeModulus : {p : IntInf.int, root : IntInf.int option} -> modulus",
-     "doc": "`makeModulus {p, root}` validates that `p >= 2` is prime and returns a modulus with primitive root `g`.\n\nIf `root = SOME g`, verifies `0 < g < p` and that `g` generates `(Z/pZ)*`; if `NONE`, finds the smallest primitive root.\n\n**Raises** `FftError.FftError` (`FftError.SingularModulus`) if `p < 2`, `p` is composite, or `root` is not a primitive root.\n\n**Example** `modulusPrime (makeModulus {p = IntInf.fromInt 17, root = NONE}) = IntInf.fromInt 17`\n\n",
-     "page": "sig/NTT.md#val-makemodulus"
-    },
-    {
-     "kind": "val",
-     "name": "modulusPrime",
-     "spec": "val modulusPrime : modulus -> IntInf.int",
-     "doc": "`modulusPrime m` returns the prime `p` of modulus `m`.\n\n**Example** `modulusPrime prime998244353 = IntInf.fromInt 998244353`\n\n",
-     "page": "sig/NTT.md#val-modulusprime"
-    },
-    {
-     "kind": "val",
-     "name": "primitiveRoot",
-     "spec": "val primitiveRoot : modulus -> IntInf.int",
-     "doc": "`primitiveRoot m` returns the validated primitive root modulo `p` of `m`.\n\n**Example** `primitiveRoot prime998244353 = IntInf.fromInt 3`\n\n",
-     "page": "sig/NTT.md#val-primitiveroot"
-    },
-    {
-     "kind": "val",
-     "name": "nttWord64",
-     "spec": "val nttWord64 : modulus -> Word64.word vector -> Word64.word vector",
-     "doc": "`nttWord64 m v` computes the forward NTT of `v` modulo `m` using zero-`IntInf`\\-allocation `Word64` arithmetic.\n\nRequires `p < 2^62`, `n = Vector.length v > 0`, and `n` dividing `p - 1`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidLength`, `FftError.SingularModulus`, `FftError.InvalidDtype`, `FftError.LimitExceeded`).\n\n",
-     "page": "sig/NTT.md#val-nttword64"
-    },
-    {
-     "kind": "val",
-     "name": "inttWord64",
-     "spec": "val inttWord64 : modulus -> Word64.word vector -> Word64.word vector",
-     "doc": "`inttWord64 m v` computes the inverse NTT of `v` modulo `m` using zero-`IntInf`\\-allocation `Word64` arithmetic.\n\nRequires `p < 2^62`, `n = Vector.length v > 0`, and `n` dividing `p - 1`.\n\n**Raises** `FftError.FftError` (`FftError.InvalidLength`, `FftError.SingularModulus`, `FftError.InvalidDtype`, `FftError.LimitExceeded`).\n\n",
-     "page": "sig/NTT.md#val-inttword64"
-    },
-    {
-     "kind": "val",
-     "name": "convolveModWord64",
-     "spec": "val convolveModWord64 : modulus -> Word64.word vector * Word64.word vector -> Word64.word vector",
-     "doc": "`convolveModWord64 m (a, b)` computes the exact linear polynomial product of `a` and `b` modulo `m` in `Word64`.\n\nReturns an empty vector if either input is empty; otherwise returns length `|a| + |b| - 1`.\n\n**Raises** `FftError.FftError` (`FftError.SingularModulus`, `FftError.InvalidDtype`, `FftError.LimitExceeded`).\n\n",
-     "page": "sig/NTT.md#val-convolvemodword64"
-    },
-    {
-     "kind": "val",
-     "name": "ntt",
-     "spec": "val ntt : modulus -> IntInf.int vector -> IntInf.int vector",
-     "doc": "`ntt m v` computes the forward NTT of arbitrary-precision vector `v` modulo `m`.\n\n**Equivalents** `sympy.ntt`\n\n**Raises** `FftError.FftError` (`FftError.InvalidLength`, `FftError.SingularModulus`, `FftError.LimitExceeded`).\n\n",
-     "page": "sig/NTT.md#val-ntt"
-    },
-    {
-     "kind": "val",
-     "name": "intt",
-     "spec": "val intt : modulus -> IntInf.int vector -> IntInf.int vector",
-     "doc": "`intt m v` computes the inverse NTT of arbitrary-precision vector `v` modulo `m`.\n\n**Equivalents** `sympy.intt`\n\n**Raises** `FftError.FftError` (`FftError.InvalidLength`, `FftError.SingularModulus`, `FftError.LimitExceeded`).\n\n",
-     "page": "sig/NTT.md#val-intt"
-    },
-    {
-     "kind": "val",
-     "name": "convolveMod",
-     "spec": "val convolveMod : modulus -> IntInf.int vector * IntInf.int vector -> IntInf.int vector",
-     "doc": "`convolveMod m (a, b)` computes the exact linear polynomial product of `a` and `b` modulo `m`.\n\n**Equivalents** FLINT `nmod_poly_mul_fft`, PARI/GP `Flx_mul`\n\n**Raises** `FftError.FftError` (`FftError.SingularModulus`, `FftError.LimitExceeded`).\n\n",
-     "page": "sig/NTT.md#val-convolvemod"
-    },
-    {
-     "kind": "val",
-     "name": "convolveExact",
-     "spec": "val convolveExact : IntInf.int vector * IntInf.int vector -> IntInf.int vector",
-     "doc": "`convolveExact (a, b)` computes the exact signed `IntInf.int` polynomial product of `a` and `b`.\n\nUses 3-prime Garner CRT over `[998244353, 2281701377, 2013265921]` and automatic 24-bit limb chunking for huge coefficients.\n\n**Raises** `FftError.FftError` (`FftError.LimitExceeded`) if output or intermediate size exceeds `FftError.defaultLimits`.\n\n**Example** `convolveExact (Vector.fromList [IntInf.fromInt 1, IntInf.fromInt ~2], Vector.fromList [IntInf.fromInt 3, IntInf.fromInt 4]) = Vector.fromList [IntInf.fromInt 3, IntInf.fromInt ~2, IntInf.fromInt ~8]`\n\n",
-     "page": "sig/NTT.md#val-convolveexact"
-    },
-    {
-     "kind": "val",
-     "name": "convolveArbitraryMod",
-     "spec": "val convolveArbitraryMod : IntInf.int -> IntInf.int vector * IntInf.int vector -> IntInf.int vector",
-     "doc": "`convolveArbitraryMod modVal (a, b)` computes the linear polynomial product of `a` and `b` modulo `modVal` in `[0, modVal)`.\n\nSupports any integer `modVal >= 1` (prime or composite) via exact CRT convolution.\n\n**Raises** `FftError.FftError` (`FftError.SingularModulus`, `FftError.LimitExceeded`).\n\n",
-     "page": "sig/NTT.md#val-convolvearbitrarymod"
     }
    ]
   },
@@ -3328,7 +3182,6 @@
   "FftPretty": "FFT_PRETTY",
   "FftRepl": "FFT_REPL",
   "Harmonic": "HARMONIC",
-  "Ntt": "NTT",
   "Nufft": "NUFFT",
   "Spectral": "SPECTRAL",
   "SpectralWindow": "SPECTRAL_WINDOW",

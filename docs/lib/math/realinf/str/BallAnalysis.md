@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BALL_ANALYSIS`](../sig/BALL_ANALYSIS.md) |
 | Status | required |
-| Members | 42 |
+| Members | 46 |
 | Tests | not listed |
 | Source | [lib/math/realinf/ball\_analysis.sml](../../../../../lib/math/realinf/ball_analysis.sml) |
 
@@ -31,9 +31,13 @@ What each means is on [`BALL_ANALYSIS`](../sig/BALL_ANALYSIS.md); the types are 
 | type | [`sumnum_tab`](../sig/BALL_ANALYSIS.md#type-sumnum_tab) | *a type of its own* |
 | val | [`asympNum`](../sig/BALL_ANALYSIS.md#val-asympnum) | `int -> (int -> IntInf.int -> RealBall.t) * RealBall.t option -> Rational.t list approx` |
 | val | [`asympNumRaw`](../sig/BALL_ANALYSIS.md#val-asympnumraw) | `int -> (int -> IntInf.int -> ComplexBall.t) * ComplexBall.t * RealBall.t option -> ComplexBall.t list approx` |
+| val | [`bestAppr`](../sig/BALL_ANALYSIS.md#val-bestappr) | `RealBall.t * IntInf.int -> Rational.t` |
+| val | [`contFracBall`](../sig/BALL_ANALYSIS.md#val-contfracball) | `RealBall.t * int -> IntInf.int list` |
 | val | [`contFracEval`](../sig/BALL_ANALYSIS.md#val-contfraceval) | `int -> cf_tab * ComplexBall.t -> ComplexBall.t` |
 | val | [`contFracInit`](../sig/BALL_ANALYSIS.md#val-contfracinit) | `RealBall.t vector * int option -> cf_tab` |
 | val | [`derivNum`](../sig/BALL_ANALYSIS.md#val-derivnum) | `int -> (int -> ComplexBall.t -> ComplexBall.t) * ComplexBall.t * int -> ComplexBall.t approx` |
+| val | [`fft`](../sig/BALL_ANALYSIS.md#val-fft) | `int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector` |
+| val | [`fftInv`](../sig/BALL_ANALYSIS.md#val-fftinv) | `int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector` |
 | val | [`intCirc`](../sig/BALL_ANALYSIS.md#val-intcirc) | `int -> (int -> ComplexBall.t -> ComplexBall.t) * ComplexBall.t * RealBall.t * intnum_tab option -> ComplexBall.t approx` |
 | val | [`intFuncInit`](../sig/BALL_ANALYSIS.md#val-intfuncinit) | `int -> (int -> ComplexBall.t -> ComplexBall.t) * endpoint * endpoint * intnum_tab option -> intfunc_tab` |
 | val | [`intNum`](../sig/BALL_ANALYSIS.md#val-intnum) | `int -> (int -> ComplexBall.t -> ComplexBall.t) * endpoint * endpoint * intnum_tab option -> ComplexBall.t approx` |

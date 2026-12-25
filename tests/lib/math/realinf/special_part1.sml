@@ -1,4 +1,4 @@
-(* libraries: rational test/unit *)
+(* libraries: rational math/algebra test/unit *)
 (* Unit tests for SpecialBall Part 1 (M7 of docs/plans/lib/realinf.md):
    bernoulliRat / bernoulli, Gamma/rgamma/lgamma/digamma/polygamma/beta/lbeta,
    factorial/risingFactorial/binomial, incomplete lowerGamma/upperGamma/
@@ -64,7 +64,9 @@ struct
       val b40 = R.make (zs "~261082718496449122051", z 13530)
       val b60 = R.make (zs "~1215233140483755572040304994079820246041491", z 56786730)
     in
-      Expect.raises ("bernoulliRat-neg", fn Domain => true | _ => false, fn () => SB.bernoulliRat ~1);
+      Expect.raises ("bernoulliRat-neg",
+        fn MathError.Error {kind = MathError.Domain, ...} => true | _ => false,
+        fn () => SB.bernoulliRat ~1);
       Expect.that ("B_0", R.compare (SB.bernoulliRat 0, R.one) = EQUAL);
       Expect.that ("B_1", R.compare (SB.bernoulliRat 1, q (~1, 2)) = EQUAL);
       Expect.that ("B_2", R.compare (SB.bernoulliRat 2, q (1, 6)) = EQUAL);

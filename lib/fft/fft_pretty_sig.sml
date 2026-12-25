@@ -1,5 +1,5 @@
 (* Structured `lib/pretty` layout formatters and string summaries for FFT
-   plans, resource limits, backend descriptors, NTT moduli, window metrics,
+   plans, resource limits, backend descriptors, window metrics,
    wavelet families and packet trees, streaming state, and spectral peak
    tables.
 
@@ -136,7 +136,7 @@ sig
      Example: `String.isSubstring "pure-sml" (formatBackend FftBackend.pureBackend)` *)
   val formatBackend : FftBackend.backend -> string
 
-  (* ---- Harmonic, NUFFT & NTT Summaries ---- *)
+  (* ---- Harmonic & NUFFT Summaries ---- *)
 
   (* `docCztPlan opts plan` formats a Chirp-Z Transform plan (lengths, Bluestein FFT size, contour `a`, and step `w`). *)
   val docCztPlan : print_options -> Harmonic.czt_plan -> unit Pretty.doc
@@ -163,14 +163,6 @@ sig
 
   (* `formatNufftPlan3d plan` renders `plan` to a string using `defaultOptions`. *)
   val formatNufftPlan3d : Nufft.plan3d -> string
-
-  (* `docNttModulus opts m` formats an `Ntt.modulus` showing prime, bit width, arithmetic tier, and primitive root. *)
-  val docNttModulus : print_options -> Ntt.modulus -> unit Pretty.doc
-
-  (* `formatNttModulus m` renders `m` to a string using `defaultOptions`.
-
-     Example: `String.isSubstring "998244353" (formatNttModulus Ntt.prime998244353)` *)
-  val formatNttModulus : Ntt.modulus -> string
 
   (* ---- Spectral Window Metrics ---- *)
 

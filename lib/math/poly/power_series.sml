@@ -1073,66 +1073,6 @@ struct
         if IntInf.* (s, s) = n then SOME s else NONE
       end
 
-  fun modPowInf (base : IntInf.int, e : IntInf.int, m : IntInf.int) : IntInf.int =
-    let
-      fun go (b, k, acc) =
-        if k = zeroI then acc
-        else
-          let
-            val acc' = if IntInf.andb (k, oneI) <> zeroI then IntInf.mod (IntInf.* (acc, b), m) else acc
-          in
-            go (IntInf.mod (IntInf.* (b, b), m), IntInf.~>> (k, 0w1), acc')
-          end
-    in
-      go (IntInf.mod (base, m), e, oneI)
-    end
-
-  fun tonelliShanks (a0 : IntInf.int, p : IntInf.int) : IntInf.int option =
-    let
-      val a = IntInf.mod (a0, p)
-    in
-      if a = zeroI then SOME zeroI
-      else if modPowInf (a, IntInf.quot (IntInf.- (p, oneI), twoI), p) <> oneI then NONE
-      else if IntInf.mod (p, IntInf.fromInt 4) = IntInf.fromInt 3 then
-        SOME (modPowInf (a, IntInf.quot (IntInf.+ (p, oneI), IntInf.fromInt 4), p))
-      else
-        let
-          fun factor2 (q, s) =
-            if IntInf.andb (q, oneI) <> zeroI then (q, s)
-            else factor2 (IntInf.~>> (q, 0w1), s + 1)
-          val (q, s) = factor2 (IntInf.- (p, oneI), 0)
-          fun findNonRes z =
-            if modPowInf (z, IntInf.quot (IntInf.- (p, oneI), twoI), p) <> oneI then z
-            else findNonRes (IntInf.+ (z, oneI))
-          val z = findNonRes twoI
-          fun loop (m, c, t, r) =
-            if t = zeroI then SOME zeroI
-            else if t = oneI then SOME r
-            else
-              let
-                fun findI (i, tPow) =
-                  if i >= m then m
-                  else if tPow = oneI then i
-                  else findI (i + 1, IntInf.mod (IntInf.* (tPow, tPow), p))
-                val i = findI (1, IntInf.mod (IntInf.* (t, t), p))
-              in
-                if i >= m then NONE
-                else
-                  let
-                    fun pow2k (v, k) =
-                      if k <= 0 then v else pow2k (IntInf.mod (IntInf.* (v, v), p), k - 1)
-                    val b = pow2k (c, m - i - 1)
-                    val b2 = IntInf.mod (IntInf.* (b, b), p)
-                  in
-                    loop (i, b2, IntInf.mod (IntInf.* (t, b2), p), IntInf.mod (IntInf.* (r, b), p))
-                  end
-              end
-        in
-          loop (s, modPowInf (z, q, p), modPowInf (a, q, p),
-            modPowInf (a, IntInf.quot (IntInf.+ (q, oneI), twoI), p))
-        end
-    end
-
   fun baseSqrt (ctx : 'a RingCtx.field_ctx) (c0 : 'a) : 'a option =
     let
       val r = #ring ctx
@@ -1155,7 +1095,7 @@ struct
          | SOME a =>
              if not (#equal r (#fromInt r a, c0)) then NONE
              else
-               case tonelliShanks (a, ch) of
+               case Prime.sqrtMod (a, ch) of
                  NONE => NONE
                | SOME s => SOME (#fromInt r s))
       else NONE

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`POLY_CTX`](../sig/POLY_CTX.md) |
 | Status | required |
-| Members | 30 |
+| Members | 28 |
 | Tests | not listed |
 | Source | [lib/math/poly/poly.sml](../../../../../lib/math/poly/poly.sml) |
 
@@ -35,8 +35,6 @@ What each means is on [`POLY_CTX`](../sig/POLY_CTX.md); the types are this struc
 | val | [`factorModCyclo`](../sig/POLY_CTX.md#val-factormodcyclo) | `int * IntInf.int -> IntPoly.t list` |
 | val | [`factorModPrime`](../sig/POLY_CTX.md#val-factormodprime) | `IntInf.int * IntPoly.t -> IntInf.int * (IntPoly.t * int) list` |
 | val | [`factorSqf`](../sig/POLY_CTX.md#val-factorsqf) | `{degree : int, field : {divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}}, frobenius : 'a * int -> 'a, order : IntInf.int, primRoot : 'a, prime : IntInf.int} -> 'a vector -> ('a vector * int) list` |
-| val | [`fft`](../sig/POLY_CTX.md#val-fft) | `int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector` |
-| val | [`fftInv`](../sig/POLY_CTX.md#val-fftinv) | `int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector` |
 | val | [`fromRoots`](../sig/POLY_CTX.md#val-fromroots) | `{add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a} -> 'a list -> 'a vector` |
 | val | [`gcd`](../sig/POLY_CTX.md#val-gcd) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a vector * 'a vector -> 'a vector` |
 | val | [`gcdExt`](../sig/POLY_CTX.md#val-gcdext) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a vector * 'a vector -> {g : 'a vector, u : 'a vector, v : 'a vector}` |

@@ -2307,18 +2307,26 @@ struct
         [z 0, z 0, z 1, z 30013],
         [z 0, z 0, z 0, z 40009]
       ]
-      val lllRed = BL.lllReduce {prec = 256, delta = q (3, 4)} lllBasis
+      val basisCols = IntMat.transpose (IntMat.fromRows (Vector.fromList (List.map Vector.fromList lllBasis)))
+      val uLll = Lattice.lll {delta = q (3, 4), removeDeps = false} basisCols
+      val redRows = IntMat.transpose (IntMat.mul (basisCols, uLll))
+      val lllRed = Vector.foldr (fn (row, acc) => Vector.foldr op :: [] row :: acc) [] (IntMat.toRows redRows)
 
       (* PSLQ: Machin + plastic number x^3 - x - 1 = 0 *)
       val pi4 = RB.mul2Exp (RC.pi p, z ~2)
       val atan15 = RE.atan p (RB.fromRational p (q (1, 5)))
       val atan1239 = RE.atan p (RB.fromRational p (q (1, 239)))
-      val pslqMachin = BL.pslq {prec = p, maxSteps = 200, maxCoeffBits = 32} [pi4, atan15, atan1239]
+      val pslqMachinVec = Lattice.linDep p {bitDrop = SOME (p div 2)}
+        (Vector.fromList (List.map CB.fromRealBall [pi4, atan15, atan1239]))
 
       val plastic = rbFromDec (p, "1.3247179572447460259609088544780973407344040569017333645340150503028278512455475940546993479817872803299109209947422074251089")
       val p2 = RB.sqr p plastic
       val p3 = RB.mul p (p2, plastic)
-      val pslqPlastic = BL.pslq {prec = p, maxSteps = 200, maxCoeffBits = 32} [RB.one, plastic, p2, p3]
+      val pslqPlasticVec = Lattice.linDep p {bitDrop = SOME (p div 2)}
+        (Vector.fromList (List.map CB.fromRealBall [RB.one, plastic, p2, p3]))
+
+      val pslqMachin = SOME (Vector.foldr op :: [] pslqMachinVec)
+      val pslqPlastic = SOME (Vector.foldr op :: [] pslqPlasticVec)
 
       val offlineOk =
         (case (h6InvOpt, h6CholOpt) of
@@ -2421,8 +2429,8 @@ struct
     let
       val name = "quadrature-roots-series-vs-arb-pari-mpmath"
       val p = 160
-      val qOpts = {prec = p, relTolBits = 100, absTolBits = 100, maxEvals = 16384, maxDepth = 16}
-      val tsOpts = {prec = 128, relTolBits = 75, absTolBits = 75, maxEvals = 16384, maxDepth = 12}
+      val qOpts : BC.quad_opts = {relTolBits = 100, absTolBits = 100, maxEvals = 16384, maxDepth = 16}
+      val tsOpts : BC.quad_opts = {relTolBits = 75, absTolBits = 75, maxEvals = 16384, maxDepth = 12}
 
       (* 1. Series: sin(asin_series(x)) = x, exp(ln(1+x)) = 1+x, reversion *)
       val xJet = BS.realFromList [RB.zero, RB.one]
@@ -2434,14 +2442,14 @@ struct
 
       (* 2. Quadrature *)
       fun fExpNegZ2 pr zv = CE.exp pr (CB.neg (CB.sqr pr zv))
-      val intExpNeg = BC.integrateReal qOpts (fExpNegZ2, RB.zero, RB.one)
+      val intExpNeg = BC.integrateReal p qOpts (fExpNegZ2, RB.zero, RB.one)
       fun fInv1pZ4 pr zv = CB.inv pr (CB.add pr (CB.one, CB.powInt pr (zv, z 4)))
-      val intInv4 = BC.integrateReal qOpts (fInv1pZ4, RB.zero, RB.fromInt 2)
+      val intInv4 = BC.integrateReal p qOpts (fInv1pZ4, RB.zero, RB.fromInt 2)
       (* Singular tanh-sinh: int_0^1 ln(x)/(1-x) dx = -pi^2/6 *)
       fun fDilogSing pr xv =
         let val lnx = RE.ln pr xv
         in RB.divide pr (lnx, RB.sub pr (RB.one, xv)) end
-      val intSing = BC.integrateRealTanhSinh tsOpts (fDilogSing, RB.zero, RB.one)
+      val intSing = BC.integrateRealTanhSinh 128 tsOpts (fDilogSing, RB.zero, RB.one)
       val refSing = RB.neg (RB.divide 128 (RB.sqr 128 (RC.pi 128), RB.fromInt 6))
 
       (* 3. Euler-Maclaurin sum_{k>=1} 1/k^3 = zeta(3) *)
@@ -2453,7 +2461,7 @@ struct
       fun aperyTail pr k =
         if k <= 1 then RB.posInf
         else RB.mul pr (RB.fromInt 2, RB.inv pr (RB.powInt pr (RB.fromInt k, z 14)))
-      val sumApery = BC.sumEulerMaclaurin {prec = emP, maxTerms = 128}
+      val sumApery = BC.sumEulerMaclaurin emP {maxTerms = 128}
         {term = aperyTerm, tailBound = aperyTail, start = 1, order = 6}
 
       (* 4. Polynomial root isolation: Wilkinson W_8 and Mignotte x^6 - (20x - 1)^2 *)

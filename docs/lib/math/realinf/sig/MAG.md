@@ -27,6 +27,8 @@ exponent, modeled on Arb `mag_t`.
 Upper-bound operations round strictly upward in O(1) time; `*Lower` helpers
 round strictly downward for denominator bounds and separation checks.
 
+**Equivalents** FLINT `mag_t`.
+
 ## Contents
 
 [Types](#types) &middot;
@@ -355,7 +357,7 @@ val pow : t * int -> t
 
 `pow (r, n)` returns an upper bound for `r^n` with `n >= 0`.
 
-**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `n < 0`.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `n < 0`.
 
 ## Transcendental error bounds
 
@@ -399,7 +401,7 @@ val geomSeries : t * int -> t
 
 `geomSeries (c, n)` returns an upper bound for `sum_{k >= n} c^k`, or [`posInf`](#val-posinf) if `c >= 1`.
 
-**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `n < 0`.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `n < 0`.
 
 ## Formatting
 

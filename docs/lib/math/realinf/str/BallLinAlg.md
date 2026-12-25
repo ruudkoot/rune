@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BALL_LINALG`](../sig/BALL_LINALG.md) |
 | Status | required |
-| Members | 61 |
+| Members | 65 |
 | Tests | not listed |
 | Source | [lib/math/realinf/ball\_linalg.sml](../../../../../lib/math/realinf/ball_linalg.sml) |
 
@@ -24,7 +24,7 @@ What each means is on [`BALL_LINALG`](../sig/BALL_LINALG.md); the types are this
 | --- | --- | --- |
 | type | [`complex_mat`](../sig/BALL_LINALG.md#type-complex_mat) | *a type of its own* |
 | type | [`real_mat`](../sig/BALL_LINALG.md#type-real_mat) | *a type of its own* |
-| exception | [`LinAlgError`](../sig/BALL_LINALG.md#exn-linalgerror) | `of string` |
+| val | [`cholesky`](../sig/BALL_LINALG.md#val-cholesky) | `int -> real_mat -> real_mat option` |
 | val | [`complexAdd`](../sig/BALL_LINALG.md#val-complexadd) | `int -> complex_mat * complex_mat -> complex_mat` |
 | val | [`complexCharPoly`](../sig/BALL_LINALG.md#val-complexcharpoly) | `int -> complex_mat -> BallSeries.complex_series` |
 | val | [`complexCholesky`](../sig/BALL_LINALG.md#val-complexcholesky) | `int -> complex_mat -> complex_mat option` |
@@ -53,9 +53,13 @@ What each means is on [`BALL_LINALG`](../sig/BALL_LINALG.md); the types are this
 | val | [`complexTrace`](../sig/BALL_LINALG.md#val-complextrace) | `int -> complex_mat -> ComplexBall.t` |
 | val | [`complexTranspose`](../sig/BALL_LINALG.md#val-complextranspose) | `complex_mat -> complex_mat` |
 | val | [`complexZero`](../sig/BALL_LINALG.md#val-complexzero) | `int * int -> complex_mat` |
-| val | [`lllReduce`](../sig/BALL_LINALG.md#val-lllreduce) | `{delta : Rational.t, prec : int} -> IntInf.int list list -> IntInf.int list list` |
+| val | [`jacobi`](../sig/BALL_LINALG.md#val-jacobi) | `int -> real_mat -> {values : RealBall.t vector, vectors : real_mat}` |
+| val | [`matEigen`](../sig/BALL_LINALG.md#val-mateigen) | `int -> complex_mat -> {values : ComplexBall.t list, vectors : complex_mat}` |
+| val | [`matHouseholder`](../sig/BALL_LINALG.md#val-mathouseholder) | `int -> complex_mat * complex_mat -> complex_mat` |
+| val | [`matQr`](../sig/BALL_LINALG.md#val-matqr) | `int -> complex_mat -> {q : complex_mat, r : complex_mat}` |
 | val | [`maxMatrixDim`](../sig/BALL_LINALG.md#val-maxmatrixdim) | `int` |
-| val | [`pslq`](../sig/BALL_LINALG.md#val-pslq) | `{maxCoeffBits : int, maxSteps : int, prec : int} -> RealBall.t list -> IntInf.int list option` |
+| val | [`normL2`](../sig/BALL_LINALG.md#val-norml2) | `int -> ComplexBall.t vector -> RealBall.t` |
+| val | [`normLp`](../sig/BALL_LINALG.md#val-normlp) | `int -> ComplexBall.t vector * RealBall.t option -> RealBall.t` |
 | val | [`realAdd`](../sig/BALL_LINALG.md#val-realadd) | `int -> real_mat * real_mat -> real_mat` |
 | val | [`realCharPoly`](../sig/BALL_LINALG.md#val-realcharpoly) | `int -> real_mat -> BallSeries.real_series` |
 | val | [`realCholesky`](../sig/BALL_LINALG.md#val-realcholesky) | `int -> real_mat -> real_mat option` |

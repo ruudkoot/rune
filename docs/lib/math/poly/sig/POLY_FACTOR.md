@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 14 of 14 entries documented |
+| Documentation | 9 of 9 entries documented |
 | Tests | not listed |
 | Source | [lib/math/poly/poly\_factor\_sig.sml](../../../../../lib/math/poly/poly_factor_sig.sml) |
 
@@ -22,23 +22,20 @@ structure PolyFactor :> POLY_FACTOR
 | [`PolyFactor`](../str/PolyFactor.md) |  | [lib/math/poly/poly\_factor.sml](../../../../../lib/math/poly/poly_factor.sml) |
 
 Exact univariate factorization over `Z[x]` and `Q[x]`, root bounds, Sturm
-counting, VCA real root isolation, complex root certification, and Pade/CF.
+counting, VCA real root isolation, and complex root certification.
 
 Uses Hensel lifting and van Hoeij LLL recombination for factorization,
-Vincent-Collins-Akritas (VCA) for real root isolation, Schonhage /
-Aberth-Ehrlich / Krawczyk certification for complex roots, and continued
-fractions / Pade rational approximation.
+Vincent-Collins-Akritas (VCA) for real root isolation, and Schonhage /
+Aberth-Ehrlich / Krawczyk certification for complex roots.
 
 **Equivalents** PARI/GP `factor`, `polisirreducible`, `polrootsbound`,
-`polsturm`, `polrootsreal`, `polroots`, `contfrac`, `contfracpnqn`,
-`bestappr`, `bestapprPade`; FLINT `fmpz_poly_factor`, `arb_fmpz_poly`;
-SageMath `Polynomial.factor`, `Polynomial.roots`.
+`polsturm`, `polrootsreal`, `polroots`; FLINT `fmpz_poly_factor`,
+`arb_fmpz_poly`; SageMath `Polynomial.factor`, `Polynomial.roots`.
 
 ## Contents
 
 [Factorization over \`Z\[x\]\` and \`Q\[x\]\`](#factorization-over-zx-and-qx) &middot;
-[Root bounds, Sturm sequences, real and complex roots](#root-bounds-sturm-sequences-real-and-complex-roots) &middot;
-[Continued fractions and Pade / rational approximation](#continued-fractions-and-pade--rational-approximation)
+[Root bounds, Sturm sequences, real and complex roots](#root-bounds-sturm-sequences-real-and-complex-roots)
 
 ## Interface
 
@@ -54,11 +51,6 @@ sig
   val <a href="#val-rootsreal">rootsReal</a> : int -&gt; RatPoly.t * (Rational.t * Rational.t) option -&gt; (RealBall.t * int) list
   val <a href="#val-rootscomplex">rootsComplex</a> : int -&gt; RatPoly.t -&gt; (ComplexBall.t * int) list
   val <a href="#val-rootscomplexball">rootsComplexBall</a> : int -&gt; ComplexBall.t vector -&gt; ComplexBall.t list
-  val <a href="#val-contfracrat">contFracRat</a> : Rational.t -&gt; IntInf.int list
-  val <a href="#val-contfracball">contFracBall</a> : RealBall.t * int -&gt; IntInf.int list
-  val <a href="#val-contfracpnqn">contFracPnqn</a> : IntInf.int list * bool -&gt; (IntInf.int * IntInf.int) list
-  val <a href="#val-bestappr">bestAppr</a> : RealBall.t * IntInf.int -&gt; Rational.t
-  val <a href="#val-bestapprpade">bestApprPade</a> : {<a href="#fld-bestapprpade.series">series</a> : Rational.t vector, <a href="#fld-bestapprpade.numdeg">numDeg</a> : int, <a href="#fld-bestapprpade.dendeg">denDeg</a> : int} -&gt; RatPoly.t * RatPoly.t
 end
 </pre>
 
@@ -167,68 +159,6 @@ val rootsComplexBall : int -> ComplexBall.t vector -> ComplexBall.t list
 `rootsComplexBall prec coeffs` computes certified roots of an arbitrary-precision complex ball polynomial `sum c_k z^k`.
 
 **Equivalents** PARI/GP `polroots` on `t_REAL`/`t_COMPLEX` polynomials.
-
-## Continued fractions and Pade / rational approximation
-
-### <a name="val-contfracrat"></a>`contFracRat`
-
-```sml
-val contFracRat : Rational.t -> IntInf.int list
-```
-
-`contFracRat r` returns the exact canonical finite simple continued fraction `[a_0, a_1, ..., a_k]` of rational `r`.
-
-**Equivalents** PARI/GP `contfrac`.
-
-### <a name="val-contfracball"></a>`contFracBall`
-
-```sml
-val contFracBall : RealBall.t * int -> IntInf.int list
-```
-
-`contFracBall (x, maxTerms)` extracts provably determined simple continued fraction quotients of `x`.
-
-**Equivalents** PARI/GP `contfrac`.
-
-### <a name="val-contfracpnqn"></a>`contFracPnqn`
-
-```sml
-val contFracPnqn : IntInf.int list * bool -> (IntInf.int * IntInf.int) list
-```
-
-`contFracPnqn (terms, keepAll)` computes convergents `(p_k, q_k)` from partial quotients `terms`.
-
-**Equivalents** PARI/GP `contfracpnqn`.
-
-### <a name="val-bestappr"></a>`bestAppr`
-
-```sml
-val bestAppr : RealBall.t * IntInf.int -> Rational.t
-```
-
-`bestAppr (x, maxDenom)` finds the best rational approximation `p/q` (`1 <= q <= maxDenom`) to `x`.
-
-**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `maxDenom < 1` or `x` is non-finite.
-
-**Equivalents** PARI/GP `bestappr`.
-
-### <a name="val-bestapprpade"></a>`bestApprPade`
-
-```sml
-val bestApprPade : {series : Rational.t vector, numDeg : int, denDeg : int} -> RatPoly.t * RatPoly.t
-```
-
-`bestApprPade {series, numDeg, denDeg}` computes the `[numDeg / denDeg]` Pade rational approximant `(P, Q)` of `series`.
-
-**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if degrees are negative or `Precision` if `series` is too short.
-
-**Equivalents** PARI/GP `bestapprPade`.
-
-| Field | Type | Description |
-| --- | --- | --- |
-| <a name="fld-bestapprpade.series"></a>`series` | `Rational.t vector` |  |
-| <a name="fld-bestapprpade.numdeg"></a>`numDeg` | `int` |  |
-| <a name="fld-bestapprpade.dendeg"></a>`denDeg` | `int` |  |
 
 ---
 

@@ -1,12 +1,12 @@
 # signature FFT_PRETTY
 
-[Fast Fourier Transforms, Harmonic Analysis, Exact NTT, NUFFT, and Wavelets](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **FFT_PRETTY**
+[Fast Fourier Transforms, Harmonic Analysis, NUFFT, and Wavelets](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **FFT_PRETTY**
 
 |  |  |
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 57 of 57 entries documented |
+| Documentation | 55 of 55 entries documented |
 | Tests | not listed |
 | Source | [lib/fft/fft\_pretty\_sig.sml](../../../../lib/fft/fft_pretty_sig.sml) |
 
@@ -19,10 +19,10 @@ structure FftPretty :> FFT_PRETTY
 
 | Implementation |  | Source |
 | --- | --- | --- |
-| [`FftPretty`](../str/FftPretty.md) | Structured `lib/pretty` layout formatters and string summaries for FFT plans, resource limits, backend descriptors, NTT moduli, window metrics, wavelet families and packet trees, streaming state, and spectral peak tables. | [lib/fft/fft\_pretty.sml](../../../../lib/fft/fft_pretty.sml) |
+| [`FftPretty`](../str/FftPretty.md) | Structured `lib/pretty` layout formatters and string summaries for FFT plans, resource limits, backend descriptors, window metrics, wavelet families and packet trees, streaming state, and spectral peak tables. | [lib/fft/fft\_pretty.sml](../../../../lib/fft/fft_pretty.sml) |
 
 Structured `lib/pretty` layout formatters and string summaries for FFT
-plans, resource limits, backend descriptors, NTT moduli, window metrics,
+plans, resource limits, backend descriptors, window metrics,
 wavelet families and packet trees, streaming state, and spectral peak
 tables.
 
@@ -34,7 +34,7 @@ tables.
 [Types &amp; Options](#types--options) &middot;
 [Enumeration Label Helpers](#enumeration-label-helpers) &middot;
 [FFT Plans, Errors, Limits &amp; Backends](#fft-plans-errors-limits--backends) &middot;
-[Harmonic, NUFFT &amp; NTT Summaries](#harmonic-nufft--ntt-summaries) &middot;
+[Harmonic &amp; NUFFT Summaries](#harmonic--nufft-summaries) &middot;
 [Spectral Window Metrics](#spectral-window-metrics) &middot;
 [Wavelet Families &amp; Packet Trees](#wavelet-families--packet-trees) &middot;
 [Streaming Convolution &amp; STFT State](#streaming-convolution--stft-state) &middot;
@@ -96,8 +96,6 @@ sig
   val <a href="#val-formatnufftplan2d">formatNufftPlan2d</a> : Nufft.plan2d -&gt; string
   val <a href="#val-docnufftplan3d">docNufftPlan3d</a> : print_options -&gt; Nufft.plan3d -&gt; unit Pretty.doc
   val <a href="#val-formatnufftplan3d">formatNufftPlan3d</a> : Nufft.plan3d -&gt; string
-  val <a href="#val-docnttmodulus">docNttModulus</a> : print_options -&gt; Ntt.modulus -&gt; unit Pretty.doc
-  val <a href="#val-formatnttmodulus">formatNttModulus</a> : Ntt.modulus -&gt; string
   val <a href="#val-computewindowmetrics">computeWindowMetrics</a> : {
     <a href="#fld-computewindowmetrics.kind">kind</a> : SpectralWindow.window_kind,
     <a href="#fld-computewindowmetrics.n">n</a> : int,
@@ -431,7 +429,7 @@ val formatBackend : FftBackend.backend -> string
 
 **Example** `String.isSubstring "pure-sml" (formatBackend FftBackend.pureBackend)`
 
-## Harmonic, NUFFT &amp; NTT Summaries
+## Harmonic &amp; NUFFT Summaries
 
 ### <a name="val-doccztplan"></a>`docCztPlan`
 
@@ -498,24 +496,6 @@ val formatNufftPlan3d : Nufft.plan3d -> string
 ```
 
 `formatNufftPlan3d plan` renders `plan` to a string using [`defaultOptions`](#val-defaultoptions).
-
-### <a name="val-docnttmodulus"></a>`docNttModulus`
-
-```sml
-val docNttModulus : print_options -> Ntt.modulus -> unit Pretty.doc
-```
-
-`docNttModulus opts m` formats an [`Ntt.modulus`](../sig/NTT.md#type-modulus) showing prime, bit width, arithmetic tier, and primitive root.
-
-### <a name="val-formatnttmodulus"></a>`formatNttModulus`
-
-```sml
-val formatNttModulus : Ntt.modulus -> string
-```
-
-`formatNttModulus m` renders `m` to a string using [`defaultOptions`](#val-defaultoptions).
-
-**Example** `String.isSubstring "998244353" (formatNttModulus Ntt.prime998244353)`
 
 ## Spectral Window Metrics
 

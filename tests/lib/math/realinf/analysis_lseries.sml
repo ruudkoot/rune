@@ -571,6 +571,58 @@ struct
         fn () => ignore (BA.intNum 0 (fn _ => fn zv => zv, BA.Finite RB.zero, BA.Finite RB.one, NONE)))
     end
 
+  (* ---- 4b. BallAnalysis: FFT and Ball Continued Fractions / Best Rational Appr ---- *)
+  fun testFftAndContFrac () =
+    let
+      val sig4 = Vector.fromList [CB.fromInt 1, CB.fromInt 2, CB.fromInt 3, CB.fromInt 4]
+      val emptyRoots = Vector.fromList []
+      val spec4 = BA.fft P (emptyRoots, sig4)
+      val rec4 = BA.fftInv P (emptyRoots, spec4)
+      (* DFT([1,2,3,4]) with zeta_4 = i: [10, -2-2i, -2, -2+2i] *)
+      val wantSpec = [CB.fromInt 10, cbRat (P, ~2, 1, ~2, 1), CB.fromInt ~2, cbRat (P, ~2, 1, 2, 1)]
+      (* Precomputed roots: single generator w_4 = i, half roots [1, i] *)
+      val spec4Gen = BA.fft P (Vector.fromList [CB.i], sig4)
+      val spec4Half = BA.fft P (Vector.fromList [CB.one, CB.i], sig4)
+
+      val cfPi = BA.contFracBall (RC.pi 128, 6)
+      val cfSqrt2 = BA.contFracBall (RC.sqrt2 128, 5)
+      val cfE = BA.contFracBall (RC.e 128, 7)
+      val apprPi7 = BA.bestAppr (RC.pi 128, z 10)
+      val apprPi113 = BA.bestAppr (RC.pi 128, z 150)
+    in
+      Expect.eq Int.toString ("fft len", 4, fn () => Vector.length spec4);
+      List.tabulate (4, fn i =>
+        expectCBClose ("fft[" ^ Int.toString i ^ "]", 90,
+          Vector.sub (spec4, i), List.nth (wantSpec, i)));
+      List.tabulate (4, fn i =>
+        expectCBClose ("fftInv(fft)[" ^ Int.toString i ^ "]", 90,
+          Vector.sub (rec4, i), Vector.sub (sig4, i)));
+      List.tabulate (4, fn i =>
+        expectCBClose ("fft-gen[" ^ Int.toString i ^ "]", 90,
+          Vector.sub (spec4Gen, i), Vector.sub (spec4, i)));
+      List.tabulate (4, fn i =>
+        expectCBClose ("fft-half[" ^ Int.toString i ^ "]", 90,
+          Vector.sub (spec4Half, i), Vector.sub (spec4, i)));
+      Expect.raises ("fft non-pow2 raises Domain",
+        fn MathError.Error {kind = MathError.Domain, ...} => true | _ => false,
+        fn () => ignore (BA.fft 64 (emptyRoots, Vector.fromList [CB.one, CB.one, CB.one])));
+      Expect.raises ("fft bad roots length raises DimensionMismatch",
+        fn MathError.Error {kind = MathError.DimensionMismatch, ...} => true | _ => false,
+        fn () => ignore (BA.fft 64 (Vector.fromList [CB.one, CB.i, CB.neg CB.one], sig4)));
+
+      Expect.eq (fn xs => String.concatWith "," (List.map IntInf.toString xs))
+        ("contFracBall(pi, 6)", [z 3, z 7, z 15, z 1, z 292, z 1], fn () => cfPi);
+      Expect.eq (fn xs => String.concatWith "," (List.map IntInf.toString xs))
+        ("contFracBall(sqrt2, 5)", [z 1, z 2, z 2, z 2, z 2], fn () => cfSqrt2);
+      Expect.eq (fn xs => String.concatWith "," (List.map IntInf.toString xs))
+        ("contFracBall(e, 7)", [z 2, z 1, z 2, z 1, z 1, z 4, z 1], fn () => cfE);
+      Expect.that ("bestAppr(pi, 10) = 22/7", R.compare (apprPi7, q (22, 7)) = EQUAL);
+      Expect.that ("bestAppr(pi, 150) = 355/113", R.compare (apprPi113, q (355, 113)) = EQUAL);
+      Expect.raises ("bestAppr maxDenom < 1 raises Domain",
+        fn MathError.Error {kind = MathError.Domain, ...} => true | _ => false,
+        fn () => ignore (BA.bestAppr (RB.one, z 0)))
+    end
+
   (* ---- 5. LSeries Helpers & Specs ---- *)
   fun mkZetaSpec () : LS.spec =
     {
@@ -1176,6 +1228,7 @@ struct
        Test.it "ball-analysis-sums-and-products" testSumsAndProducts,
        Test.it "ball-analysis-limits-derivs-roots-cf-laurent" testLimitsDerivsRootsCfLaurent,
        Test.it "ball-analysis-errors" testBallAnalysisErrors,
+       Test.it "ball-analysis-fft-and-contfrac" testFftAndContFrac,
        Test.it "l-series-zeta" testLSeriesZeta,
        Test.it "l-series-modular-and-elliptic" testLSeriesModularAndElliptic,
        Test.it "l-series-combinators" testLSeriesCombinators,

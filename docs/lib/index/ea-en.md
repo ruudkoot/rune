@@ -1,6 +1,6 @@
 # Index: E (ea-en)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) **ea-en** [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) **ea-en** [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `E` (con): [GEOHASH](../gis/sig/GEOHASH.md#con-e) (`gis`), [HS_AST](../language/haskell/sig/HS_AST.md#con-e) (`language/haskell`)
 - `e` (val): [MATH](../basis/sig/MATH.md#val-e) (`basis`), [REAL_CONST](../math/realinf/sig/REAL_CONST.md#val-e) (`math/realinf`), [REAL_INF](../math/realinf/sig/REAL_INF.md#val-e) (`math/realinf`)
@@ -304,8 +304,8 @@
 - `ELike` (con): [SQLITE_SQL](../sqlite/sig/SQLITE_SQL.md#con-elike) (`sqlite`)
 - `eliminateCommonSubexpr` (val): [ONNX_OPT](../nn-onnx/sig/ONNX_OPT.md#val-eliminatecommonsubexpr) (`nn/onnx`)
 - `eliminateDeadNodes` (val): [ONNX_OPT](../nn-onnx/sig/ONNX_OPT.md#val-eliminatedeadnodes) (`nn/onnx`)
+- `eliminateWith` (val): [GROEBNER](../math/poly/sig/GROEBNER.md#val-eliminatewith) (`math/poly`)
 - `eliminateZeros` (val): [DYN_SPARSE](../sparse/sig/DYN_SPARSE.md#val-eliminatezeros) (`sparse`), [SPARSE_MAT](../sparse/sig/SPARSE_MAT.md#val-eliminatezeros) (`sparse`), [SPARSE_TENSOR](../sparse/sig/SPARSE_TENSOR.md#val-eliminatezeros) (`sparse`)
-- `eliminationIdeal` (val): [GROEBNER](../logic/sig/GROEBNER.md#val-eliminationideal) (`logic`)
 - `eliminationTreePlot` (val): [SPARSE_PLOT](../sparse-plot/sig/SPARSE_PLOT.md#val-eliminationtreeplot) (`sparse/plot`)
 - `EList` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-elist) (`language/haskell`)
 - `ELit` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-elit) (`language/haskell`)

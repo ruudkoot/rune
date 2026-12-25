@@ -91,6 +91,23 @@ struct
           end)
     end
 
+  fun subMat (ctx : 'a RingCtx.ring_ctx) (a : 'a mat, b : 'a mat) : 'a mat =
+    let
+      val (ra, ca) = dims ("MatCtx.subMat", a)
+      val (rb, cb) = dims ("MatCtx.subMat", b)
+    in
+      if ra <> rb orelse ca <> cb then
+        MathError.raiseError (MathError.DimensionMismatch, "MatCtx.subMat", "matrix dimensions differ")
+      else
+        Vector.tabulate (ra, fn i =>
+          let
+            val rowA = Vector.sub (a, i)
+            val rowB = Vector.sub (b, i)
+          in
+            Vector.tabulate (ca, fn j => #sub ctx (Vector.sub (rowA, j), Vector.sub (rowB, j)))
+          end)
+    end
+
   fun mul (ctx : 'a RingCtx.ring_ctx) (a : 'a mat, b : 'a mat) : 'a mat =
     let
       val (ra, ca) = dims ("MatCtx.mul", a)

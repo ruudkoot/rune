@@ -343,7 +343,7 @@ struct
         "48.0051508811671597",
         "49.7738324776723022"
       ]
-      val zeroOpts : BC.root_opts = {prec = 176, tolBits = 168, maxIters = 4}
+      val zeroOpts : BC.root_opts = {tolBits = 168, maxIters = 4}
 
       fun certifyZero (idx : int, seedStr : string) : RB.t * real =
         let
@@ -359,7 +359,7 @@ struct
           val b2 = RB.addError (m2, Mag.from2Exp (z ~96))
           val jet = makeHardyZJet (m2, b2)
         in
-          case BC.findRootReal zeroOpts (jet, b2) of
+          case BC.findRootReal 176 zeroOpts (jet, b2) of
             BC.UniqueRoot r =>
               let
                 val acc = RB.relAccuracyBits r

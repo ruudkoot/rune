@@ -243,6 +243,7 @@ library math/algebra lib/math/algebra
   unit math/algebra:math_error.sml lib/math/algebra/math_error.sml ascii demand
   unit math/algebra:math_budget_sig.sml lib/math/algebra/math_budget_sig.sml ascii demand
   unit math/algebra:math_budget.sml lib/math/algebra/math_budget.sml ascii demand
+  unit math/algebra:math_alg_nt_internal.sml lib/math/algebra/math_alg_nt_internal.sml ascii demand
   unit math/algebra:math_alg_sig.sml lib/math/algebra/math_alg_sig.sml ascii demand
   unit math/algebra:math_alg.sml lib/math/algebra/math_alg.sml ascii demand
   unit math/algebra:ring_ctx_sig.sml lib/math/algebra/ring_ctx_sig.sml ascii demand
@@ -253,6 +254,7 @@ library math/algebra lib/math/algebra
   unit math/algebra:finite_field.sml lib/math/algebra/finite_field.sml ascii demand
   unit math/algebra:abelian_group_sig.sml lib/math/algebra/abelian_group_sig.sml ascii demand
   unit math/algebra:abelian_group.sml lib/math/algebra/abelian_group.sml ascii demand
+  unit math/algebra:perm_sig.sml lib/math/algebra/perm_sig.sml ascii demand
   unit math/algebra:perm.sml lib/math/algebra/perm.sml ascii demand
   unit math/algebra:math_bits_sig.sml lib/math/algebra/math_bits_sig.sml ascii demand
   unit math/algebra:math_bits.sml lib/math/algebra/math_bits.sml ascii demand
@@ -836,7 +838,7 @@ provenance
   input lib/binary/library.build e7e6e9d23e59e46512dd87270d65dbb4cacb4bbd3774f20c6d8999462493fefa
   input lib/unicode/library.build 53ac47e38234bf437d92758cf48e6664ce95b131cf46777ffe109d1244689609
   input lib/rational/library.build 678821a56e025375c702be22ee465802cd422c889365f6f57e61c13598b65b26
-  input lib/math/algebra/library.build d019f2b82951a70fed117e1265d7f378d9045e554b6bb5e8806f3b7daecbbf23
+  input lib/math/algebra/library.build 93e4b9f85eeffe80123b0f32e056b0fa9b6b237dc69be2b7d3f0a02b057e7c38
   input lib/math/float/library.build 67678a31d92efac4255f334a9409a2653e8de7bc1e6d7c82c93b1f7279129bd7
   input lib/source/library.build e94a0f1d0a7c3309920ece9121d869e79d09cf46f99d61f7256cfab4e240b6a1
   input lib/pretty/library.build 6d72921bdcce36b0b9809383df9f8931d48509635503621899581d94519f2b8f

@@ -933,7 +933,7 @@ struct
     ("lib-binary-bomb-bound", "binary", false, ["collections", "binary"], "tests/runner/binary-bomb-bound.sml"),
     ("lib-io-bomb-bound", "io", false, ["binary", "io"], "tests/runner/io-bomb-bound.sml"),
     ("lib-finance-bomb-bound", "finance", false, ["random", "binary", "digest", "calendar", "math/algebra", "math/float", "math/stats", "tensor", "finance"], "tests/runner/finance-bomb-bound.sml"),
-    ("lib-logic-bomb-bound", "logic", false, ["collections", "unicode", "pretty", "random", "binary", "digest", "rational", "bdd", "logic"], "tests/runner/logic-bomb-bound.sml"),
+    ("lib-logic-bomb-bound", "logic", false, ["collections", "unicode", "pretty", "random", "binary", "digest", "rational", "bdd", "logic", "math/algebra", "math/nt", "math/realinf", "math/poly"], "tests/runner/logic-bomb-bound.sml"),
     ("lib-sqlite-bomb-bound", "sqlite", false, ["sqlite"], "tests/runner/sqlite-bomb-bound.sml"),
     ("lib-relation-bomb-bound", "relation", false, ["collections", "sqlite", "csv", "relation"], "tests/runner/relation-bomb-bound.sml"),
     ("lib-cube-bomb-bound", "cube", false, ["collections", "unicode", "pretty", "digest", "json", "xml", "calendar", "math/stats", "rational", "sqlite", "csv", "relation", "formula", "cube"], "tests/runner/cube-bomb-bound.sml"),
@@ -2573,7 +2573,7 @@ struct
     | "plot" => ["collections", "random", "color", "geom2d", "geom3d", "math/float", "math/stats", "font", "image", "draw", "viz", "calendar"]
     | "graphviz" => ["collections", "random", "color", "geom2d", "geom3d", "tensor", "sparse", "font", "image", "draw", "viz", "graph"]
     | "finance" => ["unicode", "random", "binary", "digest", "checksum", "collections", "math/algebra", "math/float", "math/stats", "tensor", "calendar"]
-    | "logic" => ["collections", "binary", "unicode", "pretty", "digest", "rational", "bdd"]
+    | "logic" => ["collections", "binary", "unicode", "pretty", "digest", "bdd"]
     | "graph" => ["collections", "random", "tensor", "sparse", "simplex", "fd"]
     | "dot" => ["collections", "unicode", "entities", "source", "pretty", "color", "graph"]
     | "dot/viz" => ["collections", "dot", "graphviz", "graph", "draw", "font", "color", "geom2d", "viz"]
@@ -2621,7 +2621,7 @@ struct
     | "tensor/image" => ["tensor", "image"]
     | "tensor/audio" => ["tensor", "audio"]
     | "tensor/relation" => ["tensor", "relation"]
-    | "tensor/realinf" => ["tensor", "math/realinf"]
+    | "tensor/realinf" => ["tensor", "math/algebra", "math/realinf"]
     | "protobuf" => ["binary", "io"]
     | "suffix" => ["collections", "unicode"]
     | "pretty/repl" => ["unicode", "pretty"]

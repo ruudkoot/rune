@@ -68,7 +68,7 @@ struct
             val rows = List.tabulate (r, fn i => List.tabulate (c, fn j => Tensor.get (t, [i, j])))
           in
             BallLinAlg.realFromLists rows
-            handle BallLinAlg.LinAlgError msg =>
+            handle MathError.Error {msg, ...} =>
               TensorError.fail (TensorError.LimitExceeded, "toBallMat: " ^ msg)
           end
     | _ => TensorError.fail (TensorError.ShapeMismatch, "toBallMat: expected rank-2 RealBall tensor")
@@ -93,7 +93,7 @@ struct
             val rows = List.tabulate (r, fn i => List.tabulate (c, fn j => Tensor.get (t, [i, j])))
           in
             BallLinAlg.complexFromLists rows
-            handle BallLinAlg.LinAlgError msg =>
+            handle MathError.Error {msg, ...} =>
               TensorError.fail (TensorError.LimitExceeded, "toComplexBallMat: " ^ msg)
           end
     | _ => TensorError.fail (TensorError.ShapeMismatch, "toComplexBallMat: expected rank-2 ComplexBall tensor")

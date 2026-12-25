@@ -7,16 +7,12 @@ struct
   val zeroI : IntInf.int = IntInf.fromInt 0
   val oneI : IntInf.int = IntInf.fromInt 1
   val twoI : IntInf.int = IntInf.fromInt 2
-  val threeI : IntInf.int = IntInf.fromInt 3
-  val fourI : IntInf.int = IntInf.fromInt 4
-  val fiveI : IntInf.int = IntInf.fromInt 5
-  val sevenI : IntInf.int = IntInf.fromInt 7
 
   val mask31W : Word64.word = 0wx7FFFFFFF
   val mask62W : Word64.word = 0wx3FFFFFFFFFFFFFFF
   val two62I : IntInf.int = IntInf.<< (oneI, 0w62)
-  val two64I : IntInf.int = IntInf.<< (oneI, 0w64)
   val maxSmallMulW : Word64.word = 0w3037000499
+  val maxNttElements : IntInf.int = IntInf.fromInt 134217728
 
   datatype modulus = Modulus of {
     pInf : IntInf.int,
@@ -29,39 +25,14 @@ struct
     root64 : Word64.word
   }
 
-  (* ---- IntInf Number-Theoretic Helpers ---- *)
+  (* ---- IntInf Number-Theoretic Helpers (Delegated to lib/math/nt) ---- *)
 
-  fun gcdInf (a : IntInf.int, b : IntInf.int) : IntInf.int =
+  fun invModInf (a : IntInf.int, m : IntInf.int, oper : string) : IntInf.int =
     let
-      fun go (x, y) = if y = zeroI then x else go (y, IntInf.rem (x, y))
-    in
-      go (IntInf.abs a, IntInf.abs b)
-    end
-
-  fun extGcdInf (a : IntInf.int, b : IntInf.int) : IntInf.int * IntInf.int * IntInf.int =
-    let
-      fun go (r0, r1, s0, s1, t0, t1) =
-        if r1 = zeroI then (r0, s0, t0)
-        else
-          let
-            val (q, r2) = IntInf.quotRem (r0, r1)
-          in
-            go (r1, r2, s1, IntInf.- (s0, IntInf.* (q, s1)),
-                t1, IntInf.- (t0, IntInf.* (q, t1)))
-          end
-      val (g, u0, v0) = go (IntInf.abs a, IntInf.abs b, oneI, zeroI, zeroI, oneI)
-      val u = if IntInf.< (a, zeroI) then IntInf.~ u0 else u0
-      val v = if IntInf.< (b, zeroI) then IntInf.~ v0 else v0
-    in
-      (g, u, v)
-    end
-
-  fun invModInf (a : IntInf.int, m : IntInf.int) : IntInf.int =
-    let
-      val (g, u, _) = extGcdInf (IntInf.mod (a, m), m)
+      val {g, u, ...} = FactorInt.gcdExt (IntInf.mod (a, m), m)
     in
       if g <> oneI then
-        FftError.fail (FftError.SingularModulus, "Ntt", "element is not invertible modulo p")
+        MathError.raiseError (MathError.Domain, oper, "element is not invertible modulo p")
       else IntInf.mod (u, m)
     end
 
@@ -84,292 +55,13 @@ struct
     end
 
   fun tzCountInf (x : IntInf.int) : int * IntInf.int =
-    let
-      val mask30 = IntInf.- (IntInf.<< (oneI, 0w30), oneI)
-      fun skip30 (y, acc) =
-        if IntInf.andb (y, mask30) = zeroI then skip30 (IntInf.~>> (y, 0w30), acc + 30)
-        else (y, acc)
-      fun skip1 (y, acc) =
-        if IntInf.andb (y, oneI) = zeroI then skip1 (IntInf.~>> (y, 0w1), acc + 1)
-        else (acc, y)
-    in
-      if x = zeroI then (0, zeroI)
-      else
-        let
-          val (y0, c0) = skip30 (x, 0)
-        in
-          skip1 (y0, c0)
-        end
-    end
+    case MathBits.valuation (x, twoI) of
+      NONE => (0, zeroI)
+    | SOME (e, oddPart) => (e, oddPart)
 
-  fun isSquareInf (n : IntInf.int) : bool =
-    if IntInf.< (n, zeroI) then false
-    else if n = zeroI orelse n = oneI then true
-    else
-      let
-        val shift = Word.fromInt ((IntInf.log2 n) div 2 + 1)
-        val x0 = IntInf.<< (oneI, shift)
-        fun newton x =
-          let
-            val x1 = IntInf.div (IntInf.+ (x, IntInf.div (n, x)), twoI)
-          in
-            if IntInf.>= (x1, x) then x else newton x1
-          end
-        val r = newton x0
-      in
-        IntInf.* (r, r) = n
-      end
-
-  fun jacobiInf (a0 : IntInf.int, n0 : IntInf.int) : int =
-    let
-      fun go (a, n, s) =
-        if a = zeroI then 0
-        else if a = oneI then s
-        else
-          let
-            val (e, a1) = tzCountInf a
-            val s1 =
-              if e mod 2 = 1 then
-                let
-                  val n8 = IntInf.toInt (IntInf.andb (n, sevenI))
-                in
-                  if n8 = 3 orelse n8 = 5 then ~s else s
-                end
-              else s
-            val a4 = IntInf.toInt (IntInf.andb (a1, threeI))
-            val n4 = IntInf.toInt (IntInf.andb (n, threeI))
-            val s2 = if a4 = 3 andalso n4 = 3 then ~s1 else s1
-          in
-            if a1 = oneI then s2
-            else go (IntInf.mod (n, a1), a1, s2)
-          end
-    in
-      if n0 = oneI then 1
-      else go (IntInf.mod (a0, n0), n0, 1)
-    end
-
-  fun bitTestInf (x : IntInf.int, idx : int) : bool =
-    IntInf.andb (IntInf.~>> (x, Word.fromInt idx), oneI) <> zeroI
-
-  fun millerRabinBase (n : IntInf.int, a0 : IntInf.int) : bool =
-    let
-      val a = IntInf.mod (a0, n)
-    in
-      if a = zeroI then true
-      else
-        let
-          val nm1 = IntInf.- (n, oneI)
-          val (s, d) = tzCountInf nm1
-          val x0 = powModInf (a, d, n)
-        in
-          if x0 = oneI orelse x0 = nm1 then true
-          else
-            let
-              fun step (r, x) =
-                if r >= s then false
-                else
-                  let
-                    val x' = IntInf.mod (IntInf.* (x, x), n)
-                  in
-                    if x' = nm1 then true
-                    else if x' = oneI then false
-                    else step (r + 1, x')
-                  end
-            in
-              step (1, x0)
-            end
-        end
-    end
-
-  fun strongLucasInf (n : IntInf.int) : bool =
-    if isSquareInf n then false
-    else
-      let
-        fun findD (dAbs, sign) =
-          let
-            val d = if sign then dAbs else IntInf.~ dAbs
-            val j = jacobiInf (d, n)
-          in
-            if j = ~1 then SOME d
-            else if j = 0 then
-              let
-                val g = gcdInf (dAbs, n)
-              in
-                if IntInf.> (g, oneI) andalso IntInf.< (g, n) then NONE
-                else findD (IntInf.+ (dAbs, twoI), not sign)
-              end
-            else findD (IntInf.+ (dAbs, twoI), not sign)
-          end
-      in
-        case findD (fiveI, true) of
-          NONE => false
-        | SOME d =>
-            let
-              val inv2 = IntInf.~>> (IntInf.+ (n, oneI), 0w1)
-              val q = IntInf.mod (IntInf.quot (IntInf.- (oneI, d), fourI), n)
-              val (s, k) = tzCountInf (IntInf.+ (n, oneI))
-              val bits = IntInf.log2 k + 1
-              fun lucasStep (u, v, qk, bitIdx) =
-                if bitIdx < 0 then (u, v, qk)
-                else
-                  let
-                    val u2 = IntInf.mod (IntInf.* (u, v), n)
-                    val v2 = IntInf.mod (IntInf.- (IntInf.* (v, v), IntInf.* (twoI, qk)), n)
-                    val q2 = IntInf.mod (IntInf.* (qk, qk), n)
-                  in
-                    if bitTestInf (k, bitIdx) then
-                      let
-                        val u' = IntInf.mod (IntInf.* (IntInf.+ (u2, v2), inv2), n)
-                        val v' = IntInf.mod (IntInf.* (IntInf.+ (v2, IntInf.* (d, u2)), inv2), n)
-                        val q' = IntInf.mod (IntInf.* (q2, q), n)
-                      in
-                        lucasStep (u', v', q', bitIdx - 1)
-                      end
-                    else
-                      lucasStep (u2, v2, q2, bitIdx - 1)
-                  end
-              val (uK, vK, qK) = lucasStep (oneI, oneI, q, bits - 2)
-            in
-              if uK = zeroI orelse vK = zeroI then true
-              else
-                let
-                  fun doubleV (r, v, qk) =
-                    if r >= s then false
-                    else
-                      let
-                        val v' = IntInf.mod (IntInf.- (IntInf.* (v, v), IntInf.* (twoI, qk)), n)
-                        val qk' = IntInf.mod (IntInf.* (qk, qk), n)
-                      in
-                        if v' = zeroI then true
-                        else doubleV (r + 1, v', qk')
-                      end
-                in
-                  doubleV (1, vK, qK)
-                end
-            end
-      end
-
-  val smallPrimes : int list =
-    [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53]
-
-  val smallPrimesInf : IntInf.int list = List.map IntInf.fromInt smallPrimes
-
-  val mr64Bases : IntInf.int list =
-    List.map IntInf.fromInt [2, 325, 9375, 28178, 450775, 9780504, 1795265022]
-
-  val mrLargeBases : IntInf.int list =
-    List.map IntInf.fromInt [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]
-
-  fun isPrimeInf (n : IntInf.int) : bool =
-    if IntInf.< (n, twoI) then false
-    else if List.exists (fn p => n = p) smallPrimesInf then true
-    else if List.exists (fn p => IntInf.rem (n, p) = zeroI) smallPrimesInf then false
-    else if IntInf.< (n, IntInf.fromInt (59 * 59)) then true
-    else if IntInf.< (n, two64I) then
-      List.all (fn a => millerRabinBase (n, a)) mr64Bases
-    else
-      List.all (fn a => millerRabinBase (n, a)) mrLargeBases
-      andalso strongLucasInf n
-
-  fun brentFactor (n : IntInf.int) : IntInf.int =
-    if IntInf.andb (n, oneI) = zeroI then twoI
-    else
-      let
-        fun tryC c =
-          let
-            fun f x = IntInf.mod (IntInf.+ (IntInf.* (x, x), c), n)
-            fun loop (y, r, q, x, ys, g) =
-              if g <> oneI then g
-              else
-                let
-                  val x' = y
-                  fun advanceY (i, yy) = if i >= r then yy else advanceY (i + 1, f yy)
-                  val y0 = advanceY (0, y)
-                  val m = 64
-                  fun inner (k, yy, ysCur, qq, gg) =
-                    if k >= r orelse gg <> oneI then (yy, ysCur, qq, gg)
-                    else
-                      let
-                        val limit = Int.min (m, r - k)
-                        fun stepBatch (i, yCur, qCur) =
-                          if i >= limit then (yCur, qCur)
-                          else
-                            let
-                              val yNext = f yCur
-                              val diff = IntInf.abs (IntInf.- (x', yNext))
-                              val qNext = IntInf.mod (IntInf.* (qCur, diff), n)
-                            in
-                              stepBatch (i + 1, yNext, qNext)
-                            end
-                        val (yAfter, qAfter) = stepBatch (0, yy, qq)
-                        val gAfter = gcdInf (qAfter, n)
-                      in
-                        inner (k + m, yAfter, yy, qAfter, gAfter)
-                      end
-                  val (y1, ys1, q1, g1) = inner (0, y0, ys, q, oneI)
-                in
-                  if g1 = oneI then loop (y1, r * 2, q1, x', ys1, oneI)
-                  else if g1 = n then
-                    let
-                      fun backtrack ysCur =
-                        let
-                          val ysNext = f ysCur
-                          val gBack = gcdInf (IntInf.abs (IntInf.- (x', ysNext)), n)
-                        in
-                          if gBack > oneI then gBack else backtrack ysNext
-                        end
-                    in
-                      backtrack ys1
-                    end
-                  else g1
-                end
-            val d = loop (twoI, 1, oneI, twoI, twoI, oneI)
-          in
-            if d < n then d else tryC (IntInf.+ (c, oneI))
-          end
-      in
-        tryC oneI
-      end
-
-  fun insertSortedUnique (q : IntInf.int, xs : IntInf.int list) : IntInf.int list =
-    case xs of
-      [] => [q]
-    | h :: t =>
-        if q = h then xs
-        else if IntInf.< (q, h) then q :: xs
-        else h :: insertSortedUnique (q, t)
-
-  fun factorDistinctInf (n0 : IntInf.int) : IntInf.int list =
-    if IntInf.<= (n0, oneI) then []
-    else
-      let
-        val (e2, r0) = tzCountInf n0
-        val initAcc = if e2 > 0 then [twoI] else []
-        fun trialDiv (rem, d, acc) =
-          if rem = oneI then (rem, acc)
-          else if IntInf.> (IntInf.* (d, d), rem) then (oneI, insertSortedUnique (rem, acc))
-          else if IntInf.> (d, IntInf.fromInt 10000) then (rem, acc)
-          else if IntInf.rem (rem, d) = zeroI then
-            let
-              fun stripAll x =
-                if IntInf.rem (x, d) = zeroI then stripAll (IntInf.quot (x, d)) else x
-            in
-              trialDiv (stripAll (IntInf.quot (rem, d)), IntInf.+ (d, twoI), insertSortedUnique (d, acc))
-            end
-          else trialDiv (rem, IntInf.+ (d, twoI), acc)
-        val (rem1, acc1) = trialDiv (r0, threeI, initAcc)
-        fun splitRec (x, acc) =
-          if x <= oneI then acc
-          else if isPrimeInf x then insertSortedUnique (x, acc)
-          else
-            let
-              val d = brentFactor x
-            in
-              splitRec (IntInf.quot (x, d), splitRec (d, acc))
-            end
-      in
-        splitRec (rem1, acc1)
-      end
+  fun factorDistinctInf (n : IntInf.int) : IntInf.int list =
+    if IntInf.<= (n, oneI) then []
+    else List.map #1 (#factors (FactorInt.factorInt n))
 
   (* ---- Word64 Arithmetic & Montgomery R = 2^62 ---- *)
 
@@ -525,41 +217,36 @@ struct
 
   fun makeModulus {p : IntInf.int, root : IntInf.int option} : modulus =
     if IntInf.< (p, twoI) then
-      FftError.fail (FftError.SingularModulus, "Ntt.makeModulus",
+      MathError.raiseError (MathError.NotPrime, "Ntt.makeModulus",
         "modulus must be a prime >= 2, got " ^ IntInf.toString p)
-    else if not (isPrimeInf p) then
-      FftError.fail (FftError.SingularModulus, "Ntt.makeModulus",
+    else if not (Prime.isPrime p) then
+      MathError.raiseError (MathError.NotPrime, "Ntt.makeModulus",
         "modulus " ^ IntInf.toString p ^ " is composite")
     else
       let
-        val phi = IntInf.- (p, oneI)
-        val qFactors = factorDistinctInf phi
-        val exps = List.map (fn q => IntInf.quot (phi, q)) qFactors
-        fun isPrimRoot g =
-          List.all (fn e => powModInf (g, e, p) <> oneI) exps
         val gValid =
           case root of
             SOME g =>
               if IntInf.<= (g, zeroI) orelse IntInf.>= (g, p) then
-                FftError.fail (FftError.SingularModulus, "Ntt.makeModulus",
+                MathError.raiseError (MathError.Domain, "Ntt.makeModulus",
                   "primitive root must lie in 1 .. p - 1")
-              else if isPrimRoot g then g
-              else
-                FftError.fail (FftError.SingularModulus, "Ntt.makeModulus",
-                  IntInf.toString g ^ " is not a primitive root modulo " ^ IntInf.toString p)
-          | NONE =>
-              if p = twoI then oneI
               else
                 let
-                  fun search g =
-                    if IntInf.>= (g, p) then
-                      FftError.fail (FftError.SingularModulus, "Ntt.makeModulus",
-                        "failed to find primitive root modulo " ^ IntInf.toString p)
-                    else if isPrimRoot g then g
-                    else search (IntInf.+ (g, oneI))
+                  val phi = IntInf.- (p, oneI)
+                  val qFactors = factorDistinctInf phi
+                  val exps = List.map (fn q => IntInf.quot (phi, q)) qFactors
                 in
-                  search twoI
+                  if List.all (fn e => powModInf (g, e, p) <> oneI) exps then g
+                  else
+                    MathError.raiseError (MathError.Domain, "Ntt.makeModulus",
+                      IntInf.toString g ^ " is not a primitive root modulo " ^ IntInf.toString p)
                 end
+          | NONE =>
+              (case ZnStar.primRoot p of
+                 SOME g => g
+               | NONE =>
+                   MathError.raiseError (MathError.Domain, "Ntt.makeModulus",
+                     "failed to find primitive root modulo " ^ IntInf.toString p))
       in
         buildModulusUnsafe (p, gValid)
       end
@@ -570,15 +257,11 @@ struct
   (* ---- Shared Validation & Length Helpers ---- *)
 
   fun checkLimitLen (ctx : string, n : int) : unit =
-    let
-      val lim = FftError.defaultLimits
-    in
-      if IntInf.> (IntInf.fromInt n, #maxElements lim) then
-        FftError.fail (FftError.LimitExceeded, ctx,
-          "length " ^ Int.toString n ^ " exceeds maxElements ("
-          ^ IntInf.toString (#maxElements lim) ^ ")")
-      else ()
-    end
+    if IntInf.> (IntInf.fromInt n, maxNttElements) then
+      MathError.raiseError (MathError.Budget, ctx,
+        "length " ^ Int.toString n ^ " exceeds maxNttElements ("
+        ^ IntInf.toString maxNttElements ^ ")")
+    else ()
 
   fun isPowerOfTwo (n : int) : bool =
     n >= 1 andalso Word.andb (Word.fromInt n, Word.fromInt (n - 1)) = 0w0
@@ -612,7 +295,7 @@ struct
   fun getWord64Ops (Modulus m, ctx : string) =
     case #p64 m of
       NONE =>
-        FftError.fail (FftError.InvalidDtype, ctx,
+        MathError.raiseError (MathError.Domain, ctx,
           "modulus " ^ IntInf.toString (#pInf m) ^ " >= 2^62 does not fit in Word64 NTT; use Ntt.ntt")
     | SOME pW =>
         if #useDirect64 m then
@@ -707,14 +390,13 @@ struct
         stageLoop 2
       end
 
-  (* Forward-declared Bluestein helper for arbitrary prime factors > 64. *)
   fun bluesteinPrimeSlice (pInf : IntInf.int, zeta : IntInf.int, vals : IntInf.int vector) : IntInf.int vector =
     let
       val q = Vector.length vals
       val qInf = IntInf.fromInt q
       val halfQ = IntInf.quot (IntInf.+ (qInf, oneI), twoI)
       val eta = powModInf (zeta, halfQ, pInf)
-      val etaInv = invModInf (eta, pInf)
+      val etaInv = invModInf (eta, pInf, "Ntt.bluesteinPrimeSlice")
       val chirpPos = Vector.tabulate (q, fn j =>
         let
           val jInf = IntInf.fromInt j
@@ -905,7 +587,7 @@ struct
       val n = Vector.length v
       val () =
         if n <= 0 then
-          FftError.fail (FftError.InvalidLength, ctx, "transform length must be positive")
+          MathError.raiseError (MathError.Domain, ctx, "transform length must be positive")
         else ()
       val () = checkLimitLen (ctx, n)
       val ops as (pW, mul, addM, subM, oneD, toDom, fromDom, rootD) = getWord64Ops (modVal, ctx)
@@ -913,7 +595,7 @@ struct
       val pm1 = Word64.- (pW, 0w1)
       val () =
         if Word64.mod (pm1, nW) <> 0w0 then
-          FftError.fail (FftError.SingularModulus, ctx,
+          MathError.raiseError (MathError.Domain, ctx,
             "transform length " ^ Int.toString n ^ " does not divide p - 1")
         else ()
     in
@@ -957,7 +639,7 @@ struct
       val n = Vector.length v
       val () =
         if n <= 0 then
-          FftError.fail (FftError.InvalidLength, ctx, "transform length must be positive")
+          MathError.raiseError (MathError.Domain, ctx, "transform length must be positive")
         else ()
       val () = checkLimitLen (ctx, n)
       val pInf = #pInf m
@@ -965,7 +647,7 @@ struct
       val phi = IntInf.- (pInf, oneI)
       val () =
         if IntInf.rem (phi, nInf) <> zeroI then
-          FftError.fail (FftError.SingularModulus, ctx,
+          MathError.raiseError (MathError.Domain, ctx,
             "transform length " ^ Int.toString n ^ " does not divide p - 1")
         else ()
     in
@@ -983,7 +665,7 @@ struct
         | NONE =>
             let
               val wN = powModInf (#rootInf m, IntInf.quot (phi, nInf), pInf)
-              val wBase = if inverse then invModInf (wN, pInf) else wN
+              val wBase = if inverse then invModInf (wN, pInf, ctx) else wN
               val factors = factorNttRadices n
               val bufA = Array.tabulate (n, fn i => IntInf.mod (Vector.sub (v, i), pInf))
               val bufB = Array.array (n, zeroI)
@@ -1134,7 +816,7 @@ struct
             in
               if inverse then
                 let
-                  val invN = invModInf (nInf, pInf)
+                  val invN = invModInf (nInf, pInf, ctx)
                 in
                   Vector.tabulate (n, fn i => IntInf.mod (IntInf.* (Array.sub (outArr, i), invN), pInf))
                 end
@@ -1151,19 +833,18 @@ struct
       let
         val phi = IntInf.- (pInf, oneI)
         val p2 = nextPow2 outLen
-        val maxEl = #maxElements FftError.defaultLimits
+        val maxEl = maxNttElements
       in
         if IntInf.> (IntInf.fromInt outLen, maxEl) then
-          FftError.fail (FftError.LimitExceeded, ctx, "convolution output length exceeds maxElements")
+          MathError.raiseError (MathError.Budget, ctx, "convolution output length exceeds maxNttElements")
         else if IntInf.<= (IntInf.fromInt p2, maxEl) andalso IntInf.rem (phi, IntInf.fromInt p2) = zeroI then
           p2
         else if IntInf.> (IntInf.fromInt outLen, phi) then
-          FftError.fail (FftError.SingularModulus, ctx,
+          MathError.raiseError (MathError.Domain, ctx,
             "convolution length " ^ Int.toString outLen ^ " exceeds p - 1")
         else
           let
             val (e2, oddPhi) = tzCountInf phi
-            val twoE = IntInf.<< (oneI, Word.fromInt (Int.min (e2, 30)))
             val cap =
               let
                 val c1 = IntInf.fromInt (Int.max (64, outLen * 16))
@@ -1202,7 +883,7 @@ struct
                               val prod = IntInf.* (cur, pPow)
                             in
                               if IntInf.> (prod, cap) then accCur
-                              else if IntInf.rem (oddPhi, IntInf.* (pPow, oneI)) = zeroI then
+                              else if IntInf.rem (oddPhi, pPow) = zeroI then
                                 let
                                   val accNext = genOdd (rest, prod, accCur)
                                 in
@@ -1221,7 +902,7 @@ struct
             case bestDivFromFactors qOdd of
               SOME mLen => mLen
             | NONE =>
-                FftError.fail (FftError.SingularModulus, ctx,
+                MathError.raiseError (MathError.Domain, ctx,
                   "no NTT-friendly transform length >= " ^ Int.toString outLen
                   ^ " divides p - 1; use Ntt.convolveArbitraryMod")
           end
@@ -1302,7 +983,6 @@ struct
         end
     end
 
-  (* 3-prime CRT constants for (998244353, 2281701377, 2013265921) and backup (469762049, 2281701377, 2013265921) *)
   and makeCrtTriple (m1 : modulus, m2 : modulus, m3 : modulus) =
     let
       val p1 = modulusPrime m1
@@ -1314,8 +994,8 @@ struct
       val p1W = Word64.fromLargeInt p1
       val p2W = Word64.fromLargeInt p2
       val p3W = Word64.fromLargeInt p3
-      val inv12W = Word64.fromLargeInt (invModInf (p1, p2))
-      val inv12_3W = Word64.fromLargeInt (invModInf (p12, p3))
+      val inv12W = Word64.fromLargeInt (invModInf (p1, p2, "Ntt.makeCrtTriple"))
+      val inv12_3W = Word64.fromLargeInt (invModInf (p12, p3, "Ntt.makeCrtTriple"))
     in
       {
         m1 = m1, m2 = m2, m3 = m3,
@@ -1383,9 +1063,9 @@ struct
       val dB = maxLimbsOf b
       val workElems = IntInf.* (IntInf.fromInt (3 * (dA + dB + 1)), IntInf.fromInt mLen)
       val () =
-        if IntInf.> (workElems, #maxElements FftError.defaultLimits) then
-          FftError.fail (FftError.LimitExceeded, ctx,
-            "limb NTT working buffer size " ^ IntInf.toString workElems ^ " exceeds maxElements")
+        if IntInf.> (workElems, maxNttElements) then
+          MathError.raiseError (MathError.Budget, ctx,
+            "limb NTT working buffer size " ^ IntInf.toString workElems ^ " exceeds maxNttElements")
         else ()
       fun extractLimbs (v, n, dCount, pW) : Word64.word Array.array vector =
         let
@@ -1438,9 +1118,9 @@ struct
       val c1 = Array.array (mLen, 0w0)
       val c2 = Array.array (mLen, 0w0)
       val c3 = Array.array (mLen, 0w0)
-      val invM1 = Word64.fromLargeInt (invModInf (IntInf.fromInt mLen, modulusPrime (#m1 crt)))
-      val invM2 = Word64.fromLargeInt (invModInf (IntInf.fromInt mLen, modulusPrime (#m2 crt)))
-      val invM3 = Word64.fromLargeInt (invModInf (IntInf.fromInt mLen, modulusPrime (#m3 crt)))
+      val invM1 = Word64.fromLargeInt (invModInf (IntInf.fromInt mLen, modulusPrime (#m1 crt), ctx))
+      val invM2 = Word64.fromLargeInt (invModInf (IntInf.fromInt mLen, modulusPrime (#m2 crt), ctx))
+      val invM3 = Word64.fromLargeInt (invModInf (IntInf.fromInt mLen, modulusPrime (#m3 crt), ctx))
       fun mul1 (x, y) = Word64.mod (Word64.* (x, y), p1W)
       fun mul2 (x, y) = Word64.mod (Word64.* (x, y), p2W)
       fun mul3 (x, y) = Word64.mod (Word64.* (x, y), p3W)
@@ -1537,7 +1217,7 @@ struct
           val () = checkLimitLen (ctx, mLen)
         in
           if mLen > 67108864 then
-            FftError.fail (FftError.LimitExceeded, ctx,
+            MathError.raiseError (MathError.Budget, ctx,
               "NTT convolution size " ^ Int.toString mLen ^ " exceeds maximum supported power of 2 (2^26)")
           else if Int.min (la, lb) <= 16 then
             let
@@ -1594,7 +1274,7 @@ struct
       val ctx = "Ntt.convolveArbitraryMod"
     in
       if IntInf.<= (modVal, zeroI) then
-        FftError.fail (FftError.SingularModulus, ctx,
+        MathError.raiseError (MathError.Domain, ctx,
           "modulus must be >= 1, got " ^ IntInf.toString modVal)
       else if Vector.length a = 0 orelse Vector.length b = 0 then
         Vector.fromList []

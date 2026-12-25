@@ -1,7 +1,7 @@
 {
  "signatures": {
   "BALL_ANALYSIS": {
-   "doc": "Arbitrary-precision numerical integration, infinite sums and products,\nlimit and asymptotic extrapolation, numerical differentiation, continued\nfractions, and real root finding on `RealBall.t` / `ComplexBall.t`.\n\nFunctions that use heuristic acceleration without a formal truncation proof\nreturn `{value, rigor}` tagged `MathError.Heuristic` alongside certified\nroutines tagged `MathError.Certified`.\n\n**Equivalents** PARI/GP `intnum*`, `intcirc`, `sumalt`, `sumpos`, `sumnum*`,\n`sumeulerrat`, `suminf`, `prodeuler`, `prodeulerrat`, `prodinf`,\n`prodnumrat`, `limitnum`, `asympnum`, `asympnumraw`, `derivnum`, `solve`,\n`solvestep`, `contfracinit`, `contfraceval`, `laurentseries`.\n\n",
+   "doc": "Arbitrary-precision numerical integration, sums, limits, derivatives,\nroots, FFT, and continued fractions on `RealBall.t` and `ComplexBall.t`.\n\nFunctions that use heuristic acceleration without a formal truncation proof\nreturn `{value, rigor}` tagged `MathError.Heuristic` alongside certified\nroutines tagged `MathError.Certified`.\n\n**Equivalents** PARI/GP `intnum*`, `intcirc`, `sumalt`, `sumpos`, `sumnum*`,\n`sumeulerrat`, `suminf`, `prodeuler`, `prodeulerrat`, `prodinf`,\n`prodnumrat`, `limitnum`, `asympnum`, `asympnumraw`, `derivnum`, `solve`,\n`solvestep`, `contfracinit`, `contfraceval`, `laurentseries`, `fft`,\n`fftinv`, `contfrac`, `bestappr`; FLINT `acb_dft`.\n\n",
    "page": "sig/BALL_ANALYSIS.md",
    "members": [
     {
@@ -297,24 +297,52 @@
      "spec": "val laurentSeries : int -> (int -> ComplexBall.t -> ComplexBall.t) * ComplexBall.t * int -> {valuation : int, coeffs : ComplexBall.t vector} approx",
      "doc": "`laurentSeries prec (f, z0, order)` computes the Laurent expansion of meromorphic `f` around `z0` up to `order` terms.\n\n**Equivalents** PARI/GP `laurentseries`.\n\n",
      "page": "sig/BALL_ANALYSIS.md#val-laurentseries"
+    },
+    {
+     "kind": "val",
+     "name": "fft",
+     "spec": "val fft : int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector",
+     "doc": "`fft prec (rootsOf1, v)` computes the radix-2 discrete Fourier transform of power-of-two length vector `v`.\n\n**Raises** `MathError.Error` with `Domain` if length is not a power of 2.\n\n**Equivalents** PARI/GP `fft`; FLINT `acb_dft`.\n\n",
+     "page": "sig/BALL_ANALYSIS.md#val-fft"
+    },
+    {
+     "kind": "val",
+     "name": "fftInv",
+     "spec": "val fftInv : int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector",
+     "doc": "`fftInv prec (rootsOf1, v)` computes the inverse discrete Fourier transform of `v`.\n\n**Equivalents** PARI/GP `fftinv`.\n\n",
+     "page": "sig/BALL_ANALYSIS.md#val-fftinv"
+    },
+    {
+     "kind": "val",
+     "name": "contFracBall",
+     "spec": "val contFracBall : RealBall.t * int -> IntInf.int list",
+     "doc": "`contFracBall (x, maxTerms)` extracts provably determined simple continued fraction quotients of `x`.\n\n**Equivalents** PARI/GP `contfrac`.\n\n",
+     "page": "sig/BALL_ANALYSIS.md#val-contfracball"
+    },
+    {
+     "kind": "val",
+     "name": "bestAppr",
+     "spec": "val bestAppr : RealBall.t * IntInf.int -> Rational.t",
+     "doc": "`bestAppr (x, maxDenom)` finds the best rational approximation `p/q` (`1 <= q <= maxDenom`) to `x`.\n\n**Raises** `MathError.Error` with `Domain` if `maxDenom < 1` or `x` is non-finite.\n\n**Equivalents** PARI/GP `bestappr`.\n\n",
+     "page": "sig/BALL_ANALYSIS.md#val-bestappr"
     }
    ]
   },
   "BALL_CALC": {
-   "doc": "Certified arbitrary-precision numerical calculus: adaptive Gauss-Legendre\nand tanh-sinh quadrature, Euler-Maclaurin summation, interval Newton /\nKrawczyk root finding, and exact-polynomial root isolation and polishing.\n\n",
+   "doc": "Certified arbitrary-precision numerical calculus: adaptive Gauss-Legendre\nand tanh-sinh quadrature, Euler-Maclaurin summation, and certified roots.\n\n**Equivalents** FLINT `arb_calc`, `acb_calc`; PARI/GP `intnumgauss`, `polrootsreal`.\n\n",
    "page": "sig/BALL_CALC.md",
    "members": [
     {
      "kind": "type",
      "name": "quad_opts",
-     "spec": "type quad_opts = {\n  prec : int,\n  relTolBits : int,\n  absTolBits : int,\n  maxEvals : int,\n  maxDepth : int\n}",
+     "spec": "type quad_opts = {\n  relTolBits : int,\n  absTolBits : int,\n  maxEvals : int,\n  maxDepth : int\n}",
      "doc": "Resource and accuracy options for certified numerical quadrature.\n\n",
      "page": "sig/BALL_CALC.md#type-quad_opts"
     },
     {
      "kind": "type",
      "name": "root_opts",
-     "spec": "type root_opts = {\n  prec : int,\n  tolBits : int,\n  maxIters : int\n}",
+     "spec": "type root_opts = {\n  tolBits : int,\n  maxIters : int\n}",
      "doc": "Resource and accuracy options for certified root finding and polishing.\n\n",
      "page": "sig/BALL_CALC.md#type-root_opts"
     },
@@ -329,70 +357,70 @@
      "kind": "val",
      "name": "defaultQuadOpts",
      "spec": "val defaultQuadOpts : quad_opts",
-     "doc": "Default quadrature options (`prec = 128`, `relTolBits = 100`, `absTolBits = 100`, `maxEvals = 16384`, `maxDepth = 16`).\n\n",
+     "doc": "Default quadrature options (`relTolBits = 100`, `absTolBits = 100`, `maxEvals = 16384`, `maxDepth = 16`).\n\n",
      "page": "sig/BALL_CALC.md#val-defaultquadopts"
     },
     {
      "kind": "val",
      "name": "defaultRootOpts",
      "spec": "val defaultRootOpts : root_opts",
-     "doc": "Default root-finding options (`prec = 128`, `tolBits = 100`, `maxIters = 128`).\n\n",
+     "doc": "Default root-finding options (`tolBits = 100`, `maxIters = 128`).\n\n",
      "page": "sig/BALL_CALC.md#val-defaultrootopts"
     },
     {
      "kind": "val",
      "name": "integrateReal",
-     "spec": "val integrateReal : quad_opts -> (int -> ComplexBall.t -> ComplexBall.t) * RealBall.t * RealBall.t -> RealBall.t",
-     "doc": "`integrateReal opts (f, a, b)` computes a certified enclosure of `integral_a^b f(t) dt` via Gauss-Legendre.\n\nThe integrand `f` accepts a `ComplexBall.t` so Cauchy holomorphic bounds on Bernstein ellipses certify error.\n\n",
+     "spec": "val integrateReal : int -> quad_opts -> (int -> ComplexBall.t -> ComplexBall.t) * RealBall.t * RealBall.t -> RealBall.t",
+     "doc": "`integrateReal prec opts (f, a, b)` computes a certified enclosure of `integral_a^b f(t) dt` via Gauss-Legendre.\n\nThe integrand `f` accepts a `ComplexBall.t` so Cauchy holomorphic bounds on Bernstein ellipses certify error.\n\n",
      "page": "sig/BALL_CALC.md#val-integratereal"
     },
     {
      "kind": "val",
      "name": "integrateRealTanhSinh",
-     "spec": "val integrateRealTanhSinh : quad_opts -> (int -> RealBall.t -> RealBall.t) * RealBall.t * RealBall.t -> RealBall.t",
-     "doc": "`integrateRealTanhSinh opts (f, a, b)` integrates `f` on `[a, b]` using tanh-sinh quadrature for endpoint singularities.\n\n",
+     "spec": "val integrateRealTanhSinh : int -> quad_opts -> (int -> RealBall.t -> RealBall.t) * RealBall.t * RealBall.t -> RealBall.t",
+     "doc": "`integrateRealTanhSinh prec opts (f, a, b)` integrates `f` on `[a, b]` using tanh-sinh quadrature for endpoint singularities.\n\n",
      "page": "sig/BALL_CALC.md#val-integraterealtanhsinh"
     },
     {
      "kind": "val",
      "name": "integrateComplex",
-     "spec": "val integrateComplex : quad_opts -> (int -> ComplexBall.t -> ComplexBall.t) * ComplexBall.t * ComplexBall.t -> ComplexBall.t",
-     "doc": "`integrateComplex opts (f, a, b)` computes a certified complex line integral along segment `[a, b]`.\n\n",
+     "spec": "val integrateComplex : int -> quad_opts -> (int -> ComplexBall.t -> ComplexBall.t) * ComplexBall.t * ComplexBall.t -> ComplexBall.t",
+     "doc": "`integrateComplex prec opts (f, a, b)` computes a certified complex line integral along segment `[a, b]`.\n\n",
      "page": "sig/BALL_CALC.md#val-integratecomplex"
     },
     {
      "kind": "val",
      "name": "sumEulerMaclaurin",
-     "spec": "val sumEulerMaclaurin : {prec : int, maxTerms : int} ->\n                        {term : int -> BallSeries.real_series -> BallSeries.real_series,\n                         tailBound : int -> int -> RealBall.t,\n                         start : int,\n                         order : int} -> RealBall.t",
-     "doc": "`sumEulerMaclaurin opts {term, tailBound, start, order}` certifies `sum_{k >= start} term(k)`.\n\n",
+     "spec": "val sumEulerMaclaurin : int -> {maxTerms : int} ->\n                        {term : int -> BallSeries.real_series -> BallSeries.real_series,\n                         tailBound : int -> int -> RealBall.t,\n                         start : int,\n                         order : int} -> RealBall.t",
+     "doc": "`sumEulerMaclaurin prec {maxTerms} {term, tailBound, start, order}` certifies `sum_{k >= start} term(k)`.\n\n",
      "page": "sig/BALL_CALC.md#val-sumeulermaclaurin"
     },
     {
      "kind": "val",
      "name": "findRootReal",
-     "spec": "val findRootReal : root_opts -> (int -> RealBall.t -> RealBall.t * RealBall.t) * RealBall.t -> RealBall.t root_result",
-     "doc": "`findRootReal opts (fJet, bracket)` certifies a simple real root inside `bracket` via interval Newton.\n\n",
+     "spec": "val findRootReal : int -> root_opts -> (int -> RealBall.t -> RealBall.t * RealBall.t) * RealBall.t -> RealBall.t root_result",
+     "doc": "`findRootReal prec opts (fJet, bracket)` certifies a simple real root inside `bracket` via interval Newton.\n\n",
      "page": "sig/BALL_CALC.md#val-findrootreal"
     },
     {
      "kind": "val",
      "name": "findRootComplex",
-     "spec": "val findRootComplex : root_opts -> (int -> ComplexBall.t -> ComplexBall.t * ComplexBall.t) * ComplexBall.t ->\n                      ComplexBall.t root_result",
-     "doc": "`findRootComplex opts (fJet, box)` certifies a simple complex root inside `box` via Krawczyk iteration.\n\n",
+     "spec": "val findRootComplex : int -> root_opts -> (int -> ComplexBall.t -> ComplexBall.t * ComplexBall.t) * ComplexBall.t ->\n                      ComplexBall.t root_result",
+     "doc": "`findRootComplex prec opts (fJet, box)` certifies a simple complex root inside `box` via Krawczyk iteration.\n\n",
      "page": "sig/BALL_CALC.md#val-findrootcomplex"
     },
     {
      "kind": "val",
      "name": "refinePolyRootReal",
-     "spec": "val refinePolyRootReal : root_opts -> Rational.t list * RealBall.t -> RealBall.t root_result",
-     "doc": "`refinePolyRootReal opts (coeffs, bracket)` polishes a real root of exact polynomial `sum c_k x^k`.\n\n",
+     "spec": "val refinePolyRootReal : int -> root_opts -> Rational.t list * RealBall.t -> RealBall.t root_result",
+     "doc": "`refinePolyRootReal prec opts (coeffs, bracket)` polishes a real root of exact polynomial `sum c_k x^k`.\n\n",
      "page": "sig/BALL_CALC.md#val-refinepolyrootreal"
     },
     {
      "kind": "val",
      "name": "refinePolyRootComplex",
-     "spec": "val refinePolyRootComplex : root_opts -> Rational.t list * ComplexBall.t -> ComplexBall.t root_result",
-     "doc": "`refinePolyRootComplex opts (coeffs, box)` polishes a complex root of exact polynomial `sum c_k z^k`.\n\n",
+     "spec": "val refinePolyRootComplex : int -> root_opts -> Rational.t list * ComplexBall.t -> ComplexBall.t root_result",
+     "doc": "`refinePolyRootComplex prec opts (coeffs, box)` polishes a complex root of exact polynomial `sum c_k z^k`.\n\n",
      "page": "sig/BALL_CALC.md#val-refinepolyrootcomplex"
     },
     {
@@ -405,7 +433,7 @@
    ]
   },
   "BALL_LINALG": {
-   "doc": "Certified arbitrary-precision real and complex dense linear algebra, plus\narbitrary-precision LLL lattice reduction and PSLQ integer-relation finding.\n\n",
+   "doc": "Certified arbitrary-precision real and complex dense linear algebra,\neigenvalues, Cholesky/Jacobi/QR decompositions, and vector norms.\n\n**Equivalents** FLINT `arb_mat_t`, `acb_mat_t`; PARI/GP `qfcholesky`, `qfjacobi`,\n`matqr`, `mathouseholder`, `mateigen`, `norml2`, `normlp`.\n\n",
    "page": "sig/BALL_LINALG.md",
    "members": [
     {
@@ -423,13 +451,6 @@
      "page": "sig/BALL_LINALG.md#type-complex_mat"
     },
     {
-     "kind": "exception",
-     "name": "LinAlgError",
-     "spec": "exception LinAlgError of string",
-     "doc": "Raised on dimension mismatch, out-of-bounds indices, or `maxMatrixDim` budget exceeded.\n\n",
-     "page": "sig/BALL_LINALG.md#exn-linalgerror"
-    },
-    {
      "kind": "val",
      "name": "maxMatrixDim",
      "spec": "val maxMatrixDim : int",
@@ -440,21 +461,21 @@
      "kind": "val",
      "name": "realFromRows",
      "spec": "val realFromRows : RealBall.t vector vector -> real_mat",
-     "doc": "`realFromRows rows` constructs a real ball matrix from a non-empty vector of equal-length row vectors.\n\n**Raises** `LinAlgError` on empty input, ragged rows, or dimension exceeding `maxMatrixDim`.\n\n**Example** `realRows (realFromRows (Vector.fromList [Vector.fromList [RealBall.one, RealBall.zero]])) = 1`\n\n",
+     "doc": "`realFromRows rows` constructs a real ball matrix from a non-empty vector of equal-length row vectors.\n\n**Raises** `MathError.Error` with `DimensionMismatch` on empty/ragged rows or `Budget` if exceeding `maxMatrixDim`.\n\n**Example** `realRows (realFromRows (Vector.fromList [Vector.fromList [RealBall.one, RealBall.zero]])) = 1`\n\n",
      "page": "sig/BALL_LINALG.md#val-realfromrows"
     },
     {
      "kind": "val",
      "name": "realFromLists",
      "spec": "val realFromLists : RealBall.t list list -> real_mat",
-     "doc": "`realFromLists rows` constructs a real ball matrix from non-empty rectangular row lists.\n\n**Raises** `LinAlgError` on empty input, ragged rows, or dimension exceeding `maxMatrixDim`.\n\n**Example** `realRows (realFromLists [[RealBall.one, RealBall.zero]]) = 1`\n\n",
+     "doc": "`realFromLists rows` constructs a real ball matrix from non-empty rectangular row lists.\n\n**Raises** `MathError.Error` with `DimensionMismatch` on empty/ragged rows or `Budget` if exceeding `maxMatrixDim`.\n\n**Example** `realRows (realFromLists [[RealBall.one, RealBall.zero]]) = 1`\n\n",
      "page": "sig/BALL_LINALG.md#val-realfromlists"
     },
     {
      "kind": "val",
      "name": "realMat",
      "spec": "val realMat : RealBall.t list list -> real_mat",
-     "doc": "`realMat rows` constructs a real ball matrix from non-empty rectangular row lists (`realFromLists`).\n\n**Raises** `LinAlgError` on empty input, ragged rows, or dimension exceeding `maxMatrixDim`.\n\n**Example** `realRows (realIdentity 3) = 3 andalso realCols (realIdentity 3) = 3`\n\n",
+     "doc": "`realMat rows` constructs a real ball matrix from non-empty rectangular row lists (`realFromLists`).\n\n**Raises** `MathError.Error` with `DimensionMismatch` on empty/ragged rows or `Budget` if exceeding `maxMatrixDim`.\n\n**Example** `realRows (realIdentity 3) = 3 andalso realCols (realIdentity 3) = 3`\n\n",
      "page": "sig/BALL_LINALG.md#val-realmat"
     },
     {
@@ -489,7 +510,7 @@
      "kind": "val",
      "name": "realSub",
      "spec": "val realSub : real_mat * int * int -> RealBall.t",
-     "doc": "`realSub (a, r, c)` returns entry `(r, c)` of `a` (0-indexed).\n\n**Raises** `LinAlgError` if `(r, c)` is out of bounds.\n\n",
+     "doc": "`realSub (a, r, c)` returns entry `(r, c)` of `a` (0-indexed).\n\n**Raises** `MathError.Error` with `Domain` if `(r, c)` is out of bounds.\n\n",
      "page": "sig/BALL_LINALG.md#val-realsub"
     },
     {
@@ -629,7 +650,7 @@
      "kind": "val",
      "name": "complexFromRows",
      "spec": "val complexFromRows : ComplexBall.t vector vector -> complex_mat",
-     "doc": "`complexFromRows rows` constructs a complex ball matrix from a non-empty vector of equal-length row vectors.\n\n**Raises** `LinAlgError` on empty input, ragged rows, or dimension exceeding `maxMatrixDim`.\n\n",
+     "doc": "`complexFromRows rows` constructs a complex ball matrix from a non-empty vector of equal-length row vectors.\n\n**Raises** `MathError.Error` with `DimensionMismatch` on empty/ragged rows or `Budget` if exceeding `maxMatrixDim`.\n\n",
      "page": "sig/BALL_LINALG.md#val-complexfromrows"
     },
     {
@@ -823,22 +844,57 @@
     },
     {
      "kind": "val",
-     "name": "lllReduce",
-     "spec": "val lllReduce : {prec : int, delta : Rational.t} -> IntInf.int list list -> IntInf.int list list",
-     "doc": "`lllReduce {prec, delta} basis` computes a certified unimodular `delta`\\-LLL reduced basis of integer rows.\n\n**Raises** `LinAlgError` if `delta` is not in `(1/4, 1)` or `basis` is ragged.\n\n",
-     "page": "sig/BALL_LINALG.md#val-lllreduce"
+     "name": "cholesky",
+     "spec": "val cholesky : int -> real_mat -> real_mat option",
+     "doc": "`cholesky prec g` computes upper-triangular Cholesky factor `R` (`R^T * R = g`) of positive-definite `g`.\n\n**Equivalents** PARI/GP `qfcholesky`.\n\n",
+     "page": "sig/BALL_LINALG.md#val-cholesky"
     },
     {
      "kind": "val",
-     "name": "pslq",
-     "spec": "val pslq : {prec : int, maxSteps : int, maxCoeffBits : int} -> RealBall.t list -> IntInf.int list option",
-     "doc": "`pslq {prec, maxSteps, maxCoeffBits} xs` searches for a nonzero integer vector `m` with `sum m_i x_i = 0`.\n\n",
-     "page": "sig/BALL_LINALG.md#val-pslq"
+     "name": "jacobi",
+     "spec": "val jacobi : int -> real_mat -> {values : RealBall.t vector, vectors : real_mat}",
+     "doc": "`jacobi prec g` computes certified eigenvalues and orthonormal eigenvectors of real symmetric `g`.\n\n**Raises** `MathError.Error` with `Domain` if `g` is not symmetric or `DimensionMismatch` if non-square.\n\n**Equivalents** PARI/GP `qfjacobi`.\n\n",
+     "page": "sig/BALL_LINALG.md#val-jacobi"
+    },
+    {
+     "kind": "val",
+     "name": "matQr",
+     "spec": "val matQr : int -> complex_mat -> {q : complex_mat, r : complex_mat}",
+     "doc": "`matQr prec a` computes certified QR factorization `(Q, R)` of complex ball matrix `a`.\n\n**Equivalents** PARI/GP `matqr`.\n\n",
+     "page": "sig/BALL_LINALG.md#val-matqr"
+    },
+    {
+     "kind": "val",
+     "name": "matHouseholder",
+     "spec": "val matHouseholder : int -> complex_mat * complex_mat -> complex_mat",
+     "doc": "`matHouseholder prec (qFactor, rhs)` applies a Householder/unitary factor `qFactor` to `rhs` (`Q^H * rhs`).\n\n**Equivalents** PARI/GP `mathouseholder`.\n\n",
+     "page": "sig/BALL_LINALG.md#val-mathouseholder"
+    },
+    {
+     "kind": "val",
+     "name": "matEigen",
+     "spec": "val matEigen : int -> complex_mat -> {values : ComplexBall.t list, vectors : complex_mat}",
+     "doc": "`matEigen prec a` computes certified eigenvalues and eigenvectors of square complex matrix `a`.\n\n**Equivalents** PARI/GP `mateigen`.\n\n",
+     "page": "sig/BALL_LINALG.md#val-mateigen"
+    },
+    {
+     "kind": "val",
+     "name": "normL2",
+     "spec": "val normL2 : int -> ComplexBall.t vector -> RealBall.t",
+     "doc": "`normL2 prec xs` computes the squared Euclidean norm `sum |x_i|^2` (matching PARI's `norml2`).\n\n**Equivalents** PARI/GP `norml2`.\n\n",
+     "page": "sig/BALL_LINALG.md#val-norml2"
+    },
+    {
+     "kind": "val",
+     "name": "normLp",
+     "spec": "val normLp : int -> ComplexBall.t vector * RealBall.t option -> RealBall.t",
+     "doc": "`normLp prec (xs, pOpt)` computes the `L^p` norm (`L^oo` when `pOpt = NONE`).\n\n**Equivalents** PARI/GP `normlp`.\n\n",
+     "page": "sig/BALL_LINALG.md#val-normlp"
     }
    ]
   },
   "BALL_SERIES": {
-   "doc": "Truncated power series (automatic differentiation jets) and dense polynomials\nover `RealBall.t` and `ComplexBall.t`.\n\n",
+   "doc": "Truncated power series (automatic differentiation jets) and dense polynomials\nover `RealBall.t` and `ComplexBall.t`.\n\n**Equivalents** FLINT `arb_poly_t`, `acb_poly_t`.\n\n",
    "page": "sig/BALL_SERIES.md",
    "members": [
     {
@@ -901,7 +957,7 @@
      "kind": "val",
      "name": "realCoeff",
      "spec": "val realCoeff : real_series * int -> RealBall.t",
-     "doc": "`realCoeff (s, k)` returns coefficient `a_k`, or `RealBall.zero` if `k >= realLength s`.\n\n",
+     "doc": "`realCoeff (s, k)` returns coefficient `a_k`, or `RealBall.zero` if `k >= realLength s`.\n\n**Raises** `MathError.Error` with `Domain` if `k < 0`.\n\n",
      "page": "sig/BALL_SERIES.md#val-realcoeff"
     },
     {
@@ -1222,7 +1278,7 @@
    ]
   },
   "BIG_FLOAT": {
-   "doc": "Canonical arbitrary-precision dyadic floating-point numbers with explicit bit\nprecision and all five IEEE-754 rounding modes.\n\nEvery finite nonzero value is normalized as `man * 2^exp` with odd `man` and\nunbounded `exp : IntInf.int`. Arithmetic operations never rely on hidden\nglobal precision state.\n\n",
+   "doc": "Canonical arbitrary-precision dyadic floating-point numbers with explicit bit\nprecision and all five IEEE-754 rounding modes.\n\nEvery finite nonzero value is normalized as `man * 2^exp` with odd `man` and\nunbounded `exp : IntInf.int`. Arithmetic operations never rely on hidden\nglobal precision state.\n\n**Equivalents** MPFR `mpfr_t`; FLINT `arf_t`.\n\n",
    "page": "sig/BIG_FLOAT.md",
    "members": [
     {
@@ -1245,13 +1301,6 @@
      "spec": "datatype class =\n    ClassZero\n  | ClassFinite\n  | ClassPosInf\n  | ClassNegInf\n  | ClassNan",
      "doc": "Value classification of a `BigFloat.t`.\n\n",
      "page": "sig/BIG_FLOAT.md#type-class"
-    },
-    {
-     "kind": "exception",
-     "name": "BudgetError",
-     "spec": "exception BudgetError of string",
-     "doc": "Raised on invalid precision (`prec < 1`) or resource budget violations.\n\n",
-     "page": "sig/BIG_FLOAT.md#exn-budgeterror"
     },
     {
      "kind": "val",
@@ -1348,7 +1397,7 @@
      "kind": "val",
      "name": "fromRational",
      "spec": "val fromRational : int * rounding * Rational.t -> t",
-     "doc": "`fromRational (prec, mode, q)` rounds exact rational `q` once to `prec` bits in `mode`.\n\n**Raises** `BudgetError` if `prec < 1` or `prec > maxPrecBits`.\n\n",
+     "doc": "`fromRational (prec, mode, q)` rounds exact rational `q` once to `prec` bits in `mode`.\n\n**Raises** `MathError.Error` with `Precision` or `Budget` if `prec < 1` or `prec > maxPrecBits`.\n\n",
      "page": "sig/BIG_FLOAT.md#val-fromrational"
     },
     {
@@ -1397,7 +1446,7 @@
      "kind": "val",
      "name": "sign",
      "spec": "val sign : t -> int",
-     "doc": "`sign x` returns `~1`, `0`, or `1` as `x` is negative, zero, or positive.\n\n**Raises** `Domain` if `x` is `NaN`.\n\n",
+     "doc": "`sign x` returns `~1`, `0`, or `1` as `x` is negative, zero, or positive.\n\n**Raises** `MathError.Error` with `Domain` if `x` is `NaN`.\n\n",
      "page": "sig/BIG_FLOAT.md#val-sign"
     },
     {
@@ -1446,7 +1495,7 @@
      "kind": "val",
      "name": "compare",
      "spec": "val compare : t * t -> order",
-     "doc": "`compare (x, y)` compares two non-`NaN` floats totally.\n\n**Raises** `Domain` if either operand is `NaN`.\n\n",
+     "doc": "`compare (x, y)` compares two non-`NaN` floats totally.\n\n**Raises** `MathError.Error` with `Domain` if either operand is `NaN`.\n\n",
      "page": "sig/BIG_FLOAT.md#val-compare"
     },
     {
@@ -1516,7 +1565,7 @@
      "kind": "val",
      "name": "round",
      "spec": "val round : int * rounding * t -> t",
-     "doc": "`round (prec, mode, x)` rounds `x` once to `prec` significant bits using `mode`.\n\n**Raises** `BudgetError` if `prec < 1` or `prec > maxPrecBits`.\n\n",
+     "doc": "`round (prec, mode, x)` rounds `x` once to `prec` significant bits using `mode`.\n\n**Raises** `MathError.Error` with `Precision` or `Budget` if `prec < 1` or `prec > maxPrecBits`.\n\n",
      "page": "sig/BIG_FLOAT.md#val-round"
     },
     {
@@ -1579,28 +1628,28 @@
      "kind": "val",
      "name": "floor",
      "spec": "val floor : t -> IntInf.int",
-     "doc": "`floor x` returns the greatest integer `<= x`.\n\n**Raises** `Domain` if `x` is not finite.\n\n",
+     "doc": "`floor x` returns the greatest integer `<= x`.\n\n**Raises** `MathError.Error` with `Domain` if `x` is not finite, or `Budget` if exponent exceeds `maxPrecBits`.\n\n",
      "page": "sig/BIG_FLOAT.md#val-floor"
     },
     {
      "kind": "val",
      "name": "ceil",
      "spec": "val ceil : t -> IntInf.int",
-     "doc": "`ceil x` returns the least integer `>= x`.\n\n**Raises** `Domain` if `x` is not finite.\n\n",
+     "doc": "`ceil x` returns the least integer `>= x`.\n\n**Raises** `MathError.Error` with `Domain` if `x` is not finite, or `Budget` if exponent exceeds `maxPrecBits`.\n\n",
      "page": "sig/BIG_FLOAT.md#val-ceil"
     },
     {
      "kind": "val",
      "name": "trunc",
      "spec": "val trunc : t -> IntInf.int",
-     "doc": "`trunc x` rounds finite `x` toward zero to an `IntInf.int`.\n\n**Raises** `Domain` if `x` is not finite.\n\n",
+     "doc": "`trunc x` rounds finite `x` toward zero to an `IntInf.int`.\n\n**Raises** `MathError.Error` with `Domain` if `x` is not finite, or `Budget` if exponent exceeds `maxPrecBits`.\n\n",
      "page": "sig/BIG_FLOAT.md#val-trunc"
     },
     {
      "kind": "val",
      "name": "roundInt",
      "spec": "val roundInt : t -> IntInf.int",
-     "doc": "`roundInt x` rounds finite `x` to nearest integer, ties to even.\n\n**Raises** `Domain` if `x` is not finite.\n\n",
+     "doc": "`roundInt x` rounds finite `x` to nearest integer, ties to even.\n\n**Raises** `MathError.Error` with `Domain` if `x` is not finite, or `Budget` if exponent exceeds `maxPrecBits`.\n\n",
      "page": "sig/BIG_FLOAT.md#val-roundint"
     },
     {
@@ -2255,7 +2304,7 @@
    ]
   },
   "COMPLEX_INF": {
-   "doc": "Demand-driven arbitrary-precision exact complex numbers combining an exact\nGaussian-rational fast-path, precision-cached Arb `ComplexBall.t` evaluation,\nNIST DLMF principal branch cuts, CAS lifting, and REPL formatting.\n\n",
+   "doc": "Demand-driven arbitrary-precision exact complex numbers combining a\nGaussian-rational fast-path, precision-cached ball evaluation, and branch cuts.\n\n**Equivalents** FLINT `ca_t`; iRRAM `COMPLEX`.\n\n",
    "page": "sig/COMPLEX_INF.md",
    "members": [
     {
@@ -2514,7 +2563,7 @@
      "kind": "val",
      "name": "/",
      "spec": "val / : t * t -> t",
-     "doc": "`z / w` returns the exact lazy complex quotient (raising `Div` immediately if `w` is exact zero).\n\n",
+     "doc": "`z / w` returns the exact lazy complex quotient (raising `MathError.Error` with `DivByZero` if `w` is exact zero).\n\n",
      "page": "sig/COMPLEX_INF.md#val-op-slash"
     },
     {
@@ -3226,7 +3275,7 @@
    ]
   },
   "MAG": {
-   "doc": "Fast unsigned error-radius bounds with 30-bit significand and unbounded\nexponent, modeled on Arb `mag_t`.\n\nUpper-bound operations round strictly upward in O(1) time; `*Lower` helpers\nround strictly downward for denominator bounds and separation checks.\n\n",
+   "doc": "Fast unsigned error-radius bounds with 30-bit significand and unbounded\nexponent, modeled on Arb `mag_t`.\n\nUpper-bound operations round strictly upward in O(1) time; `*Lower` helpers\nround strictly downward for denominator bounds and separation checks.\n\n**Equivalents** FLINT `mag_t`.\n\n",
    "page": "sig/MAG.md",
    "members": [
     {
@@ -3450,7 +3499,7 @@
      "kind": "val",
      "name": "pow",
      "spec": "val pow : t * int -> t",
-     "doc": "`pow (r, n)` returns an upper bound for `r^n` with `n >= 0`.\n\n**Raises** `Domain` if `n < 0`.\n\n",
+     "doc": "`pow (r, n)` returns an upper bound for `r^n` with `n >= 0`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n",
      "page": "sig/MAG.md#val-pow"
     },
     {
@@ -3485,7 +3534,7 @@
      "kind": "val",
      "name": "geomSeries",
      "spec": "val geomSeries : t * int -> t",
-     "doc": "`geomSeries (c, n)` returns an upper bound for `sum_{k >= n} c^k`, or `posInf` if `c >= 1`.\n\n**Raises** `Domain` if `n < 0`.\n\n",
+     "doc": "`geomSeries (c, n)` returns an upper bound for `sum_{k >= n} c^k`, or `posInf` if `c >= 1`.\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`.\n\n",
      "page": "sig/MAG.md#val-geomseries"
     },
     {
@@ -3498,7 +3547,7 @@
    ]
   },
   "REAL_BALL": {
-   "doc": "Rigorous real midpoint-radius ball arithmetic `[mid - rad, mid + rad]`,\nmodeled on Fredrik Johansson's Arb (`arb_t`).\n\nEvery operation propagates rounding and input uncertainties upward into\n`rad : Mag.t` so the true mathematical value is guaranteed to lie inside the\nreturned ball.\n\n",
+   "doc": "Rigorous real midpoint-radius ball arithmetic `[mid - rad, mid + rad]`,\nmodeled on Fredrik Johansson's Arb (`arb_t`).\n\nEvery operation propagates rounding and input uncertainties upward into\n`rad : Mag.t` so the true mathematical value is guaranteed to lie inside the\nreturned ball.\n\n**Equivalents** FLINT `arb_t`.\n\n",
    "page": "sig/REAL_BALL.md",
    "members": [
     {
@@ -3946,7 +3995,7 @@
      "kind": "val",
      "name": "rootN",
      "spec": "val rootN : int -> int * t -> t",
-     "doc": "`rootN prec (n, x)` computes a certified enclosure of the real `n`\\-th root (`n >= 1`).\n\n",
+     "doc": "`rootN prec (n, x)` computes a certified enclosure of the real `n`\\-th root (`n >= 1`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 1`.\n\n",
      "page": "sig/REAL_BALL.md#val-rootn"
     },
     {
@@ -4510,7 +4559,7 @@
    ]
   },
   "REAL_INF": {
-   "doc": "Demand-driven arbitrary-precision exact real numbers combining an exact\n`Rational.t` fast-path, precision-cached Arb ball evaluation, CAS lifting\nconstructors, always-terminating formatters, and REPL display settings.\n\n`RealInf.t` is intentionally NOT an `eqtype`: comparisons and decimal\nformatting are explicitly budgeted so unseparated zeros such as `sin pi`\nnever hang.\n\n",
+   "doc": "Demand-driven arbitrary-precision exact real numbers combining a\n`Rational.t` fast-path, precision-cached ball evaluation, and formatters.\n\n`RealInf.t` is intentionally NOT an `eqtype`: comparisons and decimal\nformatting are explicitly budgeted so unseparated zeros such as `sin pi`\nnever hang.\n\n**Equivalents** FLINT `ca_t`; iRRAM `REAL`.\n\n",
    "page": "sig/REAL_INF.md",
    "members": [
     {
@@ -4526,13 +4575,6 @@
      "spec": "datatype repl_style =\n    StyleAuto\n  | StyleFixed\n  | StyleSci\n  | StyleBall",
      "doc": "Formatting style for REPL display (`RealInf.replStyle`).\n\n",
      "page": "sig/REAL_INF.md#type-repl_style"
-    },
-    {
-     "kind": "exception",
-     "name": "PrecisionLimit",
-     "spec": "exception PrecisionLimit of string",
-     "doc": "Raised when a computation exceeds an explicit precision, depth, or resource budget.\n\n",
-     "page": "sig/REAL_INF.md#exn-precisionlimit"
     },
     {
      "kind": "val",
@@ -4699,14 +4741,14 @@
      "kind": "val",
      "name": "fromBigFloat",
      "spec": "val fromBigFloat : BigFloat.t -> t",
-     "doc": "`fromBigFloat x` embeds finite dyadic `BigFloat.t` losslessly as an exact rational.\n\n**Raises** `Domain` if `x` is infinite or `NaN`.\n\n",
+     "doc": "`fromBigFloat x` embeds finite dyadic `BigFloat.t` losslessly as an exact rational.\n\n**Raises** `MathError.Error` with `Domain` if `x` is infinite or `NaN`.\n\n",
      "page": "sig/REAL_INF.md#val-frombigfloat"
     },
     {
      "kind": "val",
      "name": "fromRealExact",
      "spec": "val fromRealExact : real -> t",
-     "doc": "`fromRealExact x` embeds finite IEEE-754 binary64 `x` losslessly as an exact rational.\n\n**Raises** `Domain` if `x` is infinite or `NaN`.\n\n",
+     "doc": "`fromRealExact x` embeds finite IEEE-754 binary64 `x` losslessly as an exact rational.\n\n**Raises** `MathError.Error` with `Domain` if `x` is infinite or `NaN`.\n\n",
      "page": "sig/REAL_INF.md#val-fromrealexact"
     },
     {
@@ -4909,7 +4951,7 @@
      "kind": "val",
      "name": "/",
      "spec": "val / : t * t -> t",
-     "doc": "`x / y` returns the exact lazy quotient of `x` divided by `y`.\n\n**Raises** `Div` immediately if `y` is exact rational zero.\n\n",
+     "doc": "`x / y` returns the exact lazy quotient of `x` divided by `y`.\n\n**Raises** `MathError.Error` with `DivByZero` immediately if `y` is exact rational zero.\n\n",
      "page": "sig/REAL_INF.md#val-op-slash"
     },
     {
@@ -4930,7 +4972,7 @@
      "kind": "val",
      "name": "inv",
      "spec": "val inv : t -> t",
-     "doc": "`inv x` returns `1 / x` (raising `Div` immediately if `x` is exact zero).\n\n",
+     "doc": "`inv x` returns `1 / x` (raising `MathError.Error` with `DivByZero` if `x` is exact zero).\n\n",
      "page": "sig/REAL_INF.md#val-inv"
     },
     {
@@ -5747,14 +5789,14 @@
    ]
   },
   "SPECIAL_BALL": {
-   "doc": "Rigorous real and complex special mathematical functions on `RealBall.t` and\n`ComplexBall.t` with mathematically proven truncation and asymptotic bounds.\n\n",
+   "doc": "Rigorous real and complex special mathematical functions on `RealBall.t` and\n`ComplexBall.t` with mathematically proven truncation and asymptotic bounds.\n\n**Equivalents** FLINT `arb_hypgeom`, `acb_hypgeom`, `acb_modular`, `acb_elliptic`; mpmath.\n\n",
    "page": "sig/SPECIAL_BALL.md",
    "members": [
     {
      "kind": "val",
      "name": "bernoulliRat",
      "spec": "val bernoulliRat : int -> Rational.t",
-     "doc": "`bernoulliRat n` computes the exact `n`\\-th Bernoulli number `B_n` (`B_1 = -1/2`).\n\n**Raises** `Domain` if `n < 0`.\n\n**Example** `Rational.toString (bernoulliRat 2) = \"1/6\"`\n\n",
+     "doc": "`bernoulliRat n` computes the exact `n`\\-th Bernoulli number `B_n` (`B_1 = -1/2`).\n\n**Raises** `MathError.Error` with `Domain` if `n < 0`, or `Budget` if `n` exceeds budget.\n\n**Example** `Rational.toString (bernoulliRat 2) = \"1/6\"`\n\n",
      "page": "sig/SPECIAL_BALL.md#val-bernoullirat"
     },
     {

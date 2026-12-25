@@ -1,6 +1,6 @@
 # Index: I (io-iz)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) **io-iz** [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) **io-iz** [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `IO` (sig): [`basis`](../basis/sig/IO.md)
 - `IO` (str): [`basis`](../basis/str/IO.md), [OS](../basis/sig/OS.md#str-io) (`basis`), [POSIX](../basis/sig/POSIX.md#str-io) (`basis`)
@@ -350,6 +350,7 @@
 - `isMasterActiveOn` (val): [LEGAL](../finance/sig/LEGAL.md#val-ismasteractiveon) (`finance`)
 - `isMatch` (val): [REGEX](../regex/sig/REGEX.md#val-ismatch) (`regex`)
 - `isMaximal` (val): [IDEAL](../math/nf/sig/IDEAL.md#val-ismaximal) (`math/nf`)
+- `isMember` (val): [GROEBNER](../math/poly/sig/GROEBNER.md#val-ismember) (`math/poly`)
 - `isMemberAllowed` (val): [CUBE_SECURITY](../cube/sig/CUBE_SECURITY.md#val-ismemberallowed) (`cube`)
 - `isMissing` (val): [CSV](../csv/sig/CSV.md#val-ismissing) (`csv`)
 - `isMulti` (val): [GRAPH_CSR](../graph/sig/GRAPH_CSR.md#val-ismulti) (`graph`)
@@ -674,11 +675,10 @@
 - `isXsdLanguage` (val): [BCP47](../unicode/sig/BCP47.md#val-isxsdlanguage) (`unicode`)
 - `isXv8` (val): [IDNA_TABLE](../idna/sig/IDNA_TABLE.md#val-isxv8) (`idna`)
 - `isXz` (val): [XZ](../compress/sig/XZ.md#val-isxz) (`compress`)
-- `isZero` (val): [BDD](../bdd/sig/BDD.md#val-iszero) (`bdd`), [BIG_FLOAT](../math/realinf/sig/BIG_FLOAT.md#val-iszero) (`math/realinf`), [COEFF_FIELD](../logic/sig/COEFF_FIELD.md#val-iszero) (`logic`), [COMPLEX_BALL](../math/realinf/sig/COMPLEX_BALL.md#val-iszero) (`math/realinf`), [FINITE_FIELD_MOD](../math/algebra/sig/FINITE_FIELD_MOD.md#val-iszero) (`math/algebra`), [INT_POLY](../math/poly/sig/INT_POLY.md#val-iszero) (`math/poly`), [MAG](../math/realinf/sig/MAG.md#val-iszero) (`math/realinf`), [PADIC](../math/padic/sig/PADIC.md#val-iszero) (`math/padic`), [RATIONAL](../rational/sig/RATIONAL.md#val-iszero) (`rational`), [RAT_POLY](../math/poly/sig/RAT_POLY.md#val-iszero) (`math/poly`), [REAL_BALL](../math/realinf/sig/REAL_BALL.md#val-iszero) (`math/realinf`), [SCM_NUM](../language/scheme/sig/SCM_NUM.md#val-iszero) (`language/scheme`), [SEMIRING](../relation/sig/SEMIRING.md#val-iszero) (`relation`), [SEMI_RING](../math/algebra/sig/SEMI_RING.md#val-iszero) (`math/algebra`), [SIMPLEX_FIELD](../simplex/sig/SIMPLEX_FIELD.md#val-iszero) (`simplex`), [ZN](../math/algebra/sig/ZN.md#val-iszero) (`math/algebra`)
+- `isZero` (val): [BDD](../bdd/sig/BDD.md#val-iszero) (`bdd`), [BIG_FLOAT](../math/realinf/sig/BIG_FLOAT.md#val-iszero) (`math/realinf`), [COMPLEX_BALL](../math/realinf/sig/COMPLEX_BALL.md#val-iszero) (`math/realinf`), [FINITE_FIELD_MOD](../math/algebra/sig/FINITE_FIELD_MOD.md#val-iszero) (`math/algebra`), [GROEBNER](../math/poly/sig/GROEBNER.md#val-iszero) (`math/poly`), [INT_POLY](../math/poly/sig/INT_POLY.md#val-iszero) (`math/poly`), [MAG](../math/realinf/sig/MAG.md#val-iszero) (`math/realinf`), [PADIC](../math/padic/sig/PADIC.md#val-iszero) (`math/padic`), [RATIONAL](../rational/sig/RATIONAL.md#val-iszero) (`rational`), [RAT_POLY](../math/poly/sig/RAT_POLY.md#val-iszero) (`math/poly`), [REAL_BALL](../math/realinf/sig/REAL_BALL.md#val-iszero) (`math/realinf`), [SCM_NUM](../language/scheme/sig/SCM_NUM.md#val-iszero) (`language/scheme`), [SEMIRING](../relation/sig/SEMIRING.md#val-iszero) (`relation`), [SEMI_RING](../math/algebra/sig/SEMI_RING.md#val-iszero) (`math/algebra`), [SIMPLEX_FIELD](../simplex/sig/SIMPLEX_FIELD.md#val-iszero) (`simplex`), [ZN](../math/algebra/sig/ZN.md#val-iszero) (`math/algebra`)
 - `isZeroBlock` (val): [TAR_FORMAT](../tar/sig/TAR_FORMAT.md#val-iszeroblock) (`tar`)
 - `isZeroByte` (val): [CONSTANT_TIME](../digest/sig/CONSTANT_TIME.md#val-iszerobyte) (`digest`)
 - `isZeroInt` (val): [CONSTANT_TIME](../digest/sig/CONSTANT_TIME.md#val-iszeroint) (`digest`)
-- `isZeroPoly` (val): [GROEBNER](../logic/sig/GROEBNER.md#val-iszeropoly) (`logic`)
 - `isZip64` (val): [ZIP](../zip/sig/ZIP.md#val-iszip64) (`zip`)
 - `isZstd` (val): [ZSTD](../compress/sig/ZSTD.md#val-iszstd) (`compress`)
 - `it` (val): [TEST](../test/unit/sig/TEST.md#val-it) (`test/unit`)

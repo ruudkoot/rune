@@ -28,6 +28,8 @@ Every operation propagates rounding and input uncertainties upward into
 `rad : Mag.t` so the true mathematical value is guaranteed to lie inside the
 returned ball.
 
+**Equivalents** FLINT `arb_t`.
+
 ## Contents
 
 [Types](#types) &middot;
@@ -673,6 +675,8 @@ val rootN : int -> int * t -> t
 ```
 
 `rootN prec (n, x)` computes a certified enclosure of the real `n`\-th root (`n >= 1`).
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `n < 1`.
 
 ### <a name="val-powint"></a>`powInt`
 

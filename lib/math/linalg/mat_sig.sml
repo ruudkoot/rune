@@ -65,6 +65,9 @@ sig
   (* `add ctx (a, b)` computes `a + b` over `ctx`. *)
   val add : 'a RingCtx.ring_ctx -> 'a mat * 'a mat -> 'a mat
 
+  (* `subMat ctx (a, b)` computes `a - b` over `ctx`. *)
+  val subMat : 'a RingCtx.ring_ctx -> 'a mat * 'a mat -> 'a mat
+
   (* `mul ctx (a, b)` computes `a * b` over `ctx`. *)
   val mul : 'a RingCtx.ring_ctx -> 'a mat * 'a mat -> 'a mat
 

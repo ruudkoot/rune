@@ -1,6 +1,6 @@
 # Index: P (pe-po)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) **pe-po** [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) **pe-po** [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `pe` (type): [BINFMT_PE](../binfmt/sig/BINFMT_PE.md#type-pe) (`binfmt`)
 - `Pe32` (con): [BINFMT_PE](../binfmt/sig/BINFMT_PE.md#con-pe32) (`binfmt`)
@@ -667,7 +667,7 @@
 - `polTschirnhaus` (val): [NF](../math/nf/sig/NF.md#val-poltschirnhaus) (`math/nf`)
 - `poltschirnhaus` (val): [PARI](../compat/pari/sig/PARI-p2.md#val-poltschirnhaus) (`compat/pari`)
 - `POLY` (sig): [`math/poly`](../math/poly/sig/POLY.md)
-- `poly` (type): [GROEBNER](../logic/sig/GROEBNER.md#type-poly) (`logic`), [POLY_CTX](../math/poly/sig/POLY_CTX.md#type-poly) (`math/poly`)
+- `poly` (type): [GROEBNER](../math/poly/sig/GROEBNER.md#type-poly) (`math/poly`), [POLY_CTX](../math/poly/sig/POLY_CTX.md#type-poly) (`math/poly`)
 - `poly` (val): [QUAD_FIELD](../math/nf/sig/QUAD_FIELD.md#val-poly) (`math/nf`)
 - `poly1305` (val): [CHACHA20](../crypto/sig/CHACHA20.md#val-poly1305) (`crypto`)
 - `POLY_CTX` (sig): [`math/poly`](../math/poly/sig/POLY_CTX.md)

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`MAT_CTX`](../sig/MAT_CTX.md) |
 | Status | required |
-| Members | 23 |
+| Members | 24 |
 | Tests | not listed |
 | Source | [lib/math/linalg/mat.sml](../../../../../lib/math/linalg/mat.sml) |
 
@@ -43,6 +43,7 @@ What each means is on [`MAT_CTX`](../sig/MAT_CTX.md); the types are this structu
 | val | [`rank`](../sig/MAT_CTX.md#val-rank) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a mat -> int` |
 | val | [`solveMod`](../sig/MAT_CTX.md#val-solvemod) | `IntMat.t * IntInf.int vector * IntInf.int vector * bool -> (IntInf.int vector * IntMat.t) option` |
 | val | [`solveOpt`](../sig/MAT_CTX.md#val-solveopt) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a mat * 'a mat -> 'a mat option` |
+| val | [`subMat`](../sig/MAT_CTX.md#val-submat) | `{add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a} -> 'a mat * 'a mat -> 'a mat` |
 | val | [`supplement`](../sig/MAT_CTX.md#val-supplement) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a mat -> 'a mat` |
 | val | [`transpose`](../sig/MAT_CTX.md#val-transpose) | `'a mat -> 'a mat` |
 

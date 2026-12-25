@@ -21,9 +21,10 @@ structure ComplexInf :> COMPLEX_INF
 | --- | --- | --- |
 | [`ComplexInf`](../str/ComplexInf.md) |  | [lib/math/realinf/complex\_inf.sml](../../../../../lib/math/realinf/complex_inf.sml) |
 
-Demand-driven arbitrary-precision exact complex numbers combining an exact
-Gaussian-rational fast-path, precision-cached Arb [`ComplexBall.t`](../sig/COMPLEX_BALL.md#type-t) evaluation,
-NIST DLMF principal branch cuts, CAS lifting, and REPL formatting.
+Demand-driven arbitrary-precision exact complex numbers combining a
+Gaussian-rational fast-path, precision-cached ball evaluation, and branch cuts.
+
+**Equivalents** FLINT `ca_t`; iRRAM `COMPLEX`.
 
 ## Contents
 
@@ -487,7 +488,7 @@ val * : t * t -> t
 val / : t * t -> t
 ```
 
-`z / w` returns the exact lazy complex quotient (raising [`Div`](../../../basis/sig/GENERAL.md#exn-div) immediately if `w` is exact zero).
+`z / w` returns the exact lazy complex quotient (raising [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DivByZero` if `w` is exact zero).
 
 ### <a name="val-op-tilde"></a>`~`
 

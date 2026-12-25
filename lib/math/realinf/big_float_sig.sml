@@ -5,10 +5,12 @@
    unbounded `exp : IntInf.int`. Arithmetic operations never rely on hidden
    global precision state.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: MPFR `mpfr_t`; FLINT `arf_t`. *)
 signature BIG_FLOAT =
 sig
-  (* ---- Types and exceptions ---- *)
+  (* ---- Types ---- *)
 
   (* Arbitrary-precision dyadic float (`Zero`, finite odd-mantissa `man * 2^exp`, `+/-inf`, or `NaN`). *)
   type t
@@ -28,9 +30,6 @@ sig
     | ClassPosInf (* Positive infinity. *)
     | ClassNegInf (* Negative infinity. *)
     | ClassNan    (* Not a number. *)
-
-  (* Raised on invalid precision (`prec < 1`) or resource budget violations. *)
-  exception BudgetError of string
 
   (* ---- Operational defaults ---- *)
 
@@ -79,7 +78,7 @@ sig
 
   (* `fromRational (prec, mode, q)` rounds exact rational `q` once to `prec` bits in `mode`.
 
-     Raises: `BudgetError` if `prec < 1` or `prec > maxPrecBits`. *)
+     Raises: `MathError.Error` with `Precision` or `Budget` if `prec < 1` or `prec > maxPrecBits`. *)
   val fromRational : int * rounding * Rational.t -> t
 
   (* `fromString (prec, mode, s)` parses a decimal or hex float string and rounds once to `prec` bits.
@@ -106,7 +105,7 @@ sig
 
   (* `sign x` returns `~1`, `0`, or `1` as `x` is negative, zero, or positive.
 
-     Raises: `Domain` if `x` is `NaN`. *)
+     Raises: `MathError.Error` with `Domain` if `x` is `NaN`. *)
   val sign : t -> int
 
   (* `toManExp x` returns `SOME {man, exp}` with odd `man` for finite nonzero `x`, else `NONE`. *)
@@ -129,7 +128,7 @@ sig
 
   (* `compare (x, y)` compares two non-`NaN` floats totally.
 
-     Raises: `Domain` if either operand is `NaN`. *)
+     Raises: `MathError.Error` with `Domain` if either operand is `NaN`. *)
   val compare : t * t -> order
 
   (* `lt (x, y)` returns `true` iff `x < y` (false if either is `NaN`). *)
@@ -163,7 +162,7 @@ sig
 
   (* `round (prec, mode, x)` rounds `x` once to `prec` significant bits using `mode`.
 
-     Raises: `BudgetError` if `prec < 1` or `prec > maxPrecBits`. *)
+     Raises: `MathError.Error` with `Precision` or `Budget` if `prec < 1` or `prec > maxPrecBits`. *)
   val round : int * rounding * t -> t
 
   (* `add (prec, mode, x, y)` computes `x + y` with a single rounding to `prec` bits. *)
@@ -194,22 +193,22 @@ sig
 
   (* `floor x` returns the greatest integer `<= x`.
 
-     Raises: `Domain` if `x` is not finite. *)
+     Raises: `MathError.Error` with `Domain` if `x` is not finite, or `Budget` if exponent exceeds `maxPrecBits`. *)
   val floor : t -> IntInf.int
 
   (* `ceil x` returns the least integer `>= x`.
 
-     Raises: `Domain` if `x` is not finite. *)
+     Raises: `MathError.Error` with `Domain` if `x` is not finite, or `Budget` if exponent exceeds `maxPrecBits`. *)
   val ceil : t -> IntInf.int
 
   (* `trunc x` rounds finite `x` toward zero to an `IntInf.int`.
 
-     Raises: `Domain` if `x` is not finite. *)
+     Raises: `MathError.Error` with `Domain` if `x` is not finite, or `Budget` if exponent exceeds `maxPrecBits`. *)
   val trunc : t -> IntInf.int
 
   (* `roundInt x` rounds finite `x` to nearest integer, ties to even.
 
-     Raises: `Domain` if `x` is not finite. *)
+     Raises: `MathError.Error` with `Domain` if `x` is not finite, or `Budget` if exponent exceeds `maxPrecBits`. *)
   val roundInt : t -> IntInf.int
 
   (* `toRational x` converts finite `x` losslessly to a `Rational.t`, or `NONE` if non-finite. *)

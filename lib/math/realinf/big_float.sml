@@ -25,8 +25,6 @@ struct
     | Nan
     | Fin of {man : IntInf.int, exp : IntInf.int}
 
-  exception BudgetError of string
-
   val maxPrecBits : int = 1048576
   val maxExpBits : IntInf.int = IntInf.fromInt 1000000000
 
@@ -48,8 +46,10 @@ struct
     | NONE => raise Fail "BigFloat: bad constant"
 
   fun checkPrec (prec : int) : unit =
-    if Int.< (prec, 1) orelse Int.> (prec, maxPrecBits) then
-      raise BudgetError ("precision out of bounds: " ^ Int.toString prec)
+    if Int.< (prec, 1) then
+      MathError.raiseError (MathError.Precision, "BigFloat", "precision must be >= 1: " ^ Int.toString prec)
+    else if Int.> (prec, maxPrecBits) then
+      MathError.raiseError (MathError.Budget, "BigFloat", "precision exceeds maxPrecBits: " ^ Int.toString prec)
     else ()
 
   (* Strip trailing binary zeros from nonzero m and accumulate into exp. *)
@@ -114,7 +114,7 @@ struct
   fun sign Zero = 0
     | sign PosInf = 1
     | sign NegInf = ~1
-    | sign Nan = raise Domain
+    | sign Nan = MathError.raiseError (MathError.Domain, "BigFloat.sign", "NaN has no sign")
     | sign (Fin {man, ...}) = IntInf.sign man
 
   fun toManExp (Fin {man, exp}) = SOME {man = man, exp = exp}
@@ -147,8 +147,8 @@ struct
   fun same (Nan, Nan) = true
     | same (x, y) = equal (x, y)
 
-  fun compare (Nan, _) = raise Domain
-    | compare (_, Nan) = raise Domain
+  fun compare (Nan, _) = MathError.raiseError (MathError.Domain, "BigFloat.compare", "cannot compare NaN")
+    | compare (_, Nan) = MathError.raiseError (MathError.Domain, "BigFloat.compare", "cannot compare NaN")
     | compare (PosInf, PosInf) = EQUAL
     | compare (PosInf, _) = GREATER
     | compare (_, PosInf) = LESS
@@ -570,7 +570,7 @@ struct
     | floor (Fin {man, exp}) =
         if IntInf.compare (exp, z0) <> LESS then
           if IntInf.compare (exp, IntInf.fromInt maxPrecBits) = GREATER then
-            raise BudgetError "floor: exponent exceeds maxPrecBits"
+            MathError.raiseError (MathError.Budget, "BigFloat.floor", "exponent exceeds maxPrecBits")
           else IntInf.<< (man, Word.fromInt (IntInf.toInt exp))
         else
           let
@@ -581,7 +581,7 @@ struct
             if IntInf.compare (top1, z0) <> GREATER then
               if isNeg then IntInf.~ z1 else z0
             else if IntInf.compare (top1, IntInf.fromInt maxPrecBits) = GREATER then
-              raise BudgetError "floor: integer result exceeds maxPrecBits"
+              MathError.raiseError (MathError.Budget, "BigFloat.floor", "integer result exceeds maxPrecBits")
             else
               let
                 val s = IntInf.toInt (IntInf.~ exp)
@@ -590,13 +590,13 @@ struct
                 if isNeg then IntInf.~ (IntInf.+ (q, z1)) else q
               end
           end
-    | floor _ = raise Domain
+    | floor _ = MathError.raiseError (MathError.Domain, "BigFloat.floor", "input must be finite")
 
   fun ceil Zero = z0
     | ceil (Fin {man, exp}) =
         if IntInf.compare (exp, z0) <> LESS then
           if IntInf.compare (exp, IntInf.fromInt maxPrecBits) = GREATER then
-            raise BudgetError "ceil: exponent exceeds maxPrecBits"
+            MathError.raiseError (MathError.Budget, "BigFloat.ceil", "exponent exceeds maxPrecBits")
           else IntInf.<< (man, Word.fromInt (IntInf.toInt exp))
         else
           let
@@ -607,7 +607,7 @@ struct
             if IntInf.compare (top1, z0) <> GREATER then
               if isNeg then z0 else z1
             else if IntInf.compare (top1, IntInf.fromInt maxPrecBits) = GREATER then
-              raise BudgetError "ceil: integer result exceeds maxPrecBits"
+              MathError.raiseError (MathError.Budget, "BigFloat.ceil", "integer result exceeds maxPrecBits")
             else
               let
                 val s = IntInf.toInt (IntInf.~ exp)
@@ -616,13 +616,13 @@ struct
                 if isNeg then IntInf.~ q else IntInf.+ (q, z1)
               end
           end
-    | ceil _ = raise Domain
+    | ceil _ = MathError.raiseError (MathError.Domain, "BigFloat.ceil", "input must be finite")
 
   fun trunc Zero = z0
     | trunc (Fin {man, exp}) =
         if IntInf.compare (exp, z0) <> LESS then
           if IntInf.compare (exp, IntInf.fromInt maxPrecBits) = GREATER then
-            raise BudgetError "trunc: exponent exceeds maxPrecBits"
+            MathError.raiseError (MathError.Budget, "BigFloat.trunc", "exponent exceeds maxPrecBits")
           else IntInf.<< (man, Word.fromInt (IntInf.toInt exp))
         else
           let
@@ -632,7 +632,7 @@ struct
           in
             if IntInf.compare (top1, z0) <> GREATER then z0
             else if IntInf.compare (top1, IntInf.fromInt maxPrecBits) = GREATER then
-              raise BudgetError "trunc: integer result exceeds maxPrecBits"
+              MathError.raiseError (MathError.Budget, "BigFloat.trunc", "integer result exceeds maxPrecBits")
             else
               let
                 val s = IntInf.toInt (IntInf.~ exp)
@@ -641,13 +641,13 @@ struct
                 if isNeg then IntInf.~ q else q
               end
           end
-    | trunc _ = raise Domain
+    | trunc _ = MathError.raiseError (MathError.Domain, "BigFloat.trunc", "input must be finite")
 
   fun roundInt Zero = z0
     | roundInt (Fin {man, exp}) =
         if IntInf.compare (exp, z0) <> LESS then
           if IntInf.compare (exp, IntInf.fromInt maxPrecBits) = GREATER then
-            raise BudgetError "roundInt: exponent exceeds maxPrecBits"
+            MathError.raiseError (MathError.Budget, "BigFloat.roundInt", "exponent exceeds maxPrecBits")
           else IntInf.<< (man, Word.fromInt (IntInf.toInt exp))
         else
           let
@@ -662,7 +662,7 @@ struct
               if IntInf.compare (absM, z1) = EQUAL andalso IntInf.compare (exp, IntInf.~ z1) = EQUAL then z0
               else if isNeg then IntInf.~ z1 else z1
             else if IntInf.compare (top1, IntInf.fromInt maxPrecBits) = GREATER then
-              raise BudgetError "roundInt: integer result exceeds maxPrecBits"
+              MathError.raiseError (MathError.Budget, "BigFloat.roundInt", "integer result exceeds maxPrecBits")
             else
               let
                 val s = IntInf.toInt (IntInf.~ exp)
@@ -681,12 +681,12 @@ struct
                 if isNeg then IntInf.~ q' else q'
               end
           end
-    | roundInt _ = raise Domain
+    | roundInt _ = MathError.raiseError (MathError.Domain, "BigFloat.roundInt", "input must be finite")
 
   fun toRational Zero = SOME Rational.zero
     | toRational (Fin {man, exp}) =
         if IntInf.compare (IntInf.abs exp, IntInf.fromInt (Int.* (maxPrecBits, 2))) = GREATER then
-          raise BudgetError "toRational: exponent exceeds budget"
+          MathError.raiseError (MathError.Budget, "BigFloat.toRational", "exponent exceeds budget")
         else if IntInf.compare (exp, z0) <> LESS then
           SOME (Rational.fromIntInf (IntInf.<< (man, Word.fromInt (IntInf.toInt exp))))
         else
@@ -1175,8 +1175,12 @@ struct
     fun toDecimalString (sigDigits : int, mode : rounding, x : t) : string =
       let
         val () =
-          if Int.< (sigDigits, 1) orelse Int.> (sigDigits, 400000) then
-            raise BudgetError ("sigDigits out of bounds: " ^ Int.toString sigDigits)
+          if Int.< (sigDigits, 1) then
+            MathError.raiseError (MathError.Domain, "BigFloat.toDecimalString",
+              "sigDigits must be >= 1: " ^ Int.toString sigDigits)
+          else if Int.> (sigDigits, 400000) then
+            MathError.raiseError (MathError.Budget, "BigFloat.toDecimalString",
+              "sigDigits exceeds budget: " ^ Int.toString sigDigits)
           else ()
       in
         case x of

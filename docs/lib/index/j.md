@@ -1,6 +1,6 @@
 # Index: J
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) **j** [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) **j** [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `j2000Jd` (val): [ASTRO_CONST](../astro/sig/ASTRO_CONST.md#val-j2000jd) (`astro`)
 - `j2000TDB` (val): [ASTRO_TIME](../astro/sig/ASTRO_TIME.md#val-j2000tdb) (`astro`)
@@ -12,7 +12,7 @@
 - `jacfwd` (val): [TENSOR_DUAL](../autograd/sig/TENSOR_DUAL.md#val-jacfwd) (`autograd`)
 - `jackknife` (val): [RESAMPLE](../stats/sig/RESAMPLE.md#val-jackknife) (`stats`)
 - `jackknife_result` (type): [RESAMPLE](../stats/sig/RESAMPLE.md#type-jackknife_result) (`stats`)
-- `jacobi` (val): [QUAD_FORM](../math/linalg/sig/QUAD_FORM.md#val-jacobi) (`math/linalg`)
+- `jacobi` (val): [BALL_LINALG](../math/realinf/sig/BALL_LINALG.md#val-jacobi) (`math/realinf`)
 - `jacobiP` (val): [REAL_INF](../math/realinf/sig/REAL_INF.md#val-jacobip) (`math/realinf`), [SPECIAL_BALL](../math/realinf/sig/SPECIAL_BALL.md#val-jacobip) (`math/realinf`)
 - `jacobiTheta` (val): [COMPLEX_INF](../math/realinf/sig/COMPLEX_INF.md#val-jacobitheta) (`math/realinf`), [SPECIAL_BALL](../math/realinf/sig/SPECIAL_BALL.md#val-jacobitheta) (`math/realinf`)
 - `jacrev` (val): [AUTOGRAD](../autograd/sig/AUTOGRAD.md#val-jacrev) (`autograd`)

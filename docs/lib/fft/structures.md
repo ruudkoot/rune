@@ -1,6 +1,6 @@
 # Structures and what they implement
 
-[Fast Fourier Transforms, Harmonic Analysis, Exact NTT, NUFFT, and Wavelets](README.md)
+[Fast Fourier Transforms, Harmonic Analysis, NUFFT, and Wavelets](README.md)
 
 Every public structure of the library, with the signature it says it implements. Each has a page of
 its own, which shows its members with the types it gives them; the signature's page says what they
@@ -24,7 +24,6 @@ the signature names and no others.
 | [`FftPretty`](str/FftPretty.md) | :> | [`FFT_PRETTY`](sig/FFT_PRETTY.md) |  |  | [lib/fft/fft\_pretty.sml](../../../lib/fft/fft_pretty.sml) |
 | [`FftRepl`](str/FftRepl.md) | :> | [`FFT_REPL`](sig/FFT_REPL.md) |  |  | [lib/fft/fft\_repl.sml](../../../lib/fft/fft_repl.sml) |
 | [`Harmonic`](str/Harmonic.md) | :> | [`HARMONIC`](sig/HARMONIC.md) |  |  | [lib/fft/harmonic.sml](../../../lib/fft/harmonic.sml) |
-| [`Ntt`](str/Ntt.md) | :> | [`NTT`](sig/NTT.md) |  |  | [lib/fft/ntt.sml](../../../lib/fft/ntt.sml) |
 | [`Nufft`](str/Nufft.md) | :> | [`NUFFT`](sig/NUFFT.md) |  |  | [lib/fft/nufft.sml](../../../lib/fft/nufft.sml) |
 | [`Spectral`](str/Spectral.md) | :> | [`SPECTRAL`](sig/SPECTRAL.md) |  |  | [lib/fft/spectral.sml](../../../lib/fft/spectral.sml) |
 | [`SpectralWindow`](str/SpectralWindow.md) | :> | [`SPECTRAL_WINDOW`](sig/SPECTRAL_WINDOW.md) |  |  | [lib/fft/spectral\_window.sml](../../../lib/fft/spectral_window.sml) |

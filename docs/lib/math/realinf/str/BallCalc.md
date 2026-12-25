@@ -22,20 +22,20 @@ What each means is on [`BALL_CALC`](../sig/BALL_CALC.md); the types are this str
 
 |  | Member | Is |
 | --- | --- | --- |
-| type | [`quad_opts`](../sig/BALL_CALC.md#type-quad_opts) | `{absTolBits : int, maxDepth : int, maxEvals : int, prec : int, relTolBits : int}` |
-| type | [`root_opts`](../sig/BALL_CALC.md#type-root_opts) | `{maxIters : int, prec : int, tolBits : int}` |
+| type | [`quad_opts`](../sig/BALL_CALC.md#type-quad_opts) | `{absTolBits : int, maxDepth : int, maxEvals : int, relTolBits : int}` |
+| type | [`root_opts`](../sig/BALL_CALC.md#type-root_opts) | `{maxIters : int, tolBits : int}` |
 | datatype | [`root_result`](../sig/BALL_CALC.md#type-root_result) | `UniqueRoot` &#124; `Uncertified` &#124; `NoRoot` |
 | val | [`defaultQuadOpts`](../sig/BALL_CALC.md#val-defaultquadopts) | `quad_opts` |
 | val | [`defaultRootOpts`](../sig/BALL_CALC.md#val-defaultrootopts) | `root_opts` |
-| val | [`findRootComplex`](../sig/BALL_CALC.md#val-findrootcomplex) | `root_opts -> (int -> ComplexBall.t -> ComplexBall.t * ComplexBall.t) * ComplexBall.t -> ComplexBall.t root_result` |
-| val | [`findRootReal`](../sig/BALL_CALC.md#val-findrootreal) | `root_opts -> (int -> RealBall.t -> RealBall.t * RealBall.t) * RealBall.t -> RealBall.t root_result` |
-| val | [`integrateComplex`](../sig/BALL_CALC.md#val-integratecomplex) | `quad_opts -> (int -> ComplexBall.t -> ComplexBall.t) * ComplexBall.t * ComplexBall.t -> ComplexBall.t` |
-| val | [`integrateReal`](../sig/BALL_CALC.md#val-integratereal) | `quad_opts -> (int -> ComplexBall.t -> ComplexBall.t) * RealBall.t * RealBall.t -> RealBall.t` |
-| val | [`integrateRealTanhSinh`](../sig/BALL_CALC.md#val-integraterealtanhsinh) | `quad_opts -> (int -> RealBall.t -> RealBall.t) * RealBall.t * RealBall.t -> RealBall.t` |
+| val | [`findRootComplex`](../sig/BALL_CALC.md#val-findrootcomplex) | `int -> root_opts -> (int -> ComplexBall.t -> ComplexBall.t * ComplexBall.t) * ComplexBall.t -> ComplexBall.t root_result` |
+| val | [`findRootReal`](../sig/BALL_CALC.md#val-findrootreal) | `int -> root_opts -> (int -> RealBall.t -> RealBall.t * RealBall.t) * RealBall.t -> RealBall.t root_result` |
+| val | [`integrateComplex`](../sig/BALL_CALC.md#val-integratecomplex) | `int -> quad_opts -> (int -> ComplexBall.t -> ComplexBall.t) * ComplexBall.t * ComplexBall.t -> ComplexBall.t` |
+| val | [`integrateReal`](../sig/BALL_CALC.md#val-integratereal) | `int -> quad_opts -> (int -> ComplexBall.t -> ComplexBall.t) * RealBall.t * RealBall.t -> RealBall.t` |
+| val | [`integrateRealTanhSinh`](../sig/BALL_CALC.md#val-integraterealtanhsinh) | `int -> quad_opts -> (int -> RealBall.t -> RealBall.t) * RealBall.t * RealBall.t -> RealBall.t` |
 | val | [`isolateRealPolyRoots`](../sig/BALL_CALC.md#val-isolaterealpolyroots) | `int -> Rational.t list -> RealBall.t list` |
-| val | [`refinePolyRootComplex`](../sig/BALL_CALC.md#val-refinepolyrootcomplex) | `root_opts -> Rational.t list * ComplexBall.t -> ComplexBall.t root_result` |
-| val | [`refinePolyRootReal`](../sig/BALL_CALC.md#val-refinepolyrootreal) | `root_opts -> Rational.t list * RealBall.t -> RealBall.t root_result` |
-| val | [`sumEulerMaclaurin`](../sig/BALL_CALC.md#val-sumeulermaclaurin) | `{maxTerms : int, prec : int} -> {order : int, start : int, tailBound : int -> int -> RealBall.t, term : int -> BallSeries.real_series -> BallSeries.real_series} -> RealBall.t` |
+| val | [`refinePolyRootComplex`](../sig/BALL_CALC.md#val-refinepolyrootcomplex) | `int -> root_opts -> Rational.t list * ComplexBall.t -> ComplexBall.t root_result` |
+| val | [`refinePolyRootReal`](../sig/BALL_CALC.md#val-refinepolyrootreal) | `int -> root_opts -> Rational.t list * RealBall.t -> RealBall.t root_result` |
+| val | [`sumEulerMaclaurin`](../sig/BALL_CALC.md#val-sumeulermaclaurin) | `int -> {maxTerms : int} -> {order : int, start : int, tailBound : int -> int -> RealBall.t, term : int -> BallSeries.real_series -> BallSeries.real_series} -> RealBall.t` |
 
 ---
 

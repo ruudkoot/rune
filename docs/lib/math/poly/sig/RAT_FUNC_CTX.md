@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 13 of 13 entries documented |
+| Documentation | 14 of 14 entries documented |
 | Tests | not listed |
 | Source | [lib/math/poly/rat\_func\_sig.sml](../../../../../lib/math/poly/rat_func_sig.sml) |
 
@@ -22,10 +22,10 @@ structure RatFunc :> RAT_FUNC_CTX
 | [`RatFunc`](../str/RatFunc.md) |  | [lib/math/poly/rat\_func.sml](../../../../../lib/math/poly/rat_func.sml) |
 
 Univariate rational function fields `K(x)` in canonical reduced form over
-any `FieldCtx`.
+any `FieldCtx`, plus rational Pade approximation.
 
 **Equivalents** PARI/GP `t_RFRAC`, [`numerator`](#val-numerator), [`denominator`](#val-denominator), [`deriv`](#val-deriv), [`eval`](#val-eval),
-`subst`; FLINT `fmpz_poly_q.h`; SageMath `FractionField(K[x])`.
+`subst`, `bestapprPade`; FLINT `fmpz_poly_q.h`; SageMath `FractionField(K[x])`.
 
 ## Interface
 
@@ -45,6 +45,7 @@ sig
   val <a href="#val-deriv">deriv</a> : 'a RingCtx.field_ctx -&gt; 'a rfrac -&gt; 'a rfrac
   val <a href="#val-eval">eval</a> : 'a RingCtx.field_ctx -&gt; 'a rfrac * 'a -&gt; 'a
   val <a href="#val-fieldctx">fieldCtx</a> : 'a RingCtx.field_ctx -&gt; 'a rfrac RingCtx.field_ctx
+  val <a href="#val-bestapprpade">bestApprPade</a> : {<a href="#fld-bestapprpade.series">series</a> : Rational.t vector, <a href="#fld-bestapprpade.numdeg">numDeg</a> : int, <a href="#fld-bestapprpade.dendeg">denDeg</a> : int} -&gt; RatPoly.t * RatPoly.t
 end
 </pre>
 
@@ -163,6 +164,24 @@ val fieldCtx : 'a RingCtx.field_ctx -> 'a rfrac RingCtx.field_ctx
 ```
 
 `fieldCtx ctx` exposes `K(x)` as a first-class [`RingCtx.field_ctx`](../../algebra/sig/RING_CTX.md#type-field_ctx).
+
+### <a name="val-bestapprpade"></a>`bestApprPade`
+
+```sml
+val bestApprPade : {series : Rational.t vector, numDeg : int, denDeg : int} -> RatPoly.t * RatPoly.t
+```
+
+`bestApprPade {series, numDeg, denDeg}` computes the `[numDeg / denDeg]` Pade rational approximant `(P, Q)` of `series`.
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if degrees are negative, `Precision` if `series` is too short, or `Singular` on degenerate blocks.
+
+**Equivalents** PARI/GP `bestapprPade`.
+
+| Field | Type | Description |
+| --- | --- | --- |
+| <a name="fld-bestapprpade.series"></a>`series` | `Rational.t vector` |  |
+| <a name="fld-bestapprpade.numdeg"></a>`numDeg` | `int` |  |
+| <a name="fld-bestapprpade.dendeg"></a>`denDeg` | `int` |  |
 
 ---
 

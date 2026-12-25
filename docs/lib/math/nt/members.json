@@ -1,7 +1,7 @@
 {
  "signatures": {
   "ARITH_FN": {
-   "doc": "Classical multiplicative arithmetic functions, quadratic/Hilbert symbols,\nDedekind sums, Ramanujan tau, and finite Dirichlet series arithmetic.\n\n**Equivalents** PARI/GP `eulerphi`, `moebius`, `sigma`, `numdiv`, `omega`,\n`bigomega`, `core`, `coredisc`, `isfundamental`, `issquarefree`,\n`ispowerful`, `istotient`, `kronecker`, `hilbert`, `sumdedekind`,\n`ramanujantau`, `dirmul`, `dirdiv`, `direuler`, `dirpowers`,\n`dirpowerssum`, `sumdiv`, `sumdivmult`; FLINT `arith.h`; SymPy `ntheory`.\n\n",
+   "doc": "Classical multiplicative arithmetic functions, quadratic/Hilbert symbols,\nDedekind sums, Ramanujan tau, finite Dirichlet series arithmetic, rational\ncontinued fractions, and shared exact integer LLL lattice reduction.\n\n**Equivalents** PARI/GP `eulerphi`, `moebius`, `sigma`, `numdiv`, `omega`,\n`bigomega`, `core`, `coredisc`, `isfundamental`, `issquarefree`,\n`ispowerful`, `istotient`, `kronecker`, `hilbert`, `sumdedekind`,\n`ramanujantau`, `dirmul`, `dirdiv`, `direuler`, `dirpowers`,\n`dirpowerssum`, `sumdiv`, `sumdivmult`, `contfrac`, `contfracpnqn`,\n`qflll`, `qflllgram`; FLINT `arith.h`, `fmpz_lll.h`; SymPy `ntheory`.\n\n",
    "page": "sig/ARITH_FN.md",
    "members": [
     {
@@ -164,6 +164,34 @@
      "spec": "val dirPowersSum : int -> int * ComplexBall.t * (IntInf.int -> ComplexBall.t) option -> ComplexBall.t",
      "doc": "`dirPowersSum prec (n, s, fOpt)` computes `sum_{k=1}^n f(k) k^s` (`fOpt = NONE` means `f(k) = 1`).\n\n**Equivalents** PARI/GP `dirpowerssum`.\n\n",
      "page": "sig/ARITH_FN.md#val-dirpowerssum"
+    },
+    {
+     "kind": "val",
+     "name": "contFracRat",
+     "spec": "val contFracRat : Rational.t -> IntInf.int list",
+     "doc": "`contFracRat r` returns the exact canonical finite simple continued fraction `[a_0, a_1, ..., a_k]` of rational `r`.\n\n**Equivalents** PARI/GP `contfrac`.\n\n",
+     "page": "sig/ARITH_FN.md#val-contfracrat"
+    },
+    {
+     "kind": "val",
+     "name": "contFracPnqn",
+     "spec": "val contFracPnqn : IntInf.int list * bool -> (IntInf.int * IntInf.int) list",
+     "doc": "`contFracPnqn (terms, keepAll)` computes convergents `(p_k, q_k)` from partial quotients `terms`.\n\n**Equivalents** PARI/GP `contfracpnqn`.\n\n",
+     "page": "sig/ARITH_FN.md#val-contfracpnqn"
+    },
+    {
+     "kind": "val",
+     "name": "integralLll",
+     "spec": "val integralLll : {delta : Rational.t} -> IntInf.int list list -> IntInf.int array array * IntInf.int array",
+     "doc": "`integralLll {delta} rows` applies exact Cohen/de Weger `delta`\\-LLL to integer row vectors, returning `(reducedRows, exactD)` with `||b_i^*||^2 = d[i+1]/d[i]`.\n\n**Raises** `MathError.Error` with `Domain` if `delta` is not in `(1/4, 1]` or `DimensionMismatch` if rows have unequal lengths.\n\n**Equivalents** PARI/GP `qflll`; FLINT `fmpz_lll`.\n\n",
+     "page": "sig/ARITH_FN.md#val-integrallll"
+    },
+    {
+     "kind": "val",
+     "name": "lllGramCore",
+     "spec": "val lllGramCore : {delta : Rational.t} -> IntInf.int array array -> {\n  u : IntInf.int array array,\n  d : IntInf.int array,\n  lam : IntInf.int array array,\n  zeroCount : int\n}",
+     "doc": "`lllGramCore {delta} gram` runs exact integral MLLL on a symmetric PSD Gram matrix, returning transform `u` and orthogonalization metadata.\n\n**Raises** `MathError.Error` with `DimensionMismatch` if `gram` is not square or `Domain` if `delta` is not in `(1/4, 1]`, asymmetric, or non-PSD.\n\n**Equivalents** PARI/GP `qflllgram`.\n\n",
+     "page": "sig/ARITH_FN.md#val-lllgramcore"
     }
    ]
   },
@@ -664,6 +692,13 @@
      "spec": "val isRegularPrime : IntInf.int -> bool",
      "doc": "`isRegularPrime p` tests whether odd prime `p` is regular (does not divide the numerators of `B_2, ..., B_{p-3}`).\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not an odd prime.\n\n**Equivalents** PARI/GP `primeisregular`.\n\n",
      "page": "sig/PRIME.md#val-isregularprime"
+    },
+    {
+     "kind": "val",
+     "name": "sqrtMod",
+     "spec": "val sqrtMod : IntInf.int * IntInf.int -> IntInf.int option",
+     "doc": "`sqrtMod (a, p)` computes a square root `r` of `a` modulo prime `p >= 2` (`r^2 = a (mod p)`), or `NONE` if non-residue.\n\n**Raises** `MathError.Error` with `NotPrime` if `p` is not prime.\n\n**Equivalents** PARI/GP `sqrt(Mod(a, p))`; SymPy `sqrt_mod`.\n\n",
+     "page": "sig/PRIME.md#val-sqrtmod"
     }
    ]
   },

@@ -1,4 +1,4 @@
-(* libraries: rational test/unit *)
+(* libraries: rational math/algebra test/unit *)
 (* Unit tests for RealBall, ComplexBall, and RealConst (M2 & M3 of
    docs/plans/lib/realinf.md): midpoint-radius enclosures, three-valued tri
    comparisons, cancellation & Rump's polynomial via refine, sqrt/cbrt/rootN/
@@ -263,7 +263,9 @@ struct
       expectContainsRat ("rootN-3-neg27", RB.rootN 64 (3, RB.fromInt ~27), R.fromInt ~3);
       expectContainsRat ("rootN-1", RB.rootN 64 (1, r1_3), q (1, 3));
       Expect.that ("rootN-4-neg16-indet", not (RB.isFinite (RB.rootN 64 (4, RB.fromInt ~16))));
-      Expect.raises ("rootN-0-domain", fn Domain => true | _ => false, fn () => RB.rootN 64 (0, RB.one));
+      Expect.raises ("rootN-0-domain",
+        fn MathError.Error {kind = MathError.Domain, ...} => true | _ => false,
+        fn () => RB.rootN 64 (0, RB.one));
 
       (* powInt *)
       expectContainsRat ("powInt-0", RB.powInt 64 (RB.zero, z 0), R.one);

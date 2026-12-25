@@ -692,7 +692,7 @@ struct
       val _ = Expect.eq Int.toString ("starkUnit-Qsqrt5-8f-len", 2, fn () => List.length units5_8)
       val _ = List.app (fn u =>
         let
-          val minP = Lattice.algDep {prec = 96, degree = 8, bitDrop = SOME 16} (CB.fromRealBall u)
+          val minP = Lattice.algDep 96 {degree = 8, bitDrop = SOME 16} (CB.fromRealBall u)
           val dMin = IntPoly.degree minP
           val ld = IntPoly.lead minP
           val c0 = IntPoly.coeff (minP, 0)

@@ -22,6 +22,7 @@ annotate "demand" in
   math_error.sml
   math_budget_sig.sml
   math_budget.sml
+  math_alg_nt_internal.sml
   math_alg_sig.sml
   math_alg.sml
   ring_ctx_sig.sml
@@ -32,6 +33,7 @@ annotate "demand" in
   finite_field.sml
   abelian_group_sig.sml
   abelian_group.sml
+  perm_sig.sml
   perm.sml
   math_bits_sig.sml
   math_bits.sml

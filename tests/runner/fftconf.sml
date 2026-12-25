@@ -797,7 +797,7 @@ struct
       val m17 = NT.makeModulus {p = IntInf.fromInt 17, root = NONE}
       val singularCaught =
         (ignore (NT.makeModulus {p = IntInf.fromInt 15, root = NONE}); false)
-        handle FE.FftError {code = FE.SingularModulus, ...} => true
+        handle MathError.Error {kind = MathError.NotPrime, ...} => true
              | _ => false
       val v17 = Vector.fromList (List.map IntInf.fromInt [1, 2, 3, 4])
       val infOk =
@@ -819,7 +819,7 @@ struct
       val arbRef = Vector.map (fn z => IntInf.mod (z, arbMod)) exactRef
     in
       if not (w64Ok andalso singularCaught andalso infOk) then
-        failMsg ("kat-ntt", "Word64/IntInf NTT round-trip or SingularModulus check failed")
+        failMsg ("kat-ntt", "Word64/IntInf NTT round-trip or NotPrime check failed")
       else if exactGot <> exactRef orelse arbGot <> arbRef then
         failMsg ("kat-ntt", "convolveExact or convolveArbitraryMod vs schoolbook failed")
       else
@@ -1179,14 +1179,13 @@ struct
       val rpStr = FPR.formatRfftPlan rpl16
       val lStr = FPR.formatLimits FE.defaultLimits
       val bStr = FPR.formatBackend FB.pureBackend
-      val nttStr = FPR.formatNttModulus NT.prime998244353
       val wStr = FPR.formatWindowSummary {kind = SW.Hann, n = 16, sym = SW.Periodic}
       val famStr = FPR.formatWaveletFamily (W.Db 4)
       val pkStr = FPR.formatPeakTable [{bin = 4, frequency = 440.0, magnitude = 1.0, powerDb = 0.0}]
       val prettyOk =
         String.isSubstring "n=16" pStr andalso String.isSubstring "n=16" rpStr
         andalso String.isSubstring "maxRank" lStr andalso String.isSubstring "pure-sml" bStr
-        andalso String.isSubstring "998244353" nttStr andalso String.isSubstring "Hann" wStr
+        andalso String.isSubstring "Hann" wStr
         andalso String.isSubstring "taps=8" famStr andalso String.isSubstring "440" pkStr
 
       (* 2. GradFft: 1st-order & 2nd-order Wirtinger GradCheck *)

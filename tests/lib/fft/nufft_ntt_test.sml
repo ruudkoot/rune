@@ -1,10 +1,9 @@
 (* libraries: test/unit collections random math/float tensor *)
-(* Black-box acceptance and mathematical identity tests for `Nufft` and `Ntt`. *)
+(* Black-box acceptance and mathematical identity tests for `Nufft`. *)
 structure FftNufftNttTests =
 struct
   structure E = FftError
   structure Nu = Nufft
-  structure Nt = Ntt
   structure T = Tensor
   structure D = TensorDtype
   structure C = Complex
@@ -480,142 +479,9 @@ struct
         fn () => Nu.configWithTol 0.5)
     end
 
-  (* ---- 2. Exact Modular NTT & 3-Prime CRT Convolution ---- *)
-
-  fun schoolbookMod (p : IntInf.int, a : IntInf.int vector, b : IntInf.int vector) : IntInf.int vector =
-    let
-      val na = Vector.length a
-      val nb = Vector.length b
-    in
-      if na = 0 orelse nb = 0 then Vector.fromList []
-      else
-        let
-          val nc = na + nb - 1
-          val arr = Array.array (nc, IntInf.fromInt 0)
-          fun lpI i =
-            if i >= na then ()
-            else
-              let
-                val ai = Vector.sub (a, i)
-                fun lpJ j =
-                  if j >= nb then ()
-                  else
-                    let
-                      val cur = Array.sub (arr, i + j)
-                      val prod = IntInf.* (ai, Vector.sub (b, j))
-                    in
-                      Array.update (arr, i + j, IntInf.+ (cur, prod));
-                      lpJ (j + 1)
-                    end
-              in
-                lpJ 0;
-                lpI (i + 1)
-              end
-          val () = lpI 0
-        in
-          Vector.tabulate (nc, fn k =>
-            if p <= 0 then Array.sub (arr, k)
-            else IntInf.mod (Array.sub (arr, k), p))
-        end
-    end
-
-  fun testNttWord64IntInfAndCrt () =
-    let
-      val moduli = [
-        Nt.prime998244353,
-        Nt.prime2281701377,
-        Nt.prime2013265921,
-        Nt.prime469762049,
-        Nt.prime60Bit
-      ]
-      val aList = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5]
-      val bList = [2, 7, 1, 8, 2, 8, 1, 8, 2]
-      val a64 = Vector.fromList (List.map Word64.fromInt aList)
-      val b64 = Vector.fromList (List.map Word64.fromInt bList)
-      val aInf = Vector.fromList (List.map IntInf.fromInt aList)
-      val bInf = Vector.fromList (List.map IntInf.fromInt bList)
-
-      (* Word64 NTT/INTT round-trip (power of 2 & mixed radix 14 dividing 998244352) + schoolbook parity *)
-      val nttAllModOk =
-        List.all (fn m =>
-          let
-            val p = Nt.modulusPrime m
-            val xPow2 = Vector.tabulate (16, fn i => Word64.fromInt ((i * 12345 + 7) mod 100000))
-            val yPow2 = Nt.nttWord64 m xPow2
-            val rtPow2 = Nt.inttWord64 m yPow2
-            val convW = Nt.convolveModWord64 m (a64, b64)
-            val convI = Nt.convolveMod m (aInf, bInf)
-            val refConv = schoolbookMod (p, aInf, bInf)
-          in
-            rtPow2 = xPow2
-            andalso Vector.length convW = Vector.length refConv
-            andalso List.all (fn i =>
-              Word64.toLargeInt (Vector.sub (convW, i)) = Vector.sub (refConv, i)
-              andalso Vector.sub (convI, i) = Vector.sub (refConv, i))
-              (List.tabulate (Vector.length refConv, fn i => i))
-          end) moduli
-
-      (* Mixed-radix length 14 dividing 998244353 - 1 = 7 * 17 * 2^23 *)
-      val x14 = Vector.tabulate (14, fn i => Word64.fromInt (i * i + 3))
-      val rt14 = Nt.inttWord64 Nt.prime998244353 (Nt.nttWord64 Nt.prime998244353 x14)
-
-      (* Custom IntInf > 2^62 prime modulus: 83010348331692982273 = 18 * 2^62 + 1, root = 11 *)
-      val bigP = valOf (IntInf.fromString "83010348331692982273")
-      val mBig = Nt.makeModulus {p = bigP, root = SOME (IntInf.fromInt 11)}
-      val mAuto = Nt.makeModulus {p = IntInf.fromInt 17, root = NONE}
-      val vBig = Vector.tabulate (16, fn i =>
-        IntInf.+ (IntInf.<< (IntInf.fromInt (i + 1), 0w58), IntInf.fromInt (i * 19 + 5)))
-      val yBig = Nt.ntt mBig vBig
-      val rtBig = Nt.intt mBig yBig
-      val convBig = Nt.convolveMod mBig (vBig, Vector.tabulate (9, fn i => IntInf.fromInt (i - 3)))
-      val convBigRef = schoolbookMod (bigP, vBig, Vector.tabulate (9, fn i => IntInf.fromInt (i - 3)))
-
-      (* 3-prime CRT exact signed IntInf convolution (negative & huge 200-bit coefficients) *)
-      val bigShift = IntInf.<< (IntInf.fromInt 1, 0w180)
-      val exactA = Vector.tabulate (25, fn i =>
-        let val s = if i mod 2 = 0 then 1 else ~1
-        in IntInf.* (IntInf.fromInt s, IntInf.+ (IntInf.* (IntInf.fromInt (i + 1), bigShift), IntInf.fromInt (i * 97 + 13))) end)
-      val exactB = Vector.tabulate (19, fn i =>
-        let val s = if i mod 3 = 0 then ~1 else 1
-        in IntInf.* (IntInf.fromInt s, IntInf.+ (IntInf.* (IntInf.fromInt (i + 2), bigShift), IntInf.fromInt (i * 41 + 7))) end)
-      val exactGot = Nt.convolveExact (exactA, exactB)
-      val exactRef = schoolbookMod (IntInf.fromInt 0, exactA, exactB)
-
-      (* Arbitrary composite and prime moduli *)
-      val arbMods = [IntInf.fromInt 1, IntInf.fromInt 10, IntInf.fromInt 1000000007,
-                     valOf (IntInf.fromString "1000000000000000123")]
-      val arbOk =
-        List.all (fn mv =>
-          let
-            val got = Nt.convolveArbitraryMod mv (exactA, exactB)
-            val exp = schoolbookMod (mv, exactA, exactB)
-          in
-            got = exp
-          end) arbMods
-    in
-      check ("NTT Word64 & IntInf parity across all 5 standard moduli", nttAllModOk);
-      check ("NTT mixed-radix length 14 round-trip", rt14 = x14);
-      check ("NTT custom >2^62 prime & auto primitive root",
-        Nt.primitiveRoot mAuto = IntInf.fromInt 3
-        andalso rtBig = vBig
-        andalso convBig = convBigRef);
-      check ("NTT convolveExact 3-prime CRT + 24-bit limb chunking (negative & 180-bit IntInf)",
-        exactGot = exactRef);
-      check ("NTT convolveArbitraryMod composite & large moduli", arbOk);
-      expectFftErr ("makeModulus composite raises SingularModulus", E.SingularModulus,
-        fn () => Nt.makeModulus {p = IntInf.fromInt 15, root = NONE});
-      expectFftErr ("makeModulus non-primitive root raises SingularModulus", E.SingularModulus,
-        fn () => Nt.makeModulus {p = IntInf.fromInt 17, root = SOME (IntInf.fromInt 2)});
-      expectFftErr ("ntt length not dividing p-1 raises SingularModulus", E.SingularModulus,
-        fn () => Nt.nttWord64 Nt.prime998244353 (Vector.tabulate (13, fn i => Word64.fromInt i)));
-      expectFftErr ("nttWord64 on >2^62 prime raises InvalidDtype", E.InvalidDtype,
-        fn () => Nt.nttWord64 mBig (Vector.tabulate (4, fn i => Word64.fromInt i)))
-    end
-
   val tests =
     Test.describe "fft/nufft-ntt"
-      [Test.it "nufft-1d-2d-3d-types-1-2-3-and-plans" testNufft1d2d3d,
-       Test.it "ntt-word64-intinf-crt-and-arbitrary-mod" testNttWord64IntInfAndCrt]
+      [Test.it "nufft-1d-2d-3d-types-1-2-3-and-plans" testNufft1d2d3d]
 end
 
 structure FftNufftNttTestsMain =

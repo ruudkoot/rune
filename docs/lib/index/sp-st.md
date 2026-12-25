@@ -1,6 +1,6 @@
 # Index: S (sp-st)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) **sp-st** [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) **sp-st** [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `SP` (con): [LINE_BREAK](../unicode/sig/LINE_BREAK.md#con-sp) (`unicode`)
 - `Sp` (con): [CHEM_MOL](../chem/sig/CHEM_MOL.md#con-sp) (`chem`), [SENTENCE_BREAK](../unicode/sig/SENTENCE_BREAK.md#con-sp) (`unicode`)
@@ -388,7 +388,6 @@
 - `splittingField` (val): [CS_ALG](../math/csa/sig/CS_ALG.md#val-splittingfield) (`math/csa`), [NF](../math/nf/sig/NF.md#val-splittingfield) (`math/nf`)
 - `splittingInit` (val): [GALOIS](../math/nf/sig/GALOIS.md#val-splittinginit) (`math/nf`)
 - `SpmBpe` (con): [NN_TOKENIZER](../nn-llm/sig/NN_TOKENIZER.md#con-spmbpe) (`nn/llm`)
-- `sPolynomial` (val): [GROEBNER](../logic/sig/GROEBNER.md#val-spolynomial) (`logic`)
 - `Spot` (con): [BUSINESS_CALENDAR](../calendar/sig/BUSINESS_CALENDAR.md#con-spot) (`calendar`)
 - `spotLagDays` (val): [MONEY](../finance/sig/MONEY.md#val-spotlagdays) (`finance`)
 - `SpParallel` (con): [GRAPH_STRUCT](../graph/sig/GRAPH_STRUCT.md#con-spparallel) (`graph`)
@@ -448,6 +447,7 @@
 - `sqrtint` (val): [PARI](../compat/pari/sig/PARI-p2.md#val-sqrtint) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1.md#val-sqrtint) (`compat/pari`)
 - `sqrtLower` (val): [MAG](../math/realinf/sig/MAG.md#val-sqrtlower) (`math/realinf`)
 - `sqrtm` (val): [LAPACK](../tensor/sig/LAPACK.md#val-sqrtm) (`tensor`)
+- `sqrtMod` (val): [PRIME](../math/nt/sig/PRIME.md#val-sqrtmod) (`math/nt`)
 - `sqrtmReal` (val): [LAPACK](../tensor/sig/LAPACK.md#val-sqrtmreal) (`tensor`)
 - `sqrtn` (val): [PARI](../compat/pari/sig/PARI-p3.md#val-sqrtn) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1-p1.md#val-sqrtn) (`compat/pari`)
 - `sqrtnInt` (val): [MATH_BITS](../math/algebra/sig/MATH_BITS.md#val-sqrtnint) (`math/algebra`)

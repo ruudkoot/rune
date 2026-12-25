@@ -1,6 +1,6 @@
 # Index: F (fj-fo)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) **fj-fo** [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) **fj-fo** [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `FK4` (con): [ASTRO_FRAME](../astro/sig/ASTRO_FRAME.md#con-fk4) (`astro`)
 - `FK5` (con): [ASTRO_FRAME](../astro/sig/ASTRO_FRAME.md#con-fk5) (`astro`)
@@ -518,7 +518,6 @@
 - `formatNarrowPeak` (val): [BIO_BED](../bio/sig/BIO_BED.md#val-formatnarrowpeak) (`bio`)
 - `formatNewick` (val): [BIO_PHYLO](../bio/sig/BIO_PHYLO.md#val-formatnewick) (`bio`)
 - `formatNexus` (val): [BIO_PHYLO](../bio/sig/BIO_PHYLO.md#val-formatnexus) (`bio`)
-- `formatNttModulus` (val): [FFT_PRETTY](../fft/sig/FFT_PRETTY.md#val-formatnttmodulus) (`fft`)
 - `formatNufftPlan1d` (val): [FFT_PRETTY](../fft/sig/FFT_PRETTY.md#val-formatnufftplan1d) (`fft`)
 - `formatNufftPlan2d` (val): [FFT_PRETTY](../fft/sig/FFT_PRETTY.md#val-formatnufftplan2d) (`fft`)
 - `formatNufftPlan3d` (val): [FFT_PRETTY](../fft/sig/FFT_PRETTY.md#val-formatnufftplan3d) (`fft`)
@@ -543,7 +542,6 @@
 - `FormatPng` (con): [IMAGE_PROBE](../image/sig/IMAGE_PROBE.md#con-formatpng) (`image`), [MB_TILES](../gis-sqlite/sig/MB_TILES.md#con-formatpng) (`gis/sqlite`)
 - `formatPoint` (val): [UNIT_FORMAT](../units/sig/UNIT_FORMAT.md#val-formatpoint) (`units`)
 - `formatPointList` (val): [SVG_NUM](../svg/sig/SVG_NUM.md#val-formatpointlist) (`svg`)
-- `formatPoly` (val): [GROEBNER](../logic/sig/GROEBNER.md#val-formatpoly) (`logic`)
 - `formatPos` (val): [ASN1_POS](../asn1/sig/ASN1_POS.md#val-formatpos) (`asn1`), [CSS_POS](../css/sig/CSS_POS.md#val-formatpos) (`css`), [HTML_POS](../html/sig/HTML_POS.md#val-formatpos) (`html`), [INI_POS](../ini/sig/INI_POS.md#val-formatpos) (`ini`), [JSON_POS](../json/sig/JSON_POS.md#val-formatpos) (`json`), [MD_POS](../markdown/sig/MD_POS.md#val-formatpos) (`markdown`), [SCM_SOURCE](../language/scheme/sig/SCM_SOURCE.md#val-formatpos) (`language/scheme`), [SGML_POS](../sgml/sig/SGML_POS.md#val-formatpos) (`sgml`), [SOURCE_POS](../source/sig/SOURCE_POS.md#val-formatpos) (`source`), [TOML_POS](../toml/sig/TOML_POS.md#val-formatpos) (`toml`), [XML_POS](../xml/sig/XML_POS.md#val-formatpos) (`xml`), [YAML_POS](../yaml/sig/YAML_POS.md#val-formatpos) (`yaml`)
 - `formatQuad` (val): [RDF_NTRIPLES](../rdf/sig/RDF_NTRIPLES.md#val-formatquad) (`rdf`)
 - `formatQuantity` (val): [UNIT_FORMAT](../units/sig/UNIT_FORMAT.md#val-formatquantity) (`units`)

@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 161 of 161 entries documented |
+| Documentation | 160 of 160 entries documented |
 | Tests | not listed |
 | Source | [lib/math/realinf/real\_inf\_sig.sml](../../../../../lib/math/realinf/real_inf_sig.sml) |
 
@@ -21,17 +21,18 @@ structure RealInf :> REAL_INF
 | --- | --- | --- |
 | [`RealInf`](../str/RealInf.md) |  | [lib/math/realinf/real\_inf.sml](../../../../../lib/math/realinf/real_inf.sml) |
 
-Demand-driven arbitrary-precision exact real numbers combining an exact
-[`Rational.t`](../../../rational/sig/RATIONAL.md#type-t) fast-path, precision-cached Arb ball evaluation, CAS lifting
-constructors, always-terminating formatters, and REPL display settings.
+Demand-driven arbitrary-precision exact real numbers combining a
+[`Rational.t`](../../../rational/sig/RATIONAL.md#type-t) fast-path, precision-cached ball evaluation, and formatters.
 
 [`RealInf.t`](#type-t) is intentionally NOT an `eqtype`: comparisons and decimal
 formatting are explicitly budgeted so unseparated zeros such as `sin pi`
 never hang.
 
+**Equivalents** FLINT `ca_t`; iRRAM [`REAL`](../../../basis/sig/REAL.md).
+
 ## Contents
 
-[Types and exceptions](#types-and-exceptions) &middot;
+[Types](#types) &middot;
 [Global REPL display controls (display only, never arithmetic)](#global-repl-display-controls-display-only-never-arithmetic) &middot;
 [Exact and mathematical constants](#exact-and-mathematical-constants) &middot;
 [Constructors and CAS lifting](#constructors-and-cas-lifting) &middot;
@@ -52,7 +53,6 @@ sig
     | <a href="#con-stylefixed">StyleFixed</a>
     | <a href="#con-stylesci">StyleSci</a>
     | <a href="#con-styleball">StyleBall</a>
-  exception <a href="#exn-precisionlimit">PrecisionLimit</a> of string
   val <a href="#val-repldigits">replDigits</a> : int ref
   val <a href="#val-replmaxbits">replMaxBits</a> : int ref
   val <a href="#val-replstyle">replStyle</a> : repl_style ref
@@ -214,7 +214,7 @@ sig
 end
 </pre>
 
-## Types and exceptions
+## Types
 
 ### <a name="type-t"></a>`t`
 
@@ -242,14 +242,6 @@ Formatting style for REPL display ([`RealInf.replStyle`](#val-replstyle)).
 | <a name="con-stylefixed"></a>`StyleFixed` |  | Fixed decimal places ([`replDigits`](#val-repldigits) after point), falling back to ball if unseparated. |
 | <a name="con-stylesci"></a>`StyleSci` |  | Scientific notation ([`replDigits`](#val-repldigits) significant digits), falling back to ball if unseparated. |
 | <a name="con-styleball"></a>`StyleBall` |  | Always print midpoint-radius ball enclosure (`m +/- r` or UTF-8 plus-minus). |
-
-### <a name="exn-precisionlimit"></a>`PrecisionLimit`
-
-```sml
-exception PrecisionLimit of string
-```
-
-Raised when a computation exceeds an explicit precision, depth, or resource budget.
 
 ## Global REPL display controls (display only, never arithmetic)
 
@@ -451,7 +443,7 @@ val fromBigFloat : BigFloat.t -> t
 
 `fromBigFloat x` embeds finite dyadic [`BigFloat.t`](../sig/BIG_FLOAT.md#type-t) losslessly as an exact rational.
 
-**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `x` is infinite or `NaN`.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `x` is infinite or `NaN`.
 
 ### <a name="val-fromrealexact"></a>`fromRealExact`
 
@@ -461,7 +453,7 @@ val fromRealExact : real -> t
 
 `fromRealExact x` embeds finite IEEE-754 binary64 `x` losslessly as an exact rational.
 
-**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `x` is infinite or `NaN`.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `x` is infinite or `NaN`.
 
 ### <a name="val-fromstring"></a>`fromString`
 
@@ -746,7 +738,7 @@ val / : t * t -> t
 
 `x / y` returns the exact lazy quotient of `x` divided by `y`.
 
-**Raises** [`Div`](../../../basis/sig/GENERAL.md#exn-div) immediately if `y` is exact rational zero.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DivByZero` immediately if `y` is exact rational zero.
 
 ### <a name="val-op-tilde"></a>`~`
 
@@ -770,7 +762,7 @@ val abs : t -> t
 val inv : t -> t
 ```
 
-`inv x` returns `1 / x` (raising [`Div`](../../../basis/sig/GENERAL.md#exn-div) immediately if `x` is exact zero).
+`inv x` returns `1 / x` (raising [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `DivByZero` if `x` is exact zero).
 
 ### <a name="val-sqr"></a>`sqr`
 

@@ -495,7 +495,8 @@ struct
   fun rsqrt r = inv (sqrtLower r)
 
   fun pow (r, n : int) : t =
-    if Int.< (n, 0) then raise Domain
+    if Int.< (n, 0) then
+      MathError.raiseError (MathError.Domain, "Mag.pow", "exponent must be non-negative")
     else if n = 0 then one
     else
       case r of
@@ -620,7 +621,8 @@ struct
           end
 
   fun geomSeries (c, n : int) : t =
-    if Int.< (n, 0) then raise Domain
+    if Int.< (n, 0) then
+      MathError.raiseError (MathError.Domain, "Mag.geomSeries", "index must be non-negative")
     else if compare (c, one) <> LESS then PosInf
     else if isZero c then (if n = 0 then one else Zero)
     else divide (pow (c, n), subLower (one, c))

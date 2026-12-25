@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 30 of 30 entries documented |
+| Documentation | 28 of 28 entries documented |
 | Tests | not listed |
 | Source | [lib/math/poly/poly\_sig.sml](../../../../../lib/math/poly/poly_sig.sml) |
 
@@ -22,13 +22,12 @@ structure PolyCtx :> POLY_CTX
 | [`PolyCtx`](../str/PolyCtx.md) |  | [lib/math/poly/poly.sml](../../../../../lib/math/poly/poly.sml) |
 
 Runtime-context univariate polynomials over any [`RingCtx`](../../algebra/str/RingCtx.md) / `FieldCtx` /
-`FiniteFieldCtx`, plus finite-field factorization and complex FFT.
+`FiniteFieldCtx`, plus finite-field factorization.
 
 ## Contents
 
 [Core arithmetic over any ring/field context](#core-arithmetic-over-any-ringfield-context) &middot;
-[Factorization and roots over finite fields \`F\_p\` and \`F\_{p^n}\`](#factorization-and-roots-over-finite-fields-fp-and-fpn) &middot;
-[Complex Fast Fourier Transform](#complex-fast-fourier-transform)
+[Factorization and roots over finite fields \`F\_p\` and \`F\_{p^n}\`](#factorization-and-roots-over-finite-fields-fp-and-fpn)
 
 ## Interface
 
@@ -63,8 +62,6 @@ sig
   val <a href="#val-factormodprime">factorModPrime</a> : IntInf.int * IntPoly.t -&gt; IntInf.int * (IntPoly.t * int) list
   val <a href="#val-factormodcyclo">factorModCyclo</a> : int * IntInf.int -&gt; IntPoly.t list
   val <a href="#val-rootsmodprime">rootsModPrime</a> : IntInf.int * IntPoly.t -&gt; IntInf.int list
-  val <a href="#val-fft">fft</a> : int -&gt; ComplexBall.t vector * ComplexBall.t vector -&gt; ComplexBall.t vector
-  val <a href="#val-fftinv">fftInv</a> : int -&gt; ComplexBall.t vector * ComplexBall.t vector -&gt; ComplexBall.t vector
 end
 </pre>
 
@@ -323,30 +320,6 @@ val rootsModPrime : IntInf.int * IntPoly.t -> IntInf.int list
 `rootsModPrime (p, poly)` returns all distinct roots of `poly` in `F_p` as canonical residues in `[0, p)`.
 
 **Equivalents** PARI/GP `polrootsmod(T, p)`.
-
-## Complex Fast Fourier Transform
-
-### <a name="val-fft"></a>`fft`
-
-```sml
-val fft : int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector
-```
-
-`fft prec (rootsOf1, v)` computes the radix-2 discrete Fourier transform of power-of-two length vector `v`.
-
-**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if length is not a power of 2.
-
-**Equivalents** PARI/GP [`fft`](#val-fft); FLINT `acb_dft`.
-
-### <a name="val-fftinv"></a>`fftInv`
-
-```sml
-val fftInv : int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector
-```
-
-`fftInv prec (rootsOf1, v)` computes the inverse discrete Fourier transform of `v`.
-
-**Equivalents** PARI/GP `fftinv`.
 
 ---
 

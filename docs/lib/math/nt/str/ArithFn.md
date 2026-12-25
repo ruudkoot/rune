@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`ARITH_FN`](../sig/ARITH_FN.md) |
 | Status | required |
-| Members | 23 |
+| Members | 27 |
 | Tests | not listed |
 | Source | [lib/math/nt/arith\_fn.sml](../../../../../lib/math/nt/arith_fn.sml) |
 
@@ -23,6 +23,8 @@ What each means is on [`ARITH_FN`](../sig/ARITH_FN.md); the types are this struc
 |  | Member | Is |
 | --- | --- | --- |
 | val | [`bigOmega`](../sig/ARITH_FN.md#val-bigomega) | `IntInf.int -> int` |
+| val | [`contFracPnqn`](../sig/ARITH_FN.md#val-contfracpnqn) | `IntInf.int list * bool -> (IntInf.int * IntInf.int) list` |
+| val | [`contFracRat`](../sig/ARITH_FN.md#val-contfracrat) | `Rational.t -> IntInf.int list` |
 | val | [`core`](../sig/ARITH_FN.md#val-core) | `IntInf.int -> IntInf.int * IntInf.int` |
 | val | [`coreDisc`](../sig/ARITH_FN.md#val-coredisc) | `IntInf.int -> IntInf.int * IntInf.int` |
 | val | [`dirDiv`](../sig/ARITH_FN.md#val-dirdiv) | `{add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a} -> 'a vector * 'a vector -> 'a vector` |
@@ -32,11 +34,13 @@ What each means is on [`ARITH_FN`](../sig/ARITH_FN.md); the types are this struc
 | val | [`dirPowersSum`](../sig/ARITH_FN.md#val-dirpowerssum) | `int -> int * ComplexBall.t * (IntInf.int -> ComplexBall.t) option -> ComplexBall.t` |
 | val | [`eulerPhi`](../sig/ARITH_FN.md#val-eulerphi) | `IntInf.int -> IntInf.int` |
 | val | [`hilbert`](../sig/ARITH_FN.md#val-hilbert) | `Rational.t * Rational.t * IntInf.int option -> int` |
+| val | [`integralLll`](../sig/ARITH_FN.md#val-integrallll) | `{delta : Rational.t} -> IntInf.int list list -> IntInf.int array array * IntInf.int array` |
 | val | [`isFundamental`](../sig/ARITH_FN.md#val-isfundamental) | `IntInf.int -> bool` |
 | val | [`isPowerful`](../sig/ARITH_FN.md#val-ispowerful) | `IntInf.int -> bool` |
 | val | [`isSquareFree`](../sig/ARITH_FN.md#val-issquarefree) | `IntInf.int -> bool` |
 | val | [`isTotient`](../sig/ARITH_FN.md#val-istotient) | `IntInf.int -> IntInf.int option` |
 | val | [`kronecker`](../sig/ARITH_FN.md#val-kronecker) | `IntInf.int * IntInf.int -> int` |
+| val | [`lllGramCore`](../sig/ARITH_FN.md#val-lllgramcore) | `{delta : Rational.t} -> IntInf.int array array -> {d : IntInf.int array, lam : IntInf.int array array, u : IntInf.int array array, zeroCount : int}` |
 | val | [`moebius`](../sig/ARITH_FN.md#val-moebius) | `IntInf.int -> int` |
 | val | [`numDiv`](../sig/ARITH_FN.md#val-numdiv) | `IntInf.int -> IntInf.int` |
 | val | [`omega`](../sig/ARITH_FN.md#val-omega) | `IntInf.int -> int` |

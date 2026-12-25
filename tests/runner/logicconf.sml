@@ -20,9 +20,9 @@
      11. rocq-ho-beta-eta-proofs
      12. mixfix-and-ualg-self-checks *)
 
-structure LogicConfGF5 = PrimeFieldFn (val modulus = IntInf.fromInt 5)
-structure LogicConfGF17 = PrimeFieldFn (val modulus = IntInf.fromInt 17)
-structure LogicConfGF101 = PrimeFieldFn (val modulus = IntInf.fromInt 101)
+structure LogicConfGF5 = MathPrimeFieldFn (val modulus = IntInf.fromInt 5)
+structure LogicConfGF17 = MathPrimeFieldFn (val modulus = IntInf.fromInt 17)
+structure LogicConfGF101 = MathPrimeFieldFn (val modulus = IntInf.fromInt 101)
 structure LogicConfG5 = GroebnerFn (structure F = LogicConfGF5)
 structure LogicConfG17 = GroebnerFn (structure F = LogicConfGF17)
 structure LogicConfG101 = GroebnerFn (structure F = LogicConfGF101)
@@ -1218,42 +1218,51 @@ struct
 
   (* ---- Case 4: groebner-rat-vs-sympy ---- *)
 
-  fun monoToPy (m : int vector) : string =
+  fun monoToPy (m : MPoly.mono) : string =
     "(" ^ String.concatWith "," (Vector.foldr (fn (e, a) => Int.toString e :: a) [] m)
     ^ (if Vector.length m = 1 then ",)" else ")")
 
   fun ratPolyToPy (p : RatGroebner.poly) : string =
     "[" ^ String.concatWith ","
-      (List.map (fn (coeff, m) => "('" ^ RatField.toString coeff ^ "'," ^ monoToPy m ^ ")")
+      (List.map (fn (coeff, m) => "('" ^ MathAlg.RatField.toString coeff ^ "'," ^ monoToPy m ^ ")")
                 (RatGroebner.toTerms p)) ^ "]"
 
   fun ratBasisToPy (ps : RatGroebner.poly list) : string =
     "[" ^ String.concatWith "," (List.map ratPolyToPy ps) ^ "]"
 
-  fun verifyReducedRatBasis (basis : RatGroebner.poly list) : bool =
+  fun verifyReducedRatBasis (r : RatGroebner.ring, basis : RatGroebner.poly list) : bool =
     let
-      fun monoDiv (a : int vector, b : int vector) =
+      fun monoDiv (a : MPoly.mono, b : MPoly.mono) =
         let
           val n = Vector.length a
           fun go i = if i >= n then true else Vector.sub (a, i) <= Vector.sub (b, i) andalso go (i + 1)
         in n = Vector.length b andalso go 0 end
       val allMonic =
-        List.all (fn g => case RatGroebner.leadingTerm g of SOME (lc, _) => lc = RatField.one | NONE => false) basis
+        List.all (fn g => case RatGroebner.toTerms g of (lc, _) :: _ => lc = MathAlg.RatField.one | [] => false) basis
       val idx = ListPair.zip (List.tabulate (List.length basis, fn i => i), basis)
       val interRed =
         List.all (fn (i, gi) =>
           List.all (fn (j, gj) =>
             if i = j then true
-            else case RatGroebner.leadingTerm gj of
-              NONE => false
-            | SOME (_, lmJ) => List.all (fn (_, m) => not (monoDiv (lmJ, m))) (RatGroebner.toTerms gi)) idx) idx
+            else case RatGroebner.toTerms gj of
+              [] => false
+            | (_, lmJ) :: _ => List.all (fn (_, m) => not (monoDiv (lmJ, m))) (RatGroebner.toTerms gi)) idx) idx
       val spZero =
         List.all (fn (i, gi) =>
           List.all (fn (j, gj) =>
             if j <= i then true
             else
-              let val cert = RatGroebner.divmodWithCofactors (RatGroebner.sPolynomial (gi, gj), basis)
-              in RatGroebner.verifyCofactorCert cert andalso RatGroebner.isZeroPoly (#remainder cert) end) idx) idx
+              let
+                val (lcI, lmI) = hd (RatGroebner.toTerms gi)
+                val (lcJ, lmJ) = hd (RatGroebner.toTerms gj)
+                val lcmM = Vector.tabulate (Vector.length lmI, fn k => Int.max (Vector.sub (lmI, k), Vector.sub (lmJ, k)))
+                val mI = Vector.tabulate (Vector.length lmI, fn k => Vector.sub (lcmM, k) - Vector.sub (lmI, k))
+                val mJ = Vector.tabulate (Vector.length lmJ, fn k => Vector.sub (lcmM, k) - Vector.sub (lmJ, k))
+                val tI = RatGroebner.fromTerms (r, [(MathAlg.RatField.inv lcI, mI)])
+                val tJ = RatGroebner.fromTerms (r, [(MathAlg.RatField.inv lcJ, mJ)])
+                val sp = RatGroebner.sub (RatGroebner.mul (tI, gi), RatGroebner.mul (tJ, gj))
+                val cert = RatGroebner.divMod (sp, basis)
+              in RatGroebner.verifyCofactor cert andalso RatGroebner.isZero (#remainder cert) end) idx) idx
     in
       allMonic andalso interRed andalso spZero
     end
@@ -1262,10 +1271,10 @@ struct
     if not (wantCheck (c, "groebner-rat-vs-sympy")) then ()
     else
       let
-        fun rat (n, d) = RatField.divF (RatField.fromInt (IntInf.fromInt n), RatField.fromInt (IntInf.fromInt d))
-        fun ratI n = RatField.fromInt (IntInf.fromInt n)
+        fun rat (n, d) = MathAlg.RatField.divF (MathAlg.RatField.fromInt (IntInf.fromInt n), MathAlg.RatField.fromInt (IntInf.fromInt d))
+        fun ratI n = MathAlg.RatField.fromInt (IntInf.fromInt n)
         fun mkM xs = Vector.fromList xs
-        fun mkR (vs, ord) : RatGroebner.ring = {vars = Vector.fromList vs, order = ord}
+        fun mkR (vs, ord) : RatGroebner.ring = {spec = {vars = Vector.fromList vs}, order = ord}
         fun ordStr RatGroebner.Lex = "lex"
           | ordStr RatGroebner.GrLex = "grlex"
           | ordStr RatGroebner.GrevLex = "grevlex"
@@ -1321,28 +1330,29 @@ struct
         val solved =
           List.map
             (fn (nm, r, gens) =>
-               case RatGroebner.groebnerBasis RatGroebner.defaultBudget (r, gens) of
+               case RatGroebner.groebnerWith RatGroebner.defaultBudget (r, gens) of
                  RatGroebner.ReducedBasis {basis, ...} =>
                    let
-                     val invOk = verifyReducedRatBasis basis
+                     val invOk = verifyReducedRatBasis (r, basis)
                      val certOk =
                        List.all
                          (fn g =>
-                            let val cert = RatGroebner.divmodWithCofactors (g, basis)
-                            in RatGroebner.verifyCofactorCert cert andalso RatGroebner.isZeroPoly (#remainder cert) end)
+                            let val cert = RatGroebner.divMod (g, basis)
+                            in RatGroebner.verifyCofactor cert andalso RatGroebner.isZero (#remainder cert) end)
                          gens
                    in
                      (nm, r, gens, basis, invOk andalso certOk)
                    end
-               | RatGroebner.BasisBudgetExhausted _ => (nm, r, gens, [], false))
+               | RatGroebner.BudgetExhausted _ => (nm, r, gens, [], false))
             problems
 
         (* Elimination ideal check on circle parameterization *)
         val elimOk =
-          case RatGroebner.eliminationIdeal RatGroebner.defaultBudget (rCirc, 1, circGens) of
+          case RatGroebner.eliminateWith RatGroebner.defaultBudget (rCirc, circGens, 1) of
             RatGroebner.ReducedBasis {basis = [b], ...} =>
-              RatGroebner.equalPoly (b,
-                RatGroebner.fromTerms (rCirc, [(ratI 1, mkM [0, 2, 0]), (ratI 1, mkM [0, 0, 2]), (ratI (~1), mkM [0, 0, 0])]))
+              RatGroebner.toTerms b =
+                RatGroebner.toTerms
+                  (RatGroebner.fromTerms (rCirc, [(ratI 1, mkM [0, 2, 0]), (ratI 1, mkM [0, 0, 2]), (ratI (~1), mkM [0, 0, 0])]))
           | _ => false
 
         val offlineOk = List.all #5 solved andalso elimOk
@@ -1356,7 +1366,7 @@ struct
                   (List.map
                      (fn (nm, r, gens, basis, _) =>
                         let
-                          val vs = "[" ^ String.concatWith "," (Vector.foldr (fn (v, a) => ("'" ^ v ^ "'") :: a) [] (#vars r)) ^ "]"
+                          val vs = "[" ^ String.concatWith "," (Vector.foldr (fn (v, a) => ("'" ^ v ^ "'") :: a) [] (#vars (#spec r))) ^ "]"
                         in
                           "('" ^ nm ^ "', " ^ vs ^ ", '" ^ ordStr (#order r) ^ "', "
                           ^ ratBasisToPy gens ^ ", " ^ ratBasisToPy basis ^ ")"
@@ -1423,7 +1433,7 @@ struct
         fun f5 n = LogicConfGF5.fromInt (IntInf.fromInt n)
         fun f17 n = LogicConfGF17.fromInt (IntInf.fromInt n)
         fun f101 n = LogicConfGF101.fromInt (IntInf.fromInt n)
-        fun f2 n = Gf2Field.fromInt (IntInf.fromInt n)
+        fun f2 n = MathAlg.Gf2Field.fromInt (IntInf.fromInt n)
 
         fun g5PolyPy p =
           "[" ^ String.concatWith "," (List.map (fn (cf, m) => "(" ^ LogicConfGF5.toString cf ^ "," ^ monoToPy m ^ ")") (LogicConfG5.toTerms p)) ^ "]"
@@ -1432,42 +1442,42 @@ struct
         fun g101PolyPy p =
           "[" ^ String.concatWith "," (List.map (fn (cf, m) => "(" ^ LogicConfGF101.toString cf ^ "," ^ monoToPy m ^ ")") (LogicConfG101.toTerms p)) ^ "]"
         fun gf2PolyPy p =
-          "[" ^ String.concatWith "," (List.map (fn (cf, m) => "(" ^ Gf2Field.toString cf ^ "," ^ monoToPy m ^ ")") (Gf2Groebner.toTerms p)) ^ "]"
+          "[" ^ String.concatWith "," (List.map (fn (cf, m) => "(" ^ MathAlg.Gf2Field.toString cf ^ "," ^ monoToPy m ^ ")") (Gf2Groebner.toTerms p)) ^ "]"
 
         (* 1. Cyclic-3 over GF(5) GrevLex *)
-        val rC3_5 : LogicConfG5.ring = {vars = Vector.fromList ["x", "y", "z"], order = LogicConfG5.GrevLex}
+        val rC3_5 : LogicConfG5.ring = {spec = {vars = Vector.fromList ["x", "y", "z"]}, order = LogicConfG5.GrevLex}
         val gC3_5 = [
           LogicConfG5.fromTerms (rC3_5, [(f5 1, mkM [1,0,0]), (f5 1, mkM [0,1,0]), (f5 1, mkM [0,0,1])]),
           LogicConfG5.fromTerms (rC3_5, [(f5 1, mkM [1,1,0]), (f5 1, mkM [0,1,1]), (f5 1, mkM [1,0,1])]),
           LogicConfG5.fromTerms (rC3_5, [(f5 1, mkM [1,1,1]), (f5 (~1), mkM [0,0,0])])
         ]
         val bC3_5 =
-          case LogicConfG5.groebnerBasis LogicConfG5.defaultBudget (rC3_5, gC3_5) of
+          case LogicConfG5.groebnerWith LogicConfG5.defaultBudget (rC3_5, gC3_5) of
             LogicConfG5.ReducedBasis {basis, ...} => SOME basis | _ => NONE
 
         (* 2. Twisted cubic over GF(5) Lex *)
-        val rTc_5 : LogicConfG5.ring = {vars = Vector.fromList ["x", "y", "z"], order = LogicConfG5.Lex}
+        val rTc_5 : LogicConfG5.ring = {spec = {vars = Vector.fromList ["x", "y", "z"]}, order = LogicConfG5.Lex}
         val gTc_5 = [
           LogicConfG5.fromTerms (rTc_5, [(f5 1, mkM [0,1,0]), (f5 (~1), mkM [2,0,0])]),
           LogicConfG5.fromTerms (rTc_5, [(f5 1, mkM [0,0,1]), (f5 (~1), mkM [3,0,0])])
         ]
         val bTc_5 =
-          case LogicConfG5.groebnerBasis LogicConfG5.defaultBudget (rTc_5, gTc_5) of
+          case LogicConfG5.groebnerWith LogicConfG5.defaultBudget (rTc_5, gTc_5) of
             LogicConfG5.ReducedBasis {basis, ...} => SOME basis | _ => NONE
 
         (* 3. Katsura-3 over GF(17) GrevLex *)
-        val rK3_17 : LogicConfG17.ring = {vars = Vector.fromList ["x", "y", "z"], order = LogicConfG17.GrevLex}
+        val rK3_17 : LogicConfG17.ring = {spec = {vars = Vector.fromList ["x", "y", "z"]}, order = LogicConfG17.GrevLex}
         val gK3_17 = [
           LogicConfG17.fromTerms (rK3_17, [(f17 1, mkM [1,0,0]), (f17 2, mkM [0,1,0]), (f17 2, mkM [0,0,1]), (f17 (~1), mkM [0,0,0])]),
           LogicConfG17.fromTerms (rK3_17, [(f17 1, mkM [2,0,0]), (f17 2, mkM [0,2,0]), (f17 2, mkM [0,0,2]), (f17 (~1), mkM [1,0,0])]),
           LogicConfG17.fromTerms (rK3_17, [(f17 2, mkM [1,1,0]), (f17 2, mkM [0,1,1]), (f17 (~1), mkM [0,1,0])])
         ]
         val bK3_17 =
-          case LogicConfG17.groebnerBasis LogicConfG17.defaultBudget (rK3_17, gK3_17) of
+          case LogicConfG17.groebnerWith LogicConfG17.defaultBudget (rK3_17, gK3_17) of
             LogicConfG17.ReducedBasis {basis, ...} => SOME basis | _ => NONE
 
         (* 4. Cyclic-4 over GF(101) GrevLex *)
-        val rC4_101 : LogicConfG101.ring = {vars = Vector.fromList ["x", "y", "z", "w"], order = LogicConfG101.GrevLex}
+        val rC4_101 : LogicConfG101.ring = {spec = {vars = Vector.fromList ["x", "y", "z", "w"]}, order = LogicConfG101.GrevLex}
         val gC4_101 = [
           LogicConfG101.fromTerms (rC4_101, [(f101 1, mkM [1,0,0,0]), (f101 1, mkM [0,1,0,0]), (f101 1, mkM [0,0,1,0]), (f101 1, mkM [0,0,0,1])]),
           LogicConfG101.fromTerms (rC4_101, [(f101 1, mkM [1,1,0,0]), (f101 1, mkM [0,1,1,0]), (f101 1, mkM [0,0,1,1]), (f101 1, mkM [1,0,0,1])]),
@@ -1475,11 +1485,11 @@ struct
           LogicConfG101.fromTerms (rC4_101, [(f101 1, mkM [1,1,1,1]), (f101 (~1), mkM [0,0,0,0])])
         ]
         val bC4_101 =
-          case LogicConfG101.groebnerBasis LogicConfG101.defaultBudget (rC4_101, gC4_101) of
+          case LogicConfG101.groebnerWith LogicConfG101.defaultBudget (rC4_101, gC4_101) of
             LogicConfG101.ReducedBasis {basis, ...} => SOME basis | _ => NONE
 
         (* 5. GF(2) reduced basis + elimination ideal *)
-        val rGf2 : Gf2Groebner.ring = {vars = Vector.fromList ["x", "y", "z"], order = Gf2Groebner.Lex}
+        val rGf2 : Gf2Groebner.ring = {spec = {vars = Vector.fromList ["x", "y", "z"]}, order = Gf2Groebner.Lex}
         val gGf2 = [
           Gf2Groebner.fromTerms (rGf2, [(f2 1, mkM [2,0,0]), (f2 1, mkM [1,0,0])]),
           Gf2Groebner.fromTerms (rGf2, [(f2 1, mkM [0,2,0]), (f2 1, mkM [0,1,0])]),
@@ -1488,7 +1498,7 @@ struct
           Gf2Groebner.fromTerms (rGf2, [(f2 1, mkM [1,1,0]), (f2 1, mkM [0,0,1])])
         ]
         val bGf2 =
-          case Gf2Groebner.groebnerBasis Gf2Groebner.defaultBudget (rGf2, gGf2) of
+          case Gf2Groebner.groebnerWith Gf2Groebner.defaultBudget (rGf2, gGf2) of
             Gf2Groebner.ReducedBasis {basis, ...} => SOME basis | _ => NONE
 
         (* 6. F2 Boolean-ring SAT equivalence vs Sat.solveCdcl *)
@@ -1496,29 +1506,34 @@ struct
           let
             val nv = #numVars cnf
             val r : Gf2Groebner.ring = {
-              vars = Vector.tabulate (nv, fn i => "x" ^ Int.toString (i + 1)),
+              spec = {vars = Vector.tabulate (nv, fn i => "x" ^ Int.toString (i + 1))},
               order = Gf2Groebner.GrevLex
             }
-            val oneP = Gf2Groebner.constPoly (r, Gf2Field.one)
+            val oneP = Gf2Groebner.one r
+            fun gf2Var i =
+              Gf2Groebner.fromTerms (r, [(MathAlg.Gf2Field.one, Vector.tabulate (nv, fn k => if k = i then 1 else 0))])
             val fp = List.tabulate (nv, fn i =>
-              let val xi = Gf2Groebner.varPoly (r, i)
-              in Gf2Groebner.addPoly (Gf2Groebner.mulPoly (xi, xi), xi) end)
+              let val xi = gf2Var i
+              in Gf2Groebner.add (Gf2Groebner.mul (xi, xi), xi) end)
             fun litF l =
-              if l > 0 then Gf2Groebner.addPoly (Gf2Groebner.varPoly (r, l - 1), oneP)
-              else Gf2Groebner.varPoly (r, (~l) - 1)
+              if l > 0 then Gf2Groebner.add (gf2Var (l - 1), oneP)
+              else gf2Var ((~l) - 1)
             val cp = List.tabulate (Vector.length (#clauses cnf), fn i =>
-              Vector.foldl (fn (l, acc) => Gf2Groebner.mulPoly (acc, litF l)) oneP (Vector.sub (#clauses cnf, i)))
+              Vector.foldl (fn (l, acc) => Gf2Groebner.mul (acc, litF l)) oneP (Vector.sub (#clauses cnf, i)))
             val gens = fp @ cp
           in
-            case Gf2Groebner.groebnerBasis Gf2Groebner.defaultBudget (r, gens) of
+            case Gf2Groebner.groebnerWith Gf2Groebner.defaultBudget (r, gens) of
               Gf2Groebner.ReducedBasis {basis, ...} =>
                 let
-                  val isU = (case basis of [b] => Gf2Groebner.equalPoly (b, oneP) | _ => false)
+                  val isU = (case basis of [b] => Gf2Groebner.toTerms b = Gf2Groebner.toTerms oneP | _ => false)
                   val certOk =
                     if isU then
-                      case Gf2Groebner.idealMembership Gf2Groebner.defaultBudget (r, gens, oneP) of
-                        (true, SOME ct) => Gf2Groebner.verifyCofactorCert ct andalso Gf2Groebner.isZeroPoly (#remainder ct)
-                      | _ => false
+                      let val ct = Gf2Groebner.divMod (oneP, basis)
+                      in
+                        Gf2Groebner.isMember (basis, oneP)
+                        andalso Gf2Groebner.verifyCofactor ct
+                        andalso Gf2Groebner.isZero (#remainder ct)
+                      end
                     else true
                 in (not isU, certOk) end
             | _ => (false, false)

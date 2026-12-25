@@ -407,22 +407,22 @@ struct
 
       (* Continued fractions and bestAppr / bestApprPade *)
       let
-        val cf355 = PF.contFracRat (q (355, 113))
-        val convsAll = PF.contFracPnqn (cf355, true)
-        val convLast = PF.contFracPnqn (cf355, false)
+        val cf355 = ArithFn.contFracRat (q (355, 113))
+        val convsAll = ArithFn.contFracPnqn (cf355, true)
+        val convLast = ArithFn.contFracPnqn (cf355, false)
         val piBall = RB.fromRational 256 (R.make (zs "314159265358979323846", zs "100000000000000000000"))
-        val cfPi = PF.contFracBall (piBall, 6)
+        val cfPi = BallAnalysis.contFracBall (piBall, 6)
 
         (* exp(x) = sum_{k=0}^6 x^k / k! *)
         fun fact (k : int) : IntInf.int =
           if k <= 1 then z 1 else IntInf.* (z k, fact (k - 1))
         val expSeries = Vector.tabulate (7, fn k => R.make (z 1, fact k))
-        val (padeP, padeQ) = PF.bestApprPade {series = expSeries, numDeg = 3, denDeg = 3}
+        val (padeP, padeQ) = RatFunc.bestApprPade {series = expSeries, numDeg = 3, denDeg = 3}
         val expPoly = RP.fromCoeffs expSeries
         val padeDiff = RP.sub (padeP, RP.mul (padeQ, expPoly))
       in
         Expect.that ("pf-contFracRat-355-113", cf355 = [z 3, z 7, z 16]);
-        Expect.that ("pf-contFracRat-0", PF.contFracRat R.zero = [z 0]);
+        Expect.that ("pf-contFracRat-0", ArithFn.contFracRat R.zero = [z 0]);
         Expect.that ("pf-contFracPnqn-all",
           convsAll = [(z 3, z 1), (z 22, z 7), (z 355, z 113)]);
         Expect.that ("pf-contFracPnqn-last",
@@ -430,28 +430,28 @@ struct
         Expect.that ("pf-contFracBall-pi",
           cfPi = [z 3, z 7, z 15, z 1, z 292, z 1]);
         Expect.eq R.toString ("pf-bestAppr-pi-10", q (22, 7),
-          fn () => PF.bestAppr (piBall, z 10));
+          fn () => BallAnalysis.bestAppr (piBall, z 10));
         Expect.eq R.toString ("pf-bestAppr-pi-200", q (355, 113),
-          fn () => PF.bestAppr (piBall, z 200));
+          fn () => BallAnalysis.bestAppr (piBall, z 200));
         Expect.eq R.toString ("pf-bestAppr-pi-1", q (3, 1),
-          fn () => PF.bestAppr (piBall, z 1));
+          fn () => BallAnalysis.bestAppr (piBall, z 1));
         expectMathError ("pf-bestAppr-domain", MathError.Domain,
-          fn () => PF.bestAppr (piBall, z 0));
+          fn () => BallAnalysis.bestAppr (piBall, z 0));
         Expect.that ("pf-pade-exp-degs",
           RP.degree padeP <= 3 andalso RP.degree padeQ <= 3 andalso
           not (R.isZero (RP.coeff (padeQ, 0))));
         Expect.that ("pf-pade-exp-order7",
           List.all (fn k => R.isZero (RP.coeff (padeDiff, k))) [0, 1, 2, 3, 4, 5, 6]);
         expectMathError ("pf-pade-negdeg", MathError.Domain,
-          fn () => PF.bestApprPade {series = expSeries, numDeg = ~1, denDeg = 2});
+          fn () => RatFunc.bestApprPade {series = expSeries, numDeg = ~1, denDeg = 2});
         expectMathError ("pf-pade-short", MathError.Precision,
-          fn () => PF.bestApprPade {series = Vector.fromList [R.one, R.one], numDeg = 2, denDeg = 2});
+          fn () => RatFunc.bestApprPade {series = Vector.fromList [R.one, R.one], numDeg = 2, denDeg = 2});
         expectMathError ("pf-pade-reg-singular", MathError.Singular,
-          fn () => PF.bestApprPade {series = Vector.fromList [R.zero, R.zero, R.one], numDeg = 1, denDeg = 1});
+          fn () => RatFunc.bestApprPade {series = Vector.fromList [R.zero, R.zero, R.one], numDeg = 1, denDeg = 1});
         (* log(1+x) = x - x^2/2 + x^3/3 - x^4/4 + x^5/5 - x^6/6 *)
         let
           val logSeries = Vector.fromList [q (0, 1), q (1, 1), q (~1, 2), q (1, 3), q (~1, 4), q (1, 5), q (~1, 6)]
-          val (lp, lq) = PF.bestApprPade {series = logSeries, numDeg = 2, denDeg = 2}
+          val (lp, lq) = RatFunc.bestApprPade {series = logSeries, numDeg = 2, denDeg = 2}
           val logDiff = RP.sub (lp, RP.mul (lq, RP.fromCoeffs logSeries))
         in
           Expect.that ("pf-pade-log-degs",

@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`RAT_FUNC_CTX`](../sig/RAT_FUNC_CTX.md) |
 | Status | required |
-| Members | 13 |
+| Members | 14 |
 | Tests | not listed |
 | Source | [lib/math/poly/rat\_func.sml](../../../../../lib/math/poly/rat_func.sml) |
 
@@ -24,6 +24,7 @@ What each means is on [`RAT_FUNC_CTX`](../sig/RAT_FUNC_CTX.md); the types are th
 | --- | --- | --- |
 | type | [`rfrac`](../sig/RAT_FUNC_CTX.md#type-rfrac) | *a type of its own* |
 | val | [`add`](../sig/RAT_FUNC_CTX.md#val-add) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a rfrac * 'a rfrac -> 'a rfrac` |
+| val | [`bestApprPade`](../sig/RAT_FUNC_CTX.md#val-bestapprpade) | `{denDeg : int, numDeg : int, series : Rational.t vector} -> RatPoly.t * RatPoly.t` |
 | val | [`denominator`](../sig/RAT_FUNC_CTX.md#val-denominator) | `'a rfrac -> 'a vector` |
 | val | [`deriv`](../sig/RAT_FUNC_CTX.md#val-deriv) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a rfrac -> 'a rfrac` |
 | val | [`divF`](../sig/RAT_FUNC_CTX.md#val-divf) | `{divF : 'a * 'a -> 'a, fromRational : Rational.t -> 'a, inv : 'a -> 'a, ring : {add : 'a * 'a -> 'a, characteristic : IntInf.int, compare : 'a * 'a -> order, equal : 'a * 'a -> bool, fromInt : IntInf.int -> 'a, invOpt : 'a -> 'a option, isCommutative : bool, isZero : 'a -> bool, mul : 'a * 'a -> 'a, name : string, neg : 'a -> 'a, one : 'a, sub : 'a * 'a -> 'a, toString : 'a -> string, zero : 'a}} -> 'a rfrac * 'a rfrac -> 'a rfrac` |

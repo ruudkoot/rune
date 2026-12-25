@@ -4340,9 +4340,9 @@ struct
   fun bestappr (c : PariGen.ctx) (xs : args) : PariGen.gen =
     case xs of
         [gx] =>
-          ratToGen (PolyFactor.bestAppr (PariGen.toRealBall (c, gx), IntInf.fromInt 1000000))
+          ratToGen (BallAnalysis.bestAppr (PariGen.toRealBall (c, gx), IntInf.fromInt 1000000))
       | [gx, gb] =>
-          ratToGen (PolyFactor.bestAppr (PariGen.toRealBall (c, gx), asInt "bestappr" gb))
+          ratToGen (BallAnalysis.bestAppr (PariGen.toRealBall (c, gx), asInt "bestappr" gb))
       | _ => argErr ("bestappr", "expected (x) or (x, B)")
 
   fun bestapprPade (_ : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -4364,7 +4364,7 @@ struct
                   else asRat "bestapprPade" (Vector.sub (cs, i - valn)))
                 val denDeg = case gbOpt of SOME b => b | NONE => len div 2
                 val numDeg = Int.max (0, len - 1 - denDeg)
-                val (numP, denP) = PolyFactor.bestApprPade {series = rats, numDeg = numDeg, denDeg = denDeg}
+                val (numP, denP) = RatFunc.bestApprPade {series = rats, numDeg = numDeg, denDeg = denDeg}
               in
                 PariGen.GRFrac (v, ratPolyToGen (v, numP), ratPolyToGen (v, denP))
               end
@@ -4533,8 +4533,8 @@ struct
       val qs =
         case gx of
             PariGen.GInt n => [n]
-          | PariGen.GFrac r => PolyFactor.contFracRat r
-          | PariGen.GReal b => PolyFactor.contFracBall (b, Option.getOpt (nmaxOpt, 32))
+          | PariGen.GFrac r => ArithFn.contFracRat r
+          | PariGen.GReal b => BallAnalysis.contFracBall (b, Option.getOpt (nmaxOpt, 32))
           | _ => argErr ("contfrac", "expected t_INT, t_FRAC, or t_REAL")
       val qs2 = case nmaxOpt of SOME k => if List.length qs > k then List.take (qs, k) else qs | NONE => qs
     in
@@ -4549,7 +4549,7 @@ struct
           | [a, gf] => (a, asBoolFlag "contfracpnqn" gf)
           | _ => argErr ("contfracpnqn", "expected (v) or (v, flag)")
       val terms = List.map (asInt "contfracpnqn") (asVecList "contfracpnqn" gx)
-      val pqs = PolyFactor.contFracPnqn (terms, flag)
+      val pqs = ArithFn.contFracPnqn (terms, flag)
       val col0 = Vector.fromList (List.map (fn (p, _) => PariGen.GInt p) pqs)
       val col1 = Vector.fromList (List.map (fn (_, q) => PariGen.GInt q) pqs)
     in
@@ -6711,7 +6711,7 @@ struct
       val w = Vector.map (fn x => PariGen.toComplexBall (c, x)) (asVec "fft" gw)
       val v = Vector.map (fn x => PariGen.toComplexBall (c, x)) (asVec "fft" gv)
     in
-      PariGen.GVec (Vector.map cballToGen (PolyCtx.fft (#bitPrec c) (w, v)))
+      PariGen.GVec (Vector.map cballToGen (BallAnalysis.fft (#bitPrec c) (w, v)))
     end
 
   fun fftinv (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -6720,7 +6720,7 @@ struct
       val w = Vector.map (fn x => PariGen.toComplexBall (c, x)) (asVec "fftinv" gw)
       val v = Vector.map (fn x => PariGen.toComplexBall (c, x)) (asVec "fftinv" gv)
     in
-      PariGen.GVec (Vector.map cballToGen (PolyCtx.fftInv (#bitPrec c) (w, v)))
+      PariGen.GVec (Vector.map cballToGen (BallAnalysis.fftInv (#bitPrec c) (w, v)))
     end
 
   fun extractVarAndIntArg (oper : string) (xs : args) : int * string =
@@ -7692,7 +7692,7 @@ struct
       if isIntMatGen gx then
         intMatToGen (Lattice.lll {delta = delta, removeDeps = (flag = 1 orelse flag = 8)} (genToIntMat "qflll" gx))
       else
-        intMatToGen (Lattice.lllBall {prec = #bitPrec c, delta = delta} (genToRealMat c "qflll" gx))
+        intMatToGen (Lattice.lllBall (#bitPrec c) {delta = delta} (genToRealMat c "qflll" gx))
     end
 
   fun qflllgram (_ : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -7714,7 +7714,7 @@ struct
           | _ => argErr ("lindep", "expected (v) or (v, flag)")
       val cbv = Vector.map (fn x => PariGen.toComplexBall (c, x)) (asVec "lindep" gv)
     in
-      PariGen.GCol (Vector.map PariGen.GInt (Lattice.linDep {prec = #bitPrec c, bitDrop = bitOpt} cbv))
+      PariGen.GCol (Vector.map PariGen.GInt (Lattice.linDep (#bitPrec c) {bitDrop = bitOpt} cbv))
     end
 
   fun algdep (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -7726,7 +7726,7 @@ struct
               let val b0 = asSmallInt "algdep" gb
               in (a, b, if b0 <= 0 then NONE else SOME b0) end
           | _ => argErr ("algdep", "expected (z, k) or (z, k, flag)")
-      val ip = Lattice.algDep {prec = #bitPrec c, degree = asSmallInt "algdep" gk, bitDrop = bitOpt}
+      val ip = Lattice.algDep (#bitPrec c) {degree = asSmallInt "algdep" gk, bitDrop = bitOpt}
                               (PariGen.toComplexBall (c, gz))
     in
       intPolyToGen ("x", ip)
@@ -7953,13 +7953,13 @@ struct
     in PariGen.GVec (Vector.fromList [PariGen.GInt (IntInf.fromInt pos), PariGen.GInt (IntInf.fromInt neg)]) end
 
   fun qfcholesky (c : PariGen.ctx) (xs : args) : PariGen.gen =
-    case QuadForm.cholesky (#bitPrec c) (genToRealMat c "qfcholesky" (expect1 "qfcholesky" xs)) of
+    case BallLinAlg.cholesky (#bitPrec c) (genToRealMat c "qfcholesky" (expect1 "qfcholesky" xs)) of
         SOME r => realMatToGen r
       | NONE => PariGen.GInt (IntInf.fromInt 0)
 
   fun qfjacobi (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
-      val {values, vectors} = QuadForm.jacobi (#bitPrec c) (genToRealMat c "qfjacobi" (expect1 "qfjacobi" xs))
+      val {values, vectors} = BallLinAlg.jacobi (#bitPrec c) (genToRealMat c "qfjacobi" (expect1 "qfjacobi" xs))
     in
       PariGen.GVec (Vector.fromList [PariGen.GCol (Vector.map PariGen.GReal values), realMatToGen vectors])
     end
@@ -7992,7 +7992,7 @@ struct
   fun matqr (c : PariGen.ctx) (xs : args) : PariGen.gen =
     let
       val gm = case xs of [a] => a | [a, _] => a | _ => argErr ("matqr", "expected (x) or (x, flag)")
-      val {q, r} = QuadForm.matQr (#bitPrec c) (genToComplexMat c "matqr" gm)
+      val {q, r} = BallLinAlg.matQr (#bitPrec c) (genToComplexMat c "matqr" gm)
     in
       PariGen.GVec (Vector.fromList [complexMatToGen q, complexMatToGen r])
     end
@@ -8003,7 +8003,7 @@ struct
       val uMat = case gu of PariGen.GMat _ => genToComplexMat c "mathouseholder" gu
                           | PariGen.GCol v => BallLinAlg.complexFromRows (Vector.map (fn x => Vector.fromList [PariGen.toComplexBall (c, x)]) v)
                           | _ => argErr ("mathouseholder", "expected vector or matrix")
-      val res = QuadForm.matHouseholder (#bitPrec c) (genToComplexMat c "mathouseholder" gq, uMat)
+      val res = BallLinAlg.matHouseholder (#bitPrec c) (genToComplexMat c "mathouseholder" gq, uMat)
     in
       case gu of
           PariGen.GCol _ =>
@@ -8018,7 +8018,7 @@ struct
             [a] => (a, false)
           | [a, gf] => (a, asBoolFlag "mateigen" gf)
           | _ => argErr ("mateigen", "expected (x) or (x, flag)")
-      val {values, vectors} = QuadForm.matEigen (#bitPrec c) (genToComplexMat c "mateigen" gm)
+      val {values, vectors} = BallLinAlg.matEigen (#bitPrec c) (genToComplexMat c "mateigen" gm)
     in
       if flag then PariGen.GVec (Vector.fromList [PariGen.GCol (Vector.fromList (List.map cballToGen values)), complexMatToGen vectors])
       else complexMatToGen vectors
@@ -8034,7 +8034,7 @@ struct
           | _ => asVec "norml2" gv
       val cbs = Vector.map (fn x => PariGen.toComplexBall (c, x)) vec
     in
-      PariGen.GReal (QuadForm.normL2 (#bitPrec c) cbs)
+      PariGen.GReal (BallLinAlg.normL2 (#bitPrec c) cbs)
     end
 
   fun normlp (c : PariGen.ctx) (xs : args) : PariGen.gen =
@@ -8049,7 +8049,7 @@ struct
           | _ => argErr ("normlp", "expected (x) or (x, p)")
       val cbs = Vector.map (fn x => PariGen.toComplexBall (c, x)) (asVec "normlp" gv)
     in
-      PariGen.GReal (QuadForm.normLp (#bitPrec c) (cbs, pOpt))
+      PariGen.GReal (BallLinAlg.normLp (#bitPrec c) (cbs, pOpt))
     end
 
   (* ---- Set and Vector utilities (15 functions) ---- *)

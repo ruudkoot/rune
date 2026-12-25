@@ -41,18 +41,24 @@ struct
     if Int.< (v, lo) then lo else if Int.> (v, hi) then hi else v
 
   fun checkPrec (prec : int) : unit =
-    if Int.< (prec, 1) orelse Int.> (prec, BigFloat.maxPrecBits) then
-      raise RealInf.PrecisionLimit ("precision out of bounds: " ^ Int.toString prec)
+    if Int.< (prec, 1) then
+      MathError.raiseError (MathError.Precision, "ComplexInf",
+        "precision out of bounds: " ^ Int.toString prec)
+    else if Int.> (prec, BigFloat.maxPrecBits) then
+      MathError.raiseError (MathError.Budget, "ComplexInf",
+        "precision exceeds maxPrecBits: " ^ Int.toString prec)
     else ()
 
   fun checkBudget (maxBits : int) : unit =
     if Int.< (maxBits, 1) orelse Int.> (maxBits, BigFloat.maxPrecBits) then
-      raise RealInf.PrecisionLimit ("maxBits budget out of bounds: " ^ Int.toString maxBits)
+      MathError.raiseError (MathError.Budget, "ComplexInf",
+        "maxBits budget out of bounds: " ^ Int.toString maxBits)
     else ()
 
   fun checkDigits (lo : int, d : int) : unit =
     if Int.< (d, lo) orelse Int.> (d, maxFmtDigits) then
-      raise RealInf.PrecisionLimit ("digits out of bounds: " ^ Int.toString d)
+      MathError.raiseError (MathError.Domain, "ComplexInf",
+        "digits out of bounds: " ^ Int.toString d)
     else ()
 
   fun depthOf (ExactGaussRat _) : int = 0
@@ -61,7 +67,8 @@ struct
 
   fun checkDepth (d : int) : int =
     if Int.> (d, maxDagDepth) then
-      raise RealInf.PrecisionLimit ("DAG depth limit exceeded: " ^ Int.toString d)
+      MathError.raiseError (MathError.Budget, "ComplexInf",
+        "DAG depth limit exceeded: " ^ Int.toString d)
     else d
 
   fun intInfBits (n : IntInf.int) : int =
@@ -136,7 +143,8 @@ struct
             val nextDepth = Int.+ (savedDepth, 1)
             val () =
               if Int.> (nextDepth, maxDagDepth) then
-                raise RealInf.PrecisionLimit ("DAG depth exceeds maxDagDepth: " ^ Int.toString nextDepth)
+                MathError.raiseError (MathError.Budget, "ComplexInf.eval",
+                  "DAG depth exceeds maxDagDepth: " ^ Int.toString nextDepth)
               else
                 evalDepth := nextDepth
             fun run () =
@@ -164,12 +172,8 @@ struct
                         case budgetOpt of
                           SOME cap => Int.min (cap, prec)
                         | NONE => prec
-                      val rb =
-                        (RealInf.approxBall w rePart)
-                        handle BigFloat.BudgetError msg => raise RealInf.PrecisionLimit msg
-                      val ib =
-                        (RealInf.approxBall w imPart)
-                        handle BigFloat.BudgetError msg => raise RealInf.PrecisionLimit msg
+                      val rb = RealInf.approxBall w rePart
+                      val ib = RealInf.approxBall w imPart
                       val res = updateCache (cache, w, ComplexBall.rect (rb, ib))
                     in
                       trimToPrec (prec, res)
@@ -186,7 +190,8 @@ struct
             val nextDepth = Int.+ (savedDepth, 1)
             val () =
               if Int.> (nextDepth, maxDagDepth) then
-                raise RealInf.PrecisionLimit ("DAG depth exceeds maxDagDepth: " ^ Int.toString nextDepth)
+                MathError.raiseError (MathError.Budget, "ComplexInf.eval",
+                  "DAG depth exceeds maxDagDepth: " ^ Int.toString nextDepth)
               else
                 evalDepth := nextDepth
             fun run () =
@@ -230,9 +235,7 @@ struct
                             Int.min (maxWork, Int.max (initEvalPrec, effPrec))
                       fun loop (w : int, indetStreak : int) : ComplexBall.t =
                         let
-                          val raw =
-                            (eval budgetOpt w)
-                            handle BigFloat.BudgetError msg => raise RealInf.PrecisionLimit msg
+                          val raw = eval budgetOpt w
                           val best = updateCache (cache, w, raw)
                         in
                           if meetsTarget (effPrec, best) then
@@ -505,7 +508,7 @@ struct
           let
             val wp = Int.min (BigFloat.maxPrecBits, Int.+ (w, 32))
             val tol = Int.min (wp, Int.+ (w, 16))
-            val opts = {prec = wp, tolBits = tol, maxIters = 128}
+            val opts = {tolBits = tol, maxIters = 128}
             val (startBox, usedCached) =
               case !cache of
                 SOME (_, prevB) =>
@@ -513,7 +516,7 @@ struct
                   else (box, false)
               | NONE => (box, false)
             fun runBox bx =
-              case BallCalc.refinePolyRootComplex opts (coeffs, bx) of
+              case BallCalc.refinePolyRootComplex wp opts (coeffs, bx) of
                 BallCalc.UniqueRoot b => b
               | BallCalc.Uncertified b => b
               | BallCalc.NoRoot => ComplexBall.indeterminate
@@ -542,14 +545,13 @@ struct
             val aB = evalNode bOpt endWp a
             val bB = evalNode bOpt endWp b
             val opts = {
-              prec = w,
               relTolBits = w,
               absTolBits = w,
               maxEvals = 16384,
               maxDepth = 16
             }
           in
-            BallCalc.integrateComplex opts (f, aB, bB)
+            BallCalc.integrateComplex w opts (f, aB, bB)
           end,
         depth = d
       }
@@ -670,7 +672,8 @@ struct
   fun divide (z : t, w : t) : t =
     case (z, w) of
       (_, ExactGaussRat (c, d)) =>
-        if Rational.isZero c andalso Rational.isZero d then raise Div
+        if Rational.isZero c andalso Rational.isZero d then
+          MathError.raiseError (MathError.DivByZero, "ComplexInf./", "division by zero")
         else
           (case z of
              ExactGaussRat (a, b) =>
@@ -693,7 +696,8 @@ struct
   fun inv (z : t) : t =
     case z of
       ExactGaussRat (a, b) =>
-        if Rational.isZero a andalso Rational.isZero b then raise Div
+        if Rational.isZero a andalso Rational.isZero b then
+          MathError.raiseError (MathError.DivByZero, "ComplexInf.inv", "division by zero")
         else
           let val den = Rational.+ (Rational.* (a, a), Rational.* (b, b))
           in ExactGaussRat (Rational./ (a, den), Rational./ (Rational.~ b, den)) end
@@ -735,7 +739,9 @@ struct
       case z of
         ExactGaussRat (qr, qi) =>
           if Rational.isZero qr andalso Rational.isZero qi then
-            if IntInf.compare (n, z0) = LESS then raise Div else zero
+            if IntInf.compare (n, z0) = LESS then
+              MathError.raiseError (MathError.DivByZero, "ComplexInf.powInt", "zero raised to negative power")
+            else zero
           else if qr = Rational.one andalso Rational.isZero qi then one
           else if IntInf.compare (IntInf.abs n, IntInf.fromInt maxRatPowExp) <> GREATER andalso
                   IntInf.compare (IntInf.* (IntInf.abs n, IntInf.fromInt (gaussBits (qr, qi))),
@@ -836,8 +842,8 @@ struct
               val roundRes =
                 let val yBall = RealBall.mul wp (b, RealBall.fromIntInf pow10)
                 in SOME (RealBall.roundInt yBall) end
-                handle BigFloat.BudgetError _ => NONE
-                     | RealInf.PrecisionLimit _ => NONE
+                handle MathError.Error {kind = MathError.Budget, ...} => NONE
+                     | MathError.Error {kind = MathError.Precision, ...} => NONE
             in
               case roundRes of
                 NONE => CompBall (snapNearZero b)
@@ -874,8 +880,8 @@ struct
               end
             else CompBall (snapNearZero b)
           end
-          handle BigFloat.BudgetError _ => CompBall (snapNearZero b)
-               | RealInf.PrecisionLimit _ => CompBall (snapNearZero b)
+          handle MathError.Error {kind = MathError.Budget, ...} => CompBall (snapNearZero b)
+               | MathError.Error {kind = MathError.Precision, ...} => CompBall (snapNearZero b)
       in
         res
       end
@@ -1517,7 +1523,8 @@ struct
   fun lgamma (z : t) : t = mkUnary SpecialBall.lgammaComplex z
   fun digamma (z : t) : t = mkUnary SpecialBall.digammaComplex z
   fun polygamma (n : int, z : t) : t =
-    if Int.< (n, 0) then raise Domain
+    if Int.< (n, 0) then
+      MathError.raiseError (MathError.Domain, "ComplexInf.polygamma", "order must be non-negative")
     else mkUnary (fn wp => fn b => SpecialBall.polygammaComplex wp (n, b)) z
   fun beta (a : t, b : t) : t = mkBinary SpecialBall.betaComplex (a, b)
   fun risingFactorial (z : t, n : int) : t =
@@ -1531,7 +1538,8 @@ struct
   fun erfi (z : t) : t = mkUnary SpecialBall.erfiComplex z
   fun expIntE1 (z : t) : t = mkUnary SpecialBall.expIntE1 z
   fun expIntEn (n : int, z : t) : t =
-    if Int.< (n, 0) then raise Domain
+    if Int.< (n, 0) then
+      MathError.raiseError (MathError.Domain, "ComplexInf.expIntEn", "order must be non-negative")
     else mkUnary (fn wp => fn b => SpecialBall.expIntEn wp (n, b)) z
 
   fun zeta (s : t) : t = mkUnary SpecialBall.zetaComplex s

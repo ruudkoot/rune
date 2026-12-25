@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 59 of 59 entries documented |
+| Documentation | 58 of 58 entries documented |
 | Tests | not listed |
 | Source | [lib/math/realinf/big\_float\_sig.sml](../../../../../lib/math/realinf/big_float_sig.sml) |
 
@@ -28,9 +28,11 @@ Every finite nonzero value is normalized as `man * 2^exp` with odd `man` and
 unbounded `exp : IntInf.int`. Arithmetic operations never rely on hidden
 global precision state.
 
+**Equivalents** MPFR `mpfr_t`; FLINT `arf_t`.
+
 ## Contents
 
-[Types and exceptions](#types-and-exceptions) &middot;
+[Types](#types) &middot;
 [Operational defaults](#operational-defaults) &middot;
 [Constants and constructors](#constants-and-constructors) &middot;
 [Classification, inspection and ordering](#classification-inspection-and-ordering) &middot;
@@ -56,7 +58,6 @@ sig
     | <a href="#con-classposinf">ClassPosInf</a>
     | <a href="#con-classneginf">ClassNegInf</a>
     | <a href="#con-classnan">ClassNan</a>
-  exception <a href="#exn-budgeterror">BudgetError</a> of string
   val <a href="#val-maxprecbits">maxPrecBits</a> : int
   val <a href="#val-maxexpbits">maxExpBits</a> : IntInf.int
   val <a href="#val-zero">zero</a> : t
@@ -115,7 +116,7 @@ sig
 end
 </pre>
 
-## Types and exceptions
+## Types
 
 ### <a name="type-t"></a>`t`
 
@@ -166,14 +167,6 @@ Value classification of a [`BigFloat.t`](#type-t).
 | <a name="con-classposinf"></a>`ClassPosInf` |  | Positive infinity. |
 | <a name="con-classneginf"></a>`ClassNegInf` |  | Negative infinity. |
 | <a name="con-classnan"></a>`ClassNan` |  | Not a number. |
-
-### <a name="exn-budgeterror"></a>`BudgetError`
-
-```sml
-exception BudgetError of string
-```
-
-Raised on invalid precision (`prec < 1`) or resource budget violations.
 
 ## Operational defaults
 
@@ -293,7 +286,7 @@ val fromRational : int * rounding * Rational.t -> t
 
 `fromRational (prec, mode, q)` rounds exact rational `q` once to `prec` bits in `mode`.
 
-**Raises** [`BudgetError`](#exn-budgeterror) if `prec < 1` or `prec > maxPrecBits`.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `Precision` or `Budget` if `prec < 1` or `prec > maxPrecBits`.
 
 ### <a name="val-fromstring"></a>`fromString`
 
@@ -355,7 +348,7 @@ val sign : t -> int
 
 `sign x` returns `~1`, `0`, or `1` as `x` is negative, zero, or positive.
 
-**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `x` is `NaN`.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `x` is `NaN`.
 
 ### <a name="val-tomanexp"></a>`toManExp`
 
@@ -418,7 +411,7 @@ val compare : t * t -> order
 
 `compare (x, y)` compares two non-`NaN` floats totally.
 
-**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if either operand is `NaN`.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if either operand is `NaN`.
 
 ### <a name="val-lt"></a>`lt`
 
@@ -502,7 +495,7 @@ val round : int * rounding * t -> t
 
 `round (prec, mode, x)` rounds `x` once to `prec` significant bits using `mode`.
 
-**Raises** [`BudgetError`](#exn-budgeterror) if `prec < 1` or `prec > maxPrecBits`.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `Precision` or `Budget` if `prec < 1` or `prec > maxPrecBits`.
 
 ### <a name="val-add"></a>`add`
 
@@ -578,7 +571,7 @@ val floor : t -> IntInf.int
 
 `floor x` returns the greatest integer `<= x`.
 
-**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `x` is not finite.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `x` is not finite, or `Budget` if exponent exceeds [`maxPrecBits`](#val-maxprecbits).
 
 ### <a name="val-ceil"></a>`ceil`
 
@@ -588,7 +581,7 @@ val ceil : t -> IntInf.int
 
 `ceil x` returns the least integer `>= x`.
 
-**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `x` is not finite.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `x` is not finite, or `Budget` if exponent exceeds [`maxPrecBits`](#val-maxprecbits).
 
 ### <a name="val-trunc"></a>`trunc`
 
@@ -598,7 +591,7 @@ val trunc : t -> IntInf.int
 
 `trunc x` rounds finite `x` toward zero to an [`IntInf.int`](../../../basis/sig/INTEGER.md#type-int).
 
-**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `x` is not finite.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `x` is not finite, or `Budget` if exponent exceeds [`maxPrecBits`](#val-maxprecbits).
 
 ### <a name="val-roundint"></a>`roundInt`
 
@@ -608,7 +601,7 @@ val roundInt : t -> IntInf.int
 
 `roundInt x` rounds finite `x` to nearest integer, ties to even.
 
-**Raises** [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `x` is not finite.
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with [`Domain`](../../../basis/sig/GENERAL.md#exn-domain) if `x` is not finite, or `Budget` if exponent exceeds [`maxPrecBits`](#val-maxprecbits).
 
 ### <a name="val-torational"></a>`toRational`
 

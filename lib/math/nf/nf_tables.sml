@@ -1419,10 +1419,16 @@ struct
               val discK = IntInf.abs (Nf.fieldDisc k)
               val n = Nf.degree k
               val t2 = Nf.t2Matrix k
-              val scale = Real.fromInt 1048576
+              val scale = RealBall.fromInt 1048576
               val gram = IntMat.tabulate (n, n, fn (i, j) =>
-                let val r = RealBall.toReal (BallLinAlg.realSub (t2, i, j))
-                in IntInf.fromInt (Real.round (r * scale)) end)
+                let val scaled = RealBall.mul 64 (BallLinAlg.realSub (t2, i, j), scale)
+                in
+                  case RealBall.roundInt scaled of
+                    SOME iv => iv
+                  | NONE =>
+                      if RealBall.isFinite scaled then BigFloat.roundInt (RealBall.mid scaled)
+                      else zeroI
+                end)
               val u = Lattice.lllGram {delta = Rational.make (IntInf.fromInt 3, fourI)} gram
               val basis = Vector.tabulate (n, fn c =>
                 Nf.fromCoords (Vector.tabulate (n, fn r => if r = c then Rational.one else Rational.zero)))

@@ -6,7 +6,6 @@ struct
   structure P = FftPlan
   structure F = Fft
   structure Nu = Nufft
-  structure Nt = Ntt
   structure W = SpectralWindow
   structure FC = FftConv
   structure St = Stft
@@ -46,7 +45,6 @@ struct
   fun isInvalidAx (c : E.error_code) = c = E.InvalidAxis
   fun isInvalidArg (c : E.error_code) = c = E.InvalidArgument
   fun isNonFinite (c : E.error_code) = c = E.NonFiniteInput
-  fun isSingular (c : E.error_code) = c = E.SingularModulus
 
   fun sampleLiveBytes () : int =
     (Runtime.collect (); #live (Runtime.stats ()))
@@ -200,22 +198,7 @@ struct
       r1 andalso r2
     end
 
-  (* ---- Bomb 8: NTT SingularModulus Rejections ---- *)
-
-  fun testBomb8NttSingularModulus () : bool =
-    let
-      val r1 = expectFft ("ntt-composite-modulus", isSingular, fn () =>
-        Nt.makeModulus {p = IntInf.fromInt 1000000001, root = NONE})
-      val r2 = expectFft ("ntt-n-not-dividing-p-minus-1", isSingular, fn () =>
-        Nt.nttWord64 Nt.prime998244353 (Vector.tabulate (13, fn i => Word64.fromInt i)))
-      val r3 = expectFft ("ntt-bad-primitive-root", isSingular, fn () =>
-        Nt.makeModulus {p = IntInf.fromInt 17, root = SOME (IntInf.fromInt 2)})
-    in
-      Runtime.collect ();
-      r1 andalso r2 andalso r3
-    end
-
-  (* ---- Bomb 9: InvalidLength (n <= 0) & InvalidAxis (out-of-range / duplicate) ---- *)
+  (* ---- Bomb 8: InvalidLength (n <= 0) & InvalidAxis (out-of-range / duplicate) ---- *)
 
   fun testBomb9InvalidLenAndAxis () : bool =
     let
@@ -480,7 +463,6 @@ struct
           ("stft-welch-invalid-hop-overlap", testBomb5StftWelchInvalidStep),
           ("stft-welch-maxSegments-flood", testBomb6SegmentFlood),
           ("wavelet-maxWaveletLevel-flood", testBomb7WaveletLevelBomb),
-          ("ntt-singular-modulus", testBomb8NttSingularModulus),
           ("invalid-length-and-axis", testBomb9InvalidLenAndAxis),
           ("non-finite-input-rejections", testBomb10NonFiniteInputs),
           ("stream-partitioned-conv-1m-samples", testStream1PartitionedConv1MSamples),

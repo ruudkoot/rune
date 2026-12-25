@@ -235,61 +235,8 @@ struct
       loop (10, g0)
     end
 
-  (* ---- 5. Matrix A * inv(A) = I and LLL unimodularity + Lovasz condition ---- *)
-  fun dotQ (u : R.t list, v : R.t list) : R.t =
-    ListPair.foldlEq (fn (x, y, acc) => R.+ (acc, R.* (x, y))) R.zero (u, v)
-
-  fun vecSubQ (u : R.t list, v : R.t list) : R.t list =
-    ListPair.mapEq R.- (u, v)
-
-  fun vecScaleQ (c : R.t, v : R.t list) : R.t list =
-    List.map (fn x => R.* (c, x)) v
-
-  fun checkLovaszAndSize (deltaQ : R.t, rows : IntInf.int list list, tag : string) : unit =
-    let
-      val qRows = List.map (List.map R.fromIntInf) rows
-      fun buildGs ([], gs) = List.rev gs
-        | buildGs (b :: rest, gs) =
-            let
-              val (bStar, musRev) =
-                List.foldl
-                  (fn (gj, (cur, ms)) =>
-                    let
-                      val gjNorm = dotQ (gj, gj)
-                      val mu = R./ (dotQ (b, gj), gjNorm)
-                    in
-                      (vecSubQ (cur, vecScaleQ (mu, gj)), mu :: ms)
-                    end)
-                  (b, [])
-                  gs
-              val () = List.app
-                (fn mu =>
-                  Expect.that ("LLL |mu| <= 1/2 " ^ tag,
-                    R.compare (R.abs mu, q (1, 2)) <> GREATER))
-                musRev
-            in
-              buildGs (rest, bStar :: gs)
-            end
-      val gso = buildGs (qRows, [])
-      fun checkPairs ([], _) = ()
-        | checkPairs ([_], _) = ()
-        | checkPairs (g0 :: g1 :: rest, k) =
-            let
-              val bk1 = List.nth (qRows, k + 1)
-              val mu = R./ (dotQ (bk1, g0), dotQ (g0, g0))
-              val lhs = R.* (deltaQ, dotQ (g0, g0))
-              val proj = ListPair.mapEq R.+ (g1, vecScaleQ (mu, g0))
-              val rhs = dotQ (proj, proj)
-            in
-              Expect.that ("LLL Lovasz k=" ^ Int.toString k ^ " " ^ tag,
-                R.compare (lhs, rhs) <> GREATER);
-              checkPairs (g1 :: rest, k + 1)
-            end
-    in
-      checkPairs (gso, 0)
-    end
-
-  fun testMatrixAndLll () =
+  (* ---- 5. Matrix A * inv(A) = I and SPD Cholesky / Jacobi properties ---- *)
+  fun testMatrixAndDecomps () =
     let
       val g0 = Random.fromSeed 0wx55AA11223344EEFF
       val p = 192
@@ -338,51 +285,58 @@ struct
 
       val gMid = loopMat (8, g0)
 
-      fun loopLll (0, _) = ()
-        | loopLll (k, g) =
+      fun loopSpd (0, _) = ()
+        | loopSpd (k, g) =
             let
               val n = if k mod 2 = 0 then 3 else 4
-              fun mkRow (i, j, gg) =
-                if j >= n then ([], gg)
+              val arr = Array.tabulate (n, fn _ => Array.array (n, 0))
+              fun fill (i, j, gg) =
+                if i >= n then gg
+                else if j >= n then fill (i + 1, i + 1, gg)
                 else
                   let
-                    val (v, g1) = Random.int (~500, 500) gg
-                    val v2 = if i = j andalso v = 0 then 17 else v
-                    val (rest, g2) = mkRow (i, j + 1, g1)
+                    val (off, g1) = Random.int (~3, 3) gg
+                    val v = if i = j then 25 + off else off
                   in
-                    (z v2 :: rest, g2)
+                    Array.update (Array.sub (arr, i), j, v);
+                    Array.update (Array.sub (arr, j), i, v);
+                    fill (i, j + 1, g1)
                   end
-              fun mkBasis (i, gg) =
-                if i >= n then ([], gg)
-                else
-                  let
-                    val (row, g1) = mkRow (i, 0, gg)
-                    val (rows, g2) = mkBasis (i + 1, g1)
-                  in
-                    (row :: rows, g2)
-                  end
-              val (basis, gNext) = mkBasis (0, g)
-              val mIn = BL.realMat (List.map (List.map RB.fromIntInf) basis)
-              val detIn = BL.realDet 192 mIn
+              val gNext = fill (0, 0, g)
+              val sym = BL.realMat (List.tabulate (n, fn i =>
+                List.tabulate (n, fn j => RB.fromInt (Array.sub (Array.sub (arr, i), j)))))
+              val tag = "k=" ^ Int.toString k
+              val () =
+                case BL.cholesky p sym of
+                  SOME rMat =>
+                    let
+                      val rtR = BL.realMul p (BL.realTranspose rMat, rMat)
+                      val diff = BL.realInfNorm p (BL.realSubMat p (rtR, sym))
+                    in
+                      Expect.that ("cholesky R^T*R=G " ^ tag,
+                        RB.isFinite diff andalso
+                        M.compare (BF.magUpper (RB.upper 64 diff), M.from2Exp (z ~140)) <> GREATER)
+                    end
+                | NONE => Expect.fail ("cholesky NONE for SPD " ^ tag)
+              val {values, vectors} = BL.jacobi p sym
+              val vtvDiff = BL.realInfNorm p (BL.realSubMat p (
+                BL.realMul p (BL.realTranspose vectors, vectors), BL.realIdentity n))
+              val diagMat = BL.realFromRows (Vector.tabulate (n, fn i =>
+                Vector.tabulate (n, fn j => if i = j then Vector.sub (values, i) else RB.zero)))
+              val eigDiff = BL.realInfNorm p (BL.realSubMat p (
+                BL.realMul p (sym, vectors), BL.realMul p (vectors, diagMat)))
             in
-              if RB.isNonzero detIn then
-                let
-                  val deltaQ = q (3, 4)
-                  val red = BL.lllReduce {prec = 192, delta = deltaQ} basis
-                  val mOut = BL.realMat (List.map (List.map RB.fromIntInf) red)
-                  val detOut = BL.realDet 192 mOut
-                  val tag = "k=" ^ Int.toString k
-                in
-                  Expect.eq Int.toString ("LLL row count " ^ tag, n, fn () => List.length red);
-                  Expect.that ("LLL |det out| = |det in| " ^ tag,
-                    RB.overlaps (RB.abs detOut, RB.abs detIn));
-                  checkLovaszAndSize (deltaQ, red, tag)
-                end
-              else ();
-              loopLll (k - 1, gNext)
+              Expect.eq Int.toString ("jacobi len " ^ tag, n, fn () => Vector.length values);
+              Expect.that ("jacobi V^T*V=I " ^ tag,
+                RB.isFinite vtvDiff andalso
+                M.compare (BF.magUpper (RB.upper 64 vtvDiff), M.from2Exp (z ~100)) <> GREATER);
+              Expect.that ("jacobi G*V=V*D " ^ tag,
+                RB.isFinite eigDiff andalso
+                M.compare (BF.magUpper (RB.upper 64 eigDiff), M.from2Exp (z ~100)) <> GREATER);
+              loopSpd (k - 1, gNext)
             end
     in
-      loopLll (8, gMid)
+      loopSpd (6, gMid)
     end
 
   val tests =
@@ -391,7 +345,7 @@ struct
        Test.it "bigfloat-rounding-monotonicity" testBigFloatRoundingMonotonicity,
        Test.it "field-laws" testFieldLaws,
        Test.it "functional-equations" testFunctionalEquations,
-       Test.it "matrix-inv-and-lll" testMatrixAndLll]
+       Test.it "matrix-inv-and-decomps" testMatrixAndDecomps]
 end
 
 structure RealInfPropsTestMain = Main (struct

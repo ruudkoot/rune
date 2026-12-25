@@ -1,13 +1,13 @@
 (* Generic univariate polynomials over any static `RING`/`FIELD` (functor
    signature `POLY`) or runtime `RingCtx`/`FieldCtx` (`POLY_CTX`), including
    modular and finite-field factorization (`factormod`, `factorff`, `polrootsmod`,
-   `polrootsff`) and discrete FFT / NTT.
+   `polrootsff`).
 
    Area: Mathematics, time, and finance
 
    Equivalents: PARI/GP `factormod`, `factormodSQF`, `factormodDDF`,
    `factorcantor`, `factorff`, `factormodcyclo`, `polrootsmod`, `polrootsff`,
-   `polisirreducible`, `fft`, `fftinv`; FLINT `fmpz_mod_poly_factor.h`,
+   `polisirreducible`; FLINT `fmpz_mod_poly_factor.h`,
    `fq_poly_factor.h`; SageMath `PolynomialRing`. *)
 
 (* Static functor signature for univariate polynomials over a compile-time `RING`.
@@ -74,7 +74,7 @@ sig
 end
 
 (* Runtime-context univariate polynomials over any `RingCtx` / `FieldCtx` /
-   `FiniteFieldCtx`, plus finite-field factorization and complex FFT.
+   `FiniteFieldCtx`, plus finite-field factorization.
 
    Area: Mathematics, time, and finance *)
 signature POLY_CTX =
@@ -188,18 +188,4 @@ sig
 
      Equivalents: PARI/GP `polrootsmod(T, p)`. *)
   val rootsModPrime : IntInf.int * IntPoly.t -> IntInf.int list
-
-  (* ---- Complex Fast Fourier Transform ---- *)
-
-  (* `fft prec (rootsOf1, v)` computes the radix-2 discrete Fourier transform of power-of-two length vector `v`.
-
-     Raises: `MathError.Error` with `Domain` if length is not a power of 2.
-
-     Equivalents: PARI/GP `fft`; FLINT `acb_dft`. *)
-  val fft : int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector
-
-  (* `fftInv prec (rootsOf1, v)` computes the inverse discrete Fourier transform of `v`.
-
-     Equivalents: PARI/GP `fftinv`. *)
-  val fftInv : int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector
 end

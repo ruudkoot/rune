@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`BIG_FLOAT`](../sig/BIG_FLOAT.md) |
 | Status | required |
-| Members | 59 |
+| Members | 58 |
 | Tests | not listed |
 | Source | [lib/math/realinf/big\_float.sml](../../../../../lib/math/realinf/big_float.sml) |
 
@@ -25,7 +25,6 @@ What each means is on [`BIG_FLOAT`](../sig/BIG_FLOAT.md); the types are this str
 | datatype | [`class`](../sig/BIG_FLOAT.md#type-class) | `ClassZero` &#124; `ClassFinite` &#124; `ClassPosInf` &#124; `ClassNegInf` &#124; `ClassNan` |
 | datatype | [`rounding`](../sig/BIG_FLOAT.md#type-rounding) | `ToNearestEven` &#124; `ToPosInf` &#124; `ToNegInf` &#124; `ToZero` &#124; `AwayFromZero` |
 | type | [`t`](../sig/BIG_FLOAT.md#type-t) | *a type of its own* |
-| exception | [`BudgetError`](../sig/BIG_FLOAT.md#exn-budgeterror) | `of string` |
 | val | [`abs`](../sig/BIG_FLOAT.md#val-abs) | `t -> t` |
 | val | [`add`](../sig/BIG_FLOAT.md#val-add) | `int * rounding * t * t -> t` |
 | val | [`bitLength`](../sig/BIG_FLOAT.md#val-bitlength) | `t -> int` |

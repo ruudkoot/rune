@@ -14,7 +14,7 @@ MATH_BUDGET	signature			required	declared	lib/math/algebra/math_budget_sig.sml
 MATH_ERROR	signature			required	declared	lib/math/algebra/math_error_sig.sml
 MONOID	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 ORDERED_FIELD	signature			required	declared	lib/math/algebra/math_alg_sig.sml
-PERM	signature			required	declared	lib/math/algebra/abelian_group_sig.sml
+PERM	signature			required	declared	lib/math/algebra/perm_sig.sml
 RING	signature			required	declared	lib/math/algebra/math_alg_sig.sml
 RING_CTX	signature			required	declared	lib/math/algebra/ring_ctx_sig.sml
 SEMI_RING	signature			required	declared	lib/math/algebra/math_alg_sig.sml

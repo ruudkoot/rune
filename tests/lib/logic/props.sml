@@ -1,9 +1,9 @@
-(* libraries: test/unit unicode pretty random digest bdd logic *)
+(* libraries: test/unit unicode pretty random digest bdd logic rational math/algebra math/nt math/realinf math/poly *)
 (* Milestone M14 property-based test suite: deterministic Random.gen-seeded
    QuickCheck laws across Mixfix, Unify, TermOrder, Sat, Modal, Fol,
    Groebner, and UniversalAlgebra (docs/plans/lib/logic.md, M14). *)
 
-structure LogicPropsGF17 = PrimeFieldFn (val modulus = IntInf.fromInt 17)
+structure LogicPropsGF17 = MathPrimeFieldFn (val modulus = IntInf.fromInt 17)
 structure LogicPropsG17 = GroebnerFn (structure F = LogicPropsGF17)
 
 structure LogicPropsTests =
@@ -550,38 +550,41 @@ struct
     let
       val nv = #numVars cnf
       val r : Gf2Groebner.ring = {
-        vars = Vector.tabulate (nv, fn i => "x" ^ Int.toString (i + 1)),
+        spec = {vars = Vector.tabulate (nv, fn i => "x" ^ Int.toString (i + 1))},
         order = Gf2Groebner.GrevLex
       }
-      val oneP = Gf2Groebner.constPoly (r, Gf2Field.one)
+      val oneP = Gf2Groebner.one r
+      fun gf2Var i =
+        Gf2Groebner.fromTerms (r, [(MathAlg.Gf2Field.one, Vector.tabulate (nv, fn k => if k = i then 1 else 0))])
       val fieldPolys =
         List.tabulate (nv, fn i =>
-          let val xi = Gf2Groebner.varPoly (r, i)
-          in Gf2Groebner.addPoly (Gf2Groebner.mulPoly (xi, xi), xi) end)
+          let val xi = gf2Var i
+          in Gf2Groebner.add (Gf2Groebner.mul (xi, xi), xi) end)
       fun litFalsePoly (l : Sat.lit) : Gf2Groebner.poly =
-        if l > 0 then Gf2Groebner.addPoly (Gf2Groebner.varPoly (r, l - 1), oneP)
-        else Gf2Groebner.varPoly (r, (~l) - 1)
+        if l > 0 then Gf2Groebner.add (gf2Var (l - 1), oneP)
+        else gf2Var ((~l) - 1)
       fun clausePoly (cl : Sat.clause) : Gf2Groebner.poly =
-        Vector.foldl (fn (l, acc) => Gf2Groebner.mulPoly (acc, litFalsePoly l)) oneP cl
+        Vector.foldl (fn (l, acc) => Gf2Groebner.mul (acc, litFalsePoly l)) oneP cl
       val clausePolys =
         List.tabulate (Vector.length (#clauses cnf), fn i => clausePoly (Vector.sub (#clauses cnf, i)))
       val gens = fieldPolys @ clausePolys
     in
-      case Gf2Groebner.groebnerBasis Gf2Groebner.defaultBudget (r, gens) of
-        Gf2Groebner.BasisBudgetExhausted _ => (false, false)
+      case Gf2Groebner.groebnerWith Gf2Groebner.defaultBudget (r, gens) of
+        Gf2Groebner.BudgetExhausted _ => (false, false)
       | Gf2Groebner.ReducedBasis {basis, ...} =>
           let
             val isUnsat =
               case basis of
-                [b] => Gf2Groebner.equalPoly (b, oneP)
+                [b] => Gf2Groebner.toTerms b = Gf2Groebner.toTerms oneP
               | _ => false
             val certOk =
               if isUnsat then
-                case Gf2Groebner.idealMembership Gf2Groebner.defaultBudget (r, gens, oneP) of
-                  (true, SOME cert) =>
-                    Gf2Groebner.verifyCofactorCert cert
-                    andalso Gf2Groebner.isZeroPoly (#remainder cert)
-                | _ => false
+                let val cert = Gf2Groebner.divMod (oneP, basis)
+                in
+                  Gf2Groebner.isMember (basis, oneP)
+                  andalso Gf2Groebner.verifyCofactor cert
+                  andalso Gf2Groebner.isZero (#remainder cert)
+                end
               else true
           in
             (not isUnsat, certOk)
@@ -860,7 +863,7 @@ struct
 
   fun testGroebnerLaws () =
     let
-      fun ratI n = RatField.fromInt (IntInf.fromInt n)
+      fun ratI n = MathAlg.RatField.fromInt (IntInf.fromInt n)
       fun gf17I n = LogicPropsGF17.fromInt (IntInf.fromInt n)
 
       fun genRatPoly (r : RatGroebner.ring, maxTerms : int, maxDeg : int) (gen : Random.gen)
@@ -883,12 +886,27 @@ struct
       fun mapOrder (rDst : RatGroebner.ring, p : RatGroebner.poly) : RatGroebner.poly =
         RatGroebner.fromTerms (rDst, RatGroebner.toTerms p)
 
-      val rLex : RatGroebner.ring = {vars = Vector.fromList ["x", "y"], order = RatGroebner.Lex}
-      val rGr : RatGroebner.ring = {vars = Vector.fromList ["x", "y"], order = RatGroebner.GrLex}
-      val rGrev : RatGroebner.ring = {vars = Vector.fromList ["x", "y"], order = RatGroebner.GrevLex}
+      val specXY : MPoly.ring_spec = {vars = Vector.fromList ["x", "y"]}
+      val rLex : RatGroebner.ring = {spec = specXY, order = RatGroebner.Lex}
+      val rGr : RatGroebner.ring = {spec = specXY, order = RatGroebner.GrLex}
+      val rGrev : RatGroebner.ring = {spec = specXY, order = RatGroebner.GrevLex}
 
       val memCount = ref 0
       val nonMemCount = ref 0
+
+      fun ratIdealMem (r, gens, f) =
+        case RatGroebner.groebnerWith RatGroebner.defaultBudget (r, gens) of
+          RatGroebner.ReducedBasis {basis, ...} =>
+            let
+              val isM = RatGroebner.isMember (basis, f)
+              val cert = RatGroebner.divMod (f, basis)
+              val okC =
+                RatGroebner.verifyCofactor cert
+                andalso (RatGroebner.isZero (#remainder cert) = isM)
+            in
+              (isM, okC)
+            end
+        | RatGroebner.BudgetExhausted _ => (false, false)
 
       val okRat =
         runTrials (25, Random.fromSeed 0w202606, fn (_, g) =>
@@ -898,43 +916,47 @@ struct
             val (h1, g3) = genRatPoly (rGrev, 2, 1) g2
             val (h2, g4) = genRatPoly (rGrev, 2, 1) g3
             val (fRand, g5) = genRatPoly (rGrev, 3, 2) g4
-            val fMem = RatGroebner.addPoly (RatGroebner.mulPoly (h1, p1), RatGroebner.mulPoly (h2, p2))
+            val fMem = RatGroebner.add (RatGroebner.mul (h1, p1), RatGroebner.mul (h2, p2))
 
             val gensGrev = [p1, p2]
             val gensGr = List.map (fn p => mapOrder (rGr, p)) gensGrev
             val gensLex = List.map (fn p => mapOrder (rLex, p)) gensGrev
 
-            (* 1. Direct divmodWithCofactors identity check *)
-            val certDiv = RatGroebner.divmodWithCofactors (fRand, gensGrev)
-            val okDiv = RatGroebner.verifyCofactorCert certDiv
+            (* 1. Direct divMod identity check *)
+            val certDiv = RatGroebner.divMod (fRand, gensGrev)
+            val okDiv = RatGroebner.verifyCofactor certDiv
 
             (* 2. Guaranteed ideal member across all 3 orders with verified cofactor cert *)
-            val (mGrev, cGrev) = RatGroebner.idealMembership RatGroebner.defaultBudget (rGrev, gensGrev, fMem)
-            val (mGr, cGr) = RatGroebner.idealMembership RatGroebner.defaultBudget (rGr, gensGr, mapOrder (rGr, fMem))
-            val (mLex, cLex) = RatGroebner.idealMembership RatGroebner.defaultBudget (rLex, gensLex, mapOrder (rLex, fMem))
-            fun certZeroOk (SOME cert) =
-                  RatGroebner.verifyCofactorCert cert andalso RatGroebner.isZeroPoly (#remainder cert)
-              | certZeroOk NONE = false
+            val (mGrev, cGrev) = ratIdealMem (rGrev, gensGrev, fMem)
+            val (mGr, cGr) = ratIdealMem (rGr, gensGr, mapOrder (rGr, fMem))
+            val (mLex, cLex) = ratIdealMem (rLex, gensLex, mapOrder (rLex, fMem))
             val okMember =
               mGrev andalso mGr andalso mLex
-              andalso certZeroOk cGrev andalso certZeroOk cGr andalso certZeroOk cLex
+              andalso cGrev andalso cGr andalso cLex
 
             (* 3. Ideal membership invariance for arbitrary fRand across Lex / GrLex / GrevLex *)
-            val (rM1, c1) = RatGroebner.idealMembership RatGroebner.defaultBudget (rGrev, gensGrev, fRand)
-            val (rM2, c2) = RatGroebner.idealMembership RatGroebner.defaultBudget (rGr, gensGr, mapOrder (rGr, fRand))
-            val (rM3, c3) = RatGroebner.idealMembership RatGroebner.defaultBudget (rLex, gensLex, mapOrder (rLex, fRand))
-            val okCertsRand =
-              (case c1 of SOME ct => RatGroebner.verifyCofactorCert ct | NONE => false)
-              andalso (case c2 of SOME ct => RatGroebner.verifyCofactorCert ct | NONE => false)
-              andalso (case c3 of SOME ct => RatGroebner.verifyCofactorCert ct | NONE => false)
+            val (rM1, c1) = ratIdealMem (rGrev, gensGrev, fRand)
+            val (rM2, c2) = ratIdealMem (rGr, gensGr, mapOrder (rGr, fRand))
+            val (rM3, c3) = ratIdealMem (rLex, gensLex, mapOrder (rLex, fRand))
+            val okCertsRand = c1 andalso c2 andalso c3
             val () = if rM1 then memCount := !memCount + 1 else nonMemCount := !nonMemCount + 1
           in
             (okDiv andalso okMember andalso okCertsRand andalso rM1 = rM2 andalso rM2 = rM3, g5)
           end)
 
-      (* Also verify PrimeFieldFn(17) Groebner cofactor identity & Lex/GrevLex invariance *)
-      val r17Lex : LogicPropsG17.ring = {vars = Vector.fromList ["x", "y"], order = LogicPropsG17.Lex}
-      val r17Grev : LogicPropsG17.ring = {vars = Vector.fromList ["x", "y"], order = LogicPropsG17.GrevLex}
+      (* Also verify MathPrimeFieldFn(17) Groebner cofactor identity & Lex/GrevLex invariance *)
+      val r17Lex : LogicPropsG17.ring = {spec = specXY, order = LogicPropsG17.Lex}
+      val r17Grev : LogicPropsG17.ring = {spec = specXY, order = LogicPropsG17.GrevLex}
+      fun gf17IdealMem (r, gens, f) =
+        case LogicPropsG17.groebnerWith LogicPropsG17.defaultBudget (r, gens) of
+          LogicPropsG17.ReducedBasis {basis, ...} =>
+            let
+              val isM = LogicPropsG17.isMember (basis, f)
+              val cert = LogicPropsG17.divMod (f, basis)
+            in
+              (isM, LogicPropsG17.verifyCofactor cert andalso (LogicPropsG17.isZero (#remainder cert) = isM))
+            end
+        | LogicPropsG17.BudgetExhausted _ => (false, false)
       val okGf17 =
         runTrials (15, Random.fromSeed 0w202607, fn (_, g) =>
           let
@@ -958,18 +980,15 @@ struct
             val p1L = LogicPropsG17.fromTerms (r17Lex, LogicPropsG17.toTerms p1)
             val p2L = LogicPropsG17.fromTerms (r17Lex, LogicPropsG17.toTerms p2)
             val fL = LogicPropsG17.fromTerms (r17Lex, LogicPropsG17.toTerms f)
-            val (b1, c1) = LogicPropsG17.idealMembership LogicPropsG17.defaultBudget (r17Grev, [p1, p2], f)
-            val (b2, c2) = LogicPropsG17.idealMembership LogicPropsG17.defaultBudget (r17Lex, [p1L, p2L], fL)
-            val certOk =
-              (case c1 of SOME ct => LogicPropsG17.verifyCofactorCert ct | NONE => false)
-              andalso (case c2 of SOME ct => LogicPropsG17.verifyCofactorCert ct | NONE => false)
+            val (b1, c1) = gf17IdealMem (r17Grev, [p1, p2], f)
+            val (b2, c2) = gf17IdealMem (r17Lex, [p1L, p2L], fL)
           in
-            (b1 = b2 andalso certOk, g3)
+            (b1 = b2 andalso c1 andalso c2, g3)
           end)
     in
       check ("RatGroebner cofactor identity & Lex/GrLex/GrevLex membership invariance (25 trials)", okRat);
       check ("RatGroebner exercised both members and non-members", !memCount >= 1 andalso !nonMemCount >= 1);
-      check ("PrimeFieldFn(17) Groebner cofactor identity & order invariance (15 trials)", okGf17)
+      check ("MathPrimeFieldFn(17) Groebner cofactor identity & order invariance (15 trials)", okGf17)
     end
 
   (* ---- 8. Congruence Closure: Equivalence, Congruence & verifyCcProof Soundness ---- *)

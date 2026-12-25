@@ -2287,4 +2287,12 @@ struct
       in
         computeEven 2
       end
+
+  (* ---- Modular square roots modulo prime ---- *)
+
+  fun sqrtMod (a0 : IntInf.int, p : IntInf.int) : IntInf.int option =
+    if IntInf.< (p, twoI) orelse not (isPrime p) then
+      MathError.raiseError (MathError.NotPrime, "Prime.sqrtMod", "modulus must be prime")
+    else
+      sqrtModPOpt (a0, p)
 end

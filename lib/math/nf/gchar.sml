@@ -820,7 +820,7 @@ struct
                         end)
                       (* Rationalize each entry with small denominator *)
                       fun toRatB b =
-                        let val r = PolyFactor.bestAppr (b, IntInf.fromInt 1024) in
+                        let val r = BallAnalysis.bestAppr (b, IntInf.fromInt 1024) in
                           if RealBall.contains (b, RealBall.fromRational pWork r) then SOME r
                           else NONE
                         end
@@ -1133,7 +1133,7 @@ struct
             end)
         else
           Vector.tabulate (n0, fn col =>
-            let val r = PolyFactor.bestAppr (Vector.sub (dlVec, col), IntInf.fromInt 100000) in
+            let val r = BallAnalysis.bestAppr (Vector.sub (dlVec, col), IntInf.fromInt 100000) in
               r
             end)
       val fFacs = #fFacs gc

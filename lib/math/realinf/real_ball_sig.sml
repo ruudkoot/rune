@@ -5,7 +5,9 @@
    `rad : Mag.t` so the true mathematical value is guaranteed to lie inside the
    returned ball.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: FLINT `arb_t`. *)
 signature REAL_BALL =
 sig
   (* ---- Types ---- *)
@@ -215,7 +217,9 @@ sig
   (* `cbrt prec x` computes a certified enclosure of the real cube root `x^(1/3)`. *)
   val cbrt : int -> t -> t
 
-  (* `rootN prec (n, x)` computes a certified enclosure of the real `n`-th root (`n >= 1`). *)
+  (* `rootN prec (n, x)` computes a certified enclosure of the real `n`-th root (`n >= 1`).
+
+     Raises: `MathError.Error` with `Domain` if `n < 1`. *)
   val rootN : int -> int * t -> t
 
   (* `powInt prec (x, n)` computes a certified enclosure of `x^n` for any integer `n`. *)

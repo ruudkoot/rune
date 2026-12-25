@@ -1,5 +1,193 @@
 {
  "signatures": {
+  "GROEBNER": {
+   "doc": "Multivariate polynomial Groebner bases (Buchberger with Gebauer-Moller\ncriteria, Sugar selection, reduced bases, cofactor certificates, and ideal\noperations) over `FIELD`, `RingCtx.field_ctx`, `MPoly.mono`,\n`MathError.Error`, and `MathBudget.t`.\n\n**Equivalents** Singular `std`/`groebner`; SageMath `Ideal.groebner_basis`;\nSymPy `sympy.polys.polytools.groebner`; Magma `GroebnerBasis`.\n\n",
+   "page": "sig/GROEBNER.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "coeff",
+     "spec": "type coeff",
+     "doc": "Coefficient field element type.\n\n",
+     "page": "sig/GROEBNER.md#type-coeff"
+    },
+    {
+     "kind": "type",
+     "name": "mono",
+     "spec": "type mono = MPoly.mono",
+     "doc": "Monomial exponent tuple shared directly with `MPoly.mono`.\n\n",
+     "page": "sig/GROEBNER.md#type-mono"
+    },
+    {
+     "kind": "datatype",
+     "name": "mono_order",
+     "spec": "datatype mono_order =\n    Lex\n  | GrLex\n  | GrevLex\n  | Block of int * mono_order * mono_order\n  | Weighted of int vector * mono_order",
+     "doc": "Monomial ordering over `n` indeterminates.\n\n",
+     "page": "sig/GROEBNER.md#type-mono_order"
+    },
+    {
+     "kind": "type",
+     "name": "poly",
+     "spec": "type poly",
+     "doc": "Sparse canonical multivariate polynomial sorted descending by `mono_order`.\n\n",
+     "page": "sig/GROEBNER.md#type-poly"
+    },
+    {
+     "kind": "type",
+     "name": "ring",
+     "spec": "type ring = {spec : MPoly.ring_spec, order : mono_order}",
+     "doc": "Polynomial ring descriptor pairing `MPoly.ring_spec` variables with a monomial order.\n\n",
+     "page": "sig/GROEBNER.md#type-ring"
+    },
+    {
+     "kind": "type",
+     "name": "budget",
+     "spec": "type budget = {\n  maxSPolys : int,\n  maxBasisSize : int,\n  maxDegree : int,\n  maxTerms : int\n}",
+     "doc": "Explicit Buchberger resource ceilings derived from or paired with `MathBudget.t`.\n\n",
+     "page": "sig/GROEBNER.md#type-budget"
+    },
+    {
+     "kind": "type",
+     "name": "cofactor_cert",
+     "spec": "type cofactor_cert = {\n  dividend : poly,\n  divisors : poly list,\n  quotients : poly list,\n  remainder : poly\n}",
+     "doc": "Checkable ideal-membership certificate `dividend = sum_i q_i * g_i + remainder`.\n\n",
+     "page": "sig/GROEBNER.md#type-cofactor_cert"
+    },
+    {
+     "kind": "datatype",
+     "name": "basis_result",
+     "spec": "datatype basis_result =\n    ReducedBasis of {\n      basis : poly list,\n      sPolysReduced : int,\n      pairsSkipped : int\n    }\n  | BudgetExhausted of {\n      partialBasis : poly list,\n      sPolysReduced : int,\n      reason : string\n    }",
+     "doc": "Outcome of Buchberger's algorithm.\n\n",
+     "page": "sig/GROEBNER.md#type-basis_result"
+    },
+    {
+     "kind": "val",
+     "name": "defaultBudget",
+     "spec": "val defaultBudget : budget",
+     "doc": "Default workstation Buchberger budget.\n\n",
+     "page": "sig/GROEBNER.md#val-defaultbudget"
+    },
+    {
+     "kind": "val",
+     "name": "fromMPoly",
+     "spec": "val fromMPoly : ring * coeff MPoly.mpoly -> poly",
+     "doc": "`fromMPoly (r, p)` converts an `MPoly.mpoly` into `poly` ordered under `r`.\n\n**Raises** `MathError.Error` with `RingMismatch` if variable specs disagree.\n\n",
+     "page": "sig/GROEBNER.md#val-frommpoly"
+    },
+    {
+     "kind": "val",
+     "name": "toMPoly",
+     "spec": "val toMPoly : coeff RingCtx.ring_ctx * poly -> coeff MPoly.mpoly",
+     "doc": "`toMPoly (ctx, p)` converts `p` back to an `MPoly.mpoly` over `ctx`.\n\n",
+     "page": "sig/GROEBNER.md#val-tompoly"
+    },
+    {
+     "kind": "val",
+     "name": "fromTerms",
+     "spec": "val fromTerms : ring * (coeff * mono) list -> poly",
+     "doc": "`fromTerms (r, terms)` builds a canonical sorted polynomial in `r`.\n\n**Raises** `MathError.Error` with `DimensionMismatch` or `Domain` on invalid monomials.\n\n",
+     "page": "sig/GROEBNER.md#val-fromterms"
+    },
+    {
+     "kind": "val",
+     "name": "toTerms",
+     "spec": "val toTerms : poly -> (coeff * mono) list",
+     "doc": "`toTerms p` extracts descending `(coeff, mono)` pairs.\n\n",
+     "page": "sig/GROEBNER.md#val-toterms"
+    },
+    {
+     "kind": "val",
+     "name": "zero",
+     "spec": "val zero : ring -> poly",
+     "doc": "`zero r` returns the zero polynomial in `r`.\n\n",
+     "page": "sig/GROEBNER.md#val-zero"
+    },
+    {
+     "kind": "val",
+     "name": "one",
+     "spec": "val one : ring -> poly",
+     "doc": "`one r` returns the multiplicative identity polynomial in `r`.\n\n",
+     "page": "sig/GROEBNER.md#val-one"
+    },
+    {
+     "kind": "val",
+     "name": "isZero",
+     "spec": "val isZero : poly -> bool",
+     "doc": "`isZero p` returns `true` iff `p` has no non-zero terms.\n\n",
+     "page": "sig/GROEBNER.md#val-iszero"
+    },
+    {
+     "kind": "val",
+     "name": "add",
+     "spec": "val add : poly * poly -> poly",
+     "doc": "`add (a, b)` returns `a + b`.\n\n**Raises** `MathError.Error` with `RingMismatch` if rings differ.\n\n",
+     "page": "sig/GROEBNER.md#val-add"
+    },
+    {
+     "kind": "val",
+     "name": "sub",
+     "spec": "val sub : poly * poly -> poly",
+     "doc": "`sub (a, b)` returns `a - b`.\n\n**Raises** `MathError.Error` with `RingMismatch` if rings differ.\n\n",
+     "page": "sig/GROEBNER.md#val-sub"
+    },
+    {
+     "kind": "val",
+     "name": "mul",
+     "spec": "val mul : poly * poly -> poly",
+     "doc": "`mul (a, b)` returns `a * b`.\n\n**Raises** `MathError.Error` with `RingMismatch` if rings differ.\n\n",
+     "page": "sig/GROEBNER.md#val-mul"
+    },
+    {
+     "kind": "val",
+     "name": "divMod",
+     "spec": "val divMod : poly * poly list -> cofactor_cert",
+     "doc": "`divMod (f, gs)` performs multivariate division with remainder, returning a checkable `cofactor_cert`.\n\n**Raises** `MathError.Error` with `RingMismatch` if rings differ.\n\n",
+     "page": "sig/GROEBNER.md#val-divmod"
+    },
+    {
+     "kind": "val",
+     "name": "verifyCofactor",
+     "spec": "val verifyCofactor : cofactor_cert -> bool",
+     "doc": "`verifyCofactor cert` independently checks `dividend = sum_i q_i * g_i + remainder`.\n\n",
+     "page": "sig/GROEBNER.md#val-verifycofactor"
+    },
+    {
+     "kind": "val",
+     "name": "groebnerWith",
+     "spec": "val groebnerWith : budget -> ring * poly list -> basis_result",
+     "doc": "`groebnerWith bdg (r, gens)` computes the reduced Groebner basis of `<gens>` in `r` under `bdg`.\n\n**Raises** `MathError.Error` with `RingMismatch` or `Domain`.\n\n",
+     "page": "sig/GROEBNER.md#val-groebnerwith"
+    },
+    {
+     "kind": "val",
+     "name": "groebner",
+     "spec": "val groebner : ring * poly list -> basis_result",
+     "doc": "`groebner (r, gens)` computes the reduced Groebner basis using `defaultBudget`.\n\n",
+     "page": "sig/GROEBNER.md#val-groebner"
+    },
+    {
+     "kind": "val",
+     "name": "isMember",
+     "spec": "val isMember : poly list * poly -> bool",
+     "doc": "`isMember (gb, f)` tests whether `f` lies in `<gb>` given reduced Groebner basis `gb`.\n\n",
+     "page": "sig/GROEBNER.md#val-ismember"
+    },
+    {
+     "kind": "val",
+     "name": "eliminateWith",
+     "spec": "val eliminateWith : budget -> ring * poly list * int -> basis_result",
+     "doc": "`eliminateWith bdg (r, gens, elimCount)` computes the elimination ideal `<gens> intersect K[x_elimCount, ..., x_{n-1}]`.\n\n",
+     "page": "sig/GROEBNER.md#val-eliminatewith"
+    },
+    {
+     "kind": "val",
+     "name": "toString",
+     "spec": "val toString : poly -> string",
+     "doc": "`toString p` formats `p` in canonical ASCII notation.\n\n",
+     "page": "sig/GROEBNER.md#val-tostring"
+    }
+   ]
+  },
   "INT_POLY": {
    "doc": "Dense univariate polynomials over `Z` (`IntInf.int`) with Karatsuba/Kronecker\nmultiplication, subresultant PRS, half-GCD, resultants, discriminants,\nHensel lifting, and symbolic calculus.\n\n**Equivalents** PARI/GP `Pol`, `Polrev`, `poldegree`, `pollead`, `polcoef`,\n`content`, `deriv`, `derivn`, `intformal`, `sumformal`, `eval`, `subst`,\n`substpol`, `polresultant`, `polresultantext`, `bezoutres`, `poldisc`,\n`poldiscfactors`, `poldiscreduced`, `polsylvestermatrix`, `polsym`,\n`polrecip`, `poltomonic`, `polgraeffe`, `polhensellift`; FLINT `fmpz_poly.h`;\nSageMath `ZZ[x]`.\n\n",
    "page": "sig/INT_POLY.md",
@@ -418,6 +606,131 @@
     }
    ]
   },
+  "NTT": {
+   "doc": "Exact modular Number-Theoretic Transforms (NTT) over prime fields and exact\ninteger polynomial convolution via 3-prime CRT.\n\nProvides native zero-`IntInf`\\-allocation `Word64` modular arithmetic for\nprimes `< 2^62`, arbitrary-precision `IntInf` NTT for larger primes,\nmixed-radix support for any transform length dividing `p - 1`, and exact\nsigned `IntInf` convolution via Garner CRT with automatic 24-bit limb\nchunking for huge coefficients.\n\n**Equivalents** `sympy.ntt`, `sympy.intt`; FLINT `nmod_poly_mul_fft`;\nPARI/GP `Flx_mul`.\n\n",
+   "page": "sig/NTT.md",
+   "members": [
+    {
+     "kind": "type",
+     "name": "modulus",
+     "spec": "type modulus",
+     "doc": "Opaque NTT prime modulus carrying validated prime, primitive root, and Word64 arithmetic metadata.\n\n",
+     "page": "sig/NTT.md#type-modulus"
+    },
+    {
+     "kind": "val",
+     "name": "prime998244353",
+     "spec": "val prime998244353 : modulus",
+     "doc": "Standard 30-bit NTT prime `998244353 = 119 * 2^23 + 1` with primitive root `3`.\n\n",
+     "page": "sig/NTT.md#val-prime998244353"
+    },
+    {
+     "kind": "val",
+     "name": "prime2281701377",
+     "spec": "val prime2281701377 : modulus",
+     "doc": "Standard 32-bit NTT prime `2281701377 = 17 * 2^27 + 1` with primitive root `3`.\n\n",
+     "page": "sig/NTT.md#val-prime2281701377"
+    },
+    {
+     "kind": "val",
+     "name": "prime2013265921",
+     "spec": "val prime2013265921 : modulus",
+     "doc": "Standard 31-bit NTT prime `2013265921 = 15 * 2^27 + 1` with primitive root `31`.\n\n",
+     "page": "sig/NTT.md#val-prime2013265921"
+    },
+    {
+     "kind": "val",
+     "name": "prime469762049",
+     "spec": "val prime469762049 : modulus",
+     "doc": "Standard 29-bit NTT prime `469762049 = 7 * 2^26 + 1` with primitive root `3`.\n\n",
+     "page": "sig/NTT.md#val-prime469762049"
+    },
+    {
+     "kind": "val",
+     "name": "prime60Bit",
+     "spec": "val prime60Bit : modulus",
+     "doc": "Standard 60-bit NTT prime `1152921504606830593 = 2^60 - 2^14 + 1` with primitive root `10`.\n\n",
+     "page": "sig/NTT.md#val-prime60bit"
+    },
+    {
+     "kind": "val",
+     "name": "makeModulus",
+     "spec": "val makeModulus : {p : IntInf.int, root : IntInf.int option} -> modulus",
+     "doc": "`makeModulus {p, root}` validates that `p >= 2` is prime and returns a modulus with primitive root `g`.\n\nIf `root = SOME g`, verifies `0 < g < p` and that `g` generates `(Z/pZ)*`; if `NONE`, finds the smallest primitive root.\n\n**Raises** `MathError.Error` with `NotPrime` if `p < 2` or composite, or `Domain` if `root` is not a primitive root.\n\n**Example** `modulusPrime (makeModulus {p = IntInf.fromInt 17, root = NONE}) = IntInf.fromInt 17`\n\n",
+     "page": "sig/NTT.md#val-makemodulus"
+    },
+    {
+     "kind": "val",
+     "name": "modulusPrime",
+     "spec": "val modulusPrime : modulus -> IntInf.int",
+     "doc": "`modulusPrime m` returns the prime `p` of modulus `m`.\n\n**Example** `modulusPrime prime998244353 = IntInf.fromInt 998244353`\n\n",
+     "page": "sig/NTT.md#val-modulusprime"
+    },
+    {
+     "kind": "val",
+     "name": "primitiveRoot",
+     "spec": "val primitiveRoot : modulus -> IntInf.int",
+     "doc": "`primitiveRoot m` returns the validated primitive root modulo `p` of `m`.\n\n**Example** `primitiveRoot prime998244353 = IntInf.fromInt 3`\n\n",
+     "page": "sig/NTT.md#val-primitiveroot"
+    },
+    {
+     "kind": "val",
+     "name": "nttWord64",
+     "spec": "val nttWord64 : modulus -> Word64.word vector -> Word64.word vector",
+     "doc": "`nttWord64 m v` computes the forward NTT of `v` modulo `m` using zero-`IntInf`\\-allocation `Word64` arithmetic.\n\nRequires `p < 2^62`, `n = Vector.length v > 0`, and `n` dividing `p - 1`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n",
+     "page": "sig/NTT.md#val-nttword64"
+    },
+    {
+     "kind": "val",
+     "name": "inttWord64",
+     "spec": "val inttWord64 : modulus -> Word64.word vector -> Word64.word vector",
+     "doc": "`inttWord64 m v` computes the inverse NTT of `v` modulo `m` using zero-`IntInf`\\-allocation `Word64` arithmetic.\n\nRequires `p < 2^62`, `n = Vector.length v > 0`, and `n` dividing `p - 1`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n",
+     "page": "sig/NTT.md#val-inttword64"
+    },
+    {
+     "kind": "val",
+     "name": "convolveModWord64",
+     "spec": "val convolveModWord64 : modulus -> Word64.word vector * Word64.word vector -> Word64.word vector",
+     "doc": "`convolveModWord64 m (a, b)` computes the exact linear polynomial product of `a` and `b` modulo `m` in `Word64`.\n\nReturns an empty vector if either input is empty; otherwise returns length `|a| + |b| - 1`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n",
+     "page": "sig/NTT.md#val-convolvemodword64"
+    },
+    {
+     "kind": "val",
+     "name": "ntt",
+     "spec": "val ntt : modulus -> IntInf.int vector -> IntInf.int vector",
+     "doc": "`ntt m v` computes the forward NTT of arbitrary-precision vector `v` modulo `m`.\n\n**Equivalents** `sympy.ntt`\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n",
+     "page": "sig/NTT.md#val-ntt"
+    },
+    {
+     "kind": "val",
+     "name": "intt",
+     "spec": "val intt : modulus -> IntInf.int vector -> IntInf.int vector",
+     "doc": "`intt m v` computes the inverse NTT of arbitrary-precision vector `v` modulo `m`.\n\n**Equivalents** `sympy.intt`\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n",
+     "page": "sig/NTT.md#val-intt"
+    },
+    {
+     "kind": "val",
+     "name": "convolveMod",
+     "spec": "val convolveMod : modulus -> IntInf.int vector * IntInf.int vector -> IntInf.int vector",
+     "doc": "`convolveMod m (a, b)` computes the exact linear polynomial product of `a` and `b` modulo `m`.\n\n**Equivalents** FLINT `nmod_poly_mul_fft`; PARI/GP `Flx_mul`.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n",
+     "page": "sig/NTT.md#val-convolvemod"
+    },
+    {
+     "kind": "val",
+     "name": "convolveExact",
+     "spec": "val convolveExact : IntInf.int vector * IntInf.int vector -> IntInf.int vector",
+     "doc": "`convolveExact (a, b)` computes the exact signed `IntInf.int` polynomial product of `a` and `b`.\n\nUses 3-prime Garner CRT over `[998244353, 2281701377, 2013265921]` and automatic 24-bit limb chunking for huge coefficients.\n\n**Raises** `MathError.Error` with `Budget` if output or intermediate size exceeds NTT element limits.\n\n**Example** `convolveExact (Vector.fromList [IntInf.fromInt 1, IntInf.fromInt ~2], Vector.fromList [IntInf.fromInt 3, IntInf.fromInt 4]) = Vector.fromList [IntInf.fromInt 3, IntInf.fromInt ~2, IntInf.fromInt ~8]`\n\n",
+     "page": "sig/NTT.md#val-convolveexact"
+    },
+    {
+     "kind": "val",
+     "name": "convolveArbitraryMod",
+     "spec": "val convolveArbitraryMod : IntInf.int -> IntInf.int vector * IntInf.int vector -> IntInf.int vector",
+     "doc": "`convolveArbitraryMod modVal (a, b)` computes the linear polynomial product of `a` and `b` modulo `modVal` in `[0, modVal)`.\n\nSupports any integer `modVal >= 1` (prime or composite) via exact CRT convolution.\n\n**Raises** `MathError.Error` with `Domain` or `Budget`.\n\n",
+     "page": "sig/NTT.md#val-convolvearbitrarymod"
+    }
+   ]
+  },
   "POLY": {
    "doc": "Static functor signature for univariate polynomials over a compile-time `RING`.\n\n",
    "page": "sig/POLY.md",
@@ -558,7 +871,7 @@
    ]
   },
   "POLY_CTX": {
-   "doc": "Runtime-context univariate polynomials over any `RingCtx` / `FieldCtx` /\n`FiniteFieldCtx`, plus finite-field factorization and complex FFT.\n\n",
+   "doc": "Runtime-context univariate polynomials over any `RingCtx` / `FieldCtx` /\n`FiniteFieldCtx`, plus finite-field factorization.\n\n",
    "page": "sig/POLY_CTX.md",
    "members": [
     {
@@ -756,25 +1069,11 @@
      "spec": "val rootsModPrime : IntInf.int * IntPoly.t -> IntInf.int list",
      "doc": "`rootsModPrime (p, poly)` returns all distinct roots of `poly` in `F_p` as canonical residues in `[0, p)`.\n\n**Equivalents** PARI/GP `polrootsmod(T, p)`.\n\n",
      "page": "sig/POLY_CTX.md#val-rootsmodprime"
-    },
-    {
-     "kind": "val",
-     "name": "fft",
-     "spec": "val fft : int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector",
-     "doc": "`fft prec (rootsOf1, v)` computes the radix-2 discrete Fourier transform of power-of-two length vector `v`.\n\n**Raises** `MathError.Error` with `Domain` if length is not a power of 2.\n\n**Equivalents** PARI/GP `fft`; FLINT `acb_dft`.\n\n",
-     "page": "sig/POLY_CTX.md#val-fft"
-    },
-    {
-     "kind": "val",
-     "name": "fftInv",
-     "spec": "val fftInv : int -> ComplexBall.t vector * ComplexBall.t vector -> ComplexBall.t vector",
-     "doc": "`fftInv prec (rootsOf1, v)` computes the inverse discrete Fourier transform of `v`.\n\n**Equivalents** PARI/GP `fftinv`.\n\n",
-     "page": "sig/POLY_CTX.md#val-fftinv"
     }
    ]
   },
   "POLY_FACTOR": {
-   "doc": "Exact univariate factorization over `Z[x]` and `Q[x]`, root bounds, Sturm\ncounting, VCA real root isolation, complex root certification, and Pade/CF.\n\nUses Hensel lifting and van Hoeij LLL recombination for factorization,\nVincent-Collins-Akritas (VCA) for real root isolation, Schonhage /\nAberth-Ehrlich / Krawczyk certification for complex roots, and continued\nfractions / Pade rational approximation.\n\n**Equivalents** PARI/GP `factor`, `polisirreducible`, `polrootsbound`,\n`polsturm`, `polrootsreal`, `polroots`, `contfrac`, `contfracpnqn`,\n`bestappr`, `bestapprPade`; FLINT `fmpz_poly_factor`, `arb_fmpz_poly`;\nSageMath `Polynomial.factor`, `Polynomial.roots`.\n\n",
+   "doc": "Exact univariate factorization over `Z[x]` and `Q[x]`, root bounds, Sturm\ncounting, VCA real root isolation, and complex root certification.\n\nUses Hensel lifting and van Hoeij LLL recombination for factorization,\nVincent-Collins-Akritas (VCA) for real root isolation, and Schonhage /\nAberth-Ehrlich / Krawczyk certification for complex roots.\n\n**Equivalents** PARI/GP `factor`, `polisirreducible`, `polrootsbound`,\n`polsturm`, `polrootsreal`, `polroots`; FLINT `fmpz_poly_factor`,\n`arb_fmpz_poly`; SageMath `Polynomial.factor`, `Polynomial.roots`.\n\n",
    "page": "sig/POLY_FACTOR.md",
    "members": [
     {
@@ -839,41 +1138,6 @@
      "spec": "val rootsComplexBall : int -> ComplexBall.t vector -> ComplexBall.t list",
      "doc": "`rootsComplexBall prec coeffs` computes certified roots of an arbitrary-precision complex ball polynomial `sum c_k z^k`.\n\n**Equivalents** PARI/GP `polroots` on `t_REAL`/`t_COMPLEX` polynomials.\n\n",
      "page": "sig/POLY_FACTOR.md#val-rootscomplexball"
-    },
-    {
-     "kind": "val",
-     "name": "contFracRat",
-     "spec": "val contFracRat : Rational.t -> IntInf.int list",
-     "doc": "`contFracRat r` returns the exact canonical finite simple continued fraction `[a_0, a_1, ..., a_k]` of rational `r`.\n\n**Equivalents** PARI/GP `contfrac`.\n\n",
-     "page": "sig/POLY_FACTOR.md#val-contfracrat"
-    },
-    {
-     "kind": "val",
-     "name": "contFracBall",
-     "spec": "val contFracBall : RealBall.t * int -> IntInf.int list",
-     "doc": "`contFracBall (x, maxTerms)` extracts provably determined simple continued fraction quotients of `x`.\n\n**Equivalents** PARI/GP `contfrac`.\n\n",
-     "page": "sig/POLY_FACTOR.md#val-contfracball"
-    },
-    {
-     "kind": "val",
-     "name": "contFracPnqn",
-     "spec": "val contFracPnqn : IntInf.int list * bool -> (IntInf.int * IntInf.int) list",
-     "doc": "`contFracPnqn (terms, keepAll)` computes convergents `(p_k, q_k)` from partial quotients `terms`.\n\n**Equivalents** PARI/GP `contfracpnqn`.\n\n",
-     "page": "sig/POLY_FACTOR.md#val-contfracpnqn"
-    },
-    {
-     "kind": "val",
-     "name": "bestAppr",
-     "spec": "val bestAppr : RealBall.t * IntInf.int -> Rational.t",
-     "doc": "`bestAppr (x, maxDenom)` finds the best rational approximation `p/q` (`1 <= q <= maxDenom`) to `x`.\n\n**Raises** `MathError.Error` with `Domain` if `maxDenom < 1` or `x` is non-finite.\n\n**Equivalents** PARI/GP `bestappr`.\n\n",
-     "page": "sig/POLY_FACTOR.md#val-bestappr"
-    },
-    {
-     "kind": "val",
-     "name": "bestApprPade",
-     "spec": "val bestApprPade : {series : Rational.t vector, numDeg : int, denDeg : int} -> RatPoly.t * RatPoly.t",
-     "doc": "`bestApprPade {series, numDeg, denDeg}` computes the `[numDeg / denDeg]` Pade rational approximant `(P, Q)` of `series`.\n\n**Raises** `MathError.Error` with `Domain` if degrees are negative or `Precision` if `series` is too short.\n\n**Equivalents** PARI/GP `bestapprPade`.\n\n",
-     "page": "sig/POLY_FACTOR.md#val-bestapprpade"
     }
    ]
   },
@@ -1080,7 +1344,7 @@
    ]
   },
   "RAT_FUNC_CTX": {
-   "doc": "Univariate rational function fields `K(x)` in canonical reduced form over\nany `FieldCtx`.\n\n**Equivalents** PARI/GP `t_RFRAC`, `numerator`, `denominator`, `deriv`, `eval`,\n`subst`; FLINT `fmpz_poly_q.h`; SageMath `FractionField(K[x])`.\n\n",
+   "doc": "Univariate rational function fields `K(x)` in canonical reduced form over\nany `FieldCtx`, plus rational Pade approximation.\n\n**Equivalents** PARI/GP `t_RFRAC`, `numerator`, `denominator`, `deriv`, `eval`,\n`subst`, `bestapprPade`; FLINT `fmpz_poly_q.h`; SageMath `FractionField(K[x])`.\n\n",
    "page": "sig/RAT_FUNC_CTX.md",
    "members": [
     {
@@ -1173,6 +1437,13 @@
      "spec": "val fieldCtx : 'a RingCtx.field_ctx -> 'a rfrac RingCtx.field_ctx",
      "doc": "`fieldCtx ctx` exposes `K(x)` as a first-class `RingCtx.field_ctx`.\n\n",
      "page": "sig/RAT_FUNC_CTX.md#val-fieldctx"
+    },
+    {
+     "kind": "val",
+     "name": "bestApprPade",
+     "spec": "val bestApprPade : {series : Rational.t vector, numDeg : int, denDeg : int} -> RatPoly.t * RatPoly.t",
+     "doc": "`bestApprPade {series, numDeg, denDeg}` computes the `[numDeg / denDeg]` Pade rational approximant `(P, Q)` of `series`.\n\n**Raises** `MathError.Error` with `Domain` if degrees are negative, `Precision` if `series` is too short, or `Singular` on degenerate blocks.\n\n**Equivalents** PARI/GP `bestapprPade`.\n\n",
+     "page": "sig/RAT_FUNC_CTX.md#val-bestapprpade"
     }
    ]
   },
@@ -1575,13 +1846,17 @@
   }
  },
  "structures": {
+  "Gf2Groebner": "GROEBNER",
+  "GroebnerFn": "GROEBNER",
   "IntPoly": "INT_POLY",
   "MPoly": "MPOLY_CTX",
+  "Ntt": "NTT",
   "PolyCtx": "POLY_CTX",
   "PolyFactor": "POLY_FACTOR",
   "PolyFn": "POLY",
   "PowerSeries": "POWER_SERIES_CTX",
   "RatFunc": "RAT_FUNC_CTX",
+  "RatGroebner": "GROEBNER",
   "RatPoly": "RAT_POLY",
   "SpecialPoly": "SPECIAL_POLY"
  }

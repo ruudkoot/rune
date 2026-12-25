@@ -34,9 +34,7 @@ linear algebra in pure Standard ML '97 over Rune's GMP-backed `IntInf`,
   `qfOrbits`), and Voronoi perfection rank (`qfPerfection`).
 - [`QuadForm`](str/QuadForm.md) ([`QUAD_FORM`](sig/QUAD_FORM.md)): General `n`\-ary quadratic forms (`bil`, `eval`,
   `evalMat`, Lagrange/Gauss diagonalization `gaussRed`, Sylvester inertia
-  `sign`, certified `cholesky` and `jacobi`, local determinant `minimize`,
-  Denis Simon's `solve` and `param`), plus certified `BallLinAlg` wrappers
-  (`matQr`, `matHouseholder`, `matEigen`, `normL2`, `normLp`).
+  `sign`, local determinant `minimize`, and Denis Simon's `solve` and `param`).
 
 \#\# Quick start
 
@@ -63,7 +61,7 @@ val minVecs = Lattice.qfMinim {gram = e8, boundOpt = NONE, maxVecsOpt = NONE}
 | [`LATTICE`](sig/LATTICE.md) | Exact and real lattice reduction, integer relation detection, short and closest vector enumeration, and lattice automorphism/isomorphism groups. |
 | [`MATRIX`](sig/MATRIX.md) | Static functor signature for dense matrices over a compile-time `RING`. |
 | [`MAT_CTX`](sig/MAT_CTX.md) | Runtime-context exact linear algebra over any `RingCtx` / `FieldCtx` and modular linear algebra over `Z/dZ`. |
-| [`QUAD_FORM`](sig/QUAD_FORM.md) | General n-ary quadratic forms and arbitrary-precision numerical matrix decompositions over `BallLinAlg`. |
+| [`QUAD_FORM`](sig/QUAD_FORM.md) | General n-ary quadratic forms over exact integers and rationals. |
 | [`RAT_MAT`](sig/RAT_MAT.md) | Exact dense rational linear algebra over `Q`: Gaussian elimination, kernel, image, inverse image, intersection, basis supplement, Hilbert matrices, Frobenius and Hessenberg normal forms, and exact linear solves. |
 
 ## Functors

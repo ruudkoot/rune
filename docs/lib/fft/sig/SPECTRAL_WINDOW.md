@@ -1,6 +1,6 @@
 # signature SPECTRAL_WINDOW
 
-[Fast Fourier Transforms, Harmonic Analysis, Exact NTT, NUFFT, and Wavelets](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPECTRAL_WINDOW**
+[Fast Fourier Transforms, Harmonic Analysis, NUFFT, and Wavelets](../README.md) &rsaquo; Mathematics, time, and finance &rsaquo; **SPECTRAL_WINDOW**
 
 |  |  |
 | --- | --- |

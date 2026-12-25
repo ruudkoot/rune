@@ -1,10 +1,8 @@
-(* libraries: rational test/unit *)
-(* Unit tests for BallLinAlg (Part 1 / M10 of docs/plans/lib/realinf.md):
-   real & complex dense matrices, LU/Rump-verified solve/inv/det on ill-conditioned
-   Hilbert matrices, Berkowitz charPoly + Cayley-Hamilton, Householder QR,
-   Cholesky, scaling-and-squaring expMat, certified eigenvalues, unimodular
-   arbitrary-precision LLL lattice reduction, PSLQ integer relations (plastic
-   number & Machin pi), and LinAlgError bounds. (Extended with BallCalc in M11.) *)
+(* libraries: rational math/algebra test/unit *)
+(* Unit tests for BallLinAlg (real & complex dense matrices, LU/Rump-verified
+   solve/inv/det on Hilbert matrices, Berkowitz charPoly + Cayley-Hamilton,
+   Householder QR, Cholesky, Jacobi, matEigen, norms, expMat, MathError bounds)
+   and BallCalc (quadrature, Euler-Maclaurin, interval Newton/Krawczyk, Sturm). *)
 structure LinAlgCalcTest =
 struct
   structure M = Mag
@@ -23,8 +21,8 @@ struct
   fun z (n : int) : IntInf.int = IntInf.fromInt n
   fun q (p : int, d : int) : R.t = R.make (z p, z d)
 
-  fun expectLinAlgError (label : string, f : unit -> 'a) : unit =
-    Expect.raises (label, fn BL.LinAlgError _ => true | _ => false, f)
+  fun expectMathError (label : string, f : unit -> 'a) : unit =
+    Expect.raises (label, fn MathError.Error _ => true | _ => false, f)
 
   fun expectRealMatOverlaps (label : string, a : BL.real_mat, b : BL.real_mat) : unit =
     let
@@ -203,15 +201,15 @@ struct
       Expect.that ("eigs3-match",
         List.all (fn want => List.exists (fn got => RB.overlaps (got, want)) eigs3) wantEigs3);
 
-      (* LinAlgError checks *)
-      expectLinAlgError ("empty-realMat", fn () => BL.realMat []);
-      expectLinAlgError ("ragged-realMat", fn () => BL.realMat [[RB.one], [RB.one, RB.zero]]);
-      expectLinAlgError ("oob-realSub", fn () => BL.realSub (m2, 2, 0));
-      expectLinAlgError ("mismatch-add", fn () => BL.realAdd 64 (m2, mRect));
-      expectLinAlgError ("mismatch-mul", fn () => BL.realMul 64 (mRect, m2));
-      expectLinAlgError ("nonsquare-trace", fn () => BL.realTrace 64 mRect);
-      expectLinAlgError ("nonsquare-det", fn () => BL.realDet 64 mRect);
-      expectLinAlgError ("over-maxMatrixDim", fn () => BL.realIdentity (BL.maxMatrixDim + 1))
+      (* MathError checks *)
+      expectMathError ("empty-realMat", fn () => BL.realMat []);
+      expectMathError ("ragged-realMat", fn () => BL.realMat [[RB.one], [RB.one, RB.zero]]);
+      expectMathError ("oob-realSub", fn () => BL.realSub (m2, 2, 0));
+      expectMathError ("mismatch-add", fn () => BL.realAdd 64 (m2, mRect));
+      expectMathError ("mismatch-mul", fn () => BL.realMul 64 (mRect, m2));
+      expectMathError ("nonsquare-trace", fn () => BL.realTrace 64 mRect);
+      expectMathError ("nonsquare-det", fn () => BL.realDet 64 mRect);
+      expectMathError ("over-maxMatrixDim", fn () => BL.realIdentity (BL.maxMatrixDim + 1))
     end
 
   (* ---- 2. Complex dense matrices ---- *)
@@ -301,136 +299,146 @@ struct
       Expect.that ("c-eigs-match",
         List.all (fn want => List.exists (fn got => CB.overlaps (got, want)) eigs3) wantEigs3);
 
-      expectLinAlgError ("c-empty", fn () => BL.complexMat [])
+      expectMathError ("c-empty", fn () => BL.complexMat [])
     end
 
-  (* ---- 3. LLL lattice reduction & PSLQ integer relations ---- *)
-  fun testLllAndPslq () =
+  (* ---- 3. Relocated decompositions, eigensystems, and Lp norms ---- *)
+  fun testDecompsAndNorms () =
     let
-      val basis4 =
-        [[z 1, z 0, z 0, z 10007],
-         [z 0, z 1, z 0, z 20011],
-         [z 0, z 0, z 1, z 30013],
-         [z 0, z 0, z 0, z 40009]]
-      val red4 = BL.lllReduce {prec = 256, delta = q (3, 4)} basis4
-      fun toRealMat rows = BL.realMat (List.map (List.map RB.fromIntInf) rows)
-      val detOrig = BL.realDet 256 (toRealMat basis4)
-      val detRed = BL.realDet 256 (toRealMat red4)
+      val h4 = hilbertReal (256, 4)
+      val nonSpd = BL.realMat [[RB.fromInt 1, RB.fromInt 2], [RB.fromInt 2, RB.fromInt 1]]
+      val nonSym = BL.realMat [[RB.one, RB.fromInt 2], [RB.zero, RB.one]]
+      val mRect = BL.realMat [[RB.one, RB.zero, RB.zero], [RB.zero, RB.one, RB.zero]]
 
-      fun normSq row =
-        List.foldl (fn (v, acc) => IntInf.+ (acc, IntInf.* (v, v))) (z 0) row
+      val sym3 = BL.realMat [[RB.fromInt 2, RB.negOne, RB.zero],
+                             [RB.negOne, RB.fromInt 2, RB.negOne],
+                             [RB.zero, RB.negOne, RB.fromInt 2]]
+      val sq2 = RC.sqrt2 256
+      val wantEigs3 = [RB.sub 256 (RB.fromInt 2, sq2), RB.fromInt 2, RB.add 256 (RB.fromInt 2, sq2)]
+      val {values = jacVals, vectors = jacVecs} = BL.jacobi 256 sym3
+      val jacVTV = BL.realMul 256 (BL.realTranspose jacVecs, jacVecs)
+      val jacDiag = BL.realFromRows (Vector.tabulate (3, fn i =>
+        Vector.tabulate (3, fn j => if i = j then Vector.sub (jacVals, i) else RB.zero)))
 
-      (* Check unimodularity: red4 * basis4^{-1} has exact integer entries *)
-      val unimodOk =
-        case BL.realInv 256 (toRealMat basis4) of
-          NONE => false
-        | SOME invB =>
-            let
-              val u = BL.realMul 256 (toRealMat red4, invB)
-            in
-              List.all (List.all (fn entry => Option.isSome (RB.roundInt entry))) (BL.realToLists u)
-            end
+      val c4 = CB.fromInt 4
+      val c1pI = CB.rect (RB.one, RB.one)
+      val c1mI = CB.rect (RB.one, RB.negOne)
+      val hpd = BL.complexMat [[c4, c1pI], [c1mI, CB.fromInt 3]]
+      val {q = mq, r = mr} = BL.matQr 256 hpd
+      val rhs2 = BL.complexMat [[CB.one], [CB.i]]
+      val hh = BL.matHouseholder 256 (mq, rhs2)
+      val hhWant = BL.complexMul 256 (BL.complexConjTranspose mq, rhs2)
 
-      (* PSLQ 1: plastic number root x^3 - x - 1 = 0 *)
-      val plasticStr = "1.32471795724474602596090885447809734073440405690173336453401505030282785124554759405469935"
-      val alpha = Option.valOf (RB.fromString 256 plasticStr)
-      val alpha2 = RB.sqr 256 alpha
-      val alpha3 = RB.mul 256 (alpha2, alpha)
+      val rot2 = BL.complexMat [[CB.fromInt 2, CB.i], [CB.neg CB.i, CB.fromInt 2]]
+      val {values = eigVals, vectors = eigVecs} = BL.matEigen 256 rot2
+      val eigDiag = BL.complexFromRows (Vector.tabulate (2, fn i =>
+        Vector.tabulate (2, fn j => if i = j then List.nth (eigVals, i) else CB.zero)))
 
-      (* PSLQ 2: Machin pi/4 = 4*atan(1/5) - atan(1/239) *)
-      val pi4 = RB.mul2Exp (RC.pi 256, z ~2)
-      val atan1_5 = RE.atan 256 (RB.fromRational 256 (q (1, 5)))
-      val atan1_239 = RE.atan 256 (RB.fromRational 256 (q (1, 239)))
-
-      fun checkRelation (label : string, xs : RB.t list, rel : IntInf.int list, wantCanonical : IntInf.int list) : unit =
-        let
-          val nonzero = List.exists (fn m => IntInf.compare (m, z 0) <> EQUAL) rel
-          val sum =
-            ListPair.foldl (fn (m, x, acc) => RB.add 256 (acc, RB.mul 256 (RB.fromIntInf m, x)))
-              RB.zero (rel, xs)
-          val negWant = List.map IntInf.~ wantCanonical
-          val eqDirect = ListPair.all (fn (a, b) => IntInf.compare (a, b) = EQUAL) (rel, wantCanonical)
-          val eqNeg = ListPair.all (fn (a, b) => IntInf.compare (a, b) = EQUAL) (rel, negWant)
-        in
-          Expect.that (label ^ "-nonzero", nonzero);
-          Expect.that (label ^ "-containsZero", RB.containsZero sum);
-          Expect.that (label ^ "-exact-rel", eqDirect orelse eqNeg)
-        end
+      val xs = Vector.fromList [CB.rect (RB.fromInt 3, RB.fromInt 4),
+                                CB.rect (RB.one, RB.negOne)]
+      val ys = Vector.fromList [CB.rect (RB.one, RB.one),
+                                CB.rect (RB.fromInt 3, RB.fromInt ~4)]
     in
-      Expect.eq Int.toString ("lll-4x4-rows", 4, fn () => List.length red4);
-      Expect.that ("lll-det-preserved",
-        RB.overlaps (RB.abs detRed, RB.abs detOrig));
-      Expect.that ("lll-unimodular", unimodOk);
-      Expect.that ("lll-short-first-vec",
-        IntInf.<= (normSq (List.nth (red4, 0)), z 100));
-      Expect.that ("lll-short-all-vecs",
-        List.all (fn row => IntInf.< (normSq row, z 2000000)) red4);
-      expectLinAlgError ("lll-bad-delta-quarter",
-        fn () => BL.lllReduce {prec = 64, delta = q (1, 4)} basis4);
-      expectLinAlgError ("lll-bad-delta-one",
-        fn () => BL.lllReduce {prec = 64, delta = R.one} basis4);
-      expectLinAlgError ("lll-ragged",
-        fn () => BL.lllReduce {prec = 64, delta = q (3, 4)} [[z 1], [z 1, z 2]]);
+      (* cholesky: upper-triangular R with R^T * R = g *)
+      (case BL.cholesky 256 h4 of
+         SOME rMat =>
+           (expectRealMatOverlaps ("cholesky-RT*R=H4", BL.realMul 256 (BL.realTranspose rMat, rMat), h4);
+            Expect.that ("cholesky-upper-tri",
+              RB.containsZero (BL.realSub (rMat, 2, 0)) andalso
+              RB.containsZero (BL.realSub (rMat, 3, 1))))
+       | NONE => Expect.fail "cholesky H4 expected SOME");
+      Expect.that ("cholesky-non-spd-NONE", not (Option.isSome (BL.cholesky 64 nonSpd)));
+      expectMathError ("cholesky-nonsquare", fn () => ignore (BL.cholesky 64 mRect));
 
-      (case BL.pslq {prec = 256, maxSteps = 200, maxCoeffBits = 32}
-              [RB.one, alpha, alpha2, alpha3] of
-         SOME rel => checkRelation ("pslq-plastic", [RB.one, alpha, alpha2, alpha3], rel, [z ~1, z ~1, z 0, z 1])
-       | NONE => Expect.fail "pslq plastic expected SOME");
+      (* jacobi *)
+      Expect.eq Int.toString ("jacobi-len", 3, fn () => Vector.length jacVals);
+      ListPair.appEq (fn (got, want) => Expect.that ("jacobi-eig", RB.overlaps (got, want)))
+        (Vector.foldr op:: [] jacVals, wantEigs3);
+      expectRealMatOverlaps ("jacobi-VTV=I", jacVTV, BL.realIdentity 3);
+      expectRealMatOverlaps ("jacobi-GV=VD",
+        BL.realMul 256 (sym3, jacVecs), BL.realMul 256 (jacVecs, jacDiag));
+      expectMathError ("jacobi-nonsym", fn () => ignore (BL.jacobi 64 nonSym));
+      expectMathError ("jacobi-nonsquare", fn () => ignore (BL.jacobi 64 mRect));
 
-      (case BL.pslq {prec = 256, maxSteps = 200, maxCoeffBits = 32}
-              [pi4, atan1_5, atan1_239] of
-         SOME rel => checkRelation ("pslq-machin", [pi4, atan1_5, atan1_239], rel, [z 1, z ~4, z 1])
-       | NONE => Expect.fail "pslq machin expected SOME");
+      (* matQr & matHouseholder *)
+      expectComplexMatOverlaps ("matQr-QR=A", BL.complexMul 256 (mq, mr), hpd);
+      expectComplexMatOverlaps ("matQr-QHQ=I",
+        BL.complexMul 256 (BL.complexConjTranspose mq, mq), BL.complexIdentity 2);
+      Expect.that ("matQr-R-upper", CB.containsZero (BL.complexSub (mr, 1, 0)));
+      expectComplexMatOverlaps ("matHouseholder", hh, hhWant);
+      expectMathError ("matHouseholder-mismatch",
+        fn () => ignore (BL.matHouseholder 64 (mq, BL.complexIdentity 3)));
 
-      Expect.that ("pslq-independent-none",
-        not (Option.isSome (BL.pslq {prec = 128, maxSteps = 25, maxCoeffBits = 8}
-                                    [RB.one, RC.pi 128, RC.e 128])))
+      (* matEigen *)
+      Expect.eq Int.toString ("matEigen-len", 2, fn () => List.length eigVals);
+      expectComplexMatOverlaps ("matEigen-AV=VD",
+        BL.complexMul 256 (rot2, eigVecs), BL.complexMul 256 (eigVecs, eigDiag));
+      Expect.that ("matEigen-col0-nonzero",
+        RB.isPositive (BL.normL2 64 (Vector.tabulate (2, fn r => BL.complexSub (eigVecs, r, 0)))));
+      Expect.that ("matEigen-col1-nonzero",
+        RB.isPositive (BL.normL2 64 (Vector.tabulate (2, fn r => BL.complexSub (eigVecs, r, 1)))));
+      expectMathError ("matEigen-nonsquare",
+        fn () => ignore (BL.matEigen 64 (BL.complexZero (2, 3))));
+
+      (* normL2 & normLp *)
+      Expect.that ("normL2-empty=0", RB.isZero (BL.normL2 64 (Vector.fromList [])));
+      Expect.that ("normL2=27", RB.containsInt (BL.normL2 128 xs, z 27));
+      Expect.that ("normLp-inf=5", RB.containsInt (BL.normLp 128 (ys, NONE), z 5));
+      Expect.that ("normLp-1=sqrt2+5",
+        RB.overlaps (BL.normLp 128 (ys, SOME RB.one), RB.add 128 (RC.sqrt2 128, RB.fromInt 5)));
+      Expect.that ("normLp-2=sqrt27",
+        RB.overlaps (BL.normLp 128 (xs, SOME (RB.fromInt 2)), RB.sqrt 128 (RB.fromInt 27)));
+      Expect.that ("normLp-4=(4+625)^(1/4)",
+        RB.overlaps (BL.normLp 128 (ys, SOME (RB.fromInt 4)),
+          RB.rootN 128 (4, RB.fromInt 629)));
+      expectMathError ("normLp-nonpos-p",
+        fn () => ignore (BL.normLp 64 (xs, SOME RB.zero)))
     end
 
   fun testCalcQuadAndSum () =
     let
       val p = 160
-      val qOpts = {prec = p, relTolBits = 100, absTolBits = 100, maxEvals = 16384, maxDepth = 16}
+      val qOpts = {relTolBits = 100, absTolBits = 100, maxEvals = 16384, maxDepth = 16}
       val defQ = BC.defaultQuadOpts
-      val _ = Expect.that ("defaultQuadOpts prec > 0", #prec defQ > 0)
+      val _ = Expect.that ("defaultQuadOpts relTolBits > 0", #relTolBits defQ > 0)
 
       (* 1. integrateReal: 1/(1+z^2) on [0, 1] -> pi/4 *)
       fun fAtan p' z' = CB.inv p' (CB.add p' (CB.one, CB.sqr p' z'))
-      val resAtan = BC.integrateReal qOpts (fAtan, RB.zero, RB.one)
+      val resAtan = BC.integrateReal p qOpts (fAtan, RB.zero, RB.one)
       val refPi4 = RB.mul p (RC.pi p, RB.fromRational p (q (1, 4)))
 
       (* 2. integrateReal: exp(-z^2) on [0, 1] -> sqrt(pi)/2 * erf(1) *)
       fun fGauss p' z' = CE.exp p' (CB.neg (CB.sqr p' z'))
-      val resGauss = BC.integrateReal qOpts (fGauss, RB.zero, RB.one)
+      val resGauss = BC.integrateReal p qOpts (fGauss, RB.zero, RB.one)
       val refGauss = RB.mul p (RB.mul p (RC.sqrtPi p, RB.fromRational p (q (1, 2))),
                              SB.erfReal p RB.one)
 
       (* 3. integrateReal: Runge 1/(1 + 25 z^2) on [-1, 1] -> (2/5) * atan(5) *)
       val c25 = CB.fromInt 25
       fun fRunge p' z' = CB.inv p' (CB.add p' (CB.one, CB.mul p' (c25, CB.sqr p' z')))
-      val resRunge = BC.integrateReal qOpts (fRunge, RB.negOne, RB.one)
+      val resRunge = BC.integrateReal p qOpts (fRunge, RB.negOne, RB.one)
       val refRunge = RB.mul p (RB.fromRational p (q (2, 5)), RE.atan p (RB.fromInt 5))
 
       (* 4. integrateReal: oscillatory cos(20 z) on [0, 1] -> sin(20)/20 *)
       val c20 = CB.fromInt 20
       fun fOsc p' z' = CE.cos p' (CB.mul p' (c20, z'))
-      val resOsc = BC.integrateReal qOpts (fOsc, RB.zero, RB.one)
+      val resOsc = BC.integrateReal p qOpts (fOsc, RB.zero, RB.one)
       val refOsc = RB.divide p (RE.sin p (RB.fromInt 20), RB.fromInt 20)
 
       (* 5. integrateReal budget exhaustion remains sound *)
-      val tightBudget = {prec = 64, relTolBits = 50, absTolBits = 50, maxEvals = 4, maxDepth = 0}
-      val resExhaust = BC.integrateReal tightBudget (fRunge, RB.negOne, RB.one)
+      val tightBudget = {relTolBits = 50, absTolBits = 50, maxEvals = 4, maxDepth = 0}
+      val resExhaust = BC.integrateReal 64 tightBudget (fRunge, RB.negOne, RB.one)
 
       (* 6. integrateRealTanhSinh: endpoint singularities *)
-      val tsOpts = {prec = 128, relTolBits = 75, absTolBits = 75, maxEvals = 16384, maxDepth = 12}
+      val tsOpts = {relTolBits = 75, absTolBits = 75, maxEvals = 16384, maxDepth = 12}
       fun fInvSqrt p' x' = RB.rsqrt p' x'
-      val resInvSqrt = BC.integrateRealTanhSinh tsOpts (fInvSqrt, RB.zero, RB.one)
+      val resInvSqrt = BC.integrateRealTanhSinh 128 tsOpts (fInvSqrt, RB.zero, RB.one)
 
       fun fLn p' x' = RE.ln p' x'
-      val resLn = BC.integrateRealTanhSinh tsOpts (fLn, RB.zero, RB.one)
+      val resLn = BC.integrateRealTanhSinh 128 tsOpts (fLn, RB.zero, RB.one)
 
       fun fArcsin p' x' = RB.rsqrt p' (RB.sub p' (RB.one, RB.sqr p' x'))
-      val resArcsin = BC.integrateRealTanhSinh tsOpts (fArcsin, RB.negOne, RB.one)
+      val resArcsin = BC.integrateRealTanhSinh 128 tsOpts (fArcsin, RB.negOne, RB.one)
 
       (* 7. integrateComplex: Cauchy integral oint dz/z = 2*pi*i around square *)
       val p1m1 = CB.rect (RB.one, RB.negOne)
@@ -438,10 +446,10 @@ struct
       val m1p1 = CB.rect (RB.negOne, RB.one)
       val m1m1 = CB.rect (RB.negOne, RB.negOne)
       fun invZ p' z' = CB.inv p' z'
-      val s1 = BC.integrateComplex qOpts (invZ, p1m1, p1p1)
-      val s2 = BC.integrateComplex qOpts (invZ, p1p1, m1p1)
-      val s3 = BC.integrateComplex qOpts (invZ, m1p1, m1m1)
-      val s4 = BC.integrateComplex qOpts (invZ, m1m1, p1m1)
+      val s1 = BC.integrateComplex p qOpts (invZ, p1m1, p1p1)
+      val s2 = BC.integrateComplex p qOpts (invZ, p1p1, m1p1)
+      val s3 = BC.integrateComplex p qOpts (invZ, m1p1, m1m1)
+      val s4 = BC.integrateComplex p qOpts (invZ, m1m1, p1m1)
       val cauchy1 = CB.add p (CB.add p (s1, s2), CB.add p (s3, s4))
       val ref2PiI = CB.rect (RB.zero, RB.mul p (RB.fromInt 2, RC.pi p))
 
@@ -451,10 +459,10 @@ struct
       val c1 = CB.one
       val c1i = CB.rect (RB.one, RB.one)
       val ci = CB.i
-      val e1 = BC.integrateComplex qOpts (expZ2, c0, c1)
-      val e2 = BC.integrateComplex qOpts (expZ2, c1, c1i)
-      val e3 = BC.integrateComplex qOpts (expZ2, c1i, ci)
-      val e4 = BC.integrateComplex qOpts (expZ2, ci, c0)
+      val e1 = BC.integrateComplex p qOpts (expZ2, c0, c1)
+      val e2 = BC.integrateComplex p qOpts (expZ2, c1, c1i)
+      val e3 = BC.integrateComplex p qOpts (expZ2, c1i, ci)
+      val e4 = BC.integrateComplex p qOpts (expZ2, ci, c0)
       val cauchyZero = CB.add p (CB.add p (e1, e2), CB.add p (e3, e4))
 
       (* 8. sumEulerMaclaurin: Basel sum 1/n^2 = pi^2/6, 1/n^3 = zeta(3), 1/(n^2+1), and exp(-n^2) *)
@@ -464,7 +472,7 @@ struct
       fun baselTail p' k =
         if k <= 1 then RB.posInf
         else RB.inv p' (RB.powInt p' (RB.fromInt k, z 13))
-      val baselSum = BC.sumEulerMaclaurin {prec = emPrec, maxTerms = 128}
+      val baselSum = BC.sumEulerMaclaurin emPrec {maxTerms = 128}
         {term = baselTerm, tailBound = baselTail, start = 1, order = 6}
       val refBasel = RB.divide emPrec (RB.sqr emPrec (RC.pi emPrec), RB.fromInt 6)
 
@@ -478,7 +486,7 @@ struct
       fun aperyTail p' k =
         if k <= 1 then RB.posInf
         else RB.mul p' (RB.fromInt 2, RB.inv p' (RB.powInt p' (RB.fromInt k, z 14)))
-      val aperySum = BC.sumEulerMaclaurin {prec = emPrec, maxTerms = 128}
+      val aperySum = BC.sumEulerMaclaurin emPrec {maxTerms = 128}
         {term = aperyTerm, tailBound = aperyTail, start = 1, order = 6}
       val refApery = SB.zetaReal emPrec (RB.fromInt 3)
 
@@ -492,7 +500,7 @@ struct
       fun lorentzTail p' k =
         if k <= 1 then RB.posInf
         else RB.mul p' (RB.fromInt 4, RB.inv p' (RB.powInt p' (RB.fromInt k, z 13)))
-      val lorentzSum = BC.sumEulerMaclaurin {prec = emPrec, maxTerms = 128}
+      val lorentzSum = BC.sumEulerMaclaurin emPrec {maxTerms = 128}
         {term = lorentzTerm, tailBound = lorentzTail, start = 1, order = 6}
       val piEm = RC.pi emPrec
       val refLorentz = RB.mul emPrec
@@ -505,7 +513,7 @@ struct
         in BS.realExp p' (n, BS.realNeg (BS.realMul p' (n, s, s))) end
       fun gaussTail p' k =
         RB.mul p' (RB.fromInt 2, RE.exp p' (RB.fromInt (1 - k * k)))
-      val gaussSum = BC.sumEulerMaclaurin {prec = 192, maxTerms = 128}
+      val gaussSum = BC.sumEulerMaclaurin 192 {maxTerms = 128}
         {term = gaussTerm, tailBound = gaussTail, start = 1, order = 6}
       val tauGauss = CB.rect (RB.zero, RB.inv 192 (RC.pi 192))
       val thGauss = SB.jacobiTheta 192 (CB.zero, tauGauss)
@@ -570,9 +578,9 @@ struct
   fun testCalcRoots () =
     let
       val defR = BC.defaultRootOpts
-      val _ = Expect.that ("defaultRootOpts prec > 0", #prec defR > 0)
-      val rOpts128 = {prec = 160, tolBits = 130, maxIters = 128}
-      val rOpts512 = {prec = 512, tolBits = 450, maxIters = 256}
+      val _ = Expect.that ("defaultRootOpts tolBits > 0", #tolBits defR > 0)
+      val rOpts128 = {tolBits = 130, maxIters = 128}
+      val rOpts512 = {tolBits = 450, maxIters = 256}
 
       (* 1. findRootReal: cos x - x = 0 on [0, 1] *)
       fun dottieJet p' x' =
@@ -640,38 +648,38 @@ struct
             (Expect.that (label ^ " strictly increasing & disjoint", RB.lt (a, b) = RB.SurelyTrue);
              checkStrictlyOrderedDisjoint (label, b :: rest))
     in
-      (case BC.findRootReal rOpts128 (dottieJet, bracket01) of
+      (case BC.findRootReal 160 rOpts128 (dottieJet, bracket01) of
          BC.UniqueRoot r =>
            Expect.that ("dottie residual contains zero",
              RB.containsZero (RB.sub 160 (RE.cos 160 r, r)))
        | _ => Expect.fail "findRootReal dottie expected UniqueRoot");
 
-      (case BC.findRootReal rOpts128 (cbrt2Jet, bracket12) of
+      (case BC.findRootReal 160 rOpts128 (cbrt2Jet, bracket12) of
          BC.UniqueRoot r =>
            Expect.that ("cbrt2 matches 2^(1/3)",
              RB.overlaps (r, RB.rootN 160 (3, RB.fromInt 2)))
        | _ => Expect.fail "findRootReal cbrt2 expected UniqueRoot");
 
-      (case BC.findRootReal rOpts128 (noRootJet, bracketM11) of
+      (case BC.findRootReal 160 rOpts128 (noRootJet, bracketM11) of
          BC.NoRoot => ()
        | _ => Expect.fail "findRootReal x^2+1 expected NoRoot");
 
-      (case BC.findRootComplex rOpts128 (cube1Jet, boxW3) of
+      (case BC.findRootComplex 160 rOpts128 (cube1Jet, boxW3) of
          BC.UniqueRoot zr =>
            Expect.that ("cube1 matches omega", CB.overlaps (zr, refW3))
        | _ => Expect.fail "findRootComplex cube1 expected UniqueRoot");
 
-      (case BC.findRootComplex rOpts128 (expRootJet, boxExp) of
+      (case BC.findRootComplex 160 rOpts128 (expRootJet, boxExp) of
          BC.UniqueRoot zr =>
            Expect.that ("exp root residual contains zero",
              CB.containsZero (CB.sub 160 (CE.exp 160 zr, CB.add 160 (zr, CB.fromInt 2))))
        | _ => Expect.fail "findRootComplex exp expected UniqueRoot");
 
-      (case BC.findRootComplex rOpts128 (noCRootJet, boxNo) of
+      (case BC.findRootComplex 160 rOpts128 (noCRootJet, boxNo) of
          BC.NoRoot => ()
        | _ => Expect.fail "findRootComplex NoRoot expected NoRoot");
 
-      (case BC.refinePolyRootReal rOpts512 (plasticPoly, plasticBracket) of
+      (case BC.refinePolyRootReal 512 rOpts512 (plasticPoly, plasticBracket) of
          BC.UniqueRoot rp =>
            let
              val res = RB.sub 512 (RB.sub 512 (RB.powInt 512 (rp, z 3), rp), RB.one)
@@ -681,7 +689,7 @@ struct
            end
        | _ => Expect.fail "refinePolyRootReal plastic expected UniqueRoot");
 
-      (case BC.refinePolyRootReal rOpts512 (quinticPoly, plasticBracket) of
+      (case BC.refinePolyRootReal 512 rOpts512 (quinticPoly, plasticBracket) of
          BC.UniqueRoot rq =>
            let
              val res = RB.sub 512 (RB.sub 512 (RB.powInt 512 (rq, z 5), rq), RB.one)
@@ -691,7 +699,7 @@ struct
            end
        | _ => Expect.fail "refinePolyRootReal quintic expected UniqueRoot");
 
-      (case BC.refinePolyRootComplex rOpts512 (cyclotomic4, boxCyc) of
+      (case BC.refinePolyRootComplex 512 rOpts512 (cyclotomic4, boxCyc) of
          BC.UniqueRoot zc =>
            (Expect.that ("x^4+1 matches (1+i)/sqrt(2)", CB.overlaps (zc, refCyc));
             Expect.that ("x^4+1 512 acc >= 420", CB.relAccuracyBits zc >= 420))
@@ -739,7 +747,7 @@ struct
       checkStrictlyOrderedDisjoint ("isolate Mignotte", rootsMignotte);
       (case rootsMignotte of
          r0 :: _ =>
-           (case BC.refinePolyRootReal {prec = 96, tolBits = 80, maxIters = 128}
+           (case BC.refinePolyRootReal 96 {tolBits = 80, maxIters = 128}
                    (mignottePoly, r0) of
               BC.UniqueRoot rp =>
                 let
@@ -749,14 +757,44 @@ struct
                   Expect.that ("Mignotte refined residual contains zero", RB.containsZero res)
                 end
             | _ => Expect.fail "refinePolyRootReal Mignotte at lower prec=96 expected UniqueRoot")
-       | [] => ())
+       | [] => ());
+
+      (* 571a1 cubic resolvent: 1 real root ~142.13737... and near-double complex conjugate roots *)
+      let
+        val cubic571a1 = [R.fromInt ~678064, R.fromInt ~14864, R.fromInt ~4, R.one]
+        val rs571a1 = BC.isolateRealPolyRoots 128 cubic571a1
+        val ref571a1 = RB.fromInterval 128 (BF.fromRealExact 142.137373, BF.fromRealExact 142.137374)
+        val wideBracket = RB.fromInterval 128 (BF.fromInt ~1048576, BF.fromInt 1048576)
+        val s571a1 = BS.realFromList (List.map (RB.fromRational 128) cubic571a1)
+      in
+        Expect.eq Int.toString ("isolate 571a1 cubic count", 1, fn () => List.length rs571a1);
+        (case rs571a1 of
+           [r] =>
+             let
+               val res = BS.realEval 128 (s571a1, r)
+             in
+               Expect.that ("isolate 571a1 rad < 1e-20",
+                 M.compare (RB.rad r, M.from2Exp (z ~67)) = LESS);
+               Expect.that ("isolate 571a1 encloses 142.13737...", RB.overlaps (r, ref571a1));
+               Expect.that ("isolate 571a1 residual contains zero", RB.containsZero res)
+             end
+         | _ => ());
+        (case BC.findRootReal 128 {tolBits = 128, maxIters = 128}
+                (fn wp => fn x => BS.realEvalDeriv wp (s571a1, x), wideBracket) of
+           BC.UniqueRoot r =>
+             (Expect.that ("findRootReal 571a1 wide rad < 1e-20",
+                M.compare (RB.rad r, M.from2Exp (z ~67)) = LESS);
+              Expect.that ("findRootReal 571a1 wide encloses 142.13737...",
+                RB.overlaps (r, ref571a1)))
+         | _ => Expect.fail "findRootReal 571a1 on wide bracket expected UniqueRoot")
+      end
     end
 
   val tests =
     Test.describe "realinf/linalg_calc"
       [Test.it "linalg/real" testRealMatrices,
        Test.it "linalg/complex" testComplexMatrices,
-       Test.it "linalg/lll-and-pslq" testLllAndPslq,
+       Test.it "linalg/decomps-and-norms" testDecompsAndNorms,
        Test.it "calc/quadrature-and-sum" testCalcQuadAndSum,
        Test.it "calc/roots-and-isolation" testCalcRoots]
 end

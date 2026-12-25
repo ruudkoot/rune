@@ -1,11 +1,11 @@
-# Fast Fourier Transforms, Harmonic Analysis, Exact NTT, NUFFT, and Wavelets
+# Fast Fourier Transforms, Harmonic Analysis, NUFFT, and Wavelets
 
 <!-- Area: Mathematics, time, and finance -->
 
 Pure Standard ML '97 arbitrary-length Fast Fourier Transforms, discrete
 trigonometric transforms, generalized harmonic transforms, non-uniform FFTs,
-exact modular Number-Theoretic Transforms, window functions, convolution,
-time-frequency analysis, spectral estimation, and 1-D/2-D wavelets.
+window functions, convolution, time-frequency analysis, spectral estimation,
+and 1-D/2-D wavelets. (Exact modular NTT lives in `lib/math/poly`.)
 
 `lib/fft` is 100% pure Standard ML '97 with zero C FFI and zero compiler
 primitives, and is `RuneOnly`. It provides structured error diagnostics and pre-allocation limits

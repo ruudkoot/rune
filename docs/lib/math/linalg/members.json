@@ -363,22 +363,22 @@
     {
      "kind": "val",
      "name": "lllBall",
-     "spec": "val lllBall : {prec : int, delta : Rational.t} -> BallLinAlg.real_mat -> IntMat.t",
-     "doc": "`lllBall {prec, delta} basisCols` computes unimodular LLL transformation `U` for a real ball basis matrix.\n\n**Equivalents** PARI/GP `qflll` on real matrices.\n\n",
+     "spec": "val lllBall : int -> {delta : Rational.t} -> BallLinAlg.real_mat -> IntMat.t",
+     "doc": "`lllBall prec {delta} basisCols` computes unimodular LLL transformation `U` for a real ball basis matrix.\n\n**Equivalents** PARI/GP `qflll` on real matrices.\n\n",
      "page": "sig/LATTICE.md#val-lllball"
     },
     {
      "kind": "val",
      "name": "linDep",
-     "spec": "val linDep : {prec : int, bitDrop : int option} -> ComplexBall.t vector -> IntInf.int vector",
-     "doc": "`linDep {prec, bitDrop} xs` finds a small nonzero integer vector `m` with `sum m_i * x_i ~ 0` via LLL / PSLQ.\n\n**Equivalents** PARI/GP `lindep`; mpmath `identify`.\n\n",
+     "spec": "val linDep : int -> {bitDrop : int option} -> ComplexBall.t vector -> IntInf.int vector",
+     "doc": "`linDep prec {bitDrop} xs` finds a small nonzero integer vector `m` with `sum m_i * x_i ~ 0` via LLL / PSLQ.\n\n**Equivalents** PARI/GP `lindep`; mpmath `identify`.\n\n",
      "page": "sig/LATTICE.md#val-lindep"
     },
     {
      "kind": "val",
      "name": "algDep",
-     "spec": "val algDep : {prec : int, degree : int, bitDrop : int option} -> ComplexBall.t -> IntPoly.t",
-     "doc": "`algDep {prec, degree, bitDrop} z` finds an irreducible integer polynomial of degree `<= degree` nearly vanishing at `z`.\n\n**Equivalents** PARI/GP `algdep`; SageMath `algdep`.\n\n",
+     "spec": "val algDep : int -> {degree : int, bitDrop : int option} -> ComplexBall.t -> IntPoly.t",
+     "doc": "`algDep prec {degree, bitDrop} z` finds an irreducible integer polynomial of degree `<= degree` nearly vanishing at `z`.\n\n**Equivalents** PARI/GP `algdep`; SageMath `algdep`.\n\n",
      "page": "sig/LATTICE.md#val-algdep"
     },
     {
@@ -563,6 +563,13 @@
     },
     {
      "kind": "val",
+     "name": "subMat",
+     "spec": "val subMat : 'a RingCtx.ring_ctx -> 'a mat * 'a mat -> 'a mat",
+     "doc": "`subMat ctx (a, b)` computes `a - b` over `ctx`.\n\n",
+     "page": "sig/MAT_CTX.md#val-submat"
+    },
+    {
+     "kind": "val",
      "name": "mul",
      "spec": "val mul : 'a RingCtx.ring_ctx -> 'a mat * 'a mat -> 'a mat",
      "doc": "`mul ctx (a, b)` computes `a * b` over `ctx`.\n\n",
@@ -711,7 +718,7 @@
    ]
   },
   "QUAD_FORM": {
-   "doc": "General n-ary quadratic forms and arbitrary-precision numerical matrix\ndecompositions over `BallLinAlg`.\n\nProvides Gauss reduction, signature, Cholesky, Jacobi eigendecomposition,\ndeterminant minimization, Simon's `qfsolve` isotropic vector solver,\n`qfparam` conic parametrization, and QR / Householder / eigenvalue / Lp-norm\nwrappers.\n\n**Equivalents** PARI/GP `qfbil`, `qfeval`, `qfnorm`, `qfgaussred`, `qfsign`,\n`qfcholesky`, `qfjacobi`, `qfminimize`, `qfsolve`, `qfparam`, `matqr`,\n`mathouseholder`, `mateigen`, `norml2`, `normlp`; SageMath `QuadraticForm`.\n\n",
+   "doc": "General n-ary quadratic forms over exact integers and rationals.\n\nProvides evaluation, Lagrange/Gauss diagonalization, Sylvester signature,\ndeterminant minimization, Simon's `qfsolve` isotropic vector solver, and\n`qfparam` conic parametrization.\n\n**Equivalents** PARI/GP `qfbil`, `qfeval`, `qfnorm`, `qfgaussred`, `qfsign`,\n`qfminimize`, `qfsolve`, `qfparam`; SageMath `QuadraticForm`.\n\n",
    "page": "sig/QUAD_FORM.md",
    "members": [
     {
@@ -758,20 +765,6 @@
     },
     {
      "kind": "val",
-     "name": "cholesky",
-     "spec": "val cholesky : int -> BallLinAlg.real_mat -> BallLinAlg.real_mat option",
-     "doc": "`cholesky prec g` computes the upper-triangular Cholesky factor `R` (`R^T * R = g`) of positive-definite `g`.\n\n**Equivalents** PARI/GP `qfcholesky`.\n\n",
-     "page": "sig/QUAD_FORM.md#val-cholesky"
-    },
-    {
-     "kind": "val",
-     "name": "jacobi",
-     "spec": "val jacobi : int -> BallLinAlg.real_mat -> {values : RealBall.t vector, vectors : BallLinAlg.real_mat}",
-     "doc": "`jacobi prec g` computes certified eigenvalues and orthonormal eigenvectors of real symmetric `g`.\n\n**Equivalents** PARI/GP `qfjacobi`.\n\n",
-     "page": "sig/QUAD_FORM.md#val-jacobi"
-    },
-    {
-     "kind": "val",
      "name": "minimize",
      "spec": "val minimize : IntMat.t -> {form : IntMat.t, transform : RatMat.t, scale : IntInf.int}",
      "doc": "`minimize g` minimizes the determinant of symmetric integer matrix `g`, returning `(minG, transform, scale)`.\n\n**Equivalents** PARI/GP `qfminimize`.\n\n",
@@ -790,41 +783,6 @@
      "spec": "val param : IntMat.t * IntInf.int vector * bool -> IntPoly.t vector",
      "doc": "`param (g, sol, degFlag)` parametrizes all rational points on the ternary conic `x^T * g * x = 0` from known point `sol`.\n\n**Equivalents** PARI/GP `qfparam`.\n\n",
      "page": "sig/QUAD_FORM.md#val-param"
-    },
-    {
-     "kind": "val",
-     "name": "matQr",
-     "spec": "val matQr : int -> BallLinAlg.complex_mat -> {q : BallLinAlg.complex_mat, r : BallLinAlg.complex_mat}",
-     "doc": "`matQr prec a` computes certified QR factorization `(Q, R)` of real/complex ball matrix `a`.\n\n**Equivalents** PARI/GP `matqr`.\n\n",
-     "page": "sig/QUAD_FORM.md#val-matqr"
-    },
-    {
-     "kind": "val",
-     "name": "matHouseholder",
-     "spec": "val matHouseholder : int -> BallLinAlg.complex_mat * BallLinAlg.complex_mat -> BallLinAlg.complex_mat",
-     "doc": "`matHouseholder prec (qFactor, rhs)` applies a Householder reflector decomposition to `rhs`.\n\n**Equivalents** PARI/GP `mathouseholder`.\n\n",
-     "page": "sig/QUAD_FORM.md#val-mathouseholder"
-    },
-    {
-     "kind": "val",
-     "name": "matEigen",
-     "spec": "val matEigen : int -> BallLinAlg.complex_mat -> {values : ComplexBall.t list, vectors : BallLinAlg.complex_mat}",
-     "doc": "`matEigen prec a` computes certified eigenvalues and eigenvectors of complex matrix `a`.\n\n**Equivalents** PARI/GP `mateigen`.\n\n",
-     "page": "sig/QUAD_FORM.md#val-mateigen"
-    },
-    {
-     "kind": "val",
-     "name": "normL2",
-     "spec": "val normL2 : int -> ComplexBall.t vector -> RealBall.t",
-     "doc": "`normL2 prec xs` computes the squared Euclidean norm `sum |x_i|^2` (matching PARI's `norml2`).\n\n**Equivalents** PARI/GP `norml2`.\n\n",
-     "page": "sig/QUAD_FORM.md#val-norml2"
-    },
-    {
-     "kind": "val",
-     "name": "normLp",
-     "spec": "val normLp : int -> ComplexBall.t vector * RealBall.t option -> RealBall.t",
-     "doc": "`normLp prec (xs, pOpt)` computes the `L^p` norm (`L^oo` when `pOpt = NONE`).\n\n**Equivalents** PARI/GP `normlp`.\n\n",
-     "page": "sig/QUAD_FORM.md#val-normlp"
     }
    ]
   },

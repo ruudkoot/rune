@@ -59,7 +59,7 @@ val h23 = Qfb.classNo (IntInf.fromInt ~23)
 
 | Signature |  |
 | --- | --- |
-| [`ARITH_FN`](sig/ARITH_FN.md) | Classical multiplicative arithmetic functions, quadratic/Hilbert symbols, Dedekind sums, Ramanujan tau, and finite Dirichlet series arithmetic. |
+| [`ARITH_FN`](sig/ARITH_FN.md) | Classical multiplicative arithmetic functions, quadratic/Hilbert symbols, Dedekind sums, Ramanujan tau, finite Dirichlet series arithmetic, rational continued fractions, and shared exact integer LLL lattice reduction. |
 | [`COMB`](sig/COMB.md) | Exact combinatorics: factorials, binomials, Fibonacci, Stirling numbers, harmonic numbers, Bernoulli and Euler numbers, and integer partitions. |
 | [`FACTOR_INT`](sig/FACTOR_INT.md) | Multi-stage arbitrary-precision integer factorization (trial division, Pollard rho/Brent, Shanks SQUFOF, Lenstra ECM, and MPQS), fast Lehmer/ half-GCD arithmetic, and divisor enumeration with explicit proof provenance. |
 | [`MATH_ITER`](sig/MATH_ITER.md) | Lazy mathematical streams and fold iterators covering all 12 pure-math number-theoretic and combinatorial `for*` generators from PARI/GP 2.19.1. |

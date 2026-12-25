@@ -26,11 +26,11 @@ What each means is on [`LATTICE`](../sig/LATTICE.md); the types are this structu
 | type | [`cvp_result`](../sig/LATTICE.md#type-cvp_result) | `{count : IntInf.int, maxDist : RealBall.t, vectors : IntInf.int vector list}` |
 | type | [`isom_data`](../sig/LATTICE.md#type-isom_data) | *a type of its own* |
 | type | [`minim_result`](../sig/LATTICE.md#type-minim_result) | `{count : IntInf.int, maxNorm : Rational.t, vectors : IntInf.int vector list}` |
-| val | [`algDep`](../sig/LATTICE.md#val-algdep) | `{bitDrop : int option, degree : int, prec : int} -> ComplexBall.t -> IntPoly.t` |
+| val | [`algDep`](../sig/LATTICE.md#val-algdep) | `int -> {bitDrop : int option, degree : int} -> ComplexBall.t -> IntPoly.t` |
 | val | [`forQfVec`](../sig/LATTICE.md#val-forqfvec) | `IntMat.t * IntInf.int -> IntInf.int vector MathIter.stream` |
-| val | [`linDep`](../sig/LATTICE.md#val-lindep) | `{bitDrop : int option, prec : int} -> ComplexBall.t vector -> IntInf.int vector` |
+| val | [`linDep`](../sig/LATTICE.md#val-lindep) | `int -> {bitDrop : int option} -> ComplexBall.t vector -> IntInf.int vector` |
 | val | [`lll`](../sig/LATTICE.md#val-lll) | `{delta : Rational.t, removeDeps : bool} -> IntMat.t -> IntMat.t` |
-| val | [`lllBall`](../sig/LATTICE.md#val-lllball) | `{delta : Rational.t, prec : int} -> BallLinAlg.real_mat -> IntMat.t` |
+| val | [`lllBall`](../sig/LATTICE.md#val-lllball) | `int -> {delta : Rational.t} -> BallLinAlg.real_mat -> IntMat.t` |
 | val | [`lllGram`](../sig/LATTICE.md#val-lllgram) | `{delta : Rational.t} -> IntMat.t -> IntMat.t` |
 | val | [`qfAuto`](../sig/LATTICE.md#val-qfauto) | `IntMat.t * IntMat.t list -> auto_group` |
 | val | [`qfAutoExport`](../sig/LATTICE.md#val-qfautoexport) | `auto_group * string -> string` |

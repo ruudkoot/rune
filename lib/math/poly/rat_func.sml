@@ -351,4 +351,55 @@ struct
         fromRational = fn q => fromConst (#fromRational ctx q)
       }
     end
+
+  fun bestApprPade {series : Rational.t vector, numDeg : int, denDeg : int} : RatPoly.t * RatPoly.t =
+    if numDeg < 0 orelse denDeg < 0 then
+      MathError.raiseError (MathError.Domain, "RatFunc.bestApprPade", "degrees must be >= 0")
+    else if Vector.length series < numDeg + denDeg + 1 then
+      MathError.raiseError (MathError.Precision, "RatFunc.bestApprPade",
+        "series length must be >= numDeg + denDeg + 1")
+    else
+      let
+        val total = numDeg + denDeg + 1
+        val sPoly = RatPoly.fromCoeffs (Vector.tabulate (total, fn i => Vector.sub (series, i)))
+      in
+        if RatPoly.isZero sPoly then (RatPoly.zero, RatPoly.one)
+        else
+          let
+            val xPow = RatPoly.fromCoeffs (Vector.tabulate (total + 1, fn i =>
+              if i = total then Rational.one else Rational.zero))
+            fun euclid (r0, r1, t0, t1) =
+              if RatPoly.degree r1 <= numDeg then (r1, t1)
+              else
+                let
+                  val (q, r2) = RatPoly.divRem (r0, r1)
+                  val t2 = RatPoly.sub (t0, RatPoly.mul (q, t1))
+                in
+                  euclid (r1, r2, t1, t2)
+                end
+            val (pRaw, qRaw) = euclid (xPow, sPoly, RatPoly.zero, RatPoly.one)
+            val g = RatPoly.gcd (pRaw, qRaw)
+            val (pRed, _) =
+              if RatPoly.degree g > 0 then RatPoly.divRem (pRaw, g) else (pRaw, RatPoly.zero)
+            val (qRed, _) =
+              if RatPoly.degree g > 0 then RatPoly.divRem (qRaw, g) else (qRaw, RatPoly.zero)
+            val q0 = RatPoly.coeff (qRed, 0)
+            val degOk = RatPoly.degree pRed <= numDeg andalso RatPoly.degree qRed <= denDeg
+            val diff = RatPoly.sub (pRed, RatPoly.mul (qRed, sPoly))
+            fun matchesSeries i =
+              if i >= total then true
+              else if not (Rational.isZero (RatPoly.coeff (diff, i))) then false
+              else matchesSeries (i + 1)
+          in
+            if Rational.isZero q0 orelse not degOk orelse not (matchesSeries 0) then
+              MathError.raiseError (MathError.Singular, "RatFunc.bestApprPade",
+                "degenerate Pade block")
+            else
+              let
+                val invQ0 = Rational.inv q0
+              in
+                (RatPoly.scale (invQ0, pRed), RatPoly.scale (invQ0, qRed))
+              end
+          end
+      end
 end

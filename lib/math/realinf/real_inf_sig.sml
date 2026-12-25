@@ -1,15 +1,16 @@
-(* Demand-driven arbitrary-precision exact real numbers combining an exact
-   `Rational.t` fast-path, precision-cached Arb ball evaluation, CAS lifting
-   constructors, always-terminating formatters, and REPL display settings.
+(* Demand-driven arbitrary-precision exact real numbers combining a
+   `Rational.t` fast-path, precision-cached ball evaluation, and formatters.
 
    `RealInf.t` is intentionally NOT an `eqtype`: comparisons and decimal
    formatting are explicitly budgeted so unseparated zeros such as `sin pi`
    never hang.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: FLINT `ca_t`; iRRAM `REAL`. *)
 signature REAL_INF =
 sig
-  (* ---- Types and exceptions ---- *)
+  (* ---- Types ---- *)
 
   (* Demand-driven exact real number (abstract, non-`eqtype`). *)
   type t
@@ -20,9 +21,6 @@ sig
     | StyleFixed (* Fixed decimal places (`replDigits` after point), falling back to ball if unseparated. *)
     | StyleSci   (* Scientific notation (`replDigits` significant digits), falling back to ball if unseparated. *)
     | StyleBall  (* Always print midpoint-radius ball enclosure (`m +/- r` or UTF-8 plus-minus). *)
-
-  (* Raised when a computation exceeds an explicit precision, depth, or resource budget. *)
-  exception PrecisionLimit of string
 
   (* ---- Global REPL display controls (display only, never arithmetic) ---- *)
 
@@ -103,12 +101,12 @@ sig
 
   (* `fromBigFloat x` embeds finite dyadic `BigFloat.t` losslessly as an exact rational.
 
-     Raises: `Domain` if `x` is infinite or `NaN`. *)
+     Raises: `MathError.Error` with `Domain` if `x` is infinite or `NaN`. *)
   val fromBigFloat : BigFloat.t -> t
 
   (* `fromRealExact x` embeds finite IEEE-754 binary64 `x` losslessly as an exact rational.
 
-     Raises: `Domain` if `x` is infinite or `NaN`. *)
+     Raises: `MathError.Error` with `Domain` if `x` is infinite or `NaN`. *)
   val fromRealExact : real -> t
 
   (* `fromString s` parses an exact integer, rational `"p/q"`, or exact decimal `"3.14e-5"` as an exact rational. *)
@@ -205,7 +203,7 @@ sig
 
   (* `x / y` returns the exact lazy quotient of `x` divided by `y`.
 
-     Raises: `Div` immediately if `y` is exact rational zero. *)
+     Raises: `MathError.Error` with `DivByZero` immediately if `y` is exact rational zero. *)
   val / : t * t -> t
 
   (* `~x` returns the exact additive inverse `-x`. *)
@@ -214,7 +212,7 @@ sig
   (* `abs x` returns the exact magnitude `|x|`. *)
   val abs : t -> t
 
-  (* `inv x` returns `1 / x` (raising `Div` immediately if `x` is exact zero). *)
+  (* `inv x` returns `1 / x` (raising `MathError.Error` with `DivByZero` if `x` is exact zero). *)
   val inv : t -> t
 
   (* `sqr x` returns `x^2`. *)

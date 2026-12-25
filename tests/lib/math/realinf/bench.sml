@@ -126,33 +126,21 @@ struct
       BL.realSolve prec (h, b)
     end
 
-  fun runLllPslqKernel (lllPrec : int, pslqPrec : int) =
+  fun runJacobiKernel (prec : int, n : int) =
     let
-      val basis =
-        [[z 1, z 0, z 0, z 0, z 0, z 0, z 0, z 104729],
-         [z 0, z 1, z 0, z 0, z 0, z 0, z 0, z 104723],
-         [z 0, z 0, z 1, z 0, z 0, z 0, z 0, z 104717],
-         [z 0, z 0, z 0, z 1, z 0, z 0, z 0, z 104711],
-         [z 0, z 0, z 0, z 0, z 1, z 0, z 0, z 104707],
-         [z 0, z 0, z 0, z 0, z 0, z 1, z 0, z 104701],
-         [z 0, z 0, z 0, z 0, z 0, z 0, z 1, z 104693],
-         [z 0, z 0, z 0, z 0, z 0, z 0, z 0, z 200003]]
-      val red = BL.lllReduce {prec = lllPrec, delta = q (3, 4)} basis
-      val pi4 = RB.mul pslqPrec (RC.pi pslqPrec, RB.fromRational pslqPrec (q (1, 4)))
-      val a5 = RE.atan pslqPrec (RB.fromRational pslqPrec (q (1, 5)))
-      val a239 = RE.atan pslqPrec (RB.fromRational pslqPrec (q (1, 239)))
-      val rel = BL.pslq {prec = pslqPrec, maxSteps = 200, maxCoeffBits = 32} [pi4, a5, a239]
+      val h = BL.realMat (List.tabulate (n, fn i =>
+        List.tabulate (n, fn j => RB.fromRational prec (q (1, i + j + 1)))))
     in
-      (red, rel)
+      BL.jacobi prec h
     end
 
   fun runTanhSinhKernel (prec : int, tolBits : int) : RealBall.t =
     let
-      val opts = {prec = prec, relTolBits = tolBits, absTolBits = tolBits,
+      val opts = {relTolBits = tolBits, absTolBits = tolBits,
                   maxEvals = 16384, maxDepth = 12}
       fun f p' x' = RB.mul p' (RE.ln p' x', RB.rsqrt p' x')
     in
-      BC.integrateRealTanhSinh opts (f, RB.zero, RB.one)
+      BC.integrateRealTanhSinh prec opts (f, RB.zero, RB.one)
     end
 
   (* ---- Fast Smoke Tests (< 5s total in `make test-lib`) ---- *)
@@ -180,14 +168,13 @@ struct
       Expect.that ("smoke weierstrassP", CB.isFinite wp)
     end
 
-  fun smokeHilbertLllPslq () =
+  fun smokeHilbertJacobi () =
     let
       val solOpt = runHilbertKernel (128, 6)
-      val (red, relOpt) = runLllPslqKernel (128, 192)
+      val {values, ...} = runJacobiKernel (128, 6)
     in
       Expect.that ("smoke hilbert 6x6 solved", Option.isSome solOpt);
-      Expect.eq Int.toString ("smoke lll 8x8 rows", 8, fn () => List.length red);
-      Expect.that ("smoke pslq machin", Option.isSome relOpt)
+      Expect.eq Int.toString ("smoke jacobi 6x6 eigenvalues", 6, fn () => Vector.length values)
     end
 
   fun smokeTanhSinh () =
@@ -202,7 +189,7 @@ struct
     Test.describe "realinf/bench"
       [Test.it "smoke/constants" smokeConstants,
        Test.it "smoke/elem-and-special" smokeElemSpecial,
-       Test.it "smoke/hilbert-lll-pslq" smokeHilbertLllPslq,
+       Test.it "smoke/hilbert-jacobi" smokeHilbertJacobi,
        Test.it "smoke/tanh-sinh" smokeTanhSinh]
 
   (* ---- Full -O2 Benchmark Runner (`--bench`) ---- *)
@@ -249,18 +236,17 @@ struct
                            fmtRate (ratePerSec (1.0, msH30), "solve"),
                            h30Info)
 
-      val ((red8, relM), msLat) = timeMs (fn () => runLllPslqKernel (192, 256))
-      val () = printMdRow ("4. LLL (8x8) + PSLQ (Machin)", "192b / 256b", msLat,
-                           fmtRate (ratePerSec (2.0, msLat), "op"),
-                           "rows=" ^ Int.toString (List.length red8) ^ ", pslq="
-                           ^ (if Option.isSome relM then "ok" else "NONE"))
+      val ({values = jacVals, ...}, msJac) = timeMs (fn () => runJacobiKernel (192, 8))
+      val () = printMdRow ("4. Jacobi eigensystem (8x8 Hilbert)", "192b", msJac,
+                           fmtRate (ratePerSec (1.0, msJac), "eig"),
+                           "vals=" ^ Int.toString (Vector.length jacVals))
 
       val (tsVal, msTs) = timeMs (fn () => runTanhSinhKernel (160, 110))
       val () = printMdRow ("5. tanh-sinh int_0^1 ln(x)/sqrt(x)", "160b / 110b tol", msTs,
                            fmtRate (ratePerSec (1.0, msTs), "int"),
                            RB.toBallString (8, tsVal) ^ ", acc=" ^ Int.toString (RB.relAccuracyBits tsVal) ^ "b")
 
-      val total = ms1k + ms10k + msEs + msH30 + msLat + msTs
+      val total = ms1k + ms10k + msEs + msH30 + msJac + msTs
     in
       printMdRow ("TOTAL (all realinf benchmarks)", "M16 suite", total, "-",
                   "deterministic offline lib/realinf")

@@ -1,4 +1,4 @@
-(* libraries: rational test/unit *)
+(* libraries: rational math/algebra test/unit *)
 (* Security & DoS bomb-resistance tests covering all 6 resource-exhaustion
  * classes from docs/plans/lib/realinf.md:
  * 1. Huge-exponent parse & scale bombs ("1e999999999999", huge mul2Exp, exp("1e100"))
@@ -70,14 +70,14 @@ struct
       val sumEven = BF.add (128, BF.ToNearestEven, bigPos, bigTiny)
       val sumUp = BF.add (128, BF.ToPosInf, bigPos, bigTiny)
     in
-      Expect.raises ("BF prec < 1 raises BudgetError",
-        fn BF.BudgetError _ => true | _ => false,
+      Expect.raises ("BF prec < 1 raises MathError.Error",
+        fn MathError.Error {kind = MathError.Precision, ...} => true | _ => false,
         fn () => BF.fromRational (0, BF.ToNearestEven, R.one));
-      Expect.raises ("BF prec > maxPrecBits raises BudgetError",
-        fn BF.BudgetError _ => true | _ => false,
+      Expect.raises ("BF prec > maxPrecBits raises MathError.Error",
+        fn MathError.Error {kind = MathError.Budget, ...} => true | _ => false,
         fn () => BF.fromRational (BF.maxPrecBits + 1, BF.ToNearestEven, R.one));
-      Expect.raises ("RB.add prec > maxPrecBits raises BudgetError",
-        fn BF.BudgetError _ => true | _ => false,
+      Expect.raises ("RB.add prec > maxPrecBits raises MathError.Error",
+        fn MathError.Error {kind = MathError.Budget, ...} => true | _ => false,
         fn () => RB.add (BF.maxPrecBits + 1) (RB.one, RB.one));
       Expect.that ("2^10^8 + 2^-10^8 ToNearestEven = 2^10^8",
         BF.same (sumEven, bigPos));
@@ -99,8 +99,8 @@ struct
     in
       Expect.that ("shared DAG 80-doublings finite", RB.isFinite dag80Val);
       Expect.that ("shared DAG 80-doublings matches 2^80 * sqrt2", RB.overlaps (dag80Val, refDag80));
-      Expect.raises ("deep DAG > 4096 raises PrecisionLimit",
-        fn RI.PrecisionLimit _ => true | _ => false,
+      Expect.raises ("deep DAG > 4096 raises Budget",
+        fn MathError.Error {kind = MathError.Budget, ...} => true | _ => false,
         fn () => RI.approxBall 64 (deepChain (4200, RI.zero)))
     end
 
@@ -138,8 +138,7 @@ struct
       val wpPole = SB.weierstrassP 64 (CB.zero, CB.i)
       val bernOk =
         (ignore (SB.bernoulliRat 1000000); false)
-        handle BF.BudgetError _ => true
-             | Domain => true
+        handle MathError.Error _ => true
              | Size => true
     in
       Expect.that ("gamma(-1000000) indeterminate", not (RB.isFinite gamPole));
@@ -153,11 +152,11 @@ struct
       Expect.that ("bernoulliRat 1000000 enforces budget cleanly", bernOk)
     end
 
-  (* ---- Class 6: Pathological quadrature, multiplicity, matrix & PSLQ bombs ---- *)
+  (* ---- Class 6: Pathological quadrature, multiplicity & matrix bombs ---- *)
   fun testClass6NumericalBombs () =
     let
-      val qRes = BC.integrateReal
-        {prec = 64, relTolBits = 50, absTolBits = 50, maxEvals = 128, maxDepth = 4}
+      val qRes = BC.integrateReal 64
+        {relTolBits = 50, absTolBits = 50, maxEvals = 128, maxDepth = 4}
         (fn p' => fn z' => CE.sin p' (CB.inv p' z'), RB.zero, RB.one)
 
       (* Build (x - 1)^20 = sum_{k=0}^{20} C(20,k) (-1)^{20-k} x^k *)
@@ -177,8 +176,6 @@ struct
           R.fromIntInf sc
         end)
       val mult20Roots = BC.isolateRealPolyRoots 64 mult20Coeffs
-      val pslqNone = BL.pslq {prec = 96, maxSteps = 20, maxCoeffBits = 8}
-        [RB.one, RC.pi 96, RC.e 96]
     in
       Expect.that ("sin(1/x) quadrature sound in [-1, 1]",
         not (RB.isFinite qRes) orelse
@@ -187,10 +184,9 @@ struct
       (case mult20Roots of
          [r] => Expect.that ("(x-1)^20 root contains 1", RB.contains (r, RB.one))
        | _ => ());
-      Expect.raises ("oversized matrix > maxMatrixDim raises LinAlgError",
-        fn BL.LinAlgError _ => true | _ => false,
-        fn () => BL.realIdentity (BL.maxMatrixDim + 1));
-      Expect.that ("non-converging PSLQ terminates NONE", not (Option.isSome pslqNone))
+      Expect.raises ("oversized matrix > maxMatrixDim raises MathError.Budget",
+        fn MathError.Error {kind = MathError.Budget, ...} => true | _ => false,
+        fn () => BL.realIdentity (BL.maxMatrixDim + 1))
     end
 
   val tests =

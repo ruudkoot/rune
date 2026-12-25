@@ -1,5 +1,5 @@
 (* Structured `lib/pretty` layout formatters and string summaries for FFT
-   plans, resource limits, backend descriptors, NTT moduli, window metrics,
+   plans, resource limits, backend descriptors, window metrics,
    wavelet families and packet trees, streaming state, and spectral peak
    tables.
 
@@ -309,7 +309,7 @@ struct
   fun formatBackend (b : FftBackend.backend) : string =
     renderWith defaultOptions (docBackend defaultOptions b)
 
-  (* ---- Harmonic, NUFFT & NTT Summaries ---- *)
+  (* ---- Harmonic & NUFFT Summaries ---- *)
 
   fun docCztPlan (opts : print_options) (pl : Harmonic.czt_plan) : unit Pretty.doc =
     let
@@ -348,30 +348,6 @@ struct
 
   fun formatNufftPlan3d (pl : Nufft.plan3d) : string =
     renderWith defaultOptions (docNufftPlan3d defaultOptions pl)
-
-  val two62I : IntInf.int = IntInf.<< (IntInf.fromInt 1, 0w62)
-
-  fun docNttModulus (_ : print_options) (m : Ntt.modulus) : unit Pretty.doc =
-    let
-      val p = Ntt.modulusPrime m
-      val g = Ntt.primitiveRoot m
-      val bits = IntInf.log2 p + 1
-      val tier = if IntInf.< (p, two62I) then "Word64" else "IntInf"
-    in
-      Pretty.group (Pretty.concat [
-        Pretty.text "NttModulus(",
-        Pretty.align (Pretty.concat [
-          Pretty.text ("p=" ^ IntInf.toString p ^ ","), Pretty.line,
-          Pretty.text ("root=" ^ IntInf.toString g ^ ","), Pretty.line,
-          Pretty.text ("bits=" ^ Int.toString bits ^ ","), Pretty.line,
-          Pretty.text ("arith=" ^ tier)
-        ]),
-        Pretty.text ")"
-      ])
-    end
-
-  fun formatNttModulus (m : Ntt.modulus) : string =
-    renderWith defaultOptions (docNttModulus defaultOptions m)
 
   (* ---- Spectral Window Metrics ---- *)
 

@@ -1,10 +1,10 @@
 (* Univariate rational function fields `K(x)` in canonical reduced form over
-   any `FieldCtx`.
+   any `FieldCtx`, plus rational Pade approximation.
 
    Area: Mathematics, time, and finance
 
    Equivalents: PARI/GP `t_RFRAC`, `numerator`, `denominator`, `deriv`, `eval`,
-   `subst`; FLINT `fmpz_poly_q.h`; SageMath `FractionField(K[x])`. *)
+   `subst`, `bestapprPade`; FLINT `fmpz_poly_q.h`; SageMath `FractionField(K[x])`. *)
 signature RAT_FUNC_CTX =
 sig
   (* Reduced rational function `num / den` with monic nonzero `den` and `gcd (num, den) = 1`. *)
@@ -57,4 +57,11 @@ sig
 
   (* `fieldCtx ctx` exposes `K(x)` as a first-class `RingCtx.field_ctx`. *)
   val fieldCtx : 'a RingCtx.field_ctx -> 'a rfrac RingCtx.field_ctx
+
+  (* `bestApprPade {series, numDeg, denDeg}` computes the `[numDeg / denDeg]` Pade rational approximant `(P, Q)` of `series`.
+
+     Raises: `MathError.Error` with `Domain` if degrees are negative, `Precision` if `series` is too short, or `Singular` on degenerate blocks.
+
+     Equivalents: PARI/GP `bestapprPade`. *)
+  val bestApprPade : {series : Rational.t vector, numDeg : int, denDeg : int} -> RatPoly.t * RatPoly.t
 end

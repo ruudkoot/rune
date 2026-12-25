@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 18 of 18 entries documented |
+| Documentation | 19 of 19 entries documented |
 | Tests | not listed |
 | Source | [lib/math/nt/prime\_sig.sml](../../../../../lib/math/nt/prime_sig.sml) |
 
@@ -34,7 +34,8 @@ SageMath `is_prime`, `next_prime`, `prime_pi`; SymPy `isprime`, `primepi`.
 
 [Types](#types) &middot;
 [Primality testing and unconditional certificates](#primality-testing-and-unconditional-certificates) &middot;
-[Prime enumeration and counting](#prime-enumeration-and-counting)
+[Prime enumeration and counting](#prime-enumeration-and-counting) &middot;
+[Modular square roots](#modular-square-roots)
 
 ## Interface
 
@@ -62,6 +63,7 @@ sig
   val <a href="#val-primepi">primePi</a> : IntInf.int -&gt; IntInf.int
   val <a href="#val-randomprime">randomPrime</a> : Random.gen * IntInf.int * (IntInf.int * IntInf.int) option -&gt; IntInf.int * Random.gen
   val <a href="#val-isregularprime">isRegularPrime</a> : IntInf.int -&gt; bool
+  val <a href="#val-sqrtmod">sqrtMod</a> : IntInf.int * IntInf.int -&gt; IntInf.int option
 end
 </pre>
 
@@ -259,6 +261,20 @@ val isRegularPrime : IntInf.int -> bool
 **Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `NotPrime` if `p` is not an odd prime.
 
 **Equivalents** PARI/GP `primeisregular`.
+
+## Modular square roots
+
+### <a name="val-sqrtmod"></a>`sqrtMod`
+
+```sml
+val sqrtMod : IntInf.int * IntInf.int -> IntInf.int option
+```
+
+`sqrtMod (a, p)` computes a square root `r` of `a` modulo prime `p >= 2` (`r^2 = a (mod p)`), or `NONE` if non-residue.
+
+**Raises** [`MathError.Error`](../../algebra/sig/MATH_ERROR.md#exn-error) with `NotPrime` if `p` is not prime.
+
+**Equivalents** PARI/GP `sqrt(Mod(a, p))`; SymPy `sqrt_mod`.
 
 ---
 

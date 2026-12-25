@@ -1,6 +1,6 @@
 (* Arbitrary-precision dyadic floats, Arb-style real and complex ball arithmetic,
    elementary and special functions, truncated power series, arbitrary-precision
-   linear algebra (with LLL/PSLQ), certified numerical calculus, demand-driven
+   linear algebra, certified numerical calculus, demand-driven
    exact real and complex numbers, and REPL pretty-printers
    (docs/plans/lib/realinf.md). *)
 requires rational collections math/algebra end
@@ -41,6 +41,7 @@ annotate "demand" in
   special_ball.sml
   ball_linalg_sig.sml
   ball_linalg.sml
+  ball_quad_internal.sml
   ball_calc_sig.sml
   ball_calc.sml
   ball_analysis_sig.sml

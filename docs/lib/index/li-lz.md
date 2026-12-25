@@ -1,6 +1,6 @@
 # Index: L (li-lz)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) **li-lz** [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) **li-lz** [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `LI` (con): [SPARSE_EIGEN](../sparse/sig/SPARSE_EIGEN.md#con-li) (`sparse`)
 - `li` (val): [HTML_BUILD](../html/sig/HTML_BUILD.md#val-li) (`html`)
@@ -75,7 +75,6 @@
 - `LimitVariableNumber` (con): [SQLITE](../sqlite/sig/SQLITE.md#con-limitvariablenumber) (`sqlite`)
 - `LimitVdbeOp` (con): [SQLITE](../sqlite/sig/SQLITE.md#con-limitvdbeop) (`sqlite`)
 - `lin` (type): [SIMPLEX](../simplex/sig/SIMPLEX.md#type-lin) (`simplex`)
-- `LinAlgError` (exn): [BALL_LINALG](../math/realinf/sig/BALL_LINALG.md#exn-linalgerror) (`math/realinf`)
 - `linDep` (val): [LATTICE](../math/linalg/sig/LATTICE.md#val-lindep) (`math/linalg`)
 - `lindep` (val): [PARI](../compat/pari/sig/PARI-p1.md#val-lindep) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1.md#val-lindep) (`compat/pari`)
 - `Line` (con): [LINE_EDIT](../terminal/sig/LINE_EDIT.md#con-line) (`terminal`), [ODF_DRAW](../odf/sig/ODF_DRAW.md#con-line) (`odf`), [SVG](../svg/sig/SVG.md#con-line) (`svg`)
@@ -322,7 +321,7 @@
 - `lll` (val): [LATTICE](../math/linalg/sig/LATTICE.md#val-lll) (`math/linalg`)
 - `lllBall` (val): [LATTICE](../math/linalg/sig/LATTICE.md#val-lllball) (`math/linalg`)
 - `lllGram` (val): [LATTICE](../math/linalg/sig/LATTICE.md#val-lllgram) (`math/linalg`), [RNF](../math/nf/sig/RNF.md#val-lllgram) (`math/nf`)
-- `lllReduce` (val): [BALL_LINALG](../math/realinf/sig/BALL_LINALG.md#val-lllreduce) (`math/realinf`)
+- `lllGramCore` (val): [ARITH_FN](../math/nt/sig/ARITH_FN.md#val-lllgramcore) (`math/nt`)
 - `LLM_CONFIG` (sig): [`nn/llm`](../nn-llm/sig/LLM_CONFIG.md)
 - `LLM_KV_CACHE` (sig): [`nn/llm`](../nn-llm/sig/LLM_KV_CACHE.md)
 - `LLM_RUNTIME` (sig): [`nn/llm`](../nn-llm/sig/LLM_RUNTIME.md)

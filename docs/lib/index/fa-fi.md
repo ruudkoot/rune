@@ -1,6 +1,6 @@
 # Index: F (fa-fi)
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) **fa-fi** [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) **fa-fi** [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `F` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-f) (`language/haskell`), [KEY](../terminal/sig/KEY.md#con-f) (`terminal`)
 - `F` (str): [SIMPLEX](../simplex/sig/SIMPLEX.md#str-f) (`simplex`)
@@ -369,7 +369,7 @@
 - `ffprimroot` (val): [PARI](../compat/pari/sig/PARI-p2.md#val-ffprimroot) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1.md#val-ffprimroot) (`compat/pari`)
 - `FFT` (sig): [`fft`](../fft/sig/FFT.md)
 - `Fft` (str): [`fft`](../fft/str/Fft.md)
-- `fft` (val): [FFT](../fft/sig/FFT.md#val-fft) (`fft`), [GRAD_FFT](../fft-autograd/sig/GRAD_FFT.md#val-fft) (`fft/autograd`), [PARI](../compat/pari/sig/PARI-p2.md#val-fft) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1-p1.md#val-fft) (`compat/pari`), [POLY_CTX](../math/poly/sig/POLY_CTX.md#val-fft) (`math/poly`), [SPEECH_FEATURE](../nlp-speech/sig/SPEECH_FEATURE.md#val-fft) (`nlp/speech`)
+- `fft` (val): [BALL_ANALYSIS](../math/realinf/sig/BALL_ANALYSIS.md#val-fft) (`math/realinf`), [FFT](../fft/sig/FFT.md#val-fft) (`fft`), [GRAD_FFT](../fft-autograd/sig/GRAD_FFT.md#val-fft) (`fft/autograd`), [PARI](../compat/pari/sig/PARI-p2.md#val-fft) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1-p1.md#val-fft) (`compat/pari`), [SPEECH_FEATURE](../nlp-speech/sig/SPEECH_FEATURE.md#val-fft) (`nlp/speech`)
 - `fft2` (val): [FFT](../fft/sig/FFT.md#val-fft2) (`fft`), [GRAD_FFT](../fft-autograd/sig/GRAD_FFT.md#val-fft2) (`fft/autograd`)
 - `FFT_BACKEND` (sig): [`fft`](../fft/sig/FFT_BACKEND.md)
 - `FFT_CONV` (sig): [`fft`](../fft/sig/FFT_CONV.md)
@@ -388,7 +388,7 @@
 - `FftError` (exn): [FFT_ERROR](../fft/sig/FFT_ERROR.md#exn-ffterror) (`fft`)
 - `FftError` (str): [`fft`](../fft/str/FftError.md)
 - `fftfreq` (val): [FFT](../fft/sig/FFT.md#val-fftfreq) (`fft`)
-- `fftInv` (val): [POLY_CTX](../math/poly/sig/POLY_CTX.md#val-fftinv) (`math/poly`)
+- `fftInv` (val): [BALL_ANALYSIS](../math/realinf/sig/BALL_ANALYSIS.md#val-fftinv) (`math/realinf`)
 - `fftinv` (val): [PARI](../compat/pari/sig/PARI-p2.md#val-fftinv) (`compat/pari`), [PARI_PART1](../compat/pari/sig/PARI_PART1-p1.md#val-fftinv) (`compat/pari`)
 - `fftn` (val): [FFT](../fft/sig/FFT.md#val-fftn) (`fft`), [GRAD_FFT](../fft-autograd/sig/GRAD_FFT.md#val-fftn) (`fft/autograd`)
 - `fftnC64` (val): [FFT](../fft/sig/FFT.md#val-fftnc64) (`fft`), [GRAD_FFT](../fft-autograd/sig/GRAD_FFT.md#val-fftnc64) (`fft/autograd`)

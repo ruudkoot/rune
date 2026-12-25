@@ -1,6 +1,6 @@
 # Index: W
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) **w** [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) [v](v.md) **w** [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `W` (con): [A64](../aarch64/sig/A64.md#con-w) (`aarch64`), [GEOHASH](../gis/sig/GEOHASH.md#con-w) (`gis`), [X64](../x64/sig/X64.md#con-w) (`x64`)
 - `W` (str): [POSIX_PROCESS](../basis/sig/POSIX_PROCESS.md#str-w) (`basis`)
@@ -148,7 +148,7 @@
 - `weierstrassZeta` (val): [COMPLEX_INF](../math/realinf/sig/COMPLEX_INF.md#val-weierstrasszeta) (`math/realinf`), [SPECIAL_BALL](../math/realinf/sig/SPECIAL_BALL.md#val-weierstrasszeta) (`math/realinf`)
 - `weight` (val): [K_REL](../relation/sig/K_REL.md#val-weight) (`relation`), [REL_IVM](../relation/sig/REL_IVM.md#val-weight) (`relation`)
 - `weight_mode` (type): [ML_NEIGHBORS](../ml/sig/ML_NEIGHBORS.md#type-weight_mode) (`ml`)
-- `Weighted` (con): [GROEBNER](../logic/sig/GROEBNER.md#con-weighted) (`logic`)
+- `Weighted` (con): [GROEBNER](../math/poly/sig/GROEBNER.md#con-weighted) (`math/poly`)
 - `weightedMax` (val): [BDD](../bdd/sig/BDD.md#val-weightedmax) (`bdd`)
 - `weightedStrength` (val): [GRAPH_CENTRALITY](../graph/sig/GRAPH_CENTRALITY.md#val-weightedstrength) (`graph`)
 - `WeightedSumBasket` (con): [INSTRUMENT](../finance/sig/INSTRUMENT.md#con-weightedsumbasket) (`finance`)

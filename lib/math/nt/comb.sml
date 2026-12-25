@@ -279,7 +279,8 @@ struct
     else
       SpecialBall.bernoulliRat n
       handle Domain => MathError.raiseError (MathError.Domain, "Comb.bernFrac", "n must be >= 0")
-           | BigFloat.BudgetError msg => MathError.raiseError (MathError.Budget, "Comb.bernFrac", msg)
+           | MathError.Error {kind = MathError.Budget, msg, ...} =>
+               MathError.raiseError (MathError.Budget, "Comb.bernFrac", msg)
 
   fun bernReal (prec : int) (n : int) : RealBall.t =
     if prec < 1 then
@@ -289,7 +290,8 @@ struct
     else
       SpecialBall.bernoulli prec n
       handle Domain => MathError.raiseError (MathError.Domain, "Comb.bernReal", "n must be >= 0")
-           | BigFloat.BudgetError msg => MathError.raiseError (MathError.Budget, "Comb.bernReal", msg)
+           | MathError.Error {kind = MathError.Budget, msg, ...} =>
+               MathError.raiseError (MathError.Budget, "Comb.bernReal", msg)
 
   fun bernVec (n : int) : Rational.t vector =
     if n < 0 then

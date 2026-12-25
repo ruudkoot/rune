@@ -1,6 +1,6 @@
 # Index: V
 
-[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-im](ia-im.md) [in](in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) **v** [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
+[Overview](../README.md) &middot; [aa-an](aa-an.md) [ao-az](ao-az.md) [b](b.md) [c-1](c-1.md) [c-2](c-2.md) [c-3](c-3.md) [da-dd](da-dd.md) [de](de.md) [df-dz](df-dz.md) [ea-en](ea-en.md) [eo-ez](eo-ez.md) [fa-fi](fa-fi.md) [fj-fo](fj-fo.md) [fp-fz](fp-fz.md) [g](g.md) [h](h.md) [ia-in](ia-in.md) [io-iz](io-iz.md) [j](j.md) [k](k.md) [la-lh](la-lh.md) [li-lz](li-lz.md) [ma-me](ma-me.md) [mf-mz](mf-mz.md) [n](n.md) [o](o.md) [pa-pd](pa-pd.md) [pe-po](pe-po.md) [pp-pz](pp-pz.md) [q](q.md) [r-1](r-1.md) [r-2](r-2.md) [sa-se](sa-se.md) [sf-so](sf-so.md) [sp-st](sp-st.md) [su-sz](su-sz.md) [ta-tl](ta-tl.md) [tm-to](tm-to.md) [tp-tz](tp-tz.md) [u](u.md) **v** [w](w.md) [x](x.md) [y](y.md) [z](z.md) [symbols](symbols.md)
 
 - `V` (str): [POSIX_TTY](../basis/sig/POSIX_TTY.md#str-v) (`basis`)
 - `V1_0` (con): [GPX](../gis-io/sig/GPX.md#con-v1_0) (`gis/io`), [ODF_NS](../odf-package/sig/ODF_NS.md#con-v1_0) (`odf/package`), [TOML_CONFIG](../toml/sig/TOML_CONFIG.md#con-v1_0) (`toml`), [XML_NAME](../xml/sig/XML_NAME.md#con-v1_0) (`xml`)
@@ -213,7 +213,6 @@
 - `varMatmul` (val): [UNIT_AUTOGRAD](../units-tensor/sig/UNIT_AUTOGRAD.md#val-varmatmul) (`units/tensor`)
 - `varMul` (val): [UNIT_AUTOGRAD](../units-tensor/sig/UNIT_AUTOGRAD.md#val-varmul) (`units/tensor`)
 - `VarOp` (con): [HS_AST](../language/haskell/sig/HS_AST.md#con-varop) (`language/haskell`)
-- `varPoly` (val): [GROEBNER](../logic/sig/GROEBNER.md#val-varpoly) (`logic`)
 - `varPrimal` (val): [UNIT_AUTOGRAD](../units-tensor/sig/UNIT_AUTOGRAD.md#val-varprimal) (`units/tensor`)
 - `VArray` (con): [CL_INTERP](../language/lisp/sig/CL_INTERP.md#con-varray) (`language/lisp`), [FORMULA](../formula/sig/FORMULA.md#con-varray) (`formula`)
 - `varResiduals` (val): [TIME_SERIES](../stats/sig/TIME_SERIES.md#val-varresiduals) (`stats`)
@@ -329,7 +328,7 @@
 - `verifyCert` (val): [PRIME](../math/nt/sig/PRIME.md#val-verifycert) (`math/nt`)
 - `verifyChecksums` (val): [OPENTYPE](../opentype/sig/OPENTYPE.md#val-verifychecksums) (`opentype`)
 - `VerifyClientCertIfGiven` (con): [TLS_CONFIG](../tls/sig/TLS_CONFIG.md#con-verifyclientcertifgiven) (`tls`)
-- `verifyCofactorCert` (val): [GROEBNER](../logic/sig/GROEBNER.md#val-verifycofactorcert) (`logic`)
+- `verifyCofactor` (val): [GROEBNER](../math/poly/sig/GROEBNER.md#val-verifycofactor) (`math/poly`)
 - `verifyCountermodel` (val): [MODAL](../logic/sig/MODAL.md#val-verifycountermodel) (`logic`)
 - `verifyDpllProof` (val): [SAT](../logic/sig/SAT.md#val-verifydpllproof) (`logic`)
 - `verifyEqProof` (val): [COMPLETION](../logic/sig/COMPLETION.md#val-verifyeqproof) (`logic`)

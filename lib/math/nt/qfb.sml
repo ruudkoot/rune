@@ -326,46 +326,16 @@ struct
   (* ---- Modular square roots (Tonelli-Shanks + Hensel + CRT) ---- *)
 
   fun sqrtModOddPrime (a : IntInf.int, p : IntInf.int) : IntInf.int list =
-    let
-      val a0 = IntInf.mod (a, p)
-    in
-      if a0 = zeroI then [zeroI]
-      else if ArithFn.kronecker (a0, p) <> 1 then []
-      else if p = threeI then [oneI, twoI]
-      else if IntInf.andb (p, threeI) = threeI then
+    case Prime.sqrtMod (a, p) of
+      NONE => []
+    | SOME r =>
         let
-          val r = powMod (a0, IntInf.quot (IntInf.+ (p, oneI), fourI), p)
+          val r2 = IntInf.mod (IntInf.- (p, r), p)
         in
-          [r, IntInf.- (p, r)]
+          if r = r2 then [r]
+          else if IntInf.< (r, r2) then [r, r2]
+          else [r2, r]
         end
-      else
-        let
-          val (s, q) = Option.valOf (MathBits.valuation (IntInf.- (p, oneI), twoI))
-          fun findZ z =
-            if ArithFn.kronecker (z, p) = ~1 then z
-            else findZ (IntInf.+ (z, oneI))
-          val z = findZ twoI
-          val c0 = powMod (z, q, p)
-          val r0 = powMod (a0, IntInf.quot (IntInf.+ (q, oneI), twoI), p)
-          val t0 = powMod (a0, q, p)
-          fun loop (m, c, t, r) =
-            if t = oneI then r
-            else
-              let
-                fun findI (i, tt) =
-                  if tt = oneI then i
-                  else findI (i + 1, IntInf.mod (IntInf.* (tt, tt), p))
-                val i = findI (1, IntInf.mod (IntInf.* (t, t), p))
-                val b = powMod (c, powInf (twoI, m - i - 1), p)
-                val b2 = IntInf.mod (IntInf.* (b, b), p)
-              in
-                loop (i, b2, IntInf.mod (IntInf.* (t, b2), p), IntInf.mod (IntInf.* (r, b), p))
-              end
-          val r = loop (s, c0, t0, r0)
-        in
-          [r, IntInf.- (p, r)]
-        end
-    end
 
   fun dedupSorted (xs : IntInf.int list) : IntInf.int list =
     let

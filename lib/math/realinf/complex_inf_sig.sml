@@ -1,8 +1,9 @@
-(* Demand-driven arbitrary-precision exact complex numbers combining an exact
-   Gaussian-rational fast-path, precision-cached Arb `ComplexBall.t` evaluation,
-   NIST DLMF principal branch cuts, CAS lifting, and REPL formatting.
+(* Demand-driven arbitrary-precision exact complex numbers combining a
+   Gaussian-rational fast-path, precision-cached ball evaluation, and branch cuts.
 
-   Area: Mathematics, time, and finance *)
+   Area: Mathematics, time, and finance
+
+   Equivalents: FLINT `ca_t`; iRRAM `COMPLEX`. *)
 signature COMPLEX_INF =
 sig
   (* ---- Types ---- *)
@@ -125,7 +126,7 @@ sig
   (* `z * w` returns the exact lazy complex product of `z` and `w`. *)
   val * : t * t -> t
 
-  (* `z / w` returns the exact lazy complex quotient (raising `Div` immediately if `w` is exact zero). *)
+  (* `z / w` returns the exact lazy complex quotient (raising `MathError.Error` with `DivByZero` if `w` is exact zero). *)
   val / : t * t -> t
 
   (* `~z` returns the exact additive inverse `-z`. *)

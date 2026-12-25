@@ -1,7 +1,7 @@
 {
  "signatures": {
   "ABELIAN_GROUP": {
-   "doc": "Finite abelian groups (elementary divisors, subgroup lattice enumeration,\ncharacter duality) and finite permutations (`Perm`).\n\n**Equivalents** PARI/GP `subgrouplist`, `charconj`, `chardiv`, `chareval`,\n`chargalois`, `charker`, `charmul`, `charorder`, `charpow`, `numtoperm`,\n`permtonum`, `permcycles`, `permorder`, `permsign`; SageMath\n`AdditiveAbelianGroup`, `Permutation`.\n\n",
+   "doc": "Finite abelian groups (elementary divisors, subgroup lattice enumeration,\nand character duality).\n\n**Equivalents** PARI/GP `subgrouplist`, `charconj`, `chardiv`, `chareval`,\n`chargalois`, `charker`, `charmul`, `charorder`, `charpow`; SageMath\n`AdditiveAbelianGroup`.\n\n",
    "page": "sig/ABELIAN_GROUP.md",
    "members": [
     {
