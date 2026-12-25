@@ -28,10 +28,7 @@
    run with its arguments and input; and over the programs g10 accepts that
    their suites expect to compile (accept.tsv; Hackage's with
    RUNE_HS_HACKAGE), compiled both ways, not run. E8's run tier has no
-   pattern guard (0 of its 90 programs, by rhc's tree at the pin).
-
-   The last two are pending until rhc checks a 2010 program
-   (HsConformance.language2010). *)
+   pattern guard (0 of its 90 programs, by rhc's tree at the pin). *)
 structure HsGuards =
 struct
   open Sh
@@ -304,14 +301,10 @@ struct
   fun job (name, args, timeout) = Test.needs ["bin/rhc"] (Oracles.job (name, ["hs2010-guards"] @ args, [], 1, 800, timeout))
 
   fun tree () =
-    let
-      fun held t = case HsConformance.language2010 () of SOME why => Test.pending why t | NONE => t
-    in
-      List.foldl (fn (c, t) => Test.tag c t)
-        (Test.tag "hs" (Test.describe "hs2010/guards"
-           [Test.tag "check" (Test.describe "" (List.map (fn n => job (n, [n], 1800)) (names ()))),
-            Test.tag "check" (held (job ("table", ["table"], 3600))),
-            Test.tag "nightly" (Test.requires ["hs2010-corpus"] (held (job ("corpus", ["corpus"], 14400))))]))
-        components
-    end
+    List.foldl (fn (c, t) => Test.tag c t)
+      (Test.tag "hs" (Test.describe "hs2010/guards"
+         [Test.tag "check" (Test.describe "" (List.map (fn n => job (n, [n], 1800)) (names ()))),
+          Test.tag "check" (job ("table", ["table"], 3600)),
+          Test.tag "nightly" (Test.requires ["hs2010-corpus"] (job ("corpus", ["corpus"], 14400)))]))
+      components
 end
