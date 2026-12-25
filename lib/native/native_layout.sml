@@ -71,6 +71,10 @@ sig
   val VM_RAW_DELTA : int
   (* `VM_INTERRUPT` is `offsetof(VM, interrupt)`. *)
   val VM_INTERRUPT : int
+  (* `VM_INTERRUPT_MASK` is `offsetof(VM, interrupt_mask)`. *)
+  val VM_INTERRUPT_MASK : int
+  (* `VM_LIMIT_PENDING` is `offsetof(VM, limit_pending)`. *)
+  val VM_LIMIT_PENDING : int
   (* `VM_TOP_LIVE` is `offsetof(VM, top_live)`. *)
   val VM_TOP_LIVE : int
   (* `VM_TOP_FRAME` is `offsetof(VM, top_frame)`. *)
@@ -226,7 +230,7 @@ end
 
 structure NativeLayout : NATIVE_LAYOUT =
 struct
-  val layoutKey = 699796251
+  val layoutKey = 677993742
   val VM_STACK = 40
   val VM_CHECKED = 12
   val VM_SP = 48
@@ -255,6 +259,8 @@ struct
   val VM_STACK_ROOM = 32
   val VM_RAW_DELTA = 304
   val VM_INTERRUPT = 7056
+  val VM_INTERRUPT_MASK = 7060
+  val VM_LIMIT_PENDING = 7092
   val VM_TOP_LIVE = 328
   val VM_TOP_FRAME = 336
   val VM_FUNC = 344
@@ -328,5 +334,5 @@ struct
   val PAYLOAD_MIN = 8
   val CLOSURE_NARY0 = ~2
   val VM_RETS_N = 16
-  val PRIM_COUNT = 522
+  val PRIM_COUNT = 534
 end

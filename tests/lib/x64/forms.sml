@@ -267,10 +267,31 @@ struct
                                            0wx48, 0wxBA, 0wx10, 0wx32, 0wx54, 0wx76, 0wx98, 0wxBA, 0wxDC, 0wxFE])
     end
 
+  (* what GNU as 2.42 makes of each text (the forms of E14 were made before
+     the instruction was one of the library's) *)
+  fun testCmpxchg () =
+    let
+      fun mem (b, x) = Base {base = SOME b, index = x, disp = int 8}
+      fun is (text, ins, bytes) =
+        let val b = ByteBuf.new 16 val fs = encode (b, ins)
+        in
+          Expect.eq (fn s => s) (text ^ ", its text", text, fn () => toString ins);
+          Expect.that (text, List.null fs andalso ByteBuf.toVector b = Word8Vector.fromList bytes)
+        end
+    in
+      is ("lock cmpxchgq %rdx, 8(%rcx)", Cmpxchg (Q, 2, mem (1, NONE)), [0wxF0, 0wx48, 0wx0F, 0wxB1, 0wx51, 0wx08]);
+      is ("lock cmpxchgq %r9, 8(%r14)", Cmpxchg (Q, 9, mem (14, NONE)), [0wxF0, 0wx4D, 0wx0F, 0wxB1, 0wx4E, 0wx08]);
+      is ("lock cmpxchgl %edx, 8(%rcx)", Cmpxchg (L, 2, mem (1, NONE)), [0wxF0, 0wx0F, 0wxB1, 0wx51, 0wx08]);
+      is ("lock cmpxchgw %dx, 8(%rcx)", Cmpxchg (W, 2, mem (1, NONE)), [0wx66, 0wxF0, 0wx0F, 0wxB1, 0wx51, 0wx08]);
+      is ("lock cmpxchgb %sil, 8(%r13)", Cmpxchg (B, 6, mem (13, NONE)), [0wxF0, 0wx41, 0wx0F, 0wxB0, 0wx75, 0wx08]);
+      is ("lock cmpxchgq %rbx, 8(%r12,%r8,8)", Cmpxchg (Q, 3, mem (12, SOME (8, 8))),
+          [0wxF0, 0wx4B, 0wx0F, 0wxB1, 0wx5C, 0wxC4, 0wx08])
+    end
+
   val tests =
     Test.describe "x64/forms"
       [Test.it "stream" testStream, Test.it "text" testText, Test.it "label-fixup" testLabelFixup,
-       Test.it "wide" testWide]
+       Test.it "wide" testWide, Test.it "cmpxchg" testCmpxchg]
 end
 
 structure X64FormsMain = Main (struct val name = "x64/forms" val tests = X64Forms.tests end)

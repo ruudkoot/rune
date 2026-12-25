@@ -6,7 +6,7 @@
 | --- | --- |
 | Status | required |
 | Implementations | 1 |
-| Documentation | 103 of 103 entries documented |
+| Documentation | 105 of 105 entries documented |
 | Tests | not listed |
 | Source | [lib/native/native\_layout.sml](../../../../lib/native/native_layout.sml) |
 
@@ -65,6 +65,8 @@ sig
   val <a href="#val-vm_stack_room">VM_STACK_ROOM</a> : int
   val <a href="#val-vm_raw_delta">VM_RAW_DELTA</a> : int
   val <a href="#val-vm_interrupt">VM_INTERRUPT</a> : int
+  val <a href="#val-vm_interrupt_mask">VM_INTERRUPT_MASK</a> : int
+  val <a href="#val-vm_limit_pending">VM_LIMIT_PENDING</a> : int
   val <a href="#val-vm_top_live">VM_TOP_LIVE</a> : int
   val <a href="#val-vm_top_frame">VM_TOP_FRAME</a> : int
   val <a href="#val-vm_func">VM_FUNC</a> : int
@@ -375,6 +377,22 @@ val VM_INTERRUPT : int
 ```
 
 [`VM_INTERRUPT`](#val-vm_interrupt) is `offsetof(VM, interrupt)`.
+
+### <a name="val-vm_interrupt_mask"></a>`VM_INTERRUPT_MASK`
+
+```sml
+val VM_INTERRUPT_MASK : int
+```
+
+[`VM_INTERRUPT_MASK`](#val-vm_interrupt_mask) is `offsetof(VM, interrupt_mask)`.
+
+### <a name="val-vm_limit_pending"></a>`VM_LIMIT_PENDING`
+
+```sml
+val VM_LIMIT_PENDING : int
+```
+
+[`VM_LIMIT_PENDING`](#val-vm_limit_pending) is `offsetof(VM, limit_pending)`.
 
 ### <a name="val-vm_top_live"></a>`VM_TOP_LIVE`
 

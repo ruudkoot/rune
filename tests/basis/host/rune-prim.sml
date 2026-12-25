@@ -1666,6 +1666,23 @@ struct
   fun thunk_self_update (_ : 'a) : unit = raise Fail "thunk_self_update: Rune's alone"
   fun thunk_selector (_ : 'a susp, _ : 'b susp, _ : int) : unit = raise Fail "thunk_selector: Rune's alone"
   fun any_check (x : 'a) : 'a = x
+  (* cells that fibers share (the structure Atomic, host=no): a host runs
+     one fiber, to which a step is a step. A ticket is the word a ref held,
+     which no host has a name for: Rune's alone *)
+  fun atomic_get r = !r
+  fun atomic_set (r, x) = r := x
+  fun atomic_exchange (r, x) = let val old = !r in r := x; old end
+  fun atomic_add (r, n) = let val old : int = !r in r := old + n; old end
+  val atomic_array_get = Array.sub
+  val atomic_array_set = Array.update
+  fun atomic_array_exchange (a, i, x) = let val old = Array.sub (a, i) in Array.update (a, i, x); old end
+  datatype 'a ticket = Ticket of 'a
+  fun ticket_value (Ticket x) = x
+  fun atomic_ticket (_ : 'a ref) : 'a ticket = raise Fail "atomic_ticket: Rune's alone"
+  fun atomic_swap (_ : 'a ref, _ : 'a ticket, _ : 'a) : bool = raise Fail "atomic_swap: Rune's alone"
+  fun atomic_array_ticket (_ : 'a Array.array, _ : int) : 'a ticket = raise Fail "atomic_array_ticket: Rune's alone"
+  fun atomic_array_swap (_ : 'a Array.array, _ : int, _ : 'a ticket, _ : 'a) : bool =
+    raise Fail "atomic_array_swap: Rune's alone"
   fun rt_version () = unsupported ""
   fun rt_trace (_ : int) : (string * string * int * int) list = unsupported []
   fun rt_raise_mark (_ : int) : int = 0

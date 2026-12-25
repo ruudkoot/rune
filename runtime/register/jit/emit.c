@@ -482,8 +482,8 @@ int jit_prim_double(int32_t p, int k) {
     }
 }
 static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t n) {
-    if (n == 0 || n > 3) return 0;
-    int32_t x = read_i32(L), y = n > 1 ? read_i32(L + 4) : x, z = n > 2 ? read_i32(L + 8) : x;
+    if (n == 0 || n > 4) return 0;
+    int32_t x = read_i32(L), y = n > 1 ? read_i32(L + 4) : x, z = n > 2 ? read_i32(L + 8) : x, w = n > 3 ? read_i32(L + 12) : x;
     switch (p) {
     case PRIM_poly_eq: case PRIM_imm_eq: case PRIM_string_order: case PRIM_string_eq: case PRIM_ref_new:
     case PRIM_ptr_eq: case PRIM_string_lt: case PRIM_string_le: case PRIM_string_gt: case PRIM_string_ge:
@@ -530,7 +530,12 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
     case PRIM_real_atan: case PRIM_real_sinh: case PRIM_real_cosh: case PRIM_real_tanh:
     case PRIM_real_atan2: case PRIM_real_pow:
     case PRIM_thunk_make: case PRIM_thunk_selector:
+    case PRIM_atomic_get: case PRIM_atomic_set: case PRIM_atomic_exchange: case PRIM_atomic_ticket: case PRIM_atomic_swap:
+    case PRIM_atomic_add: case PRIM_atomic_array_get: case PRIM_atomic_array_set: case PRIM_atomic_array_exchange:
+    case PRIM_atomic_array_ticket: case PRIM_atomic_array_swap: case PRIM_rt_interrupt_mask:
         break;
+    /* the value of a ticket is the ticket's word: no slow path */
+    case PRIM_ticket_value: ms_move(M, d, x); return 1;
     default:
         return 0;
     }
@@ -953,6 +958,72 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
         ms_set_element(M, R_S0, R_S1, z);
         ms_set(M, d, T_UNIT, 0);
         break;
+    /* Cells that fibers share (Atomic; the concurrent-runtime roadmap's
+       D49; fastprim.h): a ref's field and an array's element, each read or
+       written in one step (masm.h, ms_exchange_field), a store through the
+       barrier before it. The slow path, which does the primitive again from
+       its start, is taken before the step alone. */
+    case PRIM_atomic_get: case PRIM_atomic_ticket: ms_load_obj(M, R_S0, x, K_REF, slow); ms_load_field(M, d, R_S0, 0); break;
+    case PRIM_atomic_set: case PRIM_atomic_exchange:
+        ms_need_word(M, y);
+        ms_load_obj(M, R_S0, x, K_REF, slow);
+        ms_need_unmarked(M, slow);
+        ms_exchange_field(M, R_S0, R_S0, y);
+        if (p == PRIM_atomic_set) ms_set(M, d, T_UNIT, 0); else ms_set_bits(M, d, R_S2);
+        break;
+    case PRIM_atomic_swap:
+        ms_need_word(M, y); ms_need_word(M, z);
+        ms_load_obj(M, R_S1, x, K_REF, slow);
+        ms_need_unmarked(M, slow);
+        ms_swap_field(M, R_S1, R_S1, y, z);
+        set_bool(j, d, CC_E);
+        break;
+    case PRIM_atomic_add:
+        ms_need_word(M, y);
+        ms_load_obj(M, R_S1, x, K_REF, slow);
+        ms_load_bits(M, R_S3, y);
+        if (!ms_imm_trusted(M, y, T_INT)) { as_test_ri(A, R_S3, 1); as_jcc(A, CC_E, slow); }
+        ms_add_field(M, R_S1, R_S3, R_S0, R_S2, slow);
+        ms_set_bits(M, d, R_S0);
+        break;
+    case PRIM_atomic_array_get: case PRIM_atomic_array_ticket:
+        ms_load_obj(M, R_S0, x, K_ARRAY, slow);
+        index_of(j, y, slow);
+        element(j);
+        ms_load_field(M, d, R_S0, 0);
+        break;
+    case PRIM_atomic_array_set: case PRIM_atomic_array_exchange:
+        ms_need_word(M, z);
+        ms_load_obj(M, R_S0, x, K_ARRAY, slow);
+        index_of(j, y, slow);
+        ms_need_unmarked(M, slow);
+        ms_element_address(M, R_S1, R_S0, R_S1);
+        ms_exchange_field(M, R_S0, R_S1, z);
+        if (p == PRIM_atomic_array_set) ms_set(M, d, T_UNIT, 0); else ms_set_bits(M, d, R_S2);
+        break;
+    case PRIM_atomic_array_swap:
+        ms_need_word(M, z); ms_need_word(M, w);
+        ms_load_obj(M, R_S0, x, K_ARRAY, slow);
+        index_of(j, y, slow);
+        ms_need_unmarked(M, slow);
+        ms_element_address(M, R_S1, R_S0, R_S1);
+        ms_swap_field(M, R_S0, R_S1, z, w);
+        set_bool(j, d, CC_E);
+        break;
+    /* the interrupt's mask, where no interrupt and no limit's exception
+       waits (fastprim.h) */
+    case PRIM_rt_interrupt_mask:
+        ms_check_tag(M, x, T_CON0, slow);
+        as_cmp32_mi(A, VMR, OFF(interrupt), 0);
+        as_jcc(A, CC_NE, slow);
+        as_cmp32_mi(A, VMR, OFF(limit_pending), 0);
+        as_jcc(A, CC_NE, slow);
+        ms_load_payload(M, R_S1, x);
+        as_ld32(A, R_S0, VMR, OFF(interrupt_mask));
+        as_st32(A, VMR, OFF(interrupt_mask), R_S1);
+        as_test_rr(A, R_S0, R_S0);
+        set_bool(j, d, CC_NE);
+        break;
     /* The arrays of bytes and of reals (heap-layout M8): an element is a
        byte, or the double itself, which goes to a home and comes from one
        with no word between. */
@@ -1006,6 +1077,7 @@ static int prim_inline(Jit *j, int32_t p, int32_t d, const uint8_t *L, uint32_t 
     case PRIM_word_lt: case PRIM_word_le: case PRIM_word_gt: case PRIM_word_ge:
     case PRIM_real_lt: case PRIM_real_le: case PRIM_real_gt: case PRIM_real_ge: case PRIM_real_eq:
     case PRIM_char_lt: case PRIM_char_le: case PRIM_char_gt: case PRIM_char_ge:
+    case PRIM_atomic_swap: case PRIM_atomic_array_swap: case PRIM_rt_interrupt_mask:
         j->flags_for = d;
         M->slow[which]->c = 1;
         break;

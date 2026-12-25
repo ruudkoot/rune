@@ -414,6 +414,27 @@ void ms_set_element(Masm *m, int obj, int index, int32_t s);        /* the same 
    element's address; R_S2, R_S3 and R_S6 clobbered */
 void ms_set_field_reg(Masm *m, int obj, uint32_t i, int r, int imm);
 void ms_set_element_reg(Masm *m, int obj, int index, int r, int imm);
+/* A field that fibers share (value.h, obj_exchange_field and the others;
+   the concurrent-runtime roadmap's D46 to D49): field 0 at `at`, the
+   object's own register or its element's address (ms_element_address), of
+   the object in obj, in one step each, through the barrier, which here
+   comes before the store, so that the last instruction is the operation
+   and its flags stand. A slow path is taken before them (ms_need_unmarked),
+   never after. ms_exchange_field: R_S2 := the word held, the field := R(s).
+   ms_swap_field: the field := R(s) where it holds R(t)'s word, CC_E whether
+   it did; at is not R_S0, which is clobbered. Both clobber R_S2, R_S3 and
+   R_S6. ms_add_field: the field, a ref's int, := its sum with the int whose
+   word is in n, o := what it was; to slow, nothing stored, where it holds
+   no immediate or the sum has none; t clobbered, o R_S0. The _reg forms
+   are the native back end's, the value stored in r and imm as above, the
+   word compared in R_S0. A load that is one of these operations is
+   ms_load_field's: one of a whole word (asm.h, as_xchg_mr). */
+void ms_exchange_field(Masm *m, int obj, int at, int32_t s);
+void ms_swap_field(Masm *m, int obj, int at, int32_t t, int32_t s);
+void ms_exchange_field_reg(Masm *m, int obj, int at, int r, int imm);
+void ms_swap_field_reg(Masm *m, int obj, int at, int r, int imm);
+void ms_add_field(Masm *m, int obj, int n, int o, int t, AsmLabel *slow);
+void ms_element_address(Masm *m, int rd, int obj, int index);       /* rd := where element index (a payload) of the array in obj is field 0 */
 void ms_encode_real(Masm *m, int xmm, AsmLabel *fail);              /* R_S2 := the word of the real in xmm; to fail where it is neither an immediate nor zero (a box to make); R_S3 clobbered */
 void ms_decode_real(Masm *m, int xmm, AsmLabel *unless);            /* xmm := the real of the word in R_S2 (unless NULL: trusted); R_S2 and R_S3 clobbered */
 void ms_tag_of_con_reg(Masm *m, int r);                             /* r := the tag of the constructor value in r */

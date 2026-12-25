@@ -1,0 +1,53 @@
+(* after refs *)
+(funs
+  (fn g1 ((v1 : int ref) (v2 : int) (v3 : int ref)) : unit "loop"
+    (let (v4 : int) (prim atomic_get v1 : int ref -> int)
+    (let (v5 : bool) (prim int_ge v4 v2 : (int * int) -> bool)
+    (if v5
+      (return ())
+      (let (v6 : int) (prim ref_get v3 : int ref -> int)
+      (let (v7 : int) (prim atomic_add v1 1 : (int ref * int) -> int)
+      (let (v8 : int) (prim int_add v6 v7 : (int * int) -> int)
+      (let (v9 : unit) (prim ref_set v3 v8 : (int ref * int) -> unit)
+      (return (app g1 v1 v2 v3)))))))))))
+(funs
+  (fn g2 ((v10 : int ref) (v11 : int) (v12 : int ref)) : unit "plain"
+    (let (v13 : int) (prim ref_get v10 : int ref -> int)
+    (let (v14 : bool) (prim int_ge v13 v11 : (int * int) -> bool)
+    (if v14
+      (return ())
+      (let (v15 : int) (prim ref_get v12 : int ref -> int)
+      (let (v16 : int) (prim ref_get v10 : int ref -> int)
+      (let (v17 : int) (prim int_add v15 v16 : (int * int) -> int)
+      (let (v18 : unit) (prim ref_set v12 v17 : (int ref * int) -> unit)
+      (let (v19 : int) (prim ref_get v10 : int ref -> int)
+      (let (v20 : int) (prim int_add v19 1 : (int * int) -> int)
+      (let (v21 : unit) (prim ref_set v10 v20 : (int ref * int) -> unit)
+      (return (app g2 v10 v11 v12))))))))))))))
+(funs
+  (fn g3 ((v22 : int) (v23 : int ref)) : unit "count"
+    (let (v24 : int ref) (prim ref_new 0 : int -> int ref)
+    (let (v25 : unit) (app g1 v24 v22 v23)
+    (return (app g4 0 v22 v23))))))
+(val g5 : int ref
+  (return (prim ref_new 0 : int -> int ref)))
+(do ()
+  (let (v26 : unit) (app g3 10 g5)
+  (return ())))
+(do ()
+  (let (v27 : unit) (app g3 20 g5)
+  (return ())))
+(funs
+  (fn g4 ((v28 : int) (v29 : int) (v30 : int ref)) : unit "plain"
+    (let (v31 : int) v28
+    (let (v32 : bool) (prim int_ge v31 v29 : (int * int) -> bool)
+    (if v32
+      (return ())
+      (let (v33 : int) (prim ref_get v30 : int ref -> int)
+      (let (v34 : int) v28
+      (let (v35 : int) (prim int_add v33 v34 : (int * int) -> int)
+      (let (v36 : unit) (prim ref_set v30 v35 : (int ref * int) -> unit)
+      (let (v37 : int) v28
+      (let (v38 : int) (prim int_add v37 1 : (int * int) -> int)
+      (let (v39 : unit) ()
+      (return (app g4 v38 v29 v30))))))))))))))

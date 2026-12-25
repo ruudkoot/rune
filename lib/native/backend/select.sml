@@ -77,6 +77,9 @@ struct
   val tableMin = 5
   val tableLead = 8
 
+  (* what a store into a cell that fibers share does (prim, shared) *)
+  datatype sharedStore = Put | Exchange | Swap
+
   fun isImmRep r = case r of L.RInt => true | L.RWord => true | L.RChar => true | L.RCon0 => true | L.RUnit => true
                            | _ => false
 
@@ -862,6 +865,55 @@ struct
                   retag (env, s0, #d e d)));
                setVar (x, d)
             end
+          (* A store into a cell that fibers share (Atomic; docs/ir.md,
+             What fibers share), a ref or an element of an array, which
+             gives nothing, what the cell held or whether it stored: one
+             instruction of the machine's, the barrier before it, and the
+             slow path, which does all of it in C, before both. The word
+             stored goes into a register of its own, which an exchange
+             leaves the old one in; a swap compares with s0. *)
+          fun shared (isArray, what) =
+            let
+              val gs = List.map valueOf vs
+              val (cell, ix, given) =
+                case (isArray, gs) of
+                  (false, r :: given) => (r, NONE, given)
+                | (true, r :: i :: given) => (r, SOME i, given)
+                | _ => unsup p
+              val (old, v) = case (what, given) of (Swap, [c, v]) => (SOME c, v) | (_, [v]) => (NONE, v) | _ => unsup p
+              val imm = isImmRep (repOf (List.last vs))
+              val d = newG () val at = newG () val t1 = newG () val t2 = newG ()
+              val unit = what = Put
+            in
+              emitI (op' {name = p, uses = gs, defs = if unit then [] else [d],
+                          temps = (if unit then [d] else []) @ (if isArray then [at] else []) @ (if imm then [] else [t1, t2]),
+                          early = true, clobAll = false, targets = [], exit = false, emit = fn env as Env e =>
+                let
+                  val seq = #seq e val r = #r e cell val vr = #r e v val dr = #d e d
+                  val back = #lab e ()
+                  val sl = #slow e (fn () =>
+                             (primCall (env, p, List.map FV gs, if unit then NONE else SOME d, gs); #jmp e back))
+                  val to = case ix of
+                             SOME i => (indexCheck (env, r, #r e i, sl); NS.elementAddress (seq (), #d e at, r, s0); #d e at)
+                           | NONE => r
+                in
+                  NS.needUnmarked (seq (), sl);
+                  case old of
+                    SOME c =>
+                      (movRR (env, #r e c, s0);
+                       if imm then NS.swapImm (seq (), to, s0, vr)
+                       else NS.swap (seq (), r, to, s0, vr, s1, #d e t1, #d e t2);
+                       boolOf (env, N.Equal, dr))
+                  | NONE =>
+                      (movRR (env, vr, dr);
+                       if imm then NS.exchangeImm (seq (), to, dr)
+                       else NS.exchange (seq (), r, to, dr, s1, #d e t1, #d e t2));
+                  #bind e back
+                end});
+              if unit then Array.update (constVal, x, SOME 1)
+              else if isSome old then setVar (x, d)
+              else defValue (x, d)
+            end
           (* = in line where it is decided without a walk: the same word
              (equal); for poly_eq an immediate and another word (unequal: a
              value of an equality type is an immediate or a pointer by its value
@@ -1339,6 +1391,39 @@ struct
                  [r0, v0] => (storeField (valueOf r0, 0, valueOf v0, isImmRep (repOf v0)); Array.update (constVal, x, SOME 1))
                | _ => unsup p)
           | "ref_new" => (case vs of [v0] => alloc (x, NL.K_REF, 0, [fieldOf v0]) | _ => unsup p)
+          (* cells that fibers share (Atomic); a ticket is the word it was taken of *)
+          | "atomic_get" => load (x, g1 (), 0)
+          | "atomic_ticket" => load (x, g1 (), 0)
+          | "ticket_value" => defValue (x, g1 ())
+          | "atomic_set" => shared (false, Put)
+          | "atomic_exchange" => shared (false, Exchange)
+          | "atomic_swap" => shared (false, Swap)
+          | "atomic_array_get" => element (x, p, vs)
+          | "atomic_array_ticket" => element (x, p, vs)
+          | "atomic_array_set" => shared (true, Put)
+          | "atomic_array_exchange" => shared (true, Exchange)
+          | "atomic_array_swap" => shared (true, Swap)
+          | "atomic_add" =>
+              let val (r, n) = g2 () val d = newG ()
+              in withSlow (p, p, [FV r, FV n], d, false, fn (env as Env e, sl) =>
+                   (NS.fetchAdd (#seq e (), #r e r, #r e n, s0, s1, sl); movRR (env, s0, #d e d)));
+                 setVar (x, d)
+              end
+          (* the interrupt's mask, where no interrupt and no limit's
+             exception waits: the primitive takes those *)
+          | "rt_interrupt_mask" =>
+              let val b = g1 () val d = newG ()
+              in withSlow (p, p, [FV b], d, false, fn (env as Env e, sl) =>
+                   let val seq = #seq e
+                   in N.cmp32MI (seq (), VMR, NL.VM_INTERRUPT, 0); #jcc e (N.NotEqual, sl);
+                      N.cmp32MI (seq (), VMR, NL.VM_LIMIT_PENDING, 0); #jcc e (N.NotEqual, sl);
+                      movRR (env, #r e b, s1); N.shrRI (seq (), s1, 1);
+                      N.ld32 (seq (), s0, VMR, NL.VM_INTERRUPT_MASK);
+                      N.st32 (seq (), VMR, NL.VM_INTERRUPT_MASK, s1);
+                      N.testRR (seq (), s0, s0); boolOf (env, N.NotEqual, #d e d)
+                   end);
+                 setVar (x, d)
+              end
           | "array_sub" => element (x, p, vs)
           | "vector_sub" => element (x, p, vs)
           | "array_length" => len (x, p, vs)

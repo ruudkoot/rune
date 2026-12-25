@@ -141,6 +141,8 @@ void as_add_rm(Asm *a, int rd, int base, int32_t disp) { emit(a, "N.addRM (a, %s
 void as_add_rm_to_mem(Asm *a, int base, int32_t disp, int rs) { emit(a, "N.addMR (a, %s, %d, %s)", reg(a, base), (int)disp, reg(a, rs)); }
 void as_sub_rm(Asm *a, int rd, int base, int32_t disp) { emit(a, "N.subRM (a, %s, %s, %d)", reg(a, rd), reg(a, base), (int)disp); }
 void as_cmp_rm(Asm *a, int r, int base, int32_t disp) { emit(a, "N.cmpRM (a, %s, %s, %d)", reg(a, r), reg(a, base), (int)disp); }
+void as_xchg_mr(Asm *a, int base, int32_t disp, int r) { emit(a, "N.xchgMR (a, %s, %d, %s)", reg(a, base), (int)disp, reg(a, r)); }
+void as_cas_mr(Asm *a, int base, int32_t disp, int r) { emit(a, "N.casMR (a, %s, %d, %s, %s)", reg(a, base), (int)disp, reg(a, R_S0), reg(a, r)); }
 void as_cmp_mi(Asm *a, int base, int32_t disp, int32_t v) { emit(a, "N.cmpMI (a, %s, %d, %d)", reg(a, base), (int)disp, (int)v); }
 void as_cmp8_mi(Asm *a, int base, int32_t disp, int v) { emit(a, "N.cmp8MI (a, %s, %d, %d)", reg(a, base), (int)disp, v); }
 void as_cmp32_mi(Asm *a, int base, int32_t disp, int32_t v) { emit(a, "N.cmp32MI (a, %s, %d, %d)", reg(a, base), (int)disp, (int)v); }

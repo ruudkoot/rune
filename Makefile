@@ -1316,7 +1316,7 @@ TSAN_CC ?= clang
 TSAN_CFLAGS := -std=c17 -g -O1 -Wall -Wextra -fsanitize=thread -fno-omit-frame-pointer -pthread
 TSAN_OBJS = $(patsubst runtime/%.c,build/tsan/%.o,$(NEW_SRCS))
 .PHONY: vm-tsan test-tsan
-vm-tsan: bin/runevm-tsan bin/runevm-tsan-race build/heap_test-tsan
+vm-tsan: bin/runevm-tsan bin/runevm-tsan-race build/heap_test-tsan build/cells_test-tsan
 test-tsan: vm-tsan $(RUNE) bin/rune-test
 	$(RUNE_TEST) --tier test-tsan
 build/tsan/%.o: runtime/%.c $(RT_HDRS) $(NEW_HDRS) $(JIT_HDRS) build/foreign-selected build/gmp/selected $(GMP_DIR)/config.mk Makefile | build/.doctor-tsan
@@ -1327,11 +1327,13 @@ build/tsan/foreign.o: $(FFI_INPUTS)
 build/tsan/planted_race.o: tests/concurrency/planted_race.c $(RT_HDRS) Makefile | build/.doctor-tsan
 	@mkdir -p $(dir $@)
 	$(TSAN_CC) $(TSAN_CFLAGS) $(RT_INC) -c -o $@ $<
-# the C test of the heap (tests/runtime/heap_test.c), on the runtime as it is there
-build/tsan/heap_test.o: tests/runtime/heap_test.c $(RT_HDRS) Makefile | build/.doctor-tsan
+# the C tests of the heap and of a field that threads share
+# (tests/runtime/heap_test.c, cells_test.c), on the runtime as it is there,
+# with the threads of --copies
+build/tsan/heap_test.o build/tsan/cells_test.o: build/tsan/%.o: tests/runtime/%.c $(RT_HDRS) Makefile | build/.doctor-tsan
 	@mkdir -p $(dir $@)
 	$(TSAN_CC) $(TSAN_CFLAGS) $(RT_INC) -c -o $@ $<
-build/heap_test-tsan: build/tsan/heap_test.o $(patsubst runtime/%.c,build/tsan/%.o,$(RT_SRCS) runtime/sys/sys_$(SYS).c)
+build/heap_test-tsan build/cells_test-tsan: build/%-tsan: build/tsan/%.o $(patsubst runtime/%.c,build/tsan/%.o,$(RT_SRCS) runtime/sys/sys_$(SYS).c runtime/sys/threads_$(SYS).c)
 	$(TSAN_CC) $(TSAN_CFLAGS) -o $@ $^ $(GMP_LDLIBS) $(VM_LIBS)
 bin/runevm-tsan: $(TSAN_OBJS)
 	@mkdir -p bin
@@ -1925,20 +1927,24 @@ test-portability: portability $(RUNE) vm bin/rune-windows bin/rune-matrix bin/ru
 RUNE_TEST = GC_STRESS=$(GC_STRESS) $(if $(filter command line environment,$(origin RUNEVM)),RUNEVM=$(RUNEVM)) \
             NATIVE_HOST=$(NATIVE_HOST) MAKE='$(CHECK_MAKE)' \
             bin/rune-test run $(if $(filter command line environment,$(origin JOBS)),-j $(JOBS))
-LOW_LEVEL_BINS := build/heap_test build/heap_test-gcbits build/heap_test-cards \
+LOW_LEVEL_BINS := build/heap_test build/cells_test build/heap_test-gcbits build/heap_test-cards \
                   build/register/x64_test build/register/x64_fail_test build/register/a64_test build/register/a64_fail_test build/register/masm_test build/register/divconst_test
 build/heap_test: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
 	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_LIBS)
+# a field that threads share (runtime/value.h), on the runtime as built
+build/cells_test: tests/runtime/cells_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c runtime/sys/threads_$(SYS).c $(VM_HDRS) runtime/census/census.h Makefile
+	@mkdir -p build
+	$(CC) $(CFLAGS) $(RT_INC) -o $@ tests/runtime/cells_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c runtime/sys/threads_$(SYS).c $(VM_LIBS)
 build/heap_test-gcbits: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
 	$(CC) $(CFLAGS) -DRUNE_GC_BITS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_LIBS)
 build/heap_test-cards: tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_HDRS) runtime/census/census.h Makefile
 	@mkdir -p build
 	$(CC) $(CFLAGS) -DRUNE_BARRIER_CARDS $(RT_INC) -o $@ tests/runtime/heap_test.c $(RT_SRCS) runtime/sys/sys_$(SYS).c $(VM_LIBS)
-test-steps: $(RUNE) vm bin/rune-windows bin/rune-test build/heap_test | build/.doctor-check
+test-steps: $(RUNE) vm bin/rune-windows bin/rune-test build/heap_test build/cells_test | build/.doctor-check
 	$(RUNE_TEST) --tier test-low-level
-test: $(RUNE) vm bin/rune-windows bin/rune-test build/heap_test | build/.doctor-check
+test: $(RUNE) vm bin/rune-windows bin/rune-test build/heap_test build/cells_test | build/.doctor-check
 	$(RUNE_TEST) --tier test
 
 # The collector and its hooks (docs/plans/heap-layout.md, M7;

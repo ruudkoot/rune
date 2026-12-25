@@ -1849,17 +1849,19 @@ void ms_need_len(Masm *m, int obj, uint32_t n, AsmLabel *unless) {
    Under RUNE_BARRIER_CARDS the measuring
    table's card is marked too. R_S2, R_S3 and R_S6 are clobbered. The
    value stored is read back from the
-   field, or, where val is a register (the native back end's stores, M13 of
-   the ir-and-optimization roadmap), tested there, which spares the load. */
+   field, or, where val is a register, tested there, which spares the load
+   (the native back end's stores, M13 of the ir-and-optimization roadmap) and
+   lets the barrier come before the store (ms_exchange_field); val may be
+   R_S2, not the other two. */
 static void barrier_of(Masm *m, int obj, int at, int32_t off, int val) {
     enum { S = R_S2, T = R_S3, U = R_S6 };
     AsmLabel done; as_label_init(&done);
 #ifdef RUNE_BARRIER_CARDS
-    as_lea(&m->a, S, at, -1, 1, off);
-    as_shr_ri(&m->a, S, CARD_SHIFT);
-    as_and_ri(&m->a, S, (int32_t)(CARD_COUNT - 1));
-    as_add_rm(&m->a, S, VMR, OFF(jit_cards));
-    as_st8i(&m->a, S, 0, 1);
+    as_lea(&m->a, U, at, -1, 1, off);   /* (U, since val may be S) */
+    as_shr_ri(&m->a, U, CARD_SHIFT);
+    as_and_ri(&m->a, U, (int32_t)(CARD_COUNT - 1));
+    as_add_rm(&m->a, U, VMR, OFF(jit_cards));
+    as_st8i(&m->a, U, 0, 1);
 #endif
     if (val < 0) {
         as_ld64(&m->a, S, at, off);
@@ -1953,6 +1955,52 @@ void ms_set_element_reg(Masm *m, int obj, int index, int r, int imm) {
     as_st64(&m->a, index, FIELD_OFF(0), r);
     if (!imm) barrier_of(m, obj, index, FIELD_OFF(0), r);
 }
+/* A field that fibers share (masm.h). The barrier's card is marked before
+   the store, and where a swap then stores nothing it is marked without
+   need: a collection between the two, at a safepoint, there is none. */
+static void stored_word(Masm *m, int obj, int at, int32_t s) {
+    if (!word_immediate(m, s)) {
+        ms_load_bits(m, R_S2, s);
+        barrier_of(m, obj, at, FIELD_OFF(0), R_S2);
+    }
+    ms_load_bits(m, R_S2, s);
+}
+void ms_exchange_field(Masm *m, int obj, int at, int32_t s) {
+    stored_word(m, obj, at, s);
+    as_xchg_mr(&m->a, at, FIELD_OFF(0), R_S2);
+}
+void ms_swap_field(Masm *m, int obj, int at, int32_t t, int32_t s) {
+    stored_word(m, obj, at, s);
+    ms_load_bits(m, R_S0, t);
+    as_cas_mr(&m->a, at, FIELD_OFF(0), R_S2);
+}
+void ms_exchange_field_reg(Masm *m, int obj, int at, int r, int imm) {
+    if (!imm) barrier_of(m, obj, at, FIELD_OFF(0), r);
+    as_xchg_mr(&m->a, at, FIELD_OFF(0), r);
+}
+void ms_swap_field_reg(Masm *m, int obj, int at, int r, int imm) {
+    if (!imm) barrier_of(m, obj, at, FIELD_OFF(0), r);
+    as_cas_mr(&m->a, at, FIELD_OFF(0), r);
+}
+/* What the field holds is read once and tried again as the failed swap
+   found it. The words are 2n+1, so the sum of two is one too many: it is
+   taken off first, and the sum overflows where 63 bits do not hold it. An
+   int needs no barrier: neither it nor what it takes the place of is an
+   object (the test, where an int may be a box). */
+void ms_add_field(Masm *m, int obj, int n, int o, int t, AsmLabel *slow) {
+    AsmLabel again; as_label_init(&again);
+    as_ld64(&m->a, o, obj, FIELD_OFF(0));
+    as_bind(&m->a, &again);
+    as_test_ri(&m->a, o, 1);
+    as_jcc(&m->a, CC_E, slow);
+    as_lea(&m->a, t, o, -1, 1, -1);
+    as_add_rr(&m->a, t, n);
+    as_jcc(&m->a, CC_O, slow);
+    as_cas_mr(&m->a, obj, FIELD_OFF(0), t);
+    as_jcc(&m->a, CC_NE, &again);
+    as_label_free(&again);
+}
+void ms_element_address(Masm *m, int rd, int obj, int index) { as_lea(&m->a, rd, obj, index, VALUE_SIZE, 0); }
 void ms_store_field_imm(Masm *m, int obj, uint32_t i, int tag, int32_t payload) {
     as_st64i(&m->a, obj, FIELD_OFF(i), (int32_t)word_of(tag, payload));
 }

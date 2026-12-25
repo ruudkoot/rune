@@ -474,7 +474,13 @@ in the same frame, with every value in its slot.
   card's block and the chunk's summary are marked, the tables at the
   offsets the chunk's header holds (a huge chunk's follow its object,
   `runtime/gc/gc.h`; R_S2, R_S3 and R_S6 clobbered); a fill of a
-  fresh object is `ms_store_field` alone. A kind is tested by `kind_is`: the
+  fresh object is `ms_store_field` alone. A field that fibers share
+  (`Atomic`'s cells and arrays: `atomic_set`, `atomic_swap` and the others)
+  is read by the plain load, and written by `ms_exchange_field`,
+  `ms_swap_field` or `ms_add_field`, one locked instruction that comes
+  last, after the barrier: the slow path, which does the primitive again
+  in C, is left for before it alone, and a swap's flags are the bool's
+  that a branch is fused onto. A kind is tested by `kind_is`: the
   header's first byte compared whole, as `obj_kind` reads it in C, since
   the four bits it shares with the kind are the collector's and zero;
   both take the kind's bits alone in the VM whose collector sets the
@@ -1631,7 +1637,12 @@ What the implementation gives:
   of an `xor` tests it); the bytes of a register in the other order are
   `as_bswap` (`bswap`, `rev`: M5's order of strings); a multiply that may overflow is one operation
   with its jump (`as_mul_jo`: `imul` and `jo`, or `mul`, `smulh` and a
-  compare); a divide gives the quotient in `R_S0` and the remainder in
+  compare); a word that fibers share (`Atomic`) is exchanged with a
+  register, and compared with `R_S0` and stored, in one step each
+  (`as_xchg_mr` and `as_cas_mr`: `xchg` and `lock cmpxchg`; on aarch64
+  plain loads and stores, right for the one worker a VM has there, and
+  `swpal`, `casal` and, for the loads, `ldar` are what several would
+  need: concurrent-runtime's D4 and D47); a divide gives the quotient in `R_S0` and the remainder in
   `R_S2` (`cqo` and `idiv`, or `sdiv` and `msub`), and the high half
   of a product `R_S2` too (`as_smulhi` and `as_umulhi`: the one-operand
   `imul` and `mul`, which take `rax` and leave the low half there, or

@@ -104,11 +104,18 @@ struct
                                real_set_round changes: it is not moved across
                                that call *)
     | System                (* input, output, time, the system *)
+    | Atomic                (* an operation on a cell that several fibers
+                               share, in the one order of all of them
+                               (structure Atomic; docs/ir.md, What fibers
+                               share): never dropped, a read whose value
+                               nothing uses included, never made one with
+                               another, and nothing that reads or writes a
+                               mutable object is moved across it *)
     | SavesImage            (* writes an image: a place the program resumes at *)
     | NewWorld              (* may become the world of an image *)
 
   (* The effects a primitive is given when nothing more precise is known:
-     every one but the images. A primitive wrongly called pure is a
+     every one but the images and Atomic, whose rule System's holds. A primitive wrongly called pure is a
      miscompilation; one called impure without need only a lost
      optimisation. *)
   val anything = [Raises, ReadsHeap, WritesHeap, Allocates, System]
@@ -198,7 +205,7 @@ struct
   val bitAllocates = 8
   val bitAllocatesMutable = 16
   val bitRoundingMode = 32
-  val bitSystem = 64          (* System, SavesImage, NewWorld: anything at all *)
+  val bitSystem = 64          (* System, Atomic, SavesImage, NewWorld: anything at all *)
   (* The kinds, each a type of the descriptions -- a ref, an array, a
      bytearray, a realarray -- and the rest of what a primitive may change
      (a suspension, the runtime's state); the rounding mode is a kind of its
@@ -219,8 +226,8 @@ struct
                       case e of
                         Raises => bitRaises | ReadsHeap => bitReads | WritesHeap => bitWrites
                       | Allocates => bitAllocates | AllocatesMutable => bitAllocatesMutable
-                      | RoundingMode => bitRoundingMode | System => bitSystem | SavesImage => bitSystem
-                      | NewWorld => bitSystem
+                      | RoundingMode => bitRoundingMode | System => bitSystem | Atomic => bitSystem
+                      | SavesImage => bitSystem | NewWorld => bitSystem
                   in
                     if (b div bit) mod 2 = 1 then b else b + bit
                   end)
@@ -244,13 +251,18 @@ struct
       if k = 0 then kindOther else k
     end
 
-  (* the kinds it may read and those it may write *)
+  (* the kinds it may read and those it may write: every one where it may do
+     anything, and where it is atomic, so that what a pass knows of any
+     object's contents ends there: another fiber's writes are seen from an
+     atomic operation on (docs/ir.md, What fibers share) *)
+  fun anyKind (p : primitive) =
+    hasEffect (p, System) orelse hasEffect (p, Atomic) orelse hasEffect (p, SavesImage) orelse hasEffect (p, NewWorld)
   fun readKinds (params : ty list, p : primitive) : int =
-    if hasEffect (p, System) orelse hasEffect (p, SavesImage) orelse hasEffect (p, NewWorld) then allKinds
+    if anyKind p then allKinds
     else (if hasEffect (p, ReadsHeap) then argumentKinds params else 0)
          + (if hasEffect (p, RoundingMode) then kindRounding else 0)
   fun writeKinds (params : ty list, p : primitive) : int =
-    if hasEffect (p, System) orelse hasEffect (p, SavesImage) orelse hasEffect (p, NewWorld) then allKinds
+    if anyKind p then allKinds
     else if hasEffect (p, WritesHeap) then argumentKinds params
     else 0
 

@@ -40,6 +40,8 @@
     X("VM_STACK_ROOM", offsetof(VM, stack_room)) \
     X("VM_RAW_DELTA", offsetof(VM, raw_delta)) \
     X("VM_INTERRUPT", offsetof(VM, interrupt)) \
+    X("VM_INTERRUPT_MASK", offsetof(VM, interrupt_mask)) \
+    X("VM_LIMIT_PENDING", offsetof(VM, limit_pending)) \
     X("VM_TOP_LIVE", offsetof(VM, top_live)) \
     X("VM_TOP_FRAME", offsetof(VM, top_frame)) \
     X("VM_FUNC", offsetof(VM, func)) \

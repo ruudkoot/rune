@@ -1659,8 +1659,8 @@ its own, and forcing one is one step.
 What a step may do, beside making its value, is a set of effects
 (ir-and-optimization M4, D5 A): of a primitive, its description's
 (`Isa.effect` in `src/isa/isa.sml`: `Raises`, `ReadsHeap`, `WritesHeap`,
-`Allocates`, `AllocatesMutable`, `RoundingMode`, `System`, ...), which
-`make isa` gives the compiler as bits, with the kinds of object it reads
+`Allocates`, `AllocatesMutable`, `RoundingMode`, `System`, `Atomic`, ...),
+which `make isa` gives the compiler as bits, with the kinds of object it reads
 and writes -- refs, arrays, bytes, arrays of reals, the rounding mode,
 other -- by the types of its arguments (`Prims.effectsOf`,
 `Isa.readKinds`, `Isa.writeKinds`). `Allocates` is an object no
@@ -1701,6 +1701,86 @@ them is no unknown call, so that a client may share it or drop it, and the
 fingerprint of the function holds its summary, so that
 a client is compiled again where it changes (`tests/runner/cachefacts.sml`,
 `fact-effects`). A whole program has none.
+
+### What fibers share
+
+A program that runs several fibers, on one worker or on more, reads and
+writes what they share in two ways (the concurrent-runtime roadmap's D46):
+
+* **Through the operations of `Atomic`**, the primitives `atomic_*`, whose
+  effect is `Atomic`: each is one step, and all of them happen in one order
+  that every fiber agrees on.
+* **Through a plain `ref` or array.** A read gives a value that some fiber
+  wrote to that cell, whole, and of the cell's type; and nothing more is
+  promised, of the order in which another fiber sees the writes to two cells
+  least of all. Two fibers that each write a cell and then read the other's
+  may both read what was there before.
+
+So a race never breaks the VM, and what a plain cell holds is up to the
+program. A pass keeps both, and the eight rules that follow are what it owes
+them. Of an atomic operation the passes know what they know of one that
+touches the system: `Atomic` is the effect bit of `System`
+(`Isa.bitSystem`), it reads and writes every kind of object
+(`Isa.readKinds`, `writeKinds`), and it is never `Prims.removable`.
+
+1. **An atomic operation is never dropped, never made one with another, and
+   nothing that reads or writes a mutable object is moved across it**, a
+   read whose value nothing uses included: `get` twice is two reads, and
+   what a pass knew of any cell before one it does not know after it. The
+   effect says so to `simplify`, `shake`, `cse` and `gvn`, and to what asks
+   of a function (`Effects`), whose summary holds it
+   (`tests/ir/atomic*.sml`).
+2. **Plain reads may be made one, forwarded and hoisted, within bounds:** none
+   across an atomic operation, none past a later write of the kind, and two
+   accesses of one cell, one a write, keep their order. `cse` alone does any
+   of it: it makes a read the value of an earlier one until a step that may
+   write the kind, an unknown call or an atomic operation among them. `gvn`
+   shares no primitive that reads a mutable object, and `hoist`, which no
+   level runs, moves the fields of tuples and constructors, which never
+   change. A loop that waits for another fiber by reading a plain cell may
+   therefore wait for ever, which is the program's mistake: it is to read an
+   atomic one.
+3. **A store is never removed because it writes back what was read.** After
+   `val x = !a val () = b := y`, `a := x` is not nothing: another fiber may
+   have written `a` between, and its write would seem to come after one that
+   follows. No pass removes a store.
+4. **A `ref` is made a value only where no other fiber can reach it**, which
+   `refs` holds by its own condition: the ref is made in the function for one
+   loop, and never leaves the two (`lib/compiler/core/refs.sml`). It is not to be
+   widened to a ref that escapes. A cell of `Atomic` is a ref `ref_new` made,
+   and one that an atomic operation reads is left alone, since `refs`
+   knows `ref_get` and `ref_set` and no other use.
+5. **What is done later, or again, reads nothing mutable.** What `uncurry`
+   puts off until a function has all its arguments is values named, made or
+   taken apart, casts and forces (`Uncurry` in
+   `lib/compiler/core/workers.sml`); a read of a ref or of an array may not
+   join them.
+6. **One read of the source is one read of the machine**, where a test or a
+   trusted representation rests on what was read: what tier 2 and native code
+   trust of a register, they trust of the word that was loaded into it, never
+   of what the cell holds when it is read again. `Lower` reads a global or a
+   captured value again where it is used, which is right because those are
+   written once, before any code that reads them runs; a mutable object's
+   field it does not.
+7. **A cell holds values of one type** from its making on, which a racing
+   read gives one of. A suspension's field, its code and then its value, is
+   the one place that does not keep to it, and no pass may add another.
+8. **Nothing switches fibers between the setting of a result and its read**
+   (`results`, *Low*): the switches are at the polls, a jump back and a
+   call, and at a primitive that waits. This is a rule for the scheduler; a
+   pass that puts a poll between the two breaks it.
+
+**A ticket** is a value of a type of its own, `ticket T`, which the compiler
+builds in as it does `susp T` (`Types.ticketTycon`; `T _prim "ticket"` with
+`--allow-prim`), of one argument and no datatype, so that `Lower` gives it no
+representation. It is there because `Atomic.compareAndSet` compares words,
+and the value a cell held is not the word: a pass may take a real out of its
+box and box it again, or a tuple apart and make it anew, and the swap would
+then fail where nothing was stored. No pass sees a real or a tuple in a
+ticket, so what `atomic_ticket` read goes to `atomic_swap` as it was, at
+every level and in every engine (`tests/lang/basis.atomic_tickets.sml`).
+`ticket_value`, which gives the value to the program, has no effect, and what
+is done to that value is not done to the ticket.
 
 ### Above Mid: rhc's Core simplifier
 

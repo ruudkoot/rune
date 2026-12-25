@@ -7,7 +7,9 @@
    different result: tests/opt/prims.sml runs every one on its edge cases on
    both VMs (scripts/check-register.sh), and a PRIM counts one either way. A
    primitive that stores into the heap (ref_set, array_update) stores
-   through HEAP_STORE, where a collector's write barrier goes. */
+   through HEAP_STORE, where a collector's write barrier goes, and an atomic
+   one through the operations of value.h that have it (A field that fibers
+   share). */
 #ifndef RUNE_FASTPRIM_H
 #define RUNE_FASTPRIM_H
 
@@ -16,9 +18,11 @@
 
 #ifdef RUNE_CENSUS
 /* the value stored is always the last argument, register L[n-1] */
-#define HEAP_STORE(obj, i, v) (census_store_fast((obj), (uint32_t)(i), (v), read_i32(L + 4 * (size_t)(n - 1))), obj_set_field(vm, (obj), (uint32_t)(i), (v)))
+#define CENSUS_FAST_STORE(obj, i, v) census_store_fast((obj), (uint32_t)(i), (v), read_i32(L + 4 * (size_t)(n - 1)))
+#define HEAP_STORE(obj, i, v) (CENSUS_FAST_STORE(obj, i, v), obj_set_field(vm, (obj), (uint32_t)(i), (v)))
 void census_store_fast(Obj *o, uint32_t i, Value v, int32_t reg);
 #else
+#define CENSUS_FAST_STORE(obj, i, v) ((void)0)
 #define HEAP_STORE(obj, i, v) obj_set_field(vm, (obj), (uint32_t)(i), (v))
 #endif
 
@@ -100,6 +104,66 @@ static inline int fast_mul(int64_t a, int64_t b, int64_t *r) {
     if (p / b != a) return 0;
     *r = p; return 1;
 #endif
+}
+
+/* The primitives that write a cell that fibers share (the structure Atomic;
+   runtime/prims.c) -- a ref's field or an array's element --, tried where
+   prim_fast has given 0, by a call: in line in the loop they cost every
+   PRIM of it the registers they need. PRIM's primitive and destination are
+   the two operands before L. A swap that fails is done, and false; a sum
+   that is no immediate int is the primitive's. */
+#if defined(__GNUC__)
+__attribute__((noinline, unused))   /* (compile.c asks for prim_fast alone) */
+#endif
+static int prim_fast_shared(VM *vm, Value *base, const uint8_t *L) {
+#define ARGUMENT(k) base[read_i32(L + 4 * (k))]
+#define CELL do { if (!val_is_ptr(cell) || obj_kind(val_ptr(cell)) != K_REF) return 0; } while (0)
+#define ELEMENT do { \
+        if (!val_is_ptr(cell) || obj_kind(val_ptr(cell)) != K_ARRAY || !val_is(y, T_INT)) return 0; \
+        if (val_imm(y) < 0 || (uint64_t)val_imm(y) >= obj_len(val_ptr(cell))) return 0; \
+    } while (0)
+    int prim = read_i32(L - 8);
+    Value cell = ARGUMENT(0), y = ARGUMENT(1), v, r;
+    int swapped;
+#ifdef RUNE_CENSUS
+    uint32_t n = prim_arity[prim];
+#endif
+    switch (prim) {
+    case PRIM_atomic_set: CELL; CENSUS_FAST_STORE(val_ptr(cell), 0, y); obj_exchange_field(vm, val_ptr(cell), 0, y); r = mk_unit(); break;
+    case PRIM_atomic_exchange: CELL; CENSUS_FAST_STORE(val_ptr(cell), 0, y); r = obj_exchange_field(vm, val_ptr(cell), 0, y); break;
+    case PRIM_atomic_swap:
+        CELL; v = ARGUMENT(2);
+        swapped = obj_swap_field(vm, val_ptr(cell), 0, y, v);
+        if (swapped) CENSUS_FAST_STORE(val_ptr(cell), 0, v);
+        r = mk_bool(swapped); break;
+    case PRIM_atomic_add: {
+        int64_t sum;
+        CELL; if (!val_is_imm(y)) return 0;
+        do {
+            r = obj_field_atomic(val_ptr(cell), 0);
+            if (!val_is_imm(r) || !fast_add(val_imm(r), val_imm(y), &sum) || !int_fits(sum)) return 0;
+        } while (!obj_swap_field(vm, val_ptr(cell), 0, r, mk_imm(sum)));
+        break;
+    }
+    case PRIM_atomic_array_set:
+        ELEMENT; v = ARGUMENT(2); CENSUS_FAST_STORE(val_ptr(cell), val_imm(y), v);
+        obj_exchange_field(vm, val_ptr(cell), (uint64_t)val_imm(y), v); r = mk_unit(); break;
+    case PRIM_atomic_array_exchange:
+        ELEMENT; v = ARGUMENT(2); CENSUS_FAST_STORE(val_ptr(cell), val_imm(y), v);
+        r = obj_exchange_field(vm, val_ptr(cell), (uint64_t)val_imm(y), v); break;
+    case PRIM_atomic_array_swap:
+        ELEMENT; v = ARGUMENT(3);
+        swapped = obj_swap_field(vm, val_ptr(cell), (uint64_t)val_imm(y), ARGUMENT(2), v);
+        if (swapped) CENSUS_FAST_STORE(val_ptr(cell), val_imm(y), v);
+        r = mk_bool(swapped); break;
+    default: return 0;
+    }
+#undef ARGUMENT
+#undef CELL
+#undef ELEMENT
+    CENSUS_PRIM_RESULT(prim, r);
+    base[read_i32(L - 4)] = r;
+    return 1;
 }
 
 /* prim of the n registers of L, into *out: 1 when done, 0 for the
@@ -377,6 +441,19 @@ static inline int prim_fast(VM *vm, int prim, uint32_t n, const Value *base, con
     case PRIM_array_update:
         OBJ(x, K_ARRAY); if (!val_is(*y, T_INT) || val_imm(*y) < 0 || (uint64_t)val_imm(*y) >= obj_len(val_ptr(*x))) return 0;
         HEAP_STORE(val_ptr(*x), val_imm(*y), *z); r = mk_unit(); break;
+    /* a cell that fibers share, read (its writes: prim_fast_shared), and what a ticket holds */
+    case PRIM_atomic_get: case PRIM_atomic_ticket: OBJ(x, K_REF); r = obj_field_atomic(val_ptr(*x), 0); break;
+    case PRIM_atomic_array_get: case PRIM_atomic_array_ticket:
+        OBJ(x, K_ARRAY); if (!val_is(*y, T_INT) || val_imm(*y) < 0 || (uint64_t)val_imm(*y) >= obj_len(val_ptr(*x))) return 0;
+        r = obj_field_atomic(val_ptr(*x), (uint64_t)val_imm(*y)); break;
+    case PRIM_ticket_value: r = *x; break;
+    /* the interrupt's mask (runtime/prims.c, p_rt_interrupt_mask), where no
+       interrupt and no limit's exception waits, for either of which the
+       primitive raises or keeps the poll's word: one that comes after the
+       test is seen by the next poll, which reads the mask set here */
+    case PRIM_rt_interrupt_mask:
+        if (!val_is(*x, T_CON0) || vm->interrupt || vm->limit_pending) return 0;
+        r = mk_bool(vm->interrupt_mask != 0); vm->interrupt_mask = val_imm(*x) != 0; break;
     /* the arrays of bytes and of reals (heap-layout M8) */
     case PRIM_bytes_length: OBJ_SHORT(x, K_BYTES); FAST_INT(obj_len(val_ptr(*x))); break;
     case PRIM_bytes_sub:

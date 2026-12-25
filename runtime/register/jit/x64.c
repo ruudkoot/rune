@@ -248,6 +248,8 @@ void x64_sub_rm(X64 *a, int dst, int base, int32_t disp) { op_rm(a, 1, 0x2B, -1,
 void x64_sub_mr(X64 *a, int base, int32_t disp, int src) { op_rm(a, 1, 0x29, -1, src, base, -1, 1, disp); }
 void x64_cmp_mr(X64 *a, int base, int32_t disp, int src) { op_rm(a, 1, 0x39, -1, src, base, -1, 1, disp); }
 void x64_cmp_rm(X64 *a, int r, int base, int32_t disp) { op_rm(a, 1, 0x3B, -1, r, base, -1, 1, disp); }
+void x64_xchg_mr(X64 *a, int base, int32_t disp, int r) { op_rm(a, 1, 0x87, -1, r, base, -1, 1, disp); }
+void x64_lock_cmpxchg_mr(X64 *a, int base, int32_t disp, int r) { x64_byte(a, 0xF0); op_rm(a, 1, 0x0F, 0xB1, r, base, -1, 1, disp); }
 void x64_cmp_mi(X64 *a, int base, int32_t disp, int32_t imm) {
     if (imm >= -128 && imm <= 127) { op_rm(a, 1, 0x83, -1, 7, base, -1, 1, disp); x64_byte(a, (uint8_t)(int8_t)imm); }
     else { op_rm(a, 1, 0x81, -1, 7, base, -1, 1, disp); x64_u32(a, (uint32_t)imm); }

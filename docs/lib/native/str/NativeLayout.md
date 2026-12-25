@@ -6,7 +6,7 @@
 | --- | --- |
 | Signature | [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md) |
 | Status | required |
-| Members | 103 |
+| Members | 105 |
 | Tests | not listed |
 | Source | [lib/native/native\_layout.sml](../../../../lib/native/native_layout.sml) |
 
@@ -108,7 +108,9 @@ What each means is on [`NATIVE_LAYOUT`](../sig/NATIVE_LAYOUT.md); the types are 
 | val | [`VM_HP`](../sig/NATIVE_LAYOUT.md#val-vm_hp) | `int` |
 | val | [`VM_INSTRUCTIONS`](../sig/NATIVE_LAYOUT.md#val-vm_instructions) | `int` |
 | val | [`VM_INTERRUPT`](../sig/NATIVE_LAYOUT.md#val-vm_interrupt) | `int` |
+| val | [`VM_INTERRUPT_MASK`](../sig/NATIVE_LAYOUT.md#val-vm_interrupt_mask) | `int` |
 | val | [`VM_JIT_CALLS`](../sig/NATIVE_LAYOUT.md#val-vm_jit_calls) | `int` |
+| val | [`VM_LIMIT_PENDING`](../sig/NATIVE_LAYOUT.md#val-vm_limit_pending) | `int` |
 | val | [`VM_LINKED`](../sig/NATIVE_LAYOUT.md#val-vm_linked) | `int` |
 | val | [`VM_OBJECTS_ALLOCATED`](../sig/NATIVE_LAYOUT.md#val-vm_objects_allocated) | `int` |
 | val | [`VM_PC`](../sig/NATIVE_LAYOUT.md#val-vm_pc) | `int` |

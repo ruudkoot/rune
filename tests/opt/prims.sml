@@ -190,6 +190,19 @@ val () = List.app (fn i => show ("aupdate " ^ Int.toString i)
                                 (fn () => (Array.update (arr, i, i * 2); Int.toString (Array.sub (arr, 0)))))
                   [0, 2, 3, ~1, minInt]
 
+(* ---- the interrupt's mask: rt_interrupt_mask, as a value and as the test
+   of a branch; one that an interrupt waits for is rt.interrupt_self's *)
+val () = show "mask" (fn () =>
+  let
+    val a = Runtime.maskInterrupt true
+    val c = Runtime.maskInterrupt true
+    val d = if Runtime.maskInterrupt false then "masked" else "open"
+    val e = if Runtime.maskInterrupt false then "masked" else "open"
+    fun go (0, n) = n
+      | go (k, n) = let val was = Runtime.maskInterrupt (k mod 2 = 0) in go (k - 1, if was then n + 1 else n) end
+    val n = go (1000, 0)
+  in b a ^ b c ^ " " ^ d ^ " " ^ e ^ " " ^ Int.toString n ^ " " ^ b (Runtime.maskInterrupt false) end)
+
 (* ---- the arrays of bytes and of reals (heap-layout M8), which the register
    VM does in its loop and its JIT in line: bytes_length bytes_sub
    bytes_update reals_length reals_sub reals_update *)
