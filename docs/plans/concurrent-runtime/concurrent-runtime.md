@@ -108,21 +108,21 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 
 ## Status
 
-**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 and M3 have landed. Written 28 November 2026 and
-decided on 25 December: the owner took every decision as recommended but D48 (C) and D67 (A), so gate G0 is passed, and
+**In execution since 25 December 2026,** on branch `concurrent-runtime`; M1 to M4 have landed. Written 28 November 2026
+and decided on 25 December: the owner took every decision as recommended but D48 (C) and D67 (A), so gate G0 is passed, and
 nothing is open with the owner. What landed, and where it differs from what is planned here, stands at the end of a
 milestone's section, under **Done**.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
 | The owner's calls | | G0 | passed 2026-12-25 |
-| T, tests and measurement | M1 to M3 | | M1 and M3 done; M2 in work; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
-| R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | M4 in work; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
+| T, tests and measurement | M1 to M3 | | done 2026-12-25, but for the ceiling's figures on an idle machine; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
+| R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | M4 done; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
 | F, fibers on one worker | M7, M8, M10, M9, M23 | | not started; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2). None in native code (M23) |
 | I, asynchronous I/O on one worker | M11 to M14 | G1 | not started; prototypes in C outside Rune (E4) |
 | P, workers | M16, M15, M17 | G2 | not started; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
 | G, the scalable collector | M18 | | not started; a model outside Rune (E5c). M20 waits for a machine (D67) |
-| N, topology | M2 | | not started; prototype: a topology reader over 103 recorded machines (E3). M19 waits for a machine (D67) |
+| N, topology | M2 | | done 2026-12-25; prototype: a topology reader over 103 recorded machines (E3). M19 waits for a machine (D67) |
 | L, libraries and examples | M21, M22 | | not started; prototypes: seven libraries on one worker, and thirteen programs that E9 also ran on up to eight workers (E6, E9) |
 
 What exists outside the tree, on the machine the roadmap was written on (*Measuring*, where the raw data is): the
@@ -15108,7 +15108,7 @@ be taken.
 * **Touches:** `Makefile`, new files in `tests/runner/`, `AGENTS.md`, `docs/testing.md`; a new directory for the
   models and the table, its place not decided; the knob's lines in the runtime land with M15's scheduler.
 
-**Done** (2026-12-25, `d94d46eedf`, `71593b9d9d`, `dd119c38a0`), but for the N VMs under the build, which wait for M4.
+**Done** (2026-12-25, `d94d46eedf`, `71593b9d9d`, `dd119c38a0`), the N VMs under the build with M4.
 - *Where it is:* `make vm-tsan` and `make test-tsan`; `tests/concurrency/` has the models, the litmus tests and the table
   of seeded faults; `docs/testing.md`, *Tests of the concurrent runtime*, says how each is run.
 - *The build is held to no report at all,* not to a baseline of known kinds: the tree has none on one thread. A race
@@ -15176,6 +15176,28 @@ be taken.
   `runtime/register/jit.c`, `runtime/register/jit.h`, `runtime/register/regvm.h`, `runtime/sys/sys.h`,
   `runtime/sys/sys_posix.c`, `runtime/sys/sys_win.c`, `runtime/vm.h`, a new `runtime/copies.c`, new files in
   `tests/runner/`, `docs/runtime.md`, `docs/plans/gmp.md`.
+
+**Done** (2026-12-25, `183dc3ae45` to `8460bf28dd`).
+- *Where it is:* a VM's state is in its `VM`; `docs/runtime.md`, *The process's state*, says what is left to the
+  process; `runtime/copies.c` is `runevm --copies N`; `tests/runtime/state.tsv` is the reviewed list, of 56 variables,
+  26 of them behind a lock, 16 atomic, 7 the locks, 5 written once and 2 a thread's own. A new one fails the test
+  `vm-state/census`.
+- *The gate:* every count and output the same, the bootstrap's bytes too, and medians from 0.99993 to 1.00005 over the
+  four engines `[counted]`. A program's start is about 24,000 user instructions cheaper, 17,000 in native code.
+- *GMP's thread-local owner* costs `pidigits` 1.00001, and 1.00253 where thread-local storage is emulated `[counted]`.
+  The second is counted on Linux with a compiler told to emulate it, as E1's was: nothing here counts a process of
+  Windows.
+- *N VMs in a process* agree with one VM alone in E1's fourteen configurations and on Windows, and ThreadSanitizer has
+  no report. E1's runs of `binary-trees` under the heap's checker were of a size that never collected, so they showed
+  nothing of the collector; the tests use sizes that do. The first run on Windows found `--copies` itself freeing a word
+  twice.
+- *Found on the way and mended:* six faults of today's runtime. Two address primitives left a slot on the stack when
+  given a bad host, which now has a test. The other five were found by reading and have none: the interrupt's handler
+  overwrote the debugger's and the limit's bits, and wrote into a VM already freed at exit; a failed `exec` left the
+  environment pointing at the caller's block; a library's error could be a stale one; and two input primitives read C's
+  standard input and not the VM's.
+- *For later:* closing an object another thread uses is the caller's fault, and on Windows two threads on one socket
+  disturb each other's blocking mode; both are M11's to settle.
 
 ### M5. `struct VM` in three, on one thread; result slots the worker's (R; XL [estimate], the interpreter's half is 62 lines of `vm.h` and about 70 of repairs in the prototype, the JIT's and `runeopt`'s half has none; after M4)
 
