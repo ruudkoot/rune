@@ -76,7 +76,8 @@ struct
        shell ("refusals", LangChecks.tsanOptions ^ "d=$PWD; " ^ inRoot
                           ^ "exec bin/rune-windows vm --vm bin/runevm-tsan --def runtime/register/regs.def --out \"$d/vm\"",
               ["bin/rune-windows", "bin/runevm-tsan"], 600, LangChecks.tsanJudge failLines),
-       pending ("vms", "M4", "several VMs at once in one process, with no report"),
+       (* several VMs of one process (VMState) *)
+       VMState.tsan (),
        pending ("workers", "M16", "the suite on several workers, with no report")]))
 
   (* ---- the tiers of tests for workers, in the order in which a change is

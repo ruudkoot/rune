@@ -1,0 +1,73 @@
+# The variables of the process that the runtime's C has (docs/runtime.md, The process's state): every one there is,
+# each reviewed, which tests/runtime/state.sml holds to what was built (bin/rune-test run 'vm-state/*'). A variable of
+# one VM, of one collection or of one thread is not one of these: it is a field of what the caller passes. A new line
+# is a decision, so it says why the variable may be the process's while several threads run VMs in it.
+#
+# FILE under runtime/, the VARIABLE's name (without the .N of a function's static), the SYSTEMS that have it (linux,
+# windows or both; ? where a build may be without it), its CLASS and WHY. The classes:
+#   lock          a lock itself
+#   under LOCK    read and written with LOCK held, a lock of the same file
+#   atomic        read and written by atomic operations alone
+#   once          written before the process has a second thread that could read it, and only read after
+#   thread        each thread's own (_Thread_local)
+#
+# --- the foreign functions
+foreign.c	next_identity	both?	atomic	The next foreign resource's identity, never given twice in a process, so that a stale one names nothing in any VM.
+foreign.c	identity_floor	both?	atomic	next_identity of a VM built without foreign functions: what an image carries on to the next.
+foreign.c	quarantine_lock	both?	lock	The callbacks that outlive their VM, their thunks still with native code.
+foreign.c	quarantine_count	both?	atomic	How many those are.
+foreign.c	quarantine	both?	under quarantine_lock	The list of them, each reachable from no VM.
+foreign.c	thread_marker	both?	thread	Its address tells the thread that a foreign call entered from, which C that calls back passes no VM to.
+# --- the arithmetic of GMP
+intinf.c	active	both?	thread	The VM whose primitive the thread runs: GMP's allocation hooks take no argument of the caller's (D54).
+intinf.c	gmp_state	both?	atomic	Whether the library linked can be used and its hooks are installed: the same whoever asks.
+# --- the system layer, POSIX
+sys_posix.c	table_lock	linux	lock	The tables of the numbers the layer gives out.
+sys_posix.c	dirs	linux	under table_lock	Directory streams by number.
+sys_posix.c	ptys	linux	under table_lock	Pseudo-terminals by number.
+sys_posix.c	net_pollers	linux	under table_lock	Pollers by number.
+sys_posix.c	signal_lock	linux	lock	What a signal's handler reads: a word that the handler takes too, the signals held back by its holder.
+sys_posix.c	catchers	linux	under signal_lock	Which VMs catch the user's interrupt, which the process is sent.
+sys_posix.c	interrupt_before	linux	under signal_lock	What SIGINT did before the first of them, put back after the last.
+sys_posix.c	terminal	linux	under signal_lock	The state the process's terminal is put back to at an end or a stop.
+sys_posix.c	term_lock	linux	lock	A line editor's calls on the process's terminal, one at a time.
+sys_posix.c	term_saved	linux	under term_lock	Whether that state is known.
+sys_posix.c	term_handlers	linux	under term_lock	Whether the handlers that put it back are installed.
+sys_posix.c	term_resize_counting	linux	under term_lock	Whether SIGWINCH is counted.
+sys_posix.c	term_resize_count	linux	atomic	How often the window has changed, counted by a handler.
+sys_posix.c	term_resize_reader	linux	under term_lock	The pipe a handler wakes the editor's wait with, its end for reading.
+sys_posix.c	term_resize_writer	linux	atomic	Its end for writing, which the handler reads.
+sys_posix.c	term_resize_owner	linux	atomic	The process that made it: a fork's child makes its own.
+sys_posix.c	term_resize_read_count	linux	under term_lock	The changes the editor has been told of.
+# --- the system layer, Windows
+sys_win.c	table_lock	windows	lock	The tables of the numbers the layer gives out, the children, the locks of files, the alarm.
+sys_win.c	socks	windows	under table_lock	Sockets by number.
+sys_win.c	dirs	windows	under table_lock	Directory streams by number.
+sys_win.c	net_pollers	windows	under table_lock	Pollers by number.
+sys_win.c	pty_sessions	windows	under table_lock	Pseudo-consoles by number.
+sys_win.c	win_keys	windows	under table_lock	Keys of the registry by number.
+sys_win.c	dde	windows	under table_lock	Conversations by number.
+sys_win.c	children	windows	under table_lock	The programs started and not yet waited for, which are the process's.
+sys_win.c	children_user	windows	under table_lock	The processor time of those waited for (times).
+sys_win.c	children_sys	windows	under table_lock	The system's part of it.
+sys_win.c	locks	windows	under table_lock	The ranges of files locked, which POSIX has a process hold.
+sys_win.c	alarm_timer	windows	under table_lock	The process's one alarm.
+sys_win.c	alarm_due	windows	under table_lock	When it rings.
+sys_win.c	fd_flags	windows	atomic	What POSIX keeps of a descriptor and Windows does not, a word a descriptor.
+sys_win.c	creation_mask	windows	atomic	The process's umask.
+sys_win.c	interrupt_lock	windows	lock	Who catches the user's interrupt.
+sys_win.c	catchers	windows	under interrupt_lock	Which VMs do.
+sys_win.c	begun	windows	atomic	The console's handler and the watcher of the interrupt's event installed once (InitOnceExecuteOnce).
+sys_win.c	term_lock	windows	lock	A line editor's calls on the process's console, one at a time.
+sys_win.c	term	windows	under term_lock	The console's state, and what was read of it and not yet given.
+sys_win.c	term_raw_on	windows	atomic	Whether the console is to be put back, which an end of the process reads.
+sys_win.c	term_resize_count	windows	atomic	How often the window has changed.
+sys_win.c	started	windows	atomic	Whether Winsock is started: WSAStartup counts, so two threads that both start it do no harm.
+sys_win.c	drawn	windows	atomic	The generator of the names of temporary files.
+sys_win.c	pairs	windows	atomic	The serial number in the names of socket pairs.
+sys_win.c	found	windows	atomic	A function looked for in a library of the system's, twice in the file: the same whichever thread finds it.
+sys_win.c	wide_args	windows	once	The process's arguments as UTF-8, made at the start of main.
+sys_win.c	vt_handles	windows	once	The console's handles, and what they are put back to at the end: read at the start of main.
+sys_win.c	vt_modes	windows	once	Their modes.
+sys_win.c	vt_code_page	windows	once	The console's code page.
+sys_win.c	vt_code_page_set	windows	once	Whether it was changed.

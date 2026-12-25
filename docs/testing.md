@@ -3623,8 +3623,8 @@ test-tsan` runs the tag `test-tsan`: `tests/lang` interpreted and with
 every function compiled at tier 2 (`lang/register-tsan/*`,
 `lang/register-tsan-opt/*`), the C tests of `tests/runtime`
 (`concurrency/tsan/heap`, `ffi/runtime-tsan`), the refusals of the loader
-and the options (`concurrency/tsan/refusals`), and
-`concurrency/tsan/planted-race`. The tests are in the profile `vm` and the
+and the options (`concurrency/tsan/refusals`), two VMs of one process
+(`concurrency/tsan/vms/*`, below), and `concurrency/tsan/planted-race`. The tests are in the profile `vm` and the
 nightly, not in the tag `check`, and need the capability `tsan`, clang with
 its sanitizers' runtime (`make doctor` reports it).
 
@@ -3648,6 +3648,35 @@ The sanitizer reserves terabytes of address space, so no limit on address
 space may be set for such a VM (`ulimit -v`; the runner sets none for a
 command that names `tsan`, *Running the tests*): its runs are bounded by
 their time alone, and by the runner's account of their memory.
+
+### The runtime's state
+
+What a VM knows is in its `VM`, and what is the process's instead is on a
+list ([runtime.md](runtime.md), *The process's state*). Two kinds of test
+hold that (`tests/runner/vmstate.sml`).
+
+`vm-state/census` (`check`) reads the symbol tables of `bin/runevm`,
+`bin/runevm-stack` and the runtime of native executables with
+`tests/runtime/state.sml`, and wants every variable the runtime can write on
+the list `tests/runtime/state.tsv`, with its class and the reason why it may
+be the process's; a line that names no variable fails too, and so does a
+class that the symbol contradicts (a thread's own that is not in a
+thread's section). The test then plants both faults. `vm-state/census-windows`
+(profile `vm`, nightly) asks the same of the four VMs for Windows. For a new
+variable, move it into the VM, or into what is passed; where it is the
+process's by nature, give it a lock or make it an atomic, and a line.
+
+`vm-state/copies/*` and `vm-state/copies-stack/*` (`check`, the costly ones
+the level campaign's alone) run programs of
+`examples/benchmarks` in two VMs of one process, a thread each (`runevm
+--copies 2`): under both collectors with the heap checked, interpreted, and
+with every function compiled. Each copy must give the program's result, both
+must end with the same counts, and those must be the counts of one VM alone.
+The programs that collect are given sizes at which they do.
+`vm-state/copies-long/*` (nightly) runs them at the sizes of the roadmap's
+prototype, `vm-state/copies-windows/*` on the VMs for Windows, and
+`concurrency/tsan/vms/*` under the thread sanitizer. By hand it is
+`bin/rune-test vm-state-copies short zebra-jit-all`.
 
 ### The protocol models
 
