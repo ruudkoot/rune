@@ -3694,7 +3694,7 @@ test-intinf-dependency: bin/rune-intinf bin/rune-test
 	$(RUNE_TEST) --tier test-intinf-dependency
 
 # SML benchmark/scenario workers. Entry scripts only locate their payloads.
-BUDGET_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/budgets.sml tests/runner/budgets-main.sml
+BUDGET_SRCS := tests/runner/sh.sml tests/runner/children.sml examples/benchmarks/shared/catalog.sml tests/runner/budgets.sml tests/runner/budgets-main.sml
 bin/rune-budget.rbc: $(RUNE) $(BUDGET_SRCS) FORCE
 	$(RUNE) --library test/runner --library test/unit $(BUDGET_SRCS) -o $@
 BENCH_CHECK_SRCS := $(HOST_LAWS_SRCS) tests/runner/hostoutputs.sml tests/runner/matrixload.sml tests/runner/matrixprepare.sml tests/runner/matrixsuite.sml tests/runner/matrixprogram.sml \
@@ -3923,7 +3923,9 @@ MEASURE_SRCS := tests/runner/sh.sml tests/runner/children.sml tests/runner/comma
                 tools/measure/sim-report3.sml tools/measure/sim-report-data.sml tools/measure/sim-report2.sml \
                 tools/measure/sim-report1-data.sml tools/measure/sim-report1.sml tools/measure/gc-report-data.sml \
                 tools/measure/gc-report.sml tools/measure/gc-measure.sml tools/measure/benchmarks.sml \
-                tools/measure/layout-measure.sml tools/measure/gc-roadmap.sml tools/measure/gc-probe.sml \
+                tools/measure/layout-measure.sml tools/measure/quiet.sml tools/measure/standing-gate.sml \
+                tools/measure/operations.sml tools/measure/ceiling.sml tools/measure/suspensions.sml \
+                tools/measure/gc-roadmap.sml tools/measure/gc-probe.sml \
                 tools/measure/perf-units.sml tools/measure/perf-cycles.sml tools/measure/intinf-common.sml \
                 tools/measure/intinf-compare.sml tools/measure/intinf-dispatch.sml tools/measure/intinf-conversion.sml \
                 tools/measure/intinf-design.sml tools/measure/main.sml

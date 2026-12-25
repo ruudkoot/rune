@@ -1,0 +1,4 @@
+benchmark sieve-sequential normal
+instructions 685350
+bytes 596578
+objects 24770

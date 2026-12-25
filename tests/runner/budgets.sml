@@ -30,11 +30,12 @@ struct
      empty, so that a compile reads the libraries' indexes from the frozen
      layer alone, as a first compile does, and not records another test
      wrote to the store they would share (docs/build.md, A library's index) *)
-  fun execute name command stdout stderr =
+  fun executeOn stdin name command stdout stderr =
     let val status = Children.exec limits (setEnv ("RUNE_CACHE", "") o List.filter (fn kv => not (String.isPrefix "RUNE_LINT=" kv)))
-          {cmd = command, dir = SOME root, stdin = "-", stdout = fromRoot stdout,
+          {cmd = command, dir = SOME root, stdin = stdin, stdout = fromRoot stdout,
            stderr = fromRoot stderr, timeout = 900}
     in need (status = 0, name ^ ": exit " ^ Int.toString status ^ ": " ^ firstLine (fromRoot stderr)) end
+  val execute = executeOn "-"
   (* What a compile and a runedoc of these budgets read of that layer: the
      index of the Basis Library, and for runedoc that of the arbitraries its
      laws are drawn by. Without them each works them out again, 86 million
@@ -95,6 +96,25 @@ struct
                name ^ ": generator produced no program"))
       val doc = args name "runedoc"
       val compile = args name "compile"
+      (* `benchmark NAME PROFILE`: a program of the benchmark suite, on that
+         profile's arguments and against its result *)
+      fun benchmark [bench, profile] =
+            let
+              val path = "examples/benchmarks/"
+              val {args, expected, sources, ...} : BenchCatalog.entry =
+                case List.find (fn e : BenchCatalog.entry => #name e = bench andalso #profile e = profile)
+                               (BenchCatalog.load (fromRoot (path ^ "manifest.tsv"))) of
+                  SOME entry => entry | NONE => raise Failed (name ^ ": no benchmark " ^ bench ^ " " ^ profile)
+              val input = prefix ^ ".in"
+            in
+              write (fromRoot input, bench ^ "\n" ^ String.concatWith " " args ^ "\n" ^ read (fromRoot (path ^ expected)));
+              execute name ([compiler, target mode] @ List.map (fn s => path ^ s) sources @ ["-o", prefix ^ ".rbc"])
+                      (prefix ^ ".compile.out") (prefix ^ ".stderr");
+              executeOn (fromRoot input) name ([vm, "--count", prefix ^ ".rbc"] @ argv) (prefix ^ ".stdout") (prefix ^ ".stderr");
+              need (List.exists (fn l => l = "SUMMARY 1 checks, 0 failed") (readLines (fromRoot (prefix ^ ".stdout"))),
+                    name ^ ": the benchmark's result is wrong")
+            end
+        | benchmark _ = raise Failed (name ^ ": benchmark expects NAME PROFILE")
       fun boot () =
         let val () = execute name ["sh", "scripts/plan-files.sh", "rune.plan"] (prefix ^ ".sources") (prefix ^ ".sources.err")
         in String.tokens Char.isSpace (read (fromRoot (prefix ^ ".sources"))) end
@@ -117,6 +137,7 @@ struct
            need (List.exists (fn arg => arg = "--typecheck-only") compile orelse
                     (exists (fromRoot (prefix ^ ".out.rbc")) andalso OS.FileSys.fileSize (fromRoot (prefix ^ ".out.rbc")) > 0),
                  name ^ ": compile produced no bytecode"))
+        else if not (null (args name "benchmark")) then benchmark (args name "benchmark")
         else
           (execute name [compiler, target mode, "tests/perf/" ^ name ^ ".sml", "-o", prefix ^ ".rbc"]
                        (prefix ^ ".compile.out") (prefix ^ ".stderr");

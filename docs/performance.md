@@ -1494,3 +1494,115 @@ for the hosts, `make hosts host-builds HOSTS=all`:
 Cycles and seconds need a quiet machine: pin a run to one core with
 `taskset -c N`, take the least of five alternating rounds, and give the load
 with them.
+
+### The standing gate
+
+    bin/rune-measure standing-gate BASE [CHANGE] [--set full]
+
+says what a change to the runtime, to a primitive or to the Basis Library made
+of a program of one thread. BASE and CHANGE are built trees, or records an
+earlier run wrote; CHANGE is the tree the command is run from where it is not
+given. The programs are those of `tests/perf/gate/programs.tsv`: 25 in the set
+`quick` (the default, some minutes), 105 in the set `full`. Each side's own compiler compiles
+the base's sources, and each program runs on the interpreter, on tier 1, on
+tier 2 and as native code:
+
+* once a side under `--count`. The instructions, the bytes and the objects must
+  be the same, and so must the output: this holds the lazy programs and the
+  Haskell ones too. A change that is to move a count says which programs with
+  `--moves LABEL,...` (or `--moves all`), and the report lists them with both
+  counts. (Native code counts no instructions, only what it allocates.)
+* five times a side under `perf stat` (`--runs N`; 0 where the machine has no
+  `perf`), base and change by turns on one processor. The user-mode
+  instructions of a side are the median of its runs. The median ratio of the
+  strict programs, and that of the compiler compiling itself, may be 1% above
+  the base (`--budget PERCENT`); each program more than 1% above it is named.
+* A program that suspends, and a Haskell one, is reported and not judged; its
+  cycles are reported too, with whether the machine was still.
+* What a run costs whatever it does -- `hello` -- is a line of its own.
+
+It ends with `PASS` and 0, or with `FAIL`, the reasons and 1. The records of
+both sides, each sample and each command are kept in the directory it names
+(`tests/out/standing-gate/...`, or `--out DIR`). `--filter TEXT` keeps the
+programs whose label has TEXT, `=LABEL` that one; `--engines tier2,native` keeps
+engines.
+
+Every tree's compiler compiles the same files with the same version string, and in
+a directory of `/tmp` whose path is as long in every run, because the compiler's
+counts follow the lengths of the paths above it; what it leaves is moved to the
+run's own directory at the end. So a record holds for a run in another tree. Its
+machine instructions hold for its processor and C compiler, and the report says
+where those are others. A tree against itself gives ratios within a few parts in
+10^5, but for a native program that ends within milliseconds.
+
+`tests/perf/gate/base.tsv` is the record of the tree that the concurrent runtime
+set out from, the full set with five runs a side. What a change costs is held
+against it, and not against the change before, so that small costs add up in
+view:
+
+    bin/rune-measure standing-gate tests/perf/gate/base.tsv
+
+### The Haskell base
+
+The programs of the group `haskell` are the 26 of the nofib kept with rhc's
+corpus, compiled as Haskell 98 at the level rhc has where none is named, `-O1`.
+What a change to a suspension's life costs them -- a hole that waits, an update
+that others may see -- goes with how many they make and force, which
+
+    bin/rune-measure suspensions [TREE]
+
+counts on the census VM (`make vm-census`, [census.md](census.md)): the
+suspensions made, the forces and what share of them ran a suspension, beside the
+instructions and objects of the run. On 2026-12-25, in the median of the 26, 61% of
+the objects are suspensions; of 1000 bytecode instructions 49 make one and 121
+force one, and 31% of all instructions make, force, enter, blacken or update
+one.
+
+### An operation's cost
+
+    bin/rune-measure operations [TREE [TREE]]
+
+says what one operation costs: a call, an assignment, a line written. Each
+program of `tests/perf/operations/operations.tsv` runs on a small and on a large
+argument, and the difference of the two runs is divided by the operations between
+them, so that the start of a run and what it does once drop out. It gives bytecode
+instructions, bytes and objects by `--count` and machine instructions by `perf`, on
+each engine; with two trees, side by side. An operation has a limit in the table,
+and the command fails where one costs more bytecode instructions, bytes or
+objects than it may; the test `measurement/operations` holds this tree to them.
+
+| Operation, 2026-12-25 | Bytecode | Interpreter | Tier 1 | Tier 2 | Native |
+|---|---:|---:|---:|---:|---:|
+| a call of the naive `fib` | 7.5 | 344 | 45 | 26 | 18 |
+| `r := !r + 1` | 11 | 403 | 68 | 41 | 20 |
+| `TextIO.output` of a line | 46 | 1,816 | 575 | 454 | 372 |
+| `TextIO.output1` of a character | 37 | 1,302 | 386 | 289 | 220 |
+| `print` of a line | 9 | 464 | 254 | 246 | 230 |
+
+A price in cycles or seconds is not among them: it takes a quiet machine and a
+loop long enough to time.
+
+### The ceiling
+
+    bin/rune-measure ceiling [TREE] [--programs LABEL,...] [--copies 1,2,4,8,16]
+
+says what several processors deliver for programs that share nothing: N copies of
+one program of one thread, each a process, started together and each on a
+processor of its own, a thread of every core first. The total is the sum over the
+copies of one copy's best time alone over its time here, by user cycles, which
+leave out what the system or a hypervisor gave to others, and by seconds. No
+design that shares anything between its threads delivers more, so a figure
+of scaling is divided by the total for the same program, number and
+placement, never by N. The programs are named by their labels in
+`tests/perf/gate/programs.tsv`; the collector is `throughput` with a nursery fixed at
+1 MiB unless `--vm-options` says otherwise. Every copy's output is held to the
+expected one, and each round is `QUIET` or `LOADED` (below).
+
+### The rule of a quiet run
+
+Instructions may be counted on a busy machine; cycles and seconds may not. A
+timed run records how many threads were runnable beside it for ten seconds
+before it and ten seconds after it (`tools/measure/quiet.sml`), and is `QUIET`
+where both are at most 2 on average and `LOADED` otherwise. A figure in cycles
+or seconds of more than one thread counts only when it is `QUIET`; a `LOADED`
+one is an indication, and is written down as one.

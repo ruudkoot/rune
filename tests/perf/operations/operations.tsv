@@ -1,0 +1,11 @@
+# What an operation costs (bin/rune-measure operations; docs/performance.md, An operation's cost).
+# One a line: its name; the program, compiled at the compiler's own level, and its arguments for a small run and
+# a large one; how many operations the large run does more; what one is; and the most bytecode instructions,
+# bytes and objects one may cost on the register VM, to two decimals, - where no limit is set. What costs less
+# now lowers its limit; one that is to cost more says why in the commit that raises it.
+# operation	source	small	large	operations	unit	instructions	bytes	objects
+call	tests/perf/operations/calls.sml	20	24	128158	a call of fib	7.5	0	0
+assign	tests/perf/operations/basics.sml	assign 1000000	assign 2000000	1000000	r := !r + 1	11	0	0
+output	tests/perf/operations/basics.sml	output 200000	output 400000	200000	TextIO.output of a line of 15 characters	46	0	0
+output1	tests/perf/operations/basics.sml	output1 200000	output1 400000	200000	TextIO.output1 of a character	37	0	0
+print	tests/perf/operations/basics.sml	print 200000	print 400000	200000	print of a line of 15 characters	9	0	0

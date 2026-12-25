@@ -3296,7 +3296,13 @@ big-endian VM agree with this machine's to the byte
 (`tests/runner/windowschecks.sml`), that native code does (`AGENTS.md`, the
 native rule), and that the compiler, `runedoc` and the benchmark programs
 stay within their budgets (`tests/perf/*.budget`, `make perf-check`,
-`bin/rune-budget`). Where cycles and seconds are noisy by percents,
+`bin/rune-budget`; a budget is of the program of its name beside it, or of
+what its line `compile`, `runedoc` or `benchmark NAME PROFILE` names, the last a
+program of `examples/benchmarks`). Two trees are held to the same counts, and to
+the same machine instructions within a budget, by the standing gate
+(`bin/rune-measure standing-gate`, [performance.md](performance.md), *The
+standing gate*); the tests `measurement/standing-gate*` hold the gate to its
+verdicts. Where cycles and seconds are noisy by percents,
 a count is a number that either matches or is a bug.
 
 **Byte-identical artefacts.** `make bootstrap` checks that the compiler
@@ -3506,6 +3512,15 @@ may not, so the check needs neither `perf` nor the permission to count.
 Their timed runs are each directory's `measure.sh`, alone on an idle
 machine and pinned to one core ([performance.md](performance.md); the
 READMEs of the two directories).
+
+A run that is timed with more than one thread or process says whether the machine
+was still: `tools/measure/quiet.sml` counts the runnable threads beside it for ten
+seconds before and after, and the figure counts only when it is `QUIET`
+([performance.md](performance.md), *The rule of a quiet run*). The share-nothing
+ceiling that figures of scaling are divided by is such a run (`bin/rune-measure
+ceiling`), a mode and no test of a level: the tag `measurement-runs` has a small one,
+`measurement/ceiling`, which holds the mode to starting its copies together and to
+their outputs.
 
 ## The scaling guard
 

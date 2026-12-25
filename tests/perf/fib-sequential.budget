@@ -1,0 +1,4 @@
+benchmark fib-sequential normal
+instructions 1247475
+bytes 11096
+objects 470
