@@ -108,15 +108,16 @@ hides a fault that fibers or workers would not (*Found while writing this roadma
 
 ## Status
 
-**Decided on 25 December 2026, not started.** Written 28 November 2026. The owner took every decision as recommended but
-D48 (C) and D67 (A), so gate G0 is passed, and nothing is open with the owner. No milestone has begun; nothing of the
-prototypes is in the tree.
+**In execution since 25 December 2026,** on branch `concurrent-runtime`; M3 has landed. Written 28 November 2026 and
+decided on 25 December: the owner took every decision as recommended but D48 (C) and D67 (A), so gate G0 is passed, and
+nothing is open with the owner. What landed, and where it differs from what is planned here, stands at the end of a
+milestone's section, under **Done**.
 
 | Stage | Milestones | Gate at its end | State |
 |---|---|---|---|
 | The owner's calls | | G0 | passed 2026-12-25 |
-| T, tests and measurement | M1 to M3 | | not started; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
-| R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | not started; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
+| T, tests and measurement | M1 to M3 | | M3 done; M1 and M2 in work; prototypes: the protocols' models, and fifteen seeded faults held against eleven techniques (E11) |
+| R, the runtime re-entrant | M4 to M6 | the standing gate, from here on after every milestone | M4 in work; prototypes: N VMs in one process (E1), the JIT's code region (E12) |
 | F, fibers on one worker | M7, M8, M10, M9, M23 | | not started; prototype: fibers on both engines with the count poll, the touched list and lazy stack marking (E2). None in native code (M23) |
 | I, asynchronous I/O on one worker | M11 to M14 | G1 | not started; prototypes in C outside Rune (E4) |
 | P, workers | M16, M15, M17 | G2 | not started; prototypes: workers over one heap behind a stop, interpreter only (E9); a scheduler outside Rune (E3) |
@@ -15076,6 +15077,23 @@ sections below are in the order of their numbers.
   - the rule is in `AGENTS.md`, and `docs/testing.md` names the tiers.
 * **Touches:** `Makefile`, new files in `tests/runner/`, `AGENTS.md`, `docs/testing.md`; a new directory for the
   models and the table, its place not decided; the knob's lines in the runtime land with M15's scheduler.
+
+**Done** (2026-12-25, `d94d46eedf`, `71593b9d9d`, `dd119c38a0`), but for the N VMs under the build, which wait for M4.
+- *Where it is:* `make vm-tsan` and `make test-tsan`; `tests/concurrency/` has the models, the litmus tests and the table
+  of seeded faults; `docs/testing.md`, *Tests of the concurrent runtime*, says how each is run.
+- *The build is held to no report at all,* not to a baseline of known kinds: the tree has none on one thread. A race
+  planted in a second build of the same objects is reported on the interpreter and at tier 2. At first it was not, the
+  compiler having dropped its load, which is why the control is a test.
+- *The models* give the verdicts of the drafts, 127 configurations and 166 litmus tests `[counted]`. Kept are parking,
+  the stop, the thunk claim with its owner form, and the fiber's permit. The grouped form of parking (M19) and the young
+  models (M20) are left out, and the GenMC harness waits for M15's deque.
+- *The table* has 51 rows. Two can run today and are killed; two only a model sees; forty-seven name the milestone that
+  brings their rule. The six tiers exist, with twelve tests skipped until their milestone.
+- *Found on the way:* a rule of today's runtime that no test held. What a suspension captured has to be shaded when it
+  goes under evaluation while a cycle marks; without that line every kernel of `tests/thunks` that was run still passed.
+  The runtime keeps the rule, and `tests/thunks/captured.sml` now tests it.
+- *In CI* the nightly's job `lang` installs Spin and TLC, the latter pinned by its hash, as D64 asks; the step has not run
+  yet. herd7 is in no package there, so the litmus tests run by hand.
 
 ### M4. Process-wide state (R; L, about 1,200 lines changed [estimate], the prototype's runtime part is 61 lines in 14 files and marks where this moves; at once)
 
